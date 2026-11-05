@@ -28,12 +28,12 @@ export function useAnnotator(doc: { width: number; height: number } | null) {
     const id = newId();
     switch (tool) {
       case 'arrow': return { kind: 'arrow', id, start: a, end: b, stroke };
-      case 'rect': return { kind: 'rect', id, bounds: normRect(a, b), stroke, fill: null };
+      case 'rect': return { kind: 'rect', id, bounds: normRect(a, b), stroke, fill: null, cornerRadius: 0 };
       case 'ellipse': return { kind: 'ellipse', id, bounds: normRect(a, b), stroke, fill: null };
       case 'highlight': return { kind: 'highlight', id, bounds: normRect(a, b), color: { r: 255, g: 235, b: 59, a: 110 } };
       case 'redact': return { kind: 'redaction', id, bounds: normRect(a, b), method: 'solid' };
       case 'obscure': return { kind: 'redaction', id, bounds: normRect(a, b), method: 'pixelate' };
-      case 'pen': return { kind: 'pen', id, points: [...pen.current], stroke };
+      case 'pen': return { kind: 'pen', id, points: [...pen.current], stroke, highlighter: false };
       default: return null;
     }
   }, [tool, sw]);

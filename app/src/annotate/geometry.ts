@@ -69,13 +69,13 @@ export function demoAnnotations(W: number, H: number): Annotation[] {
   const textSize = Math.max(16, Math.round(u / 25));
   return [
     { kind: 'highlight', id: newId(), bounds: { x: W * 0.08, y: H * 0.1, width: W * 0.25, height: H * 0.06 }, color: { r: 255, g: 235, b: 59, a: 110 } },
-    { kind: 'rect', id: newId(), bounds: { x: W * 0.4, y: H * 0.1, width: W * 0.2, height: H * 0.15 }, stroke, fill: null },
+    { kind: 'rect', id: newId(), bounds: { x: W * 0.4, y: H * 0.1, width: W * 0.2, height: H * 0.15 }, stroke, fill: null, cornerRadius: 0 },
     { kind: 'ellipse', id: newId(), bounds: { x: W * 0.68, y: H * 0.1, width: W * 0.22, height: H * 0.15 }, stroke: { color: blue, width: sw }, fill: { ...blue, a: 40 } },
     { kind: 'arrow', id: newId(), start: { x: W * 0.12, y: H * 0.45 }, end: { x: W * 0.38, y: H * 0.3 }, stroke },
     { kind: 'text', id: newId(), position: { x: W * 0.42, y: H * 0.4 }, content: 'Annotated text\nsecond line', color: { r: 255, g: 255, b: 255, a: 255 }, size: textSize, background: { r: 0, g: 0, b: 0, a: 170 } },
     { kind: 'marker', id: newId(), position: { x: W * 0.1, y: H * 0.6 }, number: 1, color: DEFAULT_COLOR, radius: Math.max(12, sw * 5) },
     { kind: 'marker', id: newId(), position: { x: W * 0.16, y: H * 0.6 }, number: 2, color: DEFAULT_COLOR, radius: Math.max(12, sw * 5) },
-    { kind: 'pen', id: newId(), stroke, points: Array.from({ length: 40 }, (_, i) => ({ x: W * (0.3 + i * 0.006), y: H * (0.65 + 0.05 * Math.sin(i / 4)) })) },
+    { kind: 'pen', id: newId(), stroke, highlighter: false, points: Array.from({ length: 40 }, (_, i) => ({ x: W * (0.3 + i * 0.006), y: H * (0.65 + 0.05 * Math.sin(i / 4)) })) },
     { kind: 'redaction', id: newId(), bounds: { x: W * 0.62, y: H * 0.5, width: W * 0.14, height: H * 0.08 }, method: 'solid' },
     { kind: 'redaction', id: newId(), bounds: { x: W * 0.62, y: H * 0.65, width: W * 0.14, height: H * 0.08 }, method: 'pixelate' },
   ];
