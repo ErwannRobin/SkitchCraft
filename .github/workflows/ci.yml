@@ -54,8 +54,9 @@ jobs:
       - name: Install UI dependencies
         working-directory: app
         run: npm ci
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: "1.99.1" # keep in sync with rust-toolchain.toml
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
       - name: Build UI (embedded by the desktop app)

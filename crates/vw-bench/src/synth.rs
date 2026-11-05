@@ -50,7 +50,7 @@ fn rgb_buffer(w: u32, h: u32, seed: u32) -> Vec<u8> {
     buf.par_chunks_mut(w as usize * 3)
         .enumerate()
         .for_each(|(y, row)| {
-            for (x, px) in row.chunks_exact_mut(3).enumerate() {
+            for (x, px) in row.as_chunks_mut::<3>().0.iter_mut().enumerate() {
                 px.copy_from_slice(&pixel(x as u32, y as u32, w, h, seed));
             }
         });
@@ -97,7 +97,7 @@ fn png_rgba(path: &Path, w: u32, h: u32) -> Result<(), String> {
     rgba.par_chunks_mut(w as usize * 4)
         .enumerate()
         .for_each(|(y, row)| {
-            for (x, px) in row.chunks_exact_mut(4).enumerate() {
+            for (x, px) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 let s = (y * w as usize + x) * 3;
                 px[..3].copy_from_slice(&rgb[s..s + 3]);
                 // Soft vignette alpha plus a fully transparent disc and a translucent band.

@@ -12,7 +12,7 @@ static HUGE_DECODE: Mutex<()> = Mutex::new(());
 const HUGE_PIXELS: u64 = 1 << 26;
 
 fn premultiply(px: &mut [u8]) {
-    for p in px.chunks_exact_mut(4) {
+    for p in px.as_chunks_mut::<4>().0 {
         let a = u32::from(p[3]);
         for c in &mut p[..3] {
             *c = ((u32::from(*c) * a + 127) / 255) as u8;
@@ -21,7 +21,7 @@ fn premultiply(px: &mut [u8]) {
 }
 
 fn unpremultiply(px: &mut [u8]) {
-    for p in px.chunks_exact_mut(4) {
+    for p in px.as_chunks_mut::<4>().0 {
         let a = u32::from(p[3]);
         if a == 0 {
             continue;
@@ -69,7 +69,7 @@ pub fn export_format_for_path(path: &Path) -> Option<ExportFormat> {
 
 fn to_rgb_over_white(r: &Raster) -> Vec<u8> {
     let mut out = Vec::with_capacity(r.pixels.len() / 4 * 3);
-    for p in r.pixels.chunks_exact(4) {
+    for p in r.pixels.as_chunks::<4>().0 {
         let a = u32::from(p[3]);
         for &c in &p[..3] {
             out.push(((u32::from(c) * a + 255 * (255 - a) + 127) / 255) as u8);
