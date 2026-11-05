@@ -1,28 +1,95 @@
 import { describe, expect, it } from 'vitest';
+import type { Point } from '../lib/types';
 import {
-  annotationBounds, arrowPolygon, clampCornerRadius, defaultStrokeWidth, demoAnnotations, hitHandle, hitTest, markerLayout,
+  annotationBounds, arrowOutline, arrowPoint, hitTopmost, paintOrder, pivotOf, rotatePoint, clampCornerRadius, defaultStrokeWidth, demoAnnotations, hitHandle, hitTest, markerLayout,
   resizeRect, snapRect, stampLabelLayout, stampSymbol, starPoints, textLayout, translateAnnotation,
 } from './geometry';
 
-describe('arrowPolygon', () => {
-  it('draws nothing when shorter than 1', () => {
-    expect(arrowPolygon({ x: 0, y: 0 }, { x: 0.5, y: 0.5 }, 4)).toBeNull();
+describe('arrowOutline', () => {
+  const O = { x: 0, y: 0 };
+  it('draws nothing when shorter than 1 or not finite', () => {
+    expect(arrowOutline(O, { x: 0.5, y: 0.5 }, null, 4)).toBeNull();
+    expect(arrowOutline(O, { x: NaN, y: 5 }, null, 4)).toBeNull();
+    expect(arrowOutline(O, { x: 50, y: 0 }, { x: Infinity, y: 0 }, 4)).toBeNull();
   });
-  it('tapered polygon with 7 points', () => {
-    const p = arrowPolygon({ x: 0, y: 0 }, { x: 100, y: 0 }, 10)!;
-    expect(p).toHaveLength(7);
-    // h = min(max(30,10), 60) = 30; B = (70,0); t0 = 1.5; t1 = 5; hw = 13.5
-    expect(p[0]).toEqual({ x: 0, y: 0 + 1.5 * 1 }); // n = (0,1)
-    expect(p[1].x).toBeCloseTo(70); expect(p[1].y).toBeCloseTo(5);
-    expect(p[2].y).toBeCloseTo(13.5);
-    expect(p[3]).toEqual({ x: 100, y: 0 });
-    expect(p[4].y).toBeCloseTo(-13.5); expect(p[6].y).toBeCloseTo(-1.5);
+  it('is one 102-point polygon with the tip on the end point', () => {
+    const p = arrowOutline(O, { x: 100, y: 0 }, null, 10)!;
+    expect(p).toHaveLength(102);
+    expect(p[48].x).toBeCloseTo(100); expect(p[48].y).toBeCloseTo(0);
+    // tail starts on the +normal side at half-width t0 = max(0.5, 0.15 w) = 1.5
+    expect(p[0].x).toBeCloseTo(0); expect(p[0].y).toBeCloseTo(1.5);
   });
-  it('head clamps to 0.6 L and min 10', () => {
-    const p = arrowPolygon({ x: 0, y: 0 }, { x: 10, y: 0 }, 10)!;
-    expect(p[1].x).toBeCloseTo(4);
-    const q = arrowPolygon({ x: 0, y: 0 }, { x: 100, y: 0 }, 1)!;
-    expect(q[1].x).toBeCloseTo(90);
+  it('head length and half-width follow 3.6 w (min 12, max 0.6 L) and 0.48 h', () => {
+    const p = arrowOutline(O, { x: 100, y: 0 }, null, 10)!; // h = 36, hw = 17.28, barbs at s = 64
+    const barb = p[32 + 8];
+    expect(barb.x).toBeCloseTo(64); expect(Math.abs(barb.y)).toBeCloseTo(17.28);
+    const short = arrowOutline(O, { x: 10, y: 0 }, null, 10)!; // h = 0.6 L = 6
+    expect(short[40].x).toBeCloseTo(4);
+  });
+  it('a bend passes the centreline through via', () => {
+    const via = { x: 50, y: -40 };
+    const bent = arrowOutline(O, { x: 100, y: 0 }, via, 6)!;
+    const straight = arrowOutline(O, { x: 100, y: 0 }, null, 6)!;
+    expect(Math.min(...bent.map((q) => q.y))).toBeLessThan(-30);
+    expect(Math.min(...straight.map((q) => q.y))).toBeGreaterThan(-20);
+    expect(arrowPoint(O, { x: 100, y: 0 }, via, 0.5)).toEqual(via);
+  });
+  // Written by the Rust test (UPDATE_FIXTURES=1); absent until generated.
+  const fixtures = import.meta.glob('../../../crates/vw-annotate/tests/fixtures/arrow_outline.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
+  const fixture = Object.values(fixtures)[0];
+  it.skipIf(!fixture)('matches the Rust fixture within 1e-6', () => {
+    type Case = { name: string; start: Point; end: Point; via: Point | null; width: number; outline: [number, number][] | null };
+    const cases = JSON.parse(fixture) as Case[];
+    expect(cases.length).toBeGreaterThan(0);
+    for (const c of cases) {
+      const got = arrowOutline(c.start, c.end, c.via, c.width);
+      if (!c.outline) { expect(got, c.name).toBeNull(); continue; }
+      expect(got, c.name).toHaveLength(c.outline.length);
+      c.outline.forEach(([x, y], i) => {
+        expect(Math.abs(got![i].x - x), `${c.name}[${i}].x`).toBeLessThan(1e-6);
+        expect(Math.abs(got![i].y - y), `${c.name}[${i}].y`).toBeLessThan(1e-6);
+      });
+    }
+  });
+});
+
+describe('rotation', () => {
+  const rect = { kind: 'rect' as const, id: 'r', bounds: { x: 0, y: 0, width: 100, height: 20 }, stroke: null, fill: { r: 1, g: 2, b: 3, a: 255 }, cornerRadius: 0, rotation: 90 };
+  it('hit-testing and bounds follow the rotation around the pivot', () => {
+    // centre (50,10); rotated 90 deg clockwise it is 20 wide, 100 tall
+    expect(hitTest(rect, { x: 50, y: 55 }, 0)).toBe(true);
+    expect(hitTest(rect, { x: 90, y: 10 }, 0)).toBe(false);
+    const b = annotationBounds(rect);
+    expect(b.x).toBeCloseTo(40); expect(b.width).toBeCloseTo(20); expect(b.y).toBeCloseTo(-40); expect(b.height).toBeCloseTo(100);
+  });
+  it('rotatePoint is clockwise on screen', () => {
+    const q = rotatePoint({ x: 1, y: 0 }, { x: 0, y: 0 }, 90);
+    expect(q.x).toBeCloseTo(0); expect(q.y).toBeCloseTo(1);
+  });
+  it('text pivots on its position, emoji on its centre', () => {
+    const t = { kind: 'text' as const, id: 't', position: { x: 10, y: 10 }, content: 'x', color: rect.fill, size: 10, background: null, rotation: 180 };
+    expect(pivotOf(t)).toEqual({ x: 10, y: 10 });
+    const e = { kind: 'emoji' as const, id: 'e', center: { x: 50, y: 50 }, size: 20, glyph: '1f600', rotation: 90 };
+    expect(pivotOf(e)).toEqual({ x: 50, y: 50 });
+    expect(hitTest(e, { x: 55, y: 55 }, 0)).toBe(true);
+    expect(translateAnnotation(e, 5, 5)).toMatchObject({ center: { x: 55, y: 55 } });
+  });
+  it('a bent arrow is hit along the curve, not the chord', () => {
+    const a = { kind: 'arrow' as const, id: 'b', start: { x: 0, y: 0 }, end: { x: 100, y: 0 }, via: { x: 50, y: -40 }, stroke: { color: rect.fill, width: 4 } };
+    expect(hitTest(a, { x: 50, y: -40 }, 1)).toBe(true);
+    expect(hitTest(a, { x: 50, y: 0 }, 1)).toBe(false);
+  });
+  it('redactions are hit below everything else', () => {
+    const red = { kind: 'redaction' as const, id: 'x', bounds: { x: 0, y: 0, width: 50, height: 50 }, method: 'solid' as const };
+    const top = { kind: 'rect' as const, id: 'f', bounds: { x: 0, y: 0, width: 50, height: 50 }, stroke: null, fill: rect.fill, cornerRadius: 0 };
+    expect(hitTopmost([top, red], { x: 25, y: 25 }, 0)?.id).toBe('f');
+    expect(hitTopmost([red, top], { x: 25, y: 25 }, 0)?.id).toBe('f');
+    expect(hitTopmost([red], { x: 25, y: 25 }, 0)?.id).toBe('x');
+  });
+  it('paint order: pixelate, then solid, then the rest (stable)', () => {
+    const mk = (id: string, method: 'solid' | 'pixelate') => ({ kind: 'redaction' as const, id, bounds: { x: 0, y: 0, width: 1, height: 1 }, method });
+    const order = paintOrder([rect, mk('s1', 'solid'), mk('p1', 'pixelate'), { ...rect, id: 'r2' }, mk('p2', 'pixelate')]).map((a) => a.id);
+    expect(order).toEqual(['p1', 'p2', 's1', 'r', 'r2']);
   });
 });
 
@@ -105,8 +172,11 @@ describe('misc', () => {
   it('demo covers the Skitch composition', () => {
     const d = demoAnnotations(1000, 800);
     const kinds = new Set(d.map((a) => a.kind));
-    for (const k of ['arrow', 'text', 'rect', 'stamp', 'marker', 'pen', 'redaction']) expect(kinds.has(k as never)).toBe(true);
+    for (const k of ['arrow', 'text', 'rect', 'stamp', 'marker', 'pen', 'redaction', 'emoji']) expect(kinds.has(k as never)).toBe(true);
     expect(d.some((a) => a.kind === 'redaction' && a.method === 'pixelate')).toBe(true);
     expect(d.some((a) => a.kind === 'stamp' && a.label === 'Approved')).toBe(true);
+    expect(d.some((a) => a.kind === 'arrow' && a.via)).toBe(true);
+    expect(d.some((a) => a.kind === 'text' && a.rotation)).toBe(true);
+    expect(d.some((a) => a.kind === 'rect' && a.outline?.a === 255 && a.outline.r === 0)).toBe(true);
   });
 });

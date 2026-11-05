@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import type { Annotation, Color } from '../lib/types';
+import { arrangeList } from './arrange';
+import { measureText } from './measure';
+import {
+  applyHandleDrag, hitSelectionHandle, marqueeIds, moveArrowEnd, selectionCentre, selectionFrame, selectionHandles, type HandleDrag,
+} from './selection';
+
+const C: Color = { r: 1, g: 2, b: 3, a: 255 };
+const rect = (id: string, x: number, rotation?: number): Annotation =>
+  ({ kind: 'rect', id, bounds: { x, y: 0, width: 40, height: 20 }, stroke: null, fill: C, cornerRadius: 0, ...(rotation ? { rotation } : {}) });
+const arrow: Extract<Annotation, { kind: 'arrow' }> = { kind: 'arrow', id: 'ar', start: { x: 0, y: 0 }, end: { x: 100, y: 0 }, via: { x: 50, y: 30 }, stroke: { color: C, width: 4 } };
+const text: Annotation = { kind: 'text', id: 't', position: { x: 10, y: 10 }, content: 'abc', color: C, size: 10, background: null };
+const drag = (base: Annotation[], ids: string[], shift = false): HandleDrag => {
+  const sel = base.filter((a) => ids.includes(a.id));
+  return { base, ids: new Set(ids), frame: selectionFrame(sel, measureText), centre: selectionCentre(sel, measureText), start: { x: 0, y: 0 }, shift };
+};
+
+describe('arrangeList', () => {
+  const l = ['a', 'b', 'c', 'd'].map((id) => rect(id, 0));
+  const ids = (xs: Annotation[]) => xs.map((a) => a.id).join('');
+  it('front, back, forward, backward keep the relative order', () => {
+    expect(ids(arrangeList(l, new Set(['a', 'c']), 'front'))).toBe('bdac');
+    expect(ids(arrangeList(l, new Set(['b', 'd']), 'back'))).toBe('bdac');
+    expect(ids(arrangeList(l, new Set(['a', 'b']), 'forward'))).toBe('cabd');
+    expect(ids(arrangeList(l, new Set(['c', 'd']), 'backward'))).toBe('acdb');
+    expect(ids(arrangeList(l, new Set(['d']), 'forward'))).toBe('abcd');
+  });
+});
+
+describe('selection handles', () => {
+  it('a box gets 8 resize handles and a rotate handle 24 screen px above', () => {
+    const h = selectionHandles([rect('r', 0)], 2, measureText);
+    expect(h.filter((x) => x.kind.k === 'resize')).toHaveLength(8);
+    const rot = h.find((x) => x.kind.k === 'rotate')!;
+    expect(rot.at.x).toBeCloseTo(20); expect(rot.at.y).toBeCloseTo(-12);
+  });
+  it('text, multi-selection and pen get 4 uniform-scale corners plus rotate', () => {
+    expect(selectionHandles([text], 1, measureText).filter((x) => x.kind.k === 'scale')).toHaveLength(4);
+    const m = selectionHandles([rect('a', 0), rect('b', 100)], 1, measureText);
+    expect(m.filter((x) => x.kind.k === 'scale')).toHaveLength(4);
+    expect(m.some((x) => x.kind.k === 'rotate')).toBe(true);
+  });
+  it('a redaction has no rotate handle; an arrow has ends and a bend at the curve midpoint', () => {
+    const red: Annotation = { kind: 'redaction', id: 'x', bounds: { x: 0, y: 0, width: 10, height: 10 }, method: 'solid' };
+    expect(selectionHandles([red], 1, measureText).some((x) => x.kind.k === 'rotate')).toBe(false);
+    const h = selectionHandles([arrow], 1, measureText);
+    expect(h.map((x) => x.kind.k)).toEqual(['end', 'end', 'bend']);
+    expect(h[2].at).toEqual({ x: 50, y: 30 });
+  });
+  it('handles of a rotated box sit on the rotated corners and hit tolerance is in screen px', () => {
+    const r = rect('r', 0, 90); // centre (20,10): corner nw (0,0) -> (30,-10)
+    const h = selectionHandles([r], 1, measureText);
+    const nw = h.find((x) => x.kind.k === 'resize' && x.kind.h === 'nw')!;
+    expect(nw.at.x).toBeCloseTo(30); expect(nw.at.y).toBeCloseTo(-10);
+    expect(hitSelectionHandle(h, { x: 30 + 9, y: -10 }, 1)).toBe(nw);
+    expect(hitSelectionHandle(h, { x: 30 + 9, y: -10 }, 4)).toBeNull();
+  });
+});
+
+describe('handle drags', () => {
+  it('resizing a rotated box keeps the opposite corner fixed in the document', () => {
+    const r = rect('r', 0, 90);
+    const before = selectionHandles([r], 1, measureText).find((x) => x.kind.k === 'resize' && x.kind.h === 'nw')!.at;
+    const sw = selectionHandles([r], 1, measureText).find((x) => x.kind.k === 'resize' && x.kind.h === 'se')!.at;
+    const out = applyHandleDrag({ k: 'resize', h: 'se' }, drag([r], ['r']), { x: sw.x, y: sw.y + 10 });
+    const h = selectionHandles(out, 1, measureText);
+    const nw = h.find((x) => x.kind.k === 'resize' && x.kind.h === 'nw')!.at;
+    expect(nw.x).toBeCloseTo(before.x); expect(nw.y).toBeCloseTo(before.y);
+    expect(out[0]).toMatchObject({ rotation: 90 });
+  });
+  it('scale handle scales sizes about the centre', () => {
+    const d = drag([text], ['t']); d.start = { x: d.centre.x + 10, y: d.centre.y };
+    const out = applyHandleDrag({ k: 'scale', h: 'se' }, d, { x: d.centre.x + 20, y: d.centre.y })[0];
+    expect(out).toMatchObject({ kind: 'text' });
+    expect((out as { size: number }).size).toBeCloseTo(20);
+  });
+  it('rotate handle rotates around the centre; shift snaps to 15 degrees', () => {
+    const r = rect('r', 0);
+    const d = drag([r], ['r']); d.start = { x: 20, y: -14 };
+    const free = applyHandleDrag({ k: 'rotate' }, d, { x: 34, y: 10 })[0] as { rotation: number };
+    expect(free.rotation).toBeCloseTo(90);
+    const snapped = applyHandleDrag({ k: 'rotate' }, { ...d, shift: true }, { x: 20 + 24 * Math.sin(0.5), y: 10 - 24 * Math.cos(0.5) })[0] as { rotation: number };
+    expect(snapped.rotation % 15).toBe(0);
+  });
+  it('dragging an arrow end keeps the bend at the same place relative to the chord', () => {
+    const moved = moveArrowEnd(arrow, 'end', { x: 200, y: 0 }) as typeof arrow;
+    expect(moved.via!.x).toBeCloseTo(100); expect(moved.via!.y).toBeCloseTo(30 * 2 * 0 + 60);
+    const turned = moveArrowEnd(arrow, 'end', { x: 0, y: 100 }) as typeof arrow;
+    // chord rotated 90 deg clockwise: via (50, 30) -> (-30, 50)
+    expect(turned.via!.x).toBeCloseTo(-30); expect(turned.via!.y).toBeCloseTo(50);
+    expect(moveArrowEnd({ ...arrow, via: null }, 'start', { x: 5, y: 5 })).toMatchObject({ start: { x: 5, y: 5 }, via: null });
+  });
+  it('the bend handle sets via', () => {
+    const out = applyHandleDrag({ k: 'bend' }, drag([arrow], ['ar']), { x: 40, y: -20 })[0] as typeof arrow;
+    expect(out.via).toEqual({ x: 40, y: -20 });
+  });
+});
+
+describe('marquee', () => {
+  it('selects annotations whose bounds intersect it', () => {
+    const l = [rect('a', 0), rect('b', 100), rect('c', 300, 45)];
+    expect(marqueeIds(l, { x: 30, y: 5, width: 80, height: 5 }, measureText)).toEqual(['a', 'b']);
+    expect(marqueeIds(l, { x: 297, y: 0, width: 2, height: 5 }, measureText)).toEqual(['c']);
+    expect(marqueeIds(l, { x: 500, y: 0, width: 5, height: 5 }, measureText)).toEqual([]);
+  });
+});

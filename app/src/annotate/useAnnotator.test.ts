@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Annotation, Color } from '../lib/types';
 import { GREEN, RED } from './geometry';
-import { historyPush, historyRedo, historySetCrop, historyUndo, restyleAnnotation, type History } from './useAnnotator';
+import type { ImageSummary } from '../lib/types';
+import { EMPTY_HISTORY, historyCommit, historyDocIds, historyPush, historyRedo, historySetCrop, historyUndo, historyUndoImageEdit, restyleAnnotation, type History } from './useAnnotator';
 
 const BLUE: Color = { r: 10, g: 132, b: 255, a: 255 };
 const PINK: Color = { r: 240, g: 50, b: 110, a: 255 };
@@ -12,6 +13,7 @@ const stroke = (w: number, color: Color = PINK) => ({ color, width: w });
 const arrow: Annotation = { kind: 'arrow', id: 'a', start: pt, end: { x: 5, y: 5 }, stroke: stroke(3) };
 const shape: Annotation = { kind: 'rect', id: 'r', bounds: rect, stroke: stroke(2), fill: null, cornerRadius: 0 };
 const filled: Annotation = { kind: 'ellipse', id: 'e', bounds: rect, stroke: null, fill: PINK };
+const emoji: Annotation = { kind: 'emoji', id: 'em', center: pt, size: 20, glyph: '1f600' };
 const text: Annotation = { kind: 'text', id: 't', position: pt, content: 'hi', color: PINK, size: 10, background: null };
 const marker: Annotation = { kind: 'marker', id: 'm', position: pt, number: 1, color: PINK, radius: 5 };
 const check: Annotation = { kind: 'stamp', id: 's', position: pt, symbol: 'check', color: PINK, radius: 5, label: null };
@@ -50,7 +52,7 @@ describe('recolourAnnotation via restyleAnnotation', () => {
 
 describe('size mapping via restyleAnnotation', () => {
   it('resizes stroke width, text size and stamp radius with the new-annotation factors', () => {
-    expect(restyleAnnotation(arrow, undefined, 4)).toMatchObject({ stroke: { width: 2.2 * 4 } });
+    expect(restyleAnnotation(arrow, undefined, 4)).toMatchObject({ stroke: { width: 3 * 4 } });
     expect(restyleAnnotation(shape, undefined, 4)).toMatchObject({ stroke: { width: 4 } });
     expect(restyleAnnotation(pen, undefined, 4)).toMatchObject({ stroke: { width: 4 } });
     expect(restyleAnnotation(marker2, undefined, 4)).toMatchObject({ stroke: { width: 24 } });
@@ -65,7 +67,7 @@ describe('size mapping via restyleAnnotation', () => {
 describe('recolour as one undoable step', () => {
   it('a single history push restores the previous list on undo', () => {
     const list = [arrow, shape, text];
-    const start: History = { list, past: [], future: [], crop: null, pastCrop: [], futureCrop: [] };
+    const start: History = { ...EMPTY_HISTORY, list };
     const recoloured = list.map((a) => restyleAnnotation(a, BLUE, undefined));
     const after = historyPush(start, recoloured);
     expect(after.past).toHaveLength(1);
@@ -78,7 +80,7 @@ describe('recolour as one undoable step', () => {
 });
 
 describe('crop in the undo history', () => {
-  const empty: History = { list: [arrow], past: [], future: [], crop: null, pastCrop: [], futureCrop: [] };
+  const empty: History = { ...EMPTY_HISTORY, list: [arrow] };
   const c = { x: 0, y: 0, width: 4, height: 4 };
   it('apply and clear are undoable and redoable', () => {
     const applied = historySetCrop(empty, c);
@@ -97,5 +99,68 @@ describe('crop in the undo history', () => {
     const s = historyUndo(historyPush(historySetCrop(empty, c), [arrow, shape]));
     expect(s.list).toEqual([arrow]);
     expect(s.crop).toEqual(c);
+  });
+});
+
+describe('outline and emoji styling', () => {
+  const BLACK: Color = { r: 0, g: 0, b: 0, a: 255 };
+  const NONE: Color = { r: 255, g: 255, b: 255, a: 0 };
+  it('sets the border colour where a halo exists', () => {
+    for (const a of [arrow, shape, filled, text, marker, check, emoji, pen]) expect(restyleAnnotation(a, undefined, undefined, BLACK)).toMatchObject({ outline: BLACK });
+    expect(restyleAnnotation(hl, undefined, undefined, BLACK)).toBe(hl);
+    expect(restyleAnnotation(redact, undefined, undefined, BLACK)).toBe(redact);
+    expect(restyleAnnotation(marker2, undefined, undefined, BLACK)).toBe(marker2);
+    expect(restyleAnnotation(arrow, undefined, undefined, NONE)).toMatchObject({ outline: NONE });
+  });
+  it('emoji ignores colour, and its size is 14 w', () => {
+    expect(restyleAnnotation(emoji, BLUE, undefined)).toBe(emoji);
+    expect(restyleAnnotation(emoji, undefined, 3)).toMatchObject({ size: 42 });
+  });
+  it('rounded rect corners follow the stroke width', () => {
+    const rounded: Annotation = { ...(shape as Extract<Annotation, { kind: 'rect' }>), cornerRadius: 5 };
+    expect(restyleAnnotation(rounded, undefined, 4)).toMatchObject({ stroke: { width: 4 }, cornerRadius: 10 });
+  });
+});
+
+const img = (docId: number): ImageSummary => ({ docId } as ImageSummary);
+
+describe('history with images', () => {
+  const a = img(1), b = img(2);
+  it('an image edit is one undo step carrying list, crop and image', () => {
+    const s0: History = { ...EMPTY_HISTORY, list: [arrow] };
+    const s1 = historyPush(s0, [shape], { x: 0, y: 0, width: 3, height: 3 }, a);
+    expect(s1.image).toBe(a);
+    const s2 = historyPush(s1, [shape, text], s1.crop, b);
+    const u = historyUndo(s2);
+    expect(u.image).toBe(a); expect(u.list).toEqual([shape]);
+    const u2 = historyUndo(u);
+    expect(u2.image).toBeNull(); expect(u2.list).toEqual([arrow]); expect(u2.crop).toBeNull();
+    expect(historyRedo(historyRedo(u2)).image).toBe(b);
+  });
+  it('annotation steps keep the current image', () => {
+    const s = historyPush(historyPush(EMPTY_HISTORY, [arrow], null, a), [arrow, shape]);
+    expect(s.image).toBe(a);
+    expect(historyUndo(s).image).toBe(a);
+    expect(historyCommit(s, [arrow]).pastImage.at(-1)).toBe(a);
+  });
+  it('historyDocIds lists current, past and future images once', () => {
+    let s = historyPush(EMPTY_HISTORY, [], null, a);
+    s = historyPush(s, [], null, b);
+    s = historyUndo(s);
+    s = historyPush(historyUndo(s), [arrow]);
+    expect(historyDocIds(s).sort()).toEqual([]);
+    const t = historyUndo(historyPush(historyPush(EMPTY_HISTORY, [], null, a), [], null, b));
+    expect(historyDocIds(t).sort()).toEqual([1, 2]);
+    expect(historyDocIds(EMPTY_HISTORY)).toEqual([]);
+  });
+  it('undoImageEdit only undoes the latest edit that produced the doc', () => {
+    const s1 = historyPush(EMPTY_HISTORY, [arrow], null, a);
+    const s2 = historyPush(s1, [arrow, shape], null, b);
+    expect(historyUndoImageEdit(s2, 1)).toBeNull();      // not the current image
+    expect(historyUndoImageEdit(s2, 2)?.image).toBe(a);  // current image b, previous a
+    expect(historyUndoImageEdit(historyUndoImageEdit(s2, 2)!, 1)?.image).toBeNull();
+    const annotated = historyPush(s2, [arrow, shape, text]);
+    expect(historyUndoImageEdit(annotated, 2)).toBeNull(); // previous step shows the same image
+    expect(historyUndoImageEdit(EMPTY_HISTORY, 2)).toBeNull();
   });
 });
