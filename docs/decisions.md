@@ -25,6 +25,7 @@ The first deliverable is therefore a **two-platform technical prototype**: open 
 - The renderer only consumes a tile source (level sizes + `fetchTile`). The document model and engine know nothing about WebGL, so a native backend can replace it.
 - **Why:** compositing a native wgpu surface with a WebView is platform-specific (z-order, transparency, resize sync, DPI) and would dominate Phase 0. WebGL2 is the lowest-risk GPU path on both platforms.
 - **Revisit:** if p95 frame time exceeds 16.7 ms while panning or zooming a 100 MP image, or tile delivery stalls visibly on either reference machine. Then spike a native wgpu surface behind the same tile-source interface.
+- **Status (2026-11-05):** CI shows WebView2 custom-protocol throughput as the leading Windows risk (about 15 MB/s on a 2-vCPU runner). See [validation-plan.md](phase0/validation-plan.md#2026-11-05--ci-runners-both-oses-commit-4363fb4).
 
 ## D3 — Codecs: pure-Rust decoders + Little CMS; libvips deferred
 
