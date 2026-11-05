@@ -36,7 +36,10 @@ pub fn setup(app: &mut tauri::App) -> tauri::Result<()> {
     #[cfg(desktop)]
     app.handle().plugin(
         tauri_plugin_global_shortcut::Builder::new()
-            .with_handler(|_app, _shortcut, _event| {})
+            .with_handler(|app, _shortcut, _event| {
+                // Pressed → emit `capture-shortcut { mode }` to this window (see the contract).
+                let _target = crate::windows::focused_window(app);
+            })
             .build(),
     )?;
     // Saved shortcuts (or the platform defaults) are registered here.

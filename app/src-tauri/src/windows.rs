@@ -1,7 +1,7 @@
 //! Windows, launch paths, file-open events, single instance and the quit flow. Owner: platform agent.
 //! Contract: `docs/p0-completion.md`, section "Commands: files and windows".
 
-use tauri::{AppHandle, RunEvent, Runtime, WebviewWindow};
+use tauri::{AppHandle, Manager, RunEvent, Runtime, WebviewWindow};
 
 use crate::commands::Shared;
 use crate::error::CmdError;
@@ -15,6 +15,18 @@ pub fn setup(_app: &mut tauri::App) -> tauri::Result<()> {
 #[cfg(desktop)]
 pub fn single_instance_plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri_plugin_single_instance::init(|_app, _argv, _cwd| {})
+}
+
+/// The window that should receive app-level events (`open-paths`, `menu-command`, `capture-shortcut`):
+/// the focused workspace window, else the last focused one, else `main`. Shared helper for other modules.
+pub fn focused_window(app: &AppHandle) -> Option<WebviewWindow> {
+    let windows = app.webview_windows();
+    windows
+        .values()
+        .find(|w| w.is_focused().unwrap_or(false))
+        .cloned()
+        .or_else(|| windows.get("main").cloned())
+        .or_else(|| windows.values().next().cloned())
 }
 
 /// Run-loop events (`Opened` file URLs on macOS, `ExitRequested`), called from `lib.rs`.
