@@ -2,10 +2,12 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import type { Backend } from '../lib/backend';
 import type { ImageSummary } from '../lib/types';
 import { TileRenderer, type DrawInfo, type RenderStats, type SampleResult } from './renderer';
-import { actualSizeScale, clampView, fitView, imageToScreen, pan, screenToImage, zoomAt, type Size, type View } from './viewport';
+import { actualSizeScale, clampView, fitView, imageToScreen, pan, percentScale, screenToImage, zoomAt, type Size, type View } from './viewport';
 
 export interface CanvasHandle {
   fit(): void; actual(): void; zoomStep(dir: 1 | -1): void;
+  /** Zoom to p% (100% = 1 image px per device px), keeping the viewport centre fixed. */
+  zoomToPercent(p: number): void;
   /** Self-test only: null when WebGL2 is unavailable. */
   renderStats(): RenderStats | null;
   /** Self-test only: draw one frame synchronously (rAF is paused in hidden windows). */
@@ -104,6 +106,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
 
   useImperativeHandle(ref, () => ({
     fit, actual: () => { interact(); zoomTo(actualSizeScale(dprR.current)); },
+    zoomToPercent: (p) => { interact(); zoomTo(percentScale(p, dprR.current)); },
     zoomStep: (dir) => { interact(); zoomTo(viewR.current.scale * (dir > 0 ? 1.25 : 0.8)); },
     drawNow: () => { rend.current?.draw(viewR.current, vpR.current, dprR.current); },
     renderStats: () => rend.current?.stats() ?? null,

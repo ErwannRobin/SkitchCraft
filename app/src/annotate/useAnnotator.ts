@@ -31,6 +31,45 @@ const EMPTY: History = { list: [], past: [], future: [] };
 const isField = (t: EventTarget | null) =>
   t instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
 
+/** Recolour one annotation. Highlighter keeps its alpha, redaction is untouched, approved/rejected stamps keep their green/red. */
+export function recolourAnnotation(a: Annotation, color: Color): Annotation {
+  switch (a.kind) {
+    case 'arrow': return { ...a, stroke: { ...a.stroke, color } };
+    case 'rect': case 'ellipse': return { ...a, stroke: a.stroke && { ...a.stroke, color }, fill: a.fill && color };
+    case 'text': case 'marker': return { ...a, color };
+    case 'stamp': return a.label === 'Approved' || a.label === 'Rejected' ? a : { ...a, color };
+    case 'highlight': return { ...a, color: { ...color, a: a.color.a } };
+    case 'pen': return { ...a, stroke: { ...a.stroke, color: a.highlighter ? { ...color, a: a.stroke.color.a } : color } };
+    case 'redaction': return a;
+  }
+}
+
+/** Resize one annotation to the size step whose base stroke width is `w` (same mapping as new annotations). */
+export function resizeAnnotation(a: Annotation, w: number): Annotation {
+  switch (a.kind) {
+    case 'arrow': return { ...a, stroke: { ...a.stroke, width: 2.2 * w } };
+    case 'rect': case 'ellipse': return a.stroke ? { ...a, stroke: { ...a.stroke, width: w } } : a;
+    case 'pen': return { ...a, stroke: { ...a.stroke, width: a.highlighter ? 6 * w : w } };
+    case 'text': return { ...a, size: 8 * w };
+    case 'marker': case 'stamp': return { ...a, radius: 5 * w };
+    case 'highlight': case 'redaction': return a;
+  }
+}
+
+/** Apply a colour and/or size step to one annotation (undefined = leave that property alone). */
+export function restyleAnnotation(a: Annotation, color: Color | undefined, w: number | undefined): Annotation {
+  const c = color ? recolourAnnotation(a, color) : a;
+  return w === undefined ? c : resizeAnnotation(c, w);
+}
+
+/** Undo-history steps, shared by the hook and its tests. */
+export function historyPush(s: History, list: Annotation[]): History {
+  return { ...s, list, past: [...s.past, s.list], future: [] };
+}
+export function historyUndo(s: History): History {
+  return s.past.length ? { ...s, list: s.past[s.past.length - 1], past: s.past.slice(0, -1), future: [s.list, ...s.future] } : s;
+}
+
 export function useAnnotator(doc: { width: number; height: number } | null) {
   const [h, setH] = useState<History>(EMPTY);
   const [tool, setToolState] = useState<ToolId>('arrow');
@@ -54,7 +93,7 @@ export function useAnnotator(doc: { width: number; height: number } | null) {
   const editorKey = useRef(0);
 
   const push = useCallback((fn: (l: Annotation[]) => Annotation[]) =>
-    setH((s) => ({ ...s, list: fn(s.list), past: [...s.past, s.list], future: [] })), []);
+    setH((s) => historyPush(s, fn(s.list))), []);
   const setList = (fn: (l: Annotation[]) => Annotation[]) => setH((s) => ({ ...s, list: fn(s.list) }));
 
   const wOf = (s: ToolStyle) => {
@@ -273,7 +312,17 @@ export function useAnnotator(doc: { width: number; height: number } | null) {
     if (t !== 'select') setSelectedId(null);
     if (t !== 'crop') setCropDraft(null);
   }, []);
-  const setStyle = useCallback((patch: Partial<ToolStyle>) => setStyleState((s) => ({ ...s, ...patch })), []);
+  const setStyle = useCallback((patch: Partial<ToolStyle>) => {
+    setStyleState((s) => ({ ...s, ...patch }));
+    // With a selection, colour/size also restyle it: one undo step, and only when something actually changes.
+    const id = selR.current;
+    if (!id || (patch.color === undefined && patch.size === undefined)) return;
+    const d = docR.current;
+    const w = patch.size === undefined ? undefined : (d ? defaultStrokeWidth(d.width, d.height) : 2) * SIZE_FACTORS[patch.size];
+    const list = hR.current.list;
+    const next = list.map((a) => (a.id === id ? restyleAnnotation(a, patch.color, w) : a));
+    if (JSON.stringify(next) !== JSON.stringify(list)) push((l) => l.map((a) => (a.id === id ? restyleAnnotation(a, patch.color, w) : a)));
+  }, [push]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -295,7 +344,7 @@ export function useAnnotator(doc: { width: number; height: number } | null) {
     // AnnotatorApi
     tool, setTool, style, setStyle,
     annotations: h.list, canUndo: h.past.length > 0, canRedo: h.future.length > 0,
-    undo: () => { setSelectedId(null); setH((s) => (s.past.length ? { ...s, list: s.past[s.past.length - 1], past: s.past.slice(0, -1), future: [s.list, ...s.future] } : s)); },
+    undo: () => { setSelectedId(null); setH(historyUndo); },
     redo: () => { setSelectedId(null); setH((s) => (s.future.length ? { ...s, list: s.future[0], past: [...s.past, s.list], future: s.future.slice(1) } : s)); },
     clear: () => { setSelectedId(null); if (hR.current.list.length) push(() => []); },
     selectedId, deleteSelected,
