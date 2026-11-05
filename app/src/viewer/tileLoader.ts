@@ -18,6 +18,7 @@ export class TileLoader {
   ) {}
 
   get inflightCount() { return this.inflight.size; }
+  get failedCount() { return this.failed.size; }
   get pendingCount() { return this.pending.length; }
 
   /** Replace the wanted set. `have(key)` tells whether the tile is already resident. */

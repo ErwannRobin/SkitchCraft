@@ -3,6 +3,7 @@
 mod commands;
 mod error;
 mod protocol;
+mod selftest;
 mod state;
 
 use std::ffi::OsString;
@@ -51,6 +52,7 @@ pub fn run() {
         .initial_paths
         .lock()
         .unwrap_or_else(|e| e.into_inner()) = initial_paths_from_args(std::env::args_os());
+    selftest::start_watchdog();
     let proto_state = state.clone();
     let pool = Arc::new(ThumbPool::new());
 
@@ -68,6 +70,7 @@ pub fn run() {
             }
         })
         .setup(move |app| {
+            selftest::focus_main_window(app.handle());
             let dir = app.path().app_cache_dir()?.join("thumbs");
             match vw_folder::ThumbCache::open(dir, THUMB_CACHE_BYTES) {
                 Ok(cache) => {
@@ -95,6 +98,8 @@ pub fn run() {
             commands::export_flattened,
             commands::engine_stats,
             commands::take_initial_paths,
+            selftest::selftest_enabled,
+            selftest::selftest_report,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Visual Workspace");
