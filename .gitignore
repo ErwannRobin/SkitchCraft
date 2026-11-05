@@ -1,7 +1,7 @@
-/target
+# Cargo build output at any depth (includes per-agent CARGO_TARGET_DIRs inside crates/)
+target/
 node_modules/
 app/dist/
-app/src-tauri/target/
 app/src-tauri/gen/schemas/
 .DS_Store
 *.log
