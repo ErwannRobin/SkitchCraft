@@ -5,6 +5,32 @@ use image::codecs::png::PngEncoder;
 use image::imageops::FilterType;
 use image::{ExtendedColorType, ImageEncoder, RgbaImage};
 use std::path::Path;
+use std::sync::Mutex;
+
+/// Serializes decodes of huge images made for thumbnails to bound peak memory.
+static HUGE_DECODE: Mutex<()> = Mutex::new(());
+const HUGE_PIXELS: u64 = 1 << 26;
+
+fn premultiply(px: &mut [u8]) {
+    for p in px.chunks_exact_mut(4) {
+        let a = u32::from(p[3]);
+        for c in &mut p[..3] {
+            *c = ((u32::from(*c) * a + 127) / 255) as u8;
+        }
+    }
+}
+
+fn unpremultiply(px: &mut [u8]) {
+    for p in px.chunks_exact_mut(4) {
+        let a = u32::from(p[3]);
+        if a == 0 {
+            continue;
+        }
+        for c in &mut p[..3] {
+            *c = ((u32::from(*c) * 255 + a / 2) / a).min(255) as u8;
+        }
+    }
+}
 
 /// An encoded image with its mime type and pixel size.
 #[derive(Debug, Clone)]
@@ -95,6 +121,9 @@ pub fn encode(raster: &Raster, format: ExportFormat) -> Result<Vec<u8>, EngineEr
 
 /// Decode (orientation + color), fit inside `max_side` (never upscale), encode as JPEG q80, or PNG if it has alpha.
 pub fn thumbnail(path: &Path, max_side: u32) -> Result<EncodedImage, EngineError> {
+    let huge =
+        image::image_dimensions(path).is_ok_and(|(w, h)| u64::from(w) * u64::from(h) > HUGE_PIXELS);
+    let _guard = huge.then(|| HUGE_DECODE.lock().unwrap_or_else(|e| e.into_inner()));
     let (raster, info, _) = decode_file(path, &DecodeOptions::default())?;
     let max_side = max_side.max(1);
     let (w, h) = (raster.width, raster.height);
@@ -104,7 +133,11 @@ pub fn thumbnail(path: &Path, max_side: u32) -> Result<EncodedImage, EngineError
     let small = if (nw, nh) == (w, h) {
         raster
     } else {
-        let img = RgbaImage::from_raw(w, h, raster.pixels)
+        let mut pixels = raster.pixels;
+        if info.has_alpha {
+            premultiply(&mut pixels);
+        }
+        let img = RgbaImage::from_raw(w, h, pixels)
             .ok_or_else(|| EngineError::Decode("raster size mismatch".into()))?;
         // Box filter is fast for big reductions; triangle keeps alpha edges sane.
         let resized = if info.has_alpha {
@@ -112,10 +145,14 @@ pub fn thumbnail(path: &Path, max_side: u32) -> Result<EncodedImage, EngineError
         } else {
             image::imageops::thumbnail(&img, nw, nh)
         };
+        let mut pixels = resized.into_raw();
+        if info.has_alpha {
+            unpremultiply(&mut pixels);
+        }
         Raster {
             width: nw,
             height: nh,
-            pixels: resized.into_raw(),
+            pixels,
         }
     };
     let format = if info.has_alpha {

@@ -156,12 +156,9 @@ fn decode_reader<R: BufRead + Seek>(
             if let Some(d) = &desc {
                 icc_name = Some(d.clone());
             }
-            let is_srgb = desc
-                .as_deref()
-                .is_some_and(|d| d.to_ascii_lowercase().contains("srgb"));
             if opts.color_manage
-                && !is_srgb
                 && profile.color_space() == lcms2::ColorSpaceSignature::RgbData
+                && !is_identity_to_srgb(&profile)
             {
                 color_converted = convert_to_srgb(data, &mut pixels);
             }
@@ -198,6 +195,41 @@ pub(crate) fn apply_exif(mut img: DynamicImage, exif: u8) -> DynamicImage {
         img.apply_orientation(o);
     }
     img
+}
+
+/// True when `profile` -> sRGB leaves a probe set (primaries, secondaries, greys) within +-1.
+fn is_identity_to_srgb(profile: &Profile) -> bool {
+    let Ok(t) = Transform::<[u8; 4], [u8; 4]>::new(
+        profile,
+        PixelFormat::RGBA_8,
+        &Profile::new_srgb(),
+        PixelFormat::RGBA_8,
+        Intent::Perceptual,
+    ) else {
+        return false;
+    };
+    let mut probe: Vec<[u8; 4]> = Vec::new();
+    for bits in 0u8..8 {
+        let c = |m: u8| if bits & m != 0 { 255 } else { 0 };
+        probe.push([c(1), c(2), c(4), 255]);
+    }
+    for g in [16u8, 32, 64, 96, 128, 160, 192, 224] {
+        probe.push([g, g, g, 255]);
+    }
+    for c in [
+        [200u8, 60, 60],
+        [60, 200, 60],
+        [60, 60, 200],
+        [128, 64, 192],
+    ] {
+        probe.push([c[0], c[1], c[2], 255]);
+    }
+    let mut out = vec![[0u8; 4]; probe.len()];
+    t.transform_pixels(&probe, &mut out);
+    probe
+        .iter()
+        .zip(&out)
+        .all(|(i, o)| i[..3].iter().zip(&o[..3]).all(|(a, b)| a.abs_diff(*b) <= 1))
 }
 
 /// Convert RGBA8 pixels from the ICC profile `icc` to sRGB in place, preserving alpha.
