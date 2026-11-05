@@ -1,0 +1,1936 @@
+[
+  {
+    "id": "1f600",
+    "char": "😀",
+    "name": "grinning face",
+    "keywords": [
+      "face",
+      "grin",
+      "grinning face"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f603",
+    "char": "😃",
+    "name": "grinning face with big eyes",
+    "keywords": [
+      "face",
+      "grinning face with big eyes",
+      "mouth",
+      "open",
+      "smile"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f604",
+    "char": "😄",
+    "name": "grinning face with smiling eyes",
+    "keywords": [
+      "eye",
+      "face",
+      "grinning face with smiling eyes",
+      "mouth",
+      "open",
+      "smile"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f601",
+    "char": "😁",
+    "name": "beaming face with smiling eyes",
+    "keywords": [
+      "beaming face with smiling eyes",
+      "eye",
+      "face",
+      "grin",
+      "smile"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f606",
+    "char": "😆",
+    "name": "grinning squinting face",
+    "keywords": [
+      "face",
+      "grinning squinting face",
+      "laugh",
+      "mouth",
+      "satisfied",
+      "smile"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f605",
+    "char": "😅",
+    "name": "grinning face with sweat",
+    "keywords": [
+      "cold",
+      "face",
+      "grinning face with sweat",
+      "open",
+      "smile",
+      "sweat"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f923",
+    "char": "🤣",
+    "name": "rolling on the floor laughing",
+    "keywords": [
+      "face",
+      "floor",
+      "laugh",
+      "rofl",
+      "rolling",
+      "rolling on the floor laughing",
+      "rotfl"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f602",
+    "char": "😂",
+    "name": "face with tears of joy",
+    "keywords": [
+      "face",
+      "face with tears of joy",
+      "joy",
+      "laugh",
+      "tear"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f642",
+    "char": "🙂",
+    "name": "slightly smiling face",
+    "keywords": [
+      "face",
+      "slightly smiling face",
+      "smile"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f609",
+    "char": "😉",
+    "name": "winking face",
+    "keywords": [
+      "face",
+      "wink",
+      "winking face"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f60a",
+    "char": "😊",
+    "name": "smiling face with smiling eyes",
+    "keywords": [
+      "blush",
+      "eye",
+      "face",
+      "smile",
+      "smiling face with smiling eyes"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f60d",
+    "char": "😍",
+    "name": "smiling face with heart-eyes",
+    "keywords": [
+      "eye",
+      "face",
+      "love",
+      "smile",
+      "smiling face with heart-eyes"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f929",
+    "char": "🤩",
+    "name": "star-struck",
+    "keywords": [
+      "eyes",
+      "face",
+      "grinning",
+      "star",
+      "star-struck"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f618",
+    "char": "😘",
+    "name": "face blowing a kiss",
+    "keywords": [
+      "face",
+      "face blowing a kiss",
+      "kiss"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f60e",
+    "char": "😎",
+    "name": "smiling face with sunglasses",
+    "keywords": [
+      "bright",
+      "cool",
+      "face",
+      "smiling face with sunglasses",
+      "sun",
+      "sunglasses"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f914",
+    "char": "🤔",
+    "name": "thinking face",
+    "keywords": [
+      "face",
+      "thinking"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f928",
+    "char": "🤨",
+    "name": "face with raised eyebrow",
+    "keywords": [
+      "distrust",
+      "face with raised eyebrow",
+      "skeptic"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f610",
+    "char": "😐",
+    "name": "neutral face",
+    "keywords": [
+      "deadpan",
+      "face",
+      "meh",
+      "neutral"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f644",
+    "char": "🙄",
+    "name": "face with rolling eyes",
+    "keywords": [
+      "eyeroll",
+      "eyes",
+      "face",
+      "face with rolling eyes",
+      "rolling"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f60f",
+    "char": "😏",
+    "name": "smirking face",
+    "keywords": [
+      "face",
+      "smirk",
+      "smirking face"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f62c",
+    "char": "😬",
+    "name": "grimacing face",
+    "keywords": [
+      "face",
+      "grimace",
+      "grimacing face"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f62e",
+    "char": "😮",
+    "name": "face with open mouth",
+    "keywords": [
+      "face",
+      "face with open mouth",
+      "mouth",
+      "open",
+      "sympathy"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f632",
+    "char": "😲",
+    "name": "astonished face",
+    "keywords": [
+      "astonished",
+      "face",
+      "shocked",
+      "totally"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f633",
+    "char": "😳",
+    "name": "flushed face",
+    "keywords": [
+      "dazed",
+      "face",
+      "flushed"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f97a",
+    "char": "🥺",
+    "name": "pleading face",
+    "keywords": [
+      "begging",
+      "mercy",
+      "pleading face",
+      "puppy eyes"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f622",
+    "char": "😢",
+    "name": "crying face",
+    "keywords": [
+      "cry",
+      "crying face",
+      "face",
+      "sad",
+      "tear"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f62d",
+    "char": "😭",
+    "name": "loudly crying face",
+    "keywords": [
+      "cry",
+      "face",
+      "loudly crying face",
+      "sad",
+      "sob",
+      "tear"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f631",
+    "char": "😱",
+    "name": "face screaming in fear",
+    "keywords": [
+      "face",
+      "face screaming in fear",
+      "fear",
+      "munch",
+      "scared",
+      "scream"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f624",
+    "char": "😤",
+    "name": "face with steam from nose",
+    "keywords": [
+      "face",
+      "face with steam from nose",
+      "triumph",
+      "won"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f621",
+    "char": "😡",
+    "name": "pouting face",
+    "keywords": [
+      "angry",
+      "face",
+      "mad",
+      "pouting",
+      "rage",
+      "red"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f92f",
+    "char": "🤯",
+    "name": "exploding head",
+    "keywords": [
+      "exploding head",
+      "mind blown",
+      "shocked"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f973",
+    "char": "🥳",
+    "name": "partying face",
+    "keywords": [
+      "celebration",
+      "hat",
+      "horn",
+      "party",
+      "partying face"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f634",
+    "char": "😴",
+    "name": "sleeping face",
+    "keywords": [
+      "face",
+      "sleep",
+      "sleeping face",
+      "zzz"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f922",
+    "char": "🤢",
+    "name": "nauseated face",
+    "keywords": [
+      "face",
+      "nauseated",
+      "vomit"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f92e",
+    "char": "🤮",
+    "name": "face vomiting",
+    "keywords": [
+      "face vomiting",
+      "puke",
+      "sick",
+      "vomit"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f921",
+    "char": "🤡",
+    "name": "clown face",
+    "keywords": [
+      "clown",
+      "face"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f4a9",
+    "char": "💩",
+    "name": "pile of poo",
+    "keywords": [
+      "dung",
+      "face",
+      "monster",
+      "pile of poo",
+      "poo",
+      "poop"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f47b",
+    "char": "👻",
+    "name": "ghost",
+    "keywords": [
+      "creature",
+      "face",
+      "fairy tale",
+      "fantasy",
+      "ghost",
+      "monster"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f480",
+    "char": "💀",
+    "name": "skull",
+    "keywords": [
+      "death",
+      "face",
+      "fairy tale",
+      "monster",
+      "skull"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f916",
+    "char": "🤖",
+    "name": "robot",
+    "keywords": [
+      "face",
+      "monster",
+      "robot"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f440",
+    "char": "👀",
+    "name": "eyes",
+    "keywords": [
+      "eye",
+      "eyes",
+      "face"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1fae3",
+    "char": "🫣",
+    "name": "face with peeking eye",
+    "keywords": [
+      "captivated",
+      "face with peeking eye",
+      "peep",
+      "stare"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1fae0",
+    "char": "🫠",
+    "name": "melting face",
+    "keywords": [
+      "disappear",
+      "dissolve",
+      "liquid",
+      "melt",
+      "melting face"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f648",
+    "char": "🙈",
+    "name": "see-no-evil monkey",
+    "keywords": [
+      "evil",
+      "face",
+      "forbidden",
+      "monkey",
+      "see",
+      "see-no-evil monkey"
+    ],
+    "category": "smileys"
+  },
+  {
+    "id": "1f44d",
+    "char": "👍",
+    "name": "thumbs up",
+    "keywords": [
+      "+1",
+      "hand",
+      "thumb",
+      "thumbs up",
+      "up"
+    ],
+    "category": "gestures"
+  },
+  {
+    "id": "1f44e",
+    "char": "👎",
+    "name": "thumbs down",
+    "keywords": [
+      "-1",
+      "down",
+      "hand",
+      "thumb",
+      "thumbs down"
+    ],
+    "category": "gestures"
+  },
+  {
+    "id": "1f44c",
+    "char": "👌",
+    "name": "ok hand",
+    "keywords": [
+      "hand",
+      "ok"
+    ],
+    "category": "gestures"
+  },
+  {
+    "id": "270c",
+    "char": "✌️",
+    "name": "victory hand",
+    "keywords": [
+      "hand",
+      "v",
+      "victory"
+    ],
+    "category": "gestures"
+  },
+  {
+    "id": "1f91e",
+    "char": "🤞",
+    "name": "crossed fingers",
+    "keywords": [
+      "cross",
+      "crossed fingers",
+      "finger",
+      "hand",
+      "luck"
+    ],
+    "category": "gestures"
+  },
+  {
+    "id": "1f919",
+    "char": "🤙",
+    "name": "call me hand",
+    "keywords": [
+      "call",
+      "call me hand",
+      "hand"
+    ],
+    "category": "gestures"
+  },
+  {
+    "id": "1f44f",
+    "char": "👏",
+    "name": "clapping hands",
+    "keywords": [
+      "clap",
+      "clapping hands",
+      "hand"
+    ],
+    "category": "gestures"
+  },
+  {
+    "id": "1f64c",
+    "char": "🙌",
+    "name": "raising hands",
+    "keywords": [
+      "celebration",
+      "gesture",
+      "hand",
+      "hooray",
+      "raised",
+      "raising hands"
+    ],
+    "category": "gestures"
+  },
+  {
+    "id": "1f64f",
+    "char": "🙏",
+    "name": "folded hands",
+    "keywords": [
+      "ask",
+      "folded hands",
+      "hand",
+      "high 5",
+      "high five",
+      "please",
+      "pray",
+      "thanks"
+    ],
+    "category": "gestures"
+  },
+  {
+    "id": "1f4aa",
+    "char": "💪",
+    "name": "flexed biceps",
+    "keywords": [
+      "biceps",
+      "comic",
+      "flex",
+      "flexed biceps",
+      "muscle"
+    ],
+    "category": "gestures"
+  },
+  {
+    "id": "1f44b",
+    "char": "👋",
+    "name": "waving hand",
+    "keywords": [
+      "hand",
+      "wave",
+      "waving"
+    ],
+    "category": "gestures"
+  },
+  {
+    "id": "270b",
+    "char": "✋",
+    "name": "raised hand",
+    "keywords": [
+      "hand",
+      "high 5",
+      "high five",
+      "raised hand"
+    ],
+    "category": "gestures"
+  },
+  {
+    "id": "1f449",
+    "char": "👉",
+    "name": "backhand index pointing right",
+    "keywords": [
+      "backhand",
+      "backhand index pointing right",
+      "finger",
+      "hand",
+      "index",
+      "point"
+    ],
+    "category": "gestures"
+  },
+  {
+    "id": "1f448",
+    "char": "👈",
+    "name": "backhand index pointing left",
+    "keywords": [
+      "backhand",
+      "backhand index pointing left",
+      "finger",
+      "hand",
+      "index",
+      "point"
+    ],
+    "category": "gestures"
+  },
+  {
+    "id": "1f446",
+    "char": "👆",
+    "name": "backhand index pointing up",
+    "keywords": [
+      "backhand",
+      "backhand index pointing up",
+      "finger",
+      "hand",
+      "point",
+      "up"
+    ],
+    "category": "gestures"
+  },
+  {
+    "id": "1f447",
+    "char": "👇",
+    "name": "backhand index pointing down",
+    "keywords": [
+      "backhand",
+      "backhand index pointing down",
+      "down",
+      "finger",
+      "hand",
+      "point"
+    ],
+    "category": "gestures"
+  },
+  {
+    "id": "261d",
+    "char": "☝️",
+    "name": "index pointing up",
+    "keywords": [
+      "finger",
+      "hand",
+      "index",
+      "index pointing up",
+      "point",
+      "up"
+    ],
+    "category": "gestures"
+  },
+  {
+    "id": "1faf5",
+    "char": "🫵",
+    "name": "index pointing at the viewer",
+    "keywords": [
+      "index pointing at the viewer",
+      "point",
+      "you"
+    ],
+    "category": "gestures"
+  },
+  {
+    "id": "1f91d",
+    "char": "🤝",
+    "name": "handshake",
+    "keywords": [
+      "agreement",
+      "hand",
+      "handshake",
+      "meeting",
+      "shake"
+    ],
+    "category": "gestures"
+  },
+  {
+    "id": "270d",
+    "char": "✍️",
+    "name": "writing hand",
+    "keywords": [
+      "hand",
+      "write",
+      "writing hand"
+    ],
+    "category": "gestures"
+  },
+  {
+    "id": "2764",
+    "char": "❤️",
+    "name": "red heart",
+    "keywords": [
+      "heart",
+      "red heart"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f9e1",
+    "char": "🧡",
+    "name": "orange heart",
+    "keywords": [
+      "orange",
+      "orange heart"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f49b",
+    "char": "💛",
+    "name": "yellow heart",
+    "keywords": [
+      "yellow",
+      "yellow heart"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f49a",
+    "char": "💚",
+    "name": "green heart",
+    "keywords": [
+      "green",
+      "green heart"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f499",
+    "char": "💙",
+    "name": "blue heart",
+    "keywords": [
+      "blue",
+      "blue heart"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f49c",
+    "char": "💜",
+    "name": "purple heart",
+    "keywords": [
+      "purple",
+      "purple heart"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f5a4",
+    "char": "🖤",
+    "name": "black heart",
+    "keywords": [
+      "black",
+      "black heart",
+      "evil",
+      "wicked"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f494",
+    "char": "💔",
+    "name": "broken heart",
+    "keywords": [
+      "break",
+      "broken",
+      "broken heart"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f4af",
+    "char": "💯",
+    "name": "hundred points",
+    "keywords": [
+      "100",
+      "full",
+      "hundred",
+      "hundred points",
+      "score"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "2705",
+    "char": "✅",
+    "name": "check mark button",
+    "keywords": [
+      "✓",
+      "button",
+      "check",
+      "mark"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "2611",
+    "char": "☑️",
+    "name": "check box with check",
+    "keywords": [
+      "✓",
+      "box",
+      "check",
+      "check box with check"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "2714",
+    "char": "✔️",
+    "name": "check mark",
+    "keywords": [
+      "✓",
+      "check",
+      "mark"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "274c",
+    "char": "❌",
+    "name": "cross mark",
+    "keywords": [
+      "×",
+      "cancel",
+      "cross",
+      "mark",
+      "multiplication",
+      "multiply",
+      "x"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "274e",
+    "char": "❎",
+    "name": "cross mark button",
+    "keywords": [
+      "×",
+      "cross mark button",
+      "mark",
+      "square",
+      "x"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "2b55",
+    "char": "⭕",
+    "name": "hollow red circle",
+    "keywords": [
+      "circle",
+      "hollow red circle",
+      "large",
+      "o",
+      "red"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f6ab",
+    "char": "🚫",
+    "name": "prohibited",
+    "keywords": [
+      "entry",
+      "forbidden",
+      "no",
+      "not",
+      "prohibited"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "26d4",
+    "char": "⛔",
+    "name": "no entry",
+    "keywords": [
+      "entry",
+      "forbidden",
+      "no",
+      "not",
+      "prohibited",
+      "traffic"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "26a0",
+    "char": "⚠️",
+    "name": "warning",
+    "keywords": [
+      "warning"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "2757",
+    "char": "❗",
+    "name": "red exclamation mark",
+    "keywords": [
+      "!",
+      "exclamation",
+      "mark",
+      "punctuation",
+      "red exclamation mark"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "2753",
+    "char": "❓",
+    "name": "red question mark",
+    "keywords": [
+      "?",
+      "mark",
+      "punctuation",
+      "question",
+      "red question mark"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "203c",
+    "char": "‼️",
+    "name": "double exclamation mark",
+    "keywords": [
+      "!",
+      "!!",
+      "bangbang",
+      "double exclamation mark",
+      "exclamation",
+      "mark"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "2049",
+    "char": "⁉️",
+    "name": "exclamation question mark",
+    "keywords": [
+      "!",
+      "!?",
+      "?",
+      "exclamation",
+      "interrobang",
+      "mark",
+      "punctuation",
+      "question"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "2795",
+    "char": "➕",
+    "name": "plus",
+    "keywords": [
+      "+",
+      "math",
+      "plus",
+      "sign"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "2796",
+    "char": "➖",
+    "name": "minus",
+    "keywords": [
+      "-",
+      "−",
+      "math",
+      "minus",
+      "sign"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "2b50",
+    "char": "⭐",
+    "name": "star",
+    "keywords": [
+      "star"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f31f",
+    "char": "🌟",
+    "name": "glowing star",
+    "keywords": [
+      "glittery",
+      "glow",
+      "glowing star",
+      "shining",
+      "sparkle",
+      "star"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "2728",
+    "char": "✨",
+    "name": "sparkles",
+    "keywords": [
+      "*",
+      "sparkle",
+      "sparkles",
+      "star"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f4a5",
+    "char": "💥",
+    "name": "collision",
+    "keywords": [
+      "boom",
+      "collision",
+      "comic"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f525",
+    "char": "🔥",
+    "name": "fire",
+    "keywords": [
+      "fire",
+      "flame",
+      "tool"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f4a1",
+    "char": "💡",
+    "name": "light bulb",
+    "keywords": [
+      "bulb",
+      "comic",
+      "electric",
+      "idea",
+      "light"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f514",
+    "char": "🔔",
+    "name": "bell",
+    "keywords": [
+      "bell"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f195",
+    "char": "🆕",
+    "name": "new button",
+    "keywords": [
+      "new",
+      "new button"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f197",
+    "char": "🆗",
+    "name": "ok button",
+    "keywords": [
+      "ok",
+      "ok button"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f192",
+    "char": "🆒",
+    "name": "cool button",
+    "keywords": [
+      "cool",
+      "cool button"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f534",
+    "char": "🔴",
+    "name": "red circle",
+    "keywords": [
+      "circle",
+      "geometric",
+      "red"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f7e0",
+    "char": "🟠",
+    "name": "orange circle",
+    "keywords": [
+      "circle",
+      "orange"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f7e1",
+    "char": "🟡",
+    "name": "yellow circle",
+    "keywords": [
+      "circle",
+      "yellow"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f7e2",
+    "char": "🟢",
+    "name": "green circle",
+    "keywords": [
+      "circle",
+      "green"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f535",
+    "char": "🔵",
+    "name": "blue circle",
+    "keywords": [
+      "blue",
+      "circle",
+      "geometric"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "1f7e3",
+    "char": "🟣",
+    "name": "purple circle",
+    "keywords": [
+      "circle",
+      "purple"
+    ],
+    "category": "symbols"
+  },
+  {
+    "id": "2b06",
+    "char": "⬆️",
+    "name": "up arrow",
+    "keywords": [
+      "arrow",
+      "cardinal",
+      "direction",
+      "north",
+      "up arrow"
+    ],
+    "category": "arrows"
+  },
+  {
+    "id": "2b07",
+    "char": "⬇️",
+    "name": "down arrow",
+    "keywords": [
+      "arrow",
+      "cardinal",
+      "direction",
+      "down",
+      "south"
+    ],
+    "category": "arrows"
+  },
+  {
+    "id": "2b05",
+    "char": "⬅️",
+    "name": "left arrow",
+    "keywords": [
+      "arrow",
+      "cardinal",
+      "direction",
+      "left arrow",
+      "west"
+    ],
+    "category": "arrows"
+  },
+  {
+    "id": "27a1",
+    "char": "➡️",
+    "name": "right arrow",
+    "keywords": [
+      "arrow",
+      "cardinal",
+      "direction",
+      "east",
+      "right arrow"
+    ],
+    "category": "arrows"
+  },
+  {
+    "id": "2197",
+    "char": "↗️",
+    "name": "up-right arrow",
+    "keywords": [
+      "arrow",
+      "direction",
+      "intercardinal",
+      "northeast",
+      "up-right arrow"
+    ],
+    "category": "arrows"
+  },
+  {
+    "id": "2198",
+    "char": "↘️",
+    "name": "down-right arrow",
+    "keywords": [
+      "arrow",
+      "direction",
+      "down-right arrow",
+      "intercardinal",
+      "southeast"
+    ],
+    "category": "arrows"
+  },
+  {
+    "id": "2199",
+    "char": "↙️",
+    "name": "down-left arrow",
+    "keywords": [
+      "arrow",
+      "direction",
+      "down-left arrow",
+      "intercardinal",
+      "southwest"
+    ],
+    "category": "arrows"
+  },
+  {
+    "id": "2196",
+    "char": "↖️",
+    "name": "up-left arrow",
+    "keywords": [
+      "arrow",
+      "direction",
+      "intercardinal",
+      "northwest",
+      "up-left arrow"
+    ],
+    "category": "arrows"
+  },
+  {
+    "id": "1f504",
+    "char": "🔄",
+    "name": "counterclockwise arrows button",
+    "keywords": [
+      "anticlockwise",
+      "arrow",
+      "counterclockwise",
+      "counterclockwise arrows button",
+      "withershins"
+    ],
+    "category": "arrows"
+  },
+  {
+    "id": "1f501",
+    "char": "🔁",
+    "name": "repeat button",
+    "keywords": [
+      "arrow",
+      "clockwise",
+      "repeat",
+      "repeat button"
+    ],
+    "category": "arrows"
+  },
+  {
+    "id": "21a9",
+    "char": "↩️",
+    "name": "right arrow curving left",
+    "keywords": [
+      "arrow",
+      "right arrow curving left"
+    ],
+    "category": "arrows"
+  },
+  {
+    "id": "1f51d",
+    "char": "🔝",
+    "name": "top arrow",
+    "keywords": [
+      "arrow",
+      "top",
+      "top arrow",
+      "up"
+    ],
+    "category": "arrows"
+  },
+  {
+    "id": "1f4cc",
+    "char": "📌",
+    "name": "pushpin",
+    "keywords": [
+      "pin",
+      "pushpin"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f4cd",
+    "char": "📍",
+    "name": "round pushpin",
+    "keywords": [
+      "pin",
+      "pushpin",
+      "round pushpin"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f50d",
+    "char": "🔍",
+    "name": "magnifying glass tilted left",
+    "keywords": [
+      "glass",
+      "magnifying",
+      "magnifying glass tilted left",
+      "search",
+      "tool"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f512",
+    "char": "🔒",
+    "name": "locked",
+    "keywords": [
+      "closed",
+      "locked"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f513",
+    "char": "🔓",
+    "name": "unlocked",
+    "keywords": [
+      "lock",
+      "open",
+      "unlock",
+      "unlocked"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f511",
+    "char": "🔑",
+    "name": "key",
+    "keywords": [
+      "key",
+      "lock",
+      "password"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f41b",
+    "char": "🐛",
+    "name": "bug",
+    "keywords": [
+      "bug",
+      "insect"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f41e",
+    "char": "🐞",
+    "name": "lady beetle",
+    "keywords": [
+      "beetle",
+      "insect",
+      "lady beetle",
+      "ladybird",
+      "ladybug"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f680",
+    "char": "🚀",
+    "name": "rocket",
+    "keywords": [
+      "rocket",
+      "space"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f389",
+    "char": "🎉",
+    "name": "party popper",
+    "keywords": [
+      "celebration",
+      "party",
+      "popper",
+      "tada"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f3af",
+    "char": "🎯",
+    "name": "bullseye",
+    "keywords": [
+      "bullseye",
+      "dart",
+      "direct hit",
+      "game",
+      "hit",
+      "target"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f3c6",
+    "char": "🏆",
+    "name": "trophy",
+    "keywords": [
+      "prize",
+      "trophy"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f947",
+    "char": "🥇",
+    "name": "1st place medal",
+    "keywords": [
+      "1st place medal",
+      "first",
+      "gold",
+      "medal"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f4dd",
+    "char": "📝",
+    "name": "memo",
+    "keywords": [
+      "memo",
+      "pencil"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "270f",
+    "char": "✏️",
+    "name": "pencil",
+    "keywords": [
+      "pencil"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f4ce",
+    "char": "📎",
+    "name": "paperclip",
+    "keywords": [
+      "paperclip"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f4c5",
+    "char": "📅",
+    "name": "calendar",
+    "keywords": [
+      "calendar",
+      "date"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "23f0",
+    "char": "⏰",
+    "name": "alarm clock",
+    "keywords": [
+      "alarm",
+      "clock"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "23f3",
+    "char": "⏳",
+    "name": "hourglass not done",
+    "keywords": [
+      "hourglass",
+      "hourglass not done",
+      "sand",
+      "timer"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f4ac",
+    "char": "💬",
+    "name": "speech balloon",
+    "keywords": [
+      "balloon",
+      "bubble",
+      "comic",
+      "dialog",
+      "speech"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f4ad",
+    "char": "💭",
+    "name": "thought balloon",
+    "keywords": [
+      "balloon",
+      "bubble",
+      "comic",
+      "thought"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f4e3",
+    "char": "📣",
+    "name": "megaphone",
+    "keywords": [
+      "cheering",
+      "megaphone"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f4f7",
+    "char": "📷",
+    "name": "camera",
+    "keywords": [
+      "camera",
+      "video"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f4bb",
+    "char": "💻",
+    "name": "laptop",
+    "keywords": [
+      "computer",
+      "laptop",
+      "pc",
+      "personal"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f4f1",
+    "char": "📱",
+    "name": "mobile phone",
+    "keywords": [
+      "cell",
+      "mobile",
+      "phone",
+      "telephone"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f5b1",
+    "char": "🖱️",
+    "name": "computer mouse",
+    "keywords": [
+      "computer",
+      "computer mouse"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "2699",
+    "char": "⚙️",
+    "name": "gear",
+    "keywords": [
+      "cog",
+      "cogwheel",
+      "gear",
+      "tool"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f6e0",
+    "char": "🛠️",
+    "name": "hammer and wrench",
+    "keywords": [
+      "hammer",
+      "hammer and wrench",
+      "spanner",
+      "tool",
+      "wrench"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f9ea",
+    "char": "🧪",
+    "name": "test tube",
+    "keywords": [
+      "chemist",
+      "chemistry",
+      "experiment",
+      "lab",
+      "science",
+      "test tube"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f4e6",
+    "char": "📦",
+    "name": "package",
+    "keywords": [
+      "box",
+      "package",
+      "parcel"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f4b0",
+    "char": "💰",
+    "name": "money bag",
+    "keywords": [
+      "bag",
+      "dollar",
+      "money",
+      "moneybag"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f381",
+    "char": "🎁",
+    "name": "wrapped gift",
+    "keywords": [
+      "box",
+      "celebration",
+      "gift",
+      "present",
+      "wrapped"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f3c1",
+    "char": "🏁",
+    "name": "chequered flag",
+    "keywords": [
+      "checkered",
+      "chequered",
+      "chequered flag",
+      "racing"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "1f6a7",
+    "char": "🚧",
+    "name": "construction",
+    "keywords": [
+      "barrier",
+      "construction"
+    ],
+    "category": "objects"
+  },
+  {
+    "id": "2600",
+    "char": "☀️",
+    "name": "sun",
+    "keywords": [
+      "bright",
+      "rays",
+      "sun",
+      "sunny"
+    ],
+    "category": "nature"
+  },
+  {
+    "id": "1f308",
+    "char": "🌈",
+    "name": "rainbow",
+    "keywords": [
+      "rain",
+      "rainbow"
+    ],
+    "category": "nature"
+  },
+  {
+    "id": "26a1",
+    "char": "⚡",
+    "name": "high voltage",
+    "keywords": [
+      "danger",
+      "electric",
+      "high voltage",
+      "lightning",
+      "voltage",
+      "zap"
+    ],
+    "category": "nature"
+  },
+  {
+    "id": "2744",
+    "char": "❄️",
+    "name": "snowflake",
+    "keywords": [
+      "cold",
+      "snow",
+      "snowflake"
+    ],
+    "category": "nature"
+  },
+  {
+    "id": "1f331",
+    "char": "🌱",
+    "name": "seedling",
+    "keywords": [
+      "seedling",
+      "young"
+    ],
+    "category": "nature"
+  },
+  {
+    "id": "1f340",
+    "char": "🍀",
+    "name": "four leaf clover",
+    "keywords": [
+      "4",
+      "clover",
+      "four",
+      "four-leaf clover",
+      "leaf"
+    ],
+    "category": "nature"
+  },
+  {
+    "id": "1f431",
+    "char": "🐱",
+    "name": "cat face",
+    "keywords": [
+      "cat",
+      "face",
+      "pet"
+    ],
+    "category": "nature"
+  },
+  {
+    "id": "1f436",
+    "char": "🐶",
+    "name": "dog face",
+    "keywords": [
+      "dog",
+      "face",
+      "pet"
+    ],
+    "category": "nature"
+  },
+  {
+    "id": "1f984",
+    "char": "🦄",
+    "name": "unicorn",
+    "keywords": [
+      "face",
+      "unicorn"
+    ],
+    "category": "nature"
+  },
+  {
+    "id": "2615",
+    "char": "☕",
+    "name": "hot beverage",
+    "keywords": [
+      "beverage",
+      "coffee",
+      "drink",
+      "hot",
+      "steaming",
+      "tea"
+    ],
+    "category": "nature"
+  },
+  {
+    "id": "1f355",
+    "char": "🍕",
+    "name": "pizza",
+    "keywords": [
+      "cheese",
+      "pizza",
+      "slice"
+    ],
+    "category": "nature"
+  },
+  {
+    "id": "1f37a",
+    "char": "🍺",
+    "name": "beer mug",
+    "keywords": [
+      "bar",
+      "beer",
+      "drink",
+      "mug"
+    ],
+    "category": "nature"
+  }
+]

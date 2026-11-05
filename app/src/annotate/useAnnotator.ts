@@ -1,92 +1,561 @@
-import { useCallback, useRef, useState } from 'react';
-import type { Annotation, Point } from '../lib/types';
-import { DEFAULT_COLOR, defaultStrokeWidth, demoAnnotations, newId, normRect } from './geometry';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Annotation, Color, ImageSummary, Point, Rect } from '../lib/types';
+import type { ToolPointerCtx } from '../viewer/ImageCanvas';
+import { arrangeList } from './arrange';
+import {
+  ARROW_WIDTH, defaultStrokeWidth, demoAnnotations, GREEN, hitHandle, isRotatable, hitTest, hitTopmost, newId, normRect, RED,
+  resizeRect, snapRect, translateAnnotation, type HandleId,
+} from './geometry';
+import {
+  EMPTY_HISTORY, historyCommit, historyDocIds, historyPush, historyRedo, historySetCrop, historyUndo, historyUndoImageEdit, type History,
+} from './history';
+import { measureText } from './measure';
+import { restyleAnnotation } from './restyle';
+import {
+  applyHandleDrag, hitSelectionHandle, marqueeIds, selectionCentre, selectionFrame, selectionHandles, type HandleDrag, type HandleKind,
+} from './selection';
+import { DEFAULT_STYLE, SIZE_FACTORS, type AnnotatorApi, type ArrangeWhere, type PlaceItem, type PointMap, type ToolId, type ToolStyle } from './toolState';
+import { isAffineOn, mapAnnotation, mapRectBounds, rotateAnnotation, scaleAnnotation, withRotation } from './transform';
 
-export type Tool = 'arrow' | 'rect' | 'ellipse' | 'highlight' | 'redact' | 'obscure' | 'pen' | 'marker' | 'text';
-export const TOOLS: { id: Tool; label: string; key: string }[] = [
-  { id: 'arrow', label: 'Arrow', key: 'A' }, { id: 'rect', label: 'Rectangle', key: 'R' }, { id: 'ellipse', label: 'Ellipse', key: 'E' },
-  { id: 'highlight', label: 'Highlight', key: 'H' }, { id: 'redact', label: 'Redact (solid)', key: 'X' }, { id: 'obscure', label: 'Obscure (pixelate)', key: 'O' },
-  { id: 'pen', label: 'Pen', key: 'P' }, { id: 'marker', label: 'Marker', key: 'M' }, { id: 'text', label: 'Text', key: 'T' },
+export type Tool = ToolId;
+export const TOOLS: { id: ToolId; label: string; key: string }[] = [
+  { id: 'select', label: 'Select', key: 'V' }, { id: 'arrow', label: 'Arrow', key: 'A' }, { id: 'text', label: 'Text', key: 'T' },
+  { id: 'shape', label: 'Shape', key: 'R' }, { id: 'pen', label: 'Pen', key: 'P' }, { id: 'redact', label: 'Redact', key: 'B' },
+  { id: 'crop', label: 'Crop', key: 'C' }, { id: 'marker', label: 'Step marker', key: 'N' },
 ];
 
-export interface History { list: Annotation[]; past: Annotation[][]; future: Annotation[][] }
+export { historyDocIds, historyUndoImageEdit, historyPush, historyCommit, historySetCrop, historyUndo, historyRedo, EMPTY_HISTORY };
+export type { History };
+export { recolourAnnotation, resizeAnnotation, restyleAnnotation } from './restyle';
 
-export function useAnnotator(doc: { width: number; height: number } | null) {
-  const [h, setH] = useState<History>({ list: [], past: [], future: [] });
-  const [tool, setTool] = useState<Tool>('arrow');
+export interface TextEditorState {
+  key: number; id: string | null; at: Point; content: string; size: number; color: Color; outline: Color; rotation: number;
+}
+
+type Selected = Annotation[];
+type Drag =
+  | { t: 'draw'; start: Point }
+  | { t: 'text'; at: Point; id: string | null }
+  | { t: 'marker'; at: Point }
+  | { t: 'move'; start: Point; base: Annotation[]; ids: string[]; dup: boolean; copies: Annotation[] | null; moved: boolean }
+  | { t: 'handle'; kind: HandleKind; d: HandleDrag; ids: string[]; base: Annotation[]; moved: boolean }
+  | { t: 'marquee'; start: Point; additive: boolean; baseSel: string[] }
+  | { t: 'cropNew'; start: Point }
+  | { t: 'cropMove'; last: Point }
+  | { t: 'cropResize'; handle: HandleId; base: Rect };
+interface Gesture { base: Annotation[]; ids: ReadonlySet<string>; centre: Point; moved: boolean }
+
+const NUDGE_MERGE_MS = 600;
+const MOVE_SLOP_PX = 3;
+const isField = (t: EventTarget | null) =>
+  t instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
+const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+export function useAnnotator(navDoc: ImageSummary | null) {
+  const [h, setH] = useState<History>(EMPTY_HISTORY);
+  const [tool, setToolState] = useState<ToolId>('arrow');
+  const [style, setStyleState] = useState<ToolStyle>(DEFAULT_STYLE);
   const [draft, setDraft] = useState<Annotation | null>(null);
-  const [textAt, setTextAt] = useState<Point | null>(null);
-  const start = useRef<Point | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [cropDraft, setCropDraft] = useState<Rect | null>(null);
+  const [editor, setEditor] = useState<TextEditorState | null>(null);
+  const [marquee, setMarquee] = useState<Rect | null>(null);
+  const [transforming, setTransforming] = useState(false);
+
+  const displayDoc = h.image ?? navDoc;
+  const hR = useRef(h); hR.current = h;
+  const toolR = useRef(tool); toolR.current = tool;
+  const styleR = useRef(style); styleR.current = style;
+  const docR = useRef(displayDoc); docR.current = displayDoc;
+  const selR = useRef(selectedIds); selR.current = selectedIds;
+  const cropDraftR = useRef(cropDraft); cropDraftR.current = cropDraft;
+  const editorR = useRef(editor); editorR.current = editor;
+  const drag = useRef<Drag | null>(null);
+  const gesture = useRef<Gesture | null>(null);
   const pen = useRef<Point[]>([]);
+  const pending = useRef<TextEditorState | null>(null);
+  const editorKey = useRef(0);
+  const viewScale = useRef(1);
+  const nudgeAt = useRef<{ t: number; list: Annotation[] } | null>(null);
 
-  const push = useCallback((fn: (l: Annotation[]) => Annotation[]) =>
-    setH((s) => ({ list: fn(s.list), past: [...s.past, s.list], future: [] })), []);
+  /** Applies a history change at once (refs stay current within one event) and schedules the render. */
+  const commit = useCallback((fn: (s: History) => History) => {
+    const n = fn(hR.current);
+    if (n === hR.current) return;
+    hR.current = n; setH(n);
+  }, []);
+  const push = useCallback((fn: (l: Annotation[]) => Annotation[]) => commit((s) => historyPush(s, fn(s.list))), [commit]);
+  const setLive = useCallback((list: Annotation[]) => commit((s) => ({ ...s, list })), [commit]);
 
-  const sw = doc ? defaultStrokeWidth(doc.width, doc.height) : 2;
-  const build = useCallback((a: Point, b: Point): Annotation | null => {
-    const stroke = { color: DEFAULT_COLOR, width: sw };
-    const id = newId();
-    switch (tool) {
-      case 'arrow': return { kind: 'arrow', id, start: a, end: b, stroke };
-      case 'rect': return { kind: 'rect', id, bounds: normRect(a, b), stroke, fill: null };
-      case 'ellipse': return { kind: 'ellipse', id, bounds: normRect(a, b), stroke, fill: null };
-      case 'highlight': return { kind: 'highlight', id, bounds: normRect(a, b), color: { r: 255, g: 235, b: 59, a: 110 } };
-      case 'redact': return { kind: 'redaction', id, bounds: normRect(a, b), method: 'solid' };
-      case 'obscure': return { kind: 'redaction', id, bounds: normRect(a, b), method: 'pixelate' };
-      case 'pen': return { kind: 'pen', id, points: [...pen.current], stroke };
+  const setSel = useCallback((ids: string[]) => {
+    const order = new Map(hR.current.list.map((a, i) => [a.id, i]));
+    const next = ids.filter((id, i) => order.has(id) && ids.indexOf(id) === i).sort((a, b) => order.get(a)! - order.get(b)!);
+    if (sameIds(next, selR.current)) return;
+    selR.current = next; setSelectedIds(next);
+  }, []);
+  const selected = (): Selected => { const ids = new Set(selR.current); return hR.current.list.filter((a) => ids.has(a.id)); };
+
+  const baseWidth = () => { const d = docR.current; return d ? defaultStrokeWidth(d.width, d.height) : 2; };
+  const wOf = (s: ToolStyle) => baseWidth() * SIZE_FACTORS[s.size];
+
+  const build = (a: Point, b: Point): Annotation | null => {
+    const s = styleR.current, w = wOf(s), id = newId(), outline = s.outline;
+    switch (toolR.current) {
+      case 'arrow': return { kind: 'arrow', id, start: a, end: b, stroke: { color: s.color, width: ARROW_WIDTH * w }, outline };
+      case 'shape': {
+        const bounds = normRect(a, b), stroke = { color: s.color, width: w };
+        if (s.shape === 'ellipse') return { kind: 'ellipse', id, bounds, stroke, fill: null, outline };
+        if (s.shape === 'highlightBox') return { kind: 'highlight', id, bounds, color: { ...s.color, a: 115 } };
+        return { kind: 'rect', id, bounds, stroke, fill: null, cornerRadius: s.shape === 'roundRect' ? 2.5 * w : 0, outline };
+      }
+      case 'pen':
+        return s.pen === 'highlighter'
+          ? { kind: 'pen', id, points: [...pen.current], stroke: { color: { ...s.color, a: 115 }, width: 6 * w }, highlighter: true }
+          : { kind: 'pen', id, points: [...pen.current], stroke: { color: s.color, width: w }, highlighter: false, outline };
+      case 'redact': return { kind: 'redaction', id, bounds: normRect(a, b), method: s.redact };
       default: return null;
     }
-  }, [tool, sw]);
+  };
 
-  const down = useCallback((p: Point) => {
-    if (!doc) return;
-    if (tool === 'text') { setTextAt(p); return; }
-    if (tool === 'marker') {
-      push((l) => [...l, { kind: 'marker', id: newId(), position: p, number: l.filter((x) => x.kind === 'marker').length + 1, color: DEFAULT_COLOR, radius: Math.max(12, sw * 5) }]);
+  const openEditor = (ed: Omit<TextEditorState, 'key'>) => {
+    const next = { ...ed, key: ++editorKey.current };
+    if (editorR.current) { pending.current = next; return; }
+    setEditor(next);
+  };
+  const closeEditor = () => { const n = pending.current; pending.current = null; setEditor(n); };
+  const editExisting = (a: Extract<Annotation, { kind: 'text' }>) =>
+    openEditor({ id: a.id, at: a.position, content: a.content, size: a.size, color: a.color, outline: a.outline ?? DEFAULT_STYLE.outline, rotation: a.rotation ?? 0 });
+
+  const clampToDoc = (p: Point): Point => {
+    const d = docR.current; if (!d) return p;
+    return { x: Math.min(Math.max(p.x, 0), d.width), y: Math.min(Math.max(p.y, 0), d.height) };
+  };
+
+  const startHandleDrag = (hd: { kind: HandleKind; at: Point }, ctx: ToolPointerCtx) => {
+    const sel = selected();
+    const d: HandleDrag = {
+      base: hR.current.list, ids: new Set(selR.current), frame: selectionFrame(sel, measureText),
+      centre: selectionCentre(sel, measureText), start: hd.at, shift: ctx.shift,
+    };
+    drag.current = { t: 'handle', kind: hd.kind, d, ids: [...selR.current], base: d.base, moved: false };
+  };
+
+  const downSelect = (p0: Point, ctx: ToolPointerCtx) => {
+    const list = hR.current.list, scale = ctx.scale;
+    const hd = hitSelectionHandle(selectionHandles(selected(), scale, measureText), p0, scale);
+    if (hd) { startHandleDrag(hd, ctx); return; }
+    const hit = hitTopmost(list, p0, 6 / scale, measureText);
+    if (hit) {
+      if (ctx.shift) {
+        if (selR.current.includes(hit.id)) { setSel(selR.current.filter((id) => id !== hit.id)); return; }
+        setSel([...selR.current, hit.id]);
+      } else if (!selR.current.includes(hit.id)) setSel([hit.id]);
+      drag.current = { t: 'move', start: p0, base: list, ids: [...selR.current], dup: ctx.alt, copies: null, moved: false };
       return;
     }
-    start.current = p; pen.current = [p];
-    setDraft(build(p, p));
-  }, [doc, tool, push, sw, build]);
-
-  const move = useCallback((p: Point) => {
-    if (!start.current) return;
-    if (tool === 'pen') pen.current.push(p);
-    setDraft(build(start.current, p));
-  }, [tool, build]);
-
-  const up = useCallback((p: Point) => {
-    const s = start.current; if (!s) return;
-    start.current = null;
-    if (tool === 'pen') pen.current.push(p);
-    const a = build(s, p);
-    setDraft(null);
-    if (!a) return;
-    const tiny = a.kind === 'arrow' ? Math.hypot(p.x - s.x, p.y - s.y) < 1
-      : 'bounds' in a ? a.bounds.width < 1 || a.bounds.height < 1
-      : a.kind === 'pen' ? a.points.length < 2 : false;
-    if (!tiny) push((l) => [...l, a]);
-  }, [tool, build, push]);
-
-  const cancel = useCallback(() => { start.current = null; pen.current = []; setDraft(null); }, []);
-
-  const commitText = useCallback((content: string) => {
-    const at = textAt; setTextAt(null);
-    if (!at || !doc || !content.trim()) return;
-    const size = Math.max(16, Math.round(Math.min(doc.width, doc.height) / 40));
-    push((l) => [...l, { kind: 'text', id: newId(), position: at, content, color: DEFAULT_COLOR, size, background: null }]);
-  }, [textAt, doc, push]);
-
-  return {
-    annotations: h.list, draft, tool, setTool, textAt, cancelText: () => setTextAt(null), commitText,
-    down, move, up, cancel,
-    undo: () => setH((s) => s.past.length ? { list: s.past[s.past.length - 1], past: s.past.slice(0, -1), future: [s.list, ...s.future] } : s),
-    redo: () => setH((s) => s.future.length ? { list: s.future[0], past: [...s.past, s.list], future: s.future.slice(1) } : s),
-    canUndo: h.past.length > 0, canRedo: h.future.length > 0,
-    addDemo: () => doc && push((l) => [...l, ...demoAnnotations(doc.width, doc.height)]),
-    /** Swap the whole undo state (used for per-image persistence). */
-    snapshot: () => h,
-    restore: (n: History | null) => { setH(n ?? { list: [], past: [], future: [] }); setDraft(null); setTextAt(null); start.current = null; pen.current = []; },
-    reset: () => { setH({ list: [], past: [], future: [] }); setDraft(null); setTextAt(null); start.current = null; },
+    drag.current = { t: 'marquee', start: p0, additive: ctx.shift, baseSel: selR.current };
+    if (!ctx.shift) setSel([]);
   };
+
+  const downText = (p0: Point, tol: number) => {
+    const list = hR.current.list;
+    let hit: Extract<Annotation, { kind: 'text' }> | null = null;
+    for (let i = list.length - 1; i >= 0 && !hit; i--) { const a = list[i]; if (a.kind === 'text' && hitTest(a, p0, tol, measureText)) hit = a; }
+    drag.current = { t: 'text', at: p0, id: hit?.id ?? null };
+  };
+
+  const downCrop = (p0: Point, htol: number) => {
+    const p = clampToDoc(p0), cd = cropDraftR.current;
+    if (cd) {
+      const hd = hitHandle(cd, p, htol);
+      if (hd) { drag.current = { t: 'cropResize', handle: hd, base: cd }; return; }
+      if (p.x >= cd.x && p.x <= cd.x + cd.width && p.y >= cd.y && p.y <= cd.y + cd.height) { drag.current = { t: 'cropMove', last: p }; return; }
+    }
+    drag.current = { t: 'cropNew', start: p };
+    setCropDraft({ x: p.x, y: p.y, width: 0, height: 0 });
+  };
+
+  const placeMarker = (p: Point) => {
+    const s = styleR.current, radius = 5 * wOf(s), id = newId();
+    push((l) => {
+      const number = Math.max(0, ...l.map((a) => (a.kind === 'marker' ? a.number : 0))) + 1;
+      return [...l, { kind: 'marker', id, position: p, number, color: s.color, radius, outline: s.outline }];
+    });
+  };
+
+  const down = useCallback((p0: Point, ctx: ToolPointerCtx) => {
+    if (!docR.current) return;
+    viewScale.current = ctx.scale;
+    const t = toolR.current;
+    if (t !== 'text' && editorR.current) return; // the blur is committing it
+    if (t === 'select') { downSelect(p0, ctx); return; }
+    setSel([]);
+    switch (t) {
+      case 'marker': drag.current = { t: 'marker', at: p0 }; break; // placed on pointer up: a pinch must not drop a marker
+      case 'text': downText(p0, 6 / ctx.scale); break;
+      case 'crop': downCrop(p0, 8 / ctx.scale); break;
+      default:
+        drag.current = { t: 'draw', start: p0 }; pen.current = [p0];
+        setDraft(build(p0, p0));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const moveSelection = (dg: Extract<Drag, { t: 'move' }>, p0: Point) => {
+    const dx = p0.x - dg.start.x, dy = p0.y - dg.start.y;
+    if (!dg.moved) {
+      if (Math.hypot(dx, dy) * viewScale.current < MOVE_SLOP_PX) return;
+      dg.moved = true; setTransforming(true);
+      if (dg.dup) {
+        const ids = new Set(dg.ids);
+        dg.copies = dg.base.filter((a) => ids.has(a.id)).map((a) => ({ ...a, id: newId() }));
+        setLive([...dg.base, ...dg.copies]);
+        setSel(dg.copies.map((c) => c.id));
+      }
+    }
+    const moving = new Set(dg.copies ? dg.copies.map((c) => c.id) : dg.ids);
+    const list = dg.copies ? [...dg.base, ...dg.copies] : dg.base;
+    setLive(list.map((a) => (moving.has(a.id) ? translateAnnotation(a, dx, dy) : a)));
+  };
+
+  const move = useCallback((p0: Point, ctx?: ToolPointerCtx) => {
+    const dg = drag.current; if (!dg) return;
+    switch (dg.t) {
+      case 'draw':
+        if (toolR.current === 'pen') pen.current.push(p0);
+        setDraft(build(dg.start, p0)); break;
+      case 'move': moveSelection(dg, p0); break;
+      case 'handle': {
+        if (!dg.moved) { dg.moved = true; setTransforming(true); }
+        setLive(applyHandleDrag(dg.kind, { ...dg.d, shift: ctx?.shift ?? false }, p0));
+        break;
+      }
+      case 'marquee': {
+        const r = normRect(dg.start, p0);
+        if (Math.max(r.width, r.height) * viewScale.current < MOVE_SLOP_PX) break;
+        setMarquee(r);
+        const ids = marqueeIds(hR.current.list, r, measureText);
+        setSel(dg.additive ? [...dg.baseSel, ...ids] : ids);
+        break;
+      }
+      case 'cropNew': setCropDraft(normRect(dg.start, clampToDoc(p0))); break;
+      case 'cropMove': {
+        const p = clampToDoc(p0), d = docR.current, cd = cropDraftR.current; if (!cd || !d) break;
+        const dx = Math.min(Math.max(p.x - dg.last.x, -cd.x), d.width - cd.x - cd.width);
+        const dy = Math.min(Math.max(p.y - dg.last.y, -cd.y), d.height - cd.y - cd.height);
+        dg.last = { x: dg.last.x + dx, y: dg.last.y + dy };
+        setCropDraft({ ...cd, x: cd.x + dx, y: cd.y + dy });
+        break;
+      }
+      case 'cropResize': setCropDraft(resizeRect(dg.base, dg.handle, clampToDoc(p0))); break;
+      default: break;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const up = useCallback((p0: Point) => {
+    const dg = drag.current; if (!dg) return;
+    drag.current = null;
+    switch (dg.t) {
+      case 'draw': {
+        if (toolR.current === 'pen') pen.current.push(p0);
+        const a = build(dg.start, p0);
+        setDraft(null);
+        if (!a) return;
+        const tiny = a.kind === 'arrow' ? Math.hypot(p0.x - dg.start.x, p0.y - dg.start.y) < 1
+          : 'bounds' in a ? a.bounds.width < 1 || a.bounds.height < 1
+          : a.kind === 'pen' ? a.points.length < 2 : false;
+        if (!tiny) push((l) => [...l, a]);
+        break;
+      }
+      case 'marker': placeMarker(dg.at); break;
+      case 'text': {
+        const ex = dg.id ? hR.current.list.find((a) => a.id === dg.id) : null;
+        if (ex?.kind === 'text') editExisting(ex);
+        else {
+          const s = styleR.current, size = 8 * wOf(s);
+          openEditor({ id: null, at: { x: dg.at.x, y: dg.at.y - 0.5 * size }, content: '', size, color: s.color, outline: s.outline, rotation: 0 });
+        }
+        break;
+      }
+      case 'move': case 'handle':
+        setTransforming(false);
+        if (dg.moved) commit((s) => historyCommit(s, dg.base));
+        break;
+      case 'marquee': setMarquee(null); break;
+      case 'cropNew': {
+        const cd = cropDraftR.current;
+        if (!cd || cd.width < 2 || cd.height < 2) setCropDraft(null);
+        break;
+      }
+      default: break;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const cancel = useCallback(() => {
+    const dg = drag.current; drag.current = null; pen.current = [];
+    setDraft(null); setMarquee(null);
+    if (dg && (dg.t === 'move' || dg.t === 'handle')) {
+      setTransforming(false);
+      if (dg.moved) { setLive(dg.base); setSel(dg.ids); }
+    }
+    if (dg?.t === 'cropNew') setCropDraft(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const hover = useCallback((p0: Point, ctx: ToolPointerCtx): string | null => {
+    if (toolR.current !== 'select') return null;
+    const hd = hitSelectionHandle(selectionHandles(selected(), ctx.scale, measureText), p0, ctx.scale);
+    if (hd) return hd.cursor;
+    return hitTopmost(hR.current.list, p0, 6 / ctx.scale, measureText) ? 'move' : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Double-click in control mode: straighten a bent arrow (on its bend handle) or edit a text. True when consumed. */
+  const doubleClick = useCallback((p0: Point, ctx: ToolPointerCtx): boolean => {
+    if (toolR.current !== 'select') return false;
+    const hd = hitSelectionHandle(selectionHandles(selected(), ctx.scale, measureText), p0, ctx.scale);
+    if (hd?.kind.k === 'bend') {
+      const id = selR.current[0];
+      push((l) => l.map((a) => (a.id === id && a.kind === 'arrow' ? { ...a, via: null } : a)));
+      return true;
+    }
+    const hit = hitTopmost(hR.current.list, p0, 6 / ctx.scale, measureText);
+    if (hit?.kind !== 'text') return false;
+    setSel([hit.id]); editExisting(hit);
+    return true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Right-click: selects the hit annotation (switching to control mode); returns its id. */
+  const contextMenu = useCallback((p0: Point, ctx: ToolPointerCtx): string | null => {
+    const hit = hitTopmost(hR.current.list, p0, 6 / ctx.scale, measureText);
+    if (hit && !selR.current.includes(hit.id)) { setToolState('select'); setSel([hit.id]); }
+    return hit?.id ?? null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // pinch / rotate on a selection: one undo step per gesture
+  const gestureStart = useCallback(() => {
+    const sel = selected();
+    gesture.current = { base: hR.current.list, ids: new Set(selR.current), centre: selectionCentre(sel, measureText), moved: false };
+    setTransforming(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const gestureUpdate = useCallback((k: number, deg: number) => {
+    const g = gesture.current; if (!g) return;
+    g.moved = true;
+    setLive(g.base.map((a) => (g.ids.has(a.id) ? rotateAnnotation(scaleAnnotation(a, Math.min(Math.max(k, 0.02), 50), g.centre), deg, g.centre) : a)));
+  }, [setLive]);
+  const gestureEnd = useCallback(() => {
+    const g = gesture.current; gesture.current = null;
+    setTransforming(false);
+    if (g?.moved) commit((s) => historyCommit(s, g.base));
+  }, [commit]);
+
+  const commitText = useCallback((content: string, key?: number) => {
+    const ed = editorR.current;
+    if (!ed || (key !== undefined && key !== ed.key)) return;
+    editorR.current = null;
+    if (ed.id) {
+      if (content.trim() === '') push((l) => l.filter((a) => a.id !== ed.id));
+      else if (content !== ed.content) push((l) => l.map((a) => (a.id === ed.id && a.kind === 'text' ? { ...a, content } : a)));
+    } else if (content.trim() !== '') {
+      push((l) => [...l, { kind: 'text', id: newId(), position: ed.at, content, color: ed.color, size: ed.size, background: null, outline: ed.outline }]);
+    }
+    closeEditor();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [push]);
+  const cancelText = useCallback((key?: number) => {
+    const ed = editorR.current;
+    if (!ed || (key !== undefined && key !== ed.key)) return;
+    editorR.current = null; closeEditor();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const applyCrop = useCallback(() => {
+    const cd = cropDraftR.current, d = docR.current; if (!cd || !d) return;
+    const r = snapRect(cd, d.width, d.height);
+    if (r.width >= 1 && r.height >= 1) commit((s) => historySetCrop(s, r));
+    setCropDraft(null);
+  }, [commit]);
+  const clearCrop = useCallback(() => commit((s) => historySetCrop(s, null)), [commit]);
+
+  // ---- selection operations
+  const select = useCallback((ids: string[]) => setSel(ids), [setSel]);
+  const selectAll = useCallback(() => { setToolState('select'); setSel(hR.current.list.map((a) => a.id)); }, [setSel]);
+  const deleteSelected = useCallback(() => {
+    const ids = new Set(selR.current);
+    if (!ids.size) return;
+    setSel([]);
+    push((l) => l.filter((a) => !ids.has(a.id)));
+  }, [push, setSel]);
+  const duplicateSelected = useCallback(() => {
+    const ids = new Set(selR.current), off = 2 * baseWidth();
+    const copies = hR.current.list.filter((a) => ids.has(a.id)).map((a) => ({ ...translateAnnotation(a, off, off), id: newId() }));
+    if (!copies.length) return;
+    push((l) => [...l, ...copies]);
+    setSel(copies.map((c) => c.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [push, setSel]);
+  const arrange = useCallback((where: ArrangeWhere) => {
+    const ids = new Set(selR.current);
+    if (!ids.size) return;
+    const next = arrangeList(hR.current.list, ids, where);
+    if (next.some((a, i) => a !== hR.current.list[i])) push(() => next);
+  }, [push]);
+  const nudge = useCallback((dx: number, dy: number) => {
+    const ids = new Set(selR.current);
+    if (!ids.size) return;
+    const s = hR.current, now = performance.now();
+    const next = s.list.map((a) => (ids.has(a.id) ? translateAnnotation(a, dx, dy) : a));
+    const merge = nudgeAt.current && now - nudgeAt.current.t < NUDGE_MERGE_MS && nudgeAt.current.list === s.list && s.past.length > 0;
+    commit(() => (merge ? { ...s, list: next } : historyPush(s, next)));
+    nudgeAt.current = { t: now, list: next };
+  }, [commit]);
+  const transformSelected = useCallback((fn: (a: Annotation, c: Point) => Annotation) => {
+    const sel = selected(), ids = new Set(selR.current);
+    if (!sel.length) return;
+    const c = selectionCentre(sel, measureText);
+    push((l) => l.map((a) => (ids.has(a.id) ? fn(a, c) : a)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [push]);
+  const rotateSelected = useCallback((deg: number) => transformSelected((a, c) => rotateAnnotation(a, deg, c)), [transformSelected]);
+  const scaleSelected = useCallback((k: number) => transformSelected((a, c) => scaleAnnotation(a, k, c)), [transformSelected]);
+  const resetRotation = useCallback(() => {
+    const ids = new Set(selR.current);
+    push((l) => l.map((a) => (ids.has(a.id) && isRotatable(a) && a.rotation ? withRotation(a, 0) : a)));
+  }, [push]);
+
+  const place = useCallback((item: PlaceItem, at: Point) => {
+    const s = styleR.current, w = wOf(s), id = newId(), outline = s.outline;
+    const a: Annotation = item.type === 'emoji'
+      ? { kind: 'emoji', id, center: at, size: 14 * w, glyph: item.glyph, outline }
+      : item.stamp === 'approved'
+        ? { kind: 'stamp', id, position: at, symbol: 'check', color: GREEN, radius: 5 * w, label: 'Approved', outline }
+        : { kind: 'stamp', id, position: at, symbol: 'cross', color: RED, radius: 5 * w, label: 'Rejected', outline };
+    push((l) => [...l, a]);
+    setToolState('select');
+    setSel([id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [push, setSel]);
+
+  const setTool = useCallback((t: ToolId) => {
+    setToolState(t);
+    if (t !== 'select') setSel([]);
+    if (t !== 'crop') setCropDraft(null);
+  }, [setSel]);
+  const setStyle = useCallback((patch: Partial<ToolStyle>) => {
+    setStyleState((s) => ({ ...s, ...patch }));
+    // With a selection, colour / border / size also restyle it: one undo step, and only when something changes.
+    const ids = new Set(selR.current);
+    if (!ids.size || (patch.color === undefined && patch.outline === undefined && patch.size === undefined)) return;
+    const w = patch.size === undefined ? undefined : baseWidth() * SIZE_FACTORS[patch.size];
+    const list = hR.current.list;
+    const next = list.map((a) => (ids.has(a.id) ? restyleAnnotation(a, patch.color, w, patch.outline) : a));
+    if (JSON.stringify(next) !== JSON.stringify(list)) push(() => next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [push]);
+
+  const escape = useCallback(() => {
+    if (drag.current) { cancel(); return; }
+    if (editorR.current) { cancelText(); return; }
+    if (cropDraftR.current) { setCropDraft(null); return; }
+    if (toolR.current !== 'select') { setTool('select'); return; }
+    if (selR.current.length) setSel([]);
+  }, [cancel, cancelText, setTool, setSel]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || isField(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target instanceof Element && e.target.closest('[role=menu], [role=dialog], [role=listbox]')) return;
+      const arrow = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selR.current.length) { e.preventDefault(); deleteSelected(); }
+      else if (e.key === 'Enter' && cropDraftR.current) { e.preventDefault(); applyCrop(); }
+      else if (arrow && selR.current.length) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        const step = (e.shiftKey ? 10 : 1) / viewScale.current;
+        nudge(arrow[0] * step, arrow[1] * step);
+      } else if (e.key === 'Escape') escape();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [deleteSelected, applyCrop, nudge, escape]);
+
+  const resetTransient = () => {
+    setDraft(null); setEditor(null); setCropDraft(null); setMarquee(null); setTransforming(false);
+    selR.current = []; setSelectedIds([]);
+    drag.current = null; gesture.current = null; pen.current = []; pending.current = null; nudgeAt.current = null;
+  };
+
+  /** Undo/redo; a crop draft belongs to one image, so it goes when the step shows another. */
+  const stepHistory = (fn: (s: History) => History | null): boolean => {
+    const next = fn(hR.current);
+    if (!next) return false;
+    const before = hR.current.image?.docId;
+    setSel([]); commit(() => next);
+    if (next.image?.docId !== before) setCropDraft(null);
+    return true;
+  };
+  const undoImageEdit = (docId: number) => stepHistory((s) => historyUndoImageEdit(s, docId));
+
+  const applyImageEdit = useCallback((next: ImageSummary, map: PointMap | null) => {
+    commit((s) => {
+      const list = map ? s.list.map((a) => mapAnnotation(a, map)) : s.list;
+      const crop = map && s.crop ? (isAffineOn(map, s.crop) ? mapRectBounds(s.crop, map) : null) : s.crop;
+      return historyPush(s, list, crop, next);
+    });
+    setCropDraft(null);
+  }, [commit]);
+  const referencedDocIds = useCallback(() => historyDocIds(hR.current), []);
+  const editSelectedText = useCallback(() => {
+    const ids = selR.current; if (ids.length !== 1) return;
+    const a = hR.current.list.find((x) => x.id === ids[0]);
+    if (a?.kind === 'text') editExisting(a);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const straightenSelected = useCallback(() => {
+    const ids = new Set(selR.current);
+    if (!hR.current.list.some((a) => ids.has(a.id) && a.kind === 'arrow' && a.via)) return;
+    push((l) => l.map((a) => (ids.has(a.id) && a.kind === 'arrow' && a.via ? { ...a, via: null } : a)));
+  }, [push]);
+
+  const canvasBindings = {
+    annotating: tool !== 'select',
+    selecting: tool === 'select',
+    cursor: tool === 'select' ? undefined : tool === 'text' ? 'text' : 'crosshair',
+    hasSelection: selectedIds.length > 0,
+    onToolDown: down, onToolMove: move, onToolUp: up, onToolCancel: cancel,
+    onToolDoubleClick: doubleClick, onToolHover: hover, onToolContextMenu: contextMenu,
+    onGestureStart: gestureStart, onGestureUpdate: gestureUpdate, onGestureEnd: gestureEnd,
+    onViewScale: (s: number) => { viewScale.current = s; },
+  };
+
+  const api = {
+    // AnnotatorApi
+    tool, setTool, style, setStyle,
+    annotations: h.list, canUndo: h.past.length > 0, canRedo: h.future.length > 0,
+    undo: () => stepHistory(historyUndo),
+    redo: () => stepHistory(historyRedo),
+    undoImageEdit,
+    clear: () => { setSel([]); if (hR.current.list.length) push(() => []); },
+    selectedIds, select, selectAll, deleteSelected, duplicateSelected, arrange, nudge, rotateSelected, scaleSelected, resetRotation, editSelectedText, straightenSelected, place,
+    crop: h.crop, clearCrop,
+    image: h.image, applyImageEdit, referencedDocIds,
+    isEditing: editor !== null || cropDraft !== null || transforming,
+    // App / layer wiring
+    displayDoc, canvasBindings,
+    draft, editor, cropDraft, marquee, docSize: displayDoc,
+    cancelText, commitText, applyCrop,
+    addDemo: () => { const d = docR.current; if (d) push((l) => [...l, ...demoAnnotations(d.width, d.height)]); },
+    /** The whole undo state (used for per-image persistence). */
+    snapshot: (): History => h,
+    restore: (n: History | null) => { const s = n ?? EMPTY_HISTORY; hR.current = s; setH(s); resetTransient(); },
+    reset: () => { hR.current = EMPTY_HISTORY; setH(EMPTY_HISTORY); resetTransient(); },
+  };
+  const check: AnnotatorApi = api; void check;
+  return api;
 }
+
+export type Annotator = ReturnType<typeof useAnnotator>;

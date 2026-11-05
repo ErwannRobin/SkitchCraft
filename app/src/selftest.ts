@@ -102,6 +102,23 @@ async function renderProbe(canvas: CanvasHandle): Promise<{ result: RenderResult
 }
 
 /** Runs the probes against the freshly opened image and reports through the backend. */
+export interface EditProbeResult { ms: number; width: number; height: number; derived: boolean; tileBytes: number }
+
+/** Image-edit pipeline probe: a quarter turn through edit_image, one tile of the derived document, then close it. */
+async function editProbe(backend: Backend, doc: ImageSummary): Promise<EditProbeResult> {
+  const t0 = performance.now();
+  const r = await backend.editImage(doc.docId, { op: 'rotate', quarterTurns: 1 });
+  const ms = performance.now() - t0;
+  try {
+    const s = r.summary, top = s.levels.length - 1;
+    const tile = await backend.fetchTile(s.docId, top, 0, 0);
+    if (s.width !== doc.height || s.height !== doc.width) throw new Error(`rotated size ${s.width}x${s.height}, expected ${doc.height}x${doc.width}`);
+    return { ms, width: s.width, height: s.height, derived: !!s.derived, tileBytes: tile.byteLength };
+  } finally {
+    await backend.closeImage(r.summary.docId).catch(() => {});
+  }
+}
+
 export async function runSelftest(backend: Backend, doc: ImageSummary, openMs: number | null, canvas: CanvasHandle | null) {
   const errors: string[] = [];
   let transport: TransportResult | null = null;
@@ -115,14 +132,16 @@ export async function runSelftest(backend: Backend, doc: ImageSummary, openMs: n
     try { const r = await renderProbe(canvas); render = r.result; renderer = r.renderer; }
     catch (e) { errors.push(`render: ${errorMessage(e).message}`); }
   }
+  let edit: EditProbeResult | null = null;
+  try { edit = await editProbe(backend, doc); } catch (e) { errors.push(`edit: ${errorMessage(e).message}`); }
   try { engineStats = await backend.engineStats(); } catch (e) { errors.push(`engineStats: ${errorMessage(e).message}`); }
   const transportOk = !!transport && transport.failures === 0 && transport.tiles > 0;
   const renderOk = !webgl2 || (!!render && render.nonBackgroundRatio >= 0.9);
   const report = {
-    ok: transportOk && renderOk,
+    ok: transportOk && renderOk && !!edit && edit.derived && edit.tileBytes > 0,
     platform: navigator.userAgent, webgl2, renderer,
     image: { width: doc.width, height: doc.height, format: doc.format, fileSize: doc.fileSize },
-    openMs, engineTimings: doc.timings, transport, render, engineStats, errors,
+    openMs, engineTimings: doc.timings, transport, render, edit, engineStats, errors,
   };
   await backend.selftestReport(report);
 }

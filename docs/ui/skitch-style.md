@@ -1,0 +1,181 @@
+# Skitch-style workspace (UI v2)
+
+The annotation workspace mirrors the layout and interaction model of the classic Skitch app on macOS. The goal is the same "open, mark up, copy, move on" immediacy (PRD §3.1, Mode 2). UI v2 adds a control mode, gestures, emoji stickers, image commands and the usual modern affordances (command palette, context menus, transform handles).
+
+**Originality rule:** we reuse layout and interaction *patterns* only. No Skitch or Evernote name, logo, icon artwork, sign-in prompt or copy appears in the product. Every UI icon is drawn for this project (inline SVG), and the product name stays our own. Emoji artwork is Microsoft Fluent Emoji Flat (MIT, `assets/emoji/LICENSE`).
+
+## Layout
+
+```text
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ ●●● ▣ photo.png ▾   [⤓ Open ▾] │ ✂︎BG ⇱Upscale▾ ⇄Replace ⌗Crop ⤢Extend ⊿Straighten ◉Eyes │ ⧉ ⇪ 🗑 ☺ │ top bar 44
+├────┬──────────────────────────────────────────────────────────────┬─────────────┤
+│ ↖  │                                                              │ 🔍 Search    │
+│ ➚  │                                                              │ Recent       │
+│ a  │                     image canvas                             │ 😀👍❤️✅…     │
+│ ▢◢ │        (dark backdrop, image centred, soft border)           │ Smileys …    │
+│ ✎◢ │                                                              │ ─────────── │
+│ ▦◢ │                                                              │ Stamps       │
+│ ⌗  │                                                              │ [Approved]   │
+│ ── │                                                              │ [Rejected]   │
+│ ●◢ │  colour                                                      │ [① Step]     │
+│ ◌◢ │  border                                                      │             │
+│ ⊘◢ │  size                                                        │  (264 px,   │
+│    │                                                              │ collapsible)│
+├────┴──────────────────────────────────────────────────────────────┴─────────────┤
+│ 100% ▾  photo.png  .png ▾            ╭──[▤]──╮            1234 × 567  ▦  ▤  ⓘ   │ status bar 28
+└────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Top bar.**
+  - Left: on macOS the window uses an overlay title bar, so the traffic lights sit inside the top bar (leave 78 px; none in fullscreen). Then the document name with a menu (Reveal, Close).
+  - Centre-left: the *Open* split button (Open image… / Open folder…). This is the slot where screen capture lands in PRD Phase 2.
+  - Centre: the **image commands** group (see below). Icon + short label; labels collapse to icons when the window is narrow, then overflow into a "More ▾" menu.
+  - Right: *Copy* (flattened image to the clipboard), *Export…*, *Clear annotations* (undoable), and the emoji panel toggle.
+  - Empty top-bar space drags the window (`data-tauri-drag-region`).
+- **Tool palette** (left, 56 px, vertically centred).
+  - Tools: select, arrow, text, shape◢, pen◢, redact◢, crop. The stamp tool is gone: stickers live in the right panel.
+  - A divider, then colour◢, border◢ and size◢.
+  - ◢ marks a button with a popover. Clicking the active tool, or its corner, opens it.
+- **Right panel** ("Stickers", 264 px, collapsible with its toggle or `E`; the state persists per viewer).
+  - Search field (name and keywords), "Recent" row (last 16 used, per viewer), category tabs, then a grid of emoji (44 px cells).
+  - "Stamps" section: *Approved* and *Rejected* label stamps, and *Step marker* (numbered 1, 2, 3…).
+  - Click an emoji or stamp: it is placed at the centre of the visible canvas, selected, and the tool switches to select (control mode), so pinch and rotate apply to it at once.
+  - Drag an emoji or stamp onto the canvas: a ghost follows the pointer and it is placed where it is dropped. Implemented with pointer events, not HTML5 drag and drop (Tauri's file-drop handler disables HTML5 drag and drop on Windows).
+  - *Step marker* arms the `marker` tool: each canvas click places the next number until Esc.
+- **Canvas.** Dark backdrop with the image centred. The empty state invites dropping an image, pressing ⌘O, or ⌘K, and lists recent files.
+- **Status bar.**
+  - Left: zoom menu (Fit, 50, 100, 200, 400 %), file name (with an "edited" dot after image edits), export format (.png / .jpg).
+  - Centre: a raised **drag tab**. A click exports; dragging out to other apps follows in Phase 2 with native drag support.
+  - Right: dimensions, then toggles for the filmstrip, the performance HUD and the shortcuts sheet.
+- **Filmstrip.** Hidden by default. It opens automatically when a folder is opened, or via its toggle. The HUD is hidden by default (⇧⌘H).
+
+## Modes
+
+- **Control mode** is the select tool. **Esc** always leads there: it first cancels whatever is in progress (text editor, drag, crop draft, an armed placement, an image-command mode), and if nothing is in progress it switches the tool to select. In control mode, Esc clears the selection.
+- In control mode every annotation can be selected and moved, whatever its kind:
+  - Click selects (topmost hit); ⇧-click adds or removes; ⌘A selects all.
+  - Dragging on empty canvas draws a marquee; annotations whose bounds intersect it are selected (⇧ adds).
+  - Dragging a selected annotation moves the whole selection; ⌥-drag duplicates first.
+  - Arrow keys nudge the selection by 1 px (⇧: 10 px, in screen px converted to document px). Without a selection, ←/→ change image.
+  - Double-click a text annotation to edit it.
+- Drawing tools keep the tool active after each annotation (Skitch behaviour).
+
+## Selection and transform handles
+
+- **Single element with a box** (rect, ellipse, highlight, redaction): 8 resize handles in the element's own (rotated) frame, plus a rotate handle (redactions: no rotate handle).
+- **Text, marker, stamp, emoji:** 4 corner handles that scale uniformly around the centre, plus a rotate handle.
+- **Arrow:** handles on both ends and a **bend handle** at the curve's midpoint (`via`). Dragging the bend handle curves the arrow; double-clicking it straightens the arrow. Dragging an end keeps the bend's relative position.
+- **Pen:** box with 4 corner handles (uniform scale) and a rotate handle.
+- **Multiple elements:** one axis-aligned box around them all, 4 corner handles (uniform scale around the centre) and a rotate handle.
+- The rotate handle sits 24 screen px above the top edge. ⇧ snaps rotation to 15° steps and resize to the original aspect ratio.
+- Handles have a constant on-screen size (8 px squares, 10 px circles) and a 6 px hit tolerance; the cursor shows the action.
+
+## Pointer, wheel and gestures
+
+| Input | No selection | With a selection |
+|---|---|---|
+| Mouse wheel | Zoom around the cursor (×1.2 per notch, smooth) | Same |
+| Trackpad two-finger scroll | Pan | Same |
+| Pinch (macOS gesture, ⌘/Ctrl + wheel, two-finger touch) | Zoom around the fingers | Scale the selection around its centre (one undo step per gesture) |
+| Rotate (macOS trackpad gesture, two-finger touch) | Rotate the view live; on release snap to the nearest quarter turn and apply a rotate edit (dead zone ±10°) | Rotate the selection around its centre (one undo step per gesture) |
+| Space + drag, middle-button drag | Pan | Pan |
+| Double-click empty canvas | Toggle Fit / 100% (control mode only) | — |
+| Right-click | Context menu | Context menu (right-clicking an unselected element selects it first) |
+
+- Mouse wheel vs trackpad is detected per event: `deltaMode` lines/pages, or whole-number deltas of 50+ px with no horizontal component, or `wheelDeltaY` multiples of 120, mean a mouse wheel. The detection can be overridden in the command palette ("Wheel: zoom / pan / auto").
+- WebView2 (Windows) exposes no trackpad rotation gesture; on Windows use the rotate handle, the context menu or ⌘R/⌘L (Ctrl+R/Ctrl+L).
+
+## Image commands
+
+All run on-device (decision D11) and are undoable like annotations (D12). While one runs, a progress bar with *Cancel* covers the canvas; other commands are disabled.
+
+| Command | Flow |
+|---|---|
+| Remove background | Runs at once (`auto`: Apple Vision on macOS 14+, else plain-background flood fill). The toast names the method |
+| Upscale ▾ | 2× or 4×. Disabled if the result would exceed the engine limit |
+| Replace… | Picks another image; it becomes the base image and the annotations stay, scaled by min(newW/oldW, newH/oldH) from the top-left |
+| Crop | Arms the crop tool (non-destructive session crop used by export and copy) |
+| Extend… | Popover: +10% / +25% on every side, square canvas, 16:9 canvas, or custom px per side. The new canvas is previewed as a dashed frame around the image; Apply fills the margins (content-aware) |
+| Straighten | Mode: 4 corner handles over the image (auto-detected document corners, else the image corners inset 5%), *Auto-detect* button, Enter applies a perspective correction, Esc cancels |
+| Fix eyes | Mode: drag a circle over each red eye (click = default radius); circles can be removed by clicking them; Enter applies, Esc cancels |
+| Rotate left / right, Flip | In the "More" menu, the command palette and the context menu (⌘L / ⌘R) |
+
+## Command palette and other affordances
+
+- **⌘K** opens the command palette: a centred search box over every command (tools, file, view, image commands, annotation arrange actions, panels, fullscreen, wheel mode) and recent files. Fuzzy matching on title and keywords, arrow keys + Enter, shortcuts shown on the right, Esc closes.
+- **Context menu** (right-click): on a selection: Duplicate, Delete, Bring to front, Send to back, Rotate 90° left/right, Reset rotation, Edit text (text only), Straighten arrow (bent arrows). On empty canvas: Select all, Paste (none yet), Zoom to fit, Rotate image left/right.
+- **Shortcuts sheet:** ⌘/ (or ?) shows every shortcut in a modal.
+- **Fullscreen:** ⌘↩ (Ctrl+Enter) toggles fullscreen.
+- **Toasts** may carry an action button (for example *Undo* after an image command).
+- Popovers, menus, the palette and modals close on Esc and on outside click, trap focus while open, and return focus to their trigger.
+
+## Tools and variants
+
+| Tool | Key | Variants (popover) | Creates |
+|---|---|---|---|
+| Select | V, Esc | — | Control mode (see Modes) |
+| Arrow | A | — | `arrow` (curved, tapered; bend handle when selected) |
+| Text | T | — | `text` (bold, outlined); click opens the inline editor, Enter commits, ⇧Enter newline, Esc cancels; click an existing text to edit it |
+| Shape | R | rounded rect (default), rect, ellipse, highlight box | `rect` (cornerRadius 2.5·w or 0), `ellipse`, `highlight` |
+| Pen | P | pen (default), highlighter | `pen` (`highlighter` flag) |
+| Redact | B | pixelate "obscure — not secure" (default), solid "redact — secure" | `redaction`. The live preview while dragging shows the real pixelation. Redactions affect the image only, never other annotations |
+| Crop | C | — | Session crop rect: Enter applies, Esc cancels; used by export and copy |
+| Step marker | N (or right panel) | — | `marker`, numbered in placement order |
+
+## Style
+
+- **Palette:**
+
+  | Name | RGB |
+  |---|---|
+  | Pink (default) | 240, 50, 110 |
+  | Red | 232, 48, 48 |
+  | Orange | 255, 149, 0 |
+  | Yellow | 255, 204, 0 |
+  | Green | 52, 199, 89 |
+  | Blue | 10, 132, 255 |
+  | Purple | 175, 82, 222 |
+  | Black | 28, 28, 30 |
+  | White | 255, 255, 255 |
+
+- **Border (halo) colour:** White (default), Black, None, then the palette colours. It applies to new annotations and, like colour and size, restyles the selection.
+- **Sizes** S, M, L, XL scale the base width w₀ = max(2, round(min(imageW, imageH) / 300)) by 0.6, 1, 1.6 and 2.4.
+- **Derived sizes:**
+
+  | Element | Size |
+  |---|---|
+  | Arrow width | 3·w |
+  | Shape and pen stroke | w |
+  | Highlighter | 6·w, alpha 115 |
+  | Text size | 8·w |
+  | Marker and stamp radius | 5·w |
+  | Emoji size (box side) | 14·w |
+
+- **Finish:** halo in the border colour and a soft shadow, as specified in the geometry rules in [prototype-architecture.md](../phase0/prototype-architecture.md#geometry-rules-v3).
+- **Chrome theme:** dark by default with a light variant under `prefers-color-scheme: light`. Design tokens live in CSS custom properties (surface, raised surface, border, text, muted text, accent #0a84ff, danger, radius 8/10/14 px, shadow levels). Panels and menus use a subtle translucent background with backdrop blur where supported. Motion: 120–180 ms ease-out for popovers and panels, disabled under `prefers-reduced-motion`. Controls get visible focus rings and tooltips that show their shortcut.
+
+## Keyboard
+
+⌘ is Ctrl on Windows.
+
+| Shortcut | Action |
+|---|---|
+| ⌘K | Command palette |
+| ⌘O / ⇧⌘O | Open image / open folder |
+| ⌘C | Copy the flattened image (when nothing editable is focused) |
+| ⌘S / ⇧⌘S | Export |
+| ⌘Z / ⇧⌘Z | Undo / redo (annotations and image commands) |
+| ⌘A | Select all annotations |
+| ⌘D | Duplicate the selection |
+| ⌫ | Delete the selection |
+| ⌘] / ⌘[ | Bring forward / send backward (⇧: to front / to back) |
+| Arrows | Nudge the selection (⇧: 10 px); without a selection ←/→ change image |
+| ⌘0 / ⌘1 / ⌘= / ⌘− | Fit / actual size / zoom in / zoom out |
+| ⌘L / ⌘R | Rotate image left / right |
+| ⌘↩ | Toggle fullscreen |
+| ⌘/ or ? | Shortcuts sheet |
+| V A T R P B C N | Tools (N = step marker) |
+| E | Toggle the stickers panel |
+| ⇧⌘H | Toggle the HUD |
+| Esc | Cancel what is in progress, else switch to control mode, else deselect |

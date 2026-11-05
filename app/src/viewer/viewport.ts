@@ -15,6 +15,8 @@ export function fitView(img: Size, vp: Size): View {
   return { scale: fitScale(img, vp), cx: img.width / 2, cy: img.height / 2 };
 }
 export function actualSizeScale(dpr: number): number { return 1 / dpr; }
+/** CSS px per image px for a zoom percentage: 100% = 1 image px per device px. */
+export function percentScale(p: number, dpr: number): number { return p / 100 / dpr; }
 export function minScale(img: Size, vp: Size): number { return fitScale(img, vp) / 2; }
 export function maxScale(dpr: number): number { return MAX_DEVICE_PX_PER_IMAGE_PX / dpr; }
 

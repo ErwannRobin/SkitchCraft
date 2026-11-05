@@ -1,27 +1,161 @@
-import type { Annotation, Color, Point, Rect } from '../lib/types';
+import type { Annotation, Color, Point, Rect, StampSymbol } from '../lib/types';
 
-export const FONT_STACK = 'Arial, Helvetica, "Segoe UI", "DejaVu Sans", sans-serif';
-export const DEFAULT_COLOR: Color = { r: 255, g: 59, b: 48, a: 255 };
+export const FONT_STACK = '"Arial Rounded MT Bold", "Helvetica Neue", "Segoe UI", Arial, "DejaVu Sans", sans-serif';
+/** Arrow stroke width as a multiple of the base width w. */
+export const ARROW_WIDTH = 3;
+export const DEFAULT_COLOR: Color = { r: 240, g: 50, b: 110, a: 255 };
+export const GREEN: Color = { r: 52, g: 199, b: 89, a: 255 };
+export const RED: Color = { r: 232, g: 48, b: 48, a: 255 };
+export const PILL_FILL: Color = { r: 24, g: 24, b: 24, a: 255 };
 
-export interface ArrowGeometry { shaftStart: Point; shaftEnd: Point; head: [Point, Point, Point]; headLength: number }
+type Vec = { x: number; y: number };
+const lerp2 = (a: Vec, c: Vec, b: Vec, t: number): Vec => {
+  const u = 1 - t;
+  return { x: u * u * a.x + 2 * u * t * c.x + t * t * b.x, y: u * u * a.y + 2 * u * t * c.y + t * t * b.y };
+};
 
-/** Arrow per contract. Returns null when L < 1. */
-export function arrowGeometry(start: Point, end: Point, w: number): ArrowGeometry | null {
-  const dx = end.x - start.x, dy = end.y - start.y;
-  const L = Math.hypot(dx, dy);
-  if (L < 1) return null;
-  const ux = dx / L, uy = dy / L;
-  const nx = -uy, ny = ux;
-  const h = Math.min(Math.max(4 * w, 12), L);
-  const B = { x: end.x - ux * h, y: end.y - uy * h };
-  return {
-    shaftStart: start, shaftEnd: B, headLength: h,
-    head: [end, { x: B.x + (nx * h) / 2, y: B.y + (ny * h) / 2 }, { x: B.x - (nx * h) / 2, y: B.y - (ny * h) / 2 }],
+/** Quadratic control point so the centreline passes through `via` at t = 0.5 (the chord midpoint when straight). */
+export function arrowControl(start: Point, end: Point, via: Point | null | undefined): Point {
+  return via
+    ? { x: 2 * via.x - (start.x + end.x) / 2, y: 2 * via.y - (start.y + end.y) / 2 }
+    : { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+}
+/** Centreline sample at parameter t. */
+export function arrowPoint(start: Point, end: Point, via: Point | null | undefined, t: number): Point {
+  return lerp2(start, arrowControl(start, end, via), end, t);
+}
+/** Centreline as `n` + 1 points (hit-testing, bounds). */
+export function arrowCurve(start: Point, end: Point, via: Point | null | undefined, n = 32): Point[] {
+  const c = arrowControl(start, end, via);
+  return Array.from({ length: n + 1 }, (_, k) => lerp2(start, c, end, k / n));
+}
+
+/**
+ * Curved, tapered arrow outline (geometry rules v3): one closed polygon of 102 points, or null when
+ * the centreline is shorter than 1 px or an input is not finite. Mirrors `arrow_outline` in vw-annotate.
+ */
+export function arrowOutline(start: Point, end: Point, via: Point | null | undefined, width: number): Point[] | null {
+  const w = width;
+  if (![start.x, start.y, end.x, end.y, w].every(Number.isFinite) || (via && !(Number.isFinite(via.x) && Number.isFinite(via.y)))) return null;
+  const C = arrowControl(start, end, via);
+  const SAMPLES = 64;
+  const ell = [0];
+  let prev = start;
+  for (let k = 1; k <= SAMPLES; k++) {
+    const q = lerp2(start, C, end, k / SAMPLES);
+    ell.push(ell[k - 1] + Math.hypot(q.x - prev.x, q.y - prev.y));
+    prev = q;
+  }
+  const L = ell[SAMPLES];
+  if (!(L >= 1)) return null;
+
+  const chord = Math.hypot(end.x - start.x, end.y - start.y);
+  const tangent = (t: number): Vec => {
+    const dx = 2 * (1 - t) * (C.x - start.x) + 2 * t * (end.x - C.x), dy = 2 * (1 - t) * (C.y - start.y) + 2 * t * (end.y - C.y);
+    const m = Math.hypot(dx, dy);
+    if (m < 1e-9) return chord > 0 ? { x: (end.x - start.x) / chord, y: (end.y - start.y) / chord } : { x: 1, y: 0 };
+    return { x: dx / m, y: dy / m };
   };
+  const frame = (s: number): { p: Vec; n: Vec } => {
+    if (s < 0) { const T = tangent(0); return { p: { x: start.x + s * T.x, y: start.y + s * T.y }, n: { x: -T.y, y: T.x } }; }
+    let k = 0;
+    while (k < SAMPLES - 1 && !(ell[k] <= s && s <= ell[k + 1])) k++;
+    const seg = ell[k + 1] - ell[k];
+    const t = k / SAMPLES + (seg > 0 ? (s - ell[k]) / seg / SAMPLES : 0);
+    const T = tangent(t);
+    return { p: lerp2(start, C, end, t), n: { x: -T.y, y: T.x } };
+  };
+  const map = (s: number, d: number): Point => { const f = frame(s); return { x: f.p.x + d * f.n.x, y: f.p.y + d * f.n.y }; };
+
+  const h = Math.min(Math.max(3.6 * w, 12), 0.6 * L);
+  const hw = 0.48 * h;
+  const t1 = Math.min(0.5 * w, 0.8 * hw);
+  const t0 = Math.min(Math.max(0.5, 0.15 * w), t1);
+  const sn = L - 0.75 * h, sb = L - h;
+  const bez = (a: Vec, c: Vec, b: Vec, t: number): Vec => lerp2(a, c, b, t);
+
+  const side = (sg: number): Point[] => {
+    const out: Point[] = [];
+    for (let i = 0; i <= 32; i++) { const f = i / 32; out.push(map(f * sn, sg * (t0 + (t1 - t0) * Math.pow(f, 0.7)))); }
+    for (let j = 1; j <= 8; j++) {
+      const q = bez({ x: sn, y: sg * t1 }, { x: sn - 0.05 * h, y: sg * (t1 + hw) / 2 }, { x: sb, y: sg * hw }, j / 8);
+      out.push(map(q.x, q.y));
+    }
+    for (let j = 1; j <= 7; j++) {
+      const q = bez({ x: sb, y: sg * hw }, { x: L - 0.5 * h, y: sg * 0.56 * hw }, { x: L, y: 0 }, j / 8);
+      out.push(map(q.x, q.y));
+    }
+    return out;
+  };
+  const out = [...side(1), map(L, 0), ...side(-1).reverse()];
+  for (let k = 1; k <= 5; k++) out.push(map(-t0 * Math.sin((k * Math.PI) / 6), -t0 * Math.cos((k * Math.PI) / 6)));
+  return out;
+}
+
+export const clampCornerRadius = (r: number, width: number, height: number) =>
+  Math.max(0, Math.min(r, width / 2, height / 2));
+
+/** Halo half-width o per the rules. */
+export const haloStroked = (w: number) => Math.max(1, 0.18 * w);
+export const haloArrow = (w: number) => Math.max(1, 0.12 * w);
+export const haloText = (size: number) => 0.12 * size;
+export const haloStamp = (r: number) => Math.max(1.5, 0.1 * r);
+export const haloEmoji = (size: number) => Math.max(1.5, 0.05 * size);
+export const shadowStroked = (w: number) => Math.max(1, 0.12 * w);
+export const shadowText = (size: number) => 0.06 * size;
+export const shadowStamp = (r: number) => 0.08 * r;
+export const shadowEmoji = (size: number) => 0.04 * size;
+
+export type SymbolShape =
+  | { type: 'polyline'; points: Point[]; width: number }
+  | { type: 'lines'; segments: [Point, Point][]; width: number }
+  | { type: 'path'; d: string }
+  | { type: 'glyph'; text: string; fontSize: number; baselineY: number };
+
+const HEART: number[][] = [
+  [0, 0.42], [-0.1, 0.34, -0.52, 0.08, -0.52, -0.14], [-0.52, -0.38, -0.22, -0.48, 0, -0.24],
+  [0.22, -0.48, 0.52, -0.38, 0.52, -0.14], [0.52, 0.08, 0.1, 0.34, 0, 0.42],
+];
+
+export function starPoints(c: Point, r: number): Point[] {
+  const out: Point[] = [];
+  for (let i = 0; i < 10; i++) {
+    const rad = (i % 2 === 0 ? 0.5 : 0.21) * r;
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    out.push({ x: c.x + Math.cos(a) * rad, y: c.y + Math.sin(a) * rad });
+  }
+  return out;
+}
+
+/** White symbol drawn on the stamp circle; coordinates are scaled by r and centred on c. */
+export function stampSymbol(symbol: StampSymbol, c: Point, r: number): SymbolShape {
+  const P = (x: number, y: number): Point => ({ x: c.x + x * r, y: c.y + y * r });
+  const f = (n: number) => +n.toFixed(3);
+  switch (symbol) {
+    case 'check': return { type: 'polyline', points: [P(-0.42, 0.02), P(-0.12, 0.32), P(0.44, -0.3)], width: 0.2 * r };
+    case 'cross': return { type: 'lines', segments: [[P(-0.32, -0.32), P(0.32, 0.32)], [P(-0.32, 0.32), P(0.32, -0.32)]], width: 0.2 * r };
+    case 'heart': {
+      const pt = (x: number, y: number) => `${f(c.x + x * r)} ${f(c.y + y * r)}`;
+      const d = `M ${pt(HEART[0][0], HEART[0][1])} ` + HEART.slice(1).map((s) => `C ${pt(s[0], s[1])} ${pt(s[2], s[3])} ${pt(s[4], s[5])}`).join(' ') + ' Z';
+      return { type: 'path', d };
+    }
+    case 'star': return { type: 'path', d: 'M ' + starPoints(c, r).map((p) => `${f(p.x)} ${f(p.y)}`).join(' L ') + ' Z' };
+    case 'question': case 'exclamation': {
+      const fontSize = 1.25 * r;
+      return { type: 'glyph', text: symbol === 'question' ? '?' : '!', fontSize, baselineY: c.y + 0.43 * fontSize };
+    }
+  }
+}
+
+export interface LabelLayout { pill: Rect; rx: number; textX: number; baselineY: number; fontSize: number }
+/** Stamp label pill: right edge at position.x, left edge at x - r - pad - textWidth - pad. */
+export function stampLabelLayout(pos: Point, r: number, textWidth: number): LabelLayout {
+  const ts = 0.62 * r, pad = 0.45 * r, height = 1.15 * r;
+  const left = pos.x - r - pad - textWidth - pad;
+  return { pill: { x: left, y: pos.y - height / 2, width: pos.x - left, height }, rx: height / 2, textX: left + pad, baselineY: pos.y + 0.36 * ts, fontSize: ts };
 }
 
 export interface TextLayout { lines: string[]; baselines: number[]; lineHeight: number; background: Rect | null }
-/** Text layout per contract. `measure` returns the width of a line in document px (only needed for the background). */
 export function textLayout(position: Point, content: string, size: number, hasBackground: boolean, measure: (line: string) => number): TextLayout {
   const lines = content.split('\n');
   const lineHeight = 1.25 * size;
@@ -47,7 +181,6 @@ export function defaultStrokeWidth(w: number, h: number): number {
 export function normRect(a: Point, b: Point): Rect {
   return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) };
 }
-/** Redaction bounds snapped outward to whole pixels and clipped to the image. */
 export function snapRect(r: Rect, imgW: number, imgH: number): Rect {
   const x0 = Math.max(0, Math.floor(r.x)), y0 = Math.max(0, Math.floor(r.y));
   const x1 = Math.min(imgW, Math.ceil(r.x + r.width)), y1 = Math.min(imgH, Math.ceil(r.y + r.height));
@@ -60,23 +193,218 @@ export const rgba = (c: Color, alphaOverride?: number) =>
 let counter = 0;
 export const newId = () => `a${Date.now().toString(36)}${(counter++).toString(36)}`;
 
-/** One of every kind, laid out relative to image size. */
+// ---------- rotation, bounds, hit-testing, editing (pure) ----------
+
+export type Measure = (line: string, size: number) => number;
+const approxMeasure: Measure = (s, size) => s.length * size * 0.58;
+
+export const padRect = (r: Rect, p: number): Rect => ({ x: r.x - p, y: r.y - p, width: r.width + 2 * p, height: r.height + 2 * p });
+export const rectCentre = (r: Rect): Point => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+const union = (a: Rect, b: Rect): Rect => {
+  const x0 = Math.min(a.x, b.x), y0 = Math.min(a.y, b.y);
+  return { x: x0, y: y0, width: Math.max(a.x + a.width, b.x + b.width) - x0, height: Math.max(a.y + a.height, b.y + b.height) - y0 };
+};
+export const unionAll = (rs: Rect[]): Rect | null => (rs.length ? rs.reduce(union) : null);
+export function boundsOfPoints(pts: Point[]): Rect {
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+  const x0 = Math.min(...xs), y0 = Math.min(...ys);
+  return { x: x0, y: y0, width: Math.max(...xs) - x0, height: Math.max(...ys) - y0 };
+}
+export const rectCorners = (r: Rect): Point[] => [
+  { x: r.x, y: r.y }, { x: r.x + r.width, y: r.y }, { x: r.x + r.width, y: r.y + r.height }, { x: r.x, y: r.y + r.height },
+];
+
+/** Rotate p by `deg` degrees clockwise on screen (y down) around c. */
+export function rotatePoint(p: Point, c: Point, deg: number): Point {
+  if (!deg) return p;
+  const r = (deg * Math.PI) / 180, cs = Math.cos(r), sn = Math.sin(r), dx = p.x - c.x, dy = p.y - c.y;
+  return { x: c.x + dx * cs - dy * sn, y: c.y + dx * sn + dy * cs };
+}
+
+export type Rotatable = Extract<Annotation, { rotation?: number }>;
+export const isRotatable = (a: Annotation): a is Rotatable => a.kind !== 'arrow' && a.kind !== 'pen' && a.kind !== 'redaction';
+export const rotationOf = (a: Annotation): number => (isRotatable(a) ? a.rotation ?? 0 : 0);
+
+/** Rotation pivot from model data only (null for kinds that cannot rotate). */
+export function pivotOf(a: Annotation): Point | null {
+  switch (a.kind) {
+    case 'rect': case 'ellipse': case 'highlight': return rectCentre(a.bounds);
+    case 'text': case 'marker': case 'stamp': return a.position;
+    case 'emoji': return a.center;
+    default: return null;
+  }
+}
+
+/** Unrotated body bounds (stroke included, halo not). */
+export function bodyBox(a: Annotation, measure: Measure = approxMeasure): Rect {
+  switch (a.kind) {
+    case 'arrow': return boundsOfPoints(arrowOutline(a.start, a.end, a.via, a.stroke.width) ?? (a.via ? [a.start, a.via, a.end] : [a.start, a.end]));
+    case 'rect': case 'ellipse': return padRect(a.bounds, (a.stroke?.width ?? 0) / 2);
+    case 'highlight': case 'redaction': return a.bounds;
+    case 'text': {
+      const l = textLayout(a.position, a.content, a.size, false, () => 0);
+      const w = Math.max(0, ...l.lines.map((s) => measure(s, a.size)));
+      return { x: a.position.x, y: a.position.y, width: w, height: l.lines.length * l.lineHeight };
+    }
+    case 'marker': return { x: a.position.x - a.radius, y: a.position.y - a.radius, width: 2 * a.radius, height: 2 * a.radius };
+    case 'stamp': {
+      const c = { x: a.position.x - a.radius, y: a.position.y - a.radius, width: 2 * a.radius, height: 2 * a.radius };
+      if (!a.label) return c;
+      return union(c, stampLabelLayout(a.position, a.radius, measure(a.label, 0.62 * a.radius)).pill);
+    }
+    case 'emoji': return { x: a.center.x - a.size / 2, y: a.center.y - a.size / 2, width: a.size, height: a.size };
+    case 'pen': {
+      const b = boundsOfPoints(a.points);
+      return padRect(b, a.stroke.width / 2);
+    }
+  }
+}
+
+/** The box handles and selection frames use: the exact `bounds` for box kinds, else the body bounds. Unrotated. */
+export function frameBox(a: Annotation, measure: Measure = approxMeasure): Rect {
+  return a.kind === 'rect' || a.kind === 'ellipse' || a.kind === 'highlight' || a.kind === 'redaction' ? a.bounds : bodyBox(a, measure);
+}
+
+/** The four corners of the (rotated) body box, in document px. */
+export function annotationCorners(a: Annotation, measure: Measure = approxMeasure): Point[] {
+  const corners = rectCorners(bodyBox(a, measure)), rot = rotationOf(a), pv = pivotOf(a);
+  return rot && pv ? corners.map((p) => rotatePoint(p, pv, rot)) : corners;
+}
+
+/** Axis-aligned bounds of the rotated body (no halo). */
+export function annotationBounds(a: Annotation, measure: Measure = approxMeasure): Rect {
+  return rotationOf(a) ? boundsOfPoints(annotationCorners(a, measure)) : bodyBox(a, measure);
+}
+
+export function distToSegment(p: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+  const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+export const inRect = (p: Point, r: Rect, tol = 0) =>
+  p.x >= r.x - tol && p.x <= r.x + r.width + tol && p.y >= r.y - tol && p.y <= r.y + r.height + tol;
+export const rectsIntersect = (a: Rect, b: Rect) =>
+  a.x <= b.x + b.width && b.x <= a.x + a.width && a.y <= b.y + b.height && b.y <= a.y + a.height;
+
+function distToRectOutline(p: Point, r: Rect): number {
+  const cx = Math.max(r.x, Math.min(p.x, r.x + r.width)), cy = Math.max(r.y, Math.min(p.y, r.y + r.height));
+  if (cx !== p.x || cy !== p.y) return Math.hypot(p.x - cx, p.y - cy); // outside
+  return Math.min(p.x - r.x, r.x + r.width - p.x, p.y - r.y, r.y + r.height - p.y);
+}
+
+function hitUnrotated(a: Annotation, p: Point, tol: number, measure: Measure): boolean {
+  switch (a.kind) {
+    case 'arrow': {
+      const c = arrowCurve(a.start, a.end, a.via);
+      const d = a.stroke.width * 0.75 + tol;
+      for (let i = 1; i < c.length; i++) if (distToSegment(p, c[i - 1], c[i]) <= d) return true;
+      return false;
+    }
+    case 'rect': {
+      if (a.fill && inRect(p, a.bounds, tol)) return true;
+      return distToRectOutline(p, a.bounds) <= (a.stroke?.width ?? 0) / 2 + tol && inRect(p, padRect(a.bounds, tol + (a.stroke?.width ?? 0)));
+    }
+    case 'ellipse': {
+      const rx = a.bounds.width / 2, ry = a.bounds.height / 2;
+      if (rx < 1e-6 || ry < 1e-6) return inRect(p, a.bounds, tol);
+      const nx = (p.x - a.bounds.x - rx) / rx, ny = (p.y - a.bounds.y - ry) / ry;
+      const d = Math.hypot(nx, ny);
+      if (a.fill && d <= 1) return true;
+      return Math.abs(d - 1) * Math.min(rx, ry) <= (a.stroke?.width ?? 0) / 2 + tol;
+    }
+    case 'highlight': case 'redaction': return inRect(p, a.bounds, tol);
+    case 'text': case 'marker': case 'emoji': return inRect(p, bodyBox(a, measure), tol);
+    case 'stamp': {
+      if (Math.hypot(p.x - a.position.x, p.y - a.position.y) <= a.radius + tol) return true;
+      return a.label ? inRect(p, bodyBox(a, measure), tol) : false;
+    }
+    case 'pen': {
+      const hw = a.stroke.width / 2 + tol;
+      if (a.points.length === 1) return Math.hypot(p.x - a.points[0].x, p.y - a.points[0].y) <= hw;
+      for (let i = 1; i < a.points.length; i++) if (distToSegment(p, a.points[i - 1], a.points[i]) <= hw) return true;
+      return false;
+    }
+  }
+}
+
+/** Hit test with tolerance `tol` in document px (screen tolerance / scale). Honours rotation. */
+export function hitTest(a: Annotation, p: Point, tol: number, measure: Measure = approxMeasure): boolean {
+  const rot = rotationOf(a), pv = pivotOf(a);
+  return hitUnrotated(a, rot && pv ? rotatePoint(p, pv, -rot) : p, tol, measure);
+}
+
+/**
+ * Topmost annotation under p. Redactions sit below every other annotation (they are applied to the image
+ * first), so they are tested last.
+ */
+export function hitTopmost(list: Annotation[], p: Point, tol: number, measure: Measure = approxMeasure): Annotation | null {
+  for (let i = list.length - 1; i >= 0; i--) if (list[i].kind !== 'redaction' && hitTest(list[i], p, tol, measure)) return list[i];
+  for (let i = list.length - 1; i >= 0; i--) if (list[i].kind === 'redaction' && hitTest(list[i], p, tol, measure)) return list[i];
+  return null;
+}
+
+/** Redactions go below everything: pixelate previews first, then solid blocks (solid always wins), then the rest in order. */
+export function paintOrder(list: Annotation[]): Annotation[] {
+  const rank = (a: Annotation) => (a.kind === 'redaction' ? (a.method === 'pixelate' ? 0 : 1) : 2);
+  return [...list].sort((a, b) => rank(a) - rank(b)); // stable: array order within a rank
+}
+
+export function translateAnnotation(a: Annotation, dx: number, dy: number): Annotation {
+  const mv = (p: Point): Point => ({ x: p.x + dx, y: p.y + dy });
+  const mr = (r: Rect): Rect => ({ ...r, x: r.x + dx, y: r.y + dy });
+  switch (a.kind) {
+    case 'arrow': return { ...a, start: mv(a.start), end: mv(a.end), via: a.via ? mv(a.via) : a.via };
+    case 'rect': case 'ellipse': case 'highlight': case 'redaction': return { ...a, bounds: mr(a.bounds) };
+    case 'text': case 'marker': case 'stamp': return { ...a, position: mv(a.position) };
+    case 'emoji': return { ...a, center: mv(a.center) };
+    case 'pen': return { ...a, points: a.points.map(mv) };
+  }
+}
+
+export type HandleId = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+export const HANDLES: HandleId[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+export function handlePoint(r: Rect, h: HandleId): Point {
+  const x = h.includes('w') ? r.x : h.includes('e') ? r.x + r.width : r.x + r.width / 2;
+  const y = h.includes('n') ? r.y : h.includes('s') ? r.y + r.height : r.y + r.height / 2;
+  return { x, y };
+}
+export function hitHandle(r: Rect, p: Point, tol: number): HandleId | null {
+  for (const h of HANDLES) { const q = handlePoint(r, h); if (Math.abs(q.x - p.x) <= tol && Math.abs(q.y - p.y) <= tol) return h; }
+  return null;
+}
+/** Move handle `h` of `r` to point p (rect stays normalised). */
+export function resizeRect(r: Rect, h: HandleId, p: Point): Rect {
+  let x0 = r.x, y0 = r.y, x1 = r.x + r.width, y1 = r.y + r.height;
+  if (h.includes('w')) x0 = p.x; if (h.includes('e')) x1 = p.x;
+  if (h.includes('n')) y0 = p.y; if (h.includes('s')) y1 = p.y;
+  return { x: Math.min(x0, x1), y: Math.min(y0, y1), width: Math.abs(x1 - x0), height: Math.abs(y1 - y0) };
+}
+export const hasRectBounds = (a: Annotation): a is Extract<Annotation, { bounds: Rect }> => 'bounds' in a;
+
+/** A showcase of v3: curved arrow, rotated text, emoji sticker, black-bordered shape, plus the v2 kinds. */
 export function demoAnnotations(W: number, H: number): Annotation[] {
-  const sw = defaultStrokeWidth(W, H);
-  const stroke = { color: DEFAULT_COLOR, width: sw };
-  const blue = { r: 10, g: 132, b: 255, a: 255 };
-  const u = Math.min(W, H);
-  const textSize = Math.max(16, Math.round(u / 25));
+  const w = defaultStrokeWidth(W, H);
+  const pink = DEFAULT_COLOR;
+  const white = { r: 255, g: 255, b: 255, a: 255 };
+  const black = { r: 0, g: 0, b: 0, a: 255 };
+  const R = 5 * w;
+  const P = (fx: number, fy: number): Point => ({ x: W * fx, y: H * fy });
+  const B = (fx: number, fy: number, fw: number, fh: number): Rect => ({ x: W * fx, y: H * fy, width: W * fw, height: H * fh });
   return [
-    { kind: 'highlight', id: newId(), bounds: { x: W * 0.08, y: H * 0.1, width: W * 0.25, height: H * 0.06 }, color: { r: 255, g: 235, b: 59, a: 110 } },
-    { kind: 'rect', id: newId(), bounds: { x: W * 0.4, y: H * 0.1, width: W * 0.2, height: H * 0.15 }, stroke, fill: null },
-    { kind: 'ellipse', id: newId(), bounds: { x: W * 0.68, y: H * 0.1, width: W * 0.22, height: H * 0.15 }, stroke: { color: blue, width: sw }, fill: { ...blue, a: 40 } },
-    { kind: 'arrow', id: newId(), start: { x: W * 0.12, y: H * 0.45 }, end: { x: W * 0.38, y: H * 0.3 }, stroke },
-    { kind: 'text', id: newId(), position: { x: W * 0.42, y: H * 0.4 }, content: 'Annotated text\nsecond line', color: { r: 255, g: 255, b: 255, a: 255 }, size: textSize, background: { r: 0, g: 0, b: 0, a: 170 } },
-    { kind: 'marker', id: newId(), position: { x: W * 0.1, y: H * 0.6 }, number: 1, color: DEFAULT_COLOR, radius: Math.max(12, sw * 5) },
-    { kind: 'marker', id: newId(), position: { x: W * 0.16, y: H * 0.6 }, number: 2, color: DEFAULT_COLOR, radius: Math.max(12, sw * 5) },
-    { kind: 'pen', id: newId(), stroke, points: Array.from({ length: 40 }, (_, i) => ({ x: W * (0.3 + i * 0.006), y: H * (0.65 + 0.05 * Math.sin(i / 4)) })) },
-    { kind: 'redaction', id: newId(), bounds: { x: W * 0.62, y: H * 0.5, width: W * 0.14, height: H * 0.08 }, method: 'solid' },
-    { kind: 'redaction', id: newId(), bounds: { x: W * 0.62, y: H * 0.65, width: W * 0.14, height: H * 0.08 }, method: 'pixelate' },
+    { kind: 'redaction', id: newId(), bounds: B(0.42, 0.78, 0.14, 0.05), method: 'solid' },
+    { kind: 'redaction', id: newId(), bounds: B(0.44, 0.84, 0.16, 0.08), method: 'pixelate' },
+    { kind: 'highlight', id: newId(), bounds: B(0.08, 0.1, 0.22, 0.05), color: { r: 255, g: 204, b: 0, a: 115 } },
+    { kind: 'pen', id: newId(), highlighter: true, stroke: { color: { r: 255, g: 204, b: 0, a: 115 }, width: 6 * w },
+      points: Array.from({ length: 24 }, (_, i) => ({ x: W * (0.1 + i * 0.01), y: H * (0.2 + 0.006 * Math.sin(i / 3)) })) },
+    { kind: 'rect', id: newId(), bounds: B(0.1, 0.27, 0.46, 0.3), stroke: { color: pink, width: w }, fill: null, cornerRadius: 2.5 * w, outline: black },
+    { kind: 'arrow', id: newId(), start: P(0.1, 0.66), end: P(0.04, 0.6), stroke: { color: pink, width: ARROW_WIDTH * w } },
+    { kind: 'arrow', id: newId(), start: P(0.2, 0.7), end: P(0.5, 0.82), via: P(0.3, 0.84), stroke: { color: pink, width: ARROW_WIDTH * w } },
+    { kind: 'text', id: newId(), position: P(0.14, 0.64), content: 'Blur tool', color: pink, size: 8 * w, background: null },
+    { kind: 'text', id: newId(), position: P(0.62, 0.78), content: 'Best screenshot editing app', color: pink, size: 8 * w, background: null, rotation: -8 },
+    { kind: 'stamp', id: newId(), position: P(0.7, 0.45), symbol: 'check', color: GREEN, radius: R, label: 'Approved' },
+    { kind: 'emoji', id: newId(), center: P(0.86, 0.56), size: 14 * w, glyph: '1f600' },
+    { kind: 'emoji', id: newId(), center: P(0.78, 0.2), size: 14 * w, glyph: '2764', rotation: 15 },
+    { kind: 'marker', id: newId(), position: P(0.9, 0.3), number: 1, color: pink, radius: R },
+    { kind: 'ellipse', id: newId(), bounds: B(0.66, 0.1, 0.2, 0.1), stroke: { color: white, width: w }, fill: null, outline: black },
   ];
 }

@@ -1,7 +1,11 @@
-//! CPU rasterizer built on tiny-skia.
+//! CPU rasterizer built on tiny-skia (Skitch-style finish, model v3).
+//!
+//! Geometry rules: `docs/phase0/prototype-architecture.md`, "Geometry rules (v3)".
 
 use crate::AnnotateError;
-use crate::model::{Annotation, Color, Point, Rect, RedactionMethod, Stroke};
+use crate::arrow::arrow_outline;
+use crate::emoji;
+use crate::model::{Annotation, Color, Point, Rect, RedactionMethod, StampSymbol};
 use crate::text::{self, FontSet};
 use tiny_skia as sk;
 
@@ -18,6 +22,14 @@ pub struct RenderReport {
 
 const COORD_LIMIT: f64 = 1.0e7;
 const MAX_FONT_SIZE: f64 = 2000.0;
+const MAX_WIDTH: f32 = 1.0e5;
+/// Upper bound on annotations per render; above it `render` errors (never skips silently).
+pub const MAX_ANNOTATIONS: usize = 5000;
+/// Largest shadow mask (pixels) we allocate; bigger shadows are skipped with a warning.
+const SHADOW_BUDGET: u64 = 16_000_000;
+/// Longest stamp label (chars) that is rendered.
+const MAX_LABEL_CHARS: usize = 64;
+const WHITE: Color = Color::WHITE;
 
 fn f(v: f64) -> Option<f32> {
     v.is_finite()
@@ -43,113 +55,434 @@ fn paint(c: Color) -> sk::Paint<'static> {
     p
 }
 
-fn sk_stroke(width: f32, round: bool) -> sk::Stroke {
-    let mut s = sk::Stroke {
-        width,
+fn round_stroke(width: f32) -> sk::Stroke {
+    sk::Stroke {
+        width: width.clamp(0.0, MAX_WIDTH),
+        line_cap: sk::LineCap::Round,
+        line_join: sk::LineJoin::Round,
         ..Default::default()
-    };
-    if round {
-        s.line_cap = sk::LineCap::Round;
-        s.line_join = sk::LineJoin::Round;
     }
-    s
 }
 
-/// Arrowhead triangle `[tip, left, right]` for an arrow from `start` to `end`
-/// with stroke width `width`, per the contract: head length
-/// `h = min(max(4w, 12), L)`, base `B = end - u*h`, triangle
-/// `(end, B + n*h/2, B - n*h/2)`. `None` when `L < 1` or inputs are not finite.
-pub fn arrow_head(start: Point, end: Point, width: f64) -> Option<[Point; 3]> {
-    arrow_geometry(start, end, width).map(|(_, tri)| tri)
+/// One drawing primitive: a filled path, or a stroked path of the given width (round joins/caps).
+#[derive(Clone)]
+enum Op {
+    Fill(sk::Path),
+    Stroke(sk::Path, f32),
 }
 
-/// Returns `(B, head triangle)`.
-fn arrow_geometry(start: Point, end: Point, width: f64) -> Option<(Point, [Point; 3])> {
-    if ![start.x, start.y, end.x, end.y, width]
+impl Op {
+    fn draw(&self, pm: &mut sk::Pixmap, c: Color, tf: sk::Transform) {
+        match self {
+            Op::Fill(p) => pm.fill_path(p, &paint(c), sk::FillRule::Winding, tf, None),
+            Op::Stroke(p, w) => pm.stroke_path(p, &paint(c), &round_stroke(*w), tf, None),
+        }
+    }
+
+    /// Bounding box of the shape after `rot`, inflated by the stroke half-width.
+    fn bounds(&self, rot: sk::Transform) -> (f32, f32, f32, f32) {
+        let (path, half) = match self {
+            Op::Fill(p) => (p, 0.0),
+            Op::Stroke(p, w) => (p, w.clamp(0.0, MAX_WIDTH) / 2.0),
+        };
+        let b = path.bounds();
+        let (x0, y0, x1, y1) = rotated_aabb(b.left(), b.top(), b.right(), b.bottom(), rot);
+        (x0 - half, y0 - half, x1 + half, y1 + half)
+    }
+}
+
+/// Axis-aligned box of the rectangle `(x0, y0, x1, y1)` mapped through `tf`.
+fn rotated_aabb(x0: f32, y0: f32, x1: f32, y1: f32, tf: sk::Transform) -> (f32, f32, f32, f32) {
+    let mut corners = [
+        sk::Point::from_xy(x0, y0),
+        sk::Point::from_xy(x1, y0),
+        sk::Point::from_xy(x1, y1),
+        sk::Point::from_xy(x0, y1),
+    ];
+    tf.map_points(&mut corners);
+    corners
         .iter()
-        .all(|v| v.is_finite())
-    {
+        .fold((f32::MAX, f32::MAX, f32::MIN, f32::MIN), |bb, p| {
+            (bb.0.min(p.x), bb.1.min(p.y), bb.2.max(p.x), bb.3.max(p.y))
+        })
+}
+
+/// Rotation by `degrees` (clockwise on screen) about `(px, py)`; `None` when not finite.
+fn rotation_about(degrees: f64, px: f32, py: f32) -> Option<sk::Transform> {
+    if !degrees.is_finite() {
         return None;
     }
-    let (dx, dy) = (end.x - start.x, end.y - start.y);
-    let l = dx.hypot(dy);
-    if !l.is_finite() || l < 1.0 {
-        return None;
+    let d = degrees.rem_euclid(360.0) as f32;
+    Some(if d == 0.0 {
+        sk::Transform::identity()
+    } else {
+        sk::Transform::from_rotate_at(d, px, py)
+    })
+}
+
+/// A shape with the Skitch finish: shadow silhouette, halo, coloured body.
+struct Finish {
+    shadow: Vec<Op>,
+    halo: Vec<Op>,
+    /// Halo colour (own alpha); `halo` is empty when its alpha is 0.
+    outline: Color,
+    body: Vec<(Op, Color)>,
+    /// Body alpha (0..=255).
+    alpha: u8,
+    /// Shadow offset `s`; blur sigma is `s / 2`.
+    s: f32,
+}
+
+impl Finish {
+    fn new(outline: Color, s: f32) -> Finish {
+        Finish {
+            shadow: vec![],
+            halo: vec![],
+            outline,
+            body: vec![],
+            alpha: 0,
+            s,
+        }
     }
-    let (ux, uy) = (dx / l, dy / l);
-    let (nx, ny) = (-uy, ux);
-    let h = (4.0 * width.max(0.0)).max(12.0).min(l);
-    let b = Point {
-        x: end.x - ux * h,
-        y: end.y - uy * h,
-    };
-    let p = |s: f64| Point {
-        x: b.x + nx * h / 2.0 * s,
-        y: b.y + ny * h / 2.0 * s,
-    };
-    Some((b, [end, p(1.0), p(-1.0)]))
+
+    /// Adds a halo op; it also belongs to the shadow silhouette. Skipped without a halo.
+    fn add_halo(&mut self, op: Op) {
+        if self.outline.a > 0 {
+            self.shadow.push(op.clone());
+            self.halo.push(op);
+        }
+    }
+
+    /// Adds a body op; it is part of the shadow only when there is no halo.
+    fn add_body(&mut self, op: Op, color: Color) {
+        if self.halo.is_empty() || matches!(op, Op::Fill(_)) {
+            self.shadow.push(op.clone());
+        }
+        self.alpha = self.alpha.max(color.a);
+        self.body.push((op, color));
+    }
+
+    /// Union of two finishes: one shadow, then all halos, then all bodies.
+    fn merge(mut self, other: Finish) -> Finish {
+        self.shadow.extend(other.shadow);
+        self.halo.extend(other.halo);
+        self.body.extend(other.body);
+        self.alpha = self.alpha.max(other.alpha);
+        self.s = self.s.max(other.s);
+        self
+    }
+
+    /// Filled body: halo is a `2o` stroke under the fill.
+    fn filled(path: sk::Path, color: Color, outline: Color, o: f32, s: f32) -> Finish {
+        let mut fin = Finish::new(outline, s);
+        fin.add_halo(Op::Stroke(path.clone(), 2.0 * o));
+        fin.add_body(Op::Fill(path), color);
+        fin
+    }
+
+    /// Stroked body: `w + 2o` halo stroke, then the colour stroke; optional fill first.
+    fn stroked(
+        path: sk::Path,
+        stroke: Option<(Color, f32)>,
+        fill: Option<Color>,
+        outline: Color,
+        o: f32,
+        s: f32,
+    ) -> Finish {
+        let mut fin = Finish::new(outline, s);
+        if let Some(c) = fill {
+            fin.add_body(Op::Fill(path.clone()), c);
+        }
+        if let Some((c, w)) = stroke {
+            fin.add_halo(Op::Stroke(path.clone(), w + 2.0 * o));
+            fin.add_body(Op::Stroke(path, w), c);
+        }
+        fin
+    }
 }
 
 struct Canvas {
     pm: sk::Pixmap,
     w: u32,
     h: u32,
+    /// Rotation of the annotation being drawn (identity when unrotated).
+    rot: sk::Transform,
+    /// Set when a cosmetic shadow was skipped for exceeding the pixel budget.
+    shadow_skipped: bool,
+    /// Set when a translucency layer exceeded the budget and the shape was drawn directly.
+    layer_skipped: bool,
 }
 
 impl Canvas {
     fn fill_path(&mut self, path: &sk::Path, c: Color) {
-        self.pm.fill_path(
-            path,
-            &paint(c),
-            sk::FillRule::Winding,
-            sk::Transform::identity(),
-            None,
-        );
+        Op::Fill(path.clone()).draw(&mut self.pm, c, self.rot);
     }
 
-    fn stroke_path(&mut self, path: &sk::Path, s: &Stroke, round: bool) {
-        let Some(w) = f(s.width).filter(|w| *w > 0.0) else {
+    fn stroke_path(&mut self, path: &sk::Path, c: Color, width: f32) {
+        if width > 0.0 {
+            Op::Stroke(path.clone(), width).draw(&mut self.pm, c, self.rot);
+        }
+    }
+
+    /// Shadow, then halo, then body. Translucent finishes are rendered into a layer
+    /// limited to the annotation bounds (opaque body, halo at its own alpha) and
+    /// composited at the body alpha.
+    fn finish(&mut self, fin: &Finish) {
+        self.shadow(fin);
+        if fin.alpha == 0 {
+            return;
+        }
+        let rot = self.rot;
+        let layer_box = if fin.alpha == 255 {
+            None
+        } else {
+            let Some(b) = self.bbox(fin, 0.0, 0.0) else {
+                return;
+            };
+            if (b.2 - b.0) as u64 * (b.3 - b.1) as u64 > SHADOW_BUDGET {
+                self.layer_skipped = true;
+                None
+            } else {
+                Some(b)
+            }
+        };
+        let Some((x0, y0, x1, y1)) = layer_box else {
+            for op in &fin.halo {
+                op.draw(&mut self.pm, fin.outline, rot);
+            }
+            for (op, c) in &fin.body {
+                op.draw(&mut self.pm, *c, rot);
+            }
             return;
         };
-        let w = w.min(1.0e5);
-        self.pm.stroke_path(
-            path,
-            &paint(s.color),
-            &sk_stroke(w, round),
+        let Some(mut layer) = sk::Pixmap::new(x1 - x0, y1 - y0) else {
+            return;
+        };
+        let tf = sk::Transform::from_translate(-(x0 as f32), -(y0 as f32)).pre_concat(rot);
+        for op in &fin.halo {
+            op.draw(&mut layer, fin.outline, tf);
+        }
+        for (op, c) in &fin.body {
+            let rel = (c.a as u32 * 255 + fin.alpha as u32 / 2) / fin.alpha as u32;
+            op.draw(
+                &mut layer,
+                Color {
+                    a: rel.min(255) as u8,
+                    ..*c
+                },
+                tf,
+            );
+        }
+        let pp = sk::PixmapPaint {
+            opacity: fin.alpha as f32 / 255.0,
+            ..sk::PixmapPaint::default()
+        };
+        self.pm.draw_pixmap(
+            x0 as i32,
+            y0 as i32,
+            layer.as_ref(),
+            &pp,
             sk::Transform::identity(),
             None,
         );
     }
 
-    /// Source-over blend of `c` with extra coverage onto one pixel.
-    fn blend(&mut self, x: i32, y: i32, c: Color, cov: f32) {
-        if x < 0 || y < 0 || x >= self.w as i32 || y >= self.h as i32 {
+    /// Integer bounds of the (rotated) finish silhouettes, padded by `pad` and shifted
+    /// down by `dy`, clipped to the canvas.
+    fn bbox(&self, fin: &Finish, pad: f32, dy: f32) -> Option<(u32, u32, u32, u32)> {
+        let mut bb = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        for op in &fin.shadow {
+            let b = op.bounds(self.rot);
+            bb = (bb.0.min(b.0), bb.1.min(b.1), bb.2.max(b.2), bb.3.max(b.3));
+        }
+        self.clip_box(bb, pad, dy)
+    }
+
+    /// Pads `bb` by `pad`, extends it down by `dy` and clips it to the canvas.
+    fn clip_box(
+        &self,
+        bb: (f32, f32, f32, f32),
+        pad: f32,
+        dy: f32,
+    ) -> Option<(u32, u32, u32, u32)> {
+        let x0 = ((bb.0 - pad).floor() as f64).clamp(0.0, self.w as f64) as u32;
+        let y0 = ((bb.1 - pad).floor() as f64).clamp(0.0, self.h as f64) as u32;
+        let x1 = ((bb.2 + pad).ceil() as f64).clamp(0.0, self.w as f64) as u32;
+        let y1 = ((bb.3 + pad + dy).ceil() as f64).clamp(0.0, self.h as f64) as u32;
+        (x1 > x0 && y1 > y0).then_some((x0, y0, x1, y1))
+    }
+
+    /// Soft drop shadow of the rotated silhouette: black at 0.35 x alpha, offset (0, s)
+    /// in document axes, blurred with three box passes (sigma = s/2) inside the bounds
+    /// padded by 3s.
+    fn shadow(&mut self, fin: &Finish) {
+        if fin.shadow.is_empty() || fin.alpha == 0 {
             return;
         }
-        let a = (c.a as f32 / 255.0) * cov.clamp(0.0, 1.0);
-        if a <= 0.0 {
+        let s = fin.s.clamp(0.0, MAX_WIDTH);
+        let Some(region) = self.bbox(fin, 3.0 * s, s) else {
+            return;
+        };
+        let (x0, y0, ..) = region;
+        let tf = sk::Transform::from_translate(-(x0 as f32), -(y0 as f32) + s).pre_concat(self.rot);
+        let black = Color {
+            r: 0,
+            g: 0,
+            b: 0,
+            a: 255,
+        };
+        self.shadow_with(region, s, fin.alpha, |mask| {
+            for op in &fin.shadow {
+                op.draw(mask, black, tf);
+            }
+        });
+    }
+
+    /// Blurs the alpha drawn by `paint_mask` into a mask covering `region` and darkens
+    /// the canvas with it. Skipped (and flagged) when the mask exceeds the budget.
+    fn shadow_with(
+        &mut self,
+        region: (u32, u32, u32, u32),
+        s: f32,
+        alpha: u8,
+        paint_mask: impl FnOnce(&mut sk::Pixmap),
+    ) {
+        let (x0, y0, x1, y1) = region;
+        let (mw, mh) = (x1 - x0, y1 - y0);
+        if mw as u64 * mh as u64 > SHADOW_BUDGET {
+            self.shadow_skipped = true;
             return;
         }
-        let i = (y as usize * self.w as usize + x as usize) * 4;
-        let d = &mut self.pm.data_mut()[i..i + 4];
-        let src = [c.r, c.g, c.b].map(|v| v as f32 * a);
-        for k in 0..3 {
-            d[k] = (src[k] + d[k] as f32 * (1.0 - a)).round().clamp(0.0, 255.0) as u8;
-        }
-        d[3] = (a * 255.0 + d[3] as f32 * (1.0 - a))
-            .round()
-            .clamp(0.0, 255.0) as u8;
-        // Keep premultiplied invariant (color <= alpha).
-        for k in 0..3 {
-            d[k] = d[k].min(d[3]);
+        let Some(mut mask) = sk::Pixmap::new(mw, mh) else {
+            return;
+        };
+        paint_mask(&mut mask);
+        let mut alpha_mask: Vec<u8> = mask
+            .data()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| p[3])
+            .collect();
+        blur_alpha(&mut alpha_mask, mw as usize, mh as usize, s as f64 / 2.0);
+        let k = 0.35 * alpha as f32 / 255.0 / 255.0;
+        let stride = self.w as usize * 4;
+        let data = self.pm.data_mut();
+        for y in 0..mh as usize {
+            let row = (y0 as usize + y) * stride + x0 as usize * 4;
+            for x in 0..mw as usize {
+                let m = alpha_mask[y * mw as usize + x];
+                if m == 0 {
+                    continue;
+                }
+                let a = m as f32 * k;
+                let d = &mut data[row + x * 4..row + x * 4 + 4];
+                for v in d.iter_mut().take(3) {
+                    *v = (*v as f32 * (1.0 - a)).round() as u8;
+                }
+                d[3] = (a * 255.0 + d[3] as f32 * (1.0 - a)).round().min(255.0) as u8;
+            }
         }
     }
 }
 
+/// Approximates a Gaussian blur of `sigma` on an alpha mask with three box passes.
+fn blur_alpha(a: &mut [u8], w: usize, h: usize, sigma: f64) {
+    if sigma < 0.3 || w == 0 || h == 0 {
+        return;
+    }
+    // Box sizes per "Fast Gaussian Blur" (n = 3).
+    let n = 3.0;
+    let ideal = (12.0 * sigma * sigma / n + 1.0).sqrt();
+    let mut wl = ideal.floor() as i64;
+    if wl % 2 == 0 {
+        wl -= 1;
+    }
+    let wl = wl.max(1);
+    let wu = wl + 2;
+    let m = ((12.0 * sigma * sigma - n * (wl * wl) as f64 - 4.0 * n * wl as f64 - 3.0 * n)
+        / (-4.0 * wl as f64 - 4.0))
+        .round() as i64;
+    let mut line = vec![0u8; w.max(h)];
+    for i in 0..3 {
+        let size = if i < m { wl } else { wu } as usize;
+        let r = size / 2;
+        if r == 0 {
+            continue;
+        }
+        for y in 0..h {
+            box_line(&mut a[y * w..(y + 1) * w], &mut line[..w], r);
+        }
+        let mut col = vec![0u8; h];
+        for x in 0..w {
+            for y in 0..h {
+                col[y] = a[y * w + x];
+            }
+            box_line(&mut col, &mut line[..h], r);
+            for y in 0..h {
+                a[y * w + x] = col[y];
+            }
+        }
+    }
+}
+
+/// 1-D box blur with radius `r`, treating pixels outside the line as 0.
+fn box_line(v: &mut [u8], tmp: &mut [u8], r: usize) {
+    let n = v.len();
+    let div = (2 * r + 1) as u32;
+    let mut sum: u32 = v.iter().take(r.min(n)).map(|x| *x as u32).sum();
+    for i in 0..n {
+        if i + r < n {
+            sum += v[i + r] as u32;
+        }
+        if i > r {
+            sum -= v[i - r - 1] as u32;
+        }
+        tmp[i] = ((sum + div / 2) / div) as u8;
+    }
+    v.copy_from_slice(tmp);
+}
+
+/// Rounded rectangle path; radius is clamped to half the shorter side.
+fn rrect(x: f32, y: f32, w: f32, h: f32, radius: f32) -> Option<sk::Path> {
+    let r = radius.min(w / 2.0).min(h / 2.0).max(0.0);
+    if r <= 0.0 {
+        return Some(sk::PathBuilder::from_rect(sk::Rect::from_xywh(x, y, w, h)?));
+    }
+    let k = r * 0.552_284_8;
+    let (x1, y1) = (x + w, y + h);
+    let mut pb = sk::PathBuilder::new();
+    pb.move_to(x + r, y);
+    pb.line_to(x1 - r, y);
+    pb.cubic_to(x1 - r + k, y, x1, y + r - k, x1, y + r);
+    pb.line_to(x1, y1 - r);
+    pb.cubic_to(x1, y1 - r + k, x1 - r + k, y1, x1 - r, y1);
+    pb.line_to(x + r, y1);
+    pb.cubic_to(x + r - k, y1, x, y1 - r + k, x, y1 - r);
+    pb.line_to(x, y + r);
+    pb.cubic_to(x, y + r - k, x + r - k, y, x + r, y);
+    pb.close();
+    pb.finish()
+}
+
+fn poly(points: &[(f32, f32)], close: bool) -> Option<sk::Path> {
+    let mut pb = sk::PathBuilder::new();
+    pb.move_to(points.first()?.0, points.first()?.1);
+    for p in &points[1..] {
+        pb.line_to(p.0, p.1);
+    }
+    if close {
+        pb.close();
+    }
+    pb.finish()
+}
+
 /// Renders `annotations` onto `pixels` (RGBA8, straight alpha, tightly packed,
-/// modified in place), in array order.
+/// modified in place).
 ///
-/// Solid redactions are verified right after filling. With an empty
+/// Pass 1 applies every pixelate and then every solid redaction (array order each) to the base image and then verifies
+/// every solid one; pass 2 draws all other annotations in array order, so a redaction
+/// never alters an annotation. With an empty
 /// [`FontSet`], text and marker numbers are skipped with a warning. Invalid
 /// geometry (NaN, negative sizes, ...) is skipped with a warning, never a panic.
 /// Note: converting through premultiplied alpha may change RGB of pixels whose
@@ -161,6 +494,12 @@ pub fn render(
     annotations: &[Annotation],
     fonts: &FontSet,
 ) -> Result<RenderReport, AnnotateError> {
+    if annotations.len() > MAX_ANNOTATIONS {
+        return Err(AnnotateError::TooManyAnnotations {
+            count: annotations.len(),
+            max: MAX_ANNOTATIONS,
+        });
+    }
     let expected = (width as usize)
         .checked_mul(height as usize)
         .and_then(|n| n.checked_mul(4));
@@ -191,14 +530,45 @@ pub fn render(
         pm,
         w: width,
         h: height,
+        rot: sk::Transform::identity(),
+        shadow_skipped: false,
+        layer_skipped: false,
     };
     let mut warned_font = false;
+    let mut solid = Vec::new();
+    // Pixelate first, then solid, so a solid redaction always wins where they overlap.
+    for pass_solid in [false, true] {
+        for a in annotations {
+            let Annotation::Redaction {
+                id, bounds, method, ..
+            } = a
+            else {
+                continue;
+            };
+            if matches!(method, RedactionMethod::Solid) != pass_solid {
+                continue;
+            }
+            let outcome = redact(&mut cv, bounds, *method, &mut report, &mut solid);
+            record(&mut report, id, outcome);
+        }
+    }
+    verify_solid(&cv, &solid, &mut report);
     for a in annotations {
-        let id = annotation_id(a);
-        match draw(&mut cv, a, fonts, &mut report, &mut warned_font) {
-            Draw::Done => report.drawn += 1,
-            Draw::Skipped(why) => report.warnings.push(format!("{id}: skipped ({why})")),
-            Draw::Silent => {}
+        if matches!(a, Annotation::Redaction { .. }) {
+            continue;
+        }
+        let outcome = draw(&mut cv, a, fonts, &mut report, &mut warned_font);
+        record(&mut report, annotation_id(a), outcome);
+        if std::mem::take(&mut cv.shadow_skipped) {
+            report
+                .warnings
+                .push(format!("{}: shadow skipped (too large)", annotation_id(a)));
+        }
+        if std::mem::take(&mut cv.layer_skipped) {
+            report.warnings.push(format!(
+                "{}: translucency layer skipped (too large), drawn directly",
+                annotation_id(a)
+            ));
         }
     }
     for (dst, src) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(cv.pm.pixels()) {
@@ -208,6 +578,14 @@ pub fn render(
     Ok(report)
 }
 
+fn record(report: &mut RenderReport, id: &str, outcome: Draw) {
+    match outcome {
+        Draw::Done => report.drawn += 1,
+        Draw::Skipped(why) => report.warnings.push(format!("{id}: skipped ({why})")),
+        Draw::Silent => {}
+    }
+}
+
 fn annotation_id(a: &Annotation) -> &str {
     match a {
         Annotation::Arrow { id, .. }
@@ -215,6 +593,8 @@ fn annotation_id(a: &Annotation) -> &str {
         | Annotation::Ellipse { id, .. }
         | Annotation::Text { id, .. }
         | Annotation::Marker { id, .. }
+        | Annotation::Stamp { id, .. }
+        | Annotation::Emoji { id, .. }
         | Annotation::Highlight { id, .. }
         | Annotation::Redaction { id, .. }
         | Annotation::Pen { id, .. } => id,
@@ -228,6 +608,31 @@ enum Draw {
     Silent,
 }
 
+fn font_warning(report: &mut RenderReport, warned: &mut bool) {
+    if !*warned {
+        report
+            .warnings
+            .push("no font available: text and marker numbers skipped".into());
+        *warned = true;
+    }
+}
+
+fn stroke_of(s: &crate::model::Stroke) -> Option<(Color, f32)> {
+    f(s.width)
+        .filter(|w| *w > 0.0)
+        .map(|w| (s.color, w.min(MAX_WIDTH)))
+}
+
+/// Sets the annotation's rotation on the canvas; `None` for a non-finite angle.
+fn set_rotation(cv: &mut Canvas, degrees: f64, pivot: (f32, f32)) -> Option<()> {
+    cv.rot = rotation_about(degrees, pivot.0, pivot.1)?;
+    Some(())
+}
+
+fn rect_centre(r: &sk::Rect) -> (f32, f32) {
+    (r.x() + r.width() / 2.0, r.y() + r.height() / 2.0)
+}
+
 fn draw(
     cv: &mut Canvas,
     a: &Annotation,
@@ -235,151 +640,187 @@ fn draw(
     report: &mut RenderReport,
     warned_font: &mut bool,
 ) -> Draw {
+    cv.rot = sk::Transform::identity();
     match a {
         Annotation::Arrow {
-            start, end, stroke, ..
+            start,
+            end,
+            stroke,
+            via,
+            outline,
+            ..
         } => {
-            let Some((b, tri)) = arrow_geometry(*start, *end, stroke.width) else {
+            let Some(outline_pts) = arrow_outline(*start, *end, *via, stroke.width) else {
                 return Draw::Silent;
             };
-            let (Some((sx, sy)), Some((bx, by))) = (pt(*start), pt(b)) else {
+            let pts: Vec<_> = outline_pts.iter().filter_map(|p| pt(*p)).collect();
+            let Some(path) = (pts.len() == outline_pts.len())
+                .then(|| poly(&pts, true))
+                .flatten()
+            else {
                 return Draw::Skipped("invalid coordinates");
             };
-            let mut pb = sk::PathBuilder::new();
-            pb.move_to(sx, sy);
-            pb.line_to(bx, by);
-            if let Some(path) = pb.finish() {
-                // Round cap at the start only: draw a circle there.
-                cv.stroke_path(&path, stroke, false);
-                if let Some(w) = f(stroke.width).filter(|w| *w > 0.0)
-                    && let Some(c) = sk::PathBuilder::from_circle(sx, sy, w.min(1.0e5) / 2.0)
-                {
-                    cv.fill_path(&c, stroke.color);
-                }
-            }
-            let mut pb = sk::PathBuilder::new();
-            let pts: Vec<_> = tri.iter().filter_map(|p| pt(*p)).collect();
-            if pts.len() == 3 {
-                pb.move_to(pts[0].0, pts[0].1);
-                pb.line_to(pts[1].0, pts[1].1);
-                pb.line_to(pts[2].0, pts[2].1);
-                pb.close();
-                if let Some(path) = pb.finish() {
-                    cv.fill_path(&path, stroke.color);
-                }
-            }
+            let w = stroke.width.clamp(0.0, 1.0e5) as f32;
+            let o = (0.12 * w).max(1.0);
+            let s = (0.12 * w).max(1.0);
+            cv.finish(&Finish::filled(path, stroke.color, *outline, o, s));
             Draw::Done
         }
         Annotation::Rect {
             bounds,
             stroke,
             fill,
+            corner_radius,
+            rotation,
+            outline,
             ..
         } => {
             let Some(r) = sk_rect(bounds) else {
                 return Draw::Skipped("invalid bounds");
             };
-            let path = sk::PathBuilder::from_rect(r);
-            if let Some(c) = fill {
-                cv.fill_path(&path, *c);
+            if set_rotation(cv, *rotation, rect_centre(&r)).is_none() {
+                return Draw::Skipped("invalid rotation");
             }
-            if let Some(s) = stroke {
-                cv.stroke_path(&path, s, false);
-            }
+            let radius = f(*corner_radius).unwrap_or(0.0).max(0.0);
+            let Some(path) = rrect(r.x(), r.y(), r.width(), r.height(), radius) else {
+                return Draw::Skipped("invalid bounds");
+            };
+            finish_shape(cv, path, stroke.as_ref(), *fill, *outline);
             Draw::Done
         }
         Annotation::Ellipse {
             bounds,
             stroke,
             fill,
+            rotation,
+            outline,
             ..
         } => {
-            let Some(path) = sk_rect(bounds).and_then(sk::PathBuilder::from_oval) else {
-                return Draw::Skipped("invalid bounds");
-            };
-            if let Some(c) = fill {
-                cv.fill_path(&path, *c);
-            }
-            if let Some(s) = stroke {
-                cv.stroke_path(&path, s, false);
-            }
-            Draw::Done
-        }
-        Annotation::Highlight { bounds, color, .. } => {
             let Some(r) = sk_rect(bounds) else {
                 return Draw::Skipped("invalid bounds");
             };
-            cv.pm
-                .fill_rect(r, &paint(*color), sk::Transform::identity(), None);
+            if set_rotation(cv, *rotation, rect_centre(&r)).is_none() {
+                return Draw::Skipped("invalid rotation");
+            }
+            let Some(path) = sk::PathBuilder::from_oval(r) else {
+                return Draw::Skipped("invalid bounds");
+            };
+            finish_shape(cv, path, stroke.as_ref(), *fill, *outline);
             Draw::Done
         }
-        Annotation::Pen { points, stroke, .. } => {
+        Annotation::Highlight {
+            bounds,
+            color,
+            rotation,
+            ..
+        } => {
+            let Some(r) = sk_rect(bounds) else {
+                return Draw::Skipped("invalid bounds");
+            };
+            if set_rotation(cv, *rotation, rect_centre(&r)).is_none() {
+                return Draw::Skipped("invalid rotation");
+            }
+            cv.fill_path(&sk::PathBuilder::from_rect(r), *color);
+            Draw::Done
+        }
+        Annotation::Pen {
+            points,
+            stroke,
+            highlighter,
+            outline,
+            ..
+        } => {
             let pts: Vec<_> = points.iter().filter_map(|p| pt(*p)).collect();
             let Some(&(x0, y0)) = pts.first() else {
                 return Draw::Skipped("no points");
             };
-            if pts.len() == 1 {
-                if let Some(w) = f(stroke.width).filter(|w| *w > 0.0)
-                    && let Some(c) = sk::PathBuilder::from_circle(x0, y0, w.min(1.0e5) / 2.0)
-                {
-                    cv.fill_path(&c, stroke.color);
+            let Some((color, w)) = stroke_of(stroke) else {
+                return Draw::Done;
+            };
+            let path = if pts.len() == 1 {
+                sk::PathBuilder::from_circle(x0, y0, w / 2.0)
+            } else {
+                poly(&pts, false)
+            };
+            let Some(path) = path else {
+                return Draw::Done;
+            };
+            let dot = pts.len() == 1;
+            if *highlighter {
+                if dot {
+                    cv.fill_path(&path, color);
+                } else {
+                    cv.stroke_path(&path, color, w);
                 }
                 return Draw::Done;
             }
-            let mut pb = sk::PathBuilder::new();
-            pb.move_to(x0, y0);
-            for &(x, y) in &pts[1..] {
-                pb.line_to(x, y);
-            }
-            if let Some(path) = pb.finish() {
-                cv.stroke_path(&path, stroke, true);
+            let o = (0.18 * w).max(1.0);
+            let s = (0.12 * w).max(1.0);
+            if dot {
+                cv.finish(&Finish::filled(path, color, *outline, o, s));
+            } else {
+                cv.finish(&Finish::stroked(
+                    path,
+                    Some((color, w)),
+                    None,
+                    *outline,
+                    o,
+                    s,
+                ));
             }
             Draw::Done
         }
-        Annotation::Redaction { bounds, method, .. } => redact(cv, bounds, *method, report),
+        Annotation::Redaction { .. } => Draw::Silent,
         Annotation::Text {
             position,
             content,
             color,
             size,
             background,
+            rotation,
+            outline,
             ..
         } => {
-            let Some(font) = fonts.regular() else {
-                if !*warned_font {
-                    report
-                        .warnings
-                        .push("no font available: text and marker numbers skipped".into());
-                    *warned_font = true;
-                }
+            let Some(font) = fonts.bold_or_regular() else {
+                font_warning(report, warned_font);
                 return Draw::Silent;
             };
             let (Some((px, py)), true) = (pt(*position), size.is_finite() && *size > 0.0) else {
                 return Draw::Skipped("invalid position or size");
             };
+            if set_rotation(cv, *rotation, (px, py)).is_none() {
+                return Draw::Skipped("invalid rotation");
+            }
             let size = size.min(MAX_FONT_SIZE) as f32;
             let lines: Vec<&str> = content.split('\n').collect();
-            let widths: Vec<f32> = lines
-                .iter()
-                .map(|l| text::line_width(font, size, l))
-                .collect();
             if let Some(bg) = background {
-                let maxw = widths.iter().cloned().fold(0.0f32, f32::max);
-                let r = sk::Rect::from_xywh(
+                let maxw = lines
+                    .iter()
+                    .map(|l| text::line_width(font, size, l))
+                    .fold(0.0f32, f32::max);
+                if let Some(p) = rrect(
                     px - 0.2 * size,
                     py - 0.2 * size,
                     maxw + 0.4 * size,
                     lines.len() as f32 * 1.25 * size + 0.4 * size,
-                );
-                if let Some(r) = r {
-                    cv.fill_path(&sk::PathBuilder::from_rect(r), *bg);
+                    0.25 * size,
+                ) {
+                    cv.fill_path(&p, *bg);
                 }
             }
+            let mut pb = sk::PathBuilder::new();
             for (i, line) in lines.iter().enumerate() {
                 let baseline = py + 0.8 * size + i as f32 * 1.25 * size;
-                text::draw_line(font, size, px, baseline, line, &mut |x, y, c| {
-                    cv.blend(x, y, *color, c)
-                });
+                text::add_line_outline(&mut pb, font, size, px, baseline, line);
+            }
+            if let Some(path) = pb.finish() {
+                cv.finish(&Finish::filled(
+                    path,
+                    *color,
+                    *outline,
+                    0.12 * size,
+                    0.06 * size,
+                ));
             }
             Draw::Done
         }
@@ -388,41 +829,360 @@ fn draw(
             number,
             color,
             radius,
+            rotation,
+            outline,
             ..
         } => {
             let (Some((px, py)), Some(r)) = (pt(*position), f(*radius).filter(|r| *r > 0.0)) else {
                 return Draw::Skipped("invalid position or radius");
             };
-            if let Some(c) = sk::PathBuilder::from_circle(px, py, r.min(1.0e5)) {
-                cv.fill_path(&c, *color);
+            if set_rotation(cv, *rotation, (px, py)).is_none() {
+                return Draw::Skipped("invalid rotation");
+            }
+            let r = r.min(MAX_WIDTH);
+            if let Some(c) = sk::PathBuilder::from_circle(px, py, r) {
+                cv.finish(&Finish::filled(
+                    c,
+                    *color,
+                    *outline,
+                    (0.1 * r).max(1.5),
+                    0.08 * r,
+                ));
             }
             let Some(font) = fonts.bold_or_regular() else {
-                if !*warned_font {
-                    report
-                        .warnings
-                        .push("no font available: text and marker numbers skipped".into());
-                    *warned_font = true;
-                }
+                font_warning(report, warned_font);
                 return Draw::Done;
             };
             let fs = (1.1 * r).min(MAX_FONT_SIZE as f32);
-            let s = number.to_string();
-            let w = text::line_width(font, fs, &s);
-            let white = Color {
-                r: 255,
-                g: 255,
-                b: 255,
-                a: 255,
-            };
-            text::draw_line(
-                font,
-                fs,
-                px - w / 2.0,
-                py + 0.38 * fs,
-                &s,
-                &mut |x, y, c| cv.blend(x, y, white, c),
-            );
+            glyphs_centered(cv, font, fs, px, py + 0.38 * fs, &number.to_string());
             Draw::Done
+        }
+        Annotation::Stamp {
+            position,
+            symbol,
+            color,
+            radius,
+            label,
+            rotation,
+            outline,
+            ..
+        } => {
+            let (Some((px, py)), Some(r)) = (pt(*position), f(*radius).filter(|r| *r > 0.0)) else {
+                return Draw::Skipped("invalid position or radius");
+            };
+            if set_rotation(cv, *rotation, (px, py)).is_none() {
+                return Draw::Skipped("invalid rotation");
+            }
+            let r = r.min(MAX_WIDTH);
+            let (o, s) = ((0.1 * r).max(1.5), 0.08 * r);
+            let font = fonts.bold_or_regular();
+            let label: Option<String> = label
+                .as_deref()
+                .filter(|l| !l.is_empty())
+                .map(|l| l.chars().take(MAX_LABEL_CHARS).collect());
+            let mut fin = sk::PathBuilder::from_circle(px, py, r)
+                .map(|c| Finish::filled(c, *color, *outline, o, s));
+            let mut label_path = None;
+            if let Some(label) = &label {
+                match font {
+                    None => font_warning(report, warned_font),
+                    Some(font) => {
+                        let ts = (0.62 * r).min(MAX_FONT_SIZE as f32);
+                        let pad = 0.45 * r;
+                        let tw = text::line_width(font, ts, label);
+                        let left = px - r - pad - tw - pad;
+                        if let Some(pill) =
+                            rrect(left, py - 0.575 * r, px - left, 1.15 * r, 0.575 * r)
+                        {
+                            let dark = Color {
+                                r: 24,
+                                g: 24,
+                                b: 24,
+                                a: 255,
+                            };
+                            let pf = Finish::filled(pill, dark, *outline, o, s);
+                            fin = Some(match fin {
+                                Some(d) => pf.merge(d),
+                                None => pf,
+                            });
+                            let mut pb = sk::PathBuilder::new();
+                            text::add_line_outline(
+                                &mut pb,
+                                font,
+                                ts,
+                                left + pad,
+                                py + 0.36 * ts,
+                                label,
+                            );
+                            label_path = pb.finish();
+                        }
+                    }
+                }
+            }
+            if let Some(fin) = &fin {
+                cv.finish(fin);
+            }
+            if let Some(p) = label_path {
+                cv.fill_path(&p, WHITE);
+            }
+            stamp_symbol(cv, *symbol, px, py, r, font, report, warned_font);
+            Draw::Done
+        }
+        Annotation::Emoji {
+            center,
+            size,
+            glyph,
+            rotation,
+            outline,
+            ..
+        } => draw_emoji(cv, *center, *size, glyph, *rotation, *outline),
+    }
+}
+
+/// Emoji sticker: glyph fitted (xMidYMid meet) into the `size` box, rotated about its centre.
+/// Halo = glyph alpha unioned with 16 copies offset by `o` on a circle.
+fn draw_emoji(
+    cv: &mut Canvas,
+    center: Point,
+    size: f64,
+    glyph: &str,
+    rotation: f64,
+    outline: Color,
+) -> Draw {
+    let (Some((cx, cy)), true) = (
+        pt(center),
+        size.is_finite() && size > 0.0 && size <= COORD_LIMIT,
+    ) else {
+        return Draw::Skipped("invalid center or size");
+    };
+    let Some(rot) = rotation_about(rotation, cx, cy) else {
+        return Draw::Skipped("invalid rotation");
+    };
+    let Some(tree) = emoji::tree(glyph) else {
+        return Draw::Skipped("unknown emoji");
+    };
+    let size = size as f32;
+    let o = (0.05 * size).max(1.5);
+    let s = 0.04 * size;
+    let halo = outline.a > 0;
+    let half = size / 2.0;
+    // Layer: rotated box plus halo, clipped to the canvas grown by the halo reach.
+    let pad = if halo { o + 1.0 } else { 1.0 };
+    let bb = rotated_aabb(
+        cx - half - pad,
+        cy - half - pad,
+        cx + half + pad,
+        cy + half + pad,
+        rot,
+    );
+    let reach = pad + 1.0;
+    let lx0 = (bb.0.floor().max(-reach)) as i32;
+    let ly0 = (bb.1.floor().max(-reach)) as i32;
+    let lx1 = (bb.2.ceil().min(cv.w as f32 + reach)) as i32;
+    let ly1 = (bb.3.ceil().min(cv.h as f32 + reach)) as i32;
+    if lx1 <= lx0 || ly1 <= ly0 {
+        return Draw::Silent;
+    }
+    let (lw, lh) = ((lx1 - lx0) as u32, (ly1 - ly0) as u32);
+    if lw as u64 * lh as u64 > SHADOW_BUDGET {
+        return Draw::Skipped("too large");
+    }
+    let Some(mut glyph_layer) = sk::Pixmap::new(lw, lh) else {
+        return Draw::Skipped("too large");
+    };
+    let tsize = tree.size();
+    let scale = size / tsize.width().max(tsize.height());
+    let fit = sk::Transform::from_translate(
+        cx - tsize.width() * scale / 2.0,
+        cy - tsize.height() * scale / 2.0,
+    )
+    .pre_scale(scale, scale);
+    let tf = sk::Transform::from_translate(-(lx0 as f32), -(ly0 as f32))
+        .pre_concat(rot)
+        .pre_concat(fit);
+    resvg::render(&tree, tf, &mut glyph_layer.as_mut());
+
+    let halo_layer = halo.then(|| halo_silhouette(&glyph_layer, outline, o));
+    let silhouette = halo_layer.as_ref().unwrap_or(&glyph_layer);
+    let bounds = (lx0 as f32, ly0 as f32, lx1 as f32, ly1 as f32);
+    if let Some(region) = cv.clip_box(bounds, 3.0 * s, s) {
+        let shift = sk::Transform::from_translate(
+            (lx0 - region.0 as i32) as f32,
+            (ly0 - region.1 as i32) as f32 + s,
+        );
+        cv.shadow_with(region, s, 255, |mask| {
+            let pp = sk::PixmapPaint {
+                quality: sk::FilterQuality::Bilinear,
+                ..sk::PixmapPaint::default()
+            };
+            mask.draw_pixmap(0, 0, silhouette.as_ref(), &pp, shift, None);
+        });
+    }
+    let id = sk::Transform::identity();
+    if let Some(h) = &halo_layer {
+        let pp = sk::PixmapPaint {
+            opacity: outline.a as f32 / 255.0,
+            ..sk::PixmapPaint::default()
+        };
+        cv.pm.draw_pixmap(lx0, ly0, h.as_ref(), &pp, id, None);
+    }
+    cv.pm.draw_pixmap(
+        lx0,
+        ly0,
+        glyph_layer.as_ref(),
+        &sk::PixmapPaint::default(),
+        id,
+        None,
+    );
+    Draw::Done
+}
+
+/// The glyph's alpha unioned with 16 copies offset by `o` on a circle, in `colour`.
+fn halo_silhouette(glyph: &sk::Pixmap, colour: Color, o: f32) -> sk::Pixmap {
+    let mut tinted = glyph.clone();
+    let (r, g, b) = (colour.r as u32, colour.g as u32, colour.b as u32);
+    for px in tinted.pixels_mut() {
+        let a = px.alpha() as u32;
+        *px = sk::PremultipliedColorU8::from_rgba(
+            ((r * a + 127) / 255) as u8,
+            ((g * a + 127) / 255) as u8,
+            ((b * a + 127) / 255) as u8,
+            a as u8,
+        )
+        .unwrap_or(sk::PremultipliedColorU8::TRANSPARENT);
+    }
+    let mut halo = sk::Pixmap::new(glyph.width(), glyph.height()).unwrap_or_else(|| glyph.clone());
+    let pp = sk::PixmapPaint {
+        quality: sk::FilterQuality::Bilinear,
+        ..sk::PixmapPaint::default()
+    };
+    for k in 0..16 {
+        let a = std::f32::consts::TAU * k as f32 / 16.0;
+        let tf = sk::Transform::from_translate(o * a.cos(), o * a.sin());
+        halo.draw_pixmap(0, 0, tinted.as_ref(), &pp, tf, None);
+    }
+    halo.draw_pixmap(
+        0,
+        0,
+        tinted.as_ref(),
+        &sk::PixmapPaint::default(),
+        sk::Transform::identity(),
+        None,
+    );
+    halo
+}
+
+/// Finish for rect/ellipse: halo `max(1, 0.18 w)`, shadow `max(1, 0.12 w)`.
+fn finish_shape(
+    cv: &mut Canvas,
+    path: sk::Path,
+    stroke: Option<&crate::model::Stroke>,
+    fill: Option<Color>,
+    outline: Color,
+) {
+    let st = stroke.and_then(stroke_of);
+    let w = st.map_or(0.0, |s| s.1);
+    let o = (0.18 * w).max(1.0);
+    let s = (0.12 * w).max(1.0);
+    if st.is_none() && fill.is_none() {
+        return;
+    }
+    if st.is_none() {
+        // Fill only: shadow and a halo ring around the fill.
+        if let Some(c) = fill {
+            cv.finish(&Finish::filled(path, c, outline, o, s));
+        }
+        return;
+    }
+    cv.finish(&Finish::stroked(path, st, fill, outline, o, s));
+}
+
+/// White glyphs centred horizontally on `cx` with the given baseline.
+fn glyphs_centered(
+    cv: &mut Canvas,
+    font: &ab_glyph::FontArc,
+    size: f32,
+    cx: f32,
+    baseline: f32,
+    s: &str,
+) {
+    let w = text::line_width(font, size, s);
+    let mut pb = sk::PathBuilder::new();
+    text::add_line_outline(&mut pb, font, size, cx - w / 2.0, baseline, s);
+    if let Some(p) = pb.finish() {
+        cv.fill_path(&p, WHITE);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn stamp_symbol(
+    cv: &mut Canvas,
+    symbol: StampSymbol,
+    px: f32,
+    py: f32,
+    r: f32,
+    font: Option<&ab_glyph::FontArc>,
+    report: &mut RenderReport,
+    warned_font: &mut bool,
+) {
+    let m = |x: f32, y: f32| (px + x * r, py + y * r);
+    match symbol {
+        StampSymbol::Check => {
+            if let Some(p) = poly(&[m(-0.42, 0.02), m(-0.12, 0.32), m(0.44, -0.30)], false) {
+                cv.stroke_path(&p, WHITE, 0.2 * r);
+            }
+        }
+        StampSymbol::Cross => {
+            for (a, b) in [
+                ((-0.32, -0.32), (0.32, 0.32)),
+                ((-0.32, 0.32), (0.32, -0.32)),
+            ] {
+                if let Some(p) = poly(&[m(a.0, a.1), m(b.0, b.1)], false) {
+                    cv.stroke_path(&p, WHITE, 0.2 * r);
+                }
+            }
+        }
+        StampSymbol::Heart => {
+            let mut pb = sk::PathBuilder::new();
+            let c = |pb: &mut sk::PathBuilder, a: (f32, f32), b: (f32, f32), d: (f32, f32)| {
+                let (a, b, d) = (m(a.0, a.1), m(b.0, b.1), m(d.0, d.1));
+                pb.cubic_to(a.0, a.1, b.0, b.1, d.0, d.1);
+            };
+            let s0 = m(0.0, 0.42);
+            pb.move_to(s0.0, s0.1);
+            c(&mut pb, (-0.1, 0.34), (-0.52, 0.08), (-0.52, -0.14));
+            c(&mut pb, (-0.52, -0.38), (-0.22, -0.48), (0.0, -0.24));
+            c(&mut pb, (0.22, -0.48), (0.52, -0.38), (0.52, -0.14));
+            c(&mut pb, (0.52, 0.08), (0.1, 0.34), (0.0, 0.42));
+            pb.close();
+            if let Some(p) = pb.finish() {
+                cv.fill_path(&p, WHITE);
+            }
+        }
+        StampSymbol::Star => {
+            let pts: Vec<(f32, f32)> = (0..10)
+                .map(|i| {
+                    let rad = if i % 2 == 0 { 0.5 } else { 0.21 };
+                    let ang = -std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::PI / 5.0;
+                    m(rad * ang.cos(), rad * ang.sin())
+                })
+                .collect();
+            if let Some(p) = poly(&pts, true) {
+                cv.fill_path(&p, WHITE);
+            }
+        }
+        StampSymbol::Question | StampSymbol::Exclamation => {
+            let Some(font) = font else {
+                font_warning(report, warned_font);
+                return;
+            };
+            let fs = (1.25 * r).min(MAX_FONT_SIZE as f32);
+            let g = if symbol == StampSymbol::Question {
+                "?"
+            } else {
+                "!"
+            };
+            glyphs_centered(cv, font, fs, px, py + 0.43 * fs, g);
         }
     }
 }
@@ -465,6 +1225,7 @@ fn redact(
     bounds: &Rect,
     method: RedactionMethod,
     report: &mut RenderReport,
+    solid_rects: &mut Vec<(usize, usize, usize, usize)>,
 ) -> Draw {
     let solid = matches!(method, RedactionMethod::Solid);
     let (x, y, bw, bh) = normalize(bounds);
@@ -479,6 +1240,14 @@ fn redact(
         return Draw::Skipped("invalid bounds");
     }
     let Some((x0, y0, x1, y1)) = snap(x, y, bw, bh, cv.w, cv.h) else {
+        let overlaps = x < cv.w as f64 && x + bw > 0.0 && y < cv.h as f64 && y + bh > 0.0;
+        if solid && overlaps {
+            report.redactions_verified = false;
+            report
+                .warnings
+                .push("solid redaction snapped to an empty pixel box and was not applied".into());
+            return Draw::Skipped("empty pixel box");
+        }
         if solid {
             report
                 .warnings
@@ -498,29 +1267,18 @@ fn redact(
                     px.copy_from_slice(&[0, 0, 0, 255]);
                 }
             }
-            let ok = (y0..y1).all(|y| {
-                data[y * stride + x0 * 4..y * stride + x1 * 4]
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .all(|px| *px == [0, 0, 0, 255])
-            });
-            if !ok {
-                report.redactions_verified = false;
-                report
-                    .warnings
-                    .push("solid redaction verification failed".into());
-            }
+            solid_rects.push((x0, y0, x1, y1));
         }
         RedactionMethod::Pixelate => {
-            let side = (bounds.width.max(bounds.height) / 8.0).ceil();
-            let block = (side.max(16.0) as usize).max(16);
+            let span = (x1 - x0).max(y1 - y0);
+            let want = (bw.max(bh) / 8.0).ceil().max(16.0);
+            let block = want.min(span as f64).max(1.0) as usize;
             let mut by = y0;
             while by < y1 {
-                let ey = (by + block).min(y1);
+                let ey = by.saturating_add(block).min(y1);
                 let mut bx = x0;
                 while bx < x1 {
-                    let ex = (bx + block).min(x1);
+                    let ex = bx.saturating_add(block).min(x1);
                     let n = ((ex - bx) * (ey - by)) as u64;
                     let mut sum = [0u64; 4];
                     for y in by..ey {
@@ -549,4 +1307,25 @@ fn redact(
         }
     }
     Draw::Done
+}
+
+/// Checks that every solid redaction still reads (0, 0, 0, 255) after all redactions ran.
+fn verify_solid(cv: &Canvas, rects: &[(usize, usize, usize, usize)], report: &mut RenderReport) {
+    let stride = cv.w as usize * 4;
+    let data = cv.pm.data();
+    for &(x0, y0, x1, y1) in rects {
+        let ok = (y0..y1).all(|y| {
+            data[y * stride + x0 * 4..y * stride + x1 * 4]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|px| *px == [0, 0, 0, 255])
+        });
+        if !ok {
+            report.redactions_verified = false;
+            report
+                .warnings
+                .push("solid redaction verification failed".into());
+        }
+    }
 }

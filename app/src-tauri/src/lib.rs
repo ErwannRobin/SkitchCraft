@@ -47,7 +47,9 @@ pub fn initial_paths_from_args(args: impl IntoIterator<Item = OsString>) -> Vec<
 /// Builds and runs the application.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    vw_engine::ImageStore::purge_stale_temp_dirs();
     let state = Arc::new(AppState::new(state::budget_bytes_from_env()));
+    let exit_state = state.clone();
     *state
         .initial_paths
         .lock()
@@ -96,13 +98,24 @@ pub fn run() {
             commands::list_folder,
             commands::preload_images,
             commands::export_flattened,
+            commands::copy_flattened,
             commands::engine_stats,
+            commands::edit_image,
+            commands::detect_document,
+            commands::edit_capabilities,
+            commands::cancel_edit,
             commands::take_initial_paths,
             selftest::selftest_enabled,
             selftest::selftest_report,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Visual Workspace");
+        .build(tauri::generate_context!())
+        .expect("error while building Visual Workspace")
+        .run(move |_, event| {
+            // `process::exit` skips destructors: delete derived (edited) temp files here.
+            if let tauri::RunEvent::Exit = event {
+                exit_state.store.remove_derived_files();
+            }
+        });
 }
 
 #[cfg(test)]

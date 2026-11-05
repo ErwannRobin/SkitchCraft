@@ -1,4 +1,9 @@
-import type { EngineStats, ExportReport, FolderListing, ImageSummary, Annotation, LevelInfo } from './types';
+import type {
+  EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect,
+  DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
+} from './types';
+import { mockEditDims, type EditFailure } from '../edit/editDims';
+import { insetQuad } from '../edit/geometry';
 
 export interface Backend {
   readonly isMock: boolean;
@@ -6,7 +11,9 @@ export interface Backend {
   closeImage(docId: number): Promise<void>;
   listFolder(path: string, sort?: 'name' | 'modified' | 'size'): Promise<FolderListing>;
   preloadImages(paths: string[]): Promise<void>;
-  exportFlattened(docId: number, annotations: Annotation[], outPath: string): Promise<ExportReport>;
+  exportFlattened(docId: number, annotations: Annotation[], outPath: string, crop?: Rect | null): Promise<ExportReport>;
+  /** Renders the flattened image (optionally cropped) to the system clipboard. */
+  copyFlattened(docId: number, annotations: Annotation[], crop?: Rect | null): Promise<CopyReport>;
   engineStats(): Promise<EngineStats>;
   fetchTile(docId: number, level: number, col: number, row: number, signal?: AbortSignal): Promise<ArrayBuffer>;
   thumbUrl(listingId: number, index: number): string;
@@ -19,6 +26,21 @@ export interface Backend {
   selftestEnabled(): Promise<boolean>;
   /** Writes the report and exits the app (0 when report.ok is true, else 1). */
   selftestReport(report: unknown): Promise<void>;
+
+  // ---- image edits (v3). One edit at a time; a second call while one runs fails with code 'busy'.
+  /** Runs `op` on the document's full-resolution pixels and registers the result as a new derived document. */
+  editImage(docId: number, op: EditOp): Promise<EditResult>;
+  /** Best guess of a document/paper quad for the straighten tool (null when nothing convincing is found). */
+  detectDocument(docId: number): Promise<DocumentQuad>;
+  editCapabilities(): Promise<EditCapabilities>;
+  /** Cancels the running edit; its promise then rejects with code 'cancelled'. No-op when idle. */
+  cancelEdit(): Promise<void>;
+  /** Subscribes to progress of the running edit (≤ 20 events/s). Returns the unsubscribe function. */
+  onEditProgress(cb: (p: EditProgress) => void): Promise<() => void>;
+
+  // ---- window
+  /** Toggles fullscreen; resolves to the new state. */
+  toggleFullscreen(): Promise<boolean>;
 }
 
 export function isTauri(): boolean {
@@ -51,8 +73,11 @@ class TauriBackend implements Backend {
     return this.inv!<FolderListing>('list_folder', { path, sort });
   }
   async preloadImages(paths: string[]) { await this.inv!('preload_images', { paths }); }
-  exportFlattened(docId: number, annotations: Annotation[], outPath: string) {
-    return this.inv!<ExportReport>('export_flattened', { docId, annotations, outPath });
+  exportFlattened(docId: number, annotations: Annotation[], outPath: string, crop?: Rect | null) {
+    return this.inv!<ExportReport>('export_flattened', { docId, annotations, outPath, crop: crop ?? null });
+  }
+  copyFlattened(docId: number, annotations: Annotation[], crop?: Rect | null) {
+    return this.inv!<CopyReport>('copy_flattened', { docId, annotations, crop: crop ?? null });
   }
   engineStats() { return this.inv!<EngineStats>('engine_stats', {}); }
   async fetchTile(docId: number, level: number, col: number, row: number, signal?: AbortSignal) {
@@ -73,6 +98,21 @@ class TauriBackend implements Backend {
     return typeof r === 'string' ? r : null;
   }
   takeInitialPaths() { return this.inv!<string[]>('take_initial_paths', {}); }
+  editImage(docId: number, op: EditOp) { return this.inv!<EditResult>('edit_image', { docId, op }); }
+  detectDocument(docId: number) { return this.inv!<DocumentQuad>('detect_document', { docId }); }
+  editCapabilities() { return this.inv!<EditCapabilities>('edit_capabilities', {}); }
+  async cancelEdit() { await this.inv!('cancel_edit', {}); }
+  async onEditProgress(cb: (p: EditProgress) => void) {
+    const { listen } = await import('@tauri-apps/api/event');
+    return listen<EditProgress>('edit-progress', (e) => cb(e.payload));
+  }
+  async toggleFullscreen() {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    const w = getCurrentWindow();
+    const next = !(await w.isFullscreen());
+    await w.setFullscreen(next);
+    return next;
+  }
   selftestEnabled() { return this.inv!<boolean>('selftest_enabled', {}); }
   async selftestReport(report: unknown) { await this.inv!('selftest_report', { report }); }
   async pickSavePath(defaultName: string) {
@@ -88,9 +128,9 @@ class TauriBackend implements Backend {
 const MOCK_W = 20000, MOCK_H = 15000, T = 512;
 const TINTS = ['#3b82f6', '#22c55e', '#eab308', '#f97316', '#ef4444', '#a855f7', '#14b8a6', '#ec4899'];
 
-function mockLevels(): LevelInfo[] {
+function mockLevels(width: number, height: number): LevelInfo[] {
   const out: LevelInfo[] = [];
-  let w = MOCK_W, h = MOCK_H;
+  let w = width, h = height;
   for (;;) {
     out.push({ width: w, height: h, cols: Math.ceil(w / T), rows: Math.ceil(h / T) });
     if (w <= T && h <= T) break;
@@ -107,7 +147,10 @@ const sleep = (ms: number, signal?: AbortSignal) =>
 
 class MockBackend implements Backend {
   readonly isMock = true;
-  private levels = mockLevels();
+  private docs = new Map<number, { width: number; height: number; levels: LevelInfo[]; fileName: string }>([[1, { width: MOCK_W, height: MOCK_H, levels: mockLevels(MOCK_W, MOCK_H), fileName: 'mock.jpg' }]]);
+  private nextDocId = 2;
+  private running: { timer: ReturnType<typeof setInterval>; reject(e: unknown): void } | null = null;
+  private progressListeners = new Set<(p: EditProgress) => void>();
   private served = 0;
   private thumbs = new Map<number, string>();
   private canvas = document.createElement('canvas');
@@ -115,9 +158,10 @@ class MockBackend implements Backend {
   async openImage(path: string): Promise<ImageSummary> {
     await sleep(30);
     const name = path.split(/[\\/]/).pop() || 'mock.jpg';
+    this.docs.get(1)!.fileName = name;
     return {
       docId: 1, path, fileName: name, format: 'jpeg', fileSize: 48_000_000, width: MOCK_W, height: MOCK_H,
-      tileSize: T, levels: this.levels, exifOrientation: 1, iccProfile: 'Display P3', colorConverted: true,
+      tileSize: T, levels: this.docs.get(1)!.levels, exifOrientation: 1, iccProfile: 'Display P3', colorConverted: true,
       sourceBitDepth: 8, hasAlpha: false,
       timings: { decodeMs: 412.3, orientMs: 0, colorMs: 88.1, pyramidMs: 231.7, totalMs: 740.2 },
       memoryBytes: 1_600_000_000, fromCache: false,
@@ -133,26 +177,31 @@ class MockBackend implements Backend {
     return { listingId: 1, folder: '/mock/photos', entries, selectedIndex: idx >= 0 ? idx : 0 };
   }
   async preloadImages() {}
-  async exportFlattened(_d: number, a: Annotation[], outPath: string): Promise<ExportReport> {
+  async copyFlattened(_d: number, _a: Annotation[], crop?: Rect | null): Promise<CopyReport> {
+    await sleep(80);
+    return { width: crop ? Math.round(crop.width) : MOCK_W, height: crop ? Math.round(crop.height) : MOCK_H, renderMs: 40, redactionsVerified: true, warnings: ['mock copy: clipboard untouched'] };
+  }
+  async exportFlattened(_d: number, a: Annotation[], outPath: string, crop?: Rect | null): Promise<ExportReport> {
     await sleep(120);
-    return { outPath, width: MOCK_W, height: MOCK_H, renderMs: 84.2, encodeMs: 910.5, bytes: 31_000_000,
+    return { outPath, width: crop ? Math.round(crop.width) : MOCK_W, height: crop ? Math.round(crop.height) : MOCK_H, renderMs: 84.2, encodeMs: 910.5, bytes: 31_000_000,
       redactionsVerified: a.every((x) => x.kind !== 'redaction') || true, warnings: ['mock export: nothing written'] };
   }
   async engineStats(): Promise<EngineStats> {
     return { openImages: 1, residentBytes: 1_600_000_000, budgetBytes: 1_610_612_736,
       tilesServed: this.served, avgTileMs: 10, thumbsServed: this.thumbs.size, avgThumbMs: 1 };
   }
-  async fetchTile(_d: number, level: number, col: number, row: number, signal?: AbortSignal) {
+  async fetchTile(docId: number, level: number, col: number, row: number, signal?: AbortSignal) {
     await sleep(10, signal);
-    const lv = this.levels[level];
+    const doc = this.docs.get(docId) ?? this.docs.get(1)!;
+    const lv = doc.levels[level];
     const w = Math.min(T, lv.width - col * T), h = Math.min(T, lv.height - row * T);
     const c = this.canvas; c.width = w; c.height = h;
     const g = c.getContext('2d', { willReadFrequently: true })!;
     const s = 2 ** level; // level px -> image px
-    const grad = g.createLinearGradient(-col * T, -row * T, (MOCK_W / s) - col * T, (MOCK_H / s) - row * T);
+    const grad = g.createLinearGradient(-col * T, -row * T, (doc.width / s) - col * T, (doc.height / s) - row * T);
     grad.addColorStop(0, '#1e293b'); grad.addColorStop(1, '#e2e8f0');
     g.fillStyle = grad; g.fillRect(0, 0, w, h);
-    g.globalAlpha = 0.28; g.fillStyle = TINTS[level % TINTS.length]; g.fillRect(0, 0, w, h); g.globalAlpha = 1;
+    g.globalAlpha = 0.28; g.fillStyle = TINTS[(level + docId - 1) % TINTS.length]; g.fillRect(0, 0, w, h); g.globalAlpha = 1;
     // 1000 image px grid
     const step = 1000 / s;
     g.lineWidth = Math.max(1, 3 / s * 2); g.strokeStyle = 'rgba(255,255,255,0.8)';
@@ -188,6 +237,77 @@ class MockBackend implements Backend {
   async pickSavePath(n: string) { return `/mock/${n}`; }
   private selftest = new URLSearchParams(window.location.search).get('selftest') === '1';
   async takeInitialPaths(): Promise<string[]> { return this.selftest ? ['/mock/photos/IMG_0001.jpg'] : []; }
+  // ---- image edits: simulated with timers so the browser demo exercises the whole flow
+  // Above the synthetic 20000×15000 (300 MP) mock image, so size-preserving edits work in the demo; 2× upscale still exceeds it.
+  private static readonly MAX_PIXELS = 400_000_000;
+  private vision = new URLSearchParams(window.location.search).get('vision') === '1';
+  async editImage(docId: number, op: EditOp): Promise<EditResult> {
+    if (this.running) throw { code: 'busy', message: 'Another edit is running' };
+    const src = this.docs.get(docId);
+    if (!src) throw { code: 'not_found', message: `No open image ${docId}` };
+    if (op.op === 'removeBackground' && op.method === 'vision' && !this.vision) throw { code: 'unavailable', message: 'Apple Vision is not available' };
+    const dims = this.editDims(op, src);
+    const stages = ['Preparing', 'Processing', 'Finishing'];
+    const total = 1000, step = 50;
+    return new Promise<EditResult>((resolve, reject) => {
+      let elapsed = 0;
+      const timer = setInterval(() => {
+        elapsed += step;
+        const fraction = Math.min(1, elapsed / total);
+        const stage = stages[Math.min(stages.length - 1, Math.floor(fraction * stages.length))];
+        this.progressListeners.forEach((cb) => cb({ fraction, stage }));
+        if (fraction < 1) return;
+        clearInterval(timer); this.running = null;
+        resolve(this.registerDerived(src.fileName, op, dims));
+      }, step);
+      this.running = { timer, reject };
+    });
+  }
+  private editDims(op: EditOp, src: { width: number; height: number }) {
+    try { return mockEditDims(op, src.width, src.height, MockBackend.MAX_PIXELS); }
+    catch (e) { const f = e as EditFailure; throw { code: f.code, message: f.message }; }
+  }
+  private registerDerived(fileName: string, op: EditOp, dims: { width: number; height: number }): EditResult {
+    const levels = mockLevels(dims.width, dims.height);
+    const id = this.nextDocId++;
+    this.docs.set(id, { ...dims, levels, fileName });
+    const base = this.mockSummary(id, fileName, dims, levels);
+    if (op.op === 'removeBackground') {
+      const method = op.method === 'auto' ? (this.vision ? 'vision' : 'flat') : op.method;
+      return { summary: { ...base, hasAlpha: true, format: 'png' }, notes: [method === 'vision' ? 'Background removed with Apple Vision' : 'Background removed (flat background fill)'] };
+    }
+    const notes = op.op === 'redEye' ? [`Corrected ${op.eyes.length} eye${op.eyes.length === 1 ? '' : 's'} (mock)`] : [];
+    return { summary: base, notes };
+  }
+  private mockSummary(docId: number, fileName: string, d: { width: number; height: number }, levels: LevelInfo[]): ImageSummary {
+    return {
+      docId, path: `/mock/tmp/derived-${docId}.png`, fileName, format: 'png', fileSize: d.width * d.height,
+      width: d.width, height: d.height, tileSize: T, levels, exifOrientation: 1, iccProfile: 'Display P3', colorConverted: false,
+      sourceBitDepth: 8, hasAlpha: false, timings: { decodeMs: 0, orientMs: 0, colorMs: 0, pyramidMs: 120, totalMs: 120 },
+      memoryBytes: Math.round(d.width * d.height * 4 * 1.33), fromCache: false, derived: true,
+    };
+  }
+  async detectDocument(docId: number): Promise<DocumentQuad> {
+    const d = this.docs.get(docId) ?? this.docs.get(1)!;
+    return { quad: insetQuad(d, 0.1), confidence: 0.8 };
+  }
+  async editCapabilities(): Promise<EditCapabilities> {
+    return { removeBackground: this.vision ? ['vision', 'flat'] : ['flat'], maxPixels: MockBackend.MAX_PIXELS };
+  }
+  async cancelEdit() {
+    const r = this.running;
+    if (!r) return;
+    clearInterval(r.timer); this.running = null;
+    r.reject({ code: 'cancelled', message: 'Edit cancelled' });
+  }
+  async onEditProgress(cb: (p: EditProgress) => void) {
+    this.progressListeners.add(cb);
+    return () => { this.progressListeners.delete(cb); };
+  }
+  async toggleFullscreen() {
+    if (document.fullscreenElement) { await document.exitFullscreen(); return false; }
+    await document.documentElement.requestFullscreen(); return true;
+  }
   async selftestEnabled() { return this.selftest; }
   async selftestReport(report: unknown) {
     let pre = document.getElementById('selftest');

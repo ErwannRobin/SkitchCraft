@@ -46,6 +46,20 @@ pub struct Stroke {
     pub width: f64,
 }
 
+impl Color {
+    /// Opaque white, the default `outline` (halo) colour.
+    pub const WHITE: Color = Color {
+        r: 255,
+        g: 255,
+        b: 255,
+        a: 255,
+    };
+}
+
+fn white() -> Color {
+    Color::WHITE
+}
+
 /// How a redaction hides pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -56,11 +70,32 @@ pub enum RedactionMethod {
     Pixelate,
 }
 
+/// Symbol drawn inside a stamp.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StampSymbol {
+    /// Check mark.
+    Check,
+    /// Cross.
+    Cross,
+    /// Heart.
+    Heart,
+    /// Five-point star.
+    Star,
+    /// Question mark.
+    Question,
+    /// Exclamation mark.
+    Exclamation,
+}
+
 /// One annotation; JSON is tagged by `kind` in camelCase.
+///
+/// Model v3: `rotation` (degrees, clockwise), `outline` (halo colour, alpha 0 = no
+/// halo), arrow `via` and [`Annotation::Emoji`]. All are optional in JSON.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Annotation {
-    /// Arrow from `start` to `end` with a triangular head at `end`.
+    /// Curved, tapered arrow from `start` to `end` with its head at `end`.
     Arrow {
         /// Identifier.
         id: String,
@@ -70,6 +105,12 @@ pub enum Annotation {
         end: Point,
         /// Stroke style.
         stroke: Stroke,
+        /// A point the centreline passes through (midpoint of the curve); straight when absent.
+        #[serde(default)]
+        via: Option<Point>,
+        /// Halo colour.
+        #[serde(default = "white")]
+        outline: Color,
     },
     /// Rectangle.
     Rect {
@@ -81,6 +122,15 @@ pub enum Annotation {
         stroke: Option<Stroke>,
         /// Optional fill.
         fill: Option<Color>,
+        /// Corner radius (v2); 0 when absent.
+        #[serde(default, rename = "cornerRadius")]
+        corner_radius: f64,
+        /// Rotation about the centre of `bounds`, degrees clockwise.
+        #[serde(default)]
+        rotation: f64,
+        /// Halo colour.
+        #[serde(default = "white")]
+        outline: Color,
     },
     /// Ellipse inscribed in `bounds`.
     Ellipse {
@@ -92,6 +142,12 @@ pub enum Annotation {
         stroke: Option<Stroke>,
         /// Optional fill.
         fill: Option<Color>,
+        /// Rotation about the centre of `bounds`, degrees clockwise.
+        #[serde(default)]
+        rotation: f64,
+        /// Halo colour.
+        #[serde(default = "white")]
+        outline: Color,
     },
     /// Text block.
     Text {
@@ -107,6 +163,12 @@ pub enum Annotation {
         size: f64,
         /// Optional background box color.
         background: Option<Color>,
+        /// Rotation about `position`, degrees clockwise.
+        #[serde(default)]
+        rotation: f64,
+        /// Halo colour.
+        #[serde(default = "white")]
+        outline: Color,
     },
     /// Numbered marker.
     Marker {
@@ -120,6 +182,51 @@ pub enum Annotation {
         color: Color,
         /// Circle radius.
         radius: f64,
+        /// Rotation about `position`, degrees clockwise.
+        #[serde(default)]
+        rotation: f64,
+        /// Halo colour.
+        #[serde(default = "white")]
+        outline: Color,
+    },
+    /// Stamp: a coloured disc with a white symbol and an optional label pill.
+    Stamp {
+        /// Identifier.
+        id: String,
+        /// Disc centre.
+        position: Point,
+        /// Symbol.
+        symbol: StampSymbol,
+        /// Disc color.
+        color: Color,
+        /// Disc radius.
+        radius: f64,
+        /// Optional label shown in a pill left of the disc.
+        #[serde(default)]
+        label: Option<String>,
+        /// Rotation about `position`, degrees clockwise.
+        #[serde(default)]
+        rotation: f64,
+        /// Halo colour.
+        #[serde(default = "white")]
+        outline: Color,
+    },
+    /// Emoji sticker (one of the bundled Fluent Emoji Flat SVGs).
+    Emoji {
+        /// Identifier.
+        id: String,
+        /// Centre of the `size` x `size` box.
+        center: Point,
+        /// Box side length in pixels.
+        size: f64,
+        /// Emoji id (hex code points, e.g. `1f600`); see [`crate::emoji_ids`].
+        glyph: String,
+        /// Rotation about `center`, degrees clockwise.
+        #[serde(default)]
+        rotation: f64,
+        /// Halo colour.
+        #[serde(default = "white")]
+        outline: Color,
     },
     /// Translucent highlight rectangle (`color.a` = opacity).
     Highlight {
@@ -129,8 +236,11 @@ pub enum Annotation {
         bounds: Rect,
         /// Color and opacity.
         color: Color,
+        /// Rotation about the centre of `bounds`, degrees clockwise.
+        #[serde(default)]
+        rotation: f64,
     },
-    /// Redaction.
+    /// Redaction (never rotated).
     Redaction {
         /// Identifier.
         id: String,
@@ -147,5 +257,11 @@ pub enum Annotation {
         points: Vec<Point>,
         /// Stroke style.
         stroke: Stroke,
+        /// Highlighter mode: keeps color alpha, no halo or shadow (v2).
+        #[serde(default)]
+        highlighter: bool,
+        /// Halo colour.
+        #[serde(default = "white")]
+        outline: Color,
     },
 }
