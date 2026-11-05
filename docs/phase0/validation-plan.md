@@ -82,3 +82,46 @@ What this shows:
 - **R5, thumbnails:** about 135 per second with 4 workers. The first screenful (~15) arrives in about 110 ms, but filling 1,000 thumbnails cold takes about 7 s. That is acceptable because it is progressive. DCT-scaled JPEG decoding is the main lever if Windows is much slower.
 - **RSS caveat:** "before" and "after" are inflated because the allocator keeps freed memory; read the peak column.
 - **Still open:** the Windows numbers (CI artifact plus reference PC), and the interactive R2/R3 measurements in the running app.
+
+### 2026-11-05 — CI runners, both OSes (commit 4363fb4)
+
+These GitHub-hosted runners are virtualized and indicative only. The macOS runner is an Apple Silicon VM with 5 vCPU and a paravirtual GPU. The Windows runner is x64 with 2 vCPU and **no GPU**: WebGL2 runs on WARP, "Microsoft Basic Render Driver".
+
+`vw-bench --quick`, total ms (decode + color + pyramid):
+
+| Image | macOS runner | Windows runner |
+|---|---:|---:|
+| JPEG 12 MP | 66 | 116 |
+| JPEG 48 MP | 332 | 400 |
+| JPEG 100 MP | 658 | 904 |
+| PNG RGBA 24 MP | 190 | 266 |
+| JPEG Display P3 12 MP (color ms) | 157 (82) | 281 (181) |
+| 40 thumbnails, 4 workers: mean / p95 ms | 39.6 / 50.2 | 129.5 / 161.2 |
+
+End-to-end self-test: the real app opens a 100 MP JPEG and passed on both runners.
+
+| | macOS runner | Windows runner | Dev Mac (M5) |
+|---|---:|---:|---:|
+| Open to summary (ms) | 1143 | 1395 | 344 |
+| `vw://` tiles fetched / failed | 17 / 0 | 17 / 0 | 17 / 0 |
+| Tile fetch avg / p95 (ms) | 47.6 / 89 | **408.7 / 1056** | 4.1 / 6 |
+| Tile throughput (MB/s) | 124 | **14.6** | 1321 |
+| WebGL2 drew tiles (non-background samples) | 100% | 100% | 100% |
+
+What this shows:
+
+- **R8 (cross-platform build) and the R3 plumbing pass:**
+  - The same code builds, passes 72 Rust and 26 UI tests, and renders on both OSes.
+  - The `vw://` protocol works under the CSP on WKWebView and on WebView2 (`http://vw.localhost`).
+  - WebGL2 works even on WARP.
+- **R3, Windows throughput, is the leading risk.**
+  - Raw 1 MB RGBA tiles arrive at about 15 MB/s on the Windows runner, against 124 MB/s on the macOS runner.
+  - At that rate a 4K screenful of level-0 tiles (~32 MB) would take more than 2 s.
+  - Part of the gap is the 2-vCPU VM. Part is likely structural: WebView2 delivers custom-scheme responses through `WebResourceRequested` on the UI thread, with a stream copy.
+  - **Next step:** measure on the Windows reference PC.
+  - If tile delivery is still a bottleneck, evaluate in order:
+    1. compressed tiles (lossless WebP/PNG-fast for screenshots, high-quality JPEG for photos), decoded with `createImageBitmap`;
+    2. lower in-flight concurrency;
+    3. WebView2 `SharedBuffer` (shared memory, Windows-only);
+    4. the D2 fallback, a native wgpu surface.
+- **Engine on Windows:** pyramid building is CPU-bound on 2 vCPU (100 MP: 331 ms). Thumbnails are about 3× slower than on the macOS runner, which makes DCT-scaled JPEG decoding (D3) more valuable on Windows.
