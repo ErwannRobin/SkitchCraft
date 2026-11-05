@@ -184,7 +184,7 @@ pub fn render(
         return Ok(report);
     }
     let mut pm = sk::Pixmap::new(width, height).ok_or(AnnotateError::Canvas(width, height))?;
-    for (src, dst) in pixels.chunks_exact(4).zip(pm.pixels_mut()) {
+    for (src, dst) in pixels.as_chunks::<4>().0.iter().zip(pm.pixels_mut()) {
         *dst = sk::ColorU8::from_rgba(src[0], src[1], src[2], src[3]).premultiply();
     }
     let mut cv = Canvas {
@@ -201,7 +201,7 @@ pub fn render(
             Draw::Silent => {}
         }
     }
-    for (dst, src) in pixels.chunks_exact_mut(4).zip(cv.pm.pixels()) {
+    for (dst, src) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(cv.pm.pixels()) {
         let c = src.demultiply();
         dst.copy_from_slice(&[c.red(), c.green(), c.blue(), c.alpha()]);
     }
@@ -491,14 +491,19 @@ fn redact(
     match method {
         RedactionMethod::Solid => {
             for y in y0..y1 {
-                for px in data[y * stride + x0 * 4..y * stride + x1 * 4].chunks_exact_mut(4) {
+                for px in data[y * stride + x0 * 4..y * stride + x1 * 4]
+                    .as_chunks_mut::<4>()
+                    .0
+                {
                     px.copy_from_slice(&[0, 0, 0, 255]);
                 }
             }
             let ok = (y0..y1).all(|y| {
                 data[y * stride + x0 * 4..y * stride + x1 * 4]
-                    .chunks_exact(4)
-                    .all(|px| px == [0, 0, 0, 255])
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .all(|px| *px == [0, 0, 0, 255])
             });
             if !ok {
                 report.redactions_verified = false;
@@ -519,7 +524,10 @@ fn redact(
                     let n = ((ex - bx) * (ey - by)) as u64;
                     let mut sum = [0u64; 4];
                     for y in by..ey {
-                        for px in data[y * stride + bx * 4..y * stride + ex * 4].chunks_exact(4) {
+                        for px in data[y * stride + bx * 4..y * stride + ex * 4]
+                            .as_chunks::<4>()
+                            .0
+                        {
                             for k in 0..4 {
                                 sum[k] += px[k] as u64;
                             }
@@ -527,7 +535,9 @@ fn redact(
                     }
                     let avg = sum.map(|s| ((s + n / 2) / n) as u8);
                     for y in by..ey {
-                        for px in data[y * stride + bx * 4..y * stride + ex * 4].chunks_exact_mut(4)
+                        for px in data[y * stride + bx * 4..y * stride + ex * 4]
+                            .as_chunks_mut::<4>()
+                            .0
                         {
                             px.copy_from_slice(&avg);
                         }
