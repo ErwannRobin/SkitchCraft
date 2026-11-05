@@ -168,7 +168,12 @@ impl ThumbCache {
     pub fn get(&self, entry: &FolderEntry, max_side: u32) -> Option<(Vec<u8>, &'static str)> {
         let key = Self::key(entry, max_side);
         for (ext, mime) in [("jpg", "image/jpeg"), ("png", "image/png")] {
-            if let Ok(bytes) = fs::read(self.dir.join(format!("{key}.{ext}"))) {
+            let path = self.dir.join(format!("{key}.{ext}"));
+            if let Ok(bytes) = fs::read(&path) {
+                // Best-effort recency marker so prune evicts least recently used first.
+                if let Ok(f) = fs::File::options().write(true).open(&path) {
+                    let _ = f.set_modified(std::time::SystemTime::now());
+                }
                 return Some((bytes, mime));
             }
         }
@@ -239,7 +244,7 @@ impl ThumbCache {
             let Ok(meta) = dir_entry.metadata() else {
                 continue;
             };
-            if !meta.is_file() {
+            if !meta.is_file() || dir_entry.file_name().to_string_lossy().starts_with(".tmp-") {
                 continue;
             }
             let modified = meta.modified().unwrap_or(UNIX_EPOCH);
@@ -532,6 +537,39 @@ mod tests {
         assert!(!oldest.exists());
         assert!(!middle.exists());
         assert!(newest.exists());
+    }
+
+    #[test]
+    fn prune_leaves_temp_files_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache_dir = dir.path().join("thumbs");
+        let cache = ThumbCache::open(&cache_dir, 10).unwrap();
+        let tmp = touch(&cache_dir, ".tmp-abc-1-0", 100);
+        let old = touch(&cache_dir, "old.jpg", 100);
+        set_mtime(&tmp, 1);
+        set_mtime(&old, 2);
+        cache.prune().unwrap();
+        assert!(tmp.exists());
+        assert!(!old.exists());
+    }
+
+    #[test]
+    fn recently_read_entry_survives_prune() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache_dir = dir.path().join("thumbs");
+        let cache = ThumbCache::open(&cache_dir, 150).unwrap();
+        let e1 = entry("/p/a.jpg", 1, 1);
+        let e2 = entry("/p/b.jpg", 2, 2);
+        cache.put(&e1, 256, &[1u8; 100], "image/jpeg").unwrap();
+        cache.put(&e2, 256, &[2u8; 100], "image/jpeg").unwrap();
+        let p1 = cache_dir.join(format!("{}.jpg", ThumbCache::key(&e1, 256)));
+        let p2 = cache_dir.join(format!("{}.jpg", ThumbCache::key(&e2, 256)));
+        set_mtime(&p1, 1_000);
+        set_mtime(&p2, 2_000);
+        assert!(cache.get(&e1, 256).is_some());
+        cache.prune().unwrap();
+        assert!(p1.exists());
+        assert!(!p2.exists());
     }
 
     #[test]
