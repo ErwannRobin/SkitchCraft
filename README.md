@@ -27,13 +27,14 @@ app/src-tauri        Tauri 2 shell (commands + vw:// tile protocol)
 
 ## Development
 
-Prerequisites: Rust stable (1.90+), Node.js 22+, and the [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/) (Xcode Command Line Tools on macOS; MSVC Build Tools and WebView2 on Windows).
+Prerequisites: rustup (the pinned toolchain in `rust-toolchain.toml` installs itself), Node.js 22+, GNU make, and the [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/) (Xcode Command Line Tools on macOS; MSVC Build Tools and WebView2 on Windows; use Git Bash for `make`).
 
 ```sh
-cargo test --workspace                       # Rust unit tests
-cargo run -p vw-bench --release -- --quick   # engine benchmark
-cd app && npm install
-npm test                                     # UI unit tests
-npm run dev                                  # UI in a browser with the mock backend
-npm run tauri dev                            # full desktop app
+make setup      # install UI dependencies, fetch crates
+make dev        # desktop app with hot reload
+make dev-ui     # UI only, in a browser, with the mock backend
+make check      # rustfmt + clippy + typecheck + all tests (pre-push gate)
+make bench      # engine benchmark (quick synthetic set)
+make selftest   # end-to-end self-test of the release app
+make help       # every target
 ```
