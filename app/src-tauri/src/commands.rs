@@ -203,6 +203,8 @@ pub enum ExportKind {
     Webp,
     Tiff,
     Bmp,
+    /// OpenRaster: redactions burned into `Background`, other annotations on `Annotations`.
+    Ora,
 }
 
 impl ExportKind {
@@ -213,6 +215,7 @@ impl ExportKind {
             Self::Webp => &["webp"],
             Self::Tiff => &["tif", "tiff"],
             Self::Bmp => &["bmp"],
+            Self::Ora => &["ora"],
         }
     }
 }
@@ -263,6 +266,115 @@ fn resolve_format(out: &Path, options: Option<&ExportOptions>) -> Result<ExportF
         },
         ExportKind::Tiff => ExportFormat::Tiff,
         ExportKind::Bmp => ExportFormat::Bmp,
+        ExportKind::Ora => {
+            return Err(CmdError::invalid(
+                "OpenRaster is written by the layered exporter, not the flat encoder",
+            ));
+        }
+    })
+}
+
+/// Writes an OpenRaster file: `Background` is the image with every redaction burned in
+/// (verified like a flat export), `Annotations` holds the other annotations on a transparent
+/// canvas. The crop applies to both layers.
+fn export_ora_impl(
+    state: &AppState,
+    doc_id: u64,
+    annotations: &[Annotation],
+    out_path: &str,
+    crop: Option<&Rect>,
+) -> Result<ExportReport, CmdError> {
+    let out = Path::new(out_path);
+    if !out
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("ora"))
+    {
+        return Err(CmdError::invalid(
+            "the file extension must be \".ora\" for the OpenRaster format",
+        ));
+    }
+    let (redactions, others): (Vec<Annotation>, Vec<Annotation>) = annotations
+        .iter()
+        .cloned()
+        .partition(|a| matches!(a, Annotation::Redaction { .. }));
+
+    let mut base = state.store.full_image(doc_id)?;
+    let (width, height) = (base.width, base.height);
+    let t = Instant::now();
+    let mut warnings = Vec::new();
+    if !redactions.is_empty() {
+        let report =
+            vw_annotate::render(width, height, &mut base.pixels, &redactions, state.fonts())
+                .map_err(|e| CmdError::invalid(e.to_string()))?;
+        if !report.redactions_verified {
+            return Err(CmdError::new(
+                "redaction_failed",
+                "a redaction could not be verified; nothing was written",
+            ));
+        }
+        warnings.extend(report.warnings);
+    }
+    let overlay = if others.is_empty() {
+        None
+    } else {
+        let mut pixels = vec![0u8; width as usize * height as usize * 4];
+        let report = vw_annotate::render(width, height, &mut pixels, &others, state.fonts())
+            .map_err(|e| CmdError::invalid(e.to_string()))?;
+        warnings.extend(report.warnings);
+        Some(Raster {
+            width,
+            height,
+            pixels,
+        })
+    };
+    let render_ms = t.elapsed().as_secs_f64() * 1e3;
+    let (base, overlay) = match crop {
+        Some(c) => (
+            crop_raster(base, c)?,
+            overlay.map(|o| crop_raster(o, c)).transpose()?,
+        ),
+        None => (base, overlay),
+    };
+    let (w, h) = (base.width, base.height);
+
+    let layer = |name: &str, r: Raster| -> Result<vw_ora::Layer, CmdError> {
+        Ok(vw_ora::Layer {
+            name: name.to_owned(),
+            x: 0,
+            y: 0,
+            opacity: 1.0,
+            visible: true,
+            blend: vw_ora::Blend::Normal,
+            foreign_op: None,
+            image: vw_edit::RgbaImage::from_raw(r.width, r.height, r.pixels)
+                .ok_or_else(|| CmdError::new("io", "image buffer has inconsistent size"))?,
+        })
+    };
+    let mut layers = vec![layer("Background", base)?];
+    if let Some(o) = overlay {
+        layers.push(layer("Annotations", o)?);
+    }
+    let doc = vw_ora::Document {
+        width: w,
+        height: h,
+        layers,
+    };
+    let t = Instant::now();
+    vw_ora::write(&doc, out).map_err(|e| match e {
+        vw_ora::OraError::Io(io) => CmdError::from(io),
+        other => CmdError::new("io", other.to_string()),
+    })?;
+    let encode_ms = t.elapsed().as_secs_f64() * 1e3;
+    Ok(ExportReport {
+        out_path: out_path.to_owned(),
+        width: w,
+        height: h,
+        render_ms,
+        encode_ms,
+        bytes: std::fs::metadata(out)?.len(),
+        redactions_verified: true,
+        warnings,
     })
 }
 
@@ -275,6 +387,9 @@ fn export_impl(
     options: Option<&ExportOptions>,
 ) -> Result<ExportReport, CmdError> {
     let out = Path::new(out_path);
+    if options.is_some_and(|o| o.format == ExportKind::Ora) {
+        return export_ora_impl(state, doc_id, annotations, out_path, crop);
+    }
     let format = resolve_format(out, options)?;
     let Rendered {
         raster,
@@ -824,5 +939,238 @@ mod tests {
         // A cancel aimed at the first edit (stale flag) never reaches the second.
         first_flag.store(true, Ordering::SeqCst);
         assert!(!second.cancel.load(Ordering::SeqCst));
+    }
+
+    fn gradient_state() -> (tempfile::TempDir, AppState, u64) {
+        let dir = tempfile::tempdir().unwrap();
+        let (w, h) = (96usize, 80usize);
+        let mut pixels = Vec::with_capacity(w * h * 4);
+        for y in 0..h {
+            for x in 0..w {
+                pixels.extend_from_slice(&[(x * 2) as u8, (y * 3) as u8, 90, 255]);
+            }
+        }
+        let bytes = vw_engine::encode(
+            &Raster {
+                width: w as u32,
+                height: h as u32,
+                pixels,
+            },
+            ExportFormat::Png,
+        )
+        .unwrap();
+        std::fs::write(dir.path().join("g.png"), bytes).unwrap();
+        let state = AppState::new(64 << 20);
+        let (img, _) = state.store.open(&dir.path().join("g.png")).unwrap();
+        let id = img.id;
+        (dir, state, id)
+    }
+
+    fn mixed_annotations() -> Vec<Annotation> {
+        use vw_annotate::{Color, Point, Stroke};
+        vec![
+            Annotation::Arrow {
+                id: "a".into(),
+                start: Point { x: 10.0, y: 70.0 },
+                end: Point { x: 80.0, y: 20.0 },
+                stroke: Stroke {
+                    color: Color {
+                        r: 220,
+                        g: 30,
+                        b: 30,
+                        a: 255,
+                    },
+                    width: 6.0,
+                },
+                via: Some(Point { x: 40.0, y: 60.0 }),
+                outline: Color::WHITE,
+            },
+            Annotation::Highlight {
+                id: "h".into(),
+                bounds: rc(30.0, 5.0, 50.0, 25.0),
+                color: Color {
+                    r: 255,
+                    g: 230,
+                    b: 0,
+                    a: 110,
+                },
+                rotation: 0.0,
+            },
+            Annotation::Redaction {
+                id: "r".into(),
+                bounds: rc(8.0, 8.0, 20.0, 16.0),
+                method: RedactionMethod::Solid,
+            },
+        ]
+    }
+
+    fn ora_options() -> ExportOptions {
+        ExportOptions {
+            format: ExportKind::Ora,
+            quality: None,
+            lossless: None,
+        }
+    }
+
+    #[test]
+    fn ora_composite_matches_flat_export_and_burns_redactions() {
+        let (dir, state, id) = gradient_state();
+        let anns = mixed_annotations();
+        let ora = dir.path().join("o.ora");
+        let flat = dir.path().join("f.png");
+        let rep = export_impl(
+            &state,
+            id,
+            &anns,
+            ora.to_str().unwrap(),
+            None,
+            Some(&ora_options()),
+        )
+        .unwrap();
+        assert!(rep.redactions_verified);
+        assert_eq!((rep.width, rep.height), (96, 80));
+        assert!(rep.bytes > 0);
+        export_impl(&state, id, &anns, flat.to_str().unwrap(), None, None).unwrap();
+
+        let read = vw_ora::read(&ora, &vw_ora::Limits::default()).unwrap();
+        let names: Vec<&str> = read
+            .document
+            .layers
+            .iter()
+            .map(|l| l.name.as_str())
+            .collect();
+        assert_eq!(names, ["Background", "Annotations"]);
+        // The redaction is burned into the base layer.
+        let bg = &read.document.layers[0].image;
+        assert_eq!(bg.get_pixel(10, 10).0, [0, 0, 0, 255]);
+        assert_eq!(bg.get_pixel(60, 60).0[..2], [120, 180]);
+        // The overlay is transparent where nothing was drawn and has no redaction.
+        let ov = &read.document.layers[1].image;
+        assert_eq!(ov.get_pixel(10, 10).0, [0, 0, 0, 0]);
+        assert!(ov.pixels().any(|p| p.0[3] > 0 && p.0[3] < 255));
+
+        let merged = vw_ora::composite(&read.document);
+        let (expected, _, _) = vw_engine::decode_file(&flat, &Default::default()).unwrap();
+        assert_eq!((expected.width, expected.height), (96, 80));
+        let mut worst = 0u8;
+        for (a, b) in merged.as_raw().iter().zip(&expected.pixels) {
+            worst = worst.max(a.abs_diff(*b));
+        }
+        assert!(worst <= 2, "composite differs from flat export by {worst}");
+        // mergedimage.png is what the engine decodes when reopening.
+        let (reopened, info, _) = vw_engine::decode_file(&ora, &Default::default()).unwrap();
+        assert_eq!(info.format, "ora");
+        let worst = reopened
+            .pixels
+            .iter()
+            .zip(&expected.pixels)
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap();
+        assert!(
+            worst <= 2,
+            "mergedimage differs from flat export by {worst}"
+        );
+    }
+
+    #[test]
+    fn ora_export_crops_both_layers() {
+        let (dir, state, id) = gradient_state();
+        let ora = dir.path().join("c.ora");
+        let rep = export_impl(
+            &state,
+            id,
+            &mixed_annotations(),
+            ora.to_str().unwrap(),
+            Some(&rc(5.0, 5.0, 40.0, 30.0)),
+            Some(&ora_options()),
+        )
+        .unwrap();
+        assert_eq!((rep.width, rep.height), (40, 30));
+        let doc = vw_ora::read(&ora, &vw_ora::Limits::default())
+            .unwrap()
+            .document;
+        assert_eq!((doc.width, doc.height), (40, 30));
+        assert!(doc.layers.iter().all(|l| l.image.dimensions() == (40, 30)));
+        // Redaction (8..28, 8..24) shifted by the crop origin.
+        assert_eq!(doc.layers[0].image.get_pixel(10, 10).0, [0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn ora_export_without_other_annotations_has_one_layer() {
+        let (dir, state, id) = gradient_state();
+        let ora = dir.path().join("d.ora");
+        export_impl(
+            &state,
+            id,
+            &[],
+            ora.to_str().unwrap(),
+            None,
+            Some(&ora_options()),
+        )
+        .unwrap();
+        let doc = vw_ora::read(&ora, &vw_ora::Limits::default())
+            .unwrap()
+            .document;
+        assert_eq!(doc.layers.len(), 1);
+        assert_eq!(doc.layers[0].image.get_pixel(60, 60).0[..2], [120, 180]);
+    }
+
+    #[test]
+    fn ora_export_refuses_wrong_extension_and_unverified_redaction() {
+        let (dir, state, id) = gradient_state();
+        let png = dir.path().join("x.png");
+        let err = export_impl(
+            &state,
+            id,
+            &[],
+            png.to_str().unwrap(),
+            None,
+            Some(&ora_options()),
+        )
+        .unwrap_err();
+        assert_eq!(err.code, "invalid");
+        assert!(!png.exists());
+
+        let bad = Annotation::Redaction {
+            id: "bad".into(),
+            bounds: rc(f64::NAN, 0.0, 10.0, 10.0),
+            method: RedactionMethod::Solid,
+        };
+        let ora = dir.path().join("x.ora");
+        let err = export_impl(
+            &state,
+            id,
+            &[bad],
+            ora.to_str().unwrap(),
+            None,
+            Some(&ora_options()),
+        )
+        .unwrap_err();
+        assert_eq!(err.code, "redaction_failed");
+        assert!(!ora.exists());
+    }
+
+    #[test]
+    fn dimensions_sort_flows_through_list_folder() {
+        let (dir, state, _) = setup();
+        let small = vw_edit::RgbaImage::new(2, 2);
+        small.save(dir.path().join("small.png")).unwrap();
+        let l =
+            list_folder_impl(&state, dir.path().to_str().unwrap(), SortKey::Dimensions).unwrap();
+        let got: Vec<_> = l
+            .entries
+            .iter()
+            .map(|e| (e.name.as_str(), e.width, e.height))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("small.png", Some(2), Some(2)),
+                ("a.png", Some(64), Some(64))
+            ]
+        );
+        let key: Option<SortKey> = serde_json::from_str("\"dimensions\"").unwrap();
+        assert_eq!(key, Some(SortKey::Dimensions));
     }
 }

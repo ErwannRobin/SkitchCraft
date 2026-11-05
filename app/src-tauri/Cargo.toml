@@ -24,6 +24,8 @@ vw-engine = { path = "../../crates/vw-engine" }
 vw-annotate = { path = "../../crates/vw-annotate" }
 vw-folder = { path = "../../crates/vw-folder" }
 vw-edit = { path = "../../crates/vw-edit" }
+vw-meta = { path = "../../crates/vw-meta" }
+vw-ora = { path = "../../crates/vw-ora" }
 # capture.rs / shortcuts.rs (capture agent)
 tauri-plugin-global-shortcut = "2.4.1"
 vw-capture = { path = "../../crates/vw-capture" }

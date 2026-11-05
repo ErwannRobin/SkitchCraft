@@ -493,6 +493,37 @@ fn svg_opens_through_the_store_and_thumbnails() {
 }
 
 #[test]
+fn ora_opens_through_the_store_and_thumbnails() {
+    let dir = tmp();
+    let image = image::RgbaImage::from_raw(40, 20, gradient(40, 20)).unwrap();
+    let doc = vw_ora::Document {
+        width: 40,
+        height: 20,
+        layers: vec![vw_ora::Layer {
+            name: "Background".into(),
+            x: 0,
+            y: 0,
+            opacity: 1.0,
+            visible: true,
+            blend: vw_ora::Blend::Normal,
+            foreign_op: None,
+            image,
+        }],
+    };
+    let path = dir.path().join("pic.ora");
+    vw_ora::write(&doc, &path).unwrap();
+    let store = ImageStore::new(u64::MAX, DecodeOptions::default());
+    let (img, _) = store.open(&path).unwrap();
+    let s = img.summary(false);
+    assert_eq!(s.format, "ora");
+    assert!(s.has_alpha);
+    assert_eq!((s.width, s.height), (40, 20));
+    store.preload(&path).unwrap();
+    let t = thumbnail(&path, 20).unwrap();
+    assert_eq!((t.width, t.height), (20, 10));
+}
+
+#[test]
 fn webp_rejects_sides_over_16383() {
     for (w, h) in [(16384u32, 1u32), (1, 16384)] {
         let raster = Raster {

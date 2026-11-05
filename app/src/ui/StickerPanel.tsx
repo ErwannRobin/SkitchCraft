@@ -19,10 +19,12 @@ const STAMPS: { id: string; label: string; item: Item }[] = [
 ];
 
 interface Props {
-  annotator: AnnotatorApi; canvas: RefObject<CanvasHandle | null>; hasDoc: boolean; onClose(): void;
+  annotator: AnnotatorApi; canvas: RefObject<CanvasHandle | null>; hasDoc: boolean;
+  /** Kept for callers; the panel's tab strip owns the close button. */
+  onClose?(): void;
 }
 
-export function StickerPanel({ annotator, canvas, hasDoc, onClose }: Props) {
+export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<EmojiCategory>(EMOJI_CATEGORIES[0].id);
   const [recent, setRecent] = useState<string[]>(() => loadJson(RECENT_KEY, [], isStringList).filter((id) => emojiUrl(id)).slice(0, RECENT_MAX));
@@ -90,10 +92,6 @@ export function StickerPanel({ annotator, canvas, hasDoc, onClose }: Props) {
 
   return (
     <aside className="panel stickers" aria-label="Stickers">
-      <header className="panel-head">
-        <h2>Stickers</h2>
-        <button type="button" className="icon-btn small" onClick={onClose} aria-label="Hide stickers panel" title="Hide panel (E)">✕</button>
-      </header>
       <label className="search">
         <SearchIcon />
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search emoji" aria-label="Search emoji" spellCheck={false}

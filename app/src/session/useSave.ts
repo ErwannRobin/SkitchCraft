@@ -6,7 +6,7 @@ import type { ExportSnapshot } from '../lib/shortcuts';
 import type { ImageSummary } from '../lib/types';
 import type { Dialogs } from './Dialogs';
 import {
-  normalizeExportPrefs, outputSize, overwriteDecision, reconcilePath, samePath, suggestName, type SaveTarget,
+  normalizeExportPrefs, outputSize, overwriteDecision, reconcilePath, replaceMessage, samePath, suggestName, type SaveTarget,
 } from './save';
 
 /** The item being saved, captured before any await so a navigation during a dialog cannot mix two images. */
@@ -14,6 +14,8 @@ export interface SaveItem {
   key: string; fileName: string;
   /** The item's own file (never for captures and pastes). Saving over it needs an explicit confirmation. */
   sourcePath: string | null;
+  /** Format of the document's file ("ora" = its layers are merged by an export). */
+  sourceFormat?: string | null;
   snapshot: ExportSnapshot; displayDoc: ImageSummary; history: History;
 }
 
@@ -67,7 +69,7 @@ export function useSave(d: Deps) {
       ]);
       const size = outputSize(item.displayDoc, item.snapshot.crop);
       const chosen = await dialogs.exportSheet({
-        ...size, cropped: !!item.snapshot.crop, annotated: item.snapshot.annotations.length > 0, hasAlpha: item.displayDoc.hasAlpha,
+        ...size, cropped: !!item.snapshot.crop, annotated: item.snapshot.annotations.length > 0, hasAlpha: item.displayDoc.hasAlpha, sourceOra: item.sourceFormat?.toLowerCase() === 'ora',
         defaults: normalizeExportPrefs(format, quality, lossless),
       });
       if (!chosen) return false;
@@ -76,7 +78,7 @@ export function useSave(d: Deps) {
       const { path, options } = reconcilePath(out, chosen);
       if (item.sourcePath && samePath(path, item.sourcePath, caseInsensitive || mac)) {
         const r = await dialogs.confirm({
-          title: 'Replace the original image?', message: 'The original pixels cannot be recovered.',
+          title: 'Replace the original image?', message: replaceMessage(item.sourceFormat),
           buttons: [{ id: 'cancel', label: 'Cancel', kind: 'primary' }, { id: 'replace', label: 'Replace', kind: 'danger' }], cancelId: 'cancel',
         });
         if (r !== 'replace') return false;

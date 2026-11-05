@@ -5089,6 +5089,8 @@ dependencies = [
  "vw-edit",
  "vw-engine",
  "vw-folder",
+ "vw-meta",
+ "vw-ora",
 ]
 
 [[package]]
@@ -5164,6 +5166,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "vw-ora",
  "webp",
  "windows-sys 0.61.2",
 ]
@@ -5174,10 +5177,17 @@ version = "0.0.1"
 dependencies = [
  "blake3",
  "dunce",
+ "flate2",
+ "image",
  "natord",
  "notify",
+ "quick-xml",
+ "rayon",
  "serde",
+ "serde_json",
  "tempfile",
+ "vw-ora",
+ "zip",
 ]
 
 [[package]]

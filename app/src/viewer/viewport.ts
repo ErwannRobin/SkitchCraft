@@ -82,3 +82,26 @@ export function tileImageRect(img: Size, lv: LevelInfo, tileSize: number, col: n
 }
 
 export const tileKey = (docId: number, level: number, col: number, row: number) => `${docId}/${level}/${col}/${row}`;
+
+/** View independent of image size: `zoom` = scale / fit scale; `fx`, `fy` = viewport centre as fractions of the image. */
+export interface NormView { zoom: number; fx: number; fy: number }
+
+export function viewToNorm(v: View, img: Size, vp: Size): NormView {
+  const fit = fitScale(img, vp);
+  return {
+    zoom: fit > 0 ? v.scale / fit : 1,
+    fx: img.width > 0 ? v.cx / img.width : 0.5,
+    fy: img.height > 0 ? v.cy / img.height : 0.5,
+  };
+}
+const finiteOr = (n: number, d: number) => (Number.isFinite(n) ? n : d);
+/** Inverse of `viewToNorm`, clamped for this image and viewport (fractions to [0, 1], scale and centre via `clampView`). */
+export function normToView(n: NormView, img: Size, vp: Size, dpr: number): View {
+  const fx = Math.min(Math.max(finiteOr(n.fx, 0.5), 0), 1), fy = Math.min(Math.max(finiteOr(n.fy, 0.5), 0), 1);
+  const z = finiteOr(n.zoom, 1), zoom = z > 0 ? z : 1;
+  return clampView({ scale: zoom * fitScale(img, vp), cx: fx * img.width, cy: fy * img.height }, img, vp, dpr);
+}
+/** True when the view is the fit view (zoom 1, centred), so a synced image can keep following window resizes. */
+export function isFitNorm(n: NormView, eps = 1e-6): boolean {
+  return Math.abs(n.zoom - 1) < eps && Math.abs(n.fx - 0.5) < eps && Math.abs(n.fy - 0.5) < eps;
+}

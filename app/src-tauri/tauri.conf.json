@@ -80,6 +80,13 @@
         "description": "SVG image",
         "role": "Viewer",
         "mimeType": "image/svg+xml"
+      },
+      {
+        "ext": ["ora"],
+        "name": "OpenRaster image",
+        "description": "OpenRaster image",
+        "role": "Editor",
+        "mimeType": "image/openraster"
       }
     ]
   }

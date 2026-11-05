@@ -1,0 +1,39 @@
+/* Inspector (Info tab). Tokens come from styles.css. */
+.insp { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 12px 16px; -webkit-user-select: text; user-select: text; }
+.insp-sec { padding: 8px 0 10px; border-bottom: 1px solid var(--sep); }
+.insp-sec h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 2px 0 6px; }
+.insp dl { margin: 0; }
+.insp-row { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; font-size: 12px; }
+.insp-row dt { flex: none; color: var(--muted); }
+.insp-row dd { margin: 0; min-width: 0; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.insp-banner { margin: 0 0 6px; padding: 4px 8px; border-radius: var(--radius-s); background: var(--hover); font-size: 12px; font-weight: 500; }
+.insp-note { margin: 8px 0 0; color: var(--muted); font-size: 11px; }
+.insp-empty { margin: 14px 0; color: var(--muted); font-size: 12px; text-align: center; }
+.insp-cam-name { margin: 0; font-size: 13px; font-weight: 600; }
+.insp-cam-sum { margin: 2px 0 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+
+.insp-gps-badge { display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 8px; justify-content: flex-start;
+  background: var(--hover); border: 1px solid var(--border); border-radius: var(--radius-s); font-size: 12px; }
+.insp-gps-hint { margin-left: auto; color: var(--muted); font-size: 11px; }
+.insp-pin { width: 8px; height: 8px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #f0326e; flex: none; }
+.insp-coords { margin: 6px 0 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+
+.insp-all { padding: 8px 0; }
+.insp-all summary { cursor: default; font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); padding: 2px 0; }
+.insp-all summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.insp-count { margin-left: 4px; padding: 0 6px; border-radius: 99px; background: var(--hover); letter-spacing: 0; }
+.insp-all table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 11px; table-layout: fixed; }
+.insp-all th, .insp-all td { text-align: left; font-weight: 400; padding: 2px 0; vertical-align: top; overflow-wrap: anywhere; }
+.insp-all tbody th { width: 42%; color: var(--muted); padding-right: 8px; }
+.insp-group th { padding-top: 8px; color: var(--text); font-weight: 600; }
+
+/* Right-panel shell shared by Stickers and Info */
+.panel-shell { width: 264px; height: 100%; display: flex; flex-direction: column; }
+.panel-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.panel-body > .panel, .panel-body > .insp { flex: 1; min-height: 0; height: auto; }
+.panel-shell [hidden] { display: none !important; }
+.panel-tabs { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 0 10px; }
+.panel-tabs [role=tablist] { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-s); background: var(--hover); }
+.panel-tab { height: 24px; padding: 0 12px; border-radius: 6px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.panel-tab[aria-selected="true"] { background: var(--raised); color: var(--text); box-shadow: var(--shadow-1); }
+.panel-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

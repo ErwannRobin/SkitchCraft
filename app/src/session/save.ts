@@ -7,8 +7,9 @@ export const FORMATS: { id: ExportFormatId; label: string; ext: string }[] = [
   { id: 'webp', label: 'WebP', ext: 'webp' },
   { id: 'tiff', label: 'TIFF', ext: 'tiff' },
   { id: 'bmp', label: 'BMP', ext: 'bmp' },
+  { id: 'ora', label: 'OpenRaster (.ora)', ext: 'ora' },
 ];
-const EXT_FORMAT: Record<string, ExportFormatId> = { png: 'png', jpg: 'jpeg', jpeg: 'jpeg', webp: 'webp', tif: 'tiff', tiff: 'tiff', bmp: 'bmp' };
+const EXT_FORMAT: Record<string, ExportFormatId> = { png: 'png', jpg: 'jpeg', jpeg: 'jpeg', webp: 'webp', tif: 'tiff', tiff: 'tiff', bmp: 'bmp', ora: 'ora' };
 export const DEFAULT_QUALITY = 90;
 
 export const extFor = (f: ExportFormatId): string => FORMATS.find((x) => x.id === f)!.ext;
@@ -55,7 +56,7 @@ export function reconcilePath(path: string, opts: ExportOptions): { path: string
 }
 
 /** File name without an image extension (capture names such as "Screenshot 2026-01-02 at 10.00.00" keep their dots). */
-export const stemOf = (fileName: string): string => fileName.replace(/\.(png|jpe?g|webp|gif|bmp|tiff?|svgz?)$/i, '') || fileName;
+export const stemOf = (fileName: string): string => fileName.replace(/\.(png|jpe?g|webp|gif|bmp|tiff?|svgz?|ora)$/i, '') || fileName;
 export const suggestName = (fileName: string, format: ExportFormatId): string => `${stemOf(fileName)}-annotated.${extFor(format)}`;
 
 /** Paths compare equal ignoring separators; case-insensitively on macOS and Windows file systems. */
@@ -82,3 +83,8 @@ export function overwriteDecision(t: Pick<SaveTarget, 'size' | 'modifiedMs'>, no
   if (t.modifiedMs != null && now.modifiedMs != null && now.modifiedMs !== t.modifiedMs) return 'confirm';
   return 'write';
 }
+
+export const ORA_MERGE_NOTE = 'This OpenRaster file’s layers will be merged into one Background layer.';
+/** Message of the "Replace the original image?" prompt; an OpenRaster original also loses its layers. */
+export const replaceMessage = (sourceFormat: string | null | undefined): string =>
+  sourceFormat?.toLowerCase() === 'ora' ? `The original pixels cannot be recovered, and its layers will be merged into one Background layer.` : 'The original pixels cannot be recovered.';

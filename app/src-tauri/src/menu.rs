@@ -179,6 +179,8 @@ mod mac {
                 "Save As / Export\u{2026}",
                 Some("CmdOrCtrl+Shift+S"),
             )?)
+            .separator()
+            .item(&item(app, "view.compare", "Compare With\u{2026}", None)?)
             .build()?;
 
         let edit = SubmenuBuilder::new(app, "Edit")
@@ -209,6 +211,14 @@ mod mac {
                 Some("CmdOrCtrl+1"),
             )?)
             .item(&item(app, "view.fit", "Zoom to Fit", Some("CmdOrCtrl+0"))?)
+            .separator()
+            .item(&item(app, "view.grid", "Grid", Some("CmdOrCtrl+G"))?)
+            .item(&item(
+                app,
+                "view.inspector",
+                "Inspector",
+                Some("CmdOrCtrl+I"),
+            )?)
             .separator()
             .item(&item(app, "panel.filmstrip", "Filmstrip", None)?)
             .item(&item(app, "panel.stickers", "Stickers", None)?)
@@ -293,6 +303,9 @@ mod tests {
         assert!(is_command_id("file.save"));
         assert!(is_command_id("recent./tmp/a.png"));
         assert!(is_command_id("image.rotateAngle"));
+        for id in ["view.grid", "view.inspector", "view.compare"] {
+            assert!(is_command_id(id), "{id}");
+        }
         assert!(!is_command_id("1234"));
         assert!(!is_command_id(""));
     }

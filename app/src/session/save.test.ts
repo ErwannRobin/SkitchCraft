@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildExportOptions, dropsAlpha, formatFromPath, normalizeExportPrefs, outputSize, overwriteDecision, reconcilePath, samePath, suggestName, usesQuality,
+  buildExportOptions, dropsAlpha, formatFromPath, normalizeExportPrefs, outputSize, overwriteDecision, reconcilePath, replaceMessage, samePath, suggestName, usesQuality,
 } from './save';
 
 describe('export options', () => {
@@ -69,5 +69,18 @@ describe('overwriteDecision', () => {
   it('ignores an unknown mtime but still checks the size', () => {
     expect(overwriteDecision({ size: 100, modifiedMs: null }, { exists: true, size: 100, modifiedMs: 1 })).toBe('write');
     expect(overwriteDecision({ size: 100, modifiedMs: 5 }, { exists: true, size: 100, modifiedMs: null })).toBe('write');
+  });
+});
+
+describe('OpenRaster export', () => {
+  it('accepts ora, hides quality and keeps the annotated name for an ora source', () => {
+    expect(normalizeExportPrefs('ora', null, null).format).toBe('ora');
+    expect(usesQuality({ format: 'ora' })).toBe(false);
+    expect(formatFromPath('/a/b.ORA')).toBe('ora');
+    expect(suggestName('photo.ora', 'ora')).toBe('photo-annotated.ora');
+  });
+  it('warns about merged layers when replacing an ora original', () => {
+    expect(replaceMessage('ora')).toMatch(/merged/);
+    expect(replaceMessage('png')).not.toMatch(/merged/);
   });
 });

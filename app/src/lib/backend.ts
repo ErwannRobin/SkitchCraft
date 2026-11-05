@@ -2,7 +2,7 @@ import type {
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
   ExportOptions, ExportFormatId, CaptureCapabilities, CaptureMode, CapturePermission, CaptureShortcuts, ShortcutState,
-  RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, ImageMetadata,
+  RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
 } from './types';
 import { mockEditDims, type EditFailure } from '../edit/editDims';
 import { insetQuad } from '../edit/geometry';
@@ -54,7 +54,7 @@ export interface Backend {
   // ---- P0 completion (docs/p0-completion.md) ------------------------------------------------------------
   // files
   /** Virtual listing of explicit files (multi-select open); unsupported or missing paths are dropped. */
-  listPaths(paths: string[]): Promise<FolderListing>;
+  listPaths(paths: string[], sort?: FolderSort): Promise<FolderListing>;
   fileStat(path: string): Promise<FileStat>;
   /** Replaces the files and folders watched for this window; changes arrive through onFsChange. */
   watchPaths(paths: string[]): Promise<void>;
@@ -220,7 +220,7 @@ class TauriBackend implements Backend {
     const { listen } = await import('@tauri-apps/api/event');
     return listen<T>(event, (e) => cb(e.payload));
   }
-  listPaths(paths: string[]) { return this.inv!<FolderListing>('list_paths', { paths }); }
+  listPaths(paths: string[], sort?: FolderSort) { return this.inv!<FolderListing>('list_paths', { paths, sort }); }
   fileStat(path: string) { return this.inv!<FileStat>('file_stat', { path }); }
   async watchPaths(paths: string[]) { await this.inv!('watch_paths', { paths }); }
   onFsChange(cb: (c: FsChange) => void) { return this.listenHere<FsChange>('fs-change', cb); }
@@ -505,9 +505,17 @@ class MockBackend implements Backend {
     this.docs.set(id, { width, height, levels, fileName });
     return this.mockSummary(id, fileName, { width, height }, levels);
   }
-  async listPaths(paths: string[]): Promise<FolderListing> {
-    const entries = paths.map((p, i) => ({ path: p, name: p.split(/[\\/]/).pop() || p, size: 3_000_000 + i, modifiedMs: 1_700_000_000_000 }));
+  async listPaths(paths: string[], sort?: FolderSort): Promise<FolderListing> {
+    let entries: FolderEntry[] = paths.map((p, i) => ({
+      path: p, name: p.split(/[\\/]/).pop() || p, size: 3_000_000 + ((i * 7919) % 50) * 10_000, modifiedMs: 1_700_000_000_000 - ((i * 104_729) % 50) * 60_000,
+      ...(sort === 'dimensions' ? { width: 4000 + ((i * 37) % 9) * 500, height: 3000 + ((i * 53) % 7) * 400 } : {}),
+    }));
     if (!entries.length) throw { code: 'invalid', message: 'No supported images' };
+    const byName = (a: FolderEntry, b: FolderEntry) => a.name.localeCompare(b.name);
+    if (sort === 'name') entries = [...entries].sort(byName);
+    else if (sort === 'size') entries = [...entries].sort((a, b) => a.size - b.size || byName(a, b));
+    else if (sort === 'modified') entries = [...entries].sort((a, b) => a.modifiedMs - b.modifiedMs || byName(a, b));
+    else if (sort === 'dimensions') entries = [...entries].sort((a, b) => a.width! * a.height! - b.width! * b.height! || byName(a, b));
     return { listingId: 2, folder: '', entries, selectedIndex: 0 };
   }
   async fileStat(path: string): Promise<FileStat> {
