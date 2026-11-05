@@ -186,6 +186,7 @@ JS passes camelCase argument keys; Rust parameters are snake_case (Tauri's defau
 | `preload_images` | `{ paths }` | `null`. Fire-and-forget, at most 2 concurrent |
 | `export_flattened` | `{ docId, annotations, outPath }` | `ExportReport`. Refuses to write if a redaction fails verification |
 | `engine_stats` | `{}` | `EngineStats` |
+| `take_initial_paths` | `{}` | `string[]`. Existing files/folders passed on the command line at launch, returned once (later calls return `[]`) |
 
 ```ts
 interface LevelInfo { width: number; height: number; cols: number; rows: number }

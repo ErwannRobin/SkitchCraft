@@ -13,6 +13,8 @@ export interface Backend {
   pickFile(): Promise<string | null>;
   pickFolder(): Promise<string | null>;
   pickSavePath(defaultName: string): Promise<string | null>;
+  /** Existing files/folders passed on the command line at launch. Returned once; later calls get []. */
+  takeInitialPaths(): Promise<string[]>;
 }
 
 export function isTauri(): boolean {
@@ -66,6 +68,7 @@ class TauriBackend implements Backend {
     const r = await this.dialog!.open({ multiple: false, directory: true });
     return typeof r === 'string' ? r : null;
   }
+  takeInitialPaths() { return this.inv!<string[]>('take_initial_paths', {}); }
   async pickSavePath(defaultName: string) {
     return this.dialog!.save({
       defaultPath: defaultName,
@@ -177,6 +180,7 @@ class MockBackend implements Backend {
   async pickFile() { return '/mock/photos/IMG_0001.jpg'; }
   async pickFolder() { return '/mock/photos'; }
   async pickSavePath(n: string) { return `/mock/${n}`; }
+  async takeInitialPaths(): Promise<string[]> { return []; }
 }
 
 export async function createBackend(): Promise<Backend> {

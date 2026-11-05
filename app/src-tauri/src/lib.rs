@@ -5,6 +5,8 @@ mod error;
 mod protocol;
 mod state;
 
+use std::ffi::OsString;
+use std::path::Path;
 use std::sync::Arc;
 
 use tauri::Manager;
@@ -25,10 +27,30 @@ fn into_response(r: Reply) -> Response<Vec<u8>> {
         .unwrap_or_else(|_| Response::new(Vec::new()))
 }
 
+/// Paths from the command line that name an existing file or folder, as absolute UTF-8 strings.
+///
+/// The first item is argv[0] and is skipped. Missing paths, paths that cannot be
+/// canonicalized, and non-UTF-8 values are dropped.
+pub fn initial_paths_from_args(args: impl IntoIterator<Item = OsString>) -> Vec<String> {
+    args.into_iter()
+        .skip(1)
+        .filter(|arg| {
+            let p = Path::new(arg);
+            p.is_file() || p.is_dir()
+        })
+        .filter_map(|arg| dunce::canonicalize(Path::new(&arg)).ok())
+        .filter_map(|p| p.into_os_string().into_string().ok())
+        .collect()
+}
+
 /// Builds and runs the application.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let state = Arc::new(AppState::new(state::budget_bytes_from_env()));
+    *state
+        .initial_paths
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = initial_paths_from_args(std::env::args_os());
     let proto_state = state.clone();
     let pool = Arc::new(ThumbPool::new());
 
@@ -72,7 +94,61 @@ pub fn run() {
             commands::preload_images,
             commands::export_flattened,
             commands::engine_stats,
+            commands::take_initial_paths,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Visual Workspace");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn initial_paths_keep_existing_files_and_skip_argv0_and_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("photo.jpg");
+        std::fs::write(&file, b"x").unwrap();
+        let missing = dir.path().join("nope.jpg");
+
+        let args = [
+            OsString::from("vw-app.exe"),
+            file.clone().into_os_string(),
+            missing.into_os_string(),
+            dir.path().as_os_str().to_owned(),
+        ];
+        let got = initial_paths_from_args(args);
+
+        let want_file = dunce::canonicalize(&file)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        let want_dir = dunce::canonicalize(dir.path())
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        assert_eq!(got, vec![want_file, want_dir]);
+    }
+
+    #[test]
+    fn argv0_is_never_a_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.png");
+        std::fs::write(&file, b"x").unwrap();
+        let got = initial_paths_from_args([file.clone().into_os_string()]);
+        assert!(got.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn non_utf8_args_are_skipped() {
+        use std::os::unix::ffi::OsStringExt;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("b.png");
+        std::fs::write(&file, b"x").unwrap();
+        let bad = OsString::from_vec(vec![0xff, 0xfe]);
+        let got =
+            initial_paths_from_args([OsString::from("app"), bad, file.clone().into_os_string()]);
+        assert_eq!(got.len(), 1);
+    }
 }
