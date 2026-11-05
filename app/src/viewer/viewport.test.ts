@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actualSizeScale, chooseLevel, clampView, fitView, imageToScreen, maxScale, pan, percentScale, screenToImage, tileImageRect, visibleTiles, zoomAt } from './viewport';
+import { actualSizeScale, chooseLevel, clampView, fitScale, fitView, isFitNorm, normToView, viewToNorm, imageToScreen, maxScale, pan, percentScale, screenToImage, tileImageRect, visibleTiles, zoomAt } from './viewport';
 import type { LevelInfo } from '../lib/types';
 
 const img = { width: 20000, height: 15000 };
@@ -125,4 +125,45 @@ describe('extreme aspect ratios', () => {
       }
     });
   }
+});
+
+describe('NormView conversions', () => {
+  const dpr = 2;
+  it('round trips for several image sizes', () => {
+    for (const im of [{ width: 20000, height: 15000 }, { width: 8000, height: 6000 }, { width: 2400, height: 1600 }]) {
+      const n = { zoom: 3, fx: 0.4, fy: 0.55 };
+      const v = normToView(n, im, vp, dpr);
+      const back = viewToNorm(v, im, vp);
+      expect(back.zoom).toBeCloseTo(n.zoom, 6);
+      expect(back.fx).toBeCloseTo(n.fx, 6);
+      expect(back.fy).toBeCloseTo(n.fy, 6);
+    }
+  });
+  it('fit view is zoom 1, centred', () => {
+    for (const im of [img, { width: 400, height: 300 }]) {
+      const n = viewToNorm(fitView(im, vp), im, vp);
+      expect(n).toEqual({ zoom: 1, fx: 0.5, fy: 0.5 });
+      expect(isFitNorm(n)).toBe(true);
+    }
+  });
+  it('aligns proportionally across image sizes', () => {
+    const big = { width: 4000, height: 3000 }, small = { width: 2000, height: 1500 };
+    const n = viewToNorm({ scale: 2 * fitScale(big, vp), cx: 1500, cy: 1800 }, big, vp);
+    const v = normToView(n, small, vp, dpr);
+    expect(v.scale).toBeCloseTo(2 * fitScale(small, vp));
+    expect(v.cx).toBeCloseTo(750);
+    expect(v.cy).toBeCloseTo(900);
+  });
+  it('clamps fractions, zoom and invalid input', () => {
+    const v = normToView({ zoom: 4, fx: -1, fy: 9 }, img, vp, dpr);
+    expect(v.cx).toBeCloseTo(vp.width / v.scale / 2);
+    expect(v.cy).toBeCloseTo(img.height - vp.height / v.scale / 2);
+    const lo = normToView({ zoom: 0.01, fx: 0.5, fy: 0.5 }, img, vp, dpr);
+    expect(lo.scale).toBeCloseTo(fitScale(img, vp) / 2);
+    const hi = normToView({ zoom: 1e9, fx: 0.5, fy: 0.5 }, img, vp, dpr);
+    expect(hi.scale).toBeCloseTo(maxScale(dpr));
+    const bad = normToView({ zoom: NaN, fx: NaN, fy: NaN }, img, vp, dpr);
+    expect(bad.scale).toBeCloseTo(fitScale(img, vp));
+    expect(bad.cx).toBeCloseTo(img.width / 2);
+  });
 });

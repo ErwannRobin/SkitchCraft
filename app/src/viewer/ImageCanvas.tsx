@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import type { Backend } from '../lib/backend';
 import type { ImageSummary, Point, Adjustments } from '../lib/types';
 import { TileRenderer, type DrawInfo, type RenderStats, type SampleResult } from './renderer';
-import { actualSizeScale, clampView, fitView, imageToScreen, pan, percentScale, screenToImage, zoomAt, type Size, type View } from './viewport';
+import { actualSizeScale, clampView, fitView, imageToScreen, isFitNorm, normToView, pan, percentScale, screenToImage, viewToNorm, zoomAt, type NormView, type Size, type View } from './viewport';
 import { displayedRotation, notchZoomFactor, pinchWheelFactor, snapQuarterTurns, wheelAction, type WheelMode } from './wheel';
 
 export interface CanvasHandle {
@@ -21,6 +21,10 @@ export interface CanvasHandle {
   docToClient(p: Point): { x: number; y: number } | null;
   /** Document point at the centre of the viewport. */
   viewCenter(): Point | null;
+  /** Current view independent of image size (zoom = scale / fit scale; fx, fy = centre as fractions), or null without a document. */
+  getView(): NormView | null;
+  /** Apply a normalised view (clamped). Programmatic: never calls `onViewChange`. */
+  setView(v: NormView): void;
 }
 interface Hud { fps: number; p95: number; cpuMs: number; level: number; loaded: number; inflight: number; pending: number; gpuMiB: number; interacting: boolean }
 
@@ -50,6 +54,8 @@ interface Props {
   /** Selection gesture: `k` and `deg` are cumulative since onGestureStart. */
   onGestureStart?(): void; onGestureUpdate?(k: number, deg: number): void; onGestureEnd?(): void;
   onViewScale?(scale: number): void;
+  /** Called on user-driven view changes (wheel, pinch, drag-pan, keyboard zoom, fit / actual). Not called for `setView`. */
+  onViewChange?(v: NormView): void;
   onZoom(scale: number, dpr: number, isFit: boolean): void; onError(msg: string): void;
   children?: (view: View, vp: Size, ctx: CanvasCtx) => ReactNode;
   /** Overrides the default cursor. */
@@ -135,12 +141,18 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
     settle.current = window.setTimeout(() => { setView({ ...viewR.current }); schedule(); }, 450);
   };
 
-  const apply = useCallback((v: View, keepFit = false) => {
+  const emitView = useCallback(() => {
+    const d = docR.current, f = cb.current.onViewChange; if (!d || !f) return;
+    f(viewToNorm(viewR.current, d, vpR.current));
+  }, []);
+  /** `keepFit`: layout-driven (resize), `silent`: programmatic (setView). Neither reports through onViewChange. */
+  const apply = useCallback((v: View, keepFit = false, silent = false) => {
     const d = docR.current; if (!d) return;
     viewR.current = clampView(v, d, vpR.current, dprR.current);
     if (!keepFit) fitMode.current = false;
     schedule();
-  }, [schedule]);
+    if (!keepFit && !silent) emitView();
+  }, [schedule, emitView]);
   const stopZoomAnim = useCallback(() => {
     if (zoomAnim.current) cancelAnimationFrame(zoomAnim.current.raf);
     zoomAnim.current = null;
@@ -174,7 +186,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
 
   const rectOf = () => wrap.current!.getBoundingClientRect();
   useImperativeHandle(ref, () => ({
-    fit, actual: () => { interact(); stopZoomAnim(); zoomTo(actualSizeScale(dprR.current)); },
+    fit: () => { fit(); emitView(); }, actual: () => { interact(); stopZoomAnim(); zoomTo(actualSizeScale(dprR.current)); },
     zoomToPercent: (p) => { interact(); stopZoomAnim(); zoomTo(percentScale(p, dprR.current)); },
     zoomStep: (dir) => { interact(); stopZoomAnim(); zoomTo(viewR.current.scale * (dir > 0 ? 1.25 : 0.8)); },
     drawNow: () => { rend.current?.draw(viewR.current, vpR.current, dprR.current); },
@@ -197,7 +209,14 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
       return { x: s.x + r.left, y: s.y + r.top };
     },
     viewCenter: () => (docR.current ? { x: viewR.current.cx, y: viewR.current.cy } : null),
-  }), [fit, zoomTo, stopZoomAnim]);
+    getView: () => (docR.current ? viewToNorm(viewR.current, docR.current, vpR.current) : null),
+    setView: (n) => {
+      const d = docR.current; if (!d) return;
+      stopZoomAnim();
+      if (isFitNorm(n)) { fitMode.current = true; viewR.current = fitView(d, vpR.current); schedule(); return; }
+      apply(normToView(n, d, vpR.current, dprR.current), false, true);
+    },
+  }), [fit, zoomTo, stopZoomAnim, emitView, apply, schedule]);
 
   // renderer lifecycle
   useEffect(() => {
@@ -393,7 +412,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
         if (selecting && (cb.current.onToolDoubleClick?.(p, ctx) || cb.current.onToolHover?.(p, ctx) != null)) return;
         const r = wrap.current!.getBoundingClientRect(); interact();
         const a = actualSizeScale(dprR.current);
-        if (fitMode.current || Math.abs(viewR.current.scale - a) > 1e-6) zoomTo(a, { x: e.clientX - r.left, y: e.clientY - r.top }); else fit();
+        if (fitMode.current || Math.abs(viewR.current.scale - a) > 1e-6) zoomTo(a, { x: e.clientX - r.left, y: e.clientY - r.top }); else { fit(); emitView(); }
       }}
       onContextMenu={(e) => {
         if ((e.target as HTMLElement).closest('.text-input')) return;
