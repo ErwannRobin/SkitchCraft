@@ -12,6 +12,7 @@ This is the contract between modules in the Phase 0 prototype ([D1](../decisions
 |---|---|---|
 | `crates/vw-engine` | `vw-engine` (lib) | Decode, EXIF orientation, ICC→sRGB, tile pyramid, image store with memory budget, thumbnails, encode |
 | `crates/vw-annotate` | `vw-annotate` (lib) | Annotation model (serde), CPU rasterizer (tiny-skia) for flatten/export, redaction verification |
+| `crates/vw-edit` | `vw-edit` (lib) | Destructive image operations behind the advanced commands: rotate, flip, crop, extend, upscale, perspective, red-eye, background removal |
 | `crates/vw-folder` | `vw-folder` (lib) | Folder scan, sort, sibling navigation, thumbnail disk cache |
 | `crates/vw-bench` | `vw-bench` (bin) | Synthetic test images plus headless measurements, output as Markdown/JSON |
 | `app/` | `vw-ui` (npm) | React + TS UI, WebGL2 tile renderer, annotation overlay, mock backend |
@@ -92,9 +93,11 @@ pub fn export_format_for_path(path: &Path) -> Option<ExportFormat>;   // .png �
 pub fn encode(raster: &Raster, format: ExportFormat) -> Result<Vec<u8>, EngineError>;
 ```
 
+**v3 addition (image edits).** `ImageStore::insert_derived(&self, image: RgbaImage, display_name: &str) -> Result<ImageSummary, EngineError>` registers an edited image as a new document: lossless temp file in the session temp dir (the LRU's reload source; deleted on `close` and at exit), pyramid built from memory, `derived: true`. `ImageStore::full_image(id)` returns the full-resolution pixels (re-opening an evicted document).
+
 ## vw-annotate
 
-The JSON shape is shared by Rust (`#[serde(tag = "kind", rename_all = "camelCase")]`) and TypeScript (`app/src/lib/types.ts`). Visual style v2 is the Skitch-style finish described in [docs/ui/skitch-style.md](../ui/skitch-style.md).
+The JSON shape is shared by Rust (`#[serde(tag = "kind", rename_all = "camelCase")]`) and TypeScript (`app/src/lib/types.ts`). The visual style is the Skitch-style finish described in [docs/ui/skitch-style.md](../ui/skitch-style.md). **Model v3** adds rotation, a border (halo) colour, bent arrows and emoji stickers; v2 JSON still parses.
 
 ```ts
 type Point = { x: number; y: number };                                // document px
@@ -103,46 +106,70 @@ type Color = { r: number; g: number; b: number; a: number };          // 0..255
 type Stroke = { color: Color; width: number };                        // width in document px
 type StampSymbol = 'check' | 'cross' | 'heart' | 'star' | 'question' | 'exclamation';
 type Annotation =
-  | { kind: 'arrow';     id: string; start: Point; end: Point; stroke: Stroke }
-  | { kind: 'rect';      id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null; cornerRadius: number }
-  | { kind: 'ellipse';   id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null }
-  | { kind: 'text';      id: string; position: Point; content: string; color: Color; size: number; background: Color | null }
-  | { kind: 'marker';    id: string; position: Point; number: number; color: Color; radius: number }
-  | { kind: 'stamp';     id: string; position: Point; symbol: StampSymbol; color: Color; radius: number; label: string | null }
-  | { kind: 'highlight'; id: string; bounds: Rect; color: Color }                 // color.a = opacity
-  | { kind: 'redaction'; id: string; bounds: Rect; method: 'solid' | 'pixelate' }
-  | { kind: 'pen';       id: string; points: Point[]; stroke: Stroke; highlighter: boolean };
+  | { kind: 'arrow';     id; start: Point; end: Point; stroke: Stroke; via?: Point | null; outline?: Color }
+  | { kind: 'rect';      id; bounds: Rect; stroke: Stroke | null; fill: Color | null; cornerRadius: number; rotation?: number; outline?: Color }
+  | { kind: 'ellipse';   id; bounds: Rect; stroke: Stroke | null; fill: Color | null; rotation?: number; outline?: Color }
+  | { kind: 'text';      id; position: Point; content: string; color: Color; size: number; background: Color | null; rotation?: number; outline?: Color }
+  | { kind: 'marker';    id; position: Point; number: number; color: Color; radius: number; rotation?: number; outline?: Color }
+  | { kind: 'stamp';     id; position: Point; symbol: StampSymbol; color: Color; radius: number; label: string | null; rotation?: number; outline?: Color }
+  | { kind: 'emoji';     id; center: Point; size: number; glyph: string; rotation?: number; outline?: Color }
+  | { kind: 'highlight'; id; bounds: Rect; color: Color; rotation?: number }       // color.a = opacity
+  | { kind: 'redaction'; id; bounds: Rect; method: 'solid' | 'pixelate' }
+  | { kind: 'pen';       id; points: Point[]; stroke: Stroke; highlighter: boolean; outline?: Color };
 ```
 
-In Rust, `cornerRadius` and `highlighter` are `#[serde(default)]` (0 and false), so v1 JSON still parses.
+Rust defaults (`#[serde(default)]`): `cornerRadius` 0, `highlighter` false, `rotation` 0, `via` none, `outline` opaque white. Serialization may omit defaults.
 
-### Geometry rules (v2)
+### Geometry rules (v3)
 
 Both renderers follow these rules, so the screen matches the export. All lengths are document px.
 
-**Finish.** Arrow, rect, ellipse, pen (except highlighter), text, marker and stamp get a white halo and a soft drop shadow. Draw order: shadow, then halo, then body.
+**Render order.** First every redaction, in array order, applied to the base image only (then verified). Then every other annotation, in array order. A redaction therefore never alters an annotation, whatever its position in the array; on screen, redaction previews are drawn below all other annotations.
 
-- **Halo** (white, alpha = body alpha):
+**Rotation** (rect, ellipse, highlight, text, marker, stamp, emoji). `rotation` is in degrees, clockwise on screen (y points down), the same convention as SVG `rotate(θ px py)` and tiny-skia `Transform::from_rotate_at(θ, px, py)`. Pivots, from model data only:
+
+| Kind | Pivot |
+|---|---|
+| rect, ellipse, highlight | centre of `bounds` |
+| text | `position` (top-left of the first line box) |
+| marker, stamp | `position` (disc centre; a stamp label rotates with its disc) |
+| emoji | `center` |
+
+Arrows and pens have no `rotation`: rotating them moves their points (`start`, `end`, `via`, `points`). Redactions are never rotated. A non-finite rotation is invalid geometry (skipped with a warning). The shadow is computed from the rotated silhouette and keeps falling straight down (offset (0, s) in document axes). SVG: the shadow filter sits on an outer, unrotated group; the rotation on an inner group.
+
+**Finish.** Arrow, rect, ellipse, pen (except highlighter), text, marker, stamp and emoji get a halo and a soft drop shadow. Draw order: shadow, then halo, then body.
+
+- **Halo colour** = `outline` (default opaque white). Alpha 0 means no halo. The halo is drawn with the outline's own alpha.
   - Filled bodies (arrow polygon, circles, label pill, text glyphs) are stroked with width 2·o under the fill.
-  - Stroked bodies (rect, ellipse, pen) are stroked first in white with width w + 2·o, then in colour with width w.
+  - Stroked bodies (rect, ellipse, pen) are stroked first in the outline colour with width w + 2·o, then in colour with width w.
   - Joins and caps are round.
 - **Halo width o:**
   - stroked shapes: max(1, 0.18·w)
   - arrow: max(1, 0.12·w)
   - text: 0.12·size
   - marker and stamp: max(1.5, 0.1·r)
-- **Shadow:** the halo silhouette in black at alpha 0.35 × body alpha, offset (0, s), with a Gaussian blur of σ = s/2.
-  - s = max(1, 0.12·w) for strokes and arrows, 0.06·size for text, 0.08·r for marker and stamp.
+  - emoji: max(1.5, 0.05·size)
+- **Shadow:** the silhouette of halo ∪ body in black at alpha 0.35 × body alpha, offset (0, s), with a Gaussian blur of σ = s/2.
+  - s = max(1, 0.12·w) for strokes and arrows, 0.06·size for text, 0.08·r for marker and stamp, 0.04·size for emoji.
   - SVG: `feDropShadow dx=0 dy=s stdDeviation=s/2`.
   - Rust: three box-blur passes approximating σ, computed only inside the annotation's bounds padded by 3·s. A shadow whose mask would exceed 16 MP is skipped with a warning; it is cosmetic.
-- **Translucent colours:** when the body alpha is below 255, halo and body are rendered opaque and composited together at the body alpha (SVG: group `opacity`). The white halo never shows through the body.
+- **Translucent colours:** when the body alpha is below 255, halo and body are rendered with an opaque body and composited together at the body alpha (SVG: group `opacity`). The halo never shows through the body.
 
-**Arrow (tapered).** w = stroke width (shaft width at the head), d = end − start, L = |d|, u = d/L, n = (−u.y, u.x).
+**Arrow (v3: curved, tapered).** Every length below is in document px; w = stroke width.
 
-- Draw nothing if L < 1.
-- Head length h = min(max(3w, 10), 0.6·L). Head half-width hw = 0.45·h. Base B = end − u·h.
-- The shaft half-width tapers from t0 = max(0.5, 0.15·w) at `start` to t1 = 0.5·w at B.
-- The arrow is one filled polygon: start + n·t0, B + n·t1, B + n·hw, end, B − n·hw, B − n·t1, start − n·t0.
+- **Centreline.** Quadratic Bézier B(t) from P0 = `start` to P2 = `end`. Control point C = 2·via − (P0 + P2)/2 when `via` is set (the curve passes through `via` at t = 0.5), else C = (P0 + P2)/2 (a straight line).
+- **Arc length.** Sample B at t_k = k/64, k = 0..64. ℓ_0 = 0, ℓ_k = ℓ_{k−1} + |B(t_k) − B(t_{k−1})|, L = ℓ_64. Draw nothing if L < 1 or any input is not finite.
+- **Frame at arc length s** (0 ≤ s ≤ L): find k with ℓ_k ≤ s ≤ ℓ_{k+1} (the first such k); t = t_k + (s − ℓ_k)/(ℓ_{k+1} − ℓ_k)/64 (t = t_k when the segment is empty). Point B(t). Unit tangent T = B′(t)/|B′(t)| with B′(t) = 2(1−t)(C − P0) + 2t(P2 − C); when |B′(t)| < 1e−9 use (P2 − P0)/|P2 − P0|. Normal N = (−T.y, T.x). For s < 0 use B(0) + s·T(0) (extension along the start tangent).
+- **Mapping.** M(s, d) = B(t(s)) + d·N(s). The outline is defined in (s, d) space and mapped point by point.
+- **Parameters.** h = min(max(3w, 10), 0.6·L) head length; hw = 0.45·h head half-width; t1 = min(0.5·w, 0.8·hw) shaft half-width at the neck; t0 = min(max(0.5, 0.15·w), t1) at the tail; neck s_n = L − 0.75·h; barbs s_b = L − h.
+- **Outline** (one closed polygon, filled non-zero), side σ = +1 then σ = −1:
+  1. Shaft, i = 0..32: s = (i/32)·s_n, d = σ·(t0 + (t1 − t0)·(i/32)^0.7).
+  2. Back edge of the head, j = 1..8: quadratic Bézier in (s, d) from (s_n, σ·t1) via control (s_n − 0.05·h, σ·(t1 + hw)/2) to (s_b, σ·hw), at parameter j/8 (it bows toward the tip: swept barbs).
+  3. Side of the head, j = 1..7: quadratic Bézier from (s_b, σ·hw) via control (L − 0.5·h, σ·0.56·hw) to (L, 0), at parameter j/8 (slightly convex).
+  4. Tip (L, 0), once.
+  - Order: side +1 steps 1, 2, 3; the tip; then side −1 steps 3, 2, 1 reversed (from near the tip back to the tail); then the tail cap: (−t0·sin(kπ/6), −t0·cos(kπ/6)) for k = 1..5 (a half circle behind the tail from the −1 side to the +1 side).
+  - Total: 2·(33 + 8 + 7) + 1 + 5 = 102 points.
+- Rust: `arrow_outline(start, end, via, width) -> Option<Vec<Point>>`. TS: `arrowOutline(start, end, via, width): Point[] | null`. Parity fixture: `crates/vw-annotate/tests/fixtures/arrow_outline.json` (written by the Rust test with `UPDATE_FIXTURES=1`, checked by both test suites, tolerance 1e−6 px).
 
 **Rect.** Rounded rectangle with corner radius min(cornerRadius, width/2, height/2). Fill first (if any), then the stroke, centred on the outline.
 
@@ -156,7 +183,7 @@ Both renderers follow these rules, so the screen matches the export. All lengths
 
 - Bold face. Font stack: Arial Rounded MT Bold, then Helvetica Neue, Segoe UI, Arial, DejaVu Sans, then any bold sans-serif. Fall back to regular only if no bold face exists.
 - Lines split on `\n`, line height 1.25·size, left-aligned at position.x. The first baseline is at position.y + 0.8·size.
-- Glyphs are filled with the colour over the white halo (outlines stroked at width 2·o).
+- Glyphs are filled with the colour over the halo (outlines stroked at width 2·o).
 - Optional background: a rounded rect (radius 0.25·size) at (x − 0.2·size, y − 0.2·size, maxLineWidth + 0.4·size, lines·1.25·size + 0.4·size), drawn before the text.
 
 **Marker.** Filled circle of radius r with the finish. The number is white bold, font size 1.1·r, centred horizontally, baseline at position.y + 0.38·(1.1·r).
@@ -179,19 +206,26 @@ Both renderers follow these rules, so the screen matches the export. All lengths
 - Pill and disc share ONE shadow built from the union of their silhouettes. Then come both halos, then both bodies.
 - An empty label means no label. Labels are truncated to 64 characters. Font sizes are clamped to the renderer's maximum.
 
-**Redaction** (unchanged from v1).
+**Emoji** (v3).
 
-- Draw order is array order. A redaction applies to everything composited before it; later annotations draw over it.
+- `glyph` is an id from `assets/emoji/manifest.json` (lowercase hex code points joined by `-`, without `fe0f`); the artwork is `assets/emoji/<glyph>.svg` (Microsoft Fluent Emoji Flat, MIT). Rust embeds the same files at build time. An unknown glyph is skipped with a warning.
+- The SVG's viewBox is fitted (`xMidYMid meet`) into the square of side `size` centred on `center`, then rotated by `rotation` around `center`. `size` must be finite and > 0.
+- Halo: the union of the emoji's alpha mask and 16 copies translated by o·(cos 2πk/16, sin 2πk/16), k = 0..15, filled with the outline colour (no halo when outline alpha is 0). Implementations may round the offsets to the nearest device pixel.
+- Shadow: from the halo ∪ emoji silhouette, as above (s = 0.04·size).
+
+**Redaction.**
+
+- Applied to the base image before any other annotation (see render order). Never rotated.
 - `solid`:
   - Bounds are snapped outward to whole pixels (floor x0/y0, ceil x1/y1) and clipped to the image.
   - The region is filled with opaque black (0,0,0,255) without anti-aliasing, overriding alpha.
-  - The fill is verified right after it is applied.
+  - The fill is verified right after the redaction pass (before any other annotation is drawn).
   - A solid redaction with non-finite or zero-area bounds fails verification.
 - `pixelate`:
   - Same snapping as `solid`.
   - Block size max(16, ceil(max(|w|, |h|)/8)), computed from the normalized, unclipped bounds (screen and export agree). It is clamped to the snapped region, and each block is replaced by its average.
   - Labeled *obscure (not secure)*.
-  - The on-screen preview may approximate the blocks from a coarse pyramid level.
+  - The on-screen preview, including the live preview while dragging, may approximate the blocks from a coarse pyramid level.
 
 **Crop** (export and copy only). An optional rect applied after every annotation is rendered and redactions are verified.
 
@@ -203,12 +237,36 @@ pub struct FontSet { /* fontdb-backed; may be empty */ }
 impl FontSet { pub fn system() -> FontSet; pub fn from_bytes(regular: Vec<u8>, bold: Option<Vec<u8>>) -> Result<FontSet, AnnotateError>; pub fn is_empty(&self) -> bool; }
 pub struct RenderReport { pub drawn: usize, pub warnings: Vec<String>, pub redactions_verified: bool }
 /// pixels: RGBA8 straight alpha (engine Raster convention), modified in place.
-/// Each solid redaction is verified right after it is filled (every pixel == 0,0,0,255).
+/// Pass 1: redactions (array order), then verification of every solid one (every pixel == 0,0,0,255).
+/// Pass 2: every other annotation (array order).
 /// With an empty FontSet, text, marker numbers, stamp glyphs and labels are skipped with a warning; never panic.
 /// More than 5,000 annotations is an error: annotations are never skipped silently, since a skipped redaction would leak pixels.
 pub fn render(width: u32, height: u32, pixels: &mut [u8], annotations: &[Annotation], fonts: &FontSet)
     -> Result<RenderReport, AnnotateError>;
+pub fn arrow_outline(start: Point, end: Point, via: Option<Point>, width: f64) -> Option<Vec<Point>>;
+/// Ids of the embedded emoji artwork.
+pub fn emoji_ids() -> impl Iterator<Item = &'static str>;
 ```
+
+## vw-edit
+
+Destructive image operations for the advanced commands (UI v2 top bar). Pure functions over `image::RgbaImage` (sRGB, straight alpha, orientation applied). Everything runs on-device; nothing is uploaded (see D11).
+
+| Op | Behaviour |
+|---|---|
+| `rotate { quarterTurns }` | Exact pixel rotation by 90·q degrees clockwise |
+| `flip { axis }` | Exact mirror |
+| `crop { rect }` | Rect snapped outward to whole pixels and clipped; empty → `invalid` |
+| `extend { left, top, right, bottom }` | Grows the canvas and fills the new margins by content-aware synthesis (multi-scale PatchMatch from the original pixels, deterministic seed, seam feathered). Each margin ≤ 2× the image side on that axis |
+| `upscale { factor }` | 2× or 4×: Lanczos3 on premultiplied alpha, then a mild unsharp mask. Not an ML model (see D11) |
+| `perspective { quad }` | Maps the convex quad (TL, TR, BR, BL) to a rectangle of width max(|TR−TL|, |BR−BL|) and height max(|BL−TL|, |BR−TR|) (rounded), bicubic or bilinear sampling. Non-convex or degenerate → `invalid` |
+| `redEye { eyes }` | Inside each circle, pixels whose red dominates (R clearly above max(G, B)) get R replaced by mean(G, B) and are darkened a little, with a feathered mask edge. Pixels outside the circles are untouched |
+| `removeBackground { method }` | `vision`: Apple Vision foreground instance mask (macOS 14+), alpha × mask. `flat`: background colour estimated from the border, flood fill from the border within an adaptive tolerance, 1–2 px feathered edge (works on plain backgrounds; notes a caveat otherwise). `auto`: vision when available, else flat. Unsupported method → `unavailable` |
+
+- `detect_document(image) -> Option<(Quad, confidence)>`: on a downscaled copy (≤ 1024 px), edges + contours; the largest convex quadrilateral covering ≥ 20% of the image, corners in full-resolution px ordered TL, TR, BR, BL.
+- Long operations (extend, upscale, perspective, removeBackground) take a progress callback and a cancel flag; cancelling returns `Cancelled`.
+- An output above the engine's `max_pixels` is `too_large`.
+- Results are registered with `ImageStore::insert_derived` (vw-engine): the pixels are written losslessly to a session temp file (deleted on close and at exit), the pyramid is built from memory, and the LRU may evict and re-open it like any file. `ImageSummary.derived = true`, `path` = the temp file, `fileName` = the source document's file name.
 
 ## vw-folder
 
@@ -250,6 +308,12 @@ JS passes camelCase argument keys; Rust parameters are snake_case (Tauri's defau
 | `copy_flattened` | `{ docId, annotations, crop? }` | `CopyReport`. Same pipeline as export, then puts the RGBA image on the system clipboard |
 | `engine_stats` | `{}` | `EngineStats` |
 | `take_initial_paths` | `{}` | `string[]`. Existing files/folders passed on the command line at launch, returned once (later calls return `[]`) |
+| `edit_image` | `{ docId, op: EditOp }` | `EditResult { summary, notes }`. Runs a [vw-edit](#vw-edit) op on a blocking thread and registers the result with `insert_derived`. One edit at a time (`busy`); cancellable (`cancelled`) |
+| `detect_document` | `{ docId }` | `DocumentQuad { quad: Quad \| null, confidence }` |
+| `edit_capabilities` | `{}` | `EditCapabilities { removeBackground: ('vision' \| 'flat')[], maxPixels }` |
+| `cancel_edit` | `{}` | `null`. Cancels the running edit, if any |
+
+Event `edit-progress` (`{ fraction: 0..1, stage: string }`) is emitted to the main window while an edit runs, at most 20 times per second. `EditOp`, `EditResult` and friends are defined in `app/src/lib/types.ts`.
 
 ```ts
 interface LevelInfo { width: number; height: number; cols: number; rows: number }
@@ -260,6 +324,7 @@ interface ImageSummary {
   sourceBitDepth: number; hasAlpha: boolean;
   timings: { decodeMs: number; orientMs: number; colorMs: number; pyramidMs: number; totalMs: number };
   memoryBytes: number; fromCache: boolean;
+  derived?: boolean;                                                         // v3: result of edit_image
 }
 interface FolderEntry { path: string; name: string; size: number; modifiedMs: number }
 interface FolderListing { listingId: number; folder: string; entries: FolderEntry[]; selectedIndex: number | null }
@@ -268,7 +333,8 @@ interface ExportReport { outPath: string; width: number; height: number; renderM
 interface CopyReport { width: number; height: number; renderMs: number; redactionsVerified: boolean; warnings: string[] }
 interface EngineStats { openImages: number; residentBytes: number; budgetBytes: number;
                         tilesServed: number; avgTileMs: number; thumbsServed: number; avgThumbMs: number }
-interface CmdError { code: 'not_found' | 'unsupported' | 'too_large' | 'decode_failed' | 'io' | 'invalid' | 'redaction_failed';
+interface CmdError { code: 'not_found' | 'unsupported' | 'too_large' | 'decode_failed' | 'io' | 'invalid' | 'redaction_failed'
+                         | 'cancelled' | 'busy' | 'unavailable';
                      message: string }
 ```
 
@@ -294,10 +360,7 @@ interface CmdError { code: 'not_found' | 'unsupported' | 'too_large' | 'decode_f
   - The fetch queue puts coarse levels first, then tiles nearest the center. It runs at most 6 requests in flight and aborts tiles that are no longer wanted.
 - **Level choice:** `L = clamp(floor(log2(1 / (scale · dpr))), 0, levels − 1)`, where `scale` is CSS px per image px.
 - **Zoom semantics:** 100% means 1 image px per device px. Fit is shrink-only.
-- **Input:**
-  - Wheel or two-finger scroll pans; Ctrl/Cmd + wheel, or pinch, zooms around the cursor.
-  - Dragging pans (in View mode, or with Space held in Annotate mode). Double-click toggles Fit and 100%.
-  - Keys: ←/→ previous/next, Cmd/Ctrl+0 fit, Cmd/Ctrl+1 actual size, Cmd/Ctrl+= and Cmd/Ctrl+− zoom, Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z undo/redo, Cmd/Ctrl+O open.
+- **Input:** see [docs/ui/skitch-style.md](../ui/skitch-style.md) (UI v2: wheel zoom, pinch and rotation gestures, control mode, keyboard).
 - **Annotations:** an SVG overlay whose `<g>` uses the view transform, drawn in document space following the geometry rules above.
 
 ## Self-test mode
