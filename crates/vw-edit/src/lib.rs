@@ -1,0 +1,243 @@
+//! Destructive image operations behind the advanced commands (UI v2 top bar).
+//!
+//! Contract: `docs/phase0/prototype-architecture.md` (section vw-edit) and decision D11.
+//! Pure functions over [`RgbaImage`] (8-bit sRGB, straight alpha, orientation applied).
+//! Everything runs on-device; nothing is uploaded.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+
+pub use image::RgbaImage;
+use serde::{Deserialize, Serialize};
+
+mod background;
+mod detect;
+mod extend;
+mod patchmatch;
+mod perspective;
+mod raster;
+mod redeye;
+mod transform;
+mod upscale;
+pub mod vision;
+
+/// Errors returned by edit operations.
+#[derive(Debug, thiserror::Error)]
+pub enum EditError {
+    /// Bad parameters (degenerate quad, empty crop, margin too large, ...).
+    #[error("invalid edit: {0}")]
+    Invalid(String),
+    /// The result would exceed the pixel limit.
+    #[error("result of {width}x{height} exceeds the limit of {max_pixels} pixels")]
+    TooLarge {
+        /// Result width.
+        width: u64,
+        /// Result height.
+        height: u64,
+        /// Limit.
+        max_pixels: u64,
+    },
+    /// The cancel flag was raised.
+    #[error("cancelled")]
+    Cancelled,
+    /// The method is not available on this machine (for example Apple Vision before macOS 14).
+    #[error("unavailable: {0}")]
+    Unavailable(String),
+    /// The operation failed (OS framework error, ...).
+    #[error("edit failed: {0}")]
+    Failed(String),
+}
+
+/// Progress reporting and cancellation for long operations.
+pub struct Progress<'a> {
+    /// Called with a fraction in 0..=1 and a short stage label. May be called from worker threads.
+    pub report: &'a (dyn Fn(f32, &str) + Sync),
+    /// Raised by the caller to cancel; operations poll it and return [`EditError::Cancelled`].
+    pub cancel: &'a AtomicBool,
+}
+
+impl Progress<'_> {
+    /// Reports progress.
+    pub fn report(&self, fraction: f32, stage: &str) {
+        (self.report)(fraction.clamp(0.0, 1.0), stage);
+    }
+    /// Returns `Err(Cancelled)` when cancellation was requested.
+    pub fn check(&self) -> Result<(), EditError> {
+        if self.cancel.load(Ordering::Relaxed) {
+            Err(EditError::Cancelled)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// A point in document px.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Point {
+    /// Horizontal coordinate.
+    pub x: f64,
+    /// Vertical coordinate.
+    pub y: f64,
+}
+
+/// Quad corners ordered top-left, top-right, bottom-right, bottom-left.
+pub type Quad = [Point; 4];
+
+/// A rectangle in document px.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Rect {
+    /// Left.
+    pub x: f64,
+    /// Top.
+    pub y: f64,
+    /// Width.
+    pub width: f64,
+    /// Height.
+    pub height: f64,
+}
+
+/// One red eye to fix: a circle in document px.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct RedEye {
+    /// Centre x.
+    pub x: f64,
+    /// Centre y.
+    pub y: f64,
+    /// Radius.
+    pub radius: f64,
+}
+
+/// Background removal method.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RemoveBackgroundMethod {
+    /// Vision when available, else flat.
+    Auto,
+    /// Apple Vision foreground instance mask (macOS 14+).
+    Vision,
+    /// Border flood fill (plain backgrounds).
+    Flat,
+}
+
+/// Mirror axis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FlipAxis {
+    /// Left-right mirror.
+    Horizontal,
+    /// Top-bottom mirror.
+    Vertical,
+}
+
+/// One destructive operation; JSON shape matches `EditOp` in `app/src/lib/types.ts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+pub enum EditOp {
+    /// Clockwise rotation by 90·q degrees (q in 1..=3).
+    #[serde(rename_all = "camelCase")]
+    Rotate {
+        /// Quarter turns.
+        quarter_turns: u8,
+    },
+    /// Mirror.
+    Flip {
+        /// Axis.
+        axis: FlipAxis,
+    },
+    /// Crop (snapped outward to whole pixels, clipped).
+    Crop {
+        /// Rect in document px.
+        rect: Rect,
+    },
+    /// Grow the canvas; margins are filled content-aware.
+    Extend {
+        /// Left margin px.
+        left: u32,
+        /// Top margin px.
+        top: u32,
+        /// Right margin px.
+        right: u32,
+        /// Bottom margin px.
+        bottom: u32,
+    },
+    /// 2x or 4x upscale.
+    Upscale {
+        /// 2 or 4.
+        factor: u32,
+    },
+    /// Perspective correction of a quad to a rectangle.
+    Perspective {
+        /// TL, TR, BR, BL.
+        quad: Quad,
+    },
+    /// Red-eye correction inside circles.
+    RedEye {
+        /// Circles.
+        eyes: Vec<RedEye>,
+    },
+    /// Background removal.
+    RemoveBackground {
+        /// Method.
+        method: RemoveBackgroundMethod,
+    },
+}
+
+/// Result of [`apply`].
+#[derive(Debug)]
+pub struct EditOutput {
+    /// New image.
+    pub image: RgbaImage,
+    /// Human-readable notes (method used, caveats, "no red-eye found").
+    pub notes: Vec<String>,
+}
+
+/// Runs `op` on `img`. Results larger than `max_pixels` fail with [`EditError::TooLarge`].
+pub fn apply(
+    img: &RgbaImage,
+    op: &EditOp,
+    max_pixels: u64,
+    progress: &Progress,
+) -> Result<EditOutput, EditError> {
+    progress.check()?;
+    match op {
+        EditOp::Rotate { quarter_turns } => transform::rotate(img, *quarter_turns, max_pixels),
+        EditOp::Flip { axis } => transform::flip(img, *axis, max_pixels),
+        EditOp::Crop { rect } => transform::crop(img, *rect, max_pixels),
+        EditOp::Extend {
+            left,
+            top,
+            right,
+            bottom,
+        } => extend::extend(
+            img,
+            extend::Margins {
+                left: *left,
+                top: *top,
+                right: *right,
+                bottom: *bottom,
+            },
+            max_pixels,
+            progress,
+        ),
+        EditOp::Upscale { factor } => upscale::upscale(img, *factor, max_pixels, progress),
+        EditOp::Perspective { quad } => perspective::perspective(img, quad, max_pixels, progress),
+        EditOp::RedEye { eyes } => redeye::red_eye(img, eyes, max_pixels, progress),
+        EditOp::RemoveBackground { method } => {
+            background::remove_background(img, *method, max_pixels, progress)
+        }
+    }
+}
+
+/// Best guess of a document/paper quad (TL, TR, BR, BL in full-resolution px) and a confidence in 0..=1.
+pub fn detect_document(img: &RgbaImage) -> Option<(Quad, f32)> {
+    detect::detect(img)
+}
+
+/// Background-removal methods usable on this machine, best first (never contains `Auto`).
+pub fn background_methods() -> Vec<RemoveBackgroundMethod> {
+    let mut v = Vec::new();
+    if vision::available() {
+        v.push(RemoveBackgroundMethod::Vision);
+    }
+    v.push(RemoveBackgroundMethod::Flat);
+    v
+}
