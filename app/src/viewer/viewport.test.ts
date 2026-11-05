@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actualSizeScale, chooseLevel, clampView, fitView, imageToScreen, maxScale, pan, screenToImage, tileImageRect, visibleTiles, zoomAt } from './viewport';
+import { actualSizeScale, chooseLevel, clampView, fitView, imageToScreen, maxScale, pan, percentScale, screenToImage, tileImageRect, visibleTiles, zoomAt } from './viewport';
 import type { LevelInfo } from '../lib/types';
 
 const img = { width: 20000, height: 15000 };
@@ -17,6 +17,11 @@ describe('fit / actual size', () => {
     expect(fitView({ width: 100, height: 50 }, vp).scale).toBe(1);
   });
   it('100% = 1 image px per device px', () => { expect(actualSizeScale(2)).toBe(0.5); });
+  it('percentScale: 100% matches actual size, other percents scale linearly', () => {
+    expect(percentScale(100, 2)).toBe(actualSizeScale(2));
+    expect(percentScale(50, 2)).toBe(0.25);
+    expect(percentScale(200, 1)).toBe(2);
+  });
 });
 
 describe('zoomAt', () => {
