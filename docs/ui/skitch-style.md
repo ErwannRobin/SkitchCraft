@@ -145,7 +145,7 @@ All run on-device (decision D11) and are undoable like annotations (D12). While 
 
   | Element | Size |
   |---|---|
-  | Arrow width | 2.2·w |
+  | Arrow width | 3·w |
   | Shape and pen stroke | w |
   | Highlighter | 6·w, alpha 115 |
   | Text size | 8·w |
