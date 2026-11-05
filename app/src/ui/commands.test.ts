@@ -8,7 +8,7 @@ const host = (over: Partial<CommandHost> = {}): CommandHost => ({
   setTool: noop, openImage: noop, openFolder: noop, copy: noop, closeImage: noop, openPath: noop,
   undo: noop, redo: noop, clearAnnotations: noop, selectAll: noop, duplicate: noop, deleteSelected: noop, arrange: noop, rotateSelected: noop, resetRotation: noop,
   fit: noop, actual: noop, zoomIn: noop, zoomOut: noop, imageCommands: [{ id: 'crop', label: 'Crop', keywords: ['trim'], reason: null }], runImage: noop,
-  toggleStickers: noop, toggleFilmstrip: noop, toggleHud: noop, toggleFullscreen: noop, showShortcuts: noop, setWheelMode: noop,
+  toggleStickers: noop, toggleFilmstrip: noop, toggleGrid: noop, toggleInspector: noop, compareWith: noop, toggleHud: noop, toggleFullscreen: noop, showShortcuts: noop, setWheelMode: noop,
   captureModes: [], save: noop, saveAs: noop, newWindow: noop, closeWindow: noop, pasteImage: noop, capture: noop, openSettings: noop, clearRecents: noop, ...over,
 });
 
@@ -80,6 +80,23 @@ describe('P0 command ids', () => {
     expect(c.find((x) => x.id === 'capture.window')!.shortcut).toBeUndefined();
     region.run();
     expect(seen).toEqual(['region']);
+  });
+});
+
+describe('P1 view commands', () => {
+  it('registers grid, inspector and compare with their shortcuts and runs them', () => {
+    const seen: string[] = [];
+    const c = buildCommands(host({ hasFolder: true, toggleGrid: () => seen.push('grid'), toggleInspector: () => seen.push('inspector'), compareWith: () => seen.push('compare') }));
+    const get = (id: string) => c.find((x) => x.id === id)!;
+    expect([get('view.grid').shortcut, get('view.inspector').shortcut, get('view.compare').shortcut]).toEqual(['⌘G', '⌘I', undefined]);
+    for (const id of ['view.grid', 'view.inspector', 'view.compare']) { expect(get(id).disabled).toBeFalsy(); get(id).run(); }
+    expect(seen).toEqual(['grid', 'inspector', 'compare']);
+  });
+  it('disables grid without a folder and compare without a document', () => {
+    const c = buildCommands(host({ hasFolder: false, hasDoc: false }));
+    expect(c.find((x) => x.id === 'view.grid')!.disabled).toBe('No folder open');
+    expect(c.find((x) => x.id === 'view.compare')!.disabled).toBeTruthy();
+    expect(c.find((x) => x.id === 'view.inspector')!.disabled).toBeFalsy();
   });
 });
 

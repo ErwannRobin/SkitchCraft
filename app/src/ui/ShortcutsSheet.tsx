@@ -23,7 +23,7 @@ export const SHORTCUT_GROUPS: { title: string; rows: [string, string][] }[] = [
   { title: 'General', rows: [['⌘K', 'Command palette'], ['⌘O', 'Open image'], ['⇧⌘O', 'Open folder'], ['⌘C', 'Copy flattened image'], ['⌘V', 'New image from clipboard'], ['⌘S', 'Save'], ['⇧⌘S', 'Save As / Export…'], ['⌘N', 'New window'], ['⌘,', 'Settings'], ['⌘↩', 'Toggle fullscreen'], ['⌘/ or ?', 'This sheet'], ['E', 'Stickers panel'], ['⇧⌘H', 'Performance HUD']] },
   { title: 'Tools', rows: [['V', 'Select'], ['A', 'Arrow'], ['T', 'Text'], ['R', 'Shape'], ['P', 'Pen'], ['B', 'Redact'], ['C', 'Crop'], ['N', 'Step marker'], ['Esc', 'Cancel, then Select, then deselect']] },
   { title: 'Selection', rows: [['⌘A', 'Select all'], ['⌘D', 'Duplicate'], ['⌫', 'Delete'], ['⌘] / ⌘[', 'Bring forward / send backward'], ['⇧⌘] / ⇧⌘[', 'To front / to back'], ['Arrows', 'Nudge (⇧: 10 px)'], ['⌘Z / ⇧⌘Z', 'Undo / redo']] },
-  { title: 'View and image', rows: [['⌘0', 'Fit'], ['⌘1', 'Actual size'], ['⌘= / ⌘−', 'Zoom in / out'], ['← / →', 'Previous / next image'], ['⌘L / ⌘R', 'Rotate image left / right'], ['Space + drag', 'Pan']] },
+  { title: 'View and image', rows: [['⌘0', 'Fit'], ['⌘1', 'Actual size'], ['⌘= / ⌘−', 'Zoom in / out'], ['← / →', 'Previous / next image'], ['⌘G', 'Grid view of the folder'], ['⌘I', 'Inspector (file info, metadata)'], ['⌘L / ⌘R', 'Rotate image left / right'], ['Space + drag', 'Pan']] },
 ];
 
 export function ShortcutsSheet({ mac, onClose, captureShortcuts }: { mac: boolean; onClose(): void; captureShortcuts?: CaptureShortcuts }) {

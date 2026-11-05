@@ -227,3 +227,7 @@ kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-le
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* Grid and compare views: the annotation palette stays in place but is inactive. */
+.palette-slot { display: contents; }
+.palette-slot.palette-off > * { opacity: 0.35; pointer-events: none; }

@@ -52,7 +52,8 @@ export function ExportSheet(p: ExportSheetProps) {
             </div>
           )}
           <p className="dlg-info">Output size: <strong>{p.width} × {p.height} px</strong>{p.cropped ? ' (crop applied)' : ''}</p>
-          {p.annotated && <p className="dlg-note">Annotations are flattened into the exported image.</p>}
+          {format === 'ora' && <p className="dlg-note">Keeps annotations on their own layer; they become pixels when reopened.</p>}
+          {p.annotated && format !== 'ora' && <p className="dlg-note">Annotations are flattened into the exported image.</p>}
           {p.hasAlpha && dropsAlpha(format) && <p className="dlg-note">{format.toUpperCase()} has no transparency: transparent areas become white.</p>}
           <footer className="dlg-actions">
             <button type="button" className="dlg-btn" onClick={p.onCancel}>Cancel</button>

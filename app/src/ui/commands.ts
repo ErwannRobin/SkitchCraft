@@ -36,7 +36,9 @@ export interface CommandHost {
   selectAll(): void; duplicate(): void; deleteSelected(): void; arrange(w: ArrangeWhere): void; rotateSelected(deg: number): void; resetRotation(): void;
   fit(): void; actual(): void; zoomIn(): void; zoomOut(): void;
   imageCommands: ImageCmdItem[]; runImage(id: ImageCommand): void;
-  toggleStickers(): void; toggleFilmstrip(): void; toggleHud(): void; toggleFullscreen(): void; showShortcuts(): void;
+  toggleStickers(): void; toggleFilmstrip(): void;
+  /** Grid view of the folder (⌘G), inspector panel (⌘I), compare the current image with a picked file. */
+  toggleGrid(): void; toggleInspector(): void; compareWith(): void; toggleHud(): void; toggleFullscreen(): void; showShortcuts(): void;
   setWheelMode(m: WheelMode): void;
   // ---- P0 completion (docs/p0-completion.md "Command ids")
   /** Capture modes available on this machine ([] = capture unavailable). */
@@ -104,6 +106,9 @@ export function buildCommands(h: CommandHost): Command[] {
     c('view.actual', 'Actual size (100%)', 'View', h.actual, { shortcut: '⌘1', keywords: ['zoom'], disabled: needDoc }),
     c('view.zoomIn', 'Zoom in', 'View', h.zoomIn, { shortcut: '⌘=', disabled: needDoc }),
     c('view.zoomOut', 'Zoom out', 'View', h.zoomOut, { shortcut: '⌘−', disabled: needDoc }),
+    c('view.grid', 'Grid view', 'View', h.toggleGrid, { shortcut: '⌘G', keywords: ['thumbnails', 'folder', 'contact sheet', 'browse'], disabled: h.hasFolder ? null : 'No folder open' }),
+    c('view.inspector', 'Inspector (file info and metadata)', 'View', h.toggleInspector, { shortcut: '⌘I', keywords: ['info', 'exif', 'metadata', 'gps', 'camera', 'properties'] }),
+    c('view.compare', 'Compare with…', 'View', h.compareWith, { keywords: ['side by side', 'diff', 'before after', 'two images'], disabled: needDoc }),
     ...wheel,
     ...image,
     c('arrange.selectAll', 'Select all', 'Arrange', h.selectAll, { shortcut: '⌘A', disabled: h.hasAnnotations ? null : 'No annotations' }),

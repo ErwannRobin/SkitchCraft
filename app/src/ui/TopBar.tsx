@@ -7,6 +7,7 @@ import type { ImageCmdItem } from './commands';
 import { ChevronIcon, CopyIcon, DocIcon, ExportIcon, ImageCommandIcon, MoreIcon, OpenIcon, StickerIcon, TrashIcon } from './icons';
 import { CaptureIcon, NewWindowIcon, PasteIcon, ScreenCaptureIcon, SettingsIcon, WindowCaptureIcon } from './platformIcons';
 import { PopList, usePopover } from './Popover';
+import { InfoIcon } from '../inspector/icons';
 
 interface Props {
   docName: string | null; docPath: string | null;
@@ -15,6 +16,8 @@ interface Props {
   trafficInset: boolean; mac: boolean;
   imageCommands: ImageCmdItem[]; onImageCommand(id: ImageCommand): void;
   stickersOpen: boolean; onToggleStickers(): void;
+  /** Info (inspector) tab of the right panel is showing. */
+  inspectorOpen?: boolean; onToggleInspector?(): void;
   onOpenImage(): void; onOpenFolder(): void; onCopy(): void; onExport(): void; onClear(): void; onClose(): void;
   // P0 completion (docs/p0-completion.md "Workspace chrome"); optional until wired
   /** Capture modes available here ([] or absent = no capture button). */
@@ -206,6 +209,7 @@ export function TopBar(p: Props) {
         <button type="button" className="icon-btn" onClick={p.onExport} disabled={!has || p.busy} aria-label="Save As or export" title={`Save As / Export… (${displayShortcut('⇧⌘S', p.mac)})`}><ExportIcon /></button>
         <button type="button" className="icon-btn" onClick={p.onClear} disabled={!has || !p.canClear} aria-label="Clear annotations" title="Clear annotations (undoable)"><TrashIcon /></button>
         <span className="top-sep" aria-hidden="true" />
+        {p.onToggleInspector && <button type="button" className="icon-btn" aria-pressed={!!p.inspectorOpen} onClick={p.onToggleInspector} aria-label="Toggle inspector" title={`Inspector (${displayShortcut('⌘I', p.mac)})`}><InfoIcon /></button>}
         <button type="button" className="icon-btn" aria-pressed={p.stickersOpen} onClick={p.onToggleStickers} aria-label="Toggle stickers panel" title="Stickers panel (E)"><StickerIcon /></button>
         <AppMenu mac={p.mac} onSettings={p.onSettings} onNewWindow={p.onNewWindow} onPaste={p.onPaste} />
       </div>
