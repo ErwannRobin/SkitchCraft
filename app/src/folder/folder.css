@@ -1,0 +1,41 @@
+/* GridView: folder thumbnail grid. Tokens come from styles.css. */
+.grid-view { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--window); color: var(--text); }
+.g-toolbar { flex: none; height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--bar); border-bottom: 1px solid var(--sep); }
+.g-back { height: 28px; padding: 0 10px 0 6px; gap: 4px; font-weight: 500; }
+.g-title { font-size: 13px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-count { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.g-spacer { flex: 1; }
+.g-size { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.g-size input { width: 120px; accent-color: var(--accent); }
+
+.g-sort { position: relative; }
+.g-sort-btn { height: 28px; padding: 0 10px; gap: 6px; background: var(--hover); border: 1px solid var(--border); }
+.g-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 10; min-width: 190px; padding: 5px; display: flex; flex-direction: column;
+  background: var(--pop); border: 1px solid var(--pop-border); border-radius: var(--radius-m); box-shadow: var(--shadow); }
+.g-menu button { width: 100%; justify-content: flex-start; height: 28px; padding: 0 8px; gap: 6px; border-radius: 6px; }
+.g-menu hr { width: 100%; border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+.g-check { width: 14px; text-align: center; color: var(--accent); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.g-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; position: relative; outline: none; background: var(--canvas); contain: strict; }
+.g-inner { position: relative; width: 100%; }
+.g-row { position: absolute; display: grid; }
+.g-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); }
+
+.g-cell { position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: var(--radius-s); overflow: hidden; cursor: default;
+  background: var(--palette); border: 1px solid var(--sep); }
+.g-cell:hover { border-color: var(--border); }
+.g-thumb { position: relative; flex: 1; min-height: 0; background: var(--sep); }
+.g-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+.g-name { flex: none; height: 22px; line-height: 22px; padding: 0 6px; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-meta { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 6px; font-size: 10px; color: #fff; background: var(--hud-bg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  opacity: 0; transition: opacity var(--dur) var(--ease); pointer-events: none; }
+.g-cell:hover .g-meta, .g-cell.is-selected .g-meta { opacity: 1; }
+.g-badge { position: absolute; top: 5px; right: 5px; width: 9px; height: 9px; border-radius: 50%; background: #f0326e; box-shadow: 0 0 0 2px rgba(0,0,0,.45); }
+
+.g-cell.is-current { border-color: var(--accent); }
+.g-cell.is-selected { outline: 2px solid var(--muted); outline-offset: -1px; }
+.g-scroll:focus-visible .g-cell.is-selected { outline: 3px solid var(--accent); outline-offset: -1px; }
+.g-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.g-cell.is-selected .g-name { color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .g-meta { transition: none; } }

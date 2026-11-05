@@ -1,0 +1,13 @@
+[package]
+name = "vw-ora"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "OpenRaster (.ora) reading, writing and compositing."
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+quick-xml = "0.42"
+thiserror = "2"
+zip = { version = "5", default-features = false, features = ["deflate"] }
