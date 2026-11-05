@@ -3,7 +3,20 @@
 //! Contract: `docs/p0-completion.md`, section "vw-db". Independent of Tauri and of the image engine:
 //! recovery images are handed in as RGBA pixels by the caller.
 
-use std::path::Path;
+mod db;
+mod proc;
+mod recovery;
+
+pub use db::{Db, Favorite, MAX_RECENTS, RecentEntry, RecentRow, RecoveryRow};
+pub use proc::process_alive;
+pub use recovery::{
+    MANIFEST_VERSION, Manifest, ManifestItem, RecoveryStore, StoredImage, image_file_name, now_ms,
+};
+
+/// A forked child briefly shares open file descriptors (and their flocks) with this process: tests that spawn
+/// processes and tests that check owner locks must not overlap.
+#[cfg(test)]
+pub(crate) static SPAWN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Database and recovery errors.
 #[derive(Debug, thiserror::Error)]
@@ -17,19 +30,4 @@ pub enum DbError {
     /// Corrupt or unexpected data.
     #[error("invalid data: {0}")]
     Invalid(String),
-}
-
-/// Handle to the application database (`workspace.db` in the app data directory).
-pub struct Db {
-    _conn: std::sync::Mutex<rusqlite::Connection>,
-}
-
-impl Db {
-    /// Opens (creating and migrating) the database at `path`.
-    pub fn open(path: &Path) -> Result<Self, DbError> {
-        let conn = rusqlite::Connection::open(path)?;
-        Ok(Self {
-            _conn: std::sync::Mutex::new(conn),
-        })
-    }
 }
