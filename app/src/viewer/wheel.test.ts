@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { displayedRotation, isMouseWheel, notchZoomFactor, pinchWheelFactor, snapQuarterTurns, wheelAction } from './wheel';
+
+const px = (deltaY: number, extra: Partial<{ deltaX: number; wheelDeltaY: number; deltaMode: number }> = {}) => ({ deltaMode: 0, deltaX: 0, deltaY, ...extra });
+
+describe('mouse wheel detection', () => {
+  it('line and page deltas are a mouse', () => {
+    expect(isMouseWheel(px(3, { deltaMode: 1 }))).toBe(true);
+    expect(isMouseWheel(px(1, { deltaMode: 2 }))).toBe(true);
+  });
+  it('whole-number deltas of 50+ px with no horizontal component are a mouse', () => {
+    expect(isMouseWheel(px(100))).toBe(true);
+    expect(isMouseWheel(px(-53))).toBe(true);
+    expect(isMouseWheel(px(100, { deltaX: 4 }))).toBe(false);
+    expect(isMouseWheel(px(49))).toBe(false);
+  });
+  it('wheelDeltaY in multiples of 120 is a mouse', () => {
+    expect(isMouseWheel(px(7, { wheelDeltaY: -240 }))).toBe(true);
+    expect(isMouseWheel(px(7, { wheelDeltaY: -21 }))).toBe(false);
+  });
+  it('small or fractional pixel deltas are a trackpad', () => {
+    expect(isMouseWheel(px(3.5))).toBe(false);
+    expect(isMouseWheel(px(12, { deltaX: 6 }))).toBe(false);
+    expect(isMouseWheel(px(80.25))).toBe(false);
+  });
+  it('the wheel mode overrides the detection', () => {
+    expect(wheelAction(px(3.5), 'auto')).toBe('pan');
+    expect(wheelAction(px(100), 'auto')).toBe('zoom');
+    expect(wheelAction(px(3.5), 'zoom')).toBe('zoom');
+    expect(wheelAction(px(100), 'pan')).toBe('pan');
+  });
+});
+
+describe('zoom factors', () => {
+  it('one notch zooms by 1.2, scrolling up zooms in', () => {
+    expect(notchZoomFactor(px(100))).toBeCloseTo(1 / 1.2);
+    expect(notchZoomFactor(px(-100))).toBeCloseTo(1.2);
+    expect(notchZoomFactor(px(-3, { deltaMode: 1 }))).toBeCloseTo(1.2);
+  });
+  it('a burst is capped at three notches', () => {
+    expect(notchZoomFactor(px(-5000))).toBeCloseTo(1.2 ** 3);
+  });
+  it('pinch via ctrl+wheel zooms in on negative deltas and is clamped', () => {
+    expect(pinchWheelFactor(px(-10))).toBeGreaterThan(1);
+    expect(pinchWheelFactor(px(1000))).toBeCloseTo(Math.exp(-0.6));
+  });
+});
+
+describe('view rotation gesture', () => {
+  it('has a +-10 degree dead zone and continues smoothly past it', () => {
+    expect(displayedRotation(8)).toBe(0); expect(displayedRotation(-10)).toBe(0);
+    expect(displayedRotation(25)).toBe(15); expect(displayedRotation(-25)).toBe(-15);
+  });
+  it('snaps to the nearest clockwise quarter turn on release', () => {
+    expect(snapQuarterTurns(9)).toBe(0);
+    expect(snapQuarterTurns(30)).toBe(0);
+    expect(snapQuarterTurns(50)).toBe(1);
+    expect(snapQuarterTurns(-50)).toBe(3);
+    expect(snapQuarterTurns(170)).toBe(2);
+    expect(snapQuarterTurns(-200)).toBe(2);
+    expect(snapQuarterTurns(-100)).toBe(3);
+  });
+});

@@ -23,6 +23,7 @@ arboard = "3"
 vw-engine = { path = "../../crates/vw-engine" }
 vw-annotate = { path = "../../crates/vw-annotate" }
 vw-folder = { path = "../../crates/vw-folder" }
+vw-edit = { path = "../../crates/vw-edit" }
 
 [dev-dependencies]
 tempfile = "3"

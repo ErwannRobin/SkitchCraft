@@ -1,0 +1,162 @@
+// Selection frames, transform handles and the geometry of dragging them (pure; no React).
+import type { Annotation, Point, Rect } from '../lib/types';
+import {
+  annotationBounds, arrowPoint, bodyBox, boundsOfPoints, handlePoint, hasRectBounds, isRotatable, pivotOf, rectCentre, rectsIntersect, resizeRect, rotatePoint,
+  rotationOf, type HandleId, type Measure,
+} from './geometry';
+import { rotateAnnotation, scaleAnnotation } from './transform';
+
+/** A rectangle drawn in its own frame: `box` rotated by `rotation` degrees around `pivot`. */
+export interface Frame { box: Rect; pivot: Point; rotation: number }
+
+export type HandleKind =
+  | { k: 'resize'; h: HandleId }
+  | { k: 'scale'; h: 'nw' | 'ne' | 'se' | 'sw' }
+  | { k: 'rotate' }
+  | { k: 'end'; which: 'start' | 'end' }
+  | { k: 'bend' };
+export interface HandleDef { kind: HandleKind; at: Point; cursor: string; round: boolean }
+
+/** Distance of the rotate handle above the top edge, in screen px. */
+export const ROTATE_OFFSET = 24;
+/** Hit tolerance around a handle, in screen px. */
+export const HANDLE_TOLERANCE = 6;
+export const SQUARE_HANDLE = 8;
+export const ROUND_HANDLE = 10;
+
+
+export const framePoint = (f: Frame, local: Point): Point => rotatePoint(local, f.pivot, f.rotation);
+export const frameCentre = (f: Frame): Point => framePoint(f, rectCentre(f.box));
+
+/** The frame handles attach to; null for no selection and for a single arrow (which has point handles instead). */
+export function selectionFrame(sel: Annotation[], measure: Measure): Frame | null {
+  if (sel.length === 0) return null;
+  if (sel.length === 1) {
+    const a = sel[0];
+    if (a.kind === 'arrow') return null;
+    if (hasRectBounds(a)) return { box: a.bounds, pivot: rectCentre(a.bounds), rotation: rotationOf(a) };
+    const box = bodyBox(a, measure);
+    return { box, pivot: isRotatable(a) ? pivotOf(a) ?? rectCentre(box) : rectCentre(box), rotation: rotationOf(a) };
+  }
+  const box = boundsOfPoints(sel.flatMap((a) => { const b = annotationBounds(a, measure); return [{ x: b.x, y: b.y }, { x: b.x + b.width, y: b.y + b.height }]; }));
+  return { box, pivot: rectCentre(box), rotation: 0 };
+}
+
+/** Centre the selection rotates and scales around. */
+export function selectionCentre(sel: Annotation[], measure: Measure): Point {
+  const f = selectionFrame(sel, measure);
+  if (f) return frameCentre(f);
+  return sel.length ? rectCentre(annotationBounds(sel[0], measure)) : { x: 0, y: 0 };
+}
+
+const DIRS: Record<HandleId, [number, number]> = { nw: [-1, -1], n: [0, -1], ne: [1, -1], e: [1, 0], se: [1, 1], s: [0, 1], sw: [-1, 1], w: [-1, 0] };
+const CURSORS = ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'];
+/** Resize cursor for a handle direction in a frame rotated by `rotation`. */
+export function resizeCursor(h: HandleId, rotation: number): string {
+  const [dx, dy] = DIRS[h];
+  const ang = (Math.atan2(dy, dx) * 180) / Math.PI + rotation;
+  return CURSORS[((Math.round((((ang % 180) + 180) % 180) / 45)) % 4)];
+}
+
+/** All handles of a selection at the given zoom (`scale` = screen px per document px). */
+export function selectionHandles(sel: Annotation[], scale: number, measure: Measure): HandleDef[] {
+  if (sel.length === 0) return [];
+  if (sel.length === 1 && sel[0].kind === 'arrow') {
+    const a = sel[0];
+    return [
+      { kind: { k: 'end', which: 'start' }, at: a.start, cursor: 'move', round: true },
+      { kind: { k: 'end', which: 'end' }, at: a.end, cursor: 'move', round: true },
+      { kind: { k: 'bend' }, at: arrowPoint(a.start, a.end, a.via, 0.5), cursor: 'grab', round: true },
+    ];
+  }
+  const f = selectionFrame(sel, measure);
+  if (!f) return [];
+  const out: HandleDef[] = [];
+  const boxed = sel.length === 1 && hasRectBounds(sel[0]);
+  if (boxed) {
+    for (const h of Object.keys(DIRS) as HandleId[]) out.push({ kind: { k: 'resize', h }, at: framePoint(f, handlePoint(f.box, h)), cursor: resizeCursor(h, f.rotation), round: false });
+  } else {
+    for (const h of ['nw', 'ne', 'se', 'sw'] as const) out.push({ kind: { k: 'scale', h }, at: framePoint(f, handlePoint(f.box, h)), cursor: resizeCursor(h, f.rotation), round: false });
+  }
+  if (!(sel.length === 1 && sel[0].kind === 'redaction')) {
+    out.push({ kind: { k: 'rotate' }, at: framePoint(f, { x: f.box.x + f.box.width / 2, y: f.box.y - ROTATE_OFFSET / scale }), cursor: 'grab', round: true });
+  }
+  return out;
+}
+
+/** Nearest handle within its size + tolerance of p (document px). */
+export function hitSelectionHandle(handles: HandleDef[], p: Point, scale: number): HandleDef | null {
+  let best: HandleDef | null = null, bestD = Infinity;
+  for (const h of handles) {
+    const d = Math.hypot(h.at.x - p.x, h.at.y - p.y), reach = ((h.round ? ROUND_HANDLE : SQUARE_HANDLE) / 2 + HANDLE_TOLERANCE) / scale;
+    if (d <= reach && d < bestD) { best = h; bestD = d; }
+  }
+  return best;
+}
+
+/** Annotations whose axis-aligned bounds intersect the marquee. */
+export function marqueeIds(list: Annotation[], marquee: Rect, measure: Measure): string[] {
+  return list.filter((a) => rectsIntersect(annotationBounds(a, measure), marquee)).map((a) => a.id);
+}
+
+/** Moves one end of an arrow, keeping the bend at the same place relative to the chord. */
+export function moveArrowEnd(a: Extract<Annotation, { kind: 'arrow' }>, which: 'start' | 'end', p: Point): Annotation {
+  const { start, end, via } = a;
+  const moved = { ...a, [which]: p };
+  if (!via) return moved;
+  const ux = end.x - start.x, uy = end.y - start.y, l2 = ux * ux + uy * uy;
+  if (l2 < 1e-12) return moved;
+  const vx = via.x - start.x, vy = via.y - start.y;
+  const al = (vx * ux + vy * uy) / l2, be = (vx * -uy + vy * ux) / l2;
+  const s = which === 'start' ? p : start, e = which === 'end' ? p : end;
+  const nx = e.x - s.x, ny = e.y - s.y;
+  return { ...moved, via: { x: s.x + al * nx + be * -ny, y: s.y + al * ny + be * nx } };
+}
+
+const snap15 = (d: number) => Math.round(d / 15) * 15;
+const angleOf = (c: Point, p: Point) => (Math.atan2(p.y - c.y, p.x - c.x) * 180) / Math.PI;
+const OPPOSITE: Record<HandleId, HandleId> = { nw: 'se', n: 's', ne: 'sw', e: 'w', se: 'nw', s: 'n', sw: 'ne', w: 'e' };
+
+/** What a handle drag needs besides the pointer: the state when the drag began. */
+export interface HandleDrag { base: Annotation[]; ids: ReadonlySet<string>; frame: Frame | null; centre: Point; start: Point; shift: boolean }
+
+function resizeBox(a: Annotation, d: HandleDrag, h: HandleId, p: Point): Annotation {
+  const f = d.frame;
+  if (!f || !hasRectBounds(a)) return a;
+  let local = rotatePoint(p, f.pivot, -f.rotation);
+  if (d.shift && h.length === 2 && f.box.width > 0 && f.box.height > 0) {
+    const o = handlePoint(f.box, OPPOSITE[h]);
+    let dx = local.x - o.x, dy = local.y - o.y;
+    if (Math.abs(dx) / f.box.width >= Math.abs(dy) / f.box.height) dy = (dy < 0 ? -1 : 1) * Math.abs(dx) * (f.box.height / f.box.width);
+    else dx = (dx < 0 ? -1 : 1) * Math.abs(dy) * (f.box.width / f.box.height);
+    local = { x: o.x + dx, y: o.y + dy };
+  }
+  const nb = resizeRect(f.box, h, local);
+  const c = rotatePoint(rectCentre(nb), f.pivot, f.rotation);
+  return { ...a, bounds: { x: c.x - nb.width / 2, y: c.y - nb.height / 2, width: nb.width, height: nb.height } };
+}
+
+/** The annotation list after dragging `kind` to p, computed from the drag's base list (no drift). */
+export function applyHandleDrag(kind: HandleKind, d: HandleDrag, p: Point): Annotation[] {
+  const sel = (fn: (a: Annotation) => Annotation) => d.base.map((a) => (d.ids.has(a.id) ? fn(a) : a));
+  switch (kind.k) {
+    case 'resize': return sel((a) => resizeBox(a, d, kind.h, p));
+    case 'scale': {
+      const r0 = Math.hypot(d.start.x - d.centre.x, d.start.y - d.centre.y);
+      if (r0 < 1e-9) return d.base;
+      const k = Math.min(Math.max(Math.hypot(p.x - d.centre.x, p.y - d.centre.y) / r0, 0.02), 50);
+      return sel((a) => scaleAnnotation(a, k, d.centre));
+    }
+    case 'rotate': {
+      let delta = angleOf(d.centre, p) - angleOf(d.centre, d.start);
+      if (d.shift) {
+        const only = d.base.filter((a) => d.ids.has(a.id));
+        const r0 = only.length === 1 ? rotationOf(only[0]) : 0;
+        delta = snap15(r0 + delta) - r0;
+      }
+      return sel((a) => rotateAnnotation(a, delta, d.centre));
+    }
+    case 'end': return sel((a) => (a.kind === 'arrow' ? moveArrowEnd(a, kind.which, p) : a));
+    case 'bend': return sel((a) => (a.kind === 'arrow' ? { ...a, via: p } : a));
+  }
+}

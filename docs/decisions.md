@@ -85,3 +85,20 @@ No proprietary project format. The exact boundary is in [openraster-compatibilit
 
 - Crates are split per module (`vw-engine`, `vw-annotate`, `vw-folder`, `vw-bench`) and are independent of Tauri. `vw-app` (Tauri) wires them together.
 - `vw` ("visual workspace") is an internal codename until the product name is chosen. Bundle identifier `dev.visualworkspace.prototype` is a placeholder.
+
+## D11 — Advanced image commands run on-device; ML models are a later decision
+
+The product owner asked for advanced commands in the top bar (remove background, upscale, replace, crop, extend, straighten, red-eye). The PRD lists "AI image generation or editing" as out of the first release and keeps cloud features out, so this prototype ships them **on-device only**, with honest labels:
+
+- **Remove background:** Apple Vision foreground mask on macOS 14+ (built into the OS, no download). Elsewhere, an edge flood fill that works on plain backgrounds; the UI names the method used.
+- **Upscale:** Lanczos3 plus a mild unsharp mask. Not an ML model.
+- **Extend:** content-aware fill (PatchMatch) from the image's own pixels. Not generative.
+- **Straighten, red-eye, rotate, flip, crop, replace:** classic image processing.
+- **Open question:** true ML upscaling and generative extension need a runtime (for example ONNX Runtime with Core ML / DirectML) plus models whose licences allow commercial use (for example Real-ESRGAN, BSD-3; LaMa, Apache-2.0), downloaded on demand. The alternative is a cloud API, which conflicts with D9 and the PRD. Choosing between them is a product decision.
+
+## D12 — Image edits produce derived documents; rotation is an edit
+
+- Every destructive edit returns a new document (`edit_image`), backed by a lossless temp file so the memory budget (D5) still holds: the LRU can evict it and re-open the file.
+- The UI keeps image edits in the same undo history as annotations. Each step records the image it shows, and annotations are mapped through the edit's point transform (affine, or a homography for perspective).
+- The trackpad rotation gesture rotates the view live and, on release, snaps to the nearest quarter turn and applies a `rotate` edit (as in Preview). Free-angle straightening uses the straighten tool.
+- Derived documents that no undo step references any more are closed, which deletes their temp files.

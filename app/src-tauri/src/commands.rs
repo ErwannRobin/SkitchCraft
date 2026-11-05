@@ -1,11 +1,12 @@
 //! Tauri commands (contract: docs/phase0/prototype-architecture.md).
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 use vw_annotate::{Annotation, Rect};
 use vw_engine::{ImageSummary, Raster};
 use vw_folder::{FolderEntry, SortKey};
@@ -165,21 +166,8 @@ fn render_pipeline(
     annotations: &[Annotation],
     crop: Option<&Rect>,
 ) -> Result<Rendered, CmdError> {
-    let img = state
-        .store
-        .get(doc_id)
-        .ok_or_else(|| CmdError::new("not_found", "image is not open"))?;
-    let base = img
-        .pyramid
-        .level(0)
-        .ok_or_else(|| CmdError::new("io", "image has no level 0"))?;
-
+    let mut raster = state.store.full_image(doc_id)?;
     let t = Instant::now();
-    let mut raster = Raster {
-        width: base.width,
-        height: base.height,
-        pixels: base.pixels.clone(),
-    };
     let report = vw_annotate::render(
         raster.width,
         raster.height,
@@ -325,6 +313,153 @@ pub fn take_initial_paths(state: Shared<'_>) -> Vec<String> {
             .lock()
             .unwrap_or_else(|e| e.into_inner()),
     )
+}
+
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(50);
+
+/// Marks an edit as running and owns its cancel flag; cleared on drop.
+struct EditGuard<'a> {
+    state: &'a AppState,
+    cancel: Arc<AtomicBool>,
+}
+
+impl<'a> EditGuard<'a> {
+    fn acquire(state: &'a AppState) -> Result<Self, CmdError> {
+        let mut slot = state.edit.lock().unwrap_or_else(|e| e.into_inner());
+        if slot.is_some() {
+            return Err(CmdError::new("busy", "another edit is still running"));
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        *slot = Some(cancel.clone());
+        Ok(Self { state, cancel })
+    }
+}
+
+impl Drop for EditGuard<'_> {
+    fn drop(&mut self) {
+        *self.state.edit.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditResult {
+    pub summary: ImageSummary,
+    pub notes: Vec<String>,
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct EditProgress<'a> {
+    fraction: f32,
+    stage: &'a str,
+}
+
+fn to_rgba(raster: Raster) -> Result<vw_edit::RgbaImage, CmdError> {
+    vw_edit::RgbaImage::from_raw(raster.width, raster.height, raster.pixels)
+        .ok_or_else(|| CmdError::new("io", "image buffer has inconsistent size"))
+}
+
+fn edit_impl(
+    state: &AppState,
+    app: &AppHandle,
+    doc_id: u64,
+    op: &vw_edit::EditOp,
+) -> Result<EditResult, CmdError> {
+    let _guard = EditGuard::acquire(state)?;
+    let source = state
+        .store
+        .get(doc_id)
+        .ok_or_else(|| CmdError::new("not_found", "image is not open"))?;
+    let display_name = source.summary(true).file_name;
+    let input = to_rgba(state.store.full_image(doc_id)?)?;
+
+    let last_emit = Mutex::new(None::<Instant>);
+    let report = |fraction: f32, stage: &str| {
+        let mut last = last_emit.lock().unwrap_or_else(|e| e.into_inner());
+        let due = last.is_none_or(|t| t.elapsed() >= PROGRESS_INTERVAL);
+        if due {
+            *last = Some(Instant::now());
+            let _ = app.emit_to("main", "edit-progress", EditProgress { fraction, stage });
+        }
+    };
+    let progress = vw_edit::Progress {
+        report: &report,
+        cancel: &_guard.cancel,
+    };
+    let out = vw_edit::apply(&input, op, state.max_pixels, &progress)?;
+    let (width, height) = out.image.dimensions();
+    let summary = state.store.insert_derived(
+        Raster {
+            width,
+            height,
+            pixels: out.image.into_raw(),
+        },
+        &display_name,
+    )?;
+    Ok(EditResult {
+        summary,
+        notes: out.notes,
+    })
+}
+
+#[tauri::command]
+pub async fn edit_image(
+    app: AppHandle,
+    state: Shared<'_>,
+    doc_id: u64,
+    op: vw_edit::EditOp,
+) -> Result<EditResult, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || edit_impl(&state, &app, doc_id, &op)).await
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentQuad {
+    pub quad: Option<vw_edit::Quad>,
+    pub confidence: f32,
+}
+
+#[tauri::command]
+pub async fn detect_document(state: Shared<'_>, doc_id: u64) -> Result<DocumentQuad, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || {
+        let img = to_rgba(state.store.full_image(doc_id)?)?;
+        Ok(match vw_edit::detect_document(&img) {
+            Some((quad, confidence)) => DocumentQuad {
+                quad: Some(quad),
+                confidence,
+            },
+            None => DocumentQuad {
+                quad: None,
+                confidence: 0.0,
+            },
+        })
+    })
+    .await
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditCapabilities {
+    pub remove_background: Vec<vw_edit::RemoveBackgroundMethod>,
+    pub max_pixels: u64,
+}
+
+#[tauri::command]
+pub fn edit_capabilities(state: Shared<'_>) -> EditCapabilities {
+    EditCapabilities {
+        remove_background: vw_edit::background_methods(),
+        max_pixels: state.max_pixels,
+    }
+}
+
+#[tauri::command]
+pub fn cancel_edit(state: Shared<'_>) {
+    let running = state.edit.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(flag) = running.as_ref() {
+        flag.store(true, Ordering::SeqCst);
+    }
 }
 
 #[cfg(test)]
@@ -473,5 +608,18 @@ mod tests {
         assert!(l2.listing_id > l.listing_id);
         let err = list_folder_impl(&state, "/definitely/not/here", SortKey::Name).unwrap_err();
         assert_eq!(err.code, "not_found");
+    }
+
+    #[test]
+    fn only_one_edit_at_a_time_and_cancel_is_per_edit() {
+        let state = AppState::new(1 << 20);
+        let first = EditGuard::acquire(&state).unwrap();
+        assert_eq!(EditGuard::acquire(&state).err().unwrap().code, "busy");
+        let first_flag = first.cancel.clone();
+        drop(first);
+        let second = EditGuard::acquire(&state).unwrap();
+        // A cancel aimed at the first edit (stale flag) never reaches the second.
+        first_flag.store(true, Ordering::SeqCst);
+        assert!(!second.cancel.load(Ordering::SeqCst));
     }
 }

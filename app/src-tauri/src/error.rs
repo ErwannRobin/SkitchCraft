@@ -6,7 +6,7 @@ use vw_engine::EngineError;
 /// Error returned to the UI when a command fails.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct CmdError {
-    /// Machine-readable code: `not_found | unsupported | too_large | decode_failed | io | invalid | redaction_failed`.
+    /// Machine-readable code: `not_found | unsupported | too_large | decode_failed | io | invalid | redaction_failed | cancelled | busy | unavailable`.
     pub code: &'static str,
     /// Human-readable message.
     pub message: String,
@@ -21,6 +21,25 @@ impl CmdError {
     }
     pub fn invalid(message: impl Into<String>) -> Self {
         Self::new("invalid", message)
+    }
+}
+
+impl From<vw_edit::EditError> for CmdError {
+    fn from(e: vw_edit::EditError) -> Self {
+        use vw_edit::EditError;
+        let message = match &e {
+            // Keep the framework's own text without the "edit failed:" prefix.
+            EditError::Failed(m) => m.clone(),
+            other => other.to_string(),
+        };
+        let code = match e {
+            EditError::Invalid(_) => "invalid",
+            EditError::TooLarge { .. } => "too_large",
+            EditError::Cancelled => "cancelled",
+            EditError::Unavailable(_) => "unavailable",
+            EditError::Failed(_) => "io",
+        };
+        Self::new(code, message)
     }
 }
 
@@ -79,6 +98,26 @@ mod tests {
             "too_large"
         );
         assert_eq!(code(EngineError::Encode("x".into())), "io");
+    }
+
+    #[test]
+    fn maps_edit_errors() {
+        use vw_edit::EditError;
+        let map = |e: EditError| CmdError::from(e);
+        assert_eq!(map(EditError::Invalid("x".into())).code, "invalid");
+        assert_eq!(map(EditError::Cancelled).code, "cancelled");
+        assert_eq!(map(EditError::Unavailable("x".into())).code, "unavailable");
+        let big = EditError::TooLarge {
+            width: 1,
+            height: 1,
+            max_pixels: 0,
+        };
+        assert_eq!(map(big).code, "too_large");
+        let failed = map(EditError::Failed("No foreground subject found".into()));
+        assert_eq!(
+            (failed.code, failed.message.as_str()),
+            ("io", "No foreground subject found")
+        );
     }
 
     #[test]

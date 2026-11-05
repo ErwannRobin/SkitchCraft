@@ -1,0 +1,291 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { editPointMap } from '../annotate/transform';
+import type { AnnotatorApi, PointMap } from '../annotate/toolState';
+import { errorMessage, type Backend } from '../lib/backend';
+import type { EditCapabilities, EditOp, EditProgress, ImageSummary, Point, Quad, RedEye } from '../lib/types';
+import type { CanvasCtx } from '../viewer/ImageCanvas';
+import type { Size, View } from '../viewer/viewport';
+import { commandDisabledReason, type ImageCommand } from './commands';
+import {
+  clampMargins, clampPoint, extendPreset, extendProblem, insetQuad, isConvexQuad, type ExtendPreset, type Margins,
+} from './geometry';
+import { ExtendBar, RedEyeBar, StraightenBar } from './ModeBar';
+import { ExtendOverlay, RedEyeOverlay, StraightenOverlay } from './overlays';
+import { ProgressView } from './ProgressView';
+
+export { IMAGE_COMMANDS, type ImageCommand } from './commands';
+
+export type Notify = (kind: 'info' | 'error', title: string, detail?: string, action?: { label: string; run(): void }) => void;
+export type EditMode = 'extend' | 'straighten' | 'redEye';
+
+export interface ImageEditsOptions {
+  backend: Backend;
+  annotator: AnnotatorApi;
+  displayDoc: ImageSummary | null;
+  /** Every doc an edit or Replace creates; App closes it once unreferenced. */
+  onDocCreated(summary: ImageSummary): void;
+  notify: Notify;
+}
+
+export interface ImageEdits {
+  run(cmd: ImageCommand): void;
+  rotate(quarterTurns: 1 | 2 | 3): void;
+  mode: EditMode | null;
+  overlay(view: View, vp: Size, ctx: CanvasCtx): ReactNode;
+  modeBar: ReactNode;
+  progressView: ReactNode;
+  busy: boolean;
+  capabilities: EditCapabilities | null;
+  disabledReason(cmd: ImageCommand): string | null;
+  cancel(): void;
+}
+
+interface Job { label: string; cancellable: boolean }
+
+const ZERO_MARGINS: Margins = { left: 0, top: 0, right: 0, bottom: 0 };
+const DETECT_MIN_CONFIDENCE = 0.5;
+
+function opTitle(op: EditOp): { title: string; running: string } {
+  switch (op.op) {
+    case 'rotate': return { title: 'Image rotated', running: 'Rotating…' };
+    case 'flip': return { title: 'Image flipped', running: 'Flipping…' };
+    case 'crop': return { title: 'Image cropped', running: 'Cropping…' };
+    case 'extend': return { title: 'Canvas extended', running: 'Extending canvas…' };
+    case 'upscale': return { title: `Upscaled ${op.factor}×`, running: `Upscaling ${op.factor}×…` };
+    case 'perspective': return { title: 'Image straightened', running: 'Straightening…' };
+    case 'redEye': return { title: 'Red eyes fixed', running: 'Fixing red eyes…' };
+    case 'removeBackground': return { title: 'Background removed', running: 'Removing background…' };
+  }
+}
+
+const isTextField = (t: EventTarget | null) => t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement;
+
+/** True when the key press belongs to another modal surface (palette, menu, popover, text editor), not to our mode bar. */
+const foreignModal = (t: EventTarget | null) =>
+  t instanceof Element && t.closest('[role=dialog], [role=menu], [role=listbox], .text-input') !== null;
+
+export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
+  const { backend, displayDoc } = opts;
+  const latest = useRef(opts);
+  latest.current = opts;
+
+  const [capabilities, setCapabilities] = useState<EditCapabilities | null>(null);
+  const [job, setJob] = useState<Job | null>(null);
+  const [progress, setProgress] = useState<EditProgress | null>(null);
+  const busyRef = useRef(false);
+
+  const [mode, setMode] = useState<EditMode | null>(null);
+  const [margins, setMargins] = useState<Margins>(ZERO_MARGINS);
+  const [quad, setQuad] = useState<Quad | null>(null);
+  const [detecting, setDetecting] = useState(false);
+  const quadTouched = useRef(false);
+  const [eyes, setEyes] = useState<RedEye[]>([]);
+  const [selectedEye, setSelectedEye] = useState<number | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    backend.editCapabilities().then((c) => { if (live) setCapabilities(c); }, () => { /* commands stay disabled */ });
+    return () => { live = false; };
+  }, [backend]);
+
+  const docId = displayDoc?.docId ?? null;
+
+  const disabledReason = useCallback(
+    (cmd: ImageCommand) => commandDisabledReason(cmd, { doc: displayDoc, busy: job !== null, capabilities }),
+    [displayDoc, job, capabilities],
+  );
+
+  /** Runs one job with the busy gate held; `work` reports failures by throwing. */
+  const guarded = useCallback(async (label: string, cancellable: boolean, work: () => Promise<void>) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setProgress(null);
+    setJob({ label, cancellable });
+    try { await work(); } finally { busyRef.current = false; setJob(null); setProgress(null); }
+  }, []);
+
+  const reportFailure = useCallback((e: unknown, what: string) => {
+    const { code, message } = errorMessage(e);
+    if (code === 'cancelled') latest.current.notify('info', 'Edit cancelled');
+    else latest.current.notify('error', what, message);
+  }, []);
+
+  /** Bumped when the document changes or the hook unmounts: results of older jobs are discarded. */
+  const epoch = useRef(0);
+  useEffect(() => () => { epoch.current++; }, []);
+  useEffect(() => { epoch.current++; setMode(null); }, [docId]);
+
+  /** Shows `summary` as the new base image: annotations follow `map`, one undo step, toast with Undo. Discards a stale result. */
+  const commit = useCallback((source: ImageSummary, startEpoch: number, summary: ImageSummary, map: PointMap | null, title: string, detail?: string) => {
+    const { annotator: a, onDocCreated, notify } = latest.current;
+    if (epoch.current !== startEpoch || latest.current.displayDoc?.docId !== source.docId) {
+      void backend.closeImage(summary.docId).catch(() => undefined);
+      notify('info', 'Edit discarded: the image changed');
+      return;
+    }
+    a.applyImageEdit(summary, map);
+    onDocCreated(summary);
+    setMode(null);
+    notify('info', title, detail, {
+      label: 'Undo',
+      run: () => { if (!latest.current.annotator.undoImageEdit(summary.docId)) latest.current.notify('info', 'Nothing to undo: the image changed since'); },
+    });
+  }, [backend]);
+
+  const runEdit = useCallback((op: EditOp) => {
+    const doc = latest.current.displayDoc;
+    if (!doc) return;
+    const { title, running } = opTitle(op);
+    const startEpoch = epoch.current;
+    void guarded(running, true, async () => {
+      const unsubscribe = await backend.onEditProgress(setProgress);
+      try {
+        const result = await backend.editImage(doc.docId, op);
+        commit(doc, startEpoch, result.summary, editPointMap(op, doc, result.summary), title, result.notes.join(' · ') || undefined);
+      } catch (e) { reportFailure(e, 'Edit failed'); }
+      finally { unsubscribe(); }
+    });
+  }, [backend, commit, guarded, reportFailure]);
+
+  const replace = useCallback(() => {
+    const doc = latest.current.displayDoc;
+    if (!doc) return;
+    const startEpoch = epoch.current;
+    void guarded('Opening image…', false, async () => {
+      try {
+        const path = await backend.pickFile();
+        if (!path) return;
+        const next = await backend.openImage(path);
+        if (next.docId === doc.docId) { latest.current.notify('info', 'Already showing this image'); return; }
+        const s = Math.min(next.width / doc.width, next.height / doc.height);
+        const map: PointMap = (p: Point) => ({ x: p.x * s, y: p.y * s });
+        commit(doc, startEpoch, next, map, 'Image replaced', next.fileName);
+      } catch (e) { reportFailure(e, 'Replace failed'); }
+    });
+  }, [backend, commit, guarded, reportFailure]);
+
+  const detect = useCallback(async (manual: boolean) => {
+    const doc = latest.current.displayDoc;
+    if (!doc) return;
+    setDetecting(true);
+    try {
+      const r = await backend.detectDocument(doc.docId);
+      if (latest.current.displayDoc?.docId !== doc.docId) return;
+      if (r.quad && r.confidence >= DETECT_MIN_CONFIDENCE) {
+        if (manual || !quadTouched.current) { setQuad(r.quad); quadTouched.current = false; }
+      } else if (manual) latest.current.notify('info', 'No document found', 'Drag the corners into place by hand.');
+    } catch (e) {
+      if (manual) latest.current.notify('error', 'Detection failed', errorMessage(e).message);
+    } finally { setDetecting(false); }
+  }, [backend]);
+
+  const startMode = useCallback((m: EditMode) => {
+    const doc = latest.current.displayDoc;
+    if (!doc) return;
+    setMode(m);
+    if (m === 'extend') setMargins(ZERO_MARGINS);
+    if (m === 'redEye') { setEyes([]); setSelectedEye(null); }
+    if (m === 'straighten') {
+      quadTouched.current = false;
+      setQuad(insetQuad(doc));
+      void detect(false);
+    }
+  }, [detect]);
+
+  const rotate = useCallback((q: 1 | 2 | 3) => { runEdit({ op: 'rotate', quarterTurns: q }); }, [runEdit]);
+
+  const run = useCallback((cmd: ImageCommand) => {
+    if (commandDisabledReason(cmd, { doc: latest.current.displayDoc, busy: busyRef.current, capabilities }) !== null) return;
+    switch (cmd) {
+      case 'removeBackground': return runEdit({ op: 'removeBackground', method: 'auto' });
+      case 'upscale2': return runEdit({ op: 'upscale', factor: 2 });
+      case 'upscale4': return runEdit({ op: 'upscale', factor: 4 });
+      case 'replace': return replace();
+      case 'crop': setMode(null); return latest.current.annotator.setTool('crop');
+      case 'extend': return startMode('extend');
+      case 'straighten': return startMode('straighten');
+      case 'redEye': return startMode('redEye');
+      case 'rotateLeft': return rotate(3);
+      case 'rotateRight': return rotate(1);
+      case 'flipHorizontal': return runEdit({ op: 'flip', axis: 'horizontal' });
+      case 'flipVertical': return runEdit({ op: 'flip', axis: 'vertical' });
+    }
+  }, [capabilities, replace, rotate, runEdit, startMode]);
+
+  const cancelRunning = useCallback(() => { void backend.cancelEdit(); }, [backend]);
+  const cancel = useCallback(() => {
+    if (busyRef.current) cancelRunning(); else setMode(null);
+  }, [cancelRunning]);
+
+  // ---- mode actions
+  const extendMargins = useMemo(() => (displayDoc ? clampMargins(margins, displayDoc) : margins), [margins, displayDoc]);
+  const extendIssue = displayDoc ? extendProblem(extendMargins, displayDoc, capabilities?.maxPixels ?? null) : 'Open an image first';
+  const quadIssue = quad && !isConvexQuad(quad) ? 'The corners must form a convex shape' : null;
+
+  const apply = useCallback(() => {
+    if (mode === 'extend' && !extendIssue) runEdit({ op: 'extend', ...extendMargins });
+    else if (mode === 'straighten' && quad && !quadIssue) runEdit({ op: 'perspective', quad });
+    else if (mode === 'redEye' && eyes.length > 0) runEdit({ op: 'redEye', eyes });
+  }, [mode, extendIssue, extendMargins, quad, quadIssue, eyes, runEdit]);
+
+  const removeSelectedEye = useCallback(() => {
+    if (selectedEye === null) return;
+    setEyes((list) => list.filter((_, i) => i !== selectedEye));
+    setSelectedEye(null);
+  }, [selectedEye]);
+
+  const keyActions = useRef({ apply, removeSelectedEye, cancel, mode });
+  keyActions.current = { apply, removeSelectedEye, cancel, mode };
+  const active = mode !== null || job !== null;
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || foreignModal(e.target)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = keyActions.current;
+      const consume = () => { e.preventDefault(); e.stopPropagation(); };
+      if (e.key === 'Escape') { consume(); k.cancel(); return; }
+      if (busyRef.current) return;
+      if (e.key === 'Enter' && k.mode && !(e.target instanceof HTMLButtonElement)) { consume(); k.apply(); }
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && k.mode === 'redEye' && !isTextField(e.target)) { consume(); k.removeSelectedEye(); }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [active]);
+
+  const overlay = useCallback((view: View, vp: Size): ReactNode => {
+    if (!displayDoc || job) return null;
+    const g = { view, vp, image: displayDoc };
+    if (mode === 'extend') return <ExtendOverlay {...g} margins={extendMargins} />;
+    if (mode === 'straighten' && quad) {
+      return <StraightenOverlay {...g} quad={quad} onMove={(i, p) => {
+        quadTouched.current = true;
+        setQuad((q) => (q ? (q.map((c, j) => (j === i ? clampPoint(p, displayDoc) : c)) as Quad) : q));
+      }} />;
+    }
+    if (mode === 'redEye') {
+      return <RedEyeOverlay {...g} eyes={eyes} selected={selectedEye}
+        onAdd={(eye) => { setEyes((l) => [...l, eye]); setSelectedEye(eyes.length); }} onSelect={setSelectedEye} />;
+    }
+    return null;
+  }, [displayDoc, job, mode, extendMargins, quad, eyes, selectedEye]);
+
+  let modeBar: ReactNode = null;
+  if (displayDoc && !job) {
+    const common = { onApply: apply, onCancel: cancel };
+    if (mode === 'extend') {
+      modeBar = <ExtendBar {...common} applyDisabled={extendIssue} image={displayDoc} margins={extendMargins} problem={extendIssue}
+        onPreset={(p: ExtendPreset) => setMargins(extendPreset(p, displayDoc))}
+        onChange={(side, v) => setMargins((m) => ({ ...m, [side]: Number.isFinite(v) ? v : 0 }))} />;
+    } else if (mode === 'straighten') {
+      modeBar = <StraightenBar {...common} applyDisabled={quad ? null : 'Waiting for the corners'} detecting={detecting} problem={quadIssue} onDetect={() => void detect(true)} />;
+    } else if (mode === 'redEye') {
+      modeBar = <RedEyeBar {...common} applyDisabled={eyes.length === 0 ? 'Draw at least one circle' : null} count={eyes.length}
+        canRemove={selectedEye !== null} onRemove={removeSelectedEye} />;
+    }
+  }
+
+  const progressView = job ? <ProgressView label={job.label} progress={progress} onCancel={job.cancellable ? cancelRunning : null} /> : null;
+
+  return { run, rotate, mode, overlay, modeBar, progressView, busy: job !== null, capabilities, disabledReason, cancel };
+}

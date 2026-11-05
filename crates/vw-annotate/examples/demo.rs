@@ -2,6 +2,8 @@
 
 use vw_annotate::*;
 
+const WHITE: Color = Color::WHITE;
+
 const W: u32 = 1600;
 const H: u32 = 1000;
 
@@ -49,6 +51,7 @@ fn main() {
             points: vec![p(130.0, 470.0), p(420.0, 466.0), p(700.0, 472.0)],
             stroke: st(c(255, 235, 0, 110), 38.0),
             highlighter: true,
+            outline: WHITE,
         },
         Annotation::Redaction {
             id: "px".into(),
@@ -66,18 +69,29 @@ fn main() {
             stroke: Some(st(pink, 7.0)),
             fill: None,
             corner_radius: 28.0,
+            rotation: 0.0,
+            outline: Color {
+                r: 0,
+                g: 0,
+                b: 0,
+                a: 255,
+            },
         },
         Annotation::Arrow {
             id: "a1".into(),
-            start: p(620.0, 760.0),
-            end: p(150.0, 600.0),
-            stroke: st(pink, 14.0),
+            start: p(1250.0, 650.0),
+            end: p(950.0, 760.0),
+            stroke: st(pink, 19.0),
+            via: None,
+            outline: WHITE,
         },
         Annotation::Arrow {
             id: "a2".into(),
             start: p(300.0, 640.0),
             end: p(840.0, 910.0),
-            stroke: st(pink, 14.0),
+            stroke: st(pink, 19.0),
+            via: Some(p(520.0, 900.0)),
+            outline: WHITE,
         },
         Annotation::Text {
             id: "t1".into(),
@@ -86,6 +100,8 @@ fn main() {
             color: pink,
             size: 52.0,
             background: None,
+            rotation: 0.0,
+            outline: WHITE,
         },
         Annotation::Text {
             id: "t2".into(),
@@ -94,6 +110,16 @@ fn main() {
             color: pink,
             size: 46.0,
             background: None,
+            rotation: -6.0,
+            outline: WHITE,
+        },
+        Annotation::Emoji {
+            id: "e1".into(),
+            center: p(1400.0, 200.0),
+            size: 150.0,
+            glyph: "1f600".into(),
+            rotation: 12.0,
+            outline: WHITE,
         },
         Annotation::Stamp {
             id: "s1".into(),
@@ -102,6 +128,8 @@ fn main() {
             color: green,
             radius: 40.0,
             label: Some("Approved".into()),
+            rotation: 0.0,
+            outline: WHITE,
         },
         Annotation::Stamp {
             id: "s2".into(),
@@ -110,6 +138,8 @@ fn main() {
             color: pink,
             radius: 40.0,
             label: None,
+            rotation: 0.0,
+            outline: WHITE,
         },
         Annotation::Marker {
             id: "m".into(),
@@ -117,6 +147,8 @@ fn main() {
             number: 3,
             color: pink,
             radius: 30.0,
+            rotation: 0.0,
+            outline: WHITE,
         },
         Annotation::Stamp {
             id: "s3".into(),
@@ -125,12 +157,16 @@ fn main() {
             color: c(255, 160, 20, 255),
             radius: 30.0,
             label: None,
+            rotation: 0.0,
+            outline: WHITE,
         },
         Annotation::Ellipse {
             id: "e".into(),
             bounds: r(1300.0, 100.0, 180.0, 110.0),
             stroke: Some(st(c(60, 140, 255, 255), 6.0)),
             fill: None,
+            rotation: 0.0,
+            outline: WHITE,
         },
     ];
     let fonts = FontSet::system();
