@@ -1,4 +1,4 @@
-use crate::decode::{DecodeOptions, DecodeTimings, SourceInfo, decode_file};
+use crate::decode::{DecodeOptions, DecodeTimings, Raster, SourceInfo, decode_file};
 use crate::error::EngineError;
 use crate::pyramid::{LevelInfo, Pyramid, TILE_SIZE};
 use serde::Serialize;
@@ -40,6 +40,8 @@ pub struct OpenImage {
     pub pyramid: Pyramid,
     /// Timings.
     pub timings: OpenTimings,
+    /// Display name of a derived image (the file name shown instead of the temp file's).
+    pub display_name: Option<String>,
 }
 
 /// Timings part of [`ImageSummary`].
@@ -96,6 +98,8 @@ pub struct ImageSummary {
     pub memory_bytes: u64,
     /// Served from the store without decoding.
     pub from_cache: bool,
+    /// The result of an image edit (backed by a temp file), not an opened file.
+    pub derived: bool,
 }
 
 impl OpenImage {
@@ -106,11 +110,12 @@ impl OpenImage {
         ImageSummary {
             doc_id: self.id,
             path: self.path.to_string_lossy().into_owned(),
-            file_name: self
-                .path
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default(),
+            file_name: self.display_name.clone().unwrap_or_else(|| {
+                self.path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            }),
             format: self.info.format.clone(),
             file_size: self.info.file_size,
             width,
@@ -131,6 +136,7 @@ impl OpenImage {
             },
             memory_bytes: self.pyramid.memory_bytes(),
             from_cache,
+            derived: self.display_name.is_some(),
         }
     }
 }
@@ -187,6 +193,23 @@ struct Inner {
     tick: u64,
     active: Option<DocId>,
     resident: u64,
+    /// Derived documents: the lossless temp file they reload from after eviction.
+    derived: HashMap<DocId, DerivedMeta>,
+    /// Derived documents being reloaded (single-flight).
+    reloading: HashMap<DocId, Arc<LoadCell>>,
+}
+
+struct DerivedMeta {
+    path: PathBuf,
+    display_name: String,
+}
+
+/// Guards creation and removal of the per-process temp directory.
+static DIR_LOCK: Mutex<()> = Mutex::new(());
+static DERIVED_SEQ: AtomicU64 = AtomicU64::new(0);
+
+fn derived_dir() -> PathBuf {
+    std::env::temp_dir().join(format!("vw-{}", std::process::id()))
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -234,19 +257,194 @@ impl ImageStore {
     }
 
     /// Look up an open image by id, marking it recently used.
+    /// A derived document that was evicted is reloaded from its temp file.
     pub fn get(&self, id: DocId) -> Option<Arc<OpenImage>> {
+        loop {
+            let (meta, cell) = {
+                let mut g = lock(&self.inner);
+                let inner = &mut *g;
+                if let Some(key) = inner.by_id.get(&id) {
+                    inner.tick += 1;
+                    let tick = inner.tick;
+                    let Some(Slot::Ready { img, last_used }) = inner.slots.get_mut(key) else {
+                        return None;
+                    };
+                    *last_used = tick;
+                    let img = img.clone();
+                    if inner.derived.contains_key(&id) {
+                        inner.active = Some(id);
+                    }
+                    return Some(img);
+                }
+                if let Some(cell) = inner.reloading.get(&id) {
+                    (None, cell.clone())
+                } else {
+                    let m = inner.derived.get(&id)?;
+                    let meta = (m.path.clone(), m.display_name.clone());
+                    let cell = Arc::new(LoadCell {
+                        state: Mutex::new(LoadState::Pending),
+                        cv: Condvar::new(),
+                    });
+                    inner.reloading.insert(id, cell.clone());
+                    (Some(meta), cell)
+                }
+            };
+            let Some((path, name)) = meta else {
+                cell.wait();
+                continue;
+            };
+            let reloaded = self.reload_derived(id, &path, name);
+            lock(&self.inner).reloading.remove(&id);
+            cell.finish(if reloaded.is_ok() {
+                LoadState::Done
+            } else {
+                LoadState::Failed
+            });
+            return reloaded.ok();
+        }
+    }
+
+    /// Registers an edited image as a new document (`derived: true`). It is saved losslessly to a temp
+    /// file (deleted by `close` and when the store drops) that the LRU reloads from after eviction,
+    /// and becomes the active image.
+    pub fn insert_derived(
+        &self,
+        image: Raster,
+        display_name: &str,
+    ) -> Result<ImageSummary, EngineError> {
+        let expected = u64::from(image.width) * u64::from(image.height) * 4;
+        if image.width == 0 || image.height == 0 || image.pixels.len() as u64 != expected {
+            return Err(EngineError::Encode(
+                "derived image has inconsistent dimensions".into(),
+            ));
+        }
+        let dir = derived_dir();
+        let path = dir.join(format!(
+            "derived-{}.png",
+            DERIVED_SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        {
+            // Serialised with directory removal so a dropping store cannot delete it under us.
+            let _dir = DIR_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            create_private_dir(&dir)?;
+            if let Err(e) = write_lossless_png(&path, &image) {
+                let _ = std::fs::remove_file(&path);
+                return Err(e);
+            }
+        }
+        let started = Instant::now();
+        let file_size = std::fs::metadata(&path).map_or(0, |m| m.len());
+        let pyramid = Pyramid::build(image);
+        let pyramid_ms = started.elapsed().as_secs_f64() * 1000.0;
+        let registered = self.register_derived(
+            None,
+            path.clone(),
+            display_name.to_owned(),
+            derived_info(file_size),
+            pyramid,
+            pyramid_ms,
+        );
+        match registered {
+            Ok(img) => Ok(img.summary(false)),
+            Err(e) => {
+                let _ = std::fs::remove_file(&path);
+                Err(e)
+            }
+        }
+    }
+
+    /// Full-resolution pixels of a document (level 0), reloading an evicted derived document.
+    pub fn full_image(&self, id: DocId) -> Result<Raster, EngineError> {
+        let img = self.get(id).ok_or_else(|| {
+            EngineError::Io(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "image is not open",
+            ))
+        })?;
+        img.pyramid
+            .level(0)
+            .cloned()
+            .ok_or_else(|| EngineError::Decode("image has no level 0".into()))
+    }
+
+    fn reload_derived(
+        &self,
+        id: DocId,
+        path: &Path,
+        display_name: String,
+    ) -> Result<Arc<OpenImage>, EngineError> {
+        let (raster, info, _) = decode_file(path, &self.opts)?;
+        let started = Instant::now();
+        let pyramid = Pyramid::build(raster);
+        let pyramid_ms = started.elapsed().as_secs_f64() * 1000.0;
+        self.register_derived(
+            Some(id),
+            path.to_path_buf(),
+            display_name,
+            info,
+            pyramid,
+            pyramid_ms,
+        )
+    }
+
+    /// Inserts a derived image under `id` (`None` allocates a new id). If a concurrent reload won,
+    /// returns its image instead.
+    fn register_derived(
+        &self,
+        id: Option<DocId>,
+        path: PathBuf,
+        display_name: String,
+        info: SourceInfo,
+        pyramid: Pyramid,
+        pyramid_ms: f64,
+    ) -> Result<Arc<OpenImage>, EngineError> {
+        let meta = std::fs::metadata(&path)?;
+        let key: Key = (path.clone(), meta.len(), meta.modified().ok());
+        let bytes = pyramid.memory_bytes();
         let mut g = lock(&self.inner);
         let inner = &mut *g;
-        inner.tick += 1;
-        let tick = inner.tick;
-        let key = inner.by_id.get(&id)?;
-        match inner.slots.get_mut(key)? {
-            Slot::Ready { img, last_used } => {
-                *last_used = tick;
-                Some(img.clone())
-            }
-            Slot::Loading(_) => None,
+        let is_new = id.is_none();
+        let id = id.unwrap_or_else(|| {
+            let id = inner.next_id;
+            inner.next_id += 1;
+            id
+        });
+        if let Some(Slot::Ready { img, .. }) = inner.by_id.get(&id).and_then(|k| inner.slots.get(k))
+        {
+            return Ok(img.clone());
         }
+        if !is_new && !inner.derived.contains_key(&id) {
+            return Err(EngineError::Io(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "image was closed",
+            )));
+        }
+        inner.tick += 1;
+        let img = Arc::new(OpenImage {
+            id,
+            path: path.clone(),
+            info,
+            pyramid,
+            timings: OpenTimings {
+                pyramid_ms,
+                total_ms: pyramid_ms,
+                ..OpenTimings::default()
+            },
+            display_name: Some(display_name.clone()),
+        });
+        inner.slots.insert(
+            key.clone(),
+            Slot::Ready {
+                img: img.clone(),
+                last_used: inner.tick,
+            },
+        );
+        inner.by_id.insert(id, key);
+        inner.resident += bytes;
+        inner.derived.insert(id, DerivedMeta { path, display_name });
+        inner.active = Some(id);
+        self.evict(inner, id);
+        Ok(img)
     }
 
     /// Drop an image from the store.
@@ -259,6 +457,9 @@ impl ImageStore {
         }
         if g.active == Some(id) {
             g.active = None;
+        }
+        if let Some(meta) = g.derived.remove(&id) {
+            let _ = std::fs::remove_file(meta.path);
         }
     }
 
@@ -371,6 +572,7 @@ impl ImageStore {
                 pyramid_ms,
                 total_ms: started.elapsed().as_secs_f64() * 1000.0,
             },
+            display_name: None,
         });
         inner.slots.insert(
             key.clone(),
@@ -418,10 +620,107 @@ impl ImageStore {
     }
 }
 
+impl ImageStore {
+    /// Deletes every derived temp file (best effort). Call at exit, where `Drop` may never run.
+    pub fn remove_derived_files(&self) {
+        let g = lock(&self.inner);
+        for meta in g.derived.values() {
+            let _ = std::fs::remove_file(&meta.path);
+        }
+        // Succeeds only when no other store of this process still has files in it.
+        let _dir = DIR_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = std::fs::remove_dir(derived_dir());
+    }
+
+    /// Removes `vw-<pid>` temp directories left by processes that are no longer running (best effort).
+    pub fn purge_stale_temp_dirs() {
+        let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(pid) = name
+                .to_str()
+                .and_then(|n| n.strip_prefix("vw-"))
+                .and_then(|p| p.parse::<u32>().ok())
+            else {
+                continue;
+            };
+            let is_dir = entry.file_type().is_ok_and(|t| t.is_dir());
+            if is_dir && pid != std::process::id() && !process_alive(pid) {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+fn process_alive(pid: u32) -> bool {
+    std::process::Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// Without a cheap liveness probe, assume alive so nothing live is ever deleted.
+#[cfg(not(unix))]
+fn process_alive(_pid: u32) -> bool {
+    true
+}
+
+impl Drop for ImageStore {
+    fn drop(&mut self) {
+        self.remove_derived_files();
+    }
+}
+
+fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+    let mut b = std::fs::DirBuilder::new();
+    b.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+    b.create(dir)?;
+    #[cfg(unix)]
+    if std::fs::symlink_metadata(dir)?.is_dir() {
+        std::fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
+fn derived_info(file_size: u64) -> SourceInfo {
+    SourceInfo {
+        format: "png".into(),
+        file_size,
+        exif_orientation: 1,
+        icc_profile: None,
+        color_converted: false,
+        source_bit_depth: 8,
+        has_alpha: true,
+    }
+}
+
+fn write_lossless_png(path: &Path, raster: &Raster) -> Result<(), EngineError> {
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+    use image::{ExtendedColorType, ImageEncoder};
+    let file = std::io::BufWriter::new(
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)?,
+    );
+    PngEncoder::new_with_quality(file, CompressionType::Fast, FilterType::Sub).write_image(
+        &raster.pixels,
+        raster.width,
+        raster.height,
+        ExtendedColorType::Rgba8,
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::decode::Raster;
     use std::sync::mpsc;
     use std::time::Duration;
 
@@ -499,5 +798,112 @@ mod tests {
         let a_id = ha.join().unwrap();
         assert_ne!(a_id, b_id);
         assert_eq!(lock(&store.inner).active, Some(b_id));
+    }
+
+    fn gradient(w: u32, h: u32) -> Raster {
+        let mut pixels = Vec::new();
+        for y in 0..h {
+            for x in 0..w {
+                pixels.extend_from_slice(&[x as u8, y as u8, (x * y) as u8, (x + y) as u8]);
+            }
+        }
+        Raster {
+            width: w,
+            height: h,
+            pixels,
+        }
+    }
+
+    #[test]
+    fn derived_roundtrips_and_close_deletes_temp_file() {
+        let store = ImageStore::new(1 << 30, DecodeOptions::default());
+        let src = gradient(300, 200);
+        let s = store.insert_derived(src.clone(), "edited.png").unwrap();
+        assert!(s.derived);
+        assert_eq!(
+            (s.file_name.as_str(), s.width, s.height),
+            ("edited.png", 300, 200)
+        );
+        let json = serde_json::to_value(&s).unwrap();
+        assert_eq!(json["derived"], true);
+        let img = store.get(s.doc_id).unwrap();
+        let tile = img.pyramid.tile_rgba(0, 0, 0).unwrap();
+        assert_eq!(&tile[..4], &src.pixels[..4]);
+        assert_eq!(store.full_image(s.doc_id).unwrap().pixels, src.pixels);
+        let path = img.path.clone();
+        assert!(path.exists());
+        store.close(s.doc_id);
+        assert!(!path.exists());
+        assert!(store.get(s.doc_id).is_none());
+    }
+
+    #[test]
+    fn evicted_derived_reloads_from_temp_file() {
+        // Budget fits a single 300x200 pyramid, so the second insert evicts the first.
+        let store = ImageStore::new(400_000, DecodeOptions::default());
+        let a = gradient(300, 200);
+        let sa = store.insert_derived(a.clone(), "a.png").unwrap();
+        let sb = store.insert_derived(gradient(301, 200), "b.png").unwrap();
+        assert!(!lock(&store.inner).by_id.contains_key(&sa.doc_id));
+        assert_eq!(store.full_image(sa.doc_id).unwrap().pixels, a.pixels);
+        assert!(store.get(sa.doc_id).unwrap().summary(true).derived);
+        store.close(sa.doc_id);
+        store.close(sb.doc_id);
+    }
+
+    #[test]
+    fn drop_removes_derived_files() {
+        let store = ImageStore::new(1 << 30, DecodeOptions::default());
+        let s = store.insert_derived(gradient(8, 8), "x.png").unwrap();
+        let path = PathBuf::from(&s.path);
+        assert!(path.exists());
+        drop(store);
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn rejects_inconsistent_derived() {
+        let store = ImageStore::new(1 << 30, DecodeOptions::default());
+        let bad = Raster {
+            width: 2,
+            height: 2,
+            pixels: vec![0; 3],
+        };
+        assert!(store.insert_derived(bad, "x").is_err());
+    }
+
+    #[test]
+    fn parallel_gets_of_evicted_derived_reload_once_and_activate() {
+        let store = Arc::new(ImageStore::new(400_000, DecodeOptions::default()));
+        let sa = store.insert_derived(gradient(300, 200), "a.png").unwrap();
+        store.insert_derived(gradient(301, 200), "b.png").unwrap();
+        let handles: Vec<_> = (0..6)
+            .map(|_| {
+                let s = store.clone();
+                let id = sa.doc_id;
+                std::thread::spawn(move || s.get(id).unwrap())
+            })
+            .collect();
+        let imgs: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+        assert!(imgs.iter().all(|i| Arc::ptr_eq(i, &imgs[0])));
+        assert_eq!(lock(&store.inner).active, Some(sa.doc_id));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn temp_dir_is_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let store = ImageStore::new(1 << 30, DecodeOptions::default());
+        let s = store.insert_derived(gradient(4, 4), "x.png").unwrap();
+        let dir = Path::new(&s.path).parent().unwrap();
+        assert_eq!(dir.metadata().unwrap().permissions().mode() & 0o777, 0o700);
+    }
+
+    #[test]
+    fn purges_only_dead_process_dirs() {
+        let dead = std::env::temp_dir().join("vw-4000000");
+        std::fs::create_dir_all(&dead).unwrap();
+        ImageStore::purge_stale_temp_dirs();
+        assert!(!dead.exists());
     }
 }

@@ -1,7 +1,7 @@
 //! Shared application state.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 use serde::Serialize;
@@ -72,6 +72,11 @@ pub struct AppState {
     listings: Mutex<Listings>,
     /// Paths passed on the command line at launch; drained by `take_initial_paths`.
     pub initial_paths: Mutex<Vec<String>>,
+    /// Pixel limit for decoded and edited images.
+    pub max_pixels: u64,
+    /// Cancel flag of the running `edit_image` (one at a time); `None` when idle. Each edit gets a
+    /// fresh flag, so a `cancel_edit` can only affect the edit that was running when it was issued.
+    pub edit: Mutex<Option<Arc<AtomicBool>>>,
     tiles_served: AtomicU64,
     tile_ns: AtomicU64,
     thumbs_served: AtomicU64,
@@ -90,8 +95,11 @@ pub fn budget_bytes_from_env() -> u64 {
 
 impl AppState {
     pub fn new(budget_bytes: u64) -> Self {
+        let opts = DecodeOptions::default();
         Self {
-            store: ImageStore::new(budget_bytes, DecodeOptions::default()),
+            max_pixels: opts.max_pixels,
+            edit: Mutex::new(None),
+            store: ImageStore::new(budget_bytes, opts),
             thumbs: OnceLock::new(),
             preload_gate: Semaphore::new(2),
             fonts: OnceLock::new(),

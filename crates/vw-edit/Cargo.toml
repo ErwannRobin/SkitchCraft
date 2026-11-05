@@ -1,0 +1,27 @@
+[package]
+name = "vw-edit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Destructive image operations behind the advanced commands (on-device only)."
+
+# Owner of [dependencies]: vw-edit core. Owner of the macOS section: Apple Vision bindings (src/vision.rs).
+[dependencies]
+image = { version = "0.25", default-features = false }
+rayon = "1.12.0"
+serde = { version = "1.0.229", features = ["derive"] }
+thiserror = "2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-core-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-core-video = { version = "0.3", features = ["CVBuffer", "CVImageBuffer", "CVPixelBuffer"] }
+objc2-foundation = "0.3"
+objc2-vision = "0.3"
+
+[dev-dependencies]
+# PNG output for the bench example only (not linked into the library).
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde_json = "1.0.154"
