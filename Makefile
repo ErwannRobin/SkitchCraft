@@ -35,6 +35,7 @@ $(APP_DEPS): app/package.json app/package-lock.json
 ## Run
 
 dev: $(APP_DEPS) ## Desktop app with hot reload (tauri dev)
+	@./scripts/free-dev-port.sh 1420
 	cd app && npm run tauri dev
 
 dev-ui: $(APP_DEPS) ## UI only, in a browser, with the mock backend
