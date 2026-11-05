@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  pull_request:
+    paths-ignore: ["docs/**", "**/*.md"]
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**/*.md"]
+  workflow_dispatch:
+
+# Private repo: macOS minutes bill at 10x, Windows at 2x. Cancel superseded runs.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  ui:
+    name: UI (unit tests, typecheck, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  native:
+    name: Native (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install UI dependencies
+        working-directory: app
+        run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Build UI (embedded by the desktop app)
+        working-directory: app
+        run: npm run build
+      - name: rustfmt
+        run: cargo fmt --all --check
+      - name: clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Rust tests
+        run: cargo test --workspace --locked
+      - name: Engine benchmark (quick)
+        shell: bash
+        run: |
+          cargo run -p vw-bench --release --locked -- --quick \
+            --out-dir "$RUNNER_TEMP/vw-bench" \
+            --markdown "bench-$RUNNER_OS.md" --json "bench-$RUNNER_OS.json"
+          { echo "## vw-bench — $RUNNER_OS"; cat "bench-$RUNNER_OS.md"; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Build desktop app (release, no installer)
+        working-directory: app
+        run: npm run tauri -- build --no-bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-${{ runner.os }}
+          path: bench-${{ runner.os }}.*
+      - name: Upload Windows executable for manual smoke tests
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vw-app-windows-x64
+          path: target/release/vw-app.exe
+          retention-days: 14
