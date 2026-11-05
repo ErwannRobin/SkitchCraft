@@ -1,0 +1,127 @@
+// Pure command registry and fuzzy matcher behind the command palette (⌘K).
+import { PALETTE_TOOLS, TOOL_KEYS, type ArrangeWhere, type ToolId } from '../annotate/toolState';
+import type { ImageCommand } from '../edit/useImageEdits';
+
+export type WheelMode = 'auto' | 'zoom' | 'pan';
+export type CommandGroup = 'Tools' | 'File' | 'Edit' | 'View' | 'Image' | 'Arrange' | 'Panels' | 'Window' | 'Help' | 'Recent';
+
+export interface Command {
+  id: string;
+  title: string;
+  group: CommandGroup;
+  keywords: string[];
+  /** Written with ⌘ (see displayShortcut). */
+  shortcut?: string;
+  /** Why the command cannot run right now; null/absent = enabled. */
+  disabled?: string | null;
+  run(): void;
+}
+
+export const TOOL_LABEL: Record<ToolId, string> = {
+  select: 'Select', arrow: 'Arrow', text: 'Text', shape: 'Shape', pen: 'Pen', redact: 'Redact', crop: 'Crop', marker: 'Step marker',
+};
+
+export interface ImageCmdItem { id: ImageCommand; label: string; shortcut?: string; keywords: string[]; reason: string | null }
+
+export interface CommandHost {
+  hasDoc: boolean; hasSelection: boolean; hasAnnotations: boolean; hasFolder: boolean; canUndo: boolean; canRedo: boolean;
+  wheelMode: WheelMode; recentFiles: string[];
+  setTool(t: ToolId): void;
+  openImage(): void; openFolder(): void; copy(): void; exportImage(): void; closeImage(): void; openPath(path: string): void;
+  undo(): void; redo(): void; clearAnnotations(): void;
+  selectAll(): void; duplicate(): void; deleteSelected(): void; arrange(w: ArrangeWhere): void; rotateSelected(deg: number): void; resetRotation(): void;
+  fit(): void; actual(): void; zoomIn(): void; zoomOut(): void;
+  imageCommands: ImageCmdItem[]; runImage(id: ImageCommand): void;
+  toggleStickers(): void; toggleFilmstrip(): void; toggleHud(): void; toggleFullscreen(): void; showShortcuts(): void;
+  setWheelMode(m: WheelMode): void;
+}
+
+export const baseName = (p: string): string => p.slice(Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')) + 1);
+
+export function buildCommands(h: CommandHost): Command[] {
+  const needDoc = h.hasDoc ? null : 'Open an image first';
+  const needSel = h.hasSelection ? null : 'Nothing selected';
+  const c = (id: string, title: string, group: CommandGroup, run: () => void, extra: Partial<Command> = {}): Command =>
+    ({ id, title, group, keywords: [], run, ...extra });
+
+  const tools = [...PALETTE_TOOLS, 'marker' as const].map((t) =>
+    c(`tool.${t}`, `Tool: ${TOOL_LABEL[t]}`, 'Tools', () => h.setTool(t), { shortcut: TOOL_KEYS[t].toUpperCase(), keywords: ['annotate', 'draw'], disabled: needDoc }));
+
+  const wheel = (['auto', 'zoom', 'pan'] as const).map((m) =>
+    c(`wheel.${m}`, `Wheel: ${m}${h.wheelMode === m ? ' (current)' : ''}`, 'View', () => h.setWheelMode(m), { keywords: ['mouse', 'scroll', 'trackpad'] }));
+
+  const image = h.imageCommands.map((i) =>
+    c(`image.${i.id}`, i.label, 'Image', () => h.runImage(i.id), { shortcut: i.shortcut, keywords: i.keywords, disabled: i.reason }));
+
+  const recent = h.recentFiles.slice(0, 10).map((p) =>
+    c(`recent.${p}`, baseName(p), 'Recent', () => h.openPath(p), { keywords: [p, 'recent', 'open'] }));
+
+  return [
+    ...tools,
+    c('file.open', 'Open image…', 'File', h.openImage, { shortcut: '⌘O', keywords: ['file', 'load'] }),
+    c('file.openFolder', 'Open folder…', 'File', h.openFolder, { shortcut: '⇧⌘O', keywords: ['directory', 'browse'] }),
+    c('file.copy', 'Copy flattened image', 'File', h.copy, { shortcut: '⌘C', keywords: ['clipboard'], disabled: needDoc }),
+    c('file.export', 'Export…', 'File', h.exportImage, { shortcut: '⌘S', keywords: ['save', 'png', 'jpg'], disabled: needDoc }),
+    c('file.close', 'Close image', 'File', h.closeImage, { disabled: needDoc }),
+    c('edit.undo', 'Undo', 'Edit', h.undo, { shortcut: '⌘Z', disabled: h.canUndo ? null : 'Nothing to undo' }),
+    c('edit.redo', 'Redo', 'Edit', h.redo, { shortcut: '⇧⌘Z', disabled: h.canRedo ? null : 'Nothing to redo' }),
+    c('edit.clear', 'Clear annotations', 'Edit', h.clearAnnotations, { keywords: ['remove all'], disabled: h.hasAnnotations ? null : 'No annotations' }),
+    c('view.fit', 'Zoom to fit', 'View', h.fit, { shortcut: '⌘0', disabled: needDoc }),
+    c('view.actual', 'Actual size (100%)', 'View', h.actual, { shortcut: '⌘1', keywords: ['zoom'], disabled: needDoc }),
+    c('view.zoomIn', 'Zoom in', 'View', h.zoomIn, { shortcut: '⌘=', disabled: needDoc }),
+    c('view.zoomOut', 'Zoom out', 'View', h.zoomOut, { shortcut: '⌘−', disabled: needDoc }),
+    ...wheel,
+    ...image,
+    c('arrange.selectAll', 'Select all', 'Arrange', h.selectAll, { shortcut: '⌘A', disabled: h.hasAnnotations ? null : 'No annotations' }),
+    c('arrange.duplicate', 'Duplicate selection', 'Arrange', h.duplicate, { shortcut: '⌘D', disabled: needSel }),
+    c('arrange.delete', 'Delete selection', 'Arrange', h.deleteSelected, { shortcut: '⌫', keywords: ['remove'], disabled: needSel }),
+    c('arrange.front', 'Bring to front', 'Arrange', () => h.arrange('front'), { shortcut: '⇧⌘]', disabled: needSel }),
+    c('arrange.forward', 'Bring forward', 'Arrange', () => h.arrange('forward'), { shortcut: '⌘]', disabled: needSel }),
+    c('arrange.backward', 'Send backward', 'Arrange', () => h.arrange('backward'), { shortcut: '⌘[', disabled: needSel }),
+    c('arrange.back', 'Send to back', 'Arrange', () => h.arrange('back'), { shortcut: '⇧⌘[', disabled: needSel }),
+    c('arrange.rotateLeft', 'Rotate selection 90° left', 'Arrange', () => h.rotateSelected(-90), { keywords: ['turn'], disabled: needSel }),
+    c('arrange.rotateRight', 'Rotate selection 90° right', 'Arrange', () => h.rotateSelected(90), { keywords: ['turn'], disabled: needSel }),
+    c('arrange.resetRotation', 'Reset rotation', 'Arrange', h.resetRotation, { disabled: needSel }),
+    c('panel.stickers', 'Toggle stickers panel', 'Panels', h.toggleStickers, { shortcut: 'E', keywords: ['emoji'] }),
+    c('panel.filmstrip', 'Toggle filmstrip', 'Panels', h.toggleFilmstrip, { keywords: ['folder', 'thumbnails'], disabled: h.hasFolder ? null : 'No folder open' }),
+    c('panel.hud', 'Toggle performance HUD', 'Panels', h.toggleHud, { shortcut: '⇧⌘H', keywords: ['stats', 'fps'] }),
+    c('window.fullscreen', 'Toggle fullscreen', 'Window', h.toggleFullscreen, { shortcut: '⌘↩' }),
+    c('help.shortcuts', 'Keyboard shortcuts', 'Help', h.showShortcuts, { shortcut: '⌘/', keywords: ['keys', 'help'] }),
+    ...recent,
+  ];
+}
+
+/**
+ * Subsequence match of `query` in `text` (both case-insensitive). Higher is better; null = no match.
+ * Rewards a prefix, word starts and consecutive characters; penalises gaps.
+ */
+export function fuzzyScore(query: string, text: string): number | null {
+  const q = query.trim().toLowerCase();
+  const t = text.toLowerCase();
+  if (!q) return 0;
+  let score = 0, ti = 0, prev = -2;
+  for (const ch of q) {
+    if (ch === ' ') continue;
+    const at = t.indexOf(ch, ti);
+    if (at < 0) return null;
+    const wordStart = at === 0 || /[\s\-_/.:]/.test(t[at - 1]);
+    score += 1 + (at === prev + 1 ? 4 : 0) + (wordStart ? 3 : 0) - Math.min(at - ti, 6) * 0.25;
+    prev = at; ti = at + 1;
+  }
+  if (t.startsWith(q)) score += 10;
+  else if (t.includes(q)) score += 5;
+  return score;
+}
+
+/** Commands matching `query`, best first (title matches beat keyword matches); empty query keeps registry order. */
+export function rankCommands(cmds: Command[], query: string): Command[] {
+  if (!query.trim()) return cmds;
+  const scored: { c: Command; s: number; i: number }[] = [];
+  cmds.forEach((c, i) => {
+    const title = fuzzyScore(query, c.title);
+    const kw = c.keywords.map((k) => fuzzyScore(query, k)).filter((s): s is number => s != null);
+    const best = Math.max(title ?? -Infinity, kw.length ? Math.max(...kw) - 3 : -Infinity);
+    if (best > -Infinity) scored.push({ c, s: best + (c.disabled ? -0.5 : 0), i });
+  });
+  return scored.sort((a, b) => b.s - a.s || a.i - b.i).map((x) => x.c);
+}

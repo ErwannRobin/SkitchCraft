@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keyAllowed, ownsArrowKeys, snapshotForExport } from './shortcuts';
+import { displayShortcut, keyAllowed, ownsArrowKeys, snapshotForExport } from './shortcuts';
 
 describe('snapshotForExport', () => {
   it('captures doc, annotations and crop together and is immune to later changes', () => {
@@ -16,11 +16,11 @@ describe('snapshotForExport', () => {
 
 describe('keyAllowed', () => {
   const g = { isEditing: false, busy: false, hasTextSelection: false };
-  it('editing blocks only tool letters and navigation', () => {
+  it('editing blocks tool letters, navigation, export and copy', () => {
     const e = { ...g, isEditing: true };
     expect(keyAllowed('toolOrNav', e)).toBe(false);
-    expect(keyAllowed('export', e)).toBe(true);
-    expect(keyAllowed('copy', e)).toBe(true);
+    expect(keyAllowed('export', e)).toBe(false);
+    expect(keyAllowed('copy', e)).toBe(false);
     expect(keyAllowed('global', e)).toBe(true);
   });
   it('busy blocks export and copy; a text selection blocks copy', () => {
@@ -36,5 +36,21 @@ describe('ownsArrowKeys', () => {
     expect(ownsArrowKeys({ closest: () => ({}) })).toBe(true);
     expect(ownsArrowKeys({ closest: () => null })).toBe(false);
     expect(ownsArrowKeys(null)).toBe(false);
+  });
+});
+
+describe('selection keys', () => {
+  it('are blocked only while editing', () => {
+    expect(keyAllowed('selection', { isEditing: true, busy: false, hasTextSelection: false })).toBe(false);
+    expect(keyAllowed('selection', { isEditing: false, busy: true, hasTextSelection: false })).toBe(true);
+  });
+});
+
+describe('displayShortcut', () => {
+  it('keeps symbols on macOS and spells modifiers elsewhere', () => {
+    expect(displayShortcut('⇧⌘O', true)).toBe('⇧⌘O');
+    expect(displayShortcut('⇧⌘O', false)).toBe('Ctrl+Shift+O');
+    expect(displayShortcut('⌘↩', false)).toBe('Ctrl+Enter');
+    expect(displayShortcut('⌘K', false)).toBe('Ctrl+K');
   });
 });
