@@ -94,48 +94,106 @@ pub fn encode(raster: &Raster, format: ExportFormat) -> Result<Vec<u8>, EngineEr
 
 ## vw-annotate
 
-The JSON shape is shared by Rust (`#[serde(tag = "kind", rename_all = "camelCase")]`) and TypeScript:
+The JSON shape is shared by Rust (`#[serde(tag = "kind", rename_all = "camelCase")]`) and TypeScript (`app/src/lib/types.ts`). Visual style v2 is the Skitch-style finish described in [docs/ui/skitch-style.md](../ui/skitch-style.md).
 
 ```ts
 type Point = { x: number; y: number };                                // document px
 type Rect  = { x: number; y: number; width: number; height: number }; // width, height >= 0
 type Color = { r: number; g: number; b: number; a: number };          // 0..255
 type Stroke = { color: Color; width: number };                        // width in document px
+type StampSymbol = 'check' | 'cross' | 'heart' | 'star' | 'question' | 'exclamation';
 type Annotation =
   | { kind: 'arrow';     id: string; start: Point; end: Point; stroke: Stroke }
-  | { kind: 'rect';      id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null }
+  | { kind: 'rect';      id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null; cornerRadius: number }
   | { kind: 'ellipse';   id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null }
   | { kind: 'text';      id: string; position: Point; content: string; color: Color; size: number; background: Color | null }
   | { kind: 'marker';    id: string; position: Point; number: number; color: Color; radius: number }
+  | { kind: 'stamp';     id: string; position: Point; symbol: StampSymbol; color: Color; radius: number; label: string | null }
   | { kind: 'highlight'; id: string; bounds: Rect; color: Color }                 // color.a = opacity
   | { kind: 'redaction'; id: string; bounds: Rect; method: 'solid' | 'pixelate' }
-  | { kind: 'pen';       id: string; points: Point[]; stroke: Stroke };
+  | { kind: 'pen';       id: string; points: Point[]; stroke: Stroke; highlighter: boolean };
 ```
 
-### Geometry rules
+In Rust, `cornerRadius` and `highlighter` are `#[serde(default)]` (0 and false), so v1 JSON still parses.
 
-Both renderers must follow these rules so the screen matches the export.
+### Geometry rules (v2)
 
-- **Draw order** is array order. A redaction applies to everything composited before it; later annotations draw over it.
-- **Arrow** (w = stroke width, d = end − start, L = |d|, u = d/L, n = (−u.y, u.x)):
-  - Draw nothing if L < 1.
-  - Head length h = min(max(4w, 12), L). Base B = end − u·h.
-  - Shaft: line from start to B, width w, round cap at start.
-  - Head: filled triangle (end, B + n·h/2, B − n·h/2).
-- **Rect / ellipse:** fill first, then the stroke, centered on the outline. The ellipse is inscribed in the bounds.
-- **Highlight:** filled rect, normal source-over at `color.a`.
-- **Text:**
-  - Font stack: Arial, then Helvetica, Segoe UI, DejaVu Sans, any sans-serif.
-  - Lines split on `\n`, line height 1.25·size, left-aligned at position.x.
-  - First baseline at position.y + 0.8·size.
-  - Optional background rect: (x − 0.2·size, y − 0.2·size, maxLineWidth + 0.4·size, lines·1.25·size + 0.4·size).
-- **Marker:** filled circle of radius r at position. White bold number, font size 1.1·r, centered horizontally, baseline at position.y + 0.38·(1.1·r).
-- **Pen:** polyline through points, width w, round joins and caps.
-- **Redaction `solid`:**
+Both renderers follow these rules, so the screen matches the export. All lengths are document px.
+
+**Finish.** Arrow, rect, ellipse, pen (except highlighter), text, marker and stamp get a white halo and a soft drop shadow. Draw order: shadow, then halo, then body.
+
+- **Halo** (white, alpha = body alpha):
+  - Filled bodies (arrow polygon, circles, label pill, text glyphs) are stroked with width 2·o under the fill.
+  - Stroked bodies (rect, ellipse, pen) are stroked first in white with width w + 2·o, then in colour with width w.
+  - Joins and caps are round.
+- **Halo width o:**
+  - stroked shapes: max(1, 0.18·w)
+  - arrow: max(1, 0.12·w)
+  - text: 0.12·size
+  - marker and stamp: max(1.5, 0.1·r)
+- **Shadow:** the halo silhouette in black at alpha 0.35 × body alpha, offset (0, s), with a Gaussian blur of σ = s/2.
+  - s = max(1, 0.12·w) for strokes and arrows, 0.06·size for text, 0.08·r for marker and stamp.
+  - SVG: `feDropShadow dx=0 dy=s stdDeviation=s/2`.
+  - Rust: three box-blur passes approximating σ, computed only inside the annotation's bounds padded by 3·s.
+
+**Arrow (tapered).** w = stroke width (shaft width at the head), d = end − start, L = |d|, u = d/L, n = (−u.y, u.x).
+
+- Draw nothing if L < 1.
+- Head length h = min(max(3w, 10), 0.6·L). Head half-width hw = 0.45·h. Base B = end − u·h.
+- The shaft half-width tapers from t0 = max(0.5, 0.15·w) at `start` to t1 = 0.5·w at B.
+- The arrow is one filled polygon: start + n·t0, B + n·t1, B + n·hw, end, B − n·hw, B − n·t1, start − n·t0.
+
+**Rect.** Rounded rectangle with corner radius min(cornerRadius, width/2, height/2). Fill first (if any), then the stroke, centred on the outline.
+
+**Ellipse.** Inscribed in the bounds. Fill first, then stroke.
+
+**Highlight.** Filled rect, normal source-over at `color.a`. No halo, no shadow.
+
+**Pen.** Polyline through the points, width w, round joins and caps. With `highlighter: true`, the colour keeps its own alpha and there is no halo and no shadow.
+
+**Text.**
+
+- Bold face. Font stack: Arial Rounded MT Bold, then Helvetica Neue, Segoe UI, Arial, DejaVu Sans, then any bold sans-serif. Fall back to regular only if no bold face exists.
+- Lines split on `\n`, line height 1.25·size, left-aligned at position.x. The first baseline is at position.y + 0.8·size.
+- Glyphs are filled with the colour over the white halo (outlines stroked at width 2·o).
+- Optional background: a rounded rect (radius 0.25·size) at (x − 0.2·size, y − 0.2·size, maxLineWidth + 0.4·size, lines·1.25·size + 0.4·size), drawn before the text.
+
+**Marker.** Filled circle of radius r with the finish. The number is white bold, font size 1.1·r, centred horizontally, baseline at position.y + 0.38·(1.1·r).
+
+**Stamp.** Filled circle of radius r at position with the finish, then a white symbol. Symbol coordinates are unit coordinates, scaled by r and centred on position (y down):
+
+- `check`: stroked polyline (−0.42, 0.02) → (−0.12, 0.32) → (0.44, −0.30), width 0.2·r, round caps and joins.
+- `cross`: stroked lines (−0.32, −0.32) → (0.32, 0.32) and (−0.32, 0.32) → (0.32, −0.32), width 0.2·r, round caps.
+- `heart`: filled path `M 0 0.42 C -0.1 0.34 -0.52 0.08 -0.52 -0.14 C -0.52 -0.38 -0.22 -0.48 0 -0.24 C 0.22 -0.48 0.52 -0.38 0.52 -0.14 C 0.52 0.08 0.1 0.34 0 0.42 Z`.
+- `star`: filled 5-point star, outer radius 0.5, inner radius 0.21, first point straight up.
+- `question` and `exclamation`: glyph `?` or `!`, white bold, font size 1.25·r, centred horizontally, baseline at position.y + 0.43·(1.25·r).
+
+**Stamp label.** When `label` is non-null, it is drawn before the circle.
+
+- Text: size ts = 0.62·r, white bold. Padding pad = 0.45·r.
+- Pill: height 1.15·r, vertically centred on position.y, corner radius = height/2.
+- Pill edges: the right edge is at position.x (the circle covers it). The left edge is at position.x − r − pad − textWidth − pad.
+- The text starts at the pill's left edge + pad, with its baseline at position.y + 0.36·ts.
+- The pill is filled (24, 24, 24, 255) and gets the stamp's halo and shadow.
+
+**Redaction** (unchanged from v1).
+
+- Draw order is array order. A redaction applies to everything composited before it; later annotations draw over it.
+- `solid`:
   - Bounds are snapped outward to whole pixels (floor x0/y0, ceil x1/y1) and clipped to the image.
-  - Filled with opaque black (0,0,0,255) without anti-aliasing; this overrides alpha.
-- **Redaction `pixelate`:** same snapping; block size max(16, ceil(max(w, h)/8)), each block replaced by its average. Labeled *obscure (not secure)*.
-- **On-screen preview** of pixelate may be a hatched placeholder; only the export pixelates.
+  - The region is filled with opaque black (0,0,0,255) without anti-aliasing, overriding alpha.
+  - The fill is verified right after it is applied.
+  - A solid redaction with non-finite or zero-area bounds fails verification.
+- `pixelate`:
+  - Same snapping as `solid`.
+  - Block size max(16, ceil(max(w, h)/8)); each block is replaced by its average.
+  - Labeled *obscure (not secure)*.
+  - The on-screen preview may approximate the blocks from a coarse pyramid level.
+
+**Crop** (export and copy only). An optional rect applied after every annotation is rendered and redactions are verified.
+
+- Snapped outward to whole pixels and clipped to the image.
+- An empty result is an `invalid` error.
 
 ```rust
 pub struct FontSet { /* fontdb-backed; may be empty */ }
@@ -143,7 +201,7 @@ impl FontSet { pub fn system() -> FontSet; pub fn from_bytes(regular: Vec<u8>, b
 pub struct RenderReport { pub drawn: usize, pub warnings: Vec<String>, pub redactions_verified: bool }
 /// pixels: RGBA8 straight alpha (engine Raster convention), modified in place.
 /// Each solid redaction is verified right after it is filled (every pixel == 0,0,0,255).
-/// With an empty FontSet, text and marker numbers are skipped with a warning; never panic.
+/// With an empty FontSet, text, marker numbers, stamp glyphs and labels are skipped with a warning; never panic.
 pub fn render(width: u32, height: u32, pixels: &mut [u8], annotations: &[Annotation], fonts: &FontSet)
     -> Result<RenderReport, AnnotateError>;
 ```
@@ -184,7 +242,8 @@ JS passes camelCase argument keys; Rust parameters are snake_case (Tauri's defau
 | `close_image` | `{ docId }` | `null` |
 | `list_folder` | `{ path, sort? }` (`'name'` default) | `FolderListing`. A file path lists its parent folder and sets `selectedIndex` |
 | `preload_images` | `{ paths }` | `null`. Fire-and-forget, at most 2 concurrent |
-| `export_flattened` | `{ docId, annotations, outPath }` | `ExportReport`. Refuses to write if a redaction fails verification |
+| `export_flattened` | `{ docId, annotations, outPath, crop? }` | `ExportReport`. Refuses to write if a redaction fails verification; `crop` per the geometry rules |
+| `copy_flattened` | `{ docId, annotations, crop? }` | `CopyReport`. Same pipeline as export, then puts the RGBA image on the system clipboard |
 | `engine_stats` | `{}` | `EngineStats` |
 | `take_initial_paths` | `{}` | `string[]`. Existing files/folders passed on the command line at launch, returned once (later calls return `[]`) |
 
@@ -202,6 +261,7 @@ interface FolderEntry { path: string; name: string; size: number; modifiedMs: nu
 interface FolderListing { listingId: number; folder: string; entries: FolderEntry[]; selectedIndex: number | null }
 interface ExportReport { outPath: string; width: number; height: number; renderMs: number; encodeMs: number;
                          bytes: number; redactionsVerified: boolean; warnings: string[] }
+interface CopyReport { width: number; height: number; renderMs: number; redactionsVerified: boolean; warnings: string[] }
 interface EngineStats { openImages: number; residentBytes: number; budgetBytes: number;
                         tilesServed: number; avgTileMs: number; thumbsServed: number; avgThumbMs: number }
 interface CmdError { code: 'not_found' | 'unsupported' | 'too_large' | 'decode_failed' | 'io' | 'invalid' | 'redaction_failed';
