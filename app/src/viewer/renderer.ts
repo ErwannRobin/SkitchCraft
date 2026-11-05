@@ -60,7 +60,7 @@ export class TileRenderer {
   private res: { prog?: WebGLProgram; vao?: WebGLVertexArrayObject; bufs: WebGLBuffer[]; shaders: WebGLShader[]; samplers: WebGLSampler[] } = { bufs: [], shaders: [], samplers: [] };
   private onLost = (e: Event) => { if (this.disposed) return; e.preventDefault(); this.lost = true; this.loader.cancelAll(); };
   private onRestored = () => { if (this.disposed) return; this.lost = false; this.cache.clear(); this.initGl(); this.onInvalidate(); };
-  bg: [number, number, number] = [0.12, 0.12, 0.13];
+  bg: [number, number, number] = [0.169, 0.169, 0.169]; // #2b2b2b, keep in sync with --canvas in styles.css
   onInvalidate: () => void = () => {};
   onError: (msg: string) => void = () => {};
 

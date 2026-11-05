@@ -1,4 +1,4 @@
-import type { EngineStats, ExportReport, FolderListing, ImageSummary, Annotation, LevelInfo } from './types';
+import type { EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect } from './types';
 
 export interface Backend {
   readonly isMock: boolean;
@@ -6,7 +6,9 @@ export interface Backend {
   closeImage(docId: number): Promise<void>;
   listFolder(path: string, sort?: 'name' | 'modified' | 'size'): Promise<FolderListing>;
   preloadImages(paths: string[]): Promise<void>;
-  exportFlattened(docId: number, annotations: Annotation[], outPath: string): Promise<ExportReport>;
+  exportFlattened(docId: number, annotations: Annotation[], outPath: string, crop?: Rect | null): Promise<ExportReport>;
+  /** Renders the flattened image (optionally cropped) to the system clipboard. */
+  copyFlattened(docId: number, annotations: Annotation[], crop?: Rect | null): Promise<CopyReport>;
   engineStats(): Promise<EngineStats>;
   fetchTile(docId: number, level: number, col: number, row: number, signal?: AbortSignal): Promise<ArrayBuffer>;
   thumbUrl(listingId: number, index: number): string;
@@ -51,8 +53,11 @@ class TauriBackend implements Backend {
     return this.inv!<FolderListing>('list_folder', { path, sort });
   }
   async preloadImages(paths: string[]) { await this.inv!('preload_images', { paths }); }
-  exportFlattened(docId: number, annotations: Annotation[], outPath: string) {
-    return this.inv!<ExportReport>('export_flattened', { docId, annotations, outPath });
+  exportFlattened(docId: number, annotations: Annotation[], outPath: string, crop?: Rect | null) {
+    return this.inv!<ExportReport>('export_flattened', { docId, annotations, outPath, crop: crop ?? null });
+  }
+  copyFlattened(docId: number, annotations: Annotation[], crop?: Rect | null) {
+    return this.inv!<CopyReport>('copy_flattened', { docId, annotations, crop: crop ?? null });
   }
   engineStats() { return this.inv!<EngineStats>('engine_stats', {}); }
   async fetchTile(docId: number, level: number, col: number, row: number, signal?: AbortSignal) {
@@ -133,9 +138,13 @@ class MockBackend implements Backend {
     return { listingId: 1, folder: '/mock/photos', entries, selectedIndex: idx >= 0 ? idx : 0 };
   }
   async preloadImages() {}
-  async exportFlattened(_d: number, a: Annotation[], outPath: string): Promise<ExportReport> {
+  async copyFlattened(_d: number, _a: Annotation[], crop?: Rect | null): Promise<CopyReport> {
+    await sleep(80);
+    return { width: crop ? Math.round(crop.width) : MOCK_W, height: crop ? Math.round(crop.height) : MOCK_H, renderMs: 40, redactionsVerified: true, warnings: ['mock copy: clipboard untouched'] };
+  }
+  async exportFlattened(_d: number, a: Annotation[], outPath: string, crop?: Rect | null): Promise<ExportReport> {
     await sleep(120);
-    return { outPath, width: MOCK_W, height: MOCK_H, renderMs: 84.2, encodeMs: 910.5, bytes: 31_000_000,
+    return { outPath, width: crop ? Math.round(crop.width) : MOCK_W, height: crop ? Math.round(crop.height) : MOCK_H, renderMs: 84.2, encodeMs: 910.5, bytes: 31_000_000,
       redactionsVerified: a.every((x) => x.kind !== 'redaction') || true, warnings: ['mock export: nothing written'] };
   }
   async engineStats(): Promise<EngineStats> {
