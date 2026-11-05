@@ -9,7 +9,7 @@ mod raster;
 mod text;
 
 pub use model::{Annotation, Color, Point, Rect, RedactionMethod, StampSymbol, Stroke};
-pub use raster::{RenderReport, arrow_polygon, render};
+pub use raster::{MAX_ANNOTATIONS, RenderReport, arrow_polygon, render};
 pub use text::FontSet;
 
 /// Errors returned by this crate.
@@ -30,6 +30,14 @@ pub enum AnnotateError {
     /// Font data could not be parsed.
     #[error("invalid font data: {0}")]
     Font(String),
+    /// More annotations than [`MAX_ANNOTATIONS`]; rendering refuses rather than skip any.
+    #[error("{count} annotations exceed the limit of {max}")]
+    TooManyAnnotations {
+        /// Number supplied.
+        count: usize,
+        /// Maximum accepted.
+        max: usize,
+    },
     /// The scratch canvas could not be allocated.
     #[error("could not allocate a {0}x{1} canvas")]
     Canvas(u32, u32),
