@@ -1,21 +1,22 @@
-// Shared contract between the annotation layer (app/src/annotate, app/src/viewer/ImageCanvas.tsx)
-// and the workspace chrome (app/src/App.tsx, app/src/ui). Spec: docs/ui/skitch-style.md.
-// Change it only together with both sides.
-import type { Annotation, Color, Rect, StampSymbol } from '../lib/types';
+// Shared contract between the annotation layer (app/src/annotate, app/src/viewer), the workspace chrome
+// (app/src/App.tsx, app/src/ui) and the image-edit flows (app/src/edit). Spec: docs/ui/skitch-style.md (UI v2).
+// Change it only together with every side.
+import type { Annotation, Color, ImageSummary, Point, Rect } from '../lib/types';
 
-export type ToolId = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'stamp' | 'redact' | 'crop';
+/** `marker` is armed from the right panel ("Step marker"); it has no palette button. */
+export type ToolId = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'redact' | 'crop' | 'marker';
 export type ShapeVariant = 'roundRect' | 'rect' | 'ellipse' | 'highlightBox';
 export type PenVariant = 'pen' | 'highlighter';
-export type StampVariant = StampSymbol | 'approved' | 'rejected' | 'marker';
 export type RedactVariant = 'pixelate' | 'solid';
 export type SizeId = 's' | 'm' | 'l' | 'xl';
 
 export interface ToolStyle {
   color: Color;
+  /** Halo ("border") colour for new annotations; alpha 0 = none. */
+  outline: Color;
   size: SizeId;
   shape: ShapeVariant;
   pen: PenVariant;
-  stamp: StampVariant;
   redact: RedactVariant;
 }
 
@@ -31,32 +32,55 @@ export const PALETTE: { name: string; color: Color }[] = [
   { name: 'White', color: { r: 255, g: 255, b: 255, a: 255 } },
 ];
 
+export const OUTLINE_WHITE: Color = { r: 255, g: 255, b: 255, a: 255 };
+export const OUTLINE_NONE: Color = { r: 255, g: 255, b: 255, a: 0 };
+/** Border choices: white (default), black, none, then the palette colours. */
+export const OUTLINE_CHOICES: { name: string; color: Color }[] = [
+  { name: 'White', color: OUTLINE_WHITE },
+  { name: 'Black', color: { r: 0, g: 0, b: 0, a: 255 } },
+  { name: 'None', color: OUTLINE_NONE },
+  ...PALETTE.filter((p) => p.name !== 'White' && p.name !== 'Black'),
+];
+
 export const SIZE_FACTORS: Record<SizeId, number> = { s: 0.6, m: 1, l: 1.6, xl: 2.4 };
 
 export const DEFAULT_STYLE: ToolStyle = {
   color: PALETTE[0].color,
+  outline: OUTLINE_WHITE,
   size: 'm',
   shape: 'roundRect',
   pen: 'pen',
-  stamp: 'check',
   redact: 'pixelate',
 };
 
+/** Single-key tool shortcuts (no modifier). `marker` = N. */
 export const TOOL_KEYS: Record<ToolId, string> = {
-  select: 'v', arrow: 'a', text: 't', shape: 'r', pen: 'p', stamp: 's', redact: 'b', crop: 'c',
+  select: 'v', arrow: 'a', text: 't', shape: 'r', pen: 'p', redact: 'b', crop: 'c', marker: 'n',
 };
-
+/** Tools shown in the left palette, in order. */
+export const PALETTE_TOOLS: ToolId[] = ['select', 'arrow', 'text', 'shape', 'pen', 'redact', 'crop'];
 /** Tools whose palette button opens a variant popover. */
-export const TOOLS_WITH_VARIANTS: ToolId[] = ['shape', 'pen', 'stamp', 'redact'];
+export const TOOLS_WITH_VARIANTS: ToolId[] = ['shape', 'pen', 'redact'];
+
+/** Something the right panel places on the canvas. */
+export type PlaceItem =
+  | { type: 'emoji'; glyph: string }
+  | { type: 'stamp'; stamp: 'approved' | 'rejected' };
+
+/** Maps a document point of the image before an edit to the image after it. */
+export type PointMap = (p: Point) => Point;
+
+export type ArrangeWhere = 'front' | 'back' | 'forward' | 'backward';
 
 /**
- * What the annotation hook exposes to the chrome, in addition to the members ImageCanvas uses.
- * Implemented by useAnnotator (app/src/annotate); consumed by App.tsx and app/src/ui.
+ * What the annotation hook exposes to the chrome and the edit flows, in addition to the members ImageCanvas uses.
+ * Implemented by useAnnotator (app/src/annotate); consumed by App.tsx, app/src/ui and app/src/edit.
  */
 export interface AnnotatorApi {
   tool: ToolId;
   setTool(tool: ToolId): void;
   style: ToolStyle;
+  /** With a selection, colour / outline / size also restyle it (one undo step). */
   setStyle(patch: Partial<ToolStyle>): void;
   annotations: Annotation[];
   canUndo: boolean;
@@ -65,11 +89,54 @@ export interface AnnotatorApi {
   redo(): void;
   /** Removes every annotation as one undoable step. */
   clear(): void;
-  selectedId: string | null;
+
+  // ---- control mode (select tool)
+  /** Selected annotation ids, in z-order (bottom first). */
+  selectedIds: string[];
+  /** Replaces the selection (unknown ids are ignored). Does not change the tool. */
+  select(ids: string[]): void;
+  /** Selects every annotation and switches to the select tool. */
+  selectAll(): void;
   deleteSelected(): void;
+  /** Copies the selection, offset by 2·w₀ document px, and selects the copies. One undo step. */
+  duplicateSelected(): void;
+  arrange(where: ArrangeWhere): void;
+  /** Moves the selection by (dx, dy) document px. Consecutive nudges within 600 ms merge into one undo step. */
+  nudge(dx: number, dy: number): void;
+  /** Rotates the selection by `deg` (clockwise) around the selection centre. One undo step. */
+  rotateSelected(deg: number): void;
+  /** Scales the selection by k around the selection centre (sizes, not stroke widths). One undo step. */
+  scaleSelected(k: number): void;
+  /** Sets `rotation` of the selected elements back to 0. One undo step. */
+  resetRotation(): void;
+  /** Opens the inline editor on the selected text (when exactly one text is selected). */
+  editSelectedText(): void;
+  /** Removes the bend (`via`) of every selected arrow. One undo step. */
+  straightenSelected(): void;
+  /** Places an emoji or stamp centred at `at` (document px), selects it and switches to the select tool. One undo step. */
+  place(item: PlaceItem, at: Point): void;
+
+  // ---- crop (session crop, used by export and copy)
   /** Applied crop in document px, or null. Passed to exportFlattened / copyFlattened. */
   crop: Rect | null;
   clearCrop(): void;
-  /** True while an inline text editor or crop draft is active (chrome must not steal keys). */
+
+  // ---- image edits (undoable together with annotations)
+  /** Image of the current history step; null = the navigation document's own image. */
+  image: ImageSummary | null;
+  /**
+   * One undo step: show `next` instead of the current image and map every annotation and the crop with `map`
+   * (null = keep them unchanged). Annotations that end up entirely outside `next` are kept.
+   */
+  applyImageEdit(next: ImageSummary, map: PointMap | null): void;
+  /** docIds of every image referenced by the undo history (current, past and future steps). */
+  referencedDocIds(): number[];
+  /**
+   * Undoes the image edit that produced `docId`, only while it is still the latest step (the current step shows `docId`
+   * and the step before it shows a different image). Returns false (and does nothing) otherwise.
+   */
+  undoImageEdit(docId: number): boolean;
+
+  /** True while an inline text editor, crop draft or transform drag is active (chrome must not steal keys). */
   isEditing: boolean;
 }

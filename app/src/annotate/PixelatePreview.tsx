@@ -1,9 +1,10 @@
-import { memo, useEffect, useState, type MutableRefObject } from 'react';
+import { memo, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { ImageSummary, Rect } from '../lib/types';
 import { snapRect } from './geometry';
 import { blockAverages, blockSizeFor, pickLevel } from './pixelate';
 
-type Fetch = (docId: number, level: number, col: number, row: number, signal?: AbortSignal) => Promise<ArrayBuffer>;
+export type Fetch = (docId: number, level: number, col: number, row: number, signal?: AbortSignal) => Promise<ArrayBuffer>;
+export type FetchRef = MutableRefObject<Fetch | undefined>;
 interface Preview { url: string; w: number; h: number }
 const cache = new Map<string, Preview>();
 
@@ -41,36 +42,59 @@ async function build(doc: ImageSummary, region: Rect, block: number, fetchTile: 
   return { url: c.toDataURL(), w: bw * block, h: bh * block };
 }
 
-export const PixelatePreview = memo(function PixelatePreview({ id, bounds, doc, fetchRef, scale }: {
-  id: string; bounds: Rect; doc: ImageSummary | null; fetchRef: MutableRefObject<Fetch | undefined>; scale: number;
+const LIVE_INTERVAL_MS = 120;
+
+export const PixelatePreview = memo(function PixelatePreview({ id, bounds, doc, fetchRef, scale, live = false }: {
+  id: string; bounds: Rect; doc: ImageSummary | null; fetchRef: FetchRef; scale: number; live?: boolean;
 }) {
   const r = doc ? snapRect(bounds, doc.width, doc.height) : bounds;
-  const key = doc ? `${doc.docId}:${r.x},${r.y},${r.width},${r.height}:${blockSizeFor(bounds.width, bounds.height)}` : '';
+  const block = blockSizeFor(bounds.width, bounds.height);
+  const key = doc ? `${doc.docId}:${r.x},${r.y},${r.width},${r.height}:${block}` : '';
   const [pv, setPv] = useState<Preview | null>(() => cache.get(key) ?? null);
   const [hover, setHover] = useState(false);
+  const latest = useRef({ doc, r, block, key });
+  latest.current = { doc, r, block, key };
+  const lastRun = useRef(0);
+  const timer = useRef(0);
+  const abort = useRef<AbortController | null>(null);
+
+  const run = () => {
+    const { doc: d, r: rr, block: bl, key: k } = latest.current;
+    if (!d || !fetchRef.current || rr.width < 1 || rr.height < 1) { setPv(null); return; }
+    abort.current?.abort();
+    const ac = new AbortController(); abort.current = ac;
+    lastRun.current = performance.now();
+    build(d, rr, bl, fetchRef.current, ac.signal).then((p) => {
+      if (!p || ac.signal.aborted) return;
+      if (!live) { if (cache.size > 64) cache.delete(cache.keys().next().value as string); cache.set(k, p); }
+      setPv(p);
+    }).catch(() => { /* aborted or tile failure: keep what is shown */ });
+  };
+
   useEffect(() => {
-    if (!doc || !fetchRef.current || r.width < 1 || r.height < 1) { setPv(null); return; }
-    const hit = cache.get(key);
-    if (hit) { setPv(hit); return; }
-    setPv(null);
-    const ac = new AbortController();
-    const t = setTimeout(() => {
-      build(doc, r, blockSizeFor(bounds.width, bounds.height), fetchRef.current!, ac.signal).then((p) => {
-        if (!p || ac.signal.aborted) return;
-        if (cache.size > 64) cache.delete(cache.keys().next().value as string);
-        cache.set(key, p); setPv(p);
-      }).catch(() => { /* aborted or tile failure: keep the placeholder */ });
-    }, 60);
-    return () => { clearTimeout(t); ac.abort(); };
+    if (!live) {
+      const hit = cache.get(key);
+      if (hit) { setPv(hit); return; }
+      setPv(null);
+      const t = window.setTimeout(run, 60);
+      return () => { window.clearTimeout(t); abort.current?.abort(); };
+    }
+    // Live (dragging): throttle, never cancelling a pending refresh so the preview keeps up with the pointer.
+    if (!timer.current) {
+      timer.current = window.setTimeout(() => { timer.current = 0; run(); }, Math.max(0, LIVE_INTERVAL_MS - (performance.now() - lastRun.current)));
+    }
+    return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, live]);
+  useEffect(() => () => { window.clearTimeout(timer.current); timer.current = 0; abort.current?.abort(); }, []);
+
   const fs = 14 / scale;
   return (
     <g onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
       <clipPath id={`cp-${id}`}><rect x={r.x} y={r.y} width={r.width} height={r.height} /></clipPath>
+      {(live || !pv) && <rect x={r.x} y={r.y} width={r.width} height={r.height} fill="url(#hatch)" stroke="#555" strokeWidth={1 / scale} />}
       {pv
-        ? <image href={pv.url} x={r.x} y={r.y} width={pv.w} height={pv.h} preserveAspectRatio="none" clipPath={`url(#cp-${id})`} style={{ imageRendering: 'pixelated' }} />
-        : <rect x={r.x} y={r.y} width={r.width} height={r.height} fill="url(#hatch)" stroke="#555" strokeWidth={1 / scale} />}
+        && <image href={pv.url} x={r.x} y={r.y} width={pv.w} height={pv.h} preserveAspectRatio="none" clipPath={`url(#cp-${id})`} style={{ imageRendering: 'pixelated' }} />}
       <rect x={r.x} y={r.y} width={r.width} height={r.height} fill="none" pointerEvents="all" />
       {hover && r.height > fs * 1.4 && r.width > fs * 3.5 && (
         <text x={r.x + r.width / 2} y={r.y + r.height / 2 + fs * 0.35} fontSize={fs} textAnchor="middle" fill="#fff" stroke="#000" strokeWidth={fs * 0.14}
