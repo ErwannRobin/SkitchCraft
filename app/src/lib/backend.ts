@@ -2,7 +2,7 @@ import type {
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
   ExportOptions, ExportFormatId, CaptureCapabilities, CaptureMode, CapturePermission, CaptureShortcuts, ShortcutState,
-  RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange,
+  RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, ImageMetadata,
 } from './types';
 import { mockEditDims, type EditFailure } from '../edit/editDims';
 import { insetQuad } from '../edit/geometry';
@@ -11,7 +11,10 @@ export interface Backend {
   readonly isMock: boolean;
   openImage(path: string): Promise<ImageSummary>;
   closeImage(docId: number): Promise<void>;
-  listFolder(path: string, sort?: 'name' | 'modified' | 'size'): Promise<FolderListing>;
+  /** `dimensions` reads image headers to fill `width`/`height` and sorts by pixel count. */
+  listFolder(path: string, sort?: FolderSort): Promise<FolderListing>;
+  /** EXIF and other metadata of a file (P1 inspector); all null when the file has none. */
+  imageMetadata(path: string): Promise<ImageMetadata>;
   preloadImages(paths: string[]): Promise<void>;
   /** `options` absent = format from the extension, quality 90. The extension must match `options.format`. */
   exportFlattened(docId: number, annotations: Annotation[], outPath: string, crop?: Rect | null, options?: ExportOptions): Promise<ExportReport>;
@@ -100,6 +103,8 @@ export interface Backend {
   confirmQuit(): Promise<void>;
   /** Files to open in this window (file association, second launch, dock drop). */
   onOpenPaths(cb: (paths: string[]) => void): Promise<() => void>;
+  /** Call once the onOpenPaths listener is registered: marks this window ready and returns paths queued before that. */
+  uiReady(): Promise<string[]>;
   /** Native menu item chosen (macOS); `id` is a command registry id (docs/p0-completion.md "Native menu"). */
   onMenuCommand(cb: (id: string) => void): Promise<() => void>;
   /** Quit was requested while some window has unsaved changes; `unsaved` = total items. */
@@ -111,13 +116,14 @@ export interface Backend {
   setWindowTitle(title: string): Promise<void>;
 }
 
-const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'tif', 'tiff', 'svg', 'svgz'];
+const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'tif', 'tiff', 'svg', 'svgz', 'ora'];
 const SAVE_FILTERS: Record<ExportFormatId, { name: string; extensions: string[] }> = {
   png: { name: 'PNG', extensions: ['png'] },
   jpeg: { name: 'JPEG', extensions: ['jpg', 'jpeg'] },
   webp: { name: 'WebP', extensions: ['webp'] },
   tiff: { name: 'TIFF', extensions: ['tif', 'tiff'] },
   bmp: { name: 'BMP', extensions: ['bmp'] },
+  ora: { name: 'OpenRaster', extensions: ['ora'] },
 };
 /** Save dialog filters with `first` on top. */
 export function saveFilters(first: ExportFormatId = 'png') {
@@ -151,9 +157,10 @@ class TauriBackend implements Backend {
   }
   openImage(path: string) { return this.inv!<ImageSummary>('open_image', { path }); }
   async closeImage(docId: number) { await this.inv!('close_image', { docId }); }
-  listFolder(path: string, sort: 'name' | 'modified' | 'size' = 'name') {
+  listFolder(path: string, sort: FolderSort = 'name') {
     return this.inv!<FolderListing>('list_folder', { path, sort });
   }
+  imageMetadata(path: string) { return this.inv!<ImageMetadata>('image_metadata', { path }); }
   async preloadImages(paths: string[]) { await this.inv!('preload_images', { paths }); }
   exportFlattened(docId: number, annotations: Annotation[], outPath: string, crop?: Rect | null, options?: ExportOptions) {
     return this.inv!<ExportReport>('export_flattened', { docId, annotations, outPath, crop: crop ?? null, options: options ?? null });
@@ -244,6 +251,7 @@ class TauriBackend implements Backend {
   async setWindowDirty(count: number) { await this.inv!('set_window_dirty', { count }); }
   async confirmQuit() { await this.inv!('confirm_quit', {}); }
   onOpenPaths(cb: (paths: string[]) => void) { return this.listenHere<{ paths: string[] }>('open-paths', (p) => cb(p.paths)); }
+  uiReady() { return this.inv!<string[]>('ui_ready', {}); }
   onMenuCommand(cb: (id: string) => void) { return this.listenHere<{ id: string }>('menu-command', (p) => cb(p.id)); }
   onQuitRequested(cb: (unsaved: number) => void) { return this.listenHere<{ unsaved: number }>('quit-requested', (p) => cb(p.unsaved)); }
   async onCloseRequested(cb: () => Promise<boolean>) {
@@ -305,13 +313,30 @@ class MockBackend implements Backend {
     };
   }
   async closeImage() {}
-  async listFolder(path: string): Promise<FolderListing> {
-    const entries = Array.from({ length: 300 }, (_, i) => ({
+  async listFolder(path: string, sort: FolderSort = 'name'): Promise<FolderListing> {
+    const dimsOf = (i: number) => ({ width: 4000 + ((i * 37) % 9) * 500, height: 3000 + ((i * 53) % 7) * 400 });
+    let entries = Array.from({ length: 300 }, (_, i) => ({
       path: `/mock/photos/IMG_${String(i + 1).padStart(4, '0')}.jpg`,
-      name: `IMG_${String(i + 1).padStart(4, '0')}.jpg`, size: 3_000_000 + i * 1000, modifiedMs: 1_700_000_000_000 - i * 60_000,
+      name: `IMG_${String(i + 1).padStart(4, '0')}.jpg`, size: 3_000_000 + ((i * 7919) % 300) * 10_000, modifiedMs: 1_700_000_000_000 - ((i * 104_729) % 300) * 60_000,
+      ...(sort === 'dimensions' ? dimsOf(i) : {}),
     }));
+    if (sort === 'size') entries = [...entries].sort((a, b) => a.size - b.size || a.name.localeCompare(b.name));
+    else if (sort === 'modified') entries = [...entries].sort((a, b) => a.modifiedMs - b.modifiedMs || a.name.localeCompare(b.name));
+    else if (sort === 'dimensions') entries = [...entries].sort((a, b) => (a.width! * a.height!) - (b.width! * b.height!) || a.name.localeCompare(b.name));
+    const folder = path.endsWith('.jpg') ? path.slice(0, path.lastIndexOf('/')) : path;
     const idx = entries.findIndex((e) => e.path === path);
-    return { listingId: 1, folder: '/mock/photos', entries, selectedIndex: idx >= 0 ? idx : 0 };
+    return { listingId: 1, folder: folder || '/mock/photos', entries, selectedIndex: idx >= 0 ? idx : path.endsWith('.jpg') ? 0 : null };
+  }
+  async imageMetadata(path: string): Promise<ImageMetadata> {
+    await sleep(40);
+    const none: ImageMetadata = { cameraMake: null, cameraModel: null, lens: null, exposureTime: null, fNumber: null, iso: null, focalLengthMm: null, focalLength35mm: null, exposureBiasEv: null, flash: null, whiteBalance: null, dateTaken: null, orientation: null, gps: null, software: null, artist: null, copyright: null, description: null, dpi: null, entries: [] };
+    if (!/IMG_\d+\.jpg$/.test(path)) return none;
+    return {
+      ...none, cameraMake: 'Mockon', cameraModel: 'M-1', lens: 'Mock 24-70mm f/2.8', exposureTime: '1/125 s', fNumber: 2.8, iso: 200,
+      focalLengthMm: 50, focalLength35mm: 75, exposureBiasEv: -0.3, flash: 'Did not fire', whiteBalance: 'Auto', dateTaken: '2026-07-14T18:32:05+02:00',
+      orientation: 1, gps: { latitude: 48.8584, longitude: 2.2945, altitudeM: 35 }, software: 'Mock 1.0', dpi: [300, 300],
+      entries: [{ group: 'Image', tag: 'Make', value: 'Mockon' }, { group: 'Image', tag: 'Model', value: 'M-1' }, { group: 'Photo', tag: 'ExposureTime', value: '1/125' }, { group: 'GPS', tag: 'GPSLatitude', value: '48 deg 51 min 30 sec' }],
+    };
   }
   async preloadImages() {}
   async copyFlattened(_d: number, _a: Annotation[], crop?: Rect | null): Promise<CopyReport> {
@@ -374,7 +399,11 @@ class MockBackend implements Backend {
   async pickFolder() { return '/mock/photos'; }
   async pickSavePath(n: string) { return `/mock/${n}`; }
   private selftest = new URLSearchParams(window.location.search).get('selftest') === '1';
-  async takeInitialPaths(): Promise<string[]> { return this.selftest ? ['/mock/photos/IMG_0001.jpg'] : []; }
+  /** The `?open=<path>` params of a window opened by `newWindow(paths)`, else the selftest file. Idempotent here (React StrictMode runs effects twice); the app returns them once. */
+  async takeInitialPaths(): Promise<string[]> {
+    const open = new URLSearchParams(window.location.search).getAll('open').filter(Boolean);
+    return open.length ? open : this.selftest ? ['/mock/photos/IMG_0001.jpg'] : [];
+  }
   // ---- image edits: simulated with timers so the browser demo exercises the whole flow
   // Above the synthetic 20000×15000 (300 MP) mock image, so size-preserving edits work in the demo; 2× upscale still exceeds it.
   private static readonly MAX_PIXELS = 400_000_000;
@@ -553,13 +582,15 @@ class MockBackend implements Backend {
   async recoveryDiscard(sessionId: string) { await this.recoverySave(sessionId, []); }
   async newWindow(paths: string[] = []) {
     const u = new URL(window.location.href); u.searchParams.delete('demo');
-    if (paths.length) u.searchParams.set('open', paths[0]);
+    u.searchParams.delete('open');
+    for (const p of paths) u.searchParams.append('open', p);
     window.open(u.toString(), '_blank');
   }
   async setWindowDirty(count: number) { this.dirty = count; }
   private dirty = 0;
   async confirmQuit() { this.emit('mock-quit', null); }
   onOpenPaths(cb: (paths: string[]) => void) { return this.on<string[]>('open-paths', cb); }
+  async uiReady(): Promise<string[]> { return []; }
   onMenuCommand(cb: (id: string) => void) { return this.on<string>('menu-command', cb); }
   onQuitRequested(cb: (unsaved: number) => void) { return this.on<number>('quit-requested', cb); }
   async onCloseRequested(cb: () => Promise<boolean>) {

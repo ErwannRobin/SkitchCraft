@@ -1,0 +1,51 @@
+/* Platform UI: settings sheet, permission sheet, capture status. Tokens come from styles.css. */
+
+/* capture status */
+.capture-status { position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; background: var(--pop); border: 1px solid var(--pop-border); border-radius: 99px; box-shadow: var(--shadow); animation: pop-in var(--dur) var(--ease); }
+.capture-text { display: flex; flex-direction: column; line-height: 1.25; }
+.capture-text small { color: var(--muted); }
+.capture-spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: capture-spin .8s linear infinite; flex: none; }
+.capture-cancel { height: 26px; padding: 0 12px; border: 1px solid var(--border); border-radius: 99px; }
+@keyframes capture-spin { to { transform: rotate(360deg); } }
+
+/* sheets */
+.sheet.settings { width: min(540px, calc(100vw - 32px)); }
+.sheet.permission { width: min(520px, calc(100vw - 32px)); }
+.sheet.settings .sheet-body, .sheet.permission .sheet-body { grid-template-columns: 1fr; gap: 22px; }
+.sheet.permission p { margin: 0 0 10px; }
+.perm-steps { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 6px; }
+.perm-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+.perm-actions button, .set-seg .seg-btn { height: 30px; padding: 0 14px; border: 1px solid var(--border); }
+.perm-actions .primary { background: var(--accent); border-color: transparent; color: var(--accent-text); font-weight: 600; }
+.perm-actions .primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); }
+
+/* settings rows */
+.set-row { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 4px 12px; padding: 5px 0; }
+.set-row.inline { grid-template-columns: 150px 1fr; }
+.set-label { color: var(--text); }
+.set-control { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.set-error { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--danger); }
+.set-note { margin: 6px 0 0; font-size: 12px; color: var(--muted); -webkit-user-select: text; user-select: text; }
+.set-check { display: flex; align-items: center; gap: 8px; margin-top: 10px; cursor: pointer; justify-content: flex-start; }
+.set-check input { accent-color: var(--accent); }
+.set-select { height: 28px; padding: 0 8px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--hover); color: var(--text); font: inherit; width: 140px; }
+.quality input[type="range"] { flex: 1; accent-color: var(--accent); }
+.quality input[type="range"]:disabled { opacity: .4; }
+.quality output { width: 28px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.recorder { min-width: 170px; height: 28px; padding: 0 12px; border: 1px solid var(--border); background: var(--hover); font-variant-numeric: tabular-nums; justify-content: flex-start; }
+.recorder.recording { border-color: var(--accent); color: var(--accent); }
+.rec-clear { width: 24px; height: 24px; color: var(--muted); }
+.rec-clear svg { width: 14px; height: 14px; }
+.set-seg { display: inline-flex; }
+.set-seg .seg-btn { border-radius: 0; margin-left: -1px; }
+.set-seg .seg-btn:first-child { border-radius: var(--radius-s) 0 0 var(--radius-s); margin-left: 0; }
+.set-seg .seg-btn:last-child { border-radius: 0 var(--radius-s) var(--radius-s) 0; }
+.set-seg .seg-btn[aria-checked="true"] { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+
+/* top bar capture + app menu, empty state buttons */
+.capture-split .split-main { gap: 6px; }
+.dirty-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; margin-left: -2px; }
+.empty-actions.wrap { flex-wrap: wrap; justify-content: center; }
+.empty-capture { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin: 2px 0 4px; }
+.empty-capture button { height: 30px; padding: 0 12px; border: 1px solid rgba(255,255,255,.18); color: #ececf0; }
+.empty-capture button:hover:not(:disabled) { background: rgba(255,255,255,.1); }

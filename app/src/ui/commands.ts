@@ -1,7 +1,8 @@
 // Pure command registry and fuzzy matcher behind the command palette (⌘K).
 import { PALETTE_TOOLS, TOOL_KEYS, type ArrangeWhere, type ToolId } from '../annotate/toolState';
 import type { ImageCommand } from '../edit/useImageEdits';
-import type { CaptureMode } from '../lib/types';
+import type { CaptureMode, CaptureShortcuts } from '../lib/types';
+import { acceleratorToCommandShortcut } from '../platform/accelerator';
 
 export type WheelMode = 'auto' | 'zoom' | 'pan';
 export type CommandGroup = 'Tools' | 'File' | 'Edit' | 'View' | 'Image' | 'Arrange' | 'Panels' | 'Window' | 'Help' | 'Recent' | 'Capture';
@@ -28,7 +29,9 @@ export interface CommandHost {
   hasDoc: boolean; hasSelection: boolean; hasAnnotations: boolean; hasFolder: boolean; canUndo: boolean; canRedo: boolean;
   wheelMode: WheelMode; recentFiles: string[];
   setTool(t: ToolId): void;
-  openImage(): void; openFolder(): void; copy(): void; exportImage(): void; closeImage(): void; openPath(path: string): void;
+  openImage(): void; openFolder(): void; copy(): void; closeImage(): void; openPath(path: string): void;
+  /** @deprecated replaced by saveAs (file.export is now file.saveAs); no longer called. */
+  exportImage?(): void;
   undo(): void; redo(): void; clearAnnotations(): void;
   selectAll(): void; duplicate(): void; deleteSelected(): void; arrange(w: ArrangeWhere): void; rotateSelected(deg: number): void; resetRotation(): void;
   fit(): void; actual(): void; zoomIn(): void; zoomOut(): void;
@@ -50,6 +53,8 @@ export interface CommandHost {
   capture(mode: CaptureMode): void;
   openSettings(): void;
   clearRecents(): void;
+  /** Configured global capture shortcuts (Tauri accelerators), shown as hints on the capture commands. */
+  captureShortcuts?: CaptureShortcuts;
 }
 
 export const baseName = (p: string): string => p.slice(Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')) + 1);
@@ -69,6 +74,12 @@ export function buildCommands(h: CommandHost): Command[] {
   const image = h.imageCommands.map((i) =>
     c(`image.${i.id}`, i.label, 'Image', () => h.runImage(i.id), { shortcut: i.shortcut, keywords: i.keywords, disabled: i.reason }));
 
+  const noCapture = (m: CaptureMode) => (h.captureModes.includes(m) ? null : 'Screen capture is not available here');
+  const capture = ([['region', 'Capture region…'], ['window', 'Capture window…'], ['screen', 'Capture screen']] as const).map(([m, title]) =>
+    c(`capture.${m}`, title, 'Capture', () => h.capture(m), {
+      shortcut: acceleratorToCommandShortcut(h.captureShortcuts?.[m]), keywords: ['screenshot', 'screen', 'grab', 'snip', m], disabled: noCapture(m),
+    }));
+
   const recent = h.recentFiles.slice(0, 10).map((p) =>
     c(`recent.${p}`, baseName(p), 'Recent', () => h.openPath(p), { keywords: [p, 'recent', 'open'] }));
 
@@ -77,8 +88,15 @@ export function buildCommands(h: CommandHost): Command[] {
     c('file.open', 'Open image…', 'File', h.openImage, { shortcut: '⌘O', keywords: ['file', 'load'] }),
     c('file.openFolder', 'Open folder…', 'File', h.openFolder, { shortcut: '⇧⌘O', keywords: ['directory', 'browse'] }),
     c('file.copy', 'Copy flattened image', 'File', h.copy, { shortcut: '⌘C', keywords: ['clipboard'], disabled: needDoc }),
-    c('file.export', 'Export…', 'File', h.exportImage, { shortcut: '⌘S', keywords: ['save', 'png', 'jpg'], disabled: needDoc }),
+    c('file.save', 'Save', 'File', h.save, { shortcut: '⌘S', keywords: ['write', 'store'], disabled: needDoc }),
+    c('file.saveAs', 'Save As / Export…', 'File', h.saveAs, { shortcut: '⇧⌘S', keywords: ['export', 'png', 'jpg', 'jpeg', 'webp', 'tiff', 'bmp'], disabled: needDoc }),
+    c('file.newWindow', 'New window', 'File', h.newWindow, { shortcut: '⌘N', keywords: ['another', 'workspace'] }),
+    c('file.newFromClipboard', 'New from clipboard', 'File', h.pasteImage, { shortcut: '⌘V', keywords: ['paste', 'image'] }),
     c('file.close', 'Close image', 'File', h.closeImage, { disabled: needDoc }),
+    c('file.closeWindow', 'Close window', 'File', h.closeWindow, { shortcut: '⌘W', keywords: ['quit'] }),
+    c('file.clearRecents', 'Clear recent files', 'File', h.clearRecents, { keywords: ['history', 'recent', 'forget'] }),
+    ...capture,
+    c('app.settings', 'Settings…', 'Window', h.openSettings, { shortcut: '⌘,', keywords: ['preferences', 'options', 'shortcuts', 'export defaults'] }),
     c('edit.undo', 'Undo', 'Edit', h.undo, { shortcut: '⌘Z', disabled: h.canUndo ? null : 'Nothing to undo' }),
     c('edit.redo', 'Redo', 'Edit', h.redo, { shortcut: '⇧⌘Z', disabled: h.canRedo ? null : 'Nothing to redo' }),
     c('edit.clear', 'Clear annotations', 'Edit', h.clearAnnotations, { keywords: ['remove all'], disabled: h.hasAnnotations ? null : 'No annotations' }),

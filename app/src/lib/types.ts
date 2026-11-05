@@ -9,7 +9,12 @@ export interface ImageSummary {
   /** v3: true for an in-session result of `edit_image` (backed by a temp file; `path` is that file). */
   derived?: boolean;
 }
-export interface FolderEntry { path: string; name: string; size: number; modifiedMs: number }
+export interface FolderEntry {
+  path: string; name: string; size: number; modifiedMs: number;
+  /** Pixel size, read from the header only for the `dimensions` sort (null when unknown). */
+  width?: number | null; height?: number | null;
+}
+export type FolderSort = 'name' | 'modified' | 'size' | 'dimensions';
 export interface FolderListing { listingId: number; folder: string; entries: FolderEntry[]; selectedIndex: number | null }
 export interface ExportReport {
   outPath: string; width: number; height: number; renderMs: number; encodeMs: number;
@@ -92,7 +97,7 @@ export type AngleFill = 'crop' | 'expand';
 /** Colour adjustments, each -100..100, 0 = unchanged. Formulas: docs/p0-completion.md "Adjustments". */
 export interface Adjustments { exposure: number; temperature: number; brightness: number; contrast: number; saturation: number }
 
-export type ExportFormatId = 'png' | 'jpeg' | 'webp' | 'tiff' | 'bmp';
+export type ExportFormatId = 'png' | 'jpeg' | 'webp' | 'tiff' | 'bmp' | 'ora';
 /** `quality` 1..100 applies to jpeg and lossy webp; `lossless` applies to webp only. */
 export interface ExportOptions { format: ExportFormatId; quality?: number; lossless?: boolean }
 
@@ -145,3 +150,23 @@ export interface RecoveredItem {
 
 export interface FileStat { exists: boolean; isDir: boolean; size: number; modifiedMs: number | null }
 export interface FsChange { path: string; kind: 'modified' | 'removed' | 'created' }
+
+// ------------------------------------------------------------ P1 wave 2b (docs/p1-foundations.md)
+
+/** `image_metadata(path)`: curated EXIF fields plus every readable tag (vw-meta). All null when the file has none. */
+export interface ImageMetadata {
+  cameraMake: string | null; cameraModel: string | null; lens: string | null;
+  /** "1/125 s" */
+  exposureTime: string | null;
+  fNumber: number | null; iso: number | null;
+  focalLengthMm: number | null; focalLength35mm: number | null;
+  exposureBiasEv: number | null; flash: string | null; whiteBalance: string | null;
+  /** ISO 8601 local time, with the offset when known. */
+  dateTaken: string | null;
+  orientation: number | null;
+  gps: { latitude: number; longitude: number; altitudeM: number | null } | null;
+  software: string | null; artist: string | null; copyright: string | null; description: string | null;
+  /** [x, y] dots per inch. */
+  dpi: [number, number] | null;
+  entries: { group: string; tag: string; value: string }[];
+}

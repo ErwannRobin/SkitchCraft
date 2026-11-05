@@ -1,16 +1,21 @@
 // Platform integration: capture, clipboard paste, settings, menus, windows, recents (docs/p0-completion.md "usePlatform").
-// Owner: platform UI agent. App.tsx (session UI agent) consumes this interface; keep it stable.
-import { useMemo, type ReactNode } from 'react';
-import type { Backend } from '../lib/backend';
-import type { CaptureCapabilities, CaptureMode, ImageSummary, RecentFile } from '../lib/types';
-import type { Command } from '../ui/commands';
+// Owner: platform UI agent. App.tsx (session UI agent) consumes this interface; keep it stable (optional members only).
+import { createElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { errorMessage, type Backend } from '../lib/backend';
+import { isMacPlatform } from '../lib/shortcuts';
+import type { CaptureCapabilities, CaptureMode, CaptureShortcuts, ImageSummary, RecentFile } from '../lib/types';
+import type { Command, WheelMode } from '../ui/commands';
+import { isTextField, routeMenuCommand } from './menuRouting';
+import { PlatformUI } from './PlatformUI';
+import { migrateLegacyRecents } from './recents';
 
 export type Notify = (kind: 'info' | 'error', title: string, detail?: string, action?: { label: string; run(): void }) => void;
 
 /** What App provides to the platform layer. */
 export interface PlatformHost {
   /** Show a document that has no file (capture, paste) in this window, without a folder listing. */
-  showDocument(summary: ImageSummary, origin: 'capture' | 'clipboard'): void;
+  /** Resolves true once the document is shown; false when it was not (an edit is running, the user cancelled a prompt). */
+  showDocument(summary: ImageSummary, origin: 'capture' | 'clipboard'): Promise<boolean>;
   /** Open files or folders in this window (file association, second launch, dock drop, multi-select). */
   openPaths(paths: string[]): void;
   notify: Notify;
@@ -23,6 +28,10 @@ export interface PlatformHost {
   copyImage(): void;
   /** True while an inline editor, crop draft or transform is active, or an edit is running. */
   isBusy(): boolean;
+  /** A dialog, sheet, palette, menu or edit mode is open: menu commands, copy and paste are ignored (text-field undo / redo still work). */
+  isModalOpen(): boolean;
+  /** Optional: the mouse wheel mode was changed in Settings (already saved to localStorage 'skitch.wheelMode'); App reloads it. */
+  onWheelMode?(m: WheelMode): void;
 }
 
 export interface Platform {
@@ -44,12 +53,160 @@ export interface Platform {
   ui: ReactNode;
   /** A platform sheet is open: App must not handle its own shortcuts. */
   modalOpen: boolean;
+  /** Optional: the configured global capture shortcuts (Tauri accelerators), for hints on buttons and commands. */
+  captureShortcuts?: CaptureShortcuts;
 }
 
-/** Stub until the platform UI work lands: everything is a no-op. */
-export function usePlatform(_backend: Backend, _host: PlatformHost): Platform {
-  return useMemo(() => ({
-    capabilities: null, captureModes: [], capture: () => {}, capturing: false, paste: () => {}, openSettings: () => {},
-    newWindow: () => {}, recents: [], addRecent: () => {}, clearRecents: () => {}, ui: null, modalOpen: false,
-  }), []);
+const ASKED_KEY = 'skitch.capturePermissionAsked';
+const NO_SHORTCUTS: CaptureShortcuts = { region: null, window: null, screen: null };
+
+export function usePlatform(backend: Backend, host: PlatformHost): Platform {
+  const hostRef = useRef(host); hostRef.current = host;
+  const [capabilities, setCapabilities] = useState<CaptureCapabilities | null>(null);
+  const [shortcuts, setShortcuts] = useState<CaptureShortcuts>(NO_SHORTCUTS);
+  const [recents, setRecents] = useState<RecentFile[]>([]);
+  const [capturing, setCapturing] = useState<CaptureMode | null>(null);
+  const capturingRef = useRef<CaptureMode | null>(null);
+  const [permission, setPermission] = useState<{ mode: CaptureMode } | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const modalRef = useRef(false);
+  const mac = useMemo(isMacPlatform, []);
+  modalRef.current = settingsOpen || permission != null;
+
+  const notify = useCallback<Notify>((...a) => hostRef.current.notify(...a), []);
+  const fail = useCallback((title: string, e: unknown) => notify('error', title, errorMessage(e).message), [notify]);
+
+  // ---- initial state: capabilities, shortcuts, recents (after migrating the old localStorage list)
+  const refreshRecents = useCallback(() => { void backend.recentList(20).then(setRecents).catch(() => {}); }, [backend]);
+  useEffect(() => {
+    let live = true;
+    void backend.captureCapabilities().then((c) => { if (live) setCapabilities(c); }).catch(() => {});
+    void backend.captureShortcuts().then((s) => { if (live) setShortcuts(s.shortcuts); }).catch(() => {});
+    let storage: Storage | null = null;
+    try { storage = window.localStorage; } catch { /* unavailable */ }
+    void (storage ? migrateLegacyRecents(backend, storage) : Promise.resolve(0)).then(() => { if (live) refreshRecents(); });
+    return () => { live = false; };
+  }, [backend, refreshRecents]);
+
+  // ---- capture
+  const showPermission = useCallback((mode: CaptureMode) => {
+    setPermission({ mode });
+    let asked = false;
+    try { asked = localStorage.getItem(ASKED_KEY) === '1'; localStorage.setItem(ASKED_KEY, '1'); } catch { /* storage unavailable */ }
+    // the first time, let macOS list the app in Screen Recording
+    if (!asked) void backend.requestCapturePermission().catch(() => {});
+  }, [backend]);
+
+  const capture = useCallback((mode: CaptureMode) => {
+    if (capturingRef.current) return;
+    capturingRef.current = mode;
+    void (async () => {
+      try {
+        if ((await backend.capturePermission()) === 'denied') { showPermission(mode); return; }
+        setCapturing(mode);
+        const hide = (await backend.prefGet<boolean>('capture.hideWindow')) ?? true;
+        const summary = await backend.captureScreen(mode, hide);
+        if (summary && await hostRef.current.showDocument(summary, 'capture')) notify('info', 'Screenshot captured');
+      } catch (e) {
+        const { code } = errorMessage(e);
+        if (code === 'cancelled') return;
+        if (code === 'permission_denied') showPermission(mode);
+        else fail('Capture failed', e);
+      } finally {
+        capturingRef.current = null;
+        setCapturing(null);
+      }
+    })();
+  }, [backend, fail, notify, showPermission]);
+  const captureRef = useRef(capture); captureRef.current = capture;
+
+  const cancelCapture = useCallback(() => { void backend.cancelCapture().catch(() => {}); }, [backend]);
+
+  const paste = useCallback(() => {
+    void backend.pasteImage().then(async (s) => {
+      if (s) await hostRef.current.showDocument(s, 'clipboard');
+      else notify('info', 'The clipboard has no image');
+    }).catch((e) => fail('Paste failed', e));
+  }, [backend, fail, notify]);
+  const pasteRef = useRef(paste); pasteRef.current = paste;
+
+  // ---- host events
+  useEffect(() => {
+    let live = true;
+    const offs: (() => void)[] = [];
+    const sub = (p: Promise<() => void>) => { void p.then((off) => { if (live) offs.push(off); else off(); }).catch(() => {}); };
+    sub(backend.onCaptureShortcut((m) => { if (!modalRef.current && !hostRef.current.isModalOpen()) captureRef.current(m); }));
+    // Listen first, then tell the host we are ready: it hands over paths that arrived (second launch, Finder) before that.
+    const openFromHost = (paths: string[]) => { if (paths.length) hostRef.current.openPaths(paths); };
+    sub(backend.onOpenPaths(openFromHost).then((off) => {
+      if (live) void backend.uiReady().then((queued) => { if (live) openFromHost(queued); }).catch(() => {});
+      return off;
+    }));
+    sub(backend.onRecentsChanged(refreshRecents));
+    sub(backend.onMenuCommand((id) => {
+      const h = hostRef.current;
+      const a = routeMenuCommand(id, h.commands(), isTextField(document.activeElement as HTMLElement | null));
+      // a dialog or sheet is open: only the text-field undo / redo of the focused field still works
+      if (h.isModalOpen() && a.kind !== 'execCommand') return;
+      switch (a.kind) {
+        case 'execCommand': document.execCommand(a.name); break;
+        case 'hostUndo': h.undo(); break;
+        case 'hostRedo': h.redo(); break;
+        case 'run': a.command.run(); break;
+        case 'disabled': h.notify('info', a.reason); break;
+        case 'open': h.openPaths([a.path]); break;
+        case 'unknown': break;
+      }
+    }));
+    return () => { live = false; offs.forEach((f) => f()); };
+  }, [backend, refreshRecents]);
+
+  // ---- document-level clipboard events (Edit ▸ Copy / Paste with the mouse, and the browser mock)
+  useEffect(() => {
+    const onCopy = (e: ClipboardEvent) => {
+      if (modalRef.current || hostRef.current.isModalOpen() || isTextField(document.activeElement as HTMLElement | null)) return;
+      if (window.getSelection()?.toString()) return;
+      e.preventDefault();
+      hostRef.current.copyImage();
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      if (modalRef.current || hostRef.current.isModalOpen() || isTextField(document.activeElement as HTMLElement | null)) return;
+      e.preventDefault();
+      pasteRef.current();
+    };
+    document.addEventListener('copy', onCopy);
+    document.addEventListener('paste', onPaste);
+    return () => { document.removeEventListener('copy', onCopy); document.removeEventListener('paste', onPaste); };
+  }, []);
+
+  // ---- windows, recents
+  const newWindow = useCallback((paths: string[] = []) => { void backend.newWindow(paths).catch((e) => fail('Could not open a new window', e)); }, [backend, fail]);
+  const addRecent = useCallback((s: ImageSummary) => {
+    if (s.derived) return;
+    void backend.recentAdd(s.path, { fileType: s.format, width: s.width, height: s.height }).catch(() => {});
+  }, [backend]);
+  const clearRecents = useCallback(() => { void backend.recentClear().catch((e) => fail('Could not clear recent files', e)); }, [backend, fail]);
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
+
+  const retryPermission = useCallback(async () => {
+    const mode = permission?.mode;
+    const p = await backend.capturePermission();
+    if (p === 'denied') return false;
+    setPermission(null);
+    if (mode) captureRef.current(mode);
+    return true;
+  }, [backend, permission]);
+
+  const ui = createElement(PlatformUI, {
+    backend, capabilities, mac, capturing, onCancelCapture: cancelCapture,
+    permission, onOpenCaptureSettings: () => { void backend.openCaptureSettings().catch((e) => fail('Could not open System Settings', e)); },
+    onPermissionRetry: retryPermission, onPermissionCancel: () => setPermission(null),
+    settingsOpen, onCloseSettings: () => setSettingsOpen(false), onShortcuts: setShortcuts, onWheelMode: (m: WheelMode) => hostRef.current.onWheelMode?.(m),
+  });
+
+  const captureModes = useMemo<CaptureMode[]>(() => capabilities?.modes ?? [], [capabilities]);
+  return {
+    capabilities, captureModes, capture, capturing: capturing != null, paste, openSettings, newWindow, recents, addRecent, clearRecents,
+    ui, modalOpen: settingsOpen || permission != null, captureShortcuts: shortcuts,
+  };
 }
