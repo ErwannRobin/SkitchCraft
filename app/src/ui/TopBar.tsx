@@ -1,3 +1,4 @@
+import type { CaptureMode } from '../lib/types';
 import { useEffect, useRef, useState } from 'react';
 import type { ImageCommand } from '../edit/useImageEdits';
 import { displayShortcut } from '../lib/shortcuts';
@@ -13,6 +14,12 @@ interface Props {
   imageCommands: ImageCmdItem[]; onImageCommand(id: ImageCommand): void;
   stickersOpen: boolean; onToggleStickers(): void;
   onOpenImage(): void; onOpenFolder(): void; onCopy(): void; onExport(): void; onClear(): void; onClose(): void;
+  // P0 completion (docs/p0-completion.md "Workspace chrome"); optional until wired
+  /** Capture modes available here ([] or absent = no capture button). */
+  captureModes?: CaptureMode[]; onCapture?(mode: CaptureMode): void;
+  onSave?(): void; onPaste?(): void; onSettings?(): void; onNewWindow?(): void;
+  /** The current document has unsaved changes (title dot). */
+  dirty?: boolean;
 }
 
 type Density = 'labels' | 'icons' | 'compact' | 'minimal';

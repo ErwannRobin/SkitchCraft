@@ -14,9 +14,9 @@ use vw_folder::{FolderEntry, SortKey};
 use crate::error::CmdError;
 use crate::state::{AppState, EngineStats};
 
-type Shared<'a> = State<'a, Arc<AppState>>;
+pub(crate) type Shared<'a> = State<'a, Arc<AppState>>;
 
-async fn blocking<T, F>(f: F) -> Result<T, CmdError>
+pub(crate) async fn blocking<T, F>(f: F) -> Result<T, CmdError>
 where
     T: Send + 'static,
     F: FnOnce() -> Result<T, CmdError> + Send + 'static,
@@ -302,17 +302,6 @@ pub async fn copy_flattened(
 #[tauri::command]
 pub async fn engine_stats(state: Shared<'_>) -> Result<EngineStats, CmdError> {
     Ok(state.stats())
-}
-
-/// Returns the paths passed on the command line at launch, then clears them.
-#[tauri::command]
-pub fn take_initial_paths(state: Shared<'_>) -> Vec<String> {
-    std::mem::take(
-        &mut *state
-            .initial_paths
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()),
-    )
 }
 
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(50);

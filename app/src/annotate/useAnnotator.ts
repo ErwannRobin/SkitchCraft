@@ -14,7 +14,7 @@ import { restyleAnnotation } from './restyle';
 import {
   applyHandleDrag, hitSelectionHandle, marqueeIds, selectionCentre, selectionFrame, selectionHandles, type HandleDrag, type HandleKind,
 } from './selection';
-import { DEFAULT_STYLE, SIZE_FACTORS, type AnnotatorApi, type ArrangeWhere, type PlaceItem, type PointMap, type ToolId, type ToolStyle } from './toolState';
+import { DEFAULT_STYLE, SIZE_FACTORS, type AnnotatorApi, type ArrangeWhere, type CropRatio, type PlaceItem, type PointMap, type ToolId, type ToolStyle } from './toolState';
 import { isAffineOn, mapAnnotation, mapRectBounds, rotateAnnotation, scaleAnnotation, withRotation } from './transform';
 
 export type Tool = ToolId;
@@ -55,6 +55,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const [h, setH] = useState<History>(EMPTY_HISTORY);
   const [tool, setToolState] = useState<ToolId>('arrow');
   const [style, setStyleState] = useState<ToolStyle>(DEFAULT_STYLE);
+  const [cropRatio, setCropRatio] = useState<CropRatio>({ id: 'free', portrait: false });
   const [draft, setDraft] = useState<Annotation | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [cropDraft, setCropDraft] = useState<Rect | null>(null);
@@ -541,7 +542,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     undoImageEdit,
     clear: () => { setSel([]); if (hR.current.list.length) push(() => []); },
     selectedIds, select, selectAll, deleteSelected, duplicateSelected, arrange, nudge, rotateSelected, scaleSelected, resetRotation, editSelectedText, straightenSelected, place,
-    crop: h.crop, clearCrop,
+    crop: h.crop, clearCrop, cropRatio, setCropRatio,
     image: h.image, applyImageEdit, referencedDocIds,
     isEditing: editor !== null || cropDraft !== null || transforming,
     // App / layer wiring

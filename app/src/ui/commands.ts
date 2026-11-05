@@ -1,9 +1,10 @@
 // Pure command registry and fuzzy matcher behind the command palette (⌘K).
 import { PALETTE_TOOLS, TOOL_KEYS, type ArrangeWhere, type ToolId } from '../annotate/toolState';
 import type { ImageCommand } from '../edit/useImageEdits';
+import type { CaptureMode } from '../lib/types';
 
 export type WheelMode = 'auto' | 'zoom' | 'pan';
-export type CommandGroup = 'Tools' | 'File' | 'Edit' | 'View' | 'Image' | 'Arrange' | 'Panels' | 'Window' | 'Help' | 'Recent';
+export type CommandGroup = 'Tools' | 'File' | 'Edit' | 'View' | 'Image' | 'Arrange' | 'Panels' | 'Window' | 'Help' | 'Recent' | 'Capture';
 
 export interface Command {
   id: string;
@@ -34,6 +35,21 @@ export interface CommandHost {
   imageCommands: ImageCmdItem[]; runImage(id: ImageCommand): void;
   toggleStickers(): void; toggleFilmstrip(): void; toggleHud(): void; toggleFullscreen(): void; showShortcuts(): void;
   setWheelMode(m: WheelMode): void;
+  // ---- P0 completion (docs/p0-completion.md "Command ids")
+  /** Capture modes available on this machine ([] = capture unavailable). */
+  captureModes: CaptureMode[];
+  /** Save (⌘S): writes to this document's save target, or asks like Save As. */
+  save(): void;
+  /** Save As / Export… (⇧⌘S): export sheet, then the native save dialog. */
+  saveAs(): void;
+  newWindow(): void;
+  /** Closes this window, asking first when something is unsaved. */
+  closeWindow(): void;
+  /** New document from the clipboard image. */
+  pasteImage(): void;
+  capture(mode: CaptureMode): void;
+  openSettings(): void;
+  clearRecents(): void;
 }
 
 export const baseName = (p: string): string => p.slice(Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')) + 1);

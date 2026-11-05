@@ -1,6 +1,8 @@
 import type {
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
+  ExportOptions, ExportFormatId, CaptureCapabilities, CaptureMode, CapturePermission, CaptureShortcuts, ShortcutState,
+  RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange,
 } from './types';
 import { mockEditDims, type EditFailure } from '../edit/editDims';
 import { insetQuad } from '../edit/geometry';
@@ -11,7 +13,8 @@ export interface Backend {
   closeImage(docId: number): Promise<void>;
   listFolder(path: string, sort?: 'name' | 'modified' | 'size'): Promise<FolderListing>;
   preloadImages(paths: string[]): Promise<void>;
-  exportFlattened(docId: number, annotations: Annotation[], outPath: string, crop?: Rect | null): Promise<ExportReport>;
+  /** `options` absent = format from the extension, quality 90. The extension must match `options.format`. */
+  exportFlattened(docId: number, annotations: Annotation[], outPath: string, crop?: Rect | null, options?: ExportOptions): Promise<ExportReport>;
   /** Renders the flattened image (optionally cropped) to the system clipboard. */
   copyFlattened(docId: number, annotations: Annotation[], crop?: Rect | null): Promise<CopyReport>;
   engineStats(): Promise<EngineStats>;
@@ -19,7 +22,10 @@ export interface Backend {
   thumbUrl(listingId: number, index: number): string;
   pickFile(): Promise<string | null>;
   pickFolder(): Promise<string | null>;
-  pickSavePath(defaultName: string): Promise<string | null>;
+  /** Native save dialog; `format` puts that format's filter first. */
+  pickSavePath(defaultName: string, format?: ExportFormatId): Promise<string | null>;
+  /** Native open dialog with multiple selection; [] when cancelled. */
+  pickFiles(): Promise<string[]>;
   /** Existing files/folders passed on the command line at launch. Returned once; later calls get []. */
   takeInitialPaths(): Promise<string[]>;
   /** Self-test mode (env VW_SELFTEST in the app, ?selftest=1 in the mock). */
@@ -41,6 +47,82 @@ export interface Backend {
   // ---- window
   /** Toggles fullscreen; resolves to the new state. */
   toggleFullscreen(): Promise<boolean>;
+
+  // ---- P0 completion (docs/p0-completion.md) ------------------------------------------------------------
+  // files
+  /** Virtual listing of explicit files (multi-select open); unsupported or missing paths are dropped. */
+  listPaths(paths: string[]): Promise<FolderListing>;
+  fileStat(path: string): Promise<FileStat>;
+  /** Replaces the files and folders watched for this window; changes arrive through onFsChange. */
+  watchPaths(paths: string[]): Promise<void>;
+  onFsChange(cb: (c: FsChange) => void): Promise<() => void>;
+
+  // capture and clipboard
+  captureCapabilities(): Promise<CaptureCapabilities>;
+  capturePermission(): Promise<CapturePermission>;
+  /** Shows the OS prompt (once per app on macOS), then resolves to the current state. */
+  requestCapturePermission(): Promise<CapturePermission>;
+  /** Opens System Settings ▸ Privacy & Security ▸ Screen Recording (macOS). */
+  openCaptureSettings(): Promise<void>;
+  /** Captures and opens the pixels as a derived document; null when the user dismissed the picker. */
+  captureScreen(mode: CaptureMode, hideWindow: boolean): Promise<ImageSummary | null>;
+  cancelCapture(): Promise<void>;
+  /** The clipboard image as a derived document; null when the clipboard holds no image. */
+  pasteImage(): Promise<ImageSummary | null>;
+  captureShortcuts(): Promise<ShortcutState>;
+  /** Re-registers the global shortcuts and saves them; failures are listed in `errors`. */
+  setCaptureShortcuts(s: CaptureShortcuts): Promise<ShortcutState>;
+  /** A global capture shortcut was pressed (delivered to the focused window only). */
+  onCaptureShortcut(cb: (mode: CaptureMode) => void): Promise<() => void>;
+
+  // recents, preferences, recovery
+  recentList(limit?: number): Promise<RecentFile[]>;
+  recentAdd(path: string, info?: { fileType?: string; width?: number; height?: number }): Promise<void>;
+  recentClear(): Promise<void>;
+  /** Recents changed (any window). */
+  onRecentsChanged(cb: () => void): Promise<() => void>;
+  prefGet<T>(key: string): Promise<T | null>;
+  prefSet(key: string, value: unknown): Promise<void>;
+  /** A new recovery session id for this window. */
+  recoveryBegin(): Promise<string>;
+  /** Replaces the session's snapshot; an empty list deletes the session. */
+  recoverySave(sessionId: string, items: RecoveryItem[]): Promise<void>;
+  /** Sessions left by processes that are no longer running. */
+  recoveryList(): Promise<RecoverySession[]>;
+  recoveryRestore(sessionId: string): Promise<RecoveredItem[]>;
+  recoveryDiscard(sessionId: string): Promise<void>;
+
+  // windows and app
+  newWindow(paths?: string[]): Promise<void>;
+  /** This window's number of items with unsaved changes (the app asks before quitting when any window has some). */
+  setWindowDirty(count: number): Promise<void>;
+  /** Quits after the user agreed to discard unsaved changes. */
+  confirmQuit(): Promise<void>;
+  /** Files to open in this window (file association, second launch, dock drop). */
+  onOpenPaths(cb: (paths: string[]) => void): Promise<() => void>;
+  /** Native menu item chosen (macOS); `id` is a command registry id (docs/p0-completion.md "Native menu"). */
+  onMenuCommand(cb: (id: string) => void): Promise<() => void>;
+  /** Quit was requested while some window has unsaved changes; `unsaved` = total items. */
+  onQuitRequested(cb: (unsaved: number) => void): Promise<() => void>;
+  /** Intercepts closing this window; `cb` resolves true to let it close. */
+  onCloseRequested(cb: () => Promise<boolean>): Promise<() => void>;
+  /** Closes this window without asking. */
+  closeWindow(): Promise<void>;
+  setWindowTitle(title: string): Promise<void>;
+}
+
+const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'tif', 'tiff', 'svg', 'svgz'];
+const SAVE_FILTERS: Record<ExportFormatId, { name: string; extensions: string[] }> = {
+  png: { name: 'PNG', extensions: ['png'] },
+  jpeg: { name: 'JPEG', extensions: ['jpg', 'jpeg'] },
+  webp: { name: 'WebP', extensions: ['webp'] },
+  tiff: { name: 'TIFF', extensions: ['tif', 'tiff'] },
+  bmp: { name: 'BMP', extensions: ['bmp'] },
+};
+/** Save dialog filters with `first` on top. */
+export function saveFilters(first: ExportFormatId = 'png') {
+  const order = [first, ...(Object.keys(SAVE_FILTERS) as ExportFormatId[]).filter((f) => f !== first)];
+  return order.map((f) => SAVE_FILTERS[f]);
 }
 
 export function isTauri(): boolean {
@@ -73,8 +155,8 @@ class TauriBackend implements Backend {
     return this.inv!<FolderListing>('list_folder', { path, sort });
   }
   async preloadImages(paths: string[]) { await this.inv!('preload_images', { paths }); }
-  exportFlattened(docId: number, annotations: Annotation[], outPath: string, crop?: Rect | null) {
-    return this.inv!<ExportReport>('export_flattened', { docId, annotations, outPath, crop: crop ?? null });
+  exportFlattened(docId: number, annotations: Annotation[], outPath: string, crop?: Rect | null, options?: ExportOptions) {
+    return this.inv!<ExportReport>('export_flattened', { docId, annotations, outPath, crop: crop ?? null, options: options ?? null });
   }
   copyFlattened(docId: number, annotations: Annotation[], crop?: Rect | null) {
     return this.inv!<CopyReport>('copy_flattened', { docId, annotations, crop: crop ?? null });
@@ -89,9 +171,13 @@ class TauriBackend implements Backend {
   async pickFile() {
     const r = await this.dialog!.open({
       multiple: false, directory: false,
-      filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'tif', 'tiff'] }],
+      filters: [{ name: 'Images', extensions: IMAGE_EXTENSIONS }],
     });
     return typeof r === 'string' ? r : null;
+  }
+  async pickFiles() {
+    const r = await this.dialog!.open({ multiple: true, directory: false, filters: [{ name: 'Images', extensions: IMAGE_EXTENSIONS }] });
+    return Array.isArray(r) ? r : typeof r === 'string' ? [r] : [];
   }
   async pickFolder() {
     const r = await this.dialog!.open({ multiple: false, directory: true });
@@ -102,10 +188,7 @@ class TauriBackend implements Backend {
   detectDocument(docId: number) { return this.inv!<DocumentQuad>('detect_document', { docId }); }
   editCapabilities() { return this.inv!<EditCapabilities>('edit_capabilities', {}); }
   async cancelEdit() { await this.inv!('cancel_edit', {}); }
-  async onEditProgress(cb: (p: EditProgress) => void) {
-    const { listen } = await import('@tauri-apps/api/event');
-    return listen<EditProgress>('edit-progress', (e) => cb(e.payload));
-  }
+  onEditProgress(cb: (p: EditProgress) => void) { return this.listenHere<EditProgress>('edit-progress', cb); }
   async toggleFullscreen() {
     const { getCurrentWindow } = await import('@tauri-apps/api/window');
     const w = getCurrentWindow();
@@ -115,11 +198,65 @@ class TauriBackend implements Backend {
   }
   selftestEnabled() { return this.inv!<boolean>('selftest_enabled', {}); }
   async selftestReport(report: unknown) { await this.inv!('selftest_report', { report }); }
-  async pickSavePath(defaultName: string) {
-    return this.dialog!.save({
-      defaultPath: defaultName,
-      filters: [{ name: 'PNG', extensions: ['png'] }, { name: 'JPEG', extensions: ['jpg', 'jpeg'] }],
-    });
+  async pickSavePath(defaultName: string, format?: ExportFormatId) {
+    return this.dialog!.save({ defaultPath: defaultName, filters: saveFilters(format) });
+  }
+
+  // ---- P0 completion
+  /** Events emitted to this window only (`emit_to(label)` in Rust). */
+  private async listenHere<T>(event: string, cb: (payload: T) => void) {
+    const { getCurrentWebviewWindow } = await import('@tauri-apps/api/webviewWindow');
+    return getCurrentWebviewWindow().listen<T>(event, (e) => cb(e.payload));
+  }
+  /** Events emitted to every window (`emit` in Rust). */
+  private async listenAll<T>(event: string, cb: (payload: T) => void) {
+    const { listen } = await import('@tauri-apps/api/event');
+    return listen<T>(event, (e) => cb(e.payload));
+  }
+  listPaths(paths: string[]) { return this.inv!<FolderListing>('list_paths', { paths }); }
+  fileStat(path: string) { return this.inv!<FileStat>('file_stat', { path }); }
+  async watchPaths(paths: string[]) { await this.inv!('watch_paths', { paths }); }
+  onFsChange(cb: (c: FsChange) => void) { return this.listenHere<FsChange>('fs-change', cb); }
+  captureCapabilities() { return this.inv!<CaptureCapabilities>('capture_capabilities', {}); }
+  capturePermission() { return this.inv!<CapturePermission>('capture_permission', {}); }
+  requestCapturePermission() { return this.inv!<CapturePermission>('request_capture_permission', {}); }
+  async openCaptureSettings() { await this.inv!('open_capture_settings', {}); }
+  captureScreen(mode: CaptureMode, hideWindow: boolean) { return this.inv!<ImageSummary | null>('capture_screen', { mode, hideWindow }); }
+  async cancelCapture() { await this.inv!('cancel_capture', {}); }
+  pasteImage() { return this.inv!<ImageSummary | null>('paste_image', {}); }
+  captureShortcuts() { return this.inv!<ShortcutState>('capture_shortcuts', {}); }
+  setCaptureShortcuts(shortcuts: CaptureShortcuts) { return this.inv!<ShortcutState>('set_capture_shortcuts', { shortcuts }); }
+  onCaptureShortcut(cb: (mode: CaptureMode) => void) { return this.listenHere<{ mode: CaptureMode }>('capture-shortcut', (p) => cb(p.mode)); }
+  recentList(limit = 20) { return this.inv!<RecentFile[]>('recent_list', { limit }); }
+  async recentAdd(path: string, info: { fileType?: string; width?: number; height?: number } = {}) {
+    await this.inv!('recent_add', { path, fileType: info.fileType ?? null, width: info.width ?? null, height: info.height ?? null });
+  }
+  async recentClear() { await this.inv!('recent_clear', {}); }
+  onRecentsChanged(cb: () => void) { return this.listenAll<unknown>('recents-changed', () => cb()); }
+  prefGet<T>(key: string) { return this.inv!<T | null>('pref_get', { key }); }
+  async prefSet(key: string, value: unknown) { await this.inv!('pref_set', { key, value }); }
+  recoveryBegin() { return this.inv!<string>('recovery_begin', {}); }
+  async recoverySave(sessionId: string, items: RecoveryItem[]) { await this.inv!('recovery_save', { sessionId, items }); }
+  recoveryList() { return this.inv!<RecoverySession[]>('recovery_list', {}); }
+  recoveryRestore(sessionId: string) { return this.inv!<RecoveredItem[]>('recovery_restore', { sessionId }); }
+  async recoveryDiscard(sessionId: string) { await this.inv!('recovery_discard', { sessionId }); }
+  async newWindow(paths: string[] = []) { await this.inv!('new_window', { paths }); }
+  async setWindowDirty(count: number) { await this.inv!('set_window_dirty', { count }); }
+  async confirmQuit() { await this.inv!('confirm_quit', {}); }
+  onOpenPaths(cb: (paths: string[]) => void) { return this.listenHere<{ paths: string[] }>('open-paths', (p) => cb(p.paths)); }
+  onMenuCommand(cb: (id: string) => void) { return this.listenHere<{ id: string }>('menu-command', (p) => cb(p.id)); }
+  onQuitRequested(cb: (unsaved: number) => void) { return this.listenHere<{ unsaved: number }>('quit-requested', (p) => cb(p.unsaved)); }
+  async onCloseRequested(cb: () => Promise<boolean>) {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    return getCurrentWindow().onCloseRequested(async (e) => { if (!(await cb())) e.preventDefault(); });
+  }
+  async closeWindow() {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    await getCurrentWindow().destroy();
+  }
+  async setWindowTitle(title: string) {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    await getCurrentWindow().setTitle(title);
   }
 }
 
@@ -233,6 +370,7 @@ class MockBackend implements Backend {
     return u;
   }
   async pickFile() { return '/mock/photos/IMG_0001.jpg'; }
+  async pickFiles() { return ['/mock/photos/IMG_0001.jpg', '/mock/photos/IMG_0002.jpg', '/mock/photos/IMG_0003.jpg']; }
   async pickFolder() { return '/mock/photos'; }
   async pickSavePath(n: string) { return `/mock/${n}`; }
   private selftest = new URLSearchParams(window.location.search).get('selftest') === '1';
@@ -314,9 +452,132 @@ class MockBackend implements Backend {
     if (!pre) { pre = document.createElement('pre'); pre.id = 'selftest'; document.body.appendChild(pre); }
     pre.textContent = JSON.stringify(report, null, 2);
   }
+
+  // ---- P0 completion (browser mock). Tests and the demo drive host events through `window.__vwMock`.
+  private listeners = new Map<string, Set<(p: unknown) => void>>();
+  private on<T>(event: string, cb: (p: T) => void) {
+    let set = this.listeners.get(event);
+    if (!set) { set = new Set(); this.listeners.set(event, set); }
+    const f = cb as (p: unknown) => void;
+    set.add(f);
+    return Promise.resolve(() => { set!.delete(f); });
+  }
+  emit(event: string, payload: unknown) { this.listeners.get(event)?.forEach((cb) => cb(payload)); }
+  private store = {
+    get<T>(k: string, d: T): T { try { const v = localStorage.getItem(`vw.mock.${k}`); return v == null ? d : JSON.parse(v) as T; } catch { return d; } },
+    set(k: string, v: unknown) { try { localStorage.setItem(`vw.mock.${k}`, JSON.stringify(v)); } catch { /* storage unavailable */ } },
+  };
+  /** Identifies this tab's recovery sessions (they are "owned by a running process" for recoveryList). */
+  private tab = Math.random().toString(36).slice(2);
+  private stamp() { return new Date().toISOString().slice(0, 19).replace('T', ' at ').replace(/:/g, '.'); }
+  private newDoc(fileName: string, width: number, height: number): ImageSummary {
+    const levels = mockLevels(width, height);
+    const id = this.nextDocId++;
+    this.docs.set(id, { width, height, levels, fileName });
+    return this.mockSummary(id, fileName, { width, height }, levels);
+  }
+  async listPaths(paths: string[]): Promise<FolderListing> {
+    const entries = paths.map((p, i) => ({ path: p, name: p.split(/[\\/]/).pop() || p, size: 3_000_000 + i, modifiedMs: 1_700_000_000_000 }));
+    if (!entries.length) throw { code: 'invalid', message: 'No supported images' };
+    return { listingId: 2, folder: '', entries, selectedIndex: 0 };
+  }
+  async fileStat(path: string): Promise<FileStat> {
+    const m = this.store.get<Record<string, number>>('mtimes', {});
+    return { exists: !path.includes('missing'), isDir: !/\.[a-z0-9]+$/i.test(path), size: 3_000_000, modifiedMs: m[path] ?? 1_700_000_000_000 };
+  }
+  async watchPaths() {}
+  onFsChange(cb: (c: FsChange) => void) { return this.on<FsChange>('fs-change', cb); }
+  async captureCapabilities(): Promise<CaptureCapabilities> {
+    return { platform: 'other', modes: ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'] };
+  }
+  async capturePermission(): Promise<CapturePermission> { return this.store.get<CapturePermission>('permission', 'granted'); }
+  async requestCapturePermission() { return this.capturePermission(); }
+  async openCaptureSettings() {}
+  private capturing: { reject(e: unknown): void; timer: ReturnType<typeof setTimeout> } | null = null;
+  async captureScreen(mode: CaptureMode): Promise<ImageSummary | null> {
+    if (this.capturing) throw { code: 'busy', message: 'A capture is already running' };
+    if ((await this.capturePermission()) === 'denied') throw { code: 'permission_denied', message: 'screen recording permission is not granted' };
+    const dims = mode === 'screen' ? { width: 2880, height: 1800 } : mode === 'window' ? { width: 1600, height: 1000 } : { width: 1200, height: 800 };
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this.capturing = null; resolve(this.newDoc(`Screenshot ${this.stamp()}`, dims.width, dims.height)); }, 600);
+      this.capturing = { reject, timer };
+    });
+  }
+  async cancelCapture() {
+    const c = this.capturing; if (!c) return;
+    clearTimeout(c.timer); this.capturing = null; c.reject({ code: 'cancelled', message: 'Capture cancelled' });
+  }
+  async pasteImage(): Promise<ImageSummary | null> {
+    await sleep(80);
+    return this.store.get('clipboardEmpty', false) ? null : this.newDoc(`Pasted image ${this.stamp()}`, 1280, 800);
+  }
+  async captureShortcuts(): Promise<ShortcutState> {
+    return { shortcuts: this.store.get<CaptureShortcuts>('shortcuts', { region: 'CommandOrControl+Shift+2', window: null, screen: 'CommandOrControl+Shift+1' }), errors: [] };
+  }
+  async setCaptureShortcuts(shortcuts: CaptureShortcuts): Promise<ShortcutState> { this.store.set('shortcuts', shortcuts); return { shortcuts, errors: [] }; }
+  onCaptureShortcut(cb: (mode: CaptureMode) => void) { return this.on<CaptureMode>('capture-shortcut', cb); }
+  async recentList(limit = 20): Promise<RecentFile[]> { return this.store.get<RecentFile[]>('recents', []).slice(0, limit); }
+  async recentAdd(path: string, info: { fileType?: string; width?: number; height?: number } = {}) {
+    const rest = this.store.get<RecentFile[]>('recents', []).filter((r) => r.path !== path);
+    const entry: RecentFile = { path, fileName: path.split(/[\\/]/).pop() || path, lastOpenedMs: Date.now(), fileType: info.fileType ?? null, width: info.width ?? null, height: info.height ?? null, exists: true };
+    this.store.set('recents', [entry, ...rest].slice(0, 50));
+    this.emit('recents-changed', null);
+  }
+  async recentClear() { this.store.set('recents', []); this.emit('recents-changed', null); }
+  onRecentsChanged(cb: () => void) { return this.on<unknown>('recents-changed', () => cb()); }
+  async prefGet<T>(key: string) { return this.store.get<T | null>(`pref.${key}`, null); }
+  async prefSet(key: string, value: unknown) { this.store.set(`pref.${key}`, value); }
+  async recoveryBegin() { return `${this.tab}-${Date.now()}`; }
+  async recoverySave(sessionId: string, items: RecoveryItem[]) {
+    const all = this.store.get<Record<string, { owner: string; createdMs: number; updatedMs: number; items: RecoveryItem[] }>>('recovery', {});
+    if (!items.length) delete all[sessionId];
+    else all[sessionId] = { owner: this.tab, createdMs: all[sessionId]?.createdMs ?? Date.now(), updatedMs: Date.now(), items };
+    this.store.set('recovery', all);
+  }
+  async recoveryList(): Promise<RecoverySession[]> {
+    const all = this.store.get<Record<string, { owner: string; createdMs: number; updatedMs: number; items: RecoveryItem[] }>>('recovery', {});
+    return Object.entries(all).filter(([, s]) => s.owner !== this.tab).map(([id, s]) => ({
+      id, createdMs: s.createdMs, updatedMs: s.updatedMs,
+      items: s.items.map((i) => ({ key: i.key, sourcePath: i.sourcePath, fileName: i.fileName, annotationCount: i.annotations.length, edited: i.imageDocId != null, sourceMissing: false, sourceChanged: false })),
+    }));
+  }
+  async recoveryRestore(sessionId: string): Promise<RecoveredItem[]> {
+    const all = this.store.get<Record<string, { items: RecoveryItem[] }>>('recovery', {});
+    const s = all[sessionId];
+    if (!s) throw { code: 'not_found', message: 'No such recovery session' };
+    return s.items.map((i) => ({
+      key: i.key, sourcePath: i.sourcePath, fileName: i.fileName, annotations: i.annotations, crop: i.crop, sourceChanged: false,
+      image: i.imageDocId != null ? this.newDoc(i.fileName, 4000, 3000) : null,
+    }));
+  }
+  async recoveryDiscard(sessionId: string) { await this.recoverySave(sessionId, []); }
+  async newWindow(paths: string[] = []) {
+    const u = new URL(window.location.href); u.searchParams.delete('demo');
+    if (paths.length) u.searchParams.set('open', paths[0]);
+    window.open(u.toString(), '_blank');
+  }
+  async setWindowDirty(count: number) { this.dirty = count; }
+  private dirty = 0;
+  async confirmQuit() { this.emit('mock-quit', null); }
+  onOpenPaths(cb: (paths: string[]) => void) { return this.on<string[]>('open-paths', cb); }
+  onMenuCommand(cb: (id: string) => void) { return this.on<string>('menu-command', cb); }
+  onQuitRequested(cb: (unsaved: number) => void) { return this.on<number>('quit-requested', cb); }
+  async onCloseRequested(cb: () => Promise<boolean>) {
+    const off = await this.on<null>('close-requested', () => { void cb().then((ok) => { if (ok) this.emit('mock-closed', null); }); });
+    const warn = (e: BeforeUnloadEvent) => { if (this.dirty > 0) e.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => { off(); window.removeEventListener('beforeunload', warn); };
+  }
+  async closeWindow() { this.emit('mock-closed', null); }
+  async setWindowTitle(title: string) { document.title = title; }
 }
+
+/** Test hook: drive host events of the browser mock (`window.__vwMock.emit('menu-command', 'file.save')`). */
+declare global { interface Window { __vwMock?: { emit(event: string, payload: unknown): void } } }
 
 export async function createBackend(): Promise<Backend> {
   if (isTauri()) { const b = new TauriBackend(); await b.init(); return b; }
-  return new MockBackend();
+  const mock = new MockBackend();
+  window.__vwMock = { emit: (event, payload) => mock.emit(event, payload) };
+  return mock;
 }

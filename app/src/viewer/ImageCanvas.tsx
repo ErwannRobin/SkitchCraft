@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
 import type { Backend } from '../lib/backend';
-import type { ImageSummary, Point } from '../lib/types';
+import type { ImageSummary, Point, Adjustments } from '../lib/types';
 import { TileRenderer, type DrawInfo, type RenderStats, type SampleResult } from './renderer';
 import { actualSizeScale, clampView, fitView, imageToScreen, pan, percentScale, screenToImage, zoomAt, type Size, type View } from './viewport';
 import { displayedRotation, notchZoomFactor, pinchWheelFactor, snapQuarterTurns, wheelAction, type WheelMode } from './wheel';
@@ -58,6 +58,10 @@ interface Props {
   /** Rotation gesture without a selection, released past the snap threshold: clockwise quarter turns. */
   onViewRotate?(quarterTurns: 1 | 2 | 3): void;
   onContextMenu?(info: ContextMenuInfo): void;
+  /** P0: live colour-adjustment preview applied by the tile shader (null = none). Formulas: docs/p0-completion.md. */
+  adjust?: Adjustments | null;
+  /** P0: live rotate-by-angle preview in degrees, clockwise (0 = none); shown like the rotation gesture. */
+  previewRotation?: number;
 }
 
 interface GestureState { selection: boolean; scale0: number; anchor: Point; rot: number }

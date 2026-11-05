@@ -1,8 +1,13 @@
+import type { CaptureMode } from '../lib/types';
 import { displayShortcut } from '../lib/shortcuts';
 import { baseName } from './commands';
 import { OpenIcon } from './icons';
 
-interface Props { mac: boolean; recent: string[]; onOpenImage(): void; onOpenPath(path: string): void; onPalette(): void }
+interface Props {
+  mac: boolean; recent: string[]; onOpenImage(): void; onOpenPath(path: string): void; onPalette(): void;
+  // P0 completion; optional until wired
+  captureModes?: CaptureMode[]; onCapture?(mode: CaptureMode): void; onPaste?(): void;
+}
 
 export function EmptyState({ mac, recent, onOpenImage, onOpenPath, onPalette }: Props) {
   const k = (s: string) => <kbd>{displayShortcut(s, mac)}</kbd>;

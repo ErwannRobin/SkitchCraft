@@ -1,0 +1,12 @@
+[package]
+name = "vw-capture"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Screen capture and clipboard image input (contract: docs/p0-completion.md, section vw-capture)."
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"

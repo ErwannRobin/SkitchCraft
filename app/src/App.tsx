@@ -371,6 +371,8 @@ export default function App({ backend }: { backend: Backend }) {
     fit: () => canvas.current?.fit(), actual: () => canvas.current?.actual(), zoomIn: () => canvas.current?.zoomStep(1), zoomOut: () => canvas.current?.zoomStep(-1),
     imageCommands: imageItems, runImage,
     toggleStickers, toggleFilmstrip: () => setStrip((s) => !s), toggleHud: () => setHud((h) => !h), toggleFullscreen, showShortcuts, setWheelMode,
+    // P0 completion: wired by the session/platform work (docs/p0-completion.md)
+    captureModes: [], save: exportNow, saveAs: exportNow, newWindow: () => {}, closeWindow: () => {}, pasteImage: () => {}, capture: () => {}, openSettings: () => {}, clearRecents: () => {},
   };
 
   const trafficInset = mac && isTauri() && !fullscreen;
@@ -397,6 +399,7 @@ export default function App({ backend }: { backend: Backend }) {
             onZoom={(scale, dpr, fit) => setZoom((z) => (z.scale === scale && z.dpr === dpr && z.fit === fit ? z : { scale, dpr, fit }))}
             onError={(m) => setError({ code: 'io', message: m })}
             onViewRotate={(q: 1 | 2 | 3) => edits.rotate(q)} onContextMenu={openContextMenu}
+            adjust={edits.preview.adjust} previewRotation={edits.preview.rotation}
           >
             {(view, vp, ctx) => (<><AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>

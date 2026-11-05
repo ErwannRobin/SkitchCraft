@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { editPointMap } from '../annotate/transform';
 import type { AnnotatorApi, PointMap } from '../annotate/toolState';
 import { errorMessage, type Backend } from '../lib/backend';
-import type { EditCapabilities, EditOp, EditProgress, ImageSummary, Point, Quad, RedEye } from '../lib/types';
+import type { Adjustments, EditCapabilities, EditOp, EditProgress, ImageSummary, Point, Quad, RedEye } from '../lib/types';
 import type { CanvasCtx } from '../viewer/ImageCanvas';
 import type { Size, View } from '../viewer/viewport';
 import { commandDisabledReason, type ImageCommand } from './commands';
@@ -38,6 +38,8 @@ export interface ImageEdits {
   capabilities: EditCapabilities | null;
   disabledReason(cmd: ImageCommand): string | null;
   cancel(): void;
+  /** Live preview for the canvas while an adjust / rotate-by-angle mode is open (null / 0 otherwise). */
+  preview: { adjust: Adjustments | null; rotation: number };
 }
 
 interface Job { label: string; cancellable: boolean }
@@ -55,6 +57,9 @@ function opTitle(op: EditOp): { title: string; running: string } {
     case 'perspective': return { title: 'Image straightened', running: 'Straightening…' };
     case 'redEye': return { title: 'Red eyes fixed', running: 'Fixing red eyes…' };
     case 'removeBackground': return { title: 'Background removed', running: 'Removing background…' };
+    case 'rotateAngle': return { title: `Rotated ${op.degrees > 0 ? '+' : ''}${op.degrees}°`, running: 'Rotating…' };
+    case 'resize': return { title: `Resized to ${op.width}×${op.height}`, running: 'Resizing…' };
+    case 'adjust': return { title: 'Colours adjusted', running: 'Adjusting colours…' };
   }
 }
 
@@ -287,5 +292,6 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
 
   const progressView = job ? <ProgressView label={job.label} progress={progress} onCancel={job.cancellable ? cancelRunning : null} /> : null;
 
-  return { run, rotate, mode, overlay, modeBar, progressView, busy: job !== null, capabilities, disabledReason, cancel };
+  const preview = useMemo(() => ({ adjust: null as Adjustments | null, rotation: 0 }), []);
+  return { run, rotate, mode, overlay, modeBar, progressView, busy: job !== null, capabilities, disabledReason, cancel, preview };
 }

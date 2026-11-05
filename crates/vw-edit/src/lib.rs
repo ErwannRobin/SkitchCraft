@@ -128,6 +128,32 @@ pub enum FlipAxis {
     Vertical,
 }
 
+/// What `RotateAngle` does with the corners the rotation uncovers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AngleFill {
+    /// Crop to the largest centred rectangle with the original aspect ratio that holds only image pixels.
+    Crop,
+    /// Grow the canvas to the rotated bounding box; uncovered corners are transparent.
+    Expand,
+}
+
+/// Colour adjustments, each in -100..=100 (0 = unchanged). Formulas: `docs/p0-completion.md`, "Adjustments".
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Adjustments {
+    /// ±2 EV in linear light.
+    pub exposure: f32,
+    /// Warm (+) / cool (-) white balance gain in linear light.
+    pub temperature: f32,
+    /// Midtone gamma.
+    pub brightness: f32,
+    /// Slope around mid-grey.
+    pub contrast: f32,
+    /// Chroma scale around Rec. 709 luma.
+    pub saturation: f32,
+}
+
 /// One destructive operation; JSON shape matches `EditOp` in `app/src/lib/types.ts`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
@@ -179,6 +205,33 @@ pub enum EditOp {
         /// Method.
         method: RemoveBackgroundMethod,
     },
+    /// Free-angle rotation ("straighten", PRD §3.1), clockwise, -45..=45 degrees.
+    RotateAngle {
+        /// Clockwise degrees.
+        degrees: f32,
+        /// Crop to image pixels, or expand with transparent corners.
+        fill: AngleFill,
+    },
+    /// Resample to exact pixel dimensions (Lanczos3).
+    Resize {
+        /// Target width px (1..=65_536).
+        width: u32,
+        /// Target height px (1..=65_536).
+        height: u32,
+    },
+    /// Colour adjustments, each in -100..=100 (see [`Adjustments`]).
+    Adjust {
+        /// ±2 EV.
+        exposure: f32,
+        /// Warm (+) / cool (-).
+        temperature: f32,
+        /// Midtone gamma.
+        brightness: f32,
+        /// Contrast.
+        contrast: f32,
+        /// Saturation.
+        saturation: f32,
+    },
 }
 
 /// Result of [`apply`].
@@ -223,6 +276,9 @@ pub fn apply(
         EditOp::RedEye { eyes } => redeye::red_eye(img, eyes, max_pixels, progress),
         EditOp::RemoveBackground { method } => {
             background::remove_background(img, *method, max_pixels, progress)
+        }
+        EditOp::RotateAngle { .. } | EditOp::Resize { .. } | EditOp::Adjust { .. } => {
+            Err(EditError::Unavailable("not implemented yet".into()))
         }
     }
 }

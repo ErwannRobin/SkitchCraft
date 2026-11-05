@@ -148,7 +148,14 @@ export function editPointMap(op: EditOp, before: Size, after: Size): PointMap | 
     case 'upscale': return (p) => ({ x: p.x * op.factor, y: p.y * op.factor });
     case 'perspective':
       return homography(op.quad, [{ x: 0, y: 0 }, { x: after.width, y: 0 }, { x: after.width, y: after.height }, { x: 0, y: after.height }]);
-    case 'redEye': case 'removeBackground': return null;
+    case 'redEye': case 'removeBackground': case 'adjust': return null;
+    case 'resize': { const sx = after.width / before.width, sy = after.height / before.height; return (p) => ({ x: p.x * sx, y: p.y * sy }); }
+    case 'rotateAngle': {
+      // clockwise on screen (y down), centre to centre
+      const t = (op.degrees * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
+      const cx = before.width / 2, cy = before.height / 2, ox = after.width / 2, oy = after.height / 2;
+      return (p) => { const dx = p.x - cx, dy = p.y - cy; return { x: ox + c * dx - s * dy, y: oy + s * dx + c * dy }; };
+    }
   }
 }
 

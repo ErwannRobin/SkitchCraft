@@ -21,7 +21,7 @@ export interface EngineStats {
 }
 export interface CmdError {
   code: 'not_found' | 'unsupported' | 'too_large' | 'decode_failed' | 'io' | 'invalid' | 'redaction_failed'
-    | 'cancelled' | 'busy' | 'unavailable';
+    | 'cancelled' | 'busy' | 'unavailable' | 'permission_denied';
   message: string;
 }
 
@@ -66,7 +66,11 @@ export type EditOp =
   | { op: 'upscale'; factor: 2 | 4 }
   | { op: 'perspective'; quad: Quad }
   | { op: 'redEye'; eyes: RedEye[] }
-  | { op: 'removeBackground'; method: RemoveBackgroundMethod };
+  | { op: 'removeBackground'; method: RemoveBackgroundMethod }
+  // P0 completion (docs/p0-completion.md)
+  | { op: 'rotateAngle'; degrees: number; fill: AngleFill }        // clockwise, -45..45
+  | { op: 'resize'; width: number; height: number }                // exact px, Lanczos3
+  | ({ op: 'adjust' } & Adjustments);                               // each value -100..100
 export interface EditResult {
   summary: ImageSummary;
   /** Human-readable notes (method used, "no red-eye found", quality caveats). */
@@ -80,3 +84,64 @@ export interface EditCapabilities {
   maxPixels: number;
 }
 export interface EditProgress { fraction: number; stage: string }
+
+// ------------------------------------------------------------ P0 completion (docs/p0-completion.md)
+
+/** `rotateAngle`: crop to image pixels (keeps the aspect ratio) or expand with transparent corners. */
+export type AngleFill = 'crop' | 'expand';
+/** Colour adjustments, each -100..100, 0 = unchanged. Formulas: docs/p0-completion.md "Adjustments". */
+export interface Adjustments { exposure: number; temperature: number; brightness: number; contrast: number; saturation: number }
+
+export type ExportFormatId = 'png' | 'jpeg' | 'webp' | 'tiff' | 'bmp';
+/** `quality` 1..100 applies to jpeg and lossy webp; `lossless` applies to webp only. */
+export interface ExportOptions { format: ExportFormatId; quality?: number; lossless?: boolean }
+
+export type CaptureMode = 'screen' | 'window' | 'region';
+export type CapturePermission = 'granted' | 'denied' | 'notNeeded';
+export interface CaptureCapabilities {
+  platform: 'macos' | 'windows' | 'other';
+  /** Empty = capture unavailable on this machine. */
+  modes: CaptureMode[];
+  /** True when window/region use the operating system's own picker (macOS screencapture, Windows Snipping). */
+  systemPicker: boolean;
+  notes: string[];
+}
+/** Tauri accelerator strings ("CommandOrControl+Shift+2"); null = no shortcut. */
+export interface CaptureShortcuts { region: string | null; window: string | null; screen: string | null }
+export interface ShortcutState { shortcuts: CaptureShortcuts; errors: { mode: CaptureMode; accelerator: string; message: string }[] }
+
+export interface RecentFile {
+  path: string; fileName: string; lastOpenedMs: number;
+  fileType: string | null; width: number | null; height: number | null;
+  /** False when the file no longer exists. */
+  exists: boolean;
+}
+
+/** One unsaved item of a window, written to the recovery snapshot. */
+export interface RecoveryItem {
+  /** Navigation key: the source path, or `capture:<n>` / `clipboard:<n>` for documents without a file. */
+  key: string;
+  sourcePath: string | null;
+  fileName: string;
+  annotations: Annotation[];
+  crop: Rect | null;
+  /** Document whose pixels must be preserved (an edited, captured or pasted image); null = the source file as is. */
+  imageDocId: number | null;
+  sourceModifiedMs: number | null;
+  sourceSize: number | null;
+}
+export interface RecoverySession {
+  id: string; createdMs: number; updatedMs: number;
+  items: { key: string; sourcePath: string | null; fileName: string; annotationCount: number; edited: boolean; sourceMissing: boolean; sourceChanged: boolean }[];
+}
+export interface RecoveredItem {
+  key: string; sourcePath: string | null; fileName: string;
+  annotations: Annotation[]; crop: Rect | null;
+  /** The preserved pixels, re-opened as a derived document; null when the item used the source file as is. */
+  image: ImageSummary | null;
+  /** The source file changed on disk since the snapshot. */
+  sourceChanged: boolean;
+}
+
+export interface FileStat { exists: boolean; isDir: boolean; size: number; modifiedMs: number | null }
+export interface FsChange { path: string; kind: 'modified' | 'removed' | 'created' }

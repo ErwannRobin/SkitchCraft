@@ -6,7 +6,7 @@ use vw_engine::EngineError;
 /// Error returned to the UI when a command fails.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct CmdError {
-    /// Machine-readable code: `not_found | unsupported | too_large | decode_failed | io | invalid | redaction_failed | cancelled | busy | unavailable`.
+    /// Machine-readable code: `not_found | unsupported | too_large | decode_failed | io | invalid | redaction_failed | cancelled | busy | unavailable | permission_denied`.
     pub code: &'static str,
     /// Human-readable message.
     pub message: String,
