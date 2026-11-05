@@ -1,7 +1,9 @@
-//! CPU rasterizer built on tiny-skia.
+//! CPU rasterizer built on tiny-skia (Skitch-style finish, v2).
+//!
+//! Geometry rules: `docs/phase0/prototype-architecture.md`, "Geometry rules (v2)".
 
 use crate::AnnotateError;
-use crate::model::{Annotation, Color, Point, Rect, RedactionMethod, Stroke};
+use crate::model::{Annotation, Color, Point, Rect, RedactionMethod, StampSymbol};
 use crate::text::{self, FontSet};
 use tiny_skia as sk;
 
@@ -18,6 +20,13 @@ pub struct RenderReport {
 
 const COORD_LIMIT: f64 = 1.0e7;
 const MAX_FONT_SIZE: f64 = 2000.0;
+const MAX_WIDTH: f32 = 1.0e5;
+const WHITE: Color = Color {
+    r: 255,
+    g: 255,
+    b: 255,
+    a: 255,
+};
 
 fn f(v: f64) -> Option<f32> {
     v.is_finite()
@@ -43,34 +52,30 @@ fn paint(c: Color) -> sk::Paint<'static> {
     p
 }
 
-fn sk_stroke(width: f32, round: bool) -> sk::Stroke {
-    let mut s = sk::Stroke {
-        width,
+fn round_stroke(width: f32) -> sk::Stroke {
+    sk::Stroke {
+        width: width.clamp(0.0, MAX_WIDTH),
+        line_cap: sk::LineCap::Round,
+        line_join: sk::LineJoin::Round,
         ..Default::default()
-    };
-    if round {
-        s.line_cap = sk::LineCap::Round;
-        s.line_join = sk::LineJoin::Round;
     }
-    s
 }
 
-/// Arrowhead triangle `[tip, left, right]` for an arrow from `start` to `end`
-/// with stroke width `width`, per the contract: head length
-/// `h = min(max(4w, 12), L)`, base `B = end - u*h`, triangle
-/// `(end, B + n*h/2, B - n*h/2)`. `None` when `L < 1` or inputs are not finite.
-pub fn arrow_head(start: Point, end: Point, width: f64) -> Option<[Point; 3]> {
-    arrow_geometry(start, end, width).map(|(_, tri)| tri)
-}
-
-/// Returns `(B, head triangle)`.
-fn arrow_geometry(start: Point, end: Point, width: f64) -> Option<(Point, [Point; 3])> {
+/// The seven points of the tapered arrow polygon (contract: "Arrow (tapered)"),
+/// or `None` when `L < 1` or an input is not finite.
+///
+/// With `u = (end - start)/L`, `n = (-u.y, u.x)`, head length
+/// `h = min(max(3w, 10), 0.6 L)`, head half-width `0.45 h`, `B = end - u h`,
+/// shaft half-width `t0 = max(0.5, 0.15 w)` at `start` and `t1 = 0.5 w` at `B`:
+/// `start+n t0, B+n t1, B+n hw, end, B-n hw, B-n t1, start-n t0`.
+pub fn arrow_polygon(start: Point, end: Point, width: f64) -> Option<[Point; 7]> {
     if ![start.x, start.y, end.x, end.y, width]
         .iter()
         .all(|v| v.is_finite())
     {
         return None;
     }
+    let w = width.max(0.0);
     let (dx, dy) = (end.x - start.x, end.y - start.y);
     let l = dx.hypot(dy);
     if !l.is_finite() || l < 1.0 {
@@ -78,16 +83,113 @@ fn arrow_geometry(start: Point, end: Point, width: f64) -> Option<(Point, [Point
     }
     let (ux, uy) = (dx / l, dy / l);
     let (nx, ny) = (-uy, ux);
-    let h = (4.0 * width.max(0.0)).max(12.0).min(l);
+    let h = (3.0 * w).max(10.0).min(0.6 * l);
+    let hw = 0.45 * h;
     let b = Point {
         x: end.x - ux * h,
         y: end.y - uy * h,
     };
-    let p = |s: f64| Point {
-        x: b.x + nx * h / 2.0 * s,
-        y: b.y + ny * h / 2.0 * s,
+    let t0 = (0.15 * w).max(0.5);
+    let t1 = 0.5 * w;
+    let at = |p: Point, t: f64| Point {
+        x: p.x + nx * t,
+        y: p.y + ny * t,
     };
-    Some((b, [end, p(1.0), p(-1.0)]))
+    Some([
+        at(start, t0),
+        at(b, t1),
+        at(b, hw),
+        end,
+        at(b, -hw),
+        at(b, -t1),
+        at(start, -t0),
+    ])
+}
+
+/// One drawing primitive: a filled path, or a stroked path of the given width (round joins/caps).
+#[derive(Clone)]
+enum Op {
+    Fill(sk::Path),
+    Stroke(sk::Path, f32),
+}
+
+impl Op {
+    fn draw(&self, pm: &mut sk::Pixmap, c: Color, tf: sk::Transform) {
+        match self {
+            Op::Fill(p) => pm.fill_path(p, &paint(c), sk::FillRule::Winding, tf, None),
+            Op::Stroke(p, w) => pm.stroke_path(p, &paint(c), &round_stroke(*w), tf, None),
+        }
+    }
+
+    /// Bounding box inflated by the stroke half-width.
+    fn bounds(&self) -> (f32, f32, f32, f32) {
+        match self {
+            Op::Fill(p) => {
+                let b = p.bounds();
+                (b.left(), b.top(), b.right(), b.bottom())
+            }
+            Op::Stroke(p, w) => {
+                let b = p.bounds();
+                let h = w.clamp(0.0, MAX_WIDTH) / 2.0;
+                (b.left() - h, b.top() - h, b.right() + h, b.bottom() + h)
+            }
+        }
+    }
+}
+
+/// A shape with the Skitch finish: shadow silhouette, white halo, coloured body.
+struct Finish {
+    shadow: Vec<Op>,
+    halo: Vec<Op>,
+    body: Vec<(Op, Color)>,
+    /// Body alpha (0..=255).
+    alpha: u8,
+    /// Shadow offset `s`; blur sigma is `s / 2`.
+    s: f32,
+}
+
+impl Finish {
+    /// Filled body: halo is a `2o` stroke under the fill.
+    fn filled(path: sk::Path, color: Color, o: f32, s: f32) -> Finish {
+        let halo = Op::Stroke(path.clone(), 2.0 * o);
+        Finish {
+            shadow: vec![halo.clone(), Op::Fill(path.clone())],
+            halo: vec![halo],
+            body: vec![(Op::Fill(path), color)],
+            alpha: color.a,
+            s,
+        }
+    }
+
+    /// Stroked body: white `w + 2o` stroke, then the colour stroke; optional fill first.
+    fn stroked(
+        path: sk::Path,
+        stroke: Option<(Color, f32)>,
+        fill: Option<Color>,
+        o: f32,
+        s: f32,
+    ) -> Finish {
+        let mut fin = Finish {
+            shadow: vec![],
+            halo: vec![],
+            body: vec![],
+            alpha: 0,
+            s,
+        };
+        if let Some(c) = fill {
+            fin.shadow.push(Op::Fill(path.clone()));
+            fin.body.push((Op::Fill(path.clone()), c));
+            fin.alpha = c.a;
+        }
+        if let Some((c, w)) = stroke {
+            let halo = Op::Stroke(path.clone(), w + 2.0 * o);
+            fin.shadow.push(halo.clone());
+            fin.halo.push(halo);
+            fin.body.push((Op::Stroke(path, w), c));
+            fin.alpha = fin.alpha.max(c.a);
+        }
+        fin
+    }
 }
 
 struct Canvas {
@@ -98,52 +200,185 @@ struct Canvas {
 
 impl Canvas {
     fn fill_path(&mut self, path: &sk::Path, c: Color) {
-        self.pm.fill_path(
-            path,
-            &paint(c),
-            sk::FillRule::Winding,
-            sk::Transform::identity(),
-            None,
-        );
+        Op::Fill(path.clone()).draw(&mut self.pm, c, sk::Transform::identity());
     }
 
-    fn stroke_path(&mut self, path: &sk::Path, s: &Stroke, round: bool) {
-        let Some(w) = f(s.width).filter(|w| *w > 0.0) else {
+    fn stroke_path(&mut self, path: &sk::Path, c: Color, width: f32) {
+        if width > 0.0 {
+            Op::Stroke(path.clone(), width).draw(&mut self.pm, c, sk::Transform::identity());
+        }
+    }
+
+    /// Shadow, then halo, then body.
+    fn finish(&mut self, fin: &Finish) {
+        self.shadow(fin);
+        for op in &fin.halo {
+            op.draw(
+                &mut self.pm,
+                Color {
+                    a: fin.alpha,
+                    ..WHITE
+                },
+                sk::Transform::identity(),
+            );
+        }
+        for (op, c) in &fin.body {
+            op.draw(&mut self.pm, *c, sk::Transform::identity());
+        }
+    }
+
+    /// Soft drop shadow: silhouette in black at 0.35 x alpha, offset (0, s), blurred
+    /// with three box passes (sigma = s/2) inside the bounds padded by 3s.
+    fn shadow(&mut self, fin: &Finish) {
+        if fin.shadow.is_empty() || fin.alpha == 0 {
+            return;
+        }
+        let s = fin.s.clamp(0.0, MAX_WIDTH);
+        let mut bb = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        for op in &fin.shadow {
+            let b = op.bounds();
+            bb = (bb.0.min(b.0), bb.1.min(b.1), bb.2.max(b.2), bb.3.max(b.3));
+        }
+        let pad = 3.0 * s;
+        let x0 = ((bb.0 - pad).floor() as f64).clamp(0.0, self.w as f64) as u32;
+        let y0 = ((bb.1 - pad + s).floor() as f64).clamp(0.0, self.h as f64) as u32;
+        let x1 = ((bb.2 + pad).ceil() as f64).clamp(0.0, self.w as f64) as u32;
+        let y1 = ((bb.3 + pad + s).ceil() as f64).clamp(0.0, self.h as f64) as u32;
+        if x1 <= x0 || y1 <= y0 {
+            return;
+        }
+        let (mw, mh) = (x1 - x0, y1 - y0);
+        let Some(mut mask) = sk::Pixmap::new(mw, mh) else {
             return;
         };
-        let w = w.min(1.0e5);
-        self.pm.stroke_path(
-            path,
-            &paint(s.color),
-            &sk_stroke(w, round),
-            sk::Transform::identity(),
-            None,
-        );
+        let tf = sk::Transform::from_translate(-(x0 as f32), -(y0 as f32) + s);
+        let black = Color {
+            r: 0,
+            g: 0,
+            b: 0,
+            a: 255,
+        };
+        for op in &fin.shadow {
+            op.draw(&mut mask, black, tf);
+        }
+        let mut alpha: Vec<u8> = mask
+            .data()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| p[3])
+            .collect();
+        blur_alpha(&mut alpha, mw as usize, mh as usize, s as f64 / 2.0);
+        let k = 0.35 * fin.alpha as f32 / 255.0 / 255.0;
+        let stride = self.w as usize * 4;
+        let data = self.pm.data_mut();
+        for y in 0..mh as usize {
+            let row = (y0 as usize + y) * stride + x0 as usize * 4;
+            for x in 0..mw as usize {
+                let m = alpha[y * mw as usize + x];
+                if m == 0 {
+                    continue;
+                }
+                let a = m as f32 * k;
+                let d = &mut data[row + x * 4..row + x * 4 + 4];
+                for v in d.iter_mut().take(3) {
+                    *v = (*v as f32 * (1.0 - a)).round() as u8;
+                }
+                d[3] = (a * 255.0 + d[3] as f32 * (1.0 - a)).round().min(255.0) as u8;
+            }
+        }
     }
+}
 
-    /// Source-over blend of `c` with extra coverage onto one pixel.
-    fn blend(&mut self, x: i32, y: i32, c: Color, cov: f32) {
-        if x < 0 || y < 0 || x >= self.w as i32 || y >= self.h as i32 {
-            return;
+/// Approximates a Gaussian blur of `sigma` on an alpha mask with three box passes.
+fn blur_alpha(a: &mut [u8], w: usize, h: usize, sigma: f64) {
+    if sigma < 0.3 || w == 0 || h == 0 {
+        return;
+    }
+    // Box sizes per "Fast Gaussian Blur" (n = 3).
+    let n = 3.0;
+    let ideal = (12.0 * sigma * sigma / n + 1.0).sqrt();
+    let mut wl = ideal.floor() as i64;
+    if wl % 2 == 0 {
+        wl -= 1;
+    }
+    let wl = wl.max(1);
+    let wu = wl + 2;
+    let m = ((12.0 * sigma * sigma - n * (wl * wl) as f64 - 4.0 * n * wl as f64 - 3.0 * n)
+        / (-4.0 * wl as f64 - 4.0))
+        .round() as i64;
+    let mut line = vec![0u8; w.max(h)];
+    for i in 0..3 {
+        let size = if i < m { wl } else { wu } as usize;
+        let r = size / 2;
+        if r == 0 {
+            continue;
         }
-        let a = (c.a as f32 / 255.0) * cov.clamp(0.0, 1.0);
-        if a <= 0.0 {
-            return;
+        for y in 0..h {
+            box_line(&mut a[y * w..(y + 1) * w], &mut line[..w], r);
         }
-        let i = (y as usize * self.w as usize + x as usize) * 4;
-        let d = &mut self.pm.data_mut()[i..i + 4];
-        let src = [c.r, c.g, c.b].map(|v| v as f32 * a);
-        for k in 0..3 {
-            d[k] = (src[k] + d[k] as f32 * (1.0 - a)).round().clamp(0.0, 255.0) as u8;
-        }
-        d[3] = (a * 255.0 + d[3] as f32 * (1.0 - a))
-            .round()
-            .clamp(0.0, 255.0) as u8;
-        // Keep premultiplied invariant (color <= alpha).
-        for k in 0..3 {
-            d[k] = d[k].min(d[3]);
+        let mut col = vec![0u8; h];
+        for x in 0..w {
+            for y in 0..h {
+                col[y] = a[y * w + x];
+            }
+            box_line(&mut col, &mut line[..h], r);
+            for y in 0..h {
+                a[y * w + x] = col[y];
+            }
         }
     }
+}
+
+/// 1-D box blur with radius `r`, treating pixels outside the line as 0.
+fn box_line(v: &mut [u8], tmp: &mut [u8], r: usize) {
+    let n = v.len();
+    let div = (2 * r + 1) as u32;
+    let mut sum: u32 = v.iter().take(r.min(n)).map(|x| *x as u32).sum();
+    for i in 0..n {
+        if i + r < n {
+            sum += v[i + r] as u32;
+        }
+        if i > r {
+            sum -= v[i - r - 1] as u32;
+        }
+        tmp[i] = ((sum + div / 2) / div) as u8;
+    }
+    v.copy_from_slice(tmp);
+}
+
+/// Rounded rectangle path; radius is clamped to half the shorter side.
+fn rrect(x: f32, y: f32, w: f32, h: f32, radius: f32) -> Option<sk::Path> {
+    let r = radius.min(w / 2.0).min(h / 2.0).max(0.0);
+    if r <= 0.0 {
+        return Some(sk::PathBuilder::from_rect(sk::Rect::from_xywh(x, y, w, h)?));
+    }
+    let k = r * 0.552_284_8;
+    let (x1, y1) = (x + w, y + h);
+    let mut pb = sk::PathBuilder::new();
+    pb.move_to(x + r, y);
+    pb.line_to(x1 - r, y);
+    pb.cubic_to(x1 - r + k, y, x1, y + r - k, x1, y + r);
+    pb.line_to(x1, y1 - r);
+    pb.cubic_to(x1, y1 - r + k, x1 - r + k, y1, x1 - r, y1);
+    pb.line_to(x + r, y1);
+    pb.cubic_to(x + r - k, y1, x, y1 - r + k, x, y1 - r);
+    pb.line_to(x, y + r);
+    pb.cubic_to(x, y + r - k, x + r - k, y, x + r, y);
+    pb.close();
+    pb.finish()
+}
+
+fn poly(points: &[(f32, f32)], close: bool) -> Option<sk::Path> {
+    let mut pb = sk::PathBuilder::new();
+    pb.move_to(points.first()?.0, points.first()?.1);
+    for p in &points[1..] {
+        pb.line_to(p.0, p.1);
+    }
+    if close {
+        pb.close();
+    }
+    pb.finish()
 }
 
 /// Renders `annotations` onto `pixels` (RGBA8, straight alpha, tightly packed,
@@ -215,6 +450,7 @@ fn annotation_id(a: &Annotation) -> &str {
         | Annotation::Ellipse { id, .. }
         | Annotation::Text { id, .. }
         | Annotation::Marker { id, .. }
+        | Annotation::Stamp { id, .. }
         | Annotation::Highlight { id, .. }
         | Annotation::Redaction { id, .. }
         | Annotation::Pen { id, .. } => id,
@@ -228,6 +464,21 @@ enum Draw {
     Silent,
 }
 
+fn font_warning(report: &mut RenderReport, warned: &mut bool) {
+    if !*warned {
+        report
+            .warnings
+            .push("no font available: text and marker numbers skipped".into());
+        *warned = true;
+    }
+}
+
+fn stroke_of(s: &crate::model::Stroke) -> Option<(Color, f32)> {
+    f(s.width)
+        .filter(|w| *w > 0.0)
+        .map(|w| (s.color, w.min(MAX_WIDTH)))
+}
+
 fn draw(
     cv: &mut Canvas,
     a: &Annotation,
@@ -239,53 +490,34 @@ fn draw(
         Annotation::Arrow {
             start, end, stroke, ..
         } => {
-            let Some((b, tri)) = arrow_geometry(*start, *end, stroke.width) else {
+            let Some(poly7) = arrow_polygon(*start, *end, stroke.width) else {
                 return Draw::Silent;
             };
-            let (Some((sx, sy)), Some((bx, by))) = (pt(*start), pt(b)) else {
+            let pts: Vec<_> = poly7.iter().filter_map(|p| pt(*p)).collect();
+            let Some(path) = (pts.len() == 7).then(|| poly(&pts, true)).flatten() else {
                 return Draw::Skipped("invalid coordinates");
             };
-            let mut pb = sk::PathBuilder::new();
-            pb.move_to(sx, sy);
-            pb.line_to(bx, by);
-            if let Some(path) = pb.finish() {
-                // Round cap at the start only: draw a circle there.
-                cv.stroke_path(&path, stroke, false);
-                if let Some(w) = f(stroke.width).filter(|w| *w > 0.0)
-                    && let Some(c) = sk::PathBuilder::from_circle(sx, sy, w.min(1.0e5) / 2.0)
-                {
-                    cv.fill_path(&c, stroke.color);
-                }
-            }
-            let mut pb = sk::PathBuilder::new();
-            let pts: Vec<_> = tri.iter().filter_map(|p| pt(*p)).collect();
-            if pts.len() == 3 {
-                pb.move_to(pts[0].0, pts[0].1);
-                pb.line_to(pts[1].0, pts[1].1);
-                pb.line_to(pts[2].0, pts[2].1);
-                pb.close();
-                if let Some(path) = pb.finish() {
-                    cv.fill_path(&path, stroke.color);
-                }
-            }
+            let w = stroke.width.clamp(0.0, 1.0e5) as f32;
+            let o = (0.12 * w).max(1.0);
+            let s = (0.12 * w).max(1.0);
+            cv.finish(&Finish::filled(path, stroke.color, o, s));
             Draw::Done
         }
         Annotation::Rect {
             bounds,
             stroke,
             fill,
+            corner_radius,
             ..
         } => {
             let Some(r) = sk_rect(bounds) else {
                 return Draw::Skipped("invalid bounds");
             };
-            let path = sk::PathBuilder::from_rect(r);
-            if let Some(c) = fill {
-                cv.fill_path(&path, *c);
-            }
-            if let Some(s) = stroke {
-                cv.stroke_path(&path, s, false);
-            }
+            let radius = f(*corner_radius).unwrap_or(0.0).max(0.0);
+            let Some(path) = rrect(r.x(), r.y(), r.width(), r.height(), radius) else {
+                return Draw::Skipped("invalid bounds");
+            };
+            finish_shape(cv, path, stroke.as_ref(), *fill);
             Draw::Done
         }
         Annotation::Ellipse {
@@ -297,12 +529,7 @@ fn draw(
             let Some(path) = sk_rect(bounds).and_then(sk::PathBuilder::from_oval) else {
                 return Draw::Skipped("invalid bounds");
             };
-            if let Some(c) = fill {
-                cv.fill_path(&path, *c);
-            }
-            if let Some(s) = stroke {
-                cv.stroke_path(&path, s, false);
-            }
+            finish_shape(cv, path, stroke.as_ref(), *fill);
             Draw::Done
         }
         Annotation::Highlight { bounds, color, .. } => {
@@ -313,26 +540,42 @@ fn draw(
                 .fill_rect(r, &paint(*color), sk::Transform::identity(), None);
             Draw::Done
         }
-        Annotation::Pen { points, stroke, .. } => {
+        Annotation::Pen {
+            points,
+            stroke,
+            highlighter,
+            ..
+        } => {
             let pts: Vec<_> = points.iter().filter_map(|p| pt(*p)).collect();
             let Some(&(x0, y0)) = pts.first() else {
                 return Draw::Skipped("no points");
             };
-            if pts.len() == 1 {
-                if let Some(w) = f(stroke.width).filter(|w| *w > 0.0)
-                    && let Some(c) = sk::PathBuilder::from_circle(x0, y0, w.min(1.0e5) / 2.0)
-                {
-                    cv.fill_path(&c, stroke.color);
+            let Some((color, w)) = stroke_of(stroke) else {
+                return Draw::Done;
+            };
+            let path = if pts.len() == 1 {
+                sk::PathBuilder::from_circle(x0, y0, w / 2.0)
+            } else {
+                poly(&pts, false)
+            };
+            let Some(path) = path else {
+                return Draw::Done;
+            };
+            let dot = pts.len() == 1;
+            if *highlighter {
+                if dot {
+                    cv.fill_path(&path, color);
+                } else {
+                    cv.stroke_path(&path, color, w);
                 }
                 return Draw::Done;
             }
-            let mut pb = sk::PathBuilder::new();
-            pb.move_to(x0, y0);
-            for &(x, y) in &pts[1..] {
-                pb.line_to(x, y);
-            }
-            if let Some(path) = pb.finish() {
-                cv.stroke_path(&path, stroke, true);
+            let o = (0.18 * w).max(1.0);
+            let s = (0.12 * w).max(1.0);
+            if dot {
+                cv.finish(&Finish::filled(path, color, o, s));
+            } else {
+                cv.finish(&Finish::stroked(path, Some((color, w)), None, o, s));
             }
             Draw::Done
         }
@@ -345,13 +588,8 @@ fn draw(
             background,
             ..
         } => {
-            let Some(font) = fonts.regular() else {
-                if !*warned_font {
-                    report
-                        .warnings
-                        .push("no font available: text and marker numbers skipped".into());
-                    *warned_font = true;
-                }
+            let Some(font) = fonts.bold_or_regular() else {
+                font_warning(report, warned_font);
                 return Draw::Silent;
             };
             let (Some((px, py)), true) = (pt(*position), size.is_finite() && *size > 0.0) else {
@@ -359,27 +597,28 @@ fn draw(
             };
             let size = size.min(MAX_FONT_SIZE) as f32;
             let lines: Vec<&str> = content.split('\n').collect();
-            let widths: Vec<f32> = lines
-                .iter()
-                .map(|l| text::line_width(font, size, l))
-                .collect();
             if let Some(bg) = background {
-                let maxw = widths.iter().cloned().fold(0.0f32, f32::max);
-                let r = sk::Rect::from_xywh(
+                let maxw = lines
+                    .iter()
+                    .map(|l| text::line_width(font, size, l))
+                    .fold(0.0f32, f32::max);
+                if let Some(p) = rrect(
                     px - 0.2 * size,
                     py - 0.2 * size,
                     maxw + 0.4 * size,
                     lines.len() as f32 * 1.25 * size + 0.4 * size,
-                );
-                if let Some(r) = r {
-                    cv.fill_path(&sk::PathBuilder::from_rect(r), *bg);
+                    0.25 * size,
+                ) {
+                    cv.fill_path(&p, *bg);
                 }
             }
+            let mut pb = sk::PathBuilder::new();
             for (i, line) in lines.iter().enumerate() {
                 let baseline = py + 0.8 * size + i as f32 * 1.25 * size;
-                text::draw_line(font, size, px, baseline, line, &mut |x, y, c| {
-                    cv.blend(x, y, *color, c)
-                });
+                text::add_line_outline(&mut pb, font, size, px, baseline, line);
+            }
+            if let Some(path) = pb.finish() {
+                cv.finish(&Finish::filled(path, *color, 0.12 * size, 0.06 * size));
             }
             Draw::Done
         }
@@ -393,36 +632,185 @@ fn draw(
             let (Some((px, py)), Some(r)) = (pt(*position), f(*radius).filter(|r| *r > 0.0)) else {
                 return Draw::Skipped("invalid position or radius");
             };
-            if let Some(c) = sk::PathBuilder::from_circle(px, py, r.min(1.0e5)) {
-                cv.fill_path(&c, *color);
+            let r = r.min(MAX_WIDTH);
+            if let Some(c) = sk::PathBuilder::from_circle(px, py, r) {
+                cv.finish(&Finish::filled(c, *color, (0.1 * r).max(1.5), 0.08 * r));
             }
             let Some(font) = fonts.bold_or_regular() else {
-                if !*warned_font {
-                    report
-                        .warnings
-                        .push("no font available: text and marker numbers skipped".into());
-                    *warned_font = true;
-                }
+                font_warning(report, warned_font);
                 return Draw::Done;
             };
             let fs = (1.1 * r).min(MAX_FONT_SIZE as f32);
-            let s = number.to_string();
-            let w = text::line_width(font, fs, &s);
-            let white = Color {
-                r: 255,
-                g: 255,
-                b: 255,
-                a: 255,
-            };
-            text::draw_line(
-                font,
-                fs,
-                px - w / 2.0,
-                py + 0.38 * fs,
-                &s,
-                &mut |x, y, c| cv.blend(x, y, white, c),
-            );
+            glyphs_centered(cv, font, fs, px, py + 0.38 * fs, &number.to_string());
             Draw::Done
+        }
+        Annotation::Stamp {
+            position,
+            symbol,
+            color,
+            radius,
+            label,
+            ..
+        } => {
+            let (Some((px, py)), Some(r)) = (pt(*position), f(*radius).filter(|r| *r > 0.0)) else {
+                return Draw::Skipped("invalid position or radius");
+            };
+            let r = r.min(MAX_WIDTH);
+            let (o, s) = ((0.1 * r).max(1.5), 0.08 * r);
+            let font = fonts.bold_or_regular();
+            if let Some(label) = label {
+                match font {
+                    None => font_warning(report, warned_font),
+                    Some(font) => {
+                        let ts = 0.62 * r;
+                        let pad = 0.45 * r;
+                        let tw = text::line_width(font, ts, label);
+                        let left = px - r - pad - tw - pad;
+                        if let Some(pill) =
+                            rrect(left, py - 0.575 * r, px - left, 1.15 * r, 0.575 * r)
+                        {
+                            let dark = Color {
+                                r: 24,
+                                g: 24,
+                                b: 24,
+                                a: 255,
+                            };
+                            cv.finish(&Finish::filled(pill, dark, o, s));
+                            let mut pb = sk::PathBuilder::new();
+                            text::add_line_outline(
+                                &mut pb,
+                                font,
+                                ts,
+                                left + pad,
+                                py + 0.36 * ts,
+                                label,
+                            );
+                            if let Some(p) = pb.finish() {
+                                cv.fill_path(&p, WHITE);
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(c) = sk::PathBuilder::from_circle(px, py, r) {
+                cv.finish(&Finish::filled(c, *color, o, s));
+            }
+            stamp_symbol(cv, *symbol, px, py, r, font, report, warned_font);
+            Draw::Done
+        }
+    }
+}
+
+/// Finish for rect/ellipse: halo `max(1, 0.18 w)`, shadow `max(1, 0.12 w)`.
+fn finish_shape(
+    cv: &mut Canvas,
+    path: sk::Path,
+    stroke: Option<&crate::model::Stroke>,
+    fill: Option<Color>,
+) {
+    let st = stroke.and_then(stroke_of);
+    let w = st.map_or(0.0, |s| s.1);
+    let o = (0.18 * w).max(1.0);
+    let s = (0.12 * w).max(1.0);
+    if st.is_none() && fill.is_none() {
+        return;
+    }
+    if st.is_none() {
+        // Fill only: shadow and a white halo ring around the fill.
+        if let Some(c) = fill {
+            cv.finish(&Finish::filled(path, c, o, s));
+        }
+        return;
+    }
+    cv.finish(&Finish::stroked(path, st, fill, o, s));
+}
+
+/// White glyphs centred horizontally on `cx` with the given baseline.
+fn glyphs_centered(
+    cv: &mut Canvas,
+    font: &ab_glyph::FontArc,
+    size: f32,
+    cx: f32,
+    baseline: f32,
+    s: &str,
+) {
+    let w = text::line_width(font, size, s);
+    let mut pb = sk::PathBuilder::new();
+    text::add_line_outline(&mut pb, font, size, cx - w / 2.0, baseline, s);
+    if let Some(p) = pb.finish() {
+        cv.fill_path(&p, WHITE);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn stamp_symbol(
+    cv: &mut Canvas,
+    symbol: StampSymbol,
+    px: f32,
+    py: f32,
+    r: f32,
+    font: Option<&ab_glyph::FontArc>,
+    report: &mut RenderReport,
+    warned_font: &mut bool,
+) {
+    let m = |x: f32, y: f32| (px + x * r, py + y * r);
+    match symbol {
+        StampSymbol::Check => {
+            if let Some(p) = poly(&[m(-0.42, 0.02), m(-0.12, 0.32), m(0.44, -0.30)], false) {
+                cv.stroke_path(&p, WHITE, 0.2 * r);
+            }
+        }
+        StampSymbol::Cross => {
+            for (a, b) in [
+                ((-0.32, -0.32), (0.32, 0.32)),
+                ((-0.32, 0.32), (0.32, -0.32)),
+            ] {
+                if let Some(p) = poly(&[m(a.0, a.1), m(b.0, b.1)], false) {
+                    cv.stroke_path(&p, WHITE, 0.2 * r);
+                }
+            }
+        }
+        StampSymbol::Heart => {
+            let mut pb = sk::PathBuilder::new();
+            let c = |pb: &mut sk::PathBuilder, a: (f32, f32), b: (f32, f32), d: (f32, f32)| {
+                let (a, b, d) = (m(a.0, a.1), m(b.0, b.1), m(d.0, d.1));
+                pb.cubic_to(a.0, a.1, b.0, b.1, d.0, d.1);
+            };
+            let s0 = m(0.0, 0.42);
+            pb.move_to(s0.0, s0.1);
+            c(&mut pb, (-0.1, 0.34), (-0.52, 0.08), (-0.52, -0.14));
+            c(&mut pb, (-0.52, -0.38), (-0.22, -0.48), (0.0, -0.24));
+            c(&mut pb, (0.22, -0.48), (0.52, -0.38), (0.52, -0.14));
+            c(&mut pb, (0.52, 0.08), (0.1, 0.34), (0.0, 0.42));
+            pb.close();
+            if let Some(p) = pb.finish() {
+                cv.fill_path(&p, WHITE);
+            }
+        }
+        StampSymbol::Star => {
+            let pts: Vec<(f32, f32)> = (0..10)
+                .map(|i| {
+                    let rad = if i % 2 == 0 { 0.5 } else { 0.21 };
+                    let ang = -std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::PI / 5.0;
+                    m(rad * ang.cos(), rad * ang.sin())
+                })
+                .collect();
+            if let Some(p) = poly(&pts, true) {
+                cv.fill_path(&p, WHITE);
+            }
+        }
+        StampSymbol::Question | StampSymbol::Exclamation => {
+            let Some(font) = font else {
+                font_warning(report, warned_font);
+                return;
+            };
+            let fs = (1.25 * r).min(MAX_FONT_SIZE as f32);
+            let g = if symbol == StampSymbol::Question {
+                "?"
+            } else {
+                "!"
+            };
+            glyphs_centered(cv, font, fs, px, py + 0.43 * fs, g);
         }
     }
 }
