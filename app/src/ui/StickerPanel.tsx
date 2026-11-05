@@ -1,0 +1,136 @@
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import type { AnnotatorApi, PlaceItem } from '../annotate/toolState';
+import { EMOJI_CATEGORIES, emojiInfo, emojiUrl, searchEmoji, type EmojiCategory } from '../lib/emoji';
+import type { CanvasHandle } from '../viewer/ImageCanvas';
+import { SearchIcon } from './icons';
+import { isStringList, loadJson, pushRecent, saveJson } from './storage';
+
+const RECENT_KEY = 'skitch.recentEmoji';
+const RECENT_MAX = 16;
+const DRAG_THRESHOLD = 5;
+
+type Item = PlaceItem | { type: 'marker' };
+interface Drag { item: Item; label: string; src: string | null; x: number; y: number; started: boolean; sx: number; sy: number }
+
+const STAMPS: { id: string; label: string; item: Item }[] = [
+  { id: 'approved', label: 'Approved', item: { type: 'stamp', stamp: 'approved' } },
+  { id: 'rejected', label: 'Rejected', item: { type: 'stamp', stamp: 'rejected' } },
+  { id: 'marker', label: 'Step marker', item: { type: 'marker' } },
+];
+
+interface Props {
+  annotator: AnnotatorApi; canvas: RefObject<CanvasHandle | null>; hasDoc: boolean; onClose(): void;
+}
+
+export function StickerPanel({ annotator, canvas, hasDoc, onClose }: Props) {
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState<EmojiCategory>(EMOJI_CATEGORIES[0].id);
+  const [recent, setRecent] = useState<string[]>(() => loadJson(RECENT_KEY, [], isStringList).filter((id) => emojiUrl(id)).slice(0, RECENT_MAX));
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const dragRef = useRef<Drag | null>(null);
+  const live = useRef({ annotator, canvas, hasDoc }); live.current = { annotator, canvas, hasDoc };
+
+  const results = useMemo(() => searchEmoji(query), [query]);
+  const shown = query.trim() ? results : results.filter((e) => e.category === category);
+
+  const place = (item: Item, at?: { x: number; y: number }) => {
+    const { annotator: a, canvas: c, hasDoc: has } = live.current;
+    if (!has) return;
+    if (item.type === 'marker') { a.setTool('marker'); return; }
+    const p = at ?? c.current?.viewCenter();
+    if (!p) return;
+    a.place(item, p);
+    if (item.type === 'emoji') {
+      setRecent((r) => { const next = pushRecent(r, item.glyph, RECENT_MAX); saveJson(RECENT_KEY, next); return next; });
+    }
+  };
+
+  const setDragState = (d: Drag | null) => { dragRef.current = d; setDrag(d); };
+  const onDown = (e: ReactPointerEvent<HTMLButtonElement>, item: Item, label: string, src: string | null) => {
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragState({ item, label, src, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, started: false });
+  };
+  const onMove = (e: ReactPointerEvent) => {
+    const d = dragRef.current; if (!d) return;
+    const started = d.started || Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > DRAG_THRESHOLD;
+    setDragState({ ...d, x: e.clientX, y: e.clientY, started });
+  };
+  const onUp = (e: ReactPointerEvent) => {
+    const d = dragRef.current; setDragState(null);
+    if (!d) return;
+    if (!d.started) { place(d.item); return; }
+    const over = document.elementFromPoint(e.clientX, e.clientY);
+    if (!over?.closest('.stage')) return;
+    const p = live.current.canvas.current?.clientToDoc(e.clientX, e.clientY);
+    if (p) place(d.item, p);
+  };
+  useEffect(() => {
+    if (!drag) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setDragState(null); } };
+    window.addEventListener('keydown', esc, true);
+    return () => window.removeEventListener('keydown', esc, true);
+  }, [drag]);
+
+  const handlers = (item: Item, label: string, src: string | null) => ({
+    onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => onDown(e, item, label, src),
+    onPointerMove: onMove, onPointerUp: onUp, onPointerCancel: () => setDragState(null),
+    onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); place(item); } },
+  });
+  const emojiItem = (id: string) => {
+    const info = emojiInfo(id); const src = emojiUrl(id);
+    if (!info || !src) return null;
+    return (
+      <button key={id} type="button" className="sticker" aria-label={info.name} title={info.name} disabled={!hasDoc}
+        {...handlers({ type: 'emoji', glyph: id }, info.name, src)}>
+        <img src={src} alt="" draggable={false} />
+      </button>
+    );
+  };
+
+  return (
+    <aside className="panel stickers" aria-label="Stickers">
+      <header className="panel-head">
+        <h2>Stickers</h2>
+        <button type="button" className="icon-btn small" onClick={onClose} aria-label="Hide stickers panel" title="Hide panel (E)">✕</button>
+      </header>
+      <label className="search">
+        <SearchIcon />
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search emoji" aria-label="Search emoji" spellCheck={false}
+          onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery(''); } }} />
+      </label>
+      {!query.trim() && recent.length > 0 && (
+        <section aria-label="Recent">
+          <h3>Recent</h3>
+          <div className="sticker-grid recent">{recent.map(emojiItem)}</div>
+        </section>
+      )}
+      {!query.trim() && (
+        <div className="cat-tabs" role="tablist" aria-label="Categories">
+          {EMOJI_CATEGORIES.map((c) => (
+            <button key={c.id} type="button" role="tab" aria-selected={category === c.id} className="cat-tab" onClick={() => setCategory(c.id)}>{c.label}</button>
+          ))}
+        </div>
+      )}
+      <div className="sticker-scroll">
+        {shown.length ? <div className="sticker-grid">{shown.map((e) => emojiItem(e.id))}</div> : <p className="muted-note">No emoji match “{query}”.</p>}
+      </div>
+      <section className="stamps" aria-label="Stamps">
+        <h3>Stamps</h3>
+        <div className="stamp-row">
+          {STAMPS.map((s) => (
+            <button key={s.id} type="button" className={`stamp-btn ${s.id}`} disabled={!hasDoc} title={s.id === 'marker' ? 'Step marker: click the image to number steps (Esc stops)' : `${s.label} stamp`}
+              {...handlers(s.item, s.label, null)}>
+              {s.id === 'marker' && <span className="step-num">1</span>}{s.label}
+            </button>
+          ))}
+        </div>
+      </section>
+      {drag?.started && (
+        <div className="drag-ghost" style={{ left: drag.x, top: drag.y }} aria-hidden="true">
+          {drag.src ? <img src={drag.src} alt="" /> : <span>{drag.label}</span>}
+        </div>
+      )}
+    </aside>
+  );
+}

@@ -1,4 +1,4 @@
-import { ChevronIcon, DocIcon, FilmIcon, HudIcon } from './icons';
+import { ChevronIcon, DocIcon, FilmIcon, HudIcon, KeysIcon } from './icons';
 import { PopList, usePopover } from './Popover';
 
 export type ExportFormat = 'png' | 'jpg';
@@ -16,6 +16,7 @@ interface Props {
   format: ExportFormat; onFormat(f: ExportFormat): void;
   onZoom(z: ZoomChoice): void; onExport(): void;
   crop?: { width: number; height: number } | null; onClearCrop?(): void;
+  edited: boolean; onShortcuts(): void;
   hasFolder: boolean; filmstrip: boolean; onFilmstrip(): void; hud: boolean; onHud(): void;
 }
 
@@ -36,6 +37,7 @@ export function StatusBar(p: Props) {
           )}
         </div>
         <span className="sb-name" title={p.fileName ?? ''}>{p.fileName ?? ''}</span>
+        {p.edited && <span className="edited-dot" title="Image edited (undoable)" role="img" aria-label="Image edited" />}
         <div className="sb-wrap" ref={fmt.root}>
           <button type="button" data-trigger className="sb-btn" aria-label="Export format" aria-haspopup="menu" aria-expanded={fmt.open} onClick={() => fmt.setOpen(!fmt.open)}>
             .{p.format} <ChevronIcon />
@@ -62,6 +64,7 @@ export function StatusBar(p: Props) {
         <span className="sb-dims">{p.dims ?? ''}</span>
         <button type="button" className="sb-icon" aria-pressed={p.filmstrip} disabled={!p.hasFolder} onClick={p.onFilmstrip} aria-label="Toggle filmstrip" title="Filmstrip"><FilmIcon /></button>
         <button type="button" className="sb-icon" aria-pressed={p.hud} onClick={p.onHud} aria-label="Toggle performance HUD" title="Performance HUD (⇧⌘H)"><HudIcon /></button>
+        <button type="button" className="sb-icon" onClick={p.onShortcuts} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (⌘/)"><KeysIcon /></button>
       </div>
     </footer>
   );
