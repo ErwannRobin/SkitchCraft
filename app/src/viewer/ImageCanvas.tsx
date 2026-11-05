@@ -15,11 +15,23 @@ export interface CanvasHandle {
 }
 interface Hud { fps: number; p95: number; cpuMs: number; level: number; loaded: number; inflight: number; pending: number; gpuMiB: number; interacting: boolean }
 
+/** Third argument handed to `children`: lets the annotation layer fetch coarse tiles and skip costly effects while the view moves. */
+export interface CanvasCtx {
+  doc: ImageSummary; interacting: boolean;
+  fetchTile(docId: number, level: number, col: number, row: number, signal?: AbortSignal): Promise<ArrayBuffer>;
+}
+export interface ToolPointerCtx { scale: number; shift: boolean }
+
 interface Props {
   doc: ImageSummary | null; backend: Backend; annotating: boolean;
-  onToolDown(p: { x: number; y: number }): void; onToolMove(p: { x: number; y: number }): void; onToolUp(p: { x: number; y: number }): void; onToolCancel(): void;
+  /** Return false to say the press was not consumed: the canvas then pans (select tool on empty space). */
+  onToolDown(p: { x: number; y: number }, ctx: ToolPointerCtx): void | boolean; onToolMove(p: { x: number; y: number }): void; onToolUp(p: { x: number; y: number }): void; onToolCancel(): void;
   onZoom(scale: number, dpr: number, isFit: boolean): void; onError(msg: string): void;
-  children?: (view: View, vp: Size) => ReactNode;
+  children?: (view: View, vp: Size, ctx: CanvasCtx) => ReactNode;
+  /** Overrides the default cursor (grab / crosshair). */
+  cursor?: string;
+  /** Select tool: forward presses to onToolDown even though `annotating` is false (it returns false to pan). */
+  selecting?: boolean;
 }
 
 export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(props, ref) {
@@ -64,11 +76,16 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
       cpuMs: info.cpuMs, level: info.level, loaded: info.loaded, inflight: info.inflight, pending: info.pending,
       gpuMiB: info.gpuBytes / 1048576, interacting,
     };
-    setView(viewR.current); setVp(vpR.current);
+    setView({ ...viewR.current }); setVp(vpR.current);
     cb.current.onZoom(viewR.current.scale, dprR.current, fitMode.current);
   }, []);
   const schedule = useCallback(() => { if (!raf.current) raf.current = requestAnimationFrame(frame); }, [frame]);
-  const interact = () => { lastInteract.current = performance.now(); };
+  const settle = useRef(0);
+  const interact = () => {
+    lastInteract.current = performance.now();
+    window.clearTimeout(settle.current);
+    settle.current = window.setTimeout(() => { setView({ ...viewR.current }); schedule(); }, 450);
+  };
 
   const apply = useCallback((v: View, keepFit = false) => {
     const d = docR.current; if (!d) return;
@@ -186,13 +203,17 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
 
   return (
     <div
-      ref={wrap} className="canvas-wrap" style={{ cursor: drag.current?.mode === 'pan' ? 'grabbing' : cursor }}
+      ref={wrap} className="canvas-wrap" style={{ cursor: drag.current?.mode === 'pan' ? 'grabbing' : (props.cursor ?? cursor) }}
       onPointerDown={(e) => {
         if (!doc || (e.target as HTMLElement).closest('.text-input')) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         const l = local(e);
-        if (e.button === 1 || !annotating || space.current) drag.current = { mode: 'pan', x: l.x, y: l.y };
-        else if (e.button === 0) { drag.current = { mode: 'tool', x: l.x, y: l.y }; cb.current.onToolDown(toImg(e)); }
+        if (e.button === 1 || (!annotating && !props.selecting) || space.current) drag.current = { mode: 'pan', x: l.x, y: l.y };
+        else if (e.button === 0) {
+          drag.current = { mode: 'tool', x: l.x, y: l.y };
+          const used = cb.current.onToolDown(toImg(e), { scale: viewR.current.scale, shift: e.shiftKey });
+          if (used === false) drag.current = { mode: 'pan', x: l.x, y: l.y };
+        }
       }}
       onPointerMove={(e) => {
         const d = drag.current; if (!d) return;
@@ -212,7 +233,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
       <canvas ref={canvas} className="gl-canvas" aria-label="Image viewer" role="img" />
       {glError && <div className="gl-error" role="alert">WebGL2 unavailable: {glError}</div>}
       {!doc && !glError && <div className="empty">Open an image or folder, or drop one here.</div>}
-      {doc && props.children?.(view, vp)}
+      {doc && props.children?.(view, vp, { doc, interacting: hudR.current.interacting, fetchTile: (d, l, c, r, sg) => backend.fetchTile(d, l, c, r, sg) })}
       {doc && (
         <div className="hud" aria-label="Performance HUD">
           <div>{hud.interacting ? `${hud.fps.toFixed(0)} fps · p95 ${hud.p95.toFixed(1)} ms` : 'idle'}</div>
