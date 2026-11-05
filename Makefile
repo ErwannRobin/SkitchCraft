@@ -1,0 +1,102 @@
+# Common development tasks. Run `make` (or `make help`) to list targets.
+# Requires rustup (the toolchain in rust-toolchain.toml installs itself), Node.js 22+ and npm.
+# On Windows, run from Git Bash or another shell with GNU make and POSIX tools.
+
+.DEFAULT_GOAL := help
+
+ifeq ($(OS),Windows_NT)
+  APP_BIN := target/release/vw-app.exe
+else
+  APP_BIN := target/release/vw-app
+endif
+
+APP_DEPS        := app/node_modules/.package-lock.json
+BENCH_IMAGE     := target/vw-bench/quick/jpeg_10000x10000.jpg
+SELFTEST_IMAGE  ?= $(BENCH_IMAGE)
+SELFTEST_REPORT ?= target/selftest.json
+
+.PHONY: help setup dev dev-ui build bundle run test test-rust test-ui fmt fmt-check clippy \
+        typecheck lint check bench bench-full selftest ci clean distclean
+
+help: ## List available targets
+	@awk 'BEGIN {FS = ":.*## "} \
+		/^## / {printf "\n\033[1m%s\033[0m\n", substr($$0, 4)} \
+		/^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-11s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+## Setup
+
+setup: $(APP_DEPS) ## Install UI dependencies and fetch Rust crates
+	cargo fetch --locked
+
+$(APP_DEPS): app/package.json app/package-lock.json
+	cd app && npm ci
+	@touch $@
+
+## Run
+
+dev: $(APP_DEPS) ## Desktop app with hot reload (tauri dev)
+	cd app && npm run tauri dev
+
+dev-ui: $(APP_DEPS) ## UI only, in a browser, with the mock backend
+	cd app && npm run dev
+
+build: $(APP_DEPS) ## Release app without installers -> target/release/vw-app
+	cd app && npm run tauri -- build --no-bundle
+
+bundle: $(APP_DEPS) ## Installers for the current OS (.app/.dmg or .msi/.exe)
+	cd app && npm run tauri build
+
+run: build ## Release app; open an image or folder with FILE=path
+	$(APP_BIN) $(FILE)
+
+## Quality
+
+test: test-rust test-ui ## All tests (Rust + UI)
+
+test-rust: ## Rust tests
+	cargo test --workspace --locked
+
+test-ui: $(APP_DEPS) ## UI unit tests (vitest)
+	cd app && npm test
+
+fmt: ## Format Rust code
+	cargo fmt --all
+
+fmt-check: ## Check Rust formatting
+	cargo fmt --all --check
+
+clippy: ## Lint Rust code, warnings are errors (as in CI)
+	cargo clippy --workspace --all-targets --locked -- -D warnings
+
+typecheck: $(APP_DEPS) ## Type-check the UI
+	cd app && npm run typecheck
+
+lint: fmt-check clippy typecheck ## All static checks
+
+check: lint test ## Pre-push gate: static checks + all tests
+
+## Performance
+
+bench: ## Engine benchmark on the quick synthetic set
+	cargo run -p vw-bench --release --locked -- --quick
+
+bench-full: ## Engine benchmark on the full set (includes a 200 MP JPEG)
+	cargo run -p vw-bench --release --locked
+
+$(BENCH_IMAGE):
+	cargo run -p vw-bench --release --locked -- --quick
+
+selftest: build $(SELFTEST_IMAGE) ## End-to-end self-test of the release app (SELFTEST_IMAGE=path)
+	VW_SELFTEST="$(abspath $(SELFTEST_REPORT))" $(APP_BIN) "$(abspath $(SELFTEST_IMAGE))"
+	@cat $(SELFTEST_REPORT); echo
+
+ci: check bench selftest ## Everything CI runs, locally
+
+## Cleanup
+
+clean: ## Remove build outputs (target/, app/dist)
+	cargo clean
+	rm -rf app/dist
+
+distclean: clean ## Also remove app/node_modules
+	rm -rf app/node_modules
