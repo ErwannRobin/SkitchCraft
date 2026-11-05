@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { errorMessage, type Backend } from '../lib/backend';
 import type { ImageMetadata, ImageSummary } from '../lib/types';
-import { cameraName, cameraSummary, detailRows, formatCoordinates, formatDateTaken, formatFileSize, formatModified, groupEntries, isEmptyMetadata } from './format';
+import { cameraName, cameraSummary, detailRows, formatCoordinates, formatDateTaken, formatFileSize, formatModified, groupEntries, hasLocation, isEmptyMetadata, splitGpsEntries } from './format';
 import './inspector.css';
 
 type MetaState = { path: string; status: 'loading' } | { path: string; status: 'error'; message: string } | { path: string; status: 'ready'; meta: ImageMetadata };
@@ -64,17 +64,14 @@ function FileSection({ s, modifiedMs }: { s: ImageSummary; modifiedMs: number | 
   );
 }
 
-function Gps({ gps, path }: { gps: NonNullable<ImageMetadata['gps']>; path: string }) {
-  const [shown, setShown] = useState<string | null>(null);
-  const open = shown === path;
+function Gps({ gps, open, onToggle }: { gps: ImageMetadata['gps']; open: boolean; onToggle(): void }) {
   return (
     <section className="insp-sec" aria-labelledby="insp-gps">
       <h3 id="insp-gps">Location</h3>
-      <button type="button" className="insp-gps-badge" aria-expanded={open} onClick={() => setShown(open ? null : path)}
-        title={open ? 'Hide coordinates' : 'Show coordinates'}>
+      <button type="button" className="insp-gps-badge" aria-expanded={open} onClick={onToggle} title={open ? 'Hide location' : 'Show location'}>
         <span className="insp-pin" aria-hidden="true" />Contains location<span className="insp-gps-hint">{open ? 'Hide' : 'Show'}</span>
       </button>
-      {open && (
+      {open && gps && (
         <p className="insp-coords" role="status">
           {formatCoordinates(gps)}{gps.altitudeM != null ? ` · ${Math.round(gps.altitudeM)} m` : ''}
         </p>
@@ -84,10 +81,14 @@ function Gps({ gps, path }: { gps: NonNullable<ImageMetadata['gps']>; path: stri
 }
 
 function MetaSections({ meta, path }: { meta: ImageMetadata; path: string }) {
+  // one reveal for the badge, the coordinates and every GPS row of the table; it resets when the file changes
+  const [shown, setShown] = useState<string | null>(null);
+  const revealed = shown === path;
   if (isEmptyMetadata(meta)) return <p className="insp-empty">This file has no camera or EXIF metadata.</p>;
   const name = cameraName(meta); const summary = cameraSummary(meta); const details = detailRows(meta);
   const hasCamera = !!(name || summary || meta.dateTaken || details.length);
-  const groups = groupEntries(meta.entries);
+  const { gps: gpsRows, rest } = splitGpsEntries(meta.entries);
+  const groups = groupEntries(revealed ? meta.entries : rest);
   return (
     <>
       {hasCamera && (
@@ -101,8 +102,8 @@ function MetaSections({ meta, path }: { meta: ImageMetadata; path: string }) {
           </dl>
         </section>
       )}
-      {meta.gps && <Gps gps={meta.gps} path={path} />}
-      {groups.length > 0 && (
+      {hasLocation(meta) && <Gps gps={meta.gps} open={revealed} onToggle={() => setShown(revealed ? null : path)} />}
+      {(groups.length > 0 || gpsRows.length > 0) && (
         <details className="insp-all">
           <summary>All metadata <span className="insp-count">{meta.entries.length}</span></summary>
           <table>
@@ -112,6 +113,12 @@ function MetaSections({ meta, path }: { meta: ImageMetadata; path: string }) {
                 {g.rows.map((r, i) => <tr key={`${r.tag}-${i}`}><th scope="row">{r.tag}</th><td>{r.value}</td></tr>)}
               </tbody>
             ))}
+            {!revealed && gpsRows.length > 0 && (
+              <tbody>
+                <tr className="insp-group"><th colSpan={2} scope="colgroup">GPS</th></tr>
+                <tr><th scope="row">Location</th><td>Hidden ({gpsRows.length} values)</td></tr>
+              </tbody>
+            )}
           </table>
         </details>
       )}

@@ -178,10 +178,18 @@ pub fn encode(raster: &Raster, format: ExportFormat) -> Result<Vec<u8>, EngineEr
     Ok(encode_with_mime(raster, format)?.0)
 }
 
+/// Pixel size from the file header (ORA: the canvas in `stack.xml`); `None` when unreadable.
+fn header_size(path: &Path) -> Option<(u32, u32)> {
+    if crate::decode::is_ora_path(path) {
+        vw_ora::canvas_size(path)
+    } else {
+        image::image_dimensions(path).ok()
+    }
+}
+
 /// Decode (orientation + color), fit inside `max_side` (never upscale), encode as JPEG q80, or PNG if it has alpha.
 pub fn thumbnail(path: &Path, max_side: u32) -> Result<EncodedImage, EngineError> {
-    let huge =
-        image::image_dimensions(path).is_ok_and(|(w, h)| u64::from(w) * u64::from(h) > HUGE_PIXELS);
+    let huge = header_size(path).is_some_and(|(w, h)| u64::from(w) * u64::from(h) > HUGE_PIXELS);
     let _guard = huge.then(|| HUGE_DECODE.lock().unwrap_or_else(|e| e.into_inner()));
     let (raster, info, _) = decode_file(path, &DecodeOptions::default())?;
     let max_side = max_side.max(1);
@@ -226,4 +234,36 @@ pub fn thumbnail(path: &Path, max_side: u32) -> Result<EncodedImage, EngineError
         width: small.width,
         height: small.height,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn header_size_covers_ora_and_raster() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = RgbaImage::new(7, 3);
+        let png = dir.path().join("a.png");
+        img.save(&png).unwrap();
+        assert_eq!(header_size(&png), Some((7, 3)));
+        let doc = vw_ora::Document {
+            width: 7,
+            height: 3,
+            layers: vec![vw_ora::Layer {
+                name: "Background".into(),
+                x: 0,
+                y: 0,
+                opacity: 1.0,
+                visible: true,
+                blend: vw_ora::Blend::Normal,
+                foreign_op: None,
+                image: img,
+            }],
+        };
+        let ora = dir.path().join("a.ora");
+        vw_ora::write(&doc, &ora).unwrap();
+        assert_eq!(header_size(&ora), Some((7, 3)));
+        assert_eq!(header_size(&dir.path().join("missing.ora")), None);
+    }
 }

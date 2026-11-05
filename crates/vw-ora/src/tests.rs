@@ -668,6 +668,50 @@ fn missing_mergedimage_falls_back_to_composite() {
 }
 
 #[test]
+fn damaged_mergedimage_falls_back_to_composite() {
+    let dir = temp_dir("badmerged");
+    let path = dir.join("m.ora");
+    let doc = sample_doc();
+    write(&doc, &path).unwrap();
+    let expected = composite(&doc);
+    let (start, len) = {
+        let mut zip = ZipArchive::new(File::open(&path).unwrap()).unwrap();
+        let f = zip.by_name("mergedimage.png").unwrap();
+        (f.data_start(), f.compressed_size())
+    };
+    let mut bytes = fs::read(&path).unwrap();
+    for b in &mut bytes[(start + len / 2) as usize..][..4] {
+        *b ^= 0xFF;
+    }
+    fs::write(&path, bytes).unwrap();
+    let mut zip = ZipArchive::new(File::open(&path).unwrap()).unwrap();
+    let mut sink = Vec::new();
+    let damaged = zip
+        .by_name("mergedimage.png")
+        .and_then(|mut f| f.read_to_end(&mut sink).map_err(Into::into));
+    assert!(damaged.is_err(), "the entry must be unreadable");
+    let img = read_merged(&path, &Limits::default()).unwrap();
+    assert_eq!(img, expected);
+    // Limits still propagate.
+    let tiny = Limits {
+        max_canvas_pixels: 1,
+        ..Limits::default()
+    };
+    assert!(read_merged(&path, &tiny).is_err());
+}
+
+#[test]
+fn canvas_size_reads_stack_xml_only() {
+    let dir = temp_dir("canvas");
+    let path = dir.join("c.ora");
+    build_ora(&path, r#"<image w="30" h="20"><stack/></image>"#, &[]);
+    assert_eq!(canvas_size(&path), Some((30, 20)));
+    assert_eq!(canvas_size(&dir.join("missing.ora")), None);
+    fs::write(dir.join("junk.ora"), b"junk").unwrap();
+    assert_eq!(canvas_size(&dir.join("junk.ora")), None);
+}
+
+#[test]
 fn missing_or_wrong_mimetype_is_only_a_warning() {
     let dir = temp_dir("mime");
     let xml = r#"<image w="2" h="2"><stack><layer name="a" src="data/a.png"/></stack></image>"#;

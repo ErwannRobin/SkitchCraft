@@ -28,6 +28,8 @@ export interface ImageCmdItem { id: ImageCommand; label: string; shortcut?: stri
 export interface CommandHost {
   hasDoc: boolean; hasSelection: boolean; hasAnnotations: boolean; hasFolder: boolean; canUndo: boolean; canRedo: boolean;
   wheelMode: WheelMode; recentFiles: string[];
+  /** The grid or a comparison covers the document: commands that act on it are disabled with this reason. */
+  covered?: string | null;
   setTool(t: ToolId): void;
   openImage(): void; openFolder(): void; copy(): void; closeImage(): void; openPath(path: string): void;
   /** @deprecated replaced by saveAs (file.export is now file.saveAs); no longer called. */
@@ -59,22 +61,28 @@ export interface CommandHost {
   captureShortcuts?: CaptureShortcuts;
 }
 
+/** Why document commands are off while the grid or a comparison covers the canvas. */
+export const COVERED_REASON = 'Close the grid or comparison first';
+
 export const baseName = (p: string): string => p.slice(Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')) + 1);
 
 export function buildCommands(h: CommandHost): Command[] {
+  const lock = h.covered ?? null;
   const needDoc = h.hasDoc ? null : 'Open an image first';
-  const needSel = h.hasSelection ? null : 'Nothing selected';
+  /** Commands that act on the document under the grid or comparison. */
+  const onDoc = lock ?? needDoc;
+  const needSel = lock ?? (h.hasSelection ? null : 'Nothing selected');
   const c = (id: string, title: string, group: CommandGroup, run: () => void, extra: Partial<Command> = {}): Command =>
     ({ id, title, group, keywords: [], run, ...extra });
 
   const tools = [...PALETTE_TOOLS, 'marker' as const].map((t) =>
-    c(`tool.${t}`, `Tool: ${TOOL_LABEL[t]}`, 'Tools', () => h.setTool(t), { shortcut: TOOL_KEYS[t].toUpperCase(), keywords: ['annotate', 'draw'], disabled: needDoc }));
+    c(`tool.${t}`, `Tool: ${TOOL_LABEL[t]}`, 'Tools', () => h.setTool(t), { shortcut: TOOL_KEYS[t].toUpperCase(), keywords: ['annotate', 'draw'], disabled: onDoc }));
 
   const wheel = (['auto', 'zoom', 'pan'] as const).map((m) =>
     c(`wheel.${m}`, `Wheel: ${m}${h.wheelMode === m ? ' (current)' : ''}`, 'View', () => h.setWheelMode(m), { keywords: ['mouse', 'scroll', 'trackpad'] }));
 
   const image = h.imageCommands.map((i) =>
-    c(`image.${i.id}`, i.label, 'Image', () => h.runImage(i.id), { shortcut: i.shortcut, keywords: i.keywords, disabled: i.reason }));
+    c(`image.${i.id}`, i.label, 'Image', () => h.runImage(i.id), { shortcut: i.shortcut, keywords: i.keywords, disabled: lock ?? i.reason }));
 
   const noCapture = (m: CaptureMode) => (h.captureModes.includes(m) ? null : 'Screen capture is not available here');
   const capture = ([['region', 'Capture region…'], ['window', 'Capture window…'], ['screen', 'Capture screen']] as const).map(([m, title]) =>
@@ -89,9 +97,9 @@ export function buildCommands(h: CommandHost): Command[] {
     ...tools,
     c('file.open', 'Open image…', 'File', h.openImage, { shortcut: '⌘O', keywords: ['file', 'load'] }),
     c('file.openFolder', 'Open folder…', 'File', h.openFolder, { shortcut: '⇧⌘O', keywords: ['directory', 'browse'] }),
-    c('file.copy', 'Copy flattened image', 'File', h.copy, { shortcut: '⌘C', keywords: ['clipboard'], disabled: needDoc }),
-    c('file.save', 'Save', 'File', h.save, { shortcut: '⌘S', keywords: ['write', 'store'], disabled: needDoc }),
-    c('file.saveAs', 'Save As / Export…', 'File', h.saveAs, { shortcut: '⇧⌘S', keywords: ['export', 'png', 'jpg', 'jpeg', 'webp', 'tiff', 'bmp'], disabled: needDoc }),
+    c('file.copy', 'Copy flattened image', 'File', h.copy, { shortcut: '⌘C', keywords: ['clipboard'], disabled: onDoc }),
+    c('file.save', 'Save', 'File', h.save, { shortcut: '⌘S', keywords: ['write', 'store'], disabled: onDoc }),
+    c('file.saveAs', 'Save As / Export…', 'File', h.saveAs, { shortcut: '⇧⌘S', keywords: ['export', 'png', 'jpg', 'jpeg', 'webp', 'tiff', 'bmp'], disabled: onDoc }),
     c('file.newWindow', 'New window', 'File', h.newWindow, { shortcut: '⌘N', keywords: ['another', 'workspace'] }),
     c('file.newFromClipboard', 'New from clipboard', 'File', h.pasteImage, { shortcut: '⌘V', keywords: ['paste', 'image'] }),
     c('file.close', 'Close image', 'File', h.closeImage, { disabled: needDoc }),
@@ -99,19 +107,19 @@ export function buildCommands(h: CommandHost): Command[] {
     c('file.clearRecents', 'Clear recent files', 'File', h.clearRecents, { keywords: ['history', 'recent', 'forget'] }),
     ...capture,
     c('app.settings', 'Settings…', 'Window', h.openSettings, { shortcut: '⌘,', keywords: ['preferences', 'options', 'shortcuts', 'export defaults'] }),
-    c('edit.undo', 'Undo', 'Edit', h.undo, { shortcut: '⌘Z', disabled: h.canUndo ? null : 'Nothing to undo' }),
-    c('edit.redo', 'Redo', 'Edit', h.redo, { shortcut: '⇧⌘Z', disabled: h.canRedo ? null : 'Nothing to redo' }),
-    c('edit.clear', 'Clear annotations', 'Edit', h.clearAnnotations, { keywords: ['remove all'], disabled: h.hasAnnotations ? null : 'No annotations' }),
-    c('view.fit', 'Zoom to fit', 'View', h.fit, { shortcut: '⌘0', disabled: needDoc }),
-    c('view.actual', 'Actual size (100%)', 'View', h.actual, { shortcut: '⌘1', keywords: ['zoom'], disabled: needDoc }),
-    c('view.zoomIn', 'Zoom in', 'View', h.zoomIn, { shortcut: '⌘=', disabled: needDoc }),
-    c('view.zoomOut', 'Zoom out', 'View', h.zoomOut, { shortcut: '⌘−', disabled: needDoc }),
+    c('edit.undo', 'Undo', 'Edit', h.undo, { shortcut: '⌘Z', disabled: lock ?? (h.canUndo ? null : 'Nothing to undo') }),
+    c('edit.redo', 'Redo', 'Edit', h.redo, { shortcut: '⇧⌘Z', disabled: lock ?? (h.canRedo ? null : 'Nothing to redo') }),
+    c('edit.clear', 'Clear annotations', 'Edit', h.clearAnnotations, { keywords: ['remove all'], disabled: lock ?? (h.hasAnnotations ? null : 'No annotations') }),
+    c('view.fit', 'Zoom to fit', 'View', h.fit, { shortcut: '⌘0', disabled: onDoc }),
+    c('view.actual', 'Actual size (100%)', 'View', h.actual, { shortcut: '⌘1', keywords: ['zoom'], disabled: onDoc }),
+    c('view.zoomIn', 'Zoom in', 'View', h.zoomIn, { shortcut: '⌘=', disabled: onDoc }),
+    c('view.zoomOut', 'Zoom out', 'View', h.zoomOut, { shortcut: '⌘−', disabled: onDoc }),
     c('view.grid', 'Grid view', 'View', h.toggleGrid, { shortcut: '⌘G', keywords: ['thumbnails', 'folder', 'contact sheet', 'browse'], disabled: h.hasFolder ? null : 'No folder open' }),
     c('view.inspector', 'Inspector (file info and metadata)', 'View', h.toggleInspector, { shortcut: '⌘I', keywords: ['info', 'exif', 'metadata', 'gps', 'camera', 'properties'] }),
     c('view.compare', 'Compare with…', 'View', h.compareWith, { keywords: ['side by side', 'diff', 'before after', 'two images'], disabled: needDoc }),
     ...wheel,
     ...image,
-    c('arrange.selectAll', 'Select all', 'Arrange', h.selectAll, { shortcut: '⌘A', disabled: h.hasAnnotations ? null : 'No annotations' }),
+    c('arrange.selectAll', 'Select all', 'Arrange', h.selectAll, { shortcut: '⌘A', disabled: lock ?? (h.hasAnnotations ? null : 'No annotations') }),
     c('arrange.duplicate', 'Duplicate selection', 'Arrange', h.duplicate, { shortcut: '⌘D', disabled: needSel }),
     c('arrange.delete', 'Delete selection', 'Arrange', h.deleteSelected, { shortcut: '⌫', keywords: ['remove'], disabled: needSel }),
     c('arrange.front', 'Bring to front', 'Arrange', () => h.arrange('front'), { shortcut: '⇧⌘]', disabled: needSel }),

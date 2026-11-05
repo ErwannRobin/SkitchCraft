@@ -29,6 +29,8 @@ interface Props {
   onSave?(): void; onPaste?(): void; onSettings?(): void; onNewWindow?(): void;
   /** The current document has unsaved changes (title dot). */
   dirty?: boolean;
+  /** The grid or a comparison covers the document: copy, export, clear and save are disabled. */
+  covered?: boolean;
 }
 
 type Density = 'labels' | 'icons' | 'compact' | 'minimal';
@@ -169,7 +171,7 @@ export function TopBar(p: Props) {
         {name.open && (
           <PopList label="Document">
             <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { name.close(); if (p.docPath) void navigator.clipboard?.writeText(p.docPath).catch(() => {}); }}>Copy file path</button>
-            {p.onSave && <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { name.close(); p.onSave?.(); }}>Save<kbd>{displayShortcut('⌘S', p.mac)}</kbd></button>}
+            {p.onSave && <button type="button" data-item role="menuitem" className="pop-item" disabled={p.covered} onClick={() => { name.close(); p.onSave?.(); }}>Save<kbd>{displayShortcut('⌘S', p.mac)}</kbd></button>}
             <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { name.close(); p.onClose(); }}>Close image</button>
           </PopList>
         )}
@@ -205,9 +207,9 @@ export function TopBar(p: Props) {
 
       <div className="top-right" data-tauri-drag-region>
         {p.mock && <span className="badge" title="No Tauri backend detected: synthetic image and folder">MOCK</span>}
-        <button type="button" className="icon-btn" onClick={p.onCopy} disabled={!has || p.busy} aria-label="Copy flattened image" title={`Copy (${displayShortcut('⌘C', p.mac)})`}><CopyIcon /></button>
-        <button type="button" className="icon-btn" onClick={p.onExport} disabled={!has || p.busy} aria-label="Save As or export" title={`Save As / Export… (${displayShortcut('⇧⌘S', p.mac)})`}><ExportIcon /></button>
-        <button type="button" className="icon-btn" onClick={p.onClear} disabled={!has || !p.canClear} aria-label="Clear annotations" title="Clear annotations (undoable)"><TrashIcon /></button>
+        <button type="button" className="icon-btn" onClick={p.onCopy} disabled={!has || p.busy || p.covered} aria-label="Copy flattened image" title={`Copy (${displayShortcut('⌘C', p.mac)})`}><CopyIcon /></button>
+        <button type="button" className="icon-btn" onClick={p.onExport} disabled={!has || p.busy || p.covered} aria-label="Save As or export" title={`Save As / Export… (${displayShortcut('⇧⌘S', p.mac)})`}><ExportIcon /></button>
+        <button type="button" className="icon-btn" onClick={p.onClear} disabled={!has || !p.canClear || p.covered} aria-label="Clear annotations" title="Clear annotations (undoable)"><TrashIcon /></button>
         <span className="top-sep" aria-hidden="true" />
         {p.onToggleInspector && <button type="button" className="icon-btn" aria-pressed={!!p.inspectorOpen} onClick={p.onToggleInspector} aria-label="Toggle inspector" title={`Inspector (${displayShortcut('⌘I', p.mac)})`}><InfoIcon /></button>}
         <button type="button" className="icon-btn" aria-pressed={p.stickersOpen} onClick={p.onToggleStickers} aria-label="Toggle stickers panel" title="Stickers panel (E)"><StickerIcon /></button>

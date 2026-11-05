@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { CloseIcon } from '../ui/icons';
 import { useModal } from '../ui/useModal';
 import type { ExportFormatId, ExportOptions } from '../lib/types';
-import { FORMATS, buildExportOptions, dropsAlpha, usesQuality } from './save';
+import { FORMATS, ORA_MERGE_NOTE, buildExportOptions, dropsAlpha, usesQuality } from './save';
 import './session.css';
 
 export interface ExportSheetProps {
@@ -11,6 +11,8 @@ export interface ExportSheetProps {
   /** Annotations will be flattened into the pixels (PRD §9.4). */
   annotated: boolean;
   hasAlpha: boolean;
+  /** The document comes from an OpenRaster file: exporting to .ora merges its layers. */
+  sourceOra?: boolean;
   defaults: Required<ExportOptions>;
   onSubmit(o: ExportOptions): void;
   onCancel(): void;
@@ -53,6 +55,7 @@ export function ExportSheet(p: ExportSheetProps) {
           )}
           <p className="dlg-info">Output size: <strong>{p.width} × {p.height} px</strong>{p.cropped ? ' (crop applied)' : ''}</p>
           {format === 'ora' && <p className="dlg-note">Keeps annotations on their own layer; they become pixels when reopened.</p>}
+          {format === 'ora' && p.sourceOra && <p className="dlg-note">{ORA_MERGE_NOTE}</p>}
           {p.annotated && format !== 'ora' && <p className="dlg-note">Annotations are flattened into the exported image.</p>}
           {p.hasAlpha && dropsAlpha(format) && <p className="dlg-note">{format.toUpperCase()} has no transparency: transparent areas become white.</p>}
           <footer className="dlg-actions">

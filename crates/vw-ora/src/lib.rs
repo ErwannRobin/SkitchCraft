@@ -13,7 +13,7 @@ mod writer;
 pub use composite::{composite, thumbnail};
 pub use error::OraError;
 pub use model::{Blend, Document, Layer, Limits, ReadResult};
-pub use reader::{read, read_merged};
+pub use reader::{canvas_size, read, read_merged};
 pub use writer::write;
 
 #[cfg(test)]

@@ -7,12 +7,12 @@ import { CompareView } from './compare/CompareView';
 import { Filmstrip } from './folder/Filmstrip';
 import { GridView } from './folder/GridView';
 import type { SortChoice } from './folder/gridMeta';
-import { reverseListing, sameEntries, sortVirtual, type OrderedListing } from './folder/listingSort';
+import { reverseListing, sortAction, type OrderedListing } from './folder/listingSort';
 import { InspectorPanel } from './inspector/InspectorPanel';
 import { PanelTabs, isPanelTab, type PanelTab } from './inspector/PanelTabs';
 import { SESSION_KEY_CATEGORY, displayShortcut, isMacPlatform, keyAllowed, ownsArrowKeys, sessionKeyAction, snapshotForExport, type SessionKeyAction } from './lib/shortcuts';
 import { errorMessage, isTauri, type Backend } from './lib/backend';
-import type { EngineStats, ExportFormatId, FolderEntry, FolderListing, ImageSummary, RecoverySession } from './lib/types';
+import type { EngineStats, ExportFormatId, FolderListing, ImageSummary, RecoverySession } from './lib/types';
 import { usePlatform, type PlatformHost } from './platform/usePlatform';
 import { useDialogs } from './session/Dialogs';
 import { baselineFrom, dirtyKeys, shouldKeepHistory, type Baseline } from './session/dirty';
@@ -25,7 +25,7 @@ import { useRecoveryAutosave, useRecoveryList } from './session/useRecovery';
 import { useSave } from './session/useSave';
 import { runSelftest } from './selftest';
 import { ImageCanvas, type CanvasHandle } from './viewer/ImageCanvas';
-import { baseName, buildCommands, type CommandHost, type ImageCmdItem, type WheelMode } from './ui/commands';
+import { COVERED_REASON, baseName, buildCommands, type CommandHost, type ImageCmdItem, type WheelMode } from './ui/commands';
 import { CommandPalette } from './ui/CommandPalette';
 import { ContextMenu, type MenuEntry } from './ui/ContextMenu';
 import { EmptyState } from './ui/EmptyState';
@@ -97,14 +97,19 @@ export default function App({ backend }: { backend: Backend }) {
   const stripRef = useRef(strip); stripRef.current = strip;
   const gridRef = useRef(gridMode); gridRef.current = gridMode;
   const compareRef = useRef(compareState); compareRef.current = compareState;
+  /** The grid or a comparison covers the canvas: nothing may act on the document underneath. */
+  const covered = gridMode || compareState != null;
+  const coveredRef = useRef(covered); coveredRef.current = covered;
   const panelRef = useRef({ open: stickers, tab: panelTab }); panelRef.current = { open: stickers, tab: panelTab };
   const sortRef = useRef(sort); sortRef.current = sort;
   /** Documents opened only for the comparison on screen (closed with it unless they became the current document). */
   const compareExtras = useRef<number[]>([]);
   /** Backend position of each entry of a re-ordered listing (the backend serves thumbnails by its own index). */
   const thumbOrders = useRef(new WeakMap<FolderListing, number[]>());
-  /** Entries of the current virtual listing in backend order, kept while it is sorted client-side. */
-  const virtualBase = useRef<readonly FolderEntry[] | null>(null);
+  /** The files of the current virtual listing (re-fetched with a sort key), by listing id. */
+  const virtualBase = useRef<{ id: number; paths: string[] } | null>(null);
+  /** The sort each listing was built with: decides whether a new choice needs a refetch or only a reversal. */
+  const builtWith = useRef(new WeakMap<FolderListing, SortChoice>());
   const sortSeq = useRef(0);
   /** Bumped when baselines change (a save), so the dirty state is recomputed. */
   const [rev, setRev] = useState(0);
@@ -157,8 +162,8 @@ export default function App({ backend }: { backend: Backend }) {
     push('info', 'Finish or cancel the current edit first');
     return true;
   }, [push]);
-  const undo = useCallback(() => { if (!editBusy()) annot.current.undo(); }, [editBusy]);
-  const redo = useCallback(() => { if (!editBusy()) annot.current.redo(); }, [editBusy]);
+  const undo = useCallback(() => { if (!coveredRef.current && !editBusy()) annot.current.undo(); }, [editBusy]);
+  const redo = useCallback(() => { if (!coveredRef.current && !editBusy()) annot.current.redo(); }, [editBusy]);
 
   const preloadAround = useCallback((l: FolderListing, i: number) => {
     const paths = [l.entries[i + 1]?.path, l.entries[i - 1]?.path].filter((p): p is string => !!p);
@@ -166,14 +171,26 @@ export default function App({ backend }: { backend: Backend }) {
   }, [backend]);
 
   /** The folder's listing in the viewer's sort (descending = reversed in place, with the thumbnail mapping). */
+  /** `l` was fetched with `s.key` ascending: apply the direction and remember how the result was built. */
+  const finishSort = useCallback((l: FolderListing, s: SortChoice): FolderListing => {
+    const r: OrderedListing = s.descending ? reverseListing(l, null) : { listing: l, order: null };
+    if (r.order) thumbOrders.current.set(r.listing, r.order);
+    builtWith.current.set(r.listing, s);
+    return r.listing;
+  }, []);
   const fetchListing = useCallback(async (path: string): Promise<FolderListing> => {
     const s = sortRef.current;
-    const l = await backend.listFolder(path, s.key);
-    if (!s.descending) return l;
-    const r = reverseListing(l, null);
-    if (r.order) thumbOrders.current.set(r.listing, r.order);
-    return r.listing;
-  }, [backend]);
+    return finishSort(await backend.listFolder(path, s.key), s);
+  }, [backend, finishSort]);
+  /** Explicit files in the viewer's sort (the backend sorts; dimensions are read from the headers). */
+  const fetchVirtual = useCallback(async (paths: string[]): Promise<FolderListing> => {
+    const s = sortRef.current;
+    return finishSort(await backend.listPaths(paths, s.key), s);
+  }, [backend, finishSort]);
+  const setVirtual = useCallback((l: FolderListing | null) => {
+    virtualListing.current = l ? l.listingId : null;
+    virtualBase.current = l ? { id: l.listingId, paths: l.entries.map((e) => e.path) } : null;
+  }, []);
 
   /** Supersedes every open in flight and clears the busy state they would have cleared. */
   const abortOpens = useCallback(() => { token.current++; setBusy(false); busyRef.current = editsRef.current.busy; }, []);
@@ -285,14 +302,14 @@ export default function App({ backend }: { backend: Backend }) {
 
   /** Show `l` as the listing and open its first image; a declined or failed open puts the previous listing back. */
   const openListing = useCallback(async (l: FolderListing, virtual: boolean, remember: boolean) => {
-    const prev = { l: listingRef.current, i: indexRef.current, v: virtualListing.current, strip: stripRef.current };
-    virtualListing.current = virtual ? l.listingId : null;
+    const prev = { l: listingRef.current, i: indexRef.current, v: virtualListing.current, b: virtualBase.current, strip: stripRef.current };
+    setVirtual(virtual ? l : null);
     setListing(l); setIndex(null); listingRef.current = l; setStrip(true);
     if (!(await openIndex(0, remember))) {
-      virtualListing.current = prev.v; setListing(prev.l); listingRef.current = prev.l; setIndex(prev.i);
+      virtualListing.current = prev.v; virtualBase.current = prev.b; setListing(prev.l); listingRef.current = prev.l; setIndex(prev.i);
       setStrip(prev.strip);
     }
-  }, [openIndex]);
+  }, [openIndex, setVirtual]);
 
   /** Path may be a folder or a file (drag and drop). */
   const openPath = useCallback(async (path: string) => {
@@ -309,10 +326,10 @@ export default function App({ backend }: { backend: Backend }) {
   const openMany = useCallback(async (paths: string[]) => {
     if (editBusy()) return;
     try {
-      const l = await backend.listPaths(paths);
+      const l = await fetchVirtual(paths);
       if (l.entries.length) await openListing(l, true, true);
     } catch (e) { fail(e); }
-  }, [backend, openListing, fail, editBusy]);
+  }, [fetchVirtual, openListing, fail, editBusy]);
   const openPaths = useCallback((paths: string[]) => {
     if (paths.length === 1) void openPath(paths[0]); else if (paths.length > 1) void openMany(paths);
   }, [openPath, openMany]);
@@ -346,7 +363,7 @@ export default function App({ backend }: { backend: Backend }) {
       const d = docRef.current; const dd = annot.current.displayDoc;
       const snapshot = snapshotForExport(dd, annot.current);
       if (!d || !dd || !snapshot) return null;
-      return { key: d.path, fileName: d.fileName, sourcePath: origins.current.has(d.path) || d.derived ? null : d.path, snapshot, displayDoc: dd, history: annot.current.snapshot() };
+      return { key: d.path, fileName: d.fileName, sourcePath: origins.current.has(d.path) || d.derived ? null : d.path, sourceFormat: origins.current.has(d.path) ? null : d.format, snapshot, displayDoc: dd, history: annot.current.snapshot() };
     },
     markSaved, setBusy: (b) => { setBusy(b); busyRef.current = b; }, isBusy: () => busyRef.current || annot.current.isEditing,
     replacedOriginal: (k) => later.current.replacedOriginal(k),
@@ -371,7 +388,7 @@ export default function App({ backend }: { backend: Backend }) {
   };
 
   const copyNow = useCallback(async () => {
-    if (busyRef.current || annot.current.isEditing) return;
+    if (coveredRef.current || busyRef.current || annot.current.isEditing) return;
     const snap = snapshotForExport(annot.current.displayDoc, annot.current);
     if (!snap) return;
     try {
@@ -423,8 +440,8 @@ export default function App({ backend }: { backend: Backend }) {
       const first = usable[0]; const t0 = performance.now();
       abortOpens();
       if (files.length > 1 || (files.length === 1 && first.kind === 'origin')) {
-        const l = await backend.listPaths(files.map((f) => f.sourcePath));
-        virtualListing.current = l.listingId;
+        const l = await fetchVirtual(files.map((f) => f.sourcePath));
+        setVirtual(l);
         setListing(l); listingRef.current = l; setStrip(true); setIndex(null);
         if (first.kind === 'file') await openIndex(Math.max(0, l.entries.findIndex((e) => e.path === first.sourcePath)));
       } else if (first.kind === 'file') await openFile(first.sourcePath);
@@ -442,7 +459,7 @@ export default function App({ backend }: { backend: Backend }) {
       push('info', `Restored ${usable.length} image${usable.length === 1 ? '' : 's'}`, skipped.length ? `Skipped: ${skipped.map((s) => s.fileName).join(', ')}` : undefined);
       recoveryList.clear();
     } catch (e) { fail(e); } finally { setRestoring(false); }
-  }, [backend, openFile, openIndex, show, push, fail, recoveryList, abortOpens]);
+  }, [backend, openFile, openIndex, show, push, fail, recoveryList, abortOpens, fetchVirtual, setVirtual]);
   const finishRestore = useCallback(async () => {
     const ids = pendingSessions.current.splice(0);
     for (const id of ids) await backend.recoveryDiscard(id).catch(() => {});
@@ -565,28 +582,38 @@ export default function App({ backend }: { backend: Backend }) {
     for (const id of compareExtras.current.splice(0)) if (!keep.has(id) && !isReferenced(id)) backend.closeImage(id).catch(() => {});
   }, [backend, isReferenced]);
   const swapCompare = useCallback(() => setCompareState((c) => (c ? { left: c.right, right: c.left } : c)), []);
+  /** Close documents opened for a comparison, except `keep`, the current and displayed documents and anything an edit history references. */
+  const closeExtras = useCallback((ids: readonly number[], keep: ReadonlySet<number>) => {
+    const protect = new Set<number>([docRef.current?.docId ?? -1, annot.current.displayDoc?.docId ?? -1, ...keep]);
+    for (const id of ids) if (!protect.has(id) && !isReferenced(id)) backend.closeImage(id).catch(() => {});
+  }, [backend, isReferenced]);
   /** Open `rightPath` (and `leftPath`; null = the current document) side by side. The current document is reused, never reopened. */
   const beginCompare = useCallback(async (leftPath: string | null, rightPath: string) => {
     if (editBusy()) return;
-    const my = token.current; setBusy(true);
+    const my = token.current; const startPath = docRef.current?.path ?? null; setBusy(true);
     const extras: number[] = [];
     const get = async (p: string): Promise<ImageSummary> => {
       const cur = docRef.current;
       if (cur && cur.path === p) return annot.current.displayDoc ?? cur;
       const sm = await backend.openImage(p); extras.push(sm.docId); return sm;
     };
+    /** Documents the comparison on screen (if any) still shows. */
+    const shown = () => new Set<number>([compareRef.current?.left.docId ?? -1, compareRef.current?.right.docId ?? -1]);
     try {
       const left = leftPath == null ? (annot.current.displayDoc ?? docRef.current) : await get(leftPath);
       if (!left) return;
       const right = await get(rightPath);
-      closeCompare();
+      if (my !== token.current || (docRef.current?.path ?? null) !== startPath) { closeExtras(extras, shown()); return; } // superseded while opening
+      // the engine hands out the same document for an already open file: what the new comparison shows is never closed
+      const previous = compareExtras.current;
       compareExtras.current = extras;
       compareRef.current = { left, right }; setCompareState({ left, right }); setGridMode(false);
+      closeExtras(previous, new Set<number>([...extras, left.docId, right.docId]));
     } catch (e) {
-      for (const id of extras) backend.closeImage(id).catch(() => {});
+      closeExtras(extras, shown());
       fail(e);
     } finally { if (my === token.current) setBusy(false); }
-  }, [backend, editBusy, fail, closeCompare]);
+  }, [backend, editBusy, fail, closeExtras]);
   /** Compare the current document with a picked file. */
   const compareWith = useCallback(async () => {
     if (!docRef.current) { push('info', 'Open an image first'); return; }
@@ -608,28 +635,35 @@ export default function App({ backend }: { backend: Backend }) {
     setGridMode(true);
   }, [push, closeCompare]);
   const setThumbSize = useCallback((px: number) => { setThumbSizeState(px); saveJson(THUMB_KEY, px); }, []);
-  /** Re-orders the shared listing. Folders are re-fetched with the key (descending reverses in place); explicit files are sorted here. */
+  /** Re-orders the shared listing. Same key: reverse in place. New key: re-fetch (folders with listFolder, explicit files with listPaths); the backend sorts. */
   const sortListing = useCallback(async (next: SortChoice) => {
-    const prev = sortRef.current; const l = listingRef.current;
+    const l = listingRef.current;
+    const built = l ? builtWith.current.get(l) : undefined;
+    const revert = built ?? sortRef.current;
+    const my = ++sortSeq.current; // supersedes a refetch still in flight
     sortRef.current = next; setSort(next); saveJson(SORT_KEY, next);
-    if (!l || (prev.key === next.key && prev.descending === next.descending)) return;
-    const my = ++sortSeq.current;
+    if (!l) return;
+    const action = sortAction(built, next);
+    if (action === 'none') return;
+    const virt = l.listingId === virtualListing.current && virtualBase.current?.id === l.listingId ? virtualBase.current : null;
     try {
-      let res: OrderedListing;
-      if (l.listingId === virtualListing.current) {
-        if (!sameEntries(virtualBase.current, l.entries)) virtualBase.current = l.entries;
-        res = sortVirtual(virtualBase.current!, l, next);
-      } else if (prev.key === next.key) res = reverseListing(l, thumbOrders.current.get(l) ?? null);
-      else {
-        const fresh = await backend.listFolder(l.folder, next.key);
-        res = next.descending ? reverseListing(fresh, null) : { listing: fresh, order: null };
-      }
+      let out: FolderListing;
+      if (action === 'reverse') {
+        const r = reverseListing(l, thumbOrders.current.get(l) ?? null);
+        if (r.order) thumbOrders.current.set(r.listing, r.order);
+        builtWith.current.set(r.listing, next);
+        out = r.listing;
+      } else out = finishSort(virt ? await backend.listPaths(virt.paths, next.key) : await backend.listFolder(l.folder, next.key), next);
       if (my !== sortSeq.current || listingRef.current !== l) return;
-      if (res.order) thumbOrders.current.set(res.listing, res.order);
-      listingRef.current = res.listing; setListing(res.listing);
-      setIndex(indexByPath(res.listing.entries, docRef.current?.path ?? null));
-    } catch (e) { if (my === sortSeq.current) fail(e); }
-  }, [backend, fail]);
+      if (virt) setVirtual(out);
+      listingRef.current = out; setListing(out);
+      setIndex(indexByPath(out.entries, docRef.current?.path ?? null));
+    } catch (e) {
+      if (my !== sortSeq.current) return;
+      fail(e);
+      if (listingRef.current === l) { sortRef.current = revert; setSort(revert); saveJson(SORT_KEY, revert); } // the label follows the listing on screen
+    }
+  }, [backend, fail, finishSort, setVirtual]);
   const openFromGrid = useCallback(async (i: number) => {
     if (i === indexRef.current) { setGridMode(false); return; }
     if (await openIndex(i)) setGridMode(false);
@@ -734,7 +768,7 @@ export default function App({ backend }: { backend: Backend }) {
   useEffect(() => { sweepDerived(); }, [sweepDerived, doc, ann.image, ann.annotations, ann.canUndo, ann.canRedo]);
   useEffect(() => { const t = setInterval(sweepDerived, 10_000); return () => clearInterval(t); }, [sweepDerived]);
 
-  const runImage = useCallback((id: ImageCommand) => editsRef.current.run(id), []);
+  const runImage = useCallback((id: ImageCommand) => { if (!coveredRef.current) editsRef.current.run(id); }, []);
 
   const runSessionAction = useCallback((a: SessionKeyAction) => {
     const p = platformRef.current;
@@ -772,14 +806,13 @@ export default function App({ backend }: { backend: Backend }) {
       const hasSel = a.selectedIds.length > 0;
       const sel = keyAllowed('selection', gate);
       /** The grid or a comparison covers the canvas: annotation and zoom keys must not act on the hidden document. */
-      const covered = gridRef.current || compareRef.current != null;
       if (mod) {
         if (e.altKey) return;
         const act = sessionKeyAction(e, mac);
-        if (act) { e.preventDefault(); if (keyAllowed(SESSION_KEY_CATEGORY[act], gate)) runSessionAction(act); return; }
+        if (act) { e.preventDefault(); if (keyAllowed(SESSION_KEY_CATEGORY[act], gate) && !(coveredRef.current && (act === 'save' || act === 'saveAs'))) runSessionAction(act); return; }
         if (!e.shiftKey && k === 'g') { e.preventDefault(); toggleGrid(); return; }
         if (!e.shiftKey && k === 'i') { e.preventDefault(); toggleInspector(); return; }
-        if (covered && !(k === '/' || k === 'enter' || (k === 'h' && e.shiftKey))) { e.preventDefault(); return; }
+        if (coveredRef.current && !(k === '/' || k === 'enter' || (k === 'h' && e.shiftKey))) { e.preventDefault(); return; }
         if (k === 'c' && !e.shiftKey) { if (keyAllowed('copy', gate)) { e.preventDefault(); copyNow(); } }
         else if (k === 'h' && e.shiftKey) { e.preventDefault(); setHud((h) => !h); }
         else if (k === '0') { e.preventDefault(); canvas.current?.fit(); }
@@ -800,7 +833,7 @@ export default function App({ backend }: { backend: Backend }) {
       }
       if (e.altKey) return;
       if (e.key === '?') { e.preventDefault(); showShortcuts(); return; }
-      if (gridRef.current || compareRef.current) return; // the grid and the comparison handle their own keys
+      if (coveredRef.current) return; // the grid and the comparison handle their own keys
       if (e.key === 'Backspace' || e.key === 'Delete') { if (sel && hasSel) { e.preventDefault(); a.deleteSelected(); } return; }
       if (k === 'arrowleft' || k === 'arrowright') {
         // with a selection the annotator owns the arrows (nudge)
@@ -824,7 +857,7 @@ export default function App({ backend }: { backend: Backend }) {
   }, [doc, ann.annotations]);
 
   const hasDoc = !!displayDoc;
-  const imageItems: ImageCmdItem[] = IMAGE_COMMANDS.map((c) => ({ ...c, reason: hasDoc ? edits.disabledReason(c.id) : 'Open an image first' }));
+  const imageItems: ImageCmdItem[] = IMAGE_COMMANDS.map((c) => ({ ...c, reason: covered ? COVERED_REASON : hasDoc ? edits.disabledReason(c.id) : 'Open an image first' }));
   const pct = Math.round(zoom.scale * zoom.dpr * 100);
   const hasSelection = ann.selectedIds.length > 0;
 
@@ -867,6 +900,7 @@ export default function App({ backend }: { backend: Backend }) {
   }, [openIndex]);
 
   const host: CommandHost = {
+    covered: covered ? COVERED_REASON : null,
     hasDoc, hasSelection, hasAnnotations: ann.annotations.length > 0, hasFolder: !!listing, canUndo: ann.canUndo, canRedo: ann.canRedo, wheelMode, recentFiles: recentPaths,
     setTool: ann.setTool, openImage: pickFile, openFolder: pickFolder, copy: copyNow, closeImage: () => { void closeDoc(); }, openPath,
     undo, redo, clearAnnotations: ann.clear,
@@ -888,7 +922,7 @@ export default function App({ backend }: { backend: Backend }) {
       <TopBar docName={doc?.fileName ?? null} docPath={doc?.path ?? null} mock={backend.isMock} busy={busy || edits.busy} canClear={ann.annotations.length > 0}
         trafficInset={trafficInset} mac={mac} imageCommands={imageItems} onImageCommand={runImage}
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
-        onOpenImage={pickFile} onOpenFolder={pickFolder} onCopy={copyNow} onExport={host.saveAs} onClear={ann.clear} onClose={host.closeImage}
+        onOpenImage={pickFile} onOpenFolder={pickFolder} onCopy={copyNow} onExport={host.saveAs} onClear={ann.clear} onClose={host.closeImage} covered={covered}
         captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} capturing={platform.capturing} onCapture={platform.capture}
         onSave={host.save} onPaste={platform.paste} onSettings={platform.openSettings} onNewWindow={() => platform.newWindow()} dirty={currentDirty} />
 
@@ -952,7 +986,7 @@ export default function App({ backend }: { backend: Backend }) {
           <div className="panel-shell">
             <PanelTabs tab={panelTab} onTab={showPanel} onClose={() => showPanel(null)} />
             <div className="panel-body" role="tabpanel" id="panel-body-stickers" aria-labelledby="panel-tab-stickers" hidden={panelTab !== 'stickers'}>
-              <StickerPanel annotator={ann} canvas={canvas} hasDoc={hasDoc} />
+              <StickerPanel annotator={ann} canvas={canvas} hasDoc={hasDoc && !covered} />
             </div>
             <div className="panel-body" role="tabpanel" id="panel-body-info" aria-labelledby="panel-tab-info" hidden={panelTab !== 'info'}>
               {stickers && panelTab === 'info' && <InspectorPanel backend={backend} summary={displayDoc} sourcePath={doc && !origins.current.has(doc.path) ? doc.path : null} />}

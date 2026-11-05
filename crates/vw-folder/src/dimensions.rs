@@ -77,29 +77,111 @@ fn ora_size(path: &Path) -> Option<(u32, u32)> {
     }
 }
 
+/// Most bytes of (decompressed) SVG text examined; the root element is always near the start.
+const SVG_PREFIX_BYTES: u64 = 1 << 20;
+/// Most compressed bytes read from an `.svgz`.
+const SVGZ_INPUT_BYTES: u64 = 4 << 20;
+
+/// Intrinsic size from the root `<svg>` attributes only. No renderer, no external references,
+/// and only a bounded prefix is read or inflated (once).
 fn svg_size(path: &Path) -> Option<(u32, u32)> {
-    let mut bytes = Vec::new();
-    File::open(path)
-        .ok()?
-        .take(MAX_TEXT_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    if bytes.len() as u64 > MAX_TEXT_BYTES {
+    let gz = path.extension()?.to_str()?.eq_ignore_ascii_case("svgz");
+    let mut head = Vec::new();
+    let file = File::open(path).ok()?;
+    if gz {
+        flate2::read::GzDecoder::new(file.take(SVGZ_INPUT_BYTES))
+            .take(SVG_PREFIX_BYTES)
+            .read_to_end(&mut head)
+            // A truncated stream still holds the root element.
+            .ok()
+            .or((!head.is_empty()).then_some(0))?;
+    } else {
+        file.take(SVG_PREFIX_BYTES).read_to_end(&mut head).ok()?;
+    }
+    svg_root_size(&String::from_utf8_lossy(&head))
+}
+
+fn svg_root_size(text: &str) -> Option<(u32, u32)> {
+    let mut reader = Reader::from_str(text);
+    let root = loop {
+        match reader.read_event().ok()? {
+            Event::Start(e) | Event::Empty(e) => break e,
+            Event::Eof => return None,
+            _ => {}
+        }
+    };
+    if root.local_name().as_ref() != "svg" {
         return None;
     }
-    if bytes.starts_with(&[0x1f, 0x8b]) {
-        let mut out = Vec::new();
-        flate2::read::GzDecoder::new(bytes.as_slice())
-            .take(MAX_TEXT_BYTES + 1)
-            .read_to_end(&mut out)
-            .ok()?;
-        if out.len() as u64 > MAX_TEXT_BYTES {
-            return None;
+    let attr = |name: &str| -> Option<String> {
+        let a = root.try_get_attribute(name).ok()??;
+        Some(
+            a.normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                .ok()?
+                .into_owned(),
+        )
+    };
+    let width = attr("width");
+    let height = attr("height");
+    let view_box = attr("viewBox").and_then(|v| {
+        let n: Vec<f64> = v
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .filter(|t| !t.is_empty())
+            .map(|t| t.parse().ok())
+            .collect::<Option<_>>()?;
+        (n.len() == 4 && n[2] > 0.0 && n[3] > 0.0).then_some((n[2], n[3]))
+    });
+    // A missing side follows the viewBox; relative units give no size.
+    let (w, h) = match (width.as_deref().map(css_px), height.as_deref().map(css_px)) {
+        (Some(w), Some(h)) => (w?, h?),
+        (Some(w), None) => {
+            let (vw, vh) = view_box?;
+            let w = w?;
+            (w, w * vh / vw)
         }
-        bytes = out;
+        (None, Some(h)) => {
+            let (vw, vh) = view_box?;
+            let h = h?;
+            (h * vw / vh, h)
+        }
+        (None, None) => view_box?,
+    };
+    let round = |v: f64| {
+        (v.is_finite() && (0.5..=f64::from(u32::MAX)).contains(&v)).then(|| v.round() as u32)
+    };
+    Some((round(w)?, round(h)?))
+}
+
+/// A CSS length in absolute units as pixels (96 dpi); `None` for relative or unknown units.
+fn css_px(v: &str) -> Option<f64> {
+    let v = v.trim();
+    let b = v.as_bytes();
+    let mut end = 0;
+    while end < b.len() && (b[end].is_ascii_digit() || matches!(b[end], b'.' | b'+' | b'-')) {
+        end += 1;
     }
-    let tree = usvg::Tree::from_data(&bytes, &usvg::Options::default()).ok()?;
-    let size = tree.size();
-    let round = |v: f32| (v.is_finite() && v >= 0.5).then(|| v.round() as u32);
-    Some((round(size.width())?, round(size.height())?))
+    // An exponent needs a digit (or sign and digit) after the "e"; otherwise "em"/"ex" is a unit.
+    if matches!(b.get(end), Some(b'e' | b'E')) {
+        let mut j = end + 1;
+        if matches!(b.get(j), Some(b'+' | b'-')) {
+            j += 1;
+        }
+        if b.get(j).is_some_and(u8::is_ascii_digit) {
+            while b.get(j).is_some_and(u8::is_ascii_digit) {
+                j += 1;
+            }
+            end = j;
+        }
+    }
+    let value: f64 = v[..end].parse().ok()?;
+    let k = match v[end..].trim().to_ascii_lowercase().as_str() {
+        "" | "px" => 1.0,
+        "pt" => 96.0 / 72.0,
+        "pc" => 16.0,
+        "in" => 96.0,
+        "cm" => 96.0 / 2.54,
+        "mm" => 96.0 / 25.4,
+        _ => return None,
+    };
+    Some(value * k)
 }

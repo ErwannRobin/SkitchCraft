@@ -5186,7 +5186,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "usvg",
  "vw-ora",
  "zip",
 ]

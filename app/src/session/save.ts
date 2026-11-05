@@ -83,3 +83,8 @@ export function overwriteDecision(t: Pick<SaveTarget, 'size' | 'modifiedMs'>, no
   if (t.modifiedMs != null && now.modifiedMs != null && now.modifiedMs !== t.modifiedMs) return 'confirm';
   return 'write';
 }
+
+export const ORA_MERGE_NOTE = 'This OpenRaster file’s layers will be merged into one Background layer.';
+/** Message of the "Replace the original image?" prompt; an OpenRaster original also loses its layers. */
+export const replaceMessage = (sourceFormat: string | null | undefined): string =>
+  sourceFormat?.toLowerCase() === 'ora' ? `The original pixels cannot be recovered, and its layers will be merged into one Background layer.` : 'The original pixels cannot be recovered.';

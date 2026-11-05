@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCommands, fuzzyScore, rankCommands, type CommandHost } from './commands';
+import { COVERED_REASON, buildCommands, fuzzyScore, rankCommands, type CommandHost } from './commands';
 import { pushRecent } from './storage';
 
 const noop = () => {};
@@ -97,6 +97,15 @@ describe('P1 view commands', () => {
     expect(c.find((x) => x.id === 'view.grid')!.disabled).toBe('No folder open');
     expect(c.find((x) => x.id === 'view.compare')!.disabled).toBeTruthy();
     expect(c.find((x) => x.id === 'view.inspector')!.disabled).toBeFalsy();
+  });
+});
+
+describe('covered stage', () => {
+  it('disables the commands that act on the hidden document, but not the view toggles', () => {
+    const c = buildCommands(host({ covered: COVERED_REASON, hasFolder: true, hasSelection: true, hasAnnotations: true, canUndo: true, captureModes: ['region'] }));
+    const dis = (id: string) => c.find((x) => x.id === id)!.disabled;
+    for (const id of ['tool.arrow', 'file.copy', 'file.save', 'file.saveAs', 'edit.undo', 'edit.redo', 'edit.clear', 'view.fit', 'view.zoomIn', 'image.crop', 'arrange.duplicate', 'arrange.selectAll']) expect(dis(id), id).toBe(COVERED_REASON);
+    for (const id of ['view.grid', 'view.inspector', 'file.open', 'capture.region', 'help.shortcuts']) expect(dis(id), id).toBeFalsy();
   });
 });
 

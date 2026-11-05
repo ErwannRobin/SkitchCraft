@@ -2,8 +2,8 @@
 //
 // The backend serves thumbnails by position in ITS listing, so every re-ordered listing carries `order`:
 // order[i] = index in the backend's listing of the entry shown at position i (null = same order).
-import type { FolderEntry, FolderListing } from '../lib/types';
-import { sortEntries, type SortChoice } from './gridMeta';
+import type { FolderListing } from '../lib/types';
+import type { SortChoice } from './gridMeta';
 
 export interface OrderedListing { listing: FolderListing; order: number[] | null }
 
@@ -17,20 +17,9 @@ export function reverseListing(l: FolderListing, order: readonly number[] | null
   };
 }
 
-/** Client-side sort for listings built from explicit files (no folder to re-fetch). `base` is the listing's entries in backend order. */
-export function sortVirtual(base: readonly FolderEntry[], l: FolderListing, sort: SortChoice): OrderedListing {
-  const at = new Map<string, number>();
-  base.forEach((e, i) => { if (!at.has(e.path)) at.set(e.path, i); });
-  const entries = sortEntries(base, sort);
-  const order = entries.map((e) => at.get(e.path)!);
-  const sel = l.selectedIndex == null ? null : l.entries[l.selectedIndex]?.path ?? null;
-  const selectedIndex = sel == null ? null : Math.max(0, entries.findIndex((e) => e.path === sel));
-  return { listing: { ...l, entries, selectedIndex }, order };
-}
-
-/** True when `entries` holds the same paths as `base` (so `base` still describes the listing's backend order). */
-export function sameEntries(base: readonly FolderEntry[] | null, entries: readonly FolderEntry[]): base is readonly FolderEntry[] {
-  if (!base || base.length !== entries.length) return false;
-  const s = new Set(base.map((e) => e.path));
-  return entries.every((e) => s.has(e.path));
+/** The sort a listing was built with: reversing is enough only when the key is unchanged. */
+export type SortAction = 'none' | 'reverse' | 'refetch';
+export function sortAction(built: SortChoice | undefined, next: SortChoice): SortAction {
+  if (!built || built.key !== next.key) return 'refetch';
+  return built.descending === next.descending ? 'none' : 'reverse';
 }

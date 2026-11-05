@@ -754,6 +754,78 @@ mod tests {
     }
 
     #[test]
+    fn svg_size_comes_from_root_attributes_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let size = |body: &str| {
+            let p = dir.path().join("t.svg");
+            fs::write(&p, body).unwrap();
+            read_dimensions(&p)
+        };
+        let ns = "xmlns=\"http://www.w3.org/2000/svg\"";
+        assert_eq!(
+            size(&format!(
+                "<?xml version=\"1.0\"?><!-- c --><svg {ns} width=\"2in\" height=\"30.5px\"/>"
+            )),
+            Some((192, 31))
+        );
+        assert_eq!(
+            size(&format!("<svg {ns} viewBox=\"0 0 40 20\"/>")),
+            Some((40, 20))
+        );
+        assert_eq!(
+            size(&format!("<svg {ns} width=\"80\" viewBox=\"0 0 40 20\"/>")),
+            Some((80, 40))
+        );
+        assert_eq!(
+            size(&format!("<svg {ns} width=\"100%\" height=\"50%\"/>")),
+            None
+        );
+        assert_eq!(
+            size(&format!("<svg {ns} width=\"2em\" height=\"2em\"/>")),
+            None
+        );
+        assert_eq!(size(&format!("<svg {ns}/>")), None);
+        assert_eq!(size("<html/>"), None);
+        // External references are never followed: the size is read without rendering.
+        assert_eq!(
+            size(&format!(
+                "<svg {ns} width=\"7\" height=\"5\"><image href=\"/dev/zero\"/></svg>"
+            )),
+            Some((7, 5))
+        );
+    }
+
+    #[test]
+    fn svgz_reads_are_bounded() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let gz = |data: &[u8]| {
+            let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+            enc.write_all(data).unwrap();
+            enc.finish().unwrap()
+        };
+        // 64 MiB of zeros compresses to a few tens of KB and holds no root element.
+        let bomb = gz(&vec![0u8; 64 << 20]);
+        assert!(bomb.len() < 1 << 20);
+        let p = dir.path().join("bomb.svgz");
+        fs::write(&p, &bomb).unwrap();
+        assert_eq!(read_dimensions(&p), None);
+        // Nested gzip is not unwrapped a second time.
+        let nested = gz(&gz(
+            br#"<svg xmlns="http://www.w3.org/2000/svg" width="3" height="3"/>"#,
+        ));
+        let p = dir.path().join("nested.svgz");
+        fs::write(&p, nested).unwrap();
+        assert_eq!(read_dimensions(&p), None);
+        // The root element sits in the prefix even when the rest is huge.
+        let mut big = br#"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="8">"#.to_vec();
+        big.extend(vec![b' '; 8 << 20]);
+        let p = dir.path().join("big.svgz");
+        fs::write(&p, gz(&big)).unwrap();
+        assert_eq!(read_dimensions(&p), Some((9, 8)));
+    }
+
+    #[test]
     fn dimensions_json_shape() {
         let key: SortKey = serde_json::from_str("\"dimensions\"").unwrap();
         assert_eq!(key, SortKey::Dimensions);

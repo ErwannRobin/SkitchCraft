@@ -77,3 +77,11 @@ export function formatModified(ms: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return '';
   return new Date(ms).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
+
+/** Rows of the GPS group (or tags named GPS…): hidden until the user reveals the location. */
+export const isGpsEntry = (e: { group: string; tag: string }): boolean => /^gps$/i.test(e.group) || /^gps/i.test(e.tag);
+export function splitGpsEntries(entries: ImageMetadata['entries']): { gps: ImageMetadata['entries']; rest: ImageMetadata['entries'] } {
+  return { gps: entries.filter(isGpsEntry), rest: entries.filter((e) => !isGpsEntry(e)) };
+}
+/** The file records a location (curated GPS or any GPS row). */
+export const hasLocation = (m: ImageMetadata): boolean => !!m.gps || m.entries.some(isGpsEntry);

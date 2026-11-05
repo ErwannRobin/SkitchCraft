@@ -31,13 +31,51 @@ pub fn read(path: &Path, limits: &Limits) -> Result<ReadResult, OraError> {
 /// otherwise the composite of the layers.
 pub fn read_merged(path: &Path, limits: &Limits) -> Result<RgbaImage, OraError> {
     let mut reader = Reader::open(path, limits)?;
-    if let Some(bytes) = reader.read_entry("mergedimage.png", u64::MAX)?
-        && let Ok(Some(img)) = reader.decode_png(&bytes, "mergedimage.png")
-    {
-        return Ok(img);
+    // A damaged merged image (bad CRC, inflate error, bad PNG) falls back to the layers;
+    // exceeding a limit does not.
+    match reader.read_entry("mergedimage.png", u64::MAX) {
+        Ok(Some(bytes)) => match reader.decode_png(&bytes, "mergedimage.png") {
+            Ok(Some(img)) => return Ok(img),
+            Ok(None) | Err(OraError::Png(_) | OraError::Io(_) | OraError::Zip(_)) => {}
+            Err(e) => return Err(e),
+        },
+        Ok(None) | Err(OraError::Io(_) | OraError::Zip(_)) => {}
+        Err(e) => return Err(e),
     }
     let mut reader = Reader::open(path, limits)?;
     Ok(composite(&reader.read_document()?))
+}
+
+/// Canvas size from the `<image w h>` of `stack.xml`, without reading any layer.
+/// `None` when the file or its stack is unreadable.
+pub fn canvas_size(path: &Path) -> Option<(u32, u32)> {
+    let mut zip = ZipArchive::new(BufReader::new(File::open(path).ok()?)).ok()?;
+    let mut xml = String::new();
+    zip.by_name("stack.xml")
+        .ok()?
+        .take(MAX_STACK_XML)
+        .read_to_string(&mut xml)
+        .ok()?;
+    let mut reader = quick_xml::Reader::from_str(&xml);
+    loop {
+        match reader.read_event().ok()? {
+            quick_xml::events::Event::Start(e) | quick_xml::events::Event::Empty(e)
+                if e.local_name().as_ref() == "image" =>
+            {
+                let attr = |name: &str| -> Option<u32> {
+                    let a = e.try_get_attribute(name).ok()??;
+                    a.normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                        .ok()?
+                        .trim()
+                        .parse()
+                        .ok()
+                };
+                return Some((attr("w")?, attr("h")?));
+            }
+            quick_xml::events::Event::Eof => return None,
+            _ => {}
+        }
+    }
 }
 
 struct Reader<'a, R: Read + Seek> {

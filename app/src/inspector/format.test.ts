@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ImageMetadata } from '../lib/types';
-import { cameraName, cameraSummary, detailRows, formatCoordinates, formatDateTaken, formatFileSize, groupEntries, isEmptyMetadata } from './format';
+import { cameraName, cameraSummary, detailRows, formatCoordinates, formatDateTaken, formatFileSize, groupEntries, hasLocation, isEmptyMetadata, splitGpsEntries } from './format';
 
 const none: ImageMetadata = {
   cameraMake: null, cameraModel: null, lens: null, exposureTime: null, fNumber: null, iso: null, focalLengthMm: null, focalLength35mm: null,
@@ -57,4 +57,18 @@ describe('metadata helpers', () => {
     expect(g.map((x) => [x.group, x.rows.length])).toEqual([['Image', 2], ['GPS', 1]]);
   });
   it('formats file sizes', () => { expect(formatFileSize(500)).toBe('500 B'); expect(formatFileSize(3_145_728)).toBe('3.0 MB'); });
+});
+
+describe('GPS rows', () => {
+  const entries = [{ group: 'Image', tag: 'Make', value: 'x' }, { group: 'GPS', tag: 'GPSLatitude', value: '48 deg' }, { group: 'Other', tag: 'GPSAltitude', value: '3' }];
+  it('splits them from the rest', () => {
+    const s = splitGpsEntries(entries);
+    expect(s.gps.map((e) => e.tag)).toEqual(['GPSLatitude', 'GPSAltitude']);
+    expect(s.rest.map((e) => e.tag)).toEqual(['Make']);
+  });
+  it('detects a location from the rows alone', () => {
+    expect(hasLocation({ ...none, entries })).toBe(true);
+    expect(hasLocation({ ...none, entries: [entries[0]] })).toBe(false);
+    expect(hasLocation({ ...none, gps: { latitude: 1, longitude: 2, altitudeM: null } })).toBe(true);
+  });
 });
