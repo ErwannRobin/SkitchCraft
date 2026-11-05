@@ -40,6 +40,10 @@ fn write_jpeg(path: &Path, w: u32, h: u32) {
 }
 
 fn p3_profile() -> Vec<u8> {
+    p3_profile_desc(None)
+}
+
+fn p3_profile_desc(desc: Option<&str>) -> Vec<u8> {
     let d65 = CIExyY {
         x: 0.3127,
         y: 0.3290,
@@ -65,10 +69,16 @@ fn p3_profile() -> Vec<u8> {
     let curve =
         ToneCurve::new_parametric(4, &[2.4, 1.0 / 1.055, 0.055 / 1.055, 1.0 / 12.92, 0.04045])
             .unwrap();
-    Profile::new_rgb(&d65, &prim, &[&curve, &curve, &curve])
-        .unwrap()
-        .icc()
-        .unwrap()
+    let mut p = Profile::new_rgb(&d65, &prim, &[&curve, &curve, &curve]).unwrap();
+    if let Some(d) = desc {
+        let mut mlu = lcms2::MLU::new(1);
+        mlu.set_text_ascii(d, lcms2::Locale::none());
+        p.write_tag(
+            lcms2::TagSignature::ProfileDescriptionTag,
+            lcms2::Tag::MLU(&mlu),
+        );
+    }
+    p.icc().unwrap()
 }
 
 #[test]
@@ -301,4 +311,59 @@ fn export_format_by_extension() {
     );
     assert_eq!(export_format_for_path(Path::new("a.gif")), None);
     assert_eq!(export_format_for_path(Path::new("a")), None);
+}
+
+#[test]
+fn srgb_profile_is_skipped_p3_is_converted_even_if_named_srgb() {
+    let dir = tmp();
+    let rgba: Vec<u8> = [200u8, 60, 60, 255]
+        .iter()
+        .copied()
+        .cycle()
+        .take(16 * 16 * 4)
+        .collect();
+    let opts = DecodeOptions::default();
+    let cases = [
+        ("srgb.png", Profile::new_srgb().icc().unwrap(), false),
+        ("p3.png", p3_profile(), true),
+        (
+            "p3named.png",
+            p3_profile_desc(Some("sRGB IEC61966-2.1")),
+            true,
+        ),
+    ];
+    for (name, icc, expect) in cases {
+        let p = dir.path().join(name);
+        write_png(&p, 16, 16, &rgba, Some(icc));
+        let (_, info, _) = decode_file(&p, &opts).unwrap();
+        assert_eq!(info.color_converted, expect, "{name}");
+        assert!(info.icc_profile.is_some());
+    }
+}
+
+#[test]
+fn thumbnail_alpha_edge_has_no_dark_fringe() {
+    let dir = tmp();
+    let (w, h) = (64u32, 8u32);
+    let mut px = Vec::new();
+    for _ in 0..h {
+        for x in 0..w {
+            if x < w / 2 {
+                px.extend_from_slice(&[255, 0, 0, 0]);
+            } else {
+                px.extend_from_slice(&[0, 0, 255, 255]);
+            }
+        }
+    }
+    let p = dir.path().join("edge.png");
+    write_png(&p, w, h, &px, None);
+    let t = thumbnail(&p, 10).unwrap();
+    let img = image::load_from_memory(&t.bytes).unwrap().to_rgba8();
+    for q in img.pixels() {
+        // Transparent red + opaque blue: any visible pixel must be pure blue, never a dark mix.
+        if q[3] > 0 {
+            assert!(q[0] <= 3 && q[1] <= 3, "fringe: {q:?}");
+            assert!(q[2] >= 252, "dark fringe: {q:?}");
+        }
+    }
 }

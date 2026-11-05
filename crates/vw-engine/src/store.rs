@@ -1,9 +1,11 @@
-use crate::decode::{DecodeOptions, SourceInfo, decode_file};
+use crate::decode::{DecodeOptions, DecodeTimings, SourceInfo, decode_file};
 use crate::error::EngineError;
 use crate::pyramid::{LevelInfo, Pyramid, TILE_SIZE};
 use serde::Serialize;
 use std::collections::HashMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Instant, SystemTime};
 
@@ -196,7 +198,12 @@ pub struct ImageStore {
     inner: Mutex<Inner>,
     budget: u64,
     opts: DecodeOptions,
+    /// Ticket of the most recently requested `open`.
+    latest_open: AtomicU64,
 }
+
+/// Result of a raw load: source info, stage timings, pyramid, pyramid build ms.
+type Loaded = (SourceInfo, DecodeTimings, Pyramid, f64);
 
 impl ImageStore {
     /// Create a store with a pyramid-bytes budget.
@@ -208,18 +215,22 @@ impl ImageStore {
             }),
             budget: budget_bytes,
             opts,
+            latest_open: AtomicU64::new(0),
         }
     }
 
     /// Open and mark as active (never evicted). Returns `(image, from_cache)`.
     pub fn open(&self, path: &Path) -> Result<(Arc<OpenImage>, bool), EngineError> {
-        self.load(path, true)?
+        let ticket = self.latest_open.fetch_add(1, Ordering::SeqCst) + 1;
+        self.load(path, Some(ticket), &|p| self.default_loader(p))?
             .ok_or_else(|| EngineError::Decode("open was skipped".into()))
     }
 
     /// Open without changing the active image. `Ok(None)` when it would only fit by evicting the active image.
     pub fn preload(&self, path: &Path) -> Result<Option<Arc<OpenImage>>, EngineError> {
-        Ok(self.load(path, false)?.map(|(img, _)| img))
+        Ok(self
+            .load(path, None, &|p| self.default_loader(p))?
+            .map(|(img, _)| img))
     }
 
     /// Look up an open image by id, marking it recently used.
@@ -261,15 +272,25 @@ impl ImageStore {
         }
     }
 
+    fn default_loader(&self, path: &Path) -> Result<Loaded, EngineError> {
+        let (raster, info, t) = decode_file(path, &self.opts)?;
+        let tp = Instant::now();
+        let pyramid = Pyramid::build(raster);
+        Ok((info, t, pyramid, tp.elapsed().as_secs_f64() * 1000.0))
+    }
+
+    /// `ticket` is `Some` for an activating open; it only takes effect if still the latest request.
     fn load(
         &self,
         path: &Path,
-        make_active: bool,
+        ticket: Option<u64>,
+        loader: &dyn Fn(&Path) -> Result<Loaded, EngineError>,
     ) -> Result<Option<(Arc<OpenImage>, bool)>, EngineError> {
         let canon = dunce::canonicalize(path)?;
         let meta = std::fs::metadata(&canon)?;
         let key: Key = (canon, meta.len(), meta.modified().ok());
 
+        let make_active = ticket.is_some();
         let cell = loop {
             let mut g = lock(&self.inner);
             let inner = &mut *g;
@@ -279,7 +300,7 @@ impl ImageStore {
                 Some(Slot::Ready { img, last_used }) => {
                     *last_used = tick;
                     let img = img.clone();
-                    if make_active {
+                    if self.is_latest(ticket) {
                         inner.active = Some(img.id);
                     }
                     return Ok(Some((img, true)));
@@ -302,10 +323,10 @@ impl ImageStore {
 
         // Decode without holding the store lock.
         let started = Instant::now();
-        let built = decode_file(&key.0, &self.opts).map(|(raster, info, t)| {
-            let tp = Instant::now();
-            let pyramid = Pyramid::build(raster);
-            (info, t, pyramid, tp.elapsed().as_secs_f64() * 1000.0)
+        let built = catch_unwind(AssertUnwindSafe(|| loader(&key.0))).unwrap_or_else(|_| {
+            Err(EngineError::Decode(
+                "decoder panicked while loading image".into(),
+            ))
         });
         let (info, t, pyramid, pyramid_ms) = match built {
             Ok(v) => v,
@@ -360,13 +381,17 @@ impl ImageStore {
         );
         inner.by_id.insert(id, key);
         inner.resident += bytes;
-        if make_active {
+        if self.is_latest(ticket) {
             inner.active = Some(id);
         }
         self.evict(inner, id);
         drop(g);
         cell.finish(LoadState::Done);
         Ok(Some((img, false)))
+    }
+
+    fn is_latest(&self, ticket: Option<u64>) -> bool {
+        ticket.is_some_and(|t| self.latest_open.load(Ordering::SeqCst) == t)
     }
 
     /// Evict LRU images (never the active one, nor `keep`) until within budget.
@@ -390,5 +415,89 @@ impl ImageStore {
             }
             inner.by_id.remove(&id);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::decode::Raster;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    fn fake(name: &str) -> Loaded {
+        let info = SourceInfo {
+            format: "png".into(),
+            file_size: 0,
+            exif_orientation: 1,
+            icc_profile: None,
+            color_converted: false,
+            source_bit_depth: 8,
+            has_alpha: false,
+        };
+        let raster = Raster {
+            width: 2,
+            height: 2,
+            pixels: vec![name.len() as u8; 16],
+        };
+        (info, DecodeTimings::default(), Pyramid::build(raster), 0.0)
+    }
+
+    fn touch(dir: &Path, name: &str) -> PathBuf {
+        let p = dir.join(name);
+        std::fs::write(&p, name).unwrap();
+        p
+    }
+
+    #[test]
+    fn panicking_loader_does_not_hang_later_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = touch(dir.path(), "a.png");
+        let store = Arc::new(ImageStore::new(1 << 30, DecodeOptions::default()));
+        let (tx, rx) = mpsc::channel();
+        let s = store.clone();
+        std::thread::spawn(move || {
+            let boom = |_: &Path| -> Result<Loaded, EngineError> { panic!("boom") };
+            let t1 = s.latest_open.fetch_add(1, Ordering::SeqCst) + 1;
+            let r1 = s.load(&path, Some(t1), &boom).is_err();
+            let t2 = s.latest_open.fetch_add(1, Ordering::SeqCst) + 1;
+            let r2 = s.load(&path, Some(t2), &boom).is_err();
+            let _ = tx.send((r1, r2));
+        });
+        let (r1, r2) = rx.recv_timeout(Duration::from_secs(10)).expect("hung");
+        assert!(r1 && r2);
+    }
+
+    #[test]
+    fn latest_requested_open_stays_active() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = touch(dir.path(), "a.png");
+        let b = touch(dir.path(), "bb.png");
+        let store = Arc::new(ImageStore::new(1 << 30, DecodeOptions::default()));
+        let (a_started_tx, a_started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        let s = store.clone();
+        let a2 = a.clone();
+        let ha = std::thread::spawn(move || {
+            let t = s.latest_open.fetch_add(1, Ordering::SeqCst) + 1;
+            let slow = move |_: &Path| -> Result<Loaded, EngineError> {
+                a_started_tx.send(()).unwrap();
+                release_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+                Ok(fake("a"))
+            };
+            s.load(&a2, Some(t), &slow).unwrap().unwrap().0.id
+        });
+        a_started_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+        let tb = store.latest_open.fetch_add(1, Ordering::SeqCst) + 1;
+        let b_id = store
+            .load(&b, Some(tb), &|_| Ok(fake("bb")))
+            .unwrap()
+            .unwrap()
+            .0
+            .id;
+        release_tx.send(()).unwrap();
+        let a_id = ha.join().unwrap();
+        assert_ne!(a_id, b_id);
+        assert_eq!(lock(&store.inner).active, Some(b_id));
     }
 }
