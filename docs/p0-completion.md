@@ -175,6 +175,7 @@ On press (`ShortcutState::Pressed` only) emit `capture-shortcut { mode }` to the
 | `file_stat(path)` | `FileStat` | implemented |
 | `watch_paths(paths)` | `()` | Replaces the calling window's watched set (files and folders, non-recursive). Changes → `fs-change { path, kind: "modified"\|"removed"\|"created" }` to that window, debounced 300 ms per path. For folders, `path` is the folder. |
 | `take_initial_paths()` | `string[]` | Per calling window. `main` gets the command-line paths; new windows get the paths given to `new_window`. |
+| `ui_ready()` | `string[]` | Called by the UI once its `open-paths` listener is registered. Until then, `open-paths` for that window are queued (second launch, macOS `Opened`); this returns and clears the queue. |
 | `new_window(paths)` | `string` (label) | Label `w<N>`, same size and min size as `main`. Overlay title bar and hidden title on macOS; drag-drop enabled. |
 | `set_window_dirty(count)` | `()` | Unsaved item count of the calling window; cleared when the window is destroyed |
 | `confirm_quit()` | `()` | `session::discard_own_recovery`, then exit |

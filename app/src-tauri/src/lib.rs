@@ -71,6 +71,8 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_dialog::init())
         .manage(state.clone())
+        .manage(windows::WindowsState::default())
+        .on_window_event(windows::on_window_event)
         .register_asynchronous_uri_scheme_protocol("vw", move |_ctx, request, responder| {
             let path = request.uri().path().to_owned();
             let st = proto_state.clone();
@@ -144,6 +146,7 @@ pub fn run() {
             files::file_stat,
             files::watch_paths,
             windows::take_initial_paths,
+            windows::ui_ready,
             windows::new_window,
             windows::set_window_dirty,
             windows::confirm_quit,
