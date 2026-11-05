@@ -124,7 +124,7 @@ Rust defaults (`#[serde(default)]`): `cornerRadius` 0, `highlighter` false, `rot
 
 Both renderers follow these rules, so the screen matches the export. All lengths are document px.
 
-**Render order.** First every redaction, in array order, applied to the base image only (then verified). Then every other annotation, in array order. A redaction therefore never alters an annotation, whatever its position in the array; on screen, redaction previews are drawn below all other annotations.
+**Render order.** First the redactions, applied to the base image only: every `pixelate` (array order), then every `solid` (array order), then the solids are verified. Then every other annotation, in array order. Solid always wins over pixelate. A redaction therefore never alters an annotation, whatever its position in the array; on screen, redaction previews are drawn below all other annotations.
 
 **Rotation** (rect, ellipse, highlight, text, marker, stamp, emoji). `rotation` is in degrees, clockwise on screen (y points down), the same convention as SVG `rotate(θ px py)` and tiny-skia `Transform::from_rotate_at(θ, px, py)`. Pivots, from model data only:
 
@@ -161,7 +161,7 @@ Arrows and pens have no `rotation`: rotating them moves their points (`start`, `
 - **Arc length.** Sample B at t_k = k/64, k = 0..64. ℓ_0 = 0, ℓ_k = ℓ_{k−1} + |B(t_k) − B(t_{k−1})|, L = ℓ_64. Draw nothing if L < 1 or any input is not finite.
 - **Frame at arc length s** (0 ≤ s ≤ L): find k with ℓ_k ≤ s ≤ ℓ_{k+1} (the first such k); t = t_k + (s − ℓ_k)/(ℓ_{k+1} − ℓ_k)/64 (t = t_k when the segment is empty). Point B(t). Unit tangent T = B′(t)/|B′(t)| with B′(t) = 2(1−t)(C − P0) + 2t(P2 − C); when |B′(t)| < 1e−9 use (P2 − P0)/|P2 − P0|. Normal N = (−T.y, T.x). For s < 0 use B(0) + s·T(0) (extension along the start tangent).
 - **Mapping.** M(s, d) = B(t(s)) + d·N(s). The outline is defined in (s, d) space and mapped point by point.
-- **Parameters.** h = min(max(3w, 10), 0.6·L) head length; hw = 0.45·h head half-width; t1 = min(0.5·w, 0.8·hw) shaft half-width at the neck; t0 = min(max(0.5, 0.15·w), t1) at the tail; neck s_n = L − 0.75·h; barbs s_b = L − h.
+- **Parameters.** h = min(max(3.6·w, 12), 0.6·L) head length; hw = 0.48·h head half-width; t1 = min(0.5·w, 0.8·hw) shaft half-width at the neck; t0 = min(max(0.5, 0.15·w), t1) at the tail; neck s_n = L − 0.75·h; barbs s_b = L − h.
 - **Outline** (one closed polygon, filled non-zero), side σ = +1 then σ = −1:
   1. Shaft, i = 0..32: s = (i/32)·s_n, d = σ·(t0 + (t1 − t0)·(i/32)^0.7).
   2. Back edge of the head, j = 1..8: quadratic Bézier in (s, d) from (s_n, σ·t1) via control (s_n − 0.05·h, σ·(t1 + hw)/2) to (s_b, σ·hw), at parameter j/8 (it bows toward the tip: swept barbs).
@@ -237,7 +237,7 @@ pub struct FontSet { /* fontdb-backed; may be empty */ }
 impl FontSet { pub fn system() -> FontSet; pub fn from_bytes(regular: Vec<u8>, bold: Option<Vec<u8>>) -> Result<FontSet, AnnotateError>; pub fn is_empty(&self) -> bool; }
 pub struct RenderReport { pub drawn: usize, pub warnings: Vec<String>, pub redactions_verified: bool }
 /// pixels: RGBA8 straight alpha (engine Raster convention), modified in place.
-/// Pass 1: redactions (array order), then verification of every solid one (every pixel == 0,0,0,255).
+/// Pass 1: pixelate redactions, then solid redactions (each in array order), then verification of every solid one (every pixel == 0,0,0,255).
 /// Pass 2: every other annotation (array order).
 /// With an empty FontSet, text, marker numbers, stamp glyphs and labels are skipped with a warning; never panic.
 /// More than 5,000 annotations is an error: annotations are never skipped silently, since a skipped redaction would leak pixels.
@@ -257,16 +257,16 @@ Destructive image operations for the advanced commands (UI v2 top bar). Pure fun
 | `rotate { quarterTurns }` | Exact pixel rotation by 90·q degrees clockwise |
 | `flip { axis }` | Exact mirror |
 | `crop { rect }` | Rect snapped outward to whole pixels and clipped; empty → `invalid` |
-| `extend { left, top, right, bottom }` | Grows the canvas and fills the new margins by content-aware synthesis (multi-scale PatchMatch from the original pixels, deterministic seed, seam feathered). Each margin ≤ 2× the image side on that axis |
+| `extend { left, top, right, bottom }` | Grows the canvas and fills the new margins by content-aware synthesis (multi-scale PatchMatch from the original pixels, deterministic seed, seam feathered). Each margin ≤ 2× the image side on that axis; the result is capped at 64 MP (the fill's working memory is several times the output) |
 | `upscale { factor }` | 2× or 4×: Lanczos3 on premultiplied alpha, then a mild unsharp mask. Not an ML model (see D11) |
 | `perspective { quad }` | Maps the convex quad (TL, TR, BR, BL) to a rectangle of width max(|TR−TL|, |BR−BL|) and height max(|BL−TL|, |BR−TR|) (rounded), bicubic or bilinear sampling. Non-convex or degenerate → `invalid` |
-| `redEye { eyes }` | Inside each circle, pixels whose red dominates (R clearly above max(G, B)) get R replaced by mean(G, B) and are darkened a little, with a feathered mask edge. Pixels outside the circles are untouched |
+| `redEye { eyes }` | At most 64 circles, each clamped to the image. Inside each circle, pixels whose red dominates (R clearly above max(G, B)) get R replaced by mean(G, B) and are darkened a little, with a feathered mask edge. Pixels outside the circles are untouched |
 | `removeBackground { method }` | `vision`: Apple Vision foreground instance mask (macOS 14+), alpha × mask. `flat`: background colour estimated from the border, flood fill from the border within an adaptive tolerance, 1–2 px feathered edge (works on plain backgrounds; notes a caveat otherwise). `auto`: vision when available, else flat. Unsupported method → `unavailable` |
 
 - `detect_document(image) -> Option<(Quad, confidence)>`: on a downscaled copy (≤ 1024 px), edges + contours; the largest convex quadrilateral covering ≥ 20% of the image, corners in full-resolution px ordered TL, TR, BR, BL.
 - Long operations (extend, upscale, perspective, removeBackground) take a progress callback and a cancel flag; cancelling returns `Cancelled`.
 - An output above the engine's `max_pixels` is `too_large`.
-- Results are registered with `ImageStore::insert_derived` (vw-engine): the pixels are written losslessly to a session temp file (deleted on close and at exit), the pyramid is built from memory, and the LRU may evict and re-open it like any file. `ImageSummary.derived = true`, `path` = the temp file, `fileName` = the source document's file name.
+- Results are registered with `ImageStore::insert_derived` (vw-engine): the pixels are written losslessly to a session temp file in a private (0700) per-process directory, deleted on close, on app exit, and at the next launch if the app crashed, the pyramid is built from memory, and the LRU may evict and re-open it like any file. `ImageSummary.derived = true`, `path` = the temp file, `fileName` = the source document's file name.
 
 ## vw-folder
 
@@ -369,9 +369,9 @@ Automated end-to-end proof that the real app opens an image, serves tiles over `
 
 - **Enable:** set env `VW_SELFTEST=<output.json>` and pass an image path, for example `VW_SELFTEST=out.json vw-app photo.jpg`. A watchdog writes `{"ok":false,"error":"timeout"}` and exits with code 2 after 90 s.
 - **Commands:** `selftest_enabled() -> bool`, `selftest_report({report})`. The report command writes the pretty JSON, then exits with 0 if `report.ok` is true, else 1.
-- **Flow:** once the initial open yields an `ImageSummary`, `app/src/selftest.ts` runs a transport probe (`fetchTile`, concurrency 6, every coarsest-level tile plus up to 16 level-0 tiles around the centre, body length must equal w·h·4), then a render probe when WebGL2 exists (wait up to 20 s for the loader to go idle, force a draw, `readPixels` a 4×4 grid in the same task).
-- **Report:** `ok`, `platform`, `webgl2`, `renderer`, `image`, `openMs`, `engineTimings`, `transport`, `render` (null without WebGL2), `engineStats`, `errors`.
-- **`ok`:** transport has 0 failures and more than 0 tiles, and either WebGL2 is missing (reported, not a failure) or `render.nonBackgroundRatio` ≥ 0.9.
+- **Flow:** once the initial open yields an `ImageSummary`, `app/src/selftest.ts` runs a transport probe (`fetchTile`, concurrency 6, every coarsest-level tile plus up to 16 level-0 tiles around the centre, body length must equal w·h·4), then a render probe when WebGL2 exists (wait up to 20 s for the loader to go idle, force a draw, `readPixels` a 4×4 grid in the same task). Then an edit probe: `edit_image` with a quarter turn, check the derived document's size and fetch one of its tiles, then close it.
+- **Report:** `ok`, `platform`, `webgl2`, `renderer`, `image`, `openMs`, `engineTimings`, `transport`, `render` (null without WebGL2), `edit` (`ms`, `width`, `height`, `derived`, `tileBytes`), `engineStats`, `errors`.
+- **`ok`:** transport has 0 failures and more than 0 tiles, either WebGL2 is missing (reported, not a failure) or `render.nonBackgroundRatio` ≥ 0.9, and the edit probe produced a derived document with a non-empty tile.
 - **Mock:** `?selftest=1` enables it in the browser; the report is shown in `<pre id="selftest">`.
 - **CI:** the native job runs it on the 100 MP bench JPEG, appends the JSON to the step summary and uploads it with the bench artifact.
 
