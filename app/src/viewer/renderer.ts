@@ -1,4 +1,4 @@
-import type { ImageSummary } from '../lib/types';
+import type { Adjustments, ImageSummary } from '../lib/types';
 import { TileCache } from './tileCache';
 import { TileLoader, type WantedTile } from './tileLoader';
 import { chooseLevel, tileImageRect, tileKey, visibleTiles, type Size, type View } from './viewport';
@@ -21,9 +21,25 @@ const FS = `#version 300 es
 precision highp float;
 in vec2 vUv;
 uniform sampler2D uTex;
+uniform bool uAdjOn;
+uniform vec4 uAdj;  // x: exposure gain 2^(E/50), y: temperature 0.2*T/100, z: brightness gamma 2^(-B/100), w: contrast 2^(C/50)
+uniform float uSat; // 1 + S/100
 out vec4 outColor;
+vec3 toLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
+vec3 toSrgb(vec3 l) { return mix(l * 12.92, 1.055 * pow(l, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), l)); }
+// Mirrors edit/adjust.ts (docs/p0-completion.md "Adjustments"); input and output are straight-alpha colour.
+vec3 adjust(vec3 c) {
+  vec3 l = toLinear(c) * uAdj.x;
+  l *= vec3(1.0 + uAdj.y, 1.0, 1.0 - uAdj.y);
+  c = toSrgb(clamp(l, 0.0, 1.0));
+  c = pow(c, vec3(uAdj.z));
+  c = clamp((c - 0.5) * uAdj.w + 0.5, 0.0, 1.0);
+  float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  return clamp(y + (c - y) * uSat, 0.0, 1.0);
+}
 void main() {
   vec4 c = texture(uTex, vUv);               // straight alpha
+  if (uAdjOn) c.rgb = adjust(c.rgb);         // before the premultiply and the checkerboard composite
   vec3 pre = c.rgb * c.a;                    // premultiply in shader
   vec2 q = floor(gl_FragCoord.xy / 8.0);
   float chk = mod(q.x + q.y, 2.0) < 1.0 ? 0.80 : 0.62;
@@ -52,6 +68,8 @@ export class TileRenderer {
   private vao!: WebGLVertexArrayObject;
   private samplers!: { linear: WebGLSampler; nearest: WebGLSampler };
   private uRect!: WebGLUniformLocation; private uCanvas!: WebGLUniformLocation;
+  private uAdjOn!: WebGLUniformLocation; private uAdj!: WebGLUniformLocation; private uSat!: WebGLUniformLocation;
+  private adjust: Adjustments | null = null;
   private cache: TileCache<WebGLTexture>;
   private loader: TileLoader;
   private doc: ImageSummary | null = null;
@@ -89,6 +107,7 @@ export class TileRenderer {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link error');
     this.prog = p;
     this.uRect = gl.getUniformLocation(p, 'uRect')!; this.uCanvas = gl.getUniformLocation(p, 'uCanvas')!;
+    this.uAdjOn = gl.getUniformLocation(p, 'uAdjOn')!; this.uAdj = gl.getUniformLocation(p, 'uAdj')!; this.uSat = gl.getUniformLocation(p, 'uSat')!;
     this.vao = gl.createVertexArray()!; gl.bindVertexArray(this.vao); this.res.vao = this.vao;
     const buf = gl.createBuffer()!; this.res.bufs.push(buf); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -107,6 +126,16 @@ export class TileRenderer {
     this.loader.cancelAll();
     this.cache.clear();
     this.doc = doc;
+    this.onInvalidate();
+  }
+
+  /** Live colour-adjustment preview (null = none). Redraws when it changes. */
+  setAdjust(adjust: Adjustments | null) {
+    const a = adjust && ![adjust.exposure, adjust.temperature, adjust.brightness, adjust.contrast, adjust.saturation].every((v) => v === 0) ? adjust : null;
+    const prev = this.adjust;
+    if (a === prev || (a && prev && a.exposure === prev.exposure && a.temperature === prev.temperature && a.brightness === prev.brightness
+      && a.contrast === prev.contrast && a.saturation === prev.saturation)) return;
+    this.adjust = a;
     this.onInvalidate();
   }
 
@@ -160,6 +189,12 @@ export class TileRenderer {
 
     gl.useProgram(this.prog); gl.bindVertexArray(this.vao);
     gl.uniform2f(this.uCanvas, cw, ch);
+    const adj = this.adjust;
+    gl.uniform1i(this.uAdjOn, adj ? 1 : 0);
+    if (adj) {
+      gl.uniform4f(this.uAdj, 2 ** (adj.exposure / 50), (0.2 * adj.temperature) / 100, 2 ** (-adj.brightness / 100), 2 ** (adj.contrast / 50));
+      gl.uniform1f(this.uSat, 1 + adj.saturation / 100);
+    }
     gl.activeTexture(gl.TEXTURE0);
     // painter's order: coarsest -> target, only visible tiles
     for (let l = n - 1; l >= target; l--) {

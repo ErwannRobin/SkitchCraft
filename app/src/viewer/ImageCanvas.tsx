@@ -209,6 +209,9 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
     return () => { rend.current?.dispose(); rend.current = null; if (raf.current) cancelAnimationFrame(raf.current); raf.current = 0; };
   }, [backend, schedule]);
 
+  // live colour-adjustment preview
+  useEffect(() => { rend.current?.setAdjust(props.adjust ?? null); }, [props.adjust, backend]);
+
   // document change
   useEffect(() => {
     rend.current?.setDocument(doc);
@@ -332,6 +335,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   };
   const endTouchGesture = () => { touch0.current = null; gestureEnd(); };
 
+  const preview = props.previewRotation ?? 0;
   return (
     <div
       ref={wrap} className="canvas-wrap" tabIndex={-1}
@@ -402,8 +406,8 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
       <div
         className="canvas-rot"
         style={{
-          position: 'absolute', inset: 0, transformOrigin: '50% 50%', transform: viewRot.deg ? `rotate(${viewRot.deg}deg)` : undefined,
-          transition: viewRot.animate ? 'transform 150ms ease-out' : 'none',
+          position: 'absolute', inset: 0, transformOrigin: '50% 50%', transform: viewRot.deg + preview ? `rotate(${viewRot.deg + preview}deg)` : undefined,
+          transition: viewRot.animate && !preview ? 'transform 150ms ease-out' : 'none',
         }}
       >
         <canvas ref={canvas} className="gl-canvas" aria-label="Image viewer" role="img" />

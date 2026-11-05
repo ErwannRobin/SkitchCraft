@@ -45,7 +45,7 @@ function mapBox(b: Rect, rot: number, map: PointMap): { bounds: Rect; rotation: 
   const ju = apply(j, { x: Math.cos(r), y: Math.sin(r) }), jv = apply(j, { x: -Math.sin(r), y: Math.cos(r) });
   let w = b.width * Math.hypot(ju.x, ju.y), h = b.height * Math.hypot(jv.x, jv.y);
   let rotation = mappedRotation(j, rot);
-  const q = Math.round(rotation / 90);
+  const q = Math.abs(rotation) <= 45 + 1e-9 ? 0 : Math.round(rotation / 90); // exactly ±45° stays as is
   rotation -= 90 * q;
   if (Math.abs(q) % 2 === 1) [w, h] = [h, w];
   return { bounds: { x: c2.x - w / 2, y: c2.y - h / 2, width: w, height: h }, rotation, k: sizeFactor(j) };

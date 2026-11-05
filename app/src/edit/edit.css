@@ -27,3 +27,28 @@
 .edit-bar-track.indeterminate .edit-bar-fill { position: absolute; width: 35%; animation: edit-slide 1.1s ease-in-out infinite; }
 @keyframes edit-slide { from { left: -35%; } to { left: 100%; } }
 @media (prefers-reduced-motion: reduce) { .edit-bar-track.indeterminate .edit-bar-fill { animation: none; width: 100%; opacity: .5; } }
+.edit-crop-frame { fill: none; stroke: #fff; stroke-width: 1.5; }
+.edit-grid { fill: none; stroke: rgba(255,255,255,.55); stroke-width: 1; }
+
+.edit-bar input[type=range] { width: 160px; accent-color: var(--accent); }
+.edit-bar .edit-angle { width: 64px; }
+.edit-bar button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.edit-bar .edit-adjust-row { display: inline-flex; flex-direction: column; gap: 2px; align-items: stretch; min-width: 120px; }
+.edit-bar .edit-adjust-row span { display: flex; justify-content: space-between; color: var(--muted); }
+.edit-bar .edit-adjust-row input[type=range] { width: 120px; }
+
+.edit-sheet-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(0,0,0,.4); }
+.edit-sheet { display: flex; flex-direction: column; gap: 12px; width: 340px; max-width: calc(100vw - 32px); padding: 16px 18px; background: var(--pop); border: 1px solid var(--pop-border);
+  border-radius: 10px; box-shadow: var(--shadow); color: var(--text); font-size: 13px; }
+.edit-sheet h2 { margin: 0; font-size: 14px; }
+.edit-sheet-grid { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px 8px; align-items: center; }
+.edit-sheet-grid > span { color: var(--muted); }
+.edit-sheet input[type=text], .edit-sheet input[type=number] { width: 100%; box-sizing: border-box; padding: 4px 6px; font: inherit; color: var(--text); background: var(--window); border: 1px solid var(--pop-border); border-radius: 5px; }
+.edit-sheet input[aria-invalid=true] { border-color: #ff5a52; }
+.edit-sheet-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.edit-sheet-row.end { justify-content: flex-end; }
+.edit-sheet button { padding: 4px 10px; border: 1px solid var(--pop-border); }
+.edit-sheet button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.edit-sheet .edit-apply { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.edit-sheet-error { color: #ff7b73; min-height: 1.2em; }
+.edit-sheet-mp { color: var(--muted); }

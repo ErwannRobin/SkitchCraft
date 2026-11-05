@@ -2,21 +2,24 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { editPointMap } from '../annotate/transform';
 import type { AnnotatorApi, PointMap } from '../annotate/toolState';
 import { errorMessage, type Backend } from '../lib/backend';
-import type { Adjustments, EditCapabilities, EditOp, EditProgress, ImageSummary, Point, Quad, RedEye } from '../lib/types';
+import type { Adjustments, AngleFill, EditCapabilities, EditOp, EditProgress, ImageSummary, Point, Quad, RedEye } from '../lib/types';
 import type { CanvasCtx } from '../viewer/ImageCanvas';
 import type { Size, View } from '../viewer/viewport';
+import { ZERO_ADJUSTMENTS, isIdentityAdjust } from './adjust';
 import { commandDisabledReason, type ImageCommand } from './commands';
+import { rotateAngleDims } from './editDims';
 import {
   clampMargins, clampPoint, extendPreset, extendProblem, insetQuad, isConvexQuad, type ExtendPreset, type Margins,
 } from './geometry';
-import { ExtendBar, RedEyeBar, StraightenBar } from './ModeBar';
-import { ExtendOverlay, RedEyeOverlay, StraightenOverlay } from './overlays';
+import { ANGLE_LIMIT, AdjustBar, ExtendBar, RedEyeBar, RotateAngleBar, StraightenBar } from './ModeBar';
+import { ExtendOverlay, RedEyeOverlay, RotateAngleOverlay, StraightenOverlay } from './overlays';
 import { ProgressView } from './ProgressView';
+import { ResizeSheet } from './ResizeSheet';
 
 export { IMAGE_COMMANDS, type ImageCommand } from './commands';
 
 export type Notify = (kind: 'info' | 'error', title: string, detail?: string, action?: { label: string; run(): void }) => void;
-export type EditMode = 'extend' | 'straighten' | 'redEye';
+export type EditMode = 'extend' | 'straighten' | 'redEye' | 'rotateAngle' | 'resize' | 'adjust';
 
 export interface ImageEditsOptions {
   backend: Backend;
@@ -86,6 +89,9 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
   const quadTouched = useRef(false);
   const [eyes, setEyes] = useState<RedEye[]>([]);
   const [selectedEye, setSelectedEye] = useState<number | null>(null);
+  const [angle, setAngle] = useState(0);
+  const [fill, setFill] = useState<AngleFill>('crop');
+  const [adj, setAdj] = useState<Adjustments>(ZERO_ADJUSTMENTS);
 
   useEffect(() => {
     let live = true;
@@ -190,6 +196,8 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
     setMode(m);
     if (m === 'extend') setMargins(ZERO_MARGINS);
     if (m === 'redEye') { setEyes([]); setSelectedEye(null); }
+    if (m === 'rotateAngle') { setAngle(0); setFill('crop'); }
+    if (m === 'adjust') setAdj(ZERO_ADJUSTMENTS);
     if (m === 'straighten') {
       quadTouched.current = false;
       setQuad(insetQuad(doc));
@@ -214,6 +222,9 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
       case 'rotateRight': return rotate(1);
       case 'flipHorizontal': return runEdit({ op: 'flip', axis: 'horizontal' });
       case 'flipVertical': return runEdit({ op: 'flip', axis: 'vertical' });
+      case 'rotateAngle': return startMode('rotateAngle');
+      case 'resize': return startMode('resize');
+      case 'adjust': return startMode('adjust');
     }
   }, [capabilities, replace, rotate, runEdit, startMode]);
 
@@ -227,11 +238,20 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
   const extendIssue = displayDoc ? extendProblem(extendMargins, displayDoc, capabilities?.maxPixels ?? null) : 'Open an image first';
   const quadIssue = quad && !isConvexQuad(quad) ? 'The corners must form a convex shape' : null;
 
+  const clampedAngle = Math.min(ANGLE_LIMIT, Math.max(-ANGLE_LIMIT, Math.round(angle * 10) / 10));
+  const angleIssue = displayDoc && mode === 'rotateAngle'
+    ? clampedAngle === 0 ? 'Set an angle first'
+      : capabilities && (() => { const d = rotateAngleDims(displayDoc.width, displayDoc.height, clampedAngle, fill); return d.width * d.height > capabilities.maxPixels ? 'The result would exceed the pixel limit' : null; })()
+    : null;
+  const adjustIssue = isIdentityAdjust(adj) ? 'Move a slider first' : null;
+
   const apply = useCallback(() => {
     if (mode === 'extend' && !extendIssue) runEdit({ op: 'extend', ...extendMargins });
     else if (mode === 'straighten' && quad && !quadIssue) runEdit({ op: 'perspective', quad });
     else if (mode === 'redEye' && eyes.length > 0) runEdit({ op: 'redEye', eyes });
-  }, [mode, extendIssue, extendMargins, quad, quadIssue, eyes, runEdit]);
+    else if (mode === 'rotateAngle' && !angleIssue) runEdit({ op: 'rotateAngle', degrees: clampedAngle, fill });
+    else if (mode === 'adjust' && !adjustIssue) runEdit({ op: 'adjust', ...adj });
+  }, [mode, extendIssue, extendMargins, quad, quadIssue, eyes, angleIssue, clampedAngle, fill, adjustIssue, adj, runEdit]);
 
   const removeSelectedEye = useCallback(() => {
     if (selectedEye === null) return;
@@ -268,12 +288,13 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
         setQuad((q) => (q ? (q.map((c, j) => (j === i ? clampPoint(p, displayDoc) : c)) as Quad) : q));
       }} />;
     }
+    if (mode === 'rotateAngle') return <RotateAngleOverlay {...g} angle={clampedAngle} fill={fill} />;
     if (mode === 'redEye') {
       return <RedEyeOverlay {...g} eyes={eyes} selected={selectedEye}
         onAdd={(eye) => { setEyes((l) => [...l, eye]); setSelectedEye(eyes.length); }} onSelect={setSelectedEye} />;
     }
     return null;
-  }, [displayDoc, job, mode, extendMargins, quad, eyes, selectedEye]);
+  }, [displayDoc, job, mode, extendMargins, quad, eyes, selectedEye, clampedAngle, fill]);
 
   let modeBar: ReactNode = null;
   if (displayDoc && !job) {
@@ -287,11 +308,21 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
     } else if (mode === 'redEye') {
       modeBar = <RedEyeBar {...common} applyDisabled={eyes.length === 0 ? 'Draw at least one circle' : null} count={eyes.length}
         canRemove={selectedEye !== null} onRemove={removeSelectedEye} />;
+    } else if (mode === 'rotateAngle') {
+      modeBar = <RotateAngleBar {...common} applyDisabled={angleIssue} angle={clampedAngle} fill={fill}
+        size={rotateAngleDims(displayDoc.width, displayDoc.height, clampedAngle, fill)} onAngle={(v) => setAngle(v)} onFill={setFill} onReset={() => setAngle(0)} />;
+    } else if (mode === 'adjust') {
+      modeBar = <AdjustBar {...common} applyDisabled={adjustIssue} values={adj} onChange={(k, v) => setAdj((a) => ({ ...a, [k]: v }))} onResetAll={() => setAdj(ZERO_ADJUSTMENTS)} />;
+    } else if (mode === 'resize') {
+      modeBar = <ResizeSheet base={displayDoc} maxPixels={capabilities?.maxPixels ?? null} onCancel={cancel}
+        onApply={(width, height) => runEdit({ op: 'resize', width, height })} />;
     }
   }
 
   const progressView = job ? <ProgressView label={job.label} progress={progress} onCancel={job.cancellable ? cancelRunning : null} /> : null;
 
-  const preview = useMemo(() => ({ adjust: null as Adjustments | null, rotation: 0 }), []);
+  const previewAdjust = mode === 'adjust' && !isIdentityAdjust(adj) ? adj : null;
+  const previewRotation = mode === 'rotateAngle' && !job ? clampedAngle : 0;
+  const preview = useMemo(() => ({ adjust: previewAdjust, rotation: previewRotation }), [previewAdjust, previewRotation]);
   return { run, rotate, mode, overlay, modeBar, progressView, busy: job !== null, capabilities, disabledReason, cancel, preview };
 }

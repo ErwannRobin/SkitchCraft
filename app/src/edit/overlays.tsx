@@ -1,6 +1,7 @@
 import { useState, type PointerEvent as RPointerEvent } from 'react';
 import type { Point, Quad, RedEye } from '../lib/types';
 import { imageToScreen, screenToImage, type Size, type View } from '../viewer/viewport';
+import { rotateAngleDims } from './editDims';
 import { clampPoint, defaultEyeRadius, eyeFromDrag, extendedRect, hitEye, isConvexQuad, type Dims, type Margins } from './geometry';
 import { useSpaceHeld } from './useSpaceHeld';
 import './edit.css';
@@ -113,5 +114,35 @@ export function RedEyeOverlay({ view, vp, image, eyes, selected, onAdd, onSelect
       {eyes.map((eye, i) => circle(eye, `e${i}`, i === selected ? 'edit-eye selected' : 'edit-eye'))}
       {draft && circle(draft, 'draft', 'edit-eye draft')}
     </Layer>
+  );
+}
+
+/**
+ * Rotate-by-angle guides. The canvas is rotated by `angle` (preview), so this layer counter-rotates around the viewport
+ * centre to stay axis-aligned: a rule-of-thirds grid over the output rectangle (centred on the image centre), and with
+ * Crop a dimmed outside region.
+ */
+export function RotateAngleOverlay({ view, vp, image, angle, fill }: Geo & { angle: number; fill: 'crop' | 'expand' }) {
+  const out = rotateAngleDims(image.width, image.height, angle, fill);
+  // where the image centre lands on screen after the canvas rotation (about the viewport centre)
+  const c0 = imageToScreen(view, vp, { x: image.width / 2, y: image.height / 2 });
+  const t = (angle * Math.PI) / 180, cos = Math.cos(t), sin = Math.sin(t);
+  const vx = vp.width / 2, vy = vp.height / 2, dx = c0.x - vx, dy = c0.y - vy;
+  const cx = vx + cos * dx - sin * dy, cy = vy + sin * dx + cos * dy;
+  const w = out.width * view.scale, h = out.height * view.scale;
+  const x0 = cx - w / 2, y0 = cy - h / 2;
+  const grid = [1, 2].flatMap((i) => [
+    `M${x0 + (w * i) / 3},${y0}V${y0 + h}`, `M${x0},${y0 + (h * i) / 3}H${x0 + w}`,
+  ]).join('');
+  return (
+    <>
+      <Layer vp={vp}><Capture vp={vp} /></Layer>
+      <svg className="edit-layer" width={vp.width} height={vp.height}
+        style={{ pointerEvents: 'none', transformOrigin: '50% 50%', transform: angle ? `rotate(${-angle}deg)` : undefined }}>
+        {fill === 'crop' && <path d={`M0,0H${vp.width}V${vp.height}H0Z M${x0},${y0}h${w}v${h}h${-w}Z`} fillRule="evenodd" className="edit-shade" />}
+        <rect x={x0} y={y0} width={w} height={h} className="edit-crop-frame" />
+        <path d={grid} className="edit-grid" />
+      </svg>
+    </>
   );
 }
