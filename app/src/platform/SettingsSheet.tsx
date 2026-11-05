@@ -1,0 +1,169 @@
+// Settings sheet (⌘,): capture shortcuts, export defaults, mouse wheel mode.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Backend } from '../lib/backend';
+import { errorMessage } from '../lib/backend';
+import { displayShortcut } from '../lib/shortcuts';
+import type { CaptureCapabilities, CaptureMode, CaptureShortcuts, ExportFormatId, ShortcutState } from '../lib/types';
+import { CloseIcon } from '../ui/icons';
+import { loadJson, saveJson } from '../ui/storage';
+import { useModal } from '../ui/useModal';
+import type { WheelMode } from '../ui/commands';
+import { formatAccelerator, recordKey } from './accelerator';
+import './platform.css';
+
+export const WHEEL_KEY = 'skitch.wheelMode';
+const isWheelMode = (v: unknown): v is WheelMode => v === 'auto' || v === 'zoom' || v === 'pan';
+const FORMATS: { id: ExportFormatId; label: string }[] = [
+  { id: 'png', label: 'PNG' }, { id: 'jpeg', label: 'JPEG' }, { id: 'webp', label: 'WebP' }, { id: 'tiff', label: 'TIFF' }, { id: 'bmp', label: 'BMP' },
+];
+const MODE_LABEL: Record<CaptureMode, string> = { region: 'Capture region', window: 'Capture window', screen: 'Capture screen' };
+const MODE_ORDER: CaptureMode[] = ['region', 'window', 'screen'];
+const EMPTY: CaptureShortcuts = { region: null, window: null, screen: null };
+
+interface Props {
+  backend: Backend; capabilities: CaptureCapabilities | null; mac: boolean;
+  onClose(): void;
+  /** The saved capture shortcuts changed (hints elsewhere update). */
+  onShortcuts(s: CaptureShortcuts): void;
+  /** The mouse wheel mode was saved to localStorage; App reloads it. */
+  onWheelMode?(m: WheelMode): void;
+}
+
+export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts, onWheelMode }: Props) {
+  const root = useRef<HTMLDivElement>(null);
+  const [shortcuts, setShortcuts] = useState<CaptureShortcuts>(EMPTY);
+  const [errors, setErrors] = useState<Partial<Record<CaptureMode, string>>>({});
+  const [recording, setRecording] = useState<CaptureMode | null>(null);
+  const recRef = useRef<CaptureMode | null>(null); recRef.current = recording;
+  const shortRef = useRef(shortcuts); shortRef.current = shortcuts;
+  const [hide, setHide] = useState(true);
+  const [format, setFormat] = useState<ExportFormatId>('png');
+  const [quality, setQuality] = useState(90);
+  const [lossless, setLossless] = useState(false);
+  const [wheel, setWheel] = useState<WheelMode>(() => loadJson(WHEEL_KEY, 'auto', isWheelMode));
+  const qTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingQ = useRef<number | null>(null);
+  const modes = capabilities?.modes ?? [];
+
+  useEffect(() => {
+    let live = true;
+    void backend.captureShortcuts().then((s) => { if (live) setShortcuts(s.shortcuts); }).catch(() => {});
+    void backend.prefGet<boolean>('capture.hideWindow').then((v) => { if (live && typeof v === 'boolean') setHide(v); }).catch(() => {});
+    void backend.prefGet<ExportFormatId>('export.format').then((v) => { if (live && FORMATS.some((f) => f.id === v)) setFormat(v!); }).catch(() => {});
+    void backend.prefGet<number>('export.quality').then((v) => { if (live && typeof v === 'number') setQuality(Math.min(100, Math.max(1, Math.round(v)))); }).catch(() => {});
+    void backend.prefGet<boolean>('export.webpLossless').then((v) => { if (live && typeof v === 'boolean') setLossless(v); }).catch(() => {});
+    return () => {
+      live = false;
+      // flush a pending quality change instead of dropping it
+      if (qTimer.current) { clearTimeout(qTimer.current); qTimer.current = null; if (pendingQ.current != null) void backend.prefSet('export.quality', pendingQ.current).catch(() => {}); }
+    };
+  }, [backend]);
+
+  const apply = useCallback(async (next: CaptureShortcuts, changed: CaptureMode) => {
+    setShortcuts(next);
+    setErrors((e) => ({ ...e, [changed]: undefined }));
+    // the same accelerator twice would fail in the OS; say so here
+    const acc = next[changed];
+    const clash = acc ? MODE_ORDER.find((m) => m !== changed && next[m]?.toLowerCase() === acc.toLowerCase()) : undefined;
+    if (clash) { setErrors((e) => ({ ...e, [changed]: `Already used by “${MODE_LABEL[clash]}”` })); return; }
+    try {
+      const st: ShortcutState = await backend.setCaptureShortcuts(next);
+      const errs: Partial<Record<CaptureMode, string>> = {};
+      for (const er of st.errors) errs[er.mode] = er.message;
+      setErrors(errs);
+      onShortcuts(st.shortcuts);
+    } catch (e) {
+      setErrors((x) => ({ ...x, [changed]: errorMessage(e).message }));
+    }
+  }, [backend, onShortcuts]);
+
+  const onKey = (e: KeyboardEvent): boolean => {
+    const mode = recRef.current; if (!mode) return false;
+    const r = recordKey(e, mac);
+    if (r.kind === 'wait') return true;
+    if (r.kind === 'invalid') { setErrors((x) => ({ ...x, [mode]: r.message })); return true; }
+    setRecording(null);
+    if (r.kind === 'set') void apply({ ...shortRef.current, [mode]: r.accelerator }, mode);
+    else if (r.kind === 'clear') void apply({ ...shortRef.current, [mode]: null }, mode);
+    return true;
+  };
+  // Esc stops a running recording first; only then does it close the sheet
+  useModal(root, () => { if (recRef.current) setRecording(null); else onClose(); }, onKey);
+
+  const setHidePref = (v: boolean) => { setHide(v); void backend.prefSet('capture.hideWindow', v).catch(() => {}); };
+  const setFormatPref = (f: ExportFormatId) => { setFormat(f); void backend.prefSet('export.format', f).catch(() => {}); };
+  const setQualityPref = (q: number) => {
+    setQuality(q);
+    if (qTimer.current) clearTimeout(qTimer.current);
+    pendingQ.current = q;
+    qTimer.current = setTimeout(() => { qTimer.current = null; void backend.prefSet('export.quality', q).catch(() => {}); }, 250);
+  };
+  const setLosslessPref = (v: boolean) => { setLossless(v); void backend.prefSet('export.webpLossless', v).catch(() => {}); };
+  const setWheelPref = (m: WheelMode) => { setWheel(m); saveJson(WHEEL_KEY, m); onWheelMode?.(m); };
+  const lossy = format === 'jpeg' || (format === 'webp' && !lossless);
+
+  return (
+    <div className="overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={root} className="sheet settings" role="dialog" aria-modal="true" aria-label="Settings">
+        <header className="sheet-head">
+          <h2>Settings</h2>
+          <button type="button" className="icon-btn small" onClick={onClose} aria-label="Close" autoFocus><CloseIcon /></button>
+        </header>
+        <div className="sheet-body">
+          <section aria-labelledby="set-capture">
+            <h3 id="set-capture">Capture</h3>
+            {modes.length === 0 && <p className="set-note">Screen capture is not available on this system.</p>}
+            {MODE_ORDER.filter((m) => modes.includes(m)).map((m) => (
+              <div key={m} className="set-row">
+                <span className="set-label" id={`rec-${m}`}>{MODE_LABEL[m]}</span>
+                <div className="set-control rec-wrap">
+                  <button type="button" className={`recorder${recording === m ? ' recording' : ''}`} aria-labelledby={`rec-${m}`}
+                    aria-pressed={recording === m} data-testid={`recorder-${m}`}
+                    onClick={() => setRecording(recording === m ? null : m)} onBlur={() => { if (recRef.current === m) setRecording(null); }}>
+                    {recording === m ? 'Press a shortcut…' : shortcuts[m] ? formatAccelerator(shortcuts[m], mac) : 'Not set'}
+                  </button>
+                  {shortcuts[m] && recording !== m && (
+                    <button type="button" className="rec-clear" aria-label={`Clear ${MODE_LABEL[m]} shortcut`} title="Clear" onClick={() => void apply({ ...shortcuts, [m]: null }, m)}><CloseIcon /></button>
+                  )}
+                </div>
+                {errors[m] && <p className="set-error" role="alert">{errors[m]}</p>}
+              </div>
+            ))}
+            {modes.length > 0 && <p className="set-note">Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.</p>}
+            <label className="set-check"><input type="checkbox" checked={hide} onChange={(e) => setHidePref(e.target.checked)} />Hide this window while capturing</label>
+            {(capabilities?.notes ?? []).map((n) => <p key={n} className="set-note">{n}</p>)}
+          </section>
+
+          <section aria-labelledby="set-export">
+            <h3 id="set-export">Export defaults</h3>
+            <div className="set-row inline">
+              <label className="set-label" htmlFor="set-format">Format</label>
+              <select id="set-format" className="set-select" value={format} onChange={(e) => setFormatPref(e.target.value as ExportFormatId)}>
+                {FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+              </select>
+            </div>
+            <div className="set-row inline">
+              <label className="set-label" htmlFor="set-quality">Quality</label>
+              <div className="set-control quality">
+                <input id="set-quality" type="range" min={1} max={100} value={quality} disabled={!lossy} onChange={(e) => setQualityPref(+e.target.value)} />
+                <output htmlFor="set-quality">{quality}</output>
+              </div>
+            </div>
+            <label className="set-check"><input type="checkbox" checked={lossless} onChange={(e) => setLosslessPref(e.target.checked)} />WebP lossless</label>
+            <p className="set-note">Quality applies to JPEG and lossy WebP. The export sheet starts from these values.</p>
+          </section>
+
+          <section aria-labelledby="set-wheel">
+            <h3 id="set-wheel">Mouse wheel</h3>
+            <div className="set-seg" role="radiogroup" aria-label="Mouse wheel mode">
+              {(['auto', 'zoom', 'pan'] as const).map((m) => (
+                <button key={m} type="button" role="radio" aria-checked={wheel === m} className="seg-btn" onClick={() => setWheelPref(m)}>{m === 'auto' ? 'Auto' : m === 'zoom' ? 'Zoom' : 'Pan'}</button>
+              ))}
+            </div>
+            <p className="set-note">Auto tells a mouse wheel (zoom) from a trackpad (pan). Settings open with {displayShortcut('⌘,', mac)}.</p>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

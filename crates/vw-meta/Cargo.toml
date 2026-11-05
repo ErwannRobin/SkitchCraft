@@ -1,0 +1,15 @@
+[package]
+name = "vw-meta"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Read-only image metadata (EXIF) for the inspector."
+
+[dependencies]
+kamadak-exif = "0.6"
+serde = { version = "1.0.229", features = ["derive"] }
+thiserror = "2"
+
+[dev-dependencies]
+serde_json = "1.0.154"

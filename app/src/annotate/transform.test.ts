@@ -120,6 +120,90 @@ describe('editPointMap and mapAnnotation', () => {
   });
 });
 
+describe('rotateAngle and resize maps', () => {
+  const rot = (degrees: number, fill: 'crop' | 'expand' = 'expand') => {
+    const t = (Math.abs(degrees) * Math.PI) / 180, c = Math.cos(t), sn = Math.sin(t);
+    const after = fill === 'expand'
+      ? { width: Math.ceil(SIZE.width * c + SIZE.height * sn - 1e-6), height: Math.ceil(SIZE.width * sn + SIZE.height * c - 1e-6) }
+      : SIZE;
+    return { map: editPointMap({ op: 'rotateAngle', degrees, fill }, SIZE, after)!, after };
+  };
+  const only = <K extends Annotation['kind']>(kind: K) => sample().find((a) => a.kind === kind) as Extract<Annotation, { kind: K }>;
+
+  it('maps the centre to the new centre and rotates clockwise on screen', () => {
+    const { map, after } = rot(30);
+    const c = map({ x: SIZE.width / 2, y: SIZE.height / 2 });
+    expect(c.x).toBeCloseTo(after.width / 2); expect(c.y).toBeCloseTo(after.height / 2);
+    const right = map({ x: SIZE.width, y: SIZE.height / 2 }); // a point right of the centre moves down for a clockwise turn
+    expect(right.y).toBeGreaterThan(c.y);
+  });
+  it('re-centres rotation-capable kinds and adds the angle', () => {
+    const { map } = rot(20);
+    const rect = mapAnnotation(only('rect'), map) as Extract<Annotation, { kind: 'rect' }>;
+    expect(rect.rotation).toBeCloseTo(20);
+    expect(rect.bounds.width).toBeCloseTo(50); expect(rect.bounds.height).toBeCloseTo(20);
+    const c0 = { x: 45, y: 40 }, c1 = map(c0);
+    expect(rect.bounds.x + rect.bounds.width / 2).toBeCloseTo(c1.x); expect(rect.bounds.y + rect.bounds.height / 2).toBeCloseTo(c1.y);
+    expect((mapAnnotation(only('ellipse'), map) as { rotation: number }).rotation).toBeCloseTo(40);
+    expect((mapAnnotation(only('text'), map) as { rotation: number }).rotation).toBeCloseTo(10);
+    expect((mapAnnotation(only('emoji'), map) as { rotation: number }).rotation).toBeCloseTo(55);
+    expect((mapAnnotation(only('marker'), map) as { rotation: number }).rotation).toBeCloseTo(20);
+    expect((mapAnnotation(only('stamp'), map) as { rotation: number }).rotation).toBeCloseTo(20);
+    expect((mapAnnotation(only('highlight'), map) as { rotation: number }).rotation).toBeCloseTo(20);
+    expect((mapAnnotation(only('marker'), map) as { radius: number }).radius).toBeCloseTo(8);
+    expect((mapAnnotation(only('text'), map) as { size: number }).size).toBeCloseTo(12);
+  });
+  it('keeps a 45 degree turn as 45 degrees', () => {
+    expect((mapAnnotation(only('rect'), rot(45).map) as { rotation: number }).rotation).toBeCloseTo(45);
+    expect((mapAnnotation(only('rect'), rot(-45).map) as { rotation: number }).rotation).toBeCloseTo(-45);
+  });
+  it('maps arrow and pen points', () => {
+    const { map } = rot(-15);
+    const arrow = mapAnnotation(only('arrow'), map) as Extract<Annotation, { kind: 'arrow' }>;
+    expect(arrow.start).toEqual(map(only('arrow').start));
+    expect(arrow.via).toEqual(map(only('arrow').via!));
+    const pen = mapAnnotation(only('pen'), map) as Extract<Annotation, { kind: 'pen' }>;
+    pen.points.forEach((p, i) => expect(p).toEqual(map(only('pen').points[i])));
+    expect(pen.stroke.width).toBeCloseTo(4);
+  });
+  it('redactions become the bounding box of the mapped corners', () => {
+    const { map } = rot(25);
+    const src = only('redaction').bounds;
+    const out = (mapAnnotation(only('redaction'), map) as Extract<Annotation, { kind: 'redaction' }>).bounds;
+    const pts = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => map({ x: src.x + i * src.width, y: src.y + j * src.height }));
+    expect(out.x).toBeCloseTo(Math.min(...pts.map((p) => p.x))); expect(out.y).toBeCloseTo(Math.min(...pts.map((p) => p.y)));
+    expect(out.x + out.width).toBeCloseTo(Math.max(...pts.map((p) => p.x))); expect(out.y + out.height).toBeCloseTo(Math.max(...pts.map((p) => p.y)));
+    // every mapped corner of the old box lies inside the new one
+    pts.forEach((p) => { expect(p.x).toBeGreaterThanOrEqual(out.x - 1e-9); expect(p.x).toBeLessThanOrEqual(out.x + out.width + 1e-9); });
+    expect(out.width).toBeGreaterThan(src.width);
+  });
+  it('a rotation followed by its inverse restores positions', () => {
+    const a = rot(33, 'expand'), back = editPointMap({ op: 'rotateAngle', degrees: -33, fill: 'expand' }, a.after, SIZE)!;
+    const p = { x: 17, y: 71 }, q = back(a.map(p));
+    expect(q.x).toBeCloseTo(p.x); expect(q.y).toBeCloseTo(p.y);
+  });
+
+  it('resize scales positions, and sizes by the square root of sx*sy', () => {
+    const after = { width: 240, height: 50 }; // sx 2, sy 0.5: k = 1
+    const map = editPointMap({ op: 'resize', width: 240, height: 50 }, SIZE, after)!;
+    expect(map({ x: 60, y: 40 })).toEqual({ x: 120, y: 20 });
+    expect(mapAnnotation(only('text'), map)).toMatchObject({ size: 12 });
+    const after2 = { width: 240, height: 200 }; // 2x: k = 2
+    const map2 = editPointMap({ op: 'resize', width: 240, height: 200 }, SIZE, after2)!;
+    expect(mapAnnotation(only('text'), map2)).toMatchObject({ size: 24 });
+    expect(mapAnnotation(only('marker'), map2)).toMatchObject({ radius: 16 });
+    expect(mapAnnotation(only('emoji'), map2)).toMatchObject({ size: 48 });
+    expect(mapAnnotation(only('arrow'), map2)).toMatchObject({ stroke: { width: 8 } });
+    const aniso = editPointMap({ op: 'resize', width: 480, height: 100 }, SIZE, { width: 480, height: 100 })!; // sx 4, sy 1: k = 2
+    expect(mapAnnotation(only('marker'), aniso)).toMatchObject({ radius: 16, position: { x: 280, y: 70 } });
+    expect(mapAnnotation(only('pen'), aniso)).toMatchObject({ stroke: { width: 8 } });
+    expect(mapAnnotation(only('redaction'), aniso)).toMatchObject({ bounds: { x: 4, y: 2, width: 80, height: 10 } });
+  });
+  it('adjust has no point map', () => {
+    expect(editPointMap({ op: 'adjust', exposure: 0, temperature: 0, brightness: 0, contrast: 0, saturation: 0 }, SIZE, SIZE)).toBeNull();
+  });
+});
+
 describe('rotate and scale about a pivot', () => {
   const o = { x: 0, y: 0 };
   it('rotates points and adds to rotation', () => {

@@ -5,10 +5,11 @@ import { pushRecent } from './storage';
 const noop = () => {};
 const host = (over: Partial<CommandHost> = {}): CommandHost => ({
   hasDoc: true, hasSelection: false, hasAnnotations: false, hasFolder: false, canUndo: false, canRedo: false, wheelMode: 'auto', recentFiles: [],
-  setTool: noop, openImage: noop, openFolder: noop, copy: noop, exportImage: noop, closeImage: noop, openPath: noop,
+  setTool: noop, openImage: noop, openFolder: noop, copy: noop, closeImage: noop, openPath: noop,
   undo: noop, redo: noop, clearAnnotations: noop, selectAll: noop, duplicate: noop, deleteSelected: noop, arrange: noop, rotateSelected: noop, resetRotation: noop,
   fit: noop, actual: noop, zoomIn: noop, zoomOut: noop, imageCommands: [{ id: 'crop', label: 'Crop', keywords: ['trim'], reason: null }], runImage: noop,
-  toggleStickers: noop, toggleFilmstrip: noop, toggleHud: noop, toggleFullscreen: noop, showShortcuts: noop, setWheelMode: noop, ...over,
+  toggleStickers: noop, toggleFilmstrip: noop, toggleHud: noop, toggleFullscreen: noop, showShortcuts: noop, setWheelMode: noop,
+  captureModes: [], save: noop, saveAs: noop, newWindow: noop, closeWindow: noop, pasteImage: noop, capture: noop, openSettings: noop, clearRecents: noop, ...over,
 });
 
 describe('fuzzyScore', () => {
@@ -36,7 +37,8 @@ describe('rankCommands', () => {
 describe('buildCommands', () => {
   it('disables document and selection commands with a reason', () => {
     const c = buildCommands(host({ hasDoc: false }));
-    expect(c.find((x) => x.id === 'file.export')!.disabled).toBeTruthy();
+    expect(c.find((x) => x.id === 'file.saveAs')!.disabled).toBeTruthy();
+    expect(c.find((x) => x.id === 'file.save')!.disabled).toBeTruthy();
     expect(c.find((x) => x.id === 'arrange.duplicate')!.disabled).toBe('Nothing selected');
     expect(buildCommands(host({ hasSelection: true })).find((x) => x.id === 'arrange.duplicate')!.disabled).toBeNull();
   });
@@ -45,6 +47,39 @@ describe('buildCommands', () => {
     expect(c.filter((x) => x.group === 'Tools').map((x) => x.id)).toContain('tool.marker');
     expect(c.filter((x) => x.id.startsWith('wheel.'))).toHaveLength(3);
     expect(c.filter((x) => x.group === 'Recent')).toHaveLength(10);
+  });
+});
+
+describe('P0 command ids', () => {
+  const ids = (h: CommandHost) => buildCommands(h).map((c) => c.id);
+  it('has every id of the contract, and file.export is gone', () => {
+    const all = ids(host());
+    for (const id of ['file.save', 'file.saveAs', 'file.newWindow', 'file.closeWindow', 'file.newFromClipboard', 'file.clearRecents',
+      'capture.region', 'capture.window', 'capture.screen', 'app.settings', 'file.open', 'file.openFolder', 'edit.undo', 'edit.redo', 'edit.clear',
+      'arrange.duplicate', 'view.zoomIn', 'view.zoomOut', 'view.actual', 'view.fit', 'panel.filmstrip', 'panel.stickers', 'help.shortcuts']) expect(all).toContain(id);
+    expect(all).not.toContain('file.export');
+    expect(new Set(all).size).toBe(all.length);
+  });
+  it('uses the contract shortcuts', () => {
+    const c = buildCommands(host());
+    const sc = (id: string) => c.find((x) => x.id === id)!.shortcut;
+    expect([sc('file.save'), sc('file.saveAs'), sc('file.newWindow'), sc('file.closeWindow'), sc('app.settings')]).toEqual(['⌘S', '⇧⌘S', '⌘N', '⌘W', '⌘,']);
+  });
+  it('puts capture commands in the Capture group, disabled when the mode is unavailable', () => {
+    const none = buildCommands(host()).filter((c) => c.group === 'Capture');
+    expect(none.map((c) => c.id)).toEqual(['capture.region', 'capture.window', 'capture.screen']);
+    expect(none.every((c) => !!c.disabled)).toBe(true);
+    const some = buildCommands(host({ captureModes: ['region', 'screen'] })).filter((c) => c.group === 'Capture');
+    expect(some.map((c) => !!c.disabled)).toEqual([false, true, false]);
+  });
+  it('shows the configured capture shortcut as a hint and runs the mode', () => {
+    const seen: string[] = [];
+    const c = buildCommands(host({ captureModes: ['region'], capture: (m) => seen.push(m), captureShortcuts: { region: 'CommandOrControl+Shift+2', window: null, screen: null } }));
+    const region = c.find((x) => x.id === 'capture.region')!;
+    expect(region.shortcut).toBe('⇧⌘2');
+    expect(c.find((x) => x.id === 'capture.window')!.shortcut).toBeUndefined();
+    region.run();
+    expect(seen).toEqual(['region']);
   });
 });
 

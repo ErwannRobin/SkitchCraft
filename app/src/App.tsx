@@ -1,22 +1,32 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnnotationLayer } from './annotate/AnnotationLayer';
 import { TOOL_KEYS, type ToolId } from './annotate/toolState';
 import { historyDocIds, useAnnotator, type History } from './annotate/useAnnotator';
 import { IMAGE_COMMANDS, useImageEdits, type ImageCommand, type Notify } from './edit/useImageEdits';
 import { Filmstrip } from './folder/Filmstrip';
-import { displayShortcut, isMacPlatform, keyAllowed, ownsArrowKeys, snapshotForExport } from './lib/shortcuts';
+import { SESSION_KEY_CATEGORY, displayShortcut, isMacPlatform, keyAllowed, ownsArrowKeys, sessionKeyAction, snapshotForExport, type SessionKeyAction } from './lib/shortcuts';
 import { errorMessage, isTauri, type Backend } from './lib/backend';
-import type { EngineStats, FolderListing, ImageSummary } from './lib/types';
+import type { EngineStats, ExportFormatId, FolderListing, ImageSummary, RecoverySession } from './lib/types';
+import { usePlatform, type PlatformHost } from './platform/usePlatform';
+import { useDialogs } from './session/Dialogs';
+import { baselineFrom, dirtyKeys, shouldKeepHistory, type Baseline } from './session/dirty';
+import { indexByPath } from './session/fsChange';
+import { RecoverySheet } from './session/RecoverySheet';
+import { buildRecoveryItems, planRestore, type OriginInfo, type RecoveryEntry } from './session/recoveryItems';
+import { normalizeExportPrefs } from './session/save';
+import { useFileWatch } from './session/useFileWatch';
+import { useRecoveryAutosave, useRecoveryList } from './session/useRecovery';
+import { useSave } from './session/useSave';
 import { runSelftest } from './selftest';
 import { ImageCanvas, type CanvasHandle } from './viewer/ImageCanvas';
-import { buildCommands, type CommandHost, type ImageCmdItem, type WheelMode } from './ui/commands';
+import { baseName, buildCommands, type CommandHost, type ImageCmdItem, type WheelMode } from './ui/commands';
 import { CommandPalette } from './ui/CommandPalette';
 import { ContextMenu, type MenuEntry } from './ui/ContextMenu';
 import { EmptyState } from './ui/EmptyState';
 import { ShortcutsSheet } from './ui/ShortcutsSheet';
-import { StatusBar, loadFormat, saveFormat, type ExportFormat, type ZoomChoice } from './ui/StatusBar';
+import { StatusBar, type ZoomChoice } from './ui/StatusBar';
 import { StickerPanel } from './ui/StickerPanel';
-import { isStringList, loadJson, pushRecent, saveJson } from './ui/storage';
+import { loadJson, saveJson } from './ui/storage';
 import { Toasts, useToasts } from './ui/Toasts';
 import { TopBar } from './ui/TopBar';
 import { ToolPalette } from './ui/ToolPalette';
@@ -24,7 +34,6 @@ import { ToolPalette } from './ui/ToolPalette';
 const fmtBytes = (n: number) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(2)} GiB` : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MiB` : `${(n / 1024).toFixed(0)} KiB`);
 const params = new URLSearchParams(window.location.search);
 const mac = isMacPlatform();
-const RECENT_FILES = 'skitch.recentFiles';
 const WHEEL_KEY = 'skitch.wheelMode';
 const PANEL_KEY = 'skitch.stickersOpen';
 /** A derived document nobody has referenced yet (an edit still being applied) is spared for this long. */
@@ -38,7 +47,7 @@ export default function App({ backend }: { backend: Backend }) {
   const [doc, setDoc] = useState<ImageSummary | null>(null);
   const [listing, setListing] = useState<FolderListing | null>(null);
   const [index, setIndex] = useState<number | null>(null);
-  const [format, setFormat] = useState<ExportFormat>(loadFormat);
+  const [exportFormat, setExportFormat] = useState<ExportFormatId>('png');
   const [strip, setStrip] = useState(false);
   const [hud, setHud] = useState(false);
   const { toasts, push, dismiss } = useToasts();
@@ -50,8 +59,21 @@ export default function App({ backend }: { backend: Backend }) {
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [wheelMode, setWheelModeState] = useState<WheelMode>(() => loadJson(WHEEL_KEY, 'auto', isWheelMode));
   const [stickers, setStickers] = useState<boolean>(() => loadJson(PANEL_KEY, window.innerWidth >= 1000, isBool));
-  const [recentFiles, setRecentFiles] = useState<string[]>(() => loadJson(RECENT_FILES, [], isStringList));
   const [fullscreen, setFullscreen] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  /** Recovered documents without a file that no listing can reach: shown one by one ("Show next"). */
+  const [queued, setQueued] = useState<ImageSummary[]>([]);
+  const queuedRef = useRef(queued); queuedRef.current = queued;
+  /** Old recovery sessions kept on disk until every restored item has been shown. */
+  const pendingSessions = useRef<string[]>([]);
+  /** Captures and pastes that arrived while an image edit was running. */
+  const deferredDocs = useRef<{ summary: ImageSummary; origin: 'capture' | 'clipboard' }[]>([]);
+  /** Listing built from explicit files (multi-select, open-with, restore): its folder is not the listing and is not watched. */
+  const virtualListing = useRef<number | null>(null);
+  const indexRef = useRef(index); indexRef.current = index;
+  const stripRef = useRef(strip); stripRef.current = strip;
+  /** Bumped when baselines change (a save), so the dirty state is recomputed. */
+  const [rev, setRev] = useState(0);
   const canvas = useRef<CanvasHandle>(null);
   const token = useRef(0);
   const docRef = useRef(doc); docRef.current = doc;
@@ -62,9 +84,20 @@ export default function App({ backend }: { backend: Backend }) {
   const store = useRef(new Map<string, History>());
   /** Derived documents reported by the edit flows, closed once nothing references them. */
   const derived = useRef(new Map<number, { born: number }>());
+  /** Saved / restored state per navigation path; missing = a freshly opened file. `'unsaved'` = no file yet (capture, paste). */
+  const baselines = useRef(new Map<string, Baseline>());
+  /** Documents without a file, by navigation path (docs/p0-completion.md: keys `capture:<n>` / `clipboard:<n>`). */
+  const origins = useRef(new Map<string, OriginInfo>());
+  const originSeq = useRef(0);
+  /** Source file stat taken when an item was opened (recovery snapshots record it). */
+  const statCache = useRef(new Map<string, { modifiedMs: number | null; size: number | null }>());
   const [annotated, setAnnotated] = useState<ReadonlySet<string>>(new Set());
   const fail = useCallback((e: unknown) => { const m = errorMessage(e); setError(m); push('error', m.code, m.message); }, [push]);
   const displayDoc = ann.displayDoc;
+  const dialogs = useDialogs();
+  const dialogsRef = useRef(dialogs); dialogsRef.current = dialogs;
+  /** Late-bound members (defined below): lets the callbacks above them stay stable. */
+  const later = useRef({} as { save(): Promise<boolean>; addRecent(s: ImageSummary): void; replacedOriginal(key: string): Promise<void> });
 
   const liveDocIds = useCallback(() => {
     const live = new Set<number>(annot.current.referencedDocIds());
@@ -98,21 +131,79 @@ export default function App({ backend }: { backend: Backend }) {
     if (paths.length) backend.preloadImages(paths).catch(() => {});
   }, [backend]);
 
-  const show = useCallback(async (summary: ImageSummary, t0: number) => {
+  /** Supersedes every open in flight and clears the busy state they would have cleared. */
+  const abortOpens = useCallback(() => { token.current++; setBusy(false); busyRef.current = editsRef.current.busy; }, []);
+  /** A document that arrived after its open was superseded: close it unless something uses it. */
+  const discardStale = useCallback((s: ImageSummary) => {
+    if (s.docId !== docRef.current?.docId && !isReferenced(s.docId)) backend.closeImage(s.docId).catch(() => {});
+  }, [backend, isReferenced]);
+
+  // ---- dirty state
+  const dirtyNow = useCallback((): string[] => {
+    const d = docRef.current;
+    return dirtyKeys(d ? { key: d.path, history: annot.current.snapshot() } : null, store.current, baselines.current);
+  }, []);
+  const hist = ann.snapshot();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const dirtyList = useMemo(() => dirtyNow(), [dirtyNow, doc, hist, rev]);
+  const currentDirty = !!doc && dirtyList.includes(doc.path);
+  const markSaved = useCallback((key: string, h: History) => { baselines.current.set(key, baselineFrom(h)); setRev((r) => r + 1); }, []);
+  const dropItem = useCallback((path: string) => { store.current.delete(path); baselines.current.delete(path); origins.current.delete(path); statCache.current.delete(path); }, []);
+
+  const nameOf = useCallback((key: string) => origins.current.get(key)?.fileName ?? baseName(key), []);
+  /** May the item(s) go? Asks when something is unsaved. true = continue (saved or discarded). */
+  const resolveUnsaved = useCallback(async (): Promise<boolean> => {
+    const keys = dirtyNow(); if (!keys.length) return true;
+    const cur = docRef.current;
+    if (keys.length === 1 && cur && keys[0] === cur.path) {
+      const r = await dialogsRef.current.confirm({
+        title: `Save changes to “${cur.fileName}”?`, message: 'Your changes will be lost if you don’t save them.',
+        buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'discard', label: 'Don’t Save', kind: 'danger' }, { id: 'save', label: 'Save…', kind: 'primary' }], cancelId: 'cancel',
+      });
+      if (r === 'save') return later.current.save();
+      return r === 'discard';
+    }
+    const r = await dialogsRef.current.confirm({
+      title: keys.length === 1 ? `Discard unsaved changes to “${nameOf(keys[0])}”?` : `${keys.length} images have unsaved changes`,
+      message: 'Your changes will be lost.',
+      buttons: [{ id: 'cancel', label: 'Cancel', kind: 'primary' }, { id: 'discard', label: 'Discard Changes', kind: 'danger' }], cancelId: 'cancel',
+    });
+    return r === 'discard';
+  }, [dirtyNow, nameOf]);
+
+  /** Show `summary` as the current document. A dirty document without a file cannot be come back to, so leaving it asks first. */
+  const show = useCallback(async (summary: ImageSummary, t0: number, origin?: OriginInfo): Promise<boolean> => {
+    const p0 = docRef.current;
+    if (p0 && p0.path !== summary.path && origins.current.has(p0.path) && dirtyNow().includes(p0.path)) {
+      const r = await dialogsRef.current.confirm({
+        title: `Save changes to “${p0.fileName}”?`, message: 'This image has no file yet. It is lost if you don’t save it.',
+        buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'discard', label: 'Don’t Save', kind: 'danger' }, { id: 'save', label: 'Save…', kind: 'primary' }], cancelId: 'cancel',
+      });
+      const ok = r === 'discard' || (r === 'save' && await later.current.save());
+      if (!ok) {
+        if (summary.docId !== p0.docId && !isReferenced(summary.docId)) backend.closeImage(summary.docId).catch(() => {});
+        return false;
+      }
+    }
     const prev = docRef.current;
     if (prev) {
-      const snap = annot.current.snapshot();
-      if (snap.list.length || snap.past.length || snap.future.length || snap.crop) store.current.set(prev.path, snap); else store.current.delete(prev.path);
+      if (origins.current.has(prev.path) && prev.path !== summary.path) dropItem(prev.path);
+      else {
+        const snap = annot.current.snapshot();
+        if (shouldKeepHistory(snap, baselines.current.get(prev.path))) store.current.set(prev.path, snap); else store.current.delete(prev.path);
+      }
     }
+    if (origin) { origins.current.set(summary.path, origin); baselines.current.set(summary.path, 'unsaved'); }
     setDoc(summary); setOpenMs(performance.now() - t0);
     annot.current.restore(store.current.get(summary.path) ?? null);
     store.current.delete(summary.path); // the annotator owns it now; a stale copy would keep derived docs alive
     if (prev && prev.docId !== summary.docId && !isReferenced(prev.docId)) backend.closeImage(prev.docId).catch(() => {});
-  }, [backend, isReferenced]);
-
-  const rememberFile = useCallback((path: string) => {
-    setRecentFiles((r) => { const next = pushRecent(r, path, 10); saveJson(RECENT_FILES, next); return next; });
-  }, []);
+    if (!origins.current.has(summary.path) && !summary.derived) {
+      backend.fileStat(summary.path).then((st) => { if (st.exists) statCache.current.set(summary.path, { modifiedMs: st.modifiedMs, size: st.size }); }).catch(() => {});
+    }
+    setRev((r) => r + 1);
+    return true;
+  }, [backend, isReferenced, dirtyNow, dropItem]);
 
   /** Open a file (and list its folder in parallel). */
   const openFile = useCallback(async (path: string) => {
@@ -121,26 +212,43 @@ export default function App({ backend }: { backend: Backend }) {
     try {
       const lstP = backend.listFolder(path).then((l) => ({ l }), (e: unknown) => ({ e }));
       const summary = await backend.openImage(path);
-      if (my !== token.current) return;
-      await show(summary, t0); rememberFile(summary.path);
+      if (my !== token.current) { discardStale(summary); return; }
+      if (!(await show(summary, t0))) { setBusy(false); return; }
+      later.current.addRecent(summary);
       const r = await lstP;
       if (my !== token.current) return;
       if ('l' in r) {
+        virtualListing.current = null;
         setListing(r.l); setIndex(r.l.selectedIndex);
         if (r.l.selectedIndex != null) preloadAround(r.l, r.l.selectedIndex);
       } else fail(r.e);
     } catch (e) { if (my === token.current) fail(e); } finally { if (my === token.current) setBusy(false); }
-  }, [backend, show, preloadAround, fail, rememberFile, editBusy]);
+  }, [backend, show, preloadAround, fail, editBusy, discardStale]);
 
-  const openIndex = useCallback(async (i: number) => {
-    const l = listingRef.current; if (!l || i < 0 || i >= l.entries.length || editBusy()) return;
+  /** Resolves false when the image did not open (declined prompt or error); a superseded open counts as fine. */
+  const openIndex = useCallback(async (i: number, remember = false): Promise<boolean> => {
+    const l = listingRef.current; if (!l || i < 0 || i >= l.entries.length || editBusy()) return false;
     const my = ++token.current; const t0 = performance.now(); setBusy(true); setError(null); setIndex(i);
     try {
       const summary = await backend.openImage(l.entries[i].path);
-      if (my !== token.current) return;
-      await show(summary, t0); preloadAround(l, i);
-    } catch (e) { if (my === token.current) fail(e); } finally { if (my === token.current) setBusy(false); }
-  }, [backend, show, preloadAround, fail, editBusy]);
+      if (my !== token.current) { discardStale(summary); return true; }
+      if (!(await show(summary, t0))) { setIndex(indexByPath(l.entries, docRef.current?.path ?? null)); return false; }
+      if (remember) later.current.addRecent(summary);
+      preloadAround(l, i);
+      return true;
+    } catch (e) { if (my === token.current) { fail(e); return false; } return true; } finally { if (my === token.current) setBusy(false); }
+  }, [backend, show, preloadAround, fail, editBusy, discardStale]);
+
+  /** Show `l` as the listing and open its first image; a declined or failed open puts the previous listing back. */
+  const openListing = useCallback(async (l: FolderListing, virtual: boolean, remember: boolean) => {
+    const prev = { l: listingRef.current, i: indexRef.current, v: virtualListing.current, strip: stripRef.current };
+    virtualListing.current = virtual ? l.listingId : null;
+    setListing(l); setIndex(null); listingRef.current = l; setStrip(true);
+    if (!(await openIndex(0, remember))) {
+      virtualListing.current = prev.v; setListing(prev.l); listingRef.current = prev.l; setIndex(prev.i);
+      setStrip(prev.strip);
+    }
+  }, [openIndex]);
 
   /** Path may be a folder or a file (drag and drop). */
   const openPath = useCallback(async (path: string) => {
@@ -148,33 +256,78 @@ export default function App({ backend }: { backend: Backend }) {
     try {
       const l = await backend.listFolder(path);
       if (l.selectedIndex != null) return openFile(path);
-      setListing(l); setIndex(null); listingRef.current = l; setStrip(true);
-      if (l.entries.length) await openIndex(0);
+      if (l.entries.length) await openListing(l, false, false);
       else setError({ code: 'invalid', message: 'No supported images in that folder.' });
     } catch (e) { fail(e); }
-  }, [backend, openFile, openIndex, fail, editBusy]);
+  }, [backend, openFile, openListing, fail, editBusy]);
 
-  const pickFile = useCallback(async () => { try { const p = await backend.pickFile(); if (p) await openFile(p); } catch (e) { fail(e); } }, [backend, openFile, fail]);
+  /** Several files: the filmstrip shows exactly those files, the first one opens. */
+  const openMany = useCallback(async (paths: string[]) => {
+    if (editBusy()) return;
+    try {
+      const l = await backend.listPaths(paths);
+      if (l.entries.length) await openListing(l, true, true);
+    } catch (e) { fail(e); }
+  }, [backend, openListing, fail, editBusy]);
+  const openPaths = useCallback((paths: string[]) => {
+    if (paths.length === 1) void openPath(paths[0]); else if (paths.length > 1) void openMany(paths);
+  }, [openPath, openMany]);
+
+  const pickFile = useCallback(async () => { try { const ps = await backend.pickFiles(); if (ps.length) openPaths(ps); } catch (e) { fail(e); } }, [backend, openPaths, fail]);
   const pickFolder = useCallback(async () => { try { const p = await backend.pickFolder(); if (p) await openPath(p); } catch (e) { fail(e); } }, [backend, openPath, fail]);
 
+  /** A capture or pasted image becomes the current document: no file, no folder listing. Resolves false when it was not shown. */
+  const showDocument = useCallback(async (summary: ImageSummary, origin: 'capture' | 'clipboard'): Promise<boolean> => {
+    // an image edit is running: show it as soon as the edit is done
+    if (editsRef.current.busy) { deferredDocs.current.push({ summary, origin }); return true; }
+    editsRef.current.cancel(); // an open edit mode would sit on the wrong image
+    abortOpens();
+    const info: OriginInfo = { key: `${origin}:${++originSeq.current}`, docId: summary.docId, fileName: summary.fileName };
+    const t0 = performance.now();
+    if (!(await show(summary, t0, info))) { push('info', 'Image discarded', 'The current image was kept.'); return false; }
+    virtualListing.current = null;
+    setListing(null); listingRef.current = null; setIndex(null); setStrip(false); setError(null);
+    return true;
+  }, [show, push, abortOpens]);
+  useEffect(() => {
+    if (edits.busy || !deferredDocs.current.length) return;
+    const q = deferredDocs.current.splice(0);
+    void (async () => { for (const d of q) await showDocument(d.summary, d.origin); })();
+  }, [edits.busy, showDocument]);
+
   const busyRef = useRef(busy); busyRef.current = busy || edits.busy;
-  const exportNow = useCallback(async () => {
-    if (busyRef.current) return;
-    // snapshot BEFORE any await: the image may change while the save dialog is open
-    const snap = snapshotForExport(annot.current.displayDoc, annot.current); const d = docRef.current;
-    if (!snap || !d) return;
-    try {
-      const stem = d.fileName.replace(/\.[^.]+$/, '');
-      const out = await backend.pickSavePath(`${stem}-annotated.${format}`);
-      if (!out) return;
-      setBusy(true); busyRef.current = true;
-      const r = await backend.exportFlattened(snap.docId, snap.annotations, out, snap.crop);
-      push('info', `Exported ${r.width}×${r.height} · ${fmtBytes(r.bytes)}`, [r.outPath, ...r.warnings, r.redactionsVerified ? '' : 'Redactions NOT verified'].filter(Boolean).join('\n'));
-    } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
-  }, [backend, fail, format, push]);
+  const saveFlow = useSave({
+    backend, dialogs, notify, fail, mac,
+    current: () => {
+      const d = docRef.current; const dd = annot.current.displayDoc;
+      const snapshot = snapshotForExport(dd, annot.current);
+      if (!d || !dd || !snapshot) return null;
+      return { key: d.path, fileName: d.fileName, sourcePath: origins.current.has(d.path) || d.derived ? null : d.path, snapshot, displayDoc: dd, history: annot.current.snapshot() };
+    },
+    markSaved, setBusy: (b) => { setBusy(b); busyRef.current = b; }, isBusy: () => busyRef.current || annot.current.isEditing,
+    replacedOriginal: (k) => later.current.replacedOriginal(k),
+  });
+  /** Save chosen in an unsaved prompt: finish an open crop draft or text editor first, and ignore the busy state of the open that raised the prompt. */
+  later.current.save = async () => {
+    const a = annot.current; let touched = false;
+    if (a.editor) { a.cancelText(); touched = true; }
+    if (a.cropDraft) { a.applyCrop(); touched = true; }
+    if (touched) await new Promise((r) => setTimeout(r, 40)); // let the history update render
+    return saveFlow.save({ force: true });
+  };
+  later.current.replacedOriginal = async (key: string) => {
+    // the file now holds the annotations: drop the item's history and show the file again
+    baselines.current.delete(key); store.current.delete(key); statCache.current.delete(key);
+    if (docRef.current?.path === key) {
+      annot.current.restore(null);
+      await new Promise((r) => setTimeout(r, 40));
+      await reloadCurrent(key);
+    }
+    setRev((r) => r + 1);
+  };
 
   const copyNow = useCallback(async () => {
-    if (busyRef.current) return;
+    if (busyRef.current || annot.current.isEditing) return;
     const snap = snapshotForExport(annot.current.displayDoc, annot.current);
     if (!snap) return;
     try {
@@ -184,27 +337,199 @@ export default function App({ backend }: { backend: Backend }) {
     } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
   }, [backend, fail, push]);
 
-  const closeDoc = useCallback(() => {
-    const d = docRef.current; token.current++;
+  // ---- recovery: autosave and restore
+  const buildItems = useCallback(() => {
+    const entries: RecoveryEntry[] = [];
+    const mk = (navKey: string, history: History): RecoveryEntry => ({ navKey, history, origin: origins.current.get(navKey) ?? null, stat: statCache.current.get(navKey) ?? null });
+    const d = docRef.current;
+    if (d) entries.push(mk(d.path, annot.current.snapshot()));
+    for (const [k, h] of store.current) if (k !== d?.path) entries.push(mk(k, h));
+    return buildRecoveryItems(entries, baselines.current);
+  }, []);
+  const recoveryKey = useMemo(() => ({}), [hist, rev, doc]); // eslint-disable-line react-hooks/exhaustive-deps
+  const recovery = useRecoveryAutosave({ backend, dirtyCount: dirtyList.length, changeKey: recoveryKey, build: buildItems });
+  const recoveryList = useRecoveryList(backend);
+  const recoveryOpen = useRef(false); recoveryOpen.current = !!recoveryList.sessions;
+
+  const restoreSessions = useCallback(async (sessions: RecoverySession[]) => {
+    setRestoring(true);
+    try {
+      const got: { sid: string; items: Awaited<ReturnType<Backend['recoveryRestore']>> }[] = [];
+      for (const s of sessions) got.push({ sid: s.id, items: await backend.recoveryRestore(s.id) });
+      const items = got.flatMap((g) => g.items);
+      const exists = new Map<string, boolean>();
+      await Promise.all(items.filter((i) => i.sourcePath).map(async (i) => {
+        const st = await backend.fileStat(i.sourcePath!).catch(() => null);
+        exists.set(i.sourcePath!, !!st && st.exists && !st.isDir);
+      }));
+      const steps = planRestore(items, (p) => exists.get(p) === true);
+      const usable = steps.filter((s) => s.kind !== 'skip');
+      const skipped = steps.filter((s) => s.kind === 'skip');
+      if (!usable.length) { push('error', 'Nothing could be restored', skipped.map((s) => s.fileName).join(', ')); recoveryList.clear(); return; }
+      const infos = new Map<typeof usable[number], OriginInfo>();
+      for (const s of usable) {
+        if (s.kind === 'file') store.current.set(s.sourcePath, s.history);
+        else if (s.kind === 'origin') {
+          const info: OriginInfo = { key: `${s.prefix}:${++originSeq.current}`, docId: s.image.docId, fileName: s.fileName };
+          infos.set(s, info);
+          store.current.set(s.image.path, s.history); origins.current.set(s.image.path, info); baselines.current.set(s.image.path, 'unsaved');
+        }
+      }
+      const files = usable.filter((s): s is Extract<typeof s, { kind: 'file' }> => s.kind === 'file');
+      const first = usable[0]; const t0 = performance.now();
+      abortOpens();
+      if (files.length > 1 || (files.length === 1 && first.kind === 'origin')) {
+        const l = await backend.listPaths(files.map((f) => f.sourcePath));
+        virtualListing.current = l.listingId;
+        setListing(l); listingRef.current = l; setStrip(true); setIndex(null);
+        if (first.kind === 'file') await openIndex(Math.max(0, l.entries.findIndex((e) => e.path === first.sourcePath)));
+      } else if (first.kind === 'file') await openFile(first.sourcePath);
+      if (first.kind === 'origin') {
+        if (files.length === 0) { setListing(null); listingRef.current = null; setStrip(false); setIndex(null); }
+        await show(first.image, t0);
+      }
+      for (const f of files) if (f.sourceChanged) push('info', `“${f.fileName}” changed on disk since the snapshot`, 'Your annotations were restored on top of the current file.');
+      // documents without a file beyond the first cannot be reached through a listing: queue them
+      const rest = usable.filter((s2) => s2 !== first && s2.kind === 'origin').map((s2) => (s2 as Extract<typeof s2, { kind: 'origin' }>).image);
+      setQueued(rest);
+      // the old sessions stay on disk until every restored item has been shown
+      if (rest.length) pendingSessions.current.push(...got.map((g) => g.sid));
+      else for (const g of got) await backend.recoveryDiscard(g.sid).catch(() => {});
+      push('info', `Restored ${usable.length} image${usable.length === 1 ? '' : 's'}`, skipped.length ? `Skipped: ${skipped.map((s) => s.fileName).join(', ')}` : undefined);
+      recoveryList.clear();
+    } catch (e) { fail(e); } finally { setRestoring(false); }
+  }, [backend, openFile, openIndex, show, push, fail, recoveryList, abortOpens]);
+  const finishRestore = useCallback(async () => {
+    const ids = pendingSessions.current.splice(0);
+    for (const id of ids) await backend.recoveryDiscard(id).catch(() => {});
+  }, [backend]);
+  const showNextRestored = useCallback(async () => {
+    const [next, ...rest] = queuedRef.current; if (!next) return;
+    if (!(await show(next, performance.now()))) return;
+    setQueued(rest);
+    if (!rest.length) void finishRestore();
+  }, [show, finishRestore]);
+  const discardSessions = useCallback(async (sessions: RecoverySession[]) => {
+    setRestoring(true);
+    try { for (const s of sessions) await backend.recoveryDiscard(s.id).catch(() => {}); } finally { setRestoring(false); recoveryList.clear(); }
+  }, [backend, recoveryList]);
+
+  // ---- closing
+  const doCloseDoc = useCallback(() => {
+    const d = docRef.current; abortOpens();
     editsRef.current.cancel();
+    for (const q of deferredDocs.current.splice(0)) backend.closeImage(q.summary.docId).catch(() => {});
+    setQueued([]); virtualListing.current = null; void finishRestore();
     if (d) backend.closeImage(d.docId).catch(() => {});
     for (const id of derived.current.keys()) backend.closeImage(id).catch(() => {});
     derived.current.clear();
     annot.current.restore(null); store.current.clear();
-    setDoc(null); setListing(null); setIndex(null); setStrip(false);
+    baselines.current.clear(); origins.current.clear(); statCache.current.clear(); saveFlow.forget();
+    setDoc(null); setListing(null); setIndex(null); setStrip(false); setRev((r) => r + 1);
+  }, [backend, saveFlow, abortOpens, finishRestore]);
+  /** Close image (✕, file.close): asks when something is unsaved. */
+  const closeDoc = useCallback(async () => {
+    if (!(await resolveUnsaved())) return;
+    await recovery.discardOwn();
+    doCloseDoc();
+  }, [resolveUnsaved, recovery, doCloseDoc]);
+  /** true = the window may close. */
+  const requestCloseWindow = useCallback(async (): Promise<boolean> => {
+    if (!(await resolveUnsaved())) return false;
+    await recovery.discardOwn();
+    await finishRestore();
+    return true;
+  }, [resolveUnsaved, recovery, finishRestore]);
+  const closeWindow = useCallback(async () => { if (await requestCloseWindow()) backend.closeWindow().catch(() => {}); }, [requestCloseWindow, backend]);
+  const closeRef = useRef(requestCloseWindow); closeRef.current = requestCloseWindow;
+  const quitRef = useRef<(n: number) => void>(() => {});
+  quitRef.current = async (n: number) => {
+    const r = await dialogs.confirm({
+      title: `Quit and discard unsaved changes in ${n} image${n === 1 ? '' : 's'}?`, message: 'Your changes will be lost.',
+      buttons: [{ id: 'cancel', label: 'Cancel', kind: 'primary' }, { id: 'quit', label: 'Quit', kind: 'danger' }], cancelId: 'cancel',
+    });
+    if (r === 'quit') backend.confirmQuit().catch(fail);
+  };
+  useEffect(() => {
+    let off: (() => void) | undefined; let dead = false;
+    backend.onCloseRequested(() => closeRef.current()).then((u) => { if (dead) u(); else off = u; }).catch(() => {});
+    return () => { dead = true; off?.(); };
   }, [backend]);
+  useEffect(() => {
+    let off: (() => void) | undefined; let dead = false;
+    backend.onQuitRequested((n) => quitRef.current(n)).then((u) => { if (dead) u(); else off = u; }).catch(() => {});
+    return () => { dead = true; off?.(); };
+  }, [backend]);
+
+  // window dirty count and title
+  const lastDirty = useRef(-1);
+  useEffect(() => {
+    if (lastDirty.current === dirtyList.length) return;
+    lastDirty.current = dirtyList.length; backend.setWindowDirty(dirtyList.length).catch(() => {});
+  }, [backend, dirtyList.length]);
+  const title = doc?.fileName ?? 'Visual Workspace';
+  useEffect(() => { backend.setWindowTitle(title).catch(() => {}); }, [backend, title]);
+
+  // ---- external changes
+  const toastedAt = useRef(new Map<string, number>());
+  const reloadCurrent = useCallback(async (path: string) => {
+    const d = docRef.current; if (!d || d.path !== path || editBusy()) return;
+    const my = ++token.current; const t0 = performance.now(); setBusy(true);
+    try {
+      const summary = await backend.openImage(path);
+      if (my === token.current) await show(summary, t0); else discardStale(summary); // same path: the annotations come back from the store
+    } catch (e) { if (my === token.current) fail(e); } finally { if (my === token.current) setBusy(false); }
+  }, [backend, show, fail, editBusy, discardStale]);
+  const relist = useCallback(() => {
+    const l = listingRef.current; if (!l?.folder || l.listingId === virtualListing.current) return;
+    backend.listFolder(l.folder).then((nl) => {
+      if (listingRef.current !== l) return;
+      listingRef.current = nl; setListing(nl); setIndex(indexByPath(nl.entries, docRef.current?.path ?? null));
+    }).catch(() => {});
+  }, [backend]);
+  const watchSource = doc && !doc.derived && !origins.current.has(doc.path) ? doc.path : null;
+  useFileWatch({
+    backend, sourcePath: watchSource, folder: listing && listing.listingId !== virtualListing.current ? listing.folder || null : null,
+    ignore: saveFlow.recentlyWritten,
+    onSourceModified: (path) => {
+      const now = Date.now(); if (now - (toastedAt.current.get(path) ?? 0) < 2000) return; toastedAt.current.set(path, now);
+      notify('info', `“${baseName(path)}” changed on disk`, 'Reload to see the new version. Your annotations are kept.', { label: 'Reload', run: () => { void reloadCurrent(path); } });
+    },
+    onSourceRemoved: (path) => notify('info', `“${baseName(path)}” was moved or deleted`, 'Your changes are kept until you close it.'),
+    onFolderChanged: relist,
+  });
 
   const setZoomChoice = useCallback((z: ZoomChoice) => {
     const c = canvas.current; if (!c) return;
     if (z === 'fit') c.fit(); else if (z === 100) c.actual(); else c.zoomToPercent(z);
   }, []);
-  const changeFormat = useCallback((f: ExportFormat) => { setFormat(f); saveFormat(f); }, []);
   const setWheelMode = useCallback((m: WheelMode) => { setWheelModeState(m); saveJson(WHEEL_KEY, m); }, []);
   const toggleStickers = useCallback(() => setStickers((o) => { saveJson(PANEL_KEY, !o); return !o; }), []);
   const toggleFullscreen = useCallback(() => { backend.toggleFullscreen().then(setFullscreen).catch(fail); }, [backend, fail]);
   const showPalette = useCallback(() => setOverlay((o) => (o?.kind === 'palette' ? null : { kind: 'palette' })), []);
   const showShortcuts = useCallback(() => setOverlay((o) => (o?.kind === 'shortcuts' ? null : { kind: 'shortcuts' })), []);
   const closeOverlay = useCallback(() => setOverlay(null), []);
+
+  // ---- platform (capture, paste, settings, menus, recents)
+  const hostRef = useRef<CommandHost | null>(null);
+  const platformHost: PlatformHost = {
+    showDocument: (s, o) => showDocument(s, o),
+    openPaths,
+    notify,
+    commands: () => buildCommands(hostRef.current!),
+    undo, redo, copyImage: () => { void copyNow(); },
+    isBusy: () => busyRef.current || annot.current.isEditing,
+    isModalOpen: () => dialogsRef.current.open || recoveryOpen.current || overlayRef.current != null || editsRef.current.mode != null || editsRef.current.busy,
+    onWheelMode: (m) => setWheelModeState(m),
+  };
+  const platform = usePlatform(backend, platformHost);
+  later.current.addRecent = platform.addRecent;
+  // default export format (Settings changes it while its sheet is open)
+  useEffect(() => {
+    if (platform.modalOpen || dialogs.open) return;
+    backend.prefGet('export.format').then((v) => setExportFormat(normalizeExportPrefs(v, null, null).format)).catch(() => {});
+  }, [backend, dialogs.open, platform.modalOpen]);
+  const recentPaths = useMemo(() => platform.recents.filter((r) => r.exists).map((r) => r.path), [platform.recents]);
 
   // native fullscreen (green button, F11) changes the window size without going through toggleFullscreen
   useEffect(() => {
@@ -217,10 +542,10 @@ export default function App({ backend }: { backend: Backend }) {
     if (!isTauri()) return;
     let un: (() => void) | undefined; let dead = false;
     import('@tauri-apps/api/webview').then(({ getCurrentWebview }) =>
-      getCurrentWebview().onDragDropEvent((e) => { if (e.payload.type === 'drop' && e.payload.paths[0]) openPath(e.payload.paths[0]); }),
+      getCurrentWebview().onDragDropEvent((e) => { if (e.payload.type === 'drop' && e.payload.paths.length) openPaths(e.payload.paths); }),
     ).then((u) => { if (dead) u(); else un = u; }).catch(fail);
     return () => { dead = true; un?.(); };
-  }, [openPath, fail]);
+  }, [openPaths, fail]);
 
   // paths passed on the command line (e.g. file associations); taken once, StrictMode-safe
   const launched = useRef(false);
@@ -233,11 +558,17 @@ export default function App({ backend }: { backend: Backend }) {
   useEffect(() => {
     if (launched.current) return;
     launched.current = true;
+    const mockOpen = backend.isMock ? params.get('open') : null;
     backend.selftestEnabled().catch(() => false)
       .then((en) => { selftestArmed.current = en; return backend.takeInitialPaths(); })
-      .then((paths) => { if (paths.length) openPath(paths[0]); else if (selftestArmed.current) reportOpenFailure('no initial path'); })
+      .then((paths) => {
+        if (paths.length) openPaths(paths);
+        else if (selftestArmed.current) reportOpenFailure('no initial path');
+        else if (mockOpen) openPaths([mockOpen]);
+        else if (!params.get('demo')) recoveryList.check(); // only a window that received no paths offers to recover
+      })
       .catch(fail);
-  }, [backend, openPath, fail, reportOpenFailure]);
+  }, [backend, openPaths, fail, reportOpenFailure, recoveryList]);
 
   // self-test: once the initial open has produced an ImageSummary, run the probes once
   useEffect(() => {
@@ -268,10 +599,31 @@ export default function App({ backend }: { backend: Backend }) {
 
   const runImage = useCallback((id: ImageCommand) => editsRef.current.run(id), []);
 
+  const runSessionAction = useCallback((a: SessionKeyAction) => {
+    const p = platformRef.current;
+    switch (a) {
+      case 'open': void pickFile(); break;
+      case 'openFolder': void pickFolder(); break;
+      case 'save': void saveFlow.save(); break;
+      case 'saveAs': void saveFlow.saveAs(); break;
+      case 'paste': p.paste(); break;
+      case 'settings': p.openSettings(); break;
+      case 'newWindow': p.newWindow(); break;
+      case 'closeWindow': void closeWindow(); break;
+    }
+  }, [pickFile, pickFolder, saveFlow, closeWindow]);
+  const platformRef = useRef(platform); platformRef.current = platform;
+
   // keyboard (bubble phase; modal UI listens in the capture phase and consumes its own keys)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
+      if (dialogsRef.current.open || platformRef.current.modalOpen || recoveryOpen.current) {
+        // a ⌘ chord ignored here must not reach the native menu either (copy, paste, select all and quit stay native)
+        const tt = e.target as HTMLElement;
+        if ((e.metaKey || e.ctrlKey) && !/^(INPUT|TEXTAREA|SELECT)$/.test(tt.tagName) && !tt.isContentEditable && !/^[qcxav]$/.test(e.key.toLowerCase())) e.preventDefault();
+        return;
+      }
       const a = annot.current;
       const t = e.target as HTMLElement;
       const mod = e.metaKey || e.ctrlKey;
@@ -284,9 +636,9 @@ export default function App({ backend }: { backend: Backend }) {
       const sel = keyAllowed('selection', gate);
       if (mod) {
         if (e.altKey) return;
-        if (k === 'o') { e.preventDefault(); e.shiftKey ? pickFolder() : pickFile(); }
-        else if (k === 'c' && !e.shiftKey) { if (keyAllowed('copy', gate)) { e.preventDefault(); copyNow(); } }
-        else if (k === 's') { e.preventDefault(); if (keyAllowed('export', gate)) exportNow(); }
+        const act = sessionKeyAction(e, mac);
+        if (act) { e.preventDefault(); if (keyAllowed(SESSION_KEY_CATEGORY[act], gate)) runSessionAction(act); return; }
+        if (k === 'c' && !e.shiftKey) { if (keyAllowed('copy', gate)) { e.preventDefault(); copyNow(); } }
         else if (k === 'h' && e.shiftKey) { e.preventDefault(); setHud((h) => !h); }
         else if (k === '0') { e.preventDefault(); canvas.current?.fit(); }
         else if (k === '1') { e.preventDefault(); canvas.current?.actual(); }
@@ -318,7 +670,7 @@ export default function App({ backend }: { backend: Backend }) {
       if (tool && annot.current.displayDoc) a.setTool(tool);
     };
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
-  }, [index, openIndex, undo, redo, pickFile, pickFolder, copyNow, exportNow, showPalette, showShortcuts, toggleFullscreen, toggleStickers]);
+  }, [index, openIndex, undo, redo, copyNow, runSessionAction, showPalette, showShortcuts, toggleFullscreen, toggleStickers]);
 
   const overlayRef = useRef(overlay); overlayRef.current = overlay;
 
@@ -363,15 +715,28 @@ export default function App({ backend }: { backend: Backend }) {
     setOverlay({ kind: 'menu', x: info.clientX, y: info.clientY, entries });
   }, []);
 
+  const openStripMenu = useCallback((i: number, x: number, y: number) => {
+    const e = listingRef.current?.entries[i]; if (!e) return;
+    setOverlay({ kind: 'menu', x, y, entries: [
+      { label: 'Open', run: () => { void openIndex(i); } },
+      { label: 'Open in New Window', run: () => platformRef.current.newWindow([e.path]) },
+    ] });
+  }, [openIndex]);
+
   const host: CommandHost = {
-    hasDoc, hasSelection, hasAnnotations: ann.annotations.length > 0, hasFolder: !!listing, canUndo: ann.canUndo, canRedo: ann.canRedo, wheelMode, recentFiles,
-    setTool: ann.setTool, openImage: pickFile, openFolder: pickFolder, copy: copyNow, exportImage: exportNow, closeImage: closeDoc, openPath,
+    hasDoc, hasSelection, hasAnnotations: ann.annotations.length > 0, hasFolder: !!listing, canUndo: ann.canUndo, canRedo: ann.canRedo, wheelMode, recentFiles: recentPaths,
+    setTool: ann.setTool, openImage: pickFile, openFolder: pickFolder, copy: copyNow, closeImage: () => { void closeDoc(); }, openPath,
     undo, redo, clearAnnotations: ann.clear,
     selectAll: ann.selectAll, duplicate: ann.duplicateSelected, deleteSelected: ann.deleteSelected, arrange: ann.arrange, rotateSelected: ann.rotateSelected, resetRotation: ann.resetRotation,
     fit: () => canvas.current?.fit(), actual: () => canvas.current?.actual(), zoomIn: () => canvas.current?.zoomStep(1), zoomOut: () => canvas.current?.zoomStep(-1),
     imageCommands: imageItems, runImage,
     toggleStickers, toggleFilmstrip: () => setStrip((s) => !s), toggleHud: () => setHud((h) => !h), toggleFullscreen, showShortcuts, setWheelMode,
+    captureModes: platform.captureModes, captureShortcuts: platform.captureShortcuts,
+    save: () => { void saveFlow.save(); }, saveAs: () => { void saveFlow.saveAs(); },
+    newWindow: () => platform.newWindow(), closeWindow: () => { void closeWindow(); },
+    pasteImage: platform.paste, capture: platform.capture, openSettings: platform.openSettings, clearRecents: platform.clearRecents,
   };
+  hostRef.current = host;
 
   const trafficInset = mac && isTauri() && !fullscreen;
 
@@ -380,12 +745,21 @@ export default function App({ backend }: { backend: Backend }) {
       <TopBar docName={doc?.fileName ?? null} docPath={doc?.path ?? null} mock={backend.isMock} busy={busy || edits.busy} canClear={ann.annotations.length > 0}
         trafficInset={trafficInset} mac={mac} imageCommands={imageItems} onImageCommand={runImage}
         stickersOpen={stickers} onToggleStickers={toggleStickers}
-        onOpenImage={pickFile} onOpenFolder={pickFolder} onCopy={copyNow} onExport={exportNow} onClear={ann.clear} onClose={closeDoc} />
+        onOpenImage={pickFile} onOpenFolder={pickFolder} onCopy={copyNow} onExport={host.saveAs} onClear={ann.clear} onClose={host.closeImage}
+        captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} capturing={platform.capturing} onCapture={platform.capture}
+        onSave={host.save} onPaste={platform.paste} onSettings={platform.openSettings} onNewWindow={() => platform.newWindow()} dirty={currentDirty} />
 
       {error && (
         <div className="banner" role="alert">
           <span><strong>{error.code}</strong>: {error.message}</span>
           <button type="button" onClick={() => setError(null)} aria-label="Dismiss error">Dismiss</button>
+        </div>
+      )}
+
+      {queued.length > 0 && (
+        <div className="banner" role="status">
+          <span>{queued.length} more recovered image{queued.length === 1 ? '' : 's'} waiting.</span>
+          <button type="button" onClick={() => { void showNextRestored(); }}>Show next</button>
         </div>
       )}
 
@@ -397,12 +771,14 @@ export default function App({ backend }: { backend: Backend }) {
             onZoom={(scale, dpr, fit) => setZoom((z) => (z.scale === scale && z.dpr === dpr && z.fit === fit ? z : { scale, dpr, fit }))}
             onError={(m) => setError({ code: 'io', message: m })}
             onViewRotate={(q: 1 | 2 | 3) => edits.rotate(q)} onContextMenu={openContextMenu}
+            adjust={edits.preview.adjust} previewRotation={edits.preview.rotation}
           >
             {(view, vp, ctx) => (<><AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
           {edits.modeBar && <div className="mode-bar-slot">{edits.modeBar}</div>}
           {edits.progressView}
-          {!doc && <EmptyState mac={mac} recent={recentFiles} onOpenImage={pickFile} onOpenPath={openPath} onPalette={showPalette} />}
+          {!doc && <EmptyState mac={mac} recent={recentPaths} onOpenImage={pickFile} onOpenPath={openPath} onPalette={showPalette}
+            captureModes={platform.captureModes} onCapture={platform.capture} onPaste={platform.paste} />}
           {busy && <div className="busy" role="status">Working…</div>}
           {hud && displayDoc && stats && (
             <div className="hud hud-engine" aria-label="Engine statistics">
@@ -419,16 +795,22 @@ export default function App({ backend }: { backend: Backend }) {
         </div>
       </div>
 
-      {strip && listing && <Filmstrip listing={listing} current={index} backend={backend} onSelect={openIndex} annotated={annotated} />}
+      {strip && listing && <Filmstrip listing={listing} current={index} backend={backend} onSelect={(i) => { void openIndex(i); }} annotated={annotated} onContextMenu={openStripMenu} />}
 
       <StatusBar hasDoc={hasDoc} pct={pct} fileName={doc?.fileName ?? null} dims={displayDoc ? `${displayDoc.width} × ${displayDoc.height}` : null}
         crop={ann.crop} onClearCrop={ann.clearCrop} edited={ann.image != null} onShortcuts={showShortcuts}
-        format={format} onFormat={changeFormat} onZoom={setZoomChoice} onExport={exportNow}
+        format={exportFormat} onZoom={setZoomChoice} onExport={host.saveAs}
         hasFolder={!!listing} filmstrip={strip} onFilmstrip={() => setStrip((s) => !s)} hud={hud} onHud={() => setHud((h) => !h)} />
 
       {overlay?.kind === 'palette' && <CommandPalette commands={buildCommands(host)} mac={mac} onClose={closeOverlay} />}
-      {overlay?.kind === 'shortcuts' && <ShortcutsSheet mac={mac} onClose={closeOverlay} />}
+      {overlay?.kind === 'shortcuts' && <ShortcutsSheet mac={mac} onClose={closeOverlay} captureShortcuts={platform.captureShortcuts} />}
       {overlay?.kind === 'menu' && <ContextMenu x={overlay.x} y={overlay.y} entries={overlay.entries} onClose={closeOverlay} />}
+      {recoveryList.sessions && !restoring && !dialogs.open && (
+        <RecoverySheet sessions={recoveryList.sessions} busy={restoring} onRestoreAll={() => { void restoreSessions(recoveryList.sessions!); }}
+          onDiscard={() => { void discardSessions(recoveryList.sessions!); }} onLater={recoveryList.clear} />
+      )}
+      {platform.ui}
+      {dialogs.ui}
     </div>
   );
 }

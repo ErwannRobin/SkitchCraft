@@ -102,3 +102,33 @@ The product owner asked for advanced commands in the top bar (remove background,
 - The UI keeps image edits in the same undo history as annotations. Each step records the image it shows, and annotations are mapped through the edit's point transform (affine, or a homography for perspective).
 - The trackpad rotation gesture rotates the view live and, on release, snaps to the nearest quarter turn and applies a `rotate` edit (as in Preview). Free-angle straightening uses the straighten tool.
 - Derived documents that no undo step references any more are closed, which deletes their temp files.
+
+## D13 — Capture uses the operating system's own pickers
+
+- macOS: `screencapture` (region, window, the display under the pointer), with the Screen Recording permission checked and requested through CoreGraphics. Windows: GDI for the screen, the system Snipping overlay for window and region, with the result read from the clipboard.
+- **Why:** the native picker handles multiple monitors, high-DPI and permissions, it feels at home (PRD §6.5), and it is far less code than our own overlay.
+- **Cost:** on Windows the overlay owns the mode choice, and cancelling is only detected by a timeout. Our own overlay (Skitch-style crosshair with a loupe) can replace it later; scrolling and delayed capture stay out of scope (PRD §4.3).
+
+## D14 — Saving flat images is exporting; recovery snapshots protect unsaved work
+
+- ⌘S writes to the item's last save target, otherwise it asks like Save As. The original file is replaced only after an explicit confirmation (PRD §9.5).
+- While anything is unsaved, versioned recovery snapshots (annotations plus the pixels of edited, captured or pasted images) are written to the app data directory. After a crash, the next launch offers to restore them. Closing or quitting with unsaved work asks first.
+- Undo history is never persisted (PRD §9.4). ORA "Save in place" arrives with layers in wave 2.
+
+## D15 — SQLite holds application metadata
+
+`rusqlite` (bundled SQLite) stores recent files, preferences (JSON values), recovery sessions, and the favorites and thumbnails tables from PRD §10. No image bytes are stored. Pure UI conveniences, such as the panel open state and the wheel mode, may stay in `localStorage`.
+
+## D16 — Native menu on macOS only; menu ids are command ids
+
+- The macOS menu bar mirrors the command registry: every item id is a registry id, and the window runs it through the same enable rules as ⌘K.
+- WebKit gives key equivalents to the page first and only passes a key to the menu when the page did not handle it (`preventDefault`). So JS shortcuts and menu accelerators never both fire.
+- Windows and Linux keep the in-window chrome without a menu bar, like most modern image viewers there.
+
+## D17 — Colour adjustments are destructive edits with a GPU preview
+
+Brightness, contrast, saturation, exposure and temperature produce a derived document like every other edit (D12). The canvas previews them live in the tile shader. The formulas are normative and shared by Rust and the shader ([p0-completion.md](p0-completion.md#adjustments-normative)). Adjustment layers stay out of scope (PRD §3.1).
+
+## D18 — One document session per window
+
+Each window (`main`, `w<N>`) has its own document, folder listing, undo history and recovery session. The image engine and the database are shared. Window-specific events go to the calling window only. File-open events from the OS go to the focused window.

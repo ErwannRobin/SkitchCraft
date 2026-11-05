@@ -77,5 +77,11 @@ export function ImageCommandIcon({ id }: { id: ImageCommand }) {
     case 'rotateRight': return <Svg size={18}><path d="M19 9a7.5 7.5 0 1 0 .5 6" /><path d="M19.5 4.5V9H15" /></Svg>;
     case 'flipHorizontal': return <Svg size={18}><path d="M12 3v18" strokeDasharray="2.4 2.4" /><path d="M9 7L4 17h5z" /><path d="M15 7l5 10h-5z" fill="currentColor" fillOpacity=".3" /></Svg>;
     case 'flipVertical': return <Svg size={18}><path d="M3 12h18" strokeDasharray="2.4 2.4" /><path d="M7 9l10-5v5z" transform="rotate(0)" /><path d="M7 15l10 5v-5z" fill="currentColor" fillOpacity=".3" /></Svg>;
+    // tilted frame over a level horizon
+    case 'rotateAngle': return <Svg size={18}><path d="M3 17h18" strokeDasharray="2.4 2.4" /><path d="M6.2 13.4l9.6-5.6 2.2 3.8-9.6 5.6z" /><path d="M16 4.5a6 6 0 0 1 3.5 4" /></Svg>;
+    // small frame growing into a larger one
+    case 'resize': return <Svg size={18}><rect x="3.5" y="11" width="9.5" height="9.5" rx="1.2" /><path d="M10 4h10v10" strokeDasharray="2.4 2.4" /><path d="M13 11l7-7" /><path d="M15.5 4H20v4.5" /></Svg>;
+    // half-filled sun: tone and colour
+    case 'adjust': return <Svg size={18}><circle cx="12" cy="12" r="4.5" /><path d="M12 7.5a4.5 4.5 0 0 1 0 9z" fill="currentColor" /><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" /></Svg>;
   }
 }

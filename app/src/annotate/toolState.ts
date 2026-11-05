@@ -16,9 +16,19 @@ export interface ToolStyle {
   outline: Color;
   size: SizeId;
   shape: ShapeVariant;
+  /** P0: rect / round rect / ellipse are filled with `color` (highlightBox ignores it). */
+  shapeFill: boolean;
   pen: PenVariant;
   redact: RedactVariant;
 }
+
+/** Crop tool aspect ratio (P0: "free crop and common aspect ratios"). `portrait` swaps width and height. */
+export type CropRatioId = 'free' | 'original' | '1:1' | '4:3' | '3:2' | '16:9';
+export interface CropRatio { id: CropRatioId; portrait: boolean }
+export const CROP_RATIOS: { id: CropRatioId; label: string }[] = [
+  { id: 'free', label: 'Free' }, { id: 'original', label: 'Original' }, { id: '1:1', label: 'Square' },
+  { id: '4:3', label: '4:3' }, { id: '3:2', label: '3:2' }, { id: '16:9', label: '16:9' },
+];
 
 export const PALETTE: { name: string; color: Color }[] = [
   { name: 'Pink', color: { r: 240, g: 50, b: 110, a: 255 } },
@@ -49,6 +59,7 @@ export const DEFAULT_STYLE: ToolStyle = {
   outline: OUTLINE_WHITE,
   size: 'm',
   shape: 'roundRect',
+  shapeFill: false,
   pen: 'pen',
   redact: 'pixelate',
 };
@@ -59,8 +70,8 @@ export const TOOL_KEYS: Record<ToolId, string> = {
 };
 /** Tools shown in the left palette, in order. */
 export const PALETTE_TOOLS: ToolId[] = ['select', 'arrow', 'text', 'shape', 'pen', 'redact', 'crop'];
-/** Tools whose palette button opens a variant popover. */
-export const TOOLS_WITH_VARIANTS: ToolId[] = ['shape', 'pen', 'redact'];
+/** Tools whose palette button opens a variant popover (crop: aspect ratio list). */
+export const TOOLS_WITH_VARIANTS: ToolId[] = ['shape', 'pen', 'redact', 'crop'];
 
 /** Something the right panel places on the canvas. */
 export type PlaceItem =
@@ -120,6 +131,9 @@ export interface AnnotatorApi {
   /** Applied crop in document px, or null. Passed to exportFlattened / copyFlattened. */
   crop: Rect | null;
   clearCrop(): void;
+  /** Aspect ratio the crop tool keeps while drawing and resizing; changing it refits an open crop draft. */
+  cropRatio: CropRatio;
+  setCropRatio(r: CropRatio): void;
 
   // ---- image edits (undoable together with annotations)
   /** Image of the current history step; null = the navigation document's own image. */

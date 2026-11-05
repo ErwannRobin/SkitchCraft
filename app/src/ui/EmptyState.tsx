@@ -1,10 +1,20 @@
+import type { CaptureMode } from '../lib/types';
 import { displayShortcut } from '../lib/shortcuts';
 import { baseName } from './commands';
 import { OpenIcon } from './icons';
+import { CaptureIcon, PasteIcon, ScreenCaptureIcon, WindowCaptureIcon } from './platformIcons';
 
-interface Props { mac: boolean; recent: string[]; onOpenImage(): void; onOpenPath(path: string): void; onPalette(): void }
+interface Props {
+  mac: boolean; recent: string[]; onOpenImage(): void; onOpenPath(path: string): void; onPalette(): void;
+  // P0 completion; optional until wired
+  captureModes?: CaptureMode[]; onCapture?(mode: CaptureMode): void; onPaste?(): void;
+}
 
-export function EmptyState({ mac, recent, onOpenImage, onOpenPath, onPalette }: Props) {
+const CAPTURE_BUTTONS = [
+  { mode: 'region', label: 'Capture region', icon: CaptureIcon }, { mode: 'window', label: 'Capture window', icon: WindowCaptureIcon }, { mode: 'screen', label: 'Capture screen', icon: ScreenCaptureIcon },
+] as const;
+
+export function EmptyState({ mac, recent, onOpenImage, onOpenPath, onPalette, captureModes = [], onCapture, onPaste }: Props) {
   const k = (s: string) => <kbd>{displayShortcut(s, mac)}</kbd>;
   return (
     <div className="empty-state">
@@ -16,6 +26,14 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, onPalette }: 
           <button type="button" className="primary" onClick={onOpenImage}>Open image…</button>
           <button type="button" onClick={onPalette}>Command palette {k('⌘K')}</button>
         </div>
+        {((captureModes.length > 0 && onCapture) || onPaste) && (
+          <div className="empty-capture" role="group" aria-label="Capture and paste">
+            {onCapture && CAPTURE_BUTTONS.filter((b) => captureModes.includes(b.mode)).map((b) => (
+              <button key={b.mode} type="button" onClick={() => onCapture(b.mode)}><b.icon />{b.label}</button>
+            ))}
+            {onPaste && <button type="button" onClick={onPaste} title={`Paste (${displayShortcut('⌘V', mac)})`}><PasteIcon />Paste from clipboard</button>}
+          </div>
+        )}
         {recent.length > 0 && (
           <section aria-label="Recent files" className="empty-recent">
             <h2>Recent</h2>

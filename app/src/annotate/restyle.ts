@@ -23,6 +23,19 @@ export function outlineAnnotation(a: Annotation, outline: Color): Annotation {
   }
 }
 
+/**
+ * Turn the fill of a rect / ellipse on (opaque, in its stroke colour) or off. Other kinds, and shapes without a stroke
+ * (which would vanish), are untouched.
+ */
+export function fillAnnotation(a: Annotation, filled: boolean): Annotation {
+  if (a.kind !== 'rect' && a.kind !== 'ellipse') return a;
+  if (filled) {
+    const c = a.stroke?.color ?? a.fill;
+    return c ? { ...a, fill: { ...c, a: 255 } } : a;
+  }
+  return a.stroke ? { ...a, fill: null } : a;
+}
+
 /** Resize one annotation to the size step whose base width is `w` (same mapping as new annotations). */
 export function resizeAnnotation(a: Annotation, w: number): Annotation {
   switch (a.kind) {
@@ -37,9 +50,10 @@ export function resizeAnnotation(a: Annotation, w: number): Annotation {
   }
 }
 
-/** Apply a colour, border colour and/or size step to one annotation (undefined = leave that property alone). */
-export function restyleAnnotation(a: Annotation, color: Color | undefined, w: number | undefined, outline?: Color): Annotation {
+/** Apply a colour, border colour, size step and/or fill to one annotation (undefined = leave that property alone). */
+export function restyleAnnotation(a: Annotation, color: Color | undefined, w: number | undefined, outline?: Color, filled?: boolean): Annotation {
   let out = color ? recolourAnnotation(a, color) : a;
   if (outline) out = outlineAnnotation(out, outline);
+  if (filled !== undefined) out = fillAnnotation(out, filled);
   return w === undefined ? out : resizeAnnotation(out, w);
 }

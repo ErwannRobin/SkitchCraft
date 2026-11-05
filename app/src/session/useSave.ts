@@ -1,0 +1,123 @@
+// Save and Save As / Export flows (docs/p0-completion.md "Save semantics").
+import { useCallback, useRef } from 'react';
+import type { History } from '../annotate/history';
+import type { Backend } from '../lib/backend';
+import type { ExportSnapshot } from '../lib/shortcuts';
+import type { ImageSummary } from '../lib/types';
+import type { Dialogs } from './Dialogs';
+import {
+  normalizeExportPrefs, outputSize, overwriteDecision, reconcilePath, samePath, suggestName, type SaveTarget,
+} from './save';
+
+/** The item being saved, captured before any await so a navigation during a dialog cannot mix two images. */
+export interface SaveItem {
+  key: string; fileName: string;
+  /** The item's own file (never for captures and pastes). Saving over it needs an explicit confirmation. */
+  sourcePath: string | null;
+  snapshot: ExportSnapshot; displayDoc: ImageSummary; history: History;
+}
+
+interface Deps {
+  backend: Backend; dialogs: Dialogs;
+  notify(kind: 'info' | 'error', title: string, detail?: string): void;
+  fail(e: unknown): void;
+  mac: boolean;
+  current(): SaveItem | null;
+  markSaved(key: string, history: History): void;
+  setBusy(b: boolean): void;
+  isBusy(): boolean;
+  /** The item's own source file was overwritten: its annotations are now part of the file. */
+  replacedOriginal(key: string): void | Promise<void>;
+}
+
+/** `force`: the save was chosen in a prompt that is itself raised while busy (an open in flight, an editor open). */
+export interface SaveOpts { force?: boolean }
+
+const fmtBytes = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MiB` : `${Math.max(1, Math.round(n / 1024))} KiB`);
+const SELF_WRITE_MS = 3000;
+
+export function useSave(d: Deps) {
+  const deps = useRef(d); deps.current = d;
+  const targets = useRef(new Map<string, SaveTarget>());
+  const wrote = useRef(new Map<string, number>());
+  const caseInsensitive = d.mac || (typeof navigator !== 'undefined' && /Win/.test(navigator.platform));
+
+  const write = useCallback(async (item: SaveItem, path: string, options: SaveTarget['options']): Promise<boolean> => {
+    const { backend, notify, fail, setBusy, markSaved, mac } = deps.current;
+    setBusy(true);
+    try {
+      wrote.current.set(path, Date.now());
+      const r = await backend.exportFlattened(item.snapshot.docId, item.snapshot.annotations, path, item.snapshot.crop, options);
+      const st = await backend.fileStat(r.outPath).catch(() => null);
+      wrote.current.set(path, Date.now());
+      targets.current.set(item.key, { path: r.outPath, size: st?.size ?? r.bytes, modifiedMs: st?.modifiedMs ?? null, options });
+      markSaved(item.key, item.history);
+      if (item.sourcePath && samePath(r.outPath, item.sourcePath, caseInsensitive || mac)) await deps.current.replacedOriginal(item.key);
+      void backend.recentAdd(r.outPath, { fileType: options.format, width: r.width, height: r.height }).catch(() => {});
+      notify('info', `Saved ${r.width}×${r.height} · ${fmtBytes(r.bytes)}`, [r.outPath, ...r.warnings, r.redactionsVerified ? '' : 'Redactions NOT verified'].filter(Boolean).join('\n'));
+      return true;
+    } catch (e) { fail(e); return false; } finally { setBusy(false); }
+  }, []);
+
+  const saveAsItem = useCallback(async (item: SaveItem): Promise<boolean> => {
+    const { backend, dialogs, fail, mac } = deps.current;
+    try {
+      const [format, quality, lossless] = await Promise.all([
+        backend.prefGet('export.format').catch(() => null), backend.prefGet('export.quality').catch(() => null), backend.prefGet('export.webpLossless').catch(() => null),
+      ]);
+      const size = outputSize(item.displayDoc, item.snapshot.crop);
+      const chosen = await dialogs.exportSheet({
+        ...size, cropped: !!item.snapshot.crop, annotated: item.snapshot.annotations.length > 0, hasAlpha: item.displayDoc.hasAlpha,
+        defaults: normalizeExportPrefs(format, quality, lossless),
+      });
+      if (!chosen) return false;
+      const out = await backend.pickSavePath(suggestName(item.fileName, chosen.format), chosen.format);
+      if (!out) return false;
+      const { path, options } = reconcilePath(out, chosen);
+      if (item.sourcePath && samePath(path, item.sourcePath, caseInsensitive || mac)) {
+        const r = await dialogs.confirm({
+          title: 'Replace the original image?', message: 'The original pixels cannot be recovered.',
+          buttons: [{ id: 'cancel', label: 'Cancel', kind: 'primary' }, { id: 'replace', label: 'Replace', kind: 'danger' }], cancelId: 'cancel',
+        });
+        if (r !== 'replace') return false;
+      }
+      return await write(item, path, options);
+    } catch (e) { fail(e); return false; }
+  }, [write, caseInsensitive]);
+
+  /** Save As / Export…: sheet, then the native dialog. Resolves true once the file is written. */
+  const saveAs = useCallback(async (o: SaveOpts = {}): Promise<boolean> => {
+    if (!o.force && deps.current.isBusy()) return false;
+    const item = deps.current.current(); if (!item) return false;
+    return saveAsItem(item);
+  }, [saveAsItem]);
+
+  /** Save: straight to this item's earlier target (asking when another app changed it), else Save As. */
+  const save = useCallback(async (o: SaveOpts = {}): Promise<boolean> => {
+    if (!o.force && deps.current.isBusy()) return false;
+    const item = deps.current.current(); if (!item) return false;
+    const t = targets.current.get(item.key);
+    if (!t) return saveAsItem(item);
+    try {
+      const now = await deps.current.backend.fileStat(t.path);
+      if (overwriteDecision(t, now) === 'write') return await write(item, t.path, t.options);
+      const name = t.path.slice(Math.max(t.path.lastIndexOf('/'), t.path.lastIndexOf('\\')) + 1);
+      const r = await deps.current.dialogs.confirm({
+        title: `“${name}” was changed by another application. Replace it?`,
+        buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'saveAs', label: 'Save As…' }, { id: 'replace', label: 'Replace', kind: 'danger' }], cancelId: 'cancel',
+      });
+      if (r === 'replace') return await write(item, t.path, t.options);
+      if (r === 'saveAs') return await saveAsItem(item);
+      return false;
+    } catch (e) { deps.current.fail(e); return false; }
+  }, [saveAsItem, write]);
+
+  /** True for a path we wrote a moment ago (its own fs-change is not an external change). */
+  const recentlyWritten = useCallback((path: string) => {
+    for (const [p, t] of wrote.current) if (Date.now() - t < SELF_WRITE_MS && samePath(p, path, true)) return true;
+    return false;
+  }, []);
+  const forget = useCallback((key?: string) => { if (key) targets.current.delete(key); else targets.current.clear(); }, []);
+
+  return { save, saveAs, recentlyWritten, forget };
+}

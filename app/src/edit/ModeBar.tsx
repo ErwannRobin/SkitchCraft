@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import type { Margins, Dims, ExtendPreset } from './geometry';
+import type { Adjustments, AngleFill } from '../lib/types';
+import { ADJUSTMENT_KEYS } from './adjust';
 import { extendedSize } from './geometry';
 import './edit.css';
 
@@ -62,6 +65,63 @@ export function RedEyeBar({ count, canRemove, onRemove, ...common }: Common & { 
       <strong>Fix red eyes</strong>
       <span className="edit-note">{count === 0 ? 'Drag a circle over each red eye' : `${count} circle${count === 1 ? '' : 's'}`}</span>
       <button type="button" onClick={onRemove} disabled={!canRemove} title="Remove selected (Delete)">Remove selected</button>
+      <Actions {...common} />
+    </div>
+  );
+}
+
+export const ANGLE_LIMIT = 45;
+
+/** Numeric angle input; keeps the typed text while focused so partial input such as "-" survives. */
+function AngleField({ angle, onAngle }: { angle: number; onAngle(v: number): void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <label className="edit-field">
+      <input className="edit-angle" type="text" inputMode="decimal" value={draft ?? String(angle)} aria-label="Angle (numeric)"
+        onChange={(e) => { const t = e.currentTarget.value; setDraft(t); const v = Number(t); if (t.trim() !== '' && Number.isFinite(v)) onAngle(v); }}
+        onBlur={() => setDraft(null)} />°
+    </label>
+  );
+}
+
+export function RotateAngleBar({ angle, fill, size, onAngle, onFill, onReset, ...common }: Common & {
+  angle: number; fill: AngleFill; size: Dims; onAngle(v: number): void; onFill(f: AngleFill): void; onReset(): void;
+}) {
+  return (
+    <div className="edit-bar" role="toolbar" aria-label="Rotate by angle">
+      <strong>Rotate by angle</strong>
+      <input type="range" min={-ANGLE_LIMIT} max={ANGLE_LIMIT} step={0.1} value={angle} aria-label="Angle in degrees"
+        onChange={(e) => onAngle(e.currentTarget.valueAsNumber)} onDoubleClick={() => onAngle(0)} />
+      <AngleField angle={angle} onAngle={onAngle} />
+      <span className="edit-group" role="group" aria-label="Fill">
+        <button type="button" aria-pressed={fill === 'crop'} onClick={() => onFill('crop')} title="Crop to the image content">Crop</button>
+        <button type="button" aria-pressed={fill === 'expand'} onClick={() => onFill('expand')} title="Grow the canvas; corners are transparent">Expand</button>
+      </span>
+      <span className="edit-note">{size.width} × {size.height} px</span>
+      <button type="button" onClick={onReset} disabled={angle === 0}>Reset</button>
+      <Actions {...common} />
+    </div>
+  );
+}
+
+const ADJUST_LABELS: Record<keyof Adjustments, string> = {
+  exposure: 'Exposure', temperature: 'Temperature', brightness: 'Brightness', contrast: 'Contrast', saturation: 'Saturation',
+};
+
+export function AdjustBar({ values, onChange, onResetAll, ...common }: Common & {
+  values: Adjustments; onChange(key: keyof Adjustments, v: number): void; onResetAll(): void;
+}) {
+  return (
+    <div className="edit-bar" role="toolbar" aria-label="Adjust colours">
+      <strong>Adjust colours</strong>
+      {ADJUSTMENT_KEYS.map((k) => (
+        <label key={k} className="edit-adjust-row">
+          <span>{ADJUST_LABELS[k]}<output>{values[k]}</output></span>
+          <input type="range" min={-100} max={100} step={1} value={values[k]} aria-label={ADJUST_LABELS[k]}
+            onChange={(e) => onChange(k, e.currentTarget.valueAsNumber)} onDoubleClick={() => onChange(k, 0)} title="Double-click to reset" />
+        </label>
+      ))}
+      <button type="button" onClick={onResetAll} disabled={common.applyDisabled !== null}>Reset all</button>
       <Actions {...common} />
     </div>
   );

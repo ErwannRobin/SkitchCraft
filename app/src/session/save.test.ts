@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildExportOptions, dropsAlpha, formatFromPath, normalizeExportPrefs, outputSize, overwriteDecision, reconcilePath, samePath, suggestName, usesQuality,
+} from './save';
+
+describe('export options', () => {
+  it('normalises preferences', () => {
+    expect(normalizeExportPrefs(null, null, null)).toEqual({ format: 'png', quality: 90, lossless: false });
+    expect(normalizeExportPrefs('webp', 250, true)).toEqual({ format: 'webp', quality: 100, lossless: true });
+    expect(normalizeExportPrefs('gif', 0, 'yes')).toEqual({ format: 'png', quality: 1, lossless: false });
+  });
+  it('sends quality only where it applies and lossless for webp only', () => {
+    expect(buildExportOptions({ format: 'png', quality: 80, lossless: true })).toEqual({ format: 'png' });
+    expect(buildExportOptions({ format: 'jpeg', quality: 80, lossless: true })).toEqual({ format: 'jpeg', quality: 80 });
+    expect(buildExportOptions({ format: 'webp', quality: 70, lossless: false })).toEqual({ format: 'webp', quality: 70, lossless: false });
+    expect(buildExportOptions({ format: 'webp', quality: 70, lossless: true })).toEqual({ format: 'webp', lossless: true });
+    expect(buildExportOptions({ format: 'tiff', quality: 70, lossless: false })).toEqual({ format: 'tiff' });
+  });
+  it('knows which formats use quality or drop alpha', () => {
+    expect(usesQuality({ format: 'jpeg' })).toBe(true);
+    expect(usesQuality({ format: 'webp', lossless: true })).toBe(false);
+    expect(usesQuality({ format: 'png' })).toBe(false);
+    expect(dropsAlpha('jpeg') && dropsAlpha('bmp') && !dropsAlpha('png') && !dropsAlpha('webp')).toBe(true);
+  });
+});
+
+describe('paths', () => {
+  it('reads the format from the extension', () => {
+    expect(formatFromPath('/a/b.JPG')).toBe('jpeg');
+    expect(formatFromPath('C:\\x\\y.tif')).toBe('tiff');
+    expect(formatFromPath('/a.b/noext')).toBeNull();
+    expect(formatFromPath('/a/b.gif')).toBeNull();
+  });
+  it('reconciles the dialog result with the sheet options', () => {
+    const png = { format: 'png' as const };
+    expect(reconcilePath('/o/a.png', png)).toEqual({ path: '/o/a.png', options: png });
+    expect(reconcilePath('/o/a', png)).toEqual({ path: '/o/a.png', options: png });
+    expect(reconcilePath('/o/a.gif', { format: 'jpeg', quality: 70 }).path).toBe('/o/a.gif.jpg');
+    expect(reconcilePath('/o/a.webp', { format: 'png' })).toEqual({ path: '/o/a.webp', options: { format: 'webp', quality: 90, lossless: false } });
+    expect(reconcilePath('/o/a.jpeg', { format: 'webp', quality: 60, lossless: false }).options).toEqual({ format: 'jpeg', quality: 60 });
+  });
+  it('suggests a name next to the source', () => {
+    expect(suggestName('IMG_1.jpg', 'png')).toBe('IMG_1-annotated.png');
+    expect(suggestName('Screenshot 2026-01-02 at 10.00.00', 'jpeg')).toBe('Screenshot 2026-01-02 at 10.00.00-annotated.jpg');
+  });
+  it('compares paths', () => {
+    expect(samePath('/a/b.png', '/a/b.png', false)).toBe(true);
+    expect(samePath('/a/B.png', '/a/b.png', false)).toBe(false);
+    expect(samePath('/a/B.png', '/a/b.png', true)).toBe(true);
+    expect(samePath('C:\\a\\b.png', 'C:/a/b.png', true)).toBe(true);
+  });
+});
+
+describe('outputSize', () => {
+  it('applies the crop', () => {
+    expect(outputSize({ width: 100, height: 50 }, null)).toEqual({ width: 100, height: 50 });
+    expect(outputSize({ width: 100, height: 50 }, { x: 1, y: 1, width: 20.4, height: 9.6 })).toEqual({ width: 20, height: 10 });
+  });
+});
+
+describe('overwriteDecision', () => {
+  const t = { size: 100, modifiedMs: 5000 };
+  it('writes when the file is as we left it', () => expect(overwriteDecision(t, { exists: true, size: 100, modifiedMs: 5000 })).toBe('write'));
+  it('asks when size or mtime changed', () => {
+    expect(overwriteDecision(t, { exists: true, size: 101, modifiedMs: 5000 })).toBe('confirm');
+    expect(overwriteDecision(t, { exists: true, size: 100, modifiedMs: 5001 })).toBe('confirm');
+  });
+  it('recreates a deleted file', () => expect(overwriteDecision(t, { exists: false, size: 0, modifiedMs: null })).toBe('write'));
+  it('ignores an unknown mtime but still checks the size', () => {
+    expect(overwriteDecision({ size: 100, modifiedMs: null }, { exists: true, size: 100, modifiedMs: 1 })).toBe('write');
+    expect(overwriteDecision({ size: 100, modifiedMs: 5 }, { exists: true, size: 100, modifiedMs: null })).toBe('write');
+  });
+});

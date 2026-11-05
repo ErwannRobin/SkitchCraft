@@ -1,0 +1,214 @@
+//! Screen capture and clipboard image input.
+//!
+//! Contract: `docs/p0-completion.md`, section "vw-capture". Independent of Tauri: the app crate hides and
+//! shows its windows around [`capture`] and turns the returned pixels into a document.
+//!
+//! - macOS: `/usr/sbin/screencapture` (the system's own region/window picker), Screen Recording
+//!   permission through CoreGraphics (`CGPreflightScreenCaptureAccess` / `CGRequestScreenCaptureAccess`).
+//! - Windows: GDI capture of the monitor under the cursor (`Screen`); the system Snipping overlay
+//!   (`ms-screenclip:`) plus the clipboard for `Window` and `Region`.
+//! - Elsewhere: [`CaptureError::Unavailable`].
+
+use std::sync::atomic::AtomicBool;
+
+mod clipboard;
+#[cfg(target_os = "macos")]
+mod macos;
+mod util;
+#[cfg(windows)]
+mod windows;
+
+pub use image::RgbaImage;
+use serde::{Deserialize, Serialize};
+
+/// What to capture. JSON: `"screen" | "window" | "region"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CaptureMode {
+    /// The whole display under the mouse pointer.
+    Screen,
+    /// One window, picked by the user.
+    Window,
+    /// A rectangle, dragged by the user.
+    Region,
+}
+
+/// Screen-recording permission. JSON: `"granted" | "denied" | "notNeeded"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Permission {
+    /// Capture will see other apps' windows.
+    Granted,
+    /// Not granted (or not asked yet: macOS cannot tell the two apart).
+    Denied,
+    /// The platform has no such permission.
+    NotNeeded,
+}
+
+/// What this machine supports.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Capabilities {
+    /// `"macos" | "windows" | "other"`.
+    pub platform: &'static str,
+    /// Supported modes (empty = capture unavailable).
+    pub modes: Vec<CaptureMode>,
+    /// True when `Window`/`Region` use the operating system's own picker UI.
+    pub system_picker: bool,
+    /// Human-readable caveats shown in Settings.
+    pub notes: Vec<String>,
+}
+
+/// Capture failures.
+#[derive(Debug, thiserror::Error)]
+pub enum CaptureError {
+    /// macOS Screen Recording permission is missing.
+    #[error("screen recording permission is not granted")]
+    PermissionDenied,
+    /// Not supported here (OS too old, Linux, missing system tool).
+    #[error("capture unavailable: {0}")]
+    Unavailable(String),
+    /// The cancel flag was raised.
+    #[error("cancelled")]
+    Cancelled,
+    /// Anything else (tool failed, unreadable output, OS error).
+    #[error("capture failed: {0}")]
+    Failed(String),
+}
+
+/// Capabilities of this machine.
+pub fn capabilities() -> Capabilities {
+    #[cfg(target_os = "macos")]
+    {
+        Capabilities {
+            platform: "macos",
+            modes: vec![
+                CaptureMode::Screen,
+                CaptureMode::Window,
+                CaptureMode::Region,
+            ],
+            system_picker: true,
+            notes: vec![
+                "Window and region capture use the macOS picker.".into(),
+                "Screen Recording permission is required to see other apps' windows.".into(),
+            ],
+        }
+    }
+    #[cfg(windows)]
+    {
+        Capabilities {
+            platform: "windows",
+            modes: vec![CaptureMode::Screen, CaptureMode::Window, CaptureMode::Region],
+            system_picker: true,
+            notes: vec![
+                "Window and region capture open the Windows snipping overlay, which offers its own modes."
+                    .into(),
+                "Those captures pass through the clipboard and replace its content.".into(),
+            ],
+        }
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        Capabilities {
+            platform: "other",
+            modes: Vec::new(),
+            system_picker: false,
+            notes: vec!["Screen capture is not available on this platform.".into()],
+        }
+    }
+}
+
+/// Current permission state (never prompts).
+pub fn permission() -> Permission {
+    #[cfg(target_os = "macos")]
+    {
+        macos::permission()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Permission::NotNeeded
+    }
+}
+
+/// Asks the OS for permission (macOS shows its prompt once per app), then returns the current state.
+pub fn request_permission() -> Permission {
+    #[cfg(target_os = "macos")]
+    {
+        macos::request_permission()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Permission::NotNeeded
+    }
+}
+
+/// Opens the OS settings page where the permission is granted (macOS: Privacy & Security → Screen Recording).
+pub fn open_permission_settings() -> Result<(), CaptureError> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::open_permission_settings()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Err(CaptureError::Unavailable(
+            "this platform has no screen recording permission".into(),
+        ))
+    }
+}
+
+/// Captures pixels. `Ok(None)` means the user dismissed the picker. Blocks until done; polls `cancel`.
+pub fn capture(mode: CaptureMode, cancel: &AtomicBool) -> Result<Option<RgbaImage>, CaptureError> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::capture(mode, cancel)
+    }
+    #[cfg(windows)]
+    {
+        windows::capture(mode, cancel)
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        let _ = (mode, cancel);
+        Err(CaptureError::Unavailable(
+            "screen capture is not available on this platform".into(),
+        ))
+    }
+}
+
+/// The image on the clipboard, if any (`Ok(None)` when the clipboard holds no image).
+pub fn clipboard_image() -> Result<Option<RgbaImage>, CaptureError> {
+    clipboard::image()
+}
+
+/// Local time as `YYYY-MM-DD at HH.MM.SS`, for naming captured documents.
+pub fn local_timestamp() -> String {
+    chrono::Local::now()
+        .format("%Y-%m-%d at %H.%M.%S")
+        .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn timestamp_shape() {
+        let t = local_timestamp();
+        assert_eq!(t.len(), "2026-01-02 at 03.04.05".len());
+        assert_eq!(&t[10..14], " at ");
+    }
+
+    #[test]
+    fn json_names() {
+        assert_eq!(
+            serde_json::to_string(&CaptureMode::Region).unwrap(),
+            "\"region\""
+        );
+    }
+
+    #[test]
+    fn capabilities_match_platform() {
+        let c = capabilities();
+        assert_eq!(c.modes.is_empty(), c.platform == "other");
+    }
+}

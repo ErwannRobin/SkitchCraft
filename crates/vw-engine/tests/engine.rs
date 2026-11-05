@@ -367,3 +367,155 @@ fn thumbnail_alpha_edge_has_no_dark_fringe() {
         }
     }
 }
+
+/// A 4x2 raster: left half opaque red, right half fully transparent green.
+fn alpha_raster() -> Raster {
+    let mut pixels = Vec::new();
+    for _ in 0..2 {
+        for x in 0..4 {
+            pixels.extend_from_slice(if x < 2 {
+                &[255, 0, 0, 255]
+            } else {
+                &[0, 255, 0, 0]
+            });
+        }
+    }
+    Raster {
+        width: 4,
+        height: 2,
+        pixels,
+    }
+}
+
+fn decode_back(bytes: &[u8]) -> (Raster, SourceInfo) {
+    let (r, info, _) = decode_bytes(bytes, &DecodeOptions::default()).unwrap();
+    (r, info)
+}
+
+#[test]
+fn export_webp_lossless_is_exact_and_keeps_alpha() {
+    let raster = Raster {
+        width: 20,
+        height: 10,
+        pixels: gradient(20, 10),
+    };
+    let bytes = encode(&raster, ExportFormat::Webp { quality: None }).unwrap();
+    let (back, info) = decode_back(&bytes);
+    assert_eq!(info.format, "webp");
+    assert_eq!(back.pixels, raster.pixels);
+    let (back, _) =
+        decode_back(&encode(&alpha_raster(), ExportFormat::Webp { quality: None }).unwrap());
+    assert_eq!(back.pixels[3], 255);
+    assert_eq!(back.pixels[4 * 3 + 3], 0);
+}
+
+#[test]
+fn export_webp_lossy_decodes_and_quality_changes_size() {
+    let raster = Raster {
+        width: 64,
+        height: 64,
+        pixels: gradient(64, 64),
+    };
+    let low = encode(&raster, ExportFormat::Webp { quality: Some(10) }).unwrap();
+    let high = encode(&raster, ExportFormat::Webp { quality: Some(95) }).unwrap();
+    assert!(low.len() < high.len());
+    let (back, info) = decode_back(&high);
+    assert_eq!(info.format, "webp");
+    assert_eq!((back.width, back.height), (64, 64));
+    let diff: u64 = back
+        .pixels
+        .iter()
+        .zip(&raster.pixels)
+        .map(|(a, b)| u64::from(a.abs_diff(*b)))
+        .sum();
+    assert!(diff / (64 * 64 * 4) < 6, "mean error too high");
+    // Lossy keeps alpha.
+    let (back, _) =
+        decode_back(&encode(&alpha_raster(), ExportFormat::Webp { quality: Some(90) }).unwrap());
+    assert_eq!(back.pixels[3], 255);
+    assert_eq!(back.pixels[4 * 3 + 3], 0);
+}
+
+#[test]
+fn export_tiff_exact_with_alpha_and_bmp_flattens_on_white() {
+    let raster = alpha_raster();
+    let tiff = encode(&raster, ExportFormat::Tiff).unwrap();
+    let (back, info) = decode_back(&tiff);
+    assert_eq!(info.format, "tiff");
+    assert_eq!(back.pixels[..4], [255, 0, 0, 255]);
+    assert_eq!(back.pixels[4 * 3 + 3], 0);
+    let bmp = encode(&raster, ExportFormat::Bmp).unwrap();
+    let (back, info) = decode_back(&bmp);
+    assert_eq!(info.format, "bmp");
+    assert_eq!(back.pixels[..4], [255, 0, 0, 255]);
+    assert_eq!(back.pixels[4 * 3..4 * 3 + 4], [255, 255, 255, 255]);
+    // JPEG also flattens onto white.
+    let jpg = encode(&raster, ExportFormat::Jpeg { quality: 95 }).unwrap();
+    let (back, _) = decode_back(&jpg);
+    assert!(back.pixels[4 * 3] > 240 && back.pixels[4 * 3 + 1] > 240);
+}
+
+#[test]
+fn export_format_for_new_extensions() {
+    let f = |n: &str| export_format_for_path(Path::new(n));
+    assert_eq!(f("a.webp"), Some(ExportFormat::Webp { quality: Some(90) }));
+    assert_eq!(f("a.TIF"), Some(ExportFormat::Tiff));
+    assert_eq!(f("a.tiff"), Some(ExportFormat::Tiff));
+    assert_eq!(f("a.bmp"), Some(ExportFormat::Bmp));
+}
+
+#[test]
+fn svg_opens_through_the_store_and_thumbnails() {
+    let dir = tmp();
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50">
+        <rect width="50" height="50" fill="#00ff00"/></svg>"##;
+    let path = dir.path().join("pic.svg");
+    std::fs::write(&path, svg).unwrap();
+    let store = ImageStore::new(u64::MAX, DecodeOptions::default());
+    let (img, _) = store.open(&path).unwrap();
+    let s = img.summary(false);
+    assert_eq!(s.format, "svg");
+    assert!(s.has_alpha);
+    // 100 px long side -> scale 20.48.
+    assert_eq!((s.width, s.height), (2048, 1024));
+    let t = thumbnail(&path, 200).unwrap();
+    assert_eq!((t.width, t.height), (200, 100));
+    assert_eq!(t.mime, "image/png");
+    // SVGZ.
+    use std::io::Write;
+    let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    enc.write_all(svg.as_bytes()).unwrap();
+    let zpath = dir.path().join("pic.svgz");
+    std::fs::write(&zpath, enc.finish().unwrap()).unwrap();
+    let (raster, info, _) = decode_file(&zpath, &DecodeOptions::default()).unwrap();
+    assert_eq!(info.format, "svg");
+    assert_eq!((raster.width, raster.height), (2048, 1024));
+}
+
+#[test]
+fn webp_rejects_sides_over_16383() {
+    for (w, h) in [(16384u32, 1u32), (1, 16384)] {
+        let raster = Raster {
+            width: w,
+            height: h,
+            pixels: vec![200; (w * h * 4) as usize],
+        };
+        for q in [None, Some(80)] {
+            let err = encode(&raster, ExportFormat::Webp { quality: q }).unwrap_err();
+            assert!(err.to_string().contains("16383"), "{err}");
+        }
+    }
+    let ok = Raster {
+        width: 16383,
+        height: 1,
+        pixels: vec![200; 16383 * 4],
+    };
+    let bytes = encode(&ok, ExportFormat::Webp { quality: None }).unwrap();
+    assert_eq!(
+        decode_bytes(&bytes, &DecodeOptions::default())
+            .unwrap()
+            .0
+            .width,
+        16383
+    );
+}

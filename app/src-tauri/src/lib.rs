@@ -1,10 +1,16 @@
 //! Visual Workspace Phase 0 prototype: Tauri shell wiring vw-engine, vw-annotate, vw-folder.
 
+mod capture;
 mod commands;
 mod error;
+mod files;
+mod menu;
 mod protocol;
 mod selftest;
+mod session;
+mod shortcuts;
 mod state;
+mod windows;
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -58,9 +64,15 @@ pub fn run() {
     let proto_state = state.clone();
     let pool = Arc::new(ThumbPool::new());
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Must be the first plugin (tauri-plugin-single-instance docs).
+    #[cfg(desktop)]
+    let builder = builder.plugin(windows::single_instance_plugin());
+    builder
         .plugin(tauri_plugin_dialog::init())
         .manage(state.clone())
+        .manage(windows::WindowsState::default())
+        .on_window_event(windows::on_window_event)
         .register_asynchronous_uri_scheme_protocol("vw", move |_ctx, request, responder| {
             let path = request.uri().path().to_owned();
             let st = proto_state.clone();
@@ -90,6 +102,13 @@ pub fn run() {
             std::thread::spawn(move || {
                 st.fonts();
             });
+            // Module setup hooks (docs/p0-completion.md). Session first: others read preferences.
+            session::setup(app)?;
+            menu::setup(app)?;
+            shortcuts::setup(app)?;
+            capture::setup(app)?;
+            files::setup(app)?;
+            windows::setup(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -104,13 +123,40 @@ pub fn run() {
             commands::detect_document,
             commands::edit_capabilities,
             commands::cancel_edit,
-            commands::take_initial_paths,
+            capture::capture_capabilities,
+            capture::capture_permission,
+            capture::request_capture_permission,
+            capture::open_capture_settings,
+            capture::capture_screen,
+            capture::cancel_capture,
+            capture::paste_image,
+            shortcuts::capture_shortcuts,
+            shortcuts::set_capture_shortcuts,
+            session::recent_list,
+            session::recent_add,
+            session::recent_clear,
+            session::pref_get,
+            session::pref_set,
+            session::recovery_begin,
+            session::recovery_save,
+            session::recovery_list,
+            session::recovery_restore,
+            session::recovery_discard,
+            files::list_paths,
+            files::file_stat,
+            files::watch_paths,
+            windows::take_initial_paths,
+            windows::ui_ready,
+            windows::new_window,
+            windows::set_window_dirty,
+            windows::confirm_quit,
             selftest::selftest_enabled,
             selftest::selftest_report,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Visual Workspace")
-        .run(move |_, event| {
+        .run(move |app, event| {
+            windows::on_run_event(app, &event);
             // `process::exit` skips destructors: delete derived (edited) temp files here.
             if let tauri::RunEvent::Exit = event {
                 exit_state.store.remove_derived_files();

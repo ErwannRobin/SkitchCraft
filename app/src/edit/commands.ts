@@ -2,7 +2,7 @@ import type { EditCapabilities } from '../lib/types';
 
 export type ImageCommand =
   | 'removeBackground' | 'upscale2' | 'upscale4' | 'replace' | 'crop' | 'extend' | 'straighten' | 'redEye'
-  | 'rotateLeft' | 'rotateRight' | 'flipHorizontal' | 'flipVertical';
+  | 'rotateLeft' | 'rotateRight' | 'flipHorizontal' | 'flipVertical' | 'rotateAngle' | 'resize' | 'adjust';
 
 export const IMAGE_COMMANDS: { id: ImageCommand; label: string; shortcut?: string; keywords: string[] }[] = [
   { id: 'removeBackground', label: 'Remove background', keywords: ['cutout', 'transparent', 'subject', 'matte'] },
@@ -17,6 +17,9 @@ export const IMAGE_COMMANDS: { id: ImageCommand; label: string; shortcut?: strin
   { id: 'rotateRight', label: 'Rotate image right', shortcut: '⌘R', keywords: ['turn', 'clockwise', '90'] },
   { id: 'flipHorizontal', label: 'Flip horizontal', keywords: ['mirror'] },
   { id: 'flipVertical', label: 'Flip vertical', keywords: ['mirror'] },
+  { id: 'rotateAngle', label: 'Rotate by angle…', keywords: ['straighten', 'level', 'tilt', 'horizon'] },
+  { id: 'resize', label: 'Resize…', keywords: ['scale', 'dimensions', 'width', 'height', 'shrink', 'enlarge', 'pixels'] },
+  { id: 'adjust', label: 'Adjust colours…', keywords: ['brightness', 'contrast', 'saturation', 'exposure', 'temperature'] },
 ];
 
 export interface EnableState {

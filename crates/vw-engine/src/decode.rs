@@ -1,4 +1,5 @@
 use crate::error::EngineError;
+use crate::svg;
 use image::metadata::Orientation;
 use image::{DynamicImage, ExtendedColorType, ImageDecoder, ImageFormat, ImageReader};
 use lcms2::{Intent, PixelFormat, Profile, Transform};
@@ -39,7 +40,7 @@ pub struct Raster {
 /// Facts about the source file.
 #[derive(Debug, Clone)]
 pub struct SourceInfo {
-    /// "jpeg" | "png" | "webp" | "gif" | "bmp" | "tiff".
+    /// "jpeg" | "png" | "webp" | "gif" | "bmp" | "tiff" | "svg".
     pub format: String,
     /// File size in bytes.
     pub file_size: u64,
@@ -71,14 +72,41 @@ type Decoded = (Raster, SourceInfo, DecodeTimings);
 /// Decode an image file to an oriented, sRGB RGBA8 raster.
 pub fn decode_file(path: &Path, opts: &DecodeOptions) -> Result<Decoded, EngineError> {
     let file_size = std::fs::metadata(path)?.len();
+    if svg::is_svg_path(path) {
+        return decode_svg(&svg::read_file(path)?, file_size, opts);
+    }
     let reader = ImageReader::open(path)?.with_guessed_format()?;
     decode_reader(reader, file_size, opts)
 }
 
 /// Decode an in-memory encoded image.
 pub fn decode_bytes(bytes: &[u8], opts: &DecodeOptions) -> Result<Decoded, EngineError> {
+    if svg::looks_like_svg(bytes) {
+        return decode_svg(bytes, bytes.len() as u64, opts);
+    }
     let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
     decode_reader(reader, bytes.len() as u64, opts)
+}
+
+fn decode_svg(bytes: &[u8], file_size: u64, opts: &DecodeOptions) -> Result<Decoded, EngineError> {
+    let t = Instant::now();
+    let raster = svg::render(bytes, opts)?;
+    Ok((
+        raster,
+        SourceInfo {
+            format: "svg".to_string(),
+            file_size,
+            exif_orientation: 1,
+            icc_profile: None,
+            color_converted: false,
+            source_bit_depth: 8,
+            has_alpha: true,
+        },
+        DecodeTimings {
+            decode_ms: ms(t),
+            ..DecodeTimings::default()
+        },
+    ))
 }
 
 fn format_name(f: ImageFormat) -> Option<&'static str> {

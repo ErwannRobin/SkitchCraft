@@ -1,0 +1,376 @@
+//! Windows, launch paths, file-open events, single instance and the quit flow. Owner: platform agent.
+//! Contract: `docs/p0-completion.md`, section "Commands: files and windows".
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+
+use serde_json::json;
+use tauri::{
+    AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window,
+    WindowEvent,
+};
+
+use crate::error::CmdError;
+
+/// Per-window bookkeeping, managed in `lib.rs` before any window exists.
+#[derive(Default)]
+pub struct WindowsState {
+    /// Paths waiting for a window to ask for them, by window label.
+    initial: Mutex<HashMap<String, Vec<String>>>,
+    /// Unsaved item count by window label.
+    dirty: Mutex<HashMap<String, u32>>,
+    /// Label of the window that was focused most recently.
+    last_focused: Mutex<Option<String>>,
+    /// Labels of windows that listen for `open-paths` (they called `ui_ready`).
+    ready: Mutex<HashSet<String>>,
+    /// Set once any window has called `ui_ready`; before that the app is still starting.
+    started: AtomicBool,
+    /// Set by `confirm_quit`: the user agreed to discard unsaved changes.
+    quit_confirmed: AtomicBool,
+    /// Last number used in a `w<N>` label.
+    counter: AtomicU32,
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl WindowsState {
+    fn queue(&self, label: &str, paths: Vec<String>) {
+        if !paths.is_empty() {
+            lock(&self.initial)
+                .entry(label.to_owned())
+                .or_default()
+                .extend(paths);
+        }
+    }
+
+    /// Decides how `open-paths` reaches `label`: true = emit now, false = queued until `ui_ready`.
+    fn route_open(&self, label: &str, paths: &mut Vec<String>) -> bool {
+        let ready = lock(&self.ready);
+        if ready.contains(label) {
+            return true;
+        }
+        self.queue(label, std::mem::take(paths));
+        false
+    }
+
+    /// Marks `label` as listening and returns its queued paths.
+    fn mark_ready(&self, label: &str) -> Vec<String> {
+        let mut ready = lock(&self.ready);
+        ready.insert(label.to_owned());
+        self.started.store(true, Ordering::SeqCst);
+        self.take(label)
+    }
+
+    fn take(&self, label: &str) -> Vec<String> {
+        lock(&self.initial).remove(label).unwrap_or_default()
+    }
+
+    fn set_dirty(&self, label: &str, count: u32) {
+        let mut map = lock(&self.dirty);
+        if count == 0 {
+            map.remove(label);
+        } else {
+            map.insert(label.to_owned(), count);
+        }
+    }
+
+    fn total_dirty(&self) -> u32 {
+        lock(&self.dirty).values().sum()
+    }
+
+    fn forget(&self, label: &str) {
+        lock(&self.initial).remove(label);
+        lock(&self.dirty).remove(label);
+        lock(&self.ready).remove(label);
+        let mut last = lock(&self.last_focused);
+        if last.as_deref() == Some(label) {
+            *last = None;
+        }
+    }
+}
+
+/// Called once from `lib.rs` setup: hands the command-line paths over to the `main` window.
+pub fn setup(app: &mut tauri::App) -> tauri::Result<()> {
+    let state = app.state::<WindowsState>();
+    let launch = std::mem::take(&mut *lock(
+        &app.state::<std::sync::Arc<crate::state::AppState>>()
+            .initial_paths,
+    ));
+    state.queue("main", launch);
+    Ok(())
+}
+
+/// Brings `w` to the front.
+fn reveal(w: &WebviewWindow) {
+    let _ = w.unminimize();
+    let _ = w.show();
+    let _ = w.set_focus();
+}
+
+/// Delivers `open-paths` to the focused window (else last focused, else `main`). A window that has
+/// not called `ui_ready` yet gets the paths queued instead. With no window at all they are queued
+/// for `main` while the app starts, and open a new window afterwards.
+fn open_paths_in_focused(app: &AppHandle, mut paths: Vec<String>) {
+    let Some(state) = app.try_state::<WindowsState>() else {
+        return;
+    };
+    match focused_window(app) {
+        Some(w) => {
+            if state.route_open(w.label(), &mut paths) {
+                let _ = app.emit_to(w.label(), "open-paths", json!({ "paths": paths }));
+            }
+            reveal(&w);
+        }
+        None if state.started.load(Ordering::SeqCst) => {
+            let _ = open_window(app, paths);
+        }
+        None => state.queue("main", paths),
+    }
+}
+
+/// argv with relative paths made absolute against the second launch's working directory.
+#[cfg(desktop)]
+fn resolve_args(argv: Vec<String>, cwd: &str) -> Vec<std::ffi::OsString> {
+    argv.into_iter()
+        .enumerate()
+        .map(|(i, a)| {
+            let p = std::path::Path::new(&a);
+            if i > 0 && p.is_relative() {
+                std::path::Path::new(cwd).join(p).into_os_string()
+            } else {
+                a.into()
+            }
+        })
+        .collect()
+}
+
+/// Single-instance plugin (registered first in `lib.rs`): forwards a second launch's paths as `open-paths`.
+#[cfg(desktop)]
+pub fn single_instance_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri_plugin_single_instance::init(|app, argv, cwd| {
+        let paths = crate::initial_paths_from_args(resolve_args(argv, &cwd));
+        if paths.is_empty() {
+            if let Some(w) = focused_window(app) {
+                reveal(&w);
+            }
+        } else {
+            open_paths_in_focused(app, paths);
+        }
+    })
+}
+
+/// The window that should receive app-level events (`open-paths`, `menu-command`, `capture-shortcut`):
+/// the focused workspace window, else the last focused one, else `main`. Shared helper for other modules.
+pub fn focused_window(app: &AppHandle) -> Option<WebviewWindow> {
+    let windows = app.webview_windows();
+    let last = app
+        .try_state::<WindowsState>()
+        .and_then(|s| lock(&s.last_focused).clone());
+    windows
+        .values()
+        .find(|w| w.is_focused().unwrap_or(false))
+        .cloned()
+        .or_else(|| last.and_then(|l| windows.get(&l).cloned()))
+        .or_else(|| windows.get("main").cloned())
+        .or_else(|| windows.values().next().cloned())
+}
+
+/// Window events (`Builder::on_window_event` in `lib.rs`): focus tracking and cleanup.
+pub fn on_window_event(window: &Window, event: &WindowEvent) {
+    let Some(state) = window.try_state::<WindowsState>() else {
+        return;
+    };
+    match event {
+        WindowEvent::Focused(true) => {
+            *lock(&state.last_focused) = Some(window.label().to_owned());
+        }
+        WindowEvent::Destroyed => {
+            state.forget(window.label());
+            crate::files::drop_window(window.app_handle(), window.label());
+        }
+        _ => {}
+    }
+}
+
+/// `file://` URLs as existing local paths.
+#[cfg(target_os = "macos")]
+fn paths_from_urls(urls: &[tauri::Url]) -> Vec<String> {
+    urls.iter()
+        .filter(|u| u.scheme() == "file")
+        .filter_map(|u| u.to_file_path().ok())
+        .filter(|p| p.exists())
+        .filter_map(|p| p.into_os_string().into_string().ok())
+        .collect()
+}
+
+/// Run-loop events (`Opened` file URLs on macOS, `ExitRequested`), called from `lib.rs`.
+pub fn on_run_event(app: &AppHandle, event: &RunEvent) {
+    let Some(state) = app.try_state::<WindowsState>() else {
+        return;
+    };
+    match event {
+        #[cfg(target_os = "macos")]
+        RunEvent::Opened { urls } => {
+            let paths = paths_from_urls(urls);
+            if paths.is_empty() {
+                return;
+            }
+            open_paths_in_focused(app, paths);
+        }
+        RunEvent::ExitRequested { api, .. } => {
+            let unsaved = state.total_dirty();
+            if unsaved > 0 && !state.quit_confirmed.load(Ordering::SeqCst) {
+                api.prevent_exit();
+                if let Some(w) = focused_window(app) {
+                    let _ = app.emit_to(w.label(), "quit-requested", json!({ "unsaved": unsaved }));
+                    reveal(&w);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Paths queued for the calling window (command line, `new_window`, early `Opened` events), then cleared.
+#[tauri::command]
+pub fn take_initial_paths(
+    window: WebviewWindow,
+    state: tauri::State<'_, WindowsState>,
+) -> Vec<String> {
+    state.take(window.label())
+}
+
+/// The calling window now listens for `open-paths`; returns (and clears) the paths queued for it.
+#[tauri::command]
+pub fn ui_ready(window: WebviewWindow, state: tauri::State<'_, WindowsState>) -> Vec<String> {
+    state.mark_ready(window.label())
+}
+
+/// Builds a workspace window `w<N>` that will open `paths`; returns its label.
+fn open_window(app: &AppHandle, paths: Vec<String>) -> Result<String, CmdError> {
+    let state = app.state::<WindowsState>();
+    let label = loop {
+        let n = state.counter.fetch_add(1, Ordering::SeqCst) + 1;
+        let label = format!("w{n}");
+        if app.get_webview_window(&label).is_none() {
+            break label;
+        }
+    };
+    state.queue(&label, paths);
+    let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::default())
+        .title("Visual Workspace")
+        .inner_size(1280.0, 800.0)
+        .min_inner_size(800.0, 500.0);
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true);
+    match builder.build() {
+        Ok(_) => Ok(label),
+        Err(e) => {
+            state.take(&label);
+            Err(CmdError::new("io", format!("could not open a window: {e}")))
+        }
+    }
+}
+
+/// Opens a new workspace window that will open `paths`; returns its label.
+#[tauri::command]
+pub async fn new_window(app: AppHandle, paths: Vec<String>) -> Result<String, CmdError> {
+    open_window(&app, paths)
+}
+
+/// The calling window's number of items with unsaved changes (drives the quit confirmation).
+#[tauri::command]
+pub fn set_window_dirty(window: WebviewWindow, state: tauri::State<'_, WindowsState>, count: u32) {
+    state.set_dirty(window.label(), count);
+}
+
+/// Quits after the user confirmed discarding unsaved changes.
+#[tauri::command]
+pub async fn confirm_quit(app: AppHandle) -> Result<(), CmdError> {
+    if let Some(state) = app.try_state::<WindowsState>() {
+        state.quit_confirmed.store(true, Ordering::SeqCst);
+    }
+    let a = app.clone();
+    crate::commands::blocking(move || {
+        crate::session::discard_own_recovery(&a);
+        Ok(())
+    })
+    .await?;
+    app.exit(0);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn queued_paths_are_per_label_and_taken_once() {
+        let s = WindowsState::default();
+        s.queue("main", vec!["a".into()]);
+        s.queue("main", vec!["b".into()]);
+        s.queue("w1", vec!["c".into()]);
+        s.queue("w2", Vec::new());
+        assert_eq!(s.take("main"), ["a", "b"]);
+        assert!(s.take("main").is_empty());
+        assert_eq!(s.take("w1"), ["c"]);
+        assert!(s.take("w2").is_empty());
+    }
+
+    #[test]
+    fn dirty_counts_sum_and_clear() {
+        let s = WindowsState::default();
+        s.set_dirty("main", 2);
+        s.set_dirty("w1", 1);
+        assert_eq!(s.total_dirty(), 3);
+        s.set_dirty("w1", 0);
+        assert_eq!(s.total_dirty(), 2);
+        s.forget("main");
+        assert_eq!(s.total_dirty(), 0);
+    }
+
+    #[test]
+    fn forget_clears_last_focused_only_for_that_window() {
+        let s = WindowsState::default();
+        *lock(&s.last_focused) = Some("w1".into());
+        s.forget("main");
+        assert_eq!(lock(&s.last_focused).as_deref(), Some("w1"));
+        s.forget("w1");
+        assert!(lock(&s.last_focused).is_none());
+    }
+
+    #[test]
+    fn open_paths_queue_until_the_window_is_ready() {
+        let s = WindowsState::default();
+        let mut p = vec!["a".to_string()];
+        assert!(!s.route_open("main", &mut p));
+        assert_eq!(s.mark_ready("main"), ["a"]);
+        assert!(s.started.load(Ordering::SeqCst));
+        let mut p = vec!["b".to_string()];
+        assert!(s.route_open("main", &mut p));
+        assert_eq!(p, ["b"]);
+        s.forget("main");
+        let mut p = vec!["c".to_string()];
+        assert!(!s.route_open("main", &mut p));
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn relative_args_resolve_against_cwd() {
+        let got = resolve_args(
+            vec!["app".into(), "a.png".into(), "/abs/b.png".into()],
+            "/work",
+        );
+        assert_eq!(got[0], "app");
+        assert_eq!(
+            got[1],
+            std::path::Path::new("/work").join("a.png").into_os_string()
+        );
+        assert_eq!(got[2], "/abs/b.png");
+    }
+}

@@ -16,7 +16,15 @@ const failure = (code: EditFailure['code'], message: string): EditFailure => ({ 
 function computeDims(op: EditOp, w: number, h: number) {
   switch (op.op) {
     case 'rotate': return op.quarterTurns === 2 ? { width: w, height: h } : { width: h, height: w };
-    case 'flip': case 'redEye': case 'removeBackground': return { width: w, height: h };
+    case 'flip': case 'redEye': case 'removeBackground': case 'adjust': return { width: w, height: h };
+    case 'resize': {
+      if (![op.width, op.height].every((v) => Number.isInteger(v) && v >= 1 && v <= 65_536)) throw failure('invalid', 'Width and height must be whole pixels between 1 and 65536');
+      return { width: op.width, height: op.height };
+    }
+    case 'rotateAngle': {
+      if (!Number.isFinite(op.degrees) || Math.abs(op.degrees) > 45) throw failure('invalid', 'The angle must be between -45° and 45°');
+      return rotateAngleDims(w, h, op.degrees, op.fill);
+    }
     case 'upscale': return { width: w * op.factor, height: h * op.factor };
     case 'crop': {
       const x0 = Math.max(0, Math.floor(op.rect.x)), y0 = Math.max(0, Math.floor(op.rect.y));
@@ -34,4 +42,15 @@ function computeDims(op: EditOp, w: number, h: number) {
       return perspectiveSize(op.quad);
     }
   }
+}
+
+/**
+ * Output size of `rotateAngle` (normative, mirrored by vw-edit): `expand` = the rotated bounding box (ceil);
+ * `crop` = the largest centred rectangle with the source aspect ratio inside the rotated image (floor, at least 1).
+ */
+export function rotateAngleDims(w: number, h: number, degrees: number, fill: 'crop' | 'expand'): { width: number; height: number } {
+  const t = Math.abs(degrees) * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+  if (fill === 'expand') return { width: Math.ceil(w * c + h * s - 1e-6), height: Math.ceil(w * s + h * c - 1e-6) };
+  const k = Math.min(w / (w * c + h * s), h / (w * s + h * c));
+  return { width: Math.max(1, Math.floor(k * w + 1e-6)), height: Math.max(1, Math.floor(k * h + 1e-6)) };
 }

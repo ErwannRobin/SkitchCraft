@@ -10,9 +10,13 @@ use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
 
+mod watch;
+pub use watch::{Change, ChangeKind, DEBOUNCE, Watcher};
+
 /// Image extensions the engine can open (lowercase, without the dot).
-pub const SUPPORTED_EXTENSIONS: &[&str] =
-    &["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff"];
+pub const SUPPORTED_EXTENSIONS: &[&str] = &[
+    "jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "svg", "svgz",
+];
 
 /// Version of the thumbnail cache key scheme. Bump to invalidate every cached thumbnail.
 pub const CACHE_VERSION: u32 = 1;
@@ -97,6 +101,12 @@ pub fn scan(dir: &Path, sort: SortKey) -> io::Result<Vec<FolderEntry>> {
         });
     }
 
+    sort_entries(&mut entries, sort);
+    Ok(entries)
+}
+
+/// Sorts `entries` in place by `sort`.
+pub fn sort_entries(entries: &mut [FolderEntry], sort: SortKey) {
     entries.sort_by(|a, b| match sort {
         SortKey::Name => natord::compare_ignore_case(&a.name, &b.name),
         SortKey::Modified => b
@@ -108,7 +118,50 @@ pub fn scan(dir: &Path, sort: SortKey) -> io::Result<Vec<FolderEntry>> {
             .cmp(&a.size)
             .then_with(|| natord::compare_ignore_case(&a.name, &b.name)),
     });
-    Ok(entries)
+}
+
+/// Builds entries for explicit file paths, in the given order (or sorted when `sort` is given).
+///
+/// Missing paths, folders, unsupported extensions, non-UTF-8 paths and repeated paths are dropped.
+pub fn entries_for_paths<P: AsRef<Path>>(paths: &[P], sort: Option<SortKey>) -> Vec<FolderEntry> {
+    let mut seen = std::collections::HashSet::new();
+    let mut entries = Vec::new();
+    for p in paths {
+        let path = p.as_ref();
+        if !is_supported(path) {
+            continue;
+        }
+        let Ok(meta) = fs::metadata(path) else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let Some(path_string) = path.to_str() else {
+            continue;
+        };
+        if !seen.insert(path_string.to_owned()) {
+            continue;
+        }
+        entries.push(FolderEntry {
+            path: path_string.to_owned(),
+            name: name.to_owned(),
+            size: meta.len(),
+            modified_ms: meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .and_then(|d| i64::try_from(d.as_millis()).ok())
+                .unwrap_or(0),
+        });
+    }
+    if let Some(sort) = sort {
+        sort_entries(&mut entries, sort);
+    }
+    entries
 }
 
 /// Scans the parent folder of `file` and returns the sorted entries plus the index of `file`.
@@ -305,6 +358,8 @@ mod tests {
     fn is_supported_is_case_insensitive() {
         assert!(is_supported(Path::new("a.JPG")));
         assert!(is_supported(Path::new("a.Tiff")));
+        assert!(is_supported(Path::new("a.SVG")));
+        assert!(is_supported(Path::new("a.svgz")));
         assert!(is_supported(Path::new("/x/y.webp")));
         assert!(!is_supported(Path::new("a.txt")));
         assert!(!is_supported(Path::new("noext")));

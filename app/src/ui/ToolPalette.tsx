@@ -1,6 +1,6 @@
 import type { MouseEvent, ReactElement } from 'react';
 import {
-  OUTLINE_CHOICES, PALETTE, PALETTE_TOOLS, TOOL_KEYS, TOOLS_WITH_VARIANTS,
+  CROP_RATIOS, OUTLINE_CHOICES, PALETTE, PALETTE_TOOLS, TOOL_KEYS, TOOLS_WITH_VARIANTS,
   type AnnotatorApi, type PenVariant, type RedactVariant, type ShapeVariant, type SizeId, type ToolId,
 } from '../annotate/toolState';
 import type { Color } from '../lib/types';
@@ -15,6 +15,7 @@ const PENS: { id: PenVariant; label: string }[] = [{ id: 'pen', label: 'Pen' }, 
 const REDACTS: { id: RedactVariant; label: string }[] = [{ id: 'pixelate', label: 'Obscure (pixelate, not secure)' }, { id: 'solid', label: 'Redact (solid, secure)' }];
 const SIZES: { id: SizeId; label: string; dot: number }[] = [{ id: 's', label: 'Small', dot: 6 }, { id: 'm', label: 'Medium', dot: 10 }, { id: 'l', label: 'Large', dot: 15 }, { id: 'xl', label: 'Extra large', dot: 20 }];
 
+const DISABLED_STYLE = { opacity: 0.38, cursor: 'default' } as const;
 const rgb = (c: Color) => `rgb(${c.r}, ${c.g}, ${c.b})`;
 const sameColor = (a: Color, b: Color) => a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
 type StylePatch = Parameters<AnnotatorApi['setStyle']>[0];
@@ -31,6 +32,17 @@ function ToolButton({ tool, annot }: { tool: ToolId; annot: AnnotatorApi }) {
     if (!active) { annot.setTool(tool); if (inCorner) setOpen(true); } else setOpen(!open);
   };
   const choose = (patch: StylePatch) => { annot.setStyle(patch); annot.setTool(tool); close(); };
+  const fillable = st.shape !== 'highlightBox';
+  const chooseFill = (shapeFill: boolean) => {
+    if (!fillable) return;
+    annot.setStyle({ shapeFill });
+    if (annot.selectedIds.length === 0) annot.setTool(tool); // keep a selection: switching tool would clear it
+    close();
+  };
+  const ratio = annot.cropRatio;
+  const portraitOk = ratio.id !== 'free' && ratio.id !== '1:1';
+  const chooseRatio = (id: (typeof CROP_RATIOS)[number]['id']) => { annot.setCropRatio({ id, portrait: ratio.portrait }); annot.setTool(tool); close(); };
+  const togglePortrait = () => { if (!portraitOk) return; annot.setCropRatio({ ...ratio, portrait: !ratio.portrait }); annot.setTool(tool); close(); };
   const label = `${TOOL_LABEL[tool]} (${TOOL_KEYS[tool].toUpperCase()})`;
   const list: { id: string; label: string; icon: ReactElement; checked: boolean; patch: StylePatch }[] =
     tool === 'shape' ? SHAPES.map((v) => ({ ...v, icon: <ShapeIcon v={v.id} />, checked: st.shape === v.id, patch: { shape: v.id } }))
@@ -44,11 +56,30 @@ function ToolButton({ tool, annot }: { tool: ToolId; annot: AnnotatorApi }) {
         onKeyDown={(e) => { if (variants && e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); setOpen(true); } }}>
         <ToolIcon tool={tool} shape={st.shape} pen={st.pen} redact={st.redact} />
       </button>
-      {open && variants && (
+      {open && variants && tool === 'crop' && (
+        <PopList label="Crop aspect ratio" className="side">
+          {CROP_RATIOS.map((r) => (
+            <button key={r.id} type="button" data-item role="menuitemradio" aria-checked={ratio.id === r.id} aria-label={r.label} title={r.label} className="pop-item" onClick={() => chooseRatio(r.id)}>
+              <span>{r.label}</span>
+            </button>
+          ))}
+          <button type="button" data-item role="menuitemcheckbox" aria-checked={portraitOk && ratio.portrait} aria-disabled={!portraitOk} aria-label="Portrait" title={portraitOk ? 'Portrait' : 'Portrait (not for free or square)'} className="pop-item"
+            style={portraitOk ? undefined : DISABLED_STYLE} onClick={togglePortrait}>
+            <span>Portrait</span>
+          </button>
+        </PopList>
+      )}
+      {open && variants && tool !== 'crop' && (
         <PopList label={`${TOOL_LABEL[tool]} variants`} cols={tool === 'shape' ? 2 : 1} className="side">
           {list.map((v) => (
             <button key={v.id} type="button" data-item role="menuitemradio" aria-checked={v.checked} aria-label={v.label} title={v.label} className="pop-item icon-item" onClick={() => choose(v.patch)}>
               {v.icon}{tool !== 'shape' && <span>{v.label}</span>}
+            </button>
+          ))}
+          {tool === 'shape' && [{ id: 'outline', label: 'Outline', on: false }, { id: 'filled', label: 'Filled', on: true }].map((f) => (
+            <button key={f.id} type="button" data-item role="menuitemradio" aria-checked={fillable && st.shapeFill === f.on} aria-disabled={!fillable} aria-label={f.label}
+              title={fillable ? f.label : `${f.label} (not for highlight box)`} className="pop-item" style={fillable ? undefined : DISABLED_STYLE} onClick={() => chooseFill(f.on)}>
+              <span>{f.label}</span>
             </button>
           ))}
         </PopList>

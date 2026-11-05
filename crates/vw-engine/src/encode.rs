@@ -1,14 +1,20 @@
 use crate::decode::{DecodeOptions, Raster, decode_file};
 use crate::error::EngineError;
+use image::codecs::bmp::BmpEncoder;
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
+use image::codecs::tiff::TiffEncoder;
+use image::codecs::webp::WebPEncoder;
 use image::imageops::FilterType;
 use image::{ExtendedColorType, ImageEncoder, RgbaImage};
+use std::io::Cursor;
 use std::path::Path;
 use std::sync::Mutex;
 
 /// Serializes decodes of huge images made for thumbnails to bound peak memory.
 static HUGE_DECODE: Mutex<()> = Mutex::new(());
+/// The WebP format cannot store a side longer than this.
+const WEBP_MAX_SIDE: u32 = 16383;
 const HUGE_PIXELS: u64 = 1 << 26;
 
 fn premultiply(px: &mut [u8]) {
@@ -37,7 +43,7 @@ fn unpremultiply(px: &mut [u8]) {
 pub struct EncodedImage {
     /// Encoded file bytes.
     pub bytes: Vec<u8>,
-    /// "image/jpeg" or "image/png".
+    /// MIME type of `bytes`.
     pub mime: &'static str,
     /// Pixel width.
     pub width: u32,
@@ -55,6 +61,15 @@ pub enum ExportFormat {
         /// Quality 1..=100.
         quality: u8,
     },
+    /// WebP with alpha: lossy at `quality` 1..=100, or lossless when `None`.
+    Webp {
+        /// Quality 1..=100 (lossy); `None` = lossless.
+        quality: Option<u8>,
+    },
+    /// TIFF with alpha.
+    Tiff,
+    /// BMP; alpha is flattened onto white.
+    Bmp,
 }
 
 /// Map a file extension to an export format.
@@ -63,6 +78,9 @@ pub fn export_format_for_path(path: &Path) -> Option<ExportFormat> {
     match ext.as_str() {
         "png" => Some(ExportFormat::Png),
         "jpg" | "jpeg" => Some(ExportFormat::Jpeg { quality: 90 }),
+        "webp" => Some(ExportFormat::Webp { quality: Some(90) }),
+        "tif" | "tiff" => Some(ExportFormat::Tiff),
+        "bmp" => Some(ExportFormat::Bmp),
         _ => None,
     }
 }
@@ -90,6 +108,13 @@ fn encode_with_mime(
     format: ExportFormat,
 ) -> Result<(Vec<u8>, &'static str), EngineError> {
     check_len(raster)?;
+    if matches!(format, ExportFormat::Webp { .. })
+        && (raster.width > WEBP_MAX_SIDE || raster.height > WEBP_MAX_SIDE)
+    {
+        return Err(EngineError::Encode(format!(
+            "WebP supports at most {WEBP_MAX_SIDE} px per side"
+        )));
+    }
     let mut out = Vec::new();
     let mime = match format {
         ExportFormat::Png => {
@@ -109,6 +134,40 @@ fn encode_with_mime(
                 ExtendedColorType::Rgb8,
             )?;
             "image/jpeg"
+        }
+        ExportFormat::Webp { quality: None } => {
+            WebPEncoder::new_lossless(&mut out).write_image(
+                &raster.pixels,
+                raster.width,
+                raster.height,
+                ExtendedColorType::Rgba8,
+            )?;
+            "image/webp"
+        }
+        ExportFormat::Webp { quality: Some(q) } => {
+            let memory = webp::Encoder::from_rgba(&raster.pixels, raster.width, raster.height)
+                .encode_simple(false, f32::from(q.clamp(1, 100)))
+                .map_err(|e| EngineError::Encode(format!("webp: {e:?}")))?;
+            out.extend_from_slice(&memory);
+            "image/webp"
+        }
+        ExportFormat::Tiff => {
+            TiffEncoder::new(Cursor::new(&mut out)).write_image(
+                &raster.pixels,
+                raster.width,
+                raster.height,
+                ExtendedColorType::Rgba8,
+            )?;
+            "image/tiff"
+        }
+        ExportFormat::Bmp => {
+            BmpEncoder::new(&mut out).write_image(
+                &to_rgb_over_white(raster),
+                raster.width,
+                raster.height,
+                ExtendedColorType::Rgb8,
+            )?;
+            "image/bmp"
         }
     };
     Ok((out, mime))
