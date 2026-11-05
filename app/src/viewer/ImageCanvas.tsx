@@ -1,10 +1,18 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
 import type { Backend } from '../lib/backend';
 import type { ImageSummary } from '../lib/types';
-import { TileRenderer, type DrawInfo } from './renderer';
-import { actualSizeScale, clampView, fitView, pan, screenToImage, zoomAt, type Size, type View } from './viewport';
+import { TileRenderer, type DrawInfo, type RenderStats, type SampleResult } from './renderer';
+import { actualSizeScale, clampView, fitView, imageToScreen, pan, screenToImage, zoomAt, type Size, type View } from './viewport';
 
-export interface CanvasHandle { fit(): void; actual(): void; zoomStep(dir: 1 | -1): void }
+export interface CanvasHandle {
+  fit(): void; actual(): void; zoomStep(dir: 1 | -1): void;
+  /** Self-test only: null when WebGL2 is unavailable. */
+  renderStats(): RenderStats | null;
+  /** Self-test only: draw one frame synchronously (rAF is paused in hidden windows). */
+  drawNow(): void;
+  /** Self-test only: force a draw and sample an n x n grid inside the image's on-screen rect. */
+  drawAndSample(n: number): SampleResult | null;
+}
 interface Hud { fps: number; p95: number; cpuMs: number; level: number; loaded: number; inflight: number; pending: number; gpuMiB: number; interacting: boolean }
 
 interface Props {
@@ -80,6 +88,15 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   useImperativeHandle(ref, () => ({
     fit, actual: () => { interact(); zoomTo(actualSizeScale(dprR.current)); },
     zoomStep: (dir) => { interact(); zoomTo(viewR.current.scale * (dir > 0 ? 1.25 : 0.8)); },
+    drawNow: () => { rend.current?.draw(viewR.current, vpR.current, dprR.current); },
+    renderStats: () => rend.current?.stats() ?? null,
+    drawAndSample: (n) => {
+      const r = rend.current, d = docR.current; if (!r || !d) return null;
+      const vp = vpR.current, v = viewR.current;
+      const a = imageToScreen(v, vp, { x: 0, y: 0 }), b = imageToScreen(v, vp, { x: d.width, y: d.height });
+      const x0 = Math.max(0, a.x), y0 = Math.max(0, a.y), x1 = Math.min(vp.width, b.x), y1 = Math.min(vp.height, b.y);
+      return r.drawAndSample(v, vp, dprR.current, { x: x0, y: y0, width: Math.max(1, x1 - x0), height: Math.max(1, y1 - y0) }, n);
+    },
   }), [fit, zoomTo]);
 
   // renderer lifecycle

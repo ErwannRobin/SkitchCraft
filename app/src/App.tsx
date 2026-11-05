@@ -4,6 +4,7 @@ import { TOOLS, useAnnotator, type History } from './annotate/useAnnotator';
 import { Filmstrip } from './folder/Filmstrip';
 import { errorMessage, isTauri, type Backend } from './lib/backend';
 import type { EngineStats, ExportReport, FolderListing, ImageSummary } from './lib/types';
+import { runSelftest } from './selftest';
 import { ImageCanvas, type CanvasHandle } from './viewer/ImageCanvas';
 
 const fmtBytes = (n: number) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(2)} GiB` : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MiB` : `${(n / 1024).toFixed(0)} KiB`);
@@ -110,13 +111,30 @@ export default function App({ backend }: { backend: Backend }) {
 
   // paths passed on the command line (e.g. file associations); taken once, StrictMode-safe
   const launched = useRef(false);
+  const selftestArmed = useRef(false);
+  const selftestStarted = useRef(false);
+  const reportOpenFailure = useCallback((message: string) => {
+    selftestStarted.current = true;
+    backend.selftestReport({ ok: false, error: message, errors: [message] }).catch(() => {});
+  }, [backend]);
   useEffect(() => {
     if (launched.current) return;
     launched.current = true;
-    backend.takeInitialPaths()
-      .then((paths) => { if (paths.length) openPath(paths[0]); })
+    backend.selftestEnabled().catch(() => false)
+      .then((en) => { selftestArmed.current = en; return backend.takeInitialPaths(); })
+      .then((paths) => { if (paths.length) openPath(paths[0]); else if (selftestArmed.current) reportOpenFailure('no initial path'); })
       .catch(fail);
-  }, [backend, openPath, fail]);
+  }, [backend, openPath, fail, reportOpenFailure]);
+
+  // self-test: once the initial open has produced an ImageSummary, run the probes once
+  useEffect(() => {
+    if (!doc || !selftestArmed.current || selftestStarted.current) return;
+    selftestStarted.current = true;
+    runSelftest(backend, doc, openMs, canvas.current).catch((e) => reportOpenFailure(errorMessage(e).message));
+  }, [doc, openMs, backend, reportOpenFailure]);
+  useEffect(() => {
+    if (error && selftestArmed.current && !selftestStarted.current) reportOpenFailure(`${error.code}: ${error.message}`);
+  }, [error, reportOpenFailure]);
 
   // engine stats
   useEffect(() => {

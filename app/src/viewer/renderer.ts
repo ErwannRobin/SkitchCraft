@@ -37,7 +37,16 @@ function compile(gl: WebGL2RenderingContext, type: number, src: string) {
   return s;
 }
 
+export interface RenderStats {
+  rendererString: string; frames: number; drawP95Ms: number; tilesLoaded: number; tilesFailed: number;
+  idle: boolean;
+}
+export interface SampleResult { samples: number; nonBackground: number }
+
 export class TileRenderer {
+  private frames = 0;
+  private uploaded = 0;
+  private drawMs: number[] = [];
   private gl!: WebGL2RenderingContext;
   private prog!: WebGLProgram;
   private vao!: WebGLVertexArrayObject;
@@ -114,6 +123,7 @@ export class TileRenderer {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(data));
     this.cache.set(t.key, tex, w * h * 4);
+    this.uploaded++;
     this.onInvalidate();
   }
 
@@ -173,7 +183,48 @@ export class TileRenderer {
     info.loaded = this.cache.size; info.inflight = this.loader.inflightCount; info.pending = this.loader.pendingCount;
     info.gpuBytes = this.cache.totalBytes;
     info.cpuMs = performance.now() - t0;
+    this.frames++;
+    this.drawMs.push(info.cpuMs); if (this.drawMs.length > 500) this.drawMs.shift();
     return info;
+  }
+
+  /** Minimal stats for the self-test. */
+  stats(): RenderStats {
+    let rendererString = 'unknown';
+    try {
+      const ext = this.gl.getExtension('WEBGL_debug_renderer_info');
+      rendererString = String(this.gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : this.gl.RENDERER));
+    } catch { /* keep default */ }
+    const d = [...this.drawMs].sort((a, b) => a - b);
+    return {
+      rendererString, frames: this.frames,
+      drawP95Ms: d.length ? d[Math.min(d.length - 1, Math.floor(d.length * 0.95))] : 0,
+      tilesLoaded: this.uploaded, tilesFailed: this.loader.failedCount,
+      idle: this.loader.inflightCount === 0 && this.loader.pendingCount === 0,
+    };
+  }
+
+  /**
+   * Draw now, then read an n x n grid of pixels inside `rect` (CSS px, viewport space)
+   * in the same task (the drawing buffer is not preserved across tasks).
+   */
+  drawAndSample(view: View, vp: Size, dpr: number, rect: { x: number; y: number; width: number; height: number }, n: number): SampleResult {
+    this.draw(view, vp, dpr);
+    const gl = this.gl;
+    const ch = this.canvas.height, cw = this.canvas.width;
+    const bg = this.bg.map((v) => Math.round(v * 255));
+    const px = new Uint8Array(4);
+    let nonBackground = 0, samples = 0;
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const x = Math.min(cw - 1, Math.max(0, Math.floor((rect.x + rect.width * (i + 0.5) / n) * dpr)));
+        const y = Math.min(ch - 1, Math.max(0, Math.floor((rect.y + rect.height * (j + 0.5) / n) * dpr)));
+        gl.readPixels(x, ch - 1 - y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        samples++;
+        if (Math.abs(px[0] - bg[0]) > 2 || Math.abs(px[1] - bg[1]) > 2 || Math.abs(px[2] - bg[2]) > 2) nonBackground++;
+      }
+    }
+    return { samples, nonBackground };
   }
 
   dispose() {

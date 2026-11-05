@@ -77,10 +77,33 @@ jobs:
       - name: Build desktop app (release, no installer)
         working-directory: app
         run: npm run tauri -- build --no-bundle
+      - name: End-to-end self-test (real app opens a 100 MP JPEG)
+        shell: bash
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
+          exe=target/release/vw-app
+          if [ "$RUNNER_OS" = "Windows" ]; then exe=target/release/vw-app.exe; fi
+          export VW_SELFTEST="$RUNNER_TEMP/selftest-$RUNNER_OS.json"
+          rm -f "$VW_SELFTEST"
+          rc=0
+          "$exe" "$RUNNER_TEMP/vw-bench/quick/jpeg_10000x10000.jpg" || rc=$?
+          echo "vw-app exit code: $rc"
+          {
+            echo "## End-to-end self-test — $RUNNER_OS (exit $rc)"
+            echo '```json'
+            if [ -f "$VW_SELFTEST" ]; then cat "$VW_SELFTEST"; else echo "no report"; fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -f "$VW_SELFTEST" ]; then cp "$VW_SELFTEST" "selftest-$RUNNER_OS.json"; fi
+          exit "$rc"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: bench-${{ runner.os }}
-          path: bench-${{ runner.os }}.*
+          path: |
+            bench-${{ runner.os }}.*
+            selftest-${{ runner.os }}.json
       - name: Upload Windows executable for manual smoke tests
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4

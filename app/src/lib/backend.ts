@@ -15,6 +15,10 @@ export interface Backend {
   pickSavePath(defaultName: string): Promise<string | null>;
   /** Existing files/folders passed on the command line at launch. Returned once; later calls get []. */
   takeInitialPaths(): Promise<string[]>;
+  /** Self-test mode (env VW_SELFTEST in the app, ?selftest=1 in the mock). */
+  selftestEnabled(): Promise<boolean>;
+  /** Writes the report and exits the app (0 when report.ok is true, else 1). */
+  selftestReport(report: unknown): Promise<void>;
 }
 
 export function isTauri(): boolean {
@@ -69,6 +73,8 @@ class TauriBackend implements Backend {
     return typeof r === 'string' ? r : null;
   }
   takeInitialPaths() { return this.inv!<string[]>('take_initial_paths', {}); }
+  selftestEnabled() { return this.inv!<boolean>('selftest_enabled', {}); }
+  async selftestReport(report: unknown) { await this.inv!('selftest_report', { report }); }
   async pickSavePath(defaultName: string) {
     return this.dialog!.save({
       defaultPath: defaultName,
@@ -180,7 +186,14 @@ class MockBackend implements Backend {
   async pickFile() { return '/mock/photos/IMG_0001.jpg'; }
   async pickFolder() { return '/mock/photos'; }
   async pickSavePath(n: string) { return `/mock/${n}`; }
-  async takeInitialPaths(): Promise<string[]> { return []; }
+  private selftest = new URLSearchParams(window.location.search).get('selftest') === '1';
+  async takeInitialPaths(): Promise<string[]> { return this.selftest ? ['/mock/photos/IMG_0001.jpg'] : []; }
+  async selftestEnabled() { return this.selftest; }
+  async selftestReport(report: unknown) {
+    let pre = document.getElementById('selftest');
+    if (!pre) { pre = document.createElement('pre'); pre.id = 'selftest'; document.body.appendChild(pre); }
+    pre.textContent = JSON.stringify(report, null, 2);
+  }
 }
 
 export async function createBackend(): Promise<Backend> {

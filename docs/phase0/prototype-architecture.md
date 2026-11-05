@@ -236,6 +236,18 @@ interface CmdError { code: 'not_found' | 'unsupported' | 'too_large' | 'decode_f
   - Keys: ←/→ previous/next, Cmd/Ctrl+0 fit, Cmd/Ctrl+1 actual size, Cmd/Ctrl+= and Cmd/Ctrl+− zoom, Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z undo/redo, Cmd/Ctrl+O open.
 - **Annotations:** an SVG overlay whose `<g>` uses the view transform, drawn in document space following the geometry rules above.
 
+## Self-test mode
+
+Automated end-to-end proof that the real app opens an image, serves tiles over `vw://` (CSP, CORS, `http://vw.localhost` on Windows) and draws them with WebGL2.
+
+- **Enable:** set env `VW_SELFTEST=<output.json>` and pass an image path, for example `VW_SELFTEST=out.json vw-app photo.jpg`. A watchdog writes `{"ok":false,"error":"timeout"}` and exits with code 2 after 90 s.
+- **Commands:** `selftest_enabled() -> bool`, `selftest_report({report})`. The report command writes the pretty JSON, then exits with 0 if `report.ok` is true, else 1.
+- **Flow:** once the initial open yields an `ImageSummary`, `app/src/selftest.ts` runs a transport probe (`fetchTile`, concurrency 6, every coarsest-level tile plus up to 16 level-0 tiles around the centre, body length must equal w·h·4), then a render probe when WebGL2 exists (wait up to 20 s for the loader to go idle, force a draw, `readPixels` a 4×4 grid in the same task).
+- **Report:** `ok`, `platform`, `webgl2`, `renderer`, `image`, `openMs`, `engineTimings`, `transport`, `render` (null without WebGL2), `engineStats`, `errors`.
+- **`ok`:** transport has 0 failures and more than 0 tiles, and either WebGL2 is missing (reported, not a failure) or `render.nonBackgroundRatio` ≥ 0.9.
+- **Mock:** `?selftest=1` enables it in the browser; the report is shown in `<pre id="selftest">`.
+- **CI:** the native job runs it on the 100 MP bench JPEG, appends the JSON to the step summary and uploads it with the bench artifact.
+
 ## Defaults and budgets
 
 | Setting | Default |
