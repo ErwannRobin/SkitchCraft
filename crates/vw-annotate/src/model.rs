@@ -56,11 +56,29 @@ pub enum RedactionMethod {
     Pixelate,
 }
 
+/// Symbol drawn inside a stamp.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StampSymbol {
+    /// Check mark.
+    Check,
+    /// Cross.
+    Cross,
+    /// Heart.
+    Heart,
+    /// Five-point star.
+    Star,
+    /// Question mark.
+    Question,
+    /// Exclamation mark.
+    Exclamation,
+}
+
 /// One annotation; JSON is tagged by `kind` in camelCase.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Annotation {
-    /// Arrow from `start` to `end` with a triangular head at `end`.
+    /// Tapered arrow from `start` to `end` with its head at `end`.
     Arrow {
         /// Identifier.
         id: String,
@@ -81,6 +99,9 @@ pub enum Annotation {
         stroke: Option<Stroke>,
         /// Optional fill.
         fill: Option<Color>,
+        /// Corner radius (v2); 0 when absent.
+        #[serde(default, rename = "cornerRadius")]
+        corner_radius: f64,
     },
     /// Ellipse inscribed in `bounds`.
     Ellipse {
@@ -121,6 +142,22 @@ pub enum Annotation {
         /// Circle radius.
         radius: f64,
     },
+    /// Stamp: a coloured disc with a white symbol and an optional label pill.
+    Stamp {
+        /// Identifier.
+        id: String,
+        /// Disc centre.
+        position: Point,
+        /// Symbol.
+        symbol: StampSymbol,
+        /// Disc color.
+        color: Color,
+        /// Disc radius.
+        radius: f64,
+        /// Optional label shown in a pill left of the disc.
+        #[serde(default)]
+        label: Option<String>,
+    },
     /// Translucent highlight rectangle (`color.a` = opacity).
     Highlight {
         /// Identifier.
@@ -147,5 +184,8 @@ pub enum Annotation {
         points: Vec<Point>,
         /// Stroke style.
         stroke: Stroke,
+        /// Highlighter mode: keeps color alpha, no halo or shadow (v2).
+        #[serde(default)]
+        highlighter: bool,
     },
 }

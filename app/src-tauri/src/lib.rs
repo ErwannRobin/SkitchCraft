@@ -96,6 +96,7 @@ pub fn run() {
             commands::list_folder,
             commands::preload_images,
             commands::export_flattened,
+            commands::copy_flattened,
             commands::engine_stats,
             commands::take_initial_paths,
             selftest::selftest_enabled,

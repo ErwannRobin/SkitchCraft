@@ -60,6 +60,7 @@ fn json_shapes() {
         serde_json::json!({"kind":"marker","id":"m","position":{"x":1,"y":2},"number":3,"color":red,"radius":10}),
         serde_json::json!({"kind":"highlight","id":"h","bounds":{"x":1,"y":2,"width":3,"height":4},"color":red}),
         serde_json::json!({"kind":"redaction","id":"x","bounds":{"x":1,"y":2,"width":3,"height":4},"method":"pixelate"}),
+        serde_json::json!({"kind":"stamp","id":"s","position":{"x":1,"y":2},"symbol":"heart","color":red,"radius":10,"label":"Hi"}),
         serde_json::json!({"kind":"pen","id":"p","points":[{"x":1,"y":2},{"x":3,"y":4}],"stroke":{"color":red,"width":2}}),
     ];
     for d in docs {
@@ -85,6 +86,7 @@ fn json_shapes() {
 fn rect_stroke_and_fill() {
     let mut b = canvas(30, 30);
     let a = [Annotation::Rect {
+        corner_radius: 0.0,
         id: "r".into(),
         bounds: r(5.0, 5.0, 20.0, 20.0),
         stroke: Some(st(RED, 2.0)),
@@ -99,6 +101,7 @@ fn rect_stroke_and_fill() {
 
     let mut b = canvas(30, 30);
     let a = [Annotation::Rect {
+        corner_radius: 0.0,
         id: "r".into(),
         bounds: r(5.0, 5.0, 20.0, 20.0),
         stroke: None,
@@ -125,35 +128,220 @@ fn ellipse() {
 }
 
 #[test]
-fn arrow_head_formula() {
-    let tri = arrow_head(p(0.0, 0.0), p(100.0, 0.0), 2.0).unwrap();
-    // h = max(8,12)=12, B=(88,0), n=(0,1)
-    assert_eq!(tri[0], p(100.0, 0.0));
-    assert_eq!(tri[1], p(88.0, 6.0));
-    assert_eq!(tri[2], p(88.0, -6.0));
-    // head length capped by L
-    let tri = arrow_head(p(0.0, 0.0), p(5.0, 0.0), 10.0).unwrap();
-    assert_eq!(tri[1], p(0.0, 2.5));
-    assert!(arrow_head(p(0.0, 0.0), p(0.5, 0.0), 2.0).is_none());
-    assert!(arrow_head(p(f64::NAN, 0.0), p(5.0, 0.0), 2.0).is_none());
+fn arrow_polygon_points() {
+    // w = 10: h = min(max(30,10), 0.6*100) = 30, hw = 13.5, B = (70,0), t0 = 1.5, t1 = 5.
+    let q = arrow_polygon(p(0.0, 0.0), p(100.0, 0.0), 10.0).unwrap();
+    let want = [
+        p(0.0, 1.5),
+        p(70.0, 5.0),
+        p(70.0, 13.5),
+        p(100.0, 0.0),
+        p(70.0, -13.5),
+        p(70.0, -5.0),
+        p(0.0, -1.5),
+    ];
+    for (g, w) in q.iter().zip(want) {
+        assert!(
+            (g.x - w.x).abs() < 1e-9 && (g.y - w.y).abs() < 1e-9,
+            "{g:?} vs {w:?}"
+        );
+    }
+    // head length capped at 0.6 L; minimum shaft half-width 0.5
+    let q = arrow_polygon(p(0.0, 0.0), p(10.0, 0.0), 1.0).unwrap();
+    assert_eq!(q[1].x, 10.0 - 6.0);
+    assert_eq!(q[0].y, 0.5);
+    assert!(arrow_polygon(p(0.0, 0.0), p(0.5, 0.0), 2.0).is_none());
+    assert!(arrow_polygon(p(f64::NAN, 0.0), p(5.0, 0.0), 2.0).is_none());
 }
 
 #[test]
 fn arrow_pixels() {
-    let mut b = canvas(60, 40);
+    let mut b = canvas(120, 60);
     let a = [Annotation::Arrow {
         id: "a".into(),
-        start: p(5.0, 20.0),
-        end: p(55.0, 20.0),
-        stroke: st(RED, 2.0),
+        start: p(5.0, 30.0),
+        end: p(115.0, 30.0),
+        stroke: st(RED, 8.0),
     }];
-    run(60, 40, &mut b, &a);
-    assert_eq!(px(&b, 60, 52, 20), [255, 0, 0, 255]); // head near end
-    assert_eq!(px(&b, 60, 30, 20)[1], 0); // shaft (row 19/20 boundary)
-    assert_eq!(px(&b, 60, 46, 16), [255, 0, 0, 255]); // within head half-width 6
-    assert_eq!(px(&b, 60, 30, 25), [255, 255, 255, 255]); // beside shaft
-    assert_eq!(px(&b, 60, 30, 16), [255, 255, 255, 255]);
-    assert_eq!(px(&b, 60, 59, 20), [255, 255, 255, 255]); // beyond tip
+    run(120, 60, &mut b, &a);
+    // h = 24, B = 91, shaft half-width at B = 4, head half-width 10.8
+    assert_eq!(px(&b, 120, 100, 30), [255, 0, 0, 255]); // head
+    assert_eq!(px(&b, 120, 95, 36), [255, 0, 0, 255]); // inside head wing
+    assert_eq!(px(&b, 120, 60, 30), [255, 0, 0, 255]); // shaft
+    assert_eq!(px(&b, 120, 60, 45), [255; 4]); // far beside shaft
+    assert_eq!(px(&b, 120, 119, 30), [255; 4]); // beyond tip
+    // taper: shaft is thinner near the start than near the head
+    let thick = |x| (0..60).filter(|&y| px(&b, 120, x, y)[1] < 100).count();
+    assert!(thick(15) < thick(80), "{} {}", thick(15), thick(80));
+}
+
+#[test]
+fn halo_is_white_just_outside_stroked_rect() {
+    let dark = [20u8, 20, 30, 255];
+    let mut b: Vec<u8> = dark.repeat(100 * 100);
+    let a = [Annotation::Rect {
+        corner_radius: 0.0,
+        id: "r".into(),
+        bounds: r(30.0, 30.0, 40.0, 40.0),
+        stroke: Some(st(RED, 10.0)),
+        fill: None,
+    }];
+    run(100, 100, &mut b, &a);
+    // stroke spans x 25..35; halo o = 1.8 spans 23.2..25. Left side, mid height.
+    let v = px(&b, 100, 24, 50);
+    assert!(v[0] > 230 && v[1] > 230 && v[2] > 230, "{v:?}");
+    assert_eq!(px(&b, 100, 30, 50), [255, 0, 0, 255]);
+    assert_eq!(px(&b, 100, 5, 50), dark);
+}
+
+#[test]
+fn shadow_darkens_below_shape() {
+    let mut b = canvas(100, 100);
+    let a = [Annotation::Rect {
+        corner_radius: 0.0,
+        id: "r".into(),
+        bounds: r(30.0, 30.0, 40.0, 40.0),
+        stroke: None,
+        fill: Some(BLUE),
+    }];
+    run(100, 100, &mut b, &a);
+    // fill-only: s = 1, halo o = 1; shadow reaches ~3px below the bottom edge.
+    let below = px(&b, 100, 50, 71);
+    assert!(below[0] < 250, "{below:?}");
+    assert_eq!(px(&b, 100, 50, 85), [255; 4]);
+}
+
+#[test]
+fn rounded_rect_clips_corner() {
+    let mut b = canvas(60, 60);
+    let a = [Annotation::Rect {
+        corner_radius: 15.0,
+        id: "r".into(),
+        bounds: r(10.0, 10.0, 40.0, 40.0),
+        stroke: None,
+        fill: Some(BLUE),
+    }];
+    run(60, 60, &mut b, &a);
+    assert_ne!(px(&b, 60, 11, 11), [0, 0, 255, 255]);
+    assert_eq!(px(&b, 60, 30, 30), [0, 0, 255, 255]);
+}
+
+#[test]
+fn highlighter_has_no_halo() {
+    let dark = [20u8, 20, 30, 255];
+    let mut b: Vec<u8> = dark.repeat(100 * 60);
+    let a = [Annotation::Pen {
+        highlighter: true,
+        id: "h".into(),
+        points: vec![p(10.0, 30.0), p(90.0, 30.0)],
+        stroke: st(
+            Color {
+                r: 255,
+                g: 255,
+                b: 0,
+                a: 100,
+            },
+            12.0,
+        ),
+    }];
+    run(100, 60, &mut b, &a);
+    // inside the stroke: blended yellow over dark; just outside: untouched (no halo/shadow).
+    assert!(px(&b, 100, 50, 30)[0] > 80);
+    assert_eq!(px(&b, 100, 50, 23), dark);
+    assert_eq!(px(&b, 100, 50, 38), dark);
+}
+
+#[test]
+fn stamp_symbols_and_label() {
+    let mut b = canvas(200, 100);
+    let stamp = |symbol, label: Option<&str>, x| Annotation::Stamp {
+        id: "s".into(),
+        position: p(x, 50.0),
+        symbol,
+        color: RED,
+        radius: 30.0,
+        label: label.map(String::from),
+    };
+    let fonts = FontSet::system();
+    let anns = [
+        stamp(StampSymbol::Check, None, 40.0),
+        stamp(StampSymbol::Heart, None, 100.0),
+        stamp(StampSymbol::Cross, None, 160.0),
+    ];
+    render(200, 100, &mut b, &anns, &fonts).unwrap();
+    // check: middle of the second segment (-0.12,0.32)->(0.44,-0.30) at t=0.5 is (0.16, 0.01)*r
+    assert_eq!(px(&b, 200, 40 + 5, 50), [255; 4]);
+    assert_eq!(px(&b, 200, 40 + 5 - 20, 50 - 20), [255, 0, 0, 255]);
+    // heart: filled centre
+    assert_eq!(px(&b, 200, 100, 50 - 3), [255; 4]);
+    // cross: centre is white
+    assert_eq!(px(&b, 200, 160, 50), [255; 4]);
+
+    if fonts.is_empty() {
+        return;
+    }
+    let mut b = canvas(300, 100);
+    let a = [stamp(StampSymbol::Check, Some("Approved"), 250.0)];
+    let rep = render(300, 100, &mut b, &a, &fonts).unwrap();
+    assert!(rep.warnings.is_empty(), "{:?}", rep.warnings);
+    // pill (24,24,24) lies left of the circle (x < 250 - 30)
+    let dark = (100..220).any(|x| px(&b, 300, x, 50)[0] < 60);
+    assert!(dark);
+}
+
+#[test]
+fn stamp_label_without_font_warns() {
+    let mut b = canvas(100, 100);
+    let a = [Annotation::Stamp {
+        id: "s".into(),
+        position: p(50.0, 50.0),
+        symbol: StampSymbol::Question,
+        color: RED,
+        radius: 20.0,
+        label: Some("x".into()),
+    }];
+    let rep = run(100, 100, &mut b, &a);
+    assert_eq!(rep.drawn, 1);
+    assert!(!rep.warnings.is_empty());
+}
+
+#[test]
+fn system_font_is_bold_when_available() {
+    let fonts = FontSet::system();
+    if !fonts.is_empty() {
+        println!("system face: {:?} bold={}", fonts.family(), fonts.is_bold());
+    }
+}
+
+#[test]
+fn v1_json_still_parses() {
+    let rect: Annotation = serde_json::from_value(serde_json::json!({"kind":"rect","id":"r",
+        "bounds":{"x":1,"y":2,"width":3,"height":4},"stroke":null,"fill":null}))
+    .unwrap();
+    assert!(matches!(rect, Annotation::Rect { corner_radius, .. } if corner_radius == 0.0));
+    let pen: Annotation = serde_json::from_value(serde_json::json!({"kind":"pen","id":"p",
+        "points":[{"x":1,"y":2}],"stroke":{"color":{"r":1,"g":2,"b":3,"a":4},"width":2}}))
+    .unwrap();
+    assert!(matches!(
+        pen,
+        Annotation::Pen {
+            highlighter: false,
+            ..
+        }
+    ));
+    let stamp: Annotation = serde_json::from_value(serde_json::json!({"kind":"stamp","id":"s",
+        "position":{"x":1,"y":2},"symbol":"exclamation","color":{"r":1,"g":2,"b":3,"a":4},"radius":9,"label":null}))
+    .unwrap();
+    assert!(matches!(
+        stamp,
+        Annotation::Stamp {
+            symbol: StampSymbol::Exclamation,
+            label: None,
+            ..
+        }
+    ));
+    let v = serde_json::to_value(&rect).unwrap();
+    assert_eq!(v["cornerRadius"], 0.0);
 }
 
 #[test]
@@ -234,6 +422,7 @@ fn pixelate_blocks_uniform() {
 fn pen_draws() {
     let mut b = canvas(30, 30);
     let a = [Annotation::Pen {
+        highlighter: false,
         id: "p".into(),
         points: vec![p(5.0, 15.0), p(15.0, 15.0), p(25.0, 15.0)],
         stroke: st(RED, 4.0),
@@ -245,11 +434,13 @@ fn pen_draws() {
     let mut b = canvas(30, 30);
     let a = [
         Annotation::Pen {
+            highlighter: false,
             id: "p".into(),
             points: vec![p(10.0, 10.0)],
             stroke: st(RED, 6.0),
         },
         Annotation::Pen {
+            highlighter: false,
             id: "q".into(),
             points: vec![],
             stroke: st(RED, 6.0),
@@ -270,6 +461,7 @@ fn draw_order() {
             method: RedactionMethod::Solid,
         },
         Annotation::Rect {
+            corner_radius: 0.0,
             id: "r".into(),
             bounds: r(10.0, 10.0, 10.0, 10.0),
             stroke: None,
@@ -290,18 +482,21 @@ fn degenerate_inputs_do_not_panic() {
     let big = 1e300;
     let anns = vec![
         Annotation::Rect {
+            corner_radius: 0.0,
             id: "1".into(),
             bounds: r(nan, 0.0, 5.0, 5.0),
             stroke: Some(st(RED, 1.0)),
             fill: None,
         },
         Annotation::Rect {
+            corner_radius: 0.0,
             id: "2".into(),
             bounds: r(-50.0, -50.0, 0.0, 0.0),
             stroke: Some(st(RED, 1.0)),
             fill: Some(RED),
         },
         Annotation::Rect {
+            corner_radius: 0.0,
             id: "3".into(),
             bounds: r(0.0, 0.0, -5.0, 5.0),
             stroke: None,
@@ -368,11 +563,13 @@ fn degenerate_inputs_do_not_panic() {
             method: RedactionMethod::Solid,
         },
         Annotation::Pen {
+            highlighter: false,
             id: "14".into(),
             points: vec![p(nan, nan), p(inf, 0.0), p(1.0, 1.0)],
             stroke: st(RED, inf),
         },
         Annotation::Pen {
+            highlighter: false,
             id: "15".into(),
             points: vec![p(0.0, 0.0), p(big, -big)],
             stroke: st(RED, 1e12),

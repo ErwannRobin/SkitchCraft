@@ -8,8 +8,8 @@ mod model;
 mod raster;
 mod text;
 
-pub use model::{Annotation, Color, Point, Rect, RedactionMethod, Stroke};
-pub use raster::{RenderReport, arrow_head, render};
+pub use model::{Annotation, Color, Point, Rect, RedactionMethod, StampSymbol, Stroke};
+pub use raster::{RenderReport, arrow_polygon, render};
 pub use text::FontSet;
 
 /// Errors returned by this crate.
