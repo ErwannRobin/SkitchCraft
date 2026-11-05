@@ -3,6 +3,7 @@ import { AnnotationLayer } from './annotate/AnnotationLayer';
 import { TOOL_KEYS, type AnnotatorApi, type ToolId } from './annotate/toolState';
 import { useAnnotator, type History } from './annotate/useAnnotator';
 import { Filmstrip } from './folder/Filmstrip';
+import { keyAllowed, ownsArrowKeys, snapshotForExport } from './lib/shortcuts';
 import { errorMessage, isTauri, type Backend } from './lib/backend';
 import type { EngineStats, FolderListing, ImageSummary } from './lib/types';
 import { runSelftest } from './selftest';
@@ -97,25 +98,31 @@ export default function App({ backend }: { backend: Backend }) {
   const pickFile = useCallback(async () => { try { const p = await backend.pickFile(); if (p) await openFile(p); } catch (e) { fail(e); } }, [backend, openFile, fail]);
   const pickFolder = useCallback(async () => { try { const p = await backend.pickFolder(); if (p) await openPath(p); } catch (e) { fail(e); } }, [backend, openPath, fail]);
 
+  const busyRef = useRef(busy); busyRef.current = busy;
   const exportNow = useCallback(async () => {
-    const d = docRef.current; if (!d) return;
+    if (busyRef.current) return;
+    // snapshot BEFORE any await: the image may change while the save dialog is open
+    const snap = snapshotForExport(docRef.current, annot.current as unknown as AnnotatorApi); const d = docRef.current;
+    if (!snap || !d) return;
     try {
       const stem = d.fileName.replace(/\.[^.]+$/, '');
       const out = await backend.pickSavePath(`${stem}-annotated.${format}`);
       if (!out) return;
-      setBusy(true);
-      const r = await backend.exportFlattened(d.docId, annot.current.annotations, out, (annot.current as unknown as AnnotatorApi).crop ?? null);
+      setBusy(true); busyRef.current = true;
+      const r = await backend.exportFlattened(snap.docId, snap.annotations, out, snap.crop);
       push('info', `Exported ${r.width}×${r.height} · ${fmtBytes(r.bytes)}`, [r.outPath, ...r.warnings, r.redactionsVerified ? '' : 'Redactions NOT verified'].filter(Boolean).join('\n'));
-    } catch (e) { fail(e); } finally { setBusy(false); }
+    } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
   }, [backend, fail, format, push]);
 
   const copyNow = useCallback(async () => {
-    const d = docRef.current; if (!d) return;
+    if (busyRef.current) return;
+    const snap = snapshotForExport(docRef.current, annot.current as unknown as AnnotatorApi);
+    if (!snap) return;
     try {
-      setBusy(true);
-      const r = await backend.copyFlattened(d.docId, annot.current.annotations, (annot.current as unknown as AnnotatorApi).crop ?? null);
+      setBusy(true); busyRef.current = true;
+      const r = await backend.copyFlattened(snap.docId, snap.annotations, snap.crop);
       push('info', `Copied ${r.width}×${r.height} to the clipboard`, [...r.warnings, r.redactionsVerified ? '' : 'Redactions NOT verified'].filter(Boolean).join('\n'));
-    } catch (e) { fail(e); } finally { setBusy(false); }
+    } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
   }, [backend, fail, push]);
 
   const closeDoc = useCallback(() => {
@@ -189,21 +196,23 @@ export default function App({ backend }: { backend: Backend }) {
     const onKey = (e: KeyboardEvent) => {
       const a = annot.current as unknown as AnnotatorApi;
       const t = e.target as HTMLElement;
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || a.isEditing || t.closest?.('[role=menu]')) return;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || t.closest?.('[role=menu]')) return;
+      const gate = { isEditing: a.isEditing, busy: busyRef.current, hasTextSelection: !!window.getSelection()?.toString() };
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
       if (mod && k === 'o') { e.preventDefault(); e.shiftKey ? pickFolder() : pickFile(); }
-      else if (mod && k === 'c' && !e.shiftKey) { e.preventDefault(); copyNow(); }
-      else if (mod && k === 's') { e.preventDefault(); exportNow(); }
+      else if (mod && k === 'c' && !e.shiftKey) { if (keyAllowed('copy', gate)) { e.preventDefault(); copyNow(); } }
+      else if (mod && k === 's') { e.preventDefault(); if (keyAllowed('export', gate)) exportNow(); }
       else if (mod && k === 'h' && e.shiftKey) { e.preventDefault(); setHud((h) => !h); }
       else if (mod && k === '0') { e.preventDefault(); canvas.current?.fit(); }
       else if (mod && k === '1') { e.preventDefault(); canvas.current?.actual(); }
       else if (mod && (k === '=' || k === '+')) { e.preventDefault(); canvas.current?.zoomStep(1); }
       else if (mod && k === '-') { e.preventDefault(); canvas.current?.zoomStep(-1); }
       else if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? a.redo() : a.undo(); }
+      else if (!mod && !e.altKey && (k === 'arrowright' || k === 'arrowleft') && (!keyAllowed('toolOrNav', gate) || ownsArrowKeys(t))) return;
       else if (!mod && !e.altKey && k === 'arrowright' && index != null) { e.preventDefault(); openIndex(index + 1); }
       else if (!mod && !e.altKey && k === 'arrowleft' && index != null) { e.preventDefault(); openIndex(index - 1); }
-      else if (!mod && !e.altKey && !e.shiftKey) {
+      else if (!mod && !e.altKey && !e.shiftKey && keyAllowed('toolOrNav', gate)) {
         const tool = (Object.keys(TOOL_KEYS) as ToolId[]).find((id) => TOOL_KEYS[id] === k);
         if (tool) a.setTool(tool);
       }
@@ -263,6 +272,7 @@ export default function App({ backend }: { backend: Backend }) {
       {strip && listing && <Filmstrip listing={listing} current={index} backend={backend} onSelect={openIndex} annotated={annotated} />}
 
       <StatusBar hasDoc={!!doc} pct={pct} fileName={doc?.fileName ?? null} dims={doc ? `${doc.width} × ${doc.height}` : null}
+        crop={annApi.crop} onClearCrop={annApi.clearCrop}
         format={format} onFormat={changeFormat} onZoom={setZoomChoice} onExport={exportNow}
         hasFolder={!!listing} filmstrip={strip} onFilmstrip={() => setStrip((s) => !s)} hud={hud} onHud={() => setHud((h) => !h)} />
     </div>

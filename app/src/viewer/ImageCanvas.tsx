@@ -83,6 +83,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   }, []);
   const schedule = useCallback(() => { if (!raf.current) raf.current = requestAnimationFrame(frame); }, [frame]);
   const settle = useRef(0);
+  useEffect(() => () => window.clearTimeout(settle.current), [doc]);
   const interact = () => {
     lastInteract.current = performance.now();
     window.clearTimeout(settle.current);
@@ -206,7 +207,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
 
   return (
     <div
-      ref={wrap} className="canvas-wrap" style={{ cursor: drag.current?.mode === 'pan' ? 'grabbing' : (props.cursor ?? cursor) }}
+      ref={wrap} className="canvas-wrap" tabIndex={-1} style={{ outline: 'none', cursor: drag.current?.mode === 'pan' ? 'grabbing' : (props.cursor ?? cursor) }}
       onPointerDown={(e) => {
         if (!doc || (e.target as HTMLElement).closest('.text-input')) return;
         e.currentTarget.setPointerCapture(e.pointerId);

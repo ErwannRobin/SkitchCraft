@@ -7,8 +7,7 @@ type Fetch = (docId: number, level: number, col: number, row: number, signal?: A
 interface Preview { url: string; w: number; h: number }
 const cache = new Map<string, Preview>();
 
-async function build(doc: ImageSummary, region: Rect, fetchTile: Fetch, signal: AbortSignal): Promise<Preview | null> {
-  const block = blockSizeFor(region.width, region.height);
+async function build(doc: ImageSummary, region: Rect, block: number, fetchTile: Fetch, signal: AbortSignal): Promise<Preview | null> {
   const L = pickLevel(doc.levels, doc.width, doc.tileSize, region, block);
   const lv = doc.levels[L], T = doc.tileSize;
   const s = lv.width / doc.width;
@@ -46,7 +45,7 @@ export const PixelatePreview = memo(function PixelatePreview({ id, bounds, doc, 
   id: string; bounds: Rect; doc: ImageSummary | null; fetchRef: MutableRefObject<Fetch | undefined>; scale: number;
 }) {
   const r = doc ? snapRect(bounds, doc.width, doc.height) : bounds;
-  const key = doc ? `${doc.docId}:${r.x},${r.y},${r.width},${r.height}` : '';
+  const key = doc ? `${doc.docId}:${r.x},${r.y},${r.width},${r.height}:${blockSizeFor(bounds.width, bounds.height)}` : '';
   const [pv, setPv] = useState<Preview | null>(() => cache.get(key) ?? null);
   const [hover, setHover] = useState(false);
   useEffect(() => {
@@ -56,7 +55,7 @@ export const PixelatePreview = memo(function PixelatePreview({ id, bounds, doc, 
     setPv(null);
     const ac = new AbortController();
     const t = setTimeout(() => {
-      build(doc, r, fetchRef.current!, ac.signal).then((p) => {
+      build(doc, r, blockSizeFor(bounds.width, bounds.height), fetchRef.current!, ac.signal).then((p) => {
         if (!p || ac.signal.aborted) return;
         if (cache.size > 64) cache.delete(cache.keys().next().value as string);
         cache.set(key, p); setPv(p);

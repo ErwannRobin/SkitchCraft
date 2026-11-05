@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Annotation, Color } from '../lib/types';
 import { GREEN, RED } from './geometry';
-import { historyPush, historyUndo, restyleAnnotation, type History } from './useAnnotator';
+import { historyPush, historyRedo, historySetCrop, historyUndo, restyleAnnotation, type History } from './useAnnotator';
 
 const BLUE: Color = { r: 10, g: 132, b: 255, a: 255 };
 const PINK: Color = { r: 240, g: 50, b: 110, a: 255 };
@@ -65,7 +65,7 @@ describe('size mapping via restyleAnnotation', () => {
 describe('recolour as one undoable step', () => {
   it('a single history push restores the previous list on undo', () => {
     const list = [arrow, shape, text];
-    const start: History = { list, past: [], future: [] };
+    const start: History = { list, past: [], future: [], crop: null, pastCrop: [], futureCrop: [] };
     const recoloured = list.map((a) => restyleAnnotation(a, BLUE, undefined));
     const after = historyPush(start, recoloured);
     expect(after.past).toHaveLength(1);
@@ -74,5 +74,28 @@ describe('recolour as one undoable step', () => {
     expect(undone.list).toEqual(list);
     expect(undone.future).toHaveLength(1);
     expect(historyUndo(undone)).toBe(undone);
+  });
+});
+
+describe('crop in the undo history', () => {
+  const empty: History = { list: [arrow], past: [], future: [], crop: null, pastCrop: [], futureCrop: [] };
+  const c = { x: 0, y: 0, width: 4, height: 4 };
+  it('apply and clear are undoable and redoable', () => {
+    const applied = historySetCrop(empty, c);
+    expect(applied.crop).toEqual(c);
+    const cleared = historySetCrop(applied, null);
+    expect(cleared.crop).toBeNull();
+    const u1 = historyUndo(cleared);
+    expect(u1.crop).toEqual(c);
+    const u2 = historyUndo(u1);
+    expect(u2.crop).toBeNull();
+    expect(historyRedo(u2).crop).toEqual(c);
+    expect(historyRedo(historyRedo(u2)).crop).toBeNull();
+  });
+  it('is a no-op when unchanged and keeps lists in step', () => {
+    expect(historySetCrop(empty, null)).toBe(empty);
+    const s = historyUndo(historyPush(historySetCrop(empty, c), [arrow, shape]));
+    expect(s.list).toEqual([arrow]);
+    expect(s.crop).toEqual(c);
   });
 });

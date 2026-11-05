@@ -14,7 +14,8 @@ export const TOOLS: { id: ToolId; label: string; key: string }[] = [
   { id: 'redact', label: 'Redact', key: 'B' }, { id: 'crop', label: 'Crop', key: 'C' },
 ];
 
-export interface History { list: Annotation[]; past: Annotation[][]; future: Annotation[][]; crop?: Rect | null }
+/** Undo state. `pastCrop`/`futureCrop` run parallel to `past`/`future`: the applied crop that went with each list snapshot. */
+export interface History { list: Annotation[]; past: Annotation[][]; future: Annotation[][]; crop: Rect | null; pastCrop: (Rect | null)[]; futureCrop: (Rect | null)[] }
 export interface TextEditorState { key: number; id: string | null; at: Point; content: string; size: number; color: Color }
 export interface ToolCtx { scale?: number; shift?: boolean }
 
@@ -27,7 +28,7 @@ type Drag =
   | { t: 'cropMove'; last: Point }
   | { t: 'cropResize'; handle: HandleId; base: Rect };
 
-const EMPTY: History = { list: [], past: [], future: [] };
+const EMPTY: History = { list: [], past: [], future: [], crop: null, pastCrop: [], futureCrop: [] };
 const isField = (t: EventTarget | null) =>
   t instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
 
@@ -62,12 +63,32 @@ export function restyleAnnotation(a: Annotation, color: Color | undefined, w: nu
   return w === undefined ? c : resizeAnnotation(c, w);
 }
 
-/** Undo-history steps, shared by the hook and its tests. */
-export function historyPush(s: History, list: Annotation[]): History {
-  return { ...s, list, past: [...s.past, s.list], future: [] };
+/** Undo-history steps, shared by the hook and its tests. A crop change is an undo step like any other. */
+export function historyPush(s: History, list: Annotation[], crop: Rect | null = s.crop): History {
+  return { ...s, list, crop, past: [...s.past, s.list], pastCrop: [...s.pastCrop, s.crop], future: [], futureCrop: [] };
+}
+/** Record `base` (the list before a drag) as one undo step; the live list is already updated. */
+export function historyCommit(s: History, base: Annotation[]): History {
+  return { ...s, past: [...s.past, base], pastCrop: [...s.pastCrop, s.crop], future: [], futureCrop: [] };
+}
+export function historySetCrop(s: History, crop: Rect | null): History {
+  return JSON.stringify(s.crop) === JSON.stringify(crop) ? s : historyPush(s, s.list, crop);
 }
 export function historyUndo(s: History): History {
-  return s.past.length ? { ...s, list: s.past[s.past.length - 1], past: s.past.slice(0, -1), future: [s.list, ...s.future] } : s;
+  if (!s.past.length) return s;
+  return {
+    ...s, list: s.past[s.past.length - 1], crop: s.pastCrop[s.pastCrop.length - 1] ?? null,
+    past: s.past.slice(0, -1), pastCrop: s.pastCrop.slice(0, -1),
+    future: [s.list, ...s.future], futureCrop: [s.crop, ...s.futureCrop],
+  };
+}
+export function historyRedo(s: History): History {
+  if (!s.future.length) return s;
+  return {
+    ...s, list: s.future[0], crop: s.futureCrop[0] ?? null,
+    past: [...s.past, s.list], pastCrop: [...s.pastCrop, s.crop],
+    future: s.future.slice(1), futureCrop: s.futureCrop.slice(1),
+  };
 }
 
 export function useAnnotator(doc: { width: number; height: number } | null) {
@@ -76,11 +97,11 @@ export function useAnnotator(doc: { width: number; height: number } | null) {
   const [style, setStyleState] = useState<ToolStyle>(DEFAULT_STYLE);
   const [draft, setDraft] = useState<Annotation | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [crop, setCrop] = useState<Rect | null>(null);
   const [cropDraft, setCropDraft] = useState<Rect | null>(null);
   const [editor, setEditor] = useState<TextEditorState | null>(null);
 
   const hR = useRef(h); hR.current = h;
+  const crop = h.crop;
   const toolR = useRef(tool); toolR.current = tool;
   const styleR = useRef(style); styleR.current = style;
   const docR = useRef(doc); docR.current = doc;
@@ -254,7 +275,7 @@ export function useAnnotator(doc: { width: number; height: number } | null) {
         break;
       }
       case 'move': case 'end': case 'resize':
-        if (dg.moved) setH((s) => ({ ...s, past: [...s.past, dg.base], future: [] }));
+        if (dg.moved) setH((s) => historyCommit(s, dg.base));
         break;
       case 'cropNew': {
         const cd = cropDraftR.current;
@@ -295,9 +316,11 @@ export function useAnnotator(doc: { width: number; height: number } | null) {
   const applyCrop = useCallback(() => {
     const cd = cropDraftR.current, d = docR.current; if (!cd || !d) return;
     const r = snapRect(cd, d.width, d.height);
-    if (r.width >= 1 && r.height >= 1) setCrop(r);
+    if (r.width >= 1 && r.height >= 1) setH((s) => historySetCrop(s, r));
     setCropDraft(null);
   }, []);
+
+  const clearCrop = useCallback(() => setH((s) => historySetCrop(s, null)), []);
 
   const deleteSelected = useCallback(() => {
     const id = selR.current;
@@ -331,12 +354,13 @@ export function useAnnotator(doc: { width: number; height: number } | null) {
       else if (e.key === 'Enter' && cropDraftR.current) { e.preventDefault(); applyCrop(); }
       else if (e.key === 'Escape') {
         if (cropDraftR.current) setCropDraft(null);
+        else if (toolR.current === 'crop' && hR.current.crop) clearCrop();
         else if (selR.current) setSelectedId(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [deleteSelected, applyCrop]);
+  }, [deleteSelected, applyCrop, clearCrop]);
 
   const resetTransient = () => { setDraft(null); setEditor(null); setSelectedId(null); setCropDraft(null); drag.current = null; pen.current = []; pending.current = null; };
 
@@ -345,19 +369,19 @@ export function useAnnotator(doc: { width: number; height: number } | null) {
     tool, setTool, style, setStyle,
     annotations: h.list, canUndo: h.past.length > 0, canRedo: h.future.length > 0,
     undo: () => { setSelectedId(null); setH(historyUndo); },
-    redo: () => { setSelectedId(null); setH((s) => (s.future.length ? { ...s, list: s.future[0], past: [...s.past, s.list], future: s.future.slice(1) } : s)); },
+    redo: () => { setSelectedId(null); setH(historyRedo); },
     clear: () => { setSelectedId(null); if (hR.current.list.length) push(() => []); },
     selectedId, deleteSelected,
-    crop, clearCrop: () => setCrop(null),
+    crop, clearCrop,
     isEditing: editor !== null || cropDraft !== null,
     // layer / canvas wiring
     draft, textAt: editor?.at ?? null, editor, cropDraft, docSize: doc,
     cancelText, commitText, applyCrop, down, move, up, cancel,
     addDemo: () => doc && push((l) => [...l, ...demoAnnotations(doc.width, doc.height)]),
     /** Swap the whole undo state (used for per-image persistence). */
-    snapshot: (): History => ({ ...h, crop }),
-    restore: (n: History | null) => { setH(n ? { list: n.list, past: n.past, future: n.future } : EMPTY); setCrop(n?.crop ?? null); resetTransient(); },
-    reset: () => { setH(EMPTY); setCrop(null); resetTransient(); },
+    snapshot: (): History => h,
+    restore: (n: History | null) => { setH(n ?? EMPTY); resetTransient(); },
+    reset: () => { setH(EMPTY); resetTransient(); },
   };
   const check: AnnotatorApi = api; void check;
   return api;

@@ -19,7 +19,7 @@ export function TopBar({ docName, mock, busy, canClear, onOpenImage, onOpenFolde
         </button>
         {name.open && (
           <PopList label="Document">
-            <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { name.close(false); onClose(); }}>Close image</button>
+            <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { name.close(); onClose(); }}>Close image</button>
           </PopList>
         )}
       </div>
@@ -31,8 +31,8 @@ export function TopBar({ docName, mock, busy, canClear, onOpenImage, onOpenFolde
         </div>
         {open.open && (
           <PopList label="Open" align="center">
-            <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { open.close(false); onOpenImage(); }}>Open image…<kbd>⌘O</kbd></button>
-            <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { open.close(false); onOpenFolder(); }}>Open folder…<kbd>⇧⌘O</kbd></button>
+            <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { open.close(); onOpenImage(); }}>Open image…<kbd>⌘O</kbd></button>
+            <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { open.close(); onOpenFolder(); }}>Open folder…<kbd>⇧⌘O</kbd></button>
           </PopList>
         )}
       </div>
