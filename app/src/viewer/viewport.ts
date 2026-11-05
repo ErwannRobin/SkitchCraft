@@ -1,0 +1,82 @@
+import type { LevelInfo } from '../lib/types';
+
+/** scale = CSS px per image px; (cx, cy) = image point at the viewport centre. */
+export interface View { scale: number; cx: number; cy: number }
+export interface Size { width: number; height: number }
+export interface TileRef { level: number; col: number; row: number }
+
+export const MAX_DEVICE_PX_PER_IMAGE_PX = 32;
+
+export function fitScale(img: Size, vp: Size): number {
+  if (img.width <= 0 || img.height <= 0 || vp.width <= 0 || vp.height <= 0) return 1;
+  return Math.min(1, vp.width / img.width, vp.height / img.height);
+}
+export function fitView(img: Size, vp: Size): View {
+  return { scale: fitScale(img, vp), cx: img.width / 2, cy: img.height / 2 };
+}
+export function actualSizeScale(dpr: number): number { return 1 / dpr; }
+export function minScale(img: Size, vp: Size): number { return fitScale(img, vp) / 2; }
+export function maxScale(dpr: number): number { return MAX_DEVICE_PX_PER_IMAGE_PX / dpr; }
+
+/** Keep the centre inside the image and scale inside [min, max]. If the image is smaller than the viewport on an axis, centre it. */
+export function clampView(v: View, img: Size, vp: Size, dpr: number): View {
+  const scale = Math.min(Math.max(v.scale, minScale(img, vp)), Math.max(maxScale(dpr), minScale(img, vp)));
+  const clampAxis = (c: number, imgLen: number, vpLen: number) => {
+    const half = vpLen / scale / 2; // visible half-extent in image px
+    if (imgLen <= half * 2) return imgLen / 2;
+    return Math.min(Math.max(c, half), imgLen - half);
+  };
+  return { scale, cx: clampAxis(v.cx, img.width, vp.width), cy: clampAxis(v.cy, img.height, vp.height) };
+}
+
+export function imageToScreen(v: View, vp: Size, p: { x: number; y: number }) {
+  return { x: (p.x - v.cx) * v.scale + vp.width / 2, y: (p.y - v.cy) * v.scale + vp.height / 2 };
+}
+export function screenToImage(v: View, vp: Size, p: { x: number; y: number }) {
+  return { x: (p.x - vp.width / 2) / v.scale + v.cx, y: (p.y - vp.height / 2) / v.scale + v.cy };
+}
+
+/** Zoom to newScale keeping the image point under screen `anchor` fixed (unclamped). */
+export function zoomAt(v: View, vp: Size, anchor: { x: number; y: number }, newScale: number): View {
+  const ip = screenToImage(v, vp, anchor);
+  return {
+    scale: newScale,
+    cx: ip.x - (anchor.x - vp.width / 2) / newScale,
+    cy: ip.y - (anchor.y - vp.height / 2) / newScale,
+  };
+}
+/** Pan by a screen delta in CSS px (content follows the pointer). */
+export function pan(v: View, dx: number, dy: number): View {
+  return { ...v, cx: v.cx - dx / v.scale, cy: v.cy - dy / v.scale };
+}
+
+export function chooseLevel(scale: number, dpr: number, levelCount: number): number {
+  const l = Math.floor(Math.log2(1 / (scale * dpr)) + 1e-9);
+  return Math.min(Math.max(l, 0), Math.max(levelCount - 1, 0));
+}
+
+/** Factor mapping level px to image px for a level. */
+function levelFactor(img: Size, lv: LevelInfo): number { return img.width / lv.width; }
+
+/** Tiles of `level` intersecting the viewport (edge tiles included). */
+export function visibleTiles(v: View, vp: Size, img: Size, levels: LevelInfo[], level: number, tileSize: number): TileRef[] {
+  const lv = levels[level];
+  if (!lv) return [];
+  const f = levelFactor(img, lv);
+  const x0 = (v.cx - vp.width / v.scale / 2) / f, x1 = (v.cx + vp.width / v.scale / 2) / f;
+  const y0 = (v.cy - vp.height / v.scale / 2) / f, y1 = (v.cy + vp.height / v.scale / 2) / f;
+  const c0 = Math.max(0, Math.floor(x0 / tileSize)), c1 = Math.min(lv.cols - 1, Math.floor((x1 - 1e-9) / tileSize));
+  const r0 = Math.max(0, Math.floor(y0 / tileSize)), r1 = Math.min(lv.rows - 1, Math.floor((y1 - 1e-9) / tileSize));
+  const out: TileRef[] = [];
+  for (let row = r0; row <= r1; row++) for (let col = c0; col <= c1; col++) out.push({ level, col, row });
+  return out;
+}
+
+/** Image-space rect of a tile (full-res px). */
+export function tileImageRect(img: Size, lv: LevelInfo, tileSize: number, col: number, row: number) {
+  const f = levelFactor(img, lv);
+  const w = Math.min(tileSize, lv.width - col * tileSize), h = Math.min(tileSize, lv.height - row * tileSize);
+  return { x: col * tileSize * f, y: row * tileSize * f, width: w * f, height: h * f, texW: w, texH: h };
+}
+
+export const tileKey = (docId: number, level: number, col: number, row: number) => `${docId}/${level}/${col}/${row}`;
