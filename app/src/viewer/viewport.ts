@@ -56,15 +56,15 @@ export function chooseLevel(scale: number, dpr: number, levelCount: number): num
 }
 
 /** Factor mapping level px to image px for a level. */
-function levelFactor(img: Size, lv: LevelInfo): number { return img.width / lv.width; }
+function levelFactor(img: Size, lv: LevelInfo) { return { fx: img.width / lv.width, fy: img.height / lv.height }; }
 
 /** Tiles of `level` intersecting the viewport (edge tiles included). */
 export function visibleTiles(v: View, vp: Size, img: Size, levels: LevelInfo[], level: number, tileSize: number): TileRef[] {
   const lv = levels[level];
   if (!lv) return [];
-  const f = levelFactor(img, lv);
-  const x0 = (v.cx - vp.width / v.scale / 2) / f, x1 = (v.cx + vp.width / v.scale / 2) / f;
-  const y0 = (v.cy - vp.height / v.scale / 2) / f, y1 = (v.cy + vp.height / v.scale / 2) / f;
+  const { fx, fy } = levelFactor(img, lv);
+  const x0 = (v.cx - vp.width / v.scale / 2) / fx, x1 = (v.cx + vp.width / v.scale / 2) / fx;
+  const y0 = (v.cy - vp.height / v.scale / 2) / fy, y1 = (v.cy + vp.height / v.scale / 2) / fy;
   const c0 = Math.max(0, Math.floor(x0 / tileSize)), c1 = Math.min(lv.cols - 1, Math.floor((x1 - 1e-9) / tileSize));
   const r0 = Math.max(0, Math.floor(y0 / tileSize)), r1 = Math.min(lv.rows - 1, Math.floor((y1 - 1e-9) / tileSize));
   const out: TileRef[] = [];
@@ -74,9 +74,9 @@ export function visibleTiles(v: View, vp: Size, img: Size, levels: LevelInfo[], 
 
 /** Image-space rect of a tile (full-res px). */
 export function tileImageRect(img: Size, lv: LevelInfo, tileSize: number, col: number, row: number) {
-  const f = levelFactor(img, lv);
+  const { fx, fy } = levelFactor(img, lv);
   const w = Math.min(tileSize, lv.width - col * tileSize), h = Math.min(tileSize, lv.height - row * tileSize);
-  return { x: col * tileSize * f, y: row * tileSize * f, width: w * f, height: h * f, texW: w, texH: h };
+  return { x: col * tileSize * fx, y: row * tileSize * fy, width: w * fx, height: h * fy, texW: w, texH: h };
 }
 
 export const tileKey = (docId: number, level: number, col: number, row: number) => `${docId}/${level}/${col}/${row}`;

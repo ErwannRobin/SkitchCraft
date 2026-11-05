@@ -39,3 +39,4 @@ button.primary { background: var(--accent); color: var(--accent-text); border-co
 .thumb[aria-current="true"] { outline: 3px solid var(--accent); outline-offset: -1px; }
 .statusbar { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 3px 10px; background: var(--panel); border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .statusbar .spacer { flex: 1; }
+.thumb .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ff5252; margin-right: 4px; vertical-align: middle; }

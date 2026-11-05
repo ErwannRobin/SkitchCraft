@@ -9,7 +9,7 @@ export const TOOLS: { id: Tool; label: string; key: string }[] = [
   { id: 'pen', label: 'Pen', key: 'P' }, { id: 'marker', label: 'Marker', key: 'M' }, { id: 'text', label: 'Text', key: 'T' },
 ];
 
-interface History { list: Annotation[]; past: Annotation[][]; future: Annotation[][] }
+export interface History { list: Annotation[]; past: Annotation[][]; future: Annotation[][] }
 
 export function useAnnotator(doc: { width: number; height: number } | null) {
   const [h, setH] = useState<History>({ list: [], past: [], future: [] });
@@ -68,6 +68,8 @@ export function useAnnotator(doc: { width: number; height: number } | null) {
     if (!tiny) push((l) => [...l, a]);
   }, [tool, build, push]);
 
+  const cancel = useCallback(() => { start.current = null; pen.current = []; setDraft(null); }, []);
+
   const commitText = useCallback((content: string) => {
     const at = textAt; setTextAt(null);
     if (!at || !doc || !content.trim()) return;
@@ -77,11 +79,14 @@ export function useAnnotator(doc: { width: number; height: number } | null) {
 
   return {
     annotations: h.list, draft, tool, setTool, textAt, cancelText: () => setTextAt(null), commitText,
-    down, move, up,
+    down, move, up, cancel,
     undo: () => setH((s) => s.past.length ? { list: s.past[s.past.length - 1], past: s.past.slice(0, -1), future: [s.list, ...s.future] } : s),
     redo: () => setH((s) => s.future.length ? { list: s.future[0], past: [...s.past, s.list], future: s.future.slice(1) } : s),
     canUndo: h.past.length > 0, canRedo: h.future.length > 0,
     addDemo: () => doc && push((l) => [...l, ...demoAnnotations(doc.width, doc.height)]),
+    /** Swap the whole undo state (used for per-image persistence). */
+    snapshot: () => h,
+    restore: (n: History | null) => { setH(n ?? { list: [], past: [], future: [] }); setDraft(null); setTextAt(null); start.current = null; pen.current = []; },
     reset: () => { setH({ list: [], past: [], future: [] }); setDraft(null); setTextAt(null); start.current = null; },
   };
 }

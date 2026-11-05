@@ -9,7 +9,7 @@ interface Hud { fps: number; p95: number; cpuMs: number; level: number; loaded: 
 
 interface Props {
   doc: ImageSummary | null; backend: Backend; annotating: boolean;
-  onToolDown(p: { x: number; y: number }): void; onToolMove(p: { x: number; y: number }): void; onToolUp(p: { x: number; y: number }): void;
+  onToolDown(p: { x: number; y: number }): void; onToolMove(p: { x: number; y: number }): void; onToolUp(p: { x: number; y: number }): void; onToolCancel(): void;
   onZoom(scale: number, dpr: number, isFit: boolean): void; onError(msg: string): void;
   children?: (view: View, vp: Size) => ReactNode;
 }
@@ -160,6 +160,11 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   useEffect(() => setCursor(annotating ? 'crosshair' : 'grab'), [annotating]);
 
   const local = (e: React.PointerEvent) => { const r = wrap.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const cancelDrag = () => { const d = drag.current; drag.current = null; if (d?.mode === 'tool') cb.current.onToolCancel(); };
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') { const d = drag.current; drag.current = null; if (d?.mode === 'tool') cb.current.onToolCancel(); } };
+    window.addEventListener('keydown', onEsc); return () => window.removeEventListener('keydown', onEsc);
+  }, []);
   const toImg = (e: React.PointerEvent) => screenToImage(viewR.current, vpR.current, local(e));
 
   return (
@@ -178,7 +183,8 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
         else cb.current.onToolMove(toImg(e));
       }}
       onPointerUp={(e) => { const d = drag.current; drag.current = null; if (d?.mode === 'tool') cb.current.onToolUp(toImg(e)); }}
-      onPointerCancel={() => { drag.current = null; }}
+      onPointerCancel={cancelDrag}
+      onLostPointerCapture={cancelDrag}
       onDoubleClick={(e) => {
         if (!doc || annotating) return;
         const r = wrap.current!.getBoundingClientRect(); interact();

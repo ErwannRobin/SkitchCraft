@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actualSizeScale, chooseLevel, clampView, fitView, imageToScreen, maxScale, pan, screenToImage, visibleTiles, zoomAt } from './viewport';
+import { actualSizeScale, chooseLevel, clampView, fitView, imageToScreen, maxScale, pan, screenToImage, tileImageRect, visibleTiles, zoomAt } from './viewport';
 import type { LevelInfo } from '../lib/types';
 
 const img = { width: 20000, height: 15000 };
@@ -88,4 +88,36 @@ describe('visibleTiles', () => {
     const v = { scale: 1, cx: 256, cy: 256 };
     expect(visibleTiles(v, { width: 512, height: 512 }, img, L, 0, 512).length).toBe(1);
   });
+});
+
+describe('extreme aspect ratios', () => {
+  const pyramid = (w0: number, h0: number): LevelInfo[] => {
+    const out: LevelInfo[] = []; let w = w0, h = h0;
+    for (;;) { out.push({ width: w, height: h, cols: Math.ceil(w / 512), rows: Math.ceil(h / 512) }); if (w <= 512 && h <= 512) break; w = Math.ceil(w / 2); h = Math.ceil(h / 2); }
+    return out;
+  };
+  for (const [w, h] of [[100, 40000], [40000, 100]] as const) {
+    it(`${w}x${h}: tile rects tile the image and visible tiles cover the viewport`, () => {
+      const im = { width: w, height: h }; const lvs = pyramid(w, h);
+      for (const level of [lvs.length - 1, Math.floor(lvs.length / 2)]) {
+        const lv = lvs[level];
+        let area = 0;
+        for (let r = 0; r < lv.rows; r++) for (let c = 0; c < lv.cols; c++) {
+          const t = tileImageRect(im, lv, 512, c, r); area += t.width * t.height;
+          if (c === lv.cols - 1) expect(t.x + t.width).toBeCloseTo(w, 6);
+          if (r === lv.rows - 1) expect(t.y + t.height).toBeCloseTo(h, 6);
+        }
+        expect(area).toBeCloseTo(w * h, 3);
+        const view = { scale: 1 / (1 << level), cx: w / 2, cy: h / 2 };
+        const tiles = visibleTiles(view, { width: 800, height: 600 }, im, lvs, level, 512);
+        expect(tiles.length).toBeGreaterThan(0);
+        const covered = tiles.map((t) => tileImageRect(im, lv, 512, t.col, t.row));
+        const x0 = view.cx - 400 / view.scale, x1 = view.cx + 400 / view.scale, y0 = view.cy - 300 / view.scale, y1 = view.cy + 300 / view.scale;
+        expect(Math.min(...covered.map((t) => t.x))).toBeLessThanOrEqual(Math.max(0, x0) + 1e-6);
+        expect(Math.max(...covered.map((t) => t.x + t.width))).toBeGreaterThanOrEqual(Math.min(w, x1) - 1e-6);
+        expect(Math.min(...covered.map((t) => t.y))).toBeLessThanOrEqual(Math.max(0, y0) + 1e-6);
+        expect(Math.max(...covered.map((t) => t.y + t.height))).toBeGreaterThanOrEqual(Math.min(h, y1) - 1e-6);
+      }
+    });
+  }
 });
