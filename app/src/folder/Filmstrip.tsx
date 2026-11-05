@@ -4,7 +4,7 @@ import type { FolderListing } from '../lib/types';
 
 const ITEM_W = 96, GAP = 6, STEP = ITEM_W + GAP, BUFFER = 4;
 
-export function Filmstrip({ listing, current, backend, onSelect, annotated }: { listing: FolderListing; current: number | null; backend: Backend; onSelect(i: number): void; annotated?: ReadonlySet<string> }) {
+export function Filmstrip({ listing, current, backend, onSelect, annotated, onContextMenu }: { listing: FolderListing; current: number | null; backend: Backend; onSelect(i: number): void; annotated?: ReadonlySet<string>; onContextMenu?(i: number, x: number, y: number): void }) {
   const box = useRef<HTMLDivElement>(null);
   const [range, setRange] = useState({ first: 0, last: 20 });
   const n = listing.entries.length;
@@ -30,7 +30,8 @@ export function Filmstrip({ listing, current, backend, onSelect, annotated }: { 
     const e = listing.entries[i];
     items.push(
       <button key={i} className="thumb" style={{ left: i * STEP, width: ITEM_W }} aria-label={`${e.name}, ${i + 1} of ${n}`} aria-current={i === current ? 'true' : undefined}
-        title={e.name} onClick={() => onSelect(i)}>
+        title={e.name} onClick={() => onSelect(i)}
+        onContextMenu={onContextMenu ? (ev) => { ev.preventDefault(); onContextMenu(i, ev.clientX, ev.clientY); } : undefined}>
         <img src={backend.thumbUrl(listing.listingId, i)} alt="" decoding="async" loading="lazy" draggable={false} />
         <span>{annotated?.has(e.path) && <b className="dot" title="Has annotations" aria-label="Has annotations" />}{e.name}</span>
       </button>,

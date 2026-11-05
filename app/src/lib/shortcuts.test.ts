@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayShortcut, keyAllowed, ownsArrowKeys, snapshotForExport } from './shortcuts';
+import { displayShortcut, keyAllowed, ownsArrowKeys, sessionKeyAction, SESSION_KEY_CATEGORY, snapshotForExport } from './shortcuts';
 
 describe('snapshotForExport', () => {
   it('captures doc, annotations and crop together and is immune to later changes', () => {
@@ -52,5 +52,36 @@ describe('displayShortcut', () => {
     expect(displayShortcut('⇧⌘O', false)).toBe('Ctrl+Shift+O');
     expect(displayShortcut('⌘↩', false)).toBe('Ctrl+Enter');
     expect(displayShortcut('⌘K', false)).toBe('Ctrl+K');
+  });
+});
+
+describe('sessionKeyAction', () => {
+  const k = (key: string, o: Partial<{ metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }> = {}) => ({ key, metaKey: true, ctrlKey: false, shiftKey: false, altKey: false, ...o });
+  it('maps the file and window chords', () => {
+    expect(sessionKeyAction(k('s'), true)).toBe('save');
+    expect(sessionKeyAction(k('S', { shiftKey: true }), true)).toBe('saveAs');
+    expect(sessionKeyAction(k('o'), true)).toBe('open');
+    expect(sessionKeyAction(k('O', { shiftKey: true }), true)).toBe('openFolder');
+    expect(sessionKeyAction(k('v'), true)).toBe('paste');
+    expect(sessionKeyAction(k(','), true)).toBe('settings');
+    expect(sessionKeyAction(k('n'), true)).toBe('newWindow');
+  });
+  it('closes the window with the keyboard on non-macOS only', () => {
+    expect(sessionKeyAction(k('w'), true)).toBeNull();
+    expect(sessionKeyAction(k('w', { metaKey: false, ctrlKey: true }), false)).toBe('closeWindow');
+  });
+  it('needs a modifier and no Alt', () => {
+    expect(sessionKeyAction(k('s', { metaKey: false }), true)).toBeNull();
+    expect(sessionKeyAction(k('s', { altKey: true }), true)).toBeNull();
+    expect(sessionKeyAction(k('v', { shiftKey: true }), true)).toBeNull();
+  });
+  it('save and paste do not fire while editing or busy; file chords always may', () => {
+    const editing = { isEditing: true, busy: false, hasTextSelection: false };
+    const busy = { isEditing: false, busy: true, hasTextSelection: false };
+    for (const a of ['save', 'saveAs', 'paste'] as const) {
+      expect(keyAllowed(SESSION_KEY_CATEGORY[a], editing)).toBe(false);
+      expect(keyAllowed(SESSION_KEY_CATEGORY[a], busy)).toBe(false);
+    }
+    for (const a of ['open', 'settings', 'newWindow', 'closeWindow'] as const) expect(keyAllowed(SESSION_KEY_CATEGORY[a], editing)).toBe(true);
   });
 });

@@ -1,19 +1,16 @@
 import { ChevronIcon, DocIcon, FilmIcon, HudIcon, KeysIcon } from './icons';
+import type { ExportFormatId } from '../lib/types';
 import { PopList, usePopover } from './Popover';
 
-export type ExportFormat = 'png' | 'jpg';
-const KEY = 'skitch.exportFormat';
-export function loadFormat(): ExportFormat {
-  try { return localStorage.getItem(KEY) === 'jpg' ? 'jpg' : 'png'; } catch { return 'png'; }
-}
-export function saveFormat(f: ExportFormat) { try { localStorage.setItem(KEY, f); } catch { /* storage unavailable */ } }
+const FORMAT_LABEL: Record<ExportFormatId, string> = { png: 'PNG', jpeg: 'JPG', webp: 'WEBP', tiff: 'TIFF', bmp: 'BMP', ora: 'ORA' };
 
 export type ZoomChoice = 'fit' | 50 | 100 | 200 | 400;
 const ZOOMS: { id: ZoomChoice; label: string }[] = [{ id: 'fit', label: 'Fit' }, { id: 50, label: '50%' }, { id: 100, label: '100%' }, { id: 200, label: '200%' }, { id: 400, label: '400%' }];
 
 interface Props {
   hasDoc: boolean; pct: number; fileName: string | null; dims: string | null;
-  format: ExportFormat; onFormat(f: ExportFormat): void;
+  /** Default export format (from the preferences), shown on the tab. */
+  format: ExportFormatId;
   onZoom(z: ZoomChoice): void; onExport(): void;
   crop?: { width: number; height: number } | null; onClearCrop?(): void;
   edited: boolean; onShortcuts(): void;
@@ -22,7 +19,6 @@ interface Props {
 
 export function StatusBar(p: Props) {
   const zoom = usePopover();
-  const fmt = usePopover();
   return (
     <footer className="statusbar">
       <div className="sb-left">
@@ -38,20 +34,11 @@ export function StatusBar(p: Props) {
         </div>
         <span className="sb-name" title={p.fileName ?? ''}>{p.fileName ?? ''}</span>
         {p.edited && <span className="edited-dot" title="Image edited (undoable)" role="img" aria-label="Image edited" />}
-        <div className="sb-wrap" ref={fmt.root}>
-          <button type="button" data-trigger className="sb-btn" aria-label="Export format" aria-haspopup="menu" aria-expanded={fmt.open} onClick={() => fmt.setOpen(!fmt.open)}>
-            .{p.format} <ChevronIcon />
-          </button>
-          {fmt.open && (
-            <PopList label="Export format" up>
-              {(['png', 'jpg'] as const).map((f) => <button key={f} type="button" data-item role="menuitemradio" aria-checked={p.format === f} className="pop-item" onClick={() => { fmt.close(); p.onFormat(f); }}>.{f}</button>)}
-            </PopList>
-          )}
-        </div>
+        <button type="button" className="sb-btn" disabled={!p.hasDoc} onClick={p.onExport} title="Save As / Export… (⇧⌘S)">Export…</button>
       </div>
 
-      <button type="button" className="drag-tab" onClick={p.onExport} disabled={!p.hasDoc} aria-label={`Export as ${p.format}`} title="Export (⌘S). Dragging out to other apps comes later.">
-        <DocIcon /><span>{p.format.toUpperCase()}</span>
+      <button type="button" className="drag-tab" onClick={p.onExport} disabled={!p.hasDoc} aria-label="Export…" title="Export… (⇧⌘S). Dragging out to other apps comes later.">
+        <DocIcon /><span>{FORMAT_LABEL[p.format]}</span>
       </button>
 
       <div className="sb-right">
