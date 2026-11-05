@@ -47,19 +47,23 @@ export class TileRenderer {
   private loader: TileLoader;
   private doc: ImageSummary | null = null;
   private lost = false;
+  private disposed = false;
+  private res: { prog?: WebGLProgram; vao?: WebGLVertexArrayObject; bufs: WebGLBuffer[]; shaders: WebGLShader[]; samplers: WebGLSampler[] } = { bufs: [], shaders: [], samplers: [] };
+  private onLost = (e: Event) => { if (this.disposed) return; e.preventDefault(); this.lost = true; this.loader.cancelAll(); };
+  private onRestored = () => { if (this.disposed) return; this.lost = false; this.cache.clear(); this.initGl(); this.onInvalidate(); };
   bg: [number, number, number] = [0.12, 0.12, 0.13];
   onInvalidate: () => void = () => {};
   onError: (msg: string) => void = () => {};
 
   constructor(private canvas: HTMLCanvasElement, fetchTile: (docId: number, l: number, c: number, r: number, s: AbortSignal) => Promise<ArrayBuffer>) {
-    this.cache = new TileCache<WebGLTexture>(GPU_BUDGET_BYTES, (_k, tex) => { if (!this.lost) this.gl.deleteTexture(tex); });
+    this.cache = new TileCache<WebGLTexture>(GPU_BUDGET_BYTES, (_k, tex) => { if (!this.lost && !this.disposed) this.gl.deleteTexture(tex); });
     this.loader = new TileLoader(
       (t, signal) => fetchTile(this.doc!.docId, t.level, t.col, t.row, signal),
       (t, data) => this.upload(t, data),
       (t, e) => this.onError(`Tile ${t.level}/${t.col}/${t.row} failed: ${(e as { message?: string })?.message ?? e}`),
     );
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; this.loader.cancelAll(); });
-    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.cache.clear(); this.initGl(); this.onInvalidate(); });
+    canvas.addEventListener('webglcontextlost', this.onLost);
+    canvas.addEventListener('webglcontextrestored', this.onRestored);
     this.initGl();
   }
 
@@ -67,20 +71,24 @@ export class TileRenderer {
     const gl = this.canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('WebGL2 is not available');
     this.gl = gl;
+    this.res = { bufs: [], shaders: [], samplers: [] };
     const p = gl.createProgram()!;
-    gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, VS)); gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, FS));
+    const vs = compile(gl, gl.VERTEX_SHADER, VS), fs = compile(gl, gl.FRAGMENT_SHADER, FS);
+    this.res.shaders.push(vs, fs); this.res.prog = p;
+    gl.attachShader(p, vs); gl.attachShader(p, fs);
     gl.bindAttribLocation(p, 0, 'aPos'); gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link error');
     this.prog = p;
     this.uRect = gl.getUniformLocation(p, 'uRect')!; this.uCanvas = gl.getUniformLocation(p, 'uCanvas')!;
-    this.vao = gl.createVertexArray()!; gl.bindVertexArray(this.vao);
-    const buf = gl.createBuffer()!; gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    this.vao = gl.createVertexArray()!; gl.bindVertexArray(this.vao); this.res.vao = this.vao;
+    const buf = gl.createBuffer()!; this.res.bufs.push(buf); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     const mk = (f: number) => {
       const s = gl.createSampler()!;
       gl.samplerParameteri(s, gl.TEXTURE_MIN_FILTER, f); gl.samplerParameteri(s, gl.TEXTURE_MAG_FILTER, f);
       gl.samplerParameteri(s, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.samplerParameteri(s, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      this.res.samplers.push(s);
       return s;
     };
     this.samplers = { linear: mk(gl.LINEAR), nearest: mk(gl.NEAREST) };
@@ -111,6 +119,7 @@ export class TileRenderer {
 
   /** Draw a frame. `vp` in CSS px. */
   draw(view: View, vp: Size, dpr: number): DrawInfo {
+    if (this.disposed) return { cpuMs: 0, level: 0, drawn: 0, loaded: 0, inflight: 0, pending: 0, gpuBytes: 0 };
     const t0 = performance.now();
     const gl = this.gl;
     const doc = this.doc;
@@ -167,5 +176,20 @@ export class TileRenderer {
     return info;
   }
 
-  dispose() { this.loader.cancelAll(); this.cache.clear(); }
+  dispose() {
+    if (this.disposed) return;
+    this.loader.cancelAll(); this.cache.clear();
+    this.disposed = true;
+    this.canvas.removeEventListener('webglcontextlost', this.onLost);
+    this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
+    if (!this.lost && this.gl) {
+      const gl = this.gl, r = this.res;
+      for (const s of r.samplers) gl.deleteSampler(s);
+      for (const b of r.bufs) gl.deleteBuffer(b);
+      if (r.vao) gl.deleteVertexArray(r.vao);
+      for (const sh of r.shaders) gl.deleteShader(sh);
+      if (r.prog) gl.deleteProgram(r.prog);
+    }
+    this.res = { bufs: [], shaders: [], samplers: [] };
+  }
 }

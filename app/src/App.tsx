@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnnotationLayer } from './annotate/AnnotationLayer';
-import { TOOLS, useAnnotator } from './annotate/useAnnotator';
+import { TOOLS, useAnnotator, type History } from './annotate/useAnnotator';
 import { Filmstrip } from './folder/Filmstrip';
 import { errorMessage, isTauri, type Backend } from './lib/backend';
 import type { EngineStats, ExportReport, FolderListing, ImageSummary } from './lib/types';
@@ -26,6 +26,8 @@ export default function App({ backend }: { backend: Backend }) {
   const listingRef = useRef(listing); listingRef.current = listing;
   const ann = useAnnotator(doc);
   const annot = useRef(ann); annot.current = ann;
+  const store = useRef(new Map<string, History>());
+  const [annotated, setAnnotated] = useState<ReadonlySet<string>>(new Set());
   const fail = useCallback((e: unknown) => setError(errorMessage(e)), []);
 
   const preloadAround = useCallback((l: FolderListing, i: number) => {
@@ -35,7 +37,12 @@ export default function App({ backend }: { backend: Backend }) {
 
   const show = useCallback(async (summary: ImageSummary, t0: number) => {
     const prev = docRef.current;
-    setDoc(summary); setOpenMs(performance.now() - t0); annot.current.reset();
+    if (prev) {
+      const snap = annot.current.snapshot();
+      if (snap.list.length || snap.past.length || snap.future.length) store.current.set(prev.path, snap); else store.current.delete(prev.path);
+    }
+    setDoc(summary); setOpenMs(performance.now() - t0);
+    annot.current.restore(store.current.get(summary.path) ?? null);
     if (prev && prev.docId !== summary.docId) backend.closeImage(prev.docId).catch(() => {});
   }, [backend]);
 
@@ -43,11 +50,16 @@ export default function App({ backend }: { backend: Backend }) {
   const openFile = useCallback(async (path: string) => {
     const my = ++token.current; const t0 = performance.now(); setBusy(true); setError(null);
     try {
-      const [summary, lst] = await Promise.all([backend.openImage(path), backend.listFolder(path)]);
+      const lstP = backend.listFolder(path).then((l) => ({ l }), (e: unknown) => ({ e }));
+      const summary = await backend.openImage(path);
       if (my !== token.current) return;
       await show(summary, t0);
-      setListing(lst); setIndex(lst.selectedIndex);
-      if (lst.selectedIndex != null) preloadAround(lst, lst.selectedIndex);
+      const r = await lstP;
+      if (my !== token.current) return;
+      if ('l' in r) {
+        setListing(r.l); setIndex(r.l.selectedIndex);
+        if (r.l.selectedIndex != null) preloadAround(r.l, r.l.selectedIndex);
+      } else fail(r.e);
     } catch (e) { if (my === token.current) fail(e); } finally { if (my === token.current) setBusy(false); }
   }, [backend, show, preloadAround, fail]);
 
@@ -135,6 +147,12 @@ export default function App({ backend }: { backend: Backend }) {
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   }, [index, mode, openIndex, pickFile, pickFolder]);
 
+  useEffect(() => {
+    const set = new Set<string>(store.current.keys());
+    if (doc && ann.annotations.length) set.add(doc.path); else if (doc) set.delete(doc.path);
+    setAnnotated((o) => (o.size === set.size && [...set].every((p) => o.has(p)) ? o : set));
+  }, [doc, ann.annotations]);
+
   const textSize = doc ? Math.max(16, Math.round(Math.min(doc.width, doc.height) / 40)) : 16;
   const annotating = mode === 'annotate';
   const pct = Math.round(zoom.scale * zoom.dpr * 100);
@@ -182,7 +200,7 @@ export default function App({ backend }: { backend: Backend }) {
       <main className="stage">
         <ImageCanvas
           ref={canvas} doc={doc} backend={backend} annotating={annotating}
-          onToolDown={ann.down} onToolMove={ann.move} onToolUp={ann.up}
+          onToolDown={ann.down} onToolMove={ann.move} onToolUp={ann.up} onToolCancel={ann.cancel}
           onZoom={(scale, dpr, fit) => setZoom((z) => (z.scale === scale && z.dpr === dpr && z.fit === fit ? z : { scale, dpr, fit }))}
           onError={(m) => setError({ code: 'io', message: m })}
         >
@@ -205,7 +223,7 @@ export default function App({ backend }: { backend: Backend }) {
         )}
       </main>
 
-      {listing && <Filmstrip listing={listing} current={index} backend={backend} onSelect={openIndex} />}
+      {listing && <Filmstrip listing={listing} current={index} backend={backend} onSelect={openIndex} annotated={annotated} />}
 
       <footer className="statusbar" aria-live="off">
         <span>{doc ? `${pct}%${zoom.fit ? ' (fit)' : ''}` : '—'}</span>
