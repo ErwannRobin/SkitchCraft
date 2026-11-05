@@ -505,3 +505,43 @@ fn text_and_marker_with_system_font() {
     render(100, 40, &mut b, &a, &fonts).unwrap();
     assert_eq!(px(&b, 100, 7, 12), [0, 0, 255, 255]);
 }
+
+fn solid(b: Rect) -> [Annotation; 1] {
+    [Annotation::Redaction {
+        id: "x".into(),
+        bounds: b,
+        method: RedactionMethod::Solid,
+    }]
+}
+
+#[test]
+fn solid_redaction_negative_size_is_applied_and_verified() {
+    let mut b = canvas(30, 30);
+    let rep = run(30, 30, &mut b, &solid(r(15.0, 8.0, -5.0, -4.0)));
+    assert!(rep.redactions_verified);
+    assert_eq!(px(&b, 30, 12, 5), [0, 0, 0, 255]);
+    assert_eq!(px(&b, 30, 20, 5), [255; 4]);
+}
+
+#[test]
+fn solid_redaction_nan_is_unverified() {
+    let mut b = canvas(30, 30);
+    let rep = run(30, 30, &mut b, &solid(r(f64::NAN, 1.0, 5.0, 5.0)));
+    assert!(!rep.redactions_verified);
+    assert!(!rep.warnings.is_empty());
+}
+
+#[test]
+fn solid_redaction_zero_area_is_unverified() {
+    let mut b = canvas(30, 30);
+    let rep = run(30, 30, &mut b, &solid(r(5.0, 5.0, 0.0, 5.0)));
+    assert!(!rep.redactions_verified);
+}
+
+#[test]
+fn solid_redaction_outside_image_is_verified_with_warning() {
+    let mut b = canvas(30, 30);
+    let rep = run(30, 30, &mut b, &solid(r(100.0, 100.0, 5.0, 5.0)));
+    assert!(rep.redactions_verified);
+    assert!(!rep.warnings.is_empty());
+}

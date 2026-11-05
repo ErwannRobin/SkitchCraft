@@ -427,16 +427,33 @@ fn draw(
     }
 }
 
-/// Snaps bounds outward to whole pixels and clips to the image.
-fn snap(bounds: &Rect, w: u32, h: u32) -> Option<(usize, usize, usize, usize)> {
-    let vals = [bounds.x, bounds.y, bounds.width, bounds.height];
-    if !vals.iter().all(|v| v.is_finite()) || bounds.width <= 0.0 || bounds.height <= 0.0 {
-        return None;
+/// Normalizes negative width/height so that the rectangle has positive extent.
+fn normalize(bounds: &Rect) -> (f64, f64, f64, f64) {
+    let (mut x, mut y, mut w, mut h) = (bounds.x, bounds.y, bounds.width, bounds.height);
+    if w < 0.0 {
+        x += w;
+        w = -w;
     }
-    let x0 = bounds.x.floor().clamp(0.0, w as f64);
-    let y0 = bounds.y.floor().clamp(0.0, h as f64);
-    let x1 = (bounds.x + bounds.width).ceil().clamp(0.0, w as f64);
-    let y1 = (bounds.y + bounds.height).ceil().clamp(0.0, h as f64);
+    if h < 0.0 {
+        y += h;
+        h = -h;
+    }
+    (x, y, w, h)
+}
+
+/// Snaps normalized bounds outward to whole pixels and clips to the image.
+fn snap(
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    w: u32,
+    h: u32,
+) -> Option<(usize, usize, usize, usize)> {
+    let x0 = x.floor().clamp(0.0, w as f64);
+    let y0 = y.floor().clamp(0.0, h as f64);
+    let x1 = (x + width).ceil().clamp(0.0, w as f64);
+    let y1 = (y + height).ceil().clamp(0.0, h as f64);
     if x1 <= x0 || y1 <= y0 {
         return None;
     }
@@ -449,14 +466,24 @@ fn redact(
     method: RedactionMethod,
     report: &mut RenderReport,
 ) -> Draw {
-    if !(bounds.x.is_finite()
-        && bounds.y.is_finite()
-        && bounds.width.is_finite()
-        && bounds.height.is_finite())
-    {
+    let solid = matches!(method, RedactionMethod::Solid);
+    let (x, y, bw, bh) = normalize(bounds);
+    let finite = [x, y, bw, bh].iter().all(|v| v.is_finite());
+    if !finite || bw <= 0.0 || bh <= 0.0 {
+        if solid {
+            report.redactions_verified = false;
+            report
+                .warnings
+                .push("solid redaction has invalid or empty bounds and was not applied".into());
+        }
         return Draw::Skipped("invalid bounds");
     }
-    let Some((x0, y0, x1, y1)) = snap(bounds, cv.w, cv.h) else {
+    let Some((x0, y0, x1, y1)) = snap(x, y, bw, bh, cv.w, cv.h) else {
+        if solid {
+            report
+                .warnings
+                .push("redaction lies entirely outside the image".into());
+        }
         return Draw::Silent;
     };
     let stride = cv.w as usize * 4;
