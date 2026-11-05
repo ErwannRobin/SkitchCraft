@@ -5,10 +5,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use serde::{Deserialize, Serialize};
+use tauri::{Emitter, State};
 use vw_annotate::{Annotation, Rect};
-use vw_engine::{ImageSummary, Raster};
+use vw_engine::{ExportFormat, ImageSummary, Raster};
 use vw_folder::{FolderEntry, SortKey};
 
 use crate::error::CmdError;
@@ -194,17 +194,88 @@ fn render_pipeline(
     })
 }
 
+/// Output format named by the UI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ExportKind {
+    Png,
+    Jpeg,
+    Webp,
+    Tiff,
+    Bmp,
+}
+
+impl ExportKind {
+    fn extensions(self) -> &'static [&'static str] {
+        match self {
+            Self::Png => &["png"],
+            Self::Jpeg => &["jpg", "jpeg"],
+            Self::Webp => &["webp"],
+            Self::Tiff => &["tif", "tiff"],
+            Self::Bmp => &["bmp"],
+        }
+    }
+}
+
+/// Export settings from the export sheet. Absent: format from the extension, quality 90.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportOptions {
+    pub format: ExportKind,
+    /// 1..=100; JPEG and lossy WebP (default 90).
+    pub quality: Option<u8>,
+    /// WebP only: lossless instead of quality-based.
+    pub lossless: Option<bool>,
+}
+
+const DEFAULT_QUALITY: u8 = 90;
+
+/// Picks the encoder: from `options` when given (the extension must belong to the format), else from the extension.
+fn resolve_format(out: &Path, options: Option<&ExportOptions>) -> Result<ExportFormat, CmdError> {
+    let Some(o) = options else {
+        return vw_engine::export_format_for_path(out).ok_or_else(|| {
+            CmdError::invalid(
+                "unsupported export extension (use .png, .jpg, .jpeg, .webp, .tif, .tiff or .bmp)",
+            )
+        });
+    };
+    let ext = out
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    if !o.format.extensions().contains(&ext.as_str()) {
+        return Err(CmdError::invalid(format!(
+            "the file extension \".{ext}\" does not match the {:?} format",
+            o.format
+        )));
+    }
+    let quality = o.quality.unwrap_or(DEFAULT_QUALITY);
+    if !(1..=100).contains(&quality) {
+        return Err(CmdError::invalid("quality must be between 1 and 100"));
+    }
+    Ok(match o.format {
+        ExportKind::Png => ExportFormat::Png,
+        ExportKind::Jpeg => ExportFormat::Jpeg { quality },
+        ExportKind::Webp if o.lossless == Some(true) => ExportFormat::Webp { quality: None },
+        ExportKind::Webp => ExportFormat::Webp {
+            quality: Some(quality),
+        },
+        ExportKind::Tiff => ExportFormat::Tiff,
+        ExportKind::Bmp => ExportFormat::Bmp,
+    })
+}
+
 fn export_impl(
     state: &AppState,
     doc_id: u64,
     annotations: &[Annotation],
     out_path: &str,
     crop: Option<&Rect>,
+    options: Option<&ExportOptions>,
 ) -> Result<ExportReport, CmdError> {
     let out = Path::new(out_path);
-    let format = vw_engine::export_format_for_path(out).ok_or_else(|| {
-        CmdError::invalid("unsupported export extension (use .png, .jpg or .jpeg)")
-    })?;
+    let format = resolve_format(out, options)?;
     let Rendered {
         raster,
         render_ms,
@@ -242,9 +313,20 @@ pub async fn export_flattened(
     annotations: Vec<Annotation>,
     out_path: String,
     crop: Option<Rect>,
+    options: Option<ExportOptions>,
 ) -> Result<ExportReport, CmdError> {
     let state = state.inner().clone();
-    blocking(move || export_impl(&state, doc_id, &annotations, &out_path, crop.as_ref())).await
+    blocking(move || {
+        export_impl(
+            &state,
+            doc_id,
+            &annotations,
+            &out_path,
+            crop.as_ref(),
+            options.as_ref(),
+        )
+    })
+    .await
 }
 
 #[derive(Debug, Serialize)]
@@ -350,7 +432,7 @@ fn to_rgba(raster: Raster) -> Result<vw_edit::RgbaImage, CmdError> {
 
 fn edit_impl(
     state: &AppState,
-    app: &AppHandle,
+    window: &tauri::WebviewWindow,
     doc_id: u64,
     op: &vw_edit::EditOp,
 ) -> Result<EditResult, CmdError> {
@@ -368,7 +450,11 @@ fn edit_impl(
         let due = last.is_none_or(|t| t.elapsed() >= PROGRESS_INTERVAL);
         if due {
             *last = Some(Instant::now());
-            let _ = app.emit_to("main", "edit-progress", EditProgress { fraction, stage });
+            let _ = window.emit_to(
+                window.label(),
+                "edit-progress",
+                EditProgress { fraction, stage },
+            );
         }
     };
     let progress = vw_edit::Progress {
@@ -393,13 +479,13 @@ fn edit_impl(
 
 #[tauri::command]
 pub async fn edit_image(
-    app: AppHandle,
+    window: tauri::WebviewWindow,
     state: Shared<'_>,
     doc_id: u64,
     op: vw_edit::EditOp,
 ) -> Result<EditResult, CmdError> {
     let state = state.inner().clone();
-    blocking(move || edit_impl(&state, &app, doc_id, &op)).await
+    blocking(move || edit_impl(&state, &window, doc_id, &op)).await
 }
 
 #[derive(Debug, Serialize)]
@@ -494,7 +580,15 @@ mod tests {
     fn exports_with_verified_redaction() {
         let (dir, state, id) = setup();
         let out = dir.path().join("out.png");
-        let rep = export_impl(&state, id, &[redaction()], out.to_str().unwrap(), None).unwrap();
+        let rep = export_impl(
+            &state,
+            id,
+            &[redaction()],
+            out.to_str().unwrap(),
+            None,
+            None,
+        )
+        .unwrap();
         assert!(rep.redactions_verified);
         assert_eq!((rep.width, rep.height), (64, 64));
         assert!(!dir.path().join("out.png.vw-tmp").exists());
@@ -570,7 +664,8 @@ mod tests {
             &state,
             id,
             &[],
-            dir.path().join("o.bmp").to_str().unwrap(),
+            dir.path().join("o.gif").to_str().unwrap(),
+            None,
             None,
         );
         assert_eq!(bad.unwrap_err().code, "invalid");
@@ -580,9 +675,128 @@ mod tests {
             &[],
             dir.path().join("o.png").to_str().unwrap(),
             None,
+            None,
         );
         assert_eq!(missing.unwrap_err().code, "not_found");
         assert!(!dir.path().join("o.png").exists());
+    }
+
+    impl ExportOptions {
+        fn with_quality(mut self, q: u8) -> Self {
+            self.quality = Some(q);
+            self
+        }
+    }
+
+    fn opts(format: ExportKind, quality: Option<u8>, lossless: Option<bool>) -> ExportOptions {
+        ExportOptions {
+            format,
+            quality,
+            lossless,
+        }
+    }
+
+    #[test]
+    fn export_options_json_shape() {
+        let o: ExportOptions =
+            serde_json::from_str(r#"{"format":"webp","quality":70,"lossless":false}"#).unwrap();
+        assert_eq!(o.format, ExportKind::Webp);
+        assert_eq!((o.quality, o.lossless), (Some(70), Some(false)));
+        let o: ExportOptions = serde_json::from_str(r#"{"format":"tiff"}"#).unwrap();
+        assert_eq!(
+            (o.format, o.quality, o.lossless),
+            (ExportKind::Tiff, None, None)
+        );
+        assert!(serde_json::from_str::<ExportOptions>(r#"{"format":"gif"}"#).is_err());
+    }
+
+    #[test]
+    fn export_options_validate_extension_and_quality() {
+        let p = |n: &str| PathBuf::from(n);
+        let ok = |n: &str, o: ExportOptions| resolve_format(&p(n), Some(&o)).unwrap();
+        assert_eq!(
+            ok("a.PNG", opts(ExportKind::Png, None, None)),
+            ExportFormat::Png
+        );
+        assert_eq!(
+            ok("a.jpeg", opts(ExportKind::Jpeg, Some(70), None)),
+            ExportFormat::Jpeg { quality: 70 }
+        );
+        assert_eq!(
+            ok("a.jpg", opts(ExportKind::Jpeg, None, None)),
+            ExportFormat::Jpeg { quality: 90 }
+        );
+        assert_eq!(
+            ok("a.webp", opts(ExportKind::Webp, Some(50), None)),
+            ExportFormat::Webp { quality: Some(50) }
+        );
+        assert_eq!(
+            ok("a.webp", opts(ExportKind::Webp, Some(50), Some(true))),
+            ExportFormat::Webp { quality: None }
+        );
+        assert_eq!(
+            ok("a.tif", opts(ExportKind::Tiff, None, None)),
+            ExportFormat::Tiff
+        );
+        assert_eq!(
+            ok("a.tiff", opts(ExportKind::Tiff, None, None)),
+            ExportFormat::Tiff
+        );
+        assert_eq!(
+            ok("a.bmp", opts(ExportKind::Bmp, None, None)),
+            ExportFormat::Bmp
+        );
+        for (name, o) in [
+            ("a.png", opts(ExportKind::Jpeg, None, None)),
+            ("a.jpg", opts(ExportKind::Webp, None, None)),
+            ("a", opts(ExportKind::Png, None, None)),
+            ("a.png", opts(ExportKind::Png, None, None).with_quality(0)),
+            (
+                "a.jpg",
+                opts(ExportKind::Jpeg, None, None).with_quality(101),
+            ),
+        ] {
+            assert_eq!(
+                resolve_format(&p(name), Some(&o)).unwrap_err().code,
+                "invalid",
+                "{name}"
+            );
+        }
+        // Without options the extension decides.
+        assert_eq!(
+            resolve_format(&p("a.webp"), None).unwrap(),
+            ExportFormat::Webp { quality: Some(90) }
+        );
+        assert_eq!(
+            resolve_format(&p("a.gif"), None).unwrap_err().code,
+            "invalid"
+        );
+    }
+
+    #[test]
+    fn exports_every_format_atomically() {
+        let (dir, state, id) = setup();
+        for (name, kind, lossless) in [
+            ("o.jpg", ExportKind::Jpeg, None),
+            ("o.webp", ExportKind::Webp, Some(true)),
+            ("o2.webp", ExportKind::Webp, Some(false)),
+            ("o.tif", ExportKind::Tiff, None),
+            ("o.bmp", ExportKind::Bmp, None),
+        ] {
+            let out = dir.path().join(name);
+            let o = opts(kind, Some(80), lossless);
+            let rep = export_impl(&state, id, &[], out.to_str().unwrap(), None, Some(&o)).unwrap();
+            assert_eq!((rep.width, rep.height), (64, 64), "{name}");
+            assert!(out.exists() && !dir.path().join(format!("{name}.vw-tmp")).exists());
+            let (r, _, _) = vw_engine::decode_file(&out, &Default::default()).unwrap();
+            assert_eq!((r.width, r.height), (64, 64), "{name}");
+        }
+        // A mismatched extension writes nothing.
+        let out = dir.path().join("bad.png");
+        let o = opts(ExportKind::Webp, None, None);
+        let err = export_impl(&state, id, &[], out.to_str().unwrap(), None, Some(&o)).unwrap_err();
+        assert_eq!(err.code, "invalid");
+        assert!(!out.exists());
     }
 
     #[test]

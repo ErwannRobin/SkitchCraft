@@ -16,7 +16,7 @@ const BLOCK: usize = 16;
 /// Unsharp amount applied to the colour channels.
 const SHARPEN: f32 = 0.45;
 
-fn lanczos3(x: f32) -> f32 {
+pub(crate) fn lanczos3(x: f32) -> f32 {
     let x = x.abs();
     if x < 1e-6 {
         1.0
