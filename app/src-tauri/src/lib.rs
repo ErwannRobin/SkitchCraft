@@ -4,6 +4,7 @@ mod capture;
 mod commands;
 mod error;
 mod files;
+mod library;
 mod menu;
 mod protocol;
 mod selftest;
@@ -123,6 +124,7 @@ pub fn run() {
             commands::detect_document,
             commands::edit_capabilities,
             commands::cancel_edit,
+            library::image_metadata,
             capture::capture_capabilities,
             capture::capture_permission,
             capture::request_capture_permission,

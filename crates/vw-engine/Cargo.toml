@@ -15,6 +15,7 @@ rayon = "1.12.0"
 resvg = { version = "0.49.0", default-features = false, features = ["svgz", "text", "system-fonts"] }
 serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2"
+vw-ora = { version = "0.0.1", path = "../vw-ora" }
 webp = { version = "0.3.1", default-features = false }
 
 [target.'cfg(windows)'.dependencies]

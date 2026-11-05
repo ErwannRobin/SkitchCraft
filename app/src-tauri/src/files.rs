@@ -148,6 +148,8 @@ mod tests {
             name: String::new(),
             size: 0,
             modified_ms: 0,
+            width: None,
+            height: None,
         }
     }
 

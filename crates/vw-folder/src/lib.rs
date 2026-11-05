@@ -10,12 +10,14 @@ use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
 
+mod dimensions;
 mod watch;
+pub use dimensions::read_dimensions;
 pub use watch::{Change, ChangeKind, DEBOUNCE, Watcher};
 
 /// Image extensions the engine can open (lowercase, without the dot).
 pub const SUPPORTED_EXTENSIONS: &[&str] = &[
-    "jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "svg", "svgz",
+    "jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "svg", "svgz", "ora",
 ];
 
 /// Version of the thumbnail cache key scheme. Bump to invalidate every cached thumbnail.
@@ -33,6 +35,17 @@ pub struct FolderEntry {
     pub size: u64,
     /// Modification time in milliseconds since the UNIX epoch (0 if unavailable).
     pub modified_ms: i64,
+    /// Pixel width, read from the file header only for [`SortKey::Dimensions`] (`None` otherwise or when unreadable).
+    pub width: Option<u32>,
+    /// Pixel height; see [`FolderEntry::width`].
+    pub height: Option<u32>,
+}
+
+impl FolderEntry {
+    /// Pixel count when both sides are known.
+    fn pixels(&self) -> Option<u64> {
+        Some(u64::from(self.width?) * u64::from(self.height?))
+    }
 }
 
 /// Ordering used when listing a folder.
@@ -45,6 +58,8 @@ pub enum SortKey {
     Modified,
     /// Largest first, ties broken by name.
     Size,
+    /// Fewest pixels first (width x height), ties broken by name; unknown sizes last.
+    Dimensions,
 }
 
 /// Returns true when the path's extension is one of [`SUPPORTED_EXTENSIONS`] (case-insensitive).
@@ -98,14 +113,20 @@ pub fn scan(dir: &Path, sort: SortKey) -> io::Result<Vec<FolderEntry>> {
             name,
             size: meta.len(),
             modified_ms,
+            width: None,
+            height: None,
         });
     }
 
+    if sort == SortKey::Dimensions {
+        dimensions::fill(&mut entries);
+    }
     sort_entries(&mut entries, sort);
     Ok(entries)
 }
 
-/// Sorts `entries` in place by `sort`.
+/// Sorts `entries` in place by `sort`. [`SortKey::Dimensions`] uses the `width` and `height` already
+/// set on the entries (`scan` fills them); entries without both sort last.
 pub fn sort_entries(entries: &mut [FolderEntry], sort: SortKey) {
     entries.sort_by(|a, b| match sort {
         SortKey::Name => natord::compare_ignore_case(&a.name, &b.name),
@@ -117,6 +138,13 @@ pub fn sort_entries(entries: &mut [FolderEntry], sort: SortKey) {
             .size
             .cmp(&a.size)
             .then_with(|| natord::compare_ignore_case(&a.name, &b.name)),
+        SortKey::Dimensions => match (a.pixels(), b.pixels()) {
+            (Some(x), Some(y)) => x.cmp(&y),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => Ordering::Equal,
+        }
+        .then_with(|| natord::compare_ignore_case(&a.name, &b.name)),
     });
 }
 
@@ -156,7 +184,12 @@ pub fn entries_for_paths<P: AsRef<Path>>(paths: &[P], sort: Option<SortKey>) -> 
                 .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
                 .and_then(|d| i64::try_from(d.as_millis()).ok())
                 .unwrap_or(0),
+            width: None,
+            height: None,
         });
+    }
+    if sort == Some(SortKey::Dimensions) {
+        dimensions::fill(&mut entries);
     }
     if let Some(sort) = sort {
         sort_entries(&mut entries, sort);
@@ -351,6 +384,8 @@ mod tests {
                 .into_owned(),
             size,
             modified_ms,
+            width: None,
+            height: None,
         }
     }
 
@@ -360,6 +395,7 @@ mod tests {
         assert!(is_supported(Path::new("a.Tiff")));
         assert!(is_supported(Path::new("a.SVG")));
         assert!(is_supported(Path::new("a.svgz")));
+        assert!(is_supported(Path::new("a.ORA")));
         assert!(is_supported(Path::new("/x/y.webp")));
         assert!(!is_supported(Path::new("a.txt")));
         assert!(!is_supported(Path::new("noext")));
@@ -633,5 +669,103 @@ mod tests {
         let cache = ThumbCache::open(dir.path().join("thumbs"), 1000).unwrap();
         touch(&dir.path().join("thumbs"), "a.jpg", 100);
         assert_eq!(cache.prune().unwrap(), 0);
+    }
+
+    fn write_png(dir: &Path, name: &str, w: u32, h: u32) {
+        image::RgbaImage::new(w, h).save(dir.join(name)).unwrap();
+    }
+
+    fn write_ora(dir: &Path, name: &str, w: u32, h: u32) {
+        let doc = vw_ora::Document {
+            width: w,
+            height: h,
+            layers: vec![vw_ora::Layer {
+                name: "Background".into(),
+                x: 0,
+                y: 0,
+                opacity: 1.0,
+                visible: true,
+                blend: vw_ora::Blend::Normal,
+                foreign_op: None,
+                image: image::RgbaImage::new(w, h),
+            }],
+        };
+        vw_ora::write(&doc, &dir.join(name)).unwrap();
+    }
+
+    #[test]
+    fn dimensions_sort_orders_by_pixel_count_with_unknown_last() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        write_png(d, "big.png", 40, 30);
+        write_png(d, "b_small.png", 10, 10);
+        write_png(d, "a_small.png", 20, 5);
+        write_ora(d, "mid.ora", 30, 10);
+        fs::write(
+            d.join("vec.svg"),
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="5" height="4"/>"#,
+        )
+        .unwrap();
+        touch(d, "broken.png", 10);
+        touch(d, "a_broken.jpg", 10);
+
+        let entries = scan(d, SortKey::Dimensions).unwrap();
+        let got: Vec<(&str, Option<u32>, Option<u32>)> = entries
+            .iter()
+            .map(|e| (e.name.as_str(), e.width, e.height))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                ("vec.svg", Some(5), Some(4)),
+                // 100 px each: ties by name.
+                ("a_small.png", Some(20), Some(5)),
+                ("b_small.png", Some(10), Some(10)),
+                ("mid.ora", Some(30), Some(10)),
+                ("big.png", Some(40), Some(30)),
+                ("a_broken.jpg", None, None),
+                ("broken.png", None, None),
+            ]
+        );
+    }
+
+    #[test]
+    fn dimensions_are_only_read_for_the_dimensions_sort() {
+        let dir = tempfile::tempdir().unwrap();
+        write_png(dir.path(), "a.png", 3, 2);
+        for sort in [SortKey::Name, SortKey::Modified, SortKey::Size] {
+            let e = scan(dir.path(), sort).unwrap();
+            assert_eq!((e[0].width, e[0].height), (None, None));
+        }
+        let e = entries_for_paths(&[dir.path().join("a.png")], Some(SortKey::Dimensions));
+        assert_eq!((e[0].width, e[0].height), (Some(3), Some(2)));
+    }
+
+    #[test]
+    fn svgz_size_is_read() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        enc.write_all(br#"<svg xmlns="http://www.w3.org/2000/svg" width="12" height="7"/>"#)
+            .unwrap();
+        let p = dir.path().join("a.svgz");
+        fs::write(&p, enc.finish().unwrap()).unwrap();
+        assert_eq!(read_dimensions(&p), Some((12, 7)));
+    }
+
+    #[test]
+    fn dimensions_json_shape() {
+        let key: SortKey = serde_json::from_str("\"dimensions\"").unwrap();
+        assert_eq!(key, SortKey::Dimensions);
+        let v = serde_json::to_value(entry("/x/a.png", 1, 2)).unwrap();
+        assert!(v["width"].is_null() && v["height"].is_null());
+        let mut e = entry("/x/a.png", 1, 2);
+        e.width = Some(3);
+        e.height = Some(4);
+        let v = serde_json::to_value(e).unwrap();
+        assert_eq!(
+            (v["width"].as_u64(), v["height"].as_u64()),
+            (Some(3), Some(4))
+        );
     }
 }

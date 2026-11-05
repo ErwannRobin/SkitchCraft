@@ -40,7 +40,7 @@ pub struct Raster {
 /// Facts about the source file.
 #[derive(Debug, Clone)]
 pub struct SourceInfo {
-    /// "jpeg" | "png" | "webp" | "gif" | "bmp" | "tiff" | "svg".
+    /// "jpeg" | "png" | "webp" | "gif" | "bmp" | "tiff" | "svg" | "ora".
     pub format: String,
     /// File size in bytes.
     pub file_size: u64,
@@ -72,6 +72,9 @@ type Decoded = (Raster, SourceInfo, DecodeTimings);
 /// Decode an image file to an oriented, sRGB RGBA8 raster.
 pub fn decode_file(path: &Path, opts: &DecodeOptions) -> Result<Decoded, EngineError> {
     let file_size = std::fs::metadata(path)?.len();
+    if is_ora_path(path) {
+        return decode_ora(path, file_size, opts);
+    }
     if svg::is_svg_path(path) {
         return decode_svg(&svg::read_file(path)?, file_size, opts);
     }
@@ -86,6 +89,60 @@ pub fn decode_bytes(bytes: &[u8], opts: &DecodeOptions) -> Result<Decoded, Engin
     }
     let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
     decode_reader(reader, bytes.len() as u64, opts)
+}
+
+/// True for `.ora` paths (case-insensitive).
+pub(crate) fn is_ora_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("ora"))
+}
+
+/// Limits for reading an `.ora` under `opts`: the canvas follows `max_pixels`,
+/// the inflate budget is a few times the largest raw canvas.
+fn ora_limits(opts: &DecodeOptions) -> vw_ora::Limits {
+    vw_ora::Limits {
+        max_canvas_pixels: opts.max_pixels,
+        max_uncompressed_bytes: opts.max_pixels.saturating_mul(8).clamp(64 << 20, 4 << 30),
+        ..vw_ora::Limits::default()
+    }
+}
+
+/// Decodes the flattened image of an OpenRaster file.
+fn decode_ora(path: &Path, file_size: u64, opts: &DecodeOptions) -> Result<Decoded, EngineError> {
+    let t = Instant::now();
+    let img = vw_ora::read_merged(path, &ora_limits(opts)).map_err(|e| match e {
+        vw_ora::OraError::Io(io) => EngineError::Io(io),
+        other => EngineError::Decode(format!("ora: {other}")),
+    })?;
+    let (width, height) = img.dimensions();
+    if width == 0 || height == 0 || u64::from(width) * u64::from(height) > opts.max_pixels {
+        return Err(EngineError::TooLarge {
+            width,
+            height,
+            max_pixels: opts.max_pixels,
+        });
+    }
+    Ok((
+        Raster {
+            width,
+            height,
+            pixels: img.into_raw(),
+        },
+        SourceInfo {
+            format: "ora".to_string(),
+            file_size,
+            exif_orientation: 1,
+            icc_profile: None,
+            color_converted: false,
+            source_bit_depth: 8,
+            has_alpha: true,
+        },
+        DecodeTimings {
+            decode_ms: ms(t),
+            ..DecodeTimings::default()
+        },
+    ))
 }
 
 fn decode_svg(bytes: &[u8], file_size: u64, opts: &DecodeOptions) -> Result<Decoded, EngineError> {
@@ -336,5 +393,43 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn decodes_ora_through_merged_image() {
+        let mut img = RgbaImage::new(4, 3);
+        for (i, p) in img.pixels_mut().enumerate() {
+            *p = image::Rgba([i as u8 * 10, 20, 30, 255]);
+        }
+        let doc = vw_ora::Document {
+            width: 4,
+            height: 3,
+            layers: vec![vw_ora::Layer {
+                name: "Background".into(),
+                x: 0,
+                y: 0,
+                opacity: 1.0,
+                visible: true,
+                blend: vw_ora::Blend::Normal,
+                foreign_op: None,
+                image: img.clone(),
+            }],
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.ora");
+        vw_ora::write(&doc, &path).unwrap();
+        let (raster, info, _) = decode_file(&path, &DecodeOptions::default()).unwrap();
+        assert_eq!((raster.width, raster.height), (4, 3));
+        assert_eq!(raster.pixels, img.into_raw());
+        assert_eq!(info.format, "ora");
+        assert!(info.has_alpha);
+        let small = DecodeOptions {
+            max_pixels: 8,
+            ..DecodeOptions::default()
+        };
+        assert!(matches!(
+            decode_file(&path, &small),
+            Err(EngineError::TooLarge { .. } | EngineError::Decode(_))
+        ));
     }
 }

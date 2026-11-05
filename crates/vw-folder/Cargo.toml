@@ -8,9 +8,17 @@ publish.workspace = true
 [dependencies]
 blake3 = "1.8.7"
 dunce = "1.0.5"
+flate2 = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }
 natord = "1.0.9"
 notify = "8.2.1"
+quick-xml = "0.42"
+rayon = "1.12.0"
 serde = { version = "1.0.229", features = ["derive"] }
+usvg = { version = "0.49.0", default-features = false }
+zip = { version = "5", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
+serde_json = "1.0.154"
 tempfile = "3.27.0"
+vw-ora = { version = "0.0.1", path = "../vw-ora" }
