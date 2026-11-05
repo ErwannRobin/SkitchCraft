@@ -15,6 +15,7 @@ interface Props {
   hasDoc: boolean; pct: number; fileName: string | null; dims: string | null;
   format: ExportFormat; onFormat(f: ExportFormat): void;
   onZoom(z: ZoomChoice): void; onExport(): void;
+  crop?: { width: number; height: number } | null; onClearCrop?(): void;
   hasFolder: boolean; filmstrip: boolean; onFilmstrip(): void; hud: boolean; onHud(): void;
 }
 
@@ -52,6 +53,12 @@ export function StatusBar(p: Props) {
       </button>
 
       <div className="sb-right">
+        {p.crop && (
+          <span className="sb-crop" title="Exports are cropped to this area">
+            Crop {Math.round(p.crop.width)}×{Math.round(p.crop.height)}
+            <button type="button" className="sb-crop-x" onClick={p.onClearCrop} aria-label="Clear crop" title="Clear crop">✕</button>
+          </span>
+        )}
         <span className="sb-dims">{p.dims ?? ''}</span>
         <button type="button" className="sb-icon" aria-pressed={p.filmstrip} disabled={!p.hasFolder} onClick={p.onFilmstrip} aria-label="Toggle filmstrip" title="Filmstrip"><FilmIcon /></button>
         <button type="button" className="sb-icon" aria-pressed={p.hud} onClick={p.onHud} aria-label="Toggle performance HUD" title="Performance HUD (⇧⌘H)"><HudIcon /></button>

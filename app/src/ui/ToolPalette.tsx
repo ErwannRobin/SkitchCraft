@@ -43,7 +43,7 @@ function ToolButton({ tool, annot }: { tool: ToolId; annot: AnnotatorApi }) {
     <div className="tool-wrap" ref={root}>
       <button type="button" data-trigger className={`tool ${variants ? 'has-variants' : ''}`} aria-pressed={active} aria-label={label} title={label}
         aria-haspopup={variants ? 'menu' : undefined} aria-expanded={variants ? open : undefined} onClick={onClick}
-        onKeyDown={(e) => { if (variants && (e.key === 'ArrowRight') ) { e.preventDefault(); setOpen(true); } }}>
+        onKeyDown={(e) => { if (variants && (e.key === 'ArrowRight') ) { e.preventDefault(); e.stopPropagation(); setOpen(true); } }}>
         <ToolIcon tool={tool} shape={st.shape} pen={st.pen} stamp={st.stamp} redact={st.redact} />
       </button>
       {open && variants && (

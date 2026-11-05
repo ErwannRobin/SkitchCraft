@@ -44,7 +44,7 @@ const Item = memo(function Item({ a, scale, filters, doc, fetchRef }: ItemProps)
       if (!poly) return null;
       const w = a.stroke.width, o = haloArrow(w), p = pts(poly);
       return (
-        <Finish id={a.id} bounds={annotationBounds(a)} shadow={shadowStroked(w)} pad={o} filters={filters} alpha={alpha(a.stroke.color)}>
+        <Finish id={a.id} bounds={annotationBounds(a, measureText)} shadow={shadowStroked(w)} pad={o} filters={filters} alpha={alpha(a.stroke.color)}>
           <polygon points={p} fill={WHITE} stroke={WHITE} strokeWidth={2 * o} strokeLinejoin="round" />
           <polygon points={p} fill={rgba({ ...a.stroke.color, a: 255 })} />
         </Finish>
@@ -57,7 +57,8 @@ const Item = memo(function Item({ a, scale, filters, doc, fetchRef }: ItemProps)
         : <ellipse cx={b.x + b.width / 2} cy={b.y + b.height / 2} rx={b.width / 2} ry={b.height / 2} {...(extra as object)} />;
       const al = a.stroke ? alpha(a.stroke.color) : 1;
       return (
-        <Finish id={a.id} bounds={annotationBounds(a)} shadow={shadowStroked(w || 2)} pad={o} filters={filters && !!a.stroke} alpha={al}>
+        <Finish id={a.id} bounds={annotationBounds(a, measureText)} shadow={shadowStroked(w)} pad={o} filters={filters && !!(a.stroke || a.fill)} alpha={al}>
+          {a.fill && !a.stroke && shape({ fill: WHITE, stroke: WHITE, strokeWidth: 2 * o, strokeLinejoin: 'round' })}
           {a.fill && shape({ fill: col(a.fill), stroke: 'none' })}
           {a.stroke && shape({ fill: 'none', stroke: WHITE, strokeWidth: w + 2 * o, strokeLinejoin: 'round' })}
           {a.stroke && shape({ fill: 'none', stroke: rgba({ ...a.stroke.color, a: 255 }), strokeWidth: w, strokeLinejoin: 'round' })}
@@ -72,7 +73,7 @@ const Item = memo(function Item({ a, scale, filters, doc, fetchRef }: ItemProps)
       if (a.highlighter) return <polyline points={p} fill="none" stroke={col(a.stroke.color)} strokeWidth={w} strokeLinejoin="round" strokeLinecap="round" />;
       const o = haloStroked(w);
       return (
-        <Finish id={a.id} bounds={annotationBounds(a)} shadow={shadowStroked(w)} pad={o} filters={filters} alpha={alpha(a.stroke.color)}>
+        <Finish id={a.id} bounds={annotationBounds(a, measureText)} shadow={shadowStroked(w)} pad={o} filters={filters} alpha={alpha(a.stroke.color)}>
           <polyline points={p} fill="none" stroke={WHITE} strokeWidth={w + 2 * o} strokeLinejoin="round" strokeLinecap="round" />
           <polyline points={p} fill="none" stroke={rgba({ ...a.stroke.color, a: 255 })} strokeWidth={w} strokeLinejoin="round" strokeLinecap="round" />
         </Finish>
@@ -81,7 +82,7 @@ const Item = memo(function Item({ a, scale, filters, doc, fetchRef }: ItemProps)
     case 'marker': {
       const m = markerLayout(a.position, a.radius), o = haloStamp(a.radius);
       return (
-        <Finish id={a.id} bounds={annotationBounds(a)} shadow={shadowStamp(a.radius)} pad={o} filters={filters} alpha={alpha(a.color)}>
+        <Finish id={a.id} bounds={annotationBounds(a, measureText)} shadow={shadowStamp(a.radius)} pad={o} filters={filters} alpha={alpha(a.color)}>
           <circle cx={a.position.x} cy={a.position.y} r={a.radius} fill={WHITE} stroke={WHITE} strokeWidth={2 * o} />
           <circle cx={a.position.x} cy={a.position.y} r={a.radius} fill={rgba({ ...a.color, a: 255 })} />
           <text x={a.position.x} y={m.baselineY} fontSize={m.fontSize} fontWeight="bold" textAnchor="middle" fill={WHITE} fontFamily={FONT_STACK}>{a.number}</text>
@@ -93,7 +94,7 @@ const Item = memo(function Item({ a, scale, filters, doc, fetchRef }: ItemProps)
       const sym = stampSymbol(a.symbol, c, r);
       const lab = a.label ? stampLabelLayout(c, r, measureText(a.label, 0.62 * r)) : null;
       return (
-        <Finish id={a.id} bounds={annotationBounds(a)} shadow={shadowStamp(r)} pad={o} filters={filters} alpha={alpha(a.color)}>
+        <Finish id={a.id} bounds={annotationBounds(a, measureText)} shadow={shadowStamp(r)} pad={o} filters={filters} alpha={alpha(a.color)}>
           {lab && a.label && (
             <>
               <rect x={lab.pill.x} y={lab.pill.y} width={lab.pill.width} height={lab.pill.height} rx={lab.rx} fill={WHITE} stroke={WHITE} strokeWidth={2 * o} strokeLinejoin="round" />
@@ -164,6 +165,8 @@ function CropOverlay({ doc, rect, draft, s }: { doc: { width: number; height: nu
   );
 }
 
+const focusCanvas = () => requestAnimationFrame(() => document.querySelector<HTMLElement>('.canvas-wrap')?.focus({ preventScroll: true }));
+
 function TextEditor({ ed, view, vp, onCommit, onCancel }: {
   ed: TextEditorState; view: View; vp: Size; onCommit(s: string, key: number): void; onCancel(key: number): void;
 }) {
@@ -192,8 +195,8 @@ function TextEditor({ ed, view, vp, onCommit, onCancel }: {
       } as React.CSSProperties}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); done.current = true; onCommit(val, ed.key); }
-        else if (e.key === 'Escape') { done.current = true; onCancel(ed.key); }
+        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); done.current = true; onCommit(val, ed.key); focusCanvas(); }
+        else if (e.key === 'Escape') { done.current = true; onCancel(ed.key); focusCanvas(); }
       }}
       onBlur={() => { if (!done.current) { done.current = true; onCommit(val, ed.key); } }}
     />

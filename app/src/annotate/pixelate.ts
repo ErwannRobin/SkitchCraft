@@ -1,6 +1,7 @@
 import type { LevelInfo, Rect } from '../lib/types';
 
-export const blockSizeFor = (w: number, h: number) => Math.max(16, Math.ceil(Math.max(w, h) / 8));
+/** Block size from the normalized, UNCLIPPED bounds (matches the Rust exporter). */
+export const blockSizeFor = (w: number, h: number) => Math.max(16, Math.ceil(Math.max(Math.abs(w), Math.abs(h)) / 8));
 
 /** Pyramid level whose pixels are about 1/3 of a block or smaller, with a cap on the tile count. */
 export function pickLevel(levels: LevelInfo[], docW: number, tile: number, region: Rect, block: number, maxTiles = 12): number {

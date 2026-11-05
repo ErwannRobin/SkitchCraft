@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
-/** Open/close state plus outside-click and Esc dismissal. Esc returns focus to the trigger. */
+/** Open/close state plus outside-click, Esc, Tab and focus-out dismissal. Every keyboard close returns focus to the trigger. */
 export function usePopover() {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -11,10 +11,23 @@ export function usePopover() {
   useEffect(() => {
     if (!open) return;
     const down = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
-    const key = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    const key = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); close(); }
+      else if (e.key === 'Tab') {
+        // hand focus back to the trigger first so the Tab continues from it
+        setOpen(false);
+        root.current?.querySelector<HTMLElement>('[data-trigger]')?.focus();
+      }
+    };
+    const out = (e: FocusEvent) => {
+      const to = e.relatedTarget as Node | null;
+      if (to && !root.current?.contains(to)) setOpen(false);
+    };
+    const el = root.current;
     window.addEventListener('pointerdown', down, true);
     window.addEventListener('keydown', key, true);
-    return () => { window.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true); };
+    el?.addEventListener('focusout', out);
+    return () => { window.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true); el?.removeEventListener('focusout', out); };
   }, [open, close]);
   return { open, setOpen, root, close };
 }
