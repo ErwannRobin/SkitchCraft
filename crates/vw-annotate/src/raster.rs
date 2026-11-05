@@ -21,6 +21,12 @@ pub struct RenderReport {
 const COORD_LIMIT: f64 = 1.0e7;
 const MAX_FONT_SIZE: f64 = 2000.0;
 const MAX_WIDTH: f32 = 1.0e5;
+/// Upper bound on annotations per render; above it `render` errors (never skips silently).
+pub const MAX_ANNOTATIONS: usize = 5000;
+/// Largest shadow mask (pixels) we allocate; bigger shadows are skipped with a warning.
+const SHADOW_BUDGET: u64 = 16_000_000;
+/// Longest stamp label (chars) that is rendered.
+const MAX_LABEL_CHARS: usize = 64;
 const WHITE: Color = Color {
     r: 255,
     g: 255,
@@ -149,6 +155,16 @@ struct Finish {
 }
 
 impl Finish {
+    /// Union of two finishes: one shadow, then all halos, then all bodies.
+    fn merge(mut self, other: Finish) -> Finish {
+        self.shadow.extend(other.shadow);
+        self.halo.extend(other.halo);
+        self.body.extend(other.body);
+        self.alpha = self.alpha.max(other.alpha);
+        self.s = self.s.max(other.s);
+        self
+    }
+
     /// Filled body: halo is a `2o` stroke under the fill.
     fn filled(path: sk::Path, color: Color, o: f32, s: f32) -> Finish {
         let halo = Op::Stroke(path.clone(), 2.0 * o);
@@ -196,6 +212,8 @@ struct Canvas {
     pm: sk::Pixmap,
     w: u32,
     h: u32,
+    /// Set when a cosmetic shadow was skipped for exceeding the pixel budget.
+    shadow_skipped: bool,
 }
 
 impl Canvas {
@@ -209,22 +227,74 @@ impl Canvas {
         }
     }
 
-    /// Shadow, then halo, then body.
+    /// Shadow, then halo, then body. Translucent finishes are rendered opaque into a
+    /// layer limited to the annotation bounds and composited at the group alpha.
     fn finish(&mut self, fin: &Finish) {
         self.shadow(fin);
+        if fin.alpha == 0 {
+            return;
+        }
+        let id = sk::Transform::identity();
+        let layer_box = if fin.alpha < 255 {
+            self.bbox(fin, 0.0, 0.0)
+        } else {
+            None
+        };
+        let Some((x0, y0, x1, y1)) = layer_box else {
+            for op in &fin.halo {
+                op.draw(
+                    &mut self.pm,
+                    Color {
+                        a: fin.alpha,
+                        ..WHITE
+                    },
+                    id,
+                );
+            }
+            for (op, c) in &fin.body {
+                op.draw(&mut self.pm, *c, id);
+            }
+            return;
+        };
+        let Some(mut layer) = sk::Pixmap::new(x1 - x0, y1 - y0) else {
+            return;
+        };
+        let tf = sk::Transform::from_translate(-(x0 as f32), -(y0 as f32));
         for op in &fin.halo {
-            op.draw(
-                &mut self.pm,
-                Color {
-                    a: fin.alpha,
-                    ..WHITE
-                },
-                sk::Transform::identity(),
-            );
+            op.draw(&mut layer, WHITE, tf);
         }
         for (op, c) in &fin.body {
-            op.draw(&mut self.pm, *c, sk::Transform::identity());
+            let rel = (c.a as u32 * 255 + fin.alpha as u32 / 2) / fin.alpha as u32;
+            op.draw(
+                &mut layer,
+                Color {
+                    a: rel.min(255) as u8,
+                    ..*c
+                },
+                tf,
+            );
         }
+        let pp = sk::PixmapPaint {
+            opacity: fin.alpha as f32 / 255.0,
+            ..sk::PixmapPaint::default()
+        };
+        self.pm
+            .draw_pixmap(x0 as i32, y0 as i32, layer.as_ref(), &pp, id, None);
+    }
+
+    /// Integer bounds of the finish silhouettes, padded by `pad` and shifted down by
+    /// `dy`, clipped to the canvas.
+    fn bbox(&self, fin: &Finish, pad: f32, dy: f32) -> Option<(u32, u32, u32, u32)> {
+        let mut bb = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        for op in &fin.shadow {
+            let b = op.bounds();
+            bb = (bb.0.min(b.0), bb.1.min(b.1), bb.2.max(b.2), bb.3.max(b.3));
+        }
+        let x0 = ((bb.0 - pad).floor() as f64).clamp(0.0, self.w as f64) as u32;
+        let y0 = ((bb.1 - pad).floor() as f64).clamp(0.0, self.h as f64) as u32;
+        let x1 = ((bb.2 + pad).ceil() as f64).clamp(0.0, self.w as f64) as u32;
+        let y1 = ((bb.3 + pad + dy).ceil() as f64).clamp(0.0, self.h as f64) as u32;
+        (x1 > x0 && y1 > y0).then_some((x0, y0, x1, y1))
     }
 
     /// Soft drop shadow: silhouette in black at 0.35 x alpha, offset (0, s), blurred
@@ -234,20 +304,15 @@ impl Canvas {
             return;
         }
         let s = fin.s.clamp(0.0, MAX_WIDTH);
-        let mut bb = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-        for op in &fin.shadow {
-            let b = op.bounds();
-            bb = (bb.0.min(b.0), bb.1.min(b.1), bb.2.max(b.2), bb.3.max(b.3));
-        }
         let pad = 3.0 * s;
-        let x0 = ((bb.0 - pad).floor() as f64).clamp(0.0, self.w as f64) as u32;
-        let y0 = ((bb.1 - pad + s).floor() as f64).clamp(0.0, self.h as f64) as u32;
-        let x1 = ((bb.2 + pad).ceil() as f64).clamp(0.0, self.w as f64) as u32;
-        let y1 = ((bb.3 + pad + s).ceil() as f64).clamp(0.0, self.h as f64) as u32;
-        if x1 <= x0 || y1 <= y0 {
+        let Some((x0, y0, x1, y1)) = self.bbox(fin, pad, s) else {
+            return;
+        };
+        let (mw, mh) = (x1 - x0, y1 - y0);
+        if mw as u64 * mh as u64 > SHADOW_BUDGET {
+            self.shadow_skipped = true;
             return;
         }
-        let (mw, mh) = (x1 - x0, y1 - y0);
         let Some(mut mask) = sk::Pixmap::new(mw, mh) else {
             return;
         };
@@ -396,6 +461,12 @@ pub fn render(
     annotations: &[Annotation],
     fonts: &FontSet,
 ) -> Result<RenderReport, AnnotateError> {
+    if annotations.len() > MAX_ANNOTATIONS {
+        return Err(AnnotateError::TooManyAnnotations {
+            count: annotations.len(),
+            max: MAX_ANNOTATIONS,
+        });
+    }
     let expected = (width as usize)
         .checked_mul(height as usize)
         .and_then(|n| n.checked_mul(4));
@@ -426,6 +497,7 @@ pub fn render(
         pm,
         w: width,
         h: height,
+        shadow_skipped: false,
     };
     let mut warned_font = false;
     for a in annotations {
@@ -434,6 +506,11 @@ pub fn render(
             Draw::Done => report.drawn += 1,
             Draw::Skipped(why) => report.warnings.push(format!("{id}: skipped ({why})")),
             Draw::Silent => {}
+        }
+        if std::mem::take(&mut cv.shadow_skipped) {
+            report
+                .warnings
+                .push(format!("{id}: shadow skipped (too large)"));
         }
     }
     for (dst, src) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(cv.pm.pixels()) {
@@ -658,11 +735,18 @@ fn draw(
             let r = r.min(MAX_WIDTH);
             let (o, s) = ((0.1 * r).max(1.5), 0.08 * r);
             let font = fonts.bold_or_regular();
-            if let Some(label) = label {
+            let label: Option<String> = label
+                .as_deref()
+                .filter(|l| !l.is_empty())
+                .map(|l| l.chars().take(MAX_LABEL_CHARS).collect());
+            let mut fin =
+                sk::PathBuilder::from_circle(px, py, r).map(|c| Finish::filled(c, *color, o, s));
+            let mut label_path = None;
+            if let Some(label) = &label {
                 match font {
                     None => font_warning(report, warned_font),
                     Some(font) => {
-                        let ts = 0.62 * r;
+                        let ts = (0.62 * r).min(MAX_FONT_SIZE as f32);
                         let pad = 0.45 * r;
                         let tw = text::line_width(font, ts, label);
                         let left = px - r - pad - tw - pad;
@@ -675,7 +759,11 @@ fn draw(
                                 b: 24,
                                 a: 255,
                             };
-                            cv.finish(&Finish::filled(pill, dark, o, s));
+                            let pf = Finish::filled(pill, dark, o, s);
+                            fin = Some(match fin {
+                                Some(d) => pf.merge(d),
+                                None => pf,
+                            });
                             let mut pb = sk::PathBuilder::new();
                             text::add_line_outline(
                                 &mut pb,
@@ -685,15 +773,16 @@ fn draw(
                                 py + 0.36 * ts,
                                 label,
                             );
-                            if let Some(p) = pb.finish() {
-                                cv.fill_path(&p, WHITE);
-                            }
+                            label_path = pb.finish();
                         }
                     }
                 }
             }
-            if let Some(c) = sk::PathBuilder::from_circle(px, py, r) {
-                cv.finish(&Finish::filled(c, *color, o, s));
+            if let Some(fin) = &fin {
+                cv.finish(fin);
+            }
+            if let Some(p) = label_path {
+                cv.fill_path(&p, WHITE);
             }
             stamp_symbol(cv, *symbol, px, py, r, font, report, warned_font);
             Draw::Done
@@ -901,14 +990,15 @@ fn redact(
             }
         }
         RedactionMethod::Pixelate => {
-            let side = (bounds.width.max(bounds.height) / 8.0).ceil();
-            let block = (side.max(16.0) as usize).max(16);
+            let span = (x1 - x0).max(y1 - y0);
+            let want = (bw.max(bh) / 8.0).ceil().max(16.0);
+            let block = want.min(span as f64).max(1.0) as usize;
             let mut by = y0;
             while by < y1 {
-                let ey = (by + block).min(y1);
+                let ey = by.saturating_add(block).min(y1);
                 let mut bx = x0;
                 while bx < x1 {
-                    let ex = (bx + block).min(x1);
+                    let ex = bx.saturating_add(block).min(x1);
                     let n = ((ex - bx) * (ey - by)) as u64;
                     let mut sum = [0u64; 4];
                     for y in by..ey {

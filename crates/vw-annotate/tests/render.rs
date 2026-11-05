@@ -742,3 +742,146 @@ fn solid_redaction_outside_image_is_verified_with_warning() {
     assert!(rep.redactions_verified);
     assert!(!rep.warnings.is_empty());
 }
+
+#[test]
+fn pixelate_hostile_width_stays_inside_bounds() {
+    let (w, h) = (40u32, 40u32);
+    let mut b = vec![0u8; (w * h * 4) as usize];
+    for (i, v) in b.iter_mut().enumerate() {
+        *v = if i % 4 == 3 { 255 } else { (i * 7 % 251) as u8 };
+    }
+    let orig = b.clone();
+    for width in [1.0e21, f64::MAX, 1.0e300] {
+        let mut c = b.clone();
+        let a = [Annotation::Redaction {
+            id: "x".into(),
+            bounds: r(10.0, 10.0, width, 10.0),
+            method: RedactionMethod::Pixelate,
+        }];
+        run(w, h, &mut c, &a);
+        for y in 0..h {
+            for x in 0..w {
+                if !(10..20).contains(&y) || x < 10 {
+                    assert_eq!(px(&c, w, x, y), px(&orig, w, x, y));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn too_many_annotations_is_an_error() {
+    let a: Vec<Annotation> = (0..MAX_ANNOTATIONS + 1)
+        .map(|_| Annotation::Redaction {
+            id: "x".into(),
+            bounds: r(0.0, 0.0, 1.0, 1.0),
+            method: RedactionMethod::Solid,
+        })
+        .collect();
+    let mut b = canvas(4, 4);
+    assert!(matches!(
+        render(4, 4, &mut b, &a, &FontSet::empty()),
+        Err(AnnotateError::TooManyAnnotations { .. })
+    ));
+    assert!(render(4, 4, &mut b, &a[..MAX_ANNOTATIONS], &FontSet::empty()).is_ok());
+}
+
+#[test]
+fn huge_shadow_is_skipped_with_warning() {
+    let (w, h) = (4100u32, 4100u32);
+    let mut b = canvas(w, h);
+    let a = [Annotation::Rect {
+        id: "big".into(),
+        bounds: r(10.0, 10.0, 4000.0, 4000.0),
+        stroke: Some(st(RED, 4.0)),
+        fill: None,
+        corner_radius: 0.0,
+    }];
+    let rep = run(w, h, &mut b, &a);
+    assert_eq!(rep.drawn, 1);
+    assert!(rep.warnings.iter().any(|m| m.contains("shadow skipped")));
+    assert_eq!(px(&b, w, 10, 2000), [255, 0, 0, 255]);
+}
+
+#[test]
+fn translucent_body_hides_halo() {
+    let c = Color {
+        r: 255,
+        g: 0,
+        b: 0,
+        a: 128,
+    };
+    let mut b = vec![0u8; 100 * 100 * 4];
+    for v in b.as_chunks_mut::<4>().0.iter_mut() {
+        v[3] = 255;
+    }
+    let a = [Annotation::Rect {
+        id: "t".into(),
+        bounds: r(20.0, 20.0, 60.0, 60.0),
+        stroke: Some(st(c, 10.0)),
+        fill: None,
+        corner_radius: 0.0,
+    }];
+    run(100, 100, &mut b, &a);
+    // Red at 50% over black; a white halo showing through would make g/b non-zero.
+    let p = px(&b, 100, 20, 50);
+    assert!((125..=130).contains(&p[0]), "{p:?}");
+    assert_eq!((p[1], p[2]), (0, 0), "{p:?}");
+}
+
+#[test]
+fn stamp_empty_label_draws_no_pill() {
+    let fonts = FontSet::system();
+    if fonts.is_empty() {
+        return;
+    }
+    let mk = |label: Option<&str>| Annotation::Stamp {
+        id: "s".into(),
+        position: p(250.0, 50.0),
+        symbol: StampSymbol::Check,
+        color: RED,
+        radius: 30.0,
+        label: label.map(String::from),
+    };
+    let mut a = canvas(300, 100);
+    let mut n = canvas(300, 100);
+    render(300, 100, &mut a, &[mk(Some(""))], &fonts).unwrap();
+    render(300, 100, &mut n, &[mk(None)], &fonts).unwrap();
+    assert_eq!(a, n);
+}
+
+#[test]
+fn stamp_huge_radius_label_and_long_label_do_not_panic() {
+    let fonts = FontSet::system();
+    let mut b = canvas(200, 100);
+    let a = [Annotation::Stamp {
+        id: "s".into(),
+        position: p(100.0, 50.0),
+        symbol: StampSymbol::Check,
+        color: RED,
+        radius: 1.0e5,
+        label: Some("x".repeat(10_000)),
+    }];
+    render(200, 100, &mut b, &a, &fonts).unwrap();
+}
+
+#[test]
+fn stamp_disc_shadow_does_not_darken_pill() {
+    let fonts = FontSet::system();
+    if fonts.is_empty() {
+        return;
+    }
+    let mk = |label: Option<&str>| Annotation::Stamp {
+        id: "s".into(),
+        position: p(250.0, 50.0),
+        symbol: StampSymbol::Check,
+        color: RED,
+        radius: 30.0,
+        label: label.map(String::from),
+    };
+    let mut b = canvas(300, 100);
+    render(300, 100, &mut b, &[mk(Some("Approved"))], &fonts).unwrap();
+    // Pill body just left of the disc's halo must be exactly its flat colour.
+    let q = px(&b, 300, 250 - 30 - 8, 50 + 14);
+    assert_eq!(&q[..3], &[24, 24, 24]);
+}
