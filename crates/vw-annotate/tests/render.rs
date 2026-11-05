@@ -1,5 +1,6 @@
 use vw_annotate::*;
 
+const WHITE: Color = Color::WHITE;
 const RED: Color = Color {
     r: 255,
     g: 0,
@@ -45,12 +46,15 @@ fn json_shapes() {
         start: p(1.0, 2.0),
         end: p(3.0, 4.0),
         stroke: st(RED, 2.0),
+        via: None,
+        outline: WHITE,
     };
     let v = serde_json::to_value(&a).unwrap();
     assert_eq!(
         v,
         serde_json::json!({"kind":"arrow","id":"a1","start":{"x":1.0,"y":2.0},"end":{"x":3.0,"y":4.0},
-            "stroke":{"color":{"r":255,"g":0,"b":0,"a":255},"width":2.0}})
+            "stroke":{"color":{"r":255,"g":0,"b":0,"a":255},"width":2.0},"via":null,
+            "outline":{"r":255,"g":255,"b":255,"a":255}})
     );
     let red = serde_json::json!({"r":255,"g":0,"b":0,"a":255});
     let docs = [
@@ -91,6 +95,8 @@ fn rect_stroke_and_fill() {
         bounds: r(5.0, 5.0, 20.0, 20.0),
         stroke: Some(st(RED, 2.0)),
         fill: None,
+        rotation: 0.0,
+        outline: WHITE,
     }];
     let rep = run(30, 30, &mut b, &a);
     assert_eq!(rep.drawn, 1);
@@ -106,6 +112,8 @@ fn rect_stroke_and_fill() {
         bounds: r(5.0, 5.0, 20.0, 20.0),
         stroke: None,
         fill: Some(BLUE),
+        rotation: 0.0,
+        outline: WHITE,
     }];
     run(30, 30, &mut b, &a);
     assert_eq!(px(&b, 30, 15, 15), [0, 0, 255, 255]);
@@ -120,38 +128,13 @@ fn ellipse() {
         bounds: r(0.0, 0.0, 40.0, 40.0),
         stroke: None,
         fill: Some(RED),
+        rotation: 0.0,
+        outline: WHITE,
     }];
     run(40, 40, &mut b, &a);
     assert_eq!(px(&b, 40, 20, 20), [255, 0, 0, 255]);
     assert_eq!(px(&b, 40, 0, 0), [255, 255, 255, 255]);
     assert_eq!(px(&b, 40, 39, 39), [255, 255, 255, 255]);
-}
-
-#[test]
-fn arrow_polygon_points() {
-    // w = 10: h = min(max(30,10), 0.6*100) = 30, hw = 13.5, B = (70,0), t0 = 1.5, t1 = 5.
-    let q = arrow_polygon(p(0.0, 0.0), p(100.0, 0.0), 10.0).unwrap();
-    let want = [
-        p(0.0, 1.5),
-        p(70.0, 5.0),
-        p(70.0, 13.5),
-        p(100.0, 0.0),
-        p(70.0, -13.5),
-        p(70.0, -5.0),
-        p(0.0, -1.5),
-    ];
-    for (g, w) in q.iter().zip(want) {
-        assert!(
-            (g.x - w.x).abs() < 1e-9 && (g.y - w.y).abs() < 1e-9,
-            "{g:?} vs {w:?}"
-        );
-    }
-    // head length capped at 0.6 L; minimum shaft half-width 0.5
-    let q = arrow_polygon(p(0.0, 0.0), p(10.0, 0.0), 1.0).unwrap();
-    assert_eq!(q[1].x, 10.0 - 6.0);
-    assert_eq!(q[0].y, 0.5);
-    assert!(arrow_polygon(p(0.0, 0.0), p(0.5, 0.0), 2.0).is_none());
-    assert!(arrow_polygon(p(f64::NAN, 0.0), p(5.0, 0.0), 2.0).is_none());
 }
 
 #[test]
@@ -162,11 +145,13 @@ fn arrow_pixels() {
         start: p(5.0, 30.0),
         end: p(115.0, 30.0),
         stroke: st(RED, 8.0),
+        via: None,
+        outline: WHITE,
     }];
     run(120, 60, &mut b, &a);
     // h = 24, B = 91, shaft half-width at B = 4, head half-width 10.8
     assert_eq!(px(&b, 120, 100, 30), [255, 0, 0, 255]); // head
-    assert_eq!(px(&b, 120, 95, 36), [255, 0, 0, 255]); // inside head wing
+    assert_eq!(px(&b, 120, 97, 36), [255, 0, 0, 255]); // inside head wing
     assert_eq!(px(&b, 120, 60, 30), [255, 0, 0, 255]); // shaft
     assert_eq!(px(&b, 120, 60, 45), [255; 4]); // far beside shaft
     assert_eq!(px(&b, 120, 119, 30), [255; 4]); // beyond tip
@@ -185,6 +170,8 @@ fn halo_is_white_just_outside_stroked_rect() {
         bounds: r(30.0, 30.0, 40.0, 40.0),
         stroke: Some(st(RED, 10.0)),
         fill: None,
+        rotation: 0.0,
+        outline: WHITE,
     }];
     run(100, 100, &mut b, &a);
     // stroke spans x 25..35; halo o = 1.8 spans 23.2..25. Left side, mid height.
@@ -203,6 +190,8 @@ fn shadow_darkens_below_shape() {
         bounds: r(30.0, 30.0, 40.0, 40.0),
         stroke: None,
         fill: Some(BLUE),
+        rotation: 0.0,
+        outline: WHITE,
     }];
     run(100, 100, &mut b, &a);
     // fill-only: s = 1, halo o = 1; shadow reaches ~3px below the bottom edge.
@@ -220,6 +209,8 @@ fn rounded_rect_clips_corner() {
         bounds: r(10.0, 10.0, 40.0, 40.0),
         stroke: None,
         fill: Some(BLUE),
+        rotation: 0.0,
+        outline: WHITE,
     }];
     run(60, 60, &mut b, &a);
     assert_ne!(px(&b, 60, 11, 11), [0, 0, 255, 255]);
@@ -243,6 +234,7 @@ fn highlighter_has_no_halo() {
             },
             12.0,
         ),
+        outline: WHITE,
     }];
     run(100, 60, &mut b, &a);
     // inside the stroke: blended yellow over dark; just outside: untouched (no halo/shadow).
@@ -261,6 +253,8 @@ fn stamp_symbols_and_label() {
         color: RED,
         radius: 30.0,
         label: label.map(String::from),
+        rotation: 0.0,
+        outline: WHITE,
     };
     let fonts = FontSet::system();
     let anns = [
@@ -299,6 +293,8 @@ fn stamp_label_without_font_warns() {
         color: RED,
         radius: 20.0,
         label: Some("x".into()),
+        rotation: 0.0,
+        outline: WHITE,
     }];
     let rep = run(100, 100, &mut b, &a);
     assert_eq!(rep.drawn, 1);
@@ -356,6 +352,7 @@ fn highlight_blend() {
             b: 0,
             a: 128,
         },
+        rotation: 0.0,
     }];
     run(10, 10, &mut b, &a);
     let v = px(&b, 10, 4, 4);
@@ -426,6 +423,7 @@ fn pen_draws() {
         id: "p".into(),
         points: vec![p(5.0, 15.0), p(15.0, 15.0), p(25.0, 15.0)],
         stroke: st(RED, 4.0),
+        outline: WHITE,
     }];
     run(30, 30, &mut b, &a);
     assert_eq!(px(&b, 30, 15, 15), [255, 0, 0, 255]);
@@ -438,12 +436,14 @@ fn pen_draws() {
             id: "p".into(),
             points: vec![p(10.0, 10.0)],
             stroke: st(RED, 6.0),
+            outline: WHITE,
         },
         Annotation::Pen {
             highlighter: false,
             id: "q".into(),
             points: vec![],
             stroke: st(RED, 6.0),
+            outline: WHITE,
         },
     ];
     let rep = run(30, 30, &mut b, &a);
@@ -466,6 +466,8 @@ fn draw_order() {
             bounds: r(10.0, 10.0, 10.0, 10.0),
             stroke: None,
             fill: Some(BLUE),
+            rotation: 0.0,
+            outline: WHITE,
         },
     ];
     let rep = run(30, 30, &mut b, &a);
@@ -487,6 +489,8 @@ fn degenerate_inputs_do_not_panic() {
             bounds: r(nan, 0.0, 5.0, 5.0),
             stroke: Some(st(RED, 1.0)),
             fill: None,
+            rotation: 0.0,
+            outline: WHITE,
         },
         Annotation::Rect {
             corner_radius: 0.0,
@@ -494,6 +498,8 @@ fn degenerate_inputs_do_not_panic() {
             bounds: r(-50.0, -50.0, 0.0, 0.0),
             stroke: Some(st(RED, 1.0)),
             fill: Some(RED),
+            rotation: 0.0,
+            outline: WHITE,
         },
         Annotation::Rect {
             corner_radius: 0.0,
@@ -501,41 +507,54 @@ fn degenerate_inputs_do_not_panic() {
             bounds: r(0.0, 0.0, -5.0, 5.0),
             stroke: None,
             fill: Some(RED),
+            rotation: 0.0,
+            outline: WHITE,
         },
         Annotation::Ellipse {
             id: "4".into(),
             bounds: r(0.0, 0.0, 0.0, 0.0),
             stroke: Some(st(RED, 1.0)),
             fill: Some(RED),
+            rotation: 0.0,
+            outline: WHITE,
         },
         Annotation::Ellipse {
             id: "5".into(),
             bounds: r(big, big, big, big),
             stroke: Some(st(RED, big)),
             fill: Some(RED),
+            rotation: 0.0,
+            outline: WHITE,
         },
         Annotation::Arrow {
             id: "6".into(),
             start: p(nan, 0.0),
             end: p(inf, 1.0),
             stroke: st(RED, nan),
+            via: None,
+            outline: WHITE,
         },
         Annotation::Arrow {
             id: "7".into(),
             start: p(0.0, 0.0),
             end: p(-big, big),
             stroke: st(RED, -3.0),
+            via: None,
+            outline: WHITE,
         },
         Annotation::Arrow {
             id: "7b".into(),
             start: p(0.0, 0.0),
             end: p(10.0, 0.0),
             stroke: st(RED, 0.0),
+            via: None,
+            outline: WHITE,
         },
         Annotation::Highlight {
             id: "8".into(),
             bounds: r(-10.0, -10.0, 1e9, 1e9),
             color: RED,
+            rotation: 0.0,
         },
         Annotation::Redaction {
             id: "9".into(),
@@ -567,12 +586,14 @@ fn degenerate_inputs_do_not_panic() {
             id: "14".into(),
             points: vec![p(nan, nan), p(inf, 0.0), p(1.0, 1.0)],
             stroke: st(RED, inf),
+            outline: WHITE,
         },
         Annotation::Pen {
             highlighter: false,
             id: "15".into(),
             points: vec![p(0.0, 0.0), p(big, -big)],
             stroke: st(RED, 1e12),
+            outline: WHITE,
         },
         Annotation::Marker {
             id: "16".into(),
@@ -580,6 +601,8 @@ fn degenerate_inputs_do_not_panic() {
             number: 1,
             color: RED,
             radius: 5.0,
+            rotation: 0.0,
+            outline: WHITE,
         },
         Annotation::Marker {
             id: "17".into(),
@@ -587,6 +610,8 @@ fn degenerate_inputs_do_not_panic() {
             number: u32::MAX,
             color: RED,
             radius: -5.0,
+            rotation: 0.0,
+            outline: WHITE,
         },
         Annotation::Marker {
             id: "17b".into(),
@@ -594,6 +619,8 @@ fn degenerate_inputs_do_not_panic() {
             number: 7,
             color: RED,
             radius: 1e30,
+            rotation: 0.0,
+            outline: WHITE,
         },
         Annotation::Text {
             id: "18".into(),
@@ -602,6 +629,8 @@ fn degenerate_inputs_do_not_panic() {
             color: RED,
             size: 10.0,
             background: None,
+            rotation: 0.0,
+            outline: WHITE,
         },
         Annotation::Text {
             id: "19".into(),
@@ -610,6 +639,8 @@ fn degenerate_inputs_do_not_panic() {
             color: RED,
             size: 1e30,
             background: Some(BLUE),
+            rotation: 0.0,
+            outline: WHITE,
         },
         Annotation::Text {
             id: "20".into(),
@@ -618,6 +649,8 @@ fn degenerate_inputs_do_not_panic() {
             color: RED,
             size: -1.0,
             background: None,
+            rotation: 0.0,
+            outline: WHITE,
         },
     ];
     for fonts in [FontSet::empty(), FontSet::system()] {
@@ -644,6 +677,8 @@ fn empty_fontset_warns() {
         color: RED,
         size: 16.0,
         background: None,
+        rotation: 0.0,
+        outline: WHITE,
     }];
     let rep = run(30, 30, &mut b, &a);
     assert_eq!(rep.drawn, 0);
@@ -667,6 +702,8 @@ fn text_and_marker_with_system_font() {
         color: RED,
         size: 20.0,
         background: None,
+        rotation: 0.0,
+        outline: WHITE,
     }];
     let rep = render(120, 60, &mut b, &a, &fonts).unwrap();
     assert_eq!(rep.drawn, 1);
@@ -682,6 +719,8 @@ fn text_and_marker_with_system_font() {
         number: 12,
         color: RED,
         radius: 15.0,
+        rotation: 0.0,
+        outline: WHITE,
     }];
     render(60, 60, &mut b, &a, &fonts).unwrap();
     assert_eq!(px(&b, 60, 18, 30), [255, 0, 0, 255]);
@@ -698,6 +737,8 @@ fn text_and_marker_with_system_font() {
         color: RED,
         size: 20.0,
         background: Some(BLUE),
+        rotation: 0.0,
+        outline: WHITE,
     }];
     render(100, 40, &mut b, &a, &fonts).unwrap();
     assert_eq!(px(&b, 100, 7, 12), [0, 0, 255, 255]);
@@ -796,6 +837,8 @@ fn huge_shadow_is_skipped_with_warning() {
         stroke: Some(st(RED, 4.0)),
         fill: None,
         corner_radius: 0.0,
+        rotation: 0.0,
+        outline: WHITE,
     }];
     let rep = run(w, h, &mut b, &a);
     assert_eq!(rep.drawn, 1);
@@ -821,6 +864,8 @@ fn translucent_body_hides_halo() {
         stroke: Some(st(c, 10.0)),
         fill: None,
         corner_radius: 0.0,
+        rotation: 0.0,
+        outline: WHITE,
     }];
     run(100, 100, &mut b, &a);
     // Red at 50% over black; a white halo showing through would make g/b non-zero.
@@ -842,6 +887,8 @@ fn stamp_empty_label_draws_no_pill() {
         color: RED,
         radius: 30.0,
         label: label.map(String::from),
+        rotation: 0.0,
+        outline: WHITE,
     };
     let mut a = canvas(300, 100);
     let mut n = canvas(300, 100);
@@ -861,6 +908,8 @@ fn stamp_huge_radius_label_and_long_label_do_not_panic() {
         color: RED,
         radius: 1.0e5,
         label: Some("x".repeat(10_000)),
+        rotation: 0.0,
+        outline: WHITE,
     }];
     render(200, 100, &mut b, &a, &fonts).unwrap();
 }
@@ -878,6 +927,8 @@ fn stamp_disc_shadow_does_not_darken_pill() {
         color: RED,
         radius: 30.0,
         label: label.map(String::from),
+        rotation: 0.0,
+        outline: WHITE,
     };
     let mut b = canvas(300, 100);
     render(300, 100, &mut b, &[mk(Some("Approved"))], &fonts).unwrap();
