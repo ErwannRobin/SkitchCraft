@@ -60,3 +60,25 @@ cd app && npm install && npm run tauri dev
 ## Results log
 
 Append one section per run: date, machine, commit, and the `vw-bench` Markdown table plus HUD observations.
+
+### 2026-11-05 — dev machine, `vw-bench --quick` (engine only, headless)
+
+These are dev-machine numbers, not reference-machine numbers: Apple M5, 10 cores, 32 GB, macOS 26.6.2. The bench binary was built at commit 3d658d3.
+
+| Image | Size | File MB | Decode ms | Color ms | Pyramid ms | Total ms | Tile centre ms | Mem ratio | RSS peak MB |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| JPEG | 4000×3000 | 2.2 | 39 | 0 | 3 | 43 | 0.15 | 1.33 | 557 |
+| JPEG | 8000×6000 | 8.9 | 144 | 0 | 13 | 157 | 0.11 | 1.33 | 740 |
+| JPEG | 10000×10000 | 18.6 | 330 | 0 | 52 | 386 | 0.16 | 1.33 | 1479 |
+| PNG RGBA | 6000×4000 | 53.0 | 520 | 0 | 50 | 570 | 0.15 | 1.33 | 1425 |
+| JPEG Display P3 | 4000×3000 | 2.2 | 38 | 55 | 6 | 99 | 0.10 | 1.33 | 1063 |
+
+Folder thumbnails (40 × 3000×2000 JPEG, 256 px, 4 workers): 296 ms total, 28.9 ms mean, 67.6 ms p95.
+
+What this shows:
+
+- **R1, decode:** comfortably inside budget on Apple Silicon. A 12 MP JPEG is ready for tiles in 43 ms, and 100 MP in 386 ms, against targets of 200 ms and 1.5 s to first display. The memory ratio of 1.33 meets the ≤ 1.4 target.
+- **Hot spots:** PNG decode is the slowest path (zlib-bound, ~22 ms/MP). ICC conversion costs about 55 ms per 12 MP: check it is parallel, or cache transforms per profile.
+- **R5, thumbnails:** about 135 per second with 4 workers. The first screenful (~15) arrives in about 110 ms, but filling 1,000 thumbnails cold takes about 7 s. That is acceptable because it is progressive. DCT-scaled JPEG decoding is the main lever if Windows is much slower.
+- **RSS caveat:** "before" and "after" are inflated because the allocator keeps freed memory; read the peak column.
+- **Still open:** the Windows numbers (CI artifact plus reference PC), and the interactive R2/R3 measurements in the running app.

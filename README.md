@@ -27,7 +27,7 @@ app/src-tauri        Tauri 2 shell (commands + vw:// tile protocol)
 
 ## Development
 
-Prerequisites: Rust stable (1.88+), Node.js 20+, and the [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/) (Xcode Command Line Tools on macOS; MSVC Build Tools and WebView2 on Windows).
+Prerequisites: Rust stable (1.88+), Node.js 22+, and the [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/) (Xcode Command Line Tools on macOS; MSVC Build Tools and WebView2 on Windows).
 
 ```sh
 cargo test --workspace                       # Rust unit tests
