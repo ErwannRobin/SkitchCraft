@@ -14,20 +14,27 @@ export const EMPTY_HISTORY: History = {
   list: [], crop: null, image: null, past: [], pastCrop: [], pastImage: [], future: [], futureCrop: [], futureImage: [],
 };
 
+/** Undo memory limit (PRD §6.2): older steps are dropped together with their crop and image entries. */
+export const MAX_UNDO_STEPS = 100;
+const capped = (s: History): History => {
+  const extra = s.past.length - MAX_UNDO_STEPS;
+  return extra <= 0 ? s : { ...s, past: s.past.slice(extra), pastCrop: s.pastCrop.slice(extra), pastImage: s.pastImage.slice(extra) };
+};
+
 /** A new undo step; clears the redo stack. Crop and image default to the current ones. */
 export function historyPush(s: History, list: Annotation[], crop: Rect | null = s.crop, image: ImageSummary | null = s.image): History {
-  return {
+  return capped({
     ...s, list, crop, image,
     past: [...s.past, s.list], pastCrop: [...s.pastCrop, s.crop], pastImage: [...s.pastImage, s.image],
     future: [], futureCrop: [], futureImage: [],
-  };
+  });
 }
 /** Record `base` (the list before a drag) as one undo step; the live list is already updated. */
 export function historyCommit(s: History, base: Annotation[]): History {
-  return {
+  return capped({
     ...s, past: [...s.past, base], pastCrop: [...s.pastCrop, s.crop], pastImage: [...s.pastImage, s.image],
     future: [], futureCrop: [], futureImage: [],
-  };
+  });
 }
 export function historySetCrop(s: History, crop: Rect | null): History {
   return JSON.stringify(s.crop) === JSON.stringify(crop) ? s : historyPush(s, s.list, crop);

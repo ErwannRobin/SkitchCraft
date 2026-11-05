@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Annotation, Color, ImageSummary, Point, Rect } from '../lib/types';
 import type { ToolPointerCtx } from '../viewer/ImageCanvas';
 import { arrangeList } from './arrange';
+import { drawWithRatio, ratioValue, refitToRatio, resizeWithRatio } from './cropRatio';
 import {
   ARROW_WIDTH, defaultStrokeWidth, demoAnnotations, GREEN, hitHandle, isRotatable, hitTest, hitTopmost, newId, normRect, RED,
-  resizeRect, snapRect, translateAnnotation, type HandleId,
+  snapRect, translateAnnotation, type HandleId,
 } from './geometry';
 import {
   EMPTY_HISTORY, historyCommit, historyDocIds, historyPush, historyRedo, historySetCrop, historyUndo, historyUndoImageEdit, type History,
@@ -55,7 +56,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const [h, setH] = useState<History>(EMPTY_HISTORY);
   const [tool, setToolState] = useState<ToolId>('arrow');
   const [style, setStyleState] = useState<ToolStyle>(DEFAULT_STYLE);
-  const [cropRatio, setCropRatio] = useState<CropRatio>({ id: 'free', portrait: false });
+  const [cropRatio, setCropRatioState] = useState<CropRatio>({ id: 'free', portrait: false });
   const [draft, setDraft] = useState<Annotation | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [cropDraft, setCropDraft] = useState<Rect | null>(null);
@@ -71,6 +72,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const selR = useRef(selectedIds); selR.current = selectedIds;
   const cropDraftR = useRef(cropDraft); cropDraftR.current = cropDraft;
   const editorR = useRef(editor); editorR.current = editor;
+  const cropRatioR = useRef(cropRatio); cropRatioR.current = cropRatio;
   const drag = useRef<Drag | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const pen = useRef<Point[]>([]);
@@ -104,10 +106,10 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     switch (toolR.current) {
       case 'arrow': return { kind: 'arrow', id, start: a, end: b, stroke: { color: s.color, width: ARROW_WIDTH * w }, outline };
       case 'shape': {
-        const bounds = normRect(a, b), stroke = { color: s.color, width: w };
-        if (s.shape === 'ellipse') return { kind: 'ellipse', id, bounds, stroke, fill: null, outline };
+        const bounds = normRect(a, b), stroke = { color: s.color, width: w }, fill = s.shapeFill ? { ...s.color, a: 255 } : null;
+        if (s.shape === 'ellipse') return { kind: 'ellipse', id, bounds, stroke, fill, outline };
         if (s.shape === 'highlightBox') return { kind: 'highlight', id, bounds, color: { ...s.color, a: 115 } };
-        return { kind: 'rect', id, bounds, stroke, fill: null, cornerRadius: s.shape === 'roundRect' ? 2.5 * w : 0, outline };
+        return { kind: 'rect', id, bounds, stroke, fill, cornerRadius: s.shape === 'roundRect' ? 2.5 * w : 0, outline };
       }
       case 'pen':
         return s.pen === 'highlighter'
@@ -239,7 +241,11 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         setSel(dg.additive ? [...dg.baseSel, ...ids] : ids);
         break;
       }
-      case 'cropNew': setCropDraft(normRect(dg.start, clampToDoc(p0))); break;
+      case 'cropNew': {
+        const d = docR.current; if (!d) break;
+        setCropDraft(drawWithRatio(dg.start, clampToDoc(p0), ratioValue(cropRatioR.current, d), d));
+        break;
+      }
       case 'cropMove': {
         const p = clampToDoc(p0), d = docR.current, cd = cropDraftR.current; if (!cd || !d) break;
         const dx = Math.min(Math.max(p.x - dg.last.x, -cd.x), d.width - cd.x - cd.width);
@@ -248,7 +254,11 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         setCropDraft({ ...cd, x: cd.x + dx, y: cd.y + dy });
         break;
       }
-      case 'cropResize': setCropDraft(resizeRect(dg.base, dg.handle, clampToDoc(p0))); break;
+      case 'cropResize': {
+        const d = docR.current; if (!d) break;
+        setCropDraft(resizeWithRatio(dg.base, dg.handle, clampToDoc(p0), ratioValue(cropRatioR.current, d), d));
+        break;
+      }
       default: break;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -381,6 +391,11 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     if (r.width >= 1 && r.height >= 1) commit((s) => historySetCrop(s, r));
     setCropDraft(null);
   }, [commit]);
+  const setCropRatio = useCallback((r: CropRatio) => {
+    cropRatioR.current = r; setCropRatioState(r);
+    const cd = cropDraftR.current, d = docR.current;
+    if (cd && d) setCropDraft(refitToRatio(cd, ratioValue(r, d)));
+  }, []);
   const clearCrop = useCallback(() => commit((s) => historySetCrop(s, null)), [commit]);
 
   // ---- selection operations
@@ -451,10 +466,10 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     setStyleState((s) => ({ ...s, ...patch }));
     // With a selection, colour / border / size also restyle it: one undo step, and only when something changes.
     const ids = new Set(selR.current);
-    if (!ids.size || (patch.color === undefined && patch.outline === undefined && patch.size === undefined)) return;
+    if (!ids.size || (patch.color === undefined && patch.outline === undefined && patch.size === undefined && patch.shapeFill === undefined)) return;
     const w = patch.size === undefined ? undefined : baseWidth() * SIZE_FACTORS[patch.size];
     const list = hR.current.list;
-    const next = list.map((a) => (ids.has(a.id) ? restyleAnnotation(a, patch.color, w, patch.outline) : a));
+    const next = list.map((a) => (ids.has(a.id) ? restyleAnnotation(a, patch.color, w, patch.outline, patch.shapeFill) : a));
     if (JSON.stringify(next) !== JSON.stringify(list)) push(() => next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [push]);

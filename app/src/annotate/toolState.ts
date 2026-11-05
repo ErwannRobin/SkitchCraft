@@ -70,8 +70,8 @@ export const TOOL_KEYS: Record<ToolId, string> = {
 };
 /** Tools shown in the left palette, in order. */
 export const PALETTE_TOOLS: ToolId[] = ['select', 'arrow', 'text', 'shape', 'pen', 'redact', 'crop'];
-/** Tools whose palette button opens a variant popover. */
-export const TOOLS_WITH_VARIANTS: ToolId[] = ['shape', 'pen', 'redact'];
+/** Tools whose palette button opens a variant popover (crop: aspect ratio list). */
+export const TOOLS_WITH_VARIANTS: ToolId[] = ['shape', 'pen', 'redact', 'crop'];
 
 /** Something the right panel places on the canvas. */
 export type PlaceItem =

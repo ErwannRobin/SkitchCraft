@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import type { Annotation, Color } from '../lib/types';
+import { EMPTY_HISTORY, historyPush, historyUndo } from './history';
+import { fillAnnotation, restyleAnnotation } from './restyle';
+
+const PINK: Color = { r: 240, g: 50, b: 110, a: 255 };
+const BLUE: Color = { r: 10, g: 132, b: 255, a: 255 };
+const bounds = { x: 1, y: 1, width: 10, height: 10 };
+const stroke = (color: Color) => ({ color, width: 2 });
+const rect: Annotation = { kind: 'rect', id: 'r', bounds, stroke: stroke(PINK), fill: null, cornerRadius: 3 };
+const ellipse: Annotation = { kind: 'ellipse', id: 'e', bounds, stroke: stroke(PINK), fill: null };
+const filledRect: Annotation = { ...rect, fill: PINK } as Annotation;
+const hl: Annotation = { kind: 'highlight', id: 'h', bounds, color: { ...PINK, a: 115 } };
+const arrow: Annotation = { kind: 'arrow', id: 'a', start: { x: 0, y: 0 }, end: { x: 5, y: 5 }, stroke: stroke(PINK) };
+
+describe('fillAnnotation', () => {
+  it('fills rect and ellipse with the opaque stroke colour', () => {
+    expect(fillAnnotation(rect, true)).toMatchObject({ fill: PINK, stroke: { color: PINK } });
+    expect(fillAnnotation(ellipse, true)).toMatchObject({ fill: PINK });
+  });
+  it('unfills', () => {
+    expect(fillAnnotation(filledRect, false)).toMatchObject({ fill: null });
+  });
+  it('leaves other kinds and stroke-less shapes alone', () => {
+    expect(fillAnnotation(hl, true)).toBe(hl);
+    expect(fillAnnotation(arrow, true)).toBe(arrow);
+    const bare = { ...rect, stroke: null, fill: PINK } as Annotation;
+    expect(fillAnnotation(bare, false)).toBe(bare);
+  });
+});
+
+describe('restyleAnnotation with fill', () => {
+  it('toggles fill without touching the stroke colour', () => {
+    expect(restyleAnnotation(rect, undefined, undefined, undefined, true)).toMatchObject({ fill: PINK, stroke: { color: PINK } });
+    expect(restyleAnnotation(filledRect, undefined, undefined, undefined, false)).toMatchObject({ fill: null });
+    expect(restyleAnnotation(hl, undefined, undefined, undefined, true)).toBe(hl);
+  });
+  it('recolouring a filled shape updates its fill; an outline shape stays unfilled', () => {
+    expect(restyleAnnotation(filledRect, BLUE, undefined)).toMatchObject({ fill: BLUE, stroke: { color: BLUE } });
+    expect(restyleAnnotation(rect, BLUE, undefined)).toMatchObject({ fill: null });
+  });
+  it('colour and fill together fill with the new colour', () => {
+    expect(restyleAnnotation(rect, BLUE, undefined, undefined, true)).toMatchObject({ fill: BLUE });
+  });
+  it('a fill toggle over several shapes is one undo step', () => {
+    const list = [rect, ellipse, hl];
+    const s = historyPush({ ...EMPTY_HISTORY, list }, list.map((a) => restyleAnnotation(a, undefined, undefined, undefined, true)));
+    expect(s.past).toHaveLength(1);
+    expect(s.list[0]).toMatchObject({ fill: PINK });
+    expect(s.list[2]).toBe(hl);
+    expect(historyUndo(s).list).toEqual(list);
+  });
+});
