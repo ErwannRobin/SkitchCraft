@@ -1,15 +1,21 @@
 //! Annotation model and CPU rasterizer for flattened export.
 //!
 //! Contract: `docs/phase0/prototype-architecture.md` (section vw-annotate).
-//! Pixels are RGBA8 with straight alpha, drawn in array order. Redactions are
-//! written pixel-exact (no anti-aliasing) and verified right after filling.
+//! Model v3 (rotation, outline colour, curved arrows, emoji); geometry rules in the
+//! section "Geometry rules (v3)". Pixels are RGBA8 with straight alpha. Redactions are
+//! applied first (array order), written pixel-exact (no anti-aliasing) and verified;
+//! every other annotation is then drawn in array order.
 
+mod arrow;
+mod emoji;
 mod model;
 mod raster;
 mod text;
 
+pub use arrow::arrow_outline;
+pub use emoji::emoji_ids;
 pub use model::{Annotation, Color, Point, Rect, RedactionMethod, StampSymbol, Stroke};
-pub use raster::{MAX_ANNOTATIONS, RenderReport, arrow_polygon, render};
+pub use raster::{MAX_ANNOTATIONS, RenderReport, render};
 pub use text::FontSet;
 
 /// Errors returned by this crate.
