@@ -70,6 +70,8 @@ pub struct AppState {
     pub preload_gate: Semaphore,
     fonts: OnceLock<FontSet>,
     listings: Mutex<Listings>,
+    /// Paths passed on the command line at launch; drained by `take_initial_paths`.
+    pub initial_paths: Mutex<Vec<String>>,
     tiles_served: AtomicU64,
     tile_ns: AtomicU64,
     thumbs_served: AtomicU64,
@@ -97,6 +99,7 @@ impl AppState {
                 next_id: 1,
                 map: HashMap::new(),
             }),
+            initial_paths: Mutex::new(Vec::new()),
             tiles_served: AtomicU64::new(0),
             tile_ns: AtomicU64::new(0),
             thumbs_served: AtomicU64::new(0),

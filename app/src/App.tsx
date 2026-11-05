@@ -108,6 +108,16 @@ export default function App({ backend }: { backend: Backend }) {
     return () => { dead = true; un?.(); };
   }, [openPath, fail]);
 
+  // paths passed on the command line (e.g. file associations); taken once, StrictMode-safe
+  const launched = useRef(false);
+  useEffect(() => {
+    if (launched.current) return;
+    launched.current = true;
+    backend.takeInitialPaths()
+      .then((paths) => { if (paths.length) openPath(paths[0]); })
+      .catch(fail);
+  }, [backend, openPath, fail]);
+
   // engine stats
   useEffect(() => {
     let live = true;

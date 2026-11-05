@@ -189,6 +189,17 @@ pub async fn engine_stats(state: Shared<'_>) -> Result<EngineStats, CmdError> {
     Ok(state.stats())
 }
 
+/// Returns the paths passed on the command line at launch, then clears them.
+#[tauri::command]
+pub fn take_initial_paths(state: Shared<'_>) -> Vec<String> {
+    std::mem::take(
+        &mut *state
+            .initial_paths
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
