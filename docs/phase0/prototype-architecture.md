@@ -134,7 +134,8 @@ Both renderers follow these rules, so the screen matches the export. All lengths
 - **Shadow:** the halo silhouette in black at alpha 0.35 × body alpha, offset (0, s), with a Gaussian blur of σ = s/2.
   - s = max(1, 0.12·w) for strokes and arrows, 0.06·size for text, 0.08·r for marker and stamp.
   - SVG: `feDropShadow dx=0 dy=s stdDeviation=s/2`.
-  - Rust: three box-blur passes approximating σ, computed only inside the annotation's bounds padded by 3·s.
+  - Rust: three box-blur passes approximating σ, computed only inside the annotation's bounds padded by 3·s. A shadow whose mask would exceed 16 MP is skipped with a warning; it is cosmetic.
+- **Translucent colours:** when the body alpha is below 255, halo and body are rendered opaque and composited together at the body alpha (SVG: group `opacity`). The white halo never shows through the body.
 
 **Arrow (tapered).** w = stroke width (shaft width at the head), d = end − start, L = |d|, u = d/L, n = (−u.y, u.x).
 
@@ -174,7 +175,9 @@ Both renderers follow these rules, so the screen matches the export. All lengths
 - Pill: height 1.15·r, vertically centred on position.y, corner radius = height/2.
 - Pill edges: the right edge is at position.x (the circle covers it). The left edge is at position.x − r − pad − textWidth − pad.
 - The text starts at the pill's left edge + pad, with its baseline at position.y + 0.36·ts.
-- The pill is filled (24, 24, 24, 255) and gets the stamp's halo and shadow.
+- The pill is filled (24, 24, 24, 255).
+- Pill and disc share ONE shadow built from the union of their silhouettes. Then come both halos, then both bodies.
+- An empty label means no label. Labels are truncated to 64 characters. Font sizes are clamped to the renderer's maximum.
 
 **Redaction** (unchanged from v1).
 
@@ -186,7 +189,7 @@ Both renderers follow these rules, so the screen matches the export. All lengths
   - A solid redaction with non-finite or zero-area bounds fails verification.
 - `pixelate`:
   - Same snapping as `solid`.
-  - Block size max(16, ceil(max(w, h)/8)); each block is replaced by its average.
+  - Block size max(16, ceil(max(|w|, |h|)/8)), computed from the normalized, unclipped bounds (screen and export agree). It is clamped to the snapped region, and each block is replaced by its average.
   - Labeled *obscure (not secure)*.
   - The on-screen preview may approximate the blocks from a coarse pyramid level.
 
@@ -202,6 +205,7 @@ pub struct RenderReport { pub drawn: usize, pub warnings: Vec<String>, pub redac
 /// pixels: RGBA8 straight alpha (engine Raster convention), modified in place.
 /// Each solid redaction is verified right after it is filled (every pixel == 0,0,0,255).
 /// With an empty FontSet, text, marker numbers, stamp glyphs and labels are skipped with a warning; never panic.
+/// More than 5,000 annotations is an error: annotations are never skipped silently, since a skipped redaction would leak pixels.
 pub fn render(width: u32, height: u32, pixels: &mut [u8], annotations: &[Annotation], fonts: &FontSet)
     -> Result<RenderReport, AnnotateError>;
 ```
