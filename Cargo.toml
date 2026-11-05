@@ -1,12 +1,11 @@
 [workspace]
 resolver = "3"
-# The Tauri shell (app/src-tauri) joins the workspace once it is scaffolded.
-members = ["crates/*"]
+members = ["crates/*", "app/src-tauri"]
 
 [workspace.package]
 version = "0.0.1"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.90"
 publish = false
 
 # Image decoding is unusably slow without optimization; keep dependencies fast in dev/test builds.
