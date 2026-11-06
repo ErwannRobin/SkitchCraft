@@ -38,8 +38,8 @@ export function RedactIcon({ v }: { v: RedactVariant }) {
 export function ToolIcon({ tool, shape, pen, redact }: { tool: ToolId; shape: ShapeVariant; pen: PenVariant; redact: RedactVariant }) {
   switch (tool) {
     case 'select': return <Svg><path d="M6 4l12 7.2-5.2 1.3 3 5.4-2.3 1.3-3-5.4L6.8 17z" fill="currentColor" fillOpacity=".25" /></Svg>;
-    case 'arrow': return <Svg><path d="M5 19L18 6" /><path d="M10 6h8v8" /></Svg>;
-    case 'text': return <Svg><path d="M5 19L11 5h2l6 14" /><path d="M7.5 14h9" /></Svg>;
+    case 'arrow': return <Svg><path d="M4.2 20.6c-.5-.4-.5-1 0-1.5L14.4 8.9l-2.6-2.6c-.5-.5-.2-1.3.5-1.3h7.2c.5 0 .8.3.8.8v7.2c0 .7-.8 1-1.3.5l-2.6-2.6L6.2 21.1c-.5.5-1.1.4-1.5 0z" fill="currentColor" stroke="none" /></Svg>;
+    case 'text': return <Svg><path d="M5 19.5L10.6 4.5h2.8L19 19.5" strokeWidth={3} /><path d="M7.8 14h8.4" strokeWidth={2.6} /></Svg>;
     case 'shape': return <ShapeIcon v={shape} />;
     case 'pen': return <PenIcon v={pen} />;
     case 'marker': return <Svg><circle cx="12" cy="12" r="8.5" /><path d="M10.4 10.2L12.4 9v6.2" /></Svg>;

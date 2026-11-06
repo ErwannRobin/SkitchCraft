@@ -38,7 +38,7 @@ export function StatusBar(p: Props) {
       </div>
 
       <button type="button" className="drag-tab" onClick={p.onExport} disabled={!p.hasDoc} aria-label="Export…" title="Export… (⇧⌘S). Dragging out to other apps comes later.">
-        <DocIcon /><span>{FORMAT_LABEL[p.format]}</span>
+        <span className="tab-row"><DocIcon /><span>{FORMAT_LABEL[p.format]}</span></span>
       </button>
 
       <div className="sb-right">

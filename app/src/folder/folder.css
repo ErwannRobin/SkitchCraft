@@ -1,6 +1,6 @@
 /* GridView: folder thumbnail grid. Tokens come from styles.css. */
 .grid-view { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--window); color: var(--text); }
-.g-toolbar { flex: none; height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--bar); border-bottom: 1px solid var(--sep); }
+.g-toolbar { flex: none; height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--bar-grad); border-bottom: 1px solid var(--sep); }
 .g-back { height: 28px; padding: 0 10px 0 6px; gap: 4px; font-weight: 500; }
 .g-title { font-size: 13px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .g-count { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }

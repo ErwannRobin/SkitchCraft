@@ -153,7 +153,7 @@ All run on-device (decision D11) and are undoable like annotations (D12). While 
   | Emoji size (box side) | 14·w |
 
 - **Finish:** halo in the border colour and a soft shadow, as specified in the geometry rules in [prototype-architecture.md](../phase0/prototype-architecture.md#geometry-rules-v3).
-- **Chrome theme:** dark by default with a light variant under `prefers-color-scheme: light`. Design tokens live in CSS custom properties (surface, raised surface, border, text, muted text, accent #0a84ff, danger, radius 8/10/14 px, shadow levels). Panels and menus use a subtle translucent background with backdrop blur where supported. Motion: 120–180 ms ease-out for popovers and panels, disabled under `prefers-reduced-motion`. Controls get visible focus rings and tooltips that show their shortcut.
+- **Chrome theme:** light grey "classic Mac annotator" look (always light, like the original app): gradient top and status bars with bezel buttons, a dark charcoal tool strip whose active tool is drawn in the current ink colour (light well for very dark inks), a mid-grey canvas (#b3b3b6, kept in sync with the WebGL clear colour in viewer/renderer.ts), a raised dark drag tab with a grip, and a hot-pink accent (#e3306c); menus and the command palette highlight in system blue. Design tokens live in CSS custom properties in styles.css. Motion: 120–180 ms ease-out for popovers and panels, disabled under `prefers-reduced-motion`.
 
 ## Keyboard
 

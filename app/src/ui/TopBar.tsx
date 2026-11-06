@@ -36,7 +36,7 @@ interface Props {
 type Density = 'labels' | 'icons' | 'compact' | 'minimal';
 /** Header width (px) thresholds; below the last one only "More ▾" remains. */
 function densityFor(width: number): Density {
-  return width >= 1280 ? 'labels' : width >= 1040 ? 'icons' : width >= 860 ? 'compact' : 'minimal';
+  return width >= 1440 ? 'labels' : width >= 1040 ? 'icons' : width >= 860 ? 'compact' : 'minimal';
 }
 const PRIMARY: ImageCommand[] = ['removeBackground', 'upscale2', 'replace', 'crop', 'extend', 'straighten', 'redEye'];
 const COMPACT_PRIMARY: ImageCommand[] = ['removeBackground', 'upscale2', 'replace', 'crop'];

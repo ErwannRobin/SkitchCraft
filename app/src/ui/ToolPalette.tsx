@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactElement } from 'react';
+import type { CSSProperties, MouseEvent, ReactElement } from 'react';
 import {
   CROP_RATIOS, OUTLINE_CHOICES, PALETTE, PALETTE_TOOLS, TOOL_KEYS, TOOLS_WITH_VARIANTS,
   type AnnotatorApi, type PenVariant, type RedactVariant, type ShapeVariant, type SizeId, type ToolId,
@@ -139,9 +139,16 @@ function SizeWell({ annot }: { annot: AnnotatorApi }) {
   );
 }
 
+/** The active tool is drawn in the current ink colour; a very dark ink gets a light well so it stays visible. */
+function inkVars(c: Color): { style: CSSProperties; dark: boolean } {
+  const lum = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255;
+  return { style: { '--ink': rgb(c) } as CSSProperties, dark: c.a !== 0 && lum < 0.3 };
+}
+
 export function ToolPalette({ annot }: { annot: AnnotatorApi }) {
+  const ink = inkVars(annot.style.color);
   return (
-    <nav className="palette" aria-label="Annotation tools">
+    <nav className="palette" aria-label="Annotation tools" style={ink.style} data-ink={ink.dark ? 'dark' : undefined}>
       <div className="tools">{PALETTE_TOOLS.map((t) => <ToolButton key={t} tool={t} annot={annot} />)}</div>
       <hr className="divider" />
       <ColorWell label="Colour" choices={PALETTE} value={annot.style.color} onPick={(color) => annot.setStyle({ color })} />

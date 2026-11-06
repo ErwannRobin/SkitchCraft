@@ -5,7 +5,7 @@
 .dlg-body h2 { font-size: 15px; }
 .dlg-info { margin: 0; color: var(--muted); -webkit-user-select: text; user-select: text; }
 .dlg-info strong { color: var(--text); font-weight: 600; }
-.dlg-note { margin: 0; padding: 7px 10px; border-radius: var(--radius-s); background: rgba(10, 132, 255, .14); color: var(--text); font-size: 12px; }
+.dlg-note { margin: 0; padding: 7px 10px; border-radius: var(--radius-s); background: rgba(227, 48, 108, .1); color: var(--text); font-size: 12px; }
 .dlg-field { display: flex; flex-direction: column; gap: 6px; }
 .dlg-label { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
 .dlg-check { display: flex; align-items: center; gap: 8px; }
