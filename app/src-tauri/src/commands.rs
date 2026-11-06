@@ -688,6 +688,7 @@ mod tests {
                 height: 16.0,
             },
             method: RedactionMethod::Solid,
+            shape: Default::default(),
         }
     }
 
@@ -765,6 +766,7 @@ mod tests {
             id: "r".into(),
             bounds: rc(f64::NAN, 0.0, 1.0, 1.0),
             method: RedactionMethod::Solid,
+            shape: Default::default(),
         };
         assert_eq!(
             copy_impl(&state, id, &[bad], None).unwrap_err().code,
@@ -1000,6 +1002,7 @@ mod tests {
                 id: "r".into(),
                 bounds: rc(8.0, 8.0, 20.0, 16.0),
                 method: RedactionMethod::Solid,
+                shape: Default::default(),
             },
         ]
     }
@@ -1136,6 +1139,7 @@ mod tests {
             id: "bad".into(),
             bounds: rc(f64::NAN, 0.0, 10.0, 10.0),
             method: RedactionMethod::Solid,
+            shape: Default::default(),
         };
         let ora = dir.path().join("x.ora");
         let err = export_impl(
@@ -1173,4 +1177,152 @@ mod tests {
         let key: Option<SortKey> = serde_json::from_str("\"dimensions\"").unwrap();
         assert_eq!(key, Some(SortKey::Dimensions));
     }
+}
+
+// ---------------------------------------------------------------- native emoji + drag out
+
+#[derive(Debug, Deserialize)]
+pub struct NativeEmoji {
+    pub glyph: String,
+    /// Square PNG drawn by the platform's emoji font.
+    pub png: Vec<u8>,
+}
+
+/// Stores the platform's rendering of emoji stickers so exports, copies and drags match the screen.
+#[tauri::command]
+pub fn register_native_emoji(items: Vec<NativeEmoji>) -> Result<(), CmdError> {
+    for it in &items {
+        vw_annotate::set_native_emoji(&it.glyph, &it.png).map_err(CmdError::invalid)?;
+    }
+    Ok(())
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DragFile {
+    /// The flattened image, written to a temporary folder.
+    pub path: String,
+    /// A small PNG preview shown under the pointer while dragging.
+    pub icon: String,
+}
+
+/// Older drag folders are removed after this long (the receiving app has copied the file by then).
+const DRAG_KEEP: Duration = Duration::from_secs(30 * 60);
+
+fn drag_folder() -> Result<PathBuf, CmdError> {
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let root = std::env::temp_dir().join("SkitchCraft-drag");
+    if let Ok(entries) = std::fs::read_dir(&root) {
+        for e in entries.flatten() {
+            let old = e
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.elapsed().ok())
+                .is_some_and(|age| age > DRAG_KEEP);
+            if old {
+                let _ = std::fs::remove_dir_all(e.path());
+            }
+        }
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let dir = root.join(format!(
+        "{}-{stamp}-{}",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
+/// Box-filtered preview no larger than `max` px on its longer side.
+fn preview(r: &Raster, max: u32) -> Raster {
+    let step = r.width.max(r.height).div_ceil(max).max(1);
+    let (w, h) = (
+        r.width.div_ceil(step).max(1),
+        r.height.div_ceil(step).max(1),
+    );
+    let mut pixels = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let mut acc = [0u32; 4];
+            let mut n = 0u32;
+            for sy in (y * step)..((y + 1) * step).min(r.height) {
+                for sx in (x * step)..((x + 1) * step).min(r.width) {
+                    let i = ((sy * r.width + sx) * 4) as usize;
+                    for (a, v) in acc.iter_mut().zip(&r.pixels[i..i + 4]) {
+                        *a += u32::from(*v);
+                    }
+                    n += 1;
+                }
+            }
+            let o = ((y * w + x) * 4) as usize;
+            for (k, a) in acc.iter().enumerate() {
+                pixels[o + k] = (a / n.max(1)) as u8;
+            }
+        }
+    }
+    Raster {
+        width: w,
+        height: h,
+        pixels,
+    }
+}
+
+fn prepare_drag_impl(
+    state: &AppState,
+    doc_id: u64,
+    annotations: &[Annotation],
+    crop: Option<&Rect>,
+    file_name: &str,
+    options: Option<&ExportOptions>,
+) -> Result<DragFile, CmdError> {
+    let name = Path::new(file_name)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| !n.is_empty() && !n.starts_with('.'))
+        .unwrap_or("image.png")
+        .to_owned();
+    let dir = drag_folder()?;
+    let out = dir.join(&name);
+    let out_str = out
+        .to_str()
+        .ok_or_else(|| CmdError::invalid("temporary path is not valid UTF-8"))?
+        .to_owned();
+    export_impl(state, doc_id, annotations, &out_str, crop, options)?;
+    let rendered = render_pipeline(state, doc_id, annotations, crop)?;
+    let icon_bytes = vw_engine::encode(&preview(&rendered.raster, 160), ExportFormat::Png)?;
+    let icon = dir.join(".drag-preview.png");
+    std::fs::write(&icon, icon_bytes)?;
+    Ok(DragFile {
+        path: out_str,
+        icon: icon.to_string_lossy().into_owned(),
+    })
+}
+
+/// Writes the flattened image to a temporary file for dragging out to other apps.
+#[tauri::command]
+pub async fn prepare_drag(
+    state: Shared<'_>,
+    doc_id: u64,
+    annotations: Vec<Annotation>,
+    crop: Option<Rect>,
+    file_name: String,
+    options: Option<ExportOptions>,
+) -> Result<DragFile, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || {
+        prepare_drag_impl(
+            &state,
+            doc_id,
+            &annotations,
+            crop.as_ref(),
+            &file_name,
+            options.as_ref(),
+        )
+    })
+    .await
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { t } from '../i18n';
 import type { Margins, Dims, ExtendPreset } from './geometry';
 import type { Adjustments, AngleFill } from '../lib/types';
 import { ADJUSTMENT_KEYS } from './adjust';
@@ -18,8 +19,8 @@ interface Common { onApply(): void; onCancel(): void; applyDisabled: string | nu
 function Actions({ onApply, onCancel, applyDisabled }: Common) {
   return (
     <>
-      <button type="button" className="edit-apply" onClick={onApply} disabled={applyDisabled !== null} title={applyDisabled ?? 'Apply (Enter)'}>Apply</button>
-      <button type="button" onClick={onCancel} title="Cancel (Esc)">Cancel</button>
+      <button type="button" className="edit-apply" onClick={onApply} disabled={applyDisabled !== null} title={applyDisabled ?? 'Apply (Enter)'}>{t('Apply')}</button>
+      <button type="button" onClick={onCancel} title={t('Cancel (Esc)')}>{t('Cancel')}</button>
     </>
   );
 }
@@ -29,10 +30,10 @@ export function ExtendBar({ image, margins, problem, onPreset, onChange, ...comm
 }) {
   const size = extendedSize(margins, image);
   return (
-    <div className="edit-bar" role="toolbar" aria-label="Extend canvas">
-      <strong>Extend canvas</strong>
+    <div className="edit-bar" role="toolbar" aria-label={t('Extend canvas')}>
+      <strong>{t('Extend canvas')}</strong>
       <span className="edit-group">
-        {PRESETS.map((p) => <button key={p.id} type="button" onClick={() => onPreset(p.id)}>{p.label}</button>)}
+        {PRESETS.map((p) => <button key={p.id} type="button" onClick={() => onPreset(p.id)}>{t(p.label)}</button>)}
       </span>
       <span className="edit-group">
         {SIDES.map((s) => (
@@ -50,9 +51,9 @@ export function ExtendBar({ image, margins, problem, onPreset, onChange, ...comm
 
 export function StraightenBar({ detecting, problem, onDetect, ...common }: Common & { detecting: boolean; problem: string | null; onDetect(): void }) {
   return (
-    <div className="edit-bar" role="toolbar" aria-label="Straighten">
-      <strong>Straighten</strong>
-      <span className="edit-note">Drag the corners onto the document edges</span>
+    <div className="edit-bar" role="toolbar" aria-label={t('Straighten')}>
+      <strong>{t('Straighten')}</strong>
+      <span className="edit-note">{t('Drag the corners onto the document edges')}</span>
       <button type="button" onClick={onDetect} disabled={detecting}>{detecting ? 'Detecting…' : 'Auto-detect'}</button>
       <Actions {...common} applyDisabled={problem ?? common.applyDisabled} />
     </div>
@@ -61,10 +62,10 @@ export function StraightenBar({ detecting, problem, onDetect, ...common }: Commo
 
 export function RedEyeBar({ count, canRemove, onRemove, ...common }: Common & { count: number; canRemove: boolean; onRemove(): void }) {
   return (
-    <div className="edit-bar" role="toolbar" aria-label="Fix red eyes">
-      <strong>Fix red eyes</strong>
+    <div className="edit-bar" role="toolbar" aria-label={t('Fix red eyes')}>
+      <strong>{t('Fix red eyes')}</strong>
       <span className="edit-note">{count === 0 ? 'Drag a circle over each red eye' : `${count} circle${count === 1 ? '' : 's'}`}</span>
-      <button type="button" onClick={onRemove} disabled={!canRemove} title="Remove selected (Delete)">Remove selected</button>
+      <button type="button" onClick={onRemove} disabled={!canRemove} title={t('Remove selected (Delete)')}>{t('Remove selected')}</button>
       <Actions {...common} />
     </div>
   );
@@ -77,7 +78,7 @@ function AngleField({ angle, onAngle }: { angle: number; onAngle(v: number): voi
   const [draft, setDraft] = useState<string | null>(null);
   return (
     <label className="edit-field">
-      <input className="edit-angle" type="text" inputMode="decimal" value={draft ?? String(angle)} aria-label="Angle (numeric)"
+      <input className="edit-angle" type="text" inputMode="decimal" value={draft ?? String(angle)} aria-label={t('Angle (numeric)')}
         onChange={(e) => { const t = e.currentTarget.value; setDraft(t); const v = Number(t); if (t.trim() !== '' && Number.isFinite(v)) onAngle(v); }}
         onBlur={() => setDraft(null)} />°
     </label>
@@ -88,17 +89,17 @@ export function RotateAngleBar({ angle, fill, size, onAngle, onFill, onReset, ..
   angle: number; fill: AngleFill; size: Dims; onAngle(v: number): void; onFill(f: AngleFill): void; onReset(): void;
 }) {
   return (
-    <div className="edit-bar" role="toolbar" aria-label="Rotate by angle">
-      <strong>Rotate by angle</strong>
-      <input type="range" min={-ANGLE_LIMIT} max={ANGLE_LIMIT} step={0.1} value={angle} aria-label="Angle in degrees"
+    <div className="edit-bar" role="toolbar" aria-label={t('Rotate by angle')}>
+      <strong>{t('Rotate by angle')}</strong>
+      <input type="range" min={-ANGLE_LIMIT} max={ANGLE_LIMIT} step={0.1} value={angle} aria-label={t('Angle in degrees')}
         onChange={(e) => onAngle(e.currentTarget.valueAsNumber)} onDoubleClick={() => onAngle(0)} />
       <AngleField angle={angle} onAngle={onAngle} />
-      <span className="edit-group" role="group" aria-label="Fill">
-        <button type="button" aria-pressed={fill === 'crop'} onClick={() => onFill('crop')} title="Crop to the image content">Crop</button>
-        <button type="button" aria-pressed={fill === 'expand'} onClick={() => onFill('expand')} title="Grow the canvas; corners are transparent">Expand</button>
+      <span className="edit-group" role="group" aria-label={t('Fill')}>
+        <button type="button" aria-pressed={fill === 'crop'} onClick={() => onFill('crop')} title={t('Crop to the image content')}>{t('Crop')}</button>
+        <button type="button" aria-pressed={fill === 'expand'} onClick={() => onFill('expand')} title={t('Grow the canvas; corners are transparent')}>{t('Expand')}</button>
       </span>
       <span className="edit-note">{size.width} × {size.height} px</span>
-      <button type="button" onClick={onReset} disabled={angle === 0}>Reset</button>
+      <button type="button" onClick={onReset} disabled={angle === 0}>{t('Reset')}</button>
       <Actions {...common} />
     </div>
   );
@@ -112,16 +113,16 @@ export function AdjustBar({ values, onChange, onResetAll, ...common }: Common & 
   values: Adjustments; onChange(key: keyof Adjustments, v: number): void; onResetAll(): void;
 }) {
   return (
-    <div className="edit-bar" role="toolbar" aria-label="Adjust colours">
-      <strong>Adjust colours</strong>
+    <div className="edit-bar" role="toolbar" aria-label={t('Adjust colours')}>
+      <strong>{t('Adjust colours')}</strong>
       {ADJUSTMENT_KEYS.map((k) => (
         <label key={k} className="edit-adjust-row">
           <span>{ADJUST_LABELS[k]}<output>{values[k]}</output></span>
           <input type="range" min={-100} max={100} step={1} value={values[k]} aria-label={ADJUST_LABELS[k]}
-            onChange={(e) => onChange(k, e.currentTarget.valueAsNumber)} onDoubleClick={() => onChange(k, 0)} title="Double-click to reset" />
+            onChange={(e) => onChange(k, e.currentTarget.valueAsNumber)} onDoubleClick={() => onChange(k, 0)} title={t('Double-click to reset')} />
         </label>
       ))}
-      <button type="button" onClick={onResetAll} disabled={common.applyDisabled !== null}>Reset all</button>
+      <button type="button" onClick={onResetAll} disabled={common.applyDisabled !== null}>{t('Reset all')}</button>
       <Actions {...common} />
     </div>
   );

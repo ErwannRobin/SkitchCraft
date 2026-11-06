@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnnotationLayer } from './annotate/AnnotationLayer';
 import { TOOL_KEYS, type ToolId } from './annotate/toolState';
-import { historyDocIds, useAnnotator, type History } from './annotate/useAnnotator';
+import { EMPTY_HISTORY, historyDocIds, useAnnotator, type History } from './annotate/useAnnotator';
 import { IMAGE_COMMANDS, useImageEdits, type ImageCommand, type Notify } from './edit/useImageEdits';
 import { CompareView } from './compare/CompareView';
 import { Filmstrip } from './folder/Filmstrip';
@@ -12,14 +12,15 @@ import { InspectorPanel } from './inspector/InspectorPanel';
 import { PanelTabs, isPanelTab, type PanelTab } from './inspector/PanelTabs';
 import { SESSION_KEY_CATEGORY, displayShortcut, isMacPlatform, keyAllowed, ownsArrowKeys, sessionKeyAction, snapshotForExport, type SessionKeyAction } from './lib/shortcuts';
 import { errorMessage, isTauri, type Backend } from './lib/backend';
-import type { EngineStats, ExportFormatId, FolderListing, ImageSummary, RecoverySession } from './lib/types';
+import type { Annotation, EngineStats, ExportFormatId, FolderListing, ImageSummary, Rect, RecoverySession } from './lib/types';
 import { usePlatform, type PlatformHost } from './platform/usePlatform';
 import { useDialogs } from './session/Dialogs';
 import { baselineFrom, dirtyKeys, shouldKeepHistory, type Baseline } from './session/dirty';
 import { indexByPath } from './session/fsChange';
 import { RecoverySheet } from './session/RecoverySheet';
 import { buildRecoveryItems, planRestore, type OriginInfo, type RecoveryEntry } from './session/recoveryItems';
-import { normalizeExportPrefs } from './session/save';
+import { extFor, normalizeExportPrefs, stemOf } from './session/save';
+import type { DragFile } from './lib/backend';
 import { useFileWatch } from './session/useFileWatch';
 import { useRecoveryAutosave, useRecoveryList } from './session/useRecovery';
 import { useSave } from './session/useSave';
@@ -34,6 +35,8 @@ import { StatusBar, type ZoomChoice } from './ui/StatusBar';
 import { StickerPanel } from './ui/StickerPanel';
 import { loadJson, saveJson } from './ui/storage';
 import { Toasts, useToasts } from './ui/Toasts';
+import { t, useLang } from './i18n';
+import { ContextBar } from './ui/ContextBar';
 import { TopBar } from './ui/TopBar';
 import { ToolPalette } from './ui/ToolPalette';
 
@@ -61,7 +64,49 @@ const isThumb = (v: unknown): v is number => typeof v === 'number' && Number.isF
 interface CompareState { left: ImageSummary; right: ImageSummary }
 type Overlay = { kind: 'palette' } | { kind: 'shortcuts' } | { kind: 'menu'; x: number; y: number; entries: MenuEntry[] } | null;
 
+type ResizeDir = 'South' | 'SouthEast' | 'SouthWest';
+/**
+ * macOS: the window extends below the visible status bar (the drag tab hangs there), so its real bottom edge is not where
+ * the app looks like it ends. These strips along the visible bottom edge and corners resize the window from there.
+ */
+function ResizeEdges() {
+  const start = (dir: ResizeDir) => (e: { button: number; preventDefault(): void }) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    void import('@tauri-apps/api/window').then((m) => m.getCurrentWindow().startResizeDragging(dir)).catch(() => {});
+  };
+  return (
+    <>
+      <div className="resize-edge s" onPointerDown={start('South')} aria-hidden="true" />
+      <div className="resize-edge sw" onPointerDown={start('SouthWest')} aria-hidden="true" />
+      <div className="resize-edge se" onPointerDown={start('SouthEast')} aria-hidden="true" />
+    </>
+  );
+}
+
+/** The image open when the app quits, reopened at the next start (localStorage: available before the first paint). */
+interface LastImage { path: string; annotations: Annotation[]; crop: Rect | null }
+const LAST_IMAGE_KEY = 'vw.lastImage';
+function loadLastImage(): LastImage | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(LAST_IMAGE_KEY) ?? 'null') as LastImage | null;
+    return v && typeof v.path === 'string' && Array.isArray(v.annotations) ? v : null;
+  } catch { return null; }
+}
+function rememberLastImage(v: LastImage) { try { localStorage.setItem(LAST_IMAGE_KEY, JSON.stringify(v)); } catch { /* storage full or off */ } }
+function forgetLastImage() { try { localStorage.removeItem(LAST_IMAGE_KEY); } catch { /* storage off */ } }
+
+/** An image taken off screen that ⌘Z can bring back (see `parked`). */
+interface Parked {
+  doc: ImageSummary; history: History; store: Map<string, History>; baselines: Map<string, Baseline>; origins: Map<string, OriginInfo>;
+  statCache: Map<string, { modifiedMs: number | null; size: number | null }>; derived: Map<number, { born: number }>;
+  listing: FolderListing | null; index: number | null; strip: boolean; virtual: number | null; virtualBase: { id: number; paths: string[] } | null;
+  replacedBy: number | null;
+}
+const PARKED_MAX = 6;
+
 export default function App({ backend }: { backend: Backend }) {
+  useLang(); // re-render everything in the new language
   const [doc, setDoc] = useState<ImageSummary | null>(null);
   const [listing, setListing] = useState<FolderListing | null>(null);
   const [index, setIndex] = useState<number | null>(null);
@@ -141,9 +186,36 @@ export default function App({ backend }: { backend: Backend }) {
   const liveDocIds = useCallback(() => {
     const live = new Set<number>(annot.current.referencedDocIds());
     for (const h of store.current.values()) for (const id of historyDocIds(h)) live.add(id);
+    for (const c of parked.current) for (const id of parkIds(c)) live.add(id);
     return live;
   }, []);
   const isReferenced = useCallback((id: number) => liveDocIds().has(id), [liveDocIds]);
+
+  /**
+   * Images taken off screen that ⌘Z can bring back, newest last: a closed image (`replacedBy` null) or the image a
+   * screenshot / pasted image replaced (`replacedBy` = the new image's docId). Each keeps its annotations and history.
+   */
+  const parked = useRef<Parked[]>([]);
+  const parkIds = (c: Parked): Set<number> => {
+    const ids = new Set<number>([c.doc.docId, ...c.derived.keys(), ...historyDocIds(c.history)]);
+    for (const h of c.store.values()) for (const id of historyDocIds(h)) ids.add(id);
+    return ids;
+  };
+  /** Frees the engine documents of `c` that nothing else uses (it can no longer be brought back). */
+  const releaseParked = useCallback((c: Parked) => {
+    const live = liveDocIds();
+    for (const id of parkIds(c)) if (id !== docRef.current?.docId && !live.has(id)) backend.closeImage(id).catch(() => {});
+  }, [backend, liveDocIds]);
+  /** Remembers the current image (and its folder, annotations and undo history) for ⌘Z. */
+  const parkCurrent = useCallback((replacedBy: number | null) => {
+    const d = docRef.current; if (!d) return;
+    parked.current.push({
+      doc: d, history: annot.current.snapshot(), store: new Map(store.current), baselines: new Map(baselines.current), origins: new Map(origins.current),
+      statCache: new Map(statCache.current), derived: new Map(derived.current), listing: listingRef.current, index: indexRef.current, strip: stripRef.current,
+      virtual: virtualListing.current, virtualBase: virtualBase.current, replacedBy,
+    });
+    while (parked.current.length > PARKED_MAX) { const old = parked.current.shift()!; releaseParked(old); }
+  }, [releaseParked]);
   const sweepDerived = useCallback(() => {
     const live = liveDocIds();
     const now = Date.now();
@@ -162,7 +234,13 @@ export default function App({ backend }: { backend: Backend }) {
     push('info', 'Finish or cancel the current edit first');
     return true;
   }, [push]);
-  const undo = useCallback(() => { if (!coveredRef.current && !editBusy()) annot.current.undo(); }, [editBusy]);
+  const reopenRef = useRef<() => boolean>(() => false);
+  const undo = useCallback(() => {
+    if (coveredRef.current || editBusy()) return;
+    // once the image's own history is used up, ⌘Z goes back to the image closed or replaced before it
+    if (!annot.current.canUndo && reopenRef.current()) return;
+    annot.current.undo();
+  }, [editBusy]);
   const redo = useCallback(() => { if (!coveredRef.current && !editBusy()) annot.current.redo(); }, [editBusy]);
 
   const preloadAround = useCallback((l: FolderListing, i: number) => {
@@ -233,9 +311,11 @@ export default function App({ backend }: { backend: Backend }) {
   }, [dirtyNow, nameOf]);
 
   /** Show `summary` as the current document. A dirty document without a file cannot be come back to, so leaving it asks first. */
-  const show = useCallback(async (summary: ImageSummary, t0: number, origin?: OriginInfo): Promise<boolean> => {
+  const show = useCallback(async (summary: ImageSummary, t0: number, origin?: OriginInfo, park = false): Promise<boolean> => {
     const p0 = docRef.current;
-    if (p0 && p0.path !== summary.path && origins.current.has(p0.path) && dirtyNow().includes(p0.path)) {
+    // `park`: the previous image stays reachable with ⌘Z, so nothing is lost and nothing needs asking
+    if (park && p0 && p0.docId !== summary.docId) parkCurrent(summary.docId);
+    else if (p0 && p0.path !== summary.path && origins.current.has(p0.path) && dirtyNow().includes(p0.path)) {
       const r = await dialogsRef.current.confirm({
         title: `Save changes to “${p0.fileName}”?`, message: 'This image has no file yet. It is lost if you don’t save it.',
         buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'discard', label: 'Don’t Save', kind: 'danger' }, { id: 'save', label: 'Save…', kind: 'primary' }], cancelId: 'cancel',
@@ -264,7 +344,7 @@ export default function App({ backend }: { backend: Backend }) {
     }
     setRev((r) => r + 1);
     return true;
-  }, [backend, isReferenced, dirtyNow, dropItem]);
+  }, [backend, isReferenced, dirtyNow, dropItem, parkCurrent]);
 
   /** Open a file (and list its folder in parallel). */
   const openFile = useCallback(async (path: string) => {
@@ -345,7 +425,7 @@ export default function App({ backend }: { backend: Backend }) {
     abortOpens();
     const info: OriginInfo = { key: `${origin}:${++originSeq.current}`, docId: summary.docId, fileName: summary.fileName };
     const t0 = performance.now();
-    if (!(await show(summary, t0, info))) { push('info', 'Image discarded', 'The current image was kept.'); return false; }
+    if (!(await show(summary, t0, info, true))) { push('info', 'Image discarded', 'The current image was kept.'); return false; }
     virtualListing.current = null;
     setListing(null); listingRef.current = null; setIndex(null); setStrip(false); setError(null);
     return true;
@@ -397,6 +477,20 @@ export default function App({ backend }: { backend: Backend }) {
       push('info', `Copied ${r.width}×${r.height} to the clipboard`, [...r.warnings, r.redactionsVerified ? '' : 'Redactions NOT verified'].filter(Boolean).join('\n'));
     } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
   }, [backend, fail, push]);
+
+  // ---- drag out (the status-bar tab): the flattened image as a file other apps accept
+  const canDragOut = !!backend.prepareDrag && !!backend.startDrag;
+  const prepareDragOut = useCallback((): Promise<DragFile | null> | null => {
+    if (!backend.prepareDrag || coveredRef.current || busyRef.current || annot.current.isEditing) return null;
+    const snap = snapshotForExport(annot.current.displayDoc, annot.current), d = docRef.current;
+    if (!snap || !d) return null;
+    const name = `${stemOf(d.fileName)}.${extFor(exportFormat)}`;
+    return backend.prepareDrag(snap.docId, snap.annotations, name, snap.crop, { format: exportFormat }).catch((e) => { fail(e); return null; });
+  }, [backend, exportFormat, fail]);
+  const startDragOut = useCallback(async (pending: Promise<DragFile | null>) => {
+    const f = await pending;
+    if (f && backend.startDrag) await backend.startDrag(f).catch(fail);
+  }, [backend, fail]);
 
   // ---- recovery: autosave and restore
   const buildItems = useCallback(() => {
@@ -476,24 +570,60 @@ export default function App({ backend }: { backend: Backend }) {
   }, [backend, recoveryList]);
 
   // ---- closing
-  const doCloseDoc = useCallback(() => {
+  /** `keep`: remember the image (and its annotations, folder and undo history) so ⌘Z can reopen it. */
+  const doCloseDoc = useCallback((keep = false) => {
     const d = docRef.current; abortOpens();
     editsRef.current.cancel();
     for (const q of deferredDocs.current.splice(0)) backend.closeImage(q.summary.docId).catch(() => {});
-    setQueued([]); virtualListing.current = null; void finishRestore();
-    if (d) backend.closeImage(d.docId).catch(() => {});
-    for (const id of derived.current.keys()) backend.closeImage(id).catch(() => {});
+    setQueued([]);
+    if (keep && d) parkCurrent(null);
+    else {
+      if (d) backend.closeImage(d.docId).catch(() => {});
+      for (const id of derived.current.keys()) backend.closeImage(id).catch(() => {});
+    }
+    virtualListing.current = null; void finishRestore();
     derived.current.clear();
     annot.current.restore(null); store.current.clear();
     baselines.current.clear(); origins.current.clear(); statCache.current.clear(); saveFlow.forget();
     setDoc(null); setListing(null); setIndex(null); setStrip(false); setRev((r) => r + 1);
-  }, [backend, saveFlow, abortOpens, finishRestore]);
-  /** Close image (✕, file.close): asks when something is unsaved. */
+  }, [backend, saveFlow, abortOpens, finishRestore, parkCurrent]);
+  /**
+   * Brings back the last parked image, as it was: after closing (no image open), or when the current image is the
+   * screenshot / pasted image that replaced it. false when there is nothing to bring back.
+   */
+  reopenRef.current = () => {
+    const c = parked.current[parked.current.length - 1], cur = docRef.current;
+    if (!c || (cur ? c.replacedBy !== cur.docId : c.replacedBy !== null)) return false;
+    parked.current.pop();
+    if (cur) {
+      // the screenshot / pasted image goes away (it had nothing left to undo)
+      if (origins.current.has(cur.path)) dropItem(cur.path);
+      annot.current.restore(null);
+      if (!isReferenced(cur.docId)) backend.closeImage(cur.docId).catch(() => {});
+    }
+    for (const [k, v] of c.store) store.current.set(k, v);
+    for (const [k, v] of c.baselines) baselines.current.set(k, v);
+    for (const [k, v] of c.origins) origins.current.set(k, v);
+    for (const [k, v] of c.statCache) statCache.current.set(k, v);
+    for (const [k, v] of c.derived) derived.current.set(k, v);
+    virtualListing.current = c.virtual; virtualBase.current = c.virtualBase;
+    docRef.current = c.doc; listingRef.current = c.listing; indexRef.current = c.index;
+    setDoc(c.doc); setListing(c.listing); setIndex(c.index); setStrip(c.strip);
+    annot.current.restore(c.history);
+    setRev((r) => r + 1);
+    return true;
+  };
+  /** Close image (✕, file.close): no question; ⌘Z (or the toast's Undo) reopens it. */
   const closeDoc = useCallback(async () => {
-    if (!(await resolveUnsaved())) return;
+    const d = docRef.current;
+    if (!d) return;
     await recovery.discardOwn();
-    doCloseDoc();
-  }, [resolveUnsaved, recovery, doCloseDoc]);
+    forgetLastImage();
+    doCloseDoc(true);
+    push('info', t('Closed “{name}”', { name: d.fileName }), t('Press {keys} to bring it back.', { keys: mac ? '⌘Z' : 'Ctrl+Z' }), { label: 'Undo', run: () => { reopenRef.current(); } });
+    // back to the start screen: no tool armed, nothing selected
+    annot.current.setTool('arrow');
+  }, [recovery, doCloseDoc, push, mac]);
   /** true = the window may close. */
   const requestCloseWindow = useCallback(async (): Promise<boolean> => {
     if (!(await resolveUnsaved())) return false;
@@ -528,7 +658,7 @@ export default function App({ backend }: { backend: Backend }) {
     if (lastDirty.current === dirtyList.length) return;
     lastDirty.current = dirtyList.length; backend.setWindowDirty(dirtyList.length).catch(() => {});
   }, [backend, dirtyList.length]);
-  const title = doc?.fileName ?? 'Visual Workspace';
+  const title = doc?.fileName ?? 'SkitchCraft';
   useEffect(() => { backend.setWindowTitle(title).catch(() => {}); }, [backend, title]);
 
   // ---- external changes
@@ -736,10 +866,27 @@ export default function App({ backend }: { backend: Backend }) {
         if (paths.length) openPaths(paths);
         else if (selftestArmed.current) reportOpenFailure('no initial path');
         else if (mockOpen) openPaths([mockOpen]);
-        else if (!params.get('demo')) recoveryList.check(); // only a window that received no paths offers to recover
+        else if (!params.get('demo')) {
+          // the image left open when the app quit comes back, with its annotations (not their undo history)
+          const last = loadLastImage();
+          if (last && !backend.isMock) {
+            backend.fileStat(last.path).then((st) => {
+              if (!st.exists) { forgetLastImage(); return; }
+              if (last.annotations.length || last.crop) store.current.set(last.path, { ...EMPTY_HISTORY, list: last.annotations, crop: last.crop });
+              openPaths([last.path]);
+            }).catch(() => {});
+          }
+          recoveryList.check(); // only a window that received no paths offers to recover
+        }
       })
       .catch(fail);
   }, [backend, openPaths, fail, reportOpenFailure, recoveryList]);
+
+  // remember the open image (a file, not edited) so it comes back after a restart
+  useEffect(() => {
+    if (!doc || origins.current.has(doc.path) || doc.derived) return;
+    rememberLastImage({ path: doc.path, annotations: ann.image ? [] : ann.annotations, crop: ann.image ? null : ann.crop });
+  }, [doc, ann.annotations, ann.crop, ann.image]);
 
   // self-test: once the initial open has produced an ImageSummary, run the probes once
   useEffect(() => {
@@ -781,8 +928,9 @@ export default function App({ backend }: { backend: Backend }) {
       case 'settings': p.openSettings(); break;
       case 'newWindow': p.newWindow(); break;
       case 'closeWindow': void closeWindow(); break;
+      case 'closeImage': if (docRef.current) void closeDoc(); else void closeWindow(); break;
     }
-  }, [pickFile, pickFolder, saveFlow, closeWindow]);
+  }, [pickFile, pickFolder, saveFlow, closeWindow, closeDoc]);
   const platformRef = useRef(platform); platformRef.current = platform;
 
   // keyboard (bubble phase; modal UI listens in the capture phase and consumes its own keys)
@@ -902,7 +1050,7 @@ export default function App({ backend }: { backend: Backend }) {
   const host: CommandHost = {
     covered: covered ? COVERED_REASON : null,
     hasDoc, hasSelection, hasAnnotations: ann.annotations.length > 0, hasFolder: !!listing, canUndo: ann.canUndo, canRedo: ann.canRedo, wheelMode, recentFiles: recentPaths,
-    setTool: ann.setTool, openImage: pickFile, openFolder: pickFolder, copy: copyNow, closeImage: () => { void closeDoc(); }, openPath,
+    setTool: ann.setTool, openImage: pickFile, openFolder: pickFolder, copy: copyNow, closeImage: () => { if (docRef.current) void closeDoc(); else void closeWindow(); }, openPath,
     undo, redo, clearAnnotations: ann.clear,
     selectAll: ann.selectAll, duplicate: ann.duplicateSelected, deleteSelected: ann.deleteSelected, arrange: ann.arrange, rotateSelected: ann.rotateSelected, resetRotation: ann.resetRotation,
     fit: () => canvas.current?.fit(), actual: () => canvas.current?.actual(), zoomIn: () => canvas.current?.zoomStep(1), zoomOut: () => canvas.current?.zoomStep(-1),
@@ -916,6 +1064,9 @@ export default function App({ backend }: { backend: Backend }) {
   hostRef.current = host;
 
   const trafficInset = mac && isTauri() && !fullscreen;
+  // macOS desktop windows are transparent below the status bar so the drag tab can hang out of the window
+  const overhang = mac && isTauri() && !fullscreen;
+  useEffect(() => { document.documentElement.classList.toggle('overhang', overhang); }, [overhang]);
 
   return (
     <div className={`app${hud ? ' show-hud' : ''}`}>
@@ -955,7 +1106,7 @@ export default function App({ backend }: { backend: Backend }) {
           >
             {(view, vp, ctx) => (<><AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
-          {edits.modeBar && <div className="mode-bar-slot">{edits.modeBar}</div>}
+          {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : doc && !covered && <ContextBar annot={ann} />}
           {edits.progressView}
           {!doc && <EmptyState mac={mac} recent={recentPaths} onOpenImage={pickFile} onOpenPath={openPath} onPalette={showPalette}
             captureModes={platform.captureModes} onCapture={platform.capture} onPaste={platform.paste} />}
@@ -984,11 +1135,11 @@ export default function App({ backend }: { backend: Backend }) {
         </main>
         <div className={`panel-wrap${stickers ? ' open' : ''}`} inert={!stickers}>
           <div className="panel-shell">
-            <PanelTabs tab={panelTab} onTab={showPanel} onClose={() => showPanel(null)} />
-            <div className="panel-body" role="tabpanel" id="panel-body-stickers" aria-labelledby="panel-tab-stickers" hidden={panelTab !== 'stickers'}>
+            <PanelTabs tab={panelTab} onClose={() => showPanel(null)} />
+            <div className="panel-body" id="panel-body-stickers" hidden={panelTab !== 'stickers'}>
               <StickerPanel annotator={ann} canvas={canvas} hasDoc={hasDoc && !covered} />
             </div>
-            <div className="panel-body" role="tabpanel" id="panel-body-info" aria-labelledby="panel-tab-info" hidden={panelTab !== 'info'}>
+            <div className="panel-body" id="panel-body-info" hidden={panelTab !== 'info'}>
               {stickers && panelTab === 'info' && <InspectorPanel backend={backend} summary={displayDoc} sourcePath={doc && !origins.current.has(doc.path) ? doc.path : null} />}
             </div>
           </div>
@@ -1000,8 +1151,10 @@ export default function App({ backend }: { backend: Backend }) {
       <StatusBar hasDoc={hasDoc} pct={pct} fileName={doc?.fileName ?? null} dims={displayDoc ? `${displayDoc.width} × ${displayDoc.height}` : null}
         crop={ann.crop} onClearCrop={ann.clearCrop} edited={ann.image != null} onShortcuts={showShortcuts}
         format={exportFormat} onZoom={setZoomChoice} onExport={host.saveAs}
+        onDragPrepare={canDragOut ? prepareDragOut : undefined} onDragStart={startDragOut}
         hasFolder={!!listing} filmstrip={strip} onFilmstrip={() => setStrip((s) => !s)} hud={hud} onHud={() => setHud((h) => !h)} />
 
+      {overhang && <ResizeEdges />}
       {overlay?.kind === 'palette' && <CommandPalette commands={buildCommands(host)} mac={mac} onClose={closeOverlay} />}
       {overlay?.kind === 'shortcuts' && <ShortcutsSheet mac={mac} onClose={closeOverlay} captureShortcuts={platform.captureShortcuts} />}
       {overlay?.kind === 'menu' && <ContextMenu x={overlay.x} y={overlay.y} entries={overlay.entries} onClose={closeOverlay} />}

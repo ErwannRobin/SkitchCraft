@@ -2,7 +2,25 @@
 
 The annotation workspace mirrors the layout and interaction model of the classic Skitch app on macOS. The goal is the same "open, mark up, copy, move on" immediacy (PRD §3.1, Mode 2). UI v2 adds a control mode, gestures, emoji stickers, image commands and the usual modern affordances (command palette, context menus, transform handles).
 
-**Originality rule:** we reuse layout and interaction *patterns* only. No Skitch or Evernote name, logo, icon artwork, sign-in prompt or copy appears in the product. Every UI icon is drawn for this project (inline SVG), and the product name stays our own. Emoji artwork is Microsoft Fluent Emoji Flat (MIT, `assets/emoji/LICENSE`).
+**Originality rule:** we reuse layout and interaction *patterns* only. No Evernote name, Skitch/Evernote logo, icon artwork, sign-in prompt or copy appears in the product. The product is named **SkitchCraft** at the owner's request, with the owner's own app icon (`app/src-tauri/icons`, `app/src/assets/app-icon.png`). Every UI icon is drawn for this project (inline SVG, `app/src/ui/toolGlyphs.ts`). Emoji stickers use the platform's own emoji font (Apple Color Emoji, Segoe UI Emoji); the bundled Microsoft Fluent Emoji Flat artwork (MIT, `assets/emoji/LICENSE`) is the fallback where the platform has no colour emoji.
+
+**Update (UI v3):**
+- *Themes:* light (default) and dark (the earlier dark palette); "Match system" by default, switchable in Settings → Appearance and the command palette.
+- *Top bar:* document menu (left); Capture and Open split buttons (centre); an **Advanced** on/off switch, Copy, Export, Clear, Inspector, Stickers and the app menu (right). Image commands no longer crowd the top bar: the switch shows or hides a second bar with them (persisted). *Replace image* and *Crop* left the bar (command palette and context menu; crop stays a tool).
+- *Tool strip:* new filled glyphs; option flyouts are icon-only bands attached to the strip, without separators.
+- *Cursor:* drawing tools show a crosshair with the tool's glyph floating at its top right, in the current ink colour. With a drawing tool (arrow, shape, pen, redact) hovering an element shows the move cursor and dragging moves it, without leaving the tool.
+- *Drag tab:* a light tab under the status bar; dragging it carries the flattened image (current export format) into another app as a file (`tauri-plugin-drag`), clicking exports. On macOS the window is transparent below the status bar so the tab hangs out of the window.
+- *Closing an image* no longer asks; ⌘Z (or the toast's Undo) brings it back with its annotations and history.
+- *Pixelate:* finer blocks, max(6, ceil(max(w, h) / 24)).
+
+**Update (UI v4):**
+- *No select tool:* the strip has no select button. Clicking the picked tool again puts it down (control mode). Tools with variants open their flyout from the corner triangle, a long press or a right-click.
+- *Any tool can edit:* with a drawing tool, pressing an element moves it, and the selection's handles (resize, rotate, bend) stay draggable. Double-clicking a stamp edits its text.
+- *Options bar* above the image: with the crop tool, ratio chips, a portrait switch, the width × height in px, Cancel and Apply (the crop flyout is gone). With a selection, the element's settings: colour, fill (shapes), background (text), width, border, text (stamps), shape (obscured areas) and Delete. The strip's colour, border and size wells show the selection's values too.
+- *Arrows* bend along a circular arc through the bend point (`arrowCentre` / `Curve::new`), so even extreme bends stay smooth.
+- *Obscure tool:* rectangle or round (an ellipse, `RedactionShape::Ellipse`). The solid "redact" option left the UI; old documents still render it.
+- *Stamps:* Approved, Rejected, Warning (orange), Info (blue), Notice (purple), Love (pink), Confidential (black), On hold (grey), using the new symbols `info`, `flag`, `lock` and `pause`. Step numbers is a separate tool button, not a stamp.
+- *Light theme* follows the original's light mode: a light tool strip with dark glyphs, the picked tool in a dark well, and a mid-grey canvas (#939396).
 
 ## Layout
 
@@ -153,7 +171,7 @@ All run on-device (decision D11) and are undoable like annotations (D12). While 
   | Emoji size (box side) | 14·w |
 
 - **Finish:** halo in the border colour and a soft shadow, as specified in the geometry rules in [prototype-architecture.md](../phase0/prototype-architecture.md#geometry-rules-v3).
-- **Chrome theme:** dark by default with a light variant under `prefers-color-scheme: light`. Design tokens live in CSS custom properties (surface, raised surface, border, text, muted text, accent #0a84ff, danger, radius 8/10/14 px, shadow levels). Panels and menus use a subtle translucent background with backdrop blur where supported. Motion: 120–180 ms ease-out for popovers and panels, disabled under `prefers-reduced-motion`. Controls get visible focus rings and tooltips that show their shortcut.
+- **Chrome theme:** light grey "classic Mac annotator" look (always light, like the original app): gradient top and status bars with bezel buttons, a dark charcoal tool strip whose active tool is drawn in the current ink colour (light well for very dark inks), a mid-grey canvas (#b3b3b6, kept in sync with the WebGL clear colour in viewer/renderer.ts), a raised dark drag tab with a grip, and a hot-pink accent (#e3306c); menus and the command palette highlight in system blue. Design tokens live in CSS custom properties in styles.css. Motion: 120–180 ms ease-out for popovers and panels, disabled under `prefers-reduced-motion`.
 
 ## Keyboard
 
@@ -179,3 +197,12 @@ All run on-device (decision D11) and are undoable like annotations (D12). While 
 | E | Toggle the stickers panel |
 | ⇧⌘H | Toggle the HUD |
 | Esc | Cancel what is in progress, else switch to control mode, else deselect |
+
+**Update (UI v5):**
+- *Languages:* the interface comes in 20 languages (`app/src/i18n`; the English text is the key, with English as the fallback). The default follows the system language; Settings → Language changes it. The native macOS menu bar and some rare messages are still in English.
+- *Images and ⌘Z:* ⌘W closes the image (back to the start screen) and ⇧⌘W closes the window. Closed images, and images replaced by a screenshot or a pasted image, are parked (up to 6). Once an image has nothing left to undo, ⌘Z brings back the one before it.
+- *Restart:* the image open when the app quits (a file, not edited) reopens at the next start with its annotations but without their undo history (localStorage `vw.lastImage`).
+- *Stamps:* recolouring a stamp switches it to the symbol of that colour (green ✓, red ✕, orange !, blue i, purple flag, pink ♥, black lock, grey pause), and to that stamp's default text unless the text was customised.
+- *Side panel:* no Stickers/Info switch; the top bar buttons pick the panel.
+- *macOS window:* no native shadow (it outlined the transparent area around the tab); a hairline marks the window edge, and zones along the visible bottom edge and corners resize the window.
+- Obscured areas no longer show an "obscure" label on hover, and the tool badge on the cursor is the size of the strip's icons.

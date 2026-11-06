@@ -20,14 +20,54 @@ export function arrowControl(start: Point, end: Point, via: Point | null | undef
     ? { x: 2 * via.x - (start.x + end.x) / 2, y: 2 * via.y - (start.y + end.y) / 2 }
     : { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
 }
+
+/** Arrow centreline: a point and a unit tangent for t in [0, 1]. */
+export interface ArrowCentre { at(t: number): Vec; tan(t: number): Vec }
+const TAU = 2 * Math.PI;
+/**
+ * The arrow's centreline: straight without `via`, else the circular arc from start through `via` to end.
+ * An arc keeps the same curvature all along, so even an extreme bend stays smooth (a quadratic
+ * curve would fold into a sharp corner). Nearly collinear points fall back to the quadratic.
+ * Mirrors `Curve::new` in vw-annotate.
+ */
+export function arrowCentre(start: Point, end: Point, via: Point | null | undefined): ArrowCentre {
+  const quad = (): ArrowCentre => {
+    const C = arrowControl(start, end, via);
+    const chord = Math.hypot(end.x - start.x, end.y - start.y);
+    return {
+      at: (t) => lerp2(start, C, end, t),
+      tan: (t) => {
+        const dx = 2 * (1 - t) * (C.x - start.x) + 2 * t * (end.x - C.x), dy = 2 * (1 - t) * (C.y - start.y) + 2 * t * (end.y - C.y);
+        const m = Math.hypot(dx, dy);
+        if (m < 1e-9) return chord > 0 ? { x: (end.x - start.x) / chord, y: (end.y - start.y) / chord } : { x: 1, y: 0 };
+        return { x: dx / m, y: dy / m };
+      },
+    };
+  };
+  if (!via) return quad();
+  const { x: ax, y: ay } = start, { x: bx, y: by } = via, { x: cx, y: cy } = end;
+  const scale = Math.max(Math.hypot(bx - ax, by - ay), Math.hypot(cx - ax, cy - ay), Math.hypot(cx - bx, cy - by));
+  const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+  if (!(scale > 0) || Math.abs(d) < 1e-3 * scale * scale) return quad();
+  const a2 = ax * ax + ay * ay, b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
+  const ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d, uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d;
+  const r = Math.hypot(ax - ux, ay - uy);
+  const norm = (v: number) => ((v % TAU) + TAU) % TAU;
+  const a0 = Math.atan2(ay - uy, ax - ux), am = Math.atan2(by - uy, bx - ux), a1 = Math.atan2(cy - uy, cx - ux);
+  const d01 = norm(a1 - a0), sweep = norm(am - a0) < d01 ? d01 : d01 - TAU, sg = Math.sign(sweep) || 1;
+  return {
+    at: (t) => { const th = a0 + sweep * t; return { x: ux + r * Math.cos(th), y: uy + r * Math.sin(th) }; },
+    tan: (t) => { const th = a0 + sweep * t; return { x: -Math.sin(th) * sg, y: Math.cos(th) * sg }; },
+  };
+}
 /** Centreline sample at parameter t. */
 export function arrowPoint(start: Point, end: Point, via: Point | null | undefined, t: number): Point {
-  return lerp2(start, arrowControl(start, end, via), end, t);
+  return arrowCentre(start, end, via).at(t);
 }
 /** Centreline as `n` + 1 points (hit-testing, bounds). */
 export function arrowCurve(start: Point, end: Point, via: Point | null | undefined, n = 32): Point[] {
-  const c = arrowControl(start, end, via);
-  return Array.from({ length: n + 1 }, (_, k) => lerp2(start, c, end, k / n));
+  const c = arrowCentre(start, end, via);
+  return Array.from({ length: n + 1 }, (_, k) => c.at(k / n));
 }
 
 /**
@@ -37,25 +77,19 @@ export function arrowCurve(start: Point, end: Point, via: Point | null | undefin
 export function arrowOutline(start: Point, end: Point, via: Point | null | undefined, width: number): Point[] | null {
   const w = width;
   if (![start.x, start.y, end.x, end.y, w].every(Number.isFinite) || (via && !(Number.isFinite(via.x) && Number.isFinite(via.y)))) return null;
-  const C = arrowControl(start, end, via);
+  const centre = arrowCentre(start, end, via);
   const SAMPLES = 64;
   const ell = [0];
   let prev = start;
   for (let k = 1; k <= SAMPLES; k++) {
-    const q = lerp2(start, C, end, k / SAMPLES);
+    const q = centre.at(k / SAMPLES);
     ell.push(ell[k - 1] + Math.hypot(q.x - prev.x, q.y - prev.y));
     prev = q;
   }
   const L = ell[SAMPLES];
   if (!(L >= 1)) return null;
 
-  const chord = Math.hypot(end.x - start.x, end.y - start.y);
-  const tangent = (t: number): Vec => {
-    const dx = 2 * (1 - t) * (C.x - start.x) + 2 * t * (end.x - C.x), dy = 2 * (1 - t) * (C.y - start.y) + 2 * t * (end.y - C.y);
-    const m = Math.hypot(dx, dy);
-    if (m < 1e-9) return chord > 0 ? { x: (end.x - start.x) / chord, y: (end.y - start.y) / chord } : { x: 1, y: 0 };
-    return { x: dx / m, y: dy / m };
-  };
+  const tangent = centre.tan;
   const frame = (s: number): { p: Vec; n: Vec } => {
     if (s < 0) { const T = tangent(0); return { p: { x: start.x + s * T.x, y: start.y + s * T.y }, n: { x: -T.y, y: T.x } }; }
     let k = 0;
@@ -63,7 +97,7 @@ export function arrowOutline(start: Point, end: Point, via: Point | null | undef
     const seg = ell[k + 1] - ell[k];
     const t = k / SAMPLES + (seg > 0 ? (s - ell[k]) / seg / SAMPLES : 0);
     const T = tangent(t);
-    return { p: lerp2(start, C, end, t), n: { x: -T.y, y: T.x } };
+    return { p: centre.at(t), n: { x: -T.y, y: T.x } };
   };
   const map = (s: number, d: number): Point => { const f = frame(s); return { x: f.p.x + d * f.n.x, y: f.p.y + d * f.n.y }; };
 
@@ -109,7 +143,7 @@ export const shadowEmoji = (size: number) => 0.04 * size;
 export type SymbolShape =
   | { type: 'polyline'; points: Point[]; width: number }
   | { type: 'lines'; segments: [Point, Point][]; width: number }
-  | { type: 'path'; d: string }
+  | { type: 'path'; d: string; /** extra stroked part (round caps) */ strokeD?: string; stroke?: number }
   | { type: 'glyph'; text: string; fontSize: number; baselineY: number };
 
 const HEART: number[][] = [
@@ -140,10 +174,15 @@ export function stampSymbol(symbol: StampSymbol, c: Point, r: number): SymbolSha
       return { type: 'path', d };
     }
     case 'star': return { type: 'path', d: 'M ' + starPoints(c, r).map((p) => `${f(p.x)} ${f(p.y)}`).join(' L ') + ' Z' };
-    case 'question': case 'exclamation': {
+    case 'question': case 'exclamation': case 'info': {
       const fontSize = 1.25 * r;
-      return { type: 'glyph', text: symbol === 'question' ? '?' : '!', fontSize, baselineY: c.y + 0.43 * fontSize };
+      return { type: 'glyph', text: symbol === 'question' ? '?' : symbol === 'info' ? 'i' : '!', fontSize, baselineY: c.y + 0.43 * fontSize };
     }
+    case 'flag': return { type: 'path', d: `M ${f(c.x - 0.22 * r)} ${f(c.y - 0.4 * r)} L ${f(c.x + 0.42 * r)} ${f(c.y - 0.2 * r)} L ${f(c.x - 0.22 * r)} ${f(c.y + 0.02 * r)} Z`,
+      strokeD: `M ${f(c.x - 0.26 * r)} ${f(c.y + 0.42 * r)} L ${f(c.x - 0.26 * r)} ${f(c.y - 0.4 * r)}`, stroke: 0.14 * r };
+    case 'lock': return { type: 'path', d: `M ${f(c.x - 0.34 * r)} ${f(c.y - 0.06 * r)} h ${f(0.68 * r)} v ${f(0.5 * r)} h ${f(-0.68 * r)} Z`,
+      strokeD: `M ${f(c.x - 0.2 * r)} ${f(c.y - 0.06 * r)} C ${f(c.x - 0.2 * r)} ${f(c.y - 0.46 * r)} ${f(c.x + 0.2 * r)} ${f(c.y - 0.46 * r)} ${f(c.x + 0.2 * r)} ${f(c.y - 0.06 * r)}`, stroke: 0.13 * r };
+    case 'pause': return { type: 'path', d: [-0.28, 0.1].map((x) => `M ${f(c.x + x * r)} ${f(c.y - 0.32 * r)} h ${f(0.18 * r)} v ${f(0.64 * r)} h ${f(-0.18 * r)} Z`).join(' ') };
   }
 }
 

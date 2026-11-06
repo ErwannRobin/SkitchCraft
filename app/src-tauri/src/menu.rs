@@ -120,7 +120,7 @@ mod mac {
         let paths = RECENTS.lock().unwrap_or_else(|e| e.into_inner()).clone();
         fill_recents(app, &recents, &paths)?;
 
-        let app_menu = SubmenuBuilder::new(app, "Visual Workspace")
+        let app_menu = SubmenuBuilder::new(app, "SkitchCraft")
             .about(None)
             .separator()
             .item(&item(
@@ -168,9 +168,15 @@ mod mac {
             .separator()
             .item(&item(
                 app,
+                "file.close",
+                "Close Image",
+                Some("CmdOrCtrl+W"),
+            )?)
+            .item(&item(
+                app,
                 "file.closeWindow",
                 "Close Window",
-                Some("CmdOrCtrl+W"),
+                Some("CmdOrCtrl+Shift+W"),
             )?)
             .item(&item(app, "file.save", "Save", Some("CmdOrCtrl+S"))?)
             .item(&item(

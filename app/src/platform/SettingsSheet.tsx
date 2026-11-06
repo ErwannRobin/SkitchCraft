@@ -1,11 +1,13 @@
 // Settings sheet (⌘,): capture shortcuts, export defaults, mouse wheel mode.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { LANGUAGES, langPref, setLangPref, t } from '../i18n';
 import type { Backend } from '../lib/backend';
 import { errorMessage } from '../lib/backend';
 import { displayShortcut } from '../lib/shortcuts';
 import type { CaptureCapabilities, CaptureMode, CaptureShortcuts, ExportFormatId, ShortcutState } from '../lib/types';
 import { CloseIcon } from '../ui/icons';
 import { loadJson, saveJson } from '../ui/storage';
+import { setThemePref, themePref, type ThemePref } from '../ui/theme';
 import { useModal } from '../ui/useModal';
 import type { WheelMode } from '../ui/commands';
 import { formatAccelerator, recordKey } from './accelerator';
@@ -101,21 +103,23 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
   const setLosslessPref = (v: boolean) => { setLossless(v); void backend.prefSet('export.webpLossless', v).catch(() => {}); };
   const setWheelPref = (m: WheelMode) => { setWheel(m); saveJson(WHEEL_KEY, m); onWheelMode?.(m); };
   const lossy = format === 'jpeg' || (format === 'webp' && !lossless);
+  const [theme, setTheme] = useState<ThemePref>(themePref);
+  const [lang, setLang] = useState(langPref);
 
   return (
     <div className="overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={root} className="sheet settings" role="dialog" aria-modal="true" aria-label="Settings">
+      <div ref={root} className="sheet settings" role="dialog" aria-modal="true" aria-label={t('Settings')}>
         <header className="sheet-head">
-          <h2>Settings</h2>
-          <button type="button" className="icon-btn small" onClick={onClose} aria-label="Close" autoFocus><CloseIcon /></button>
+          <h2>{t('Settings')}</h2>
+          <button type="button" className="icon-btn small" onClick={onClose} aria-label={t('Close')} autoFocus><CloseIcon /></button>
         </header>
         <div className="sheet-body">
           <section aria-labelledby="set-capture">
-            <h3 id="set-capture">Capture</h3>
-            {modes.length === 0 && <p className="set-note">Screen capture is not available on this system.</p>}
+            <h3 id="set-capture">{t('Capture')}</h3>
+            {modes.length === 0 && <p className="set-note">{t('Screen capture is not available on this system.')}</p>}
             {MODE_ORDER.filter((m) => modes.includes(m)).map((m) => (
               <div key={m} className="set-row">
-                <span className="set-label" id={`rec-${m}`}>{MODE_LABEL[m]}</span>
+                <span className="set-label" id={`rec-${m}`}>{t(MODE_LABEL[m])}</span>
                 <div className="set-control rec-wrap">
                   <button type="button" className={`recorder${recording === m ? ' recording' : ''}`} aria-labelledby={`rec-${m}`}
                     aria-pressed={recording === m} data-testid={`recorder-${m}`}
@@ -123,39 +127,56 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
                     {recording === m ? 'Press a shortcut…' : shortcuts[m] ? formatAccelerator(shortcuts[m], mac) : 'Not set'}
                   </button>
                   {shortcuts[m] && recording !== m && (
-                    <button type="button" className="rec-clear" aria-label={`Clear ${MODE_LABEL[m]} shortcut`} title="Clear" onClick={() => void apply({ ...shortcuts, [m]: null }, m)}><CloseIcon /></button>
+                    <button type="button" className="rec-clear" aria-label={`Clear ${MODE_LABEL[m]} shortcut`} title={t('Clear')} onClick={() => void apply({ ...shortcuts, [m]: null }, m)}><CloseIcon /></button>
                   )}
                 </div>
                 {errors[m] && <p className="set-error" role="alert">{errors[m]}</p>}
               </div>
             ))}
-            {modes.length > 0 && <p className="set-note">Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.</p>}
-            <label className="set-check"><input type="checkbox" checked={hide} onChange={(e) => setHidePref(e.target.checked)} />Hide this window while capturing</label>
+            {modes.length > 0 && <p className="set-note">{t('Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.')}</p>}
+            <label className="set-check"><input type="checkbox" checked={hide} onChange={(e) => setHidePref(e.target.checked)} />{t('Hide this window while capturing')}</label>
             {(capabilities?.notes ?? []).map((n) => <p key={n} className="set-note">{n}</p>)}
           </section>
 
           <section aria-labelledby="set-export">
-            <h3 id="set-export">Export defaults</h3>
+            <h3 id="set-export">{t('Export defaults')}</h3>
             <div className="set-row inline">
-              <label className="set-label" htmlFor="set-format">Format</label>
+              <label className="set-label" htmlFor="set-format">{t('Format')}</label>
               <select id="set-format" className="set-select" value={format} onChange={(e) => setFormatPref(e.target.value as ExportFormatId)}>
-                {FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+                {FORMATS.map((f) => <option key={f.id} value={f.id}>{t(f.label)}</option>)}
               </select>
             </div>
             <div className="set-row inline">
-              <label className="set-label" htmlFor="set-quality">Quality</label>
+              <label className="set-label" htmlFor="set-quality">{t('Quality')}</label>
               <div className="set-control quality">
                 <input id="set-quality" type="range" min={1} max={100} value={quality} disabled={!lossy} onChange={(e) => setQualityPref(+e.target.value)} />
                 <output htmlFor="set-quality">{quality}</output>
               </div>
             </div>
-            <label className="set-check"><input type="checkbox" checked={lossless} onChange={(e) => setLosslessPref(e.target.checked)} />WebP lossless</label>
-            <p className="set-note">Quality applies to JPEG and lossy WebP. The export sheet starts from these values.</p>
+            <label className="set-check"><input type="checkbox" checked={lossless} onChange={(e) => setLosslessPref(e.target.checked)} />{t('WebP lossless')}</label>
+            <p className="set-note">{t('Quality applies to JPEG and lossy WebP. The export sheet starts from these values.')}</p>
+          </section>
+
+          <section aria-labelledby="set-theme">
+            <h3 id="set-theme">{t('Appearance')}</h3>
+            <div className="set-seg" role="radiogroup" aria-label={t('Appearance')}>
+              {(['system', 'light', 'dark'] as const).map((m) => (
+                <button key={m} type="button" role="radio" aria-checked={theme === m} className="seg-btn" onClick={() => { setTheme(m); setThemePref(m); }}>{t(m === 'system' ? 'Match system' : m === 'light' ? 'Light' : 'Dark')}</button>
+              ))}
+            </div>
+          </section>
+
+          <section aria-labelledby="set-lang">
+            <h3 id="set-lang">{t('Language')}</h3>
+            <select className="set-select lang" value={lang} aria-label={t('Language')} onChange={(e) => { setLang(e.target.value); setLangPref(e.target.value); }}>
+              <option value="system">{t('Match system')}</option>
+              {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+            </select>
           </section>
 
           <section aria-labelledby="set-wheel">
-            <h3 id="set-wheel">Mouse wheel</h3>
-            <div className="set-seg" role="radiogroup" aria-label="Mouse wheel mode">
+            <h3 id="set-wheel">{t('Mouse wheel')}</h3>
+            <div className="set-seg" role="radiogroup" aria-label={t('Mouse wheel mode')}>
               {(['auto', 'zoom', 'pan'] as const).map((m) => (
                 <button key={m} type="button" role="radio" aria-checked={wheel === m} className="seg-btn" onClick={() => setWheelPref(m)}>{m === 'auto' ? 'Auto' : m === 'zoom' ? 'Zoom' : 'Pan'}</button>
               ))}

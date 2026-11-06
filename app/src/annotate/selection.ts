@@ -66,7 +66,7 @@ export function selectionHandles(sel: Annotation[], scale: number, measure: Meas
     return [
       { kind: { k: 'end', which: 'start' }, at: a.start, cursor: 'move', round: true },
       { kind: { k: 'end', which: 'end' }, at: a.end, cursor: 'move', round: true },
-      { kind: { k: 'bend' }, at: arrowPoint(a.start, a.end, a.via, 0.5), cursor: 'grab', round: true },
+      { kind: { k: 'bend' }, at: a.via ?? arrowPoint(a.start, a.end, null, 0.5), cursor: 'grab', round: true },
     ];
   }
   const f = selectionFrame(sel, measure);

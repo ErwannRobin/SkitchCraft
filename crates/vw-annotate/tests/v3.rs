@@ -218,6 +218,7 @@ fn redactions_apply_before_annotations_whatever_the_array_order() {
         id: "x".into(),
         bounds: r(0.0, 0.0, 200.0, 80.0),
         method: RedactionMethod::Pixelate,
+        shape: Default::default(),
     };
     let mut b = checkerboard(200, 80);
     run(200, 80, &mut b, &[arrow, pixelate]);
@@ -230,6 +231,7 @@ fn solid_redaction_under_a_later_rect_is_still_verified() {
         id: "x".into(),
         bounds: r(10.0, 10.0, 20.0, 20.0),
         method: RedactionMethod::Solid,
+        shape: Default::default(),
     };
     let mut b = white(50, 50);
     let rep = run(
@@ -347,11 +349,13 @@ fn solid_wins_over_overlapping_pixelate_in_either_order() {
         id: "s".into(),
         bounds: r(10.0, 10.0, 30.0, 30.0),
         method: RedactionMethod::Solid,
+        shape: Default::default(),
     };
     let pixelate = Annotation::Redaction {
         id: "p".into(),
         bounds: r(0.0, 0.0, 60.0, 60.0),
         method: RedactionMethod::Pixelate,
+        shape: Default::default(),
     };
     for anns in [
         [solid.clone(), pixelate.clone()],
@@ -392,6 +396,7 @@ fn solid_redaction_touching_the_image_edge_is_outside_not_failed() {
         id: "x".into(),
         bounds: r(-10.0, 5.0, 10.0, 5.0),
         method: RedactionMethod::Solid,
+        shape: Default::default(),
     };
     let mut b = white(20, 20);
     let rep = run(20, 20, &mut b, &[solid]);

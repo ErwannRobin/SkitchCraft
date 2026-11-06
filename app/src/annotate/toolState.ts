@@ -1,13 +1,14 @@
 // Shared contract between the annotation layer (app/src/annotate, app/src/viewer), the workspace chrome
 // (app/src/App.tsx, app/src/ui) and the image-edit flows (app/src/edit). Spec: docs/ui/skitch-style.md (UI v2).
 // Change it only together with every side.
-import type { Annotation, Color, ImageSummary, Point, Rect } from '../lib/types';
+import type { Annotation, Color, ImageSummary, Point, Rect, StampSymbol } from '../lib/types';
 
 /** `marker` is armed from the right panel ("Step marker"); it has no palette button. */
 export type ToolId = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'redact' | 'crop' | 'marker';
 export type ShapeVariant = 'roundRect' | 'rect' | 'ellipse' | 'highlightBox';
 export type PenVariant = 'pen' | 'highlighter';
-export type RedactVariant = 'pixelate' | 'solid';
+/** Obscure tool outline: a pixelated rectangle or a pixelated ellipse. (The secure solid redaction left the UI.) */
+export type RedactVariant = 'pixelate' | 'round';
 export type SizeId = 's' | 'm' | 'l' | 'xl';
 
 export interface ToolStyle {
@@ -76,7 +77,20 @@ export const TOOLS_WITH_VARIANTS: ToolId[] = ['shape', 'pen', 'redact', 'crop'];
 /** Something the right panel places on the canvas. */
 export type PlaceItem =
   | { type: 'emoji'; glyph: string }
-  | { type: 'stamp'; stamp: 'approved' | 'rejected' };
+  | { type: 'stamp'; stamp: StampId };
+
+/** Ready-made stamps (the right panel): symbol, colour and starting text; the text can be edited once placed. */
+export type StampId = 'approved' | 'rejected' | 'warning' | 'info' | 'notice' | 'love' | 'confidential' | 'onhold';
+export const STAMPS: Record<StampId, { label: string; symbol: StampSymbol; color: Color }> = {
+  approved: { label: 'Approved', symbol: 'check', color: { r: 52, g: 199, b: 89, a: 255 } },
+  rejected: { label: 'Rejected', symbol: 'cross', color: { r: 232, g: 48, b: 48, a: 255 } },
+  warning: { label: 'Warning', symbol: 'exclamation', color: { r: 255, g: 149, b: 0, a: 255 } },
+  info: { label: 'Info', symbol: 'info', color: { r: 10, g: 132, b: 255, a: 255 } },
+  notice: { label: 'Notice', symbol: 'flag', color: { r: 175, g: 82, b: 222, a: 255 } },
+  love: { label: 'Love', symbol: 'heart', color: { r: 240, g: 50, b: 110, a: 255 } },
+  confidential: { label: 'Confidential', symbol: 'lock', color: { r: 28, g: 28, b: 30, a: 255 } },
+  onhold: { label: 'On hold', symbol: 'pause', color: { r: 142, g: 142, b: 147, a: 255 } },
+};
 
 /** Maps a document point of the image before an edit to the image after it. */
 export type PointMap = (p: Point) => Point;
@@ -130,6 +144,16 @@ export interface AnnotatorApi {
   // ---- crop (session crop, used by export and copy)
   /** Applied crop in document px, or null. Passed to exportFlattened / copyFlattened. */
   crop: Rect | null;
+  /** Crop being edited (crop tool), or null. */
+  cropDraft: Rect | null;
+  /** Sets the crop draft's size in document px. */
+  setCropSize(width: number, height: number): void;
+  applyCrop(): void;
+  cancelCrop(): void;
+  /** Replaces each selected element by fn(element), one undo step (label of a stamp, shape of an obscured area...). */
+  updateSelected(fn: (a: Annotation) => Annotation): void;
+  /** Colour / border / size / fill of the first selected element; null without a selection. */
+  selectionStyle: Partial<ToolStyle> | null;
   clearCrop(): void;
   /** Aspect ratio the crop tool keeps while drawing and resizing; changing it refits an open crop draft. */
   cropRatio: CropRatio;

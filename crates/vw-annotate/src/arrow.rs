@@ -4,11 +4,27 @@ use crate::model::Point;
 
 const SAMPLES: usize = 64;
 
-/// Quadratic Bézier centreline with an arc-length table and a moving frame.
+/// The centreline's shape: a quadratic Bézier, or the circular arc through `via`.
+enum Shape {
+    Quad {
+        c: Point,
+    },
+    Arc {
+        ux: f64,
+        uy: f64,
+        r: f64,
+        a0: f64,
+        sweep: f64,
+    },
+}
+
+/// Arrow centreline (straight, or the circular arc from start through `via` to end; nearly
+/// collinear points use the quadratic) with an arc-length table and a moving frame.
+/// Mirrors `arrowCentre` in the UI.
 struct Curve {
     p0: Point,
-    c: Point,
     p2: Point,
+    shape: Shape,
     len: [f64; SAMPLES + 1],
 }
 
@@ -18,14 +34,49 @@ impl Curve {
             x: (p0.x + p2.x) / 2.0,
             y: (p0.y + p2.y) / 2.0,
         };
-        let c = via.map_or(mid, |v| Point {
-            x: 2.0 * v.x - mid.x,
-            y: 2.0 * v.y - mid.y,
-        });
+        let quad = |v: Option<Point>| Shape::Quad {
+            c: v.map_or(mid, |v| Point {
+                x: 2.0 * v.x - mid.x,
+                y: 2.0 * v.y - mid.y,
+            }),
+        };
+        let shape = match via {
+            None => quad(None),
+            Some(b) => {
+                let (ax, ay, bx, by, cx, cy) = (p0.x, p0.y, b.x, b.y, p2.x, p2.y);
+                let scale = (bx - ax)
+                    .hypot(by - ay)
+                    .max((cx - ax).hypot(cy - ay))
+                    .max((cx - bx).hypot(cy - by));
+                let d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+                if scale.is_nan() || scale <= 0.0 || d.abs() < 1e-3 * scale * scale {
+                    quad(via)
+                } else {
+                    let (a2, b2, c2) = (ax * ax + ay * ay, bx * bx + by * by, cx * cx + cy * cy);
+                    let ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d;
+                    let uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d;
+                    let r = (ax - ux).hypot(ay - uy);
+                    let tau = std::f64::consts::TAU;
+                    let norm = |v: f64| v.rem_euclid(tau);
+                    let a0 = (ay - uy).atan2(ax - ux);
+                    let am = (by - uy).atan2(bx - ux);
+                    let a1 = (cy - uy).atan2(cx - ux);
+                    let d01 = norm(a1 - a0);
+                    let sweep = if norm(am - a0) < d01 { d01 } else { d01 - tau };
+                    Shape::Arc {
+                        ux,
+                        uy,
+                        r,
+                        a0,
+                        sweep,
+                    }
+                }
+            }
+        };
         let mut curve = Curve {
             p0,
-            c,
             p2,
+            shape,
             len: [0.0; SAMPLES + 1],
         };
         let mut prev = curve.at(0.0);
@@ -38,24 +89,54 @@ impl Curve {
     }
 
     fn at(&self, t: f64) -> Point {
-        let (a, b, c) = ((1.0 - t) * (1.0 - t), 2.0 * (1.0 - t) * t, t * t);
-        Point {
-            x: a * self.p0.x + b * self.c.x + c * self.p2.x,
-            y: a * self.p0.y + b * self.c.y + c * self.p2.y,
+        match self.shape {
+            Shape::Quad { c } => {
+                let (a, b, w) = ((1.0 - t) * (1.0 - t), 2.0 * (1.0 - t) * t, t * t);
+                Point {
+                    x: a * self.p0.x + b * c.x + w * self.p2.x,
+                    y: a * self.p0.y + b * c.y + w * self.p2.y,
+                }
+            }
+            Shape::Arc {
+                ux,
+                uy,
+                r,
+                a0,
+                sweep,
+            } => {
+                let th = a0 + sweep * t;
+                Point {
+                    x: ux + r * th.cos(),
+                    y: uy + r * th.sin(),
+                }
+            }
         }
     }
 
     /// Unit tangent at `t`.
     fn tangent(&self, t: f64) -> (f64, f64) {
-        let dx = 2.0 * (1.0 - t) * (self.c.x - self.p0.x) + 2.0 * t * (self.p2.x - self.c.x);
-        let dy = 2.0 * (1.0 - t) * (self.c.y - self.p0.y) + 2.0 * t * (self.p2.y - self.c.y);
-        let n = dx.hypot(dy);
-        if n >= 1e-9 {
-            return (dx / n, dy / n);
+        match self.shape {
+            Shape::Quad { c } => {
+                let dx = 2.0 * (1.0 - t) * (c.x - self.p0.x) + 2.0 * t * (self.p2.x - c.x);
+                let dy = 2.0 * (1.0 - t) * (c.y - self.p0.y) + 2.0 * t * (self.p2.y - c.y);
+                let n = dx.hypot(dy);
+                if n >= 1e-9 {
+                    return (dx / n, dy / n);
+                }
+                let (ex, ey) = (self.p2.x - self.p0.x, self.p2.y - self.p0.y);
+                let n = ex.hypot(ey);
+                if n > 0.0 {
+                    (ex / n, ey / n)
+                } else {
+                    (1.0, 0.0)
+                }
+            }
+            Shape::Arc { a0, sweep, .. } => {
+                let th = a0 + sweep * t;
+                let sg = if sweep < 0.0 { -1.0 } else { 1.0 };
+                (-th.sin() * sg, th.cos() * sg)
+            }
         }
-        let (ex, ey) = (self.p2.x - self.p0.x, self.p2.y - self.p0.y);
-        let n = ex.hypot(ey);
-        (ex / n, ey / n)
     }
 
     /// Maps `(s, d)` (arc length along the curve, signed offset along the normal) to the plane.
@@ -96,8 +177,8 @@ fn quad(a: (f64, f64), c: (f64, f64), b: (f64, f64), t: f64) -> (f64, f64) {
     (u * a.0 + v * c.0 + w * b.0, u * a.1 + v * c.1 + w * b.1)
 }
 
-/// The closed 102-point polygon of a tapered arrow whose centreline is the quadratic
-/// Bézier from `start` to `end` passing through `via` (straight when `None`).
+/// The closed 102-point polygon of a tapered arrow whose centreline runs from `start` to `end`
+/// through `via`: a circular arc (straight when `None`).
 ///
 /// `None` when the centreline is shorter than 1 or an input is not finite.
 pub fn arrow_outline(

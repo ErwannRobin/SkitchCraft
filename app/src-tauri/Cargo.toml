@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
-description = "Visual Workspace Phase 0 prototype (Tauri shell)"
+description = "SkitchCraft desktop app (Tauri shell)"
 
 [lib]
 name = "vw_app_lib"
@@ -14,8 +14,10 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-dialog = "2"
+# drag the flattened image out of the window (status-bar tab)
+tauri-plugin-drag = "2.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 dunce = "1"

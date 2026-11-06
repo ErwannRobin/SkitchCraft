@@ -13,6 +13,7 @@
  * Double-click opens; Cmd/Ctrl-click compares the focused item with the clicked one.
  */
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { t } from '../i18n';
 import type { KeyboardEvent, MouseEvent } from 'react';
 import type { Backend } from '../lib/backend';
 import type { FolderEntry, FolderListing } from '../lib/types';
@@ -65,7 +66,7 @@ const Cell = memo(function Cell({ id, index, col, entry, url, selected, current,
         {annotated && <b className="g-badge" aria-hidden="true" />}
         {meta && <span className="g-meta">{meta}</span>}
       </div>
-      <span className="g-name">{entry.name}</span>
+      <span className="g-name">{t(entry.name)}</span>
     </div>
   );
 });
@@ -101,7 +102,7 @@ function SortMenu({ sort, onSort }: { sort: SortChoice; onSort(s: SortChoice): v
         <span className="sr-only">{sort.descending ? 'descending' : 'ascending'}</span>
       </button>
       {open && (
-        <div className="g-menu" role="menu" aria-label="Sort by">
+        <div className="g-menu" role="menu" aria-label={t('Sort by')}>
           {SORT_KEYS.map((k) => <div key={k.key} role="none">{item(sort.key === k.key, k.label, () => onSort({ ...sort, key: k.key }))}</div>)}
           <hr role="separator" />
           <div role="none">{item(!sort.descending, 'Ascending', () => onSort({ ...sort, descending: false }))}</div>
@@ -230,7 +231,7 @@ export function GridView({ listing, backend, current, annotated, sort, onSort, t
   return (
     <div className="grid-view" onKeyDown={onKeyDown}>
       <div className="g-toolbar">
-        <button className="g-back" onClick={onClose} aria-label="Back to image" title="Back (Esc)">
+        <button className="g-back" onClick={onClose} aria-label={t('Back to image')} title={t('Back (Esc)')}>
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8.5 2.5 4 7l4.5 4.5" /></svg>
           Back
         </button>
@@ -240,7 +241,7 @@ export function GridView({ listing, backend, current, annotated, sort, onSort, t
         <SortMenu sort={sort} onSort={onSort} />
         <label className="g-size">
           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="1.5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>
-          <input type="range" min={THUMB_MIN} max={THUMB_MAX} step={8} value={clampThumbSize(thumbSize)} aria-label="Thumbnail size"
+          <input type="range" min={THUMB_MIN} max={THUMB_MAX} step={8} value={clampThumbSize(thumbSize)} aria-label={t('Thumbnail size')}
             onChange={(e) => onThumbSize(clampThumbSize(Number(e.target.value)))} />
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>
         </label>
@@ -249,7 +250,7 @@ export function GridView({ listing, backend, current, annotated, sort, onSort, t
         aria-activedescendant={fi != null && fi >= range.first && fi <= range.last ? idOf(fi) : undefined}
         onScroll={onScroll} onClick={onClick} onDoubleClick={onDoubleClick}>
         <div role="presentation" className="g-inner" style={{ height: layout.totalHeight }}>{rowEls}</div>
-        {n === 0 && <p className="g-empty">This folder has no images.</p>}
+        {n === 0 && <p className="g-empty">{t('This folder has no images.')}</p>}
       </div>
     </div>
   );

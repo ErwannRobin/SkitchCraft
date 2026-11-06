@@ -2,6 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import type { Backend } from '../lib/backend';
 import type { ImageSummary, Point, Adjustments } from '../lib/types';
 import { TileRenderer, type DrawInfo, type RenderStats, type SampleResult } from './renderer';
+import { canvasRgb, onThemeChange } from '../ui/theme';
 import { actualSizeScale, clampView, fitView, imageToScreen, isFitNorm, normToView, pan, percentScale, screenToImage, viewToNorm, zoomAt, type NormView, type Size, type View } from './viewport';
 import { displayedRotation, notchZoomFactor, pinchWheelFactor, snapQuarterTurns, wheelAction, type WheelMode } from './wheel';
 
@@ -223,9 +224,11 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
     try {
       const r = new TileRenderer(canvas.current!, (id, l, c, rw, s) => backend.fetchTile(id, l, c, rw, s));
       r.onInvalidate = schedule; r.onError = (m) => cb.current.onError(m);
+      r.bg = canvasRgb();
       rend.current = r;
     } catch (e) { setGlError(String((e as Error).message ?? e)); }
-    return () => { rend.current?.dispose(); rend.current = null; if (raf.current) cancelAnimationFrame(raf.current); raf.current = 0; };
+    const offTheme = onThemeChange(() => { if (rend.current) { rend.current.bg = canvasRgb(); schedule(); } });
+    return () => { offTheme(); rend.current?.dispose(); rend.current = null; if (raf.current) cancelAnimationFrame(raf.current); raf.current = 0; };
   }, [backend, schedule]);
 
   // live colour-adjustment preview
@@ -391,7 +394,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
         }
         const d = drag.current;
         if (!d) {
-          const c = selecting && !space.current && e.pointerType !== 'touch' ? cb.current.onToolHover?.(toImg(e), tctx(e)) ?? null : null;
+          const c = !space.current && e.pointerType !== 'touch' ? cb.current.onToolHover?.(toImg(e), tctx(e)) ?? null : null;
           setHoverCursor((prev) => (prev === c ? prev : c));
           return;
         }
@@ -407,9 +410,10 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
       onLostPointerCapture={cancelDrag}
       onPointerLeave={() => setHoverCursor(null)}
       onDoubleClick={(e) => {
-        if (!doc || annotating || (e.target as HTMLElement).closest('.text-input')) return;
+        if (!doc || (e.target as HTMLElement).closest('.text-input')) return;
         const p = toImg(e), ctx = tctx(e);
-        if (selecting && (cb.current.onToolDoubleClick?.(p, ctx) || cb.current.onToolHover?.(p, ctx) != null)) return;
+        if (cb.current.onToolDoubleClick?.(p, ctx)) return;
+        if (annotating || (selecting && cb.current.onToolHover?.(p, ctx) != null)) return;
         const r = wrap.current!.getBoundingClientRect(); interact();
         const a = actualSizeScale(dprR.current);
         if (fitMode.current || Math.abs(viewR.current.scale - a) > 1e-6) zoomTo(a, { x: e.clientX - r.left, y: e.clientY - r.top }); else { fit(); emitView(); }

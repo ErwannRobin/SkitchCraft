@@ -1,4 +1,4 @@
-# Visual Workspace (working title)
+# SkitchCraft
 
 A fast, local-first desktop workspace for macOS and Windows: **view** images and folders, **annotate** them (Skitch-style), make **light edits**. Tauri 2 + Rust core + React/TypeScript UI.
 

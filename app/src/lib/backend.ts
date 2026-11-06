@@ -5,6 +5,7 @@ import type {
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
 } from './types';
 import { mockEditDims, type EditFailure } from '../edit/editDims';
+import { pendingNativeEmoji, resetNativeEmoji } from './nativeEmoji';
 import { insetQuad } from '../edit/geometry';
 
 export interface Backend {
@@ -20,6 +21,10 @@ export interface Backend {
   exportFlattened(docId: number, annotations: Annotation[], outPath: string, crop?: Rect | null, options?: ExportOptions): Promise<ExportReport>;
   /** Renders the flattened image (optionally cropped) to the system clipboard. */
   copyFlattened(docId: number, annotations: Annotation[], crop?: Rect | null): Promise<CopyReport>;
+  /** Writes the flattened image to a temporary file for dragging out (desktop only). */
+  prepareDrag?(docId: number, annotations: Annotation[], fileName: string, crop?: Rect | null, options?: ExportOptions): Promise<DragFile>;
+  /** Starts a native drag of that file out of the window (desktop only). */
+  startDrag?(file: DragFile): Promise<void>;
   engineStats(): Promise<EngineStats>;
   fetchTile(docId: number, level: number, col: number, row: number, signal?: AbortSignal): Promise<ArrayBuffer>;
   thumbUrl(listingId: number, index: number): string;
@@ -143,6 +148,8 @@ export function errorMessage(e: unknown): { code: string; message: string } {
   return { code: 'error', message: String(e) };
 }
 
+export interface DragFile { path: string; icon: string }
+
 class TauriBackend implements Backend {
   readonly isMock = false;
   private base = '';
@@ -162,11 +169,27 @@ class TauriBackend implements Backend {
   }
   imageMetadata(path: string) { return this.inv!<ImageMetadata>('image_metadata', { path }); }
   async preloadImages(paths: string[]) { await this.inv!('preload_images', { paths }); }
-  exportFlattened(docId: number, annotations: Annotation[], outPath: string, crop?: Rect | null, options?: ExportOptions) {
+  /** Sends the platform's emoji renderings the exporter has not seen yet (so exports match the screen). */
+  private async syncEmoji(annotations: Annotation[]) {
+    const items = pendingNativeEmoji(annotations);
+    if (!items.length) return;
+    try { await this.inv!('register_native_emoji', { items }); } catch { resetNativeEmoji(items.map((i) => i.glyph)); }
+  }
+  async exportFlattened(docId: number, annotations: Annotation[], outPath: string, crop?: Rect | null, options?: ExportOptions) {
+    await this.syncEmoji(annotations);
     return this.inv!<ExportReport>('export_flattened', { docId, annotations, outPath, crop: crop ?? null, options: options ?? null });
   }
-  copyFlattened(docId: number, annotations: Annotation[], crop?: Rect | null) {
+  async copyFlattened(docId: number, annotations: Annotation[], crop?: Rect | null) {
+    await this.syncEmoji(annotations);
     return this.inv!<CopyReport>('copy_flattened', { docId, annotations, crop: crop ?? null });
+  }
+  async prepareDrag(docId: number, annotations: Annotation[], fileName: string, crop?: Rect | null, options?: ExportOptions) {
+    await this.syncEmoji(annotations);
+    return this.inv!<DragFile>('prepare_drag', { docId, annotations, crop: crop ?? null, fileName, options: options ?? null });
+  }
+  async startDrag(file: DragFile) {
+    const { startDrag } = await import('@crabnebula/tauri-plugin-drag');
+    await startDrag({ item: [file.path], icon: file.icon });
   }
   engineStats() { return this.inv!<EngineStats>('engine_stats', {}); }
   async fetchTile(docId: number, level: number, col: number, row: number, signal?: AbortSignal) {

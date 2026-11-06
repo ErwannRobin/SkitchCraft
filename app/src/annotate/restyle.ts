@@ -1,13 +1,25 @@
 import type { Annotation, Color } from '../lib/types';
 import { ARROW_WIDTH } from './geometry';
+import { SIZE_FACTORS, STAMPS, type SizeId, type ToolStyle } from './toolState';
+import { t } from '../i18n';
 
-/** Recolour one annotation. Highlighter keeps its alpha; redaction and emoji are untouched; approved/rejected stamps keep their green/red. */
+const sameRgb = (a: Color, b: Color) => a.r === b.r && a.g === b.g && a.b === b.b;
+
+/**
+ * Recolour one annotation. Highlighter keeps its alpha; redaction and emoji are untouched. A stamp takes the symbol that goes
+ * with its new colour (green = check, orange = warning...), and its text too while it still shows a stamp's default text.
+ */
 export function recolourAnnotation(a: Annotation, color: Color): Annotation {
   switch (a.kind) {
     case 'arrow': return { ...a, stroke: { ...a.stroke, color } };
     case 'rect': case 'ellipse': return { ...a, stroke: a.stroke && { ...a.stroke, color }, fill: a.fill && color };
     case 'text': case 'marker': return { ...a, color };
-    case 'stamp': return a.label === 'Approved' || a.label === 'Rejected' ? a : { ...a, color };
+    case 'stamp': {
+      const kind = Object.values(STAMPS).find((s) => sameRgb(s.color, color));
+      if (!kind) return { ...a, color };
+      const defaultText = a.label == null || Object.values(STAMPS).some((s) => a.label === s.label || a.label === t(s.label));
+      return { ...a, color, symbol: kind.symbol, label: defaultText && a.label != null ? t(kind.label) : a.label };
+    }
     case 'highlight': return { ...a, color: { ...color, a: a.color.a } };
     case 'pen': return { ...a, stroke: { ...a.stroke, color: a.highlighter ? { ...color, a: a.stroke.color.a } : color } };
     case 'redaction': case 'emoji': return a;
@@ -56,4 +68,30 @@ export function restyleAnnotation(a: Annotation, color: Color | undefined, w: nu
   if (outline) out = outlineAnnotation(out, outline);
   if (filled !== undefined) out = fillAnnotation(out, filled);
   return w === undefined ? out : resizeAnnotation(out, w);
+}
+
+/** The colour, border, size step and fill an element was drawn with (what the chrome shows while it is selected). */
+export function styleOfAnnotation(a: Annotation, base: number): Partial<ToolStyle> {
+  const out: Partial<ToolStyle> = {};
+  let w: number | null = null;
+  switch (a.kind) {
+    case 'arrow': out.color = a.stroke.color; w = a.stroke.width / ARROW_WIDTH; break;
+    case 'rect': case 'ellipse': {
+      const c = a.stroke?.color ?? a.fill; if (c) out.color = { ...c, a: 255 };
+      out.shapeFill = a.fill != null; w = a.stroke?.width ?? null; break;
+    }
+    case 'pen': out.color = { ...a.stroke.color, a: 255 }; w = a.stroke.width / (a.highlighter ? 6 : 1); break;
+    case 'text': out.color = a.color; w = a.size / 8; break;
+    case 'marker': case 'stamp': out.color = a.color; w = a.radius / 5; break;
+    case 'emoji': w = a.size / 14; break;
+    case 'highlight': out.color = { ...a.color, a: 255 }; break;
+    case 'redaction': break;
+  }
+  if ('outline' in a && a.outline) out.outline = a.outline;
+  if (w != null && base > 0) {
+    let best: SizeId = 'm', d = Infinity;
+    for (const [id, f] of Object.entries(SIZE_FACTORS) as [SizeId, number][]) { const e = Math.abs(Math.log(w / (base * f))); if (e < d) { d = e; best = id; } }
+    out.size = best;
+  }
+  return out;
 }

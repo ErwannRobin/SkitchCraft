@@ -29,3 +29,38 @@ pub(crate) fn tree(glyph: &str) -> Option<Arc<usvg::Tree>> {
         })
         .clone()
 }
+
+/// Emoji drawn by the platform's own emoji font (Apple Color Emoji, Segoe UI Emoji...), supplied by the
+/// UI as PNG so exports match the screen. When present they replace the bundled SVG artwork.
+static NATIVE: Mutex<Option<HashMap<String, Arc<tiny_skia::Pixmap>>>> = Mutex::new(None);
+
+/// Most native emoji bitmaps kept (each about 100 KB decoded).
+const NATIVE_MAX: usize = 512;
+
+/// Registers the platform rendering of `glyph` (a square PNG). Errors when the PNG can't be decoded.
+pub fn set_native_emoji(glyph: &str, png: &[u8]) -> Result<(), String> {
+    if glyph.is_empty() || glyph.len() > 64 {
+        return Err("invalid emoji id".into());
+    }
+    let pm = tiny_skia::Pixmap::decode_png(png).map_err(|e| format!("emoji bitmap: {e}"))?;
+    if pm.width() == 0 || pm.width() != pm.height() || pm.width() > 1024 {
+        return Err("emoji bitmap must be square, at most 1024 px".into());
+    }
+    let mut guard = NATIVE.lock().unwrap_or_else(|e| e.into_inner());
+    let map = guard.get_or_insert_with(HashMap::new);
+    if map.len() >= NATIVE_MAX && !map.contains_key(glyph) {
+        map.clear();
+    }
+    map.insert(glyph.to_owned(), Arc::new(pm));
+    Ok(())
+}
+
+/// The registered platform rendering of `glyph`, if any.
+pub(crate) fn native(glyph: &str) -> Option<Arc<tiny_skia::Pixmap>> {
+    NATIVE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()?
+        .get(glyph)
+        .cloned()
+}

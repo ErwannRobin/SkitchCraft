@@ -1,21 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Annotation, Color, ImageSummary, Point, Rect } from '../lib/types';
 import type { ToolPointerCtx } from '../viewer/ImageCanvas';
 import { arrangeList } from './arrange';
 import { drawWithRatio, ratioValue, refitToRatio, resizeWithRatio } from './cropRatio';
 import {
-  ARROW_WIDTH, defaultStrokeWidth, demoAnnotations, GREEN, hitHandle, isRotatable, hitTest, hitTopmost, newId, normRect, RED,
+  ARROW_WIDTH, defaultStrokeWidth, demoAnnotations, hitHandle, isRotatable, hitTest, hitTopmost, newId, normRect,
   snapRect, translateAnnotation, type HandleId,
 } from './geometry';
 import {
   EMPTY_HISTORY, historyCommit, historyDocIds, historyPush, historyRedo, historySetCrop, historyUndo, historyUndoImageEdit, type History,
 } from './history';
 import { measureText } from './measure';
-import { restyleAnnotation } from './restyle';
+import { t } from '../i18n';
+import { toolCursor, toolGlyph } from '../ui/toolGlyphs';
+import { restyleAnnotation, styleOfAnnotation } from './restyle';
 import {
   applyHandleDrag, hitSelectionHandle, marqueeIds, selectionCentre, selectionFrame, selectionHandles, type HandleDrag, type HandleKind,
 } from './selection';
-import { DEFAULT_STYLE, SIZE_FACTORS, type AnnotatorApi, type ArrangeWhere, type CropRatio, type PlaceItem, type PointMap, type ToolId, type ToolStyle } from './toolState';
+import { DEFAULT_STYLE, SIZE_FACTORS, STAMPS, type AnnotatorApi, type ArrangeWhere, type CropRatio, type PlaceItem, type PointMap, type ToolId, type ToolStyle } from './toolState';
 import { isAffineOn, mapAnnotation, mapRectBounds, rotateAnnotation, scaleAnnotation, withRotation } from './transform';
 
 export type Tool = ToolId;
@@ -51,6 +53,9 @@ const MOVE_SLOP_PX = 3;
 const isField = (t: EventTarget | null) =>
   t instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+/** Drawing tools whose press on an existing element moves it instead of drawing (text edits, crop and step markers keep their own clicks). */
+const GRAB_TOOLS = new Set<ToolId>(['arrow', 'shape', 'pen', 'redact', 'marker']);
 
 export function useAnnotator(navDoc: ImageSummary | null) {
   const [h, setH] = useState<History>(EMPTY_HISTORY);
@@ -115,7 +120,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         return s.pen === 'highlighter'
           ? { kind: 'pen', id, points: [...pen.current], stroke: { color: { ...s.color, a: 115 }, width: 6 * w }, highlighter: true }
           : { kind: 'pen', id, points: [...pen.current], stroke: { color: s.color, width: w }, highlighter: false, outline };
-      case 'redact': return { kind: 'redaction', id, bounds: normRect(a, b), method: s.redact };
+      case 'redact': return { kind: 'redaction', id, bounds: normRect(a, b), method: 'pixelate', shape: s.redact === 'round' ? 'ellipse' : 'rect' };
       default: return null;
     }
   };
@@ -192,6 +197,17 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const t = toolR.current;
     if (t !== 'text' && editorR.current) return; // the blur is committing it
     if (t === 'select') { downSelect(p0, ctx); return; }
+    // Drawing tools: the selection's handles (resize, rotate, bend) and its elements stay grabbable without leaving the tool.
+    if (GRAB_TOOLS.has(t)) {
+      const hd = hitSelectionHandle(selectionHandles(selected(), ctx.scale, measureText), p0, ctx.scale);
+      if (hd) { startHandleDrag(hd, ctx); return; }
+      const hit = hitTopmost(hR.current.list, p0, 4 / ctx.scale, measureText);
+      if (hit) {
+        if (!selR.current.includes(hit.id) || ctx.shift) setSel([hit.id]);
+        drag.current = { t: 'move', start: p0, base: hR.current.list, ids: selR.current.includes(hit.id) && !ctx.shift ? [...selR.current] : [hit.id], dup: ctx.alt, copies: null, moved: false };
+        return;
+      }
+    }
     setSel([]);
     switch (t) {
       case 'marker': drag.current = { t: 'marker', at: p0 }; break; // placed on pointer up: a pinch must not drop a marker
@@ -316,7 +332,12 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   }, []);
 
   const hover = useCallback((p0: Point, ctx: ToolPointerCtx): string | null => {
-    if (toolR.current !== 'select') return null;
+    if (toolR.current !== 'select') {
+      if (!GRAB_TOOLS.has(toolR.current) || drag.current) return null;
+      const hd = hitSelectionHandle(selectionHandles(selected(), ctx.scale, measureText), p0, ctx.scale);
+      if (hd) return hd.cursor;
+      return hitTopmost(hR.current.list, p0, 4 / ctx.scale, measureText) ? 'move' : null;
+    }
     const hd = hitSelectionHandle(selectionHandles(selected(), ctx.scale, measureText), p0, ctx.scale);
     if (hd) return hd.cursor;
     return hitTopmost(hR.current.list, p0, 6 / ctx.scale, measureText) ? 'move' : null;
@@ -325,7 +346,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
 
   /** Double-click in control mode: straighten a bent arrow (on its bend handle) or edit a text. True when consumed. */
   const doubleClick = useCallback((p0: Point, ctx: ToolPointerCtx): boolean => {
-    if (toolR.current !== 'select') return false;
+    if (toolR.current !== 'select' && !GRAB_TOOLS.has(toolR.current)) return false;
     const hd = hitSelectionHandle(selectionHandles(selected(), ctx.scale, measureText), p0, ctx.scale);
     if (hd?.kind.k === 'bend') {
       const id = selR.current[0];
@@ -333,6 +354,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       return true;
     }
     const hit = hitTopmost(hR.current.list, p0, 6 / ctx.scale, measureText);
+    // a stamp's text is edited in the options bar
+    if (hit?.kind === 'stamp') { setSel([hit.id]); window.dispatchEvent(new CustomEvent('vw-edit-stamp-label')); return true; }
     if (hit?.kind !== 'text') return false;
     setSel([hit.id]); editExisting(hit);
     return true;
@@ -397,6 +420,22 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     if (cd && d) setCropDraft(refitToRatio(cd, ratioValue(r, d)));
   }, []);
   const clearCrop = useCallback(() => commit((s) => historySetCrop(s, null)), [commit]);
+  const cancelCrop = useCallback(() => setCropDraft(null), []);
+  /** Sets the crop draft's size in document px (kept inside the image, top-left fixed where possible). */
+  const setCropSize = useCallback((width: number, height: number) => {
+    const d = docR.current; if (!d || !(width > 0) || !(height > 0)) return;
+    const cd = cropDraftR.current ?? { x: 0, y: 0, width: d.width, height: d.height };
+    const w = Math.min(Math.round(width), d.width), hh = Math.min(Math.round(height), d.height);
+    setCropDraft({ x: Math.min(cd.x, d.width - w), y: Math.min(cd.y, d.height - hh), width: w, height: hh });
+  }, []);
+  /** Replaces each selected annotation by `fn(a)` as one undo step (no step when nothing changes). */
+  const updateSelected = useCallback((fn: (a: Annotation) => Annotation) => {
+    const ids = new Set(selR.current); if (!ids.size) return;
+    const list = hR.current.list;
+    const next = list.map((a) => (ids.has(a.id) ? fn(a) : a));
+    if (JSON.stringify(next) !== JSON.stringify(list)) push(() => next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ---- selection operations
   const select = useCallback((ids: string[]) => setSel(ids), [setSel]);
@@ -448,9 +487,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const s = styleR.current, w = wOf(s), id = newId(), outline = s.outline;
     const a: Annotation = item.type === 'emoji'
       ? { kind: 'emoji', id, center: at, size: 14 * w, glyph: item.glyph, outline }
-      : item.stamp === 'approved'
-        ? { kind: 'stamp', id, position: at, symbol: 'check', color: GREEN, radius: 5 * w, label: 'Approved', outline }
-        : { kind: 'stamp', id, position: at, symbol: 'cross', color: RED, radius: 5 * w, label: 'Rejected', outline };
+      : { kind: 'stamp', id, position: at, symbol: STAMPS[item.stamp].symbol, color: STAMPS[item.stamp].color, radius: 5 * w, label: t(STAMPS[item.stamp].label), outline };
     push((l) => [...l, a]);
     setToolState('select');
     setSel([id]);
@@ -461,6 +498,11 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     setToolState(t);
     if (t !== 'select') setSel([]);
     if (t !== 'crop') setCropDraft(null);
+    // The crop tool starts from the current crop (or the whole image) so its size can be typed at once.
+    else if (!cropDraftR.current && docR.current) {
+      const d = docR.current;
+      setCropDraft(hR.current.crop ?? { x: 0, y: 0, width: d.width, height: d.height });
+    }
   }, [setSel]);
   const setStyle = useCallback((patch: Partial<ToolStyle>) => {
     setStyleState((s) => ({ ...s, ...patch }));
@@ -537,10 +579,18 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     push((l) => l.map((a) => (ids.has(a.id) && a.kind === 'arrow' && a.via ? { ...a, via: null } : a)));
   }, [push]);
 
+  /** Style read back from the first selected element, so the chrome shows the selection's settings. */
+  const selectionStyle = useMemo((): Partial<ToolStyle> | null => {
+    const a = h.list.find((x) => selectedIds.includes(x.id));
+    return a ? styleOfAnnotation(a, baseWidth()) : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [h.list, selectedIds, displayDoc]);
+
   const canvasBindings = {
     annotating: tool !== 'select',
     selecting: tool === 'select',
-    cursor: tool === 'select' ? undefined : tool === 'text' ? 'text' : 'crosshair',
+    cursor: tool === 'select' ? undefined : toolCursor(toolGlyph(tool, style.shape, style.pen, style.redact),
+      `rgb(${style.color.r}, ${style.color.g}, ${style.color.b})`, tool === 'text' ? 'beam' : 'cross'),
     hasSelection: selectedIds.length > 0,
     onToolDown: down, onToolMove: move, onToolUp: up, onToolCancel: cancel,
     onToolDoubleClick: doubleClick, onToolHover: hover, onToolContextMenu: contextMenu,
@@ -557,13 +607,14 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     undoImageEdit,
     clear: () => { setSel([]); if (hR.current.list.length) push(() => []); },
     selectedIds, select, selectAll, deleteSelected, duplicateSelected, arrange, nudge, rotateSelected, scaleSelected, resetRotation, editSelectedText, straightenSelected, place,
-    crop: h.crop, clearCrop, cropRatio, setCropRatio,
+    crop: h.crop, clearCrop, cropRatio, setCropRatio, cropDraft, setCropSize, cancelCrop, applyCrop,
+    updateSelected, selectionStyle,
     image: h.image, applyImageEdit, referencedDocIds,
     isEditing: editor !== null || cropDraft !== null || transforming,
     // App / layer wiring
     displayDoc, canvasBindings,
-    draft, editor, cropDraft, marquee, docSize: displayDoc,
-    cancelText, commitText, applyCrop,
+    draft, editor, marquee, docSize: displayDoc,
+    cancelText, commitText,
     addDemo: () => { const d = docR.current; if (d) push((l) => [...l, ...demoAnnotations(d.width, d.height)]); },
     /** The whole undo state (used for per-image persistence). */
     snapshot: (): History => h,

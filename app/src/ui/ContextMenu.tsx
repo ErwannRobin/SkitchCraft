@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { t as tr } from '../i18n';
 import { useModal } from './useModal';
 
 export type MenuEntry = { separator: true } | { label: string; shortcut?: string; disabled?: string | null; run(): void };
@@ -42,9 +43,9 @@ export function ContextMenu({ x, y, entries, onClose }: { x: number; y: number; 
   return (
     <div ref={root} className="ctx-menu" role="menu" tabIndex={-1} style={pos} onContextMenu={(e) => e.preventDefault()}>
       {entries.map((e, i) => isItem(e) ? (
-        <button key={e.label} type="button" role="menuitem" className={`pop-item${i === active ? ' active' : ''}`} disabled={!!e.disabled} title={e.disabled ?? undefined}
+        <button key={e.label} type="button" role="menuitem" className={`pop-item${i === active ? ' active' : ''}`} disabled={!!e.disabled} title={e.disabled ? tr(e.disabled) : undefined}
           onPointerMove={() => setActive(i)} onClick={() => pick(e)}>
-          {e.label}{e.shortcut && <kbd>{e.shortcut}</kbd>}
+          {tr(e.label)}{e.shortcut && <kbd>{e.shortcut}</kbd>}
         </button>
       ) : <hr key={`s${i}`} className="menu-sep" />)}
     </div>

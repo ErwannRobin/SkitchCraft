@@ -5,7 +5,7 @@
 use crate::AnnotateError;
 use crate::arrow::arrow_outline;
 use crate::emoji;
-use crate::model::{Annotation, Color, Point, Rect, RedactionMethod, StampSymbol};
+use crate::model::{Annotation, Color, Point, Rect, RedactionMethod, RedactionShape, StampSymbol};
 use crate::text::{self, FontSet};
 use tiny_skia as sk;
 
@@ -540,7 +540,10 @@ pub fn render(
     for pass_solid in [false, true] {
         for a in annotations {
             let Annotation::Redaction {
-                id, bounds, method, ..
+                id,
+                bounds,
+                method,
+                shape,
             } = a
             else {
                 continue;
@@ -548,7 +551,8 @@ pub fn render(
             if matches!(method, RedactionMethod::Solid) != pass_solid {
                 continue;
             }
-            let outcome = redact(&mut cv, bounds, *method, &mut report, &mut solid);
+            let round = matches!(shape, RedactionShape::Ellipse);
+            let outcome = redact(&mut cv, bounds, *method, round, &mut report, &mut solid);
             record(&mut report, id, outcome);
         }
     }
@@ -958,9 +962,15 @@ fn draw_emoji(
     let Some(rot) = rotation_about(rotation, cx, cy) else {
         return Draw::Skipped("invalid rotation");
     };
-    let Some(tree) = emoji::tree(glyph) else {
-        return Draw::Skipped("unknown emoji");
+    let native = emoji::native(glyph);
+    let tree = if native.is_some() {
+        None
+    } else {
+        emoji::tree(glyph)
     };
+    if native.is_none() && tree.is_none() {
+        return Draw::Skipped("unknown emoji");
+    }
     let size = size as f32;
     let o = (0.05 * size).max(1.5);
     let s = 0.04 * size;
@@ -990,17 +1000,27 @@ fn draw_emoji(
     let Some(mut glyph_layer) = sk::Pixmap::new(lw, lh) else {
         return Draw::Skipped("too large");
     };
-    let tsize = tree.size();
-    let scale = size / tsize.width().max(tsize.height());
-    let fit = sk::Transform::from_translate(
-        cx - tsize.width() * scale / 2.0,
-        cy - tsize.height() * scale / 2.0,
-    )
-    .pre_scale(scale, scale);
-    let tf = sk::Transform::from_translate(-(lx0 as f32), -(ly0 as f32))
-        .pre_concat(rot)
-        .pre_concat(fit);
-    resvg::render(&tree, tf, &mut glyph_layer.as_mut());
+    let base = sk::Transform::from_translate(-(lx0 as f32), -(ly0 as f32)).pre_concat(rot);
+    if let Some(pm) = &native {
+        let scale = size / pm.width() as f32;
+        let tf = base
+            .pre_translate(cx - size / 2.0, cy - size / 2.0)
+            .pre_scale(scale, scale);
+        let paint = sk::PixmapPaint {
+            quality: sk::FilterQuality::Bicubic,
+            ..sk::PixmapPaint::default()
+        };
+        glyph_layer.draw_pixmap(0, 0, pm.as_ref().as_ref(), &paint, tf, None);
+    } else if let Some(tree) = &tree {
+        let tsize = tree.size();
+        let scale = size / tsize.width().max(tsize.height());
+        let fit = sk::Transform::from_translate(
+            cx - tsize.width() * scale / 2.0,
+            cy - tsize.height() * scale / 2.0,
+        )
+        .pre_scale(scale, scale);
+        resvg::render(tree, base.pre_concat(fit), &mut glyph_layer.as_mut());
+    }
 
     let halo_layer = halo.then(|| halo_silhouette(&glyph_layer, outline, o));
     let silhouette = halo_layer.as_ref().unwrap_or(&glyph_layer);
@@ -1171,6 +1191,45 @@ fn stamp_symbol(
                 cv.fill_path(&p, WHITE);
             }
         }
+        StampSymbol::Flag => {
+            if let Some(p) = poly(&[m(-0.26, 0.42), m(-0.26, -0.4)], false) {
+                cv.stroke_path(&p, WHITE, 0.14 * r);
+            }
+            let flag = [m(-0.22, -0.4), m(0.42, -0.2), m(-0.22, 0.02)];
+            if let Some(p) = poly(&flag, true) {
+                cv.fill_path(&p, WHITE);
+            }
+        }
+        StampSymbol::Lock => {
+            let (x0, y0) = m(-0.34, -0.06);
+            if let Some(rect) = sk::Rect::from_xywh(x0, y0, 0.68 * r, 0.5 * r) {
+                cv.fill_path(&sk::PathBuilder::from_rect(rect), WHITE);
+            }
+            let mut pb = sk::PathBuilder::new();
+            let (a, b) = (m(-0.2, -0.06), m(0.2, -0.06));
+            pb.move_to(a.0, a.1);
+            let (c1, c2) = (m(-0.2, -0.46), m(0.2, -0.46));
+            pb.cubic_to(c1.0, c1.1, c2.0, c2.1, b.0, b.1);
+            if let Some(p) = pb.finish() {
+                cv.stroke_path(&p, WHITE, 0.13 * r);
+            }
+        }
+        StampSymbol::Pause => {
+            for x in [-0.28f32, 0.1] {
+                let (x0, y0) = m(x, -0.32);
+                if let Some(rect) = sk::Rect::from_xywh(x0, y0, 0.18 * r, 0.64 * r) {
+                    cv.fill_path(&sk::PathBuilder::from_rect(rect), WHITE);
+                }
+            }
+        }
+        StampSymbol::Info => {
+            let Some(font) = font else {
+                font_warning(report, warned_font);
+                return;
+            };
+            let fs = (1.25 * r).min(MAX_FONT_SIZE as f32);
+            glyphs_centered(cv, font, fs, px, py + 0.43 * fs, "i");
+        }
         StampSymbol::Question | StampSymbol::Exclamation => {
             let Some(font) = font else {
                 font_warning(report, warned_font);
@@ -1224,11 +1283,19 @@ fn redact(
     cv: &mut Canvas,
     bounds: &Rect,
     method: RedactionMethod,
+    round: bool,
     report: &mut RenderReport,
     solid_rects: &mut Vec<(usize, usize, usize, usize)>,
 ) -> Draw {
     let solid = matches!(method, RedactionMethod::Solid);
     let (x, y, bw, bh) = normalize(bounds);
+    // Round pixelation: only pixels whose centre lies in the inscribed ellipse change.
+    let (ecx, ecy, erx, ery) = (x + bw / 2.0, y + bh / 2.0, bw / 2.0, bh / 2.0);
+    let inside = |px: usize, py: usize| {
+        let dx = (px as f64 + 0.5 - ecx) / erx;
+        let dy = (py as f64 + 0.5 - ecy) / ery;
+        dx * dx + dy * dy <= 1.0
+    };
     let finite = [x, y, bw, bh].iter().all(|v| v.is_finite());
     if !finite || bw <= 0.0 || bh <= 0.0 {
         if solid {
@@ -1271,7 +1338,7 @@ fn redact(
         }
         RedactionMethod::Pixelate => {
             let span = (x1 - x0).max(y1 - y0);
-            let want = (bw.max(bh) / 8.0).ceil().max(16.0);
+            let want = (bw.max(bh) / 24.0).ceil().max(6.0);
             let block = want.min(span as f64).max(1.0) as usize;
             let mut by = y0;
             while by < y1 {
@@ -1293,11 +1360,11 @@ fn redact(
                     }
                     let avg = sum.map(|s| ((s + n / 2) / n) as u8);
                     for y in by..ey {
-                        for px in data[y * stride + bx * 4..y * stride + ex * 4]
-                            .as_chunks_mut::<4>()
-                            .0
-                        {
-                            px.copy_from_slice(&avg);
+                        let row = &mut data[y * stride + bx * 4..y * stride + ex * 4];
+                        for (i, px) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                            if !round || inside(bx + i, y) {
+                                px.copy_from_slice(&avg);
+                            }
                         }
                     }
                     bx = ex;
