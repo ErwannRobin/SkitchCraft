@@ -168,9 +168,15 @@ mod mac {
             .separator()
             .item(&item(
                 app,
+                "file.close",
+                "Close Image",
+                Some("CmdOrCtrl+W"),
+            )?)
+            .item(&item(
+                app,
                 "file.closeWindow",
                 "Close Window",
-                Some("CmdOrCtrl+W"),
+                Some("CmdOrCtrl+Shift+W"),
             )?)
             .item(&item(app, "file.save", "Save", Some("CmdOrCtrl+S"))?)
             .item(&item(

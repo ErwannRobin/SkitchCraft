@@ -2,6 +2,7 @@
 // Two independent ImageCanvas instances (own tile renderer and cache each). In the browser mock both sides may be the same
 // document (openImage always returns docId 1); that still renders, it just shows the same image twice.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { t } from '../i18n';
 import type { Backend } from '../lib/backend';
 import type { ImageSummary } from '../lib/types';
 import { ImageCanvas, type CanvasHandle } from '../viewer/ImageCanvas';
@@ -73,18 +74,18 @@ export function CompareView({ backend, left, right, onClose, onSwap }: CompareVi
   );
 
   return (
-    <div className="compare-view" role="region" aria-label="Compare images">
-      <div className="compare-toolbar" role="toolbar" aria-label="Compare tools">
-        <button type="button" className="compare-btn" aria-pressed={sync} onClick={toggleSync} title="Keep zoom and position the same on both sides">
+    <div className="compare-view" role="region" aria-label={t('Compare images')}>
+      <div className="compare-toolbar" role="toolbar" aria-label={t('Compare tools')}>
+        <button type="button" className="compare-btn" aria-pressed={sync} onClick={toggleSync} title={t('Keep zoom and position the same on both sides')}>
           <span className="compare-check" aria-hidden="true">{sync ? '✓' : ''}</span>Sync zoom and position
         </button>
         <span className="compare-sep" aria-hidden="true" />
-        <button type="button" className="compare-btn" onClick={() => both((h) => h.fit())}>Fit both</button>
-        <button type="button" className="compare-btn" onClick={() => both((h) => h.actual())}>100% both</button>
-        <button type="button" className="compare-btn" onClick={onSwap} title="Swap left and right">Swap</button>
+        <button type="button" className="compare-btn" onClick={() => both((h) => h.fit())}>{t('Fit both')}</button>
+        <button type="button" className="compare-btn" onClick={() => both((h) => h.actual())}>{t('100% both')}</button>
+        <button type="button" className="compare-btn" onClick={onSwap} title={t('Swap left and right')}>{t('Swap')}</button>
         <span className="compare-spacer" />
         {error && <span className="compare-error" role="alert">{error}</span>}
-        <button type="button" className="compare-btn" onClick={onClose} title="Close (Esc)">Close</button>
+        <button type="button" className="compare-btn" onClick={onClose} title={t('Close (Esc)')}>{t('Close')}</button>
       </div>
       <div className="compare-panes">
         {pane(left, 'left', leftRef, onLeftView)}

@@ -1,4 +1,5 @@
 import type { CaptureMode } from '../lib/types';
+import { t } from '../i18n';
 import { displayShortcut } from '../lib/shortcuts';
 import { baseName } from './commands';
 import appIcon from '../assets/app-icon.png';
@@ -20,24 +21,24 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, onPalette, ca
     <div className="empty-state">
       <div className="empty-card">
         <img className="empty-logo" src={appIcon} alt="" draggable={false} />
-        <p className="empty-brand">SkitchCraft</p>
-        <h1>Drop an image to start</h1>
+        <p className="empty-brand">{t('SkitchCraft')}</p>
+        <h1>{t('Drop an image to start')}</h1>
         <p className="hint">Drag a file or folder here, or press {k('⌘O')} to open one.</p>
         <div className="empty-actions">
-          <button type="button" className="primary" onClick={onOpenImage}>Open image…</button>
+          <button type="button" className="primary" onClick={onOpenImage}>{t('Open image…')}</button>
           <button type="button" onClick={onPalette}>Command palette {k('⌘K')}</button>
         </div>
         {((captureModes.length > 0 && onCapture) || onPaste) && (
-          <div className="empty-capture" role="group" aria-label="Capture and paste">
+          <div className="empty-capture" role="group" aria-label={t('Capture and paste')}>
             {onCapture && CAPTURE_BUTTONS.filter((b) => captureModes.includes(b.mode)).map((b) => (
-              <button key={b.mode} type="button" onClick={() => onCapture(b.mode)}><b.icon />{b.label}</button>
+              <button key={b.mode} type="button" onClick={() => onCapture(b.mode)}><b.icon />{t(b.label)}</button>
             ))}
-            {onPaste && <button type="button" onClick={onPaste} title={`Paste (${displayShortcut('⌘V', mac)})`}><PasteIcon />Paste from clipboard</button>}
+            {onPaste && <button type="button" onClick={onPaste} title={`Paste (${displayShortcut('⌘V', mac)})`}><PasteIcon />{t('Paste from clipboard')}</button>}
           </div>
         )}
         {recent.length > 0 && (
-          <section aria-label="Recent files" className="empty-recent">
-            <h2>Recent</h2>
+          <section aria-label={t('Recent files')} className="empty-recent">
+            <h2>{t('Recent')}</h2>
             <ul>{recent.slice(0, 5).map((p) => <li key={p}><button type="button" title={p} onClick={() => onOpenPath(p)}>{baseName(p)}</button></li>)}</ul>
           </section>
         )}

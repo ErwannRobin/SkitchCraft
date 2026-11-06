@@ -68,7 +68,8 @@ describe('sessionKeyAction', () => {
   });
   it('closes the window with the keyboard on non-macOS only', () => {
     expect(sessionKeyAction(k('w'), true)).toBeNull();
-    expect(sessionKeyAction(k('w', { metaKey: false, ctrlKey: true }), false)).toBe('closeWindow');
+    expect(sessionKeyAction(k('w', { metaKey: false, ctrlKey: true }), false)).toBe('closeImage');
+    expect(sessionKeyAction(k('w', { metaKey: false, ctrlKey: true, shiftKey: true }), false)).toBe('closeWindow');
   });
   it('needs a modifier and no Alt', () => {
     expect(sessionKeyAction(k('s', { metaKey: false }), true)).toBeNull();

@@ -37,7 +37,8 @@
 .rec-clear { width: 24px; height: 24px; color: var(--muted); }
 .rec-clear svg { width: 14px; height: 14px; }
 .set-seg { display: inline-flex; }
-.set-seg .seg-btn { border-radius: 0; margin-left: -1px; }
+.set-seg .seg-btn { border-radius: 0; margin-left: -1px; flex: none; white-space: nowrap; padding: 0 14px; }
+.set-select.lang { width: 220px; }
 .set-seg .seg-btn:first-child { border-radius: var(--radius-s) 0 0 var(--radius-s); margin-left: 0; }
 .set-seg .seg-btn:last-child { border-radius: 0 var(--radius-s) var(--radius-s) 0; }
 .set-seg .seg-btn[aria-checked="true"] { background: var(--accent); color: var(--accent-text); border-color: transparent; }

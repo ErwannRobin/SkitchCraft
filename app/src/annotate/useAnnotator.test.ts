@@ -38,10 +38,16 @@ describe('recolourAnnotation via restyleAnnotation', () => {
     expect(restyleAnnotation(hl, BLUE, undefined)).toMatchObject({ color: { ...BLUE, a: 115 } });
     expect(restyleAnnotation(marker2, BLUE, undefined)).toMatchObject({ stroke: { color: { ...BLUE, a: 115 } } });
   });
-  it('leaves redaction and approved/rejected stamps alone', () => {
+  it('leaves redactions alone', () => {
     expect(restyleAnnotation(redact, BLUE, undefined)).toBe(redact);
-    expect(restyleAnnotation(approved, BLUE, undefined)).toBe(approved);
-    expect(restyleAnnotation(rejected, BLUE, undefined)).toBe(rejected);
+  });
+  it('gives a recoloured stamp the symbol (and default text) of its new colour', () => {
+    expect(restyleAnnotation(approved, BLUE, undefined)).toMatchObject({ color: BLUE, symbol: 'info', label: 'Info' });
+    expect(restyleAnnotation(rejected, GREEN, undefined)).toMatchObject({ color: GREEN, symbol: 'check', label: 'Approved' });
+    const custom: Annotation = { ...approved, label: 'Ship it' };
+    expect(restyleAnnotation(custom, RED, undefined)).toMatchObject({ symbol: 'cross', label: 'Ship it' });
+    // a colour without a stamp meaning keeps the symbol
+    expect(restyleAnnotation(approved, { r: 255, g: 204, b: 0, a: 255 }, undefined)).toMatchObject({ symbol: 'check' });
   });
   it('does not mutate the input', () => {
     const before = JSON.stringify(arrow);

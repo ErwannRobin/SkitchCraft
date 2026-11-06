@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { t } from '../i18n';
 import { formatAccelerator } from '../platform/accelerator';
 import type { CaptureShortcuts } from '../lib/types';
 import { displayShortcut } from '../lib/shortcuts';
@@ -34,10 +35,10 @@ export function ShortcutsSheet({ mac, onClose, captureShortcuts }: { mac: boolea
   const fmt = (s: string) => s.split(' / ').map((part) => part.split(' or ').map((x) => displayShortcut(x, mac)).join(' or ')).join(' / ');
   return (
     <div className="overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={root} className="sheet" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+      <div ref={root} className="sheet" role="dialog" aria-modal="true" aria-label={t('Keyboard shortcuts')}>
         <header className="sheet-head">
-          <h2>Keyboard shortcuts</h2>
-          <button type="button" className="icon-btn small" onClick={onClose} aria-label="Close" autoFocus><CloseIcon /></button>
+          <h2>{t('Keyboard shortcuts')}</h2>
+          <button type="button" className="icon-btn small" onClick={onClose} aria-label={t('Close')} autoFocus><CloseIcon /></button>
         </header>
         <div className="sheet-body">
           {groups.map((g) => (

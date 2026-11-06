@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { t } from '../i18n';
 import type { ExportOptions } from '../lib/types';
 import { useModal } from '../ui/useModal';
 import { ExportSheet, type ExportSheetProps } from './ExportSheet';
@@ -23,11 +24,11 @@ function ConfirmDialog({ spec, onChoose }: { spec: ConfirmSpec; onChoose(id: str
     <div className="overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) onChoose(cancel); }}>
       <div ref={root} className="sheet dlg dlg-narrow" role="dialog" aria-modal="true" aria-labelledby="dlg-title" aria-describedby={spec.message ? 'dlg-msg' : undefined}>
         <div className="dlg-body">
-          <h2 id="dlg-title">{spec.title}</h2>
-          {spec.message && <p id="dlg-msg" className="dlg-info">{spec.message}</p>}
+          <h2 id="dlg-title">{t(spec.title)}</h2>
+          {spec.message && <p id="dlg-msg" className="dlg-info">{t(spec.message)}</p>}
           <div className="dlg-actions">
             {spec.buttons.map((b) => (
-              <button key={b.id} type="button" className={`dlg-btn${b.kind ? ` ${b.kind}` : ''}`} autoFocus={b.id === focus} onClick={() => onChoose(b.id)}>{b.label}</button>
+              <button key={b.id} type="button" className={`dlg-btn${b.kind ? ` ${b.kind}` : ''}`} autoFocus={b.id === focus} onClick={() => onChoose(b.id)}>{t(b.label)}</button>
             ))}
           </div>
         </div>

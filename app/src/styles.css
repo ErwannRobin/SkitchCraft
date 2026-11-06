@@ -307,8 +307,8 @@ kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-le
 .drag-tab:focus-visible { outline: none; }
 .drag-tab:focus-visible .tab-shape path { stroke: var(--accent); stroke-width: 2; }
 .tab-shape path { stroke: none; }
-.tab-shape { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 2px 3px rgba(0,0,0,.28)); }
-.drag-tab:hover:not(:disabled) .tab-shape { filter: drop-shadow(0 2px 3px rgba(0,0,0,.28)) brightness(1.04); }
+.tab-shape { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.drag-tab:hover:not(:disabled) .tab-shape { filter: brightness(1.04); }
 .tab-grip, .tab-doc { position: relative; }
 .tab-grip { width: 34px; height: 11px; background: repeating-linear-gradient(to bottom, var(--tab-line) 0 1.5px, transparent 1.5px 4.5px); border-radius: 1px; }
 .tab-doc { width: 22px; height: 27px; display: grid; place-items: end center; padding-bottom: 5px; background: linear-gradient(#fff, #f1f1f1); border: 0; border-radius: 2px;
@@ -358,3 +358,13 @@ html.overhang .drag-tab { height: calc(30px + var(--tab-drop)); bottom: calc(-1 
 .ctx-switch { height: 26px; padding: 0 8px 0 4px; gap: 6px; border-radius: 99px; color: var(--chrome-text); font-size: 11.5px; }
 .ctx-switch.on .adv-knob { background: var(--accent); }
 .ctx-switch.on .adv-knob::after { transform: translateX(10px); }
+
+/* macOS hanging-tab window: resize from the visible bottom edge and corners; a hairline marks the window edge
+   (the native shadow is off, it would outline the transparent area) */
+html.overhang .app { position: relative; outline: 1px solid rgba(0,0,0,.32); outline-offset: -1px; }
+html.overhang[data-theme="dark"] .app { outline-color: rgba(255,255,255,.14); }
+.resize-edge { position: absolute; z-index: 5; }
+.resize-edge.s { left: 14px; right: 14px; bottom: 0; height: 5px; cursor: ns-resize; }
+.resize-edge.sw, .resize-edge.se { bottom: 0; width: 14px; height: 14px; }
+.resize-edge.sw { left: 0; cursor: nesw-resize; }
+.resize-edge.se { right: 0; cursor: nwse-resize; }

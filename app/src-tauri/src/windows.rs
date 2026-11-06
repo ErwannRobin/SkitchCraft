@@ -269,7 +269,9 @@ fn open_window(app: &AppHandle, paths: Vec<String>) -> Result<String, CmdError> 
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
         // transparent below the status bar: the drag tab hangs out of the window (see tauri.macos.conf.json)
-        .transparent(true);
+        .transparent(true)
+        // the native shadow would outline the transparent area around the tab; the UI draws its own edge
+        .shadow(false);
     match builder.build() {
         Ok(_) => Ok(label),
         Err(e) => {

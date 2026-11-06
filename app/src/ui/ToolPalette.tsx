@@ -1,4 +1,5 @@
 import { useRef, type CSSProperties, type MouseEvent, type ReactElement } from 'react';
+import { t } from '../i18n';
 import {
   OUTLINE_CHOICES, PALETTE, PALETTE_TOOLS, TOOL_KEYS, TOOLS_WITH_VARIANTS,
   type AnnotatorApi, type PenVariant, type RedactVariant, type ShapeVariant, type SizeId, type ToolId,
@@ -54,7 +55,7 @@ function ToolButton({ tool, annot }: { tool: ToolId; annot: AnnotatorApi }) {
     if (annot.selectedIds.length === 0) annot.setTool(tool); // keep a selection: switching tool would clear it
     close();
   };
-  const label = `${TOOL_LABEL[tool]} (${TOOL_KEYS[tool].toUpperCase()})${active ? ' — click again to put it down' : ''}${variants ? '; hold or right-click for options' : ''}`;
+  const label = `${t(TOOL_LABEL[tool])} (${TOOL_KEYS[tool].toUpperCase()})${active ? ` — ${t('click again to put it down')}` : ''}${variants ? `; ${t('hold or right-click for options')}` : ''}`;
   const list: { id: string; label: string; icon: ReactElement; checked: boolean; patch: StylePatch }[] =
     tool === 'shape' ? SHAPES.map((v) => ({ ...v, icon: <ShapeIcon v={v.id} />, checked: st.shape === v.id, patch: { shape: v.id } }))
     : tool === 'pen' ? PENS.map((v) => ({ ...v, icon: <PenIcon v={v.id} />, checked: st.pen === v.id, patch: { pen: v.id } }))
@@ -72,12 +73,12 @@ function ToolButton({ tool, annot }: { tool: ToolId; annot: AnnotatorApi }) {
       {open && variants && (
         <PopList label={`${TOOL_LABEL[tool]} variants`} cols={list.length + (tool === 'shape' ? 2 : 0)} className="side flyout">
           {list.map((v) => (
-            <button key={v.id} type="button" data-item role="menuitemradio" aria-checked={v.checked} aria-label={v.label} title={v.label} className="pop-item icon-item" onClick={() => choose(v.patch)}>
+            <button key={v.id} type="button" data-item role="menuitemradio" aria-checked={v.checked} aria-label={t(v.label)} title={t(v.label)} className="pop-item icon-item" onClick={() => choose(v.patch)}>
               {v.icon}
             </button>
           ))}
           {tool === 'shape' && [{ id: 'outline' as const, label: 'Outline', on: false }, { id: 'filled' as const, label: 'Filled', on: true }].map((f) => (
-            <button key={f.id} type="button" data-item role="menuitemradio" aria-checked={fillable && st.shapeFill === f.on} aria-disabled={!fillable} aria-label={f.label}
+            <button key={f.id} type="button" data-item role="menuitemradio" aria-checked={fillable && st.shapeFill === f.on} aria-disabled={!fillable} aria-label={t(f.label)}
               title={fillable ? f.label : `${f.label} (not for highlight box)`} className={`pop-item icon-item${f.id === 'outline' ? ' gap-before' : ''}`} style={fillable ? undefined : DISABLED_STYLE} onClick={() => chooseFill(f.on)}>
               <GlyphIcon g={FILL_GLYPH[f.id]} />
             </button>
@@ -97,7 +98,7 @@ function ColorWell({ label, choices, value, onPick, ring }: {
 }) {
   const pop = usePopover();
   const current = choices.find((c) => sameColor(c.color, value));
-  const title = `${label}${current ? `: ${current.name}` : ''}`;
+  const title = `${t(label)}${current ? `: ${t(current.name)}` : ''}`;
   return (
     <div className="tool-wrap" ref={pop.root}>
       <button type="button" data-trigger className={`tool has-variants${ring ? ' ring-well' : ''}`} aria-label={title} title={title} aria-haspopup="menu" aria-expanded={pop.open} onClick={() => pop.setOpen(!pop.open)}>
@@ -106,7 +107,7 @@ function ColorWell({ label, choices, value, onPick, ring }: {
       {pop.open && (
         <PopList label={label} cols={Math.min(choices.length, 6)} className="side flyout swatches">
           {choices.map((p) => (
-            <button key={p.name} type="button" data-item role="menuitemradio" aria-checked={sameColor(p.color, value)} aria-label={p.name} title={p.name} className="pop-item swatch-item"
+            <button key={p.name} type="button" data-item role="menuitemradio" aria-checked={sameColor(p.color, value)} aria-label={t(p.name)} title={t(p.name)} className="pop-item swatch-item"
               onClick={() => { onPick(p.color); pop.close(); }}>
               <Swatch color={p.color} />
             </button>
@@ -126,9 +127,9 @@ function SizeWell({ annot, size: current }: { annot: AnnotatorApi; size: SizeId 
         <span className="size-dot" style={{ width: cur.dot, height: cur.dot }} />
       </button>
       {size.open && (
-        <PopList label="Size" cols={4} className="side flyout">
+        <PopList label={t('Size')} cols={4} className="side flyout">
           {SIZES.map((s) => (
-            <button key={s.id} type="button" data-item role="menuitemradio" aria-checked={current === s.id} aria-label={s.label} title={s.label} className="pop-item size-item"
+            <button key={s.id} type="button" data-item role="menuitemradio" aria-checked={current === s.id} aria-label={t(s.label)} title={t(s.label)} className="pop-item size-item"
               onClick={() => { annot.setStyle({ size: s.id }); size.close(); }}>
               <span className="size-dot" style={{ width: s.dot, height: s.dot }} />
             </button>
@@ -150,11 +151,11 @@ export function ToolPalette({ annot }: { annot: AnnotatorApi }) {
   const shown = { ...annot.style, ...(annot.selectionStyle ?? {}) };
   const ink = inkVars(shown.color);
   return (
-    <nav className="palette" aria-label="Annotation tools" style={ink.style} data-ink={ink.dark ? 'dark' : undefined}>
+    <nav className="palette" aria-label={t('Annotation tools')} style={ink.style} data-ink={ink.dark ? 'dark' : undefined}>
       <div className="tools">{PALETTE_TOOLS.filter((t) => t !== 'select').map((t) => <ToolButton key={t} tool={t} annot={annot} />)}</div>
       <hr className="divider" />
-      <ColorWell label="Colour" choices={PALETTE} value={shown.color} onPick={(color) => annot.setStyle({ color })} />
-      <ColorWell label="Border" choices={OUTLINE_CHOICES} value={shown.outline} onPick={(outline) => annot.setStyle({ outline })} ring />
+      <ColorWell label={t('Colour')} choices={PALETTE} value={shown.color} onPick={(color) => annot.setStyle({ color })} />
+      <ColorWell label={t('Border')} choices={OUTLINE_CHOICES} value={shown.outline} onPick={(outline) => annot.setStyle({ outline })} ring />
       <SizeWell annot={annot} size={shown.size} />
     </nav>
   );

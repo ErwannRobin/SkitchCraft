@@ -4,8 +4,10 @@ import { createBackend } from './lib/backend';
 import App from './App';
 import './styles.css';
 import { applyTheme, watchSystemTheme } from './ui/theme';
+import { applyLang } from './i18n';
 
 applyTheme();
+applyLang();
 watchSystemTheme();
 
 createBackend().then((backend) => {

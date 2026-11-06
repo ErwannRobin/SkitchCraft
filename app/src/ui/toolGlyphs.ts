@@ -78,15 +78,19 @@ export function glyphMarkup(g: Glyph, color: string): string {
  * drawn in the current ink colour with a white keyline so it reads on any image.
  */
 export function toolCursor(g: Glyph, ink: string, kind: 'cross' | 'beam' = 'cross'): string {
-  const hx = 9, hy = 23;
-  const cross = kind === 'beam'
-    ? `<path d="M${hx - 3} ${hy - 7}h6M${hx - 3} ${hy + 7}h6M${hx} ${hy - 7}v14" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/><path d="M${hx - 3} ${hy - 7}h6M${hx - 3} ${hy + 7}h6M${hx} ${hy - 7}v14" stroke="#111" stroke-width="1.3" stroke-linecap="round"/>`
-    : `<path d="M${hx} ${hy - 8}v5M${hx} ${hy + 3}v5M${hx - 8} ${hy}h5M${hx + 3} ${hy}h5" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/><path d="M${hx} ${hy - 8}v5M${hx} ${hy + 3}v5M${hx - 8} ${hy}h5M${hx + 3} ${hy}h5" stroke="#111" stroke-width="1.3" stroke-linecap="round"/>`;
-  const badge = `<g transform="translate(15 0) scale(0.72)"><g stroke="#fff" stroke-width="3.2" stroke-linejoin="round">${glyphMarkup(g.map((p) => ({ ...p, stroke: p.stroke ? p.stroke + 3.2 : undefined, opacity: undefined })), '#fff')}${g.filter((p) => !p.stroke).map((p) => `<path d="${esc(p.d)}" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round"/>`).join('')}</g>${glyphMarkup(g, ink)}</g>`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 34 34">${cross}${badge}</svg>`;
+  // 56 px box: the glyph floats top right at the size of the tool strip's icons, the crosshair sits bottom left
+  const hx = 10, hy = 45;
+  const lines = kind === 'beam'
+    ? `M${hx - 3} ${hy - 8}h6M${hx - 3} ${hy + 8}h6M${hx} ${hy - 8}v16`
+    : `M${hx} ${hy - 9}v6M${hx} ${hy + 3}v6M${hx - 9} ${hy}h6M${hx + 3} ${hy}h6`;
+  const cross = `<path d="${lines}" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/><path d="${lines}" stroke="#111" stroke-width="1.4" stroke-linecap="round"/>`;
+  const keyline = g.map((p) => p.stroke
+    ? `<path d="${esc(p.d)}" fill="none" stroke="#fff" stroke-width="${p.stroke + 3}" stroke-linecap="round" stroke-linejoin="round"/>`
+    : `<path d="${esc(p.d)}" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>`).join('');
+  const badge = `<g transform="translate(26 1) scale(1.1)">${keyline}${glyphMarkup(g, ink)}</g>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 56 56">${cross}${badge}</svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${hx} ${hy}, ${kind === 'beam' ? 'text' : 'crosshair'}`;
 }
-
 /** Small white symbols for the stamp buttons (same meaning as the stamps' own symbols). */
 export const STAMP_GLYPH: Record<StampSymbol, Glyph> = {
   check: [{ d: 'M5 12.5l4.5 4.5L19 7.5', stroke: 3.4 }],

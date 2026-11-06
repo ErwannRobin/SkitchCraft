@@ -11,6 +11,7 @@ import {
   EMPTY_HISTORY, historyCommit, historyDocIds, historyPush, historyRedo, historySetCrop, historyUndo, historyUndoImageEdit, type History,
 } from './history';
 import { measureText } from './measure';
+import { t } from '../i18n';
 import { toolCursor, toolGlyph } from '../ui/toolGlyphs';
 import { restyleAnnotation, styleOfAnnotation } from './restyle';
 import {
@@ -486,7 +487,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const s = styleR.current, w = wOf(s), id = newId(), outline = s.outline;
     const a: Annotation = item.type === 'emoji'
       ? { kind: 'emoji', id, center: at, size: 14 * w, glyph: item.glyph, outline }
-      : { kind: 'stamp', id, position: at, symbol: STAMPS[item.stamp].symbol, color: STAMPS[item.stamp].color, radius: 5 * w, label: STAMPS[item.stamp].label, outline };
+      : { kind: 'stamp', id, position: at, symbol: STAMPS[item.stamp].symbol, color: STAMPS[item.stamp].color, radius: 5 * w, label: t(STAMPS[item.stamp].label), outline };
     push((l) => [...l, a]);
     setToolState('select');
     setSel([id]);

@@ -63,7 +63,7 @@ describe('P0 command ids', () => {
   it('uses the contract shortcuts', () => {
     const c = buildCommands(host());
     const sc = (id: string) => c.find((x) => x.id === id)!.shortcut;
-    expect([sc('file.save'), sc('file.saveAs'), sc('file.newWindow'), sc('file.closeWindow'), sc('app.settings')]).toEqual(['⌘S', '⇧⌘S', '⌘N', '⌘W', '⌘,']);
+    expect([sc('file.save'), sc('file.saveAs'), sc('file.newWindow'), sc('file.closeWindow'), sc('app.settings')]).toEqual(['⌘S', '⇧⌘S', '⌘N', '⇧⌘W', '⌘,']);
   });
   it('puts capture commands in the Capture group, disabled when the mode is unavailable', () => {
     const none = buildCommands(host()).filter((c) => c.group === 'Capture');

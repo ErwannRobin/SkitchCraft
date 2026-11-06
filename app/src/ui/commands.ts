@@ -4,6 +4,7 @@ import type { ImageCommand } from '../edit/useImageEdits';
 import type { CaptureMode, CaptureShortcuts } from '../lib/types';
 import { acceleratorToCommandShortcut } from '../platform/accelerator';
 import { setThemePref, themePref } from './theme';
+import { t as tr } from '../i18n';
 
 export type WheelMode = 'auto' | 'zoom' | 'pan';
 export type CommandGroup = 'Tools' | 'File' | 'Edit' | 'View' | 'Image' | 'Arrange' | 'Panels' | 'Window' | 'Help' | 'Recent' | 'Capture';
@@ -77,10 +78,10 @@ export function buildCommands(h: CommandHost): Command[] {
     ({ id, title, group, keywords: [], run, ...extra });
 
   const tools = [...PALETTE_TOOLS, 'marker' as const].map((t) =>
-    c(`tool.${t}`, `Tool: ${TOOL_LABEL[t]}`, 'Tools', () => h.setTool(t), { shortcut: TOOL_KEYS[t].toUpperCase(), keywords: ['annotate', 'draw'], disabled: onDoc }));
+    c(`tool.${t}`, `${tr('Tool')}: ${tr(TOOL_LABEL[t])}`, 'Tools', () => h.setTool(t), { shortcut: TOOL_KEYS[t].toUpperCase(), keywords: ['annotate', 'draw'], disabled: onDoc }));
 
   const wheel = (['auto', 'zoom', 'pan'] as const).map((m) =>
-    c(`wheel.${m}`, `Wheel: ${m}${h.wheelMode === m ? ' (current)' : ''}`, 'View', () => h.setWheelMode(m), { keywords: ['mouse', 'scroll', 'trackpad'] }));
+    c(`wheel.${m}`, `${tr('Wheel')}: ${tr(m)}${h.wheelMode === m ? ` (${tr('current')})` : ''}`, 'View', () => h.setWheelMode(m), { keywords: ['mouse', 'scroll', 'trackpad'] }));
 
   const image = h.imageCommands.map((i) =>
     c(`image.${i.id}`, i.label, 'Image', () => h.runImage(i.id), { shortcut: i.shortcut, keywords: i.keywords, disabled: lock ?? i.reason }));
@@ -103,8 +104,8 @@ export function buildCommands(h: CommandHost): Command[] {
     c('file.saveAs', 'Save As / Export…', 'File', h.saveAs, { shortcut: '⇧⌘S', keywords: ['export', 'png', 'jpg', 'jpeg', 'webp', 'tiff', 'bmp'], disabled: onDoc }),
     c('file.newWindow', 'New window', 'File', h.newWindow, { shortcut: '⌘N', keywords: ['another', 'workspace'] }),
     c('file.newFromClipboard', 'New from clipboard', 'File', h.pasteImage, { shortcut: '⌘V', keywords: ['paste', 'image'] }),
-    c('file.close', 'Close image', 'File', h.closeImage, { disabled: needDoc }),
-    c('file.closeWindow', 'Close window', 'File', h.closeWindow, { shortcut: '⌘W', keywords: ['quit'] }),
+    c('file.close', 'Close image', 'File', h.closeImage, { shortcut: '⌘W', keywords: ['close', 'empty'] }),
+    c('file.closeWindow', 'Close window', 'File', h.closeWindow, { shortcut: '⇧⌘W', keywords: ['quit'] }),
     c('file.clearRecents', 'Clear recent files', 'File', h.clearRecents, { keywords: ['history', 'recent', 'forget'] }),
     ...capture,
     c('app.settings', 'Settings…', 'Window', h.openSettings, { shortcut: '⌘,', keywords: ['preferences', 'options', 'shortcuts', 'export defaults'] }),
@@ -120,7 +121,7 @@ export function buildCommands(h: CommandHost): Command[] {
     c('view.compare', 'Compare with…', 'View', h.compareWith, { keywords: ['side by side', 'diff', 'before after', 'two images'], disabled: needDoc }),
     ...wheel,
     ...(['system', 'light', 'dark'] as const).map((m) =>
-      c(`theme.${m}`, `Appearance: ${m === 'system' ? 'match system' : m}${themePref() === m ? ' (current)' : ''}`, 'View', () => setThemePref(m), { keywords: ['theme', 'dark', 'light', 'mode', 'appearance'] })),
+      c(`theme.${m}`, `${tr('Appearance')}: ${tr(m === 'system' ? 'Match system' : m === 'light' ? 'Light' : 'Dark')}${themePref() === m ? ` (${tr('current')})` : ''}`, 'View', () => setThemePref(m), { keywords: ['theme', 'dark', 'light', 'mode', 'appearance'] })),
     ...image,
     c('arrange.selectAll', 'Select all', 'Arrange', h.selectAll, { shortcut: '⌘A', disabled: lock ?? (h.hasAnnotations ? null : 'No annotations') }),
     c('arrange.duplicate', 'Duplicate selection', 'Arrange', h.duplicate, { shortcut: '⌘D', disabled: needSel }),

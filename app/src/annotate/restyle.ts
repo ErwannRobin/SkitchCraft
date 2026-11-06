@@ -1,14 +1,25 @@
 import type { Annotation, Color } from '../lib/types';
 import { ARROW_WIDTH } from './geometry';
-import { SIZE_FACTORS, type SizeId, type ToolStyle } from './toolState';
+import { SIZE_FACTORS, STAMPS, type SizeId, type ToolStyle } from './toolState';
+import { t } from '../i18n';
 
-/** Recolour one annotation. Highlighter keeps its alpha; redaction and emoji are untouched; approved/rejected stamps keep their green/red. */
+const sameRgb = (a: Color, b: Color) => a.r === b.r && a.g === b.g && a.b === b.b;
+
+/**
+ * Recolour one annotation. Highlighter keeps its alpha; redaction and emoji are untouched. A stamp takes the symbol that goes
+ * with its new colour (green = check, orange = warning...), and its text too while it still shows a stamp's default text.
+ */
 export function recolourAnnotation(a: Annotation, color: Color): Annotation {
   switch (a.kind) {
     case 'arrow': return { ...a, stroke: { ...a.stroke, color } };
     case 'rect': case 'ellipse': return { ...a, stroke: a.stroke && { ...a.stroke, color }, fill: a.fill && color };
     case 'text': case 'marker': return { ...a, color };
-    case 'stamp': return a.label === 'Approved' || a.label === 'Rejected' ? a : { ...a, color };
+    case 'stamp': {
+      const kind = Object.values(STAMPS).find((s) => sameRgb(s.color, color));
+      if (!kind) return { ...a, color };
+      const defaultText = a.label == null || Object.values(STAMPS).some((s) => a.label === s.label || a.label === t(s.label));
+      return { ...a, color, symbol: kind.symbol, label: defaultText && a.label != null ? t(kind.label) : a.label };
+    }
     case 'highlight': return { ...a, color: { ...color, a: a.color.a } };
     case 'pen': return { ...a, stroke: { ...a.stroke, color: a.highlighter ? { ...color, a: a.stroke.color.a } : color } };
     case 'redaction': case 'emoji': return a;

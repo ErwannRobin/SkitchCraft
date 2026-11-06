@@ -40,15 +40,15 @@ export function displayShortcut(s: string, mac: boolean): string {
 export const isMacPlatform = (): boolean => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 /** File and window shortcuts handled by App (docs/p0-completion.md "Keyboard"). */
-export type SessionKeyAction = 'open' | 'openFolder' | 'save' | 'saveAs' | 'paste' | 'settings' | 'newWindow' | 'closeWindow';
+export type SessionKeyAction = 'open' | 'openFolder' | 'save' | 'saveAs' | 'paste' | 'settings' | 'newWindow' | 'closeImage' | 'closeWindow';
 export const SESSION_KEY_CATEGORY: Record<SessionKeyAction, KeyCategory> = {
-  open: 'global', openFolder: 'global', settings: 'global', newWindow: 'global', closeWindow: 'global',
+  open: 'global', openFolder: 'global', settings: 'global', newWindow: 'global', closeImage: 'global', closeWindow: 'global',
   save: 'export', saveAs: 'export', paste: 'export',
 };
 export interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }
 
 /**
- * The action a ⌘/Ctrl chord stands for, or null. ⌘W is left to the native menu on macOS. Callers still apply the usual gates
+ * The action a ⌘/Ctrl chord stands for, or null. ⌘W (close image) and ⇧⌘W (close window) are left to the native menu on macOS. Callers still apply the usual gates
  * (text fields, dialogs, `keyAllowed(SESSION_KEY_CATEGORY[action], gate)`).
  */
 export function sessionKeyAction(e: KeyLike, mac: boolean): SessionKeyAction | null {
@@ -59,7 +59,7 @@ export function sessionKeyAction(e: KeyLike, mac: boolean): SessionKeyAction | n
     case 'v': return e.shiftKey ? null : 'paste';
     case ',': return e.shiftKey ? null : 'settings';
     case 'n': return e.shiftKey ? null : 'newWindow';
-    case 'w': return e.shiftKey || mac ? null : 'closeWindow';
+    case 'w': return mac ? null : e.shiftKey ? 'closeWindow' : 'closeImage';
     default: return null;
   }
 }

@@ -1,4 +1,5 @@
 import type { CaptureMode, CaptureShortcuts } from '../lib/types';
+import { t } from '../i18n';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import type { ImageCommand } from '../edit/useImageEdits';
 import { displayShortcut } from '../lib/shortcuts';
@@ -44,10 +45,10 @@ const ADV_KEY = 'vw.advancedBar';
 function loadAdvanced(): boolean { try { return localStorage.getItem(ADV_KEY) === '1'; } catch { return false; } }
 
 function CommandButton({ item, label, onRun }: { item: ImageCmdItem; label: boolean; onRun(): void }) {
-  const text = SHORT[item.id] ?? item.label.replace('…', '');
-  const tip = item.reason ?? `${item.label}${item.shortcut ? ` (${displayShortcut(item.shortcut, true)})` : ''}`;
+  const text = t(SHORT[item.id] ?? item.label.replace('…', ''));
+  const tip = item.reason ? t(item.reason) : `${t(item.label)}${item.shortcut ? ` (${displayShortcut(item.shortcut, true)})` : ''}`;
   return (
-    <button type="button" className="cmd-btn" disabled={!!item.reason} title={tip} aria-label={item.label} onClick={onRun}>
+    <button type="button" className="cmd-btn" disabled={!!item.reason} title={tip} aria-label={t(item.label)} onClick={onRun}>
       <ImageCommandIcon id={item.id} />{label && <span>{text}</span>}
     </button>
   );
@@ -56,16 +57,16 @@ function CommandButton({ item, label, onRun }: { item: ImageCmdItem; label: bool
 function UpscaleButton({ items, label, onRun }: { items: ImageCmdItem[]; label: boolean; onRun(id: ImageCommand): void }) {
   const pop = usePopover();
   const all = items.every((i) => i.reason);
-  const tip = all ? items[0].reason! : 'Upscale';
+  const tip = all ? t(items[0].reason!) : t('Upscale');
   return (
     <div className="top-wrap" ref={pop.root}>
-      <button type="button" data-trigger className="cmd-btn" disabled={all} title={tip} aria-label="Upscale" aria-haspopup="menu" aria-expanded={pop.open} onClick={() => pop.setOpen(!pop.open)}>
-        <ImageCommandIcon id="upscale2" />{label && <span>Upscale</span>}<ChevronIcon />
+      <button type="button" data-trigger className="cmd-btn" disabled={all} title={tip} aria-label={t('Upscale')} aria-haspopup="menu" aria-expanded={pop.open} onClick={() => pop.setOpen(!pop.open)}>
+        <ImageCommandIcon id="upscale2" />{label && <span>{t('Upscale')}</span>}<ChevronIcon />
       </button>
       {pop.open && (
-        <PopList label="Upscale" align="start">
+        <PopList label={t('Upscale')} align="start">
           {items.map((i) => (
-            <button key={i.id} type="button" data-item role="menuitem" className="pop-item" disabled={!!i.reason} title={i.reason ?? undefined} onClick={() => { pop.close(); onRun(i.id); }}>{i.label}</button>
+            <button key={i.id} type="button" data-item role="menuitem" className="pop-item" disabled={!!i.reason} title={i.reason ?? undefined} onClick={() => { pop.close(); onRun(i.id); }}>{t(i.label)}</button>
           ))}
         </PopList>
       )}
@@ -81,18 +82,18 @@ function CaptureSplit({ modes, shortcuts, mac, compact, busy, onCapture }: { mod
   const pop = usePopover();
   const primary: CaptureMode = modes.includes('region') ? 'region' : modes[0];
   const hint = (m: CaptureMode) => { const s = acceleratorToCommandShortcut(shortcuts?.[m]); return s ? displayShortcut(s, mac) : ''; };
-  const tip = `Capture ${primary}${hint(primary) ? ` (${hint(primary)})` : ''}`;
+  const tip = `${t(primary === 'region' ? 'Capture region' : primary === 'window' ? 'Capture window' : 'Capture screen')}${hint(primary) ? ` (${hint(primary)})` : ''}`;
   return (
     <div className="top-wrap" ref={pop.root}>
       <div className="split capture-split">
-        <button type="button" className="split-main" disabled={busy} onClick={() => onCapture(primary)} title={tip} aria-label={`Capture ${primary}`}><CaptureIcon />{!compact && <span>Capture</span>}</button>
-        <button type="button" data-trigger className="split-arrow" disabled={busy} aria-label="More capture options" aria-haspopup="menu" aria-expanded={pop.open} onClick={() => pop.setOpen(!pop.open)}><ChevronIcon /></button>
+        <button type="button" className="split-main" disabled={busy} onClick={() => onCapture(primary)} title={tip} aria-label={`Capture ${primary}`}><CaptureIcon />{!compact && <span>{t('Capture')}</span>}</button>
+        <button type="button" data-trigger className="split-arrow" disabled={busy} aria-label={t('More capture options')} aria-haspopup="menu" aria-expanded={pop.open} onClick={() => pop.setOpen(!pop.open)}><ChevronIcon /></button>
       </div>
       {pop.open && (
-        <PopList label="Capture" align="start">
+        <PopList label={t('Capture')} align="start">
           {CAPTURE_ITEMS.filter((i) => modes.includes(i.mode)).map((i) => (
             <button key={i.mode} type="button" data-item role="menuitem" className="pop-item" onClick={() => { pop.close(); onCapture(i.mode); }}>
-              <i.icon />{i.label}{hint(i.mode) && <kbd>{hint(i.mode)}</kbd>}
+              <i.icon />{t(i.label)}{hint(i.mode) && <kbd>{hint(i.mode)}</kbd>}
             </button>
           ))}
         </PopList>
@@ -109,13 +110,13 @@ function AppMenu({ mac, onSettings, onNewWindow, onPaste }: { mac: boolean; onSe
   );
   return (
     <div className="top-wrap" ref={pop.root}>
-      <button type="button" data-trigger className="icon-btn" aria-label="Menu" title="Menu" aria-haspopup="menu" aria-expanded={pop.open} onClick={() => pop.setOpen(!pop.open)}><MoreIcon /></button>
+      <button type="button" data-trigger className="icon-btn" aria-label={t('Menu')} title={t('Menu')} aria-haspopup="menu" aria-expanded={pop.open} onClick={() => pop.setOpen(!pop.open)}><MoreIcon /></button>
       {pop.open && (
-        <PopList label="Menu" align="end">
-          {item('New window', <NewWindowIcon />, '⌘N', onNewWindow)}
-          {item('New from clipboard', <PasteIcon />, '⌘V', onPaste)}
+        <PopList label={t('Menu')} align="end">
+          {item(t('New window'), <NewWindowIcon />, '⌘N', onNewWindow)}
+          {item(t('New from clipboard'), <PasteIcon />, '⌘V', onPaste)}
           {onSettings && <hr className="menu-sep" />}
-          {item('Settings…', <SettingsIcon />, '⌘,', onSettings)}
+          {item(t('Settings…'), <SettingsIcon />, '⌘,', onSettings)}
         </PopList>
       )}
     </div>
@@ -144,16 +145,16 @@ export function TopBar(p: Props) {
 
   return (
     <>
-      <header ref={bar} className={`topbar${p.trafficInset ? ' traffic-inset' : ''}`} role="toolbar" aria-label="Main toolbar" data-tauri-drag-region>
+      <header ref={bar} className={`topbar${p.trafficInset ? ' traffic-inset' : ''}`} role="toolbar" aria-label={t('Main toolbar')} data-tauri-drag-region>
         <div className="top-left" ref={name.root} data-tauri-drag-region>
-          <button type="button" data-trigger className="doc-name" disabled={!has} aria-haspopup="menu" aria-expanded={name.open} onClick={() => name.setOpen(!name.open)} title="Document menu">
-            <DocIcon /><span className="doc-title">{p.docName ?? 'No image'}</span>{p.dirty && has && <span className="dirty-dot" role="img" aria-label="Unsaved changes" title="Unsaved changes" />}{has && <ChevronIcon />}
+          <button type="button" data-trigger className="doc-name" disabled={!has} aria-haspopup="menu" aria-expanded={name.open} onClick={() => name.setOpen(!name.open)} title={t('Document menu')}>
+            <DocIcon /><span className="doc-title">{p.docName ?? 'No image'}</span>{p.dirty && has && <span className="dirty-dot" role="img" aria-label={t('Unsaved changes')} title={t('Unsaved changes')} />}{has && <ChevronIcon />}
           </button>
           {name.open && (
-            <PopList label="Document">
-              <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { name.close(); if (p.docPath) void navigator.clipboard?.writeText(p.docPath).catch(() => {}); }}>Copy file path</button>
-              {p.onSave && <button type="button" data-item role="menuitem" className="pop-item" disabled={p.covered} onClick={() => { name.close(); p.onSave?.(); }}>Save<kbd>{displayShortcut('⌘S', p.mac)}</kbd></button>}
-              <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { name.close(); p.onClose(); }}>Close image</button>
+            <PopList label={t('Document')}>
+              <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { name.close(); if (p.docPath) void navigator.clipboard?.writeText(p.docPath).catch(() => {}); }}>{t('Copy file path')}</button>
+              {p.onSave && <button type="button" data-item role="menuitem" className="pop-item" disabled={p.covered} onClick={() => { name.close(); p.onSave?.(); }}>{t('Save')}<kbd>{displayShortcut('⌘S', p.mac)}</kbd></button>}
+              <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { name.close(); p.onClose(); }}>{t('Close image')}</button>
             </PopList>
           )}
         </div>
@@ -162,37 +163,37 @@ export function TopBar(p: Props) {
           {captureModes.length > 0 && p.onCapture && <CaptureSplit modes={captureModes} shortcuts={p.captureShortcuts} mac={p.mac} compact={!labels} busy={!!p.capturing} onCapture={p.onCapture} />}
           <div className="top-wrap" ref={open.root}>
             <div className="split">
-              <button type="button" className="split-main" onClick={p.onOpenImage} title={`Open image (${displayShortcut('⌘O', p.mac)})`}><OpenIcon />{labels && <span>Open</span>}</button>
-              <button type="button" data-trigger className="split-arrow" aria-label="More open options" aria-haspopup="menu" aria-expanded={open.open} onClick={() => open.setOpen(!open.open)}><ChevronIcon /></button>
+              <button type="button" className="split-main" onClick={p.onOpenImage} title={`Open image (${displayShortcut('⌘O', p.mac)})`}><OpenIcon />{labels && <span>{t('Open')}</span>}</button>
+              <button type="button" data-trigger className="split-arrow" aria-label={t('More open options')} aria-haspopup="menu" aria-expanded={open.open} onClick={() => open.setOpen(!open.open)}><ChevronIcon /></button>
             </div>
             {open.open && (
-              <PopList label="Open" align="start">
-                <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { open.close(); p.onOpenImage(); }}>Open image…<kbd>{displayShortcut('⌘O', p.mac)}</kbd></button>
-                <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { open.close(); p.onOpenFolder(); }}>Open folder…<kbd>{displayShortcut('⇧⌘O', p.mac)}</kbd></button>
+              <PopList label={t('Open')} align="start">
+                <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { open.close(); p.onOpenImage(); }}>{t('Open image…')}<kbd>{displayShortcut('⌘O', p.mac)}</kbd></button>
+                <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { open.close(); p.onOpenFolder(); }}>{t('Open folder…')}<kbd>{displayShortcut('⇧⌘O', p.mac)}</kbd></button>
               </PopList>
             )}
           </div>
         </div>
 
         <div className="top-right" data-tauri-drag-region>
-          {p.mock && <span className="badge" title="No Tauri backend detected: synthetic image and folder">MOCK</span>}
+          {p.mock && <span className="badge" title={t('No Tauri backend detected: synthetic image and folder')}>{t('MOCK')}</span>}
           <button type="button" className={`adv-toggle${advanced ? ' on' : ''}`} role="switch" aria-checked={advanced} onClick={toggleAdvanced}
-            title={advanced ? 'Hide advanced image tools' : 'Show advanced image tools'} aria-label="Advanced image tools">
-            <SparkleIcon />{labels && <span>Advanced</span>}<span className="adv-knob" aria-hidden="true" />
+            title={advanced ? 'Hide advanced image tools' : 'Show advanced image tools'} aria-label={t('Advanced image tools')}>
+            <SparkleIcon />{labels && <span>{t('Advanced')}</span>}<span className="adv-knob" aria-hidden="true" />
           </button>
           <span className="top-sep" aria-hidden="true" />
-          <button type="button" className="icon-btn" onClick={p.onCopy} disabled={!has || p.busy || p.covered} aria-label="Copy flattened image" title={`Copy (${displayShortcut('⌘C', p.mac)})`}><CopyIcon /></button>
-          <button type="button" className="icon-btn" onClick={p.onExport} disabled={!has || p.busy || p.covered} aria-label="Save As or export" title={`Save As / Export… (${displayShortcut('⇧⌘S', p.mac)})`}><ExportIcon /></button>
-          <button type="button" className="icon-btn" onClick={p.onClear} disabled={!has || !p.canClear || p.covered} aria-label="Clear annotations" title="Clear annotations (undoable)"><TrashIcon /></button>
+          <button type="button" className="icon-btn" onClick={p.onCopy} disabled={!has || p.busy || p.covered} aria-label={t('Copy flattened image')} title={`Copy (${displayShortcut('⌘C', p.mac)})`}><CopyIcon /></button>
+          <button type="button" className="icon-btn" onClick={p.onExport} disabled={!has || p.busy || p.covered} aria-label={t('Save As or export')} title={`Save As / Export… (${displayShortcut('⇧⌘S', p.mac)})`}><ExportIcon /></button>
+          <button type="button" className="icon-btn" onClick={p.onClear} disabled={!has || !p.canClear || p.covered} aria-label={t('Clear annotations')} title={t('Clear annotations (undoable)')}><TrashIcon /></button>
           <span className="top-sep" aria-hidden="true" />
-          {p.onToggleInspector && <button type="button" className="icon-btn" aria-pressed={!!p.inspectorOpen} onClick={p.onToggleInspector} aria-label="Toggle inspector" title={`Inspector (${displayShortcut('⌘I', p.mac)})`}><InfoIcon /></button>}
-          <button type="button" className="icon-btn" aria-pressed={p.stickersOpen} onClick={p.onToggleStickers} aria-label="Toggle stickers panel" title="Stickers panel (E)"><StickerIcon /></button>
+          {p.onToggleInspector && <button type="button" className="icon-btn" aria-pressed={!!p.inspectorOpen} onClick={p.onToggleInspector} aria-label={t('Toggle inspector')} title={`Inspector (${displayShortcut('⌘I', p.mac)})`}><InfoIcon /></button>}
+          <button type="button" className="icon-btn" aria-pressed={p.stickersOpen} onClick={p.onToggleStickers} aria-label={t('Toggle stickers panel')} title={t('Stickers panel (E)')}><StickerIcon /></button>
           <AppMenu mac={p.mac} onSettings={p.onSettings} onNewWindow={p.onNewWindow} onPaste={p.onPaste} />
         </div>
       </header>
 
       {advanced && (
-        <div className="advbar" role="toolbar" aria-label="Advanced image tools">
+        <div className="advbar" role="toolbar" aria-label={t('Advanced image tools')}>
           {upscale.length > 0 && <UpscaleButton items={upscale} label onRun={run} />}
           {advItems.filter((c) => c.id !== 'upscale2' && c.id !== 'upscale4').map((item, k, arr) => (
             <span key={item.id} className="adv-item">

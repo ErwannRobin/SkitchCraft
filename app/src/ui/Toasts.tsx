@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { t as tr } from '../i18n';
 
 export interface ToastAction { label: string; run(): void }
 export interface Toast { id: number; kind: 'info' | 'error'; text: string; detail?: string; action?: ToastAction }
@@ -19,8 +20,8 @@ function Item({ t, onDismiss }: { t: Toast; onDismiss(id: number): void }) {
   useEffect(() => { const h = setTimeout(() => onDismiss(t.id), t.kind === 'error' ? 9000 : t.action ? 8000 : 4500); return () => clearTimeout(h); }, [t, onDismiss]);
   return (
     <div className={`toast ${t.kind}`} role={t.kind === 'error' ? 'alert' : 'status'}>
-      <div className="toast-body"><strong>{t.text}</strong>{t.detail && <small>{t.detail}</small>}</div>
-      {t.action && <button type="button" className="toast-action" onClick={() => { t.action?.run(); onDismiss(t.id); }}>{t.action.label}</button>}
+      <div className="toast-body"><strong>{tr(t.text)}</strong>{t.detail && <small>{tr(t.detail)}</small>}</div>
+      {t.action && <button type="button" className="toast-action" onClick={() => { t.action?.run(); onDismiss(t.id); }}>{tr(t.action.label)}</button>}
       <button type="button" className="toast-x" onClick={() => onDismiss(t.id)} aria-label="Dismiss notification">×</button>
     </div>
   );

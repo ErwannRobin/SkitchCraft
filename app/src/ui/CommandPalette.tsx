@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { t } from '../i18n';
 import { displayShortcut } from '../lib/shortcuts';
 import { rankCommands, type Command } from './commands';
 import { SearchIcon } from './icons';
@@ -29,20 +30,20 @@ export function CommandPalette({ commands, mac, onClose }: { commands: Command[]
 
   return (
     <div className="overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={root} className="palette-box" role="dialog" aria-modal="true" aria-label="Command palette">
+      <div ref={root} className="palette-box" role="dialog" aria-modal="true" aria-label={t('Command palette')}>
         <label className="palette-search">
           <SearchIcon />
-          <input ref={input} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Type a command or file name…" aria-label="Search commands"
+          <input ref={input} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('Type a command or file name…')} aria-label={t('Search commands')}
             role="combobox" aria-expanded="true" aria-controls="palette-list" aria-activedescendant={results[index] ? `cmd-${index}` : undefined} spellCheck={false} autoComplete="off" />
         </label>
-        <ul id="palette-list" ref={list} className="palette-list" role="listbox" aria-label="Commands">
-          {results.length === 0 && <li className="palette-empty">No matching commands</li>}
+        <ul id="palette-list" ref={list} className="palette-list" role="listbox" aria-label={t('Commands')}>
+          {results.length === 0 && <li className="palette-empty">{t('No matching commands')}</li>}
           {results.map((c, i) => (
             <li key={c.id} id={`cmd-${i}`} role="option" aria-selected={i === index} aria-disabled={!!c.disabled} className={`palette-item${c.disabled ? ' disabled' : ''}`}
               title={c.disabled ?? undefined} onPointerMove={() => setIndex(i)} onClick={() => run(c)}>
-              <span className="palette-group">{c.group}</span>
-              <span className="palette-title">{c.title}</span>
-              {c.disabled ? <span className="palette-why">{c.disabled}</span> : c.shortcut ? <kbd>{displayShortcut(c.shortcut, mac)}</kbd> : null}
+              <span className="palette-group">{t(c.group)}</span>
+              <span className="palette-title">{t(c.title)}</span>
+              {c.disabled ? <span className="palette-why">{t(c.disabled)}</span> : c.shortcut ? <kbd>{displayShortcut(c.shortcut, mac)}</kbd> : null}
             </li>
           ))}
         </ul>

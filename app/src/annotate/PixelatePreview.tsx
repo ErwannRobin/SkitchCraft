@@ -53,7 +53,6 @@ export const PixelatePreview = memo(function PixelatePreview({ id, bounds, doc, 
   const block = blockSizeFor(bounds.width, bounds.height);
   const key = doc ? `${doc.docId}:${r.x},${r.y},${r.width},${r.height}:${block}` : '';
   const [pv, setPv] = useState<Preview | null>(() => cache.get(key) ?? null);
-  const [hover, setHover] = useState(false);
   const latest = useRef({ doc, r, block, key });
   latest.current = { doc, r, block, key };
   const lastRun = useRef(0);
@@ -90,9 +89,8 @@ export const PixelatePreview = memo(function PixelatePreview({ id, bounds, doc, 
   }, [key, live]);
   useEffect(() => () => { window.clearTimeout(timer.current); timer.current = 0; abort.current?.abort(); }, []);
 
-  const fs = 14 / scale;
   return (
-    <g onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
+    <g>
       <clipPath id={`cp-${id}`}>{round
         ? <ellipse cx={bounds.x + bounds.width / 2} cy={bounds.y + bounds.height / 2} rx={Math.abs(bounds.width) / 2} ry={Math.abs(bounds.height) / 2} />
         : <rect x={r.x} y={r.y} width={r.width} height={r.height} />}</clipPath>
@@ -102,10 +100,6 @@ export const PixelatePreview = memo(function PixelatePreview({ id, bounds, doc, 
       {pv
         && <image href={pv.url} x={r.x} y={r.y} width={pv.w} height={pv.h} preserveAspectRatio="none" clipPath={`url(#cp-${id})`} style={{ imageRendering: 'pixelated' }} />}
       <rect x={r.x} y={r.y} width={r.width} height={r.height} fill="none" pointerEvents="all" />
-      {hover && r.height > fs * 1.4 && r.width > fs * 3.5 && (
-        <text x={r.x + r.width / 2} y={r.y + r.height / 2 + fs * 0.35} fontSize={fs} textAnchor="middle" fill="#fff" stroke="#000" strokeWidth={fs * 0.14}
-          paintOrder="stroke" fontWeight="bold" fontFamily="sans-serif" pointerEvents="none">obscure</text>
-      )}
     </g>
   );
 });

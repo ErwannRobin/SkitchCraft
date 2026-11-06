@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { t } from '../i18n';
 import { STAMPS, type AnnotatorApi, type PlaceItem, type StampId } from '../annotate/toolState';
 import type { Color } from '../lib/types';
 import { GlyphIcon } from './icons';
@@ -86,7 +87,7 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
     const info = emojiInfo(id); const src = emojiImage(id);
     if (!info || !src) return null;
     return (
-      <button key={id} type="button" className="sticker" aria-label={info.name} title={info.name} disabled={!hasDoc}
+      <button key={id} type="button" className="sticker" aria-label={t(info.name)} title={t(info.name)} disabled={!hasDoc}
         {...handlers({ type: 'emoji', glyph: id }, info.name, src)}>
         {native ? <span className="emoji-char" aria-hidden="true">{info.char}</span> : <img src={src} alt="" draggable={false} />}
       </button>
@@ -94,50 +95,50 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
   };
 
   return (
-    <aside className="panel stickers" aria-label="Stickers">
+    <aside className="panel stickers" aria-label={t('Stickers')}>
       <label className="search">
         <SearchIcon />
-        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search emoji" aria-label="Search emoji" spellCheck={false}
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('Search emoji')} aria-label={t('Search emoji')} spellCheck={false}
           onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery(''); } }} />
       </label>
       {!query.trim() && recent.length > 0 && (
-        <section aria-label="Recent">
-          <h3>Recent</h3>
+        <section aria-label={t('Recent')}>
+          <h3>{t('Recent')}</h3>
           <div className="sticker-grid recent">{recent.map(emojiItem)}</div>
         </section>
       )}
       {!query.trim() && (
-        <div className="cat-tabs" role="tablist" aria-label="Categories">
+        <div className="cat-tabs" role="tablist" aria-label={t('Categories')}>
           {EMOJI_CATEGORIES.map((c) => (
-            <button key={c.id} type="button" role="tab" aria-selected={category === c.id} className="cat-tab" onClick={() => setCategory(c.id)}>{c.label}</button>
+            <button key={c.id} type="button" role="tab" aria-selected={category === c.id} className="cat-tab" onClick={() => setCategory(c.id)}>{t(c.label)}</button>
           ))}
         </div>
       )}
       <div className="sticker-scroll">
         {shown.length ? <div className="sticker-grid">{shown.map((e) => emojiItem(e.id))}</div> : <p className="muted-note">No emoji match “{query}”.</p>}
       </div>
-      <section className="stamps" aria-label="Stamps">
-        <h3>Stamps</h3>
+      <section className="stamps" aria-label={t('Stamps')}>
+        <h3>{t('Stamps')}</h3>
         <div className="stamp-row">
           {STAMP_IDS.map((id) => {
             const st = STAMPS[id];
             return (
-              <button key={id} type="button" className="stamp-btn" disabled={!hasDoc} title={`${st.label} stamp (double-click it on the image to change its text)`}
-                style={{ '--stamp': css(st.color) } as CSSProperties} {...handlers({ type: 'stamp', stamp: id }, st.label, null)}>
-                <span className="stamp-disc" aria-hidden="true"><GlyphIcon g={STAMP_GLYPH[st.symbol]} size={12} /></span>{st.label}
+              <button key={id} type="button" className="stamp-btn" disabled={!hasDoc} title={t('{name} stamp (double-click it on the image to change its text)', { name: t(st.label) })}
+                style={{ '--stamp': css(st.color) } as CSSProperties} {...handlers({ type: 'stamp', stamp: id }, t(st.label), null)}>
+                <span className="stamp-disc" aria-hidden="true"><GlyphIcon g={STAMP_GLYPH[st.symbol]} size={12} /></span>{t(st.label)}
               </button>
             );
           })}
         </div>
-        <button type="button" className="step-tool" disabled={!hasDoc} title="Step numbers: click the image to place 1, 2, 3… (Esc stops)"
+        <button type="button" className="step-tool" disabled={!hasDoc} title={t('Step numbers: click the image to place 1, 2, 3… (Esc stops)')}
           {...handlers({ type: 'marker' }, 'Step numbers', null)}>
           <span className="step-num" aria-hidden="true">1</span><span className="step-num" aria-hidden="true">2</span><span className="step-num" aria-hidden="true">3</span>
-          <span>Step numbers</span>
+          <span>{t('Step numbers')}</span>
         </button>
       </section>
       {drag?.started && (
         <div className="drag-ghost" style={{ left: drag.x, top: drag.y }} aria-hidden="true">
-          {drag.src ? <img src={drag.src} alt="" /> : <span>{drag.label}</span>}
+          {drag.src ? <img src={drag.src} alt="" /> : <span>{t(drag.label)}</span>}
         </div>
       )}
     </aside>

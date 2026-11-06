@@ -1,6 +1,7 @@
 // Options bar above the image (Skitch-style): crop settings while the crop tool is picked, else the settings of the
 // selected elements (colour, fill or background, width, border, a stamp's text, an obscured area's shape).
 import { useEffect, useRef, useState } from 'react';
+import { t } from '../i18n';
 import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, type AnnotatorApi, type SizeId } from '../annotate/toolState';
 import type { Annotation, Color } from '../lib/types';
 import { GlyphIcon, TrashIcon } from './icons';
@@ -23,9 +24,9 @@ const TEXT_BACKGROUNDS: { name: string; color: Color | null }[] = [
 function Swatches({ label, choices, value, onPick }: { label: string; choices: { name: string; color: Color | null }[]; value: Color | null | undefined; onPick(c: Color | null): void }) {
   return (
     <div className="ctx-group" role="radiogroup" aria-label={label}>
-      <span className="ctx-cap">{label}</span>
+      <span className="ctx-cap">{t(label)}</span>
       {choices.map((c) => (
-        <button key={c.name} type="button" role="radio" aria-checked={c.color ? same(c.color, value) : !value} className="ctx-sw" title={`${label}: ${c.name}`} aria-label={c.name}
+        <button key={c.name} type="button" role="radio" aria-checked={c.color ? same(c.color, value) : !value} className="ctx-sw" title={`${t(label)}: ${t(c.name)}`} aria-label={t(c.name)}
           onClick={() => onPick(c.color)}>
           <span className={`swatch${!c.color || c.color.a === 0 ? ' swatch-none' : ''}`} style={c.color && c.color.a > 0 ? { background: rgb(c.color) } : undefined} />
         </button>
@@ -44,25 +45,25 @@ function CropBar({ annot }: { annot: AnnotatorApi }) {
   const commit = (nw: string, nh: string) => { const a = Number(nw), b = Number(nh); if (a >= 1 && b >= 1) annot.setCropSize(a, b); };
   const done = (apply: boolean) => { if (apply) annot.applyCrop(); else annot.cancelCrop(); annot.setTool('select'); };
   return (
-    <div className="ctxbar" role="toolbar" aria-label="Crop options">
-      <span className="ctx-title"><GlyphIcon g={GLYPH.crop} size={18} />Crop</span>
-      <div className="ctx-group" role="radiogroup" aria-label="Aspect ratio">
+    <div className="ctxbar" role="toolbar" aria-label={t('Crop options')}>
+      <span className="ctx-title"><GlyphIcon g={GLYPH.crop} size={18} />{t('Crop')}</span>
+      <div className="ctx-group" role="radiogroup" aria-label={t('Aspect ratio')}>
         {CROP_RATIOS.map((r) => (
-          <button key={r.id} type="button" role="radio" aria-checked={ratio.id === r.id} className="ctx-chip" onClick={() => annot.setCropRatio({ id: r.id, portrait: ratio.portrait })}>{r.label}</button>
+          <button key={r.id} type="button" role="radio" aria-checked={ratio.id === r.id} className="ctx-chip" onClick={() => annot.setCropRatio({ id: r.id, portrait: ratio.portrait })}>{t(r.label)}</button>
         ))}
       </div>
       <button type="button" role="switch" aria-checked={portraitOk && ratio.portrait} disabled={!portraitOk} className={`ctx-switch${portraitOk && ratio.portrait ? ' on' : ''}`}
-        title="Portrait" onClick={() => annot.setCropRatio({ ...ratio, portrait: !ratio.portrait })}><span className="adv-knob" aria-hidden="true" />Portrait</button>
+        title={t('Portrait')} onClick={() => annot.setCropRatio({ ...ratio, portrait: !ratio.portrait })}><span className="adv-knob" aria-hidden="true" />{t('Portrait')}</button>
       <div className="ctx-group">
-        <input className="ctx-num" inputMode="numeric" aria-label="Crop width" value={w} onChange={(e) => { setW(e.target.value); commit(e.target.value, h); }}
+        <input className="ctx-num" inputMode="numeric" aria-label={t('Crop width')} value={w} onChange={(e) => { setW(e.target.value); commit(e.target.value, h); }}
           onKeyDown={(e) => { if (e.key === 'Enter') done(true); }} />
         <span className="ctx-cap">×</span>
-        <input className="ctx-num" inputMode="numeric" aria-label="Crop height" value={h} onChange={(e) => { setH(e.target.value); commit(w, e.target.value); }}
+        <input className="ctx-num" inputMode="numeric" aria-label={t('Crop height')} value={h} onChange={(e) => { setH(e.target.value); commit(w, e.target.value); }}
           onKeyDown={(e) => { if (e.key === 'Enter') done(true); }} />
       </div>
       <div className="ctx-group">
-        <button type="button" className="ctx-btn" onClick={() => done(false)}>✕ Cancel</button>
-        <button type="button" className="ctx-btn primary" onClick={() => done(true)}>✓ Apply</button>
+        <button type="button" className="ctx-btn" onClick={() => done(false)}>{t('✕ Cancel')}</button>
+        <button type="button" className="ctx-btn primary" onClick={() => done(true)}>{t('✓ Apply')}</button>
       </div>
     </div>
   );
@@ -83,8 +84,8 @@ function StampLabel({ annot, stamp }: { annot: AnnotatorApi; stamp: Extract<Anno
   };
   return (
     <label className="ctx-group">
-      <span className="ctx-cap">Text</span>
-      <input ref={ref} className="ctx-text" value={v} placeholder="No text" maxLength={40} onChange={(e) => setV(e.target.value)} onBlur={commit}
+      <span className="ctx-cap">{t('Text')}</span>
+      <input ref={ref} className="ctx-text" value={v} placeholder={t('No text')} maxLength={40} onChange={(e) => setV(e.target.value)} onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') { commit(); ref.current?.blur(); } else if (e.key === 'Escape') { setV(stamp.label ?? ''); ref.current?.blur(); } e.stopPropagation(); }} />
     </label>
   );
@@ -93,7 +94,7 @@ function StampLabel({ annot, stamp }: { annot: AnnotatorApi; stamp: Extract<Anno
 function ItemBar({ annot, items }: { annot: AnnotatorApi; items: Annotation[] }) {
   const kinds = new Set(items.map((a) => a.kind));
   const st = { ...annot.style, ...(annot.selectionStyle ?? {}) };
-  const title = items.length === 1 ? KIND_LABEL[items[0].kind] : `${items.length} items`;
+  const title = items.length === 1 ? t(KIND_LABEL[items[0].kind]) : t('{n} items', { n: items.length });
   const shapes = items.some((a) => a.kind === 'rect' || a.kind === 'ellipse');
   const text = items.find((a): a is Extract<Annotation, { kind: 'text' }> => a.kind === 'text');
   const stamp = items.length === 1 && items[0].kind === 'stamp' ? items[0] : null;
@@ -102,28 +103,28 @@ function ItemBar({ annot, items }: { annot: AnnotatorApi; items: Annotation[] })
     <div className="ctxbar" role="toolbar" aria-label={`${title} options`}>
       <span className="ctx-title">{title}</span>
       {stamp && <StampLabel annot={annot} stamp={stamp} />}
-      {[...kinds].some((k) => !NO_COLOUR.has(k)) && <Swatches label="Colour" choices={PALETTE} value={st.color} onPick={(c) => c && annot.setStyle({ color: c })} />}
+      {[...kinds].some((k) => !NO_COLOUR.has(k)) && <Swatches label={t('Colour')} choices={PALETTE} value={st.color} onPick={(c) => c && annot.setStyle({ color: c })} />}
       {shapes && (
-        <div className="ctx-group" role="radiogroup" aria-label="Fill">
-          <span className="ctx-cap">Fill</span>
+        <div className="ctx-group" role="radiogroup" aria-label={t('Fill')}>
+          <span className="ctx-cap">{t('Fill')}</span>
           {(['outline', 'filled'] as const).map((f) => (
             <button key={f} type="button" role="radio" aria-checked={(f === 'filled') === !!st.shapeFill} className="ctx-icon" title={f === 'filled' ? 'Filled' : 'Outline'} aria-label={f === 'filled' ? 'Filled' : 'Outline'}
               onClick={() => annot.setStyle({ shapeFill: f === 'filled' })}><GlyphIcon g={FILL_GLYPH[f]} size={18} /></button>
           ))}
         </div>
       )}
-      {text && <Swatches label="Background" choices={TEXT_BACKGROUNDS} value={text.background}
+      {text && <Swatches label={t('Background')} choices={TEXT_BACKGROUNDS} value={text.background}
         onPick={(c) => annot.updateSelected((a) => (a.kind === 'text' ? { ...a, background: c } : a))} />}
       {[...kinds].some((k) => !NO_SIZE.has(k)) && (
-        <div className="ctx-group" role="radiogroup" aria-label="Width">
-          <span className="ctx-cap">Width</span>
-          {SIZES.map((s) => <button key={s.id} type="button" role="radio" aria-checked={st.size === s.id} className="ctx-chip" onClick={() => annot.setStyle({ size: s.id })}>{s.label}</button>)}
+        <div className="ctx-group" role="radiogroup" aria-label={t('Width')}>
+          <span className="ctx-cap">{t('Width')}</span>
+          {SIZES.map((s) => <button key={s.id} type="button" role="radio" aria-checked={st.size === s.id} className="ctx-chip" onClick={() => annot.setStyle({ size: s.id })}>{t(s.label)}</button>)}
         </div>
       )}
-      {[...kinds].some((k) => !NO_BORDER.has(k)) && <Swatches label="Border" choices={OUTLINE_CHOICES.slice(0, 3)} value={st.outline} onPick={(c) => c && annot.setStyle({ outline: c })} />}
+      {[...kinds].some((k) => !NO_BORDER.has(k)) && <Swatches label={t('Border')} choices={OUTLINE_CHOICES.slice(0, 3)} value={st.outline} onPick={(c) => c && annot.setStyle({ outline: c })} />}
       {redaction && (
-        <div className="ctx-group" role="radiogroup" aria-label="Shape">
-          <span className="ctx-cap">Shape</span>
+        <div className="ctx-group" role="radiogroup" aria-label={t('Shape')}>
+          <span className="ctx-cap">{t('Shape')}</span>
           {(['rect', 'ellipse'] as const).map((sh) => (
             <button key={sh} type="button" role="radio" aria-checked={(redaction.shape ?? 'rect') === sh} className="ctx-icon" title={sh === 'rect' ? 'Rectangle' : 'Round'} aria-label={sh === 'rect' ? 'Rectangle' : 'Round'}
               onClick={() => annot.updateSelected((a) => (a.kind === 'redaction' && a.method === 'pixelate' ? { ...a, shape: sh } : a))}>
@@ -132,7 +133,7 @@ function ItemBar({ annot, items }: { annot: AnnotatorApi; items: Annotation[] })
           ))}
         </div>
       )}
-      <button type="button" className="ctx-icon danger" title="Delete (⌫)" aria-label="Delete" onClick={() => annot.deleteSelected()}><TrashIcon /></button>
+      <button type="button" className="ctx-icon danger" title={t('Delete (⌫)')} aria-label={t('Delete')} onClick={() => annot.deleteSelected()}><TrashIcon /></button>
     </div>
   );
 }
