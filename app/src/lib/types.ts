@@ -34,7 +34,7 @@ export type Point = { x: number; y: number };
 export type Rect = { x: number; y: number; width: number; height: number };
 export type Color = { r: number; g: number; b: number; a: number };
 export type Stroke = { color: Color; width: number };
-export type StampSymbol = 'check' | 'cross' | 'heart' | 'star' | 'question' | 'exclamation';
+export type StampSymbol = 'check' | 'cross' | 'heart' | 'star' | 'question' | 'exclamation' | 'info' | 'flag' | 'lock' | 'pause';
 
 /**
  * Annotation model v3 (contract: docs/phase0/prototype-architecture.md, "vw-annotate").
@@ -51,7 +51,7 @@ export type Annotation =
   | { kind: 'stamp'; id: string; position: Point; symbol: StampSymbol; color: Color; radius: number; label: string | null; rotation?: number; outline?: Color }
   | { kind: 'emoji'; id: string; center: Point; size: number; glyph: string; rotation?: number; outline?: Color }
   | { kind: 'highlight'; id: string; bounds: Rect; color: Color; rotation?: number }
-  | { kind: 'redaction'; id: string; bounds: Rect; method: 'solid' | 'pixelate' }
+  | { kind: 'redaction'; id: string; bounds: Rect; method: 'solid' | 'pixelate'; /** pixelate only; default rect */ shape?: 'rect' | 'ellipse' }
   | { kind: 'pen'; id: string; points: Point[]; stroke: Stroke; highlighter: boolean; outline?: Color };
 export type AnnotationKind = Annotation['kind'];
 export interface CopyReport { width: number; height: number; renderMs: number; redactionsVerified: boolean; warnings: string[] }

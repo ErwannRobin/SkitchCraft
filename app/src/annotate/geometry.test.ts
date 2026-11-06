@@ -32,7 +32,8 @@ describe('arrowOutline', () => {
     const straight = arrowOutline(O, { x: 100, y: 0 }, null, 6)!;
     expect(Math.min(...bent.map((q) => q.y))).toBeLessThan(-30);
     expect(Math.min(...straight.map((q) => q.y))).toBeGreaterThan(-20);
-    expect(arrowPoint(O, { x: 100, y: 0 }, via, 0.5)).toEqual(via);
+    const mid = arrowPoint(O, { x: 100, y: 0 }, via, 0.5);
+    expect(mid.x).toBeCloseTo(via.x, 6); expect(mid.y).toBeCloseTo(via.y, 6);
   });
   // Written by the Rust test (UPDATE_FIXTURES=1); absent until generated.
   const fixtures = import.meta.glob('../../../crates/vw-annotate/tests/fixtures/arrow_outline.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;

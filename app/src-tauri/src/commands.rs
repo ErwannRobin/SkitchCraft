@@ -688,6 +688,7 @@ mod tests {
                 height: 16.0,
             },
             method: RedactionMethod::Solid,
+            shape: Default::default(),
         }
     }
 
@@ -765,6 +766,7 @@ mod tests {
             id: "r".into(),
             bounds: rc(f64::NAN, 0.0, 1.0, 1.0),
             method: RedactionMethod::Solid,
+            shape: Default::default(),
         };
         assert_eq!(
             copy_impl(&state, id, &[bad], None).unwrap_err().code,
@@ -1000,6 +1002,7 @@ mod tests {
                 id: "r".into(),
                 bounds: rc(8.0, 8.0, 20.0, 16.0),
                 method: RedactionMethod::Solid,
+                shape: Default::default(),
             },
         ]
     }
@@ -1136,6 +1139,7 @@ mod tests {
             id: "bad".into(),
             bounds: rc(f64::NAN, 0.0, 10.0, 10.0),
             method: RedactionMethod::Solid,
+            shape: Default::default(),
         };
         let ora = dir.path().join("x.ora");
         let err = export_impl(

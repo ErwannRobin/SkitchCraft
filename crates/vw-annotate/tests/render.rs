@@ -369,6 +369,7 @@ fn solid_redaction_fractional() {
         id: "x".into(),
         bounds: r(10.4, 3.0, 5.2, 4.0),
         method: RedactionMethod::Solid,
+        shape: Default::default(),
     }];
     let rep = run(30, 30, &mut b, &a);
     assert!(rep.redactions_verified);
@@ -399,6 +400,7 @@ fn pixelate_blocks_uniform() {
         id: "x".into(),
         bounds: r(0.0, 0.0, 64.0, 64.0),
         method: RedactionMethod::Pixelate,
+        shape: Default::default(),
     }];
     run(w, h, &mut b, &a);
     // block = max(6, ceil(64 / 24)) = 6; the 10 x 10 full blocks are uniform
@@ -459,6 +461,7 @@ fn draw_order() {
             id: "x".into(),
             bounds: r(5.0, 5.0, 20.0, 20.0),
             method: RedactionMethod::Solid,
+            shape: Default::default(),
         },
         Annotation::Rect {
             corner_radius: 0.0,
@@ -560,26 +563,31 @@ fn degenerate_inputs_do_not_panic() {
             id: "9".into(),
             bounds: r(-10.0, -10.0, 1e12, 1e12),
             method: RedactionMethod::Pixelate,
+            shape: Default::default(),
         },
         Annotation::Redaction {
             id: "10".into(),
             bounds: r(nan, 1.0, 1.0, 1.0),
             method: RedactionMethod::Solid,
+            shape: Default::default(),
         },
         Annotation::Redaction {
             id: "11".into(),
             bounds: r(50.0, 50.0, 5.0, 5.0),
             method: RedactionMethod::Solid,
+            shape: Default::default(),
         },
         Annotation::Redaction {
             id: "12".into(),
             bounds: r(5.0, 5.0, 0.0, 0.0),
             method: RedactionMethod::Solid,
+            shape: Default::default(),
         },
         Annotation::Redaction {
             id: "13".into(),
             bounds: r(-5.0, -5.0, 10.0, 10.0),
             method: RedactionMethod::Solid,
+            shape: Default::default(),
         },
         Annotation::Pen {
             highlighter: false,
@@ -749,6 +757,7 @@ fn solid(b: Rect) -> [Annotation; 1] {
         id: "x".into(),
         bounds: b,
         method: RedactionMethod::Solid,
+        shape: Default::default(),
     }]
 }
 
@@ -798,6 +807,7 @@ fn pixelate_hostile_width_stays_inside_bounds() {
             id: "x".into(),
             bounds: r(10.0, 10.0, width, 10.0),
             method: RedactionMethod::Pixelate,
+            shape: Default::default(),
         }];
         run(w, h, &mut c, &a);
         for y in 0..h {
@@ -817,6 +827,7 @@ fn too_many_annotations_is_an_error() {
             id: "x".into(),
             bounds: r(0.0, 0.0, 1.0, 1.0),
             method: RedactionMethod::Solid,
+            shape: Default::default(),
         })
         .collect();
     let mut b = canvas(4, 4);

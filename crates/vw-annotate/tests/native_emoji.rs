@@ -9,7 +9,8 @@ fn solid_png(side: u32, rgba: [u8; 4]) -> Vec<u8> {
         enc.set_color(png::ColorType::Rgba);
         enc.set_depth(png::BitDepth::Eight);
         let mut w = enc.write_header().unwrap();
-        w.write_image_data(&rgba.repeat((side * side) as usize)).unwrap();
+        w.write_image_data(&rgba.repeat((side * side) as usize))
+            .unwrap();
     }
     out
 }
@@ -21,7 +22,12 @@ fn emoji(glyph: &str) -> Annotation {
         size: 40.0,
         glyph: glyph.into(),
         rotation: 0.0,
-        outline: Color { r: 0, g: 0, b: 0, a: 0 },
+        outline: Color {
+            r: 0,
+            g: 0,
+            b: 0,
+            a: 0,
+        },
     }
 }
 

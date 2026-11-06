@@ -13,6 +13,15 @@ The annotation workspace mirrors the layout and interaction model of the classic
 - *Closing an image* no longer asks; ⌘Z (or the toast's Undo) brings it back with its annotations and history.
 - *Pixelate:* finer blocks, max(6, ceil(max(w, h) / 24)).
 
+**Update (UI v4):**
+- *No select tool:* the strip has no select button. Clicking the picked tool again puts it down (control mode). Tools with variants open their flyout from the corner triangle, a long press or a right-click.
+- *Any tool can edit:* with a drawing tool, pressing an element moves it, and the selection's handles (resize, rotate, bend) stay draggable. Double-clicking a stamp edits its text.
+- *Options bar* above the image: with the crop tool, ratio chips, a portrait switch, the width × height in px, Cancel and Apply (the crop flyout is gone). With a selection, the element's settings: colour, fill (shapes), background (text), width, border, text (stamps), shape (obscured areas) and Delete. The strip's colour, border and size wells show the selection's values too.
+- *Arrows* bend along a circular arc through the bend point (`arrowCentre` / `Curve::new`), so even extreme bends stay smooth.
+- *Obscure tool:* rectangle or round (an ellipse, `RedactionShape::Ellipse`). The solid "redact" option left the UI; old documents still render it.
+- *Stamps:* Approved, Rejected, Warning (orange), Info (blue), Notice (purple), Love (pink), Confidential (black), On hold (grey), using the new symbols `info`, `flag`, `lock` and `pause`. Step numbers is a separate tool button, not a stamp.
+- *Light theme* follows the original's light mode: a light tool strip with dark glyphs, the picked tool in a dark well, and a mid-grey canvas (#939396).
+
 ## Layout
 
 ```text

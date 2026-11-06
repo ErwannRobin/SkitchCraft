@@ -1,6 +1,7 @@
 // Tool glyphs drawn for this project (24x24 grid). One source for the left tool strip (React) and the
 // floating tool badge on the canvas cursor (an SVG data URL), so both always look the same.
 import type { PenVariant, RedactVariant, ShapeVariant, ToolId } from '../annotate/toolState';
+import type { StampSymbol } from '../lib/types';
 
 /** One shape of a glyph: filled (default) or stroked with `stroke` width. */
 export interface GlyphPart { d: string; stroke?: number; opacity?: number }
@@ -12,8 +13,8 @@ const rrect = (x: number, y: number, w: number, h: number, r: number) =>
 
 export const GLYPH = {
   select: [{ d: 'M5.6 3.4c0-.6.7-.9 1.1-.6l12.1 8.4c.5.4.3 1.1-.3 1.2l-4.9.8 2.8 5.3c.2.4 0 .9-.4 1.1l-1.7.9c-.4.2-.9 0-1.1-.4l-2.8-5.4-3.6 3.3c-.4.4-1.2.1-1.2-.5z' }],
-  // a tapered arrow, thin at the tail, like the annotation it draws
-  arrow: [{ d: 'M3.7 20.3c-.4-.4-.3-1 .1-1.3L14.9 9.6l-2.5-2.6c-.5-.5-.2-1.4.6-1.4h6.4c.5 0 .9.4.9.9v6.4c0 .8-.9 1.1-1.4.6l-2.5-2.5L5 20.4c-.4.3-.9.3-1.3-.1z' }],
+  // a tapered, gently curved arrow from the top right to the bottom left (thin tail, broad head)
+  arrow: [{ d: 'M3.1 20.9c-.2-.2-.3-.5-.2-.8l1.6-8.1c.1-.6.9-.8 1.3-.4l2.4 2.4C11.6 10.9 15.4 6.9 19.7 3.3c.4-.3.9-.3 1.2.1.3.3.3.8 0 1.1-3.6 4.3-7.6 8.1-10.7 11.5l2.4 2.4c.4.4.2 1.2-.4 1.3l-8.1 1.6c-.4.1-.8 0-1-.4z' }],
   text: [
     { d: 'M7.4 8.9c1-.95 2.35-1.45 3.85-1.45 2.75 0 4.45 1.5 4.45 4.15v7.6', stroke: 3 },
     { d: circle(11.2, 15.3, 3.6), stroke: 3 },
@@ -46,7 +47,8 @@ export const PEN_GLYPH: Record<PenVariant, Glyph> = {
 const px = (x: number, y: number, o?: number): GlyphPart => ({ d: rrect(x, y, 5.2, 5.2, 1.1), opacity: o });
 export const REDACT_GLYPH: Record<RedactVariant, Glyph> = {
   pixelate: [px(3.4, 3.4), px(9.4, 3.4, 0.45), px(15.4, 3.4), px(3.4, 9.4, 0.45), px(9.4, 9.4), px(15.4, 9.4, 0.45), px(3.4, 15.4), px(9.4, 15.4, 0.45), px(15.4, 15.4)],
-  solid: [{ d: rrect(3, 7.4, 18, 9.2, 2.2) }],
+  // pixel squares inside a circle
+  round: [px(9.4, 3.4, 0.45), px(3.4, 9.4, 0.45), px(9.4, 9.4), px(15.4, 9.4, 0.45), px(9.4, 15.4, 0.45), { d: 'M3.2 12a8.8 8.8 0 1 0 17.6 0a8.8 8.8 0 1 0 -17.6 0', stroke: 1.8 }],
 };
 
 export const FILL_GLYPH: Record<'outline' | 'filled', Glyph> = {
@@ -84,3 +86,17 @@ export function toolCursor(g: Glyph, ink: string, kind: 'cross' | 'beam' = 'cros
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 34 34">${cross}${badge}</svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${hx} ${hy}, ${kind === 'beam' ? 'text' : 'crosshair'}`;
 }
+
+/** Small white symbols for the stamp buttons (same meaning as the stamps' own symbols). */
+export const STAMP_GLYPH: Record<StampSymbol, Glyph> = {
+  check: [{ d: 'M5 12.5l4.5 4.5L19 7.5', stroke: 3.4 }],
+  cross: [{ d: 'M6.5 6.5l11 11M17.5 6.5l-11 11', stroke: 3.4 }],
+  heart: [{ d: 'M12 20.5c-1-.8-8.5-5.6-8.5-11 0-2.8 2.1-4.8 4.6-4.8 1.7 0 3 .9 3.9 2.3.9-1.4 2.2-2.3 3.9-2.3 2.5 0 4.6 2 4.6 4.8 0 5.4-7.5 10.2-8.5 11z' }],
+  star: [{ d: 'M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z' }],
+  question: [{ d: 'M8.5 9a3.5 3.5 0 1 1 5.3 3c-1.1.7-1.8 1.4-1.8 2.8', stroke: 3 }, { d: 'M10.4 19.2a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0' }],
+  exclamation: [{ d: 'M12 4.5v9', stroke: 3.4 }, { d: 'M10.3 19a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0' }],
+  info: [{ d: 'M12 10.5v9', stroke: 3.4 }, { d: 'M10.3 5.5a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0' }],
+  flag: [{ d: 'M7 21V3.5', stroke: 2.6 }, { d: 'M8 3.5l11 4.6L8 12.7z' }],
+  lock: [{ d: 'M5.5 11h13v9.5h-13z' }, { d: 'M8.5 11V8a3.5 3.5 0 0 1 7 0v3', stroke: 2.6 }],
+  pause: [{ d: 'M6.5 5h3.6v14H6.5zM13.9 5h3.6v14h-3.6z' }],
+};

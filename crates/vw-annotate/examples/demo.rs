@@ -57,11 +57,13 @@ fn main() {
             id: "px".into(),
             bounds: r(900.0, 700.0, 380.0, 90.0),
             method: RedactionMethod::Pixelate,
+            shape: Default::default(),
         },
         Annotation::Redaction {
             id: "solid".into(),
             bounds: r(900.0, 820.0, 380.0, 50.0),
             method: RedactionMethod::Solid,
+            shape: Default::default(),
         },
         Annotation::Rect {
             id: "rect".into(),

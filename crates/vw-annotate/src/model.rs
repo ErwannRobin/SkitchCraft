@@ -70,6 +70,17 @@ pub enum RedactionMethod {
     Pixelate,
 }
 
+/// Outline of a pixelated area.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RedactionShape {
+    /// The whole rectangle.
+    #[default]
+    Rect,
+    /// The ellipse inscribed in the rectangle (pixelate only; solid redactions stay rectangular).
+    Ellipse,
+}
+
 /// Symbol drawn inside a stamp.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -86,6 +97,14 @@ pub enum StampSymbol {
     Question,
     /// Exclamation mark.
     Exclamation,
+    /// Lower-case "i" (information).
+    Info,
+    /// Pennant flag (notice).
+    Flag,
+    /// Padlock (confidential).
+    Lock,
+    /// Two bars (on hold).
+    Pause,
 }
 
 /// One annotation; JSON is tagged by `kind` in camelCase.
@@ -248,6 +267,9 @@ pub enum Annotation {
         bounds: Rect,
         /// Method.
         method: RedactionMethod,
+        /// Outline (pixelate only).
+        #[serde(default)]
+        shape: RedactionShape,
     },
     /// Freehand polyline.
     Pen {

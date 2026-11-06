@@ -46,7 +46,7 @@ export function onThemeChange(fn: (t: Theme) => void): () => void {
 export function canvasRgb(): [number, number, number] {
   const v = getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim();
   const m = /^#?([0-9a-f]{6})$/i.exec(v);
-  if (!m) return [0.702, 0.702, 0.714];
+  if (!m) return [0.576, 0.576, 0.588];
   const n = parseInt(m[1], 16);
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }

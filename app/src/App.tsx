@@ -35,6 +35,7 @@ import { StatusBar, type ZoomChoice } from './ui/StatusBar';
 import { StickerPanel } from './ui/StickerPanel';
 import { loadJson, saveJson } from './ui/storage';
 import { Toasts, useToasts } from './ui/Toasts';
+import { ContextBar } from './ui/ContextBar';
 import { TopBar } from './ui/TopBar';
 import { ToolPalette } from './ui/ToolPalette';
 
@@ -1022,7 +1023,7 @@ export default function App({ backend }: { backend: Backend }) {
           >
             {(view, vp, ctx) => (<><AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
-          {edits.modeBar && <div className="mode-bar-slot">{edits.modeBar}</div>}
+          {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : doc && !covered && <ContextBar annot={ann} />}
           {edits.progressView}
           {!doc && <EmptyState mac={mac} recent={recentPaths} onOpenImage={pickFile} onOpenPath={openPath} onPalette={showPalette}
             captureModes={platform.captureModes} onCapture={platform.capture} onPaste={platform.paste} />}

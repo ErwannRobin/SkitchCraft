@@ -410,9 +410,10 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
       onLostPointerCapture={cancelDrag}
       onPointerLeave={() => setHoverCursor(null)}
       onDoubleClick={(e) => {
-        if (!doc || annotating || (e.target as HTMLElement).closest('.text-input')) return;
+        if (!doc || (e.target as HTMLElement).closest('.text-input')) return;
         const p = toImg(e), ctx = tctx(e);
-        if (selecting && (cb.current.onToolDoubleClick?.(p, ctx) || cb.current.onToolHover?.(p, ctx) != null)) return;
+        if (cb.current.onToolDoubleClick?.(p, ctx)) return;
+        if (annotating || (selecting && cb.current.onToolHover?.(p, ctx) != null)) return;
         const r = wrap.current!.getBoundingClientRect(); interact();
         const a = actualSizeScale(dprR.current);
         if (fitMode.current || Math.abs(viewR.current.scale - a) > 1e-6) zoomTo(a, { x: e.clientX - r.left, y: e.clientY - r.top }); else { fit(); emitView(); }

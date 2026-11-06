@@ -1,5 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
-import type { AnnotatorApi, PlaceItem } from '../annotate/toolState';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { STAMPS, type AnnotatorApi, type PlaceItem, type StampId } from '../annotate/toolState';
+import type { Color } from '../lib/types';
+import { GlyphIcon } from './icons';
+import { STAMP_GLYPH } from './toolGlyphs';
 import { EMOJI, EMOJI_CATEGORIES, emojiInfo, emojiUrl, searchEmoji, type EmojiCategory } from '../lib/emoji';
 import { emojiImage, nativeEmoji } from '../lib/nativeEmoji';
 import type { CanvasHandle } from '../viewer/ImageCanvas';
@@ -13,11 +16,8 @@ const DRAG_THRESHOLD = 5;
 type Item = PlaceItem | { type: 'marker' };
 interface Drag { item: Item; label: string; src: string | null; x: number; y: number; started: boolean; sx: number; sy: number }
 
-const STAMPS: { id: string; label: string; item: Item }[] = [
-  { id: 'approved', label: 'Approved', item: { type: 'stamp', stamp: 'approved' } },
-  { id: 'rejected', label: 'Rejected', item: { type: 'stamp', stamp: 'rejected' } },
-  { id: 'marker', label: 'Step marker', item: { type: 'marker' } },
-];
+const STAMP_IDS = Object.keys(STAMPS) as StampId[];
+const css = (c: Color) => `rgb(${c.r}, ${c.g}, ${c.b})`;
 
 interface Props {
   annotator: AnnotatorApi; canvas: RefObject<CanvasHandle | null>; hasDoc: boolean;
@@ -119,13 +119,21 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
       <section className="stamps" aria-label="Stamps">
         <h3>Stamps</h3>
         <div className="stamp-row">
-          {STAMPS.map((s) => (
-            <button key={s.id} type="button" className={`stamp-btn ${s.id}`} disabled={!hasDoc} title={s.id === 'marker' ? 'Step marker: click the image to number steps (Esc stops)' : `${s.label} stamp`}
-              {...handlers(s.item, s.label, null)}>
-              {s.id === 'marker' && <span className="step-num">1</span>}{s.label}
-            </button>
-          ))}
+          {STAMP_IDS.map((id) => {
+            const st = STAMPS[id];
+            return (
+              <button key={id} type="button" className="stamp-btn" disabled={!hasDoc} title={`${st.label} stamp (double-click it on the image to change its text)`}
+                style={{ '--stamp': css(st.color) } as CSSProperties} {...handlers({ type: 'stamp', stamp: id }, st.label, null)}>
+                <span className="stamp-disc" aria-hidden="true"><GlyphIcon g={STAMP_GLYPH[st.symbol]} size={12} /></span>{st.label}
+              </button>
+            );
+          })}
         </div>
+        <button type="button" className="step-tool" disabled={!hasDoc} title="Step numbers: click the image to place 1, 2, 3… (Esc stops)"
+          {...handlers({ type: 'marker' }, 'Step numbers', null)}>
+          <span className="step-num" aria-hidden="true">1</span><span className="step-num" aria-hidden="true">2</span><span className="step-num" aria-hidden="true">3</span>
+          <span>Step numbers</span>
+        </button>
       </section>
       {drag?.started && (
         <div className="drag-ghost" style={{ left: drag.x, top: drag.y }} aria-hidden="true">

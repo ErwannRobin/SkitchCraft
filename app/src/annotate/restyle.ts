@@ -1,5 +1,6 @@
 import type { Annotation, Color } from '../lib/types';
 import { ARROW_WIDTH } from './geometry';
+import { SIZE_FACTORS, type SizeId, type ToolStyle } from './toolState';
 
 /** Recolour one annotation. Highlighter keeps its alpha; redaction and emoji are untouched; approved/rejected stamps keep their green/red. */
 export function recolourAnnotation(a: Annotation, color: Color): Annotation {
@@ -56,4 +57,30 @@ export function restyleAnnotation(a: Annotation, color: Color | undefined, w: nu
   if (outline) out = outlineAnnotation(out, outline);
   if (filled !== undefined) out = fillAnnotation(out, filled);
   return w === undefined ? out : resizeAnnotation(out, w);
+}
+
+/** The colour, border, size step and fill an element was drawn with (what the chrome shows while it is selected). */
+export function styleOfAnnotation(a: Annotation, base: number): Partial<ToolStyle> {
+  const out: Partial<ToolStyle> = {};
+  let w: number | null = null;
+  switch (a.kind) {
+    case 'arrow': out.color = a.stroke.color; w = a.stroke.width / ARROW_WIDTH; break;
+    case 'rect': case 'ellipse': {
+      const c = a.stroke?.color ?? a.fill; if (c) out.color = { ...c, a: 255 };
+      out.shapeFill = a.fill != null; w = a.stroke?.width ?? null; break;
+    }
+    case 'pen': out.color = { ...a.stroke.color, a: 255 }; w = a.stroke.width / (a.highlighter ? 6 : 1); break;
+    case 'text': out.color = a.color; w = a.size / 8; break;
+    case 'marker': case 'stamp': out.color = a.color; w = a.radius / 5; break;
+    case 'emoji': w = a.size / 14; break;
+    case 'highlight': out.color = { ...a.color, a: 255 }; break;
+    case 'redaction': break;
+  }
+  if ('outline' in a && a.outline) out.outline = a.outline;
+  if (w != null && base > 0) {
+    let best: SizeId = 'm', d = Infinity;
+    for (const [id, f] of Object.entries(SIZE_FACTORS) as [SizeId, number][]) { const e = Math.abs(Math.log(w / (base * f))); if (e < d) { d = e; best = id; } }
+    out.size = best;
+  }
+  return out;
 }

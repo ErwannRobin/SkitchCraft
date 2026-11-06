@@ -134,6 +134,7 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
           {sym.type === 'polyline' && <polyline points={pts(sym.points)} fill="none" stroke={WHITE} strokeWidth={sym.width} strokeLinecap="round" strokeLinejoin="round" />}
           {sym.type === 'lines' && sym.segments.map((s, i) => <line key={i} x1={s[0].x} y1={s[0].y} x2={s[1].x} y2={s[1].y} stroke={WHITE} strokeWidth={sym.width} strokeLinecap="round" />)}
           {sym.type === 'path' && <path d={sym.d} fill={WHITE} />}
+          {sym.type === 'path' && sym.strokeD && <path d={sym.strokeD} fill="none" stroke={WHITE} strokeWidth={sym.stroke} strokeLinecap="round" />}
           {sym.type === 'glyph' && <text x={c.x} y={sym.baselineY} fontSize={sym.fontSize} fontWeight="bold" textAnchor="middle" fill={WHITE} fontFamily={FONT_STACK}>{sym.text}</text>}
         </Finish>
       );
@@ -168,7 +169,7 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
         const x0 = Math.floor(b.x), y0 = Math.floor(b.y);
         return <rect x={x0} y={y0} width={Math.ceil(b.x + b.width) - x0} height={Math.ceil(b.y + b.height) - y0} fill="#000" />;
       }
-      return <PixelatePreview id={a.id} bounds={b} doc={doc} fetchRef={fetchRef} scale={scale} live={live} />;
+      return <PixelatePreview id={a.id} bounds={b} doc={doc} fetchRef={fetchRef} scale={scale} live={live} round={a.shape === 'ellipse'} />;
     }
   }
 });
