@@ -3,10 +3,10 @@ import { blockAverages, blockSizeFor, pickLevel } from './pixelate';
 
 describe('pixelate', () => {
   it('block size', () => {
-    expect(blockSizeFor(50, 50)).toBe(16);
-    expect(blockSizeFor(800, 100)).toBe(100);
-    expect(blockSizeFor(-800, 100)).toBe(100);
-    expect(blockSizeFor(10000, 10)).toBe(1250);
+    expect(blockSizeFor(50, 50)).toBe(6);
+    expect(blockSizeFor(800, 100)).toBe(34);
+    expect(blockSizeFor(-800, 100)).toBe(34);
+    expect(blockSizeFor(10000, 10)).toBe(417);
   });
   it('averages blocks', () => {
     // 4x2 raster, block 2 at scale 1: left block 0, right block 200

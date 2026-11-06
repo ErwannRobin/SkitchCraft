@@ -13,7 +13,7 @@ mod raster;
 mod text;
 
 pub use arrow::arrow_outline;
-pub use emoji::emoji_ids;
+pub use emoji::{emoji_ids, set_native_emoji};
 pub use model::{Annotation, Color, Point, Rect, RedactionMethod, StampSymbol, Stroke};
 pub use raster::{MAX_ANNOTATIONS, RenderReport, render};
 pub use text::FontSet;

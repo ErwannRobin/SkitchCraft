@@ -401,13 +401,13 @@ fn pixelate_blocks_uniform() {
         method: RedactionMethod::Pixelate,
     }];
     run(w, h, &mut b, &a);
-    // block = max(16, 8) = 16
-    for by in 0..4 {
-        for bx in 0..4 {
-            let first = px(&b, w, bx * 16, by * 16);
-            for y in 0..16 {
-                for x in 0..16 {
-                    assert_eq!(px(&b, w, bx * 16 + x, by * 16 + y), first);
+    // block = max(6, ceil(64 / 24)) = 6; the 10 x 10 full blocks are uniform
+    for by in 0..10 {
+        for bx in 0..10 {
+            let first = px(&b, w, bx * 6, by * 6);
+            for y in 0..6 {
+                for x in 0..6 {
+                    assert_eq!(px(&b, w, bx * 6 + x, by * 6 + y), first);
                 }
             }
         }

@@ -11,6 +11,7 @@ import {
   EMPTY_HISTORY, historyCommit, historyDocIds, historyPush, historyRedo, historySetCrop, historyUndo, historyUndoImageEdit, type History,
 } from './history';
 import { measureText } from './measure';
+import { toolCursor, toolGlyph } from '../ui/toolGlyphs';
 import { restyleAnnotation } from './restyle';
 import {
   applyHandleDrag, hitSelectionHandle, marqueeIds, selectionCentre, selectionFrame, selectionHandles, type HandleDrag, type HandleKind,
@@ -51,6 +52,9 @@ const MOVE_SLOP_PX = 3;
 const isField = (t: EventTarget | null) =>
   t instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+/** Drawing tools whose press on an existing element moves it instead of drawing (text edits, crop and step markers keep their own clicks). */
+const GRAB_TOOLS = new Set<ToolId>(['arrow', 'shape', 'pen', 'redact']);
 
 export function useAnnotator(navDoc: ImageSummary | null) {
   const [h, setH] = useState<History>(EMPTY_HISTORY);
@@ -192,6 +196,15 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const t = toolR.current;
     if (t !== 'text' && editorR.current) return; // the blur is committing it
     if (t === 'select') { downSelect(p0, ctx); return; }
+    // Drawing tools: pressing on an existing element grabs it (move), like control mode, without leaving the tool.
+    if (GRAB_TOOLS.has(t)) {
+      const hit = hitTopmost(hR.current.list, p0, 4 / ctx.scale, measureText);
+      if (hit) {
+        if (!selR.current.includes(hit.id) || ctx.shift) setSel([hit.id]);
+        drag.current = { t: 'move', start: p0, base: hR.current.list, ids: selR.current.includes(hit.id) && !ctx.shift ? [...selR.current] : [hit.id], dup: ctx.alt, copies: null, moved: false };
+        return;
+      }
+    }
     setSel([]);
     switch (t) {
       case 'marker': drag.current = { t: 'marker', at: p0 }; break; // placed on pointer up: a pinch must not drop a marker
@@ -316,7 +329,10 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   }, []);
 
   const hover = useCallback((p0: Point, ctx: ToolPointerCtx): string | null => {
-    if (toolR.current !== 'select') return null;
+    if (toolR.current !== 'select') {
+      if (!GRAB_TOOLS.has(toolR.current) || drag.current) return null;
+      return hitTopmost(hR.current.list, p0, 4 / ctx.scale, measureText) ? 'move' : null;
+    }
     const hd = hitSelectionHandle(selectionHandles(selected(), ctx.scale, measureText), p0, ctx.scale);
     if (hd) return hd.cursor;
     return hitTopmost(hR.current.list, p0, 6 / ctx.scale, measureText) ? 'move' : null;
@@ -540,7 +556,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const canvasBindings = {
     annotating: tool !== 'select',
     selecting: tool === 'select',
-    cursor: tool === 'select' ? undefined : tool === 'text' ? 'text' : 'crosshair',
+    cursor: tool === 'select' ? undefined : toolCursor(toolGlyph(tool, style.shape, style.pen, style.redact),
+      `rgb(${style.color.r}, ${style.color.g}, ${style.color.b})`, tool === 'text' ? 'beam' : 'cross'),
     hasSelection: selectedIds.length > 0,
     onToolDown: down, onToolMove: move, onToolUp: up, onToolCancel: cancel,
     onToolDoubleClick: doubleClick, onToolHover: hover, onToolContextMenu: contextMenu,

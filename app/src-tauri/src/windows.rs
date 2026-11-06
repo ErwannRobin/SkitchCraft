@@ -261,13 +261,15 @@ fn open_window(app: &AppHandle, paths: Vec<String>) -> Result<String, CmdError> 
     };
     state.queue(&label, paths);
     let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::default())
-        .title("Visual Workspace")
+        .title("SkitchCraft")
         .inner_size(1280.0, 800.0)
         .min_inner_size(800.0, 500.0);
     #[cfg(target_os = "macos")]
     let builder = builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
-        .hidden_title(true);
+        .hidden_title(true)
+        // transparent below the status bar: the drag tab hangs out of the window (see tauri.macos.conf.json)
+        .transparent(true);
     match builder.build() {
         Ok(_) => Ok(label),
         Err(e) => {

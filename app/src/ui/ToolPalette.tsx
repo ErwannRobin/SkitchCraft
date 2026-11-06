@@ -5,7 +5,8 @@ import {
 } from '../annotate/toolState';
 import type { Color } from '../lib/types';
 import { TOOL_LABEL } from './commands';
-import { PenIcon, RedactIcon, ShapeIcon, ToolIcon } from './icons';
+import { GlyphIcon, PenIcon, RedactIcon, ShapeIcon, ToolIcon } from './icons';
+import { FILL_GLYPH } from './toolGlyphs';
 import { PopList, usePopover } from './Popover';
 
 const SHAPES: { id: ShapeVariant; label: string }[] = [
@@ -57,7 +58,7 @@ function ToolButton({ tool, annot }: { tool: ToolId; annot: AnnotatorApi }) {
         <ToolIcon tool={tool} shape={st.shape} pen={st.pen} redact={st.redact} />
       </button>
       {open && variants && tool === 'crop' && (
-        <PopList label="Crop aspect ratio" className="side">
+        <PopList label="Crop aspect ratio" cols={CROP_RATIOS.length + 1} className="side flyout chips">
           {CROP_RATIOS.map((r) => (
             <button key={r.id} type="button" data-item role="menuitemradio" aria-checked={ratio.id === r.id} aria-label={r.label} title={r.label} className="pop-item" onClick={() => chooseRatio(r.id)}>
               <span>{r.label}</span>
@@ -70,16 +71,16 @@ function ToolButton({ tool, annot }: { tool: ToolId; annot: AnnotatorApi }) {
         </PopList>
       )}
       {open && variants && tool !== 'crop' && (
-        <PopList label={`${TOOL_LABEL[tool]} variants`} cols={tool === 'shape' ? 2 : 1} className="side">
+        <PopList label={`${TOOL_LABEL[tool]} variants`} cols={list.length + (tool === 'shape' ? 2 : 0)} className="side flyout">
           {list.map((v) => (
             <button key={v.id} type="button" data-item role="menuitemradio" aria-checked={v.checked} aria-label={v.label} title={v.label} className="pop-item icon-item" onClick={() => choose(v.patch)}>
-              {v.icon}{tool !== 'shape' && <span>{v.label}</span>}
+              {v.icon}
             </button>
           ))}
-          {tool === 'shape' && [{ id: 'outline', label: 'Outline', on: false }, { id: 'filled', label: 'Filled', on: true }].map((f) => (
+          {tool === 'shape' && [{ id: 'outline' as const, label: 'Outline', on: false }, { id: 'filled' as const, label: 'Filled', on: true }].map((f) => (
             <button key={f.id} type="button" data-item role="menuitemradio" aria-checked={fillable && st.shapeFill === f.on} aria-disabled={!fillable} aria-label={f.label}
-              title={fillable ? f.label : `${f.label} (not for highlight box)`} className="pop-item" style={fillable ? undefined : DISABLED_STYLE} onClick={() => chooseFill(f.on)}>
-              <span>{f.label}</span>
+              title={fillable ? f.label : `${f.label} (not for highlight box)`} className={`pop-item icon-item${f.id === 'outline' ? ' gap-before' : ''}`} style={fillable ? undefined : DISABLED_STYLE} onClick={() => chooseFill(f.on)}>
+              <GlyphIcon g={FILL_GLYPH[f.id]} />
             </button>
           ))}
         </PopList>
@@ -104,7 +105,7 @@ function ColorWell({ label, choices, value, onPick, ring }: {
         <Swatch color={value} />
       </button>
       {pop.open && (
-        <PopList label={label} cols={3} className="side">
+        <PopList label={label} cols={Math.min(choices.length, 6)} className="side flyout swatches">
           {choices.map((p) => (
             <button key={p.name} type="button" data-item role="menuitemradio" aria-checked={sameColor(p.color, value)} aria-label={p.name} title={p.name} className="pop-item swatch-item"
               onClick={() => { onPick(p.color); pop.close(); }}>
@@ -126,7 +127,7 @@ function SizeWell({ annot }: { annot: AnnotatorApi }) {
         <span className="size-dot" style={{ width: cur.dot, height: cur.dot }} />
       </button>
       {size.open && (
-        <PopList label="Size" cols={4} className="side">
+        <PopList label="Size" cols={4} className="side flyout">
           {SIZES.map((s) => (
             <button key={s.id} type="button" data-item role="menuitemradio" aria-checked={annot.style.size === s.id} aria-label={s.label} title={s.label} className="pop-item size-item"
               onClick={() => { annot.setStyle({ size: s.id }); size.close(); }}>

@@ -71,6 +71,7 @@ pub fn run() {
     let builder = builder.plugin(windows::single_instance_plugin());
     builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_drag::init())
         .manage(state.clone())
         .manage(windows::WindowsState::default())
         .on_window_event(windows::on_window_event)
@@ -115,6 +116,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::open_image,
             commands::close_image,
+            commands::register_native_emoji,
+            commands::prepare_drag,
             commands::list_folder,
             commands::preload_images,
             commands::export_flattened,
@@ -156,7 +159,7 @@ pub fn run() {
             selftest::selftest_report,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building Visual Workspace")
+        .expect("error while building SkitchCraft")
         .run(move |app, event| {
             windows::on_run_event(app, &event);
             // `process::exit` skips destructors: delete derived (edited) temp files here.

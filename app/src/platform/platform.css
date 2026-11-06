@@ -47,6 +47,6 @@
 .dirty-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; margin-left: -2px; }
 .empty-actions.wrap { flex-wrap: wrap; justify-content: center; }
 .empty-capture { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin: 2px 0 4px; }
-.empty-capture button { height: 30px; padding: 0 12px; background: var(--bezel); border: 1px solid var(--bezel-border); box-shadow: var(--bezel-shadow); color: #2c2c2e; }
-.empty-capture button:hover:not(:disabled) { background: #fff; }
+.empty-capture button { height: 30px; padding: 0 12px; background: var(--bezel); border: 1px solid var(--bezel-border); box-shadow: var(--bezel-shadow); color: var(--chrome-text); }
+.empty-capture button:hover:not(:disabled) { filter: brightness(1.06); }
 .empty-capture button svg { color: var(--accent); }

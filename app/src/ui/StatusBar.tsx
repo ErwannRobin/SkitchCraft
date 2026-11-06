@@ -1,4 +1,6 @@
-import { ChevronIcon, DocIcon, FilmIcon, HudIcon, KeysIcon } from './icons';
+import { useRef } from 'react';
+import type { DragFile } from '../lib/backend';
+import { ChevronIcon, FilmIcon, HudIcon, KeysIcon } from './icons';
 import type { ExportFormatId } from '../lib/types';
 import { PopList, usePopover } from './Popover';
 
@@ -15,6 +17,47 @@ interface Props {
   crop?: { width: number; height: number } | null; onClearCrop?(): void;
   edited: boolean; onShortcuts(): void;
   hasFolder: boolean; filmstrip: boolean; onFilmstrip(): void; hud: boolean; onHud(): void;
+  /** Desktop: renders the flattened image to a temporary file when the tab is pressed (null = can't). */
+  onDragPrepare?(): Promise<DragFile | null> | null;
+  /** Starts the native drag of that file once the pointer moves. */
+  onDragStart?(pending: Promise<DragFile | null>): void;
+}
+
+const DRAG_SLOP = 4;
+
+/** The tab under the status bar: press and drag to carry the annotated image into another app, click to export. */
+function DragTab({ p }: { p: Props }) {
+  const st = useRef<{ x: number; y: number; pending: Promise<DragFile | null> | null; started: boolean } | null>(null);
+  const suppressClick = useRef(false);
+  return (
+    <button type="button" className="drag-tab" disabled={!p.hasDoc} aria-label={`Drag the image out as ${FORMAT_LABEL[p.format]}, or click to export`}
+      title={p.onDragPrepare ? `Drag into another app (${FORMAT_LABEL[p.format]}), or click to export` : 'Export… (⇧⌘S)'}
+      onPointerDown={(e) => {
+        if (e.button !== 0 || !p.onDragPrepare) return;
+        st.current = { x: e.clientX, y: e.clientY, pending: null, started: false };
+      }}
+      onPointerMove={(e) => {
+        const s = st.current;
+        if (!s || s.started || Math.hypot(e.clientX - s.x, e.clientY - s.y) < DRAG_SLOP) return;
+        s.started = true; suppressClick.current = true;
+        // rendered only once a drag really starts: a plain click exports without this extra work
+        s.pending = p.onDragPrepare?.() ?? null;
+        if (s.pending) p.onDragStart?.(s.pending);
+      }}
+      onPointerUp={() => { st.current = null; }}
+      onPointerCancel={() => { st.current = null; }}
+      onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } p.onExport(); }}>
+      <svg className="tab-shape" viewBox="0 0 200 54" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="tab-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--tab-top)" /><stop offset="1" stopColor="var(--tab-bottom)" /></linearGradient>
+        </defs>
+        <path d="M0 0.5H200C186 0.5 181 4 177.5 12L167 41C164 49 159 53.5 150 53.5H50C41 53.5 36 49 33 41L22.5 12C19 4 14 0.5 0 0.5Z" fill="url(#tab-fill)" stroke="var(--tab-edge)" />
+      </svg>
+      <span className="tab-grip" aria-hidden="true" />
+      <span className="tab-doc" aria-hidden="true"><span>{FORMAT_LABEL[p.format]}</span></span>
+      <span className="tab-grip" aria-hidden="true" />
+    </button>
+  );
 }
 
 export function StatusBar(p: Props) {
@@ -37,9 +80,7 @@ export function StatusBar(p: Props) {
         <button type="button" className="sb-btn" disabled={!p.hasDoc} onClick={p.onExport} title="Save As / Export… (⇧⌘S)">Export…</button>
       </div>
 
-      <button type="button" className="drag-tab" onClick={p.onExport} disabled={!p.hasDoc} aria-label="Export…" title="Export… (⇧⌘S). Dragging out to other apps comes later.">
-        <span className="tab-row"><DocIcon /><span>{FORMAT_LABEL[p.format]}</span></span>
-      </button>
+      <DragTab p={p} />
 
       <div className="sb-right">
         {p.crop && (

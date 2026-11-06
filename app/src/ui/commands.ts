@@ -3,6 +3,7 @@ import { PALETTE_TOOLS, TOOL_KEYS, type ArrangeWhere, type ToolId } from '../ann
 import type { ImageCommand } from '../edit/useImageEdits';
 import type { CaptureMode, CaptureShortcuts } from '../lib/types';
 import { acceleratorToCommandShortcut } from '../platform/accelerator';
+import { setThemePref, themePref } from './theme';
 
 export type WheelMode = 'auto' | 'zoom' | 'pan';
 export type CommandGroup = 'Tools' | 'File' | 'Edit' | 'View' | 'Image' | 'Arrange' | 'Panels' | 'Window' | 'Help' | 'Recent' | 'Capture';
@@ -118,6 +119,8 @@ export function buildCommands(h: CommandHost): Command[] {
     c('view.inspector', 'Inspector (file info and metadata)', 'View', h.toggleInspector, { shortcut: '⌘I', keywords: ['info', 'exif', 'metadata', 'gps', 'camera', 'properties'] }),
     c('view.compare', 'Compare with…', 'View', h.compareWith, { keywords: ['side by side', 'diff', 'before after', 'two images'], disabled: needDoc }),
     ...wheel,
+    ...(['system', 'light', 'dark'] as const).map((m) =>
+      c(`theme.${m}`, `Appearance: ${m === 'system' ? 'match system' : m}${themePref() === m ? ' (current)' : ''}`, 'View', () => setThemePref(m), { keywords: ['theme', 'dark', 'light', 'mode', 'appearance'] })),
     ...image,
     c('arrange.selectAll', 'Select all', 'Arrange', h.selectAll, { shortcut: '⌘A', disabled: lock ?? (h.hasAnnotations ? null : 'No annotations') }),
     c('arrange.duplicate', 'Duplicate selection', 'Arrange', h.duplicate, { shortcut: '⌘D', disabled: needSel }),

@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from 'react';
-import { emojiUrl } from '../lib/emoji';
+import { emojiImage } from '../lib/nativeEmoji';
 import type { Annotation, Color, ImageSummary, Point, Rect } from '../lib/types';
 import {
   annotationBounds, arrowOutline, clampCornerRadius, FONT_STACK, haloArrow, haloEmoji, haloStamp, haloStroked, haloText, markerLayout, padRect,
@@ -152,7 +152,7 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
       );
     }
     case 'emoji': {
-      const url = emojiUrl(a.glyph);
+      const url = emojiImage(a.glyph);
       if (!url || !(a.size > 0)) return null;
       const o = haloEmoji(a.size), box = { x: a.center.x - a.size / 2, y: a.center.y - a.size / 2, width: a.size, height: a.size };
       return (

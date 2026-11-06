@@ -120,7 +120,7 @@ mod mac {
         let paths = RECENTS.lock().unwrap_or_else(|e| e.into_inner()).clone();
         fill_recents(app, &recents, &paths)?;
 
-        let app_menu = SubmenuBuilder::new(app, "Visual Workspace")
+        let app_menu = SubmenuBuilder::new(app, "SkitchCraft")
             .about(None)
             .separator()
             .item(&item(

@@ -223,7 +223,7 @@ Arrows and pens have no `rotation`: rotating them moves their points (`start`, `
   - A solid redaction with non-finite or zero-area bounds fails verification.
 - `pixelate`:
   - Same snapping as `solid`.
-  - Block size max(16, ceil(max(|w|, |h|)/8)), computed from the normalized, unclipped bounds (screen and export agree). It is clamped to the snapped region, and each block is replaced by its average.
+  - Block size max(6, ceil(max(|w|, |h|)/24)), computed from the normalized, unclipped bounds (screen and export agree). It is clamped to the snapped region, and each block is replaced by its average.
   - Labeled *obscure (not secure)*.
   - The on-screen preview, including the live preview while dragging, may approximate the blocks from a coarse pyramid level.
 

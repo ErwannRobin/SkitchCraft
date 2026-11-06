@@ -6,6 +6,7 @@ import { displayShortcut } from '../lib/shortcuts';
 import type { CaptureCapabilities, CaptureMode, CaptureShortcuts, ExportFormatId, ShortcutState } from '../lib/types';
 import { CloseIcon } from '../ui/icons';
 import { loadJson, saveJson } from '../ui/storage';
+import { setThemePref, themePref, type ThemePref } from '../ui/theme';
 import { useModal } from '../ui/useModal';
 import type { WheelMode } from '../ui/commands';
 import { formatAccelerator, recordKey } from './accelerator';
@@ -101,6 +102,7 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
   const setLosslessPref = (v: boolean) => { setLossless(v); void backend.prefSet('export.webpLossless', v).catch(() => {}); };
   const setWheelPref = (m: WheelMode) => { setWheel(m); saveJson(WHEEL_KEY, m); onWheelMode?.(m); };
   const lossy = format === 'jpeg' || (format === 'webp' && !lossless);
+  const [theme, setTheme] = useState<ThemePref>(themePref);
 
   return (
     <div className="overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -151,6 +153,15 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
             </div>
             <label className="set-check"><input type="checkbox" checked={lossless} onChange={(e) => setLosslessPref(e.target.checked)} />WebP lossless</label>
             <p className="set-note">Quality applies to JPEG and lossy WebP. The export sheet starts from these values.</p>
+          </section>
+
+          <section aria-labelledby="set-theme">
+            <h3 id="set-theme">Appearance</h3>
+            <div className="set-seg" role="radiogroup" aria-label="Appearance">
+              {(['system', 'light', 'dark'] as const).map((m) => (
+                <button key={m} type="button" role="radio" aria-checked={theme === m} className="seg-btn" onClick={() => { setTheme(m); setThemePref(m); }}>{m === 'system' ? 'Match system' : m === 'light' ? 'Light' : 'Dark'}</button>
+              ))}
+            </div>
           </section>
 
           <section aria-labelledby="set-wheel">

@@ -2,7 +2,16 @@
 
 The annotation workspace mirrors the layout and interaction model of the classic Skitch app on macOS. The goal is the same "open, mark up, copy, move on" immediacy (PRD §3.1, Mode 2). UI v2 adds a control mode, gestures, emoji stickers, image commands and the usual modern affordances (command palette, context menus, transform handles).
 
-**Originality rule:** we reuse layout and interaction *patterns* only. No Skitch or Evernote name, logo, icon artwork, sign-in prompt or copy appears in the product. Every UI icon is drawn for this project (inline SVG), and the product name stays our own. Emoji artwork is Microsoft Fluent Emoji Flat (MIT, `assets/emoji/LICENSE`).
+**Originality rule:** we reuse layout and interaction *patterns* only. No Evernote name, Skitch/Evernote logo, icon artwork, sign-in prompt or copy appears in the product. The product is named **SkitchCraft** at the owner's request, with the owner's own app icon (`app/src-tauri/icons`, `app/src/assets/app-icon.png`). Every UI icon is drawn for this project (inline SVG, `app/src/ui/toolGlyphs.ts`). Emoji stickers use the platform's own emoji font (Apple Color Emoji, Segoe UI Emoji); the bundled Microsoft Fluent Emoji Flat artwork (MIT, `assets/emoji/LICENSE`) is the fallback where the platform has no colour emoji.
+
+**Update (UI v3):**
+- *Themes:* light (default) and dark (the earlier dark palette); "Match system" by default, switchable in Settings → Appearance and the command palette.
+- *Top bar:* document menu (left); Capture and Open split buttons (centre); an **Advanced** on/off switch, Copy, Export, Clear, Inspector, Stickers and the app menu (right). Image commands no longer crowd the top bar: the switch shows or hides a second bar with them (persisted). *Replace image* and *Crop* left the bar (command palette and context menu; crop stays a tool).
+- *Tool strip:* new filled glyphs; option flyouts are icon-only bands attached to the strip, without separators.
+- *Cursor:* drawing tools show a crosshair with the tool's glyph floating at its top right, in the current ink colour. With a drawing tool (arrow, shape, pen, redact) hovering an element shows the move cursor and dragging moves it, without leaving the tool.
+- *Drag tab:* a light tab under the status bar; dragging it carries the flattened image (current export format) into another app as a file (`tauri-plugin-drag`), clicking exports. On macOS the window is transparent below the status bar so the tab hangs out of the window.
+- *Closing an image* no longer asks; ⌘Z (or the toast's Undo) brings it back with its annotations and history.
+- *Pixelate:* finer blocks, max(6, ceil(max(w, h) / 24)).
 
 ## Layout
 

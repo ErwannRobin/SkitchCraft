@@ -1,7 +1,7 @@
 import type { CaptureMode } from '../lib/types';
 import { displayShortcut } from '../lib/shortcuts';
 import { baseName } from './commands';
-import { OpenIcon } from './icons';
+import appIcon from '../assets/app-icon.png';
 import { CaptureIcon, PasteIcon, ScreenCaptureIcon, WindowCaptureIcon } from './platformIcons';
 
 interface Props {
@@ -19,7 +19,8 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, onPalette, ca
   return (
     <div className="empty-state">
       <div className="empty-card">
-        <div className="empty-mark" aria-hidden="true"><OpenIcon /></div>
+        <img className="empty-logo" src={appIcon} alt="" draggable={false} />
+        <p className="empty-brand">SkitchCraft</p>
         <h1>Drop an image to start</h1>
         <p className="hint">Drag a file or folder here, or press {k('⌘O')} to open one.</p>
         <div className="empty-actions">

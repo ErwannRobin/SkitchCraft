@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import type { PenVariant, RedactVariant, ShapeVariant, ToolId } from '../annotate/toolState';
 import type { ImageCommand } from '../edit/useImageEdits';
+import { PEN_GLYPH, REDACT_GLYPH, SHAPE_GLYPH, toolGlyph, type Glyph } from './toolGlyphs';
 
 export function Svg({ children, size = 24, fill = 'none' }: { children: ReactNode; size?: number; fill?: string }) {
   return (
@@ -11,41 +12,21 @@ export function Svg({ children, size = 24, fill = 'none' }: { children: ReactNod
   );
 }
 
-export function ShapeIcon({ v }: { v: ShapeVariant }) {
+/** A tool glyph (ui/toolGlyphs.ts) in currentColor. */
+export function GlyphIcon({ g, size = 24 }: { g: Glyph; size?: number }) {
   return (
-    <Svg>
-      {v === 'roundRect' && <rect x="4" y="6" width="16" height="12" rx="4" />}
-      {v === 'rect' && <rect x="4" y="6" width="16" height="12" />}
-      {v === 'ellipse' && <ellipse cx="12" cy="12" rx="8.5" ry="6" />}
-      {v === 'highlightBox' && <><rect x="4" y="6" width="16" height="12" rx="1.5" fill="currentColor" fillOpacity=".35" stroke="none" /><rect x="4" y="6" width="16" height="12" rx="1.5" strokeDasharray="2 2.4" /></>}
-    </Svg>
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false" className="glyph">
+      {g.map((p, i) => p.stroke
+        ? <path key={i} d={p.d} fill="none" stroke="currentColor" strokeWidth={p.stroke} strokeLinecap="round" strokeLinejoin="round" strokeOpacity={p.opacity} />
+        : <path key={i} d={p.d} fill="currentColor" fillOpacity={p.opacity} />)}
+    </svg>
   );
 }
-export function PenIcon({ v }: { v: PenVariant }) {
-  return v === 'pen' ? (
-    <Svg><path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 3 3L8 18.5z" /><path d="M14.5 6l3.5 3.5" /></Svg>
-  ) : (
-    <Svg><path d="M6 18l-1.5 2.5H10l-.5-2" /><path d="M8 17l-1.5-3.5 8-9.5 5 4.2-8.5 9z" fill="currentColor" fillOpacity=".3" /></Svg>
-  );
-}
-export function RedactIcon({ v }: { v: RedactVariant }) {
-  return v === 'pixelate' ? (
-    <Svg><rect x="4" y="4" width="8" height="8" fill="currentColor" stroke="none" /><rect x="12" y="12" width="8" height="8" fill="currentColor" stroke="none" /><rect x="12" y="4" width="8" height="8" fill="currentColor" fillOpacity=".35" stroke="none" /><rect x="4" y="12" width="8" height="8" fill="currentColor" fillOpacity=".35" stroke="none" /></Svg>
-  ) : (
-    <Svg><rect x="4" y="7" width="16" height="10" rx="1.5" fill="currentColor" /></Svg>
-  );
-}
+export const ShapeIcon = ({ v }: { v: ShapeVariant }) => <GlyphIcon g={SHAPE_GLYPH[v]} />;
+export const PenIcon = ({ v }: { v: PenVariant }) => <GlyphIcon g={PEN_GLYPH[v]} />;
+export const RedactIcon = ({ v }: { v: RedactVariant }) => <GlyphIcon g={REDACT_GLYPH[v]} />;
 export function ToolIcon({ tool, shape, pen, redact }: { tool: ToolId; shape: ShapeVariant; pen: PenVariant; redact: RedactVariant }) {
-  switch (tool) {
-    case 'select': return <Svg><path d="M6 4l12 7.2-5.2 1.3 3 5.4-2.3 1.3-3-5.4L6.8 17z" fill="currentColor" fillOpacity=".25" /></Svg>;
-    case 'arrow': return <Svg><path d="M4.2 20.6c-.5-.4-.5-1 0-1.5L14.4 8.9l-2.6-2.6c-.5-.5-.2-1.3.5-1.3h7.2c.5 0 .8.3.8.8v7.2c0 .7-.8 1-1.3.5l-2.6-2.6L6.2 21.1c-.5.5-1.1.4-1.5 0z" fill="currentColor" stroke="none" /></Svg>;
-    case 'text': return <Svg><path d="M5 19.5L10.6 4.5h2.8L19 19.5" strokeWidth={3} /><path d="M7.8 14h8.4" strokeWidth={2.6} /></Svg>;
-    case 'shape': return <ShapeIcon v={shape} />;
-    case 'pen': return <PenIcon v={pen} />;
-    case 'marker': return <Svg><circle cx="12" cy="12" r="8.5" /><path d="M10.4 10.2L12.4 9v6.2" /></Svg>;
-    case 'redact': return <RedactIcon v={redact} />;
-    case 'crop': return <Svg><path d="M7 3v14h14" /><path d="M3 7h14v14" /></Svg>;
-  }
+  return <GlyphIcon g={toolGlyph(tool, shape, pen, redact)} />;
 }
 
 export const DocIcon = () => <Svg size={16}><path d="M7 3h7l4 4v14H7z" /><path d="M14 3v4h4" /></Svg>;

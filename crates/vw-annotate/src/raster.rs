@@ -958,9 +958,15 @@ fn draw_emoji(
     let Some(rot) = rotation_about(rotation, cx, cy) else {
         return Draw::Skipped("invalid rotation");
     };
-    let Some(tree) = emoji::tree(glyph) else {
-        return Draw::Skipped("unknown emoji");
+    let native = emoji::native(glyph);
+    let tree = if native.is_some() {
+        None
+    } else {
+        emoji::tree(glyph)
     };
+    if native.is_none() && tree.is_none() {
+        return Draw::Skipped("unknown emoji");
+    }
     let size = size as f32;
     let o = (0.05 * size).max(1.5);
     let s = 0.04 * size;
@@ -990,17 +996,27 @@ fn draw_emoji(
     let Some(mut glyph_layer) = sk::Pixmap::new(lw, lh) else {
         return Draw::Skipped("too large");
     };
-    let tsize = tree.size();
-    let scale = size / tsize.width().max(tsize.height());
-    let fit = sk::Transform::from_translate(
-        cx - tsize.width() * scale / 2.0,
-        cy - tsize.height() * scale / 2.0,
-    )
-    .pre_scale(scale, scale);
-    let tf = sk::Transform::from_translate(-(lx0 as f32), -(ly0 as f32))
-        .pre_concat(rot)
-        .pre_concat(fit);
-    resvg::render(&tree, tf, &mut glyph_layer.as_mut());
+    let base = sk::Transform::from_translate(-(lx0 as f32), -(ly0 as f32)).pre_concat(rot);
+    if let Some(pm) = &native {
+        let scale = size / pm.width() as f32;
+        let tf = base
+            .pre_translate(cx - size / 2.0, cy - size / 2.0)
+            .pre_scale(scale, scale);
+        let paint = sk::PixmapPaint {
+            quality: sk::FilterQuality::Bicubic,
+            ..sk::PixmapPaint::default()
+        };
+        glyph_layer.draw_pixmap(0, 0, pm.as_ref().as_ref(), &paint, tf, None);
+    } else if let Some(tree) = &tree {
+        let tsize = tree.size();
+        let scale = size / tsize.width().max(tsize.height());
+        let fit = sk::Transform::from_translate(
+            cx - tsize.width() * scale / 2.0,
+            cy - tsize.height() * scale / 2.0,
+        )
+        .pre_scale(scale, scale);
+        resvg::render(tree, base.pre_concat(fit), &mut glyph_layer.as_mut());
+    }
 
     let halo_layer = halo.then(|| halo_silhouette(&glyph_layer, outline, o));
     let silhouette = halo_layer.as_ref().unwrap_or(&glyph_layer);
@@ -1271,7 +1287,7 @@ fn redact(
         }
         RedactionMethod::Pixelate => {
             let span = (x1 - x0).max(y1 - y0);
-            let want = (bw.max(bh) / 8.0).ceil().max(16.0);
+            let want = (bw.max(bh) / 24.0).ceil().max(6.0);
             let block = want.min(span as f64).max(1.0) as usize;
             let mut by = y0;
             while by < y1 {

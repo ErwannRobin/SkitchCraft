@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import type { AnnotatorApi, PlaceItem } from '../annotate/toolState';
-import { EMOJI_CATEGORIES, emojiInfo, emojiUrl, searchEmoji, type EmojiCategory } from '../lib/emoji';
+import { EMOJI, EMOJI_CATEGORIES, emojiInfo, emojiUrl, searchEmoji, type EmojiCategory } from '../lib/emoji';
+import { emojiImage, nativeEmoji } from '../lib/nativeEmoji';
 import type { CanvasHandle } from '../viewer/ImageCanvas';
 import { SearchIcon } from './icons';
 import { isStringList, loadJson, pushRecent, saveJson } from './storage';
@@ -79,13 +80,15 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
     onPointerMove: onMove, onPointerUp: onUp, onPointerCancel: () => setDragState(null),
     onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); place(item); } },
   });
+  /** The platform draws colour emoji: show them as text (crisp at any size). */
+  const native = useMemo(() => EMOJI.length > 0 && nativeEmoji(EMOJI[0].id) != null, []);
   const emojiItem = (id: string) => {
-    const info = emojiInfo(id); const src = emojiUrl(id);
+    const info = emojiInfo(id); const src = emojiImage(id);
     if (!info || !src) return null;
     return (
       <button key={id} type="button" className="sticker" aria-label={info.name} title={info.name} disabled={!hasDoc}
         {...handlers({ type: 'emoji', glyph: id }, info.name, src)}>
-        <img src={src} alt="" draggable={false} />
+        {native ? <span className="emoji-char" aria-hidden="true">{info.char}</span> : <img src={src} alt="" draggable={false} />}
       </button>
     );
   };
