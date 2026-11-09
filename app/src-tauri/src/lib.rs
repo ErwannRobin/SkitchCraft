@@ -119,6 +119,7 @@ pub fn run() {
             commands::register_native_emoji,
             commands::prepare_drag,
             windows::set_window_frame,
+            windows::window_frame,
             commands::list_folder,
             commands::preload_images,
             commands::export_flattened,
