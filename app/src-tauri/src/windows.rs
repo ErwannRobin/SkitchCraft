@@ -270,6 +270,8 @@ fn open_window(app: &AppHandle, paths: Vec<String>) -> Result<String, CmdError> 
         .hidden_title(true)
         // transparent below the status bar: the drag tab hangs out of the window (see tauri.macos.conf.json)
         .transparent(true)
+        // resized from the visible border by the UI (set_window_frame), not from the invisible window edge
+        .resizable(false)
         // the native shadow would outline the transparent area around the tab; the UI draws its own edge
         .shadow(false);
     match builder.build() {
@@ -377,4 +379,27 @@ mod tests {
         );
         assert_eq!(got[2], "/abs/b.png");
     }
+}
+
+/// Moves and resizes the calling window in one step (logical px, top-left origin). The macOS window is transparent below
+/// the status bar, so the UI resizes it from its visible border itself (tao cannot start a native resize on macOS).
+#[tauri::command]
+pub fn set_window_frame(
+    window: tauri::WebviewWindow,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> Result<(), CmdError> {
+    if ![x, y, width, height].iter().all(|v| v.is_finite()) || width < 100.0 || height < 100.0 {
+        return Err(CmdError::invalid("invalid window frame"));
+    }
+    let io = |e: tauri::Error| CmdError::new("io", e.to_string());
+    window
+        .set_position(tauri::LogicalPosition::new(x, y))
+        .map_err(io)?;
+    window
+        .set_size(tauri::LogicalSize::new(width, height))
+        .map_err(io)?;
+    Ok(())
 }

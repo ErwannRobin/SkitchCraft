@@ -212,3 +212,7 @@ All run on-device (decision D11) and are undoable like annotations (D12). While 
 - *Squares* follow the smaller side: block = max(4, ceil(min(w, h) / 6)), in both the UI and the exporter.
 - *Preview:* computed from a shared tile cache with deduplicated requests, rebuilt as soon as the tiles are cached. Until the first result arrives, the previous preview stays (stretched); the grey hatched placeholder is gone.
 - *Icons:* a loose cluster of shaded squares (after the original's pixelate icon); the round variant is a borderless round cluster; Remove uses fading bands and rings.
+
+**Update (UI v7, window edge and drag tab):**
+- *macOS resizing:* native resizing is off (its edge sat in the transparent area under the tab, and tao cannot start a native resize on macOS). Zones along the visible border and corners (`WindowEdges` in App.tsx) resize the window through `set_window_frame`. When the window shrinks, the page is laid out at the new size before the window gets smaller, so the tab is never cut.
+- *Drag tab:* one SVG drawn after the original: a light body with smooth flared shoulders and no outline, a soft shade along the bottom, embossed grip lines on both sides, and a page with a folded corner and a pink format band.
