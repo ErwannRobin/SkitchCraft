@@ -262,5 +262,11 @@ const strings: Record<string, string> = {
   "Background removed": "Arka plan kaldırıldı",
   "Colours adjusted": "Renkler ayarlandı",
   "Another edit is running": "Başka bir düzenleme sürüyor",
+  "Effect": "Efekt",
+  "Remove": "Kaldır",
+  "Pixelate": "Pikselleştir",
+  "Round": "Yuvarlak",
+  "Remove: rectangle (blend of the colours around)": "Kaldır: dikdörtgen (çevredeki renklerin geçişi)",
+  "Remove: round (blend of the colours around)": "Kaldır: yuvarlak (çevredeki renklerin geçişi)",
 };
 export default strings;

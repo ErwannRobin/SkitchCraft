@@ -206,3 +206,9 @@ All run on-device (decision D11) and are undoable like annotations (D12). While 
 - *Side panel:* no Stickers/Info switch; the top bar buttons pick the panel.
 - *macOS window:* no native shadow (it outlined the transparent area around the tab); a hairline marks the window edge, and zones along the visible bottom edge and corners resize the window.
 - Obscured areas no longer show an "obscure" label on hover, and the tool badge on the cursor is the size of the strip's icons.
+
+**Update (UI v6, obscure tool):**
+- *Effects:* Pixelate, or Remove (`RedactionMethod::Erase`): the area becomes a Coons-patch blend of the colours just outside it. Sides at the image edge are interpolated from their corners, so the hidden pixels are never read. Both effects come as a rectangle or round. Pick them in the tool's flyout, or change them for a selected area in the options bar (Effect, Shape).
+- *Squares* follow the smaller side: block = max(4, ceil(min(w, h) / 6)), in both the UI and the exporter.
+- *Preview:* computed from a shared tile cache with deduplicated requests, rebuilt as soon as the tiles are cached. Until the first result arrives, the previous preview stays (stretched); the grey hatched placeholder is gone.
+- *Icons:* a loose cluster of shaded squares (after the original's pixelate icon); the round variant is a borderless round cluster; Remove uses fading bands and rings.

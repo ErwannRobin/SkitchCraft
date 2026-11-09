@@ -262,5 +262,11 @@ const strings: Record<string, string> = {
   "Background removed": "背景已移除",
   "Colours adjusted": "颜色已调整",
   "Another edit is running": "另一项编辑正在进行",
+  "Effect": "效果",
+  "Remove": "移除",
+  "Pixelate": "马赛克",
+  "Round": "圆形",
+  "Remove: rectangle (blend of the colours around)": "移除：矩形（周围颜色渐变填充）",
+  "Remove: round (blend of the colours around)": "移除：圆形（周围颜色渐变填充）",
 };
 export default strings;

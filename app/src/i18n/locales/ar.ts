@@ -262,5 +262,11 @@ const strings: Record<string, string> = {
   "Background removed": "تمت إزالة الخلفية",
   "Colours adjusted": "تم ضبط الألوان",
   "Another edit is running": "هناك تعديل آخر قيد التنفيذ",
+  "Effect": "التأثير",
+  "Remove": "إزالة",
+  "Pixelate": "تمويه بالبكسل",
+  "Round": "دائري",
+  "Remove: rectangle (blend of the colours around)": "إزالة: مستطيل (تدرج من الألوان المحيطة)",
+  "Remove: round (blend of the colours around)": "إزالة: دائري (تدرج من الألوان المحيطة)",
 };
 export default strings;

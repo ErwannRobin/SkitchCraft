@@ -44,11 +44,18 @@ export const PEN_GLYPH: Record<PenVariant, Glyph> = {
   ],
 };
 
-const px = (x: number, y: number, o?: number): GlyphPart => ({ d: rrect(x, y, 5.2, 5.2, 1.1), opacity: o });
+// Pixel squares on a 4 x 4 grid, touching (no gaps), in different shades: a scrambled patch, not a puzzle cube.
+const CELL = 4.4, ORIGIN = 3.2;
+const cell = (c: number, r: number, o: number): GlyphPart => ({ d: `M${ORIGIN + c * CELL} ${ORIGIN + r * CELL}h${CELL}v${CELL}h${-CELL}z`, opacity: o });
+const cells = (spec: [number, number, number][]): Glyph => spec.map(([c, r, o]) => cell(c, r, o));
 export const REDACT_GLYPH: Record<RedactVariant, Glyph> = {
-  pixelate: [px(3.4, 3.4), px(9.4, 3.4, 0.45), px(15.4, 3.4), px(3.4, 9.4, 0.45), px(9.4, 9.4), px(15.4, 9.4, 0.45), px(3.4, 15.4), px(9.4, 15.4, 0.45), px(15.4, 15.4)],
-  // pixel squares inside a circle
-  round: [px(9.4, 3.4, 0.45), px(3.4, 9.4, 0.45), px(9.4, 9.4), px(15.4, 9.4, 0.45), px(9.4, 15.4, 0.45), { d: 'M3.2 12a8.8 8.8 0 1 0 17.6 0a8.8 8.8 0 1 0 -17.6 0', stroke: 1.8 }],
+  // a loose cluster of squares (after the original's pixelate icon)
+  pixelate: cells([[0, 0, 0.85], [2, 0, 0.55], [1, 1, 0.55], [2, 1, 1], [3, 1, 0.4], [1, 2, 1], [2, 2, 0.45], [0, 3, 0.7], [1, 3, 0.4], [3, 3, 0.9]]),
+  // the same squares filling a round shape, without an outline
+  round: cells([[1, 0, 0.6], [2, 0, 0.9], [0, 1, 0.5], [1, 1, 1], [2, 1, 0.55], [3, 1, 0.8], [0, 2, 0.85], [1, 2, 0.45], [2, 2, 1], [3, 2, 0.5], [1, 3, 0.75], [2, 3, 0.45]]),
+  // "remove": the area fades into its surroundings
+  erase: [3, 7.5, 12, 16.5].map((x, k) => ({ d: `M${x} 6.5h4.5v11h-4.5z`, opacity: [0.25, 0.5, 0.75, 1][k] })),
+  eraseRound: [{ d: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0', opacity: 0.3 }, { d: 'M5.8 12a6.2 6.2 0 1 0 12.4 0a6.2 6.2 0 1 0 -12.4 0', opacity: 0.45 }, { d: 'M8.6 12a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0 -6.8 0', opacity: 0.9 }],
 };
 
 export const FILL_GLYPH: Record<'outline' | 'filled', Glyph> = {

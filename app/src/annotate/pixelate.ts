@@ -1,7 +1,10 @@
 import type { LevelInfo, Rect } from '../lib/types';
 
-/** Block size from the normalized, UNCLIPPED bounds (matches the Rust exporter). */
-export const blockSizeFor = (w: number, h: number) => Math.max(6, Math.ceil(Math.max(Math.abs(w), Math.abs(h)) / 24));
+/**
+ * Block size from the normalized, UNCLIPPED bounds (matches the Rust exporter): it follows the SMALLER side, so a thin
+ * strip over a line of text still gets several rows of squares.
+ */
+export const blockSizeFor = (w: number, h: number) => Math.max(4, Math.ceil(Math.min(Math.abs(w), Math.abs(h)) / 6));
 
 /** Pyramid level whose pixels are about 1/3 of a block or smaller, with a cap on the tile count. */
 export function pickLevel(levels: LevelInfo[], docW: number, tile: number, region: Rect, block: number, maxTiles = 12): number {
@@ -36,4 +39,53 @@ export function blockAverages(src: Uint8ClampedArray, w: number, h: number, ox: 
     if (n) { out[o] = r / n; out[o + 1] = g / n; out[o + 2] = b / n; out[o + 3] = a / n; }
   }
   return { bw, bh, data: out };
+}
+
+type Px = [number, number, number, number];
+/** One side of the frame around an erased area, lightly smoothed (mirrors `erase_side`). */
+function smoothSide(raw: Px[]): Px[] {
+  const n = raw.length, r = Math.max(1, Math.floor(n / 12));
+  return raw.map((_, i) => {
+    const a = Math.max(0, i - r), b = Math.min(n, i + r + 1), acc: Px = [0, 0, 0, 0];
+    for (let j = a; j < b; j++) for (let k = 0; k < 4; k++) acc[k] += raw[j][k];
+    return acc.map((v) => v / (b - a)) as Px;
+  });
+}
+
+/**
+ * "Remove": fills a w x h area with a Coons patch of the colours just outside it (mirrors `erase_fill` in vw-annotate).
+ * `at(x, y)` reads a pixel around the area (x in -1..w, y in -1..h); a side is passed as false when it lies outside the
+ * image, and is then interpolated from its corners so the hidden pixels are never used. Returns RGBA w x h.
+ */
+export function eraseFill(w: number, h: number, at: (x: number, y: number) => Px, sides: { top: boolean; bottom: boolean; left: boolean; right: boolean }): Uint8ClampedArray {
+  const row = (y: number) => smoothSide(Array.from({ length: w }, (_, i) => at(i, y)));
+  const col = (x: number) => smoothSide(Array.from({ length: h }, (_, j) => at(x, j)));
+  let top = sides.top ? row(-1) : null, bottom = sides.bottom ? row(h) : null;
+  let left = sides.left ? col(-1) : null, right = sides.right ? col(w) : null;
+  const avg = (vs: (Px | undefined)[]): Px | null => {
+    const got = vs.filter((v): v is Px => !!v);
+    if (!got.length) return null;
+    const a: Px = [0, 0, 0, 0];
+    for (const g of got) for (let k = 0; k < 4; k++) a[k] += g[k];
+    return a.map((v) => v / got.length) as Px;
+  };
+  const first = (s: Px[] | null) => s?.[0], last = (s: Px[] | null) => s?.[s.length - 1];
+  const mean = avg([first(top), last(top), first(bottom), last(bottom), first(left), last(left), first(right), last(right)]) ?? [128, 128, 128, 255];
+  const tl = avg([first(top), first(left)]) ?? mean, tr = avg([last(top), first(right)]) ?? mean;
+  const bl = avg([first(bottom), last(left)]) ?? mean, br = avg([last(bottom), last(right)]) ?? mean;
+  const lerp = (a: Px, b: Px, t: number) => a.map((v, k) => v + (b[k] - v) * t) as Px;
+  const fill = (a: Px, b: Px, n: number) => Array.from({ length: n }, (_, i) => lerp(a, b, (i + 0.5) / n));
+  top ??= fill(tl, tr, w); bottom ??= fill(bl, br, w); left ??= fill(tl, bl, h); right ??= fill(tr, br, h);
+  const out = new Uint8ClampedArray(w * h * 4);
+  for (let j = 0; j < h; j++) {
+    const v = (j + 0.5) / h;
+    for (let i = 0; i < w; i++) {
+      const u = (i + 0.5) / w, o = (j * w + i) * 4;
+      for (let k = 0; k < 4; k++) {
+        out[o + k] = (1 - v) * top[i][k] + v * bottom[i][k] + (1 - u) * left[j][k] + u * right[j][k]
+          - ((1 - u) * (1 - v) * tl[k] + u * (1 - v) * tr[k] + (1 - u) * v * bl[k] + u * v * br[k]);
+      }
+    }
+  }
+  return out;
 }

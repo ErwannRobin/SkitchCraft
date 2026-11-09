@@ -98,7 +98,7 @@ function ItemBar({ annot, items }: { annot: AnnotatorApi; items: Annotation[] })
   const shapes = items.some((a) => a.kind === 'rect' || a.kind === 'ellipse');
   const text = items.find((a): a is Extract<Annotation, { kind: 'text' }> => a.kind === 'text');
   const stamp = items.length === 1 && items[0].kind === 'stamp' ? items[0] : null;
-  const redaction = items.find((a): a is Extract<Annotation, { kind: 'redaction' }> => a.kind === 'redaction' && a.method === 'pixelate');
+  const redaction = items.find((a): a is Extract<Annotation, { kind: 'redaction' }> => a.kind === 'redaction' && a.method !== 'solid');
   return (
     <div className="ctxbar" role="toolbar" aria-label={`${title} options`}>
       <span className="ctx-title">{title}</span>
@@ -122,17 +122,30 @@ function ItemBar({ annot, items }: { annot: AnnotatorApi; items: Annotation[] })
         </div>
       )}
       {[...kinds].some((k) => !NO_BORDER.has(k)) && <Swatches label={t('Border')} choices={OUTLINE_CHOICES.slice(0, 3)} value={st.outline} onPick={(c) => c && annot.setStyle({ outline: c })} />}
-      {redaction && (
-        <div className="ctx-group" role="radiogroup" aria-label={t('Shape')}>
-          <span className="ctx-cap">{t('Shape')}</span>
-          {(['rect', 'ellipse'] as const).map((sh) => (
-            <button key={sh} type="button" role="radio" aria-checked={(redaction.shape ?? 'rect') === sh} className="ctx-icon" title={sh === 'rect' ? 'Rectangle' : 'Round'} aria-label={sh === 'rect' ? 'Rectangle' : 'Round'}
-              onClick={() => annot.updateSelected((a) => (a.kind === 'redaction' && a.method === 'pixelate' ? { ...a, shape: sh } : a))}>
-              <GlyphIcon g={REDACT_GLYPH[sh === 'rect' ? 'pixelate' : 'round']} size={18} />
-            </button>
-          ))}
-        </div>
-      )}
+      {redaction && (() => {
+        const round = redaction.shape === 'ellipse', erase = redaction.method === 'erase';
+        const set = (patch: { shape?: 'rect' | 'ellipse'; method?: 'pixelate' | 'erase' }) =>
+          annot.updateSelected((a) => (a.kind === 'redaction' && a.method !== 'solid' ? { ...a, ...patch } : a));
+        const glyph = (e: boolean, r: boolean) => REDACT_GLYPH[e ? (r ? 'eraseRound' : 'erase') : (r ? 'round' : 'pixelate')];
+        return (
+          <>
+            <div className="ctx-group" role="radiogroup" aria-label={t('Effect')}>
+              <span className="ctx-cap">{t('Effect')}</span>
+              {([false, true] as const).map((e) => (
+                <button key={String(e)} type="button" role="radio" aria-checked={erase === e} className="ctx-icon" title={t(e ? 'Remove' : 'Pixelate')} aria-label={t(e ? 'Remove' : 'Pixelate')}
+                  onClick={() => set({ method: e ? 'erase' : 'pixelate' })}><GlyphIcon g={glyph(e, round)} size={18} /></button>
+              ))}
+            </div>
+            <div className="ctx-group" role="radiogroup" aria-label={t('Shape')}>
+              <span className="ctx-cap">{t('Shape')}</span>
+              {(['rect', 'ellipse'] as const).map((sh) => (
+                <button key={sh} type="button" role="radio" aria-checked={(redaction.shape ?? 'rect') === sh} className="ctx-icon" title={t(sh === 'rect' ? 'Rectangle' : 'Round')} aria-label={t(sh === 'rect' ? 'Rectangle' : 'Round')}
+                  onClick={() => set({ shape: sh })}><GlyphIcon g={glyph(erase, sh === 'ellipse')} size={18} /></button>
+              ))}
+            </div>
+          </>
+        );
+      })()}
       <button type="button" className="ctx-icon danger" title={t('Delete (⌫)')} aria-label={t('Delete')} onClick={() => annot.deleteSelected()}><TrashIcon /></button>
     </div>
   );

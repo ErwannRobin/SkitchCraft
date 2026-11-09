@@ -7,8 +7,8 @@ import type { Annotation, Color, ImageSummary, Point, Rect, StampSymbol } from '
 export type ToolId = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'redact' | 'crop' | 'marker';
 export type ShapeVariant = 'roundRect' | 'rect' | 'ellipse' | 'highlightBox';
 export type PenVariant = 'pen' | 'highlighter';
-/** Obscure tool outline: a pixelated rectangle or a pixelated ellipse. (The secure solid redaction left the UI.) */
-export type RedactVariant = 'pixelate' | 'round';
+/** Obscure tool: pixelate or remove (blend of the surrounding colours), each as a rectangle or an ellipse. */
+export type RedactVariant = 'pixelate' | 'round' | 'erase' | 'eraseRound';
 export type SizeId = 's' | 'm' | 'l' | 'xl';
 
 export interface ToolStyle {

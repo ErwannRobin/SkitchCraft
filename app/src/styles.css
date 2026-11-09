@@ -155,7 +155,8 @@ kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-le
 .flyout .pop-item:hover:not(:disabled) { background: var(--strip-hover); color: var(--strip-hot); }
 .flyout .pop-item[aria-checked="true"] { background: var(--well); color: var(--ink, #f0326e); box-shadow: var(--well-shadow); }
 .palette[data-ink="dark"] .flyout .pop-item[aria-checked="true"] { background: linear-gradient(#e4e4e6, #f6f6f6); }
-.flyout .pop-item:focus-visible, .flyout .pop-item.active { background: rgba(255,255,255,.12); color: #fff; outline: 2px solid var(--accent); outline-offset: -2px; }
+.flyout .pop-item:focus-visible, .flyout .pop-item.active { background: var(--strip-hover); color: var(--strip-hot); outline: 2px solid var(--accent); outline-offset: -2px; }
+.flyout .pop-item[aria-checked="true"]:focus-visible, .flyout .pop-item[aria-checked="true"].active { background: var(--well); color: var(--ink, #f0326e); }
 .flyout .pop-item.gap-before { margin-left: 8px; }
 .flyout .glyph { width: 24px; height: 24px; filter: var(--strip-emboss); }
 .flyout .pop-item[aria-checked="true"] .glyph { filter: none; }

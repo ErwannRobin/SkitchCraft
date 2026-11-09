@@ -262,5 +262,11 @@ const strings: Record<string, string> = {
   "Background removed": "Đã xóa nền",
   "Colours adjusted": "Đã chỉnh màu",
   "Another edit is running": "Đang có thao tác chỉnh sửa khác",
+  "Effect": "Hiệu ứng",
+  "Remove": "Xóa bỏ",
+  "Pixelate": "Làm mờ điểm ảnh",
+  "Round": "Tròn",
+  "Remove: rectangle (blend of the colours around)": "Xóa bỏ: chữ nhật (chuyển màu từ vùng xung quanh)",
+  "Remove: round (blend of the colours around)": "Xóa bỏ: tròn (chuyển màu từ vùng xung quanh)",
 };
 export default strings;

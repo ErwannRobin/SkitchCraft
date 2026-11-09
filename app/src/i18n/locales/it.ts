@@ -262,5 +262,11 @@ const strings: Record<string, string> = {
   "Background removed": "Sfondo rimosso",
   "Colours adjusted": "Colori regolati",
   "Another edit is running": "È in corso un’altra modifica",
+  "Effect": "Effetto",
+  "Remove": "Rimuovi",
+  "Pixelate": "Pixel",
+  "Round": "Rotondo",
+  "Remove: rectangle (blend of the colours around)": "Rimuovi: rettangolo (sfumatura dei colori intorno)",
+  "Remove: round (blend of the colours around)": "Rimuovi: rotondo (sfumatura dei colori intorno)",
 };
 export default strings;

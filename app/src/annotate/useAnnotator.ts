@@ -120,7 +120,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         return s.pen === 'highlighter'
           ? { kind: 'pen', id, points: [...pen.current], stroke: { color: { ...s.color, a: 115 }, width: 6 * w }, highlighter: true }
           : { kind: 'pen', id, points: [...pen.current], stroke: { color: s.color, width: w }, highlighter: false, outline };
-      case 'redact': return { kind: 'redaction', id, bounds: normRect(a, b), method: 'pixelate', shape: s.redact === 'round' ? 'ellipse' : 'rect' };
+      case 'redact': return { kind: 'redaction', id, bounds: normRect(a, b), method: s.redact.startsWith('erase') ? 'erase' : 'pixelate', shape: s.redact === 'round' || s.redact === 'eraseRound' ? 'ellipse' : 'rect' };
       default: return null;
     }
   };

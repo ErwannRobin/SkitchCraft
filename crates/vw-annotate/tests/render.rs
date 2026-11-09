@@ -403,13 +403,13 @@ fn pixelate_blocks_uniform() {
         shape: Default::default(),
     }];
     run(w, h, &mut b, &a);
-    // block = max(6, ceil(64 / 24)) = 6; the 10 x 10 full blocks are uniform
-    for by in 0..10 {
-        for bx in 0..10 {
-            let first = px(&b, w, bx * 6, by * 6);
-            for y in 0..6 {
-                for x in 0..6 {
-                    assert_eq!(px(&b, w, bx * 6 + x, by * 6 + y), first);
+    // block = max(4, ceil(min(64, 64) / 6)) = 11; the 5 x 5 full blocks are uniform
+    for by in 0..5 {
+        for bx in 0..5 {
+            let first = px(&b, w, bx * 11, by * 11);
+            for y in 0..11 {
+                for x in 0..11 {
+                    assert_eq!(px(&b, w, bx * 11 + x, by * 11 + y), first);
                 }
             }
         }

@@ -262,5 +262,11 @@ const strings: Record<string, string> = {
   "Background removed": "ลบพื้นหลังแล้ว",
   "Colours adjusted": "ปรับสีแล้ว",
   "Another edit is running": "มีการแก้ไขอื่นกำลังทำงานอยู่",
+  "Effect": "เอฟเฟกต์",
+  "Remove": "ลบออก",
+  "Pixelate": "โมเสก",
+  "Round": "วงกลม",
+  "Remove: rectangle (blend of the colours around)": "ลบออก: สี่เหลี่ยม (ไล่สีจากรอบข้าง)",
+  "Remove: round (blend of the colours around)": "ลบออก: วงกลม (ไล่สีจากรอบข้าง)",
 };
 export default strings;
