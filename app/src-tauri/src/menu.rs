@@ -1,4 +1,4 @@
-//! Native application menu (macOS only; PRD §6.5). Owner: platform agent.
+//! Native application menu (macOS only; Windows and Linux use the in-window chrome; PRD §6.5). Owner: platform agent.
 //! Contract: `docs/p0-completion.md`, section "Native menu". Items emit `menu-command { id }` to the focused window.
 
 use std::sync::Mutex;
