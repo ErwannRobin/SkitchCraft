@@ -2,6 +2,9 @@ name: CI
 
 on:
   pull_request:
+    # `ready_for_review` is not in the default set: without it, taking a PR out
+    # of draft would not run the checks the draft skipped.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths-ignore: ["docs/**", "**/*.md"]
   push:
     branches: [main]
@@ -9,6 +12,14 @@ on:
   workflow_dispatch:
 
 # Private repo: macOS minutes bill at 10x, Windows at 2x. Cancel superseded runs.
+#
+# Cost tiers (the desktop app only targets macOS and Windows, so there is no
+# Linux build to fall back on):
+#   - pull request: UI on Linux, plus the cheap Rust checks (fmt, clippy, tests)
+#     on Windows only, and only when Rust or the Tauri shell changed;
+#   - push to main / manual dispatch: the full matrix on macOS and Windows,
+#     with the release build, the quick benchmark and the end-to-end self-test.
+# A draft pull request runs nothing.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -20,9 +31,41 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Whether the change touches anything the native job compiles. A UI-only
+  # change (app/src, styles, tests) cannot break the Rust workspace, so it skips
+  # the macOS/Windows runners entirely.
+  changes:
+    name: Detect changes
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      rust: ${{ steps.filter.outputs.rust || github.event_name == 'workflow_dispatch' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Classify changed files
+        id: filter
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            rust:
+              - 'crates/**'
+              - 'app/src-tauri/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
+              - '.github/workflows/ci.yml'
+
   ui:
     name: UI (unit tests, typecheck, build)
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: app
@@ -39,11 +82,19 @@ jobs:
 
   native:
     name: Native (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # macOS only once the change is on main (or on demand): a pull request
+        # never spends the 10x minutes, the Windows run covers it.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["windows-latest"]' || '["macos-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      # Everything past the cheap checks: release build, benchmark, self-test.
+      FULL: ${{ github.event_name != 'pull_request' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -58,7 +109,11 @@ jobs:
         with:
           toolchain: "1.99.1" # keep in sync with rust-toolchain.toml
           components: clippy, rustfmt
+      # Restored everywhere, saved from `main` alone: a pull request used to
+      # write its own multi-GB copy per branch.
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build UI (embedded by the desktop app)
         working-directory: app
         run: npm run build
@@ -69,6 +124,7 @@ jobs:
       - name: Rust tests
         run: cargo test --workspace --locked
       - name: Engine benchmark (quick)
+        if: env.FULL == 'true'
         shell: bash
         run: |
           cargo run -p vw-bench --release --locked -- --quick \
@@ -76,9 +132,11 @@ jobs:
             --markdown "bench-$RUNNER_OS.md" --json "bench-$RUNNER_OS.json"
           { echo "## vw-bench — $RUNNER_OS"; cat "bench-$RUNNER_OS.md"; } >> "$GITHUB_STEP_SUMMARY"
       - name: Build desktop app (release, no installer)
+        if: env.FULL == 'true'
         working-directory: app
         run: npm run tauri -- build --no-bundle
       - name: End-to-end self-test (real app opens a 100 MP JPEG)
+        if: env.FULL == 'true'
         shell: bash
         continue-on-error: true
         timeout-minutes: 4
@@ -99,14 +157,14 @@ jobs:
           if [ -f "$VW_SELFTEST" ]; then cp "$VW_SELFTEST" "selftest-$RUNNER_OS.json"; fi
           exit "$rc"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: env.FULL == 'true' && always()
         with:
           name: bench-${{ runner.os }}
           path: |
             bench-${{ runner.os }}.*
             selftest-${{ runner.os }}.json
       - name: Upload Windows executable for manual smoke tests
-        if: runner.os == 'Windows'
+        if: env.FULL == 'true' && runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
           name: skitchcraft-windows-x64
