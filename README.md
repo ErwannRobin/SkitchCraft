@@ -2,7 +2,7 @@
 
 **Annotate. Capture. Share.**
 
-A fast, local-first desktop workspace for macOS and Windows: **view** images and folders, **annotate** them (Skitch-style), make **light edits**. Tauri 2 + Rust core + React/TypeScript UI.
+A fast, local-first desktop workspace for macOS, Windows and Linux: **view** images and folders, **annotate** them (Skitch-style), make **light edits**. Tauri 2 + Rust core + React/TypeScript UI.
 
 > **Status: Phase 0, technical prototype.** We are validating the riskiest foundations first: large-image decoding, GPU rendering, color management and memory, on both platforms. Cloud sharing is not part of this milestone.
 
@@ -29,7 +29,7 @@ app/src-tauri        Tauri 2 shell (commands + vw:// tile protocol)
 
 ## Development
 
-Prerequisites: rustup (the pinned toolchain in `rust-toolchain.toml` installs itself), Node.js 22+, GNU make, and the [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/) (Xcode Command Line Tools on macOS; MSVC Build Tools and WebView2 on Windows; use Git Bash for `make`).
+Prerequisites: rustup (the pinned toolchain in `rust-toolchain.toml` installs itself), Node.js 22+, GNU make, and the [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/) (Xcode Command Line Tools on macOS; MSVC Build Tools and WebView2 on Windows, use Git Bash for `make`; WebKitGTK 4.1 and GTK 3 on Linux, see below).
 
 ```sh
 make setup      # install UI dependencies, fetch crates
@@ -40,3 +40,19 @@ make bench      # engine benchmark (quick synthetic set)
 make selftest   # end-to-end self-test of the release app
 make help       # every target
 ```
+
+### Linux
+
+On Debian or Ubuntu, install the system libraries first:
+
+```sh
+sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+```
+
+`make bundle` builds `.deb`, `.rpm` and `.AppImage` packages. Notes:
+
+- **Screen capture** uses the desktop's own screenshot tool, found on `PATH`: `spectacle` (KDE), `gnome-screenshot` (GNOME), `grim` + `slurp` (Sway, Hyprland), or on X11 `maim`, `scrot` or ImageMagick `import`. Settings shows which one is used. With none installed, capture is turned off.
+- **Global capture shortcuts** are reliable on X11 only. On Wayland they may only fire while a SkitchCraft window is focused; use the capture buttons or a desktop shortcut instead.
+- **Blank window** on some GPU drivers (often NVIDIA on Wayland): start with `WEBKIT_DISABLE_DMABUF_RENDERER=1 skitchcraft`.
+- Emoji stamps use the *Noto Color Emoji* font when it is installed, else the bundled artwork.
+

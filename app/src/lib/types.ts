@@ -104,10 +104,10 @@ export interface ExportOptions { format: ExportFormatId; quality?: number; lossl
 export type CaptureMode = 'screen' | 'window' | 'region';
 export type CapturePermission = 'granted' | 'denied' | 'notNeeded';
 export interface CaptureCapabilities {
-  platform: 'macos' | 'windows' | 'other';
+  platform: 'macos' | 'windows' | 'linux' | 'other';
   /** Empty = capture unavailable on this machine. */
   modes: CaptureMode[];
-  /** True when window/region use the operating system's own picker (macOS screencapture, Windows Snipping). */
+  /** True when window/region use the operating system's own picker (macOS screencapture, Windows Snipping, the Linux desktop's screenshot tool). */
   systemPicker: boolean;
   notes: string[];
 }

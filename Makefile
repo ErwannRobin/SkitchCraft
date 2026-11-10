@@ -44,7 +44,7 @@ dev-ui: $(APP_DEPS) ## UI only, in a browser, with the mock backend
 build: $(APP_DEPS) ## Release app without installers -> target/release/skitchcraft
 	cd app && npm run tauri -- build --no-bundle
 
-bundle: $(APP_DEPS) ## Installers for the current OS (.app/.dmg or .msi/.exe)
+bundle: $(APP_DEPS) ## Installers for the current OS (.app/.dmg, .msi/.exe or .deb/.rpm/.AppImage)
 	cd app && npm run tauri build
 
 run: build ## Release app; open an image or folder with FILE=path

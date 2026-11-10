@@ -1,8 +1,10 @@
 # Running the macOS CI leg on a self-hosted Mac
 
-The `Native (macos-latest)` job of `.github/workflows/ci.yml` runs on push to
-`main` and on manual dispatch. Hosted macOS minutes cost ten times Linux ones,
-so that leg can run on your own Mac instead.
+The `Native (macos-latest)` job of `.github/workflows/ci.yml` runs on the weekly
+schedule, on manual dispatch, and on a push to `main` that touches platform code
+(`crates/vw-capture`, `app/src-tauri`, `Cargo.lock`, `rust-toolchain.toml`).
+Hosted macOS minutes cost ten times Linux ones, so that leg can run on your own
+Mac instead.
 
 ## Switch
 

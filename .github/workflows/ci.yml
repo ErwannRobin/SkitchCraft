@@ -10,15 +10,20 @@ on:
     branches: [main]
     paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
+  # Safety net for the platform-specific code the push tier skips (see below).
+  schedule:
+    - cron: "23 5 * * 1"
 
-# Private repo: macOS minutes bill at 10x, Windows at 2x. Cancel superseded runs.
+# Private repo: macOS minutes bill at 10x, Windows at 2x, Linux at 1x. Cancel superseded runs.
 #
-# Cost tiers (the desktop app only targets macOS and Windows, so there is no
-# Linux build to fall back on):
-#   - pull request: UI on Linux, plus the cheap Rust checks (fmt, clippy, tests)
-#     on Windows only, and only when Rust or the Tauri shell changed;
-#   - push to main / manual dispatch: the full matrix on macOS and Windows,
-#     with the release build, the quick benchmark and the end-to-end self-test.
+# Cost tiers (the `changes` job picks the runners):
+#   - pull request: UI on Linux, plus fmt, clippy and tests on Linux only, and
+#     only when Rust or the Tauri shell changed;
+#   - push to main: the same on Linux with the release build, the quick benchmark
+#     and the end-to-end self-test; macOS and Windows join only when the push
+#     touches platform code (vw-capture, the Tauri shell, the lockfile or the
+#     toolchain) - an engine-only change is portable Rust that Linux already built;
+#   - weekly schedule / manual dispatch: everything on Linux, macOS and Windows.
 # A draft pull request runs nothing.
 concurrency:
   group: ci-${{ github.ref }}
@@ -31,9 +36,9 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # Whether the change touches anything the native job compiles. A UI-only
-  # change (app/src, styles, tests) cannot break the Rust workspace, so it skips
-  # the macOS/Windows runners entirely.
+  # Whether the change touches anything the native job compiles, and on which
+  # runners. A UI-only change (app/src, styles, tests) cannot break the Rust
+  # workspace, so it skips the native job entirely.
   changes:
     name: Detect changes
     if: github.event.pull_request.draft != true
@@ -43,13 +48,14 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      rust: ${{ steps.filter.outputs.rust || github.event_name == 'workflow_dispatch' }}
+      rust: ${{ steps.filter.outputs.rust || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
+      os: ${{ steps.runners.outputs.os }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Classify changed files
         id: filter
-        if: github.event_name != 'workflow_dispatch'
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
         uses: dorny/paths-filter@v3
         with:
           filters: |
@@ -60,10 +66,31 @@ jobs:
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
               - '.github/workflows/ci.yml'
+            platform:
+              - 'crates/vw-capture/**'
+              - 'app/src-tauri/**'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
+              - '.github/workflows/ci.yml'
+
+      # Which operating systems the native job runs on (a JSON array for its
+      # matrix). Linux is always there; macOS (10x) and Windows (2x) only when
+      # the push touches platform code, or on the weekly run / a manual dispatch.
+      - name: Choose runners
+        id: runners
+        env:
+          EVENT: ${{ github.event_name }}
+          PLATFORM: ${{ steps.filter.outputs.platform }}
+        run: |
+          os='["ubuntu-latest"]'
+          if [ "$EVENT" = "schedule" ] || [ "$EVENT" = "workflow_dispatch" ] || { [ "$EVENT" = "push" ] && [ "$PLATFORM" = "true" ]; }; then
+            os='["ubuntu-latest","macos-latest","windows-latest"]'
+          fi
+          echo "os=$os" >> "$GITHUB_OUTPUT"
 
   ui:
     name: UI (unit tests, typecheck, build)
-    if: github.event.pull_request.draft != true
+    if: github.event.pull_request.draft != true && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -87,9 +114,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS only once the change is on main (or on demand): a pull request
-        # never spends the 10x minutes, the Windows run covers it.
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["windows-latest"]' || '["macos-latest","windows-latest"]') }}
+        # Chosen by the `changes` job (see the tiers at the top).
+        os: ${{ fromJSON(needs.changes.outputs.os) }}
     # The macOS leg can run on a self-hosted Mac instead of a billed hosted
     # runner: set the repository variable MACOS_RUNNER to `self-hosted`
     # (Settings -> Secrets and variables -> Actions -> Variables). Unset, or any
@@ -104,6 +130,12 @@ jobs:
       FULL: ${{ github.event_name != 'pull_request' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Install Linux system libraries (WebKitGTK, GTK, Xvfb)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev libssl-dev xvfb
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
@@ -153,7 +185,10 @@ jobs:
           export VW_SELFTEST="$RUNNER_TEMP/selftest-$RUNNER_OS.json"
           rm -f "$VW_SELFTEST"
           rc=0
-          "$exe" "$RUNNER_TEMP/vw-bench/quick/jpeg_10000x10000.jpg" || rc=$?
+          run=()
+          # no display on Linux runners: use a virtual X server
+          if [ "$RUNNER_OS" = "Linux" ]; then run=(xvfb-run -a); fi
+          "${run[@]}" "$exe" "$RUNNER_TEMP/vw-bench/quick/jpeg_10000x10000.jpg" || rc=$?
           echo "skitchcraft exit code: $rc"
           {
             echo "## End-to-end self-test — $RUNNER_OS (exit $rc)"
@@ -170,6 +205,14 @@ jobs:
           path: |
             bench-${{ runner.os }}.*
             selftest-${{ runner.os }}.json
+          retention-days: 7
+      - name: Upload Linux executable for manual smoke tests
+        if: env.FULL == 'true' && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: skitchcraft-linux-x64
+          path: target/release/skitchcraft
+          retention-days: 14
       - name: Upload Windows executable for manual smoke tests
         if: env.FULL == 'true' && runner.os == 'Windows'
         uses: actions/upload-artifact@v4
