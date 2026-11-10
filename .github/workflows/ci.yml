@@ -90,7 +90,14 @@ jobs:
         # macOS only once the change is on main (or on demand): a pull request
         # never spends the 10x minutes, the Windows run covers it.
         os: ${{ fromJSON(github.event_name == 'pull_request' && '["windows-latest"]' || '["macos-latest","windows-latest"]') }}
-    runs-on: ${{ matrix.os }}
+    # The macOS leg can run on a self-hosted Mac instead of a billed hosted
+    # runner: set the repository variable MACOS_RUNNER to `self-hosted`
+    # (Settings -> Secrets and variables -> Actions -> Variables). Unset, or any
+    # other value, keeps `macos-latest`. The runner needs the labels
+    # self-hosted, macOS and ARM64 (Apple Silicon). See docs/self-hosted-runner.md.
+    # A job aimed at a self-hosted runner that is offline queues; it does not
+    # fall back to a hosted one.
+    runs-on: ${{ matrix.os == 'macos-latest' && vars.MACOS_RUNNER == 'self-hosted' && fromJSON('["self-hosted","macOS","ARM64"]') || matrix.os }}
     timeout-minutes: 60
     env:
       # Everything past the cheap checks: release build, benchmark, self-test.
