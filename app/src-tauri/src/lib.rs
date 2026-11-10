@@ -118,6 +118,8 @@ pub fn run() {
             commands::close_image,
             commands::register_native_emoji,
             commands::prepare_drag,
+            windows::set_window_frame,
+            windows::window_frame,
             commands::list_folder,
             commands::preload_images,
             commands::export_flattened,
@@ -181,7 +183,7 @@ mod tests {
         let missing = dir.path().join("nope.jpg");
 
         let args = [
-            OsString::from("vw-app.exe"),
+            OsString::from("skitchcraft.exe"),
             file.clone().into_os_string(),
             missing.into_os_string(),
             dir.path().as_os_str().to_owned(),

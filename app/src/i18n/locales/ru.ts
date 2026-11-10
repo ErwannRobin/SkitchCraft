@@ -262,5 +262,11 @@ const strings: Record<string, string> = {
   "Background removed": "Фон удалён",
   "Colours adjusted": "Цвета настроены",
   "Another edit is running": "Выполняется другая правка",
+  "Effect": "Эффект",
+  "Remove": "Стереть",
+  "Pixelate": "Пикселизация",
+  "Round": "Круг",
+  "Remove: rectangle (blend of the colours around)": "Стереть: прямоугольник (переход окружающих цветов)",
+  "Remove: round (blend of the colours around)": "Стереть: круг (переход окружающих цветов)",
 };
 export default strings;

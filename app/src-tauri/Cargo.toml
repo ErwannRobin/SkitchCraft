@@ -5,6 +5,12 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 description = "SkitchCraft desktop app (Tauri shell)"
+default-run = "skitchcraft"
+
+# The executable is named after the product; the crate keeps its vw-app codename.
+[[bin]]
+name = "skitchcraft"
+path = "src/main.rs"
 
 [lib]
 name = "vw_app_lib"

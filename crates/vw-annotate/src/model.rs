@@ -68,6 +68,8 @@ pub enum RedactionMethod {
     Solid,
     /// Block averaging (obscure, not secure).
     Pixelate,
+    /// Makes the content disappear: a smooth blend of the colours around the area replaces it.
+    Erase,
 }
 
 /// Outline of a pixelated area.

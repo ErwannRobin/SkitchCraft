@@ -262,5 +262,11 @@ const strings: Record<string, string> = {
   "Background removed": "Latar dihapus",
   "Colours adjusted": "Warna disesuaikan",
   "Another edit is running": "Ada pengeditan lain yang sedang berjalan",
+  "Effect": "Efek",
+  "Remove": "Hilangkan",
+  "Pixelate": "Pikselkan",
+  "Round": "Bulat",
+  "Remove: rectangle (blend of the colours around)": "Hilangkan: persegi (gradasi warna sekitar)",
+  "Remove: round (blend of the colours around)": "Hilangkan: bulat (gradasi warna sekitar)",
 };
 export default strings;

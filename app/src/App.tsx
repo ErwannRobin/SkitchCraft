@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { AnnotationLayer } from './annotate/AnnotationLayer';
 import { TOOL_KEYS, type ToolId } from './annotate/toolState';
 import { EMPTY_HISTORY, historyDocIds, useAnnotator, type History } from './annotate/useAnnotator';
@@ -35,6 +35,7 @@ import { StatusBar, type ZoomChoice } from './ui/StatusBar';
 import { StickerPanel } from './ui/StickerPanel';
 import { loadJson, saveJson } from './ui/storage';
 import { Toasts, useToasts } from './ui/Toasts';
+import { resizeFrame, type Edge, type Frame } from './platform/windowFrame';
 import { t, useLang } from './i18n';
 import { ContextBar } from './ui/ContextBar';
 import { TopBar } from './ui/TopBar';
@@ -64,22 +65,68 @@ const isThumb = (v: unknown): v is number => typeof v === 'number' && Number.isF
 interface CompareState { left: ImageSummary; right: ImageSummary }
 type Overlay = { kind: 'palette' } | { kind: 'shortcuts' } | { kind: 'menu'; x: number; y: number; entries: MenuEntry[] } | null;
 
-type ResizeDir = 'South' | 'SouthEast' | 'SouthWest';
+const EDGES: Edge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+const MIN_W = 800, MIN_H = 500;
 /**
- * macOS: the window extends below the visible status bar (the drag tab hangs there), so its real bottom edge is not where
- * the app looks like it ends. These strips along the visible bottom edge and corners resize the window from there.
+ * macOS: the window is transparent below the status bar (the drag tab hangs there) and has no native resizing, whose
+ * edge would sit in that invisible area. These zones along the VISIBLE border and corners resize the window instead
+ * (tao cannot start a native resize on macOS). While shrinking, the page is laid out at the new size first and the
+ * window follows, so the tab at the bottom is never cut, not even for a frame.
  */
-function ResizeEdges() {
-  const start = (dir: ResizeDir) => (e: { button: number; preventDefault(): void }) => {
+function WindowEdges() {
+  // pointer positions are window-relative plus the window origin we set ourselves: the page's screenX / screenY use
+  // other (sometimes flipped) coordinates on macOS and made the window run away
+  const drag = useRef<{ edge: Edge; sx: number; sy: number; cx: number; cy: number; ox: number; oy: number; start: Frame | null; busy: boolean; next: Frame | null; last: Frame | null } | null>(null);
+  const root = document.documentElement;
+  const invoke = async <T,>(cmd: string, args?: Record<string, unknown>) => (await import('@tauri-apps/api/core')).invoke<T>(cmd, args);
+  const apply = (f: Frame) => {
+    const d = drag.current; if (!d || !d.start) return;
+    if (d.busy) { d.next = f; return; }
+    d.busy = true; d.last = f;
+    // shrinking: lay the page out at the new size before the window gets smaller, so the tab is never cut
+    if (f.width < window.innerWidth) root.style.width = `${f.width}px`;
+    if (f.height < window.innerHeight) root.style.height = `${f.height}px`;
+    // the window moves only when its top or left edge is dragged
+    const moves = d.edge.includes('n') || d.edge.includes('w');
+    void invoke('set_window_frame', { x: moves && d.edge.includes('w') ? f.x : null, y: moves && d.edge.includes('n') ? f.y : null, width: f.width, height: f.height })
+      .catch(() => {}).finally(() => {
+        const cur = drag.current;
+        if (!cur) { root.style.width = ''; root.style.height = ''; return; }
+        root.style.width = `${f.width}px`; root.style.height = `${f.height}px`; // growing: follow the bigger window
+        if (cur.edge.includes('w')) cur.ox = f.x;
+        if (cur.edge.includes('n')) cur.oy = f.y;
+        cur.busy = false;
+        if (cur.next) { const n = cur.next; cur.next = null; apply(n); }
+      });
+  };
+  const down = (edge: Edge) => (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
-    e.preventDefault();
-    void import('@tauri-apps/api/window').then((m) => m.getCurrentWindow().startResizeDragging(dir)).catch(() => {});
+    e.preventDefault(); e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const d = { edge, sx: 0, sy: 0, cx: e.clientX, cy: e.clientY, ox: 0, oy: 0, start: null as Frame | null, busy: false, next: null as Frame | null, last: null as Frame | null };
+    drag.current = d;
+    // the window's frame as Tauri sees it
+    void invoke<Frame>('window_frame').then((f) => {
+      if (drag.current !== d) return;
+      d.start = f; d.ox = f.x; d.oy = f.y; d.sx = f.x + d.cx; d.sy = f.y + d.cy;
+    }).catch(() => { drag.current = null; });
+  };
+  const move = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = drag.current; if (!d || !d.start) return;
+    const s = d.start, dx = d.ox + e.clientX - d.sx, dy = d.oy + e.clientY - d.sy;
+    const f = resizeFrame(s, d.edge, dx, dy, MIN_W, MIN_H);
+    if (d.last && f.x === d.last.x && f.y === d.last.y && f.width === d.last.width && f.height === d.last.height) return;
+    apply(f);
+  };
+  const up = () => {
+    const d = drag.current; drag.current = null;
+    if (d && !d.busy) { root.style.width = ''; root.style.height = ''; }
   };
   return (
     <>
-      <div className="resize-edge s" onPointerDown={start('South')} aria-hidden="true" />
-      <div className="resize-edge sw" onPointerDown={start('SouthWest')} aria-hidden="true" />
-      <div className="resize-edge se" onPointerDown={start('SouthEast')} aria-hidden="true" />
+      {EDGES.map((edge) => (
+        <div key={edge} className={`win-edge ${edge}`} aria-hidden="true" onPointerDown={down(edge)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} />
+      ))}
     </>
   );
 }
@@ -1154,7 +1201,7 @@ export default function App({ backend }: { backend: Backend }) {
         onDragPrepare={canDragOut ? prepareDragOut : undefined} onDragStart={startDragOut}
         hasFolder={!!listing} filmstrip={strip} onFilmstrip={() => setStrip((s) => !s)} hud={hud} onHud={() => setHud((h) => !h)} />
 
-      {overhang && <ResizeEdges />}
+      {overhang && <WindowEdges />}
       {overlay?.kind === 'palette' && <CommandPalette commands={buildCommands(host)} mac={mac} onClose={closeOverlay} />}
       {overlay?.kind === 'shortcuts' && <ShortcutsSheet mac={mac} onClose={closeOverlay} captureShortcuts={platform.captureShortcuts} />}
       {overlay?.kind === 'menu' && <ContextMenu x={overlay.x} y={overlay.y} entries={overlay.entries} onClose={closeOverlay} />}

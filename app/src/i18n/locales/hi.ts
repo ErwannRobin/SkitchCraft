@@ -262,5 +262,11 @@ const strings: Record<string, string> = {
   "Background removed": "पृष्ठभूमि हटाई गई",
   "Colours adjusted": "रंग समायोजित किए गए",
   "Another edit is running": "एक और संपादन चल रहा है",
+  "Effect": "प्रभाव",
+  "Remove": "हटाएँ",
+  "Pixelate": "पिक्सेलेट",
+  "Round": "गोल",
+  "Remove: rectangle (blend of the colours around)": "हटाएँ: आयत (आसपास के रंगों का मिश्रण)",
+  "Remove: round (blend of the colours around)": "हटाएँ: गोल (आसपास के रंगों का मिश्रण)",
 };
 export default strings;

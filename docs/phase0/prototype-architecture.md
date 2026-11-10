@@ -223,7 +223,7 @@ Arrows and pens have no `rotation`: rotating them moves their points (`start`, `
   - A solid redaction with non-finite or zero-area bounds fails verification.
 - `pixelate`:
   - Same snapping as `solid`.
-  - Block size max(6, ceil(max(|w|, |h|)/24)), computed from the normalized, unclipped bounds (screen and export agree). It is clamped to the snapped region, and each block is replaced by its average.
+  - Block size max(4, ceil(min(|w|, |h|)/6)) (follows the smaller side), computed from the normalized, unclipped bounds (screen and export agree). It is clamped to the snapped region, and each block is replaced by its average.
   - Labeled *obscure (not secure)*.
   - The on-screen preview, including the live preview while dragging, may approximate the blocks from a coarse pyramid level.
 
@@ -367,7 +367,7 @@ interface CmdError { code: 'not_found' | 'unsupported' | 'too_large' | 'decode_f
 
 Automated end-to-end proof that the real app opens an image, serves tiles over `vw://` (CSP, CORS, `http://vw.localhost` on Windows) and draws them with WebGL2.
 
-- **Enable:** set env `VW_SELFTEST=<output.json>` and pass an image path, for example `VW_SELFTEST=out.json vw-app photo.jpg`. A watchdog writes `{"ok":false,"error":"timeout"}` and exits with code 2 after 90 s.
+- **Enable:** set env `VW_SELFTEST=<output.json>` and pass an image path, for example `VW_SELFTEST=out.json skitchcraft photo.jpg`. A watchdog writes `{"ok":false,"error":"timeout"}` and exits with code 2 after 90 s.
 - **Commands:** `selftest_enabled() -> bool`, `selftest_report({report})`. The report command writes the pretty JSON, then exits with 0 if `report.ok` is true, else 1.
 - **Flow:** once the initial open yields an `ImageSummary`, `app/src/selftest.ts` runs a transport probe (`fetchTile`, concurrency 6, every coarsest-level tile plus up to 16 level-0 tiles around the centre, body length must equal w·h·4), then a render probe when WebGL2 exists (wait up to 20 s for the loader to go idle, force a draw, `readPixels` a 4×4 grid in the same task). Then an edit probe: `edit_image` with a quarter turn, check the derived document's size and fetch one of its tiles, then close it.
 - **Report:** `ok`, `platform`, `webgl2`, `renderer`, `image`, `openMs`, `engineTimings`, `transport`, `render` (null without WebGL2), `edit` (`ms`, `width`, `height`, `derived`, `tileBytes`), `engineStats`, `errors`.

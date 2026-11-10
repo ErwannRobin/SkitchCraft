@@ -126,6 +126,13 @@ export function arrowOutline(start: Point, end: Point, via: Point | null | undef
   return out;
 }
 
+/**
+ * Corner radius of a rounded rectangle (on the stroke's centre line), after the original: it grows with the shape, about
+ * 14% of its smaller side, and never gets tighter than the stroke so the inner corner stays round too.
+ */
+export const roundedCornerRadius = (width: number, height: number, stroke: number) =>
+  Math.max(stroke, 0.14 * Math.min(Math.abs(width), Math.abs(height)));
+
 export const clampCornerRadius = (r: number, width: number, height: number) =>
   Math.max(0, Math.min(r, width / 2, height / 2));
 
@@ -435,7 +442,7 @@ export function demoAnnotations(W: number, H: number): Annotation[] {
     { kind: 'highlight', id: newId(), bounds: B(0.08, 0.1, 0.22, 0.05), color: { r: 255, g: 204, b: 0, a: 115 } },
     { kind: 'pen', id: newId(), highlighter: true, stroke: { color: { r: 255, g: 204, b: 0, a: 115 }, width: 6 * w },
       points: Array.from({ length: 24 }, (_, i) => ({ x: W * (0.1 + i * 0.01), y: H * (0.2 + 0.006 * Math.sin(i / 3)) })) },
-    { kind: 'rect', id: newId(), bounds: B(0.1, 0.27, 0.46, 0.3), stroke: { color: pink, width: w }, fill: null, cornerRadius: 2.5 * w, outline: black },
+    { kind: 'rect', id: newId(), bounds: B(0.1, 0.27, 0.46, 0.3), stroke: { color: pink, width: w }, fill: null, cornerRadius: roundedCornerRadius(0.46 * W, 0.3 * H, w), outline: black },
     { kind: 'arrow', id: newId(), start: P(0.1, 0.66), end: P(0.04, 0.6), stroke: { color: pink, width: ARROW_WIDTH * w } },
     { kind: 'arrow', id: newId(), start: P(0.2, 0.7), end: P(0.5, 0.82), via: P(0.3, 0.84), stroke: { color: pink, width: ARROW_WIDTH * w } },
     { kind: 'text', id: newId(), position: P(0.14, 0.64), content: 'Blur tool', color: pink, size: 8 * w, background: null },

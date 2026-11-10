@@ -1336,9 +1336,16 @@ fn redact(
             }
             solid_rects.push((x0, y0, x1, y1));
         }
+        RedactionMethod::Erase => {
+            let (w, h) = (cv.w as usize, cv.h as usize);
+            erase_fill(data, stride, w, h, (x0, y0, x1, y1), |px, py| {
+                !round || inside(px, py)
+            });
+        }
         RedactionMethod::Pixelate => {
             let span = (x1 - x0).max(y1 - y0);
-            let want = (bw.max(bh) / 24.0).ceil().max(6.0);
+            // squares follow the smaller side, so a thin strip still gets several rows
+            let want = (bw.min(bh) / 6.0).ceil().max(4.0);
             let block = want.min(span as f64).max(1.0) as usize;
             let mut by = y0;
             while by < y1 {
@@ -1374,6 +1381,126 @@ fn redact(
         }
     }
     Draw::Done
+}
+
+/// One side of the frame around an erased area: the pixels just outside it, lightly smoothed, or `None`
+/// when that side lies outside the image (its pixels inside the area must never be read).
+fn erase_side(
+    data: &[u8],
+    stride: usize,
+    pts: impl Iterator<Item = (usize, usize)>,
+) -> Vec<[f32; 4]> {
+    let raw: Vec<[f32; 4]> = pts
+        .map(|(x, y)| {
+            let i = y * stride + x * 4;
+            [
+                data[i] as f32,
+                data[i + 1] as f32,
+                data[i + 2] as f32,
+                data[i + 3] as f32,
+            ]
+        })
+        .collect();
+    let n = raw.len();
+    let r = (n / 12).max(1);
+    (0..n)
+        .map(|i| {
+            let (a, b) = (i.saturating_sub(r), (i + r + 1).min(n));
+            let mut acc = [0f32; 4];
+            for p in &raw[a..b] {
+                for k in 0..4 {
+                    acc[k] += p[k];
+                }
+            }
+            acc.map(|v| v / (b - a) as f32)
+        })
+        .collect()
+}
+
+/// Replaces the area with a Coons patch of the colours around it (a smooth gradient from every side). Sides
+/// outside the image are interpolated from their corners, so the hidden pixels are never used. Mirrors
+/// `eraseFill` in the UI.
+fn erase_fill(
+    data: &mut [u8],
+    stride: usize,
+    w: usize,
+    h: usize,
+    (x0, y0, x1, y1): (usize, usize, usize, usize),
+    keep: impl Fn(usize, usize) -> bool,
+) {
+    let (aw, ah) = (x1 - x0, y1 - y0);
+    let top = (y0 > 0).then(|| erase_side(data, stride, (x0..x1).map(|x| (x, y0 - 1))));
+    let bottom = (y1 < h).then(|| erase_side(data, stride, (x0..x1).map(|x| (x, y1))));
+    let left = (x0 > 0).then(|| erase_side(data, stride, (y0..y1).map(|y| (x0 - 1, y))));
+    let right = (x1 < w).then(|| erase_side(data, stride, (y0..y1).map(|y| (x1, y))));
+    let avg = |vs: &[Option<[f32; 4]>]| -> Option<[f32; 4]> {
+        let got: Vec<[f32; 4]> = vs.iter().flatten().copied().collect();
+        (!got.is_empty()).then(|| {
+            let mut a = [0f32; 4];
+            for g in &got {
+                for k in 0..4 {
+                    a[k] += g[k];
+                }
+            }
+            a.map(|v| v / got.len() as f32)
+        })
+    };
+    let first = |s: &Option<Vec<[f32; 4]>>| s.as_ref().map(|v| v[0]);
+    let last = |s: &Option<Vec<[f32; 4]>>| s.as_ref().map(|v| v[v.len() - 1]);
+    let mean = avg(&[
+        first(&top),
+        last(&top),
+        first(&bottom),
+        last(&bottom),
+        first(&left),
+        last(&left),
+        first(&right),
+        last(&right),
+    ])
+    .unwrap_or([128.0, 128.0, 128.0, 255.0]);
+    let tl = avg(&[first(&top), first(&left)]).unwrap_or(mean);
+    let tr = avg(&[last(&top), first(&right)]).unwrap_or(mean);
+    let bl = avg(&[first(&bottom), last(&left)]).unwrap_or(mean);
+    let br = avg(&[last(&bottom), last(&right)]).unwrap_or(mean);
+    let lerp = |a: [f32; 4], b: [f32; 4], t: f32| [0, 1, 2, 3].map(|k| a[k] + (b[k] - a[k]) * t);
+    let side = |s: Option<Vec<[f32; 4]>>, a: [f32; 4], b: [f32; 4], n: usize| {
+        s.unwrap_or_else(|| {
+            (0..n)
+                .map(|i| lerp(a, b, (i as f32 + 0.5) / n as f32))
+                .collect()
+        })
+    };
+    let (top, bottom) = (side(top, tl, tr, aw), side(bottom, bl, br, aw));
+    let (left, right) = (side(left, tl, bl, ah), side(right, tr, br, ah));
+    for j in 0..ah {
+        let v = (j as f32 + 0.5) / ah as f32;
+        for i in 0..aw {
+            let (x, y) = (x0 + i, y0 + j);
+            if !keep(x, y) {
+                continue;
+            }
+            let u = (i as f32 + 0.5) / aw as f32;
+            let px = [0, 1, 2, 3].map(|k| {
+                let edges = (1.0 - v) * top[i][k]
+                    + v * bottom[i][k]
+                    + (1.0 - u) * left[j][k]
+                    + u * right[j][k];
+                let corners = (1.0 - u) * (1.0 - v) * tl[k]
+                    + u * (1.0 - v) * tr[k]
+                    + (1.0 - u) * v * bl[k]
+                    + u * v * br[k];
+                (edges - corners).round().clamp(0.0, 255.0) as u8
+            });
+            let o = y * stride + x * 4;
+            // premultiplied pixels: colour never above alpha
+            data[o..o + 4].copy_from_slice(&[
+                px[0].min(px[3]),
+                px[1].min(px[3]),
+                px[2].min(px[3]),
+                px[3],
+            ]);
+        }
+    }
 }
 
 /// Checks that every solid redaction still reads (0, 0, 0, 255) after all redactions ran.

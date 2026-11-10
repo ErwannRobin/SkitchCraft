@@ -104,3 +104,89 @@ fn extreme_bends_stay_smooth() {
         assert!(cos > 0.9, "kink at {k}: cos {cos}");
     }
 }
+
+fn erase(bounds: Rect, round: bool) -> Annotation {
+    Annotation::Redaction {
+        id: "e".into(),
+        bounds,
+        method: RedactionMethod::Erase,
+        shape: if round {
+            RedactionShape::Ellipse
+        } else {
+            RedactionShape::Rect
+        },
+    }
+}
+
+#[test]
+fn erase_blends_the_surroundings_and_hides_the_content() {
+    // left half red, right half blue, a white "secret" in the middle
+    let (w, h) = (60u32, 40u32);
+    let mut b = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let i = ((y * w + x) * 4) as usize;
+            let c = if (20..40).contains(&x) && (10..30).contains(&y) {
+                [255, 255, 255, 255]
+            } else if x < 30 {
+                [200, 0, 0, 255]
+            } else {
+                [0, 0, 200, 255]
+            };
+            b[i..i + 4].copy_from_slice(&c);
+        }
+    }
+    let bounds = Rect {
+        x: 20.0,
+        y: 10.0,
+        width: 20.0,
+        height: 20.0,
+    };
+    render(w, h, &mut b, &[erase(bounds, false)], &FontSet::empty()).unwrap();
+    for y in 10..30 {
+        for x in 20..40 {
+            assert_ne!(
+                px(&b, w, x, y),
+                [255, 255, 255, 255],
+                "secret left at {x},{y}"
+            );
+        }
+    }
+    // a gradient: reddish on the left of the area, bluish on the right
+    let (l, r) = (px(&b, w, 21, 20), px(&b, w, 38, 20));
+    assert!(l[0] > l[2] && r[2] > r[0], "{l:?} {r:?}");
+}
+
+#[test]
+fn erase_at_the_image_edge_never_reads_the_hidden_pixels() {
+    let (w, h) = (30u32, 30u32);
+    let mut b = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let i = ((y * w + x) * 4) as usize;
+            b[i..i + 4].copy_from_slice(if x < 10 && y < 10 {
+                &[255, 255, 255, 255]
+            } else {
+                &[0, 120, 0, 255]
+            });
+        }
+    }
+    render(
+        w,
+        h,
+        &mut b,
+        &[erase(
+            Rect {
+                x: 0.0,
+                y: 0.0,
+                width: 10.0,
+                height: 10.0,
+            },
+            true,
+        )],
+        &FontSet::empty(),
+    )
+    .unwrap();
+    // centre of the round area takes the green around it, not the white inside
+    assert_eq!(px(&b, w, 5, 5)[0], 0);
+}

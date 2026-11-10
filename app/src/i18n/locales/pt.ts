@@ -262,5 +262,11 @@ const strings: Record<string, string> = {
   "Background removed": "Fundo removido",
   "Colours adjusted": "Cores ajustadas",
   "Another edit is running": "Outra edição está em andamento",
+  "Effect": "Efeito",
+  "Remove": "Remover",
+  "Pixelate": "Pixelizar",
+  "Round": "Redondo",
+  "Remove: rectangle (blend of the colours around)": "Remover: retângulo (mistura das cores ao redor)",
+  "Remove: round (blend of the colours around)": "Remover: redondo (mistura das cores ao redor)",
 };
 export default strings;

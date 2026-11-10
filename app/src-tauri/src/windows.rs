@@ -270,6 +270,8 @@ fn open_window(app: &AppHandle, paths: Vec<String>) -> Result<String, CmdError> 
         .hidden_title(true)
         // transparent below the status bar: the drag tab hangs out of the window (see tauri.macos.conf.json)
         .transparent(true)
+        // resized from the visible border by the UI (set_window_frame), not from the invisible window edge
+        .resizable(false)
         // the native shadow would outline the transparent area around the tab; the UI draws its own edge
         .shadow(false);
     match builder.build() {
@@ -377,4 +379,70 @@ mod tests {
         );
         assert_eq!(got[2], "/abs/b.png");
     }
+}
+
+/// The calling window's frame in logical px: outer position (top-left) and inner size, in the coordinates
+/// `set_window_frame` takes. The UI reads it when a resize starts (the page's own screen position is not reliable).
+#[derive(serde::Serialize)]
+pub struct WindowFrame {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[tauri::command]
+pub fn window_frame(window: tauri::WebviewWindow) -> Result<WindowFrame, CmdError> {
+    let io = |e: tauri::Error| CmdError::new("io", e.to_string());
+    let scale = window.scale_factor().map_err(io)?;
+    let pos = window
+        .outer_position()
+        .map_err(io)?
+        .to_logical::<f64>(scale);
+    let size = window.inner_size().map_err(io)?.to_logical::<f64>(scale);
+    Ok(WindowFrame {
+        x: pos.x,
+        y: pos.y,
+        width: size.width,
+        height: size.height,
+    })
+}
+
+/// Resizes the calling window (logical px) and, when `x` / `y` are given (dragging the top or left edge), moves it.
+/// The macOS window is transparent below the status bar, so the UI resizes it from its visible border itself (tao
+/// cannot start a native resize on macOS).
+#[tauri::command]
+pub fn set_window_frame(
+    window: tauri::WebviewWindow,
+    x: Option<f64>,
+    y: Option<f64>,
+    width: f64,
+    height: f64,
+) -> Result<(), CmdError> {
+    let finite = [width, height]
+        .iter()
+        .chain(x.iter())
+        .chain(y.iter())
+        .all(|v| v.is_finite());
+    if !finite || width < 100.0 || height < 100.0 {
+        return Err(CmdError::invalid("invalid window frame"));
+    }
+    let io = |e: tauri::Error| CmdError::new("io", e.to_string());
+    if x.is_some() || y.is_some() {
+        let scale = window.scale_factor().map_err(io)?;
+        let cur = window
+            .outer_position()
+            .map_err(io)?
+            .to_logical::<f64>(scale);
+        window
+            .set_position(tauri::LogicalPosition::new(
+                x.unwrap_or(cur.x),
+                y.unwrap_or(cur.y),
+            ))
+            .map_err(io)?;
+    }
+    window
+        .set_size(tauri::LogicalSize::new(width, height))
+        .map_err(io)?;
+    Ok(())
 }

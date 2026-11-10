@@ -262,5 +262,11 @@ const strings: Record<string, string> = {
   "Background removed": "背景を削除しました",
   "Colours adjusted": "色を調整しました",
   "Another edit is running": "別の編集を実行中です",
+  "Effect": "効果",
+  "Remove": "消去",
+  "Pixelate": "モザイク",
+  "Round": "円形",
+  "Remove: rectangle (blend of the colours around)": "消去：長方形（周囲の色でぼかして埋める）",
+  "Remove: round (blend of the colours around)": "消去：円形（周囲の色でぼかして埋める）",
 };
 export default strings;

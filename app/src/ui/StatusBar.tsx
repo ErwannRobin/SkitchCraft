@@ -48,15 +48,27 @@ function DragTab({ p }: { p: Props }) {
       onPointerUp={() => { st.current = null; }}
       onPointerCancel={() => { st.current = null; }}
       onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } p.onExport(); }}>
-      <svg className="tab-shape" viewBox="0 0 200 54" preserveAspectRatio="none" aria-hidden="true">
+      <svg className="tab-art" viewBox="0 0 220 56" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
         <defs>
           <linearGradient id="tab-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--tab-top)" /><stop offset="1" stopColor="var(--tab-bottom)" /></linearGradient>
+          <linearGradient id="tab-page" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffffff" /><stop offset="1" stopColor="#ededf0" /></linearGradient>
         </defs>
-        <path d="M0 0.5H200C186 0.5 181 4 177.5 12L167 41C164 49 159 53.5 150 53.5H50C41 53.5 36 49 33 41L22.5 12C19 4 14 0.5 0 0.5Z" fill="url(#tab-fill)" stroke="var(--tab-edge)" />
+        {/* body: wide at the bar, smooth flared shoulders, rounded bottom */}
+        <path d="M0 0H220C203 0 196 5 191.5 15.5L185 37C181.5 49 173.5 55 161 55H59C46.5 55 38.5 49 35 37L28.5 15.5C24 5 17 0 0 0Z" fill="url(#tab-fill)" />
+        {/* soft shade along the bottom edge, light along the top: no outline */}
+        <path d="M35.6 39C39.5 50 47 54.6 59 54.6H161C173 54.6 180.5 50 184.4 39" fill="none" stroke="var(--tab-shade)" strokeWidth="1.2" />
+        <path d="M30 14C33 20 34 24 35.5 30M190 14C187 20 186 24 184.5 30" fill="none" stroke="rgba(255,255,255,.55)" strokeWidth="1" />
+        {/* grip lines, embossed */}
+        <g strokeLinecap="round" strokeWidth="2">
+          <path d="M50 22.5H91M61 31.5H91M129 22.5H170M129 31.5H159" stroke="#ffffff" transform="translate(0 1)" />
+          <path d="M50 22.5H91M61 31.5H91M129 22.5H170M129 31.5H159" stroke="var(--tab-line)" />
+        </g>
+        {/* the file: a page with a folded corner and the format on a coloured band */}
+        <path d="M98.5 7.5H115.5L123.5 15.5V45.5H98.5Z" fill="url(#tab-page)" stroke="#bdbdc2" strokeWidth="1" />
+        <path d="M115.5 7.5V15.5H123.5" fill="#e2e2e6" stroke="#bdbdc2" strokeWidth="1" strokeLinejoin="round" />
+        <rect x="95" y="21.5" width="32" height="12" rx="1.5" fill="#e8336f" />
+        <text x="111" y="30.8" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#fff" fontFamily="Menlo, Consolas, monospace" letterSpacing=".3">{FORMAT_LABEL[p.format]}</text>
       </svg>
-      <span className="tab-grip" aria-hidden="true" />
-      <span className="tab-doc" aria-hidden="true"><span>{FORMAT_LABEL[p.format]}</span></span>
-      <span className="tab-grip" aria-hidden="true" />
     </button>
   );
 }

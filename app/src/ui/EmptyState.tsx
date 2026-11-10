@@ -22,6 +22,8 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, onPalette, ca
       <div className="empty-card">
         <img className="empty-logo" src={appIcon} alt="" draggable={false} />
         <p className="empty-brand">{t('SkitchCraft')}</p>
+        {/* Brand tagline: stays in English in every language, like the product name. */}
+        <p className="empty-slogan">Annotate. Capture. Share.</p>
         <h1>{t('Drop an image to start')}</h1>
         <p className="hint">Drag a file or folder here, or press {k('⌘O')} to open one.</p>
         <div className="empty-actions">

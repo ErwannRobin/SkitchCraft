@@ -262,5 +262,11 @@ const strings: Record<string, string> = {
   "Background removed": "배경을 제거했습니다",
   "Colours adjusted": "색상을 조정했습니다",
   "Another edit is running": "다른 편집이 진행 중입니다",
+  "Effect": "효과",
+  "Remove": "지우기",
+  "Pixelate": "모자이크",
+  "Round": "원형",
+  "Remove: rectangle (blend of the colours around)": "지우기: 사각형(주변 색상으로 그라데이션)",
+  "Remove: round (blend of the colours around)": "지우기: 원형(주변 색상으로 그라데이션)",
 };
 export default strings;

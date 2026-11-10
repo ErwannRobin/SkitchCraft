@@ -14,7 +14,10 @@ const SHAPES: { id: ShapeVariant; label: string }[] = [
   { id: 'roundRect', label: 'Rounded rectangle' }, { id: 'rect', label: 'Rectangle' }, { id: 'ellipse', label: 'Ellipse' }, { id: 'highlightBox', label: 'Highlight box' },
 ];
 const PENS: { id: PenVariant; label: string }[] = [{ id: 'pen', label: 'Pen' }, { id: 'highlighter', label: 'Highlighter' }];
-const REDACTS: { id: RedactVariant; label: string }[] = [{ id: 'pixelate', label: 'Obscure: rectangle (pixelate, not secure)' }, { id: 'round', label: 'Obscure: round (pixelate, not secure)' }];
+const REDACTS: { id: RedactVariant; label: string }[] = [
+  { id: 'pixelate', label: 'Obscure: rectangle (pixelate, not secure)' }, { id: 'round', label: 'Obscure: round (pixelate, not secure)' },
+  { id: 'erase', label: 'Remove: rectangle (blend of the colours around)' }, { id: 'eraseRound', label: 'Remove: round (blend of the colours around)' },
+];
 const SIZES: { id: SizeId; label: string; dot: number }[] = [{ id: 's', label: 'Small', dot: 6 }, { id: 'm', label: 'Medium', dot: 10 }, { id: 'l', label: 'Large', dot: 15 }, { id: 'xl', label: 'Extra large', dot: 20 }];
 
 const DISABLED_STYLE = { opacity: 0.38, cursor: 'default' } as const;
