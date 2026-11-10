@@ -7,11 +7,15 @@
 //!   permission through CoreGraphics (`CGPreflightScreenCaptureAccess` / `CGRequestScreenCaptureAccess`).
 //! - Windows: GDI capture of the monitor under the cursor (`Screen`); the system Snipping overlay
 //!   (`ms-screenclip:`) plus the clipboard for `Window` and `Region`.
+//! - Linux: the desktop's screenshot tool found on `PATH` (spectacle, gnome-screenshot, grim + slurp,
+//!   maim, scrot or ImageMagick `import`); see `linux.rs`.
 //! - Elsewhere: [`CaptureError::Unavailable`].
 
 use std::sync::atomic::AtomicBool;
 
 mod clipboard;
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 mod util;
@@ -49,7 +53,7 @@ pub enum Permission {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Capabilities {
-    /// `"macos" | "windows" | "other"`.
+    /// `"macos" | "windows" | "linux" | "other"`.
     pub platform: &'static str,
     /// Supported modes (empty = capture unavailable).
     pub modes: Vec<CaptureMode>,
@@ -65,7 +69,7 @@ pub enum CaptureError {
     /// macOS Screen Recording permission is missing.
     #[error("screen recording permission is not granted")]
     PermissionDenied,
-    /// Not supported here (OS too old, Linux, missing system tool).
+    /// Not supported here (OS too old, missing system tool).
     #[error("capture unavailable: {0}")]
     Unavailable(String),
     /// The cancel flag was raised.
@@ -107,7 +111,37 @@ pub fn capabilities() -> Capabilities {
             ],
         }
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(target_os = "linux")]
+    {
+        let found = linux::available();
+        let mut tools: Vec<&str> = Vec::new();
+        for (_, t) in &found {
+            if !tools.contains(&t.exe()) {
+                tools.push(t.exe());
+            }
+        }
+        let notes = if found.is_empty() {
+            vec![
+                "No screenshot tool was found. Install one of: spectacle (KDE), gnome-screenshot (GNOME), grim and slurp (Sway, Hyprland), maim or scrot (X11)."
+                    .into(),
+            ]
+        } else {
+            vec![format!("Captures use {}.", tools.join(", "))]
+        };
+        let mut notes = notes;
+        if linux::session() == linux::Session::Wayland {
+            notes.push(
+                "On Wayland, global shortcuts may only work while this window is focused.".into(),
+            );
+        }
+        Capabilities {
+            platform: "linux",
+            modes: found.into_iter().map(|(m, _)| m).collect(),
+            system_picker: true,
+            notes,
+        }
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     {
         Capabilities {
             platform: "other",
@@ -166,7 +200,11 @@ pub fn capture(mode: CaptureMode, cancel: &AtomicBool) -> Result<Option<RgbaImag
     {
         windows::capture(mode, cancel)
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(target_os = "linux")]
+    {
+        linux::capture(mode, cancel)
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     {
         let _ = (mode, cancel);
         Err(CaptureError::Unavailable(
@@ -209,6 +247,12 @@ mod tests {
     #[test]
     fn capabilities_match_platform() {
         let c = capabilities();
-        assert_eq!(c.modes.is_empty(), c.platform == "other");
+        if c.platform == "other" {
+            assert!(c.modes.is_empty());
+        }
+        // Linux may have no screenshot tool installed: then a note says what to install.
+        if c.modes.is_empty() {
+            assert!(!c.notes.is_empty());
+        }
     }
 }
