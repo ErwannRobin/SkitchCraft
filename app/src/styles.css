@@ -157,7 +157,9 @@ kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-le
 .palette[data-ink="dark"] .flyout .pop-item[aria-checked="true"] { background: linear-gradient(#e4e4e6, #f6f6f6); }
 .flyout .pop-item:focus-visible, .flyout .pop-item.active { background: var(--strip-hover); color: var(--strip-hot); outline: 2px solid var(--accent); outline-offset: -2px; }
 .flyout .pop-item[aria-checked="true"]:focus-visible, .flyout .pop-item[aria-checked="true"].active { background: var(--well); color: var(--ink, #f0326e); }
-.flyout .pop-item.gap-before { margin-left: 8px; }
+.flyout .pop-item.gap-before { margin-left: 17px; position: relative; overflow: visible; }
+/* shapes | fill: a clear divider between the two groups */
+.flyout .pop-item.gap-before::before { content: ""; position: absolute; left: -10px; top: 6px; bottom: 6px; width: 1px; background: var(--strip-rule); box-shadow: 1px 0 0 var(--strip-rule-hi); pointer-events: none; }
 .flyout .glyph { width: 24px; height: 24px; filter: var(--strip-emboss); }
 .flyout .pop-item[aria-checked="true"] .glyph { filter: none; }
 .flyout.chips .pop-item { width: auto; padding: 0 11px; font-size: 12px; font-weight: 600; }

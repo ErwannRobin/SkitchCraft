@@ -83,9 +83,10 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
         : <ellipse cx={b.x + b.width / 2} cy={b.y + b.height / 2} rx={b.width / 2} ry={b.height / 2} {...(extra as object)} />;
       return (
         <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStroked(w)} pad={o} filters={filters && !!(a.stroke || a.fill)} alpha={a.stroke ? alpha(a.stroke.color) : 1}>
+          {/* halo first, under everything (as the exporter): a filled shape keeps one clean edge */}
           {halo && a.fill && !a.stroke && shape({ fill: 'none', stroke: halo, strokeWidth: 2 * o, strokeLinejoin: 'round' })}
-          {a.fill && shape({ fill: col(a.fill), stroke: 'none' })}
           {halo && a.stroke && shape({ fill: 'none', stroke: halo, strokeWidth: w + 2 * o, strokeLinejoin: 'round' })}
+          {a.fill && shape({ fill: col(a.fill), stroke: 'none' })}
           {a.stroke && shape({ fill: 'none', stroke: opaque(a.stroke.color), strokeWidth: w, strokeLinejoin: 'round' })}
         </Finish>
       );

@@ -1,5 +1,5 @@
 import type { Annotation, Color } from '../lib/types';
-import { ARROW_WIDTH } from './geometry';
+import { ARROW_WIDTH, roundedCornerRadius } from './geometry';
 import { SIZE_FACTORS, STAMPS, type SizeId, type ToolStyle } from './toolState';
 import { t } from '../i18n';
 
@@ -52,7 +52,7 @@ export function fillAnnotation(a: Annotation, filled: boolean): Annotation {
 export function resizeAnnotation(a: Annotation, w: number): Annotation {
   switch (a.kind) {
     case 'arrow': return { ...a, stroke: { ...a.stroke, width: ARROW_WIDTH * w } };
-    case 'rect': return a.stroke ? { ...a, stroke: { ...a.stroke, width: w }, cornerRadius: a.cornerRadius * (w / a.stroke.width) } : a;
+    case 'rect': return a.stroke ? { ...a, stroke: { ...a.stroke, width: w }, cornerRadius: a.cornerRadius > 0 ? roundedCornerRadius(a.bounds.width, a.bounds.height, w) : 0 } : a;
     case 'ellipse': return a.stroke ? { ...a, stroke: { ...a.stroke, width: w } } : a;
     case 'pen': return { ...a, stroke: { ...a.stroke, width: a.highlighter ? 6 * w : w } };
     case 'text': return { ...a, size: 8 * w };

@@ -1,7 +1,7 @@
 // Selection frames, transform handles and the geometry of dragging them (pure; no React).
 import type { Annotation, Point, Rect } from '../lib/types';
 import {
-  annotationBounds, arrowPoint, bodyBox, boundsOfPoints, handlePoint, hasRectBounds, isRotatable, pivotOf, rectCentre, rectsIntersect, resizeRect, rotatePoint,
+  annotationBounds, arrowPoint, roundedCornerRadius, bodyBox, boundsOfPoints, handlePoint, hasRectBounds, isRotatable, pivotOf, rectCentre, rectsIntersect, resizeRect, rotatePoint,
   rotationOf, type HandleId, type Measure,
 } from './geometry';
 import { rotateAnnotation, scaleAnnotation } from './transform';
@@ -133,7 +133,10 @@ function resizeBox(a: Annotation, d: HandleDrag, h: HandleId, p: Point): Annotat
   }
   const nb = resizeRect(f.box, h, local);
   const c = rotatePoint(rectCentre(nb), f.pivot, f.rotation);
-  return { ...a, bounds: { x: c.x - nb.width / 2, y: c.y - nb.height / 2, width: nb.width, height: nb.height } };
+  const bounds = { x: c.x - nb.width / 2, y: c.y - nb.height / 2, width: nb.width, height: nb.height };
+  // a rounded rectangle keeps corners in proportion with its new size
+  if (a.kind === 'rect' && a.cornerRadius > 0) return { ...a, bounds, cornerRadius: roundedCornerRadius(nb.width, nb.height, a.stroke?.width ?? 0) };
+  return { ...a, bounds };
 }
 
 /** The annotation list after dragging `kind` to p, computed from the drag's base list (no drift). */

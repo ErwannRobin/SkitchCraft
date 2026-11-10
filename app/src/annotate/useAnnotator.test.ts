@@ -122,9 +122,14 @@ describe('outline and emoji styling', () => {
     expect(restyleAnnotation(emoji, BLUE, undefined)).toBe(emoji);
     expect(restyleAnnotation(emoji, undefined, 3)).toMatchObject({ size: 42 });
   });
-  it('rounded rect corners follow the stroke width', () => {
+  it('rounded rect corners follow the shape size, never tighter than the stroke', () => {
     const rounded: Annotation = { ...(shape as Extract<Annotation, { kind: 'rect' }>), cornerRadius: 5 };
-    expect(restyleAnnotation(rounded, undefined, 4)).toMatchObject({ stroke: { width: 4 }, cornerRadius: 10 });
+    // 10 x 10 box: 14% of 10 is below the new stroke, so the stroke width wins
+    expect(restyleAnnotation(rounded, undefined, 4)).toMatchObject({ stroke: { width: 4 }, cornerRadius: 4 });
+    const big: Annotation = { ...(rounded as Extract<Annotation, { kind: 'rect' }>), bounds: { x: 0, y: 0, width: 500, height: 300 } };
+    expect((restyleAnnotation(big, undefined, 4) as Extract<Annotation, { kind: 'rect' }>).cornerRadius).toBeCloseTo(42);
+    // square corners stay square
+    expect(restyleAnnotation(shape, undefined, 4)).toMatchObject({ cornerRadius: 0 });
   });
 });
 

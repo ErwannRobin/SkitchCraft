@@ -4,7 +4,7 @@ import type { ToolPointerCtx } from '../viewer/ImageCanvas';
 import { arrangeList } from './arrange';
 import { drawWithRatio, ratioValue, refitToRatio, resizeWithRatio } from './cropRatio';
 import {
-  ARROW_WIDTH, defaultStrokeWidth, demoAnnotations, hitHandle, isRotatable, hitTest, hitTopmost, newId, normRect,
+  ARROW_WIDTH, defaultStrokeWidth, demoAnnotations, roundedCornerRadius, hitHandle, isRotatable, hitTest, hitTopmost, newId, normRect,
   snapRect, translateAnnotation, type HandleId,
 } from './geometry';
 import {
@@ -114,7 +114,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         const bounds = normRect(a, b), stroke = { color: s.color, width: w }, fill = s.shapeFill ? { ...s.color, a: 255 } : null;
         if (s.shape === 'ellipse') return { kind: 'ellipse', id, bounds, stroke, fill, outline };
         if (s.shape === 'highlightBox') return { kind: 'highlight', id, bounds, color: { ...s.color, a: 115 } };
-        return { kind: 'rect', id, bounds, stroke, fill, cornerRadius: s.shape === 'roundRect' ? 2.5 * w : 0, outline };
+        return { kind: 'rect', id, bounds, stroke, fill, cornerRadius: s.shape === 'roundRect' ? roundedCornerRadius(bounds.width, bounds.height, w) : 0, outline };
       }
       case 'pen':
         return s.pen === 'highlighter'

@@ -24,7 +24,7 @@ export const GLYPH = {
 } satisfies Record<string, Glyph>;
 
 export const SHAPE_GLYPH: Record<ShapeVariant, Glyph> = {
-  roundRect: [{ d: rrect(3.8, 5.8, 16.4, 12.4, 3.4), stroke: 2.6 }],
+  roundRect: [{ d: rrect(3.8, 5.8, 16.4, 12.4, 4.4), stroke: 2.6 }],
   rect: [{ d: rrect(3.8, 5.8, 16.4, 12.4, 0.6), stroke: 2.6 }],
   ellipse: [{ d: 'M3.6 12a8.4 6.3 0 1 0 16.8 0a8.4 6.3 0 1 0 -16.8 0', stroke: 2.6 }],
   highlightBox: [{ d: rrect(3.6, 5.6, 16.8, 12.8, 2), opacity: 0.45 }, { d: rrect(3.6, 5.6, 16.8, 12.8, 2), stroke: 1.8 }],
@@ -58,9 +58,13 @@ export const REDACT_GLYPH: Record<RedactVariant, Glyph> = {
   eraseRound: [{ d: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0', opacity: 0.3 }, { d: 'M5.8 12a6.2 6.2 0 1 0 12.4 0a6.2 6.2 0 1 0 -12.4 0', opacity: 0.45 }, { d: 'M8.6 12a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0 -6.8 0', opacity: 0.9 }],
 };
 
+// fill options look like a paint bucket (empty / pouring), not like one more shape
+const BUCKET = 'M3.6 11.2l7-7c.4-.4 1-.4 1.4 0l6.4 6.4c.4.4.4 1 0 1.4l-7 7c-.4.4-1 .4-1.4 0l-6.4-6.4c-.4-.4-.4-1 0-1.4z';
+const HANDLE = 'M7.2 7.6C5.6 5 6.6 2.6 8.8 2.9c1.6.2 3.2 1.8 4.4 3.6';
+const DROP = 'M19.8 14.4c1.3 1.7 2 2.9 2 3.8a2 2 0 0 1-4 0c0-.9.7-2.1 2-3.8z';
 export const FILL_GLYPH: Record<'outline' | 'filled', Glyph> = {
-  outline: [{ d: rrect(4.5, 6.5, 15, 11, 2.6), stroke: 2.4 }],
-  filled: [{ d: rrect(4.5, 6.5, 15, 11, 2.6) }],
+  outline: [{ d: BUCKET, stroke: 2 }, { d: HANDLE, stroke: 1.8 }, { d: DROP, stroke: 1.4 }],
+  filled: [{ d: BUCKET }, { d: HANDLE, stroke: 1.8 }, { d: DROP }],
 };
 
 export function toolGlyph(tool: ToolId, shape: ShapeVariant, pen: PenVariant, redact: RedactVariant): Glyph {

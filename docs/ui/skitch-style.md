@@ -135,7 +135,7 @@ All run on-device (decision D11) and are undoable like annotations (D12). While 
 | Select | V, Esc | — | Control mode (see Modes) |
 | Arrow | A | — | `arrow` (curved, tapered; bend handle when selected) |
 | Text | T | — | `text` (bold, outlined); click opens the inline editor, Enter commits, ⇧Enter newline, Esc cancels; click an existing text to edit it |
-| Shape | R | rounded rect (default), rect, ellipse, highlight box | `rect` (cornerRadius 2.5·w or 0), `ellipse`, `highlight` |
+| Shape | R | rounded rect (default), rect, ellipse, highlight box | `rect` (cornerRadius max(w, 0.14·min(width, height)) or 0, kept in proportion when resized), `ellipse`, `highlight` |
 | Pen | P | pen (default), highlighter | `pen` (`highlighter` flag) |
 | Redact | B | pixelate "obscure — not secure" (default), solid "redact — secure" | `redaction`. The live preview while dragging shows the real pixelation. Redactions affect the image only, never other annotations |
 | Crop | C | — | Session crop rect: Enter applies, Esc cancels; used by export and copy |
