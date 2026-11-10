@@ -196,6 +196,7 @@ kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-le
 .empty-mark svg { width: 30px; height: 30px; stroke-width: 2.2; }
 .empty-logo { width: 76px; height: 76px; margin-bottom: 2px; filter: drop-shadow(0 4px 8px rgba(150,10,60,.28)); -webkit-user-drag: none; }
 .empty-brand { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.empty-slogan { margin: -6px 0 4px; font-size: 13px; font-weight: 500; letter-spacing: .02em; color: var(--empty-hint); }
 .empty-card h1 { font-size: 18px; color: var(--empty-h); }
 .empty-card .hint { margin: 0; font-size: 12.5px; color: var(--empty-hint); }
 .empty-card kbd { margin: 0 1px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 5px; color: var(--chrome-text); background: var(--kbd-bg); }

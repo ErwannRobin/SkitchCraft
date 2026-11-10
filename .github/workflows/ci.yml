@@ -83,13 +83,13 @@ jobs:
         continue-on-error: true
         timeout-minutes: 4
         run: |
-          exe=target/release/vw-app
-          if [ "$RUNNER_OS" = "Windows" ]; then exe=target/release/vw-app.exe; fi
+          exe=target/release/skitchcraft
+          if [ "$RUNNER_OS" = "Windows" ]; then exe=target/release/skitchcraft.exe; fi
           export VW_SELFTEST="$RUNNER_TEMP/selftest-$RUNNER_OS.json"
           rm -f "$VW_SELFTEST"
           rc=0
           "$exe" "$RUNNER_TEMP/vw-bench/quick/jpeg_10000x10000.jpg" || rc=$?
-          echo "vw-app exit code: $rc"
+          echo "skitchcraft exit code: $rc"
           {
             echo "## End-to-end self-test — $RUNNER_OS (exit $rc)"
             echo '```json'
@@ -109,6 +109,6 @@ jobs:
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
-          name: vw-app-windows-x64
-          path: target/release/vw-app.exe
+          name: skitchcraft-windows-x64
+          path: target/release/skitchcraft.exe
           retention-days: 14

@@ -1,5 +1,7 @@
 # SkitchCraft
 
+**Annotate. Capture. Share.**
+
 A fast, local-first desktop workspace for macOS and Windows: **view** images and folders, **annotate** them (Skitch-style), make **light edits**. Tauri 2 + Rust core + React/TypeScript UI.
 
 > **Status: Phase 0, technical prototype.** We are validating the riskiest foundations first: large-image decoding, GPU rendering, color management and memory, on both platforms. Cloud sharing is not part of this milestone.

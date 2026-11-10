@@ -5,9 +5,9 @@
 .DEFAULT_GOAL := help
 
 ifeq ($(OS),Windows_NT)
-  APP_BIN := target/release/vw-app.exe
+  APP_BIN := target/release/skitchcraft.exe
 else
-  APP_BIN := target/release/vw-app
+  APP_BIN := target/release/skitchcraft
 endif
 
 APP_DEPS        := app/node_modules/.package-lock.json
@@ -41,7 +41,7 @@ dev: $(APP_DEPS) ## Desktop app with hot reload (tauri dev)
 dev-ui: $(APP_DEPS) ## UI only, in a browser, with the mock backend
 	cd app && npm run dev
 
-build: $(APP_DEPS) ## Release app without installers -> target/release/vw-app
+build: $(APP_DEPS) ## Release app without installers -> target/release/skitchcraft
 	cd app && npm run tauri -- build --no-bundle
 
 bundle: $(APP_DEPS) ## Installers for the current OS (.app/.dmg or .msi/.exe)
