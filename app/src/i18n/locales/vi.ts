@@ -268,5 +268,15 @@ const strings: Record<string, string> = {
   "Round": "Tròn",
   "Remove: rectangle (blend of the colours around)": "Xóa bỏ: chữ nhật (chuyển màu từ vùng xung quanh)",
   "Remove: round (blend of the colours around)": "Xóa bỏ: tròn (chuyển màu từ vùng xung quanh)",
+  "Not available for animations and videos": "Không dùng được cho ảnh động và video",
+  "Saving a rotated copy of this format needs ffmpeg": "Cần ffmpeg để lưu bản xoay của định dạng này",
+  "Saved": "Đã lưu",
+  "Copy is not available for animations and videos": "Không thể sao chép ảnh động và video",
+  "Video": "Video",
+  "Play": "Phát",
+  "Pause": "Tạm dừng",
+  "Mute": "Tắt tiếng",
+  "Unmute": "Bật tiếng",
+  "Seek": "Vị trí",
 };
 export default strings;

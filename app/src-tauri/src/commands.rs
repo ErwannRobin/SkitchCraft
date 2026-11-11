@@ -1326,3 +1326,96 @@ pub async fn prepare_drag(
     })
     .await
 }
+
+// ---------------------------------------------------------------- animated images and videos
+
+/// A file the media viewer shows (animated image, video, AVIF).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaInfo {
+    pub path: String,
+    pub file_name: String,
+    pub file_size: u64,
+    #[serde(flatten)]
+    pub probe: vw_engine::MediaProbe,
+}
+
+/// What the media viewer would open for `path`, or null when the image engine opens it.
+#[tauri::command]
+pub async fn probe_media(path: String) -> Result<Option<vw_engine::MediaProbe>, CmdError> {
+    blocking(move || Ok(vw_engine::probe_media(Path::new(&path)))).await
+}
+
+/// Opens `path` in the media viewer: lets the web view read that one file (asset protocol) and describes it.
+#[tauri::command]
+pub async fn open_media(app: tauri::AppHandle, path: String) -> Result<MediaInfo, CmdError> {
+    use tauri::Manager;
+    let p = PathBuf::from(&path);
+    let probe = blocking({
+        let p = p.clone();
+        move || {
+            vw_engine::probe_media(&p)
+                .ok_or_else(|| CmdError::new("unsupported", "not an animation or a video"))
+        }
+    })
+    .await?;
+    let meta = std::fs::metadata(&p)?;
+    app.asset_protocol_scope()
+        .allow_file(&p)
+        .map_err(|e| CmdError::new("io", e.to_string()))?;
+    Ok(MediaInfo {
+        file_name: p
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("media")
+            .to_owned(),
+        path,
+        file_size: meta.len(),
+        probe,
+    })
+}
+
+/// Saves a rotated / flipped copy of `path` to `out_path` (same format).
+#[tauri::command]
+pub async fn save_media(
+    path: String,
+    out_path: String,
+    transform: vw_engine::MediaTransform,
+) -> Result<(), CmdError> {
+    blocking(move || {
+        vw_engine::save_media_transformed(Path::new(&path), Path::new(&out_path), transform)?;
+        Ok(())
+    })
+    .await
+}
+
+/// Drag out of a media file: the file itself, or a rotated / flipped copy in a temporary folder.
+#[tauri::command]
+pub async fn prepare_media_drag(
+    path: String,
+    transform: vw_engine::MediaTransform,
+) -> Result<DragFile, CmdError> {
+    blocking(move || {
+        let src = PathBuf::from(&path);
+        let name = src
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("media")
+            .to_owned();
+        let dir = drag_folder()?;
+        let file = if transform.is_identity() {
+            src.clone()
+        } else {
+            let out = dir.join(&name);
+            vw_engine::save_media_transformed(&src, &out, transform)?;
+            out
+        };
+        let icon = dir.join(".drag-preview.png");
+        std::fs::write(&icon, include_bytes!("../icons/128x128.png"))?;
+        Ok(DragFile {
+            path: file.to_string_lossy().into_owned(),
+            icon: icon.to_string_lossy().into_owned(),
+        })
+    })
+    .await
+}

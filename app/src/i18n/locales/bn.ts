@@ -268,5 +268,15 @@ const strings: Record<string, string> = {
   "Round": "গোল",
   "Remove: rectangle (blend of the colours around)": "মুছে ফেলুন: আয়তক্ষেত্র (চারপাশের রঙের মিশ্রণ)",
   "Remove: round (blend of the colours around)": "মুছে ফেলুন: গোল (চারপাশের রঙের মিশ্রণ)",
+  "Not available for animations and videos": "অ্যানিমেশন ও ভিডিওর জন্য উপলব্ধ নয়",
+  "Saving a rotated copy of this format needs ffmpeg": "এই ফরম্যাটের ঘোরানো কপি সংরক্ষণ করতে ffmpeg লাগবে",
+  "Saved": "সংরক্ষিত",
+  "Copy is not available for animations and videos": "অ্যানিমেশন ও ভিডিওর জন্য কপি উপলব্ধ নয়",
+  "Video": "ভিডিও",
+  "Play": "চালান",
+  "Pause": "বিরতি",
+  "Mute": "নিঃশব্দ",
+  "Unmute": "শব্দ চালু",
+  "Seek": "অবস্থান",
 };
 export default strings;

@@ -268,5 +268,15 @@ const strings: Record<string, string> = {
   "Round": "円形",
   "Remove: rectangle (blend of the colours around)": "消去：長方形（周囲の色でぼかして埋める）",
   "Remove: round (blend of the colours around)": "消去：円形（周囲の色でぼかして埋める）",
+  "Not available for animations and videos": "アニメーションとビデオでは使用できません",
+  "Saving a rotated copy of this format needs ffmpeg": "この形式の回転したコピーを保存するには ffmpeg が必要です",
+  "Saved": "保存しました",
+  "Copy is not available for animations and videos": "アニメーションとビデオはコピーできません",
+  "Video": "ビデオ",
+  "Play": "再生",
+  "Pause": "一時停止",
+  "Mute": "消音",
+  "Unmute": "消音を解除",
+  "Seek": "再生位置",
 };
 export default strings;

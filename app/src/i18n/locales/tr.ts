@@ -268,5 +268,15 @@ const strings: Record<string, string> = {
   "Round": "Yuvarlak",
   "Remove: rectangle (blend of the colours around)": "Kaldır: dikdörtgen (çevredeki renklerin geçişi)",
   "Remove: round (blend of the colours around)": "Kaldır: yuvarlak (çevredeki renklerin geçişi)",
+  "Not available for animations and videos": "Animasyonlar ve videolar için kullanılamaz",
+  "Saving a rotated copy of this format needs ffmpeg": "Bu biçimin döndürülmüş kopyasını kaydetmek için ffmpeg gerekir",
+  "Saved": "Kaydedildi",
+  "Copy is not available for animations and videos": "Kopyalama animasyonlar ve videolar için kullanılamaz",
+  "Video": "Video",
+  "Play": "Oynat",
+  "Pause": "Duraklat",
+  "Mute": "Sesi kapat",
+  "Unmute": "Sesi aç",
+  "Seek": "Konum",
 };
 export default strings;

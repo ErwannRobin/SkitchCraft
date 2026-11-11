@@ -268,5 +268,15 @@ const strings: Record<string, string> = {
   "Round": "Коло",
   "Remove: rectangle (blend of the colours around)": "Стерти: прямокутник (перехід навколишніх кольорів)",
   "Remove: round (blend of the colours around)": "Стерти: коло (перехід навколишніх кольорів)",
+  "Not available for animations and videos": "Недоступно для анімацій і відео",
+  "Saving a rotated copy of this format needs ffmpeg": "Щоб зберегти повернуту копію в цьому форматі, потрібен ffmpeg",
+  "Saved": "Збережено",
+  "Copy is not available for animations and videos": "Копіювання недоступне для анімацій і відео",
+  "Video": "Відео",
+  "Play": "Відтворити",
+  "Pause": "Пауза",
+  "Mute": "Вимкнути звук",
+  "Unmute": "Увімкнути звук",
+  "Seek": "Позиція",
 };
 export default strings;

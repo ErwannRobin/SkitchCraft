@@ -25,7 +25,8 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: blob: vw: http://vw.localhost; connect-src 'self' ipc: http://ipc.localhost vw: http://vw.localhost; style-src 'self' 'unsafe-inline'"
+      "assetProtocol": { "enable": true, "scope": [] },
+      "csp": "default-src 'self'; img-src 'self' data: blob: vw: http://vw.localhost asset: http://asset.localhost; media-src 'self' blob: asset: http://asset.localhost; connect-src 'self' ipc: http://ipc.localhost vw: http://vw.localhost; style-src 'self' 'unsafe-inline'"
     }
   },
   "bundle": {
@@ -81,6 +82,41 @@
         "description": "SVG image",
         "role": "Viewer",
         "mimeType": "image/svg+xml"
+      },
+      {
+        "ext": ["avif"],
+        "name": "AVIF image",
+        "description": "AVIF image",
+        "role": "Viewer",
+        "mimeType": "image/avif"
+      },
+      {
+        "ext": ["apng"],
+        "name": "Animated PNG image",
+        "description": "Animated PNG image",
+        "role": "Viewer",
+        "mimeType": "image/apng"
+      },
+      {
+        "ext": ["mp4", "m4v"],
+        "name": "MPEG-4 video",
+        "description": "MPEG-4 video",
+        "role": "Viewer",
+        "mimeType": "video/mp4"
+      },
+      {
+        "ext": ["mov"],
+        "name": "QuickTime movie",
+        "description": "QuickTime movie",
+        "role": "Viewer",
+        "mimeType": "video/quicktime"
+      },
+      {
+        "ext": ["webm"],
+        "name": "WebM video",
+        "description": "WebM video",
+        "role": "Viewer",
+        "mimeType": "video/webm"
       },
       {
         "ext": ["ora"],
