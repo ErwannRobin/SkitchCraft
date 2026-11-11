@@ -281,5 +281,11 @@ const strings: Record<string, string> = {
   "Dismiss notification": "إغلاق الإشعار",
   "{n} notifications": "{n} إشعارات",
   "Clear all": "مسح الكل",
+  "Drag to straighten (double-click: 0°)": "اسحب للتقويم (نقر مزدوج: 0°)",
+  "Rotation": "الدوران",
+  "Move {what}": "نقل {what}",
+  "Drag to move these options": "اسحب لنقل هذه الخيارات",
+  "Options": "الخيارات",
+  "Crop options": "خيارات الاقتصاص",
 };
 export default strings;

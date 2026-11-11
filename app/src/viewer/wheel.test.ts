@@ -61,3 +61,24 @@ describe('view rotation gesture', () => {
     expect(snapQuarterTurns(-100)).toBe(3);
   });
 });
+
+describe('rotation snapping', () => {
+  it('snaps a released gesture to multiples of 30° and 45°', async () => {
+    const { snapAngle } = await import('./wheel');
+    expect(snapAngle(8)).toBe(0);
+    expect(snapAngle(28)).toBe(30);
+    expect(snapAngle(41)).toBe(45);
+    expect(snapAngle(57)).toBe(60);
+    expect(snapAngle(-84)).toBe(-90);
+    expect(snapAngle(140)).toBe(135);
+    expect(snapAngle(-178)).toBe(180);
+    expect(snapAngle(372)).toBe(0);
+  });
+  it('sticks to a snap angle while rotating, continuous elsewhere', async () => {
+    const { magnetRotation } = await import('./wheel');
+    expect(magnetRotation(5)).toBe(0);
+    expect(magnetRotation(43)).toBe(45);
+    expect(magnetRotation(37.5)).toBe(37.5);
+    expect(magnetRotation(-62)).toBe(-60);
+  });
+});

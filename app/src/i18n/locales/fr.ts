@@ -281,5 +281,11 @@ const strings: Record<string, string> = {
   "Dismiss notification": "Fermer la notification",
   "{n} notifications": "{n} notifications",
   "Clear all": "Tout effacer",
+  "Drag to straighten (double-click: 0°)": "Faites glisser pour redresser (double-clic : 0°)",
+  "Rotation": "Rotation",
+  "Move {what}": "Déplacer {what}",
+  "Drag to move these options": "Faites glisser pour déplacer ces options",
+  "Options": "Options",
+  "Crop options": "Options de recadrage",
 };
 export default strings;

@@ -10,8 +10,25 @@ use crate::{AngleFill, EditError, EditOutput, Progress};
 const BLOCK: usize = 32;
 
 /// Output size (normative; mirrored by `rotateAngleDims` in `app/src/edit/editDims.ts`).
+/// Whole quarter turns in `degrees`, the rest staying within -45..=45 (a tie keeps the smaller turn).
+pub(crate) fn quarter_turns(degrees: f64) -> f64 {
+    let q = degrees / 90.0;
+    if (q - q.trunc()).abs() == 0.5 {
+        q.trunc()
+    } else {
+        q.round()
+    }
+}
+
+/// Any angle works as whole quarter turns (which swap the sides) plus the rest, within -45..=45 degrees.
 pub(crate) fn dims(w: u32, h: u32, degrees: f64, fill: AngleFill) -> (u64, u64) {
-    let t = degrees.abs().to_radians();
+    let q = quarter_turns(degrees);
+    let (w, h) = if (q as i64).rem_euclid(2) == 1 {
+        (h, w)
+    } else {
+        (w, h)
+    };
+    let t = (degrees - q * 90.0).abs().to_radians();
     let (c, s) = (t.cos(), t.sin());
     let (wf, hf) = (f64::from(w), f64::from(h));
     match fill {
@@ -36,9 +53,9 @@ pub(crate) fn rotate_angle(
     max_pixels: u64,
     progress: &Progress,
 ) -> Result<EditOutput, EditError> {
-    if !degrees.is_finite() || degrees.abs() > 45.0 {
+    if !degrees.is_finite() || degrees.abs() > 360.0 {
         return Err(EditError::Invalid(
-            "the angle must be between -45 and 45 degrees".into(),
+            "the angle must be between -360 and 360 degrees".into(),
         ));
     }
     let (w, h) = img.dimensions();
@@ -133,7 +150,13 @@ mod tests {
 
     /// Same formula as `rotateAngleDims` in `app/src/edit/editDims.ts`.
     fn ts_dims(w: f64, h: f64, degrees: f64, fill: AngleFill) -> (u64, u64) {
-        let t = degrees.abs() * std::f64::consts::PI / 180.0;
+        let q = quarter_turns(degrees);
+        let (w, h) = if (q as i64).rem_euclid(2) == 1 {
+            (h, w)
+        } else {
+            (w, h)
+        };
+        let t = (degrees - q * 90.0).abs() * std::f64::consts::PI / 180.0;
         let (c, s) = (t.cos(), t.sin());
         if fill == AngleFill::Expand {
             return (
@@ -172,7 +195,9 @@ mod tests {
     fn dims_match_ts_formula() {
         for (w, h) in [(100u32, 60u32), (64, 64), (333, 777), (5, 400), (1, 1)] {
             let img = opaque(w, h);
-            for deg in [1.0f32, -1.0, 10.0, -10.0, 45.0, -45.0, 3.5, 0.0] {
+            for deg in [
+                1.0f32, -1.0, 10.0, -10.0, 45.0, -45.0, 3.5, 0.0, 30.0, 60.0, -120.0, 135.0, 180.0,
+            ] {
                 for fill in [AngleFill::Crop, AngleFill::Expand] {
                     let out = run(&img, deg, fill).unwrap();
                     let (tw, th) = ts_dims(f64::from(w), f64::from(h), f64::from(deg), fill);
@@ -228,7 +253,7 @@ mod tests {
     fn rejects_out_of_range() {
         let img = opaque(10, 10);
         assert!(matches!(
-            run(&img, 45.5, AngleFill::Crop),
+            run(&img, 360.5, AngleFill::Crop),
             Err(EditError::Invalid(_))
         ));
         assert!(matches!(

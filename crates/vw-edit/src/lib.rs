@@ -208,7 +208,7 @@ pub enum EditOp {
         /// Method.
         method: RemoveBackgroundMethod,
     },
-    /// Free-angle rotation ("straighten", PRD §3.1), clockwise, -45..=45 degrees.
+    /// Free-angle rotation ("straighten", PRD §3.1), clockwise, -360..=360 degrees.
     RotateAngle {
         /// Clockwise degrees.
         degrees: f32,

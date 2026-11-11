@@ -281,5 +281,11 @@ const strings: Record<string, string> = {
   "Dismiss notification": "关闭通知",
   "{n} notifications": "{n} 条通知",
   "Clear all": "全部清除",
+  "Drag to straighten (double-click: 0°)": "拖动以拉直（双击：0°）",
+  "Rotation": "旋转",
+  "Move {what}": "移动{what}",
+  "Drag to move these options": "拖动以移动这些选项",
+  "Options": "选项",
+  "Crop options": "裁剪选项",
 };
 export default strings;

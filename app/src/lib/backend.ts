@@ -1,4 +1,4 @@
-import type { AnimationInfo,
+import type { AngleFill, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
   ExportOptions, ExportFormatId, CaptureCapabilities, CaptureMode, CapturePermission, CaptureShortcuts, ShortcutState,
@@ -49,6 +49,8 @@ export interface Backend {
   transformAnimation(path: string, transform: MediaTransform): Promise<string>;
   /** Decodes an animated GIF / APNG / WebP for playback by the app (its frames come from `fetchFrame`). */
   loadAnimation(path: string): Promise<AnimationInfo>;
+  /** Rotates every frame of an animation by any angle (clockwise degrees); returns the new file. */
+  rotateAnimation(path: string, degrees: number, fill: AngleFill): Promise<string>;
   fetchFrame(animationId: number, index: number): Promise<ArrayBuffer>;
   /** Native open dialog with multiple selection; [] when cancelled. */
   pickFiles(): Promise<string[]>;
@@ -219,6 +221,7 @@ class TauriBackend implements Backend {
   }
   thumbUrl(listingId: number, index: number) { return `${this.base}/thumb/${listingId}/${index}`; }
   loadAnimation(path: string) { return this.inv!<AnimationInfo>('load_animation', { path }); }
+  rotateAnimation(path: string, degrees: number, fill: AngleFill) { return this.inv!<string>('rotate_animation', { path, degrees, fill }); }
   async fetchFrame(animationId: number, index: number) {
     const r = await fetch(`${this.base}/frame/${animationId}/${index}`);
     if (!r.ok) throw { code: 'io', message: `frame ${index}: HTTP ${r.status}` };
@@ -490,6 +493,7 @@ class MockBackend implements Backend {
   }
   async saveMedia() { await sleep(50); }
   async exportAnimated() { await sleep(50); }
+  async rotateAnimation(path: string, degrees: number) { await sleep(20); return path.replace(/(\.[^.]+)$/, `-a${Math.round(degrees)}$1`); }
   async loadAnimation(): Promise<AnimationInfo> {
     await sleep(20);
     return { id: 1, width: MOCK_W, height: MOCK_H, frameWidth: 400, frameHeight: 300, delays: Array.from({ length: 12 }, () => 120) };

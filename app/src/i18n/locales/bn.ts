@@ -281,5 +281,11 @@ const strings: Record<string, string> = {
   "Dismiss notification": "বিজ্ঞপ্তি বন্ধ করুন",
   "{n} notifications": "{n}টি বিজ্ঞপ্তি",
   "Clear all": "সব মুছুন",
+  "Drag to straighten (double-click: 0°)": "সোজা করতে টানুন (ডাবল-ক্লিক: 0°)",
+  "Rotation": "ঘূর্ণন",
+  "Move {what}": "{what} সরান",
+  "Drag to move these options": "এই বিকল্পগুলি সরাতে টানুন",
+  "Options": "বিকল্প",
+  "Crop options": "ক্রপ বিকল্প",
 };
 export default strings;

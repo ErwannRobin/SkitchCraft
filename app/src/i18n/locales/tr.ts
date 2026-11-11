@@ -281,5 +281,11 @@ const strings: Record<string, string> = {
   "Dismiss notification": "Bildirimi kapat",
   "{n} notifications": "{n} bildirim",
   "Clear all": "Tümünü temizle",
+  "Drag to straighten (double-click: 0°)": "Düzeltmek için sürükleyin (çift tık: 0°)",
+  "Rotation": "Döndürme",
+  "Move {what}": "{what} öğesini taşı",
+  "Drag to move these options": "Bu seçenekleri taşımak için sürükleyin",
+  "Options": "Seçenekler",
+  "Crop options": "Kırpma seçenekleri",
 };
 export default strings;

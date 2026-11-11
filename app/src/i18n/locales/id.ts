@@ -281,5 +281,11 @@ const strings: Record<string, string> = {
   "Dismiss notification": "Tutup notifikasi",
   "{n} notifications": "{n} notifikasi",
   "Clear all": "Hapus semua",
+  "Drag to straighten (double-click: 0°)": "Seret untuk meluruskan (klik dua kali: 0°)",
+  "Rotation": "Rotasi",
+  "Move {what}": "Pindahkan {what}",
+  "Drag to move these options": "Seret untuk memindahkan opsi ini",
+  "Options": "Opsi",
+  "Crop options": "Opsi pangkas",
 };
 export default strings;
