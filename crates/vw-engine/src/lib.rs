@@ -15,8 +15,8 @@ pub use error::EngineError;
 /// Frame type used by [`rewrite_animation`].
 pub use image::RgbaImage;
 pub use media::{
-    FrameFn, MediaKind, MediaProbe, MediaTransform, find_ffmpeg, probe_media, rewrite_animation,
-    save_media_transformed,
+    DecodedAnimation, FrameFn, MediaKind, MediaProbe, MediaTransform, decode_animation,
+    find_ffmpeg, probe_media, rewrite_animation, save_media_transformed,
 };
 pub use pyramid::{LevelInfo, Pyramid, TILE_SIZE, TileRect};
 pub use store::{

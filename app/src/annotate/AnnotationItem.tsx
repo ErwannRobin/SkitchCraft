@@ -1,4 +1,5 @@
 import { memo, type ReactNode } from 'react';
+import type { AnimationPlayer } from './animationPlayer';
 import { emojiImage } from '../lib/nativeEmoji';
 import type { Annotation, Color, ImageSummary, Point, Rect } from '../lib/types';
 import {
@@ -57,9 +58,11 @@ export interface ItemProps {
   a: Annotation; scale: number; filters: boolean; doc: ImageSummary | null; fetchRef: FetchRef;
   /** Draft being dragged: the pixelate preview refreshes while the pointer moves. */
   live?: boolean;
+  /** The animation playing under the annotations (obscure previews follow its frames). */
+  player?: AnimationPlayer | null;
 }
 
-export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, doc, fetchRef, live }: ItemProps) {
+export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, doc, fetchRef, live, player }: ItemProps) {
   const alpha = (c: Color) => c.a / 255;
   const outline = ('outline' in a && a.outline) || OUTLINE_DEFAULT;
   const halo = outline.a > 0 ? col(outline) : null;
@@ -170,7 +173,7 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
         const x0 = Math.floor(b.x), y0 = Math.floor(b.y);
         return <rect x={x0} y={y0} width={Math.ceil(b.x + b.width) - x0} height={Math.ceil(b.y + b.height) - y0} fill="#000" />;
       }
-      return <PixelatePreview id={a.id} bounds={b} doc={doc} fetchRef={fetchRef} scale={scale} live={live} round={a.shape === 'ellipse'} mode={a.method === 'erase' ? 'erase' : 'pixelate'} />;
+      return <PixelatePreview id={a.id} bounds={b} doc={doc} fetchRef={fetchRef} scale={scale} live={live} round={a.shape === 'ellipse'} mode={a.method === 'erase' ? 'erase' : 'pixelate'} player={player} />;
     }
   }
 });

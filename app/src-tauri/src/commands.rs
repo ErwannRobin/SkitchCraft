@@ -1592,3 +1592,48 @@ pub async fn transform_animation(
     })
     .await
 }
+
+/// An animation decoded for playback: frames come from the `vw` protocol at `/frame/{id}/{index}`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnimationInfo {
+    pub id: u64,
+    pub width: u32,
+    pub height: u32,
+    pub frame_width: u32,
+    pub frame_height: u32,
+    pub delays: Vec<u32>,
+}
+
+/// Frames bigger than this are scaled down for playback (the export always uses the full frames).
+const PLAYBACK_FRAME_PIXELS: u64 = 4_000_000;
+/// All frames of one animation together, for playback.
+const PLAYBACK_BYTES: u64 = 384 << 20;
+
+/// Decodes an animated GIF / APNG / WebP so the app plays it itself and knows the frame on screen (the obscure
+/// previews follow it).
+#[tauri::command]
+pub async fn load_animation(state: Shared<'_>, path: String) -> Result<AnimationInfo, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || {
+        let a =
+            vw_engine::decode_animation(Path::new(&path), PLAYBACK_FRAME_PIXELS, PLAYBACK_BYTES)?;
+        let (width, height, frame_width, frame_height, delays) = (
+            a.width,
+            a.height,
+            a.frame_width,
+            a.frame_height,
+            a.delays_ms.clone(),
+        );
+        let id = state.add_animation(a);
+        Ok(AnimationInfo {
+            id,
+            width,
+            height,
+            frame_width,
+            frame_height,
+            delays,
+        })
+    })
+    .await
+}

@@ -10,6 +10,10 @@ use vw_engine::{DecodeOptions, ImageStore};
 use vw_folder::{FolderEntry, ThumbCache};
 
 const DEFAULT_BUDGET_MB: u64 = 1536;
+/// A decoded animation and its id.
+type KeptAnimation = (u64, Arc<vw_engine::DecodedAnimation>);
+/// Decoded animations kept for playback (the one on screen, plus the previous ones for undo / history).
+const MAX_ANIMATIONS: usize = 3;
 const MAX_LISTINGS: usize = 8;
 
 /// Counting semaphore used to bound concurrent preloads.
@@ -70,6 +74,8 @@ pub struct AppState {
     pub preload_gate: Semaphore,
     fonts: OnceLock<FontSet>,
     listings: Mutex<Listings>,
+    /// Animations decoded for playback (GIF / APNG / WebP being annotated), newest last; frames are served by id.
+    animations: Mutex<(u64, Vec<KeptAnimation>)>,
     /// Paths passed on the command line at launch; drained by `take_initial_paths`.
     pub initial_paths: Mutex<Vec<String>>,
     /// Pixel limit for decoded and edited images.
@@ -107,6 +113,7 @@ impl AppState {
                 next_id: 1,
                 map: HashMap::new(),
             }),
+            animations: Mutex::new((1, Vec::new())),
             initial_paths: Mutex::new(Vec::new()),
             tiles_served: AtomicU64::new(0),
             tile_ns: AtomicU64::new(0),
@@ -117,6 +124,22 @@ impl AppState {
 
     pub fn fonts(&self) -> &FontSet {
         self.fonts.get_or_init(FontSet::system)
+    }
+
+    /// Keeps a decoded animation and returns its id; only the last few are kept.
+    pub fn add_animation(&self, anim: vw_engine::DecodedAnimation) -> u64 {
+        let mut a = self.animations.lock().unwrap_or_else(|e| e.into_inner());
+        let id = a.0;
+        a.0 += 1;
+        a.1.push((id, Arc::new(anim)));
+        let extra = a.1.len().saturating_sub(MAX_ANIMATIONS);
+        a.1.drain(..extra);
+        id
+    }
+
+    pub fn animation(&self, id: u64) -> Option<Arc<vw_engine::DecodedAnimation>> {
+        let a = self.animations.lock().unwrap_or_else(|e| e.into_inner());
+        a.1.iter().find(|(i, _)| *i == id).map(|(_, x)| x.clone())
     }
 
     /// Stores a listing and returns its id; only the most recent ones are kept.

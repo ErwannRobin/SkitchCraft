@@ -6,10 +6,11 @@ import { paintOrder } from './geometry';
 import { CropOverlay, MarqueeOverlay, SelectionOverlay } from './SelectionOverlay';
 import { TextEditor } from './TextEditor';
 import type { Annotator } from './useAnnotator';
+import type { AnimationPlayer } from './animationPlayer';
 
-interface Props { view: View; vp: Size; annotator: Annotator; ctx: CanvasCtx }
+interface Props { view: View; vp: Size; annotator: Annotator; ctx: CanvasCtx; player?: AnimationPlayer | null }
 
-export function AnnotationLayer({ view, vp, annotator: an, ctx }: Props) {
+export function AnnotationLayer({ view, vp, annotator: an, ctx, player }: Props) {
   const { annotations, draft, editor, cropDraft, marquee } = an;
   const fetchRef = useRef<CanvasCtx['fetchTile'] | undefined>(undefined); fetchRef.current = ctx.fetchTile;
   const s = view.scale;
@@ -40,15 +41,15 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx }: Props) {
           </pattern>
         </defs>
         <g transform={`matrix(${s} 0 0 ${s} ${tx} ${ty})`}>
-          {draftRedaction && lastRedaction < 0 && <AnnotationItem a={draftRedaction} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} live />}
+          {draftRedaction && lastRedaction < 0 && <AnnotationItem a={draftRedaction} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} live />}
           {ordered.map((a, i) => (
             <Fragment key={a.id}>
-              {a.id === editor?.id ? null : <AnnotationItem a={a} scale={s} filters={filters} doc={ctx.doc} fetchRef={fetchRef} />}
+              {a.id === editor?.id ? null : <AnnotationItem a={a} scale={s} filters={filters} doc={ctx.doc} fetchRef={fetchRef} player={player} />}
               {/* a redaction draft sits with the redactions, below every other annotation (as once committed) */}
-              {draftRedaction && i === lastRedaction && <AnnotationItem a={draftRedaction} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} live />}
+              {draftRedaction && i === lastRedaction && <AnnotationItem a={draftRedaction} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} live />}
             </Fragment>
           ))}
-          {draft && !draftRedaction && <AnnotationItem a={draft} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} live />}
+          {draft && !draftRedaction && <AnnotationItem a={draft} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} live />}
           <SelectionOverlay sel={selected} s={s} />
           {marquee && <MarqueeOverlay rect={marquee} s={s} />}
           {cropRect && <CropOverlay doc={ctx.doc} rect={cropRect} draft={!!cropDraft} s={s} />}

@@ -125,6 +125,7 @@ pub fn run() {
             commands::export_animated,
             commands::prepare_animated_drag,
             commands::transform_animation,
+            commands::load_animation,
             windows::set_window_frame,
             windows::window_frame,
             commands::list_folder,

@@ -37,6 +37,7 @@ import { loadJson, saveJson } from './ui/storage';
 import { Toasts, useToasts } from './ui/Toasts';
 import { resizeFrame, type Edge, type Frame } from './platform/windowFrame';
 import { MediaView } from './media/MediaView';
+import { createPlayer, type AnimationPlayer } from './annotate/animationPlayer';
 import type { Size, View } from './viewer/viewport';
 import { applyMediaOp, IDENTITY, turnDelta, turnedSize, type MediaOp } from './media/transform';
 import { t, useLang } from './i18n';
@@ -157,12 +158,29 @@ interface Parked {
 const annotatable = (p: MediaProbe) => p.kind === 'animated' && ['gif', 'png', 'apng', 'webp'].includes(p.format);
 
 /** The animation itself, played by the page exactly where the canvas would draw the image (annotations go above). */
-function AnimatedUnderlay({ url, doc, view, vp }: { url: string; doc: ImageSummary; view: View; vp: Size }) {
+function AnimatedUnderlay({ url, player, doc, view, vp }: { url: string; player: AnimationPlayer | null; doc: ImageSummary; view: View; vp: Size }) {
   const s = view.scale;
-  return (
-    <img className="anim-underlay" src={url} alt="" draggable={false} aria-hidden="true"
-      style={{ left: vp.width / 2 - view.cx * s, top: vp.height / 2 - view.cy * s, width: doc.width * s, height: doc.height * s }} />
-  );
+  const style = { left: vp.width / 2 - view.cx * s, top: vp.height / 2 - view.cy * s, width: doc.width * s, height: doc.height * s };
+  const canvas = useRef<HTMLCanvasElement | null>(null);
+  const [ready, setReady] = useState(() => !!player?.info());
+  useEffect(() => {
+    if (!player) { setReady(false); return; }
+    const draw = () => {
+      const info = player.info(), c = canvas.current;
+      setReady(!!info);
+      if (!info || !c) return;
+      if (c.width !== info.frameWidth || c.height !== info.frameHeight) { c.width = info.frameWidth; c.height = info.frameHeight; }
+      const b = player.bitmap(player.index());
+      const g = c.getContext('2d');
+      if (b && g) { g.clearRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0); }
+    };
+    draw();
+    return player.subscribe(draw);
+  }, [player, ready]);
+  // the app's own playback once the frames are decoded (the obscure previews follow it); the file itself until then
+  return ready
+    ? <canvas ref={canvas} className="anim-underlay" aria-hidden="true" style={style} />
+    : <img className="anim-underlay" src={url} alt="" draggable={false} aria-hidden="true" style={style} />;
 }
 
 const MEDIA_OPS = new Set<ImageCommand>(['rotateLeft', 'rotateRight', 'flipHorizontal', 'flipVertical']);
@@ -309,7 +327,15 @@ export default function App({ backend }: { backend: Backend }) {
   /** Animated GIF / APNG / WebP files open for annotation: path -> the file the page plays above the canvas. */
   const animated = useRef(new Map<string, MediaInfo>());
   /** Lets the page play `path` (allowed per file) and remembers it as an animation being annotated. */
-  const registerAnimated = useCallback(async (path: string) => { animated.current.set(path, await backend.openMedia(path)); }, [backend]);
+  /** path -> the app's own player of that animation (knows the frame on screen; the last few are kept). */
+  const players = useRef(new Map<string, AnimationPlayer>());
+  const registerAnimated = useCallback(async (path: string) => {
+    animated.current.set(path, await backend.openMedia(path));
+    if (!players.current.has(path)) {
+      players.current.set(path, createPlayer(path, (p) => backend.loadAnimation(p), (id, i) => backend.fetchFrame(id, i)));
+      while (players.current.size > 3) players.current.delete(players.current.keys().next().value as string);
+    }
+  }, [backend]);
   const sweepDerived = useCallback(() => {
     const live = liveDocIds();
     const now = Date.now();
@@ -1096,7 +1122,7 @@ export default function App({ backend }: { backend: Backend }) {
 
   // demo mode
   useEffect(() => {
-    if (backend.isMock && params.get('demo')) { openFile('/mock/photos/IMG_0001.jpg'); }
+    if (backend.isMock && params.get('demo') && !params.get('open')) { openFile('/mock/photos/IMG_0001.jpg'); }
   }, [backend, openFile]);
   useEffect(() => { if (params.get('demo') && doc && ann.annotations.length === 0) ann.addDemo(); }, [doc]);
 
@@ -1200,6 +1226,7 @@ export default function App({ backend }: { backend: Backend }) {
 
   const hasDoc = !!displayDoc;
   const anim = displayDoc ? animated.current.get(displayDoc.path) : undefined;
+  const player = anim ? players.current.get(anim.path) ?? null : null;
   const imageItems: ImageCmdItem[] = IMAGE_COMMANDS.map((c) => ({ ...c, reason: media || anim ? (MEDIA_OPS.has(c.id) ? (anim && busy ? t('Another edit is running') : null) : t('Not available for animations and videos'))
     : covered ? COVERED_REASON : hasDoc ? edits.disabledReason(c.id) : 'Open an image first' }));
   const pct = Math.round(zoom.scale * zoom.dpr * 100);
@@ -1301,7 +1328,7 @@ export default function App({ backend }: { backend: Backend }) {
             onViewRotate={(q: 1 | 2 | 3) => edits.rotate(q)} onContextMenu={openContextMenu}
             adjust={edits.preview.adjust} previewRotation={edits.preview.rotation} hideImage={!!anim}
           >
-            {(view, vp, ctx) => (<>{anim && <AnimatedUnderlay url={anim.url} doc={ctx.doc} view={view} vp={vp} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} />{edits.overlay(view, vp, ctx)}</>)}
+            {(view, vp, ctx) => (<>{anim && <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
           {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : doc && !covered && <ContextBar annot={ann} />}
           {edits.progressView}

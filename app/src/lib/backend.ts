@@ -1,4 +1,4 @@
-import type {
+import type { AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
   ExportOptions, ExportFormatId, CaptureCapabilities, CaptureMode, CapturePermission, CaptureShortcuts, ShortcutState,
@@ -47,6 +47,9 @@ export interface Backend {
   prepareAnimatedDrag?(sourcePath: string, annotations: Annotation[], crop: Rect | null, fileName: string): Promise<DragFile>;
   /** A turned / mirrored copy of a whole animation in a temporary file; resolves to its path. */
   transformAnimation(path: string, transform: MediaTransform): Promise<string>;
+  /** Decodes an animated GIF / APNG / WebP for playback by the app (its frames come from `fetchFrame`). */
+  loadAnimation(path: string): Promise<AnimationInfo>;
+  fetchFrame(animationId: number, index: number): Promise<ArrayBuffer>;
   /** Native open dialog with multiple selection; [] when cancelled. */
   pickFiles(): Promise<string[]>;
   /** Existing files/folders passed on the command line at launch. Returned once; later calls get []. */
@@ -215,6 +218,12 @@ class TauriBackend implements Backend {
     return r.arrayBuffer();
   }
   thumbUrl(listingId: number, index: number) { return `${this.base}/thumb/${listingId}/${index}`; }
+  loadAnimation(path: string) { return this.inv!<AnimationInfo>('load_animation', { path }); }
+  async fetchFrame(animationId: number, index: number) {
+    const r = await fetch(`${this.base}/frame/${animationId}/${index}`);
+    if (!r.ok) throw { code: 'io', message: `frame ${index}: HTTP ${r.status}` };
+    return r.arrayBuffer();
+  }
   async pickFile() {
     const r = await this.dialog!.open({
       multiple: false, directory: false,
@@ -481,6 +490,22 @@ class MockBackend implements Backend {
   }
   async saveMedia() { await sleep(50); }
   async exportAnimated() { await sleep(50); }
+  async loadAnimation(): Promise<AnimationInfo> {
+    await sleep(20);
+    return { id: 1, width: MOCK_W, height: MOCK_H, frameWidth: 400, frameHeight: 300, delays: Array.from({ length: 12 }, () => 120) };
+  }
+  /** A square crossing the picture and a growing dot, so previews visibly follow the frames. */
+  async fetchFrame(_id: number, i: number) {
+    const w = 400, h = 300, px = new Uint8ClampedArray(w * h * 4);
+    const sx = 20 + i * 28, r = 20 + (i % 6) * 8;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      const sq = x >= sx && x < sx + 90 && y >= 30 && y < 110, dot = (x - 200) ** 2 + (y - 245) ** 2 < r * r;
+      const c = sq ? [240, 50, 110] : dot ? [52, 199, 89] : [30 + ((x >> 4) % 2) * 8, 41, 59];
+      px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255;
+    }
+    return px.buffer;
+  }
   async transformAnimation(path: string, t: MediaTransform) { await sleep(20); return path.replace(/(\.[^.]+)$/, `-${t.rotate}${t.flip ? 'f' : ''}$1`); }
   private selftest = new URLSearchParams(window.location.search).get('selftest') === '1';
   /** The `?open=<path>` params of a window opened by `newWindow(paths)`, else the selftest file. Idempotent here (React StrictMode runs effects twice); the app returns them once. */
