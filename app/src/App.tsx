@@ -757,7 +757,15 @@ export default function App({ backend }: { backend: Backend }) {
     return true;
   }, [resolveUnsaved, recovery, finishRestore]);
   const closeWindow = useCallback(async () => { if (await requestCloseWindow()) backend.closeWindow().catch(() => {}); }, [requestCloseWindow, backend]);
-  const closeRef = useRef(requestCloseWindow); closeRef.current = requestCloseWindow;
+  /**
+   * The window's close button: with an image (or an animation / video) open it closes that and goes back to the start
+   * screen, keeping the app open (⌘Z brings the image back). With nothing open it closes the window.
+   */
+  const onWindowCloseButton = useCallback(async (): Promise<boolean> => {
+    if (docRef.current || mediaRef.current) { await closeDoc(); return false; }
+    return requestCloseWindow();
+  }, [closeDoc, requestCloseWindow]);
+  const closeRef = useRef(onWindowCloseButton); closeRef.current = onWindowCloseButton;
   const quitRef = useRef<(n: number) => void>(() => {});
   quitRef.current = async (n: number) => {
     const r = await dialogs.confirm({
