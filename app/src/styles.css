@@ -276,7 +276,21 @@ kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-le
 .sheet kbd { margin: 0; padding: 1px 7px; border: 1px solid var(--border); border-radius: 5px; background: var(--hover); color: var(--text); font-family: ui-monospace, Menlo, Consolas, monospace; }
 
 /* toasts */
-.toasts { position: absolute; right: 12px; bottom: 36px; display: flex; flex-direction: column; gap: 8px; max-width: 420px; z-index: 30; pointer-events: none; }
+.toasts { position: absolute; right: 12px; bottom: 36px; width: min(420px, calc(100% - 24px)); z-index: 30; pointer-events: none; display: flex; flex-direction: column; align-items: stretch; }
+.toasts-list { position: relative; display: grid; pointer-events: none; }
+/* collapsed stack: every card in the same cell, the newest in front, older ones peeking above it, smaller and fainter */
+.toasts-list > .toast { grid-area: 1 / 1; align-self: end; transform-origin: 50% 0; transition: transform 180ms var(--ease), opacity 180ms var(--ease);
+  transform: translateY(calc(var(--depth) * -9px)) scale(calc(1 - var(--depth) * 0.05)); opacity: calc(1 - var(--depth) * 0.3); z-index: calc(10 - var(--depth)); }
+.toasts-list > .toast[aria-hidden="true"] > * { visibility: hidden; }
+/* the cards behind take the front card's size, so only an even edge shows above it */
+.toasts-list > .toast[aria-hidden="true"] { position: absolute; inset: 0; }
+/* open stack: a list, newest at the bottom, scrolling if it gets tall */
+.toasts.open .toasts-list { display: flex; flex-direction: column-reverse; gap: 8px; max-height: min(60vh, 460px); overflow-y: auto; pointer-events: auto; padding: 2px; }
+.toasts.open .toasts-list > .toast { transform: none; opacity: 1; animation: none; }
+.toasts-head { pointer-events: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 2px 6px; font-size: 12px; color: var(--chrome-text); text-shadow: 0 1px 0 var(--emboss); }
+.toasts-clear { height: 24px; padding: 0 10px; border-radius: 99px; background: var(--pop); border: 1px solid var(--pop-border); box-shadow: var(--shadow-1); font-weight: 600; font-size: 11.5px; color: var(--text); }
+.toasts-count { position: absolute; right: -6px; bottom: calc(100% - 14px); min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--accent); color: var(--accent-text);
+  font-size: 11px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 1px 3px rgba(0,0,0,.3); pointer-events: none; z-index: 20; }
 .toast { pointer-events: auto; display: flex; gap: 10px; align-items: center; padding: 9px 12px; background: var(--pop); border: 1px solid var(--pop-border); border-radius: var(--radius-m); box-shadow: var(--shadow); -webkit-user-select: text; user-select: text; animation: pop-in var(--dur) var(--ease); }
 .toast.error { border-color: #b4423f; }
 .toast-body { display: flex; flex-direction: column; min-width: 0; }

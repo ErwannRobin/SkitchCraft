@@ -278,5 +278,8 @@ const strings: Record<string, string> = {
   "Mute": "Sesi kapat",
   "Unmute": "Sesi aç",
   "Seek": "Konum",
+  "Dismiss notification": "Bildirimi kapat",
+  "{n} notifications": "{n} bildirim",
+  "Clear all": "Tümünü temizle",
 };
 export default strings;

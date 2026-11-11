@@ -278,5 +278,8 @@ const strings: Record<string, string> = {
   "Mute": "Bisukan",
   "Unmute": "Bunyikan",
   "Seek": "Posisi",
+  "Dismiss notification": "Tutup notifikasi",
+  "{n} notifications": "{n} notifikasi",
+  "Clear all": "Hapus semua",
 };
 export default strings;
