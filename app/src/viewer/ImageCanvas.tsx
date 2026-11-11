@@ -61,6 +61,8 @@ interface Props {
   children?: (view: View, vp: Size, ctx: CanvasCtx) => ReactNode;
   /** Overrides the default cursor. */
   cursor?: string;
+  /** Draw only the backdrop: an animation plays above the canvas (annotating a GIF / APNG / WebP). */
+  hideImage?: boolean;
   wheelMode?: WheelMode;
   /** Rotation gesture without a selection, released past the snap threshold: clockwise quarter turns. */
   onViewRotate?(quarterTurns: 1 | 2 | 3): void;
@@ -230,6 +232,8 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
     const offTheme = onThemeChange(() => { if (rend.current) { rend.current.bg = canvasRgb(); schedule(); } });
     return () => { offTheme(); rend.current?.dispose(); rend.current = null; if (raf.current) cancelAnimationFrame(raf.current); raf.current = 0; };
   }, [backend, schedule]);
+
+  useEffect(() => { if (rend.current) { rend.current.hideImage = !!props.hideImage; schedule(); } }, [props.hideImage, schedule]);
 
   // live colour-adjustment preview
   useEffect(() => { rend.current?.setAdjust(props.adjust ?? null); }, [props.adjust, backend]);

@@ -42,6 +42,11 @@ export interface Backend {
   saveMedia(path: string, outPath: string, transform: MediaTransform): Promise<void>;
   /** Drag out of a media file (the file itself, or a transformed copy). */
   prepareMediaDrag?(path: string, transform: MediaTransform): Promise<DragFile>;
+  /** Annotated copy of an animated GIF / APNG / WebP: the annotations on every frame, same format. */
+  exportAnimated(sourcePath: string, annotations: Annotation[], crop: Rect | null, outPath: string): Promise<void>;
+  prepareAnimatedDrag?(sourcePath: string, annotations: Annotation[], crop: Rect | null, fileName: string): Promise<DragFile>;
+  /** A turned / mirrored copy of a whole animation in a temporary file; resolves to its path. */
+  transformAnimation(path: string, transform: MediaTransform): Promise<string>;
   /** Native open dialog with multiple selection; [] when cancelled. */
   pickFiles(): Promise<string[]>;
   /** Existing files/folders passed on the command line at launch. Returned once; later calls get []. */
@@ -258,6 +263,15 @@ class TauriBackend implements Backend {
   }
   async saveMedia(path: string, outPath: string, transform: MediaTransform) { await this.inv!('save_media', { path, outPath, transform }); }
   prepareMediaDrag(path: string, transform: MediaTransform) { return this.inv!<DragFile>('prepare_media_drag', { path, transform }); }
+  async exportAnimated(sourcePath: string, annotations: Annotation[], crop: Rect | null, outPath: string) {
+    await this.syncEmoji(annotations);
+    await this.inv!('export_animated', { sourcePath, annotations, crop, outPath });
+  }
+  async prepareAnimatedDrag(sourcePath: string, annotations: Annotation[], crop: Rect | null, fileName: string) {
+    await this.syncEmoji(annotations);
+    return this.inv!<DragFile>('prepare_animated_drag', { sourcePath, annotations, crop, fileName });
+  }
+  transformAnimation(path: string, transform: MediaTransform) { return this.inv!<string>('transform_animation', { path, transform }); }
 
   // ---- P0 completion
   /** Events emitted to this window only (`emit_to(label)` in Rust). */
@@ -466,6 +480,8 @@ class MockBackend implements Backend {
     return { ...p, path, fileName: path.split('/').pop() ?? 'media', fileSize: 1_234_567, url: `data:image/svg+xml,${encodeURIComponent(svg)}` };
   }
   async saveMedia() { await sleep(50); }
+  async exportAnimated() { await sleep(50); }
+  async transformAnimation(path: string, t: MediaTransform) { await sleep(20); return path.replace(/(\.[^.]+)$/, `-${t.rotate}${t.flip ? 'f' : ''}$1`); }
   private selftest = new URLSearchParams(window.location.search).get('selftest') === '1';
   /** The `?open=<path>` params of a window opened by `newWindow(paths)`, else the selftest file. Idempotent here (React StrictMode runs effects twice); the app returns them once. */
   async takeInitialPaths(): Promise<string[]> {

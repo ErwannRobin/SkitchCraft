@@ -714,6 +714,53 @@ mod tests {
         assert_eq!(px(40, 40), vec![200, 100, 50, 255]);
     }
 
+    #[test]
+    fn annotations_are_drawn_on_every_frame_of_an_animation() {
+        use image::AnimationDecoder;
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("a.gif");
+        {
+            let f = std::fs::File::create(&src).unwrap();
+            let mut enc = image::codecs::gif::GifEncoder::new(f);
+            enc.set_repeat(image::codecs::gif::Repeat::Infinite)
+                .unwrap();
+            let frames = [[0u8, 0, 255, 255], [0, 255, 0, 255], [255, 255, 0, 255]].map(|c| {
+                image::Frame::from_parts(
+                    image::RgbaImage::from_pixel(40, 30, image::Rgba(c)),
+                    0,
+                    0,
+                    image::Delay::from_numer_denom_ms(80, 1),
+                )
+            });
+            enc.encode_frames(frames).unwrap();
+        }
+        let rect: Annotation = serde_json::from_value(serde_json::json!({
+            "kind": "rect", "id": "r", "bounds": {"x": 5, "y": 5, "width": 30, "height": 20},
+            "stroke": null, "fill": {"r": 255, "g": 0, "b": 0, "a": 255}, "cornerRadius": 0
+        }))
+        .unwrap();
+        let state = AppState::new(64 << 20);
+        let out = dir.path().join("b.gif");
+        export_animated_impl(&state, &src, &[rect], Some(&rc(0.0, 0.0, 40.0, 25.0)), &out).unwrap();
+        let frames = image::codecs::gif::GifDecoder::new(std::io::BufReader::new(
+            std::fs::File::open(&out).unwrap(),
+        ))
+        .unwrap()
+        .into_frames()
+        .collect_frames()
+        .unwrap();
+        assert_eq!(frames.len(), 3);
+        for f in &frames {
+            // cropped, and the filled rectangle is on every frame (GIF quantizes, so allow a margin)
+            assert_eq!(f.buffer().dimensions(), (40, 25));
+            let p = f.buffer().get_pixel(20, 15).0;
+            assert!(p[0] > 200 && p[1] < 60 && p[2] < 60, "{p:?}");
+        }
+        // outside the rectangle each frame keeps its own colour
+        assert!(frames[0].buffer().get_pixel(1, 1).0[2] > 200);
+        assert!(frames[1].buffer().get_pixel(1, 1).0[1] > 200);
+    }
+
     fn rc(x: f64, y: f64, w: f64, h: f64) -> Rect {
         Rect {
             x,
@@ -1416,6 +1463,132 @@ pub async fn prepare_media_drag(
             path: file.to_string_lossy().into_owned(),
             icon: icon.to_string_lossy().into_owned(),
         })
+    })
+    .await
+}
+
+// ---------------------------------------------------------------- annotating animations
+
+/// Draws `annotations` on every frame of the animated GIF / APNG / WebP `source` (then crops), writing `out` in the
+/// same format. A redaction that cannot be verified on any frame fails the whole export.
+fn export_animated_impl(
+    state: &AppState,
+    source: &Path,
+    annotations: &[Annotation],
+    crop: Option<&Rect>,
+    out: &Path,
+) -> Result<(), CmdError> {
+    let fonts = state.fonts();
+    let as_engine = |e: CmdError| vw_engine::EngineError::Encode(e.message);
+    vw_engine::rewrite_animation(source, out, &mut |_, img| {
+        let (width, height) = img.dimensions();
+        let mut pixels = img.into_raw();
+        let report = vw_annotate::render(width, height, &mut pixels, annotations, fonts)
+            .map_err(|e| vw_engine::EngineError::Encode(e.to_string()))?;
+        if !report.redactions_verified {
+            return Err(vw_engine::EngineError::Encode(
+                "a redaction could not be verified; nothing was written".into(),
+            ));
+        }
+        let raster = Raster {
+            width,
+            height,
+            pixels,
+        };
+        let raster = match crop {
+            Some(c) => crop_raster(raster, c).map_err(as_engine)?,
+            None => raster,
+        };
+        vw_engine::RgbaImage::from_raw(raster.width, raster.height, raster.pixels)
+            .ok_or_else(|| vw_engine::EngineError::Encode("frame size mismatch".into()))
+    })?;
+    Ok(())
+}
+
+/// Saves an annotated copy of an animation (every frame), same format as `source_path`.
+#[tauri::command]
+pub async fn export_animated(
+    state: Shared<'_>,
+    source_path: String,
+    annotations: Vec<Annotation>,
+    crop: Option<Rect>,
+    out_path: String,
+) -> Result<(), CmdError> {
+    let state = state.inner().clone();
+    blocking(move || {
+        export_animated_impl(
+            &state,
+            Path::new(&source_path),
+            &annotations,
+            crop.as_ref(),
+            Path::new(&out_path),
+        )
+    })
+    .await
+}
+
+/// Drag out of an annotated animation: an annotated copy in a temporary folder.
+#[tauri::command]
+pub async fn prepare_animated_drag(
+    state: Shared<'_>,
+    source_path: String,
+    annotations: Vec<Annotation>,
+    crop: Option<Rect>,
+    file_name: String,
+) -> Result<DragFile, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || {
+        let name = Path::new(&file_name)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|n| !n.is_empty() && !n.starts_with('.'))
+            .unwrap_or("animation.gif")
+            .to_owned();
+        let dir = drag_folder()?;
+        let out = dir.join(&name);
+        export_animated_impl(
+            &state,
+            Path::new(&source_path),
+            &annotations,
+            crop.as_ref(),
+            &out,
+        )?;
+        let icon = dir.join(".drag-preview.png");
+        std::fs::write(&icon, include_bytes!("../icons/128x128.png"))?;
+        Ok(DragFile {
+            path: out.to_string_lossy().into_owned(),
+            icon: icon.to_string_lossy().into_owned(),
+        })
+    })
+    .await
+}
+
+/// Turns / mirrors a whole animation into a new file in a temporary folder (kept for the session: undo goes back to
+/// the previous file). The UI then opens it like any image, its annotations mapped along.
+#[tauri::command]
+pub async fn transform_animation(
+    path: String,
+    transform: vw_engine::MediaTransform,
+) -> Result<String, CmdError> {
+    blocking(move || {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let src = PathBuf::from(&path);
+        let name = src
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("animation.gif")
+            .to_owned();
+        let dir = std::env::temp_dir()
+            .join("SkitchCraft-animations")
+            .join(format!(
+                "{}-{}",
+                std::process::id(),
+                SEQ.fetch_add(1, Ordering::Relaxed)
+            ));
+        std::fs::create_dir_all(&dir)?;
+        let out = dir.join(name);
+        vw_engine::save_media_transformed(&src, &out, transform)?;
+        Ok(out.to_string_lossy().into_owned())
     })
     .await
 }

@@ -208,3 +208,26 @@ fn mp4_rotation_rewrites_the_display_matrix_losslessly() {
         [0x10000, 0, 0, 0x10000, 0, 0]
     );
 }
+
+#[test]
+fn the_engine_opens_the_first_frame_of_animations() {
+    let dir = tempfile::tempdir().unwrap();
+    // animated WebP
+    let src = dir.path().join("a.webp");
+    let config = webp::WebPConfig::new().unwrap();
+    let (a, b) = (frame([0, 0, 255, 255]), frame([0, 255, 0, 255]));
+    let mut enc = webp::AnimEncoder::new(3, 2, &config);
+    enc.add_frame(webp::AnimFrame::from_rgba(a.as_raw(), 3, 2, 0));
+    enc.add_frame(webp::AnimFrame::from_rgba(b.as_raw(), 3, 2, 100));
+    std::fs::File::create(&src)
+        .unwrap()
+        .write_all(&enc.encode())
+        .unwrap();
+    let (r, _, _) = vw_engine::decode_file(&src, &vw_engine::DecodeOptions::default()).unwrap();
+    assert_eq!((r.width, r.height), (3, 2));
+    // animated GIF
+    let g = dir.path().join("a.gif");
+    gif(&g);
+    let (r, _, _) = vw_engine::decode_file(&g, &vw_engine::DecodeOptions::default()).unwrap();
+    assert_eq!((r.width, r.height), (3, 2));
+}

@@ -12,7 +12,7 @@ import { InspectorPanel } from './inspector/InspectorPanel';
 import { PanelTabs, isPanelTab, type PanelTab } from './inspector/PanelTabs';
 import { SESSION_KEY_CATEGORY, displayShortcut, isMacPlatform, keyAllowed, ownsArrowKeys, sessionKeyAction, snapshotForExport, type SessionKeyAction } from './lib/shortcuts';
 import { errorMessage, isTauri, type Backend } from './lib/backend';
-import type { Annotation, MediaInfo, MediaTransform, EngineStats, ExportFormatId, FolderListing, ImageSummary, Rect, RecoverySession } from './lib/types';
+import type { Annotation, MediaInfo, MediaProbe, MediaTransform, EngineStats, ExportFormatId, FolderListing, ImageSummary, Rect, RecoverySession } from './lib/types';
 import { usePlatform, type PlatformHost } from './platform/usePlatform';
 import { useDialogs } from './session/Dialogs';
 import { baselineFrom, dirtyKeys, shouldKeepHistory, type Baseline } from './session/dirty';
@@ -37,6 +37,7 @@ import { loadJson, saveJson } from './ui/storage';
 import { Toasts, useToasts } from './ui/Toasts';
 import { resizeFrame, type Edge, type Frame } from './platform/windowFrame';
 import { MediaView } from './media/MediaView';
+import type { Size, View } from './viewer/viewport';
 import { applyMediaOp, IDENTITY, turnDelta, turnedSize, type MediaOp } from './media/transform';
 import { t, useLang } from './i18n';
 import { ContextBar } from './ui/ContextBar';
@@ -152,6 +153,18 @@ interface Parked {
   listing: FolderListing | null; index: number | null; strip: boolean; virtual: number | null; virtualBase: { id: number; paths: string[] } | null;
   replacedBy: number | null;
 }
+/** Animated GIF / APNG / WebP open in the annotation workspace; videos and AVIF stay in the media viewer. */
+const annotatable = (p: MediaProbe) => p.kind === 'animated' && ['gif', 'png', 'apng', 'webp'].includes(p.format);
+
+/** The animation itself, played by the page exactly where the canvas would draw the image (annotations go above). */
+function AnimatedUnderlay({ url, doc, view, vp }: { url: string; doc: ImageSummary; view: View; vp: Size }) {
+  const s = view.scale;
+  return (
+    <img className="anim-underlay" src={url} alt="" draggable={false} aria-hidden="true"
+      style={{ left: vp.width / 2 - view.cx * s, top: vp.height / 2 - view.cy * s, width: doc.width * s, height: doc.height * s }} />
+  );
+}
+
 const MEDIA_OPS = new Set<ImageCommand>(['rotateLeft', 'rotateRight', 'flipHorizontal', 'flipVertical']);
 const PARKED_MAX = 6;
 
@@ -293,6 +306,10 @@ export default function App({ backend }: { backend: Backend }) {
     resetMedia(); closedMedia.current = null;
     mediaRef.current = info; setMedia(info);
   }, [backend, parkCurrent, resetMedia]);
+  /** Animated GIF / APNG / WebP files open for annotation: path -> the file the page plays above the canvas. */
+  const animated = useRef(new Map<string, MediaInfo>());
+  /** Lets the page play `path` (allowed per file) and remembers it as an animation being annotated. */
+  const registerAnimated = useCallback(async (path: string) => { animated.current.set(path, await backend.openMedia(path)); }, [backend]);
   const sweepDerived = useCallback(() => {
     const live = liveDocIds();
     const now = Date.now();
@@ -440,7 +457,9 @@ export default function App({ backend }: { backend: Backend }) {
       const lstP = fetchListing(path).then((l) => ({ l }), (e: unknown) => ({ e }));
       // animated images and videos open in the media viewer
       const probe = await backend.probeMedia(path).catch(() => null);
-      if (probe) {
+      // animated GIF / APNG / WebP: annotated like any image, the animation playing under the annotations
+      if (probe && annotatable(probe)) await registerAnimated(path);
+      if (probe && !annotatable(probe)) {
         if (my !== token.current) return;
         await openMediaDoc(path);
       } else {
@@ -457,14 +476,16 @@ export default function App({ backend }: { backend: Backend }) {
         if (r.l.selectedIndex != null) preloadAround(r.l, r.l.selectedIndex);
       } else fail(r.e);
     } catch (e) { if (my === token.current) fail(e); } finally { if (my === token.current) setBusy(false); }
-  }, [backend, show, preloadAround, fail, editBusy, discardStale, fetchListing, openMediaDoc]);
+  }, [backend, show, preloadAround, fail, editBusy, discardStale, fetchListing, openMediaDoc, registerAnimated]);
 
   /** Resolves false when the image did not open (declined prompt or error); a superseded open counts as fine. */
   const openIndex = useCallback(async (i: number, remember = false): Promise<boolean> => {
     const l = listingRef.current; if (!l || i < 0 || i >= l.entries.length || editBusy()) return false;
     const my = ++token.current; const t0 = performance.now(); setBusy(true); setError(null); setIndex(i);
     try {
-      if (await backend.probeMedia(l.entries[i].path).catch(() => null)) {
+      const probe = await backend.probeMedia(l.entries[i].path).catch(() => null);
+      if (probe && annotatable(probe)) await registerAnimated(l.entries[i].path);
+      if (probe && !annotatable(probe)) {
         if (my !== token.current) return true;
         await openMediaDoc(l.entries[i].path); preloadAround(l, i);
         return true;
@@ -476,7 +497,7 @@ export default function App({ backend }: { backend: Backend }) {
       preloadAround(l, i);
       return true;
     } catch (e) { if (my === token.current) { fail(e); return false; } return true; } finally { if (my === token.current) setBusy(false); }
-  }, [backend, show, preloadAround, fail, editBusy, discardStale, openMediaDoc]);
+  }, [backend, show, preloadAround, fail, editBusy, discardStale, openMediaDoc, registerAnimated]);
 
   /** Show `l` as the listing and open its first image; a declined or failed open puts the previous listing back. */
   const openListing = useCallback(async (l: FolderListing, virtual: boolean, remember: boolean) => {
@@ -585,6 +606,12 @@ export default function App({ backend }: { backend: Backend }) {
   const prepareDragOut = useCallback((): Promise<DragFile | null> | null => {
     const m = mediaRef.current;
     if (m) return backend.prepareMediaDrag ? backend.prepareMediaDrag(m.path, mediaTxRef.current).catch((e) => { fail(e); return null; }) : null;
+    const ad = annot.current.displayDoc;
+    if (ad && animated.current.has(ad.path)) {
+      const snap = snapshotForExport(ad, annot.current);
+      if (!snap || !backend.prepareAnimatedDrag) return null;
+      return backend.prepareAnimatedDrag(ad.path, snap.annotations, snap.crop ?? null, ad.fileName).catch((e) => { fail(e); return null; });
+    }
     if (!backend.prepareDrag || coveredRef.current || busyRef.current || annot.current.isEditing) return null;
     const snap = snapshotForExport(annot.current.displayDoc, annot.current), d = docRef.current;
     if (!snap || !d) return null;
@@ -595,6 +622,41 @@ export default function App({ backend }: { backend: Backend }) {
     const f = await pending;
     if (f && backend.startDrag) await backend.startDrag(f).catch(fail);
   }, [backend, fail]);
+
+  // ---- annotating animations: turn / mirror the whole animation, save with the annotations on every frame
+  const isAnimatedDoc = () => { const d = annot.current.displayDoc; return !!d && animated.current.has(d.path); };
+  const turnAnimation = useCallback(async (op: MediaOp) => {
+    const d = annot.current.displayDoc; if (!d || busyRef.current) return;
+    setBusy(true); busyRef.current = true;
+    try {
+      const next = await backend.transformAnimation(d.path, applyMediaOp(IDENTITY, op));
+      await registerAnimated(next);
+      const summary = await backend.openImage(next);
+      onDocCreated(summary);
+      const { width: W, height: H } = d;
+      // where each point of the old picture lands, so the annotations follow the animation
+      const map = op === 'rotateRight' ? (p: { x: number; y: number }) => ({ x: H - p.y, y: p.x })
+        : op === 'rotateLeft' ? (p: { x: number; y: number }) => ({ x: p.y, y: W - p.x })
+        : op === 'flipHorizontal' ? (p: { x: number; y: number }) => ({ x: W - p.x, y: p.y })
+        : (p: { x: number; y: number }) => ({ x: p.x, y: H - p.y });
+      annot.current.applyImageEdit(summary, map);
+      push('info', t(op.startsWith('flip') ? 'Image flipped' : 'Image rotated'), undefined, { label: 'Undo', run: () => annot.current.undo() });
+    } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
+  }, [backend, registerAnimated, onDocCreated, push, fail]);
+  const saveAnimated = useCallback(async () => {
+    const d = annot.current.displayDoc, nav = docRef.current; if (!d || !nav) return;
+    const snap = snapshotForExport(d, annot.current); if (!snap) return;
+    const ext = d.path.split('.').pop()?.toLowerCase() || 'gif';
+    const stem = nav.fileName.replace(/\.[^.]+$/, '');
+    const out = await backend.pickMediaSavePath(`${stem}-annotated.${ext}`, ext).catch(() => null);
+    if (!out) return;
+    setBusy(true); busyRef.current = true;
+    try {
+      await backend.exportAnimated(d.path, snap.annotations, snap.crop ?? null, out);
+      markSaved(nav.path, annot.current.snapshot());
+      push('info', t('Saved'), out);
+    } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
+  }, [backend, markSaved, push, fail]);
 
   // ---- media: save a rotated / flipped copy (same format)
   const saveMediaCopy = useCallback(async () => {
@@ -1044,8 +1106,10 @@ export default function App({ backend }: { backend: Backend }) {
 
   const runImage = useCallback((id: ImageCommand) => {
     if (mediaRef.current) { if (MEDIA_OPS.has(id)) runMediaOp(id as MediaOp); return; }
+    const ad = annot.current.displayDoc;
+    if (ad && animated.current.has(ad.path)) { if (MEDIA_OPS.has(id) && !coveredRef.current) void turnAnimation(id as MediaOp); return; }
     if (!coveredRef.current) editsRef.current.run(id);
-  }, [runMediaOp]);
+  }, [runMediaOp, turnAnimation]);
 
   const runSessionAction = useCallback((a: SessionKeyAction) => {
     const p = platformRef.current;
@@ -1104,7 +1168,7 @@ export default function App({ backend }: { backend: Backend }) {
           e.preventDefault();
           if (sel && hasSel) a.arrange(e.code === 'BracketRight' ? (e.shiftKey ? 'front' : 'forward') : (e.shiftKey ? 'back' : 'backward'));
         }
-        else if (k === 'l' || k === 'r') { e.preventDefault(); if (mediaRef.current) runMediaOp(k === 'l' ? 'rotateLeft' : 'rotateRight'); else if (sel) editsRef.current.run(k === 'l' ? 'rotateLeft' : 'rotateRight'); }
+        else if (k === 'l' || k === 'r') { e.preventDefault(); if (mediaRef.current) runMediaOp(k === 'l' ? 'rotateLeft' : 'rotateRight'); else if (sel) runImage(k === 'l' ? 'rotateLeft' : 'rotateRight'); }
         else if (k === 'enter') { e.preventDefault(); toggleFullscreen(); }
         else if (k === '/') { e.preventDefault(); showShortcuts(); }
         return;
@@ -1135,7 +1199,8 @@ export default function App({ backend }: { backend: Backend }) {
   }, [doc, ann.annotations]);
 
   const hasDoc = !!displayDoc;
-  const imageItems: ImageCmdItem[] = IMAGE_COMMANDS.map((c) => ({ ...c, reason: media ? (MEDIA_OPS.has(c.id) ? null : t('Not available for animations and videos'))
+  const anim = displayDoc ? animated.current.get(displayDoc.path) : undefined;
+  const imageItems: ImageCmdItem[] = IMAGE_COMMANDS.map((c) => ({ ...c, reason: media || anim ? (MEDIA_OPS.has(c.id) ? (anim && busy ? t('Another edit is running') : null) : t('Not available for animations and videos'))
     : covered ? COVERED_REASON : hasDoc ? edits.disabledReason(c.id) : 'Open an image first' }));
   const pct = Math.round(zoom.scale * zoom.dpr * 100);
   const hasSelection = ann.selectedIds.length > 0;
@@ -1188,7 +1253,8 @@ export default function App({ backend }: { backend: Backend }) {
     imageCommands: imageItems, runImage,
     toggleStickers, toggleGrid, toggleInspector, compareWith: () => { void compareWith(); }, toggleFilmstrip: () => setStrip((s) => !s), toggleHud: () => setHud((h) => !h), toggleFullscreen, showShortcuts, setWheelMode,
     captureModes: platform.captureModes, captureShortcuts: platform.captureShortcuts,
-    save: () => { if (mediaRef.current) void saveMediaCopy(); else void saveFlow.save(); }, saveAs: () => { if (mediaRef.current) void saveMediaCopy(); else void saveFlow.saveAs(); },
+    save: () => { if (mediaRef.current) void saveMediaCopy(); else if (isAnimatedDoc()) void saveAnimated(); else void saveFlow.save(); },
+    saveAs: () => { if (mediaRef.current) void saveMediaCopy(); else if (isAnimatedDoc()) void saveAnimated(); else void saveFlow.saveAs(); },
     newWindow: () => platform.newWindow(), closeWindow: () => { void closeWindow(); },
     pasteImage: platform.paste, capture: platform.capture, openSettings: platform.openSettings, clearRecents: platform.clearRecents,
   };
@@ -1233,9 +1299,9 @@ export default function App({ backend }: { backend: Backend }) {
             onZoom={(scale, dpr, fit) => setZoom((z) => (z.scale === scale && z.dpr === dpr && z.fit === fit ? z : { scale, dpr, fit }))}
             onError={(m) => setError({ code: 'io', message: m })}
             onViewRotate={(q: 1 | 2 | 3) => edits.rotate(q)} onContextMenu={openContextMenu}
-            adjust={edits.preview.adjust} previewRotation={edits.preview.rotation}
+            adjust={edits.preview.adjust} previewRotation={edits.preview.rotation} hideImage={!!anim}
           >
-            {(view, vp, ctx) => (<><AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} />{edits.overlay(view, vp, ctx)}</>)}
+            {(view, vp, ctx) => (<>{anim && <AnimatedUnderlay url={anim.url} doc={ctx.doc} view={view} vp={vp} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
           {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : doc && !covered && <ContextBar annot={ann} />}
           {edits.progressView}
@@ -1282,7 +1348,7 @@ export default function App({ backend }: { backend: Backend }) {
 
       <StatusBar hasDoc={hasDoc || !!media} pct={pct} fileName={doc?.fileName ?? media?.fileName ?? null}
         dims={displayDoc ? `${displayDoc.width} × ${displayDoc.height}` : media && mediaSize ? turnedSize(mediaSize.w, mediaSize.h, mediaTx.rotate).join(' × ') : null}
-        formatLabel={media ? (media.path.split('.').pop() ?? media.format).toUpperCase() : undefined}
+        formatLabel={media ? (media.path.split('.').pop() ?? media.format).toUpperCase() : anim ? (anim.path.split('.').pop() ?? anim.format).toUpperCase() : undefined}
         crop={ann.crop} onClearCrop={ann.clearCrop} edited={ann.image != null} onShortcuts={showShortcuts}
         format={exportFormat} onZoom={setZoomChoice} onExport={host.saveAs}
         onDragPrepare={(media ? canDragMedia : canDragOut) ? prepareDragOut : undefined} onDragStart={startDragOut}

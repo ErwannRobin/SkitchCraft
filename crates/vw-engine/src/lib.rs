@@ -12,8 +12,11 @@ mod svg;
 pub use decode::{DecodeOptions, DecodeTimings, Raster, SourceInfo, decode_bytes, decode_file};
 pub use encode::{EncodedImage, ExportFormat, encode, export_format_for_path, thumbnail};
 pub use error::EngineError;
+/// Frame type used by [`rewrite_animation`].
+pub use image::RgbaImage;
 pub use media::{
-    MediaKind, MediaProbe, MediaTransform, find_ffmpeg, probe_media, save_media_transformed,
+    FrameFn, MediaKind, MediaProbe, MediaTransform, find_ffmpeg, probe_media, rewrite_animation,
+    save_media_transformed,
 };
 pub use pyramid::{LevelInfo, Pyramid, TILE_SIZE, TileRect};
 pub use store::{
