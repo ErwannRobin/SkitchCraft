@@ -757,6 +757,7 @@ export default function App({ backend }: { backend: Backend }) {
     return true;
   }, [resolveUnsaved, recovery, finishRestore]);
   const closeWindow = useCallback(async () => { if (await requestCloseWindow()) backend.closeWindow().catch(() => {}); }, [requestCloseWindow, backend]);
+  // the window's close button closes the window (the app); ⌘W / File › Close Image closes only the image
   const closeRef = useRef(requestCloseWindow); closeRef.current = requestCloseWindow;
   const quitRef = useRef<(n: number) => void>(() => {});
   quitRef.current = async (n: number) => {
@@ -1057,7 +1058,7 @@ export default function App({ backend }: { backend: Backend }) {
       case 'settings': p.openSettings(); break;
       case 'newWindow': p.newWindow(); break;
       case 'closeWindow': void closeWindow(); break;
-      case 'closeImage': if (docRef.current) void closeDoc(); else void closeWindow(); break;
+      case 'closeImage': if (docRef.current || mediaRef.current) void closeDoc(); break;
     }
   }, [pickFile, pickFolder, saveFlow, closeWindow, closeDoc]);
   const platformRef = useRef(platform); platformRef.current = platform;
@@ -1179,8 +1180,8 @@ export default function App({ backend }: { backend: Backend }) {
 
   const host: CommandHost = {
     covered: covered ? COVERED_REASON : null,
-    hasDoc, hasSelection, hasAnnotations: ann.annotations.length > 0, hasFolder: !!listing, canUndo: ann.canUndo, canRedo: ann.canRedo, wheelMode, recentFiles: recentPaths,
-    setTool: ann.setTool, openImage: pickFile, openFolder: pickFolder, copy: copyNow, closeImage: () => { if (docRef.current) void closeDoc(); else void closeWindow(); }, openPath,
+    hasDoc, hasMedia: !!media, hasSelection, hasAnnotations: ann.annotations.length > 0, hasFolder: !!listing, canUndo: ann.canUndo, canRedo: ann.canRedo, wheelMode, recentFiles: recentPaths,
+    setTool: ann.setTool, openImage: pickFile, openFolder: pickFolder, copy: copyNow, closeImage: () => { if (docRef.current || mediaRef.current) void closeDoc(); }, openPath,
     undo, redo, clearAnnotations: ann.clear,
     selectAll: ann.selectAll, duplicate: ann.duplicateSelected, deleteSelected: ann.deleteSelected, arrange: ann.arrange, rotateSelected: ann.rotateSelected, resetRotation: ann.resetRotation,
     fit: () => canvas.current?.fit(), actual: () => canvas.current?.actual(), zoomIn: () => canvas.current?.zoomStep(1), zoomOut: () => canvas.current?.zoomStep(-1),
