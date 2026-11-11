@@ -170,3 +170,16 @@ export interface ImageMetadata {
   dpi: [number, number] | null;
   entries: { group: string; tag: string; value: string }[];
 }
+
+/** Animated images (GIF, APNG, animated WebP / AVIF), videos and AVIF stills: shown by the media viewer. */
+export type MediaKind = 'animated' | 'video' | 'still';
+export interface MediaProbe {
+  kind: MediaKind;
+  /** "gif", "png", "webp", "avif", "mp4", "mov", "webm"... */
+  format: string;
+  /** How a rotated / flipped copy is saved, or null when this format cannot be saved here. */
+  save: 'frames' | 'matrix' | 'ffmpeg' | null;
+}
+export interface MediaInfo extends MediaProbe { path: string; fileName: string; fileSize: number; /** URL the web view plays. */ url: string }
+/** Clockwise rotation (0, 90, 180, 270) applied after an optional horizontal mirror. */
+export interface MediaTransform { rotate: number; flip: boolean }

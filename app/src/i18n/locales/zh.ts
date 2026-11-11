@@ -268,5 +268,15 @@ const strings: Record<string, string> = {
   "Round": "圆形",
   "Remove: rectangle (blend of the colours around)": "移除：矩形（周围颜色渐变填充）",
   "Remove: round (blend of the colours around)": "移除：圆形（周围颜色渐变填充）",
+  "Not available for animations and videos": "不适用于动图和视频",
+  "Saving a rotated copy of this format needs ffmpeg": "保存此格式的旋转副本需要 ffmpeg",
+  "Saved": "已保存",
+  "Copy is not available for animations and videos": "动图和视频无法拷贝",
+  "Video": "视频",
+  "Play": "播放",
+  "Pause": "暂停",
+  "Mute": "静音",
+  "Unmute": "取消静音",
+  "Seek": "进度",
 };
 export default strings;

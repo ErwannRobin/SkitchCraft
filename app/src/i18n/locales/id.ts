@@ -268,5 +268,15 @@ const strings: Record<string, string> = {
   "Round": "Bulat",
   "Remove: rectangle (blend of the colours around)": "Hilangkan: persegi (gradasi warna sekitar)",
   "Remove: round (blend of the colours around)": "Hilangkan: bulat (gradasi warna sekitar)",
+  "Not available for animations and videos": "Tidak tersedia untuk animasi dan video",
+  "Saving a rotated copy of this format needs ffmpeg": "Menyimpan salinan yang diputar dari format ini memerlukan ffmpeg",
+  "Saved": "Disimpan",
+  "Copy is not available for animations and videos": "Salin tidak tersedia untuk animasi dan video",
+  "Video": "Video",
+  "Play": "Putar",
+  "Pause": "Jeda",
+  "Mute": "Bisukan",
+  "Unmute": "Bunyikan",
+  "Seek": "Posisi",
 };
 export default strings;

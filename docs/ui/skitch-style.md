@@ -216,3 +216,12 @@ All run on-device (decision D11) and are undoable like annotations (D12). While 
 **Update (UI v7, window edge and drag tab):**
 - *macOS resizing:* native resizing is off (its edge sat in the transparent area under the tab, and tao cannot start a native resize on macOS). Zones along the visible border and corners (`WindowEdges` in App.tsx) resize the window through `set_window_frame`. When the window shrinks, the page is laid out at the new size before the window gets smaller, so the tab is never cut.
 - *Drag tab:* one SVG drawn after the original: a light body with smooth flared shoulders and no outline, a soft shade along the bottom, embossed grip lines on both sides, and a page with a folded corner and a pink format band.
+
+**Update (media viewer):**
+- *Formats:* animated GIF, APNG, animated WebP, AVIF (still or animated) and videos (MP4, M4V, MOV, WebM; MKV and others when the web view can play them) open in a media viewer instead of the tile canvas. `vw_engine::probe_media` decides; still GIF / PNG / WebP stay with the image engine. The web view plays the file through Tauri's asset protocol, allowed per opened file (`open_media`). Opening a video checks for media before the folder routing, so a file the folder listing does not show still opens as a file.
+- *Rotate / flip:* ⌘L / ⌘R, the advanced bar and the command palette turn and mirror the picture instantly (CSS). The transform is a horizontal mirror, then a clockwise turn (`media/transform.ts`). ⌘Z steps back through rotations, then to the image the media replaced. Annotation tools are off.
+- *Save (⌘S / ⇧⌘S) and drag-out* write a rotated / flipped copy in the same format:
+  - GIF, APNG and animated WebP are re-encoded frame by frame.
+  - MP4 / MOV / M4V / 3GP are rewritten losslessly: only the video track's display matrix (tkhd) changes.
+  - WebM, MKV and AVIF go through `ffmpeg` when it is installed; without it, saving them is refused with a clear message.
+- *Not yet:* annotating animations or videos, copying them to the clipboard, and showing videos in the folder grid or filmstrip.

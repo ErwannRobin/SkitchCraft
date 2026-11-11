@@ -268,5 +268,15 @@ const strings: Record<string, string> = {
   "Round": "Rotondo",
   "Remove: rectangle (blend of the colours around)": "Rimuovi: rettangolo (sfumatura dei colori intorno)",
   "Remove: round (blend of the colours around)": "Rimuovi: rotondo (sfumatura dei colori intorno)",
+  "Not available for animations and videos": "Non disponibile per animazioni e video",
+  "Saving a rotated copy of this format needs ffmpeg": "Per salvare una copia ruotata di questo formato serve ffmpeg",
+  "Saved": "Salvato",
+  "Copy is not available for animations and videos": "La copia non è disponibile per animazioni e video",
+  "Video": "Video",
+  "Play": "Riproduci",
+  "Pause": "Pausa",
+  "Mute": "Disattiva audio",
+  "Unmute": "Attiva audio",
+  "Seek": "Posizione",
 };
 export default strings;

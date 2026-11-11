@@ -268,5 +268,15 @@ const strings: Record<string, string> = {
   "Round": "원형",
   "Remove: rectangle (blend of the colours around)": "지우기: 사각형(주변 색상으로 그라데이션)",
   "Remove: round (blend of the colours around)": "지우기: 원형(주변 색상으로 그라데이션)",
+  "Not available for animations and videos": "애니메이션과 비디오에서는 사용할 수 없음",
+  "Saving a rotated copy of this format needs ffmpeg": "이 포맷의 회전된 사본을 저장하려면 ffmpeg가 필요합니다",
+  "Saved": "저장됨",
+  "Copy is not available for animations and videos": "애니메이션과 비디오는 복사할 수 없습니다",
+  "Video": "비디오",
+  "Play": "재생",
+  "Pause": "일시 정지",
+  "Mute": "음소거",
+  "Unmute": "음소거 해제",
+  "Seek": "재생 위치",
 };
 export default strings;

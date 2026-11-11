@@ -3,6 +3,7 @@ import type {
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
   ExportOptions, ExportFormatId, CaptureCapabilities, CaptureMode, CapturePermission, CaptureShortcuts, ShortcutState,
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
+  MediaInfo, MediaProbe, MediaTransform,
 } from './types';
 import { mockEditDims, type EditFailure } from '../edit/editDims';
 import { pendingNativeEmoji, resetNativeEmoji } from './nativeEmoji';
@@ -32,6 +33,15 @@ export interface Backend {
   pickFolder(): Promise<string | null>;
   /** Native save dialog; `format` puts that format's filter first. */
   pickSavePath(defaultName: string, format?: ExportFormatId): Promise<string | null>;
+  /** Save dialog for a copy of a media file, filtered on its own extension. */
+  pickMediaSavePath(defaultName: string, ext: string): Promise<string | null>;
+  /** Animated image / video / AVIF: opens in the media viewer (null: the image engine opens it). */
+  probeMedia(path: string): Promise<MediaProbe | null>;
+  openMedia(path: string): Promise<MediaInfo>;
+  /** Writes a rotated / flipped copy (same format). */
+  saveMedia(path: string, outPath: string, transform: MediaTransform): Promise<void>;
+  /** Drag out of a media file (the file itself, or a transformed copy). */
+  prepareMediaDrag?(path: string, transform: MediaTransform): Promise<DragFile>;
   /** Native open dialog with multiple selection; [] when cancelled. */
   pickFiles(): Promise<string[]>;
   /** Existing files/folders passed on the command line at launch. Returned once; later calls get []. */
@@ -121,7 +131,9 @@ export interface Backend {
   setWindowTitle(title: string): Promise<void>;
 }
 
-const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'tif', 'tiff', 'svg', 'svgz', 'ora'];
+const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'apng', 'webp', 'gif', 'avif', 'bmp', 'tif', 'tiff', 'svg', 'svgz', 'ora', 'mp4', 'm4v', 'mov', 'webm', 'mkv'];
+/** Extensions the media viewer may open (animated images, videos, AVIF): checked with probeMedia before the engine. */
+export const MEDIA_EXTENSIONS = new Set(['gif', 'png', 'apng', 'webp', 'avif', 'avifs', 'mp4', 'm4v', 'mov', 'webm', 'mkv', 'ogv', 'avi', '3gp']);
 const SAVE_FILTERS: Record<ExportFormatId, { name: string; extensions: string[] }> = {
   png: { name: 'PNG', extensions: ['png'] },
   jpeg: { name: 'JPEG', extensions: ['jpg', 'jpeg'] },
@@ -231,6 +243,21 @@ class TauriBackend implements Backend {
   async pickSavePath(defaultName: string, format?: ExportFormatId) {
     return this.dialog!.save({ defaultPath: defaultName, filters: saveFilters(format) });
   }
+  async pickMediaSavePath(defaultName: string, ext: string) {
+    return this.dialog!.save({ defaultPath: defaultName, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
+  }
+  async probeMedia(path: string) {
+    const ext = path.split('.').pop()?.toLowerCase() ?? '';
+    if (!MEDIA_EXTENSIONS.has(ext)) return null;
+    return this.inv!<MediaProbe | null>('probe_media', { path });
+  }
+  async openMedia(path: string): Promise<MediaInfo> {
+    const info = await this.inv!<Omit<MediaInfo, 'url'>>('open_media', { path });
+    const { convertFileSrc } = await import('@tauri-apps/api/core');
+    return { ...info, url: convertFileSrc(path) };
+  }
+  async saveMedia(path: string, outPath: string, transform: MediaTransform) { await this.inv!('save_media', { path, outPath, transform }); }
+  prepareMediaDrag(path: string, transform: MediaTransform) { return this.inv!<DragFile>('prepare_media_drag', { path, transform }); }
 
   // ---- P0 completion
   /** Events emitted to this window only (`emit_to(label)` in Rust). */
@@ -421,6 +448,24 @@ class MockBackend implements Backend {
   async pickFiles() { return ['/mock/photos/IMG_0001.jpg', '/mock/photos/IMG_0002.jpg', '/mock/photos/IMG_0003.jpg']; }
   async pickFolder() { return '/mock/photos'; }
   async pickSavePath(n: string) { return `/mock/${n}`; }
+  async pickMediaSavePath(n: string) { return `/mock/${n}`; }
+  async probeMedia(path: string): Promise<MediaProbe | null> {
+    const ext = path.split('.').pop()?.toLowerCase() ?? '';
+    if (['mp4', 'm4v', 'mov', 'webm'].includes(ext)) return { kind: 'video', format: ext, save: ext === 'webm' ? null : 'matrix' };
+    if (['gif', 'apng', 'avif'].includes(ext)) return { kind: 'animated', format: ext, save: ext === 'avif' ? null : 'frames' };
+    return null;
+  }
+  async openMedia(path: string): Promise<MediaInfo> {
+    const p = await this.probeMedia(path);
+    if (!p) throw { code: 'unsupported', message: 'not an animation or a video' };
+    // a small animated picture stands in for the file (the browser mock cannot read local files)
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270" viewBox="0 0 480 270"><rect width="480" height="270" fill="#1e293b"/>`
+      + `<rect x="20" y="20" width="120" height="80" rx="10" fill="#f0326e"><animate attributeName="x" values="20;340;20" dur="3s" repeatCount="indefinite"/></rect>`
+      + `<circle cx="240" cy="180" r="40" fill="#34c759"><animate attributeName="r" values="20;60;20" dur="2s" repeatCount="indefinite"/></circle>`
+      + `<text x="20" y="250" fill="#fff" font-family="sans-serif" font-size="22">${p.kind} · ${p.format}</text></svg>`;
+    return { ...p, path, fileName: path.split('/').pop() ?? 'media', fileSize: 1_234_567, url: `data:image/svg+xml,${encodeURIComponent(svg)}` };
+  }
+  async saveMedia() { await sleep(50); }
   private selftest = new URLSearchParams(window.location.search).get('selftest') === '1';
   /** The `?open=<path>` params of a window opened by `newWindow(paths)`, else the selftest file. Idempotent here (React StrictMode runs effects twice); the app returns them once. */
   async takeInitialPaths(): Promise<string[]> {

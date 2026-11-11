@@ -12,7 +12,7 @@ import { InspectorPanel } from './inspector/InspectorPanel';
 import { PanelTabs, isPanelTab, type PanelTab } from './inspector/PanelTabs';
 import { SESSION_KEY_CATEGORY, displayShortcut, isMacPlatform, keyAllowed, ownsArrowKeys, sessionKeyAction, snapshotForExport, type SessionKeyAction } from './lib/shortcuts';
 import { errorMessage, isTauri, type Backend } from './lib/backend';
-import type { Annotation, EngineStats, ExportFormatId, FolderListing, ImageSummary, Rect, RecoverySession } from './lib/types';
+import type { Annotation, MediaInfo, MediaTransform, EngineStats, ExportFormatId, FolderListing, ImageSummary, Rect, RecoverySession } from './lib/types';
 import { usePlatform, type PlatformHost } from './platform/usePlatform';
 import { useDialogs } from './session/Dialogs';
 import { baselineFrom, dirtyKeys, shouldKeepHistory, type Baseline } from './session/dirty';
@@ -36,6 +36,8 @@ import { StickerPanel } from './ui/StickerPanel';
 import { loadJson, saveJson } from './ui/storage';
 import { Toasts, useToasts } from './ui/Toasts';
 import { resizeFrame, type Edge, type Frame } from './platform/windowFrame';
+import { MediaView } from './media/MediaView';
+import { applyMediaOp, IDENTITY, turnDelta, turnedSize, type MediaOp } from './media/transform';
 import { t, useLang } from './i18n';
 import { ContextBar } from './ui/ContextBar';
 import { TopBar } from './ui/TopBar';
@@ -150,11 +152,29 @@ interface Parked {
   listing: FolderListing | null; index: number | null; strip: boolean; virtual: number | null; virtualBase: { id: number; paths: string[] } | null;
   replacedBy: number | null;
 }
+const MEDIA_OPS = new Set<ImageCommand>(['rotateLeft', 'rotateRight', 'flipHorizontal', 'flipVertical']);
 const PARKED_MAX = 6;
 
 export default function App({ backend }: { backend: Backend }) {
   useLang(); // re-render everything in the new language
   const [doc, setDoc] = useState<ImageSummary | null>(null);
+  // the media viewer: an animated image or a video, with its rotate / flip and their undo history
+  const [media, setMedia] = useState<MediaInfo | null>(null);
+  const mediaRef = useRef(media); mediaRef.current = media;
+  const [mediaTx, setMediaTx] = useState<MediaTransform>(IDENTITY);
+  const mediaTxRef = useRef(mediaTx); mediaTxRef.current = mediaTx;
+  const [mediaAngle, setMediaAngle] = useState(0);
+  const [mediaSize, setMediaSize] = useState<{ w: number; h: number } | null>(null);
+  const mediaHist = useRef<MediaTransform[]>([]);
+  const resetMedia = useCallback(() => { setMedia(null); mediaRef.current = null; setMediaTx(IDENTITY); setMediaAngle(0); setMediaSize(null); mediaHist.current = []; }, []);
+  const setTx = useCallback((next: MediaTransform) => {
+    const cur = mediaTxRef.current;
+    mediaTxRef.current = next; setMediaTx(next); setMediaAngle((a) => a + turnDelta(cur.rotate, next.rotate));
+  }, []);
+  const runMediaOp = useCallback((op: MediaOp) => { mediaHist.current.push(mediaTxRef.current); setTx(applyMediaOp(mediaTxRef.current, op)); }, [setTx]);
+  const onMediaSize = useCallback((w: number, h: number) => setMediaSize({ w, h }), []);
+  /** The media closed last (⌘Z reopens it). */
+  const closedMedia = useRef<string | null>(null);
   const [listing, setListing] = useState<FolderListing | null>(null);
   const [index, setIndex] = useState<number | null>(null);
   const [exportFormat, setExportFormat] = useState<ExportFormatId>('png');
@@ -263,6 +283,16 @@ export default function App({ backend }: { backend: Backend }) {
     });
     while (parked.current.length > PARKED_MAX) { const old = parked.current.shift()!; releaseParked(old); }
   }, [releaseParked]);
+  /** Shows `path` in the media viewer; an open image is parked (⌘Z brings it back). The folder listing stays. */
+  const openMediaDoc = useCallback(async (path: string) => {
+    const info = await backend.openMedia(path);
+    if (docRef.current) {
+      parkCurrent(null);
+      annot.current.restore(null); docRef.current = null; setDoc(null);
+    }
+    resetMedia(); closedMedia.current = null;
+    mediaRef.current = info; setMedia(info);
+  }, [backend, parkCurrent, resetMedia]);
   const sweepDerived = useCallback(() => {
     const live = liveDocIds();
     const now = Date.now();
@@ -283,11 +313,19 @@ export default function App({ backend }: { backend: Backend }) {
   }, [push]);
   const reopenRef = useRef<() => boolean>(() => false);
   const undo = useCallback(() => {
+    if (mediaRef.current) {
+      // rotate / flip first, then back to the image the media replaced
+      const prev = mediaHist.current.pop();
+      if (prev) setTx(prev); else reopenRef.current();
+      return;
+    }
+    if (!docRef.current && closedMedia.current) { const p = closedMedia.current; closedMedia.current = null; void openMediaRef.current(p); return; }
     if (coveredRef.current || editBusy()) return;
     // once the image's own history is used up, ⌘Z goes back to the image closed or replaced before it
     if (!annot.current.canUndo && reopenRef.current()) return;
     annot.current.undo();
-  }, [editBusy]);
+  }, [editBusy, setTx]);
+  const openMediaRef = useRef<(p: string) => Promise<void>>(async () => {});
   const redo = useCallback(() => { if (!coveredRef.current && !editBusy()) annot.current.redo(); }, [editBusy]);
 
   const preloadAround = useCallback((l: FolderListing, i: number) => {
@@ -382,6 +420,7 @@ export default function App({ backend }: { backend: Backend }) {
       }
     }
     if (origin) { origins.current.set(summary.path, origin); baselines.current.set(summary.path, 'unsaved'); }
+    if (mediaRef.current) resetMedia();
     setDoc(summary); setOpenMs(performance.now() - t0);
     annot.current.restore(store.current.get(summary.path) ?? null);
     store.current.delete(summary.path); // the annotator owns it now; a stale copy would keep derived docs alive
@@ -391,7 +430,7 @@ export default function App({ backend }: { backend: Backend }) {
     }
     setRev((r) => r + 1);
     return true;
-  }, [backend, isReferenced, dirtyNow, dropItem, parkCurrent]);
+  }, [backend, isReferenced, dirtyNow, dropItem, parkCurrent, resetMedia]);
 
   /** Open a file (and list its folder in parallel). */
   const openFile = useCallback(async (path: string) => {
@@ -399,10 +438,17 @@ export default function App({ backend }: { backend: Backend }) {
     const my = ++token.current; const t0 = performance.now(); setBusy(true); setError(null);
     try {
       const lstP = fetchListing(path).then((l) => ({ l }), (e: unknown) => ({ e }));
-      const summary = await backend.openImage(path);
-      if (my !== token.current) { discardStale(summary); return; }
-      if (!(await show(summary, t0))) { setBusy(false); return; }
-      later.current.addRecent(summary);
+      // animated images and videos open in the media viewer
+      const probe = await backend.probeMedia(path).catch(() => null);
+      if (probe) {
+        if (my !== token.current) return;
+        await openMediaDoc(path);
+      } else {
+        const summary = await backend.openImage(path);
+        if (my !== token.current) { discardStale(summary); return; }
+        if (!(await show(summary, t0))) { setBusy(false); return; }
+        later.current.addRecent(summary);
+      }
       const r = await lstP;
       if (my !== token.current) return;
       if ('l' in r) {
@@ -411,13 +457,18 @@ export default function App({ backend }: { backend: Backend }) {
         if (r.l.selectedIndex != null) preloadAround(r.l, r.l.selectedIndex);
       } else fail(r.e);
     } catch (e) { if (my === token.current) fail(e); } finally { if (my === token.current) setBusy(false); }
-  }, [backend, show, preloadAround, fail, editBusy, discardStale, fetchListing]);
+  }, [backend, show, preloadAround, fail, editBusy, discardStale, fetchListing, openMediaDoc]);
 
   /** Resolves false when the image did not open (declined prompt or error); a superseded open counts as fine. */
   const openIndex = useCallback(async (i: number, remember = false): Promise<boolean> => {
     const l = listingRef.current; if (!l || i < 0 || i >= l.entries.length || editBusy()) return false;
     const my = ++token.current; const t0 = performance.now(); setBusy(true); setError(null); setIndex(i);
     try {
+      if (await backend.probeMedia(l.entries[i].path).catch(() => null)) {
+        if (my !== token.current) return true;
+        await openMediaDoc(l.entries[i].path); preloadAround(l, i);
+        return true;
+      }
       const summary = await backend.openImage(l.entries[i].path);
       if (my !== token.current) { discardStale(summary); return true; }
       if (!(await show(summary, t0))) { setIndex(indexByPath(l.entries, docRef.current?.path ?? null)); return false; }
@@ -425,7 +476,7 @@ export default function App({ backend }: { backend: Backend }) {
       preloadAround(l, i);
       return true;
     } catch (e) { if (my === token.current) { fail(e); return false; } return true; } finally { if (my === token.current) setBusy(false); }
-  }, [backend, show, preloadAround, fail, editBusy, discardStale]);
+  }, [backend, show, preloadAround, fail, editBusy, discardStale, openMediaDoc]);
 
   /** Show `l` as the listing and open its first image; a declined or failed open puts the previous listing back. */
   const openListing = useCallback(async (l: FolderListing, virtual: boolean, remember: boolean) => {
@@ -442,12 +493,14 @@ export default function App({ backend }: { backend: Backend }) {
   const openPath = useCallback(async (path: string) => {
     if (editBusy()) return;
     try {
+      // a video (or another file the folder listing does not show) is still a file, not its folder
+      if (await backend.probeMedia(path).catch(() => null)) return openFile(path);
       const l = await fetchListing(path);
       if (l.selectedIndex != null) return openFile(path);
       if (l.entries.length) await openListing(l, false, false);
       else setError({ code: 'invalid', message: 'No supported images in that folder.' });
     } catch (e) { fail(e); }
-  }, [fetchListing, openFile, openListing, fail, editBusy]);
+  }, [backend, fetchListing, openFile, openListing, fail, editBusy]);
 
   /** Several files: the filmstrip shows exactly those files, the first one opens. */
   const openMany = useCallback(async (paths: string[]) => {
@@ -515,6 +568,7 @@ export default function App({ backend }: { backend: Backend }) {
   };
 
   const copyNow = useCallback(async () => {
+    if (mediaRef.current) { push('info', t('Copy is not available for animations and videos')); return; }
     if (coveredRef.current || busyRef.current || annot.current.isEditing) return;
     const snap = snapshotForExport(annot.current.displayDoc, annot.current);
     if (!snap) return;
@@ -527,7 +581,10 @@ export default function App({ backend }: { backend: Backend }) {
 
   // ---- drag out (the status-bar tab): the flattened image as a file other apps accept
   const canDragOut = !!backend.prepareDrag && !!backend.startDrag;
+  const canDragMedia = !!backend.prepareMediaDrag && !!backend.startDrag;
   const prepareDragOut = useCallback((): Promise<DragFile | null> | null => {
+    const m = mediaRef.current;
+    if (m) return backend.prepareMediaDrag ? backend.prepareMediaDrag(m.path, mediaTxRef.current).catch((e) => { fail(e); return null; }) : null;
     if (!backend.prepareDrag || coveredRef.current || busyRef.current || annot.current.isEditing) return null;
     const snap = snapshotForExport(annot.current.displayDoc, annot.current), d = docRef.current;
     if (!snap || !d) return null;
@@ -538,6 +595,19 @@ export default function App({ backend }: { backend: Backend }) {
     const f = await pending;
     if (f && backend.startDrag) await backend.startDrag(f).catch(fail);
   }, [backend, fail]);
+
+  // ---- media: save a rotated / flipped copy (same format)
+  const saveMediaCopy = useCallback(async () => {
+    const m = mediaRef.current; if (!m) return;
+    const tx = mediaTxRef.current;
+    if (!m.save && (tx.rotate || tx.flip)) { push('error', t('Saving a rotated copy of this format needs ffmpeg')); return; }
+    const ext = m.path.split('.').pop()?.toLowerCase() || m.format;
+    const stem = m.fileName.replace(/\.[^.]+$/, '');
+    const out = await backend.pickMediaSavePath(`${stem}${tx.rotate || tx.flip ? '-rotated' : ''}.${ext}`, ext).catch(() => null);
+    if (!out) return;
+    setBusy(true); busyRef.current = true;
+    try { await backend.saveMedia(m.path, out, tx); push('info', t('Saved'), out); } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
+  }, [backend, push, fail]);
 
   // ---- recovery: autosave and restore
   const buildItems = useCallback(() => {
@@ -642,6 +712,7 @@ export default function App({ backend }: { backend: Backend }) {
     const c = parked.current[parked.current.length - 1], cur = docRef.current;
     if (!c || (cur ? c.replacedBy !== cur.docId : c.replacedBy !== null)) return false;
     parked.current.pop();
+    if (mediaRef.current) resetMedia();
     if (cur) {
       // the screenshot / pasted image goes away (it had nothing left to undo)
       if (origins.current.has(cur.path)) dropItem(cur.path);
@@ -662,6 +733,12 @@ export default function App({ backend }: { backend: Backend }) {
   };
   /** Close image (✕, file.close): no question; ⌘Z (or the toast's Undo) reopens it. */
   const closeDoc = useCallback(async () => {
+    const m = mediaRef.current;
+    if (m && !docRef.current) {
+      closedMedia.current = m.path; resetMedia(); forgetLastImage();
+      push('info', t('Closed “{name}”', { name: m.fileName }), t('Press {keys} to bring it back.', { keys: mac ? '⌘Z' : 'Ctrl+Z' }), { label: 'Undo', run: () => { closedMedia.current = null; void openMediaDoc(m.path); } });
+      return;
+    }
     const d = docRef.current;
     if (!d) return;
     await recovery.discardOwn();
@@ -670,7 +747,8 @@ export default function App({ backend }: { backend: Backend }) {
     push('info', t('Closed “{name}”', { name: d.fileName }), t('Press {keys} to bring it back.', { keys: mac ? '⌘Z' : 'Ctrl+Z' }), { label: 'Undo', run: () => { reopenRef.current(); } });
     // back to the start screen: no tool armed, nothing selected
     annot.current.setTool('arrow');
-  }, [recovery, doCloseDoc, push, mac]);
+  }, [recovery, doCloseDoc, push, mac, resetMedia, openMediaDoc]);
+  openMediaRef.current = openMediaDoc;
   /** true = the window may close. */
   const requestCloseWindow = useCallback(async (): Promise<boolean> => {
     if (!(await resolveUnsaved())) return false;
@@ -930,6 +1008,7 @@ export default function App({ backend }: { backend: Backend }) {
   }, [backend, openPaths, fail, reportOpenFailure, recoveryList]);
 
   // remember the open image (a file, not edited) so it comes back after a restart
+  useEffect(() => { if (media) rememberLastImage({ path: media.path, annotations: [], crop: null }); }, [media]);
   useEffect(() => {
     if (!doc || origins.current.has(doc.path) || doc.derived) return;
     rememberLastImage({ path: doc.path, annotations: ann.image ? [] : ann.annotations, crop: ann.image ? null : ann.crop });
@@ -962,7 +1041,10 @@ export default function App({ backend }: { backend: Backend }) {
   useEffect(() => { sweepDerived(); }, [sweepDerived, doc, ann.image, ann.annotations, ann.canUndo, ann.canRedo]);
   useEffect(() => { const t = setInterval(sweepDerived, 10_000); return () => clearInterval(t); }, [sweepDerived]);
 
-  const runImage = useCallback((id: ImageCommand) => { if (!coveredRef.current) editsRef.current.run(id); }, []);
+  const runImage = useCallback((id: ImageCommand) => {
+    if (mediaRef.current) { if (MEDIA_OPS.has(id)) runMediaOp(id as MediaOp); return; }
+    if (!coveredRef.current) editsRef.current.run(id);
+  }, [runMediaOp]);
 
   const runSessionAction = useCallback((a: SessionKeyAction) => {
     const p = platformRef.current;
@@ -1021,7 +1103,7 @@ export default function App({ backend }: { backend: Backend }) {
           e.preventDefault();
           if (sel && hasSel) a.arrange(e.code === 'BracketRight' ? (e.shiftKey ? 'front' : 'forward') : (e.shiftKey ? 'back' : 'backward'));
         }
-        else if (k === 'l' || k === 'r') { e.preventDefault(); if (sel) editsRef.current.run(k === 'l' ? 'rotateLeft' : 'rotateRight'); }
+        else if (k === 'l' || k === 'r') { e.preventDefault(); if (mediaRef.current) runMediaOp(k === 'l' ? 'rotateLeft' : 'rotateRight'); else if (sel) editsRef.current.run(k === 'l' ? 'rotateLeft' : 'rotateRight'); }
         else if (k === 'enter') { e.preventDefault(); toggleFullscreen(); }
         else if (k === '/') { e.preventDefault(); showShortcuts(); }
         return;
@@ -1052,7 +1134,8 @@ export default function App({ backend }: { backend: Backend }) {
   }, [doc, ann.annotations]);
 
   const hasDoc = !!displayDoc;
-  const imageItems: ImageCmdItem[] = IMAGE_COMMANDS.map((c) => ({ ...c, reason: covered ? COVERED_REASON : hasDoc ? edits.disabledReason(c.id) : 'Open an image first' }));
+  const imageItems: ImageCmdItem[] = IMAGE_COMMANDS.map((c) => ({ ...c, reason: media ? (MEDIA_OPS.has(c.id) ? null : t('Not available for animations and videos'))
+    : covered ? COVERED_REASON : hasDoc ? edits.disabledReason(c.id) : 'Open an image first' }));
   const pct = Math.round(zoom.scale * zoom.dpr * 100);
   const hasSelection = ann.selectedIds.length > 0;
 
@@ -1104,7 +1187,7 @@ export default function App({ backend }: { backend: Backend }) {
     imageCommands: imageItems, runImage,
     toggleStickers, toggleGrid, toggleInspector, compareWith: () => { void compareWith(); }, toggleFilmstrip: () => setStrip((s) => !s), toggleHud: () => setHud((h) => !h), toggleFullscreen, showShortcuts, setWheelMode,
     captureModes: platform.captureModes, captureShortcuts: platform.captureShortcuts,
-    save: () => { void saveFlow.save(); }, saveAs: () => { void saveFlow.saveAs(); },
+    save: () => { if (mediaRef.current) void saveMediaCopy(); else void saveFlow.save(); }, saveAs: () => { if (mediaRef.current) void saveMediaCopy(); else void saveFlow.saveAs(); },
     newWindow: () => platform.newWindow(), closeWindow: () => { void closeWindow(); },
     pasteImage: platform.paste, capture: platform.capture, openSettings: platform.openSettings, clearRecents: platform.clearRecents,
   };
@@ -1117,7 +1200,7 @@ export default function App({ backend }: { backend: Backend }) {
 
   return (
     <div className={`app${hud ? ' show-hud' : ''}`}>
-      <TopBar docName={doc?.fileName ?? null} docPath={doc?.path ?? null} mock={backend.isMock} busy={busy || edits.busy} canClear={ann.annotations.length > 0}
+      <TopBar docName={doc?.fileName ?? media?.fileName ?? null} docPath={doc?.path ?? media?.path ?? null} mock={backend.isMock} busy={busy || edits.busy} canClear={ann.annotations.length > 0}
         trafficInset={trafficInset} mac={mac} imageCommands={imageItems} onImageCommand={runImage}
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
         onOpenImage={pickFile} onOpenFolder={pickFolder} onCopy={copyNow} onExport={host.saveAs} onClear={ann.clear} onClose={host.closeImage} covered={covered}
@@ -1140,7 +1223,7 @@ export default function App({ backend }: { backend: Backend }) {
 
       <div className="workspace">
         {/* annotation tools do nothing over the grid or a comparison: keep the layout, disable the palette */}
-        <div className={`palette-slot${gridMode || compareState ? ' palette-off' : ''}`} inert={gridMode || !!compareState}>
+        <div className={`palette-slot${gridMode || compareState || media ? ' palette-off' : ''}`} inert={gridMode || !!compareState || !!media}>
           <ToolPalette annot={ann} />
         </div>
         <main className="stage">
@@ -1155,7 +1238,8 @@ export default function App({ backend }: { backend: Backend }) {
           </ImageCanvas>
           {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : doc && !covered && <ContextBar annot={ann} />}
           {edits.progressView}
-          {!doc && <EmptyState mac={mac} recent={recentPaths} onOpenImage={pickFile} onOpenPath={openPath} onPalette={showPalette}
+          {media && <MediaView media={media} tx={mediaTx} angle={mediaAngle} onSize={onMediaSize} />}
+          {!doc && !media && <EmptyState mac={mac} recent={recentPaths} onOpenImage={pickFile} onOpenPath={openPath} onPalette={showPalette}
             captureModes={platform.captureModes} onCapture={platform.capture} onPaste={platform.paste} />}
           {gridMode && listing && (
             <div className="stage-overlay">
@@ -1195,10 +1279,12 @@ export default function App({ backend }: { backend: Backend }) {
 
       {strip && listing && <Filmstrip listing={listing} current={index} backend={thumbBackend} onGrid={toggleGrid} gridShortcut={displayShortcut('⌘G', mac)} onSelect={(i) => { void openIndex(i); }} annotated={annotated} onContextMenu={openStripMenu} />}
 
-      <StatusBar hasDoc={hasDoc} pct={pct} fileName={doc?.fileName ?? null} dims={displayDoc ? `${displayDoc.width} × ${displayDoc.height}` : null}
+      <StatusBar hasDoc={hasDoc || !!media} pct={pct} fileName={doc?.fileName ?? media?.fileName ?? null}
+        dims={displayDoc ? `${displayDoc.width} × ${displayDoc.height}` : media && mediaSize ? turnedSize(mediaSize.w, mediaSize.h, mediaTx.rotate).join(' × ') : null}
+        formatLabel={media ? (media.path.split('.').pop() ?? media.format).toUpperCase() : undefined}
         crop={ann.crop} onClearCrop={ann.clearCrop} edited={ann.image != null} onShortcuts={showShortcuts}
         format={exportFormat} onZoom={setZoomChoice} onExport={host.saveAs}
-        onDragPrepare={canDragOut ? prepareDragOut : undefined} onDragStart={startDragOut}
+        onDragPrepare={(media ? canDragMedia : canDragOut) ? prepareDragOut : undefined} onDragStart={startDragOut}
         hasFolder={!!listing} filmstrip={strip} onFilmstrip={() => setStrip((s) => !s)} hud={hud} onHud={() => setHud((h) => !h)} />
 
       {overhang && <WindowEdges />}

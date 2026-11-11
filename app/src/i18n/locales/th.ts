@@ -268,5 +268,15 @@ const strings: Record<string, string> = {
   "Round": "วงกลม",
   "Remove: rectangle (blend of the colours around)": "ลบออก: สี่เหลี่ยม (ไล่สีจากรอบข้าง)",
   "Remove: round (blend of the colours around)": "ลบออก: วงกลม (ไล่สีจากรอบข้าง)",
+  "Not available for animations and videos": "ใช้กับภาพเคลื่อนไหวและวิดีโอไม่ได้",
+  "Saving a rotated copy of this format needs ffmpeg": "ต้องมี ffmpeg เพื่อบันทึกสำเนาที่หมุนของรูปแบบนี้",
+  "Saved": "บันทึกแล้ว",
+  "Copy is not available for animations and videos": "คัดลอกภาพเคลื่อนไหวและวิดีโอไม่ได้",
+  "Video": "วิดีโอ",
+  "Play": "เล่น",
+  "Pause": "หยุดชั่วคราว",
+  "Mute": "ปิดเสียง",
+  "Unmute": "เปิดเสียง",
+  "Seek": "ตำแหน่ง",
 };
 export default strings;

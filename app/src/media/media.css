@@ -1,0 +1,11 @@
+/* Media viewer: animated images and videos on the canvas backdrop. */
+.media-view { position: absolute; inset: 0; z-index: 6; background: var(--canvas); overflow: hidden; }
+.media-stage { position: absolute; left: 0; right: 0; top: 0; display: grid; place-items: center; }
+.media-el { display: block; box-shadow: 0 4px 18px rgba(0,0,0,.35); transition: transform 220ms var(--ease); background: #000; }
+img.media-el { background: transparent; }
+.media-controls { position: absolute; left: 50%; bottom: 8px; translate: -50% 0; display: flex; align-items: center; gap: 8px; width: min(560px, calc(100% - 32px)); height: 34px; padding: 0 10px;
+  border-radius: 10px; background: var(--pop); border: 1px solid var(--pop-border); box-shadow: var(--shadow); color: var(--text); }
+.mc-btn { width: 28px; height: 26px; border-radius: 6px; color: var(--chrome-text); }
+.mc-time { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 34px; text-align: center; }
+.mc-seek { flex: 1; accent-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .media-el { transition: none; } }

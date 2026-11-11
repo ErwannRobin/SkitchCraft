@@ -268,5 +268,15 @@ const strings: Record<string, string> = {
   "Round": "Rond",
   "Remove: rectangle (blend of the colours around)": "Verwijderen: rechthoek (overgang van de kleuren eromheen)",
   "Remove: round (blend of the colours around)": "Verwijderen: rond (overgang van de kleuren eromheen)",
+  "Not available for animations and videos": "Niet beschikbaar voor animaties en video’s",
+  "Saving a rotated copy of this format needs ffmpeg": "Een gedraaide kopie van dit formaat bewaren vereist ffmpeg",
+  "Saved": "Bewaard",
+  "Copy is not available for animations and videos": "Kopiëren is niet beschikbaar voor animaties en video’s",
+  "Video": "Video",
+  "Play": "Afspelen",
+  "Pause": "Pauze",
+  "Mute": "Geluid uit",
+  "Unmute": "Geluid aan",
+  "Seek": "Positie",
 };
 export default strings;

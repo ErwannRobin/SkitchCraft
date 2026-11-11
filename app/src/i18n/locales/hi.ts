@@ -268,5 +268,15 @@ const strings: Record<string, string> = {
   "Round": "गोल",
   "Remove: rectangle (blend of the colours around)": "हटाएँ: आयत (आसपास के रंगों का मिश्रण)",
   "Remove: round (blend of the colours around)": "हटाएँ: गोल (आसपास के रंगों का मिश्रण)",
+  "Not available for animations and videos": "एनिमेशन और वीडियो के लिए उपलब्ध नहीं",
+  "Saving a rotated copy of this format needs ffmpeg": "इस फ़ॉर्मैट की घुमाई गई कॉपी सहेजने के लिए ffmpeg ज़रूरी है",
+  "Saved": "सहेजा गया",
+  "Copy is not available for animations and videos": "एनिमेशन और वीडियो के लिए कॉपी उपलब्ध नहीं है",
+  "Video": "वीडियो",
+  "Play": "चलाएँ",
+  "Pause": "रोकें",
+  "Mute": "म्यूट करें",
+  "Unmute": "अनम्यूट करें",
+  "Seek": "स्थिति",
 };
 export default strings;

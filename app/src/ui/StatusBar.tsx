@@ -14,6 +14,8 @@ interface Props {
   hasDoc: boolean; pct: number; fileName: string | null; dims: string | null;
   /** Default export format (from the preferences), shown on the tab. */
   format: ExportFormatId;
+  /** Overrides the format shown on the tab (a media file keeps its own format). */
+  formatLabel?: string;
   onZoom(z: ZoomChoice): void; onExport(): void;
   crop?: { width: number; height: number } | null; onClearCrop?(): void;
   edited: boolean; onShortcuts(): void;
@@ -31,8 +33,8 @@ function DragTab({ p }: { p: Props }) {
   const st = useRef<{ x: number; y: number; pending: Promise<DragFile | null> | null; started: boolean } | null>(null);
   const suppressClick = useRef(false);
   return (
-    <button type="button" className="drag-tab" disabled={!p.hasDoc} aria-label={`Drag the image out as ${FORMAT_LABEL[p.format]}, or click to export`}
-      title={p.onDragPrepare ? t('Drag into another app ({format}), or click to export', { format: FORMAT_LABEL[p.format] }) : `${t('Export…')} (⇧⌘S)`}
+    <button type="button" className="drag-tab" disabled={!p.hasDoc} aria-label={`Drag the image out as ${(p.formatLabel ?? FORMAT_LABEL[p.format])}, or click to export`}
+      title={p.onDragPrepare ? t('Drag into another app ({format}), or click to export', { format: (p.formatLabel ?? FORMAT_LABEL[p.format]) }) : `${t('Export…')} (⇧⌘S)`}
       onPointerDown={(e) => {
         if (e.button !== 0 || !p.onDragPrepare) return;
         st.current = { x: e.clientX, y: e.clientY, pending: null, started: false };
@@ -67,7 +69,7 @@ function DragTab({ p }: { p: Props }) {
         <path d="M98.5 7.5H115.5L123.5 15.5V45.5H98.5Z" fill="url(#tab-page)" stroke="#bdbdc2" strokeWidth="1" />
         <path d="M115.5 7.5V15.5H123.5" fill="#e2e2e6" stroke="#bdbdc2" strokeWidth="1" strokeLinejoin="round" />
         <rect x="95" y="21.5" width="32" height="12" rx="1.5" fill="#e8336f" />
-        <text x="111" y="30.8" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#fff" fontFamily="Menlo, Consolas, monospace" letterSpacing=".3">{FORMAT_LABEL[p.format]}</text>
+        <text x="111" y="30.8" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#fff" fontFamily="Menlo, Consolas, monospace" letterSpacing=".3">{(p.formatLabel ?? FORMAT_LABEL[p.format])}</text>
       </svg>
     </button>
   );
