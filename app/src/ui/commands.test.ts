@@ -115,3 +115,13 @@ describe('pushRecent', () => {
     expect(pushRecent(['a', 'b', 'c'], 'd', 3)).toEqual(['d', 'a', 'b']);
   });
 });
+
+describe('closing', () => {
+  const close = (over: Partial<CommandHost>) => buildCommands(host(over)).find((c) => c.id === 'file.close')!;
+  it('Close image (⌘W) closes an image or a media file, and does nothing when nothing is open', () => {
+    expect(close({ hasDoc: true }).disabled).toBeFalsy();
+    expect(close({ hasDoc: false, hasMedia: true }).disabled).toBeFalsy();
+    expect(close({ hasDoc: false, hasMedia: false }).disabled).toBeTruthy();
+    expect(close({}).shortcut).toBe('⌘W');
+  });
+});

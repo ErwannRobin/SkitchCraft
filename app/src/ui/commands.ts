@@ -28,7 +28,7 @@ export const TOOL_LABEL: Record<ToolId, string> = {
 export interface ImageCmdItem { id: ImageCommand; label: string; shortcut?: string; keywords: string[]; reason: string | null }
 
 export interface CommandHost {
-  hasDoc: boolean; hasSelection: boolean; hasAnnotations: boolean; hasFolder: boolean; canUndo: boolean; canRedo: boolean;
+  hasDoc: boolean; /** An animation or a video is open (media viewer). */ hasMedia?: boolean; hasSelection: boolean; hasAnnotations: boolean; hasFolder: boolean; canUndo: boolean; canRedo: boolean;
   wheelMode: WheelMode; recentFiles: string[];
   /** The grid or a comparison covers the document: commands that act on it are disabled with this reason. */
   covered?: string | null;
@@ -104,7 +104,7 @@ export function buildCommands(h: CommandHost): Command[] {
     c('file.saveAs', 'Save As / Export…', 'File', h.saveAs, { shortcut: '⇧⌘S', keywords: ['export', 'png', 'jpg', 'jpeg', 'webp', 'tiff', 'bmp'], disabled: onDoc }),
     c('file.newWindow', 'New window', 'File', h.newWindow, { shortcut: '⌘N', keywords: ['another', 'workspace'] }),
     c('file.newFromClipboard', 'New from clipboard', 'File', h.pasteImage, { shortcut: '⌘V', keywords: ['paste', 'image'] }),
-    c('file.close', 'Close image', 'File', h.closeImage, { shortcut: '⌘W', keywords: ['close', 'empty'] }),
+    c('file.close', 'Close image', 'File', h.closeImage, { shortcut: '⌘W', keywords: ['close', 'empty'], disabled: h.hasDoc || h.hasMedia ? null : 'Open an image first' }),
     c('file.closeWindow', 'Close window', 'File', h.closeWindow, { shortcut: '⇧⌘W', keywords: ['quit'] }),
     c('file.clearRecents', 'Clear recent files', 'File', h.clearRecents, { keywords: ['history', 'recent', 'forget'] }),
     ...capture,
