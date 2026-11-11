@@ -5,6 +5,7 @@ import { t } from '../i18n';
 import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, type AnnotatorApi, type SizeId } from '../annotate/toolState';
 import type { Annotation, Color, Rect } from '../lib/types';
 import { GlyphIcon, ImageCommandIcon, TrashIcon } from './icons';
+import { isIdentity, type CorrectionKind, type Corrections } from '../edit/corrections';
 import { FILL_GLYPH, GLYPH, REDACT_GLYPH } from './toolGlyphs';
 
 const rgb = (c: Color) => `rgb(${c.r}, ${c.g}, ${c.b})`;
@@ -35,22 +36,35 @@ function Swatches({ label, choices, value, onPick }: { label: string; choices: {
   );
 }
 
-/** Straightening and turning the picture from the crop options (like a phone's photo editor). */
+/** Turning, straightening and perspective from the crop options (like a phone's photo editor). */
 export interface CropRotation {
-  /** Straightening angle being previewed, clockwise degrees (-45..45). */
-  tilt: number;
-  onTilt(deg: number): void;
+  /** Corrections being previewed (each -45..45). */
+  values: Corrections;
+  /** The correction the ruler moves. */
+  kind: CorrectionKind;
+  onKind(k: CorrectionKind): void;
+  onChange(k: CorrectionKind, v: number): void;
+  onReset(): void;
   onTurn(cmd: 'rotateLeft' | 'rotateRight' | 'flipHorizontal' | 'flipVertical'): void;
-  /** Applies the straightening, then the crop. */
-  onApplyTilted(): void;
+  /** Applies the corrections, then the crop. */
+  onApplyCorrections(): void;
   busy: boolean;
 }
+
+const CORRECTIONS: { id: CorrectionKind; label: string; hint: string; icon: ReactNode }[] = [
+  { id: 'tilt', label: 'Straighten', hint: 'Fixes a tilted horizon or a leaning picture',
+    icon: <><circle cx="12" cy="12" r="7.5" /><path d="M12 4.5a7.5 7.5 0 0 1 7.5 7.5h-15A7.5 7.5 0 0 1 12 4.5z" fill="currentColor" stroke="none" /><path d="M2.5 12h19" /></> },
+  { id: 'vertical', label: 'Vertical perspective', hint: 'Makes buildings, walls or doors stand straight instead of leaning back or forward',
+    icon: <><path d="M8.5 5h7l3.5 14H5z" /><path d="M12 2.5v19" strokeDasharray="2 2" /></> },
+  { id: 'horizontal', label: 'Horizontal perspective', hint: 'Makes something photographed from an angle look square-on',
+    icon: <><path d="M5 5l14 3.5v7L5 19z" /><path d="M2.5 12h19" strokeDasharray="2 2" /></> },
+];
 
 export const TILT_LIMIT = 45;
 const PX_PER_DEG = 7;
 
 /** A ruler that slides under a fixed centre mark: drag it (or scroll) to straighten; double-click resets. */
-export function TiltDial({ value, onChange }: { value: number; onChange(v: number): void }) {
+export function TiltDial({ value, onChange, label }: { value: number; onChange(v: number): void; label?: string }) {
   const W = 260, H = 34, c = W / 2;
   const drag = useRef<{ x: number; v: number } | null>(null);
   const set = (v: number) => {
@@ -65,10 +79,10 @@ export function TiltDial({ value, onChange }: { value: number; onChange(v: numbe
     const major = d % 5 === 0, zero = d === 0;
     ticks.push(<line key={d} x1={x} x2={x} y1={zero ? 6 : major ? 10 : 15} y2={H - 6} className={zero ? 'tick zero' : major ? 'tick major' : 'tick'} />);
   }
-  const label = `${value > 0 ? '+' : ''}${value.toLocaleString(undefined, { maximumFractionDigits: 1 })}°`;
+  const text = `${value > 0 ? '+' : ''}${value.toLocaleString(undefined, { maximumFractionDigits: 1 })}°`;
   return (
-    <div className="tilt-dial" role="slider" tabIndex={0} aria-label={t('Straighten')} aria-valuemin={-TILT_LIMIT} aria-valuemax={TILT_LIMIT} aria-valuenow={value}
-      aria-valuetext={label} title={t('Drag to straighten (double-click: 0°)')}
+    <div className="tilt-dial" role="slider" tabIndex={0} aria-label={label ?? t('Straighten')} aria-valuemin={-TILT_LIMIT} aria-valuemax={TILT_LIMIT} aria-valuenow={value}
+      aria-valuetext={text} title={t('Drag to adjust (double-click: 0)')}
       onPointerDown={(e: RPointerEvent<HTMLDivElement>) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, v: value }; }}
       onPointerMove={(e) => { const d = drag.current; if (d) set(d.v - (e.clientX - d.x) / PX_PER_DEG); }}
       onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
@@ -80,7 +94,7 @@ export function TiltDial({ value, onChange }: { value: number; onChange(v: numbe
         else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); set(value + step); }
         else if (e.key === '0') { e.stopPropagation(); onChange(0); }
       }}>
-      <span className={`tilt-value${value ? ' on' : ''}`}>{label}</span>
+      <span className={`tilt-value${value ? ' on' : ''}`}>{label ? `${label} ` : ''}{text}</span>
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
         <defs>
           <linearGradient id="tilt-fade" x1="0" x2="1">
@@ -106,8 +120,8 @@ function CropBar({ annot, rotation }: { annot: AnnotatorApi; rotation?: CropRota
   const portraitOk = ratio.id !== 'free' && ratio.id !== '1:1';
   const commit = (nw: string, nh: string) => { const a = Number(nw), b = Number(nh); if (a >= 1 && b >= 1) annot.setCropSize(a, b); };
   const done = (apply: boolean) => {
-    if (apply && rotation && rotation.tilt !== 0) { rotation.onApplyTilted(); return; }
-    if (apply) annot.applyCrop(); else { annot.cancelCrop(); rotation?.onTilt(0); }
+    if (apply && rotation && !isIdentity(rotation.values)) { rotation.onApplyCorrections(); return; }
+    if (apply) annot.applyCrop(); else { annot.cancelCrop(); rotation?.onReset(); }
     annot.setTool('select');
   };
   return (
@@ -141,8 +155,17 @@ function CropBar({ annot, rotation }: { annot: AnnotatorApi; rotation?: CropRota
                 onClick={() => rotation.onTurn(c)}><ImageCommandIcon id={c} /></button>
             ))}
           </div>
-          <TiltDial value={rotation.tilt} onChange={rotation.onTilt} />
-          <button type="button" className="ctx-chip" disabled={rotation.tilt === 0} onClick={() => rotation.onTilt(0)}>{t('Reset')}</button>
+          <div className="ctx-group corr-group" role="radiogroup" aria-label={t('Corrections')}>
+            {CORRECTIONS.map((c) => (
+              <button key={c.id} type="button" role="radio" aria-checked={rotation.kind === c.id} className={`corr-btn${rotation.values[c.id] ? ' changed' : ''}`}
+                title={`${t(c.label)}: ${t(c.hint)}`} aria-label={t(c.label)} onClick={() => rotation.onKind(c.id)}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">{c.icon}</svg>
+              </button>
+            ))}
+          </div>
+          <TiltDial value={rotation.values[rotation.kind]} label={t(CORRECTIONS.find((c) => c.id === rotation.kind)!.label)}
+            onChange={(v) => rotation.onChange(rotation.kind, v)} />
+          <button type="button" className="ctx-chip" disabled={isIdentity(rotation.values)} onClick={rotation.onReset}>{t('Reset')}</button>
         </div>
       )}
     </div>

@@ -281,11 +281,17 @@ const strings: Record<string, string> = {
   "Dismiss notification": "Bildirimi kapat",
   "{n} notifications": "{n} bildirim",
   "Clear all": "Tümünü temizle",
-  "Drag to straighten (double-click: 0°)": "Düzeltmek için sürükleyin (çift tık: 0°)",
   "Rotation": "Döndürme",
   "Move {what}": "{what} öğesini taşı",
   "Drag to move these options": "Bu seçenekleri taşımak için sürükleyin",
   "Options": "Seçenekler",
   "Crop options": "Kırpma seçenekleri",
+  "Corrections": "Düzeltmeler",
+  "Vertical perspective": "Dikey perspektif",
+  "Horizontal perspective": "Yatay perspektif",
+  "Fixes a tilted horizon or a leaning picture": "Eğik bir ufku veya yatık bir resmi düzeltir",
+  "Makes buildings, walls or doors stand straight instead of leaning back or forward": "Geriye veya öne yatan bina, duvar ya da kapıları düzleştirir",
+  "Makes something photographed from an angle look square-on": "Açılı çekilmiş bir şeyi karşıdan çekilmiş gibi gösterir",
+  "Drag to adjust (double-click: 0)": "Ayarlamak için sürükleyin (çift tık: 0)",
 };
 export default strings;

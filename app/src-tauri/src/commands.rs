@@ -733,7 +733,15 @@ mod tests {
             enc.encode_frames(frames).unwrap();
         }
         let state = AppState::new(64 << 20);
-        let out = rotate_animation_impl(&state, &src, 90.0, vw_edit::AngleFill::Expand).unwrap();
+        let out = edit_animation_impl(
+            &state,
+            &src,
+            &vw_edit::EditOp::RotateAngle {
+                degrees: 90.0,
+                fill: vw_edit::AngleFill::Expand,
+            },
+        )
+        .unwrap();
         let frames = image::codecs::gif::GifDecoder::new(std::io::BufReader::new(
             std::fs::File::open(&out).unwrap(),
         ))
@@ -743,8 +751,26 @@ mod tests {
         .unwrap();
         assert_eq!(frames.len(), 2);
         assert_eq!(frames[0].buffer().dimensions(), (20, 40));
-        let tilted = rotate_animation_impl(&state, &src, 30.0, vw_edit::AngleFill::Expand).unwrap();
+        let tilted = edit_animation_impl(
+            &state,
+            &src,
+            &vw_edit::EditOp::RotateAngle {
+                degrees: 30.0,
+                fill: vw_edit::AngleFill::Expand,
+            },
+        )
+        .unwrap();
         assert!(vw_engine::probe_media(&tilted).is_some(), "still animated");
+        let quad: vw_edit::Quad = serde_json::from_value(serde_json::json!([
+            {"x": 4.0, "y": 0.0}, {"x": 36.0, "y": 0.0}, {"x": 40.0, "y": 20.0}, {"x": 0.0, "y": 20.0}
+        ]))
+        .unwrap();
+        let warped =
+            edit_animation_impl(&state, &src, &vw_edit::EditOp::Perspective { quad }).unwrap();
+        assert!(
+            vw_engine::probe_media(&warped).is_some(),
+            "perspective keeps it animated"
+        );
     }
 
     #[test]
@@ -1631,13 +1657,12 @@ fn animation_copy_path(src: &Path) -> Result<PathBuf, CmdError> {
     Ok(dir.join(name))
 }
 
-/// Rotates every frame of an animated GIF / APNG / WebP by any angle (clockwise, like the image edit), writing a
-/// temporary copy; returns its path.
-fn rotate_animation_impl(
+/// Applies an image edit (rotate by any angle, perspective...) to every frame of an animated GIF / APNG / WebP, writing
+/// a temporary copy; returns its path.
+fn edit_animation_impl(
     state: &AppState,
     src: &Path,
-    degrees: f32,
-    fill: vw_edit::AngleFill,
+    op: &vw_edit::EditOp,
 ) -> Result<PathBuf, CmdError> {
     let out = animation_copy_path(src)?;
     let cancel = std::sync::atomic::AtomicBool::new(false);
@@ -1646,9 +1671,8 @@ fn rotate_animation_impl(
         report: &report,
         cancel: &cancel,
     };
-    let op = vw_edit::EditOp::RotateAngle { degrees, fill };
     vw_engine::rewrite_animation(src, &out, &mut |_, img| {
-        vw_edit::apply(&img, &op, state.max_pixels, &progress)
+        vw_edit::apply(&img, op, state.max_pixels, &progress)
             .map(|o| o.image)
             .map_err(|e| vw_engine::EngineError::Encode(e.to_string()))
     })?;
@@ -1656,16 +1680,14 @@ fn rotate_animation_impl(
 }
 
 #[tauri::command]
-pub async fn rotate_animation(
+pub async fn edit_animation(
     state: Shared<'_>,
     path: String,
-    degrees: f32,
-    fill: vw_edit::AngleFill,
+    op: vw_edit::EditOp,
 ) -> Result<String, CmdError> {
     let state = state.inner().clone();
     blocking(move || {
-        rotate_animation_impl(&state, Path::new(&path), degrees, fill)
-            .map(|p| p.to_string_lossy().into_owned())
+        edit_animation_impl(&state, Path::new(&path), &op).map(|p| p.to_string_lossy().into_owned())
     })
     .await
 }

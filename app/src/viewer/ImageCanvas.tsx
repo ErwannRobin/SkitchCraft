@@ -1,6 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
 import type { Backend } from '../lib/backend';
 import type { ImageSummary, Point, Adjustments } from '../lib/types';
+import { cssMatrix, throughView } from '../edit/corrections';
 import { TileRenderer, type DrawInfo, type RenderStats, type SampleResult } from './renderer';
 import { canvasRgb, onThemeChange } from '../ui/theme';
 import { actualSizeScale, clampView, fitView, imageToScreen, isFitNorm, normToView, pan, percentScale, screenToImage, viewToNorm, zoomAt, type NormView, type Size, type View } from './viewport';
@@ -74,9 +75,9 @@ interface Props {
   adjust?: Adjustments | null;
   /** P0: live rotate-by-angle preview in degrees, clockwise (0 = none); shown like the rotation gesture. */
   previewRotation?: number;
-  /** Straightening in the crop tool: only the picture turns (degrees, clockwise, about its centre); the crop box and
+  /** Straighten / perspective preview in the crop tool: how the picture moves (3 x 3, document px); the crop box and
    * the controls stay level. */
-  imageTilt?: number;
+  imageWarp?: number[] | null;
 }
 
 interface GestureState { selection: boolean; scale0: number; anchor: Point; rot: number }
@@ -379,7 +380,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   const endTouchGesture = () => { touch0.current = null; gestureEnd(); };
 
   const preview = props.previewRotation ?? 0;
-  const tilt = props.imageTilt ?? 0;
+  const warp = props.imageWarp ?? null;
   return (
     <div
       ref={wrap} className="canvas-wrap" tabIndex={-1}
@@ -456,7 +457,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
         }}
       >
         <canvas ref={canvas} className="gl-canvas" aria-label="Image viewer" role="img"
-          style={tilt && doc ? { transformOrigin: `${vp.width / 2 + (doc.width / 2 - view.cx) * view.scale}px ${vp.height / 2 + (doc.height / 2 - view.cy) * view.scale}px`, transform: `rotate(${tilt}deg)` } : undefined} />
+          style={warp && doc ? { transformOrigin: '0 0', transform: cssMatrix(throughView(warp, view.scale, vp.width / 2 - view.cx * view.scale, vp.height / 2 - view.cy * view.scale)) } : undefined} />
         {glError && <div className="gl-error" role="alert">WebGL2 unavailable: {glError}</div>}
         {!doc && !glError && <div className="empty">Open an image or folder, or drop one here.</div>}
         {doc && props.children?.(view, vp, { doc, interacting: hudR.current.interacting, fetchTile: (d, l, c, r, sg) => backend.fetchTile(d, l, c, r, sg) })}

@@ -281,11 +281,17 @@ const strings: Record<string, string> = {
   "Dismiss notification": "Melding sluiten",
   "{n} notifications": "{n} meldingen",
   "Clear all": "Alles wissen",
-  "Drag to straighten (double-click: 0°)": "Sleep om recht te zetten (dubbelklik: 0°)",
   "Rotation": "Rotatie",
   "Move {what}": "{what} verplaatsen",
   "Drag to move these options": "Sleep om deze opties te verplaatsen",
   "Options": "Opties",
   "Crop options": "Bijsnijopties",
+  "Corrections": "Correcties",
+  "Vertical perspective": "Verticaal perspectief",
+  "Horizontal perspective": "Horizontaal perspectief",
+  "Fixes a tilted horizon or a leaning picture": "Zet een scheve horizon of hellende foto recht",
+  "Makes buildings, walls or doors stand straight instead of leaning back or forward": "Laat gebouwen, muren of deuren recht staan in plaats van achterover of voorover te hellen",
+  "Makes something photographed from an angle look square-on": "Laat iets dat schuin is gefotografeerd recht van voren lijken",
+  "Drag to adjust (double-click: 0)": "Sleep om aan te passen (dubbelklik: 0)",
 };
 export default strings;

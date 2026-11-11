@@ -281,11 +281,17 @@ const strings: Record<string, string> = {
   "Dismiss notification": "关闭通知",
   "{n} notifications": "{n} 条通知",
   "Clear all": "全部清除",
-  "Drag to straighten (double-click: 0°)": "拖动以拉直（双击：0°）",
   "Rotation": "旋转",
   "Move {what}": "移动{what}",
   "Drag to move these options": "拖动以移动这些选项",
   "Options": "选项",
   "Crop options": "裁剪选项",
+  "Corrections": "校正",
+  "Vertical perspective": "垂直透视",
+  "Horizontal perspective": "水平透视",
+  "Fixes a tilted horizon or a leaning picture": "校正倾斜的地平线或歪斜的图片",
+  "Makes buildings, walls or doors stand straight instead of leaning back or forward": "让向后或向前倾斜的建筑、墙壁或门变直",
+  "Makes something photographed from an angle look square-on": "让斜着拍的物体看起来像正面拍摄",
+  "Drag to adjust (double-click: 0)": "拖动以调整（双击：0）",
 };
 export default strings;

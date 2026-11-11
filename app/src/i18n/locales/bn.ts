@@ -281,11 +281,17 @@ const strings: Record<string, string> = {
   "Dismiss notification": "বিজ্ঞপ্তি বন্ধ করুন",
   "{n} notifications": "{n}টি বিজ্ঞপ্তি",
   "Clear all": "সব মুছুন",
-  "Drag to straighten (double-click: 0°)": "সোজা করতে টানুন (ডাবল-ক্লিক: 0°)",
   "Rotation": "ঘূর্ণন",
   "Move {what}": "{what} সরান",
   "Drag to move these options": "এই বিকল্পগুলি সরাতে টানুন",
   "Options": "বিকল্প",
   "Crop options": "ক্রপ বিকল্প",
+  "Corrections": "সংশোধন",
+  "Vertical perspective": "উল্লম্ব পরিপ্রেক্ষিত",
+  "Horizontal perspective": "অনুভূমিক পরিপ্রেক্ষিত",
+  "Fixes a tilted horizon or a leaning picture": "বাঁকা দিগন্ত বা হেলে থাকা ছবি সোজা করে",
+  "Makes buildings, walls or doors stand straight instead of leaning back or forward": "পিছনে বা সামনে হেলে থাকা ভবন, দেয়াল বা দরজা সোজা করে",
+  "Makes something photographed from an angle look square-on": "কোণ থেকে তোলা কিছুকে সামনে থেকে তোলা মনে হয়",
+  "Drag to adjust (double-click: 0)": "সমন্বয় করতে টানুন (ডাবল-ক্লিক: 0)",
 };
 export default strings;

@@ -35,6 +35,8 @@ export interface ImageEdits {
   rotate(quarterTurns: 1 | 2 | 3): void;
   /** Rotates by any angle (clockwise degrees); `after` runs once the rotated image is shown. */
   rotateBy(degrees: number, fill: AngleFill, after?: (summary: ImageSummary) => void): void;
+  /** Runs one edit; `after` runs once its result is shown. */
+  runOp(op: EditOp, after?: (summary: ImageSummary) => void): void;
   mode: EditMode | null;
   overlay(view: View, vp: Size, ctx: CanvasCtx): ReactNode;
   modeBar: ReactNode;
@@ -334,5 +336,5 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
   const previewAdjust = mode === 'adjust' && !isIdentityAdjust(adj) ? adj : null;
   const previewRotation = mode === 'rotateAngle' && !job ? clampedAngle : 0;
   const preview = useMemo(() => ({ adjust: previewAdjust, rotation: previewRotation }), [previewAdjust, previewRotation]);
-  return { run, rotate, rotateBy, mode, overlay, modeBar, progressView, busy: job !== null, capabilities, disabledReason, cancel, preview };
+  return { run, rotate, rotateBy, runOp: runEdit, mode, overlay, modeBar, progressView, busy: job !== null, capabilities, disabledReason, cancel, preview };
 }

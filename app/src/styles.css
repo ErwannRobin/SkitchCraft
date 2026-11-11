@@ -364,6 +364,12 @@ html.overhang .drag-tab { height: calc(30px + var(--tab-drop)); bottom: calc(-1 
 .tilt-caret { fill: var(--accent); }
 .tilt-value { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); line-height: 1; margin-bottom: 1px; }
 .tilt-value.on { color: var(--accent); font-weight: 700; }
+/* the three corrections (straighten, vertical, horizontal perspective): round buttons, the ruler moves the picked one */
+.corr-group { gap: 6px; }
+.corr-btn { position: relative; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--text); border: 1.5px solid var(--pop-border); }
+.corr-btn:hover { border-color: var(--muted); }
+.corr-btn[aria-checked="true"] { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
+.corr-btn.changed::after { content: ''; position: absolute; top: 1px; right: 1px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); border: 1.5px solid var(--pop); }
 @supports (backdrop-filter: blur(1px)) { .ctxbar { -webkit-backdrop-filter: saturate(1.4) blur(18px); backdrop-filter: saturate(1.4) blur(18px); } }
 .ctx-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
 .ctx-group { display: inline-flex; align-items: center; gap: 3px; }

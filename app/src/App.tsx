@@ -40,6 +40,7 @@ import { MediaView } from './media/MediaView';
 import { editPointMap } from './annotate/transform';
 import { annotationBounds } from './annotate/geometry';
 import { rotateAngleDims } from './edit/editDims';
+import { NO_CORRECTIONS, correctionMatrix, cssMatrix, isIdentity, keystoneQuad, shareOf, throughView, type CorrectionKind, type Corrections } from './edit/corrections';
 import { createPlayer, type AnimationPlayer } from './annotate/animationPlayer';
 import type { Size, View } from './viewer/viewport';
 import { applyMediaOp, IDENTITY, turnDelta, turnedSize, type MediaOp } from './media/transform';
@@ -179,9 +180,12 @@ const inscribed = (w: number, h: number, deg: number): Rect => {
 };
 
 /** The animation itself, played by the page exactly where the canvas would draw the image (annotations go above). */
-function AnimatedUnderlay({ url, player, doc, view, vp, tilt = 0 }: { url: string; player: AnimationPlayer | null; doc: ImageSummary; view: View; vp: Size; tilt?: number }) {
+function AnimatedUnderlay({ url, player, doc, view, vp, warp = null }: { url: string; player: AnimationPlayer | null; doc: ImageSummary; view: View; vp: Size; warp?: number[] | null }) {
   const s = view.scale;
-  const style = { left: vp.width / 2 - view.cx * s, top: vp.height / 2 - view.cy * s, width: doc.width * s, height: doc.height * s, transform: tilt ? `rotate(${tilt}deg)` : undefined };
+  const style = {
+    left: vp.width / 2 - view.cx * s, top: vp.height / 2 - view.cy * s, width: doc.width * s, height: doc.height * s,
+    transformOrigin: '0 0', transform: warp ? cssMatrix(throughView(warp, s, 0, 0)) : undefined,
+  };
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const [ready, setReady] = useState(() => !!player?.info());
   useEffect(() => {
@@ -238,8 +242,9 @@ export default function App({ backend }: { backend: Backend }) {
   const [openMs, setOpenMs] = useState<number | null>(null);
   const [zoom, setZoom] = useState({ scale: 1, dpr: 1, fit: true });
   const [busy, setBusy] = useState(false);
-  /** Straightening angle previewed in the crop tool (clockwise degrees). */
-  const [cropTilt, setCropTilt] = useState(0);
+  /** Straighten and perspective corrections previewed in the crop tool, and the one the ruler moves. */
+  const [corr, setCorr] = useState<Corrections>(NO_CORRECTIONS);
+  const [corrKind, setCorrKind] = useState<CorrectionKind>('tilt');
   /** The crop box before straightening shrank it, and the one it last set. */
   const tiltBase = useRef<Rect | null>(null), tiltSet = useRef<Rect | null>(null);
   /** Screen area the options bar keeps clear (the crop box or the selection). */
@@ -688,11 +693,18 @@ export default function App({ backend }: { backend: Backend }) {
       const next = await produce(d.path);
       await registerAnimated(next);
       const summary = await backend.openImage(next);
+      // the engine may report the file under another spelling of its path: it is still this animation
+      if (summary.path !== next) {
+        const m = animated.current.get(next), pl = players.current.get(next);
+        if (m) animated.current.set(summary.path, m);
+        if (pl) players.current.set(summary.path, pl);
+      }
       onDocCreated(summary);
       // where each point of the old picture lands, so the annotations follow the animation
       annot.current.applyImageEdit(summary, editPointMap(op, d, summary));
-      after?.(summary);
       push('info', t(title), undefined, { label: 'Undo', run: () => annot.current.undo() });
+      // once this edit has let go of the busy flag (a follow-up may be another edit)
+      if (after) window.setTimeout(() => after(summary), 0);
     } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
   }, [backend, registerAnimated, onDocCreated, push, fail]);
   const turnAnimation = useCallback((op: MediaOp) => reworkAnimation(
@@ -703,7 +715,7 @@ export default function App({ backend }: { backend: Backend }) {
   /** Rotates the picture by any angle (clockwise degrees): animations stay animated, quarter turns stay lossless. */
   const rotateBy = useCallback((degrees: number, fill: AngleFill, after?: (s: ImageSummary) => void) => {
     const d = annot.current.displayDoc; if (!d || coveredRef.current) return;
-    if (!animated.current.has(d.path)) { editsRef.current.rotateBy(degrees, fill, after); return; }
+    if (!animated.current.has(d.path)) { editsRef.current.rotateBy(degrees, fill, after && ((s) => window.setTimeout(() => after(s), 0))); return; }
     const n = ((Math.round(degrees * 10) / 10) % 360 + 360) % 360;
     if (n === 0) return;
     if (n % 90 === 0) {
@@ -711,7 +723,14 @@ export default function App({ backend }: { backend: Backend }) {
       return;
     }
     const deg = n > 180 ? n - 360 : n;
-    void reworkAnimation((p) => backend.rotateAnimation(p, deg, fill), { op: 'rotateAngle', degrees: deg, fill }, 'Image rotated', after);
+    const op: EditOp = { op: 'rotateAngle', degrees: deg, fill };
+    void reworkAnimation((p) => backend.editAnimation(p, op), op, 'Image rotated', after);
+  }, [backend, reworkAnimation]);
+  /** One image edit on the picture shown, frame by frame when it is an animation; `after` runs once it shows. */
+  const applyEdit = useCallback((op: EditOp, title: string, after?: (s: ImageSummary) => void) => {
+    const d = annot.current.displayDoc; if (!d || coveredRef.current) return;
+    if (animated.current.has(d.path)) void reworkAnimation((p) => backend.editAnimation(p, op), op, title, after);
+    else editsRef.current.runOp(op, after && ((s) => window.setTimeout(() => after(s), 0)));
   }, [backend, reworkAnimation]);
   const saveAnimated = useCallback(async () => {
     const d = annot.current.displayDoc, nav = docRef.current; if (!d || !nav) return;
@@ -1273,7 +1292,7 @@ export default function App({ backend }: { backend: Backend }) {
   const cropping = ann.tool === 'crop' && !!ann.cropDraft;
   // a new picture (turned, flipped, another image) or leaving the crop tool ends the straightening preview;
   // the crop tool stays open on the new picture
-  useEffect(() => { setCropTilt(0); tiltBase.current = null; }, [displayDoc?.docId, ann.tool]);
+  useEffect(() => { setCorr(NO_CORRECTIONS); tiltBase.current = null; }, [displayDoc?.docId, ann.tool]);
   useEffect(() => { if (ann.tool === 'crop' && !ann.cropDraft && displayDoc && !covered) ann.setTool('crop'); }, [ann, displayDoc, covered]);
   // a fitted picture makes room for the crop options above it while cropping (and fits again after)
   const roomForCrop = useRef(false);
@@ -1288,7 +1307,9 @@ export default function App({ backend }: { backend: Backend }) {
     }
     if (!cropping && roomForCrop.current) { roomForCrop.current = false; canvas.current?.fit(); }
   }, [cropping, zoom.fit, displayDoc?.docId]);
-  const tilt = cropping ? cropTilt : 0;
+  const tilt = cropping ? corr.tilt : 0;
+  /** The picture's live preview transform while correcting (document px), or null. */
+  const warp = cropping && displayDoc && !isIdentity(corr) ? correctionMatrix(displayDoc.width, displayDoc.height, corr) : null;
   const avoidRect = (view: View, vp: Size): Rect | null => {
     const s = view.scale, tx = vp.width / 2 - view.cx * s, ty = vp.height / 2 - view.cy * s;
     let r: Rect | null = null;
@@ -1303,27 +1324,37 @@ export default function App({ backend }: { backend: Backend }) {
     }
     return r ? { x: tx + r.x * s, y: ty + r.y * s, width: r.width * s, height: r.height * s } : null;
   };
-  const onTilt = (v: number) => {
+  const onCorrection = (kind: CorrectionKind, v: number) => {
     const d = displayDoc, cd = ann.cropDraft; if (!d || !cd) return;
-    // the crop box shrinks to keep only picture (like a phone's editor), and grows back towards where it was
-    if (!tiltBase.current || !sameRect(cd, tiltSet.current)) tiltBase.current = cd;
-    const next = v === 0 ? tiltBase.current : intersect(tiltBase.current, inscribed(d.width, d.height, v));
-    tiltSet.current = next;
-    ann.setCropRect(next);
-    setCropTilt(v);
+    if (kind === 'tilt') {
+      // the crop box shrinks to keep only picture (like a phone's editor), and grows back towards where it was
+      if (!tiltBase.current || !sameRect(cd, tiltSet.current)) tiltBase.current = cd;
+      const next = v === 0 ? tiltBase.current : intersect(tiltBase.current, inscribed(d.width, d.height, v));
+      tiltSet.current = next;
+      ann.setCropRect(next);
+    }
+    setCorr((c) => ({ ...c, [kind]: v }));
   };
   const cropRotation: CropRotation | undefined = displayDoc ? {
-    tilt: cropTilt, busy: busy || edits.busy, onTilt,
-    onTurn: (c) => { setCropTilt(0); tiltBase.current = null; runImage(c); },
-    onApplyTilted: () => {
-      const d = displayDoc, cd = ann.cropDraft, deg = cropTilt; if (!d || !cd) return;
-      const ins = inscribed(d.width, d.height, deg), eff = intersect(cd, ins);
-      setCropTilt(0); tiltBase.current = null;
+    values: corr, kind: corrKind, onKind: setCorrKind, onChange: onCorrection, busy: busy || edits.busy,
+    onReset: () => { onCorrection('tilt', 0); setCorr(NO_CORRECTIONS); },
+    onTurn: (c) => { setCorr(NO_CORRECTIONS); tiltBase.current = null; runImage(c); },
+    onApplyCorrections: () => {
+      const d = displayDoc, cd = ann.cropDraft, c = corr; if (!d || !cd) return;
+      // perspective first, then the straightening, then the crop (kept as shares of the picture-only area)
+      const quad = keystoneQuad(d.width, d.height, c);
+      const ins = inscribed(d.width, d.height, c.tilt), share = shareOf(intersect(cd, ins), ins);
+      setCorr(NO_CORRECTIONS); tiltBase.current = null;
       ann.setTool('select');
-      rotateBy(deg, 'crop', (next) => {
-        const r = { x: eff.x - ins.x, y: eff.y - ins.y, width: eff.width, height: eff.height };
-        if (r.x > 0.5 || r.y > 0.5 || r.width < next.width - 0.5 || r.height < next.height - 0.5) annot.current.setCrop(r);
-      });
+      const finish = (next: ImageSummary) => {
+        const rr = { x: share.x * next.width, y: share.y * next.height, width: share.w * next.width, height: share.h * next.height };
+        if (rr.x > 0.5 || rr.y > 0.5 || rr.width < next.width - 0.5 || rr.height < next.height - 0.5) annot.current.setCrop(rr);
+      };
+      const straighten = (next: ImageSummary) => (c.tilt
+        ? applyEdit({ op: 'rotateAngle', degrees: c.tilt, fill: 'crop' }, 'Image rotated', finish)
+        : finish(next));
+      if (quad) applyEdit({ op: 'perspective', quad }, 'Image straightened', straighten);
+      else straighten(d);
     },
   } : undefined;
   const anim = displayDoc ? animated.current.get(displayDoc.path) : undefined;
@@ -1426,10 +1457,10 @@ export default function App({ backend }: { backend: Backend }) {
             ref={canvas} {...ann.canvasBindings} doc={displayDoc} backend={backend} wheelMode={wheelMode}
             onZoom={(scale, dpr, fit) => setZoom((z) => (z.scale === scale && z.dpr === dpr && z.fit === fit ? z : { scale, dpr, fit }))}
             onError={(m) => setError({ code: 'io', message: m })}
-            onViewRotate={(deg) => rotateBy(deg, 'expand')} onContextMenu={openContextMenu} imageTilt={tilt}
+            onViewRotate={(deg) => rotateBy(deg, 'expand')} onContextMenu={openContextMenu} imageWarp={warp}
             adjust={edits.preview.adjust} previewRotation={edits.preview.rotation} hideImage={!!anim}
           >
-            {(view, vp, ctx) => (<>{anim && <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} tilt={tilt} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} /><AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} />{edits.overlay(view, vp, ctx)}</>)}
+            {(view, vp, ctx) => (<>{anim && <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} /><AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
           {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} />}
           {edits.progressView}
