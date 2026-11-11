@@ -180,7 +180,7 @@ export default function App({ backend }: { backend: Backend }) {
   const [exportFormat, setExportFormat] = useState<ExportFormatId>('png');
   const [strip, setStrip] = useState(false);
   const [hud, setHud] = useState(false);
-  const { toasts, push, dismiss } = useToasts();
+  const { toasts, push, dismiss, clear: clearToasts } = useToasts();
   const [error, setError] = useState<{ code: string; message: string } | null>(null);
   const [stats, setStats] = useState<EngineStats | null>(null);
   const [openMs, setOpenMs] = useState<number | null>(null);
@@ -1263,7 +1263,7 @@ export default function App({ backend }: { backend: Backend }) {
               <div>ICC {displayDoc.iccProfile ?? 'none'} · {fmtBytes(displayDoc.fileSize)}</div>
             </div>
           )}
-          <Toasts toasts={toasts} dismiss={dismiss} />
+          <Toasts toasts={toasts} dismiss={dismiss} clear={clearToasts} />
         </main>
         <div className={`panel-wrap${stickers ? ' open' : ''}`} inert={!stickers}>
           <div className="panel-shell">

@@ -278,5 +278,8 @@ const strings: Record<string, string> = {
   "Mute": "消音",
   "Unmute": "消音を解除",
   "Seek": "再生位置",
+  "Dismiss notification": "通知を閉じる",
+  "{n} notifications": "{n} 件の通知",
+  "Clear all": "すべて消去",
 };
 export default strings;

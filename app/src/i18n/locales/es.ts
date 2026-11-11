@@ -278,5 +278,8 @@ const strings: Record<string, string> = {
   "Mute": "Silenciar",
   "Unmute": "Activar sonido",
   "Seek": "Posición",
+  "Dismiss notification": "Cerrar notificación",
+  "{n} notifications": "{n} notificaciones",
+  "Clear all": "Borrar todo",
 };
 export default strings;
