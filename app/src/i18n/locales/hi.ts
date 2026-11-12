@@ -306,5 +306,15 @@ const strings: Record<string, string> = {
   "Restore unsaved": "बिना सहेजा पुनर्स्थापित करें",
   "Restore all unsaved work": "सारा बिना सहेजा काम पुनर्स्थापित करें",
   "Discard unsaved work from last session": "पिछले सत्र का बिना सहेजा काम छोड़ें",
+  "Region": "क्षेत्र",
+  "Show shortcuts on buttons": "बटनों पर शॉर्टकट दिखाएँ",
+  "Untitled": "शीर्षकहीन",
+  "{name} + {n} more": "{name} + {n} और",
+  "{n} annotation": "{n} एनोटेशन",
+  "{n} annotations": "{n} एनोटेशन",
+  "edited": "संपादित",
+  "file missing": "फ़ाइल नहीं मिली",
+  "file changed": "फ़ाइल बदली गई",
+  "Recent files": "हाल की फ़ाइलें",
 };
 export default strings;

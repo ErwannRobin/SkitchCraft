@@ -306,5 +306,15 @@ const strings: Record<string, string> = {
   "Restore unsaved": "Kaydedilmemişi geri yükle",
   "Restore all unsaved work": "Tüm kaydedilmemiş çalışmayı geri yükle",
   "Discard unsaved work from last session": "Son oturumdan kaydedilmemiş çalışmayı at",
+  "Region": "Bölge",
+  "Show shortcuts on buttons": "Kısayolları düğmelerde göster",
+  "Untitled": "Adsız",
+  "{name} + {n} more": "{name} + {n} tane daha",
+  "{n} annotation": "{n} not",
+  "{n} annotations": "{n} not",
+  "edited": "düzenlendi",
+  "file missing": "dosya yok",
+  "file changed": "dosya değişti",
+  "Recent files": "Son dosyalar",
 };
 export default strings;

@@ -306,5 +306,15 @@ const strings: Record<string, string> = {
   "Restore unsaved": "Khôi phục phần chưa lưu",
   "Restore all unsaved work": "Khôi phục toàn bộ công việc chưa lưu",
   "Discard unsaved work from last session": "Bỏ công việc chưa lưu của phiên trước",
+  "Region": "Vùng",
+  "Show shortcuts on buttons": "Hiện phím tắt trên nút",
+  "Untitled": "Không tên",
+  "{name} + {n} more": "{name} + {n} tệp khác",
+  "{n} annotation": "{n} chú thích",
+  "{n} annotations": "{n} chú thích",
+  "edited": "đã sửa",
+  "file missing": "thiếu tệp",
+  "file changed": "tệp đã thay đổi",
+  "Recent files": "Tệp gần đây",
 };
 export default strings;

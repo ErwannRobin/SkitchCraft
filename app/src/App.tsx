@@ -1551,8 +1551,8 @@ export default function App({ backend }: { backend: Backend }) {
           {edits.progressView}
           {media && <MediaView media={media} tx={mediaTx} angle={mediaAngle} onSize={onMediaSize} />}
           {!doc && !media && <EmptyState mac={mac} recent={recentPaths} unsaved={recoveryList.sessions ?? []} unsavedBusy={restoring}
-            onRestoreUnsaved={restoreUnsaved} onDiscardUnsaved={discardUnsaved} onOpenImage={pickFile} onOpenPath={openPath} onPalette={showPalette}
-            captureModes={platform.captureModes} onCapture={platform.capture} onPaste={platform.paste} />}
+            onRestoreUnsaved={restoreUnsaved} onDiscardUnsaved={discardUnsaved} onOpenImage={pickFile} onOpenPath={openPath}
+            captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} onCapture={platform.capture} onPaste={platform.paste} />}
           {gridMode && listing && (
             <div className="stage-overlay">
               <GridView listing={listing} backend={thumbBackend} current={index} annotated={annotated}

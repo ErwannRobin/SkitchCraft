@@ -306,5 +306,15 @@ const strings: Record<string, string> = {
   "Restore unsaved": "Ungespeichertes wiederherstellen",
   "Restore all unsaved work": "Alle ungespeicherte Arbeit wiederherstellen",
   "Discard unsaved work from last session": "Ungespeicherte Arbeit der letzten Sitzung verwerfen",
+  "Region": "Bereich",
+  "Show shortcuts on buttons": "Tastenkürzel auf Schaltflächen anzeigen",
+  "Untitled": "Ohne Titel",
+  "{name} + {n} more": "{name} + {n} weitere",
+  "{n} annotation": "{n} Anmerkung",
+  "{n} annotations": "{n} Anmerkungen",
+  "edited": "bearbeitet",
+  "file missing": "Datei fehlt",
+  "file changed": "Datei geändert",
+  "Recent files": "Zuletzt verwendete Dateien",
 };
 export default strings;

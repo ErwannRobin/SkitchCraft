@@ -306,5 +306,15 @@ const strings: Record<string, string> = {
   "Restore unsaved": "未保存を復元",
   "Restore all unsaved work": "未保存の作業をすべて復元",
   "Discard unsaved work from last session": "前回のセッションの未保存の作業を破棄",
+  "Region": "範囲",
+  "Show shortcuts on buttons": "ボタンにショートカットを表示",
+  "Untitled": "無題",
+  "{name} + {n} more": "{name} ほか {n} 件",
+  "{n} annotation": "注釈 {n} 件",
+  "{n} annotations": "注釈 {n} 件",
+  "edited": "編集済み",
+  "file missing": "ファイルがありません",
+  "file changed": "ファイルが変更されました",
+  "Recent files": "最近のファイル",
 };
 export default strings;

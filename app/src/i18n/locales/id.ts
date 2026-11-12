@@ -306,5 +306,15 @@ const strings: Record<string, string> = {
   "Restore unsaved": "Pulihkan yang belum disimpan",
   "Restore all unsaved work": "Pulihkan semua pekerjaan yang belum disimpan",
   "Discard unsaved work from last session": "Buang pekerjaan belum disimpan dari sesi terakhir",
+  "Region": "Area",
+  "Show shortcuts on buttons": "Tampilkan pintasan di tombol",
+  "Untitled": "Tanpa judul",
+  "{name} + {n} more": "{name} + {n} lainnya",
+  "{n} annotation": "{n} anotasi",
+  "{n} annotations": "{n} anotasi",
+  "edited": "diedit",
+  "file missing": "file tidak ada",
+  "file changed": "file berubah",
+  "Recent files": "File terbaru",
 };
 export default strings;

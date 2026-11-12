@@ -306,5 +306,15 @@ const strings: Record<string, string> = {
   "Restore unsaved": "恢复未保存内容",
   "Restore all unsaved work": "恢复所有未保存的工作",
   "Discard unsaved work from last session": "丢弃上次会话中未保存的工作",
+  "Region": "区域",
+  "Show shortcuts on buttons": "在按钮上显示快捷键",
+  "Untitled": "未命名",
+  "{name} + {n} more": "{name} 等 {n} 项",
+  "{n} annotation": "{n} 个标注",
+  "{n} annotations": "{n} 个标注",
+  "edited": "已编辑",
+  "file missing": "文件缺失",
+  "file changed": "文件已更改",
+  "Recent files": "最近的文件",
 };
 export default strings;
