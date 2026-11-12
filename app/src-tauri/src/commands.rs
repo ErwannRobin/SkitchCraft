@@ -1736,3 +1736,32 @@ pub async fn load_animation(state: Shared<'_>, path: String) -> Result<Animation
     })
     .await
 }
+
+/// Shows `path` selected in the system file manager (Finder, Explorer), or opens its folder elsewhere.
+#[tauri::command]
+pub async fn reveal_in_folder(path: String) -> Result<(), CmdError> {
+    blocking(move || {
+        let p = PathBuf::from(&path);
+        if !p.exists() {
+            return Err(CmdError::from(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "the file is no longer there",
+            )));
+        }
+        #[cfg(target_os = "macos")]
+        let status = std::process::Command::new("open")
+            .arg("-R")
+            .arg(&p)
+            .status();
+        #[cfg(target_os = "windows")]
+        let status = std::process::Command::new("explorer")
+            .arg(format!("/select,{}", p.display()))
+            .status();
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        let status = std::process::Command::new("xdg-open")
+            .arg(p.parent().unwrap_or(&p))
+            .status();
+        status.map(|_| ()).map_err(CmdError::from)
+    })
+    .await
+}

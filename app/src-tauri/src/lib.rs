@@ -127,6 +127,7 @@ pub fn run() {
             commands::transform_animation,
             commands::load_animation,
             commands::edit_animation,
+            commands::reveal_in_folder,
             windows::set_window_frame,
             windows::window_frame,
             commands::list_folder,

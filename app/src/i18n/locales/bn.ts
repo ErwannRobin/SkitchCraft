@@ -293,5 +293,9 @@ const strings: Record<string, string> = {
   "Makes buildings, walls or doors stand straight instead of leaning back or forward": "পিছনে বা সামনে হেলে থাকা ভবন, দেয়াল বা দরজা সোজা করে",
   "Makes something photographed from an angle look square-on": "কোণ থেকে তোলা কিছুকে সামনে থেকে তোলা মনে হয়",
   "Drag to adjust (double-click: 0)": "সমন্বয় করতে টানুন (ডাবল-ক্লিক: 0)",
+  "Show in Finder": "Finder-এ দেখান",
+  "Show in folder": "ফোল্ডারে দেখান",
+  "Unpin the options": "বিকল্প আনপিন করুন",
+  "Pin the options above the image": "বিকল্পগুলি ছবির উপরে পিন করুন",
 };
 export default strings;

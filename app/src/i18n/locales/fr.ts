@@ -293,5 +293,9 @@ const strings: Record<string, string> = {
   "Makes buildings, walls or doors stand straight instead of leaning back or forward": "Redresse bâtiments, murs ou portes qui penchent vers l’arrière ou l’avant",
   "Makes something photographed from an angle look square-on": "Rend plus symétrique un sujet photographié de biais",
   "Drag to adjust (double-click: 0)": "Faites glisser pour ajuster (double-clic : 0)",
+  "Show in Finder": "Afficher dans le Finder",
+  "Show in folder": "Afficher dans le dossier",
+  "Unpin the options": "Détacher les options",
+  "Pin the options above the image": "Épingler les options au-dessus de l’image",
 };
 export default strings;

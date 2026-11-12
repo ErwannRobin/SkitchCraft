@@ -51,6 +51,8 @@ export interface Backend {
   loadAnimation(path: string): Promise<AnimationInfo>;
   /** Applies an image edit (any-angle rotation, perspective...) to every frame of an animation; returns the new file. */
   editAnimation(path: string, op: EditOp): Promise<string>;
+  /** Shows the file selected in Finder / Explorer. */
+  revealInFolder(path: string): Promise<void>;
   fetchFrame(animationId: number, index: number): Promise<ArrayBuffer>;
   /** Native open dialog with multiple selection; [] when cancelled. */
   pickFiles(): Promise<string[]>;
@@ -222,6 +224,7 @@ class TauriBackend implements Backend {
   thumbUrl(listingId: number, index: number) { return `${this.base}/thumb/${listingId}/${index}`; }
   loadAnimation(path: string) { return this.inv!<AnimationInfo>('load_animation', { path }); }
   editAnimation(path: string, op: EditOp) { return this.inv!<string>('edit_animation', { path, op }); }
+  revealInFolder(path: string) { return this.inv!<void>('reveal_in_folder', { path }); }
   async fetchFrame(animationId: number, index: number) {
     const r = await fetch(`${this.base}/frame/${animationId}/${index}`);
     if (!r.ok) throw { code: 'io', message: `frame ${index}: HTTP ${r.status}` };
@@ -493,6 +496,7 @@ class MockBackend implements Backend {
   }
   async saveMedia() { await sleep(50); }
   async exportAnimated() { await sleep(50); }
+  async revealInFolder() { await sleep(10); }
   async editAnimation(path: string, op: EditOp) { await sleep(20); return path.replace(/(\.[^.]+)$/, `-${op.op}${this.nextDocId++}$1`); }
   async loadAnimation(): Promise<AnimationInfo> {
     await sleep(20);

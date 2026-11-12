@@ -293,5 +293,9 @@ const strings: Record<string, string> = {
   "Makes buildings, walls or doors stand straight instead of leaning back or forward": "後ろや前に傾いた建物・壁・ドアをまっすぐに立たせます",
   "Makes something photographed from an angle look square-on": "斜めから撮ったものを正面から見たようにします",
   "Drag to adjust (double-click: 0)": "ドラッグで調整（ダブルクリックで 0）",
+  "Show in Finder": "Finder で表示",
+  "Show in folder": "フォルダで表示",
+  "Unpin the options": "オプションの固定を解除",
+  "Pin the options above the image": "オプションを画像の上に固定",
 };
 export default strings;

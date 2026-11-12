@@ -51,3 +51,14 @@ describe('restyleAnnotation with fill', () => {
     expect(historyUndo(s).list).toEqual(list);
   });
 });
+
+describe('toolStyleFromAnnotation', () => {
+  it('takes the variant along with the colour, so the next element matches', async () => {
+    const { toolStyleFromAnnotation } = await import('./restyle');
+    const red = { r: 232, g: 48, b: 48, a: 255 };
+    const round = toolStyleFromAnnotation({ kind: 'rect', id: 'r', bounds: { x: 0, y: 0, width: 10, height: 10 }, stroke: { color: red, width: 4 }, fill: null, cornerRadius: 3 }, 4);
+    expect(round).toMatchObject({ color: red, shape: 'roundRect', shapeFill: false });
+    expect(toolStyleFromAnnotation({ kind: 'redaction', id: 'x', bounds: { x: 0, y: 0, width: 5, height: 5 }, method: 'erase', shape: 'ellipse' }, 4).redact).toBe('eraseRound');
+    expect(toolStyleFromAnnotation({ kind: 'pen', id: 'p', points: [], stroke: { color: red, width: 24 }, highlighter: true }, 4).pen).toBe('highlighter');
+  });
+});

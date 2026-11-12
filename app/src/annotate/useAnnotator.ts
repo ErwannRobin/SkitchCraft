@@ -13,7 +13,7 @@ import {
 import { measureText } from './measure';
 import { t } from '../i18n';
 import { toolCursor, toolGlyph } from '../ui/toolGlyphs';
-import { restyleAnnotation, styleOfAnnotation } from './restyle';
+import { restyleAnnotation, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 import {
   applyHandleDrag, hitSelectionHandle, marqueeIds, selectionCentre, selectionFrame, selectionHandles, type HandleDrag, type HandleKind,
 } from './selection';
@@ -531,7 +531,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const escape = useCallback(() => {
     if (drag.current) { cancel(); return; }
     if (editorR.current) { cancelText(); return; }
-    if (cropDraftR.current) { setCropDraft(null); return; }
+    // Esc leaves the crop tool too (like every other tool), dropping the crop being drawn
+    if (cropDraftR.current) { setCropDraft(null); if (toolR.current === 'crop') setTool('select'); return; }
     if (toolR.current !== 'select') { setTool('select'); return; }
     if (selR.current.length) setSel([]);
   }, [cancel, cancelText, setTool, setSel]);
@@ -542,7 +543,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       if (e.target instanceof Element && e.target.closest('[role=menu], [role=dialog], [role=listbox]')) return;
       const arrow = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
       if ((e.key === 'Delete' || e.key === 'Backspace') && selR.current.length) { e.preventDefault(); deleteSelected(); }
-      else if (e.key === 'Enter' && cropDraftR.current) { e.preventDefault(); applyCrop(); }
+      else if (e.key === 'Enter' && cropDraftR.current) { e.preventDefault(); applyCrop(); if (toolR.current === 'crop') setTool('select'); }
       else if (arrow && selR.current.length) {
         e.preventDefault(); e.stopImmediatePropagation();
         const step = (e.shiftKey ? 10 : 1) / viewScale.current;
@@ -551,7 +552,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [deleteSelected, applyCrop, nudge, escape]);
+  }, [deleteSelected, applyCrop, nudge, escape, setTool]);
 
   const resetTransient = () => {
     setDraft(null); setEditor(null); setCropDraft(null); setMarquee(null); setTransforming(false);
@@ -591,6 +592,14 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     push((l) => l.map((a) => (ids.has(a.id) && a.kind === 'arrow' && a.via ? { ...a, via: null } : a)));
   }, [push]);
 
+  // selecting an element loads its settings: the next element drawn looks like it
+  const selKey = selectedIds.join(',');
+  useEffect(() => {
+    const ids = new Set(selectedIds);
+    const a = hR.current.list.find((x) => ids.has(x.id));
+    if (a) setStyleState((s) => ({ ...s, ...toolStyleFromAnnotation(a, baseWidth()) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selKey]);
   /** Style read back from the first selected element, so the chrome shows the selection's settings. */
   const selectionStyle = useMemo((): Partial<ToolStyle> | null => {
     const a = h.list.find((x) => selectedIds.includes(x.id));

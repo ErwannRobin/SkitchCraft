@@ -2,11 +2,11 @@
 // selected elements (colour, fill or background, width, border, a stamp's text, an obscured area's shape).
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from 'react';
 import { t } from '../i18n';
-import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, type AnnotatorApi, type SizeId } from '../annotate/toolState';
+import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, STAMPS, type AnnotatorApi, type SizeId, type StampId } from '../annotate/toolState';
 import type { Annotation, Color, Rect } from '../lib/types';
 import { GlyphIcon, ImageCommandIcon, TrashIcon } from './icons';
 import { isIdentity, type CorrectionKind, type Corrections } from '../edit/corrections';
-import { FILL_GLYPH, GLYPH, REDACT_GLYPH } from './toolGlyphs';
+import { FILL_GLYPH, GLYPH, REDACT_GLYPH, STAMP_GLYPH } from './toolGlyphs';
 
 const rgb = (c: Color) => `rgb(${c.r}, ${c.g}, ${c.b})`;
 const same = (a: Color | undefined | null, b: Color | undefined | null) => !!a && !!b && a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
@@ -14,7 +14,7 @@ const SIZES: { id: SizeId; label: string }[] = [{ id: 's', label: 'S' }, { id: '
 const KIND_LABEL: Record<Annotation['kind'], string> = {
   arrow: 'Arrow', rect: 'Rectangle', ellipse: 'Ellipse', text: 'Text', marker: 'Step', stamp: 'Stamp', emoji: 'Emoji', highlight: 'Highlight', pen: 'Drawing', redaction: 'Obscured area',
 };
-const NO_COLOUR = new Set<Annotation['kind']>(['emoji', 'redaction']);
+const NO_COLOUR = new Set<Annotation['kind']>(['emoji', 'redaction', 'stamp']);
 const NO_SIZE = new Set<Annotation['kind']>(['highlight', 'redaction']);
 const NO_BORDER = new Set<Annotation['kind']>(['highlight', 'redaction']);
 const TEXT_BACKGROUNDS: { name: string; color: Color | null }[] = [
@@ -194,6 +194,32 @@ function StampLabel({ annot, stamp }: { annot: AnnotatorApi; stamp: Extract<Anno
   );
 }
 
+const STAMP_IDS = Object.keys(STAMPS) as StampId[];
+
+/** A stamp's kind (its sign and colour together): picked as icons, not as a colour. */
+function StampKinds({ annot, stamps }: { annot: AnnotatorApi; stamps: Extract<Annotation, { kind: 'stamp' }>[] }) {
+  const first = stamps[0];
+  const defaults = new Set(STAMP_IDS.map((id) => t(STAMPS[id].label)));
+  return (
+    <div className="ctx-group" role="radiogroup" aria-label={t('Stamp')}>
+      <span className="ctx-cap">{t('Stamp')}</span>
+      {STAMP_IDS.map((id) => {
+        const st = STAMPS[id];
+        const on = first.symbol === st.symbol && same(first.color, st.color);
+        return (
+          <button key={id} type="button" role="radio" aria-checked={on} className="ctx-icon ctx-stamp" title={t(st.label)} aria-label={t(st.label)}
+            onClick={() => annot.updateSelected((a) => (a.kind === 'stamp'
+              // a stamp still showing its default text takes the new kind's text; typed text is kept
+              ? { ...a, symbol: st.symbol, color: st.color, label: a.label === null || defaults.has(a.label) ? t(st.label) : a.label }
+              : a))}>
+            <span className="stamp-disc" style={{ background: rgb(st.color) }} aria-hidden="true"><GlyphIcon g={STAMP_GLYPH[st.symbol]} size={13} /></span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function ItemBar({ annot, items }: { annot: AnnotatorApi; items: Annotation[] }) {
   const kinds = new Set(items.map((a) => a.kind));
   const st = { ...annot.style, ...(annot.selectionStyle ?? {}) };
@@ -206,6 +232,7 @@ function ItemBar({ annot, items }: { annot: AnnotatorApi; items: Annotation[] })
     <div className="ctxbar" role="toolbar" aria-label={`${title} options`}>
       <span className="ctx-title">{title}</span>
       {stamp && <StampLabel annot={annot} stamp={stamp} />}
+      {items.some((a) => a.kind === 'stamp') && <StampKinds annot={annot} stamps={items.filter((a): a is Extract<Annotation, { kind: 'stamp' }> => a.kind === 'stamp')} />}
       {[...kinds].some((k) => !NO_COLOUR.has(k)) && <Swatches label={t('Colour')} choices={PALETTE} value={st.color} onPick={(c) => c && annot.setStyle({ color: c })} />}
       {shapes && (
         <div className="ctx-group" role="radiogroup" aria-label={t('Fill')}>
@@ -281,7 +308,7 @@ export function placeBar(W: number, H: number, w: number, h: number, avoid: Rect
 
 /** The options bar, floating where it does not hide what it applies to; drag it by its grip to put it elsewhere
  * (it stays there while it is open). */
-function Floating({ avoid, label, children }: { avoid: Rect | null; label: string; children: ReactNode }) {
+function Floating({ avoid, label, children, onPin }: { avoid: Rect | null; label: string; children: ReactNode; onPin?(): void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [auto, setAuto] = useState<Pos | null>(null);
   const [manual, setManual] = useState<Pos | null>(null);
@@ -316,14 +343,79 @@ function Floating({ avoid, label, children }: { avoid: Rect | null; label: strin
         <svg width="8" height="16" viewBox="0 0 8 16" aria-hidden="true">{[2, 6].map((x) => [3, 8, 13].map((y) => <circle key={`${x}${y}`} cx={x} cy={y} r="1.3" />))}</svg>
       </span>
       {children}
+      {onPin && <PinButton pinned={false} onPin={onPin} />}
     </div>
   );
 }
 
-export function ContextBar({ annot, avoid = null, rotation }: { annot: AnnotatorApi; avoid?: Rect | null; rotation?: CropRotation }) {
-  if (annot.tool === 'crop' && annot.cropDraft) return <Floating avoid={avoid} label={t('Crop options')}><CropBar annot={annot} rotation={rotation} /></Floating>;
-  if (!annot.selectedIds.length) return null;
+const PinGlyph = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M9 3.5h6l-1 5.5 3.5 3.5v1.5h-11V12.5L10 9z" /><path d="M12 14v6.5" />
+  </svg>
+);
+
+function PinButton({ pinned, onPin }: { pinned: boolean; onPin(): void }) {
+  const label = t(pinned ? 'Unpin the options' : 'Pin the options above the image');
+  return <button type="button" className="ctx-pin" aria-pressed={pinned} title={label} aria-label={label} onClick={onPin}><PinGlyph /></button>;
+}
+
+/** Pinned: the options sit in a band above the image, as part of the background (the image makes room for them). */
+function Dock({ children, onPin }: { children: ReactNode; onPin(): void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current, stage = el?.parentElement; if (!el || !stage) return;
+    const set = () => stage.style.setProperty('--dock-h', `${el.offsetHeight}px`);
+    set();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(set);
+    ro?.observe(el);
+    return () => { ro?.disconnect(); stage.style.removeProperty('--dock-h'); };
+  }, []);
+  return (
+    <div ref={ref} className="ctx-dock">
+      <div className="ctx-dock-inner">{children}</div>
+      <PinButton pinned onPin={onPin} />
+    </div>
+  );
+}
+
+/** The settings new elements get from the current tool (shown in the pinned band when nothing is selected). */
+function StyleBar({ annot }: { annot: AnnotatorApi }) {
+  const st = annot.style, tool = annot.tool;
+  const colour = tool !== 'redact' && tool !== 'crop';
+  const sized = tool !== 'redact' && tool !== 'crop';
+  return (
+    <div className="ctxbar" role="toolbar" aria-label={t('Options')}>
+      {colour && <Swatches label={t('Colour')} choices={PALETTE} value={st.color} onPick={(c) => c && annot.setStyle({ color: c })} />}
+      {tool === 'shape' && (
+        <div className="ctx-group" role="radiogroup" aria-label={t('Fill')}>
+          <span className="ctx-cap">{t('Fill')}</span>
+          {(['outline', 'filled'] as const).map((f) => (
+            <button key={f} type="button" role="radio" aria-checked={(f === 'filled') === !!st.shapeFill} className="ctx-icon" title={f === 'filled' ? 'Filled' : 'Outline'} aria-label={f === 'filled' ? 'Filled' : 'Outline'}
+              onClick={() => annot.setStyle({ shapeFill: f === 'filled' })}><GlyphIcon g={FILL_GLYPH[f]} size={18} /></button>
+          ))}
+        </div>
+      )}
+      {sized && (
+        <div className="ctx-group" role="radiogroup" aria-label={t('Width')}>
+          <span className="ctx-cap">{t('Width')}</span>
+          {SIZES.map((sz) => <button key={sz.id} type="button" role="radio" aria-checked={st.size === sz.id} className="ctx-chip" onClick={() => annot.setStyle({ size: sz.id })}>{t(sz.label)}</button>)}
+        </div>
+      )}
+      {colour && <Swatches label={t('Border')} choices={OUTLINE_CHOICES.slice(0, 3)} value={st.outline} onPick={(c) => c && annot.setStyle({ outline: c })} />}
+    </div>
+  );
+}
+
+export function ContextBar({ annot, avoid = null, rotation, pinned = false, onPin }: {
+  annot: AnnotatorApi; avoid?: Rect | null; rotation?: CropRotation;
+  /** The options sit in a band above the image instead of floating over it. */
+  pinned?: boolean; onPin?(): void;
+}) {
   const ids = new Set(annot.selectedIds);
-  const items = annot.annotations.filter((a) => ids.has(a.id));
-  return items.length ? <Floating avoid={avoid} label={t('Options')}><ItemBar annot={annot} items={items} /></Floating> : null;
+  const items = annot.selectedIds.length ? annot.annotations.filter((a) => ids.has(a.id)) : [];
+  const crop = annot.tool === 'crop' && annot.cropDraft;
+  const content = crop ? <CropBar annot={annot} rotation={rotation} /> : items.length ? <ItemBar annot={annot} items={items} /> : null;
+  if (pinned && onPin) return <Dock onPin={onPin}>{content ?? <StyleBar annot={annot} />}</Dock>;
+  if (!content) return null;
+  return <Floating avoid={avoid} label={t(crop ? 'Crop options' : 'Options')} onPin={onPin}>{content}</Floating>;
 }
