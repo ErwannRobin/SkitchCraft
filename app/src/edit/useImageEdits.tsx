@@ -51,6 +51,9 @@ export interface ImageEdits {
 
 interface Job { label: string; cancellable: boolean }
 
+/** Edits whose result shows at once: no message afterwards (undo stays on ⌘Z). */
+const OBVIOUS_EDITS = new Set<EditOp['op']>(['rotate', 'flip', 'rotateAngle', 'perspective', 'crop', 'extend', 'resize', 'adjust', 'redEye']);
+
 const ZERO_MARGINS: Margins = { left: 0, top: 0, right: 0, bottom: 0 };
 const DETECT_MIN_CONFIDENCE = 0.5;
 
@@ -131,7 +134,7 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
   useEffect(() => { epoch.current++; setMode(null); }, [docId]);
 
   /** Shows `summary` as the new base image: annotations follow `map`, one undo step, toast with Undo. Discards a stale result. */
-  const commit = useCallback((source: ImageSummary, startEpoch: number, summary: ImageSummary, map: PointMap | null, title: string, detail?: string, after?: (s: ImageSummary) => void) => {
+  const commit = useCallback((source: ImageSummary, startEpoch: number, summary: ImageSummary, map: PointMap | null, title: string | null, detail?: string, after?: (s: ImageSummary) => void) => {
     const { annotator: a, onDocCreated, notify } = latest.current;
     if (epoch.current !== startEpoch || latest.current.displayDoc?.docId !== source.docId) {
       void backend.closeImage(summary.docId).catch(() => undefined);
@@ -142,6 +145,8 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
     onDocCreated(summary);
     setMode(null);
     after?.(summary);
+    // edits whose result is plain to see (turned, cropped, straightened...) need no message
+    if (!title) return;
     notify('info', title, detail, {
       label: 'Undo',
       run: () => { if (!latest.current.annotator.undoImageEdit(summary.docId)) latest.current.notify('info', 'Nothing to undo: the image changed since'); },
@@ -157,7 +162,8 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
       const unsubscribe = await backend.onEditProgress(setProgress);
       try {
         const result = await backend.editImage(doc.docId, op);
-        commit(doc, startEpoch, result.summary, editPointMap(op, doc, result.summary), title, result.notes.join(' · ') || undefined, after);
+        const notes = result.notes.join(' · ') || undefined;
+        commit(doc, startEpoch, result.summary, editPointMap(op, doc, result.summary), OBVIOUS_EDITS.has(op.op) && !notes ? null : title, notes, after);
       } catch (e) { reportFailure(e, 'Edit failed'); }
       finally { unsubscribe(); }
     });
@@ -175,7 +181,7 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
         if (next.docId === doc.docId) { latest.current.notify('info', 'Already showing this image'); return; }
         const s = Math.min(next.width / doc.width, next.height / doc.height);
         const map: PointMap = (p: Point) => ({ x: p.x * s, y: p.y * s });
-        commit(doc, startEpoch, next, map, 'Image replaced', next.fileName);
+        commit(doc, startEpoch, next, map, null, next.fileName);
       } catch (e) { reportFailure(e, 'Replace failed'); }
     });
   }, [backend, commit, guarded, reportFailure]);

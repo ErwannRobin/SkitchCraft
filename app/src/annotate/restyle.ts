@@ -95,3 +95,20 @@ export function styleOfAnnotation(a: Annotation, base: number): Partial<ToolStyl
   }
   return out;
 }
+
+/** Everything a new element would take from `a`: its colour, border, size and fill, plus which shape, pen or obscure
+ * variant it is. Selecting an element makes these the settings for the next one drawn. */
+export function toolStyleFromAnnotation(a: Annotation, base: number): Partial<ToolStyle> {
+  const out = styleOfAnnotation(a, base);
+  switch (a.kind) {
+    case 'rect': out.shape = a.cornerRadius > 0 ? 'roundRect' : 'rect'; break;
+    case 'ellipse': out.shape = 'ellipse'; break;
+    case 'highlight': out.shape = 'highlightBox'; break;
+    case 'pen': out.pen = a.highlighter ? 'highlighter' : 'pen'; break;
+    case 'redaction':
+      if (a.method !== 'solid') out.redact = a.method === 'erase' ? (a.shape === 'ellipse' ? 'eraseRound' : 'erase') : (a.shape === 'ellipse' ? 'round' : 'pixelate');
+      break;
+    default: break;
+  }
+  return out;
+}

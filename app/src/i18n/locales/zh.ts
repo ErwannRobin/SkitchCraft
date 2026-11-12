@@ -293,5 +293,9 @@ const strings: Record<string, string> = {
   "Makes buildings, walls or doors stand straight instead of leaning back or forward": "让向后或向前倾斜的建筑、墙壁或门变直",
   "Makes something photographed from an angle look square-on": "让斜着拍的物体看起来像正面拍摄",
   "Drag to adjust (double-click: 0)": "拖动以调整（双击：0）",
+  "Show in Finder": "在访达中显示",
+  "Show in folder": "在文件夹中显示",
+  "Unpin the options": "取消固定选项",
+  "Pin the options above the image": "将选项固定在图片上方",
 };
 export default strings;
