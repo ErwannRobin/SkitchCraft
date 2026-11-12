@@ -9,7 +9,7 @@
 .edit-eye.selected { stroke: #fff; stroke-width: 3; stroke-dasharray: 5 3; }
 .edit-eye.draft { stroke-dasharray: 4 3; }
 
-.edit-bar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 24px);
+.edit-bar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 24px);
   padding: 6px 10px; background: var(--pop); border: 1px solid var(--pop-border); border-radius: 8px; box-shadow: var(--shadow); color: var(--text); font-size: 12px; }
 .edit-bar button { padding: 4px 10px; border: 1px solid var(--pop-border); }
 .edit-bar .edit-apply { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }

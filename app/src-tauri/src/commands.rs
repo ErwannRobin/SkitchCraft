@@ -507,6 +507,9 @@ fn open_document_impl(path: &Path) -> Result<OpenedDocument, CmdError> {
         src.set_file_name("document.png");
     }
     std::fs::write(&src, bytes)?;
+    // the engine names files by their canonical path (macOS temp folders sit behind a symlink): hand back that
+    // spelling so the objects are found under the path the picture opens as
+    let src = dunce::canonicalize(&src).unwrap_or(src);
     Ok(OpenedDocument {
         source_path: src.to_string_lossy().into_owned(),
         annotations: if v["annotations"].is_array() {
@@ -922,6 +925,12 @@ mod tests {
             "the picture is kept byte for byte"
         );
         assert!(back.source_path.ends_with("Report.png"));
+        let reopened = state.store.open(Path::new(&back.source_path)).unwrap().0;
+        assert_eq!(
+            reopened.summary(false).path,
+            back.source_path,
+            "objects are keyed by the path the picture opens as"
+        );
         assert_eq!(
             back.annotations, objects,
             "objects come back as saved, unknown fields included"
@@ -1858,6 +1867,7 @@ pub async fn transform_animation(
         let src = PathBuf::from(&path);
         let out = animation_copy_path(&src)?;
         vw_engine::save_media_transformed(&src, &out, transform)?;
+        let out = dunce::canonicalize(&out).unwrap_or(out);
         Ok(out.to_string_lossy().into_owned())
     })
     .await
@@ -1912,7 +1922,12 @@ pub async fn edit_animation(
 ) -> Result<String, CmdError> {
     let state = state.inner().clone();
     blocking(move || {
-        edit_animation_impl(&state, Path::new(&path), &op).map(|p| p.to_string_lossy().into_owned())
+        edit_animation_impl(&state, Path::new(&path), &op).map(|p| {
+            dunce::canonicalize(&p)
+                .unwrap_or(p)
+                .to_string_lossy()
+                .into_owned()
+        })
     })
     .await
 }

@@ -531,6 +531,18 @@ export default function App({ backend }: { backend: Backend }) {
       } else {
         const summary = await backend.openImage(path);
         if (my !== token.current) { discardStale(summary); return; }
+        // the engine may spell the path differently (symlinked folders): what was kept for `path` belongs to it
+        if (summary.path !== path) {
+          const kept = store.current.get(path);
+          if (kept && !store.current.has(summary.path)) { store.current.set(summary.path, kept); store.current.delete(path); }
+          const base = baselines.current.get(path);
+          if (base && !baselines.current.has(summary.path)) baselines.current.set(summary.path, base);
+          const docFile = docFiles.current.get(path);
+          if (docFile) docFiles.current.set(summary.path, docFile);
+          const m = animated.current.get(path), pl = players.current.get(path);
+          if (m) animated.current.set(summary.path, m);
+          if (pl) players.current.set(summary.path, pl);
+        }
         if (!(await show(summary, t0))) { setBusy(false); return; }
         later.current.addRecent(summary);
       }

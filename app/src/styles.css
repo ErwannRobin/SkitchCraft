@@ -345,7 +345,8 @@ html.overhang .drag-tab { height: calc(30px + var(--tab-drop)); bottom: calc(-1 
 
 /* Options bar above the image: crop settings, or the selected element's settings */
 /* the options bar floats where it does not hide what it applies to; its grip moves it */
-.ctx-float { position: absolute; z-index: 7; max-width: calc(100% - 16px); animation: pop-in var(--dur) var(--ease); }
+/* options bars stay under the top bar's menus (z 5) and above the image */
+.ctx-float { position: absolute; z-index: 3; max-width: calc(100% - 16px); animation: pop-in var(--dur) var(--ease); }
 .ctx-float:not(.moved) { transition: left var(--dur) var(--ease), top var(--dur) var(--ease); }
 .ctx-grip { position: absolute; left: 3px; top: 0; bottom: 0; width: 16px; z-index: 1; display: grid; place-items: center; cursor: grab; color: var(--muted); border-radius: 10px 0 0 10px; touch-action: none; }
 .ctx-grip:hover { color: var(--text); }
@@ -358,7 +359,7 @@ html.overhang .drag-tab { height: calc(30px + var(--tab-drop)); bottom: calc(-1 
 .ctx-pin:hover { color: var(--text); background: var(--hover); }
 .ctx-pin[aria-pressed="true"] { color: var(--accent); }
 /* pinned: a band above the image, drawn as part of the background around it (no box, no border) */
-.ctx-dock { position: absolute; top: 0; left: 0; right: 0; z-index: 7; display: flex; justify-content: center; align-items: flex-start; padding: 4px 40px 2px; background: var(--canvas); }
+.ctx-dock { position: absolute; top: 0; left: 0; right: 0; z-index: 3; display: flex; justify-content: center; align-items: flex-start; padding: 4px 40px 2px; background: var(--canvas); }
 .ctx-dock-inner { display: flex; justify-content: center; min-width: 0; max-width: 100%; }
 .ctx-dock .ctxbar { background: transparent; border: 0; box-shadow: none; padding: 4px 6px; border-radius: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .ctx-dock .ctx-row { border-top: 0; padding-top: 0; }
