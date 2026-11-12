@@ -40,7 +40,7 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, captureModes 
         <img className="empty-logo" src={appIcon} alt="" draggable={false} />
         <p className="empty-brand">{t('SkitchCraft')}</p>
         {/* Brand tagline: stays in English in every language, like the product name. */}
-        <p className="empty-slogan">Annotate. Capture. Share.</p>
+        <p className="empty-slogan">Capture. Annotate. Share.</p>
         <h1>{t('Drop an image to start')}</h1>
         <div className="empty-actions">
           <button type="button" className="primary" title={tip(t('Open'), openKeys)} onClick={onOpenImage}><OpenIcon />{t('Open')}{key(openKeys)}</button>
