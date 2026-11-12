@@ -300,5 +300,11 @@ const strings: Record<string, string> = {
   "Save editable document…": "حفظ مستند قابل للتحرير…",
   "Saved as an editable document": "تم الحفظ كمستند قابل للتحرير",
   "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "تبقى المناطق المخفية قابلة للتحرير، فيمكن لأي شخص لديه هذا الملف كشفها. للمشاركة، صدّر صورة بدلًا من ذلك.",
+  "Unsaved work": "عمل غير محفوظ",
+  "Restore all": "استعادة الكل",
+  "Discard": "تجاهل",
+  "Restore unsaved": "استعادة غير المحفوظ",
+  "Restore all unsaved work": "استعادة كل العمل غير المحفوظ",
+  "Discard unsaved work from last session": "تجاهل العمل غير المحفوظ من الجلسة السابقة",
 };
 export default strings;

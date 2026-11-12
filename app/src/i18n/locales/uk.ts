@@ -300,5 +300,11 @@ const strings: Record<string, string> = {
   "Save editable document…": "Зберегти документ для редагування…",
   "Saved as an editable document": "Збережено як документ для редагування",
   "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "Приховані області залишаються редагованими: будь-хто з цим файлом може їх відкрити. Щоб поділитися, експортуйте зображення.",
+  "Unsaved work": "Незбережена робота",
+  "Restore all": "Відновити все",
+  "Discard": "Відкинути",
+  "Restore unsaved": "Відновити незбережене",
+  "Restore all unsaved work": "Відновити всю незбережену роботу",
+  "Discard unsaved work from last session": "Відкинути незбережену роботу минулого сеансу",
 };
 export default strings;

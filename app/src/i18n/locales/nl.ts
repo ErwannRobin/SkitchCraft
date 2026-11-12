@@ -300,5 +300,11 @@ const strings: Record<string, string> = {
   "Save editable document…": "Bewerkbaar document bewaren…",
   "Saved as an editable document": "Bewaard als bewerkbaar document",
   "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "Verborgen gebieden blijven bewerkbaar: iedereen met dit bestand kan ze onthullen. Exporteer een afbeelding om te delen.",
+  "Unsaved work": "Niet-opgeslagen werk",
+  "Restore all": "Alles herstellen",
+  "Discard": "Verwerpen",
+  "Restore unsaved": "Niet-opgeslagen herstellen",
+  "Restore all unsaved work": "Al het niet-opgeslagen werk herstellen",
+  "Discard unsaved work from last session": "Niet-opgeslagen werk van de vorige sessie verwerpen",
 };
 export default strings;

@@ -1,7 +1,7 @@
-import type { CaptureMode } from '../lib/types';
+import type { CaptureMode, RecoverySession } from '../lib/types';
 import { t } from '../i18n';
 import { displayShortcut } from '../lib/shortcuts';
-import { baseName } from './commands';
+import { baseName, unsavedDetail, unsavedLabel } from './commands';
 import appIcon from '../assets/app-icon.png';
 import { CaptureIcon, PasteIcon, ScreenCaptureIcon, WindowCaptureIcon } from './platformIcons';
 
@@ -9,13 +9,15 @@ interface Props {
   mac: boolean; recent: string[]; onOpenImage(): void; onOpenPath(path: string): void; onPalette(): void;
   // P0 completion; optional until wired
   captureModes?: CaptureMode[]; onCapture?(mode: CaptureMode): void; onPaste?(): void;
+  /** Unsaved work left by a previous run (crash or forced quit): suggested here instead of a startup prompt. */
+  unsaved?: RecoverySession[]; unsavedBusy?: boolean; onRestoreUnsaved?(id: string | null): void; onDiscardUnsaved?(): void;
 }
 
 const CAPTURE_BUTTONS = [
   { mode: 'region', label: 'Capture region', icon: CaptureIcon }, { mode: 'window', label: 'Capture window', icon: WindowCaptureIcon }, { mode: 'screen', label: 'Capture screen', icon: ScreenCaptureIcon },
 ] as const;
 
-export function EmptyState({ mac, recent, onOpenImage, onOpenPath, onPalette, captureModes = [], onCapture, onPaste }: Props) {
+export function EmptyState({ mac, recent, onOpenImage, onOpenPath, onPalette, captureModes = [], onCapture, onPaste, unsaved = [], unsavedBusy = false, onRestoreUnsaved, onDiscardUnsaved }: Props) {
   const k = (s: string) => <kbd>{displayShortcut(s, mac)}</kbd>;
   return (
     <div className="empty-state">
@@ -37,6 +39,22 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, onPalette, ca
             ))}
             {onPaste && <button type="button" onClick={onPaste} title={`Paste (${displayShortcut('⌘V', mac)})`}><PasteIcon />{t('Paste from clipboard')}</button>}
           </div>
+        )}
+        {unsaved.length > 0 && onRestoreUnsaved && (
+          <section aria-label={t('Unsaved work')} className="empty-recent empty-unsaved">
+            <div className="empty-unsaved-head">
+              <h2>{t('Unsaved work')}</h2>
+              {unsaved.length > 1 && <button type="button" className="link" disabled={unsavedBusy} onClick={() => onRestoreUnsaved(null)}>{t('Restore all')}</button>}
+              {onDiscardUnsaved && <button type="button" className="link danger" disabled={unsavedBusy} title={t('Discard unsaved work from last session')} onClick={onDiscardUnsaved}>{t('Discard')}</button>}
+            </div>
+            <ul>{unsaved.map((s) => (
+              <li key={s.id}>
+                <button type="button" disabled={unsavedBusy} title={s.items.map((i) => i.sourcePath ?? i.fileName).join('\n')} onClick={() => onRestoreUnsaved(s.id)}>
+                  <span className="name">{unsavedLabel(s)}</span><span className="meta">{unsavedDetail(s)}</span>
+                </button>
+              </li>
+            ))}</ul>
+          </section>
         )}
         {recent.length > 0 && (
           <section aria-label={t('Recent files')} className="empty-recent">

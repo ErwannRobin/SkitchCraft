@@ -300,5 +300,11 @@ const strings: Record<string, string> = {
   "Save editable document…": "Simpan dokumen yang dapat diedit…",
   "Saved as an editable document": "Disimpan sebagai dokumen yang dapat diedit",
   "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "Area yang disamarkan tetap dapat diedit: siapa pun yang punya file ini bisa membukanya. Untuk berbagi, ekspor gambar.",
+  "Unsaved work": "Pekerjaan belum disimpan",
+  "Restore all": "Pulihkan semua",
+  "Discard": "Buang",
+  "Restore unsaved": "Pulihkan yang belum disimpan",
+  "Restore all unsaved work": "Pulihkan semua pekerjaan yang belum disimpan",
+  "Discard unsaved work from last session": "Buang pekerjaan belum disimpan dari sesi terakhir",
 };
 export default strings;

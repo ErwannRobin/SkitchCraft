@@ -300,5 +300,11 @@ const strings: Record<string, string> = {
   "Save editable document…": "편집 가능한 문서 저장…",
   "Saved as an editable document": "편집 가능한 문서로 저장됨",
   "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "가린 영역은 편집 가능한 상태로 남아 이 파일을 가진 사람은 다시 드러낼 수 있습니다. 공유하려면 이미지로 내보내세요.",
+  "Unsaved work": "저장되지 않은 작업",
+  "Restore all": "모두 복원",
+  "Discard": "버리기",
+  "Restore unsaved": "저장되지 않은 항목 복원",
+  "Restore all unsaved work": "저장되지 않은 작업 모두 복원",
+  "Discard unsaved work from last session": "지난 세션의 저장되지 않은 작업 버리기",
 };
 export default strings;

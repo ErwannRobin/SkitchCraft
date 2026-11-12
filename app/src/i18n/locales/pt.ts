@@ -300,5 +300,11 @@ const strings: Record<string, string> = {
   "Save editable document…": "Guardar documento editável…",
   "Saved as an editable document": "Guardado como documento editável",
   "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "As áreas ocultas continuam editáveis: quem tiver este ficheiro pode revelá-las. Para partilhar, exporte uma imagem.",
+  "Unsaved work": "Trabalho não salvo",
+  "Restore all": "Restaurar tudo",
+  "Discard": "Descartar",
+  "Restore unsaved": "Restaurar não salvo",
+  "Restore all unsaved work": "Restaurar todo o trabalho não salvo",
+  "Discard unsaved work from last session": "Descartar o trabalho não salvo da última sessão",
 };
 export default strings;

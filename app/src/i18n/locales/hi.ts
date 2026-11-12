@@ -300,5 +300,11 @@ const strings: Record<string, string> = {
   "Save editable document…": "संपादन योग्य दस्तावेज़ सहेजें…",
   "Saved as an editable document": "संपादन योग्य दस्तावेज़ के रूप में सहेजा गया",
   "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "छिपे हुए हिस्से संपादन योग्य रहते हैं: इस फ़ाइल वाला कोई भी उन्हें खोल सकता है। साझा करने के लिए छवि निर्यात करें।",
+  "Unsaved work": "बिना सहेजा काम",
+  "Restore all": "सब पुनर्स्थापित करें",
+  "Discard": "छोड़ें",
+  "Restore unsaved": "बिना सहेजा पुनर्स्थापित करें",
+  "Restore all unsaved work": "सारा बिना सहेजा काम पुनर्स्थापित करें",
+  "Discard unsaved work from last session": "पिछले सत्र का बिना सहेजा काम छोड़ें",
 };
 export default strings;

@@ -74,7 +74,7 @@ async function mayOfferRestore(): Promise<boolean> {
   try { const { getCurrentWebviewWindow } = await import('@tauri-apps/api/webviewWindow'); return getCurrentWebviewWindow().label === 'main'; } catch { return false; }
 }
 
-/** Orphaned sessions found at startup, offered once. `check()` is called by the window that received no initial paths. */
+/** Orphaned sessions found at startup, suggested (never forced) next to the recent files. `check()` is called by the window that received no initial paths. */
 export function useRecoveryList(backend: Backend) {
   const [sessions, setSessions] = useState<RecoverySession[] | null>(null);
   const checked = useRef(false);
@@ -84,6 +84,10 @@ export function useRecoveryList(backend: Backend) {
     void mayOfferRestore().then((ok) => ok ? backend.recoveryList() : [])
       .then((l) => { if (l.length) setSessions(l); }).catch(() => {});
   }, [backend]);
-  const clear = useCallback(() => setSessions(null), []);
-  return { sessions, check, clear };
+  /** Forgets the given sessions (restored or discarded); the others stay suggested. */
+  const remove = useCallback((ids: string[]) => setSessions((l) => {
+    const rest = l?.filter((x) => !ids.includes(x.id)) ?? [];
+    return rest.length ? rest : null;
+  }), []);
+  return { sessions, check, remove };
 }

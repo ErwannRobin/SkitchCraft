@@ -17,7 +17,6 @@ import { usePlatform, type PlatformHost } from './platform/usePlatform';
 import { useDialogs } from './session/Dialogs';
 import { baselineFrom, dirtyKeys, shouldKeepHistory, type Baseline } from './session/dirty';
 import { indexByPath } from './session/fsChange';
-import { RecoverySheet } from './session/RecoverySheet';
 import { buildRecoveryItems, planRestore, type OriginInfo, type RecoveryEntry } from './session/recoveryItems';
 import { extFor, normalizeExportPrefs, stemOf } from './session/save';
 import type { DragFile } from './lib/backend';
@@ -830,7 +829,6 @@ export default function App({ backend }: { backend: Backend }) {
   const recoveryKey = useMemo(() => ({}), [hist, rev, doc]); // eslint-disable-line react-hooks/exhaustive-deps
   const recovery = useRecoveryAutosave({ backend, dirtyCount: dirtyList.length, changeKey: recoveryKey, build: buildItems });
   const recoveryList = useRecoveryList(backend);
-  const recoveryOpen = useRef(false); recoveryOpen.current = !!recoveryList.sessions;
 
   const restoreSessions = useCallback(async (sessions: RecoverySession[]) => {
     setRestoring(true);
@@ -846,7 +844,7 @@ export default function App({ backend }: { backend: Backend }) {
       const steps = planRestore(items, (p) => exists.get(p) === true);
       const usable = steps.filter((s) => s.kind !== 'skip');
       const skipped = steps.filter((s) => s.kind === 'skip');
-      if (!usable.length) { push('error', 'Nothing could be restored', skipped.map((s) => s.fileName).join(', ')); recoveryList.clear(); return; }
+      if (!usable.length) { push('error', 'Nothing could be restored', skipped.map((s) => s.fileName).join(', ')); recoveryList.remove(sessions.map((s) => s.id)); return; }
       const infos = new Map<typeof usable[number], OriginInfo>();
       for (const s of usable) {
         if (s.kind === 'file') store.current.set(s.sourcePath, s.history);
@@ -877,7 +875,7 @@ export default function App({ backend }: { backend: Backend }) {
       if (rest.length) pendingSessions.current.push(...got.map((g) => g.sid));
       else for (const g of got) await backend.recoveryDiscard(g.sid).catch(() => {});
       push('info', `Restored ${usable.length} image${usable.length === 1 ? '' : 's'}`, skipped.length ? `Skipped: ${skipped.map((s) => s.fileName).join(', ')}` : undefined);
-      recoveryList.clear();
+      recoveryList.remove(sessions.map((s) => s.id));
     } catch (e) { fail(e); } finally { setRestoring(false); }
   }, [backend, openFile, openIndex, show, push, fail, recoveryList, abortOpens, fetchVirtual, setVirtual]);
   const finishRestore = useCallback(async () => {
@@ -892,8 +890,17 @@ export default function App({ backend }: { backend: Backend }) {
   }, [show, finishRestore]);
   const discardSessions = useCallback(async (sessions: RecoverySession[]) => {
     setRestoring(true);
-    try { for (const s of sessions) await backend.recoveryDiscard(s.id).catch(() => {}); } finally { setRestoring(false); recoveryList.clear(); }
+    try { for (const s of sessions) await backend.recoveryDiscard(s.id).catch(() => {}); } finally { setRestoring(false); recoveryList.remove(sessions.map((s) => s.id)); }
   }, [backend, recoveryList]);
+  /** Unsaved work from a previous run, suggested next to the recent files (no startup prompt). `null` restores every session. */
+  const restoreUnsaved = useCallback((id: string | null) => {
+    const all = recoveryList.sessions ?? [];
+    const pick = id == null ? all : all.filter((s) => s.id === id);
+    if (pick.length && !restoring) void restoreSessions(pick);
+  }, [recoveryList.sessions, restoring, restoreSessions]);
+  const discardUnsaved = useCallback(() => { if (recoveryList.sessions && !restoring) void discardSessions(recoveryList.sessions); }, [recoveryList.sessions, restoring, discardSessions]);
+  // restoring replaces the listing: keep the current unsaved changes reachable by asking to save or close them first
+  const unsavedBlocked = restoring ? 'Restoring…' : dirtyList.length ? 'Save or close the current changes first' : null;
 
   // ---- closing
   /** `keep`: remember the image (and its annotations, folder and undo history) so ⌘Z can reopen it. */
@@ -1155,7 +1162,7 @@ export default function App({ backend }: { backend: Backend }) {
     commands: () => buildCommands(hostRef.current!),
     undo, redo, copyImage: () => { void copyNow(); },
     isBusy: () => busyRef.current || annot.current.isEditing,
-    isModalOpen: () => dialogsRef.current.open || recoveryOpen.current || overlayRef.current != null || editsRef.current.mode != null || editsRef.current.busy,
+    isModalOpen: () => dialogsRef.current.open || overlayRef.current != null || editsRef.current.mode != null || editsRef.current.busy,
     onWheelMode: (m) => setWheelModeState(m),
   };
   const platform = usePlatform(backend, platformHost);
@@ -1279,7 +1286,7 @@ export default function App({ backend }: { backend: Backend }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
-      if (dialogsRef.current.open || platformRef.current.modalOpen || recoveryOpen.current) {
+      if (dialogsRef.current.open || platformRef.current.modalOpen) {
         // a ⌘ chord ignored here must not reach the native menu either (copy, paste, select all and quit stay native)
         const tt = e.target as HTMLElement;
         if ((e.metaKey || e.ctrlKey) && !/^(INPUT|TEXTAREA|SELECT)$/.test(tt.tagName) && !tt.isContentEditable && !/^[qcxav]$/.test(e.key.toLowerCase())) e.preventDefault();
@@ -1480,6 +1487,7 @@ export default function App({ backend }: { backend: Backend }) {
   const host: CommandHost = {
     covered: covered ? COVERED_REASON : null,
     hasDoc, hasMedia: !!media, hasSelection, hasAnnotations: ann.annotations.length > 0, hasFolder: !!listing, canUndo: ann.canUndo, canRedo: ann.canRedo, wheelMode, recentFiles: recentPaths,
+    unsaved: recoveryList.sessions ?? [], unsavedBlocked, restoreUnsaved, discardUnsaved,
     setTool: ann.setTool, openImage: pickFile, openFolder: pickFolder, copy: copyNow, closeImage: () => { if (docRef.current || mediaRef.current) void closeDoc(); }, openPath,
     undo, redo, clearAnnotations: ann.clear,
     selectAll: ann.selectAll, duplicate: ann.duplicateSelected, deleteSelected: ann.deleteSelected, arrange: ann.arrange, rotateSelected: ann.rotateSelected, resetRotation: ann.resetRotation,
@@ -1542,7 +1550,8 @@ export default function App({ backend }: { backend: Backend }) {
           {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : !pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} onPin={togglePin} />}
           {edits.progressView}
           {media && <MediaView media={media} tx={mediaTx} angle={mediaAngle} onSize={onMediaSize} />}
-          {!doc && !media && <EmptyState mac={mac} recent={recentPaths} onOpenImage={pickFile} onOpenPath={openPath} onPalette={showPalette}
+          {!doc && !media && <EmptyState mac={mac} recent={recentPaths} unsaved={recoveryList.sessions ?? []} unsavedBusy={restoring}
+            onRestoreUnsaved={restoreUnsaved} onDiscardUnsaved={discardUnsaved} onOpenImage={pickFile} onOpenPath={openPath} onPalette={showPalette}
             captureModes={platform.captureModes} onCapture={platform.capture} onPaste={platform.paste} />}
           {gridMode && listing && (
             <div className="stage-overlay">
@@ -1594,10 +1603,6 @@ export default function App({ backend }: { backend: Backend }) {
       {overlay?.kind === 'palette' && <CommandPalette commands={buildCommands(host)} mac={mac} onClose={closeOverlay} />}
       {overlay?.kind === 'shortcuts' && <ShortcutsSheet mac={mac} onClose={closeOverlay} captureShortcuts={platform.captureShortcuts} />}
       {overlay?.kind === 'menu' && <ContextMenu x={overlay.x} y={overlay.y} entries={overlay.entries} onClose={closeOverlay} />}
-      {recoveryList.sessions && !restoring && !dialogs.open && (
-        <RecoverySheet sessions={recoveryList.sessions} busy={restoring} onRestoreAll={() => { void restoreSessions(recoveryList.sessions!); }}
-          onDiscard={() => { void discardSessions(recoveryList.sessions!); }} onLater={recoveryList.clear} />
-      )}
       {platform.ui}
       {dialogs.ui}
     </div>

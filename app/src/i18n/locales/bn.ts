@@ -300,5 +300,11 @@ const strings: Record<string, string> = {
   "Save editable document…": "সম্পাদনাযোগ্য নথি সংরক্ষণ করুন…",
   "Saved as an editable document": "সম্পাদনাযোগ্য নথি হিসেবে সংরক্ষিত",
   "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "লুকানো অংশ সম্পাদনাযোগ্য থাকে: এই ফাইল যার কাছে আছে সে এগুলো খুলতে পারে। শেয়ার করতে ছবি রপ্তানি করুন।",
+  "Unsaved work": "অসংরক্ষিত কাজ",
+  "Restore all": "সব পুনরুদ্ধার করুন",
+  "Discard": "বাতিল করুন",
+  "Restore unsaved": "অসংরক্ষিত পুনরুদ্ধার করুন",
+  "Restore all unsaved work": "সব অসংরক্ষিত কাজ পুনরুদ্ধার করুন",
+  "Discard unsaved work from last session": "শেষ সেশনের অসংরক্ষিত কাজ বাতিল করুন",
 };
 export default strings;

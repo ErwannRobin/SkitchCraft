@@ -300,5 +300,11 @@ const strings: Record<string, string> = {
   "Save editable document…": "存储可编辑文稿…",
   "Saved as an editable document": "已存储为可编辑文稿",
   "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "遮挡区域仍可编辑，拥有此文件的任何人都能还原。若要分享，请导出图片。",
+  "Unsaved work": "未保存的工作",
+  "Restore all": "全部恢复",
+  "Discard": "丢弃",
+  "Restore unsaved": "恢复未保存内容",
+  "Restore all unsaved work": "恢复所有未保存的工作",
+  "Discard unsaved work from last session": "丢弃上次会话中未保存的工作",
 };
 export default strings;

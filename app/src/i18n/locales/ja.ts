@@ -300,5 +300,11 @@ const strings: Record<string, string> = {
   "Save editable document…": "編集可能な書類を保存…",
   "Saved as an editable document": "編集可能な書類として保存しました",
   "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "隠した部分は編集可能なままなので、このファイルを持つ人は元に戻せます。共有するときは画像を書き出してください。",
+  "Unsaved work": "未保存の作業",
+  "Restore all": "すべて復元",
+  "Discard": "破棄",
+  "Restore unsaved": "未保存を復元",
+  "Restore all unsaved work": "未保存の作業をすべて復元",
+  "Discard unsaved work from last session": "前回のセッションの未保存の作業を破棄",
 };
 export default strings;
