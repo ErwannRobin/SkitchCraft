@@ -47,3 +47,26 @@ export function snapQuarterTurns(deg: number): 0 | 1 | 2 | 3 {
   if (Math.abs(deg) <= ROTATE_DEAD_ZONE) return 0;
   return ((((Math.round(deg / 90) % 4) + 4) % 4) as 0 | 1 | 2 | 3);
 }
+
+/** Angles a released rotation gesture snaps to (both ways): multiples of 30° and of 45°. */
+export const SNAP_ANGLES = [0, 30, 45, 60, 90, 120, 135, 150, 180];
+/** While rotating, the picture sticks to a snap angle this close (degrees). */
+export const SNAP_MAGNET = 4;
+/** `deg` folded into (-180, 180]. */
+export const foldAngle = (deg: number) => { const r = ((deg % 360) + 360) % 360; return r > 180 ? r - 360 : r; };
+/** The snap angle nearest to `deg` (folded into (-180, 180]); 0 inside the dead zone. */
+export function snapAngle(deg: number): number {
+  const d = foldAngle(deg);
+  if (Math.abs(d) <= ROTATE_DEAD_ZONE) return 0;
+  let best = 0;
+  for (const a of SNAP_ANGLES) for (const v of [a, -a]) if (Math.abs(d - v) < Math.abs(d - best)) best = v;
+  return best === -180 ? 180 : best;
+}
+/** Angle shown while rotating: still inside the dead zone, then continuous but sticking to the snap angles. */
+export function magnetRotation(deg: number): number {
+  if (Math.abs(deg) <= ROTATE_DEAD_ZONE) return 0;
+  const turns = Math.round(deg / 360) * 360, snap = snapAngle(deg);
+  const near = turns + snap;
+  const alt = [near, near - 360, near + 360].reduce((a, b) => (Math.abs(b - deg) < Math.abs(a - deg) ? b : a));
+  return Math.abs(alt - deg) <= SNAP_MAGNET ? alt : deg;
+}

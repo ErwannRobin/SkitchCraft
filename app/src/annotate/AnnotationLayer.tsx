@@ -8,9 +8,13 @@ import { TextEditor } from './TextEditor';
 import type { Annotator } from './useAnnotator';
 import type { AnimationPlayer } from './animationPlayer';
 
-interface Props { view: View; vp: Size; annotator: Annotator; ctx: CanvasCtx; player?: AnimationPlayer | null }
+interface Props {
+  view: View; vp: Size; annotator: Annotator; ctx: CanvasCtx; player?: AnimationPlayer | null;
+  /** Straightening preview: the annotations turn with the picture (clockwise degrees); the crop box stays level. */
+  tilt?: number;
+}
 
-export function AnnotationLayer({ view, vp, annotator: an, ctx, player }: Props) {
+export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0 }: Props) {
   const { annotations, draft, editor, cropDraft, marquee } = an;
   const fetchRef = useRef<CanvasCtx['fetchTile'] | undefined>(undefined); fetchRef.current = ctx.fetchTile;
   const s = view.scale;
@@ -41,6 +45,7 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player }: Props)
           </pattern>
         </defs>
         <g transform={`matrix(${s} 0 0 ${s} ${tx} ${ty})`}>
+          <g transform={tilt ? `rotate(${tilt} ${ctx.doc.width / 2} ${ctx.doc.height / 2})` : undefined}>
           {draftRedaction && lastRedaction < 0 && <AnnotationItem a={draftRedaction} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} live />}
           {ordered.map((a, i) => (
             <Fragment key={a.id}>
@@ -50,6 +55,7 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player }: Props)
             </Fragment>
           ))}
           {draft && !draftRedaction && <AnnotationItem a={draft} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} live />}
+          </g>
           <SelectionOverlay sel={selected} s={s} />
           {marquee && <MarqueeOverlay rect={marquee} s={s} />}
           {cropRect && <CropOverlay doc={ctx.doc} rect={cropRect} draft={!!cropDraft} s={s} />}

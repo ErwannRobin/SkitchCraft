@@ -715,6 +715,65 @@ mod tests {
     }
 
     #[test]
+    fn animations_rotate_by_any_angle_and_stay_animated() {
+        use image::AnimationDecoder;
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("a.gif");
+        {
+            let f = std::fs::File::create(&src).unwrap();
+            let mut enc = image::codecs::gif::GifEncoder::new(f);
+            let frames = [[0u8, 0, 255, 255], [0, 255, 0, 255]].map(|c| {
+                image::Frame::from_parts(
+                    image::RgbaImage::from_pixel(40, 20, image::Rgba(c)),
+                    0,
+                    0,
+                    image::Delay::from_numer_denom_ms(80, 1),
+                )
+            });
+            enc.encode_frames(frames).unwrap();
+        }
+        let state = AppState::new(64 << 20);
+        let out = edit_animation_impl(
+            &state,
+            &src,
+            &vw_edit::EditOp::RotateAngle {
+                degrees: 90.0,
+                fill: vw_edit::AngleFill::Expand,
+            },
+        )
+        .unwrap();
+        let frames = image::codecs::gif::GifDecoder::new(std::io::BufReader::new(
+            std::fs::File::open(&out).unwrap(),
+        ))
+        .unwrap()
+        .into_frames()
+        .collect_frames()
+        .unwrap();
+        assert_eq!(frames.len(), 2);
+        assert_eq!(frames[0].buffer().dimensions(), (20, 40));
+        let tilted = edit_animation_impl(
+            &state,
+            &src,
+            &vw_edit::EditOp::RotateAngle {
+                degrees: 30.0,
+                fill: vw_edit::AngleFill::Expand,
+            },
+        )
+        .unwrap();
+        assert!(vw_engine::probe_media(&tilted).is_some(), "still animated");
+        let quad: vw_edit::Quad = serde_json::from_value(serde_json::json!([
+            {"x": 4.0, "y": 0.0}, {"x": 36.0, "y": 0.0}, {"x": 40.0, "y": 20.0}, {"x": 0.0, "y": 20.0}
+        ]))
+        .unwrap();
+        let warped =
+            edit_animation_impl(&state, &src, &vw_edit::EditOp::Perspective { quad }).unwrap();
+        assert!(
+            vw_engine::probe_media(&warped).is_some(),
+            "perspective keeps it animated"
+        );
+    }
+
+    #[test]
     fn annotations_are_drawn_on_every_frame_of_an_animation() {
         use image::AnimationDecoder;
         let dir = tempfile::tempdir().unwrap();
@@ -1571,24 +1630,64 @@ pub async fn transform_animation(
     transform: vw_engine::MediaTransform,
 ) -> Result<String, CmdError> {
     blocking(move || {
-        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let src = PathBuf::from(&path);
-        let name = src
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("animation.gif")
-            .to_owned();
-        let dir = std::env::temp_dir()
-            .join("SkitchCraft-animations")
-            .join(format!(
-                "{}-{}",
-                std::process::id(),
-                SEQ.fetch_add(1, Ordering::Relaxed)
-            ));
-        std::fs::create_dir_all(&dir)?;
-        let out = dir.join(name);
+        let out = animation_copy_path(&src)?;
         vw_engine::save_media_transformed(&src, &out, transform)?;
         Ok(out.to_string_lossy().into_owned())
+    })
+    .await
+}
+
+/// A fresh temporary path, with the same file name, for an edited copy of the animation `src`.
+fn animation_copy_path(src: &Path) -> Result<PathBuf, CmdError> {
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let name = src
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("animation.gif")
+        .to_owned();
+    let dir = std::env::temp_dir()
+        .join("SkitchCraft-animations")
+        .join(format!(
+            "{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir.join(name))
+}
+
+/// Applies an image edit (rotate by any angle, perspective...) to every frame of an animated GIF / APNG / WebP, writing
+/// a temporary copy; returns its path.
+fn edit_animation_impl(
+    state: &AppState,
+    src: &Path,
+    op: &vw_edit::EditOp,
+) -> Result<PathBuf, CmdError> {
+    let out = animation_copy_path(src)?;
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let report = |_: f32, _: &str| {};
+    let progress = vw_edit::Progress {
+        report: &report,
+        cancel: &cancel,
+    };
+    vw_engine::rewrite_animation(src, &out, &mut |_, img| {
+        vw_edit::apply(&img, op, state.max_pixels, &progress)
+            .map(|o| o.image)
+            .map_err(|e| vw_engine::EngineError::Encode(e.to_string()))
+    })?;
+    Ok(out)
+}
+
+#[tauri::command]
+pub async fn edit_animation(
+    state: Shared<'_>,
+    path: String,
+    op: vw_edit::EditOp,
+) -> Result<String, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || {
+        edit_animation_impl(&state, Path::new(&path), &op).map(|p| p.to_string_lossy().into_owned())
     })
     .await
 }

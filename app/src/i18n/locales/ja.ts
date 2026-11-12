@@ -281,5 +281,17 @@ const strings: Record<string, string> = {
   "Dismiss notification": "通知を閉じる",
   "{n} notifications": "{n} 件の通知",
   "Clear all": "すべて消去",
+  "Rotation": "回転",
+  "Move {what}": "{what}を移動",
+  "Drag to move these options": "ドラッグしてこのオプションを移動",
+  "Options": "オプション",
+  "Crop options": "切り取りのオプション",
+  "Corrections": "補正",
+  "Vertical perspective": "垂直方向の遠近補正",
+  "Horizontal perspective": "水平方向の遠近補正",
+  "Fixes a tilted horizon or a leaning picture": "傾いた水平線や写真をまっすぐにします",
+  "Makes buildings, walls or doors stand straight instead of leaning back or forward": "後ろや前に傾いた建物・壁・ドアをまっすぐに立たせます",
+  "Makes something photographed from an angle look square-on": "斜めから撮ったものを正面から見たようにします",
+  "Drag to adjust (double-click: 0)": "ドラッグで調整（ダブルクリックで 0）",
 };
 export default strings;

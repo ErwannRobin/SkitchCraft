@@ -33,6 +33,10 @@ export interface ImageEditsOptions {
 export interface ImageEdits {
   run(cmd: ImageCommand): void;
   rotate(quarterTurns: 1 | 2 | 3): void;
+  /** Rotates by any angle (clockwise degrees); `after` runs once the rotated image is shown. */
+  rotateBy(degrees: number, fill: AngleFill, after?: (summary: ImageSummary) => void): void;
+  /** Runs one edit; `after` runs once its result is shown. */
+  runOp(op: EditOp, after?: (summary: ImageSummary) => void): void;
   mode: EditMode | null;
   overlay(view: View, vp: Size, ctx: CanvasCtx): ReactNode;
   modeBar: ReactNode;
@@ -127,7 +131,7 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
   useEffect(() => { epoch.current++; setMode(null); }, [docId]);
 
   /** Shows `summary` as the new base image: annotations follow `map`, one undo step, toast with Undo. Discards a stale result. */
-  const commit = useCallback((source: ImageSummary, startEpoch: number, summary: ImageSummary, map: PointMap | null, title: string, detail?: string) => {
+  const commit = useCallback((source: ImageSummary, startEpoch: number, summary: ImageSummary, map: PointMap | null, title: string, detail?: string, after?: (s: ImageSummary) => void) => {
     const { annotator: a, onDocCreated, notify } = latest.current;
     if (epoch.current !== startEpoch || latest.current.displayDoc?.docId !== source.docId) {
       void backend.closeImage(summary.docId).catch(() => undefined);
@@ -137,13 +141,14 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
     a.applyImageEdit(summary, map);
     onDocCreated(summary);
     setMode(null);
+    after?.(summary);
     notify('info', title, detail, {
       label: 'Undo',
       run: () => { if (!latest.current.annotator.undoImageEdit(summary.docId)) latest.current.notify('info', 'Nothing to undo: the image changed since'); },
     });
   }, [backend]);
 
-  const runEdit = useCallback((op: EditOp) => {
+  const runEdit = useCallback((op: EditOp, after?: (s: ImageSummary) => void) => {
     const doc = latest.current.displayDoc;
     if (!doc) return;
     const { title, running } = opTitle(op);
@@ -152,7 +157,7 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
       const unsubscribe = await backend.onEditProgress(setProgress);
       try {
         const result = await backend.editImage(doc.docId, op);
-        commit(doc, startEpoch, result.summary, editPointMap(op, doc, result.summary), title, result.notes.join(' · ') || undefined);
+        commit(doc, startEpoch, result.summary, editPointMap(op, doc, result.summary), title, result.notes.join(' · ') || undefined, after);
       } catch (e) { reportFailure(e, 'Edit failed'); }
       finally { unsubscribe(); }
     });
@@ -206,6 +211,13 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
   }, [detect]);
 
   const rotate = useCallback((q: 1 | 2 | 3) => { runEdit({ op: 'rotate', quarterTurns: q }); }, [runEdit]);
+  const rotateBy = useCallback((degrees: number, fill: AngleFill, after?: (s: ImageSummary) => void) => {
+    const d = ((Math.round(degrees * 10) / 10) % 360 + 360) % 360;
+    if (d === 0) return;
+    // whole quarter turns stay lossless
+    if (d % 90 === 0) runEdit({ op: 'rotate', quarterTurns: (d / 90) as 1 | 2 | 3 }, after);
+    else runEdit({ op: 'rotateAngle', degrees: d > 180 ? d - 360 : d, fill }, after);
+  }, [runEdit]);
 
   const run = useCallback((cmd: ImageCommand) => {
     if (commandDisabledReason(cmd, { doc: latest.current.displayDoc, busy: busyRef.current, capabilities }) !== null) return;
@@ -324,5 +336,5 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
   const previewAdjust = mode === 'adjust' && !isIdentityAdjust(adj) ? adj : null;
   const previewRotation = mode === 'rotateAngle' && !job ? clampedAngle : 0;
   const preview = useMemo(() => ({ adjust: previewAdjust, rotation: previewRotation }), [previewAdjust, previewRotation]);
-  return { run, rotate, mode, overlay, modeBar, progressView, busy: job !== null, capabilities, disabledReason, cancel, preview };
+  return { run, rotate, rotateBy, runOp: runEdit, mode, overlay, modeBar, progressView, busy: job !== null, capabilities, disabledReason, cancel, preview };
 }

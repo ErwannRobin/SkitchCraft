@@ -421,6 +421,18 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   }, []);
   const clearCrop = useCallback(() => commit((s) => historySetCrop(s, null)), [commit]);
   const cancelCrop = useCallback(() => setCropDraft(null), []);
+  /** Replaces the crop draft (document px, kept inside the image). */
+  const setCropRect = useCallback((r: Rect) => {
+    const d = docR.current; if (!d) return;
+    const x = Math.max(0, Math.min(r.x, d.width - 1)), y = Math.max(0, Math.min(r.y, d.height - 1));
+    setCropDraft({ x, y, width: Math.max(1, Math.min(r.width, d.width - x)), height: Math.max(1, Math.min(r.height, d.height - y)) });
+  }, []);
+  /** Applies `r` as the crop (one undo step). */
+  const setCrop = useCallback((r: Rect) => {
+    const d = docR.current; if (!d) return;
+    const c = snapRect(r, d.width, d.height);
+    if (c.width >= 1 && c.height >= 1) commit((s) => historySetCrop(s, c));
+  }, [commit]);
   /** Sets the crop draft's size in document px (kept inside the image, top-left fixed where possible). */
   const setCropSize = useCallback((width: number, height: number) => {
     const d = docR.current; if (!d || !(width > 0) || !(height > 0)) return;
@@ -607,7 +619,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     undoImageEdit,
     clear: () => { setSel([]); if (hR.current.list.length) push(() => []); },
     selectedIds, select, selectAll, deleteSelected, duplicateSelected, arrange, nudge, rotateSelected, scaleSelected, resetRotation, editSelectedText, straightenSelected, place,
-    crop: h.crop, clearCrop, cropRatio, setCropRatio, cropDraft, setCropSize, cancelCrop, applyCrop,
+    crop: h.crop, clearCrop, cropRatio, setCropRatio, cropDraft, setCropSize, setCropRect, setCrop, cancelCrop, applyCrop,
     updateSelected, selectionStyle,
     image: h.image, applyImageEdit, referencedDocIds,
     isEditing: editor !== null || cropDraft !== null || transforming,

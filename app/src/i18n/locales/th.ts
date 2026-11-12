@@ -281,5 +281,17 @@ const strings: Record<string, string> = {
   "Dismiss notification": "ปิดการแจ้งเตือน",
   "{n} notifications": "การแจ้งเตือน {n} รายการ",
   "Clear all": "ล้างทั้งหมด",
+  "Rotation": "การหมุน",
+  "Move {what}": "ย้าย {what}",
+  "Drag to move these options": "ลากเพื่อย้ายตัวเลือกเหล่านี้",
+  "Options": "ตัวเลือก",
+  "Crop options": "ตัวเลือกการครอบตัด",
+  "Corrections": "การแก้ไข",
+  "Vertical perspective": "มุมมองแนวตั้ง",
+  "Horizontal perspective": "มุมมองแนวนอน",
+  "Fixes a tilted horizon or a leaning picture": "แก้เส้นขอบฟ้าที่เอียงหรือภาพที่เอียง",
+  "Makes buildings, walls or doors stand straight instead of leaning back or forward": "ทำให้อาคาร ผนัง หรือประตูตั้งตรงแทนที่จะเอนไปข้างหลังหรือข้างหน้า",
+  "Makes something photographed from an angle look square-on": "ทำให้สิ่งที่ถ่ายจากมุมเฉียงดูเหมือนถ่ายจากด้านหน้า",
+  "Drag to adjust (double-click: 0)": "ลากเพื่อปรับ (ดับเบิลคลิก: 0)",
 };
 export default strings;

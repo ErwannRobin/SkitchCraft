@@ -344,9 +344,32 @@ html.overhang .drag-tab { height: calc(30px + var(--tab-drop)); bottom: calc(-1 
 .palette-slot.palette-off > * { opacity: 0.35; pointer-events: none; }
 
 /* Options bar above the image: crop settings, or the selected element's settings */
-.ctxbar { position: absolute; top: 10px; left: 50%; translate: -50% 0; z-index: 7; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 14px;
-  max-width: calc(100% - 24px); padding: 6px 10px; border-radius: 12px; background: var(--pop); border: 1px solid var(--pop-border); box-shadow: var(--shadow); color: var(--text); font-size: 12px;
-  animation: pop-in var(--dur) var(--ease); }
+/* the options bar floats where it does not hide what it applies to; its grip moves it */
+.ctx-float { position: absolute; z-index: 7; max-width: calc(100% - 16px); animation: pop-in var(--dur) var(--ease); }
+.ctx-float:not(.moved) { transition: left var(--dur) var(--ease), top var(--dur) var(--ease); }
+.ctx-grip { position: absolute; left: 3px; top: 0; bottom: 0; width: 16px; z-index: 1; display: grid; place-items: center; cursor: grab; color: var(--muted); border-radius: 10px 0 0 10px; touch-action: none; }
+.ctx-grip:hover { color: var(--text); }
+.ctx-grip:active { cursor: grabbing; }
+.ctx-grip svg { fill: currentColor; }
+.ctxbar { position: relative; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 14px;
+  padding: 6px 10px 6px 24px; border-radius: 12px; background: var(--pop); border: 1px solid var(--pop-border); box-shadow: var(--shadow); color: var(--text); font-size: 12px; }
+.ctx-row { flex-basis: 100%; display: flex; justify-content: center; align-items: center; gap: 14px; padding-top: 6px; border-top: 1px solid var(--pop-border); }
+/* straighten ruler (slides under a fixed mark) */
+.tilt-dial { display: flex; flex-direction: column; align-items: center; cursor: ew-resize; user-select: none; touch-action: none; border-radius: 8px; outline: none; }
+.tilt-dial:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.tilt-dial .tick { stroke: var(--muted); stroke-width: 1; opacity: .55; }
+.tilt-dial .tick.major { opacity: 1; stroke-width: 1.4; }
+.tilt-dial .tick.zero { stroke: var(--text); stroke-width: 2; opacity: 1; }
+.tilt-mark { stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; }
+.tilt-caret { fill: var(--accent); }
+.tilt-value { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); line-height: 1; margin-bottom: 1px; }
+.tilt-value.on { color: var(--accent); font-weight: 700; }
+/* the three corrections (straighten, vertical, horizontal perspective): round buttons, the ruler moves the picked one */
+.corr-group { gap: 6px; }
+.corr-btn { position: relative; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--text); border: 1.5px solid var(--pop-border); }
+.corr-btn:hover { border-color: var(--muted); }
+.corr-btn[aria-checked="true"] { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
+.corr-btn.changed::after { content: ''; position: absolute; top: 1px; right: 1px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); border: 1.5px solid var(--pop); }
 @supports (backdrop-filter: blur(1px)) { .ctxbar { -webkit-backdrop-filter: saturate(1.4) blur(18px); backdrop-filter: saturate(1.4) blur(18px); } }
 .ctx-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
 .ctx-group { display: inline-flex; align-items: center; gap: 3px; }
