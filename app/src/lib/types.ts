@@ -180,6 +180,9 @@ export interface MediaProbe {
   /** How a rotated / flipped copy is saved, or null when this format cannot be saved here. */
   save: 'frames' | 'matrix' | 'ffmpeg' | null;
 }
+/** One page of a PDF being saved: its rendered picture, the edited picture's doc when the page was edited, and its
+ * annotations and crop. */
+export interface PdfPageSpec { index: number; path: string; docId: number | null; annotations: Annotation[]; crop: Rect | null }
 /** An editable `.skitchcraft` document opened: its picture (a temporary file) and the annotations and crop saved with it. */
 export interface OpenedDocument { sourcePath: string; annotations: Annotation[]; crop: Rect | null }
 /** An animation decoded for playback; frame `i` is raw RGBA at frameWidth x frameHeight. */

@@ -1,0 +1,13 @@
+[package]
+name = "vw-pdf"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Writes annotated PDFs: drawings layered over untouched pages, or pages replaced by a flattened picture."
+
+[dependencies]
+image = { version = "0.25", default-features = false }
+lopdf = "0.47"
+thiserror = "2"
+flate2 = "1"

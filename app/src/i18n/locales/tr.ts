@@ -316,5 +316,6 @@ const strings: Record<string, string> = {
   "file missing": "dosya yok",
   "file changed": "dosya değişti",
   "Recent files": "Son dosyalar",
+  "{name} — page {n} of {count}": "{name} — sayfa {n}/{count}",
 };
 export default strings;

@@ -1,4 +1,4 @@
-import type { OpenedDocument, AnimationInfo,
+import type { PdfPageSpec, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
   ExportOptions, ExportFormatId, CaptureCapabilities, CaptureMode, CapturePermission, CaptureShortcuts, ShortcutState,
@@ -56,6 +56,12 @@ export interface Backend {
   /** Saves an editable `.skitchcraft` document: the picture (`sourcePath`, or the picture shown when null) and its annotations. */
   saveDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, outPath: string): Promise<void>;
   openDocument(path: string): Promise<OpenedDocument>;
+  /** PDF: the file's bytes (for the page renderer), a rendered page written as a picture (returns its path), and the
+   * PDF written back with the pages' annotations. */
+  readPdf(path: string): Promise<ArrayBuffer>;
+  writePdfPage(pdfPath: string, index: number, png: Uint8Array): Promise<string>;
+  exportPdf(sourcePath: string, pages: PdfPageSpec[], outPath: string): Promise<void>;
+  pickPdfSavePath(defaultName: string): Promise<string | null>;
   pickDocumentSavePath(defaultName: string): Promise<string | null>;
   fetchFrame(animationId: number, index: number): Promise<ArrayBuffer>;
   /** Native open dialog with multiple selection; [] when cancelled. */
@@ -147,7 +153,7 @@ export interface Backend {
   setWindowTitle(title: string): Promise<void>;
 }
 
-const IMAGE_EXTENSIONS = ['skitchcraft', 'jpg', 'jpeg', 'png', 'apng', 'webp', 'gif', 'avif', 'bmp', 'tif', 'tiff', 'svg', 'svgz', 'ora', 'mp4', 'm4v', 'mov', 'webm', 'mkv'];
+const IMAGE_EXTENSIONS = ['skitchcraft', 'pdf', 'jpg', 'jpeg', 'png', 'apng', 'webp', 'gif', 'avif', 'bmp', 'tif', 'tiff', 'svg', 'svgz', 'ora', 'mp4', 'm4v', 'mov', 'webm', 'mkv'];
 /** Extensions the media viewer may open (animated images, videos, AVIF): checked with probeMedia before the engine. */
 export const MEDIA_EXTENSIONS = new Set(['gif', 'png', 'apng', 'webp', 'avif', 'avifs', 'mp4', 'm4v', 'mov', 'webm', 'mkv', 'ogv', 'avi', '3gp']);
 const SAVE_FILTERS: Record<ExportFormatId, { name: string; extensions: string[] }> = {
@@ -233,6 +239,14 @@ class TauriBackend implements Backend {
     return this.inv!<void>('save_document', { docId, sourcePath, annotations, crop, outPath });
   }
   openDocument(path: string) { return this.inv!<OpenedDocument>('open_document', { path }); }
+  readPdf(path: string) { return this.inv!<ArrayBuffer>('read_pdf', { path }); }
+  writePdfPage(pdfPath: string, index: number, png: Uint8Array) {
+    return this.inv!<string>('write_pdf_page', png, { headers: { 'x-pdf': encodeURIComponent(pdfPath), 'x-index': String(index) } });
+  }
+  exportPdf(sourcePath: string, pages: PdfPageSpec[], outPath: string) { return this.inv!<void>('export_pdf', { sourcePath, pages, outPath }); }
+  async pickPdfSavePath(defaultName: string) {
+    return this.dialog!.save({ defaultPath: defaultName, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+  }
   async pickDocumentSavePath(defaultName: string) {
     return this.dialog!.save({ defaultPath: defaultName, filters: [{ name: 'SkitchCraft document', extensions: ['skitchcraft'] }] });
   }
@@ -523,6 +537,24 @@ class MockBackend implements Backend {
     return { sourcePath: path.replace(/\.skitchcraft$/i, '.png'), annotations: demoAnnotations(MOCK_W, MOCK_H), crop: null };
   }
   async pickDocumentSavePath(name: string) { return `/mock/${name}`; }
+  /** A small two-page PDF written by hand (the browser mock cannot read files). */
+  async readPdf(): Promise<ArrayBuffer> {
+    await sleep(10);
+    const page = (n: number) => `BT /F1 36 Tf 72 700 Td (Mock PDF page ${n}) Tj ET 0.95 0.2 0.43 rg 72 360 300 200 re f`;
+    const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 /MediaBox [0 0 612 792] >>',
+      '<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 7 0 R >> >> >>', `<< /Length ${page(1).length} >>\nstream\n${page(1)}\nendstream`,
+      '<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Font << /F1 7 0 R >> >> >>', `<< /Length ${page(2).length} >>\nstream\n${page(2)}\nendstream`,
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+    let out = '%PDF-1.4\n'; const offs: number[] = [];
+    objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+    const xref = out.length;
+    out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
+    out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+    return new TextEncoder().encode(out).buffer as ArrayBuffer;
+  }
+  async writePdfPage(pdfPath: string, index: number) { await sleep(5); return pdfPath.replace(/\.pdf$/i, ` p${String(index + 1).padStart(4, '0')}.png`); }
+  async exportPdf() { await sleep(50); }
+  async pickPdfSavePath(name: string) { return `/mock/${name}`; }
   async editAnimation(path: string, op: EditOp) { await sleep(20); return path.replace(/(\.[^.]+)$/, `-${op.op}${this.nextDocId++}$1`); }
   async loadAnimation(): Promise<AnimationInfo> {
     await sleep(20);

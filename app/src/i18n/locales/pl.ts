@@ -316,5 +316,6 @@ const strings: Record<string, string> = {
   "file missing": "brak pliku",
   "file changed": "plik zmieniony",
   "Recent files": "Ostatnie pliki",
+  "{name} — page {n} of {count}": "{name} — strona {n} z {count}",
 };
 export default strings;

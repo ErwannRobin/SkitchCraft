@@ -12,7 +12,7 @@ import { InspectorPanel } from './inspector/InspectorPanel';
 import { PanelTabs, isPanelTab, type PanelTab } from './inspector/PanelTabs';
 import { SESSION_KEY_CATEGORY, displayShortcut, isMacPlatform, keyAllowed, ownsArrowKeys, sessionKeyAction, snapshotForExport, type SessionKeyAction } from './lib/shortcuts';
 import { errorMessage, isTauri, type Backend } from './lib/backend';
-import type { AngleFill, Annotation, EditOp, MediaInfo, MediaProbe, MediaTransform, EngineStats, ExportFormatId, FolderListing, ImageSummary, Rect, RecoverySession } from './lib/types';
+import type { AngleFill, Annotation, EditOp, PdfPageSpec, MediaInfo, MediaProbe, MediaTransform, EngineStats, ExportFormatId, FolderListing, ImageSummary, Rect, RecoverySession } from './lib/types';
 import { usePlatform, type PlatformHost } from './platform/usePlatform';
 import { useDialogs } from './session/Dialogs';
 import { baselineFrom, dirtyKeys, shouldKeepHistory, type Baseline } from './session/dirty';
@@ -513,6 +513,12 @@ export default function App({ backend }: { backend: Backend }) {
   }, [backend, isReferenced, dirtyNow, dropItem, parkCurrent, resetMedia]);
 
   /** Open a file (and list its folder in parallel). */
+  /** PDFs: each page is a picture in the filmstrip. Page picture -> its PDF and page index; PDF -> its pages and where
+   * it was last saved. */
+  const pdfPages = useRef(new Map<string, { pdf: string; index: number }>());
+  const pdfDocs = useRef(new Map<string, { pages: string[]; out: string | null }>());
+  const openPdfRef = useRef<(path: string) => Promise<void>>(async () => {});
+  const savePdfRef = useRef<(ask: boolean) => Promise<boolean>>(async () => false);
   /** Set once the document opener exists (it needs openFile, defined below). */
   const openDocRef = useRef<(path: string) => Promise<void>>(async () => {});
   const openFile = useCallback(async (path: string) => {
@@ -587,10 +593,54 @@ export default function App({ backend }: { backend: Backend }) {
     }
   }, [openIndex, setVirtual]);
 
+  /** Opens a PDF: its pages are rendered in order, the first one opens at once and the filmstrip grows as the others
+   * arrive. */
+  const openPdf = useCallback(async (path: string) => {
+    if (editBusy()) return;
+    const known = pdfDocs.current.get(path);
+    if (known?.pages.length) {
+      const l = await backend.listPaths(known.pages, 'name');
+      await openListing(l, true, true);
+      return;
+    }
+    const pages: string[] = [];
+    let listingId: number | null = null;
+    /** Puts the pages rendered so far in the filmstrip, keeping the page shown. */
+    const grow = async () => {
+      const l = await backend.listPaths(pages, 'name');
+      if (listingId !== null && listingRef.current?.listingId !== listingId) return; // the user moved on
+      listingId = l.listingId;
+      setVirtual(l); setListing(l); listingRef.current = l;
+      const at = l.entries.findIndex((e) => e.path === docRef.current?.path);
+      setIndex(at >= 0 ? at : null);
+    };
+    setBusy(true); busyRef.current = true;
+    try {
+      const bytes = await backend.readPdf(path);
+      const { renderPdfPages } = await import('./lib/pdf');
+      pdfDocs.current.set(path, { pages, out: null });
+      await renderPdfPages(bytes, async (pg) => {
+        const out = await backend.writePdfPage(path, pg.index, pg.png);
+        pages.push(out);
+        pdfPages.current.set(out, { pdf: path, index: pg.index });
+        if (pg.index === 0) {
+          setBusy(false); busyRef.current = false;
+          const l = await backend.listPaths([out], 'name');
+          listingId = l.listingId;
+          await openListing(l, true, true);
+        } else if (pg.index % 4 === 3 || pg.index === pg.count - 1) await grow();
+        return listingId === null || listingRef.current?.listingId === listingId;
+      });
+      if (pages.length > 1) await grow();
+    } catch (e) { fail(e); pdfDocs.current.delete(path); } finally { setBusy(false); busyRef.current = editsRef.current.busy; }
+  }, [backend, openListing, setVirtual, fail, editBusy]);
+  openPdfRef.current = openPdf;
+
   /** Path may be a folder or a file (drag and drop). */
   const openPath = useCallback(async (path: string) => {
     if (editBusy()) return;
     if (/\.skitchcraft$/i.test(path)) { void openDocRef.current(path); return; }
+    if (/\.pdf$/i.test(path)) { void openPdfRef.current(path); return; }
     try {
       // a video (or another file the folder listing does not show) is still a file, not its folder
       if (await backend.probeMedia(path).catch(() => null)) return openFile(path);
@@ -653,6 +703,9 @@ export default function App({ backend }: { backend: Backend }) {
     if (a.editor) { a.cancelText(); touched = true; }
     if (a.cropDraft) { a.applyCrop(); touched = true; }
     if (touched) await new Promise((r) => setTimeout(r, 40)); // let the history update render
+    // a PDF page saves the whole PDF
+    const nav = docRef.current;
+    if (nav && pdfPages.current.has(nav.path)) return savePdfRef.current(false);
     return saveFlow.save({ force: true });
   };
   later.current.replacedOriginal = async (key: string) => {
@@ -775,6 +828,34 @@ export default function App({ backend }: { backend: Backend }) {
       }
     } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
   }, [backend, markSaved, push, fail]);
+  /** Saves the PDF the current page belongs to, with every page's annotations (untouched pages stay as they were). */
+  const savePdf = useCallback(async (ask: boolean): Promise<boolean> => {
+    const nav = docRef.current; if (!nav || busyRef.current) return false;
+    const info = pdfPages.current.get(nav.path), pdf = info && pdfDocs.current.get(info.pdf);
+    if (!info || !pdf) return false;
+    const stem = baseName(info.pdf).replace(/\.pdf$/i, '');
+    const out = !ask && pdf.out ? pdf.out : await backend.pickPdfSavePath(pdf.out ? baseName(pdf.out) : `${stem}-annotated.pdf`).catch(() => null);
+    if (!out) return false;
+    const target = /\.pdf$/i.test(out) ? out : `${out}.pdf`;
+    const histories = new Map<string, History>();
+    for (const p of pdf.pages) {
+      const h = p === nav.path ? annot.current.snapshot() : store.current.get(p);
+      if (h) histories.set(p, h);
+    }
+    const specs: PdfPageSpec[] = [...histories].map(([p, h]) => ({
+      index: pdfPages.current.get(p)!.index, path: p, docId: h.image?.docId ?? null, annotations: h.list, crop: h.crop,
+    }));
+    setBusy(true); busyRef.current = true;
+    try {
+      await backend.exportPdf(info.pdf, specs, target);
+      const first = !pdf.out || ask;
+      pdf.out = target;
+      for (const [p, h] of histories) markSaved(p, h);
+      if (first) push('info', t('Saved'), target);
+      return true;
+    } catch (e) { fail(e); return false; } finally { setBusy(false); busyRef.current = false; }
+  }, [backend, markSaved, push, fail]);
+  savePdfRef.current = savePdf;
   /** Opens a `.skitchcraft` document: its picture with every object back, ready to edit. */
   const openDocumentFile = useCallback(async (path: string) => {
     if (editBusy()) return;
@@ -1356,6 +1437,8 @@ export default function App({ backend }: { backend: Backend }) {
   const hasDoc = !!displayDoc;
   /** The editable document the picture shown belongs to, if any. */
   const docFile = doc ? docFiles.current.get(doc.path) ?? null : null;
+  /** The PDF page shown, if the picture is one. */
+  const pdfPage = doc ? pdfPages.current.get(doc.path) ?? null : null;
   // ---- crop tool: straighten (preview turns only the picture) and the options bar's placement
   const cropping = ann.tool === 'crop' && !!ann.cropDraft;
   // a new picture (turned, flipped, another image) or leaving the crop tool ends the straightening preview;
@@ -1495,9 +1578,9 @@ export default function App({ backend }: { backend: Backend }) {
     imageCommands: imageItems, runImage,
     toggleStickers, toggleGrid, toggleInspector, compareWith: () => { void compareWith(); }, toggleFilmstrip: () => setStrip((s) => !s), toggleHud: () => setHud((h) => !h), toggleFullscreen, showShortcuts, setWheelMode,
     captureModes: platform.captureModes, captureShortcuts: platform.captureShortcuts,
-    save: () => { const nav = docRef.current; if (mediaRef.current) void saveMediaCopy(); else if (nav && docFiles.current.has(nav.path)) void saveDocument(false); else if (isAnimatedDoc()) void saveAnimated(); else void saveFlow.save(); },
+    save: () => { const nav = docRef.current; if (mediaRef.current) void saveMediaCopy(); else if (nav && pdfPages.current.has(nav.path)) void savePdf(false); else if (nav && docFiles.current.has(nav.path)) void saveDocument(false); else if (isAnimatedDoc()) void saveAnimated(); else void saveFlow.save(); },
     saveDocument: () => { if (!mediaRef.current) void saveDocument(true); },
-    saveAs: () => { if (mediaRef.current) void saveMediaCopy(); else if (isAnimatedDoc()) void saveAnimated(); else void saveFlow.saveAs(); },
+    saveAs: () => { const nav = docRef.current; if (mediaRef.current) void saveMediaCopy(); else if (nav && pdfPages.current.has(nav.path)) void savePdf(true); else if (isAnimatedDoc()) void saveAnimated(); else void saveFlow.saveAs(); },
     newWindow: () => platform.newWindow(), closeWindow: () => { void closeWindow(); },
     pasteImage: platform.paste, capture: platform.capture, openSettings: platform.openSettings, clearRecents: platform.clearRecents,
   };
@@ -1510,7 +1593,7 @@ export default function App({ backend }: { backend: Backend }) {
 
   return (
     <div className={`app${hud ? ' show-hud' : ''}`}>
-      <TopBar docName={docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null} docPath={docFile ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onReveal={() => { const p = docFile ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock} busy={busy || edits.busy} canClear={ann.annotations.length > 0}
+      <TopBar docName={pdfPage ? t('{name} — page {n} of {count}', { name: baseName(pdfPage.pdf), n: pdfPage.index + 1, count: pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? pdfPage.index + 1 }) : docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null} docPath={pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onReveal={() => { const p = pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock} busy={busy || edits.busy} canClear={ann.annotations.length > 0}
         trafficInset={trafficInset} mac={mac} imageCommands={imageItems} onImageCommand={runImage}
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
         onOpenImage={pickFile} onOpenFolder={pickFolder} onCopy={copyNow} onExport={host.saveAs} onClear={ann.clear} onClose={host.closeImage} covered={covered}
