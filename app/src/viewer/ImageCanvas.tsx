@@ -1,13 +1,16 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
 import type { Backend } from '../lib/backend';
 import type { ImageSummary, Point, Adjustments } from '../lib/types';
+import { cssMatrix, throughView } from '../edit/corrections';
 import { TileRenderer, type DrawInfo, type RenderStats, type SampleResult } from './renderer';
 import { canvasRgb, onThemeChange } from '../ui/theme';
 import { actualSizeScale, clampView, fitView, imageToScreen, isFitNorm, normToView, pan, percentScale, screenToImage, viewToNorm, zoomAt, type NormView, type Size, type View } from './viewport';
-import { displayedRotation, notchZoomFactor, pinchWheelFactor, snapQuarterTurns, wheelAction, type WheelMode } from './wheel';
+import { foldAngle, magnetRotation, notchZoomFactor, pinchWheelFactor, snapAngle, wheelAction, type WheelMode } from './wheel';
 
 export interface CanvasHandle {
   fit(): void; actual(): void; zoomStep(dir: 1 | -1): void;
+  /** Fits the whole picture between `top` and `bottom` CSS px of the viewport kept free (for a bar over it). */
+  fitBetween(top: number, bottom: number): void;
   /** Zoom to p% (100% = 1 image px per device px), keeping the viewport centre fixed. */
   zoomToPercent(p: number): void;
   /** Self-test only: null when WebGL2 is unavailable. */
@@ -61,14 +64,20 @@ interface Props {
   children?: (view: View, vp: Size, ctx: CanvasCtx) => ReactNode;
   /** Overrides the default cursor. */
   cursor?: string;
+  /** Draw only the backdrop: an animation plays above the canvas (annotating a GIF / APNG / WebP). */
+  hideImage?: boolean;
   wheelMode?: WheelMode;
-  /** Rotation gesture without a selection, released past the snap threshold: clockwise quarter turns. */
-  onViewRotate?(quarterTurns: 1 | 2 | 3): void;
+  /** Rotation gesture without a selection, released past the dead zone: the snapped angle, clockwise degrees
+   * in (-180, 180] (multiples of 30° or 45°). */
+  onViewRotate?(degrees: number): void;
   onContextMenu?(info: ContextMenuInfo): void;
   /** P0: live colour-adjustment preview applied by the tile shader (null = none). Formulas: docs/p0-completion.md. */
   adjust?: Adjustments | null;
   /** P0: live rotate-by-angle preview in degrees, clockwise (0 = none); shown like the rotation gesture. */
   previewRotation?: number;
+  /** Straighten / perspective preview in the crop tool: how the picture moves (3 x 3, document px); the crop box and
+   * the controls stay level. */
+  imageWarp?: number[] | null;
 }
 
 interface GestureState { selection: boolean; scale0: number; anchor: Point; rot: number }
@@ -187,7 +196,17 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
 
   const rectOf = () => wrap.current!.getBoundingClientRect();
   useImperativeHandle(ref, () => ({
-    fit: () => { fit(); emitView(); }, actual: () => { interact(); stopZoomAnim(); zoomTo(actualSizeScale(dprR.current)); },
+    fit: () => { fit(); emitView(); },
+    fitBetween: (top, bottom) => {
+      const d = docR.current, vp = vpR.current; if (!d) return;
+      const room = { width: vp.width, height: Math.max(40, vp.height - top - bottom) };
+      const v = fitView(d, room);
+      // the picture's centre goes to the middle of the free band
+      const target = top + room.height / 2;
+      stopZoomAnim(); fitMode.current = false;
+      viewR.current = { scale: v.scale, cx: d.width / 2, cy: d.height / 2 - (target - vp.height / 2) / v.scale };
+      schedule(); emitView();
+    }, actual: () => { interact(); stopZoomAnim(); zoomTo(actualSizeScale(dprR.current)); },
     zoomToPercent: (p) => { interact(); stopZoomAnim(); zoomTo(percentScale(p, dprR.current)); },
     zoomStep: (dir) => { interact(); stopZoomAnim(); zoomTo(viewR.current.scale * (dir > 0 ? 1.25 : 0.8)); },
     drawNow: () => { rend.current?.draw(viewR.current, vpR.current, dprR.current); },
@@ -231,6 +250,8 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
     return () => { offTheme(); rend.current?.dispose(); rend.current = null; if (raf.current) cancelAnimationFrame(raf.current); raf.current = 0; };
   }, [backend, schedule]);
 
+  useEffect(() => { if (rend.current) { rend.current.hideImage = !!props.hideImage; schedule(); } }, [props.hideImage, schedule]);
+
   // live colour-adjustment preview
   useEffect(() => { rend.current?.setAdjust(props.adjust ?? null); }, [props.adjust, backend]);
 
@@ -269,10 +290,11 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   // ---- pinch and rotate: on the selection when there is one, else on the view
   const rotationSettle = useRef(0);
   const endViewRotation = (rot: number) => {
-    const q = snapQuarterTurns(rot);
-    if (q === 0) { setViewRot({ deg: 0, animate: true }); return; }
-    setViewRot({ deg: Math.round(rot / 90) * 90, animate: true });
-    cb.current.onViewRotate?.(q as 1 | 2 | 3);
+    const snapped = snapAngle(rot);
+    if (snapped === 0) { setViewRot({ deg: 0, animate: true }); return; }
+    // settle on the snapped angle the shortest way from where the fingers stopped
+    setViewRot({ deg: rot + foldAngle(snapped - rot), animate: true });
+    cb.current.onViewRotate?.(snapped);
     // The edit replaces the document (which resets the rotation); if it never arrives, settle back.
     window.clearTimeout(rotationSettle.current);
     rotationSettle.current = window.setTimeout(() => setViewRot({ deg: 0, animate: true }), ROTATION_SETTLE_MS);
@@ -290,7 +312,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
     g.rot = rot;
     if (g.selection) { cb.current.onGestureUpdate?.(ratio, rot); return; }
     interact(); zoomTo(g.scale0 * ratio, anchor ?? g.anchor);
-    setViewRot({ deg: displayedRotation(rot), animate: false });
+    setViewRot({ deg: magnetRotation(rot), animate: false });
   };
   const gestureEnd = () => {
     const g = gesture.current; gesture.current = null;
@@ -358,6 +380,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   const endTouchGesture = () => { touch0.current = null; gestureEnd(); };
 
   const preview = props.previewRotation ?? 0;
+  const warp = props.imageWarp ?? null;
   return (
     <div
       ref={wrap} className="canvas-wrap" tabIndex={-1}
@@ -433,7 +456,8 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
           transition: viewRot.animate && !preview ? 'transform 150ms ease-out' : 'none',
         }}
       >
-        <canvas ref={canvas} className="gl-canvas" aria-label="Image viewer" role="img" />
+        <canvas ref={canvas} className="gl-canvas" aria-label="Image viewer" role="img"
+          style={warp && doc ? { transformOrigin: '0 0', transform: cssMatrix(throughView(warp, view.scale, vp.width / 2 - view.cx * view.scale, vp.height / 2 - view.cy * view.scale)) } : undefined} />
         {glError && <div className="gl-error" role="alert">WebGL2 unavailable: {glError}</div>}
         {!doc && !glError && <div className="empty">Open an image or folder, or drop one here.</div>}
         {doc && props.children?.(view, vp, { doc, interacting: hudR.current.interacting, fetchTile: (d, l, c, r, sg) => backend.fetchTile(d, l, c, r, sg) })}

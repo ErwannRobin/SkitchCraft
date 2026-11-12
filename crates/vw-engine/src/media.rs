@@ -224,9 +224,9 @@ pub fn save_media_transformed(
         let probe = probe_media(src)
             .ok_or_else(|| EngineError::Unsupported("not an animation or a video".into()))?;
         match (probe.format.as_str(), probe.save) {
-            ("gif", _) => gif_frames(src, &tmp, t),
-            ("png", _) => apng_frames(src, &tmp, t),
-            ("webp", _) => webp_frames(src, &tmp, t),
+            ("gif", _) => gif_frames(src, &tmp, &mut |_, img| Ok(t.apply(&img))),
+            ("png", _) => apng_frames(src, &tmp, &mut |_, img| Ok(t.apply(&img))),
+            ("webp", _) => webp_frames(src, &tmp, &mut |_, img| Ok(t.apply(&img))),
             (_, Some("matrix")) => mp4_matrix(src, &tmp, t),
             (_, Some("ffmpeg")) => ffmpeg(src, &tmp, t),
             _ => Err(EngineError::Unsupported(format!(
@@ -252,31 +252,168 @@ fn tmp_path(dst: &Path) -> PathBuf {
     dst.with_file_name(format!(".{name}.vw-tmp.{}", ext_of(dst)))
 }
 
-fn transformed_frames(frames: Vec<Frame>, t: MediaTransform) -> Vec<Frame> {
+/// A per-frame rewrite: gets each composited, full-size frame (and its index), returns the new frame.
+pub type FrameFn<'a> = dyn FnMut(usize, RgbaImage) -> Result<RgbaImage, EngineError> + 'a;
+
+fn mapped_frames(frames: Vec<Frame>, f: &mut FrameFn) -> Result<Vec<Frame>, EngineError> {
     frames
         .into_iter()
-        .map(|f| {
-            let delay = f.delay();
+        .enumerate()
+        .map(|(i, fr)| {
+            let delay = fr.delay();
             // frames from the decoders are already composited to full size: place them at the origin
-            Frame::from_parts(t.apply(f.buffer()), 0, 0, delay)
+            Ok(Frame::from_parts(f(i, fr.into_buffer())?, 0, 0, delay))
         })
         .collect()
 }
 
-fn gif_frames(src: &Path, dst: &Path, t: MediaTransform) -> Result<(), EngineError> {
+/// Rewrites every frame of an animated GIF, APNG or WebP with `f` and writes `dst` in the same format (written
+/// next to `dst`, then renamed). Used to draw annotations on every frame.
+pub fn rewrite_animation(src: &Path, dst: &Path, f: &mut FrameFn) -> Result<(), EngineError> {
+    let tmp = tmp_path(dst);
+    let res = match probe_media(src).map(|p| p.format) {
+        Some(fmt) if fmt == "gif" => gif_frames(src, &tmp, f),
+        Some(fmt) if fmt == "png" => apng_frames(src, &tmp, f),
+        Some(fmt) if fmt == "webp" => webp_frames(src, &tmp, f),
+        _ => Err(EngineError::Unsupported(
+            "not an animated GIF, PNG or WebP".into(),
+        )),
+    };
+    match res {
+        Ok(()) => std::fs::rename(&tmp, dst).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            e.into()
+        }),
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            Err(e)
+        }
+    }
+}
+
+/// An animation decoded for playback in the app: every frame composited to full size (scaled down evenly when the
+/// frames would not fit the limits) and how long each one shows.
+pub struct DecodedAnimation {
+    /// Size of the animation itself.
+    pub width: u32,
+    pub height: u32,
+    /// Size of the frames kept here (smaller than the animation when it had to be scaled down).
+    pub frame_width: u32,
+    pub frame_height: u32,
+    pub frames: Vec<RgbaImage>,
+    pub delays_ms: Vec<u32>,
+}
+
+/// Like browsers: a GIF / APNG frame asking for (almost) no delay shows for 100 ms.
+fn playback_delay(ms: f64) -> u32 {
+    if ms < 11.0 {
+        100
+    } else {
+        ms.round().min(60_000.0) as u32
+    }
+}
+
+/// Decodes every frame of an animated GIF, APNG or WebP. Frames larger than `max_frame_pixels`, or all frames
+/// together larger than `max_total_bytes`, are scaled down evenly.
+pub fn decode_animation(
+    src: &Path,
+    max_frame_pixels: u64,
+    max_total_bytes: u64,
+) -> Result<DecodedAnimation, EngineError> {
+    let timed = |frames: Vec<Frame>| -> Vec<(RgbaImage, u32)> {
+        frames
+            .into_iter()
+            .map(|fr| {
+                let (n, d) = fr.delay().numer_denom_ms();
+                (
+                    fr.into_buffer(),
+                    playback_delay(f64::from(n) / f64::from(d.max(1))),
+                )
+            })
+            .collect()
+    };
+    let frames: Vec<(RgbaImage, u32)> = match probe_media(src).map(|p| p.format) {
+        Some(fmt) if fmt == "gif" => timed(
+            GifDecoder::new(BufReader::new(File::open(src)?))?
+                .into_frames()
+                .collect_frames()?,
+        ),
+        Some(fmt) if fmt == "png" => timed(
+            PngDecoder::new(BufReader::new(File::open(src)?))?
+                .apng()?
+                .into_frames()
+                .collect_frames()?,
+        ),
+        Some(fmt) if fmt == "webp" => {
+            let (decoded, _) = webp_decode(&std::fs::read(src)?)?;
+            let mut start = 0;
+            decoded
+                .into_iter()
+                .map(|(img, end)| {
+                    let ms = f64::from(end - start);
+                    start = end;
+                    (img, playback_delay(ms))
+                })
+                .collect()
+        }
+        _ => {
+            return Err(EngineError::Unsupported(
+                "not an animated GIF, PNG or WebP".into(),
+            ));
+        }
+    };
+    let Some((first, _)) = frames.first() else {
+        return Err(EngineError::Decode("no frames".into()));
+    };
+    let (width, height) = first.dimensions();
+    let px = u64::from(width) * u64::from(height);
+    let total = px * 4 * frames.len() as u64;
+    let scale = 1f64
+        .min((max_frame_pixels as f64 / px.max(1) as f64).sqrt())
+        .min((max_total_bytes as f64 / total.max(1) as f64).sqrt());
+    let (fw, fh) = if scale < 1.0 {
+        (
+            ((f64::from(width) * scale).round() as u32).max(1),
+            ((f64::from(height) * scale).round() as u32).max(1),
+        )
+    } else {
+        (width, height)
+    };
+    let mut out = Vec::with_capacity(frames.len());
+    let mut delays_ms = Vec::with_capacity(frames.len());
+    for (img, d) in frames {
+        let img = if img.dimensions() == (fw, fh) {
+            img
+        } else {
+            image::imageops::resize(&img, fw, fh, image::imageops::FilterType::Triangle)
+        };
+        out.push(img);
+        delays_ms.push(d);
+    }
+    Ok(DecodedAnimation {
+        width,
+        height,
+        frame_width: fw,
+        frame_height: fh,
+        frames: out,
+        delays_ms,
+    })
+}
+
+fn gif_frames(src: &Path, dst: &Path, f: &mut FrameFn) -> Result<(), EngineError> {
     let frames = GifDecoder::new(BufReader::new(File::open(src)?))?
         .into_frames()
         .collect_frames()?;
     let out = File::create(dst)?;
     let mut enc = GifEncoder::new_with_speed(std::io::BufWriter::new(out), 10);
     enc.set_repeat(Repeat::Infinite)?;
-    enc.encode_frames(transformed_frames(frames, t))?;
+    enc.encode_frames(mapped_frames(frames, f)?)?;
     Ok(())
 }
 
-fn apng_frames(src: &Path, dst: &Path, t: MediaTransform) -> Result<(), EngineError> {
+fn apng_frames(src: &Path, dst: &Path, f: &mut FrameFn) -> Result<(), EngineError> {
     let dec = PngDecoder::new(BufReader::new(File::open(src)?))?;
-    let frames = transformed_frames(dec.apng()?.into_frames().collect_frames()?, t);
+    let frames = mapped_frames(dec.apng()?.into_frames().collect_frames()?, f)?;
     let Some(first) = frames.first() else {
         return Err(EngineError::Decode("no frames".into()));
     };
@@ -313,19 +450,19 @@ fn fit_u16(num_ms: u32, den: u32) -> (u16, u16) {
     (n as u16, d.max(1) as u16)
 }
 
-fn webp_frames(src: &Path, dst: &Path, t: MediaTransform) -> Result<(), EngineError> {
-    let data = std::fs::read(src)?;
-    let anim = webp::AnimDecoder::new(&data)
+/// Every frame of an animated WebP, composited to full size, with the time its display ENDS (ms), and the loop count.
+fn webp_decode(data: &[u8]) -> Result<(Vec<(RgbaImage, i32)>, u32), EngineError> {
+    let anim = webp::AnimDecoder::new(data)
         .decode()
         .map_err(EngineError::Decode)?;
     let mut frames: Vec<(RgbaImage, i32)> = Vec::with_capacity(anim.len());
     for i in 0..anim.len() {
-        let f = anim
+        let fr = anim
             .get_frame(i)
             .ok_or_else(|| EngineError::Decode("missing frame".into()))?;
-        let (w, h) = (f.width(), f.height());
-        let raw = f.get_image();
-        let rgba = match f.get_layout() {
+        let (w, h) = (fr.width(), fr.height());
+        let raw = fr.get_image();
+        let rgba = match fr.get_layout() {
             webp::PixelLayout::Rgba => RgbaImage::from_raw(w, h, raw.to_vec()),
             webp::PixelLayout::Rgb => {
                 let mut v = Vec::with_capacity((w * h * 4) as usize);
@@ -336,8 +473,19 @@ fn webp_frames(src: &Path, dst: &Path, t: MediaTransform) -> Result<(), EngineEr
             }
         }
         .ok_or_else(|| EngineError::Decode("bad frame".into()))?;
-        frames.push((t.apply(&rgba), f.get_time_ms()));
+        frames.push((rgba, fr.get_time_ms()));
     }
+    Ok((frames, anim.loop_count))
+}
+
+fn webp_frames(src: &Path, dst: &Path, f: &mut FrameFn) -> Result<(), EngineError> {
+    let data = std::fs::read(src)?;
+    let (decoded, loop_count) = webp_decode(&data)?;
+    let frames = decoded
+        .into_iter()
+        .enumerate()
+        .map(|(i, (img, end))| Ok((f(i, img)?, end)))
+        .collect::<Result<Vec<_>, EngineError>>()?;
     let Some((first, _)) = frames.first() else {
         return Err(EngineError::Decode("no frames".into()));
     };
@@ -346,7 +494,7 @@ fn webp_frames(src: &Path, dst: &Path, t: MediaTransform) -> Result<(), EngineEr
         webp::WebPConfig::new().map_err(|()| EngineError::Encode("webp config".into()))?;
     config.quality = 92.0;
     let mut enc = webp::AnimEncoder::new(w, h, &config);
-    enc.set_loop_count(anim.loop_count as i32);
+    enc.set_loop_count(loop_count as i32);
     // the decoder gives each frame's END time; the encoder wants its START time
     let mut start = 0;
     for (img, end) in &frames {

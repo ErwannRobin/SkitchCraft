@@ -5145,6 +5145,7 @@ version = "0.0.1"
 dependencies = [
  "arboard",
  "dunce",
+ "image",
  "serde",
  "serde_json",
  "tauri",

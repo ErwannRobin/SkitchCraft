@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { AnnotationLayer } from './annotate/AnnotationLayer';
 import { TOOL_KEYS, type ToolId } from './annotate/toolState';
 import { EMPTY_HISTORY, historyDocIds, useAnnotator, type History } from './annotate/useAnnotator';
@@ -12,7 +12,7 @@ import { InspectorPanel } from './inspector/InspectorPanel';
 import { PanelTabs, isPanelTab, type PanelTab } from './inspector/PanelTabs';
 import { SESSION_KEY_CATEGORY, displayShortcut, isMacPlatform, keyAllowed, ownsArrowKeys, sessionKeyAction, snapshotForExport, type SessionKeyAction } from './lib/shortcuts';
 import { errorMessage, isTauri, type Backend } from './lib/backend';
-import type { Annotation, MediaInfo, MediaTransform, EngineStats, ExportFormatId, FolderListing, ImageSummary, Rect, RecoverySession } from './lib/types';
+import type { AngleFill, Annotation, EditOp, MediaInfo, MediaProbe, MediaTransform, EngineStats, ExportFormatId, FolderListing, ImageSummary, Rect, RecoverySession } from './lib/types';
 import { usePlatform, type PlatformHost } from './platform/usePlatform';
 import { useDialogs } from './session/Dialogs';
 import { baselineFrom, dirtyKeys, shouldKeepHistory, type Baseline } from './session/dirty';
@@ -37,9 +37,15 @@ import { loadJson, saveJson } from './ui/storage';
 import { Toasts, useToasts } from './ui/Toasts';
 import { resizeFrame, type Edge, type Frame } from './platform/windowFrame';
 import { MediaView } from './media/MediaView';
+import { editPointMap } from './annotate/transform';
+import { annotationBounds } from './annotate/geometry';
+import { rotateAngleDims } from './edit/editDims';
+import { NO_CORRECTIONS, correctionMatrix, cssMatrix, isIdentity, keystoneQuad, shareOf, throughView, type CorrectionKind, type Corrections } from './edit/corrections';
+import { createPlayer, type AnimationPlayer } from './annotate/animationPlayer';
+import type { Size, View } from './viewer/viewport';
 import { applyMediaOp, IDENTITY, turnDelta, turnedSize, type MediaOp } from './media/transform';
 import { t, useLang } from './i18n';
-import { ContextBar } from './ui/ContextBar';
+import { ContextBar, type CropRotation } from './ui/ContextBar';
 import { TopBar } from './ui/TopBar';
 import { ToolPalette } from './ui/ToolPalette';
 
@@ -152,6 +158,56 @@ interface Parked {
   listing: FolderListing | null; index: number | null; strip: boolean; virtual: number | null; virtualBase: { id: number; paths: string[] } | null;
   replacedBy: number | null;
 }
+/** Animated GIF / APNG / WebP open in the annotation workspace; videos and AVIF stay in the media viewer. */
+const annotatable = (p: MediaProbe) => p.kind === 'animated' && ['gif', 'png', 'apng', 'webp'].includes(p.format);
+
+/** Reports (from inside the canvas) the screen rectangle the options bar should leave visible. */
+function AvoidProbe({ rect, onChange }: { rect: Rect | null; onChange(r: Rect | null): void }) {
+  const k = rect ? `${Math.round(rect.x)},${Math.round(rect.y)},${Math.round(rect.width)},${Math.round(rect.height)}` : '';
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => onChange(rect), [k]);
+  return null;
+}
+const sameRect = (a: Rect | null, b: Rect | null) => (!a || !b ? a === b : Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1);
+const intersect = (a: Rect, b: Rect): Rect => {
+  const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
+  return { x, y, width: Math.max(1, Math.min(a.x + a.width, b.x + b.width) - x), height: Math.max(1, Math.min(a.y + a.height, b.y + b.height) - y) };
+};
+/** The part of a `w` x `h` picture still full of picture once straightened by `deg` (centred). */
+const inscribed = (w: number, h: number, deg: number): Rect => {
+  const d = rotateAngleDims(w, h, deg, 'crop');
+  return { x: (w - d.width) / 2, y: (h - d.height) / 2, width: d.width, height: d.height };
+};
+
+/** The animation itself, played by the page exactly where the canvas would draw the image (annotations go above). */
+function AnimatedUnderlay({ url, player, doc, view, vp, warp = null }: { url: string; player: AnimationPlayer | null; doc: ImageSummary; view: View; vp: Size; warp?: number[] | null }) {
+  const s = view.scale;
+  const style = {
+    left: vp.width / 2 - view.cx * s, top: vp.height / 2 - view.cy * s, width: doc.width * s, height: doc.height * s,
+    transformOrigin: '0 0', transform: warp ? cssMatrix(throughView(warp, s, 0, 0)) : undefined,
+  };
+  const canvas = useRef<HTMLCanvasElement | null>(null);
+  const [ready, setReady] = useState(() => !!player?.info());
+  useEffect(() => {
+    if (!player) { setReady(false); return; }
+    const draw = () => {
+      const info = player.info(), c = canvas.current;
+      setReady(!!info);
+      if (!info || !c) return;
+      if (c.width !== info.frameWidth || c.height !== info.frameHeight) { c.width = info.frameWidth; c.height = info.frameHeight; }
+      const b = player.bitmap(player.index());
+      const g = c.getContext('2d');
+      if (b && g) { g.clearRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0); }
+    };
+    draw();
+    return player.subscribe(draw);
+  }, [player, ready]);
+  // the app's own playback once the frames are decoded (the obscure previews follow it); the file itself until then
+  return ready
+    ? <canvas ref={canvas} className="anim-underlay" aria-hidden="true" style={style} />
+    : <img className="anim-underlay" src={url} alt="" draggable={false} aria-hidden="true" style={style} />;
+}
+
 const MEDIA_OPS = new Set<ImageCommand>(['rotateLeft', 'rotateRight', 'flipHorizontal', 'flipVertical']);
 const PARKED_MAX = 6;
 
@@ -186,6 +242,14 @@ export default function App({ backend }: { backend: Backend }) {
   const [openMs, setOpenMs] = useState<number | null>(null);
   const [zoom, setZoom] = useState({ scale: 1, dpr: 1, fit: true });
   const [busy, setBusy] = useState(false);
+  /** Straighten and perspective corrections previewed in the crop tool, and the one the ruler moves. */
+  const [corr, setCorr] = useState<Corrections>(NO_CORRECTIONS);
+  const [corrKind, setCorrKind] = useState<CorrectionKind>('tilt');
+  /** The crop box before straightening shrank it, and the one it last set. */
+  const tiltBase = useRef<Rect | null>(null), tiltSet = useRef<Rect | null>(null);
+  /** Screen area the options bar keeps clear (the crop box or the selection). */
+  const [avoid, setAvoidState] = useState<Rect | null>(null);
+  const setAvoid = useCallback((r: Rect | null) => setAvoidState((p) => (sameRect(p, r) ? p : r)), []);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [wheelMode, setWheelModeState] = useState<WheelMode>(() => loadJson(WHEEL_KEY, 'auto', isWheelMode));
   const [stickers, setStickers] = useState<boolean>(() => loadJson(PANEL_KEY, window.innerWidth >= 1000, isBool));
@@ -293,6 +357,18 @@ export default function App({ backend }: { backend: Backend }) {
     resetMedia(); closedMedia.current = null;
     mediaRef.current = info; setMedia(info);
   }, [backend, parkCurrent, resetMedia]);
+  /** Animated GIF / APNG / WebP files open for annotation: path -> the file the page plays above the canvas. */
+  const animated = useRef(new Map<string, MediaInfo>());
+  /** Lets the page play `path` (allowed per file) and remembers it as an animation being annotated. */
+  /** path -> the app's own player of that animation (knows the frame on screen; the last few are kept). */
+  const players = useRef(new Map<string, AnimationPlayer>());
+  const registerAnimated = useCallback(async (path: string) => {
+    animated.current.set(path, await backend.openMedia(path));
+    if (!players.current.has(path)) {
+      players.current.set(path, createPlayer(path, (p) => backend.loadAnimation(p), (id, i) => backend.fetchFrame(id, i)));
+      while (players.current.size > 3) players.current.delete(players.current.keys().next().value as string);
+    }
+  }, [backend]);
   const sweepDerived = useCallback(() => {
     const live = liveDocIds();
     const now = Date.now();
@@ -440,7 +516,9 @@ export default function App({ backend }: { backend: Backend }) {
       const lstP = fetchListing(path).then((l) => ({ l }), (e: unknown) => ({ e }));
       // animated images and videos open in the media viewer
       const probe = await backend.probeMedia(path).catch(() => null);
-      if (probe) {
+      // animated GIF / APNG / WebP: annotated like any image, the animation playing under the annotations
+      if (probe && annotatable(probe)) await registerAnimated(path);
+      if (probe && !annotatable(probe)) {
         if (my !== token.current) return;
         await openMediaDoc(path);
       } else {
@@ -457,14 +535,16 @@ export default function App({ backend }: { backend: Backend }) {
         if (r.l.selectedIndex != null) preloadAround(r.l, r.l.selectedIndex);
       } else fail(r.e);
     } catch (e) { if (my === token.current) fail(e); } finally { if (my === token.current) setBusy(false); }
-  }, [backend, show, preloadAround, fail, editBusy, discardStale, fetchListing, openMediaDoc]);
+  }, [backend, show, preloadAround, fail, editBusy, discardStale, fetchListing, openMediaDoc, registerAnimated]);
 
   /** Resolves false when the image did not open (declined prompt or error); a superseded open counts as fine. */
   const openIndex = useCallback(async (i: number, remember = false): Promise<boolean> => {
     const l = listingRef.current; if (!l || i < 0 || i >= l.entries.length || editBusy()) return false;
     const my = ++token.current; const t0 = performance.now(); setBusy(true); setError(null); setIndex(i);
     try {
-      if (await backend.probeMedia(l.entries[i].path).catch(() => null)) {
+      const probe = await backend.probeMedia(l.entries[i].path).catch(() => null);
+      if (probe && annotatable(probe)) await registerAnimated(l.entries[i].path);
+      if (probe && !annotatable(probe)) {
         if (my !== token.current) return true;
         await openMediaDoc(l.entries[i].path); preloadAround(l, i);
         return true;
@@ -476,7 +556,7 @@ export default function App({ backend }: { backend: Backend }) {
       preloadAround(l, i);
       return true;
     } catch (e) { if (my === token.current) { fail(e); return false; } return true; } finally { if (my === token.current) setBusy(false); }
-  }, [backend, show, preloadAround, fail, editBusy, discardStale, openMediaDoc]);
+  }, [backend, show, preloadAround, fail, editBusy, discardStale, openMediaDoc, registerAnimated]);
 
   /** Show `l` as the listing and open its first image; a declined or failed open puts the previous listing back. */
   const openListing = useCallback(async (l: FolderListing, virtual: boolean, remember: boolean) => {
@@ -585,6 +665,12 @@ export default function App({ backend }: { backend: Backend }) {
   const prepareDragOut = useCallback((): Promise<DragFile | null> | null => {
     const m = mediaRef.current;
     if (m) return backend.prepareMediaDrag ? backend.prepareMediaDrag(m.path, mediaTxRef.current).catch((e) => { fail(e); return null; }) : null;
+    const ad = annot.current.displayDoc;
+    if (ad && animated.current.has(ad.path)) {
+      const snap = snapshotForExport(ad, annot.current);
+      if (!snap || !backend.prepareAnimatedDrag) return null;
+      return backend.prepareAnimatedDrag(ad.path, snap.annotations, snap.crop ?? null, ad.fileName).catch((e) => { fail(e); return null; });
+    }
     if (!backend.prepareDrag || coveredRef.current || busyRef.current || annot.current.isEditing) return null;
     const snap = snapshotForExport(annot.current.displayDoc, annot.current), d = docRef.current;
     if (!snap || !d) return null;
@@ -595,6 +681,71 @@ export default function App({ backend }: { backend: Backend }) {
     const f = await pending;
     if (f && backend.startDrag) await backend.startDrag(f).catch(fail);
   }, [backend, fail]);
+
+  // ---- annotating animations: turn / mirror the whole animation, save with the annotations on every frame
+  const isAnimatedDoc = () => { const d = annot.current.displayDoc; return !!d && animated.current.has(d.path); };
+  /** Rewrites the animation being annotated (`produce` returns the new file), reopens it and moves the annotations
+   * with the picture: one undo step. `after` runs once the new picture shows. */
+  const reworkAnimation = useCallback(async (produce: (path: string) => Promise<string>, op: EditOp, title: string, after?: (s: ImageSummary) => void) => {
+    const d = annot.current.displayDoc; if (!d || busyRef.current) return;
+    setBusy(true); busyRef.current = true;
+    try {
+      const next = await produce(d.path);
+      await registerAnimated(next);
+      const summary = await backend.openImage(next);
+      // the engine may report the file under another spelling of its path: it is still this animation
+      if (summary.path !== next) {
+        const m = animated.current.get(next), pl = players.current.get(next);
+        if (m) animated.current.set(summary.path, m);
+        if (pl) players.current.set(summary.path, pl);
+      }
+      onDocCreated(summary);
+      // where each point of the old picture lands, so the annotations follow the animation
+      annot.current.applyImageEdit(summary, editPointMap(op, d, summary));
+      push('info', t(title), undefined, { label: 'Undo', run: () => annot.current.undo() });
+      // once this edit has let go of the busy flag (a follow-up may be another edit)
+      if (after) window.setTimeout(() => after(summary), 0);
+    } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
+  }, [backend, registerAnimated, onDocCreated, push, fail]);
+  const turnAnimation = useCallback((op: MediaOp) => reworkAnimation(
+    (p) => backend.transformAnimation(p, applyMediaOp(IDENTITY, op)),
+    op === 'rotateRight' ? { op: 'rotate', quarterTurns: 1 } : op === 'rotateLeft' ? { op: 'rotate', quarterTurns: 3 }
+      : { op: 'flip', axis: op === 'flipHorizontal' ? 'horizontal' : 'vertical' },
+    op.startsWith('flip') ? 'Image flipped' : 'Image rotated'), [backend, reworkAnimation]);
+  /** Rotates the picture by any angle (clockwise degrees): animations stay animated, quarter turns stay lossless. */
+  const rotateBy = useCallback((degrees: number, fill: AngleFill, after?: (s: ImageSummary) => void) => {
+    const d = annot.current.displayDoc; if (!d || coveredRef.current) return;
+    if (!animated.current.has(d.path)) { editsRef.current.rotateBy(degrees, fill, after && ((s) => window.setTimeout(() => after(s), 0))); return; }
+    const n = ((Math.round(degrees * 10) / 10) % 360 + 360) % 360;
+    if (n === 0) return;
+    if (n % 90 === 0) {
+      void reworkAnimation((p) => backend.transformAnimation(p, { rotate: n, flip: false }), { op: 'rotate', quarterTurns: (n / 90) as 1 | 2 | 3 }, 'Image rotated', after);
+      return;
+    }
+    const deg = n > 180 ? n - 360 : n;
+    const op: EditOp = { op: 'rotateAngle', degrees: deg, fill };
+    void reworkAnimation((p) => backend.editAnimation(p, op), op, 'Image rotated', after);
+  }, [backend, reworkAnimation]);
+  /** One image edit on the picture shown, frame by frame when it is an animation; `after` runs once it shows. */
+  const applyEdit = useCallback((op: EditOp, title: string, after?: (s: ImageSummary) => void) => {
+    const d = annot.current.displayDoc; if (!d || coveredRef.current) return;
+    if (animated.current.has(d.path)) void reworkAnimation((p) => backend.editAnimation(p, op), op, title, after);
+    else editsRef.current.runOp(op, after && ((s) => window.setTimeout(() => after(s), 0)));
+  }, [backend, reworkAnimation]);
+  const saveAnimated = useCallback(async () => {
+    const d = annot.current.displayDoc, nav = docRef.current; if (!d || !nav) return;
+    const snap = snapshotForExport(d, annot.current); if (!snap) return;
+    const ext = d.path.split('.').pop()?.toLowerCase() || 'gif';
+    const stem = nav.fileName.replace(/\.[^.]+$/, '');
+    const out = await backend.pickMediaSavePath(`${stem}-annotated.${ext}`, ext).catch(() => null);
+    if (!out) return;
+    setBusy(true); busyRef.current = true;
+    try {
+      await backend.exportAnimated(d.path, snap.annotations, snap.crop ?? null, out);
+      markSaved(nav.path, annot.current.snapshot());
+      push('info', t('Saved'), out);
+    } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
+  }, [backend, markSaved, push, fail]);
 
   // ---- media: save a rotated / flipped copy (same format)
   const saveMediaCopy = useCallback(async () => {
@@ -1034,7 +1185,7 @@ export default function App({ backend }: { backend: Backend }) {
 
   // demo mode
   useEffect(() => {
-    if (backend.isMock && params.get('demo')) { openFile('/mock/photos/IMG_0001.jpg'); }
+    if (backend.isMock && params.get('demo') && !params.get('open')) { openFile('/mock/photos/IMG_0001.jpg'); }
   }, [backend, openFile]);
   useEffect(() => { if (params.get('demo') && doc && ann.annotations.length === 0) ann.addDemo(); }, [doc]);
 
@@ -1044,8 +1195,10 @@ export default function App({ backend }: { backend: Backend }) {
 
   const runImage = useCallback((id: ImageCommand) => {
     if (mediaRef.current) { if (MEDIA_OPS.has(id)) runMediaOp(id as MediaOp); return; }
+    const ad = annot.current.displayDoc;
+    if (ad && animated.current.has(ad.path)) { if (MEDIA_OPS.has(id) && !coveredRef.current) void turnAnimation(id as MediaOp); return; }
     if (!coveredRef.current) editsRef.current.run(id);
-  }, [runMediaOp]);
+  }, [runMediaOp, turnAnimation]);
 
   const runSessionAction = useCallback((a: SessionKeyAction) => {
     const p = platformRef.current;
@@ -1104,7 +1257,7 @@ export default function App({ backend }: { backend: Backend }) {
           e.preventDefault();
           if (sel && hasSel) a.arrange(e.code === 'BracketRight' ? (e.shiftKey ? 'front' : 'forward') : (e.shiftKey ? 'back' : 'backward'));
         }
-        else if (k === 'l' || k === 'r') { e.preventDefault(); if (mediaRef.current) runMediaOp(k === 'l' ? 'rotateLeft' : 'rotateRight'); else if (sel) editsRef.current.run(k === 'l' ? 'rotateLeft' : 'rotateRight'); }
+        else if (k === 'l' || k === 'r') { e.preventDefault(); if (mediaRef.current) runMediaOp(k === 'l' ? 'rotateLeft' : 'rotateRight'); else if (sel) runImage(k === 'l' ? 'rotateLeft' : 'rotateRight'); }
         else if (k === 'enter') { e.preventDefault(); toggleFullscreen(); }
         else if (k === '/') { e.preventDefault(); showShortcuts(); }
         return;
@@ -1135,7 +1288,78 @@ export default function App({ backend }: { backend: Backend }) {
   }, [doc, ann.annotations]);
 
   const hasDoc = !!displayDoc;
-  const imageItems: ImageCmdItem[] = IMAGE_COMMANDS.map((c) => ({ ...c, reason: media ? (MEDIA_OPS.has(c.id) ? null : t('Not available for animations and videos'))
+  // ---- crop tool: straighten (preview turns only the picture) and the options bar's placement
+  const cropping = ann.tool === 'crop' && !!ann.cropDraft;
+  // a new picture (turned, flipped, another image) or leaving the crop tool ends the straightening preview;
+  // the crop tool stays open on the new picture
+  useEffect(() => { setCorr(NO_CORRECTIONS); tiltBase.current = null; }, [displayDoc?.docId, ann.tool]);
+  useEffect(() => { if (ann.tool === 'crop' && !ann.cropDraft && displayDoc && !covered) ann.setTool('crop'); }, [ann, displayDoc, covered]);
+  // a fitted picture makes room for the crop options above it while cropping (and fits again after)
+  const roomForCrop = useRef(false);
+  useEffect(() => {
+    if (cropping && zoom.fit) {
+      const id = window.setTimeout(() => {
+        const bar = document.querySelector<HTMLElement>('.ctx-float');
+        roomForCrop.current = true;
+        canvas.current?.fitBetween((bar?.offsetHeight ?? 100) + 22, 14);
+      }, 0);
+      return () => window.clearTimeout(id);
+    }
+    if (!cropping && roomForCrop.current) { roomForCrop.current = false; canvas.current?.fit(); }
+  }, [cropping, zoom.fit, displayDoc?.docId]);
+  const tilt = cropping ? corr.tilt : 0;
+  /** The picture's live preview transform while correcting (document px), or null. */
+  const warp = cropping && displayDoc && !isIdentity(corr) ? correctionMatrix(displayDoc.width, displayDoc.height, corr) : null;
+  const avoidRect = (view: View, vp: Size): Rect | null => {
+    const s = view.scale, tx = vp.width / 2 - view.cx * s, ty = vp.height / 2 - view.cy * s;
+    let r: Rect | null = null;
+    if (ann.tool === 'crop' && ann.cropDraft) r = ann.cropDraft;
+    else if (ann.selectedIds.length) {
+      const ids = new Set(ann.selectedIds);
+      for (const a of ann.annotations) {
+        if (!ids.has(a.id)) continue;
+        const b = annotationBounds(a);
+        r = r ? { x: Math.min(r.x, b.x), y: Math.min(r.y, b.y), width: Math.max(r.x + r.width, b.x + b.width) - Math.min(r.x, b.x), height: Math.max(r.y + r.height, b.y + b.height) - Math.min(r.y, b.y) } : b;
+      }
+    }
+    return r ? { x: tx + r.x * s, y: ty + r.y * s, width: r.width * s, height: r.height * s } : null;
+  };
+  const onCorrection = (kind: CorrectionKind, v: number) => {
+    const d = displayDoc, cd = ann.cropDraft; if (!d || !cd) return;
+    if (kind === 'tilt') {
+      // the crop box shrinks to keep only picture (like a phone's editor), and grows back towards where it was
+      if (!tiltBase.current || !sameRect(cd, tiltSet.current)) tiltBase.current = cd;
+      const next = v === 0 ? tiltBase.current : intersect(tiltBase.current, inscribed(d.width, d.height, v));
+      tiltSet.current = next;
+      ann.setCropRect(next);
+    }
+    setCorr((c) => ({ ...c, [kind]: v }));
+  };
+  const cropRotation: CropRotation | undefined = displayDoc ? {
+    values: corr, kind: corrKind, onKind: setCorrKind, onChange: onCorrection, busy: busy || edits.busy,
+    onReset: () => { onCorrection('tilt', 0); setCorr(NO_CORRECTIONS); },
+    onTurn: (c) => { setCorr(NO_CORRECTIONS); tiltBase.current = null; runImage(c); },
+    onApplyCorrections: () => {
+      const d = displayDoc, cd = ann.cropDraft, c = corr; if (!d || !cd) return;
+      // perspective first, then the straightening, then the crop (kept as shares of the picture-only area)
+      const quad = keystoneQuad(d.width, d.height, c);
+      const ins = inscribed(d.width, d.height, c.tilt), share = shareOf(intersect(cd, ins), ins);
+      setCorr(NO_CORRECTIONS); tiltBase.current = null;
+      ann.setTool('select');
+      const finish = (next: ImageSummary) => {
+        const rr = { x: share.x * next.width, y: share.y * next.height, width: share.w * next.width, height: share.h * next.height };
+        if (rr.x > 0.5 || rr.y > 0.5 || rr.width < next.width - 0.5 || rr.height < next.height - 0.5) annot.current.setCrop(rr);
+      };
+      const straighten = (next: ImageSummary) => (c.tilt
+        ? applyEdit({ op: 'rotateAngle', degrees: c.tilt, fill: 'crop' }, 'Image rotated', finish)
+        : finish(next));
+      if (quad) applyEdit({ op: 'perspective', quad }, 'Image straightened', straighten);
+      else straighten(d);
+    },
+  } : undefined;
+  const anim = displayDoc ? animated.current.get(displayDoc.path) : undefined;
+  const player = anim ? players.current.get(anim.path) ?? null : null;
+  const imageItems: ImageCmdItem[] = IMAGE_COMMANDS.map((c) => ({ ...c, reason: media || anim ? (MEDIA_OPS.has(c.id) ? (anim && busy ? t('Another edit is running') : null) : t('Not available for animations and videos'))
     : covered ? COVERED_REASON : hasDoc ? edits.disabledReason(c.id) : 'Open an image first' }));
   const pct = Math.round(zoom.scale * zoom.dpr * 100);
   const hasSelection = ann.selectedIds.length > 0;
@@ -1152,8 +1376,8 @@ export default function App({ backend }: { backend: Backend }) {
       { separator: true },
       { label: 'Zoom to fit', shortcut: displayShortcut('⌘0', mac), run: () => canvas.current?.fit() },
       { separator: true },
-      { label: 'Rotate image left', shortcut: displayShortcut('⌘L', mac), disabled: editsRef.current.disabledReason('rotateLeft'), run: () => editsRef.current.run('rotateLeft') },
-      { label: 'Rotate image right', shortcut: displayShortcut('⌘R', mac), disabled: editsRef.current.disabledReason('rotateRight'), run: () => editsRef.current.run('rotateRight') },
+      { label: 'Rotate image left', shortcut: displayShortcut('⌘L', mac), disabled: editsRef.current.disabledReason('rotateLeft'), run: () => runImage('rotateLeft') },
+      { label: 'Rotate image right', shortcut: displayShortcut('⌘R', mac), disabled: editsRef.current.disabledReason('rotateRight'), run: () => runImage('rotateRight') },
     ] : [
       { label: 'Duplicate', shortcut: displayShortcut('⌘D', mac), run: () => a.duplicateSelected() },
       { label: 'Delete', shortcut: '⌫', run: () => a.deleteSelected() },
@@ -1188,7 +1412,8 @@ export default function App({ backend }: { backend: Backend }) {
     imageCommands: imageItems, runImage,
     toggleStickers, toggleGrid, toggleInspector, compareWith: () => { void compareWith(); }, toggleFilmstrip: () => setStrip((s) => !s), toggleHud: () => setHud((h) => !h), toggleFullscreen, showShortcuts, setWheelMode,
     captureModes: platform.captureModes, captureShortcuts: platform.captureShortcuts,
-    save: () => { if (mediaRef.current) void saveMediaCopy(); else void saveFlow.save(); }, saveAs: () => { if (mediaRef.current) void saveMediaCopy(); else void saveFlow.saveAs(); },
+    save: () => { if (mediaRef.current) void saveMediaCopy(); else if (isAnimatedDoc()) void saveAnimated(); else void saveFlow.save(); },
+    saveAs: () => { if (mediaRef.current) void saveMediaCopy(); else if (isAnimatedDoc()) void saveAnimated(); else void saveFlow.saveAs(); },
     newWindow: () => platform.newWindow(), closeWindow: () => { void closeWindow(); },
     pasteImage: platform.paste, capture: platform.capture, openSettings: platform.openSettings, clearRecents: platform.clearRecents,
   };
@@ -1232,12 +1457,12 @@ export default function App({ backend }: { backend: Backend }) {
             ref={canvas} {...ann.canvasBindings} doc={displayDoc} backend={backend} wheelMode={wheelMode}
             onZoom={(scale, dpr, fit) => setZoom((z) => (z.scale === scale && z.dpr === dpr && z.fit === fit ? z : { scale, dpr, fit }))}
             onError={(m) => setError({ code: 'io', message: m })}
-            onViewRotate={(q: 1 | 2 | 3) => edits.rotate(q)} onContextMenu={openContextMenu}
-            adjust={edits.preview.adjust} previewRotation={edits.preview.rotation}
+            onViewRotate={(deg) => rotateBy(deg, 'expand')} onContextMenu={openContextMenu} imageWarp={warp}
+            adjust={edits.preview.adjust} previewRotation={edits.preview.rotation} hideImage={!!anim}
           >
-            {(view, vp, ctx) => (<><AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} />{edits.overlay(view, vp, ctx)}</>)}
+            {(view, vp, ctx) => (<>{anim && <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} /><AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
-          {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : doc && !covered && <ContextBar annot={ann} />}
+          {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} />}
           {edits.progressView}
           {media && <MediaView media={media} tx={mediaTx} angle={mediaAngle} onSize={onMediaSize} />}
           {!doc && !media && <EmptyState mac={mac} recent={recentPaths} onOpenImage={pickFile} onOpenPath={openPath} onPalette={showPalette}
@@ -1282,7 +1507,7 @@ export default function App({ backend }: { backend: Backend }) {
 
       <StatusBar hasDoc={hasDoc || !!media} pct={pct} fileName={doc?.fileName ?? media?.fileName ?? null}
         dims={displayDoc ? `${displayDoc.width} × ${displayDoc.height}` : media && mediaSize ? turnedSize(mediaSize.w, mediaSize.h, mediaTx.rotate).join(' × ') : null}
-        formatLabel={media ? (media.path.split('.').pop() ?? media.format).toUpperCase() : undefined}
+        formatLabel={media ? (media.path.split('.').pop() ?? media.format).toUpperCase() : anim ? (anim.path.split('.').pop() ?? anim.format).toUpperCase() : undefined}
         crop={ann.crop} onClearCrop={ann.clearCrop} edited={ann.image != null} onShortcuts={showShortcuts}
         format={exportFormat} onZoom={setZoomChoice} onExport={host.saveAs}
         onDragPrepare={(media ? canDragMedia : canDragOut) ? prepareDragOut : undefined} onDragStart={startDragOut}

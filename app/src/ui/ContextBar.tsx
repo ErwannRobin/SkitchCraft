@@ -1,10 +1,11 @@
 // Options bar above the image (Skitch-style): crop settings while the crop tool is picked, else the settings of the
 // selected elements (colour, fill or background, width, border, a stamp's text, an obscured area's shape).
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from 'react';
 import { t } from '../i18n';
 import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, type AnnotatorApi, type SizeId } from '../annotate/toolState';
-import type { Annotation, Color } from '../lib/types';
-import { GlyphIcon, TrashIcon } from './icons';
+import type { Annotation, Color, Rect } from '../lib/types';
+import { GlyphIcon, ImageCommandIcon, TrashIcon } from './icons';
+import { isIdentity, type CorrectionKind, type Corrections } from '../edit/corrections';
 import { FILL_GLYPH, GLYPH, REDACT_GLYPH } from './toolGlyphs';
 
 const rgb = (c: Color) => `rgb(${c.r}, ${c.g}, ${c.b})`;
@@ -35,7 +36,82 @@ function Swatches({ label, choices, value, onPick }: { label: string; choices: {
   );
 }
 
-function CropBar({ annot }: { annot: AnnotatorApi }) {
+/** Turning, straightening and perspective from the crop options (like a phone's photo editor). */
+export interface CropRotation {
+  /** Corrections being previewed (each -45..45). */
+  values: Corrections;
+  /** The correction the ruler moves. */
+  kind: CorrectionKind;
+  onKind(k: CorrectionKind): void;
+  onChange(k: CorrectionKind, v: number): void;
+  onReset(): void;
+  onTurn(cmd: 'rotateLeft' | 'rotateRight' | 'flipHorizontal' | 'flipVertical'): void;
+  /** Applies the corrections, then the crop. */
+  onApplyCorrections(): void;
+  busy: boolean;
+}
+
+const CORRECTIONS: { id: CorrectionKind; label: string; hint: string; icon: ReactNode }[] = [
+  { id: 'tilt', label: 'Straighten', hint: 'Fixes a tilted horizon or a leaning picture',
+    icon: <><circle cx="12" cy="12" r="7.5" /><path d="M12 4.5a7.5 7.5 0 0 1 7.5 7.5h-15A7.5 7.5 0 0 1 12 4.5z" fill="currentColor" stroke="none" /><path d="M2.5 12h19" /></> },
+  { id: 'vertical', label: 'Vertical perspective', hint: 'Makes buildings, walls or doors stand straight instead of leaning back or forward',
+    icon: <><path d="M8.5 5h7l3.5 14H5z" /><path d="M12 2.5v19" strokeDasharray="2 2" /></> },
+  { id: 'horizontal', label: 'Horizontal perspective', hint: 'Makes something photographed from an angle look square-on',
+    icon: <><path d="M5 5l14 3.5v7L5 19z" /><path d="M2.5 12h19" strokeDasharray="2 2" /></> },
+];
+
+export const TILT_LIMIT = 45;
+const PX_PER_DEG = 7;
+
+/** A ruler that slides under a fixed centre mark: drag it (or scroll) to straighten; double-click resets. */
+export function TiltDial({ value, onChange, label }: { value: number; onChange(v: number): void; label?: string }) {
+  const W = 260, H = 34, c = W / 2;
+  const drag = useRef<{ x: number; v: number } | null>(null);
+  const set = (v: number) => {
+    let n = Math.max(-TILT_LIMIT, Math.min(TILT_LIMIT, Math.round(v * 10) / 10));
+    if (Math.abs(n) < 0.4) n = 0;
+    if (n !== value) onChange(n);
+  };
+  const ticks: ReactNode[] = [];
+  for (let d = -TILT_LIMIT; d <= TILT_LIMIT; d++) {
+    const x = c + (d - value) * PX_PER_DEG;
+    if (x < -2 || x > W + 2) continue;
+    const major = d % 5 === 0, zero = d === 0;
+    ticks.push(<line key={d} x1={x} x2={x} y1={zero ? 6 : major ? 10 : 15} y2={H - 6} className={zero ? 'tick zero' : major ? 'tick major' : 'tick'} />);
+  }
+  const text = `${value > 0 ? '+' : ''}${value.toLocaleString(undefined, { maximumFractionDigits: 1 })}°`;
+  return (
+    <div className="tilt-dial" role="slider" tabIndex={0} aria-label={label ?? t('Straighten')} aria-valuemin={-TILT_LIMIT} aria-valuemax={TILT_LIMIT} aria-valuenow={value}
+      aria-valuetext={text} title={t('Drag to adjust (double-click: 0)')}
+      onPointerDown={(e: RPointerEvent<HTMLDivElement>) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, v: value }; }}
+      onPointerMove={(e) => { const d = drag.current; if (d) set(d.v - (e.clientX - d.x) / PX_PER_DEG); }}
+      onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
+      onDoubleClick={() => onChange(0)}
+      onWheel={(e) => { e.stopPropagation(); set(value + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / PX_PER_DEG / 2); }}
+      onKeyDown={(e) => {
+        const step = e.shiftKey ? 1 : 0.1;
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); set(value - step); }
+        else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); set(value + step); }
+        else if (e.key === '0') { e.stopPropagation(); onChange(0); }
+      }}>
+      <span className={`tilt-value${value ? ' on' : ''}`}>{label ? `${label} ` : ''}{text}</span>
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+        <defs>
+          <linearGradient id="tilt-fade" x1="0" x2="1">
+            <stop offset="0" stopColor="#fff" stopOpacity="0" /><stop offset=".18" stopColor="#fff" stopOpacity="1" />
+            <stop offset=".82" stopColor="#fff" stopOpacity="1" /><stop offset="1" stopColor="#fff" stopOpacity="0" />
+          </linearGradient>
+          <mask id="tilt-mask"><rect width={W} height={H} fill="url(#tilt-fade)" /></mask>
+        </defs>
+        <g mask="url(#tilt-mask)">{ticks}</g>
+        <path d={`M${c - 4} 1h8l-4 5z`} className="tilt-caret" />
+        <line x1={c} x2={c} y1={6} y2={H - 4} className="tilt-mark" />
+      </svg>
+    </div>
+  );
+}
+
+function CropBar({ annot, rotation }: { annot: AnnotatorApi; rotation?: CropRotation }) {
   const d = annot.cropDraft!;
   const [w, setW] = useState(String(Math.round(d.width)));
   const [h, setH] = useState(String(Math.round(d.height)));
@@ -43,7 +119,11 @@ function CropBar({ annot }: { annot: AnnotatorApi }) {
   const ratio = annot.cropRatio;
   const portraitOk = ratio.id !== 'free' && ratio.id !== '1:1';
   const commit = (nw: string, nh: string) => { const a = Number(nw), b = Number(nh); if (a >= 1 && b >= 1) annot.setCropSize(a, b); };
-  const done = (apply: boolean) => { if (apply) annot.applyCrop(); else annot.cancelCrop(); annot.setTool('select'); };
+  const done = (apply: boolean) => {
+    if (apply && rotation && !isIdentity(rotation.values)) { rotation.onApplyCorrections(); return; }
+    if (apply) annot.applyCrop(); else { annot.cancelCrop(); rotation?.onReset(); }
+    annot.setTool('select');
+  };
   return (
     <div className="ctxbar" role="toolbar" aria-label={t('Crop options')}>
       <span className="ctx-title"><GlyphIcon g={GLYPH.crop} size={18} />{t('Crop')}</span>
@@ -63,8 +143,31 @@ function CropBar({ annot }: { annot: AnnotatorApi }) {
       </div>
       <div className="ctx-group">
         <button type="button" className="ctx-btn" onClick={() => done(false)}>{t('✕ Cancel')}</button>
-        <button type="button" className="ctx-btn primary" onClick={() => done(true)}>{t('✓ Apply')}</button>
+        <button type="button" className="ctx-btn primary" disabled={rotation?.busy} onClick={() => done(true)}>{t('✓ Apply')}</button>
       </div>
+      {rotation && (
+        <div className="ctx-row" role="group" aria-label={t('Rotation')}>
+          <div className="ctx-group">
+            {(['rotateLeft', 'flipHorizontal', 'flipVertical'] as const).map((c) => (
+              <button key={c} type="button" className="ctx-icon" disabled={rotation.busy}
+                title={t(c === 'rotateLeft' ? 'Rotate image left' : c === 'flipHorizontal' ? 'Flip horizontal' : 'Flip vertical')}
+                aria-label={t(c === 'rotateLeft' ? 'Rotate image left' : c === 'flipHorizontal' ? 'Flip horizontal' : 'Flip vertical')}
+                onClick={() => rotation.onTurn(c)}><ImageCommandIcon id={c} /></button>
+            ))}
+          </div>
+          <div className="ctx-group corr-group" role="radiogroup" aria-label={t('Corrections')}>
+            {CORRECTIONS.map((c) => (
+              <button key={c.id} type="button" role="radio" aria-checked={rotation.kind === c.id} className={`corr-btn${rotation.values[c.id] ? ' changed' : ''}`}
+                title={`${t(c.label)}: ${t(c.hint)}`} aria-label={t(c.label)} onClick={() => rotation.onKind(c.id)}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">{c.icon}</svg>
+              </button>
+            ))}
+          </div>
+          <TiltDial value={rotation.values[rotation.kind]} label={t(CORRECTIONS.find((c) => c.id === rotation.kind)!.label)}
+            onChange={(v) => rotation.onChange(rotation.kind, v)} />
+          <button type="button" className="ctx-chip" disabled={isIdentity(rotation.values)} onClick={rotation.onReset}>{t('Reset')}</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -151,10 +254,76 @@ function ItemBar({ annot, items }: { annot: AnnotatorApi; items: Annotation[] })
   );
 }
 
-export function ContextBar({ annot }: { annot: AnnotatorApi }) {
-  if (annot.tool === 'crop' && annot.cropDraft) return <CropBar annot={annot} />;
+interface Pos { x: number; y: number }
+const GAP = 12, EDGE = 8;
+
+/** Where a `w` x `h` bar goes in a `W` x `H` area so it covers as little of `avoid` as possible: the usual top centre
+ * when it is clear, else above, below, beside the content, or the bottom. */
+export function placeBar(W: number, H: number, w: number, h: number, avoid: Rect | null): Pos {
+  const cx = (x: number) => Math.max(EDGE, Math.min(W - w - EDGE, x)), cy = (y: number) => Math.max(EDGE, Math.min(H - h - EDGE, y));
+  const top = { x: cx((W - w) / 2), y: cy(10) };
+  if (!avoid) return top;
+  const a = { x: avoid.x - 6, y: avoid.y - 6, width: avoid.width + 12, height: avoid.height + 12 };
+  const mx = a.x + a.width / 2, my = a.y + a.height / 2;
+  const candidates: Pos[] = [
+    top,
+    { x: cx(mx - w / 2), y: cy(a.y - h - GAP) },
+    { x: cx(mx - w / 2), y: cy(a.y + a.height + GAP) },
+    { x: cx((W - w) / 2), y: cy(H - h - 10) },
+    { x: cx(a.x - w - GAP), y: cy(my - h / 2) },
+    { x: cx(a.x + a.width + GAP), y: cy(my - h / 2) },
+  ];
+  const overlap = (p: Pos) => Math.max(0, Math.min(p.x + w, a.x + a.width) - Math.max(p.x, a.x)) * Math.max(0, Math.min(p.y + h, a.y + a.height) - Math.max(p.y, a.y));
+  let best = candidates[0], bestArea = overlap(best);
+  for (const c of candidates) { const o = overlap(c); if (o === 0) return c; if (o < bestArea) { best = c; bestArea = o; } }
+  return best;
+}
+
+/** The options bar, floating where it does not hide what it applies to; drag it by its grip to put it elsewhere
+ * (it stays there while it is open). */
+function Floating({ avoid, label, children }: { avoid: Rect | null; label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [auto, setAuto] = useState<Pos | null>(null);
+  const [manual, setManual] = useState<Pos | null>(null);
+  const drag = useRef<{ dx: number; dy: number } | null>(null);
+  const area = () => { const p = ref.current?.parentElement; return p ? { W: p.clientWidth, H: p.clientHeight } : null; };
+  const place = () => {
+    const el = ref.current, ar = area(); if (!el || !ar) return;
+    const p = placeBar(ar.W, ar.H, el.offsetWidth, el.offsetHeight, avoid);
+    setAuto((q) => (q && Math.abs(q.x - p.x) < 0.5 && Math.abs(q.y - p.y) < 0.5 ? q : p));
+  };
+  useLayoutEffect(place);
+  useEffect(() => {
+    const el = ref.current, parent = el?.parentElement; if (!el || !parent || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => place()); ro.observe(el); ro.observe(parent);
+    return () => ro.disconnect();
+  });
+  const pos = manual ?? auto;
+  return (
+    <div ref={ref} className={`ctx-float${manual ? ' moved' : ''}`} style={pos ? { left: pos.x, top: pos.y } : { left: '50%', top: 10, translate: '-50% 0', visibility: 'hidden' }}>
+      <span className="ctx-grip" role="separator" aria-label={t('Move {what}', { what: label })} title={t('Drag to move these options')}
+        onPointerDown={(e) => {
+          const el = ref.current; if (!el) return;
+          e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { dx: e.clientX - el.offsetLeft, dy: e.clientY - el.offsetTop };
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current, el = ref.current, ar = area(); if (!d || !el || !ar) return;
+          setManual({ x: Math.max(0, Math.min(ar.W - el.offsetWidth, e.clientX - d.dx)), y: Math.max(0, Math.min(ar.H - el.offsetHeight, e.clientY - d.dy)) });
+        }}
+        onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
+        onDoubleClick={() => setManual(null)}>
+        <svg width="8" height="16" viewBox="0 0 8 16" aria-hidden="true">{[2, 6].map((x) => [3, 8, 13].map((y) => <circle key={`${x}${y}`} cx={x} cy={y} r="1.3" />))}</svg>
+      </span>
+      {children}
+    </div>
+  );
+}
+
+export function ContextBar({ annot, avoid = null, rotation }: { annot: AnnotatorApi; avoid?: Rect | null; rotation?: CropRotation }) {
+  if (annot.tool === 'crop' && annot.cropDraft) return <Floating avoid={avoid} label={t('Crop options')}><CropBar annot={annot} rotation={rotation} /></Floating>;
   if (!annot.selectedIds.length) return null;
   const ids = new Set(annot.selectedIds);
   const items = annot.annotations.filter((a) => ids.has(a.id));
-  return items.length ? <ItemBar annot={annot} items={items} /> : null;
+  return items.length ? <Floating avoid={avoid} label={t('Options')}><ItemBar annot={annot} items={items} /></Floating> : null;
 }

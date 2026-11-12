@@ -78,6 +78,8 @@ export class TileRenderer {
   private res: { prog?: WebGLProgram; vao?: WebGLVertexArrayObject; bufs: WebGLBuffer[]; shaders: WebGLShader[]; samplers: WebGLSampler[] } = { bufs: [], shaders: [], samplers: [] };
   private onLost = (e: Event) => { if (this.disposed) return; e.preventDefault(); this.lost = true; this.loader.cancelAll(); };
   private onRestored = () => { if (this.disposed) return; this.lost = false; this.cache.clear(); this.initGl(); this.onInvalidate(); };
+  /** Leave the image out (an animation is shown above the canvas instead). */
+  hideImage = false;
   bg: [number, number, number] = [0.576, 0.576, 0.588]; // #939396 (light --canvas); ImageCanvas sets it from the theme
   onInvalidate: () => void = () => {};
   onError: (msg: string) => void = () => {};
@@ -169,7 +171,8 @@ export class TileRenderer {
     if (this.canvas.height !== ch) this.canvas.height = ch;
     gl.viewport(0, 0, cw, ch);
     gl.clearColor(this.bg[0], this.bg[1], this.bg[2], 1); gl.clear(gl.COLOR_BUFFER_BIT);
-    if (!doc) return info;
+    // an animation plays in the page above the canvas: draw only the backdrop under it
+    if (!doc || this.hideImage) return info;
 
     this.cache.beginFrame();
     const img = { width: doc.width, height: doc.height };

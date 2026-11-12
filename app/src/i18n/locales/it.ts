@@ -281,5 +281,17 @@ const strings: Record<string, string> = {
   "Dismiss notification": "Chiudi notifica",
   "{n} notifications": "{n} notifiche",
   "Clear all": "Cancella tutto",
+  "Rotation": "Rotazione",
+  "Move {what}": "Sposta {what}",
+  "Drag to move these options": "Trascina per spostare queste opzioni",
+  "Options": "Opzioni",
+  "Crop options": "Opzioni di ritaglio",
+  "Corrections": "Correzioni",
+  "Vertical perspective": "Prospettiva verticale",
+  "Horizontal perspective": "Prospettiva orizzontale",
+  "Fixes a tilted horizon or a leaning picture": "Corregge un orizzonte storto o un’immagine inclinata",
+  "Makes buildings, walls or doors stand straight instead of leaning back or forward": "Raddrizza edifici, muri o porte che pendono indietro o in avanti",
+  "Makes something photographed from an angle look square-on": "Rende frontale un soggetto fotografato di sbieco",
+  "Drag to adjust (double-click: 0)": "Trascina per regolare (doppio clic: 0)",
 };
 export default strings;

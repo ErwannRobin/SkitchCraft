@@ -6,6 +6,7 @@ import { memo, useEffect, useRef, useState, type MutableRefObject } from 'react'
 import type { ImageSummary, Rect } from '../lib/types';
 import { snapRect } from './geometry';
 import { blockAverages, blockSizeFor, eraseFill, pickLevel } from './pixelate';
+import type { AnimationPlayer, FrameData } from './animationPlayer';
 
 export type Fetch = (docId: number, level: number, col: number, row: number, signal?: AbortSignal) => Promise<ArrayBuffer>;
 export type FetchRef = MutableRefObject<Fetch | undefined>;
@@ -34,8 +35,9 @@ function tile(fetch: Fetch, docId: number, level: number, col: number, row: numb
 }
 
 interface Job { doc: ImageSummary; region: Rect; mode: RedactMode; block: number }
+type Gathered = { ready: true; s: number; lvW: number; lvH: number; lx0: number; ly0: number; rw: number; rh: number; px: Uint8ClampedArray };
 /** Level pixels of `region` grown by `pad`, or the tile requests still missing. */
-function gather(fetch: Fetch, { doc, region, mode, block }: Job): { ready: true; L: number; s: number; lx0: number; ly0: number; rw: number; rh: number; px: Uint8ClampedArray } | { ready: false; wait: Promise<unknown> } {
+function gather(fetch: Fetch, { doc, region, mode, block }: Job): Gathered | { ready: false; wait: Promise<unknown> } {
   // "remove" is smooth: a level about 128 px across the area is plenty
   const want = mode === 'erase' ? Math.max(1, Math.max(region.width, region.height) / 128) : block;
   const L = pickLevel(doc.levels, doc.width, doc.tileSize, region, want);
@@ -61,7 +63,19 @@ function gather(fetch: Fetch, { doc, region, mode, block }: Job): { ready: true;
     }
   }
   if (missing.length) return { ready: false, wait: Promise.all(missing) };
-  return { ready: true, L, s, lx0, ly0, rw, rh, px };
+  return { ready: true, s, lvW: lv.width, lvH: lv.height, lx0, ly0, rw, rh, px };
+}
+
+/** The same pixels taken from one frame of an animation (the frame on screen), at the frame's own scale. */
+function gatherFrame(f: FrameData, { doc, region, mode }: Job): Gathered {
+  const s = f.w / doc.width, pad = mode === 'erase' ? 1 : 0;
+  const lx0 = Math.max(0, Math.floor(region.x * s) - pad), ly0 = Math.max(0, Math.floor(region.y * s) - pad);
+  const lx1 = Math.min(f.w, Math.max(lx0 + 1, Math.ceil((region.x + region.width) * s) + pad));
+  const ly1 = Math.min(f.h, Math.max(ly0 + 1, Math.ceil((region.y + region.height) * s) + pad));
+  const rw = Math.max(0, lx1 - lx0), rh = Math.max(0, ly1 - ly0);
+  const px = new Uint8ClampedArray(rw * rh * 4);
+  for (let y = 0; y < rh; y++) px.set(f.data.subarray(((ly0 + y) * f.w + lx0) * 4, ((ly0 + y) * f.w + lx0 + rw) * 4), y * rw * 4);
+  return { ready: true, s, lvW: f.w, lvH: f.h, lx0, ly0, rw, rh, px };
 }
 
 const canvas = typeof document === 'undefined' ? null : document.createElement('canvas');
@@ -74,17 +88,17 @@ function toUrl(data: Uint8ClampedArray, w: number, h: number): string | null {
 }
 
 /** The preview now, when every tile is cached; otherwise the tiles still to come. */
-function build(fetch: Fetch, job: Job, key: string): Preview | { wait: Promise<unknown> } | null {
-  const g = gather(fetch, job);
+function build(fetch: Fetch, job: Job, key: string, frame: FrameData | null): Preview | { wait: Promise<unknown> } | null {
+  const g = frame ? gatherFrame(frame, job) : gather(fetch, job);
   if (!g.ready) return { wait: g.wait };
-  const { region, mode, block, doc } = job;
+  const { region, mode, block } = job;
   if (mode === 'pixelate') {
     const { bw, bh, data } = blockAverages(g.px, g.rw, g.rh, g.lx0, g.ly0, g.s, region, block);
     const url = toUrl(data, bw, bh);
     return url ? { key, url, x: region.x, y: region.y, w: bw * block, h: bh * block, smooth: false } : null;
   }
   // erase: the area in level pixels, framed by the row / column just outside it when the image has one
-  const lv = doc.levels[g.L];
+  const lv = { width: g.lvW, height: g.lvH };
   const ax0 = Math.max(0, Math.floor(region.x * g.s)), ay0 = Math.max(0, Math.floor(region.y * g.s));
   const ax1 = Math.min(lv.width, Math.max(ax0 + 1, Math.ceil((region.x + region.width) * g.s)));
   const ay1 = Math.min(lv.height, Math.max(ay0 + 1, Math.ceil((region.y + region.height) * g.s)));
@@ -99,19 +113,31 @@ function build(fetch: Fetch, job: Job, key: string): Preview | { wait: Promise<u
 }
 
 const done = new Map<string, Preview>();
+/** Enough for every frame of a few obscured areas of an animation. */
+const DONE_MAX = 512;
 
-export const PixelatePreview = memo(function PixelatePreview({ id, bounds, doc, fetchRef, round = false, mode = 'pixelate' }: {
+export const PixelatePreview = memo(function PixelatePreview({ id, bounds, doc, fetchRef, round = false, mode = 'pixelate', player }: {
   id: string; bounds: Rect; doc: ImageSummary | null; fetchRef: FetchRef; scale: number; live?: boolean;
   /** Only the inscribed ellipse (matches the exporter's pixel-centre test). */
   round?: boolean;
   mode?: RedactMode;
+  /** When the picture is an animation the app plays: the preview follows the frame on screen. */
+  player?: AnimationPlayer | null;
 }) {
+  // the frame on screen (re-rendered as the animation plays)
+  const [fi, setFi] = useState(() => (player?.info() ? player.index() : -1));
+  useEffect(() => {
+    if (!player) { setFi(-1); return; }
+    const on = () => setFi(player.info() ? player.index() : -1);
+    on();
+    return player.subscribe(on);
+  }, [player]);
   const r = doc ? snapRect(bounds, doc.width, doc.height) : bounds;
   const block = blockSizeFor(bounds.width, bounds.height);
-  const key = doc ? `${doc.docId}:${mode}:${r.x},${r.y},${r.width},${r.height}:${block}` : '';
+  const key = doc ? `${doc.docId}:${mode}:${r.x},${r.y},${r.width},${r.height}:${block}${fi >= 0 ? `:f${fi}` : ''}` : '';
   const [pv, setPv] = useState<Preview | null>(() => done.get(key) ?? null);
-  const latest = useRef({ doc, r, block, key, mode });
-  latest.current = { doc, r, block, key, mode };
+  const latest = useRef({ doc, r, block, key, mode, frame: null as FrameData | null });
+  latest.current = { doc, r, block, key, mode, frame: fi >= 0 && player ? player.frame(fi) : null };
   const frame = useRef(0);
   // bumped when tiles this preview waited for have arrived: the effect runs again and builds from the cache
   const [tick, setTick] = useState(0);
@@ -119,15 +145,15 @@ export const PixelatePreview = memo(function PixelatePreview({ id, bounds, doc, 
   useEffect(() => {
     const run = () => {
       frame.current = 0;
-      const { doc: d, r: rr, block: bl, key: k, mode: m } = latest.current;
+      const { doc: d, r: rr, block: bl, key: k, mode: m, frame: fr } = latest.current;
       const f = fetchRef.current;
       if (!d || !f || rr.width < 1 || rr.height < 1) return;
       const cached = done.get(k);
       if (cached) { setPv(cached); return; }
-      const res = build(f, { doc: d, region: rr, mode: m, block: bl }, k);
+      const res = build(f, { doc: d, region: rr, mode: m, block: bl }, k, fr);
       if (!res) return;
       if ('wait' in res) { void res.wait.then(() => setTick((n) => n + 1)); return; }
-      if (done.size > 96) done.delete(done.keys().next().value as string);
+      if (done.size > DONE_MAX) done.delete(done.keys().next().value as string);
       done.set(k, res);
       setPv(res);
     };

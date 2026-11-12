@@ -208,3 +208,44 @@ fn mp4_rotation_rewrites_the_display_matrix_losslessly() {
         [0x10000, 0, 0, 0x10000, 0, 0]
     );
 }
+
+#[test]
+fn the_engine_opens_the_first_frame_of_animations() {
+    let dir = tempfile::tempdir().unwrap();
+    // animated WebP
+    let src = dir.path().join("a.webp");
+    let config = webp::WebPConfig::new().unwrap();
+    let (a, b) = (frame([0, 0, 255, 255]), frame([0, 255, 0, 255]));
+    let mut enc = webp::AnimEncoder::new(3, 2, &config);
+    enc.add_frame(webp::AnimFrame::from_rgba(a.as_raw(), 3, 2, 0));
+    enc.add_frame(webp::AnimFrame::from_rgba(b.as_raw(), 3, 2, 100));
+    std::fs::File::create(&src)
+        .unwrap()
+        .write_all(&enc.encode())
+        .unwrap();
+    let (r, _, _) = vw_engine::decode_file(&src, &vw_engine::DecodeOptions::default()).unwrap();
+    assert_eq!((r.width, r.height), (3, 2));
+    // animated GIF
+    let g = dir.path().join("a.gif");
+    gif(&g);
+    let (r, _, _) = vw_engine::decode_file(&g, &vw_engine::DecodeOptions::default()).unwrap();
+    assert_eq!((r.width, r.height), (3, 2));
+}
+
+#[test]
+fn animations_decode_for_playback_with_their_timing() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("a.gif");
+    gif(&src);
+    let a = vw_engine::decode_animation(&src, 1 << 24, 1 << 30).unwrap();
+    assert_eq!(
+        (a.width, a.height, a.frame_width, a.frame_height),
+        (3, 2, 3, 2)
+    );
+    assert_eq!(a.delays_ms, vec![100, 100]);
+    assert_eq!(a.frames[1].get_pixel(2, 1).0, [0, 255, 0, 255]);
+    // over the limits: every frame is scaled down evenly
+    let small = vw_engine::decode_animation(&src, 2, 1 << 30).unwrap();
+    assert_eq!(small.frames.len(), 2);
+    assert!(small.frame_width < 3 && small.frames[0].width() == small.frame_width);
+}

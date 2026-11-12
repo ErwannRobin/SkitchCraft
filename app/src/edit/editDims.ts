@@ -22,7 +22,7 @@ function computeDims(op: EditOp, w: number, h: number) {
       return { width: op.width, height: op.height };
     }
     case 'rotateAngle': {
-      if (!Number.isFinite(op.degrees) || Math.abs(op.degrees) > 45) throw failure('invalid', 'The angle must be between -45° and 45°');
+      if (!Number.isFinite(op.degrees) || Math.abs(op.degrees) > 360) throw failure('invalid', 'The angle must be between -360° and 360°');
       return rotateAngleDims(w, h, op.degrees, op.fill);
     }
     case 'upscale': return { width: w * op.factor, height: h * op.factor };
@@ -49,7 +49,10 @@ function computeDims(op: EditOp, w: number, h: number) {
  * `crop` = the largest centred rectangle with the source aspect ratio inside the rotated image (floor, at least 1).
  */
 export function rotateAngleDims(w: number, h: number, degrees: number, fill: 'crop' | 'expand'): { width: number; height: number } {
-  const t = Math.abs(degrees) * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+  // whole quarter turns swap the sides; the rest (-45..45) tilts
+  const qf = degrees / 90, q = Math.abs(qf - Math.trunc(qf)) === 0.5 ? Math.trunc(qf) : Math.round(qf);
+  if (((q % 2) + 2) % 2 === 1) [w, h] = [h, w];
+  const t = Math.abs(degrees - q * 90) * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
   if (fill === 'expand') return { width: Math.ceil(w * c + h * s - 1e-6), height: Math.ceil(w * s + h * c - 1e-6) };
   const k = Math.min(w / (w * c + h * s), h / (w * s + h * c));
   return { width: Math.max(1, Math.floor(k * w + 1e-6)), height: Math.max(1, Math.floor(k * h + 1e-6)) };

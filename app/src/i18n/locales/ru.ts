@@ -281,5 +281,17 @@ const strings: Record<string, string> = {
   "Dismiss notification": "Закрыть уведомление",
   "{n} notifications": "Уведомлений: {n}",
   "Clear all": "Очистить всё",
+  "Rotation": "Поворот",
+  "Move {what}": "Переместить {what}",
+  "Drag to move these options": "Потяните, чтобы переместить эти параметры",
+  "Options": "Параметры",
+  "Crop options": "Параметры обрезки",
+  "Corrections": "Коррекция",
+  "Vertical perspective": "Вертикальная перспектива",
+  "Horizontal perspective": "Горизонтальная перспектива",
+  "Fixes a tilted horizon or a leaning picture": "Выравнивает заваленный горизонт или наклонённое фото",
+  "Makes buildings, walls or doors stand straight instead of leaning back or forward": "Выпрямляет здания, стены или двери, завалившиеся назад или вперёд",
+  "Makes something photographed from an angle look square-on": "Делает снятое под углом похожим на снятое прямо",
+  "Drag to adjust (double-click: 0)": "Потяните для настройки (двойной щелчок: 0)",
 };
 export default strings;

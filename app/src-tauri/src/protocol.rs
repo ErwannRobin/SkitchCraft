@@ -66,7 +66,29 @@ pub fn route(state: &AppState, path: &str) -> Reply {
                 None => Reply::bad_request("expected /thumb/{listingId}/{index}"),
             }
         }
+        Some("frame") => {
+            let rest: Vec<&str> = segs.collect();
+            match nums::<2>(&rest) {
+                Some([anim, index]) => frame(state, anim, index),
+                None => Reply::bad_request("expected /frame/{animationId}/{index}"),
+            }
+        }
         _ => Reply::not_found("unknown route"),
+    }
+}
+
+/// One frame of a decoded animation, raw RGBA at the animation's frame size.
+fn frame(state: &AppState, anim: u64, index: u64) -> Reply {
+    let Some(a) = state.animation(anim) else {
+        return Reply::not_found("no such animation");
+    };
+    match usize::try_from(index).ok().and_then(|i| a.frames.get(i)) {
+        Some(f) => Reply {
+            status: 200,
+            content_type: "application/octet-stream",
+            body: f.as_raw().clone(),
+        },
+        None => Reply::not_found("no such frame"),
     }
 }
 

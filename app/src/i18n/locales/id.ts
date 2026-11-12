@@ -281,5 +281,17 @@ const strings: Record<string, string> = {
   "Dismiss notification": "Tutup notifikasi",
   "{n} notifications": "{n} notifikasi",
   "Clear all": "Hapus semua",
+  "Rotation": "Rotasi",
+  "Move {what}": "Pindahkan {what}",
+  "Drag to move these options": "Seret untuk memindahkan opsi ini",
+  "Options": "Opsi",
+  "Crop options": "Opsi pangkas",
+  "Corrections": "Koreksi",
+  "Vertical perspective": "Perspektif vertikal",
+  "Horizontal perspective": "Perspektif horizontal",
+  "Fixes a tilted horizon or a leaning picture": "Meluruskan cakrawala atau gambar yang miring",
+  "Makes buildings, walls or doors stand straight instead of leaning back or forward": "Membuat gedung, dinding, atau pintu tegak, tidak condong ke belakang atau depan",
+  "Makes something photographed from an angle look square-on": "Membuat objek yang difoto dari samping tampak dari depan",
+  "Drag to adjust (double-click: 0)": "Seret untuk menyesuaikan (klik dua kali: 0)",
 };
 export default strings;

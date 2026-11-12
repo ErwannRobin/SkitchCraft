@@ -281,5 +281,17 @@ const strings: Record<string, string> = {
   "Dismiss notification": "Đóng thông báo",
   "{n} notifications": "{n} thông báo",
   "Clear all": "Xóa tất cả",
+  "Rotation": "Xoay",
+  "Move {what}": "Di chuyển {what}",
+  "Drag to move these options": "Kéo để di chuyển các tùy chọn này",
+  "Options": "Tùy chọn",
+  "Crop options": "Tùy chọn cắt",
+  "Corrections": "Chỉnh sửa",
+  "Vertical perspective": "Phối cảnh dọc",
+  "Horizontal perspective": "Phối cảnh ngang",
+  "Fixes a tilted horizon or a leaning picture": "Làm thẳng đường chân trời hoặc ảnh bị nghiêng",
+  "Makes buildings, walls or doors stand straight instead of leaning back or forward": "Làm tòa nhà, tường hoặc cửa đứng thẳng thay vì ngả ra sau hay về trước",
+  "Makes something photographed from an angle look square-on": "Làm vật chụp xiên trông như chụp chính diện",
+  "Drag to adjust (double-click: 0)": "Kéo để điều chỉnh (nhấp đúp: 0)",
 };
 export default strings;

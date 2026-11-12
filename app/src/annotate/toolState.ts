@@ -148,6 +148,10 @@ export interface AnnotatorApi {
   cropDraft: Rect | null;
   /** Sets the crop draft's size in document px. */
   setCropSize(width: number, height: number): void;
+  /** Replaces the crop draft (document px). */
+  setCropRect(r: Rect): void;
+  /** Applies `r` as the crop, one undo step. */
+  setCrop(r: Rect): void;
   applyCrop(): void;
   cancelCrop(): void;
   /** Replaces each selected element by fn(element), one undo step (label of a stamp, shape of an obscured area...). */

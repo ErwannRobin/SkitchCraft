@@ -111,7 +111,8 @@ export function mapAnnotation(a: Annotation, map: PointMap): Annotation {
 }
 
 /** Projective map taking the four `src` points to the four `dst` points, or null when degenerate. */
-export function homography(src: Point[], dst: Point[]): PointMap | null {
+/** Coefficients h0..h7 (h8 = 1) of the homography taking `src` to `dst` (4 points each), or null when degenerate. */
+export function homographyMatrix(src: Point[], dst: Point[]): number[] | null {
   const m: number[][] = [];
   for (let i = 0; i < 4; i++) {
     const { x, y } = src[i], { x: u, y: v } = dst[i];
@@ -128,7 +129,12 @@ export function homography(src: Point[], dst: Point[]): PointMap | null {
       for (let c = col; c < 9; c++) m[r][c] -= f * m[col][c];
     }
   }
-  const h = m.map((row, i) => row[8] / row[i]);
+  return m.map((row, i) => row[8] / row[i]);
+}
+
+export function homography(src: Point[], dst: Point[]): PointMap | null {
+  const h = homographyMatrix(src, dst);
+  if (!h) return null;
   return (p) => {
     const w = h[6] * p.x + h[7] * p.y + 1;
     return { x: (h[0] * p.x + h[1] * p.y + h[2]) / w, y: (h[3] * p.x + h[4] * p.y + h[5]) / w };

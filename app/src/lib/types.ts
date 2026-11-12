@@ -180,6 +180,8 @@ export interface MediaProbe {
   /** How a rotated / flipped copy is saved, or null when this format cannot be saved here. */
   save: 'frames' | 'matrix' | 'ffmpeg' | null;
 }
+/** An animation decoded for playback; frame `i` is raw RGBA at frameWidth x frameHeight. */
+export interface AnimationInfo { id: number; width: number; height: number; frameWidth: number; frameHeight: number; delays: number[] }
 export interface MediaInfo extends MediaProbe { path: string; fileName: string; fileSize: number; /** URL the web view plays. */ url: string }
 /** Clockwise rotation (0, 90, 180, 270) applied after an optional horizontal mirror. */
 export interface MediaTransform { rotate: number; flip: boolean }
