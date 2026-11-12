@@ -316,6 +316,5 @@ const strings: Record<string, string> = {
   "file missing": "ไม่พบไฟล์",
   "file changed": "ไฟล์เปลี่ยนแปลง",
   "Recent files": "ไฟล์ล่าสุด",
-  "No image": "ไม่มีภาพ",
 };
 export default strings;

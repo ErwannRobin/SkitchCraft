@@ -316,6 +316,5 @@ const strings: Record<string, string> = {
   "file missing": "文件缺失",
   "file changed": "文件已更改",
   "Recent files": "最近的文件",
-  "No image": "无图像",
 };
 export default strings;

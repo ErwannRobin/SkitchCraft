@@ -151,9 +151,10 @@ export function TopBar(p: Props) {
     <>
       <header ref={bar} className={`topbar${p.trafficInset ? ' traffic-inset' : ''}`} role="toolbar" aria-label={t('Main toolbar')} data-tauri-drag-region>
         <div className="top-left" ref={name.root} data-tauri-drag-region>
-          <button type="button" data-trigger className="doc-name" disabled={!has} aria-haspopup="menu" aria-expanded={name.open} onClick={() => name.setOpen(!name.open)} title={t('Document menu')}>
-            <DocIcon /><span className="doc-title">{p.docName ?? t('No image')}</span>{p.dirty && has && <span className="dirty-dot" role="img" aria-label={t('Unsaved changes')} title={t('Unsaved changes')} />}{has && <ChevronIcon />}
-          </button>
+          {/* nothing to name when no image is open */}
+          {has && <button type="button" data-trigger className="doc-name" aria-haspopup="menu" aria-expanded={name.open} onClick={() => name.setOpen(!name.open)} title={t('Document menu')}>
+            <DocIcon /><span className="doc-title">{p.docName}</span>{p.dirty && has && <span className="dirty-dot" role="img" aria-label={t('Unsaved changes')} title={t('Unsaved changes')} />}{has && <ChevronIcon />}
+          </button>}
           {name.open && (
             <PopList label={t('Document')}>
               {p.onReveal && <button type="button" data-item role="menuitem" className="pop-item" disabled={!p.docPath} onClick={() => { name.close(); p.onReveal?.(); }}>{t(p.mac ? 'Show in Finder' : 'Show in folder')}</button>}
