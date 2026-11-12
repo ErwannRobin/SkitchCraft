@@ -1,4 +1,4 @@
-import type { AnimationInfo,
+import type { OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
   ExportOptions, ExportFormatId, CaptureCapabilities, CaptureMode, CapturePermission, CaptureShortcuts, ShortcutState,
@@ -53,6 +53,10 @@ export interface Backend {
   editAnimation(path: string, op: EditOp): Promise<string>;
   /** Shows the file selected in Finder / Explorer. */
   revealInFolder(path: string): Promise<void>;
+  /** Saves an editable `.skitchcraft` document: the picture (`sourcePath`, or the picture shown when null) and its annotations. */
+  saveDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, outPath: string): Promise<void>;
+  openDocument(path: string): Promise<OpenedDocument>;
+  pickDocumentSavePath(defaultName: string): Promise<string | null>;
   fetchFrame(animationId: number, index: number): Promise<ArrayBuffer>;
   /** Native open dialog with multiple selection; [] when cancelled. */
   pickFiles(): Promise<string[]>;
@@ -143,7 +147,7 @@ export interface Backend {
   setWindowTitle(title: string): Promise<void>;
 }
 
-const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'apng', 'webp', 'gif', 'avif', 'bmp', 'tif', 'tiff', 'svg', 'svgz', 'ora', 'mp4', 'm4v', 'mov', 'webm', 'mkv'];
+const IMAGE_EXTENSIONS = ['skitchcraft', 'jpg', 'jpeg', 'png', 'apng', 'webp', 'gif', 'avif', 'bmp', 'tif', 'tiff', 'svg', 'svgz', 'ora', 'mp4', 'm4v', 'mov', 'webm', 'mkv'];
 /** Extensions the media viewer may open (animated images, videos, AVIF): checked with probeMedia before the engine. */
 export const MEDIA_EXTENSIONS = new Set(['gif', 'png', 'apng', 'webp', 'avif', 'avifs', 'mp4', 'm4v', 'mov', 'webm', 'mkv', 'ogv', 'avi', '3gp']);
 const SAVE_FILTERS: Record<ExportFormatId, { name: string; extensions: string[] }> = {
@@ -225,6 +229,13 @@ class TauriBackend implements Backend {
   loadAnimation(path: string) { return this.inv!<AnimationInfo>('load_animation', { path }); }
   editAnimation(path: string, op: EditOp) { return this.inv!<string>('edit_animation', { path, op }); }
   revealInFolder(path: string) { return this.inv!<void>('reveal_in_folder', { path }); }
+  saveDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, outPath: string) {
+    return this.inv!<void>('save_document', { docId, sourcePath, annotations, crop, outPath });
+  }
+  openDocument(path: string) { return this.inv!<OpenedDocument>('open_document', { path }); }
+  async pickDocumentSavePath(defaultName: string) {
+    return this.dialog!.save({ defaultPath: defaultName, filters: [{ name: 'SkitchCraft document', extensions: ['skitchcraft'] }] });
+  }
   async fetchFrame(animationId: number, index: number) {
     const r = await fetch(`${this.base}/frame/${animationId}/${index}`);
     if (!r.ok) throw { code: 'io', message: `frame ${index}: HTTP ${r.status}` };
@@ -497,6 +508,21 @@ class MockBackend implements Backend {
   async saveMedia() { await sleep(50); }
   async exportAnimated() { await sleep(50); }
   async revealInFolder() { await sleep(10); }
+  /** Documents "saved" in this mock session. */
+  private documents = new Map<string, OpenedDocument>();
+  async saveDocument(_docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, outPath: string) {
+    await sleep(30);
+    this.documents.set(outPath, { sourcePath: sourcePath ?? '/mock/photos/IMG_0001.png', annotations: structuredClone(annotations), crop });
+  }
+  async openDocument(path: string): Promise<OpenedDocument> {
+    await sleep(20);
+    const d = this.documents.get(path);
+    if (d) return d;
+    // a demo document: the mock picture with a few objects
+    const { demoAnnotations } = await import('../annotate/geometry');
+    return { sourcePath: path.replace(/\.skitchcraft$/i, '.png'), annotations: demoAnnotations(MOCK_W, MOCK_H), crop: null };
+  }
+  async pickDocumentSavePath(name: string) { return `/mock/${name}`; }
   async editAnimation(path: string, op: EditOp) { await sleep(20); return path.replace(/(\.[^.]+)$/, `-${op.op}${this.nextDocId++}$1`); }
   async loadAnimation(): Promise<AnimationInfo> {
     await sleep(20);

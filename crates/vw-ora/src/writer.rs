@@ -17,11 +17,34 @@ const MIMETYPE: &[u8] = b"image/openraster";
 /// Writes the document as an `.ora` file. The file is written to a temporary
 /// sibling and renamed into place, so a failure never leaves a partial file.
 pub fn write(doc: &Document, path: &Path) -> Result<(), OraError> {
+    write_with_extras(doc, path, &[])
+}
+
+/// Like [`write`], plus extra entries stored after the OpenRaster ones (`name`, bytes). Readers that only know
+/// OpenRaster ignore them, so an application can keep its own data in the file (names must not clash with the
+/// OpenRaster entries).
+pub fn write_with_extras(
+    doc: &Document,
+    path: &Path,
+    extras: &[(String, Vec<u8>)],
+) -> Result<(), OraError> {
     if doc.width == 0 || doc.height == 0 {
         return Err(OraError::Invalid("canvas has zero size".into()));
     }
+    if let Some((name, _)) = extras.iter().find(|(n, _)| {
+        n == "mimetype"
+            || n == "stack.xml"
+            || n == "mergedimage.png"
+            || n.starts_with("data/")
+            || n.starts_with("Thumbnails/")
+    }) {
+        return Err(OraError::Invalid(format!(
+            "extra entry {name} clashes with OpenRaster"
+        )));
+    }
     let tmp = temp_path(path);
-    let result = write_to(doc, &tmp).and_then(|()| fs::rename(&tmp, path).map_err(Into::into));
+    let result =
+        write_to(doc, &tmp, extras).and_then(|()| fs::rename(&tmp, path).map_err(Into::into));
     if result.is_err() {
         let _ = fs::remove_file(&tmp);
     }
@@ -39,7 +62,7 @@ fn temp_path(path: &Path) -> PathBuf {
     path.with_file_name(format!(".{name}.{}-{nanos}.tmp", std::process::id()))
 }
 
-fn write_to(doc: &Document, tmp: &Path) -> Result<(), OraError> {
+fn write_to(doc: &Document, tmp: &Path, extras: &[(String, Vec<u8>)]) -> Result<(), OraError> {
     let file = File::create(tmp)?;
     let mut zip = ZipWriter::new(BufWriter::new(file));
     let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
@@ -61,7 +84,7 @@ fn write_to(doc: &Document, tmp: &Path) -> Result<(), OraError> {
 
     zip.start_file("stack.xml", deflated)?;
     zip.write_all(stack_xml(doc).as_bytes())?;
-    for (name, bytes) in &entries {
+    for (name, bytes) in entries.iter().chain(extras) {
         let opts = deflated.large_file(bytes.len() as u64 >= u32::MAX as u64);
         zip.start_file(name, opts)?;
         zip.write_all(bytes)?;

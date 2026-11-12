@@ -297,5 +297,8 @@ const strings: Record<string, string> = {
   "Show in folder": "Mostrar na pasta",
   "Unpin the options": "Desafixar as opções",
   "Pin the options above the image": "Afixar as opções acima da imagem",
+  "Save editable document…": "Guardar documento editável…",
+  "Saved as an editable document": "Guardado como documento editável",
+  "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "As áreas ocultas continuam editáveis: quem tiver este ficheiro pode revelá-las. Para partilhar, exporte uma imagem.",
 };
 export default strings;

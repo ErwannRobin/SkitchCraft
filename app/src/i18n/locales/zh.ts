@@ -297,5 +297,8 @@ const strings: Record<string, string> = {
   "Show in folder": "在文件夹中显示",
   "Unpin the options": "取消固定选项",
   "Pin the options above the image": "将选项固定在图片上方",
+  "Save editable document…": "存储可编辑文稿…",
+  "Saved as an editable document": "已存储为可编辑文稿",
+  "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "遮挡区域仍可编辑，拥有此文件的任何人都能还原。若要分享，请导出图片。",
 };
 export default strings;

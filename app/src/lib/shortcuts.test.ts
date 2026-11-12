@@ -71,9 +71,10 @@ describe('sessionKeyAction', () => {
     expect(sessionKeyAction(k('w', { metaKey: false, ctrlKey: true }), false)).toBe('closeImage');
     expect(sessionKeyAction(k('w', { metaKey: false, ctrlKey: true, shiftKey: true }), false)).toBe('closeWindow');
   });
-  it('needs a modifier and no Alt', () => {
+  it('needs a modifier; Alt only for ⌥⌘S (save an editable document)', () => {
     expect(sessionKeyAction(k('s', { metaKey: false }), true)).toBeNull();
-    expect(sessionKeyAction(k('s', { altKey: true }), true)).toBeNull();
+    expect(sessionKeyAction(k('s', { altKey: true }), true)).toBe('saveDocument');
+    expect(sessionKeyAction(k('o', { altKey: true }), true)).toBeNull();
     expect(sessionKeyAction(k('v', { shiftKey: true }), true)).toBeNull();
   });
   it('save and paste do not fire while editing or busy; file chords always may', () => {

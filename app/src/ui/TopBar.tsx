@@ -14,6 +14,8 @@ interface Props {
   docName: string | null; docPath: string | null;
   /** Shows the open file in Finder / Explorer. */
   onReveal?(): void;
+  /** Saves the picture and its objects as an editable document. */
+  onSaveDocument?(): void;
   mock: boolean; busy: boolean; canClear: boolean;
   /** Reserve room for the macOS traffic lights (overlay title bar, not fullscreen). */
   trafficInset: boolean; mac: boolean;
@@ -157,6 +159,7 @@ export function TopBar(p: Props) {
               {p.onReveal && <button type="button" data-item role="menuitem" className="pop-item" disabled={!p.docPath} onClick={() => { name.close(); p.onReveal?.(); }}>{t(p.mac ? 'Show in Finder' : 'Show in folder')}</button>}
               <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { name.close(); if (p.docPath) void navigator.clipboard?.writeText(p.docPath).catch(() => {}); }}>{t('Copy file path')}</button>
               {p.onSave && <button type="button" data-item role="menuitem" className="pop-item" disabled={p.covered} onClick={() => { name.close(); p.onSave?.(); }}>{t('Save')}<kbd>{displayShortcut('⌘S', p.mac)}</kbd></button>}
+              {p.onSaveDocument && <button type="button" data-item role="menuitem" className="pop-item" disabled={p.covered} onClick={() => { name.close(); p.onSaveDocument?.(); }}>{t('Save editable document…')}<kbd>{displayShortcut('⌥⌘S', p.mac)}</kbd></button>}
               <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { name.close(); p.onClose(); }}>{t('Close image')}</button>
             </PopList>
           )}

@@ -51,6 +51,8 @@ export interface CommandHost {
   save(): void;
   /** Save As / Export… (⇧⌘S): export sheet, then the native save dialog. */
   saveAs(): void;
+  /** Save as an editable `.skitchcraft` document (the picture and every object). */
+  saveDocument(): void;
   newWindow(): void;
   /** Closes this window, asking first when something is unsaved. */
   closeWindow(): void;
@@ -102,6 +104,7 @@ export function buildCommands(h: CommandHost): Command[] {
     c('file.copy', 'Copy flattened image', 'File', h.copy, { shortcut: '⌘C', keywords: ['clipboard'], disabled: onDoc }),
     c('file.save', 'Save', 'File', h.save, { shortcut: '⌘S', keywords: ['write', 'store'], disabled: onDoc }),
     c('file.saveAs', 'Save As / Export…', 'File', h.saveAs, { shortcut: '⇧⌘S', keywords: ['export', 'png', 'jpg', 'jpeg', 'webp', 'tiff', 'bmp'], disabled: onDoc }),
+    c('file.saveDocument', 'Save editable document…', 'File', h.saveDocument, { shortcut: '⌥⌘S', keywords: ['skitchcraft', 'project', 'layers', 'editable', 'keep objects', 'document'], disabled: onDoc }),
     c('file.newWindow', 'New window', 'File', h.newWindow, { shortcut: '⌘N', keywords: ['another', 'workspace'] }),
     c('file.newFromClipboard', 'New from clipboard', 'File', h.pasteImage, { shortcut: '⌘V', keywords: ['paste', 'image'] }),
     c('file.close', 'Close image', 'File', h.closeImage, { shortcut: '⌘W', keywords: ['close', 'empty'], disabled: h.hasDoc || h.hasMedia ? null : 'Open an image first' }),

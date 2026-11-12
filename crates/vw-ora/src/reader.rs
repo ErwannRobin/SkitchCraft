@@ -27,6 +27,26 @@ pub fn read(path: &Path, limits: &Limits) -> Result<ReadResult, OraError> {
     })
 }
 
+/// Reads one extra entry (see `write_with_extras`) of at most `max_bytes`; `Ok(None)` when the file has no such
+/// entry.
+pub fn read_extra(path: &Path, name: &str, max_bytes: u64) -> Result<Option<Vec<u8>>, OraError> {
+    use std::io::Read;
+    let mut zip = ZipArchive::new(BufReader::new(File::open(path)?))?;
+    let Ok(entry) = zip.by_name(name) else {
+        return Ok(None);
+    };
+    if entry.size() > max_bytes {
+        return Err(OraError::Invalid(format!("{name} is too large")));
+    }
+    let mut out = Vec::with_capacity(entry.size() as usize);
+    // the declared size may lie: never read more than the limit
+    entry.take(max_bytes + 1).read_to_end(&mut out)?;
+    if out.len() as u64 > max_bytes {
+        return Err(OraError::Invalid(format!("{name} is too large")));
+    }
+    Ok(Some(out))
+}
+
 /// Reads the flattened image: `mergedimage.png` when present and valid,
 /// otherwise the composite of the layers.
 pub fn read_merged(path: &Path, limits: &Limits) -> Result<RgbaImage, OraError> {

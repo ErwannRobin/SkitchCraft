@@ -180,6 +180,8 @@ export interface MediaProbe {
   /** How a rotated / flipped copy is saved, or null when this format cannot be saved here. */
   save: 'frames' | 'matrix' | 'ffmpeg' | null;
 }
+/** An editable `.skitchcraft` document opened: its picture (a temporary file) and the annotations and crop saved with it. */
+export interface OpenedDocument { sourcePath: string; annotations: Annotation[]; crop: Rect | null }
 /** An animation decoded for playback; frame `i` is raw RGBA at frameWidth x frameHeight. */
 export interface AnimationInfo { id: number; width: number; height: number; frameWidth: number; frameHeight: number; delays: number[] }
 export interface MediaInfo extends MediaProbe { path: string; fileName: string; fileSize: number; /** URL the web view plays. */ url: string }

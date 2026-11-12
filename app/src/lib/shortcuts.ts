@@ -40,10 +40,10 @@ export function displayShortcut(s: string, mac: boolean): string {
 export const isMacPlatform = (): boolean => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 /** File and window shortcuts handled by App (docs/p0-completion.md "Keyboard"). */
-export type SessionKeyAction = 'open' | 'openFolder' | 'save' | 'saveAs' | 'paste' | 'settings' | 'newWindow' | 'closeImage' | 'closeWindow';
+export type SessionKeyAction = 'open' | 'openFolder' | 'save' | 'saveAs' | 'saveDocument' | 'paste' | 'settings' | 'newWindow' | 'closeImage' | 'closeWindow';
 export const SESSION_KEY_CATEGORY: Record<SessionKeyAction, KeyCategory> = {
   open: 'global', openFolder: 'global', settings: 'global', newWindow: 'global', closeImage: 'global', closeWindow: 'global',
-  save: 'export', saveAs: 'export', paste: 'export',
+  save: 'export', saveAs: 'export', saveDocument: 'export', paste: 'export',
 };
 export interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }
 
@@ -52,7 +52,9 @@ export interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shif
  * (text fields, dialogs, `keyAllowed(SESSION_KEY_CATEGORY[action], gate)`).
  */
 export function sessionKeyAction(e: KeyLike, mac: boolean): SessionKeyAction | null {
-  if (!(e.metaKey || e.ctrlKey) || e.altKey) return null;
+  if (!(e.metaKey || e.ctrlKey)) return null;
+  // ⌥⌘S: save as an editable document; no other chord uses ⌥
+  if (e.altKey) return (e.key.toLowerCase() === 's' || e.key === 'ß') && !e.shiftKey ? 'saveDocument' : null;
   switch (e.key.toLowerCase()) {
     case 'o': return e.shiftKey ? 'openFolder' : 'open';
     case 's': return e.shiftKey ? 'saveAs' : 'save';
