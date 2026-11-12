@@ -1,7 +1,7 @@
 // Pure command registry and fuzzy matcher behind the command palette (⌘K).
 import { PALETTE_TOOLS, TOOL_KEYS, type ArrangeWhere, type ToolId } from '../annotate/toolState';
 import type { ImageCommand } from '../edit/useImageEdits';
-import type { CaptureMode, CaptureShortcuts } from '../lib/types';
+import type { CaptureMode, CaptureShortcuts, RecoverySession } from '../lib/types';
 import { acceleratorToCommandShortcut } from '../platform/accelerator';
 import { setThemePref, themePref } from './theme';
 import { t as tr } from '../i18n';
@@ -30,6 +30,8 @@ export interface ImageCmdItem { id: ImageCommand; label: string; shortcut?: stri
 export interface CommandHost {
   hasDoc: boolean; /** An animation or a video is open (media viewer). */ hasMedia?: boolean; hasSelection: boolean; hasAnnotations: boolean; hasFolder: boolean; canUndo: boolean; canRedo: boolean;
   wheelMode: WheelMode; recentFiles: string[];
+  /** Unsaved work from a previous run; `unsavedBlocked` is the reason restoring is unavailable right now. */
+  unsaved?: RecoverySession[]; unsavedBlocked?: string | null; restoreUnsaved?(id: string | null): void; discardUnsaved?(): void;
   /** The grid or a comparison covers the document: commands that act on it are disabled with this reason. */
   covered?: string | null;
   setTool(t: ToolId): void;
@@ -97,6 +99,15 @@ export function buildCommands(h: CommandHost): Command[] {
   const recent = h.recentFiles.slice(0, 10).map((p) =>
     c(`recent.${p}`, baseName(p), 'Recent', () => h.openPath(p), { keywords: [p, 'recent', 'open'] }));
 
+  const unsaved = h.unsaved ?? [];
+  const restore = h.restoreUnsaved;
+  const recover = !restore || !unsaved.length ? [] : [
+    ...unsaved.map((s) => c(`recover.${s.id}`, `${tr('Restore unsaved')}: ${unsavedLabel(s)}`, 'Recent', () => restore(s.id),
+      { keywords: ['recover', 'unsaved', 'crash', 'restore', ...s.items.map((i) => i.sourcePath ?? i.fileName)], disabled: h.unsavedBlocked ?? null })),
+    ...(unsaved.length > 1 ? [c('recover.all', 'Restore all unsaved work', 'Recent', () => restore(null), { keywords: ['recover', 'crash'], disabled: h.unsavedBlocked ?? null })] : []),
+    ...(h.discardUnsaved ? [c('recover.discard', 'Discard unsaved work from last session', 'Recent', h.discardUnsaved, { keywords: ['recover', 'crash', 'delete', 'forget'] })] : []),
+  ];
+
   return [
     ...tools,
     c('file.open', 'Open image…', 'File', h.openImage, { shortcut: '⌘O', keywords: ['file', 'load'] }),
@@ -141,8 +152,26 @@ export function buildCommands(h: CommandHost): Command[] {
     c('panel.hud', 'Toggle performance HUD', 'Panels', h.toggleHud, { shortcut: '⇧⌘H', keywords: ['stats', 'fps'] }),
     c('window.fullscreen', 'Toggle fullscreen', 'Window', h.toggleFullscreen, { shortcut: '⌘↩' }),
     c('help.shortcuts', 'Keyboard shortcuts', 'Help', h.showShortcuts, { shortcut: '⌘/', keywords: ['keys', 'help'] }),
+    ...recover,
     ...recent,
   ];
+}
+
+/** "a.png", "a.png + 2 more" */
+export function unsavedLabel(s: RecoverySession): string {
+  const [first, ...rest] = s.items;
+  if (!first) return tr('Untitled');
+  return rest.length ? tr('{name} + {n} more', { name: first.fileName, n: rest.length }) : first.fileName;
+}
+
+/** "3 annotations · edited · file missing" */
+export function unsavedDetail(s: RecoverySession): string {
+  const n = s.items.reduce((a, i) => a + i.annotationCount, 0);
+  const parts = [tr(n === 1 ? '{n} annotation' : '{n} annotations', { n })];
+  if (s.items.some((i) => i.edited)) parts.push(tr('edited'));
+  if (s.items.some((i) => i.sourceMissing)) parts.push(tr('file missing'));
+  else if (s.items.some((i) => i.sourceChanged)) parts.push(tr('file changed'));
+  return parts.join(' · ');
 }
 
 /**

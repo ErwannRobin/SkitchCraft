@@ -109,6 +109,28 @@ describe('covered stage', () => {
   });
 });
 
+describe('unsaved work suggestions', () => {
+  const item = (fileName: string, annotationCount: number) => ({ key: fileName, sourcePath: `/a/${fileName}`, fileName, annotationCount, edited: false, sourceMissing: false, sourceChanged: false });
+  const sessions = [
+    { id: 's1', createdMs: 0, updatedMs: 0, items: [item('a.png', 2)] },
+    { id: 's2', createdMs: 0, updatedMs: 0, items: [item('b.png', 1), item('c.png', 1)] },
+  ];
+  it('lists nothing when there is no unsaved work', () => {
+    expect(buildCommands(host({ restoreUnsaved: noop })).filter((x) => x.id.startsWith('recover.'))).toHaveLength(0);
+  });
+  it('offers each session, restore all and discard, disabled while blocked', () => {
+    const got: (string | null)[] = [];
+    const c = buildCommands(host({ unsaved: sessions, unsavedBlocked: 'busy', restoreUnsaved: (id) => got.push(id), discardUnsaved: noop }));
+    const rec = c.filter((x) => x.id.startsWith('recover.'));
+    expect(rec.map((x) => x.id)).toEqual(['recover.s1', 'recover.s2', 'recover.all', 'recover.discard']);
+    expect(rec[1].title).toContain('b.png + 1 more');
+    expect(rec[0].disabled).toBe('busy');
+    expect(rec[3].disabled).toBeFalsy();
+    rec[0].run(); rec[2].run();
+    expect(got).toEqual(['s1', null]);
+  });
+});
+
 describe('pushRecent', () => {
   it('moves to front, de-duplicates and caps', () => {
     expect(pushRecent(['a', 'b', 'c'], 'c', 3)).toEqual(['c', 'a', 'b']);
