@@ -821,3 +821,25 @@ fn decoded_pixel_budget_is_enforced() {
     ));
     assert!(read(&path, &Limits::default()).is_ok());
 }
+
+#[test]
+fn extra_entries_round_trip_and_stay_openraster() {
+    let dir = temp_dir("extras");
+    let path = dir.join("doc.ora");
+    let doc = Document {
+        width: 4,
+        height: 3,
+        layers: vec![layer("Background", solid(4, 3, [9, 8, 7, 255]))],
+    };
+    let extras = vec![("app/data.json".to_string(), b"{\"a\":1}".to_vec())];
+    write_with_extras(&doc, &path, &extras).unwrap();
+    assert_eq!(
+        read_extra(&path, "app/data.json", 100).unwrap().unwrap(),
+        b"{\"a\":1}"
+    );
+    assert!(read_extra(&path, "app/missing", 100).unwrap().is_none());
+    assert!(read_extra(&path, "app/data.json", 3).is_err(), "size limit");
+    // still a plain OpenRaster file for everyone else
+    assert_eq!(read(&path, &Limits::default()).unwrap().document.width, 4);
+    assert!(write_with_extras(&doc, &path, &[("stack.xml".into(), vec![])]).is_err());
+}

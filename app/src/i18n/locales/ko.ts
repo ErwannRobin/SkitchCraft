@@ -297,5 +297,8 @@ const strings: Record<string, string> = {
   "Show in folder": "폴더에서 보기",
   "Unpin the options": "옵션 고정 해제",
   "Pin the options above the image": "이미지 위에 옵션 고정",
+  "Save editable document…": "편집 가능한 문서 저장…",
+  "Saved as an editable document": "편집 가능한 문서로 저장됨",
+  "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "가린 영역은 편집 가능한 상태로 남아 이 파일을 가진 사람은 다시 드러낼 수 있습니다. 공유하려면 이미지로 내보내세요.",
 };
 export default strings;

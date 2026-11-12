@@ -294,6 +294,38 @@ fn export_ora_impl(
             "the file extension must be \".ora\" for the OpenRaster format",
         ));
     }
+    let (doc, warnings, render_ms) = ora_document(state, doc_id, annotations, crop)?;
+    let (w, h) = (doc.width, doc.height);
+    let t = Instant::now();
+    vw_ora::write(&doc, out).map_err(ora_error)?;
+    let encode_ms = t.elapsed().as_secs_f64() * 1e3;
+    Ok(ExportReport {
+        out_path: out_path.to_owned(),
+        width: w,
+        height: h,
+        render_ms,
+        encode_ms,
+        bytes: std::fs::metadata(out)?.len(),
+        redactions_verified: true,
+        warnings,
+    })
+}
+
+fn ora_error(e: vw_ora::OraError) -> CmdError {
+    match e {
+        vw_ora::OraError::Io(io) => CmdError::from(io),
+        other => CmdError::new("io", other.to_string()),
+    }
+}
+
+/// The two OpenRaster layers of an export: `Background` (redactions burned in and verified) and `Annotations`
+/// (the rest on a transparent canvas), cropped. Also the render warnings and time.
+fn ora_document(
+    state: &AppState,
+    doc_id: u64,
+    annotations: &[Annotation],
+    crop: Option<&Rect>,
+) -> Result<(vw_ora::Document, Vec<String>, f64), CmdError> {
     let (redactions, others): (Vec<Annotation>, Vec<Annotation>) = annotations
         .iter()
         .cloned()
@@ -360,22 +392,163 @@ fn export_ora_impl(
         height: h,
         layers,
     };
-    let t = Instant::now();
-    vw_ora::write(&doc, out).map_err(|e| match e {
-        vw_ora::OraError::Io(io) => CmdError::from(io),
-        other => CmdError::new("io", other.to_string()),
-    })?;
-    let encode_ms = t.elapsed().as_secs_f64() * 1e3;
-    Ok(ExportReport {
-        out_path: out_path.to_owned(),
-        width: w,
-        height: h,
-        render_ms,
-        encode_ms,
-        bytes: std::fs::metadata(out)?.len(),
-        redactions_verified: true,
-        warnings,
+    Ok((doc, warnings, render_ms))
+}
+
+// ---------------------------------------------------------------- editable documents (.skitchcraft)
+//
+// A `.skitchcraft` file is an OpenRaster file (so other apps show it, flattened into a background and an annotations
+// layer, with redactions burned in) that also carries, under `skitchcraft/`, the picture itself (the original file:
+// animations, quality and metadata kept; or a PNG of an edited picture) and every annotation as editable data.
+
+const DOC_JSON: &str = "skitchcraft/document.json";
+const DOC_VERSION: u32 = 1;
+const MAX_DOC_JSON: u64 = 256 << 20;
+const MAX_DOC_SOURCE: u64 = 4 << 30;
+
+/// What `open_document` hands back: the picture (written to a temporary file) and its annotations and crop, as saved.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedDocument {
+    pub source_path: String,
+    pub annotations: serde_json::Value,
+    pub crop: serde_json::Value,
+}
+
+/// A safe file extension for the stored picture (letters and digits, short), PNG otherwise.
+fn source_ext(name: &str) -> String {
+    Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .filter(|e| !e.is_empty() && e.len() <= 8 && e.chars().all(|c| c.is_ascii_alphanumeric()))
+        .unwrap_or_else(|| "png".into())
+}
+
+fn save_document_impl(
+    state: &AppState,
+    doc_id: u64,
+    source_path: Option<&Path>,
+    objects: &serde_json::Value,
+    crop: Option<&Rect>,
+    out: &Path,
+) -> Result<(), CmdError> {
+    let annotations: Vec<Annotation> =
+        serde_json::from_value(objects.clone()).map_err(|e| CmdError::invalid(e.to_string()))?;
+    // what other apps show: flattened layers, redactions burned in
+    let (doc, _, _) = ora_document(state, doc_id, &annotations, crop)?;
+    let (name, bytes) = match source_path {
+        Some(p) => (
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("image")
+                .to_owned(),
+            std::fs::read(p)?,
+        ),
+        None => (
+            "image.png".to_owned(),
+            vw_engine::encode(
+                &state.store.full_image(doc_id)?,
+                vw_engine::ExportFormat::Png,
+            )?,
+        ),
+    };
+    let entry = format!("skitchcraft/source.{}", source_ext(&name));
+    let json = serde_json::json!({
+        "format": "skitchcraft",
+        "version": DOC_VERSION,
+        "app": format!("SkitchCraft {}", env!("CARGO_PKG_VERSION")),
+        "source": { "entry": entry, "name": name },
+        "annotations": objects,
+        "crop": crop,
+    });
+    let json = serde_json::to_vec_pretty(&json).map_err(|e| CmdError::invalid(e.to_string()))?;
+    vw_ora::write_with_extras(&doc, out, &[(DOC_JSON.to_owned(), json), (entry, bytes)])
+        .map_err(ora_error)
+}
+
+fn open_document_impl(path: &Path) -> Result<OpenedDocument, CmdError> {
+    let not_ours =
+        || CmdError::invalid("this file was not saved by SkitchCraft (no editable objects in it)");
+    let json = vw_ora::read_extra(path, DOC_JSON, MAX_DOC_JSON)
+        .map_err(ora_error)?
+        .ok_or_else(not_ours)?;
+    let v: serde_json::Value = serde_json::from_slice(&json).map_err(|_| not_ours())?;
+    if v["format"] != "skitchcraft" {
+        return Err(not_ours());
+    }
+    if v["version"]
+        .as_u64()
+        .is_some_and(|n| n > u64::from(DOC_VERSION))
+    {
+        return Err(CmdError::invalid(
+            "this document was saved by a newer SkitchCraft; update to open it",
+        ));
+    }
+    let entry = v["source"]["entry"].as_str().unwrap_or_default();
+    // only the entry this app writes (no other path inside the file is read)
+    if entry != format!("skitchcraft/source.{}", source_ext(entry)) {
+        return Err(not_ours());
+    }
+    let bytes = vw_ora::read_extra(path, entry, MAX_DOC_SOURCE)
+        .map_err(ora_error)?
+        .ok_or_else(not_ours)?;
+    // the picture goes to a temporary file named like the document, so the title shows the document's name
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("document");
+    let stem: String = stem
+        .chars()
+        .filter(|c| !matches!(c, '/' | '\\' | ':'))
+        .collect();
+    let mut src = animation_copy_path(Path::new(&format!("{stem}.{}", source_ext(entry))))?;
+    if src.file_name().is_none() {
+        src.set_file_name("document.png");
+    }
+    std::fs::write(&src, bytes)?;
+    // the engine names files by their canonical path (macOS temp folders sit behind a symlink): hand back that
+    // spelling so the objects are found under the path the picture opens as
+    let src = dunce::canonicalize(&src).unwrap_or(src);
+    Ok(OpenedDocument {
+        source_path: src.to_string_lossy().into_owned(),
+        annotations: if v["annotations"].is_array() {
+            v["annotations"].clone()
+        } else {
+            serde_json::json!([])
+        },
+        crop: v["crop"].clone(),
     })
+}
+
+/// Saves the picture and its annotations as an editable `.skitchcraft` document. `source_path` is the picture's
+/// own file when it is unchanged (or an animation); otherwise the picture shown is stored as PNG.
+#[tauri::command]
+pub async fn save_document(
+    state: Shared<'_>,
+    doc_id: u64,
+    source_path: Option<String>,
+    annotations: serde_json::Value,
+    crop: Option<Rect>,
+    out_path: String,
+) -> Result<(), CmdError> {
+    let state = state.inner().clone();
+    blocking(move || {
+        save_document_impl(
+            &state,
+            doc_id,
+            source_path.as_deref().map(Path::new),
+            &annotations,
+            crop.as_ref(),
+            Path::new(&out_path),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn open_document(path: String) -> Result<OpenedDocument, CmdError> {
+    blocking(move || open_document_impl(Path::new(&path))).await
 }
 
 fn export_impl(
@@ -712,6 +885,67 @@ mod tests {
         let px = |x: usize, y: usize| r.pixels[(y * 64 + x) * 4..][..4].to_vec();
         assert_eq!(px(10, 10), vec![0, 0, 0, 255]);
         assert_eq!(px(40, 40), vec![200, 100, 50, 255]);
+    }
+
+    #[test]
+    fn editable_documents_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("shot.png");
+        let img = image::RgbaImage::from_pixel(20, 10, image::Rgba([10, 200, 30, 255]));
+        img.save(&src).unwrap();
+        let original = std::fs::read(&src).unwrap();
+        let state = AppState::new(64 << 20);
+        let opened = state.store.open(&src).unwrap().0;
+        let objects = serde_json::json!([
+            {"kind": "rect", "id": "r", "bounds": {"x": 2, "y": 2, "width": 6, "height": 4},
+             "stroke": null, "fill": {"r": 255, "g": 0, "b": 0, "a": 255}, "cornerRadius": 0, "extraField": "kept"}
+        ]);
+        let out = dir.path().join("Report.skitchcraft");
+        save_document_impl(
+            &state,
+            opened.id,
+            Some(&src),
+            &objects,
+            Some(&rc(0.0, 0.0, 10.0, 10.0)),
+            &out,
+        )
+        .unwrap();
+        // other apps see an OpenRaster file
+        assert_eq!(
+            vw_ora::read(&out, &vw_ora::Limits::default())
+                .unwrap()
+                .document
+                .width,
+            10
+        );
+        let back = open_document_impl(&out).unwrap();
+        assert_eq!(
+            std::fs::read(&back.source_path).unwrap(),
+            original,
+            "the picture is kept byte for byte"
+        );
+        assert!(back.source_path.ends_with("Report.png"));
+        let reopened = state.store.open(Path::new(&back.source_path)).unwrap().0;
+        assert_eq!(
+            reopened.summary(false).path,
+            back.source_path,
+            "objects are keyed by the path the picture opens as"
+        );
+        assert_eq!(
+            back.annotations, objects,
+            "objects come back as saved, unknown fields included"
+        );
+        assert_eq!(back.crop["width"], 10.0);
+        // an ordinary OpenRaster file is refused clearly
+        let plain = dir.path().join("plain.ora");
+        vw_ora::write(
+            &vw_ora::read(&out, &vw_ora::Limits::default())
+                .unwrap()
+                .document,
+            &plain,
+        )
+        .unwrap();
+        assert!(open_document_impl(&plain).is_err());
     }
 
     #[test]
@@ -1633,6 +1867,7 @@ pub async fn transform_animation(
         let src = PathBuf::from(&path);
         let out = animation_copy_path(&src)?;
         vw_engine::save_media_transformed(&src, &out, transform)?;
+        let out = dunce::canonicalize(&out).unwrap_or(out);
         Ok(out.to_string_lossy().into_owned())
     })
     .await
@@ -1687,7 +1922,12 @@ pub async fn edit_animation(
 ) -> Result<String, CmdError> {
     let state = state.inner().clone();
     blocking(move || {
-        edit_animation_impl(&state, Path::new(&path), &op).map(|p| p.to_string_lossy().into_owned())
+        edit_animation_impl(&state, Path::new(&path), &op).map(|p| {
+            dunce::canonicalize(&p)
+                .unwrap_or(p)
+                .to_string_lossy()
+                .into_owned()
+        })
     })
     .await
 }

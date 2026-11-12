@@ -185,6 +185,12 @@ mod mac {
                 "Save As / Export\u{2026}",
                 Some("CmdOrCtrl+Shift+S"),
             )?)
+            .item(&item(
+                app,
+                "file.saveDocument",
+                "Save Editable Document\u{2026}",
+                Some("CmdOrCtrl+Alt+S"),
+            )?)
             .separator()
             .item(&item(app, "view.compare", "Compare With\u{2026}", None)?)
             .build()?;

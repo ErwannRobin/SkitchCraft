@@ -514,6 +514,8 @@ export default function App({ backend }: { backend: Backend }) {
   }, [backend, isReferenced, dirtyNow, dropItem, parkCurrent, resetMedia]);
 
   /** Open a file (and list its folder in parallel). */
+  /** Set once the document opener exists (it needs openFile, defined below). */
+  const openDocRef = useRef<(path: string) => Promise<void>>(async () => {});
   const openFile = useCallback(async (path: string) => {
     if (editBusy()) return;
     const my = ++token.current; const t0 = performance.now(); setBusy(true); setError(null);
@@ -529,6 +531,18 @@ export default function App({ backend }: { backend: Backend }) {
       } else {
         const summary = await backend.openImage(path);
         if (my !== token.current) { discardStale(summary); return; }
+        // the engine may spell the path differently (symlinked folders): what was kept for `path` belongs to it
+        if (summary.path !== path) {
+          const kept = store.current.get(path);
+          if (kept && !store.current.has(summary.path)) { store.current.set(summary.path, kept); store.current.delete(path); }
+          const base = baselines.current.get(path);
+          if (base && !baselines.current.has(summary.path)) baselines.current.set(summary.path, base);
+          const docFile = docFiles.current.get(path);
+          if (docFile) docFiles.current.set(summary.path, docFile);
+          const m = animated.current.get(path), pl = players.current.get(path);
+          if (m) animated.current.set(summary.path, m);
+          if (pl) players.current.set(summary.path, pl);
+        }
         if (!(await show(summary, t0))) { setBusy(false); return; }
         later.current.addRecent(summary);
       }
@@ -577,6 +591,7 @@ export default function App({ backend }: { backend: Backend }) {
   /** Path may be a folder or a file (drag and drop). */
   const openPath = useCallback(async (path: string) => {
     if (editBusy()) return;
+    if (/\.skitchcraft$/i.test(path)) { void openDocRef.current(path); return; }
     try {
       // a video (or another file the folder listing does not show) is still a file, not its folder
       if (await backend.probeMedia(path).catch(() => null)) return openFile(path);
@@ -737,6 +752,44 @@ export default function App({ backend }: { backend: Backend }) {
     if (animated.current.has(d.path)) void reworkAnimation((p) => backend.editAnimation(p, op), op, after);
     else editsRef.current.runOp(op, after && ((s) => window.setTimeout(() => after(s), 0)));
   }, [backend, reworkAnimation]);
+  // ---- editable documents (.skitchcraft): the picture and every object, reopened ready to edit
+  /** Picture file -> the `.skitchcraft` document it came from (or was last saved to): ⌘S saves back there. */
+  const docFiles = useRef(new Map<string, string>());
+  const saveDocument = useCallback(async (ask: boolean) => {
+    const d = annot.current.displayDoc, nav = docRef.current; if (!d || !nav || busyRef.current) return;
+    const snap = snapshotForExport(d, annot.current); if (!snap) return;
+    const known = docFiles.current.get(nav.path);
+    const out = !ask && known ? known : await backend.pickDocumentSavePath(known ? baseName(known) : `${stemOf(nav.fileName)}.skitchcraft`).catch(() => null);
+    if (!out) return;
+    const target = /\.skitchcraft$/i.test(out) ? out : `${out}.skitchcraft`;
+    // the picture's own file when it is unchanged (or an animation); otherwise the picture shown is stored
+    const source = animated.current.has(d.path) || !annot.current.image ? d.path : null;
+    setBusy(true); busyRef.current = true;
+    try {
+      await backend.saveDocument(d.docId, source, snap.annotations, snap.crop ?? null, target);
+      docFiles.current.set(nav.path, target);
+      markSaved(nav.path, annot.current.snapshot());
+      // only the first save says where it went (and warns when something is obscured: the file keeps what is under it)
+      if (!known || ask) {
+        const hidden = snap.annotations.some((a) => a.kind === 'redaction');
+        push('info', t('Saved as an editable document'), hidden ? t('Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.') : target);
+      }
+    } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
+  }, [backend, markSaved, push, fail]);
+  /** Opens a `.skitchcraft` document: its picture with every object back, ready to edit. */
+  const openDocumentFile = useCallback(async (path: string) => {
+    if (editBusy()) return;
+    try {
+      const d = await backend.openDocument(path);
+      const h: History = { ...EMPTY_HISTORY, list: d.annotations, crop: d.crop ?? null };
+      store.current.set(d.sourcePath, h);
+      // as saved: nothing to save yet
+      markSaved(d.sourcePath, h);
+      docFiles.current.set(d.sourcePath, path);
+      await openFile(d.sourcePath);
+    } catch (e) { fail(e); }
+  }, [backend, openFile, markSaved, fail, editBusy]);
+  openDocRef.current = openDocumentFile;
   const saveAnimated = useCallback(async () => {
     const d = annot.current.displayDoc, nav = docRef.current; if (!d || !nav) return;
     const snap = snapshotForExport(d, annot.current); if (!snap) return;
@@ -1210,8 +1263,9 @@ export default function App({ backend }: { backend: Backend }) {
     switch (a) {
       case 'open': void pickFile(); break;
       case 'openFolder': void pickFolder(); break;
-      case 'save': void saveFlow.save(); break;
-      case 'saveAs': void saveFlow.saveAs(); break;
+      case 'save': hostRef.current?.save(); break;
+      case 'saveAs': hostRef.current?.saveAs(); break;
+      case 'saveDocument': hostRef.current?.saveDocument(); break;
       case 'paste': p.paste(); break;
       case 'settings': p.openSettings(); break;
       case 'newWindow': p.newWindow(); break;
@@ -1293,6 +1347,8 @@ export default function App({ backend }: { backend: Backend }) {
   }, [doc, ann.annotations]);
 
   const hasDoc = !!displayDoc;
+  /** The editable document the picture shown belongs to, if any. */
+  const docFile = doc ? docFiles.current.get(doc.path) ?? null : null;
   // ---- crop tool: straighten (preview turns only the picture) and the options bar's placement
   const cropping = ann.tool === 'crop' && !!ann.cropDraft;
   // a new picture (turned, flipped, another image) or leaving the crop tool ends the straightening preview;
@@ -1431,7 +1487,8 @@ export default function App({ backend }: { backend: Backend }) {
     imageCommands: imageItems, runImage,
     toggleStickers, toggleGrid, toggleInspector, compareWith: () => { void compareWith(); }, toggleFilmstrip: () => setStrip((s) => !s), toggleHud: () => setHud((h) => !h), toggleFullscreen, showShortcuts, setWheelMode,
     captureModes: platform.captureModes, captureShortcuts: platform.captureShortcuts,
-    save: () => { if (mediaRef.current) void saveMediaCopy(); else if (isAnimatedDoc()) void saveAnimated(); else void saveFlow.save(); },
+    save: () => { const nav = docRef.current; if (mediaRef.current) void saveMediaCopy(); else if (nav && docFiles.current.has(nav.path)) void saveDocument(false); else if (isAnimatedDoc()) void saveAnimated(); else void saveFlow.save(); },
+    saveDocument: () => { if (!mediaRef.current) void saveDocument(true); },
     saveAs: () => { if (mediaRef.current) void saveMediaCopy(); else if (isAnimatedDoc()) void saveAnimated(); else void saveFlow.saveAs(); },
     newWindow: () => platform.newWindow(), closeWindow: () => { void closeWindow(); },
     pasteImage: platform.paste, capture: platform.capture, openSettings: platform.openSettings, clearRecents: platform.clearRecents,
@@ -1445,7 +1502,7 @@ export default function App({ backend }: { backend: Backend }) {
 
   return (
     <div className={`app${hud ? ' show-hud' : ''}`}>
-      <TopBar docName={doc?.fileName ?? media?.fileName ?? null} docPath={doc?.path ?? media?.path ?? null} onReveal={() => { const p = doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock} busy={busy || edits.busy} canClear={ann.annotations.length > 0}
+      <TopBar docName={docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null} docPath={docFile ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onReveal={() => { const p = docFile ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock} busy={busy || edits.busy} canClear={ann.annotations.length > 0}
         trafficInset={trafficInset} mac={mac} imageCommands={imageItems} onImageCommand={runImage}
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
         onOpenImage={pickFile} onOpenFolder={pickFolder} onCopy={copyNow} onExport={host.saveAs} onClear={ann.clear} onClose={host.closeImage} covered={covered}
