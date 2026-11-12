@@ -1,24 +1,39 @@
-import type { CaptureMode, RecoverySession } from '../lib/types';
+import { useState } from 'react';
+import type { CaptureMode, CaptureShortcuts, RecoverySession } from '../lib/types';
 import { t } from '../i18n';
 import { displayShortcut } from '../lib/shortcuts';
+import { formatAccelerator } from '../platform/accelerator';
 import { baseName, unsavedDetail, unsavedLabel } from './commands';
+import { OpenIcon } from './icons';
+import { loadJson, saveJson } from './storage';
 import appIcon from '../assets/app-icon.png';
 import { CaptureIcon, PasteIcon, ScreenCaptureIcon, WindowCaptureIcon } from './platformIcons';
 
 interface Props {
-  mac: boolean; recent: string[]; onOpenImage(): void; onOpenPath(path: string): void; onPalette(): void;
-  // P0 completion; optional until wired
+  mac: boolean; recent: string[]; onOpenImage(): void; onOpenPath(path: string): void;
   captureModes?: CaptureMode[]; onCapture?(mode: CaptureMode): void; onPaste?(): void;
+  /** Configured global capture shortcuts (Tauri accelerators), shown on the capture buttons. */
+  captureShortcuts?: CaptureShortcuts;
   /** Unsaved work left by a previous run (crash or forced quit): suggested here instead of a startup prompt. */
   unsaved?: RecoverySession[]; unsavedBusy?: boolean; onRestoreUnsaved?(id: string | null): void; onDiscardUnsaved?(): void;
 }
 
 const CAPTURE_BUTTONS = [
-  { mode: 'region', label: 'Capture region', icon: CaptureIcon }, { mode: 'window', label: 'Capture window', icon: WindowCaptureIcon }, { mode: 'screen', label: 'Capture screen', icon: ScreenCaptureIcon },
+  { mode: 'region', label: 'Region', icon: CaptureIcon }, { mode: 'window', label: 'Window', icon: WindowCaptureIcon }, { mode: 'screen', label: 'Screen', icon: ScreenCaptureIcon },
 ] as const;
 
-export function EmptyState({ mac, recent, onOpenImage, onOpenPath, onPalette, captureModes = [], onCapture, onPaste, unsaved = [], unsavedBusy = false, onRestoreUnsaved, onDiscardUnsaved }: Props) {
-  const k = (s: string) => <kbd>{displayShortcut(s, mac)}</kbd>;
+/** Whether the start screen buttons show their keyboard shortcut (per-viewer preference). */
+export const SHOW_KEYS_KEY = 'skitch.emptyShowShortcuts';
+const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+
+export function EmptyState({ mac, recent, onOpenImage, onOpenPath, captureModes = [], onCapture, onPaste, captureShortcuts, unsaved = [], unsavedBusy = false, onRestoreUnsaved, onDiscardUnsaved }: Props) {
+  const [showKeys, setShowKeys] = useState(() => loadJson(SHOW_KEYS_KEY, true, isBool));
+  const toggleKeys = (v: boolean) => { setShowKeys(v); saveJson(SHOW_KEYS_KEY, v); };
+  /** Shortcut badge on a button; also in its tooltip so it stays discoverable when badges are hidden. */
+  const key = (s: string) => (showKeys && s ? <kbd>{s}</kbd> : null);
+  const tip = (label: string, s: string) => (s ? `${label} (${s})` : label);
+  const openKeys = displayShortcut('⌘O', mac), pasteKeys = displayShortcut('⌘V', mac);
+  const captures = onCapture ? CAPTURE_BUTTONS.filter((b) => captureModes.includes(b.mode)) : [];
   return (
     <div className="empty-state">
       <div className="empty-card">
@@ -27,17 +42,17 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, onPalette, ca
         {/* Brand tagline: stays in English in every language, like the product name. */}
         <p className="empty-slogan">Annotate. Capture. Share.</p>
         <h1>{t('Drop an image to start')}</h1>
-        <p className="hint">Drag a file or folder here, or press {k('⌘O')} to open one.</p>
         <div className="empty-actions">
-          <button type="button" className="primary" onClick={onOpenImage}>{t('Open image…')}</button>
-          <button type="button" onClick={onPalette}>Command palette {k('⌘K')}</button>
+          <button type="button" className="primary" title={tip(t('Open'), openKeys)} onClick={onOpenImage}><OpenIcon />{t('Open')}{key(openKeys)}</button>
+          {onPaste && <button type="button" title={tip(t('Paste'), pasteKeys)} onClick={onPaste}><PasteIcon />{t('Paste')}{key(pasteKeys)}</button>}
         </div>
-        {((captureModes.length > 0 && onCapture) || onPaste) && (
-          <div className="empty-capture" role="group" aria-label={t('Capture and paste')}>
-            {onCapture && CAPTURE_BUTTONS.filter((b) => captureModes.includes(b.mode)).map((b) => (
-              <button key={b.mode} type="button" onClick={() => onCapture(b.mode)}><b.icon />{t(b.label)}</button>
-            ))}
-            {onPaste && <button type="button" onClick={onPaste} title={`Paste (${displayShortcut('⌘V', mac)})`}><PasteIcon />{t('Paste from clipboard')}</button>}
+        {captures.length > 0 && (
+          <div className="empty-actions empty-capture" role="group" aria-label={t('Capture')}>
+            <span className="empty-row-label">{t('Capture')}</span>
+            {captures.map((b) => {
+              const keys = formatAccelerator(captureShortcuts?.[b.mode], mac);
+              return <button key={b.mode} type="button" title={tip(t(b.label), keys)} onClick={() => onCapture!(b.mode)}><b.icon />{t(b.label)}{key(keys)}</button>;
+            })}
           </div>
         )}
         {unsaved.length > 0 && onRestoreUnsaved && (
@@ -62,8 +77,11 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, onPalette, ca
             <ul>{recent.slice(0, 5).map((p) => <li key={p}><button type="button" title={p} onClick={() => onOpenPath(p)}>{baseName(p)}</button></li>)}</ul>
           </section>
         )}
-        <p className="hint keys">{k('V')} select · {k('A')} arrow · {k('T')} text · {k('R')} shape · {k('E')} stickers · {k('/')} all shortcuts</p>
       </div>
+      <label className="empty-keys-toggle">
+        <input type="checkbox" checked={showKeys} onChange={(e) => toggleKeys(e.target.checked)} />
+        {t('Show shortcuts on buttons')}
+      </label>
     </div>
   );
 }

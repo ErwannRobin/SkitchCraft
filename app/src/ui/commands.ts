@@ -160,14 +160,18 @@ export function buildCommands(h: CommandHost): Command[] {
 /** "a.png", "a.png + 2 more" */
 export function unsavedLabel(s: RecoverySession): string {
   const [first, ...rest] = s.items;
-  if (!first) return 'Untitled';
-  return rest.length ? `${first.fileName} + ${rest.length} more` : first.fileName;
+  if (!first) return tr('Untitled');
+  return rest.length ? tr('{name} + {n} more', { name: first.fileName, n: rest.length }) : first.fileName;
 }
 
+/** "3 annotations · edited · file missing" */
 export function unsavedDetail(s: RecoverySession): string {
   const n = s.items.reduce((a, i) => a + i.annotationCount, 0);
-  const warn = s.items.some((i) => i.sourceMissing) ? ' · file missing' : s.items.some((i) => i.sourceChanged) ? ' · file changed' : '';
-  return `${n} annotation${n === 1 ? '' : 's'}${s.items.some((i) => i.edited) ? ' · edited' : ''}${warn}`;
+  const parts = [tr(n === 1 ? '{n} annotation' : '{n} annotations', { n })];
+  if (s.items.some((i) => i.edited)) parts.push(tr('edited'));
+  if (s.items.some((i) => i.sourceMissing)) parts.push(tr('file missing'));
+  else if (s.items.some((i) => i.sourceChanged)) parts.push(tr('file changed'));
+  return parts.join(' · ');
 }
 
 /**

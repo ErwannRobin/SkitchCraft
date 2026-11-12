@@ -306,5 +306,16 @@ const strings: Record<string, string> = {
   "Restore unsaved": "استعادة غير المحفوظ",
   "Restore all unsaved work": "استعادة كل العمل غير المحفوظ",
   "Discard unsaved work from last session": "تجاهل العمل غير المحفوظ من الجلسة السابقة",
+  "Region": "منطقة",
+  "Show shortcuts on buttons": "إظهار الاختصارات على الأزرار",
+  "Untitled": "بلا عنوان",
+  "{name} + {n} more": "{name} + {n} أخرى",
+  "{n} annotation": "{n} تعليق",
+  "{n} annotations": "{n} تعليقات",
+  "edited": "معدّلة",
+  "file missing": "الملف مفقود",
+  "file changed": "تغيّر الملف",
+  "Recent files": "الملفات الأخيرة",
+  "No image": "لا توجد صورة",
 };
 export default strings;

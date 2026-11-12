@@ -306,5 +306,16 @@ const strings: Record<string, string> = {
   "Restore unsaved": "กู้คืนที่ยังไม่บันทึก",
   "Restore all unsaved work": "กู้คืนงานที่ยังไม่บันทึกทั้งหมด",
   "Discard unsaved work from last session": "ทิ้งงานที่ยังไม่บันทึกจากเซสชันก่อน",
+  "Region": "พื้นที่",
+  "Show shortcuts on buttons": "แสดงทางลัดบนปุ่ม",
+  "Untitled": "ไม่มีชื่อ",
+  "{name} + {n} more": "{name} + อีก {n}",
+  "{n} annotation": "{n} คำอธิบาย",
+  "{n} annotations": "{n} คำอธิบาย",
+  "edited": "แก้ไขแล้ว",
+  "file missing": "ไม่พบไฟล์",
+  "file changed": "ไฟล์เปลี่ยนแปลง",
+  "Recent files": "ไฟล์ล่าสุด",
+  "No image": "ไม่มีภาพ",
 };
 export default strings;

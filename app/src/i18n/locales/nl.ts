@@ -306,5 +306,16 @@ const strings: Record<string, string> = {
   "Restore unsaved": "Niet-opgeslagen herstellen",
   "Restore all unsaved work": "Al het niet-opgeslagen werk herstellen",
   "Discard unsaved work from last session": "Niet-opgeslagen werk van de vorige sessie verwerpen",
+  "Region": "Gebied",
+  "Show shortcuts on buttons": "Sneltoetsen op knoppen tonen",
+  "Untitled": "Naamloos",
+  "{name} + {n} more": "{name} + {n} meer",
+  "{n} annotation": "{n} aantekening",
+  "{n} annotations": "{n} aantekeningen",
+  "edited": "bewerkt",
+  "file missing": "bestand ontbreekt",
+  "file changed": "bestand gewijzigd",
+  "Recent files": "Recente bestanden",
+  "No image": "Geen afbeelding",
 };
 export default strings;

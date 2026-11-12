@@ -152,7 +152,7 @@ export function TopBar(p: Props) {
       <header ref={bar} className={`topbar${p.trafficInset ? ' traffic-inset' : ''}`} role="toolbar" aria-label={t('Main toolbar')} data-tauri-drag-region>
         <div className="top-left" ref={name.root} data-tauri-drag-region>
           <button type="button" data-trigger className="doc-name" disabled={!has} aria-haspopup="menu" aria-expanded={name.open} onClick={() => name.setOpen(!name.open)} title={t('Document menu')}>
-            <DocIcon /><span className="doc-title">{p.docName ?? 'No image'}</span>{p.dirty && has && <span className="dirty-dot" role="img" aria-label={t('Unsaved changes')} title={t('Unsaved changes')} />}{has && <ChevronIcon />}
+            <DocIcon /><span className="doc-title">{p.docName ?? t('No image')}</span>{p.dirty && has && <span className="dirty-dot" role="img" aria-label={t('Unsaved changes')} title={t('Unsaved changes')} />}{has && <ChevronIcon />}
           </button>
           {name.open && (
             <PopList label={t('Document')}>

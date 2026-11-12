@@ -306,5 +306,16 @@ const strings: Record<string, string> = {
   "Restore unsaved": "Восстановить несохранённое",
   "Restore all unsaved work": "Восстановить всю несохранённую работу",
   "Discard unsaved work from last session": "Отбросить несохранённую работу прошлого сеанса",
+  "Region": "Область",
+  "Show shortcuts on buttons": "Показывать сочетания клавиш на кнопках",
+  "Untitled": "Без названия",
+  "{name} + {n} more": "{name} и ещё {n}",
+  "{n} annotation": "Аннотаций: {n}",
+  "{n} annotations": "Аннотаций: {n}",
+  "edited": "изменено",
+  "file missing": "файл не найден",
+  "file changed": "файл изменён",
+  "Recent files": "Недавние файлы",
+  "No image": "Нет изображения",
 };
 export default strings;

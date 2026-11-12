@@ -306,5 +306,16 @@ const strings: Record<string, string> = {
   "Restore unsaved": "저장되지 않은 항목 복원",
   "Restore all unsaved work": "저장되지 않은 작업 모두 복원",
   "Discard unsaved work from last session": "지난 세션의 저장되지 않은 작업 버리기",
+  "Region": "영역",
+  "Show shortcuts on buttons": "버튼에 단축키 표시",
+  "Untitled": "제목 없음",
+  "{name} + {n} more": "{name} 외 {n}개",
+  "{n} annotation": "주석 {n}개",
+  "{n} annotations": "주석 {n}개",
+  "edited": "편집됨",
+  "file missing": "파일 없음",
+  "file changed": "파일 변경됨",
+  "Recent files": "최근 파일",
+  "No image": "이미지 없음",
 };
 export default strings;
