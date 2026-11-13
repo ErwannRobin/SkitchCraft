@@ -39,6 +39,8 @@ export interface TextEditorState {
   line?: PdfLine;
   /** Where the caret goes (characters from the start); default the end. */
   caret?: number;
+  /** The characters selected as the editor opens (start, end), instead of a bare caret. */
+  select?: [number, number];
 }
 
 /** One state of the history: the annotations, the crop and the edited image (null: the file's own picture). */
@@ -723,13 +725,15 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     setFutureGuard: (g: FutureGuard | null) => { guardR.current = g; },
     /**
      * Opens the text editor on a line of the PDF page's own text (`hit`, see viewer/pdfLine.ts): the line's existing edit
-     * when it has one, else a new edit of the original with the caret `hit.caret` characters in.
+     * when it has one, else a new edit of the original with the caret `hit.caret` characters in (`selectWord`: with the
+     * word there selected, as a double-click does).
      */
-    editPdfLine: (hit: PdfLineHit) => {
+    editPdfLine: (hit: PdfLineHit, selectWord = false) => {
       const prior = hR.current.list.find((a) => a.kind === 'text' && a.line && Math.abs(a.line.baseline - hit.line.baseline) < 0.3 * hit.size
         && a.line.box.x < hit.line.box.x + hit.line.box.width && hit.line.box.x < a.line.box.x + a.line.box.width);
       if (prior?.kind === 'text') { editExisting(prior); return; }
-      openEditor({ id: null, at: hit.at, content: hit.line.text, size: hit.size, color: hit.color, outline: { r: 0, g: 0, b: 0, a: 0 }, rotation: 0, line: hit.line, caret: hit.caret });
+      openEditor({ id: null, at: hit.at, content: hit.line.text, size: hit.size, color: hit.color, outline: { r: 0, g: 0, b: 0, a: 0 }, rotation: 0, line: hit.line, caret: hit.caret,
+        select: selectWord && hit.word[1] > hit.word[0] ? hit.word : undefined });
     },
     image: h.image, applyImageEdit, referencedDocIds,
     isEditing: editor !== null || cropDraft !== null || transforming,

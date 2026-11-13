@@ -5,7 +5,7 @@ import { PdfFindBar } from './viewer/PdfFindBar';
 import { usePdfFind } from './viewer/usePdfFind';
 import { findEdits, type FindEdit } from './viewer/pdfFind';
 import { pdfLineEdits, pdfSaveLimits } from './annotate/pdfLineEdits';
-import { pdfLineAt, pdfLineAtPoint, pdfSelectionStart, pdfSpanOf, selectionStart, type LineRefusal, type PdfLineHit } from './viewer/pdfLine';
+import { pdfLineAt, pdfLineAtPoint, pdfSelectionStart, pdfSpanAtPoint, pdfSpanOf, selectionStart, type LineRefusal, type PdfLineHit } from './viewer/pdfLine';
 import { TOOL_KEYS, type ToolId } from './annotate/toolState';
 import { EMPTY_HISTORY, historyDocIds, useAnnotator, type History, type HistoryState } from './annotate/useAnnotator';
 import { IMAGE_COMMANDS, useImageEdits, type ImageCommand, type Notify } from './edit/useImageEdits';
@@ -819,6 +819,8 @@ export default function App({ backend }: { backend: Backend }) {
   const copyTextRef = useRef<() => boolean>(() => false);
   /** A PDF page's text layer is on screen and takes the pointer (the pointer tool, no edited picture). */
   const pdfTextRef = useRef(false);
+  /** A PDF page's text layer is on screen (whatever the tool). */
+  const pdfLayerRef = useRef(false);
   /** What the keyboard does on a PDF page (set every render, see the find block): find, step the matches, change page. */
   const pdfKeysRef = useRef({ shown: false, findOpen: false, closeFind: () => {}, find: () => {}, step: (_dir: 1 | -1) => {}, page: (_dir: 1 | -1) => {} });
   const editPdfSelectionRef = useRef<(remembered: boolean) => boolean>(() => false);
@@ -1698,9 +1700,10 @@ export default function App({ backend }: { backend: Backend }) {
   // ---- text in the picture: select and copy it (any picture), click to edit it (a PDF's own text)
   const ocrCache = useRef(new Map<number, TextLine[] | 'pending' | 'none'>());
   const [ocrTick, setOcrTick] = useState(0);
-  /** The recognised text of the picture shown (a PDF page's own text is its text layer, see PdfTextLayer). */
+  /** The recognised text of the picture shown: any picture, and a PDF page with no text of its own (a scan). A PDF
+   * page's own text is its text layer, see PdfTextLayer. */
   const pictureText = useMemo((): TextLine[] | null => {
-    if (!displayDoc || (pdfPage && !ann.image)) return null;
+    if (!displayDoc || (pdfPage && !ann.image && pdfText.current.has(displayDoc.path))) return null;
     const c = ocrCache.current.get(displayDoc.docId);
     return Array.isArray(c) ? readingOrder(c) : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1754,14 +1757,24 @@ export default function App({ backend }: { backend: Backend }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // ---- editing a line of a PDF page's own text in place (Text tool click, Enter on a selection, context menu, palette)
-  const startLineEdit = useCallback((found: Promise<PdfLineHit | LineRefusal | null>) => {
+  const startLineEdit = useCallback((found: Promise<PdfLineHit | LineRefusal | null>, selectWord = false) => {
     const from = docRef.current?.path;
     void found.then((r) => {
       if (docRef.current?.path !== from) return; // the page changed while the line was being measured
       if (r === 'turned') push('pdf', t('This text is turned or not left to right: it can be copied, but not edited.'));
-      else if (r && r !== 'unknown') { window.getSelection()?.removeAllRanges(); annot.current.editPdfLine(r); }
+      else if (r && r !== 'unknown') { window.getSelection()?.removeAllRanges(); annot.current.editPdfLine(r, selectWord); }
     }, () => {});
   }, [push]);
+  /** A double-click on a line of the page's own text edits it, the word under the pointer selected (whatever tool draws). */
+  const editPdfTextAt = useCallback((cx: number, cy: number): boolean => {
+    const tool = annot.current.tool;
+    // these tools act on a single click (a text, a marker, a dot of the pen) or own the whole picture (crop)
+    if (!pdfLayerRef.current || tool === 'text' || tool === 'marker' || tool === 'pen' || tool === 'crop') return false;
+    const span = pdfSpanAtPoint(cx, cy);
+    if (!span) return false;
+    startLineEdit(pdfLineAtPoint(cx, cy, span), true);
+    return true;
+  }, [startLineEdit]);
   const editSelectedPdfLine = useCallback((remembered: boolean): boolean => {
     const s = remembered ? pdfSelectionStart() : selectionStart();
     if (!s) return false;
@@ -1858,7 +1871,8 @@ export default function App({ backend }: { backend: Backend }) {
     : covered ? COVERED_REASON : hasDoc ? edits.disabledReason(c.id) : 'Open an image first' }));
   const pct = Math.round(zoom.scale * zoom.dpr * 100);
   const hasSelection = ann.selectedIds.length > 0;
-  pdfTextRef.current = !!pdfPage && !ann.image && !warp && ann.tool === 'select' && !!pdfDocs.current.get(pdfPage.pdf)?.proxy;
+  pdfLayerRef.current = !!pdfPage && !ann.image && !warp && !!pdfDocs.current.get(pdfPage.pdf)?.proxy;
+  pdfTextRef.current = pdfLayerRef.current && ann.tool === 'select';
 
   const openContextMenu = useCallback((info: { clientX: number; clientY: number }) => {
     const a = annot.current;
@@ -1967,10 +1981,10 @@ export default function App({ backend }: { backend: Backend }) {
             ref={canvas} {...ann.canvasBindings} doc={displayDoc} backend={backend} wheelMode={wheelMode}
             onZoom={(scale, dpr, fit) => setZoom((z) => (z.scale === scale && z.dpr === dpr && z.fit === fit ? z : { scale, dpr, fit }))}
             onError={(m) => setError({ code: 'io', message: m })}
-            onViewRotate={(deg) => rotateBy(deg, 'expand')} onContextMenu={openContextMenu} imageWarp={warp}
+            onViewRotate={(deg) => rotateBy(deg, 'expand')} onContextMenu={openContextMenu} onTextDoubleClick={editPdfTextAt} imageWarp={warp}
             adjust={edits.preview.adjust} previewRotation={edits.preview.rotation} hideImage={!!anim}
           >
-            {(view, vp, ctx) => (<>{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfPageUnderlay doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} size={ctx.doc} view={view} vp={vp} />}{anim && <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} />{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfTextLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} active={ann.tool === 'select'} editing={ann.tool === 'text'} onEditLine={startLineEdit} annotationAt={textAnnotationAt} find={pageFind} onReveal={revealRect} />}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} />{edits.overlay(view, vp, ctx)}</>)}
+            {(view, vp, ctx) => (<>{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfPageUnderlay doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} size={ctx.doc} view={view} vp={vp} />}{anim && <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} />{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfTextLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} active={ann.tool === 'select'} editing={ann.tool === 'text'} inert={!!ann.editor} onEditLine={startLineEdit} annotationAt={textAnnotationAt} find={pageFind} onReveal={revealRect} />}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
           {pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} pinned onPin={togglePin} />}
           {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : !pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} onPin={togglePin} />}

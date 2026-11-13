@@ -51,6 +51,8 @@ interface Props {
   onToolDown(p: Point, ctx: ToolPointerCtx): void; onToolMove(p: Point, ctx: ToolPointerCtx): void; onToolUp(p: Point, ctx: ToolPointerCtx): void; onToolCancel(): void;
   /** Control mode: return true when the double-click was consumed (text edit, straighten). Otherwise empty canvas toggles Fit / 100%. */
   onToolDoubleClick?(p: Point, ctx: ToolPointerCtx): boolean;
+  /** A double-click no annotation took: text of the picture itself at that client point (a PDF line) is edited. True when consumed. */
+  onTextDoubleClick?(clientX: number, clientY: number): boolean;
   /** Control mode hover: a cursor name when over a handle or an annotation, else null. */
   onToolHover?(p: Point, ctx: ToolPointerCtx): string | null;
   /** Right-click: selects the annotation under the pointer and returns its id (or null). */
@@ -451,6 +453,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
         if (!doc || (e.target as HTMLElement).closest('.text-input')) return;
         const p = toImg(e), ctx = tctx(e);
         if (cb.current.onToolDoubleClick?.(p, ctx)) return;
+        if (cb.current.onTextDoubleClick?.(e.clientX, e.clientY)) return;
         if (annotating || (selecting && cb.current.onToolHover?.(p, ctx) != null)) return;
         const r = wrap.current!.getBoundingClientRect(); interact();
         const a = actualSizeScale(dprR.current);

@@ -84,6 +84,18 @@ below. Nothing else needs to be remembered.
   Limits: text inside form XObjects, Type 3 fonts and inline images fall back to the cover; chained runs are matched by
   baseline and text, not exact widths.
 
+- [x] **T6 — PDF text: editing is found without being told.**
+  T4's ways in (Text tool click, Enter on a selection, right-click) all worked but nothing on screen pointed to them,
+  and the app opens with the Arrow tool, where PDF text does nothing. Now: a **double-click** on PDF text edits its line
+  with the word under the pointer selected (the pointer, Arrow, Shape and Obscure tools; not the tools that act on a
+  single click: Text, Pen, Step marker, nor Crop), through `onTextDoubleClick` of the canvas, after the annotations had
+  their turn; the run is found by its box (`pdfSpanAtPoint`), so it does not depend on what takes the pointer. A
+  selection shows **Edit text / Copy text** buttons at its end (`.pdf-sel-bar`). While a text is typed the layer lets
+  the pointer through, so a click in the field moves the caret. Fixed on the way: the drag catch-all `.pdf-text-end`
+  lay over the runs (its z-index lost to the layer's child rule), so a drag never extended a selection; Select All
+  then Enter found no line (the selection starts on the layer, not in a run). A PDF page with no text of its own (a
+  scan) now shows its recognised text for selecting and copying, like any picture. Checked in WebKit and Chromium.
+
 - [x] **T5 — PDF: find, pages, zoom.**
   ⌘F opens a small find bar (top right of the canvas): matches across all pages using the text from T3, highlight
   all / current, Enter and ⇧Enter step, count "3 of 12", Esc closes; stepping changes page when needed. Filmstrip shows

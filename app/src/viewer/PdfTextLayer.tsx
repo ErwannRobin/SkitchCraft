@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { t } from '../i18n';
 import type { PdfDoc } from '../lib/pdf';
 import { joinRuns, textLayerTransform, type TextRun } from './pdfText';
-import { pdfLineAtPoint, trackPdfSelection, type LineRefusal, type PdfLineHit } from './pdfLine';
+import { pdfLineAt, pdfLineAtPoint, selectionStart, trackPdfSelection, type LineRefusal, type PdfLineHit } from './pdfLine';
 import { pdfItemDivs } from './pdfRuns';
 import type { FindMatch } from './pdfFind';
 import type { Size, View } from './viewport';
@@ -32,6 +33,28 @@ export function selectedPdfText(): string {
     runs.push({ text, x: r.left, y: r.top, w: r.width, h: r.height });
   });
   return joinRuns(runs);
+}
+
+/** Where the selection ends on screen (the box of its last piece of text), null when it is not in `layer`. */
+function selectionEndRect(layer: HTMLElement): DOMRect | null {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+  const range = sel.getRangeAt(0);
+  if (layerOf(range.commonAncestorContainer) !== layer) return null;
+  let last: DOMRect | null = null;
+  layer.querySelectorAll<HTMLElement>('span[role="presentation"]').forEach((span) => {
+    const node = span.firstChild;
+    if (!node || node.nodeType !== 3 || !node.textContent?.trim() || !range.intersectsNode(span)) return;
+    let r = span.getBoundingClientRect();
+    if (range.endContainer === node) {
+      if (range.endOffset === 0) return;
+      const part = document.createRange();
+      part.setStart(node, range.startContainer === node ? range.startOffset : 0); part.setEnd(node, range.endOffset);
+      r = part.getBoundingClientRect();
+    }
+    if (r.width > 0 && r.height > 0) last = r;
+  });
+  return last;
 }
 
 /** Puts `text` on the clipboard (the selection stays as it is). */
@@ -96,6 +119,8 @@ interface Props {
   active: boolean;
   /** The Text tool is active: a click on the text edits its line (the text takes the pointer, but not for selecting). */
   editing?: boolean;
+  /** A text is being typed: the layer lets the pointer through to it (its field sits on the line it edits). */
+  inert?: boolean;
   /** A click on a line with the Text tool: the line (and where the caret goes), or why it cannot be edited. */
   onEditLine?(line: Promise<PdfLineHit | LineRefusal | null>): void;
   /** A text annotation of the user sits at this point: with the Text tool it wins over the PDF line under it. */
@@ -108,11 +133,31 @@ interface Props {
 
 /**
  * A PDF page's text as pdf.js's own DOM text layer, transparent, exactly over the glyphs: native selection (drag,
- * double-click a word, triple-click a line, shift-click, Select All, Copy). Laid out once per page at the picture's
+ * shift-click, Select All, Copy), with the selection's own buttons (Edit text, Copy text) at its end. A double-click
+ * edits the line (see `onTextDoubleClick` of the canvas). Laid out once per page at the picture's
  * scale; zooming and panning only change its CSS transform.
  */
-export function PdfTextLayer({ doc, index, pageScale, view, vp, active, editing, onEditLine, annotationAt, find, onReveal }: Props) {
+export function PdfTextLayer({ doc, index, pageScale, view, vp, active: activeProp, editing: editingProp, inert, onEditLine, annotationAt, find, onReveal }: Props) {
+  const active = activeProp && !inert, editing = !!editingProp && !inert;
   const box = useRef<HTMLDivElement>(null);
+  /** Where the selection's own buttons go (the layer's parent's pixels), while text is selected and no drag is going on. */
+  const [pill, setPill] = useState<{ x: number; y: number } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const placePill = useCallback(() => {
+    const el = box.current, host = el?.parentElement?.getBoundingClientRect();
+    const end = el && active && !el.dataset.selecting ? selectionEndRect(el) : null;
+    if (!end || !host) { setPill(null); setCopied(false); return; }
+    const x = Math.min(Math.max(8, end.right - host.left + 6), Math.max(8, host.width - 190));
+    const y = Math.min(Math.max(8, end.bottom - host.top + 6), Math.max(8, host.height - 36));
+    setPill((p) => (p && Math.abs(p.x - x) < 0.5 && Math.abs(p.y - y) < 0.5 ? p : { x, y }));
+  }, [active]);
+  useEffect(() => {
+    const onSel = () => { setCopied(false); placePill(); };
+    document.addEventListener('selectionchange', onSel);
+    return () => document.removeEventListener('selectionchange', onSel);
+  }, [placePill]);
+  // the buttons follow the text when the view moves
+  useEffect(() => { placePill(); }, [placePill, view, vp]);
   /** The page the layer is laid out for (its runs exist), so highlights can be measured. */
   const [laid, setLaid] = useState<string | null>(null);
   const [hits, setHits] = useState<Hit[]>([]);
@@ -151,11 +196,11 @@ export function PdfTextLayer({ doc, index, pageScale, view, vp, active, editing,
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const stop = () => { delete el.dataset.selecting; };
+    const stop = () => { if (el.dataset.selecting) { delete el.dataset.selecting; placePill(); } };
     window.addEventListener('pointerup', stop, true);
     window.addEventListener('blur', stop);
     return () => { window.removeEventListener('pointerup', stop, true); window.removeEventListener('blur', stop); };
-  }, []);
+  }, [placePill]);
   // the browser's own copy (Edit menu, context menu) puts the same text, with the page's line breaks, on the clipboard
   useEffect(() => {
     const onCopy = (e: ClipboardEvent) => {
@@ -176,15 +221,20 @@ export function PdfTextLayer({ doc, index, pageScale, view, vp, active, editing,
       style={{ transform: textLayerTransform(view, vp) }}
       onPointerDown={(e) => {
         if (editing) { if (e.button === 0 && !annotationAt?.(e.clientX, e.clientY)) e.stopPropagation(); return; }
-        if (e.button === 0 && box.current) box.current.dataset.selecting = '1';
+        if (e.button === 0 && box.current) { box.current.dataset.selecting = '1'; setPill(null); }
       }}
       onClick={(e) => {
         if (!editing || e.button !== 0 || !onEditLine || annotationAt?.(e.clientX, e.clientY)) return;
         e.stopPropagation();
         onEditLine(pdfLineAtPoint(e.clientX, e.clientY, e.target));
       }}
-      // a double-click selects a word (never zooms the picture)
-      onDoubleClick={(e) => e.stopPropagation()}
     />
+    {pill && onEditLine && (
+      <div className="pdf-sel-bar" style={{ left: pill.x, top: pill.y }} onPointerDown={(e) => { e.stopPropagation(); e.preventDefault(); }} onMouseDown={(e) => e.preventDefault()}
+        onDoubleClick={(e) => e.stopPropagation()}>
+        <button type="button" className="text-copy primary" onClick={() => { const s = selectionStart(); if (s) onEditLine(pdfLineAt(s.span, s.offset)); }}>{t('Edit text')}<kbd>↩</kbd></button>
+        <button type="button" className="text-copy" onClick={() => setCopied(copyPdfText())}>{copied ? t('Copied') : t('Copy text')}{!copied && <kbd>⌘C</kbd>}</button>
+      </div>
+    )}
   </>);
 }

@@ -26,7 +26,8 @@ export function TextEditor({ ed, view, vp, onCommit, onCancel }: {
     done.current = false; openedAt.current = performance.now(); setVal(ed.content);
     const t = ref.current; if (!t) return;
     const at = Math.min(t.value.length, ed.caret ?? t.value.length);
-    const focus = () => { t.focus({ preventScroll: true }); t.setSelectionRange(at, at); };
+    const [from, to] = ed.select ? [Math.min(ed.select[0], t.value.length), Math.min(ed.select[1], t.value.length)] : [at, at];
+    const focus = () => { t.focus({ preventScroll: true }); t.setSelectionRange(from, to); };
     focus();
     // WebKit and Chromium may move focus to the canvas wrapper once the opening click finishes: take it back.
     const raf = requestAnimationFrame(() => { if (document.activeElement !== t && !done.current) focus(); });

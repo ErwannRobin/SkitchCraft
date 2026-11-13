@@ -568,11 +568,11 @@ class MockBackend implements Backend {
     return { sourcePath: path.replace(/\.skitchcraft$/i, '.png'), annotations: demoAnnotations(MOCK_W, MOCK_H), crop: null };
   }
   async pickDocumentSavePath(name: string) { return `/mock/${name}`; }
-  /** A small two-page PDF written by hand (the browser mock cannot read files). */
-  async readPdf(): Promise<ArrayBuffer> {
+  /** A small two-page PDF written by hand (the browser mock cannot read files); a name with "scan" has no text of its own. */
+  async readPdf(path = ''): Promise<ArrayBuffer> {
     await sleep(10);
     // a few lines in two sizes and three families, so selecting and editing text can be tried
-    const page = (n: number) => `BT /F1 36 Tf 72 700 Td (Mock PDF page ${n}) Tj ET\n`
+    const page = (n: number) => /scan/i.test(path) ? '0.95 0.2 0.43 rg 72 360 300 200 re f' : `BT /F1 36 Tf 72 700 Td (Mock PDF page ${n}) Tj ET\n`
       + `BT /F2 14 Tf 72 650 Td (This line is set in Times at fourteen points.) Tj ET\n`
       + `BT /F2 14 Tf 72 630 Td (Click it with the Text tool to change a word.) Tj ET\n`
       + `BT /F1 11 Tf 72 600 Td (Small print in Helvetica: select it, copy it, edit it.) Tj ET\n`

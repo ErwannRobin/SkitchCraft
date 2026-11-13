@@ -53,7 +53,13 @@ export function selectionStart(): { span: HTMLElement; offset: number } | null {
   if (!sel || !sel.rangeCount) return null;
   const r = sel.getRangeAt(0);
   const span = pdfSpanOf(r.startContainer);
-  if (!span) return null;
+  if (!span) {
+    // it starts on the layer itself (Select All) or between two runs: the first run it holds
+    const at = r.startContainer.nodeType === 1 ? (r.startContainer as Element) : r.startContainer.parentElement;
+    const layer = at?.closest(LAYER);
+    const first = layer && !sel.isCollapsed ? [...layer.querySelectorAll<HTMLElement>('span[role="presentation"]')].find((s) => !!s.textContent?.trim() && r.intersectsNode(s)) : null;
+    return first ? { span: first, offset: 0 } : null;
+  }
   const node = span.firstChild;
   const offset = r.startContainer === node ? r.startOffset : r.startContainer === span && r.startOffset > 0 ? (node?.textContent?.length ?? 0) : 0;
   return { span, offset };
@@ -93,6 +99,52 @@ export interface PdfLineHit {
   at: { x: number; y: number };
   /** The character of the line's text the caret goes to. */
   caret: number;
+  /** The word at the caret (start and end in the line's text), for selecting it as the editor opens. */
+  word: [number, number];
+}
+
+const WORD = /[\p{L}\p{N}\p{M}_'’-]/u;
+/** The word of `text` at character `at` (the one that ends there when none starts there); empty at `at` when there is none. */
+export function wordRange(text: string, at: number): [number, number] {
+  const n = text.length, i = Math.min(Math.max(0, at), n);
+  const isWord = (k: number) => k >= 0 && k < n && WORD.test(text[k]);
+  let from = i, to = i;
+  if (!isWord(i) && !isWord(i - 1)) return [i, i];
+  while (isWord(from - 1)) from--;
+  while (isWord(to)) to++;
+  return [from, to];
+}
+
+/**
+ * The run of the page's text layer under a client point, by its box: it does not depend on what takes the pointer (the
+ * runs let it through while a drawing tool is picked).
+ */
+export function pdfSpanAtPoint(clientX: number, clientY: number, layer: HTMLElement | null = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>(LAYER)): HTMLElement | null {
+  if (!layer) return null;
+  let best: HTMLElement | null = null, area = Infinity;
+  layer.querySelectorAll<HTMLElement>('span[role="presentation"]').forEach((s) => {
+    if (!s.textContent?.trim()) return;
+    const r = s.getBoundingClientRect();
+    if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) return;
+    const a = r.width * r.height;
+    if (a < area) { best = s; area = a; }
+  });
+  return best;
+}
+
+/** The character boundary of the run nearest to a client x (measured on its glyphs). */
+export function offsetInSpan(span: HTMLElement, clientX: number): number {
+  const node = span.firstChild;
+  if (!node || node.nodeType !== 3) return 0;
+  const range = document.createRange();
+  let lo = 0, hi = node.textContent?.length ?? 0;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    range.setStart(node, mid); range.setEnd(node, mid + 1);
+    const r = range.getBoundingClientRect();
+    if (clientX > (r.left + r.right) / 2) lo = mid + 1; else hi = mid;
+  }
+  return lo;
 }
 
 /** A run's box and baseline in the layer's pixels. */
@@ -161,21 +213,21 @@ export async function pdfLineAt(span: HTMLElement, offset: number): Promise<PdfL
   const { samplePdfInk } = await import('../lib/pdf');
   const { ink, paper } = await samplePdfInk(info.doc, info.index, info.scale, box).catch(() => ({ ink: { r: 0, g: 0, b: 0, a: 255 }, paper: { r: 255, g: 255, b: 255, a: 255 } }));
   const mi = members.indexOf(0);
+  const caret = Math.min(text.length, (starts[mi] ?? 0) + Math.max(0, offset));
   return {
     line: { box, baseline: mine.baseline, text, ...font, paper },
     size: mine.size, color: ink,
     at: { x: first.x, y: mine.baseline - 0.8 * mine.size },
-    caret: Math.min(text.length, (starts[mi] ?? 0) + Math.max(0, offset)),
+    caret, word: wordRange(text, caret),
   };
 }
 
-/** The line under a client point of the page's text layer (the run there), with the caret where the point falls in it. */
+/**
+ * The line under a client point of the page's text layer (the run there: `target` when the press was on one, else the
+ * run whose box holds the point), with the caret where the point falls in it.
+ */
 export function pdfLineAtPoint(clientX: number, clientY: number, target: EventTarget | null): Promise<PdfLineHit | LineRefusal | null> {
-  const span = pdfSpanOf(target);
+  const span = pdfSpanOf(target) ?? pdfSpanAtPoint(clientX, clientY);
   if (!span) return Promise.resolve(null);
-  let offset = 0;
-  const d = document as Document & { caretPositionFromPoint?(x: number, y: number): { offsetNode: Node; offset: number } | null; caretRangeFromPoint?(x: number, y: number): Range | null };
-  const pos = d.caretPositionFromPoint?.(clientX, clientY) ?? (() => { const r = d.caretRangeFromPoint?.(clientX, clientY); return r ? { offsetNode: r.startContainer, offset: r.startOffset } : null; })();
-  if (pos && pdfSpanOf(pos.offsetNode) === span) offset = pos.offset;
-  return pdfLineAt(span, offset);
+  return pdfLineAt(span, offsetInSpan(span, clientX));
 }

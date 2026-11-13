@@ -446,6 +446,10 @@ html.overhang[data-theme="dark"] .app { outline-color: rgba(255,255,255,.14); }
 .text-copy { position: absolute; z-index: 2; display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 8px; font-size: 12px;
   background: var(--pop); border: 1px solid var(--pop-border); box-shadow: var(--shadow); color: var(--text); }
 .text-copy kbd { font-size: 10px; color: var(--muted); }
+.pdf-sel-bar { position: absolute; z-index: 3; display: flex; gap: 4px; white-space: nowrap; }
+.pdf-sel-bar .text-copy { position: static; cursor: default; }
+.pdf-sel-bar .text-copy:hover { background: var(--pressed); }
+.pdf-sel-bar .text-copy.primary { font-weight: 600; }
 
 /* right panel: notification centre (grouped by type), action history */
 .side-note, .side-empty { margin: 8px 12px; color: var(--muted); }
@@ -525,7 +529,8 @@ html.overhang[data-theme="dark"] .app { outline-color: rgba(255,255,255,.14); }
 .pdf-text-layer.active span { pointer-events: auto; -webkit-user-select: text; user-select: text; }
 .pdf-text-layer ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 .pdf-text-layer br::selection { background: transparent; }
-.pdf-text-end { position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; -webkit-user-select: none; }
+/* (two classes: it has to beat the z-index every child of the layer gets above, or it would lie over the runs) */
+.pdf-text-layer .pdf-text-end { position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; -webkit-user-select: none; }
 .pdf-text-layer.active .pdf-text-end { pointer-events: auto; }
 .pdf-text-layer[data-selecting] .pdf-text-end { top: 0; }
 
