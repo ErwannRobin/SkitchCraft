@@ -41,6 +41,33 @@ export function drawPdfRegion(doc: PdfDoc, index: number, scale: number, x: numb
   return { done, cancel: () => { cancelled = true; task?.cancel(); } };
 }
 
+/**
+ * Lays out page `index`'s text as pdf.js's own DOM text layer inside `container`, once, in the pixels of a picture drawn
+ * at `scale` (the container is sized to that picture; the caller moves and scales it with a CSS transform). Transparent
+ * runs sit exactly on the glyphs, so the browser's own selection works on them.
+ */
+export function layoutPdfText(doc: PdfDoc, index: number, scale: number, container: HTMLElement): { done: Promise<void>; cancel(): void } {
+  let layer: pdfjs.TextLayer | null = null, cancelled = false;
+  const done = (async () => {
+    const page = await doc.getPage(index + 1);
+    if (cancelled) return;
+    const viewport = page.getViewport({ scale });
+    container.replaceChildren();
+    container.style.setProperty('--total-scale-factor', String(scale));
+    layer = new pdfjs.TextLayer({ textContentSource: page.streamTextContent({ includeMarkedContent: true, disableNormalization: true }), container, viewport });
+    await layer.render();
+    if (cancelled) return;
+    // the exact size of the page's picture (the layer rounds it down)
+    container.style.width = `${viewport.width}px`;
+    container.style.height = `${viewport.height}px`;
+    // lets a drag that leaves the text keep selecting (see `.pdf-text-end` in styles.css)
+    const end = document.createElement('div');
+    end.className = 'pdf-text-end';
+    container.append(end);
+  })();
+  return { done, cancel: () => { cancelled = true; layer?.cancel(); } };
+}
+
 /** Renders every page in order, handing each one over as soon as it is ready; stops early when `onPage` returns false. */
 export async function renderPdfPages(doc: PdfDoc, onPage: (p: RenderedPage) => Promise<boolean | void>): Promise<number> {
   {

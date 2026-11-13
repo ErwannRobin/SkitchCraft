@@ -52,7 +52,7 @@ below. Nothing else needs to be remembered.
   one-line description and the Show / Mute / Hide control, plus "Reset to defaults". Update `Toasts.tsx`
   (`PolicyControl`) and the tests (`Toasts.test.ts`); add tests for the catalogue and migration.
 
-- [ ] **T3 — PDF text: real selection.**
+- [x] **T3 — PDF text: real selection.**
   Today `pageText` in `app/src/lib/pdf.ts` approximates word boxes by character count and skips turned text; selection
   is word-by-word, hand-made (`annotate/textSelection.ts`, `App.tsx` ~l.1604-1672) and only works with no tool picked.
   Replace, for PDF pages, with pdf.js's own text layer (`new pdfjs.TextLayer({ textContentSource, container, viewport })`

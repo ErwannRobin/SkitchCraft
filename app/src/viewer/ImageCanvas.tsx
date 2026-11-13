@@ -53,6 +53,8 @@ interface Props {
   onToolHover?(p: Point, ctx: ToolPointerCtx): string | null;
   /** Right-click: selects the annotation under the pointer and returns its id (or null). */
   onToolContextMenu?(p: Point, ctx: ToolPointerCtx): string | null;
+  /** A press landed on a PDF page's text and was left to native text selection. */
+  onTextPress?(): void;
   /** True when pinch and rotate should act on the selection instead of the view. */
   hasSelection?: boolean;
   /** Selection gesture: `k` and `deg` are cumulative since onGestureStart. */
@@ -397,6 +399,12 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
           }
           if (touches.current.size > 2) return;
         }
+        // a press on a PDF page's text (the pointer tool, nothing of the annotations under it) belongs to the browser:
+        // native text selection; any other press ends such a selection
+        if (e.button === 0 && e.pointerType !== 'touch' && !space.current && selecting && (e.target as HTMLElement).closest?.('.pdf-text-layer span')
+          && cb.current.onToolHover?.(toImg(e), tctx(e)) == null) { cb.current.onTextPress?.(); return; }
+        const sel = document.getSelection();
+        if (sel && !sel.isCollapsed && sel.anchorNode?.parentElement?.closest('.pdf-text-layer')) sel.removeAllRanges();
         e.currentTarget.setPointerCapture(e.pointerId);
         const l = local(e);
         if (e.button === 1 || (!annotating && !selecting) || space.current) drag.current = { mode: 'pan', x: l.x, y: l.y };

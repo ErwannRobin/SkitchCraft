@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { AnnotationLayer } from './annotate/AnnotationLayer';
+import { PdfTextLayer, copyPdfText, selectAllPdfText, selectedPdfText } from './viewer/PdfTextLayer';
 import { TOOL_KEYS, type ToolId } from './annotate/toolState';
 import { EMPTY_HISTORY, historyDocIds, useAnnotator, type History, type HistoryState } from './annotate/useAnnotator';
 import { IMAGE_COMMANDS, useImageEdits, type ImageCommand, type Notify } from './edit/useImageEdits';
@@ -802,9 +803,11 @@ export default function App({ backend }: { backend: Backend }) {
 
   /** Copies the selected text of the picture; false when no text is selected. */
   const copyTextRef = useRef<() => boolean>(() => false);
+  /** A PDF page's text layer is on screen and takes the pointer (the pointer tool, no edited picture). */
+  const pdfTextRef = useRef(false);
   const copyNow = useCallback(async () => {
-    // selected text of the picture wins over copying the picture
-    if (copyTextRef.current()) return;
+    // selected text (of a PDF page, or recognised in a picture) wins over copying the picture
+    if (copyPdfText() || copyTextRef.current()) return;
     if (mediaRef.current) { push('clipboard', t('Copy is not available for animations and videos')); return; }
     if (coveredRef.current || busyRef.current || annot.current.isEditing) return;
     const snap = snapshotForExport(annot.current.displayDoc, annot.current);
@@ -1503,7 +1506,7 @@ export default function App({ backend }: { backend: Backend }) {
         else if (k === '=' || k === '+') { e.preventDefault(); canvas.current?.zoomStep(1); }
         else if (k === '-') { e.preventDefault(); canvas.current?.zoomStep(-1); }
         else if (k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
-        else if (k === 'a') { if (sel) { e.preventDefault(); a.selectAll(); } }
+        else if (k === 'a') { if (sel) { e.preventDefault(); if (!(pdfTextRef.current && !hasSel && selectAllPdfText())) a.selectAll(); } }
         else if (k === 'd') { e.preventDefault(); if (sel && hasSel) a.duplicateSelected(); }
         else if (e.code === 'BracketRight' || e.code === 'BracketLeft') {
           e.preventDefault();
@@ -1602,11 +1605,9 @@ export default function App({ backend }: { backend: Backend }) {
   // ---- text in the picture: select and copy it (any picture), click to edit it (a PDF's own text)
   const ocrCache = useRef(new Map<number, TextLine[] | 'pending' | 'none'>());
   const [ocrTick, setOcrTick] = useState(0);
-  /** The text of the picture shown: the PDF's own (while the page is not edited), else recognised on demand. */
+  /** The recognised text of the picture shown (a PDF page's own text is its text layer, see PdfTextLayer). */
   const pictureText = useMemo((): TextLine[] | null => {
-    if (!displayDoc) return null;
-    const own = pdfPage && !ann.image ? pdfText.current.get(displayDoc.path) : undefined;
-    if (own) return readingOrder(own);
+    if (!displayDoc || (pdfPage && !ann.image)) return null;
     const c = ocrCache.current.get(displayDoc.docId);
     return Array.isArray(c) ? readingOrder(c) : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1643,32 +1644,34 @@ export default function App({ backend }: { backend: Backend }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [textSel]);
   // the annotator hands presses on text (no tool picked) to these hooks
-  const textHooks = useRef({ words, lines: pictureText, editable: false });
-  textHooks.current = { words, lines: pictureText, editable: !!pdfPage && !ann.image };
+  // (recognised text of plain pictures only: a PDF page's text is the browser's own selection, see PdfTextLayer)
+  const textHooks = useRef({ words });
+  textHooks.current = { words };
   useEffect(() => {
     const anchor = { at: -1 };
     ann.setTextLayer({
       hit: (p) => wordAt(textHooks.current.words, p, true) >= 0,
       down: (p) => { const i = wordAt(textHooks.current.words, p); anchor.at = i; setTextSel(i >= 0 ? { a: i, b: i } : null); },
       move: (p) => { const i = wordAt(textHooks.current.words, p); if (anchor.at >= 0 && i >= 0) setTextSel({ a: anchor.at, b: i }); },
-      up: (p, click) => {
-        const { lines, editable } = textHooks.current;
-        if (!click || !editable || !lines) return;
-        // a click on a PDF's own text edits that run of text
-        const li = lineAt(lines, p);
-        const l = li >= 0 ? lines[li] : null;
-        if (!l?.edit) return;
-        setTextSel(null);
-        annot.current.editPictureText({
-          at: { x: l.x, y: l.y }, content: l.text, size: l.edit.size, color: l.edit.ink,
-          cover: { rect: { x: l.x - 1, y: l.y - 1, width: l.w + 2, height: l.h + 2 }, color: l.edit.paper },
-        });
-      },
+      up: () => {},
       cancel: () => { anchor.at = -1; },
       miss: () => { anchor.at = -1; setTextSel(null); },
     });
     return () => ann.setTextLayer(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /** Edits the PDF text line at `p` (page picture px): covers it and puts an editable text on it (reworked in T4). */
+  const editPdfTextAt = useCallback((p: { x: number; y: number }) => {
+    const nav = docRef.current;
+    const lines = nav ? pdfText.current.get(nav.path) : undefined; // (page text lines, kept for editing)
+    if (!lines) return;
+    const li = lineAt(lines, p), l = li >= 0 ? lines[li] : null;
+    if (!l?.edit) return;
+    window.getSelection()?.removeAllRanges();
+    annot.current.editPictureText({
+      at: { x: l.x, y: l.y }, content: l.text, size: l.edit.size, color: l.edit.ink,
+      cover: { rect: { x: l.x - 1, y: l.y - 1, width: l.w + 2, height: l.h + 2 }, color: l.edit.paper },
+    });
   }, []);
   // ---- crop tool: straighten (preview turns only the picture) and the options bar's placement
   const cropping = ann.tool === 'crop' && !!ann.cropDraft;
@@ -1759,15 +1762,19 @@ export default function App({ backend }: { backend: Backend }) {
     : covered ? COVERED_REASON : hasDoc ? edits.disabledReason(c.id) : 'Open an image first' }));
   const pct = Math.round(zoom.scale * zoom.dpr * 100);
   const hasSelection = ann.selectedIds.length > 0;
+  pdfTextRef.current = !!pdfPage && !ann.image && !warp && ann.tool === 'select' && !!pdfDocs.current.get(pdfPage.pdf)?.proxy;
 
   const openContextMenu = useCallback((info: { clientX: number; clientY: number }) => {
     const a = annot.current;
     const none = a.selectedIds.length === 0;
+    const pdfSel = selectedPdfText();
+    const pdfOn = pdfTextRef.current;
     const picked = a.annotations.filter((x) => a.selectedIds.includes(x.id));
     const selText = picked.length === 1 && picked[0].kind === 'text';
     const bentArrow = picked.some((x) => x.kind === 'arrow' && !!x.via);
     const entries: MenuEntry[] = none ? [
-      { label: 'Select all', shortcut: displayShortcut('⌘A', mac), disabled: a.annotations.length ? null : 'No annotations', run: () => a.selectAll() },
+      ...(pdfSel ? [{ label: 'Copy', shortcut: displayShortcut('⌘C', mac), run: () => { void navigator.clipboard?.writeText(pdfSel).catch(() => {}); } } as const] : []),
+      { label: 'Select all', shortcut: displayShortcut('⌘A', mac), disabled: a.annotations.length || pdfOn ? null : 'No annotations', run: () => { if (!(pdfOn && selectAllPdfText())) a.selectAll(); } },
       { label: 'Paste', disabled: 'Nothing to paste', run: () => {} },
       { separator: true },
       { label: 'Zoom to fit', shortcut: displayShortcut('⌘0', mac), run: () => canvas.current?.fit() },
@@ -1862,7 +1869,7 @@ export default function App({ backend }: { backend: Backend }) {
             onViewRotate={(deg) => rotateBy(deg, 'expand')} onContextMenu={openContextMenu} imageWarp={warp}
             adjust={edits.preview.adjust} previewRotation={edits.preview.rotation} hideImage={!!anim}
           >
-            {(view, vp, ctx) => (<>{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfPageUnderlay doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} size={ctx.doc} view={view} vp={vp} />}{anim && <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} />{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} />{edits.overlay(view, vp, ctx)}</>)}
+            {(view, vp, ctx) => (<>{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfPageUnderlay doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} size={ctx.doc} view={view} vp={vp} />}{anim && <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} />{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfTextLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} active={ann.tool === 'select'} onEdit={editPdfTextAt} />}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
           {pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} pinned onPin={togglePin} />}
           {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : !pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} onPin={togglePin} />}

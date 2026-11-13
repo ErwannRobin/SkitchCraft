@@ -505,3 +505,21 @@ html.overhang[data-theme="dark"] .app { outline-color: rgba(255,255,255,.14); }
 
 /* a PDF page drawn as vectors over its picture (sharp at any zoom) */
 .pdf-underlay { position: absolute; pointer-events: none; }
+/* a PDF page's text (pdf.js text layer, rules from pdfjs-dist/web/pdf_viewer.css): transparent runs exactly over the
+   glyphs, laid out once per page in the picture's pixels and moved with the view by a transform (see PdfTextLayer) */
+.pdf-text-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: clip; line-height: 1; pointer-events: none;
+  -webkit-text-size-adjust: none; text-size-adjust: none; forced-color-adjust: none; caret-color: transparent;
+  --min-font-size: 1; --scale-round-x: 1px; --scale-round-y: 1px; --total-scale-factor: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+.pdf-text-layer :is(span, br) { color: transparent; position: absolute; white-space: pre; transform-origin: 0 0; cursor: text; }
+.pdf-text-layer > :not(.markedContent), .pdf-text-layer .markedContent span:not(.markedContent) {
+  z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.pdf-text-layer .markedContent { display: contents; }
+.pdf-text-layer span[role="img"] { user-select: none; -webkit-user-select: none; cursor: default; }
+.pdf-text-layer.active span { pointer-events: auto; -webkit-user-select: text; user-select: text; }
+.pdf-text-layer ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.pdf-text-layer br::selection { background: transparent; }
+.pdf-text-end { position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; -webkit-user-select: none; }
+.pdf-text-layer.active .pdf-text-end { pointer-events: auto; }
+.pdf-text-layer[data-selecting] .pdf-text-end { top: 0; }
