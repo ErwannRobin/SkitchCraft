@@ -479,5 +479,17 @@ const strings: Record<string, string> = {
   "View and image": "มุมมองและรูปภาพ",
   "Auto": "อัตโนมัติ",
   "Shortcuts": "ทางลัด",
+  "Open link": "เปิดลิงก์",
+  "Copy link address": "คัดลอกที่อยู่ลิงก์",
+  "This link cannot be opened": "ไม่สามารถเปิดลิงก์นี้ได้",
+  "Page {n}": "หน้า {n}",
+  "Edit link…": "แก้ไขลิงก์…",
+  "Remove link": "ลบลิงก์",
+  "Add link…": "เพิ่มลิงก์…",
+  "Address or page number": "ที่อยู่หรือเลขหน้า",
+  "Enter a web address, a mail address or a page number": "ป้อนที่อยู่เว็บ ที่อยู่อีเมล หรือเลขหน้า",
+  "Link added": "เพิ่มลิงก์แล้ว",
+  "Link changed": "เปลี่ยนลิงก์แล้ว",
+  "Link removed": "ลบลิงก์แล้ว",
 };
 export default strings;

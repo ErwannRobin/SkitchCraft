@@ -15,8 +15,10 @@ use std::path::Path;
 
 use image::RgbaImage;
 
+mod links;
 mod text;
 use lopdf::{Document, Object, ObjectId, Stream, dictionary};
+pub use links::{LinkOut, LinkTarget};
 pub use text::{EditReport, LineEdit};
 
 #[derive(Debug, thiserror::Error)]
@@ -52,6 +54,10 @@ pub enum PageChange {
 pub struct PageEdit {
     pub index: usize,
     pub change: PageChange,
+    /// The links the page must have once saved (boxes in the picture the page change was made on). `None`: the
+    /// page's links stay as the change leaves them (kept on an overlay page, gone from a replaced one); `Some`: the
+    /// page has exactly these links, whatever it had before.
+    pub links: Option<Vec<LinkOut>>,
 }
 
 /// Number of pages.
@@ -287,6 +293,36 @@ pub fn write_edited(src: &Path, edits: &[PageEdit], out: &Path) -> Result<EditRe
                     );
                     dict.set("CropBox", vec![real(x0), real(y0), real(x1), real(y1)]);
                 }
+                if let Some(list) = &e.links {
+                    let frame = text::Frame {
+                        m,
+                        pw: f64::from(overlay.width()),
+                        ph: f64::from(overlay.height()),
+                    };
+                    let mapped: Vec<_> = list
+                        .iter()
+                        .map(|l| {
+                            let [x, y, w, h] = l.rect;
+                            let pts = [
+                                frame.to_page(x, y),
+                                frame.to_page(x + w, y),
+                                frame.to_page(x, y + h),
+                                frame.to_page(x + w, y + h),
+                            ];
+                            let lo = |f: fn(&(f64, f64)) -> f64| {
+                                pts.iter().map(f).fold(f64::INFINITY, f64::min)
+                            };
+                            let hi = |f: fn(&(f64, f64)) -> f64| {
+                                pts.iter().map(f).fold(f64::NEG_INFINITY, f64::max)
+                            };
+                            links::PageLink {
+                                rect: [lo(|p| p.0), lo(|p| p.1), hi(|p| p.0), hi(|p| p.1)],
+                                target: &l.target,
+                            }
+                        })
+                        .collect();
+                    links::rewrite(&mut doc, page, &pages, &mapped, true);
+                }
             }
             PageChange::Replace {
                 jpeg,
@@ -331,6 +367,24 @@ pub fn write_edited(src: &Path, edits: &[PageEdit], out: &Path) -> Result<EditRe
                     b"Group",
                 ] {
                     dict.remove(k);
+                }
+                if let Some(list) = &e.links {
+                    // the picture is the page now: its pixels keep the page's scale, y runs up from the bottom
+                    let (wf, hf) = (f64::from(*width), f64::from(*height));
+                    let mapped: Vec<_> = list
+                        .iter()
+                        .filter_map(|l| {
+                            let [x, y, w, h] = l.rect;
+                            let (x0, x1) = (x.max(0.0), (x + w).min(wf));
+                            let (y0, y1) = (y.max(0.0), (y + h).min(hf));
+                            // a link outside the picture is dropped, one partly outside is clipped
+                            (x1 > x0 && y1 > y0).then_some(links::PageLink {
+                                rect: [x0 * k, (hf - y1) * k, x1 * k, (hf - y0) * k],
+                                target: &l.target,
+                            })
+                        })
+                        .collect();
+                    links::rewrite(&mut doc, page, &pages, &mapped, false);
                 }
             }
         }

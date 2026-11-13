@@ -42,6 +42,8 @@ export interface CommandHost {
   undo(): void; redo(): void; clearAnnotations(): void;
   /** Edits the line of PDF text the selection starts in; `pdfTextEditable` is true when a PDF page has such a selection. */
   editPdfText(): void; pdfTextEditable: boolean;
+  /** Makes a link of the selected PDF text (asks where it goes); enabled like `editPdfText`. */
+  addPdfLink(): void;
   /** A page of a PDF is shown (find and page commands work on it). */
   inPdf: boolean;
   /** Opens the find bar (focusing it); `findCount` is how many matches are found now. */
@@ -150,6 +152,7 @@ export function buildCommands(h: CommandHost): Command[] {
     c('app.settings', 'Settings…', 'Window', h.openSettings, { shortcut: '⌘,', keywords: ['preferences', 'options', 'shortcuts', 'export defaults'] }),
     c('edit.undo', 'Undo', 'Edit', h.undo, { shortcut: '⌘Z', disabled: lock ?? (h.canUndo ? null : 'Nothing to undo') }),
     c('edit.redo', 'Redo', 'Edit', h.redo, { shortcut: '⇧⌘Z', disabled: lock ?? (h.canRedo ? null : 'Nothing to redo') }),
+    c('edit.pdfLink', 'Add link…', 'Edit', h.addPdfLink, { keywords: ['pdf', 'hyperlink', 'url', 'address', 'page'], disabled: lock ?? (h.pdfTextEditable ? null : 'Select some text of a PDF page first') }),
     c('edit.pdfText', 'Edit text', 'Edit', h.editPdfText, { keywords: ['pdf', 'line', 'change text', 'modify'], disabled: lock ?? (h.pdfTextEditable ? null : 'Select some text of a PDF page first') }),
     c('edit.find', 'Find…', 'Edit', h.showFind, { shortcut: '⌘F', keywords: ['search', 'pdf', 'text', 'look for'], disabled: needPdf }),
     c('edit.findNext', 'Find Next', 'Edit', () => h.findStep(1), { shortcut: '⌘G', keywords: ['search', 'pdf', 'next match'], disabled: needPdf ?? (h.findCount ? null : 'Find some text first') }),

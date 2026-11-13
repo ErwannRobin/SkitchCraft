@@ -479,5 +479,17 @@ const strings: Record<string, string> = {
   "View and image": "Görünüm ve görsel",
   "Auto": "Otomatik",
   "Shortcuts": "Kısayollar",
+  "Open link": "Bağlantıyı aç",
+  "Copy link address": "Bağlantı adresini kopyala",
+  "This link cannot be opened": "Bu bağlantı açılamıyor",
+  "Page {n}": "Sayfa {n}",
+  "Edit link…": "Bağlantıyı düzenle…",
+  "Remove link": "Bağlantıyı kaldır",
+  "Add link…": "Bağlantı ekle…",
+  "Address or page number": "Adres veya sayfa numarası",
+  "Enter a web address, a mail address or a page number": "Bir web adresi, e-posta adresi veya sayfa numarası girin",
+  "Link added": "Bağlantı eklendi",
+  "Link changed": "Bağlantı değiştirildi",
+  "Link removed": "Bağlantı kaldırıldı",
 };
 export default strings;

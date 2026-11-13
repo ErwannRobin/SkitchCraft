@@ -479,5 +479,17 @@ const strings: Record<string, string> = {
   "View and image": "العرض والصورة",
   "Auto": "تلقائي",
   "Shortcuts": "الاختصارات",
+  "Open link": "فتح الرابط",
+  "Copy link address": "نسخ عنوان الرابط",
+  "This link cannot be opened": "لا يمكن فتح هذا الرابط",
+  "Page {n}": "الصفحة {n}",
+  "Edit link…": "تحرير الرابط…",
+  "Remove link": "إزالة الرابط",
+  "Add link…": "إضافة رابط…",
+  "Address or page number": "عنوان أو رقم صفحة",
+  "Enter a web address, a mail address or a page number": "أدخل عنوان ويب أو عنوان بريد إلكتروني أو رقم صفحة",
+  "Link added": "تمت إضافة الرابط",
+  "Link changed": "تم تغيير الرابط",
+  "Link removed": "تمت إزالة الرابط",
 };
 export default strings;

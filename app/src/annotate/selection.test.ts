@@ -104,4 +104,8 @@ describe('marquee', () => {
     expect(marqueeIds(l, { x: 297, y: 0, width: 2, height: 5 }, measureText)).toEqual(['c']);
     expect(marqueeIds(l, { x: 500, y: 0, width: 5, height: 5 }, measureText)).toEqual([]);
   });
+  it('skips link notes, which are not annotations for the user', () => {
+    const l: Annotation[] = [rect('a', 0), { kind: 'highlight', id: 'n', bounds: { x: 0, y: 0, width: 40, height: 20 }, color: { r: 0, g: 0, b: 0, a: 0 }, link: { url: 'https://a.b/' } }];
+    expect(marqueeIds(l, { x: 5, y: 5, width: 5, height: 5 }, measureText)).toEqual(['a']);
+  });
 });

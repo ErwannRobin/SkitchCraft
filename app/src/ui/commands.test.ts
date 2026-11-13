@@ -4,7 +4,7 @@ import { pushRecent } from './storage';
 
 const noop = () => {};
 const host = (over: Partial<CommandHost> = {}): CommandHost => ({
-  hasDoc: true, hasSelection: false, hasAnnotations: false, hasFolder: false, canUndo: false, canRedo: false, wheelMode: 'auto', recentFiles: [], editPdfText: noop, pdfTextEditable: false, inPdf: false, showFind: noop, findCount: 0, findStep: noop, stepPage: noop, goToPage: noop,
+  hasDoc: true, hasSelection: false, hasAnnotations: false, hasFolder: false, canUndo: false, canRedo: false, wheelMode: 'auto', recentFiles: [], editPdfText: noop, addPdfLink: noop, pdfTextEditable: false, inPdf: false, showFind: noop, findCount: 0, findStep: noop, stepPage: noop, goToPage: noop,
   setTool: noop, openImage: noop, openFolder: noop, copy: noop, closeImage: noop, openPath: noop,
   undo: noop, redo: noop, clearAnnotations: noop, selectAll: noop, duplicate: noop, deleteSelected: noop, arrange: noop, rotateSelected: noop, resetRotation: noop,
   fit: noop, actual: noop, zoomIn: noop, zoomOut: noop, imageCommands: [{ id: 'crop', label: 'Crop', keywords: ['trim'], reason: null }], runImage: noop,

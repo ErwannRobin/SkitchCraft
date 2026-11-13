@@ -81,6 +81,7 @@ fn save(src: &Path, name: &str, lines: Vec<LineEdit>) -> (Document, EditReport, 
                 crop: None,
                 text: lines,
             },
+            links: None,
         }],
         &out,
     )
@@ -486,6 +487,7 @@ fn real_pdfs_with_subset_fonts_keep_the_rest_and_swap_the_line() {
                             tracking: 0.0,
                         }],
                     },
+                    links: None,
                 }],
                 &out,
             )

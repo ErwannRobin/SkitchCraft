@@ -479,5 +479,17 @@ const strings: Record<string, string> = {
   "View and image": "Ansicht und Bild",
   "Auto": "Automatisch",
   "Shortcuts": "Kurzbefehle",
+  "Open link": "Link öffnen",
+  "Copy link address": "Link-Adresse kopieren",
+  "This link cannot be opened": "Dieser Link kann nicht geöffnet werden",
+  "Page {n}": "Seite {n}",
+  "Edit link…": "Link bearbeiten…",
+  "Remove link": "Link entfernen",
+  "Add link…": "Link hinzufügen…",
+  "Address or page number": "Adresse oder Seitenzahl",
+  "Enter a web address, a mail address or a page number": "Gib eine Webadresse, eine E-Mail-Adresse oder eine Seitenzahl ein",
+  "Link added": "Link hinzugefügt",
+  "Link changed": "Link geändert",
+  "Link removed": "Link entfernt",
 };
 export default strings;

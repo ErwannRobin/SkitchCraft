@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { joinRunTexts, lineMembers, type RunBox, wordRange, trackingOf } from './pdfLine';
+import { joinRunTexts, lineMembers, linePieces, pieceAt, type RunBox, wordRange, trackingOf } from './pdfLine';
 
 const run = (x: number, w: number, baseline: number, size = 20): RunBox => ({ x, y: baseline - 0.8 * size, w, h: size, baseline, size });
 
@@ -71,5 +71,53 @@ describe('trackingOf', () => {
   it('is bounded: a run measured in another font is not spaced apart', () => {
     expect(trackingOf(200, 100, 20, 10)).toBe(0.12);
     expect(trackingOf(20, 100, 20, 10)).toBe(-0.12);
+  });
+});
+
+describe('linePieces', () => {
+  it('is the whole line when no link is on it', () => {
+    expect(linePieces(20, [])).toEqual([[0, 20]]);
+  });
+  it('cuts a line before and after a link in its middle', () => {
+    expect(linePieces(20, [5, 9])).toEqual([[0, 5], [5, 9], [9, 20]]);
+  });
+  it('makes two pieces for a link at the start or at the end', () => {
+    expect(linePieces(20, [0, 7])).toEqual([[0, 7], [7, 20]]);
+    expect(linePieces(20, [12, 20])).toEqual([[0, 12], [12, 20]]);
+  });
+  it('clamps edges outside the line and leaves empty pieces out', () => {
+    expect(linePieces(20, [-4, 6, 99])).toEqual([[0, 6], [6, 20]]);
+    expect(linePieces(20, [-5, 40])).toEqual([[0, 20]]);
+    expect(linePieces(0, [3])).toEqual([]);
+  });
+  it('takes edges in any order, repeated', () => {
+    expect(linePieces(20, [9, 5, 9, 5, 5])).toEqual([[0, 5], [5, 9], [9, 20]]);
+  });
+  it('is one piece when a link covers the whole line', () => {
+    expect(linePieces(20, [0, 20])).toEqual([[0, 20]]);
+    expect(linePieces(20, [-3, 25])).toEqual([[0, 20]]);
+  });
+  it('cuts around two links', () => {
+    expect(linePieces(30, [4, 10, 15, 22])).toEqual([[0, 4], [4, 10], [10, 15], [15, 22], [22, 30]]);
+    expect(linePieces(30, [4, 10, 10, 22])).toEqual([[0, 4], [4, 10], [10, 22], [22, 30]]);
+  });
+});
+
+describe('pieceAt', () => {
+  const pieces: [number, number][] = [[0, 5], [5, 9], [9, 20]];
+  it('is the piece the caret is inside', () => {
+    expect(pieceAt(pieces, 2)).toEqual([0, 5]);
+    expect(pieceAt(pieces, 7)).toEqual([5, 9]);
+    expect(pieceAt(pieces, 15)).toEqual([9, 20]);
+  });
+  it('gives a caret on a cut to the piece that starts there', () => {
+    expect(pieceAt(pieces, 0)).toEqual([0, 5]);
+    expect(pieceAt(pieces, 5)).toEqual([5, 9]);
+    expect(pieceAt(pieces, 9)).toEqual([9, 20]);
+  });
+  it('gives the very end of the line to the last piece', () => {
+    expect(pieceAt(pieces, 20)).toEqual([9, 20]);
+    expect(pieceAt(pieces, 99)).toEqual([9, 20]);
+    expect(pieceAt([[0, 20]], 20)).toEqual([0, 20]);
   });
 });

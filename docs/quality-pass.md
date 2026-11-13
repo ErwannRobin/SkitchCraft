@@ -128,6 +128,33 @@ below. Nothing else needs to be remembered.
   0.2 % of the page's, 15 % lighter before). Limits: one style for the line (a link or a bold word inside it takes the
   line's), and nothing reflows.
 
+- [x] **T10 — PDF: links.**
+  The link annotations of a page (pdf.js `getAnnotations`, `lib/pdf.ts` `loadPdfLinks`) work with the pointer tool:
+  hovering one shows its box, a pointer cursor and where it goes (the address, or "Page n"); a click opens a web or
+  mail address in the default application, or goes to the page of an internal link (table of contents); the context
+  menu has **Open link** and **Copy link address**. `viewer/PdfLinkLayer.tsx` never takes the pointer: it listens on
+  the canvas, so text selection, the annotations (which win over a link under them) and the double-click that edits a
+  line keep working; a click waits 250 ms so that a double-click cancels it. A PDF is not trusted: only `http`,
+  `https` and `mailto` are opened (`safeLinkUrl`, and `open_url` on the Rust side, which took `https` only), the
+  address is shown before the click, other schemes get a `pdf` notification. Links stay in a saved PDF, except on
+  pages saved as pictures (as before). Not done: adding, editing or removing a link; addresses that are only text.
+
+- [x] **T11 — PDF links: edit, remove, make, and keep while editing text.**
+  A change to a page's links is a *link note*: an invisible `highlight` annotation carrying `link` (`LinkNote` in
+  `types.ts`), so it is undone, redone and kept with the page like any annotation, the way an edited line is a `text`
+  annotation carrying `line`. The annotator never treats it as an annotation (not drawn, hit, selected, cleared:
+  `isLinkNote`). `effectiveLinks(own, list)` = the PDF's own links without those a note replaces or removes, plus the
+  notes. Ways in, pointer tool: context menu on a link ▸ **Edit link…** / **Remove link**; selected text ▸ **Add
+  link…** (selection bar, context menu, palette): one box a line of the selection. The target is typed in
+  `viewer/LinkEditor.tsx`: a web address (`example.com` gets `https://`), a mail address, or a page number.
+  Saving: `PdfPageSpec.links` (the page's links must be exactly these) is sent for a page with a link note or saved
+  as a picture; `sc-pdf` (`links.rs`, `PageEdit.links`) removes the page's Link annotations and writes these, the
+  other annotations stay; a page saved as a picture keeps its links now, except those under an obscured area
+  (`linksToSave`). Editing text: a line with links on it is edited piece by piece (before a link, the link's text,
+  after it: `linePieces` in `viewer/pdfLine.ts`), so each piece keeps its colour and the link stays over its text.
+  Limits: a link's box does not follow its text when that text is made longer or shorter; a link of the PDF the app
+  cannot follow (an action that is neither an address nor a page) is dropped from a page whose links are rewritten.
+
 - [x] **T5 — PDF: find, pages, zoom.**
   ⌘F opens a small find bar (top right of the canvas): matches across all pages using the text from T3, highlight
   all / current, Enter and ⇧Enter step, count "3 of 12", Esc closes; stepping changes page when needed. Filmstrip shows

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import type { PdfDoc } from '../lib/pdf';
+import { mergeLineBoxes } from './pdfLinks';
 import { joinRuns, textLayerTransform, type TextRun } from './pdfText';
 import { pdfLineAt, pdfLineAtPoint, selectionStart, trackPdfSelection, type LineRefusal, type PdfLineHit } from './pdfLine';
 import { pdfItemDivs } from './pdfRuns';
@@ -33,6 +34,48 @@ export function selectedPdfText(): string {
     runs.push({ text, x: r.left, y: r.top, w: r.width, h: r.height });
   });
   return joinRuns(runs);
+}
+
+let lastRange: Range | null = null, trackingRange = false;
+/** Starts remembering the PDF text selection (once), so a command that takes the focus (the palette) still finds it. */
+function trackPdfRange(): void {
+  if (trackingRange || typeof document === 'undefined') return;
+  trackingRange = true;
+  document.addEventListener('selectionchange', () => {
+    const sel = window.getSelection();
+    if (!sel) return;
+    if (!sel.isCollapsed && sel.rangeCount && layerOf(sel.getRangeAt(0).commonAncestorContainer)) lastRange = sel.getRangeAt(0).cloneRange();
+    // the selection went elsewhere: forget it, unless it only moved into a field being typed in
+    else if (!(document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName))) lastRange = null;
+  });
+}
+
+/** One box per line of the selected PDF text (the selection the user made, still remembered while a field has the focus), in the text layer's own pixels (the page picture's); empty when there is none. */
+export function selectedPdfBoxes(): { x: number; y: number; w: number; h: number }[] {
+  const sel = window.getSelection();
+  const live = sel && !sel.isCollapsed && sel.rangeCount ? sel.getRangeAt(0) : null;
+  const range = live && layerOf(live.commonAncestorContainer) ? live : lastRange && lastRange.commonAncestorContainer.isConnected ? lastRange : null;
+  const layer = range && layerOf(range.commonAncestorContainer);
+  const L = layer?.getBoundingClientRect();
+  if (!range || !layer || !L || L.width < 1 || L.height < 1) return [];
+  const kx = layer.offsetWidth / L.width, ky = layer.offsetHeight / L.height, rects: { x: number; y: number; w: number; h: number }[] = [];
+  layer.querySelectorAll<HTMLElement>('span[role="presentation"]').forEach((span) => {
+    const node = span.firstChild;
+    if (!node || node.nodeType !== 3 || !node.textContent?.trim() || !range.intersectsNode(span)) return;
+    const len = node.textContent.length;
+    let a = 0, b = len;
+    if (range.startContainer === node) a = range.startOffset;
+    else if (range.startContainer === span) a = range.startOffset > 0 ? b : 0;
+    if (range.endContainer === node) b = range.endOffset;
+    else if (range.endContainer === span) b = range.endOffset > 0 ? len : 0;
+    if (b <= a) return;
+    // only the selected part of the run: a selection may start or end inside it
+    const part = document.createRange();
+    part.setStart(node, a); part.setEnd(node, b);
+    const r = part.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) rects.push({ x: (r.left - L.left) * kx, y: (r.top - L.top) * ky, w: r.width * kx, h: r.height * ky });
+  });
+  return mergeLineBoxes(rects);
 }
 
 /** Where the selection ends on screen (the box of its last piece of text), null when it is not in `layer`. */
@@ -123,6 +166,8 @@ interface Props {
   inert?: boolean;
   /** A click on a line with the Text tool: the line (and where the caret goes), or why it cannot be edited. */
   onEditLine?(line: Promise<PdfLineHit | LineRefusal | null>): void;
+  /** The user asks to make a link of the selected text: its boxes, one per line, in the page picture's pixels. */
+  onAddLink?(boxes: { x: number; y: number; w: number; h: number }[]): void;
   /** A text annotation of the user sits at this point: with the Text tool it wins over the PDF line under it. */
   annotationAt?(clientX: number, clientY: number): boolean;
   /** Found text on this page, drawn as highlights. */
@@ -137,20 +182,21 @@ interface Props {
  * edits the line (see `onTextDoubleClick` of the canvas). Laid out once per page at the picture's
  * scale; zooming and panning only change its CSS transform.
  */
-export function PdfTextLayer({ doc, index, pageScale, view, vp, active: activeProp, editing: editingProp, inert, onEditLine, annotationAt, find, onReveal }: Props) {
+export function PdfTextLayer({ doc, index, pageScale, view, vp, active: activeProp, editing: editingProp, inert, onEditLine, onAddLink, annotationAt, find, onReveal }: Props) {
   const active = activeProp && !inert, editing = !!editingProp && !inert;
   const box = useRef<HTMLDivElement>(null);
   /** Where the selection's own buttons go (the layer's parent's pixels), while text is selected and no drag is going on. */
   const [pill, setPill] = useState<{ x: number; y: number } | null>(null);
   const [copied, setCopied] = useState(false);
+  const canLink = !!onAddLink;
   const placePill = useCallback(() => {
     const el = box.current, host = el?.parentElement?.getBoundingClientRect();
     const end = el && active && !el.dataset.selecting ? selectionEndRect(el) : null;
     if (!end || !host) { setPill(null); setCopied(false); return; }
-    const x = Math.min(Math.max(8, end.right - host.left + 6), Math.max(8, host.width - 190));
+    const x = Math.min(Math.max(8, end.right - host.left + 6), Math.max(8, host.width - (canLink ? 300 : 190)));
     const y = Math.min(Math.max(8, end.bottom - host.top + 6), Math.max(8, host.height - 36));
     setPill((p) => (p && Math.abs(p.x - x) < 0.5 && Math.abs(p.y - y) < 0.5 ? p : { x, y }));
-  }, [active]);
+  }, [active, canLink]);
   useEffect(() => {
     const onSel = () => { setCopied(false); placePill(); };
     document.addEventListener('selectionchange', onSel);
@@ -174,7 +220,7 @@ export function PdfTextLayer({ doc, index, pageScale, view, vp, active: activePr
     });
     return () => { live = false; job?.cancel(); el.replaceChildren(); setLaid(null); };
   }, [doc, index, pageScale]);
-  useEffect(() => { trackPdfSelection(); }, []);
+  useEffect(() => { trackPdfSelection(); trackPdfRange(); }, []);
   // highlights of found text, measured on the laid out runs; the current match is reported once per step
   const ms = find?.matches, cur = find?.current ?? -1, token = find?.token ?? 0;
   useEffect(() => {
@@ -233,6 +279,7 @@ export function PdfTextLayer({ doc, index, pageScale, view, vp, active: activePr
       <div className="pdf-sel-bar" style={{ left: pill.x, top: pill.y }} onPointerDown={(e) => { e.stopPropagation(); e.preventDefault(); }} onMouseDown={(e) => e.preventDefault()}
         onDoubleClick={(e) => e.stopPropagation()}>
         <button type="button" className="text-copy primary" onClick={() => { const s = selectionStart(); if (s) onEditLine(pdfLineAt(s.span, s.offset)); }}>{t('Edit text')}<kbd>↩</kbd></button>
+        {onAddLink && <button type="button" className="text-copy" onClick={() => { const b = selectedPdfBoxes(); if (b.length) onAddLink(b); }}>{t('Add link…')}</button>}
         <button type="button" className="text-copy" onClick={() => setCopied(copyPdfText())}>{copied ? t('Copied') : t('Copy text')}{!copied && <kbd>⌘C</kbd>}</button>
       </div>
     )}

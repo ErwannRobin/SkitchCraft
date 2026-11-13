@@ -36,6 +36,18 @@ export type Color = { r: number; g: number; b: number; a: number };
 export type Stroke = { color: Color; width: number };
 export type StampSymbol = 'check' | 'cross' | 'heart' | 'star' | 'question' | 'exclamation' | 'info' | 'flag' | 'lock' | 'pause';
 
+/** A change to the links of a PDF page, carried by an invisible `highlight` annotation (so it is undone, redone and kept like any annotation): a link the user made (`bounds` is its box), or what became of one of the PDF's own links. */
+export interface LinkNote {
+  /** A web or mail address (http, https, mailto). */
+  url?: string;
+  /** A page of the same PDF, 0-based. */
+  page?: number;
+  /** The id of the PDF's own link this stands for: that link is changed to this one, or removed. */
+  replaces?: string;
+  /** The PDF's own link `replaces` is removed. */
+  removed?: boolean;
+}
+
 /**
  * Annotation model v3 (contract: docs/phase0/prototype-architecture.md, "sc-annotate").
  * - `rotation`: degrees, clockwise on screen, around the kind's pivot (absent = 0).
@@ -52,7 +64,9 @@ export type Annotation =
   | { kind: 'marker'; id: string; position: Point; number: number; color: Color; radius: number; rotation?: number; outline?: Color }
   | { kind: 'stamp'; id: string; position: Point; symbol: StampSymbol; color: Color; radius: number; label: string | null; rotation?: number; outline?: Color }
   | { kind: 'emoji'; id: string; center: Point; size: number; glyph: string; rotation?: number; outline?: Color }
-  | { kind: 'highlight'; id: string; bounds: Rect; color: Color; rotation?: number }
+  | { kind: 'highlight'; id: string; bounds: Rect; color: Color; rotation?: number;
+      /** Makes it a link note, not something the user sees (see `LinkNote`). */
+      link?: LinkNote }
   | { kind: 'redaction'; id: string; bounds: Rect; method: 'solid' | 'pixelate' | 'erase'; /** pixelate / erase; default rect */ shape?: 'rect' | 'ellipse' }
   | { kind: 'pen'; id: string; points: Point[]; stroke: Stroke; highlighter: boolean; outline?: Color };
 export type AnnotationKind = Annotation['kind'];
@@ -209,7 +223,9 @@ export interface PdfLine {
  * annotations and crop. */
 export interface PdfPageSpec { index: number; path: string; docId: number | null; annotations: Annotation[]; crop: Rect | null;
   /** Lines of the page's own text that were edited (not part of `annotations`): the file's text is changed in place. */
-  edits?: PdfLineEdit[] }
+  edits?: PdfLineEdit[];
+  /** The links of the page as they must be in the saved file; absent: the page's links are left alone. */
+  links?: { box: Rect; url?: string; page?: number }[] }
 /** What a PDF save could not do exactly for edited text (it went through; each is a count, 0 = nothing to say). */
 export interface PdfSaveNotes { standardFont: number; covered: number; flattenedPages: number; lostChars: number }
 /** One edited line of a PDF page, as the writer needs it (picture pixels of the page, `text` is what the line says now). */

@@ -1,4 +1,5 @@
 import type { Annotation, Color, Point, Rect, StampSymbol } from '../lib/types';
+import { isLinkNote } from '../viewer/pdfLinks';
 import { lineWidth } from './lineFont';
 
 export const FONT_STACK = '"Arial Rounded MT Bold", "Helvetica Neue", "Segoe UI", Arial, "DejaVu Sans", sans-serif';
@@ -379,6 +380,7 @@ function hitUnrotated(a: Annotation, p: Point, tol: number, measure: Measure): b
 
 /** Hit test with tolerance `tol` in document px (screen tolerance / scale). Honours rotation. */
 export function hitTest(a: Annotation, p: Point, tol: number, measure: Measure = approxMeasure): boolean {
+  if (isLinkNote(a)) return false; // a link note is not something the user sees or picks
   const rot = rotationOf(a), pv = pivotOf(a);
   return hitUnrotated(a, rot && pv ? rotatePoint(p, pv, -rot) : p, tol, measure);
 }
