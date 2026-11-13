@@ -1755,7 +1755,9 @@ export default function App({ backend }: { backend: Backend }) {
   }, []);
   // ---- editing a line of a PDF page's own text in place (Text tool click, Enter on a selection, context menu, palette)
   const startLineEdit = useCallback((found: Promise<PdfLineHit | LineRefusal | null>) => {
+    const from = docRef.current?.path;
     void found.then((r) => {
+      if (docRef.current?.path !== from) return; // the page changed while the line was being measured
       if (r === 'turned') push('pdf', t('This text is turned or not left to right: it can be copied, but not edited.'));
       else if (r && r !== 'unknown') { window.getSelection()?.removeAllRanges(); annot.current.editPdfLine(r); }
     }, () => {});

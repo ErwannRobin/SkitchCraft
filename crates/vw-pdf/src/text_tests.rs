@@ -329,3 +329,164 @@ fn the_picture_maps_onto_the_page_and_back_for_every_quarter_turn() {
         }
     }
 }
+
+/// Real PDFs with embedded subset fonts (made by other software), from this machine. Not part of the normal run: they
+/// are not in the repository and may not exist. `VW_REAL_PDFS` (paths separated by `:`) replaces the default list.
+/// Run: `cargo test -p vw-pdf real_pdf -- --ignored --nocapture`.
+fn real_pdfs() -> Vec<std::path::PathBuf> {
+    let list = std::env::var("VW_REAL_PDFS").unwrap_or_else(|_| {
+        [
+            "/System/Library/ProductDocuments/ProductGuides/ENERGY STAR.pdf",
+            "/Applications/iMovie.app/Contents/Resources/Acknowledgements.pdf",
+            "/Applications/GarageBand.app/Contents/Resources/GarageBand License Agreement.pdf",
+        ]
+        .join(":")
+    });
+    list.split(':')
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.exists())
+        .collect()
+}
+
+/// A line of one text run that is unique on its page, with where it sits (picture pixels at 1 px per point).
+fn pick_line(doc: &Document) -> Option<(usize, String, (f64, f64), Frame)> {
+    for (n, (_, page)) in doc.get_pages().into_iter().enumerate() {
+        let (b, quarter) = page_view(doc, page);
+        if quarter != 0 {
+            continue;
+        }
+        let m = picture_matrix(b, quarter);
+        let frame = Frame {
+            m,
+            pw: b[2] - b[0],
+            ph: b[3] - b[1],
+        };
+        let runs = crate::text::page_runs(doc, page, &page_content(doc, page));
+        let texts: Vec<&String> = runs.iter().map(|(_, t)| t).collect();
+        // text that extraction reads back as it is: ASCII words, long enough to be a line, said once on the page
+        let best = runs.iter().find(|(_, t)| {
+            let t = t.trim();
+            t.len() >= 14
+                && t.split(' ').count() >= 3
+                && t.chars().all(|c| c.is_ascii_alphabetic() || c == ' ')
+                && texts.iter().filter(|o| o.trim() == t).count() == 1
+        })?;
+        return Some((
+            n,
+            best.1.clone(),
+            frame.to_picture(best.0.0, best.0.1),
+            frame,
+        ));
+    }
+    None
+}
+
+fn lines_of(doc: &Document, page: u32) -> Vec<String> {
+    let t = doc.extract_text(&[page]).unwrap_or_default();
+    t.lines()
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|l| !l.is_empty())
+        .collect()
+}
+
+#[test]
+#[ignore = "needs real PDFs on this machine (see real_pdfs)"]
+fn real_pdfs_with_subset_fonts_keep_the_rest_and_swap_the_line() {
+    let pdfs = real_pdfs();
+    assert!(!pdfs.is_empty(), "none of the real PDFs exist here");
+    for src in pdfs {
+        let name = src.file_name().unwrap().to_string_lossy().into_owned();
+        let before = Document::load(&src).unwrap();
+        let (n, original, (px, py), frame) =
+            pick_line(&before).unwrap_or_else(|| panic!("{name}: no plain line found to edit"));
+        let page_no = n as u32 + 1;
+        let old_lines = lines_of(&before, page_no);
+        let original = original.trim().to_owned();
+        let words: Vec<&str> = original.split(' ').collect();
+        let variants = [
+            // letters the page's subset font already has
+            (
+                "reordered",
+                words.iter().rev().cloned().collect::<Vec<_>>().join(" "),
+            ),
+            // letters it may not have: the writer may fall back to a standard font, never fail
+            ("new letters", format!("{original} Zqx 123")),
+        ];
+        for (kind, new) in variants {
+            // `VW_REAL_OUT`: a directory to keep the saved files in (to look at them with another reader)
+            let out = match std::env::var("VW_REAL_OUT") {
+                Ok(d) => std::path::Path::new(&d).join(format!("{kind}-{name}")),
+                Err(_) => temp(&format!("real-{kind}-{name}")),
+            };
+            let overlay =
+                RgbaImage::from_pixel(frame.pw as u32, frame.ph as u32, Rgba([0, 0, 0, 0]));
+            let size = 10.0;
+            let report = write_edited(
+                &src,
+                &[PageEdit {
+                    index: n,
+                    change: PageChange::Overlay {
+                        overlay,
+                        crop: None,
+                        text: vec![LineEdit {
+                            text: new.clone(),
+                            original: original.clone(),
+                            bbox: [px, py - size * 0.8, 200.0, size],
+                            baseline: py,
+                            x: px,
+                            size,
+                            color: [0, 0, 0],
+                            paper: [255, 255, 255],
+                            bold: false,
+                            italic: false,
+                        }],
+                    },
+                }],
+                &out,
+            )
+            .unwrap_or_else(|e| panic!("{name} [{kind}]: save failed: {e}"));
+            let after = Document::load(&out).unwrap();
+            let new_lines = lines_of(&after, page_no);
+            println!("{name} [{kind}]: {report:?}");
+            assert_eq!(
+                after.get_pages().len(),
+                before.get_pages().len(),
+                "{name}: page count"
+            );
+            let joined = new_lines.join("\n");
+            // the old line is gone (the new one may contain it, then it is there once, as the new line)
+            assert_eq!(
+                joined.matches(&original).count(),
+                new.matches(&original).count(),
+                "{name} [{kind}]: old line still there"
+            );
+            assert!(
+                joined.contains(new.trim()),
+                "{name} [{kind}]: new line missing:\n{joined}"
+            );
+            assert_eq!(
+                report.removed, 1,
+                "{name} [{kind}]: old text not removed: {report:?}"
+            );
+            for l in old_lines
+                .iter()
+                .filter(|l| !l.contains(&original) && !original.contains(l.as_str()))
+            {
+                assert!(
+                    joined.contains(l.as_str()),
+                    "{name} [{kind}]: line lost: {l}"
+                );
+            }
+            // other pages are untouched
+            for p in 1..=before.get_pages().len() as u32 {
+                if p != page_no {
+                    assert_eq!(
+                        lines_of(&before, p),
+                        lines_of(&after, p),
+                        "{name}: page {p} changed"
+                    );
+                }
+            }
+        }
+    }
+}

@@ -192,6 +192,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         }
         WindowEvent::Destroyed => {
             state.forget(window.label());
+            forget_full_screen(window.app_handle(), window.label());
             crate::files::drop_window(window.app_handle(), window.label());
         }
         _ => {}
@@ -571,6 +572,7 @@ fn observe_full_screen(ns: &objc2_app_kit::NSWindow, app: AppHandle, label: Stri
     use std::ptr::NonNull;
 
     let center = NSNotificationCenter::defaultCenter();
+    remove_observers(&label);
     let make = |entering: bool| {
         let app = app.clone();
         let label = label.clone();
@@ -589,17 +591,51 @@ fn observe_full_screen(ns: &objc2_app_kit::NSWindow, app: AppHandle, label: Stri
     // SAFETY: the blocks only touch the window on the main thread (queue `None` = the posting thread, which is the
     // main one for window notifications) and own everything they capture. The centre keeps the returned observers.
     unsafe {
-        let _ = center.addObserverForName_object_queue_usingBlock(
+        let enter = center.addObserverForName_object_queue_usingBlock(
             Some(NSWindowWillEnterFullScreenNotification),
             Some(ns),
             None,
             &make(true),
         );
-        let _ = center.addObserverForName_object_queue_usingBlock(
+        let exit = center.addObserverForName_object_queue_usingBlock(
             Some(NSWindowDidExitFullScreenNotification),
             Some(ns),
             None,
             &make(false),
         );
+        OBSERVERS.with(|o| o.borrow_mut().insert(label, vec![enter, exit]));
     }
+}
+
+#[cfg(target_os = "macos")]
+type Observer =
+    objc2::rc::Retained<objc2::runtime::ProtocolObject<dyn objc2_foundation::NSObjectProtocol>>;
+
+#[cfg(target_os = "macos")]
+thread_local! {
+    /// The full-screen observers of each window, by label. Main thread only (the centre holds them until removed).
+    static OBSERVERS: std::cell::RefCell<std::collections::HashMap<String, Vec<Observer>>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+#[cfg(target_os = "macos")]
+fn remove_observers(label: &str) {
+    let center = objc2_foundation::NSNotificationCenter::defaultCenter();
+    if let Some(list) = OBSERVERS.with(|o| o.borrow_mut().remove(label)) {
+        for obs in list {
+            // SAFETY: `obs` was returned by `addObserverForName...` on this centre.
+            unsafe { center.removeObserver(obs.as_ref()) };
+        }
+    }
+}
+
+/// Removes the full-screen observers of a window that has closed (they would otherwise stay in the centre).
+fn forget_full_screen(app: &AppHandle, label: &str) {
+    #[cfg(target_os = "macos")]
+    {
+        let label = label.to_owned();
+        let _ = app.run_on_main_thread(move || remove_observers(&label));
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, label);
 }

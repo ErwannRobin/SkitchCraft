@@ -41,7 +41,7 @@ export function NotificationCenter() {
                     <span className="notif-ico"><NotifyTypeIcon type={info.id} /></span>
                     <span className="notif-title">{t(info.label)}</span>
                     <span className="notif-badge">{list.length}</span>
-                    <time dateTime={new Date(list[0].at).toISOString()} title={clock(list[0].at)}>{relativeTime(list[0].at, now)}</time>
+                    {list.length > 1 && <time dateTime={new Date(list[0].at).toISOString()} title={clock(list[0].at)}>{relativeTime(list[0].at, now)}</time>}
                     <span className="notif-chev" aria-hidden="true"><ChevronIcon /></span>
                   </button>
                   {open && (<>

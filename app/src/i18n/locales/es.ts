@@ -236,7 +236,6 @@ const strings: Record<string, string> = {
   "Rotate selection 90° left": "Girar selección 90° a la izquierda",
   "Rotate selection 90° right": "Girar selección 90° a la derecha",
   "Panels": "Paneles",
-  "Toggle fullscreen": "Pantalla completa",
   "Help": "Ayuda",
   "Tools": "Herramientas",
   "Image": "Imagen",

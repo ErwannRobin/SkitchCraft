@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildCommands } from './commands';
 import { shortcutGroups } from './ShortcutsSheet';
+
+const cmds = () => buildCommands({ hasDoc: true, recentFiles: [], imageCommands: [], captureModes: [], inPdf: true, findCount: 1, hasFolder: true } as never);
+const onPlatform = (ua: string) => vi.stubGlobal('navigator', { userAgent: ua });
+afterEach(() => vi.unstubAllGlobals());
 
 const rows = (mac: boolean) => shortcutGroups(mac).flatMap((g) => g.rows);
 
@@ -23,11 +27,18 @@ describe('shortcuts sheet', () => {
     }
   });
   it('agrees with the command palette for every command it names', () => {
-    const palette = buildCommands({ hasDoc: true, recentFiles: [], imageCommands: [], captureModes: [], inPdf: true, findCount: 1, hasFolder: true } as never);
+    onPlatform('Macintosh');
+    const palette = cmds();
     const byTitle = new Map(palette.map((c) => [c.title, c.shortcut]));
     for (const [key, label] of rows(true)) {
       const want = byTitle.get(label);
       if (want && !/ or | \/ /.test(key)) expect(key, label).toBe(want);
     }
+  });
+  it('shows the platform\'s real full screen binding in the palette', () => {
+    onPlatform('Macintosh');
+    expect(cmds().find((c) => c.id === 'window.fullscreen')?.shortcut).toBe('⌃⌘F');
+    onPlatform('X11; Linux x86_64');
+    expect(cmds().find((c) => c.id === 'window.fullscreen')?.shortcut).toBe('⌘↩');
   });
 });

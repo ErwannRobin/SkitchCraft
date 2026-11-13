@@ -2,6 +2,7 @@
 import { PALETTE_TOOLS, TOOL_KEYS, type ArrangeWhere, type ToolId } from '../annotate/toolState';
 import type { ImageCommand } from '../edit/useImageEdits';
 import type { CaptureMode, CaptureShortcuts, RecoverySession } from '../lib/types';
+import { isMacPlatform } from '../lib/shortcuts';
 import { acceleratorToCommandShortcut } from '../platform/accelerator';
 import { setThemePref, themePref } from './theme';
 import { t as tr } from '../i18n';
@@ -181,7 +182,7 @@ export function buildCommands(h: CommandHost): Command[] {
     c('panel.stickers', 'Toggle stickers panel', 'Panels', h.toggleStickers, { shortcut: 'E', keywords: ['emoji'] }),
     c('panel.filmstrip', 'Toggle filmstrip', 'Panels', h.toggleFilmstrip, { keywords: ['folder', 'thumbnails'], disabled: h.hasFolder ? null : 'No folder open' }),
     c('panel.hud', 'Toggle performance HUD', 'Panels', h.toggleHud, { shortcut: '⇧⌘H', keywords: ['stats', 'fps'] }),
-    c('window.fullscreen', 'Enter Full Screen', 'Window', h.toggleFullscreen, { shortcut: '⌃⌘F', keywords: ['full screen', 'fullscreen', 'presentation', '⌘↩'] }),
+    c('window.fullscreen', 'Enter Full Screen', 'Window', h.toggleFullscreen, { shortcut: isMacPlatform() ? '⌃⌘F' : '⌘↩', keywords: ['full screen', 'fullscreen', 'presentation'] }),
     c('help.shortcuts', 'Keyboard shortcuts', 'Help', h.showShortcuts, { shortcut: '⌘/', keywords: ['keys', 'help'] }),
     ...recover,
     ...recent,

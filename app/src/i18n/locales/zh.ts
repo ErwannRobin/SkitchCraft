@@ -236,7 +236,6 @@ const strings: Record<string, string> = {
   "Rotate selection 90° left": "所选向左旋转 90°",
   "Rotate selection 90° right": "所选向右旋转 90°",
   "Panels": "面板",
-  "Toggle fullscreen": "全屏",
   "Help": "帮助",
   "Tools": "工具",
   "Image": "图像",

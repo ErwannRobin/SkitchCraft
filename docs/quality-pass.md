@@ -102,7 +102,7 @@ below. Nothing else needs to be remembered.
   (it says ⌘↩ for full screen; the menu says ⌃⌘F — keep both working, show ⌃⌘F). Skip anything already right; list
   what was skipped in the report.
 
-- [ ] **T7 — Review and PR.**
+- [x] **T7 — Review and PR.**
   Review the branch diff since `220b0f5` for bugs and leftovers (dead code from the old notification typing and
   word-box text path), run the full checks (`make check`, `make test`, `make selftest`), update `README.md` where
   behaviour changed, update PR #25's description (summary, why, details, tests, risks).

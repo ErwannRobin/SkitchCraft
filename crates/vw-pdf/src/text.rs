@@ -661,3 +661,19 @@ pub(crate) fn apply(
         fonts: made.into_values().collect(),
     }
 }
+
+/// The text-showing operators of a page as (start in page space, decoded text): for tests on real PDFs.
+#[cfg(test)]
+pub(crate) fn page_runs(
+    doc: &Document,
+    page: ObjectId,
+    content: &[u8],
+) -> Vec<((f64, f64), String)> {
+    let Some(ops) = Content::decode(content).ok().map(|c| c.operations) else {
+        return Vec::new();
+    };
+    scan(doc, page, &ops, &mut HashMap::new())
+        .into_iter()
+        .map(|r| (r.at, r.text))
+        .collect()
+}
