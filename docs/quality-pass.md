@@ -92,7 +92,7 @@ below. Nothing else needs to be remembered.
   translated like the other items). Password-protected PDFs ask for the password instead of failing; a broken PDF
   gives a clear notification (type `pdf`).
 
-- [ ] **T6 — Polish pass.**
+- [x] **T6 — Polish pass.**
   (a) Context menus: right-click on the canvas, an annotation, a filmstrip item and text uses one consistent menu
   component with the same items as the command palette. (b) Accessibility: every control reachable by keyboard with a
   visible `:focus-visible` ring, `prefers-reduced-motion` honoured by every transition, `prefers-contrast: more`

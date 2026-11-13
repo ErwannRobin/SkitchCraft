@@ -51,7 +51,7 @@ export interface CommandHost {
   fit(): void; actual(): void; zoomIn(): void; zoomOut(): void;
   imageCommands: ImageCmdItem[]; runImage(id: ImageCommand): void;
   toggleStickers(): void; toggleFilmstrip(): void;
-  /** Grid view of the folder (⌘G), inspector panel (⌘I), compare the current image with a picked file. */
+  /** Grid view of the folder (⌘J), inspector panel (⌘I), compare the current image with a picked file. */
   toggleGrid(): void; toggleInspector(): void; compareWith(): void; toggleHud(): void; toggleFullscreen(): void; showShortcuts(): void;
   setWheelMode(m: WheelMode): void;
   // ---- P0 completion (docs/p0-completion.md "Command ids")
@@ -161,7 +161,7 @@ export function buildCommands(h: CommandHost): Command[] {
     c('view.nextPage', 'Next Page', 'View', () => h.stepPage(1), { shortcut: '⌥↓', keywords: ['pdf', 'page down', 'forward'], disabled: needPdf }),
     c('view.prevPage', 'Previous Page', 'View', () => h.stepPage(-1), { shortcut: '⌥↑', keywords: ['pdf', 'page up', 'back'], disabled: needPdf }),
     c('view.goToPage', 'Go to Page…', 'View', h.goToPage, { keywords: ['pdf', 'page number', 'jump'], disabled: needPdf }),
-    c('view.grid', 'Grid view', 'View', h.toggleGrid, { shortcut: '⌘G', keywords: ['thumbnails', 'folder', 'contact sheet', 'browse'], disabled: h.hasFolder ? null : 'No folder open' }),
+    c('view.grid', 'Grid view', 'View', h.toggleGrid, { shortcut: '⌘J', keywords: ['thumbnails', 'folder', 'contact sheet', 'browse'], disabled: h.hasFolder ? null : 'No folder open' }),
     c('view.inspector', 'Inspector (file info and metadata)', 'View', h.toggleInspector, { shortcut: '⌘I', keywords: ['info', 'exif', 'metadata', 'gps', 'camera', 'properties'] }),
     c('view.compare', 'Compare with…', 'View', h.compareWith, { keywords: ['side by side', 'diff', 'before after', 'two images'], disabled: needDoc }),
     ...wheel,

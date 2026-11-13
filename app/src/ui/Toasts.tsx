@@ -91,11 +91,22 @@ export const POLICY_HINT: Record<NotifyPolicy, string> = {
 export function PolicyControl({ type, onChange }: { type: NotifyType; onChange?(p: NotifyPolicy): void }) {
   useNotifications();
   const cur = policyOf(type);
+  const options = policiesFor(type);
+  const choose = (p: NotifyPolicy) => { setPolicy(type, p); onChange?.(p); };
+  // a radio group is one Tab stop; the arrow keys move inside it
+  const onKeyDown = (e: React.KeyboardEvent<HTMLSpanElement>) => {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = options[(options.indexOf(cur) + step + options.length) % options.length];
+    choose(next);
+    requestAnimationFrame(() => e.currentTarget.querySelector<HTMLElement>('[aria-checked="true"]')?.focus());
+  };
   return (
-    <span className="policy-seg" role="radiogroup" aria-label={tr('How to show this type of notification')}>
-      {policiesFor(type).map((p) => (
-        <button key={p} type="button" role="radio" aria-checked={cur === p} title={tr(POLICY_HINT[p])}
-          onClick={() => { setPolicy(type, p); onChange?.(p); }}>{tr(POLICY_LABEL[p])}</button>
+    <span className="policy-seg" role="radiogroup" aria-label={tr('How to show this type of notification')} onKeyDown={onKeyDown}>
+      {options.map((p) => (
+        <button key={p} type="button" role="radio" aria-checked={cur === p} tabIndex={cur === p ? 0 : -1} title={tr(POLICY_HINT[p])}
+          onClick={() => choose(p)}>{tr(POLICY_LABEL[p])}</button>
       ))}
     </span>
   );

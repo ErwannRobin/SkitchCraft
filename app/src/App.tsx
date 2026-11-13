@@ -820,7 +820,7 @@ export default function App({ backend }: { backend: Backend }) {
   /** A PDF page's text layer is on screen and takes the pointer (the pointer tool, no edited picture). */
   const pdfTextRef = useRef(false);
   /** What the keyboard does on a PDF page (set every render, see the find block): find, step the matches, change page. */
-  const pdfKeysRef = useRef({ shown: false, findOpen: false, closeFind: () => {}, findOwnsG: false, find: () => {}, step: (_dir: 1 | -1) => {}, page: (_dir: 1 | -1) => {} });
+  const pdfKeysRef = useRef({ shown: false, findOpen: false, closeFind: () => {}, find: () => {}, step: (_dir: 1 | -1) => {}, page: (_dir: 1 | -1) => {} });
   const editPdfSelectionRef = useRef<(remembered: boolean) => boolean>(() => false);
   const copyNow = useCallback(async () => {
     // selected text (of a PDF page, or recognised in a picture) wins over copying the picture
@@ -1505,10 +1505,10 @@ export default function App({ backend }: { backend: Backend }) {
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
       if (mod && k === 'k') { e.preventDefault(); showPalette(); return; }
-      // PDF find: ⌘F opens the bar (or selects its text), ⌘G / ⇧⌘G step the matches while a find is open
+      // PDF find: ⌘F opens the bar (or selects its text), ⌘G / ⇧⌘G step the matches while a find is open on a PDF page
       if (mod && !e.altKey && !(e.ctrlKey && e.metaKey) && pdfKeysRef.current.shown) {
         if (k === 'f' && !e.shiftKey) { e.preventDefault(); pdfKeysRef.current.find(); return; }
-        if (k === 'g' && pdfKeysRef.current.findOwnsG) { e.preventDefault(); pdfKeysRef.current.step(e.shiftKey ? -1 : 1); return; }
+        if (k === 'g' && pdfKeysRef.current.findOpen) { e.preventDefault(); pdfKeysRef.current.step(e.shiftKey ? -1 : 1); return; }
       }
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || t.closest?.('[role=menu], [role=dialog]')) return;
       if (overlayRef.current) return;
@@ -1516,8 +1516,6 @@ export default function App({ backend }: { backend: Backend }) {
       const hasSel = a.selectedIds.length > 0;
       const sel = keyAllowed('selection', gate);
       /** The grid or a comparison covers the canvas: annotation and zoom keys must not act on the hidden document. */
-      // Esc closes the find bar when focus is on the page and Esc has nothing else to do (no annotation selected or edited)
-      if (e.key === 'Escape' && !mod && pdfKeysRef.current.findOpen && !a.isEditing && a.selectedIds.length === 0) { e.preventDefault(); pdfKeysRef.current.closeFind(); return; }
       // PDF pages: PageDown / PageUp, ⌥↓ / ⌥↑
       if (pdfKeysRef.current.shown && !coveredRef.current && !mod && !e.shiftKey
         && (e.key === 'PageDown' || e.key === 'PageUp' || (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')))) {
@@ -1527,7 +1525,7 @@ export default function App({ backend }: { backend: Backend }) {
         if (e.altKey) return;
         const act = sessionKeyAction(e, mac);
         if (act) { e.preventDefault(); if (keyAllowed(SESSION_KEY_CATEGORY[act], gate) && !(coveredRef.current && (act === 'save' || act === 'saveAs'))) runSessionAction(act); return; }
-        if (!e.shiftKey && k === 'g') { e.preventDefault(); toggleGrid(); return; }
+        if (!e.shiftKey && k === 'j') { e.preventDefault(); toggleGrid(); return; }
         if (!e.shiftKey && k === 'i') { e.preventDefault(); toggleInspector(); return; }
         if (coveredRef.current && !(k === '/' || k === 'enter' || (k === 'h' && e.shiftKey))) { e.preventDefault(); return; }
         if (k === 'c' && !e.shiftKey) { if (keyAllowed('copy', gate)) { e.preventDefault(); copyNow(); } }
@@ -1566,6 +1564,18 @@ export default function App({ backend }: { backend: Backend }) {
     };
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   }, [index, openIndex, undo, redo, copyNow, runSessionAction, showPalette, showShortcuts, toggleFullscreen, toggleStickers, toggleInspector, toggleGrid]);
+  // Esc from the page closes the PDF find bar first, whatever tool is active (capture phase: the annotator would otherwise
+  // also drop the tool or the selection on the same key). Menus, dialogs and the text editor keep their own Esc.
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !pdfKeysRef.current.findOpen) return;
+      if (dialogsRef.current.open || platformRef.current.modalOpen || overlayRef.current || annot.current.isEditing) return;
+      const t = e.target as HTMLElement;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || t.closest?.('[role=menu], [role=dialog]')) return;
+      e.preventDefault(); e.stopImmediatePropagation(); pdfKeysRef.current.closeFind();
+    };
+    window.addEventListener('keydown', onEsc, true); return () => window.removeEventListener('keydown', onEsc, true);
+  }, []);
 
   const overlayRef = useRef(overlay); overlayRef.current = overlay;
 
@@ -1614,9 +1624,7 @@ export default function App({ backend }: { backend: Backend }) {
   useEffect(() => { if (!pdfPage && find.open) find.close(); }, [pdfPage, find.open, find.close]);
   const stepPdfPage = useCallback((dir: 1 | -1) => { const info = docRef.current ? pdfPages.current.get(docRef.current.path) : undefined; if (info) void goToPdfPage(info.index + dir); }, [goToPdfPage]);
   const askPdfPage = useCallback(() => { pageInput.current?.focus(); }, []);
-  /** ⌘G steps the matches (instead of showing the grid) while a find with matches is open on a PDF page. */
-  const findOwnsG = find.open && find.matches.length > 0 && !!pdfPage;
-  pdfKeysRef.current = { shown: !!pdfPage, findOpen: find.open, closeFind: find.close, findOwnsG, find: showFind, step: find.step, page: stepPdfPage };
+  pdfKeysRef.current = { shown: !!pdfPage, findOpen: find.open, closeFind: find.close, find: showFind, step: find.step, page: stepPdfPage };
   const pageFind = useMemo<PageFind | null>(() => {
     if (!find.open || !pdfPage) return null;
     const matches = find.matches.filter((m) => m.page === pdfPage.index);
@@ -1864,7 +1872,7 @@ export default function App({ backend }: { backend: Backend }) {
       ...(pdfSel ? [{ label: 'Copy', shortcut: displayShortcut('⌘C', mac), run: () => { void navigator.clipboard?.writeText(pdfSel).catch(() => {}); } } as const] : []),
       ...(overSpan ? [{ label: 'Edit text', run: () => startLineEdit(pdfLineAtPoint(info.clientX, info.clientY, overSpan)) } as const] : []),
       { label: 'Select all', shortcut: displayShortcut('⌘A', mac), disabled: a.annotations.length || pdfOn ? null : 'No annotations', run: () => { if (!(pdfOn && selectAllPdfText())) a.selectAll(); } },
-      { label: 'Paste', disabled: 'Nothing to paste', run: () => {} },
+      { label: 'New from clipboard', shortcut: displayShortcut('⌘V', mac), run: () => platformRef.current.paste() },
       { separator: true },
       { label: 'Zoom to fit', shortcut: displayShortcut('⌘0', mac), run: () => canvas.current?.fit() },
       { separator: true },
@@ -1909,7 +1917,7 @@ export default function App({ backend }: { backend: Backend }) {
     selectAll: ann.selectAll, duplicate: ann.duplicateSelected, deleteSelected: ann.deleteSelected, arrange: ann.arrange, rotateSelected: ann.rotateSelected, resetRotation: ann.resetRotation,
     fit: () => canvas.current?.fit(), actual: () => canvas.current?.actual(), zoomIn: () => canvas.current?.zoomStep(1), zoomOut: () => canvas.current?.zoomStep(-1),
     imageCommands: imageItems, runImage,
-    toggleStickers, toggleGrid: () => { if (pdfKeysRef.current.findOwnsG) pdfKeysRef.current.step(1); else toggleGrid(); }, toggleInspector, compareWith: () => { void compareWith(); }, toggleFilmstrip: () => setStrip((s) => !s), toggleHud: () => setHud((h) => !h), toggleFullscreen, showShortcuts, setWheelMode,
+    toggleStickers, toggleGrid, toggleInspector, compareWith: () => { void compareWith(); }, toggleFilmstrip: () => setStrip((s) => !s), toggleHud: () => setHud((h) => !h), toggleFullscreen, showShortcuts, setWheelMode,
     captureModes: platform.captureModes, captureShortcuts: platform.captureShortcuts,
     save: () => { const nav = docRef.current; if (mediaRef.current) void saveMediaCopy(); else if (nav && pdfPages.current.has(nav.path)) void savePdf(false); else if (nav && docFiles.current.has(nav.path)) void saveDocument(false); else if (isAnimatedDoc()) void saveAnimated(); else void saveFlow.save(); },
     saveDocument: () => { if (!mediaRef.current) void saveDocument(true); },

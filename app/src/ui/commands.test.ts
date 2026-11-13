@@ -88,7 +88,7 @@ describe('P1 view commands', () => {
     const seen: string[] = [];
     const c = buildCommands(host({ hasFolder: true, toggleGrid: () => seen.push('grid'), toggleInspector: () => seen.push('inspector'), compareWith: () => seen.push('compare') }));
     const get = (id: string) => c.find((x) => x.id === id)!;
-    expect([get('view.grid').shortcut, get('view.inspector').shortcut, get('view.compare').shortcut]).toEqual(['⌘G', '⌘I', undefined]);
+    expect([get('view.grid').shortcut, get('view.inspector').shortcut, get('view.compare').shortcut]).toEqual(['⌘J', '⌘I', undefined]);
     for (const id of ['view.grid', 'view.inspector', 'view.compare']) { expect(get(id).disabled).toBeFalsy(); get(id).run(); }
     expect(seen).toEqual(['grid', 'inspector', 'compare']);
   });

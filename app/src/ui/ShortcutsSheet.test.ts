@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import { buildCommands } from './commands';
+import { shortcutGroups } from './ShortcutsSheet';
+
+const rows = (mac: boolean) => shortcutGroups(mac).flatMap((g) => g.rows);
+
+describe('shortcuts sheet', () => {
+  it('shows the bindings the app really has (full screen is ⌃⌘F, Grid moved to ⌘J, ⌘G is Find Next)', () => {
+    const r = rows(true);
+    expect(r).toContainEqual(['⌃⌘F', 'Enter Full Screen']);
+    expect(r).toContainEqual(['⌘J', 'Grid view']);
+    expect(r).toContainEqual(['⌘G', 'Find Next']);
+    expect(r).toContainEqual(['⇧⌘G', 'Find Previous']);
+    expect(r.some(([k]) => k === '⌘↩')).toBe(false);
+  });
+  it('keeps the ⌘↩ alias for full screen off macOS, where ⌃⌘F does not exist', () => {
+    expect(rows(false)).toContainEqual(['⌘↩', 'Enter Full Screen']);
+  });
+  it('lists no key twice in a group (Esc is the one key that does several things in turn)', () => {
+    for (const g of shortcutGroups(true)) {
+      const keys = g.rows.map(([k]) => k).filter((k) => k !== 'Esc');
+      expect(new Set(keys).size, g.title).toBe(keys.length);
+    }
+  });
+  it('agrees with the command palette for every command it names', () => {
+    const palette = buildCommands({ hasDoc: true, recentFiles: [], imageCommands: [], captureModes: [], inPdf: true, findCount: 1, hasFolder: true } as never);
+    const byTitle = new Map(palette.map((c) => [c.title, c.shortcut]));
+    for (const [key, label] of rows(true)) {
+      const want = byTitle.get(label);
+      if (want && !/ or | \/ /.test(key)) expect(key, label).toBe(want);
+    }
+  });
+});

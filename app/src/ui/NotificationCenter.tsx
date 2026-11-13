@@ -2,6 +2,7 @@
 // order. A section shows its icon, name, count and the time of its newest entry, then its entries, newest first.
 import { useEffect, useState } from 'react';
 import { t } from '../i18n';
+import { ChevronIcon } from './icons';
 import { NotifyTypeIcon } from './NotifyTypeIcon';
 import { PolicyControl } from './Toasts';
 import { clearEntries, clearType, markRead, policyOf, relativeTime, sectionsOf, useNotifications, type NotifyType } from './notifications';
@@ -41,22 +42,22 @@ export function NotificationCenter() {
                     <span className="notif-title">{t(info.label)}</span>
                     <span className="notif-badge">{list.length}</span>
                     <time dateTime={new Date(list[0].at).toISOString()} title={clock(list[0].at)}>{relativeTime(list[0].at, now)}</time>
-                    <span className="notif-chev" aria-hidden="true">{open ? '▾' : '▸'}</span>
+                    <span className="notif-chev" aria-hidden="true"><ChevronIcon /></span>
                   </button>
-                  <div className="notif-group-policy">
-                    <PolicyControl type={info.id} />
-                    <button type="button" className="ctx-chip" onClick={() => clearType(info.id)}>{t('Clear')}</button>
-                  </div>
-                  {open && (
+                  {open && (<>
                     <ol className="notif-items">
                       {list.map((e) => (
                         <li key={e.id}>
-                          <time dateTime={new Date(e.at).toISOString()} title={clock(e.at)}>{relativeTime(e.at, now)}</time>
                           <span>{t(e.text)}{e.detail && <small>{t(e.detail)}</small>}</span>
+                          <time dateTime={new Date(e.at).toISOString()} title={clock(e.at)}>{relativeTime(e.at, now)}</time>
                         </li>
                       ))}
                     </ol>
-                  )}
+                    <div className="notif-group-policy">
+                      <PolicyControl type={info.id} />
+                      <button type="button" className="ctx-chip" onClick={() => clearType(info.id)}>{t('Clear')}</button>
+                    </div>
+                  </>)}
                 </li>
               );
             })}
