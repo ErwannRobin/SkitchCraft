@@ -317,5 +317,7 @@ const strings: Record<string, string> = {
   "file changed": "ファイルが変更されました",
   "Recent files": "最近のファイル",
   "{name} — page {n} of {count}": "{name} — {count} ページ中 {n} ページ",
+  "Copy text": "テキストをコピー",
+  "Copied": "コピーしました",
 };
 export default strings;

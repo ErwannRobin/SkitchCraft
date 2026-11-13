@@ -2,10 +2,31 @@
 //! On other platforms (and older macOS) `available()` is false and `foreground_mask` fails with `Unavailable`.
 
 #[cfg(target_os = "macos")]
-pub use macos::{available, foreground_mask};
+pub use macos::{available, foreground_mask, recognize_text};
 
 #[cfg(not(target_os = "macos"))]
-pub use fallback::{available, foreground_mask};
+pub use fallback::{available, foreground_mask, recognize_text};
+
+/// A word of recognised text: pixels of the image, top-left origin.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct TextWord {
+    pub text: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+/// A line of recognised text with its words.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct TextLine {
+    pub text: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub words: Vec<TextWord>,
+}
 
 #[cfg(not(target_os = "macos"))]
 mod fallback {
@@ -14,6 +35,14 @@ mod fallback {
     /// True when Apple Vision's foreground instance mask can run on this machine.
     pub fn available() -> bool {
         false
+    }
+
+    /// Text recognition needs Apple Vision.
+    pub fn recognize_text(img: &RgbaImage) -> Result<Vec<super::TextLine>, EditError> {
+        let _ = img;
+        Err(EditError::Unavailable(
+            "text recognition needs macOS".into(),
+        ))
     }
 
     /// Foreground probability per pixel (0..=1, row-major, `width * height` values) at full resolution.
@@ -143,6 +172,109 @@ mod macos {
         };
         progress.check()?;
         read_mask(&handler, &observation, img.dimensions())
+    }
+
+    /// Recognises the text of the image (on device, Apple Vision): lines with their words, in reading order.
+    pub fn recognize_text(img: &RgbaImage) -> Result<Vec<super::TextLine>, EditError> {
+        let (w, h) = img.dimensions();
+        if w == 0 || h == 0 {
+            return Ok(Vec::new());
+        }
+        autoreleasepool(|_| recognize(img))
+    }
+
+    fn recognize(img: &RgbaImage) -> Result<Vec<super::TextLine>, EditError> {
+        use objc2_foundation::NSRange;
+        use objc2_vision::{VNRecognizeTextRequest, VNRequestTextRecognitionLevel};
+        let cg = cg_image(img)?;
+        let (iw, ih) = (f64::from(img.width()), f64::from(img.height()));
+        // Vision boxes are normalised with the origin at the bottom left
+        let to_px = |b: objc2_core_foundation::CGRect| -> (f64, f64, f64, f64) {
+            let (x, y, bw, bh) = (b.origin.x, b.origin.y, b.size.width, b.size.height);
+            (x * iw, (1.0 - y - bh) * ih, bw * iw, bh * ih)
+        };
+        let options: Retained<NSDictionary<VNImageOption, AnyObject>> = NSDictionary::new();
+        let mut lines = Vec::new();
+        // SAFETY: standard Vision usage; all objects outlive the calls.
+        unsafe {
+            let handler = VNImageRequestHandler::initWithCGImage_options(
+                VNImageRequestHandler::alloc(),
+                &cg,
+                &options,
+            );
+            let request = VNRecognizeTextRequest::new();
+            request.setRecognitionLevel(VNRequestTextRecognitionLevel::Accurate);
+            request.setUsesLanguageCorrection(true);
+            if os_available!(macos = 13.0) {
+                request.setAutomaticallyDetectsLanguage(true);
+            }
+            let as_request: &VNRequest = &request;
+            handler
+                .performRequests_error(&NSArray::from_slice(&[as_request]))
+                .map_err(|e| failed(&e))?;
+            let Some(results) = request.results() else {
+                return Ok(lines);
+            };
+            for obs in results.iter() {
+                let Some(best) = obs.topCandidates(1).firstObject() else {
+                    continue;
+                };
+                let text = best.string().to_string();
+                if text.trim().is_empty() {
+                    continue;
+                }
+                let (x, y, bw, bh) = to_px(obs.boundingBox());
+                // words: their own boxes, located by UTF-16 range in the line
+                let mut words = Vec::new();
+                let utf16: Vec<u16> = text.encode_utf16().collect();
+                let mut i = 0;
+                while i < utf16.len() {
+                    while i < utf16.len()
+                        && char::from_u32(u32::from(utf16[i])).is_some_and(char::is_whitespace)
+                    {
+                        i += 1;
+                    }
+                    let start = i;
+                    while i < utf16.len()
+                        && !char::from_u32(u32::from(utf16[i])).is_some_and(char::is_whitespace)
+                    {
+                        i += 1;
+                    }
+                    if i > start {
+                        let word = String::from_utf16_lossy(&utf16[start..i]);
+                        let range = NSRange::new(start, i - start);
+                        if let Ok(r) = best.boundingBoxForRange_error(range) {
+                            let (wx, wy, ww, wh) = to_px(r.boundingBox());
+                            words.push(super::TextWord {
+                                text: word,
+                                x: wx,
+                                y: wy,
+                                w: ww,
+                                h: wh,
+                            });
+                        }
+                    }
+                }
+                lines.push(super::TextLine {
+                    text,
+                    x,
+                    y,
+                    w: bw,
+                    h: bh,
+                    words,
+                });
+            }
+        }
+        // reading order: top to bottom, then left to right on a line
+        lines.sort_by(|a, b| {
+            let same_row = (a.y - b.y).abs() < a.h.min(b.h) * 0.5;
+            if same_row {
+                a.x.total_cmp(&b.x)
+            } else {
+                a.y.total_cmp(&b.y)
+            }
+        });
+        Ok(lines)
     }
 
     fn no_subject() -> EditError {

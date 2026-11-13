@@ -1,4 +1,4 @@
-import type { PdfPageSpec, OpenedDocument, AnimationInfo,
+import type { TextLine, PdfPageSpec, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
   ExportOptions, ExportFormatId, CaptureCapabilities, CaptureMode, CapturePermission, CaptureShortcuts, ShortcutState,
@@ -62,6 +62,8 @@ export interface Backend {
   writePdfPage(pdfPath: string, index: number, png: Uint8Array): Promise<string>;
   exportPdf(sourcePath: string, pages: PdfPageSpec[], outPath: string): Promise<void>;
   pickPdfSavePath(defaultName: string): Promise<string | null>;
+  /** The text of a picture, recognised on the device (lines with their words, document px). */
+  recognizeText(docId: number): Promise<TextLine[]>;
   pickDocumentSavePath(defaultName: string): Promise<string | null>;
   fetchFrame(animationId: number, index: number): Promise<ArrayBuffer>;
   /** Native open dialog with multiple selection; [] when cancelled. */
@@ -244,6 +246,7 @@ class TauriBackend implements Backend {
     return this.inv!<string>('write_pdf_page', png, { headers: { 'x-pdf': encodeURIComponent(pdfPath), 'x-index': String(index) } });
   }
   exportPdf(sourcePath: string, pages: PdfPageSpec[], outPath: string) { return this.inv!<void>('export_pdf', { sourcePath, pages, outPath }); }
+  recognizeText(docId: number) { return this.inv!<TextLine[]>('recognize_text', { docId }); }
   async pickPdfSavePath(defaultName: string) {
     return this.dialog!.save({ defaultPath: defaultName, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
   }
@@ -554,6 +557,16 @@ class MockBackend implements Backend {
   }
   async writePdfPage(pdfPath: string, index: number) { await sleep(5); return pdfPath.replace(/\.pdf$/i, ` p${String(index + 1).padStart(4, '0')}.png`); }
   async exportPdf() { await sleep(50); }
+  /** Two lines of "recognised" text on the mock picture. */
+  async recognizeText(): Promise<TextLine[]> {
+    await sleep(40);
+    const line = (text: string, x: number, y: number, h: number): TextLine => {
+      let at = x;
+      const words = text.split(' ').map((w) => { const o = { text: w, x: at, y, w: w.length * h * 0.55, h }; at += o.w + h * 0.3; return o; });
+      return { text, x, y, w: at - x, h, words };
+    };
+    return [line('Recognised text on the mock picture', 1500, 1200, 700), line('Select words and copy them', 1500, 2200, 700)];
+  }
   async pickPdfSavePath(name: string) { return `/mock/${name}`; }
   async editAnimation(path: string, op: EditOp) { await sleep(20); return path.replace(/(\.[^.]+)$/, `-${op.op}${this.nextDocId++}$1`); }
   async loadAnimation(): Promise<AnimationInfo> {

@@ -33,6 +33,22 @@ export { recolourAnnotation, resizeAnnotation, restyleAnnotation } from './resty
 
 export interface TextEditorState {
   key: number; id: string | null; at: Point; content: string; size: number; color: Color; outline: Color; rotation: number;
+  /** Editing text that is part of the picture (a PDF's): `rect` is covered with `color` under the new text. */
+  cover?: { rect: Rect; color: Color };
+}
+
+/** Text found in the picture (PDF text or recognised text), handled in control mode (no tool): presses on it select
+ * or edit text instead of drawing a selection marquee. */
+export interface TextLayerHooks {
+  /** True when `p` (document px) is on text. */
+  hit(p: Point): boolean;
+  down(p: Point): void;
+  move(p: Point): void;
+  /** `click`: the pointer did not travel (a click, not a drag). */
+  up(p: Point, click: boolean): void;
+  cancel(): void;
+  /** A press in control mode that did not land on text (the text selection should go). */
+  miss(): void;
 }
 
 type Selected = Annotation[];
@@ -45,7 +61,8 @@ type Drag =
   | { t: 'marquee'; start: Point; additive: boolean; baseSel: string[] }
   | { t: 'cropNew'; start: Point }
   | { t: 'cropMove'; last: Point }
-  | { t: 'cropResize'; handle: HandleId; base: Rect };
+  | { t: 'cropResize'; handle: HandleId; base: Rect }
+  | { t: 'textSel'; start: Point; moved: boolean };
 interface Gesture { base: Annotation[]; ids: ReadonlySet<string>; centre: Point; moved: boolean }
 
 const NUDGE_MERGE_MS = 600;
@@ -65,6 +82,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const [draft, setDraft] = useState<Annotation | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [cropDraft, setCropDraft] = useState<Rect | null>(null);
+  /** Text of the picture, set by the app (null: none). */
+  const textLayerR = useRef<TextLayerHooks | null>(null);
   const [editor, setEditor] = useState<TextEditorState | null>(null);
   const [marquee, setMarquee] = useState<Rect | null>(null);
   const [transforming, setTransforming] = useState(false);
@@ -154,6 +173,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     if (hd) { startHandleDrag(hd, ctx); return; }
     const hit = hitTopmost(list, p0, 6 / scale, measureText);
     if (hit) {
+      textLayerR.current?.miss();
       if (ctx.shift) {
         if (selR.current.includes(hit.id)) { setSel(selR.current.filter((id) => id !== hit.id)); return; }
         setSel([...selR.current, hit.id]);
@@ -161,6 +181,14 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       drag.current = { t: 'move', start: p0, base: list, ids: [...selR.current], dup: ctx.alt, copies: null, moved: false };
       return;
     }
+    const tl = textLayerR.current;
+    if (!ctx.shift && tl?.hit(p0)) {
+      setSel([]);
+      drag.current = { t: 'textSel', start: p0, moved: false };
+      tl.down(p0);
+      return;
+    }
+    tl?.miss();
     drag.current = { t: 'marquee', start: p0, additive: ctx.shift, baseSel: selR.current };
     if (!ctx.shift) setSel([]);
   };
@@ -249,6 +277,11 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         setLive(applyHandleDrag(dg.kind, { ...dg.d, shift: ctx?.shift ?? false }, p0));
         break;
       }
+      case 'textSel': {
+        if (!dg.moved && Math.hypot(p0.x - dg.start.x, p0.y - dg.start.y) * viewScale.current >= MOVE_SLOP_PX) dg.moved = true;
+        textLayerR.current?.move(p0);
+        break;
+      }
       case 'marquee': {
         const r = normRect(dg.start, p0);
         if (Math.max(r.width, r.height) * viewScale.current < MOVE_SLOP_PX) break;
@@ -310,6 +343,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         if (dg.moved) commit((s) => historyCommit(s, dg.base));
         break;
       case 'marquee': setMarquee(null); break;
+      case 'textSel': textLayerR.current?.up(p0, !dg.moved); break;
       case 'cropNew': {
         const cd = cropDraftR.current;
         if (!cd || cd.width < 2 || cd.height < 2) setCropDraft(null);
@@ -323,6 +357,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const cancel = useCallback(() => {
     const dg = drag.current; drag.current = null; pen.current = [];
     setDraft(null); setMarquee(null);
+    if (dg?.t === 'textSel') textLayerR.current?.cancel();
     if (dg && (dg.t === 'move' || dg.t === 'handle')) {
       setTransforming(false);
       if (dg.moved) { setLive(dg.base); setSel(dg.ids); }
@@ -340,7 +375,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     }
     const hd = hitSelectionHandle(selectionHandles(selected(), ctx.scale, measureText), p0, ctx.scale);
     if (hd) return hd.cursor;
-    return hitTopmost(hR.current.list, p0, 6 / ctx.scale, measureText) ? 'move' : null;
+    if (hitTopmost(hR.current.list, p0, 6 / ctx.scale, measureText)) return 'move';
+    return textLayerR.current?.hit(p0) ? 'text' : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -392,7 +428,14 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const ed = editorR.current;
     if (!ed || (key !== undefined && key !== ed.key)) return;
     editorR.current = null;
-    if (ed.id) {
+    if (ed.cover) {
+      // text of the picture: unchanged = nothing to do; otherwise cover the original and set the new text over it
+      if (content !== ed.content) {
+        const cover: Annotation = { kind: 'rect', id: newId(), bounds: ed.cover.rect, stroke: null, fill: ed.cover.color, cornerRadius: 0, replacesText: true };
+        const text: Annotation[] = content.trim() === '' ? [] : [{ kind: 'text', id: newId(), position: ed.at, content, color: ed.color, size: ed.size, background: null, outline: ed.outline }];
+        push((l) => [...l, cover, ...text]);
+      }
+    } else if (ed.id) {
       if (content.trim() === '') push((l) => l.filter((a) => a.id !== ed.id));
       else if (content !== ed.content) push((l) => l.map((a) => (a.id === ed.id && a.kind === 'text' ? { ...a, content } : a)));
     } else if (content.trim() !== '') {
@@ -630,6 +673,10 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     selectedIds, select, selectAll, deleteSelected, duplicateSelected, arrange, nudge, rotateSelected, scaleSelected, resetRotation, editSelectedText, straightenSelected, place,
     crop: h.crop, clearCrop, cropRatio, setCropRatio, cropDraft, setCropSize, setCropRect, setCrop, cancelCrop, applyCrop,
     updateSelected, selectionStyle,
+    setTextLayer: (t: TextLayerHooks | null) => { textLayerR.current = t; },
+    /** Opens the text editor on text that is part of the picture, covering it with `cover` once changed. */
+    editPictureText: (ed: { at: Point; content: string; size: number; color: Color; cover: { rect: Rect; color: Color } }) =>
+      openEditor({ id: null, at: ed.at, content: ed.content, size: ed.size, color: ed.color, outline: { r: 0, g: 0, b: 0, a: 0 }, rotation: 0, cover: ed.cover }),
     image: h.image, applyImageEdit, referencedDocIds,
     isEditing: editor !== null || cropDraft !== null || transforming,
     // App / layer wiring

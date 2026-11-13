@@ -437,3 +437,10 @@ html.overhang[data-theme="dark"] .app { outline-color: rgba(255,255,255,.14); }
 .win-edge.ne, .win-edge.nw, .win-edge.se, .win-edge.sw { width: 12px; height: 12px; }
 .win-edge.nw { top: 0; left: 0; cursor: nwse-resize; } .win-edge.se { bottom: 0; right: 0; cursor: nwse-resize; }
 .win-edge.ne { top: 0; right: 0; cursor: nesw-resize; } .win-edge.sw { bottom: 0; left: 0; cursor: nesw-resize; }
+
+/* text selected in the picture, and its Copy button */
+.text-sel { position: absolute; left: 0; top: 0; pointer-events: none; }
+.text-sel rect { fill: rgba(10, 132, 255, .28); }
+.text-copy { position: absolute; z-index: 2; display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 8px; font-size: 12px;
+  background: var(--pop); border: 1px solid var(--pop-border); box-shadow: var(--shadow); color: var(--text); }
+.text-copy kbd { font-size: 10px; color: var(--muted); }
