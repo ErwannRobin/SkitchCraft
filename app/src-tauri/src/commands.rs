@@ -887,6 +887,40 @@ mod tests {
         assert_eq!(px(40, 40), vec![200, 100, 50, 255]);
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn text_in_a_picture_is_recognised() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("words.png");
+        let state = AppState::new(64 << 20);
+        let mut pixels = vec![255u8; 900 * 200 * 4];
+        let text: Annotation = serde_json::from_value(serde_json::json!({
+            "kind": "text", "id": "t", "position": {"x": 30, "y": 40}, "content": "HELLO SKITCH",
+            "color": {"r": 0, "g": 0, "b": 0, "a": 255}, "size": 90, "background": null,
+            "outline": {"r": 0, "g": 0, "b": 0, "a": 0}
+        }))
+        .unwrap();
+        vw_annotate::render(900, 200, &mut pixels, &[text], state.fonts()).unwrap();
+        image::RgbaImage::from_raw(900, 200, pixels)
+            .unwrap()
+            .save(&src)
+            .unwrap();
+        let doc = state.store.open(&src).unwrap().0;
+        let lines = recognize_text_impl(&state, doc.id).unwrap();
+        let all: String = lines
+            .iter()
+            .map(|l| l.text.clone())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(all.to_uppercase().contains("HELLO"), "recognised: {all:?}");
+        let w = lines
+            .iter()
+            .flat_map(|l| &l.words)
+            .find(|w| w.text.to_uppercase().contains("HELLO"))
+            .unwrap();
+        assert!(w.x < 300.0 && w.y < 150.0 && w.w > 50.0, "word box {w:?}");
+    }
+
     #[test]
     fn pdf_page_names_and_paths() {
         assert_eq!(
@@ -2143,6 +2177,9 @@ pub struct PdfPageSpec {
     pub doc_id: Option<u64>,
     pub annotations: Vec<Annotation>,
     pub crop: Option<Rect>,
+    /// The page's own text was edited: flatten it so the original text leaves the file.
+    #[serde(default)]
+    pub flatten: bool,
 }
 
 fn export_pdf_impl(
@@ -2153,14 +2190,15 @@ fn export_pdf_impl(
 ) -> Result<(), CmdError> {
     let mut edits = Vec::new();
     for p in pages {
-        if p.annotations.is_empty() && p.crop.is_none() && p.doc_id.is_none() {
+        if p.annotations.is_empty() && p.crop.is_none() && p.doc_id.is_none() && !p.flatten {
             continue; // untouched: the page stays as it is
         }
         let (rendered, _, _) =
             vw_engine::decode_file(Path::new(&p.path), &vw_engine::DecodeOptions::default())?;
         let render_width = rendered.width;
         // obscured areas must not leave the hidden content in the file; an edited picture no longer matches the page
-        let flatten = p.doc_id.is_some()
+        let flatten = p.flatten
+            || p.doc_id.is_some()
             || p.annotations
                 .iter()
                 .any(|a| matches!(a, Annotation::Redaction { .. }));
@@ -2237,4 +2275,24 @@ pub async fn export_pdf(
         )
     })
     .await
+}
+
+/// The text of a picture, recognised on device (Apple Vision): lines with their words, in pixels of the picture.
+fn recognize_text_impl(
+    state: &AppState,
+    doc_id: u64,
+) -> Result<Vec<vw_edit::vision::TextLine>, CmdError> {
+    let r = state.store.full_image(doc_id)?;
+    let img = vw_edit::RgbaImage::from_raw(r.width, r.height, r.pixels)
+        .ok_or_else(|| CmdError::new("io", "image buffer has inconsistent size"))?;
+    vw_edit::vision::recognize_text(&img).map_err(|e| CmdError::new("unavailable", e.to_string()))
+}
+
+#[tauri::command]
+pub async fn recognize_text(
+    state: Shared<'_>,
+    doc_id: u64,
+) -> Result<Vec<vw_edit::vision::TextLine>, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || recognize_text_impl(&state, doc_id)).await
 }

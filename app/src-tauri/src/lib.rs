@@ -133,6 +133,7 @@ pub fn run() {
             commands::read_pdf,
             commands::write_pdf_page,
             commands::export_pdf,
+            commands::recognize_text,
             windows::set_window_frame,
             windows::window_frame,
             commands::list_folder,

@@ -317,5 +317,7 @@ const strings: Record<string, string> = {
   "file changed": "ফাইল বদলেছে",
   "Recent files": "সাম্প্রতিক ফাইল",
   "{name} — page {n} of {count}": "{name} — পৃষ্ঠা {n} / {count}",
+  "Copy text": "টেক্সট কপি করুন",
+  "Copied": "কপি হয়েছে",
 };
 export default strings;
