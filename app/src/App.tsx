@@ -12,7 +12,7 @@ import { InspectorPanel } from './inspector/InspectorPanel';
 import { PanelTabs, isPanelTab, type PanelTab } from './inspector/PanelTabs';
 import { SESSION_KEY_CATEGORY, displayShortcut, isMacPlatform, keyAllowed, ownsArrowKeys, sessionKeyAction, snapshotForExport, type SessionKeyAction } from './lib/shortcuts';
 import { errorMessage, isTauri, type Backend } from './lib/backend';
-import type { AngleFill, Annotation, EditOp, MediaInfo, MediaProbe, MediaTransform, EngineStats, ExportFormatId, FolderListing, ImageSummary, Rect, RecoverySession } from './lib/types';
+import type { AngleFill, Annotation, EditOp, PdfPageSpec, TextLine, MediaInfo, MediaProbe, MediaTransform, EngineStats, ExportFormatId, FolderListing, ImageSummary, Rect, RecoverySession } from './lib/types';
 import { usePlatform, type PlatformHost } from './platform/usePlatform';
 import { useDialogs } from './session/Dialogs';
 import { baselineFrom, dirtyKeys, shouldKeepHistory, type Baseline } from './session/dirty';
@@ -37,6 +37,7 @@ import { Toasts, useToasts } from './ui/Toasts';
 import { resizeFrame, type Edge, type Frame } from './platform/windowFrame';
 import { MediaView } from './media/MediaView';
 import { editPointMap } from './annotate/transform';
+import { flatWords, lineAt, readingOrder, selectedText, wordAt, type FlatWord } from './annotate/textSelection';
 import { annotationBounds } from './annotate/geometry';
 import { rotateAngleDims } from './edit/editDims';
 import { NO_CORRECTIONS, correctionMatrix, cssMatrix, isIdentity, keystoneQuad, shareOf, throughView, type CorrectionKind, type Corrections } from './edit/corrections';
@@ -161,6 +162,34 @@ interface Parked {
 const annotatable = (p: MediaProbe) => p.kind === 'animated' && ['gif', 'png', 'apng', 'webp'].includes(p.format);
 
 const PIN_KEY = 'skitchcraft.optionsPinned';
+
+/** The selected text of the picture: highlighted words and a Copy button by the end of the selection. */
+function TextSelectionView({ words, sel, view, vp, onCopy }: { words: FlatWord[]; sel: { a: number; b: number }; view: View; vp: Size; onCopy(): boolean }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { setCopied(false); }, [sel.a, sel.b]);
+  const s = view.scale, tx = vp.width / 2 - view.cx * s, ty = vp.height / 2 - view.cy * s;
+  const [a, b] = sel.a <= sel.b ? [sel.a, sel.b] : [sel.b, sel.a];
+  // one band per line, from its first to its last selected word
+  const bands: { x: number; y: number; w: number; h: number }[] = [];
+  for (let i = a; i <= b && i < words.length; i++) {
+    const w = words[i], last = bands[bands.length - 1];
+    if (last && i > a && words[i - 1].line === w.line) {
+      const x1 = Math.max(last.x + last.w, w.x + w.w), y0 = Math.min(last.y, w.y), y1 = Math.max(last.y + last.h, w.y + w.h);
+      last.w = x1 - last.x; last.y = y0; last.h = y1 - y0;
+    } else bands.push({ x: w.x, y: w.y, w: w.w, h: w.h });
+  }
+  const end = bands[bands.length - 1];
+  if (!end) return null;
+  return (
+    <>
+      <svg className="text-sel" width={vp.width} height={vp.height} aria-hidden="true">
+        <g transform={`matrix(${s} 0 0 ${s} ${tx} ${ty})`}>{bands.map((r, i) => <rect key={i} x={r.x} y={r.y} width={r.w} height={r.h} rx={Math.min(4 / s, r.h / 4)} />)}</g>
+      </svg>
+      <button type="button" className="text-copy" style={{ left: tx + (end.x + end.w) * s + 6, top: ty + (end.y + end.h) * s + 6 }}
+        onPointerDown={(e) => e.stopPropagation()} onClick={() => setCopied(onCopy())}>{copied ? t('Copied') : t('Copy text')}{!copied && <kbd>⌘C</kbd>}</button>
+    </>
+  );
+}
 
 /** Reports (from inside the canvas) the screen rectangle the options bar should leave visible. */
 function AvoidProbe({ rect, onChange }: { rect: Rect | null; onChange(r: Rect | null): void }) {
@@ -513,6 +542,14 @@ export default function App({ backend }: { backend: Backend }) {
   }, [backend, isReferenced, dirtyNow, dropItem, parkCurrent, resetMedia]);
 
   /** Open a file (and list its folder in parallel). */
+  /** PDFs: each page is a picture in the filmstrip. Page picture -> its PDF and page index; PDF -> its pages and where
+   * it was last saved. */
+  const pdfPages = useRef(new Map<string, { pdf: string; index: number }>());
+  const pdfDocs = useRef(new Map<string, { pages: string[]; out: string | null }>());
+  /** Page picture -> the PDF's own text on it (pixels of the picture). */
+  const pdfText = useRef(new Map<string, TextLine[]>());
+  const openPdfRef = useRef<(path: string) => Promise<void>>(async () => {});
+  const savePdfRef = useRef<(ask: boolean) => Promise<boolean>>(async () => false);
   /** Set once the document opener exists (it needs openFile, defined below). */
   const openDocRef = useRef<(path: string) => Promise<void>>(async () => {});
   const openFile = useCallback(async (path: string) => {
@@ -587,10 +624,55 @@ export default function App({ backend }: { backend: Backend }) {
     }
   }, [openIndex, setVirtual]);
 
+  /** Opens a PDF: its pages are rendered in order, the first one opens at once and the filmstrip grows as the others
+   * arrive. */
+  const openPdf = useCallback(async (path: string) => {
+    if (editBusy()) return;
+    const known = pdfDocs.current.get(path);
+    if (known?.pages.length) {
+      const l = await backend.listPaths(known.pages, 'name');
+      await openListing(l, true, true);
+      return;
+    }
+    const pages: string[] = [];
+    let listingId: number | null = null;
+    /** Puts the pages rendered so far in the filmstrip, keeping the page shown. */
+    const grow = async () => {
+      const l = await backend.listPaths(pages, 'name');
+      if (listingId !== null && listingRef.current?.listingId !== listingId) return; // the user moved on
+      listingId = l.listingId;
+      setVirtual(l); setListing(l); listingRef.current = l;
+      const at = l.entries.findIndex((e) => e.path === docRef.current?.path);
+      setIndex(at >= 0 ? at : null);
+    };
+    setBusy(true); busyRef.current = true;
+    try {
+      const bytes = await backend.readPdf(path);
+      const { renderPdfPages } = await import('./lib/pdf');
+      pdfDocs.current.set(path, { pages, out: null });
+      await renderPdfPages(bytes, async (pg) => {
+        const out = await backend.writePdfPage(path, pg.index, pg.png);
+        pages.push(out);
+        pdfPages.current.set(out, { pdf: path, index: pg.index });
+        pdfText.current.set(out, pg.text);
+        if (pg.index === 0) {
+          setBusy(false); busyRef.current = false;
+          const l = await backend.listPaths([out], 'name');
+          listingId = l.listingId;
+          await openListing(l, true, true);
+        } else if (pg.index % 4 === 3 || pg.index === pg.count - 1) await grow();
+        return listingId === null || listingRef.current?.listingId === listingId;
+      });
+      if (pages.length > 1) await grow();
+    } catch (e) { fail(e); pdfDocs.current.delete(path); } finally { setBusy(false); busyRef.current = editsRef.current.busy; }
+  }, [backend, openListing, setVirtual, fail, editBusy]);
+  openPdfRef.current = openPdf;
+
   /** Path may be a folder or a file (drag and drop). */
   const openPath = useCallback(async (path: string) => {
     if (editBusy()) return;
     if (/\.skitchcraft$/i.test(path)) { void openDocRef.current(path); return; }
+    if (/\.pdf$/i.test(path)) { void openPdfRef.current(path); return; }
     try {
       // a video (or another file the folder listing does not show) is still a file, not its folder
       if (await backend.probeMedia(path).catch(() => null)) return openFile(path);
@@ -653,6 +735,9 @@ export default function App({ backend }: { backend: Backend }) {
     if (a.editor) { a.cancelText(); touched = true; }
     if (a.cropDraft) { a.applyCrop(); touched = true; }
     if (touched) await new Promise((r) => setTimeout(r, 40)); // let the history update render
+    // a PDF page saves the whole PDF
+    const nav = docRef.current;
+    if (nav && pdfPages.current.has(nav.path)) return savePdfRef.current(false);
     return saveFlow.save({ force: true });
   };
   later.current.replacedOriginal = async (key: string) => {
@@ -666,7 +751,11 @@ export default function App({ backend }: { backend: Backend }) {
     setRev((r) => r + 1);
   };
 
+  /** Copies the selected text of the picture; false when no text is selected. */
+  const copyTextRef = useRef<() => boolean>(() => false);
   const copyNow = useCallback(async () => {
+    // selected text of the picture wins over copying the picture
+    if (copyTextRef.current()) return;
     if (mediaRef.current) { push('info', t('Copy is not available for animations and videos')); return; }
     if (coveredRef.current || busyRef.current || annot.current.isEditing) return;
     const snap = snapshotForExport(annot.current.displayDoc, annot.current);
@@ -775,6 +864,35 @@ export default function App({ backend }: { backend: Backend }) {
       }
     } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
   }, [backend, markSaved, push, fail]);
+  /** Saves the PDF the current page belongs to, with every page's annotations (untouched pages stay as they were). */
+  const savePdf = useCallback(async (ask: boolean): Promise<boolean> => {
+    const nav = docRef.current; if (!nav || busyRef.current) return false;
+    const info = pdfPages.current.get(nav.path), pdf = info && pdfDocs.current.get(info.pdf);
+    if (!info || !pdf) return false;
+    const stem = baseName(info.pdf).replace(/\.pdf$/i, '');
+    const out = !ask && pdf.out ? pdf.out : await backend.pickPdfSavePath(pdf.out ? baseName(pdf.out) : `${stem}-annotated.pdf`).catch(() => null);
+    if (!out) return false;
+    const target = /\.pdf$/i.test(out) ? out : `${out}.pdf`;
+    const histories = new Map<string, History>();
+    for (const p of pdf.pages) {
+      const h = p === nav.path ? annot.current.snapshot() : store.current.get(p);
+      if (h) histories.set(p, h);
+    }
+    const specs: PdfPageSpec[] = [...histories].map(([p, h]) => ({
+      index: pdfPages.current.get(p)!.index, path: p, docId: h.image?.docId ?? null, annotations: h.list, crop: h.crop,
+      flatten: h.list.some((a) => a.kind === 'rect' && a.replacesText),
+    }));
+    setBusy(true); busyRef.current = true;
+    try {
+      await backend.exportPdf(info.pdf, specs, target);
+      const first = !pdf.out || ask;
+      pdf.out = target;
+      for (const [p, h] of histories) markSaved(p, h);
+      if (first) push('info', t('Saved'), target);
+      return true;
+    } catch (e) { fail(e); return false; } finally { setBusy(false); busyRef.current = false; }
+  }, [backend, markSaved, push, fail]);
+  savePdfRef.current = savePdf;
   /** Opens a `.skitchcraft` document: its picture with every object back, ready to edit. */
   const openDocumentFile = useCallback(async (path: string) => {
     if (editBusy()) return;
@@ -1356,6 +1474,80 @@ export default function App({ backend }: { backend: Backend }) {
   const hasDoc = !!displayDoc;
   /** The editable document the picture shown belongs to, if any. */
   const docFile = doc ? docFiles.current.get(doc.path) ?? null : null;
+  /** The PDF page shown, if the picture is one. */
+  const pdfPage = doc ? pdfPages.current.get(doc.path) ?? null : null;
+
+  // ---- text in the picture: select and copy it (any picture), click to edit it (a PDF's own text)
+  const ocrCache = useRef(new Map<number, TextLine[] | 'pending' | 'none'>());
+  const [ocrTick, setOcrTick] = useState(0);
+  /** The text of the picture shown: the PDF's own (while the page is not edited), else recognised on demand. */
+  const pictureText = useMemo((): TextLine[] | null => {
+    if (!displayDoc) return null;
+    const own = pdfPage && !ann.image ? pdfText.current.get(displayDoc.path) : undefined;
+    if (own) return readingOrder(own);
+    const c = ocrCache.current.get(displayDoc.docId);
+    return Array.isArray(c) ? readingOrder(c) : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [displayDoc?.docId, displayDoc?.path, ann.image, ocrTick, pdfPage]);
+  // recognition runs when no tool is picked (that is when text can be selected), once per picture
+  useEffect(() => {
+    if (!displayDoc || ann.tool !== 'select' || media) return;
+    if (pdfPage && !ann.image && pdfText.current.has(displayDoc.path)) return;
+    const id = displayDoc.docId;
+    if (ocrCache.current.has(id)) return;
+    ocrCache.current.set(id, 'pending');
+    backend.recognizeText(id).then((lines) => { ocrCache.current.set(id, lines); setOcrTick((n) => n + 1); },
+      () => { ocrCache.current.set(id, 'none'); });
+  }, [backend, displayDoc, ann.tool, ann.image, media, pdfPage]);
+  const words = useMemo(() => (pictureText ? flatWords(pictureText) : []), [pictureText]);
+  const [textSel, setTextSel] = useState<{ a: number; b: number } | null>(null);
+  useEffect(() => { setTextSel(null); }, [displayDoc?.docId, ann.tool]);
+  useEffect(() => { if (ann.selectedIds.length) setTextSel(null); }, [ann.selectedIds.length]);
+  const copyText = useCallback((): boolean => {
+    if (!textSel || !words.length) return false;
+    const text = selectedText(words, textSel.a, textSel.b);
+    if (!text) return false;
+    void navigator.clipboard?.writeText(text).catch(() => {
+      const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove();
+    });
+    return true;
+  }, [textSel, words]);
+  copyTextRef.current = copyText;
+  useEffect(() => {
+    if (!textSel) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setTextSel(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [textSel]);
+  // the annotator hands presses on text (no tool picked) to these hooks
+  const textHooks = useRef({ words, lines: pictureText, editable: false });
+  textHooks.current = { words, lines: pictureText, editable: !!pdfPage && !ann.image };
+  useEffect(() => {
+    const anchor = { at: -1 };
+    ann.setTextLayer({
+      hit: (p) => wordAt(textHooks.current.words, p, true) >= 0,
+      down: (p) => { const i = wordAt(textHooks.current.words, p); anchor.at = i; setTextSel(i >= 0 ? { a: i, b: i } : null); },
+      move: (p) => { const i = wordAt(textHooks.current.words, p); if (anchor.at >= 0 && i >= 0) setTextSel({ a: anchor.at, b: i }); },
+      up: (p, click) => {
+        const { lines, editable } = textHooks.current;
+        if (!click || !editable || !lines) return;
+        // a click on a PDF's own text edits that run of text
+        const li = lineAt(lines, p);
+        const l = li >= 0 ? lines[li] : null;
+        if (!l?.edit) return;
+        setTextSel(null);
+        annot.current.editPictureText({
+          at: { x: l.x, y: l.y }, content: l.text, size: l.edit.size, color: l.edit.ink,
+          cover: { rect: { x: l.x - 1, y: l.y - 1, width: l.w + 2, height: l.h + 2 }, color: l.edit.paper },
+        });
+      },
+      cancel: () => { anchor.at = -1; },
+      miss: () => { anchor.at = -1; setTextSel(null); },
+    });
+    return () => ann.setTextLayer(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // ---- crop tool: straighten (preview turns only the picture) and the options bar's placement
   const cropping = ann.tool === 'crop' && !!ann.cropDraft;
   // a new picture (turned, flipped, another image) or leaving the crop tool ends the straightening preview;
@@ -1495,9 +1687,9 @@ export default function App({ backend }: { backend: Backend }) {
     imageCommands: imageItems, runImage,
     toggleStickers, toggleGrid, toggleInspector, compareWith: () => { void compareWith(); }, toggleFilmstrip: () => setStrip((s) => !s), toggleHud: () => setHud((h) => !h), toggleFullscreen, showShortcuts, setWheelMode,
     captureModes: platform.captureModes, captureShortcuts: platform.captureShortcuts,
-    save: () => { const nav = docRef.current; if (mediaRef.current) void saveMediaCopy(); else if (nav && docFiles.current.has(nav.path)) void saveDocument(false); else if (isAnimatedDoc()) void saveAnimated(); else void saveFlow.save(); },
+    save: () => { const nav = docRef.current; if (mediaRef.current) void saveMediaCopy(); else if (nav && pdfPages.current.has(nav.path)) void savePdf(false); else if (nav && docFiles.current.has(nav.path)) void saveDocument(false); else if (isAnimatedDoc()) void saveAnimated(); else void saveFlow.save(); },
     saveDocument: () => { if (!mediaRef.current) void saveDocument(true); },
-    saveAs: () => { if (mediaRef.current) void saveMediaCopy(); else if (isAnimatedDoc()) void saveAnimated(); else void saveFlow.saveAs(); },
+    saveAs: () => { const nav = docRef.current; if (mediaRef.current) void saveMediaCopy(); else if (nav && pdfPages.current.has(nav.path)) void savePdf(true); else if (isAnimatedDoc()) void saveAnimated(); else void saveFlow.saveAs(); },
     newWindow: () => platform.newWindow(), closeWindow: () => { void closeWindow(); },
     pasteImage: platform.paste, capture: platform.capture, openSettings: platform.openSettings, clearRecents: platform.clearRecents,
   };
@@ -1510,7 +1702,7 @@ export default function App({ backend }: { backend: Backend }) {
 
   return (
     <div className={`app${hud ? ' show-hud' : ''}`}>
-      <TopBar docName={docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null} docPath={docFile ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onReveal={() => { const p = docFile ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock} busy={busy || edits.busy} canClear={ann.annotations.length > 0}
+      <TopBar docName={pdfPage ? t('{name} — page {n} of {count}', { name: baseName(pdfPage.pdf), n: pdfPage.index + 1, count: pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? pdfPage.index + 1 }) : docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null} docPath={pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onReveal={() => { const p = pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock} busy={busy || edits.busy} canClear={ann.annotations.length > 0}
         trafficInset={trafficInset} mac={mac} imageCommands={imageItems} onImageCommand={runImage}
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
         onOpenImage={pickFile} onOpenFolder={pickFolder} onCopy={copyNow} onExport={host.saveAs} onClear={ann.clear} onClose={host.closeImage} covered={covered}
@@ -1544,7 +1736,7 @@ export default function App({ backend }: { backend: Backend }) {
             onViewRotate={(deg) => rotateBy(deg, 'expand')} onContextMenu={openContextMenu} imageWarp={warp}
             adjust={edits.preview.adjust} previewRotation={edits.preview.rotation} hideImage={!!anim}
           >
-            {(view, vp, ctx) => (<>{anim && <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} /><AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} />{edits.overlay(view, vp, ctx)}</>)}
+            {(view, vp, ctx) => (<>{anim && <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} />{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
           {pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} pinned onPin={togglePin} />}
           {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : !pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} onPin={togglePin} />}

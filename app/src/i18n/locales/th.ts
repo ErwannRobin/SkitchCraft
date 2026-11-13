@@ -316,5 +316,8 @@ const strings: Record<string, string> = {
   "file missing": "ไม่พบไฟล์",
   "file changed": "ไฟล์เปลี่ยนแปลง",
   "Recent files": "ไฟล์ล่าสุด",
+  "{name} — page {n} of {count}": "{name} — หน้า {n} จาก {count}",
+  "Copy text": "คัดลอกข้อความ",
+  "Copied": "คัดลอกแล้ว",
 };
 export default strings;

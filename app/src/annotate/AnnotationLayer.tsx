@@ -56,6 +56,8 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
           ))}
           {draft && !draftRedaction && <AnnotationItem a={draft} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} live />}
           </g>
+          {editor?.cover && <rect x={editor.cover.rect.x} y={editor.cover.rect.y} width={editor.cover.rect.width} height={editor.cover.rect.height}
+            fill={`rgb(${editor.cover.color.r}, ${editor.cover.color.g}, ${editor.cover.color.b})`} />}
           <SelectionOverlay sel={selected} s={s} />
           {marquee && <MarqueeOverlay rect={marquee} s={s} />}
           {cropRect && <CropOverlay doc={ctx.doc} rect={cropRect} draft={!!cropDraft} s={s} />}

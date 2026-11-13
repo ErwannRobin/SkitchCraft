@@ -316,5 +316,8 @@ const strings: Record<string, string> = {
   "file missing": "文件缺失",
   "file changed": "文件已更改",
   "Recent files": "最近的文件",
+  "{name} — page {n} of {count}": "{name} — 第 {n} 页，共 {count} 页",
+  "Copy text": "拷贝文本",
+  "Copied": "已拷贝",
 };
 export default strings;

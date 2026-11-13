@@ -44,7 +44,9 @@ export type StampSymbol = 'check' | 'cross' | 'heart' | 'star' | 'question' | 'e
  */
 export type Annotation =
   | { kind: 'arrow'; id: string; start: Point; end: Point; stroke: Stroke; via?: Point | null; outline?: Color }
-  | { kind: 'rect'; id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null; cornerRadius: number; rotation?: number; outline?: Color }
+  | { kind: 'rect'; id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null; cornerRadius: number; rotation?: number; outline?: Color;
+      /** Covers text of the picture that was edited (saving a PDF removes the original text there). */
+      replacesText?: boolean }
   | { kind: 'ellipse'; id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null; rotation?: number; outline?: Color }
   | { kind: 'text'; id: string; position: Point; content: string; color: Color; size: number; background: Color | null; rotation?: number; outline?: Color }
   | { kind: 'marker'; id: string; position: Point; number: number; color: Color; radius: number; rotation?: number; outline?: Color }
@@ -180,6 +182,19 @@ export interface MediaProbe {
   /** How a rotated / flipped copy is saved, or null when this format cannot be saved here. */
   save: 'frames' | 'matrix' | 'ffmpeg' | null;
 }
+/** A word of text found in a picture (document px, top-left origin). */
+export interface TextWord { text: string; x: number; y: number; w: number; h: number }
+/** A line of text found in a picture: from a PDF (editable, with its size and colours) or recognised on the picture. */
+export interface TextLine {
+  text: string; x: number; y: number; w: number; h: number; words: TextWord[];
+  /** PDF text: font size (px), ink and paper colours, so an edit can cover it and match it. */
+  edit?: { size: number; ink: Color; paper: Color };
+}
+/** One page of a PDF being saved: its rendered picture, the edited picture's doc when the page was edited, and its
+ * annotations and crop. */
+export interface PdfPageSpec { index: number; path: string; docId: number | null; annotations: Annotation[]; crop: Rect | null;
+  /** The page's own text was edited: write it as a flattened picture so the old text is gone. */
+  flatten?: boolean }
 /** An editable `.skitchcraft` document opened: its picture (a temporary file) and the annotations and crop saved with it. */
 export interface OpenedDocument { sourcePath: string; annotations: Annotation[]; crop: Rect | null }
 /** An animation decoded for playback; frame `i` is raw RGBA at frameWidth x frameHeight. */

@@ -887,6 +887,53 @@ mod tests {
         assert_eq!(px(40, 40), vec![200, 100, 50, 255]);
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn text_in_a_picture_is_recognised() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("words.png");
+        let state = AppState::new(64 << 20);
+        let mut pixels = vec![255u8; 900 * 200 * 4];
+        let text: Annotation = serde_json::from_value(serde_json::json!({
+            "kind": "text", "id": "t", "position": {"x": 30, "y": 40}, "content": "HELLO SKITCH",
+            "color": {"r": 0, "g": 0, "b": 0, "a": 255}, "size": 90, "background": null,
+            "outline": {"r": 0, "g": 0, "b": 0, "a": 0}
+        }))
+        .unwrap();
+        vw_annotate::render(900, 200, &mut pixels, &[text], state.fonts()).unwrap();
+        image::RgbaImage::from_raw(900, 200, pixels)
+            .unwrap()
+            .save(&src)
+            .unwrap();
+        let doc = state.store.open(&src).unwrap().0;
+        let lines = recognize_text_impl(&state, doc.id).unwrap();
+        let all: String = lines
+            .iter()
+            .map(|l| l.text.clone())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(all.to_uppercase().contains("HELLO"), "recognised: {all:?}");
+        let w = lines
+            .iter()
+            .flat_map(|l| &l.words)
+            .find(|w| w.text.to_uppercase().contains("HELLO"))
+            .unwrap();
+        assert!(w.x < 300.0 && w.y < 150.0 && w.w > 50.0, "word box {w:?}");
+    }
+
+    #[test]
+    fn pdf_page_names_and_paths() {
+        assert_eq!(
+            percent_decode("%2FUsers%2Fme%2FR%C3%A9sum%C3%A9.pdf"),
+            "/Users/me/Résumé.pdf"
+        );
+        assert_eq!(pdf_page_name("/a/Report.pdf", 0), "Report p0001.png");
+        let p = write_pdf_page_impl("/a/Report.pdf", 2, b"\x89PNG fake").unwrap();
+        assert!(p.ends_with("Report p0003.png"));
+        assert!(write_pdf_page_impl("/a/Report.pdf", 0, b"GIF89a").is_err());
+        let _ = std::fs::remove_dir_all(pdf_pages_dir("/a/Report.pdf"));
+    }
+
     #[test]
     fn editable_documents_round_trip() {
         let dir = tempfile::tempdir().unwrap();
@@ -2004,4 +2051,248 @@ pub async fn reveal_in_folder(path: String) -> Result<(), CmdError> {
         status.map(|_| ()).map_err(CmdError::from)
     })
     .await
+}
+
+// ---------------------------------------------------------------- PDF documents
+//
+// The page pictures are rendered by the web view (pdf.js) and written here as PNG files; the engine opens them like
+// any picture. Saving writes the original PDF back with the changes (crate `vw-pdf`).
+
+/// Largest PDF the app reads.
+const MAX_PDF_BYTES: u64 = 1 << 30;
+
+/// The bytes of a PDF file, for the page renderer.
+#[tauri::command]
+pub async fn read_pdf(path: String) -> Result<tauri::ipc::Response, CmdError> {
+    blocking(move || {
+        let p = PathBuf::from(&path);
+        if !p
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+        {
+            return Err(CmdError::invalid("not a PDF file"));
+        }
+        if std::fs::metadata(&p)?.len() > MAX_PDF_BYTES {
+            return Err(CmdError::invalid("this PDF is too large"));
+        }
+        Ok(tauri::ipc::Response::new(std::fs::read(&p)?))
+    })
+    .await
+}
+
+/// Folder holding the page pictures of `pdf` (one per PDF and run).
+fn pdf_pages_dir(pdf: &str) -> PathBuf {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    pdf.hash(&mut h);
+    std::env::temp_dir().join("SkitchCraft-pdf").join(format!(
+        "{}-{:016x}",
+        std::process::id(),
+        h.finish()
+    ))
+}
+
+/// File name of page `index` (0-based) of `pdf`: "<name> — page 3.png" (sorts like the pages).
+fn pdf_page_name(pdf: &str, index: u32) -> String {
+    let stem = Path::new(pdf)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("PDF");
+    let stem: String = stem
+        .chars()
+        .filter(|c| !matches!(c, '/' | '\\' | ':'))
+        .collect();
+    format!("{stem} p{:04}.png", index + 1)
+}
+
+fn write_pdf_page_impl(pdf: &str, index: u32, png: &[u8]) -> Result<String, CmdError> {
+    if !png.starts_with(b"\x89PNG") {
+        return Err(CmdError::invalid("a page picture must be a PNG"));
+    }
+    let dir = pdf_pages_dir(pdf);
+    std::fs::create_dir_all(&dir)?;
+    let out = dir.join(pdf_page_name(pdf, index));
+    std::fs::write(&out, png)?;
+    // canonical: the engine names files that way (see open_document)
+    let out = dunce::canonicalize(&out).unwrap_or(out);
+    Ok(out.to_string_lossy().into_owned())
+}
+
+/// Writes one rendered page (PNG bytes as the request body; `x-pdf` = the PDF's path, URI-encoded, `x-index` = page
+/// index from 0) and returns the picture's path.
+#[tauri::command]
+pub async fn write_pdf_page(request: tauri::ipc::Request<'_>) -> Result<String, CmdError> {
+    let header = |k: &str| {
+        request
+            .headers()
+            .get(k)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned)
+    };
+    let pdf = header("x-pdf")
+        .map(|v| percent_decode(&v))
+        .ok_or_else(|| CmdError::invalid("missing x-pdf"))?;
+    let index: u32 = header("x-index")
+        .and_then(|v| v.parse().ok())
+        .ok_or_else(|| CmdError::invalid("missing x-index"))?;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(CmdError::invalid(
+            "the page picture must be sent as raw bytes",
+        ));
+    };
+    let bytes = bytes.clone();
+    blocking(move || write_pdf_page_impl(&pdf, index, &bytes)).await
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        // bytes, not a string slice: a '%' next to a multi-byte character must not split it
+        if b[i] == b'%'
+            && i + 2 < b.len()
+            && let Some(v) = std::str::from_utf8(&b[i + 1..i + 3])
+                .ok()
+                .and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
+            out.push(v);
+            i += 3;
+            continue;
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// One page of a PDF being saved: its rendered picture, the edited picture when the page was edited (turned...),
+/// and its annotations and crop.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfPageSpec {
+    pub index: usize,
+    pub path: String,
+    pub doc_id: Option<u64>,
+    pub annotations: Vec<Annotation>,
+    pub crop: Option<Rect>,
+    /// The page's own text was edited: flatten it so the original text leaves the file.
+    #[serde(default)]
+    pub flatten: bool,
+}
+
+fn export_pdf_impl(
+    state: &AppState,
+    source: &Path,
+    pages: &[PdfPageSpec],
+    out: &Path,
+) -> Result<(), CmdError> {
+    let mut edits = Vec::new();
+    for p in pages {
+        if p.annotations.is_empty() && p.crop.is_none() && p.doc_id.is_none() && !p.flatten {
+            continue; // untouched: the page stays as it is
+        }
+        let (rendered, _, _) =
+            vw_engine::decode_file(Path::new(&p.path), &vw_engine::DecodeOptions::default())?;
+        let render_width = rendered.width;
+        // obscured areas must not leave the hidden content in the file; an edited picture no longer matches the page
+        let flatten = p.flatten
+            || p.doc_id.is_some()
+            || p.annotations
+                .iter()
+                .any(|a| matches!(a, Annotation::Redaction { .. }));
+        if flatten {
+            let mut raster = match p.doc_id {
+                Some(id) => state.store.full_image(id)?,
+                None => rendered,
+            };
+            let report = vw_annotate::render(
+                raster.width,
+                raster.height,
+                &mut raster.pixels,
+                &p.annotations,
+                state.fonts(),
+            )
+            .map_err(|e| CmdError::invalid(e.to_string()))?;
+            if !report.redactions_verified {
+                return Err(CmdError::new(
+                    "redaction_failed",
+                    "a redaction could not be verified; nothing was written",
+                ));
+            }
+            let raster = match &p.crop {
+                Some(c) => crop_raster(raster, c)?,
+                None => raster,
+            };
+            let jpeg = vw_engine::encode(&raster, vw_engine::ExportFormat::Jpeg { quality: 92 })?;
+            edits.push(vw_pdf::PageEdit {
+                index: p.index,
+                change: vw_pdf::PageChange::Replace {
+                    jpeg,
+                    width: raster.width,
+                    height: raster.height,
+                    render_width,
+                },
+            });
+        } else {
+            let (w, h) = (rendered.width, rendered.height);
+            let mut pixels = vec![0u8; w as usize * h as usize * 4];
+            vw_annotate::render(w, h, &mut pixels, &p.annotations, state.fonts())
+                .map_err(|e| CmdError::invalid(e.to_string()))?;
+            let overlay = vw_edit::RgbaImage::from_raw(w, h, pixels)
+                .ok_or_else(|| CmdError::new("io", "bad overlay size"))?;
+            edits.push(vw_pdf::PageEdit {
+                index: p.index,
+                change: vw_pdf::PageChange::Overlay {
+                    overlay,
+                    crop: p.crop.map(|c| [c.x, c.y, c.width, c.height]),
+                },
+            });
+        }
+    }
+    vw_pdf::write_edited(source, &edits, out).map_err(|e| match e {
+        vw_pdf::PdfError::Io(io) => CmdError::from(io),
+        other => CmdError::new("pdf", other.to_string()),
+    })
+}
+
+/// Saves the PDF `source_path` with the pages' annotations to `out_path` (may be `source_path` itself).
+#[tauri::command]
+pub async fn export_pdf(
+    state: Shared<'_>,
+    source_path: String,
+    pages: Vec<PdfPageSpec>,
+    out_path: String,
+) -> Result<(), CmdError> {
+    let state = state.inner().clone();
+    blocking(move || {
+        export_pdf_impl(
+            &state,
+            Path::new(&source_path),
+            &pages,
+            Path::new(&out_path),
+        )
+    })
+    .await
+}
+
+/// The text of a picture, recognised on device (Apple Vision): lines with their words, in pixels of the picture.
+fn recognize_text_impl(
+    state: &AppState,
+    doc_id: u64,
+) -> Result<Vec<vw_edit::vision::TextLine>, CmdError> {
+    let r = state.store.full_image(doc_id)?;
+    let img = vw_edit::RgbaImage::from_raw(r.width, r.height, r.pixels)
+        .ok_or_else(|| CmdError::new("io", "image buffer has inconsistent size"))?;
+    vw_edit::vision::recognize_text(&img).map_err(|e| CmdError::new("unavailable", e.to_string()))
+}
+
+#[tauri::command]
+pub async fn recognize_text(
+    state: Shared<'_>,
+    doc_id: u64,
+) -> Result<Vec<vw_edit::vision::TextLine>, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || recognize_text_impl(&state, doc_id)).await
 }

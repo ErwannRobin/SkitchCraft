@@ -316,5 +316,8 @@ const strings: Record<string, string> = {
   "file missing": "thiếu tệp",
   "file changed": "tệp đã thay đổi",
   "Recent files": "Tệp gần đây",
+  "{name} — page {n} of {count}": "{name} — trang {n}/{count}",
+  "Copy text": "Sao chép văn bản",
+  "Copied": "Đã sao chép",
 };
 export default strings;

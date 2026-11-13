@@ -316,5 +316,8 @@ const strings: Record<string, string> = {
   "file missing": "arquivo ausente",
   "file changed": "arquivo alterado",
   "Recent files": "Arquivos recentes",
+  "{name} — page {n} of {count}": "{name} — página {n} de {count}",
+  "Copy text": "Copiar texto",
+  "Copied": "Copiado",
 };
 export default strings;
