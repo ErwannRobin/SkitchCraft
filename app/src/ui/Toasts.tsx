@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t as tr } from '../i18n';
-import { POLICIES, notifyType, policyOf, record, setPolicy, useNotifications, type NotifyPolicy } from './notifications';
+import { policiesFor, policyOf, record, setPolicy, useNotifications, type NotifyPolicy, type NotifyType } from './notifications';
 
 export interface ToastAction { label: string; run(): void }
-export interface Toast { id: number; kind: 'info' | 'error'; text: string; detail?: string; action?: ToastAction }
+export interface Toast { id: number; type: NotifyType; kind: 'info' | 'error'; text: string; detail?: string; action?: ToastAction }
 
 /** Most notifications kept at once; older ones are dropped. */
 export const TOAST_MAX = 5;
@@ -18,11 +18,11 @@ export function useToasts() {
   const next = useRef(1);
   const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const clear = useCallback(() => setToasts([]), []);
-  const push = useCallback((kind: Toast['kind'], text: string, detail?: string, action?: ToastAction) => {
+  const push = useCallback((type: NotifyType, text: string, detail?: string, action?: ToastAction) => {
     const id = next.current++;
     // every notification goes to the centre; only the types set to "show" pop up
-    if (record(kind, text, detail) !== 'show') return id;
-    setToasts((t) => addToast(t, { id, kind, text, detail, action }));
+    if (record(type, text, detail) !== 'show') return id;
+    setToasts((t) => addToast(t, { id, type, kind: type === 'error' ? 'error' : 'info', text, detail, action }));
     return id;
   }, []);
   return { toasts, push, dismiss, clear };
@@ -43,7 +43,7 @@ function Item({ t, onDismiss, paused, depth }: { t: Toast; onDismiss(id: number)
       aria-hidden={hidden || undefined} inert={hidden || undefined}>
       <div className="toast-body"><strong>{tr(t.text)}</strong>{t.detail && <small>{tr(t.detail)}</small>}</div>
       {t.action && <button type="button" className="toast-action" onClick={() => { t.action?.run(); onDismiss(t.id); }}>{tr(t.action.label)}</button>}
-      <PolicyMenu type={notifyType(t.text)} onChange={(p) => { if (p !== 'show') onDismiss(t.id); }} />
+      <PolicyMenu type={t.type} onChange={(p) => { if (p !== 'show') onDismiss(t.id); }} />
       <button type="button" className="toast-x" onClick={() => onDismiss(t.id)} aria-label={tr('Dismiss notification')}>×</button>
     </div>
   );
@@ -88,12 +88,12 @@ export const POLICY_HINT: Record<NotifyPolicy, string> = {
 };
 
 /** Show / Mute / Hide for one type of notification (segmented). */
-export function PolicyControl({ type, onChange }: { type: string; onChange?(p: NotifyPolicy): void }) {
+export function PolicyControl({ type, onChange }: { type: NotifyType; onChange?(p: NotifyPolicy): void }) {
   useNotifications();
   const cur = policyOf(type);
   return (
     <span className="policy-seg" role="radiogroup" aria-label={tr('How to show this type of notification')}>
-      {POLICIES.map((p) => (
+      {policiesFor(type).map((p) => (
         <button key={p} type="button" role="radio" aria-checked={cur === p} title={tr(POLICY_HINT[p])}
           onClick={() => { setPolicy(type, p); onChange?.(p); }}>{tr(POLICY_LABEL[p])}</button>
       ))}
@@ -102,7 +102,7 @@ export function PolicyControl({ type, onChange }: { type: string; onChange?(p: N
 }
 
 /** A bell on a notification: opens Show / Mute / Hide for its type. */
-function PolicyMenu({ type, onChange }: { type: string; onChange(p: NotifyPolicy): void }) {
+function PolicyMenu({ type, onChange }: { type: NotifyType; onChange(p: NotifyPolicy): void }) {
   const [open, setOpen] = useState(false);
   return (
     <span className="toast-policy">

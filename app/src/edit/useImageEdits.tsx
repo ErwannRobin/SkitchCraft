@@ -3,6 +3,7 @@ import { editPointMap } from '../annotate/transform';
 import type { AnnotatorApi, PointMap } from '../annotate/toolState';
 import { errorMessage, type Backend } from '../lib/backend';
 import type { Adjustments, AngleFill, EditCapabilities, EditOp, EditProgress, ImageSummary, Point, Quad, RedEye } from '../lib/types';
+import type { NotifyType } from '../ui/notifications';
 import type { CanvasCtx } from '../viewer/ImageCanvas';
 import type { Size, View } from '../viewer/viewport';
 import { ZERO_ADJUSTMENTS, isIdentityAdjust } from './adjust';
@@ -18,7 +19,7 @@ import { ResizeSheet } from './ResizeSheet';
 
 export { IMAGE_COMMANDS, type ImageCommand } from './commands';
 
-export type Notify = (kind: 'info' | 'error', title: string, detail?: string, action?: { label: string; run(): void }) => void;
+export type Notify = (type: NotifyType, title: string, detail?: string, action?: { label: string; run(): void }) => void;
 export type EditMode = 'extend' | 'straighten' | 'redEye' | 'rotateAngle' | 'resize' | 'adjust';
 
 export interface ImageEditsOptions {
@@ -124,7 +125,7 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
 
   const reportFailure = useCallback((e: unknown, what: string) => {
     const { code, message } = errorMessage(e);
-    if (code === 'cancelled') latest.current.notify('info', 'Edit cancelled');
+    if (code === 'cancelled') latest.current.notify('edit', 'Edit cancelled');
     else latest.current.notify('error', what, message);
   }, []);
 
@@ -138,7 +139,7 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
     const { annotator: a, onDocCreated, notify } = latest.current;
     if (epoch.current !== startEpoch || latest.current.displayDoc?.docId !== source.docId) {
       void backend.closeImage(summary.docId).catch(() => undefined);
-      notify('info', 'Edit discarded: the image changed');
+      notify('edit', 'Edit discarded: the image changed');
       return;
     }
     a.applyImageEdit(summary, map);
@@ -147,9 +148,9 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
     after?.(summary);
     // edits whose result is plain to see (turned, cropped, straightened...) need no message
     if (!title) return;
-    notify('info', title, detail, {
+    notify('edit', title, detail, {
       label: 'Undo',
-      run: () => { if (!latest.current.annotator.undoImageEdit(summary.docId)) latest.current.notify('info', 'Nothing to undo: the image changed since'); },
+      run: () => { if (!latest.current.annotator.undoImageEdit(summary.docId)) latest.current.notify('edit', 'Nothing to undo: the image changed since'); },
     });
   }, [backend]);
 
@@ -178,7 +179,7 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
         const path = await backend.pickFile();
         if (!path) return;
         const next = await backend.openImage(path);
-        if (next.docId === doc.docId) { latest.current.notify('info', 'Already showing this image'); return; }
+        if (next.docId === doc.docId) { latest.current.notify('edit', 'Already showing this image'); return; }
         const s = Math.min(next.width / doc.width, next.height / doc.height);
         const map: PointMap = (p: Point) => ({ x: p.x * s, y: p.y * s });
         commit(doc, startEpoch, next, map, null, next.fileName);
@@ -195,7 +196,7 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
       if (latest.current.displayDoc?.docId !== doc.docId) return;
       if (r.quad && r.confidence >= DETECT_MIN_CONFIDENCE) {
         if (manual || !quadTouched.current) { setQuad(r.quad); quadTouched.current = false; }
-      } else if (manual) latest.current.notify('info', 'No document found', 'Drag the corners into place by hand.');
+      } else if (manual) latest.current.notify('edit', 'No document found', 'Drag the corners into place by hand.');
     } catch (e) {
       if (manual) latest.current.notify('error', 'Detection failed', errorMessage(e).message);
     } finally { setDetecting(false); }

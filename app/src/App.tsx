@@ -459,13 +459,13 @@ export default function App({ backend }: { backend: Backend }) {
     }
   }, [backend, liveDocIds]);
   const onDocCreated = useCallback((s: ImageSummary) => { if (s.docId !== docRef.current?.docId) derived.current.set(s.docId, { born: Date.now() }); }, []);
-  const notify = useCallback<Notify>((kind, title, detail, action) => { push(kind, title, detail, action); }, [push]);
+  const notify = useCallback<Notify>((type, title, detail, action) => { push(type, title, detail, action); }, [push]);
   const edits = useImageEdits({ backend, annotator: ann, displayDoc, onDocCreated, notify });
   const editsRef = useRef(edits); editsRef.current = edits;
   /** True (with a toast) while an image edit runs: the document under it must not change. */
   const editBusy = useCallback(() => {
     if (!editsRef.current.busy) return false;
-    push('info', 'Finish or cancel the current edit first');
+    push('edit', 'Finish or cancel the current edit first');
     return true;
   }, [push]);
   const reopenRef = useRef<() => boolean>(() => false);
@@ -755,7 +755,7 @@ export default function App({ backend }: { backend: Backend }) {
     abortOpens();
     const info: OriginInfo = { key: `${origin}:${++originSeq.current}`, docId: summary.docId, fileName: summary.fileName };
     const t0 = performance.now();
-    if (!(await show(summary, t0, info, true))) { push('info', 'Image discarded', 'The current image was kept.'); return false; }
+    if (!(await show(summary, t0, info, true))) { push('capture', 'Image discarded', 'The current image was kept.'); return false; }
     virtualListing.current = null;
     setListing(null); listingRef.current = null; setIndex(null); setStrip(false); setError(null);
     return true;
@@ -805,14 +805,14 @@ export default function App({ backend }: { backend: Backend }) {
   const copyNow = useCallback(async () => {
     // selected text of the picture wins over copying the picture
     if (copyTextRef.current()) return;
-    if (mediaRef.current) { push('info', t('Copy is not available for animations and videos')); return; }
+    if (mediaRef.current) { push('clipboard', t('Copy is not available for animations and videos')); return; }
     if (coveredRef.current || busyRef.current || annot.current.isEditing) return;
     const snap = snapshotForExport(annot.current.displayDoc, annot.current);
     if (!snap) return;
     try {
       setBusy(true); busyRef.current = true;
       const r = await backend.copyFlattened(snap.docId, snap.annotations, snap.crop);
-      push('info', `Copied ${r.width}×${r.height} to the clipboard`, [...r.warnings, r.redactionsVerified ? '' : 'Redactions NOT verified'].filter(Boolean).join('\n'));
+      push('clipboard', `Copied ${r.width}×${r.height} to the clipboard`, [...r.warnings, r.redactionsVerified ? '' : 'Redactions NOT verified'].filter(Boolean).join('\n'));
     } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
   }, [backend, fail, push]);
 
@@ -915,7 +915,7 @@ export default function App({ backend }: { backend: Backend }) {
       // only the first save says where it went (and warns when something is obscured: the file keeps what is under it)
       if (!known || ask) {
         const hidden = snap.annotations.some((a) => a.kind === 'redaction');
-        push('info', t('Saved as an editable document'), hidden ? t('Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.') : target);
+        push('save', t('Saved as an editable document'), hidden ? t('Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.') : target);
       }
     } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
   }, [backend, markSaved, push, fail]);
@@ -948,7 +948,7 @@ export default function App({ backend }: { backend: Backend }) {
       const first = !pdf.out || ask;
       pdf.out = target;
       for (const [p, h] of histories) markSaved(p, h);
-      if (first) push('info', t('Saved'), target);
+      if (first) push('save', t('Saved'), target);
       return true;
     } catch (e) { fail(e); return false; } finally { setBusy(false); busyRef.current = false; }
   }, [backend, markSaved, push, fail]);
@@ -978,7 +978,7 @@ export default function App({ backend }: { backend: Backend }) {
     try {
       await backend.exportAnimated(d.path, snap.annotations, snap.crop ?? null, out);
       markSaved(nav.path, annot.current.snapshot());
-      push('info', t('Saved'), out);
+      push('save', t('Saved'), out);
     } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
   }, [backend, markSaved, push, fail]);
 
@@ -992,7 +992,7 @@ export default function App({ backend }: { backend: Backend }) {
     const out = await backend.pickMediaSavePath(`${stem}${tx.rotate || tx.flip ? '-rotated' : ''}.${ext}`, ext).catch(() => null);
     if (!out) return;
     setBusy(true); busyRef.current = true;
-    try { await backend.saveMedia(m.path, out, tx); push('info', t('Saved'), out); } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
+    try { await backend.saveMedia(m.path, out, tx); push('save', t('Saved'), out); } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
   }, [backend, push, fail]);
 
   // ---- recovery: autosave and restore
@@ -1045,14 +1045,14 @@ export default function App({ backend }: { backend: Backend }) {
         if (files.length === 0) { setListing(null); listingRef.current = null; setStrip(false); setIndex(null); }
         await show(first.image, t0);
       }
-      for (const f of files) if (f.sourceChanged) push('info', `“${f.fileName}” changed on disk since the snapshot`, 'Your annotations were restored on top of the current file.');
+      for (const f of files) if (f.sourceChanged) push('file-change', `“${f.fileName}” changed on disk since the snapshot`, 'Your annotations were restored on top of the current file.');
       // documents without a file beyond the first cannot be reached through a listing: queue them
       const rest = usable.filter((s2) => s2 !== first && s2.kind === 'origin').map((s2) => (s2 as Extract<typeof s2, { kind: 'origin' }>).image);
       setQueued(rest);
       // the old sessions stay on disk until every restored item has been shown
       if (rest.length) pendingSessions.current.push(...got.map((g) => g.sid));
       else for (const g of got) await backend.recoveryDiscard(g.sid).catch(() => {});
-      push('info', `Restored ${usable.length} image${usable.length === 1 ? '' : 's'}`, skipped.length ? `Skipped: ${skipped.map((s) => s.fileName).join(', ')}` : undefined);
+      push('file-change', `Restored ${usable.length} image${usable.length === 1 ? '' : 's'}`, skipped.length ? `Skipped: ${skipped.map((s) => s.fileName).join(', ')}` : undefined);
       recoveryList.remove(sessions.map((s) => s.id));
     } catch (e) { fail(e); } finally { setRestoring(false); }
   }, [backend, openFile, openIndex, show, push, fail, recoveryList, abortOpens, fetchVirtual, setVirtual]);
@@ -1130,7 +1130,7 @@ export default function App({ backend }: { backend: Backend }) {
     const m = mediaRef.current;
     if (m && !docRef.current) {
       closedMedia.current = m.path; resetMedia(); forgetLastImage();
-      push('info', t('Closed “{name}”', { name: m.fileName }), t('Press {keys} to bring it back.', { keys: mac ? '⌘Z' : 'Ctrl+Z' }), { label: 'Undo', run: () => { closedMedia.current = null; void openMediaDoc(m.path); } });
+      push('edit', t('Closed “{name}”', { name: m.fileName }), t('Press {keys} to bring it back.', { keys: mac ? '⌘Z' : 'Ctrl+Z' }), { label: 'Undo', run: () => { closedMedia.current = null; void openMediaDoc(m.path); } });
       return;
     }
     const d = docRef.current;
@@ -1138,7 +1138,7 @@ export default function App({ backend }: { backend: Backend }) {
     await recovery.discardOwn();
     forgetLastImage();
     doCloseDoc(true);
-    push('info', t('Closed “{name}”', { name: d.fileName }), t('Press {keys} to bring it back.', { keys: mac ? '⌘Z' : 'Ctrl+Z' }), { label: 'Undo', run: () => { reopenRef.current(); } });
+    push('edit', t('Closed “{name}”', { name: d.fileName }), t('Press {keys} to bring it back.', { keys: mac ? '⌘Z' : 'Ctrl+Z' }), { label: 'Undo', run: () => { reopenRef.current(); } });
     // back to the start screen: no tool armed, nothing selected
     annot.current.setTool('arrow');
   }, [recovery, doCloseDoc, push, mac, resetMedia, openMediaDoc]);
@@ -1204,9 +1204,9 @@ export default function App({ backend }: { backend: Backend }) {
     ignore: saveFlow.recentlyWritten,
     onSourceModified: (path) => {
       const now = Date.now(); if (now - (toastedAt.current.get(path) ?? 0) < 2000) return; toastedAt.current.set(path, now);
-      notify('info', `“${baseName(path)}” changed on disk`, 'Reload to see the new version. Your annotations are kept.', { label: 'Reload', run: () => { void reloadCurrent(path); } });
+      notify('file-change', `“${baseName(path)}” changed on disk`, 'Reload to see the new version. Your annotations are kept.', { label: 'Reload', run: () => { void reloadCurrent(path); } });
     },
-    onSourceRemoved: (path) => notify('info', `“${baseName(path)}” was moved or deleted`, 'Your changes are kept until you close it.'),
+    onSourceRemoved: (path) => notify('file-change', `“${baseName(path)}” was moved or deleted`, 'Your changes are kept until you close it.'),
     onFolderChanged: relist,
   });
 
@@ -1266,7 +1266,7 @@ export default function App({ backend }: { backend: Backend }) {
   }, [backend, editBusy, fail, closeExtras]);
   /** Compare the current document with a picked file. */
   const compareWith = useCallback(async () => {
-    if (!docRef.current) { push('info', 'Open an image first'); return; }
+    if (!docRef.current) { push('app', 'Open an image first'); return; }
     try { const p = await backend.pickFile(); if (p) await beginCompare(null, p); } catch (e) { fail(e); }
   }, [backend, beginCompare, push, fail]);
   const compareIndices = useCallback((a: number, b: number) => {
@@ -1280,7 +1280,7 @@ export default function App({ backend }: { backend: Backend }) {
   // ---- grid view
   const toggleGrid = useCallback(() => {
     if (gridRef.current) { setGridMode(false); return; }
-    if (!listingRef.current) { push('info', 'Open a folder or several images first'); return; }
+    if (!listingRef.current) { push('app', 'Open a folder or several images first'); return; }
     if (compareRef.current) closeCompare();
     setGridMode(true);
   }, [push, closeCompare]);
@@ -1552,7 +1552,7 @@ export default function App({ backend }: { backend: Backend }) {
   /** Share menu: the annotated picture goes to a system service (by its title), or becomes the desktop picture. */
   const share = useCallback(async (service: string) => {
     const f = await prepareDragOut();
-    if (!f) { push('info', t('Open an image first')); return; }
+    if (!f) { push('share', t('Open an image first')); return; }
     try {
       if (service === '@desktop') await backend.setDesktopPicture(f.path);
       else await backend.shareFile(service, f.path);

@@ -14,7 +14,7 @@ below. Nothing else needs to be remembered.
 - Every user-visible string goes through `t()` and gets a key in **every** file of `app/src/i18n/locales/` (there is a
   test that checks this; translate properly, do not copy English).
 - Before committing: `cd app && npm run typecheck && npm test`; when Rust changed also
-  `cargo fmt --all && cargo clippy -p skitchcraft --all-targets -- -D warnings && cargo test -p <crates touched>`
+  `cargo fmt --all && cargo clippy -p vw-app --all-targets -- -D warnings && cargo test -p <crates touched>`
   (check the package name in `app/src-tauri/Cargo.toml`).
 - Commit with a Conventional Commit message, then `git push`. Never commit to `main`, never force-push.
 - Keep the design language of `docs/ui/skitch-style.md`. Simple first: no new settings unless the task asks for one.
@@ -38,7 +38,7 @@ below. Nothing else needs to be remembered.
   enters full screen, waits for the transition, and asserts the window's inner size equals the monitor size (and the
   web view's `innerWidth/innerHeight` match), then leaves and asserts the old size is back. Run it.
 
-- [ ] **T2 — Notification types are a fixed catalogue.**
+- [x] **T2 — Notification types are a fixed catalogue.**
   Today a type is guessed from the text (`notifyType` in `app/src/ui/notifications.ts`), so Settings only lists types
   already met and the centre groups by sentence. Replace with a catalogue in `notifications.ts`: an ordered list of
   `{ id, label, description, defaultPolicy }`, about 8-10 types covering every call site, e.g. `save` (saved,

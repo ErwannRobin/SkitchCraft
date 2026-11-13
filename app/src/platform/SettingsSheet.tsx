@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LANGUAGES, langPref, setLangPref, t } from '../i18n';
 import { PolicyControl } from '../ui/Toasts';
-import { knownTypes, useNotifications } from '../ui/notifications';
+import { NotifyTypeIcon } from '../ui/NotifyTypeIcon';
+import { NOTIFY_TYPES, policyOf, resetPolicies, useNotifications } from '../ui/notifications';
 import type { Backend } from '../lib/backend';
 import { errorMessage } from '../lib/backend';
 import { displayShortcut } from '../lib/shortcuts';
@@ -192,21 +193,22 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
   );
 }
 
-/** One row per type of notification met so far (or set before): Show / Mute / Hide. */
+/** Every type of notification, always listed, each with its own Show / Mute / Hide. */
 function NotificationSettings() {
-  const st = useNotifications();
-  const types = knownTypes(st);
+  useNotifications();
+  const changed = NOTIFY_TYPES.some((i) => policyOf(i.id) !== i.defaultPolicy);
   return (
     <section aria-labelledby="set-notifications">
       <h3 id="set-notifications">{t('Notifications')}</h3>
-      {types.length === 0 && <p className="set-note">{t('Notifications you receive are listed here, so you can choose how each kind is shown.')}</p>}
-      {types.map((k) => (
-        <div key={k.type} className="set-row inline">
-          <span className="set-label">{t(k.sample)}</span>
-          <PolicyControl type={k.type} />
+      {NOTIFY_TYPES.map((i) => (
+        <div key={i.id} className="set-notify">
+          <span className="notif-ico"><NotifyTypeIcon type={i.id} /></span>
+          <span className="set-notify-text"><span className="set-label">{t(i.label)}</span><small>{t(i.description)}</small></span>
+          <PolicyControl type={i.id} />
         </div>
       ))}
       <p className="set-note">{t('Show: a notification appears. Mute: it only goes to the notification center. Hide: it is dropped.')}</p>
+      <button type="button" className="set-reset" disabled={!changed} onClick={resetPolicies}>{t('Reset to defaults')}</button>
     </section>
   );
 }

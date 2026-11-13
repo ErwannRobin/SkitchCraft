@@ -5,11 +5,12 @@ import { errorMessage, type Backend } from '../lib/backend';
 import { isMacPlatform } from '../lib/shortcuts';
 import type { CaptureCapabilities, CaptureMode, CaptureShortcuts, ImageSummary, RecentFile } from '../lib/types';
 import type { Command, WheelMode } from '../ui/commands';
+import type { NotifyType } from '../ui/notifications';
 import { isTextField, routeMenuCommand } from './menuRouting';
 import { PlatformUI } from './PlatformUI';
 import { migrateLegacyRecents } from './recents';
 
-export type Notify = (kind: 'info' | 'error', title: string, detail?: string, action?: { label: string; run(): void }) => void;
+export type Notify = (type: NotifyType, title: string, detail?: string, action?: { label: string; run(): void }) => void;
 
 /** What App provides to the platform layer. */
 export interface PlatformHost {
@@ -108,7 +109,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
         setCapturing(mode);
         const hide = (await backend.prefGet<boolean>('capture.hideWindow')) ?? true;
         const summary = await backend.captureScreen(mode, hide);
-        if (summary && await hostRef.current.showDocument(summary, 'capture')) notify('info', 'Screenshot captured');
+        if (summary && await hostRef.current.showDocument(summary, 'capture')) notify('capture', 'Screenshot captured');
       } catch (e) {
         const { code } = errorMessage(e);
         if (code === 'cancelled') return;
@@ -127,7 +128,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const paste = useCallback(() => {
     void backend.pasteImage().then(async (s) => {
       if (s) await hostRef.current.showDocument(s, 'clipboard');
-      else notify('info', 'The clipboard has no image');
+      else notify('clipboard', 'The clipboard has no image');
     }).catch((e) => fail('Paste failed', e));
   }, [backend, fail, notify]);
   const pasteRef = useRef(paste); pasteRef.current = paste;
@@ -157,7 +158,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
         case 'hostUndo': h.undo(); break;
         case 'hostRedo': h.redo(); break;
         case 'run': a.command.run(); break;
-        case 'disabled': h.notify('info', a.reason); break;
+        case 'disabled': h.notify('app', a.reason); break;
         case 'open': h.openPaths([a.path]); break;
         case 'unknown': break;
       }
