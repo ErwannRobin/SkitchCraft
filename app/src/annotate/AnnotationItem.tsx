@@ -6,6 +6,7 @@ import {
   annotationBounds, arrowOutline, clampCornerRadius, FONT_STACK, haloArrow, haloEmoji, haloStamp, haloStroked, haloText, markerLayout, padRect,
   PILL_FILL, pivotOf, rgba, rotationOf, shadowEmoji, shadowStamp, shadowStroked, shadowText, stampLabelLayout, stampSymbol, textLayout,
 } from './geometry';
+import { isLinkNote } from '../viewer/pdfLinks';
 import { EditedLine } from './EditedLine';
 import { measureText } from './measure';
 import { PixelatePreview, type FetchRef } from './PixelatePreview';
@@ -64,6 +65,7 @@ export interface ItemProps {
 }
 
 export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, doc, fetchRef, live, player }: ItemProps) {
+  if (isLinkNote(a)) return null; // a link note draws nothing
   const alpha = (c: Color) => c.a / 255;
   const outline = ('outline' in a && a.outline) || OUTLINE_DEFAULT;
   const halo = outline.a > 0 ? col(outline) : null;

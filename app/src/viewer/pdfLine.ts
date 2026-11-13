@@ -5,6 +5,8 @@ import type { Color, PdfLine } from '../lib/types';
 import { pdfLayers, pdfRuns } from './pdfRuns';
 import { fontLook } from './pdfLook';
 import { forgetLineWidths, lineWidth } from '../annotate/lineFont';
+import { currentPdfLinks } from './PdfLinkLayer';
+import type { PdfLink } from './pdfLinks';
 
 const LAYER = '.pdf-text-layer';
 /** Runs further apart than this (in font sizes) are not one line. */
@@ -40,6 +42,33 @@ export function joinRunTexts(runs: { text: string; box: RunBox }[]): { text: str
     text += r.text;
   });
   return { text, starts };
+}
+
+/**
+ * The pieces a line is cut into by the links on it: character ranges [from, to) of the line's text. `edges` are the
+ * character positions where a link starts or ends (any order, may repeat or lie outside 0..length); pieces that are
+ * empty are left out. A line is edited one piece at a time, so a link keeps its own colour and stays under its box.
+ */
+export function linePieces(length: number, edges: number[]): [number, number][] {
+  const n = Math.max(0, Math.floor(length));
+  const cuts = [...new Set([0, n, ...edges.filter((e) => Number.isFinite(e)).map((e) => Math.min(n, Math.max(0, Math.round(e))))])].sort((a, b) => a - b);
+  const pieces: [number, number][] = [];
+  for (let i = 1; i < cuts.length; i++) pieces.push([cuts[i - 1], cuts[i]]);
+  return pieces;
+}
+
+/** The piece holding the caret (a caret on a cut belongs to the piece that starts there, except at the very end of the line). */
+export function pieceAt(pieces: [number, number][], caret: number): [number, number] {
+  if (!pieces.length) return [0, 0];
+  return pieces.find(([from, to]) => caret >= from && caret < to) ?? (caret < pieces[0][0] ? pieces[0] : pieces[pieces.length - 1]);
+}
+
+/** The links lying on a line: they share its vertical band (by more than half of the smaller height) and overlap its horizontal extent. */
+function linksOnLine(links: PdfLink[], top: number, bottom: number, left: number, right: number): PdfLink[] {
+  return links.filter((l) => {
+    const v = Math.min(bottom, l.y + l.h) - Math.max(top, l.y);
+    return v > 0.5 * Math.min(bottom - top, l.h) && l.x < right && l.x + l.w > left;
+  });
 }
 
 /** The run (a span of the text layer) an event target or node is in. */
@@ -227,7 +256,58 @@ export async function pdfLineAt(span: HTMLElement, offset: number): Promise<PdfL
   const first = runs[0].box, last = runs[runs.length - 1].box;
   const top = Math.min(...runs.map((r) => r.box.y)), bottom = Math.max(...runs.map((r) => r.box.y + r.box.h));
   const pad = 0.06 * mine.size;
-  const box = { x: first.x - pad, y: top - pad / 2, width: last.x + last.w - first.x + 2 * pad, height: bottom - top + pad };
+  const mi = members.indexOf(0);
+  const lineCaret = Math.min(text.length, (starts[mi] ?? 0) + Math.max(0, offset));
+
+  // a line holding links is edited one piece at a time (before a link, the link's text, after it), so each keeps its colour
+  let from = 0, to = text.length, x0 = first.x, x1 = last.x + last.w, atX = first.x;
+  const kx = layer.offsetWidth / L.width;
+  const onLine = linksOnLine(currentPdfLinks(), top, bottom, first.x, last.x + last.w);
+  if (onLine.length) {
+    const spanOf = (m: number) => spans[members[m]];
+    /** A layer x as a character position of the line's text (a gap between runs: the start of the next one). */
+    const posOf = (x: number) => {
+      for (let m = 0; m < runs.length; m++) {
+        const b = runs[m].box;
+        if (x < b.x) return starts[m];
+        if (x <= b.x + b.w) return starts[m] + offsetInSpan(spanOf(m), L.left + x / kx);
+      }
+      return text.length;
+    };
+    /** The run holding character `p` of the line's text, as `starts[m] <= p < starts[m] + length` (or `<= end` with `inclusive`). */
+    const runOf = (p: number, inclusive: boolean) => runs.findIndex((r, m) => (inclusive ? p > starts[m] && p <= starts[m] + r.text.length : p >= starts[m] && p < starts[m] + r.text.length));
+    /** The layer x of the left (or right) side of character `k` of run `m`, measured on its glyph. */
+    const glyphX = (m: number, k: number, side: 'left' | 'right') => {
+      const node = spanOf(m).firstChild, b = runs[m].box;
+      if (!node || node.nodeType !== 3 || typeof document === 'undefined') return side === 'left' ? b.x : b.x + b.w;
+      const range = document.createRange();
+      range.setStart(node, k); range.setEnd(node, k + 1);
+      const r = range.getBoundingClientRect();
+      return ((side === 'left' ? r.left : r.right) - L.left) * kx;
+    };
+    /** Where character `p` begins on the page (a gap before it: the next run's left edge). */
+    const startX = (p: number) => {
+      const m = runOf(p, false);
+      if (m >= 0) return glyphX(m, p - starts[m], 'left');
+      const next = runs.findIndex((_, i) => starts[i] >= p);
+      return next >= 0 ? runs[next].box.x : last.x + last.w;
+    };
+    const pieces = linePieces(text.length, onLine.flatMap((l) => [posOf(l.x), posOf(l.x + l.w)]));
+    [from, to] = pieceAt(pieces, lineCaret);
+    if (!(from === 0 && to === text.length)) {
+      if (!text.slice(from, to).trim()) return null;
+      x0 = startX(from);
+      // the end of a piece followed by another is the start of that one: the two boxes meet without overlapping
+      if (to >= text.length) x1 = last.x + last.w;
+      else { const m = runOf(to, true); x1 = m >= 0 && starts[m] + runs[m].text.length === to ? glyphX(m, to - starts[m] - 1, 'right') : startX(to); }
+      const m0 = runOf(from, false);
+      const own = m0 >= 0 && from === starts[m0] ? pdfRuns.get(spanOf(m0))?.x : undefined;
+      atX = own ?? x0;
+    }
+  }
+  const cutL = from > 0, cutR = to < text.length;
+  const box = { x: x0 - (cutL ? 0 : pad), y: top - pad / 2, width: x1 - x0 + (cutL ? 0 : pad) + (cutR ? 0 : pad), height: bottom - top + pad };
+  const piece = text.slice(from, to);
   const font = await fontOf(span, layer);
   // the spacing the page gives the letters of the run under the pointer, kept for what is typed
   forgetLineWidths();
@@ -235,13 +315,12 @@ export async function pdfLineAt(span: HTMLElement, offset: number): Promise<PdfL
   const tracking = trackingOf(mine.w, lineWidth(own, mine.size, { ...font, tracking: 0 }), [...own].length, mine.size);
   const { samplePdfInk } = await import('../lib/pdf');
   const { ink, paper } = await samplePdfInk(info.doc, info.index, info.scale, box).catch(() => ({ ink: { r: 0, g: 0, b: 0, a: 255 }, paper: { r: 255, g: 255, b: 255, a: 255 } }));
-  const mi = members.indexOf(0);
-  const caret = Math.min(text.length, (starts[mi] ?? 0) + Math.max(0, offset));
+  const caret = Math.min(piece.length, Math.max(0, lineCaret - from));
   return {
-    line: { box, baseline: mine.baseline, text, ...font, tracking, paper },
+    line: { box, baseline: mine.baseline, text: piece, ...font, tracking, paper },
     size: mine.size, color: ink,
-    at: { x: first.x, y: mine.baseline - 0.8 * mine.size },
-    caret, word: wordRange(text, caret),
+    at: { x: atX, y: mine.baseline - 0.8 * mine.size },
+    caret, word: wordRange(piece, caret),
   };
 }
 

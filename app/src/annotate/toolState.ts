@@ -109,6 +109,8 @@ export interface AnnotatorApi {
   /** With a selection, colour / outline / size also restyle it (one undo step). */
   setStyle(patch: Partial<ToolStyle>): void;
   annotations: Annotation[];
+  /** Changes the links of a PDF page: `fn` gets the list and returns it with link notes added, changed or removed, as one undoable step (the selection stays). */
+  changeLinks(fn: (list: Annotation[]) => Annotation[]): void;
   canUndo: boolean;
   canRedo: boolean;
   undo(): void;

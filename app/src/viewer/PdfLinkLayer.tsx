@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '../i18n';
 import type { PdfDoc } from '../lib/pdf';
-import { linkAt, linkText, type PdfLink } from './pdfLinks';
+import type { Annotation } from '../lib/types';
+import { effectiveLinks, linkAt, linkText, type PdfLink } from './pdfLinks';
 import type { Size, View } from './viewport';
 
 /** What the pointer must not be taken from: the editor, the selection bar and any control floating over the page. */
-const CONTROLS = '.text-input, .pdf-sel-bar, .text-copy, button, input, textarea, [role="menu"]';
+const CONTROLS = '.text-input, .pdf-sel-bar, .link-editor, .text-copy, button, input, textarea, [role="menu"]';
 /** A press that moves farther than this is a drag, not a click on a link. */
 const CLICK_SLOP = 4;
 /** The wait before a click opens its link: a double-click (which edits the line of text) cancels it. */
@@ -14,6 +15,8 @@ const TIP_W = 320;
 
 interface Props {
   doc: PdfDoc; index: number; pageScale: number; view: View; vp: Size;
+  /** The annotations of the page: the link notes among them change, add and remove links (see `effectiveLinks`). */
+  notes: Annotation[];
   /** The pointer tool is active and nothing is being typed: links react. */
   active: boolean;
   /** An annotation of the user is at this client point: it wins over the link under it. */
@@ -30,6 +33,9 @@ const toDoc = (c: NonNullable<typeof current>, clientX: number, clientY: number)
   return { x: (clientX - r.left - c.vp.width / 2) / c.view.scale + c.view.cx, y: (clientY - r.top - c.vp.height / 2) / c.view.scale + c.view.cy };
 };
 
+/** The links of the page on screen (picture pixels), as they are now (the PDF's own with the user's changes); empty when no PDF page shows. */
+export function currentPdfLinks(): PdfLink[] { return current?.links ?? []; }
+
 /** The link of the page on screen under a client point (for the context menu); null when none. */
 export function pdfLinkAtPoint(clientX: number, clientY: number): PdfLink | null {
   if (!current?.host) return null;
@@ -42,18 +48,19 @@ export function pdfLinkAtPoint(clientX: number, clientY: number): PdfLink | null
  * pointer (the text layer and the annotations keep it): it listens on the canvas it sits in, and yields to the user's
  * own annotations, to a text selection and to the controls over the page.
  */
-export function PdfLinkLayer({ doc, index, pageScale, view, vp, active, annotationAt, onOpen }: Props) {
+export function PdfLinkLayer({ doc, index, pageScale, view, vp, notes, active, annotationAt, onOpen }: Props) {
   const root = useRef<HTMLDivElement>(null);
-  const [links, setLinks] = useState<PdfLink[]>([]);
+  const [own, setOwn] = useState<PdfLink[]>([]);
+  const links = useMemo(() => effectiveLinks(own, notes), [own, notes]);
   const [hover, setHover] = useState<PdfLink | null>(null);
   const live = useRef({ links, view, vp, annotationAt, onOpen });
   live.current = { links, view, vp, annotationAt, onOpen };
 
   useEffect(() => {
     let alive = true;
-    setLinks([]);
-    import('../lib/pdf').then(({ loadPdfLinks }) => loadPdfLinks(doc, index, pageScale)).then((l) => { if (alive) setLinks(l); }).catch((e) => { if (alive) console.error('PDF links could not be read', e); });
-    return () => { alive = false; setLinks([]); };
+    setOwn([]);
+    import('../lib/pdf').then(({ loadPdfLinks }) => loadPdfLinks(doc, index, pageScale)).then((l) => { if (alive) setOwn(l); }).catch((e) => { if (alive) console.error('PDF links could not be read', e); });
+    return () => { alive = false; setOwn([]); };
   }, [doc, index, pageScale]);
 
   useEffect(() => {

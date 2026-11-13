@@ -483,5 +483,13 @@ const strings: Record<string, string> = {
   "Copy link address": "Sao chép địa chỉ liên kết",
   "This link cannot be opened": "Không thể mở liên kết này",
   "Page {n}": "Trang {n}",
+  "Edit link…": "Sửa liên kết…",
+  "Remove link": "Xóa liên kết",
+  "Add link…": "Thêm liên kết…",
+  "Address or page number": "Địa chỉ hoặc số trang",
+  "Enter a web address, a mail address or a page number": "Nhập địa chỉ web, địa chỉ email hoặc số trang",
+  "Link added": "Đã thêm liên kết",
+  "Link changed": "Đã đổi liên kết",
+  "Link removed": "Đã xóa liên kết",
 };
 export default strings;

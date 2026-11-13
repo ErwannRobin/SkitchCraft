@@ -483,5 +483,13 @@ const strings: Record<string, string> = {
   "Copy link address": "Copier l’adresse du lien",
   "This link cannot be opened": "Ce lien ne peut pas être ouvert",
   "Page {n}": "Page {n}",
+  "Edit link…": "Modifier le lien…",
+  "Remove link": "Supprimer le lien",
+  "Add link…": "Ajouter un lien…",
+  "Address or page number": "Adresse ou numéro de page",
+  "Enter a web address, a mail address or a page number": "Saisissez une adresse web, une adresse e-mail ou un numéro de page",
+  "Link added": "Lien ajouté",
+  "Link changed": "Lien modifié",
+  "Link removed": "Lien supprimé",
 };
 export default strings;

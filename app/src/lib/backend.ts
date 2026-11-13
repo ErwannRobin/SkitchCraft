@@ -589,7 +589,7 @@ class MockBackend implements Backend {
       '<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>',
       // two links on page 1 (objects 10 and 11): a web address and the second page
       '<< /Type /Annot /Subtype /Link /Rect [72 596 340 612] /Border [0 0 0] /A << /S /URI /URI (https://example.com/terms) >> >>',
-      '<< /Type /Annot /Subtype /Link /Rect [72 578 290 592] /Border [0 0 0] /Dest [5 0 R /Fit] >>'];
+      '<< /Type /Annot /Subtype /Link /Rect [184 578 224 592] /Border [0 0 0] /Dest [5 0 R /Fit] >>'];
     let out = '%PDF-1.4\n'; const offs: number[] = [];
     objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
     const xref = out.length;

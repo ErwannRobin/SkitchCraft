@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Annotation, Color, ImageSummary, PdfLine, Point, Rect } from '../lib/types';
 import type { PdfLineHit } from '../viewer/pdfLine';
 import type { ToolPointerCtx } from '../viewer/ImageCanvas';
+import { isLinkNote } from '../viewer/pdfLinks';
 import { arrangeList } from './arrange';
 import { bakeLines } from './bakeLine';
 import { drawWithRatio, ratioValue, refitToRatio, resizeWithRatio } from './cropRatio';
@@ -524,7 +525,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
 
   // ---- selection operations
   const select = useCallback((ids: string[]) => setSel(ids), [setSel]);
-  const selectAll = useCallback(() => { setToolState('select'); setSel(hR.current.list.map((a) => a.id)); }, [setSel]);
+  const selectAll = useCallback(() => { setToolState('select'); setSel(hR.current.list.filter((a) => !isLinkNote(a)).map((a) => a.id)); }, [setSel]);
   const deleteSelected = useCallback(() => {
     const ids = new Set(selR.current);
     if (!ids.size) return;
@@ -700,7 +701,10 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     undo: () => stepHistory(historyUndo),
     redo: () => stepHistory(historyRedo),
     undoImageEdit,
-    clear: () => { setSel([]); if (hR.current.list.length) push(() => []); },
+    // link notes (changes to the links of a PDF page) are not annotations to clear
+    clear: () => { setSel([]); if (hR.current.list.some((a) => !isLinkNote(a))) push((l) => l.filter(isLinkNote)); },
+    /** Changes the links of a PDF page: `fn` gets the list and returns it with link notes added, changed or removed, as one undoable step (the selection stays). */
+    changeLinks: (fn: (list: Annotation[]) => Annotation[]) => { push(fn); },
     selectedIds, select, selectAll, deleteSelected, duplicateSelected, arrange, nudge, rotateSelected, scaleSelected, resetRotation, editSelectedText, straightenSelected, place,
     crop: h.crop, clearCrop, cropRatio, setCropRatio, cropDraft, setCropSize, setCropRect, setCrop, cancelCrop, applyCrop,
     updateSelected, selectionStyle,

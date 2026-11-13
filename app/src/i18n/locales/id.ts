@@ -483,5 +483,13 @@ const strings: Record<string, string> = {
   "Copy link address": "Salin alamat tautan",
   "This link cannot be opened": "Tautan ini tidak dapat dibuka",
   "Page {n}": "Halaman {n}",
+  "Edit link…": "Edit tautan…",
+  "Remove link": "Hapus tautan",
+  "Add link…": "Tambah tautan…",
+  "Address or page number": "Alamat atau nomor halaman",
+  "Enter a web address, a mail address or a page number": "Masukkan alamat web, alamat email, atau nomor halaman",
+  "Link added": "Tautan ditambahkan",
+  "Link changed": "Tautan diubah",
+  "Link removed": "Tautan dihapus",
 };
 export default strings;

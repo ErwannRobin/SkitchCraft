@@ -184,7 +184,7 @@ export async function samplePdfInk(doc: PdfDoc, index: number, scale: number, bo
 /** The links of page `index`, boxes in the pixels of a picture drawn at `scale`. Links that go nowhere the app can follow are left out. */
 export async function loadPdfLinks(doc: PdfDoc, index: number, scale: number): Promise<PdfLink[]> {
   const page = await doc.getPage(index + 1), viewport = page.getViewport({ scale });
-  const anns = (await page.getAnnotations({ intent: 'display' })) as Array<{ subtype?: string; rect?: number[]; url?: unknown; unsafeUrl?: unknown; dest?: unknown }>;
+  const anns = (await page.getAnnotations({ intent: 'display' })) as Array<{ id?: unknown; subtype?: string; rect?: number[]; url?: unknown; unsafeUrl?: unknown; dest?: unknown }>;
   const out: PdfLink[] = [];
   for (const a of anns) {
     // each link on its own: a broken one is skipped, it never fails the page
@@ -193,13 +193,14 @@ export async function loadPdfLinks(doc: PdfDoc, index: number, scale: number): P
       const [x1, y1, x2, y2] = viewport.convertToViewportRectangle(a.rect);
       const box = { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) };
       if (box.w < 1 || box.h < 1) continue;
+      const id = typeof a.id === 'string' ? { id: a.id } : {};
       const url = typeof a.url === 'string' ? a.url : typeof a.unsafeUrl === 'string' ? a.unsafeUrl : undefined;
-      if (url) { out.push({ ...box, url }); continue; }
+      if (url) { out.push({ ...box, ...id, url }); continue; }
       // a destination is a name (looked up first) or an explicit array whose first item is the page: a reference or, already, its index
       const dest = typeof a.dest === 'string' ? await doc.getDestination(a.dest) : a.dest;
       const head = Array.isArray(dest) ? dest[0] : null;
       const target = Number.isInteger(head) ? (head as number) : head && typeof head === 'object' ? await doc.getPageIndex(head as { num: number; gen: number }) : -1;
-      if (target >= 0 && target < doc.numPages) out.push({ ...box, page: target });
+      if (target >= 0 && target < doc.numPages) out.push({ ...box, ...id, page: target });
     } catch { /* skipped */ }
   }
   return out;

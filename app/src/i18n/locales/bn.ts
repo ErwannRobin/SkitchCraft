@@ -483,5 +483,13 @@ const strings: Record<string, string> = {
   "Copy link address": "লিংকের ঠিকানা কপি করুন",
   "This link cannot be opened": "এই লিংকটি খোলা যাবে না",
   "Page {n}": "পৃষ্ঠা {n}",
+  "Edit link…": "লিংক সম্পাদনা…",
+  "Remove link": "লিংক সরান",
+  "Add link…": "লিংক যোগ করুন…",
+  "Address or page number": "ঠিকানা বা পৃষ্ঠা নম্বর",
+  "Enter a web address, a mail address or a page number": "একটি ওয়েব ঠিকানা, ইমেল ঠিকানা বা পৃষ্ঠা নম্বর লিখুন",
+  "Link added": "লিংক যোগ করা হয়েছে",
+  "Link changed": "লিংক পরিবর্তন করা হয়েছে",
+  "Link removed": "লিংক সরানো হয়েছে",
 };
 export default strings;

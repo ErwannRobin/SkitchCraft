@@ -1,5 +1,6 @@
 // Names for the steps of the history, worked out by comparing each state with the one before it. Pure.
 import type { Annotation } from '../lib/types';
+import { isLinkNote } from '../viewer/pdfLinks';
 import type { HistoryState } from './useAnnotator';
 
 export const KIND_NAME: Record<Annotation['kind'], string> = {
@@ -23,6 +24,14 @@ export function describeStep(a: HistoryState, b: HistoryState): StepName {
   const added = b.list.filter((x) => !before.has(x.id));
   const removed = a.list.filter((x) => !after.has(x.id));
   const changed = b.list.filter((x) => before.has(x.id) && !same(before.get(x.id)!, x));
+  // a change to the links of a PDF page (invisible notes) is named for what the user did
+  const notes = [...added, ...removed, ...changed];
+  if (notes.length && notes.every(isLinkNote)) {
+    const link = (x: Annotation) => (x.kind === 'highlight' ? x.link : undefined);
+    const nowGone = added.some((x) => link(x)?.removed) || changed.some((x) => link(x)?.removed && !link(before.get(x.id)!)?.removed) || (removed.length > 0 && !added.length && !changed.length);
+    if (nowGone) return { text: 'Link removed' };
+    return changed.length || added.some((x) => link(x)?.replaces !== undefined) ? { text: 'Link changed' } : { text: 'Link added' };
+  }
   const one = (list: Annotation[]) => (list.length === 1 ? { what: KIND_NAME[list[0].kind] } : null);
   if (added.length && removed.length === 1 && added.length === 1 && added[0].kind === 'text' && removed[0].kind === 'rect') return { text: 'Text replaced' };
   if (added.length && !removed.length) {

@@ -483,5 +483,13 @@ const strings: Record<string, string> = {
   "Copy link address": "Копіювати адресу посилання",
   "This link cannot be opened": "Це посилання неможливо відкрити",
   "Page {n}": "Сторінка {n}",
+  "Edit link…": "Змінити посилання…",
+  "Remove link": "Видалити посилання",
+  "Add link…": "Додати посилання…",
+  "Address or page number": "Адреса або номер сторінки",
+  "Enter a web address, a mail address or a page number": "Введіть вебадресу, адресу пошти або номер сторінки",
+  "Link added": "Посилання додано",
+  "Link changed": "Посилання змінено",
+  "Link removed": "Посилання видалено",
 };
 export default strings;
