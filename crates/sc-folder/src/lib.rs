@@ -15,9 +15,11 @@ mod watch;
 pub use dimensions::read_dimensions;
 pub use watch::{Change, ChangeKind, DEBOUNCE, Watcher};
 
-/// Image extensions the engine can open (lowercase, without the dot).
+/// File extensions a folder listing shows (lowercase, without the dot): the images the engine can open,
+/// plus `pdf` (listed so a folder's documents sit beside its pictures; the engine does not decode them,
+/// the UI draws their first page and opens them as a document).
 pub const SUPPORTED_EXTENSIONS: &[&str] = &[
-    "jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "svg", "svgz", "ora",
+    "jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "svg", "svgz", "ora", "pdf",
 ];
 
 /// Version of the thumbnail cache key scheme. Bump to invalidate every cached thumbnail.
@@ -396,6 +398,7 @@ mod tests {
         assert!(is_supported(Path::new("a.SVG")));
         assert!(is_supported(Path::new("a.svgz")));
         assert!(is_supported(Path::new("a.ORA")));
+        assert!(is_supported(Path::new("a.PDF")));
         assert!(is_supported(Path::new("/x/y.webp")));
         assert!(!is_supported(Path::new("a.txt")));
         assert!(!is_supported(Path::new("noext")));
@@ -408,6 +411,7 @@ mod tests {
         touch(d, "a.JPG", 1);
         touch(d, "b.png", 1);
         touch(d, "c.txt", 1);
+        touch(d, "d.pdf", 1);
         touch(d, ".hidden.jpg", 1);
         fs::create_dir(d.join("sub.jpg")).unwrap();
         fs::create_dir(d.join("sub")).unwrap();
@@ -418,7 +422,7 @@ mod tests {
             .into_iter()
             .map(|e| e.name)
             .collect();
-        assert_eq!(names, vec!["a.JPG", "b.png"]);
+        assert_eq!(names, vec!["a.JPG", "b.png", "d.pdf"]);
     }
 
     #[cfg(unix)]

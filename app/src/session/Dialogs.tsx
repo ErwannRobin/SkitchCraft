@@ -1,8 +1,7 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { t } from '../i18n';
-import type { ExportOptions } from '../lib/types';
 import { useModal } from '../ui/useModal';
-import { ExportSheet, type ExportSheetProps } from './ExportSheet';
+import { ExportSheet, type ExportChoice, type ExportSheetProps } from './ExportSheet';
 import { PasswordDialog } from './PasswordDialog';
 import './session.css';
 
@@ -41,13 +40,13 @@ function ConfirmDialog({ spec, onChoose }: { spec: ConfirmSpec; onChoose(id: str
 type Req =
   | { id: number; kind: 'confirm'; spec: ConfirmSpec; resolve(v: string): void }
   | { id: number; kind: 'password'; name: string; wrong: boolean; resolve(v: string | null): void }
-  | { id: number; kind: 'export'; spec: Omit<ExportSheetProps, 'onSubmit' | 'onCancel'>; resolve(v: ExportOptions | null): void };
+  | { id: number; kind: 'export'; spec: Omit<ExportSheetProps, 'onSubmit' | 'onCancel'>; resolve(v: ExportChoice | null): void };
 
 export interface Dialogs {
   /** Resolves with the id of the chosen button. */
   confirm(spec: ConfirmSpec): Promise<string>;
   /** Resolves with the chosen options, or null when cancelled. */
-  exportSheet(spec: Omit<ExportSheetProps, 'onSubmit' | 'onCancel'>): Promise<ExportOptions | null>;
+  exportSheet(spec: Omit<ExportSheetProps, 'onSubmit' | 'onCancel'>): Promise<ExportChoice | null>;
   /** Asks for a PDF's password; resolves with it, or null when cancelled. */
   askPassword(name: string, wrong: boolean): Promise<string | null>;
   /** Render once at the app root. */
@@ -62,7 +61,7 @@ export function useDialogs(): Dialogs {
   const next = useRef(1);
   const confirm = useCallback((spec: ConfirmSpec) => new Promise<string>((resolve) => setQueue((q) => [...q, { id: next.current++, kind: 'confirm', spec, resolve }])), []);
   const exportSheet = useCallback((spec: Omit<ExportSheetProps, 'onSubmit' | 'onCancel'>) =>
-    new Promise<ExportOptions | null>((resolve) => setQueue((q) => [...q, { id: next.current++, kind: 'export', spec, resolve }])), []);
+    new Promise<ExportChoice | null>((resolve) => setQueue((q) => [...q, { id: next.current++, kind: 'export', spec, resolve }])), []);
   const askPassword = useCallback((name: string, wrong: boolean) =>
     new Promise<string | null>((resolve) => setQueue((q) => [...q, { id: next.current++, kind: 'password', name, wrong, resolve }])), []);
   const head = queue[0];

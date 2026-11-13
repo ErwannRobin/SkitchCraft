@@ -62,3 +62,12 @@ describe('toolStyleFromAnnotation', () => {
     expect(toolStyleFromAnnotation({ kind: 'pen', id: 'p', points: [], stroke: { color: red, width: 24 }, highlighter: true }, 4).pen).toBe('highlighter');
   });
 });
+
+describe('emoji drop size', () => {
+  it('M is smaller than the L tool default and scales with the base width', async () => {
+    const { emojiBoxSize, DROP_EMOJI_SIZE, DEFAULT_STYLE } = await import('./toolState');
+    expect(DROP_EMOJI_SIZE).toBe('m');
+    expect(emojiBoxSize(2, 'm')).toBeCloseTo(14 * 2 * 1.6);
+    expect(emojiBoxSize(2, 'm')).toBeLessThan(emojiBoxSize(2, DEFAULT_STYLE.size));
+  });
+});

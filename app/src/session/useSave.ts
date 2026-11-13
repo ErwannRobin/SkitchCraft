@@ -5,7 +5,9 @@ import type { Backend } from '../lib/backend';
 import type { ExportSnapshot } from '../lib/shortcuts';
 import type { ImageSummary } from '../lib/types';
 import type { NotifyType } from '../ui/notifications';
+import { t } from '../i18n';
 import type { Dialogs } from './Dialogs';
+import type { ExportExtra } from './ExportSheet';
 import {
   normalizeExportPrefs, outputSize, overwriteDecision, reconcilePath, replaceMessage, samePath, suggestName, type SaveTarget,
 } from './save';
@@ -31,7 +33,20 @@ interface Deps {
   isBusy(): boolean;
   /** The item's own source file was overwritten: its annotations are now part of the file. */
   replacedOriginal(key: string): void | Promise<void>;
+  /** Kind of the item (default: a picture), and the writers of the destinations that are not a picture file. */
+  destination?(key: string): SaveDestination;
+  saveDocument?(): Promise<boolean>;
+  savePdf?(): Promise<boolean>;
+  saveAnimated?(): Promise<boolean>;
 }
+
+/** What the item is, for the destinations Save As offers (a picture can go to any picture format). */
+export type SaveDestination =
+  | { kind: 'picture' }
+  /** A page of a PDF (1-based `page` of `count`): the PDF itself, or the page as a picture. */
+  | { kind: 'pdf'; page: number; count: number }
+  /** An animation: written in its own format (`ext`), the only one the engine can write frames to. */
+  | { kind: 'animation'; ext: string };
 
 /** `force`: the save was chosen in a prompt that is itself raised while busy (an open in flight, an editor open). */
 export interface SaveOpts { force?: boolean }
@@ -65,6 +80,12 @@ export function useSave(d: Deps) {
   const saveAsItem = useCallback(async (item: SaveItem): Promise<boolean> => {
     const { backend, dialogs, fail, mac } = deps.current;
     try {
+      const dest = deps.current.destination?.(item.key) ?? { kind: 'picture' as const };
+      const extras: ExportExtra[] = [];
+      if (dest.kind === 'pdf') extras.push({ id: 'pdf', label: 'PDF', note: dest.count > 1 ? t('The whole PDF is written, every page with its annotations.') : undefined });
+      if (dest.kind === 'animation') extras.push({ id: 'animation', label: dest.ext.toUpperCase(), note: t('The animation keeps its format; annotations are drawn on every frame.') });
+      if (deps.current.saveDocument) extras.push({ id: 'skitchcraft', label: t('SkitchCraft document (.skitchcraft)'), note: t('Keeps the picture and every annotation editable.') });
+      const onePage = dest.kind === 'pdf' && dest.count > 1;
       const [format, quality, lossless] = await Promise.all([
         backend.prefGet('export.format').catch(() => null), backend.prefGet('export.quality').catch(() => null), backend.prefGet('export.webpLossless').catch(() => null),
       ]);
@@ -72,8 +93,22 @@ export function useSave(d: Deps) {
       const chosen = await dialogs.exportSheet({
         ...size, cropped: !!item.snapshot.crop, annotated: item.snapshot.annotations.length > 0, hasAlpha: item.displayDoc.hasAlpha, sourceOra: item.sourceFormat?.toLowerCase() === 'ora',
         defaults: normalizeExportPrefs(format, quality, lossless),
+        extras, pictures: dest.kind !== 'animation',
+        initial: dest.kind === 'pdf' ? 'pdf' : dest.kind === 'animation' ? 'animation' : undefined,
+        pictureNote: onePage ? t('Only page {page} of {count} is exported.', { page: dest.page, count: dest.count }) : undefined,
       });
       if (!chosen) return false;
+      if (chosen.extra === 'skitchcraft') return (await deps.current.saveDocument?.()) ?? false;
+      if (chosen.extra === 'pdf') return (await deps.current.savePdf?.()) ?? false;
+      if (chosen.extra === 'animation') return (await deps.current.saveAnimated?.()) ?? false;
+      if (onePage) {
+        const r = await dialogs.confirm({
+          title: t('Export only this page?'),
+          message: t('Only page {page} of {count} is exported as a picture. To keep every page, export a PDF.', { page: dest.page, count: dest.count }),
+          buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'export', label: 'Export page', kind: 'primary' }], cancelId: 'cancel',
+        });
+        if (r !== 'export') return false;
+      }
       const out = await backend.pickSavePath(suggestName(item.fileName, chosen.format), chosen.format);
       if (!out) return false;
       const { path, options } = reconcilePath(out, chosen);

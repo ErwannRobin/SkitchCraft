@@ -24,3 +24,5 @@
 .dlg-btn.danger { color: var(--danger); }
 .dlg-btn.danger:hover:not(:disabled) { background: var(--danger-bg); color: var(--danger-text); }
 
+.export-formats { display: flex; flex-direction: column; gap: 6px; }
+.dlg-info { white-space: pre-line; }

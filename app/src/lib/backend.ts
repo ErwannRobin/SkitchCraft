@@ -455,6 +455,10 @@ class MockBackend implements Backend {
       name: `IMG_${String(i + 1).padStart(4, '0')}.jpg`, size: 3_000_000 + ((i * 7919) % 300) * 10_000, modifiedMs: 1_700_000_000_000 - ((i * 104_729) % 300) * 60_000,
       ...(sort === 'dimensions' ? dimsOf(i) : {}),
     }));
+    // two documents among the pictures: a two-page PDF and a one-page PDF (the mock PDF reader serves both)
+    entries.splice(1, 0, ...[['Report.pdf', 480_000], ['Single page.pdf', 120_000]].map(([name, size], k) => ({
+      path: `/mock/photos/${name}`, name: name as string, size: size as number, modifiedMs: 1_700_000_000_000 - (k + 1) * 3_600_000, ...(sort === 'dimensions' ? { width: 612, height: 792 } : {}),
+    })));
     if (sort === 'size') entries = [...entries].sort((a, b) => a.size - b.size || a.name.localeCompare(b.name));
     else if (sort === 'modified') entries = [...entries].sort((a, b) => a.modifiedMs - b.modifiedMs || a.name.localeCompare(b.name));
     else if (sort === 'dimensions') entries = [...entries].sort((a, b) => (a.width! * a.height!) - (b.width! * b.height!) || a.name.localeCompare(b.name));
@@ -582,7 +586,7 @@ class MockBackend implements Backend {
       + `BT /F3 11 Tf 72 582 Td (Monospaced line, eleven points.) Tj ET\n`
       + `0.95 0.2 0.43 rg 72 360 300 200 re f`;
     const res = '/Resources << /Font << /F1 7 0 R /F2 8 0 R /F3 9 0 R >> >>';
-    const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 /MediaBox [0 0 612 792] >>',
+    const objs = ['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Kids [${/single/i.test(path) ? '3 0 R' : '3 0 R 5 0 R'}] /Count ${/single/i.test(path) ? 1 : 2} /MediaBox [0 0 612 792] >>`,
       `<< /Type /Page /Parent 2 0 R /Contents 4 0 R ${res}${/scan/i.test(path) ? '' : ' /Annots [10 0 R 11 0 R]'} >>`, `<< /Length ${page(1).length} >>\nstream\n${page(1)}\nendstream`,
       `<< /Type /Page /Parent 2 0 R /Contents 6 0 R ${res} >>`, `<< /Length ${page(2).length} >>\nstream\n${page(2)}\nendstream`,
       '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>',

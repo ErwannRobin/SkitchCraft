@@ -33,7 +33,7 @@ export const DocIcon = () => <Svg size={16}><path d="M7 3h7l4 4v14H7z" /><path d
 export const OpenIcon = () => <Svg size={18}><path d="M12 4v10" /><path d="M7.5 10L12 14.5 16.5 10" /><path d="M5 19h14" /></Svg>;
 export const CopyIcon = () => <Svg size={18}><rect x="8" y="8" width="11" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1" /></Svg>;
 export const ExportIcon = () => <Svg size={18}><path d="M12 15V4" /><path d="M7.5 8.5L12 4l4.5 4.5" /><path d="M5 13v6h14v-6" /></Svg>;
-export const TrashIcon = () => <Svg size={18}><path d="M4.5 7h15" /><path d="M9.5 7V4.5h5V7" /><path d="M6.5 7l1 13h9l1-13" /></Svg>;
+export const TrashIcon = ({ size = 18 }: { size?: number } = {}) => <Svg size={size}><path d="M4.5 7h15" /><path d="M9.5 7V4.5h5V7" /><path d="M6.5 7l1 13h9l1-13" /></Svg>;
 export const FilmIcon = () => <Svg size={16}><rect x="3" y="6" width="18" height="12" rx="1.5" /><path d="M8 6v12M16 6v12" /></Svg>;
 export const HudIcon = () => <Svg size={16}><path d="M4 18V9M10 18V5M16 18v-7M21 18H3" /></Svg>;
 export const ChevronIcon = () => <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M1 2.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
@@ -66,3 +66,9 @@ export function ImageCommandIcon({ id }: { id: ImageCommand }) {
     case 'adjust': return <Svg size={18}><circle cx="12" cy="12" r="4.5" /><path d="M12 7.5a4.5 4.5 0 0 1 0 9z" fill="currentColor" /><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" /></Svg>;
   }
 }
+
+// Notification centre (15px): bell = show, crossed bell = mute, crossed eye = hide, plus a clear-all broom and a clock.
+export const BellIcon = ({ size = 15 }: { size?: number } = {}) => <Svg size={size}><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></Svg>;
+export const BellOffIcon = ({ size = 15 }: { size?: number } = {}) => <Svg size={size}><path d="M8.2 6.3A6 6 0 0 1 18 11v5l1.5 2H7" /><path d="M6 11v5l-1.5 2H5" /><path d="M10 20.5a2 2 0 0 0 4 0" /><path d="M4 4l16 16" /></Svg>;
+export const EyeOffIcon = ({ size = 15 }: { size?: number } = {}) => <Svg size={size}><path d="M2.5 12S6 6 12 6c1.4 0 2.7.3 3.8.9M21.5 12S18 18 12 18c-1.4 0-2.7-.3-3.8-.9" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /><path d="M4 4l16 16" /></Svg>;
+export const ClearAllIcon = ({ size = 15 }: { size?: number } = {}) => <Svg size={size}><path d="M4 7h16" /><path d="M4 12h10" /><path d="M4 17h6" /><path d="M16 15l5 5M21 15l-5 5" /></Svg>;

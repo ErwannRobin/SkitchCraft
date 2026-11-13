@@ -24,6 +24,7 @@ import {
 } from './gridLayout';
 import type { GridLayout, VisibleRange } from './gridLayout';
 import { isNavKey, navigate } from './gridNav';
+import { Thumb } from './Thumb';
 import './folder.css';
 
 export type { SortChoice, SortKey };
@@ -51,18 +52,19 @@ export interface GridViewProps {
 const EMPTY: VisibleRange = { firstRow: 0, lastRow: -1, first: 0, last: -1 };
 
 interface CellProps {
+  backend: Backend;
   id: string; index: number; col: number; entry: FolderEntry; url: string;
   selected: boolean; current: boolean; annotated: boolean;
 }
 
-const Cell = memo(function Cell({ id, index, col, entry, url, selected, current, annotated }: CellProps) {
+const Cell = memo(function Cell({ backend, id, index, col, entry, url, selected, current, annotated }: CellProps) {
   const meta = [formatBytes(entry.size), formatDate(entry.modifiedMs)].filter(Boolean).join(' · ');
   return (
     <div role="gridcell" id={id} data-i={index} aria-colindex={col + 1} aria-selected={selected}
       aria-current={current ? 'true' : undefined} aria-label={`${entry.name}${annotated ? ', has annotations' : ''}`}
       className={`g-cell${selected ? ' is-selected' : ''}${current ? ' is-current' : ''}`} title={meta ? `${entry.name}\n${meta}` : entry.name}>
       <div className="g-thumb">
-        <img src={url} alt="" loading="lazy" decoding="async" draggable={false} />
+        <Thumb entry={entry} url={url} backend={backend} />
         {annotated && <b className="g-badge" aria-hidden="true" />}
         {meta && <span className="g-meta">{meta}</span>}
       </div>
@@ -217,7 +219,7 @@ export function GridView({ listing, backend, current, annotated, sort, onSort, t
     const cells = [];
     for (let i = r * layout.cols; i < (r + 1) * layout.cols && i < n; i++) {
       const entry = listing.entries[i];
-      cells.push(<Cell key={i} id={idOf(i)} index={i} col={i - r * layout.cols} entry={entry} url={backend.thumbUrl(listing.listingId, i)}
+      cells.push(<Cell key={i} backend={backend} id={idOf(i)} index={i} col={i - r * layout.cols} entry={entry} url={backend.thumbUrl(listing.listingId, i)}
         selected={i === fi} current={i === current} annotated={!!annotated?.has(entry.path)} />);
     }
     rowEls.push(
