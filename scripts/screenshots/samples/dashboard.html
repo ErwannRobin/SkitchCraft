@@ -1,0 +1,72 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Dashboard</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1200px; height: 760px; font: 14px/1.4 -apple-system, "Helvetica Neue", Arial, sans-serif; color: #1f2430; background: #f4f5f8; display: flex; }
+  nav { width: 210px; background: #161a26; color: #c9cdd8; padding: 22px 16px; display: flex; flex-direction: column; gap: 4px; }
+  .logo { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 700; font-size: 17px; margin-bottom: 22px; }
+  .logo i { width: 26px; height: 26px; border-radius: 8px; background: linear-gradient(135deg, #6c8cff, #a46bff); }
+  nav a { padding: 9px 12px; border-radius: 8px; color: inherit; text-decoration: none; display: flex; gap: 10px; align-items: center; }
+  nav a b { width: 14px; height: 14px; border-radius: 4px; background: #3a4155; }
+  nav a.on { background: #262c3d; color: #fff; } nav a.on b { background: #6c8cff; }
+  main { flex: 1; padding: 24px 30px; display: flex; flex-direction: column; gap: 18px; }
+  header { display: flex; align-items: center; justify-content: space-between; }
+  h1 { font-size: 22px; } .sub { color: #7a8194; font-size: 13px; }
+  .btns { display: flex; gap: 8px; } .btn { padding: 8px 14px; border-radius: 8px; background: #fff; border: 1px solid #dfe2ea; font-weight: 600; font-size: 13px; }
+  .btn.p { background: #4f6bff; color: #fff; border-color: #4f6bff; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .card { background: #fff; border-radius: 12px; border: 1px solid #e6e8ef; padding: 16px 18px; }
+  .kpi .l { color: #7a8194; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .kpi .v { font-size: 26px; font-weight: 700; margin-top: 4px; } .up { color: #1a9a5b; font-weight: 600; font-size: 12px; } .down { color: #d6453d; font-weight: 600; font-size: 12px; }
+  .row { display: grid; grid-template-columns: 1.7fr 1fr; gap: 14px; flex: 1; }
+  .chart h3, .list h3 { font-size: 14px; margin-bottom: 10px; }
+  svg { display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td { padding: 8px 0; border-top: 1px solid #eef0f4; } td:last-child { text-align: right; font-weight: 600; }
+  .av { display: inline-block; width: 22px; height: 22px; border-radius: 50%; vertical-align: middle; margin-right: 8px; }
+  .mail { color: #7a8194; font-size: 12px; display: block; margin-left: 30px; margin-top: -2px; }
+  .pill { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #fff1d6; color: #9a6400; font-weight: 600; }
+</style></head>
+<body>
+<nav>
+  <div class="logo"><i></i>Lumen</div>
+  <a class="on" href="#"><b></b>Overview</a><a href="#"><b></b>Customers</a><a href="#"><b></b>Revenue</a>
+  <a href="#"><b></b>Campaigns</a><a href="#"><b></b>Reports</a><a href="#"><b></b>Settings</a>
+</nav>
+<main>
+  <header>
+    <div><h1>Overview</h1><div class="sub">Last 30 days · updated 2 minutes ago</div></div>
+    <div class="btns"><span class="btn">Export</span><span class="btn p">+ New report</span></div>
+  </header>
+  <section class="kpis">
+    <div class="card kpi"><div class="l">Revenue</div><div class="v">$48,210</div><span class="up">▲ 12.4%</span></div>
+    <div class="card kpi"><div class="l">Active users</div><div class="v">8,934</div><span class="up">▲ 4.1%</span></div>
+    <div class="card kpi"><div class="l">Conversion</div><div class="v">3.42%</div><span class="down">▼ 0.8%</span></div>
+    <div class="card kpi"><div class="l">Churn</div><div class="v">1.9%</div><span class="up">▲ 0.3%</span></div>
+  </section>
+  <section class="row">
+    <div class="card chart">
+      <h3>Revenue by week</h3>
+      <svg width="600" height="330" viewBox="0 0 600 330">
+        <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#4f6bff" stop-opacity=".28"/><stop offset="1" stop-color="#4f6bff" stop-opacity="0"/></linearGradient></defs>
+        <g stroke="#eef0f4"><line x1="0" x2="600" y1="40" y2="40"/><line x1="0" x2="600" y1="110" y2="110"/><line x1="0" x2="600" y1="180" y2="180"/><line x1="0" x2="600" y1="250" y2="250"/></g>
+        <path d="M0 240 L60 222 L120 230 L180 190 L240 200 L300 150 L360 168 L420 120 L480 135 L540 70 L600 88 L600 300 L0 300 Z" fill="url(#g)"/>
+        <path d="M0 240 L60 222 L120 230 L180 190 L240 200 L300 150 L360 168 L420 120 L480 135 L540 70 L600 88" fill="none" stroke="#4f6bff" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M0 270 L60 262 L120 258 L180 250 L240 246 L300 236 L360 238 L420 226 L480 230 L540 214 L600 220" fill="none" stroke="#b9c2d6" stroke-width="2" stroke-dasharray="6 6"/>
+        <circle cx="540" cy="70" r="6" fill="#fff" stroke="#4f6bff" stroke-width="3"/>
+        <g fill="#9aa1b2" font-size="11"><text x="0" y="322">Week 1</text><text x="180" y="322">Week 2</text><text x="360" y="322">Week 3</text><text x="545" y="322">Week 4</text></g>
+      </svg>
+    </div>
+    <div class="card list">
+      <h3>Top customers <span class="pill">3 overdue</span></h3>
+      <table>
+        <tr><td><span class="av" style="background:#ffb86b"></span>Ada Lovelace<span class="mail">ada.lovelace@example.com</span></td><td>$6,420</td></tr>
+        <tr><td><span class="av" style="background:#7ed4a6"></span>Grace Hopper<span class="mail">grace.h@example.com</span></td><td>$5,310</td></tr>
+        <tr><td><span class="av" style="background:#8fb4ff"></span>Alan Turing<span class="mail">alan@example.org</span></td><td>$4,980</td></tr>
+        <tr><td><span class="av" style="background:#e59cff"></span>Katherine Johnson<span class="mail">kjohnson@example.net</span></td><td>$3,775</td></tr>
+        <tr><td><span class="av" style="background:#ff8f9c"></span>Linus Pauling<span class="mail">linus.p@example.com</span></td><td>$3,120</td></tr>
+      </table>
+    </div>
+  </section>
+</main>
+</body></html>
