@@ -89,7 +89,7 @@ export function styleOfAnnotation(a: Annotation, base: number): Partial<ToolStyl
   }
   if ('outline' in a && a.outline) out.outline = a.outline;
   if (w != null && base > 0) {
-    let best: SizeId = 'm', d = Infinity;
+    let best: SizeId = 'l', d = Infinity;
     for (const [id, f] of Object.entries(SIZE_FACTORS) as [SizeId, number][]) { const e = Math.abs(Math.log(w / (base * f))); if (e < d) { d = e; best = id; } }
     out.size = best;
   }

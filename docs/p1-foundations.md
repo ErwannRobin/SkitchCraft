@@ -140,7 +140,7 @@ Types and Backend methods are added by the integrator in `lib/types.ts` and `lib
   - Layer `Annotations`: every other annotation rendered on a transparent canvas. Halos and blends must match the flat export. Add a test comparing `composite(ora)` with the flat render, within ±2.
   - The crop applies to both layers. `mergedimage.png` and the thumbnail come from `vw-ora`. The extension must be `.ora`.
 - **Menu (macOS):**
-  - View ▸ Grid `view.grid` (⌘G), View ▸ Inspector `view.inspector` (⌘I).
+  - View ▸ Grid `view.grid` (⌘J), View ▸ Inspector `view.inspector` (⌘I).
   - File ▸ Compare With… `view.compare`.
   - Image items unchanged.
 - **File association:** `ora` (role Editor, MIME `image/openraster`).
@@ -165,7 +165,7 @@ Types and Backend methods are added by the integrator in `lib/types.ts` and `lib
   - GPS with a "Contains location" badge, coordinates hidden until clicked.
   - An "All metadata" disclosure table.
   - Derived documents show "Edited image (not saved yet)" and the source's metadata. Loading and empty states are required.
-- **Grid view:** `view.grid` / ⌘G / a filmstrip button switch the stage to `GridView` for the current listing.
+- **Grid view:** `view.grid` / ⌘J / a filmstrip button switch the stage to `GridView` for the current listing.
   - Sort and thumb size are kept in `localStorage`.
   - Sorting re-fetches the listing with `listFolder(folder, key)`. Descending reverses the entries in one shared array, so the filmstrip, grid and ← → navigation agree.
   - `onOpen` opens the image and leaves the grid. ⌘-click pair → compare.

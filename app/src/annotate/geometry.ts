@@ -1,4 +1,5 @@
 import type { Annotation, Color, Point, Rect, StampSymbol } from '../lib/types';
+import { lineWidth } from './lineFont';
 
 export const FONT_STACK = '"Arial Rounded MT Bold", "Helvetica Neue", "Segoe UI", Arial, "DejaVu Sans", sans-serif';
 /** Arrow stroke width as a multiple of the base width w. */
@@ -289,7 +290,10 @@ export function bodyBox(a: Annotation, measure: Measure = approxMeasure): Rect {
     case 'highlight': case 'redaction': return a.bounds;
     case 'text': {
       const l = textLayout(a.position, a.content, a.size, false, () => 0);
-      const w = Math.max(0, ...l.lines.map((s) => measure(s, a.size)));
+      const line = a.line;
+      let w = Math.max(0, ...l.lines.map((s) => (line ? lineWidth(s, a.size, line) : measure(s, a.size))));
+      // an edited line with nothing left in it keeps the place of the original (so it can still be selected)
+      if (line && !a.content.trim()) w = line.box.width;
       return { x: a.position.x, y: a.position.y, width: w, height: l.lines.length * l.lineHeight };
     }
     case 'marker': return { x: a.position.x - a.radius, y: a.position.y - a.radius, width: 2 * a.radius, height: 2 * a.radius };

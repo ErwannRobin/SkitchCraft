@@ -16,7 +16,9 @@ export function useModal(root: RefObject<HTMLElement | null>, onClose: () => voi
       const el = root.current; if (!el) return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close.current(); return; }
       if (e.key === 'Tab') {
-        const f = [...el.querySelectorAll<HTMLElement>('input, button:not(:disabled), [tabindex="0"], [data-item]')];
+        // every control a Tab reaches: fields, selects, buttons, links; roving items (tabindex -1) are reached by arrow keys
+        const f = [...el.querySelectorAll<HTMLElement>('input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), a[href], [tabindex="0"], [data-item]')]
+          .filter((x) => (x.tabIndex >= 0 || x.hasAttribute('data-item')) && x.getClientRects().length > 0);
         e.preventDefault(); e.stopPropagation();
         if (!f.length) return;
         const i = f.indexOf(document.activeElement as HTMLElement);

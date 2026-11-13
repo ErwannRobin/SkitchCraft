@@ -6,9 +6,11 @@ mod error;
 mod files;
 mod library;
 mod menu;
+mod pdf_text;
 mod protocol;
 mod selftest;
 mod session;
+mod share;
 mod shortcuts;
 mod state;
 mod windows;
@@ -133,8 +135,18 @@ pub fn run() {
             commands::read_pdf,
             commands::write_pdf_page,
             commands::export_pdf,
+            commands::prepare_pdf_drag,
             commands::recognize_text,
             windows::set_window_frame,
+            windows::toggle_fill_screen,
+            windows::toggle_full_screen,
+            windows::center_window,
+            share::share_file,
+            share::set_desktop_picture,
+            commands::open_url,
+            commands::fork_document,
+            menu::set_menu_labels,
+            menu::menu_strings,
             windows::window_frame,
             commands::list_folder,
             commands::preload_images,

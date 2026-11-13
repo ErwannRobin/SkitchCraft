@@ -4,12 +4,12 @@ import { pushRecent } from './storage';
 
 const noop = () => {};
 const host = (over: Partial<CommandHost> = {}): CommandHost => ({
-  hasDoc: true, hasSelection: false, hasAnnotations: false, hasFolder: false, canUndo: false, canRedo: false, wheelMode: 'auto', recentFiles: [],
+  hasDoc: true, hasSelection: false, hasAnnotations: false, hasFolder: false, canUndo: false, canRedo: false, wheelMode: 'auto', recentFiles: [], editPdfText: noop, pdfTextEditable: false, inPdf: false, showFind: noop, findCount: 0, findStep: noop, stepPage: noop, goToPage: noop,
   setTool: noop, openImage: noop, openFolder: noop, copy: noop, closeImage: noop, openPath: noop,
   undo: noop, redo: noop, clearAnnotations: noop, selectAll: noop, duplicate: noop, deleteSelected: noop, arrange: noop, rotateSelected: noop, resetRotation: noop,
   fit: noop, actual: noop, zoomIn: noop, zoomOut: noop, imageCommands: [{ id: 'crop', label: 'Crop', keywords: ['trim'], reason: null }], runImage: noop,
   toggleStickers: noop, toggleFilmstrip: noop, toggleGrid: noop, toggleInspector: noop, compareWith: noop, toggleHud: noop, toggleFullscreen: noop, showShortcuts: noop, setWheelMode: noop,
-  captureModes: [], save: noop, saveAs: noop, saveDocument: noop, newWindow: noop, closeWindow: noop, pasteImage: noop, capture: noop, openSettings: noop, clearRecents: noop, ...over,
+  captureModes: [], save: noop, saveAs: noop, saveDocument: noop, about: noop, fillScreen: noop, centerWindow: noop, showNotifications: noop, showHistory: noop, share: noop, newWindow: noop, closeWindow: noop, pasteImage: noop, capture: noop, openSettings: noop, clearRecents: noop, ...over,
 });
 
 describe('fuzzyScore', () => {
@@ -88,7 +88,7 @@ describe('P1 view commands', () => {
     const seen: string[] = [];
     const c = buildCommands(host({ hasFolder: true, toggleGrid: () => seen.push('grid'), toggleInspector: () => seen.push('inspector'), compareWith: () => seen.push('compare') }));
     const get = (id: string) => c.find((x) => x.id === id)!;
-    expect([get('view.grid').shortcut, get('view.inspector').shortcut, get('view.compare').shortcut]).toEqual(['⌘G', '⌘I', undefined]);
+    expect([get('view.grid').shortcut, get('view.inspector').shortcut, get('view.compare').shortcut]).toEqual(['⌘J', '⌘I', undefined]);
     for (const id of ['view.grid', 'view.inspector', 'view.compare']) { expect(get(id).disabled).toBeFalsy(); get(id).run(); }
     expect(seen).toEqual(['grid', 'inspector', 'compare']);
   });
@@ -145,5 +145,37 @@ describe('closing', () => {
     expect(close({ hasDoc: false, hasMedia: true }).disabled).toBeFalsy();
     expect(close({ hasDoc: false, hasMedia: false }).disabled).toBeTruthy();
     expect(close({}).shortcut).toBe('⌘W');
+  });
+});
+
+describe('Edit text (PDF)', () => {
+  const edit = (over: Partial<CommandHost>) => buildCommands(host(over)).find((c) => c.id === 'edit.pdfText')!;
+  it('applies only when PDF text is selected, and runs the host action', () => {
+    expect(edit({ pdfTextEditable: false }).disabled).toBeTruthy();
+    let ran = 0;
+    const c = edit({ pdfTextEditable: true, editPdfText: () => { ran++; } });
+    expect(c.disabled).toBeFalsy();
+    c.run();
+    expect(ran).toBe(1);
+  });
+});
+
+describe('Find and pages (PDF)', () => {
+  const get = (over: Partial<CommandHost>, id: string) => buildCommands(host(over)).find((c) => c.id === id)!;
+  it('apply to a PDF page only', () => {
+    for (const id of ['edit.find', 'edit.findNext', 'edit.findPrevious', 'view.nextPage', 'view.prevPage', 'view.goToPage']) expect(get({ inPdf: false }, id).disabled, id).toBeTruthy();
+    for (const id of ['edit.find', 'view.nextPage', 'view.prevPage', 'view.goToPage']) expect(get({ inPdf: true }, id).disabled, id).toBeFalsy();
+  });
+  it('step the matches only when there are some, and run the host actions', () => {
+    const got: string[] = [];
+    const over = { inPdf: true, findCount: 3, findStep: (d: 1 | -1) => got.push(`find${d}`), stepPage: (d: 1 | -1) => got.push(`page${d}`) };
+    expect(get({ inPdf: true, findCount: 0 }, 'edit.findNext').disabled).toBeTruthy();
+    get(over, 'edit.findNext').run(); get(over, 'edit.findPrevious').run(); get(over, 'view.nextPage').run(); get(over, 'view.prevPage').run();
+    expect(got).toEqual(['find1', 'find-1', 'page1', 'page-1']);
+  });
+  it('use the contract shortcuts', () => {
+    expect(get({}, 'edit.find').shortcut).toBe('⌘F');
+    expect(get({}, 'edit.findNext').shortcut).toBe('⌘G');
+    expect(get({}, 'edit.findPrevious').shortcut).toBe('⇧⌘G');
   });
 });

@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { AnnotationLayer } from './annotate/AnnotationLayer';
+import { PdfTextLayer, copyPdfText, selectAllPdfText, selectedPdfText, type PageFind } from './viewer/PdfTextLayer';
+import { PdfFindBar } from './viewer/PdfFindBar';
+import { usePdfFind } from './viewer/usePdfFind';
+import { findEdits, type FindEdit } from './viewer/pdfFind';
+import { pdfLineEdits, pdfSaveLimits } from './annotate/pdfLineEdits';
+import { pdfLineAt, pdfLineAtPoint, pdfSelectionStart, pdfSpanOf, selectionStart, type LineRefusal, type PdfLineHit } from './viewer/pdfLine';
 import { TOOL_KEYS, type ToolId } from './annotate/toolState';
-import { EMPTY_HISTORY, historyDocIds, useAnnotator, type History } from './annotate/useAnnotator';
+import { EMPTY_HISTORY, historyDocIds, useAnnotator, type History, type HistoryState } from './annotate/useAnnotator';
 import { IMAGE_COMMANDS, useImageEdits, type ImageCommand, type Notify } from './edit/useImageEdits';
 import { CompareView } from './compare/CompareView';
 import { Filmstrip } from './folder/Filmstrip';
@@ -37,15 +43,22 @@ import { Toasts, useToasts } from './ui/Toasts';
 import { resizeFrame, type Edge, type Frame } from './platform/windowFrame';
 import { MediaView } from './media/MediaView';
 import { editPointMap } from './annotate/transform';
-import { flatWords, lineAt, readingOrder, selectedText, wordAt, type FlatWord } from './annotate/textSelection';
-import { annotationBounds } from './annotate/geometry';
+import type { PdfDoc } from './lib/pdf';
+import { flatWords, readingOrder, selectedText, wordAt, type FlatWord } from './annotate/textSelection';
+import { annotationBounds, hitTest } from './annotate/geometry';
+import { measureText } from './annotate/measure';
 import { rotateAngleDims } from './edit/editDims';
 import { NO_CORRECTIONS, correctionMatrix, cssMatrix, isIdentity, keystoneQuad, shareOf, throughView, type CorrectionKind, type Corrections } from './edit/corrections';
 import { createPlayer, type AnimationPlayer } from './annotate/animationPlayer';
 import type { Size, View } from './viewer/viewport';
 import { applyMediaOp, IDENTITY, turnDelta, turnedSize, type MediaOp } from './media/transform';
-import { t, useLang } from './i18n';
+import { currentLang, t, useLang } from './i18n';
 import { ContextBar, type CropRotation } from './ui/ContextBar';
+import { NotificationCenter } from './ui/NotificationCenter';
+import { HistoryPanel } from './ui/HistoryPanel';
+import { AboutSheet } from './ui/AboutSheet';
+import { useNotifications } from './ui/notifications';
+import tauriConf from '../src-tauri/tauri.conf.json';
 import { TopBar } from './ui/TopBar';
 import { ToolPalette } from './ui/ToolPalette';
 
@@ -161,6 +174,7 @@ interface Parked {
 /** Animated GIF / APNG / WebP open in the annotation workspace; videos and AVIF stay in the media viewer. */
 const annotatable = (p: MediaProbe) => p.kind === 'animated' && ['gif', 'png', 'apng', 'webp'].includes(p.format);
 
+const APP_VERSION: string = (tauriConf as { version?: string }).version ?? '';
 const PIN_KEY = 'skitchcraft.optionsPinned';
 
 /** The selected text of the picture: highlighted words and a Copy button by the end of the selection. */
@@ -189,6 +203,47 @@ function TextSelectionView({ words, sel, view, vp, onCopy }: { words: FlatWord[]
         onPointerDown={(e) => e.stopPropagation()} onClick={() => setCopied(onCopy())}>{copied ? t('Copied') : t('Copy text')}{!copied && <kbd>⌘C</kbd>}</button>
     </>
   );
+}
+
+/**
+ * A PDF page drawn as vectors for the part on screen, at the current zoom (sharp text at any size): redrawn shortly
+ * after the view settles; the picture of the page shows under it meanwhile.
+ */
+function PdfPageUnderlay({ doc, index, pageScale, size, view, vp }: { doc: PdfDoc; index: number; pageScale: number; size: { width: number; height: number }; view: View; vp: Size }) {
+  const canvas = useRef<HTMLCanvasElement | null>(null);
+  const [placed, setPlaced] = useState<{ x: number; y: number; w: number; h: number; key: string } | null>(null);
+  const s = view.scale, tx = vp.width / 2 - view.cx * s, ty = vp.height / 2 - view.cy * s;
+  // the visible part of the page, in CSS px of the stage
+  const x0 = Math.max(0, tx), y0 = Math.max(0, ty), x1 = Math.min(vp.width, tx + size.width * s), y1 = Math.min(vp.height, ty + size.height * s);
+  const key = `${index}:${s.toFixed(5)}:${Math.round(x0 - tx)}:${Math.round(y0 - ty)}:${Math.round(x1 - x0)}:${Math.round(y1 - y0)}`;
+  useEffect(() => {
+    if (x1 <= x0 || y1 <= y0) return;
+    const dpr = window.devicePixelRatio || 1;
+    let job: { cancel(): void } | null = null, live = true;
+    const t = window.setTimeout(() => {
+      const c = document.createElement('canvas');
+      c.width = Math.ceil((x1 - x0) * dpr); c.height = Math.ceil((y1 - y0) * dpr);
+      void import('./lib/pdf').then(({ drawPdfRegion }) => {
+        if (!live) return;
+        const d = drawPdfRegion(doc, index, pageScale * s * dpr, (x0 - tx) * dpr, (y0 - ty) * dpr, c);
+        job = d;
+        d.done.then(() => {
+          if (!live || !canvas.current) return;
+          const out = canvas.current;
+          out.width = c.width; out.height = c.height;
+          out.getContext('2d')?.drawImage(c, 0, 0);
+          setPlaced({ x: x0 - tx, y: y0 - ty, w: x1 - x0, h: y1 - y0, key });
+        }).catch(() => {});
+      });
+    }, 120);
+    return () => { live = false; window.clearTimeout(t); job?.cancel(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, index, key]);
+  // placed relative to the page, so it follows panning at once (and is redrawn sharp after zooming)
+  // shown only at the zoom it was drawn for (meanwhile, the page's picture shows through)
+  const fresh = placed && placed.key.split(':')[1] === s.toFixed(5);
+  return <canvas ref={canvas} className="pdf-underlay" aria-hidden="true"
+    style={fresh ? { left: tx + placed.x, top: ty + placed.y, width: placed.w, height: placed.h } : { display: 'none' }} />;
 }
 
 /** Reports (from inside the canvas) the screen rectangle the options bar should leave visible. */
@@ -271,6 +326,7 @@ export default function App({ backend }: { backend: Backend }) {
   const [stats, setStats] = useState<EngineStats | null>(null);
   const [openMs, setOpenMs] = useState<number | null>(null);
   const [zoom, setZoom] = useState({ scale: 1, dpr: 1, fit: true });
+  const zoomRef = useRef(zoom); zoomRef.current = zoom;
   const [busy, setBusy] = useState(false);
   /** Straighten and perspective corrections previewed in the crop tool, and the one the ruler moves. */
   const [corr, setCorr] = useState<Corrections>(NO_CORRECTIONS);
@@ -411,13 +467,13 @@ export default function App({ backend }: { backend: Backend }) {
     }
   }, [backend, liveDocIds]);
   const onDocCreated = useCallback((s: ImageSummary) => { if (s.docId !== docRef.current?.docId) derived.current.set(s.docId, { born: Date.now() }); }, []);
-  const notify = useCallback<Notify>((kind, title, detail, action) => { push(kind, title, detail, action); }, [push]);
+  const notify = useCallback<Notify>((type, title, detail, action) => { push(type, title, detail, action); }, [push]);
   const edits = useImageEdits({ backend, annotator: ann, displayDoc, onDocCreated, notify });
   const editsRef = useRef(edits); editsRef.current = edits;
   /** True (with a toast) while an image edit runs: the document under it must not change. */
   const editBusy = useCallback(() => {
     if (!editsRef.current.busy) return false;
-    push('info', 'Finish or cancel the current edit first');
+    push('edit', 'Finish or cancel the current edit first');
     return true;
   }, [push]);
   const reopenRef = useRef<() => boolean>(() => false);
@@ -544,10 +600,10 @@ export default function App({ backend }: { backend: Backend }) {
   /** Open a file (and list its folder in parallel). */
   /** PDFs: each page is a picture in the filmstrip. Page picture -> its PDF and page index; PDF -> its pages and where
    * it was last saved. */
-  const pdfPages = useRef(new Map<string, { pdf: string; index: number }>());
-  const pdfDocs = useRef(new Map<string, { pages: string[]; out: string | null }>());
-  /** Page picture -> the PDF's own text on it (pixels of the picture). */
-  const pdfText = useRef(new Map<string, TextLine[]>());
+  const pdfPages = useRef(new Map<string, { pdf: string; index: number; scale: number }>());
+  const pdfDocs = useRef(new Map<string, { pages: string[]; out: string | null; proxy: PdfDoc | null }>());
+  /** Page pictures whose PDF page has text of its own (its text layer; others get recognised text). */
+  const pdfText = useRef(new Set<string>());
   const openPdfRef = useRef<(path: string) => Promise<void>>(async () => {});
   const savePdfRef = useRef<(ask: boolean) => Promise<boolean>>(async () => false);
   /** Set once the document opener exists (it needs openFile, defined below). */
@@ -648,13 +704,21 @@ export default function App({ backend }: { backend: Backend }) {
     setBusy(true); busyRef.current = true;
     try {
       const bytes = await backend.readPdf(path);
-      const { renderPdfPages } = await import('./lib/pdf');
-      pdfDocs.current.set(path, { pages, out: null });
-      await renderPdfPages(bytes, async (pg) => {
+      const { loadPdf, renderPdfPages, PdfPasswordCancelled, pdfOpenProblem } = await import('./lib/pdf');
+      let proxy: PdfDoc;
+      try { proxy = await loadPdf(bytes, (wrong) => dialogsRef.current.askPassword(baseName(path), wrong)); }
+      catch (e) {
+        if (e instanceof PdfPasswordCancelled) return; // the user closed the password prompt: nothing to report
+        const why = pdfOpenProblem(e);
+        push('pdf', t('This PDF could not be opened'), why ? t(why) : String((e as Error)?.message ?? e));
+        return;
+      }
+      pdfDocs.current.set(path, { pages, out: null, proxy });
+      await renderPdfPages(proxy, async (pg) => {
         const out = await backend.writePdfPage(path, pg.index, pg.png);
         pages.push(out);
-        pdfPages.current.set(out, { pdf: path, index: pg.index });
-        pdfText.current.set(out, pg.text);
+        pdfPages.current.set(out, { pdf: path, index: pg.index, scale: pg.scale });
+        if (pg.hasText) pdfText.current.add(out);
         if (pg.index === 0) {
           setBusy(false); busyRef.current = false;
           const l = await backend.listPaths([out], 'name');
@@ -665,7 +729,7 @@ export default function App({ backend }: { backend: Backend }) {
       });
       if (pages.length > 1) await grow();
     } catch (e) { fail(e); pdfDocs.current.delete(path); } finally { setBusy(false); busyRef.current = editsRef.current.busy; }
-  }, [backend, openListing, setVirtual, fail, editBusy]);
+  }, [backend, openListing, setVirtual, fail, push, editBusy]);
   openPdfRef.current = openPdf;
 
   /** Path may be a folder or a file (drag and drop). */
@@ -706,7 +770,7 @@ export default function App({ backend }: { backend: Backend }) {
     abortOpens();
     const info: OriginInfo = { key: `${origin}:${++originSeq.current}`, docId: summary.docId, fileName: summary.fileName };
     const t0 = performance.now();
-    if (!(await show(summary, t0, info, true))) { push('info', 'Image discarded', 'The current image was kept.'); return false; }
+    if (!(await show(summary, t0, info, true))) { push('capture', 'Image discarded', 'The current image was kept.'); return false; }
     virtualListing.current = null;
     setListing(null); listingRef.current = null; setIndex(null); setStrip(false); setError(null);
     return true;
@@ -753,17 +817,22 @@ export default function App({ backend }: { backend: Backend }) {
 
   /** Copies the selected text of the picture; false when no text is selected. */
   const copyTextRef = useRef<() => boolean>(() => false);
+  /** A PDF page's text layer is on screen and takes the pointer (the pointer tool, no edited picture). */
+  const pdfTextRef = useRef(false);
+  /** What the keyboard does on a PDF page (set every render, see the find block): find, step the matches, change page. */
+  const pdfKeysRef = useRef({ shown: false, findOpen: false, closeFind: () => {}, find: () => {}, step: (_dir: 1 | -1) => {}, page: (_dir: 1 | -1) => {} });
+  const editPdfSelectionRef = useRef<(remembered: boolean) => boolean>(() => false);
   const copyNow = useCallback(async () => {
-    // selected text of the picture wins over copying the picture
-    if (copyTextRef.current()) return;
-    if (mediaRef.current) { push('info', t('Copy is not available for animations and videos')); return; }
+    // selected text (of a PDF page, or recognised in a picture) wins over copying the picture
+    if (copyPdfText() || copyTextRef.current()) return;
+    if (mediaRef.current) { push('clipboard', t('Copy is not available for animations and videos')); return; }
     if (coveredRef.current || busyRef.current || annot.current.isEditing) return;
     const snap = snapshotForExport(annot.current.displayDoc, annot.current);
     if (!snap) return;
     try {
       setBusy(true); busyRef.current = true;
       const r = await backend.copyFlattened(snap.docId, snap.annotations, snap.crop);
-      push('info', `Copied ${r.width}×${r.height} to the clipboard`, [...r.warnings, r.redactionsVerified ? '' : 'Redactions NOT verified'].filter(Boolean).join('\n'));
+      push('clipboard', `Copied ${r.width}×${r.height} to the clipboard`, [...r.warnings, r.redactionsVerified ? '' : 'Redactions NOT verified'].filter(Boolean).join('\n'));
     } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
   }, [backend, fail, push]);
 
@@ -780,6 +849,12 @@ export default function App({ backend }: { backend: Backend }) {
       return backend.prepareAnimatedDrag(ad.path, snap.annotations, snap.crop ?? null, ad.fileName).catch((e) => { fail(e); return null; });
     }
     if (!backend.prepareDrag || coveredRef.current || busyRef.current || annot.current.isEditing) return null;
+    // a PDF stays a PDF: the drag (and Share) carry the PDF with its annotations
+    const nav = docRef.current, pinfo = nav ? pdfPages.current.get(nav.path) : undefined, pdoc = pinfo && pdfDocs.current.get(pinfo.pdf);
+    if (nav && pinfo && pdoc && backend.preparePdfDrag) {
+      const { specs } = pdfSpecs(nav.path, pdoc.pages);
+      return backend.preparePdfDrag(pinfo.pdf, specs, baseName(pinfo.pdf)).catch((e) => { fail(e); return null; });
+    }
     const snap = snapshotForExport(annot.current.displayDoc, annot.current), d = docRef.current;
     if (!snap || !d) return null;
     const name = `${stemOf(d.fileName)}.${extFor(exportFormat)}`;
@@ -860,35 +935,42 @@ export default function App({ backend }: { backend: Backend }) {
       // only the first save says where it went (and warns when something is obscured: the file keeps what is under it)
       if (!known || ask) {
         const hidden = snap.annotations.some((a) => a.kind === 'redaction');
-        push('info', t('Saved as an editable document'), hidden ? t('Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.') : target);
+        push('save', t('Saved as an editable document'), hidden ? t('Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.') : target);
       }
     } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
   }, [backend, markSaved, push, fail]);
+  /** What each page of a PDF holds now (the page shown from the annotator, the others from their kept history). */
+  const pdfSpecs = (current: string, pages: string[]): { histories: Map<string, History>; specs: PdfPageSpec[] } => {
+    const histories = new Map<string, History>();
+    for (const p of pages) {
+      const h = p === current ? annot.current.snapshot() : store.current.get(p);
+      if (h) histories.set(p, h);
+    }
+    const specs: PdfPageSpec[] = [...histories].map(([p, h]) => ({
+      index: pdfPages.current.get(p)!.index, path: p, docId: h.image?.docId ?? null, crop: h.crop,
+      annotations: h.list.filter((a) => !(a.kind === 'text' && a.line)), edits: pdfLineEdits(h.list),
+    }));
+    return { histories, specs };
+  };
   /** Saves the PDF the current page belongs to, with every page's annotations (untouched pages stay as they were). */
   const savePdf = useCallback(async (ask: boolean): Promise<boolean> => {
     const nav = docRef.current; if (!nav || busyRef.current) return false;
     const info = pdfPages.current.get(nav.path), pdf = info && pdfDocs.current.get(info.pdf);
     if (!info || !pdf) return false;
+    const { histories, specs } = pdfSpecs(nav.path, pdf.pages);
     const stem = baseName(info.pdf).replace(/\.pdf$/i, '');
     const out = !ask && pdf.out ? pdf.out : await backend.pickPdfSavePath(pdf.out ? baseName(pdf.out) : `${stem}-annotated.pdf`).catch(() => null);
     if (!out) return false;
     const target = /\.pdf$/i.test(out) ? out : `${out}.pdf`;
-    const histories = new Map<string, History>();
-    for (const p of pdf.pages) {
-      const h = p === nav.path ? annot.current.snapshot() : store.current.get(p);
-      if (h) histories.set(p, h);
-    }
-    const specs: PdfPageSpec[] = [...histories].map(([p, h]) => ({
-      index: pdfPages.current.get(p)!.index, path: p, docId: h.image?.docId ?? null, annotations: h.list, crop: h.crop,
-      flatten: h.list.some((a) => a.kind === 'rect' && a.replacesText),
-    }));
     setBusy(true); busyRef.current = true;
     try {
-      await backend.exportPdf(info.pdf, specs, target);
+      const notes = await backend.exportPdf(info.pdf, specs, target);
       const first = !pdf.out || ask;
       pdf.out = target;
       for (const [p, h] of histories) markSaved(p, h);
-      if (first) push('info', t('Saved'), target);
+      if (first) push('save', t('Saved'), target);
+      const limits = pdfSaveLimits(notes);
+      if (limits.length) push('pdf', t('Some edited text could not be saved exactly'), limits.map((l) => t(l.text, { n: l.n })).join('\n'));
       return true;
     } catch (e) { fail(e); return false; } finally { setBusy(false); busyRef.current = false; }
   }, [backend, markSaved, push, fail]);
@@ -918,7 +1000,7 @@ export default function App({ backend }: { backend: Backend }) {
     try {
       await backend.exportAnimated(d.path, snap.annotations, snap.crop ?? null, out);
       markSaved(nav.path, annot.current.snapshot());
-      push('info', t('Saved'), out);
+      push('save', t('Saved'), out);
     } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
   }, [backend, markSaved, push, fail]);
 
@@ -932,7 +1014,7 @@ export default function App({ backend }: { backend: Backend }) {
     const out = await backend.pickMediaSavePath(`${stem}${tx.rotate || tx.flip ? '-rotated' : ''}.${ext}`, ext).catch(() => null);
     if (!out) return;
     setBusy(true); busyRef.current = true;
-    try { await backend.saveMedia(m.path, out, tx); push('info', t('Saved'), out); } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
+    try { await backend.saveMedia(m.path, out, tx); push('save', t('Saved'), out); } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
   }, [backend, push, fail]);
 
   // ---- recovery: autosave and restore
@@ -985,14 +1067,14 @@ export default function App({ backend }: { backend: Backend }) {
         if (files.length === 0) { setListing(null); listingRef.current = null; setStrip(false); setIndex(null); }
         await show(first.image, t0);
       }
-      for (const f of files) if (f.sourceChanged) push('info', `“${f.fileName}” changed on disk since the snapshot`, 'Your annotations were restored on top of the current file.');
+      for (const f of files) if (f.sourceChanged) push('file-change', `“${f.fileName}” changed on disk since the snapshot`, 'Your annotations were restored on top of the current file.');
       // documents without a file beyond the first cannot be reached through a listing: queue them
       const rest = usable.filter((s2) => s2 !== first && s2.kind === 'origin').map((s2) => (s2 as Extract<typeof s2, { kind: 'origin' }>).image);
       setQueued(rest);
       // the old sessions stay on disk until every restored item has been shown
       if (rest.length) pendingSessions.current.push(...got.map((g) => g.sid));
       else for (const g of got) await backend.recoveryDiscard(g.sid).catch(() => {});
-      push('info', `Restored ${usable.length} image${usable.length === 1 ? '' : 's'}`, skipped.length ? `Skipped: ${skipped.map((s) => s.fileName).join(', ')}` : undefined);
+      push('file-change', `Restored ${usable.length} image${usable.length === 1 ? '' : 's'}`, skipped.length ? `Skipped: ${skipped.map((s) => s.fileName).join(', ')}` : undefined);
       recoveryList.remove(sessions.map((s) => s.id));
     } catch (e) { fail(e); } finally { setRestoring(false); }
   }, [backend, openFile, openIndex, show, push, fail, recoveryList, abortOpens, fetchVirtual, setVirtual]);
@@ -1070,7 +1152,7 @@ export default function App({ backend }: { backend: Backend }) {
     const m = mediaRef.current;
     if (m && !docRef.current) {
       closedMedia.current = m.path; resetMedia(); forgetLastImage();
-      push('info', t('Closed “{name}”', { name: m.fileName }), t('Press {keys} to bring it back.', { keys: mac ? '⌘Z' : 'Ctrl+Z' }), { label: 'Undo', run: () => { closedMedia.current = null; void openMediaDoc(m.path); } });
+      push('edit', t('Closed “{name}”', { name: m.fileName }), t('Press {keys} to bring it back.', { keys: mac ? '⌘Z' : 'Ctrl+Z' }), { label: 'Undo', run: () => { closedMedia.current = null; void openMediaDoc(m.path); } });
       return;
     }
     const d = docRef.current;
@@ -1078,7 +1160,7 @@ export default function App({ backend }: { backend: Backend }) {
     await recovery.discardOwn();
     forgetLastImage();
     doCloseDoc(true);
-    push('info', t('Closed “{name}”', { name: d.fileName }), t('Press {keys} to bring it back.', { keys: mac ? '⌘Z' : 'Ctrl+Z' }), { label: 'Undo', run: () => { reopenRef.current(); } });
+    push('edit', t('Closed “{name}”', { name: d.fileName }), t('Press {keys} to bring it back.', { keys: mac ? '⌘Z' : 'Ctrl+Z' }), { label: 'Undo', run: () => { reopenRef.current(); } });
     // back to the start screen: no tool armed, nothing selected
     annot.current.setTool('arrow');
   }, [recovery, doCloseDoc, push, mac, resetMedia, openMediaDoc]);
@@ -1144,9 +1226,9 @@ export default function App({ backend }: { backend: Backend }) {
     ignore: saveFlow.recentlyWritten,
     onSourceModified: (path) => {
       const now = Date.now(); if (now - (toastedAt.current.get(path) ?? 0) < 2000) return; toastedAt.current.set(path, now);
-      notify('info', `“${baseName(path)}” changed on disk`, 'Reload to see the new version. Your annotations are kept.', { label: 'Reload', run: () => { void reloadCurrent(path); } });
+      notify('file-change', `“${baseName(path)}” changed on disk`, 'Reload to see the new version. Your annotations are kept.', { label: 'Reload', run: () => { void reloadCurrent(path); } });
     },
-    onSourceRemoved: (path) => notify('info', `“${baseName(path)}” was moved or deleted`, 'Your changes are kept until you close it.'),
+    onSourceRemoved: (path) => notify('file-change', `“${baseName(path)}” was moved or deleted`, 'Your changes are kept until you close it.'),
     onFolderChanged: relist,
   });
 
@@ -1206,7 +1288,7 @@ export default function App({ backend }: { backend: Backend }) {
   }, [backend, editBusy, fail, closeExtras]);
   /** Compare the current document with a picked file. */
   const compareWith = useCallback(async () => {
-    if (!docRef.current) { push('info', 'Open an image first'); return; }
+    if (!docRef.current) { push('app', 'Open an image first'); return; }
     try { const p = await backend.pickFile(); if (p) await beginCompare(null, p); } catch (e) { fail(e); }
   }, [backend, beginCompare, push, fail]);
   const compareIndices = useCallback((a: number, b: number) => {
@@ -1220,7 +1302,7 @@ export default function App({ backend }: { backend: Backend }) {
   // ---- grid view
   const toggleGrid = useCallback(() => {
     if (gridRef.current) { setGridMode(false); return; }
-    if (!listingRef.current) { push('info', 'Open a folder or several images first'); return; }
+    if (!listingRef.current) { push('app', 'Open a folder or several images first'); return; }
     if (compareRef.current) closeCompare();
     setGridMode(true);
   }, [push, closeCompare]);
@@ -1266,7 +1348,7 @@ export default function App({ backend }: { backend: Backend }) {
     b.thumbUrl = (id: number, i: number) => backend.thumbUrl(id, order[i] ?? i);
     return b;
   }, [backend, listing]);
-  const toggleFullscreen = useCallback(() => { backend.toggleFullscreen().then(setFullscreen).catch(fail); }, [backend, fail]);
+  const toggleFullscreen = useCallback(() => { backend.toggleFullscreen().catch(fail); }, [backend, fail]);
   const showPalette = useCallback(() => setOverlay((o) => (o?.kind === 'palette' ? null : { kind: 'palette' })), []);
   const showShortcuts = useCallback(() => setOverlay((o) => (o?.kind === 'shortcuts' ? null : { kind: 'shortcuts' })), []);
   const closeOverlay = useCallback(() => setOverlay(null), []);
@@ -1274,6 +1356,7 @@ export default function App({ backend }: { backend: Backend }) {
   // ---- platform (capture, paste, settings, menus, recents)
   const hostRef = useRef<CommandHost | null>(null);
   const platformHost: PlatformHost = {
+    share: (service) => { hostRef.current?.share(service); },
     showDocument: (s, o) => showDocument(s, o),
     openPaths,
     notify,
@@ -1292,11 +1375,18 @@ export default function App({ backend }: { backend: Backend }) {
   }, [backend, dialogs.open, platform.modalOpen]);
   const recentPaths = useMemo(() => platform.recents.filter((r) => r.exists).map((r) => r.path), [platform.recents]);
 
-  // native fullscreen (green button, F11) changes the window size without going through toggleFullscreen
+  // the native side tells us when the window enters / leaves full screen, whichever way it got there (green button,
+  // menu, shortcut, palette); the initial state is asked once
   useEffect(() => {
-    const sync = () => setFullscreen(!!document.fullscreenElement || (isTauri() && window.innerWidth === screen.width && window.innerHeight >= screen.height - 1));
-    window.addEventListener('resize', sync); return () => window.removeEventListener('resize', sync);
-  }, []);
+    let live = true;
+    let off: (() => void) | null = null;
+    void backend.onFullscreenChanged((on) => { if (live) setFullscreen(on); }).then((u) => { if (live) off = u; else u(); }).catch(() => {});
+    if (isTauri()) {
+      void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().isFullscreen())
+        .then((fs) => { if (live) setFullscreen(fs); }).catch(() => {});
+    }
+    return () => { live = false; off?.(); };
+  }, [backend]);
 
   // drag and drop
   useEffect(() => {
@@ -1415,17 +1505,27 @@ export default function App({ backend }: { backend: Backend }) {
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
       if (mod && k === 'k') { e.preventDefault(); showPalette(); return; }
+      // PDF find: ⌘F opens the bar (or selects its text), ⌘G / ⇧⌘G step the matches while a find is open on a PDF page
+      if (mod && !e.altKey && !(e.ctrlKey && e.metaKey) && pdfKeysRef.current.shown) {
+        if (k === 'f' && !e.shiftKey) { e.preventDefault(); pdfKeysRef.current.find(); return; }
+        if (k === 'g' && pdfKeysRef.current.findOpen) { e.preventDefault(); pdfKeysRef.current.step(e.shiftKey ? -1 : 1); return; }
+      }
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || t.closest?.('[role=menu], [role=dialog]')) return;
       if (overlayRef.current) return;
       const gate = { isEditing: a.isEditing, busy: busyRef.current, hasTextSelection: !!window.getSelection()?.toString() };
       const hasSel = a.selectedIds.length > 0;
       const sel = keyAllowed('selection', gate);
       /** The grid or a comparison covers the canvas: annotation and zoom keys must not act on the hidden document. */
+      // PDF pages: PageDown / PageUp, ⌥↓ / ⌥↑
+      if (pdfKeysRef.current.shown && !coveredRef.current && !mod && !e.shiftKey
+        && (e.key === 'PageDown' || e.key === 'PageUp' || (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')))) {
+        e.preventDefault(); pdfKeysRef.current.page(e.key === 'PageDown' || e.key === 'ArrowDown' ? 1 : -1); return;
+      }
       if (mod) {
         if (e.altKey) return;
         const act = sessionKeyAction(e, mac);
         if (act) { e.preventDefault(); if (keyAllowed(SESSION_KEY_CATEGORY[act], gate) && !(coveredRef.current && (act === 'save' || act === 'saveAs'))) runSessionAction(act); return; }
-        if (!e.shiftKey && k === 'g') { e.preventDefault(); toggleGrid(); return; }
+        if (!e.shiftKey && k === 'j') { e.preventDefault(); toggleGrid(); return; }
         if (!e.shiftKey && k === 'i') { e.preventDefault(); toggleInspector(); return; }
         if (coveredRef.current && !(k === '/' || k === 'enter' || (k === 'h' && e.shiftKey))) { e.preventDefault(); return; }
         if (k === 'c' && !e.shiftKey) { if (keyAllowed('copy', gate)) { e.preventDefault(); copyNow(); } }
@@ -1435,7 +1535,7 @@ export default function App({ backend }: { backend: Backend }) {
         else if (k === '=' || k === '+') { e.preventDefault(); canvas.current?.zoomStep(1); }
         else if (k === '-') { e.preventDefault(); canvas.current?.zoomStep(-1); }
         else if (k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
-        else if (k === 'a') { if (sel) { e.preventDefault(); a.selectAll(); } }
+        else if (k === 'a') { if (sel) { e.preventDefault(); if (!(pdfTextRef.current && !hasSel && selectAllPdfText())) a.selectAll(); } }
         else if (k === 'd') { e.preventDefault(); if (sel && hasSel) a.duplicateSelected(); }
         else if (e.code === 'BracketRight' || e.code === 'BracketLeft') {
           e.preventDefault();
@@ -1449,6 +1549,8 @@ export default function App({ backend }: { backend: Backend }) {
       if (e.altKey) return;
       if (e.key === '?') { e.preventDefault(); showShortcuts(); return; }
       if (coveredRef.current) return; // the grid and the comparison handle their own keys
+      // Enter on selected PDF text edits the line the selection starts in
+      if (e.key === 'Enter' && !e.shiftKey && !hasSel && pdfTextRef.current && window.getSelection()?.isCollapsed === false && editPdfSelectionRef.current(false)) { e.preventDefault(); return; }
       if (e.key === 'Backspace' || e.key === 'Delete') { if (sel && hasSel) { e.preventDefault(); a.deleteSelected(); } return; }
       if (k === 'arrowleft' || k === 'arrowright') {
         // with a selection the annotator owns the arrows (nudge)
@@ -1462,6 +1564,18 @@ export default function App({ backend }: { backend: Backend }) {
     };
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   }, [index, openIndex, undo, redo, copyNow, runSessionAction, showPalette, showShortcuts, toggleFullscreen, toggleStickers, toggleInspector, toggleGrid]);
+  // Esc from the page closes the PDF find bar first, whatever tool is active (capture phase: the annotator would otherwise
+  // also drop the tool or the selection on the same key). Menus, dialogs and the text editor keep their own Esc.
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !pdfKeysRef.current.findOpen) return;
+      if (dialogsRef.current.open || platformRef.current.modalOpen || overlayRef.current || annot.current.isEditing) return;
+      const t = e.target as HTMLElement;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || t.closest?.('[role=menu], [role=dialog]')) return;
+      e.preventDefault(); e.stopImmediatePropagation(); pdfKeysRef.current.closeFind();
+    };
+    window.addEventListener('keydown', onEsc, true); return () => window.removeEventListener('keydown', onEsc, true);
+  }, []);
 
   const overlayRef = useRef(overlay); overlayRef.current = overlay;
 
@@ -1477,14 +1591,116 @@ export default function App({ backend }: { backend: Backend }) {
   /** The PDF page shown, if the picture is one. */
   const pdfPage = doc ? pdfPages.current.get(doc.path) ?? null : null;
 
+  // ---- PDF pages and find: the page shown, the page field of the status bar, the find bar and its highlights
+  const pdfProxy = pdfPage ? pdfDocs.current.get(pdfPage.pdf)?.proxy ?? null : null;
+  const pdfPageCount = pdfProxy?.numPages ?? 0;
+  const pageInput = useRef<HTMLInputElement>(null);
+  const findInput = useRef<HTMLInputElement>(null);
+  /** Shows page `n` (0-based) of the PDF shown: waits for it while the pages are still being drawn. */
+  const goToPdfPage = useCallback(async (n: number) => {
+    const info = docRef.current ? pdfPages.current.get(docRef.current.path) : undefined, pdf = info && pdfDocs.current.get(info.pdf);
+    if (!pdf) return;
+    const target = Math.min(Math.max(n, 0), (pdf.proxy?.numPages ?? pdf.pages.length) - 1);
+    const at = () => { const path = pdf.pages[target]; return path ? listingRef.current?.entries.findIndex((e) => e.path === path) ?? -1 : -1; };
+    for (let tries = 0; tries < 150 && at() < 0; tries++) await new Promise((r) => setTimeout(r, 100));
+    if (at() >= 0) await openIndex(at());
+  }, [openIndex]);
+  /** The lines of page `index` the user edited (the shown page from the annotator, the others from their kept history). */
+  const findEditsOf = useCallback((index: number): FindEdit[] => {
+    const info = docRef.current ? pdfPages.current.get(docRef.current.path) : undefined, pdf = info && pdfDocs.current.get(info.pdf);
+    const path = pdf?.pages[index];
+    if (!path) return [];
+    return findEdits(path === docRef.current?.path ? annot.current.annotations : store.current.get(path)?.list ?? []);
+  }, []);
+  const editsKey = useMemo(() => JSON.stringify(findEdits(ann.annotations)), [ann.annotations]);
+  const find = usePdfFind({ doc: pdfProxy, page: pdfPage?.index ?? 0, editsOf: findEditsOf, editsKey, goTo: (i) => { void goToPdfPage(i); } });
+  const findRef = useRef(find); findRef.current = find;
+  const pdfShownRef = useRef(false); pdfShownRef.current = !!pdfPage;
+  const showFind = useCallback(() => {
+    if (!pdfShownRef.current) return;
+    if (findRef.current.open) { findInput.current?.focus(); findInput.current?.select(); } else findRef.current.show();
+  }, []);
+  // the document is no longer a PDF page (closed, another file): the find bar goes away
+  useEffect(() => { if (!pdfPage && find.open) find.close(); }, [pdfPage, find.open, find.close]);
+  const stepPdfPage = useCallback((dir: 1 | -1) => { const info = docRef.current ? pdfPages.current.get(docRef.current.path) : undefined; if (info) void goToPdfPage(info.index + dir); }, [goToPdfPage]);
+  const askPdfPage = useCallback(() => { pageInput.current?.focus(); }, []);
+  pdfKeysRef.current = { shown: !!pdfPage, findOpen: find.open, closeFind: find.close, find: showFind, step: find.step, page: stepPdfPage };
+  const pageFind = useMemo<PageFind | null>(() => {
+    if (!find.open || !pdfPage) return null;
+    const matches = find.matches.filter((m) => m.page === pdfPage.index);
+    const first = find.matches.findIndex((m) => m.page === pdfPage.index);
+    const cur = find.cursor >= 0 && find.matches[find.cursor]?.page === pdfPage.index ? find.cursor - first : -1;
+    return { matches, current: cur, token: find.token };
+  }, [find.open, find.matches, find.cursor, find.token, pdfPage?.index]);
+  const revealRect = useCallback((r: { x: number; y: number; width: number; height: number }) => { canvas.current?.reveal(r); }, []);
+  /** A text annotation of the user at a client point (with the Text tool it wins over the PDF line under it). */
+  const textAnnotationAt = useCallback((cx: number, cy: number): boolean => {
+    const p = canvas.current?.clientToDoc(cx, cy);
+    if (!p) return false;
+    const tol = 4 / Math.max(zoomRef.current.scale, 1e-6);
+    return annot.current.annotations.some((a) => a.kind === 'text' && hitTest(a, p, tol, measureText));
+  }, []);
+
+  // ---- window modes, Share menu, About, notification centre, action history
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const notif = useNotifications();
+  const fillScreen = useCallback(() => { backend.toggleFillScreen().catch(fail); }, [backend, fail]);
+  /** Share menu: the annotated picture goes to a system service (by its title), or becomes the desktop picture. */
+  const share = useCallback(async (service: string) => {
+    const f = await prepareDragOut();
+    if (!f) { push('share', t('Open an image first')); return; }
+    try {
+      if (service === '@desktop') await backend.setDesktopPicture(f.path);
+      else await backend.shareFile(service, f.path);
+    } catch (e) { fail(e); }
+  }, [prepareDragOut, backend, push, fail]);
+  /** Opens a state of the history in a new window, as an editable document. */
+  const forkState = useCallback(async (state: HistoryState) => {
+    const nav = docRef.current, shown = annot.current.displayDoc; if (!nav || !shown) return;
+    const docId = state.image?.docId ?? nav.docId;
+    // the file itself when the step shows the file's own picture; otherwise the picture as edited
+    const source = !state.image && !origins.current.has(nav.path) && !nav.derived ? nav.path : null;
+    try {
+      const path = await backend.forkDocument(docId, source, state.list, state.crop, `${nav.fileName.replace(/\.[^.]+$/, '')} (${t('fork')})`);
+      platform.newWindow([path]);
+    } catch (e) { fail(e); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backend, fail]);
+  const forkStateRef = useRef(forkState); forkStateRef.current = forkState;
+  const historyNow = stickers && panelTab === 'history' ? ann.timeline() : null;
+  // changing a past step: keep going (the later steps go), cancel, or fork (the change goes to a new window)
+  useEffect(() => {
+    ann.setFutureGuard((q) => {
+      void dialogsRef.current.confirm({
+        title: t('Change a past version?'),
+        message: t('You went back {n} steps. Changing this version drops those later steps, unless you fork it: the change then opens in a new window and this history stays as it is.', { n: q.dropped }),
+        buttons: [{ id: 'cancel', label: t('Cancel') }, { id: 'fork', label: t('Fork') }, { id: 'go', label: t('Continue'), kind: 'danger' }], cancelId: 'cancel',
+      }).then((r) => {
+        if (r === 'go') q.proceed();
+        else if (r === 'fork') void forkStateRef.current(q.fork());
+        else q.cancel();
+      });
+    });
+    return () => ann.setFutureGuard(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // the native menu speaks the interface language
+  const lang = currentLang();
+  useEffect(() => {
+    let live = true;
+    backend.menuStrings().then((strings) => {
+      if (!live || !strings.length) return;
+      void backend.setMenuLabels(Object.fromEntries(strings.map((x) => [x, t(x)])));
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [backend, lang]);
+
   // ---- text in the picture: select and copy it (any picture), click to edit it (a PDF's own text)
   const ocrCache = useRef(new Map<number, TextLine[] | 'pending' | 'none'>());
   const [ocrTick, setOcrTick] = useState(0);
-  /** The text of the picture shown: the PDF's own (while the page is not edited), else recognised on demand. */
+  /** The recognised text of the picture shown (a PDF page's own text is its text layer, see PdfTextLayer). */
   const pictureText = useMemo((): TextLine[] | null => {
-    if (!displayDoc) return null;
-    const own = pdfPage && !ann.image ? pdfText.current.get(displayDoc.path) : undefined;
-    if (own) return readingOrder(own);
+    if (!displayDoc || (pdfPage && !ann.image)) return null;
     const c = ocrCache.current.get(displayDoc.docId);
     return Array.isArray(c) ? readingOrder(c) : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1521,33 +1737,38 @@ export default function App({ backend }: { backend: Backend }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [textSel]);
   // the annotator hands presses on text (no tool picked) to these hooks
-  const textHooks = useRef({ words, lines: pictureText, editable: false });
-  textHooks.current = { words, lines: pictureText, editable: !!pdfPage && !ann.image };
+  // (recognised text of plain pictures only: a PDF page's text is the browser's own selection, see PdfTextLayer)
+  const textHooks = useRef({ words });
+  textHooks.current = { words };
   useEffect(() => {
     const anchor = { at: -1 };
     ann.setTextLayer({
       hit: (p) => wordAt(textHooks.current.words, p, true) >= 0,
       down: (p) => { const i = wordAt(textHooks.current.words, p); anchor.at = i; setTextSel(i >= 0 ? { a: i, b: i } : null); },
       move: (p) => { const i = wordAt(textHooks.current.words, p); if (anchor.at >= 0 && i >= 0) setTextSel({ a: anchor.at, b: i }); },
-      up: (p, click) => {
-        const { lines, editable } = textHooks.current;
-        if (!click || !editable || !lines) return;
-        // a click on a PDF's own text edits that run of text
-        const li = lineAt(lines, p);
-        const l = li >= 0 ? lines[li] : null;
-        if (!l?.edit) return;
-        setTextSel(null);
-        annot.current.editPictureText({
-          at: { x: l.x, y: l.y }, content: l.text, size: l.edit.size, color: l.edit.ink,
-          cover: { rect: { x: l.x - 1, y: l.y - 1, width: l.w + 2, height: l.h + 2 }, color: l.edit.paper },
-        });
-      },
+      up: () => {},
       cancel: () => { anchor.at = -1; },
       miss: () => { anchor.at = -1; setTextSel(null); },
     });
     return () => ann.setTextLayer(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // ---- editing a line of a PDF page's own text in place (Text tool click, Enter on a selection, context menu, palette)
+  const startLineEdit = useCallback((found: Promise<PdfLineHit | LineRefusal | null>) => {
+    const from = docRef.current?.path;
+    void found.then((r) => {
+      if (docRef.current?.path !== from) return; // the page changed while the line was being measured
+      if (r === 'turned') push('pdf', t('This text is turned or not left to right: it can be copied, but not edited.'));
+      else if (r && r !== 'unknown') { window.getSelection()?.removeAllRanges(); annot.current.editPdfLine(r); }
+    }, () => {});
+  }, [push]);
+  const editSelectedPdfLine = useCallback((remembered: boolean): boolean => {
+    const s = remembered ? pdfSelectionStart() : selectionStart();
+    if (!s) return false;
+    startLineEdit(pdfLineAt(s.span, s.offset));
+    return true;
+  }, [startLineEdit]);
+  editPdfSelectionRef.current = editSelectedPdfLine;
   // ---- crop tool: straighten (preview turns only the picture) and the options bar's placement
   const cropping = ann.tool === 'crop' && !!ann.cropDraft;
   // a new picture (turned, flipped, another image) or leaving the crop tool ends the straightening preview;
@@ -1637,16 +1858,23 @@ export default function App({ backend }: { backend: Backend }) {
     : covered ? COVERED_REASON : hasDoc ? edits.disabledReason(c.id) : 'Open an image first' }));
   const pct = Math.round(zoom.scale * zoom.dpr * 100);
   const hasSelection = ann.selectedIds.length > 0;
+  pdfTextRef.current = !!pdfPage && !ann.image && !warp && ann.tool === 'select' && !!pdfDocs.current.get(pdfPage.pdf)?.proxy;
 
   const openContextMenu = useCallback((info: { clientX: number; clientY: number }) => {
     const a = annot.current;
     const none = a.selectedIds.length === 0;
+    const pdfSel = selectedPdfText();
+    const pdfOn = pdfTextRef.current;
+    // the PDF text under the pointer (the layer takes the pointer with the pointer and Text tools)
+    const overSpan = pdfSpanOf(document.elementFromPoint(info.clientX, info.clientY));
     const picked = a.annotations.filter((x) => a.selectedIds.includes(x.id));
     const selText = picked.length === 1 && picked[0].kind === 'text';
     const bentArrow = picked.some((x) => x.kind === 'arrow' && !!x.via);
     const entries: MenuEntry[] = none ? [
-      { label: 'Select all', shortcut: displayShortcut('⌘A', mac), disabled: a.annotations.length ? null : 'No annotations', run: () => a.selectAll() },
-      { label: 'Paste', disabled: 'Nothing to paste', run: () => {} },
+      ...(pdfSel ? [{ label: 'Copy', shortcut: displayShortcut('⌘C', mac), run: () => { void navigator.clipboard?.writeText(pdfSel).catch(() => {}); } } as const] : []),
+      ...(overSpan ? [{ label: 'Edit text', run: () => startLineEdit(pdfLineAtPoint(info.clientX, info.clientY, overSpan)) } as const] : []),
+      { label: 'Select all', shortcut: displayShortcut('⌘A', mac), disabled: a.annotations.length || pdfOn ? null : 'No annotations', run: () => { if (!(pdfOn && selectAllPdfText())) a.selectAll(); } },
+      { label: 'New from clipboard', shortcut: displayShortcut('⌘V', mac), run: () => platformRef.current.paste() },
       { separator: true },
       { label: 'Zoom to fit', shortcut: displayShortcut('⌘0', mac), run: () => canvas.current?.fit() },
       { separator: true },
@@ -1666,7 +1894,7 @@ export default function App({ backend }: { backend: Backend }) {
       ...(bentArrow ? [{ label: 'Straighten arrow', run: () => a.straightenSelected() }] : []),
     ];
     setOverlay({ kind: 'menu', x: info.clientX, y: info.clientY, entries });
-  }, []);
+  }, [startLineEdit]);
 
   const openStripMenu = useCallback((i: number, x: number, y: number) => {
     const e = listingRef.current?.entries[i]; if (!e) return;
@@ -1677,8 +1905,14 @@ export default function App({ backend }: { backend: Backend }) {
   }, [openIndex]);
 
   const host: CommandHost = {
+    about: () => setAboutOpen(true), fillScreen, centerWindow: () => { backend.centerWindow().catch(fail); },
+    showNotifications: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'notifications' ? null : 'notifications'); },
+    showHistory: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'history' ? null : 'history'); },
+    share: (service: string) => { void share(service); },
     covered: covered ? COVERED_REASON : null,
     hasDoc, hasMedia: !!media, hasSelection, hasAnnotations: ann.annotations.length > 0, hasFolder: !!listing, canUndo: ann.canUndo, canRedo: ann.canRedo, wheelMode, recentFiles: recentPaths,
+    inPdf: !!pdfPage, showFind, findCount: find.matches.length, findStep: find.step, stepPage: stepPdfPage, goToPage: askPdfPage,
+    editPdfText: () => { editSelectedPdfLine(true); }, pdfTextEditable: !!pdfPage && !ann.image && !warp && !!pdfSelectionStart(),
     unsaved: recoveryList.sessions ?? [], unsavedBlocked, restoreUnsaved, discardUnsaved,
     setTool: ann.setTool, openImage: pickFile, openFolder: pickFolder, copy: copyNow, closeImage: () => { if (docRef.current || mediaRef.current) void closeDoc(); }, openPath,
     undo, redo, clearAnnotations: ann.clear,
@@ -1702,7 +1936,7 @@ export default function App({ backend }: { backend: Backend }) {
 
   return (
     <div className={`app${hud ? ' show-hud' : ''}`}>
-      <TopBar docName={pdfPage ? t('{name} — page {n} of {count}', { name: baseName(pdfPage.pdf), n: pdfPage.index + 1, count: pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? pdfPage.index + 1 }) : docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null} docPath={pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onReveal={() => { const p = pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock} busy={busy || edits.busy} canClear={ann.annotations.length > 0}
+      <TopBar docName={pdfPage ? t('{name} — page {n} of {count}', { name: baseName(pdfPage.pdf), n: pdfPage.index + 1, count: pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? pdfPage.index + 1 }) : docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null} docPath={pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onFillScreen={fillScreen} onNotifications={host.showNotifications} notificationsOpen={stickers && panelTab === 'notifications'} unread={notif.unread} onHistory={host.showHistory} historyOpen={stickers && panelTab === 'history'} onReveal={() => { const p = pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock} busy={busy || edits.busy} canClear={ann.annotations.length > 0}
         trafficInset={trafficInset} mac={mac} imageCommands={imageItems} onImageCommand={runImage}
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
         onOpenImage={pickFile} onOpenFolder={pickFolder} onCopy={copyNow} onExport={host.saveAs} onClear={ann.clear} onClose={host.closeImage} covered={covered}
@@ -1736,11 +1970,12 @@ export default function App({ backend }: { backend: Backend }) {
             onViewRotate={(deg) => rotateBy(deg, 'expand')} onContextMenu={openContextMenu} imageWarp={warp}
             adjust={edits.preview.adjust} previewRotation={edits.preview.rotation} hideImage={!!anim}
           >
-            {(view, vp, ctx) => (<>{anim && <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} />{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} />{edits.overlay(view, vp, ctx)}</>)}
+            {(view, vp, ctx) => (<>{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfPageUnderlay doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} size={ctx.doc} view={view} vp={vp} />}{anim && <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} />{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfTextLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} active={ann.tool === 'select'} editing={ann.tool === 'text'} onEditLine={startLineEdit} annotationAt={textAnnotationAt} find={pageFind} onReveal={revealRect} />}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
           {pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} pinned onPin={togglePin} />}
           {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : !pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} onPin={togglePin} />}
           {edits.progressView}
+          {find.open && pdfPage && !covered && <PdfFindBar query={find.query} onQuery={find.setQuery} count={find.matches.length} cursor={find.cursor} busy={find.busy} onStep={find.step} onClose={() => { find.close(); }} inputRef={findInput} />}
           {media && <MediaView media={media} tx={mediaTx} angle={mediaAngle} onSize={onMediaSize} />}
           {!doc && !media && <EmptyState mac={mac} recent={recentPaths} unsaved={recoveryList.sessions ?? []} unsavedBusy={restoring}
             onRestoreUnsaved={restoreUnsaved} onDiscardUnsaved={discardUnsaved} onOpenImage={pickFile} onOpenPath={openPath}
@@ -1767,12 +2002,20 @@ export default function App({ backend }: { backend: Backend }) {
             </div>
           )}
           <Toasts toasts={toasts} dismiss={dismiss} clear={clearToasts} />
+
         </main>
         <div className={`panel-wrap${stickers ? ' open' : ''}`} inert={!stickers}>
           <div className="panel-shell">
             <PanelTabs tab={panelTab} onClose={() => showPanel(null)} />
             <div className="panel-body" id="panel-body-stickers" hidden={panelTab !== 'stickers'}>
               <StickerPanel annotator={ann} canvas={canvas} hasDoc={hasDoc && !covered} />
+            </div>
+            <div className="panel-body" id="panel-body-notifications" hidden={panelTab !== 'notifications'}>
+              {stickers && panelTab === 'notifications' && <NotificationCenter />}
+            </div>
+            <div className="panel-body" id="panel-body-history" hidden={panelTab !== 'history'}>
+              {historyNow && <HistoryPanel states={historyNow.states} cursor={historyNow.cursor} onGo={(i) => ann.goToStep(i)}
+                onFork={(i) => { void forkState(historyNow.states[i]); }} hasDoc={hasDoc} />}
             </div>
             <div className="panel-body" id="panel-body-info" hidden={panelTab !== 'info'}>
               {stickers && panelTab === 'info' && <InspectorPanel backend={backend} summary={displayDoc} sourcePath={doc && !origins.current.has(doc.path) ? doc.path : null} />}
@@ -1781,11 +2024,12 @@ export default function App({ backend }: { backend: Backend }) {
         </div>
       </div>
 
-      {strip && listing && <Filmstrip listing={listing} current={index} backend={thumbBackend} onGrid={toggleGrid} gridShortcut={displayShortcut('⌘G', mac)} onSelect={(i) => { void openIndex(i); }} annotated={annotated} onContextMenu={openStripMenu} />}
+      {strip && listing && <Filmstrip numbered={!!pdfPage} listing={listing} current={index} backend={thumbBackend} onGrid={toggleGrid} gridShortcut={displayShortcut('⌘G', mac)} onSelect={(i) => { void openIndex(i); }} annotated={annotated} onContextMenu={openStripMenu} />}
 
-      <StatusBar hasDoc={hasDoc || !!media} pct={pct} fileName={doc?.fileName ?? media?.fileName ?? null}
+      <StatusBar hasDoc={hasDoc || !!media} pct={pct} fileName={pdfPage ? baseName(pdfPage.pdf) : docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null}
         dims={displayDoc ? `${displayDoc.width} × ${displayDoc.height}` : media && mediaSize ? turnedSize(mediaSize.w, mediaSize.h, mediaTx.rotate).join(' × ') : null}
-        formatLabel={media ? (media.path.split('.').pop() ?? media.format).toUpperCase() : anim ? (anim.path.split('.').pop() ?? anim.format).toUpperCase() : undefined}
+        formatLabel={media ? (media.path.split('.').pop() ?? media.format).toUpperCase() : pdfPage ? 'PDF' : anim ? (anim.path.split('.').pop() ?? anim.format).toUpperCase() : undefined}
+        page={pdfPage && pdfPageCount ? { n: pdfPage.index + 1, count: pdfPageCount, onGo: (n) => { void goToPdfPage(n - 1); }, inputRef: pageInput } : undefined}
         crop={ann.crop} onClearCrop={ann.clearCrop} edited={ann.image != null} onShortcuts={showShortcuts}
         format={exportFormat} onZoom={setZoomChoice} onExport={host.saveAs}
         onDragPrepare={(media ? canDragMedia : canDragOut) ? prepareDragOut : undefined} onDragStart={startDragOut}
@@ -1795,6 +2039,7 @@ export default function App({ backend }: { backend: Backend }) {
       {overlay?.kind === 'palette' && <CommandPalette commands={buildCommands(host)} mac={mac} onClose={closeOverlay} />}
       {overlay?.kind === 'shortcuts' && <ShortcutsSheet mac={mac} onClose={closeOverlay} captureShortcuts={platform.captureShortcuts} />}
       {overlay?.kind === 'menu' && <ContextMenu x={overlay.x} y={overlay.y} entries={overlay.entries} onClose={closeOverlay} />}
+      {aboutOpen && <AboutSheet version={APP_VERSION} onOpenUrl={(u) => { backend.openUrl(u).catch(fail); }} onClose={() => setAboutOpen(false)} />}
       {platform.ui}
       {dialogs.ui}
     </div>

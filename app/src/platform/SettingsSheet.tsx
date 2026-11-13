@@ -1,13 +1,16 @@
-// Settings sheet (⌘,): capture shortcuts, export defaults, mouse wheel mode.
+// Settings sheet (⌘,): a left list of panes (General, Capture, Shortcuts, Notifications) and the pane beside it.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LANGUAGES, langPref, setLangPref, t } from '../i18n';
+import { PolicyControl } from '../ui/Toasts';
+import { NotifyTypeIcon } from '../ui/NotifyTypeIcon';
+import { NOTIFY_TYPES, policyOf, resetPolicies, useNotifications } from '../ui/notifications';
 import type { Backend } from '../lib/backend';
 import { errorMessage } from '../lib/backend';
-import { displayShortcut } from '../lib/shortcuts';
 import type { CaptureCapabilities, CaptureMode, CaptureShortcuts, ExportFormatId, ShortcutState } from '../lib/types';
 import { CloseIcon } from '../ui/icons';
 import { loadJson, saveJson } from '../ui/storage';
 import { setThemePref, themePref, type ThemePref } from '../ui/theme';
+import { ShortcutList } from '../ui/ShortcutsSheet';
 import { useModal } from '../ui/useModal';
 import type { WheelMode } from '../ui/commands';
 import { formatAccelerator, recordKey } from './accelerator';
@@ -20,6 +23,10 @@ const FORMATS: { id: ExportFormatId; label: string }[] = [
 ];
 const MODE_LABEL: Record<CaptureMode, string> = { region: 'Capture region', window: 'Capture window', screen: 'Capture screen' };
 const MODE_ORDER: CaptureMode[] = ['region', 'window', 'screen'];
+type PaneId = 'general' | 'capture' | 'shortcuts' | 'notifications';
+const PANES: { id: PaneId; label: string }[] = [
+  { id: 'general', label: 'General' }, { id: 'capture', label: 'Capture' }, { id: 'shortcuts', label: 'Shortcuts' }, { id: 'notifications', label: 'Notifications' },
+];
 const EMPTY: CaptureShortcuts = { region: null, window: null, screen: null };
 
 interface Props {
@@ -105,6 +112,18 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
   const lossy = format === 'jpeg' || (format === 'webp' && !lossless);
   const [theme, setTheme] = useState<ThemePref>(themePref);
   const [lang, setLang] = useState(langPref);
+  const [pane, setPane] = useState<PaneId>('general');
+  /** Arrow keys move between the panes (roving tabindex): the tab list is one Tab stop. */
+  const onNavKey = (e: React.KeyboardEvent) => {
+    const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+    const edge = e.key === 'Home' ? 0 : e.key === 'End' ? PANES.length - 1 : -1;
+    if (!step && edge < 0) return;
+    e.preventDefault();
+    const at = PANES.findIndex((p) => p.id === pane);
+    const next = PANES[edge >= 0 ? edge : (at + step + PANES.length) % PANES.length].id;
+    setPane(next);
+    requestAnimationFrame(() => document.getElementById(`set-tab-${next}`)?.focus());
+  };
 
   return (
     <div className="overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -114,49 +133,14 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
           <button type="button" className="icon-btn small" onClick={onClose} aria-label={t('Close')} autoFocus><CloseIcon /></button>
         </header>
         <div className="sheet-body">
-          <section aria-labelledby="set-capture">
-            <h3 id="set-capture">{t('Capture')}</h3>
-            {modes.length === 0 && <p className="set-note">{t('Screen capture is not available on this system.')}</p>}
-            {MODE_ORDER.filter((m) => modes.includes(m)).map((m) => (
-              <div key={m} className="set-row">
-                <span className="set-label" id={`rec-${m}`}>{t(MODE_LABEL[m])}</span>
-                <div className="set-control rec-wrap">
-                  <button type="button" className={`recorder${recording === m ? ' recording' : ''}`} aria-labelledby={`rec-${m}`}
-                    aria-pressed={recording === m} data-testid={`recorder-${m}`}
-                    onClick={() => setRecording(recording === m ? null : m)} onBlur={() => { if (recRef.current === m) setRecording(null); }}>
-                    {recording === m ? 'Press a shortcut…' : shortcuts[m] ? formatAccelerator(shortcuts[m], mac) : 'Not set'}
-                  </button>
-                  {shortcuts[m] && recording !== m && (
-                    <button type="button" className="rec-clear" aria-label={`Clear ${MODE_LABEL[m]} shortcut`} title={t('Clear')} onClick={() => void apply({ ...shortcuts, [m]: null }, m)}><CloseIcon /></button>
-                  )}
-                </div>
-                {errors[m] && <p className="set-error" role="alert">{errors[m]}</p>}
-              </div>
+          <div className="set-nav" role="tablist" aria-orientation="vertical" aria-label={t('Settings')} onKeyDown={onNavKey}>
+            {PANES.map((p) => (
+              <button key={p.id} type="button" role="tab" id={`set-tab-${p.id}`} aria-selected={pane === p.id} aria-controls="set-pane" tabIndex={pane === p.id ? 0 : -1}
+                className="set-tab" onClick={() => setPane(p.id)}>{t(p.label)}</button>
             ))}
-            {modes.length > 0 && <p className="set-note">{t('Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.')}</p>}
-            <label className="set-check"><input type="checkbox" checked={hide} onChange={(e) => setHidePref(e.target.checked)} />{t('Hide this window while capturing')}</label>
-            {(capabilities?.notes ?? []).map((n) => <p key={n} className="set-note">{n}</p>)}
-          </section>
-
-          <section aria-labelledby="set-export">
-            <h3 id="set-export">{t('Export defaults')}</h3>
-            <div className="set-row inline">
-              <label className="set-label" htmlFor="set-format">{t('Format')}</label>
-              <select id="set-format" className="set-select" value={format} onChange={(e) => setFormatPref(e.target.value as ExportFormatId)}>
-                {FORMATS.map((f) => <option key={f.id} value={f.id}>{t(f.label)}</option>)}
-              </select>
-            </div>
-            <div className="set-row inline">
-              <label className="set-label" htmlFor="set-quality">{t('Quality')}</label>
-              <div className="set-control quality">
-                <input id="set-quality" type="range" min={1} max={100} value={quality} disabled={!lossy} onChange={(e) => setQualityPref(+e.target.value)} />
-                <output htmlFor="set-quality">{quality}</output>
-              </div>
-            </div>
-            <label className="set-check"><input type="checkbox" checked={lossless} onChange={(e) => setLosslessPref(e.target.checked)} />{t('WebP lossless')}</label>
-            <p className="set-note">{t('Quality applies to JPEG and lossy WebP. The export sheet starts from these values.')}</p>
-          </section>
-
+          </div>
+          <div className="set-pane" id="set-pane" role="tabpanel" aria-labelledby={`set-tab-${pane}`} tabIndex={-1}>
+            {pane === 'general' && (<>
           <section aria-labelledby="set-theme">
             <h3 id="set-theme">{t('Appearance')}</h3>
             <div className="set-seg" role="radiogroup" aria-label={t('Appearance')}>
@@ -178,13 +162,80 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
             <h3 id="set-wheel">{t('Mouse wheel')}</h3>
             <div className="set-seg" role="radiogroup" aria-label={t('Mouse wheel mode')}>
               {(['auto', 'zoom', 'pan'] as const).map((m) => (
-                <button key={m} type="button" role="radio" aria-checked={wheel === m} className="seg-btn" onClick={() => setWheelPref(m)}>{m === 'auto' ? 'Auto' : m === 'zoom' ? 'Zoom' : 'Pan'}</button>
+                <button key={m} type="button" role="radio" aria-checked={wheel === m} className="seg-btn" onClick={() => setWheelPref(m)}>{t(m === 'auto' ? 'Auto' : m === 'zoom' ? 'Zoom' : 'Pan')}</button>
               ))}
             </div>
-            <p className="set-note">Auto tells a mouse wheel (zoom) from a trackpad (pan). Settings open with {displayShortcut('⌘,', mac)}.</p>
+            <p className="set-note">{t('Auto tells a mouse wheel (zoom) from a trackpad (pan).')}</p>
           </section>
+          <section aria-labelledby="set-export">
+            <h3 id="set-export">{t('Export defaults')}</h3>
+            <div className="set-row inline">
+              <label className="set-label" htmlFor="set-format">{t('Format')}</label>
+              <select id="set-format" className="set-select" value={format} onChange={(e) => setFormatPref(e.target.value as ExportFormatId)}>
+                {FORMATS.map((f) => <option key={f.id} value={f.id}>{t(f.label)}</option>)}
+              </select>
+            </div>
+            <div className="set-row inline">
+              <label className="set-label" htmlFor="set-quality">{t('Quality')}</label>
+              <div className="set-control quality">
+                <input id="set-quality" type="range" min={1} max={100} value={quality} disabled={!lossy} onChange={(e) => setQualityPref(+e.target.value)} />
+                <output htmlFor="set-quality">{quality}</output>
+              </div>
+            </div>
+            <label className="set-check"><input type="checkbox" checked={lossless} onChange={(e) => setLosslessPref(e.target.checked)} />{t('WebP lossless')}</label>
+            <p className="set-note">{t('Quality applies to JPEG and lossy WebP. The export sheet starts from these values.')}</p>
+          </section>
+            </>)}
+            {pane === 'capture' && (<>
+          <section aria-labelledby="set-capture">
+            <h3 id="set-capture">{t('Capture')}</h3>
+            {modes.length === 0 && <p className="set-note">{t('Screen capture is not available on this system.')}</p>}
+            {MODE_ORDER.filter((m) => modes.includes(m)).map((m) => (
+              <div key={m} className="set-row">
+                <span className="set-label" id={`rec-${m}`}>{t(MODE_LABEL[m])}</span>
+                <div className="set-control rec-wrap">
+                  <button type="button" className={`recorder${recording === m ? ' recording' : ''}`} aria-labelledby={`rec-${m}`}
+                    aria-pressed={recording === m} data-testid={`recorder-${m}`}
+                    onClick={() => setRecording(recording === m ? null : m)} onBlur={() => { if (recRef.current === m) setRecording(null); }}>
+                    {recording === m ? t('Press a shortcut…') : shortcuts[m] ? formatAccelerator(shortcuts[m], mac) : t('Not set')}
+                  </button>
+                  {shortcuts[m] && recording !== m && (
+                    <button type="button" className="rec-clear" aria-label={t('Clear {name} shortcut', { name: t(MODE_LABEL[m]) })} title={t('Clear')} onClick={() => void apply({ ...shortcuts, [m]: null }, m)}><CloseIcon /></button>
+                  )}
+                </div>
+                {errors[m] && <p className="set-error" role="alert">{errors[m]}</p>}
+              </div>
+            ))}
+            {modes.length > 0 && <p className="set-note">{t('Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.')}</p>}
+            <label className="set-check"><input type="checkbox" checked={hide} onChange={(e) => setHidePref(e.target.checked)} />{t('Hide this window while capturing')}</label>
+            {(capabilities?.notes ?? []).map((n) => <p key={n} className="set-note">{n}</p>)}
+          </section>
+            </>)}
+            {pane === 'shortcuts' && <ShortcutList mac={mac} captureShortcuts={shortcuts} />}
+            {pane === 'notifications' && <NotificationSettings />}
+          </div>
         </div>
       </div>
     </div>
+  );
+}
+
+/** Every type of notification, always listed, each with its own Show / Mute / Hide. */
+function NotificationSettings() {
+  useNotifications();
+  const changed = NOTIFY_TYPES.some((i) => policyOf(i.id) !== i.defaultPolicy);
+  return (
+    <section aria-labelledby="set-notifications">
+      <h3 id="set-notifications">{t('Notifications')}</h3>
+      {NOTIFY_TYPES.map((i) => (
+        <div key={i.id} className="set-notify">
+          <span className="notif-ico"><NotifyTypeIcon type={i.id} /></span>
+          <span className="set-notify-text"><span className="set-label">{t(i.label)}</span><small>{t(i.description)}</small></span>
+          <PolicyControl type={i.id} />
+        </div>
+      ))}
+      <p className="set-note">{t('Show: a notification appears. Mute: it only goes to the notification center. Hide: it is dropped.')}</p>
+      <button type="button" className="set-reset" disabled={!changed} onClick={resetPolicies}>{t('Reset to defaults')}</button>
+    </section>
   );
 }

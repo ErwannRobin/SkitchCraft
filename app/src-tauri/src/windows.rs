@@ -100,6 +100,9 @@ pub fn setup(app: &mut tauri::App) -> tauri::Result<()> {
             .initial_paths,
     ));
     state.queue("main", launch);
+    for w in app.webview_windows().values() {
+        enable_full_screen(w);
+    }
     Ok(())
 }
 
@@ -189,6 +192,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         }
         WindowEvent::Destroyed => {
             state.forget(window.label());
+            forget_full_screen(window.app_handle(), window.label());
             crate::files::drop_window(window.app_handle(), window.label());
         }
         _ => {}
@@ -275,7 +279,10 @@ fn open_window(app: &AppHandle, paths: Vec<String>) -> Result<String, CmdError> 
         // the native shadow would outline the transparent area around the tab; the UI draws its own edge
         .shadow(false);
     match builder.build() {
-        Ok(_) => Ok(label),
+        Ok(w) => {
+            enable_full_screen(&w);
+            Ok(label)
+        }
         Err(e) => {
             state.take(&label);
             Err(CmdError::new("io", format!("could not open a window: {e}")))
@@ -445,4 +452,190 @@ pub fn set_window_frame(
         .set_size(tauri::LogicalSize::new(width, height))
         .map_err(io)?;
     Ok(())
+}
+
+// ---------------------------------------------------------------- fill the screen, full screen
+
+/// Frames windows had before "fill the screen" (logical px), by window label.
+static FILLED: Mutex<Option<HashMap<String, WindowFrame>>> = Mutex::new(None);
+
+/// Fills the screen's usable area with the calling window, or puts it back where it was. Returns true when filled.
+#[tauri::command]
+pub fn toggle_fill_screen(window: tauri::WebviewWindow) -> Result<bool, CmdError> {
+    let io = |e: tauri::Error| CmdError::new("io", e.to_string());
+    let mut filled = FILLED.lock().unwrap_or_else(|e| e.into_inner());
+    let map = filled.get_or_insert_with(HashMap::new);
+    if let Some(prev) = map.remove(window.label()) {
+        window
+            .set_position(tauri::LogicalPosition::new(prev.x, prev.y))
+            .map_err(io)?;
+        window
+            .set_size(tauri::LogicalSize::new(prev.width, prev.height))
+            .map_err(io)?;
+        return Ok(false);
+    }
+    let monitor = window
+        .current_monitor()
+        .map_err(io)?
+        .ok_or_else(|| CmdError::new("io", "no screen"))?;
+    let scale = monitor.scale_factor();
+    let area = monitor.work_area();
+    let pos = area.position.to_logical::<f64>(scale);
+    let size = area.size.to_logical::<f64>(scale);
+    let current = window_frame(window.clone())?;
+    map.insert(window.label().to_owned(), current);
+    window
+        .set_position(tauri::LogicalPosition::new(pos.x, pos.y))
+        .map_err(io)?;
+    window
+        .set_size(tauri::LogicalSize::new(size.width, size.height))
+        .map_err(io)?;
+    Ok(true)
+}
+
+/// Enters or leaves the real (native) full screen. Returns true when entering.
+///
+/// On macOS the "resizable while in full screen" rule lives in the notification observers of `enable_full_screen`, so
+/// this path, the green button, the Window menu and Mission Control all behave the same.
+#[tauri::command]
+pub fn toggle_full_screen(window: tauri::WebviewWindow) -> Result<bool, CmdError> {
+    let io = |e: tauri::Error| CmdError::new("io", e.to_string());
+    let on = !window.is_fullscreen().map_err(io)?;
+    window.set_fullscreen(on).map_err(io)?;
+    Ok(on)
+}
+
+/// Centres the calling window on its screen.
+#[tauri::command]
+pub fn center_window(window: tauri::WebviewWindow) -> Result<(), CmdError> {
+    window
+        .center()
+        .map_err(|e| CmdError::new("io", e.to_string()))
+}
+
+/// Lets the green title-bar button (and Window ▸ Enter Full Screen) put the window in full screen, although the window
+/// is not natively resizable (the UI resizes it from its visible border).
+///
+/// macOS shows a non-resizable window centred on black in full screen, so the resizable mask is added when the window
+/// is about to enter full screen and removed once it has left it. That is done here, from the window's notifications,
+/// so every way in behaves the same. The UI is told through the `fullscreen-changed` event (payload: a bool).
+pub fn enable_full_screen(w: &tauri::WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    {
+        let w2 = w.clone();
+        let _ = w.run_on_main_thread(move || {
+            use objc2_app_kit::{NSWindow, NSWindowButton, NSWindowCollectionBehavior};
+            let Ok(ptr) = w2.ns_window() else { return };
+            // SAFETY: Tauri hands out the window's NSWindow pointer; we are on the main thread.
+            let ns: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
+            ns.setCollectionBehavior(
+                ns.collectionBehavior() | NSWindowCollectionBehavior::FullScreenPrimary,
+            );
+            if let Some(b) = ns.standardWindowButton(NSWindowButton::ZoomButton) {
+                b.setEnabled(true);
+            }
+            observe_full_screen(ns, w2.app_handle().clone(), w2.label().to_owned());
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = w;
+}
+
+/// Adds or removes the resizable mask of `ns`, keeping the keyboard focus where it was.
+#[cfg(target_os = "macos")]
+fn set_resizable_mask(ns: &objc2_app_kit::NSWindow, resizable: bool) {
+    use objc2_app_kit::NSWindowStyleMask;
+    let mask = ns.styleMask();
+    if mask.contains(NSWindowStyleMask::Resizable) == resizable {
+        return;
+    }
+    let focus = ns.firstResponder();
+    ns.setStyleMask(if resizable {
+        mask | NSWindowStyleMask::Resizable
+    } else {
+        mask & !NSWindowStyleMask::Resizable
+    });
+    // changing the mask drops the key view
+    if let Some(f) = focus {
+        ns.makeFirstResponder(Some(&f));
+    }
+}
+
+/// Observes the full-screen notifications of `ns` (see `enable_full_screen`). Runs on the main thread.
+#[cfg(target_os = "macos")]
+fn observe_full_screen(ns: &objc2_app_kit::NSWindow, app: AppHandle, label: String) {
+    use block2::RcBlock;
+    use objc2_app_kit::{
+        NSWindow, NSWindowDidExitFullScreenNotification, NSWindowWillEnterFullScreenNotification,
+    };
+    use objc2_foundation::{NSNotification, NSNotificationCenter};
+    use std::ptr::NonNull;
+
+    let center = NSNotificationCenter::defaultCenter();
+    remove_observers(&label);
+    let make = |entering: bool| {
+        let app = app.clone();
+        let label = label.clone();
+        RcBlock::new(move |note: NonNull<NSNotification>| {
+            // SAFETY: the notification is alive for the call; its object is the window that posted it.
+            let Some(obj) = (unsafe { note.as_ref() }).object() else {
+                return;
+            };
+            let Ok(win) = obj.downcast::<NSWindow>() else {
+                return;
+            };
+            set_resizable_mask(&win, entering);
+            let _ = app.emit_to(label.as_str(), "fullscreen-changed", entering);
+        })
+    };
+    // SAFETY: the blocks only touch the window on the main thread (queue `None` = the posting thread, which is the
+    // main one for window notifications) and own everything they capture. The centre keeps the returned observers.
+    unsafe {
+        let enter = center.addObserverForName_object_queue_usingBlock(
+            Some(NSWindowWillEnterFullScreenNotification),
+            Some(ns),
+            None,
+            &make(true),
+        );
+        let exit = center.addObserverForName_object_queue_usingBlock(
+            Some(NSWindowDidExitFullScreenNotification),
+            Some(ns),
+            None,
+            &make(false),
+        );
+        OBSERVERS.with(|o| o.borrow_mut().insert(label, vec![enter, exit]));
+    }
+}
+
+#[cfg(target_os = "macos")]
+type Observer =
+    objc2::rc::Retained<objc2::runtime::ProtocolObject<dyn objc2_foundation::NSObjectProtocol>>;
+
+#[cfg(target_os = "macos")]
+thread_local! {
+    /// The full-screen observers of each window, by label. Main thread only (the centre holds them until removed).
+    static OBSERVERS: std::cell::RefCell<std::collections::HashMap<String, Vec<Observer>>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+#[cfg(target_os = "macos")]
+fn remove_observers(label: &str) {
+    let center = objc2_foundation::NSNotificationCenter::defaultCenter();
+    if let Some(list) = OBSERVERS.with(|o| o.borrow_mut().remove(label)) {
+        for obs in list {
+            // SAFETY: `obs` was returned by `addObserverForName...` on this centre.
+            unsafe { center.removeObserver(obs.as_ref()) };
+        }
+    }
+}
+
+/// Removes the full-screen observers of a window that has closed (they would otherwise stay in the centre).
+fn forget_full_screen(app: &AppHandle, label: &str) {
+    #[cfg(target_os = "macos")]
+    {
+        let label = label.to_owned();
+        let _ = app.run_on_main_thread(move || remove_observers(&label));
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, label);
 }

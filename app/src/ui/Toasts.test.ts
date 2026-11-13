@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addToast, TOAST_MAX, type Toast } from './Toasts';
 
-const toast = (id: number): Toast => ({ id, kind: 'info', text: `t${id}` });
+const toast = (id: number): Toast => ({ id, type: 'save', kind: 'info', text: `t${id}` });
 describe('notifications', () => {
   it('never keep more than TOAST_MAX, dropping the oldest', () => {
     let list: Toast[] = [];

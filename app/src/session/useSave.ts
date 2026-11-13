@@ -4,6 +4,7 @@ import type { History } from '../annotate/history';
 import type { Backend } from '../lib/backend';
 import type { ExportSnapshot } from '../lib/shortcuts';
 import type { ImageSummary } from '../lib/types';
+import type { NotifyType } from '../ui/notifications';
 import type { Dialogs } from './Dialogs';
 import {
   normalizeExportPrefs, outputSize, overwriteDecision, reconcilePath, replaceMessage, samePath, suggestName, type SaveTarget,
@@ -21,7 +22,7 @@ export interface SaveItem {
 
 interface Deps {
   backend: Backend; dialogs: Dialogs;
-  notify(kind: 'info' | 'error', title: string, detail?: string): void;
+  notify(type: NotifyType, title: string, detail?: string): void;
   fail(e: unknown): void;
   mac: boolean;
   current(): SaveItem | null;
@@ -56,7 +57,7 @@ export function useSave(d: Deps) {
       markSaved(item.key, item.history);
       if (item.sourcePath && samePath(r.outPath, item.sourcePath, caseInsensitive || mac)) await deps.current.replacedOriginal(item.key);
       void backend.recentAdd(r.outPath, { fileType: options.format, width: r.width, height: r.height }).catch(() => {});
-      notify('info', `Saved ${r.width}×${r.height} · ${fmtBytes(r.bytes)}`, [r.outPath, ...r.warnings, r.redactionsVerified ? '' : 'Redactions NOT verified'].filter(Boolean).join('\n'));
+      notify('save', `Saved ${r.width}×${r.height} · ${fmtBytes(r.bytes)}`, [r.outPath, ...r.warnings, r.redactionsVerified ? '' : 'Redactions NOT verified'].filter(Boolean).join('\n'));
       return true;
     } catch (e) { fail(e); return false; } finally { setBusy(false); }
   }, []);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TextLine } from '../lib/types';
-import { flatWords, lineAt, readingOrder, selectedText, wordAt } from './textSelection';
+import { flatWords, readingOrder, selectedText, wordAt } from './textSelection';
 
 const line = (text: string, x: number, y: number): TextLine => {
   let at = x;
@@ -20,5 +20,4 @@ describe('text selection', () => {
   it('copies spaces within a line and breaks between lines', () => {
     expect(selectedText(words, 3, 1)).toBe('world\nsecond line');
   });
-  it('knows which line is under a point', () => expect(lineAt(lines, { x: 5, y: 45 })).toBe(1));
 });

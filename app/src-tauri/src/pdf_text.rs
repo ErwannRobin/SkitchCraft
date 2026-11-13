@@ -1,0 +1,150 @@
+//! Edited lines of a PDF page's own text, as the app sends them with a page to save (see `vw_pdf::LineEdit`).
+
+use serde::{Deserialize, Serialize};
+use vw_annotate::{Annotation, Color, Point, Rect};
+
+/// One edited line (picture pixels of the page's rendered picture).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfLineEdit {
+    pub text: String,
+    pub original: String,
+    #[serde(rename = "box")]
+    pub bbox: Rect,
+    pub baseline: f64,
+    pub x: f64,
+    pub size: f64,
+    pub color: Color,
+    pub paper: Color,
+    #[serde(default)]
+    pub bold: bool,
+    #[serde(default)]
+    pub italic: bool,
+}
+
+impl PdfLineEdit {
+    /// The line as the PDF writer takes it.
+    pub fn line_edit(&self) -> vw_pdf::LineEdit {
+        vw_pdf::LineEdit {
+            text: self.text.clone(),
+            original: self.original.clone(),
+            bbox: [self.bbox.x, self.bbox.y, self.bbox.width, self.bbox.height],
+            baseline: self.baseline,
+            x: self.x,
+            size: self.size,
+            color: [self.color.r, self.color.g, self.color.b],
+            paper: [self.paper.r, self.paper.g, self.paper.b],
+            bold: self.bold,
+            italic: self.italic,
+        }
+    }
+
+    /// The line as plain objects, for a page that is saved as a picture: paper over the old text, the new text over it.
+    pub fn baked(&self, n: usize) -> Vec<Annotation> {
+        let mut out = vec![Annotation::Rect {
+            id: format!("pdf-line-{n}-paper"),
+            bounds: self.bbox,
+            stroke: None,
+            fill: Some(Color {
+                a: 255,
+                ..self.paper
+            }),
+            corner_radius: 0.0,
+            rotation: 0.0,
+            outline: Color {
+                r: 255,
+                g: 255,
+                b: 255,
+                a: 0,
+            },
+        }];
+        if !self.text.trim().is_empty() {
+            out.push(Annotation::Text {
+                id: format!("pdf-line-{n}-text"),
+                position: Point {
+                    x: self.x,
+                    y: self.baseline - 0.8 * self.size,
+                },
+                content: self.text.clone(),
+                color: Color {
+                    a: 255,
+                    ..self.color
+                },
+                size: self.size,
+                background: None,
+                rotation: 0.0,
+                outline: Color {
+                    r: 0,
+                    g: 0,
+                    b: 0,
+                    a: 0,
+                },
+            });
+        }
+        out
+    }
+}
+
+/// What a save could not do exactly for edited lines (shown to the user as a note; the save itself went through).
+#[derive(Debug, Default, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfSaveNotes {
+    /// Lines written in a standard font because the page's font lacks some letters.
+    pub standard_font: usize,
+    /// Lines whose old text could not be removed from the page, so it is covered instead.
+    pub covered: usize,
+    /// Pages saved as a picture (their text is no longer text).
+    pub flattened_pages: usize,
+    /// Characters no font could write.
+    pub lost_chars: usize,
+}
+
+impl PdfSaveNotes {
+    pub fn from_report(r: &vw_pdf::EditReport) -> Self {
+        Self {
+            standard_font: r.standard_font,
+            covered: r.covered,
+            flattened_pages: 0,
+            lost_chars: r.lost_chars,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const JSON: &str = r#"{"text":"New","original":"Old","box":{"x":10,"y":20,"width":100,"height":20},"baseline":36,
+        "x":10,"size":20,"color":{"r":1,"g":2,"b":3,"a":255},"paper":{"r":250,"g":250,"b":250,"a":255},"bold":false,"italic":true}"#;
+
+    #[test]
+    fn reads_what_the_app_sends_and_hands_it_to_the_writer() {
+        let e: PdfLineEdit = serde_json::from_str(JSON).unwrap();
+        let l = e.line_edit();
+        assert_eq!((l.text.as_str(), l.original.as_str()), ("New", "Old"));
+        assert_eq!(l.bbox, [10.0, 20.0, 100.0, 20.0]);
+        assert_eq!((l.baseline, l.x, l.size), (36.0, 10.0, 20.0));
+        assert_eq!(
+            (l.color, l.paper, l.bold, l.italic),
+            ([1, 2, 3], [250, 250, 250], false, true)
+        );
+    }
+
+    #[test]
+    fn a_page_saved_as_a_picture_gets_paper_and_text_objects() {
+        let e: PdfLineEdit = serde_json::from_str(JSON).unwrap();
+        let a = e.baked(0);
+        assert_eq!(a.len(), 2);
+        assert!(matches!(&a[0], Annotation::Rect { fill: Some(c), .. } if c.r == 250));
+        assert!(
+            matches!(&a[1], Annotation::Text { position, content, .. } if position.y == 20.0 && content == "New")
+        );
+        let mut gone = e;
+        gone.text.clear();
+        assert_eq!(
+            gone.baked(0).len(),
+            1,
+            "a deleted line leaves only its paper"
+        );
+    }
+}

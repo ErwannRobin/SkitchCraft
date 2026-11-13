@@ -44,11 +44,11 @@ export type StampSymbol = 'check' | 'cross' | 'heart' | 'star' | 'question' | 'e
  */
 export type Annotation =
   | { kind: 'arrow'; id: string; start: Point; end: Point; stroke: Stroke; via?: Point | null; outline?: Color }
-  | { kind: 'rect'; id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null; cornerRadius: number; rotation?: number; outline?: Color;
-      /** Covers text of the picture that was edited (saving a PDF removes the original text there). */
-      replacesText?: boolean }
+  | { kind: 'rect'; id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null; cornerRadius: number; rotation?: number; outline?: Color }
   | { kind: 'ellipse'; id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null; rotation?: number; outline?: Color }
-  | { kind: 'text'; id: string; position: Point; content: string; color: Color; size: number; background: Color | null; rotation?: number; outline?: Color }
+  | { kind: 'text'; id: string; position: Point; content: string; color: Color; size: number; background: Color | null; rotation?: number; outline?: Color;
+      /** Edits a line of the PDF page's own text in place (see `PdfLine`): `position` is where the new text sits. */
+      line?: PdfLine }
   | { kind: 'marker'; id: string; position: Point; number: number; color: Color; radius: number; rotation?: number; outline?: Color }
   | { kind: 'stamp'; id: string; position: Point; symbol: StampSymbol; color: Color; radius: number; label: string | null; rotation?: number; outline?: Color }
   | { kind: 'emoji'; id: string; center: Point; size: number; glyph: string; rotation?: number; outline?: Color }
@@ -184,17 +184,35 @@ export interface MediaProbe {
 }
 /** A word of text found in a picture (document px, top-left origin). */
 export interface TextWord { text: string; x: number; y: number; w: number; h: number }
-/** A line of text found in a picture: from a PDF (editable, with its size and colours) or recognised on the picture. */
-export interface TextLine {
-  text: string; x: number; y: number; w: number; h: number; words: TextWord[];
-  /** PDF text: font size (px), ink and paper colours, so an edit can cover it and match it. */
-  edit?: { size: number; ink: Color; paper: Color };
+/** A line of text recognised on a picture. */
+export interface TextLine { text: string; x: number; y: number; w: number; h: number; words: TextWord[] }
+/**
+ * A line of a PDF page's own text that an annotation edits in place (picture pixels of the page). The original line
+ * stays where it was: on screen `box` is covered with `paper`, in the saved file the original text is removed and the
+ * annotation's text is written as real PDF text with the original's look (`family`, `bold`, `italic`).
+ */
+export interface PdfLine {
+  /** Where the original line sat (its text box). */
+  box: Rect;
+  /** The original baseline (y) and the text it held, runs joined as read. */
+  baseline: number; text: string;
+  /** The page's font for the line as a CSS family list, and its weight and slant. */
+  family: string; bold: boolean; italic: boolean;
+  /** The paper under the line. */
+  paper: Color;
 }
 /** One page of a PDF being saved: its rendered picture, the edited picture's doc when the page was edited, and its
  * annotations and crop. */
 export interface PdfPageSpec { index: number; path: string; docId: number | null; annotations: Annotation[]; crop: Rect | null;
-  /** The page's own text was edited: write it as a flattened picture so the old text is gone. */
-  flatten?: boolean }
+  /** Lines of the page's own text that were edited (not part of `annotations`): the file's text is changed in place. */
+  edits?: PdfLineEdit[] }
+/** What a PDF save could not do exactly for edited text (it went through; each is a count, 0 = nothing to say). */
+export interface PdfSaveNotes { standardFont: number; covered: number; flattenedPages: number; lostChars: number }
+/** One edited line of a PDF page, as the writer needs it (picture pixels of the page, `text` is what the line says now). */
+export interface PdfLineEdit {
+  text: string; original: string; box: Rect; baseline: number; x: number; size: number; color: Color; paper: Color;
+  bold: boolean; italic: boolean;
+}
 /** An editable `.skitchcraft` document opened: its picture (a temporary file) and the annotations and crop saved with it. */
 export interface OpenedDocument { sourcePath: string; annotations: Annotation[]; crop: Rect | null }
 /** An animation decoded for playback; frame `i` is raw RGBA at frameWidth x frameHeight. */

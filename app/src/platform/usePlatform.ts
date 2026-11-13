@@ -5,11 +5,12 @@ import { errorMessage, type Backend } from '../lib/backend';
 import { isMacPlatform } from '../lib/shortcuts';
 import type { CaptureCapabilities, CaptureMode, CaptureShortcuts, ImageSummary, RecentFile } from '../lib/types';
 import type { Command, WheelMode } from '../ui/commands';
+import type { NotifyType } from '../ui/notifications';
 import { isTextField, routeMenuCommand } from './menuRouting';
 import { PlatformUI } from './PlatformUI';
 import { migrateLegacyRecents } from './recents';
 
-export type Notify = (kind: 'info' | 'error', title: string, detail?: string, action?: { label: string; run(): void }) => void;
+export type Notify = (type: NotifyType, title: string, detail?: string, action?: { label: string; run(): void }) => void;
 
 /** What App provides to the platform layer. */
 export interface PlatformHost {
@@ -32,6 +33,8 @@ export interface PlatformHost {
   isModalOpen(): boolean;
   /** Optional: the mouse wheel mode was changed in Settings (already saved to localStorage 'skitch.wheelMode'); App reloads it. */
   onWheelMode?(m: WheelMode): void;
+  /** Share menu: a system sharing service by its title. */
+  share(service: string): void;
 }
 
 export interface Platform {
@@ -106,7 +109,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
         setCapturing(mode);
         const hide = (await backend.prefGet<boolean>('capture.hideWindow')) ?? true;
         const summary = await backend.captureScreen(mode, hide);
-        if (summary && await hostRef.current.showDocument(summary, 'capture')) notify('info', 'Screenshot captured');
+        if (summary && await hostRef.current.showDocument(summary, 'capture')) notify('capture', 'Screenshot captured');
       } catch (e) {
         const { code } = errorMessage(e);
         if (code === 'cancelled') return;
@@ -125,7 +128,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const paste = useCallback(() => {
     void backend.pasteImage().then(async (s) => {
       if (s) await hostRef.current.showDocument(s, 'clipboard');
-      else notify('info', 'The clipboard has no image');
+      else notify('clipboard', 'The clipboard has no image');
     }).catch((e) => fail('Paste failed', e));
   }, [backend, fail, notify]);
   const pasteRef = useRef(paste); pasteRef.current = paste;
@@ -145,6 +148,8 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     sub(backend.onRecentsChanged(refreshRecents));
     sub(backend.onMenuCommand((id) => {
       const h = hostRef.current;
+      // Share menu: one item per system sharing service, named after it
+      if (id.startsWith('share.') && id !== 'share.@desktop') { if (!h.isModalOpen()) h.share(id.slice(6)); return; }
       const a = routeMenuCommand(id, h.commands(), isTextField(document.activeElement as HTMLElement | null));
       // a dialog or sheet is open: only the text-field undo / redo of the focused field still works
       if (h.isModalOpen() && a.kind !== 'execCommand') return;
@@ -153,7 +158,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
         case 'hostUndo': h.undo(); break;
         case 'hostRedo': h.redo(); break;
         case 'run': a.command.run(); break;
-        case 'disabled': h.notify('info', a.reason); break;
+        case 'disabled': h.notify('app', a.reason); break;
         case 'open': h.openPaths([a.path]); break;
         case 'unknown': break;
       }

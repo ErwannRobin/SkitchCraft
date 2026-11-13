@@ -1,4 +1,4 @@
-import type { TextLine, PdfPageSpec, OpenedDocument, AnimationInfo,
+import type { TextLine, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
   ExportOptions, ExportFormatId, CaptureCapabilities, CaptureMode, CapturePermission, CaptureShortcuts, ShortcutState,
@@ -60,10 +60,24 @@ export interface Backend {
    * PDF written back with the pages' annotations. */
   readPdf(path: string): Promise<ArrayBuffer>;
   writePdfPage(pdfPath: string, index: number, png: Uint8Array): Promise<string>;
-  exportPdf(sourcePath: string, pages: PdfPageSpec[], outPath: string): Promise<void>;
+  exportPdf(sourcePath: string, pages: PdfPageSpec[], outPath: string): Promise<PdfSaveNotes>;
   pickPdfSavePath(defaultName: string): Promise<string | null>;
+  /** Drag out of a PDF: the PDF with every page's annotations. */
+  preparePdfDrag?(sourcePath: string, pages: PdfPageSpec[], fileName: string): Promise<DragFile>;
   /** The text of a picture, recognised on the device (lines with their words, document px). */
   recognizeText(docId: number): Promise<TextLine[]>;
+  /** Window: fill the screen (or back), real full screen (or back), centre. */
+  toggleFillScreen(): Promise<boolean>;
+  centerWindow(): Promise<void>;
+  /** Share menu: a system sharing service (by its title) or the desktop picture, for a picture file. */
+  shareFile(title: string, path: string): Promise<void>;
+  setDesktopPicture(path: string): Promise<void>;
+  openUrl(url: string): Promise<void>;
+  /** An editable document of the picture with these annotations, in a temporary folder (to open a fork). */
+  forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string): Promise<string>;
+  /** Native menu: its English labels, and their translations. */
+  menuStrings(): Promise<string[]>;
+  setMenuLabels(labels: Record<string, string>): Promise<void>;
   pickDocumentSavePath(defaultName: string): Promise<string | null>;
   fetchFrame(animationId: number, index: number): Promise<ArrayBuffer>;
   /** Native open dialog with multiple selection; [] when cancelled. */
@@ -89,6 +103,8 @@ export interface Backend {
   // ---- window
   /** Toggles fullscreen; resolves to the new state. */
   toggleFullscreen(): Promise<boolean>;
+  /** The window entered (true) or left (false) full screen, whichever way (button, menu, shortcut, palette). */
+  onFullscreenChanged(cb: (on: boolean) => void): Promise<() => void>;
 
   // ---- P0 completion (docs/p0-completion.md) ------------------------------------------------------------
   // files
@@ -245,8 +261,19 @@ class TauriBackend implements Backend {
   writePdfPage(pdfPath: string, index: number, png: Uint8Array) {
     return this.inv!<string>('write_pdf_page', png, { headers: { 'x-pdf': encodeURIComponent(pdfPath), 'x-index': String(index) } });
   }
-  exportPdf(sourcePath: string, pages: PdfPageSpec[], outPath: string) { return this.inv!<void>('export_pdf', { sourcePath, pages, outPath }); }
+  exportPdf(sourcePath: string, pages: PdfPageSpec[], outPath: string) { return this.inv!<PdfSaveNotes>('export_pdf', { sourcePath, pages, outPath }); }
+  preparePdfDrag(sourcePath: string, pages: PdfPageSpec[], fileName: string) { return this.inv!<DragFile>('prepare_pdf_drag', { sourcePath, pages, fileName }); }
   recognizeText(docId: number) { return this.inv!<TextLine[]>('recognize_text', { docId }); }
+  toggleFillScreen() { return this.inv!<boolean>('toggle_fill_screen', {}); }
+  centerWindow() { return this.inv!<void>('center_window', {}); }
+  shareFile(title: string, path: string) { return this.inv!<void>('share_file', { title, path }); }
+  setDesktopPicture(path: string) { return this.inv!<void>('set_desktop_picture', { path }); }
+  openUrl(url: string) { return this.inv!<void>('open_url', { url }); }
+  forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string) {
+    return this.inv!<string>('fork_document', { docId, sourcePath, annotations, crop, name });
+  }
+  menuStrings() { return this.inv!<string[]>('menu_strings', {}); }
+  setMenuLabels(labels: Record<string, string>) { return this.inv!<void>('set_menu_labels', { labels }); }
   async pickPdfSavePath(defaultName: string) {
     return this.dialog!.save({ defaultPath: defaultName, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
   }
@@ -279,13 +306,10 @@ class TauriBackend implements Backend {
   editCapabilities() { return this.inv!<EditCapabilities>('edit_capabilities', {}); }
   async cancelEdit() { await this.inv!('cancel_edit', {}); }
   onEditProgress(cb: (p: EditProgress) => void) { return this.listenHere<EditProgress>('edit-progress', cb); }
-  async toggleFullscreen() {
-    const { getCurrentWindow } = await import('@tauri-apps/api/window');
-    const w = getCurrentWindow();
-    const next = !(await w.isFullscreen());
-    await w.setFullscreen(next);
-    return next;
-  }
+  // the window is resized by the UI (not natively): the backend makes it resizable while it is in full screen
+  toggleFullscreen() { return this.inv!<boolean>('toggle_full_screen', {}); }
+  onFullscreenChanged(cb: (on: boolean) => void) { return this.listenHere<boolean>('fullscreen-changed', cb); }
+
   selftestEnabled() { return this.inv!<boolean>('selftest_enabled', {}); }
   async selftestReport(report: unknown) { await this.inv!('selftest_report', { report }); }
   async pickSavePath(defaultName: string, format?: ExportFormatId) {
@@ -410,10 +434,14 @@ class MockBackend implements Backend {
   async openImage(path: string): Promise<ImageSummary> {
     await sleep(30);
     const name = path.split(/[\\/]/).pop() || 'mock.jpg';
-    this.docs.get(1)!.fileName = name;
+    // a page of the mock PDF (see writePdfPage) is the size its pdf.js picture has (612 x 792 points at 2400 px / 792 pt)
+    const [w, h] = /p\d{4}\.png$/.test(name) ? [1854, 2400] : [MOCK_W, MOCK_H];
+    const d = this.docs.get(1)!;
+    d.fileName = name;
+    if (d.width !== w) { d.width = w; d.height = h; d.levels = mockLevels(w, h); }
     return {
-      docId: 1, path, fileName: name, format: 'jpeg', fileSize: 48_000_000, width: MOCK_W, height: MOCK_H,
-      tileSize: T, levels: this.docs.get(1)!.levels, exifOrientation: 1, iccProfile: 'Display P3', colorConverted: true,
+      docId: 1, path, fileName: name, format: 'jpeg', fileSize: 48_000_000, width: w, height: h,
+      tileSize: T, levels: d.levels, exifOrientation: 1, iccProfile: 'Display P3', colorConverted: true,
       sourceBitDepth: 8, hasAlpha: false,
       timings: { decodeMs: 412.3, orientMs: 0, colorMs: 88.1, pyramidMs: 231.7, totalMs: 740.2 },
       memoryBytes: 1_600_000_000, fromCache: false,
@@ -543,11 +571,19 @@ class MockBackend implements Backend {
   /** A small two-page PDF written by hand (the browser mock cannot read files). */
   async readPdf(): Promise<ArrayBuffer> {
     await sleep(10);
-    const page = (n: number) => `BT /F1 36 Tf 72 700 Td (Mock PDF page ${n}) Tj ET 0.95 0.2 0.43 rg 72 360 300 200 re f`;
+    // a few lines in two sizes and three families, so selecting and editing text can be tried
+    const page = (n: number) => `BT /F1 36 Tf 72 700 Td (Mock PDF page ${n}) Tj ET\n`
+      + `BT /F2 14 Tf 72 650 Td (This line is set in Times at fourteen points.) Tj ET\n`
+      + `BT /F2 14 Tf 72 630 Td (Click it with the Text tool to change a word.) Tj ET\n`
+      + `BT /F1 11 Tf 72 600 Td (Small print in Helvetica: select it, copy it, edit it.) Tj ET\n`
+      + `BT /F3 11 Tf 72 582 Td (Monospaced line, eleven points.) Tj ET\n`
+      + `0.95 0.2 0.43 rg 72 360 300 200 re f`;
+    const res = '/Resources << /Font << /F1 7 0 R /F2 8 0 R /F3 9 0 R >> >>';
     const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 /MediaBox [0 0 612 792] >>',
-      '<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 7 0 R >> >> >>', `<< /Length ${page(1).length} >>\nstream\n${page(1)}\nendstream`,
-      '<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Font << /F1 7 0 R >> >> >>', `<< /Length ${page(2).length} >>\nstream\n${page(2)}\nendstream`,
-      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+      `<< /Type /Page /Parent 2 0 R /Contents 4 0 R ${res} >>`, `<< /Length ${page(1).length} >>\nstream\n${page(1)}\nendstream`,
+      `<< /Type /Page /Parent 2 0 R /Contents 6 0 R ${res} >>`, `<< /Length ${page(2).length} >>\nstream\n${page(2)}\nendstream`,
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>'];
     let out = '%PDF-1.4\n'; const offs: number[] = [];
     objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
     const xref = out.length;
@@ -556,7 +592,19 @@ class MockBackend implements Backend {
     return new TextEncoder().encode(out).buffer as ArrayBuffer;
   }
   async writePdfPage(pdfPath: string, index: number) { await sleep(5); return pdfPath.replace(/\.pdf$/i, ` p${String(index + 1).padStart(4, '0')}.png`); }
-  async exportPdf() { await sleep(50); }
+  async exportPdf(): Promise<PdfSaveNotes> { await sleep(50); return { standardFont: 0, covered: 0, flattenedPages: 0, lostChars: 0 }; }
+  async toggleFillScreen() { return false; }
+  async centerWindow() {}
+  async shareFile() { await sleep(20); }
+  async setDesktopPicture() { await sleep(20); }
+  async openUrl(url: string) { window.open(url, '_blank', 'noopener'); }
+  async forkDocument(_d: number, _s: string | null, annotations: Annotation[], crop: Rect | null, name: string) {
+    const out = `/mock/forks/${name.replace(/\.[^.]+$/, '')}.skitchcraft`;
+    this.documents.set(out, { sourcePath: '/mock/photos/IMG_0001.png', annotations: structuredClone(annotations), crop });
+    return out;
+  }
+  async menuStrings() { return []; }
+  async setMenuLabels() {}
   /** Two lines of "recognised" text on the mock picture. */
   async recognizeText(): Promise<TextLine[]> {
     await sleep(40);
@@ -662,6 +710,11 @@ class MockBackend implements Backend {
   async toggleFullscreen() {
     if (document.fullscreenElement) { await document.exitFullscreen(); return false; }
     await document.documentElement.requestFullscreen(); return true;
+  }
+  async onFullscreenChanged(cb: (on: boolean) => void) {
+    const h = () => cb(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', h);
+    return () => document.removeEventListener('fullscreenchange', h);
   }
   async selftestEnabled() { return this.selftest; }
   async selftestReport(report: unknown) {

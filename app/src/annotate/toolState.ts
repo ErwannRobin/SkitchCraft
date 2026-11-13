@@ -9,7 +9,7 @@ export type ShapeVariant = 'roundRect' | 'rect' | 'ellipse' | 'highlightBox';
 export type PenVariant = 'pen' | 'highlighter';
 /** Obscure tool: pixelate or remove (blend of the surrounding colours), each as a rectangle or an ellipse. */
 export type RedactVariant = 'pixelate' | 'round' | 'erase' | 'eraseRound';
-export type SizeId = 's' | 'm' | 'l' | 'xl';
+export type SizeId = 's' | 'm' | 'l' | 'xl' | 'xxl';
 
 export interface ToolStyle {
   color: Color;
@@ -53,12 +53,13 @@ export const OUTLINE_CHOICES: { name: string; color: Color }[] = [
   ...PALETTE.filter((p) => p.name !== 'White' && p.name !== 'Black'),
 ];
 
-export const SIZE_FACTORS: Record<SizeId, number> = { s: 0.6, m: 1, l: 1.6, xl: 2.4 };
+/** The old S is gone: each step is the next bigger one (S was M, M was L, L was XL), with two new big steps. */
+export const SIZE_FACTORS: Record<SizeId, number> = { s: 1, m: 1.6, l: 2.4, xl: 3.4, xxl: 4.8 };
 
 export const DEFAULT_STYLE: ToolStyle = {
   color: PALETTE[0].color,
   outline: OUTLINE_WHITE,
-  size: 'm',
+  size: 'l',
   shape: 'roundRect',
   shapeFill: false,
   pen: 'pen',

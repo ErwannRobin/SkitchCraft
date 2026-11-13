@@ -12,6 +12,7 @@ use vw_engine::{ExportFormat, ImageSummary, Raster};
 use vw_folder::{FolderEntry, SortKey};
 
 use crate::error::CmdError;
+use crate::pdf_text::{PdfLineEdit, PdfSaveNotes};
 use crate::state::{AppState, EngineStats};
 
 pub(crate) type Shared<'a> = State<'a, Arc<AppState>>;
@@ -2177,9 +2178,9 @@ pub struct PdfPageSpec {
     pub doc_id: Option<u64>,
     pub annotations: Vec<Annotation>,
     pub crop: Option<Rect>,
-    /// The page's own text was edited: flatten it so the original text leaves the file.
+    /// Lines of the page's own text that were edited: removed from the page's text and written again as real text.
     #[serde(default)]
-    pub flatten: bool,
+    pub edits: Vec<PdfLineEdit>,
 }
 
 fn export_pdf_impl(
@@ -2187,22 +2188,31 @@ fn export_pdf_impl(
     source: &Path,
     pages: &[PdfPageSpec],
     out: &Path,
-) -> Result<(), CmdError> {
+) -> Result<PdfSaveNotes, CmdError> {
     let mut edits = Vec::new();
+    let mut flattened = 0;
     for p in pages {
-        if p.annotations.is_empty() && p.crop.is_none() && p.doc_id.is_none() && !p.flatten {
+        if p.annotations.is_empty() && p.crop.is_none() && p.doc_id.is_none() && p.edits.is_empty()
+        {
             continue; // untouched: the page stays as it is
         }
         let (rendered, _, _) =
             vw_engine::decode_file(Path::new(&p.path), &vw_engine::DecodeOptions::default())?;
         let render_width = rendered.width;
         // obscured areas must not leave the hidden content in the file; an edited picture no longer matches the page
-        let flatten = p.flatten
-            || p.doc_id.is_some()
+        let flatten = p.doc_id.is_some()
             || p.annotations
                 .iter()
                 .any(|a| matches!(a, Annotation::Redaction { .. }));
         if flatten {
+            // edited text lines are drawn into the picture (the page's text is a picture from here on)
+            let annotations: Vec<Annotation> = p
+                .annotations
+                .iter()
+                .cloned()
+                .chain(p.edits.iter().enumerate().flat_map(|(n, e)| e.baked(n)))
+                .collect();
+            flattened += usize::from(!p.edits.is_empty());
             let mut raster = match p.doc_id {
                 Some(id) => state.store.full_image(id)?,
                 None => rendered,
@@ -2211,7 +2221,7 @@ fn export_pdf_impl(
                 raster.width,
                 raster.height,
                 &mut raster.pixels,
-                &p.annotations,
+                &annotations,
                 state.fonts(),
             )
             .map_err(|e| CmdError::invalid(e.to_string()))?;
@@ -2247,14 +2257,18 @@ fn export_pdf_impl(
                 change: vw_pdf::PageChange::Overlay {
                     overlay,
                     crop: p.crop.map(|c| [c.x, c.y, c.width, c.height]),
+                    text: p.edits.iter().map(PdfLineEdit::line_edit).collect(),
                 },
             });
         }
     }
-    vw_pdf::write_edited(source, &edits, out).map_err(|e| match e {
+    let report = vw_pdf::write_edited(source, &edits, out).map_err(|e| match e {
         vw_pdf::PdfError::Io(io) => CmdError::from(io),
         other => CmdError::new("pdf", other.to_string()),
-    })
+    })?;
+    let mut notes = PdfSaveNotes::from_report(&report);
+    notes.flattened_pages = flattened;
+    Ok(notes)
 }
 
 /// Saves the PDF `source_path` with the pages' annotations to `out_path` (may be `source_path` itself).
@@ -2264,7 +2278,7 @@ pub async fn export_pdf(
     source_path: String,
     pages: Vec<PdfPageSpec>,
     out_path: String,
-) -> Result<(), CmdError> {
+) -> Result<PdfSaveNotes, CmdError> {
     let state = state.inner().clone();
     blocking(move || {
         export_pdf_impl(
@@ -2295,4 +2309,93 @@ pub async fn recognize_text(
 ) -> Result<Vec<vw_edit::vision::TextLine>, CmdError> {
     let state = state.inner().clone();
     blocking(move || recognize_text_impl(&state, doc_id)).await
+}
+
+/// Opens a web page (https only) in the default browser.
+#[tauri::command]
+pub async fn open_url(url: String) -> Result<(), CmdError> {
+    if !url.starts_with("https://") || url.chars().any(|c| c.is_whitespace() || c == '"') {
+        return Err(CmdError::invalid("only https links can be opened"));
+    }
+    blocking(move || {
+        #[cfg(target_os = "macos")]
+        let st = std::process::Command::new("open").arg(&url).status();
+        #[cfg(target_os = "windows")]
+        let st = std::process::Command::new("explorer").arg(&url).status();
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        let st = std::process::Command::new("xdg-open").arg(&url).status();
+        st.map(|_| ()).map_err(CmdError::from)
+    })
+    .await
+}
+
+/// Writes the picture and the given annotations as an editable document in a temporary folder (to open a fork of
+/// the history in a new window); returns its path.
+#[tauri::command]
+pub async fn fork_document(
+    state: Shared<'_>,
+    doc_id: u64,
+    source_path: Option<String>,
+    annotations: serde_json::Value,
+    crop: Option<Rect>,
+    name: String,
+) -> Result<String, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let stem: String = Path::new(&name)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Fork")
+            .chars()
+            .filter(|c| !matches!(c, '/' | '\\' | ':'))
+            .collect();
+        let dir = std::env::temp_dir().join("SkitchCraft-forks").join(format!(
+            "{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir)?;
+        let out = dir.join(format!("{stem}.skitchcraft"));
+        save_document_impl(
+            &state,
+            doc_id,
+            source_path.as_deref().map(Path::new),
+            &annotations,
+            crop.as_ref(),
+            &out,
+        )?;
+        let out = dunce::canonicalize(&out).unwrap_or(out);
+        Ok(out.to_string_lossy().into_owned())
+    })
+    .await
+}
+
+/// Drag out of a PDF: the PDF with every page's annotations, in a temporary folder.
+#[tauri::command]
+pub async fn prepare_pdf_drag(
+    state: Shared<'_>,
+    source_path: String,
+    pages: Vec<PdfPageSpec>,
+    file_name: String,
+) -> Result<DragFile, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || {
+        let name = Path::new(&file_name)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|n| !n.is_empty() && !n.starts_with('.'))
+            .unwrap_or("document.pdf")
+            .to_owned();
+        let dir = drag_folder()?;
+        let out = dir.join(&name);
+        export_pdf_impl(&state, Path::new(&source_path), &pages, &out)?;
+        let icon = dir.join(".drag-preview.png");
+        std::fs::write(&icon, include_bytes!("../icons/128x128.png"))?;
+        Ok(DragFile {
+            path: out.to_string_lossy().into_owned(),
+            icon: icon.to_string_lossy().into_owned(),
+        })
+    })
+    .await
 }

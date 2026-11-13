@@ -6,9 +6,11 @@ import './folder.css';
 
 const ITEM_W = 96, GAP = 6, STEP = ITEM_W + GAP, BUFFER = 4;
 
-export function Filmstrip({ listing, current, backend, onSelect, annotated, onContextMenu, onGrid, gridShortcut }: { listing: FolderListing; current: number | null; backend: Backend; onSelect(i: number): void; annotated?: ReadonlySet<string>; onContextMenu?(i: number, x: number, y: number): void;
+export function Filmstrip({ listing, current, backend, onSelect, annotated, onContextMenu, onGrid, gridShortcut, numbered }: { listing: FolderListing; current: number | null; backend: Backend; onSelect(i: number): void; annotated?: ReadonlySet<string>; onContextMenu?(i: number, x: number, y: number): void;
   /** Switches the stage to the grid view of this listing. */
-  onGrid?(): void; gridShortcut?: string }) {
+  onGrid?(): void; gridShortcut?: string;
+  /** The entries are the pages of a PDF: each shows its page number. */
+  numbered?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [range, setRange] = useState({ first: 0, last: 20 });
   const n = listing.entries.length;
@@ -37,6 +39,7 @@ export function Filmstrip({ listing, current, backend, onSelect, annotated, onCo
         title={e.name} onClick={() => onSelect(i)}
         onContextMenu={onContextMenu ? (ev) => { ev.preventDefault(); onContextMenu(i, ev.clientX, ev.clientY); } : undefined}>
         <img src={backend.thumbUrl(listing.listingId, i)} alt="" decoding="async" loading="lazy" draggable={false} />
+        {numbered && <i className="thumb-num" aria-hidden="true">{i + 1}</i>}
         <span>{annotated?.has(e.path) && <b className="dot" title="Has annotations" aria-label="Has annotations" />}{e.name}</span>
       </button>,
     );

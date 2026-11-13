@@ -54,6 +54,7 @@ fn overlay_keeps_the_page_and_replace_drops_it() {
                 change: PageChange::Overlay {
                     overlay,
                     crop: Some([0.0, 0.0, 306.0, 396.0]),
+                    text: vec![],
                 },
             },
             PageEdit {

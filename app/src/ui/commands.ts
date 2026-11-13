@@ -2,12 +2,13 @@
 import { PALETTE_TOOLS, TOOL_KEYS, type ArrangeWhere, type ToolId } from '../annotate/toolState';
 import type { ImageCommand } from '../edit/useImageEdits';
 import type { CaptureMode, CaptureShortcuts, RecoverySession } from '../lib/types';
+import { isMacPlatform } from '../lib/shortcuts';
 import { acceleratorToCommandShortcut } from '../platform/accelerator';
 import { setThemePref, themePref } from './theme';
 import { t as tr } from '../i18n';
 
 export type WheelMode = 'auto' | 'zoom' | 'pan';
-export type CommandGroup = 'Tools' | 'File' | 'Edit' | 'View' | 'Image' | 'Arrange' | 'Panels' | 'Window' | 'Help' | 'Recent' | 'Capture';
+export type CommandGroup = 'Tools' | 'File' | 'Edit' | 'View' | 'Image' | 'Arrange' | 'Panels' | 'Window' | 'Share' | 'Help' | 'Recent' | 'Capture';
 
 export interface Command {
   id: string;
@@ -39,11 +40,19 @@ export interface CommandHost {
   /** @deprecated replaced by saveAs (file.export is now file.saveAs); no longer called. */
   exportImage?(): void;
   undo(): void; redo(): void; clearAnnotations(): void;
+  /** Edits the line of PDF text the selection starts in; `pdfTextEditable` is true when a PDF page has such a selection. */
+  editPdfText(): void; pdfTextEditable: boolean;
+  /** A page of a PDF is shown (find and page commands work on it). */
+  inPdf: boolean;
+  /** Opens the find bar (focusing it); `findCount` is how many matches are found now. */
+  showFind(): void; findCount: number; findStep(dir: 1 | -1): void;
+  /** Shows the next / previous page of the PDF; `goToPage` asks for a page number. */
+  stepPage(dir: 1 | -1): void; goToPage(): void;
   selectAll(): void; duplicate(): void; deleteSelected(): void; arrange(w: ArrangeWhere): void; rotateSelected(deg: number): void; resetRotation(): void;
   fit(): void; actual(): void; zoomIn(): void; zoomOut(): void;
   imageCommands: ImageCmdItem[]; runImage(id: ImageCommand): void;
   toggleStickers(): void; toggleFilmstrip(): void;
-  /** Grid view of the folder (⌘G), inspector panel (⌘I), compare the current image with a picked file. */
+  /** Grid view of the folder (⌘J), inspector panel (⌘I), compare the current image with a picked file. */
   toggleGrid(): void; toggleInspector(): void; compareWith(): void; toggleHud(): void; toggleFullscreen(): void; showShortcuts(): void;
   setWheelMode(m: WheelMode): void;
   // ---- P0 completion (docs/p0-completion.md "Command ids")
@@ -55,6 +64,15 @@ export interface CommandHost {
   saveAs(): void;
   /** Save as an editable `.skitchcraft` document (the picture and every object). */
   saveDocument(): void;
+  /** About SkitchCraft. */
+  about(): void;
+  /** Window: fill the screen or go back; real full screen; centre. */
+  fillScreen(): void;
+  centerWindow(): void;
+  showNotifications(): void;
+  showHistory(): void;
+  /** Share menu: a system service by its title, or "@desktop". */
+  share(service: string): void;
   newWindow(): void;
   /** Closes this window, asking first when something is unsaved. */
   closeWindow(): void;
@@ -77,6 +95,7 @@ export function buildCommands(h: CommandHost): Command[] {
   const needDoc = h.hasDoc ? null : 'Open an image first';
   /** Commands that act on the document under the grid or comparison. */
   const onDoc = lock ?? needDoc;
+  const needPdf = lock ?? (h.inPdf ? null : 'Open a PDF first');
   const needSel = lock ?? (h.hasSelection ? null : 'Nothing selected');
   const c = (id: string, title: string, group: CommandGroup, run: () => void, extra: Partial<Command> = {}): Command =>
     ({ id, title, group, keywords: [], run, ...extra });
@@ -116,6 +135,12 @@ export function buildCommands(h: CommandHost): Command[] {
     c('file.save', 'Save', 'File', h.save, { shortcut: '⌘S', keywords: ['write', 'store'], disabled: onDoc }),
     c('file.saveAs', 'Save As / Export…', 'File', h.saveAs, { shortcut: '⇧⌘S', keywords: ['export', 'png', 'jpg', 'jpeg', 'webp', 'tiff', 'bmp'], disabled: onDoc }),
     c('file.saveDocument', 'Save editable document…', 'File', h.saveDocument, { shortcut: '⌥⌘S', keywords: ['skitchcraft', 'project', 'layers', 'editable', 'keep objects', 'document'], disabled: onDoc }),
+    c('app.about', 'About SkitchCraft', 'Help', h.about, { keywords: ['version', 'credits', 'repository', 'source', 'github'] }),
+    c('window.fill', 'Zoom', 'Window', h.fillScreen, { keywords: ['fill screen', 'maximize', 'expand', 'whole screen'] }),
+    c('window.center', 'Center', 'Window', h.centerWindow, { keywords: ['middle', 'window'] }),
+    c('window.notifications', 'Notifications', 'Window', h.showNotifications, { shortcut: '⌥⌘N', keywords: ['messages', 'alerts', 'history', 'mute'] }),
+    c('window.history', 'Action History', 'Edit', h.showHistory, { shortcut: '⌘Y', keywords: ['undo', 'steps', 'versions', 'fork', 'timeline'] }),
+    c('share.@desktop', 'Set Desktop Picture', 'Share', () => h.share('@desktop'), { keywords: ['wallpaper', 'background'], disabled: onDoc }),
     c('file.newWindow', 'New window', 'File', h.newWindow, { shortcut: '⌘N', keywords: ['another', 'workspace'] }),
     c('file.newFromClipboard', 'New from clipboard', 'File', h.pasteImage, { shortcut: '⌘V', keywords: ['paste', 'image'] }),
     c('file.close', 'Close image', 'File', h.closeImage, { shortcut: '⌘W', keywords: ['close', 'empty'], disabled: h.hasDoc || h.hasMedia ? null : 'Open an image first' }),
@@ -125,12 +150,19 @@ export function buildCommands(h: CommandHost): Command[] {
     c('app.settings', 'Settings…', 'Window', h.openSettings, { shortcut: '⌘,', keywords: ['preferences', 'options', 'shortcuts', 'export defaults'] }),
     c('edit.undo', 'Undo', 'Edit', h.undo, { shortcut: '⌘Z', disabled: lock ?? (h.canUndo ? null : 'Nothing to undo') }),
     c('edit.redo', 'Redo', 'Edit', h.redo, { shortcut: '⇧⌘Z', disabled: lock ?? (h.canRedo ? null : 'Nothing to redo') }),
+    c('edit.pdfText', 'Edit text', 'Edit', h.editPdfText, { keywords: ['pdf', 'line', 'change text', 'modify'], disabled: lock ?? (h.pdfTextEditable ? null : 'Select some text of a PDF page first') }),
+    c('edit.find', 'Find…', 'Edit', h.showFind, { shortcut: '⌘F', keywords: ['search', 'pdf', 'text', 'look for'], disabled: needPdf }),
+    c('edit.findNext', 'Find Next', 'Edit', () => h.findStep(1), { shortcut: '⌘G', keywords: ['search', 'pdf', 'next match'], disabled: needPdf ?? (h.findCount ? null : 'Find some text first') }),
+    c('edit.findPrevious', 'Find Previous', 'Edit', () => h.findStep(-1), { shortcut: '⇧⌘G', keywords: ['search', 'pdf', 'previous match'], disabled: needPdf ?? (h.findCount ? null : 'Find some text first') }),
     c('edit.clear', 'Clear annotations', 'Edit', h.clearAnnotations, { keywords: ['remove all'], disabled: lock ?? (h.hasAnnotations ? null : 'No annotations') }),
     c('view.fit', 'Zoom to fit', 'View', h.fit, { shortcut: '⌘0', disabled: onDoc }),
     c('view.actual', 'Actual size (100%)', 'View', h.actual, { shortcut: '⌘1', keywords: ['zoom'], disabled: onDoc }),
     c('view.zoomIn', 'Zoom in', 'View', h.zoomIn, { shortcut: '⌘=', disabled: onDoc }),
     c('view.zoomOut', 'Zoom out', 'View', h.zoomOut, { shortcut: '⌘−', disabled: onDoc }),
-    c('view.grid', 'Grid view', 'View', h.toggleGrid, { shortcut: '⌘G', keywords: ['thumbnails', 'folder', 'contact sheet', 'browse'], disabled: h.hasFolder ? null : 'No folder open' }),
+    c('view.nextPage', 'Next Page', 'View', () => h.stepPage(1), { shortcut: '⌥↓', keywords: ['pdf', 'page down', 'forward'], disabled: needPdf }),
+    c('view.prevPage', 'Previous Page', 'View', () => h.stepPage(-1), { shortcut: '⌥↑', keywords: ['pdf', 'page up', 'back'], disabled: needPdf }),
+    c('view.goToPage', 'Go to Page…', 'View', h.goToPage, { keywords: ['pdf', 'page number', 'jump'], disabled: needPdf }),
+    c('view.grid', 'Grid view', 'View', h.toggleGrid, { shortcut: '⌘J', keywords: ['thumbnails', 'folder', 'contact sheet', 'browse'], disabled: h.hasFolder ? null : 'No folder open' }),
     c('view.inspector', 'Inspector (file info and metadata)', 'View', h.toggleInspector, { shortcut: '⌘I', keywords: ['info', 'exif', 'metadata', 'gps', 'camera', 'properties'] }),
     c('view.compare', 'Compare with…', 'View', h.compareWith, { keywords: ['side by side', 'diff', 'before after', 'two images'], disabled: needDoc }),
     ...wheel,
@@ -150,7 +182,7 @@ export function buildCommands(h: CommandHost): Command[] {
     c('panel.stickers', 'Toggle stickers panel', 'Panels', h.toggleStickers, { shortcut: 'E', keywords: ['emoji'] }),
     c('panel.filmstrip', 'Toggle filmstrip', 'Panels', h.toggleFilmstrip, { keywords: ['folder', 'thumbnails'], disabled: h.hasFolder ? null : 'No folder open' }),
     c('panel.hud', 'Toggle performance HUD', 'Panels', h.toggleHud, { shortcut: '⇧⌘H', keywords: ['stats', 'fps'] }),
-    c('window.fullscreen', 'Toggle fullscreen', 'Window', h.toggleFullscreen, { shortcut: '⌘↩' }),
+    c('window.fullscreen', 'Enter Full Screen', 'Window', h.toggleFullscreen, { shortcut: isMacPlatform() ? '⌃⌘F' : '⌘↩', keywords: ['full screen', 'fullscreen', 'presentation'] }),
     c('help.shortcuts', 'Keyboard shortcuts', 'Help', h.showShortcuts, { shortcut: '⌘/', keywords: ['keys', 'help'] }),
     ...recover,
     ...recent,

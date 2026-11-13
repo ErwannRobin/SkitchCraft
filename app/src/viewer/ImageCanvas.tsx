@@ -4,7 +4,7 @@ import type { ImageSummary, Point, Adjustments } from '../lib/types';
 import { cssMatrix, throughView } from '../edit/corrections';
 import { TileRenderer, type DrawInfo, type RenderStats, type SampleResult } from './renderer';
 import { canvasRgb, onThemeChange } from '../ui/theme';
-import { actualSizeScale, clampView, fitView, imageToScreen, isFitNorm, normToView, pan, percentScale, screenToImage, viewToNorm, zoomAt, type NormView, type Size, type View } from './viewport';
+import { actualSizeScale, clampView, fitView, imageToScreen, isFitNorm, normToView, pan, percentScale, revealView, screenToImage, viewToNorm, zoomAt, type NormView, type Size, type View } from './viewport';
 import { foldAngle, magnetRotation, notchZoomFactor, pinchWheelFactor, snapAngle, wheelAction, type WheelMode } from './wheel';
 
 export interface CanvasHandle {
@@ -29,6 +29,8 @@ export interface CanvasHandle {
   getView(): NormView | null;
   /** Apply a normalised view (clamped). Programmatic: never calls `onViewChange`. */
   setView(v: NormView): void;
+  /** Pans (zoom kept) so the document rect is in sight; nothing happens when it already is. */
+  reveal(rect: { x: number; y: number; width: number; height: number }): void;
 }
 interface Hud { fps: number; p95: number; cpuMs: number; level: number; loaded: number; inflight: number; pending: number; gpuMiB: number; interacting: boolean }
 
@@ -53,6 +55,8 @@ interface Props {
   onToolHover?(p: Point, ctx: ToolPointerCtx): string | null;
   /** Right-click: selects the annotation under the pointer and returns its id (or null). */
   onToolContextMenu?(p: Point, ctx: ToolPointerCtx): string | null;
+  /** A press landed on a PDF page's text and was left to native text selection. */
+  onTextPress?(): void;
   /** True when pinch and rotate should act on the selection instead of the view. */
   hasSelection?: boolean;
   /** Selection gesture: `k` and `deg` are cumulative since onGestureStart. */
@@ -230,6 +234,11 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
     },
     viewCenter: () => (docR.current ? { x: viewR.current.cx, y: viewR.current.cy } : null),
     getView: () => (docR.current ? viewToNorm(viewR.current, docR.current, vpR.current) : null),
+    reveal: (rect) => {
+      const d = docR.current; if (!d) return;
+      const v = revealView(viewR.current, vpR.current, rect);
+      if (v) { stopZoomAnim(); apply(v, false, true); }
+    },
     setView: (n) => {
       const d = docR.current; if (!d) return;
       stopZoomAnim();
@@ -397,6 +406,12 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
           }
           if (touches.current.size > 2) return;
         }
+        // a press on a PDF page's text (the pointer tool, nothing of the annotations under it) belongs to the browser:
+        // native text selection; any other press ends such a selection
+        if (e.button === 0 && e.pointerType !== 'touch' && !space.current && selecting && (e.target as HTMLElement).closest?.('.pdf-text-layer span')
+          && cb.current.onToolHover?.(toImg(e), tctx(e)) == null) { cb.current.onTextPress?.(); return; }
+        const sel = document.getSelection();
+        if (sel && !sel.isCollapsed && sel.anchorNode?.parentElement?.closest('.pdf-text-layer')) sel.removeAllRanges();
         e.currentTarget.setPointerCapture(e.pointerId);
         const l = local(e);
         if (e.button === 1 || (!annotating && !selecting) || space.current) drag.current = { mode: 'pan', x: l.x, y: l.y };
