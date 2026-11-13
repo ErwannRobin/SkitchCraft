@@ -18,6 +18,7 @@ import { InspectorPanel } from './inspector/InspectorPanel';
 import { PanelTabs, isPanelTab, type PanelTab } from './inspector/PanelTabs';
 import { SESSION_KEY_CATEGORY, displayShortcut, isMacPlatform, keyAllowed, ownsArrowKeys, sessionKeyAction, snapshotForExport, type SessionKeyAction } from './lib/shortcuts';
 import { errorMessage, isTauri, type Backend } from './lib/backend';
+import { isPdfPagePicture } from './lib/pdfPagePath';
 import type { AngleFill, Annotation, EditOp, PdfPageSpec, TextLine, MediaInfo, MediaProbe, MediaTransform, EngineStats, ExportFormatId, FolderListing, ImageSummary, Rect, RecoverySession } from './lib/types';
 import { usePlatform, type PlatformHost } from './platform/usePlatform';
 import { useDialogs } from './session/Dialogs';
@@ -153,7 +154,9 @@ function WindowEdges() {
 }
 
 /** The image open when the app quits, reopened at the next start (localStorage: available before the first paint). */
-interface LastImage { path: string; annotations: Annotation[]; crop: Rect | null }
+interface LastImage { path: string; annotations: Annotation[]; crop: Rect | null; /** `path` is a PDF: the page shown (0-based); the annotations and crop are that page's. */ page?: number }
+/** Where a PDF opens: a page, with the annotations it had (a restart). */
+interface PdfStart { page: number; annotations: Annotation[]; crop: Rect | null }
 const LAST_IMAGE_KEY = 'sc.lastImage';
 function loadLastImage(): LastImage | null {
   try {
@@ -604,7 +607,7 @@ export default function App({ backend }: { backend: Backend }) {
   const pdfDocs = useRef(new Map<string, { pages: string[]; out: string | null; proxy: PdfDoc | null }>());
   /** Page pictures whose PDF page has text of its own (its text layer; others get recognised text). */
   const pdfText = useRef(new Set<string>());
-  const openPdfRef = useRef<(path: string) => Promise<void>>(async () => {});
+  const openPdfRef = useRef<(path: string, start?: PdfStart) => Promise<void>>(async () => {});
   const savePdfRef = useRef<(ask: boolean) => Promise<boolean>>(async () => false);
   /** Set once the document opener exists (it needs openFile, defined below). */
   const openDocRef = useRef<(path: string) => Promise<void>>(async () => {});
@@ -682,16 +685,29 @@ export default function App({ backend }: { backend: Backend }) {
 
   /** Opens a PDF: its pages are rendered in order, the first one opens at once and the filmstrip grows as the others
    * arrive. */
-  const openPdf = useCallback(async (path: string) => {
+  const openPdf = useCallback(async (path: string, start?: PdfStart) => {
     if (editBusy()) return;
     const known = pdfDocs.current.get(path);
     if (known?.pages.length) {
       const l = await backend.listPaths(known.pages, 'name');
-      await openListing(l, true, true);
+      await openListing(l, true, false);
+      void backend.recentAdd(path, { fileType: 'pdf' }).catch(() => {});
+      const at = start && start.page > 0 ? l.entries.findIndex((e) => e.path === known.pages[start.page]) : -1;
+      if (at > 0) await openIndex(at);
       return;
     }
     const pages: string[] = [];
     let listingId: number | null = null;
+    let jumped = false;
+    /** Shows the page the PDF was left on (`start`), once it is drawn, unless the user went elsewhere meanwhile. */
+    const jump = async () => {
+      if (!start || jumped || start.page <= 0 || pages.length <= start.page) return;
+      jumped = true;
+      if (docRef.current?.path !== pages[0]) return;
+      await grow();
+      const at = listingRef.current?.listingId === listingId ? listingRef.current.entries.findIndex((e) => e.path === pages[start.page]) : -1;
+      if (at >= 0) await openIndex(at);
+    };
     /** Puts the pages rendered so far in the filmstrip, keeping the page shown. */
     const grow = async () => {
       const l = await backend.listPaths(pages, 'name');
@@ -719,17 +735,21 @@ export default function App({ backend }: { backend: Backend }) {
         pages.push(out);
         pdfPages.current.set(out, { pdf: path, index: pg.index, scale: pg.scale });
         if (pg.hasText) pdfText.current.add(out);
+        if (start && pg.index === start.page && (start.annotations.length || start.crop) && !store.current.has(out)) store.current.set(out, { ...EMPTY_HISTORY, list: start.annotations, crop: start.crop });
         if (pg.index === 0) {
           setBusy(false); busyRef.current = false;
           const l = await backend.listPaths([out], 'name');
           listingId = l.listingId;
-          await openListing(l, true, true);
+          // the recent file is the PDF, not the picture of its page
+          await openListing(l, true, false);
+          void backend.recentAdd(path, { fileType: 'pdf', width: Math.round(pg.width), height: Math.round(pg.height) }).catch(() => {});
         } else if (pg.index % 4 === 3 || pg.index === pg.count - 1) await grow();
+        await jump();
         return listingId === null || listingRef.current?.listingId === listingId;
       });
       if (pages.length > 1) await grow();
     } catch (e) { fail(e); pdfDocs.current.delete(path); } finally { setBusy(false); busyRef.current = editsRef.current.busy; }
-  }, [backend, openListing, setVirtual, fail, push, editBusy]);
+  }, [backend, openListing, openIndex, setVirtual, fail, push, editBusy]);
   openPdfRef.current = openPdf;
 
   /** Path may be a folder or a file (drag and drop). */
@@ -1369,13 +1389,14 @@ export default function App({ backend }: { backend: Backend }) {
     onWheelMode: (m) => setWheelModeState(m),
   };
   const platform = usePlatform(backend, platformHost);
-  later.current.addRecent = platform.addRecent;
+  // a PDF page's picture is never a recent file (its PDF is, see openPdf)
+  later.current.addRecent = (s) => { if (!pdfPages.current.has(s.path) && !isPdfPagePicture(s.path)) platform.addRecent(s); };
   // default export format (Settings changes it while its sheet is open)
   useEffect(() => {
     if (platform.modalOpen || dialogs.open) return;
     backend.prefGet('export.format').then((v) => setExportFormat(normalizeExportPrefs(v, null, null).format)).catch(() => {});
   }, [backend, dialogs.open, platform.modalOpen]);
-  const recentPaths = useMemo(() => platform.recents.filter((r) => r.exists).map((r) => r.path), [platform.recents]);
+  const recentPaths = useMemo(() => platform.recents.filter((r) => r.exists && !isPdfPagePicture(r.path)).map((r) => r.path), [platform.recents]);
 
   // the native side tells us when the window enters / leaves full screen, whichever way it got there (green button,
   // menu, shortcut, palette); the initial state is asked once
@@ -1421,9 +1442,13 @@ export default function App({ backend }: { backend: Backend }) {
         else if (!params.get('demo')) {
           // the image left open when the app quit comes back, with its annotations (not their undo history)
           const last = loadLastImage();
-          if (last && !backend.isMock) {
+          // (a PDF comes back as the PDF, on its page; a remembered picture of a page, from an older version, is dropped:
+          // alone it would open as a plain picture, with no text to select or edit)
+          if (last && isPdfPagePicture(last.path)) forgetLastImage();
+          else if (last && (!backend.isMock || params.get('restore') === '1')) { // (`?restore=1`: the mock restores too, for tests)
             backend.fileStat(last.path).then((st) => {
               if (!st.exists) { forgetLastImage(); return; }
+              if (last.page != null && /\.pdf$/i.test(last.path)) { void openPdfRef.current(last.path, { page: last.page, annotations: last.annotations, crop: last.crop }); return; }
               if (last.annotations.length || last.crop) store.current.set(last.path, { ...EMPTY_HISTORY, list: last.annotations, crop: last.crop });
               openPaths([last.path]);
             }).catch(() => {});
@@ -1438,7 +1463,8 @@ export default function App({ backend }: { backend: Backend }) {
   useEffect(() => { if (media) rememberLastImage({ path: media.path, annotations: [], crop: null }); }, [media]);
   useEffect(() => {
     if (!doc || origins.current.has(doc.path) || doc.derived) return;
-    rememberLastImage({ path: doc.path, annotations: ann.image ? [] : ann.annotations, crop: ann.image ? null : ann.crop });
+    const page = pdfPages.current.get(doc.path);
+    rememberLastImage({ path: page ? page.pdf : doc.path, ...(page ? { page: page.index } : {}), annotations: ann.image ? [] : ann.annotations, crop: ann.image ? null : ann.crop });
   }, [doc, ann.annotations, ann.crop, ann.image]);
 
   // self-test: once the initial open has produced an ImageSummary, run the probes once

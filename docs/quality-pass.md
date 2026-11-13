@@ -96,6 +96,15 @@ below. Nothing else needs to be remembered.
   then Enter found no line (the selection starts on the layer, not in a run). A PDF page with no text of its own (a
   scan) now shows its recognised text for selecting and copying, like any picture. Checked in WebKit and Chromium.
 
+- [x] **T7 — PDF: a PDF comes back as a PDF.**
+  The image left open when the app quits is remembered to come back at the next start. For a PDF page that was the
+  path of the page's picture (a temporary PNG): at the next start the folder of those pictures opened, which looks
+  like the PDF (same pages in the filmstrip) but is plain pictures: recognised text only (Copy text, no editing), no
+  page field, no find. Recent files listed those pictures too. Now the PDF and its page are remembered
+  (`LastImage.page`), `openPdf(path, start)` goes back to that page with its annotations, the recent file is the PDF,
+  and pictures of pages are never remembered nor listed (`isPdfPagePicture`, `is_pdf_page_picture`; rows and a
+  remembered path an older version left are dropped). `?restore=1` lets the mock restore, for tests.
+
 - [x] **T5 — PDF: find, pages, zoom.**
   ⌘F opens a small find bar (top right of the canvas): matches across all pages using the text from T3, highlight
   all / current, Enter and ⇧Enter step, count "3 of 12", Esc closes; stepping changes page when needed. Filmstrip shows

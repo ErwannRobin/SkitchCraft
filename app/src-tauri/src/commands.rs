@@ -929,6 +929,13 @@ mod tests {
             "/Users/me/Résumé.pdf"
         );
         assert_eq!(pdf_page_name("/a/Report.pdf", 0), "Report p0001.png");
+        assert!(is_pdf_page_picture(
+            &pdf_pages_dir("/a/Report.pdf")
+                .join(pdf_page_name("/a/Report.pdf", 0))
+                .to_string_lossy()
+        ));
+        assert!(!is_pdf_page_picture("/a/Report.pdf"));
+        assert!(!is_pdf_page_picture("/a/SkitchCraft-pdf.png"));
         let p = write_pdf_page_impl("/a/Report.pdf", 2, b"\x89PNG fake").unwrap();
         assert!(p.ends_with("Report p0003.png"));
         assert!(write_pdf_page_impl("/a/Report.pdf", 0, b"GIF89a").is_err());
@@ -2083,11 +2090,22 @@ pub async fn read_pdf(path: String) -> Result<tauri::ipc::Response, CmdError> {
 }
 
 /// Folder holding the page pictures of `pdf` (one per PDF and run).
+/// Folder (in the temporary folder) holding the pictures of the pages of every PDF opened.
+const PDF_PAGES_ROOT: &str = "SkitchCraft-pdf";
+
+/// True for the picture of a PDF page (a file under [`PDF_PAGES_ROOT`]): it stands for its PDF only while that PDF is
+/// open, so it is never a recent file.
+pub(crate) fn is_pdf_page_picture(path: &str) -> bool {
+    Path::new(path)
+        .components()
+        .any(|c| c.as_os_str() == PDF_PAGES_ROOT)
+}
+
 fn pdf_pages_dir(pdf: &str) -> PathBuf {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     pdf.hash(&mut h);
-    std::env::temp_dir().join("SkitchCraft-pdf").join(format!(
+    std::env::temp_dir().join(PDF_PAGES_ROOT).join(format!(
         "{}-{:016x}",
         std::process::id(),
         h.finish()
