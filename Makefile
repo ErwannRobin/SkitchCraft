@@ -11,7 +11,7 @@ else
 endif
 
 APP_DEPS        := app/node_modules/.package-lock.json
-BENCH_IMAGE     := target/vw-bench/quick/jpeg_10000x10000.jpg
+BENCH_IMAGE     := target/sc-bench/quick/jpeg_10000x10000.jpg
 SELFTEST_IMAGE  ?= $(BENCH_IMAGE)
 SELFTEST_REPORT ?= target/selftest.json
 
@@ -79,16 +79,16 @@ check: lint test ## Pre-push gate: static checks + all tests
 ## Performance
 
 bench: ## Engine benchmark on the quick synthetic set
-	cargo run -p vw-bench --release --locked -- --quick
+	cargo run -p sc-bench --release --locked -- --quick
 
 bench-full: ## Engine benchmark on the full set (includes a 200 MP JPEG)
-	cargo run -p vw-bench --release --locked
+	cargo run -p sc-bench --release --locked
 
 $(BENCH_IMAGE):
-	cargo run -p vw-bench --release --locked -- --quick
+	cargo run -p sc-bench --release --locked -- --quick
 
 selftest: build $(SELFTEST_IMAGE) ## End-to-end self-test of the release app (SELFTEST_IMAGE=path)
-	VW_SELFTEST="$(abspath $(SELFTEST_REPORT))" $(APP_BIN) "$(abspath $(SELFTEST_IMAGE))"
+	SC_SELFTEST="$(abspath $(SELFTEST_REPORT))" $(APP_BIN) "$(abspath $(SELFTEST_IMAGE))"
 	@cat $(SELFTEST_REPORT); echo
 
 ci: check bench selftest ## Everything CI runs, locally

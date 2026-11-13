@@ -49,7 +49,7 @@ const NOT_IN_BAR = new Set<ImageCommand>(['replace', 'crop']);
 /** Shown as icons only in the advanced bar. */
 const ICON_ONLY = new Set<ImageCommand>(['rotateLeft', 'rotateRight', 'flipHorizontal', 'flipVertical']);
 const SHORT: Partial<Record<ImageCommand, string>> = { removeBackground: 'Remove BG', upscale2: 'Upscale', redEye: 'Fix eyes', extend: 'Extend', rotateAngle: 'Rotate…', adjust: 'Adjust…' };
-const ADV_KEY = 'vw.advancedBar';
+const ADV_KEY = 'sc.advancedBar';
 function loadAdvanced(): boolean { try { return localStorage.getItem(ADV_KEY) === '1'; } catch { return false; } }
 
 function CommandButton({ item, label, onRun }: { item: ImageCmdItem; label: boolean; onRun(): void }) {

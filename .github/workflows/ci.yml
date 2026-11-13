@@ -132,10 +132,10 @@ jobs:
         if: env.FULL == 'true'
         shell: bash
         run: |
-          cargo run -p vw-bench --release --locked -- --quick \
-            --out-dir "$RUNNER_TEMP/vw-bench" \
+          cargo run -p sc-bench --release --locked -- --quick \
+            --out-dir "$RUNNER_TEMP/sc-bench" \
             --markdown "bench-$RUNNER_OS.md" --json "bench-$RUNNER_OS.json"
-          { echo "## vw-bench — $RUNNER_OS"; cat "bench-$RUNNER_OS.md"; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "## sc-bench — $RUNNER_OS"; cat "bench-$RUNNER_OS.md"; } >> "$GITHUB_STEP_SUMMARY"
       - name: Build desktop app (release, no installer)
         if: env.FULL == 'true'
         working-directory: app
@@ -148,21 +148,21 @@ jobs:
         run: |
           exe=target/release/skitchcraft
           if [ "$RUNNER_OS" = "Windows" ]; then exe=target/release/skitchcraft.exe; fi
-          export VW_SELFTEST="$RUNNER_TEMP/selftest-$RUNNER_OS.json"
-          rm -f "$VW_SELFTEST"
+          export SC_SELFTEST="$RUNNER_TEMP/selftest-$RUNNER_OS.json"
+          rm -f "$SC_SELFTEST"
           rc=0
           run=()
           # no display on Linux runners: use a virtual X server
           if [ "$RUNNER_OS" = "Linux" ]; then run=(xvfb-run -a); fi
-          "${run[@]}" "$exe" "$RUNNER_TEMP/vw-bench/quick/jpeg_10000x10000.jpg" || rc=$?
+          "${run[@]}" "$exe" "$RUNNER_TEMP/sc-bench/quick/jpeg_10000x10000.jpg" || rc=$?
           echo "skitchcraft exit code: $rc"
           {
             echo "## End-to-end self-test — $RUNNER_OS (exit $rc)"
             echo '```json'
-            if [ -f "$VW_SELFTEST" ]; then cat "$VW_SELFTEST"; else echo "no report"; fi
+            if [ -f "$SC_SELFTEST" ]; then cat "$SC_SELFTEST"; else echo "no report"; fi
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ -f "$VW_SELFTEST" ]; then cp "$VW_SELFTEST" "selftest-$RUNNER_OS.json"; fi
+          if [ -f "$SC_SELFTEST" ]; then cp "$SC_SELFTEST" "selftest-$RUNNER_OS.json"; fi
           exit "$rc"
       - uses: actions/upload-artifact@v4
         if: env.FULL == 'true' && always()

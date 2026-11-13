@@ -3,7 +3,7 @@ import { perspectiveSize, isConvexQuad } from './geometry';
 
 export interface EditFailure { code: 'invalid' | 'too_large'; message: string }
 
-/** Output size of an op for the browser mock; mirrors the vw-edit contract. Throws an EditFailure when the engine would refuse. */
+/** Output size of an op for the browser mock; mirrors the sc-edit contract. Throws an EditFailure when the engine would refuse. */
 export function mockEditDims(op: EditOp, w: number, h: number, maxPixels: number): { width: number; height: number } {
   const out = computeDims(op, w, h);
   if (out.width < 1 || out.height < 1) throw failure('invalid', 'The result would be empty');
@@ -45,7 +45,7 @@ function computeDims(op: EditOp, w: number, h: number) {
 }
 
 /**
- * Output size of `rotateAngle` (normative, mirrored by vw-edit): `expand` = the rotated bounding box (ceil);
+ * Output size of `rotateAngle` (normative, mirrored by sc-edit): `expand` = the rotated bounding box (ceil);
  * `crop` = the largest centred rectangle with the source aspect ratio inside the rotated image (floor, at least 1).
  */
 export function rotateAngleDims(w: number, h: number, degrees: number, fill: 'crop' | 'expand'): { width: number; height: number } {

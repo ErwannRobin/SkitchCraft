@@ -1,4 +1,4 @@
-//! Visual Workspace Phase 0 prototype: Tauri shell wiring vw-engine, vw-annotate, vw-folder.
+//! SkitchCraft Phase 0 prototype: Tauri shell wiring sc-engine, sc-annotate, sc-folder.
 
 mod capture;
 mod commands;
@@ -56,7 +56,7 @@ pub fn initial_paths_from_args(args: impl IntoIterator<Item = OsString>) -> Vec<
 /// Builds and runs the application.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    vw_engine::ImageStore::purge_stale_temp_dirs();
+    sc_engine::ImageStore::purge_stale_temp_dirs();
     let state = Arc::new(AppState::new(state::budget_bytes_from_env()));
     let exit_state = state.clone();
     *state
@@ -77,7 +77,7 @@ pub fn run() {
         .manage(state.clone())
         .manage(windows::WindowsState::default())
         .on_window_event(windows::on_window_event)
-        .register_asynchronous_uri_scheme_protocol("vw", move |_ctx, request, responder| {
+        .register_asynchronous_uri_scheme_protocol("sc", move |_ctx, request, responder| {
             let path = request.uri().path().to_owned();
             let st = proto_state.clone();
             let job = move || responder.respond(into_response(protocol::route(&st, &path)));
@@ -90,7 +90,7 @@ pub fn run() {
         .setup(move |app| {
             selftest::focus_main_window(app.handle());
             let dir = app.path().app_cache_dir()?.join("thumbs");
-            match vw_folder::ThumbCache::open(dir, THUMB_CACHE_BYTES) {
+            match sc_folder::ThumbCache::open(dir, THUMB_CACHE_BYTES) {
                 Ok(cache) => {
                     let _ = state.thumbs.set(cache);
                     let st = state.clone();

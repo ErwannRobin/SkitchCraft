@@ -3,8 +3,8 @@
 export type ThemePref = 'system' | 'light' | 'dark';
 export type Theme = 'light' | 'dark';
 
-const KEY = 'vw.theme';
-const EVENT = 'vw-theme';
+const KEY = 'sc.theme';
+const EVENT = 'sc-theme';
 
 export function themePref(): ThemePref {
   try { const v = localStorage.getItem(KEY); if (v === 'light' || v === 'dark' || v === 'system') return v; } catch { /* storage off */ }

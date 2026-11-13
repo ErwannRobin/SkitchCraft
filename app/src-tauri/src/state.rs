@@ -5,13 +5,13 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 use serde::Serialize;
-use vw_annotate::FontSet;
-use vw_engine::{DecodeOptions, ImageStore};
-use vw_folder::{FolderEntry, ThumbCache};
+use sc_annotate::FontSet;
+use sc_engine::{DecodeOptions, ImageStore};
+use sc_folder::{FolderEntry, ThumbCache};
 
 const DEFAULT_BUDGET_MB: u64 = 1536;
 /// A decoded animation and its id.
-type KeptAnimation = (u64, Arc<vw_engine::DecodedAnimation>);
+type KeptAnimation = (u64, Arc<sc_engine::DecodedAnimation>);
 /// Decoded animations kept for playback (the one on screen, plus the previous ones for undo / history).
 const MAX_ANIMATIONS: usize = 3;
 const MAX_LISTINGS: usize = 8;
@@ -90,7 +90,7 @@ pub struct AppState {
 }
 
 pub fn budget_bytes_from_env() -> u64 {
-    std::env::var("VW_MEMORY_BUDGET_MB")
+    std::env::var("SC_MEMORY_BUDGET_MB")
         .ok()
         .and_then(|v| v.trim().parse::<u64>().ok())
         .filter(|&mb| mb > 0)
@@ -127,7 +127,7 @@ impl AppState {
     }
 
     /// Keeps a decoded animation and returns its id; only the last few are kept.
-    pub fn add_animation(&self, anim: vw_engine::DecodedAnimation) -> u64 {
+    pub fn add_animation(&self, anim: sc_engine::DecodedAnimation) -> u64 {
         let mut a = self.animations.lock().unwrap_or_else(|e| e.into_inner());
         let id = a.0;
         a.0 += 1;
@@ -137,7 +137,7 @@ impl AppState {
         id
     }
 
-    pub fn animation(&self, id: u64) -> Option<Arc<vw_engine::DecodedAnimation>> {
+    pub fn animation(&self, id: u64) -> Option<Arc<sc_engine::DecodedAnimation>> {
         let a = self.animations.lock().unwrap_or_else(|e| e.into_inner());
         a.1.iter().find(|(i, _)| *i == id).map(|(_, x)| x.clone())
     }

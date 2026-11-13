@@ -7,9 +7,9 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, State};
-use vw_annotate::{Annotation, Rect};
-use vw_engine::{ExportFormat, ImageSummary, Raster};
-use vw_folder::{FolderEntry, SortKey};
+use sc_annotate::{Annotation, Rect};
+use sc_engine::{ExportFormat, ImageSummary, Raster};
+use sc_folder::{FolderEntry, SortKey};
 
 use crate::error::CmdError;
 use crate::pdf_text::{PdfLineEdit, PdfSaveNotes};
@@ -59,10 +59,10 @@ fn list_folder_impl(
 ) -> Result<FolderListing, CmdError> {
     let p = dunce::canonicalize(path)?;
     let (folder, entries, selected_index): (PathBuf, _, _) = if p.is_dir() {
-        let entries = vw_folder::scan(&p, sort)?;
+        let entries = sc_folder::scan(&p, sort)?;
         (p, entries, None)
     } else {
-        let (entries, idx) = vw_folder::siblings(&p, sort)?;
+        let (entries, idx) = sc_folder::siblings(&p, sort)?;
         let folder = p.parent().map(Path::to_path_buf).unwrap_or_default();
         (folder, entries, idx)
     };
@@ -169,7 +169,7 @@ fn render_pipeline(
 ) -> Result<Rendered, CmdError> {
     let mut raster = state.store.full_image(doc_id)?;
     let t = Instant::now();
-    let report = vw_annotate::render(
+    let report = sc_annotate::render(
         raster.width,
         raster.height,
         &mut raster.pixels,
@@ -237,7 +237,7 @@ const DEFAULT_QUALITY: u8 = 90;
 /// Picks the encoder: from `options` when given (the extension must belong to the format), else from the extension.
 fn resolve_format(out: &Path, options: Option<&ExportOptions>) -> Result<ExportFormat, CmdError> {
     let Some(o) = options else {
-        return vw_engine::export_format_for_path(out).ok_or_else(|| {
+        return sc_engine::export_format_for_path(out).ok_or_else(|| {
             CmdError::invalid(
                 "unsupported export extension (use .png, .jpg, .jpeg, .webp, .tif, .tiff or .bmp)",
             )
@@ -298,7 +298,7 @@ fn export_ora_impl(
     let (doc, warnings, render_ms) = ora_document(state, doc_id, annotations, crop)?;
     let (w, h) = (doc.width, doc.height);
     let t = Instant::now();
-    vw_ora::write(&doc, out).map_err(ora_error)?;
+    sc_ora::write(&doc, out).map_err(ora_error)?;
     let encode_ms = t.elapsed().as_secs_f64() * 1e3;
     Ok(ExportReport {
         out_path: out_path.to_owned(),
@@ -312,9 +312,9 @@ fn export_ora_impl(
     })
 }
 
-fn ora_error(e: vw_ora::OraError) -> CmdError {
+fn ora_error(e: sc_ora::OraError) -> CmdError {
     match e {
-        vw_ora::OraError::Io(io) => CmdError::from(io),
+        sc_ora::OraError::Io(io) => CmdError::from(io),
         other => CmdError::new("io", other.to_string()),
     }
 }
@@ -326,7 +326,7 @@ fn ora_document(
     doc_id: u64,
     annotations: &[Annotation],
     crop: Option<&Rect>,
-) -> Result<(vw_ora::Document, Vec<String>, f64), CmdError> {
+) -> Result<(sc_ora::Document, Vec<String>, f64), CmdError> {
     let (redactions, others): (Vec<Annotation>, Vec<Annotation>) = annotations
         .iter()
         .cloned()
@@ -338,7 +338,7 @@ fn ora_document(
     let mut warnings = Vec::new();
     if !redactions.is_empty() {
         let report =
-            vw_annotate::render(width, height, &mut base.pixels, &redactions, state.fonts())
+            sc_annotate::render(width, height, &mut base.pixels, &redactions, state.fonts())
                 .map_err(|e| CmdError::invalid(e.to_string()))?;
         if !report.redactions_verified {
             return Err(CmdError::new(
@@ -352,7 +352,7 @@ fn ora_document(
         None
     } else {
         let mut pixels = vec![0u8; width as usize * height as usize * 4];
-        let report = vw_annotate::render(width, height, &mut pixels, &others, state.fonts())
+        let report = sc_annotate::render(width, height, &mut pixels, &others, state.fonts())
             .map_err(|e| CmdError::invalid(e.to_string()))?;
         warnings.extend(report.warnings);
         Some(Raster {
@@ -371,16 +371,16 @@ fn ora_document(
     };
     let (w, h) = (base.width, base.height);
 
-    let layer = |name: &str, r: Raster| -> Result<vw_ora::Layer, CmdError> {
-        Ok(vw_ora::Layer {
+    let layer = |name: &str, r: Raster| -> Result<sc_ora::Layer, CmdError> {
+        Ok(sc_ora::Layer {
             name: name.to_owned(),
             x: 0,
             y: 0,
             opacity: 1.0,
             visible: true,
-            blend: vw_ora::Blend::Normal,
+            blend: sc_ora::Blend::Normal,
             foreign_op: None,
-            image: vw_edit::RgbaImage::from_raw(r.width, r.height, r.pixels)
+            image: sc_edit::RgbaImage::from_raw(r.width, r.height, r.pixels)
                 .ok_or_else(|| CmdError::new("io", "image buffer has inconsistent size"))?,
         })
     };
@@ -388,7 +388,7 @@ fn ora_document(
     if let Some(o) = overlay {
         layers.push(layer("Annotations", o)?);
     }
-    let doc = vw_ora::Document {
+    let doc = sc_ora::Document {
         width: w,
         height: h,
         layers,
@@ -448,9 +448,9 @@ fn save_document_impl(
         ),
         None => (
             "image.png".to_owned(),
-            vw_engine::encode(
+            sc_engine::encode(
                 &state.store.full_image(doc_id)?,
-                vw_engine::ExportFormat::Png,
+                sc_engine::ExportFormat::Png,
             )?,
         ),
     };
@@ -464,14 +464,14 @@ fn save_document_impl(
         "crop": crop,
     });
     let json = serde_json::to_vec_pretty(&json).map_err(|e| CmdError::invalid(e.to_string()))?;
-    vw_ora::write_with_extras(&doc, out, &[(DOC_JSON.to_owned(), json), (entry, bytes)])
+    sc_ora::write_with_extras(&doc, out, &[(DOC_JSON.to_owned(), json), (entry, bytes)])
         .map_err(ora_error)
 }
 
 fn open_document_impl(path: &Path) -> Result<OpenedDocument, CmdError> {
     let not_ours =
         || CmdError::invalid("this file was not saved by SkitchCraft (no editable objects in it)");
-    let json = vw_ora::read_extra(path, DOC_JSON, MAX_DOC_JSON)
+    let json = sc_ora::read_extra(path, DOC_JSON, MAX_DOC_JSON)
         .map_err(ora_error)?
         .ok_or_else(not_ours)?;
     let v: serde_json::Value = serde_json::from_slice(&json).map_err(|_| not_ours())?;
@@ -491,7 +491,7 @@ fn open_document_impl(path: &Path) -> Result<OpenedDocument, CmdError> {
     if entry != format!("skitchcraft/source.{}", source_ext(entry)) {
         return Err(not_ours());
     }
-    let bytes = vw_ora::read_extra(path, entry, MAX_DOC_SOURCE)
+    let bytes = sc_ora::read_extra(path, entry, MAX_DOC_SOURCE)
         .map_err(ora_error)?
         .ok_or_else(not_ours)?;
     // the picture goes to a temporary file named like the document, so the title shows the document's name
@@ -572,11 +572,11 @@ fn export_impl(
     } = render_pipeline(state, doc_id, annotations, crop)?;
 
     let t = Instant::now();
-    let bytes = vw_engine::encode(&raster, format)?;
+    let bytes = sc_engine::encode(&raster, format)?;
     let encode_ms = t.elapsed().as_secs_f64() * 1e3;
 
     let mut tmp = out.as_os_str().to_owned();
-    tmp.push(".vw-tmp");
+    tmp.push(".sc-tmp");
     let tmp = PathBuf::from(tmp);
     let written = std::fs::write(&tmp, &bytes).and_then(|()| std::fs::rename(&tmp, out));
     if let Err(e) = written {
@@ -714,8 +714,8 @@ struct EditProgress<'a> {
     stage: &'a str,
 }
 
-fn to_rgba(raster: Raster) -> Result<vw_edit::RgbaImage, CmdError> {
-    vw_edit::RgbaImage::from_raw(raster.width, raster.height, raster.pixels)
+fn to_rgba(raster: Raster) -> Result<sc_edit::RgbaImage, CmdError> {
+    sc_edit::RgbaImage::from_raw(raster.width, raster.height, raster.pixels)
         .ok_or_else(|| CmdError::new("io", "image buffer has inconsistent size"))
 }
 
@@ -723,7 +723,7 @@ fn edit_impl(
     state: &AppState,
     window: &tauri::WebviewWindow,
     doc_id: u64,
-    op: &vw_edit::EditOp,
+    op: &sc_edit::EditOp,
 ) -> Result<EditResult, CmdError> {
     let _guard = EditGuard::acquire(state)?;
     let source = state
@@ -746,11 +746,11 @@ fn edit_impl(
             );
         }
     };
-    let progress = vw_edit::Progress {
+    let progress = sc_edit::Progress {
         report: &report,
         cancel: &_guard.cancel,
     };
-    let out = vw_edit::apply(&input, op, state.max_pixels, &progress)?;
+    let out = sc_edit::apply(&input, op, state.max_pixels, &progress)?;
     let (width, height) = out.image.dimensions();
     let summary = state.store.insert_derived(
         Raster {
@@ -771,7 +771,7 @@ pub async fn edit_image(
     window: tauri::WebviewWindow,
     state: Shared<'_>,
     doc_id: u64,
-    op: vw_edit::EditOp,
+    op: sc_edit::EditOp,
 ) -> Result<EditResult, CmdError> {
     let state = state.inner().clone();
     blocking(move || edit_impl(&state, &window, doc_id, &op)).await
@@ -780,7 +780,7 @@ pub async fn edit_image(
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentQuad {
-    pub quad: Option<vw_edit::Quad>,
+    pub quad: Option<sc_edit::Quad>,
     pub confidence: f32,
 }
 
@@ -789,7 +789,7 @@ pub async fn detect_document(state: Shared<'_>, doc_id: u64) -> Result<DocumentQ
     let state = state.inner().clone();
     blocking(move || {
         let img = to_rgba(state.store.full_image(doc_id)?)?;
-        Ok(match vw_edit::detect_document(&img) {
+        Ok(match sc_edit::detect_document(&img) {
             Some((quad, confidence)) => DocumentQuad {
                 quad: Some(quad),
                 confidence,
@@ -806,14 +806,14 @@ pub async fn detect_document(state: Shared<'_>, doc_id: u64) -> Result<DocumentQ
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EditCapabilities {
-    pub remove_background: Vec<vw_edit::RemoveBackgroundMethod>,
+    pub remove_background: Vec<sc_edit::RemoveBackgroundMethod>,
     pub max_pixels: u64,
 }
 
 #[tauri::command]
 pub fn edit_capabilities(state: Shared<'_>) -> EditCapabilities {
     EditCapabilities {
-        remove_background: vw_edit::background_methods(),
+        remove_background: sc_edit::background_methods(),
         max_pixels: state.max_pixels,
     }
 }
@@ -829,13 +829,13 @@ pub fn cancel_edit(state: Shared<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vw_annotate::RedactionMethod;
-    use vw_engine::ExportFormat;
+    use sc_annotate::RedactionMethod;
+    use sc_engine::ExportFormat;
 
     fn setup() -> (tempfile::TempDir, AppState, u64) {
         let dir = tempfile::tempdir().unwrap();
         let pixels = [200u8, 100, 50, 255].repeat(64 * 64);
-        let bytes = vw_engine::encode(
+        let bytes = sc_engine::encode(
             &Raster {
                 width: 64,
                 height: 64,
@@ -881,8 +881,8 @@ mod tests {
         .unwrap();
         assert!(rep.redactions_verified);
         assert_eq!((rep.width, rep.height), (64, 64));
-        assert!(!dir.path().join("out.png.vw-tmp").exists());
-        let (r, _, _) = vw_engine::decode_file(&out, &Default::default()).unwrap();
+        assert!(!dir.path().join("out.png.sc-tmp").exists());
+        let (r, _, _) = sc_engine::decode_file(&out, &Default::default()).unwrap();
         let px = |x: usize, y: usize| r.pixels[(y * 64 + x) * 4..][..4].to_vec();
         assert_eq!(px(10, 10), vec![0, 0, 0, 255]);
         assert_eq!(px(40, 40), vec![200, 100, 50, 255]);
@@ -901,7 +901,7 @@ mod tests {
             "outline": {"r": 0, "g": 0, "b": 0, "a": 0}
         }))
         .unwrap();
-        vw_annotate::render(900, 200, &mut pixels, &[text], state.fonts()).unwrap();
+        sc_annotate::render(900, 200, &mut pixels, &[text], state.fonts()).unwrap();
         image::RgbaImage::from_raw(900, 200, pixels)
             .unwrap()
             .save(&src)
@@ -960,7 +960,7 @@ mod tests {
         .unwrap();
         // other apps see an OpenRaster file
         assert_eq!(
-            vw_ora::read(&out, &vw_ora::Limits::default())
+            sc_ora::read(&out, &sc_ora::Limits::default())
                 .unwrap()
                 .document
                 .width,
@@ -986,8 +986,8 @@ mod tests {
         assert_eq!(back.crop["width"], 10.0);
         // an ordinary OpenRaster file is refused clearly
         let plain = dir.path().join("plain.ora");
-        vw_ora::write(
-            &vw_ora::read(&out, &vw_ora::Limits::default())
+        sc_ora::write(
+            &sc_ora::read(&out, &sc_ora::Limits::default())
                 .unwrap()
                 .document,
             &plain,
@@ -1018,9 +1018,9 @@ mod tests {
         let out = edit_animation_impl(
             &state,
             &src,
-            &vw_edit::EditOp::RotateAngle {
+            &sc_edit::EditOp::RotateAngle {
                 degrees: 90.0,
-                fill: vw_edit::AngleFill::Expand,
+                fill: sc_edit::AngleFill::Expand,
             },
         )
         .unwrap();
@@ -1036,21 +1036,21 @@ mod tests {
         let tilted = edit_animation_impl(
             &state,
             &src,
-            &vw_edit::EditOp::RotateAngle {
+            &sc_edit::EditOp::RotateAngle {
                 degrees: 30.0,
-                fill: vw_edit::AngleFill::Expand,
+                fill: sc_edit::AngleFill::Expand,
             },
         )
         .unwrap();
-        assert!(vw_engine::probe_media(&tilted).is_some(), "still animated");
-        let quad: vw_edit::Quad = serde_json::from_value(serde_json::json!([
+        assert!(sc_engine::probe_media(&tilted).is_some(), "still animated");
+        let quad: sc_edit::Quad = serde_json::from_value(serde_json::json!([
             {"x": 4.0, "y": 0.0}, {"x": 36.0, "y": 0.0}, {"x": 40.0, "y": 20.0}, {"x": 0.0, "y": 20.0}
         ]))
         .unwrap();
         let warped =
-            edit_animation_impl(&state, &src, &vw_edit::EditOp::Perspective { quad }).unwrap();
+            edit_animation_impl(&state, &src, &sc_edit::EditOp::Perspective { quad }).unwrap();
         assert!(
-            vw_engine::probe_media(&warped).is_some(),
+            sc_engine::probe_media(&warped).is_some(),
             "perspective keeps it animated"
         );
     }
@@ -1292,8 +1292,8 @@ mod tests {
             let o = opts(kind, Some(80), lossless);
             let rep = export_impl(&state, id, &[], out.to_str().unwrap(), None, Some(&o)).unwrap();
             assert_eq!((rep.width, rep.height), (64, 64), "{name}");
-            assert!(out.exists() && !dir.path().join(format!("{name}.vw-tmp")).exists());
-            let (r, _, _) = vw_engine::decode_file(&out, &Default::default()).unwrap();
+            assert!(out.exists() && !dir.path().join(format!("{name}.sc-tmp")).exists());
+            let (r, _, _) = sc_engine::decode_file(&out, &Default::default()).unwrap();
             assert_eq!((r.width, r.height), (64, 64), "{name}");
         }
         // A mismatched extension writes nothing.
@@ -1340,7 +1340,7 @@ mod tests {
                 pixels.extend_from_slice(&[(x * 2) as u8, (y * 3) as u8, 90, 255]);
             }
         }
-        let bytes = vw_engine::encode(
+        let bytes = sc_engine::encode(
             &Raster {
                 width: w as u32,
                 height: h as u32,
@@ -1357,7 +1357,7 @@ mod tests {
     }
 
     fn mixed_annotations() -> Vec<Annotation> {
-        use vw_annotate::{Color, Point, Stroke};
+        use sc_annotate::{Color, Point, Stroke};
         vec![
             Annotation::Arrow {
                 id: "a".into(),
@@ -1423,7 +1423,7 @@ mod tests {
         assert!(rep.bytes > 0);
         export_impl(&state, id, &anns, flat.to_str().unwrap(), None, None).unwrap();
 
-        let read = vw_ora::read(&ora, &vw_ora::Limits::default()).unwrap();
+        let read = sc_ora::read(&ora, &sc_ora::Limits::default()).unwrap();
         let names: Vec<&str> = read
             .document
             .layers
@@ -1440,8 +1440,8 @@ mod tests {
         assert_eq!(ov.get_pixel(10, 10).0, [0, 0, 0, 0]);
         assert!(ov.pixels().any(|p| p.0[3] > 0 && p.0[3] < 255));
 
-        let merged = vw_ora::composite(&read.document);
-        let (expected, _, _) = vw_engine::decode_file(&flat, &Default::default()).unwrap();
+        let merged = sc_ora::composite(&read.document);
+        let (expected, _, _) = sc_engine::decode_file(&flat, &Default::default()).unwrap();
         assert_eq!((expected.width, expected.height), (96, 80));
         let mut worst = 0u8;
         for (a, b) in merged.as_raw().iter().zip(&expected.pixels) {
@@ -1449,7 +1449,7 @@ mod tests {
         }
         assert!(worst <= 2, "composite differs from flat export by {worst}");
         // mergedimage.png is what the engine decodes when reopening.
-        let (reopened, info, _) = vw_engine::decode_file(&ora, &Default::default()).unwrap();
+        let (reopened, info, _) = sc_engine::decode_file(&ora, &Default::default()).unwrap();
         assert_eq!(info.format, "ora");
         let worst = reopened
             .pixels
@@ -1478,7 +1478,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!((rep.width, rep.height), (40, 30));
-        let doc = vw_ora::read(&ora, &vw_ora::Limits::default())
+        let doc = sc_ora::read(&ora, &sc_ora::Limits::default())
             .unwrap()
             .document;
         assert_eq!((doc.width, doc.height), (40, 30));
@@ -1500,7 +1500,7 @@ mod tests {
             Some(&ora_options()),
         )
         .unwrap();
-        let doc = vw_ora::read(&ora, &vw_ora::Limits::default())
+        let doc = sc_ora::read(&ora, &sc_ora::Limits::default())
             .unwrap()
             .document;
         assert_eq!(doc.layers.len(), 1);
@@ -1546,7 +1546,7 @@ mod tests {
     #[test]
     fn dimensions_sort_flows_through_list_folder() {
         let (dir, state, _) = setup();
-        let small = vw_edit::RgbaImage::new(2, 2);
+        let small = sc_edit::RgbaImage::new(2, 2);
         small.save(dir.path().join("small.png")).unwrap();
         let l =
             list_folder_impl(&state, dir.path().to_str().unwrap(), SortKey::Dimensions).unwrap();
@@ -1580,7 +1580,7 @@ pub struct NativeEmoji {
 #[tauri::command]
 pub fn register_native_emoji(items: Vec<NativeEmoji>) -> Result<(), CmdError> {
     for it in &items {
-        vw_annotate::set_native_emoji(&it.glyph, &it.png).map_err(CmdError::invalid)?;
+        sc_annotate::set_native_emoji(&it.glyph, &it.png).map_err(CmdError::invalid)?;
     }
     Ok(())
 }
@@ -1682,7 +1682,7 @@ fn prepare_drag_impl(
         .to_owned();
     export_impl(state, doc_id, annotations, &out_str, crop, options)?;
     let rendered = render_pipeline(state, doc_id, annotations, crop)?;
-    let icon_bytes = vw_engine::encode(&preview(&rendered.raster, 160), ExportFormat::Png)?;
+    let icon_bytes = sc_engine::encode(&preview(&rendered.raster, 160), ExportFormat::Png)?;
     let icon = dir.join(".drag-preview.png");
     std::fs::write(&icon, icon_bytes)?;
     Ok(DragFile {
@@ -1725,13 +1725,13 @@ pub struct MediaInfo {
     pub file_name: String,
     pub file_size: u64,
     #[serde(flatten)]
-    pub probe: vw_engine::MediaProbe,
+    pub probe: sc_engine::MediaProbe,
 }
 
 /// What the media viewer would open for `path`, or null when the image engine opens it.
 #[tauri::command]
-pub async fn probe_media(path: String) -> Result<Option<vw_engine::MediaProbe>, CmdError> {
-    blocking(move || Ok(vw_engine::probe_media(Path::new(&path)))).await
+pub async fn probe_media(path: String) -> Result<Option<sc_engine::MediaProbe>, CmdError> {
+    blocking(move || Ok(sc_engine::probe_media(Path::new(&path)))).await
 }
 
 /// Opens `path` in the media viewer: lets the web view read that one file (asset protocol) and describes it.
@@ -1742,7 +1742,7 @@ pub async fn open_media(app: tauri::AppHandle, path: String) -> Result<MediaInfo
     let probe = blocking({
         let p = p.clone();
         move || {
-            vw_engine::probe_media(&p)
+            sc_engine::probe_media(&p)
                 .ok_or_else(|| CmdError::new("unsupported", "not an animation or a video"))
         }
     })
@@ -1768,10 +1768,10 @@ pub async fn open_media(app: tauri::AppHandle, path: String) -> Result<MediaInfo
 pub async fn save_media(
     path: String,
     out_path: String,
-    transform: vw_engine::MediaTransform,
+    transform: sc_engine::MediaTransform,
 ) -> Result<(), CmdError> {
     blocking(move || {
-        vw_engine::save_media_transformed(Path::new(&path), Path::new(&out_path), transform)?;
+        sc_engine::save_media_transformed(Path::new(&path), Path::new(&out_path), transform)?;
         Ok(())
     })
     .await
@@ -1781,7 +1781,7 @@ pub async fn save_media(
 #[tauri::command]
 pub async fn prepare_media_drag(
     path: String,
-    transform: vw_engine::MediaTransform,
+    transform: sc_engine::MediaTransform,
 ) -> Result<DragFile, CmdError> {
     blocking(move || {
         let src = PathBuf::from(&path);
@@ -1795,7 +1795,7 @@ pub async fn prepare_media_drag(
             src.clone()
         } else {
             let out = dir.join(&name);
-            vw_engine::save_media_transformed(&src, &out, transform)?;
+            sc_engine::save_media_transformed(&src, &out, transform)?;
             out
         };
         let icon = dir.join(".drag-preview.png");
@@ -1820,14 +1820,14 @@ fn export_animated_impl(
     out: &Path,
 ) -> Result<(), CmdError> {
     let fonts = state.fonts();
-    let as_engine = |e: CmdError| vw_engine::EngineError::Encode(e.message);
-    vw_engine::rewrite_animation(source, out, &mut |_, img| {
+    let as_engine = |e: CmdError| sc_engine::EngineError::Encode(e.message);
+    sc_engine::rewrite_animation(source, out, &mut |_, img| {
         let (width, height) = img.dimensions();
         let mut pixels = img.into_raw();
-        let report = vw_annotate::render(width, height, &mut pixels, annotations, fonts)
-            .map_err(|e| vw_engine::EngineError::Encode(e.to_string()))?;
+        let report = sc_annotate::render(width, height, &mut pixels, annotations, fonts)
+            .map_err(|e| sc_engine::EngineError::Encode(e.to_string()))?;
         if !report.redactions_verified {
-            return Err(vw_engine::EngineError::Encode(
+            return Err(sc_engine::EngineError::Encode(
                 "a redaction could not be verified; nothing was written".into(),
             ));
         }
@@ -1840,8 +1840,8 @@ fn export_animated_impl(
             Some(c) => crop_raster(raster, c).map_err(as_engine)?,
             None => raster,
         };
-        vw_engine::RgbaImage::from_raw(raster.width, raster.height, raster.pixels)
-            .ok_or_else(|| vw_engine::EngineError::Encode("frame size mismatch".into()))
+        sc_engine::RgbaImage::from_raw(raster.width, raster.height, raster.pixels)
+            .ok_or_else(|| sc_engine::EngineError::Encode("frame size mismatch".into()))
     })?;
     Ok(())
 }
@@ -1909,12 +1909,12 @@ pub async fn prepare_animated_drag(
 #[tauri::command]
 pub async fn transform_animation(
     path: String,
-    transform: vw_engine::MediaTransform,
+    transform: sc_engine::MediaTransform,
 ) -> Result<String, CmdError> {
     blocking(move || {
         let src = PathBuf::from(&path);
         let out = animation_copy_path(&src)?;
-        vw_engine::save_media_transformed(&src, &out, transform)?;
+        sc_engine::save_media_transformed(&src, &out, transform)?;
         let out = dunce::canonicalize(&out).unwrap_or(out);
         Ok(out.to_string_lossy().into_owned())
     })
@@ -1945,19 +1945,19 @@ fn animation_copy_path(src: &Path) -> Result<PathBuf, CmdError> {
 fn edit_animation_impl(
     state: &AppState,
     src: &Path,
-    op: &vw_edit::EditOp,
+    op: &sc_edit::EditOp,
 ) -> Result<PathBuf, CmdError> {
     let out = animation_copy_path(src)?;
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let report = |_: f32, _: &str| {};
-    let progress = vw_edit::Progress {
+    let progress = sc_edit::Progress {
         report: &report,
         cancel: &cancel,
     };
-    vw_engine::rewrite_animation(src, &out, &mut |_, img| {
-        vw_edit::apply(&img, op, state.max_pixels, &progress)
+    sc_engine::rewrite_animation(src, &out, &mut |_, img| {
+        sc_edit::apply(&img, op, state.max_pixels, &progress)
             .map(|o| o.image)
-            .map_err(|e| vw_engine::EngineError::Encode(e.to_string()))
+            .map_err(|e| sc_engine::EngineError::Encode(e.to_string()))
     })?;
     Ok(out)
 }
@@ -1966,7 +1966,7 @@ fn edit_animation_impl(
 pub async fn edit_animation(
     state: Shared<'_>,
     path: String,
-    op: vw_edit::EditOp,
+    op: sc_edit::EditOp,
 ) -> Result<String, CmdError> {
     let state = state.inner().clone();
     blocking(move || {
@@ -1980,7 +1980,7 @@ pub async fn edit_animation(
     .await
 }
 
-/// An animation decoded for playback: frames come from the `vw` protocol at `/frame/{id}/{index}`.
+/// An animation decoded for playback: frames come from the `sc` protocol at `/frame/{id}/{index}`.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AnimationInfo {
@@ -2004,7 +2004,7 @@ pub async fn load_animation(state: Shared<'_>, path: String) -> Result<Animation
     let state = state.inner().clone();
     blocking(move || {
         let a =
-            vw_engine::decode_animation(Path::new(&path), PLAYBACK_FRAME_PIXELS, PLAYBACK_BYTES)?;
+            sc_engine::decode_animation(Path::new(&path), PLAYBACK_FRAME_PIXELS, PLAYBACK_BYTES)?;
         let (width, height, frame_width, frame_height, delays) = (
             a.width,
             a.height,
@@ -2057,7 +2057,7 @@ pub async fn reveal_in_folder(path: String) -> Result<(), CmdError> {
 // ---------------------------------------------------------------- PDF documents
 //
 // The page pictures are rendered by the web view (pdf.js) and written here as PNG files; the engine opens them like
-// any picture. Saving writes the original PDF back with the changes (crate `vw-pdf`).
+// any picture. Saving writes the original PDF back with the changes (crate `sc-pdf`).
 
 /// Largest PDF the app reads.
 const MAX_PDF_BYTES: u64 = 1 << 30;
@@ -2197,7 +2197,7 @@ fn export_pdf_impl(
             continue; // untouched: the page stays as it is
         }
         let (rendered, _, _) =
-            vw_engine::decode_file(Path::new(&p.path), &vw_engine::DecodeOptions::default())?;
+            sc_engine::decode_file(Path::new(&p.path), &sc_engine::DecodeOptions::default())?;
         let render_width = rendered.width;
         // obscured areas must not leave the hidden content in the file; an edited picture no longer matches the page
         let flatten = p.doc_id.is_some()
@@ -2217,7 +2217,7 @@ fn export_pdf_impl(
                 Some(id) => state.store.full_image(id)?,
                 None => rendered,
             };
-            let report = vw_annotate::render(
+            let report = sc_annotate::render(
                 raster.width,
                 raster.height,
                 &mut raster.pixels,
@@ -2235,10 +2235,10 @@ fn export_pdf_impl(
                 Some(c) => crop_raster(raster, c)?,
                 None => raster,
             };
-            let jpeg = vw_engine::encode(&raster, vw_engine::ExportFormat::Jpeg { quality: 92 })?;
-            edits.push(vw_pdf::PageEdit {
+            let jpeg = sc_engine::encode(&raster, sc_engine::ExportFormat::Jpeg { quality: 92 })?;
+            edits.push(sc_pdf::PageEdit {
                 index: p.index,
-                change: vw_pdf::PageChange::Replace {
+                change: sc_pdf::PageChange::Replace {
                     jpeg,
                     width: raster.width,
                     height: raster.height,
@@ -2248,13 +2248,13 @@ fn export_pdf_impl(
         } else {
             let (w, h) = (rendered.width, rendered.height);
             let mut pixels = vec![0u8; w as usize * h as usize * 4];
-            vw_annotate::render(w, h, &mut pixels, &p.annotations, state.fonts())
+            sc_annotate::render(w, h, &mut pixels, &p.annotations, state.fonts())
                 .map_err(|e| CmdError::invalid(e.to_string()))?;
-            let overlay = vw_edit::RgbaImage::from_raw(w, h, pixels)
+            let overlay = sc_edit::RgbaImage::from_raw(w, h, pixels)
                 .ok_or_else(|| CmdError::new("io", "bad overlay size"))?;
-            edits.push(vw_pdf::PageEdit {
+            edits.push(sc_pdf::PageEdit {
                 index: p.index,
-                change: vw_pdf::PageChange::Overlay {
+                change: sc_pdf::PageChange::Overlay {
                     overlay,
                     crop: p.crop.map(|c| [c.x, c.y, c.width, c.height]),
                     text: p.edits.iter().map(PdfLineEdit::line_edit).collect(),
@@ -2262,8 +2262,8 @@ fn export_pdf_impl(
             });
         }
     }
-    let report = vw_pdf::write_edited(source, &edits, out).map_err(|e| match e {
-        vw_pdf::PdfError::Io(io) => CmdError::from(io),
+    let report = sc_pdf::write_edited(source, &edits, out).map_err(|e| match e {
+        sc_pdf::PdfError::Io(io) => CmdError::from(io),
         other => CmdError::new("pdf", other.to_string()),
     })?;
     let mut notes = PdfSaveNotes::from_report(&report);
@@ -2295,18 +2295,18 @@ pub async fn export_pdf(
 fn recognize_text_impl(
     state: &AppState,
     doc_id: u64,
-) -> Result<Vec<vw_edit::vision::TextLine>, CmdError> {
+) -> Result<Vec<sc_edit::vision::TextLine>, CmdError> {
     let r = state.store.full_image(doc_id)?;
-    let img = vw_edit::RgbaImage::from_raw(r.width, r.height, r.pixels)
+    let img = sc_edit::RgbaImage::from_raw(r.width, r.height, r.pixels)
         .ok_or_else(|| CmdError::new("io", "image buffer has inconsistent size"))?;
-    vw_edit::vision::recognize_text(&img).map_err(|e| CmdError::new("unavailable", e.to_string()))
+    sc_edit::vision::recognize_text(&img).map_err(|e| CmdError::new("unavailable", e.to_string()))
 }
 
 #[tauri::command]
 pub async fn recognize_text(
     state: Shared<'_>,
     doc_id: u64,
-) -> Result<Vec<vw_edit::vision::TextLine>, CmdError> {
+) -> Result<Vec<sc_edit::vision::TextLine>, CmdError> {
     let state = state.inner().clone();
     blocking(move || recognize_text_impl(&state, doc_id)).await
 }

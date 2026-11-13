@@ -37,7 +37,7 @@ export type Stroke = { color: Color; width: number };
 export type StampSymbol = 'check' | 'cross' | 'heart' | 'star' | 'question' | 'exclamation' | 'info' | 'flag' | 'lock' | 'pause';
 
 /**
- * Annotation model v3 (contract: docs/phase0/prototype-architecture.md, "vw-annotate").
+ * Annotation model v3 (contract: docs/phase0/prototype-architecture.md, "sc-annotate").
  * - `rotation`: degrees, clockwise on screen, around the kind's pivot (absent = 0).
  * - `outline`: halo ("border") colour; absent = opaque white; alpha 0 = no halo.
  * - arrow `via`: point the centreline passes through at t = 0.5 (absent/null = straight).
@@ -155,7 +155,7 @@ export interface FsChange { path: string; kind: 'modified' | 'removed' | 'create
 
 // ------------------------------------------------------------ P1 wave 2b (docs/p1-foundations.md)
 
-/** `image_metadata(path)`: curated EXIF fields plus every readable tag (vw-meta). All null when the file has none. */
+/** `image_metadata(path)`: curated EXIF fields plus every readable tag (sc-meta). All null when the file has none. */
 export interface ImageMetadata {
   cameraMake: string | null; cameraModel: string | null; lens: string | null;
   /** "1/125 s" */

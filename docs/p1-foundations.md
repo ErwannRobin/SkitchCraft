@@ -4,13 +4,13 @@ These building blocks start the PRD P1 work. They have no dependencies on the P0
 
 | Owner | Files |
 |---|---|
-| **ora** | `crates/vw-ora/**` (new) |
-| **meta** | `crates/vw-meta/**` (new) |
+| **ora** | `crates/sc-ora/**` (new) |
+| **meta** | `crates/sc-meta/**` (new) |
 | **grid** | `app/src/folder/**` |
 
-## vw-ora — OpenRaster read, write and compositing
+## sc-ora — OpenRaster read, write and compositing
 
-Follow [openraster-compatibility.md](openraster-compatibility.md) exactly. It is the product boundary. The crate is independent of Tauri and of `vw-engine`, and uses straight-alpha 8-bit sRGB `image::RgbaImage`.
+Follow [openraster-compatibility.md](openraster-compatibility.md) exactly. It is the product boundary. The crate is independent of Tauri and of `sc-engine`, and uses straight-alpha 8-bit sRGB `image::RgbaImage`.
 
 ```rust
 pub enum Blend { Normal, Multiply, Screen }            // svg:src-over, svg:multiply, svg:screen
@@ -60,7 +60,7 @@ pub struct Limits { pub max_canvas_pixels: u64, pub max_layers: usize, pub max_u
 - Blend modes against hand-computed pixels.
 - Nested-stack folding, unknown composite-op round-trip, zip-slip and oversized-layer rejection, and a missing mergedimage.
 
-## vw-meta — image metadata for the inspector
+## sc-meta — image metadata for the inspector
 
 ```rust
 pub struct Metadata {
@@ -121,7 +121,7 @@ Starts after wave 1 (P0) is integrated. Same working rules.
 
 | Owner | Files |
 |---|---|
-| **library (Rust)** | `crates/vw-engine/**`, `crates/vw-folder/**`, `app/src-tauri/src/{commands,lib,menu}.rs`, new `app/src-tauri/src/library.rs`, `app/src-tauri/tauri.conf.json` |
+| **library (Rust)** | `crates/sc-engine/**`, `crates/sc-folder/**`, `app/src-tauri/src/{commands,lib,menu}.rs`, new `app/src-tauri/src/library.rs`, `app/src-tauri/tauri.conf.json` |
 | **viewer (UI)** | `app/src/viewer/**`, new `app/src/compare/**` |
 | **workspace (UI)** | `app/src/App.tsx`, new `app/src/inspector/**`, `app/src/session/ExportSheet.tsx`, `app/src/ui/{commands,ShortcutsSheet}.ts(x)`, `app/src/folder/**` |
 
@@ -129,16 +129,16 @@ Types and Backend methods are added by the integrator in `lib/types.ts` and `lib
 
 ## Rust (library)
 
-- **ORA as an image:** `vw-engine` decodes `.ora` through `vw_ora::read_merged` (format `"ora"`, `has_alpha = true`). `open_image`, preload and thumbnails then work unchanged. `vw-folder` lists `.ora`.
+- **ORA as an image:** `sc-engine` decodes `.ora` through `sc_ora::read_merged` (format `"ora"`, `has_alpha = true`). `open_image`, preload and thumbnails then work unchanged. `sc-folder` lists `.ora`.
 - **Sort by dimensions:**
   - `SortKey::Dimensions`, JSON `"dimensions"`: pixel count ascending, ties by name, unknown last.
   - Header-only reads (`image::image_dimensions`; ORA via the `<image w h>` of `stack.xml`; SVG via `usvg` size), in parallel with rayon.
   - `FolderEntry` gains `width` / `height` (`null` when not read). They are filled only for this sort.
-- **`image_metadata(path)` → `ImageMetadata`:** `vw_meta::read_file`, run on a blocking thread. An unreadable or unsupported file returns the default (all null, empty `entries`); only a missing file is an error.
+- **`image_metadata(path)` → `ImageMetadata`:** `sc_meta::read_file`, run on a blocking thread. An unreadable or unsupported file returns the default (all null, empty `entries`); only a missing file is an error.
 - **ORA export:** `export_flattened` with `options.format = "ora"` writes an OpenRaster file per [openraster-compatibility.md](openraster-compatibility.md):
   - Layer `Background`: the current image with every redaction burned in (solid and pixelate, verified like a flat export).
   - Layer `Annotations`: every other annotation rendered on a transparent canvas. Halos and blends must match the flat export. Add a test comparing `composite(ora)` with the flat render, within ±2.
-  - The crop applies to both layers. `mergedimage.png` and the thumbnail come from `vw-ora`. The extension must be `.ora`.
+  - The crop applies to both layers. `mergedimage.png` and the thumbnail come from `sc-ora`. The extension must be `.ora`.
 - **Menu (macOS):**
   - View ▸ Grid `view.grid` (⌘J), View ▸ Inspector `view.inspector` (⌘I).
   - File ▸ Compare With… `view.compare`.

@@ -137,7 +137,7 @@ mod mac {
             rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
         }?;
         let (r, _, _) =
-            vw_engine::decode_bytes(&png.to_vec(), &vw_engine::DecodeOptions::default()).ok()?;
+            sc_engine::decode_bytes(&png.to_vec(), &sc_engine::DecodeOptions::default()).ok()?;
         Some((r.pixels, r.width, r.height))
     }
 

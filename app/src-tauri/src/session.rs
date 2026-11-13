@@ -1,5 +1,5 @@
 //! Recent files, preferences and crash recovery (PRD §9.6, §10). Owner: session agent.
-//! Contract: `docs/p0-completion.md`, sections "vw-db" and "Commands: session".
+//! Contract: `docs/p0-completion.md`, sections "sc-db" and "Commands: session".
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -9,11 +9,11 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
-use vw_db::{
+use sc_db::{
     Db, Manifest, ManifestItem, RecentEntry, RecoveryRow, RecoveryStore, StoredImage,
     image_file_name, now_ms,
 };
-use vw_engine::{ImageSummary, Raster};
+use sc_engine::{ImageSummary, Raster};
 
 use crate::commands::{Shared, blocking};
 use crate::error::CmdError;
@@ -124,10 +124,10 @@ fn unavailable() -> CmdError {
     CmdError::new("unavailable", "session storage is unavailable")
 }
 
-fn db_err(e: vw_db::DbError) -> CmdError {
+fn db_err(e: sc_db::DbError) -> CmdError {
     match e {
-        vw_db::DbError::Io(e) => e.into(),
-        vw_db::DbError::Invalid(m) => CmdError::invalid(m),
+        sc_db::DbError::Io(e) => e.into(),
+        sc_db::DbError::Invalid(m) => CmdError::invalid(m),
         other => CmdError::new("io", other.to_string()),
     }
 }
@@ -362,7 +362,7 @@ fn save_session(
     inner
         .store
         .save_manifest(&Manifest {
-            version: vw_db::MANIFEST_VERSION,
+            version: sc_db::MANIFEST_VERSION,
             session_id: session_id.to_string(),
             pid,
             window,
@@ -391,7 +391,7 @@ fn load_session(
     max_pixels: u64,
 ) -> Result<Vec<(ManifestItem, Option<StoredImage>)>, CmdError> {
     let manifest = inner.store.load_manifest(session_id).map_err(|e| match e {
-        vw_db::DbError::Io(io) if io.kind() == std::io::ErrorKind::NotFound => {
+        sc_db::DbError::Io(io) if io.kind() == std::io::ErrorKind::NotFound => {
             CmdError::new("not_found", "recovery session not found")
         }
         other => db_err(other),

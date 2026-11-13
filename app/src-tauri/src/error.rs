@@ -1,7 +1,7 @@
 //! Serializable command error (`CmdError` in the contract).
 
 use serde::Serialize;
-use vw_engine::EngineError;
+use sc_engine::EngineError;
 
 /// Error returned to the UI when a command fails.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -24,9 +24,9 @@ impl CmdError {
     }
 }
 
-impl From<vw_edit::EditError> for CmdError {
-    fn from(e: vw_edit::EditError) -> Self {
-        use vw_edit::EditError;
+impl From<sc_edit::EditError> for CmdError {
+    fn from(e: sc_edit::EditError) -> Self {
+        use sc_edit::EditError;
         let message = match &e {
             // Keep the framework's own text without the "edit failed:" prefix.
             EditError::Failed(m) => m.clone(),
@@ -102,7 +102,7 @@ mod tests {
 
     #[test]
     fn maps_edit_errors() {
-        use vw_edit::EditError;
+        use sc_edit::EditError;
         let map = |e: EditError| CmdError::from(e);
         assert_eq!(map(EditError::Invalid("x".into())).code, "invalid");
         assert_eq!(map(EditError::Cancelled).code, "cancelled");

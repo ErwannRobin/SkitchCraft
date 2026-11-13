@@ -60,7 +60,7 @@ Layer attributes we write: `src`, `name`, `x`, `y`, `opacity` (0–1), `visibili
 
 ## Considered and deferred: a private vector sidecar
 
-Our own app could store annotation objects in a private ZIP entry (for example `x-vw/annotations.json`) to restore editability. This is **deferred**:
+Our own app could store annotation objects in a private ZIP entry (for example `x-sc/annotations.json`) to restore editability. This is **deferred**:
 
 - Other editors may modify the raster `Annotations` layer and keep the sidecar. Reopening would then resurrect stale vectors that no longer match the pixels.
 - It invites a de facto proprietary format inside a standard one.

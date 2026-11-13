@@ -84,7 +84,7 @@ export interface Backend {
   pickFiles(): Promise<string[]>;
   /** Existing files/folders passed on the command line at launch. Returned once; later calls get []. */
   takeInitialPaths(): Promise<string[]>;
-  /** Self-test mode (env VW_SELFTEST in the app, ?selftest=1 in the mock). */
+  /** Self-test mode (env SC_SELFTEST in the app, ?selftest=1 in the mock). */
   selftestEnabled(): Promise<boolean>;
   /** Writes the report and exits the app (0 when report.ok is true, else 1). */
   selftestReport(report: unknown): Promise<void>;
@@ -211,7 +211,7 @@ class TauriBackend implements Backend {
   async init() {
     const core = await import('@tauri-apps/api/core');
     this.inv = core.invoke;
-    this.base = core.convertFileSrc('', 'vw').replace(/\/$/, '');
+    this.base = core.convertFileSrc('', 'sc').replace(/\/$/, '');
     this.dialog = await import('@tauri-apps/plugin-dialog');
   }
   openImage(path: string) { return this.inv!<ImageSummary>('open_image', { path }); }
@@ -723,7 +723,7 @@ class MockBackend implements Backend {
     pre.textContent = JSON.stringify(report, null, 2);
   }
 
-  // ---- P0 completion (browser mock). Tests and the demo drive host events through `window.__vwMock`.
+  // ---- P0 completion (browser mock). Tests and the demo drive host events through `window.__scMock`.
   private listeners = new Map<string, Set<(p: unknown) => void>>();
   private on<T>(event: string, cb: (p: T) => void) {
     let set = this.listeners.get(event);
@@ -734,8 +734,8 @@ class MockBackend implements Backend {
   }
   emit(event: string, payload: unknown) { this.listeners.get(event)?.forEach((cb) => cb(payload)); }
   private store = {
-    get<T>(k: string, d: T): T { try { const v = localStorage.getItem(`vw.mock.${k}`); return v == null ? d : JSON.parse(v) as T; } catch { return d; } },
-    set(k: string, v: unknown) { try { localStorage.setItem(`vw.mock.${k}`, JSON.stringify(v)); } catch { /* storage unavailable */ } },
+    get<T>(k: string, d: T): T { try { const v = localStorage.getItem(`sc.mock.${k}`); return v == null ? d : JSON.parse(v) as T; } catch { return d; } },
+    set(k: string, v: unknown) { try { localStorage.setItem(`sc.mock.${k}`, JSON.stringify(v)); } catch { /* storage unavailable */ } },
   };
   /** Identifies this tab's recovery sessions (they are "owned by a running process" for recoveryList). */
   private tab = Math.random().toString(36).slice(2);
@@ -852,12 +852,12 @@ class MockBackend implements Backend {
   async setWindowTitle(title: string) { document.title = title; }
 }
 
-/** Test hook: drive host events of the browser mock (`window.__vwMock.emit('menu-command', 'file.save')`). */
-declare global { interface Window { __vwMock?: { emit(event: string, payload: unknown): void } } }
+/** Test hook: drive host events of the browser mock (`window.__scMock.emit('menu-command', 'file.save')`). */
+declare global { interface Window { __scMock?: { emit(event: string, payload: unknown): void } } }
 
 export async function createBackend(): Promise<Backend> {
   if (isTauri()) { const b = new TauriBackend(); await b.init(); return b; }
   const mock = new MockBackend();
-  window.__vwMock = { emit: (event, payload) => mock.emit(event, payload) };
+  window.__scMock = { emit: (event, payload) => mock.emit(event, payload) };
   return mock;
 }

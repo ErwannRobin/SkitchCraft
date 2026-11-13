@@ -178,8 +178,8 @@ function StampLabel({ annot, stamp }: { annot: AnnotatorApi; stamp: Extract<Anno
   useEffect(() => setV(stamp.label ?? ''), [stamp.id, stamp.label]);
   useEffect(() => {
     const focus = () => { ref.current?.focus(); ref.current?.select(); };
-    window.addEventListener('vw-edit-stamp-label', focus);
-    return () => window.removeEventListener('vw-edit-stamp-label', focus);
+    window.addEventListener('sc-edit-stamp-label', focus);
+    return () => window.removeEventListener('sc-edit-stamp-label', focus);
   }, []);
   const commit = () => {
     const t = v.trim();

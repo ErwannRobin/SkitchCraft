@@ -36,7 +36,7 @@ describe('arrowOutline', () => {
     expect(mid.x).toBeCloseTo(via.x, 6); expect(mid.y).toBeCloseTo(via.y, 6);
   });
   // Written by the Rust test (UPDATE_FIXTURES=1); absent until generated.
-  const fixtures = import.meta.glob('../../../crates/vw-annotate/tests/fixtures/arrow_outline.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
+  const fixtures = import.meta.glob('../../../crates/sc-annotate/tests/fixtures/arrow_outline.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
   const fixture = Object.values(fixtures)[0];
   it.skipIf(!fixture)('matches the Rust fixture within 1e-6', () => {
     type Case = { name: string; start: Point; end: Point; via: Point | null; width: number; outline: [number, number][] | null };

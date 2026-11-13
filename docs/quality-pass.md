@@ -14,7 +14,7 @@ below. Nothing else needs to be remembered.
 - Every user-visible string goes through `t()` and gets a key in **every** file of `app/src/i18n/locales/` (there is a
   test that checks this; translate properly, do not copy English).
 - Before committing: `cd app && npm run typecheck && npm test`; when Rust changed also
-  `cargo fmt --all && cargo clippy -p vw-app --all-targets -- -D warnings && cargo test -p <crates touched>`
+  `cargo fmt --all && cargo clippy -p sc-app --all-targets -- -D warnings && cargo test -p <crates touched>`
   (check the package name in `app/src-tauri/Cargo.toml`).
 - Commit with a Conventional Commit message, then `git push`. Never commit to `main`, never force-push.
 - Keep the design language of `docs/ui/skitch-style.md`. Simple first: no new settings unless the task asks for one.
@@ -76,7 +76,7 @@ below. Nothing else needs to be remembered.
   line's box (`samplePdfInk`). An edit is one text annotation carrying `line` (so it moves, re-edits, deletes —
   deleting restores the original —, undoes and shows in history); empty text deletes the line; text equal to the
   original leaves no edit. Turned or right-to-left lines are refused with a `pdf` notification (can be copied, not
-  edited). Saving: `vw-pdf` (`text.rs`) empties the original runs in the page's content stream and writes the new
+  edited). Saving: `sc-pdf` (`text.rs`) empties the original runs in the page's content stream and writes the new
   line as real text, in the page's font when it has every letter (full font: its encoding; subset font: the letters the
   page already shows in it), else in the nearest standard font; a line whose old text cannot be found is covered with
   its paper instead, characters no font can write become `?`; none of this fails the save, a `pdf` notification

@@ -1,4 +1,4 @@
-//! `vw` URI protocol: raw RGBA tiles and cached thumbnails, addressed by ids only.
+//! `sc` URI protocol: raw RGBA tiles and cached thumbnails, addressed by ids only.
 
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
@@ -129,7 +129,7 @@ fn thumb(state: &AppState, listing: u64, index: u64) -> Reply {
     };
     let t = Instant::now();
     let result = cache.get_or_create(entry, THUMB_SIDE, || {
-        vw_engine::thumbnail(std::path::Path::new(&entry.path), THUMB_SIDE)
+        sc_engine::thumbnail(std::path::Path::new(&entry.path), THUMB_SIDE)
             .map(|e| (e.bytes, e.mime))
     });
     match result {
@@ -157,7 +157,7 @@ impl ThumbPool {
         for i in 0..THUMB_WORKERS {
             let rx = rx.clone();
             let _ = std::thread::Builder::new()
-                .name(format!("vw-thumb-{i}"))
+                .name(format!("sc-thumb-{i}"))
                 .spawn(move || {
                     loop {
                         let job = rx.lock().unwrap_or_else(|e| e.into_inner()).recv();
@@ -185,8 +185,8 @@ impl Default for ThumbPool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vw_engine::{ExportFormat, Raster, TILE_SIZE};
-    use vw_folder::{SortKey, ThumbCache};
+    use sc_engine::{ExportFormat, Raster, TILE_SIZE};
+    use sc_folder::{SortKey, ThumbCache};
 
     fn make_image(dir: &std::path::Path, name: &str, w: u32, h: u32) -> std::path::PathBuf {
         let mut pixels = Vec::with_capacity((w * h * 4) as usize);
@@ -195,7 +195,7 @@ mod tests {
                 pixels.extend_from_slice(&[(x % 256) as u8, (y % 256) as u8, 77, 255]);
             }
         }
-        let bytes = vw_engine::encode(
+        let bytes = sc_engine::encode(
             &Raster {
                 width: w,
                 height: h,
@@ -272,7 +272,7 @@ mod tests {
         make_image(&photos, "a.png", 600, 300);
         make_image(&photos, "b.png", 40, 40);
         let state = state_with(dir.path());
-        let entries = vw_folder::scan(&photos, SortKey::Name).unwrap();
+        let entries = sc_folder::scan(&photos, SortKey::Name).unwrap();
         let listing = state.add_listing(entries);
 
         let r = route(&state, &format!("/thumb/{listing}/0"));
@@ -287,7 +287,7 @@ mod tests {
     }
 
     fn image_dims(png: &[u8]) -> (u32, u32) {
-        let (r, _, _) = vw_engine::decode_bytes(png, &vw_engine::DecodeOptions::default()).unwrap();
+        let (r, _, _) = sc_engine::decode_bytes(png, &sc_engine::DecodeOptions::default()).unwrap();
         (r.width, r.height)
     }
 
