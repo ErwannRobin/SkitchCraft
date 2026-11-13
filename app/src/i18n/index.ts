@@ -12,8 +12,8 @@ export const LANGUAGES: { code: string; name: string }[] = [
   { code: 'pl', name: 'Polski' }, { code: 'nl', name: 'Nederlands' }, { code: 'th', name: 'ไทย' }, { code: 'uk', name: 'Українська' },
 ];
 
-const KEY = 'vw.lang';
-const EVENT = 'vw-lang';
+const KEY = 'sc.lang';
+const EVENT = 'sc-lang';
 let dict: Record<string, string> = {};
 let current = 'en';
 

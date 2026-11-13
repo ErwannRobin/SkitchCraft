@@ -201,7 +201,7 @@ All run on-device (decision D11) and are undoable like annotations (D12). While 
 **Update (UI v5):**
 - *Languages:* the interface comes in 20 languages (`app/src/i18n`; the English text is the key, with English as the fallback). The default follows the system language; Settings → Language changes it. The native macOS menu bar and some rare messages are still in English.
 - *Images and ⌘Z:* ⌘W closes the image (back to the start screen) and ⇧⌘W closes the window. Closed images, and images replaced by a screenshot or a pasted image, are parked (up to 6). Once an image has nothing left to undo, ⌘Z brings back the one before it.
-- *Restart:* the image open when the app quits (a file, not edited) reopens at the next start with its annotations but without their undo history (localStorage `vw.lastImage`).
+- *Restart:* the image open when the app quits (a file, not edited) reopens at the next start with its annotations but without their undo history (localStorage `sc.lastImage`).
 - *Stamps:* recolouring a stamp switches it to the symbol of that colour (green ✓, red ✕, orange !, blue i, purple flag, pink ♥, black lock, grey pause), and to that stamp's default text unless the text was customised.
 - *Side panel:* no Stickers/Info switch; the top bar buttons pick the panel.
 - *macOS window:* no native shadow (it outlined the transparent area around the tab); a hairline marks the window edge, and zones along the visible bottom edge and corners resize the window.
@@ -218,7 +218,7 @@ All run on-device (decision D11) and are undoable like annotations (D12). While 
 - *Drag tab:* one SVG drawn after the original: a light body with smooth flared shoulders and no outline, a soft shade along the bottom, embossed grip lines on both sides, and a page with a folded corner and a pink format band.
 
 **Update (media viewer):**
-- *Formats:* animated GIF, APNG, animated WebP, AVIF (still or animated) and videos (MP4, M4V, MOV, WebM; MKV and others when the web view can play them) open in a media viewer instead of the tile canvas. `vw_engine::probe_media` decides; still GIF / PNG / WebP stay with the image engine. The web view plays the file through Tauri's asset protocol, allowed per opened file (`open_media`). Opening a video checks for media before the folder routing, so a file the folder listing does not show still opens as a file.
+- *Formats:* animated GIF, APNG, animated WebP, AVIF (still or animated) and videos (MP4, M4V, MOV, WebM; MKV and others when the web view can play them) open in a media viewer instead of the tile canvas. `sc_engine::probe_media` decides; still GIF / PNG / WebP stay with the image engine. The web view plays the file through Tauri's asset protocol, allowed per opened file (`open_media`). Opening a video checks for media before the folder routing, so a file the folder listing does not show still opens as a file.
 - *Rotate / flip:* ⌘L / ⌘R, the advanced bar and the command palette turn and mirror the picture instantly (CSS). The transform is a horizontal mirror, then a clockwise turn (`media/transform.ts`). ⌘Z steps back through rotations, then to the image the media replaced. Annotation tools are off.
 - *Save (⌘S / ⇧⌘S) and drag-out* write a rotated / flipped copy in the same format:
   - GIF, APNG and animated WebP are re-encoded frame by frame.

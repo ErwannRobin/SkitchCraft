@@ -53,7 +53,7 @@ function smoothSide(raw: Px[]): Px[] {
 }
 
 /**
- * "Remove": fills a w x h area with a Coons patch of the colours just outside it (mirrors `erase_fill` in vw-annotate).
+ * "Remove": fills a w x h area with a Coons patch of the colours just outside it (mirrors `erase_fill` in sc-annotate).
  * `at(x, y)` reads a pixel around the area (x in -1..w, y in -1..h); a side is passed as false when it lies outside the
  * image, and is then interpolated from its corners so the hidden pixels are never used. Returns RGBA w x h.
  */

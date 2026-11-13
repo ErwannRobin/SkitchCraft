@@ -3911,6 +3911,179 @@ dependencies = [
 ]
 
 [[package]]
+name = "sc-annotate"
+version = "0.0.1"
+dependencies = [
+ "ab_glyph",
+ "fontdb",
+ "png",
+ "resvg",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tiny-skia",
+]
+
+[[package]]
+name = "sc-app"
+version = "0.0.1"
+dependencies = [
+ "arboard",
+ "block2",
+ "dunce",
+ "image",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "sc-annotate",
+ "sc-capture",
+ "sc-db",
+ "sc-edit",
+ "sc-engine",
+ "sc-folder",
+ "sc-meta",
+ "sc-ora",
+ "sc-pdf",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-drag",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-single-instance",
+ "tempfile",
+]
+
+[[package]]
+name = "sc-bench"
+version = "0.0.1"
+dependencies = [
+ "image",
+ "lcms2",
+ "memory-stats",
+ "rayon",
+ "sc-engine",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "sc-capture"
+version = "0.0.1"
+dependencies = [
+ "arboard",
+ "chrono",
+ "image",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "sc-db"
+version = "0.0.1"
+dependencies = [
+ "image",
+ "libc",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "sc-edit"
+version = "0.0.1"
+dependencies = [
+ "image",
+ "objc2",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-core-video",
+ "objc2-foundation",
+ "objc2-vision",
+ "rayon",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sc-engine"
+version = "0.0.1"
+dependencies = [
+ "bytemuck",
+ "dunce",
+ "flate2",
+ "image",
+ "lcms2",
+ "png",
+ "rayon",
+ "resvg",
+ "sc-ora",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "webp",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "sc-folder"
+version = "0.0.1"
+dependencies = [
+ "blake3",
+ "dunce",
+ "flate2",
+ "image",
+ "natord",
+ "notify",
+ "quick-xml",
+ "rayon",
+ "sc-ora",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "zip",
+]
+
+[[package]]
+name = "sc-meta"
+version = "0.0.1"
+dependencies = [
+ "kamadak-exif",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sc-ora"
+version = "0.0.1"
+dependencies = [
+ "image",
+ "quick-xml",
+ "thiserror 2.0.21",
+ "zip",
+]
+
+[[package]]
+name = "sc-pdf"
+version = "0.0.1"
+dependencies = [
+ "flate2",
+ "image",
+ "lopdf",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "schemars"
 version = "0.8.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5408,179 +5581,6 @@ checksum = "fb067e4cbd1ff067d1df46c9194b5de0e98efd2810bbc95c5d5e5f25a3231150"
 dependencies = [
  "cc",
  "libc",
-]
-
-[[package]]
-name = "vw-annotate"
-version = "0.0.1"
-dependencies = [
- "ab_glyph",
- "fontdb",
- "png",
- "resvg",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tiny-skia",
-]
-
-[[package]]
-name = "vw-app"
-version = "0.0.1"
-dependencies = [
- "arboard",
- "block2",
- "dunce",
- "image",
- "objc2",
- "objc2-app-kit",
- "objc2-foundation",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-drag",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-single-instance",
- "tempfile",
- "vw-annotate",
- "vw-capture",
- "vw-db",
- "vw-edit",
- "vw-engine",
- "vw-folder",
- "vw-meta",
- "vw-ora",
- "vw-pdf",
-]
-
-[[package]]
-name = "vw-bench"
-version = "0.0.1"
-dependencies = [
- "image",
- "lcms2",
- "memory-stats",
- "rayon",
- "serde",
- "serde_json",
- "vw-engine",
-]
-
-[[package]]
-name = "vw-capture"
-version = "0.0.1"
-dependencies = [
- "arboard",
- "chrono",
- "image",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "vw-db"
-version = "0.0.1"
-dependencies = [
- "image",
- "libc",
- "rusqlite",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "vw-edit"
-version = "0.0.1"
-dependencies = [
- "image",
- "objc2",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-core-video",
- "objc2-foundation",
- "objc2-vision",
- "rayon",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "vw-engine"
-version = "0.0.1"
-dependencies = [
- "bytemuck",
- "dunce",
- "flate2",
- "image",
- "lcms2",
- "png",
- "rayon",
- "resvg",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "vw-ora",
- "webp",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "vw-folder"
-version = "0.0.1"
-dependencies = [
- "blake3",
- "dunce",
- "flate2",
- "image",
- "natord",
- "notify",
- "quick-xml",
- "rayon",
- "serde",
- "serde_json",
- "tempfile",
- "vw-ora",
- "zip",
-]
-
-[[package]]
-name = "vw-meta"
-version = "0.0.1"
-dependencies = [
- "kamadak-exif",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "vw-ora"
-version = "0.0.1"
-dependencies = [
- "image",
- "quick-xml",
- "thiserror 2.0.21",
- "zip",
-]
-
-[[package]]
-name = "vw-pdf"
-version = "0.0.1"
-dependencies = [
- "flate2",
- "image",
- "lopdf",
- "thiserror 2.0.21",
 ]
 
 [[package]]

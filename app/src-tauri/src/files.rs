@@ -7,7 +7,7 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
-use vw_folder::{FolderEntry, SortKey};
+use sc_folder::{FolderEntry, SortKey};
 
 use crate::commands::{FolderListing, Shared, blocking};
 use crate::error::CmdError;
@@ -24,7 +24,7 @@ pub struct FileStat {
 
 /// Active watchers, one set per window label.
 #[derive(Default)]
-pub struct WatchState(Mutex<HashMap<String, vw_folder::Watcher>>);
+pub struct WatchState(Mutex<HashMap<String, sc_folder::Watcher>>);
 
 /// Called once from `lib.rs` setup (manage the watcher state here).
 pub fn setup(app: &mut tauri::App) -> tauri::Result<()> {
@@ -67,7 +67,7 @@ pub async fn list_paths(
 ) -> Result<FolderListing, CmdError> {
     let state = state.inner().clone();
     blocking(move || {
-        let entries = vw_folder::entries_for_paths(&paths, sort);
+        let entries = sc_folder::entries_for_paths(&paths, sort);
         if entries.is_empty() {
             return Err(CmdError::invalid("none of the paths is a supported image"));
         }
@@ -126,7 +126,7 @@ pub async fn watch_paths(
     }
     let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     let target = label.clone();
-    let watcher = vw_folder::Watcher::new(&paths, move |change| {
+    let watcher = sc_folder::Watcher::new(&paths, move |change| {
         let _ = app.emit_to(target.as_str(), "fs-change", change);
     })?;
     // Replacing drops (stops) the previous watcher of this window.

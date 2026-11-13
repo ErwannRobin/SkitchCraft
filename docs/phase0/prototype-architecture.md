@@ -10,19 +10,19 @@ This is the contract between modules in the Phase 0 prototype ([D1](../decisions
 
 | Path | Package | Responsibility |
 |---|---|---|
-| `crates/vw-engine` | `vw-engine` (lib) | Decode, EXIF orientation, ICC→sRGB, tile pyramid, image store with memory budget, thumbnails, encode |
-| `crates/vw-annotate` | `vw-annotate` (lib) | Annotation model (serde), CPU rasterizer (tiny-skia) for flatten/export, redaction verification |
-| `crates/vw-edit` | `vw-edit` (lib) | Destructive image operations behind the advanced commands: rotate, flip, crop, extend, upscale, perspective, red-eye, background removal |
-| `crates/vw-folder` | `vw-folder` (lib) | Folder scan, sort, sibling navigation, thumbnail disk cache |
-| `crates/vw-bench` | `vw-bench` (bin) | Synthetic test images plus headless measurements, output as Markdown/JSON |
-| `app/` | `vw-ui` (npm) | React + TS UI, WebGL2 tile renderer, annotation overlay, mock backend |
-| `app/src-tauri` | `vw-app` | Tauri 2 shell: commands, `vw` URI protocol, wiring |
+| `crates/sc-engine` | `sc-engine` (lib) | Decode, EXIF orientation, ICC→sRGB, tile pyramid, image store with memory budget, thumbnails, encode |
+| `crates/sc-annotate` | `sc-annotate` (lib) | Annotation model (serde), CPU rasterizer (tiny-skia) for flatten/export, redaction verification |
+| `crates/sc-edit` | `sc-edit` (lib) | Destructive image operations behind the advanced commands: rotate, flip, crop, extend, upscale, perspective, red-eye, background removal |
+| `crates/sc-folder` | `sc-folder` (lib) | Folder scan, sort, sibling navigation, thumbnail disk cache |
+| `crates/sc-bench` | `sc-bench` (bin) | Synthetic test images plus headless measurements, output as Markdown/JSON |
+| `app/` | `sc-ui` (npm) | React + TS UI, WebGL2 tile renderer, annotation overlay, mock backend |
+| `app/src-tauri` | `sc-app` | Tauri 2 shell: commands, `sc` URI protocol, wiring |
 
 Dependency rules:
 
-- `vw-engine`, `vw-annotate` and `vw-folder` do not depend on each other or on Tauri.
-- `vw-bench` depends on `vw-engine` only.
-- `vw-app` wires everything together.
+- `sc-engine`, `sc-annotate` and `sc-folder` do not depend on each other or on Tauri.
+- `sc-bench` depends on `sc-engine` only.
+- `sc-app` wires everything together.
 
 ## Conventions
 
@@ -32,7 +32,7 @@ Dependency rules:
 - **Tiles:** T = 512. Tile `(level, col, row)` covers x ∈ [col·T, min((col+1)·T, levelWidth)) and the same for y. Edge tiles are smaller.
 - **Paths:** UTF-8 strings over IPC. Canonicalize with `dunce::canonicalize`, which avoids `\\?\` verbatim paths on Windows.
 
-## vw-engine
+## sc-engine
 
 ```rust
 pub const TILE_SIZE: u32 = 512;
@@ -95,7 +95,7 @@ pub fn encode(raster: &Raster, format: ExportFormat) -> Result<Vec<u8>, EngineEr
 
 **v3 addition (image edits).** `ImageStore::insert_derived(&self, image: RgbaImage, display_name: &str) -> Result<ImageSummary, EngineError>` registers an edited image as a new document: lossless temp file in the session temp dir (the LRU's reload source; deleted on `close` and at exit), pyramid built from memory, `derived: true`. `ImageStore::full_image(id)` returns the full-resolution pixels (re-opening an evicted document).
 
-## vw-annotate
+## sc-annotate
 
 The JSON shape is shared by Rust (`#[serde(tag = "kind", rename_all = "camelCase")]`) and TypeScript (`app/src/lib/types.ts`). The visual style is the Skitch-style finish described in [docs/ui/skitch-style.md](../ui/skitch-style.md). **Model v3** adds rotation, a border (halo) colour, bent arrows and emoji stickers; v2 JSON still parses.
 
@@ -169,7 +169,7 @@ Arrows and pens have no `rotation`: rotating them moves their points (`start`, `
   4. Tip (L, 0), once.
   - Order: side +1 steps 1, 2, 3; the tip; then side −1 steps 3, 2, 1 reversed (from near the tip back to the tail); then the tail cap: (−t0·sin(kπ/6), −t0·cos(kπ/6)) for k = 1..5 (a half circle behind the tail from the −1 side to the +1 side).
   - Total: 2·(33 + 8 + 7) + 1 + 5 = 102 points.
-- Rust: `arrow_outline(start, end, via, width) -> Option<Vec<Point>>`. TS: `arrowOutline(start, end, via, width): Point[] | null`. Parity fixture: `crates/vw-annotate/tests/fixtures/arrow_outline.json` (written by the Rust test with `UPDATE_FIXTURES=1`, checked by both test suites, tolerance 1e−6 px).
+- Rust: `arrow_outline(start, end, via, width) -> Option<Vec<Point>>`. TS: `arrowOutline(start, end, via, width): Point[] | null`. Parity fixture: `crates/sc-annotate/tests/fixtures/arrow_outline.json` (written by the Rust test with `UPDATE_FIXTURES=1`, checked by both test suites, tolerance 1e−6 px).
 
 **Rect.** Rounded rectangle with corner radius min(cornerRadius, width/2, height/2). Fill first (if any), then the stroke, centred on the outline.
 
@@ -248,7 +248,7 @@ pub fn arrow_outline(start: Point, end: Point, via: Option<Point>, width: f64) -
 pub fn emoji_ids() -> impl Iterator<Item = &'static str>;
 ```
 
-## vw-edit
+## sc-edit
 
 Destructive image operations for the advanced commands (UI v2 top bar). Pure functions over `image::RgbaImage` (sRGB, straight alpha, orientation applied). Everything runs on-device; nothing is uploaded (see D11).
 
@@ -266,9 +266,9 @@ Destructive image operations for the advanced commands (UI v2 top bar). Pure fun
 - `detect_document(image) -> Option<(Quad, confidence)>`: on a downscaled copy (≤ 1024 px), edges + contours; the largest convex quadrilateral covering ≥ 20% of the image, corners in full-resolution px ordered TL, TR, BR, BL.
 - Long operations (extend, upscale, perspective, removeBackground) take a progress callback and a cancel flag; cancelling returns `Cancelled`.
 - An output above the engine's `max_pixels` is `too_large`.
-- Results are registered with `ImageStore::insert_derived` (vw-engine): the pixels are written losslessly to a session temp file in a private (0700) per-process directory, deleted on close, on app exit, and at the next launch if the app crashed, the pyramid is built from memory, and the LRU may evict and re-open it like any file. `ImageSummary.derived = true`, `path` = the temp file, `fileName` = the source document's file name.
+- Results are registered with `ImageStore::insert_derived` (sc-engine): the pixels are written losslessly to a session temp file in a private (0700) per-process directory, deleted on close, on app exit, and at the next launch if the app crashed, the pyramid is built from memory, and the LRU may evict and re-open it like any file. `ImageSummary.derived = true`, `path` = the temp file, `fileName` = the source document's file name.
 
-## vw-folder
+## sc-folder
 
 ```rust
 pub const SUPPORTED_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff"];
@@ -294,7 +294,7 @@ impl ThumbCache {
 }
 ```
 
-## vw-app: Tauri commands
+## sc-app: Tauri commands
 
 JS passes camelCase argument keys; Rust parameters are snake_case (Tauri's default mapping). Results are serde camelCase. Heavy work runs off the main thread (async commands plus `spawn_blocking`). A failed command rejects with `CmdError`.
 
@@ -308,7 +308,7 @@ JS passes camelCase argument keys; Rust parameters are snake_case (Tauri's defau
 | `copy_flattened` | `{ docId, annotations, crop? }` | `CopyReport`. Same pipeline as export, then puts the RGBA image on the system clipboard |
 | `engine_stats` | `{}` | `EngineStats` |
 | `take_initial_paths` | `{}` | `string[]`. Existing files/folders passed on the command line at launch, returned once (later calls return `[]`) |
-| `edit_image` | `{ docId, op: EditOp }` | `EditResult { summary, notes }`. Runs a [vw-edit](#vw-edit) op on a blocking thread and registers the result with `insert_derived`. One edit at a time (`busy`); cancellable (`cancelled`) |
+| `edit_image` | `{ docId, op: EditOp }` | `EditResult { summary, notes }`. Runs a [sc-edit](#sc-edit) op on a blocking thread and registers the result with `insert_derived`. One edit at a time (`busy`); cancellable (`cancelled`) |
 | `detect_document` | `{ docId }` | `DocumentQuad { quad: Quad \| null, confidence }` |
 | `edit_capabilities` | `{}` | `EditCapabilities { removeBackground: ('vision' \| 'flat')[], maxPixels }` |
 | `cancel_edit` | `{}` | `null`. Cancels the running edit, if any |
@@ -338,9 +338,9 @@ interface CmdError { code: 'not_found' | 'unsupported' | 'too_large' | 'decode_f
                      message: string }
 ```
 
-## vw-app: `vw` URI protocol
+## sc-app: `sc` URI protocol
 
-- **Base URL:** `convertFileSrc('', 'vw')` without the trailing slash. That is `vw://localhost` on macOS and `http://vw.localhost` on Windows.
+- **Base URL:** `convertFileSrc('', 'sc')` without the trailing slash. That is `sc://localhost` on macOS and `http://sc.localhost` on Windows.
 - **`GET /tile/{docId}/{level}/{col}/{row}`:** returns 200 with `application/octet-stream`. The body is a raw RGBA8 tile (straight alpha). Size: w = min(T, levelWidth − col·T), h likewise.
 - **`GET /thumb/{listingId}/{index}`:** returns 200 with `image/jpeg` or `image/png`. The longest side is at most 256 px. Thumbnails come from the disk cache.
 - **Every response** carries `Access-Control-Allow-Origin: *` and `Cache-Control: no-store`. Errors are 400/404/500 with a text/plain message.
@@ -350,7 +350,7 @@ interface CmdError { code: 'not_found' | 'unsupported' | 'too_large' | 'decode_f
 ## UI (app/)
 
 - **Backend interface:** IPC calls, `fetchTile(docId, level, col, row, signal) → ArrayBuffer` and `thumbUrl(listingId, index)`.
-  - `TauriBackend` implements it with `invoke` and the `vw` protocol.
+  - `TauriBackend` implements it with `invoke` and the `sc` protocol.
   - `MockBackend` is used automatically outside Tauri, with a visible "MOCK" badge. It synthesizes a large procedural image, a fake folder and thumbnails, so the UI can be developed and screenshot-tested in a plain browser.
 - **Renderer:**
   - WebGL2 draws textured quads. Painter's order goes from the coarsest level to the target level, and only intersecting tiles are drawn, so something is always visible while finer tiles load.
@@ -365,9 +365,9 @@ interface CmdError { code: 'not_found' | 'unsupported' | 'too_large' | 'decode_f
 
 ## Self-test mode
 
-Automated end-to-end proof that the real app opens an image, serves tiles over `vw://` (CSP, CORS, `http://vw.localhost` on Windows) and draws them with WebGL2.
+Automated end-to-end proof that the real app opens an image, serves tiles over `sc://` (CSP, CORS, `http://sc.localhost` on Windows) and draws them with WebGL2.
 
-- **Enable:** set env `VW_SELFTEST=<output.json>` and pass an image path, for example `VW_SELFTEST=out.json skitchcraft photo.jpg`. A watchdog writes `{"ok":false,"error":"timeout"}` and exits with code 2 after 90 s.
+- **Enable:** set env `SC_SELFTEST=<output.json>` and pass an image path, for example `SC_SELFTEST=out.json skitchcraft photo.jpg`. A watchdog writes `{"ok":false,"error":"timeout"}` and exits with code 2 after 90 s.
 - **Commands:** `selftest_enabled() -> bool`, `selftest_report({report})`. The report command writes the pretty JSON, then exits with 0 if `report.ok` is true, else 1.
 - **Flow:** once the initial open yields an `ImageSummary`, `app/src/selftest.ts` runs a transport probe (`fetchTile`, concurrency 6, every coarsest-level tile plus up to 16 level-0 tiles around the centre, body length must equal w·h·4), then a render probe when WebGL2 exists (wait up to 20 s for the loader to go idle, force a draw, `readPixels` a 4×4 grid in the same task). Then an edit probe: `edit_image` with a quarter turn, check the derived document's size and fetch one of its tiles, then close it.
 - **Report:** `ok`, `platform`, `webgl2`, `renderer`, `image`, `openMs`, `engineTimings`, `transport`, `render` (null without WebGL2), `edit` (`ms`, `width`, `height`, `derived`, `tileBytes`), `engineStats`, `errors`.
@@ -379,7 +379,7 @@ Automated end-to-end proof that the real app opens an image, serves tiles over `
 
 | Setting | Default |
 |---|---|
-| Image store budget | 1.5 GiB (`VW_MEMORY_BUDGET_MB` overrides) |
+| Image store budget | 1.5 GiB (`SC_MEMORY_BUDGET_MB` overrides) |
 | Max pixels per image | 268,435,456 (16384²) |
 | GPU tile cache | 384 MiB |
 | Thumbnail size / disk cache / concurrency | 256 px / 512 MiB / 4 |
@@ -388,4 +388,4 @@ Automated end-to-end proof that the real app opens an image, serves tiles over `
 ## Instrumentation
 
 - `ImageSummary.timings` and `engine_stats` feed a HUD that shows frame time, fps while interacting, level, tiles loaded/pending, GPU cache size, open time and resident memory.
-- `vw-bench` produces the headless numbers for both OSes; see [validation-plan.md](validation-plan.md).
+- `sc-bench` produces the headless numbers for both OSes; see [validation-plan.md](validation-plan.md).

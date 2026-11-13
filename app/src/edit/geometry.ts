@@ -80,7 +80,7 @@ export const clampPoint = (p: Point, { width, height }: Dims): Point => ({
   x: Math.min(width, Math.max(0, p.x)), y: Math.min(height, Math.max(0, p.y)),
 });
 
-/** Output size of a perspective correction (contract: vw-edit). */
+/** Output size of a perspective correction (contract: sc-edit). */
 export function perspectiveSize(q: Quad): Dims {
   const d = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
   return { width: Math.round(Math.max(d(q[0], q[1]), d(q[3], q[2]))), height: Math.round(Math.max(d(q[3], q[0]), d(q[2], q[1]))) };

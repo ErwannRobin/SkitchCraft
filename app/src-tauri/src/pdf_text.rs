@@ -1,7 +1,7 @@
-//! Edited lines of a PDF page's own text, as the app sends them with a page to save (see `vw_pdf::LineEdit`).
+//! Edited lines of a PDF page's own text, as the app sends them with a page to save (see `sc_pdf::LineEdit`).
 
 use serde::{Deserialize, Serialize};
-use vw_annotate::{Annotation, Color, Point, Rect};
+use sc_annotate::{Annotation, Color, Point, Rect};
 
 /// One edited line (picture pixels of the page's rendered picture).
 #[derive(Debug, Clone, Deserialize)]
@@ -24,8 +24,8 @@ pub struct PdfLineEdit {
 
 impl PdfLineEdit {
     /// The line as the PDF writer takes it.
-    pub fn line_edit(&self) -> vw_pdf::LineEdit {
-        vw_pdf::LineEdit {
+    pub fn line_edit(&self) -> sc_pdf::LineEdit {
+        sc_pdf::LineEdit {
             text: self.text.clone(),
             original: self.original.clone(),
             bbox: [self.bbox.x, self.bbox.y, self.bbox.width, self.bbox.height],
@@ -100,7 +100,7 @@ pub struct PdfSaveNotes {
 }
 
 impl PdfSaveNotes {
-    pub fn from_report(r: &vw_pdf::EditReport) -> Self {
+    pub fn from_report(r: &sc_pdf::EditReport) -> Self {
         Self {
             standard_font: r.standard_font,
             covered: r.covered,

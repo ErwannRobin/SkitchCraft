@@ -21,7 +21,7 @@ The first deliverable is therefore a **two-platform technical prototype**: open 
 ## D2 — Rendering: Rust tile pyramid, WebGL2 compositing in the WebView
 
 - Rust decodes and owns a multi-resolution pyramid of 512 px RGBA8 tiles. The UI draws tiles with **WebGL2**, which is GPU-backed in both WKWebView (macOS) and WebView2 (Windows).
-- Tiles cross the process boundary through an **asynchronous custom URI protocol** (`vw://`) as raw RGBA, never through JSON IPC.
+- Tiles cross the process boundary through an **asynchronous custom URI protocol** (`sc://`) as raw RGBA, never through JSON IPC.
 - The renderer only consumes a tile source (level sizes + `fetchTile`). The document model and engine know nothing about WebGL, so a native backend can replace it.
 - **Why:** compositing a native wgpu surface with a WebView is platform-specific (z-order, transparency, resize sync, DPI) and would dominate Phase 0. WebGL2 is the lowest-risk GPU path on both platforms.
 - **Revisit:** if p95 frame time exceeds 16.7 ms while panning or zooming a 100 MP image, or tile delivery stalls visibly on either reference machine. Then spike a native wgpu surface behind the same tile-source interface.
@@ -29,7 +29,7 @@ The first deliverable is therefore a **two-platform technical prototype**: open 
 
 ## D3 — Codecs: pure-Rust decoders + Little CMS; libvips deferred
 
-- One decode entry point in `vw-engine`, backed by the `image` crate (zune-jpeg, png, image-webp, gif, bmp, tiff). ICC to sRGB conversion uses Little CMS (`lcms2`, MIT).
+- One decode entry point in `sc-engine`, backed by the `image` crate (zune-jpeg, png, image-webp, gif, bmp, tiff). ICC to sRGB conversion uses Little CMS (`lcms2`, MIT).
 - **libvips is deferred** because of native DLL distribution on Windows, LGPL relinking obligations and build complexity. It stays a candidate behind the same decode boundary if benchmarks show gaps, especially JPEG DCT-scaled decoding for thumbnails.
 - HEIC/AVIF are not in Phase 0. PRD §5 requires a codec and licensing audit first.
 
@@ -70,7 +70,7 @@ No proprietary project format. The exact boundary is in [openraster-compatibilit
 
 ## D8 — Cross-platform validation from the first commit
 
-- CI runs a macOS and Windows matrix: tests, `vw-bench` and the app build. Benchmark tables go to the job summary.
+- CI runs a macOS and Windows matrix: tests, `sc-bench` and the app build. Benchmark tables go to the job summary.
 - A Windows executable is uploaded as an artifact for manual smoke tests.
 - CI runners are virtualized, so their numbers are indicative only. Reference-machine numbers are recorded in [phase0/validation-plan.md](phase0/validation-plan.md).
 
@@ -83,8 +83,8 @@ No proprietary project format. The exact boundary is in [openraster-compatibilit
 
 ## D10 — Workspace layout and naming
 
-- Crates are split per module (`vw-engine`, `vw-annotate`, `vw-folder`, `vw-bench`) and are independent of Tauri. `vw-app` (Tauri) wires them together.
-- `vw` ("visual workspace") is an internal codename until the product name is chosen. Bundle identifier `dev.visualworkspace.prototype` is a placeholder.
+- Crates are split per module (`sc-engine`, `sc-annotate`, `sc-folder`, `sc-bench`) and are independent of Tauri. `sc-app` (Tauri) wires them together.
+- `sc` stands for SkitchCraft (formerly the internal codename `vw`, "visual workspace"): crate prefix `sc-`, URI scheme `sc://`, env vars `SC_*`. Bundle identifier is `dev.skitchcraft.app`.
 
 ## D11 — Advanced image commands run on-device; ML models are a later decision
 

@@ -22,18 +22,18 @@ A fast, local-first desktop workspace for macOS, Windows and Linux: **view** ima
 | [docs/PRD.md](docs/PRD.md) | Product requirements and target architecture |
 | [docs/decisions.md](docs/decisions.md) | Engineering decisions (D1–D10) and when to revisit them |
 | [docs/openraster-compatibility.md](docs/openraster-compatibility.md) | What survives an ORA round-trip |
-| [docs/phase0/prototype-architecture.md](docs/phase0/prototype-architecture.md) | Phase 0 module contracts (Rust APIs, IPC, `vw://` protocol) |
+| [docs/phase0/prototype-architecture.md](docs/phase0/prototype-architecture.md) | Phase 0 module contracts (Rust APIs, IPC, `sc://` protocol) |
 | [docs/phase0/validation-plan.md](docs/phase0/validation-plan.md) | Phase 0 questions, exit criteria, benchmark procedure |
 
 ## Repository layout
 
 ```text
-crates/vw-engine     decode, orientation, ICC→sRGB, tile pyramid, image store, thumbnails
-crates/vw-annotate   annotation model + CPU rasterizer for flattened export
-crates/vw-folder     folder scanning, sorting, thumbnail disk cache
-crates/vw-bench      headless benchmark (synthetic and real images)
+crates/sc-engine     decode, orientation, ICC→sRGB, tile pyramid, image store, thumbnails
+crates/sc-annotate   annotation model + CPU rasterizer for flattened export
+crates/sc-folder     folder scanning, sorting, thumbnail disk cache
+crates/sc-bench      headless benchmark (synthetic and real images)
 app/                 React + TypeScript UI (WebGL2 tile renderer, annotation overlay)
-app/src-tauri        Tauri 2 shell (commands + vw:// tile protocol)
+app/src-tauri        Tauri 2 shell (commands + sc:// tile protocol)
 ```
 
 ## Development

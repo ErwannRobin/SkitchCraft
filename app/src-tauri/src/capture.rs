@@ -1,13 +1,13 @@
 //! Screen capture and clipboard paste commands. Owner: capture agent.
-//! Contract: `docs/p0-completion.md`, sections "vw-capture" and "Commands: capture".
+//! Contract: `docs/p0-completion.md`, sections "sc-capture" and "Commands: capture".
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use tauri::{Manager, WebviewWindow};
-use vw_capture::{Capabilities, CaptureError, CaptureMode, Permission};
-use vw_engine::{ImageSummary, Raster};
+use sc_capture::{Capabilities, CaptureError, CaptureMode, Permission};
+use sc_engine::{ImageSummary, Raster};
 
 use crate::commands::{Shared, blocking};
 use crate::error::CmdError;
@@ -49,32 +49,32 @@ pub(crate) fn capture_error(e: CaptureError) -> CmdError {
 
 #[tauri::command]
 pub fn capture_capabilities() -> Capabilities {
-    vw_capture::capabilities()
+    sc_capture::capabilities()
 }
 
 #[tauri::command]
 pub fn capture_permission() -> Permission {
-    vw_capture::permission()
+    sc_capture::permission()
 }
 
 #[tauri::command]
 pub fn request_capture_permission() -> Permission {
-    vw_capture::request_permission()
+    sc_capture::request_permission()
 }
 
 #[tauri::command]
 pub fn open_capture_settings() -> Result<(), CmdError> {
-    vw_capture::open_permission_settings().map_err(capture_error)
+    sc_capture::open_permission_settings().map_err(capture_error)
 }
 
 /// Registers RGBA pixels as a derived document.
 fn register(
     state: &crate::state::AppState,
-    img: vw_capture::RgbaImage,
+    img: sc_capture::RgbaImage,
     prefix: &str,
 ) -> Result<ImageSummary, CmdError> {
     let (width, height) = img.dimensions();
-    let name = format!("{prefix} {}", vw_capture::local_timestamp());
+    let name = format!("{prefix} {}", sc_capture::local_timestamp());
     Ok(state.store.insert_derived(
         Raster {
             width,
@@ -108,7 +108,7 @@ pub async fn capture_screen(
         if hide_window {
             std::thread::sleep(HIDE_DELAY);
         }
-        match vw_capture::capture(mode, &cancel).map_err(capture_error)? {
+        match sc_capture::capture(mode, &cancel).map_err(capture_error)? {
             Some(img) => register(&state, img, "Screenshot").map(Some),
             None => Ok(None),
         }
@@ -132,7 +132,7 @@ pub fn cancel_capture(capture: tauri::State<'_, CaptureState>) {
 pub async fn paste_image(state: Shared<'_>) -> Result<Option<ImageSummary>, CmdError> {
     let state = state.inner().clone();
     blocking(
-        move || match vw_capture::clipboard_image().map_err(capture_error)? {
+        move || match sc_capture::clipboard_image().map_err(capture_error)? {
             Some(img) => register(&state, img, "Pasted image").map(Some),
             None => Ok(None),
         },

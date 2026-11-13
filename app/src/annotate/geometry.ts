@@ -29,7 +29,7 @@ const TAU = 2 * Math.PI;
  * The arrow's centreline: straight without `via`, else the circular arc from start through `via` to end.
  * An arc keeps the same curvature all along, so even an extreme bend stays smooth (a quadratic
  * curve would fold into a sharp corner). Nearly collinear points fall back to the quadratic.
- * Mirrors `Curve::new` in vw-annotate.
+ * Mirrors `Curve::new` in sc-annotate.
  */
 export function arrowCentre(start: Point, end: Point, via: Point | null | undefined): ArrowCentre {
   const quad = (): ArrowCentre => {
@@ -73,7 +73,7 @@ export function arrowCurve(start: Point, end: Point, via: Point | null | undefin
 
 /**
  * Curved, tapered arrow outline (geometry rules v3): one closed polygon of 102 points, or null when
- * the centreline is shorter than 1 px or an input is not finite. Mirrors `arrow_outline` in vw-annotate.
+ * the centreline is shorter than 1 px or an input is not finite. Mirrors `arrow_outline` in sc-annotate.
  */
 export function arrowOutline(start: Point, end: Point, via: Point | null | undefined, width: number): Point[] | null {
   const w = width;

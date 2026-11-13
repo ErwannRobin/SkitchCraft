@@ -417,7 +417,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     }
     const hit = hitTopmost(hR.current.list, p0, 6 / ctx.scale, measureText);
     // a stamp's text is edited in the options bar
-    if (hit?.kind === 'stamp') { setSel([hit.id]); window.dispatchEvent(new CustomEvent('vw-edit-stamp-label')); return true; }
+    if (hit?.kind === 'stamp') { setSel([hit.id]); window.dispatchEvent(new CustomEvent('sc-edit-stamp-label')); return true; }
     if (hit?.kind !== 'text') return false;
     setSel([hit.id]); editExisting(hit);
     return true;

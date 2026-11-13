@@ -154,7 +154,7 @@ function WindowEdges() {
 
 /** The image open when the app quits, reopened at the next start (localStorage: available before the first paint). */
 interface LastImage { path: string; annotations: Annotation[]; crop: Rect | null }
-const LAST_IMAGE_KEY = 'vw.lastImage';
+const LAST_IMAGE_KEY = 'sc.lastImage';
 function loadLastImage(): LastImage | null {
   try {
     const v = JSON.parse(localStorage.getItem(LAST_IMAGE_KEY) ?? 'null') as LastImage | null;

@@ -8,18 +8,18 @@ use crate::error::CmdError;
 /// Reads EXIF and related metadata. A missing file is `not_found`; an unreadable or
 /// unsupported file yields the empty metadata instead of an error.
 #[tauri::command]
-pub async fn image_metadata(path: String) -> Result<vw_meta::Metadata, CmdError> {
+pub async fn image_metadata(path: String) -> Result<sc_meta::Metadata, CmdError> {
     blocking(move || metadata_of(Path::new(&path))).await
 }
 
-fn metadata_of(path: &Path) -> Result<vw_meta::Metadata, CmdError> {
+fn metadata_of(path: &Path) -> Result<sc_meta::Metadata, CmdError> {
     if !path.exists() {
         return Err(CmdError::new(
             "not_found",
             format!("{} does not exist", path.display()),
         ));
     }
-    Ok(vw_meta::read_file(path).unwrap_or_default())
+    Ok(sc_meta::read_file(path).unwrap_or_default())
 }
 
 #[cfg(test)]
@@ -38,8 +38,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("a.png");
         std::fs::write(&p, b"not an image").unwrap();
-        assert_eq!(metadata_of(&p).unwrap(), vw_meta::Metadata::default());
+        assert_eq!(metadata_of(&p).unwrap(), sc_meta::Metadata::default());
         let folder = metadata_of(dir.path()).unwrap();
-        assert_eq!(folder, vw_meta::Metadata::default());
+        assert_eq!(folder, sc_meta::Metadata::default());
     }
 }

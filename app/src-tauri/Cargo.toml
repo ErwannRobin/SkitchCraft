@@ -1,5 +1,5 @@
 [package]
-name = "vw-app"
+name = "sc-app"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -7,13 +7,13 @@ publish.workspace = true
 description = "SkitchCraft desktop app (Tauri shell)"
 default-run = "skitchcraft"
 
-# The executable is named after the product; the crate keeps its vw-app codename.
+# The executable is named after the product; the crate keeps its sc-app codename.
 [[bin]]
 name = "skitchcraft"
 path = "src/main.rs"
 
 [lib]
-name = "vw_app_lib"
+name = "sc_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -28,18 +28,18 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 dunce = "1"
 arboard = "3"
-vw-engine = { path = "../../crates/vw-engine" }
-vw-annotate = { path = "../../crates/vw-annotate" }
-vw-folder = { path = "../../crates/vw-folder" }
-vw-edit = { path = "../../crates/vw-edit" }
-vw-meta = { path = "../../crates/vw-meta" }
-vw-ora = { path = "../../crates/vw-ora" }
-vw-pdf = { path = "../../crates/vw-pdf" }
+sc-engine = { path = "../../crates/sc-engine" }
+sc-annotate = { path = "../../crates/sc-annotate" }
+sc-folder = { path = "../../crates/sc-folder" }
+sc-edit = { path = "../../crates/sc-edit" }
+sc-meta = { path = "../../crates/sc-meta" }
+sc-ora = { path = "../../crates/sc-ora" }
+sc-pdf = { path = "../../crates/sc-pdf" }
 # capture.rs / shortcuts.rs (capture agent)
 tauri-plugin-global-shortcut = "2.4.1"
-vw-capture = { path = "../../crates/vw-capture" }
+sc-capture = { path = "../../crates/sc-capture" }
 # session.rs (session agent)
-vw-db = { path = "../../crates/vw-db" }
+sc-db = { path = "../../crates/sc-db" }
 # windows.rs / files.rs / menu.rs (platform agent)
 tauri-plugin-single-instance = "2.5.5"
 

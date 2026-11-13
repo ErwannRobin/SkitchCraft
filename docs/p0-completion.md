@@ -6,23 +6,23 @@ This document is the shared contract for finishing every remaining PRD **P0** it
 
 | PRD item | Priority | Delivered by |
 |---|---|---|
-| Screenshot capture: full screen, window, region (§4.3, §15 "must ship") | P0 | `vw-capture`, `capture.rs`, capture UI |
+| Screenshot capture: full screen, window, region (§4.3, §15 "must ship") | P0 | `sc-capture`, `capture.rs`, capture UI |
 | Configurable global capture shortcuts, conflict reporting (§4.3, §6.5) | P0 | `shortcuts.rs`, Settings sheet |
 | Clipboard paste as a new image (§4.3) | P0 | `paste_image`, platform UI |
 | macOS Screen Recording permission explained (§4.3, §6.5) | P0 | permission sheet |
 | File associations, open from the OS (§3.1 View "Open image") | P0 | `tauri.conf.json`, `windows.rs` |
 | Multiple images and windows (§4.2) | P0 | `new_window`, `list_paths`, multi-select open |
 | Detect external changes; warn before overwriting a file changed by another app (§4.2) | P0 | `watch_paths`, `file_stat`, session UI |
-| Reliable save and recovery: unsaved prompts, autosave recovery snapshots (§6.2, §9.5, §9.6, §15) | P0 | `vw-db`, `session.rs`, session UI |
-| SQLite application metadata: recents, preferences, recovery sessions (§10) | arch | `vw-db` |
+| Reliable save and recovery: unsaved prompts, autosave recovery snapshots (§6.2, §9.5, §9.6, §15) | P0 | `sc-db`, `session.rs`, session UI |
+| SQLite application metadata: recents, preferences, recovery sessions (§10) | arch | `sc-db` |
 | Filled rectangle and ellipse (§3.1 Annotate) | P0 | annotate UI |
 | Crop with common aspect ratios (§3.1 Edit) | P0 | annotate UI (crop tool) |
 | Arbitrary straighten (§3.1 Edit "Rotate") | P0 | `rotateAngle` op + edit UI |
 | Resize: pixel dimensions and proportional scaling (§3.1 Edit) | P0 | `resize` op + edit UI |
 | Brightness, contrast, saturation (§3.1 Edit) | P0 | `adjust` op + edit UI + GPU preview |
 | Exposure, color temperature (§3.1 Edit) | P1 | same `adjust` op |
-| WebP export; JPEG/WebP quality settings (§5.1 policy) | P0 | `vw-engine` encode, export sheet |
-| TIFF and BMP export; SVG open (§5.1) | P1 | `vw-engine` |
+| WebP export; JPEG/WebP quality settings (§5.1 policy) | P0 | `sc-engine` encode, export sheet |
+| TIFF and BMP export; SVG open (§5.1) | P1 | `sc-engine` |
 | Native macOS menus with standard shortcuts (§6.5) | platform | `menu.rs`, menu routing |
 
 Out of this wave (wave 2, PRD P1): raster layers, brush/eraser/fill/selection, OpenRaster I/O, metadata inspector, grid view, comparison.
@@ -32,16 +32,16 @@ Out of this wave (wave 2, PRD P1): raster layers, brush/eraser/fill/selection, O
 - **Never commit.** The integrator reviews and commits.
 - Rust builds use your own target dir under the ignored root `target/`: `CARGO_TARGET_DIR=target/agent-<name>`. Never create `target` folders anywhere else.
 - Edit only the files you own (table below). If you need a change elsewhere, say so in your report instead.
-- Other agents work at the same time. `cargo check -p vw-app` or `tsc` may show errors in files you do not own: ignore those, but leave none in yours.
+- Other agents work at the same time. `cargo check -p sc-app` or `tsc` may show errors in files you do not own: ignore those, but leave none in yours.
 - Done means: your crate or files build; `cargo fmt`; `cargo clippy --all-targets -- -D warnings` is clean for your crates; your tests pass; `npx tsc --noEmit` shows no errors in your files.
 - Keep comments short and factual. Do not invent product names or use Skitch/Evernote names, logos or icon artwork.
 
 | Owner | Files |
 |---|---|
-| **capture (Rust)** | `crates/vw-capture/**`, `app/src-tauri/src/capture.rs`, `app/src-tauri/src/shortcuts.rs` |
-| **session (Rust)** | `crates/vw-db/**`, `app/src-tauri/src/session.rs` |
-| **platform (Rust)** | `app/src-tauri/src/{files,windows,menu,lib}.rs`, `app/src-tauri/tauri.conf.json`, `app/src-tauri/capabilities/**`, `crates/vw-folder/**` |
-| **edit (Rust)** | `crates/vw-edit/**`, `crates/vw-engine/**`, `app/src-tauri/src/commands.rs` |
+| **capture (Rust)** | `crates/sc-capture/**`, `app/src-tauri/src/capture.rs`, `app/src-tauri/src/shortcuts.rs` |
+| **session (Rust)** | `crates/sc-db/**`, `app/src-tauri/src/session.rs` |
+| **platform (Rust)** | `app/src-tauri/src/{files,windows,menu,lib}.rs`, `app/src-tauri/tauri.conf.json`, `app/src-tauri/capabilities/**`, `crates/sc-folder/**` |
+| **edit (Rust)** | `crates/sc-edit/**`, `crates/sc-engine/**`, `app/src-tauri/src/commands.rs` |
 | **annotate (UI)** | `app/src/annotate/**` except `transform.ts`; `app/src/ui/ToolPalette.tsx` |
 | **edit (UI)** | `app/src/edit/**`, `app/src/annotate/transform.ts`, `app/src/viewer/**` |
 | **session (UI)** | `app/src/App.tsx`, `app/src/session/**` (new), `app/src/ui/StatusBar.tsx`, `app/src/lib/shortcuts.ts`, `app/src/styles.css` |
@@ -53,9 +53,9 @@ Out of this wave (wave 2, PRD P1): raster layers, brush/eraser/fill/selection, O
 
 ## Rust
 
-### vw-capture (new crate)
+### sc-capture (new crate)
 
-API in `crates/vw-capture/src/lib.rs` (signatures are fixed): `capabilities()`, `permission()`, `request_permission()`, `open_permission_settings()`, `capture(mode, &cancel) -> Result<Option<RgbaImage>>` (`Ok(None)` = the user dismissed the picker), `clipboard_image() -> Result<Option<RgbaImage>>`.
+API in `crates/sc-capture/src/lib.rs` (signatures are fixed): `capabilities()`, `permission()`, `request_permission()`, `open_permission_settings()`, `capture(mode, &cancel) -> Result<Option<RgbaImage>>` (`Ok(None)` = the user dismissed the picker), `clipboard_image() -> Result<Option<RgbaImage>>`.
 
 **macOS**
 - Capture with `/usr/sbin/screencapture -x` into a private temp file (0600, deleted after reading):
@@ -78,7 +78,7 @@ API in `crates/vw-capture/src/lib.rs` (signatures are fixed): `capabilities()`, 
 
 Use `windows-sys` for Win32 (features as needed). Unit-test what is portable (argument building, BGRA conversion, cancel handling); OS calls stay behind `#[cfg]`.
 
-### vw-db (new crate)
+### sc-db (new crate)
 
 SQLite through `rusqlite` (`bundled`). The database file is `<app data dir>/workspace.db`; migrations use `PRAGMA user_version`. Schema v1 follows PRD §10:
 
@@ -99,9 +99,9 @@ Times are Unix milliseconds. `favorites` and `thumbnails` are created but unused
 - `manifest.json`, written atomically (temp file + rename): `{ "version": 1, "sessionId", "pid", "window", "createdMs", "updatedMs", "items": [RecoveryItem + "imageFile": "img-<docId>.png" | null] }`.
 - `img-<docId>.png`: lossless PNG of the document's full image, written once per docId. Later saves reuse it; files no longer referenced are deleted.
 
-A session is **orphaned** when its `pid` is not a running process (reuse the liveness check of `vw-engine`'s temp-dir purge, made public, or an equivalent). Sessions of live processes, including this one, are never listed. Sessions older than 30 days are deleted at startup. The crate API is the session agent's design; it takes RGBA pixels from the caller and never depends on `vw-engine`.
+A session is **orphaned** when its `pid` is not a running process (reuse the liveness check of `sc-engine`'s temp-dir purge, made public, or an equivalent). Sessions of live processes, including this one, are never listed. Sessions older than 30 days are deleted at startup. The crate API is the session agent's design; it takes RGBA pixels from the caller and never depends on `sc-engine`.
 
-### vw-edit: new operations
+### sc-edit: new operations
 
 JSON (`EditOp` in `types.ts`): `{op:"rotateAngle", degrees, fill:"crop"|"expand"}`, `{op:"resize", width, height}`, `{op:"adjust", exposure, temperature, brightness, contrast, saturation}`.
 
@@ -114,19 +114,19 @@ JSON (`EditOp` in `types.ts`): `{op:"rotateAngle", degrees, fill:"crop"|"expand"
 
 Tests: dims for both fills at ±1°, ±10°, ±45° match the TS formula; resize to 1×1 and to max; adjust identity; each control monotonic; JSON round trip of all three ops.
 
-### vw-engine: export formats and SVG
+### sc-engine: export formats and SVG
 
 - `ExportFormat` gains `Webp { quality: Option<u8> }` (`None` = lossless), `Tiff` and `Bmp`. `export_format_for_path` maps `webp`, `tif`/`tiff` and `bmp`.
   - Lossless WebP uses the `image` crate. Lossy WebP uses `libwebp` through the `webp` crate. It is acceptable to ship lossless-only WebP if lossy does not build on both CI targets; report it if so.
   - JPEG and BMP flatten alpha onto white; TIFF and WebP keep alpha.
-- **SVG open (P1):** `.svg` and `.svgz` decode through `usvg` + `resvg` (same versions as `vw-annotate`), with system fonts loaded once. Render at the intrinsic size × s, where s = max(1, 2048 / max side), capped so the longer side ≤ 8192. `format = "svg"`, `has_alpha = true`.
+- **SVG open (P1):** `.svg` and `.svgz` decode through `usvg` + `resvg` (same versions as `sc-annotate`), with system fonts loaded once. Render at the intrinsic size × s, where s = max(1, 2048 / max side), capped so the longer side ≤ 8192. `format = "svg"`, `has_alpha = true`.
 
-### vw-folder
+### sc-folder
 
 - `is_supported` accepts `svg` and `svgz`.
 - A file-system watcher wrapper over `notify` (non-recursive, debounced 300 ms per path) used by `files.rs`.
 
-### vw-app commands (new)
+### sc-app commands (new)
 
 Arguments are camelCase in JS. Errors are `CmdError { code, message }`; `permission_denied` is a new code. Window-targeted events go to the **calling** window (`emit_to(window.label())`); the UI listens with `getCurrentWebviewWindow().listen`. Global events use `emit`.
 
@@ -218,11 +218,11 @@ Key equivalents reach the web page first. WebKit only gives a key to the menu wh
 
 ### Backend and test hooks
 
-`app/src/lib/backend.ts` declares every new method; the Tauri side is wired and the browser mock is complete. In the mock, `window.__vwMock.emit(event, payload)` drives host events for tests and the demo:
+`app/src/lib/backend.ts` declares every new method; the Tauri side is wired and the browser mock is complete. In the mock, `window.__scMock.emit(event, payload)` drives host events for tests and the demo:
 - `menu-command` (id), `open-paths` (string[]), `capture-shortcut` (mode), `fs-change` (FsChange), `quit-requested` (n), `close-requested` (null);
 - mock-only outcomes: `mock-closed`, `mock-quit`.
 
-Mock state lives in `localStorage` under `vw.mock.*`:
+Mock state lives in `localStorage` under `sc.mock.*`:
 - `permission`: `"denied"` simulates a missing permission;
 - `clipboardEmpty`: `true` makes paste find nothing;
 - `mtimes`: per-path mtimes.
@@ -329,7 +329,7 @@ Preferences live in the DB through `prefGet` / `prefSet` (keys above). UI-only c
   - 1 path → App `openPath`.
   - Several files → `listPaths(paths)` → filmstrip on that listing, open the first.
 - **Open… (⌘O)** uses `pickFiles()`; more than one file behaves like several `open-paths`.
-- **Window title** = current file name (`setWindowTitle`); "Visual Workspace" with no document.
+- **Window title** = current file name (`setWindowTitle`); "SkitchCraft" with no document.
 
 ### Annotate (annotate UI)
 
@@ -393,5 +393,5 @@ Output is round(c · 255); alpha is unchanged. All five zero gives the exact inp
 
 ## Testing expectations
 
-- **Rust:** unit tests per crate. vw-db tests use temp dirs and `open_in_memory`. vw-capture tests stay portable. `vw-app` keeps compiling on Windows: put platform code behind `#[cfg]`, and cross-check with `cargo clippy --target x86_64-pc-windows-msvc` on your crate when it has Windows code.
-- **UI:** Vitest for pure logic (dirty tracking, ratio math, mapping, command ids, shortcut recorder parsing, dims). Every new user flow must work in the browser mock (`make dev-ui`, `?demo=1`) so the integrator's end-to-end run can drive it through `window.__vwMock`.
+- **Rust:** unit tests per crate. sc-db tests use temp dirs and `open_in_memory`. sc-capture tests stay portable. `sc-app` keeps compiling on Windows: put platform code behind `#[cfg]`, and cross-check with `cargo clippy --target x86_64-pc-windows-msvc` on your crate when it has Windows code.
+- **UI:** Vitest for pure logic (dirty tracking, ratio math, mapping, command ids, shortcut recorder parsing, dims). Every new user flow must work in the browser mock (`make dev-ui`, `?demo=1`) so the integrator's end-to-end run can drive it through `window.__scMock`.

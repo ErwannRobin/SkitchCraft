@@ -1,4 +1,4 @@
-//! End-to-end self-test mode: enabled by `VW_SELFTEST=<output.json>`.
+//! End-to-end self-test mode: enabled by `SC_SELFTEST=<output.json>`.
 //!
 //! The UI runs its probes after the initial open and calls `selftest_report`, which writes
 //! the JSON and exits the app. A watchdog guarantees the process ends even if the UI hangs.
@@ -13,9 +13,9 @@ const WATCHDOG_SECS: u64 = 90;
 
 static REPORTED: AtomicBool = AtomicBool::new(false);
 
-/// Output path from `VW_SELFTEST`, or `None` when unset or empty.
+/// Output path from `SC_SELFTEST`, or `None` when unset or empty.
 pub fn output_path() -> Option<PathBuf> {
-    let v = std::env::var_os("VW_SELFTEST")?;
+    let v = std::env::var_os("SC_SELFTEST")?;
     if v.is_empty() { None } else { Some(v.into()) }
 }
 
