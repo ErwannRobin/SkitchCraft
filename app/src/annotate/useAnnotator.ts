@@ -20,7 +20,7 @@ import { restyleAnnotation, styleOfAnnotation, toolStyleFromAnnotation } from '.
 import {
   applyHandleDrag, hitSelectionHandle, marqueeIds, selectionCentre, selectionFrame, selectionHandles, type HandleDrag, type HandleKind,
 } from './selection';
-import { DEFAULT_STYLE, SIZE_FACTORS, STAMPS, type AnnotatorApi, type ArrangeWhere, type CropRatio, type PlaceItem, type PointMap, type ToolId, type ToolStyle } from './toolState';
+import { DEFAULT_STYLE, SIZE_FACTORS, STAMPS, emojiBoxSize, type AnnotatorApi, type ArrangeWhere, type CropRatio, type PlaceItem, type PointMap, type SizeId, type ToolId, type ToolStyle } from './toolState';
 import { isAffineOn, mapAnnotation, mapRectBounds, rotateAnnotation, scaleAnnotation, withRotation } from './transform';
 
 export type Tool = ToolId;
@@ -123,12 +123,15 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const guardR = useRef<FutureGuard | null>(null);
   /** Set while moving through the history (undo, redo, jumps): those never drop steps. */
   const steppingR = useRef(false);
+  /** Set when the current step was reached from the action history (a jump): only then does a change ask first.
+   *  Undo / redo (⌘Z, ⇧⌘Z) clear it, so editing after an undo silently drops the undone steps, as everywhere else. */
+  const jumpedR = useRef(false);
   const commit = useCallback((fn: (s: History) => History) => {
     const cur = hR.current;
     const n = fn(cur);
     if (n === cur) return;
     const redo = n.past.length === cur.past.length + 1 && cur.future.length > 0 && n.list === cur.future[0];
-    if (guardR.current && !steppingR.current && cur.future.length > 0 && n.future.length === 0 && !redo) {
+    if (guardR.current && jumpedR.current && !steppingR.current && cur.future.length > 0 && n.future.length === 0 && !redo) {
       const before: History = { ...cur, list: n.past[n.past.length - 1] ?? cur.list, crop: n.pastCrop[n.pastCrop.length - 1] ?? null, image: n.pastImage[n.pastImage.length - 1] ?? null };
       guardR.current({
         dropped: cur.future.length,
@@ -569,10 +572,13 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     push((l) => l.map((a) => (ids.has(a.id) && isRotatable(a) && a.rotation ? withRotation(a, 0) : a)));
   }, [push]);
 
-  const place = useCallback((item: PlaceItem, at: Point) => {
+  const emojiPlacedSize = useCallback((size?: SizeId): number | null => (docR.current ? emojiBoxSize(baseWidth(), size ?? styleR.current.size) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  []);
+  const place = useCallback((item: PlaceItem, at: Point, size?: SizeId) => {
     const s = styleR.current, w = wOf(s), id = newId(), outline = s.outline;
     const a: Annotation = item.type === 'emoji'
-      ? { kind: 'emoji', id, center: at, size: 14 * w, glyph: item.glyph, outline }
+      ? { kind: 'emoji', id, center: at, size: emojiBoxSize(baseWidth(), size ?? s.size), glyph: item.glyph, outline }
       : { kind: 'stamp', id, position: at, symbol: STAMPS[item.stamp].symbol, color: STAMPS[item.stamp].color, radius: 5 * w, label: t(STAMPS[item.stamp].label), outline };
     push((l) => [...l, a]);
     setToolState('select');
@@ -698,14 +704,14 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     // AnnotatorApi
     tool, setTool, style, setStyle,
     annotations: h.list, canUndo: h.past.length > 0, canRedo: h.future.length > 0,
-    undo: () => stepHistory(historyUndo),
-    redo: () => stepHistory(historyRedo),
+    undo: () => { jumpedR.current = false; return stepHistory(historyUndo); },
+    redo: () => { jumpedR.current = false; return stepHistory(historyRedo); },
     undoImageEdit,
     // link notes (changes to the links of a PDF page) are not annotations to clear
     clear: () => { setSel([]); if (hR.current.list.some((a) => !isLinkNote(a))) push((l) => l.filter(isLinkNote)); },
     /** Changes the links of a PDF page: `fn` gets the list and returns it with link notes added, changed or removed, as one undoable step (the selection stays). */
     changeLinks: (fn: (list: Annotation[]) => Annotation[]) => { push(fn); },
-    selectedIds, select, selectAll, deleteSelected, duplicateSelected, arrange, nudge, rotateSelected, scaleSelected, resetRotation, editSelectedText, straightenSelected, place,
+    selectedIds, select, selectAll, deleteSelected, duplicateSelected, arrange, nudge, rotateSelected, scaleSelected, resetRotation, editSelectedText, straightenSelected, place, emojiPlacedSize,
     crop: h.crop, clearCrop, cropRatio, setCropRatio, cropDraft, setCropSize, setCropRect, setCrop, cancelCrop, applyCrop,
     updateSelected, selectionStyle,
     setTextLayer: (t: TextLayerHooks | null) => { textLayerR.current = t; },
@@ -720,12 +726,16 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       return { states, cursor: s.past.length };
     },
     /** Moves to state `i` of the timeline (undoing or redoing as many steps). */
-    goToStep: (i: number) => stepHistory((s) => {
-      let x = s;
-      while (x.past.length > i) x = historyUndo(x);
-      while (x.past.length < i && x.future.length) x = historyRedo(x);
-      return x === s ? null : x;
-    }),
+    goToStep: (i: number) => {
+      const moved = stepHistory((s) => {
+        let x = s;
+        while (x.past.length > i) x = historyUndo(x);
+        while (x.past.length < i && x.future.length) x = historyRedo(x);
+        return x === s ? null : x;
+      });
+      if (moved) jumpedR.current = hR.current.future.length > 0;
+      return moved;
+    },
     setFutureGuard: (g: FutureGuard | null) => { guardR.current = g; },
     /**
      * Opens the text editor on a line of the PDF page's own text (`hit`, see viewer/pdfLine.ts): the line's existing edit

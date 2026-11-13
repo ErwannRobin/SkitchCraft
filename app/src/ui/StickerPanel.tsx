@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { t } from '../i18n';
-import { STAMPS, type AnnotatorApi, type PlaceItem, type StampId } from '../annotate/toolState';
+import { DROP_EMOJI_SIZE, STAMPS, type AnnotatorApi, type PlaceItem, type SizeId, type StampId } from '../annotate/toolState';
 import type { Color } from '../lib/types';
 import { GlyphIcon } from './icons';
 import { STAMP_GLYPH } from './toolGlyphs';
@@ -15,7 +15,9 @@ const RECENT_MAX = 16;
 const DRAG_THRESHOLD = 5;
 
 type Item = PlaceItem | { type: 'marker' };
-interface Drag { item: Item; label: string; src: string | null; x: number; y: number; started: boolean; sx: number; sy: number }
+interface Drag { item: Item; label: string; src: string | null; x: number; y: number; started: boolean; sx: number; sy: number;
+  /** On-screen side (CSS px) the emoji will have once dropped, or null (stamps / no document). */
+  px: number | null }
 
 const STAMP_IDS = Object.keys(STAMPS) as StampId[];
 const css = (c: Color) => `rgb(${c.r}, ${c.g}, ${c.b})`;
@@ -37,28 +39,38 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
   const results = useMemo(() => searchEmoji(query), [query]);
   const shown = query.trim() ? results : results.filter((e) => e.category === category);
 
-  const place = (item: Item, at?: { x: number; y: number }) => {
+  const place = (item: Item, at?: { x: number; y: number }, size?: SizeId) => {
     const { annotator: a, canvas: c, hasDoc: has } = live.current;
     if (!has) return;
     if (item.type === 'marker') { a.setTool('marker'); return; }
     const p = at ?? c.current?.viewCenter();
     if (!p) return;
-    a.place(item, p);
+    a.place(item, p, size);
     if (item.type === 'emoji') {
       setRecent((r) => { const next = pushRecent(r, item.glyph, RECENT_MAX); saveJson(RECENT_KEY, next); return next; });
     }
+  };
+
+  /** Screen size of an emoji dropped with DROP_EMOJI_SIZE at the current zoom: document size x view scale. */
+  const dropPx = (item: Item): number | null => {
+    if (item.type !== 'emoji') return null;
+    const { annotator: a, canvas: c } = live.current;
+    const side = a.emojiPlacedSize(DROP_EMOJI_SIZE);
+    const p0 = c.current?.docToClient({ x: 0, y: 0 }), p1 = c.current?.docToClient({ x: side ?? 0, y: 0 });
+    if (!side || !p0 || !p1) return null;
+    return Math.abs(p1.x - p0.x);
   };
 
   const setDragState = (d: Drag | null) => { dragRef.current = d; setDrag(d); };
   const onDown = (e: ReactPointerEvent<HTMLButtonElement>, item: Item, label: string, src: string | null) => {
     if (e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    setDragState({ item, label, src, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, started: false });
+    setDragState({ item, label, src, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, started: false, px: dropPx(item) });
   };
   const onMove = (e: ReactPointerEvent) => {
     const d = dragRef.current; if (!d) return;
     const started = d.started || Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > DRAG_THRESHOLD;
-    setDragState({ ...d, x: e.clientX, y: e.clientY, started });
+    setDragState({ ...d, x: e.clientX, y: e.clientY, started, px: started ? dropPx(d.item) : d.px });
   };
   const onUp = (e: ReactPointerEvent) => {
     const d = dragRef.current; setDragState(null);
@@ -67,7 +79,7 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
     const over = document.elementFromPoint(e.clientX, e.clientY);
     if (!over?.closest('.stage')) return;
     const p = live.current.canvas.current?.clientToDoc(e.clientX, e.clientY);
-    if (p) place(d.item, p);
+    if (p) place(d.item, p, d.item.type === 'emoji' ? DROP_EMOJI_SIZE : undefined);
   };
   useEffect(() => {
     if (!drag) return;
@@ -138,7 +150,7 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
       </section>
       {drag?.started && (
         <div className="drag-ghost" style={{ left: drag.x, top: drag.y }} aria-hidden="true">
-          {drag.src ? <img src={drag.src} alt="" /> : <span>{t(drag.label)}</span>}
+          {drag.src ? <img src={drag.src} alt="" style={drag.px ? { width: drag.px, height: drag.px } : undefined} /> : <span>{t(drag.label)}</span>}
         </div>
       )}
     </aside>

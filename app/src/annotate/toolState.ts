@@ -56,6 +56,11 @@ export const OUTLINE_CHOICES: { name: string; color: Color }[] = [
 /** The old S is gone: each step is the next bigger one (S was M, M was L, L was XL), with two new big steps. */
 export const SIZE_FACTORS: Record<SizeId, number> = { s: 1, m: 1.6, l: 2.4, xl: 3.4, xxl: 4.8 };
 
+/** Size an emoji gets when dragged from the side panel onto the picture (the tool default stays L). */
+export const DROP_EMOJI_SIZE: SizeId = 'm';
+/** Side (document px) of a placed emoji for a document whose base stroke width is `base`. */
+export const emojiBoxSize = (base: number, size: SizeId): number => 14 * base * SIZE_FACTORS[size];
+
 export const DEFAULT_STYLE: ToolStyle = {
   color: PALETTE[0].color,
   outline: OUTLINE_WHITE,
@@ -142,7 +147,9 @@ export interface AnnotatorApi {
   /** Removes the bend (`via`) of every selected arrow. One undo step. */
   straightenSelected(): void;
   /** Places an emoji or stamp centred at `at` (document px), selects it and switches to the select tool. One undo step. */
-  place(item: PlaceItem, at: Point): void;
+  place(item: PlaceItem, at: Point, size?: SizeId): void;
+  /** Side in document px that an emoji placed with `size` (default: the tool size) would have; null without a document. */
+  emojiPlacedSize(size?: SizeId): number | null;
 
   // ---- crop (session crop, used by export and copy)
   /** Applied crop in document px, or null. Passed to exportFlattened / copyFlattened. */

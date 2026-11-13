@@ -1,16 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { Backend } from '../lib/backend';
 import type { FolderListing } from '../lib/types';
 import { GridIcon } from '../inspector/icons';
+import { Thumb } from './Thumb';
 import './folder.css';
 
 const ITEM_W = 96, GAP = 6, STEP = ITEM_W + GAP, BUFFER = 4;
 
-export function Filmstrip({ listing, current, backend, onSelect, annotated, onContextMenu, onGrid, gridShortcut, numbered }: { listing: FolderListing; current: number | null; backend: Backend; onSelect(i: number): void; annotated?: ReadonlySet<string>; onContextMenu?(i: number, x: number, y: number): void;
+export function Filmstrip({ listing, current, backend, onSelect, annotated, onContextMenu, onGrid, gridShortcut, numbered, lead }: { listing: FolderListing; current: number | null; backend: Backend; onSelect(i: number): void; annotated?: ReadonlySet<string>; onContextMenu?(i: number, x: number, y: number): void;
   /** Switches the stage to the grid view of this listing. */
   onGrid?(): void; gridShortcut?: string;
   /** The entries are the pages of a PDF: each shows its page number. */
-  numbered?: boolean }) {
+  numbered?: boolean;
+  /** Shown at the left of the strip (the chip of the folder a PDF was opened from). */
+  lead?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [range, setRange] = useState({ first: 0, last: 20 });
   const n = listing.entries.length;
@@ -38,7 +42,7 @@ export function Filmstrip({ listing, current, backend, onSelect, annotated, onCo
       <button key={i} className="thumb" style={{ left: i * STEP, width: ITEM_W }} aria-label={`${e.name}, ${i + 1} of ${n}`} aria-current={i === current ? 'true' : undefined}
         title={e.name} onClick={() => onSelect(i)}
         onContextMenu={onContextMenu ? (ev) => { ev.preventDefault(); onContextMenu(i, ev.clientX, ev.clientY); } : undefined}>
-        <img src={backend.thumbUrl(listing.listingId, i)} alt="" decoding="async" loading="lazy" draggable={false} />
+        <Thumb entry={e} url={backend.thumbUrl(listing.listingId, i)} backend={backend} />
         {numbered && <i className="thumb-num" aria-hidden="true">{i + 1}</i>}
         <span>{annotated?.has(e.path) && <b className="dot" title="Has annotations" aria-label="Has annotations" />}{e.name}</span>
       </button>,
@@ -49,10 +53,11 @@ export function Filmstrip({ listing, current, backend, onSelect, annotated, onCo
       <div className="strip-inner" style={{ width: Math.max(0, n * STEP) }}>{items}</div>
     </div>
   );
-  if (!onGrid) return strip;
+  if (!onGrid && !lead) return strip;
   return (
     <div className="filmstrip-bar">
-      <button type="button" className="strip-grid" onClick={onGrid} aria-label="Show grid view" title={`Grid view${gridShortcut ? ` (${gridShortcut})` : ''}`}><GridIcon /></button>
+      {onGrid && <button type="button" className="strip-grid" onClick={onGrid} aria-label="Show grid view" title={`Grid view${gridShortcut ? ` (${gridShortcut})` : ''}`}><GridIcon /></button>}
+      {lead}
       {strip}
     </div>
   );

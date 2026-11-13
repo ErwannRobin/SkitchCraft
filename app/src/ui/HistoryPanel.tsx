@@ -22,7 +22,6 @@ export function HistoryPanel({ states, cursor, onGo, onFork, hasDoc }: {
   });
   return (
     <div className="history-panel">
-      <p className="side-note">{t('Click a step to go back to it. Changing a past step asks first: the later steps can be dropped or kept in a fork.')}</p>
       <ol className="side-list" reversed>
         {[...rows].reverse().map((r) => (
           <li key={r.i} className={`hist-row${r.i === cursor ? ' current' : ''}${r.i > cursor ? ' undone' : ''}`}>

@@ -1,11 +1,32 @@
 // Notifications of this session, sorted by type: one section per type of the catalogue that has entries, in catalogue
-// order. A section shows its icon, name, count and the time of its newest entry, then its entries, newest first.
-import { useEffect, useState } from 'react';
+// order. A section shows its icon, name and count, then its entries (newest first) on a vertical timeline. Time is
+// printed only on the first entry and after a gap (see notifyTimeline.ts). The per-type Show / Mute / Hide icon
+// buttons appear when the section is hovered or focused.
+import { useEffect, useState, type ComponentType } from 'react';
 import { t } from '../i18n';
-import { ChevronIcon } from './icons';
+import { BellIcon, BellOffIcon, ChevronIcon, ClearAllIcon, EyeOffIcon, TrashIcon } from './icons';
 import { NotifyTypeIcon } from './NotifyTypeIcon';
-import { PolicyControl } from './Toasts';
-import { clearEntries, clearType, markRead, policyOf, relativeTime, sectionsOf, useNotifications, type NotifyType } from './notifications';
+import { POLICY_HINT, POLICY_LABEL } from './Toasts';
+import { clearEntries, clearType, markRead, policiesFor, policyOf, sectionsOf, setPolicy, useNotifications, type NotifyPolicy, type NotifyType } from './notifications';
+import { timelineMarkers } from './notifyTimeline';
+
+const POLICY_ICON: Record<NotifyPolicy, ComponentType> = { show: BellIcon, mute: BellOffIcon, hide: EyeOffIcon };
+
+/** Show / Mute / Hide as icon buttons; the pressed one is tinted. */
+function PolicyIcons({ type }: { type: NotifyType }) {
+  const cur = policyOf(type);
+  return (
+    <span className="notif-policy" role="group" aria-label={t('How to show this type of notification')}>
+      {policiesFor(type).map((p) => {
+        const Icon = POLICY_ICON[p];
+        return (
+          <button key={p} type="button" className="notif-icon-btn" aria-pressed={cur === p} title={t(POLICY_HINT[p])} aria-label={t(POLICY_LABEL[p])}
+            onClick={() => setPolicy(type, p)}><Icon /></button>
+        );
+      })}
+    </span>
+  );
+}
 
 const clock = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -26,36 +47,38 @@ export function NotificationCenter() {
   return (
     <div className="notif-center">
       <div className="panel-toolbar">
-        <span className="panel-count">{t('{n} notifications', { n: entries.length })}</span>
-        <button type="button" className="ctx-chip" disabled={!entries.length} onClick={clearEntries}>{t('Clear all')}</button>
+        <span className="panel-count"><BellIcon size={13} />{t('{n} notifications', { n: entries.length })}</span>
+        <button type="button" className="notif-icon-btn" disabled={!entries.length} onClick={clearEntries} title={t('Clear all')} aria-label={t('Clear all')}><ClearAllIcon /></button>
       </div>
       {sections.length === 0
-        ? <p className="side-empty">{t('No notifications yet.')}</p>
+        ? <p className="side-empty notif-empty"><BellIcon size={18} />{t('No notifications yet.')}</p>
         : (
           <ul className="notif-groups">
             {sections.map(({ info, entries: list }) => {
               const open = !closed.has(info.id);
+              const policy = policyOf(info.id);
+              const markers = timelineMarkers(list.map((e) => e.at), now);
               return (
-                <li key={info.id} className={`notif-group ${info.id === 'error' ? 'error' : ''}${policyOf(info.id) !== 'show' ? ' quiet' : ''}`}>
+                <li key={info.id} className={`notif-group ${info.id === 'error' ? 'error' : ''}${policy !== 'show' ? ' quiet' : ''}`}>
                   <button type="button" className="notif-group-head" aria-expanded={open} onClick={() => toggle(info.id)}>
                     <span className="notif-ico"><NotifyTypeIcon type={info.id} /></span>
                     <span className="notif-title">{t(info.label)}</span>
                     <span className="notif-badge">{list.length}</span>
-                    {list.length > 1 && <time dateTime={new Date(list[0].at).toISOString()} title={clock(list[0].at)}>{relativeTime(list[0].at, now)}</time>}
+                    {policy !== 'show' && <span className="notif-state" title={t(POLICY_HINT[policy])} aria-label={t(POLICY_LABEL[policy])}>{policy === 'mute' ? <BellOffIcon size={13} /> : <EyeOffIcon size={13} />}</span>}
                     <span className="notif-chev" aria-hidden="true"><ChevronIcon /></span>
                   </button>
                   {open && (<>
                     <ol className="notif-items">
-                      {list.map((e) => (
-                        <li key={e.id}>
-                          <span>{t(e.text)}{e.detail && <small>{t(e.detail)}</small>}</span>
-                          <time dateTime={new Date(e.at).toISOString()} title={clock(e.at)}>{relativeTime(e.at, now)}</time>
+                      {list.map((e, i) => (
+                        <li key={e.id} className={e.kind === 'error' ? 'error' : undefined}>
+                          {markers[i] && <time dateTime={new Date(e.at).toISOString()} title={clock(e.at)}>{markers[i]}</time>}
+                          <span className="notif-text" title={clock(e.at)}>{t(e.text)}{e.detail && <small>{t(e.detail)}</small>}</span>
                         </li>
                       ))}
                     </ol>
                     <div className="notif-group-policy">
-                      <PolicyControl type={info.id} />
-                      <button type="button" className="ctx-chip" onClick={() => clearType(info.id)}>{t('Clear')}</button>
+                      <PolicyIcons type={info.id} />
+                      <button type="button" className="notif-icon-btn" onClick={() => clearType(info.id)} title={t('Clear')} aria-label={t('Clear')}><TrashIcon size={15} /></button>
                     </div>
                   </>)}
                 </li>
