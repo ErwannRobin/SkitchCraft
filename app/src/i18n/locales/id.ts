@@ -479,5 +479,9 @@ const strings: Record<string, string> = {
   "View and image": "Tampilan dan gambar",
   "Auto": "Otomatis",
   "Shortcuts": "Pintasan",
+  "Open link": "Buka tautan",
+  "Copy link address": "Salin alamat tautan",
+  "This link cannot be opened": "Tautan ini tidak dapat dibuka",
+  "Page {n}": "Halaman {n}",
 };
 export default strings;

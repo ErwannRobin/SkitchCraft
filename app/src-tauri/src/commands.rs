@@ -832,6 +832,16 @@ mod tests {
     use sc_annotate::RedactionMethod;
     use sc_engine::ExportFormat;
 
+    #[test]
+    fn openable_urls_are_web_or_mail_only() {
+        for ok in ["https://a.b/c?d=1", "http://a.b", "mailto:me@a.b"] {
+            assert!(openable_url(ok), "{ok}");
+        }
+        for bad in ["file:///x", "javascript:alert(1)", "https://a b", "https://", "mailto:", "-n https://x", "https://a\u{7}b", "https://a\"b"] {
+            assert!(!openable_url(bad), "{bad}");
+        }
+    }
+
     fn setup() -> (tempfile::TempDir, AppState, u64) {
         let dir = tempfile::tempdir().unwrap();
         let pixels = [200u8, 100, 50, 255].repeat(64 * 64);
@@ -2329,11 +2339,18 @@ pub async fn recognize_text(
     blocking(move || recognize_text_impl(&state, doc_id)).await
 }
 
-/// Opens a web page (https only) in the default browser.
+/// Whether `url` may be handed to the system: a web (http, https) or mail address with something after the
+/// scheme, and no whitespace, quote or control character (so it can never pass as an option or another scheme).
+fn openable_url(url: &str) -> bool {
+    let rest = ["https://", "http://", "mailto:"].iter().find_map(|s| url.strip_prefix(s));
+    rest.is_some_and(|r| !r.is_empty()) && !url.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"')
+}
+
+/// Opens a web or mail link (https, http, mailto) in the default application.
 #[tauri::command]
 pub async fn open_url(url: String) -> Result<(), CmdError> {
-    if !url.starts_with("https://") || url.chars().any(|c| c.is_whitespace() || c == '"') {
-        return Err(CmdError::invalid("only https links can be opened"));
+    if !openable_url(&url) {
+        return Err(CmdError::invalid("only web and mail links can be opened"));
     }
     blocking(move || {
         #[cfg(target_os = "macos")]

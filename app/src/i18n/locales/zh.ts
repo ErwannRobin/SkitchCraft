@@ -479,5 +479,9 @@ const strings: Record<string, string> = {
   "View and image": "视图与图像",
   "Auto": "自动",
   "Shortcuts": "快捷键",
+  "Open link": "打开链接",
+  "Copy link address": "复制链接地址",
+  "This link cannot be opened": "无法打开此链接",
+  "Page {n}": "第 {n} 页",
 };
 export default strings;

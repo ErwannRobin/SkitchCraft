@@ -583,10 +583,13 @@ class MockBackend implements Backend {
       + `0.95 0.2 0.43 rg 72 360 300 200 re f`;
     const res = '/Resources << /Font << /F1 7 0 R /F2 8 0 R /F3 9 0 R >> >>';
     const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 /MediaBox [0 0 612 792] >>',
-      `<< /Type /Page /Parent 2 0 R /Contents 4 0 R ${res} >>`, `<< /Length ${page(1).length} >>\nstream\n${page(1)}\nendstream`,
+      `<< /Type /Page /Parent 2 0 R /Contents 4 0 R ${res}${/scan/i.test(path) ? '' : ' /Annots [10 0 R 11 0 R]'} >>`, `<< /Length ${page(1).length} >>\nstream\n${page(1)}\nendstream`,
       `<< /Type /Page /Parent 2 0 R /Contents 6 0 R ${res} >>`, `<< /Length ${page(2).length} >>\nstream\n${page(2)}\nendstream`,
       '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>',
-      '<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>'];
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>',
+      // two links on page 1 (objects 10 and 11): a web address and the second page
+      '<< /Type /Annot /Subtype /Link /Rect [72 596 340 612] /Border [0 0 0] /A << /S /URI /URI (https://example.com/terms) >> >>',
+      '<< /Type /Annot /Subtype /Link /Rect [72 578 290 592] /Border [0 0 0] /Dest [5 0 R /Fit] >>'];
     let out = '%PDF-1.4\n'; const offs: number[] = [];
     objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
     const xref = out.length;

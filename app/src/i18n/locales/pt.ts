@@ -479,5 +479,9 @@ const strings: Record<string, string> = {
   "View and image": "Vista e imagem",
   "Auto": "Automático",
   "Shortcuts": "Atalhos",
+  "Open link": "Abrir link",
+  "Copy link address": "Copiar endereço do link",
+  "This link cannot be opened": "Este link não pode ser aberto",
+  "Page {n}": "Página {n}",
 };
 export default strings;

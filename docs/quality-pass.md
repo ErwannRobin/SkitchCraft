@@ -128,6 +128,17 @@ below. Nothing else needs to be remembered.
   0.2 % of the page's, 15 % lighter before). Limits: one style for the line (a link or a bold word inside it takes the
   line's), and nothing reflows.
 
+- [x] **T10 — PDF: links.**
+  The link annotations of a page (pdf.js `getAnnotations`, `lib/pdf.ts` `loadPdfLinks`) work with the pointer tool:
+  hovering one shows its box, a pointer cursor and where it goes (the address, or "Page n"); a click opens a web or
+  mail address in the default application, or goes to the page of an internal link (table of contents); the context
+  menu has **Open link** and **Copy link address**. `viewer/PdfLinkLayer.tsx` never takes the pointer: it listens on
+  the canvas, so text selection, the annotations (which win over a link under them) and the double-click that edits a
+  line keep working; a click waits 250 ms so that a double-click cancels it. A PDF is not trusted: only `http`,
+  `https` and `mailto` are opened (`safeLinkUrl`, and `open_url` on the Rust side, which took `https` only), the
+  address is shown before the click, other schemes get a `pdf` notification. Links stay in a saved PDF, except on
+  pages saved as pictures (as before). Not done: adding, editing or removing a link; addresses that are only text.
+
 - [x] **T5 — PDF: find, pages, zoom.**
   ⌘F opens a small find bar (top right of the canvas): matches across all pages using the text from T3, highlight
   all / current, Enter and ⇧Enter step, count "3 of 12", Esc closes; stepping changes page when needed. Filmstrip shows

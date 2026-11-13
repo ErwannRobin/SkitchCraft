@@ -479,5 +479,9 @@ const strings: Record<string, string> = {
   "View and image": "表示と画像",
   "Auto": "自動",
   "Shortcuts": "ショートカット",
+  "Open link": "リンクを開く",
+  "Copy link address": "リンクのアドレスをコピー",
+  "This link cannot be opened": "このリンクは開けません",
+  "Page {n}": "{n} ページ",
 };
 export default strings;

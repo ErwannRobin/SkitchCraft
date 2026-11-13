@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { AnnotationLayer } from './annotate/AnnotationLayer';
+import { PdfLinkLayer, pdfLinkAtPoint } from './viewer/PdfLinkLayer';
+import { safeLinkUrl, type PdfLink } from './viewer/pdfLinks';
 import { PdfTextLayer, copyPdfText, selectAllPdfText, selectedPdfText, type PageFind } from './viewer/PdfTextLayer';
 import { PdfFindBar } from './viewer/PdfFindBar';
 import { usePdfFind } from './viewer/usePdfFind';
@@ -1633,6 +1635,15 @@ export default function App({ backend }: { backend: Backend }) {
     for (let tries = 0; tries < 150 && at() < 0; tries++) await new Promise((r) => setTimeout(r, 100));
     if (at() >= 0) await openIndex(at());
   }, [openIndex]);
+  /** Follows a link of a PDF page: another page of it, or an address (opened only when it is a safe web or mail one, a PDF being untrusted). */
+  const followPdfLink = useCallback((link: PdfLink) => {
+    if (link.page !== undefined) { void goToPdfPage(link.page); return; }
+    if (!link.url) return;
+    const safe = safeLinkUrl(link.url);
+    if (!safe) { push('pdf', t('This link cannot be opened'), link.url); return; }
+    backend.openUrl(safe).catch(fail);
+  }, [goToPdfPage, push, backend, fail]);
+  const followPdfLinkRef = useRef(followPdfLink); followPdfLinkRef.current = followPdfLink;
   /** The lines of page `index` the user edited (the shown page from the annotator, the others from their kept history). */
   const findEditsOf = useCallback((index: number): FindEdit[] => {
     const info = docRef.current ? pdfPages.current.get(docRef.current.path) : undefined, pdf = info && pdfDocs.current.get(info.pdf);
@@ -1667,6 +1678,13 @@ export default function App({ backend }: { backend: Backend }) {
     if (!p) return false;
     const tol = 4 / Math.max(zoomRef.current.scale, 1e-6);
     return annot.current.annotations.some((a) => a.kind === 'text' && hitTest(a, p, tol, measureText));
+  }, []);
+  /** An annotation of the user, of any kind, at a client point (it wins over a PDF link under it). */
+  const anyAnnotationAt = useCallback((cx: number, cy: number): boolean => {
+    const p = canvas.current?.clientToDoc(cx, cy);
+    if (!p) return false;
+    const tol = 4 / Math.max(zoomRef.current.scale, 1e-6);
+    return annot.current.annotations.some((a) => hitTest(a, p, tol, measureText));
   }, []);
 
   // ---- window modes, Share menu, About, notification centre, action history
@@ -1910,7 +1928,13 @@ export default function App({ backend }: { backend: Backend }) {
     const picked = a.annotations.filter((x) => a.selectedIds.includes(x.id));
     const selText = picked.length === 1 && picked[0].kind === 'text';
     const bentArrow = picked.some((x) => x.kind === 'arrow' && !!x.via);
+    const link = pdfLayerRef.current ? pdfLinkAtPoint(info.clientX, info.clientY) : null;
     const entries: MenuEntry[] = none ? [
+      ...(link ? [
+        { label: 'Open link', run: () => followPdfLinkRef.current(link) } as const,
+        ...(link.url ? [{ label: 'Copy link address', run: () => { void navigator.clipboard?.writeText(link.url!).catch(() => {}); } } as const] : []),
+        { separator: true } as const,
+      ] : []),
       ...(pdfSel ? [{ label: 'Copy', shortcut: displayShortcut('⌘C', mac), run: () => { void navigator.clipboard?.writeText(pdfSel).catch(() => {}); } } as const] : []),
       ...(overSpan ? [{ label: 'Edit text', run: () => startLineEdit(pdfLineAtPoint(info.clientX, info.clientY, overSpan)) } as const] : []),
       { label: 'Select all', shortcut: displayShortcut('⌘A', mac), disabled: a.annotations.length || pdfOn ? null : 'No annotations', run: () => { if (!(pdfOn && selectAllPdfText())) a.selectAll(); } },
@@ -2010,7 +2034,7 @@ export default function App({ backend }: { backend: Backend }) {
             onViewRotate={(deg) => rotateBy(deg, 'expand')} onContextMenu={openContextMenu} onTextDoubleClick={editPdfTextAt} imageWarp={warp}
             adjust={edits.preview.adjust} previewRotation={edits.preview.rotation} hideImage={!!anim}
           >
-            {(view, vp, ctx) => (<>{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfPageUnderlay doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} size={ctx.doc} view={view} vp={vp} />}{anim && <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} />{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfTextLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} active={ann.tool === 'select'} editing={ann.tool === 'text'} inert={!!ann.editor} onEditLine={startLineEdit} annotationAt={textAnnotationAt} find={pageFind} onReveal={revealRect} />}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} />{edits.overlay(view, vp, ctx)}</>)}
+            {(view, vp, ctx) => (<>{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfPageUnderlay doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} size={ctx.doc} view={view} vp={vp} />}{anim && <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} />{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfTextLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} active={ann.tool === 'select'} editing={ann.tool === 'text'} inert={!!ann.editor} onEditLine={startLineEdit} annotationAt={textAnnotationAt} find={pageFind} onReveal={revealRect} />}{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfLinkLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} active={ann.tool === 'select' && !ann.editor} annotationAt={anyAnnotationAt} onOpen={followPdfLink} />}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
           {pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} pinned onPin={togglePin} />}
           {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : !pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} onPin={togglePin} />}
