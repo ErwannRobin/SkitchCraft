@@ -6,6 +6,7 @@ import {
   annotationBounds, arrowOutline, clampCornerRadius, FONT_STACK, haloArrow, haloEmoji, haloStamp, haloStroked, haloText, markerLayout, padRect,
   PILL_FILL, pivotOf, rgba, rotationOf, shadowEmoji, shadowStamp, shadowStroked, shadowText, stampLabelLayout, stampSymbol, textLayout,
 } from './geometry';
+import { EditedLine } from './EditedLine';
 import { measureText } from './measure';
 import { PixelatePreview, type FetchRef } from './PixelatePreview';
 
@@ -144,6 +145,7 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
       );
     }
     case 'text': {
+      if (a.line) return <EditedLine a={a} line={a.line} />;
       const l = textLayout(a.position, a.content, a.size, !!a.background, (s) => measureText(s, a.size));
       const o = haloText(a.size);
       return (

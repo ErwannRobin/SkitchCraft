@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { PdfDoc } from '../lib/pdf';
 import { joinRuns, textLayerTransform, type TextRun } from './pdfText';
+import { pdfLineAtPoint, trackPdfSelection, type LineRefusal, type PdfLineHit } from './pdfLine';
 import type { Size, View } from './viewport';
 
 const LAYER = '.pdf-text-layer';
@@ -68,8 +69,10 @@ interface Props {
   vp: Size;
   /** The pointer (select) tool is active: the text takes the pointer. */
   active: boolean;
-  /** Alt + double-click on the text: edit it. `at` is in the page's picture pixels. */
-  onEdit?(at: { x: number; y: number }): void;
+  /** The Text tool is active: a click on the text edits its line (the text takes the pointer, but not for selecting). */
+  editing?: boolean;
+  /** A click on a line with the Text tool: the line (and where the caret goes), or why it cannot be edited. */
+  onEditLine?(line: Promise<PdfLineHit | LineRefusal | null>): void;
 }
 
 /**
@@ -77,7 +80,7 @@ interface Props {
  * double-click a word, triple-click a line, shift-click, Select All, Copy). Laid out once per page at the picture's
  * scale; zooming and panning only change its CSS transform.
  */
-export function PdfTextLayer({ doc, index, pageScale, view, vp, active, onEdit }: Props) {
+export function PdfTextLayer({ doc, index, pageScale, view, vp, active, editing, onEditLine }: Props) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = box.current;
@@ -91,6 +94,7 @@ export function PdfTextLayer({ doc, index, pageScale, view, vp, active, onEdit }
     });
     return () => { live = false; job?.cancel(); el.replaceChildren(); };
   }, [doc, index, pageScale]);
+  useEffect(() => { trackPdfSelection(); }, []);
   // a drag that leaves the text keeps selecting to the end (the `selecting` state lifts the catch-all under the runs)
   useEffect(() => {
     const el = box.current;
@@ -113,18 +117,19 @@ export function PdfTextLayer({ doc, index, pageScale, view, vp, active, onEdit }
   }, []);
   return (
     <div
-      ref={box} className={`pdf-text-layer${active ? ' active' : ''}`} aria-hidden="true"
+      ref={box} className={`pdf-text-layer${active ? ' active' : ''}${editing ? ' edit' : ''}`} aria-hidden="true"
       style={{ transform: textLayerTransform(view, vp) }}
-      onPointerDown={(e) => { if (e.button === 0 && box.current) box.current.dataset.selecting = '1'; }}
-      onDoubleClick={(e) => {
-        // a double-click selects a word (never zooms the picture)
-        e.stopPropagation();
-        const el = box.current;
-        if (!e.altKey || !el || !onEdit) return;
-        const r = el.getBoundingClientRect();
-        if (r.width < 1 || r.height < 1) return;
-        onEdit({ x: ((e.clientX - r.left) / r.width) * el.offsetWidth, y: ((e.clientY - r.top) / r.height) * el.offsetHeight });
+      onPointerDown={(e) => {
+        if (editing) { if (e.button === 0) e.stopPropagation(); return; }
+        if (e.button === 0 && box.current) box.current.dataset.selecting = '1';
       }}
+      onClick={(e) => {
+        if (!editing || e.button !== 0 || !onEditLine) return;
+        e.stopPropagation();
+        onEditLine(pdfLineAtPoint(e.clientX, e.clientY, e.target));
+      }}
+      // a double-click selects a word (never zooms the picture)
+      onDoubleClick={(e) => e.stopPropagation()}
     />
   );
 }

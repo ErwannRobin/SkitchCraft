@@ -426,5 +426,12 @@ const strings: Record<string, string> = {
   "Updates, permissions and other app messages": "Aggiornamenti, autorizzazioni e altri messaggi dell’app",
   "Something went wrong. Can be muted, never hidden": "Qualcosa è andato storto. Si può silenziare, mai nascondere",
   "Reset to defaults": "Ripristina predefiniti",
+  "Some edited text could not be saved exactly": "Parte del testo modificato non è stata salvata esattamente",
+  "Lines set in a similar standard font, as the page font lacks some of the letters: {n}": "Righe scritte con un carattere standard simile, perché il carattere della pagina non ha tutte le lettere: {n}",
+  "Lines whose old text could not be removed from the page and is covered instead: {n}": "Righe il cui vecchio testo non si è potuto rimuovere dalla pagina e che sono invece coperte: {n}",
+  "Pages saved as pictures (obscured or edited pictures), where text is no longer text: {n}": "Pagine salvate come immagini (aree oscurate o immagine modificata), dove il testo non è più testo: {n}",
+  "Characters no font could write, saved as ?: {n}": "Caratteri che nessun carattere tipografico sa scrivere, salvati come ?: {n}",
+  "This text is turned or not left to right: it can be copied, but not edited.": "Questo testo è ruotato o non va da sinistra a destra: si può copiare, non modificare.",
+  "Select some text of a PDF page first": "Seleziona prima del testo di una pagina PDF",
 };
 export default strings;

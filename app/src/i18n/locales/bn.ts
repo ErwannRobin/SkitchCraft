@@ -426,5 +426,12 @@ const strings: Record<string, string> = {
   "Updates, permissions and other app messages": "আপডেট, অনুমতি এবং অ্যাপের অন্যান্য বার্তা",
   "Something went wrong. Can be muted, never hidden": "কিছু ভুল হয়েছে। নিঃশব্দ করা যায়, লুকানো যায় না",
   "Reset to defaults": "ডিফল্টে রিসেট করুন",
+  "Some edited text could not be saved exactly": "সম্পাদিত লেখার কিছু অংশ হুবহু সংরক্ষণ করা যায়নি",
+  "Lines set in a similar standard font, as the page font lacks some of the letters: {n}": "যে লাইনগুলো কাছাকাছি স্ট্যান্ডার্ড ফন্টে লেখা হয়েছে, কারণ পৃষ্ঠার ফন্টে কিছু অক্ষর নেই: {n}",
+  "Lines whose old text could not be removed from the page and is covered instead: {n}": "যে লাইনের পুরনো লেখা পৃষ্ঠা থেকে সরানো যায়নি এবং তার বদলে ঢেকে দেওয়া হয়েছে: {n}",
+  "Pages saved as pictures (obscured or edited pictures), where text is no longer text: {n}": "ছবি হিসেবে সংরক্ষিত পৃষ্ঠা (ঢাকা বা সম্পাদিত ছবি), যেখানে লেখা আর লেখা নয়: {n}",
+  "Characters no font could write, saved as ?: {n}": "যে অক্ষর কোনো ফন্টই লিখতে পারেনি, ? হিসেবে সংরক্ষিত: {n}",
+  "This text is turned or not left to right: it can be copied, but not edited.": "এই লেখা ঘোরানো বা বাঁ থেকে ডানে নয়: কপি করা যায়, সম্পাদনা করা যায় না।",
+  "Select some text of a PDF page first": "আগে কোনো PDF পৃষ্ঠার লেখা নির্বাচন করুন",
 };
 export default strings;

@@ -426,5 +426,12 @@ const strings: Record<string, string> = {
   "Updates, permissions and other app messages": "अपडेट, अनुमतियाँ और ऐप के अन्य संदेश",
   "Something went wrong. Can be muted, never hidden": "कुछ गड़बड़ हुई। म्यूट किया जा सकता है, छिपाया नहीं",
   "Reset to defaults": "डिफ़ॉल्ट पर रीसेट करें",
+  "Some edited text could not be saved exactly": "संपादित पाठ का कुछ हिस्सा ठीक-ठीक सहेजा नहीं जा सका",
+  "Lines set in a similar standard font, as the page font lacks some of the letters: {n}": "वे पंक्तियाँ जो मिलते-जुलते मानक फ़ॉन्ट में लिखी गईं, क्योंकि पेज के फ़ॉन्ट में कुछ अक्षर नहीं हैं: {n}",
+  "Lines whose old text could not be removed from the page and is covered instead: {n}": "वे पंक्तियाँ जिनका पुराना पाठ पेज से हटाया नहीं जा सका और उसकी जगह ढका गया: {n}",
+  "Pages saved as pictures (obscured or edited pictures), where text is no longer text: {n}": "चित्र के रूप में सहेजे गए पेज (छिपाए गए या संपादित चित्र), जहाँ पाठ अब पाठ नहीं रहा: {n}",
+  "Characters no font could write, saved as ?: {n}": "वे अक्षर जिन्हें कोई फ़ॉन्ट नहीं लिख सका, ? के रूप में सहेजे गए: {n}",
+  "This text is turned or not left to right: it can be copied, but not edited.": "यह पाठ घुमाया हुआ है या बाएँ से दाएँ नहीं है: इसे कॉपी किया जा सकता है, संपादित नहीं।",
+  "Select some text of a PDF page first": "पहले किसी PDF पेज का पाठ चुनें",
 };
 export default strings;

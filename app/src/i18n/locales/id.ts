@@ -426,5 +426,12 @@ const strings: Record<string, string> = {
   "Updates, permissions and other app messages": "Pembaruan, izin, dan pesan aplikasi lainnya",
   "Something went wrong. Can be muted, never hidden": "Terjadi kesalahan. Dapat dibisukan, tidak pernah disembunyikan",
   "Reset to defaults": "Setel ulang ke default",
+  "Some edited text could not be saved exactly": "Sebagian teks yang diedit tidak dapat disimpan dengan tepat",
+  "Lines set in a similar standard font, as the page font lacks some of the letters: {n}": "Baris yang ditulis dengan font standar yang mirip, karena font halaman tidak memiliki sebagian huruf: {n}",
+  "Lines whose old text could not be removed from the page and is covered instead: {n}": "Baris yang teks lamanya tidak dapat dihapus dari halaman dan ditutup sebagai gantinya: {n}",
+  "Pages saved as pictures (obscured or edited pictures), where text is no longer text: {n}": "Halaman yang disimpan sebagai gambar (gambar tersembunyi atau diedit), tempat teks bukan lagi teks: {n}",
+  "Characters no font could write, saved as ?: {n}": "Karakter yang tidak dapat ditulis font mana pun, disimpan sebagai ?: {n}",
+  "This text is turned or not left to right: it can be copied, but not edited.": "Teks ini diputar atau tidak dari kiri ke kanan: dapat disalin, tetapi tidak dapat diedit.",
+  "Select some text of a PDF page first": "Pilih dulu teks dari halaman PDF",
 };
 export default strings;

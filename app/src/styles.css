@@ -517,6 +517,7 @@ html.overhang[data-theme="dark"] .app { outline-color: rgba(255,255,255,.14); }
   --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
 .pdf-text-layer .markedContent { display: contents; }
 .pdf-text-layer span[role="img"] { user-select: none; -webkit-user-select: none; cursor: default; }
+.pdf-text-layer.edit span[role="presentation"] { pointer-events: auto; cursor: text; -webkit-user-select: none; user-select: none; }
 .pdf-text-layer.active span { pointer-events: auto; -webkit-user-select: text; user-select: text; }
 .pdf-text-layer ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 .pdf-text-layer br::selection { background: transparent; }

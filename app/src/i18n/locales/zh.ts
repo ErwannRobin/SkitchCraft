@@ -426,5 +426,12 @@ const strings: Record<string, string> = {
   "Updates, permissions and other app messages": "更新、权限及其他应用消息",
   "Something went wrong. Can be muted, never hidden": "出现问题。可以静音，但不能隐藏",
   "Reset to defaults": "恢复默认设置",
+  "Some edited text could not be saved exactly": "部分已编辑的文字未能精确保存",
+  "Lines set in a similar standard font, as the page font lacks some of the letters: {n}": "页面字体缺少部分字母，改用相近标准字体的行：{n}",
+  "Lines whose old text could not be removed from the page and is covered instead: {n}": "旧文字无法从页面中移除、改为覆盖的行：{n}",
+  "Pages saved as pictures (obscured or edited pictures), where text is no longer text: {n}": "保存为图片的页面（含遮盖或编辑过的图片），其中的文字不再是文字：{n}",
+  "Characters no font could write, saved as ?: {n}": "任何字体都无法写出、保存为 ? 的字符：{n}",
+  "This text is turned or not left to right: it can be copied, but not edited.": "此文字被旋转或不是从左到右：可以复制，但不能编辑。",
+  "Select some text of a PDF page first": "请先选择 PDF 页面中的文字",
 };
 export default strings;

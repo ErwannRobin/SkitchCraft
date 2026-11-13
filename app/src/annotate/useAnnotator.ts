@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Annotation, Color, ImageSummary, Point, Rect } from '../lib/types';
+import type { Annotation, Color, ImageSummary, PdfLine, Point, Rect } from '../lib/types';
+import type { PdfLineHit } from '../viewer/pdfLine';
 import type { ToolPointerCtx } from '../viewer/ImageCanvas';
 import { arrangeList } from './arrange';
+import { bakeLines } from './bakeLine';
 import { drawWithRatio, ratioValue, refitToRatio, resizeWithRatio } from './cropRatio';
 import {
   ARROW_WIDTH, defaultStrokeWidth, demoAnnotations, roundedCornerRadius, hitHandle, isRotatable, hitTest, hitTopmost, newId, normRect,
@@ -33,8 +35,10 @@ export { recolourAnnotation, resizeAnnotation, restyleAnnotation } from './resty
 
 export interface TextEditorState {
   key: number; id: string | null; at: Point; content: string; size: number; color: Color; outline: Color; rotation: number;
-  /** Editing text that is part of the picture (a PDF's): `rect` is covered with `color` under the new text. */
-  cover?: { rect: Rect; color: Color };
+  /** Editing a line of the PDF page's own text in place: the original is covered with its paper, the page's font is used. */
+  line?: PdfLine;
+  /** Where the caret goes (characters from the start); default the end. */
+  caret?: number;
 }
 
 /** One state of the history: the annotations, the crop and the edited image (null: the file's own picture). */
@@ -173,7 +177,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   };
   const closeEditor = () => { const n = pending.current; pending.current = null; setEditor(n); };
   const editExisting = (a: Extract<Annotation, { kind: 'text' }>) =>
-    openEditor({ id: a.id, at: a.position, content: a.content, size: a.size, color: a.color, outline: a.outline ?? DEFAULT_STYLE.outline, rotation: a.rotation ?? 0 });
+    openEditor({ id: a.id, at: a.position, content: a.content, size: a.size, color: a.color, outline: a.outline ?? DEFAULT_STYLE.outline, rotation: a.rotation ?? 0, line: a.line });
 
   const clampToDoc = (p: Point): Point => {
     const d = docR.current; if (!d) return p;
@@ -450,12 +454,14 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const ed = editorR.current;
     if (!ed || (key !== undefined && key !== ed.key)) return;
     editorR.current = null;
-    if (ed.cover) {
-      // text of the picture: unchanged = nothing to do; otherwise cover the original and set the new text over it
-      if (content !== ed.content) {
-        const cover: Annotation = { kind: 'rect', id: newId(), bounds: ed.cover.rect, stroke: null, fill: ed.cover.color, cornerRadius: 0, replacesText: true };
-        const text: Annotation[] = content.trim() === '' ? [] : [{ kind: 'text', id: newId(), position: ed.at, content, color: ed.color, size: ed.size, background: null, outline: ed.outline }];
-        push((l) => [...l, cover, ...text]);
+    if (ed.line) {
+      // a line of the page's own text: its edit stays as long as the text differs from the original (empty = the line is deleted)
+      const original = ed.line.text;
+      if (ed.id) {
+        if (content === original) push((l) => l.filter((a) => a.id !== ed.id));
+        else if (content !== ed.content) push((l) => l.map((a) => (a.id === ed.id && a.kind === 'text' ? { ...a, content } : a)));
+      } else if (content !== original) {
+        push((l) => [...l, { kind: 'text', id: newId(), position: ed.at, content, color: ed.color, size: ed.size, background: null, outline: ed.outline, line: ed.line }]);
       }
     } else if (ed.id) {
       if (content.trim() === '') push((l) => l.filter((a) => a.id !== ed.id));
@@ -639,7 +645,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
 
   const applyImageEdit = useCallback((next: ImageSummary, map: PointMap | null) => {
     commit((s) => {
-      const list = map ? s.list.map((a) => mapAnnotation(a, map)) : s.list;
+      const list = map ? bakeLines(s.list).map((a) => mapAnnotation(a, map)) : s.list;
       const crop = map && s.crop ? (isAffineOn(map, s.crop) ? mapRectBounds(s.crop, map) : null) : s.crop;
       return historyPush(s, list, crop, next);
     });
@@ -715,9 +721,16 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       return x === s ? null : x;
     }),
     setFutureGuard: (g: FutureGuard | null) => { guardR.current = g; },
-    /** Opens the text editor on text that is part of the picture, covering it with `cover` once changed. */
-    editPictureText: (ed: { at: Point; content: string; size: number; color: Color; cover: { rect: Rect; color: Color } }) =>
-      openEditor({ id: null, at: ed.at, content: ed.content, size: ed.size, color: ed.color, outline: { r: 0, g: 0, b: 0, a: 0 }, rotation: 0, cover: ed.cover }),
+    /**
+     * Opens the text editor on a line of the PDF page's own text (`hit`, see viewer/pdfLine.ts): the line's existing edit
+     * when it has one, else a new edit of the original with the caret `hit.caret` characters in.
+     */
+    editPdfLine: (hit: PdfLineHit) => {
+      const prior = hR.current.list.find((a) => a.kind === 'text' && a.line && Math.abs(a.line.baseline - hit.line.baseline) < 0.3 * hit.size
+        && a.line.box.x < hit.line.box.x + hit.line.box.width && hit.line.box.x < a.line.box.x + a.line.box.width);
+      if (prior?.kind === 'text') { editExisting(prior); return; }
+      openEditor({ id: null, at: hit.at, content: hit.line.text, size: hit.size, color: hit.color, outline: { r: 0, g: 0, b: 0, a: 0 }, rotation: 0, line: hit.line, caret: hit.caret });
+    },
     image: h.image, applyImageEdit, referencedDocIds,
     isEditing: editor !== null || cropDraft !== null || transforming,
     // App / layer wiring

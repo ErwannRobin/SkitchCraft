@@ -4,7 +4,7 @@ import { pushRecent } from './storage';
 
 const noop = () => {};
 const host = (over: Partial<CommandHost> = {}): CommandHost => ({
-  hasDoc: true, hasSelection: false, hasAnnotations: false, hasFolder: false, canUndo: false, canRedo: false, wheelMode: 'auto', recentFiles: [],
+  hasDoc: true, hasSelection: false, hasAnnotations: false, hasFolder: false, canUndo: false, canRedo: false, wheelMode: 'auto', recentFiles: [], editPdfText: noop, pdfTextEditable: false,
   setTool: noop, openImage: noop, openFolder: noop, copy: noop, closeImage: noop, openPath: noop,
   undo: noop, redo: noop, clearAnnotations: noop, selectAll: noop, duplicate: noop, deleteSelected: noop, arrange: noop, rotateSelected: noop, resetRotation: noop,
   fit: noop, actual: noop, zoomIn: noop, zoomOut: noop, imageCommands: [{ id: 'crop', label: 'Crop', keywords: ['trim'], reason: null }], runImage: noop,
@@ -145,5 +145,17 @@ describe('closing', () => {
     expect(close({ hasDoc: false, hasMedia: true }).disabled).toBeFalsy();
     expect(close({ hasDoc: false, hasMedia: false }).disabled).toBeTruthy();
     expect(close({}).shortcut).toBe('⌘W');
+  });
+});
+
+describe('Edit text (PDF)', () => {
+  const edit = (over: Partial<CommandHost>) => buildCommands(host(over)).find((c) => c.id === 'edit.pdfText')!;
+  it('applies only when PDF text is selected, and runs the host action', () => {
+    expect(edit({ pdfTextEditable: false }).disabled).toBeTruthy();
+    let ran = 0;
+    const c = edit({ pdfTextEditable: true, editPdfText: () => { ran++; } });
+    expect(c.disabled).toBeFalsy();
+    c.run();
+    expect(ran).toBe(1);
   });
 });

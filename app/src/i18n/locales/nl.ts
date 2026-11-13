@@ -426,5 +426,12 @@ const strings: Record<string, string> = {
   "Updates, permissions and other app messages": "Updates, rechten en andere berichten van de app",
   "Something went wrong. Can be muted, never hidden": "Er is iets misgegaan. Kan worden gedempt, nooit verborgen",
   "Reset to defaults": "Standaardwaarden herstellen",
+  "Some edited text could not be saved exactly": "Een deel van de bewerkte tekst kon niet exact worden opgeslagen",
+  "Lines set in a similar standard font, as the page font lacks some of the letters: {n}": "Regels in een vergelijkbaar standaardlettertype gezet, omdat het paginalettertype niet alle letters heeft: {n}",
+  "Lines whose old text could not be removed from the page and is covered instead: {n}": "Regels waarvan de oude tekst niet uit de pagina kon worden verwijderd en die in plaats daarvan zijn afgedekt: {n}",
+  "Pages saved as pictures (obscured or edited pictures), where text is no longer text: {n}": "Pagina’s opgeslagen als afbeelding (verborgen of bewerkte afbeelding), waar tekst geen tekst meer is: {n}",
+  "Characters no font could write, saved as ?: {n}": "Tekens die geen lettertype kan schrijven, opgeslagen als ?: {n}",
+  "This text is turned or not left to right: it can be copied, but not edited.": "Deze tekst is gedraaid of loopt niet van links naar rechts: hij kan worden gekopieerd, maar niet bewerkt.",
+  "Select some text of a PDF page first": "Selecteer eerst tekst van een pdf-pagina",
 };
 export default strings;

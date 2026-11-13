@@ -2,7 +2,8 @@
 // Loaded on demand (only when a PDF is opened).
 import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import type { Color, TextLine, TextWord } from './types';
+import type { Color } from './types';
+import { pdfLayers, pdfRuns } from '../viewer/pdfRuns';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -12,7 +13,7 @@ const TARGET_LONG_SIDE = 2400;
 /** The scale (pixels per point) a page of `w` x `h` points renders at. */
 export const pageScale = (w: number, h: number) => Math.min(4, Math.max(1.5, TARGET_LONG_SIDE / Math.max(w, h, 1)));
 
-export interface RenderedPage { index: number; count: number; png: Uint8Array; width: number; height: number; text: TextLine[]; /** Picture pixels per PDF point. */ scale: number }
+export interface RenderedPage { index: number; count: number; png: Uint8Array; width: number; height: number; /** The page has text of its own (a text layer). */ hasText: boolean; /** Picture pixels per PDF point. */ scale: number }
 
 export type PdfDoc = pdfjs.PDFDocumentProxy;
 
@@ -54,9 +55,18 @@ export function layoutPdfText(doc: PdfDoc, index: number, scale: number, contain
     const viewport = page.getViewport({ scale });
     container.replaceChildren();
     container.style.setProperty('--total-scale-factor', String(scale));
-    layer = new pdfjs.TextLayer({ textContentSource: page.streamTextContent({ includeMarkedContent: true, disableNormalization: true }), container, viewport });
+    const content = await page.getTextContent({ includeMarkedContent: true, disableNormalization: true });
+    if (cancelled) return;
+    layer = new pdfjs.TextLayer({ textContentSource: content, container, viewport });
     await layer.render();
     if (cancelled) return;
+    // each run's font, for editing a line (the layer's runs come in the order of the text items)
+    pdfLayers.set(container, { doc, index, scale });
+    const items = content.items.filter((i) => 'str' in i);
+    layer.textDivs.forEach((div, i) => {
+      const it = items[i];
+      if (it && 'str' in it && div.textContent === it.str) pdfRuns.set(div, { fontName: it.fontName, fallback: content.styles[it.fontName]?.fontFamily ?? 'sans-serif', dir: it.dir });
+    });
     // the exact size of the page's picture (the layer rounds it down)
     container.style.width = `${viewport.width}px`;
     container.style.height = `${viewport.height}px`;
@@ -85,13 +95,13 @@ export async function renderPdfPages(doc: PdfDoc, onPage: (p: RenderedPage) => P
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-      const text = await pageText(page, viewport, ctx).catch(() => [] as TextLine[]);
+      const hasText = await page.getTextContent().then((c) => c.items.some((i) => 'str' in i && i.str.trim() !== ''), () => false);
       const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'));
       if (!blob) throw new Error('could not encode the page');
       const png = new Uint8Array(await blob.arrayBuffer());
       page.cleanup();
       canvas.width = canvas.height = 0;
-      if ((await onPage({ index: i - 1, count, png, width: viewport.width, height: viewport.height, text, scale: viewport.scale })) === false) break;
+      if ((await onPage({ index: i - 1, count, png, width: viewport.width, height: viewport.height, hasText, scale: viewport.scale })) === false) break;
     }
     return count;
   }
@@ -99,51 +109,39 @@ export async function renderPdfPages(doc: PdfDoc, onPage: (p: RenderedPage) => P
 
 const lum = (c: Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 
-/** The page's text runs as lines (pixels of the rendered page), with the colours around and of the text. */
-async function pageText(page: pdfjs.PDFPageProxy, viewport: pdfjs.PageViewport, ctx: CanvasRenderingContext2D): Promise<TextLine[]> {
-  const content = await page.getTextContent();
-  const W = ctx.canvas.width, H = ctx.canvas.height;
-  const out: TextLine[] = [];
-  for (const item of content.items) {
-    if (!('str' in item) || !item.str.trim()) continue;
-    const tx = pdfjs.Util.transform(viewport.transform, item.transform) as number[];
-    // upright text only (turned text can still be copied once recognised, not edited)
-    if (Math.abs(tx[1]) > 0.01 || Math.abs(tx[2]) > 0.01) continue;
-    const size = Math.hypot(tx[2], tx[3]);
-    const ascent = (content.styles[item.fontName] as { ascent?: number } | undefined)?.ascent ?? 0.8;
-    const x = tx[0] < 0 ? tx[4] - item.width * viewport.scale : tx[4];
-    const w = item.width * viewport.scale;
-    const y = tx[5] - size * Math.min(1, Math.max(0.6, ascent));
-    const h = size * 1.2;
-    if (w < 1 || h < 1 || x > W || y > H) continue;
-    // words share the run's width by length
-    const words: TextWord[] = [];
-    const total = item.str.length;
-    for (const m of item.str.matchAll(/\S+/g)) {
-      const s0 = m.index ?? 0, s1 = s0 + m[0].length;
-      words.push({ text: m[0], x: x + (w * s0) / total, y, w: (w * (s1 - s0)) / total, h });
-    }
-    // paper: the pixels just around the run; ink: the one inside it farthest from the paper
-    const bx = Math.max(0, Math.floor(x) - 2), by = Math.max(0, Math.floor(y) - 2);
-    const bw = Math.min(W - bx, Math.ceil(w) + 4), bh = Math.min(H - by, Math.ceil(h) + 4);
-    let paper: Color = { r: 255, g: 255, b: 255, a: 255 }, ink: Color = { r: 0, g: 0, b: 0, a: 255 };
-    if (bw > 2 && bh > 2) {
-      const d = ctx.getImageData(bx, by, bw, bh).data;
-      const px = (i: number): Color => ({ r: d[i], g: d[i + 1], b: d[i + 2], a: 255 });
-      const edge: Color[] = [];
-      for (let xx = 0; xx < bw; xx++) { edge.push(px(xx * 4), px(((bh - 1) * bw + xx) * 4)); }
-      for (let yy = 0; yy < bh; yy++) { edge.push(px(yy * bw * 4), px((yy * bw + bw - 1) * 4)); }
-      // the brightest half of the edge is the paper (glyphs may touch the edge)
-      edge.sort((a, b) => lum(b) - lum(a));
-      const half = edge.slice(0, Math.max(1, edge.length >> 1));
-      paper = { r: Math.round(half.reduce((s1, c) => s1 + c.r, 0) / half.length), g: Math.round(half.reduce((s1, c) => s1 + c.g, 0) / half.length), b: Math.round(half.reduce((s1, c) => s1 + c.b, 0) / half.length), a: 255 };
-      let best = -1;
-      for (let i = 0; i < d.length; i += 4) {
-        const c = px(i), dist = Math.abs(c.r - paper.r) + Math.abs(c.g - paper.g) + Math.abs(c.b - paper.b);
-        if (dist > best) { best = dist; ink = c; }
-      }
-    }
-    out.push({ text: item.str, x, y, w, h, words, edit: { size, ink, paper } });
+/** The paper (the colour most of the box's edge has) and the ink (the colour farthest from it) of drawn pixels. */
+export function inkAndPaper(d: Uint8ClampedArray, w: number, h: number): { ink: Color; paper: Color } {
+  const px = (i: number): Color => ({ r: d[i], g: d[i + 1], b: d[i + 2], a: 255 });
+  const buckets = new Map<number, Color[]>();
+  const add = (i: number) => {
+    const c = px(i), k = ((c.r >> 4) << 8) | ((c.g >> 4) << 4) | (c.b >> 4);
+    (buckets.get(k) ?? buckets.set(k, []).get(k)!).push(c);
+  };
+  for (let x = 0; x < w; x++) { add(x * 4); add(((h - 1) * w + x) * 4); }
+  for (let y = 0; y < h; y++) { add(y * w * 4); add((y * w + w - 1) * 4); }
+  let best: Color[] = [];
+  for (const b of buckets.values()) if (b.length > best.length) best = b;
+  const n = Math.max(1, best.length);
+  const paper: Color = best.length
+    ? { r: Math.round(best.reduce((a, c) => a + c.r, 0) / n), g: Math.round(best.reduce((a, c) => a + c.g, 0) / n), b: Math.round(best.reduce((a, c) => a + c.b, 0) / n), a: 255 }
+    : { r: 255, g: 255, b: 255, a: 255 };
+  let far = -1, ink: Color = lum(paper) > 128 ? { r: 0, g: 0, b: 0, a: 255 } : { r: 255, g: 255, b: 255, a: 255 };
+  for (let i = 0; i < d.length; i += 4) {
+    const c = px(i), dist = Math.abs(c.r - paper.r) + Math.abs(c.g - paper.g) + Math.abs(c.b - paper.b);
+    if (dist > far) { far = dist; ink = c; }
   }
+  return { ink, paper };
+}
+
+/** The ink and paper colours of the part of page `index` in `box` (the picture's pixels at `scale`), read off a fresh drawing of it. */
+export async function samplePdfInk(doc: PdfDoc, index: number, scale: number, box: { x: number; y: number; width: number; height: number }): Promise<{ ink: Color; paper: Color }> {
+  const canvas = document.createElement('canvas');
+  const x = Math.max(0, Math.floor(box.x)), y = Math.max(0, Math.floor(box.y));
+  canvas.width = Math.min(4000, Math.max(3, Math.ceil(box.x + box.width) - x));
+  canvas.height = Math.min(1000, Math.max(3, Math.ceil(box.y + box.height) - y));
+  await drawPdfRegion(doc, index, scale, x, y, canvas).done;
+  const ctx = canvas.getContext('2d');
+  const out = ctx ? inkAndPaper(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height) : { ink: { r: 0, g: 0, b: 0, a: 255 }, paper: { r: 255, g: 255, b: 255, a: 255 } };
+  canvas.width = canvas.height = 0;
   return out;
 }

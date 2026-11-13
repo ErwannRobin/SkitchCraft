@@ -39,6 +39,8 @@ export interface CommandHost {
   /** @deprecated replaced by saveAs (file.export is now file.saveAs); no longer called. */
   exportImage?(): void;
   undo(): void; redo(): void; clearAnnotations(): void;
+  /** Edits the line of PDF text the selection starts in; `pdfTextEditable` is true when a PDF page has such a selection. */
+  editPdfText(): void; pdfTextEditable: boolean;
   selectAll(): void; duplicate(): void; deleteSelected(): void; arrange(w: ArrangeWhere): void; rotateSelected(deg: number): void; resetRotation(): void;
   fit(): void; actual(): void; zoomIn(): void; zoomOut(): void;
   imageCommands: ImageCmdItem[]; runImage(id: ImageCommand): void;
@@ -140,6 +142,7 @@ export function buildCommands(h: CommandHost): Command[] {
     c('app.settings', 'Settings…', 'Window', h.openSettings, { shortcut: '⌘,', keywords: ['preferences', 'options', 'shortcuts', 'export defaults'] }),
     c('edit.undo', 'Undo', 'Edit', h.undo, { shortcut: '⌘Z', disabled: lock ?? (h.canUndo ? null : 'Nothing to undo') }),
     c('edit.redo', 'Redo', 'Edit', h.redo, { shortcut: '⇧⌘Z', disabled: lock ?? (h.canRedo ? null : 'Nothing to redo') }),
+    c('edit.pdfText', 'Edit text', 'Edit', h.editPdfText, { keywords: ['pdf', 'line', 'change text', 'modify'], disabled: lock ?? (h.pdfTextEditable ? null : 'Select some text of a PDF page first') }),
     c('edit.clear', 'Clear annotations', 'Edit', h.clearAnnotations, { keywords: ['remove all'], disabled: lock ?? (h.hasAnnotations ? null : 'No annotations') }),
     c('view.fit', 'Zoom to fit', 'View', h.fit, { shortcut: '⌘0', disabled: onDoc }),
     c('view.actual', 'Actual size (100%)', 'View', h.actual, { shortcut: '⌘1', keywords: ['zoom'], disabled: onDoc }),

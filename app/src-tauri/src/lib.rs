@@ -6,6 +6,7 @@ mod error;
 mod files;
 mod library;
 mod menu;
+mod pdf_text;
 mod protocol;
 mod selftest;
 mod session;

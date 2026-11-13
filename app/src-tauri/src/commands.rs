@@ -12,6 +12,7 @@ use vw_engine::{ExportFormat, ImageSummary, Raster};
 use vw_folder::{FolderEntry, SortKey};
 
 use crate::error::CmdError;
+use crate::pdf_text::{PdfLineEdit, PdfSaveNotes};
 use crate::state::{AppState, EngineStats};
 
 pub(crate) type Shared<'a> = State<'a, Arc<AppState>>;
@@ -2177,9 +2178,9 @@ pub struct PdfPageSpec {
     pub doc_id: Option<u64>,
     pub annotations: Vec<Annotation>,
     pub crop: Option<Rect>,
-    /// The page's own text was edited: flatten it so the original text leaves the file.
+    /// Lines of the page's own text that were edited: removed from the page's text and written again as real text.
     #[serde(default)]
-    pub flatten: bool,
+    pub edits: Vec<PdfLineEdit>,
 }
 
 fn export_pdf_impl(
@@ -2187,22 +2188,31 @@ fn export_pdf_impl(
     source: &Path,
     pages: &[PdfPageSpec],
     out: &Path,
-) -> Result<(), CmdError> {
+) -> Result<PdfSaveNotes, CmdError> {
     let mut edits = Vec::new();
+    let mut flattened = 0;
     for p in pages {
-        if p.annotations.is_empty() && p.crop.is_none() && p.doc_id.is_none() && !p.flatten {
+        if p.annotations.is_empty() && p.crop.is_none() && p.doc_id.is_none() && p.edits.is_empty()
+        {
             continue; // untouched: the page stays as it is
         }
         let (rendered, _, _) =
             vw_engine::decode_file(Path::new(&p.path), &vw_engine::DecodeOptions::default())?;
         let render_width = rendered.width;
         // obscured areas must not leave the hidden content in the file; an edited picture no longer matches the page
-        let flatten = p.flatten
-            || p.doc_id.is_some()
+        let flatten = p.doc_id.is_some()
             || p.annotations
                 .iter()
                 .any(|a| matches!(a, Annotation::Redaction { .. }));
         if flatten {
+            // edited text lines are drawn into the picture (the page's text is a picture from here on)
+            let annotations: Vec<Annotation> = p
+                .annotations
+                .iter()
+                .cloned()
+                .chain(p.edits.iter().enumerate().flat_map(|(n, e)| e.baked(n)))
+                .collect();
+            flattened += usize::from(!p.edits.is_empty());
             let mut raster = match p.doc_id {
                 Some(id) => state.store.full_image(id)?,
                 None => rendered,
@@ -2211,7 +2221,7 @@ fn export_pdf_impl(
                 raster.width,
                 raster.height,
                 &mut raster.pixels,
-                &p.annotations,
+                &annotations,
                 state.fonts(),
             )
             .map_err(|e| CmdError::invalid(e.to_string()))?;
@@ -2247,14 +2257,18 @@ fn export_pdf_impl(
                 change: vw_pdf::PageChange::Overlay {
                     overlay,
                     crop: p.crop.map(|c| [c.x, c.y, c.width, c.height]),
+                    text: p.edits.iter().map(PdfLineEdit::line_edit).collect(),
                 },
             });
         }
     }
-    vw_pdf::write_edited(source, &edits, out).map_err(|e| match e {
+    let report = vw_pdf::write_edited(source, &edits, out).map_err(|e| match e {
         vw_pdf::PdfError::Io(io) => CmdError::from(io),
         other => CmdError::new("pdf", other.to_string()),
-    })
+    })?;
+    let mut notes = PdfSaveNotes::from_report(&report);
+    notes.flattened_pages = flattened;
+    Ok(notes)
 }
 
 /// Saves the PDF `source_path` with the pages' annotations to `out_path` (may be `source_path` itself).
@@ -2264,7 +2278,7 @@ pub async fn export_pdf(
     source_path: String,
     pages: Vec<PdfPageSpec>,
     out_path: String,
-) -> Result<(), CmdError> {
+) -> Result<PdfSaveNotes, CmdError> {
     let state = state.inner().clone();
     blocking(move || {
         export_pdf_impl(

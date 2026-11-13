@@ -426,5 +426,12 @@ const strings: Record<string, string> = {
   "Updates, permissions and other app messages": "Cập nhật, quyền truy cập và các thông báo khác của ứng dụng",
   "Something went wrong. Can be muted, never hidden": "Đã xảy ra lỗi. Có thể tắt tiếng, không bao giờ ẩn",
   "Reset to defaults": "Đặt lại mặc định",
+  "Some edited text could not be saved exactly": "Một phần văn bản đã sửa không thể lưu chính xác",
+  "Lines set in a similar standard font, as the page font lacks some of the letters: {n}": "Các dòng dùng phông chuẩn tương tự vì phông của trang thiếu một số chữ: {n}",
+  "Lines whose old text could not be removed from the page and is covered instead: {n}": "Các dòng mà văn bản cũ không thể xóa khỏi trang nên được che lại: {n}",
+  "Pages saved as pictures (obscured or edited pictures), where text is no longer text: {n}": "Các trang được lưu dưới dạng ảnh (vùng bị che hoặc ảnh đã sửa), nơi văn bản không còn là văn bản: {n}",
+  "Characters no font could write, saved as ?: {n}": "Ký tự mà không phông nào viết được, được lưu thành ?: {n}",
+  "This text is turned or not left to right: it can be copied, but not edited.": "Văn bản này bị xoay hoặc không đi từ trái sang phải: có thể sao chép nhưng không thể sửa.",
+  "Select some text of a PDF page first": "Hãy chọn văn bản của một trang PDF trước",
 };
 export default strings;

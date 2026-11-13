@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { AnnotationLayer } from './annotate/AnnotationLayer';
 import { PdfTextLayer, copyPdfText, selectAllPdfText, selectedPdfText } from './viewer/PdfTextLayer';
+import { pdfLineEdits, pdfSaveLimits } from './annotate/pdfLineEdits';
+import { pdfLineAt, pdfLineAtPoint, pdfSelectionStart, pdfSpanOf, selectionStart, type LineRefusal, type PdfLineHit } from './viewer/pdfLine';
 import { TOOL_KEYS, type ToolId } from './annotate/toolState';
 import { EMPTY_HISTORY, historyDocIds, useAnnotator, type History, type HistoryState } from './annotate/useAnnotator';
 import { IMAGE_COMMANDS, useImageEdits, type ImageCommand, type Notify } from './edit/useImageEdits';
@@ -39,7 +41,7 @@ import { resizeFrame, type Edge, type Frame } from './platform/windowFrame';
 import { MediaView } from './media/MediaView';
 import { editPointMap } from './annotate/transform';
 import type { PdfDoc } from './lib/pdf';
-import { flatWords, lineAt, readingOrder, selectedText, wordAt, type FlatWord } from './annotate/textSelection';
+import { flatWords, readingOrder, selectedText, wordAt, type FlatWord } from './annotate/textSelection';
 import { annotationBounds } from './annotate/geometry';
 import { rotateAngleDims } from './edit/editDims';
 import { NO_CORRECTIONS, correctionMatrix, cssMatrix, isIdentity, keystoneQuad, shareOf, throughView, type CorrectionKind, type Corrections } from './edit/corrections';
@@ -595,8 +597,8 @@ export default function App({ backend }: { backend: Backend }) {
    * it was last saved. */
   const pdfPages = useRef(new Map<string, { pdf: string; index: number; scale: number }>());
   const pdfDocs = useRef(new Map<string, { pages: string[]; out: string | null; proxy: PdfDoc | null }>());
-  /** Page picture -> the PDF's own text on it (pixels of the picture). */
-  const pdfText = useRef(new Map<string, TextLine[]>());
+  /** Page pictures whose PDF page has text of its own (its text layer; others get recognised text). */
+  const pdfText = useRef(new Set<string>());
   const openPdfRef = useRef<(path: string) => Promise<void>>(async () => {});
   const savePdfRef = useRef<(ask: boolean) => Promise<boolean>>(async () => false);
   /** Set once the document opener exists (it needs openFile, defined below). */
@@ -704,7 +706,7 @@ export default function App({ backend }: { backend: Backend }) {
         const out = await backend.writePdfPage(path, pg.index, pg.png);
         pages.push(out);
         pdfPages.current.set(out, { pdf: path, index: pg.index, scale: pg.scale });
-        pdfText.current.set(out, pg.text);
+        if (pg.hasText) pdfText.current.add(out);
         if (pg.index === 0) {
           setBusy(false); busyRef.current = false;
           const l = await backend.listPaths([out], 'name');
@@ -805,6 +807,7 @@ export default function App({ backend }: { backend: Backend }) {
   const copyTextRef = useRef<() => boolean>(() => false);
   /** A PDF page's text layer is on screen and takes the pointer (the pointer tool, no edited picture). */
   const pdfTextRef = useRef(false);
+  const editPdfSelectionRef = useRef<(remembered: boolean) => boolean>(() => false);
   const copyNow = useCallback(async () => {
     // selected text (of a PDF page, or recognised in a picture) wins over copying the picture
     if (copyPdfText() || copyTextRef.current()) return;
@@ -930,8 +933,8 @@ export default function App({ backend }: { backend: Backend }) {
       if (h) histories.set(p, h);
     }
     const specs: PdfPageSpec[] = [...histories].map(([p, h]) => ({
-      index: pdfPages.current.get(p)!.index, path: p, docId: h.image?.docId ?? null, annotations: h.list, crop: h.crop,
-      flatten: h.list.some((a) => a.kind === 'rect' && a.replacesText),
+      index: pdfPages.current.get(p)!.index, path: p, docId: h.image?.docId ?? null, crop: h.crop,
+      annotations: h.list.filter((a) => !(a.kind === 'text' && a.line)), edits: pdfLineEdits(h.list),
     }));
     return { histories, specs };
   };
@@ -947,11 +950,13 @@ export default function App({ backend }: { backend: Backend }) {
     const target = /\.pdf$/i.test(out) ? out : `${out}.pdf`;
     setBusy(true); busyRef.current = true;
     try {
-      await backend.exportPdf(info.pdf, specs, target);
+      const notes = await backend.exportPdf(info.pdf, specs, target);
       const first = !pdf.out || ask;
       pdf.out = target;
       for (const [p, h] of histories) markSaved(p, h);
       if (first) push('save', t('Saved'), target);
+      const limits = pdfSaveLimits(notes);
+      if (limits.length) push('pdf', t('Some edited text could not be saved exactly'), limits.map((l) => t(l.text, { n: l.n })).join('\n'));
       return true;
     } catch (e) { fail(e); return false; } finally { setBusy(false); busyRef.current = false; }
   }, [backend, markSaved, push, fail]);
@@ -1520,6 +1525,8 @@ export default function App({ backend }: { backend: Backend }) {
       if (e.altKey) return;
       if (e.key === '?') { e.preventDefault(); showShortcuts(); return; }
       if (coveredRef.current) return; // the grid and the comparison handle their own keys
+      // Enter on selected PDF text edits the line the selection starts in
+      if (e.key === 'Enter' && !e.shiftKey && !hasSel && pdfTextRef.current && window.getSelection()?.isCollapsed === false && editPdfSelectionRef.current(false)) { e.preventDefault(); return; }
       if (e.key === 'Backspace' || e.key === 'Delete') { if (sel && hasSel) { e.preventDefault(); a.deleteSelected(); } return; }
       if (k === 'arrowleft' || k === 'arrowright') {
         // with a selection the annotator owns the arrows (nudge)
@@ -1660,19 +1667,20 @@ export default function App({ backend }: { backend: Backend }) {
     return () => ann.setTextLayer(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  /** Edits the PDF text line at `p` (page picture px): covers it and puts an editable text on it (reworked in T4). */
-  const editPdfTextAt = useCallback((p: { x: number; y: number }) => {
-    const nav = docRef.current;
-    const lines = nav ? pdfText.current.get(nav.path) : undefined; // (page text lines, kept for editing)
-    if (!lines) return;
-    const li = lineAt(lines, p), l = li >= 0 ? lines[li] : null;
-    if (!l?.edit) return;
-    window.getSelection()?.removeAllRanges();
-    annot.current.editPictureText({
-      at: { x: l.x, y: l.y }, content: l.text, size: l.edit.size, color: l.edit.ink,
-      cover: { rect: { x: l.x - 1, y: l.y - 1, width: l.w + 2, height: l.h + 2 }, color: l.edit.paper },
-    });
-  }, []);
+  // ---- editing a line of a PDF page's own text in place (Text tool click, Enter on a selection, context menu, palette)
+  const startLineEdit = useCallback((found: Promise<PdfLineHit | LineRefusal | null>) => {
+    void found.then((r) => {
+      if (r === 'turned') push('pdf', t('This text is turned or not left to right: it can be copied, but not edited.'));
+      else if (r && r !== 'unknown') { window.getSelection()?.removeAllRanges(); annot.current.editPdfLine(r); }
+    }, () => {});
+  }, [push]);
+  const editSelectedPdfLine = useCallback((remembered: boolean): boolean => {
+    const s = remembered ? pdfSelectionStart() : selectionStart();
+    if (!s) return false;
+    startLineEdit(pdfLineAt(s.span, s.offset));
+    return true;
+  }, [startLineEdit]);
+  editPdfSelectionRef.current = editSelectedPdfLine;
   // ---- crop tool: straighten (preview turns only the picture) and the options bar's placement
   const cropping = ann.tool === 'crop' && !!ann.cropDraft;
   // a new picture (turned, flipped, another image) or leaving the crop tool ends the straightening preview;
@@ -1769,11 +1777,14 @@ export default function App({ backend }: { backend: Backend }) {
     const none = a.selectedIds.length === 0;
     const pdfSel = selectedPdfText();
     const pdfOn = pdfTextRef.current;
+    // the PDF text under the pointer (the layer takes the pointer with the pointer and Text tools)
+    const overSpan = pdfSpanOf(document.elementFromPoint(info.clientX, info.clientY));
     const picked = a.annotations.filter((x) => a.selectedIds.includes(x.id));
     const selText = picked.length === 1 && picked[0].kind === 'text';
     const bentArrow = picked.some((x) => x.kind === 'arrow' && !!x.via);
     const entries: MenuEntry[] = none ? [
       ...(pdfSel ? [{ label: 'Copy', shortcut: displayShortcut('⌘C', mac), run: () => { void navigator.clipboard?.writeText(pdfSel).catch(() => {}); } } as const] : []),
+      ...(overSpan ? [{ label: 'Edit text', run: () => startLineEdit(pdfLineAtPoint(info.clientX, info.clientY, overSpan)) } as const] : []),
       { label: 'Select all', shortcut: displayShortcut('⌘A', mac), disabled: a.annotations.length || pdfOn ? null : 'No annotations', run: () => { if (!(pdfOn && selectAllPdfText())) a.selectAll(); } },
       { label: 'Paste', disabled: 'Nothing to paste', run: () => {} },
       { separator: true },
@@ -1795,7 +1806,7 @@ export default function App({ backend }: { backend: Backend }) {
       ...(bentArrow ? [{ label: 'Straighten arrow', run: () => a.straightenSelected() }] : []),
     ];
     setOverlay({ kind: 'menu', x: info.clientX, y: info.clientY, entries });
-  }, []);
+  }, [startLineEdit]);
 
   const openStripMenu = useCallback((i: number, x: number, y: number) => {
     const e = listingRef.current?.entries[i]; if (!e) return;
@@ -1812,6 +1823,7 @@ export default function App({ backend }: { backend: Backend }) {
     share: (service: string) => { void share(service); },
     covered: covered ? COVERED_REASON : null,
     hasDoc, hasMedia: !!media, hasSelection, hasAnnotations: ann.annotations.length > 0, hasFolder: !!listing, canUndo: ann.canUndo, canRedo: ann.canRedo, wheelMode, recentFiles: recentPaths,
+    editPdfText: () => { editSelectedPdfLine(true); }, pdfTextEditable: !!pdfPage && !ann.image && !warp && !!pdfSelectionStart(),
     unsaved: recoveryList.sessions ?? [], unsavedBlocked, restoreUnsaved, discardUnsaved,
     setTool: ann.setTool, openImage: pickFile, openFolder: pickFolder, copy: copyNow, closeImage: () => { if (docRef.current || mediaRef.current) void closeDoc(); }, openPath,
     undo, redo, clearAnnotations: ann.clear,
@@ -1869,7 +1881,7 @@ export default function App({ backend }: { backend: Backend }) {
             onViewRotate={(deg) => rotateBy(deg, 'expand')} onContextMenu={openContextMenu} imageWarp={warp}
             adjust={edits.preview.adjust} previewRotation={edits.preview.rotation} hideImage={!!anim}
           >
-            {(view, vp, ctx) => (<>{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfPageUnderlay doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} size={ctx.doc} view={view} vp={vp} />}{anim && <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} />{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfTextLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} active={ann.tool === 'select'} onEdit={editPdfTextAt} />}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} />{edits.overlay(view, vp, ctx)}</>)}
+            {(view, vp, ctx) => (<>{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfPageUnderlay doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} size={ctx.doc} view={view} vp={vp} />}{anim && <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} />{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfTextLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} active={ann.tool === 'select'} editing={ann.tool === 'text'} onEditLine={startLineEdit} />}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
           {pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} pinned onPin={togglePin} />}
           {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : !pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} onPin={togglePin} />}

@@ -426,5 +426,12 @@ const strings: Record<string, string> = {
   "Updates, permissions and other app messages": "アップデート、権限、その他のアプリのメッセージ",
   "Something went wrong. Can be muted, never hidden": "問題が発生しました。ミュートはできますが、非表示にはできません",
   "Reset to defaults": "初期設定に戻す",
+  "Some edited text could not be saved exactly": "編集したテキストの一部を正確に保存できませんでした",
+  "Lines set in a similar standard font, as the page font lacks some of the letters: {n}": "ページのフォントに一部の文字がないため、近い標準フォントで書いた行: {n}",
+  "Lines whose old text could not be removed from the page and is covered instead: {n}": "元のテキストをページから取り除けず、代わりに覆った行: {n}",
+  "Pages saved as pictures (obscured or edited pictures), where text is no longer text: {n}": "画像として保存したページ（隠した部分や編集した画像があるページ）。文字はもう文字ではありません: {n}",
+  "Characters no font could write, saved as ?: {n}": "どのフォントでも書けず ? として保存した文字: {n}",
+  "This text is turned or not left to right: it can be copied, but not edited.": "このテキストは回転しているか、左から右ではありません。コピーはできますが編集はできません。",
+  "Select some text of a PDF page first": "先に PDF ページのテキストを選択してください",
 };
 export default strings;

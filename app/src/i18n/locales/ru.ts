@@ -426,5 +426,12 @@ const strings: Record<string, string> = {
   "Updates, permissions and other app messages": "Обновления, разрешения и другие сообщения приложения",
   "Something went wrong. Can be muted, never hidden": "Что-то пошло не так. Можно отключить звук, но нельзя скрыть",
   "Reset to defaults": "Сбросить по умолчанию",
+  "Some edited text could not be saved exactly": "Часть изменённого текста не удалось сохранить точно",
+  "Lines set in a similar standard font, as the page font lacks some of the letters: {n}": "Строки набраны похожим стандартным шрифтом, так как в шрифте страницы нет некоторых букв: {n}",
+  "Lines whose old text could not be removed from the page and is covered instead: {n}": "Строки, старый текст которых не удалось убрать со страницы и которые закрыты вместо этого: {n}",
+  "Pages saved as pictures (obscured or edited pictures), where text is no longer text: {n}": "Страницы сохранены как изображения (скрытые или изменённые картинки), текст в них больше не текст: {n}",
+  "Characters no font could write, saved as ?: {n}": "Символы, которые не может написать ни один шрифт, сохранены как ?: {n}",
+  "This text is turned or not left to right: it can be copied, but not edited.": "Этот текст повёрнут или идёт не слева направо: его можно скопировать, но не изменить.",
+  "Select some text of a PDF page first": "Сначала выделите текст на странице PDF",
 };
 export default strings;

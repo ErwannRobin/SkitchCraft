@@ -426,5 +426,12 @@ const strings: Record<string, string> = {
   "Updates, permissions and other app messages": "Güncellemeler, izinler ve diğer uygulama iletileri",
   "Something went wrong. Can be muted, never hidden": "Bir şeyler ters gitti. Sessize alınabilir, asla gizlenemez",
   "Reset to defaults": "Varsayılanlara sıfırla",
+  "Some edited text could not be saved exactly": "Düzenlenen metnin bir kısmı tam olarak kaydedilemedi",
+  "Lines set in a similar standard font, as the page font lacks some of the letters: {n}": "Sayfa yazı tipinde bazı harfler olmadığı için benzer bir standart yazı tipiyle yazılan satırlar: {n}",
+  "Lines whose old text could not be removed from the page and is covered instead: {n}": "Eski metni sayfadan kaldırılamayıp onun yerine örtülen satırlar: {n}",
+  "Pages saved as pictures (obscured or edited pictures), where text is no longer text: {n}": "Resim olarak kaydedilen sayfalar (gizlenmiş veya düzenlenmiş resimler), burada metin artık metin değil: {n}",
+  "Characters no font could write, saved as ?: {n}": "Hiçbir yazı tipinin yazamadığı ve ? olarak kaydedilen karakterler: {n}",
+  "This text is turned or not left to right: it can be copied, but not edited.": "Bu metin döndürülmüş veya soldan sağa değil: kopyalanabilir ama düzenlenemez.",
+  "Select some text of a PDF page first": "Önce bir PDF sayfasından metin seçin",
 };
 export default strings;

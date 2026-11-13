@@ -5,6 +5,8 @@
 //! - an untouched page is copied as it is (text, links and vectors kept);
 //! - an annotated page keeps its own content and gets the drawing on top, as a transparent image covering the page
 //!   (and a new crop box when the picture was cropped);
+//! - lines of the page's own text that were edited are removed from its content and written again as real text (see
+//!   `text.rs`), still with the page's own content otherwise;
 //! - a page that must not keep what is under the drawing (obscured areas) or whose picture was edited (turned,
 //!   resized...) is replaced by the flattened picture: its text, images and links are gone from the file.
 
@@ -12,7 +14,10 @@ use std::io::Write;
 use std::path::Path;
 
 use image::RgbaImage;
+
+mod text;
 use lopdf::{Document, Object, ObjectId, Stream, dictionary};
+pub use text::{EditReport, LineEdit};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PdfError {
@@ -31,6 +36,8 @@ pub enum PageChange {
     Overlay {
         overlay: RgbaImage,
         crop: Option<[f64; 4]>,
+        /// Edited lines of the page's own text (picture pixels of `overlay`'s size).
+        text: Vec<LineEdit>,
     },
     /// Replace the page by a JPEG picture of `width` x `height` pixels. `render_width` is the width the page was
     /// rendered at (display orientation): it keeps the page's physical scale.
@@ -166,7 +173,9 @@ fn page_content(doc: &Document, page: ObjectId) -> Vec<u8> {
 }
 
 /// Writes `src` with `edits` applied to `out` (through a temporary file, so a failure leaves nothing half written).
-pub fn write_edited(src: &Path, edits: &[PageEdit], out: &Path) -> Result<(), PdfError> {
+/// The report says what could not be done exactly for edited text lines (never an error).
+pub fn write_edited(src: &Path, edits: &[PageEdit], out: &Path) -> Result<EditReport, PdfError> {
+    let mut report = EditReport::default();
     let mut doc = Document::load(src)?;
     if doc.is_encrypted() {
         return Err(PdfError::Invalid(
@@ -183,35 +192,70 @@ pub fn write_edited(src: &Path, edits: &[PageEdit], out: &Path) -> Result<(), Pd
         };
         let (b, quarter) = page_view(&doc, page);
         match &e.change {
-            PageChange::Overlay { overlay, crop } => {
+            PageChange::Overlay {
+                overlay,
+                crop,
+                text,
+            } => {
                 let m = picture_matrix(b, quarter);
-                let im = add_rgba(&mut doc, overlay)?;
                 // the page's own resources, made local so the picture can join them without touching other pages
-                let res = match inherited(&doc, page, b"Resources") {
+                let mut res = match inherited(&doc, page, b"Resources") {
                     Some(Object::Dictionary(d)) => d,
                     _ => lopdf::Dictionary::new(),
                 };
-                let mut res = res;
-                let mut xo = match res.get(b"XObject") {
-                    Ok(Object::Dictionary(d)) => d.clone(),
-                    Ok(Object::Reference(r)) => doc.get_dictionary(*r).cloned().unwrap_or_default(),
-                    _ => lopdf::Dictionary::new(),
-                };
-                let mut name = String::from("SkcAnnot");
-                while xo.has(name.as_bytes()) {
-                    name.push('x');
+                let mut body = page_content(&doc, page);
+                let mut extra = Vec::new();
+                if !text.is_empty() {
+                    let frame = text::Frame {
+                        m,
+                        pw: f64::from(overlay.width()),
+                        ph: f64::from(overlay.height()),
+                    };
+                    let done = text::apply(&mut doc, page, &body, &frame, text, &mut report);
+                    body = done.body;
+                    extra = done.extra;
+                    if !done.fonts.is_empty() {
+                        let mut fonts = match res.get(b"Font") {
+                            Ok(Object::Dictionary(d)) => d.clone(),
+                            Ok(Object::Reference(r)) => {
+                                doc.get_dictionary(*r).cloned().unwrap_or_default()
+                            }
+                            _ => lopdf::Dictionary::new(),
+                        };
+                        for (name, id) in done.fonts {
+                            fonts.set(name.into_bytes(), id);
+                        }
+                        res.set("Font", Object::Dictionary(fonts));
+                    }
                 }
-                xo.set(name.as_bytes().to_vec(), im);
-                res.set("XObject", Object::Dictionary(xo));
-                let mut content = b"q\n".to_vec();
-                content.extend(page_content(&doc, page));
-                content.extend(
-                    format!(
-                        "\nQ\nq {} {} {} {} {} {} cm /{} Do Q\n",
+                // a picture with nothing drawn on it (only edited text) is not worth a page-sized image
+                let blank = overlay.pixels().all(|p| p.0[3] == 0);
+                let mut draw = String::new();
+                if !blank {
+                    let im = add_rgba(&mut doc, overlay)?;
+                    let mut xo = match res.get(b"XObject") {
+                        Ok(Object::Dictionary(d)) => d.clone(),
+                        Ok(Object::Reference(r)) => {
+                            doc.get_dictionary(*r).cloned().unwrap_or_default()
+                        }
+                        _ => lopdf::Dictionary::new(),
+                    };
+                    let mut name = String::from("SkcAnnot");
+                    while xo.has(name.as_bytes()) {
+                        name.push('x');
+                    }
+                    xo.set(name.as_bytes().to_vec(), im);
+                    res.set("XObject", Object::Dictionary(xo));
+                    draw = format!(
+                        "q {} {} {} {} {} {} cm /{} Do Q\n",
                         m[0], m[1], m[2], m[3], m[4], m[5], name
-                    )
-                    .into_bytes(),
-                );
+                    );
+                }
+                let mut content = b"q\n".to_vec();
+                content.extend(body);
+                content.extend(b"\nQ\n");
+                content.extend(extra);
+                content.extend(draw.into_bytes());
                 let cid = doc.add_object(
                     Stream::new(lopdf::Dictionary::new(), zlib(&content)?).with_compression(false),
                 );
@@ -303,8 +347,10 @@ pub fn write_edited(src: &Path, edits: &[PageEdit], out: &Path) -> Result<(), Pd
     if res.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
-    res
+    res.map(|()| report)
 }
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod text_tests;

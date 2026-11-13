@@ -65,17 +65,24 @@ below. Nothing else needs to be remembered.
   existing hand-made path for recognised (OCR) text in plain pictures. Works in the browser mock too (`npm run dev`,
   mock PDF in `backend.ts` ~l.564). Add unit tests for the pure parts (layer placement maths).
 
-- [ ] **T4 — PDF text: edit in place.**
-  Today a click covers a whole run with a paper-coloured box and puts a generic text annotation on it
-  (`editPictureText`, `useAnnotator.ts` ~l.36; saved by `crates/vw-pdf`, which removes the original text under the
-  cover). Make it feel like editing the document: double-click (or Enter on a selection, or right-click ▸ Edit Text)
-  on PDF text opens an inline editor exactly over the **line** (runs on the same baseline that touch are merged), with
-  the original font when pdf.js has loaded it (`page.commonObjs` / the `fontFamily` in `textContent.styles`, falling
-  back to a metric-compatible serif / sans / mono), the original size, colour, weight and slant, caret placed where the
-  click was. Enter commits, Esc cancels, an unchanged text leaves no edit. Edited lines can be re-edited, moved and
-  deleted like other annotations, appear in the action history and undo. Check the round trip in `crates/vw-pdf`
-  (add tests): after save the old text is gone from the content stream (not only covered), the new text is real,
-  selectable, searchable PDF text (embedded standard font or the page's font when it has the glyphs), not a picture.
+- [x] **T4 — PDF text: edit in place.**
+  Ways in (T3 gave PDF text pdf.js's own text layer, so selection is native and double-click keeps selecting a word;
+  the Alt + double-click stopgap is gone): (1) with the **Text tool**, a click on existing PDF text edits that line (a
+  click elsewhere still makes a new text; the pointer is a text cursor over PDF text); (2) with the pointer tool,
+  **Enter** while PDF text is selected edits the line holding the selection start, caret at the selection start;
+  (3) right-click on PDF text ▸ **Edit text**; plus an "Edit text" palette command, enabled while a PDF text selection
+  exists. The line, its box, baseline, size, font family / weight / slant come from the text layer's runs and
+  pdf.js's loaded font (`viewer/pdfLine.ts`, `viewer/pdfRuns.ts`); ink and paper are read off a fresh drawing of the
+  line's box (`samplePdfInk`). An edit is one text annotation carrying `line` (so it moves, re-edits, deletes —
+  deleting restores the original —, undoes and shows in history); empty text deletes the line; text equal to the
+  original leaves no edit. Turned or right-to-left lines are refused with a `pdf` notification (can be copied, not
+  edited). Saving: `vw-pdf` (`text.rs`) empties the original runs in the page's content stream and writes the new
+  line as real text, in the page's font when it has every letter (full font: its encoding; subset font: the letters the
+  page already shows in it), else in the nearest standard font; a line whose old text cannot be found is covered with
+  its paper instead, characters no font can write become `?`; none of this fails the save, a `pdf` notification
+  reports the counts. Pages saved as pictures (redactions, edited picture) bake the edit into the picture.
+  Limits: text inside form XObjects, Type 3 fonts and inline images fall back to the cover; chained runs are matched by
+  baseline and text, not exact widths.
 
 - [ ] **T5 — PDF: find, pages, zoom.**
   ⌘F opens a small find bar (top right of the canvas): matches across all pages using the text from T3, highlight

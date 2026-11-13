@@ -426,5 +426,12 @@ const strings: Record<string, string> = {
   "Updates, permissions and other app messages": "التحديثات والأذونات ورسائل التطبيق الأخرى",
   "Something went wrong. Can be muted, never hidden": "حدث خطأ. يمكن كتمه لكن لا يمكن إخفاؤه",
   "Reset to defaults": "إعادة الضبط إلى الإعدادات الافتراضية",
+  "Some edited text could not be saved exactly": "تعذّر حفظ جزء من النص المعدّل بدقة",
+  "Lines set in a similar standard font, as the page font lacks some of the letters: {n}": "أسطر كُتبت بخط قياسي مشابه لأن خط الصفحة تنقصه بعض الحروف: {n}",
+  "Lines whose old text could not be removed from the page and is covered instead: {n}": "أسطر تعذّرت إزالة نصها القديم من الصفحة فتمت تغطيته بدلاً من ذلك: {n}",
+  "Pages saved as pictures (obscured or edited pictures), where text is no longer text: {n}": "صفحات حُفظت كصور (مناطق مخفية أو صور معدّلة)، حيث لم يعد النص نصاً: {n}",
+  "Characters no font could write, saved as ?: {n}": "أحرف لا يستطيع أي خط كتابتها، حُفظت كـ ?: {n}",
+  "This text is turned or not left to right: it can be copied, but not edited.": "هذا النص مُدار أو ليس من اليسار إلى اليمين: يمكن نسخه لكن لا يمكن تعديله.",
+  "Select some text of a PDF page first": "حدّد أولاً نصاً من صفحة PDF",
 };
 export default strings;

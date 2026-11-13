@@ -26,7 +26,7 @@ export function describeStep(a: HistoryState, b: HistoryState): StepName {
   const one = (list: Annotation[]) => (list.length === 1 ? { what: KIND_NAME[list[0].kind] } : null);
   if (added.length && removed.length === 1 && added.length === 1 && added[0].kind === 'text' && removed[0].kind === 'rect') return { text: 'Text replaced' };
   if (added.length && !removed.length) {
-    if (added.length === 2 && added.some((x) => x.kind === 'rect' && x.replacesText)) return { text: 'Text replaced' };
+    if (added.length === 1 && added[0].kind === 'text' && added[0].line) return { text: 'Text replaced' };
     return one(added) ? { text: 'Added {what}', vars: one(added)!, kind: added[0].kind } : { text: 'Added {n} items', vars: { n: added.length } };
   }
   if (removed.length && !added.length) {

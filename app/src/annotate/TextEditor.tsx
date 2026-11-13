@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Size, View } from '../viewer/viewport';
 import { FONT_STACK, haloText, rgba, shadowText } from './geometry';
+import { lineBaseline, lineWidth } from './lineFont';
 import { cssBaseline, measureText } from './measure';
 import type { TextEditorState } from './useAnnotator';
 
@@ -24,7 +25,8 @@ export function TextEditor({ ed, view, vp, onCommit, onCancel }: {
   useEffect(() => {
     done.current = false; openedAt.current = performance.now(); setVal(ed.content);
     const t = ref.current; if (!t) return;
-    const focus = () => { t.focus({ preventScroll: true }); t.setSelectionRange(t.value.length, t.value.length); };
+    const at = Math.min(t.value.length, ed.caret ?? t.value.length);
+    const focus = () => { t.focus({ preventScroll: true }); t.setSelectionRange(at, at); };
     focus();
     // WebKit and Chromium may move focus to the canvas wrapper once the opening click finishes: take it back.
     const raf = requestAnimationFrame(() => { if (document.activeElement !== t && !done.current) focus(); });
@@ -33,29 +35,32 @@ export function TextEditor({ ed, view, vp, onCommit, onCancel }: {
 
   const s = view.scale, size = ed.size;
   const lines = val.split('\n');
-  const w = Math.max(size * 2, ...lines.map((l) => measureText(l || ' ', size))) + size * 0.3;
+  const line = ed.line;
+  const w = Math.max(size * 2, line?.box.width ?? 0, ...lines.map((l) => (line ? lineWidth(l || ' ', size, line) : measureText(l || ' ', size)))) + size * 0.3;
   const o = haloText(size) * s;
-  const lead = (cssBaseline(size) - 0.8 * size) * s;
+  const lead = ((line ? lineBaseline(size, line) : cssBaseline(size)) - 0.8 * size) * s;
   const left = (ed.at.x - view.cx) * s + vp.width / 2;
   const top = (ed.at.y - view.cy) * s + vp.height / 2 - lead;
   const halo = ed.outline.a > 0 ? rgba(ed.outline) : 'transparent';
   return (
     <textarea
       ref={ref} className="text-input" aria-label="Annotation text" value={val} rows={lines.length} spellCheck={false}
-      onChange={(e) => setVal(e.target.value)}
+      onChange={(e) => setVal(line ? e.target.value.replace(/\s*\n\s*/g, ' ') : e.target.value)}
       onCompositionStart={() => { composing.current = true; }}
       onCompositionEnd={() => { composing.current = false; composedAt.current = performance.now(); }}
       style={{
         position: 'absolute', left, top, margin: 0, padding: 0, border: 0, resize: 'none', overflow: 'hidden', whiteSpace: 'pre', minWidth: 0,
         transform: ed.rotation ? `rotate(${ed.rotation}deg)` : 'none', transformOrigin: `0px ${lead}px`,
-        width: w * s, height: lines.length * 1.25 * size * s, background: 'transparent', outline: `1px dashed ${ACCENT}`, outlineOffset: 4,
-        font: `bold ${size * s}px/1.25 ${FONT_STACK}`, color: rgba({ ...ed.color, a: 255 }), caretColor: rgba({ ...ed.color, a: 255 }),
-        WebkitTextStroke: `${2 * o}px ${halo}`, paintOrder: 'stroke fill', textShadow: `0 ${shadowText(size) * s}px ${shadowText(size) * s}px rgba(0,0,0,.35)`,
+        width: w * s, height: lines.length * 1.25 * size * s, background: 'transparent', outline: `1px dashed ${ACCENT}`, outlineOffset: line ? 2 : 4,
+        // a line of the page's own text keeps the page's font, ink and size, with no halo or shadow: it is the document's text
+        font: line ? `${line.italic ? 'italic ' : ''}${line.bold ? 'bold ' : ''}${size * s}px/1.25 ${line.family}` : `bold ${size * s}px/1.25 ${FONT_STACK}`,
+        color: rgba({ ...ed.color, a: 255 }), caretColor: rgba({ ...ed.color, a: 255 }),
+        ...(line ? {} : { WebkitTextStroke: `${2 * o}px ${halo}`, paintOrder: 'stroke fill', textShadow: `0 ${shadowText(size) * s}px ${shadowText(size) * s}px rgba(0,0,0,.35)` }),
       } as React.CSSProperties}
       onKeyDown={(e) => {
         e.stopPropagation();
         const ime = e.nativeEvent.isComposing || e.keyCode === 229 || composing.current || performance.now() - composedAt.current < COMPOSE_GRACE_MS;
-        if (e.key === 'Enter' && !e.shiftKey && !ime) { e.preventDefault(); done.current = true; onCommit(val, ed.key); focusCanvas(); }
+        if (e.key === 'Enter' && (!e.shiftKey || line) && !ime) { e.preventDefault(); done.current = true; onCommit(val, ed.key); focusCanvas(); }
         else if (e.key === 'Escape') { done.current = true; onCancel(ed.key); focusCanvas(); }
       }}
       onBlur={(e) => {

@@ -426,5 +426,12 @@ const strings: Record<string, string> = {
   "Updates, permissions and other app messages": "업데이트, 권한 및 기타 앱 메시지",
   "Something went wrong. Can be muted, never hidden": "문제가 발생했습니다. 알림을 끌 수는 있지만 숨길 수는 없습니다",
   "Reset to defaults": "기본값으로 재설정",
+  "Some edited text could not be saved exactly": "편집한 텍스트의 일부를 정확하게 저장하지 못했습니다",
+  "Lines set in a similar standard font, as the page font lacks some of the letters: {n}": "페이지 글꼴에 일부 글자가 없어 비슷한 표준 글꼴로 쓴 줄: {n}",
+  "Lines whose old text could not be removed from the page and is covered instead: {n}": "이전 텍스트를 페이지에서 제거하지 못해 대신 덮은 줄: {n}",
+  "Pages saved as pictures (obscured or edited pictures), where text is no longer text: {n}": "그림으로 저장된 페이지(가린 영역 또는 편집한 그림), 텍스트가 더 이상 텍스트가 아닙니다: {n}",
+  "Characters no font could write, saved as ?: {n}": "어떤 글꼴로도 쓸 수 없어 ?로 저장한 문자: {n}",
+  "This text is turned or not left to right: it can be copied, but not edited.": "이 텍스트는 회전되어 있거나 왼쪽에서 오른쪽이 아닙니다. 복사는 되지만 편집은 되지 않습니다.",
+  "Select some text of a PDF page first": "먼저 PDF 페이지의 텍스트를 선택하세요",
 };
 export default strings;

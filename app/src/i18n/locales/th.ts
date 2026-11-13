@@ -426,5 +426,12 @@ const strings: Record<string, string> = {
   "Updates, permissions and other app messages": "การอัปเดต สิทธิ์ และข้อความอื่น ๆ ของแอป",
   "Something went wrong. Can be muted, never hidden": "เกิดข้อผิดพลาดขึ้น ปิดเสียงได้ แต่ซ่อนไม่ได้",
   "Reset to defaults": "รีเซ็ตเป็นค่าเริ่มต้น",
+  "Some edited text could not be saved exactly": "บางส่วนของข้อความที่แก้ไขบันทึกได้ไม่ตรงทั้งหมด",
+  "Lines set in a similar standard font, as the page font lacks some of the letters: {n}": "บรรทัดที่ใช้ฟอนต์มาตรฐานที่คล้ายกัน เพราะฟอนต์ของหน้าไม่มีตัวอักษรบางตัว: {n}",
+  "Lines whose old text could not be removed from the page and is covered instead: {n}": "บรรทัดที่ลบข้อความเดิมออกจากหน้าไม่ได้ จึงปิดทับไว้แทน: {n}",
+  "Pages saved as pictures (obscured or edited pictures), where text is no longer text: {n}": "หน้าที่บันทึกเป็นรูปภาพ (ส่วนที่ปิดบังหรือรูปที่แก้ไข) ซึ่งข้อความไม่ใช่ข้อความอีกต่อไป: {n}",
+  "Characters no font could write, saved as ?: {n}": "อักขระที่ไม่มีฟอนต์ใดเขียนได้ บันทึกเป็น ?: {n}",
+  "This text is turned or not left to right: it can be copied, but not edited.": "ข้อความนี้หมุนอยู่หรือไม่ได้เรียงจากซ้ายไปขวา: คัดลอกได้แต่แก้ไขไม่ได้",
+  "Select some text of a PDF page first": "เลือกข้อความในหน้า PDF ก่อน",
 };
 export default strings;

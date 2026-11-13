@@ -22,11 +22,6 @@ export function flatWords(lines: TextLine[]): FlatWord[] {
 const inBox = (p: Point, b: { x: number; y: number; w: number; h: number }, pad: number) =>
   p.x >= b.x - pad && p.x <= b.x + b.w + pad && p.y >= b.y - pad && p.y <= b.y + b.h + pad;
 
-/** The line under `p`, or -1. */
-export function lineAt(lines: TextLine[], p: Point, pad = 2): number {
-  return lines.findIndex((l) => inBox(p, l, pad));
-}
-
 /** The word under `p`, else the closest one (for dragging past the ends of lines); -1 when there is no text. */
 export function wordAt(words: FlatWord[], p: Point, exact = false): number {
   let best = -1, bestD = Infinity;
