@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { AnnotationLayer } from './annotate/AnnotationLayer';
 import { TOOL_KEYS, type ToolId } from './annotate/toolState';
-import { EMPTY_HISTORY, historyDocIds, useAnnotator, type History } from './annotate/useAnnotator';
+import { EMPTY_HISTORY, historyDocIds, useAnnotator, type History, type HistoryState } from './annotate/useAnnotator';
 import { IMAGE_COMMANDS, useImageEdits, type ImageCommand, type Notify } from './edit/useImageEdits';
 import { CompareView } from './compare/CompareView';
 import { Filmstrip } from './folder/Filmstrip';
@@ -44,8 +44,13 @@ import { NO_CORRECTIONS, correctionMatrix, cssMatrix, isIdentity, keystoneQuad, 
 import { createPlayer, type AnimationPlayer } from './annotate/animationPlayer';
 import type { Size, View } from './viewer/viewport';
 import { applyMediaOp, IDENTITY, turnDelta, turnedSize, type MediaOp } from './media/transform';
-import { t, useLang } from './i18n';
+import { currentLang, t, useLang } from './i18n';
 import { ContextBar, type CropRotation } from './ui/ContextBar';
+import { NotificationCenter } from './ui/NotificationCenter';
+import { HistoryPanel } from './ui/HistoryPanel';
+import { AboutSheet } from './ui/AboutSheet';
+import { useNotifications } from './ui/notifications';
+import tauriConf from '../src-tauri/tauri.conf.json';
 import { TopBar } from './ui/TopBar';
 import { ToolPalette } from './ui/ToolPalette';
 
@@ -161,6 +166,7 @@ interface Parked {
 /** Animated GIF / APNG / WebP open in the annotation workspace; videos and AVIF stay in the media viewer. */
 const annotatable = (p: MediaProbe) => p.kind === 'animated' && ['gif', 'png', 'apng', 'webp'].includes(p.format);
 
+const APP_VERSION: string = (tauriConf as { version?: string }).version ?? '';
 const PIN_KEY = 'skitchcraft.optionsPinned';
 
 /** The selected text of the picture: highlighted words and a Copy button by the end of the selection. */
@@ -1274,6 +1280,7 @@ export default function App({ backend }: { backend: Backend }) {
   // ---- platform (capture, paste, settings, menus, recents)
   const hostRef = useRef<CommandHost | null>(null);
   const platformHost: PlatformHost = {
+    share: (service) => { hostRef.current?.share(service); },
     showDocument: (s, o) => showDocument(s, o),
     openPaths,
     notify,
@@ -1477,6 +1484,61 @@ export default function App({ backend }: { backend: Backend }) {
   /** The PDF page shown, if the picture is one. */
   const pdfPage = doc ? pdfPages.current.get(doc.path) ?? null : null;
 
+  // ---- window modes, Share menu, About, notification centre, action history
+  const [panel, setPanel] = useState<'notifications' | 'history' | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const notif = useNotifications();
+  const fillScreen = useCallback(() => { backend.toggleFillScreen().catch(fail); }, [backend, fail]);
+  /** Share menu: the annotated picture goes to a system service (by its title), or becomes the desktop picture. */
+  const share = useCallback(async (service: string) => {
+    const f = await prepareDragOut();
+    if (!f) { push('info', t('Open an image first')); return; }
+    try {
+      if (service === '@desktop') await backend.setDesktopPicture(f.path);
+      else await backend.shareFile(service, f.path);
+    } catch (e) { fail(e); }
+  }, [prepareDragOut, backend, push, fail]);
+  /** Opens a state of the history in a new window, as an editable document. */
+  const forkState = useCallback(async (state: HistoryState) => {
+    const nav = docRef.current, shown = annot.current.displayDoc; if (!nav || !shown) return;
+    const docId = state.image?.docId ?? nav.docId;
+    // the file itself when the step shows the file's own picture; otherwise the picture as edited
+    const source = !state.image && !origins.current.has(nav.path) && !nav.derived ? nav.path : null;
+    try {
+      const path = await backend.forkDocument(docId, source, state.list, state.crop, `${nav.fileName.replace(/\.[^.]+$/, '')} (${t('fork')})`);
+      platform.newWindow([path]);
+    } catch (e) { fail(e); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backend, fail]);
+  const forkStateRef = useRef(forkState); forkStateRef.current = forkState;
+  const historyNow = panel === 'history' ? ann.timeline() : null;
+  // changing a past step: keep going (the later steps go), cancel, or fork (the change goes to a new window)
+  useEffect(() => {
+    ann.setFutureGuard((q) => {
+      void dialogsRef.current.confirm({
+        title: t('Change a past version?'),
+        message: t('You went back {n} steps. Changing this version drops those later steps, unless you fork it: the change then opens in a new window and this history stays as it is.', { n: q.dropped }),
+        buttons: [{ id: 'cancel', label: t('Cancel') }, { id: 'fork', label: t('Fork') }, { id: 'go', label: t('Continue'), kind: 'danger' }], cancelId: 'cancel',
+      }).then((r) => {
+        if (r === 'go') q.proceed();
+        else if (r === 'fork') void forkStateRef.current(q.fork());
+        else q.cancel();
+      });
+    });
+    return () => ann.setFutureGuard(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // the native menu speaks the interface language
+  const lang = currentLang();
+  useEffect(() => {
+    let live = true;
+    backend.menuStrings().then((strings) => {
+      if (!live || !strings.length) return;
+      void backend.setMenuLabels(Object.fromEntries(strings.map((x) => [x, t(x)])));
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [backend, lang]);
+
   // ---- text in the picture: select and copy it (any picture), click to edit it (a PDF's own text)
   const ocrCache = useRef(new Map<number, TextLine[] | 'pending' | 'none'>());
   const [ocrTick, setOcrTick] = useState(0);
@@ -1677,6 +1739,10 @@ export default function App({ backend }: { backend: Backend }) {
   }, [openIndex]);
 
   const host: CommandHost = {
+    about: () => setAboutOpen(true), fillScreen, centerWindow: () => { backend.centerWindow().catch(fail); },
+    showNotifications: () => setPanel((p) => (p === 'notifications' ? null : 'notifications')),
+    showHistory: () => setPanel((p) => (p === 'history' ? null : 'history')),
+    share: (service: string) => { void share(service); },
     covered: covered ? COVERED_REASON : null,
     hasDoc, hasMedia: !!media, hasSelection, hasAnnotations: ann.annotations.length > 0, hasFolder: !!listing, canUndo: ann.canUndo, canRedo: ann.canRedo, wheelMode, recentFiles: recentPaths,
     unsaved: recoveryList.sessions ?? [], unsavedBlocked, restoreUnsaved, discardUnsaved,
@@ -1702,7 +1768,7 @@ export default function App({ backend }: { backend: Backend }) {
 
   return (
     <div className={`app${hud ? ' show-hud' : ''}`}>
-      <TopBar docName={pdfPage ? t('{name} — page {n} of {count}', { name: baseName(pdfPage.pdf), n: pdfPage.index + 1, count: pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? pdfPage.index + 1 }) : docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null} docPath={pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onReveal={() => { const p = pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock} busy={busy || edits.busy} canClear={ann.annotations.length > 0}
+      <TopBar docName={pdfPage ? t('{name} — page {n} of {count}', { name: baseName(pdfPage.pdf), n: pdfPage.index + 1, count: pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? pdfPage.index + 1 }) : docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null} docPath={pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onFillScreen={fillScreen} onNotifications={host.showNotifications} notificationsOpen={panel === 'notifications'} unread={notif.unread} onHistory={hasDoc ? host.showHistory : undefined} historyOpen={panel === 'history'} onReveal={() => { const p = pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock} busy={busy || edits.busy} canClear={ann.annotations.length > 0}
         trafficInset={trafficInset} mac={mac} imageCommands={imageItems} onImageCommand={runImage}
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
         onOpenImage={pickFile} onOpenFolder={pickFolder} onCopy={copyNow} onExport={host.saveAs} onClear={ann.clear} onClose={host.closeImage} covered={covered}
@@ -1767,6 +1833,11 @@ export default function App({ backend }: { backend: Backend }) {
             </div>
           )}
           <Toasts toasts={toasts} dismiss={dismiss} clear={clearToasts} />
+          {panel === 'notifications' && <NotificationCenter onClose={() => setPanel(null)} />}
+          {panel === 'history' && historyNow && (
+            <HistoryPanel states={historyNow.states} cursor={historyNow.cursor} onGo={(i) => ann.goToStep(i)}
+              onFork={(i) => { void forkState(historyNow.states[i]); }} onClose={() => setPanel(null)} />
+          )}
         </main>
         <div className={`panel-wrap${stickers ? ' open' : ''}`} inert={!stickers}>
           <div className="panel-shell">
@@ -1795,6 +1866,7 @@ export default function App({ backend }: { backend: Backend }) {
       {overlay?.kind === 'palette' && <CommandPalette commands={buildCommands(host)} mac={mac} onClose={closeOverlay} />}
       {overlay?.kind === 'shortcuts' && <ShortcutsSheet mac={mac} onClose={closeOverlay} captureShortcuts={platform.captureShortcuts} />}
       {overlay?.kind === 'menu' && <ContextMenu x={overlay.x} y={overlay.y} entries={overlay.entries} onClose={closeOverlay} />}
+      {aboutOpen && <AboutSheet version={APP_VERSION} onOpenUrl={(u) => { backend.openUrl(u).catch(fail); }} onClose={() => setAboutOpen(false)} />}
       {platform.ui}
       {dialogs.ui}
     </div>

@@ -35,12 +35,51 @@ const IMAGE_ITEMS: &[(&str, &str, Option<&str>)] = &[
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const COMMAND_PREFIXES: &[&str] = &[
     "app.", "file.", "recent.", "edit.", "arrange.", "view.", "panel.", "image.", "capture.",
-    "help.",
+    "help.", "window.", "share.",
 ];
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn is_command_id(id: &str) -> bool {
     COMMAND_PREFIXES.iter().any(|p| id.starts_with(p))
+}
+
+// ---------------------------------------------------------------- translated labels
+//
+// The menu is written in English; the UI sends the translations of every label (`menu_strings` lists them) for the
+// language it shows, and the menu is built again.
+
+static LABELS: Mutex<Option<std::collections::HashMap<String, String>>> = Mutex::new(None);
+static USED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// The label `en` in the interface language (English until the UI sends translations).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn tr(en: &str) -> String {
+    let mut used = USED.lock().unwrap_or_else(|e| e.into_inner());
+    if !used.iter().any(|u| u == en) {
+        used.push(en.to_owned());
+    }
+    LABELS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .and_then(|m| m.get(en).cloned())
+        .unwrap_or_else(|| en.to_owned())
+}
+
+/// Every English label of the menu, for the UI to translate.
+#[tauri::command]
+pub fn menu_strings() -> Vec<String> {
+    USED.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// Translations of the menu labels (English label -> label); the menu is built again with them.
+#[tauri::command]
+pub fn set_menu_labels(app: tauri::AppHandle, labels: std::collections::HashMap<String, String>) {
+    *LABELS.lock().unwrap_or_else(|e| e.into_inner()) = Some(labels);
+    #[cfg(target_os = "macos")]
+    mac::rebuild(&app);
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
 }
 
 #[cfg(target_os = "macos")]
@@ -67,7 +106,7 @@ mod mac {
     use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu, SubmenuBuilder};
     use tauri::{AppHandle, Emitter, Manager, Wry};
 
-    use super::{IMAGE_ITEMS, RECENTS, is_command_id, remember_recents};
+    use super::{IMAGE_ITEMS, RECENTS, is_command_id, remember_recents, tr};
 
     /// Handle to File ▸ Open Recent, so `set_recents` can rebuild it.
     struct RecentsMenu(Mutex<Submenu<Wry>>);
@@ -78,7 +117,7 @@ mod mac {
         text: &str,
         accel: Option<&str>,
     ) -> tauri::Result<MenuItem<Wry>> {
-        MenuItem::with_id(app, id, text, true, accel)
+        MenuItem::with_id(app, id, tr(text), true, accel)
     }
 
     /// Items of Open Recent: one per path, then a separator and "Clear Menu".
@@ -98,7 +137,7 @@ mod mac {
         out.push(Box::new(MenuItem::with_id(
             app,
             "file.clearRecents",
-            "Clear Menu",
+            tr("Clear Menu"),
             !paths.is_empty(),
             None::<&str>,
         )?));
@@ -116,12 +155,14 @@ mod mac {
     }
 
     fn build(app: &AppHandle) -> tauri::Result<(Menu<Wry>, Submenu<Wry>)> {
-        let recents = Submenu::with_id(app, "file.openRecent", "Open Recent", true)?;
+        let recents = Submenu::with_id(app, "file.openRecent", tr("Open Recent"), true)?;
+        let p = |f: fn(&AppHandle, Option<&str>) -> tauri::Result<PredefinedMenuItem<Wry>>,
+                 en: &str| f(app, Some(&tr(en)));
         let paths = RECENTS.lock().unwrap_or_else(|e| e.into_inner()).clone();
         fill_recents(app, &recents, &paths)?;
 
         let app_menu = SubmenuBuilder::new(app, "SkitchCraft")
-            .about(None)
+            .item(&item(app, "app.about", "About SkitchCraft", None)?)
             .separator()
             .item(&item(
                 app,
@@ -130,16 +171,16 @@ mod mac {
                 Some("CmdOrCtrl+,"),
             )?)
             .separator()
-            .services()
+            .item(&p(PredefinedMenuItem::services, "Services")?)
             .separator()
-            .hide()
-            .hide_others()
-            .show_all()
+            .item(&p(PredefinedMenuItem::hide, "Hide SkitchCraft")?)
+            .item(&p(PredefinedMenuItem::hide_others, "Hide Others")?)
+            .item(&p(PredefinedMenuItem::show_all, "Show All")?)
             .separator()
-            .quit()
+            .item(&p(PredefinedMenuItem::quit, "Quit SkitchCraft")?)
             .build()?;
 
-        let file = SubmenuBuilder::new(app, "File")
+        let file = SubmenuBuilder::new(app, tr("File"))
             .item(&item(
                 app,
                 "file.newWindow",
@@ -195,14 +236,14 @@ mod mac {
             .item(&item(app, "view.compare", "Compare With\u{2026}", None)?)
             .build()?;
 
-        let edit = SubmenuBuilder::new(app, "Edit")
+        let edit = SubmenuBuilder::new(app, tr("Edit"))
             .item(&item(app, "edit.undo", "Undo", Some("CmdOrCtrl+Z"))?)
             .item(&item(app, "edit.redo", "Redo", Some("CmdOrCtrl+Shift+Z"))?)
             .separator()
-            .cut()
-            .copy()
-            .paste()
-            .select_all()
+            .item(&p(PredefinedMenuItem::cut, "Cut")?)
+            .item(&p(PredefinedMenuItem::copy, "Copy")?)
+            .item(&p(PredefinedMenuItem::paste, "Paste")?)
+            .item(&p(PredefinedMenuItem::select_all, "Select All")?)
             .separator()
             .item(&item(
                 app,
@@ -211,9 +252,16 @@ mod mac {
                 Some("CmdOrCtrl+D"),
             )?)
             .item(&item(app, "edit.clear", "Clear Annotations", None)?)
+            .separator()
+            .item(&item(
+                app,
+                "window.history",
+                "Action History",
+                Some("CmdOrCtrl+Y"),
+            )?)
             .build()?;
 
-        let view = SubmenuBuilder::new(app, "View")
+        let view = SubmenuBuilder::new(app, tr("View"))
             .item(&item(app, "view.zoomIn", "Zoom In", Some("CmdOrCtrl+="))?)
             .item(&item(app, "view.zoomOut", "Zoom Out", Some("CmdOrCtrl+-"))?)
             .item(&item(
@@ -234,40 +282,80 @@ mod mac {
             .separator()
             .item(&item(app, "panel.filmstrip", "Filmstrip", None)?)
             .item(&item(app, "panel.stickers", "Stickers", None)?)
-            .separator()
-            .fullscreen()
             .build()?;
 
-        let mut image = SubmenuBuilder::new(app, "Image");
+        let mut image = SubmenuBuilder::new(app, tr("Image"));
         for (id, title, accel) in IMAGE_ITEMS {
             image = image.item(&item(app, &format!("image.{id}"), title, *accel)?);
         }
         let image = image.build()?;
 
-        let capture = SubmenuBuilder::new(app, "Capture")
+        let capture = SubmenuBuilder::new(app, tr("Capture"))
             .item(&item(app, "capture.region", "Region\u{2026}", None)?)
             .item(&item(app, "capture.window", "Window\u{2026}", None)?)
             .item(&item(app, "capture.screen", "Screen", None)?)
             .build()?;
 
-        let window = SubmenuBuilder::new(app, "Window")
-            .minimize()
-            .maximize()
+        // Share: the system's services that take a picture (as in Skitch), then the desktop picture
+        let mut share = SubmenuBuilder::new(app, tr("Share"));
+        let titles = crate::share::service_titles();
+        for (i, t) in titles.iter().enumerate() {
+            let accel = (i == 0 && t.contains("Mail")).then_some("CmdOrCtrl+Shift+M");
+            share = share.item(&MenuItem::with_id(
+                app,
+                format!("share.{t}"),
+                t,
+                true,
+                accel,
+            )?);
+        }
+        if !titles.is_empty() {
+            share = share.separator();
+        }
+        let share = share
+            .item(&item(app, "share.@desktop", "Set Desktop Picture", None)?)
             .build()?;
 
-        let help = SubmenuBuilder::new(app, "Help")
+        let window = SubmenuBuilder::new(app, tr("Window"))
+            .item(&p(PredefinedMenuItem::minimize, "Minimize")?)
+            .item(&item(app, "window.fill", "Zoom", None)?)
+            .item(&item(app, "window.center", "Center", None)?)
+            .separator()
+            .item(&item(
+                app,
+                "window.fullscreen",
+                "Enter Full Screen",
+                Some("Ctrl+CmdOrCtrl+F"),
+            )?)
+            .separator()
+            .item(&item(
+                app,
+                "window.notifications",
+                "Notifications",
+                Some("CmdOrCtrl+Alt+N"),
+            )?)
+            .item(&item(app, "window.history", "Action History", None)?)
+            .separator()
+            .item(&p(
+                PredefinedMenuItem::bring_all_to_front,
+                "Bring All to Front",
+            )?)
+            .build()?;
+
+        let help = SubmenuBuilder::new(app, tr("Help"))
             .item(&item(
                 app,
                 "help.shortcuts",
                 "Keyboard Shortcuts",
                 Some("CmdOrCtrl+/"),
             )?)
+            .item(&item(app, "app.about", "About SkitchCraft", None)?)
             .build()?;
 
         let menu = Menu::with_items(
             app,
             &[
-                &app_menu, &file, &edit, &view, &image, &capture, &window, &help,
+                &app_menu, &file, &edit, &view, &image, &capture, &share, &window, &help,
             ],
         )?;
         window.set_as_windows_menu_for_nsapp()?;
@@ -291,6 +379,22 @@ mod mac {
             }
         });
         Ok(())
+    }
+
+    /// Builds the whole menu again (labels in another language) and installs it.
+    pub fn rebuild(app: &AppHandle) {
+        let app2 = app.clone();
+        let _ = app.run_on_main_thread(move || match build(&app2) {
+            Ok((menu, recents)) => {
+                if let Some(state) = app2.try_state::<RecentsMenu>() {
+                    *state.0.lock().unwrap_or_else(|e| e.into_inner()) = recents;
+                }
+                if let Err(e) = app2.set_menu(menu) {
+                    eprintln!("could not install the menu: {e}");
+                }
+            }
+            Err(e) => eprintln!("could not build the menu: {e}"),
+        });
     }
 
     /// Rebuilds File ▸ Open Recent from `paths` (newest first).

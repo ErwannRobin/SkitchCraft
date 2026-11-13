@@ -9,6 +9,7 @@ mod menu;
 mod protocol;
 mod selftest;
 mod session;
+mod share;
 mod shortcuts;
 mod state;
 mod windows;
@@ -135,6 +136,15 @@ pub fn run() {
             commands::export_pdf,
             commands::recognize_text,
             windows::set_window_frame,
+            windows::toggle_fill_screen,
+            windows::toggle_full_screen,
+            windows::center_window,
+            share::share_file,
+            share::set_desktop_picture,
+            commands::open_url,
+            commands::fork_document,
+            menu::set_menu_labels,
+            menu::menu_strings,
             windows::window_frame,
             commands::list_folder,
             commands::preload_images,

@@ -444,3 +444,50 @@ html.overhang[data-theme="dark"] .app { outline-color: rgba(255,255,255,.14); }
 .text-copy { position: absolute; z-index: 2; display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 8px; font-size: 12px;
   background: var(--pop); border: 1px solid var(--pop-border); box-shadow: var(--shadow); color: var(--text); }
 .text-copy kbd { font-size: 10px; color: var(--muted); }
+
+/* side panels over the stage: notification centre, action history */
+.side-panel { position: absolute; top: 10px; right: 10px; bottom: 44px; width: min(360px, calc(100% - 20px)); z-index: 4; display: flex; flex-direction: column;
+  background: var(--pop); border: 1px solid var(--pop-border); border-radius: 12px; box-shadow: var(--shadow); color: var(--text); font-size: 12px; animation: pop-in var(--dur) var(--ease); }
+@supports (backdrop-filter: blur(1px)) { .side-panel { -webkit-backdrop-filter: saturate(1.4) blur(18px); backdrop-filter: saturate(1.4) blur(18px); } }
+.side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--pop-border); }
+.side-head strong { font-size: 13px; }
+.side-actions { display: inline-flex; align-items: center; gap: 6px; }
+.side-note, .side-empty { margin: 8px 12px; color: var(--muted); }
+.side-list { list-style: none; margin: 0; padding: 6px; overflow: auto; flex: 1; display: grid; align-content: start; gap: 2px; }
+.notif-row { display: grid; gap: 4px; padding: 8px; border-radius: 8px; }
+.notif-row:hover { background: var(--hover); }
+.notif-row.error strong { color: #ff453a; }
+.notif-main { display: grid; gap: 2px; }
+.notif-main small { color: var(--muted); overflow-wrap: anywhere; }
+.notif-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.policy-seg { display: inline-flex; border: 1px solid var(--pop-border); border-radius: 7px; overflow: hidden; }
+.policy-seg button { padding: 2px 8px; font-size: 11px; border-radius: 0; color: var(--muted); }
+.policy-seg button + button { border-left: 1px solid var(--pop-border); }
+.policy-seg button[aria-checked="true"] { background: var(--accent); color: var(--accent-text, #fff); }
+.toast-policy { display: inline-flex; align-items: center; gap: 4px; }
+.toast-bell { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); }
+.toast-bell:hover, .toast-bell[aria-expanded="true"] { color: var(--text); background: var(--hover); }
+.bell-btn { position: relative; }
+.bell-badge { position: absolute; top: 1px; right: 0; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: #ff3b30; color: #fff; font-size: 9px; font-weight: 700; display: grid; place-items: center; }
+.hist-row { display: flex; align-items: center; gap: 4px; border-radius: 8px; }
+.hist-row:hover { background: var(--hover); }
+.hist-go { flex: 1; display: flex; justify-content: flex-start; align-items: center; gap: 8px; padding: 6px 8px; text-align: left; border-radius: 8px; }
+.hist-dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--muted); flex: none; }
+.hist-row.current .hist-go { font-weight: 700; color: var(--accent); }
+.hist-row.current .hist-dot { background: var(--accent); border-color: var(--accent); }
+.hist-row.undone .hist-go { color: var(--muted); }
+.hist-fork { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); opacity: 0; }
+.hist-row:hover .hist-fork, .hist-fork:focus-visible { opacity: 1; }
+.hist-fork:hover { color: var(--text); background: var(--hover); }
+/* About */
+.overlay:has(.sheet.about) { padding-top: 5vh; }
+.sheet.about { outline: none; width: min(520px, calc(100vw - 40px)); max-height: 88vh; overflow: auto; padding: 24px 28px; text-align: center; display: grid; gap: 8px; justify-items: center; }
+.sheet.about h2 { margin: 4px 0 0; }
+.sheet.about section { text-align: left; width: 100%; }
+.sheet.about h3 { margin: 10px 0 4px; font-size: 13px; }
+.sheet.about p { margin: 0 0 6px; line-height: 1.45; color: var(--text); }
+.about-icon { border-radius: 22px; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
+.about-tag { color: var(--muted) !important; }
+.about-version { font-size: 11px; color: var(--muted) !important; }
+.about-link { margin-top: 4px; }
+.about-close { margin-top: 10px; }

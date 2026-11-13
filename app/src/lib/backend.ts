@@ -64,6 +64,18 @@ export interface Backend {
   pickPdfSavePath(defaultName: string): Promise<string | null>;
   /** The text of a picture, recognised on the device (lines with their words, document px). */
   recognizeText(docId: number): Promise<TextLine[]>;
+  /** Window: fill the screen (or back), real full screen (or back), centre. */
+  toggleFillScreen(): Promise<boolean>;
+  centerWindow(): Promise<void>;
+  /** Share menu: a system sharing service (by its title) or the desktop picture, for a picture file. */
+  shareFile(title: string, path: string): Promise<void>;
+  setDesktopPicture(path: string): Promise<void>;
+  openUrl(url: string): Promise<void>;
+  /** An editable document of the picture with these annotations, in a temporary folder (to open a fork). */
+  forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string): Promise<string>;
+  /** Native menu: its English labels, and their translations. */
+  menuStrings(): Promise<string[]>;
+  setMenuLabels(labels: Record<string, string>): Promise<void>;
   pickDocumentSavePath(defaultName: string): Promise<string | null>;
   fetchFrame(animationId: number, index: number): Promise<ArrayBuffer>;
   /** Native open dialog with multiple selection; [] when cancelled. */
@@ -247,6 +259,16 @@ class TauriBackend implements Backend {
   }
   exportPdf(sourcePath: string, pages: PdfPageSpec[], outPath: string) { return this.inv!<void>('export_pdf', { sourcePath, pages, outPath }); }
   recognizeText(docId: number) { return this.inv!<TextLine[]>('recognize_text', { docId }); }
+  toggleFillScreen() { return this.inv!<boolean>('toggle_fill_screen', {}); }
+  centerWindow() { return this.inv!<void>('center_window', {}); }
+  shareFile(title: string, path: string) { return this.inv!<void>('share_file', { title, path }); }
+  setDesktopPicture(path: string) { return this.inv!<void>('set_desktop_picture', { path }); }
+  openUrl(url: string) { return this.inv!<void>('open_url', { url }); }
+  forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string) {
+    return this.inv!<string>('fork_document', { docId, sourcePath, annotations, crop, name });
+  }
+  menuStrings() { return this.inv!<string[]>('menu_strings', {}); }
+  setMenuLabels(labels: Record<string, string>) { return this.inv!<void>('set_menu_labels', { labels }); }
   async pickPdfSavePath(defaultName: string) {
     return this.dialog!.save({ defaultPath: defaultName, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
   }
@@ -279,13 +301,9 @@ class TauriBackend implements Backend {
   editCapabilities() { return this.inv!<EditCapabilities>('edit_capabilities', {}); }
   async cancelEdit() { await this.inv!('cancel_edit', {}); }
   onEditProgress(cb: (p: EditProgress) => void) { return this.listenHere<EditProgress>('edit-progress', cb); }
-  async toggleFullscreen() {
-    const { getCurrentWindow } = await import('@tauri-apps/api/window');
-    const w = getCurrentWindow();
-    const next = !(await w.isFullscreen());
-    await w.setFullscreen(next);
-    return next;
-  }
+  // the window is resized by the UI (not natively): the backend makes it resizable while it is in full screen
+  toggleFullscreen() { return this.inv!<boolean>('toggle_full_screen', {}); }
+
   selftestEnabled() { return this.inv!<boolean>('selftest_enabled', {}); }
   async selftestReport(report: unknown) { await this.inv!('selftest_report', { report }); }
   async pickSavePath(defaultName: string, format?: ExportFormatId) {
@@ -557,6 +575,18 @@ class MockBackend implements Backend {
   }
   async writePdfPage(pdfPath: string, index: number) { await sleep(5); return pdfPath.replace(/\.pdf$/i, ` p${String(index + 1).padStart(4, '0')}.png`); }
   async exportPdf() { await sleep(50); }
+  async toggleFillScreen() { return false; }
+  async centerWindow() {}
+  async shareFile() { await sleep(20); }
+  async setDesktopPicture() { await sleep(20); }
+  async openUrl(url: string) { window.open(url, '_blank', 'noopener'); }
+  async forkDocument(_d: number, _s: string | null, annotations: Annotation[], crop: Rect | null, name: string) {
+    const out = `/mock/forks/${name.replace(/\.[^.]+$/, '')}.skitchcraft`;
+    this.documents.set(out, { sourcePath: '/mock/photos/IMG_0001.png', annotations: structuredClone(annotations), crop });
+    return out;
+  }
+  async menuStrings() { return []; }
+  async setMenuLabels() {}
   /** Two lines of "recognised" text on the mock picture. */
   async recognizeText(): Promise<TextLine[]> {
     await sleep(40);

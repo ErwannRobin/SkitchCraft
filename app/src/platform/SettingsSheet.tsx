@@ -1,6 +1,8 @@
 // Settings sheet (⌘,): capture shortcuts, export defaults, mouse wheel mode.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LANGUAGES, langPref, setLangPref, t } from '../i18n';
+import { PolicyControl } from '../ui/Toasts';
+import { knownTypes, useNotifications } from '../ui/notifications';
 import type { Backend } from '../lib/backend';
 import { errorMessage } from '../lib/backend';
 import { displayShortcut } from '../lib/shortcuts';
@@ -183,8 +185,28 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
             </div>
             <p className="set-note">Auto tells a mouse wheel (zoom) from a trackpad (pan). Settings open with {displayShortcut('⌘,', mac)}.</p>
           </section>
+          <NotificationSettings />
         </div>
       </div>
     </div>
+  );
+}
+
+/** One row per type of notification met so far (or set before): Show / Mute / Hide. */
+function NotificationSettings() {
+  const st = useNotifications();
+  const types = knownTypes(st);
+  return (
+    <section aria-labelledby="set-notifications">
+      <h3 id="set-notifications">{t('Notifications')}</h3>
+      {types.length === 0 && <p className="set-note">{t('Notifications you receive are listed here, so you can choose how each kind is shown.')}</p>}
+      {types.map((k) => (
+        <div key={k.type} className="set-row inline">
+          <span className="set-label">{t(k.sample)}</span>
+          <PolicyControl type={k.type} />
+        </div>
+      ))}
+      <p className="set-note">{t('Show: a notification appears. Mute: it only goes to the notification center. Hide: it is dropped.')}</p>
+    </section>
   );
 }

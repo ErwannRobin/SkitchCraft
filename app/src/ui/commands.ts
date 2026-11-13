@@ -7,7 +7,7 @@ import { setThemePref, themePref } from './theme';
 import { t as tr } from '../i18n';
 
 export type WheelMode = 'auto' | 'zoom' | 'pan';
-export type CommandGroup = 'Tools' | 'File' | 'Edit' | 'View' | 'Image' | 'Arrange' | 'Panels' | 'Window' | 'Help' | 'Recent' | 'Capture';
+export type CommandGroup = 'Tools' | 'File' | 'Edit' | 'View' | 'Image' | 'Arrange' | 'Panels' | 'Window' | 'Share' | 'Help' | 'Recent' | 'Capture';
 
 export interface Command {
   id: string;
@@ -55,6 +55,15 @@ export interface CommandHost {
   saveAs(): void;
   /** Save as an editable `.skitchcraft` document (the picture and every object). */
   saveDocument(): void;
+  /** About SkitchCraft. */
+  about(): void;
+  /** Window: fill the screen or go back; real full screen; centre. */
+  fillScreen(): void;
+  centerWindow(): void;
+  showNotifications(): void;
+  showHistory(): void;
+  /** Share menu: a system service by its title, or "@desktop". */
+  share(service: string): void;
   newWindow(): void;
   /** Closes this window, asking first when something is unsaved. */
   closeWindow(): void;
@@ -116,6 +125,12 @@ export function buildCommands(h: CommandHost): Command[] {
     c('file.save', 'Save', 'File', h.save, { shortcut: '⌘S', keywords: ['write', 'store'], disabled: onDoc }),
     c('file.saveAs', 'Save As / Export…', 'File', h.saveAs, { shortcut: '⇧⌘S', keywords: ['export', 'png', 'jpg', 'jpeg', 'webp', 'tiff', 'bmp'], disabled: onDoc }),
     c('file.saveDocument', 'Save editable document…', 'File', h.saveDocument, { shortcut: '⌥⌘S', keywords: ['skitchcraft', 'project', 'layers', 'editable', 'keep objects', 'document'], disabled: onDoc }),
+    c('app.about', 'About SkitchCraft', 'Help', h.about, { keywords: ['version', 'credits', 'repository', 'source', 'github'] }),
+    c('window.fill', 'Zoom', 'Window', h.fillScreen, { keywords: ['fill screen', 'maximize', 'expand', 'whole screen'] }),
+    c('window.center', 'Center', 'Window', h.centerWindow, { keywords: ['middle', 'window'] }),
+    c('window.notifications', 'Notifications', 'Window', h.showNotifications, { shortcut: '⌥⌘N', keywords: ['messages', 'alerts', 'history', 'mute'] }),
+    c('window.history', 'Action History', 'Edit', h.showHistory, { shortcut: '⌘Y', keywords: ['undo', 'steps', 'versions', 'fork', 'timeline'] }),
+    c('share.@desktop', 'Set Desktop Picture', 'Share', () => h.share('@desktop'), { keywords: ['wallpaper', 'background'], disabled: onDoc }),
     c('file.newWindow', 'New window', 'File', h.newWindow, { shortcut: '⌘N', keywords: ['another', 'workspace'] }),
     c('file.newFromClipboard', 'New from clipboard', 'File', h.pasteImage, { shortcut: '⌘V', keywords: ['paste', 'image'] }),
     c('file.close', 'Close image', 'File', h.closeImage, { shortcut: '⌘W', keywords: ['close', 'empty'], disabled: h.hasDoc || h.hasMedia ? null : 'Open an image first' }),
@@ -150,7 +165,7 @@ export function buildCommands(h: CommandHost): Command[] {
     c('panel.stickers', 'Toggle stickers panel', 'Panels', h.toggleStickers, { shortcut: 'E', keywords: ['emoji'] }),
     c('panel.filmstrip', 'Toggle filmstrip', 'Panels', h.toggleFilmstrip, { keywords: ['folder', 'thumbnails'], disabled: h.hasFolder ? null : 'No folder open' }),
     c('panel.hud', 'Toggle performance HUD', 'Panels', h.toggleHud, { shortcut: '⇧⌘H', keywords: ['stats', 'fps'] }),
-    c('window.fullscreen', 'Toggle fullscreen', 'Window', h.toggleFullscreen, { shortcut: '⌘↩' }),
+    c('window.fullscreen', 'Enter Full Screen', 'Window', h.toggleFullscreen, { shortcut: '⌃⌘F', keywords: ['full screen', 'fullscreen', 'presentation', '⌘↩'] }),
     c('help.shortcuts', 'Keyboard shortcuts', 'Help', h.showShortcuts, { shortcut: '⌘/', keywords: ['keys', 'help'] }),
     ...recover,
     ...recent,

@@ -14,6 +14,10 @@ interface Props {
   docName: string | null; docPath: string | null;
   /** Shows the open file in Finder / Explorer. */
   onReveal?(): void;
+  /** Double-click on an empty part of the bar: fill the screen, or back. */
+  onFillScreen?(): void;
+  onNotifications?(): void; notificationsOpen?: boolean; unread?: number;
+  onHistory?(): void; historyOpen?: boolean;
   /** Saves the picture and its objects as an editable document. */
   onSaveDocument?(): void;
   mock: boolean; busy: boolean; canClear: boolean;
@@ -149,7 +153,8 @@ export function TopBar(p: Props) {
 
   return (
     <>
-      <header ref={bar} className={`topbar${p.trafficInset ? ' traffic-inset' : ''}`} role="toolbar" aria-label={t('Main toolbar')} data-tauri-drag-region>
+      <header ref={bar} className={`topbar${p.trafficInset ? ' traffic-inset' : ''}`} role="toolbar" aria-label={t('Main toolbar')} data-tauri-drag-region
+        onDoubleClick={(e) => { if (!(e.target as Element).closest('button, input, select, a, [role=menu], .doc-name, .badge')) p.onFillScreen?.(); }}>
         <div className="top-left" ref={name.root} data-tauri-drag-region>
           {/* nothing to name when no image is open */}
           {has && <button type="button" data-trigger className="doc-name" aria-haspopup="menu" aria-expanded={name.open} onClick={() => name.setOpen(!name.open)} title={t('Document menu')}>
@@ -195,6 +200,13 @@ export function TopBar(p: Props) {
           <span className="top-sep" aria-hidden="true" />
           {p.onToggleInspector && <button type="button" className="icon-btn" aria-pressed={!!p.inspectorOpen} onClick={p.onToggleInspector} aria-label={t('Toggle inspector')} title={`Inspector (${displayShortcut('⌘I', p.mac)})`}><InfoIcon /></button>}
           <button type="button" className="icon-btn" aria-pressed={p.stickersOpen} onClick={p.onToggleStickers} aria-label={t('Toggle stickers panel')} title={t('Stickers panel (E)')}><StickerIcon /></button>
+          {p.onHistory && <button type="button" className="icon-btn" aria-pressed={p.historyOpen} onClick={p.onHistory} aria-label={t('Action history')} title={`${t('Action history')} (${displayShortcut('⌘Y', p.mac)})`}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1" /><path d="M3 4.5v4h4" /><path d="M12 7.5V12l3 2" /></svg>
+          </button>}
+          {p.onNotifications && <button type="button" className="icon-btn bell-btn" aria-pressed={p.notificationsOpen} onClick={p.onNotifications} aria-label={t('Notifications')} title={`${t('Notifications')} (${displayShortcut('⌥⌘N', p.mac)})`}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg>
+            {!!p.unread && <span className="bell-badge" aria-label={t('{n} unread', { n: p.unread })}>{p.unread > 9 ? '9+' : p.unread}</span>}
+          </button>}
           <AppMenu mac={p.mac} onSettings={p.onSettings} onNewWindow={p.onNewWindow} onPaste={p.onPaste} />
         </div>
       </header>

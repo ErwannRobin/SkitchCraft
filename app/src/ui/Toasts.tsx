@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t as tr } from '../i18n';
+import { POLICIES, notifyType, policyOf, record, setPolicy, useNotifications, type NotifyPolicy } from './notifications';
 
 export interface ToastAction { label: string; run(): void }
 export interface Toast { id: number; kind: 'info' | 'error'; text: string; detail?: string; action?: ToastAction }
@@ -19,6 +20,8 @@ export function useToasts() {
   const clear = useCallback(() => setToasts([]), []);
   const push = useCallback((kind: Toast['kind'], text: string, detail?: string, action?: ToastAction) => {
     const id = next.current++;
+    // every notification goes to the centre; only the types set to "show" pop up
+    if (record(kind, text, detail) !== 'show') return id;
     setToasts((t) => addToast(t, { id, kind, text, detail, action }));
     return id;
   }, []);
@@ -40,6 +43,7 @@ function Item({ t, onDismiss, paused, depth }: { t: Toast; onDismiss(id: number)
       aria-hidden={hidden || undefined} inert={hidden || undefined}>
       <div className="toast-body"><strong>{tr(t.text)}</strong>{t.detail && <small>{tr(t.detail)}</small>}</div>
       {t.action && <button type="button" className="toast-action" onClick={() => { t.action?.run(); onDismiss(t.id); }}>{tr(t.action.label)}</button>}
+      <PolicyMenu type={notifyType(t.text)} onChange={(p) => { if (p !== 'show') onDismiss(t.id); }} />
       <button type="button" className="toast-x" onClick={() => onDismiss(t.id)} aria-label={tr('Dismiss notification')}>×</button>
     </div>
   );
@@ -73,5 +77,42 @@ export function Toasts({ toasts, dismiss, clear }: { toasts: Toast[]; dismiss(id
       </div>
       {many && !expanded && <span className="toasts-count" aria-label={tr('{n} notifications', { n: toasts.length })}>{toasts.length}</span>}
     </div>
+  );
+}
+
+export const POLICY_LABEL: Record<NotifyPolicy, string> = { show: 'Show', mute: 'Mute', hide: 'Hide' };
+export const POLICY_HINT: Record<NotifyPolicy, string> = {
+  show: 'Show these notifications',
+  mute: 'Keep these in the notification center without showing them',
+  hide: 'Do not show or keep these notifications',
+};
+
+/** Show / Mute / Hide for one type of notification (segmented). */
+export function PolicyControl({ type, onChange }: { type: string; onChange?(p: NotifyPolicy): void }) {
+  useNotifications();
+  const cur = policyOf(type);
+  return (
+    <span className="policy-seg" role="radiogroup" aria-label={tr('How to show this type of notification')}>
+      {POLICIES.map((p) => (
+        <button key={p} type="button" role="radio" aria-checked={cur === p} title={tr(POLICY_HINT[p])}
+          onClick={() => { setPolicy(type, p); onChange?.(p); }}>{tr(POLICY_LABEL[p])}</button>
+      ))}
+    </span>
+  );
+}
+
+/** A bell on a notification: opens Show / Mute / Hide for its type. */
+function PolicyMenu({ type, onChange }: { type: string; onChange(p: NotifyPolicy): void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="toast-policy">
+      <button type="button" className="toast-bell" aria-expanded={open} title={tr('Notifications like this one…')} aria-label={tr('Notifications like this one…')}
+        onClick={() => setOpen((o) => !o)}>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+          <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" />
+        </svg>
+      </button>
+      {open && <PolicyControl type={type} onChange={(p) => { setOpen(false); onChange(p); }} />}
+    </span>
   );
 }

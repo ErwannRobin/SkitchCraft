@@ -32,6 +32,8 @@ export interface PlatformHost {
   isModalOpen(): boolean;
   /** Optional: the mouse wheel mode was changed in Settings (already saved to localStorage 'skitch.wheelMode'); App reloads it. */
   onWheelMode?(m: WheelMode): void;
+  /** Share menu: a system sharing service by its title. */
+  share(service: string): void;
 }
 
 export interface Platform {
@@ -145,6 +147,8 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     sub(backend.onRecentsChanged(refreshRecents));
     sub(backend.onMenuCommand((id) => {
       const h = hostRef.current;
+      // Share menu: one item per system sharing service, named after it
+      if (id.startsWith('share.') && id !== 'share.@desktop') { if (!h.isModalOpen()) h.share(id.slice(6)); return; }
       const a = routeMenuCommand(id, h.commands(), isTextField(document.activeElement as HTMLElement | null));
       // a dialog or sheet is open: only the text-field undo / redo of the focused field still works
       if (h.isModalOpen() && a.kind !== 'execCommand') return;

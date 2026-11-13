@@ -37,6 +37,12 @@ export interface TextEditorState {
   cover?: { rect: Rect; color: Color };
 }
 
+/** One state of the history: the annotations, the crop and the edited image (null: the file's own picture). */
+export interface HistoryState { list: Annotation[]; crop: Rect | null; image: ImageSummary | null }
+/** Asked before a change that would drop `dropped` later steps: go on, put things back, or fork (the new state goes
+ * elsewhere and this history is left as it was). */
+export type FutureGuard = (q: { dropped: number; proceed(): void; cancel(): void; fork(): HistoryState }) => void;
+
 /** Text found in the picture (PDF text or recognised text), handled in control mode (no tool): presses on it select
  * or edit text instead of drawing a selection marquee. */
 export interface TextLayerHooks {
@@ -106,9 +112,25 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const nudgeAt = useRef<{ t: number; list: Annotation[] } | null>(null);
 
   /** Applies a history change at once (refs stay current within one event) and schedules the render. */
+  /** Asked before a change that would drop the steps after this one (the user went back in the history). */
+  const guardR = useRef<FutureGuard | null>(null);
+  /** Set while moving through the history (undo, redo, jumps): those never drop steps. */
+  const steppingR = useRef(false);
   const commit = useCallback((fn: (s: History) => History) => {
-    const n = fn(hR.current);
-    if (n === hR.current) return;
+    const cur = hR.current;
+    const n = fn(cur);
+    if (n === cur) return;
+    const redo = n.past.length === cur.past.length + 1 && cur.future.length > 0 && n.list === cur.future[0];
+    if (guardR.current && !steppingR.current && cur.future.length > 0 && n.future.length === 0 && !redo) {
+      const before: History = { ...cur, list: n.past[n.past.length - 1] ?? cur.list, crop: n.pastCrop[n.pastCrop.length - 1] ?? null, image: n.pastImage[n.pastImage.length - 1] ?? null };
+      guardR.current({
+        dropped: cur.future.length,
+        proceed: () => { hR.current = n; setH(n); },
+        cancel: () => { hR.current = before; setH(before); },
+        fork: () => { hR.current = before; setH(before); return { list: n.list, crop: n.crop, image: n.image }; },
+      });
+      return;
+    }
     hR.current = n; setH(n);
   }, []);
   const push = useCallback((fn: (l: Annotation[]) => Annotation[]) => commit((s) => historyPush(s, fn(s.list))), [commit]);
@@ -608,7 +630,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const next = fn(hR.current);
     if (!next) return false;
     const before = hR.current.image?.docId;
-    setSel([]); commit(() => next);
+    steppingR.current = true;
+    try { setSel([]); commit(() => next); } finally { steppingR.current = false; }
     if (next.image?.docId !== before) setCropDraft(null);
     return true;
   };
@@ -674,6 +697,24 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     crop: h.crop, clearCrop, cropRatio, setCropRatio, cropDraft, setCropSize, setCropRect, setCrop, cancelCrop, applyCrop,
     updateSelected, selectionStyle,
     setTextLayer: (t: TextLayerHooks | null) => { textLayerR.current = t; },
+    /** Every state of the history, oldest first, and the index of the current one. */
+    timeline: (): { states: HistoryState[]; cursor: number } => {
+      const s = hR.current;
+      const states: HistoryState[] = [
+        ...s.past.map((list, i) => ({ list, crop: s.pastCrop[i] ?? null, image: s.pastImage[i] ?? null })),
+        { list: s.list, crop: s.crop, image: s.image },
+        ...s.future.map((list, i) => ({ list, crop: s.futureCrop[i] ?? null, image: s.futureImage[i] ?? null })),
+      ];
+      return { states, cursor: s.past.length };
+    },
+    /** Moves to state `i` of the timeline (undoing or redoing as many steps). */
+    goToStep: (i: number) => stepHistory((s) => {
+      let x = s;
+      while (x.past.length > i) x = historyUndo(x);
+      while (x.past.length < i && x.future.length) x = historyRedo(x);
+      return x === s ? null : x;
+    }),
+    setFutureGuard: (g: FutureGuard | null) => { guardR.current = g; },
     /** Opens the text editor on text that is part of the picture, covering it with `cover` once changed. */
     editPictureText: (ed: { at: Point; content: string; size: number; color: Color; cover: { rect: Rect; color: Color } }) =>
       openEditor({ id: null, at: ed.at, content: ed.content, size: ed.size, color: ed.color, outline: { r: 0, g: 0, b: 0, a: 0 }, rotation: 0, cover: ed.cover }),

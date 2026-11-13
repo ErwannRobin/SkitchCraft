@@ -100,6 +100,9 @@ pub fn setup(app: &mut tauri::App) -> tauri::Result<()> {
             .initial_paths,
     ));
     state.queue("main", launch);
+    for w in app.webview_windows().values() {
+        enable_full_screen(w);
+    }
     Ok(())
 }
 
@@ -275,7 +278,10 @@ fn open_window(app: &AppHandle, paths: Vec<String>) -> Result<String, CmdError> 
         // the native shadow would outline the transparent area around the tab; the UI draws its own edge
         .shadow(false);
     match builder.build() {
-        Ok(_) => Ok(label),
+        Ok(w) => {
+            enable_full_screen(&w);
+            Ok(label)
+        }
         Err(e) => {
             state.take(&label);
             Err(CmdError::new("io", format!("could not open a window: {e}")))
@@ -445,4 +451,90 @@ pub fn set_window_frame(
         .set_size(tauri::LogicalSize::new(width, height))
         .map_err(io)?;
     Ok(())
+}
+
+// ---------------------------------------------------------------- fill the screen, full screen
+
+/// Frames windows had before "fill the screen" (logical px), by window label.
+static FILLED: Mutex<Option<HashMap<String, WindowFrame>>> = Mutex::new(None);
+
+/// Fills the screen's usable area with the calling window, or puts it back where it was. Returns true when filled.
+#[tauri::command]
+pub fn toggle_fill_screen(window: tauri::WebviewWindow) -> Result<bool, CmdError> {
+    let io = |e: tauri::Error| CmdError::new("io", e.to_string());
+    let mut filled = FILLED.lock().unwrap_or_else(|e| e.into_inner());
+    let map = filled.get_or_insert_with(HashMap::new);
+    if let Some(prev) = map.remove(window.label()) {
+        window
+            .set_position(tauri::LogicalPosition::new(prev.x, prev.y))
+            .map_err(io)?;
+        window
+            .set_size(tauri::LogicalSize::new(prev.width, prev.height))
+            .map_err(io)?;
+        return Ok(false);
+    }
+    let monitor = window
+        .current_monitor()
+        .map_err(io)?
+        .ok_or_else(|| CmdError::new("io", "no screen"))?;
+    let scale = monitor.scale_factor();
+    let area = monitor.work_area();
+    let pos = area.position.to_logical::<f64>(scale);
+    let size = area.size.to_logical::<f64>(scale);
+    let current = window_frame(window.clone())?;
+    map.insert(window.label().to_owned(), current);
+    window
+        .set_position(tauri::LogicalPosition::new(pos.x, pos.y))
+        .map_err(io)?;
+    window
+        .set_size(tauri::LogicalSize::new(size.width, size.height))
+        .map_err(io)?;
+    Ok(true)
+}
+
+/// Enters or leaves the real (native) full screen. Returns true when entering.
+#[tauri::command]
+pub fn toggle_full_screen(window: tauri::WebviewWindow) -> Result<bool, CmdError> {
+    let io = |e: tauri::Error| CmdError::new("io", e.to_string());
+    let on = !window.is_fullscreen().map_err(io)?;
+    // the window is resized by the UI (not natively), so it is only resizable while it is in full screen
+    if on {
+        window.set_resizable(true).map_err(io)?;
+    }
+    window.set_fullscreen(on).map_err(io)?;
+    if !on {
+        window.set_resizable(false).map_err(io)?;
+    }
+    Ok(on)
+}
+
+/// Centres the calling window on its screen.
+#[tauri::command]
+pub fn center_window(window: tauri::WebviewWindow) -> Result<(), CmdError> {
+    window
+        .center()
+        .map_err(|e| CmdError::new("io", e.to_string()))
+}
+
+/// Lets the green title-bar button (and Window ▸ Enter Full Screen) put the window in full screen, although the window
+/// is not natively resizable (the UI resizes it from its visible border).
+pub fn enable_full_screen(w: &tauri::WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    {
+        let w2 = w.clone();
+        let _ = w.run_on_main_thread(move || {
+            use objc2_app_kit::{NSWindow, NSWindowButton, NSWindowCollectionBehavior};
+            let Ok(ptr) = w2.ns_window() else { return };
+            // SAFETY: Tauri hands out the window's NSWindow pointer; we are on the main thread.
+            let ns: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
+            ns.setCollectionBehavior(
+                ns.collectionBehavior() | NSWindowCollectionBehavior::FullScreenPrimary,
+            );
+            if let Some(b) = ns.standardWindowButton(NSWindowButton::ZoomButton) {
+                b.setEnabled(true);
+            }
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = w;
 }

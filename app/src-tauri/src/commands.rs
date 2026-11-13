@@ -2296,3 +2296,63 @@ pub async fn recognize_text(
     let state = state.inner().clone();
     blocking(move || recognize_text_impl(&state, doc_id)).await
 }
+
+/// Opens a web page (https only) in the default browser.
+#[tauri::command]
+pub async fn open_url(url: String) -> Result<(), CmdError> {
+    if !url.starts_with("https://") || url.chars().any(|c| c.is_whitespace() || c == '"') {
+        return Err(CmdError::invalid("only https links can be opened"));
+    }
+    blocking(move || {
+        #[cfg(target_os = "macos")]
+        let st = std::process::Command::new("open").arg(&url).status();
+        #[cfg(target_os = "windows")]
+        let st = std::process::Command::new("explorer").arg(&url).status();
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        let st = std::process::Command::new("xdg-open").arg(&url).status();
+        st.map(|_| ()).map_err(CmdError::from)
+    })
+    .await
+}
+
+/// Writes the picture and the given annotations as an editable document in a temporary folder (to open a fork of
+/// the history in a new window); returns its path.
+#[tauri::command]
+pub async fn fork_document(
+    state: Shared<'_>,
+    doc_id: u64,
+    source_path: Option<String>,
+    annotations: serde_json::Value,
+    crop: Option<Rect>,
+    name: String,
+) -> Result<String, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let stem: String = Path::new(&name)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Fork")
+            .chars()
+            .filter(|c| !matches!(c, '/' | '\\' | ':'))
+            .collect();
+        let dir = std::env::temp_dir().join("SkitchCraft-forks").join(format!(
+            "{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir)?;
+        let out = dir.join(format!("{stem}.skitchcraft"));
+        save_document_impl(
+            &state,
+            doc_id,
+            source_path.as_deref().map(Path::new),
+            &annotations,
+            crop.as_ref(),
+            &out,
+        )?;
+        let out = dunce::canonicalize(&out).unwrap_or(out);
+        Ok(out.to_string_lossy().into_owned())
+    })
+    .await
+}
