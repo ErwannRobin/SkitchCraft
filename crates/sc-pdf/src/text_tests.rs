@@ -64,6 +64,7 @@ fn edit(original: &str, text: &str, y_from_bottom: f64, size: f64, width: f64) -
         paper: [255, 255, 255],
         bold: false,
         italic: false,
+        tracking: 0.0,
     }
 }
 
@@ -151,6 +152,49 @@ fn an_edited_line_is_replaced_in_the_content_and_the_others_are_untouched() {
     );
     // no page-sized picture was added for an untouched overlay
     assert!(!content.contains("SkcAnnot"));
+}
+
+#[test]
+fn the_letter_spacing_of_the_original_is_written_with_the_new_text() {
+    let src = temp("tc.pdf");
+    sample(&src, "Helvetica");
+    let spaced = LineEdit {
+        tracking: -0.02,
+        ..edit(
+            "Second line to edit",
+            "Second line, now changed",
+            720.0,
+            12.0,
+            100.0,
+        )
+    };
+    let (doc, _, content) = save(&src, "tc-out.pdf", vec![spaced]);
+    assert!(text(&doc).contains("Second line, now changed"));
+    // -0.02 of a 12 point font, set between the font and the text, inside the q..Q of the line (it does not leak)
+    let tc = content.find(" Tc").expect("no character spacing written");
+    let value: f64 = content[..tc]
+        .rsplit(|c: char| c.is_whitespace())
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!((value + 0.24).abs() < 1e-3, "Tc is {value}");
+    assert!(content[..tc].rfind("Tf").is_some_and(|tf| tf > content[..tc].rfind("BT").unwrap()));
+    assert!(content[tc..].find("Tj").unwrap() < content[tc..].find('Q').unwrap());
+
+    // no spacing: no operator at all
+    let (_, _, plain) = save(
+        &src,
+        "tc-none.pdf",
+        vec![edit(
+            "Second line to edit",
+            "Second line, now changed",
+            720.0,
+            12.0,
+            100.0,
+        )],
+    );
+    assert!(!plain.contains(" Tc"));
 }
 
 #[test]
@@ -439,6 +483,7 @@ fn real_pdfs_with_subset_fonts_keep_the_rest_and_swap_the_line() {
                             paper: [255, 255, 255],
                             bold: false,
                             italic: false,
+                            tracking: 0.0,
                         }],
                     },
                 }],

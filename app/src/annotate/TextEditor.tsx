@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Size, View } from '../viewer/viewport';
 import { FONT_STACK, haloText, rgba, shadowText } from './geometry';
-import { lineBaseline, lineWidth } from './lineFont';
+import { lineBaseline, lineStyle, lineWidth } from './lineFont';
 import { cssBaseline, measureText } from './measure';
 import type { TextEditorState } from './useAnnotator';
 
@@ -53,8 +53,9 @@ export function TextEditor({ ed, view, vp, onCommit, onCancel }: {
         position: 'absolute', left, top, margin: 0, padding: 0, border: 0, resize: 'none', overflow: 'hidden', whiteSpace: 'pre', minWidth: 0,
         transform: ed.rotation ? `rotate(${ed.rotation}deg)` : 'none', transformOrigin: `0px ${lead}px`,
         width: w * s, height: lines.length * 1.25 * size * s, background: 'transparent', outline: `1px dashed ${ACCENT}`, outlineOffset: line ? 2 : 4,
-        // a line of the page's own text keeps the page's font, ink and size, with no halo or shadow: it is the document's text
-        font: line ? `${line.italic ? 'italic ' : ''}${line.bold ? 'bold ' : ''}${size * s}px/1.25 ${line.family}` : `bold ${size * s}px/1.25 ${FONT_STACK}`,
+        // a line of the page's own text keeps the page's font, weight, spacing, ink and size, with no halo or shadow: it is
+        // the document's text
+        ...(line ? lineStyle(line, size * s, 1.25) : { font: `bold ${size * s}px/1.25 ${FONT_STACK}` }),
         color: rgba({ ...ed.color, a: 255 }), caretColor: rgba({ ...ed.color, a: 255 }),
         ...(line ? {} : { WebkitTextStroke: `${2 * o}px ${halo}`, paintOrder: 'stroke fill', textShadow: `0 ${shadowText(size) * s}px ${shadowText(size) * s}px rgba(0,0,0,.35)` }),
       } as React.CSSProperties}

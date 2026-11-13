@@ -571,6 +571,9 @@ class MockBackend implements Backend {
   /** A small two-page PDF written by hand (the browser mock cannot read files); a name with "scan" has no text of its own. */
   async readPdf(path = ''): Promise<ArrayBuffer> {
     await sleep(10);
+    // `?pdf=<url>`: a real PDF, fetched (to try real documents and fonts in a browser)
+    const real = new URLSearchParams(window.location.search).get('pdf');
+    if (real) return (await fetch(real)).arrayBuffer();
     // a few lines in two sizes and three families, so selecting and editing text can be tried
     const page = (n: number) => /scan/i.test(path) ? '0.95 0.2 0.43 rg 72 360 300 200 re f' : `BT /F1 36 Tf 72 700 Td (Mock PDF page ${n}) Tj ET\n`
       + `BT /F2 14 Tf 72 650 Td (This line is set in Times at fourteen points.) Tj ET\n`

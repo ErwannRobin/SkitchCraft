@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { joinRunTexts, lineMembers, type RunBox, wordRange } from './pdfLine';
+import { joinRunTexts, lineMembers, type RunBox, wordRange, trackingOf } from './pdfLine';
 
 const run = (x: number, w: number, baseline: number, size = 20): RunBox => ({ x, y: baseline - 0.8 * size, w, h: size, baseline, size });
 
@@ -53,5 +53,23 @@ describe('wordRange', () => {
     expect(wordRange('a  , b', 3)).toEqual([3, 3]);
     expect(wordRange('abc', 99)).toEqual([0, 3]);
     expect(wordRange('', 4)).toEqual([0, 0]);
+  });
+});
+
+describe('trackingOf', () => {
+  it('is the spacing that gives the letters the width the page gives them', () => {
+    // 20 letters, 2 px narrower on the page than the font sets them at 10 px: 0.1 px a letter, 0.01 of the size
+    expect(trackingOf(98, 100, 20, 10)).toBeCloseTo(-0.01, 4);
+    expect(trackingOf(104, 100, 20, 10)).toBeCloseTo(0.02, 4);
+  });
+  it('is none for a width that already matches, a single letter or nothing to measure', () => {
+    expect(trackingOf(100.05, 100, 20, 10)).toBe(0);
+    expect(trackingOf(12, 10, 1, 10)).toBe(0);
+    expect(trackingOf(100, 0, 20, 10)).toBe(0);
+    expect(trackingOf(0, 100, 20, 10)).toBe(0);
+  });
+  it('is bounded: a run measured in another font is not spaced apart', () => {
+    expect(trackingOf(200, 100, 20, 10)).toBe(0.12);
+    expect(trackingOf(20, 100, 20, 10)).toBe(-0.12);
   });
 });

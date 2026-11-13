@@ -115,6 +115,19 @@ below. Nothing else needs to be remembered.
   Tests take the iteration away (`NO_STREAM_ITER=1` in the end-to-end scripts) to match the app. Checked in the running
   app: 30 runs on page 1 of a real PDF, where there were none.
 
+- [x] **T9 — PDF text: an edited line looks like the line it replaces.**
+  The page's own (embedded, subset) font was already used, but the edit still showed: lighter strokes, a baseline about
+  a pixel off, looser or tighter letters, and letters the subset lacks in the wrong typeface and weight. Now
+  (`annotate/lineFont.ts` `lineStyle`, `viewer/pdfLook.ts`, `viewer/pdfLine.ts`): the weight is read from the font's name
+  (weight words, or the `wght` axis of a variable instance such as `.SFNS-…_wght2BC0000` = 700); missing letters come
+  from the same typeface as installed (`Georgia`, `Arial`, the system font for `.SFNS`), then its kind; the letter
+  spacing of the original is measured on the run (page width against the font's own advances, kerning and ligatures
+  off as in a PDF) and kept in `PdfLine.tracking`, on screen and in the saved PDF (`Tc`, `LineEdit.tracking`); the
+  baseline is the PDF's own (`PdfRun.baseline`, from the text matrix), not the stand-in font's; no faked bold or
+  slant; and the text is drawn with the same font smoothing as the page (`subpixel-antialiased`: measured ink within
+  0.2 % of the page's, 15 % lighter before). Limits: one style for the line (a link or a bold word inside it takes the
+  line's), and nothing reflows.
+
 - [x] **T5 — PDF: find, pages, zoom.**
   ⌘F opens a small find bar (top right of the canvas): matches across all pages using the text from T3, highlight
   all / current, Enter and ⇧Enter step, count "3 of 12", Esc closes; stepping changes page when needed. Filmstrip shows

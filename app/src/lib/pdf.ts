@@ -94,7 +94,11 @@ export function layoutPdfText(doc: PdfDoc, index: number, scale: number, contain
     const items = content.items.filter((i) => 'str' in i);
     layer.textDivs.forEach((div, i) => {
       const it = items[i];
-      if (it && 'str' in it && div.textContent === it.str) pdfRuns.set(div, { fontName: it.fontName, fallback: content.styles[it.fontName]?.fontFamily ?? 'sans-serif', dir: it.dir });
+      if (!it || !('str' in it) || div.textContent !== it.str) return;
+      // where the PDF itself puts the run: the origin of its first glyph, on the baseline (the layer's run only comes
+      // close: it is set in a stand-in font, with that font's own ascent)
+      const m = pdfjs.Util.transform(viewport.transform, it.transform) as number[];
+      pdfRuns.set(div, { fontName: it.fontName, fallback: content.styles[it.fontName]?.fontFamily ?? 'sans-serif', dir: it.dir, x: m[4], baseline: m[5] });
     });
     // the exact size of the page's picture (the layer rounds it down)
     container.style.width = `${viewport.width}px`;

@@ -3,6 +3,8 @@
 // picture pixels of the page, like the layer itself.
 import type { Color, PdfLine } from '../lib/types';
 import { pdfLayers, pdfRuns } from './pdfRuns';
+import { fontLook } from './pdfLook';
+import { forgetLineWidths, lineWidth } from '../annotate/lineFont';
 
 const LAYER = '.pdf-text-layer';
 /** Runs further apart than this (in font sizes) are not one line. */
@@ -157,28 +159,45 @@ function measure(span: HTMLElement, layer: HTMLElement, L: DOMRect): RunBox {
   span.append(probe);
   const base = probe.getBoundingClientRect().bottom;
   probe.remove();
-  return { x: (r.left - L.left) * kx, y: (r.top - L.top) * ky, w: r.width * kx, h: r.height * ky, baseline: (base - L.top) * ky, size: parseFloat(getComputedStyle(span).fontSize) || r.height * ky };
+  // the PDF's own baseline when the run has one on record (exact); the stand-in font's otherwise
+  const own = pdfRuns.get(span)?.baseline;
+  return { x: (r.left - L.left) * kx, y: (r.top - L.top) * ky, w: r.width * kx, h: r.height * ky, baseline: own ?? (base - L.top) * ky, size: parseFloat(getComputedStyle(span).fontSize) || r.height * ky };
 }
 
 const turned = (span: HTMLElement) => span.style.getPropertyValue('--rotate') !== '' || !['ltr', 'rtl'].includes(span.dir || 'ltr');
 
+/** Letter spacing beyond this (in font sizes) is not letter spacing: the run is drawn with another font than measured. */
+const MAX_TRACKING = 0.12;
+
+/**
+ * The letter spacing (in font sizes) that gives `text`, set in `look` at `size` px, the width `width` the page gives
+ * it: what the PDF adds after each letter (its character spacing, or the tracking of the typeface at that size).
+ */
+export function trackingOf(width: number, natural: number, letters: number, size: number): number {
+  if (!(natural > 0) || !(width > 0) || letters < 2 || !(size > 0)) return 0;
+  const t = (width - natural) / letters / size;
+  return Math.abs(t) < 0.0005 ? 0 : Math.min(MAX_TRACKING, Math.max(-MAX_TRACKING, Math.round(t * 1e4) / 1e4));
+}
+
 /** What pdf.js loaded for the run's font: weight, slant and the CSS families to draw it with. */
-async function fontOf(span: HTMLElement, layer: HTMLElement): Promise<{ family: string; bold: boolean; italic: boolean }> {
+async function fontOf(span: HTMLElement, layer: HTMLElement): Promise<{ family: string; bold: boolean; italic: boolean; weight: number }> {
   const run = pdfRuns.get(span), info = pdfLayers.get(layer);
-  let f: { name?: string; fallbackName?: string; loadedName?: string; bold?: boolean; italic?: boolean } | null = null;
+  let f: { name?: string; fallbackName?: string; loadedName?: string; bold?: boolean; black?: boolean; italic?: boolean } | null = null;
   try {
     if (run && info) {
       const page = await info.doc.getPage(info.index + 1);
       f = page.commonObjs.has(run.fontName) ? page.commonObjs.get(run.fontName) : null;
     }
   } catch { f = null; }
-  const name = `${f?.name ?? ''} ${f?.fallbackName ?? ''}`;
-  const fallback = run?.fallback || span.style.fontFamily || 'sans-serif';
-  const generic = /mono|courier|consolas/i.test(name) ? 'monospace' : /serif/i.test(fallback) && !/sans/i.test(fallback) ? 'serif' : fallback;
+  const fallback = run?.fallback || f?.fallbackName || span.style.fontFamily || 'sans-serif';
+  const generic = /mono/i.test(fallback) ? 'monospace' : /serif/i.test(fallback) && !/sans/i.test(fallback) ? 'serif' : 'sans-serif';
+  // the page's own font first (the very letters of the page; a subset: it has only the letters the document uses), then
+  // the same typeface as installed, then its kind
+  const look = fontLook(f?.name ?? '', generic);
+  const weight = f?.black ? 900 : f?.bold && look.weight < 600 ? 700 : look.weight;
   return {
-    family: [f?.loadedName ? `"${f.loadedName}"` : '', generic].filter(Boolean).join(', '),
-    bold: !!f?.bold || /bold|black|heavy|demi/i.test(name),
-    italic: !!f?.italic || /italic|oblique/i.test(name),
+    family: [f?.loadedName ? `"${f.loadedName}"` : '', ...look.families].filter(Boolean).join(', '),
+    bold: weight >= 600, weight, italic: !!f?.italic || look.italic,
   };
 }
 
@@ -210,12 +229,16 @@ export async function pdfLineAt(span: HTMLElement, offset: number): Promise<PdfL
   const pad = 0.06 * mine.size;
   const box = { x: first.x - pad, y: top - pad / 2, width: last.x + last.w - first.x + 2 * pad, height: bottom - top + pad };
   const font = await fontOf(span, layer);
+  // the spacing the page gives the letters of the run under the pointer, kept for what is typed
+  forgetLineWidths();
+  const own = span.textContent ?? '';
+  const tracking = trackingOf(mine.w, lineWidth(own, mine.size, { ...font, tracking: 0 }), [...own].length, mine.size);
   const { samplePdfInk } = await import('../lib/pdf');
   const { ink, paper } = await samplePdfInk(info.doc, info.index, info.scale, box).catch(() => ({ ink: { r: 0, g: 0, b: 0, a: 255 }, paper: { r: 255, g: 255, b: 255, a: 255 } }));
   const mi = members.indexOf(0);
   const caret = Math.min(text.length, (starts[mi] ?? 0) + Math.max(0, offset));
   return {
-    line: { box, baseline: mine.baseline, text, ...font, paper },
+    line: { box, baseline: mine.baseline, text, ...font, tracking, paper },
     size: mine.size, color: ink,
     at: { x: first.x, y: mine.baseline - 0.8 * mine.size },
     caret, word: wordRange(text, caret),

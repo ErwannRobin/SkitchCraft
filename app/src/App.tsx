@@ -1789,7 +1789,7 @@ export default function App({ backend }: { backend: Backend }) {
       if (docRef.current?.path !== from) return; // the page changed while the line was being measured
       if (r === 'turned') push('pdf', t('This text is turned or not left to right: it can be copied, but not edited.'));
       else if (r && r !== 'unknown') { window.getSelection()?.removeAllRanges(); annot.current.editPdfLine(r, selectWord); }
-    }, () => {});
+    }, (e) => { console.error('PDF line could not be read for editing', e); });
   }, [push]);
   /** A double-click on a line of the page's own text edits it, the word under the pointer selected (whatever tool draws). */
   const editPdfTextAt = useCallback((cx: number, cy: number): boolean => {

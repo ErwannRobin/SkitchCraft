@@ -1,4 +1,5 @@
 import type { Annotation, PdfLineEdit, PdfSaveNotes } from '../lib/types';
+import { lineWeight } from './lineFont';
 
 /** The edited lines of a page's annotations, as the PDF writer takes them (text still the original is not an edit). */
 export function pdfLineEdits(list: Annotation[]): PdfLineEdit[] {
@@ -8,7 +9,7 @@ export function pdfLineEdits(list: Annotation[]): PdfLineEdit[] {
     const { line } = a;
     out.push({
       text: a.content.replace(/\s*\n\s*/g, ' '), original: line.text, box: line.box, baseline: a.position.y + 0.8 * a.size, x: a.position.x, size: a.size,
-      color: a.color, paper: line.paper, bold: line.bold, italic: line.italic,
+      color: a.color, paper: line.paper, bold: lineWeight(line) >= 600, italic: line.italic, tracking: line.tracking ?? 0,
     });
   }
   return out;

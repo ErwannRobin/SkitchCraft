@@ -198,6 +198,10 @@ export interface PdfLine {
   baseline: number; text: string;
   /** The page's font for the line as a CSS family list, and its weight and slant. */
   family: string; bold: boolean; italic: boolean;
+  /** The CSS weight (100 to 900) when the font says more than bold or not; `bold` is this at 600 and above. */
+  weight?: number;
+  /** Letter spacing of the original, in font sizes (what the page adds after each letter; negative: tighter). */
+  tracking?: number;
   /** The paper under the line. */
   paper: Color;
 }
@@ -212,6 +216,8 @@ export interface PdfSaveNotes { standardFont: number; covered: number; flattened
 export interface PdfLineEdit {
   text: string; original: string; box: Rect; baseline: number; x: number; size: number; color: Color; paper: Color;
   bold: boolean; italic: boolean;
+  /** Letter spacing in font sizes (see `PdfLine.tracking`). */
+  tracking?: number;
 }
 /** An editable `.skitchcraft` document opened: its picture (a temporary file) and the annotations and crop saved with it. */
 export interface OpenedDocument { sourcePath: string; annotations: Annotation[]; crop: Rect | null }
