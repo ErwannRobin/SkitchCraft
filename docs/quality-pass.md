@@ -105,6 +105,16 @@ below. Nothing else needs to be remembered.
   and pictures of pages are never remembered nor listed (`isPdfPagePicture`, `is_pdf_page_picture`; rows and a
   remembered path an older version left are dropped). `?restore=1` lets the mock restore, for tests.
 
+- [x] **T8 — PDF text never arrived in the app itself.**
+  pdf.js reads a page's text with `for await` on a ReadableStream (`getTextContent`). The macOS system web view
+  (WKWebView, Safari 26.6) has no async iteration of streams: every read threw `TypeError: undefined is not a function
+  (near '...value of readableStream...')`, caught silently in two places. So in the app a PDF page had no text layer
+  (nothing to select or edit, find found nothing), and since T6 it passed for a scan and showed recognised text
+  ("Copy text" only). Chrome and Playwright's newer WebKit have it, which is why every check passed. Fix:
+  `lib/streamIteration.ts` adds the standard iterator when missing, before pdf.js is used; failed reads are logged.
+  Tests take the iteration away (`NO_STREAM_ITER=1` in the end-to-end scripts) to match the app. Checked in the running
+  app: 30 runs on page 1 of a real PDF, where there were none.
+
 - [x] **T5 — PDF: find, pages, zoom.**
   ⌘F opens a small find bar (top right of the canvas): matches across all pages using the text from T3, highlight
   all / current, Enter and ⇧Enter step, count "3 of 12", Esc closes; stepping changes page when needed. Filmstrip shows

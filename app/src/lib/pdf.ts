@@ -3,9 +3,12 @@
 import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { Color } from './types';
+import { ensureStreamIteration } from './streamIteration';
 import { pdfItemDivs, pdfLayers, pdfRuns } from '../viewer/pdfRuns';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+// pdf.js reads a page's text with `for await` on a stream, which the macOS web view lacks (see streamIteration.ts)
+ensureStreamIteration();
 
 /** Longest side of a rendered page, in pixels: sharp enough to read small print once zoomed in. */
 const TARGET_LONG_SIDE = 2400;
@@ -121,7 +124,8 @@ export async function renderPdfPages(doc: PdfDoc, onPage: (p: RenderedPage) => P
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-      const hasText = await page.getTextContent().then((c) => c.items.some((i) => 'str' in i && i.str.trim() !== ''), () => false);
+      // (a failed read is said, not swallowed: the page would pass for a scan, with recognised text only)
+      const hasText = await page.getTextContent().then((c) => c.items.some((i) => 'str' in i && i.str.trim() !== ''), (e) => { console.error('PDF text could not be read', e); return false; });
       const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'));
       if (!blob) throw new Error('could not encode the page');
       const png = new Uint8Array(await blob.arrayBuffer());

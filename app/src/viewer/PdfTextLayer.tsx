@@ -170,7 +170,7 @@ export function PdfTextLayer({ doc, index, pageScale, view, vp, active: activePr
       if (!live) return;
       const j = layoutPdfText(doc, index, pageScale, el);
       job = j;
-      j.done.then(() => { if (live) setLaid(`${index}@${pageScale}`); }, () => {});
+      j.done.then(() => { if (live) setLaid(`${index}@${pageScale}`); }, (e) => { if (live) console.error('PDF text layer failed', e); });
     });
     return () => { live = false; job?.cancel(); el.replaceChildren(); setLaid(null); };
   }, [doc, index, pageScale]);
