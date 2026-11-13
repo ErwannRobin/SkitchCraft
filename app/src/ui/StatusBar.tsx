@@ -1,9 +1,10 @@
-import { useRef } from 'react';
+import { useRef, type RefObject } from 'react';
 import { t } from '../i18n';
 import type { DragFile } from '../lib/backend';
 import { ChevronIcon, FilmIcon, HudIcon, KeysIcon } from './icons';
 import type { ExportFormatId } from '../lib/types';
 import { PopList, usePopover } from './Popover';
+import { PageField } from './PageField';
 
 const FORMAT_LABEL: Record<ExportFormatId, string> = { png: 'PNG', jpeg: 'JPG', webp: 'WEBP', tiff: 'TIFF', bmp: 'BMP', ora: 'ORA' };
 
@@ -20,6 +21,8 @@ interface Props {
   crop?: { width: number; height: number } | null; onClearCrop?(): void;
   edited: boolean; onShortcuts(): void;
   hasFolder: boolean; filmstrip: boolean; onFilmstrip(): void; hud: boolean; onHud(): void;
+  /** A PDF page is shown: its number (1-based), the page count, and where typing a number goes. */
+  page?: { n: number; count: number; onGo(n: number): void; inputRef?: RefObject<HTMLInputElement | null> };
   /** Desktop: renders the flattened image to a temporary file when the tab is pressed (null = can't). */
   onDragPrepare?(): Promise<DragFile | null> | null;
   /** Starts the native drag of that file once the pointer moves. */
@@ -104,6 +107,7 @@ export function StatusBar(p: Props) {
             <button type="button" className="sb-crop-x" onClick={p.onClearCrop} aria-label={t('Clear crop')} title={t('Clear crop')}>✕</button>
           </span>
         )}
+        {p.page && <PageField page={p.page.n} count={p.page.count} onGo={p.page.onGo} inputRef={p.page.inputRef} />}
         <span className="sb-dims">{p.dims ?? ''}</span>
         <button type="button" className="sb-icon" aria-pressed={p.filmstrip} disabled={!p.hasFolder} onClick={p.onFilmstrip} aria-label={t('Toggle filmstrip')} title={t('Filmstrip')}><FilmIcon /></button>
         <button type="button" className="sb-icon" aria-pressed={p.hud} onClick={p.onHud} aria-label={t('Toggle performance HUD')} title={t('Performance HUD (⇧⌘H)')}><HudIcon /></button>

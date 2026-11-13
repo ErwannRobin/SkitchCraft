@@ -3,6 +3,7 @@ import { t } from '../i18n';
 import type { ExportOptions } from '../lib/types';
 import { useModal } from '../ui/useModal';
 import { ExportSheet, type ExportSheetProps } from './ExportSheet';
+import { PasswordDialog } from './PasswordDialog';
 import './session.css';
 
 export interface DialogButton { id: string; label: string; kind?: 'primary' | 'danger' }
@@ -39,6 +40,7 @@ function ConfirmDialog({ spec, onChoose }: { spec: ConfirmSpec; onChoose(id: str
 
 type Req =
   | { id: number; kind: 'confirm'; spec: ConfirmSpec; resolve(v: string): void }
+  | { id: number; kind: 'password'; name: string; wrong: boolean; resolve(v: string | null): void }
   | { id: number; kind: 'export'; spec: Omit<ExportSheetProps, 'onSubmit' | 'onCancel'>; resolve(v: ExportOptions | null): void };
 
 export interface Dialogs {
@@ -46,6 +48,8 @@ export interface Dialogs {
   confirm(spec: ConfirmSpec): Promise<string>;
   /** Resolves with the chosen options, or null when cancelled. */
   exportSheet(spec: Omit<ExportSheetProps, 'onSubmit' | 'onCancel'>): Promise<ExportOptions | null>;
+  /** Asks for a PDF's password; resolves with it, or null when cancelled. */
+  askPassword(name: string, wrong: boolean): Promise<string | null>;
   /** Render once at the app root. */
   ui: ReactNode;
   /** A dialog is showing or queued: the app's own shortcuts must stand down. */
@@ -59,10 +63,13 @@ export function useDialogs(): Dialogs {
   const confirm = useCallback((spec: ConfirmSpec) => new Promise<string>((resolve) => setQueue((q) => [...q, { id: next.current++, kind: 'confirm', spec, resolve }])), []);
   const exportSheet = useCallback((spec: Omit<ExportSheetProps, 'onSubmit' | 'onCancel'>) =>
     new Promise<ExportOptions | null>((resolve) => setQueue((q) => [...q, { id: next.current++, kind: 'export', spec, resolve }])), []);
+  const askPassword = useCallback((name: string, wrong: boolean) =>
+    new Promise<string | null>((resolve) => setQueue((q) => [...q, { id: next.current++, kind: 'password', name, wrong, resolve }])), []);
   const head = queue[0];
   const settle = (id: number) => setQueue((q) => q.filter((r) => r.id !== id));
   let ui: ReactNode = null;
   if (head?.kind === 'confirm') ui = <ConfirmDialog key={head.id} spec={head.spec} onChoose={(v) => { head.resolve(v); settle(head.id); }} />;
+  else if (head?.kind === 'password') ui = <PasswordDialog key={head.id} name={head.name} wrong={head.wrong} onSubmit={(v) => { head.resolve(v); settle(head.id); }} onCancel={() => { head.resolve(null); settle(head.id); }} />;
   else if (head?.kind === 'export') ui = <ExportSheet key={head.id} {...head.spec} onSubmit={(o) => { head.resolve(o); settle(head.id); }} onCancel={() => { head.resolve(null); settle(head.id); }} />;
-  return { confirm, exportSheet, ui, open: queue.length > 0 };
+  return { confirm, exportSheet, askPassword, ui, open: queue.length > 0 };
 }

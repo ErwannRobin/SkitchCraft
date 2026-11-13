@@ -41,6 +41,12 @@ export interface CommandHost {
   undo(): void; redo(): void; clearAnnotations(): void;
   /** Edits the line of PDF text the selection starts in; `pdfTextEditable` is true when a PDF page has such a selection. */
   editPdfText(): void; pdfTextEditable: boolean;
+  /** A page of a PDF is shown (find and page commands work on it). */
+  inPdf: boolean;
+  /** Opens the find bar (focusing it); `findCount` is how many matches are found now. */
+  showFind(): void; findCount: number; findStep(dir: 1 | -1): void;
+  /** Shows the next / previous page of the PDF; `goToPage` asks for a page number. */
+  stepPage(dir: 1 | -1): void; goToPage(): void;
   selectAll(): void; duplicate(): void; deleteSelected(): void; arrange(w: ArrangeWhere): void; rotateSelected(deg: number): void; resetRotation(): void;
   fit(): void; actual(): void; zoomIn(): void; zoomOut(): void;
   imageCommands: ImageCmdItem[]; runImage(id: ImageCommand): void;
@@ -88,6 +94,7 @@ export function buildCommands(h: CommandHost): Command[] {
   const needDoc = h.hasDoc ? null : 'Open an image first';
   /** Commands that act on the document under the grid or comparison. */
   const onDoc = lock ?? needDoc;
+  const needPdf = lock ?? (h.inPdf ? null : 'Open a PDF first');
   const needSel = lock ?? (h.hasSelection ? null : 'Nothing selected');
   const c = (id: string, title: string, group: CommandGroup, run: () => void, extra: Partial<Command> = {}): Command =>
     ({ id, title, group, keywords: [], run, ...extra });
@@ -143,11 +150,17 @@ export function buildCommands(h: CommandHost): Command[] {
     c('edit.undo', 'Undo', 'Edit', h.undo, { shortcut: '⌘Z', disabled: lock ?? (h.canUndo ? null : 'Nothing to undo') }),
     c('edit.redo', 'Redo', 'Edit', h.redo, { shortcut: '⇧⌘Z', disabled: lock ?? (h.canRedo ? null : 'Nothing to redo') }),
     c('edit.pdfText', 'Edit text', 'Edit', h.editPdfText, { keywords: ['pdf', 'line', 'change text', 'modify'], disabled: lock ?? (h.pdfTextEditable ? null : 'Select some text of a PDF page first') }),
+    c('edit.find', 'Find…', 'Edit', h.showFind, { shortcut: '⌘F', keywords: ['search', 'pdf', 'text', 'look for'], disabled: needPdf }),
+    c('edit.findNext', 'Find Next', 'Edit', () => h.findStep(1), { shortcut: '⌘G', keywords: ['search', 'pdf', 'next match'], disabled: needPdf ?? (h.findCount ? null : 'Find some text first') }),
+    c('edit.findPrevious', 'Find Previous', 'Edit', () => h.findStep(-1), { shortcut: '⇧⌘G', keywords: ['search', 'pdf', 'previous match'], disabled: needPdf ?? (h.findCount ? null : 'Find some text first') }),
     c('edit.clear', 'Clear annotations', 'Edit', h.clearAnnotations, { keywords: ['remove all'], disabled: lock ?? (h.hasAnnotations ? null : 'No annotations') }),
     c('view.fit', 'Zoom to fit', 'View', h.fit, { shortcut: '⌘0', disabled: onDoc }),
     c('view.actual', 'Actual size (100%)', 'View', h.actual, { shortcut: '⌘1', keywords: ['zoom'], disabled: onDoc }),
     c('view.zoomIn', 'Zoom in', 'View', h.zoomIn, { shortcut: '⌘=', disabled: onDoc }),
     c('view.zoomOut', 'Zoom out', 'View', h.zoomOut, { shortcut: '⌘−', disabled: onDoc }),
+    c('view.nextPage', 'Next Page', 'View', () => h.stepPage(1), { shortcut: '⌥↓', keywords: ['pdf', 'page down', 'forward'], disabled: needPdf }),
+    c('view.prevPage', 'Previous Page', 'View', () => h.stepPage(-1), { shortcut: '⌥↑', keywords: ['pdf', 'page up', 'back'], disabled: needPdf }),
+    c('view.goToPage', 'Go to Page…', 'View', h.goToPage, { keywords: ['pdf', 'page number', 'jump'], disabled: needPdf }),
     c('view.grid', 'Grid view', 'View', h.toggleGrid, { shortcut: '⌘G', keywords: ['thumbnails', 'folder', 'contact sheet', 'browse'], disabled: h.hasFolder ? null : 'No folder open' }),
     c('view.inspector', 'Inspector (file info and metadata)', 'View', h.toggleInspector, { shortcut: '⌘I', keywords: ['info', 'exif', 'metadata', 'gps', 'camera', 'properties'] }),
     c('view.compare', 'Compare with…', 'View', h.compareWith, { keywords: ['side by side', 'diff', 'before after', 'two images'], disabled: needDoc }),

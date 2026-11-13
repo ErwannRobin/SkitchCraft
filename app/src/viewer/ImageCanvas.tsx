@@ -4,7 +4,7 @@ import type { ImageSummary, Point, Adjustments } from '../lib/types';
 import { cssMatrix, throughView } from '../edit/corrections';
 import { TileRenderer, type DrawInfo, type RenderStats, type SampleResult } from './renderer';
 import { canvasRgb, onThemeChange } from '../ui/theme';
-import { actualSizeScale, clampView, fitView, imageToScreen, isFitNorm, normToView, pan, percentScale, screenToImage, viewToNorm, zoomAt, type NormView, type Size, type View } from './viewport';
+import { actualSizeScale, clampView, fitView, imageToScreen, isFitNorm, normToView, pan, percentScale, revealView, screenToImage, viewToNorm, zoomAt, type NormView, type Size, type View } from './viewport';
 import { foldAngle, magnetRotation, notchZoomFactor, pinchWheelFactor, snapAngle, wheelAction, type WheelMode } from './wheel';
 
 export interface CanvasHandle {
@@ -29,6 +29,8 @@ export interface CanvasHandle {
   getView(): NormView | null;
   /** Apply a normalised view (clamped). Programmatic: never calls `onViewChange`. */
   setView(v: NormView): void;
+  /** Pans (zoom kept) so the document rect is in sight; nothing happens when it already is. */
+  reveal(rect: { x: number; y: number; width: number; height: number }): void;
 }
 interface Hud { fps: number; p95: number; cpuMs: number; level: number; loaded: number; inflight: number; pending: number; gpuMiB: number; interacting: boolean }
 
@@ -232,6 +234,11 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
     },
     viewCenter: () => (docR.current ? { x: viewR.current.cx, y: viewR.current.cy } : null),
     getView: () => (docR.current ? viewToNorm(viewR.current, docR.current, vpR.current) : null),
+    reveal: (rect) => {
+      const d = docR.current; if (!d) return;
+      const v = revealView(viewR.current, vpR.current, rect);
+      if (v) { stopZoomAnim(); apply(v, false, true); }
+    },
     setView: (n) => {
       const d = docR.current; if (!d) return;
       stopZoomAnim();

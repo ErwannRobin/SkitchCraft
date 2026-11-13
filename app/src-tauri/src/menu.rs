@@ -253,6 +253,16 @@ mod mac {
             )?)
             .item(&item(app, "edit.clear", "Clear Annotations", None)?)
             .separator()
+            // PDF text: Find Next / Previous answer to Cmd+G / Shift+Cmd+G while a find is open (Grid owns the key otherwise)
+            .item(&item(
+                app,
+                "edit.find",
+                "Find\u{2026}",
+                Some("CmdOrCtrl+F"),
+            )?)
+            .item(&item(app, "edit.findNext", "Find Next", None)?)
+            .item(&item(app, "edit.findPrevious", "Find Previous", None)?)
+            .separator()
             .item(&item(
                 app,
                 "window.history",
@@ -271,6 +281,11 @@ mod mac {
                 Some("CmdOrCtrl+1"),
             )?)
             .item(&item(app, "view.fit", "Zoom to Fit", Some("CmdOrCtrl+0"))?)
+            .separator()
+            // PDF pages (Option+Down / Option+Up and PageDown / PageUp are handled by the page itself)
+            .item(&item(app, "view.nextPage", "Next Page", None)?)
+            .item(&item(app, "view.prevPage", "Previous Page", None)?)
+            .item(&item(app, "view.goToPage", "Go to Page\u{2026}", None)?)
             .separator()
             .item(&item(app, "view.grid", "Grid", Some("CmdOrCtrl+G"))?)
             .item(&item(

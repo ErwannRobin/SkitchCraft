@@ -52,6 +52,16 @@ export function pan(v: View, dx: number, dy: number): View {
   return { ...v, cx: v.cx - dx / v.scale, cy: v.cy - dy / v.scale };
 }
 
+/**
+ * The view panned (scale kept) so that `rect` (image px) is centred, or null when it already is in sight, with `margin`
+ * CSS px kept clear at every edge (a find bar sits over the top).
+ */
+export function revealView(v: View, vp: Size, rect: { x: number; y: number; width: number; height: number }, margin = 48): View | null {
+  const a = imageToScreen(v, vp, { x: rect.x, y: rect.y }), b = imageToScreen(v, vp, { x: rect.x + rect.width, y: rect.y + rect.height });
+  if (a.x >= margin && a.y >= margin && b.x <= vp.width - margin && b.y <= vp.height - margin) return null;
+  return { ...v, cx: rect.x + rect.width / 2, cy: rect.y + rect.height / 2 };
+}
+
 export function chooseLevel(scale: number, dpr: number, levelCount: number): number {
   const l = Math.floor(Math.log2(1 / (scale * dpr)) + 1e-9);
   return Math.min(Math.max(l, 0), Math.max(levelCount - 1, 0));

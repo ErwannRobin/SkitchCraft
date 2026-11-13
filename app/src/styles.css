@@ -323,6 +323,7 @@ kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-le
 .thumb span { font-size: 10px; padding: 1px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); text-align: left; }
 .thumb { box-shadow: 0 1px 2px rgba(0,0,0,.15); }
 .thumb[aria-current="true"] { outline: 3px solid var(--accent); outline-offset: -1px; }
+.thumb-num { position: absolute; top: 3px; left: 3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; display: grid; place-items: center; font: 600 10px/1 var(--font, system-ui); font-style: normal; font-variant-numeric: tabular-nums; background: rgba(0,0,0,.62); color: #fff; pointer-events: none; }
 .thumb .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #f0326e; margin-right: 4px; vertical-align: middle; }
 
 /* status bar */
@@ -524,3 +525,24 @@ html.overhang[data-theme="dark"] .app { outline-color: rgba(255,255,255,.14); }
 .pdf-text-end { position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; -webkit-user-select: none; }
 .pdf-text-layer.active .pdf-text-end { pointer-events: auto; }
 .pdf-text-layer[data-selecting] .pdf-text-end { top: 0; }
+
+/* the find bar of a PDF page (top right of the canvas) and its highlights over the page's text */
+.pdf-find { position: absolute; top: 10px; right: 12px; z-index: 12; display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 4px 0 10px; border-radius: 99px;
+  background: var(--pop); border: 1px solid var(--pop-border); box-shadow: var(--shadow-1); color: var(--text); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.pdf-find:focus-within { border-color: var(--accent); }
+.pdf-find input { width: 150px; min-width: 0; height: 24px; background: none; border: 0; outline: 0; color: var(--text); -webkit-user-select: text; user-select: text; }
+.pdf-find-count { min-width: 44px; padding: 0 6px; text-align: right; font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+.pdf-find-count.none { color: var(--danger-text, var(--muted)); }
+.pdf-find-btn { width: 22px; height: 22px; border-radius: 99px; display: grid; place-items: center; color: var(--chrome-muted); }
+.pdf-find-btn:hover:not(:disabled) { background: var(--pressed); color: var(--chrome-text); }
+.pdf-find-btn:disabled { opacity: .35; }
+.pdf-find-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+.pdf-find-hit { position: absolute; border-radius: 2px; background: rgba(255, 214, 10, .45); mix-blend-mode: multiply; }
+.pdf-find-hit.current { background: color-mix(in srgb, var(--accent) 55%, transparent); outline: 1.5px solid var(--accent); mix-blend-mode: normal; }
+:root[data-theme="dark"] .pdf-find-hit { mix-blend-mode: screen; background: rgba(255, 214, 10, .35); }
+:root[data-theme="dark"] .pdf-find-hit.current { mix-blend-mode: normal; background: color-mix(in srgb, var(--accent) 50%, transparent); }
+@media (prefers-reduced-motion: no-preference) { .pdf-find-hit { transition: background-color .12s; } }
+.sb-page { display: inline-flex; align-items: center; gap: 5px; color: var(--chrome-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sb-page-input { width: auto; height: 20px; padding: 0 4px; text-align: center; border-radius: 5px; border: 1px solid transparent; background: none; color: var(--chrome-text); font: inherit; font-variant-numeric: tabular-nums; }
+.sb-page-input:hover { border-color: var(--bezel-border); }
+.sb-page-input:focus { border-color: var(--accent); background: var(--field); outline: none; }

@@ -9,3 +9,5 @@ export interface PdfLayerInfo { doc: PDFDocumentProxy; index: number; scale: num
 
 export const pdfRuns = new WeakMap<Element, PdfRun>();
 export const pdfLayers = new WeakMap<Element, PdfLayerInfo>();
+/** A laid-out page's runs by text item index (`FindItem` index of `pdfFindText.ts`), to highlight found text. */
+export const pdfItemDivs = new WeakMap<Element, HTMLElement[]>();

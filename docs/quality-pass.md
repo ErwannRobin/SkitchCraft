@@ -84,7 +84,7 @@ below. Nothing else needs to be remembered.
   Limits: text inside form XObjects, Type 3 fonts and inline images fall back to the cover; chained runs are matched by
   baseline and text, not exact widths.
 
-- [ ] **T5 — PDF: find, pages, zoom.**
+- [x] **T5 — PDF: find, pages, zoom.**
   ⌘F opens a small find bar (top right of the canvas): matches across all pages using the text from T3, highlight
   all / current, Enter and ⇧Enter step, count "3 of 12", Esc closes; stepping changes page when needed. Filmstrip shows
   page numbers for PDF pages; ⌥↑/⌥↓ or PageUp/PageDown change page; the status bar shows "Page n of m" and lets the

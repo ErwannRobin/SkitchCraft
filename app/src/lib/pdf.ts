@@ -3,7 +3,7 @@
 import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { Color } from './types';
-import { pdfLayers, pdfRuns } from '../viewer/pdfRuns';
+import { pdfItemDivs, pdfLayers, pdfRuns } from '../viewer/pdfRuns';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -17,9 +17,34 @@ export interface RenderedPage { index: number; count: number; png: Uint8Array; w
 
 export type PdfDoc = pdfjs.PDFDocumentProxy;
 
-/** Opens a PDF (kept open while its pages are shown: they are drawn from it at every zoom). */
-export async function loadPdf(data: ArrayBuffer): Promise<PdfDoc> {
-  return pdfjs.getDocument({ data: new Uint8Array(data) }).promise;
+/** The user closed the password prompt: the PDF is not opened, and that is not an error. */
+export class PdfPasswordCancelled extends Error { constructor() { super('password cancelled'); this.name = 'PdfPasswordCancelled'; } }
+
+/**
+ * Opens a PDF (kept open while its pages are shown: they are drawn from it at every zoom). A protected PDF asks for its
+ * password through `askPassword` (`wrong`: the last one was refused) until it opens; null from it cancels
+ * (`PdfPasswordCancelled`). Without `askPassword` a protected PDF fails.
+ */
+export async function loadPdf(data: ArrayBuffer, askPassword?: (wrong: boolean) => Promise<string | null>): Promise<PdfDoc> {
+  const task = pdfjs.getDocument({ data: new Uint8Array(data) });
+  let cancelled = false;
+  if (askPassword) {
+    task.onPassword = (update: (password: string) => void, reason: number) => {
+      void askPassword(reason === pdfjs.PasswordResponses.INCORRECT_PASSWORD).then((pw) => {
+        if (pw == null) { cancelled = true; void task.destroy(); } else update(pw);
+      });
+    };
+  }
+  try { return await task.promise; } catch (e) { throw cancelled ? new PdfPasswordCancelled() : e; }
+}
+
+/** Why a PDF could not be opened, in a sentence for people (null: nothing sensible to say, show the raw error). */
+export function pdfOpenProblem(e: unknown): string | null {
+  const name = (e as { name?: string } | null)?.name;
+  if (name === 'InvalidPDFException') return 'The file is damaged or is not a PDF.';
+  if (name === 'MissingPDFException') return 'The file could not be found.';
+  if (name === 'PasswordException') return 'The password is needed to open it.';
+  return null;
 }
 
 /**
@@ -62,6 +87,7 @@ export function layoutPdfText(doc: PdfDoc, index: number, scale: number, contain
     if (cancelled) return;
     // each run's font, for editing a line (the layer's runs come in the order of the text items)
     pdfLayers.set(container, { doc, index, scale });
+    pdfItemDivs.set(container, layer.textDivs.slice());
     const items = content.items.filter((i) => 'str' in i);
     layer.textDivs.forEach((div, i) => {
       const it = items[i];
