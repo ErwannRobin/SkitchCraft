@@ -1,0 +1,43 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Landscape</title>
+<style>* { margin: 0 } body { width: 1600px; height: 1066px; overflow: hidden }</style></head>
+<body>
+<script>
+// A layered landscape illustration, drawn from the query string: ?sky=#a,#b&sun=#c&layers=#d,#e,#f,#g&seed=3&stars=1&water=1
+const q = new URLSearchParams(location.search);
+const W = 1600, H = 1066;
+let seed = Number(q.get('seed') ?? 1);
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const sky = (q.get('sky') ?? '#1d2b64,#f8cdda').split(',');
+const layers = (q.get('layers') ?? '#5b5f97,#4a4e83,#383c6c,#262a52').split(',');
+const sunY = Number(q.get('suny') ?? 0.55);
+let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`
+  + `<defs><linearGradient id="sky" x1="0" x2="0" y1="0" y2="1">${sky.map((c, i) => `<stop offset="${i / (sky.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient>`
+  + `<radialGradient id="glow"><stop offset="0" stop-color="${q.get('sun') ?? '#fff3c4'}" stop-opacity=".9"/><stop offset="1" stop-color="${q.get('sun') ?? '#fff3c4'}" stop-opacity="0"/></radialGradient>`
+  + `<linearGradient id="haze" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".18"/></linearGradient></defs>`
+  + `<rect width="${W}" height="${H}" fill="url(#sky)"/>`;
+if (q.get('stars')) for (let i = 0; i < 220; i++) svg += `<circle cx="${rnd() * W}" cy="${rnd() * H * 0.55}" r="${rnd() * 1.6 + 0.3}" fill="#fff" opacity="${rnd() * 0.7 + 0.2}"/>`;
+if (q.get('aurora')) for (let i = 0; i < 3; i++) {
+  const y = 180 + i * 70;
+  svg += `<path d="M-50 ${y} C 300 ${y - 160}, 700 ${y + 120}, 1000 ${y - 40} S 1500 ${y - 150}, 1700 ${y}" stroke="${['#5dffb0', '#3ad7ff', '#b07cff'][i]}" stroke-width="${70 - i * 15}" fill="none" opacity=".35" style="filter:blur(18px)"/>`;
+}
+const sx = W * Number(q.get('sunx') ?? 0.62), sy = H * sunY;
+svg += `<circle cx="${sx}" cy="${sy}" r="260" fill="url(#glow)"/><circle cx="${sx}" cy="${sy}" r="${q.get('sunr') ?? 70}" fill="${q.get('sun') ?? '#fff3c4'}"/>`;
+layers.forEach((c, i) => {
+  const base = H * (0.5 + i * 0.12), amp = 140 - i * 22, n = 7 + i * 3;
+  let d = `M0 ${H} L0 ${base}`;
+  for (let k = 0; k <= n; k++) {
+    const x = (k / n) * W, y = base - rnd() * amp + (k % 2 ? amp * 0.35 : 0);
+    d += ` L${x.toFixed(1)} ${y.toFixed(1)}`;
+  }
+  d += ` L${W} ${H} Z`;
+  svg += `<path d="${d}" fill="${c}"/>`;
+  if (i < layers.length - 1) svg += `<rect y="${base - amp}" width="${W}" height="${H}" fill="url(#haze)" opacity=".5"/>`;
+});
+if (q.get('water')) {
+  svg += `<rect y="${H * 0.82}" width="${W}" height="${H * 0.18}" fill="${q.get('water')}"/>`;
+  for (let i = 0; i < 40; i++) svg += `<rect x="${sx - 160 + rnd() * 320}" y="${H * 0.83 + rnd() * H * 0.15}" width="${40 + rnd() * 120}" height="3" rx="1.5" fill="${q.get('sun') ?? '#fff'}" opacity="${0.25 + rnd() * 0.4}"/>`;
+}
+document.body.innerHTML = svg + '</svg>';
+</script>
+</body></html>

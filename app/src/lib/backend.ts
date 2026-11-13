@@ -415,6 +415,35 @@ function mockLevels(width: number, height: number): LevelInfo[] {
   return out;
 }
 
+/**
+ * `?showcase=<url>`: a JSON manifest of real sample pictures (and editable documents made of them) that the mock shows
+ * instead of its synthetic tiles and folder. Used to take the README screenshots (scripts/screenshots).
+ */
+interface ShowcaseManifest {
+  folder?: string;
+  /** The folder's files, in order; `url` is a picture (or a PDF, read through `?pdf=`) the page can fetch. */
+  files: { name: string; url: string }[];
+  /** `.skitchcraft` documents: the picture they hold (a name from `files`) and their objects. */
+  documents?: Record<string, { source: string; annotations: Annotation[]; crop?: Rect | null }>;
+}
+interface Showcase { manifest: ShowcaseManifest; folder: string; pictures: Map<string, HTMLImageElement> }
+let showcaseLoad: Promise<Showcase | null> | null = null;
+function loadShowcase(): Promise<Showcase | null> {
+  showcaseLoad ??= (async () => {
+    const url = new URLSearchParams(window.location.search).get('showcase');
+    if (!url) return null;
+    const manifest = await (await fetch(url)).json() as ShowcaseManifest;
+    const pictures = new Map<string, HTMLImageElement>();
+    await Promise.all(manifest.files.filter((f) => !/\.pdf$/i.test(f.name)).map(async (f) => {
+      const img = new Image(); img.src = new URL(f.url, new URL(url, window.location.href)).href;
+      await img.decode(); pictures.set(f.name, img);
+    }));
+    return { manifest, folder: manifest.folder ?? '/mock/photos', pictures };
+  })();
+  return showcaseLoad;
+}
+const baseName = (p: string) => p.split(/[\\/]/).pop() ?? p;
+
 const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((res, rej) => {
     const t = setTimeout(res, ms);
@@ -423,21 +452,34 @@ const sleep = (ms: number, signal?: AbortSignal) =>
 
 class MockBackend implements Backend {
   readonly isMock = true;
-  private docs = new Map<number, { width: number; height: number; levels: LevelInfo[]; fileName: string }>([[1, { width: MOCK_W, height: MOCK_H, levels: mockLevels(MOCK_W, MOCK_H), fileName: 'mock.jpg' }]]);
+  private docs = new Map<number, { width: number; height: number; levels: LevelInfo[]; fileName: string; picture?: HTMLImageElement }>([[1, { width: MOCK_W, height: MOCK_H, levels: mockLevels(MOCK_W, MOCK_H), fileName: 'mock.jpg' }]]);
   private nextDocId = 2;
   private running: { timer: ReturnType<typeof setInterval>; reject(e: unknown): void } | null = null;
   private progressListeners = new Set<(p: EditProgress) => void>();
   private served = 0;
   private thumbs = new Map<number, string>();
   private canvas = document.createElement('canvas');
+  private showcase: Showcase | null = null;
 
   async openImage(path: string): Promise<ImageSummary> {
     await sleep(30);
     const name = path.split(/[\\/]/).pop() || 'mock.jpg';
+    const picture = (this.showcase = await loadShowcase())?.pictures.get(name);
+    if (picture) {
+      const d = this.docs.get(1)!;
+      Object.assign(d, { fileName: name, picture, width: picture.naturalWidth, height: picture.naturalHeight, levels: mockLevels(picture.naturalWidth, picture.naturalHeight) });
+      return {
+        docId: 1, path, fileName: name, format: name.split('.').pop() ?? 'png', fileSize: 2_400_000, width: d.width, height: d.height,
+        tileSize: T, levels: d.levels, exifOrientation: 1, iccProfile: 'sRGB IEC61966-2.1', colorConverted: false,
+        sourceBitDepth: 8, hasAlpha: false, timings: { decodeMs: 38.2, orientMs: 0, colorMs: 0, pyramidMs: 21.4, totalMs: 61.9 },
+        memoryBytes: d.width * d.height * 4, fromCache: false,
+      };
+    }
     // a page of the mock PDF (see writePdfPage) is the size its pdf.js picture has (612 x 792 points at 2400 px / 792 pt)
     const [w, h] = /p\d{4}\.png$/.test(name) ? [1854, 2400] : [MOCK_W, MOCK_H];
     const d = this.docs.get(1)!;
     d.fileName = name;
+    d.picture = undefined;
     if (d.width !== w) { d.width = w; d.height = h; d.levels = mockLevels(w, h); }
     return {
       docId: 1, path, fileName: name, format: 'jpeg', fileSize: 48_000_000, width: w, height: h,
@@ -449,6 +491,12 @@ class MockBackend implements Backend {
   }
   async closeImage() {}
   async listFolder(path: string, sort: FolderSort = 'name'): Promise<FolderListing> {
+    const show = this.showcase = await loadShowcase();
+    if (show) {
+      const entries: FolderEntry[] = show.manifest.files.map((f, i) => ({ path: `${show.folder}/${f.name}`, name: f.name, size: 1_200_000 + i * 310_000, modifiedMs: 1_790_000_000_000 - i * 3_600_000 }));
+      const idx = entries.findIndex((e) => e.name === baseName(path));
+      return { listingId: 1, folder: show.folder, entries, selectedIndex: idx >= 0 ? idx : null };
+    }
     const dimsOf = (i: number) => ({ width: 4000 + ((i * 37) % 9) * 500, height: 3000 + ((i * 53) % 7) * 400 });
     let entries = Array.from({ length: 300 }, (_, i) => ({
       path: `/mock/photos/IMG_${String(i + 1).padStart(4, '0')}.jpg`,
@@ -499,6 +547,12 @@ class MockBackend implements Backend {
     const c = this.canvas; c.width = w; c.height = h;
     const g = c.getContext('2d', { willReadFrequently: true })!;
     const s = 2 ** level; // level px -> image px
+    if (doc.picture) {
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(doc.picture, col * T * s, row * T * s, w * s, h * s, 0, 0, w, h);
+      this.served++;
+      return g.getImageData(0, 0, w, h).data.buffer.slice(0) as ArrayBuffer;
+    }
     const grad = g.createLinearGradient(-col * T, -row * T, (doc.width / s) - col * T, (doc.height / s) - row * T);
     grad.addColorStop(0, '#1e293b'); grad.addColorStop(1, '#e2e8f0');
     g.fillStyle = grad; g.fillRect(0, 0, w, h);
@@ -517,7 +571,17 @@ class MockBackend implements Backend {
     this.served++;
     return g.getImageData(0, 0, w, h).data.buffer.slice(0) as ArrayBuffer;
   }
-  thumbUrl(_l: number, index: number) {
+  thumbUrl(listingId: number, index: number) {
+    if (this.showcase) {
+      // the folder's own pictures; any other listing (a PDF's pages) gets a plain page of text lines
+      const shown = listingId === 1 ? this.showcase.manifest.files[index] : null;
+      if (shown) return this.showcase.pictures.get(shown.name)?.src ?? '';
+      const c = document.createElement('canvas'); c.width = 186; c.height = 240;
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#fff'; g.fillRect(0, 0, 186, 240); g.fillStyle = '#c9ccd3';
+      for (let y = 30, k = 0; y < 210; y += 9, k++) g.fillRect(22, y, k % 6 === 5 ? 80 : 142, 3);
+      return c.toDataURL('image/png');
+    }
     let u = this.thumbs.get(index);
     if (!u) {
       const c = document.createElement('canvas'); c.width = 256; c.height = 192;
@@ -567,6 +631,8 @@ class MockBackend implements Backend {
     await sleep(20);
     const d = this.documents.get(path);
     if (d) return d;
+    const shown = (await loadShowcase())?.manifest.documents?.[baseName(path)];
+    if (shown) return { sourcePath: `${(await loadShowcase())!.folder}/${shown.source}`, annotations: structuredClone(shown.annotations), crop: shown.crop ?? null };
     // a demo document: the mock picture with a few objects
     const { demoAnnotations } = await import('../annotate/geometry');
     return { sourcePath: path.replace(/\.skitchcraft$/i, '.png'), annotations: demoAnnotations(MOCK_W, MOCK_H), crop: null };
@@ -578,6 +644,8 @@ class MockBackend implements Backend {
     // `?pdf=<url>`: a real PDF, fetched (to try real documents and fonts in a browser)
     const real = new URLSearchParams(window.location.search).get('pdf');
     if (real) return (await fetch(real)).arrayBuffer();
+    const shown = (await loadShowcase())?.manifest.files.find((f) => f.name === baseName(path) || path.startsWith(`${this.showcase?.folder}/${f.name.replace(/\.pdf$/i, '')} p`));
+    if (shown && /\.pdf$/i.test(shown.name)) return (await fetch(new URL(shown.url, new URL(new URLSearchParams(window.location.search).get('showcase')!, window.location.href)))).arrayBuffer();
     // a few lines in two sizes and three families, so selecting and editing text can be tried
     const page = (n: number) => /scan/i.test(path) ? '0.95 0.2 0.43 rg 72 360 300 200 re f' : `BT /F1 36 Tf 72 700 Td (Mock PDF page ${n}) Tj ET\n`
       + `BT /F2 14 Tf 72 650 Td (This line is set in Times at fourteen points.) Tj ET\n`
