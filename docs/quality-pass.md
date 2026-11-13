@@ -22,7 +22,7 @@ below. Nothing else needs to be remembered.
 
 ## Tasks
 
-- [ ] **T1 — Full screen fills the screen (macOS).**
+- [x] **T1 — Full screen fills the screen (macOS).**
   Cause: the macOS window is created `resizable: false`, `transparent`, `shadow: false`
   (`app/src-tauri/tauri.macos.conf.json`, `windows.rs` builder ~l.265-280). macOS shows a non-resizable window centred
   on black in full screen. `toggle_full_screen` (`windows.rs` ~l.495) adds the resizable mask first, but the green

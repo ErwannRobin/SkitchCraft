@@ -1,5 +1,5 @@
 import type { Backend } from './lib/backend';
-import { errorMessage } from './lib/backend';
+import { errorMessage, isTauri } from './lib/backend';
 import type { ImageSummary } from './lib/types';
 import type { CanvasHandle } from './viewer/ImageCanvas';
 
@@ -119,6 +119,69 @@ async function editProbe(backend: Backend, doc: ImageSummary): Promise<EditProbe
   }
 }
 
+export interface FullscreenProbeResult {
+  before: { w: number; h: number }; full: { w: number; h: number }; after: { w: number; h: number };
+  monitor: { w: number; h: number }; page: { w: number; h: number }; overhangInFull: boolean; overhangAfter: boolean;
+  ok: boolean; problems: string[];
+}
+
+interface WinMetrics { w: number; h: number; fs: boolean; mon: { w: number; h: number } }
+
+async function winMetrics(): Promise<WinMetrics> {
+  const { getCurrentWindow, currentMonitor } = await import('@tauri-apps/api/window');
+  const win = getCurrentWindow();
+  const [size, fs, mon] = await Promise.all([win.innerSize(), win.isFullscreen(), currentMonitor()]);
+  return { w: size.width, h: size.height, fs, mon: { w: mon?.size.width ?? 0, h: mon?.size.height ?? 0 } };
+}
+
+/** Polls until the window is (not) in full screen and its size has stopped changing; null when that never happens. */
+async function settle(want: boolean, timeoutMs = 12_000): Promise<WinMetrics | null> {
+  const t0 = performance.now();
+  let last: WinMetrics | null = null, stable = 0;
+  while (performance.now() - t0 < timeoutMs) {
+    await sleep(150);
+    const m = await winMetrics();
+    stable = last && m.fs === want && m.w === last.w && m.h === last.h ? stable + 1 : 0;
+    last = m;
+    if (stable >= 4) return m;
+  }
+  return null;
+}
+
+/**
+ * Real full screen: enters it, waits for the transition, checks the window fills the monitor (the page too) and that
+ * the UI dropped its transparent overhang, then leaves it and checks the old size is back. Notched displays keep the
+ * strip under the camera out of the window, so the height may be shorter than the monitor by up to 100 px.
+ */
+async function fullscreenProbe(backend: Backend): Promise<FullscreenProbeResult> {
+  const problems: string[] = [];
+  const dpr = window.devicePixelRatio || 1;
+  const root = document.documentElement;
+  const b = await winMetrics();
+  if (b.fs) problems.push('already in full screen at start');
+  await backend.toggleFullscreen();
+  const f = await settle(true);
+  const full = f ?? await winMetrics();
+  if (!f) problems.push('full screen did not settle');
+  const page = { w: Math.round(window.innerWidth * dpr), h: Math.round(window.innerHeight * dpr) };
+  const overhangInFull = root.classList.contains('overhang');
+  if (Math.abs(full.w - full.mon.w) > 1) problems.push(`window width ${full.w} != monitor ${full.mon.w}`);
+  if (full.h > full.mon.h + 1 || full.mon.h - full.h > 100) problems.push(`window height ${full.h} != monitor ${full.mon.h}`);
+  if (Math.abs(page.w - full.w) > 2 || Math.abs(page.h - full.h) > 2) problems.push(`page ${page.w}x${page.h} != window ${full.w}x${full.h}`);
+  if (overhangInFull) problems.push('transparent overhang still on in full screen');
+  await backend.toggleFullscreen();
+  const a = await settle(false);
+  const after = a ?? await winMetrics();
+  if (!a) problems.push('leaving full screen did not settle');
+  if (Math.abs(after.w - b.w) > 1 || Math.abs(after.h - b.h) > 1) problems.push(`size after ${after.w}x${after.h} != before ${b.w}x${b.h}`);
+  await sleep(200);
+  const overhangAfter = root.classList.contains('overhang');
+  return {
+    before: { w: b.w, h: b.h }, full: { w: full.w, h: full.h }, after: { w: after.w, h: after.h }, monitor: full.mon, page,
+    overhangInFull, overhangAfter, ok: problems.length === 0, problems,
+  };
+}
+
 export async function runSelftest(backend: Backend, doc: ImageSummary, openMs: number | null, canvas: CanvasHandle | null) {
   const errors: string[] = [];
   let transport: TransportResult | null = null;
@@ -134,14 +197,19 @@ export async function runSelftest(backend: Backend, doc: ImageSummary, openMs: n
   }
   let edit: EditProbeResult | null = null;
   try { edit = await editProbe(backend, doc); } catch (e) { errors.push(`edit: ${errorMessage(e).message}`); }
+  let fullscreen: FullscreenProbeResult | null = null;
+  if (isTauri()) {
+    try { fullscreen = await fullscreenProbe(backend); errors.push(...fullscreen.problems.map((p) => `fullscreen: ${p}`)); }
+    catch (e) { errors.push(`fullscreen: ${errorMessage(e).message}`); }
+  }
   try { engineStats = await backend.engineStats(); } catch (e) { errors.push(`engineStats: ${errorMessage(e).message}`); }
   const transportOk = !!transport && transport.failures === 0 && transport.tiles > 0;
   const renderOk = !webgl2 || (!!render && render.nonBackgroundRatio >= 0.9);
   const report = {
-    ok: transportOk && renderOk && !!edit && edit.derived && edit.tileBytes > 0,
+    ok: transportOk && renderOk && !!edit && edit.derived && edit.tileBytes > 0 && (!isTauri() || !!fullscreen?.ok),
     platform: navigator.userAgent, webgl2, renderer,
     image: { width: doc.width, height: doc.height, format: doc.format, fileSize: doc.fileSize },
-    openMs, engineTimings: doc.timings, transport, render, edit, engineStats, errors,
+    openMs, engineTimings: doc.timings, transport, render, edit, fullscreen, engineStats, errors,
   };
   await backend.selftestReport(report);
 }

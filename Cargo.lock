@@ -5429,6 +5429,7 @@ name = "vw-app"
 version = "0.0.1"
 dependencies = [
  "arboard",
+ "block2",
  "dunce",
  "image",
  "objc2",

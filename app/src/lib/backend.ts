@@ -103,6 +103,8 @@ export interface Backend {
   // ---- window
   /** Toggles fullscreen; resolves to the new state. */
   toggleFullscreen(): Promise<boolean>;
+  /** The window entered (true) or left (false) full screen, whichever way (button, menu, shortcut, palette). */
+  onFullscreenChanged(cb: (on: boolean) => void): Promise<() => void>;
 
   // ---- P0 completion (docs/p0-completion.md) ------------------------------------------------------------
   // files
@@ -306,6 +308,7 @@ class TauriBackend implements Backend {
   onEditProgress(cb: (p: EditProgress) => void) { return this.listenHere<EditProgress>('edit-progress', cb); }
   // the window is resized by the UI (not natively): the backend makes it resizable while it is in full screen
   toggleFullscreen() { return this.inv!<boolean>('toggle_full_screen', {}); }
+  onFullscreenChanged(cb: (on: boolean) => void) { return this.listenHere<boolean>('fullscreen-changed', cb); }
 
   selftestEnabled() { return this.inv!<boolean>('selftest_enabled', {}); }
   async selftestReport(report: unknown) { await this.inv!('selftest_report', { report }); }
@@ -695,6 +698,11 @@ class MockBackend implements Backend {
   async toggleFullscreen() {
     if (document.fullscreenElement) { await document.exitFullscreen(); return false; }
     await document.documentElement.requestFullscreen(); return true;
+  }
+  async onFullscreenChanged(cb: (on: boolean) => void) {
+    const h = () => cb(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', h);
+    return () => document.removeEventListener('fullscreenchange', h);
   }
   async selftestEnabled() { return this.selftest; }
   async selftestReport(report: unknown) {

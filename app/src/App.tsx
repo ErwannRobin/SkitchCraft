@@ -1326,7 +1326,7 @@ export default function App({ backend }: { backend: Backend }) {
     b.thumbUrl = (id: number, i: number) => backend.thumbUrl(id, order[i] ?? i);
     return b;
   }, [backend, listing]);
-  const toggleFullscreen = useCallback(() => { backend.toggleFullscreen().then(setFullscreen).catch(fail); }, [backend, fail]);
+  const toggleFullscreen = useCallback(() => { backend.toggleFullscreen().catch(fail); }, [backend, fail]);
   const showPalette = useCallback(() => setOverlay((o) => (o?.kind === 'palette' ? null : { kind: 'palette' })), []);
   const showShortcuts = useCallback(() => setOverlay((o) => (o?.kind === 'shortcuts' ? null : { kind: 'shortcuts' })), []);
   const closeOverlay = useCallback(() => setOverlay(null), []);
@@ -1353,20 +1353,18 @@ export default function App({ backend }: { backend: Backend }) {
   }, [backend, dialogs.open, platform.modalOpen]);
   const recentPaths = useMemo(() => platform.recents.filter((r) => r.exists).map((r) => r.path), [platform.recents]);
 
-  // native fullscreen (green button, F11) changes the window size without going through toggleFullscreen
-  // (asked to the window itself: the page size does not match the screen on notched displays)
+  // the native side tells us when the window enters / leaves full screen, whichever way it got there (green button,
+  // menu, shortcut, palette); the initial state is asked once
   useEffect(() => {
     let live = true;
-    const sync = () => {
-      if (!isTauri()) { setFullscreen(!!document.fullscreenElement); return; }
+    let off: (() => void) | null = null;
+    void backend.onFullscreenChanged((on) => { if (live) setFullscreen(on); }).then((u) => { if (live) off = u; else u(); }).catch(() => {});
+    if (isTauri()) {
       void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().isFullscreen())
         .then((fs) => { if (live) setFullscreen(fs); }).catch(() => {});
-    };
-    sync();
-    window.addEventListener('resize', sync);
-    document.addEventListener('fullscreenchange', sync);
-    return () => { live = false; window.removeEventListener('resize', sync); document.removeEventListener('fullscreenchange', sync); };
-  }, []);
+    }
+    return () => { live = false; off?.(); };
+  }, [backend]);
 
   // drag and drop
   useEffect(() => {
