@@ -832,6 +832,40 @@ mod tests {
     use sc_annotate::RedactionMethod;
     use sc_engine::ExportFormat;
 
+    #[test]
+    fn openable_urls_are_web_or_mail_only() {
+        for ok in ["https://a.b/c?d=1", "http://a.b", "mailto:me@a.b"] {
+            assert!(openable_url(ok), "{ok}");
+        }
+        for bad in ["file:///x", "javascript:alert(1)", "https://a b", "https://", "mailto:", "-n https://x", "https://a\u{7}b", "https://a\"b"] {
+            assert!(!openable_url(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn links_become_page_links_or_are_left_out() {
+        let spec = |url: Option<&str>, page: Option<usize>| PdfLinkSpec {
+            bbox: Rect { x: 30.0, y: 40.0, width: 5.0, height: 6.0 },
+            url: url.map(str::to_owned),
+            page,
+        };
+        let list = [
+            spec(Some("https://a.b"), None),
+            spec(Some("file:///x"), None),
+            spec(Some("javascript:1"), Some(2)),
+            spec(None, Some(3)),
+            spec(None, None),
+        ];
+        assert!(link_outs(None, 0.0, 0.0).is_none());
+        let out = link_outs(Some(&list), 10.0, 20.0).unwrap();
+        assert_eq!(out.len(), 3);
+        assert_eq!(out[0].target, sc_pdf::LinkTarget::Url("https://a.b".into()));
+        assert_eq!(out[0].rect, [20.0, 20.0, 5.0, 6.0]);
+        assert_eq!(out[1].target, sc_pdf::LinkTarget::Page(2));
+        assert_eq!(out[2].target, sc_pdf::LinkTarget::Page(3));
+        assert!(link_outs(Some(&[]), 0.0, 0.0).unwrap().is_empty());
+    }
+
     fn setup() -> (tempfile::TempDir, AppState, u64) {
         let dir = tempfile::tempdir().unwrap();
         let pixels = [200u8, 100, 50, 255].repeat(64 * 64);
@@ -929,6 +963,13 @@ mod tests {
             "/Users/me/Résumé.pdf"
         );
         assert_eq!(pdf_page_name("/a/Report.pdf", 0), "Report p0001.png");
+        assert!(is_pdf_page_picture(
+            &pdf_pages_dir("/a/Report.pdf")
+                .join(pdf_page_name("/a/Report.pdf", 0))
+                .to_string_lossy()
+        ));
+        assert!(!is_pdf_page_picture("/a/Report.pdf"));
+        assert!(!is_pdf_page_picture("/a/SkitchCraft-pdf.png"));
         let p = write_pdf_page_impl("/a/Report.pdf", 2, b"\x89PNG fake").unwrap();
         assert!(p.ends_with("Report p0003.png"));
         assert!(write_pdf_page_impl("/a/Report.pdf", 0, b"GIF89a").is_err());
@@ -2083,11 +2124,22 @@ pub async fn read_pdf(path: String) -> Result<tauri::ipc::Response, CmdError> {
 }
 
 /// Folder holding the page pictures of `pdf` (one per PDF and run).
+/// Folder (in the temporary folder) holding the pictures of the pages of every PDF opened.
+const PDF_PAGES_ROOT: &str = "SkitchCraft-pdf";
+
+/// True for the picture of a PDF page (a file under [`PDF_PAGES_ROOT`]): it stands for its PDF only while that PDF is
+/// open, so it is never a recent file.
+pub(crate) fn is_pdf_page_picture(path: &str) -> bool {
+    Path::new(path)
+        .components()
+        .any(|c| c.as_os_str() == PDF_PAGES_ROOT)
+}
+
 fn pdf_pages_dir(pdf: &str) -> PathBuf {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     pdf.hash(&mut h);
-    std::env::temp_dir().join("SkitchCraft-pdf").join(format!(
+    std::env::temp_dir().join(PDF_PAGES_ROOT).join(format!(
         "{}-{:016x}",
         std::process::id(),
         h.finish()
@@ -2181,6 +2233,48 @@ pub struct PdfPageSpec {
     /// Lines of the page's own text that were edited: removed from the page's text and written again as real text.
     #[serde(default)]
     pub edits: Vec<PdfLineEdit>,
+    /// The links of the page as they must be in the saved file; absent: leave the page's links alone.
+    #[serde(default)]
+    pub links: Option<Vec<PdfLinkSpec>>,
+}
+
+/// One link of a page as the UI knows it: its box in picture pixels and where it goes (an address, or a page of the
+/// same document, 0-based).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfLinkSpec {
+    #[serde(rename = "box")]
+    pub bbox: Rect,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub page: Option<usize>,
+}
+
+/// The links to write for a page. An address that may not be opened is left out; a link with neither a usable address
+/// nor a page is left out. Boxes are moved by (`dx`, `dy`) first: the origin of the picture a flattened page was cut
+/// out of.
+fn link_outs(
+    specs: Option<&[PdfLinkSpec]>,
+    dx: f64,
+    dy: f64,
+) -> Option<Vec<sc_pdf::LinkOut>> {
+    specs.map(|list| {
+        list.iter()
+            .filter_map(|l| {
+                let target = match (&l.url, l.page) {
+                    (Some(u), _) if openable_url(u) => sc_pdf::LinkTarget::Url(u.clone()),
+                    (_, Some(n)) => sc_pdf::LinkTarget::Page(n),
+                    _ => return None,
+                };
+                let b = &l.bbox;
+                Some(sc_pdf::LinkOut {
+                    rect: [b.x - dx, b.y - dy, b.width, b.height],
+                    target,
+                })
+            })
+            .collect()
+    })
 }
 
 fn export_pdf_impl(
@@ -2192,7 +2286,11 @@ fn export_pdf_impl(
     let mut edits = Vec::new();
     let mut flattened = 0;
     for p in pages {
-        if p.annotations.is_empty() && p.crop.is_none() && p.doc_id.is_none() && p.edits.is_empty()
+        if p.annotations.is_empty()
+            && p.crop.is_none()
+            && p.doc_id.is_none()
+            && p.edits.is_empty()
+            && p.links.is_none()
         {
             continue; // untouched: the page stays as it is
         }
@@ -2231,6 +2329,12 @@ fn export_pdf_impl(
                     "a redaction could not be verified; nothing was written",
                 ));
             }
+            // the links keep their place on the picture: its cut-out corner becomes the page's corner
+            let (dx, dy) = p
+                .crop
+                .as_ref()
+                .and_then(|c| snap_crop(c, raster.width, raster.height))
+                .map_or((0.0, 0.0), |(x, y, _, _)| (f64::from(x), f64::from(y)));
             let raster = match &p.crop {
                 Some(c) => crop_raster(raster, c)?,
                 None => raster,
@@ -2244,6 +2348,7 @@ fn export_pdf_impl(
                     height: raster.height,
                     render_width,
                 },
+                links: link_outs(p.links.as_deref(), dx, dy),
             });
         } else {
             let (w, h) = (rendered.width, rendered.height);
@@ -2259,6 +2364,7 @@ fn export_pdf_impl(
                     crop: p.crop.map(|c| [c.x, c.y, c.width, c.height]),
                     text: p.edits.iter().map(PdfLineEdit::line_edit).collect(),
                 },
+                links: link_outs(p.links.as_deref(), 0.0, 0.0),
             });
         }
     }
@@ -2311,11 +2417,18 @@ pub async fn recognize_text(
     blocking(move || recognize_text_impl(&state, doc_id)).await
 }
 
-/// Opens a web page (https only) in the default browser.
+/// Whether `url` may be handed to the system: a web (http, https) or mail address with something after the
+/// scheme, and no whitespace, quote or control character (so it can never pass as an option or another scheme).
+fn openable_url(url: &str) -> bool {
+    let rest = ["https://", "http://", "mailto:"].iter().find_map(|s| url.strip_prefix(s));
+    rest.is_some_and(|r| !r.is_empty()) && !url.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"')
+}
+
+/// Opens a web or mail link (https, http, mailto) in the default application.
 #[tauri::command]
 pub async fn open_url(url: String) -> Result<(), CmdError> {
-    if !url.starts_with("https://") || url.chars().any(|c| c.is_whitespace() || c == '"') {
-        return Err(CmdError::invalid("only https links can be opened"));
+    if !openable_url(&url) {
+        return Err(CmdError::invalid("only web and mail links can be opened"));
     }
     blocking(move || {
         #[cfg(target_os = "macos")]

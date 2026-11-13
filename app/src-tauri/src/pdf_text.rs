@@ -20,6 +20,9 @@ pub struct PdfLineEdit {
     pub bold: bool,
     #[serde(default)]
     pub italic: bool,
+    /// Letter spacing, in font sizes.
+    #[serde(default)]
+    pub tracking: f64,
 }
 
 impl PdfLineEdit {
@@ -36,6 +39,7 @@ impl PdfLineEdit {
             paper: [self.paper.r, self.paper.g, self.paper.b],
             bold: self.bold,
             italic: self.italic,
+            tracking: self.tracking,
         }
     }
 

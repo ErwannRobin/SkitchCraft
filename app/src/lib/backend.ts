@@ -568,11 +568,14 @@ class MockBackend implements Backend {
     return { sourcePath: path.replace(/\.skitchcraft$/i, '.png'), annotations: demoAnnotations(MOCK_W, MOCK_H), crop: null };
   }
   async pickDocumentSavePath(name: string) { return `/mock/${name}`; }
-  /** A small two-page PDF written by hand (the browser mock cannot read files). */
-  async readPdf(): Promise<ArrayBuffer> {
+  /** A small two-page PDF written by hand (the browser mock cannot read files); a name with "scan" has no text of its own. */
+  async readPdf(path = ''): Promise<ArrayBuffer> {
     await sleep(10);
+    // `?pdf=<url>`: a real PDF, fetched (to try real documents and fonts in a browser)
+    const real = new URLSearchParams(window.location.search).get('pdf');
+    if (real) return (await fetch(real)).arrayBuffer();
     // a few lines in two sizes and three families, so selecting and editing text can be tried
-    const page = (n: number) => `BT /F1 36 Tf 72 700 Td (Mock PDF page ${n}) Tj ET\n`
+    const page = (n: number) => /scan/i.test(path) ? '0.95 0.2 0.43 rg 72 360 300 200 re f' : `BT /F1 36 Tf 72 700 Td (Mock PDF page ${n}) Tj ET\n`
       + `BT /F2 14 Tf 72 650 Td (This line is set in Times at fourteen points.) Tj ET\n`
       + `BT /F2 14 Tf 72 630 Td (Click it with the Text tool to change a word.) Tj ET\n`
       + `BT /F1 11 Tf 72 600 Td (Small print in Helvetica: select it, copy it, edit it.) Tj ET\n`
@@ -580,10 +583,13 @@ class MockBackend implements Backend {
       + `0.95 0.2 0.43 rg 72 360 300 200 re f`;
     const res = '/Resources << /Font << /F1 7 0 R /F2 8 0 R /F3 9 0 R >> >>';
     const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 /MediaBox [0 0 612 792] >>',
-      `<< /Type /Page /Parent 2 0 R /Contents 4 0 R ${res} >>`, `<< /Length ${page(1).length} >>\nstream\n${page(1)}\nendstream`,
+      `<< /Type /Page /Parent 2 0 R /Contents 4 0 R ${res}${/scan/i.test(path) ? '' : ' /Annots [10 0 R 11 0 R]'} >>`, `<< /Length ${page(1).length} >>\nstream\n${page(1)}\nendstream`,
       `<< /Type /Page /Parent 2 0 R /Contents 6 0 R ${res} >>`, `<< /Length ${page(2).length} >>\nstream\n${page(2)}\nendstream`,
       '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>',
-      '<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>'];
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>',
+      // two links on page 1 (objects 10 and 11): a web address and the second page
+      '<< /Type /Annot /Subtype /Link /Rect [72 596 340 612] /Border [0 0 0] /A << /S /URI /URI (https://example.com/terms) >> >>',
+      '<< /Type /Annot /Subtype /Link /Rect [184 578 224 592] /Border [0 0 0] /Dest [5 0 R /Fit] >>'];
     let out = '%PDF-1.4\n'; const offs: number[] = [];
     objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
     const xref = out.length;

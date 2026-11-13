@@ -479,5 +479,17 @@ const strings: Record<string, string> = {
   "View and image": "表示と画像",
   "Auto": "自動",
   "Shortcuts": "ショートカット",
+  "Open link": "リンクを開く",
+  "Copy link address": "リンクのアドレスをコピー",
+  "This link cannot be opened": "このリンクは開けません",
+  "Page {n}": "{n} ページ",
+  "Edit link…": "リンクを編集…",
+  "Remove link": "リンクを削除",
+  "Add link…": "リンクを追加…",
+  "Address or page number": "アドレスまたはページ番号",
+  "Enter a web address, a mail address or a page number": "Webアドレス、メールアドレス、またはページ番号を入力してください",
+  "Link added": "リンクを追加",
+  "Link changed": "リンクを変更",
+  "Link removed": "リンクを削除しました",
 };
 export default strings;

@@ -183,6 +183,7 @@ fn menu_recents(inner: &Inner) -> Vec<String> {
         .recent_list(MENU_RECENTS)
         .unwrap_or_default()
         .into_iter()
+        .filter(|r| !crate::commands::is_pdf_page_picture(&r.path))
         .map(|r| r.path)
         .collect()
 }
@@ -436,6 +437,8 @@ fn recent_files(inner: &Inner, limit: Option<u32>) -> Result<Vec<RecentFile>, Cm
         .map_err(db_err)?;
     Ok(rows
         .into_iter()
+        // rows an older version left for the pictures of PDF pages
+        .filter(|r| !crate::commands::is_pdf_page_picture(&r.path))
         .map(|r| {
             let path = Path::new(&r.path);
             RecentFile {
@@ -469,6 +472,10 @@ pub fn recent_add(
     height: Option<u32>,
 ) -> Result<(), CmdError> {
     let inner = session.require()?;
+    // the picture of a PDF page is a temporary file: the PDF is the recent file
+    if crate::commands::is_pdf_page_picture(&path) {
+        return Ok(());
+    }
     inner
         .db
         .recent_add(&RecentEntry {

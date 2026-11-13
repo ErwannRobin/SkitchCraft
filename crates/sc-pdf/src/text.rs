@@ -31,6 +31,8 @@ pub struct LineEdit {
     pub paper: [u8; 3],
     pub bold: bool,
     pub italic: bool,
+    /// Letter spacing in font sizes (what the page added after each letter of the original; 0: none).
+    pub tracking: f64,
 }
 
 /// What happened to the edited lines of a save.
@@ -622,6 +624,15 @@ pub(crate) fn apply(
             ox,
             oy,
         ];
+        // the character spacing is in the units of the font size (it is added after each glyph, before the text matrix)
+        let tc = if e.tracking.is_finite() && e.tracking.abs() > 1e-6 {
+            Some(Operation::new(
+                "Tc",
+                vec![Object::Real((e.tracking * e.size * sc) as f32)],
+            ))
+        } else {
+            None
+        };
         extra.extend([
             Operation::new("q", vec![]),
             Operation::new("rg", rgb(e.color)),
@@ -630,6 +641,9 @@ pub(crate) fn apply(
                 "Tf",
                 vec![Object::Name(name), Object::Real((e.size * sc) as f32)],
             ),
+        ]);
+        extra.extend(tc);
+        extra.extend([
             Operation::new("Tm", tm.iter().map(|v| Object::Real(*v as f32)).collect()),
             Operation::new(
                 "Tj",

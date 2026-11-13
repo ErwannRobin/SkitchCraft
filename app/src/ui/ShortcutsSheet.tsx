@@ -29,7 +29,7 @@ export function shortcutGroups(mac: boolean): Group[] {
     { title: 'Tools', rows: [['V', 'Select'], ['A', 'Arrow'], ['T', 'Text'], ['R', 'Shape'], ['P', 'Pen'], ['B', 'Redact'], ['C', 'Crop'], ['N', 'Step marker'], ['Esc', 'Cancel, then Select, then deselect']] },
     { title: 'Selection', rows: [['⌘A', 'Select all'], ['⌘D', 'Duplicate'], ['⌫', 'Delete'], ['⌘] / ⌘[', 'Bring forward / send backward'], ['⇧⌘] / ⇧⌘[', 'To front / to back'], ['Arrows', 'Nudge (⇧: 10 px)'], ['⌘Z', 'Undo'], ['⇧⌘Z', 'Redo']] },
     { title: 'View and image', rows: [['⌘0', 'Fit'], ['⌘1', 'Actual Size'], ['⌘=', 'Zoom In'], ['⌘−', 'Zoom Out'], ['← / →', 'Previous / next image'], ['⌘J', 'Grid view'], ['⌘I', 'Inspector'], ['⌘L', 'Rotate Left'], ['⌘R', 'Rotate Right'], ['Space + drag', 'Pan']] },
-    { title: 'PDF', rows: [['⌘F', 'Find…'], ['⌘G', 'Find Next'], ['⇧⌘G', 'Find Previous'], ['⌥↓ or PageDown', 'Next Page'], ['⌥↑ or PageUp', 'Previous Page'], ['Esc', 'Close find']] },
+    { title: 'PDF', rows: [['Double-click or ↩', 'Edit text'], ['⌘F', 'Find…'], ['⌘G', 'Find Next'], ['⇧⌘G', 'Find Previous'], ['⌥↓ or PageDown', 'Next Page'], ['⌥↑ or PageUp', 'Previous Page'], ['Esc', 'Close find']] },
   ];
 }
 

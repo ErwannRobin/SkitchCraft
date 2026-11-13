@@ -479,5 +479,17 @@ const strings: Record<string, string> = {
   "View and image": "视图与图像",
   "Auto": "自动",
   "Shortcuts": "快捷键",
+  "Open link": "打开链接",
+  "Copy link address": "复制链接地址",
+  "This link cannot be opened": "无法打开此链接",
+  "Page {n}": "第 {n} 页",
+  "Edit link…": "编辑链接…",
+  "Remove link": "移除链接",
+  "Add link…": "添加链接…",
+  "Address or page number": "地址或页码",
+  "Enter a web address, a mail address or a page number": "请输入网址、邮箱地址或页码",
+  "Link added": "已添加链接",
+  "Link changed": "已更改链接",
+  "Link removed": "已移除链接",
 };
 export default strings;

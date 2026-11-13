@@ -4,6 +4,7 @@ import {
   annotationBounds, arrowPoint, roundedCornerRadius, bodyBox, boundsOfPoints, handlePoint, hasRectBounds, isRotatable, pivotOf, rectCentre, rectsIntersect, resizeRect, rotatePoint,
   rotationOf, type HandleId, type Measure,
 } from './geometry';
+import { isLinkNote } from '../viewer/pdfLinks';
 import { rotateAnnotation, scaleAnnotation } from './transform';
 
 /** A rectangle drawn in its own frame: `box` rotated by `rotation` degrees around `pivot`. */
@@ -96,7 +97,7 @@ export function hitSelectionHandle(handles: HandleDef[], p: Point, scale: number
 
 /** Annotations whose axis-aligned bounds intersect the marquee. */
 export function marqueeIds(list: Annotation[], marquee: Rect, measure: Measure): string[] {
-  return list.filter((a) => rectsIntersect(annotationBounds(a, measure), marquee)).map((a) => a.id);
+  return list.filter((a) => !isLinkNote(a) && rectsIntersect(annotationBounds(a, measure), marquee)).map((a) => a.id);
 }
 
 /** Moves one end of an arrow, keeping the bend at the same place relative to the chord. */

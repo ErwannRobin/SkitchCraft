@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Point } from '../lib/types';
+import type { Annotation, Point } from '../lib/types';
 import {
   annotationBounds, arrowOutline, arrowPoint, hitTopmost, paintOrder, pivotOf, rotatePoint, clampCornerRadius, defaultStrokeWidth, demoAnnotations, hitHandle, hitTest, markerLayout,
   resizeRect, snapRect, stampLabelLayout, stampSymbol, starPoints, textLayout, translateAnnotation,
@@ -136,6 +136,17 @@ describe('text/marker layout', () => {
   it('marker baseline', () => {
     const m = markerLayout({ x: 0, y: 100 }, 10);
     expect(m.fontSize).toBeCloseTo(11); expect(m.baselineY).toBeCloseTo(100 + 0.38 * 11);
+  });
+});
+
+describe('link notes', () => {
+  const note: Annotation = { kind: 'highlight', id: 'n', bounds: { x: 0, y: 0, width: 100, height: 20 }, color: { r: 0, g: 0, b: 0, a: 0 }, link: { url: 'https://a.b/' } };
+  const plain: Annotation = { ...note, id: 'h', link: undefined, color: { r: 255, g: 204, b: 0, a: 115 } };
+  it('are never hit, so they cannot be picked, hovered or selected', () => {
+    expect(hitTest(note, { x: 50, y: 10 }, 4)).toBe(false);
+    expect(hitTest(plain, { x: 50, y: 10 }, 4)).toBe(true);
+    expect(hitTopmost([plain, note], { x: 50, y: 10 }, 4)).toBe(plain);
+    expect(hitTopmost([note], { x: 50, y: 10 }, 4)).toBeNull();
   });
 });
 
