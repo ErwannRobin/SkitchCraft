@@ -2356,3 +2356,32 @@ pub async fn fork_document(
     })
     .await
 }
+
+/// Drag out of a PDF: the PDF with every page's annotations, in a temporary folder.
+#[tauri::command]
+pub async fn prepare_pdf_drag(
+    state: Shared<'_>,
+    source_path: String,
+    pages: Vec<PdfPageSpec>,
+    file_name: String,
+) -> Result<DragFile, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || {
+        let name = Path::new(&file_name)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|n| !n.is_empty() && !n.starts_with('.'))
+            .unwrap_or("document.pdf")
+            .to_owned();
+        let dir = drag_folder()?;
+        let out = dir.join(&name);
+        export_pdf_impl(&state, Path::new(&source_path), &pages, &out)?;
+        let icon = dir.join(".drag-preview.png");
+        std::fs::write(&icon, include_bytes!("../icons/128x128.png"))?;
+        Ok(DragFile {
+            path: out.to_string_lossy().into_owned(),
+            icon: icon.to_string_lossy().into_owned(),
+        })
+    })
+    .await
+}

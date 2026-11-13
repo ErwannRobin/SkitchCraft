@@ -399,14 +399,12 @@ const strings: Record<string, string> = {
   "Fork": "Відгалузити",
   "Continue": "Продовжити",
   "Version {v}": "Версія {v}",
-  "What it is": "Що це",
-  "A fast screenshot and image annotator in the spirit of Skitch: arrows, text, shapes, stamps, emoji, blur and crop on pictures, animated GIFs and PDFs, then drag the result anywhere.": "Швидкий інструмент для знімків екрана й анотацій у дусі Skitch: стрілки, текст, фігури, штампи, емодзі, розмиття та обрізання на зображеннях, анімованих GIF і PDF — потім перетягніть результат куди завгодно.",
-  "How it was built": "Як це зроблено",
-  "SkitchCraft is a native desktop app made with Tauri: a Rust engine decodes, edits and exports the images (tiled rendering for very large pictures, PDF and animation support, on-device text recognition), and a React interface draws the annotations.": "SkitchCraft — нативний настільний застосунок на Tauri: рушій на Rust декодує, редагує й експортує зображення (плиткове відтворення дуже великих зображень, підтримка PDF і анімацій, розпізнавання тексту на пристрої), а інтерфейс на React малює анотації.",
-  "It was designed by its author and built with an AI coding assistant (Claude Code), one request at a time, each change tested and reviewed in a pull request.": "Його спроєктував автор, а збудовано з ШІ-асистентом програмування (Claude Code), запит за запитом, кожну зміну перевірено й розглянуто в pull request.",
-  "Source code": "Вихідний код",
   "The code will be open source soon.": "Незабаром код стане відкритим.",
   "Open the repository": "Відкрити репозиторій",
   "{n} unread": "Непрочитаних: {n}",
+  "SkitchCraft brings back the simplicity of Skitch, which is no longer maintained and no longer keeps up with recent macOS versions: a fast, native and modern take on it.": "SkitchCraft повертає простоту Skitch, який більше не підтримується й не встигає за новими версіями macOS: швидко, нативно й сучасно.",
+  "Capture the screen, annotate pictures, animated GIFs and PDFs with arrows, text, shapes, stamps, emoji and blur, then drag the result anywhere.": "Знімайте екран, додавайте до зображень, анімованих GIF і PDF стрілки, текст, фігури, штампи, емодзі й розмиття, а потім перетягніть результат куди завгодно.",
+  "Made with Rust and Tauri for a fast native engine, and React for the interface.": "Зроблено на Rust і Tauri для швидкого нативного рушія та на React для інтерфейсу.",
+  "Open an image to see its history.": "Відкрийте зображення, щоб побачити його історію.",
 };
 export default strings;

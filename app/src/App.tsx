@@ -37,6 +37,7 @@ import { Toasts, useToasts } from './ui/Toasts';
 import { resizeFrame, type Edge, type Frame } from './platform/windowFrame';
 import { MediaView } from './media/MediaView';
 import { editPointMap } from './annotate/transform';
+import type { PdfDoc } from './lib/pdf';
 import { flatWords, lineAt, readingOrder, selectedText, wordAt, type FlatWord } from './annotate/textSelection';
 import { annotationBounds } from './annotate/geometry';
 import { rotateAngleDims } from './edit/editDims';
@@ -195,6 +196,47 @@ function TextSelectionView({ words, sel, view, vp, onCopy }: { words: FlatWord[]
         onPointerDown={(e) => e.stopPropagation()} onClick={() => setCopied(onCopy())}>{copied ? t('Copied') : t('Copy text')}{!copied && <kbd>⌘C</kbd>}</button>
     </>
   );
+}
+
+/**
+ * A PDF page drawn as vectors for the part on screen, at the current zoom (sharp text at any size): redrawn shortly
+ * after the view settles; the picture of the page shows under it meanwhile.
+ */
+function PdfPageUnderlay({ doc, index, pageScale, size, view, vp }: { doc: PdfDoc; index: number; pageScale: number; size: { width: number; height: number }; view: View; vp: Size }) {
+  const canvas = useRef<HTMLCanvasElement | null>(null);
+  const [placed, setPlaced] = useState<{ x: number; y: number; w: number; h: number; key: string } | null>(null);
+  const s = view.scale, tx = vp.width / 2 - view.cx * s, ty = vp.height / 2 - view.cy * s;
+  // the visible part of the page, in CSS px of the stage
+  const x0 = Math.max(0, tx), y0 = Math.max(0, ty), x1 = Math.min(vp.width, tx + size.width * s), y1 = Math.min(vp.height, ty + size.height * s);
+  const key = `${index}:${s.toFixed(5)}:${Math.round(x0 - tx)}:${Math.round(y0 - ty)}:${Math.round(x1 - x0)}:${Math.round(y1 - y0)}`;
+  useEffect(() => {
+    if (x1 <= x0 || y1 <= y0) return;
+    const dpr = window.devicePixelRatio || 1;
+    let job: { cancel(): void } | null = null, live = true;
+    const t = window.setTimeout(() => {
+      const c = document.createElement('canvas');
+      c.width = Math.ceil((x1 - x0) * dpr); c.height = Math.ceil((y1 - y0) * dpr);
+      void import('./lib/pdf').then(({ drawPdfRegion }) => {
+        if (!live) return;
+        const d = drawPdfRegion(doc, index, pageScale * s * dpr, (x0 - tx) * dpr, (y0 - ty) * dpr, c);
+        job = d;
+        d.done.then(() => {
+          if (!live || !canvas.current) return;
+          const out = canvas.current;
+          out.width = c.width; out.height = c.height;
+          out.getContext('2d')?.drawImage(c, 0, 0);
+          setPlaced({ x: x0 - tx, y: y0 - ty, w: x1 - x0, h: y1 - y0, key });
+        }).catch(() => {});
+      });
+    }, 120);
+    return () => { live = false; window.clearTimeout(t); job?.cancel(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, index, key]);
+  // placed relative to the page, so it follows panning at once (and is redrawn sharp after zooming)
+  // shown only at the zoom it was drawn for (meanwhile, the page's picture shows through)
+  const fresh = placed && placed.key.split(':')[1] === s.toFixed(5);
+  return <canvas ref={canvas} className="pdf-underlay" aria-hidden="true"
+    style={fresh ? { left: tx + placed.x, top: ty + placed.y, width: placed.w, height: placed.h } : { display: 'none' }} />;
 }
 
 /** Reports (from inside the canvas) the screen rectangle the options bar should leave visible. */
@@ -550,8 +592,8 @@ export default function App({ backend }: { backend: Backend }) {
   /** Open a file (and list its folder in parallel). */
   /** PDFs: each page is a picture in the filmstrip. Page picture -> its PDF and page index; PDF -> its pages and where
    * it was last saved. */
-  const pdfPages = useRef(new Map<string, { pdf: string; index: number }>());
-  const pdfDocs = useRef(new Map<string, { pages: string[]; out: string | null }>());
+  const pdfPages = useRef(new Map<string, { pdf: string; index: number; scale: number }>());
+  const pdfDocs = useRef(new Map<string, { pages: string[]; out: string | null; proxy: PdfDoc | null }>());
   /** Page picture -> the PDF's own text on it (pixels of the picture). */
   const pdfText = useRef(new Map<string, TextLine[]>());
   const openPdfRef = useRef<(path: string) => Promise<void>>(async () => {});
@@ -654,12 +696,13 @@ export default function App({ backend }: { backend: Backend }) {
     setBusy(true); busyRef.current = true;
     try {
       const bytes = await backend.readPdf(path);
-      const { renderPdfPages } = await import('./lib/pdf');
-      pdfDocs.current.set(path, { pages, out: null });
-      await renderPdfPages(bytes, async (pg) => {
+      const { loadPdf, renderPdfPages } = await import('./lib/pdf');
+      const proxy = await loadPdf(bytes);
+      pdfDocs.current.set(path, { pages, out: null, proxy });
+      await renderPdfPages(proxy, async (pg) => {
         const out = await backend.writePdfPage(path, pg.index, pg.png);
         pages.push(out);
-        pdfPages.current.set(out, { pdf: path, index: pg.index });
+        pdfPages.current.set(out, { pdf: path, index: pg.index, scale: pg.scale });
         pdfText.current.set(out, pg.text);
         if (pg.index === 0) {
           setBusy(false); busyRef.current = false;
@@ -786,6 +829,12 @@ export default function App({ backend }: { backend: Backend }) {
       return backend.prepareAnimatedDrag(ad.path, snap.annotations, snap.crop ?? null, ad.fileName).catch((e) => { fail(e); return null; });
     }
     if (!backend.prepareDrag || coveredRef.current || busyRef.current || annot.current.isEditing) return null;
+    // a PDF stays a PDF: the drag (and Share) carry the PDF with its annotations
+    const nav = docRef.current, pinfo = nav ? pdfPages.current.get(nav.path) : undefined, pdoc = pinfo && pdfDocs.current.get(pinfo.pdf);
+    if (nav && pinfo && pdoc && backend.preparePdfDrag) {
+      const { specs } = pdfSpecs(nav.path, pdoc.pages);
+      return backend.preparePdfDrag(pinfo.pdf, specs, baseName(pinfo.pdf)).catch((e) => { fail(e); return null; });
+    }
     const snap = snapshotForExport(annot.current.displayDoc, annot.current), d = docRef.current;
     if (!snap || !d) return null;
     const name = `${stemOf(d.fileName)}.${extFor(exportFormat)}`;
@@ -870,24 +919,29 @@ export default function App({ backend }: { backend: Backend }) {
       }
     } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
   }, [backend, markSaved, push, fail]);
-  /** Saves the PDF the current page belongs to, with every page's annotations (untouched pages stay as they were). */
-  const savePdf = useCallback(async (ask: boolean): Promise<boolean> => {
-    const nav = docRef.current; if (!nav || busyRef.current) return false;
-    const info = pdfPages.current.get(nav.path), pdf = info && pdfDocs.current.get(info.pdf);
-    if (!info || !pdf) return false;
-    const stem = baseName(info.pdf).replace(/\.pdf$/i, '');
-    const out = !ask && pdf.out ? pdf.out : await backend.pickPdfSavePath(pdf.out ? baseName(pdf.out) : `${stem}-annotated.pdf`).catch(() => null);
-    if (!out) return false;
-    const target = /\.pdf$/i.test(out) ? out : `${out}.pdf`;
+  /** What each page of a PDF holds now (the page shown from the annotator, the others from their kept history). */
+  const pdfSpecs = (current: string, pages: string[]): { histories: Map<string, History>; specs: PdfPageSpec[] } => {
     const histories = new Map<string, History>();
-    for (const p of pdf.pages) {
-      const h = p === nav.path ? annot.current.snapshot() : store.current.get(p);
+    for (const p of pages) {
+      const h = p === current ? annot.current.snapshot() : store.current.get(p);
       if (h) histories.set(p, h);
     }
     const specs: PdfPageSpec[] = [...histories].map(([p, h]) => ({
       index: pdfPages.current.get(p)!.index, path: p, docId: h.image?.docId ?? null, annotations: h.list, crop: h.crop,
       flatten: h.list.some((a) => a.kind === 'rect' && a.replacesText),
     }));
+    return { histories, specs };
+  };
+  /** Saves the PDF the current page belongs to, with every page's annotations (untouched pages stay as they were). */
+  const savePdf = useCallback(async (ask: boolean): Promise<boolean> => {
+    const nav = docRef.current; if (!nav || busyRef.current) return false;
+    const info = pdfPages.current.get(nav.path), pdf = info && pdfDocs.current.get(info.pdf);
+    if (!info || !pdf) return false;
+    const { histories, specs } = pdfSpecs(nav.path, pdf.pages);
+    const stem = baseName(info.pdf).replace(/\.pdf$/i, '');
+    const out = !ask && pdf.out ? pdf.out : await backend.pickPdfSavePath(pdf.out ? baseName(pdf.out) : `${stem}-annotated.pdf`).catch(() => null);
+    if (!out) return false;
+    const target = /\.pdf$/i.test(out) ? out : `${out}.pdf`;
     setBusy(true); busyRef.current = true;
     try {
       await backend.exportPdf(info.pdf, specs, target);
@@ -1300,9 +1354,18 @@ export default function App({ backend }: { backend: Backend }) {
   const recentPaths = useMemo(() => platform.recents.filter((r) => r.exists).map((r) => r.path), [platform.recents]);
 
   // native fullscreen (green button, F11) changes the window size without going through toggleFullscreen
+  // (asked to the window itself: the page size does not match the screen on notched displays)
   useEffect(() => {
-    const sync = () => setFullscreen(!!document.fullscreenElement || (isTauri() && window.innerWidth === screen.width && window.innerHeight >= screen.height - 1));
-    window.addEventListener('resize', sync); return () => window.removeEventListener('resize', sync);
+    let live = true;
+    const sync = () => {
+      if (!isTauri()) { setFullscreen(!!document.fullscreenElement); return; }
+      void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().isFullscreen())
+        .then((fs) => { if (live) setFullscreen(fs); }).catch(() => {});
+    };
+    sync();
+    window.addEventListener('resize', sync);
+    document.addEventListener('fullscreenchange', sync);
+    return () => { live = false; window.removeEventListener('resize', sync); document.removeEventListener('fullscreenchange', sync); };
   }, []);
 
   // drag and drop
@@ -1485,7 +1548,6 @@ export default function App({ backend }: { backend: Backend }) {
   const pdfPage = doc ? pdfPages.current.get(doc.path) ?? null : null;
 
   // ---- window modes, Share menu, About, notification centre, action history
-  const [panel, setPanel] = useState<'notifications' | 'history' | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const notif = useNotifications();
   const fillScreen = useCallback(() => { backend.toggleFillScreen().catch(fail); }, [backend, fail]);
@@ -1511,7 +1573,7 @@ export default function App({ backend }: { backend: Backend }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backend, fail]);
   const forkStateRef = useRef(forkState); forkStateRef.current = forkState;
-  const historyNow = panel === 'history' ? ann.timeline() : null;
+  const historyNow = stickers && panelTab === 'history' ? ann.timeline() : null;
   // changing a past step: keep going (the later steps go), cancel, or fork (the change goes to a new window)
   useEffect(() => {
     ann.setFutureGuard((q) => {
@@ -1740,8 +1802,8 @@ export default function App({ backend }: { backend: Backend }) {
 
   const host: CommandHost = {
     about: () => setAboutOpen(true), fillScreen, centerWindow: () => { backend.centerWindow().catch(fail); },
-    showNotifications: () => setPanel((p) => (p === 'notifications' ? null : 'notifications')),
-    showHistory: () => setPanel((p) => (p === 'history' ? null : 'history')),
+    showNotifications: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'notifications' ? null : 'notifications'); },
+    showHistory: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'history' ? null : 'history'); },
     share: (service: string) => { void share(service); },
     covered: covered ? COVERED_REASON : null,
     hasDoc, hasMedia: !!media, hasSelection, hasAnnotations: ann.annotations.length > 0, hasFolder: !!listing, canUndo: ann.canUndo, canRedo: ann.canRedo, wheelMode, recentFiles: recentPaths,
@@ -1768,7 +1830,7 @@ export default function App({ backend }: { backend: Backend }) {
 
   return (
     <div className={`app${hud ? ' show-hud' : ''}`}>
-      <TopBar docName={pdfPage ? t('{name} — page {n} of {count}', { name: baseName(pdfPage.pdf), n: pdfPage.index + 1, count: pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? pdfPage.index + 1 }) : docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null} docPath={pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onFillScreen={fillScreen} onNotifications={host.showNotifications} notificationsOpen={panel === 'notifications'} unread={notif.unread} onHistory={hasDoc ? host.showHistory : undefined} historyOpen={panel === 'history'} onReveal={() => { const p = pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock} busy={busy || edits.busy} canClear={ann.annotations.length > 0}
+      <TopBar docName={pdfPage ? t('{name} — page {n} of {count}', { name: baseName(pdfPage.pdf), n: pdfPage.index + 1, count: pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? pdfPage.index + 1 }) : docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null} docPath={pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onFillScreen={fillScreen} onNotifications={host.showNotifications} notificationsOpen={stickers && panelTab === 'notifications'} unread={notif.unread} onHistory={host.showHistory} historyOpen={stickers && panelTab === 'history'} onReveal={() => { const p = pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock} busy={busy || edits.busy} canClear={ann.annotations.length > 0}
         trafficInset={trafficInset} mac={mac} imageCommands={imageItems} onImageCommand={runImage}
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
         onOpenImage={pickFile} onOpenFolder={pickFolder} onCopy={copyNow} onExport={host.saveAs} onClear={ann.clear} onClose={host.closeImage} covered={covered}
@@ -1802,7 +1864,7 @@ export default function App({ backend }: { backend: Backend }) {
             onViewRotate={(deg) => rotateBy(deg, 'expand')} onContextMenu={openContextMenu} imageWarp={warp}
             adjust={edits.preview.adjust} previewRotation={edits.preview.rotation} hideImage={!!anim}
           >
-            {(view, vp, ctx) => (<>{anim && <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} />{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} />{edits.overlay(view, vp, ctx)}</>)}
+            {(view, vp, ctx) => (<>{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfPageUnderlay doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} size={ctx.doc} view={view} vp={vp} />}{anim && <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} />{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
           {pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} pinned onPin={togglePin} />}
           {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : !pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} onPin={togglePin} />}
@@ -1833,17 +1895,20 @@ export default function App({ backend }: { backend: Backend }) {
             </div>
           )}
           <Toasts toasts={toasts} dismiss={dismiss} clear={clearToasts} />
-          {panel === 'notifications' && <NotificationCenter onClose={() => setPanel(null)} />}
-          {panel === 'history' && historyNow && (
-            <HistoryPanel states={historyNow.states} cursor={historyNow.cursor} onGo={(i) => ann.goToStep(i)}
-              onFork={(i) => { void forkState(historyNow.states[i]); }} onClose={() => setPanel(null)} />
-          )}
+
         </main>
         <div className={`panel-wrap${stickers ? ' open' : ''}`} inert={!stickers}>
           <div className="panel-shell">
             <PanelTabs tab={panelTab} onClose={() => showPanel(null)} />
             <div className="panel-body" id="panel-body-stickers" hidden={panelTab !== 'stickers'}>
               <StickerPanel annotator={ann} canvas={canvas} hasDoc={hasDoc && !covered} />
+            </div>
+            <div className="panel-body" id="panel-body-notifications" hidden={panelTab !== 'notifications'}>
+              {stickers && panelTab === 'notifications' && <NotificationCenter />}
+            </div>
+            <div className="panel-body" id="panel-body-history" hidden={panelTab !== 'history'}>
+              {historyNow && <HistoryPanel states={historyNow.states} cursor={historyNow.cursor} onGo={(i) => ann.goToStep(i)}
+                onFork={(i) => { void forkState(historyNow.states[i]); }} hasDoc={hasDoc} />}
             </div>
             <div className="panel-body" id="panel-body-info" hidden={panelTab !== 'info'}>
               {stickers && panelTab === 'info' && <InspectorPanel backend={backend} summary={displayDoc} sourcePath={doc && !origins.current.has(doc.path) ? doc.path : null} />}
@@ -1854,9 +1919,9 @@ export default function App({ backend }: { backend: Backend }) {
 
       {strip && listing && <Filmstrip listing={listing} current={index} backend={thumbBackend} onGrid={toggleGrid} gridShortcut={displayShortcut('⌘G', mac)} onSelect={(i) => { void openIndex(i); }} annotated={annotated} onContextMenu={openStripMenu} />}
 
-      <StatusBar hasDoc={hasDoc || !!media} pct={pct} fileName={doc?.fileName ?? media?.fileName ?? null}
+      <StatusBar hasDoc={hasDoc || !!media} pct={pct} fileName={pdfPage ? baseName(pdfPage.pdf) : docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null}
         dims={displayDoc ? `${displayDoc.width} × ${displayDoc.height}` : media && mediaSize ? turnedSize(mediaSize.w, mediaSize.h, mediaTx.rotate).join(' × ') : null}
-        formatLabel={media ? (media.path.split('.').pop() ?? media.format).toUpperCase() : anim ? (anim.path.split('.').pop() ?? anim.format).toUpperCase() : undefined}
+        formatLabel={media ? (media.path.split('.').pop() ?? media.format).toUpperCase() : pdfPage ? 'PDF' : anim ? (anim.path.split('.').pop() ?? anim.format).toUpperCase() : undefined}
         crop={ann.crop} onClearCrop={ann.clearCrop} edited={ann.image != null} onShortcuts={showShortcuts}
         format={exportFormat} onZoom={setZoomChoice} onExport={host.saveAs}
         onDragPrepare={(media ? canDragMedia : canDragOut) ? prepareDragOut : undefined} onDragStart={startDragOut}

@@ -399,14 +399,12 @@ const strings: Record<string, string> = {
   "Fork": "Aftakken",
   "Continue": "Ga door",
   "Version {v}": "Versie {v}",
-  "What it is": "Wat het is",
-  "A fast screenshot and image annotator in the spirit of Skitch: arrows, text, shapes, stamps, emoji, blur and crop on pictures, animated GIFs and PDFs, then drag the result anywhere.": "Een snelle tool voor schermafbeeldingen en annotaties in de geest van Skitch: pijlen, tekst, vormen, stempels, emoji, vervaging en bijsnijden op afbeeldingen, geanimeerde GIF's en PDF's, en sleep het resultaat waarheen je wilt.",
-  "How it was built": "Hoe het is gemaakt",
-  "SkitchCraft is a native desktop app made with Tauri: a Rust engine decodes, edits and exports the images (tiled rendering for very large pictures, PDF and animation support, on-device text recognition), and a React interface draws the annotations.": "SkitchCraft is een native desktop-app gemaakt met Tauri: een Rust-engine decodeert, bewerkt en exporteert de afbeeldingen (tegelweergave voor heel grote afbeeldingen, ondersteuning voor PDF en animaties, tekstherkenning op het apparaat) en een React-interface tekent de annotaties.",
-  "It was designed by its author and built with an AI coding assistant (Claude Code), one request at a time, each change tested and reviewed in a pull request.": "Het is ontworpen door de maker en gebouwd met een AI-programmeerassistent (Claude Code), één verzoek tegelijk, elke wijziging getest en beoordeeld in een pull request.",
-  "Source code": "Broncode",
   "The code will be open source soon.": "De code wordt binnenkort open source.",
   "Open the repository": "Open de repository",
   "{n} unread": "{n} ongelezen",
+  "SkitchCraft brings back the simplicity of Skitch, which is no longer maintained and no longer keeps up with recent macOS versions: a fast, native and modern take on it.": "SkitchCraft brengt de eenvoud terug van Skitch, dat niet meer wordt onderhouden en recente macOS-versies niet meer bijhoudt: snel, native en modern.",
+  "Capture the screen, annotate pictures, animated GIFs and PDFs with arrows, text, shapes, stamps, emoji and blur, then drag the result anywhere.": "Leg het scherm vast, annoteer afbeeldingen, geanimeerde GIF's en PDF's met pijlen, tekst, vormen, stempels, emoji en vervaging, en sleep het resultaat waarheen je wilt.",
+  "Made with Rust and Tauri for a fast native engine, and React for the interface.": "Gemaakt met Rust en Tauri voor een snelle native engine, en React voor de interface.",
+  "Open an image to see its history.": "Open een afbeelding om de geschiedenis te zien.",
 };
 export default strings;

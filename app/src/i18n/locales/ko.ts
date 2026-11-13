@@ -399,14 +399,12 @@ const strings: Record<string, string> = {
   "Fork": "분기",
   "Continue": "계속",
   "Version {v}": "버전 {v}",
-  "What it is": "무엇인가요",
-  "A fast screenshot and image annotator in the spirit of Skitch: arrows, text, shapes, stamps, emoji, blur and crop on pictures, animated GIFs and PDFs, then drag the result anywhere.": "Skitch의 정신을 이은 빠른 스크린샷·주석 도구: 이미지, 움직이는 GIF, PDF에 화살표, 텍스트, 도형, 스탬프, 이모지, 흐림, 자르기를 넣고 결과를 원하는 곳으로 끌어 놓으세요.",
-  "How it was built": "만든 방법",
-  "SkitchCraft is a native desktop app made with Tauri: a Rust engine decodes, edits and exports the images (tiled rendering for very large pictures, PDF and animation support, on-device text recognition), and a React interface draws the annotations.": "SkitchCraft는 Tauri로 만든 네이티브 데스크탑 앱입니다. Rust 엔진이 이미지를 디코딩·편집·내보내기하고(아주 큰 이미지를 위한 타일 렌더링, PDF와 애니메이션 지원, 기기 내 텍스트 인식), React 인터페이스가 주석을 그립니다.",
-  "It was designed by its author and built with an AI coding assistant (Claude Code), one request at a time, each change tested and reviewed in a pull request.": "작성자가 설계하고 AI 코딩 도우미(Claude Code)와 함께 요청 하나씩 만들었으며, 모든 변경은 테스트를 거쳐 풀 리퀘스트에서 검토되었습니다.",
-  "Source code": "소스 코드",
   "The code will be open source soon.": "코드는 곧 오픈 소스로 공개됩니다.",
   "Open the repository": "저장소 열기",
   "{n} unread": "읽지 않음 {n}개",
+  "SkitchCraft brings back the simplicity of Skitch, which is no longer maintained and no longer keeps up with recent macOS versions: a fast, native and modern take on it.": "SkitchCraft는 더 이상 관리되지 않고 최신 macOS를 따라가지 못하는 Skitch의 단순함을 빠르고 네이티브하며 현대적인 모습으로 되살립니다.",
+  "Capture the screen, annotate pictures, animated GIFs and PDFs with arrows, text, shapes, stamps, emoji and blur, then drag the result anywhere.": "화면을 캡처하고 이미지, 움직이는 GIF, PDF에 화살표, 텍스트, 도형, 스탬프, 이모지, 흐림을 넣은 다음 결과를 원하는 곳으로 끌어 놓으세요.",
+  "Made with Rust and Tauri for a fast native engine, and React for the interface.": "빠른 네이티브 엔진에는 Rust와 Tauri를, 인터페이스에는 React를 사용했습니다.",
+  "Open an image to see its history.": "기록을 보려면 이미지를 여세요.",
 };
 export default strings;

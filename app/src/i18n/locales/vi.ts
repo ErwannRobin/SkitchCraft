@@ -399,14 +399,12 @@ const strings: Record<string, string> = {
   "Fork": "Tách nhánh",
   "Continue": "Tiếp tục",
   "Version {v}": "Phiên bản {v}",
-  "What it is": "Đây là gì",
-  "A fast screenshot and image annotator in the spirit of Skitch: arrows, text, shapes, stamps, emoji, blur and crop on pictures, animated GIFs and PDFs, then drag the result anywhere.": "Công cụ chụp màn hình và chú thích nhanh theo tinh thần Skitch: mũi tên, văn bản, hình, con dấu, emoji, làm mờ và cắt trên ảnh, GIF động và PDF, rồi kéo kết quả đi bất cứ đâu.",
-  "How it was built": "Được làm thế nào",
-  "SkitchCraft is a native desktop app made with Tauri: a Rust engine decodes, edits and exports the images (tiled rendering for very large pictures, PDF and animation support, on-device text recognition), and a React interface draws the annotations.": "SkitchCraft là ứng dụng máy tính gốc làm bằng Tauri: một engine Rust giải mã, chỉnh sửa và xuất ảnh (vẽ theo ô cho ảnh rất lớn, hỗ trợ PDF và ảnh động, nhận dạng chữ trên thiết bị), và giao diện React vẽ các chú thích.",
-  "It was designed by its author and built with an AI coding assistant (Claude Code), one request at a time, each change tested and reviewed in a pull request.": "Được tác giả thiết kế và xây dựng cùng một trợ lý lập trình AI (Claude Code), từng yêu cầu một, mỗi thay đổi đều được kiểm thử và xem xét trong một pull request.",
-  "Source code": "Mã nguồn",
   "The code will be open source soon.": "Mã sẽ sớm được mở nguồn.",
   "Open the repository": "Mở kho mã",
   "{n} unread": "{n} chưa đọc",
+  "SkitchCraft brings back the simplicity of Skitch, which is no longer maintained and no longer keeps up with recent macOS versions: a fast, native and modern take on it.": "SkitchCraft mang lại sự đơn giản của Skitch, vốn không còn được duy trì và không theo kịp các phiên bản macOS mới: nhanh, gốc và hiện đại.",
+  "Capture the screen, annotate pictures, animated GIFs and PDFs with arrows, text, shapes, stamps, emoji and blur, then drag the result anywhere.": "Chụp màn hình, chú thích ảnh, GIF động và PDF bằng mũi tên, văn bản, hình, con dấu, emoji và làm mờ, rồi kéo kết quả đi bất cứ đâu.",
+  "Made with Rust and Tauri for a fast native engine, and React for the interface.": "Làm bằng Rust và Tauri cho engine gốc nhanh, và React cho giao diện.",
+  "Open an image to see its history.": "Mở một ảnh để xem lịch sử của ảnh đó.",
 };
 export default strings;

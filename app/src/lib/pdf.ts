@@ -12,13 +12,38 @@ const TARGET_LONG_SIDE = 2400;
 /** The scale (pixels per point) a page of `w` x `h` points renders at. */
 export const pageScale = (w: number, h: number) => Math.min(4, Math.max(1.5, TARGET_LONG_SIDE / Math.max(w, h, 1)));
 
-export interface RenderedPage { index: number; count: number; png: Uint8Array; width: number; height: number; text: TextLine[] }
+export interface RenderedPage { index: number; count: number; png: Uint8Array; width: number; height: number; text: TextLine[]; /** Picture pixels per PDF point. */ scale: number }
+
+export type PdfDoc = pdfjs.PDFDocumentProxy;
+
+/** Opens a PDF (kept open while its pages are shown: they are drawn from it at every zoom). */
+export async function loadPdf(data: ArrayBuffer): Promise<PdfDoc> {
+  return pdfjs.getDocument({ data: new Uint8Array(data) }).promise;
+}
+
+/**
+ * Draws part of page `index` (0-based) of `doc` into `canvas`, as vectors: `scale` is device pixels per PDF point and
+ * (`x`, `y`) the top-left of the drawn part in those pixels. Returns a way to stop it (a newer zoom supersedes it).
+ */
+export function drawPdfRegion(doc: PdfDoc, index: number, scale: number, x: number, y: number, canvas: HTMLCanvasElement): { done: Promise<void>; cancel(): void } {
+  let task: { cancel(): void; promise: Promise<void> } | null = null, cancelled = false;
+  const done = (async () => {
+    const page = await doc.getPage(index + 1);
+    if (cancelled) return;
+    const viewport = page.getViewport({ scale, offsetX: -x, offsetY: -y });
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    task = page.render({ canvasContext: ctx, viewport, canvas });
+    await task.promise;
+  })();
+  return { done, cancel: () => { cancelled = true; task?.cancel(); } };
+}
 
 /** Renders every page in order, handing each one over as soon as it is ready; stops early when `onPage` returns false. */
-export async function renderPdfPages(data: ArrayBuffer, onPage: (p: RenderedPage) => Promise<boolean | void>): Promise<number> {
-  const task = pdfjs.getDocument({ data: new Uint8Array(data) });
-  const doc = await task.promise;
-  try {
+export async function renderPdfPages(doc: PdfDoc, onPage: (p: RenderedPage) => Promise<boolean | void>): Promise<number> {
+  {
     const count = doc.numPages;
     for (let i = 1; i <= count; i++) {
       const page = await doc.getPage(i);
@@ -39,11 +64,9 @@ export async function renderPdfPages(data: ArrayBuffer, onPage: (p: RenderedPage
       const png = new Uint8Array(await blob.arrayBuffer());
       page.cleanup();
       canvas.width = canvas.height = 0;
-      if ((await onPage({ index: i - 1, count, png, width: viewport.width, height: viewport.height, text })) === false) break;
+      if ((await onPage({ index: i - 1, count, png, width: viewport.width, height: viewport.height, text, scale: viewport.scale })) === false) break;
     }
     return count;
-  } finally {
-    await doc.destroy();
   }
 }
 

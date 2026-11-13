@@ -62,6 +62,8 @@ export interface Backend {
   writePdfPage(pdfPath: string, index: number, png: Uint8Array): Promise<string>;
   exportPdf(sourcePath: string, pages: PdfPageSpec[], outPath: string): Promise<void>;
   pickPdfSavePath(defaultName: string): Promise<string | null>;
+  /** Drag out of a PDF: the PDF with every page's annotations. */
+  preparePdfDrag?(sourcePath: string, pages: PdfPageSpec[], fileName: string): Promise<DragFile>;
   /** The text of a picture, recognised on the device (lines with their words, document px). */
   recognizeText(docId: number): Promise<TextLine[]>;
   /** Window: fill the screen (or back), real full screen (or back), centre. */
@@ -258,6 +260,7 @@ class TauriBackend implements Backend {
     return this.inv!<string>('write_pdf_page', png, { headers: { 'x-pdf': encodeURIComponent(pdfPath), 'x-index': String(index) } });
   }
   exportPdf(sourcePath: string, pages: PdfPageSpec[], outPath: string) { return this.inv!<void>('export_pdf', { sourcePath, pages, outPath }); }
+  preparePdfDrag(sourcePath: string, pages: PdfPageSpec[], fileName: string) { return this.inv!<DragFile>('prepare_pdf_drag', { sourcePath, pages, fileName }); }
   recognizeText(docId: number) { return this.inv!<TextLine[]>('recognize_text', { docId }); }
   toggleFillScreen() { return this.inv!<boolean>('toggle_fill_screen', {}); }
   centerWindow() { return this.inv!<void>('center_window', {}); }

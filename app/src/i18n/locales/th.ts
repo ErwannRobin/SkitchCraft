@@ -399,14 +399,12 @@ const strings: Record<string, string> = {
   "Fork": "แยกสาขา",
   "Continue": "ดำเนินการต่อ",
   "Version {v}": "เวอร์ชัน {v}",
-  "What it is": "คืออะไร",
-  "A fast screenshot and image annotator in the spirit of Skitch: arrows, text, shapes, stamps, emoji, blur and crop on pictures, animated GIFs and PDFs, then drag the result anywhere.": "เครื่องมือจับภาพหน้าจอและใส่คำอธิบายที่รวดเร็วในแบบ Skitch: ลูกศร ข้อความ รูปทรง ตราประทับ อีโมจิ ภาพเบลอ และครอบตัดบนภาพ GIF เคลื่อนไหว และ PDF แล้วลากผลลัพธ์ไปที่ใดก็ได้",
-  "How it was built": "สร้างอย่างไร",
-  "SkitchCraft is a native desktop app made with Tauri: a Rust engine decodes, edits and exports the images (tiled rendering for very large pictures, PDF and animation support, on-device text recognition), and a React interface draws the annotations.": "SkitchCraft เป็นแอปเดสก์ท็อปแบบเนทีฟที่สร้างด้วย Tauri: เอนจิน Rust ถอดรหัส แก้ไข และส่งออกภาพ (เรนเดอร์แบบไทล์สำหรับภาพขนาดใหญ่มาก รองรับ PDF และภาพเคลื่อนไหว จดจำข้อความบนอุปกรณ์) และอินเทอร์เฟซ React วาดคำอธิบายประกอบ",
-  "It was designed by its author and built with an AI coding assistant (Claude Code), one request at a time, each change tested and reviewed in a pull request.": "ออกแบบโดยผู้สร้างและสร้างด้วยผู้ช่วยเขียนโค้ด AI (Claude Code) ทีละคำขอ ทุกการเปลี่ยนแปลงผ่านการทดสอบและตรวจทานใน pull request",
-  "Source code": "ซอร์สโค้ด",
   "The code will be open source soon.": "โค้ดจะเป็นโอเพนซอร์สเร็ว ๆ นี้",
   "Open the repository": "เปิดที่เก็บโค้ด",
   "{n} unread": "ยังไม่อ่าน {n}",
+  "SkitchCraft brings back the simplicity of Skitch, which is no longer maintained and no longer keeps up with recent macOS versions: a fast, native and modern take on it.": "SkitchCraft นำความเรียบง่ายของ Skitch กลับมา ซึ่งไม่มีการดูแลแล้วและตามไม่ทัน macOS รุ่นใหม่: รวดเร็ว เนทีฟ และทันสมัย",
+  "Capture the screen, annotate pictures, animated GIFs and PDFs with arrows, text, shapes, stamps, emoji and blur, then drag the result anywhere.": "จับภาพหน้าจอ ใส่คำอธิบายบนภาพ GIF เคลื่อนไหว และ PDF ด้วยลูกศร ข้อความ รูปทรง ตราประทับ อีโมจิ และภาพเบลอ แล้วลากผลลัพธ์ไปที่ใดก็ได้",
+  "Made with Rust and Tauri for a fast native engine, and React for the interface.": "สร้างด้วย Rust และ Tauri สำหรับเอนจินเนทีฟที่รวดเร็ว และ React สำหรับอินเทอร์เฟซ",
+  "Open an image to see its history.": "เปิดภาพเพื่อดูประวัติ",
 };
 export default strings;

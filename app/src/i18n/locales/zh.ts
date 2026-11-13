@@ -399,14 +399,12 @@ const strings: Record<string, string> = {
   "Fork": "分支",
   "Continue": "继续",
   "Version {v}": "版本 {v}",
-  "What it is": "这是什么",
-  "A fast screenshot and image annotator in the spirit of Skitch: arrows, text, shapes, stamps, emoji, blur and crop on pictures, animated GIFs and PDFs, then drag the result anywhere.": "一款秉承 Skitch 精神的快速截图与标注工具：在图片、动图 GIF 和 PDF 上添加箭头、文字、形状、印章、表情、模糊和裁剪，然后把结果拖到任何地方。",
-  "How it was built": "如何构建",
-  "SkitchCraft is a native desktop app made with Tauri: a Rust engine decodes, edits and exports the images (tiled rendering for very large pictures, PDF and animation support, on-device text recognition), and a React interface draws the annotations.": "SkitchCraft 是用 Tauri 构建的原生桌面应用：Rust 引擎负责图像的解码、编辑和导出（超大图像分块渲染、支持 PDF 和动画、设备端文字识别），React 界面负责绘制标注。",
-  "It was designed by its author and built with an AI coding assistant (Claude Code), one request at a time, each change tested and reviewed in a pull request.": "由作者设计，并借助 AI 编程助手（Claude Code）一次一个请求地构建，每项改动都经过测试并在拉取请求中审阅。",
-  "Source code": "源代码",
   "The code will be open source soon.": "代码即将开源。",
   "Open the repository": "打开代码仓库",
   "{n} unread": "{n} 条未读",
+  "SkitchCraft brings back the simplicity of Skitch, which is no longer maintained and no longer keeps up with recent macOS versions: a fast, native and modern take on it.": "SkitchCraft 重现了 Skitch 的简洁——它已不再维护，也跟不上新版 macOS——带来快速、原生、现代的体验。",
+  "Capture the screen, annotate pictures, animated GIFs and PDFs with arrows, text, shapes, stamps, emoji and blur, then drag the result anywhere.": "截取屏幕，在图片、动图 GIF 和 PDF 上添加箭头、文字、形状、印章、表情和模糊，然后把结果拖到任何地方。",
+  "Made with Rust and Tauri for a fast native engine, and React for the interface.": "使用 Rust 和 Tauri 打造快速的原生引擎，界面采用 React。",
+  "Open an image to see its history.": "打开一张图片即可查看其历史记录。",
 };
 export default strings;

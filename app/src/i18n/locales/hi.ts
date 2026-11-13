@@ -399,14 +399,12 @@ const strings: Record<string, string> = {
   "Fork": "फ़ोर्क",
   "Continue": "जारी रखें",
   "Version {v}": "संस्करण {v}",
-  "What it is": "यह क्या है",
-  "A fast screenshot and image annotator in the spirit of Skitch: arrows, text, shapes, stamps, emoji, blur and crop on pictures, animated GIFs and PDFs, then drag the result anywhere.": "Skitch की भावना में एक तेज़ स्क्रीनशॉट और एनोटेशन टूल: छवियों, एनिमेटेड GIF और PDF पर तीर, टेक्स्ट, आकृतियाँ, मुहरें, इमोजी, धुंधलापन और क्रॉप, फिर परिणाम कहीं भी खींचें।",
-  "How it was built": "यह कैसे बना",
-  "SkitchCraft is a native desktop app made with Tauri: a Rust engine decodes, edits and exports the images (tiled rendering for very large pictures, PDF and animation support, on-device text recognition), and a React interface draws the annotations.": "SkitchCraft, Tauri से बना एक नेटिव डेस्कटॉप ऐप है: Rust इंजन छवियों को डिकोड, संपादित और निर्यात करता है (बहुत बड़ी छवियों के लिए टाइल रेंडरिंग, PDF और एनिमेशन समर्थन, डिवाइस पर टेक्स्ट पहचान), और React इंटरफ़ेस एनोटेशन बनाता है।",
-  "It was designed by its author and built with an AI coding assistant (Claude Code), one request at a time, each change tested and reviewed in a pull request.": "इसे इसके लेखक ने डिज़ाइन किया और एक AI कोडिंग सहायक (Claude Code) के साथ बनाया, एक-एक अनुरोध करके, हर बदलाव परखा गया और एक पुल रिक्वेस्ट में जाँचा गया।",
-  "Source code": "सोर्स कोड",
   "The code will be open source soon.": "कोड जल्द ही ओपन सोर्स होगा।",
   "Open the repository": "रिपॉज़िटरी खोलें",
   "{n} unread": "{n} अपठित",
+  "SkitchCraft brings back the simplicity of Skitch, which is no longer maintained and no longer keeps up with recent macOS versions: a fast, native and modern take on it.": "SkitchCraft, Skitch की सादगी वापस लाता है, जो अब अपडेट नहीं होता और नए macOS संस्करणों के साथ नहीं चलता: तेज़, नेटिव और आधुनिक।",
+  "Capture the screen, annotate pictures, animated GIFs and PDFs with arrows, text, shapes, stamps, emoji and blur, then drag the result anywhere.": "स्क्रीन कैप्चर करें, छवियों, एनिमेटेड GIF और PDF पर तीर, टेक्स्ट, आकृतियाँ, मुहरें, इमोजी और धुंधलापन जोड़ें, फिर परिणाम कहीं भी खींचें।",
+  "Made with Rust and Tauri for a fast native engine, and React for the interface.": "तेज़ नेटिव इंजन के लिए Rust और Tauri, और इंटरफ़ेस के लिए React से बना।",
+  "Open an image to see its history.": "इतिहास देखने के लिए कोई छवि खोलें।",
 };
 export default strings;

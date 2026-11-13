@@ -3,11 +3,17 @@
 
 use crate::error::CmdError;
 
-/// Titles of the sharing services that can take a PNG picture, in the system's order (built for the Share menu).
-pub fn service_titles() -> Vec<String> {
+/// A sharing service for the Share menu: its title and its icon (RGBA, square), when it has one.
+pub struct ServiceItem {
+    pub title: String,
+    pub icon: Option<(Vec<u8>, u32, u32)>,
+}
+
+/// The sharing services that can take a PNG picture, in the system's order (built for the Share menu).
+pub fn services() -> Vec<ServiceItem> {
     #[cfg(target_os = "macos")]
     {
-        mac::titles()
+        mac::services()
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -105,12 +111,34 @@ mod mac {
         Some(p.to_string_lossy().into_owned())
     }
 
-    pub fn titles() -> Vec<String> {
+    pub fn services() -> Vec<super::ServiceItem> {
         let Some(p) = sample() else { return Vec::new() };
         services_for(&p)
             .iter()
-            .map(|s| s.title().to_string())
+            .map(|s| super::ServiceItem {
+                title: s.title().to_string(),
+                icon: icon(s),
+            })
             .collect()
+    }
+
+    /// The service's icon as RGBA pixels, 36 px square (shown at 18 pt in the menu).
+    fn icon(s: &NSSharingService) -> Option<(Vec<u8>, u32, u32)> {
+        use objc2::AllocAnyThread;
+        use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep};
+        use objc2_foundation::{NSPoint, NSRect, NSSize};
+        let image = s.image();
+        let mut rect = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(36.0, 36.0));
+        // SAFETY: a valid rectangle; no context or hints.
+        let cg = unsafe { image.CGImageForProposedRect_context_hints(&mut rect, None, None) }?;
+        let rep = NSBitmapImageRep::initWithCGImage(NSBitmapImageRep::alloc(), &cg);
+        // SAFETY: PNG with no properties.
+        let png = unsafe {
+            rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
+        }?;
+        let (r, _, _) =
+            vw_engine::decode_bytes(&png.to_vec(), &vw_engine::DecodeOptions::default()).ok()?;
+        Some((r.pixels, r.width, r.height))
     }
 
     pub fn share(title: &str, path: &str) -> Result<(), CmdError> {

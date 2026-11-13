@@ -298,22 +298,35 @@ mod mac {
 
         // Share: the system's services that take a picture (as in Skitch), then the desktop picture
         let mut share = SubmenuBuilder::new(app, tr("Share"));
-        let titles = crate::share::service_titles();
-        for (i, t) in titles.iter().enumerate() {
-            let accel = (i == 0 && t.contains("Mail")).then_some("CmdOrCtrl+Shift+M");
-            share = share.item(&MenuItem::with_id(
+        let services = crate::share::services();
+        for s in &services {
+            // Mail gets the usual shortcut
+            let accel = s.title.contains("Mail").then_some("CmdOrCtrl+Shift+M");
+            let icon = s
+                .icon
+                .clone()
+                .map(|(rgba, w, h)| tauri::image::Image::new_owned(rgba, w, h));
+            share = share.item(&tauri::menu::IconMenuItem::with_id(
                 app,
-                format!("share.{t}"),
-                t,
+                format!("share.{}", s.title),
+                &s.title,
                 true,
+                icon,
                 accel,
             )?);
         }
-        if !titles.is_empty() {
+        if !services.is_empty() {
             share = share.separator();
         }
         let share = share
-            .item(&item(app, "share.@desktop", "Set Desktop Picture", None)?)
+            .item(&tauri::menu::IconMenuItem::with_id_and_native_icon(
+                app,
+                "share.@desktop",
+                tr("Set Desktop Picture"),
+                true,
+                Some(tauri::menu::NativeIcon::Computer),
+                None::<&str>,
+            )?)
             .build()?;
 
         let window = SubmenuBuilder::new(app, tr("Window"))

@@ -399,14 +399,12 @@ const strings: Record<string, string> = {
   "Fork": "Ответвить",
   "Continue": "Продолжить",
   "Version {v}": "Версия {v}",
-  "What it is": "Что это",
-  "A fast screenshot and image annotator in the spirit of Skitch: arrows, text, shapes, stamps, emoji, blur and crop on pictures, animated GIFs and PDFs, then drag the result anywhere.": "Быстрый инструмент для снимков экрана и аннотаций в духе Skitch: стрелки, текст, фигуры, штампы, эмодзи, размытие и обрезка на изображениях, анимированных GIF и PDF — затем перетащите результат куда угодно.",
-  "How it was built": "Как это сделано",
-  "SkitchCraft is a native desktop app made with Tauri: a Rust engine decodes, edits and exports the images (tiled rendering for very large pictures, PDF and animation support, on-device text recognition), and a React interface draws the annotations.": "SkitchCraft — нативное настольное приложение на Tauri: движок на Rust декодирует, редактирует и экспортирует изображения (тайловая отрисовка очень больших изображений, поддержка PDF и анимаций, распознавание текста на устройстве), а интерфейс на React рисует аннотации.",
-  "It was designed by its author and built with an AI coding assistant (Claude Code), one request at a time, each change tested and reviewed in a pull request.": "Его спроектировал автор, а построено оно с ИИ-ассистентом программирования (Claude Code), запрос за запросом, каждое изменение проверено и рассмотрено в pull request.",
-  "Source code": "Исходный код",
   "The code will be open source soon.": "Скоро код станет открытым.",
   "Open the repository": "Открыть репозиторий",
   "{n} unread": "Непрочитанных: {n}",
+  "SkitchCraft brings back the simplicity of Skitch, which is no longer maintained and no longer keeps up with recent macOS versions: a fast, native and modern take on it.": "SkitchCraft возвращает простоту Skitch, который больше не поддерживается и не успевает за новыми версиями macOS: быстро, нативно и современно.",
+  "Capture the screen, annotate pictures, animated GIFs and PDFs with arrows, text, shapes, stamps, emoji and blur, then drag the result anywhere.": "Снимайте экран, добавляйте к изображениям, анимированным GIF и PDF стрелки, текст, фигуры, штампы, эмодзи и размытие, затем перетащите результат куда угодно.",
+  "Made with Rust and Tauri for a fast native engine, and React for the interface.": "Сделано на Rust и Tauri для быстрого нативного движка и на React для интерфейса.",
+  "Open an image to see its history.": "Откройте изображение, чтобы увидеть его историю.",
 };
 export default strings;

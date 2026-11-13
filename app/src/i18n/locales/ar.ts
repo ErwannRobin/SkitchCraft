@@ -399,14 +399,12 @@ const strings: Record<string, string> = {
   "Fork": "تفريع",
   "Continue": "متابعة",
   "Version {v}": "الإصدار {v}",
-  "What it is": "ما هو",
-  "A fast screenshot and image annotator in the spirit of Skitch: arrows, text, shapes, stamps, emoji, blur and crop on pictures, animated GIFs and PDFs, then drag the result anywhere.": "أداة سريعة للقطات الشاشة والتعليقات بروح Skitch: أسهم ونص وأشكال وأختام وإيموجي وتمويه وقص على الصور وصور GIF المتحركة وملفات PDF، ثم اسحب النتيجة إلى أي مكان.",
-  "How it was built": "كيف صُنع",
-  "SkitchCraft is a native desktop app made with Tauri: a Rust engine decodes, edits and exports the images (tiled rendering for very large pictures, PDF and animation support, on-device text recognition), and a React interface draws the annotations.": "SkitchCraft تطبيق سطح مكتب أصلي مبني بـ Tauri: محرك بلغة Rust يفك ترميز الصور ويحررها ويصدرها (عرض بالبلاطات للصور الكبيرة جدًا، ودعم PDF والرسوم المتحركة، والتعرف على النص على الجهاز)، وواجهة React ترسم التعليقات.",
-  "It was designed by its author and built with an AI coding assistant (Claude Code), one request at a time, each change tested and reviewed in a pull request.": "صممه مؤلفه وبُني بمساعد برمجة بالذكاء الاصطناعي (Claude Code)، طلبًا تلو الآخر، وكل تغيير مُختبَر ومُراجَع في طلب سحب.",
-  "Source code": "الشيفرة المصدرية",
   "The code will be open source soon.": "ستصبح الشيفرة مفتوحة المصدر قريبًا.",
   "Open the repository": "فتح المستودع",
   "{n} unread": "غير مقروءة: {n}",
+  "SkitchCraft brings back the simplicity of Skitch, which is no longer maintained and no longer keeps up with recent macOS versions: a fast, native and modern take on it.": "يعيد SkitchCraft بساطة Skitch الذي لم يعد يُصان ولا يواكب إصدارات macOS الحديثة: نسخة سريعة وأصلية وعصرية.",
+  "Capture the screen, annotate pictures, animated GIFs and PDFs with arrows, text, shapes, stamps, emoji and blur, then drag the result anywhere.": "التقط الشاشة، وأضف إلى الصور وصور GIF المتحركة وملفات PDF أسهمًا ونصًا وأشكالًا وأختامًا وإيموجي وتمويهًا، ثم اسحب النتيجة إلى أي مكان.",
+  "Made with Rust and Tauri for a fast native engine, and React for the interface.": "مصنوع بـ Rust وTauri لمحرك أصلي سريع، وReact للواجهة.",
+  "Open an image to see its history.": "افتح صورة لترى سجلها.",
 };
 export default strings;

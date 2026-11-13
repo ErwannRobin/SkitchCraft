@@ -134,6 +134,7 @@ pub fn run() {
             commands::read_pdf,
             commands::write_pdf_page,
             commands::export_pdf,
+            commands::prepare_pdf_drag,
             commands::recognize_text,
             windows::set_window_frame,
             windows::toggle_fill_screen,

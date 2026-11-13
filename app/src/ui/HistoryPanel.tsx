@@ -1,6 +1,5 @@
 // The action history: every step of the picture's undo history, the current one marked. A click moves there (undo /
 // redo as many steps); the fork icon opens the picture as it was at that step in a new window.
-import { useEffect } from 'react';
 import { t } from '../i18n';
 import { describeStep } from '../annotate/historyLog';
 import type { HistoryState } from '../annotate/useAnnotator';
@@ -12,25 +11,17 @@ export const ForkIcon = () => (
   </svg>
 );
 
-export function HistoryPanel({ states, cursor, onGo, onFork, onClose }: {
-  states: HistoryState[]; cursor: number; onGo(i: number): void; onFork(i: number): void; onClose(): void;
+export function HistoryPanel({ states, cursor, onGo, onFork, hasDoc }: {
+  states: HistoryState[]; cursor: number; onGo(i: number): void; onFork(i: number): void; hasDoc: boolean;
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  if (!hasDoc) return <p className="side-empty">{t('Open an image to see its history.')}</p>;
   const rows = states.map((s, i) => {
     const n = i === 0 ? { text: 'Opened' } : describeStep(states[i - 1], s);
     const vars = n.vars ? Object.fromEntries(Object.entries(n.vars).map(([k, v]) => [k, typeof v === 'string' ? t(v) : v])) : undefined;
     return { i, label: t(n.text, vars) };
   });
   return (
-    <aside className="side-panel history-panel" role="dialog" aria-label={t('Action history')}>
-      <header className="side-head">
-        <strong>{t('Action history')}</strong>
-        <button type="button" className="toast-x" aria-label={t('Close')} onClick={onClose}>×</button>
-      </header>
+    <div className="history-panel">
       <p className="side-note">{t('Click a step to go back to it. Changing a past step asks first: the later steps can be dropped or kept in a fork.')}</p>
       <ol className="side-list" reversed>
         {[...rows].reverse().map((r) => (
@@ -43,6 +34,6 @@ export function HistoryPanel({ states, cursor, onGo, onFork, onClose }: {
           </li>
         ))}
       </ol>
-    </aside>
+    </div>
   );
 }

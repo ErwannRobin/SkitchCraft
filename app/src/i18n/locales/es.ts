@@ -399,14 +399,12 @@ const strings: Record<string, string> = {
   "Fork": "Bifurcar",
   "Continue": "Continuar",
   "Version {v}": "Versión {v}",
-  "What it is": "Qué es",
-  "A fast screenshot and image annotator in the spirit of Skitch: arrows, text, shapes, stamps, emoji, blur and crop on pictures, animated GIFs and PDFs, then drag the result anywhere.": "Una herramienta rápida de capturas y anotaciones al estilo de Skitch: flechas, texto, formas, sellos, emoji, desenfoque y recorte en imágenes, GIF animados y PDF, y luego arrastra el resultado a donde quieras.",
-  "How it was built": "Cómo se hizo",
-  "SkitchCraft is a native desktop app made with Tauri: a Rust engine decodes, edits and exports the images (tiled rendering for very large pictures, PDF and animation support, on-device text recognition), and a React interface draws the annotations.": "SkitchCraft es una app de escritorio nativa hecha con Tauri: un motor en Rust decodifica, edita y exporta las imágenes (renderizado por mosaicos para imágenes muy grandes, compatibilidad con PDF y animaciones, reconocimiento de texto en el dispositivo) y una interfaz React dibuja las anotaciones.",
-  "It was designed by its author and built with an AI coding assistant (Claude Code), one request at a time, each change tested and reviewed in a pull request.": "Fue diseñada por su autor y construida con un asistente de programación con IA (Claude Code), una petición cada vez, cada cambio probado y revisado en una pull request.",
-  "Source code": "Código fuente",
   "The code will be open source soon.": "El código será de código abierto pronto.",
   "Open the repository": "Abrir el repositorio",
   "{n} unread": "{n} sin leer",
+  "SkitchCraft brings back the simplicity of Skitch, which is no longer maintained and no longer keeps up with recent macOS versions: a fast, native and modern take on it.": "SkitchCraft recupera la sencillez de Skitch, que ya no se mantiene ni sigue las versiones recientes de macOS: una versión rápida, nativa y moderna.",
+  "Capture the screen, annotate pictures, animated GIFs and PDFs with arrows, text, shapes, stamps, emoji and blur, then drag the result anywhere.": "Captura la pantalla, anota imágenes, GIF animados y PDF con flechas, texto, formas, sellos, emoji y desenfoque, y arrastra el resultado a donde quieras.",
+  "Made with Rust and Tauri for a fast native engine, and React for the interface.": "Hecho con Rust y Tauri para un motor nativo rápido, y React para la interfaz.",
+  "Open an image to see its history.": "Abre una imagen para ver su historial.",
 };
 export default strings;

@@ -399,14 +399,12 @@ const strings: Record<string, string> = {
   "Fork": "Cabangkan",
   "Continue": "Lanjutkan",
   "Version {v}": "Versi {v}",
-  "What it is": "Apa ini",
-  "A fast screenshot and image annotator in the spirit of Skitch: arrows, text, shapes, stamps, emoji, blur and crop on pictures, animated GIFs and PDFs, then drag the result anywhere.": "Alat tangkapan layar dan anotasi yang cepat dengan semangat Skitch: panah, teks, bentuk, stempel, emoji, buram, dan pangkas pada gambar, GIF animasi, dan PDF, lalu seret hasilnya ke mana saja.",
-  "How it was built": "Cara dibuat",
-  "SkitchCraft is a native desktop app made with Tauri: a Rust engine decodes, edits and exports the images (tiled rendering for very large pictures, PDF and animation support, on-device text recognition), and a React interface draws the annotations.": "SkitchCraft adalah aplikasi desktop asli yang dibuat dengan Tauri: mesin Rust mendekode, mengedit, dan mengekspor gambar (render petak untuk gambar sangat besar, dukungan PDF dan animasi, pengenalan teks di perangkat), dan antarmuka React menggambar anotasi.",
-  "It was designed by its author and built with an AI coding assistant (Claude Code), one request at a time, each change tested and reviewed in a pull request.": "Dirancang oleh pembuatnya dan dibangun bersama asisten pemrograman AI (Claude Code), satu permintaan demi satu, setiap perubahan diuji dan ditinjau dalam pull request.",
-  "Source code": "Kode sumber",
   "The code will be open source soon.": "Kodenya akan segera menjadi sumber terbuka.",
   "Open the repository": "Buka repositori",
   "{n} unread": "{n} belum dibaca",
+  "SkitchCraft brings back the simplicity of Skitch, which is no longer maintained and no longer keeps up with recent macOS versions: a fast, native and modern take on it.": "SkitchCraft menghadirkan kembali kesederhanaan Skitch, yang tidak lagi dirawat dan tidak mengikuti versi macOS terbaru: cepat, asli, dan modern.",
+  "Capture the screen, annotate pictures, animated GIFs and PDFs with arrows, text, shapes, stamps, emoji and blur, then drag the result anywhere.": "Tangkap layar, beri anotasi pada gambar, GIF animasi, dan PDF dengan panah, teks, bentuk, stempel, emoji, dan buram, lalu seret hasilnya ke mana saja.",
+  "Made with Rust and Tauri for a fast native engine, and React for the interface.": "Dibuat dengan Rust dan Tauri untuk mesin asli yang cepat, dan React untuk antarmuka.",
+  "Open an image to see its history.": "Buka gambar untuk melihat riwayatnya.",
 };
 export default strings;

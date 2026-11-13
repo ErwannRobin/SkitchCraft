@@ -399,14 +399,12 @@ const strings: Record<string, string> = {
   "Fork": "Dallandır",
   "Continue": "Devam",
   "Version {v}": "Sürüm {v}",
-  "What it is": "Nedir",
-  "A fast screenshot and image annotator in the spirit of Skitch: arrows, text, shapes, stamps, emoji, blur and crop on pictures, animated GIFs and PDFs, then drag the result anywhere.": "Skitch ruhunda hızlı bir ekran görüntüsü ve not aracı: resimlere, hareketli GIF’lere ve PDF’lere oklar, metin, şekiller, damgalar, emoji, bulanıklık ve kırpma; sonra sonucu istediğiniz yere sürükleyin.",
-  "How it was built": "Nasıl yapıldı",
-  "SkitchCraft is a native desktop app made with Tauri: a Rust engine decodes, edits and exports the images (tiled rendering for very large pictures, PDF and animation support, on-device text recognition), and a React interface draws the annotations.": "SkitchCraft, Tauri ile yapılmış yerel bir masaüstü uygulamasıdır: Rust motoru resimleri çözer, düzenler ve dışa aktarır (çok büyük resimler için döşemeli çizim, PDF ve animasyon desteği, aygıtta metin tanıma), React arayüzü de notları çizer.",
-  "It was designed by its author and built with an AI coding assistant (Claude Code), one request at a time, each change tested and reviewed in a pull request.": "Yazarı tarafından tasarlandı ve bir yapay zekâ kodlama asistanıyla (Claude Code) her seferinde bir istekle yapıldı; her değişiklik test edildi ve bir pull request’te incelendi.",
-  "Source code": "Kaynak kodu",
   "The code will be open source soon.": "Kod yakında açık kaynak olacak.",
   "Open the repository": "Depoyu aç",
   "{n} unread": "{n} okunmamış",
+  "SkitchCraft brings back the simplicity of Skitch, which is no longer maintained and no longer keeps up with recent macOS versions: a fast, native and modern take on it.": "SkitchCraft, artık bakımı yapılmayan ve yeni macOS sürümlerine ayak uyduramayan Skitch’in sadeliğini geri getirir: hızlı, yerel ve modern.",
+  "Capture the screen, annotate pictures, animated GIFs and PDFs with arrows, text, shapes, stamps, emoji and blur, then drag the result anywhere.": "Ekranı yakalayın; resimlere, hareketli GIF’lere ve PDF’lere oklar, metin, şekiller, damgalar, emoji ve bulanıklık ekleyin, sonra sonucu istediğiniz yere sürükleyin.",
+  "Made with Rust and Tauri for a fast native engine, and React for the interface.": "Hızlı yerel motor için Rust ve Tauri, arayüz için React ile yapıldı.",
+  "Open an image to see its history.": "Geçmişini görmek için bir resim açın.",
 };
 export default strings;
