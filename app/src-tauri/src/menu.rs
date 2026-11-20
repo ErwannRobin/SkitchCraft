@@ -243,6 +243,12 @@ mod mac {
             .item(&p(PredefinedMenuItem::cut, "Cut")?)
             .item(&p(PredefinedMenuItem::copy, "Copy")?)
             .item(&p(PredefinedMenuItem::paste, "Paste")?)
+            .item(&item(
+                app,
+                "edit.pasteReplace",
+                "Paste and Replace Image",
+                Some("CmdOrCtrl+Shift+V"),
+            )?)
             .item(&p(PredefinedMenuItem::select_all, "Select All")?)
             .separator()
             .item(&item(

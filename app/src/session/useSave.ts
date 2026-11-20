@@ -65,7 +65,7 @@ export function useSave(d: Deps) {
     setBusy(true);
     try {
       wrote.current.set(path, Date.now());
-      const r = await backend.exportFlattened(item.snapshot.docId, item.snapshot.annotations, path, item.snapshot.crop, options);
+      const r = await backend.exportFlattened(item.snapshot.docId, item.snapshot.annotations, path, item.snapshot.crop, options, item.snapshot.pad ?? null);
       const st = await backend.fileStat(r.outPath).catch(() => null);
       wrote.current.set(path, Date.now());
       targets.current.set(item.key, { path: r.outPath, size: st?.size ?? r.bytes, modifiedMs: st?.modifiedMs ?? null, options });
@@ -82,18 +82,20 @@ export function useSave(d: Deps) {
     try {
       const dest = deps.current.destination?.(item.key) ?? { kind: 'picture' as const };
       const extras: ExportExtra[] = [];
-      if (dest.kind === 'pdf') extras.push({ id: 'pdf', label: 'PDF', note: dest.count > 1 ? t('The whole PDF is written, every page with its annotations.') : undefined });
+      const pdfBytes = dest.kind === 'pdf' && item.sourcePath ? (await backend.fileStat(item.sourcePath).catch(() => null))?.size : undefined;
+      if (dest.kind === 'pdf') extras.push({ id: 'pdf', label: 'PDF', bytes: pdfBytes, note: dest.count > 1 ? t('The whole PDF is written, every page with its annotations.') : undefined });
       if (dest.kind === 'animation') extras.push({ id: 'animation', label: dest.ext.toUpperCase(), note: t('The animation keeps its format; annotations are drawn on every frame.') });
       if (deps.current.saveDocument) extras.push({ id: 'skitchcraft', label: t('SkitchCraft document (.skitchcraft)'), note: t('Keeps the picture and every annotation editable.') });
       const onePage = dest.kind === 'pdf' && dest.count > 1;
       const [format, quality, lossless] = await Promise.all([
         backend.prefGet('export.format').catch(() => null), backend.prefGet('export.quality').catch(() => null), backend.prefGet('export.webpLossless').catch(() => null),
       ]);
-      const size = outputSize(item.displayDoc, item.snapshot.crop);
+      const size = item.snapshot.size ?? outputSize(item.displayDoc, item.snapshot.crop);
       const chosen = await dialogs.exportSheet({
-        ...size, cropped: !!item.snapshot.crop, annotated: item.snapshot.annotations.length > 0, hasAlpha: item.displayDoc.hasAlpha, sourceOra: item.sourceFormat?.toLowerCase() === 'ora',
+        ...size, cropped: !!item.snapshot.crop, annotated: item.snapshot.annotations.length > 0, hasAlpha: item.displayDoc.hasAlpha || !!item.snapshot.pad, sourceOra: item.sourceFormat?.toLowerCase() === 'ora',
         defaults: normalizeExportPrefs(format, quality, lossless),
         extras, pictures: dest.kind !== 'animation',
+        estimate: (o) => backend.estimateExport(item.snapshot.docId, item.snapshot.annotations, item.snapshot.crop, o, item.snapshot.pad ?? null),
         initial: dest.kind === 'pdf' ? 'pdf' : dest.kind === 'animation' ? 'animation' : undefined,
         pictureNote: onePage ? t('Only page {page} of {count} is exported.', { page: dest.page, count: dest.count }) : undefined,
       });

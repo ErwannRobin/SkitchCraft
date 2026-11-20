@@ -39,6 +39,18 @@ export function MarqueeOverlay({ rect, s }: { rect: Rect; s: number }) {
   return <rect x={rect.x} y={rect.y} width={rect.width} height={rect.height} fill="rgba(10,132,255,0.12)" stroke={ACCENT} strokeWidth={1 / s} pointerEvents="none" />;
 }
 
+/** Marching ants around the selected pixels: a white line under black dashes that crawl, so it reads on any picture. */
+export function PixelSelectionOverlay({ rect, s }: { rect: Rect; s: number }) {
+  void s; // the strokes keep their screen width (vector-effect), so the zoom does not matter
+  const r = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+  return (
+    <g pointerEvents="none" className="px-ants">
+      <rect {...r} fill="rgba(255,255,255,0.06)" className="px-ants-under" />
+      <rect {...r} fill="none" className="px-ants-dash" />
+    </g>
+  );
+}
+
 export function CropOverlay({ doc, rect, draft, s }: { doc: Size; rect: Rect; draft: boolean; s: number }) {
   const hs = 9 / s;
   return (

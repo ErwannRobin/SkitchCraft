@@ -167,3 +167,33 @@ describe('NormView conversions', () => {
     expect(bad.cx).toBeCloseTo(img.width / 2);
   });
 });
+
+describe('grown canvas bounds (negative origin)', () => {
+  const ext = { x: -500, y: -100, width: 21000, height: 15100 };
+  it('fits and centres on the extent', () => {
+    const v = fitView(ext, vp);
+    expect(v.scale).toBeCloseTo(Math.min(1, vp.width / ext.width, vp.height / ext.height));
+    expect(v.cx).toBeCloseTo(-500 + 10500); expect(v.cy).toBeCloseTo(-100 + 7550);
+  });
+  it('clamps the centre inside the extent, not the picture', () => {
+    const v = clampView({ scale: 1, cx: -1e6, cy: -1e6 }, ext, vp, 1);
+    expect(v.cx).toBeCloseTo(-500 + vp.width / 2); expect(v.cy).toBeCloseTo(-100 + vp.height / 2);
+    const w = clampView({ scale: 1, cx: 300, cy: 0 }, ext, vp, 1);
+    expect(w.cx).toBeCloseTo(300);
+  });
+  it('centres an axis the extent does not fill', () => {
+    const small = { x: -20, y: 0, width: 100, height: 50 };
+    const v = clampView({ scale: 1, cx: 5, cy: 5 }, small, vp, 1);
+    expect(v.cx).toBeCloseTo(30); expect(v.cy).toBeCloseTo(25);
+  });
+  it('normalises relative to the extent and back', () => {
+    const v = { scale: 0.5, cx: 1000, cy: 2000 };
+    const n = viewToNorm(v, ext, vp);
+    expect(n.fx).toBeCloseTo(1500 / 21000);
+    const back = normToView(n, ext, vp, 1);
+    expect(back.cx).toBeCloseTo(1000); expect(back.cy).toBeCloseTo(2000);
+  });
+  it('keeps the picture behaviour without an origin', () => {
+    expect(fitView(img, vp).cx).toBe(img.width / 2);
+  });
+});

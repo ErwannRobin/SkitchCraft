@@ -3,7 +3,7 @@ import type { CanvasCtx } from '../viewer/ImageCanvas';
 import type { Size, View } from '../viewer/viewport';
 import { AnnotationItem } from './AnnotationItem';
 import { paintOrder } from './geometry';
-import { CropOverlay, MarqueeOverlay, SelectionOverlay } from './SelectionOverlay';
+import { CropOverlay, MarqueeOverlay, PixelSelectionOverlay, SelectionOverlay } from './SelectionOverlay';
 import { TextEditor } from './TextEditor';
 import type { Annotator } from './useAnnotator';
 import type { AnimationPlayer } from './animationPlayer';
@@ -23,11 +23,12 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
   const hs = 12 / s;
   const ordered = useMemo(() => paintOrder(annotations), [annotations]);
   const draftRedaction = draft?.kind === 'redaction' ? draft : null;
-  // where the draft goes in paint order: after the last pixelate (pixelate draft) or the last redaction (solid draft)
+  // where the draft goes in paint order: after the last image layer and the last pixelate (pixelate draft) or the last
+  // redaction (solid draft)
   const solidDraft = draftRedaction?.method === 'solid';
   const lastRedaction = useMemo(() => {
     let at = -1;
-    ordered.forEach((a, i) => { if (a.kind === 'redaction' && (solidDraft || a.method === 'pixelate')) at = i; });
+    ordered.forEach((a, i) => { if (a.kind === 'image' || (a.kind === 'redaction' && (solidDraft || a.method === 'pixelate'))) at = i; });
     return at;
   }, [ordered, solidDraft]);
   const selected = useMemo(() => {
@@ -50,7 +51,7 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
           {ordered.map((a, i) => (
             <Fragment key={a.id}>
               {a.id === editor?.id ? null : <AnnotationItem a={a} scale={s} filters={filters} doc={ctx.doc} fetchRef={fetchRef} player={player} />}
-              {/* a redaction draft sits with the redactions, below every other annotation (as once committed) */}
+              {/* a redaction draft sits with the redactions, below every other annotation but the image layers (as once committed) */}
               {draftRedaction && i === lastRedaction && <AnnotationItem a={draftRedaction} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} live />}
             </Fragment>
           ))}
@@ -60,6 +61,7 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
             fill={`rgb(${editor.line.paper.r}, ${editor.line.paper.g}, ${editor.line.paper.b})`} />}
           <SelectionOverlay sel={selected} s={s} />
           {marquee && <MarqueeOverlay rect={marquee} s={s} />}
+          {an.pixelSelection && <PixelSelectionOverlay rect={an.pixelSelection} s={s} />}
           {cropRect && <CropOverlay doc={ctx.doc} rect={cropRect} draft={!!cropDraft} s={s} />}
         </g>
       </svg>

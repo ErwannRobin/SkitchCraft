@@ -180,6 +180,8 @@ kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-le
 .canvas-wrap { position: absolute; inset: var(--dock-h, 0px) 0 0 0; overflow: hidden; touch-action: none; }
 .gl-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .annot-layer { position: absolute; left: 0; top: 0; pointer-events: none; overflow: hidden; }
+/* the grown canvas (annotations past the picture): one drop shadow and hairline around the whole of it */
+.paper-frame { position: absolute; pointer-events: none; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.28), 0 4px 18px rgba(0, 0, 0, 0.32); }
 .text-input { position: absolute; transform: translateY(-2px); min-width: 120px; font-family: Arial, Helvetica, sans-serif; color: #f0326e; background: rgba(255,255,255,.85); border: 1px solid var(--accent); padding: 0 2px; -webkit-user-select: text; user-select: text; }
 .empty { display: none; }
 .gl-error { position: absolute; inset: 0; display: grid; place-items: center; color: #fca5a5; padding: 20px; text-align: center; }
@@ -419,6 +421,7 @@ html.overhang .drag-tab { height: calc(30px + var(--tab-drop)); bottom: calc(-1 
   -webkit-user-select: text; user-select: text; outline: none; }
 .ctx-num { width: 64px; text-align: center; }
 .ctx-text { width: 150px; }
+.ctx-range { width: 90px; accent-color: var(--accent); }
 .ctx-num:focus, .ctx-text:focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
 .ctx-btn { height: 28px; padding: 0 12px; border-radius: 7px; background: var(--bezel); border: 1px solid var(--bezel-border); box-shadow: var(--bezel-shadow); color: var(--chrome-text); font-weight: 600; }
 .ctx-btn.primary { background: var(--accent); border-color: transparent; color: var(--accent-text); }
@@ -643,3 +646,13 @@ html.overhang[data-theme="dark"] .app { outline-color: rgba(255,255,255,.14); }
 .eyedrop-chip { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
 .eyedrop-chip.none { background: repeating-linear-gradient(45deg, #777 0 4px, #999 4px 8px); }
 @media (prefers-reduced-motion: reduce) { .pop.cp-flyout, .pop.cp-pop { animation: none; } }
+
+/* pixel selection of the picture: marching ants and the floating action bar */
+.px-ants rect { vector-effect: non-scaling-stroke; }
+.px-ants-under { stroke: #fff; stroke-width: 1.5px; }
+.px-ants-dash { stroke: #000; stroke-width: 1.5px; stroke-dasharray: 5 5; animation: px-march .7s linear infinite; }
+@keyframes px-march { to { stroke-dashoffset: -10; } }
+@media (prefers-reduced-motion: reduce) { .px-ants-dash { animation: none; } }
+.px-bar { position: absolute; z-index: 3; animation: pop-in var(--dur) var(--ease); }
+.px-bar .ctxbar { flex-wrap: nowrap; gap: 2px; padding: 4px 6px; }
+.px-bar .px-filters { width: auto; padding: 0 6px; display: inline-flex; align-items: center; gap: 3px; }

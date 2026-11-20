@@ -109,3 +109,38 @@ describe('marquee', () => {
     expect(marqueeIds(l, { x: 5, y: 5, width: 5, height: 5 }, measureText)).toEqual(['a']);
   });
 });
+
+describe('image handles', () => {
+  const img: Annotation = { kind: 'image', id: 'i', bounds: { x: 0, y: 0, width: 80, height: 40 }, src: 'data:image/png;base64,AAAA' };
+  const handle = (kind: string, h?: string) => selectionHandles([img], 1, measureText).find((x) => x.kind.k === kind && (!h || (x.kind as { h?: string }).h === h))!;
+  const bounds = (out: Annotation[]) => (out[0] as Extract<Annotation, { kind: 'image' }>).bounds;
+  it('has resize handles all round and a rotate handle', () => {
+    expect(selectionHandles([img], 1, measureText).filter((x) => x.kind.k === 'resize')).toHaveLength(8);
+    expect(handle('rotate')).toBeTruthy();
+  });
+  it('a corner handle keeps the aspect ratio, the opposite corner fixed', () => {
+    const out = applyHandleDrag({ k: 'resize', h: 'se' }, drag([img], ['i']), { x: 160, y: 50 });
+    expect(bounds(out)).toMatchObject({ x: 0, y: 0, width: 160, height: 80 });
+  });
+  it('Shift on a corner handle frees the ratio', () => {
+    const out = applyHandleDrag({ k: 'resize', h: 'se' }, drag([img], ['i'], true), { x: 160, y: 50 });
+    expect(bounds(out)).toMatchObject({ x: 0, y: 0, width: 160, height: 50 });
+  });
+  it('an edge handle stretches one side only', () => {
+    const out = applyHandleDrag({ k: 'resize', h: 'e' }, drag([img], ['i']), { x: 120, y: 33 });
+    expect(bounds(out)).toMatchObject({ x: 0, y: 0, width: 120, height: 40 });
+  });
+  it('a rotated image keeps its ratio in its own axes', () => {
+    const turned = { ...img, rotation: 90 } as Annotation; // centre (40, 20): 40 wide, 80 tall on screen
+    const se = selectionHandles([turned], 1, measureText).find((x) => x.kind.k === 'resize' && (x.kind as { h?: string }).h === 'se')!.at;
+    const out = applyHandleDrag({ k: 'resize', h: 'se' }, drag([turned], ['i']), { x: se.x - 40, y: se.y + 10 });
+    const b = bounds(out);
+    expect(b.width / b.height).toBeCloseTo(2);
+    expect(out[0]).toMatchObject({ rotation: 90 });
+  });
+  it('the rotate handle turns it', () => {
+    const d = drag([img], ['i']); d.start = { x: 40, y: -24 };
+    const out = applyHandleDrag({ k: 'rotate' }, d, { x: 64, y: 20 })[0] as { rotation: number };
+    expect(out.rotation).toBeCloseTo(90);
+  });
+});

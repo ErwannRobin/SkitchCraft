@@ -86,11 +86,19 @@ describe('rotation', () => {
     expect(hitTopmost([top, red], { x: 25, y: 25 }, 0)?.id).toBe('f');
     expect(hitTopmost([red, top], { x: 25, y: 25 }, 0)?.id).toBe('f');
     expect(hitTopmost([red], { x: 25, y: 25 }, 0)?.id).toBe('x');
+    const img = { kind: 'image' as const, id: 'im', bounds: { x: 0, y: 0, width: 50, height: 50 }, src: 'data:image/png;base64,AA' };
+    expect(hitTopmost([red, img], { x: 25, y: 25 }, 0)?.id).toBe('x'); // image layers sit below redactions
   });
   it('paint order: pixelate, then solid, then the rest (stable)', () => {
     const mk = (id: string, method: 'solid' | 'pixelate') => ({ kind: 'redaction' as const, id, bounds: { x: 0, y: 0, width: 1, height: 1 }, method });
     const order = paintOrder([rect, mk('s1', 'solid'), mk('p1', 'pixelate'), { ...rect, id: 'r2' }, mk('p2', 'pixelate')]).map((a) => a.id);
     expect(order).toEqual(['p1', 'p2', 's1', 'r', 'r2']);
+  });
+  it('paint order: image layers first (array order), then redactions, then the rest', () => {
+    const img = (id: string) => ({ kind: 'image' as const, id, bounds: { x: 0, y: 0, width: 1, height: 1 }, src: 'data:image/png;base64,AA' });
+    const red = { kind: 'redaction' as const, id: 's1', bounds: { x: 0, y: 0, width: 1, height: 1 }, method: 'solid' as const };
+    const order = paintOrder([rect, img('i1'), red, img('i2')]).map((a) => a.id);
+    expect(order).toEqual(['i1', 'i2', 's1', 'r']);
   });
 });
 
@@ -205,5 +213,30 @@ describe('misc', () => {
     expect(d.some((a) => a.kind === 'arrow' && a.via)).toBe(true);
     expect(d.some((a) => a.kind === 'text' && a.rotation)).toBe(true);
     expect(d.some((a) => a.kind === 'rect' && a.outline?.a === 255 && a.outline.r === 0)).toBe(true);
+  });
+});
+
+describe('image annotation', () => {
+  const img: Annotation = { kind: 'image', id: 'i', bounds: { x: 100, y: 100, width: 80, height: 40 }, src: 'data:image/png;base64,AAAA' };
+  it('its body is exactly its bounds and it pivots on the centre', () => {
+    expect(bodyBox(img)).toEqual({ x: 100, y: 100, width: 80, height: 40 });
+    expect(pivotOf(img)).toEqual({ x: 140, y: 120 });
+    expect(annotationBounds({ ...img, rotation: 90 } as Annotation)).toMatchObject({ x: 120, y: 80, width: 40, height: 80 });
+  });
+  it('anything inside the box hits, like a filled rectangle, and it honours rotation', () => {
+    expect(hitTest(img, { x: 140, y: 120 }, 0)).toBe(true);
+    expect(hitTest(img, { x: 99, y: 120 }, 0)).toBe(false);
+    expect(hitTest(img, { x: 97, y: 120 }, 4)).toBe(true);
+    const turned = { ...img, rotation: 90 } as Annotation; // now 40 wide, 80 tall around (140, 120)
+    expect(hitTest(turned, { x: 140, y: 85 }, 0)).toBe(true);
+    expect(hitTest(turned, { x: 105, y: 120 }, 0)).toBe(false);
+  });
+  it('translates by moving its bounds', () => {
+    expect(translateAnnotation(img, 5, -10)).toMatchObject({ kind: 'image', bounds: { x: 105, y: 90, width: 80, height: 40 } });
+  });
+  it('sits below every other annotation (it is part of the picture), whatever the array order', () => {
+    const under: Annotation = { kind: 'rect', id: 'r', bounds: { x: 100, y: 100, width: 80, height: 40 }, stroke: null, fill: { r: 1, g: 2, b: 3, a: 255 }, cornerRadius: 0 };
+    expect(hitTopmost([under, img], { x: 120, y: 110 }, 0)?.id).toBe('r');
+    expect(hitTopmost([img, under], { x: 120, y: 110 }, 0)?.id).toBe('r');
   });
 });

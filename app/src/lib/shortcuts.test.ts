@@ -6,11 +6,34 @@ describe('snapshotForExport', () => {
     const ann = { annotations: [{ kind: 'redaction' }] as never[], crop: { x: 0, y: 0, width: 5, height: 5 } };
     const snap = snapshotForExport({ docId: 1 }, ann)!;
     ann.annotations = []; ann.crop = null as never;
-    expect(snap).toEqual({ docId: 1, annotations: [{ kind: 'redaction' }], crop: { x: 0, y: 0, width: 5, height: 5 } });
+    expect(snap).toMatchObject({ docId: 1, annotations: [{ kind: 'redaction' }], crop: { x: 0, y: 0, width: 5, height: 5 }, pad: null });
   });
   it('is null without a doc and defaults crop to null', () => {
     expect(snapshotForExport(null, { annotations: [] })).toBeNull();
     expect(snapshotForExport({ docId: 2 }, { annotations: [] })!.crop).toBeNull();
+  });
+  const rect = (x: number, y: number, w: number, h: number) =>
+    ({ kind: 'rect', id: 'r', bounds: { x, y, width: w, height: h }, stroke: null, fill: null, cornerRadius: 0 }) as never;
+  it('moves annotations and pads when the canvas has grown', () => {
+    const list = [rect(-10, 5, 20, 20), rect(90, 5, 30, 20)];
+    const snap = snapshotForExport({ docId: 1, width: 100, height: 50 }, { annotations: list })!;
+    expect(snap.pad).toEqual({ left: 10, top: 0, right: 20, bottom: 0 });
+    expect(snap.size).toEqual({ width: 130, height: 50 });
+    expect(snap.annotations[0]).toMatchObject({ bounds: { x: 0, y: 5 } });
+    expect(snap.pictureAnnotations).toBe(list);
+    expect((list[0] as { bounds: { x: number } }).bounds.x).toBe(-10);
+  });
+  it('never pads with grow: false (PDF pages, animations)', () => {
+    const list = [rect(-10, 5, 20, 20)];
+    const snap = snapshotForExport({ docId: 1, width: 100, height: 50 }, { annotations: list }, undefined, { grow: false })!;
+    expect(snap.pad).toBeNull(); expect(snap.annotations).toBe(list);
+  });
+  it('does not pad inside the picture or under a crop', () => {
+    const inside = snapshotForExport({ docId: 1, width: 100, height: 50 }, { annotations: [rect(1, 1, 5, 5)] })!;
+    expect(inside.pad).toBeNull(); expect(inside.size).toBeUndefined();
+    const crop = { x: 0, y: 0, width: 10, height: 10 };
+    const cropped = snapshotForExport({ docId: 1, width: 100, height: 50 }, { annotations: [rect(-50, 1, 5, 5)], crop })!;
+    expect(cropped.pad).toBeNull(); expect(cropped.crop).toEqual(crop);
   });
 });
 
@@ -75,7 +98,7 @@ describe('sessionKeyAction', () => {
     expect(sessionKeyAction(k('s', { metaKey: false }), true)).toBeNull();
     expect(sessionKeyAction(k('s', { altKey: true }), true)).toBe('saveDocument');
     expect(sessionKeyAction(k('o', { altKey: true }), true)).toBeNull();
-    expect(sessionKeyAction(k('v', { shiftKey: true }), true)).toBeNull();
+    expect(sessionKeyAction(k('v', { shiftKey: true }), true)).toBe('pasteReplace');
   });
   it('save and paste do not fire while editing or busy; file chords always may', () => {
     const editing = { isEditing: true, busy: false, hasTextSelection: false };

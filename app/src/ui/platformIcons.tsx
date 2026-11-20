@@ -10,6 +10,9 @@ export function SettingsIcon() {
 export function NewWindowIcon() {
   return <Svg><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M4 9h16M12 12v4M10 14h4" /></Svg>;
 }
+export function NewDocIcon() {
+  return <Svg><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1Z" /><path d="M13.5 3.5V8H18M12 11.5v5M9.5 14h5" /></Svg>;
+}
 export function PasteIcon() {
   return <Svg><rect x="5" y="5" width="14" height="16" rx="2" /><path d="M9 5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1" /><path d="M9 12h6M9 16h4" /></Svg>;
 }

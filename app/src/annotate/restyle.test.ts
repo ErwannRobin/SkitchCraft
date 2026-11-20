@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Annotation, Color } from '../lib/types';
 import { EMPTY_HISTORY, historyPush, historyUndo } from './history';
-import { fillAnnotation, restyleAnnotation } from './restyle';
+import { fillAnnotation, restyleAnnotation, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 
 const PINK: Color = { r: 240, g: 50, b: 110, a: 255 };
 const BLUE: Color = { r: 10, g: 132, b: 255, a: 255 };
@@ -86,5 +86,17 @@ describe('line (arrow without a head)', () => {
   });
   it('recolours like an arrow and keeps head: false', () => {
     expect(restyleAnnotation(line, BLUE, undefined, BLUE)).toMatchObject({ head: false, stroke: { color: BLUE }, outline: BLUE });
+  });
+});
+
+describe('image annotation', () => {
+  const img: Annotation = { kind: 'image', id: 'i', bounds, src: 'data:image/png;base64,AAAA', opacity: 0.5 };
+  it('takes no colour, border, fill or size', () => {
+    expect(restyleAnnotation(img, BLUE, 8, PINK, true)).toEqual(img);
+    expect(fillAnnotation(img, true)).toEqual(img);
+  });
+  it('contributes no style to the chrome', () => {
+    expect(styleOfAnnotation({ ...img, outline: PINK } as Annotation, 4)).toEqual({});
+    expect(toolStyleFromAnnotation(img, 4)).toEqual({});
   });
 });

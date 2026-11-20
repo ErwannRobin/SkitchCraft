@@ -16,7 +16,7 @@ const failure = (code: EditFailure['code'], message: string): EditFailure => ({ 
 function computeDims(op: EditOp, w: number, h: number) {
   switch (op.op) {
     case 'rotate': return op.quarterTurns === 2 ? { width: w, height: h } : { width: h, height: w };
-    case 'flip': case 'redEye': case 'removeBackground': case 'adjust': return { width: w, height: h };
+    case 'flip': case 'redEye': case 'removeBackground': case 'adjust': case 'clear': return { width: w, height: h };
     case 'resize': {
       if (![op.width, op.height].every((v) => Number.isInteger(v) && v >= 1 && v <= 65_536)) throw failure('invalid', 'Width and height must be whole pixels between 1 and 65536');
       return { width: op.width, height: op.height };

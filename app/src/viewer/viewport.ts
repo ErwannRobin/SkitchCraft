@@ -3,32 +3,34 @@ import type { LevelInfo } from '../lib/types';
 /** scale = CSS px per image px; (cx, cy) = image point at the viewport centre. */
 export interface View { scale: number; cx: number; cy: number }
 export interface Size { width: number; height: number }
+/** The area the view fits and stays within: the picture (origin 0), or the grown canvas whose `x` / `y` may be negative. */
+export interface Bounds extends Size { x?: number; y?: number }
 export interface TileRef { level: number; col: number; row: number }
 
 export const MAX_DEVICE_PX_PER_IMAGE_PX = 32;
 
-export function fitScale(img: Size, vp: Size): number {
+export function fitScale(img: Bounds, vp: Size): number {
   if (img.width <= 0 || img.height <= 0 || vp.width <= 0 || vp.height <= 0) return 1;
   return Math.min(1, vp.width / img.width, vp.height / img.height);
 }
-export function fitView(img: Size, vp: Size): View {
-  return { scale: fitScale(img, vp), cx: img.width / 2, cy: img.height / 2 };
+export function fitView(img: Bounds, vp: Size): View {
+  return { scale: fitScale(img, vp), cx: (img.x ?? 0) + img.width / 2, cy: (img.y ?? 0) + img.height / 2 };
 }
 export function actualSizeScale(dpr: number): number { return 1 / dpr; }
 /** CSS px per image px for a zoom percentage: 100% = 1 image px per device px. */
 export function percentScale(p: number, dpr: number): number { return p / 100 / dpr; }
-export function minScale(img: Size, vp: Size): number { return fitScale(img, vp) / 2; }
+export function minScale(img: Bounds, vp: Size): number { return fitScale(img, vp) / 2; }
 export function maxScale(dpr: number): number { return MAX_DEVICE_PX_PER_IMAGE_PX / dpr; }
 
 /** Keep the centre inside the image and scale inside [min, max]. If the image is smaller than the viewport on an axis, centre it. */
-export function clampView(v: View, img: Size, vp: Size, dpr: number): View {
+export function clampView(v: View, img: Bounds, vp: Size, dpr: number): View {
   const scale = Math.min(Math.max(v.scale, minScale(img, vp)), Math.max(maxScale(dpr), minScale(img, vp)));
-  const clampAxis = (c: number, imgLen: number, vpLen: number) => {
+  const clampAxis = (c: number, origin: number, imgLen: number, vpLen: number) => {
     const half = vpLen / scale / 2; // visible half-extent in image px
-    if (imgLen <= half * 2) return imgLen / 2;
-    return Math.min(Math.max(c, half), imgLen - half);
+    if (imgLen <= half * 2) return origin + imgLen / 2;
+    return Math.min(Math.max(c, origin + half), origin + imgLen - half);
   };
-  return { scale, cx: clampAxis(v.cx, img.width, vp.width), cy: clampAxis(v.cy, img.height, vp.height) };
+  return { scale, cx: clampAxis(v.cx, img.x ?? 0, img.width, vp.width), cy: clampAxis(v.cy, img.y ?? 0, img.height, vp.height) };
 }
 
 export function imageToScreen(v: View, vp: Size, p: { x: number; y: number }) {
@@ -96,20 +98,20 @@ export const tileKey = (docId: number, level: number, col: number, row: number) 
 /** View independent of image size: `zoom` = scale / fit scale; `fx`, `fy` = viewport centre as fractions of the image. */
 export interface NormView { zoom: number; fx: number; fy: number }
 
-export function viewToNorm(v: View, img: Size, vp: Size): NormView {
+export function viewToNorm(v: View, img: Bounds, vp: Size): NormView {
   const fit = fitScale(img, vp);
   return {
     zoom: fit > 0 ? v.scale / fit : 1,
-    fx: img.width > 0 ? v.cx / img.width : 0.5,
-    fy: img.height > 0 ? v.cy / img.height : 0.5,
+    fx: img.width > 0 ? (v.cx - (img.x ?? 0)) / img.width : 0.5,
+    fy: img.height > 0 ? (v.cy - (img.y ?? 0)) / img.height : 0.5,
   };
 }
 const finiteOr = (n: number, d: number) => (Number.isFinite(n) ? n : d);
 /** Inverse of `viewToNorm`, clamped for this image and viewport (fractions to [0, 1], scale and centre via `clampView`). */
-export function normToView(n: NormView, img: Size, vp: Size, dpr: number): View {
+export function normToView(n: NormView, img: Bounds, vp: Size, dpr: number): View {
   const fx = Math.min(Math.max(finiteOr(n.fx, 0.5), 0), 1), fy = Math.min(Math.max(finiteOr(n.fy, 0.5), 0), 1);
   const z = finiteOr(n.zoom, 1), zoom = z > 0 ? z : 1;
-  return clampView({ scale: zoom * fitScale(img, vp), cx: fx * img.width, cy: fy * img.height }, img, vp, dpr);
+  return clampView({ scale: zoom * fitScale(img, vp), cx: (img.x ?? 0) + fx * img.width, cy: (img.y ?? 0) + fy * img.height }, img, vp, dpr);
 }
 /** True when the view is the fit view (zoom 1, centred), so a synced image can keep following window resizes. */
 export function isFitNorm(n: NormView, eps = 1e-6): boolean {

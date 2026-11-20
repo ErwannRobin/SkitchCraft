@@ -5,11 +5,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use tauri::{Manager, WebviewWindow};
 use sc_capture::{Capabilities, CaptureError, CaptureMode, Permission};
 use sc_engine::{ImageSummary, Raster};
+use tauri::{Manager, WebviewWindow};
 
-use crate::commands::{Shared, blocking};
+use crate::commands::{ImageLayerData, Shared, blocking, png_layer};
 use crate::error::CmdError;
 
 /// Time for the hidden window to leave the screen before capturing.
@@ -134,6 +134,26 @@ pub async fn paste_image(state: Shared<'_>) -> Result<Option<ImageSummary>, CmdE
     blocking(
         move || match sc_capture::clipboard_image().map_err(capture_error)? {
             Some(img) => register(&state, img, "Pasted image").map(Some),
+            None => Ok(None),
+        },
+    )
+    .await
+}
+
+/// The clipboard image as PNG data for an image annotation; `Ok(None)` when the clipboard holds no image.
+#[tauri::command]
+pub async fn clipboard_image_layer() -> Result<Option<ImageLayerData>, CmdError> {
+    blocking(
+        move || match sc_capture::clipboard_image().map_err(capture_error)? {
+            Some(img) => {
+                let (width, height) = img.dimensions();
+                png_layer(&Raster {
+                    width,
+                    height,
+                    pixels: img.into_raw(),
+                })
+                .map(Some)
+            }
             None => Ok(None),
         },
     )

@@ -7,11 +7,13 @@ import { baseName, unsavedDetail, unsavedLabel } from './commands';
 import { OpenIcon } from './icons';
 import { loadJson, saveJson } from './storage';
 import appIcon from '../assets/app-icon.png';
-import { CaptureIcon, PasteIcon, ScreenCaptureIcon, WindowCaptureIcon } from './platformIcons';
+import { CaptureIcon, NewDocIcon, PasteIcon, ScreenCaptureIcon, WindowCaptureIcon } from './platformIcons';
 
 interface Props {
   mac: boolean; recent: string[]; onOpenImage(): void; onOpenPath(path: string): void;
   captureModes?: CaptureMode[]; onCapture?(mode: CaptureMode): void; onPaste?(): void;
+  /** A blank white page to draw on (no shortcut: ⌘N opens a new window). */
+  onNew?(): void;
   /** Configured global capture shortcuts (Tauri accelerators), shown on the capture buttons. */
   captureShortcuts?: CaptureShortcuts;
   /** Unsaved work left by a previous run (crash or forced quit): offered at the top of the recent files, never as a prompt. */
@@ -31,7 +33,7 @@ const CAPTURE_BUTTONS = [
 export const SHOW_KEYS_KEY = 'skitch.emptyShowShortcuts';
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 
-export function EmptyState({ mac, recent, onOpenImage, onOpenPath, captureModes = [], onCapture, onPaste, captureShortcuts, unsaved = [], unsavedBusy = false, onRestoreUnsaved, onDiscardUnsaved, lastOpen, onReopenLast }: Props) {
+export function EmptyState({ mac, recent, onOpenImage, onOpenPath, captureModes = [], onCapture, onPaste, onNew, captureShortcuts, unsaved = [], unsavedBusy = false, onRestoreUnsaved, onDiscardUnsaved, lastOpen, onReopenLast }: Props) {
   const [showKeys, setShowKeys] = useState(() => loadJson(SHOW_KEYS_KEY, true, isBool));
   const toggleKeys = (v: boolean) => { setShowKeys(v); saveJson(SHOW_KEYS_KEY, v); };
   /** Shortcut badge on a button; also in its tooltip so it stays discoverable when badges are hidden. */
@@ -59,6 +61,7 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, captureModes 
         <h1>{t('Drop an image to start')}</h1>
         <div className="empty-actions">
           <button type="button" className="primary" title={tip(t('Open'), openKeys)} onClick={onOpenImage}><OpenIcon />{t('Open')}{key(openKeys)}</button>
+          {onNew && <button type="button" title={t('New')} onClick={onNew}><NewDocIcon />{t('New')}</button>}
           {onPaste && <button type="button" title={tip(t('Paste'), pasteKeys)} onClick={onPaste}><PasteIcon />{t('Paste')}{key(pasteKeys)}</button>}
         </div>
         {captures.length > 0 && (

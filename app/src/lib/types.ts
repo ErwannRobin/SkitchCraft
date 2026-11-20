@@ -69,7 +69,10 @@ export type Annotation =
       /** Makes it a link note, not something the user sees (see `LinkNote`). */
       link?: LinkNote }
   | { kind: 'redaction'; id: string; bounds: Rect; method: 'solid' | 'pixelate' | 'erase'; /** pixelate / erase; default rect */ shape?: 'rect' | 'ellipse' }
-  | { kind: 'pen'; id: string; points: Point[]; stroke: Stroke; highlighter: boolean; outline?: Color };
+  | { kind: 'pen'; id: string; points: Point[]; stroke: Stroke; highlighter: boolean; outline?: Color }
+  /** A pasted or lifted picture drawn over the base image, stretched to `bounds`. `src` is a `data:image/png;base64,` URL.
+   * `opacity` 0..1 (absent = 1). Pivot: centre of `bounds`. See docs/layers-selection.md. */
+  | { kind: 'image'; id: string; bounds: Rect; src: string; rotation?: number; opacity?: number; outline?: Color };
 export type AnnotationKind = Annotation['kind'];
 export interface CopyReport { width: number; height: number; renderMs: number; redactionsVerified: boolean; warnings: string[] }
 
@@ -92,7 +95,9 @@ export type EditOp =
   // P0 completion (docs/p0-completion.md)
   | { op: 'rotateAngle'; degrees: number; fill: AngleFill }        // clockwise, -45..45
   | { op: 'resize'; width: number; height: number }                // exact px, Lanczos3
-  | ({ op: 'adjust' } & Adjustments);                               // each value -100..100
+  | ({ op: 'adjust' } & Adjustments)                                // each value -100..100
+  // docs/layers-selection.md: makes the pixels transparent (with an edit region: only those pixels)
+  | { op: 'clear' };
 export interface EditResult {
   summary: ImageSummary;
   /** Human-readable notes (method used, "no red-eye found", quality caveats). */
@@ -113,6 +118,11 @@ export interface EditProgress { fraction: number; stage: string }
 export type AngleFill = 'crop' | 'expand';
 /** Colour adjustments, each -100..100, 0 = unchanged. Formulas: docs/p0-completion.md "Adjustments". */
 export interface Adjustments { exposure: number; temperature: number; brightness: number; contrast: number; saturation: number }
+
+/** PNG pixels for an image annotation (docs/layers-selection.md). */
+export interface ImageLayerData { dataUrl: string; width: number; height: number }
+/** Transparent pixels added around the base image before annotations are drawn (canvas grown by annotations). */
+export interface Padding { left: number; top: number; right: number; bottom: number }
 
 export type ExportFormatId = 'png' | 'jpeg' | 'webp' | 'tiff' | 'bmp' | 'ora';
 /** `quality` 1..100 applies to jpeg and lossy webp; `lossless` applies to webp only. */
