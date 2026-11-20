@@ -78,6 +78,9 @@ pub fn decode_file(path: &Path, opts: &DecodeOptions) -> Result<Decoded, EngineE
     if svg::is_svg_path(path) {
         return decode_svg(&svg::read_file(path)?, file_size, opts);
     }
+    if crate::video::is_annotatable_video(path) {
+        return decode_video(path, file_size, opts);
+    }
     let reader = ImageReader::open(path)?.with_guessed_format()?;
     decode_reader(reader, file_size, opts)
 }
@@ -137,6 +140,45 @@ fn decode_ora(path: &Path, file_size: u64, opts: &DecodeOptions) -> Result<Decod
             color_converted: false,
             source_bit_depth: 8,
             has_alpha: true,
+        },
+        DecodeTimings {
+            decode_ms: ms(t),
+            ..DecodeTimings::default()
+        },
+    ))
+}
+
+/// The poster (first, upright frame) of an MP4 / M4V / MOV: what the annotation workspace shows as the picture.
+fn decode_video(path: &Path, file_size: u64, opts: &DecodeOptions) -> Result<Decoded, EngineError> {
+    let t = Instant::now();
+    let img = crate::video::video_poster(path)?;
+    let (width, height) = img.dimensions();
+    if width == 0 || height == 0 || u64::from(width) * u64::from(height) > opts.max_pixels {
+        return Err(EngineError::TooLarge {
+            width,
+            height,
+            max_pixels: opts.max_pixels,
+        });
+    }
+    let format = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("mp4")
+        .to_ascii_lowercase();
+    Ok((
+        Raster {
+            width,
+            height,
+            pixels: img.into_raw(),
+        },
+        SourceInfo {
+            format,
+            file_size,
+            exif_orientation: 1,
+            icc_profile: None,
+            color_converted: false,
+            source_bit_depth: 8,
+            has_alpha: false,
         },
         DecodeTimings {
             decode_ms: ms(t),

@@ -12,3 +12,7 @@ img.media-el { background: transparent; }
 
 /* annotating an animation: it plays where the canvas would draw the image, under the annotations */
 .anim-underlay { position: absolute; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+
+/* annotating a video: the transport bar sits on the stage above the annotation layer, bottom centre (the options dock is at the top) */
+.video-underlay { background: #000; }
+.video-transport { z-index: 8; bottom: 18px; width: min(420px, calc(100% - 32px)); touch-action: none; user-select: none; }

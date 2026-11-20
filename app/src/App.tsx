@@ -62,6 +62,7 @@ import { canvasExtent, isGrown } from './annotate/extent';
 import { rotateAngleDims } from './edit/editDims';
 import { NO_CORRECTIONS, correctionMatrix, cssMatrix, isIdentity, keystoneQuad, shareOf, throughView, type CorrectionKind, type Corrections } from './edit/corrections';
 import { createPlayer, type AnimationPlayer } from './annotate/animationPlayer';
+import { VideoTransport, VideoUnderlay, useVideoJob } from './annotate/VideoUnderlay';
 import type { Size, View } from './viewer/viewport';
 import { applyMediaOp, IDENTITY, turnDelta, turnedSize, type MediaOp } from './media/transform';
 import { currentLang, t, useLang } from './i18n';
@@ -189,8 +190,12 @@ interface Parked {
   listing: FolderListing | null; index: number | null; strip: boolean; virtual: number | null; virtualBase: { id: number; paths: string[] } | null;
   replacedBy: number | null;
 }
-/** Animated GIF / APNG / WebP open in the annotation workspace; videos and AVIF stay in the media viewer. */
-const annotatable = (p: MediaProbe) => p.kind === 'animated' && ['gif', 'png', 'apng', 'webp'].includes(p.format);
+/** Animated GIF / APNG / WebP and MP4 / M4V / MOV videos open in the annotation workspace; other videos and AVIF stay in the media viewer. */
+const annotatable = (p: MediaProbe) => (p.kind === 'animated' && ['gif', 'png', 'apng', 'webp'].includes(p.format))
+  || (p.kind === 'video' && ['mp4', 'm4v', 'mov'].includes(p.format));
+
+/** A cancelled video job is not a failure. */
+const wasCancelled = (e: unknown) => { const m = errorMessage(e); return m.code === 'cancelled' || /cancel/i.test(m.message); };
 
 const APP_VERSION: string = (tauriConf as { version?: string }).version ?? '';
 const PIN_KEY = 'skitchcraft.optionsPinned';
@@ -348,6 +353,9 @@ export default function App({ backend }: { backend: Backend }) {
   const [zoom, setZoom] = useState({ scale: 1, dpr: 1, fit: true });
   const zoomRef = useRef(zoom); zoomRef.current = zoom;
   const [busy, setBusy] = useState(false);
+  /** The video being annotated (the transport bar drives it) and the progress of its long jobs (save, drag-out, re-encode). */
+  const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
+  const videoJob = useVideoJob(backend);
   /** Straighten and perspective corrections previewed in the crop tool, and the one the ruler moves. */
   const [corr, setCorr] = useState<Corrections>(NO_CORRECTIONS);
   const [corrKind, setCorrKind] = useState<CorrectionKind>('tilt');
@@ -472,8 +480,10 @@ export default function App({ backend }: { backend: Backend }) {
   /** path -> the app's own player of that animation (knows the frame on screen; the last few are kept). */
   const players = useRef(new Map<string, AnimationPlayer>());
   const registerAnimated = useCallback(async (path: string) => {
-    animated.current.set(path, await backend.openMedia(path));
-    if (!players.current.has(path)) {
+    const info = await backend.openMedia(path);
+    animated.current.set(path, info);
+    // a video plays in a <video> (no frame player: the obscure previews use the poster frame)
+    if (info.kind !== 'video' && !players.current.has(path)) {
       players.current.set(path, createPlayer(path, (p) => backend.loadAnimation(p), (id, i) => backend.fetchFrame(id, i)));
       while (players.current.size > 3) players.current.delete(players.current.keys().next().value as string);
     }
@@ -920,6 +930,9 @@ export default function App({ backend }: { backend: Backend }) {
   // ---- drag out (the status-bar tab): the flattened image as a file other apps accept
   const canDragOut = !!backend.prepareDrag && !!backend.startDrag;
   const canDragMedia = !!backend.prepareMediaDrag && !!backend.startDrag;
+  /** Runs `work` on the file at `path`; a video (slow: it is re-encoded) shows the progress view with Cancel meanwhile. */
+  const withVideoProgress = useCallback(<T,>(path: string, label: string, work: () => Promise<T>): Promise<T> =>
+    animated.current.get(path)?.kind === 'video' ? videoJob.run(t(label), work) : work(), [videoJob.run]);
   const prepareDragOut = useCallback((): Promise<DragFile | null> | null => {
     const m = mediaRef.current;
     if (m) return backend.prepareMediaDrag ? backend.prepareMediaDrag(m.path, mediaTxRef.current).catch((e) => { fail(e); return null; }) : null;
@@ -927,7 +940,8 @@ export default function App({ backend }: { backend: Backend }) {
     if (ad && animated.current.has(ad.path)) {
       const snap = exportSnap(ad);
       if (!snap || !backend.prepareAnimatedDrag) return null;
-      return backend.prepareAnimatedDrag(ad.path, snap.pictureAnnotations, snap.crop ?? null, ad.fileName).catch((e) => { fail(e); return null; });
+      return withVideoProgress(ad.path, 'Saving video…', () => backend.prepareAnimatedDrag!(ad.path, snap.pictureAnnotations, snap.crop ?? null, ad.fileName))
+        .catch((e) => { if (wasCancelled(e)) push('edit', 'Edit cancelled'); else fail(e); return null; });
     }
     if (!backend.prepareDrag || coveredRef.current || busyRef.current || annot.current.isEditing) return null;
     // a PDF stays a PDF: the drag (and Share) carry the PDF with its annotations
@@ -939,7 +953,7 @@ export default function App({ backend }: { backend: Backend }) {
     if (!snap || !d) return null;
     const name = `${stemOf(d.fileName)}.${extFor(exportFormat)}`;
     return backend.prepareDrag(snap.docId, snap.annotations, name, snap.crop, { format: exportFormat }, snap.pad ?? null).catch((e) => { fail(e); return null; });
-  }, [backend, exportFormat, fail]);
+  }, [backend, exportFormat, fail, push, withVideoProgress]);
   const startDragOut = useCallback(async (pending: Promise<DragFile | null>) => {
     const f = await pending;
     if (f && backend.startDrag) await backend.startDrag(f).catch(fail);
@@ -949,11 +963,12 @@ export default function App({ backend }: { backend: Backend }) {
   const isAnimatedDoc = () => { const d = annot.current.displayDoc; return !!d && animated.current.has(d.path); };
   /** Rewrites the animation being annotated (`produce` returns the new file), reopens it and moves the annotations
    * with the picture: one undo step. `after` runs once the new picture shows. */
-  const reworkAnimation = useCallback(async (produce: (path: string) => Promise<string>, op: EditOp, after?: (s: ImageSummary) => void) => {
+  const reworkAnimation = useCallback(async (produce: (path: string) => Promise<string>, op: EditOp, after?: (s: ImageSummary) => void, slow = false) => {
     const d = annot.current.displayDoc; if (!d || busyRef.current) return;
     setBusy(true); busyRef.current = true;
     try {
-      const next = await produce(d.path);
+      // a video re-encoded by an edit (not the lossless turn / mirror) takes a while: progress and Cancel
+      const next = await (slow ? withVideoProgress(d.path, 'Editing video…', () => produce(d.path)) : produce(d.path));
       await registerAnimated(next);
       const summary = await backend.openImage(next);
       // the engine may report the file under another spelling of its path: it is still this animation
@@ -968,8 +983,8 @@ export default function App({ backend }: { backend: Backend }) {
       // the turned / straightened animation shows at once: no message (undo stays on ⌘Z)
       // once this edit has let go of the busy flag (a follow-up may be another edit)
       if (after) window.setTimeout(() => after(summary), 0);
-    } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
-  }, [backend, registerAnimated, onDocCreated, push, fail]);
+    } catch (e) { if (wasCancelled(e)) push('edit', 'Edit cancelled'); else fail(e); } finally { setBusy(false); busyRef.current = false; }
+  }, [backend, registerAnimated, onDocCreated, push, fail, withVideoProgress]);
   const turnAnimation = useCallback((op: MediaOp) => reworkAnimation(
     (p) => backend.transformAnimation(p, applyMediaOp(IDENTITY, op)),
     op === 'rotateRight' ? { op: 'rotate', quarterTurns: 1 } : op === 'rotateLeft' ? { op: 'rotate', quarterTurns: 3 }
@@ -987,12 +1002,12 @@ export default function App({ backend }: { backend: Backend }) {
     }
     const deg = n > 180 ? n - 360 : n;
     const op: EditOp = { op: 'rotateAngle', degrees: deg, fill };
-    void reworkAnimation((p) => backend.editAnimation(p, op), op, after);
+    void reworkAnimation((p) => backend.editAnimation(p, op), op, after, true);
   }, [backend, reworkAnimation]);
   /** One image edit on the picture shown, frame by frame when it is an animation; `after` runs once it shows. */
   const applyEdit = useCallback((op: EditOp, after?: (s: ImageSummary) => void) => {
     const d = annot.current.displayDoc; if (!d || coveredRef.current) return;
-    if (animated.current.has(d.path)) void reworkAnimation((p) => backend.editAnimation(p, op), op, after);
+    if (animated.current.has(d.path)) void reworkAnimation((p) => backend.editAnimation(p, op), op, after, true);
     else editsRef.current.runOp(op, after && ((s) => window.setTimeout(() => after(s), 0)));
   }, [backend, reworkAnimation]);
   // ---- editable documents (.skitchcraft): the picture and every object, reopened ready to edit
@@ -1106,11 +1121,11 @@ export default function App({ backend }: { backend: Backend }) {
     if (!out) return;
     setBusy(true); busyRef.current = true;
     try {
-      await backend.exportAnimated(d.path, snap.pictureAnnotations, snap.crop ?? null, out);
+      await withVideoProgress(d.path, 'Saving video…', () => backend.exportAnimated(d.path, snap.pictureAnnotations, snap.crop ?? null, out));
       markSaved(nav.path, annot.current.snapshot());
       push('save', t('Saved'), out);
-    } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
-  }, [backend, markSaved, push, fail]);
+    } catch (e) { if (wasCancelled(e)) push('edit', 'Edit cancelled'); else fail(e); } finally { setBusy(false); busyRef.current = false; }
+  }, [backend, markSaved, push, fail, withVideoProgress]);
 
   // ---- media: save a rotated / flipped copy (same format)
   const saveMediaCopy = useCallback(async () => {
@@ -2094,6 +2109,7 @@ export default function App({ backend }: { backend: Backend }) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
   const anim = displayDoc ? animated.current.get(displayDoc.path) : undefined;
+  const isVideo = anim?.kind === 'video';
   const player = anim ? players.current.get(anim.path) ?? null : null;
   // PDF pages, animations, videos and the grid have no picture pixels to select
   useEffect(() => { annot.current.setPixelAllowed(!pdfPage && !anim && !media && !covered); }, [pdfPage, anim, media, covered]);
@@ -2104,7 +2120,7 @@ export default function App({ backend }: { backend: Backend }) {
     const e = canvasExtent(displayDoc.width, displayDoc.height, growAnnotations, null, measureText);
     return isGrown(e, displayDoc.width, displayDoc.height) ? e : null;
   }, [displayDoc, pdfPage, anim, growAnnotations]);
-  const imageItems: ImageCmdItem[] = IMAGE_COMMANDS.map((c) => ({ ...c, reason: media || anim ? (MEDIA_OPS.has(c.id) ? (anim && busy ? t('Another edit is running') : null) : t('Not available for animations and videos'))
+  const imageItems: ImageCmdItem[] = IMAGE_COMMANDS.map((c) => ({ ...c, reason: media || anim ? (MEDIA_OPS.has(c.id) ? (anim && busy ? t('Another edit is running') : null) : isVideo && !media ? t('Not available for videos') : t('Not available for animations and videos'))
     : covered ? COVERED_REASON : hasDoc ? edits.disabledReason(c.id) : 'Open an image first' }));
   const pct = Math.round(zoom.scale * zoom.dpr * 100);
   const hasSelection = ann.selectedIds.length > 0;
@@ -2230,7 +2246,7 @@ export default function App({ backend }: { backend: Backend }) {
             onViewRotate={(deg) => rotateBy(deg, 'expand')} onContextMenu={openContextMenu} onTextDoubleClick={editPdfTextAt} imageWarp={warp}
             adjust={edits.preview.adjust} previewRotation={edits.preview.rotation} hideImage={!!anim} extent={canvasGrown}
           >
-            {(view, vp, ctx) => (<>{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfPageUnderlay doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} size={ctx.doc} view={view} vp={vp} />}{anim && <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} />{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfTextLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} active={ann.tool === 'select'} editing={ann.tool === 'text'} inert={!!ann.editor} onEditLine={startLineEdit} onAddLink={startAddLink} annotationAt={textAnnotationAt} find={pageFind} onReveal={revealRect} />}{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfLinkLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} notes={ann.annotations} active={ann.tool === 'select' && !ann.editor} annotationAt={anyAnnotationAt} onOpen={followPdfLink} />}{linkEdit && pdfPage && !ann.image && !warp && ann.tool === 'select' && (() => {
+            {(view, vp, ctx) => (<>{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfPageUnderlay doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} size={ctx.doc} view={view} vp={vp} />}{anim && (isVideo ? <VideoUnderlay url={anim.url} doc={ctx.doc} view={view} vp={vp} warp={warp} onElement={setVideoEl} /> : <AnimatedUnderlay url={anim.url} player={player} doc={ctx.doc} view={view} vp={vp} warp={warp} />)}<AnnotationLayer annotator={ann} ctx={ctx} view={view} vp={vp} player={player} tilt={tilt} />{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfTextLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} active={ann.tool === 'select'} editing={ann.tool === 'text'} inert={!!ann.editor} onEditLine={startLineEdit} onAddLink={startAddLink} annotationAt={textAnnotationAt} find={pageFind} onReveal={revealRect} />}{pdfPage && !ann.image && !warp && pdfDocs.current.get(pdfPage.pdf)?.proxy && <PdfLinkLayer doc={pdfDocs.current.get(pdfPage.pdf)!.proxy!} index={pdfPage.index} pageScale={pdfPage.scale} view={view} vp={vp} notes={ann.annotations} active={ann.tool === 'select' && !ann.editor} annotationAt={anyAnnotationAt} onOpen={followPdfLink} />}{linkEdit && pdfPage && !ann.image && !warp && ann.tool === 'select' && (() => {
               const b = linkEdit.boxes[linkEdit.boxes.length - 1];
               return <LinkEditor key={`${b.x},${b.y}`} box={{ left: (b.x - view.cx) * view.scale + vp.width / 2, top: (b.y - view.cy) * view.scale + vp.height / 2, width: b.w * view.scale, height: b.h * view.scale }} bounds={vp}
                 initial={linkEdit.link ? linkTargetText(linkEdit.link) : ''} existing={!!linkEdit.link} pages={pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? 1}
@@ -2239,7 +2255,8 @@ export default function App({ backend }: { backend: Backend }) {
           </ImageCanvas>
           {pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} pinned onPin={togglePin} />}
           {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : !pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} onPin={togglePin} />}
-          {edits.progressView}
+          {edits.progressView}{videoJob.view}
+          {isVideo && !covered && !!doc && <VideoTransport video={videoEl} />}
           {find.open && pdfPage && !covered && <PdfFindBar query={find.query} onQuery={find.setQuery} count={find.matches.length} cursor={find.cursor} busy={find.busy} onStep={find.step} onClose={() => { find.close(); }} inputRef={findInput} />}
           {media && <MediaView media={media} tx={mediaTx} angle={mediaAngle} onSize={onMediaSize} />}
           {!doc && !media && <EmptyState mac={mac} recent={recentPaths} unsaved={recoveryList.sessions ?? []} unsavedBusy={restoring}

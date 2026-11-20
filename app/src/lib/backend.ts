@@ -422,6 +422,8 @@ class TauriBackend implements Backend {
 // ---------------------------------------------------------------- mock
 
 const MOCK_W = 20000, MOCK_H = 15000, T = 512;
+/** The sample video of the browser mock (app/public/mock/sample.mp4). */
+const MOCK_VIDEO_W = 640, MOCK_VIDEO_H = 360;
 const TINTS = ['#3b82f6', '#22c55e', '#eab308', '#f97316', '#ef4444', '#a855f7', '#14b8a6', '#ec4899'];
 
 function mockLevels(width: number, height: number): LevelInfo[] {
@@ -496,13 +498,14 @@ class MockBackend implements Backend {
       };
     }
     // a page of the mock PDF (see writePdfPage) is the size its pdf.js picture has (612 x 792 points at 2400 px / 792 pt)
-    const [w, h] = /p\d{4}\.png$/.test(name) ? [1854, 2400] : [MOCK_W, MOCK_H];
+    const isVideo = /\.(mp4|m4v|mov)$/i.test(name);
+    const [w, h] = isVideo ? [MOCK_VIDEO_W, MOCK_VIDEO_H] : /p\d{4}\.png$/.test(name) ? [1854, 2400] : [MOCK_W, MOCK_H];
     const d = this.docs.get(1)!;
     d.fileName = name;
     d.picture = undefined;
     if (d.width !== w) { d.width = w; d.height = h; d.levels = mockLevels(w, h); }
     return {
-      docId: 1, path, fileName: name, format: 'jpeg', fileSize: 48_000_000, width: w, height: h,
+      docId: 1, path, fileName: name, format: isVideo ? name.split('.').pop()!.toLowerCase() : 'jpeg', fileSize: isVideo ? 180_000 : 48_000_000, width: w, height: h,
       tileSize: T, levels: d.levels, exifOrientation: 1, iccProfile: 'Display P3', colorConverted: true,
       sourceBitDepth: 8, hasAlpha: false,
       timings: { decodeMs: 412.3, orientMs: 0, colorMs: 88.1, pyramidMs: 231.7, totalMs: 740.2 },
@@ -644,6 +647,8 @@ class MockBackend implements Backend {
   async openMedia(path: string): Promise<MediaInfo> {
     const p = await this.probeMedia(path);
     if (!p) throw { code: 'unsupported', message: 'not an animation or a video' };
+    // the browser mock plays the sample video for any .mp4 / .m4v / .mov
+    if (p.kind === 'video' && p.format !== 'webm') return { ...p, path, fileName: path.split('/').pop() ?? 'media', fileSize: 180_000, url: `${import.meta.env.BASE_URL}mock/sample.mp4` };
     // a small animated picture stands in for the file (the browser mock cannot read local files)
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270" viewBox="0 0 480 270"><rect width="480" height="270" fill="#1e293b"/>`
       + `<rect x="20" y="20" width="120" height="80" rx="10" fill="#f0326e"><animate attributeName="x" values="20;340;20" dur="3s" repeatCount="indefinite"/></rect>`
