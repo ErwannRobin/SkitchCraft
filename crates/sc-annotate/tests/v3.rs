@@ -212,6 +212,7 @@ fn redactions_apply_before_annotations_whatever_the_array_order() {
             width: 10.0,
         },
         via: None,
+        head: true,
         outline: Color::WHITE,
     };
     let pixelate = Annotation::Redaction {
@@ -335,6 +336,7 @@ fn bent_arrow_passes_through_via() {
             width: 12.0,
         },
         via: Some(p(160.0, 20.0)),
+        head: true,
         outline: Color::WHITE,
     };
     let mut b = white(330, 120);

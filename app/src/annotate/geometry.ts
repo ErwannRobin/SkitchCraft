@@ -286,7 +286,9 @@ export function pivotOf(a: Annotation): Point | null {
 /** Unrotated body bounds (stroke included, halo not). */
 export function bodyBox(a: Annotation, measure: Measure = approxMeasure): Rect {
   switch (a.kind) {
-    case 'arrow': return boundsOfPoints(arrowOutline(a.start, a.end, a.via, a.stroke.width) ?? (a.via ? [a.start, a.via, a.end] : [a.start, a.end]));
+    case 'arrow':
+      if (a.head === false) return padRect(boundsOfPoints(arrowCurve(a.start, a.end, a.via)), a.stroke.width / 2);
+      return boundsOfPoints(arrowOutline(a.start, a.end, a.via, a.stroke.width) ?? (a.via ? [a.start, a.via, a.end] : [a.start, a.end]));
     case 'rect': case 'ellipse': return padRect(a.bounds, (a.stroke?.width ?? 0) / 2);
     case 'highlight': case 'redaction': return a.bounds;
     case 'text': {
@@ -347,7 +349,7 @@ function hitUnrotated(a: Annotation, p: Point, tol: number, measure: Measure): b
   switch (a.kind) {
     case 'arrow': {
       const c = arrowCurve(a.start, a.end, a.via);
-      const d = a.stroke.width * 0.75 + tol;
+      const d = (a.head === false ? a.stroke.width / 2 : a.stroke.width * 0.75) + tol;
       for (let i = 1; i < c.length; i++) if (distToSegment(p, c[i - 1], c[i]) <= d) return true;
       return false;
     }

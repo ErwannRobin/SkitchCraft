@@ -56,6 +56,14 @@ impl Color {
     };
 }
 
+fn yes() -> bool {
+    true
+}
+
+fn is_true(b: &bool) -> bool {
+    *b
+}
+
 fn white() -> Color {
     Color::WHITE
 }
@@ -129,6 +137,9 @@ pub enum Annotation {
         /// A point the centreline passes through (midpoint of the curve); straight when absent.
         #[serde(default)]
         via: Option<Point>,
+        /// `true` (default): tapered arrow with a head; `false`: a plain line of constant width.
+        #[serde(default = "yes", skip_serializing_if = "is_true")]
+        head: bool,
         /// Halo colour.
         #[serde(default = "white")]
         outline: Color,

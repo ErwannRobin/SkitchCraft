@@ -1414,6 +1414,7 @@ mod tests {
                     width: 6.0,
                 },
                 via: Some(Point { x: 40.0, y: 60.0 }),
+                head: true,
                 outline: Color::WHITE,
             },
             Annotation::Highlight {

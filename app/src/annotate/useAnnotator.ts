@@ -162,6 +162,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     switch (toolR.current) {
       case 'arrow': return { kind: 'arrow', id, start: a, end: b, stroke: { color: s.color, width: ARROW_WIDTH * w }, outline };
       case 'shape': {
+        if (s.shape === 'line') return { kind: 'arrow', id, start: a, end: b, stroke: { color: s.color, width: w }, outline, head: false };
         const bounds = normRect(a, b), stroke = { color: s.color, width: w }, fill = s.shapeFill ? { ...s.color, a: 255 } : null;
         if (s.shape === 'ellipse') return { kind: 'ellipse', id, bounds, stroke, fill, outline };
         if (s.shape === 'highlightBox') return { kind: 'highlight', id, bounds, color: { ...s.color, a: 115 } };

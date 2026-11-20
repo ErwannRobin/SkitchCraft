@@ -3,6 +3,7 @@ import type { Annotation } from '../lib/types';
 import { isLinkNote } from '../viewer/pdfLinks';
 import type { HistoryState } from './useAnnotator';
 
+const isLine = (a: Annotation) => a.kind === 'arrow' && a.head === false;
 export const KIND_NAME: Record<Annotation['kind'], string> = {
   arrow: 'Arrow', rect: 'Rectangle', ellipse: 'Ellipse', text: 'Text', marker: 'Step', stamp: 'Stamp', emoji: 'Emoji',
   highlight: 'Highlight', pen: 'Drawing', redaction: 'Obscured area',
@@ -32,7 +33,7 @@ export function describeStep(a: HistoryState, b: HistoryState): StepName {
     if (nowGone) return { text: 'Link removed' };
     return changed.length || added.some((x) => link(x)?.replaces !== undefined) ? { text: 'Link changed' } : { text: 'Link added' };
   }
-  const one = (list: Annotation[]) => (list.length === 1 ? { what: KIND_NAME[list[0].kind] } : null);
+  const one = (list: Annotation[]) => (list.length === 1 ? { what: isLine(list[0]) ? 'Line' : KIND_NAME[list[0].kind] } : null);
   if (added.length && removed.length === 1 && added.length === 1 && added[0].kind === 'text' && removed[0].kind === 'rect') return { text: 'Text replaced' };
   if (added.length && !removed.length) {
     if (added.length === 1 && added[0].kind === 'text' && added[0].line) return { text: 'Text replaced' };

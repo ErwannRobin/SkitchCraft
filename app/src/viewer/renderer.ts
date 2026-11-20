@@ -1,6 +1,7 @@
-import type { Adjustments, ImageSummary } from '../lib/types';
+import type { Adjustments, Color, ImageSummary } from '../lib/types';
 import { TileCache } from './tileCache';
 import { TileLoader, type WantedTile } from './tileLoader';
+import { imagePixelAt } from './samplePoint';
 import { chooseLevel, tileImageRect, tileKey, visibleTiles, type Size, type View } from './viewport';
 
 export const GPU_BUDGET_BYTES = 384 * 1024 * 1024;
@@ -263,6 +264,21 @@ export class TileRenderer {
       }
     }
     return { samples, nonBackground };
+  }
+
+  /**
+   * The colour the picture shows at viewport point (x, y) (CSS px), read right after a draw in the same task, or null
+   * when that point is outside the picture (or nothing can be read). Opaque: a see-through pixel shows over the backdrop.
+   */
+  samplePixel(view: View, vp: Size, dpr: number, x: number, y: number): Color | null {
+    const doc = this.doc;
+    if (!doc || this.lost || this.disposed || !imagePixelAt(view, vp, doc, { x, y })) return null;
+    this.draw(view, vp, dpr);
+    const gl = this.gl;
+    const ch = this.canvas.height, cw = this.canvas.width;
+    const px = new Uint8Array(4);
+    gl.readPixels(Math.min(cw - 1, Math.max(0, Math.floor(x * dpr))), ch - 1 - Math.min(ch - 1, Math.max(0, Math.floor(y * dpr))), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return { r: px[0], g: px[1], b: px[2], a: 255 };
   }
 
   dispose() {

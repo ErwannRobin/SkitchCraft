@@ -3,7 +3,7 @@ import type { AnimationPlayer } from './animationPlayer';
 import { emojiImage } from '../lib/nativeEmoji';
 import type { Annotation, Color, ImageSummary, Point, Rect } from '../lib/types';
 import {
-  annotationBounds, arrowOutline, clampCornerRadius, FONT_STACK, haloArrow, haloEmoji, haloStamp, haloStroked, haloText, markerLayout, padRect,
+  annotationBounds, arrowCurve, arrowOutline, clampCornerRadius, FONT_STACK, haloArrow, haloEmoji, haloStamp, haloStroked, haloText, markerLayout, padRect,
   PILL_FILL, pivotOf, rgba, rotationOf, shadowEmoji, shadowStamp, shadowStroked, shadowText, stampLabelLayout, stampSymbol, textLayout,
 } from './geometry';
 import { isLinkNote } from '../viewer/pdfLinks';
@@ -72,6 +72,15 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
   const bounds = annotationBounds(a, measureText);
   switch (a.kind) {
     case 'arrow': {
+      if (a.head === false) {
+        const w = a.stroke.width, o = haloStroked(w), p = pts(arrowCurve(a.start, a.end, a.via));
+        return (
+          <Finish id={a.id} a={a} bounds={bounds} shadow={shadowStroked(w)} pad={o} filters={filters} alpha={alpha(a.stroke.color)}>
+            {halo && <polyline points={p} fill="none" stroke={halo} strokeWidth={w + 2 * o} strokeLinejoin="round" strokeLinecap="round" />}
+            <polyline points={p} fill="none" stroke={opaque(a.stroke.color)} strokeWidth={w} strokeLinejoin="round" strokeLinecap="round" />
+          </Finish>
+        );
+      }
       const poly = arrowOutline(a.start, a.end, a.via, a.stroke.width);
       if (!poly) return null;
       const w = a.stroke.width, o = haloArrow(w), p = pts(poly);

@@ -160,7 +160,7 @@ function WindowEdges() {
   );
 }
 
-/** The image open when the app quits, reopened at the next start (localStorage: available before the first paint). */
+/** The image open when the app quits, offered at the next start among the recent files (localStorage: available before the first paint). */
 interface LastImage { path: string; annotations: Annotation[]; crop: Rect | null; /** `path` is a PDF: the page shown (0-based); the annotations and crop are that page's. */ page?: number }
 /** Where a PDF opens: a page, with the annotations it had (a restart). */
 interface PdfStart { page: number; annotations: Annotation[]; crop: Rect | null }
@@ -311,6 +311,8 @@ export default function App({ backend }: { backend: Backend }) {
   const [doc, setDoc] = useState<ImageSummary | null>(null);
   // the media viewer: an animated image or a video, with its rotate / flip and their undo history
   const [media, setMedia] = useState<MediaInfo | null>(null);
+  /** The image left open at the last quit, offered on the start screen (never reopened on its own). */
+  const [lastOpen, setLastOpen] = useState<LastImage | null>(null);
   const mediaRef = useRef(media); mediaRef.current = media;
   const [mediaTx, setMediaTx] = useState<MediaTransform>(IDENTITY);
   const mediaTxRef = useRef(mediaTx); mediaTxRef.current = mediaTx;
@@ -1184,7 +1186,11 @@ export default function App({ backend }: { backend: Backend }) {
     const pick = id == null ? all : all.filter((s) => s.id === id);
     if (pick.length && !restoring) void restoreSessions(pick);
   }, [recoveryList.sessions, restoring, restoreSessions]);
-  const discardUnsaved = useCallback(() => { if (recoveryList.sessions && !restoring) void discardSessions(recoveryList.sessions); }, [recoveryList.sessions, restoring, discardSessions]);
+  /** Forgets one session's unsaved work (`id`), or all of it. */
+  const discardUnsaved = useCallback((id?: string) => {
+    const pick = (recoveryList.sessions ?? []).filter((s) => id == null || s.id === id);
+    if (pick.length && !restoring) void discardSessions(pick);
+  }, [recoveryList.sessions, restoring, discardSessions]);
   // restoring replaces the listing: keep the current unsaved changes reachable by asking to save or close them first
   const unsavedBlocked = restoring ? 'Restoring…' : dirtyList.length ? 'Save or close the current changes first' : null;
 
@@ -1541,19 +1547,12 @@ export default function App({ backend }: { backend: Backend }) {
         else if (selftestArmed.current) reportOpenFailure('no initial path');
         else if (mockOpen) openPaths([mockOpen]);
         else if (!params.get('demo')) {
-          // the image left open when the app quit comes back, with its annotations (not their undo history)
+          // the app starts blank: the image left open when it quit is offered first among the recent files (see `reopenLast`)
           const last = loadLastImage();
-          // (a PDF comes back as the PDF, on its page; a remembered picture of a page, from an older version, is dropped:
-          // alone it would open as a plain picture, with no text to select or edit)
+          // (a remembered picture of a PDF page, from an older version, is dropped: alone it would open as a plain picture)
           if (last && isPdfPagePicture(last.path)) forgetLastImage();
-          else if (last && (!backend.isMock || params.get('restore') === '1')) { // (`?restore=1`: the mock restores too, for tests)
-            backend.fileStat(last.path).then((st) => {
-              if (!st.exists) { forgetLastImage(); return; }
-              if (/\.skitchcraft$/i.test(last.path)) { void openDocRef.current(last.path); return; }
-              if (last.page != null && /\.pdf$/i.test(last.path)) { void openPdfRef.current(last.path, { page: last.page, annotations: last.annotations, crop: last.crop }); return; }
-              if (last.annotations.length || last.crop) store.current.set(last.path, { ...EMPTY_HISTORY, list: last.annotations, crop: last.crop });
-              openPaths([last.path]);
-            }).catch(() => {});
+          else if (last && (!backend.isMock || params.get('restore') === '1')) { // (`?restore=1`: the mock offers it too, for tests)
+            backend.fileStat(last.path).then((st) => { if (st.exists) setLastOpen(last); else forgetLastImage(); }).catch(() => {});
           }
           recoveryList.check(); // only a window that received no paths offers to recover
         }
@@ -1561,7 +1560,20 @@ export default function App({ backend }: { backend: Backend }) {
       .catch(fail);
   }, [backend, openPaths, fail, reportOpenFailure, recoveryList]);
 
-  // remember the open image (a file, not edited) so it comes back after a restart
+  /** Reopens the image left open at the last quit, as it was: a PDF on its page, with the annotations (not their undo history). */
+  const reopenLast = useCallback(() => {
+    const last = lastOpen;
+    if (!last) return;
+    setLastOpen(null);
+    if (/\.skitchcraft$/i.test(last.path)) { void openDocRef.current(last.path); return; }
+    if (last.page != null && /\.pdf$/i.test(last.path)) { void openPdfRef.current(last.path, { page: last.page, annotations: last.annotations, crop: last.crop }); return; }
+    if (last.annotations.length || last.crop) store.current.set(last.path, { ...EMPTY_HISTORY, list: last.annotations, crop: last.crop });
+    openPaths([last.path]);
+  }, [lastOpen, openPaths]);
+  // the offer is about the previous run: it goes once anything is opened
+  useEffect(() => { if (doc || media) setLastOpen(null); }, [doc, media]);
+
+  // remember the open image (a file, not edited) so it can be reopened after a restart
   useEffect(() => { if (media) rememberLastImage({ path: media.path, annotations: [], crop: null }); }, [media]);
   useEffect(() => {
     if (!doc || origins.current.has(doc.path) || doc.derived) return;
@@ -2097,7 +2109,7 @@ export default function App({ backend }: { backend: Backend }) {
     hasDoc, hasMedia: !!media, hasSelection, hasAnnotations: ann.annotations.some((a) => !isLinkNote(a)), hasFolder: !!listing, canUndo: ann.canUndo, canRedo: ann.canRedo, wheelMode, recentFiles: recentPaths,
     inPdf: !!pdfPage, showFind, findCount: find.matches.length, findStep: find.step, stepPage: stepPdfPage, goToPage: askPdfPage,
     editPdfText: () => { editSelectedPdfLine(true); }, addPdfLink: () => { startAddLink(selectedPdfBoxes()); }, pdfTextEditable: !!pdfPage && !ann.image && !warp && !!pdfSelectionStart(),
-    unsaved: recoveryList.sessions ?? [], unsavedBlocked, restoreUnsaved, discardUnsaved,
+    unsaved: recoveryList.sessions ?? [], unsavedBlocked, restoreUnsaved, discardUnsaved, lastOpenPath: lastOpen?.path ?? null, reopenLast,
     setTool: ann.setTool, openImage: pickFile, openFolder: pickFolder, copy: copyNow, closeImage: () => { if (docRef.current || mediaRef.current) void closeDoc(); }, openPath,
     undo, redo, clearAnnotations: ann.clear,
     selectAll: ann.selectAll, duplicate: ann.duplicateSelected, deleteSelected: ann.deleteSelected, arrange: ann.arrange, rotateSelected: ann.rotateSelected, resetRotation: ann.resetRotation,
@@ -2168,6 +2180,7 @@ export default function App({ backend }: { backend: Backend }) {
           {media && <MediaView media={media} tx={mediaTx} angle={mediaAngle} onSize={onMediaSize} />}
           {!doc && !media && <EmptyState mac={mac} recent={recentPaths} unsaved={recoveryList.sessions ?? []} unsavedBusy={restoring}
             onRestoreUnsaved={restoreUnsaved} onDiscardUnsaved={discardUnsaved} onOpenImage={pickFile} onOpenPath={openPath}
+            lastOpen={lastOpen && { path: lastOpen.path, page: lastOpen.page, annotations: lastOpen.annotations.length }} onReopenLast={reopenLast}
             captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} onCapture={platform.capture} onPaste={platform.paste} />}
           {gridMode && listing && (
             <div className="stage-overlay">

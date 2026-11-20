@@ -51,7 +51,7 @@ export function fillAnnotation(a: Annotation, filled: boolean): Annotation {
 /** Resize one annotation to the size step whose base width is `w` (same mapping as new annotations). */
 export function resizeAnnotation(a: Annotation, w: number): Annotation {
   switch (a.kind) {
-    case 'arrow': return { ...a, stroke: { ...a.stroke, width: ARROW_WIDTH * w } };
+    case 'arrow': return { ...a, stroke: { ...a.stroke, width: (a.head === false ? 1 : ARROW_WIDTH) * w } };
     case 'rect': return a.stroke ? { ...a, stroke: { ...a.stroke, width: w }, cornerRadius: a.cornerRadius > 0 ? roundedCornerRadius(a.bounds.width, a.bounds.height, w) : 0 } : a;
     case 'ellipse': return a.stroke ? { ...a, stroke: { ...a.stroke, width: w } } : a;
     case 'pen': return { ...a, stroke: { ...a.stroke, width: a.highlighter ? 6 * w : w } };
@@ -75,7 +75,7 @@ export function styleOfAnnotation(a: Annotation, base: number): Partial<ToolStyl
   const out: Partial<ToolStyle> = {};
   let w: number | null = null;
   switch (a.kind) {
-    case 'arrow': out.color = a.stroke.color; w = a.stroke.width / ARROW_WIDTH; break;
+    case 'arrow': out.color = a.stroke.color; w = a.stroke.width / (a.head === false ? 1 : ARROW_WIDTH); break;
     case 'rect': case 'ellipse': {
       const c = a.stroke?.color ?? a.fill; if (c) out.color = { ...c, a: 255 };
       out.shapeFill = a.fill != null; w = a.stroke?.width ?? null; break;
@@ -101,6 +101,7 @@ export function styleOfAnnotation(a: Annotation, base: number): Partial<ToolStyl
 export function toolStyleFromAnnotation(a: Annotation, base: number): Partial<ToolStyle> {
   const out = styleOfAnnotation(a, base);
   switch (a.kind) {
+    case 'arrow': if (a.head === false) out.shape = 'line'; break;
     case 'rect': out.shape = a.cornerRadius > 0 ? 'roundRect' : 'rect'; break;
     case 'ellipse': out.shape = 'ellipse'; break;
     case 'highlight': out.shape = 'highlightBox'; break;

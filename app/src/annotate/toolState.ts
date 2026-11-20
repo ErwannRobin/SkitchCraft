@@ -5,7 +5,7 @@ import type { Annotation, Color, ImageSummary, Point, Rect, StampSymbol } from '
 
 /** `marker` is armed from the right panel ("Step marker"); it has no palette button. */
 export type ToolId = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'redact' | 'crop' | 'marker';
-export type ShapeVariant = 'roundRect' | 'rect' | 'ellipse' | 'highlightBox';
+export type ShapeVariant = 'roundRect' | 'rect' | 'ellipse' | 'highlightBox' | 'line';
 export type PenVariant = 'pen' | 'highlighter';
 /** Obscure tool: pixelate or remove (blend of the surrounding colours), each as a rectangle or an ellipse. */
 export type RedactVariant = 'pixelate' | 'round' | 'erase' | 'eraseRound';

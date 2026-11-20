@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties, type MouseEvent, type ReactElement } from 'react';
+import { useRef, useState, type CSSProperties, type MouseEvent, type ReactElement } from 'react';
 import { t } from '../i18n';
 import {
   OUTLINE_CHOICES, PALETTE, PALETTE_TOOLS, TOOL_KEYS, TOOLS_WITH_VARIANTS,
@@ -9,9 +9,12 @@ import { TOOL_LABEL } from './commands';
 import { GlyphIcon, PenIcon, RedactIcon, ShapeIcon, ToolIcon } from './icons';
 import { FILL_GLYPH } from './toolGlyphs';
 import { PopList, usePopover } from './Popover';
+import { ColorPicker, PipetteIcon } from './ColorPicker';
+import { formatHex } from './color';
+import { startEyedropper } from './eyedropper';
 
 const SHAPES: { id: ShapeVariant; label: string }[] = [
-  { id: 'roundRect', label: 'Rounded rectangle' }, { id: 'rect', label: 'Rectangle' }, { id: 'ellipse', label: 'Ellipse' }, { id: 'highlightBox', label: 'Highlight box' },
+  { id: 'roundRect', label: 'Rounded rectangle' }, { id: 'rect', label: 'Rectangle' }, { id: 'line', label: 'Line' }, { id: 'ellipse', label: 'Ellipse' }, { id: 'highlightBox', label: 'Highlight box' },
 ];
 const PENS: { id: PenVariant; label: string }[] = [{ id: 'pen', label: 'Pen' }, { id: 'highlighter', label: 'Highlighter' }];
 const REDACTS: { id: RedactVariant; label: string }[] = [
@@ -51,7 +54,7 @@ function ToolButton({ tool, annot }: { tool: ToolId; annot: AnnotatorApi }) {
   };
   const endHold = () => window.clearTimeout(hold.current.timer);
   const choose = (patch: StylePatch) => { annot.setStyle(patch); annot.setTool(tool); close(); };
-  const fillable = st.shape !== 'highlightBox';
+  const fillable = st.shape !== 'highlightBox' && st.shape !== 'line';
   const chooseFill = (shapeFill: boolean) => {
     if (!fillable) return;
     annot.setStyle({ shapeFill });
@@ -82,7 +85,7 @@ function ToolButton({ tool, annot }: { tool: ToolId; annot: AnnotatorApi }) {
           ))}
           {tool === 'shape' && [{ id: 'outline' as const, label: 'Outline', on: false }, { id: 'filled' as const, label: 'Filled', on: true }].map((f) => (
             <button key={f.id} type="button" data-item role="menuitemradio" aria-checked={fillable && st.shapeFill === f.on} aria-disabled={!fillable} aria-label={t(f.label)}
-              title={fillable ? f.label : `${f.label} (not for highlight box)`} className={`pop-item icon-item${f.id === 'outline' ? ' gap-before' : ''}`} style={fillable ? undefined : DISABLED_STYLE} onClick={() => chooseFill(f.on)}>
+              title={fillable ? f.label : `${f.label} (not for highlight box or line)`} className={`pop-item icon-item${f.id === 'outline' ? ' gap-before' : ''}`} style={fillable ? undefined : DISABLED_STYLE} onClick={() => chooseFill(f.on)}>
               <GlyphIcon g={FILL_GLYPH[f.id]} />
             </button>
           ))}
@@ -99,23 +102,40 @@ function Swatch({ color }: { color: Color }) {
 function ColorWell({ label, choices, value, onPick, ring }: {
   label: string; choices: { name: string; color: Color }[]; value: Color; onPick(c: Color): void; ring?: boolean;
 }) {
-  const pop = usePopover();
+  // the flyout shows the preset swatches, or (after "Custom colour…") the colour picker, where Tab moves between its controls
+  const [custom, setCustom] = useState(false);
+  const pop = usePopover(custom);
   const current = choices.find((c) => sameColor(c.color, value));
-  const title = `${t(label)}${current ? `: ${t(current.name)}` : ''}`;
+  const isCustom = !current && value.a > 0;
+  const title = `${t(label)}${current ? `: ${t(current.name)}` : isCustom ? `: ${formatHex(value).toUpperCase()}` : ''}`;
+  const pipette = () => { pop.close(); startEyedropper(onPick); };
   return (
     <div className="tool-wrap" ref={pop.root}>
-      <button type="button" data-trigger className={`tool has-variants${ring ? ' ring-well' : ''}`} aria-label={title} title={title} aria-haspopup="menu" aria-expanded={pop.open} onClick={() => pop.setOpen(!pop.open)}>
+      <button type="button" data-trigger className={`tool has-variants${ring ? ' ring-well' : ''}`} aria-label={title} title={title} aria-haspopup="menu" aria-expanded={pop.open}
+        onClick={() => { setCustom(false); pop.setOpen(!pop.open); }}>
         <Swatch color={value} />
       </button>
-      {pop.open && (
-        <PopList label={label} cols={Math.min(choices.length, 6)} className="side flyout swatches">
+      {pop.open && !custom && (
+        <PopList label={label} cols={Math.min(choices.length + 2, 6)} className="side flyout swatches">
           {choices.map((p) => (
             <button key={p.name} type="button" data-item role="menuitemradio" aria-checked={sameColor(p.color, value)} aria-label={t(p.name)} title={t(p.name)} className="pop-item swatch-item"
               onClick={() => { onPick(p.color); pop.close(); }}>
               <Swatch color={p.color} />
             </button>
           ))}
+          <button type="button" data-item role="menuitemradio" aria-checked={isCustom} aria-label={t('Custom colour…')} title={isCustom ? `${t('Custom colour…')} (${formatHex(value).toUpperCase()})` : t('Custom colour…')} className="pop-item swatch-item"
+            onClick={() => setCustom(true)}>
+            {isCustom ? <Swatch color={value} /> : <span className="swatch swatch-custom" />}
+          </button>
+          <button type="button" data-item role="menuitem" aria-label={t('Pick a colour from the image')} title={t('Pick a colour from the image')} className="pop-item swatch-item pipette-item" onClick={pipette}>
+            <PipetteIcon />
+          </button>
         </PopList>
+      )}
+      {pop.open && custom && (
+        <div className="pop side flyout cp-flyout" role="dialog" aria-label={t('Custom colour')}>
+          <ColorPicker value={value} onPick={onPick} onDone={() => pop.close()} onPipette={pipette} />
+        </div>
       )}
     </div>
   );
