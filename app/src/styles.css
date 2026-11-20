@@ -193,7 +193,7 @@ kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-le
 
 /* empty state */
 .empty-state { position: absolute; inset: 0; display: grid; place-items: center; color: var(--chrome-text); text-align: center; pointer-events: none; }
-.empty-card { pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 40px; max-width: 560px; border: 2px dashed var(--empty-border); border-radius: var(--radius-l); background: var(--empty-bg); }
+.empty-card { pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 40px; max-width: 720px; border: 2px dashed var(--empty-border); border-radius: var(--radius-l); background: var(--empty-bg); }
 .empty-mark { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; margin-bottom: 6px; box-shadow: 0 2px 6px rgba(160,20,70,.35), inset 0 1px 0 rgba(255,255,255,.35); }
 .empty-mark svg { width: 30px; height: 30px; stroke-width: 2.2; }
 .empty-logo { width: 76px; height: 76px; margin-bottom: 2px; filter: drop-shadow(0 4px 8px rgba(150,10,60,.28)); -webkit-user-drag: none; }
@@ -214,6 +214,24 @@ kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-le
 .empty-actions button kbd { margin: 0 -4px 0 2px; padding: 0 5px; font: 500 11px/17px -apple-system, system-ui, sans-serif; text-shadow: none; }
 .empty-actions .primary kbd { color: #fff; background: rgba(0,0,0,.18); border-color: rgba(255,255,255,.3); }
 .empty-row-label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--chrome-muted); margin-right: 2px; }
+/* start screen buttons: two rows on one grid, so the action and capture buttons line up column by column */
+/* equal fixed gutters keep the button columns centred whatever the label and switch widths */
+.empty-grid { --gutter: 104px; display: grid; column-gap: 8px; row-gap: 10px; align-items: center; margin: 10px 0 0; }
+.empty-grid .empty-row-label { justify-self: end; }
+.empty-cell { display: flex; }
+.empty-cell > button { flex: 1; justify-content: center; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; background: var(--bezel); border: 1px solid var(--bezel-border); box-shadow: var(--bezel-shadow); color: var(--chrome-text); white-space: nowrap; }
+.empty-cell > button:hover:not(:disabled) { background: var(--bezel); filter: brightness(1.06); }
+.empty-cell > button:disabled { opacity: .5; }
+.empty-cell > .primary { background: linear-gradient(#ee4a80, #d92763); border-color: #b81d52; color: #fff; font-weight: 600; text-shadow: 0 -1px 0 rgba(0,0,0,.2); }
+.empty-cell > .primary:hover:not(:disabled) { background: linear-gradient(#f25a8b, #df3169); }
+.empty-cell > button svg { width: 16px; height: 16px; flex: none; color: var(--accent); }
+.empty-cell > .primary svg { color: inherit; }
+.empty-cell > button kbd { margin: 0 -4px 0 2px; padding: 0 5px; font: 500 11px/17px -apple-system, system-ui, sans-serif; text-shadow: none; }
+.empty-cell > .primary kbd { color: #fff; background: rgba(0,0,0,.18); border-color: rgba(255,255,255,.3); }
+.empty-kind { justify-self: start; display: inline-flex; border: 1px solid var(--bezel-border); border-radius: 7px; overflow: hidden; box-shadow: var(--bezel-shadow); }
+.empty-kind button { height: 24px; padding: 0 9px; font-size: 11px; border: 0; border-radius: 0; background: var(--bezel); color: var(--chrome-muted); }
+.empty-kind button + button { border-left: 1px solid var(--bezel-border); }
+.empty-kind button[aria-checked="true"] { background: var(--accent); color: #fff; font-weight: 600; }
 .empty-keys-toggle { pointer-events: auto; position: absolute; right: 16px; bottom: 14px; display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--chrome-muted); cursor: pointer; }
 .empty-keys-toggle input { margin: 0; accent-color: var(--accent); }
 .empty-recent { align-self: stretch; text-align: left; margin-top: 8px; }

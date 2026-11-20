@@ -115,6 +115,22 @@ export function moveArrowEnd(a: Extract<Annotation, { kind: 'arrow' }>, which: '
 }
 
 const snap15 = (d: number) => Math.round(d / 15) * 15;
+
+/** Angles (degrees) a straight line snaps to with ⇧: every multiple of 30° and of 45° (0, 30, 45, 60, 90, 120, 135, 150, 180…). */
+const LINE_SNAP_DEG = [0, 30, 45, 60, 90, 120, 135, 150, 180, 210, 225, 240, 270, 300, 315, 330];
+/** `p` moved onto the nearest snap angle seen from `from` (⇧ while drawing or dragging an end of a line or arrow); the length follows the pointer. */
+export function snapLineAngle(from: Point, p: Point): Point {
+  const dx = p.x - from.x, dy = p.y - from.y;
+  if (Math.hypot(dx, dy) < 1e-9) return p;
+  const deg = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+  let best = 0, gap = Infinity;
+  for (const a of [...LINE_SNAP_DEG, 360]) { const g = Math.abs(deg - a); if (g < gap) { gap = g; best = a; } }
+  const r = (best * Math.PI) / 180, ux = Math.cos(r), uy = Math.sin(r);
+  const len = dx * ux + dy * uy; // projection: the end stays under the pointer's distance along the snapped direction
+  // exact zeros on the axes, so a snapped horizontal or vertical line is truly flat
+  const sx = Math.abs(ux) < 1e-12 ? 0 : ux, sy = Math.abs(uy) < 1e-12 ? 0 : uy;
+  return { x: from.x + sx * len, y: from.y + sy * len };
+}
 const angleOf = (c: Point, p: Point) => (Math.atan2(p.y - c.y, p.x - c.x) * 180) / Math.PI;
 const OPPOSITE: Record<HandleId, HandleId> = { nw: 'se', n: 's', ne: 'sw', e: 'w', se: 'nw', s: 'n', sw: 'ne', w: 'e' };
 
@@ -162,7 +178,7 @@ export function applyHandleDrag(kind: HandleKind, d: HandleDrag, p: Point): Anno
       }
       return sel((a) => rotateAnnotation(a, delta, d.centre));
     }
-    case 'end': return sel((a) => (a.kind === 'arrow' ? moveArrowEnd(a, kind.which, p) : a));
+    case 'end': return sel((a) => (a.kind === 'arrow' ? moveArrowEnd(a, kind.which, d.shift ? snapLineAngle(kind.which === 'start' ? a.end : a.start, p) : p) : a));
     case 'bend': return sel((a) => (a.kind === 'arrow' ? { ...a, via: p } : a));
   }
 }

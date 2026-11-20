@@ -32,15 +32,28 @@ const CAPTURE_BUTTONS = [
 /** Whether the start screen buttons show their keyboard shortcut (per-viewer preference). */
 export const SHOW_KEYS_KEY = 'skitch.emptyShowShortcuts';
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+/** What the start screen capture buttons take: a picture, or (not yet available) a video. Per-viewer preference. */
+export const CAPTURE_KIND_KEY = 'skitch.emptyCaptureKind';
+type CaptureKind = 'image' | 'video';
+const isKind = (v: unknown): v is CaptureKind => v === 'image' || v === 'video';
 
 export function EmptyState({ mac, recent, onOpenImage, onOpenPath, captureModes = [], onCapture, onPaste, onNew, captureShortcuts, unsaved = [], unsavedBusy = false, onRestoreUnsaved, onDiscardUnsaved, lastOpen, onReopenLast }: Props) {
   const [showKeys, setShowKeys] = useState(() => loadJson(SHOW_KEYS_KEY, true, isBool));
   const toggleKeys = (v: boolean) => { setShowKeys(v); saveJson(SHOW_KEYS_KEY, v); };
+  const [kind, setKindState] = useState<CaptureKind>(() => loadJson(CAPTURE_KIND_KEY, 'image', isKind));
+  const setKind = (v: CaptureKind) => { setKindState(v); saveJson(CAPTURE_KIND_KEY, v); };
+  const video = kind === 'video';
   /** Shortcut badge on a button; also in its tooltip so it stays discoverable when badges are hidden. */
   const key = (s: string) => (showKeys && s ? <kbd>{s}</kbd> : null);
   const tip = (label: string, s: string) => (s ? `${label} (${s})` : label);
   const openKeys = displayShortcut('⌘O', mac), pasteKeys = displayShortcut('⌘V', mac);
   const captures = onCapture ? CAPTURE_BUTTONS.filter((b) => captureModes.includes(b.mode)) : [];
+  const actions = [
+    { key: 'open', node: <button type="button" className="primary" title={tip(t('Open'), openKeys)} onClick={onOpenImage}><OpenIcon />{t('Open')}{key(openKeys)}</button> },
+    ...(onNew ? [{ key: 'new', node: <button type="button" title={t('New')} onClick={onNew}><NewDocIcon />{t('New')}</button> }] : []),
+    ...(onPaste ? [{ key: 'paste', node: <button type="button" title={tip(t('Paste'), pasteKeys)} onClick={onPaste}><PasteIcon />{t('Paste')}{key(pasteKeys)}</button> }] : []),
+  ];
+  const cols = Math.max(actions.length, captures.length);
   // Picking up where the last run stopped is a choice in the recent files, never automatic or a prompt:
   // unsaved work first, then the image that was open (unless that unsaved work already brings it back), then the rest.
   const resume = onRestoreUnsaved ? unsaved : [];
@@ -59,20 +72,31 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, captureModes 
         {/* Brand tagline: stays in English in every language, like the product name. */}
         <p className="empty-slogan">Capture. Annotate. Share.</p>
         <h1>{t('Drop an image to start')}</h1>
-        <div className="empty-actions">
-          <button type="button" className="primary" title={tip(t('Open'), openKeys)} onClick={onOpenImage}><OpenIcon />{t('Open')}{key(openKeys)}</button>
-          {onNew && <button type="button" title={t('New')} onClick={onNew}><NewDocIcon />{t('New')}</button>}
-          {onPaste && <button type="button" title={tip(t('Paste'), pasteKeys)} onClick={onPaste}><PasteIcon />{t('Paste')}{key(pasteKeys)}</button>}
-        </div>
-        {captures.length > 0 && (
-          <div className="empty-actions empty-capture" role="group" aria-label={t('Capture')}>
-            <span className="empty-row-label">{t('Capture')}</span>
-            {captures.map((b) => {
+        {/* One grid for both rows: the action and capture buttons share columns (aligned, centred on the card);
+            the capture label sits in the left gutter and the Image/Video switch in the right one. */}
+        <div className="empty-grid" style={{ gridTemplateColumns: `var(--gutter) repeat(${cols}, auto) var(--gutter)` }}>
+          {actions.map((b, i) => <div key={b.key} className="empty-cell" style={{ gridRow: 1, gridColumn: i + 2 }}>{b.node}</div>)}
+          {captures.length > 0 && <>
+            <span className="empty-row-label" style={{ gridRow: 2, gridColumn: 1 }} id="empty-capture-label">{t('Capture')}</span>
+            {captures.map((b, i) => {
               const keys = formatAccelerator(captureShortcuts?.[b.mode], mac);
-              return <button key={b.mode} type="button" title={tip(t(b.label), keys)} onClick={() => onCapture!(b.mode)}><b.icon />{t(b.label)}{key(keys)}</button>;
+              return (
+                <div key={b.mode} className="empty-cell" style={{ gridRow: 2, gridColumn: i + 2 }}>
+                  <button type="button" disabled={video} aria-describedby="empty-capture-label"
+                    title={video ? t('Video capture is coming soon') : tip(t(b.label), keys)} onClick={() => onCapture!(b.mode)}>
+                    <b.icon />{t(b.label)}{!video && key(keys)}
+                  </button>
+                </div>
+              );
             })}
-          </div>
-        )}
+            <div className="empty-kind" role="radiogroup" aria-label={t('Capture')} style={{ gridRow: 2, gridColumn: cols + 2 }}>
+              {(['image', 'video'] as const).map((k) => (
+                <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
+                  title={k === 'video' ? t('Video capture is coming soon') : t('Image')}>{t(k === 'image' ? 'Image' : 'Video')}</button>
+              ))}
+            </div>
+          </>}
+        </div>
         {(resume.length > 0 || last || plain.length > 0) && (
           <section aria-label={t('Recent files')} className="empty-recent">
             <h2>{t('Recent')}</h2>

@@ -95,6 +95,11 @@ export interface CommandHost {
 export const COVERED_REASON = 'Close the grid or comparison first';
 
 export const baseName = (p: string): string => p.slice(Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')) + 1);
+/** `name` in the folder of `near` (a file path), so a save dialog opens where that file lives; just `name` when there is no such file. */
+export const beside = (near: string | null | undefined, name: string): string => {
+  const cut = near ? Math.max(near.lastIndexOf('/'), near.lastIndexOf('\\')) : -1;
+  return cut >= 0 ? `${near!.slice(0, cut + 1)}${name}` : name;
+};
 
 export function buildCommands(h: CommandHost): Command[] {
   const lock = h.covered ?? null;

@@ -6,6 +6,7 @@ import type { ExportSnapshot } from '../lib/shortcuts';
 import type { ImageSummary } from '../lib/types';
 import type { NotifyType } from '../ui/notifications';
 import { t } from '../i18n';
+import { beside } from '../ui/commands';
 import type { Dialogs } from './Dialogs';
 import type { ExportExtra } from './ExportSheet';
 import {
@@ -111,7 +112,7 @@ export function useSave(d: Deps) {
         });
         if (r !== 'export') return false;
       }
-      const out = await backend.pickSavePath(suggestName(item.fileName, chosen.format), chosen.format);
+      const out = await backend.pickSavePath(beside(item.sourcePath, suggestName(item.fileName, chosen.format)), chosen.format);
       if (!out) return false;
       const { path, options } = reconcilePath(out, chosen);
       if (item.sourcePath && samePath(path, item.sourcePath, caseInsensitive || mac)) {

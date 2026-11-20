@@ -19,7 +19,7 @@ import { t } from '../i18n';
 import { toolCursor, toolGlyph } from '../ui/toolGlyphs';
 import { restyleAnnotation, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 import {
-  applyHandleDrag, hitSelectionHandle, marqueeIds, selectionCentre, selectionFrame, selectionHandles, type HandleDrag, type HandleKind,
+  applyHandleDrag, hitSelectionHandle, marqueeIds, selectionCentre, selectionFrame, selectionHandles, snapLineAngle, type HandleDrag, type HandleKind,
 } from './selection';
 import { DEFAULT_STYLE, SIZE_FACTORS, STAMPS, emojiBoxSize, type AnnotatorApi, type ImageEditExtra, type ArrangeWhere, type CropRatio, type PlaceItem, type PointMap, type SizeId, type ToolId, type ToolStyle } from './toolState';
 import { isAffineOn, mapAnnotation, mapRectBounds, rotateAnnotation, scaleAnnotation, withRotation } from './transform';
@@ -177,6 +177,9 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const baseWidth = () => { const d = docR.current; return d ? defaultStrokeWidth(d.width, d.height) : 2; };
   const wOf = (s: ToolStyle) => baseWidth() * SIZE_FACTORS[s.size];
 
+  /** Straight lines and arrows: ⇧ snaps the drawn end to 0°, 30°, 45°, 60°, 90°… from the start. */
+  const drawEnd = (a: Point, b: Point, shift: boolean): Point =>
+    shift && (toolR.current === 'arrow' || (toolR.current === 'shape' && styleR.current.shape === 'line')) ? snapLineAngle(a, b) : b;
   const build = (a: Point, b: Point): Annotation | null => {
     const s = styleR.current, w = wOf(s), id = newId(), outline = s.outline;
     switch (toolR.current) {
@@ -330,7 +333,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     switch (dg.t) {
       case 'draw':
         if (toolR.current === 'pen') pen.current.push(p0);
-        setDraft(build(dg.start, p0)); break;
+        setDraft(build(dg.start, drawEnd(dg.start, p0, ctx?.shift ?? false))); break;
       case 'move': moveSelection(dg, p0); break;
       case 'handle': {
         if (!dg.moved) { dg.moved = true; setTransforming(true); }
@@ -389,13 +392,13 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const up = useCallback((p0: Point) => {
+  const up = useCallback((p0: Point, ctx?: ToolPointerCtx) => {
     const dg = drag.current; if (!dg) return;
     drag.current = null;
     switch (dg.t) {
       case 'draw': {
         if (toolR.current === 'pen') pen.current.push(p0);
-        const a = build(dg.start, p0);
+        const a = build(dg.start, drawEnd(dg.start, p0, ctx?.shift ?? false));
         setDraft(null);
         if (!a) return;
         const tiny = a.kind === 'arrow' ? Math.hypot(p0.x - dg.start.x, p0.y - dg.start.y) < 1

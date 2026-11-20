@@ -41,7 +41,7 @@ import { useRecoveryAutosave, useRecoveryList } from './session/useRecovery';
 import { useSave } from './session/useSave';
 import { runSelftest } from './selftest';
 import { ImageCanvas, type CanvasHandle } from './viewer/ImageCanvas';
-import { COVERED_REASON, baseName, buildCommands, type CommandHost, type ImageCmdItem, type WheelMode } from './ui/commands';
+import { COVERED_REASON, baseName, beside, buildCommands, type CommandHost, type ImageCmdItem, type WheelMode } from './ui/commands';
 import { CommandPalette } from './ui/CommandPalette';
 import { ContextMenu, type MenuEntry } from './ui/ContextMenu';
 import { EmptyState } from './ui/EmptyState';
@@ -420,6 +420,8 @@ export default function App({ backend }: { backend: Backend }) {
   const baselines = useRef(new Map<string, Baseline>());
   /** Documents without a file, by navigation path (docs/p0-completion.md: keys `capture:<n>` / `clipboard:<n>`). */
   const origins = useRef(new Map<string, OriginInfo>());
+  /** The document's own file on disk (never a capture's or paste's temporary file): Save As dialogs open in its folder. */
+  const ownFile = (n: { path: string; derived?: boolean }) => (origins.current.has(n.path) || n.derived ? null : n.path);
   const originSeq = useRef(0);
   /** Source file stat taken when an item was opened (recovery snapshots record it). */
   const statCache = useRef(new Map<string, { modifiedMs: number | null; size: number | null }>());
@@ -1017,7 +1019,7 @@ export default function App({ backend }: { backend: Backend }) {
     const d = annot.current.displayDoc, nav = docRef.current; if (!d || !nav || busyRef.current) return;
     const snap = exportSnap(d); if (!snap) return;
     const known = docFiles.current.get(nav.path);
-    const out = !ask && known ? known : await backend.pickDocumentSavePath(known ? baseName(known) : `${stemOf(nav.fileName)}.skitchcraft`).catch(() => null);
+    const out = !ask && known ? known : await backend.pickDocumentSavePath(known ?? beside(ownFile(nav), `${stemOf(nav.fileName)}.skitchcraft`)).catch(() => null);
     if (!out) return;
     const target = /\.skitchcraft$/i.test(out) ? out : `${out}.skitchcraft`;
     // the picture's own file when it is unchanged (or an animation); otherwise the picture shown is stored
@@ -1082,7 +1084,7 @@ export default function App({ backend }: { backend: Backend }) {
       if (r !== 'export') return false;
     }
     const stem = baseName(info.pdf).replace(/\.pdf$/i, '');
-    const out = !ask && pdf.out ? pdf.out : await backend.pickPdfSavePath(pdf.out ? baseName(pdf.out) : `${stem}-annotated.pdf`).catch(() => null);
+    const out = !ask && pdf.out ? pdf.out : await backend.pickPdfSavePath(pdf.out ?? beside(info.pdf, `${stem}-annotated.pdf`)).catch(() => null);
     if (!out) return false;
     const target = /\.pdf$/i.test(out) ? out : `${out}.pdf`;
     setBusy(true); busyRef.current = true;
@@ -1117,7 +1119,7 @@ export default function App({ backend }: { backend: Backend }) {
     const snap = exportSnap(d); if (!snap) return;
     const ext = d.path.split('.').pop()?.toLowerCase() || 'gif';
     const stem = nav.fileName.replace(/\.[^.]+$/, '');
-    const out = await backend.pickMediaSavePath(`${stem}-annotated.${ext}`, ext).catch(() => null);
+    const out = await backend.pickMediaSavePath(beside(ownFile(nav), `${stem}-annotated.${ext}`), ext).catch(() => null);
     if (!out) return;
     setBusy(true); busyRef.current = true;
     try {
@@ -1134,7 +1136,7 @@ export default function App({ backend }: { backend: Backend }) {
     if (!m.save && (tx.rotate || tx.flip)) { push('error', t('Saving a rotated copy of this format needs ffmpeg')); return; }
     const ext = m.path.split('.').pop()?.toLowerCase() || m.format;
     const stem = m.fileName.replace(/\.[^.]+$/, '');
-    const out = await backend.pickMediaSavePath(`${stem}${tx.rotate || tx.flip ? '-rotated' : ''}.${ext}`, ext).catch(() => null);
+    const out = await backend.pickMediaSavePath(beside(m.path, `${stem}${tx.rotate || tx.flip ? '-rotated' : ''}.${ext}`), ext).catch(() => null);
     if (!out) return;
     setBusy(true); busyRef.current = true;
     try { await backend.saveMedia(m.path, out, tx); push('save', t('Saved'), out); } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
