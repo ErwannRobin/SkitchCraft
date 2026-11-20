@@ -19,7 +19,7 @@ import { t } from '../i18n';
 import { toolCursor, toolGlyph } from '../ui/toolGlyphs';
 import { restyleAnnotation, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 import {
-  applyHandleDrag, hitSelectionHandle, marqueeIds, selectionCentre, selectionFrame, selectionHandles, snapLineAngle, type HandleDrag, type HandleKind,
+  applyHandleDrag, hitSelectionHandle, marqueeIds, selectionCentre, selectionFrame, selectionHandles, snapBoxRatio, snapLineAngle, type HandleDrag, type HandleKind,
 } from './selection';
 import { DEFAULT_STYLE, SIZE_FACTORS, STAMPS, emojiBoxSize, type AnnotatorApi, type ImageEditExtra, type ArrangeWhere, type CropRatio, type PlaceItem, type PointMap, type SizeId, type ToolId, type ToolStyle } from './toolState';
 import { isAffineOn, mapAnnotation, mapRectBounds, rotateAnnotation, scaleAnnotation, withRotation } from './transform';
@@ -178,8 +178,13 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const wOf = (s: ToolStyle) => baseWidth() * SIZE_FACTORS[s.size];
 
   /** Straight lines and arrows: ⇧ snaps the drawn end to 0°, 30°, 45°, 60°, 90°… from the start. */
-  const drawEnd = (a: Point, b: Point, shift: boolean): Point =>
-    shift && (toolR.current === 'arrow' || (toolR.current === 'shape' && styleR.current.shape === 'line')) ? snapLineAngle(a, b) : b;
+  /** ⇧ while drawing: rectangles and ellipses snap to 1:1, 4:3, 3:2, 16:9, 2:1 (either way). */
+  const drawEnd = (a: Point, b: Point, shift: boolean): Point => {
+    if (!shift) return b;
+    if (toolR.current === 'arrow') return snapLineAngle(a, b);
+    if (toolR.current !== 'shape') return b;
+    return styleR.current.shape === 'line' ? snapLineAngle(a, b) : snapBoxRatio(a, b);
+  };
   const build = (a: Point, b: Point): Annotation | null => {
     const s = styleR.current, w = wOf(s), id = newId(), outline = s.outline;
     switch (toolR.current) {

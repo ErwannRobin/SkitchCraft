@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { snapLineAngle } from './selection';
+import { snapBoxRatio, snapLineAngle } from './selection';
 
 const deg = (p: { x: number; y: number }) => (Math.atan2(p.y, p.x) * 180) / Math.PI;
 
@@ -21,5 +21,22 @@ describe('snapLineAngle (⇧ while drawing a line or arrow)', () => {
   });
   it('leaves a zero-length line alone', () => {
     expect(snapLineAngle(o, o)).toEqual(o);
+  });
+});
+
+describe('snapBoxRatio (⇧ while drawing a rectangle or ellipse)', () => {
+  const o = { x: 0, y: 0 };
+  const ratio = (p: { x: number; y: number }) => Math.abs(p.x) / Math.abs(p.y);
+  it('snaps a near-square to a square, growing to reach the pointer', () => {
+    expect(snapBoxRatio(o, { x: 100, y: 92 })).toEqual({ x: 100, y: 100 });
+  });
+  it('snaps to 4:3, 16:9 and their portrait forms', () => {
+    expect(ratio(snapBoxRatio(o, { x: 130, y: 100 }))).toBeCloseTo(4 / 3);
+    expect(ratio(snapBoxRatio(o, { x: 180, y: 100 }))).toBeCloseTo(16 / 9);
+    expect(ratio(snapBoxRatio(o, { x: 100, y: 175 }))).toBeCloseTo(9 / 16);
+  });
+  it('keeps the drag direction', () => {
+    const p = snapBoxRatio({ x: 50, y: 50 }, { x: -50, y: -44 });
+    expect(p).toEqual({ x: -50, y: -50 });
   });
 });
