@@ -1265,6 +1265,96 @@ mod tests {
     }
 
     #[test]
+    fn annotates_every_frame_of_a_video_overlay_and_per_frame_paths_agree() {
+        let Some(ff) = sc_engine::find_ffmpeg() else {
+            eprintln!("skipped: no ffmpeg");
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("a.mov");
+        let made = std::process::Command::new(ff)
+            .args([
+                "-nostdin",
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=160x120:rate=10",
+            ])
+            .args(["-t", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p"])
+            .arg(&src)
+            .status()
+            .is_ok_and(|s| s.success());
+        if !made {
+            eprintln!("skipped: ffmpeg could not make the clip");
+            return;
+        }
+        let ann = |v: serde_json::Value| -> Annotation { serde_json::from_value(v).unwrap() };
+        let fill = ann(serde_json::json!({
+            "kind": "rect", "id": "r", "bounds": {"x": 10, "y": 10, "width": 50, "height": 40},
+            "stroke": null, "fill": {"r": 255, "g": 0, "b": 0, "a": 255}, "cornerRadius": 0
+        }));
+        let solid = ann(serde_json::json!({
+            "kind": "redaction", "id": "s", "bounds": {"x": 100, "y": 60, "width": 30, "height": 30},
+            "method": "solid"
+        }));
+        let pixelate = ann(serde_json::json!({
+            "kind": "redaction", "id": "p", "bounds": {"x": 100, "y": 10, "width": 40, "height": 40},
+            "method": "pixelate"
+        }));
+        assert!(!samples_pixels(&fill) && !samples_pixels(&solid) && samples_pixels(&pixelate));
+        let state = AppState::new(64 << 20);
+        let crop = rc(0.0, 0.0, 151.0, 111.0);
+        let mut fractions = Vec::new();
+        let out = dir.path().join("overlay.mov");
+        export_video_impl(
+            &state,
+            &src,
+            &[fill.clone(), solid.clone()],
+            Some(&crop),
+            &out,
+            &mut |f| {
+                fractions.push(f);
+                true
+            },
+        )
+        .unwrap();
+        assert!(fractions.last().is_some_and(|f| *f >= 1.0), "{fractions:?}");
+        let poster = sc_engine::video_poster(&out).unwrap();
+        // cropped (odd 151x111 trimmed to even), red fill and black redaction burned in
+        assert_eq!(poster.dimensions(), (150, 110));
+        let red = poster.get_pixel(30, 30).0;
+        assert!(red[0] > 200 && red[1] < 60 && red[2] < 60, "{red:?}");
+        let black = poster.get_pixel(115, 75).0;
+        assert!(black[0] < 25 && black[1] < 25 && black[2] < 25, "{black:?}");
+
+        // with a pixelate the frames are rendered one by one: same result for the painted parts
+        let full = dir.path().join("full.mov");
+        export_video_impl(
+            &state,
+            &src,
+            &[fill, solid, pixelate],
+            Some(&crop),
+            &full,
+            &mut |_| true,
+        )
+        .unwrap();
+        let poster = sc_engine::video_poster(&full).unwrap();
+        assert_eq!(poster.dimensions(), (150, 110));
+        let red = poster.get_pixel(30, 30).0;
+        assert!(red[0] > 200 && red[1] < 60 && red[2] < 60, "{red:?}");
+
+        // cancel: an error, and nothing left behind
+        let cancelled = dir.path().join("cancelled.mov");
+        let err =
+            export_video_impl(&state, &src, &[], None, &cancelled, &mut |_| false).unwrap_err();
+        assert_eq!(err.code, "cancelled");
+        assert!(!cancelled.exists());
+    }
+
+    #[test]
     fn snaps_crop_outward_and_clips() {
         assert_eq!(
             snap_crop(&rc(1.2, 2.7, 3.2, 4.0), 64, 64),
@@ -2469,6 +2559,9 @@ fn export_animated_impl(
     crop: Option<&Rect>,
     out: &Path,
 ) -> Result<(), CmdError> {
+    if sc_engine::is_annotatable_video(source) {
+        return export_video_impl(state, source, annotations, crop, out, &mut |_| true);
+    }
     let fonts = state.fonts();
     let as_engine = |e: CmdError| sc_engine::EngineError::Encode(e.message);
     sc_engine::rewrite_animation(source, out, &mut |_, img| {
@@ -2496,9 +2589,141 @@ fn export_animated_impl(
     Ok(())
 }
 
-/// Saves an annotated copy of an animation (every frame), same format as `source_path`.
+/// True when an annotation reads the pixels under it (pixelate / erase): those need a full render per frame. Every
+/// other kind only paints, so it can be rendered once and blended over each frame.
+fn samples_pixels(a: &Annotation) -> bool {
+    matches!(a, Annotation::Redaction { method, .. } if !matches!(method, sc_annotate::RedactionMethod::Solid))
+}
+
+/// Draws `annotations` on every frame of the MP4 / M4V / MOV `source` (then crops), keeping the audio. Annotations
+/// that only paint are rendered once on a transparent canvas and blended over each frame; a pixelate / erase
+/// redaction needs the pixels under it, so then every frame is rendered in full. `progress` gets 0..=1 and returns
+/// `false` to cancel (the error is then `cancelled`).
+fn export_video_impl(
+    state: &AppState,
+    source: &Path,
+    annotations: &[Annotation],
+    crop: Option<&Rect>,
+    out: &Path,
+    progress: &mut dyn FnMut(f32) -> bool,
+) -> Result<(), CmdError> {
+    let fonts = state.fonts();
+    let as_engine = |e: CmdError| sc_engine::EngineError::Encode(e.message);
+    let per_frame = annotations.iter().any(samples_pixels);
+    let mut overlay: Option<sc_engine::RgbaImage> = None;
+    let mut cancelled = false;
+    let verified = || {
+        sc_engine::EngineError::Encode(
+            "a redaction could not be verified; nothing was written".into(),
+        )
+    };
+    let result = sc_engine::rewrite_video(
+        source,
+        out,
+        &mut |_, img| {
+            let (width, height) = img.dimensions();
+            if per_frame {
+                let mut pixels = img.into_raw();
+                let report = sc_annotate::render(width, height, &mut pixels, annotations, fonts)
+                    .map_err(|e| sc_engine::EngineError::Encode(e.to_string()))?;
+                if !report.redactions_verified {
+                    return Err(verified());
+                }
+                let raster = Raster {
+                    width,
+                    height,
+                    pixels,
+                };
+                let raster = match crop {
+                    Some(c) => crop_raster(raster, c).map_err(as_engine)?,
+                    None => raster,
+                };
+                return sc_engine::RgbaImage::from_raw(raster.width, raster.height, raster.pixels)
+                    .ok_or_else(|| sc_engine::EngineError::Encode("frame size mismatch".into()));
+            }
+            if overlay.is_none() {
+                let mut pixels = vec![0u8; width as usize * height as usize * 4];
+                let report = sc_annotate::render(width, height, &mut pixels, annotations, fonts)
+                    .map_err(|e| sc_engine::EngineError::Encode(e.to_string()))?;
+                if !report.redactions_verified {
+                    return Err(verified());
+                }
+                let raster = Raster {
+                    width,
+                    height,
+                    pixels,
+                };
+                let raster = match crop {
+                    Some(c) => crop_raster(raster, c).map_err(as_engine)?,
+                    None => raster,
+                };
+                overlay =
+                    sc_engine::RgbaImage::from_raw(raster.width, raster.height, raster.pixels);
+            }
+            let overlay = overlay
+                .as_ref()
+                .ok_or_else(|| sc_engine::EngineError::Encode("overlay size mismatch".into()))?;
+            let raster = Raster {
+                width,
+                height,
+                pixels: img.into_raw(),
+            };
+            let raster = match crop {
+                Some(c) => crop_raster(raster, c).map_err(as_engine)?,
+                None => raster,
+            };
+            let mut frame =
+                sc_engine::RgbaImage::from_raw(raster.width, raster.height, raster.pixels)
+                    .ok_or_else(|| sc_engine::EngineError::Encode("frame size mismatch".into()))?;
+            sc_engine::blend_over(&mut frame, overlay);
+            Ok(frame)
+        },
+        &mut |fraction| {
+            let keep_going = progress(fraction);
+            cancelled |= !keep_going;
+            keep_going
+        },
+    );
+    match result {
+        Err(_) if cancelled => Err(CmdError::new("cancelled", "saving was cancelled")),
+        other => other.map_err(Into::into),
+    }
+}
+
+/// Runs `job` for a video export: marks an edit as running (so Cancel works and a second one is refused) and emits
+/// `edit-progress` as frames go out. Other animations run without.
+fn with_video_progress(
+    state: &AppState,
+    window: &tauri::WebviewWindow,
+    job: impl FnOnce(&mut dyn FnMut(f32) -> bool) -> Result<(), CmdError>,
+) -> Result<(), CmdError> {
+    let guard = EditGuard::acquire(state)?;
+    let mut last = None::<Instant>;
+    let mut report = |fraction: f32| {
+        if guard.cancel.load(Ordering::SeqCst) {
+            return false;
+        }
+        if fraction >= 1.0 || last.is_none_or(|t| t.elapsed() >= PROGRESS_INTERVAL) {
+            last = Some(Instant::now());
+            let _ = window.emit_to(
+                window.label(),
+                "edit-progress",
+                EditProgress {
+                    fraction,
+                    stage: "Saving video",
+                },
+            );
+        }
+        true
+    };
+    job(&mut report)
+}
+
+/// Saves an annotated copy of an animation or video (every frame), same format as `source_path`. Videos report
+/// `edit-progress` and honour `cancel_edit`.
 #[tauri::command]
 pub async fn export_animated(
+    window: tauri::WebviewWindow,
     state: Shared<'_>,
     source_path: String,
     annotations: Vec<Annotation>,
@@ -2507,13 +2732,14 @@ pub async fn export_animated(
 ) -> Result<(), CmdError> {
     let state = state.inner().clone();
     blocking(move || {
-        export_animated_impl(
-            &state,
-            Path::new(&source_path),
-            &annotations,
-            crop.as_ref(),
-            Path::new(&out_path),
-        )
+        let (source, out) = (Path::new(&source_path), Path::new(&out_path));
+        if sc_engine::is_annotatable_video(source) {
+            with_video_progress(&state, &window, |progress| {
+                export_video_impl(&state, source, &annotations, crop.as_ref(), out, progress)
+            })
+        } else {
+            export_animated_impl(&state, source, &annotations, crop.as_ref(), out)
+        }
     })
     .await
 }
@@ -2521,6 +2747,7 @@ pub async fn export_animated(
 /// Drag out of an annotated animation: an annotated copy in a temporary folder.
 #[tauri::command]
 pub async fn prepare_animated_drag(
+    window: tauri::WebviewWindow,
     state: Shared<'_>,
     source_path: String,
     annotations: Vec<Annotation>,
@@ -2537,13 +2764,14 @@ pub async fn prepare_animated_drag(
             .to_owned();
         let dir = drag_folder()?;
         let out = dir.join(&name);
-        export_animated_impl(
-            &state,
-            Path::new(&source_path),
-            &annotations,
-            crop.as_ref(),
-            &out,
-        )?;
+        let source = Path::new(&source_path);
+        if sc_engine::is_annotatable_video(source) {
+            with_video_progress(&state, &window, |progress| {
+                export_video_impl(&state, source, &annotations, crop.as_ref(), &out, progress)
+            })?;
+        } else {
+            export_animated_impl(&state, source, &annotations, crop.as_ref(), &out)?;
+        }
         let icon = dir.join(".drag-preview.png");
         std::fs::write(&icon, include_bytes!("../icons/128x128.png"))?;
         Ok(DragFile {
@@ -2604,11 +2832,16 @@ fn edit_animation_impl(
         report: &report,
         cancel: &cancel,
     };
-    sc_engine::rewrite_animation(src, &out, &mut |_, img| {
+    let mut frame = |_: usize, img: sc_engine::RgbaImage| {
         sc_edit::apply(&img, op, state.max_pixels, &progress)
             .map(|o| o.image)
             .map_err(|e| sc_engine::EngineError::Encode(e.to_string()))
-    })?;
+    };
+    if sc_engine::is_annotatable_video(src) {
+        sc_engine::rewrite_video(src, &out, &mut frame, &mut |_| true)?;
+    } else {
+        sc_engine::rewrite_animation(src, &out, &mut frame)?;
+    }
     Ok(out)
 }
 
