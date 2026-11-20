@@ -570,5 +570,6 @@ const strings: Record<string, string> = {
   "Pixels cleared": "Đã xóa điểm ảnh",
   "Clearing…": "Đang xóa…",
   "This OpenRaster file’s layers will be merged into one Background layer.": "Các lớp của tệp OpenRaster này sẽ được gộp thành một lớp Nền.",
+  "Video capture is coming soon": "Tính năng quay video sắp ra mắt",
 };
 export default strings;

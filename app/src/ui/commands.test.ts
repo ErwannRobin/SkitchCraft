@@ -179,3 +179,16 @@ describe('Find and pages (PDF)', () => {
     expect(get({}, 'edit.findPrevious').shortcut).toBe('⇧⌘G');
   });
 });
+
+describe('beside (Save As opens in the folder of the open file)', () => {
+  it('puts the name in the file folder', async () => {
+    const { beside } = await import('./commands');
+    expect(beside('/Users/a/Pictures/shot.png', 'shot.jpg')).toBe('/Users/a/Pictures/shot.jpg');
+    expect(beside('C:\\Users\\a\\shot.png', 'shot.pdf')).toBe('C:\\Users\\a\\shot.pdf');
+  });
+  it('keeps just the name without a file', async () => {
+    const { beside } = await import('./commands');
+    expect(beside(null, 'shot.png')).toBe('shot.png');
+    expect(beside('shot.png', 'x.png')).toBe('x.png');
+  });
+});
