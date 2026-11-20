@@ -1,9 +1,12 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
 import type { Backend } from '../lib/backend';
-import type { ImageSummary, Point, Adjustments } from '../lib/types';
+import type { ImageSummary, Point, Adjustments, Color } from '../lib/types';
 import { cssMatrix, throughView } from '../edit/corrections';
 import { TileRenderer, type DrawInfo, type RenderStats, type SampleResult } from './renderer';
 import { canvasRgb, onThemeChange } from '../ui/theme';
+import { cancelEyedropper, useEyedropper } from '../ui/eyedropper';
+import { EyedropperOverlay } from './EyedropperOverlay';
+import { imagePixelAt } from './samplePoint';
 import { actualSizeScale, clampView, fitView, imageToScreen, isFitNorm, normToView, pan, percentScale, revealView, screenToImage, viewToNorm, zoomAt, type NormView, type Size, type View } from './viewport';
 import { foldAngle, magnetRotation, notchZoomFactor, pinchWheelFactor, snapAngle, wheelAction, type WheelMode } from './wheel';
 
@@ -19,6 +22,8 @@ export interface CanvasHandle {
   drawNow(): void;
   /** Self-test only: force a draw and sample an n x n grid inside the image's on-screen rect. */
   drawAndSample(n: number): SampleResult | null;
+  /** The colour the picture shows under a client position (the pipette), or null outside the picture. */
+  samplePixel(clientX: number, clientY: number): Color | null;
   /** Document point under a client position, or null without a document. */
   clientToDoc(clientX: number, clientY: number): Point | null;
   /** Client position of a document point, or null without a document. */
@@ -92,6 +97,19 @@ const ZOOM_EASE = 0.3;
 const ROTATION_SETTLE_MS = 3000;
 /** Angle difference folded into (-180, 180]. */
 const normalizeDelta = (d: number) => { const r = ((((d + 180) % 360) + 360) % 360) - 180; return r === -180 ? 180 : r; };
+/** The colour of an animation's frame at image pixel `px`: the animation plays in an element above the canvas. */
+function sampleUnderlay(el: HTMLElement | null, px: Point, img: { width: number; height: number }): Color | null {
+  try {
+    const nw = el instanceof HTMLCanvasElement ? el.width : el instanceof HTMLImageElement ? el.naturalWidth : 0;
+    const nh = el instanceof HTMLCanvasElement ? el.height : el instanceof HTMLImageElement ? el.naturalHeight : 0;
+    if (!el || !nw || !nh) return null;
+    const c = document.createElement('canvas'); c.width = 1; c.height = 1;
+    const g = c.getContext('2d', { willReadFrequently: true }); if (!g) return null;
+    g.drawImage(el as CanvasImageSource, Math.min(nw - 1, Math.floor(px.x * nw / img.width)), Math.min(nh - 1, Math.floor(px.y * nh / img.height)), 1, 1, 0, 0, 1, 1);
+    const d = g.getImageData(0, 0, 1, 1).data;
+    return { r: d[0], g: d[1], b: d[2], a: 255 };
+  } catch { return null; } // a tainted canvas cannot be read
+}
 const IS_MAC = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform);
 
 export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(props, ref) {
@@ -201,6 +219,17 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   }, [zoomTo]);
 
   const rectOf = () => wrap.current!.getBoundingClientRect();
+  /** Colour under a point of the viewport (CSS px): from the GL canvas, or from the animation element playing above it. */
+  const samplePoint = useCallback((x: number, y: number): Color | null => {
+    const d = docR.current, r = rend.current; if (!d) return null;
+    if (r && !cb.current.hideImage) return r.samplePixel(viewR.current, vpR.current, dprR.current, x, y);
+    const px = imagePixelAt(viewR.current, vpR.current, d, { x, y });
+    return px ? sampleUnderlay(wrap.current?.querySelector<HTMLElement>('.anim-underlay') ?? null, px, d) : null;
+  }, []);
+  const pipette = useEyedropper();
+  // the pipette belongs to one picture: leaving it (or the canvas) ends the mode
+  useEffect(() => () => cancelEyedropper(), [doc?.docId]);
+  useEffect(() => { if (pipette && !doc) cancelEyedropper(); }, [pipette, doc]);
   useImperativeHandle(ref, () => ({
     fit: () => { fit(); emitView(); },
     fitBetween: (top, bottom) => {
@@ -223,6 +252,11 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
       const a = imageToScreen(v, vp, { x: 0, y: 0 }), b = imageToScreen(v, vp, { x: d.width, y: d.height });
       const x0 = Math.max(0, a.x), y0 = Math.max(0, a.y), x1 = Math.min(vp.width, b.x), y1 = Math.min(vp.height, b.y);
       return r.drawAndSample(v, vp, dprR.current, { x: x0, y: y0, width: Math.max(1, x1 - x0), height: Math.max(1, y1 - y0) }, n);
+    },
+    samplePixel: (cx, cy) => {
+      if (!wrap.current) return null;
+      const r = rectOf();
+      return samplePoint(cx - r.left, cy - r.top);
     },
     clientToDoc: (cx, cy) => {
       if (!docR.current || !wrap.current) return null;
@@ -247,7 +281,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
       if (isFitNorm(n)) { fitMode.current = true; viewR.current = fitView(d, vpR.current); schedule(); return; }
       apply(normToView(n, d, vpR.current, dprR.current), false, true);
     },
-  }), [fit, zoomTo, stopZoomAnim, emitView, apply, schedule]);
+  }), [fit, zoomTo, stopZoomAnim, emitView, apply, schedule, samplePoint]);
 
   // renderer lifecycle
   useEffect(() => {
@@ -480,6 +514,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
         {!doc && !glError && <div className="empty">Open an image or folder, or drop one here.</div>}
         {doc && props.children?.(view, vp, { doc, interacting: hudR.current.interacting, fetchTile: (d, l, c, r, sg) => backend.fetchTile(d, l, c, r, sg) })}
       </div>
+      {doc && pipette && <EyedropperOverlay vp={vp} sample={samplePoint} />}
       {doc && (
         <div className="hud" aria-label="Performance HUD">
           <div>{hud.interacting ? `${hud.fps.toFixed(0)} fps · p95 ${hud.p95.toFixed(1)} ms` : 'idle'}</div>

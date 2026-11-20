@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
-/** Open/close state plus outside-click, Esc, Tab and focus-out dismissal. Every keyboard close returns focus to the trigger. */
-export function usePopover() {
+/** Open/close state plus outside-click, Esc, Tab and focus-out dismissal. Every keyboard close returns focus to the trigger.
+ * `keepTab`: Tab moves between the controls inside (a panel with fields) instead of closing; focus leaving still closes. */
+export function usePopover(keepTab = false) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const tabInside = useRef(keepTab); tabInside.current = keepTab;
   const close = useCallback((refocus = true) => {
     setOpen(false);
     if (refocus) requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[data-trigger]')?.focus());
@@ -13,7 +15,7 @@ export function usePopover() {
     const down = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
     const key = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Escape') { e.stopPropagation(); close(); }
-      else if (e.key === 'Tab') {
+      else if (e.key === 'Tab' && !tabInside.current) {
         // hand focus back to the trigger first so the Tab continues from it
         setOpen(false);
         root.current?.querySelector<HTMLElement>('[data-trigger]')?.focus();

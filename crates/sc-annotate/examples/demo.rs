@@ -85,6 +85,7 @@ fn main() {
             end: p(950.0, 760.0),
             stroke: st(pink, 19.0),
             via: None,
+            head: true,
             outline: WHITE,
         },
         Annotation::Arrow {
@@ -93,6 +94,7 @@ fn main() {
             end: p(840.0, 910.0),
             stroke: st(pink, 19.0),
             via: Some(p(520.0, 900.0)),
+            head: true,
             outline: WHITE,
         },
         Annotation::Text {

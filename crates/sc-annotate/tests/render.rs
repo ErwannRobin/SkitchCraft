@@ -47,6 +47,7 @@ fn json_shapes() {
         end: p(3.0, 4.0),
         stroke: st(RED, 2.0),
         via: None,
+        head: true,
         outline: WHITE,
     };
     let v = serde_json::to_value(&a).unwrap();
@@ -146,6 +147,7 @@ fn arrow_pixels() {
         end: p(115.0, 30.0),
         stroke: st(RED, 8.0),
         via: None,
+        head: true,
         outline: WHITE,
     }];
     run(120, 60, &mut b, &a);
@@ -535,6 +537,7 @@ fn degenerate_inputs_do_not_panic() {
             end: p(inf, 1.0),
             stroke: st(RED, nan),
             via: None,
+            head: true,
             outline: WHITE,
         },
         Annotation::Arrow {
@@ -543,6 +546,7 @@ fn degenerate_inputs_do_not_panic() {
             end: p(-big, big),
             stroke: st(RED, -3.0),
             via: None,
+            head: true,
             outline: WHITE,
         },
         Annotation::Arrow {
@@ -551,6 +555,7 @@ fn degenerate_inputs_do_not_panic() {
             end: p(10.0, 0.0),
             stroke: st(RED, 0.0),
             via: None,
+            head: true,
             outline: WHITE,
         },
         Annotation::Highlight {
@@ -946,4 +951,30 @@ fn stamp_disc_shadow_does_not_darken_pill() {
     // Pill body just left of the disc's halo must be exactly its flat colour.
     let q = px(&b, 300, 250 - 30 - 8, 50 + 14);
     assert_eq!(&q[..3], &[24, 24, 24]);
+}
+
+#[test]
+fn headless_arrow_is_a_plain_line() {
+    // JSON: `head: false` parses, absent means an arrow, and only false is written back
+    let j = r#"{"kind":"arrow","id":"l","start":{"x":5,"y":30},"end":{"x":100,"y":30},"stroke":{"color":{"r":255,"g":0,"b":0,"a":255},"width":8},"head":false}"#;
+    let a: Annotation = serde_json::from_str(j).unwrap();
+    assert!(matches!(&a, Annotation::Arrow { head: false, .. }));
+    let v = serde_json::to_value(&a).unwrap();
+    assert_eq!(v["head"], serde_json::json!(false));
+    let back: Annotation = serde_json::from_value(v).unwrap();
+    assert_eq!(back, a);
+    let arrow: Annotation = serde_json::from_str(&j.replace(",\"head\":false", "")).unwrap();
+    assert!(matches!(&arrow, Annotation::Arrow { head: true, .. }));
+    assert!(serde_json::to_value(&arrow).unwrap().get("head").is_none());
+
+    // raster: constant-width stroke along the line, round cap, nothing beyond the end, no head blob
+    let mut b = canvas(120, 60);
+    run(120, 60, &mut b, &[a]);
+    let thick = |x| (0..60).filter(|&y| px(&b, 120, x, y)[1] < 100).count();
+    assert_eq!(px(&b, 120, 50, 30), [255, 0, 0, 255]);
+    assert_eq!(px(&b, 120, 98, 30), [255, 0, 0, 255]);
+    assert_eq!(px(&b, 120, 50, 45), [255; 4]); // far beside the line
+    assert_eq!(px(&b, 120, 112, 30), [255; 4]); // beyond the cap and halo
+    assert_eq!(thick(20), thick(90), "constant width");
+    assert!((7..=9).contains(&thick(50)), "{}", thick(50));
 }

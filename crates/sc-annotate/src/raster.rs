@@ -3,7 +3,7 @@
 //! Geometry rules: `docs/phase0/prototype-architecture.md`, "Geometry rules (v3)".
 
 use crate::AnnotateError;
-use crate::arrow::arrow_outline;
+use crate::arrow::{arrow_centreline, arrow_outline};
 use crate::emoji;
 use crate::model::{Annotation, Color, Point, Rect, RedactionMethod, RedactionShape, StampSymbol};
 use crate::text::{self, FontSet};
@@ -651,9 +651,30 @@ fn draw(
             end,
             stroke,
             via,
+            head,
             outline,
             ..
         } => {
+            if !*head {
+                // a plain line: the centreline stroked like a straight pen stroke
+                let Some(centre) = arrow_centreline(*start, *end, *via) else {
+                    return Draw::Silent;
+                };
+                let pts: Vec<_> = centre.iter().filter_map(|p| pt(*p)).collect();
+                let Some(path) = (pts.len() == centre.len())
+                    .then(|| poly(&pts, false))
+                    .flatten()
+                else {
+                    return Draw::Skipped("invalid coordinates");
+                };
+                let Some((color, w)) = stroke_of(stroke) else {
+                    return Draw::Done;
+                };
+                let o = (0.18 * w).max(1.0);
+                let s = (0.12 * w).max(1.0);
+                cv.finish(&Finish::stroked(path, Some((color, w)), None, *outline, o, s));
+                return Draw::Done;
+            }
             let Some(outline_pts) = arrow_outline(*start, *end, *via, stroke.width) else {
                 return Draw::Silent;
             };

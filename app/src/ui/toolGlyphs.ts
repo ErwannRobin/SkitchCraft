@@ -27,6 +27,7 @@ export const SHAPE_GLYPH: Record<ShapeVariant, Glyph> = {
   roundRect: [{ d: rrect(3.8, 5.8, 16.4, 12.4, 4.4), stroke: 2.6 }],
   rect: [{ d: rrect(3.8, 5.8, 16.4, 12.4, 0.6), stroke: 2.6 }],
   ellipse: [{ d: 'M3.6 12a8.4 6.3 0 1 0 16.8 0a8.4 6.3 0 1 0 -16.8 0', stroke: 2.6 }],
+  line: [{ d: 'M5 19L19 5', stroke: 2.6 }],
   highlightBox: [{ d: rrect(3.6, 5.6, 16.8, 12.8, 2), opacity: 0.45 }, { d: rrect(3.6, 5.6, 16.8, 12.8, 2), stroke: 1.8 }],
 };
 

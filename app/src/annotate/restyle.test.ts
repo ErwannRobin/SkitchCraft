@@ -71,3 +71,20 @@ describe('emoji drop size', () => {
     expect(emojiBoxSize(2, 'm')).toBeLessThan(emojiBoxSize(2, DEFAULT_STYLE.size));
   });
 });
+
+describe('line (arrow without a head)', () => {
+  const line: Annotation = { kind: 'arrow', id: 'l', start: { x: 0, y: 0 }, end: { x: 50, y: 0 }, stroke: { color: PINK, width: 5 }, head: false };
+  it('is sized by the plain width, not the arrow factor', async () => {
+    const { styleOfAnnotation, toolStyleFromAnnotation } = await import('./restyle');
+    const sized = restyleAnnotation(line, undefined, 4);
+    expect(sized).toMatchObject({ kind: 'arrow', head: false, stroke: { width: 4 } });
+    expect(restyleAnnotation(arrow, undefined, 4)).toMatchObject({ stroke: { width: 12 } });
+    // read-back: base 2 * factor 2.4 (size l) = 4.8; a 4.8 line reads back as 'l'
+    expect(styleOfAnnotation(restyleAnnotation(line, undefined, 4.8), 2).size).toBe('l');
+    expect(toolStyleFromAnnotation(line, 2).shape).toBe('line');
+    expect(toolStyleFromAnnotation(arrow, 2).shape).toBeUndefined();
+  });
+  it('recolours like an arrow and keeps head: false', () => {
+    expect(restyleAnnotation(line, BLUE, undefined, BLUE)).toMatchObject({ head: false, stroke: { color: BLUE }, outline: BLUE });
+  });
+});

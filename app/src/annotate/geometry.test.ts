@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Annotation, Point } from '../lib/types';
 import {
-  annotationBounds, arrowOutline, arrowPoint, hitTopmost, paintOrder, pivotOf, rotatePoint, clampCornerRadius, defaultStrokeWidth, demoAnnotations, hitHandle, hitTest, markerLayout,
+  annotationBounds, arrowOutline, bodyBox, arrowPoint, hitTopmost, paintOrder, pivotOf, rotatePoint, clampCornerRadius, defaultStrokeWidth, demoAnnotations, hitHandle, hitTest, markerLayout,
   resizeRect, snapRect, stampLabelLayout, stampSymbol, starPoints, textLayout, translateAnnotation,
 } from './geometry';
 
@@ -170,6 +170,21 @@ describe('hit testing and editing', () => {
     expect(hitHandle(b, { x: 10.5, y: 10 }, 1)).toBe('se');
     expect(resizeRect(b, 'se', { x: 20, y: 5 })).toEqual({ x: 0, y: 0, width: 20, height: 5 });
     expect(resizeRect(b, 'w', { x: 15, y: 99 })).toEqual({ x: 10, y: 0, width: 5, height: 10 });
+  });
+});
+
+describe('line (arrow with head: false)', () => {
+  const line: Annotation = { kind: 'arrow', id: 'l', start: { x: 10, y: 20 }, end: { x: 110, y: 20 }, stroke: { color: { r: 0, g: 0, b: 0, a: 255 }, width: 6 }, head: false };
+  it('body box is the centreline padded by half the width', () => {
+    expect(bodyBox(line)).toEqual({ x: 7, y: 17, width: 106, height: 6 });
+  });
+  it('hits within half the width plus tolerance, not an arrow\'s 0.75', () => {
+    expect(hitTest(line, { x: 60, y: 22.5 }, 0)).toBe(true);
+    expect(hitTest(line, { x: 60, y: 24 }, 0)).toBe(false);
+    expect(hitTest(line, { x: 60, y: 26 }, 3)).toBe(true);
+  });
+  it('is not discarded as zero-height: bounds keep the width', () => {
+    expect(annotationBounds(line).height).toBeGreaterThan(0);
   });
 });
 

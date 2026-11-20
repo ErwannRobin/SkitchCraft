@@ -218,14 +218,14 @@ kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-le
 .empty-recent h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--chrome-muted); margin-bottom: 4px; }
 .empty-recent ul { list-style: none; margin: 0; padding: 0; }
 .empty-recent button { width: 100%; justify-content: flex-start; height: 26px; padding: 0 8px; color: var(--chrome-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; text-align: left; line-height: 26px; }
-.empty-unsaved-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
-.empty-unsaved-head h2 { flex: 1; margin-bottom: 0; }
-.empty-recent .empty-unsaved-head button.link { width: auto; height: auto; padding: 0; line-height: normal; font-size: 11.5px; background: none; color: var(--chrome-muted); }
-.empty-recent .empty-unsaved-head button.link:hover:not(:disabled) { color: var(--chrome-text); text-decoration: underline; }
-.empty-recent .empty-unsaved-head button.link.danger:hover:not(:disabled) { color: var(--danger); }
-.empty-unsaved li button { display: flex; gap: 8px; }
-.empty-unsaved .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-.empty-unsaved .meta { flex: none; color: var(--chrome-muted); font-size: 11.5px; }
+/* a way back to the last session: a recent file with a note, never a prompt */
+.empty-resume { display: flex; align-items: center; }
+.empty-resume > button:first-child { display: flex; gap: 8px; flex: 1; min-width: 0; }
+.empty-resume .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.empty-resume .meta { flex: none; color: var(--chrome-muted); font-size: 11.5px; }
+.empty-recent .empty-forget { flex: none; width: 22px; height: 22px; padding: 0; line-height: 22px; text-align: center; color: var(--chrome-muted); background: none; opacity: 0; }
+.empty-resume:hover .empty-forget, .empty-recent .empty-forget:focus-visible { opacity: 1; }
+.empty-recent .empty-forget:hover:not(:disabled) { color: var(--danger); }
 
 /* stickers panel */
 .panel-wrap { flex: none; width: 0; overflow: hidden; background: var(--palette); border-left: 0 solid var(--sep); box-shadow: inset 1px 0 0 var(--hi-line); transition: width 170ms var(--ease); z-index: 4; }
@@ -607,3 +607,39 @@ html.overhang[data-theme="dark"] .app { outline-color: rgba(255,255,255,.14); }
 .strip-chip-pic { position: relative; flex: 1; min-height: 0; background: var(--sep); border: 1px solid var(--sep); overflow: hidden; }
 .strip-chip-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .strip-chip-name { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- colour picker & pipette */
+.swatch-custom { background: conic-gradient(from 0deg, #ff3b30, #ffcc00, #34c759, #00c7be, #0a84ff, #bf5af2, #ff3b30); }
+.swatch-item .swatch-custom { border-color: rgba(255,255,255,.9); }
+.ctx-pop { position: relative; display: inline-flex; }
+.ctx-pipette { color: var(--muted); display: inline-grid; place-items: center; }
+.ctx-pipette:hover:not(:disabled) { color: var(--text); background: var(--hover); }
+.ctx-pipette svg { width: 16px; height: 16px; }
+.flyout .pipette-item svg { width: 22px; height: 22px; }
+.pop.cp-pop { min-width: 0; width: 236px; padding: 8px; z-index: 30; }
+.pop.cp-flyout { display: block; width: 236px; min-height: 0; padding: 8px; }
+.cp { display: grid; gap: 8px; width: 220px; color: inherit; font-size: 12px; }
+.cp-sv, .cp-hue { position: relative; width: 100%; border-radius: 6px; touch-action: none; cursor: crosshair; box-shadow: inset 0 0 0 1px rgba(0,0,0,.28); }
+.cp-sv { height: 124px; background-image: linear-gradient(to top, #000, rgba(0,0,0,0)), linear-gradient(to right, #fff, rgba(255,255,255,0)); }
+.cp-hue { height: 14px; background: linear-gradient(to right, #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%); cursor: ew-resize; }
+.cp-knob { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.55), 0 1px 3px rgba(0,0,0,.5); pointer-events: none; }
+.cp-hue .cp-knob { top: 50%; }
+.cp-sv:focus-visible, .cp-hue:focus-visible, .cp-recent:focus-visible, .cp-pipette:focus-visible, .cp-hex input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cp-row { display: flex; align-items: center; gap: 8px; }
+.cp-preview { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid rgba(255,255,255,.9); box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
+.cp-hex { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.cp-hex-cap { font-size: 11px; opacity: .7; }
+.cp-hex input { flex: 1; min-width: 0; width: 100%; height: 28px; padding: 0 8px; border-radius: 6px; border: 1px solid rgba(128,128,128,.45); background: rgba(128,128,128,.14); color: inherit; font: 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .03em; }
+.cp-hex input.bad { border-color: #e5484d; }
+.cp-pipette { flex: none; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border-radius: 6px; color: inherit; }
+.cp-pipette:hover { background: rgba(128,128,128,.22); }
+.cp-pipette svg { width: 18px; height: 18px; }
+.cp-recents { display: flex; flex-wrap: wrap; gap: 6px; }
+.cp-recent { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,.9); box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
+.cp-recent[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
+.eyedrop-overlay { position: absolute; inset: 0; z-index: 40; cursor: crosshair; touch-action: none; }
+.eyedrop-hint { position: absolute; left: 50%; top: 10px; translate: -50% 0; padding: 4px 10px; border-radius: 99px; background: rgba(28,28,30,.82); color: #fff; font-size: 12px; pointer-events: none; white-space: nowrap; }
+.eyedrop-loupe { position: absolute; display: flex; align-items: center; gap: 8px; min-width: 112px; padding: 4px 10px 4px 4px; border-radius: 99px; background: rgba(28,28,30,.88); color: #fff; font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; pointer-events: none; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+.eyedrop-chip { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
+.eyedrop-chip.none { background: repeating-linear-gradient(45deg, #777 0 4px, #999 4px 8px); }
+@media (prefers-reduced-motion: reduce) { .pop.cp-flyout, .pop.cp-pop { animation: none; } }

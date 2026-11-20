@@ -177,6 +177,24 @@ fn quad(a: (f64, f64), c: (f64, f64), b: (f64, f64), t: f64) -> (f64, f64) {
     (u * a.0 + v * c.0 + w * b.0, u * a.1 + v * c.1 + w * b.1)
 }
 
+/// The centreline of an arrow as 33 points (a plain line, or the arc / quadratic through `via`);
+/// `None` when it is shorter than 1 or an input is not finite. Mirrors `arrowCurve` in the UI.
+pub fn arrow_centreline(start: Point, end: Point, via: Option<Point>) -> Option<Vec<Point>> {
+    let finite = [start.x, start.y, end.x, end.y]
+        .into_iter()
+        .chain(via.into_iter().flat_map(|v| [v.x, v.y]))
+        .all(f64::is_finite);
+    if !finite {
+        return None;
+    }
+    let curve = Curve::new(start, end, via);
+    if !curve.len[SAMPLES].is_finite() || curve.len[SAMPLES] < 1.0 {
+        return None;
+    }
+    const N: usize = 32;
+    Some((0..=N).map(|k| curve.at(k as f64 / N as f64)).collect())
+}
+
 /// The closed 102-point polygon of a tapered arrow whose centreline runs from `start` to `end`
 /// through `via`: a circular arc (straight when `None`).
 ///

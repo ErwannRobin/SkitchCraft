@@ -53,9 +53,10 @@ export interface LinkNote {
  * - `rotation`: degrees, clockwise on screen, around the kind's pivot (absent = 0).
  * - `outline`: halo ("border") colour; absent = opaque white; alpha 0 = no halo.
  * - arrow `via`: point the centreline passes through at t = 0.5 (absent/null = straight).
+ * - arrow `head`: absent/true = a tapered arrow; false = a plain line of constant width (the Line shape), same handles and bend.
  */
 export type Annotation =
-  | { kind: 'arrow'; id: string; start: Point; end: Point; stroke: Stroke; via?: Point | null; outline?: Color }
+  | { kind: 'arrow'; id: string; start: Point; end: Point; stroke: Stroke; via?: Point | null; head?: boolean; outline?: Color }
   | { kind: 'rect'; id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null; cornerRadius: number; rotation?: number; outline?: Color }
   | { kind: 'ellipse'; id: string; bounds: Rect; stroke: Stroke | null; fill: Color | null; rotation?: number; outline?: Color }
   | { kind: 'text'; id: string; position: Point; content: string; color: Color; size: number; background: Color | null; rotation?: number; outline?: Color;

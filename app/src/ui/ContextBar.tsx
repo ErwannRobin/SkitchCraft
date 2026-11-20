@@ -7,6 +7,10 @@ import type { Annotation, Color, Rect } from '../lib/types';
 import { GlyphIcon, ImageCommandIcon, TrashIcon } from './icons';
 import { isIdentity, type CorrectionKind, type Corrections } from '../edit/corrections';
 import { FILL_GLYPH, GLYPH, REDACT_GLYPH, STAMP_GLYPH } from './toolGlyphs';
+import { ColorPicker, PipetteIcon } from './ColorPicker';
+import { formatHex } from './color';
+import { startEyedropper } from './eyedropper';
+import { usePopover } from './Popover';
 
 const rgb = (c: Color) => `rgb(${c.r}, ${c.g}, ${c.b})`;
 const same = (a: Color | undefined | null, b: Color | undefined | null) => !!a && !!b && a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
@@ -23,15 +27,36 @@ const TEXT_BACKGROUNDS: { name: string; color: Color | null }[] = [
 ];
 
 function Swatches({ label, choices, value, onPick }: { label: string; choices: { name: string; color: Color | null }[]; value: Color | null | undefined; onPick(c: Color | null): void }) {
+  const pop = usePopover(true); // the colour picker: Tab moves between its controls
+  const custom = !!value && value.a > 0 && !choices.some((c) => same(c.color, value));
+  const hex = custom && value ? formatHex(value).toUpperCase() : '';
+  const customTitle = `${t(label)}: ${hex || t('Custom colour…')}`;
+  const pipette = () => { pop.close(false); startEyedropper(onPick); };
   return (
-    <div className="ctx-group" role="radiogroup" aria-label={label}>
+    <div className="ctx-group" role="group" aria-label={label}>
       <span className="ctx-cap">{t(label)}</span>
-      {choices.map((c) => (
-        <button key={c.name} type="button" role="radio" aria-checked={c.color ? same(c.color, value) : !value} className="ctx-sw" title={`${t(label)}: ${t(c.name)}`} aria-label={t(c.name)}
-          onClick={() => onPick(c.color)}>
-          <span className={`swatch${!c.color || c.color.a === 0 ? ' swatch-none' : ''}`} style={c.color && c.color.a > 0 ? { background: rgb(c.color) } : undefined} />
-        </button>
-      ))}
+      <span className="ctx-group" role="radiogroup" aria-label={label}>
+        {choices.map((c) => (
+          <button key={c.name} type="button" role="radio" aria-checked={c.color ? same(c.color, value) : !value} className="ctx-sw" title={`${t(label)}: ${t(c.name)}`} aria-label={t(c.name)}
+            onClick={() => onPick(c.color)}>
+            <span className={`swatch${!c.color || c.color.a === 0 ? ' swatch-none' : ''}`} style={c.color && c.color.a > 0 ? { background: rgb(c.color) } : undefined} />
+          </button>
+        ))}
+        <span className="ctx-pop" ref={pop.root}>
+          <button type="button" data-trigger role="radio" aria-checked={custom} className="ctx-sw" title={customTitle} aria-label={hex ? `${t('Custom colour…')} ${hex}` : t('Custom colour…')}
+            aria-haspopup="dialog" aria-expanded={pop.open} onClick={() => pop.setOpen(!pop.open)}>
+            <span className={`swatch${custom ? '' : ' swatch-custom'}`} style={custom && value ? { background: rgb(value) } : undefined} />
+          </button>
+          {pop.open && (
+            <div className="pop center cp-pop" role="dialog" aria-label={t('Custom colour')}>
+              <ColorPicker value={value} onPick={onPick} onDone={() => pop.close()} onPipette={pipette} />
+            </div>
+          )}
+        </span>
+      </span>
+      <button type="button" className="ctx-sw ctx-pipette" title={t('Pick a colour from the image')} aria-label={t('Pick a colour from the image')} onClick={pipette}>
+        <PipetteIcon />
+      </button>
     </div>
   );
 }
@@ -223,7 +248,7 @@ function StampKinds({ annot, stamps }: { annot: AnnotatorApi; stamps: Extract<An
 function ItemBar({ annot, items }: { annot: AnnotatorApi; items: Annotation[] }) {
   const kinds = new Set(items.map((a) => a.kind));
   const st = { ...annot.style, ...(annot.selectionStyle ?? {}) };
-  const title = items.length === 1 ? t(KIND_LABEL[items[0].kind]) : t('{n} items', { n: items.length });
+  const title = items.length === 1 ? t(items[0].kind === 'arrow' && items[0].head === false ? 'Line' : KIND_LABEL[items[0].kind]) : t('{n} items', { n: items.length });
   const shapes = items.some((a) => a.kind === 'rect' || a.kind === 'ellipse');
   const text = items.find((a): a is Extract<Annotation, { kind: 'text' }> => a.kind === 'text');
   const stamp = items.length === 1 && items[0].kind === 'stamp' ? items[0] : null;

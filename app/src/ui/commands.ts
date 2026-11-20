@@ -33,6 +33,8 @@ export interface CommandHost {
   wheelMode: WheelMode; recentFiles: string[];
   /** Unsaved work from a previous run; `unsavedBlocked` is the reason restoring is unavailable right now. */
   unsaved?: RecoverySession[]; unsavedBlocked?: string | null; restoreUnsaved?(id: string | null): void; discardUnsaved?(): void;
+  /** The image left open when the app last quit, not reopened yet (the app starts blank); `reopenLast` brings it back as it was. */
+  lastOpenPath?: string | null; reopenLast?(): void;
   /** The grid or a comparison covers the document: commands that act on it are disabled with this reason. */
   covered?: string | null;
   setTool(t: ToolId): void;
@@ -126,8 +128,11 @@ export function buildCommands(h: CommandHost): Command[] {
     ...unsaved.map((s) => c(`recover.${s.id}`, `${tr('Restore unsaved')}: ${unsavedLabel(s)}`, 'Recent', () => restore(s.id),
       { keywords: ['recover', 'unsaved', 'crash', 'restore', ...s.items.map((i) => i.sourcePath ?? i.fileName)], disabled: h.unsavedBlocked ?? null })),
     ...(unsaved.length > 1 ? [c('recover.all', 'Restore all unsaved work', 'Recent', () => restore(null), { keywords: ['recover', 'crash'], disabled: h.unsavedBlocked ?? null })] : []),
-    ...(h.discardUnsaved ? [c('recover.discard', 'Discard unsaved work from last session', 'Recent', h.discardUnsaved, { keywords: ['recover', 'crash', 'delete', 'forget'] })] : []),
+    ...(h.discardUnsaved ? [c('recover.discard', 'Discard unsaved work from last session', 'Recent', () => h.discardUnsaved!(), { keywords: ['recover', 'crash', 'delete', 'forget'] })] : []),
   ];
+  const reopen = h.lastOpenPath && h.reopenLast
+    ? [c('file.reopenLast', `${tr('Reopen last image')}: ${baseName(h.lastOpenPath)}`, 'Recent', h.reopenLast, { keywords: ['last', 'previous', 'session', 'restore', 'continue', h.lastOpenPath] })]
+    : [];
 
   return [
     ...tools,
@@ -187,6 +192,7 @@ export function buildCommands(h: CommandHost): Command[] {
     c('panel.hud', 'Toggle performance HUD', 'Panels', h.toggleHud, { shortcut: '⇧⌘H', keywords: ['stats', 'fps'] }),
     c('window.fullscreen', 'Enter Full Screen', 'Window', h.toggleFullscreen, { shortcut: isMacPlatform() ? '⌃⌘F' : '⌘↩', keywords: ['full screen', 'fullscreen', 'presentation'] }),
     c('help.shortcuts', 'Keyboard shortcuts', 'Help', h.showShortcuts, { shortcut: '⌘/', keywords: ['keys', 'help'] }),
+    ...reopen,
     ...recover,
     ...recent,
   ];
