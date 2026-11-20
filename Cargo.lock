@@ -3915,6 +3915,7 @@ name = "sc-annotate"
 version = "0.0.1"
 dependencies = [
  "ab_glyph",
+ "base64 0.22.1",
  "fontdb",
  "png",
  "resvg",
@@ -3929,6 +3930,7 @@ name = "sc-app"
 version = "0.0.1"
 dependencies = [
  "arboard",
+ "base64 0.22.1",
  "block2",
  "dunce",
  "image",

@@ -80,8 +80,10 @@ export interface CommandHost {
   newWindow(): void;
   /** Closes this window, asking first when something is unsaved. */
   closeWindow(): void;
-  /** New document from the clipboard image. */
+  /** Paste: the clipboard image as a layer on the open picture, else a new document. */
   pasteImage(): void;
+  /** Paste and replace: the clipboard image becomes the picture (⌘Z undoes). */
+  pasteReplace(): void;
   capture(mode: CaptureMode): void;
   openSettings(): void;
   clearRecents(): void;
@@ -149,8 +151,10 @@ export function buildCommands(h: CommandHost): Command[] {
     c('window.history', 'Action History', 'Edit', h.showHistory, { shortcut: '⌘Y', keywords: ['undo', 'steps', 'versions', 'fork', 'timeline'] }),
     c('share.@desktop', 'Set Desktop Picture', 'Share', () => h.share('@desktop'), { keywords: ['wallpaper', 'background'], disabled: onDoc }),
     c('file.newWindow', 'New window', 'File', h.newWindow, { shortcut: '⌘N', keywords: ['another', 'workspace'] }),
-    c('file.newFromClipboard', 'New from clipboard', 'File', h.pasteImage, { shortcut: '⌘V', keywords: ['paste', 'image'] }),
-    c('file.close', 'Close image', 'File', h.closeImage, { shortcut: '⌘W', keywords: ['close', 'empty'], disabled: h.hasDoc || h.hasMedia ? null : 'Open an image first' }),
+    c('edit.paste', 'Paste', 'Edit', h.pasteImage, { shortcut: '⌘V', keywords: ['clipboard', 'image', 'layer'] }),
+    c('edit.pasteReplace', 'Paste and Replace Image', 'Edit', h.pasteReplace, { shortcut: '⇧⌘V', keywords: ['paste', 'clipboard', 'image', 'new'] }),
+    c('file.newFromClipboard', 'New from clipboard', 'File', h.pasteReplace, { keywords: ['paste', 'image'] }),
+    c('file.close', 'Close image', 'File', h.closeImage, { shortcut: '⌘W', keywords: ['close', 'empty'] }),
     c('file.closeWindow', 'Close window', 'File', h.closeWindow, { shortcut: '⇧⌘W', keywords: ['quit'] }),
     c('file.clearRecents', 'Clear recent files', 'File', h.clearRecents, { keywords: ['history', 'recent', 'forget'] }),
     ...capture,

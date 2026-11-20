@@ -1,4 +1,4 @@
-import type { Adjustments, Color, ImageSummary } from '../lib/types';
+import type { Adjustments, Color, ImageSummary, Rect } from '../lib/types';
 import { TileCache } from './tileCache';
 import { TileLoader, type WantedTile } from './tileLoader';
 import { imagePixelAt } from './samplePoint';
@@ -25,6 +25,7 @@ uniform sampler2D uTex;
 uniform bool uAdjOn;
 uniform vec4 uAdj;  // x: exposure gain 2^(E/50), y: temperature 0.2*T/100, z: brightness gamma 2^(-B/100), w: contrast 2^(C/50)
 uniform float uSat; // 1 + S/100
+uniform bool uPaper; // the grown canvas around the picture: the transparency checkerboard only
 out vec4 outColor;
 vec3 toLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 vec3 toSrgb(vec3 l) { return mix(l * 12.92, 1.055 * pow(l, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), l)); }
@@ -39,6 +40,11 @@ vec3 adjust(vec3 c) {
   return clamp(y + (c - y) * uSat, 0.0, 1.0);
 }
 void main() {
+  if (uPaper) {
+    vec2 pq = floor(gl_FragCoord.xy / 8.0);
+    outColor = vec4(vec3(mod(pq.x + pq.y, 2.0) < 1.0 ? 0.80 : 0.62), 1.0);
+    return;
+  }
   vec4 c = texture(uTex, vUv);               // straight alpha
   if (uAdjOn) c.rgb = adjust(c.rgb);         // before the premultiply and the checkerboard composite
   vec3 pre = c.rgb * c.a;                    // premultiply in shader
@@ -69,7 +75,7 @@ export class TileRenderer {
   private vao!: WebGLVertexArrayObject;
   private samplers!: { linear: WebGLSampler; nearest: WebGLSampler };
   private uRect!: WebGLUniformLocation; private uCanvas!: WebGLUniformLocation;
-  private uAdjOn!: WebGLUniformLocation; private uAdj!: WebGLUniformLocation; private uSat!: WebGLUniformLocation;
+  private uPaper!: WebGLUniformLocation; private uAdjOn!: WebGLUniformLocation; private uAdj!: WebGLUniformLocation; private uSat!: WebGLUniformLocation;
   private adjust: Adjustments | null = null;
   private cache: TileCache<WebGLTexture>;
   private loader: TileLoader;
@@ -81,6 +87,8 @@ export class TileRenderer {
   private onRestored = () => { if (this.disposed) return; this.lost = false; this.cache.clear(); this.initGl(); this.onInvalidate(); };
   /** Leave the image out (an animation is shown above the canvas instead). */
   hideImage = false;
+  /** The grown canvas (document px, may reach past the picture on any side): the part outside the picture is drawn as paper. */
+  extent: Rect | null = null;
   bg: [number, number, number] = [0.576, 0.576, 0.588]; // #939396 (light --canvas); ImageCanvas sets it from the theme
   onInvalidate: () => void = () => {};
   onError: (msg: string) => void = () => {};
@@ -110,7 +118,7 @@ export class TileRenderer {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link error');
     this.prog = p;
     this.uRect = gl.getUniformLocation(p, 'uRect')!; this.uCanvas = gl.getUniformLocation(p, 'uCanvas')!;
-    this.uAdjOn = gl.getUniformLocation(p, 'uAdjOn')!; this.uAdj = gl.getUniformLocation(p, 'uAdj')!; this.uSat = gl.getUniformLocation(p, 'uSat')!;
+    this.uPaper = gl.getUniformLocation(p, 'uPaper')!; this.uAdjOn = gl.getUniformLocation(p, 'uAdjOn')!; this.uAdj = gl.getUniformLocation(p, 'uAdj')!; this.uSat = gl.getUniformLocation(p, 'uSat')!;
     this.vao = gl.createVertexArray()!; gl.bindVertexArray(this.vao); this.res.vao = this.vao;
     const buf = gl.createBuffer()!; this.res.bufs.push(buf); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -172,6 +180,7 @@ export class TileRenderer {
     if (this.canvas.height !== ch) this.canvas.height = ch;
     gl.viewport(0, 0, cw, ch);
     gl.clearColor(this.bg[0], this.bg[1], this.bg[2], 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    if (doc && this.extent) this.drawPaper(view, vp, dpr, doc, this.extent, cw, ch);
     // an animation plays in the page above the canvas: draw only the backdrop under it
     if (!doc || this.hideImage) return info;
 
@@ -225,6 +234,28 @@ export class TileRenderer {
     this.frames++;
     this.drawMs.push(info.cpuMs); if (this.drawMs.length > 500) this.drawMs.shift();
     return info;
+  }
+
+  /** The part of `ext` outside the picture, as up to four strips (checkerboard, no tiles). */
+  private drawPaper(view: View, vp: Size, dpr: number, doc: ImageSummary, ext: Rect, cw: number, ch: number) {
+    const gl = this.gl;
+    const x0 = ext.x, y0 = ext.y, x1 = ext.x + ext.width, y1 = ext.y + ext.height;
+    const strips: Rect[] = [];
+    const add = (x: number, y: number, w: number, h: number) => { if (w > 0 && h > 0) strips.push({ x, y, width: w, height: h }); };
+    add(x0, y0, ext.width, Math.min(0, y1) - y0);                                  // above the picture
+    add(x0, Math.max(doc.height, y0), ext.width, y1 - Math.max(doc.height, y0));  // below
+    const top = Math.max(0, y0), bottom = Math.min(doc.height, y1);
+    add(x0, top, Math.min(0, x1) - x0, bottom - top);                              // left
+    add(Math.max(doc.width, x0), top, x1 - Math.max(doc.width, x0), bottom - top); // right
+    if (!strips.length) return;
+    gl.useProgram(this.prog); gl.bindVertexArray(this.vao);
+    gl.uniform2f(this.uCanvas, cw, ch);
+    gl.uniform1i(this.uPaper, 1);
+    for (const r of strips) {
+      gl.uniform4f(this.uRect, ((r.x - view.cx) * view.scale + vp.width / 2) * dpr, ((r.y - view.cy) * view.scale + vp.height / 2) * dpr, r.width * view.scale * dpr, r.height * view.scale * dpr);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    gl.uniform1i(this.uPaper, 0);
   }
 
   /** Minimal stats for the self-test. */

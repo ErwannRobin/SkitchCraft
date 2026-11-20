@@ -276,7 +276,7 @@ export const rotationOf = (a: Annotation): number => (isRotatable(a) ? a.rotatio
 /** Rotation pivot from model data only (null for kinds that cannot rotate). */
 export function pivotOf(a: Annotation): Point | null {
   switch (a.kind) {
-    case 'rect': case 'ellipse': case 'highlight': return rectCentre(a.bounds);
+    case 'rect': case 'ellipse': case 'highlight': case 'image': return rectCentre(a.bounds);
     case 'text': case 'marker': case 'stamp': return a.position;
     case 'emoji': return a.center;
     default: return null;
@@ -290,7 +290,7 @@ export function bodyBox(a: Annotation, measure: Measure = approxMeasure): Rect {
       if (a.head === false) return padRect(boundsOfPoints(arrowCurve(a.start, a.end, a.via)), a.stroke.width / 2);
       return boundsOfPoints(arrowOutline(a.start, a.end, a.via, a.stroke.width) ?? (a.via ? [a.start, a.via, a.end] : [a.start, a.end]));
     case 'rect': case 'ellipse': return padRect(a.bounds, (a.stroke?.width ?? 0) / 2);
-    case 'highlight': case 'redaction': return a.bounds;
+    case 'highlight': case 'redaction': case 'image': return a.bounds;
     case 'text': {
       const l = textLayout(a.position, a.content, a.size, false, () => 0);
       const line = a.line;
@@ -315,7 +315,7 @@ export function bodyBox(a: Annotation, measure: Measure = approxMeasure): Rect {
 
 /** The box handles and selection frames use: the exact `bounds` for box kinds, else the body bounds. Unrotated. */
 export function frameBox(a: Annotation, measure: Measure = approxMeasure): Rect {
-  return a.kind === 'rect' || a.kind === 'ellipse' || a.kind === 'highlight' || a.kind === 'redaction' ? a.bounds : bodyBox(a, measure);
+  return a.kind === 'rect' || a.kind === 'ellipse' || a.kind === 'highlight' || a.kind === 'redaction' || a.kind === 'image' ? a.bounds : bodyBox(a, measure);
 }
 
 /** The four corners of the (rotated) body box, in document px. */
@@ -365,7 +365,7 @@ function hitUnrotated(a: Annotation, p: Point, tol: number, measure: Measure): b
       if (a.fill && d <= 1) return true;
       return Math.abs(d - 1) * Math.min(rx, ry) <= (a.stroke?.width ?? 0) / 2 + tol;
     }
-    case 'highlight': case 'redaction': return inRect(p, a.bounds, tol);
+    case 'highlight': case 'redaction': case 'image': return inRect(p, a.bounds, tol);
     case 'text': case 'marker': case 'emoji': return inRect(p, bodyBox(a, measure), tol);
     case 'stamp': {
       if (Math.hypot(p.x - a.position.x, p.y - a.position.y) <= a.radius + tol) return true;
@@ -389,17 +389,22 @@ export function hitTest(a: Annotation, p: Point, tol: number, measure: Measure =
 
 /**
  * Topmost annotation under p. Redactions sit below every other annotation (they are applied to the image
- * first), so they are tested last.
+ * first) and image layers below the redactions, so they are tested last.
  */
 export function hitTopmost(list: Annotation[], p: Point, tol: number, measure: Measure = approxMeasure): Annotation | null {
-  for (let i = list.length - 1; i >= 0; i--) if (list[i].kind !== 'redaction' && hitTest(list[i], p, tol, measure)) return list[i];
-  for (let i = list.length - 1; i >= 0; i--) if (list[i].kind === 'redaction' && hitTest(list[i], p, tol, measure)) return list[i];
+  // paint order from the top: everything else, then redactions, then image layers (part of the picture)
+  for (const tier of [(k: string) => k !== 'redaction' && k !== 'image', (k: string) => k === 'redaction', (k: string) => k === 'image']) {
+    for (let i = list.length - 1; i >= 0; i--) if (tier(list[i].kind) && hitTest(list[i], p, tol, measure)) return list[i];
+  }
   return null;
 }
 
-/** Redactions go below everything: pixelate previews first, then solid blocks (solid always wins), then the rest in order. */
+/**
+ * Image layers are part of the picture: they go first (array order), then the redactions (pixelate previews, then solid
+ * blocks, solid always wins), then everything else in order.
+ */
 export function paintOrder(list: Annotation[]): Annotation[] {
-  const rank = (a: Annotation) => (a.kind === 'redaction' ? (a.method === 'pixelate' ? 0 : 1) : 2);
+  const rank = (a: Annotation) => (a.kind === 'image' ? 0 : a.kind === 'redaction' ? (a.method === 'pixelate' ? 1 : 2) : 3);
   return [...list].sort((a, b) => rank(a) - rank(b)); // stable: array order within a rank
 }
 
@@ -408,7 +413,7 @@ export function translateAnnotation(a: Annotation, dx: number, dy: number): Anno
   const mr = (r: Rect): Rect => ({ ...r, x: r.x + dx, y: r.y + dy });
   switch (a.kind) {
     case 'arrow': return { ...a, start: mv(a.start), end: mv(a.end), via: a.via ? mv(a.via) : a.via };
-    case 'rect': case 'ellipse': case 'highlight': case 'redaction': return { ...a, bounds: mr(a.bounds) };
+    case 'rect': case 'ellipse': case 'highlight': case 'redaction': case 'image': return { ...a, bounds: mr(a.bounds) };
     case 'text': case 'marker': case 'stamp': return { ...a, position: mv(a.position) };
     case 'emoji': return { ...a, center: mv(a.center) };
     case 'pen': return { ...a, points: a.points.map(mv) };

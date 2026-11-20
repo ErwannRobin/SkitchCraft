@@ -12,6 +12,7 @@ import { PopList, usePopover } from './Popover';
 import { ColorPicker, PipetteIcon } from './ColorPicker';
 import { formatHex } from './color';
 import { startEyedropper } from './eyedropper';
+import { SIZE_IDS, SIZE_NAMES, SizeGlyph, sizeContext, sizeSubject, sizeTitle, type SizeContext } from './sizeGlyphs';
 
 const SHAPES: { id: ShapeVariant; label: string }[] = [
   { id: 'roundRect', label: 'Rounded rectangle' }, { id: 'rect', label: 'Rectangle' }, { id: 'line', label: 'Line' }, { id: 'ellipse', label: 'Ellipse' }, { id: 'highlightBox', label: 'Highlight box' },
@@ -21,7 +22,6 @@ const REDACTS: { id: RedactVariant; label: string }[] = [
   { id: 'pixelate', label: 'Obscure: rectangle (pixelate, not secure)' }, { id: 'round', label: 'Obscure: round (pixelate, not secure)' },
   { id: 'erase', label: 'Remove: rectangle (blend of the colours around)' }, { id: 'eraseRound', label: 'Remove: round (blend of the colours around)' },
 ];
-const SIZES: { id: SizeId; label: string; dot: number }[] = [{ id: 's', label: 'Small', dot: 6 }, { id: 'm', label: 'Medium', dot: 10 }, { id: 'l', label: 'Large', dot: 15 }, { id: 'xl', label: 'Extra large', dot: 19 }, { id: 'xxl', label: 'Huge', dot: 23 }];
 
 const DISABLED_STYLE = { opacity: 0.38, cursor: 'default' } as const;
 const rgb = (c: Color) => `rgb(${c.r}, ${c.g}, ${c.b})`;
@@ -141,20 +141,21 @@ function ColorWell({ label, choices, value, onPick, ring }: {
   );
 }
 
-function SizeWell({ annot, size: current }: { annot: AnnotatorApi; size: SizeId }) {
+/** The size of what the active tool (or the selection) draws, shown as that tool's own mark: line, stroke, border, letter or disc. */
+function SizeWell({ annot, size: current, ctx }: { annot: AnnotatorApi; size: SizeId; ctx: SizeContext }) {
   const size = usePopover();
-  const cur = SIZES.find((s) => s.id === current) ?? SIZES[1];
+  const title = sizeTitle(ctx, current);
   return (
     <div className="tool-wrap" ref={size.root}>
-      <button type="button" data-trigger className="tool has-variants" aria-label={`Size: ${cur.label}`} title={`Size: ${cur.label}`} aria-haspopup="menu" aria-expanded={size.open} onClick={() => size.setOpen(!size.open)}>
-        <span className="size-dot" style={{ width: cur.dot, height: cur.dot }} />
+      <button type="button" data-trigger className="tool has-variants" aria-label={title} title={title} aria-haspopup="menu" aria-expanded={size.open} onClick={() => size.setOpen(!size.open)}>
+        <SizeGlyph glyph={ctx.glyph} size={current} />
       </button>
       {size.open && (
-        <PopList label={t('Size')} cols={4} className="side flyout">
-          {SIZES.map((s) => (
-            <button key={s.id} type="button" data-item role="menuitemradio" aria-checked={current === s.id} aria-label={t(s.label)} title={t(s.label)} className="pop-item size-item"
-              onClick={() => { annot.setStyle({ size: s.id }); size.close(); }}>
-              <span className="size-dot" style={{ width: s.dot, height: s.dot }} />
+        <PopList label={t(ctx.label)} cols={SIZE_IDS.length} className="side flyout">
+          {SIZE_IDS.map((id) => (
+            <button key={id} type="button" data-item role="menuitemradio" aria-checked={current === id} aria-label={t(SIZE_NAMES[id])} title={`${t(ctx.label)}: ${t(SIZE_NAMES[id])}`} className="pop-item size-item"
+              onClick={() => { annot.setStyle({ size: id }); size.close(); }}>
+              <SizeGlyph glyph={ctx.glyph} size={id} />
             </button>
           ))}
         </PopList>
@@ -173,13 +174,15 @@ export function ToolPalette({ annot }: { annot: AnnotatorApi }) {
   // with a selection, the wells show (and change) the selected element's settings
   const shown = { ...annot.style, ...(annot.selectionStyle ?? {}) };
   const ink = inkVars(shown.color);
+  const selected = annot.annotations.find((a) => annot.selectedIds.includes(a.id));
+  const sizeCtx = sizeContext(annot.tool, annot.tool === 'pen' ? annot.style.pen : annot.style.shape, selected ? sizeSubject(selected) : null);
   return (
     <nav className="palette" aria-label={t('Annotation tools')} style={ink.style} data-ink={ink.dark ? 'dark' : undefined}>
       <div className="tools">{PALETTE_TOOLS.filter((t) => t !== 'select').map((t) => <ToolButton key={t} tool={t} annot={annot} />)}</div>
       <hr className="divider" />
       <ColorWell label={t('Colour')} choices={PALETTE} value={shown.color} onPick={(color) => annot.setStyle({ color })} />
       <ColorWell label={t('Border')} choices={OUTLINE_CHOICES} value={shown.outline} onPick={(outline) => annot.setStyle({ outline })} ring />
-      <SizeWell annot={annot} size={shown.size} />
+      {sizeCtx && <SizeWell annot={annot} size={shown.size} ctx={sizeCtx} />}
     </nav>
   );
 }

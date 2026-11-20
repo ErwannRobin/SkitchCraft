@@ -284,6 +284,25 @@ pub enum Annotation {
         #[serde(default)]
         shape: RedactionShape,
     },
+    /// Picture (pasted or lifted pixels) stretched to `bounds`; `src` is a
+    /// `data:image/png;base64,` URL.
+    Image {
+        /// Identifier.
+        id: String,
+        /// Bounds the picture is stretched to.
+        bounds: Rect,
+        /// PNG data URL.
+        src: String,
+        /// Rotation about the centre of `bounds`, degrees clockwise.
+        #[serde(default)]
+        rotation: Option<f64>,
+        /// Opacity 0..=1; absent = 1.
+        #[serde(default)]
+        opacity: Option<f64>,
+        /// Halo colour (ignored when drawing pictures).
+        #[serde(default)]
+        outline: Option<Color>,
+    },
     /// Freehand polyline.
     Pen {
         /// Identifier.

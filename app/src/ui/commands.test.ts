@@ -9,7 +9,7 @@ const host = (over: Partial<CommandHost> = {}): CommandHost => ({
   undo: noop, redo: noop, clearAnnotations: noop, selectAll: noop, duplicate: noop, deleteSelected: noop, arrange: noop, rotateSelected: noop, resetRotation: noop,
   fit: noop, actual: noop, zoomIn: noop, zoomOut: noop, imageCommands: [{ id: 'crop', label: 'Crop', keywords: ['trim'], reason: null }], runImage: noop,
   toggleStickers: noop, toggleFilmstrip: noop, toggleGrid: noop, toggleInspector: noop, compareWith: noop, toggleHud: noop, toggleFullscreen: noop, showShortcuts: noop, setWheelMode: noop,
-  captureModes: [], save: noop, saveAs: noop, saveDocument: noop, about: noop, fillScreen: noop, centerWindow: noop, showNotifications: noop, showHistory: noop, share: noop, newWindow: noop, closeWindow: noop, pasteImage: noop, capture: noop, openSettings: noop, clearRecents: noop, ...over,
+  captureModes: [], save: noop, saveAs: noop, saveDocument: noop, about: noop, fillScreen: noop, centerWindow: noop, showNotifications: noop, showHistory: noop, share: noop, newWindow: noop, closeWindow: noop, pasteImage: noop, pasteReplace: noop, capture: noop, openSettings: noop, clearRecents: noop, ...over,
 });
 
 describe('fuzzyScore', () => {
@@ -140,10 +140,10 @@ describe('pushRecent', () => {
 
 describe('closing', () => {
   const close = (over: Partial<CommandHost>) => buildCommands(host(over)).find((c) => c.id === 'file.close')!;
-  it('Close image (⌘W) closes an image or a media file, and does nothing when nothing is open', () => {
+  it('Close image (⌘W) closes an image or a media file, and the window when nothing is open', () => {
     expect(close({ hasDoc: true }).disabled).toBeFalsy();
     expect(close({ hasDoc: false, hasMedia: true }).disabled).toBeFalsy();
-    expect(close({ hasDoc: false, hasMedia: false }).disabled).toBeTruthy();
+    expect(close({ hasDoc: false, hasMedia: false }).disabled).toBeFalsy();
     expect(close({}).shortcut).toBe('⌘W');
   });
 });

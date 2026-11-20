@@ -1,13 +1,13 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
 import type { Backend } from '../lib/backend';
-import type { ImageSummary, Point, Adjustments, Color } from '../lib/types';
+import type { ImageSummary, Point, Adjustments, Color, Rect } from '../lib/types';
 import { cssMatrix, throughView } from '../edit/corrections';
 import { TileRenderer, type DrawInfo, type RenderStats, type SampleResult } from './renderer';
 import { canvasRgb, onThemeChange } from '../ui/theme';
 import { cancelEyedropper, useEyedropper } from '../ui/eyedropper';
 import { EyedropperOverlay } from './EyedropperOverlay';
 import { imagePixelAt } from './samplePoint';
-import { actualSizeScale, clampView, fitView, imageToScreen, isFitNorm, normToView, pan, percentScale, revealView, screenToImage, viewToNorm, zoomAt, type NormView, type Size, type View } from './viewport';
+import { actualSizeScale, clampView, fitView, imageToScreen, isFitNorm, normToView, pan, percentScale, revealView, screenToImage, viewToNorm, zoomAt, type Bounds, type NormView, type Size, type View } from './viewport';
 import { foldAngle, magnetRotation, notchZoomFactor, pinchWheelFactor, snapAngle, wheelAction, type WheelMode } from './wheel';
 
 export interface CanvasHandle {
@@ -89,6 +89,9 @@ interface Props {
   /** Straighten / perspective preview in the crop tool: how the picture moves (3 x 3, document px); the crop box and
    * the controls stay level. */
   imageWarp?: number[] | null;
+  /** The canvas grown by annotations past the picture (document px; may start negative), or null for the picture. The view
+   * fits and stays within it, the part outside the picture is drawn as paper. Changing it never re-fits on its own. */
+  extent?: Rect | null;
 }
 
 interface GestureState { selection: boolean; scale0: number; anchor: Point; rot: number }
@@ -110,6 +113,8 @@ function sampleUnderlay(el: HTMLElement | null, px: Point, img: { width: number;
     return { r: d[0], g: d[1], b: d[2], a: 255 };
   } catch { return null; } // a tainted canvas cannot be read
 }
+/** True when the extent reaches past the picture on any side. */
+const grown = (e: Rect, d: { width: number; height: number }) => e.x < 0 || e.y < 0 || e.x + e.width > d.width || e.y + e.height > d.height;
 const IS_MAC = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform);
 
 export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(props, ref) {
@@ -136,6 +141,11 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   const zoomAnim = useRef<{ target: number; anchor: Point; raf: number } | null>(null);
   const cb = useRef(props); cb.current = props;
   const docR = useRef(doc); docR.current = doc;
+  const extentR = useRef<Rect | null>(null); extentR.current = props.extent ?? null;
+  /** What the view fits and stays within: the grown canvas, else the picture. */
+  const bounds = (): Bounds | null => extentR.current ?? docR.current;
+  /** The extent changed while a pointer was down on a view still in fit mode: fit when it comes up. */
+  const refitPending = useRef(false);
   const [view, setView] = useState<View>(viewR.current);
   const [vp, setVp] = useState<Size>(vpR.current);
   const [hud, setHud] = useState<Hud>(hudR.current);
@@ -176,12 +186,12 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   };
 
   const emitView = useCallback(() => {
-    const d = docR.current, f = cb.current.onViewChange; if (!d || !f) return;
+    const d = extentR.current ?? docR.current, f = cb.current.onViewChange; if (!d || !f) return;
     f(viewToNorm(viewR.current, d, vpR.current));
   }, []);
   /** `keepFit`: layout-driven (resize), `silent`: programmatic (setView). Neither reports through onViewChange. */
   const apply = useCallback((v: View, keepFit = false, silent = false) => {
-    const d = docR.current; if (!d) return;
+    const d = bounds(); if (!d) return;
     viewR.current = clampView(v, d, vpR.current, dprR.current);
     if (!keepFit) fitMode.current = false;
     schedule();
@@ -192,7 +202,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
     zoomAnim.current = null;
   }, []);
   const fit = useCallback(() => {
-    const d = docR.current; if (!d) return;
+    const d = bounds(); if (!d) return;
     stopZoomAnim();
     fitMode.current = true; viewR.current = fitView(d, vpR.current); schedule();
   }, [schedule, stopZoomAnim]);
@@ -202,7 +212,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   }, [apply]);
   /** Mouse-wheel zoom: eases towards the target scale, keeping the point under the cursor fixed. */
   const smoothZoom = useCallback((anchor: Point, factor: number) => {
-    const d = docR.current; if (!d) return;
+    const d = bounds(); if (!d) return;
     const cur = zoomAnim.current;
     const target = clampView({ ...viewR.current, scale: (cur ? cur.target : viewR.current.scale) * factor }, d, vpR.current, dprR.current).scale;
     zoomAnim.current = { target, anchor, raf: cur?.raf ?? 0 };
@@ -233,13 +243,13 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   useImperativeHandle(ref, () => ({
     fit: () => { fit(); emitView(); },
     fitBetween: (top, bottom) => {
-      const d = docR.current, vp = vpR.current; if (!d) return;
+      const d = bounds(), vp = vpR.current; if (!d) return;
       const room = { width: vp.width, height: Math.max(40, vp.height - top - bottom) };
       const v = fitView(d, room);
       // the picture's centre goes to the middle of the free band
       const target = top + room.height / 2;
       stopZoomAnim(); fitMode.current = false;
-      viewR.current = { scale: v.scale, cx: d.width / 2, cy: d.height / 2 - (target - vp.height / 2) / v.scale };
+      viewR.current = { scale: v.scale, cx: (d.x ?? 0) + d.width / 2, cy: (d.y ?? 0) + d.height / 2 - (target - vp.height / 2) / v.scale };
       schedule(); emitView();
     }, actual: () => { interact(); stopZoomAnim(); zoomTo(actualSizeScale(dprR.current)); },
     zoomToPercent: (p) => { interact(); stopZoomAnim(); zoomTo(percentScale(p, dprR.current)); },
@@ -269,14 +279,14 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
       return { x: s.x + r.left, y: s.y + r.top };
     },
     viewCenter: () => (docR.current ? { x: viewR.current.cx, y: viewR.current.cy } : null),
-    getView: () => (docR.current ? viewToNorm(viewR.current, docR.current, vpR.current) : null),
+    getView: () => { const d = bounds(); return d ? viewToNorm(viewR.current, d, vpR.current) : null; },
     reveal: (rect) => {
-      const d = docR.current; if (!d) return;
+      if (!bounds()) return;
       const v = revealView(viewR.current, vpR.current, rect);
       if (v) { stopZoomAnim(); apply(v, false, true); }
     },
     setView: (n) => {
-      const d = docR.current; if (!d) return;
+      const d = bounds(); if (!d) return;
       stopZoomAnim();
       if (isFitNorm(n)) { fitMode.current = true; viewR.current = fitView(d, vpR.current); schedule(); return; }
       apply(normToView(n, d, vpR.current, dprR.current), false, true);
@@ -303,9 +313,23 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   // document change
   useEffect(() => {
     rend.current?.setDocument(doc);
+    if (rend.current) rend.current.extent = extentR.current;
     if (doc) fit(); else schedule();
     setViewRot({ deg: 0, animate: false });
   }, [doc, fit, schedule]);
+
+  // the grown canvas changed (an annotation moved past the picture, or back): the paper and the limits follow live;
+  // the view itself re-fits while it is still in fit mode (e.g. undo of a move that had grown the canvas), but never under
+  // a pointer that is down: that waits for the pointer to come up
+  const ext = props.extent;
+  useEffect(() => {
+    if (rend.current) rend.current.extent = extentR.current;
+    if (docR.current) {
+      if (fitMode.current) { if (drag.current) refitPending.current = true; else fit(); }
+      else apply(viewR.current, true);
+    }
+    schedule();
+  }, [ext?.x, ext?.y, ext?.width, ext?.height, fit, apply, schedule]);
 
   // size + dpr tracking
   useEffect(() => {
@@ -413,7 +437,8 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   useEffect(() => setCursor(annotating ? 'crosshair' : selecting ? 'default' : 'grab'), [annotating, selecting]);
 
   const local = (e: { clientX: number; clientY: number }) => { const r = wrap.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-  const cancelDrag = () => { const d = drag.current; drag.current = null; if (d?.mode === 'tool') cb.current.onToolCancel(); };
+  const flushRefit = () => { if (refitPending.current) { refitPending.current = false; if (fitMode.current) fit(); } };
+  const cancelDrag = () => { const d = drag.current; drag.current = null; if (d?.mode === 'tool') cb.current.onToolCancel(); flushRefit(); };
   const toImg = (e: { clientX: number; clientY: number }) => screenToImage(viewR.current, vpR.current, local(e));
   const tctx = (e: { shiftKey: boolean; altKey: boolean }): ToolPointerCtx => ({ scale: viewR.current.scale, shift: e.shiftKey, alt: e.altKey });
 
@@ -479,6 +504,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
         if (e.pointerType === 'touch') { touches.current.delete(e.pointerId); if (touch0.current) { endTouchGesture(); return; } }
         const d = drag.current; drag.current = null;
         if (d?.mode === 'tool') cb.current.onToolUp(toImg(e), tctx(e));
+        flushRefit();
       }}
       onPointerCancel={(e) => { touches.current.delete(e.pointerId); if (touch0.current) endTouchGesture(); cancelDrag(); }}
       onLostPointerCapture={cancelDrag}
@@ -510,6 +536,12 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
       >
         <canvas ref={canvas} className="gl-canvas" aria-label="Image viewer" role="img"
           style={warp && doc ? { transformOrigin: '0 0', transform: cssMatrix(throughView(warp, view.scale, vp.width / 2 - view.cx * view.scale, vp.height / 2 - view.cy * view.scale)) } : undefined} />
+        {doc && props.extent && grown(props.extent, doc) && (
+          <div className="paper-frame" aria-hidden="true" style={{
+            left: (props.extent.x - view.cx) * view.scale + vp.width / 2, top: (props.extent.y - view.cy) * view.scale + vp.height / 2,
+            width: props.extent.width * view.scale, height: props.extent.height * view.scale,
+          }} />
+        )}
         {glError && <div className="gl-error" role="alert">WebGL2 unavailable: {glError}</div>}
         {!doc && !glError && <div className="empty">Open an image or folder, or drop one here.</div>}
         {doc && props.children?.(view, vp, { doc, interacting: hudR.current.interacting, fetchTile: (d, l, c, r, sg) => backend.fetchTile(d, l, c, r, sg) })}

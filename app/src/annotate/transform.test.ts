@@ -15,6 +15,7 @@ const sample = (): Annotation[] => [
   { kind: 'highlight', id: 'h', bounds: { x: 60, y: 10, width: 30, height: 12 }, color: { ...C, a: 115 } },
   { kind: 'redaction', id: 'x', bounds: { x: 1, y: 2, width: 20, height: 10 }, method: 'solid' },
   { kind: 'pen', id: 'p', points: [{ x: 3, y: 4 }, { x: 30, y: 40 }, { x: 60, y: 8 }], stroke, highlighter: false },
+  { kind: 'image', id: 'i', bounds: { x: 10, y: 50, width: 40, height: 20 }, src: 'data:image/png;base64,AAAA', rotation: 25, opacity: 0.5 },
 ];
 const SIZE = { width: 120, height: 100 };
 
@@ -228,5 +229,29 @@ describe('rotate and scale about a pivot', () => {
     expect(scaleAnnotation(text, 2, o)).toMatchObject({ size: 24, position: { x: 24, y: 88 } });
     expect(scaleAnnotation(marker, 0.5, o)).toMatchObject({ radius: 4 });
     expect(scaleAnnotation(emoji, 2, o)).toMatchObject({ size: 48 });
+  });
+});
+
+describe('image annotations', () => {
+  const img = (): Extract<Annotation, { kind: 'image' }> => ({ kind: 'image', id: 'i', bounds: { x: 10, y: 50, width: 40, height: 20 }, src: 'data:image/png;base64,AAAA' });
+  it('a quarter turn of the picture turns the image: same size, rotation +90 (the content cannot be folded away)', () => {
+    const map = editPointMap({ op: 'rotate', quarterTurns: 1 }, SIZE, { width: 100, height: 120 })!;
+    const r = mapAnnotation(img(), map) as Extract<Annotation, { kind: 'image' }>;
+    expect(r.bounds.width).toBeCloseTo(40); expect(r.bounds.height).toBeCloseTo(20);
+    expect(r.rotation).toBeCloseTo(90);
+    expect(r.src).toBe(img().src);
+    // the centre follows the pixels: (30, 60) -> (100 - 60, 30)
+    expect(r.bounds.x + r.bounds.width / 2).toBeCloseTo(40); expect(r.bounds.y + r.bounds.height / 2).toBeCloseTo(30);
+  });
+  it('keeps opacity and scales with the map', () => {
+    const map = editPointMap({ op: 'upscale', factor: 2 }, SIZE, { width: 240, height: 200 })!;
+    expect(mapAnnotation({ ...img(), opacity: 0.4 }, map)).toMatchObject({ opacity: 0.4, bounds: { x: 20, y: 100, width: 80, height: 40 } });
+  });
+  it('the selection rotates it about a pivot and scales it, keeping the ratio', () => {
+    const r = rotateAnnotation(img(), 90, { x: 30, y: 60 }) as Extract<Annotation, { kind: 'image' }>;
+    expect(r.rotation).toBeCloseTo(90);
+    expect(r.bounds).toMatchObject({ x: 10, y: 50, width: 40, height: 20 });
+    const s = scaleAnnotation(img(), 2, { x: 0, y: 0 }) as Extract<Annotation, { kind: 'image' }>;
+    expect(s.bounds).toMatchObject({ x: 20, y: 100, width: 80, height: 40 });
   });
 });

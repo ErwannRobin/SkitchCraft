@@ -22,14 +22,14 @@ export function recolourAnnotation(a: Annotation, color: Color): Annotation {
     }
     case 'highlight': return { ...a, color: { ...color, a: a.color.a } };
     case 'pen': return { ...a, stroke: { ...a.stroke, color: a.highlighter ? { ...color, a: a.stroke.color.a } : color } };
-    case 'redaction': case 'emoji': return a;
+    case 'redaction': case 'emoji': case 'image': return a;
   }
 }
 
 /** Set the halo ("border") colour on the kinds that have one. */
 export function outlineAnnotation(a: Annotation, outline: Color): Annotation {
   switch (a.kind) {
-    case 'highlight': case 'redaction': return a;
+    case 'highlight': case 'redaction': case 'image': return a;
     case 'pen': return a.highlighter ? a : { ...a, outline };
     default: return { ...a, outline };
   }
@@ -58,7 +58,7 @@ export function resizeAnnotation(a: Annotation, w: number): Annotation {
     case 'text': return { ...a, size: 8 * w };
     case 'marker': case 'stamp': return { ...a, radius: 5 * w };
     case 'emoji': return { ...a, size: 14 * w };
-    case 'highlight': case 'redaction': return a;
+    case 'highlight': case 'redaction': case 'image': return a;
   }
 }
 
@@ -85,9 +85,9 @@ export function styleOfAnnotation(a: Annotation, base: number): Partial<ToolStyl
     case 'marker': case 'stamp': out.color = a.color; w = a.radius / 5; break;
     case 'emoji': w = a.size / 14; break;
     case 'highlight': out.color = { ...a.color, a: 255 }; break;
-    case 'redaction': break;
+    case 'redaction': case 'image': break;
   }
-  if ('outline' in a && a.outline) out.outline = a.outline;
+  if (a.kind !== 'image' && 'outline' in a && a.outline) out.outline = a.outline;
   if (w != null && base > 0) {
     let best: SizeId = 'l', d = Infinity;
     for (const [id, f] of Object.entries(SIZE_FACTORS) as [SizeId, number][]) { const e = Math.abs(Math.log(w / (base * f))); if (e < d) { d = e; best = id; } }

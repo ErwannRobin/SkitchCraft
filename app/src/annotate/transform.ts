@@ -90,6 +90,13 @@ export function mapAnnotation(a: Annotation, map: PointMap): Annotation {
       return withRotation({ ...a, bounds: m.bounds }, m.rotation);
     }
     case 'redaction': return { ...a, bounds: boundsOfPoints(rectCorners(a.bounds).map(map)) };
+    case 'image': {
+      // the picture is not symmetric: no quarter-turn folding into a width/height swap, the rotation carries it
+      const c = rectCentre(a.bounds), c2 = map(c), j = jacobian(map, c), r = (rotationOf(a) * Math.PI) / 180;
+      const ju = apply(j, { x: Math.cos(r), y: Math.sin(r) }), jv = apply(j, { x: -Math.sin(r), y: Math.cos(r) });
+      const w = a.bounds.width * Math.hypot(ju.x, ju.y), h = a.bounds.height * Math.hypot(jv.x, jv.y);
+      return withRotation({ ...a, bounds: { x: c2.x - w / 2, y: c2.y - h / 2, width: w, height: h } }, mappedRotation(j, rotationOf(a)));
+    }
     case 'text': {
       const j = jacobian(map, a.position), rotation = mappedRotation(j, rotationOf(a));
       const position = det(j) < 0 ? reflectedTextOrigin(a, map, rotation) : map(a.position);
@@ -154,7 +161,7 @@ export function editPointMap(op: EditOp, before: Size, after: Size): PointMap | 
     case 'upscale': return (p) => ({ x: p.x * op.factor, y: p.y * op.factor });
     case 'perspective':
       return homography(op.quad, [{ x: 0, y: 0 }, { x: after.width, y: 0 }, { x: after.width, y: after.height }, { x: 0, y: after.height }]);
-    case 'redEye': case 'removeBackground': case 'adjust': return null;
+    case 'redEye': case 'removeBackground': case 'adjust': case 'clear': return null;
     case 'resize': { const sx = after.width / before.width, sy = after.height / before.height; return (p) => ({ x: p.x * sx, y: p.y * sy }); }
     case 'rotateAngle': {
       // clockwise on screen (y down), centre to centre
@@ -185,7 +192,7 @@ export function rotateAnnotation(a: Annotation, d: number, about: Point): Annota
     case 'arrow': return { ...a, start: rp(a.start), end: rp(a.end), via: a.via ? rp(a.via) : a.via };
     case 'pen': return { ...a, points: a.points.map(rp) };
     case 'redaction': return a; // must stay on the pixels it hides
-    case 'rect': case 'ellipse': case 'highlight': return withRotation({ ...a, bounds: recentre(a.bounds) }, normDeg(rotationOf(a) + d));
+    case 'rect': case 'ellipse': case 'highlight': case 'image': return withRotation({ ...a, bounds: recentre(a.bounds) }, normDeg(rotationOf(a) + d));
     case 'text': case 'marker': case 'stamp': return withRotation({ ...a, position: rp(a.position) }, normDeg(rotationOf(a) + d));
     case 'emoji': return withRotation({ ...a, center: rp(a.center) }, normDeg(rotationOf(a) + d));
   }
@@ -199,7 +206,7 @@ export function scaleAnnotation(a: Annotation, k: number, about: Point): Annotat
     case 'arrow': return { ...a, start: sp(a.start), end: sp(a.end), via: a.via ? sp(a.via) : a.via };
     case 'pen': return { ...a, points: a.points.map(sp) };
     case 'rect': return { ...a, bounds: sb(a.bounds), cornerRadius: a.cornerRadius * k };
-    case 'ellipse': case 'highlight': return { ...a, bounds: sb(a.bounds) };
+    case 'ellipse': case 'highlight': case 'image': return { ...a, bounds: sb(a.bounds) };
     case 'redaction': return a;
     case 'text': return { ...a, position: sp(a.position), size: a.size * k };
     case 'marker': case 'stamp': return { ...a, position: sp(a.position), radius: a.radius * k };

@@ -5,11 +5,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
-use tauri::{Emitter, State};
 use sc_annotate::{Annotation, Rect};
 use sc_engine::{ExportFormat, ImageSummary, Raster};
 use sc_folder::{FolderEntry, SortKey};
+use serde::{Deserialize, Serialize};
+use tauri::{Emitter, State};
 
 use crate::error::CmdError;
 use crate::pdf_text::{PdfLineEdit, PdfSaveNotes};
@@ -154,20 +154,83 @@ fn crop_raster(raster: Raster, crop: &Rect) -> Result<Raster, CmdError> {
     })
 }
 
+/// Transparent margins added around the base image before annotations are drawn (the canvas grown by
+/// annotations). Annotations and `crop` then arrive in padded coordinates.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Padding {
+    #[serde(default)]
+    pub left: u32,
+    #[serde(default)]
+    pub top: u32,
+    #[serde(default)]
+    pub right: u32,
+    #[serde(default)]
+    pub bottom: u32,
+}
+
+impl Padding {
+    fn is_zero(&self) -> bool {
+        *self == Padding::default()
+    }
+}
+
+/// Size of an image of `width` x `height` after `pad`, or an error when it exceeds `max_pixels`.
+fn padded_size(
+    width: u32,
+    height: u32,
+    pad: Option<&Padding>,
+    max_pixels: u64,
+) -> Result<(u32, u32), CmdError> {
+    let Some(p) = pad.filter(|p| !p.is_zero()) else {
+        return Ok((width, height));
+    };
+    let w = u64::from(width) + u64::from(p.left) + u64::from(p.right);
+    let h = u64::from(height) + u64::from(p.top) + u64::from(p.bottom);
+    if w > u64::from(u32::MAX) || h > u64::from(u32::MAX) || w * h > max_pixels {
+        return Err(CmdError::new(
+            "too_large",
+            format!("the grown canvas of {w}x{h} exceeds the limit of {max_pixels} pixels"),
+        ));
+    }
+    Ok((w as u32, h as u32))
+}
+
+/// The raster on a transparent canvas grown by `pad` (unchanged when `pad` is absent or zero).
+fn pad_raster(raster: Raster, pad: Option<&Padding>, max_pixels: u64) -> Result<Raster, CmdError> {
+    let (w, h) = padded_size(raster.width, raster.height, pad, max_pixels)?;
+    let Some(p) = pad.filter(|p| !p.is_zero()) else {
+        return Ok(raster);
+    };
+    let mut pixels = vec![0u8; w as usize * h as usize * 4];
+    let src_row = raster.width as usize * 4;
+    let dst_row = w as usize * 4;
+    for y in 0..raster.height as usize {
+        let d = (y + p.top as usize) * dst_row + p.left as usize * 4;
+        pixels[d..d + src_row].copy_from_slice(&raster.pixels[y * src_row..(y + 1) * src_row]);
+    }
+    Ok(Raster {
+        width: w,
+        height: h,
+        pixels,
+    })
+}
+
 struct Rendered {
     raster: Raster,
     render_ms: f64,
     warnings: Vec<String>,
 }
 
-/// Render, verify redactions, then crop. Shared by export and copy.
+/// Pad, render, verify redactions, then crop. Shared by export and copy.
 fn render_pipeline(
     state: &AppState,
     doc_id: u64,
     annotations: &[Annotation],
     crop: Option<&Rect>,
+    pad: Option<&Padding>,
 ) -> Result<Rendered, CmdError> {
-    let mut raster = state.store.full_image(doc_id)?;
+    let mut raster = pad_raster(state.store.full_image(doc_id)?, pad, state.max_pixels)?;
     let t = Instant::now();
     let report = sc_annotate::render(
         raster.width,
@@ -254,6 +317,11 @@ fn resolve_format(out: &Path, options: Option<&ExportOptions>) -> Result<ExportF
             o.format
         )));
     }
+    flat_format(o)
+}
+
+/// The flat encoder for `o` (everything but OpenRaster); validates the quality.
+fn flat_format(o: &ExportOptions) -> Result<ExportFormat, CmdError> {
     let quality = o.quality.unwrap_or(DEFAULT_QUALITY);
     if !(1..=100).contains(&quality) {
         return Err(CmdError::invalid("quality must be between 1 and 100"));
@@ -284,6 +352,7 @@ fn export_ora_impl(
     annotations: &[Annotation],
     out_path: &str,
     crop: Option<&Rect>,
+    pad: Option<&Padding>,
 ) -> Result<ExportReport, CmdError> {
     let out = Path::new(out_path);
     if !out
@@ -295,7 +364,7 @@ fn export_ora_impl(
             "the file extension must be \".ora\" for the OpenRaster format",
         ));
     }
-    let (doc, warnings, render_ms) = ora_document(state, doc_id, annotations, crop)?;
+    let (doc, warnings, render_ms) = ora_document(state, doc_id, annotations, crop, pad)?;
     let (w, h) = (doc.width, doc.height);
     let t = Instant::now();
     sc_ora::write(&doc, out).map_err(ora_error)?;
@@ -326,13 +395,14 @@ fn ora_document(
     doc_id: u64,
     annotations: &[Annotation],
     crop: Option<&Rect>,
+    pad: Option<&Padding>,
 ) -> Result<(sc_ora::Document, Vec<String>, f64), CmdError> {
     let (redactions, others): (Vec<Annotation>, Vec<Annotation>) = annotations
         .iter()
         .cloned()
         .partition(|a| matches!(a, Annotation::Redaction { .. }));
 
-    let mut base = state.store.full_image(doc_id)?;
+    let mut base = pad_raster(state.store.full_image(doc_id)?, pad, state.max_pixels)?;
     let (width, height) = (base.width, base.height);
     let t = Instant::now();
     let mut warnings = Vec::new();
@@ -437,7 +507,7 @@ fn save_document_impl(
     let annotations: Vec<Annotation> =
         serde_json::from_value(objects.clone()).map_err(|e| CmdError::invalid(e.to_string()))?;
     // what other apps show: flattened layers, redactions burned in
-    let (doc, _, _) = ora_document(state, doc_id, &annotations, crop)?;
+    let (doc, _, _) = ora_document(state, doc_id, &annotations, crop, None)?;
     let (name, bytes) = match source_path {
         Some(p) => (
             p.file_name()
@@ -559,17 +629,18 @@ fn export_impl(
     out_path: &str,
     crop: Option<&Rect>,
     options: Option<&ExportOptions>,
+    pad: Option<&Padding>,
 ) -> Result<ExportReport, CmdError> {
     let out = Path::new(out_path);
     if options.is_some_and(|o| o.format == ExportKind::Ora) {
-        return export_ora_impl(state, doc_id, annotations, out_path, crop);
+        return export_ora_impl(state, doc_id, annotations, out_path, crop, pad);
     }
     let format = resolve_format(out, options)?;
     let Rendered {
         raster,
         render_ms,
         warnings,
-    } = render_pipeline(state, doc_id, annotations, crop)?;
+    } = render_pipeline(state, doc_id, annotations, crop, pad)?;
 
     let t = Instant::now();
     let bytes = sc_engine::encode(&raster, format)?;
@@ -603,6 +674,7 @@ pub async fn export_flattened(
     out_path: String,
     crop: Option<Rect>,
     options: Option<ExportOptions>,
+    pad: Option<Padding>,
 ) -> Result<ExportReport, CmdError> {
     let state = state.inner().clone();
     blocking(move || {
@@ -613,6 +685,7 @@ pub async fn export_flattened(
             &out_path,
             crop.as_ref(),
             options.as_ref(),
+            pad.as_ref(),
         )
     })
     .await
@@ -634,8 +707,9 @@ fn copy_impl(
     doc_id: u64,
     annotations: &[Annotation],
     crop: Option<&Rect>,
+    pad: Option<&Padding>,
 ) -> Result<(Raster, CopyReport), CmdError> {
-    let r = render_pipeline(state, doc_id, annotations, crop)?;
+    let r = render_pipeline(state, doc_id, annotations, crop, pad)?;
     let report = CopyReport {
         width: r.raster.width,
         height: r.raster.height,
@@ -652,22 +726,29 @@ pub async fn copy_flattened(
     doc_id: u64,
     annotations: Vec<Annotation>,
     crop: Option<Rect>,
+    pad: Option<Padding>,
 ) -> Result<CopyReport, CmdError> {
     let state = state.inner().clone();
     blocking(move || {
-        let (raster, report) = copy_impl(&state, doc_id, &annotations, crop.as_ref())?;
-        let mut clipboard = arboard::Clipboard::new()
-            .map_err(|e| CmdError::new("io", format!("clipboard unavailable: {e}")))?;
-        clipboard
-            .set_image(arboard::ImageData {
-                width: raster.width as usize,
-                height: raster.height as usize,
-                bytes: std::borrow::Cow::Owned(raster.pixels),
-            })
-            .map_err(|e| CmdError::new("io", format!("could not write to clipboard: {e}")))?;
+        let (raster, report) =
+            copy_impl(&state, doc_id, &annotations, crop.as_ref(), pad.as_ref())?;
+        write_clipboard(raster)?;
         Ok(report)
     })
     .await
+}
+
+/// Puts the pixels on the system clipboard as an image.
+fn write_clipboard(raster: Raster) -> Result<(), CmdError> {
+    let mut clipboard = arboard::Clipboard::new()
+        .map_err(|e| CmdError::new("io", format!("clipboard unavailable: {e}")))?;
+    clipboard
+        .set_image(arboard::ImageData {
+            width: raster.width as usize,
+            height: raster.height as usize,
+            bytes: std::borrow::Cow::Owned(raster.pixels),
+        })
+        .map_err(|e| CmdError::new("io", format!("could not write to clipboard: {e}")))
 }
 
 #[tauri::command]
@@ -724,6 +805,7 @@ fn edit_impl(
     window: &tauri::WebviewWindow,
     doc_id: u64,
     op: &sc_edit::EditOp,
+    region: Option<&Rect>,
 ) -> Result<EditResult, CmdError> {
     let _guard = EditGuard::acquire(state)?;
     let source = state
@@ -750,7 +832,21 @@ fn edit_impl(
         report: &report,
         cancel: &_guard.cancel,
     };
-    let out = sc_edit::apply(&input, op, state.max_pixels, &progress)?;
+    let out = match region {
+        Some(r) => sc_edit::apply_region(
+            &input,
+            op,
+            sc_edit::Rect {
+                x: r.x,
+                y: r.y,
+                width: r.width,
+                height: r.height,
+            },
+            state.max_pixels,
+            &progress,
+        )?,
+        None => sc_edit::apply(&input, op, state.max_pixels, &progress)?,
+    };
     let (width, height) = out.image.dimensions();
     let summary = state.store.insert_derived(
         Raster {
@@ -772,9 +868,10 @@ pub async fn edit_image(
     state: Shared<'_>,
     doc_id: u64,
     op: sc_edit::EditOp,
+    region: Option<Rect>,
 ) -> Result<EditResult, CmdError> {
     let state = state.inner().clone();
-    blocking(move || edit_impl(&state, &window, doc_id, &op)).await
+    blocking(move || edit_impl(&state, &window, doc_id, &op, region.as_ref())).await
 }
 
 #[derive(Debug, Serialize)]
@@ -837,7 +934,16 @@ mod tests {
         for ok in ["https://a.b/c?d=1", "http://a.b", "mailto:me@a.b"] {
             assert!(openable_url(ok), "{ok}");
         }
-        for bad in ["file:///x", "javascript:alert(1)", "https://a b", "https://", "mailto:", "-n https://x", "https://a\u{7}b", "https://a\"b"] {
+        for bad in [
+            "file:///x",
+            "javascript:alert(1)",
+            "https://a b",
+            "https://",
+            "mailto:",
+            "-n https://x",
+            "https://a\u{7}b",
+            "https://a\"b",
+        ] {
             assert!(!openable_url(bad), "{bad}");
         }
     }
@@ -845,7 +951,12 @@ mod tests {
     #[test]
     fn links_become_page_links_or_are_left_out() {
         let spec = |url: Option<&str>, page: Option<usize>| PdfLinkSpec {
-            bbox: Rect { x: 30.0, y: 40.0, width: 5.0, height: 6.0 },
+            bbox: Rect {
+                x: 30.0,
+                y: 40.0,
+                width: 5.0,
+                height: 6.0,
+            },
             url: url.map(str::to_owned),
             page,
         };
@@ -909,6 +1020,7 @@ mod tests {
             id,
             &[redaction()],
             out.to_str().unwrap(),
+            None,
             None,
             None,
         )
@@ -1176,19 +1288,204 @@ mod tests {
     }
 
     #[test]
+    fn padding_grows_the_canvas_with_transparent_pixels() {
+        let (_d, state, id) = setup();
+        let pad = Padding {
+            left: 3,
+            top: 2,
+            right: 5,
+            bottom: 1,
+        };
+        let r = render_pipeline(&state, id, &[], None, Some(&pad))
+            .unwrap()
+            .raster;
+        assert_eq!((r.width, r.height), (72, 67));
+        let px = |x: usize, y: usize| {
+            let i = (y * 72 + x) * 4;
+            r.pixels[i..i + 4].to_vec()
+        };
+        assert_eq!(px(0, 0), [0, 0, 0, 0]);
+        assert_eq!(px(2, 10), [0, 0, 0, 0]);
+        assert_eq!(px(3, 2), [200, 100, 50, 255]);
+        assert_eq!(px(66, 65), [200, 100, 50, 255]);
+        assert_eq!(px(67, 30), [0, 0, 0, 0]);
+        assert_eq!(px(30, 66), [0, 0, 0, 0]);
+        // crop in padded coordinates; zero pad = unchanged
+        let c = render_pipeline(&state, id, &[], Some(&rc(0.0, 0.0, 10.0, 10.0)), Some(&pad))
+            .unwrap()
+            .raster;
+        assert_eq!((c.width, c.height), (10, 10));
+        let same = render_pipeline(&state, id, &[], None, Some(&Padding::default()))
+            .unwrap()
+            .raster;
+        assert_eq!((same.width, same.height), (64, 64));
+        // the grown canvas respects the pixel limit
+        let huge = Padding {
+            left: 0,
+            top: 0,
+            right: 1 << 30,
+            bottom: 1 << 30,
+        };
+        assert_eq!(
+            render_pipeline(&state, id, &[], None, Some(&huge))
+                .err()
+                .unwrap()
+                .code,
+            "too_large"
+        );
+    }
+
+    #[test]
+    fn padded_export_writes_the_grown_size() {
+        let (dir, state, id) = setup();
+        let out = dir.path().join("grown.png");
+        let pad = Padding {
+            left: 10,
+            top: 0,
+            right: 0,
+            bottom: 6,
+        };
+        let rep = export_impl(
+            &state,
+            id,
+            &[],
+            out.to_str().unwrap(),
+            None,
+            None,
+            Some(&pad),
+        )
+        .unwrap();
+        assert_eq!((rep.width, rep.height), (74, 70));
+        let ora = dir.path().join("grown.ora");
+        let o = ExportOptions {
+            format: ExportKind::Ora,
+            quality: None,
+            lossless: None,
+        };
+        let rep = export_impl(
+            &state,
+            id,
+            &[],
+            ora.to_str().unwrap(),
+            None,
+            Some(&o),
+            Some(&pad),
+        )
+        .unwrap();
+        assert_eq!((rep.width, rep.height), (74, 70));
+    }
+
+    #[test]
+    fn bmp_estimate_is_exact() {
+        let (dir, state, id) = setup();
+        let o = ExportOptions {
+            format: ExportKind::Bmp,
+            quality: None,
+            lossless: None,
+        };
+        let pad = Padding {
+            left: 1,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        };
+        for (crop, pad) in [
+            (None, None),
+            (None, Some(pad)),
+            (Some(rc(0.0, 0.0, 13.0, 7.0)), Some(pad)),
+        ] {
+            let out = dir.path().join("e.bmp");
+            let rep = export_impl(
+                &state,
+                id,
+                &[],
+                out.to_str().unwrap(),
+                crop.as_ref(),
+                Some(&o),
+                pad.as_ref(),
+            )
+            .unwrap();
+            let est = estimate_impl(&state, id, &[], crop.as_ref(), &o, pad.as_ref()).unwrap();
+            assert_eq!(est, rep.bytes);
+        }
+    }
+
+    #[test]
+    fn estimates_are_in_the_right_ballpark() {
+        let (dir, state, id) = setup();
+        for (format, lossless) in [
+            (ExportKind::Png, None),
+            (ExportKind::Jpeg, None),
+            (ExportKind::Webp, Some(true)),
+            (ExportKind::Webp, Some(false)),
+            (ExportKind::Tiff, None),
+            (ExportKind::Ora, None),
+        ] {
+            let o = ExportOptions {
+                format,
+                quality: Some(80),
+                lossless,
+            };
+            let ext = format.extensions()[0];
+            let out = dir.path().join(format!("e.{ext}"));
+            let rep =
+                export_impl(&state, id, &[], out.to_str().unwrap(), None, Some(&o), None).unwrap();
+            let est = estimate_impl(&state, id, &[], None, &o, None).unwrap();
+            // small pictures are encoded as they are, so the estimate is the real size (ORA: same layers)
+            assert_eq!(est, rep.bytes, "{format:?}");
+        }
+    }
+
+    #[test]
+    fn large_estimates_scale_by_pixel_ratio() {
+        assert_eq!(reduced_size(1000, 1000), (1000, 1000));
+        let (w, h) = reduced_size(4000, 3000);
+        assert!(u64::from(w) * u64::from(h) <= 1_000_000 + 4000, "{w}x{h}");
+        assert_eq!(scale_bytes(100, 4_000_000, 1_000_000, 1.0), 400);
+        assert_eq!(
+            scale_bytes(100, 4_000_000, 1_000_000, 0.9),
+            (100.0 * 4f64.powf(0.9)).round() as u64
+        );
+        assert_eq!(scale_bytes(100, 500, 500, 0.9), 100);
+    }
+
+    #[test]
+    fn blank_documents_region_and_png_layers() {
+        let (_d, state, id) = setup();
+        // region_raster snaps outward and clips; empty is invalid
+        let r = region_raster(&state, id, &rc(1.5, 1.5, 2.0, 2.0)).unwrap();
+        assert_eq!((r.width, r.height), (3, 3));
+        assert_eq!(
+            region_raster(&state, id, &rc(100.0, 100.0, 5.0, 5.0))
+                .unwrap_err()
+                .code,
+            "invalid"
+        );
+        let layer = png_layer(&r).unwrap();
+        assert!(layer.data_url.starts_with("data:image/png;base64,"));
+        assert_eq!((layer.width, layer.height), (3, 3));
+    }
+
+    #[test]
     fn pipeline_crops_after_redaction() {
         let (_dir, state, id) = setup();
-        let (r, rep) =
-            copy_impl(&state, id, &[redaction()], Some(&rc(4.0, 4.0, 10.0, 10.0))).unwrap();
+        let (r, rep) = copy_impl(
+            &state,
+            id,
+            &[redaction()],
+            Some(&rc(4.0, 4.0, 10.0, 10.0)),
+            None,
+        )
+        .unwrap();
         assert_eq!((r.width, r.height), (10, 10));
         assert_eq!((rep.width, rep.height), (10, 10));
         assert!(rep.redactions_verified);
         let px = |x: usize, y: usize| r.pixels[(y * 10 + x) * 4..][..4].to_vec();
         assert_eq!(px(6, 6), vec![0, 0, 0, 255]); // redaction starts at (8,8) -> local (4,4)
         assert_eq!(px(0, 0), vec![200, 100, 50, 255]);
-        let err = copy_impl(&state, id, &[], Some(&rc(100.0, 100.0, 5.0, 5.0))).unwrap_err();
+        let err = copy_impl(&state, id, &[], Some(&rc(100.0, 100.0, 5.0, 5.0)), None).unwrap_err();
         assert_eq!(err.code, "invalid");
-        let err = copy_impl(&state, 999, &[], None).unwrap_err();
+        let err = copy_impl(&state, 999, &[], None, None).unwrap_err();
         assert_eq!(err.code, "not_found");
         // unverifiable solid redaction is refused
         let bad = Annotation::Redaction {
@@ -1198,7 +1495,7 @@ mod tests {
             shape: Default::default(),
         };
         assert_eq!(
-            copy_impl(&state, id, &[bad], None).unwrap_err().code,
+            copy_impl(&state, id, &[bad], None, None).unwrap_err().code,
             "redaction_failed"
         );
     }
@@ -1213,6 +1510,7 @@ mod tests {
             dir.path().join("o.gif").to_str().unwrap(),
             None,
             None,
+            None,
         );
         assert_eq!(bad.unwrap_err().code, "invalid");
         let missing = export_impl(
@@ -1220,6 +1518,7 @@ mod tests {
             999,
             &[],
             dir.path().join("o.png").to_str().unwrap(),
+            None,
             None,
             None,
         );
@@ -1331,7 +1630,8 @@ mod tests {
         ] {
             let out = dir.path().join(name);
             let o = opts(kind, Some(80), lossless);
-            let rep = export_impl(&state, id, &[], out.to_str().unwrap(), None, Some(&o)).unwrap();
+            let rep =
+                export_impl(&state, id, &[], out.to_str().unwrap(), None, Some(&o), None).unwrap();
             assert_eq!((rep.width, rep.height), (64, 64), "{name}");
             assert!(out.exists() && !dir.path().join(format!("{name}.sc-tmp")).exists());
             let (r, _, _) = sc_engine::decode_file(&out, &Default::default()).unwrap();
@@ -1340,7 +1640,8 @@ mod tests {
         // A mismatched extension writes nothing.
         let out = dir.path().join("bad.png");
         let o = opts(ExportKind::Webp, None, None);
-        let err = export_impl(&state, id, &[], out.to_str().unwrap(), None, Some(&o)).unwrap_err();
+        let err =
+            export_impl(&state, id, &[], out.to_str().unwrap(), None, Some(&o), None).unwrap_err();
         assert_eq!(err.code, "invalid");
         assert!(!out.exists());
     }
@@ -1458,12 +1759,13 @@ mod tests {
             ora.to_str().unwrap(),
             None,
             Some(&ora_options()),
+            None,
         )
         .unwrap();
         assert!(rep.redactions_verified);
         assert_eq!((rep.width, rep.height), (96, 80));
         assert!(rep.bytes > 0);
-        export_impl(&state, id, &anns, flat.to_str().unwrap(), None, None).unwrap();
+        export_impl(&state, id, &anns, flat.to_str().unwrap(), None, None, None).unwrap();
 
         let read = sc_ora::read(&ora, &sc_ora::Limits::default()).unwrap();
         let names: Vec<&str> = read
@@ -1517,6 +1819,7 @@ mod tests {
             ora.to_str().unwrap(),
             Some(&rc(5.0, 5.0, 40.0, 30.0)),
             Some(&ora_options()),
+            None,
         )
         .unwrap();
         assert_eq!((rep.width, rep.height), (40, 30));
@@ -1540,6 +1843,7 @@ mod tests {
             ora.to_str().unwrap(),
             None,
             Some(&ora_options()),
+            None,
         )
         .unwrap();
         let doc = sc_ora::read(&ora, &sc_ora::Limits::default())
@@ -1560,6 +1864,7 @@ mod tests {
             png.to_str().unwrap(),
             None,
             Some(&ora_options()),
+            None,
         )
         .unwrap_err();
         assert_eq!(err.code, "invalid");
@@ -1579,6 +1884,7 @@ mod tests {
             ora.to_str().unwrap(),
             None,
             Some(&ora_options()),
+            None,
         )
         .unwrap_err();
         assert_eq!(err.code, "redaction_failed");
@@ -1709,6 +2015,7 @@ fn prepare_drag_impl(
     crop: Option<&Rect>,
     file_name: &str,
     options: Option<&ExportOptions>,
+    pad: Option<&Padding>,
 ) -> Result<DragFile, CmdError> {
     let name = Path::new(file_name)
         .file_name()
@@ -1722,8 +2029,8 @@ fn prepare_drag_impl(
         .to_str()
         .ok_or_else(|| CmdError::invalid("temporary path is not valid UTF-8"))?
         .to_owned();
-    export_impl(state, doc_id, annotations, &out_str, crop, options)?;
-    let rendered = render_pipeline(state, doc_id, annotations, crop)?;
+    export_impl(state, doc_id, annotations, &out_str, crop, options, pad)?;
+    let rendered = render_pipeline(state, doc_id, annotations, crop, pad)?;
     let icon_bytes = sc_engine::encode(&preview(&rendered.raster, 160), ExportFormat::Png)?;
     let icon = dir.join(".drag-preview.png");
     std::fs::write(&icon, icon_bytes)?;
@@ -1742,6 +2049,7 @@ pub async fn prepare_drag(
     crop: Option<Rect>,
     file_name: String,
     options: Option<ExportOptions>,
+    pad: Option<Padding>,
 ) -> Result<DragFile, CmdError> {
     let state = state.inner().clone();
     blocking(move || {
@@ -1752,6 +2060,306 @@ pub async fn prepare_drag(
             crop.as_ref(),
             &file_name,
             options.as_ref(),
+            pad.as_ref(),
+        )
+    })
+    .await
+}
+
+// ---------------------------------------------------------------- layers, selection, blank documents, size estimate
+
+/// PNG pixels for an image annotation: `dataUrl` is `data:image/png;base64,...`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageLayerData {
+    pub data_url: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// PNG-encodes `raster` as a data URL.
+pub(crate) fn png_layer(raster: &Raster) -> Result<ImageLayerData, CmdError> {
+    use base64::Engine as _;
+    let png = sc_engine::encode(raster, ExportFormat::Png)?;
+    Ok(ImageLayerData {
+        data_url: format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(png)
+        ),
+        width: raster.width,
+        height: raster.height,
+    })
+}
+
+fn region_raster(state: &AppState, doc_id: u64, rect: &Rect) -> Result<Raster, CmdError> {
+    let raster = state.store.full_image(doc_id)?;
+    crop_raster(raster, rect)
+        .map_err(|_| CmdError::invalid("the selection is empty or outside the image"))
+}
+
+/// The base-image pixels of `rect` (snapped outward, clipped) as PNG data; annotations are not included.
+#[tauri::command]
+pub async fn region_image(
+    state: Shared<'_>,
+    doc_id: u64,
+    rect: Rect,
+) -> Result<ImageLayerData, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || png_layer(&region_raster(&state, doc_id, &rect)?)).await
+}
+
+/// Copies the base-image pixels of `rect` to the system clipboard.
+#[tauri::command]
+pub async fn copy_region(state: Shared<'_>, doc_id: u64, rect: Rect) -> Result<(), CmdError> {
+    let state = state.inner().clone();
+    blocking(move || write_clipboard(region_raster(&state, doc_id, &rect)?)).await
+}
+
+/// Largest side of a new blank document.
+const MAX_BLANK_SIDE: u32 = 20_000;
+
+/// Registers a blank picture as a derived document named "Untitled".
+#[tauri::command]
+pub async fn new_blank_document(
+    state: Shared<'_>,
+    width: u32,
+    height: u32,
+    background: String,
+) -> Result<ImageSummary, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || {
+        if !(1..=MAX_BLANK_SIDE).contains(&width) || !(1..=MAX_BLANK_SIDE).contains(&height) {
+            return Err(CmdError::invalid(format!(
+                "a new picture must be 1 to {MAX_BLANK_SIDE} px on each side"
+            )));
+        }
+        let fill = match background.as_str() {
+            "white" => 255u8,
+            "transparent" => 0u8,
+            other => {
+                return Err(CmdError::invalid(format!(
+                    "unknown background \"{other}\" (use \"white\" or \"transparent\")"
+                )));
+            }
+        };
+        if u64::from(width) * u64::from(height) > state.max_pixels {
+            return Err(CmdError::new(
+                "too_large",
+                format!(
+                    "{width}x{height} exceeds the limit of {} pixels",
+                    state.max_pixels
+                ),
+            ));
+        }
+        let pixels = vec![fill; width as usize * height as usize * 4];
+        Ok(state.store.insert_derived(
+            Raster {
+                width,
+                height,
+                pixels,
+            },
+            "Untitled",
+        )?)
+    })
+    .await
+}
+
+/// Estimates are computed on a copy of at most this many pixels.
+const ESTIMATE_PIXELS: u64 = 1_000_000;
+
+/// Exact size of a BMP written by the flat encoder (24-bit, 54-byte header, rows padded to 4 bytes).
+fn bmp_size(width: u32, height: u32) -> u64 {
+    let row = (u64::from(width) * 3).div_ceil(4) * 4;
+    54 + row * u64::from(height)
+}
+
+fn reduced_size(width: u32, height: u32) -> (u32, u32) {
+    let px = u64::from(width) * u64::from(height);
+    if px <= ESTIMATE_PIXELS {
+        return (width, height);
+    }
+    let k = (ESTIMATE_PIXELS as f64 / px as f64).sqrt();
+    (
+        ((f64::from(width) * k).round() as u32).max(1),
+        ((f64::from(height) * k).round() as u32).max(1),
+    )
+}
+
+fn downscale(raster: Raster, w: u32, h: u32) -> Result<Raster, CmdError> {
+    if (w, h) == (raster.width, raster.height) {
+        return Ok(raster);
+    }
+    let img = sc_edit::RgbaImage::from_raw(raster.width, raster.height, raster.pixels)
+        .ok_or_else(|| CmdError::new("io", "image buffer has inconsistent size"))?;
+    let small = image::imageops::resize(&img, w, h, image::imageops::FilterType::Triangle);
+    Ok(Raster {
+        width: w,
+        height: h,
+        pixels: small.into_raw(),
+    })
+}
+
+/// The flattened export raster reduced for estimation, with the pixel count of the full one.
+struct Reduced {
+    raster: Raster,
+    full_pixels: u64,
+}
+
+/// The last reduced render (one entry at most), so changing only the format or quality in the export sheet re-encodes
+/// without rendering again. The lock is held across the render, so rapid format switches queue behind the first
+/// full-resolution render and then hit its cache instead of rendering in parallel.
+static ESTIMATE_CACHE: Mutex<Option<(u64, Arc<Reduced>)>> = Mutex::new(None);
+
+fn estimate_key(
+    doc_id: u64,
+    annotations: &[Annotation],
+    crop: Option<&Rect>,
+    pad: Option<&Padding>,
+) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    doc_id.hash(&mut h);
+    if let Ok(j) = serde_json::to_string(annotations) {
+        j.hash(&mut h);
+    }
+    if let Some(c) = crop {
+        [c.x, c.y, c.width, c.height].map(f64::to_bits).hash(&mut h);
+    }
+    pad.copied().unwrap_or_default().hash(&mut h);
+    h.finish()
+}
+
+fn reduced_render(
+    state: &AppState,
+    doc_id: u64,
+    annotations: &[Annotation],
+    crop: Option<&Rect>,
+    pad: Option<&Padding>,
+) -> Result<Arc<Reduced>, CmdError> {
+    let mut key = estimate_key(doc_id, annotations, crop, pad);
+    if let Some(d) = state.store.get(doc_id) {
+        // ids are unique per store, but a different picture must never reuse a render
+        let info = d.summary(true);
+        key ^= (u64::from(info.width) << 32 | u64::from(info.height))
+            .wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+    let mut cache = ESTIMATE_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((k, r)) = cache.as_ref()
+        && *k == key
+    {
+        return Ok(r.clone());
+    }
+    *cache = None; // never keep a stale render while (or if) a new one fails
+    let raster = render_pipeline(state, doc_id, annotations, crop, pad)?.raster;
+    let full_pixels = u64::from(raster.width) * u64::from(raster.height);
+    let (w, h) = reduced_size(raster.width, raster.height);
+    let reduced = Arc::new(Reduced {
+        raster: downscale(raster, w, h)?,
+        full_pixels,
+    });
+    *cache = Some((key, reduced.clone()));
+    Ok(reduced)
+}
+
+/// Size of an OpenRaster file: both layers reduced like the flat estimate, written to a temporary file.
+fn estimate_ora(
+    state: &AppState,
+    doc_id: u64,
+    annotations: &[Annotation],
+    crop: Option<&Rect>,
+    pad: Option<&Padding>,
+) -> Result<u64, CmdError> {
+    let (mut doc, _, _) = ora_document(state, doc_id, annotations, crop, pad)?;
+    let full_pixels = u64::from(doc.width) * u64::from(doc.height);
+    let (w, h) = reduced_size(doc.width, doc.height);
+    if (w, h) != (doc.width, doc.height) {
+        for layer in &mut doc.layers {
+            layer.image =
+                image::imageops::resize(&layer.image, w, h, image::imageops::FilterType::Triangle);
+        }
+        doc.width = w;
+        doc.height = h;
+    }
+    let tmp = drag_folder()?.join("estimate.ora");
+    let written = sc_ora::write(&doc, &tmp).map_err(ora_error);
+    let len = std::fs::metadata(&tmp).map(|m| m.len());
+    if let Some(dir) = tmp.parent() {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    written?;
+    Ok(scale_bytes(
+        len?,
+        full_pixels,
+        u64::from(w) * u64::from(h),
+        0.9,
+    ))
+}
+
+fn scale_bytes(bytes: u64, full_pixels: u64, small_pixels: u64, exponent: f64) -> u64 {
+    if small_pixels == 0 || full_pixels <= small_pixels {
+        return bytes;
+    }
+    let ratio = full_pixels as f64 / small_pixels as f64;
+    (bytes as f64 * ratio.powf(exponent)).round() as u64
+}
+
+fn estimate_impl(
+    state: &AppState,
+    doc_id: u64,
+    annotations: &[Annotation],
+    crop: Option<&Rect>,
+    options: &ExportOptions,
+    pad: Option<&Padding>,
+) -> Result<u64, CmdError> {
+    if options.format == ExportKind::Ora {
+        return estimate_ora(state, doc_id, annotations, crop, pad);
+    }
+    let format = flat_format(options)?;
+    if matches!(format, ExportFormat::Bmp) {
+        // exact: the final size follows from the document, pad and crop without rendering
+        let info = state
+            .store
+            .get(doc_id)
+            .ok_or_else(|| CmdError::new("not_found", "image is not open"))?
+            .summary(false);
+        let (w, h) = padded_size(info.width, info.height, pad, state.max_pixels)?;
+        let (w, h) = match crop {
+            Some(c) => snap_crop(c, w, h)
+                .map(|(_, _, w, h)| (w, h))
+                .ok_or_else(|| CmdError::invalid("crop is empty or outside the image"))?,
+            None => (w, h),
+        };
+        return Ok(bmp_size(w, h));
+    }
+    let reduced = reduced_render(state, doc_id, annotations, crop, pad)?;
+    let bytes = sc_engine::encode(&reduced.raster, format)?.len() as u64;
+    let small = u64::from(reduced.raster.width) * u64::from(reduced.raster.height);
+    let exponent = match format {
+        ExportFormat::Png | ExportFormat::Webp { quality: None } => 0.9,
+        _ => 1.0,
+    };
+    Ok(scale_bytes(bytes, reduced.full_pixels, small, exponent))
+}
+
+/// Estimated size in bytes of `export_flattened` with the same arguments (exact for BMP).
+#[tauri::command]
+pub async fn estimate_export(
+    state: Shared<'_>,
+    doc_id: u64,
+    annotations: Vec<Annotation>,
+    crop: Option<Rect>,
+    options: ExportOptions,
+    pad: Option<Padding>,
+) -> Result<u64, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || {
+        estimate_impl(
+            &state,
+            doc_id,
+            &annotations,
+            crop.as_ref(),
+            &options,
+            pad.as_ref(),
         )
     })
     .await
@@ -2255,11 +2863,7 @@ pub struct PdfLinkSpec {
 /// The links to write for a page. An address that may not be opened is left out; a link with neither a usable address
 /// nor a page is left out. Boxes are moved by (`dx`, `dy`) first: the origin of the picture a flattened page was cut
 /// out of.
-fn link_outs(
-    specs: Option<&[PdfLinkSpec]>,
-    dx: f64,
-    dy: f64,
-) -> Option<Vec<sc_pdf::LinkOut>> {
+fn link_outs(specs: Option<&[PdfLinkSpec]>, dx: f64, dy: f64) -> Option<Vec<sc_pdf::LinkOut>> {
     specs.map(|list| {
         list.iter()
             .filter_map(|l| {
@@ -2421,8 +3025,13 @@ pub async fn recognize_text(
 /// Whether `url` may be handed to the system: a web (http, https) or mail address with something after the
 /// scheme, and no whitespace, quote or control character (so it can never pass as an option or another scheme).
 fn openable_url(url: &str) -> bool {
-    let rest = ["https://", "http://", "mailto:"].iter().find_map(|s| url.strip_prefix(s));
-    rest.is_some_and(|r| !r.is_empty()) && !url.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"')
+    let rest = ["https://", "http://", "mailto:"]
+        .iter()
+        .find_map(|s| url.strip_prefix(s));
+    rest.is_some_and(|r| !r.is_empty())
+        && !url
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == '"')
 }
 
 /// Opens a web or mail link (https, http, mailto) in the default application.

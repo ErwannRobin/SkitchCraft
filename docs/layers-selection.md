@@ -1,0 +1,87 @@
+# Image layers, pixel selection, growing canvas, export sheet (contract)
+
+Shared contract for the work on branch `feature/export-sheet-paste-layers-selection`.
+TypeScript side already in place: `app/src/lib/types.ts`, `app/src/lib/backend.ts` (interface, Tauri wrappers, mock),
+`useAnnotator().insertAnnotations`. Rust implements the commands named below.
+
+## 1. Image annotation (`kind: 'image'`)
+
+```ts
+{ kind: 'image'; id: string; bounds: Rect; src: string; rotation?: number; opacity?: number; outline?: Color }
+```
+
+- `src`: `data:image/png;base64,…` (PNG only). The picture is stretched to `bounds` (document px).
+- `rotation`: degrees clockwise around the centre of `bounds` (same convention as `rect`).
+- `opacity`: 0..1, absent = 1. `outline`: optional halo like other kinds (may be ignored by Rust for images).
+- Behaves like a `rect` for hit testing (inside the box = hit), moving, rotating; corner handles scale keeping the
+  aspect ratio (Shift = free), edge handles stretch.
+- Part of the picture: painted first (array order among image layers), then the redactions, then every other annotation. A redaction therefore hides what an image layer shows under it, and hit testing mirrors it (image layers are tested last).
+- Rust (`sc-annotate`, `Annotation::Image { id, bounds, src, rotation, opacity }`, serde tag `kind` = `"image"`):
+  decode the data URL (base64 → PNG via tiny-skia `Pixmap::decode_png`), draw it into `bounds` with bilinear/bicubic
+  filtering, rotated, with opacity. Bad data → warning, skipped, never a panic.
+
+## 2. Backend commands (Tauri names in parentheses)
+
+| TS (`Backend`) | Rust command | Notes |
+|---|---|---|
+| `clipboardImageLayer()` | `clipboard_image_layer` | `Option<ImageLayerData>`; reuses `sc_capture::clipboard_image()` |
+| `regionImage(docId, rect)` | `region_image` | base pixels only, rect snapped outward + clipped; error `invalid` if empty |
+| `copyRegion(docId, rect)` | `copy_region` | arboard, like `copy_flattened` |
+| `newBlankDocument(w, h, bg)` | `new_blank_document` | `bg`: `"white"` \| `"transparent"`; derived doc like `paste_image`, name `Untitled` |
+| `estimateExport(docId, ann, crop, options, pad)` | `estimate_export` | `u64` bytes. BMP exact. Others: render flattened, downscale to ≤ 1 MP, encode with the same options, scale bytes by pixel ratio (PNG/WebP-lossless/ORA: multiply by ratio^0.9 — compressors gain on large images). |
+| `editImage(docId, op, region?)` | `edit_image` (+ `region: Option<Rect>`) | region: crop sub-image, run op, composite back at the same place (result must keep the sub-image size, else `invalid`). |
+| `exportFlattened/copyFlattened/prepareDrag(…, pad?)` | existing + `pad: Option<Padding>` | see §4 |
+
+`ImageLayerData { dataUrl, width, height }` (camelCase JSON). `Padding { left, top, right, bottom }` (u32 px).
+
+New `EditOp` variant: `{ op: 'clear' }` → `EditOp::Clear`: every pixel becomes transparent (with `region`: only those).
+
+## 3. Pasting
+
+- ⌘V (or the `paste` event / menu Paste) **while a picture is open** (not a PDF page, not an animation):
+  `clipboardImageLayer()` → an `image` annotation, centred in the visible part of the picture, scaled down so it fits
+  within 80 % of the picture (never scaled up), inserted with `insertAnnotations([a])` (selected, pointer tool).
+  No picture open → unchanged (`pasteImage()` opens it as a new document).
+- ⌘⇧V **replaces** the picture (today's paste behaviour) and shows a toast "Image replaced" with an **Undo** action
+  (same undo as today's replaced-image restore) and the hint "⌘Z to undo".
+- Text-field focus: native paste stays untouched.
+
+## 4. Growing canvas (non-destructive)
+
+- `canvasExtent(docW, docH, annotations, crop, measure)` (pure, `app/src/annotate/extent.ts`): `crop` when set; else
+  the union of `{0,0,docW,docH}` and every annotation's `annotationBounds`, snapped outward to whole px.
+- The view shows the extent: the picture at its place, the grown area as a transparent checkerboard "paper" with the
+  same drop shadow as the picture; zoom-to-fit and scroll limits use the extent.
+- Export / copy / drag: when the extent exceeds the picture, the UI translates annotations (and crop) by
+  `(+left, +top)` and passes `pad` = how far the extent goes past each edge. Rust pads the base raster with
+  transparent pixels **before** rendering annotations. Formats without alpha keep today's behaviour (white).
+- `.skitchcraft` save keeps annotations in picture coordinates (no pad).
+- Drawing / moving annotations must not be clamped to the picture.
+
+## 5. Pixel selection (pointer tool)
+
+- With the pointer tool, a drag that starts on the picture background (no annotation under the pointer):
+  - ends with annotations intersecting the marquee → selects them (today's behaviour);
+  - ends with none → a **pixel selection** (`Rect`, document px, clipped to the picture). ⌥-drag always makes a
+    pixel selection.
+- Shown as marching ants + a small floating bar (same look as the context bar): **Copy** (⌘C, `copyRegion`),
+  **Cut** (⌘X: `copyRegion` then `editImage(clear, region)`), **Delete** (⌫: clear), **Filters ▾** (the colour
+  adjustments + remove background + red eye, applied with `region`), **Lift** (also by dragging inside the
+  selection: `regionImage` → `editImage(clear, region)` → `insertAnnotations([image at the same bounds])`, then the
+  drag moves it). Esc or a click outside drops the selection.
+- Pasting after Copy/Cut gives an image annotation (§3).
+
+## 6. Small items
+
+- Welcome screen: a **New** tile/button → `newBlankDocument(1600, 1000, 'white')` shown like a pasted image.
+- ⌘W on the welcome screen (no picture open) closes the window (same path as the red close button).
+- Size well (left palette): contextual — hidden for tools without a size (select with no selection, crop, redact),
+  icon drawn for the active tool (arrow thickness for arrow/line, stroke for pen, outline thickness for shapes,
+  letter size "A" for text, disc size for marker/stamps). Tooltip names what it changes ("Line width", "Text size"…).
+- Export sheet: format cards without wrapped labels, neutral notes, estimated file size (§2 `estimateExport`).
+
+## Rules for agents
+
+- Do not edit `app/src/i18n/locales/*`: wrap new UI strings in `t()` and list them in your report.
+- Never commit. Keep `CARGO_TARGET_DIR` outside the repo.
+- `app/src/App.tsx` is shared: make small, local edits; if an edit fails because the file changed, re-read that part.

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { editPointMap } from '../annotate/transform';
-import type { AnnotatorApi, PointMap } from '../annotate/toolState';
+import type { AnnotatorApi, ImageEditExtra, PointMap } from '../annotate/toolState';
 import { errorMessage, type Backend } from '../lib/backend';
-import type { Adjustments, AngleFill, EditCapabilities, EditOp, EditProgress, ImageSummary, Point, Quad, RedEye } from '../lib/types';
+import type { Adjustments, Annotation, AngleFill, EditCapabilities, EditOp, EditProgress, ImageSummary, Point, Quad, Rect, RedEye } from '../lib/types';
 import type { NotifyType } from '../ui/notifications';
 import type { CanvasCtx } from '../viewer/ImageCanvas';
 import type { Size, View } from '../viewer/viewport';
@@ -36,8 +36,10 @@ export interface ImageEdits {
   rotate(quarterTurns: 1 | 2 | 3): void;
   /** Rotates by any angle (clockwise degrees); `after` runs once the rotated image is shown. */
   rotateBy(degrees: number, fill: AngleFill, after?: (summary: ImageSummary) => void): void;
-  /** Runs one edit; `after` runs once its result is shown. */
-  runOp(op: EditOp, after?: (summary: ImageSummary) => void): void;
+  /** Runs one edit; `after` runs once its result is shown. `opts.region`: only those pixels (document px) change, the picture keeps its
+   * size and the annotations stay put; `opts.add`: image layers added in the same undo step; `opts.done`: always called once, true when
+   * the result was shown. */
+  runOp(op: EditOp, after?: (summary: ImageSummary) => void, opts?: RunOpts): void;
   mode: EditMode | null;
   overlay(view: View, vp: Size, ctx: CanvasCtx): ReactNode;
   modeBar: ReactNode;
@@ -50,10 +52,12 @@ export interface ImageEdits {
   preview: { adjust: Adjustments | null; rotation: number };
 }
 
+export interface RunOpts { region?: Rect | null; add?: Annotation[]; done?(ok: boolean): void }
+
 interface Job { label: string; cancellable: boolean }
 
 /** Edits whose result shows at once: no message afterwards (undo stays on ⌘Z). */
-const OBVIOUS_EDITS = new Set<EditOp['op']>(['rotate', 'flip', 'rotateAngle', 'perspective', 'crop', 'extend', 'resize', 'adjust', 'redEye']);
+const OBVIOUS_EDITS = new Set<EditOp['op']>(['rotate', 'flip', 'rotateAngle', 'perspective', 'crop', 'extend', 'resize', 'adjust', 'redEye', 'clear']);
 
 const ZERO_MARGINS: Margins = { left: 0, top: 0, right: 0, bottom: 0 };
 const DETECT_MIN_CONFIDENCE = 0.5;
@@ -71,6 +75,7 @@ function opTitle(op: EditOp): { title: string; running: string } {
     case 'rotateAngle': return { title: `Rotated ${op.degrees > 0 ? '+' : ''}${op.degrees}°`, running: 'Rotating…' };
     case 'resize': return { title: `Resized to ${op.width}×${op.height}`, running: 'Resizing…' };
     case 'adjust': return { title: 'Colours adjusted', running: 'Adjusting colours…' };
+    case 'clear': return { title: 'Pixels cleared', running: 'Clearing…' };
   }
 }
 
@@ -135,39 +140,44 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
   useEffect(() => { epoch.current++; setMode(null); }, [docId]);
 
   /** Shows `summary` as the new base image: annotations follow `map`, one undo step, toast with Undo. Discards a stale result. */
-  const commit = useCallback((source: ImageSummary, startEpoch: number, summary: ImageSummary, map: PointMap | null, title: string | null, detail?: string, after?: (s: ImageSummary) => void) => {
+  const commit = useCallback((source: ImageSummary, startEpoch: number, summary: ImageSummary, map: PointMap | null, title: string | null, detail?: string, after?: (s: ImageSummary) => void, extra?: ImageEditExtra): boolean => {
     const { annotator: a, onDocCreated, notify } = latest.current;
     if (epoch.current !== startEpoch || latest.current.displayDoc?.docId !== source.docId) {
       void backend.closeImage(summary.docId).catch(() => undefined);
       notify('edit', 'Edit discarded: the image changed');
-      return;
+      return false;
     }
-    a.applyImageEdit(summary, map);
+    a.applyImageEdit(summary, map, extra);
     onDocCreated(summary);
     setMode(null);
     after?.(summary);
     // edits whose result is plain to see (turned, cropped, straightened...) need no message
-    if (!title) return;
+    if (!title) return true;
     notify('edit', title, detail, {
       label: 'Undo',
       run: () => { if (!latest.current.annotator.undoImageEdit(summary.docId)) latest.current.notify('edit', 'Nothing to undo: the image changed since'); },
     });
+    return true;
   }, [backend]);
 
-  const runEdit = useCallback((op: EditOp, after?: (s: ImageSummary) => void) => {
+  const runEdit = useCallback((op: EditOp, after?: (s: ImageSummary) => void, opts?: RunOpts) => {
     const doc = latest.current.displayDoc;
-    if (!doc) return;
+    if (!doc) { opts?.done?.(false); return; }
     const { title, running } = opTitle(op);
     const startEpoch = epoch.current;
+    const region = opts?.region ?? null;
+    let ok = false;
     void guarded(running, true, async () => {
       const unsubscribe = await backend.onEditProgress(setProgress);
       try {
-        const result = await backend.editImage(doc.docId, op);
+        const result = await (region ? backend.editImage(doc.docId, op, region) : backend.editImage(doc.docId, op));
         const notes = result.notes.join(' · ') || undefined;
-        commit(doc, startEpoch, result.summary, editPointMap(op, doc, result.summary), OBVIOUS_EDITS.has(op.op) && !notes ? null : title, notes, after);
+        // a region keeps the picture's size: the annotations stay where they are
+        ok = commit(doc, startEpoch, result.summary, region ? null : editPointMap(op, doc, result.summary), OBVIOUS_EDITS.has(op.op) && !notes ? null : title, notes, after,
+          region ? { add: opts?.add, keepPixelSelection: true } : opts?.add ? { add: opts.add } : undefined);
       } catch (e) { reportFailure(e, 'Edit failed'); }
       finally { unsubscribe(); }
-    });
+    }).then(() => opts?.done?.(ok));
   }, [backend, commit, guarded, reportFailure]);
 
   const replace = useCallback(() => {

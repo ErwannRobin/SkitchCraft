@@ -1,7 +1,7 @@
 import type { TextLine, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
-  ExportOptions, ExportFormatId, CaptureCapabilities, CaptureMode, CapturePermission, CaptureShortcuts, ShortcutState,
+  ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, CapturePermission, CaptureShortcuts, ShortcutState,
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
   MediaInfo, MediaProbe, MediaTransform,
 } from './types';
@@ -19,11 +19,22 @@ export interface Backend {
   imageMetadata(path: string): Promise<ImageMetadata>;
   preloadImages(paths: string[]): Promise<void>;
   /** `options` absent = format from the extension, quality 90. The extension must match `options.format`. */
-  exportFlattened(docId: number, annotations: Annotation[], outPath: string, crop?: Rect | null, options?: ExportOptions): Promise<ExportReport>;
+  /** `pad`: transparent margins added to the base image before drawing; `annotations` and `crop` are then in padded px. */
+  exportFlattened(docId: number, annotations: Annotation[], outPath: string, crop?: Rect | null, options?: ExportOptions, pad?: Padding | null): Promise<ExportReport>;
   /** Renders the flattened image (optionally cropped) to the system clipboard. */
-  copyFlattened(docId: number, annotations: Annotation[], crop?: Rect | null): Promise<CopyReport>;
+  copyFlattened(docId: number, annotations: Annotation[], crop?: Rect | null, pad?: Padding | null): Promise<CopyReport>;
   /** Writes the flattened image to a temporary file for dragging out (desktop only). */
-  prepareDrag?(docId: number, annotations: Annotation[], fileName: string, crop?: Rect | null, options?: ExportOptions): Promise<DragFile>;
+  prepareDrag?(docId: number, annotations: Annotation[], fileName: string, crop?: Rect | null, options?: ExportOptions, pad?: Padding | null): Promise<DragFile>;
+  /** Estimated size in bytes of `exportFlattened` with these arguments (encodes a reduced copy and scales; exact for BMP). */
+  estimateExport(docId: number, annotations: Annotation[], crop: Rect | null, options: ExportOptions, pad?: Padding | null): Promise<number>;
+  /** The clipboard image as PNG data for an image annotation; null when the clipboard holds no image. */
+  clipboardImageLayer(): Promise<ImageLayerData | null>;
+  /** The base-image pixels of `rect` (document px, snapped outward and clipped to the image) as PNG data; no annotations. */
+  regionImage(docId: number, rect: Rect): Promise<ImageLayerData>;
+  /** Copies the base-image pixels of `rect` to the system clipboard. */
+  copyRegion(docId: number, rect: Rect): Promise<void>;
+  /** A new blank picture registered as a derived document. */
+  newBlankDocument(width: number, height: number, background: 'white' | 'transparent'): Promise<ImageSummary>;
   /** Starts a native drag of that file out of the window (desktop only). */
   startDrag?(file: DragFile): Promise<void>;
   engineStats(): Promise<EngineStats>;
@@ -90,8 +101,9 @@ export interface Backend {
   selftestReport(report: unknown): Promise<void>;
 
   // ---- image edits (v3). One edit at a time; a second call while one runs fails with code 'busy'.
-  /** Runs `op` on the document's full-resolution pixels and registers the result as a new derived document. */
-  editImage(docId: number, op: EditOp): Promise<EditResult>;
+  /** Runs `op` on the document's full-resolution pixels and registers the result as a new derived document.
+   * `region` (document px): only those pixels change (the op runs on that part and is composited back; the size stays). */
+  editImage(docId: number, op: EditOp, region?: Rect | null): Promise<EditResult>;
   /** Best guess of a document/paper quad for the straighten tool (null when nothing convincing is found). */
   detectDocument(docId: number): Promise<DocumentQuad>;
   editCapabilities(): Promise<EditCapabilities>;
@@ -227,18 +239,26 @@ class TauriBackend implements Backend {
     if (!items.length) return;
     try { await this.inv!('register_native_emoji', { items }); } catch { resetNativeEmoji(items.map((i) => i.glyph)); }
   }
-  async exportFlattened(docId: number, annotations: Annotation[], outPath: string, crop?: Rect | null, options?: ExportOptions) {
+  async exportFlattened(docId: number, annotations: Annotation[], outPath: string, crop?: Rect | null, options?: ExportOptions, pad?: Padding | null) {
     await this.syncEmoji(annotations);
-    return this.inv!<ExportReport>('export_flattened', { docId, annotations, outPath, crop: crop ?? null, options: options ?? null });
+    return this.inv!<ExportReport>('export_flattened', { docId, annotations, outPath, crop: crop ?? null, options: options ?? null, pad: pad ?? null });
   }
-  async copyFlattened(docId: number, annotations: Annotation[], crop?: Rect | null) {
+  async copyFlattened(docId: number, annotations: Annotation[], crop?: Rect | null, pad?: Padding | null) {
     await this.syncEmoji(annotations);
-    return this.inv!<CopyReport>('copy_flattened', { docId, annotations, crop: crop ?? null });
+    return this.inv!<CopyReport>('copy_flattened', { docId, annotations, crop: crop ?? null, pad: pad ?? null });
   }
-  async prepareDrag(docId: number, annotations: Annotation[], fileName: string, crop?: Rect | null, options?: ExportOptions) {
+  async prepareDrag(docId: number, annotations: Annotation[], fileName: string, crop?: Rect | null, options?: ExportOptions, pad?: Padding | null) {
     await this.syncEmoji(annotations);
-    return this.inv!<DragFile>('prepare_drag', { docId, annotations, crop: crop ?? null, fileName, options: options ?? null });
+    return this.inv!<DragFile>('prepare_drag', { docId, annotations, crop: crop ?? null, fileName, options: options ?? null, pad: pad ?? null });
   }
+  async estimateExport(docId: number, annotations: Annotation[], crop: Rect | null, options: ExportOptions, pad?: Padding | null) {
+    await this.syncEmoji(annotations);
+    return this.inv!<number>('estimate_export', { docId, annotations, crop, options, pad: pad ?? null });
+  }
+  clipboardImageLayer() { return this.inv!<ImageLayerData | null>('clipboard_image_layer', {}); }
+  regionImage(docId: number, rect: Rect) { return this.inv!<ImageLayerData>('region_image', { docId, rect }); }
+  async copyRegion(docId: number, rect: Rect) { await this.inv!('copy_region', { docId, rect }); }
+  newBlankDocument(width: number, height: number, background: 'white' | 'transparent') { return this.inv!<ImageSummary>('new_blank_document', { width, height, background }); }
   async startDrag(file: DragFile) {
     const { startDrag } = await import('@crabnebula/tauri-plugin-drag');
     await startDrag({ item: [file.path], icon: file.icon });
@@ -301,7 +321,7 @@ class TauriBackend implements Backend {
     return typeof r === 'string' ? r : null;
   }
   takeInitialPaths() { return this.inv!<string[]>('take_initial_paths', {}); }
-  editImage(docId: number, op: EditOp) { return this.inv!<EditResult>('edit_image', { docId, op }); }
+  editImage(docId: number, op: EditOp, region?: Rect | null) { return this.inv!<EditResult>('edit_image', { docId, op, region: region ?? null }); }
   detectDocument(docId: number) { return this.inv!<DocumentQuad>('detect_document', { docId }); }
   editCapabilities() { return this.inv!<EditCapabilities>('edit_capabilities', {}); }
   async cancelEdit() { await this.inv!('cancel_edit', {}); }
@@ -530,6 +550,19 @@ class MockBackend implements Backend {
     await sleep(80);
     return { width: crop ? Math.round(crop.width) : MOCK_W, height: crop ? Math.round(crop.height) : MOCK_H, renderMs: 40, redactionsVerified: true, warnings: ['mock copy: clipboard untouched'] };
   }
+  async estimateExport(_d: number, _a: Annotation[], crop: Rect | null, options: ExportOptions, pad?: Padding | null): Promise<number> {
+    await sleep(60);
+    const w = (crop ? crop.width : MOCK_W + (pad ? pad.left + pad.right : 0)), h = (crop ? crop.height : MOCK_H + (pad ? pad.top + pad.bottom : 0));
+    const bpp: Record<string, number> = { png: 1.6, jpeg: 0.25 + (options.quality ?? 90) / 100, webp: options.lossless ? 1.2 : 0.4, tiff: 4, bmp: 3, ora: 1.8 };
+    return Math.round(w * h * (bpp[options.format] ?? 1.5));
+  }
+  async clipboardImageLayer(): Promise<ImageLayerData | null> {
+    await sleep(40);
+    return this.store.get('clipboardEmpty', false) ? null : mockLayer(640, 400);
+  }
+  async regionImage(_d: number, rect: Rect): Promise<ImageLayerData> { await sleep(30); return mockLayer(Math.max(1, Math.round(rect.width)), Math.max(1, Math.round(rect.height))); }
+  async copyRegion(): Promise<void> { await sleep(30); }
+  async newBlankDocument(width: number, height: number): Promise<ImageSummary> { await sleep(30); return this.newDoc(`Untitled ${this.stamp()}`, width, height); }
   async exportFlattened(_d: number, a: Annotation[], outPath: string, crop?: Rect | null): Promise<ExportReport> {
     await sleep(120);
     return { outPath, width: crop ? Math.round(crop.width) : MOCK_W, height: crop ? Math.round(crop.height) : MOCK_H, renderMs: 84.2, encodeMs: 910.5, bytes: 31_000_000,
@@ -722,7 +755,7 @@ class MockBackend implements Backend {
   // Above the synthetic 20000×15000 (300 MP) mock image, so size-preserving edits work in the demo; 2× upscale still exceeds it.
   private static readonly MAX_PIXELS = 400_000_000;
   private vision = new URLSearchParams(window.location.search).get('vision') === '1';
-  async editImage(docId: number, op: EditOp): Promise<EditResult> {
+  async editImage(docId: number, op: EditOp, _region?: Rect | null): Promise<EditResult> {
     if (this.running) throw { code: 'busy', message: 'Another edit is running' };
     const src = this.docs.get(docId);
     if (!src) throw { code: 'not_found', message: `No open image ${docId}` };
@@ -938,4 +971,16 @@ export async function createBackend(): Promise<Backend> {
   const mock = new MockBackend();
   window.__scMock = { emit: (event, payload) => mock.emit(event, payload) };
   return mock;
+}
+
+/** Mock PNG for image annotations: a gradient card of that size (canvas; a 1×1 PNG outside a browser). */
+function mockLayer(width: number, height: number): ImageLayerData {
+  const blank = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  if (typeof document === 'undefined') return { dataUrl: blank, width, height };
+  const c = document.createElement('canvas'); c.width = width; c.height = height;
+  const g = c.getContext('2d'); if (!g) return { dataUrl: blank, width, height };
+  const grad = g.createLinearGradient(0, 0, width, height); grad.addColorStop(0, '#4f8cff'); grad.addColorStop(1, '#ff5fa2');
+  g.fillStyle = grad; g.fillRect(0, 0, width, height);
+  g.fillStyle = 'rgba(255,255,255,0.9)'; g.font = `${Math.max(12, Math.round(height / 6))}px sans-serif`; g.fillText('Pasted', width * 0.1, height * 0.55);
+  return { dataUrl: c.toDataURL('image/png'), width, height };
 }

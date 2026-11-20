@@ -125,7 +125,9 @@ function resizeBox(a: Annotation, d: HandleDrag, h: HandleId, p: Point): Annotat
   const f = d.frame;
   if (!f || !hasRectBounds(a)) return a;
   let local = rotatePoint(p, f.pivot, -f.rotation);
-  if (d.shift && h.length === 2 && f.box.width > 0 && f.box.height > 0) {
+  // a picture keeps its proportions by default (Shift frees it); every other box is free (Shift keeps the proportions)
+  const keepRatio = a.kind === 'image' ? !d.shift : d.shift;
+  if (keepRatio && h.length === 2 && f.box.width > 0 && f.box.height > 0) {
     const o = handlePoint(f.box, OPPOSITE[h]);
     let dx = local.x - o.x, dy = local.y - o.y;
     if (Math.abs(dx) / f.box.width >= Math.abs(dy) / f.box.height) dy = (dy < 0 ? -1 : 1) * Math.abs(dx) * (f.box.height / f.box.width);

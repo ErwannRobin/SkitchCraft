@@ -2,7 +2,7 @@
 // selected elements (colour, fill or background, width, border, a stamp's text, an obscured area's shape).
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from 'react';
 import { t } from '../i18n';
-import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, STAMPS, type AnnotatorApi, type SizeId, type StampId } from '../annotate/toolState';
+import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, STAMPS, type AnnotatorApi, type StampId } from '../annotate/toolState';
 import type { Annotation, Color, Rect } from '../lib/types';
 import { GlyphIcon, ImageCommandIcon, TrashIcon } from './icons';
 import { isIdentity, type CorrectionKind, type Corrections } from '../edit/corrections';
@@ -11,16 +11,15 @@ import { ColorPicker, PipetteIcon } from './ColorPicker';
 import { formatHex } from './color';
 import { startEyedropper } from './eyedropper';
 import { usePopover } from './Popover';
+import { SizeChips, sizeContext, sizeSubject } from './sizeGlyphs';
 
 const rgb = (c: Color) => `rgb(${c.r}, ${c.g}, ${c.b})`;
 const same = (a: Color | undefined | null, b: Color | undefined | null) => !!a && !!b && a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
-const SIZES: { id: SizeId; label: string }[] = [{ id: 's', label: 'S' }, { id: 'm', label: 'M' }, { id: 'l', label: 'L' }, { id: 'xl', label: 'XL' }, { id: 'xxl', label: 'XXL' }];
 const KIND_LABEL: Record<Annotation['kind'], string> = {
-  arrow: 'Arrow', rect: 'Rectangle', ellipse: 'Ellipse', text: 'Text', marker: 'Step', stamp: 'Stamp', emoji: 'Emoji', highlight: 'Highlight', pen: 'Drawing', redaction: 'Obscured area',
+  arrow: 'Arrow', rect: 'Rectangle', ellipse: 'Ellipse', text: 'Text', marker: 'Step', stamp: 'Stamp', emoji: 'Emoji', highlight: 'Highlight', pen: 'Drawing', redaction: 'Obscured area', image: 'Image',
 };
-const NO_COLOUR = new Set<Annotation['kind']>(['emoji', 'redaction', 'stamp']);
-const NO_SIZE = new Set<Annotation['kind']>(['highlight', 'redaction']);
-const NO_BORDER = new Set<Annotation['kind']>(['highlight', 'redaction']);
+const NO_COLOUR = new Set<Annotation['kind']>(['emoji', 'redaction', 'stamp', 'image']);
+const NO_BORDER = new Set<Annotation['kind']>(['highlight', 'redaction', 'image']);
 const TEXT_BACKGROUNDS: { name: string; color: Color | null }[] = [
   { name: 'None', color: null }, { name: 'White', color: { r: 255, g: 255, b: 255, a: 255 } }, { name: 'Black', color: { r: 28, g: 28, b: 30, a: 255 } },
   { name: 'Yellow', color: { r: 255, g: 204, b: 0, a: 255 } },
@@ -245,18 +244,40 @@ function StampKinds({ annot, stamps }: { annot: AnnotatorApi; stamps: Extract<An
   );
 }
 
+/** An image layer's opacity (10-100 %): the slider shows the value live, one undo step when the change ends. */
+function ImageOpacity({ annot, image }: { annot: AnnotatorApi; image: Extract<Annotation, { kind: 'image' }> }) {
+  const stored = Math.round((image.opacity ?? 1) * 100);
+  const [v, setV] = useState(stored);
+  useEffect(() => setV(stored), [image.id, stored]);
+  const commit = () => {
+    const o = Math.min(100, Math.max(10, v)) / 100;
+    annot.updateSelected((a) => (a.kind === 'image' ? { ...a, opacity: o >= 1 ? undefined : o } : a));
+  };
+  return (
+    <label className="ctx-group">
+      <span className="ctx-cap">{t('Opacity')}</span>
+      <input type="range" className="ctx-range" min={10} max={100} step={1} value={v} aria-label={t('Opacity')} aria-valuetext={`${v} %`}
+        onChange={(e) => setV(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
+      <span className="ctx-cap" aria-hidden="true">{v} %</span>
+    </label>
+  );
+}
+
 function ItemBar({ annot, items }: { annot: AnnotatorApi; items: Annotation[] }) {
   const kinds = new Set(items.map((a) => a.kind));
+  const sizeCtx = items.map((a) => sizeContext('select', undefined, sizeSubject(a))).find((c) => c !== null) ?? null;
   const st = { ...annot.style, ...(annot.selectionStyle ?? {}) };
   const title = items.length === 1 ? t(items[0].kind === 'arrow' && items[0].head === false ? 'Line' : KIND_LABEL[items[0].kind]) : t('{n} items', { n: items.length });
   const shapes = items.some((a) => a.kind === 'rect' || a.kind === 'ellipse');
   const text = items.find((a): a is Extract<Annotation, { kind: 'text' }> => a.kind === 'text');
   const stamp = items.length === 1 && items[0].kind === 'stamp' ? items[0] : null;
+  const image = items.find((a): a is Extract<Annotation, { kind: 'image' }> => a.kind === 'image');
   const redaction = items.find((a): a is Extract<Annotation, { kind: 'redaction' }> => a.kind === 'redaction' && a.method !== 'solid');
   return (
     <div className="ctxbar" role="toolbar" aria-label={`${title} options`}>
       <span className="ctx-title">{title}</span>
       {stamp && <StampLabel annot={annot} stamp={stamp} />}
+      {image && <ImageOpacity annot={annot} image={image} />}
       {items.some((a) => a.kind === 'stamp') && <StampKinds annot={annot} stamps={items.filter((a): a is Extract<Annotation, { kind: 'stamp' }> => a.kind === 'stamp')} />}
       {[...kinds].some((k) => !NO_COLOUR.has(k)) && <Swatches label={t('Colour')} choices={PALETTE} value={st.color} onPick={(c) => c && annot.setStyle({ color: c })} />}
       {shapes && (
@@ -270,12 +291,7 @@ function ItemBar({ annot, items }: { annot: AnnotatorApi; items: Annotation[] })
       )}
       {text && <Swatches label={t('Background')} choices={TEXT_BACKGROUNDS} value={text.background}
         onPick={(c) => annot.updateSelected((a) => (a.kind === 'text' ? { ...a, background: c } : a))} />}
-      {[...kinds].some((k) => !NO_SIZE.has(k)) && (
-        <div className="ctx-group" role="radiogroup" aria-label={t('Width')}>
-          <span className="ctx-cap">{t('Width')}</span>
-          {SIZES.map((s) => <button key={s.id} type="button" role="radio" aria-checked={st.size === s.id} className="ctx-chip" onClick={() => annot.setStyle({ size: s.id })}>{t(s.label)}</button>)}
-        </div>
-      )}
+      {sizeCtx && <SizeChips ctx={sizeCtx} value={st.size} onPick={(size) => annot.setStyle({ size })} />}
       {[...kinds].some((k) => !NO_BORDER.has(k)) && <Swatches label={t('Border')} choices={OUTLINE_CHOICES.slice(0, 3)} value={st.outline} onPick={(c) => c && annot.setStyle({ outline: c })} />}
       {redaction && (() => {
         const round = redaction.shape === 'ellipse', erase = redaction.method === 'erase';
@@ -407,7 +423,7 @@ function Dock({ children, onPin }: { children: ReactNode; onPin(): void }) {
 function StyleBar({ annot }: { annot: AnnotatorApi }) {
   const st = annot.style, tool = annot.tool;
   const colour = tool !== 'redact' && tool !== 'crop';
-  const sized = tool !== 'redact' && tool !== 'crop';
+  const sizeCtx = sizeContext(tool, tool === 'pen' ? st.pen : st.shape);
   return (
     <div className="ctxbar" role="toolbar" aria-label={t('Options')}>
       {colour && <Swatches label={t('Colour')} choices={PALETTE} value={st.color} onPick={(c) => c && annot.setStyle({ color: c })} />}
@@ -420,12 +436,7 @@ function StyleBar({ annot }: { annot: AnnotatorApi }) {
           ))}
         </div>
       )}
-      {sized && (
-        <div className="ctx-group" role="radiogroup" aria-label={t('Width')}>
-          <span className="ctx-cap">{t('Width')}</span>
-          {SIZES.map((sz) => <button key={sz.id} type="button" role="radio" aria-checked={st.size === sz.id} className="ctx-chip" onClick={() => annot.setStyle({ size: sz.id })}>{t(sz.label)}</button>)}
-        </div>
-      )}
+      {sizeCtx && <SizeChips ctx={sizeCtx} value={st.size} onPick={(size) => annot.setStyle({ size })} />}
       {colour && <Swatches label={t('Border')} choices={OUTLINE_CHOICES.slice(0, 3)} value={st.outline} onPick={(c) => c && annot.setStyle({ outline: c })} />}
     </div>
   );

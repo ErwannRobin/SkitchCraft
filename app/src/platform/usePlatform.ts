@@ -2,7 +2,8 @@
 // Owner: platform UI agent. App.tsx (session UI agent) consumes this interface; keep it stable (optional members only).
 import { createElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { errorMessage, type Backend } from '../lib/backend';
-import { isMacPlatform } from '../lib/shortcuts';
+import { t } from '../i18n';
+import { displayShortcut, isMacPlatform } from '../lib/shortcuts';
 import type { CaptureCapabilities, CaptureMode, CaptureShortcuts, ImageSummary, RecentFile } from '../lib/types';
 import type { Command, WheelMode } from '../ui/commands';
 import type { NotifyType } from '../ui/notifications';
@@ -35,6 +36,19 @@ export interface PlatformHost {
   onWheelMode?(m: WheelMode): void;
   /** Share menu: a system sharing service by its title. */
   share(service: string): void;
+  /**
+   * Paste: when a picture is open for annotating (not a PDF page, animation or media view), inserts the clipboard image as an
+   * image annotation on it. Resolves true when it did; 'blocked' when an edit is running or open (the host showed a notice, nothing
+   * more happens); false (no picture, a PDF page, an animation, no clipboard image...) leaves it to the new-document paste, which
+   * replaces the open picture (with the Undo toast).
+   */
+  pasteLayer?(): Promise<boolean | 'blocked'>;
+  /** Edit ▸ Cut (DOM `cut` event outside text fields): cuts the selected pixels. Returns false when there is nothing to cut that way. */
+  cutSelection?(): boolean;
+  /** A picture is open in this window (a paste that replaces it can be undone). */
+  hasPicture?(): boolean;
+  /** Brings back the picture the last paste replaced (the toast's Undo). */
+  undoReplace?(): void;
 }
 
 export interface Platform {
@@ -46,6 +60,8 @@ export interface Platform {
   capturing: boolean;
   /** New document from the clipboard image (toast when the clipboard holds none). */
   paste(): void;
+  /** ⇧⌘V: the clipboard image replaces the open picture (toast with Undo); same as `paste` when none is open. */
+  pasteReplace?(): void;
   openSettings(): void;
   newWindow(paths?: string[]): void;
   recents: RecentFile[];
@@ -125,12 +141,24 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
 
   const cancelCapture = useCallback(() => { void backend.cancelCapture().catch(() => {}); }, [backend]);
 
-  const paste = useCallback(() => {
+  /** Clipboard image → new document. `replacing`: a picture was open and is replaced (toast with Undo). */
+  const pasteDocument = useCallback((replacing: boolean) => {
     void backend.pasteImage().then(async (s) => {
-      if (s) await hostRef.current.showDocument(s, 'clipboard');
-      else notify('clipboard', 'The clipboard has no image');
+      if (!s) { notify('clipboard', 'The clipboard has no image'); return; }
+      const shown = await hostRef.current.showDocument(s, 'clipboard');
+      if (shown && replacing) {
+        notify('edit', 'Image replaced', t('{keys} to undo', { keys: displayShortcut('⌘Z', mac) }), { label: 'Undo', run: () => hostRef.current.undoReplace?.() });
+      }
     }).catch((e) => fail('Paste failed', e));
-  }, [backend, fail, notify]);
+  }, [backend, fail, notify, mac]);
+  /** ⌘V: a layer on the open picture; else a new document (with a picture open, that replaces it, with the Undo toast). */
+  const paste = useCallback(() => {
+    void (async () => {
+      try { if (await hostRef.current.pasteLayer?.()) return; } catch (e) { fail('Paste failed', e); return; }
+      pasteDocument(hostRef.current.hasPicture?.() ?? false);
+    })();
+  }, [fail, pasteDocument]);
+  const pasteReplace = useCallback(() => { pasteDocument(hostRef.current.hasPicture?.() ?? false); }, [pasteDocument]);
   const pasteRef = useRef(paste); pasteRef.current = paste;
 
   // ---- host events
@@ -150,7 +178,10 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
       const h = hostRef.current;
       // Share menu: one item per system sharing service, named after it
       if (id.startsWith('share.') && id !== 'share.@desktop') { if (!h.isModalOpen()) h.share(id.slice(6)); return; }
-      const a = routeMenuCommand(id, h.commands(), isTextField(document.activeElement as HTMLElement | null));
+      const textFocused = isTextField(document.activeElement as HTMLElement | null);
+      // ⇧⌘V while typing (a text field or the text annotation editor): the field owns the keystroke
+      if (id === 'edit.pasteReplace' && (textFocused || h.isBusy())) return;
+      const a = routeMenuCommand(id, h.commands(), textFocused);
       // a dialog or sheet is open: only the text-field undo / redo of the focused field still works
       if (h.isModalOpen() && a.kind !== 'execCommand') return;
       switch (a.kind) {
@@ -179,9 +210,15 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
       e.preventDefault();
       pasteRef.current();
     };
+    // Edit ▸ Cut: selected pixels are cut; anywhere else the native cut (text fields) is left alone
+    const onCut = (e: ClipboardEvent) => {
+      if (modalRef.current || hostRef.current.isModalOpen() || isTextField(document.activeElement as HTMLElement | null)) return;
+      if (hostRef.current.cutSelection?.()) e.preventDefault();
+    };
     document.addEventListener('copy', onCopy);
     document.addEventListener('paste', onPaste);
-    return () => { document.removeEventListener('copy', onCopy); document.removeEventListener('paste', onPaste); };
+    document.addEventListener('cut', onCut);
+    return () => { document.removeEventListener('copy', onCopy); document.removeEventListener('paste', onPaste); document.removeEventListener('cut', onCut); };
   }, []);
 
   // ---- windows, recents
@@ -211,7 +248,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
 
   const captureModes = useMemo<CaptureMode[]>(() => capabilities?.modes ?? [], [capabilities]);
   return {
-    capabilities, captureModes, capture, capturing: capturing != null, paste, openSettings, newWindow, recents, addRecent, clearRecents,
+    capabilities, captureModes, capture, capturing: capturing != null, paste, pasteReplace, openSettings, newWindow, recents, addRecent, clearRecents,
     ui, modalOpen: settingsOpen || permission != null, captureShortcuts: shortcuts,
   };
 }

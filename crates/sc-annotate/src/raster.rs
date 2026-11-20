@@ -480,9 +480,9 @@ fn poly(points: &[(f32, f32)], close: bool) -> Option<sk::Path> {
 /// Renders `annotations` onto `pixels` (RGBA8, straight alpha, tightly packed,
 /// modified in place).
 ///
-/// Pass 1 applies every pixelate and then every solid redaction (array order each) to the base image and then verifies
-/// every solid one; pass 2 draws all other annotations in array order, so a redaction
-/// never alters an annotation. With an empty
+/// Pass 0 draws the image layers (array order), which are part of the picture; pass 1 applies every pixelate and then
+/// every solid redaction (array order each) and then verifies every solid one; pass 2 draws all other annotations in
+/// array order, so a redaction never alters an annotation. With an empty
 /// [`FontSet`], text and marker numbers are skipped with a warning. Invalid
 /// geometry (NaN, negative sizes, ...) is skipped with a warning, never a panic.
 /// Note: converting through premultiplied alpha may change RGB of pixels whose
@@ -536,6 +536,12 @@ pub fn render(
     };
     let mut warned_font = false;
     let mut solid = Vec::new();
+    // Image layers are part of the picture: drawn first, so redactions apply on top of them.
+    for a in annotations {
+        if matches!(a, Annotation::Image { .. }) {
+            draw_one(&mut cv, a, fonts, &mut report, &mut warned_font);
+        }
+    }
     // Pixelate first, then solid, so a solid redaction always wins where they overlap.
     for pass_solid in [false, true] {
         for a in annotations {
@@ -558,28 +564,38 @@ pub fn render(
     }
     verify_solid(&cv, &solid, &mut report);
     for a in annotations {
-        if matches!(a, Annotation::Redaction { .. }) {
+        if matches!(a, Annotation::Redaction { .. } | Annotation::Image { .. }) {
             continue;
         }
-        let outcome = draw(&mut cv, a, fonts, &mut report, &mut warned_font);
-        record(&mut report, annotation_id(a), outcome);
-        if std::mem::take(&mut cv.shadow_skipped) {
-            report
-                .warnings
-                .push(format!("{}: shadow skipped (too large)", annotation_id(a)));
-        }
-        if std::mem::take(&mut cv.layer_skipped) {
-            report.warnings.push(format!(
-                "{}: translucency layer skipped (too large), drawn directly",
-                annotation_id(a)
-            ));
-        }
+        draw_one(&mut cv, a, fonts, &mut report, &mut warned_font);
     }
     for (dst, src) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(cv.pm.pixels()) {
         let c = src.demultiply();
         dst.copy_from_slice(&[c.red(), c.green(), c.blue(), c.alpha()]);
     }
     Ok(report)
+}
+
+fn draw_one(
+    cv: &mut Canvas,
+    a: &Annotation,
+    fonts: &FontSet,
+    report: &mut RenderReport,
+    warned_font: &mut bool,
+) {
+    let outcome = draw(cv, a, fonts, report, warned_font);
+    record(report, annotation_id(a), outcome);
+    if std::mem::take(&mut cv.shadow_skipped) {
+        report
+            .warnings
+            .push(format!("{}: shadow skipped (too large)", annotation_id(a)));
+    }
+    if std::mem::take(&mut cv.layer_skipped) {
+        report.warnings.push(format!(
+            "{}: translucency layer skipped (too large), drawn directly",
+            annotation_id(a)
+        ));
+    }
 }
 
 fn record(report: &mut RenderReport, id: &str, outcome: Draw) {
@@ -601,6 +617,7 @@ fn annotation_id(a: &Annotation) -> &str {
         | Annotation::Emoji { id, .. }
         | Annotation::Highlight { id, .. }
         | Annotation::Redaction { id, .. }
+        | Annotation::Image { id, .. }
         | Annotation::Pen { id, .. } => id,
     }
 }
@@ -672,7 +689,14 @@ fn draw(
                 };
                 let o = (0.18 * w).max(1.0);
                 let s = (0.12 * w).max(1.0);
-                cv.finish(&Finish::stroked(path, Some((color, w)), None, *outline, o, s));
+                cv.finish(&Finish::stroked(
+                    path,
+                    Some((color, w)),
+                    None,
+                    *outline,
+                    o,
+                    s,
+                ));
                 return Draw::Done;
             }
             let Some(outline_pts) = arrow_outline(*start, *end, *via, stroke.width) else {
@@ -961,7 +985,123 @@ fn draw(
             outline,
             ..
         } => draw_emoji(cv, *center, *size, glyph, *rotation, *outline),
+        Annotation::Image {
+            bounds,
+            src,
+            rotation,
+            opacity,
+            ..
+        } => draw_image(cv, bounds, src, *rotation, *opacity),
     }
+}
+
+/// Largest accepted `src` data URL (bytes of text).
+const IMAGE_SRC_LIMIT: usize = 256 * 1024 * 1024;
+
+/// Decodes a `data:image/png;base64,` URL; `None` for anything else or undecodable data.
+fn decode_data_url(src: &str) -> Option<sk::Pixmap> {
+    use base64::Engine as _;
+    const PREFIX: &str = "data:image/png;base64,";
+    if src.len() > IMAGE_SRC_LIMIT || src.len() < PREFIX.len() {
+        return None;
+    }
+    let head = src.get(..PREFIX.len())?;
+    if !head.eq_ignore_ascii_case(PREFIX) {
+        return None;
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(src[PREFIX.len()..].trim())
+        .ok()?;
+    sk::Pixmap::decode_png(&bytes).ok()
+}
+
+/// Box-filtered half-size copy (per axis when asked); averages premultiplied pixels.
+fn halve(src: &sk::Pixmap, hx: bool, hy: bool) -> Option<sk::Pixmap> {
+    let (sw, sh) = (src.width() as usize, src.height() as usize);
+    let (dw, dh) = (
+        if hx { sw.div_ceil(2) } else { sw },
+        if hy { sh.div_ceil(2) } else { sh },
+    );
+    let mut dst = sk::Pixmap::new(dw as u32, dh as u32)?;
+    let (kx, ky) = (if hx { 2 } else { 1 }, if hy { 2 } else { 1 });
+    let px = src.data();
+    let out = dst.data_mut();
+    for y in 0..dh {
+        for x in 0..dw {
+            let mut acc = [0u32; 4];
+            let mut n = 0u32;
+            for yy in (y * ky)..((y * ky + ky).min(sh)) {
+                for xx in (x * kx)..((x * kx + kx).min(sw)) {
+                    let i = (yy * sw + xx) * 4;
+                    for c in 0..4 {
+                        acc[c] += u32::from(px[i + c]);
+                    }
+                    n += 1;
+                }
+            }
+            let o = (y * dw + x) * 4;
+            for c in 0..4 {
+                out[o + c] = ((acc[c] + n / 2) / n) as u8;
+            }
+        }
+    }
+    Some(dst)
+}
+
+/// Picture stretched into `bounds`, rotated about the centre of `bounds`, at `opacity`.
+fn draw_image(
+    cv: &mut Canvas,
+    bounds: &Rect,
+    src: &str,
+    rotation: Option<f64>,
+    opacity: Option<f64>,
+) -> Draw {
+    let Some(r) = sk_rect(bounds) else {
+        return Draw::Skipped("invalid bounds");
+    };
+    if r.width() <= 0.0 || r.height() <= 0.0 {
+        return Draw::Silent;
+    }
+    if set_rotation(cv, rotation.unwrap_or(0.0), rect_centre(&r)).is_none() {
+        return Draw::Skipped("invalid rotation");
+    }
+    let Some(pm) = decode_data_url(src) else {
+        return Draw::Skipped("invalid image data");
+    };
+    // Drawn well below half size, bilinear/bicubic sampling aliases: average 2x2 blocks first.
+    let mut pm = pm;
+    while (r.width() < pm.width() as f32 * 0.5 && pm.width() > 1)
+        || (r.height() < pm.height() as f32 * 0.5 && pm.height() > 1)
+    {
+        let halve_x = r.width() < pm.width() as f32 * 0.5 && pm.width() > 1;
+        let halve_y = r.height() < pm.height() as f32 * 0.5 && pm.height() > 1;
+        match halve(&pm, halve_x, halve_y) {
+            Some(h) => pm = h,
+            None => break,
+        }
+    }
+    let (sx, sy) = (
+        r.width() / pm.width() as f32,
+        r.height() / pm.height() as f32,
+    );
+    let opacity = opacity.and_then(f).unwrap_or(1.0).clamp(0.0, 1.0);
+    let exact = (sx - 1.0).abs() < 1e-4
+        && (sy - 1.0).abs() < 1e-4
+        && cv.rot.is_identity()
+        && r.x().fract() == 0.0
+        && r.y().fract() == 0.0;
+    let paint = sk::PixmapPaint {
+        opacity,
+        quality: if exact {
+            sk::FilterQuality::Nearest
+        } else {
+            sk::FilterQuality::Bicubic
+        },
+        ..sk::PixmapPaint::default()
+    };
+    let tf = cv.rot.pre_translate(r.x(), r.y()).pre_scale(sx, sy);
+    cv.pm.draw_pixmap(0, 0, pm.as_ref(), &paint, tf, None);
+    Draw::Done
 }
 
 /// Emoji sticker: glyph fitted (xMidYMid meet) into the `size` box, rotated about its centre.

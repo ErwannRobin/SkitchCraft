@@ -180,6 +180,15 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
         </Finish>
       );
     }
+    case 'image': {
+      const b = a.bounds, rot = rotationOf(a), c = pivotOf(a)!;
+      if (!(b.width > 0 && b.height > 0) || !a.src) return null;
+      // a pasted or lifted picture: stretched to its box, no halo or shadow (the exporter ignores the outline too)
+      return (
+        <image href={a.src} x={b.x} y={b.y} width={b.width} height={b.height} preserveAspectRatio="none" opacity={a.opacity != null && a.opacity < 1 ? a.opacity : undefined}
+          transform={rot ? `rotate(${rot} ${c.x} ${c.y})` : undefined} style={{ imageRendering: 'auto' }} />
+      );
+    }
     case 'redaction': {
       const b = a.bounds;
       if (a.method === 'solid') {

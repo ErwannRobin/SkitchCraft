@@ -1,12 +1,35 @@
-import type { Annotation, Rect } from './types';
+import { measureText } from '../annotate/measure';
+import { canvasExtent, padFor, shiftForExport } from '../annotate/extent';
+import type { Measure } from '../annotate/geometry';
+import type { Annotation, Padding, Rect } from './types';
 
-/** Everything an export/copy needs, captured together so an await cannot mix image A with image B's state. */
-export interface ExportSnapshot { docId: number; annotations: Annotation[]; crop: Rect | null }
+/**
+ * Everything an export/copy needs, captured together so an await cannot mix image A with image B's state.
+ * When the canvas has grown past the picture (no crop), `annotations` are moved by `(+pad.left, +pad.top)` and `pad` says
+ * how much transparent margin the base image gets, ready for exportFlattened / copyFlattened / prepareDrag. Everything
+ * that keeps picture coordinates (PDF pages, animations, `.skitchcraft`) reads `pictureAnnotations` instead.
+ */
+export interface ExportSnapshot {
+  docId: number; annotations: Annotation[]; crop: Rect | null; pad?: Padding | null;
+  /** The annotations as they are in the picture (never moved). */
+  pictureAnnotations: Annotation[];
+  /** Size of the exported picture before any format rules (the crop, the grown canvas, or the picture). */
+  size?: { width: number; height: number };
+}
 
+/** `opts.grow: false` (PDF pages, animations): annotations past the picture never pad the export. */
 export function snapshotForExport(
-  doc: { docId: number } | null, ann: { annotations: Annotation[]; crop?: Rect | null },
+  doc: { docId: number; width?: number; height?: number } | null, ann: { annotations: Annotation[]; crop?: Rect | null }, measure: Measure = measureText,
+  opts: { grow?: boolean } = {},
 ): ExportSnapshot | null {
-  return doc ? { docId: doc.docId, annotations: ann.annotations, crop: ann.crop ?? null } : null;
+  if (!doc) return null;
+  const crop = ann.crop ?? null, picture = ann.annotations;
+  const base = { docId: doc.docId, pictureAnnotations: picture };
+  if (!crop && opts.grow !== false && doc.width && doc.height) {
+    const ext = canvasExtent(doc.width, doc.height, picture, null, measure), pad = padFor(ext, doc.width, doc.height);
+    if (pad) return { ...base, ...shiftForExport(picture, null, pad), pad, size: { width: ext.width, height: ext.height } };
+  }
+  return { ...base, annotations: picture, crop, pad: null };
 }
 
 /**
@@ -40,10 +63,10 @@ export function displayShortcut(s: string, mac: boolean): string {
 export const isMacPlatform = (): boolean => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 /** File and window shortcuts handled by App (docs/p0-completion.md "Keyboard"). */
-export type SessionKeyAction = 'open' | 'openFolder' | 'save' | 'saveAs' | 'saveDocument' | 'paste' | 'settings' | 'newWindow' | 'closeImage' | 'closeWindow';
+export type SessionKeyAction = 'open' | 'openFolder' | 'save' | 'saveAs' | 'saveDocument' | 'paste' | 'pasteReplace' | 'settings' | 'newWindow' | 'closeImage' | 'closeWindow';
 export const SESSION_KEY_CATEGORY: Record<SessionKeyAction, KeyCategory> = {
   open: 'global', openFolder: 'global', settings: 'global', newWindow: 'global', closeImage: 'global', closeWindow: 'global',
-  save: 'export', saveAs: 'export', saveDocument: 'export', paste: 'export',
+  save: 'export', saveAs: 'export', saveDocument: 'export', paste: 'export', pasteReplace: 'export',
 };
 export interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }
 
@@ -58,7 +81,7 @@ export function sessionKeyAction(e: KeyLike, mac: boolean): SessionKeyAction | n
   switch (e.key.toLowerCase()) {
     case 'o': return e.shiftKey ? 'openFolder' : 'open';
     case 's': return e.shiftKey ? 'saveAs' : 'save';
-    case 'v': return e.shiftKey ? null : 'paste';
+    case 'v': return e.shiftKey ? 'pasteReplace' : 'paste';
     case ',': return e.shiftKey ? null : 'settings';
     case 'n': return e.shiftKey ? null : 'newWindow';
     case 'w': return mac ? null : e.shiftKey ? 'closeWindow' : 'closeImage';

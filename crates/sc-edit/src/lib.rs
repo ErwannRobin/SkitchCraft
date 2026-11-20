@@ -18,10 +18,13 @@ mod patchmatch;
 mod perspective;
 mod raster;
 mod redeye;
+mod region;
 mod resize;
 mod transform;
 mod upscale;
 pub mod vision;
+
+pub use region::{apply_region, crop_region, snap_region};
 
 /// Errors returned by edit operations.
 #[derive(Debug, thiserror::Error)]
@@ -235,6 +238,8 @@ pub enum EditOp {
         /// Saturation.
         saturation: f32,
     },
+    /// Every pixel becomes transparent (with a region: only those pixels).
+    Clear,
 }
 
 /// Result of [`apply`].
@@ -298,6 +303,14 @@ pub fn apply(
             max_pixels,
             progress,
         ),
+        EditOp::Clear => {
+            let mut out = img.clone();
+            out.as_mut().fill(0);
+            Ok(EditOutput {
+                image: out,
+                notes: Vec::new(),
+            })
+        }
     }
 }
 
@@ -369,5 +382,6 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(op, EditOp::Adjust { exposure, .. } if exposure == 0.0));
+        round_trip(r#"{"op":"clear"}"#, &EditOp::Clear);
     }
 }

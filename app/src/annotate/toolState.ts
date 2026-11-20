@@ -100,6 +100,9 @@ export const STAMPS: Record<StampId, { label: string; symbol: StampSymbol; color
 
 /** Maps a document point of the image before an edit to the image after it. */
 export type PointMap = (p: Point) => Point;
+/** Extras of one image edit step: image layers added in the same undo step (the pointer tool selects them) and whether a
+ * pixel selection survives (edits of a region keep the picture's size). */
+export interface ImageEditExtra { add?: Annotation[]; keepPixelSelection?: boolean }
 
 export type ArrangeWhere = 'front' | 'back' | 'forward' | 'backward';
 
@@ -180,7 +183,11 @@ export interface AnnotatorApi {
    * One undo step: show `next` instead of the current image and map every annotation and the crop with `map`
    * (null = keep them unchanged). Annotations that end up entirely outside `next` are kept.
    */
-  applyImageEdit(next: ImageSummary, map: PointMap | null): void;
+  applyImageEdit(next: ImageSummary, map: PointMap | null, extra?: ImageEditExtra): void;
+  /** Pixel selection of the picture (document px, whole px; pointer tool), or null. */
+  pixelSelection: Rect | null;
+  setPixelSelection(r: Rect | null): void;
+  clearPixelSelection(): void;
   /** docIds of every image referenced by the undo history (current, past and future steps). */
   referencedDocIds(): number[];
   /**
