@@ -4,10 +4,10 @@
 use std::str::FromStr;
 use std::sync::Mutex;
 
+use sc_capture::CaptureMode;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState as KeyState};
-use sc_capture::CaptureMode;
 
 use crate::error::CmdError;
 
@@ -129,8 +129,13 @@ fn apply(app: &AppHandle, wanted: CaptureShortcuts) -> ShortcutState {
     }
 }
 
-/// Brings the window to the front if it is hidden or minimized, then tells it to start a capture.
+/// Stops a running screen recording; otherwise brings the window to the front if it is hidden or minimized, then
+/// tells it to start a capture.
 fn on_shortcut(app: &AppHandle, mode: CaptureMode) {
+    // during a screen recording any capture shortcut stops it
+    if crate::record::stop_if_recording(app) {
+        return;
+    }
     let Some(window) = crate::windows::focused_window(app) else {
         return;
     };

@@ -1,0 +1,41 @@
+/* Screen recording windows: the control bar (rec-bar), the region pickers (rec-region-<n>) and the screen pickers (rec-screen-<n>). Tokens come from styles.css. */
+html.rec-window, html.rec-window body, html.rec-window #root { background: transparent !important; overflow: hidden; }
+
+.record-dot { width: 10px; height: 10px; border-radius: 50%; background: #f0323c; flex: none; animation: record-pulse 1.2s ease-in-out infinite; }
+@keyframes record-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .record-dot { animation: none; } }
+
+.rec-bar { position: fixed; inset: 0; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 14px; background: var(--pop); color: var(--text); border: 1px solid var(--pop-border); border-radius: 99px; font: 13px/1 var(--font, system-ui, sans-serif); user-select: none; -webkit-user-select: none; cursor: default; }
+.rec-time { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 44px; flex: 1; }
+.rec-bar button { height: 30px; border-radius: 99px; border: 1px solid var(--border); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.rec-discard { width: 30px; padding: 0; color: var(--muted); }
+.rec-stop { display: inline-flex; align-items: center; gap: 7px; padding: 0 14px; background: #f0323c !important; border-color: #f0323c !important; color: #fff !important; font-weight: 600 !important; }
+.rec-stop-square { width: 9px; height: 9px; border-radius: 2px; background: currentColor; }
+.rec-pause { width: 30px; padding: 0; display: inline-grid; place-items: center; }
+.rec-bar button:disabled { opacity: .5; cursor: default; }
+.rec-pause-icon { width: 10px; height: 11px; border-left: 3px solid currentColor; border-right: 3px solid currentColor; box-sizing: border-box; }
+.rec-resume-icon { width: 10px; height: 10px; border-radius: 50%; background: #f0323c; }
+.rec-phase { margin-left: 8px; font-weight: 500; font-size: 12px; color: var(--muted); }
+.rec-paused .record-dot { animation: none; background: var(--muted); }
+.rec-bar-stopping { gap: 12px; padding-right: 14px; }
+.rec-spinner { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid var(--muted); border-top-color: transparent; animation: rec-spin .8s linear infinite; }
+@keyframes rec-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rec-spinner { animation-duration: 2.4s; } }
+.rec-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.rec-region { position: fixed; inset: 0; cursor: crosshair; background: rgba(0, 0, 0, .28); user-select: none; -webkit-user-select: none; }
+.rec-region-box { position: absolute; outline: 2px solid #f0323c; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .28); background: transparent; }
+/* the box's shadow dims the rest; the root dim is dropped while dragging so the box stays clear */
+.rec-region:has(.rec-region-box) { background: transparent; }
+.rec-region-size { position: absolute; right: 0; bottom: -26px; padding: 3px 7px; border-radius: 6px; background: rgba(0, 0, 0, .7); color: #fff; font: 12px/1.2 system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rec-region-hint { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 10px 16px; border-radius: 10px; background: rgba(0, 0, 0, .7); color: #fff; font: 14px/1.3 system-ui, sans-serif; pointer-events: none; }
+
+.rec-screen { position: fixed; inset: 0; display: grid; place-items: center; cursor: pointer; background: rgba(0, 0, 0, .28); user-select: none; -webkit-user-select: none; transition: background-color 60ms linear, box-shadow 60ms linear; }
+.rec-screen.here { background: rgba(240, 50, 60, .1); box-shadow: inset 0 0 0 4px #f0323c; }
+.rec-screen-card { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-radius: 12px; background: rgba(0, 0, 0, .7); color: #fff; font: 14px/1.4 system-ui, sans-serif; pointer-events: none; }
+.rec-screen-name { font-weight: 600; font-size: 16px; }
+.rec-screen-size { font-weight: 400; opacity: .7; font-variant-numeric: tabular-nums; margin-left: 6px; }
+
+/* status in the main window (when it stays visible while recording) */
+.record-status .record-stop { background: #f0323c; border-color: #f0323c; color: #fff; font-weight: 600; }
+.record-time { font-variant-numeric: tabular-nums; }

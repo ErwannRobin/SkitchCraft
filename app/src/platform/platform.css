@@ -65,3 +65,15 @@
 .capture-split .split-main { gap: 6px; }
 .dirty-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; margin-left: -2px; }
 .empty-actions.wrap { flex-wrap: wrap; justify-content: center; }
+
+/* screen recording setup */
+.record-setup .setup-install { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.record-setup .setup-install > button { height: 30px; padding: 0 14px; background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.record-setup .setup-install > button:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); }
+.record-setup .setup-progress { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+.record-setup .setup-command { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 6px 6px 6px 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--hover); }
+.record-setup .setup-command code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; -webkit-user-select: all; user-select: all; }
+.record-setup .setup-command button { flex: none; height: 26px; padding: 0 12px; border: 1px solid var(--border); }
+.record-setup .setup-ready { font-weight: 600; }
+.record-setup .link-btn { padding: 0; height: auto; border: 0; background: none; color: var(--accent); text-decoration: underline; cursor: pointer; }
+.capture-spinner.inline { display: inline-block; }

@@ -1,7 +1,7 @@
 import type { TextLine, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
-  ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, CapturePermission, CaptureShortcuts, ShortcutState,
+  ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, RecordState, CapturePermission, PickedRect, RecordSetup, CaptureShortcuts, ShortcutState,
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
   MediaInfo, MediaProbe, MediaTransform,
 } from './types';
@@ -137,6 +137,27 @@ export interface Backend {
   /** Captures and opens the pixels as a derived document; null when the user dismissed the picker. */
   captureScreen(mode: CaptureMode, hideWindow: boolean): Promise<ImageSummary | null>;
   cancelCapture(): Promise<void>;
+  /** Records the screen until `stopRecording` (or a capture shortcut); resolves with the saved video's path, null when the area picker was dismissed or the recording discarded. */
+  recordScreen(mode: CaptureMode, hideWindow: boolean): Promise<string | null>;
+  stopRecording(): Promise<void>;
+  /** Pauses (true) or resumes (false) the recording; the state follows through `onRecordState`. */
+  pauseRecording(paused: boolean): Promise<void>;
+  /** The running recording's state, null when none runs. */
+  recordStatus(): Promise<RecordState | null>;
+  /** Every change of the running recording's state (all windows). */
+  onRecordState(cb: (s: RecordState) => void): Promise<() => void>;
+  /** Ends the recording (or its area picker) without saving. */
+  cancelRecording(): Promise<void>;
+  /** The region picker window's answer (CSS pixels of that window), null when dismissed. */
+  recordRegionPicked(rect: PickedRect | null): Promise<void>;
+  /** A screen picker window's answer: true records that window's monitor, false dismisses the picker. */
+  recordScreenPicked(chosen: boolean): Promise<void>;
+  /** While the screen picker is open: the index of the monitor under the pointer (all windows). */
+  onRecordHover(cb: (index: number) => void): Promise<() => void>;
+  /** What is missing for screen recording here, and how to install it. */
+  recordSetup(): Promise<RecordSetup>;
+  /** Installs the missing recording tools where the app can (`canInstall`: Windows with winget). */
+  installRecordTools(): Promise<void>;
   /** The clipboard image as a derived document; null when the clipboard holds no image. */
   pasteImage(): Promise<ImageSummary | null>;
   captureShortcuts(): Promise<ShortcutState>;
@@ -381,6 +402,17 @@ class TauriBackend implements Backend {
   async openCaptureSettings() { await this.inv!('open_capture_settings', {}); }
   captureScreen(mode: CaptureMode, hideWindow: boolean) { return this.inv!<ImageSummary | null>('capture_screen', { mode, hideWindow }); }
   async cancelCapture() { await this.inv!('cancel_capture', {}); }
+  recordScreen(mode: CaptureMode, hideWindow: boolean) { return this.inv!<string | null>('record_screen', { mode, hideWindow }); }
+  async stopRecording() { await this.inv!('stop_recording', {}); }
+  async pauseRecording(paused: boolean) { await this.inv!('pause_recording', { paused }); }
+  recordStatus() { return this.inv!<RecordState | null>('record_status', {}); }
+  onRecordState(cb: (s: RecordState) => void) { return this.listenAll<RecordState>('record-state', cb); }
+  async cancelRecording() { await this.inv!('cancel_recording', {}); }
+  async recordRegionPicked(rect: PickedRect | null) { await this.inv!('record_region_picked', { rect }); }
+  async recordScreenPicked(chosen: boolean) { await this.inv!('record_screen_picked', { chosen }); }
+  onRecordHover(cb: (index: number) => void) { return this.listenAll<number>('record-hover', cb); }
+  recordSetup() { return this.inv!<RecordSetup>('record_setup', {}); }
+  async installRecordTools() { await this.inv!('install_record_tools', {}); }
   pasteImage() { return this.inv!<ImageSummary | null>('paste_image', {}); }
   captureShortcuts() { return this.inv!<ShortcutState>('capture_shortcuts', {}); }
   setCaptureShortcuts(shortcuts: CaptureShortcuts) { return this.inv!<ShortcutState>('set_capture_shortcuts', { shortcuts }); }
@@ -882,7 +914,7 @@ class MockBackend implements Backend {
   async watchPaths() {}
   onFsChange(cb: (c: FsChange) => void) { return this.on<FsChange>('fs-change', cb); }
   async captureCapabilities(): Promise<CaptureCapabilities> {
-    return { platform: 'other', modes: ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'] };
+    return { platform: 'other', modes: ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'], videoModes: this.store.get('noRecorder', false) ? [] : ['region', 'screen'], videoSystemPicker: false };
   }
   async capturePermission(): Promise<CapturePermission> { return this.store.get<CapturePermission>('permission', 'granted'); }
   async requestCapturePermission() { return this.capturePermission(); }
@@ -901,6 +933,45 @@ class MockBackend implements Backend {
     const c = this.capturing; if (!c) return;
     clearTimeout(c.timer); this.capturing = null; c.reject({ code: 'cancelled', message: 'Capture cancelled' });
   }
+  private recording: { resolve(p: string | null): void; mode: CaptureMode } | null = null;
+  /** Mock recording: resolves with a fake video path when stopped. */
+  async recordScreen(mode: CaptureMode): Promise<string | null> {
+    if (this.recording || this.capturing) throw { code: 'busy', message: 'A recording is already running' };
+    if ((await this.capturePermission()) === 'denied') throw { code: 'permission_denied', message: 'screen recording permission is not granted' };
+    this.recClock = { ms: 0, since: Date.now() };
+    return new Promise((resolve) => { this.recording = { resolve, mode }; });
+  }
+  async stopRecording() {
+    const r = this.recording; this.recording = null;
+    if (r) this.emit('record-state', { ...this.mockClock(), phase: 'stopping' });
+    r?.resolve(`/mock/Videos/SkitchCraft/Screen Recording ${this.stamp()}.mp4`);
+  }
+  /** Mock recording clock: time recorded before the running segment, and when that segment started (null: paused). */
+  private recClock = { ms: 0, since: null as number | null };
+  private mockClock(): RecordState {
+    const c = this.recClock;
+    return { phase: c.since == null ? 'paused' : 'recording', recordedMs: c.ms + (c.since == null ? 0 : Date.now() - c.since), canPause: true };
+  }
+  async pauseRecording(paused: boolean) {
+    if (!this.recording) return;
+    const c = this.recClock;
+    if (paused && c.since != null) { c.ms += Date.now() - c.since; c.since = null; }
+    if (!paused && c.since == null) c.since = Date.now();
+    this.emit('record-state', this.mockClock());
+  }
+  async recordStatus() { return this.recording ? this.mockClock() : null; }
+  onRecordState(cb: (s: RecordState) => void) { return this.on<RecordState>('record-state', cb); }
+  async cancelRecording() { const r = this.recording; this.recording = null; r?.resolve(null); }
+  async recordRegionPicked() {}
+  async recordScreenPicked() {}
+  onRecordHover(cb: (index: number) => void) { return this.on<number>('record-hover', cb); }
+  /** Mock: set `localStorage['sc.mock.noRecorder'] = 'true'` to see the setup sheet. */
+  async recordSetup(): Promise<RecordSetup> {
+    return this.store.get('noRecorder', false)
+      ? { missing: ['ffmpeg'], command: 'winget install --id Gyan.FFmpeg -e', canInstall: true, downloadUrl: 'https://ffmpeg.org/download.html' }
+      : { missing: [], command: null, canInstall: false, downloadUrl: null };
+  }
+  async installRecordTools() { await sleep(1500); this.store.set('noRecorder', false); }
   async pasteImage(): Promise<ImageSummary | null> {
     await sleep(80);
     return this.store.get('clipboardEmpty', false) ? null : this.newDoc(`Pasted image ${this.stamp()}`, 1280, 800);

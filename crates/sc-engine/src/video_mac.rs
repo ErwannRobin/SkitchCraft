@@ -7,13 +7,15 @@ use std::ptr::NonNull;
 use std::time::Duration;
 
 use image::RgbaImage;
+use objc2::AnyThread;
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::AnyObject;
 use objc2_av_foundation::{
+    AVAssetExportPresetPassthrough, AVAssetExportSession, AVAssetExportSessionStatus,
     AVAssetReader, AVAssetReaderStatus, AVAssetReaderTrackOutput,
     AVAssetReaderVideoCompositionOutput, AVAssetTrack, AVAssetWriter, AVAssetWriterInput,
     AVAssetWriterInputPixelBufferAdaptor, AVAssetWriterStatus, AVFileTypeAppleM4V, AVFileTypeMPEG4,
-    AVFileTypeQuickTimeMovie, AVMediaTypeAudio, AVMediaTypeVideo, AVURLAsset,
+    AVFileTypeQuickTimeMovie, AVMediaTypeAudio, AVMediaTypeVideo, AVMutableComposition, AVURLAsset,
     AVVideoAverageBitRateKey, AVVideoCodecKey, AVVideoCodecTypeH264, AVVideoCodecTypeHEVC,
     AVVideoColorPrimaries_ITU_R_709_2, AVVideoColorPrimariesKey, AVVideoColorPropertiesKey,
     AVVideoComposition, AVVideoCompressionPropertiesKey, AVVideoHeightKey,
@@ -22,7 +24,8 @@ use objc2_av_foundation::{
 };
 use objc2_core_foundation::{CFRetained, CFString};
 use objc2_core_media::{
-    CMFormatDescription, CMSampleBuffer, CMTime, CMTimeGetSeconds, kCMTimeZero,
+    CMFormatDescription, CMSampleBuffer, CMTime, CMTimeAdd, CMTimeGetSeconds, CMTimeRange,
+    kCMTimeZero,
 };
 use objc2_core_video::{
     CVPixelBuffer, CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow,
@@ -618,4 +621,77 @@ fn pump(
         }
     }
     Ok(())
+}
+
+/// Joins `parts` into `dst` (a path that does not exist yet) without re-encoding: one composition, every part's
+/// video track appended to a single track, written by a passthrough export session.
+pub(crate) fn concat(parts: &[std::path::PathBuf], dst: &Path) -> Result<(), Fail> {
+    let mov = dst
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("mov"));
+    let out_str = dst
+        .to_str()
+        .ok_or_else(|| Fail::Final(EngineError::Unsupported("file name is not UTF-8".into())))?;
+    autoreleasepool(|_| {
+        // SAFETY: plain AVFoundation calls on retained objects; statics are valid after the framework loads.
+        unsafe {
+            let ft = if mov {
+                AVFileTypeQuickTimeMovie
+            } else {
+                AVFileTypeMPEG4
+            };
+            let ft = ft.ok_or_else(|| Fail::Backend("file type missing".into()))?;
+            let media =
+                AVMediaTypeVideo.ok_or_else(|| Fail::Backend("AVMediaTypeVideo missing".into()))?;
+            let comp = AVMutableComposition::composition();
+            let track = comp
+                .addMutableTrackWithMediaType_preferredTrackID(media, 0)
+                .ok_or_else(|| Fail::Backend("cannot add a video track".into()))?;
+            let mut cursor = kCMTimeZero;
+            // the assets must outlive the export
+            let mut assets = Vec::new();
+            for (i, part) in parts.iter().enumerate() {
+                let src = open(part)?;
+                let range: CMTimeRange = src.vtrack.timeRange();
+                if i == 0 {
+                    track.setPreferredTransform(src.vtrack.preferredTransform());
+                }
+                track
+                    .insertTimeRange_ofTrack_atTime_error(range, &src.vtrack, cursor)
+                    .map_err(|e| Fail::Backend(format!("part {}: {}", i + 1, err_text(&e))))?;
+                cursor = CMTimeAdd(cursor, range.duration);
+                assets.push(src);
+            }
+            let session = AVAssetExportSession::initWithAsset_presetName(
+                AVAssetExportSession::alloc(),
+                &comp,
+                AVAssetExportPresetPassthrough,
+            )
+            .ok_or_else(|| Fail::Backend("no passthrough export for these videos".into()))?;
+            session.setOutputURL(Some(&NSURL::fileURLWithPath(&NSString::from_str(out_str))));
+            session.setOutputFileType(Some(ft));
+            let (tx, rx) = std::sync::mpsc::channel::<()>();
+            let done = block2::RcBlock::new(move || {
+                let _ = tx.send(());
+            });
+            session.exportAsynchronouslyWithCompletionHandler(&done);
+            rx.recv()
+                .map_err(|_| Fail::Backend("export did not finish".into()))?;
+            if session.status() == AVAssetExportSessionStatus::Completed {
+                Ok(())
+            } else {
+                let why = session
+                    .error()
+                    .map_or_else(|| "export failed".into(), |e| err_text(&e));
+                Err(Fail::Backend(format!("export: {why}")))
+            }
+        }
+    })
+}
+
+/// Duration in seconds of the video at `path`, read through AVFoundation (tests).
+#[cfg(test)]
+pub(crate) fn duration_of(path: &Path) -> Result<f64, Fail> {
+    open(path).map(|s| s.duration)
 }

@@ -129,6 +129,10 @@ export type ExportFormatId = 'png' | 'jpeg' | 'webp' | 'tiff' | 'bmp' | 'ora';
 export interface ExportOptions { format: ExportFormatId; quality?: number; lossless?: boolean }
 
 export type CaptureMode = 'screen' | 'window' | 'region';
+/** What a screen recording does now. */
+export type RecordPhase = 'recording' | 'pausing' | 'paused' | 'resuming' | 'stopping';
+/** A screen recording's state (`record-state` event): time recorded so far without the pauses, when it was sent. */
+export interface RecordState { phase: RecordPhase; recordedMs: number; canPause: boolean }
 export type CapturePermission = 'granted' | 'denied' | 'notNeeded';
 export interface CaptureCapabilities {
   platform: 'macos' | 'windows' | 'linux' | 'other';
@@ -137,7 +141,15 @@ export interface CaptureCapabilities {
   /** True when window/region use the operating system's own picker (macOS screencapture, Windows Snipping, the Linux desktop's screenshot tool). */
   systemPicker: boolean;
   notes: string[];
+  /** Modes that can be recorded as a video ([] = screen recording unavailable). */
+  videoModes: CaptureMode[];
+  /** True when a recording's area is picked with the system's tool (Wayland), false when the app shows its own region picker. */
+  videoSystemPicker: boolean;
 }
+/** What is missing for screen recording, and how to install it (`missing` empty: nothing to install). */
+export interface RecordSetup { missing: string[]; command: string | null; canInstall: boolean; downloadUrl: string | null }
+/** A rectangle in CSS pixels of the region picker window. */
+export interface PickedRect { x: number; y: number; w: number; h: number }
 /** Tauri accelerator strings ("CommandOrControl+Shift+2"); null = no shortcut. */
 export interface CaptureShortcuts { region: string | null; window: string | null; screen: string | null }
 export interface ShortcutState { shortcuts: CaptureShortcuts; errors: { mode: CaptureMode; accelerator: string; message: string }[] }

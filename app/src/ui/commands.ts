@@ -85,6 +85,9 @@ export interface CommandHost {
   /** Paste and replace: the clipboard image becomes the picture (⌘Z undoes). */
   pasteReplace(): void;
   capture(mode: CaptureMode): void;
+  /** Modes that can be recorded as a video ([] = unavailable), and the recorder. */
+  videoModes?: CaptureMode[];
+  record?(mode: CaptureMode): void;
   openSettings(): void;
   clearRecents(): void;
   /** Configured global capture shortcuts (Tauri accelerators), shown as hints on the capture commands. */
@@ -126,6 +129,11 @@ export function buildCommands(h: CommandHost): Command[] {
       shortcut: acceleratorToCommandShortcut(h.captureShortcuts?.[m]), keywords: ['screenshot', 'screen', 'grab', 'snip', m], disabled: noCapture(m),
     }));
 
+  // no recorder found (videoModes empty): the commands open the setup help
+  const noVideo = (m: CaptureMode) => (h.record && (!h.videoModes?.length || h.videoModes.includes(m)) ? null : 'Screen recording is not available here');
+  const record = ([['region', 'Record region…'], ['screen', 'Record screen']] as const).map(([m, title]) =>
+    c(`record.${m}`, title, 'Capture', () => h.record?.(m), { keywords: ['video', 'record', 'recording', 'screencast', 'movie', m], disabled: noVideo(m) }));
+
   const recent = h.recentFiles.slice(0, 10).map((p) =>
     c(`recent.${p}`, baseName(p), 'Recent', () => h.openPath(p), { keywords: [p, 'recent', 'open'] }));
 
@@ -163,6 +171,7 @@ export function buildCommands(h: CommandHost): Command[] {
     c('file.closeWindow', 'Close window', 'File', h.closeWindow, { shortcut: '⇧⌘W', keywords: ['quit'] }),
     c('file.clearRecents', 'Clear recent files', 'File', h.clearRecents, { keywords: ['history', 'recent', 'forget'] }),
     ...capture,
+    ...record,
     c('app.settings', 'Settings…', 'Window', h.openSettings, { shortcut: '⌘,', keywords: ['preferences', 'options', 'shortcuts', 'export defaults'] }),
     c('edit.undo', 'Undo', 'Edit', h.undo, { shortcut: '⌘Z', disabled: lock ?? (h.canUndo ? null : 'Nothing to undo') }),
     c('edit.redo', 'Redo', 'Edit', h.redo, { shortcut: '⇧⌘Z', disabled: lock ?? (h.canRedo ? null : 'Nothing to redo') }),

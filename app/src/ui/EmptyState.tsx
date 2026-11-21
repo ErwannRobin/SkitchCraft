@@ -12,6 +12,8 @@ import { CaptureIcon, NewDocIcon, PasteIcon, ScreenCaptureIcon, WindowCaptureIco
 interface Props {
   mac: boolean; recent: string[]; onOpenImage(): void; onOpenPath(path: string): void;
   captureModes?: CaptureMode[]; onCapture?(mode: CaptureMode): void; onPaste?(): void;
+  /** Modes that can be recorded as a video, and the recorder (the Image / Video switch picks between capture and recording). */
+  videoModes?: CaptureMode[]; onRecord?(mode: CaptureMode): void;
   /** A blank white page to draw on (no shortcut: ⌘N opens a new window). */
   onNew?(): void;
   /** Configured global capture shortcuts (Tauri accelerators), shown on the capture buttons. */
@@ -32,17 +34,18 @@ const CAPTURE_BUTTONS = [
 /** Whether the start screen buttons show their keyboard shortcut (per-viewer preference). */
 export const SHOW_KEYS_KEY = 'skitch.emptyShowShortcuts';
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
-/** What the start screen capture buttons take: a picture, or (not yet available) a video. Per-viewer preference. */
+/** What the start screen capture buttons take: a picture or a video recording. Per-viewer preference. */
 export const CAPTURE_KIND_KEY = 'skitch.emptyCaptureKind';
 type CaptureKind = 'image' | 'video';
 const isKind = (v: unknown): v is CaptureKind => v === 'image' || v === 'video';
 
-export function EmptyState({ mac, recent, onOpenImage, onOpenPath, captureModes = [], onCapture, onPaste, onNew, captureShortcuts, unsaved = [], unsavedBusy = false, onRestoreUnsaved, onDiscardUnsaved, lastOpen, onReopenLast }: Props) {
+export function EmptyState({ mac, recent, onOpenImage, onOpenPath, captureModes = [], onCapture, videoModes = [], onRecord, onPaste, onNew, captureShortcuts, unsaved = [], unsavedBusy = false, onRestoreUnsaved, onDiscardUnsaved, lastOpen, onReopenLast }: Props) {
   const [showKeys, setShowKeys] = useState(() => loadJson(SHOW_KEYS_KEY, true, isBool));
   const toggleKeys = (v: boolean) => { setShowKeys(v); saveJson(SHOW_KEYS_KEY, v); };
   const [kind, setKindState] = useState<CaptureKind>(() => loadJson(CAPTURE_KIND_KEY, 'image', isKind));
   const setKind = (v: CaptureKind) => { setKindState(v); saveJson(CAPTURE_KIND_KEY, v); };
-  const video = kind === 'video';
+  // the Video side only exists with a recorder
+  const video = kind === 'video' && !!onRecord;
   /** Shortcut badge on a button; also in its tooltip so it stays discoverable when badges are hidden. */
   const key = (s: string) => (showKeys && s ? <kbd>{s}</kbd> : null);
   const tip = (label: string, s: string) => (s ? `${label} (${s})` : label);
@@ -77,24 +80,33 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, captureModes 
         <div className="empty-grid" style={{ gridTemplateColumns: `var(--gutter) repeat(${cols}, auto) var(--gutter)` }}>
           {actions.map((b, i) => <div key={b.key} className="empty-cell" style={{ gridRow: 1, gridColumn: i + 2 }}>{b.node}</div>)}
           {captures.length > 0 && <>
-            <span className="empty-row-label" style={{ gridRow: 2, gridColumn: 1 }} id="empty-capture-label">{t('Capture')}</span>
+            <span className="empty-row-label" style={{ gridRow: 2, gridColumn: 1 }} id="empty-capture-label">{t(video ? 'Record' : 'Capture')}</span>
             {captures.map((b, i) => {
               const keys = formatAccelerator(captureShortcuts?.[b.mode], mac);
+              // no recorder found: Region and Screen open the setup help (window recording does not exist yet)
+              const setupFirst = video && videoModes.length === 0 && b.mode !== 'window';
+              const noVideo = video && !setupFirst && !videoModes.includes(b.mode);
+              const title = !video ? tip(t(b.label), keys)
+                : noVideo ? t('Not available for videos')
+                : setupFirst ? t('Set up video recording')
+                : t(b.mode === 'screen' ? 'Record the screen' : 'Record a region');
               return (
                 <div key={b.mode} className="empty-cell" style={{ gridRow: 2, gridColumn: i + 2 }}>
-                  <button type="button" disabled={video} aria-describedby="empty-capture-label"
-                    title={video ? t('Video capture is coming soon') : tip(t(b.label), keys)} onClick={() => onCapture!(b.mode)}>
+                  <button type="button" disabled={noVideo} aria-describedby="empty-capture-label"
+                    title={title} onClick={() => (video ? onRecord! : onCapture!)(b.mode)}>
                     <b.icon />{t(b.label)}{!video && key(keys)}
                   </button>
                 </div>
               );
             })}
-            <div className="empty-kind" role="radiogroup" aria-label={t('Capture')} style={{ gridRow: 2, gridColumn: cols + 2 }}>
-              {(['image', 'video'] as const).map((k) => (
-                <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
-                  title={k === 'video' ? t('Video capture is coming soon') : t('Image')}>{t(k === 'image' ? 'Image' : 'Video')}</button>
-              ))}
-            </div>
+            {onRecord && (
+              <div className="empty-kind" role="radiogroup" aria-label={t('Capture')} style={{ gridRow: 2, gridColumn: cols + 2 }}>
+                {(['image', 'video'] as const).map((k) => (
+                  <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
+                    title={t(k === 'image' ? 'Take a screenshot' : 'Record a video')}>{t(k === 'image' ? 'Image' : 'Video')}</button>
+                ))}
+              </div>
+            )}
           </>}
         </div>
         {(resume.length > 0 || last || plain.length > 0) && (

@@ -18,6 +18,7 @@ mod clipboard;
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+pub mod record;
 mod util;
 #[cfg(windows)]
 mod windows;
@@ -61,6 +62,11 @@ pub struct Capabilities {
     pub system_picker: bool,
     /// Human-readable caveats shown in Settings.
     pub notes: Vec<String>,
+    /// Modes that can be recorded as a video (empty = screen recording unavailable).
+    pub video_modes: Vec<CaptureMode>,
+    /// True when the area of a recording is picked with the system's tool (Wayland: `slurp`), false when the app
+    /// shows its own region picker.
+    pub video_system_picker: bool,
 }
 
 /// Capture failures.
@@ -82,6 +88,15 @@ pub enum CaptureError {
 
 /// Capabilities of this machine.
 pub fn capabilities() -> Capabilities {
+    let mut c = image_capabilities();
+    let (video_modes, note) = record::modes();
+    c.notes.extend(note);
+    c.video_modes = video_modes;
+    c.video_system_picker = !record::rect_from_app();
+    c
+}
+
+fn image_capabilities() -> Capabilities {
     #[cfg(target_os = "macos")]
     {
         Capabilities {
@@ -96,6 +111,8 @@ pub fn capabilities() -> Capabilities {
                 "Window and region capture use the macOS picker.".into(),
                 "Screen Recording permission is required to see other apps' windows.".into(),
             ],
+            video_modes: Vec::new(),
+            video_system_picker: false,
         }
     }
     #[cfg(windows)]
@@ -109,6 +126,8 @@ pub fn capabilities() -> Capabilities {
                     .into(),
                 "Those captures pass through the clipboard and replace its content.".into(),
             ],
+            video_modes: Vec::new(),
+            video_system_picker: false,
         }
     }
     #[cfg(target_os = "linux")]
@@ -139,6 +158,8 @@ pub fn capabilities() -> Capabilities {
             modes: found.into_iter().map(|(m, _)| m).collect(),
             system_picker: true,
             notes,
+            video_modes: Vec::new(),
+            video_system_picker: false,
         }
     }
     #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
@@ -148,6 +169,8 @@ pub fn capabilities() -> Capabilities {
             modes: Vec::new(),
             system_picker: false,
             notes: vec!["Screen capture is not available on this platform.".into()],
+            video_modes: Vec::new(),
+            video_system_picker: false,
         }
     }
 }
