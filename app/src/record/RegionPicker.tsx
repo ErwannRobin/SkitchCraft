@@ -1,4 +1,5 @@
-// The transparent full-screen window (label `rec-region`) where the area of a screen recording is dragged.
+// One transparent full-screen window per monitor (label `rec-region-<n>`) where the area of a screen recording is
+// dragged.
 // Esc or a right click cancels; releasing the mouse after a drag picks the area.
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';

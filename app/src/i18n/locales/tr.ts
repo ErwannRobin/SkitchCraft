@@ -575,6 +575,8 @@ const strings: Record<string, string> = {
   "Stop": "Durdur",
   "Recording": "Kayıt",
   "Drag to choose the area to record. Esc cancels.": "Kaydedilecek alanı seçmek için sürükleyin. Esc iptal eder.",
+  "Screen {n}": "Ekran {n}",
+  "Click to record this screen. Esc cancels.": "Bu ekranı kaydetmek için tıklayın. Esc iptal eder.",
   "Screen recording is not available on this computer": "Ekran kaydı bu bilgisayarda kullanılamıyor",
   "Record the screen": "Ekranı kaydet",
   "Record a region": "Bir bölgeyi kaydet",

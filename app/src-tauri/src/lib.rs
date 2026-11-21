@@ -170,6 +170,7 @@ pub fn run() {
             capture::clipboard_image_layer,
             record::record_screen,
             record::record_region_picked,
+            record::record_screen_picked,
             record::stop_recording,
             record::cancel_recording,
             record::record_setup,

@@ -8,8 +8,11 @@ Scope of this first version: **screen** and **region**, no sound, no window reco
 
 ## Flow
 
-1. **Area.** Screen: the monitor under the pointer. Region: a transparent, always-on-top window (`rec-region`) covers
-   that monitor and the user drags a rectangle (Esc or right click cancels). On Wayland an app cannot cover the whole
+1. **Area.** Screen: with one monitor, that monitor; with several, a transparent overlay (`rec-screen-<n>`) covers
+   each one and the user clicks the screen to record (Esc or right click cancels; the first click works on an
+   overlay that is not focused). Region: a transparent, always-on-top overlay (`rec-region-<n>`) covers every monitor
+   and the user drags a rectangle on any of them (Esc or right click cancels). On macOS the helper windows are placed
+   in points, so screens of different scales (a 1x screen next to Retina ones) line up. On Wayland an app cannot cover the whole
    desktop, so the system picker is used instead (`slurp`; `slurp -o` to click a screen).
 2. **Recorder.** `sc_capture::record::start` runs the recorder process:
 
@@ -22,7 +25,7 @@ Scope of this first version: **screen** and **region**, no sound, no window reco
 
    Units of the area: points on macOS, physical pixels elsewhere. ffmpeg encodes H.264 yuv420p at 30 fps with an
    even frame size. A recorder that exits in the first 0.7 s is reported as an error with the end of its log.
-3. **Recording bar.** A small always-on-top window (`rec-bar`) shows the elapsed time, **Stop** and **Discard**. It is
+3. **Recording bar.** A small always-on-top window (`rec-bar`), on the recorded monitor, shows the elapsed time, **Stop** and **Discard**. It is
    created with `content_protected`, so macOS and Windows leave it out of the video; on Linux it is placed outside the
    recorded region when it fits. Any global capture shortcut also stops the recording.
 4. **Stop.** ffmpeg gets `q` on stdin; screencapture a key press, then SIGINT; wf-recorder SIGINT. The file is moved
@@ -54,9 +57,10 @@ the built-in `mpeg4`.
 
 - `crates/sc-capture/src/record.rs`: recorders, command lines, start / stop / discard; `Capabilities.video_modes`
   and `video_system_picker`.
-- `app/src-tauri/src/record.rs`: `record_screen`, `record_region_picked`, `stop_recording`, `cancel_recording`;
+- `app/src-tauri/src/record.rs`: `record_screen`, `record_region_picked`, `record_screen_picked`, `stop_recording`,
+  `cancel_recording`;
   the helper windows (`rec-*`, capability `capabilities/recording.json`) never receive app-level events.
-- `app/src/record/`: the bar and the region picker views (`main.tsx` picks the view from the window label);
+- `app/src/record/`: the bar, the region picker and the screen picker views (`main.tsx` picks the view from the window label);
   `platform/usePlatform.ts` `record()`; `platform/RecordStatus.tsx`.
 
 ## Not verified on real hardware yet

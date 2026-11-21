@@ -575,6 +575,8 @@ const strings: Record<string, string> = {
   "Stop": "Arrêter",
   "Recording": "Enregistrement",
   "Drag to choose the area to record. Esc cancels.": "Faites glisser pour choisir la zone à enregistrer. Échap pour annuler.",
+  "Screen {n}": "Écran {n}",
+  "Click to record this screen. Esc cancels.": "Cliquez pour enregistrer cet écran. Échap pour annuler.",
   "Screen recording is not available on this computer": "L’enregistrement d’écran n’est pas disponible sur cet ordinateur",
   "Record the screen": "Enregistrer l’écran",
   "Record a region": "Enregistrer une zone",

@@ -144,6 +144,8 @@ export interface Backend {
   cancelRecording(): Promise<void>;
   /** The region picker window's answer (CSS pixels of that window), null when dismissed. */
   recordRegionPicked(rect: PickedRect | null): Promise<void>;
+  /** A screen picker window's answer: true records that window's monitor, false dismisses the picker. */
+  recordScreenPicked(chosen: boolean): Promise<void>;
   /** What is missing for screen recording here, and how to install it. */
   recordSetup(): Promise<RecordSetup>;
   /** Installs the missing recording tools where the app can (`canInstall`: Windows with winget). */
@@ -396,6 +398,7 @@ class TauriBackend implements Backend {
   async stopRecording() { await this.inv!('stop_recording', {}); }
   async cancelRecording() { await this.inv!('cancel_recording', {}); }
   async recordRegionPicked(rect: PickedRect | null) { await this.inv!('record_region_picked', { rect }); }
+  async recordScreenPicked(chosen: boolean) { await this.inv!('record_screen_picked', { chosen }); }
   recordSetup() { return this.inv!<RecordSetup>('record_setup', {}); }
   async installRecordTools() { await this.inv!('install_record_tools', {}); }
   pasteImage() { return this.inv!<ImageSummary | null>('paste_image', {}); }
@@ -928,6 +931,7 @@ class MockBackend implements Backend {
   async stopRecording() { const r = this.recording; this.recording = null; r?.resolve(`/mock/Videos/SkitchCraft/Screen Recording ${this.stamp()}.mp4`); }
   async cancelRecording() { const r = this.recording; this.recording = null; r?.resolve(null); }
   async recordRegionPicked() {}
+  async recordScreenPicked() {}
   /** Mock: set `localStorage['sc.mock.noRecorder'] = 'true'` to see the setup sheet. */
   async recordSetup(): Promise<RecordSetup> {
     return this.store.get('noRecorder', false)

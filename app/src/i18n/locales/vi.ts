@@ -575,6 +575,8 @@ const strings: Record<string, string> = {
   "Stop": "Dừng",
   "Recording": "Đang quay",
   "Drag to choose the area to record. Esc cancels.": "Kéo để chọn vùng cần quay. Esc để hủy.",
+  "Screen {n}": "Màn hình {n}",
+  "Click to record this screen. Esc cancels.": "Nhấp để quay màn hình này. Esc để hủy.",
   "Screen recording is not available on this computer": "Không thể quay màn hình trên máy tính này",
   "Record the screen": "Quay màn hình",
   "Record a region": "Quay một vùng",

@@ -575,6 +575,8 @@ const strings: Record<string, string> = {
   "Stop": "停止",
   "Recording": "录制",
   "Drag to choose the area to record. Esc cancels.": "拖动以选择要录制的区域。按 Esc 取消。",
+  "Screen {n}": "屏幕 {n}",
+  "Click to record this screen. Esc cancels.": "点击以录制此屏幕。按 Esc 取消。",
   "Screen recording is not available on this computer": "此电脑无法使用屏幕录制",
   "Record the screen": "录制屏幕",
   "Record a region": "录制区域",

@@ -7,6 +7,7 @@ import { applyTheme, watchSystemTheme } from './ui/theme';
 import { applyLang } from './i18n';
 import { RecordBar } from './record/RecordBar';
 import { RegionPicker } from './record/RegionPicker';
+import { ScreenPicker, screenIndex } from './record/ScreenPicker';
 
 applyTheme();
 applyLang();
@@ -21,9 +22,12 @@ async function windowLabel(): Promise<string> {
 
 Promise.all([createBackend(), windowLabel()]).then(([backend, label]) => {
   let view: ReactNode = <App backend={backend} />;
-  if (label === 'rec-bar' || label === 'rec-region') {
+  const screen = screenIndex(label);
+  if (label === 'rec-bar' || label.startsWith('rec-region-') || screen !== null) {
     document.documentElement.classList.add('rec-window');
-    view = label === 'rec-bar' ? <RecordBar backend={backend} /> : <RegionPicker backend={backend} />;
+    view = label === 'rec-bar' ? <RecordBar backend={backend} />
+      : screen !== null ? <ScreenPicker backend={backend} index={screen} />
+      : <RegionPicker backend={backend} />;
   }
   createRoot(document.getElementById('root')!).render(<StrictMode>{view}</StrictMode>);
 });

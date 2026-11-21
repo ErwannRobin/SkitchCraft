@@ -575,6 +575,8 @@ const strings: Record<string, string> = {
   "Stop": "থামান",
   "Recording": "রেকর্ডিং",
   "Drag to choose the area to record. Esc cancels.": "রেকর্ড করার এলাকা বেছে নিতে টেনে আনুন। Esc চাপলে বাতিল হবে।",
+  "Screen {n}": "স্ক্রিন {n}",
+  "Click to record this screen. Esc cancels.": "এই স্ক্রিন রেকর্ড করতে ক্লিক করুন। বাতিল করতে Esc।",
   "Screen recording is not available on this computer": "এই কম্পিউটারে স্ক্রিন রেকর্ডিং উপলব্ধ নয়",
   "Record the screen": "স্ক্রিন রেকর্ড করুন",
   "Record a region": "একটি অঞ্চল রেকর্ড করুন",
