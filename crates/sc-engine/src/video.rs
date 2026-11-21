@@ -43,6 +43,91 @@ fn cancelled() -> EngineError {
     EngineError::Unsupported("cancelled".into())
 }
 
+/// Joins `parts` (same codec, size and frame rate: segments of one screen recording, paused in between) into `dst`,
+/// one after the other, without re-encoding. `dst` must not exist; its extension gives the container (`.mov` / `.mp4`).
+pub fn concat_videos(parts: &[PathBuf], dst: &Path) -> Result<(), EngineError> {
+    if parts.is_empty() {
+        return Err(EngineError::Unsupported("no video to join".into()));
+    }
+    if dst.exists() {
+        return Err(EngineError::Io(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "the destination already exists",
+        )));
+    }
+    for p in parts {
+        std::fs::metadata(p)?;
+    }
+    let tmp = tmp_path(dst);
+    let _ = std::fs::remove_file(&tmp);
+    let res = if let [one] = parts {
+        std::fs::copy(one, &tmp).map(|_| ()).map_err(Into::into)
+    } else {
+        concat_inner(parts, dst, &tmp)
+    };
+    match res {
+        Ok(()) => std::fs::rename(&tmp, dst).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            e.into()
+        }),
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            Err(e)
+        }
+    }
+}
+
+fn concat_inner(parts: &[PathBuf], dst: &Path, tmp: &Path) -> Result<(), EngineError> {
+    #[cfg(target_os = "macos")]
+    if !force_ffmpeg() {
+        match crate::video_mac::concat(parts, tmp) {
+            Ok(()) => return Ok(()),
+            Err(Fail::Final(e)) => return Err(e),
+            Err(Fail::Backend(msg)) => {
+                if find_ffmpeg().is_none() {
+                    return Err(EngineError::Encode(format!("video: {msg}")));
+                }
+                let _ = std::fs::remove_file(tmp);
+            }
+        }
+    }
+    let _ = force_ffmpeg;
+    concat_ffmpeg(parts, dst, tmp)
+}
+
+/// ffmpeg's concat demuxer with stream copy.
+fn concat_ffmpeg(parts: &[PathBuf], dst: &Path, tmp: &Path) -> Result<(), EngineError> {
+    let bin = find_ffmpeg().ok_or_else(|| {
+        EngineError::Unsupported("joining videos needs ffmpeg (not found)".into())
+    })?;
+    let mut list = String::new();
+    for p in parts {
+        let abs = std::path::absolute(p)?;
+        let mut abs = abs.to_string_lossy().into_owned();
+        if cfg!(windows) {
+            abs = abs.replace('\\', "/");
+        }
+        list.push_str(&format!("file '{}'\n", abs.replace('\'', "'\\''")));
+    }
+    let list_path = tmp.with_extension("txt");
+    std::fs::write(&list_path, list)?;
+    let out = ffmpeg_base(&bin)
+        .args(["-y", "-f", "concat", "-safe", "0", "-i"])
+        .arg(&list_path)
+        .args(["-c", "copy", "-f", ffmpeg_container(dst)])
+        .arg(tmp)
+        .output();
+    let _ = std::fs::remove_file(&list_path);
+    let out = out?;
+    if !out.status.success() {
+        return Err(EngineError::Encode(format!(
+            "ffmpeg: {}",
+            last_line(&out.stderr)
+        )));
+    }
+    Ok(())
+}
+
 /// The first frame, upright (track transform / rotation metadata applied), sRGB RGBA8.
 pub fn video_poster(path: &Path) -> Result<RgbaImage, EngineError> {
     std::fs::metadata(path)?;
@@ -785,6 +870,69 @@ mod tests {
             let again = video_poster(&out).unwrap();
             assert_eq!(again.dimensions(), (240, 320), "{name}: output not upright");
         }
+    }
+
+    /// Duration of `file` in seconds: AVFoundation on macOS, `ffmpeg -i` elsewhere.
+    fn duration_of(file: &Path) -> Option<f64> {
+        #[cfg(target_os = "macos")]
+        {
+            crate::video_mac::duration_of(file).ok()
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            Some(probe_ffmpeg(&find_ffmpeg()?, file).duration)
+        }
+    }
+
+    #[test]
+    fn concat_joins_parts_without_reencoding() {
+        let dir = tempfile::tempdir().unwrap();
+        for ext in ["mov", "mp4"] {
+            let mut parts = Vec::new();
+            for i in 0..3 {
+                match make_video(dir.path(), &format!("part{i}.{ext}"), false) {
+                    Some(p) => parts.push(p),
+                    None => {
+                        eprintln!("skipped: no ffmpeg to make test videos");
+                        return;
+                    }
+                }
+            }
+            let one = duration_of(&parts[0]).expect("part duration");
+            let out = dir.path().join(format!("joined.{ext}"));
+            concat_videos(&parts, &out).unwrap_or_else(|e| panic!("{ext}: {e}"));
+            assert!(!tmp_path(&out).exists(), "{ext}: temp file left");
+            let total = duration_of(&out).expect("joined duration");
+            assert!(
+                (total - 3.0 * one).abs() < 0.2,
+                "{ext}: {total}s is not 3 x {one}s"
+            );
+            let img = video_poster(&out).unwrap();
+            assert_eq!(img.dimensions(), (320, 240), "{ext}: frame size");
+            // existing destination: refused, untouched
+            assert!(concat_videos(&parts, &out).is_err());
+            // a single part is a plain copy
+            let copy = dir.path().join(format!("copy.{ext}"));
+            concat_videos(&parts[..1], &copy).unwrap();
+            assert_eq!(
+                std::fs::read(&copy).unwrap(),
+                std::fs::read(&parts[0]).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn concat_rejects_bad_input_and_leaves_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("none.mov");
+        assert!(concat_videos(&[], &out).is_err());
+        let junk = dir.path().join("junk.mov");
+        std::fs::write(&junk, b"not a video").unwrap();
+        let missing = dir.path().join("missing.mov");
+        assert!(concat_videos(&[junk.clone(), missing], &out).is_err());
+        assert!(concat_videos(&[junk.clone(), junk], &out).is_err());
+        assert!(!out.exists());
+        assert!(!tmp_path(&out).exists());
     }
 
     #[test]
