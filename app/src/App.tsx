@@ -27,7 +27,7 @@ import { SESSION_KEY_CATEGORY, displayShortcut, isMacPlatform, keyAllowed, ownsA
 import { errorMessage, isTauri, type Backend } from './lib/backend';
 import { isPdfPagePicture } from './lib/pdfPagePath';
 import { holdEscape } from './lib/holdEscape';
-import type { AngleFill, Annotation, EditOp, PdfPageSpec, TextLine, MediaInfo, MediaProbe, MediaTransform, EngineStats, ExportFormatId, FolderListing, ImageSummary, Rect, RecoverySession } from './lib/types';
+import type { AngleFill, Annotation, EditOp, PdfPageSpec, TextLine, MediaInfo, MediaProbe, MediaTransform, ExportFormatId, ExportOptions, FolderListing, ImageSummary, Rect, RecoverySession } from './lib/types';
 import { usePlatform, type PlatformHost } from './platform/usePlatform';
 import { useDialogs } from './session/Dialogs';
 import { baselineFrom, dirtyKeys, shouldKeepHistory, type Baseline } from './session/dirty';
@@ -35,10 +35,12 @@ import { indexByPath } from './session/fsChange';
 import { PDF_LOSS_TEXT, pagesLabel, pdfExportLosses } from './session/pdfExport';
 import { buildRecoveryItems, planRestore, type OriginInfo, type RecoveryEntry } from './session/recoveryItems';
 import { extFor, normalizeExportPrefs, stemOf } from './session/save';
-import type { DragFile } from './lib/backend';
+import type { DragFile, ShareService } from './lib/backend';
 import { useFileWatch } from './session/useFileWatch';
 import { useRecoveryAutosave, useRecoveryList } from './session/useRecovery';
 import { useSave } from './session/useSave';
+import { buildSendTargets, parseSendId } from './session/sendTargets';
+import type { ExportChoice } from './session/ExportSheet';
 import { runSelftest } from './selftest';
 import { ImageCanvas, type CanvasHandle } from './viewer/ImageCanvas';
 import { COVERED_REASON, baseName, beside, buildCommands, type CommandHost, type ImageCmdItem, type WheelMode } from './ui/commands';
@@ -75,7 +77,6 @@ import tauriConf from '../src-tauri/tauri.conf.json';
 import { TopBar } from './ui/TopBar';
 import { ToolPalette } from './ui/ToolPalette';
 
-const fmtBytes = (n: number) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(2)} GiB` : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MiB` : `${(n / 1024).toFixed(0)} KiB`);
 const params = new URLSearchParams(window.location.search);
 const mac = isMacPlatform();
 const WHEEL_KEY = 'skitch.wheelMode';
@@ -345,10 +346,8 @@ export default function App({ backend }: { backend: Backend }) {
   const [index, setIndex] = useState<number | null>(null);
   const [exportFormat, setExportFormat] = useState<ExportFormatId>('png');
   const [strip, setStrip] = useState(false);
-  const [hud, setHud] = useState(false);
   const { toasts, push, dismiss, clear: clearToasts } = useToasts();
   const [error, setError] = useState<{ code: string; message: string } | null>(null);
-  const [stats, setStats] = useState<EngineStats | null>(null);
   const [openMs, setOpenMs] = useState<number | null>(null);
   const [zoom, setZoom] = useState({ scale: 1, dpr: 1, fit: true });
   const zoomRef = useRef(zoom); zoomRef.current = zoom;
@@ -881,6 +880,8 @@ export default function App({ backend }: { backend: Backend }) {
     saveDocument: async () => { await saveDocument(true); return true; },
     savePdf: () => savePdf(true),
     saveAnimated: async () => { await saveAnimated(); return true; },
+    sendTargets: () => sendTargetsRef.current(),
+    send: (c) => sendRef.current(c),
   });
   /** Save chosen in an unsaved prompt: finish an open crop draft or text editor first, and ignore the busy state of the open that raised the prompt. */
   later.current.save = async () => {
@@ -913,21 +914,26 @@ export default function App({ backend }: { backend: Backend }) {
   /** What the keyboard does on a PDF page (set every render, see the find block): find, step the matches, change page. */
   const pdfKeysRef = useRef({ shown: false, findOpen: false, closeFind: () => {}, find: () => {}, step: (_dir: 1 | -1) => {}, page: (_dir: 1 | -1) => {} });
   const editPdfSelectionRef = useRef<(remembered: boolean) => boolean>(() => false);
+  /** Copies the whole annotated picture; true once it is on the clipboard. */
+  const copyPicture = useCallback(async (quiet = false): Promise<boolean> => {
+    if (mediaRef.current) { push('clipboard', t('Copy is not available for animations and videos')); return false; }
+    if (coveredRef.current || busyRef.current || annot.current.isEditing) return false;
+    const snap = exportSnap(annot.current.displayDoc);
+    if (!snap) return false;
+    try {
+      setBusy(true); busyRef.current = true;
+      const r = await backend.copyFlattened(snap.docId, snap.annotations, snap.crop, snap.pad ?? null);
+      if (!quiet) push('clipboard', `Copied ${r.width}×${r.height} to the clipboard`, [...r.warnings, r.redactionsVerified ? '' : 'Redactions NOT verified'].filter(Boolean).join('\n'));
+      return true;
+    } catch (e) { fail(e); return false; } finally { setBusy(false); busyRef.current = false; }
+  }, [backend, fail, push]);
   const copyNow = useCallback(async () => {
     // selected text (of a PDF page, or recognised in a picture) wins over copying the picture
     if (copyPdfText() || copyTextRef.current()) return;
     // selected pixels (pointer tool, no annotation selected) are copied instead of the whole picture
     if (annot.current.pixelSelection && !annot.current.selectedIds.length && !annot.current.isEditing) { void pixel.copy(); return; }
-    if (mediaRef.current) { push('clipboard', t('Copy is not available for animations and videos')); return; }
-    if (coveredRef.current || busyRef.current || annot.current.isEditing) return;
-    const snap = exportSnap(annot.current.displayDoc);
-    if (!snap) return;
-    try {
-      setBusy(true); busyRef.current = true;
-      const r = await backend.copyFlattened(snap.docId, snap.annotations, snap.crop, snap.pad ?? null);
-      push('clipboard', `Copied ${r.width}×${r.height} to the clipboard`, [...r.warnings, r.redactionsVerified ? '' : 'Redactions NOT verified'].filter(Boolean).join('\n'));
-    } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
-  }, [backend, fail, push, pixel]);
+    await copyPicture();
+  }, [pixel]);
 
   // ---- drag out (the status-bar tab): the flattened image as a file other apps accept
   const canDragOut = !!backend.prepareDrag && !!backend.startDrag;
@@ -935,7 +941,7 @@ export default function App({ backend }: { backend: Backend }) {
   /** Runs `work` on the file at `path`; a video (slow: it is re-encoded) shows the progress view with Cancel meanwhile. */
   const withVideoProgress = useCallback(<T,>(path: string, label: string, work: () => Promise<T>): Promise<T> =>
     animated.current.get(path)?.kind === 'video' ? videoJob.run(t(label), work) : work(), [videoJob.run]);
-  const prepareDragOut = useCallback((): Promise<DragFile | null> | null => {
+  const prepareDragOut = useCallback((options?: ExportOptions): Promise<DragFile | null> | null => {
     const m = mediaRef.current;
     if (m) return backend.prepareMediaDrag ? backend.prepareMediaDrag(m.path, mediaTxRef.current).catch((e) => { fail(e); return null; }) : null;
     const ad = annot.current.displayDoc;
@@ -953,8 +959,9 @@ export default function App({ backend }: { backend: Backend }) {
     }
     const snap = exportSnap(annot.current.displayDoc), d = docRef.current;
     if (!snap || !d) return null;
-    const name = `${stemOf(d.fileName)}.${extFor(exportFormat)}`;
-    return backend.prepareDrag(snap.docId, snap.annotations, name, snap.crop, { format: exportFormat }, snap.pad ?? null).catch((e) => { fail(e); return null; });
+    const opts = options ?? { format: exportFormat };
+    const name = `${stemOf(d.fileName)}.${extFor(opts.format)}`;
+    return backend.prepareDrag(snap.docId, snap.annotations, name, snap.crop, opts, snap.pad ?? null).catch((e) => { fail(e); return null; });
   }, [backend, exportFormat, fail, push, withVideoProgress]);
   const startDragOut = useCallback(async (pending: Promise<DragFile | null>) => {
     const f = await pending;
@@ -1657,13 +1664,6 @@ export default function App({ backend }: { backend: Backend }) {
     if (error && selftestArmed.current && !selftestStarted.current) reportOpenFailure(`${error.code}: ${error.message}`);
   }, [error, reportOpenFailure]);
 
-  // engine stats
-  useEffect(() => {
-    let live = true;
-    const tick = () => backend.engineStats().then((s) => live && setStats(s)).catch(() => {});
-    tick(); const t = setInterval(tick, 2000); return () => { live = false; clearInterval(t); };
-  }, [backend]);
-
   // demo mode
   useEffect(() => {
     if (backend.isMock && params.get('demo') && !params.get('open')) { openFile('/mock/photos/IMG_0001.jpg'); }
@@ -1740,7 +1740,6 @@ export default function App({ backend }: { backend: Backend }) {
         if (coveredRef.current && !(k === '/' || k === 'enter' || (k === 'h' && e.shiftKey))) { e.preventDefault(); return; }
         if (k === 'c' && !e.shiftKey) { if (keyAllowed('copy', gate)) { e.preventDefault(); copyNow(); } }
         else if (k === 'x' && !e.shiftKey) { if (a.pixelSelection && !hasSel && keyAllowed('export', gate)) { e.preventDefault(); void pixel.cut(); } }
-        else if (k === 'h' && e.shiftKey) { e.preventDefault(); setHud((h) => !h); }
         else if (k === '0') { e.preventDefault(); canvas.current?.fit(); }
         else if (k === '1') { e.preventDefault(); canvas.current?.actual(); }
         else if (k === '=' || k === '+') { e.preventDefault(); canvas.current?.zoomStep(1); }
@@ -1901,6 +1900,34 @@ export default function App({ backend }: { backend: Backend }) {
       else await backend.shareFile(service, f.path);
     } catch (e) { fail(e); }
   }, [prepareDragOut, backend, push, fail]);
+  /** Export sheet "Send to": copy, system services (macOS), social sites (copy + open the site), cloud folders (handled by useSave). */
+  const shareServices = useRef<Promise<ShareService[]> | null>(null);
+  const sendTargetsRef = useRef(async () => {
+    shareServices.current ??= (backend.shareServices?.() ?? Promise.resolve([])).catch(() => []);
+    const [services, clouds] = await Promise.all([shareServices.current, (backend.cloudFolders?.() ?? Promise.resolve([])).catch(() => [])]);
+    const d = annot.current.displayDoc;
+    const canCopy = mediaRef.current || (d && animated.current.has(d.path)) ? t('Copy is not available for animations and videos') : true;
+    return buildSendTargets({ canCopy, services, clouds });
+  });
+  const sendRef = useRef(async (_c: ExportChoice) => false);
+  sendRef.current = async (c: ExportChoice) => {
+    const target = c.send ? parseSendId(c.send) : null;
+    if (!target) return false;
+    if (target.kind === 'copy') return copyPicture();
+    if (target.kind === 'social') {
+      if (!(await copyPicture(true))) return false;
+      await backend.openUrl(target.site.url).catch(fail);
+      push('share', t('Picture copied: paste it into your {site} post', { site: target.site.label }));
+      return true;
+    }
+    if (target.kind !== 'system') return false;
+    // a PDF page or an animation goes as itself; a picture in the format chosen in the sheet
+    const picture = !c.extra || c.extra === 'skitchcraft';
+    const options: ExportOptions | undefined = picture && !c.extra ? { format: c.format, quality: c.quality, lossless: c.lossless } : undefined;
+    const f = await prepareDragOut(options);
+    if (!f) return false;
+    try { await backend.shareFile(target.title, f.path); return true; } catch (e) { fail(e); return false; }
+  };
   /** Opens a state of the history in a new window, as an editable document. */
   const forkState = useCallback(async (state: HistoryState) => {
     const nav = docRef.current, shown = annot.current.displayDoc; if (!nav || !shown) return;
@@ -2197,7 +2224,7 @@ export default function App({ backend }: { backend: Backend }) {
     selectAll: ann.selectAll, duplicate: ann.duplicateSelected, deleteSelected: ann.deleteSelected, arrange: ann.arrange, rotateSelected: ann.rotateSelected, resetRotation: ann.resetRotation,
     fit: () => canvas.current?.fit(), actual: () => canvas.current?.actual(), zoomIn: () => canvas.current?.zoomStep(1), zoomOut: () => canvas.current?.zoomStep(-1),
     imageCommands: imageItems, runImage,
-    toggleStickers, toggleGrid, toggleInspector, compareWith: () => { void compareWith(); }, toggleFilmstrip: () => setStrip((s) => !s), toggleHud: () => setHud((h) => !h), toggleFullscreen, showShortcuts, setWheelMode,
+    toggleStickers, toggleGrid, toggleInspector, compareWith: () => { void compareWith(); }, toggleFilmstrip: () => setStrip((s) => !s), toggleFullscreen, showShortcuts, setWheelMode,
     captureModes: platform.captureModes, captureShortcuts: platform.captureShortcuts, videoModes: platform.videoModes, record: platform.record,
     save: () => { const nav = docRef.current; if (mediaRef.current) void saveMediaCopy(); else if (nav && pdfPages.current.has(nav.path)) void savePdf(false); else if (nav && docFiles.current.has(nav.path)) void saveDocument(false); else if (isAnimatedDoc()) void saveAnimated(); else void saveFlow.save(); },
     saveDocument: () => { if (!mediaRef.current) void saveDocument(true); },
@@ -2213,13 +2240,13 @@ export default function App({ backend }: { backend: Backend }) {
   useEffect(() => { document.documentElement.classList.toggle('overhang', overhang); }, [overhang]);
 
   return (
-    <div className={`app${hud ? ' show-hud' : ''}`}>
+    <div className="app">
       <TopBar docName={pdfPage ? t('{name} — page {n} of {count}', { name: baseName(pdfPage.pdf), n: pdfPage.index + 1, count: pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? pdfPage.index + 1 }) : docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null} docPath={pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onFillScreen={fillScreen} onNotifications={host.showNotifications} notificationsOpen={stickers && panelTab === 'notifications'} unread={notif.unread} onHistory={host.showHistory} historyOpen={stickers && panelTab === 'history'} onReveal={() => { const p = pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock && !params.get('showcase')} busy={busy || edits.busy} canClear={ann.annotations.length > 0}
         trafficInset={trafficInset} mac={mac} imageCommands={imageItems} onImageCommand={runImage}
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
-        onOpenImage={pickFile} onOpenFolder={pickFolder} onCopy={copyNow} onExport={host.saveAs} onClear={ann.clear} onClose={host.closeImage} covered={covered}
+        onOpenImage={pickFile} onOpenFolder={pickFolder} onExport={host.saveAs} onClear={ann.clear} onClose={host.closeImage} covered={covered}
         captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} capturing={platform.capturing} onCapture={platform.capture} videoModes={platform.videoModes} onRecord={platform.record}
-        onSave={host.save} onPaste={platform.paste} onSettings={platform.openSettings} onNewWindow={() => platform.newWindow()} dirty={currentDirty} />
+        onSave={host.save} dirty={currentDirty} />
 
       {error && (
         <div className="banner" role="alert">
@@ -2238,7 +2265,7 @@ export default function App({ backend }: { backend: Backend }) {
       <div className="workspace">
         {/* annotation tools do nothing over the grid or a comparison: keep the layout, disable the palette */}
         <div className={`palette-slot${gridMode || compareState || media ? ' palette-off' : ''}`} inert={gridMode || !!compareState || !!media}>
-          <ToolPalette annot={ann} />
+          <ToolPalette annot={ann} disabled={!displayDoc} />
         </div>
         <main className="stage">
           <ImageCanvas
@@ -2283,14 +2310,6 @@ export default function App({ backend }: { backend: Backend }) {
             </div>
           )}
           {busy && <div className="busy" role="status">Working…</div>}
-          {hud && displayDoc && stats && (
-            <div className="hud hud-engine" aria-label="Engine statistics">
-              <div>open {openMs?.toFixed(0)} ms{displayDoc.fromCache ? ' (cached)' : ` · engine ${displayDoc.timings.totalMs.toFixed(0)} ms`}</div>
-              <div>mem {fmtBytes(stats.residentBytes)}/{fmtBytes(stats.budgetBytes)}</div>
-              <div>tiles {stats.tilesServed} @ {stats.avgTileMs.toFixed(1)} ms · thumbs {stats.thumbsServed}</div>
-              <div>ICC {displayDoc.iccProfile ?? 'none'} · {fmtBytes(displayDoc.fileSize)}</div>
-            </div>
-          )}
           <Toasts toasts={toasts} dismiss={dismiss} clear={clearToasts} />
 
         </main>
@@ -2325,8 +2344,8 @@ export default function App({ backend }: { backend: Backend }) {
         page={pdfPage && pdfPageCount ? { n: pdfPage.index + 1, count: pdfPageCount, onGo: (n) => { void goToPdfPage(n - 1); }, inputRef: pageInput } : undefined}
         crop={ann.crop} onClearCrop={ann.clearCrop} edited={ann.image != null} onShortcuts={showShortcuts}
         format={exportFormat} onZoom={setZoomChoice} onExport={host.saveAs}
-        onDragPrepare={(media ? canDragMedia : canDragOut) ? prepareDragOut : undefined} onDragStart={startDragOut}
-        hasFolder={!!listing} filmstrip={strip} onFilmstrip={() => setStrip((s) => !s)} hud={hud} onHud={() => setHud((h) => !h)} />
+        onDragPrepare={(media ? canDragMedia : canDragOut) ? () => prepareDragOut() : undefined} onDragStart={startDragOut}
+        hasFolder={!!listing} filmstrip={strip} onFilmstrip={() => setStrip((s) => !s)} />
 
       {overhang && <WindowEdges />}
       {overlay?.kind === 'palette' && <CommandPalette commands={buildCommands(host)} mac={mac} onClose={closeOverlay} />}

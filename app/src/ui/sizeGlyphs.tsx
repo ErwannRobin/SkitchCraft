@@ -1,8 +1,10 @@
 // The size control, drawn for what it changes: arrow/line thickness, pen stroke, border width, letter size, disc size.
 // `sizeContext` decides whether a size applies (and what it is called); `SizeGlyph` draws one step of it (24x24, currentColor).
 import { t } from '../i18n';
-import type { ShapeVariant, SizeId, ToolId } from '../annotate/toolState';
+import type { PenVariant, ShapeVariant, SizeId, ToolId } from '../annotate/toolState';
 import type { Annotation } from '../lib/types';
+import { GlyphIcon } from './icons';
+import { GLYPH, PEN_GLYPH, REDACT_GLYPH, SHAPE_GLYPH, type Glyph } from './toolGlyphs';
 
 export const SIZE_IDS: SizeId[] = ['s', 'm', 'l', 'xl', 'xxl'];
 /** Full names (tooltips, menu items); the short chip letters stay in the context bar. */
@@ -62,6 +64,59 @@ function bySubject(k: SizeSubject): SizeContext | null {
     case 'emoji': return CTX.emoji;
     default: return null; // highlight box, obscured area, image: no size
   }
+}
+
+/** Short step letters for the size well's caption ("S M L XL XXL"). */
+export const SIZE_SHORT: Record<SizeId, string> = { s: 'S', m: 'M', l: 'L', xl: 'XL', xxl: 'XXL' };
+
+/** A smiley (the sticker look) for the emoji size. */
+const ring = (cx: number, cy: number, r: number) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+export const EMOJI_GLYPH: Glyph = [
+  { d: ring(12, 12, 8.6), stroke: 2.2 },
+  { d: 'M8.2 14.2c.9 1.5 2.1 2.2 3.8 2.2s2.9-.7 3.8-2.2', stroke: 2 },
+  { d: ring(9, 9.6, 1.2) }, { d: ring(15, 9.6, 1.2) },
+];
+
+/** The glyph the size control shows: the selected element's own look when there is one, else the active tool (and its variant). */
+export function sizeToolGlyph(tool: ToolId, shape: ShapeVariant, pen: PenVariant, selected?: Annotation | null): Glyph {
+  // crop and obscure never follow a selection (they have no size, see `sizeContext`)
+  const sel = tool === 'crop' || tool === 'redact' ? null : selected;
+  if (sel) {
+    switch (sizeSubject(sel)) {
+      case 'arrow': return GLYPH.arrow;
+      case 'line': return SHAPE_GLYPH.line;
+      case 'pen': return PEN_GLYPH.pen;
+      case 'highlighter': return PEN_GLYPH.highlighter;
+      case 'rect': return SHAPE_GLYPH[sel.kind === 'rect' && sel.cornerRadius > 0 ? 'roundRect' : 'rect'];
+      case 'ellipse': return SHAPE_GLYPH.ellipse;
+      case 'text': return GLYPH.text;
+      case 'marker': case 'stamp': return GLYPH.marker;
+      case 'emoji': return EMOJI_GLYPH;
+      case 'highlight': return SHAPE_GLYPH.highlightBox;
+      case 'redaction': return REDACT_GLYPH.pixelate;
+      case 'image': return GLYPH.select;
+    }
+  }
+  switch (tool) {
+    case 'shape': return SHAPE_GLYPH[shape];
+    case 'pen': return PEN_GLYPH[pen];
+    case 'redact': return REDACT_GLYPH.pixelate;
+    default: return GLYPH[tool];
+  }
+}
+
+/** Pixel size of the tool glyph at each step in the flyout (S smallest ... XXL full size). */
+export const SIZE_SCALE_PX: Record<SizeId, number> = { s: 11, m: 14, l: 17.5, xl: 21, xxl: 24 };
+
+/** The size well's face: the tool's own glyph small then big (like the "A A" font-size buttons) over the step's letter. */
+/** `off`: no size applies; the letter keeps its room (the strip must not move) but is hidden. */
+export function SizeWellFace({ glyph, size, off }: { glyph: Glyph; size: SizeId; off?: boolean }) {
+  return (
+    <span className="size-face" aria-hidden="true">
+      <span className="size-pair"><GlyphIcon g={glyph} size={12} /><GlyphIcon g={glyph} size={21} /></span>
+      <span className="size-letter" style={off ? { visibility: 'hidden' } : undefined}>{SIZE_SHORT[size]}</span>
+    </span>
+  );
 }
 
 /** "Line width: Large" (translated parts). */

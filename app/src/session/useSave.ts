@@ -8,7 +8,8 @@ import type { NotifyType } from '../ui/notifications';
 import { t } from '../i18n';
 import { beside } from '../ui/commands';
 import type { Dialogs } from './Dialogs';
-import type { ExportExtra } from './ExportSheet';
+import type { ExportChoice, ExportExtra } from './ExportSheet';
+import { parseSendId, type SendTarget } from './sendTargets';
 import {
   normalizeExportPrefs, outputSize, overwriteDecision, reconcilePath, replaceMessage, samePath, suggestName, type SaveTarget,
 } from './save';
@@ -39,6 +40,10 @@ interface Deps {
   saveDocument?(): Promise<boolean>;
   savePdf?(): Promise<boolean>;
   saveAnimated?(): Promise<boolean>;
+  /** The "Send to" tiles (built by App from the backend's share services and cloud folders). */
+  sendTargets?(): Promise<SendTarget[]>;
+  /** Performs a send chosen in the export sheet (copy, system service, social site): `choice.send` is the target id. Cloud folders are handled here. */
+  send?(choice: ExportChoice): Promise<boolean>;
 }
 
 /** What the item is, for the destinations Save As offers (a picture can go to any picture format). */
@@ -54,6 +59,8 @@ export interface SaveOpts { force?: boolean }
 
 const fmtBytes = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MiB` : `${Math.max(1, Math.round(n / 1024))} KiB`);
 const SELF_WRITE_MS = 3000;
+/** `name` inside `dir`, with the separator the folder path already uses. */
+const joinPath = (dir: string, name: string): string => (/[\\/]$/.test(dir) ? `${dir}${name}` : `${dir}${dir.includes('\\') && !dir.includes('/') ? '\\' : '/'}${name}`);
 
 export function useSave(d: Deps) {
   const deps = useRef(d); deps.current = d;
@@ -83,24 +90,37 @@ export function useSave(d: Deps) {
     try {
       const dest = deps.current.destination?.(item.key) ?? { kind: 'picture' as const };
       const extras: ExportExtra[] = [];
+      // the source file's size: an animation keeps about its size; a .skitchcraft is an OpenRaster file plus the original
+      const sourceBytes = () => (item.sourcePath ? backend.fileStat(item.sourcePath).then((st) => st.size, () => 0) : Promise.resolve(0));
       const pdfBytes = dest.kind === 'pdf' && item.sourcePath ? (await backend.fileStat(item.sourcePath).catch(() => null))?.size : undefined;
       if (dest.kind === 'pdf') extras.push({ id: 'pdf', label: 'PDF', bytes: pdfBytes, note: dest.count > 1 ? t('The whole PDF is written, every page with its annotations.') : undefined });
-      if (dest.kind === 'animation') extras.push({ id: 'animation', label: dest.ext.toUpperCase(), note: t('The animation keeps its format; annotations are drawn on every frame.') });
-      if (deps.current.saveDocument) extras.push({ id: 'skitchcraft', label: t('SkitchCraft document (.skitchcraft)'), note: t('Keeps the picture and every annotation editable.') });
+      if (dest.kind === 'animation') extras.push({ id: 'animation', label: dest.ext.toUpperCase(), note: t('The animation keeps its format; annotations are drawn on every frame.'), estimate: sourceBytes });
+      if (deps.current.saveDocument) extras.push({ id: 'skitchcraft', label: t('SkitchCraft document (.skitchcraft)'), note: t('Keeps the picture and every annotation editable.'),
+        estimate: async () => (await backend.estimateExport(item.snapshot.docId, item.snapshot.annotations, item.snapshot.crop, { format: 'ora' }, item.snapshot.pad ?? null)) + (await sourceBytes()) });
       const onePage = dest.kind === 'pdf' && dest.count > 1;
       const [format, quality, lossless] = await Promise.all([
         backend.prefGet('export.format').catch(() => null), backend.prefGet('export.quality').catch(() => null), backend.prefGet('export.webpLossless').catch(() => null),
       ]);
+      // The tiles load while the sheet is already open (it fills them in when ready); a failure means no tiles.
+      let send: Promise<SendTarget[]> | undefined;
+      try { send = deps.current.sendTargets ? deps.current.sendTargets().catch(() => []) : undefined; } catch { send = undefined; }
       const size = item.snapshot.size ?? outputSize(item.displayDoc, item.snapshot.crop);
       const chosen = await dialogs.exportSheet({
         ...size, cropped: !!item.snapshot.crop, annotated: item.snapshot.annotations.length > 0, hasAlpha: item.displayDoc.hasAlpha || !!item.snapshot.pad, sourceOra: item.sourceFormat?.toLowerCase() === 'ora',
         defaults: normalizeExportPrefs(format, quality, lossless),
         extras, pictures: dest.kind !== 'animation',
         estimate: (o) => backend.estimateExport(item.snapshot.docId, item.snapshot.annotations, item.snapshot.crop, o, item.snapshot.pad ?? null),
+        send,
         initial: dest.kind === 'pdf' ? 'pdf' : dest.kind === 'animation' ? 'animation' : undefined,
         pictureNote: onePage ? t('Only page {page} of {count} is exported.', { page: dest.page, count: dest.count }) : undefined,
       });
       if (!chosen) return false;
+      // Sending: cloud folders are a normal Save As whose dialog opens in that folder (picture formats only: the sheet
+      // disables cloud tiles while a document destination is selected); everything else is App's `send`.
+      const sent = chosen.send ? parseSendId(chosen.send) : null;
+      if (chosen.send && sent?.kind !== 'cloud') return (await deps.current.send?.(chosen)) ?? false;
+      const cloudDir = sent?.kind === 'cloud' ? sent.path : null;
+      if (cloudDir && chosen.extra) return false;
       if (chosen.extra === 'skitchcraft') return (await deps.current.saveDocument?.()) ?? false;
       if (chosen.extra === 'pdf') return (await deps.current.savePdf?.()) ?? false;
       if (chosen.extra === 'animation') return (await deps.current.saveAnimated?.()) ?? false;
@@ -112,9 +132,11 @@ export function useSave(d: Deps) {
         });
         if (r !== 'export') return false;
       }
-      const out = await backend.pickSavePath(beside(item.sourcePath, suggestName(item.fileName, chosen.format)), chosen.format);
+      const name = suggestName(item.fileName, chosen.format);
+      const out = await backend.pickSavePath(cloudDir ? joinPath(cloudDir, name) : beside(item.sourcePath, name), chosen.format);
       if (!out) return false;
-      const { path, options } = reconcilePath(out, chosen);
+      const { send: _s, extra: _x, ...picked } = chosen;
+      const { path, options } = reconcilePath(out, picked);
       if (item.sourcePath && samePath(path, item.sourcePath, caseInsensitive || mac)) {
         const r = await dialogs.confirm({
           title: 'Replace the original image?', message: replaceMessage(item.sourceFormat),

@@ -41,3 +41,22 @@
 .export-summary .sum-size { transition: opacity var(--dur) var(--ease); }
 .export-summary .sum-size.pending { opacity: .5; }
 .dlg-info { white-space: pre-line; }
+
+/* Sizes on the cards */
+.fmt-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; width: 100%; min-width: 0; }
+.fmt-size { flex: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Send to: compact tiles, grouped; the sheet body scrolls (not the page) at small window sizes */
+.dlg-export > .dlg-body { min-height: 0; }
+.dlg-export .dlg-actions { position: sticky; bottom: -16px; z-index: 1; margin: 4px -18px -16px; padding: 10px 18px 16px; background: var(--pop); border-top: 1px solid var(--border); }
+.export-send { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+.send-group { display: flex; flex-direction: column; gap: 4px; }
+.send-cap { font-size: 11px; color: var(--muted); }
+.send-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px; }
+.send-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 7px 4px 6px; border: 1px solid transparent; border-radius: var(--radius-m); background: transparent; color: var(--text); }
+.send-tile:hover:not(:disabled) { background: var(--hover); border-color: var(--border); }
+.send-tile:disabled { opacity: .4; cursor: default; }
+.send-icon { width: 30px; height: 30px; flex: none; border-radius: 7px; object-fit: contain; }
+.send-mono { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 13px; font-weight: 700; letter-spacing: -.02em; line-height: 1; }
+.send-mono.copy { background: var(--raised); color: var(--text); border: 1px solid var(--border); }
+.send-label { max-width: 100%; font-size: 11px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import type { Backend } from '../lib/backend';
 import type { ImageSummary, Point, Adjustments, Color, Rect } from '../lib/types';
 import { cssMatrix, throughView } from '../edit/corrections';
-import { TileRenderer, type DrawInfo, type RenderStats, type SampleResult } from './renderer';
+import { TileRenderer, type RenderStats, type SampleResult } from './renderer';
 import { canvasRgb, onThemeChange } from '../ui/theme';
 import { cancelEyedropper, useEyedropper } from '../ui/eyedropper';
 import { EyedropperOverlay } from './EyedropperOverlay';
@@ -37,7 +37,6 @@ export interface CanvasHandle {
   /** Pans (zoom kept) so the document rect is in sight; nothing happens when it already is. */
   reveal(rect: { x: number; y: number; width: number; height: number }): void;
 }
-interface Hud { fps: number; p95: number; cpuMs: number; level: number; loaded: number; inflight: number; pending: number; gpuMiB: number; interacting: boolean }
 
 /** Third argument handed to `children`: lets the annotation layer fetch coarse tiles and skip costly effects while the view moves. */
 export interface CanvasCtx {
@@ -129,9 +128,8 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   const fitMode = useRef(true);
   const raf = useRef(0);
   const lastInteract = useRef(0);
-  const lastFrame = useRef(0);
-  const intervals = useRef<number[]>([]);
-  const hudR = useRef<Hud>({ fps: 0, p95: 0, cpuMs: 0, level: 0, loaded: 0, inflight: 0, pending: 0, gpuMiB: 0, interacting: false });
+  /** The view moved less than 400 ms ago (overlays may skip work meanwhile). */
+  const interactingR = useRef(false);
   const space = useRef(false);
   const drag = useRef<{ mode: 'pan' | 'tool'; x: number; y: number } | null>(null);
   const touches = useRef(new Map<number, Point>());
@@ -148,7 +146,6 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   const refitPending = useRef(false);
   const [view, setView] = useState<View>(viewR.current);
   const [vp, setVp] = useState<Size>(vpR.current);
-  const [hud, setHud] = useState<Hud>(hudR.current);
   const [glError, setGlError] = useState<string | null>(null);
   const [cursor, setCursor] = useState('grab');
   const [hoverCursor, setHoverCursor] = useState<string | null>(null);
@@ -158,20 +155,8 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
     raf.current = 0;
     const r = rend.current; if (!r) return;
     const now = performance.now();
-    const interacting = now - lastInteract.current < 400;
-    if (interacting) {
-      const dt = now - lastFrame.current;
-      if (lastFrame.current && dt < 250) { intervals.current.push(dt); if (intervals.current.length > 120) intervals.current.shift(); }
-    } else intervals.current = [];
-    lastFrame.current = now;
-    const info: DrawInfo = r.draw(viewR.current, vpR.current, dprR.current);
-    const iv = [...intervals.current].sort((a, b) => a - b);
-    const avg = iv.length ? iv.reduce((a, b) => a + b, 0) / iv.length : 0;
-    hudR.current = {
-      fps: avg ? 1000 / avg : 0, p95: iv.length ? iv[Math.min(iv.length - 1, Math.floor(iv.length * 0.95))] : 0,
-      cpuMs: info.cpuMs, level: info.level, loaded: info.loaded, inflight: info.inflight, pending: info.pending,
-      gpuMiB: info.gpuBytes / 1048576, interacting,
-    };
+    interactingR.current = now - lastInteract.current < 400;
+    r.draw(viewR.current, vpR.current, dprR.current);
     setView({ ...viewR.current }); setVp(vpR.current);
     cb.current.onZoom(viewR.current.scale, dprR.current, fitMode.current);
     cb.current.onViewScale?.(viewR.current.scale);
@@ -353,8 +338,6 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
     return () => { ro.disconnect(); mq?.removeEventListener('change', onDpr); };
   }, [fit, apply, schedule]);
 
-  // HUD refresh
-  useEffect(() => { const t = setInterval(() => setHud(hudR.current), 250); return () => clearInterval(t); }, []);
 
   // ---- pinch and rotate: on the selection when there is one, else on the view
   const rotationSettle = useRef(0);
@@ -544,17 +527,9 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
         )}
         {glError && <div className="gl-error" role="alert">WebGL2 unavailable: {glError}</div>}
         {!doc && !glError && <div className="empty">Open an image or folder, or drop one here.</div>}
-        {doc && props.children?.(view, vp, { doc, interacting: hudR.current.interacting, fetchTile: (d, l, c, r, sg) => backend.fetchTile(d, l, c, r, sg) })}
+        {doc && props.children?.(view, vp, { doc, interacting: interactingR.current, fetchTile: (d, l, c, r, sg) => backend.fetchTile(d, l, c, r, sg) })}
       </div>
       {doc && pipette && <EyedropperOverlay vp={vp} sample={samplePoint} />}
-      {doc && (
-        <div className="hud" aria-label="Performance HUD">
-          <div>{hud.interacting ? `${hud.fps.toFixed(0)} fps · p95 ${hud.p95.toFixed(1)} ms` : 'idle'}</div>
-          <div>draw {hud.cpuMs.toFixed(2)} ms · level {hud.level}/{doc.levels.length - 1}</div>
-          <div>tiles {hud.loaded} · in-flight {hud.inflight} · queued {hud.pending}</div>
-          <div>GPU cache {hud.gpuMiB.toFixed(1)} MiB</div>
-        </div>
-      )}
     </div>
   );
 });

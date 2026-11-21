@@ -5,8 +5,8 @@ import type { ImageCommand } from '../edit/useImageEdits';
 import { displayShortcut } from '../lib/shortcuts';
 import { acceleratorToCommandShortcut } from '../platform/accelerator';
 import type { ImageCmdItem } from './commands';
-import { ChevronIcon, CopyIcon, DocIcon, ExportIcon, ImageCommandIcon, MoreIcon, OpenIcon, StickerIcon, TrashIcon } from './icons';
-import { CaptureIcon, NewWindowIcon, PasteIcon, ScreenCaptureIcon, SettingsIcon, WindowCaptureIcon } from './platformIcons';
+import { ChevronIcon, DocIcon, ExportIcon, ImageCommandIcon, OpenIcon, StickerIcon, TrashIcon } from './icons';
+import { CaptureIcon, ScreenCaptureIcon, WindowCaptureIcon } from './platformIcons';
 import { PopList, usePopover } from './Popover';
 import { InfoIcon } from '../inspector/icons';
 
@@ -27,7 +27,7 @@ interface Props {
   stickersOpen: boolean; onToggleStickers(): void;
   /** Info (inspector) tab of the right panel is showing. */
   inspectorOpen?: boolean; onToggleInspector?(): void;
-  onOpenImage(): void; onOpenFolder(): void; onCopy(): void; onExport(): void; onClear(): void; onClose(): void;
+  onOpenImage(): void; onOpenFolder(): void; onExport(): void; onClear(): void; onClose(): void;
   // P0 completion (docs/p0-completion.md "Workspace chrome"); optional until wired
   /** Capture modes available here ([] or absent = no capture button). */
   captureModes?: CaptureMode[]; onCapture?(mode: CaptureMode): void;
@@ -37,10 +37,10 @@ interface Props {
   captureShortcuts?: CaptureShortcuts;
   /** A capture is running (the button is disabled). */
   capturing?: boolean;
-  onSave?(): void; onPaste?(): void; onSettings?(): void; onNewWindow?(): void;
+  onSave?(): void;
   /** The current document has unsaved changes (title dot). */
   dirty?: boolean;
-  /** The grid or a comparison covers the document: copy, export, clear and save are disabled. */
+  /** The grid or a comparison covers the document: export, clear and save are disabled. */
   covered?: boolean;
 }
 
@@ -124,27 +124,6 @@ function CaptureSplit({ modes, shortcuts, mac, compact, busy, onCapture, videoMo
   );
 }
 
-function AppMenu({ mac, onSettings, onNewWindow, onPaste }: { mac: boolean; onSettings?(): void; onNewWindow?(): void; onPaste?(): void }) {
-  const pop = usePopover();
-  if (!onSettings && !onNewWindow && !onPaste) return null;
-  const item = (label: string, icon: ReactElement, kbd: string | null, run?: () => void) => run && (
-    <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { pop.close(); run(); }}>{icon}{label}{kbd && <kbd>{displayShortcut(kbd, mac)}</kbd>}</button>
-  );
-  return (
-    <div className="top-wrap" ref={pop.root}>
-      <button type="button" data-trigger className="icon-btn" aria-label={t('Menu')} title={t('Menu')} aria-haspopup="menu" aria-expanded={pop.open} onClick={() => pop.setOpen(!pop.open)}><MoreIcon /></button>
-      {pop.open && (
-        <PopList label={t('Menu')} align="end">
-          {item(t('New window'), <NewWindowIcon />, '⌘N', onNewWindow)}
-          {item(t('New from clipboard'), <PasteIcon />, '⌘V', onPaste)}
-          {onSettings && <hr className="menu-sep" />}
-          {item(t('Settings…'), <SettingsIcon />, '⌘,', onSettings)}
-        </PopList>
-      )}
-    </div>
-  );
-}
-
 export function TopBar(p: Props) {
   const name = usePopover();
   const open = usePopover();
@@ -204,24 +183,23 @@ export function TopBar(p: Props) {
         <div className="top-right" data-tauri-drag-region>
           {p.mock && <span className="badge" title={t('No Tauri backend detected: synthetic image and folder')}>{t('MOCK')}</span>}
           <button type="button" className={`adv-toggle${advanced ? ' on' : ''}`} role="switch" aria-checked={advanced} onClick={toggleAdvanced}
-            title={advanced ? 'Hide advanced image tools' : 'Show advanced image tools'} aria-label={t('Advanced image tools')}>
+            title={t(advanced ? 'Hide advanced tools and panels' : 'Show advanced tools and panels')} aria-label={t('Advanced image tools')}>
             <SparkleIcon />{labels && <span>{t('Advanced')}</span>}<span className="adv-knob" aria-hidden="true" />
           </button>
           <span className="top-sep" aria-hidden="true" />
-          <button type="button" className="icon-btn" onClick={p.onCopy} disabled={!has || p.busy || p.covered} aria-label={t('Copy flattened image')} title={`Copy (${displayShortcut('⌘C', p.mac)})`}><CopyIcon /></button>
           <button type="button" className="icon-btn" onClick={p.onExport} disabled={!has || p.busy || p.covered} aria-label={t('Save As or export')} title={`Save As / Export… (${displayShortcut('⇧⌘S', p.mac)})`}><ExportIcon /></button>
           <button type="button" className="icon-btn" onClick={p.onClear} disabled={!has || !p.canClear || p.covered} aria-label={t('Clear annotations')} title={t('Clear annotations (undoable)')}><TrashIcon /></button>
           <span className="top-sep" aria-hidden="true" />
-          {p.onToggleInspector && <button type="button" className="icon-btn" aria-pressed={!!p.inspectorOpen} onClick={p.onToggleInspector} aria-label={t('Toggle inspector')} title={`Inspector (${displayShortcut('⌘I', p.mac)})`}><InfoIcon /></button>}
+          {/* simple mode: only the stickers panel; info, history and notifications come with Advanced */}
+          {advanced && p.onToggleInspector && <button type="button" className="icon-btn" aria-pressed={!!p.inspectorOpen} onClick={p.onToggleInspector} aria-label={t('Toggle inspector')} title={`Inspector (${displayShortcut('⌘I', p.mac)})`}><InfoIcon /></button>}
           <button type="button" className="icon-btn" aria-pressed={p.stickersOpen} onClick={p.onToggleStickers} aria-label={t('Toggle stickers panel')} title={t('Stickers panel (E)')}><StickerIcon /></button>
-          {p.onHistory && <button type="button" className="icon-btn" aria-pressed={p.historyOpen} onClick={p.onHistory} aria-label={t('Action history')} title={`${t('Action history')} (${displayShortcut('⌘Y', p.mac)})`}>
+          {advanced && p.onHistory && <button type="button" className="icon-btn" aria-pressed={p.historyOpen} onClick={p.onHistory} aria-label={t('Action history')} title={`${t('Action history')} (${displayShortcut('⌘Y', p.mac)})`}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1" /><path d="M3 4.5v4h4" /><path d="M12 7.5V12l3 2" /></svg>
           </button>}
-          {p.onNotifications && <button type="button" className="icon-btn bell-btn" aria-pressed={p.notificationsOpen} onClick={p.onNotifications} aria-label={t('Notifications')} title={`${t('Notifications')} (${displayShortcut('⌥⌘N', p.mac)})`}>
+          {advanced && p.onNotifications && <button type="button" className="icon-btn bell-btn" aria-pressed={p.notificationsOpen} onClick={p.onNotifications} aria-label={t('Notifications')} title={`${t('Notifications')} (${displayShortcut('⌥⌘N', p.mac)})`}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg>
             {!!p.unread && <span className="bell-badge" aria-label={t('{n} unread', { n: p.unread })}>{p.unread > 9 ? '9+' : p.unread}</span>}
           </button>}
-          <AppMenu mac={p.mac} onSettings={p.onSettings} onNewWindow={p.onNewWindow} onPaste={p.onPaste} />
         </div>
       </header>
 
