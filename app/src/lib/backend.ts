@@ -1,7 +1,7 @@
 import type { TextLine, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
-  ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, CapturePermission, CaptureShortcuts, ShortcutState,
+  ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, CapturePermission, PickedRect, CaptureShortcuts, ShortcutState,
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
   MediaInfo, MediaProbe, MediaTransform,
 } from './types';
@@ -137,6 +137,13 @@ export interface Backend {
   /** Captures and opens the pixels as a derived document; null when the user dismissed the picker. */
   captureScreen(mode: CaptureMode, hideWindow: boolean): Promise<ImageSummary | null>;
   cancelCapture(): Promise<void>;
+  /** Records the screen until `stopRecording` (or a capture shortcut); resolves with the saved video's path, null when the area picker was dismissed or the recording discarded. */
+  recordScreen(mode: CaptureMode, hideWindow: boolean): Promise<string | null>;
+  stopRecording(): Promise<void>;
+  /** Ends the recording (or its area picker) without saving. */
+  cancelRecording(): Promise<void>;
+  /** The region picker window's answer (CSS pixels of that window), null when dismissed. */
+  recordRegionPicked(rect: PickedRect | null): Promise<void>;
   /** The clipboard image as a derived document; null when the clipboard holds no image. */
   pasteImage(): Promise<ImageSummary | null>;
   captureShortcuts(): Promise<ShortcutState>;
@@ -381,6 +388,10 @@ class TauriBackend implements Backend {
   async openCaptureSettings() { await this.inv!('open_capture_settings', {}); }
   captureScreen(mode: CaptureMode, hideWindow: boolean) { return this.inv!<ImageSummary | null>('capture_screen', { mode, hideWindow }); }
   async cancelCapture() { await this.inv!('cancel_capture', {}); }
+  recordScreen(mode: CaptureMode, hideWindow: boolean) { return this.inv!<string | null>('record_screen', { mode, hideWindow }); }
+  async stopRecording() { await this.inv!('stop_recording', {}); }
+  async cancelRecording() { await this.inv!('cancel_recording', {}); }
+  async recordRegionPicked(rect: PickedRect | null) { await this.inv!('record_region_picked', { rect }); }
   pasteImage() { return this.inv!<ImageSummary | null>('paste_image', {}); }
   captureShortcuts() { return this.inv!<ShortcutState>('capture_shortcuts', {}); }
   setCaptureShortcuts(shortcuts: CaptureShortcuts) { return this.inv!<ShortcutState>('set_capture_shortcuts', { shortcuts }); }
@@ -882,7 +893,7 @@ class MockBackend implements Backend {
   async watchPaths() {}
   onFsChange(cb: (c: FsChange) => void) { return this.on<FsChange>('fs-change', cb); }
   async captureCapabilities(): Promise<CaptureCapabilities> {
-    return { platform: 'other', modes: ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'] };
+    return { platform: 'other', modes: ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'], videoModes: ['region', 'screen'], videoSystemPicker: false };
   }
   async capturePermission(): Promise<CapturePermission> { return this.store.get<CapturePermission>('permission', 'granted'); }
   async requestCapturePermission() { return this.capturePermission(); }
@@ -901,6 +912,16 @@ class MockBackend implements Backend {
     const c = this.capturing; if (!c) return;
     clearTimeout(c.timer); this.capturing = null; c.reject({ code: 'cancelled', message: 'Capture cancelled' });
   }
+  private recording: { resolve(p: string | null): void; mode: CaptureMode } | null = null;
+  /** Mock recording: resolves with a fake video path when stopped. */
+  async recordScreen(mode: CaptureMode): Promise<string | null> {
+    if (this.recording || this.capturing) throw { code: 'busy', message: 'A recording is already running' };
+    if ((await this.capturePermission()) === 'denied') throw { code: 'permission_denied', message: 'screen recording permission is not granted' };
+    return new Promise((resolve) => { this.recording = { resolve, mode }; });
+  }
+  async stopRecording() { const r = this.recording; this.recording = null; r?.resolve(`/mock/Videos/SkitchCraft/Screen Recording ${this.stamp()}.mp4`); }
+  async cancelRecording() { const r = this.recording; this.recording = null; r?.resolve(null); }
+  async recordRegionPicked() {}
   async pasteImage(): Promise<ImageSummary | null> {
     await sleep(80);
     return this.store.get('clipboardEmpty', false) ? null : this.newDoc(`Pasted image ${this.stamp()}`, 1280, 800);

@@ -56,6 +56,10 @@ export interface Platform {
   /** Modes usable now ([] while unknown or unavailable). */
   captureModes: CaptureMode[];
   capture(mode: CaptureMode): void;
+  /** Modes that can be recorded as a video ([] = screen recording unavailable). */
+  videoModes: CaptureMode[];
+  /** Records the screen or a region; the saved video opens when the recording stops. */
+  record(mode: CaptureMode): void;
   /** A capture is in progress (the window may be hidden). */
   capturing: boolean;
   /** New document from the clipboard image (toast when the clipboard holds none). */
@@ -86,7 +90,8 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const [recents, setRecents] = useState<RecentFile[]>([]);
   const [capturing, setCapturing] = useState<CaptureMode | null>(null);
   const capturingRef = useRef<CaptureMode | null>(null);
-  const [permission, setPermission] = useState<{ mode: CaptureMode } | null>(null);
+  const [permission, setPermission] = useState<{ mode: CaptureMode; video: boolean } | null>(null);
+  const [recording, setRecording] = useState<CaptureMode | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const modalRef = useRef(false);
   const mac = useMemo(isMacPlatform, []);
@@ -108,8 +113,8 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   }, [backend, refreshRecents]);
 
   // ---- capture
-  const showPermission = useCallback((mode: CaptureMode) => {
-    setPermission({ mode });
+  const showPermission = useCallback((mode: CaptureMode, video = false) => {
+    setPermission({ mode, video });
     let asked = false;
     try { asked = localStorage.getItem(ASKED_KEY) === '1'; localStorage.setItem(ASKED_KEY, '1'); } catch { /* storage unavailable */ }
     // the first time, let macOS list the app in Screen Recording
@@ -138,6 +143,33 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     })();
   }, [backend, fail, notify, showPermission]);
   const captureRef = useRef(capture); captureRef.current = capture;
+
+  /** Screen recording: runs until stopped (the recording bar, the status below, or a capture shortcut), then opens the video. */
+  const record = useCallback((mode: CaptureMode) => {
+    if (capturingRef.current) return;
+    capturingRef.current = mode;
+    void (async () => {
+      try {
+        if ((await backend.capturePermission()) === 'denied') { showPermission(mode, true); return; }
+        setRecording(mode);
+        const hide = (await backend.prefGet<boolean>('capture.hideWindow')) ?? true;
+        const path = await backend.recordScreen(mode, hide);
+        if (path) {
+          hostRef.current.openPaths([path]);
+          notify('capture', 'Screen recording saved', path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1));
+        }
+      } catch (e) {
+        const { code } = errorMessage(e);
+        if (code === 'cancelled') return;
+        if (code === 'permission_denied') showPermission(mode, true);
+        else fail('Recording failed', e);
+      } finally {
+        capturingRef.current = null;
+        setRecording(null);
+      }
+    })();
+  }, [backend, fail, notify, showPermission]);
+  const recordRef = useRef(record); recordRef.current = record;
 
   const cancelCapture = useCallback(() => { void backend.cancelCapture().catch(() => {}); }, [backend]);
 
@@ -235,20 +267,22 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     const p = await backend.capturePermission();
     if (p === 'denied') return false;
     setPermission(null);
-    if (mode) captureRef.current(mode);
+    if (mode) (permission?.video ? recordRef : captureRef).current(mode);
     return true;
   }, [backend, permission]);
 
   const ui = createElement(PlatformUI, {
     backend, capabilities, mac, capturing, onCancelCapture: cancelCapture,
+    recording, onStopRecording: () => { void backend.stopRecording().catch(() => {}); }, onDiscardRecording: () => { void backend.cancelRecording().catch(() => {}); },
     permission, onOpenCaptureSettings: () => { void backend.openCaptureSettings().catch((e) => fail('Could not open System Settings', e)); },
     onPermissionRetry: retryPermission, onPermissionCancel: () => setPermission(null),
     settingsOpen, onCloseSettings: () => setSettingsOpen(false), onShortcuts: setShortcuts, onWheelMode: (m: WheelMode) => hostRef.current.onWheelMode?.(m),
   });
 
   const captureModes = useMemo<CaptureMode[]>(() => capabilities?.modes ?? [], [capabilities]);
+  const videoModes = useMemo<CaptureMode[]>(() => capabilities?.videoModes ?? [], [capabilities]);
   return {
-    capabilities, captureModes, capture, capturing: capturing != null, paste, pasteReplace, openSettings, newWindow, recents, addRecent, clearRecents,
+    capabilities, captureModes, capture, videoModes, record, capturing: capturing != null || recording != null, paste, pasteReplace, openSettings, newWindow, recents, addRecent, clearRecents,
     ui, modalOpen: settingsOpen || permission != null, captureShortcuts: shortcuts,
   };
 }

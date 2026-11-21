@@ -31,6 +31,8 @@ interface Props {
   // P0 completion (docs/p0-completion.md "Workspace chrome"); optional until wired
   /** Capture modes available here ([] or absent = no capture button). */
   captureModes?: CaptureMode[]; onCapture?(mode: CaptureMode): void;
+  /** Modes that can be recorded as a video, and the recorder (listed under the capture menu). */
+  videoModes?: CaptureMode[]; onRecord?(mode: CaptureMode): void;
   /** Configured global shortcuts, shown in the Capture menu. */
   captureShortcuts?: CaptureShortcuts;
   /** A capture is running (the button is disabled). */
@@ -86,7 +88,12 @@ const CAPTURE_ITEMS: { mode: CaptureMode; label: string; icon: () => ReactElemen
   { mode: 'region', label: 'Region…', icon: CaptureIcon }, { mode: 'window', label: 'Window…', icon: WindowCaptureIcon }, { mode: 'screen', label: 'Screen', icon: ScreenCaptureIcon },
 ];
 
-function CaptureSplit({ modes, shortcuts, mac, compact, busy, onCapture }: { modes: CaptureMode[]; shortcuts?: CaptureShortcuts; mac: boolean; compact: boolean; busy: boolean; onCapture(m: CaptureMode): void }) {
+const RECORD_ITEMS: { mode: CaptureMode; label: string; icon: () => ReactElement }[] = [
+  { mode: 'region', label: 'Record region…', icon: CaptureIcon }, { mode: 'screen', label: 'Record screen', icon: ScreenCaptureIcon },
+];
+
+function CaptureSplit({ modes, shortcuts, mac, compact, busy, onCapture, videoModes = [], onRecord }: { modes: CaptureMode[]; shortcuts?: CaptureShortcuts; mac: boolean; compact: boolean; busy: boolean; onCapture(m: CaptureMode): void; videoModes?: CaptureMode[]; onRecord?(m: CaptureMode): void }) {
+  const records = onRecord ? RECORD_ITEMS.filter((i) => videoModes.includes(i.mode)) : [];
   const pop = usePopover();
   const primary: CaptureMode = modes.includes('region') ? 'region' : modes[0];
   const hint = (m: CaptureMode) => { const s = acceleratorToCommandShortcut(shortcuts?.[m]); return s ? displayShortcut(s, mac) : ''; };
@@ -102,6 +109,12 @@ function CaptureSplit({ modes, shortcuts, mac, compact, busy, onCapture }: { mod
           {CAPTURE_ITEMS.filter((i) => modes.includes(i.mode)).map((i) => (
             <button key={i.mode} type="button" data-item role="menuitem" className="pop-item" onClick={() => { pop.close(); onCapture(i.mode); }}>
               <i.icon />{t(i.label)}{hint(i.mode) && <kbd>{hint(i.mode)}</kbd>}
+            </button>
+          ))}
+          {records.length > 0 && <hr className="menu-sep" />}
+          {records.map((i) => (
+            <button key={`rec-${i.mode}`} type="button" data-item role="menuitem" className="pop-item" onClick={() => { pop.close(); onRecord!(i.mode); }}>
+              <i.icon />{t(i.label)}
             </button>
           ))}
         </PopList>
@@ -172,7 +185,7 @@ export function TopBar(p: Props) {
         </div>
 
         <div className="top-center" data-tauri-drag-region>
-          {captureModes.length > 0 && p.onCapture && <CaptureSplit modes={captureModes} shortcuts={p.captureShortcuts} mac={p.mac} compact={!labels} busy={!!p.capturing} onCapture={p.onCapture} />}
+          {captureModes.length > 0 && p.onCapture && <CaptureSplit modes={captureModes} shortcuts={p.captureShortcuts} mac={p.mac} compact={!labels} busy={!!p.capturing} onCapture={p.onCapture} videoModes={p.videoModes} onRecord={p.onRecord} />}
           <div className="top-wrap" ref={open.root}>
             <div className="split">
               <button type="button" className="split-main" onClick={p.onOpenImage} title={`Open image (${displayShortcut('⌘O', p.mac)})`}><OpenIcon />{labels && <span>{t('Open')}</span>}</button>

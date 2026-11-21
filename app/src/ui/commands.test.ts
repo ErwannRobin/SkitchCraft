@@ -67,10 +67,19 @@ describe('P0 command ids', () => {
   });
   it('puts capture commands in the Capture group, disabled when the mode is unavailable', () => {
     const none = buildCommands(host()).filter((c) => c.group === 'Capture');
-    expect(none.map((c) => c.id)).toEqual(['capture.region', 'capture.window', 'capture.screen']);
+    expect(none.map((c) => c.id)).toEqual(['capture.region', 'capture.window', 'capture.screen', 'record.region', 'record.screen']);
     expect(none.every((c) => !!c.disabled)).toBe(true);
     const some = buildCommands(host({ captureModes: ['region', 'screen'] })).filter((c) => c.group === 'Capture');
-    expect(some.map((c) => !!c.disabled)).toEqual([false, true, false]);
+    expect(some.map((c) => !!c.disabled)).toEqual([false, true, false, true, true]);
+  });
+  it('records a video when the mode can be recorded', () => {
+    const seen: string[] = [];
+    const c = buildCommands(host({ videoModes: ['screen'], record: (m) => seen.push(m) }));
+    expect(c.find((x) => x.id === 'record.region')!.disabled).toBeTruthy();
+    const screen = c.find((x) => x.id === 'record.screen')!;
+    expect(screen.disabled).toBeFalsy();
+    screen.run();
+    expect(seen).toEqual(['screen']);
   });
   it('shows the configured capture shortcut as a hint and runs the mode', () => {
     const seen: string[] = [];

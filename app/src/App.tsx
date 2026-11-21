@@ -2198,7 +2198,7 @@ export default function App({ backend }: { backend: Backend }) {
     fit: () => canvas.current?.fit(), actual: () => canvas.current?.actual(), zoomIn: () => canvas.current?.zoomStep(1), zoomOut: () => canvas.current?.zoomStep(-1),
     imageCommands: imageItems, runImage,
     toggleStickers, toggleGrid, toggleInspector, compareWith: () => { void compareWith(); }, toggleFilmstrip: () => setStrip((s) => !s), toggleHud: () => setHud((h) => !h), toggleFullscreen, showShortcuts, setWheelMode,
-    captureModes: platform.captureModes, captureShortcuts: platform.captureShortcuts,
+    captureModes: platform.captureModes, captureShortcuts: platform.captureShortcuts, videoModes: platform.videoModes, record: platform.record,
     save: () => { const nav = docRef.current; if (mediaRef.current) void saveMediaCopy(); else if (nav && pdfPages.current.has(nav.path)) void savePdf(false); else if (nav && docFiles.current.has(nav.path)) void saveDocument(false); else if (isAnimatedDoc()) void saveAnimated(); else void saveFlow.save(); },
     saveDocument: () => { if (!mediaRef.current) void saveDocument(true); },
     saveAs: () => { if (mediaRef.current) void saveMediaCopy(); else void saveFlow.saveAs(); }, // the sheet picks the format (PDF, picture, document…)
@@ -2218,7 +2218,7 @@ export default function App({ backend }: { backend: Backend }) {
         trafficInset={trafficInset} mac={mac} imageCommands={imageItems} onImageCommand={runImage}
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
         onOpenImage={pickFile} onOpenFolder={pickFolder} onCopy={copyNow} onExport={host.saveAs} onClear={ann.clear} onClose={host.closeImage} covered={covered}
-        captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} capturing={platform.capturing} onCapture={platform.capture}
+        captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} capturing={platform.capturing} onCapture={platform.capture} videoModes={platform.videoModes} onRecord={platform.record}
         onSave={host.save} onPaste={platform.paste} onSettings={platform.openSettings} onNewWindow={() => platform.newWindow()} dirty={currentDirty} />
 
       {error && (
@@ -2264,7 +2264,8 @@ export default function App({ backend }: { backend: Backend }) {
           {!doc && !media && <EmptyState mac={mac} recent={recentPaths} unsaved={recoveryList.sessions ?? []} unsavedBusy={restoring}
             onRestoreUnsaved={restoreUnsaved} onDiscardUnsaved={discardUnsaved} onOpenImage={pickFile} onOpenPath={openPath}
             lastOpen={lastOpen && { path: lastOpen.path, page: lastOpen.page, annotations: lastOpen.annotations.length }} onReopenLast={reopenLast}
-            captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} onCapture={platform.capture} onPaste={platform.paste} onNew={newBlank} />}
+            captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} onCapture={platform.capture} onPaste={platform.paste} onNew={newBlank}
+            videoModes={platform.videoModes} onRecord={platform.record} />}
           {gridMode && listing && (
             <div className="stage-overlay">
               {parent && parentMode(parent) === 'single'

@@ -172,13 +172,16 @@ pub fn focused_window(app: &AppHandle) -> Option<WebviewWindow> {
     let last = app
         .try_state::<WindowsState>()
         .and_then(|s| lock(&s.last_focused).clone());
+    // the recording overlay and bar are not workspaces
+    let workspace = |w: &&WebviewWindow| !crate::record::is_helper(w.label());
     windows
         .values()
+        .filter(workspace)
         .find(|w| w.is_focused().unwrap_or(false))
         .cloned()
         .or_else(|| last.and_then(|l| windows.get(&l).cloned()))
         .or_else(|| windows.get("main").cloned())
-        .or_else(|| windows.values().next().cloned())
+        .or_else(|| windows.values().find(workspace).cloned())
 }
 
 /// Window events (`Builder::on_window_event` in `lib.rs`): focus tracking and cleanup.
@@ -187,7 +190,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         return;
     };
     match event {
-        WindowEvent::Focused(true) => {
+        WindowEvent::Focused(true) if !crate::record::is_helper(window.label()) => {
             *lock(&state.last_focused) = Some(window.label().to_owned());
         }
         WindowEvent::Destroyed => {

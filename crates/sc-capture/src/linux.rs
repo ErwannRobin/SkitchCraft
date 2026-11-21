@@ -170,7 +170,7 @@ pub(crate) fn capture(
         Some(a) => a,
         None => {
             // grim region: slurp prints the dragged geometry, grim captures it.
-            let Some(geometry) = slurp(cancel)? else {
+            let Some(geometry) = slurp(false, cancel)? else {
                 return Ok(None);
             };
             vec!["-g".into(), geometry.into(), out.as_os_str().to_owned()]
@@ -199,9 +199,10 @@ fn run(exe: &str, args: &[OsString], cancel: &AtomicBool) -> Result<bool, Captur
     wait_child(&mut child, cancel, POLL)
 }
 
-/// Lets the user drag a region; `None` when they pressed Esc.
-fn slurp(cancel: &AtomicBool) -> Result<Option<String>, CaptureError> {
+/// Lets the user drag a region (or, with `output`, click a screen); `None` when they pressed Esc.
+pub(crate) fn slurp(output: bool, cancel: &AtomicBool) -> Result<Option<String>, CaptureError> {
     let mut child = Command::new("slurp")
+        .args(if output { &["-o"][..] } else { &[][..] })
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

@@ -1,0 +1,626 @@
+//! Screen recording (video capture) through a recorder process.
+//!
+//! - macOS: `/usr/sbin/screencapture -v` (needs the Screen Recording permission), a `.mov`.
+//! - Windows: `ffmpeg -f gdigrab` (ffmpeg on `PATH`), an `.mp4`.
+//! - Linux X11: `ffmpeg -f x11grab`, an `.mp4`.
+//! - Linux Wayland (wlroots: Sway, Hyprland…): `wf-recorder`, the area picked with `slurp`, an `.mp4`.
+//!
+//! The caller says what to record: an [`Area::Rect`] it picked itself (its own region overlay, or the monitor under
+//! the pointer), or [`Area::Pick`] where the system picker (`slurp`) is used. [`rect_from_app`] tells which one the
+//! platform wants. No audio is recorded.
+
+use std::ffi::OsString;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::AtomicBool;
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{CaptureError, CaptureMode};
+
+/// Frames per second of the recordings made with ffmpeg.
+const FPS: u32 = 30;
+/// How long a recorder may take to start before it counts as started (it fails fast when it cannot record).
+const START_CHECK: Duration = Duration::from_millis(700);
+/// How long a recorder may take to finish writing its file after being told to stop.
+const STOP_TIMEOUT: Duration = Duration::from_secs(20);
+const POLL: Duration = Duration::from_millis(50);
+
+/// A rectangle on the desktop. Units: points on macOS (global, origin at the top left of the main display),
+/// physical pixels elsewhere (global desktop coordinates).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+/// What to record.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Area {
+    /// This rectangle (see [`Rect`] for its units).
+    Rect(Rect),
+    /// Let the system picker choose: a region (`Region`) or a whole screen (`Screen`). Only when
+    /// [`rect_from_app`] is false.
+    Pick(CaptureMode),
+}
+
+/// How the recorder is told to stop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stop {
+    /// ffmpeg: `q` on its standard input (not used on macOS, which records with screencapture).
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    Quit,
+    /// SIGINT (wf-recorder; screencapture after a key on its standard input).
+    Interrupt,
+}
+
+/// A recording in progress. Dropping it without [`Recording::finish`] discards it.
+pub struct Recording {
+    child: Child,
+    stop: Stop,
+    exe: String,
+    out: PathBuf,
+    err: PathBuf,
+    // Private folder (0700) holding the video until `finish` moves it.
+    _dir: tempfile::TempDir,
+}
+
+impl Drop for Recording {
+    fn drop(&mut self) {
+        if matches!(self.child.try_wait(), Ok(None)) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+
+/// File extension of the videos this platform records (`mov` or `mp4`).
+pub fn extension() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "mov"
+    } else {
+        "mp4"
+    }
+}
+
+/// True when the caller passes [`Area::Rect`] (it shows its own region picker); false when the system picker is
+/// used through [`Area::Pick`] (Wayland, where an app cannot place a window over the whole desktop).
+pub fn rect_from_app() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        crate::linux::session() != crate::linux::Session::Wayland
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        true
+    }
+}
+
+/// Modes that can be recorded on this machine (empty: no recorder found), with a note for Settings.
+pub(crate) fn modes() -> (Vec<CaptureMode>, Option<String>) {
+    let both = vec![CaptureMode::Screen, CaptureMode::Region];
+    #[cfg(target_os = "macos")]
+    {
+        (both, None)
+    }
+    #[cfg(windows)]
+    {
+        match find_ffmpeg() {
+            Some(_) => (both, Some("Screen recordings use ffmpeg.".into())),
+            None => (
+                Vec::new(),
+                Some("Install ffmpeg (and add it to PATH) to record the screen.".into()),
+            ),
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if crate::linux::session() == crate::linux::Session::Wayland {
+            if which("wf-recorder").is_some() && which("slurp").is_some() {
+                (
+                    both,
+                    Some("Screen recordings use wf-recorder and slurp.".into()),
+                )
+            } else {
+                (
+                    Vec::new(),
+                    Some(
+                        "To record the screen on Wayland, install wf-recorder and slurp (Sway, Hyprland and other wlroots desktops)."
+                            .into(),
+                    ),
+                )
+            }
+        } else if find_ffmpeg().is_some() {
+            (both, Some("Screen recordings use ffmpeg.".into()))
+        } else {
+            (
+                Vec::new(),
+                Some("Install ffmpeg to record the screen.".into()),
+            )
+        }
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+    {
+        let _ = both;
+        (Vec::new(), None)
+    }
+}
+
+/// Starts recording. `Ok(None)`: the user dismissed the system picker. Blocks only while that picker is open
+/// (polling `cancel`) and for a short check that the recorder really started.
+pub fn start(area: Area, cancel: &AtomicBool) -> Result<Option<Recording>, CaptureError> {
+    #[cfg(target_os = "macos")]
+    if crate::macos::permission() != crate::Permission::Granted {
+        return Err(CaptureError::PermissionDenied);
+    }
+    let dir = tempfile::Builder::new()
+        .prefix("sc-record-")
+        .tempdir()
+        .map_err(|e| CaptureError::Failed(format!("cannot create a temporary folder: {e}")))?;
+    let out = dir.path().join(format!("recording.{}", extension()));
+    let Some(plan) = plan(area, &out, cancel)? else {
+        return Ok(None);
+    };
+    let err = dir.path().join("recorder.log");
+    let log = std::fs::File::create(&err)
+        .map_err(|e| CaptureError::Failed(format!("cannot create a log file: {e}")))?;
+    let mut cmd = Command::new(&plan.exe);
+    cmd.args(&plan.args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::from(log));
+    no_console(&mut cmd);
+    let child = cmd.spawn().map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            CaptureError::Unavailable(format!("{} is missing", plan.name))
+        } else {
+            CaptureError::Failed(format!("cannot start {}: {e}", plan.name))
+        }
+    })?;
+    let mut rec = Recording {
+        child,
+        stop: plan.stop,
+        exe: plan.name,
+        out,
+        err,
+        _dir: dir,
+    };
+    // A recorder that cannot record (no permission, bad area, missing encoder) exits right away.
+    let t0 = Instant::now();
+    while t0.elapsed() < START_CHECK {
+        if rec.has_exited() {
+            return Err(rec.failure("stopped as soon as it started"));
+        }
+        std::thread::sleep(POLL);
+    }
+    Ok(Some(rec))
+}
+
+impl Recording {
+    /// True once the recorder process ended (on its own, it failed).
+    pub fn has_exited(&mut self) -> bool {
+        !matches!(self.child.try_wait(), Ok(None))
+    }
+
+    /// The error to report when the recorder ended on its own.
+    pub fn failure(&self, what: &str) -> CaptureError {
+        let log = std::fs::read_to_string(&self.err).unwrap_or_default();
+        let tail: Vec<&str> = log.lines().filter(|l| !l.trim().is_empty()).collect();
+        let tail = tail[tail.len().saturating_sub(3)..].join(" / ");
+        if tail.is_empty() {
+            CaptureError::Failed(format!("{} {what}", self.exe))
+        } else {
+            CaptureError::Failed(format!("{} {what}: {tail}", self.exe))
+        }
+    }
+
+    /// Stops the recorder, waits for the file and moves it to `dest` (its folder is created).
+    pub fn finish(mut self, dest: &Path) -> Result<(), CaptureError> {
+        if !self.has_exited() {
+            self.ask_to_stop();
+            let t0 = Instant::now();
+            while !self.has_exited() {
+                if t0.elapsed() > STOP_TIMEOUT {
+                    let _ = self.child.kill();
+                    let _ = self.child.wait();
+                    return Err(CaptureError::Failed(format!(
+                        "{} did not finish the video",
+                        self.exe
+                    )));
+                }
+                std::thread::sleep(POLL);
+            }
+        }
+        let size = std::fs::metadata(&self.out).map(|m| m.len()).unwrap_or(0);
+        if size == 0 {
+            return Err(self.failure("produced no video"));
+        }
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| {
+                CaptureError::Failed(format!("cannot create {}: {e}", parent.display()))
+            })?;
+        }
+        // rename fails across file systems (temp folder on another volume): copy instead
+        if std::fs::rename(&self.out, dest).is_err() {
+            std::fs::copy(&self.out, dest)
+                .map_err(|e| CaptureError::Failed(format!("cannot save the video: {e}")))?;
+        }
+        Ok(())
+    }
+
+    fn ask_to_stop(&mut self) {
+        match self.stop {
+            Stop::Quit => {
+                if let Some(mut stdin) = self.child.stdin.take() {
+                    let _ = stdin.write_all(b"q");
+                    let _ = stdin.flush();
+                }
+            }
+            Stop::Interrupt => {
+                // screencapture stops on a key press; then SIGINT for everything that did not
+                if let Some(mut stdin) = self.child.stdin.take() {
+                    let _ = stdin.write_all(b"\n");
+                    let _ = stdin.flush();
+                }
+                let t0 = Instant::now();
+                while t0.elapsed() < Duration::from_millis(1500) && !self.has_exited() {
+                    std::thread::sleep(POLL);
+                }
+                if !self.has_exited() {
+                    interrupt(&self.child);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+fn interrupt(child: &Child) {
+    let _ = Command::new("kill")
+        .arg("-INT")
+        .arg(child.id().to_string())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+#[cfg(not(unix))]
+fn interrupt(_child: &Child) {}
+
+#[cfg(windows)]
+fn no_console(cmd: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    cmd.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn no_console(_cmd: &mut Command) {}
+
+/// The recorder command line.
+#[derive(Debug)]
+struct Plan {
+    exe: PathBuf,
+    name: String,
+    args: Vec<OsString>,
+    stop: Stop,
+}
+
+#[allow(unused_variables)]
+fn plan(area: Area, out: &Path, cancel: &AtomicBool) -> Result<Option<Plan>, CaptureError> {
+    #[cfg(target_os = "macos")]
+    {
+        let Area::Rect(r) = area else {
+            return Err(CaptureError::Unavailable("pick the area first".into()));
+        };
+        Ok(Some(Plan {
+            exe: "/usr/sbin/screencapture".into(),
+            name: "screencapture".into(),
+            args: screencapture_args(r, out),
+            stop: Stop::Interrupt,
+        }))
+    }
+    #[cfg(windows)]
+    {
+        let Area::Rect(r) = area else {
+            return Err(CaptureError::Unavailable("pick the area first".into()));
+        };
+        let exe = find_ffmpeg().ok_or_else(|| {
+            CaptureError::Unavailable("screen recording needs ffmpeg on PATH".into())
+        })?;
+        Ok(Some(Plan {
+            exe,
+            name: "ffmpeg".into(),
+            args: ffmpeg_args(&Grab::Gdi, r, out),
+            stop: Stop::Quit,
+        }))
+    }
+    #[cfg(target_os = "linux")]
+    {
+        match area {
+            Area::Rect(r) => {
+                let exe = find_ffmpeg().ok_or_else(|| {
+                    CaptureError::Unavailable("screen recording needs ffmpeg".into())
+                })?;
+                let display = std::env::var("DISPLAY").unwrap_or_else(|_| ":0".into());
+                Ok(Some(Plan {
+                    exe,
+                    name: "ffmpeg".into(),
+                    args: ffmpeg_args(&Grab::X11(display), r, out),
+                    stop: Stop::Quit,
+                }))
+            }
+            Area::Pick(mode) => {
+                let output = mode == CaptureMode::Screen;
+                let Some(geometry) = crate::linux::slurp(output, cancel)? else {
+                    return Ok(None);
+                };
+                Ok(Some(Plan {
+                    exe: "wf-recorder".into(),
+                    name: "wf-recorder".into(),
+                    args: wf_recorder_args(&geometry, out),
+                    stop: Stop::Interrupt,
+                }))
+            }
+        }
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+    {
+        Err(CaptureError::Unavailable(
+            "screen recording is not available on this platform".into(),
+        ))
+    }
+}
+
+/// `screencapture -v` limited to `r` (points), silent.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn screencapture_args(r: Rect, out: &Path) -> Vec<OsString> {
+    let (x, y, w, h) = (
+        r.x.round() as i64,
+        r.y.round() as i64,
+        r.w.round().max(1.0) as i64,
+        r.h.round().max(1.0) as i64,
+    );
+    vec![
+        "-v".into(),
+        "-x".into(),
+        "-R".into(),
+        format!("{x},{y},{w},{h}").into(),
+        out.as_os_str().to_owned(),
+    ]
+}
+
+/// What ffmpeg grabs from (each platform uses one).
+#[allow(dead_code)]
+enum Grab {
+    /// Windows desktop (GDI).
+    Gdi,
+    /// An X11 display, such as `:0`.
+    X11(String),
+}
+
+/// Pixel rectangle with an even size (H.264 4:2:0 needs it), at least 2×2.
+fn even_rect(r: Rect) -> (i64, i64, i64, i64) {
+    let even = |v: f64| ((v.round() as i64).max(2) / 2) * 2;
+    (r.x.round() as i64, r.y.round() as i64, even(r.w), even(r.h))
+}
+
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+fn ffmpeg_args(grab: &Grab, r: Rect, out: &Path) -> Vec<OsString> {
+    let (x, y, w, h) = even_rect(r);
+    let mut a: Vec<String> = vec![
+        "-hide_banner".into(),
+        "-nostats".into(),
+        "-loglevel".into(),
+        "error".into(),
+        "-y".into(),
+    ];
+    match grab {
+        Grab::Gdi => a.extend([
+            "-f".into(),
+            "gdigrab".into(),
+            "-framerate".into(),
+            FPS.to_string(),
+            "-draw_mouse".into(),
+            "1".into(),
+            "-offset_x".into(),
+            x.to_string(),
+            "-offset_y".into(),
+            y.to_string(),
+            "-video_size".into(),
+            format!("{w}x{h}"),
+            "-i".into(),
+            "desktop".into(),
+        ]),
+        Grab::X11(display) => a.extend([
+            "-f".into(),
+            "x11grab".into(),
+            "-framerate".into(),
+            FPS.to_string(),
+            "-draw_mouse".into(),
+            "1".into(),
+            "-video_size".into(),
+            format!("{w}x{h}"),
+            "-i".into(),
+            format!("{display}+{x},{y}"),
+        ]),
+    }
+    a.extend(
+        [
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "20",
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+        ]
+        .map(String::from),
+    );
+    let mut a: Vec<OsString> = a.into_iter().map(OsString::from).collect();
+    a.push(out.as_os_str().to_owned());
+    a
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn wf_recorder_args(geometry: &str, out: &Path) -> Vec<OsString> {
+    vec![
+        "-g".into(),
+        geometry.into(),
+        "-c".into(),
+        "libx264".into(),
+        "-x".into(),
+        "yuv420p".into(),
+        "-f".into(),
+        out.as_os_str().to_owned(),
+    ]
+}
+
+/// Full path of an executable on `PATH`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn which(exe: &str) -> Option<PathBuf> {
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|d| d.join(exe))
+        .find(|p| p.is_file())
+}
+
+/// ffmpeg on `PATH`, or in the usual package manager folders (apps started from the Dock or Start menu get a short PATH).
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+fn find_ffmpeg() -> Option<PathBuf> {
+    let exe = if cfg!(windows) {
+        "ffmpeg.exe"
+    } else {
+        "ffmpeg"
+    };
+    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).collect())
+        .unwrap_or_default();
+    dirs.extend(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"].map(PathBuf::from));
+    dirs.into_iter().map(|d| d.join(exe)).find(|p| p.is_file())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(v: Vec<OsString>) -> Vec<String> {
+        v.iter().map(|o| o.to_string_lossy().into_owned()).collect()
+    }
+
+    const R: Rect = Rect {
+        x: 10.4,
+        y: 20.0,
+        w: 301.0,
+        h: 199.6,
+    };
+
+    #[test]
+    fn sizes_are_even() {
+        assert_eq!(even_rect(R), (10, 20, 300, 200));
+        let tiny = Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 0.0,
+            h: 1.0,
+        };
+        assert_eq!(even_rect(tiny), (0, 0, 2, 2));
+    }
+
+    #[test]
+    fn screencapture_records_the_rect() {
+        assert_eq!(
+            s(screencapture_args(R, Path::new("/t/r.mov"))),
+            ["-v", "-x", "-R", "10,20,301,200", "/t/r.mov"]
+        );
+    }
+
+    #[test]
+    fn ffmpeg_x11_and_gdi() {
+        let x11 = s(ffmpeg_args(
+            &Grab::X11(":1".into()),
+            R,
+            Path::new("/t/r.mp4"),
+        ));
+        let i = x11.iter().position(|a| a == "-i").unwrap();
+        assert_eq!(x11[i + 1], ":1+10,20");
+        assert!(x11.contains(&"300x200".to_string()));
+        assert!(x11.contains(&"x11grab".to_string()));
+        assert_eq!(x11.last().unwrap(), "/t/r.mp4");
+        let gdi = s(ffmpeg_args(&Grab::Gdi, R, Path::new("r.mp4")));
+        let i = gdi.iter().position(|a| a == "-offset_x").unwrap();
+        assert_eq!(gdi[i + 1], "10");
+        assert!(gdi.contains(&"desktop".to_string()));
+        assert!(gdi.contains(&"yuv420p".to_string()));
+    }
+
+    #[test]
+    fn wf_recorder_geometry() {
+        assert_eq!(
+            s(wf_recorder_args("10,20 300x200", Path::new("/t/r.mp4"))),
+            [
+                "-g",
+                "10,20 300x200",
+                "-c",
+                "libx264",
+                "-x",
+                "yuv420p",
+                "-f",
+                "/t/r.mp4"
+            ]
+        );
+    }
+
+    /// Records two seconds of a virtual X display when Xvfb and ffmpeg are installed (skipped otherwise).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn records_an_x11_display() {
+        if find_ffmpeg().is_none() || which("Xvfb").is_none() {
+            return;
+        }
+        let display = ":97";
+        let mut xvfb = Command::new("Xvfb")
+            .args([display, "-screen", "0", "320x240x24"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(800));
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("rec.mp4");
+        let mut cmd = Command::new(find_ffmpeg().unwrap());
+        let r = Rect {
+            x: 10.0,
+            y: 10.0,
+            w: 201.0,
+            h: 100.0,
+        };
+        cmd.args(ffmpeg_args(&Grab::X11(display.into()), r, &out))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let tmp = tempfile::tempdir().unwrap();
+        let mut rec = Recording {
+            child: cmd.spawn().unwrap(),
+            stop: Stop::Quit,
+            exe: "ffmpeg".into(),
+            out: out.clone(),
+            err: tmp.path().join("none.log"),
+            _dir: tmp,
+        };
+        std::thread::sleep(Duration::from_millis(1500));
+        assert!(!rec.has_exited(), "ffmpeg stopped early");
+        let dest = dir.path().join("saved/Screen Recording.mp4");
+        rec.finish(&dest).unwrap();
+        let _ = xvfb.kill();
+        let _ = xvfb.wait();
+        assert!(std::fs::metadata(&dest).unwrap().len() > 0);
+    }
+}

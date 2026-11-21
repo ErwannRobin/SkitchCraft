@@ -137,7 +137,13 @@ export interface CaptureCapabilities {
   /** True when window/region use the operating system's own picker (macOS screencapture, Windows Snipping, the Linux desktop's screenshot tool). */
   systemPicker: boolean;
   notes: string[];
+  /** Modes that can be recorded as a video ([] = screen recording unavailable). */
+  videoModes: CaptureMode[];
+  /** True when a recording's area is picked with the system's tool (Wayland), false when the app shows its own region picker. */
+  videoSystemPicker: boolean;
 }
+/** A rectangle in CSS pixels of the region picker window. */
+export interface PickedRect { x: number; y: number; w: number; h: number }
 /** Tauri accelerator strings ("CommandOrControl+Shift+2"); null = no shortcut. */
 export interface CaptureShortcuts { region: string | null; window: string | null; screen: string | null }
 export interface ShortcutState { shortcuts: CaptureShortcuts; errors: { mode: CaptureMode; accelerator: string; message: string }[] }

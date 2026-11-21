@@ -1,15 +1,29 @@
-import { StrictMode } from 'react';
+import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createBackend } from './lib/backend';
+import { createBackend, isTauri } from './lib/backend';
 import App from './App';
 import './styles.css';
 import { applyTheme, watchSystemTheme } from './ui/theme';
 import { applyLang } from './i18n';
+import { RecordBar } from './record/RecordBar';
+import { RegionPicker } from './record/RegionPicker';
 
 applyTheme();
 applyLang();
 watchSystemTheme();
 
-createBackend().then((backend) => {
-  createRoot(document.getElementById('root')!).render(<StrictMode><App backend={backend} /></StrictMode>);
+/** The Tauri window label: screen recording helper windows (`rec-*`) load the same page but show their own view. */
+async function windowLabel(): Promise<string> {
+  if (!isTauri()) return new URLSearchParams(location.search).get('window') ?? 'main';
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  return getCurrentWindow().label;
+}
+
+Promise.all([createBackend(), windowLabel()]).then(([backend, label]) => {
+  let view: ReactNode = <App backend={backend} />;
+  if (label === 'rec-bar' || label === 'rec-region') {
+    document.documentElement.classList.add('rec-window');
+    view = label === 'rec-bar' ? <RecordBar backend={backend} /> : <RegionPicker backend={backend} />;
+  }
+  createRoot(document.getElementById('root')!).render(<StrictMode>{view}</StrictMode>);
 });

@@ -8,6 +8,7 @@ mod library;
 mod menu;
 mod pdf_text;
 mod protocol;
+mod record;
 mod selftest;
 mod session;
 mod share;
@@ -111,6 +112,7 @@ pub fn run() {
             menu::setup(app)?;
             shortcuts::setup(app)?;
             capture::setup(app)?;
+            record::setup(app)?;
             files::setup(app)?;
             windows::setup(app)?;
             Ok(())
@@ -166,6 +168,10 @@ pub fn run() {
             capture::cancel_capture,
             capture::paste_image,
             capture::clipboard_image_layer,
+            record::record_screen,
+            record::record_region_picked,
+            record::stop_recording,
+            record::cancel_recording,
             commands::estimate_export,
             commands::region_image,
             commands::copy_region,

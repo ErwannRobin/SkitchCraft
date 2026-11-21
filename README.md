@@ -131,15 +131,15 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 | Open and annotate animated GIFs | ✅ | — | — | — | — | — |
 | Crop, rotate, resize, colour adjustments | ✅ | ◐ | ◐ | ◐ | — | ✅ |
 | Scrolling capture | — | — | ✅ | ✅ | — | ✅ |
-| Screen recording | — | — | ✅ | — | — | ✅ |
+| Screen recording | ✅ ⁴ | — | ✅ | — | — | ✅ |
 
 ✅ yes · ◐ partly · — no
 
-¹ Skitch for Windows was discontinued. ² Free with an optional paid licence. ³ macOS only for now.
+¹ Skitch for Windows was discontinued. ² Free with an optional paid licence. ³ macOS only for now. ⁴ Screen and region, no sound yet; Windows and Linux need ffmpeg (Wayland: wf-recorder and slurp).
 
 *Based on each product's public documentation as of November 2026. Spotted a mistake? Please open an issue.*
 
-**Not on the list yet:** scrolling capture, screen recording and cloud links are on the roadmap. SkitchCraft focuses first on doing the everyday picture jobs very well, offline.
+**Not on the list yet:** scrolling capture, window and audio recording, and cloud links are on the roadmap. SkitchCraft focuses first on doing the everyday picture jobs very well, offline.
 
 ## Get SkitchCraft
 
