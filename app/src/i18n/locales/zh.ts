@@ -605,5 +605,16 @@ const strings: Record<string, string> = {
   "Check again": "重新检查",
   "Video recording is ready.": "视频录制已就绪。",
   "Start recording": "开始录制",
+  "Hide advanced tools and panels": "隐藏高级工具和面板",
+  "Show advanced tools and panels": "显示高级工具和面板",
+  "Picture copied: paste it into your {site} post": "图片已拷贝：请粘贴到你的 {site} 帖子中",
+  "Size: not for this tool": "大小：此工具不适用",
+  "Send to": "发送到",
+  "Copy & system": "拷贝与系统",
+  "Social": "社交",
+  "Cloud": "云端",
+  "This cannot be copied": "无法拷贝此项",
+  "Copies the picture, then opens {site}: paste it into your post": "先拷贝图片，再打开 {site}：请粘贴到你的帖子中",
+  "Choose a picture format to use this": "请选择图片格式以使用此功能",
 };
 export default strings;

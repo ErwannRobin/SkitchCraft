@@ -605,5 +605,16 @@ const strings: Record<string, string> = {
   "Check again": "আবার যাচাই করুন",
   "Video recording is ready.": "ভিডিও রেকর্ডিং প্রস্তুত।",
   "Start recording": "রেকর্ডিং শুরু করুন",
+  "Hide advanced tools and panels": "উন্নত টুল ও প্যানেল লুকান",
+  "Show advanced tools and panels": "উন্নত টুল ও প্যানেল দেখান",
+  "Picture copied: paste it into your {site} post": "ছবি কপি হয়েছে: আপনার {site} পোস্টে পেস্ট করুন",
+  "Size: not for this tool": "আকার: এই টুলের জন্য নয়",
+  "Send to": "পাঠান",
+  "Copy & system": "কপি ও সিস্টেম",
+  "Social": "সোশ্যাল",
+  "Cloud": "ক্লাউড",
+  "This cannot be copied": "এটি কপি করা যাবে না",
+  "Copies the picture, then opens {site}: paste it into your post": "ছবি কপি করে {site} খোলে: আপনার পোস্টে পেস্ট করুন",
+  "Choose a picture format to use this": "এটি ব্যবহার করতে একটি ছবির ফরম্যাট বেছে নিন",
 };
 export default strings;

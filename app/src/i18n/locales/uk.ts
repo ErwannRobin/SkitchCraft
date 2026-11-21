@@ -605,5 +605,16 @@ const strings: Record<string, string> = {
   "Check again": "Перевірити знову",
   "Video recording is ready.": "Запис відео готовий.",
   "Start recording": "Почати запис",
+  "Hide advanced tools and panels": "Сховати розширені інструменти та панелі",
+  "Show advanced tools and panels": "Показати розширені інструменти та панелі",
+  "Picture copied: paste it into your {site} post": "Зображення скопійовано: вставте його у свій допис у {site}",
+  "Size: not for this tool": "Розмір: недоступно для цього інструмента",
+  "Send to": "Надіслати до",
+  "Copy & system": "Копіювання й система",
+  "Social": "Соцмережі",
+  "Cloud": "Хмара",
+  "This cannot be copied": "Це не можна скопіювати",
+  "Copies the picture, then opens {site}: paste it into your post": "Копіює зображення й відкриває {site}: вставте його у свій допис",
+  "Choose a picture format to use this": "Виберіть формат зображення, щоб скористатися цим",
 };
 export default strings;

@@ -605,5 +605,16 @@ const strings: Record<string, string> = {
   "Check again": "Kiểm tra lại",
   "Video recording is ready.": "Đã sẵn sàng quay video.",
   "Start recording": "Bắt đầu quay",
+  "Hide advanced tools and panels": "Ẩn công cụ và bảng nâng cao",
+  "Show advanced tools and panels": "Hiện công cụ và bảng nâng cao",
+  "Picture copied: paste it into your {site} post": "Đã sao chép ảnh: hãy dán vào bài đăng {site} của bạn",
+  "Size: not for this tool": "Kích thước: không áp dụng cho công cụ này",
+  "Send to": "Gửi đến",
+  "Copy & system": "Sao chép & hệ thống",
+  "Social": "Mạng xã hội",
+  "Cloud": "Đám mây",
+  "This cannot be copied": "Không thể sao chép mục này",
+  "Copies the picture, then opens {site}: paste it into your post": "Sao chép ảnh rồi mở {site}: hãy dán vào bài đăng của bạn",
+  "Choose a picture format to use this": "Chọn định dạng ảnh để dùng tính năng này",
 };
 export default strings;

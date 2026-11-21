@@ -605,5 +605,16 @@ const strings: Record<string, string> = {
   "Check again": "ตรวจสอบอีกครั้ง",
   "Video recording is ready.": "พร้อมบันทึกวิดีโอแล้ว",
   "Start recording": "เริ่มบันทึก",
+  "Hide advanced tools and panels": "ซ่อนเครื่องมือและแผงขั้นสูง",
+  "Show advanced tools and panels": "แสดงเครื่องมือและแผงขั้นสูง",
+  "Picture copied: paste it into your {site} post": "คัดลอกภาพแล้ว: วางลงในโพสต์ {site} ของคุณ",
+  "Size: not for this tool": "ขนาด: ใช้กับเครื่องมือนี้ไม่ได้",
+  "Send to": "ส่งไปยัง",
+  "Copy & system": "คัดลอกและระบบ",
+  "Social": "โซเชียล",
+  "Cloud": "คลาวด์",
+  "This cannot be copied": "คัดลอกสิ่งนี้ไม่ได้",
+  "Copies the picture, then opens {site}: paste it into your post": "คัดลอกภาพ แล้วเปิด {site}: วางลงในโพสต์ของคุณ",
+  "Choose a picture format to use this": "เลือกรูปแบบภาพเพื่อใช้งานสิ่งนี้",
 };
 export default strings;

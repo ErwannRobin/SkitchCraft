@@ -605,5 +605,16 @@ const strings: Record<string, string> = {
   "Check again": "Yeniden denetle",
   "Video recording is ready.": "Video kaydı hazır.",
   "Start recording": "Kaydı başlat",
+  "Hide advanced tools and panels": "Gelişmiş araçları ve panelleri gizle",
+  "Show advanced tools and panels": "Gelişmiş araçları ve panelleri göster",
+  "Picture copied: paste it into your {site} post": "Resim kopyalandı: {site} gönderinize yapıştırın",
+  "Size: not for this tool": "Boyut: bu araç için kullanılamaz",
+  "Send to": "Gönder",
+  "Copy & system": "Kopyala ve sistem",
+  "Social": "Sosyal",
+  "Cloud": "Bulut",
+  "This cannot be copied": "Bu kopyalanamaz",
+  "Copies the picture, then opens {site}: paste it into your post": "Resmi kopyalar, ardından {site} sitesini açar: gönderinize yapıştırın",
+  "Choose a picture format to use this": "Bunu kullanmak için bir resim biçimi seçin",
 };
 export default strings;

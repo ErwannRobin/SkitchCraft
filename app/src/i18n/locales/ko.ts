@@ -605,5 +605,16 @@ const strings: Record<string, string> = {
   "Check again": "다시 확인",
   "Video recording is ready.": "비디오 녹화 준비가 완료되었습니다.",
   "Start recording": "녹화 시작",
+  "Hide advanced tools and panels": "고급 도구 및 패널 숨기기",
+  "Show advanced tools and panels": "고급 도구 및 패널 보기",
+  "Picture copied: paste it into your {site} post": "이미지를 복사했습니다: {site} 게시물에 붙여넣으세요",
+  "Size: not for this tool": "크기: 이 도구에는 사용할 수 없음",
+  "Send to": "보내기",
+  "Copy & system": "복사 및 시스템",
+  "Social": "소셜",
+  "Cloud": "클라우드",
+  "This cannot be copied": "복사할 수 없습니다",
+  "Copies the picture, then opens {site}: paste it into your post": "이미지를 복사한 다음 {site}을(를) 엽니다: 게시물에 붙여넣으세요",
+  "Choose a picture format to use this": "이 기능을 사용하려면 이미지 형식을 선택하세요",
 };
 export default strings;

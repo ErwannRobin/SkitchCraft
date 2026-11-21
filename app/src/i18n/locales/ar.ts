@@ -605,5 +605,16 @@ const strings: Record<string, string> = {
   "Check again": "التحقق مجددًا",
   "Video recording is ready.": "تسجيل الفيديو جاهز.",
   "Start recording": "بدء التسجيل",
+  "Hide advanced tools and panels": "إخفاء الأدوات واللوحات المتقدمة",
+  "Show advanced tools and panels": "إظهار الأدوات واللوحات المتقدمة",
+  "Picture copied: paste it into your {site} post": "تم نسخ الصورة: الصقها في منشورك على {site}",
+  "Size: not for this tool": "الحجم: غير متاح لهذه الأداة",
+  "Send to": "إرسال إلى",
+  "Copy & system": "نسخ والنظام",
+  "Social": "التواصل الاجتماعي",
+  "Cloud": "السحابة",
+  "This cannot be copied": "لا يمكن نسخ هذا",
+  "Copies the picture, then opens {site}: paste it into your post": "ينسخ الصورة ثم يفتح {site}: الصقها في منشورك",
+  "Choose a picture format to use this": "اختر تنسيق صورة لاستخدام هذا",
 };
 export default strings;

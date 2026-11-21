@@ -605,5 +605,16 @@ const strings: Record<string, string> = {
   "Check again": "再確認",
   "Video recording is ready.": "ビデオ収録の準備ができました。",
   "Start recording": "収録を開始",
+  "Hide advanced tools and panels": "詳細ツールとパネルを隠す",
+  "Show advanced tools and panels": "詳細ツールとパネルを表示",
+  "Picture copied: paste it into your {site} post": "画像をコピーしました：{site}の投稿に貼り付けてください",
+  "Size: not for this tool": "サイズ：このツールでは使えません",
+  "Send to": "送信先",
+  "Copy & system": "コピーとシステム",
+  "Social": "ソーシャル",
+  "Cloud": "クラウド",
+  "This cannot be copied": "これはコピーできません",
+  "Copies the picture, then opens {site}: paste it into your post": "画像をコピーして{site}を開きます：投稿に貼り付けてください",
+  "Choose a picture format to use this": "これを使うには画像形式を選んでください",
 };
 export default strings;

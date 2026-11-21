@@ -605,5 +605,16 @@ const strings: Record<string, string> = {
   "Check again": "Periksa lagi",
   "Video recording is ready.": "Perekaman video siap.",
   "Start recording": "Mulai merekam",
+  "Hide advanced tools and panels": "Sembunyikan alat dan panel lanjutan",
+  "Show advanced tools and panels": "Tampilkan alat dan panel lanjutan",
+  "Picture copied: paste it into your {site} post": "Gambar disalin: tempelkan ke postingan {site} Anda",
+  "Size: not for this tool": "Ukuran: tidak untuk alat ini",
+  "Send to": "Kirim ke",
+  "Copy & system": "Salin & sistem",
+  "Social": "Sosial",
+  "Cloud": "Cloud",
+  "This cannot be copied": "Ini tidak dapat disalin",
+  "Copies the picture, then opens {site}: paste it into your post": "Menyalin gambar, lalu membuka {site}: tempelkan ke postingan Anda",
+  "Choose a picture format to use this": "Pilih format gambar untuk menggunakan ini",
 };
 export default strings;
