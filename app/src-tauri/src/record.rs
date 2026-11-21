@@ -410,6 +410,24 @@ pub fn record_region_picked(
     let _ = window.hide();
 }
 
+/// What is missing for screen recording on this machine, and how to install it.
+#[tauri::command]
+pub fn record_setup() -> sc_capture::record::Setup {
+    sc_capture::record::setup()
+}
+
+/// Installs the missing recording tools where the app can (Windows, with winget). Resolves when done; the caller
+/// then reads the capabilities again.
+#[tauri::command]
+pub async fn install_record_tools() -> Result<(), CmdError> {
+    blocking(|| {
+        // not cancellable from the UI: closing the sheet leaves the install running
+        let never = AtomicBool::new(false);
+        sc_capture::record::install_tools(&never).map_err(capture_error)
+    })
+    .await
+}
+
 /// Ends the recording and saves it.
 #[tauri::command]
 pub fn stop_recording(state: tauri::State<'_, RecordState>) {

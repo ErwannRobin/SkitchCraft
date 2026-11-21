@@ -81,6 +81,11 @@ describe('P0 command ids', () => {
     screen.run();
     expect(seen).toEqual(['screen']);
   });
+  it('keeps the record commands on when no recorder is found (they open the setup help)', () => {
+    const c = buildCommands(host({ videoModes: [], record: () => {} }));
+    expect(c.find((x) => x.id === 'record.region')!.disabled).toBeFalsy();
+    expect(c.find((x) => x.id === 'record.screen')!.disabled).toBeFalsy();
+  });
   it('shows the configured capture shortcut as a hint and runs the mode', () => {
     const seen: string[] = [];
     const c = buildCommands(host({ captureModes: ['region'], capture: (m) => seen.push(m), captureShortcuts: { region: 'CommandOrControl+Shift+2', window: null, screen: null } }));

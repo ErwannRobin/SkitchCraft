@@ -83,9 +83,12 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, captureModes 
             <span className="empty-row-label" style={{ gridRow: 2, gridColumn: 1 }} id="empty-capture-label">{t(video ? 'Record' : 'Capture')}</span>
             {captures.map((b, i) => {
               const keys = formatAccelerator(captureShortcuts?.[b.mode], mac);
-              const noVideo = video && !videoModes.includes(b.mode);
+              // no recorder found: Region and Screen open the setup help (window recording does not exist yet)
+              const setupFirst = video && videoModes.length === 0 && b.mode !== 'window';
+              const noVideo = video && !setupFirst && !videoModes.includes(b.mode);
               const title = !video ? tip(t(b.label), keys)
-                : noVideo ? t(videoModes.length ? 'Not available for videos' : 'Screen recording is not available on this computer')
+                : noVideo ? t('Not available for videos')
+                : setupFirst ? t('Set up video recording')
                 : t(b.mode === 'screen' ? 'Record the screen' : 'Record a region');
               return (
                 <div key={b.mode} className="empty-cell" style={{ gridRow: 2, gridColumn: i + 2 }}>

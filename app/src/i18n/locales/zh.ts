@@ -585,5 +585,18 @@ const strings: Record<string, string> = {
   "Record screen": "录制屏幕",
   "Screen recording saved": "屏幕录制已保存",
   "Recording failed": "录制失败",
+  "Set up video recording": "设置视频录制",
+  "To record videos, SkitchCraft needs {tools}. It is free, but it is not installed on this computer.": "要录制视频，SkitchCraft 需要 {tools}。它是免费的，但此电脑尚未安装。",
+  "Install for me": "帮我安装",
+  "Installing… This can take a few minutes.": "正在安装… 可能需要几分钟。",
+  "Or run this command in a terminal:": "或在终端中运行以下命令：",
+  "Run this command in a terminal:": "在终端中运行以下命令：",
+  "Install {tools} with your system’s package manager.": "请使用系统的软件包管理器安装 {tools}。",
+  "Download page": "下载页面",
+  "Still not found. If you just installed it, wait a moment and try again, or restart SkitchCraft.": "仍未找到。如果刚刚安装，请稍候再试，或重新启动 SkitchCraft。",
+  "Installation failed": "安装失败",
+  "Check again": "重新检查",
+  "Video recording is ready.": "视频录制已就绪。",
+  "Start recording": "开始录制",
 };
 export default strings;

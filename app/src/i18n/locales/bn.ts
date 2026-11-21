@@ -585,5 +585,18 @@ const strings: Record<string, string> = {
   "Record screen": "স্ক্রিন রেকর্ড করুন",
   "Screen recording saved": "স্ক্রিন রেকর্ডিং সংরক্ষিত হয়েছে",
   "Recording failed": "রেকর্ডিং ব্যর্থ হয়েছে",
+  "Set up video recording": "ভিডিও রেকর্ডিং সেট আপ করুন",
+  "To record videos, SkitchCraft needs {tools}. It is free, but it is not installed on this computer.": "ভিডিও রেকর্ড করতে SkitchCraft-এর {tools} প্রয়োজন। এটি বিনামূল্যে, কিন্তু এই কম্পিউটারে ইনস্টল করা নেই।",
+  "Install for me": "আমার জন্য ইনস্টল করুন",
+  "Installing… This can take a few minutes.": "ইনস্টল হচ্ছে… এতে কয়েক মিনিট লাগতে পারে।",
+  "Or run this command in a terminal:": "অথবা টার্মিনালে এই কমান্ডটি চালান:",
+  "Run this command in a terminal:": "টার্মিনালে এই কমান্ডটি চালান:",
+  "Install {tools} with your system’s package manager.": "আপনার সিস্টেমের প্যাকেজ ম্যানেজার দিয়ে {tools} ইনস্টল করুন।",
+  "Download page": "ডাউনলোড পেজ",
+  "Still not found. If you just installed it, wait a moment and try again, or restart SkitchCraft.": "এখনও পাওয়া যায়নি। সবে ইনস্টল করে থাকলে একটু অপেক্ষা করে আবার চেষ্টা করুন, অথবা SkitchCraft আবার চালু করুন।",
+  "Installation failed": "ইনস্টল ব্যর্থ হয়েছে",
+  "Check again": "আবার যাচাই করুন",
+  "Video recording is ready.": "ভিডিও রেকর্ডিং প্রস্তুত।",
+  "Start recording": "রেকর্ডিং শুরু করুন",
 };
 export default strings;

@@ -172,6 +172,8 @@ pub fn run() {
             record::record_region_picked,
             record::stop_recording,
             record::cancel_recording,
+            record::record_setup,
+            record::install_record_tools,
             commands::estimate_export,
             commands::region_image,
             commands::copy_region,

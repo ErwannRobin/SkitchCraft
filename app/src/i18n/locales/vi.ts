@@ -585,5 +585,18 @@ const strings: Record<string, string> = {
   "Record screen": "Quay màn hình",
   "Screen recording saved": "Đã lưu bản quay màn hình",
   "Recording failed": "Quay thất bại",
+  "Set up video recording": "Thiết lập quay video",
+  "To record videos, SkitchCraft needs {tools}. It is free, but it is not installed on this computer.": "Để quay video, SkitchCraft cần {tools}. Công cụ này miễn phí nhưng chưa được cài trên máy tính này.",
+  "Install for me": "Cài giúp tôi",
+  "Installing… This can take a few minutes.": "Đang cài đặt… Có thể mất vài phút.",
+  "Or run this command in a terminal:": "Hoặc chạy lệnh này trong terminal:",
+  "Run this command in a terminal:": "Chạy lệnh này trong terminal:",
+  "Install {tools} with your system’s package manager.": "Hãy cài {tools} bằng trình quản lý gói của hệ thống.",
+  "Download page": "Trang tải xuống",
+  "Still not found. If you just installed it, wait a moment and try again, or restart SkitchCraft.": "Vẫn chưa tìm thấy. Nếu bạn vừa cài, hãy đợi một chút rồi thử lại, hoặc khởi động lại SkitchCraft.",
+  "Installation failed": "Cài đặt thất bại",
+  "Check again": "Kiểm tra lại",
+  "Video recording is ready.": "Đã sẵn sàng quay video.",
+  "Start recording": "Bắt đầu quay",
 };
 export default strings;

@@ -585,5 +585,18 @@ const strings: Record<string, string> = {
   "Record screen": "Rekam layar",
   "Screen recording saved": "Rekaman layar disimpan",
   "Recording failed": "Perekaman gagal",
+  "Set up video recording": "Siapkan perekaman video",
+  "To record videos, SkitchCraft needs {tools}. It is free, but it is not installed on this computer.": "Untuk merekam video, SkitchCraft memerlukan {tools}. Gratis, tetapi belum terpasang di komputer ini.",
+  "Install for me": "Pasangkan untuk saya",
+  "Installing… This can take a few minutes.": "Memasang… Ini bisa memakan waktu beberapa menit.",
+  "Or run this command in a terminal:": "Atau jalankan perintah ini di terminal:",
+  "Run this command in a terminal:": "Jalankan perintah ini di terminal:",
+  "Install {tools} with your system’s package manager.": "Pasang {tools} dengan pengelola paket sistem Anda.",
+  "Download page": "Halaman unduhan",
+  "Still not found. If you just installed it, wait a moment and try again, or restart SkitchCraft.": "Masih belum ditemukan. Jika baru saja dipasang, tunggu sebentar lalu coba lagi, atau mulai ulang SkitchCraft.",
+  "Installation failed": "Pemasangan gagal",
+  "Check again": "Periksa lagi",
+  "Video recording is ready.": "Perekaman video siap.",
+  "Start recording": "Mulai merekam",
 };
 export default strings;

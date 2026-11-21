@@ -669,6 +669,22 @@ pub fn find_ffmpeg() -> Option<PathBuf> {
         ]
         .map(PathBuf::from),
     );
+    // where `winget install Gyan.FFmpeg` puts it (its PATH change only reaches processes started after it);
+    // keep in sync with `sc_capture::record::find_ffmpeg`
+    if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
+        let winget = local.join("Microsoft").join("WinGet");
+        dirs.push(winget.join("Links"));
+        if let Ok(pkgs) = std::fs::read_dir(winget.join("Packages")) {
+            for pkg in pkgs.flatten() {
+                if !pkg.file_name().to_string_lossy().starts_with("Gyan.FFmpeg") {
+                    continue;
+                }
+                if let Ok(builds) = std::fs::read_dir(pkg.path()) {
+                    dirs.extend(builds.flatten().map(|b| b.path().join("bin")));
+                }
+            }
+        }
+    }
     dirs.into_iter().map(|d| d.join(exe)).find(|p| p.is_file())
 }
 

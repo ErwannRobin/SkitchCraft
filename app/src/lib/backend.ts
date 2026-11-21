@@ -1,7 +1,7 @@
 import type { TextLine, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
-  ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, CapturePermission, PickedRect, CaptureShortcuts, ShortcutState,
+  ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, CapturePermission, PickedRect, RecordSetup, CaptureShortcuts, ShortcutState,
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
   MediaInfo, MediaProbe, MediaTransform,
 } from './types';
@@ -144,6 +144,10 @@ export interface Backend {
   cancelRecording(): Promise<void>;
   /** The region picker window's answer (CSS pixels of that window), null when dismissed. */
   recordRegionPicked(rect: PickedRect | null): Promise<void>;
+  /** What is missing for screen recording here, and how to install it. */
+  recordSetup(): Promise<RecordSetup>;
+  /** Installs the missing recording tools where the app can (`canInstall`: Windows with winget). */
+  installRecordTools(): Promise<void>;
   /** The clipboard image as a derived document; null when the clipboard holds no image. */
   pasteImage(): Promise<ImageSummary | null>;
   captureShortcuts(): Promise<ShortcutState>;
@@ -392,6 +396,8 @@ class TauriBackend implements Backend {
   async stopRecording() { await this.inv!('stop_recording', {}); }
   async cancelRecording() { await this.inv!('cancel_recording', {}); }
   async recordRegionPicked(rect: PickedRect | null) { await this.inv!('record_region_picked', { rect }); }
+  recordSetup() { return this.inv!<RecordSetup>('record_setup', {}); }
+  async installRecordTools() { await this.inv!('install_record_tools', {}); }
   pasteImage() { return this.inv!<ImageSummary | null>('paste_image', {}); }
   captureShortcuts() { return this.inv!<ShortcutState>('capture_shortcuts', {}); }
   setCaptureShortcuts(shortcuts: CaptureShortcuts) { return this.inv!<ShortcutState>('set_capture_shortcuts', { shortcuts }); }
@@ -893,7 +899,7 @@ class MockBackend implements Backend {
   async watchPaths() {}
   onFsChange(cb: (c: FsChange) => void) { return this.on<FsChange>('fs-change', cb); }
   async captureCapabilities(): Promise<CaptureCapabilities> {
-    return { platform: 'other', modes: ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'], videoModes: ['region', 'screen'], videoSystemPicker: false };
+    return { platform: 'other', modes: ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'], videoModes: this.store.get('noRecorder', false) ? [] : ['region', 'screen'], videoSystemPicker: false };
   }
   async capturePermission(): Promise<CapturePermission> { return this.store.get<CapturePermission>('permission', 'granted'); }
   async requestCapturePermission() { return this.capturePermission(); }
@@ -922,6 +928,13 @@ class MockBackend implements Backend {
   async stopRecording() { const r = this.recording; this.recording = null; r?.resolve(`/mock/Videos/SkitchCraft/Screen Recording ${this.stamp()}.mp4`); }
   async cancelRecording() { const r = this.recording; this.recording = null; r?.resolve(null); }
   async recordRegionPicked() {}
+  /** Mock: set `localStorage['sc.mock.noRecorder'] = 'true'` to see the setup sheet. */
+  async recordSetup(): Promise<RecordSetup> {
+    return this.store.get('noRecorder', false)
+      ? { missing: ['ffmpeg'], command: 'winget install --id Gyan.FFmpeg -e', canInstall: true, downloadUrl: 'https://ffmpeg.org/download.html' }
+      : { missing: [], command: null, canInstall: false, downloadUrl: null };
+  }
+  async installRecordTools() { await sleep(1500); this.store.set('noRecorder', false); }
   async pasteImage(): Promise<ImageSummary | null> {
     await sleep(80);
     return this.store.get('clipboardEmpty', false) ? null : this.newDoc(`Pasted image ${this.stamp()}`, 1280, 800);

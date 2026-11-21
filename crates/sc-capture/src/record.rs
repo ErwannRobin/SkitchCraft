@@ -333,10 +333,11 @@ fn plan(area: Area, out: &Path, cancel: &AtomicBool) -> Result<Option<Plan>, Cap
         let exe = find_ffmpeg().ok_or_else(|| {
             CaptureError::Unavailable("screen recording needs ffmpeg on PATH".into())
         })?;
+        let enc = h264_encoder(&exe);
         Ok(Some(Plan {
             exe,
             name: "ffmpeg".into(),
-            args: ffmpeg_args(&Grab::Gdi, r, out),
+            args: ffmpeg_args(&Grab::Gdi, r, enc, out),
             stop: Stop::Quit,
         }))
     }
@@ -348,10 +349,11 @@ fn plan(area: Area, out: &Path, cancel: &AtomicBool) -> Result<Option<Plan>, Cap
                     CaptureError::Unavailable("screen recording needs ffmpeg".into())
                 })?;
                 let display = std::env::var("DISPLAY").unwrap_or_else(|_| ":0".into());
+                let enc = h264_encoder(&exe);
                 Ok(Some(Plan {
                     exe,
                     name: "ffmpeg".into(),
-                    args: ffmpeg_args(&Grab::X11(display), r, out),
+                    args: ffmpeg_args(&Grab::X11(display), r, enc, out),
                     stop: Stop::Quit,
                 }))
             }
@@ -410,8 +412,57 @@ fn even_rect(r: Rect) -> (i64, i64, i64, i64) {
     (r.x.round() as i64, r.y.round() as i64, even(r.w), even(r.h))
 }
 
+/// The video encoder ffmpeg uses, best first. Some builds lack libx264 (Fedora's `ffmpeg-free`, for patent reasons).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
-fn ffmpeg_args(grab: &Grab, r: Rect, out: &Path) -> Vec<OsString> {
+enum Encoder {
+    X264,
+    OpenH264,
+    /// MPEG-4 part 2: always built in, plays almost everywhere.
+    Mpeg4,
+}
+
+impl Encoder {
+    fn args(self) -> &'static [&'static str] {
+        match self {
+            Encoder::X264 => &["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"],
+            Encoder::OpenH264 => &["-c:v", "libopenh264", "-b:v", "8M"],
+            Encoder::Mpeg4 => &["-c:v", "mpeg4", "-q:v", "3"],
+        }
+    }
+}
+
+/// Picks the encoder from `ffmpeg -encoders` output (the encoder name is the second column).
+fn pick_encoder(encoders: &str) -> Encoder {
+    let has = |name: &str| {
+        encoders
+            .lines()
+            .any(|l| l.split_whitespace().nth(1) == Some(name))
+    };
+    if has("libx264") {
+        Encoder::X264
+    } else if has("libopenh264") {
+        Encoder::OpenH264
+    } else {
+        Encoder::Mpeg4
+    }
+}
+
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+fn h264_encoder(ffmpeg: &Path) -> Encoder {
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args(["-hide_banner", "-encoders"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null());
+    no_console(&mut cmd);
+    match cmd.output() {
+        Ok(o) => pick_encoder(&String::from_utf8_lossy(&o.stdout)),
+        Err(_) => Encoder::X264,
+    }
+}
+
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+fn ffmpeg_args(grab: &Grab, r: Rect, enc: Encoder, out: &Path) -> Vec<OsString> {
     let (x, y, w, h) = even_rect(r);
     let mut a: Vec<String> = vec![
         "-hide_banner".into(),
@@ -450,21 +501,8 @@ fn ffmpeg_args(grab: &Grab, r: Rect, out: &Path) -> Vec<OsString> {
             format!("{display}+{x},{y}"),
         ]),
     }
-    a.extend(
-        [
-            "-c:v",
-            "libx264",
-            "-preset",
-            "veryfast",
-            "-crf",
-            "20",
-            "-pix_fmt",
-            "yuv420p",
-            "-movflags",
-            "+faststart",
-        ]
-        .map(String::from),
-    );
+    a.extend(enc.args().iter().map(|s| s.to_string()));
+    a.extend(["-pix_fmt", "yuv420p", "-movflags", "+faststart"].map(String::from));
     let mut a: Vec<OsString> = a.into_iter().map(OsString::from).collect();
     a.push(out.as_os_str().to_owned());
     a
@@ -475,8 +513,7 @@ fn wf_recorder_args(geometry: &str, out: &Path) -> Vec<OsString> {
     vec![
         "-g".into(),
         geometry.into(),
-        "-c".into(),
-        "libx264".into(),
+        // no -c: wf-recorder's default codec, which the distribution builds to match its ffmpeg
         "-x".into(),
         "yuv420p".into(),
         "-f".into(),
@@ -492,9 +529,11 @@ fn which(exe: &str) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-/// ffmpeg on `PATH`, or in the usual package manager folders (apps started from the Dock or Start menu get a short PATH).
+/// ffmpeg on `PATH`, in the usual package manager folders (apps started from the Dock or Start menu get a short
+/// PATH), or where winget puts it (a PATH change made by winget only reaches processes started after it).
+/// Keep in sync with `sc_engine::find_ffmpeg`.
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
-fn find_ffmpeg() -> Option<PathBuf> {
+pub fn find_ffmpeg() -> Option<PathBuf> {
     let exe = if cfg!(windows) {
         "ffmpeg.exe"
     } else {
@@ -504,7 +543,191 @@ fn find_ffmpeg() -> Option<PathBuf> {
         .map(|p| std::env::split_paths(&p).collect())
         .unwrap_or_default();
     dirs.extend(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"].map(PathBuf::from));
+    if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
+        dirs.extend(winget_dirs(&local));
+    }
     dirs.into_iter().map(|d| d.join(exe)).find(|p| p.is_file())
+}
+
+/// Where winget puts ffmpeg under `%LOCALAPPDATA%`: the `Links` folder, and the package's own
+/// `Packages/Gyan.FFmpeg_<source>/ffmpeg-<version>-full_build/bin` folder.
+fn winget_dirs(local_app_data: &Path) -> Vec<PathBuf> {
+    let winget = local_app_data.join("Microsoft").join("WinGet");
+    let mut dirs = vec![winget.join("Links")];
+    if let Ok(pkgs) = std::fs::read_dir(winget.join("Packages")) {
+        for pkg in pkgs.flatten() {
+            if !pkg.file_name().to_string_lossy().starts_with(WINGET_FFMPEG) {
+                continue;
+            }
+            if let Ok(builds) = std::fs::read_dir(pkg.path()) {
+                dirs.extend(builds.flatten().map(|b| b.path().join("bin")));
+            }
+        }
+    }
+    dirs
+}
+
+/// winget package that provides ffmpeg on Windows.
+pub const WINGET_FFMPEG: &str = "Gyan.FFmpeg";
+/// Where to download ffmpeg by hand.
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+const FFMPEG_DOWNLOAD: &str = "https://ffmpeg.org/download.html";
+
+/// What is missing for screen recording here, and how to install it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Setup {
+    /// Missing executables (empty: nothing to install).
+    pub missing: Vec<String>,
+    /// A shell command that installs them, when the package manager is known.
+    pub command: Option<String>,
+    /// [`install_tools`] can install them itself (Windows, with winget).
+    pub can_install: bool,
+    /// A web page to download them by hand.
+    pub download_url: Option<String>,
+}
+
+/// Linux package managers, by executable, in order of preference.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+const MANAGERS: [&str; 4] = ["apt", "dnf", "pacman", "zypper"];
+
+/// The install command for `packages` with `manager`. Fedora names its ffmpeg build `ffmpeg-free`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn install_command(manager: &str, packages: &[&str]) -> Option<String> {
+    let pkgs: Vec<&str> = packages
+        .iter()
+        .map(|&p| {
+            if manager == "dnf" && p == "ffmpeg" {
+                "ffmpeg-free"
+            } else {
+                p
+            }
+        })
+        .collect();
+    let verb = match manager {
+        "apt" | "dnf" | "zypper" => "install",
+        "pacman" => "-S",
+        _ => return None,
+    };
+    Some(format!("sudo {manager} {verb} {}", pkgs.join(" ")))
+}
+
+/// What to install so that screen recording works on this machine.
+pub fn setup() -> Setup {
+    let none = Setup {
+        missing: Vec::new(),
+        command: None,
+        can_install: false,
+        download_url: None,
+    };
+    #[cfg(windows)]
+    {
+        if find_ffmpeg().is_some() {
+            return none;
+        }
+        return Setup {
+            missing: vec!["ffmpeg".into()],
+            command: Some(format!("winget install --id {WINGET_FFMPEG} -e")),
+            can_install: which("winget.exe").is_some(),
+            download_url: Some(FFMPEG_DOWNLOAD.into()),
+        };
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let wayland = crate::linux::session() == crate::linux::Session::Wayland;
+        let needed: &[&str] = if wayland {
+            &["wf-recorder", "slurp"]
+        } else {
+            &["ffmpeg"]
+        };
+        let missing: Vec<&str> = needed
+            .iter()
+            .copied()
+            .filter(|&e| {
+                if e == "ffmpeg" {
+                    find_ffmpeg().is_none()
+                } else {
+                    which(e).is_none()
+                }
+            })
+            .collect();
+        if missing.is_empty() {
+            return none;
+        }
+        let manager = MANAGERS.into_iter().find(|m| which(m).is_some());
+        return Setup {
+            command: manager.and_then(|m| install_command(m, &missing)),
+            can_install: false,
+            download_url: Some(
+                if wayland {
+                    "https://github.com/ammen99/wf-recorder"
+                } else {
+                    FFMPEG_DOWNLOAD
+                }
+                .into(),
+            ),
+            missing: missing.into_iter().map(String::from).collect(),
+        };
+    }
+    #[allow(unreachable_code)]
+    none
+}
+
+/// Installs the missing tools (Windows: `winget install Gyan.FFmpeg`, no console window). Blocks until done;
+/// polls `cancel`. Elsewhere: [`CaptureError::Unavailable`].
+pub fn install_tools(cancel: &AtomicBool) -> Result<(), CaptureError> {
+    #[cfg(windows)]
+    {
+        let dir = tempfile::Builder::new()
+            .prefix("sc-install-")
+            .tempdir()
+            .map_err(|e| CaptureError::Failed(format!("cannot create a temporary folder: {e}")))?;
+        let log_path = dir.path().join("winget.log");
+        let log = std::fs::File::create(&log_path)
+            .map_err(|e| CaptureError::Failed(format!("cannot create a log file: {e}")))?;
+        let log2 = log
+            .try_clone()
+            .map_err(|e| CaptureError::Failed(e.to_string()))?;
+        let mut cmd = Command::new("winget");
+        cmd.args([
+            "install",
+            "--id",
+            WINGET_FFMPEG,
+            "-e",
+            "--accept-source-agreements",
+            "--accept-package-agreements",
+            "--disable-interactivity",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(log))
+        .stderr(Stdio::from(log2));
+        no_console(&mut cmd);
+        let mut child = cmd.spawn().map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                CaptureError::Unavailable("winget is missing".into())
+            } else {
+                CaptureError::Failed(format!("cannot start winget: {e}"))
+            }
+        })?;
+        let ok = crate::util::wait_child(&mut child, cancel, POLL)?;
+        // winget also fails when the package is already there: what counts is finding ffmpeg now
+        if ok || find_ffmpeg().is_some() {
+            return Ok(());
+        }
+        let log = std::fs::read_to_string(&log_path).unwrap_or_default();
+        let tail: Vec<&str> = log.lines().map(str::trim).filter(|l| l.len() > 3).collect();
+        return Err(CaptureError::Failed(format!(
+            "winget could not install ffmpeg: {}",
+            tail[tail.len().saturating_sub(2)..].join(" / ")
+        )));
+    }
+    #[allow(unreachable_code)]
+    {
+        let _ = cancel;
+        Err(CaptureError::Unavailable(
+            "install the tools with your package manager".into(),
+        ))
+    }
 }
 
 #[cfg(test)]
@@ -547,6 +770,7 @@ mod tests {
         let x11 = s(ffmpeg_args(
             &Grab::X11(":1".into()),
             R,
+            Encoder::X264,
             Path::new("/t/r.mp4"),
         ));
         let i = x11.iter().position(|a| a == "-i").unwrap();
@@ -554,7 +778,14 @@ mod tests {
         assert!(x11.contains(&"300x200".to_string()));
         assert!(x11.contains(&"x11grab".to_string()));
         assert_eq!(x11.last().unwrap(), "/t/r.mp4");
-        let gdi = s(ffmpeg_args(&Grab::Gdi, R, Path::new("r.mp4")));
+        let gdi = s(ffmpeg_args(
+            &Grab::Gdi,
+            R,
+            Encoder::OpenH264,
+            Path::new("r.mp4"),
+        ));
+        assert!(gdi.contains(&"libopenh264".to_string()));
+        assert!(!gdi.contains(&"-crf".to_string()));
         let i = gdi.iter().position(|a| a == "-offset_x").unwrap();
         assert_eq!(gdi[i + 1], "10");
         assert!(gdi.contains(&"desktop".to_string()));
@@ -565,17 +796,71 @@ mod tests {
     fn wf_recorder_geometry() {
         assert_eq!(
             s(wf_recorder_args("10,20 300x200", Path::new("/t/r.mp4"))),
-            [
-                "-g",
-                "10,20 300x200",
-                "-c",
-                "libx264",
-                "-x",
-                "yuv420p",
-                "-f",
-                "/t/r.mp4"
-            ]
+            ["-g", "10,20 300x200", "-x", "yuv420p", "-f", "/t/r.mp4"]
         );
+    }
+
+    #[test]
+    fn encoder_falls_back() {
+        let x264 = " V....D libx264              libx264 H.264 / AVC\n V....D mpeg4                MPEG-4 part 2";
+        assert_eq!(pick_encoder(x264), Encoder::X264);
+        let fedora = " V....D libopenh264          OpenH264 H.264\n V....D mpeg4                MPEG-4 part 2";
+        assert_eq!(pick_encoder(fedora), Encoder::OpenH264);
+        assert_eq!(
+            pick_encoder(" V....D mpeg4   MPEG-4 part 2"),
+            Encoder::Mpeg4
+        );
+        // a description mentioning libx264 is not the encoder
+        assert_eq!(
+            pick_encoder(" V....D h264_vaapi   H.264 (like libx264)"),
+            Encoder::Mpeg4
+        );
+    }
+
+    #[test]
+    fn install_commands_per_manager() {
+        assert_eq!(
+            install_command("apt", &["ffmpeg"]).unwrap(),
+            "sudo apt install ffmpeg"
+        );
+        assert_eq!(
+            install_command("dnf", &["ffmpeg"]).unwrap(),
+            "sudo dnf install ffmpeg-free"
+        );
+        assert_eq!(
+            install_command("pacman", &["wf-recorder", "slurp"]).unwrap(),
+            "sudo pacman -S wf-recorder slurp"
+        );
+        assert_eq!(
+            install_command("zypper", &["ffmpeg"]).unwrap(),
+            "sudo zypper install ffmpeg"
+        );
+        assert!(install_command("brew", &["ffmpeg"]).is_none());
+    }
+
+    #[test]
+    fn winget_package_folder_is_searched() {
+        let local = tempfile::tempdir().unwrap();
+        let bin = local.path().join("Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-8.0-full_build/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::create_dir_all(
+            local
+                .path()
+                .join("Microsoft/WinGet/Packages/Other.Tool_x/v1"),
+        )
+        .unwrap();
+        let dirs = winget_dirs(local.path());
+        assert!(dirs.contains(&local.path().join("Microsoft/WinGet/Links")));
+        assert!(dirs.contains(&bin));
+        assert_eq!(dirs.len(), 2);
+    }
+
+    #[test]
+    fn setup_is_consistent() {
+        let s = setup();
+        if s.missing.is_empty() {
+            assert!(s.command.is_none() && !s.can_install);
+        }
     }
 
     /// Records two seconds of a virtual X display when Xvfb and ffmpeg are installed (skipped otherwise).
@@ -602,7 +887,8 @@ mod tests {
             w: 201.0,
             h: 100.0,
         };
-        cmd.args(ffmpeg_args(&Grab::X11(display.into()), r, &out))
+        let enc = h264_encoder(&find_ffmpeg().unwrap());
+        cmd.args(ffmpeg_args(&Grab::X11(display.into()), r, enc, &out))
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null());

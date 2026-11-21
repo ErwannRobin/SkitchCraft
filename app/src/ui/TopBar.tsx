@@ -93,7 +93,8 @@ const RECORD_ITEMS: { mode: CaptureMode; label: string; icon: () => ReactElement
 ];
 
 function CaptureSplit({ modes, shortcuts, mac, compact, busy, onCapture, videoModes = [], onRecord }: { modes: CaptureMode[]; shortcuts?: CaptureShortcuts; mac: boolean; compact: boolean; busy: boolean; onCapture(m: CaptureMode): void; videoModes?: CaptureMode[]; onRecord?(m: CaptureMode): void }) {
-  const records = onRecord ? RECORD_ITEMS.filter((i) => videoModes.includes(i.mode)) : [];
+  // with no recorder found the items stay: they open the setup help
+  const records = onRecord ? RECORD_ITEMS.filter((i) => !videoModes.length || videoModes.includes(i.mode)) : [];
   const pop = usePopover();
   const primary: CaptureMode = modes.includes('region') ? 'region' : modes[0];
   const hint = (m: CaptureMode) => { const s = acceleratorToCommandShortcut(shortcuts?.[m]); return s ? displayShortcut(s, mac) : ''; };

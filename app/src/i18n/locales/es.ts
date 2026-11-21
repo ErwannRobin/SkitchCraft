@@ -585,5 +585,18 @@ const strings: Record<string, string> = {
   "Record screen": "Grabar pantalla",
   "Screen recording saved": "Grabación de pantalla guardada",
   "Recording failed": "Error al grabar",
+  "Set up video recording": "Configurar la grabación de vídeo",
+  "To record videos, SkitchCraft needs {tools}. It is free, but it is not installed on this computer.": "Para grabar vídeos, SkitchCraft necesita {tools}. Es gratuito, pero no está instalado en este ordenador.",
+  "Install for me": "Instalarlo por mí",
+  "Installing… This can take a few minutes.": "Instalando… Puede tardar unos minutos.",
+  "Or run this command in a terminal:": "O ejecuta este comando en un terminal:",
+  "Run this command in a terminal:": "Ejecuta este comando en un terminal:",
+  "Install {tools} with your system’s package manager.": "Instala {tools} con el gestor de paquetes de tu sistema.",
+  "Download page": "Página de descarga",
+  "Still not found. If you just installed it, wait a moment and try again, or restart SkitchCraft.": "Sigue sin encontrarse. Si acabas de instalarlo, espera un momento y vuelve a intentarlo, o reinicia SkitchCraft.",
+  "Installation failed": "Error en la instalación",
+  "Check again": "Comprobar de nuevo",
+  "Video recording is ready.": "La grabación de vídeo está lista.",
+  "Start recording": "Empezar a grabar",
 };
 export default strings;

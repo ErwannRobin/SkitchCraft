@@ -32,6 +32,24 @@ Scope of this first version: **screen** and **region**, no sound, no window reco
 The main window is hidden while recording when Settings ▸ "Hide the window while capturing" is on (the default);
 otherwise it shows a "Recording…" status with Stop and Discard.
 
+## Missing tools
+
+When no recorder is found (`video_modes` empty), the Region and Screen record buttons and commands stay on and open
+the **Set up video recording** sheet (`platform/RecordSetupSheet.tsx`, data from `sc_capture::record::setup`):
+
+- **Windows:** **Install for me** runs `winget install --id Gyan.FFmpeg -e` (no console window, agreements
+  accepted), when winget exists. The command is also shown with a Copy button.
+- **Linux:** the install command for the package manager found (`apt`, `dnf`, `pacman`, `zypper`), with Copy. Fedora
+  gets `ffmpeg-free`. Wayland asks for `wf-recorder slurp`. No automatic install: it needs an admin password.
+- A link to the download page, and **Check again**, which reads the capabilities again (no restart). When recording
+  works, **Start recording** starts the recording that was asked for.
+
+winget's PATH change only reaches processes started after it, so `find_ffmpeg` (in `sc-capture` and `sc-engine`) also
+looks in `%LOCALAPPDATA%\Microsoft\WinGet\Links` and the package's own `bin` folder.
+
+Encoder: ffmpeg uses libx264 when its build has it, else libopenh264 (Fedora's `ffmpeg-free` has no libx264), else
+the built-in `mpeg4`.
+
 ## Code
 
 - `crates/sc-capture/src/record.rs`: recorders, command lines, start / stop / discard; `Capabilities.video_modes`

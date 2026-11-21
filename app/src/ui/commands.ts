@@ -129,7 +129,8 @@ export function buildCommands(h: CommandHost): Command[] {
       shortcut: acceleratorToCommandShortcut(h.captureShortcuts?.[m]), keywords: ['screenshot', 'screen', 'grab', 'snip', m], disabled: noCapture(m),
     }));
 
-  const noVideo = (m: CaptureMode) => (h.record && h.videoModes?.includes(m) ? null : 'Screen recording is not available here');
+  // no recorder found (videoModes empty): the commands open the setup help
+  const noVideo = (m: CaptureMode) => (h.record && (!h.videoModes?.length || h.videoModes.includes(m)) ? null : 'Screen recording is not available here');
   const record = ([['region', 'Record region…'], ['screen', 'Record screen']] as const).map(([m, title]) =>
     c(`record.${m}`, title, 'Capture', () => h.record?.(m), { keywords: ['video', 'record', 'recording', 'screencast', 'movie', m], disabled: noVideo(m) }));
 

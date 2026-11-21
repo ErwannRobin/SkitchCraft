@@ -92,10 +92,13 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const capturingRef = useRef<CaptureMode | null>(null);
   const [permission, setPermission] = useState<{ mode: CaptureMode; video: boolean } | null>(null);
   const [recording, setRecording] = useState<CaptureMode | null>(null);
+  /** The recording asked for while the recording tools are missing: the setup sheet is open. */
+  const [setup, setSetup] = useState<CaptureMode | null>(null);
+  const capsRef = useRef<CaptureCapabilities | null>(null); capsRef.current = capabilities;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const modalRef = useRef(false);
   const mac = useMemo(isMacPlatform, []);
-  modalRef.current = settingsOpen || permission != null;
+  modalRef.current = settingsOpen || permission != null || setup != null;
 
   const notify = useCallback<Notify>((...a) => hostRef.current.notify(...a), []);
   const fail = useCallback((title: string, e: unknown) => notify('error', title, errorMessage(e).message), [notify]);
@@ -147,6 +150,8 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   /** Screen recording: runs until stopped (the recording bar, the status below, or a capture shortcut), then opens the video. */
   const record = useCallback((mode: CaptureMode) => {
     if (capturingRef.current) return;
+    // tools missing (no recorder found): help install them first
+    if (capsRef.current && capsRef.current.videoModes.length === 0) { setSetup(mode); return; }
     capturingRef.current = mode;
     void (async () => {
       try {
@@ -170,6 +175,14 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     })();
   }, [backend, fail, notify, showPermission]);
   const recordRef = useRef(record); recordRef.current = record;
+  /** Reads the capabilities again (after installing the recording tools); true when recording works now. */
+  const recheckRecording = useCallback(async () => {
+    try {
+      const c = await backend.captureCapabilities();
+      capsRef.current = c; setCapabilities(c);
+      return c.videoModes.length > 0;
+    } catch { return false; }
+  }, [backend]);
 
   const cancelCapture = useCallback(() => { void backend.cancelCapture().catch(() => {}); }, [backend]);
 
@@ -273,6 +286,8 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
 
   const ui = createElement(PlatformUI, {
     backend, capabilities, mac, capturing, onCancelCapture: cancelCapture,
+    setup: setup != null, onSetupCheckAgain: recheckRecording, onSetupClose: () => setSetup(null),
+    onSetupStart: () => { const m = setup; setSetup(null); if (m) recordRef.current(m); },
     recording, onStopRecording: () => { void backend.stopRecording().catch(() => {}); }, onDiscardRecording: () => { void backend.cancelRecording().catch(() => {}); },
     permission, onOpenCaptureSettings: () => { void backend.openCaptureSettings().catch((e) => fail('Could not open System Settings', e)); },
     onPermissionRetry: retryPermission, onPermissionCancel: () => setPermission(null),
@@ -283,6 +298,6 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const videoModes = useMemo<CaptureMode[]>(() => capabilities?.videoModes ?? [], [capabilities]);
   return {
     capabilities, captureModes, capture, videoModes, record, capturing: capturing != null || recording != null, paste, pasteReplace, openSettings, newWindow, recents, addRecent, clearRecents,
-    ui, modalOpen: settingsOpen || permission != null, captureShortcuts: shortcuts,
+    ui, modalOpen: settingsOpen || permission != null || setup != null, captureShortcuts: shortcuts,
   };
 }
