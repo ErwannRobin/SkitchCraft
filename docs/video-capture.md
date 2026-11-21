@@ -10,7 +10,7 @@ Scope of this first version: **screen** and **region**, no sound, no window reco
 
 1. **Area.** Screen: with one monitor, that monitor; with several, a transparent overlay (`rec-screen-<n>`) covers
    each one and the user clicks the screen to record (Esc or right click cancels; the first click works on an
-   overlay that is not focused). Region: a transparent, always-on-top overlay (`rec-region-<n>`) covers every monitor
+   overlay that is not focused; the overlay under the pointer is focused, so its highlight and Esc work). Region: a transparent, always-on-top overlay (`rec-region-<n>`) covers every monitor
    and the user drags a rectangle on any of them (Esc or right click cancels). On macOS the helper windows are placed
    in points, so screens of different scales (a 1x screen next to Retina ones) line up. On Wayland an app cannot cover the whole
    desktop, so the system picker is used instead (`slurp`; `slurp -o` to click a screen).
@@ -27,8 +27,15 @@ Scope of this first version: **screen** and **region**, no sound, no window reco
    even frame size. A recorder that exits in the first 0.7 s is reported as an error with the end of its log.
 3. **Recording bar.** A small always-on-top window (`rec-bar`), on the recorded monitor, shows the elapsed time, **Stop** and **Discard**. It is
    created with `content_protected`, so macOS and Windows leave it out of the video; on Linux it is placed outside the
-   recorded region when it fits. Any global capture shortcut also stops the recording.
-4. **Stop.** ffmpeg gets `q` on stdin; screencapture a key press, then SIGINT; wf-recorder SIGINT. The file is moved
+   recorded region when it fits. Any global capture shortcut also stops the recording. **Stop** turns the bar into
+   "Stopping recording…" at once (the recorder still has to finish its file).
+   **Pause / Resume:** a pause ends the recorder process (that segment is kept), resuming starts a new one; the time
+   shown excludes the pauses. The state (`recording`, `pausing`, `paused`, `resuming`, `stopping`) reaches the bar
+   and the main window through the `record-state` event (`record_status` for a window that opens later). On stop the
+   segments are joined without re-encoding by `sc_engine::concat_videos` (AVFoundation passthrough on macOS, the
+   ffmpeg concat demuxer elsewhere; no pause button on Wayland without ffmpeg).
+4. **Stop.** ffmpeg gets `q` on stdin; screencapture and wf-recorder SIGINT (screencapture ignores a key sent
+   through a pipe). The file is moved
    to `<Videos>/SkitchCraft/Screen Recording <date> at <time>.<ext>` (never over an existing file) and the main
    window opens it. Discard kills the recorder and deletes the temporary file.
 
@@ -58,9 +65,10 @@ the built-in `mpeg4`.
 - `crates/sc-capture/src/record.rs`: recorders, command lines, start / stop / discard; `Capabilities.video_modes`
   and `video_system_picker`.
 - `app/src-tauri/src/record.rs`: `record_screen`, `record_region_picked`, `record_screen_picked`, `stop_recording`,
-  `cancel_recording`;
+  `pause_recording`, `record_status`, `cancel_recording`;
   the helper windows (`rec-*`, capability `capabilities/recording.json`) never receive app-level events.
-- `app/src/record/`: the bar, the region picker and the screen picker views (`main.tsx` picks the view from the window label);
+- `app/src/record/`: the bar, the region picker and the screen picker views, `useRecording` (state shared by the bar
+  and `platform/RecordStatus.tsx`) (`main.tsx` picks the view from the window label);
   `platform/usePlatform.ts` `record()`; `platform/RecordStatus.tsx`.
 
 ## Not verified on real hardware yet

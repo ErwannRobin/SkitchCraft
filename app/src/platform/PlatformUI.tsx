@@ -12,7 +12,7 @@ export interface PlatformUIProps {
   backend: Backend; capabilities: CaptureCapabilities | null; mac: boolean;
   capturing: CaptureMode | null; onCancelCapture(): void;
   /** A screen recording runs (in this window, unless the window is hidden while it records). */
-  recording: CaptureMode | null; onStopRecording(): void; onDiscardRecording(): void;
+  recording: CaptureMode | null;
   /** The recording tools are missing and a recording was asked for: the install help sheet. */
   setup: boolean; onSetupCheckAgain(): Promise<boolean>; onSetupStart(): void; onSetupClose(): void;
   permission: { mode: CaptureMode } | null; onOpenCaptureSettings(): void; onPermissionRetry(): Promise<boolean>; onPermissionCancel(): void;
@@ -22,7 +22,7 @@ export interface PlatformUIProps {
 export function PlatformUI(p: PlatformUIProps) {
   return (
     <>
-      {p.recording && <RecordStatus mode={p.recording} onStop={p.onStopRecording} onDiscard={p.onDiscardRecording} />}
+      {p.recording && <RecordStatus backend={p.backend} mode={p.recording} />}
       {p.capturing && <CaptureStatus mode={p.capturing} snippingHint={p.capabilities?.platform === 'windows' && p.capturing !== 'screen'} onCancel={p.onCancelCapture} />}
       {p.setup && <RecordSetupSheet backend={p.backend} onCheckAgain={p.onSetupCheckAgain} onStart={p.onSetupStart} onClose={p.onSetupClose} />}
       {p.permission && <PermissionSheet onOpenSettings={p.onOpenCaptureSettings} onTryAgain={p.onPermissionRetry} onCancel={p.onPermissionCancel} />}

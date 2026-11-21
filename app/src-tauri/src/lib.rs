@@ -172,6 +172,8 @@ pub fn run() {
             record::record_region_picked,
             record::record_screen_picked,
             record::stop_recording,
+            record::pause_recording,
+            record::record_status,
             record::cancel_recording,
             record::record_setup,
             record::install_record_tools,

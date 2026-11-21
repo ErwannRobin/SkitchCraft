@@ -54,26 +54,33 @@ enum Stop {
     /// ffmpeg: `q` on its standard input (not used on macOS, which records with screencapture).
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     Quit,
-    /// SIGINT (wf-recorder; screencapture after a key on its standard input).
+    /// SIGINT (screencapture, wf-recorder). screencapture ignores a key sent through a pipe.
     Interrupt,
 }
 
-/// A recording in progress. Dropping it without [`Recording::finish`] discards it.
+/// A recording in progress, made of segments: [`Recording::pause`] ends the current recorder, [`Recording::resume`]
+/// starts a new one, and [`Recording::finish`] joins the segments. Dropping it without `finish` discards it.
 pub struct Recording {
-    child: Child,
-    stop: Stop,
-    exe: String,
+    /// The running recorder, `None` while paused.
+    child: Option<Child>,
+    /// How to start a recorder; the output path is the last argument.
+    plan: Plan,
+    /// Finished segments, in order.
+    parts: Vec<PathBuf>,
+    /// The segment being recorded.
     out: PathBuf,
     err: PathBuf,
-    // Private folder (0700) holding the video until `finish` moves it.
-    _dir: tempfile::TempDir,
+    // Private folder (0700) holding the segments until `finish` saves the video.
+    dir: tempfile::TempDir,
 }
 
 impl Drop for Recording {
     fn drop(&mut self) {
-        if matches!(self.child.try_wait(), Ok(None)) {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
+        if let Some(child) = self.child.as_mut()
+            && matches!(child.try_wait(), Ok(None))
+        {
+            let _ = child.kill();
+            let _ = child.wait();
         }
     }
 }
@@ -161,49 +168,123 @@ pub fn start(area: Area, cancel: &AtomicBool) -> Result<Option<Recording>, Captu
         .prefix("sc-record-")
         .tempdir()
         .map_err(|e| CaptureError::Failed(format!("cannot create a temporary folder: {e}")))?;
-    let out = dir.path().join(format!("recording.{}", extension()));
+    let out = segment_path(dir.path(), 0);
     let Some(plan) = plan(area, &out, cancel)? else {
         return Ok(None);
     };
-    let err = dir.path().join("recorder.log");
-    let log = std::fs::File::create(&err)
-        .map_err(|e| CaptureError::Failed(format!("cannot create a log file: {e}")))?;
-    let mut cmd = Command::new(&plan.exe);
-    cmd.args(&plan.args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::from(log));
-    no_console(&mut cmd);
-    let child = cmd.spawn().map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
-            CaptureError::Unavailable(format!("{} is missing", plan.name))
-        } else {
-            CaptureError::Failed(format!("cannot start {}: {e}", plan.name))
-        }
-    })?;
     let mut rec = Recording {
-        child,
-        stop: plan.stop,
-        exe: plan.name,
+        child: None,
+        plan,
+        parts: Vec::new(),
         out,
-        err,
-        _dir: dir,
+        err: dir.path().join("recorder.log"),
+        dir,
     };
-    // A recorder that cannot record (no permission, bad area, missing encoder) exits right away.
-    let t0 = Instant::now();
-    while t0.elapsed() < START_CHECK {
-        if rec.has_exited() {
-            return Err(rec.failure("stopped as soon as it started"));
-        }
-        std::thread::sleep(POLL);
-    }
+    rec.spawn()?;
     Ok(Some(rec))
 }
 
+/// True when a recording can be paused and resumed here: the segments are joined with AVFoundation on macOS,
+/// with ffmpeg elsewhere.
+pub fn can_pause() -> bool {
+    cfg!(target_os = "macos") || find_ffmpeg().is_some()
+}
+
+fn segment_path(dir: &Path, n: usize) -> PathBuf {
+    dir.join(format!("part-{n}.{}", extension()))
+}
+
 impl Recording {
-    /// True once the recorder process ended (on its own, it failed).
+    /// Starts a recorder writing the next segment (`self.out`), and checks that it really started.
+    fn spawn(&mut self) -> Result<(), CaptureError> {
+        self.out = segment_path(self.dir.path(), self.parts.len());
+        if let Some(last) = self.plan.args.last_mut() {
+            *last = self.out.as_os_str().to_owned();
+        }
+        let log = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.err)
+            .map_err(|e| CaptureError::Failed(format!("cannot create a log file: {e}")))?;
+        let mut cmd = Command::new(&self.plan.exe);
+        cmd.args(&self.plan.args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::from(log));
+        no_console(&mut cmd);
+        let child = cmd.spawn().map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                CaptureError::Unavailable(format!("{} is missing", self.plan.name))
+            } else {
+                CaptureError::Failed(format!("cannot start {}: {e}", self.plan.name))
+            }
+        })?;
+        self.child = Some(child);
+        // A recorder that cannot record (no permission, bad area, missing encoder) exits right away.
+        let t0 = Instant::now();
+        while t0.elapsed() < START_CHECK {
+            if self.has_exited() {
+                return Err(self.failure("stopped as soon as it started"));
+            }
+            std::thread::sleep(POLL);
+        }
+        Ok(())
+    }
+
+    /// True once the running recorder ended (on its own, it failed). False while paused.
     pub fn has_exited(&mut self) -> bool {
-        !matches!(self.child.try_wait(), Ok(None))
+        self.child
+            .as_mut()
+            .is_some_and(|c| !matches!(c.try_wait(), Ok(None)))
+    }
+
+    /// True while paused (no recorder runs).
+    pub fn is_paused(&self) -> bool {
+        self.child.is_none()
+    }
+
+    /// Ends the current segment; [`Recording::resume`] starts the next one.
+    pub fn pause(&mut self) -> Result<(), CaptureError> {
+        if self.child.is_some() {
+            self.end_segment()?;
+        }
+        Ok(())
+    }
+
+    /// Starts recording again after [`Recording::pause`].
+    pub fn resume(&mut self) -> Result<(), CaptureError> {
+        if self.child.is_none() {
+            self.spawn()?;
+        }
+        Ok(())
+    }
+
+    /// Stops the running recorder, waits for its file and keeps it as a segment.
+    fn end_segment(&mut self) -> Result<(), CaptureError> {
+        if !self.has_exited() {
+            self.ask_to_stop();
+            let t0 = Instant::now();
+            while !self.has_exited() {
+                if t0.elapsed() > STOP_TIMEOUT {
+                    if let Some(mut c) = self.child.take() {
+                        let _ = c.kill();
+                        let _ = c.wait();
+                    }
+                    return Err(CaptureError::Failed(format!(
+                        "{} did not finish the video",
+                        self.plan.name
+                    )));
+                }
+                std::thread::sleep(POLL);
+            }
+        }
+        self.child = None;
+        let size = std::fs::metadata(&self.out).map(|m| m.len()).unwrap_or(0);
+        if size == 0 {
+            return Err(self.failure("produced no video"));
+        }
+        self.parts.push(self.out.clone());
+        Ok(())
     }
 
     /// The error to report when the recorder ended on its own.
@@ -212,31 +293,23 @@ impl Recording {
         let tail: Vec<&str> = log.lines().filter(|l| !l.trim().is_empty()).collect();
         let tail = tail[tail.len().saturating_sub(3)..].join(" / ");
         if tail.is_empty() {
-            CaptureError::Failed(format!("{} {what}", self.exe))
+            CaptureError::Failed(format!("{} {what}", self.plan.name))
         } else {
-            CaptureError::Failed(format!("{} {what}: {tail}", self.exe))
+            CaptureError::Failed(format!("{} {what}: {tail}", self.plan.name))
         }
     }
 
-    /// Stops the recorder, waits for the file and moves it to `dest` (its folder is created).
-    pub fn finish(mut self, dest: &Path) -> Result<(), CaptureError> {
-        if !self.has_exited() {
-            self.ask_to_stop();
-            let t0 = Instant::now();
-            while !self.has_exited() {
-                if t0.elapsed() > STOP_TIMEOUT {
-                    let _ = self.child.kill();
-                    let _ = self.child.wait();
-                    return Err(CaptureError::Failed(format!(
-                        "{} did not finish the video",
-                        self.exe
-                    )));
-                }
-                std::thread::sleep(POLL);
-            }
+    /// Stops the recorder and saves the video to `dest` (its folder is created). Several segments (the recording
+    /// was paused) are joined by `join(parts, dest)`.
+    pub fn finish(
+        mut self,
+        dest: &Path,
+        join: impl FnOnce(&[PathBuf], &Path) -> Result<(), String>,
+    ) -> Result<(), CaptureError> {
+        if self.child.is_some() {
+            self.end_segment()?;
         }
-        let size = std::fs::metadata(&self.out).map(|m| m.len()).unwrap_or(0);
-        if size == 0 {
+        if self.parts.is_empty() {
             return Err(self.failure("produced no video"));
         }
         if let Some(parent) = dest.parent() {
@@ -244,36 +317,31 @@ impl Recording {
                 CaptureError::Failed(format!("cannot create {}: {e}", parent.display()))
             })?;
         }
+        if self.parts.len() > 1 {
+            return join(&self.parts, dest)
+                .map_err(|e| CaptureError::Failed(format!("cannot join the recording: {e}")));
+        }
+        let part = &self.parts[0];
         // rename fails across file systems (temp folder on another volume): copy instead
-        if std::fs::rename(&self.out, dest).is_err() {
-            std::fs::copy(&self.out, dest)
+        if std::fs::rename(part, dest).is_err() {
+            std::fs::copy(part, dest)
                 .map_err(|e| CaptureError::Failed(format!("cannot save the video: {e}")))?;
         }
         Ok(())
     }
 
     fn ask_to_stop(&mut self) {
-        match self.stop {
+        let Some(child) = self.child.as_mut() else {
+            return;
+        };
+        match self.plan.stop {
             Stop::Quit => {
-                if let Some(mut stdin) = self.child.stdin.take() {
+                if let Some(mut stdin) = child.stdin.take() {
                     let _ = stdin.write_all(b"q");
                     let _ = stdin.flush();
                 }
             }
-            Stop::Interrupt => {
-                // screencapture stops on a key press; then SIGINT for everything that did not
-                if let Some(mut stdin) = self.child.stdin.take() {
-                    let _ = stdin.write_all(b"\n");
-                    let _ = stdin.flush();
-                }
-                let t0 = Instant::now();
-                while t0.elapsed() < Duration::from_millis(1500) && !self.has_exited() {
-                    std::thread::sleep(POLL);
-                }
-                if !self.has_exited() {
-                    interrupt(&self.child);
-                }
-            }
+            Stop::Interrupt => interrupt(child),
         }
     }
 }
@@ -863,6 +931,45 @@ mod tests {
         }
     }
 
+    /// Records two segments of a small area (pause in between) with screencapture. Needs the Screen Recording
+    /// permission for the terminal: `cargo test -p sc-capture -- --ignored records_segments`.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore]
+    fn records_segments_on_macos() {
+        let r = Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 200.0,
+            h: 120.0,
+        };
+        let never = AtomicBool::new(false);
+        let mut rec = start(Area::Rect(r), &never).unwrap().unwrap();
+        std::thread::sleep(Duration::from_millis(800));
+        let t0 = Instant::now();
+        rec.pause().unwrap();
+        assert!(
+            t0.elapsed() < Duration::from_secs(1),
+            "pause took {:?}",
+            t0.elapsed()
+        );
+        assert!(rec.is_paused() && !rec.has_exited());
+        rec.resume().unwrap();
+        std::thread::sleep(Duration::from_millis(800));
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("out.mov");
+        let mut joined = 0;
+        rec.finish(&dest, |parts, d| {
+            joined = parts.len();
+            std::fs::copy(&parts[0], d)
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert_eq!(joined, 2);
+        assert!(std::fs::metadata(&dest).unwrap().len() > 0);
+    }
+
     /// Records two seconds of a virtual X display when Xvfb and ffmpeg are installed (skipped otherwise).
     #[cfg(target_os = "linux")]
     #[test]
@@ -894,17 +1001,22 @@ mod tests {
             .stderr(Stdio::null());
         let tmp = tempfile::tempdir().unwrap();
         let mut rec = Recording {
-            child: cmd.spawn().unwrap(),
-            stop: Stop::Quit,
-            exe: "ffmpeg".into(),
+            child: Some(cmd.spawn().unwrap()),
+            plan: Plan {
+                exe: find_ffmpeg().unwrap(),
+                name: "ffmpeg".into(),
+                args: Vec::new(),
+                stop: Stop::Quit,
+            },
+            parts: Vec::new(),
             out: out.clone(),
             err: tmp.path().join("none.log"),
-            _dir: tmp,
+            dir: tmp,
         };
         std::thread::sleep(Duration::from_millis(1500));
         assert!(!rec.has_exited(), "ffmpeg stopped early");
         let dest = dir.path().join("saved/Screen Recording.mp4");
-        rec.finish(&dest).unwrap();
+        rec.finish(&dest, |_, _| Err("one segment".into())).unwrap();
         let _ = xvfb.kill();
         let _ = xvfb.wait();
         assert!(std::fs::metadata(&dest).unwrap().len() > 0);

@@ -13,14 +13,14 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use sc_capture::CaptureMode;
 use sc_capture::record::{Area, Rect};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl,
-    WebviewWindow, WebviewWindowBuilder,
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize,
+    WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 
 use crate::capture::capture_error;
@@ -36,8 +36,12 @@ pub const BAR_LABEL: &str = "rec-bar";
 /// Time for the hidden window to leave the screen before recording.
 const HIDE_DELAY: Duration = Duration::from_millis(250);
 const POLL: Duration = Duration::from_millis(50);
+/// How often a picker follows the pointer (about once a frame).
+const PICK_POLL: Duration = Duration::from_millis(16);
+/// The hovered screen is sent again this often (in `PICK_POLL` ticks), for an overlay that loaded late.
+const HOVER_REPEAT: u32 = 15;
 /// Size of the control bar (logical pixels).
-const BAR_SIZE: (f64, f64) = (248.0, 44.0);
+const BAR_SIZE: (f64, f64) = (300.0, 44.0);
 
 /// True for the helper windows of a recording (they never receive app-level events).
 pub fn is_helper(label: &str) -> bool {
@@ -60,6 +64,75 @@ pub struct RecordState {
     picked: Answer<(usize, PhysRect)>,
     /// Where a screen overlay sends the index of the clicked monitor, `None` when dismissed.
     screen_picked: Answer<usize>,
+    /// Asked for by the bar or the main window: pause (true) or record (false).
+    pause: Arc<AtomicBool>,
+    /// Where the running recording is, `None` when none runs.
+    clock: Arc<Mutex<Option<Clock>>>,
+}
+
+/// What the recording does now (`record-state` event, `record_status`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Phase {
+    Recording,
+    Pausing,
+    Paused,
+    Resuming,
+    Stopping,
+}
+
+/// The time recorded so far, without the pauses.
+#[derive(Debug, Clone, Copy)]
+struct Clock {
+    phase: Phase,
+    recorded: Duration,
+    /// When the running segment started (`None` unless recording).
+    since: Option<Instant>,
+    can_pause: bool,
+}
+
+impl Clock {
+    fn status(&self) -> RecordStatus {
+        let ms = self.recorded + self.since.map_or(Duration::ZERO, |t| t.elapsed());
+        RecordStatus {
+            phase: self.phase,
+            recorded_ms: ms.as_millis() as u64,
+            can_pause: self.can_pause,
+        }
+    }
+
+    /// Moves to `phase`; the segment clock runs only while recording.
+    fn set(&mut self, phase: Phase) {
+        if let Some(t) = self.since.take() {
+            self.recorded += t.elapsed();
+        }
+        if phase == Phase::Recording {
+            self.since = Some(Instant::now());
+        }
+        self.phase = phase;
+    }
+}
+
+/// The recording's state as the bar and the main window show it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordStatus {
+    phase: Phase,
+    /// Time recorded so far (pauses excluded), when the status was taken.
+    recorded_ms: u64,
+    can_pause: bool,
+}
+
+/// Sets the phase and tells every window (`record-state`).
+fn set_phase(app: &AppHandle, clock: &Mutex<Option<Clock>>, phase: Phase) {
+    let status = clock.lock().ok().and_then(|mut c| {
+        let c = c.as_mut()?;
+        c.set(phase);
+        Some(c.status())
+    });
+    if let Some(status) = status {
+        let _ = app.emit("record-state", status);
+    }
 }
 
 /// Clears the state when the command ends, whatever path it takes.
@@ -73,6 +146,9 @@ impl Drop for Reset<'_> {
         }
         if let Ok(mut p) = self.0.screen_picked.lock() {
             *p = None;
+        }
+        if let Ok(mut c) = self.0.clock.lock() {
+            *c = None;
         }
         self.0.busy.store(false, Ordering::SeqCst);
     }
@@ -268,6 +344,8 @@ async fn pick<T: Send + 'static>(
     here: &tauri::Monitor,
     cancel: &Arc<AtomicBool>,
 ) -> Result<Option<T>, CmdError> {
+    // the screen picker highlights the screen under the pointer; a region drag must keep its window focused
+    let follow_pointer = prefix == SCREEN_PREFIX;
     let (tx, rx) = channel();
     *slot
         .lock()
@@ -276,7 +354,33 @@ async fn pick<T: Send + 'static>(
     let picked = match opened {
         Ok(()) => {
             let c = cancel.clone();
-            blocking(move || Ok(wait_pick(rx, &c))).await
+            let (app, prefix) = (app.clone(), prefix.to_string());
+            let screens: Vec<PhysRect> = monitors.iter().map(monitor_rect).collect();
+            let (mut last, mut ticks) = (None, 0u32);
+            // The overlays are told which screen the pointer is on (`record-hover`): a webview only sees the
+            // pointer while its window is focused, so CSS hover lags and can stay on a screen the pointer left.
+            // That overlay is also focused, for Esc.
+            let tick = move || {
+                if !follow_pointer {
+                    return;
+                }
+                let i = pointer_monitor(&app, &screens).or(last);
+                ticks += 1;
+                if i != last {
+                    last = i;
+                    ticks = 0;
+                    if let Some(w) = i.and_then(|i| app.get_webview_window(&format!("{prefix}{i}")))
+                    {
+                        let _ = w.set_focus();
+                    }
+                }
+                if ticks % HOVER_REPEAT == 0
+                    && let Some(i) = i
+                {
+                    let _ = app.emit("record-hover", i);
+                }
+            };
+            blocking(move || Ok(wait_pick(rx, &c, tick))).await
         }
         Err(e) => Err(e),
     };
@@ -359,13 +463,22 @@ fn destination(app: &AppHandle) -> PathBuf {
     path
 }
 
-/// Waits for the overlay's answer, polling `cancel`.
-fn wait_pick<T>(rx: Receiver<Option<T>>, cancel: &AtomicBool) -> Option<T> {
+/// The index in `screens` of the monitor under the pointer.
+fn pointer_monitor(app: &AppHandle, screens: &[PhysRect]) -> Option<usize> {
+    let p = app.cursor_position().ok()?;
+    let m = app.monitor_from_point(p.x, p.y).ok()??;
+    let r = monitor_rect(&m);
+    screens.iter().position(|s| *s == r)
+}
+
+/// Waits for the overlay's answer, polling `cancel` and calling `tick` meanwhile.
+fn wait_pick<T>(rx: Receiver<Option<T>>, cancel: &AtomicBool, mut tick: impl FnMut()) -> Option<T> {
     loop {
         if cancel.load(Ordering::SeqCst) {
             return None;
         }
-        match rx.recv_timeout(POLL) {
+        tick();
+        match rx.recv_timeout(PICK_POLL) {
             Ok(v) => return v,
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return None,
@@ -486,13 +599,23 @@ async fn run(
     }) else {
         return Ok(None);
     };
+    state.pause.store(false, Ordering::SeqCst);
+    if let Ok(mut c) = state.clock.lock() {
+        *c = Some(Clock {
+            phase: Phase::Recording,
+            recorded: Duration::ZERO,
+            since: Some(Instant::now()),
+            can_pause: sc_capture::record::can_pause(),
+        });
+    }
     state.active.store(true, Ordering::SeqCst);
     if let Err(e) = open_bar(app, &screen, rect) {
         eprintln!("recording bar: {}", e.message);
     }
-    // 3. until stopped
+    // 3. until stopped; a pause ends the recorder's segment, resuming starts a new one
     let dest = destination(app);
     let saved = dest.clone();
+    let (app, clock, pause) = (app.clone(), state.clock.clone(), state.pause.clone());
     blocking(move || {
         loop {
             if cancel.load(Ordering::SeqCst) {
@@ -501,12 +624,30 @@ async fn run(
             if stop.load(Ordering::SeqCst) {
                 break;
             }
+            let paused = pause.load(Ordering::SeqCst);
+            if paused && !rec.is_paused() {
+                set_phase(&app, &clock, Phase::Pausing);
+                rec.pause().map_err(capture_error)?;
+                set_phase(&app, &clock, Phase::Paused);
+            } else if !paused && rec.is_paused() {
+                set_phase(&app, &clock, Phase::Resuming);
+                if let Err(e) = rec.resume() {
+                    // keep what was recorded so far
+                    eprintln!("recording could not resume: {e}");
+                    break;
+                }
+                set_phase(&app, &clock, Phase::Recording);
+            }
             if rec.has_exited() {
                 return Err(capture_error(rec.failure("stopped recording")));
             }
             std::thread::sleep(POLL);
         }
-        rec.finish(&dest).map_err(capture_error)?;
+        set_phase(&app, &clock, Phase::Stopping);
+        rec.finish(&dest, |parts, d| {
+            sc_engine::concat_videos(parts, d).map_err(|e| e.to_string())
+        })
+        .map_err(capture_error)?;
         Ok(Some(()))
     })
     .await
@@ -580,8 +721,31 @@ pub async fn install_record_tools() -> Result<(), CmdError> {
 
 /// Ends the recording and saves it.
 #[tauri::command]
-pub fn stop_recording(state: tauri::State<'_, RecordState>) {
+pub fn stop_recording(app: AppHandle, state: tauri::State<'_, RecordState>) {
     state.stop.store(true, Ordering::SeqCst);
+    // tell the windows at once; the recorder takes a moment to finish its file
+    if state.active.load(Ordering::SeqCst) {
+        let status = state.clock.lock().ok().and_then(|c| {
+            let mut s = c.as_ref()?.status();
+            s.phase = Phase::Stopping;
+            Some(s)
+        });
+        if let Some(s) = status {
+            let _ = app.emit("record-state", s);
+        }
+    }
+}
+
+/// Pauses (`paused`) or resumes the recording; the windows follow through `record-state`.
+#[tauri::command]
+pub fn pause_recording(state: tauri::State<'_, RecordState>, paused: bool) {
+    state.pause.store(paused, Ordering::SeqCst);
+}
+
+/// The running recording's state, `None` when none runs.
+#[tauri::command]
+pub fn record_status(state: tauri::State<'_, RecordState>) -> Option<RecordStatus> {
+    state.clock.lock().ok()?.as_ref().map(Clock::status)
 }
 
 /// Ends the recording (or the area picker) without saving.
@@ -690,12 +854,63 @@ mod tests {
         }));
     }
 
+    /// Records two segments with a pause in between and joins them as the app does. Needs the Screen Recording
+    /// permission for the terminal: `cargo test -p sc-app -- --ignored paused_recording`.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore]
+    fn paused_recording_is_joined() {
+        let never = AtomicBool::new(false);
+        let area = Area::Rect(Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 320.0,
+            h: 200.0,
+        });
+        let mut rec = sc_capture::record::start(area, &never).unwrap().unwrap();
+        std::thread::sleep(Duration::from_millis(1200));
+        rec.pause().unwrap();
+        std::thread::sleep(Duration::from_millis(1500));
+        rec.resume().unwrap();
+        std::thread::sleep(Duration::from_millis(1200));
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("joined.mov");
+        rec.finish(&dest, |parts, d| {
+            sc_engine::concat_videos(parts, d).map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert!(std::fs::metadata(&dest).unwrap().len() > 0);
+        if let Ok(keep) = std::env::var("SC_KEEP_RECORDING") {
+            std::fs::copy(&dest, keep).unwrap();
+        }
+    }
+
+    #[test]
+    fn clock_skips_the_pauses() {
+        let mut c = Clock {
+            phase: Phase::Recording,
+            recorded: Duration::from_secs(5),
+            since: None,
+            can_pause: true,
+        };
+        c.set(Phase::Paused);
+        assert_eq!(c.status().recorded_ms, 5000);
+        assert_eq!(c.status().phase, Phase::Paused);
+        c.set(Phase::Recording);
+        assert!(c.since.is_some());
+        c.set(Phase::Stopping);
+        assert!(c.since.is_none() && c.recorded >= Duration::from_secs(5));
+    }
+
     #[test]
     fn pick_waits_and_cancels() {
         let (tx, rx) = channel();
         tx.send(None).unwrap();
-        assert_eq!(wait_pick::<PhysRect>(rx, &AtomicBool::new(false)), None);
+        assert_eq!(
+            wait_pick::<PhysRect>(rx, &AtomicBool::new(false), || {}),
+            None
+        );
         let (_tx, rx) = channel::<Option<PhysRect>>();
-        assert_eq!(wait_pick(rx, &AtomicBool::new(true)), None);
+        assert_eq!(wait_pick(rx, &AtomicBool::new(true), || {}), None);
     }
 }

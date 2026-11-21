@@ -129,6 +129,10 @@ export type ExportFormatId = 'png' | 'jpeg' | 'webp' | 'tiff' | 'bmp' | 'ora';
 export interface ExportOptions { format: ExportFormatId; quality?: number; lossless?: boolean }
 
 export type CaptureMode = 'screen' | 'window' | 'region';
+/** What a screen recording does now. */
+export type RecordPhase = 'recording' | 'pausing' | 'paused' | 'resuming' | 'stopping';
+/** A screen recording's state (`record-state` event): time recorded so far without the pauses, when it was sent. */
+export interface RecordState { phase: RecordPhase; recordedMs: number; canPause: boolean }
 export type CapturePermission = 'granted' | 'denied' | 'notNeeded';
 export interface CaptureCapabilities {
   platform: 'macos' | 'windows' | 'linux' | 'other';

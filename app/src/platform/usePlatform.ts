@@ -288,7 +288,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     backend, capabilities, mac, capturing, onCancelCapture: cancelCapture,
     setup: setup != null, onSetupCheckAgain: recheckRecording, onSetupClose: () => setSetup(null),
     onSetupStart: () => { const m = setup; setSetup(null); if (m) recordRef.current(m); },
-    recording, onStopRecording: () => { void backend.stopRecording().catch(() => {}); }, onDiscardRecording: () => { void backend.cancelRecording().catch(() => {}); },
+    recording,
     permission, onOpenCaptureSettings: () => { void backend.openCaptureSettings().catch((e) => fail('Could not open System Settings', e)); },
     onPermissionRetry: retryPermission, onPermissionCancel: () => setPermission(null),
     settingsOpen, onCloseSettings: () => setSettingsOpen(false), onShortcuts: setShortcuts, onWheelMode: (m: WheelMode) => hostRef.current.onWheelMode?.(m),

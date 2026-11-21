@@ -1,6 +1,6 @@
 // One transparent full-screen window per monitor (label `rec-screen-<n>`) when the screen to record is chosen among
 // several. Clicking one records that screen; Esc or a right click cancels.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import type { Backend } from '../lib/backend';
 import './record.css';
@@ -13,6 +13,12 @@ export function screenIndex(label: string): number | null {
 
 export function ScreenPicker({ backend, index }: { backend: Backend; index: number }) {
   const done = useRef(false);
+  // the backend says which screen the pointer is on (CSS hover only works in the focused window, and sticks)
+  const [here, setHere] = useState(false);
+  useEffect(() => {
+    const off = backend.onRecordHover((i) => setHere(i === index));
+    return () => { void off.then((f) => f()); };
+  }, [backend, index]);
   const finish = (chosen: boolean) => {
     if (done.current) return;
     done.current = true;
@@ -26,7 +32,7 @@ export function ScreenPicker({ backend, index }: { backend: Backend; index: numb
   const w = Math.round(window.screen.width * devicePixelRatio);
   const h = Math.round(window.screen.height * devicePixelRatio);
   return (
-    <div className="rec-screen"
+    <div className={`rec-screen${here ? ' here' : ''}`}
       onContextMenu={(e) => { e.preventDefault(); finish(false); }}
       onPointerUp={(e) => { if (e.button === 0) finish(true); }}>
       <div className="rec-screen-card">
