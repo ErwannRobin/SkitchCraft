@@ -5,6 +5,8 @@ import App from './App';
 import './styles.css';
 import { applyTheme, watchSystemTheme } from './ui/theme';
 import { applyLang } from './i18n';
+import { CameraBubble } from './record/CameraBubble';
+import { LiveDraw } from './record/LiveDraw';
 import { RecordBar } from './record/RecordBar';
 import { RegionPicker } from './record/RegionPicker';
 import { ScreenPicker, screenIndex } from './record/ScreenPicker';
@@ -23,9 +25,11 @@ async function windowLabel(): Promise<string> {
 Promise.all([createBackend(), windowLabel()]).then(([backend, label]) => {
   let view: ReactNode = <App backend={backend} />;
   const screen = screenIndex(label);
-  if (label === 'rec-bar' || label.startsWith('rec-region-') || screen !== null) {
+  if (label === 'rec-bar' || label === 'rec-draw' || label === 'rec-camera' || label.startsWith('rec-region-') || screen !== null) {
     document.documentElement.classList.add('rec-window');
     view = label === 'rec-bar' ? <RecordBar backend={backend} />
+      : label === 'rec-draw' ? <LiveDraw backend={backend} />
+      : label === 'rec-camera' ? <CameraBubble backend={backend} />
       : screen !== null ? <ScreenPicker backend={backend} index={screen} />
       : <RegionPicker backend={backend} />;
   }

@@ -1,0 +1,191 @@
+// The recording studio (docs/recording-studio.md): events between the helper windows (`rec-bar`, `rec-draw`, `rec-camera`),
+// the tools the bar offers, the camera bubble's geometry. The bar owns the state; the other windows follow it.
+import { DEFAULT_STYLE, PALETTE, SIZE_FACTORS, TOOL_KEYS, type SizeId, type ToolId, type ToolStyle } from '../annotate/toolState';
+import { isTauri } from '../lib/backend';
+import type { Color, RecordOptions } from '../lib/types';
+import { loadJson, saveJson } from '../ui/storage';
+
+// ---- preferences
+
+/** Per-viewer: record the microphone / show the camera bubble (start screen toggles; the palette and menu commands use them too). */
+export const RECORD_AUDIO_KEY = 'skitch.recordAudio';
+export const RECORD_CAMERA_KEY = 'skitch.recordCamera';
+/** The last tool style: written by the main window and by the bar, read by the bar to start with. */
+export const TOOL_STYLE_KEY = 'skitch.toolStyle';
+const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+
+/** The stored options; the microphone is only offered (and taken) where the recorder can capture it. */
+export function loadRecordOptions(videoAudio: boolean): RecordOptions {
+  return { audio: videoAudio && loadJson(RECORD_AUDIO_KEY, false, isBool), camera: loadJson(RECORD_CAMERA_KEY, false, isBool) };
+}
+export const saveRecordPref = (key: typeof RECORD_AUDIO_KEY | typeof RECORD_CAMERA_KEY, on: boolean) => saveJson(key, on);
+
+const isColor = (v: unknown): v is Color => !!v && typeof v === 'object' && ['r', 'g', 'b', 'a'].every((k) => typeof (v as Record<string, unknown>)[k] === 'number');
+const isToolStyle = (v: unknown): v is Partial<ToolStyle> => {
+  if (!v || typeof v !== 'object') return false;
+  const o = v as Record<string, unknown>;
+  return isColor(o.color) && (o.outline === undefined || isColor(o.outline)) && typeof o.size === 'string' && o.size in SIZE_FACTORS;
+};
+/** The stored tool style over the defaults (unreadable or missing: the defaults). */
+export function loadToolStyle(): ToolStyle {
+  const s = loadJson<Partial<ToolStyle> | null>(TOOL_STYLE_KEY, null, (v): v is Partial<ToolStyle> | null => v === null || isToolStyle(v));
+  return s ? { ...DEFAULT_STYLE, ...s } : DEFAULT_STYLE;
+}
+export const saveToolStyle = (style: ToolStyle) => saveJson(TOOL_STYLE_KEY, style);
+
+// ---- events
+
+export const EV = {
+  style: 'studio-style', draw: 'studio-draw', cmd: 'studio-cmd', hello: 'studio-hello', drawOff: 'studio-draw-off', cameraState: 'studio-camera-state',
+} as const;
+
+/** Tools the live drawing offers: no redact and no crop (they need the picture's pixels). */
+export type LiveTool = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'marker';
+export const LIVE_TOOLS: LiveTool[] = ['select', 'arrow', 'text', 'shape', 'pen', 'marker'];
+export const isLiveTool = (t: ToolId): t is LiveTool => (LIVE_TOOLS as ToolId[]).includes(t);
+export const START_TOOL: LiveTool = 'pen';
+
+export interface StudioStyle { tool: LiveTool; style: ToolStyle }
+export interface StudioDraw { on: boolean }
+export type DrawCmd = 'undo' | 'redo' | 'clear';
+export interface StudioDrawCmd { cmd: DrawCmd }
+export type BubbleSize = 'S' | 'M' | 'L';
+export interface StudioCameraCmd { cmd: 'fullscreen' | 'size'; size?: BubbleSize }
+export interface StudioHello { label: string }
+export interface StudioCameraState { fullscreen: boolean }
+export type StudioLabel = 'rec-bar' | 'rec-draw' | 'rec-camera';
+
+/** Sends an event to another studio window (nothing outside the app). */
+export async function sendTo(label: StudioLabel, event: string, payload: unknown = {}): Promise<void> {
+  if (!isTauri()) return;
+  try { await (await import('@tauri-apps/api/event')).emitTo(label, event, payload); } catch { /* the window is gone */ }
+}
+
+/** Listens in this window; resolves to the function that stops it. Without the app (browser preview) it listens to nothing. */
+export async function listenStudio<T>(event: string, cb: (payload: T) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { getCurrentWebviewWindow } = await import('@tauri-apps/api/webviewWindow');
+  return getCurrentWebviewWindow().listen<T>(event, (e) => cb(e.payload));
+}
+
+// ---- the bar's tools and style
+
+export interface ToolItem { id: string; label: string; tool: LiveTool; patch?: Partial<Pick<ToolStyle, 'shape' | 'pen'>> }
+/** Row 2 of the bar, in order (labels are translated where they are shown). */
+export const TOOL_ITEMS: ToolItem[] = [
+  { id: 'arrow', label: 'Arrow', tool: 'arrow' },
+  { id: 'roundRect', label: 'Rectangle', tool: 'shape', patch: { shape: 'roundRect' } },
+  { id: 'ellipse', label: 'Ellipse', tool: 'shape', patch: { shape: 'ellipse' } },
+  { id: 'line', label: 'Line', tool: 'shape', patch: { shape: 'line' } },
+  { id: 'pen', label: 'Pen', tool: 'pen', patch: { pen: 'pen' } },
+  { id: 'highlighter', label: 'Highlighter', tool: 'pen', patch: { pen: 'highlighter' } },
+  { id: 'text', label: 'Text', tool: 'text' },
+  { id: 'marker', label: 'Step marker', tool: 'marker' },
+];
+
+/** Whether `item` is the picked tool (shape and pen tools also compare their variant). */
+export function itemActive(item: ToolItem, tool: LiveTool, style: ToolStyle): boolean {
+  if (item.tool !== tool) return false;
+  if (item.patch?.shape) return style.shape === item.patch.shape;
+  if (item.patch?.pen) return style.pen === item.patch.pen;
+  return true;
+}
+/** The style after picking `item`. */
+export const styleForItem = (item: ToolItem, style: ToolStyle): ToolStyle => (item.patch ? { ...style, ...item.patch } : style);
+/** Marker tool key (single letter, no modifier) to the live tool it arms; null for any other key. */
+export function liveToolForKey(key: string): LiveTool | null {
+  const k = key.toLowerCase();
+  return LIVE_TOOLS.find((t) => TOOL_KEYS[t] === k) ?? null;
+}
+/** The item a tool key lands on: the current variant of a shape / pen tool keeps its place, else the first item of that tool. */
+export function itemForTool(tool: LiveTool, style: ToolStyle): ToolItem | null {
+  return TOOL_ITEMS.find((i) => itemActive(i, tool, style)) ?? TOOL_ITEMS.find((i) => i.tool === tool) ?? null;
+}
+
+/** Colour swatches of row 2: Pink, Red, Orange, Yellow, Green, Blue, White. */
+export const SWATCHES = ['Pink', 'Red', 'Orange', 'Yellow', 'Green', 'Blue', 'White'].map((n) => PALETTE.find((p) => p.name === n)!);
+export const sameColor = (a: Color, b: Color) => a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
+const SIZE_ORDER: SizeId[] = ['s', 'm', 'l', 'xl', 'xxl'];
+/** The size after `size` when the button cycles S, M, L, XL, XXL. */
+export const nextSize = (size: SizeId): SizeId => SIZE_ORDER[(SIZE_ORDER.indexOf(size) + 1) % SIZE_ORDER.length];
+
+/** The bar's height: 44 points per row. */
+export const BAR_ROW_H = 44;
+export const barHeight = (rows: number) => BAR_ROW_H * rows;
+
+// ---- the camera bubble
+
+/** A rectangle in logical points (global desktop space for a window). */
+export interface Box { x: number; y: number; w: number; h: number }
+/** Room around the disc inside its window, for the border and the soft shadow. */
+export const BUBBLE_SLACK = 16;
+export const BUBBLE_MIN = 96;
+export const BUBBLE_MAX = 640;
+export const BUBBLE_START = 180;
+const BUBBLE_MARGIN = 24;
+export const BUBBLE_SIZES: Record<BubbleSize, number> = { S: 120, M: BUBBLE_START, L: 280 };
+
+/** The bubble's border: `3 x` the size step's factor, in px. */
+export const borderWidth = (size: SizeId) => 3 * SIZE_FACTORS[size];
+export const clampDiameter = (d: number) => Math.min(BUBBLE_MAX, Math.max(BUBBLE_MIN, d));
+/** The window of a disc of diameter `d` (clamped) centred at (cx, cy). */
+export function bubbleWindow(cx: number, cy: number, d: number): Box {
+  const side = clampDiameter(d) + 2 * BUBBLE_SLACK;
+  return { x: cx - side / 2, y: cy - side / 2, w: side, h: side };
+}
+/** The disc's diameter in a window. */
+export const diameterOf = (win: Box) => Math.min(win.w, win.h) - 2 * BUBBLE_SLACK;
+/** The window scaled by `factor` around its centre, the disc staying within 96 .. 640. */
+export function scaleBubble(win: Box, factor: number): Box {
+  return bubbleWindow(win.x + win.w / 2, win.y + win.h / 2, diameterOf(win) * factor);
+}
+/** Same centre, the disc at `d`. */
+export const resizeBubble = (win: Box, d: number): Box => bubbleWindow(win.x + win.w / 2, win.y + win.h / 2, d);
+/** Where the bubble starts: bottom-left of the recorded area, 24 points from the edges. */
+export function startBubble(area: Box, d = BUBBLE_START): Box {
+  const dd = clampDiameter(d);
+  return { x: area.x + BUBBLE_MARGIN - BUBBLE_SLACK, y: area.y + area.h - BUBBLE_MARGIN - dd - BUBBLE_SLACK, w: dd + 2 * BUBBLE_SLACK, h: dd + 2 * BUBBLE_SLACK };
+}
+/** Scale step of a wheel event (trackpad pinch arrives as a wheel with ctrlKey): about 1 % per delta unit, bounded. */
+export const wheelFactor = (deltaY: number) => Math.exp(-Math.max(-60, Math.min(60, deltaY)) * 0.01);
+/** Fullscreen: the window becomes `area`; `saved` is what Esc / a second toggle restores. */
+export const enterFullscreen = (current: Box, area: Box): { saved: Box; next: Box } => ({ saved: current, next: { ...area } });
+/** What comes back from fullscreen: the saved bubble, else the starting place. */
+export const exitFullscreen = (saved: Box | null, area: Box): Box => saved ?? startBubble(area);
+export const sameBox = (a: Box, b: Box) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+
+/** This window's box in logical points (global). */
+export async function currentBox(): Promise<Box> {
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  const w = getCurrentWindow();
+  const [pos, size, scale] = await Promise.all([w.outerPosition(), w.innerSize(), w.scaleFactor()]);
+  const p = pos.toLogical(scale), s = size.toLogical(scale);
+  return { x: p.x, y: p.y, w: s.width, h: s.height };
+}
+/** Moves and resizes this window (logical points). */
+export async function applyBox(b: Box): Promise<void> {
+  const { getCurrentWindow, LogicalPosition, LogicalSize } = await import('@tauri-apps/api/window');
+  const w = getCurrentWindow();
+  await Promise.all([w.setPosition(new LogicalPosition(b.x, b.y)), w.setSize(new LogicalSize(b.w, b.h))]);
+}
+
+/** Where a window of height `h` whose top is at `y` must start so it stays above `bottom` (and below `top`). */
+export const fitBottom = (y: number, h: number, top: number, bottom: number) => Math.max(top, Math.min(y, bottom - h));
+
+/**
+ * Resizes this window to `w` x `h` logical points, its top-left corner staying where it is (some platforms anchor another corner),
+ * except that it moves up when the new height would run past the bottom of its monitor. `hold()` true (the user is dragging
+ * the window): the position is left alone.
+ */
+export async function resizeWindow(w: number, h: number, hold: () => boolean = () => false): Promise<void> {
+  const { currentMonitor, getCurrentWindow, LogicalPosition, LogicalSize } = await import('@tauri-apps/api/window');
+  const win = getCurrentWindow();
+  const [pos, scale, mon] = await Promise.all([win.outerPosition(), win.scaleFactor(), currentMonitor().catch(() => null)]);
+  const before = pos.toLogical(scale);
+  await win.setSize(new LogicalSize(w, h));
+  if (hold()) return;
+  let y = before.y;
+  if (mon) { const top = mon.position.y / mon.scaleFactor; y = fitBottom(y, h, top, top + mon.size.height / mon.scaleFactor); }
+  const after = (await win.outerPosition()).toLogical(scale);
+  if (Math.abs(after.x - before.x) > 0.5 || Math.abs(after.y - y) > 0.5) await win.setPosition(new LogicalPosition(before.x, y));
+}

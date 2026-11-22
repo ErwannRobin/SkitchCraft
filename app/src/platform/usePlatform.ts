@@ -10,6 +10,7 @@ import type { NotifyType } from '../ui/notifications';
 import { isTextField, routeMenuCommand } from './menuRouting';
 import { PlatformUI } from './PlatformUI';
 import { migrateLegacyRecents } from './recents';
+import { loadRecordOptions } from '../record/studio';
 
 export type Notify = (type: NotifyType, title: string, detail?: string, action?: { label: string; run(): void }) => void;
 
@@ -158,7 +159,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
         if ((await backend.capturePermission()) === 'denied') { showPermission(mode, true); return; }
         setRecording(mode);
         const hide = (await backend.prefGet<boolean>('capture.hideWindow')) ?? true;
-        const path = await backend.recordScreen(mode, hide);
+        const path = await backend.recordScreen(mode, hide, loadRecordOptions(!!capsRef.current?.videoAudio));
         if (path) {
           hostRef.current.openPaths([path]);
           notify('capture', 'Screen recording saved', path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1));

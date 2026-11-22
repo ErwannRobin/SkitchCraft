@@ -1,11 +1,11 @@
 //! SkitchCraft Phase 0 prototype: Tauri shell wiring sc-engine, sc-annotate, sc-folder.
 
 mod capture;
+mod cloud;
 mod commands;
 mod error;
 mod files;
 mod library;
-mod cloud;
 mod menu;
 mod open_panel;
 mod pdf_text;
@@ -182,6 +182,10 @@ pub fn run() {
             record::cancel_recording,
             record::record_setup,
             record::install_record_tools,
+            record::studio_info,
+            record::studio_camera,
+            record::studio_draw,
+            record::studio_camera_full,
             commands::estimate_export,
             commands::region_image,
             commands::copy_region,

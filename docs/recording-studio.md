@@ -15,7 +15,7 @@ only when `Capabilities.videoAudio` is true. The Camera toggle is always shown i
 
 `Backend.recordScreen(mode, hideWindow, options: RecordOptions)` with
 `interface RecordOptions { audio: boolean; camera: boolean }`; Tauri command `record_screen` gets `options`
-(camelCase JSON: `{ audio, camera }`). The Record region / Record screen commands (palette, menu) use the same
+(camelCase JSON: `{ audio, camera }`, optional: missing = both off). The Record region / Record screen commands (palette, menu) use the same
 stored preferences.
 
 ## Recorder audio (`crates/sc-capture/src/record.rs`)
@@ -25,8 +25,8 @@ stored preferences.
 | Platform | Audio |
 | --- | --- |
 | macOS | `screencapture -v -x -g -R x,y,w,h out.mov` (`-g` = default input) |
-| Linux X11 | ffmpeg adds `-f pulse -i default` (works on PipeWire too), `-c:a aac -b:a 160k` |
-| Windows | ffmpeg adds `-f dshow -i audio=<first audio device>` (from `ffmpeg -list_devices true -f dshow -i dummy`), `-c:a aac` |
+| Linux X11 | ffmpeg adds `-f pulse -i default` (works on PipeWire too), `-map 0:v:0 -map 1:a:0`, `-c:a aac -b:a 160k` |
+| Windows | ffmpeg adds `-f dshow -i audio=<first audio device>` (from `ffmpeg -list_devices true -f dshow -i dummy`, cached), same maps and `-c:a aac -b:a 160k` |
 | Wayland | `wf-recorder -a` |
 
 `Capabilities.video_audio: bool` (`videoAudio` in TS): true on macOS, on Linux when the ffmpeg build lists the
@@ -48,7 +48,7 @@ the bar. Geometry below is in **logical points, global desktop space** (macOS po
   Created with `set_ignore_cursor_events(true)` and not focused: clicks go to the apps below until drawing is on.
 - **`rec-camera`**: only when the camera option is on (or turned on from the bar). Not content-protected. Initial
   bubble: diameter 180 pt (plus the border, see below; window side = 180 + 2 × 16 pt slack so the border fits), in
-  the bottom-left corner of the recorded area with a 24 pt margin. Created after `rec-draw`, so it is above it.
+  the bottom-left corner of the recorded area with a 24 pt margin. Created after `rec-draw`, so it is above it. Non-focusable (no keyboard): fullscreen is left with a double-click or the bar's button.
 - **`rec-bar`**: as today (content-protected), but it grows: see "Bar". The bar is the **source of truth** for the
   studio state (draw on/off, tool, style, camera on/off) and tells the other windows through events.
 
@@ -59,7 +59,15 @@ Rust commands (all in `app/src-tauri/src/record.rs`, registered in `lib.rs`):
 - `studio_camera(show: bool)`: opens (at the initial bubble place) or destroys `rec-camera`; updates
   `StudioInfo.camera`.
 - `studio_draw(on: bool)`: `rec-draw` stops / starts ignoring the cursor; on = also focus it (keyboard for the text
-  tool, Esc, ⌘Z). Off = ignore the cursor again and give focus back (no focus steal of the bar).
+  tool, Esc, ⌘Z). Off = ignore the cursor again and make the overlay non-focusable (`set_focusable(false)`), so it
+  never keeps or takes the keyboard from the apps below (the overlay is built non-focusable: no focus steal on open).
+- `studio_camera_full(full: bool)`: the bubble filled the area (or came back); the camera then goes under the
+  drawings, so strokes stay visible over a fullscreen camera.
+
+Stacking (all windows share the always-on-top level): bottom to top `rec-draw`, `rec-camera`, `rec-bar`; with a
+fullscreen camera `rec-camera`, `rec-draw`, `rec-bar`. Rust re-applies it (`order_studio`: `orderFrontRegardless`
+on macOS, topmost again elsewhere) after opening the studio, after `studio_draw(true)` (focusing the overlay brings
+it to the front) and after the camera changes.
 
 Windows move / resize themselves from JS with `@tauri-apps/api/window` (`getCurrentWindow().setPosition(new
 LogicalPosition(...))`, `setSize(new LogicalSize(...))`, `startDragging()`), so `recording.json` adds
@@ -73,7 +81,7 @@ LogicalPosition(...))`, `setSize(new LogicalSize(...))`, `startDragging()`), so 
 | `studio-style` | bar → `rec-draw`, `rec-camera` | `{ tool: LiveTool, style: ToolStyle }` (also sent once each window says hello) |
 | `studio-draw` | bar → `rec-draw` | `{ on: boolean }` |
 | `studio-cmd` | bar → `rec-draw` | `{ cmd: 'undo' \| 'redo' \| 'clear' }`; `rec-camera` gets `{ cmd: 'fullscreen' \| 'size', size?: 'S' \| 'M' \| 'L' }` |
-| `studio-hello` | `rec-draw` / `rec-camera` → bar | `{ label }`: the bar answers with `studio-style` (and `studio-draw` for the overlay) |
+| `studio-hello` | `rec-draw` / `rec-camera` → bar | `{ label }`: the bar answers with `studio-style` (and `studio-draw` for the overlay). Sent every 300 ms until the first `studio-style` arrives (10 s at most), since the bar's listener may register later; the bar also pushes style and draw state to both windows once its listeners are ready, and re-sends `studio-style` with every `studio-draw { on: true }` |
 | `studio-draw-off` | `rec-draw` → bar | `{}`: Esc in the overlay turned drawing off |
 | `studio-camera-state` | `rec-camera` → bar | `{ fullscreen: boolean }` |
 
@@ -93,7 +101,7 @@ Highlighter (pen highlighter), Text, Step marker · 7 colour swatches (Pink, Red
 White from `PALETTE`) · size button cycling S M L XL XXL (glyph from `ui/sizeGlyphs`) · Undo ·
 Clear. Reuse the icons of `ui/icons.tsx` / `ui/toolGlyphs.ts`; no popovers (the bar window is small).
 
-The bar resizes its own window (`setSize(LogicalSize)`) to fit its rows; its top-left corner stays put. Width ~ the
+The bar resizes its own window (`setSize(LogicalSize)`) to fit its rows; its top-left corner stays put, except that it moves up when the new height would run past the bottom of its monitor (never while the user drags it). Width ~ the
 widest row, height 44 pt per row. Shortcut keys while the bar has focus: the tool keys of `TOOL_KEYS`, D = Draw,
 ⌘Z / ⇧⌘Z.
 
@@ -105,7 +113,7 @@ widest row, height 44 pt per row. Shortcut keys while the bar has focus: the too
 - Drag anywhere on it = move (`startDragging()`). Wheel / trackpad pinch (WebKit `gesturechange`, or wheel with
   ctrlKey) = scale around its centre, diameter 96 to 640 pt. Double-click = fullscreen toggle.
 - Fullscreen: the window takes the recorded area (`studio_info().area`), the video fills it as a rectangle (cover,
-  no border, no radius); Esc / double-click / the bar's Fullscreen button restore the previous bubble place and size.
+  no border, no radius); double-click / the bar's Fullscreen button restore the previous bubble place and size.
 - No visible controls on the bubble (they would be in the video).
 - Camera refused or missing: the bubble shows a small "Camera unavailable" disc (still movable) and the bar's Camera
   toggle can close it.

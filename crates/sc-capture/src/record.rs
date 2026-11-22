@@ -7,7 +7,8 @@
 //!
 //! The caller says what to record: an [`Area::Rect`] it picked itself (its own region overlay, or the monitor under
 //! the pointer), or [`Area::Pick`] where the system picker (`slurp`) is used. [`rect_from_app`] tells which one the
-//! platform wants. No audio is recorded.
+//! platform wants. The microphone is recorded when asked (`audio`): macOS `screencapture -g`, ffmpeg with a PulseAudio
+//! (Linux) or DirectShow (Windows) input, `wf-recorder -a`.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -157,9 +158,14 @@ pub(crate) fn modes() -> (Vec<CaptureMode>, Option<String>) {
     }
 }
 
-/// Starts recording. `Ok(None)`: the user dismissed the system picker. Blocks only while that picker is open
+/// Starts recording, with the microphone when `audio` (a resume after a pause keeps it). `Ok(None)`: the user
+/// dismissed the system picker. Blocks only while that picker is open
 /// (polling `cancel`) and for a short check that the recorder really started.
-pub fn start(area: Area, cancel: &AtomicBool) -> Result<Option<Recording>, CaptureError> {
+pub fn start(
+    area: Area,
+    audio: bool,
+    cancel: &AtomicBool,
+) -> Result<Option<Recording>, CaptureError> {
     #[cfg(target_os = "macos")]
     if crate::macos::permission() != crate::Permission::Granted {
         return Err(CaptureError::PermissionDenied);
@@ -169,7 +175,7 @@ pub fn start(area: Area, cancel: &AtomicBool) -> Result<Option<Recording>, Captu
         .tempdir()
         .map_err(|e| CaptureError::Failed(format!("cannot create a temporary folder: {e}")))?;
     let out = segment_path(dir.path(), 0);
-    let Some(plan) = plan(area, &out, cancel)? else {
+    let Some(plan) = plan(area, audio, &out, cancel)? else {
         return Ok(None);
     };
     let mut rec = Recording {
@@ -380,7 +386,12 @@ struct Plan {
 }
 
 #[allow(unused_variables)]
-fn plan(area: Area, out: &Path, cancel: &AtomicBool) -> Result<Option<Plan>, CaptureError> {
+fn plan(
+    area: Area,
+    audio: bool,
+    out: &Path,
+    cancel: &AtomicBool,
+) -> Result<Option<Plan>, CaptureError> {
     #[cfg(target_os = "macos")]
     {
         let Area::Rect(r) = area else {
@@ -389,7 +400,7 @@ fn plan(area: Area, out: &Path, cancel: &AtomicBool) -> Result<Option<Plan>, Cap
         Ok(Some(Plan {
             exe: "/usr/sbin/screencapture".into(),
             name: "screencapture".into(),
-            args: screencapture_args(r, out),
+            args: screencapture_args(r, audio, out),
             stop: Stop::Interrupt,
         }))
     }
@@ -402,10 +413,17 @@ fn plan(area: Area, out: &Path, cancel: &AtomicBool) -> Result<Option<Plan>, Cap
             CaptureError::Unavailable("screen recording needs ffmpeg on PATH".into())
         })?;
         let enc = h264_encoder(&exe);
+        let mic = if audio {
+            Some(Mic::Dshow(dshow_audio_device(&exe).ok_or_else(|| {
+                CaptureError::Unavailable("no microphone found".into())
+            })?))
+        } else {
+            None
+        };
         Ok(Some(Plan {
             exe,
             name: "ffmpeg".into(),
-            args: ffmpeg_args(&Grab::Gdi, r, enc, out),
+            args: ffmpeg_args(&Grab::Gdi, r, enc, mic.as_ref(), out),
             stop: Stop::Quit,
         }))
     }
@@ -418,10 +436,20 @@ fn plan(area: Area, out: &Path, cancel: &AtomicBool) -> Result<Option<Plan>, Cap
                 })?;
                 let display = std::env::var("DISPLAY").unwrap_or_else(|_| ":0".into());
                 let enc = h264_encoder(&exe);
+                let mic = if audio {
+                    if !pulse_available(&exe) {
+                        return Err(CaptureError::Unavailable(
+                            "this ffmpeg cannot record the microphone (no pulse input)".into(),
+                        ));
+                    }
+                    Some(Mic::Pulse)
+                } else {
+                    None
+                };
                 Ok(Some(Plan {
                     exe,
                     name: "ffmpeg".into(),
-                    args: ffmpeg_args(&Grab::X11(display), r, enc, out),
+                    args: ffmpeg_args(&Grab::X11(display), r, enc, mic.as_ref(), out),
                     stop: Stop::Quit,
                 }))
             }
@@ -433,7 +461,7 @@ fn plan(area: Area, out: &Path, cancel: &AtomicBool) -> Result<Option<Plan>, Cap
                 Ok(Some(Plan {
                     exe: "wf-recorder".into(),
                     name: "wf-recorder".into(),
-                    args: wf_recorder_args(&geometry, out),
+                    args: wf_recorder_args(&geometry, audio, out),
                     stop: Stop::Interrupt,
                 }))
             }
@@ -447,22 +475,23 @@ fn plan(area: Area, out: &Path, cancel: &AtomicBool) -> Result<Option<Plan>, Cap
     }
 }
 
-/// `screencapture -v` limited to `r` (points), silent.
+/// `screencapture -v` limited to `r` (points), silent; `-g` adds the default audio input.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn screencapture_args(r: Rect, out: &Path) -> Vec<OsString> {
+fn screencapture_args(r: Rect, audio: bool, out: &Path) -> Vec<OsString> {
     let (x, y, w, h) = (
         r.x.round() as i64,
         r.y.round() as i64,
         r.w.round().max(1.0) as i64,
         r.h.round().max(1.0) as i64,
     );
-    vec![
-        "-v".into(),
-        "-x".into(),
-        "-R".into(),
-        format!("{x},{y},{w},{h}").into(),
-        out.as_os_str().to_owned(),
-    ]
+    let mut a: Vec<OsString> = vec!["-v".into(), "-x".into()];
+    if audio {
+        a.push("-g".into());
+    }
+    a.push("-R".into());
+    a.push(format!("{x},{y},{w},{h}").into());
+    a.push(out.as_os_str().to_owned());
+    a
 }
 
 /// What ffmpeg grabs from (each platform uses one).
@@ -472,6 +501,16 @@ enum Grab {
     Gdi,
     /// An X11 display, such as `:0`.
     X11(String),
+}
+
+/// Where ffmpeg takes the microphone from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+enum Mic {
+    /// PulseAudio's default source (also served by PipeWire).
+    Pulse,
+    /// A DirectShow audio device, by name.
+    Dshow(String),
 }
 
 /// Pixel rectangle with an even size (H.264 4:2:0 needs it), at least 2×2.
@@ -530,7 +569,7 @@ fn h264_encoder(ffmpeg: &Path) -> Encoder {
 }
 
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
-fn ffmpeg_args(grab: &Grab, r: Rect, enc: Encoder, out: &Path) -> Vec<OsString> {
+fn ffmpeg_args(grab: &Grab, r: Rect, enc: Encoder, mic: Option<&Mic>, out: &Path) -> Vec<OsString> {
     let (x, y, w, h) = even_rect(r);
     let mut a: Vec<String> = vec![
         "-hide_banner".into(),
@@ -539,6 +578,10 @@ fn ffmpeg_args(grab: &Grab, r: Rect, enc: Encoder, out: &Path) -> Vec<OsString> 
         "error".into(),
         "-y".into(),
     ];
+    if mic.is_some() {
+        // the grabber and the audio device fill their queues at their own pace
+        a.extend(["-thread_queue_size", "512"].map(String::from));
+    }
     match grab {
         Grab::Gdi => a.extend([
             "-f".into(),
@@ -569,6 +612,21 @@ fn ffmpeg_args(grab: &Grab, r: Rect, enc: Encoder, out: &Path) -> Vec<OsString> 
             format!("{display}+{x},{y}"),
         ]),
     }
+    if let Some(mic) = mic {
+        a.extend(["-thread_queue_size", "512"].map(String::from));
+        match mic {
+            Mic::Pulse => a.extend(["-f", "pulse", "-i", "default"].map(String::from)),
+            Mic::Dshow(name) => a.extend([
+                "-f".into(),
+                "dshow".into(),
+                "-i".into(),
+                format!("audio={name}"),
+            ]),
+        }
+        // video from input 0, audio from input 1
+        a.extend(["-map", "0:v:0", "-map", "1:a:0"].map(String::from));
+        a.extend(["-c:a", "aac", "-b:a", "160k"].map(String::from));
+    }
     a.extend(enc.args().iter().map(|s| s.to_string()));
     a.extend(["-pix_fmt", "yuv420p", "-movflags", "+faststart"].map(String::from));
     let mut a: Vec<OsString> = a.into_iter().map(OsString::from).collect();
@@ -577,16 +635,122 @@ fn ffmpeg_args(grab: &Grab, r: Rect, enc: Encoder, out: &Path) -> Vec<OsString> 
 }
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn wf_recorder_args(geometry: &str, out: &Path) -> Vec<OsString> {
-    vec![
-        "-g".into(),
-        geometry.into(),
-        // no -c: wf-recorder's default codec, which the distribution builds to match its ffmpeg
-        "-x".into(),
-        "yuv420p".into(),
-        "-f".into(),
-        out.as_os_str().to_owned(),
-    ]
+fn wf_recorder_args(geometry: &str, audio: bool, out: &Path) -> Vec<OsString> {
+    let mut a: Vec<OsString> = vec!["-g".into(), geometry.into()];
+    if audio {
+        // the default audio source
+        a.push("-a".into());
+    }
+    // no -c: wf-recorder's default codec, which the distribution builds to match its ffmpeg
+    a.extend(["-x", "yuv420p", "-f"].map(OsString::from));
+    a.push(out.as_os_str().to_owned());
+    a
+}
+
+/// True when `ffmpeg -devices` output lists the input device `name` (second column of its lines).
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+fn lists_device(devices: &str, name: &str) -> bool {
+    devices
+        .lines()
+        .any(|l| l.split_whitespace().nth(1) == Some(name))
+}
+
+/// First audio device in the stderr of `ffmpeg -list_devices true -f dshow -i dummy`. Recent builds tag each
+/// line (`"Microphone (USB)" (audio)`, followed by an `Alternative name` line); older ones list the names under a
+/// `DirectShow audio devices` heading.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn parse_dshow_audio(listing: &str) -> Option<String> {
+    let quoted = |l: &str| {
+        let (a, b) = (l.find('"')?, l.rfind('"')?);
+        (b > a + 1).then(|| l[a + 1..b].to_string())
+    };
+    let mut in_audio = false;
+    let mut old_style = None;
+    for l in listing.lines() {
+        if l.contains("Alternative name") {
+            continue;
+        }
+        if l.contains("(audio")
+            && let Some(n) = quoted(l)
+        {
+            return Some(n);
+        }
+        if l.contains("DirectShow audio devices") {
+            in_audio = true;
+        } else if l.contains("DirectShow video devices") {
+            in_audio = false;
+        } else if in_audio && old_style.is_none() && !l.contains("(video)") {
+            old_style = quoted(l);
+        }
+    }
+    old_style
+}
+
+/// The first DirectShow audio device (ffmpeg lists them on stderr), looked up once per run.
+#[cfg(windows)]
+fn dshow_audio_device(ffmpeg: &Path) -> Option<String> {
+    // only a found device is kept: a microphone plugged in later is found next time
+    static DEVICE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    if let Some(d) = DEVICE.get() {
+        return Some(d.clone());
+    }
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args([
+        "-hide_banner",
+        "-list_devices",
+        "true",
+        "-f",
+        "dshow",
+        "-i",
+        "dummy",
+    ])
+    .stdin(Stdio::null())
+    .stdout(Stdio::null());
+    no_console(&mut cmd);
+    let out = cmd.output().ok()?;
+    let found = parse_dshow_audio(&String::from_utf8_lossy(&out.stderr))?;
+    let _ = DEVICE.set(found.clone());
+    Some(found)
+}
+
+/// True when this ffmpeg can read from PulseAudio (looked up once per run).
+#[cfg(target_os = "linux")]
+fn pulse_available(ffmpeg: &Path) -> bool {
+    static PULSE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *PULSE.get_or_init(|| {
+        let mut cmd = Command::new(ffmpeg);
+        cmd.args(["-hide_banner", "-devices"])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null());
+        no_console(&mut cmd);
+        cmd.output()
+            .is_ok_and(|o| lists_device(&String::from_utf8_lossy(&o.stdout), "pulse"))
+    })
+}
+
+/// True when the microphone can be recorded here (macOS: the default input; Linux X11: ffmpeg with a pulse
+/// input; Wayland: wf-recorder; Windows: a DirectShow audio device). Cheap: the lookups are cached.
+pub(crate) fn audio_available() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        true
+    }
+    #[cfg(windows)]
+    {
+        find_ffmpeg().is_some_and(|f| dshow_audio_device(&f).is_some())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if crate::linux::session() == crate::linux::Session::Wayland {
+            which("wf-recorder").is_some()
+        } else {
+            find_ffmpeg().is_some_and(|f| pulse_available(&f))
+        }
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+    {
+        false
+    }
 }
 
 /// Full path of an executable on `PATH`.
@@ -828,8 +992,12 @@ mod tests {
     #[test]
     fn screencapture_records_the_rect() {
         assert_eq!(
-            s(screencapture_args(R, Path::new("/t/r.mov"))),
+            s(screencapture_args(R, false, Path::new("/t/r.mov"))),
             ["-v", "-x", "-R", "10,20,301,200", "/t/r.mov"]
+        );
+        assert_eq!(
+            s(screencapture_args(R, true, Path::new("/t/r.mov"))),
+            ["-v", "-x", "-g", "-R", "10,20,301,200", "/t/r.mov"]
         );
     }
 
@@ -839,6 +1007,7 @@ mod tests {
             &Grab::X11(":1".into()),
             R,
             Encoder::X264,
+            None,
             Path::new("/t/r.mp4"),
         ));
         let i = x11.iter().position(|a| a == "-i").unwrap();
@@ -850,6 +1019,7 @@ mod tests {
             &Grab::Gdi,
             R,
             Encoder::OpenH264,
+            None,
             Path::new("r.mp4"),
         ));
         assert!(gdi.contains(&"libopenh264".to_string()));
@@ -858,13 +1028,100 @@ mod tests {
         assert_eq!(gdi[i + 1], "10");
         assert!(gdi.contains(&"desktop".to_string()));
         assert!(gdi.contains(&"yuv420p".to_string()));
+        assert!(!x11.contains(&"-c:a".to_string()));
+    }
+
+    #[test]
+    fn ffmpeg_audio_inputs_come_before_the_output_options() {
+        let pos = |a: &[String], w: &[&str]| {
+            a.windows(w.len())
+                .position(|x| x.iter().map(String::as_str).eq(w.iter().copied()))
+                .unwrap_or_else(|| panic!("{w:?} missing in {a:?}"))
+        };
+        let x11 = s(ffmpeg_args(
+            &Grab::X11(":1".into()),
+            R,
+            Encoder::X264,
+            Some(&Mic::Pulse),
+            Path::new("/t/r.mp4"),
+        ));
+        let (video, audio, map, codec, enc) = (
+            pos(&x11, &["-i", ":1+10,20"]),
+            pos(&x11, &["-f", "pulse", "-i", "default"]),
+            pos(&x11, &["-map", "0:v:0", "-map", "1:a:0"]),
+            pos(&x11, &["-c:a", "aac", "-b:a", "160k"]),
+            pos(&x11, &["-c:v", "libx264"]),
+        );
+        assert!(video < audio && audio < map && map < codec && codec < enc);
+        assert_eq!(x11.last().unwrap(), "/t/r.mp4");
+        let gdi = s(ffmpeg_args(
+            &Grab::Gdi,
+            R,
+            Encoder::X264,
+            Some(&Mic::Dshow("Microphone (USB)".into())),
+            Path::new("r.mp4"),
+        ));
+        pos(&gdi, &["-f", "dshow", "-i", "audio=Microphone (USB)"]);
+        assert!(pos(&gdi, &["-i", "desktop"]) < pos(&gdi, &["-f", "dshow"]));
+        assert_eq!(gdi.last().unwrap(), "r.mp4");
+    }
+
+    #[test]
+    fn dshow_audio_device_is_parsed() {
+        let new = "[dshow @ 000001] DirectShow video devices (some may be both video and audio devices)\n\
+[dshow @ 000001]  \"Integrated Camera\" (video)\n\
+[dshow @ 000001]     Alternative name \"@device_pnp_\\\\?\\usb#vid\"\n\
+[dshow @ 000001] DirectShow audio devices\n\
+[dshow @ 000001]  \"Microphone (Realtek(R) Audio)\" (audio)\n\
+[dshow @ 000001]     Alternative name \"@device_cm_{33D9}\"\n\
+[dshow @ 000001]  \"Headset (USB)\" (audio)\n";
+        assert_eq!(
+            parse_dshow_audio(new).as_deref(),
+            Some("Microphone (Realtek(R) Audio)")
+        );
+        let old = "[dshow @ 01] DirectShow video devices\n[dshow @ 01]  \"Cam\"\n[dshow @ 01] DirectShow audio devices\n[dshow @ 01]  \"Mic Array\"\n[dshow @ 01]  \"Other\"\n";
+        assert_eq!(parse_dshow_audio(old).as_deref(), Some("Mic Array"));
+        let none = "[dshow @ 01]  \"Integrated Camera\" (video)\n";
+        assert_eq!(parse_dshow_audio(none), None);
+    }
+
+    #[test]
+    fn pulse_input_is_detected() {
+        let devices = "Devices:\n D. = Demuxing supported\n --\n D  alsa            ALSA audio input\n D  pulse           Pulse audio input\n  E pulse           Pulse audio output\n";
+        assert!(lists_device(devices, "pulse"));
+        assert!(!lists_device(
+            "Devices:\n D  alsa  ALSA audio input\n",
+            "pulse"
+        ));
+        // a description is not a device name
+        assert!(!lists_device(" D  alsa  like pulse\n", "pulse"));
     }
 
     #[test]
     fn wf_recorder_geometry() {
         assert_eq!(
-            s(wf_recorder_args("10,20 300x200", Path::new("/t/r.mp4"))),
+            s(wf_recorder_args(
+                "10,20 300x200",
+                false,
+                Path::new("/t/r.mp4")
+            )),
             ["-g", "10,20 300x200", "-x", "yuv420p", "-f", "/t/r.mp4"]
+        );
+        assert_eq!(
+            s(wf_recorder_args(
+                "10,20 300x200",
+                true,
+                Path::new("/t/r.mp4")
+            )),
+            [
+                "-g",
+                "10,20 300x200",
+                "-a",
+                "-x",
+                "yuv420p",
+                "-f",
+                "/t/r.mp4"
+            ]
         );
     }
 
@@ -944,7 +1201,7 @@ mod tests {
             h: 120.0,
         };
         let never = AtomicBool::new(false);
-        let mut rec = start(Area::Rect(r), &never).unwrap().unwrap();
+        let mut rec = start(Area::Rect(r), false, &never).unwrap().unwrap();
         std::thread::sleep(Duration::from_millis(800));
         let t0 = Instant::now();
         rec.pause().unwrap();
@@ -995,7 +1252,7 @@ mod tests {
             h: 100.0,
         };
         let enc = h264_encoder(&find_ffmpeg().unwrap());
-        cmd.args(ffmpeg_args(&Grab::X11(display.into()), r, enc, &out))
+        cmd.args(ffmpeg_args(&Grab::X11(display.into()), r, enc, None, &out))
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null());

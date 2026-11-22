@@ -623,5 +623,12 @@ const strings: Record<string, string> = {
   "Share on {site}": "{site}에 공유",
   "Copy and open {site}": "복사하고 {site} 열기",
   "SkitchCraft cannot attach a picture to a web post by itself, so:\n1. The picture is copied to the clipboard.\n2. {site} opens in your browser.\n3. Click in the new post and press {keys} to paste.\n4. Publish your post.": "SkitchCraft는 웹 게시물에 이미지를 직접 첨부할 수 없으므로 다음과 같이 진행합니다.\n1. 이미지가 클립보드에 복사됩니다.\n2. 브라우저에서 {site}이(가) 열립니다.\n3. 새 게시물을 클릭하고 {keys}을(를) 눌러 붙여넣으세요.\n4. 게시물을 게시하세요.",
+  "Camera": "카메라",
+  "Microphone": "마이크",
+  "Draw": "그리기",
+  "Fullscreen": "전체 화면",
+  "Exit fullscreen": "전체 화면 종료",
+  "Recording with the microphone": "마이크로 녹음 중",
+  "Camera unavailable": "카메라를 사용할 수 없음",
 };
 export default strings;

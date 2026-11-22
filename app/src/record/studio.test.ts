@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_STYLE } from '../annotate/toolState';
+import {
+  BUBBLE_MAX, BUBBLE_MIN, BUBBLE_SLACK, barHeight, borderWidth, bubbleWindow, clampDiameter, diameterOf, enterFullscreen, exitFullscreen, fitBottom, itemActive, itemForTool,
+  liveToolForKey, nextSize, scaleBubble, startBubble, styleForItem, TOOL_ITEMS, wheelFactor, type Box,
+} from './studio';
+
+const centre = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+
+describe('camera bubble geometry', () => {
+  it('clamps the diameter to 96 .. 640', () => {
+    expect(clampDiameter(10)).toBe(BUBBLE_MIN);
+    expect(clampDiameter(180)).toBe(180);
+    expect(clampDiameter(5000)).toBe(BUBBLE_MAX);
+  });
+  it('gives the window 16 points of slack on each side', () => {
+    const w = bubbleWindow(500, 400, 180);
+    expect(w.w).toBe(180 + 2 * BUBBLE_SLACK);
+    expect(centre(w)).toEqual({ x: 500, y: 400 });
+    expect(diameterOf(w)).toBe(180);
+  });
+  it('scales around the centre', () => {
+    const w = bubbleWindow(300, 300, 180);
+    const big = scaleBubble(w, 2);
+    expect(diameterOf(big)).toBe(360);
+    expect(centre(big)).toEqual(centre(w));
+  });
+  it('never scales past the limits', () => {
+    const w = bubbleWindow(300, 300, 180);
+    expect(diameterOf(scaleBubble(w, 0.01))).toBe(BUBBLE_MIN);
+    expect(diameterOf(scaleBubble(w, 100))).toBe(BUBBLE_MAX);
+    expect(centre(scaleBubble(w, 100))).toEqual(centre(w));
+  });
+  it('starts at the bottom left with a 24 point margin', () => {
+    const area = { x: 100, y: 50, w: 1000, h: 700 };
+    const b = startBubble(area);
+    expect(b.x + BUBBLE_SLACK).toBe(area.x + 24);
+    expect(b.y + b.h - BUBBLE_SLACK).toBe(area.y + area.h - 24);
+    expect(diameterOf(b)).toBe(180);
+  });
+  it('wheel factor: scroll up grows, down shrinks, bounded', () => {
+    expect(wheelFactor(-10)).toBeGreaterThan(1);
+    expect(wheelFactor(10)).toBeLessThan(1);
+    expect(wheelFactor(0)).toBe(1);
+    expect(wheelFactor(-10000)).toBe(wheelFactor(-60));
+  });
+});
+
+describe('fullscreen', () => {
+  const area = { x: 0, y: 0, w: 1440, h: 900 };
+  it('takes the area and remembers the bubble', () => {
+    const bubble = bubbleWindow(200, 700, 220);
+    const e = enterFullscreen(bubble, area);
+    expect(e.next).toEqual(area);
+    expect(e.next).not.toBe(area);
+    expect(e.saved).toEqual(bubble);
+  });
+  it('restores the saved bubble, else the starting place', () => {
+    const bubble = bubbleWindow(200, 700, 220);
+    expect(exitFullscreen(bubble, area)).toEqual(bubble);
+    expect(exitFullscreen(null, area)).toEqual(startBubble(area));
+  });
+});
+
+describe('border width', () => {
+  it('is 3 x the size factor', () => {
+    expect(borderWidth('s')).toBe(3);
+    expect(borderWidth('m')).toBeCloseTo(4.8);
+    expect(borderWidth('xxl')).toBeCloseTo(14.4);
+  });
+  it('fits in the slack for every size', () => {
+    for (const s of ['s', 'm', 'l', 'xl', 'xxl'] as const) expect(borderWidth(s)).toBeLessThan(BUBBLE_SLACK);
+  });
+});
+
+describe('bar tools', () => {
+  it('has the eight tools of row 2', () => {
+    expect(TOOL_ITEMS.map((i) => i.id)).toEqual(['arrow', 'roundRect', 'ellipse', 'line', 'pen', 'highlighter', 'text', 'marker']);
+  });
+  it('marks the shape and pen variant that is picked', () => {
+    const ellipse = TOOL_ITEMS.find((i) => i.id === 'ellipse')!, rect = TOOL_ITEMS.find((i) => i.id === 'roundRect')!;
+    const style = styleForItem(ellipse, DEFAULT_STYLE);
+    expect(style.shape).toBe('ellipse');
+    expect(itemActive(ellipse, 'shape', style)).toBe(true);
+    expect(itemActive(rect, 'shape', style)).toBe(false);
+    expect(itemActive(ellipse, 'pen', style)).toBe(false);
+  });
+  it('picking a tool leaves the other style fields alone', () => {
+    const hl = TOOL_ITEMS.find((i) => i.id === 'highlighter')!;
+    expect(styleForItem(hl, DEFAULT_STYLE)).toEqual({ ...DEFAULT_STYLE, pen: 'highlighter' });
+    expect(styleForItem(TOOL_ITEMS[0], DEFAULT_STYLE)).toBe(DEFAULT_STYLE);
+  });
+  it('maps tool keys to live tools only', () => {
+    expect(liveToolForKey('a')).toBe('arrow');
+    expect(liveToolForKey('P')).toBe('pen');
+    expect(liveToolForKey('n')).toBe('marker');
+    expect(liveToolForKey('b')).toBeNull(); // redact
+    expect(liveToolForKey('c')).toBeNull(); // crop
+  });
+  it('a tool key keeps the current variant', () => {
+    const style = { ...DEFAULT_STYLE, shape: 'line' as const };
+    expect(itemForTool('shape', style)?.id).toBe('line');
+    expect(itemForTool('pen', { ...DEFAULT_STYLE, pen: 'highlighter' })?.id).toBe('highlighter');
+  });
+  it('size cycles S M L XL XXL', () => {
+    expect(nextSize('s')).toBe('m');
+    expect(nextSize('xl')).toBe('xxl');
+    expect(nextSize('xxl')).toBe('s');
+  });
+  it('the bar is 44 points per row', () => {
+    expect(barHeight(1)).toBe(44);
+    expect(barHeight(2)).toBe(88);
+  });
+});
+
+describe('bar growth', () => {
+  it('moves up only as far as needed to stay on the screen', () => {
+    expect(fitBottom(100, 88, 0, 900)).toBe(100);
+    expect(fitBottom(850, 88, 0, 900)).toBe(812);
+    expect(fitBottom(-20, 88, 0, 900)).toBe(0);
+  });
+});

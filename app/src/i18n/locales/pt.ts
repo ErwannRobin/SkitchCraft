@@ -623,5 +623,12 @@ const strings: Record<string, string> = {
   "Share on {site}": "Partilhar no {site}",
   "Copy and open {site}": "Copiar e abrir o {site}",
   "SkitchCraft cannot attach a picture to a web post by itself, so:\n1. The picture is copied to the clipboard.\n2. {site} opens in your browser.\n3. Click in the new post and press {keys} to paste.\n4. Publish your post.": "O SkitchCraft não consegue anexar uma imagem a uma publicação web sozinho, por isso:\n1. A imagem é copiada para a área de transferência.\n2. O {site} abre no seu navegador.\n3. Clique na nova publicação e prima {keys} para colar.\n4. Publique a sua mensagem.",
+  "Camera": "Câmera",
+  "Microphone": "Microfone",
+  "Draw": "Desenhar",
+  "Fullscreen": "Ecrã inteiro",
+  "Exit fullscreen": "Sair de ecrã inteiro",
+  "Recording with the microphone": "A gravar com o microfone",
+  "Camera unavailable": "Câmera indisponível",
 };
 export default strings;

@@ -623,5 +623,12 @@ const strings: Record<string, string> = {
   "Share on {site}": "{site} üzerinde paylaş",
   "Copy and open {site}": "Kopyala ve {site} sitesini aç",
   "SkitchCraft cannot attach a picture to a web post by itself, so:\n1. The picture is copied to the clipboard.\n2. {site} opens in your browser.\n3. Click in the new post and press {keys} to paste.\n4. Publish your post.": "SkitchCraft bir resmi web gönderisine kendi başına ekleyemez, bu yüzden:\n1. Resim panoya kopyalanır.\n2. {site} tarayıcınızda açılır.\n3. Yeni gönderiye tıklayın ve yapıştırmak için {keys} tuşlarına basın.\n4. Gönderinizi yayımlayın.",
+  "Camera": "Kamera",
+  "Microphone": "Mikrofon",
+  "Draw": "Çiz",
+  "Fullscreen": "Tam ekran",
+  "Exit fullscreen": "Tam ekrandan çık",
+  "Recording with the microphone": "Mikrofonla kayıt yapılıyor",
+  "Camera unavailable": "Kamera kullanılamıyor",
 };
 export default strings;

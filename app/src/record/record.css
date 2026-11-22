@@ -5,7 +5,10 @@ html.rec-window, html.rec-window body, html.rec-window #root { background: trans
 @keyframes record-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .record-dot { animation: none; } }
 
-.rec-bar { position: fixed; inset: 0; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 14px; background: var(--pop); color: var(--text); border: 1px solid var(--pop-border); border-radius: 99px; font: 13px/1 var(--font, system-ui, sans-serif); user-select: none; -webkit-user-select: none; cursor: default; }
+.rec-bar { position: fixed; left: 0; top: 0; width: max-content; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; background: var(--pop); color: var(--text); box-shadow: inset 0 0 0 1px var(--pop-border); border-radius: 22px; font: 13px/1 var(--font, system-ui, sans-serif); user-select: none; -webkit-user-select: none; cursor: default; }
+/* 44 points per row: the window is sized to the rows (RecordBar fits it) */
+.rec-row { display: flex; align-items: center; gap: 10px; height: 44px; box-sizing: border-box; padding: 0 6px 0 14px; }
+.rec-tools { gap: 3px; padding: 0 10px 0 8px; border-top: 1px solid var(--pop-border); }
 .rec-time { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 44px; flex: 1; }
 .rec-bar button { height: 30px; border-radius: 99px; border: 1px solid var(--border); background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .rec-discard { width: 30px; padding: 0; color: var(--muted); }
@@ -17,10 +20,19 @@ html.rec-window, html.rec-window body, html.rec-window #root { background: trans
 .rec-resume-icon { width: 10px; height: 10px; border-radius: 50%; background: #f0323c; }
 .rec-phase { margin-left: 8px; font-weight: 500; font-size: 12px; color: var(--muted); }
 .rec-paused .record-dot { animation: none; background: var(--muted); }
-.rec-bar-stopping { gap: 12px; padding-right: 14px; }
+.rec-bar-stopping .rec-row { gap: 12px; padding-right: 14px; }
 .rec-spinner { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid var(--muted); border-top-color: transparent; animation: rec-spin .8s linear infinite; }
 @keyframes rec-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .rec-spinner { animation-duration: 2.4s; } }
+.rec-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 12px; color: var(--muted) !important; }
+.rec-toggle[aria-pressed="true"], .rec-icon[aria-pressed="true"] { background: var(--accent) !important; border-color: var(--accent) !important; color: var(--accent-text) !important; }
+.rec-icon { width: 30px; padding: 0; display: inline-grid; place-items: center; }
+.rec-mic { display: inline-grid; place-items: center; color: var(--muted); flex: none; }
+.rec-bar .rec-tool { width: 30px; height: 30px; padding: 0; border: 0; display: inline-grid; place-items: center; flex: none; }
+.rec-bar .rec-tool[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+.rec-bar .rec-swatch { width: 18px; height: 18px; margin: 0 2px; padding: 0; flex: none; border: 1px solid rgba(0, 0, 0, .25); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
+.rec-bar .rec-swatch[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rec-sep { width: 1px; height: 18px; margin: 0 5px; background: var(--pop-border); flex: none; }
 .rec-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .rec-region { position: fixed; inset: 0; cursor: crosshair; background: rgba(0, 0, 0, .28); user-select: none; -webkit-user-select: none; }
@@ -39,3 +51,20 @@ html.rec-window, html.rec-window body, html.rec-window #root { background: trans
 /* status in the main window (when it stays visible while recording) */
 .record-status .record-stop { background: #f0323c; border-color: #f0323c; color: #fff; font-weight: 600; }
 .record-time { font-variant-numeric: tabular-nums; }
+
+/* live drawing overlay (rec-draw): fully transparent, only the strokes show */
+.live-draw { position: fixed; inset: 0; background: transparent; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; }
+.live-draw[data-on="false"] { pointer-events: none; }
+.live-draw-layer { position: absolute; inset: 0; pointer-events: none; }
+.live-draw .text-input { pointer-events: auto; user-select: text; -webkit-user-select: text; background: transparent; border: 0; }
+
+/* camera bubble (rec-camera): the disc leaves 16 points of room inside its window for the border and the soft shadow */
+.cam-root { position: fixed; inset: 0; cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; }
+.cam-disc { position: absolute; inset: 16px; border-radius: 50%; overflow: hidden; background: #1c1c1e; display: grid; place-items: center; }
+.cam-disc.cam-full { inset: 0; border-radius: 0; }
+.cam-video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); pointer-events: none; }
+.cam-unavailable { padding: 0 14%; text-align: center; color: #c7c7cc; font: 600 11px/1.3 system-ui, sans-serif; pointer-events: none; }
+
+/* start screen: the Microphone / Camera toggles under the Record row */
+.empty-cell > .empty-toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.empty-cell > .empty-toggle[aria-pressed="true"] svg { color: inherit; }

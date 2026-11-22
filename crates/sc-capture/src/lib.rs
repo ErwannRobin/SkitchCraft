@@ -67,6 +67,8 @@ pub struct Capabilities {
     /// True when the area of a recording is picked with the system's tool (Wayland: `slurp`), false when the app
     /// shows its own region picker.
     pub video_system_picker: bool,
+    /// True when a recording can include the microphone.
+    pub video_audio: bool,
 }
 
 /// Capture failures.
@@ -93,6 +95,7 @@ pub fn capabilities() -> Capabilities {
     c.notes.extend(note);
     c.video_modes = video_modes;
     c.video_system_picker = !record::rect_from_app();
+    c.video_audio = !c.video_modes.is_empty() && record::audio_available();
     c
 }
 
@@ -113,6 +116,7 @@ fn image_capabilities() -> Capabilities {
             ],
             video_modes: Vec::new(),
             video_system_picker: false,
+            video_audio: false,
         }
     }
     #[cfg(windows)]
@@ -128,6 +132,7 @@ fn image_capabilities() -> Capabilities {
             ],
             video_modes: Vec::new(),
             video_system_picker: false,
+            video_audio: false,
         }
     }
     #[cfg(target_os = "linux")]
@@ -160,6 +165,7 @@ fn image_capabilities() -> Capabilities {
             notes,
             video_modes: Vec::new(),
             video_system_picker: false,
+            video_audio: false,
         }
     }
     #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
@@ -171,6 +177,7 @@ fn image_capabilities() -> Capabilities {
             notes: vec!["Screen capture is not available on this platform.".into()],
             video_modes: Vec::new(),
             video_system_picker: false,
+            video_audio: false,
         }
     }
 }

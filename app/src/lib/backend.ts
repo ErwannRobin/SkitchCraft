@@ -1,7 +1,7 @@
 import type { TextLine, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
-  ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, RecordState, CapturePermission, PickedRect, RecordSetup, CaptureShortcuts, ShortcutState,
+  ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, CapturePermission, PickedRect, RecordSetup, CaptureShortcuts, ShortcutState,
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
   MediaInfo, MediaProbe, MediaTransform,
 } from './types';
@@ -150,7 +150,15 @@ export interface Backend {
   captureScreen(mode: CaptureMode, hideWindow: boolean): Promise<ImageSummary | null>;
   cancelCapture(): Promise<void>;
   /** Records the screen until `stopRecording` (or a capture shortcut); resolves with the saved video's path, null when the area picker was dismissed or the recording discarded. */
-  recordScreen(mode: CaptureMode, hideWindow: boolean): Promise<string | null>;
+  recordScreen(mode: CaptureMode, hideWindow: boolean, options: RecordOptions): Promise<string | null>;
+  /** Recording studio: the running recording's area and options (null when none runs). */
+  studioInfo(): Promise<StudioInfo | null>;
+  /** Shows or closes the camera bubble. */
+  studioCamera(show: boolean): Promise<void>;
+  /** Live drawing on or off: the overlay takes the clicks (on) or lets them through (off). */
+  studioDraw(on: boolean): Promise<void>;
+  /** The camera bubble filled the recorded area (it goes under the drawings) or came back to a bubble. */
+  studioCameraFull(full: boolean): Promise<void>;
   stopRecording(): Promise<void>;
   /** Pauses (true) or resumes (false) the recording; the state follows through `onRecordState`. */
   pauseRecording(paused: boolean): Promise<void>;
@@ -418,7 +426,11 @@ class TauriBackend implements Backend {
   async openCaptureSettings() { await this.inv!('open_capture_settings', {}); }
   captureScreen(mode: CaptureMode, hideWindow: boolean) { return this.inv!<ImageSummary | null>('capture_screen', { mode, hideWindow }); }
   async cancelCapture() { await this.inv!('cancel_capture', {}); }
-  recordScreen(mode: CaptureMode, hideWindow: boolean) { return this.inv!<string | null>('record_screen', { mode, hideWindow }); }
+  recordScreen(mode: CaptureMode, hideWindow: boolean, options: RecordOptions) { return this.inv!<string | null>('record_screen', { mode, hideWindow, options }); }
+  studioInfo() { return this.inv!<StudioInfo | null>('studio_info', {}); }
+  async studioCamera(show: boolean) { await this.inv!('studio_camera', { show }); }
+  async studioDraw(on: boolean) { await this.inv!('studio_draw', { on }); }
+  async studioCameraFull(full: boolean) { await this.inv!('studio_camera_full', { full }); }
   async stopRecording() { await this.inv!('stop_recording', {}); }
   async pauseRecording(paused: boolean) { await this.inv!('pause_recording', { paused }); }
   recordStatus() { return this.inv!<RecordState | null>('record_status', {}); }
@@ -940,7 +952,7 @@ class MockBackend implements Backend {
   async watchPaths() {}
   onFsChange(cb: (c: FsChange) => void) { return this.on<FsChange>('fs-change', cb); }
   async captureCapabilities(): Promise<CaptureCapabilities> {
-    return { platform: 'other', modes: ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'], videoModes: this.store.get('noRecorder', false) ? [] : ['region', 'screen'], videoSystemPicker: false };
+    return { platform: 'other', modes: ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'], videoModes: this.store.get('noRecorder', false) ? [] : ['region', 'screen'], videoSystemPicker: false, videoAudio: true };
   }
   async capturePermission(): Promise<CapturePermission> { return this.store.get<CapturePermission>('permission', 'granted'); }
   async requestCapturePermission() { return this.capturePermission(); }
@@ -961,12 +973,19 @@ class MockBackend implements Backend {
   }
   private recording: { resolve(p: string | null): void; mode: CaptureMode } | null = null;
   /** Mock recording: resolves with a fake video path when stopped. */
-  async recordScreen(mode: CaptureMode): Promise<string | null> {
+  async recordScreen(mode: CaptureMode, _hideWindow?: boolean, options?: RecordOptions): Promise<string | null> {
     if (this.recording || this.capturing) throw { code: 'busy', message: 'A recording is already running' };
     if ((await this.capturePermission()) === 'denied') throw { code: 'permission_denied', message: 'screen recording permission is not granted' };
     this.recClock = { ms: 0, since: Date.now() };
+    this.studio = { ...this.studio, audio: !!options?.audio, camera: !!options?.camera };
     return new Promise((resolve) => { this.recording = { resolve, mode }; });
   }
+  /** Mock studio: a fixed 1440 x 900 desktop; without a running recording it still answers, so `?window=rec-camera` previews in a browser. */
+  private studio: StudioInfo = { area: { x: 0, y: 0, w: 1440, h: 900 }, scale: 2, audio: false, camera: false };
+  async studioInfo() { return this.studio; }
+  async studioCamera(show: boolean) { this.studio = { ...this.studio, camera: show }; }
+  async studioDraw() {}
+  async studioCameraFull() {}
   async stopRecording() {
     const r = this.recording; this.recording = null;
     if (r) this.emit('record-state', { ...this.mockClock(), phase: 'stopping' });

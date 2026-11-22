@@ -6,7 +6,10 @@
 //!    Wayland the system picker (`slurp`) instead;
 //! 2. the recorder process (`sc_capture::record`), with a small always-on-top `rec-bar` window (Stop, Discard) that
 //!    is kept out of the recording where the OS allows it;
-//! 3. `stop_recording` (the bar, the main window's status, or any global capture shortcut) saves the video into
+//! 3. the studio (docs/recording-studio.md): `rec-draw` over the recorded area (live drawing) and, with the camera
+//!    option, the `rec-camera` bubble. Both are real windows that are not content-protected, so the recording
+//!    shows them; `studio_info`, `studio_camera` and `studio_draw` serve them and the bar;
+//! 4. `stop_recording` (the bar, the main window's status, or any global capture shortcut) saves the video into
 //!    `<Videos>/SkitchCraft/`; `cancel_recording` discards it.
 
 use std::path::PathBuf;
@@ -33,6 +36,16 @@ pub const REGION_PREFIX: &str = "rec-region-";
 pub const SCREEN_PREFIX: &str = "rec-screen-";
 /// Label of the recording control bar window.
 pub const BAR_LABEL: &str = "rec-bar";
+/// Label of the live drawing overlay (transparent, over the recorded area).
+pub const DRAW_LABEL: &str = "rec-draw";
+/// Label of the camera bubble window.
+pub const CAMERA_LABEL: &str = "rec-camera";
+/// Diameter of the camera bubble at first (points).
+const BUBBLE: f64 = 180.0;
+/// Room around the bubble inside its window, for its border and shadow (points).
+const BUBBLE_SLACK: f64 = 16.0;
+/// Distance of the bubble from the corner of the recorded area (points).
+const BUBBLE_MARGIN: f64 = 24.0;
 /// Time for the hidden window to leave the screen before recording.
 const HIDE_DELAY: Duration = Duration::from_millis(250);
 const POLL: Duration = Duration::from_millis(50);
@@ -41,7 +54,8 @@ const PICK_POLL: Duration = Duration::from_millis(16);
 /// The hovered screen is sent again this often (in `PICK_POLL` ticks), for an overlay that loaded late.
 const HOVER_REPEAT: u32 = 15;
 /// Size of the control bar (logical pixels).
-const BAR_SIZE: (f64, f64) = (300.0, 44.0);
+/// One row; the bar resizes itself for the drawing row.
+const BAR_SIZE: (f64, f64) = (400.0, 44.0);
 
 /// True for the helper windows of a recording (they never receive app-level events).
 pub fn is_helper(label: &str) -> bool {
@@ -68,6 +82,42 @@ pub struct RecordState {
     pause: Arc<AtomicBool>,
     /// Where the running recording is, `None` when none runs.
     clock: Arc<Mutex<Option<Clock>>>,
+    /// The studio of the running recording (`None` when none runs).
+    studio: Mutex<Option<Studio>>,
+}
+
+/// What the studio windows need to know about the recording (`studio_info`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StudioInfo {
+    /// The recorded area in logical points, global desktop space (macOS points; elsewhere physical pixels divided
+    /// by `scale`).
+    area: Rect,
+    /// Scale factor of the screen showing the area.
+    scale: f64,
+    /// The microphone is recorded.
+    audio: bool,
+    /// The camera bubble is open.
+    camera: bool,
+}
+
+/// [`StudioInfo`] and the recorded area in the units of the windows API.
+#[derive(Debug, Clone)]
+struct Studio {
+    info: StudioInfo,
+    area: PhysRect,
+    /// The camera fills the recorded area (it then goes under the drawings).
+    camera_full: bool,
+}
+
+/// What a recording takes besides the screen (`record_screen`'s `options`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RecordOptions {
+    /// Record the microphone.
+    pub audio: bool,
+    /// Show the camera bubble.
+    pub camera: bool,
 }
 
 /// What the recording does now (`record-state` event, `record_status`).
@@ -150,6 +200,9 @@ impl Drop for Reset<'_> {
         if let Ok(mut c) = self.0.clock.lock() {
             *c = None;
         }
+        if let Ok(mut s) = self.0.studio.lock() {
+            *s = None;
+        }
         self.0.busy.store(false, Ordering::SeqCst);
     }
 }
@@ -197,6 +250,17 @@ impl PhysRect {
         } else {
             1.0
         };
+        Rect {
+            x: self.x / s,
+            y: self.y / s,
+            w: self.w / s,
+            h: self.h / s,
+        }
+    }
+
+    /// In logical points, global (the physical position and size divided by the scale of the area's screen).
+    fn logical(self) -> Rect {
+        let s = self.scale.max(0.1);
         Rect {
             x: self.x / s,
             y: self.y / s,
@@ -438,6 +502,156 @@ fn open_bar(app: &AppHandle, monitor: &PhysRect, area: Option<PhysRect>) -> Resu
     Ok(())
 }
 
+/// A transparent, undecorated, always-on-top helper window of the studio over `rect`. Not content-protected: the
+/// recording shows it. Not focused when it opens (`focusable` false: it can never become the key window, so it
+/// does not take the keyboard from the apps below).
+fn studio_window(
+    app: &AppHandle,
+    label: &str,
+    title: &str,
+    rect: PhysRect,
+    focusable: bool,
+) -> Result<WebviewWindow, CmdError> {
+    close(app, label);
+    let w = WebviewWindowBuilder::new(app, label, WebviewUrl::default())
+        .title(title)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .focused(false)
+        .focusable(focusable)
+        // the first press after clicking the bar is not swallowed
+        .accept_first_mouse(true)
+        .visible(false)
+        .build()
+        .map_err(window_error)?;
+    place(&w, rect, true);
+    let _ = w.show();
+    Ok(w)
+}
+
+/// The camera bubble's window at first: bottom left of `area`, the circle `BUBBLE_MARGIN` from the corner, the
+/// window `BUBBLE_SLACK` larger on every side; kept inside the area.
+fn bubble_rect(area: PhysRect) -> PhysRect {
+    let s = area.scale;
+    let side = (BUBBLE + 2.0 * BUBBLE_SLACK) * s;
+    let inset = (BUBBLE_MARGIN - BUBBLE_SLACK) * s;
+    let x = (area.x + inset).min(area.x + area.w - side).max(area.x);
+    let y = (area.y + area.h - inset - side)
+        .min(area.y + area.h - side)
+        .max(area.y);
+    PhysRect {
+        x,
+        y,
+        w: side,
+        h: side,
+        scale: s,
+    }
+}
+
+fn open_camera(app: &AppHandle, area: PhysRect) -> Result<(), CmdError> {
+    // not focusable: the bubble never takes the keyboard (it is moved and resized with the pointer)
+    studio_window(app, CAMERA_LABEL, "Camera", bubble_rect(area), false).map(|_| ())
+}
+
+/// Opens the studio windows over the recorded `area`: the drawing overlay (clicks go through it until drawing
+/// is turned on), then the camera bubble above it.
+fn open_studio(
+    app: &AppHandle,
+    state: &RecordState,
+    area: PhysRect,
+    options: RecordOptions,
+) -> Result<(), CmdError> {
+    let info = StudioInfo {
+        area: area.logical(),
+        scale: area.scale,
+        audio: options.audio,
+        camera: false,
+    };
+    if let Ok(mut s) = state.studio.lock() {
+        *s = Some(Studio {
+            info: info.clone(),
+            area,
+            camera_full: false,
+        });
+    }
+    let draw = studio_window(app, DRAW_LABEL, "Drawing", area, false)?;
+    let _ = draw.set_ignore_cursor_events(true);
+    if options.camera {
+        open_camera(app, area)?;
+        if let Ok(mut s) = state.studio.lock()
+            && let Some(st) = s.as_mut()
+        {
+            st.info.camera = true;
+        }
+    }
+    order_studio(app, false);
+    Ok(())
+}
+
+/// Stacks the studio windows, bottom to top: the drawings, then the camera bubble (or the camera under the drawings
+/// when it fills the area), the bar always on top. They share the always-on-top level, where the window ordered
+/// front last wins; focusing the drawing overlay brings it to the front, so this runs again after that.
+fn order_studio(app: &AppHandle, camera_full: bool) {
+    let mut labels = vec![DRAW_LABEL, CAMERA_LABEL];
+    if camera_full {
+        labels.reverse();
+    }
+    labels.push(BAR_LABEL);
+    let windows: Vec<WebviewWindow> = labels
+        .iter()
+        .filter_map(|l| app.get_webview_window(l))
+        .collect();
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app.run_on_main_thread(move || {
+            use objc2_app_kit::NSWindow;
+            for w in &windows {
+                let Ok(ptr) = w.ns_window() else { continue };
+                if ptr.is_null() {
+                    continue;
+                }
+                // SAFETY: Tauri hands out the window's NSWindow pointer; we are on the main thread.
+                let ns: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
+                ns.orderFrontRegardless();
+            }
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    for w in &windows {
+        // re-applying topmost moves the window to the top of the topmost band
+        let _ = w.set_always_on_top(true);
+    }
+}
+
+fn camera_full(state: &RecordState) -> bool {
+    state
+        .studio
+        .lock()
+        .ok()
+        .and_then(|s| s.as_ref().map(|s| s.camera_full))
+        .unwrap_or(false)
+}
+
+/// The camera bubble went fullscreen (it then sits under the drawings) or back to a bubble.
+#[tauri::command]
+pub fn studio_camera_full(app: AppHandle, state: tauri::State<'_, RecordState>, full: bool) {
+    if let Ok(mut s) = state.studio.lock()
+        && let Some(st) = s.as_mut()
+    {
+        st.camera_full = full;
+    }
+    order_studio(&app, full);
+}
+
+fn close_studio(app: &AppHandle) {
+    close(app, CAMERA_LABEL);
+    close(app, DRAW_LABEL);
+}
+
 fn close(app: &AppHandle, label: &str) {
     if let Some(w) = app.get_webview_window(label) {
         let _ = w.destroy();
@@ -503,7 +717,9 @@ pub async fn record_screen(
     state: tauri::State<'_, RecordState>,
     mode: CaptureMode,
     hide_window: bool,
+    options: Option<RecordOptions>,
 ) -> Result<Option<String>, CmdError> {
+    let options = options.unwrap_or_default();
     if mode == CaptureMode::Window {
         return Err(CmdError::new(
             "unavailable",
@@ -525,18 +741,21 @@ pub async fn record_screen(
         let _ = window.hide();
         pause(HIDE_DELAY).await;
     }
-    let result = run(&app, &state, mode, &monitor, screen, cancel, stop).await;
+    let result = run(&app, &state, mode, options, &monitor, screen, cancel, stop).await;
     close_overlays(&app, REGION_PREFIX);
     close_overlays(&app, SCREEN_PREFIX);
     close(&app, BAR_LABEL);
+    close_studio(&app);
     restore(&window, hide_window);
     result
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run(
     app: &AppHandle,
     state: &RecordState,
     mode: CaptureMode,
+    options: RecordOptions,
     monitor: &tauri::Monitor,
     screen: PhysRect,
     cancel: Arc<AtomicBool>,
@@ -592,7 +811,9 @@ async fn run(
     };
     // 2. the recorder
     let c = cancel.clone();
-    let rec = blocking(move || sc_capture::record::start(area, &c).map_err(capture_error)).await;
+    let rec =
+        blocking(move || sc_capture::record::start(area, options.audio, &c).map_err(capture_error))
+            .await;
     let Some(mut rec) = (match rec {
         Err(e) if e.code == "cancelled" => return Ok(None),
         r => r?,
@@ -611,6 +832,10 @@ async fn run(
     state.active.store(true, Ordering::SeqCst);
     if let Err(e) = open_bar(app, &screen, rect) {
         eprintln!("recording bar: {}", e.message);
+    }
+    // the system picker (Wayland) does not tell the area: the studio covers the screen
+    if let Err(e) = open_studio(app, state, rect.unwrap_or(screen), options) {
+        eprintln!("recording studio: {}", e.message);
     }
     // 3. until stopped; a pause ends the recorder's segment, resuming starts a new one
     let dest = destination(app);
@@ -699,6 +924,116 @@ pub fn record_screen_picked(
         let _ = tx.send(picked);
     }
     hide_overlays(&app, SCREEN_PREFIX);
+}
+
+/// The studio of the running recording, `None` when none runs. Every studio window reads it when it starts.
+#[tauri::command]
+pub fn studio_info(state: tauri::State<'_, RecordState>) -> Option<StudioInfo> {
+    state.studio.lock().ok()?.as_ref().map(|s| s.info.clone())
+}
+
+/// Opens (`show`, at its first place) or closes the camera bubble. Async: a window built in a sync command
+/// deadlocks on Windows.
+#[tauri::command]
+pub async fn studio_camera(
+    app: AppHandle,
+    state: tauri::State<'_, RecordState>,
+    show: bool,
+) -> Result<(), CmdError> {
+    let area = state
+        .studio
+        .lock()
+        .ok()
+        .and_then(|s| s.as_ref().map(|s| s.area));
+    let Some(area) = area else {
+        return Ok(());
+    };
+    if show {
+        if app.get_webview_window(CAMERA_LABEL).is_none() {
+            open_camera(&app, area)?;
+        }
+    } else {
+        close(&app, CAMERA_LABEL);
+    }
+    if let Ok(mut s) = state.studio.lock()
+        && let Some(st) = s.as_mut()
+    {
+        st.info.camera = show;
+        if !show {
+            st.camera_full = false;
+        }
+    }
+    order_studio(&app, show && camera_full(&state));
+    Ok(())
+}
+
+/// Turns live drawing on (the overlay takes the pointer and the keyboard) or off (clicks go to the apps below
+/// again, the overlay stops taking the keyboard).
+#[tauri::command]
+pub fn studio_draw(app: AppHandle, state: tauri::State<'_, RecordState>, on: bool) {
+    let Some(w) = app.get_webview_window(DRAW_LABEL) else {
+        return;
+    };
+    if on {
+        let _ = w.set_focusable(true);
+        let _ = w.set_ignore_cursor_events(false);
+        let _ = w.set_focus();
+        // focusing brought the overlay above the camera and the bar
+        order_studio(&app, camera_full(&state));
+    } else {
+        let _ = w.set_ignore_cursor_events(true);
+        let _ = w.set_focusable(false);
+        give_keyboard_back(&app, &w);
+    }
+}
+
+/// Not focusable does not stop a window that is already key from being it: on macOS, when the overlay is the key
+/// window, the app deactivates so that the previously active app gets the keyboard back.
+fn give_keyboard_back(app: &AppHandle, overlay: &WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    {
+        let overlay = overlay.clone();
+        let _ = app.run_on_main_thread(move || {
+            use objc2_app_kit::{NSApplication, NSWindow};
+            use objc2_foundation::MainThreadMarker;
+            let Ok(ptr) = overlay.ns_window() else { return };
+            let Some(mtm) = MainThreadMarker::new() else {
+                return;
+            };
+            if ptr.is_null() {
+                return;
+            }
+            // SAFETY: Tauri hands out the window's NSWindow pointer; we are on the main thread.
+            let ns: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
+            if ns.isKeyWindow() {
+                NSApplication::sharedApplication(mtm).deactivate();
+            }
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, overlay);
+}
+
+/// ⌘Z / ⇧⌘Z from the native menu while the drawing overlay has the keyboard: undoes the drawing (`studio-cmd`
+/// sent to the overlay only) instead of reaching a workspace window. True when it was taken.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn studio_menu_command(app: &AppHandle, id: &str) -> bool {
+    let cmd = match id {
+        "edit.undo" => "undo",
+        "edit.redo" => "redo",
+        _ => return false,
+    };
+    let recording = app
+        .try_state::<RecordState>()
+        .is_some_and(|s| s.active.load(Ordering::SeqCst));
+    let draw_focused = app
+        .get_webview_window(DRAW_LABEL)
+        .is_some_and(|w| w.is_focused().unwrap_or(false));
+    if !(recording && draw_focused) {
+        return false;
+    }
+    let _ = app.emit_to(DRAW_LABEL, "studio-cmd", serde_json::json!({ "cmd": cmd }));
+    true
 }
 
 /// What is missing for screen recording on this machine, and how to install it.
@@ -795,6 +1130,68 @@ mod tests {
     }
 
     #[test]
+    fn studio_windows_are_helpers() {
+        assert!(is_helper(DRAW_LABEL) && is_helper(CAMERA_LABEL));
+    }
+
+    #[test]
+    fn options_default_to_off() {
+        let o: RecordOptions = serde_json::from_str("{}").unwrap();
+        assert_eq!(o, RecordOptions::default());
+        let o: RecordOptions = serde_json::from_str(r#"{"audio":true,"camera":false}"#).unwrap();
+        assert!(o.audio && !o.camera);
+    }
+
+    #[test]
+    fn studio_info_json() {
+        let area = PhysRect {
+            x: 200.0,
+            y: 100.0,
+            w: 800.0,
+            h: 600.0,
+            scale: 2.0,
+        };
+        let info = StudioInfo {
+            area: area.logical(),
+            scale: 2.0,
+            audio: true,
+            camera: false,
+        };
+        assert_eq!(
+            serde_json::to_value(&info).unwrap(),
+            serde_json::json!({
+                "area": {"x": 100.0, "y": 50.0, "w": 400.0, "h": 300.0},
+                "scale": 2.0, "audio": true, "camera": false
+            })
+        );
+    }
+
+    #[test]
+    fn bubble_sits_bottom_left_inside_the_area() {
+        let area = PhysRect {
+            x: 100.0,
+            y: 50.0,
+            w: 1000.0,
+            h: 600.0,
+            scale: 2.0,
+        };
+        let b = bubble_rect(area);
+        // 212 pt window, circle 24 pt from the corner: the window is 8 pt from the corner
+        assert_eq!((b.w, b.h), (424.0, 424.0));
+        assert_eq!((b.x, b.y), (100.0 + 16.0, 50.0 + 600.0 - 16.0 - 424.0));
+        // an area smaller than the bubble: the window starts at the area's corner
+        let tiny = PhysRect {
+            x: 10.0,
+            y: 10.0,
+            w: 200.0,
+            h: 150.0,
+            scale: 1.0,
+        };
+        let b = bubble_rect(tiny);
+        assert_eq!((b.x, b.y), (10.0, 10.0));
+    }
+
+    #[test]
     fn picker_labels() {
         assert_eq!(overlay_index("rec-screen-0", SCREEN_PREFIX), Some(0));
         assert_eq!(overlay_index("rec-region-12", REGION_PREFIX), Some(12));
@@ -867,7 +1264,9 @@ mod tests {
             w: 320.0,
             h: 200.0,
         });
-        let mut rec = sc_capture::record::start(area, &never).unwrap().unwrap();
+        let mut rec = sc_capture::record::start(area, false, &never)
+            .unwrap()
+            .unwrap();
         std::thread::sleep(Duration::from_millis(1200));
         rec.pause().unwrap();
         std::thread::sleep(Duration::from_millis(1500));

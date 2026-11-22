@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSCameraUsageDescription</key>
+	<string>SkitchCraft shows your camera in your screen recordings.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>SkitchCraft records your voice with your screen recordings.</string>
+</dict>
+</plist>

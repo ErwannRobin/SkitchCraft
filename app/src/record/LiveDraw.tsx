@@ -1,0 +1,135 @@
+// The live drawing overlay (window `rec-draw`): a transparent window over the recorded area. The bar (the source of truth)
+// sends the tool, style, commands and draw on / off; strokes are real pixels on screen, so the recorder captures them.
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { AnnotationLayer } from '../annotate/AnnotationLayer';
+import { useAnnotator } from '../annotate/useAnnotator';
+import type { Backend } from '../lib/backend';
+import type { ImageSummary, Point } from '../lib/types';
+import type { CanvasCtx, ToolPointerCtx } from '../viewer/ImageCanvas';
+import { EV, listenStudio, sendTo, type DrawCmd, type StudioDraw, type StudioDrawCmd, type StudioStyle } from './studio';
+import './record.css';
+
+const CLEAR_FADE_MS = 250;
+const HELLO_EVERY_MS = 300, HELLO_MAX_MS = 10_000;
+const noTile: CanvasCtx['fetchTile'] = () => Promise.reject(new Error('no tiles'));
+
+/** A document the size of the window (CSS px): one level, no tiles. */
+export function liveDoc(width: number, height: number): ImageSummary {
+  return {
+    docId: -1, path: '', fileName: 'live', format: 'live', fileSize: 0, width, height, tileSize: 256,
+    levels: [{ width, height, cols: 1, rows: 1 }], exifOrientation: 1, iccProfile: null, colorConverted: false, sourceBitDepth: 8, hasAlpha: true,
+    timings: { decodeMs: 0, orientMs: 0, colorMs: 0, pyramidMs: 0, totalMs: 0 }, memoryBytes: 0, fromCache: false,
+  };
+}
+
+export function LiveDraw(_: { backend: Backend }) {
+  const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
+  const doc = useMemo(() => liveDoc(size.width, size.height), [size]);
+  const ann = useAnnotator(doc);
+  const annRef = useRef(ann); annRef.current = ann;
+  const [on, setOn] = useState(false);
+  const onRef = useRef(on); onRef.current = on;
+  const [fading, setFading] = useState(false);
+  const [hoverCursor, setHoverCursor] = useState<string | null>(null);
+  const dragging = useRef(false);
+  const clearTimer = useRef(0);
+  const gotStyle = useRef(false);
+
+  useEffect(() => {
+    const onResize = () => setSize({ width: window.innerWidth, height: window.innerHeight });
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const clearAll = useCallback(() => {
+    window.clearTimeout(clearTimer.current);
+    setFading(true);
+    clearTimer.current = window.setTimeout(() => { annRef.current.clear(); setFading(false); }, CLEAR_FADE_MS);
+  }, []);
+  useEffect(() => () => window.clearTimeout(clearTimer.current), []);
+
+  // the bar drives: tool and style, commands, draw on / off; say hello once listening so the bar answers with the current state
+  useEffect(() => {
+    let live = true;
+    const offs: (() => void)[] = [];
+    const reg = async () => {
+      const list = await Promise.all([
+        listenStudio<StudioStyle>(EV.style, (p) => {
+          gotStyle.current = true;
+          const a = annRef.current;
+          if (a.tool !== p.tool) a.setTool(p.tool);
+          // restyling with a selection would push an undo step: only when something changed
+          if (JSON.stringify(a.style) !== JSON.stringify(p.style)) a.setStyle(p.style);
+        }),
+        listenStudio<StudioDraw>(EV.draw, (p) => setOn(p.on)),
+        listenStudio<StudioDrawCmd>(EV.cmd, ({ cmd }: { cmd: DrawCmd }) => {
+          const a = annRef.current;
+          if (cmd === 'undo') a.undo(); else if (cmd === 'redo') a.redo(); else clearAll();
+        }),
+      ]);
+      if (!live) list.forEach((f) => f()); else offs.push(...list);
+      // the bar may not be listening yet: say hello again until its style arrives
+      const started = Date.now();
+      const hello = () => {
+        if (!live || gotStyle.current || Date.now() - started > HELLO_MAX_MS) { window.clearInterval(timer); return; }
+        void sendTo('rec-bar', EV.hello, { label: 'rec-draw' });
+      };
+      const timer = window.setInterval(hello, HELLO_EVERY_MS);
+      hello();
+      offs.push(() => window.clearInterval(timer));
+    };
+    void reg();
+    return () => { live = false; offs.forEach((f) => f()); };
+  }, [clearAll]);
+
+  // keys while drawing is on: Esc = off (a text editor closes first, it handles its own Esc), ⌘Z / ⇧⌘Z. Capture phase, so it runs before
+  // the annotator's own handler (which would switch the tool to select): the bar's tool stays the overlay's tool.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!onRef.current) return;
+      const a = annRef.current;
+      if (e.target instanceof HTMLTextAreaElement || a.editor) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); setOn(false); void sendTo('rec-bar', EV.drawOff); return; }
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) a.redo(); else a.undo(); }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
+  // switching off puts a stroke in progress down
+  useEffect(() => { if (!on && dragging.current) { dragging.current = false; annRef.current.canvasBindings.onToolCancel(); } }, [on]);
+
+  const at = (e: { clientX: number; clientY: number }): Point => ({ x: e.clientX, y: e.clientY });
+  const tctx = (e: { shiftKey: boolean; altKey: boolean }): ToolPointerCtx => ({ scale: 1, shift: e.shiftKey, alt: e.altKey });
+  const bind = ann.canvasBindings;
+  const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!on || e.button !== 0 || (e.target as HTMLElement).closest('.text-input')) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragging.current = true;
+    bind.onToolDown(at(e), tctx(e));
+  };
+  const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!on) return;
+    if (dragging.current) { bind.onToolMove(at(e), tctx(e)); return; }
+    const c = bind.onToolHover(at(e), tctx(e)) ?? null;
+    setHoverCursor((prev) => (prev === c ? prev : c));
+  };
+  const onUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragging.current) return;
+    dragging.current = false;
+    bind.onToolUp(at(e), tctx(e));
+  };
+  const onCancel = () => { if (dragging.current) { dragging.current = false; bind.onToolCancel(); } };
+  const ctx: CanvasCtx = { doc, interacting: false, fetchTile: noTile };
+
+  return (
+    <div className="live-draw" data-on={on} style={{ cursor: on ? hoverCursor ?? bind.cursor ?? 'default' : 'default' }}
+      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onLostPointerCapture={onCancel}
+      onDoubleClick={(e) => { if (on && !(e.target as HTMLElement).closest('.text-input')) bind.onToolDoubleClick(at(e), tctx(e)); }}
+      onContextMenu={(e) => e.preventDefault()}>
+      <div className="live-draw-layer" style={{ opacity: fading ? 0 : 1, transition: fading ? `opacity ${CLEAR_FADE_MS}ms linear` : 'none' }}>
+        <AnnotationLayer annotator={ann} ctx={ctx} view={{ scale: 1, cx: size.width / 2, cy: size.height / 2 }} vp={size} />
+      </div>
+    </div>
+  );
+}

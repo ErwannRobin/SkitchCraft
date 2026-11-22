@@ -418,6 +418,10 @@ mod mac {
             if !is_command_id(id) {
                 return;
             }
+            // ⌘Z / ⇧⌘Z while drawing on a recording undo the drawing, not a hidden workspace
+            if crate::record::studio_menu_command(app, id) {
+                return;
+            }
             if let Some(w) = crate::windows::focused_window(app) {
                 let _ = app.emit_to(w.label(), "menu-command", json!({ "id": id }));
             }

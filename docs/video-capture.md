@@ -4,7 +4,8 @@ The start screen's **Image / Video** switch turns the Region / Window / Screen b
 menu in the top bar and the command palette also offer **Record region…** and **Record screen**. When the recording
 stops, the video is saved and opens in the annotation workspace (see `annotate-video.md`).
 
-Scope of this first version: **screen** and **region**, no sound, no window recording.
+Scope: **screen** and **region**, no window recording. The microphone, a camera bubble and live drawing are optional
+and described in `recording-studio.md`; without them a recording has no sound.
 
 ## Flow
 
