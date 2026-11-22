@@ -49,3 +49,8 @@
 .filmstrip-bar .filmstrip { flex: 1; min-width: 0; border-top: 0; }
 .strip-grid { flex: none; width: 34px; height: 100%; border-radius: 0; color: var(--muted); border-right: 1px solid var(--sep); }
 .strip-grid:hover:not(:disabled) { color: var(--text); }
+
+/* PDF opened from a folder: the pages chip of the folder strip, and the folder strip kept under the pages sub-menu */
+.strip-chip.strip-chip-pages { align-items: center; justify-content: center; text-align: center; gap: 4px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.strip-folder-sub { opacity: 0.55; transition: opacity 0.15s; }
+.strip-folder-sub:hover, .strip-folder-sub:focus-within { opacity: 1; }
