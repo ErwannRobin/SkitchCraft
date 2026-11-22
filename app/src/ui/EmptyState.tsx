@@ -7,6 +7,8 @@ import { baseName, unsavedDetail, unsavedLabel } from './commands';
 import { OpenIcon } from './icons';
 import { loadJson, saveJson } from './storage';
 import appIcon from '../assets/app-icon.png';
+import { CameraIcon, MicIcon } from '../record/StudioIcons';
+import { RECORD_AUDIO_KEY, RECORD_CAMERA_KEY } from '../record/studio';
 import { CaptureIcon, NewDocIcon, PasteIcon, ScreenCaptureIcon, WindowCaptureIcon } from './platformIcons';
 
 interface Props {
@@ -14,6 +16,8 @@ interface Props {
   captureModes?: CaptureMode[]; onCapture?(mode: CaptureMode): void; onPaste?(): void;
   /** Modes that can be recorded as a video, and the recorder (the Image / Video switch picks between capture and recording). */
   videoModes?: CaptureMode[]; onRecord?(mode: CaptureMode): void;
+  /** The recorder can take the microphone (the Microphone toggle is only offered then). */
+  videoAudio?: boolean;
   /** A blank white page to draw on (no shortcut: ⌘N opens a new window). */
   onNew?(): void;
   /** Configured global capture shortcuts (Tauri accelerators), shown on the capture buttons. */
@@ -39,13 +43,20 @@ export const CAPTURE_KIND_KEY = 'skitch.emptyCaptureKind';
 type CaptureKind = 'image' | 'video';
 const isKind = (v: unknown): v is CaptureKind => v === 'image' || v === 'video';
 
-export function EmptyState({ mac, recent, onOpenImage, onOpenPath, captureModes = [], onCapture, videoModes = [], onRecord, onPaste, onNew, captureShortcuts, unsaved = [], unsavedBusy = false, onRestoreUnsaved, onDiscardUnsaved, lastOpen, onReopenLast }: Props) {
+export function EmptyState({ mac, recent, onOpenImage, onOpenPath, captureModes = [], onCapture, videoModes = [], onRecord, videoAudio = false, onPaste, onNew, captureShortcuts, unsaved = [], unsavedBusy = false, onRestoreUnsaved, onDiscardUnsaved, lastOpen, onReopenLast }: Props) {
   const [showKeys, setShowKeys] = useState(() => loadJson(SHOW_KEYS_KEY, true, isBool));
   const toggleKeys = (v: boolean) => { setShowKeys(v); saveJson(SHOW_KEYS_KEY, v); };
   const [kind, setKindState] = useState<CaptureKind>(() => loadJson(CAPTURE_KIND_KEY, 'image', isKind));
   const setKind = (v: CaptureKind) => { setKindState(v); saveJson(CAPTURE_KIND_KEY, v); };
   // the Video side only exists with a recorder
   const video = kind === 'video' && !!onRecord;
+  // recording studio options: per-viewer, read again by every record command (usePlatform)
+  const [mic, setMic] = useState(() => loadJson(RECORD_AUDIO_KEY, false, isBool));
+  const [cam, setCam] = useState(() => loadJson(RECORD_CAMERA_KEY, false, isBool));
+  const studioToggles = [
+    ...(videoAudio ? [{ key: 'mic', label: 'Microphone', icon: MicIcon, on: mic, set: (v: boolean) => { setMic(v); saveJson(RECORD_AUDIO_KEY, v); } }] : []),
+    { key: 'cam', label: 'Camera', icon: CameraIcon, on: cam, set: (v: boolean) => { setCam(v); saveJson(RECORD_CAMERA_KEY, v); } },
+  ];
   /** Shortcut badge on a button; also in its tooltip so it stays discoverable when badges are hidden. */
   const key = (s: string) => (showKeys && s ? <kbd>{s}</kbd> : null);
   const tip = (label: string, s: string) => (s ? `${label} (${s})` : label);
@@ -99,6 +110,11 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, captureModes 
                 </div>
               );
             })}
+            {video && videoModes.length > 0 && studioToggles.map((b, i) => (
+              <div key={b.key} className="empty-cell" style={{ gridRow: 3, gridColumn: i + 2 }}>
+                <button type="button" className="empty-toggle" aria-pressed={b.on} onClick={() => b.set(!b.on)}><b.icon size={16} />{t(b.label)}</button>
+              </div>
+            ))}
             {onRecord && (
               <div className="empty-kind" role="radiogroup" aria-label={t('Capture')} style={{ gridRow: 2, gridColumn: cols + 2 }}>
                 {(['image', 'video'] as const).map((k) => (

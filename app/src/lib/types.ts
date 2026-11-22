@@ -145,7 +145,13 @@ export interface CaptureCapabilities {
   videoModes: CaptureMode[];
   /** True when a recording's area is picked with the system's tool (Wayland), false when the app shows its own region picker. */
   videoSystemPicker: boolean;
+  /** True when a recording can take the microphone. */
+  videoAudio: boolean;
 }
+/** What a screen recording adds (recording studio): the microphone, and the camera in a bubble on screen. */
+export interface RecordOptions { audio: boolean; camera: boolean }
+/** The running recording as the studio windows (camera bubble, live drawing, bar) see it: area in logical points, global desktop space. */
+export interface StudioInfo { area: { x: number; y: number; w: number; h: number }; scale: number; audio: boolean; camera: boolean }
 /** What is missing for screen recording, and how to install it (`missing` empty: nothing to install). */
 export interface RecordSetup { missing: string[]; command: string | null; canInstall: boolean; downloadUrl: string | null }
 /** A rectangle in CSS pixels of the region picker window. */

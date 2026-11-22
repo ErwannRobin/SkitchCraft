@@ -623,5 +623,12 @@ const strings: Record<string, string> = {
   "Share on {site}": "分享到 {site}",
   "Copy and open {site}": "拷贝并打开 {site}",
   "SkitchCraft cannot attach a picture to a web post by itself, so:\n1. The picture is copied to the clipboard.\n2. {site} opens in your browser.\n3. Click in the new post and press {keys} to paste.\n4. Publish your post.": "SkitchCraft 无法自行将图片附加到网页帖子，因此：\n1. 图片会被拷贝到剪贴板。\n2. {site} 将在你的浏览器中打开。\n3. 点按新帖子，并按 {keys} 粘贴。\n4. 发布你的帖子。",
+  "Camera": "摄像头",
+  "Microphone": "麦克风",
+  "Draw": "绘制",
+  "Fullscreen": "全屏",
+  "Exit fullscreen": "退出全屏",
+  "Recording with the microphone": "正在使用麦克风录制",
+  "Camera unavailable": "摄像头不可用",
 };
 export default strings;

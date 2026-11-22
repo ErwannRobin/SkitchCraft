@@ -25,7 +25,7 @@ use objc2_av_foundation::{
 use objc2_core_foundation::{CFRetained, CFString};
 use objc2_core_media::{
     CMFormatDescription, CMSampleBuffer, CMTime, CMTimeAdd, CMTimeGetSeconds, CMTimeRange,
-    kCMTimeZero,
+    CMTimeSubtract, kCMTimeZero,
 };
 use objc2_core_video::{
     CVPixelBuffer, CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow,
@@ -624,7 +624,7 @@ fn pump(
 }
 
 /// Joins `parts` into `dst` (a path that does not exist yet) without re-encoding: one composition, every part's
-/// video track appended to a single track, written by a passthrough export session.
+/// video track appended to one track, each audio track likewise, written by a passthrough export session.
 pub(crate) fn concat(parts: &[std::path::PathBuf], dst: &Path) -> Result<(), Fail> {
     let mov = dst
         .extension()
@@ -648,6 +648,11 @@ pub(crate) fn concat(parts: &[std::path::PathBuf], dst: &Path) -> Result<(), Fai
             let track = comp
                 .addMutableTrackWithMediaType_preferredTrackID(media, 0)
                 .ok_or_else(|| Fail::Backend("cannot add a video track".into()))?;
+            let amedia =
+                AVMediaTypeAudio.ok_or_else(|| Fail::Backend("AVMediaTypeAudio missing".into()))?;
+            // One composition track per audio track index (a recording has one: the microphone). A part without
+            // audio leaves a gap in it.
+            let mut atracks = Vec::new();
             let mut cursor = kCMTimeZero;
             // the assets must outlive the export
             let mut assets = Vec::new();
@@ -660,6 +665,48 @@ pub(crate) fn concat(parts: &[std::path::PathBuf], dst: &Path) -> Result<(), Fai
                 track
                     .insertTimeRange_ofTrack_atTime_error(range, &src.vtrack, cursor)
                     .map_err(|e| Fail::Backend(format!("part {}: {}", i + 1, err_text(&e))))?;
+                for (j, at) in src
+                    .asset
+                    .tracksWithMediaType(amedia)
+                    .to_vec()
+                    .iter()
+                    .enumerate()
+                {
+                    if atracks.len() <= j {
+                        atracks.push(
+                            comp.addMutableTrackWithMediaType_preferredTrackID(amedia, 0)
+                                .ok_or_else(|| Fail::Backend("cannot add an audio track".into()))?,
+                        );
+                    }
+                    // The audio keeps its offset from the video's start, inside the video's range (it never runs
+                    // past its part, so the parts stay in sync).
+                    let arange: CMTimeRange = at.timeRange();
+                    let (mut astart, mut adur) = (arange.start, arange.duration);
+                    if secs(astart) < secs(range.start) {
+                        adur = CMTimeSubtract(adur, CMTimeSubtract(range.start, astart));
+                        astart = range.start;
+                    }
+                    let offset = CMTimeSubtract(astart, range.start);
+                    let room = CMTimeSubtract(range.duration, offset);
+                    if secs(adur) > secs(room) {
+                        adur = room;
+                    }
+                    if secs(adur) <= 0.0 {
+                        continue;
+                    }
+                    atracks[j]
+                        .insertTimeRange_ofTrack_atTime_error(
+                            CMTimeRange {
+                                start: astart,
+                                duration: adur,
+                            },
+                            at,
+                            CMTimeAdd(cursor, offset),
+                        )
+                        .map_err(|e| {
+                            Fail::Backend(format!("part {} audio: {}", i + 1, err_text(&e)))
+                        })?;
+                }
                 cursor = CMTimeAdd(cursor, range.duration);
                 assets.push(src);
             }

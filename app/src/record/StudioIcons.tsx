@@ -1,0 +1,7 @@
+// Small icons of the recording studio: the start screen toggles and the bar (24x24 grid, currentColor).
+import { Svg } from '../ui/icons';
+
+export const MicIcon = ({ size = 16 }: { size?: number }) => <Svg size={size}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" /><path d="M12 18v3" /></Svg>;
+export const CameraIcon = ({ size = 16 }: { size?: number }) => <Svg size={size}><rect x="3" y="6.5" width="12.5" height="11" rx="2.2" /><path d="M15.5 11l5-3v8l-5-3" /></Svg>;
+export const FullscreenIcon = ({ size = 16 }: { size?: number }) => <Svg size={size}><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></Svg>;
+export const UndoIcon = ({ size = 16 }: { size?: number }) => <Svg size={size}><path d="M9 6L4.5 10.5 9 15" /><path d="M5 10.5h8.5a5.5 5.5 0 0 1 0 11H11" /></Svg>;

@@ -47,6 +47,7 @@ import { COVERED_REASON, baseName, beside, buildCommands, type CommandHost, type
 import { CommandPalette } from './ui/CommandPalette';
 import { ContextMenu, type MenuEntry } from './ui/ContextMenu';
 import { EmptyState } from './ui/EmptyState';
+import { saveToolStyle } from './record/studio';
 import { ShortcutsSheet } from './ui/ShortcutsSheet';
 import { StatusBar, type ZoomChoice } from './ui/StatusBar';
 import { StickerPanel } from './ui/StickerPanel';
@@ -412,6 +413,9 @@ export default function App({ backend }: { backend: Backend }) {
   const listingRef = useRef(listing); listingRef.current = listing;
   const ann = useAnnotator(doc);
   const annot = useRef(ann); annot.current = ann;
+  // the tool style is shared with the recording bar (it starts from it): written when it changes, not for the initial value
+  const initialStyle = useRef(ann.style);
+  useEffect(() => { if (ann.style !== initialStyle.current) saveToolStyle(ann.style); }, [ann.style]);
   /** Undo histories per NAVIGATION path (the summary path changes after image edits). */
   const store = useRef(new Map<string, History>());
   /** Derived documents reported by the edit flows, closed once nothing references them. */
@@ -2340,7 +2344,7 @@ export default function App({ backend }: { backend: Backend }) {
             onRestoreUnsaved={restoreUnsaved} onDiscardUnsaved={discardUnsaved} onOpenImage={pickFile} onOpenPath={openPath}
             lastOpen={lastOpen && { path: lastOpen.path, page: lastOpen.page, annotations: lastOpen.annotations.length }} onReopenLast={reopenLast}
             captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} onCapture={platform.capture} onPaste={platform.paste} onNew={newBlank}
-            videoModes={platform.videoModes} onRecord={platform.record} />}
+            videoModes={platform.videoModes} onRecord={platform.record} videoAudio={!!platform.capabilities?.videoAudio} />}
           {gridMode && listing && (
             <div className="stage-overlay">
               {parent && (parentMode(parent) === 'single' || !pagesOpen)

@@ -623,5 +623,12 @@ const strings: Record<string, string> = {
   "Share on {site}": "{site}-এ শেয়ার করুন",
   "Copy and open {site}": "কপি করে {site} খুলুন",
   "SkitchCraft cannot attach a picture to a web post by itself, so:\n1. The picture is copied to the clipboard.\n2. {site} opens in your browser.\n3. Click in the new post and press {keys} to paste.\n4. Publish your post.": "SkitchCraft নিজে থেকে ওয়েব পোস্টে ছবি সংযুক্ত করতে পারে না, তাই:\n1. ছবিটি ক্লিপবোর্ডে কপি হয়।\n2. আপনার ব্রাউজারে {site} খোলে।\n3. নতুন পোস্টে ক্লিক করে পেস্ট করতে {keys} চাপুন।\n4. আপনার পোস্ট প্রকাশ করুন।",
+  "Camera": "ক্যামেরা",
+  "Microphone": "মাইক্রোফোন",
+  "Draw": "আঁকুন",
+  "Fullscreen": "পূর্ণ স্ক্রিন",
+  "Exit fullscreen": "পূর্ণ স্ক্রিন বন্ধ করুন",
+  "Recording with the microphone": "মাইক্রোফোন দিয়ে রেকর্ড হচ্ছে",
+  "Camera unavailable": "ক্যামেরা উপলব্ধ নয়",
 };
 export default strings;

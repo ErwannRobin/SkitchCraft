@@ -922,6 +922,35 @@ mod tests {
     }
 
     #[test]
+    fn concat_keeps_the_audio_of_the_parts() {
+        let dir = tempfile::tempdir().unwrap();
+        for ext in ["mov", "mp4"] {
+            // the middle part has no audio: a gap, not a failure
+            let mut parts = Vec::new();
+            for (i, audio) in [true, false, true].into_iter().enumerate() {
+                match make_video(dir.path(), &format!("a{i}.{ext}"), audio) {
+                    Some(p) => parts.push(p),
+                    None => {
+                        eprintln!("skipped: no ffmpeg to make test videos");
+                        return;
+                    }
+                }
+            }
+            let out = dir.path().join(format!("audio-joined.{ext}"));
+            concat_videos(&parts, &out).unwrap_or_else(|e| panic!("{ext}: {e}"));
+            let total = duration_of(&out).expect("joined duration");
+            assert!(
+                (total - 3.0).abs() < 0.3,
+                "{ext}: {total}s is not about 3 s"
+            );
+            if let Some(kinds) = probe(&out, "stream=codec_type") {
+                assert!(kinds.contains("audio"), "{ext}: audio dropped ({kinds:?})");
+                assert!(kinds.contains("video"), "{ext}: {kinds:?}");
+            }
+        }
+    }
+
+    #[test]
     fn concat_rejects_bad_input_and_leaves_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("none.mov");
