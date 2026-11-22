@@ -147,7 +147,10 @@ kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-le
 .flyout .size-item .glyph { width: var(--gpx, 24px); height: var(--gpx, 24px); }
 .palette > .tool-wrap > .tool .size-dot { background: var(--dot); box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
 .palette > .tool-wrap > .tool .swatch { width: 26px; height: 26px; border-width: 3px; box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 1px 3px rgba(0,0,0,.5); }
-.palette > .tool-wrap > .tool.ring-well .swatch { border-width: 5px; }
+/* Border well: an ink arrow with its border, on a mid grey disc so white and black borders both show */
+.border-face { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #8e8e93; box-shadow: 0 0 0 1px rgba(0,0,0,.45); }
+.swatch-item .border-face { width: 28px; height: 28px; }
+.swatch-item[aria-checked="true"] .border-face { box-shadow: 0 0 0 2px var(--ink, #f0326e), 0 0 0 4px rgba(255,255,255,.85); }
 /* Tool option flyouts: a dark band growing out of the strip, icons only, no separators */
 .palette .pop.flyout { left: calc(100% + 7px); top: 0; min-height: 44px; padding: 2px 6px 2px 4px; gap: 2px; align-items: center; align-content: center; background: var(--flyout); border: 0; border-radius: 0 12px 12px 0;
   box-shadow: 6px 3px 14px rgba(0,0,0,.32); color: var(--strip-text); transform-origin: left center; animation: flyout-in 150ms var(--ease); }
@@ -174,7 +177,6 @@ kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-le
 .swatch { width: 22px; height: 22px; border-radius: 50%; display: block; border: 2px solid rgba(255,255,255,.9); box-shadow: 0 0 0 1px rgba(0,0,0,.4); position: relative; overflow: hidden; }
 .swatch-none { background: #fff; border-color: rgba(255,255,255,.9); }
 .swatch-none::after { content: ""; position: absolute; left: -2px; right: -2px; top: 50%; height: 2px; background: #e5484d; transform: rotate(-45deg); }
-.ring-well .swatch { background-clip: padding-box; border-width: 4px; width: 24px; height: 24px; }
 .swatch-item .swatch { width: 26px; height: 26px; }
 .swatch-item[aria-checked="true"] .swatch { box-shadow: 0 0 0 2px var(--accent); }
 .size-dot { display: block; border-radius: 50%; background: var(--text); }

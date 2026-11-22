@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import { t } from '../i18n';
 import {
   OUTLINE_CHOICES, PALETTE, PALETTE_TOOLS, TOOL_KEYS, TOOLS_WITH_VARIANTS,
@@ -101,9 +101,27 @@ function Swatch({ color }: { color: Color }) {
   return color.a === 0 ? <span className="swatch swatch-none" /> : <span className="swatch" style={{ background: rgb(color) }} />;
 }
 
-function ColorWell({ label, choices, value, onPick, ring, disabled }: {
-  disabled?: boolean; label: string; choices: { name: string; color: Color }[]; value: Color; onPick(c: Color): void; ring?: boolean;
+/** The border well's face: an arrow in the ink colour drawn with that border around it, as annotations are drawn
+ *  (a plain colour dot read as a second ink colour). No border: the bare arrow, struck through. */
+function BorderFace({ ink, outline }: { ink: Color; outline: Color }) {
+  const arrow = 'M5 19L15.5 8.5M10 7.5h7v7';
+  return (
+    <span className="border-face" aria-hidden="true">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        {outline.a > 0 && <path d={arrow} stroke={rgb(outline)} strokeWidth={6.5} />}
+        <path d={arrow} stroke={rgb({ ...ink, a: 255 })} strokeWidth={2.6} />
+        {outline.a === 0 && <path d="M4 4l16 16" stroke="#e5484d" strokeWidth={1.8} />}
+      </svg>
+    </span>
+  );
+}
+
+function ColorWell({ label, choices, value, onPick, face, disabled }: {
+  disabled?: boolean; label: string; choices: { name: string; color: Color }[]; value: Color; onPick(c: Color): void;
+  /** Draws a choice (the well itself and the preset items) instead of a plain colour dot. */
+  face?: (c: Color) => ReactNode;
 }) {
+  const look = (c: Color) => (face ? face(c) : <Swatch color={c} />);
   // the flyout shows the preset swatches, or (after "Custom colour…") the colour picker, where Tab moves between its controls
   const [custom, setCustom] = useState(false);
   const pop = usePopover(custom);
@@ -114,16 +132,16 @@ function ColorWell({ label, choices, value, onPick, ring, disabled }: {
   const pipette = () => { pop.close(); startEyedropper(onPick); };
   return (
     <div className="tool-wrap" ref={pop.root}>
-      <button type="button" data-trigger className={`tool has-variants${ring ? ' ring-well' : ''}`} aria-label={title} title={title} disabled={disabled} aria-haspopup="menu" aria-expanded={pop.open && !disabled}
+      <button type="button" data-trigger className={`tool has-variants${face ? ' face-well' : ''}`} aria-label={title} title={title} disabled={disabled} aria-haspopup="menu" aria-expanded={pop.open && !disabled}
         onClick={() => { if (disabled) return; setCustom(false); pop.setOpen(!pop.open); }}>
-        <Swatch color={value} />
+        {look(value)}
       </button>
       {pop.open && !disabled && !custom && (
         <PopList label={label} cols={Math.min(choices.length + 2, 6)} className="side flyout swatches">
           {choices.map((p) => (
             <button key={p.name} type="button" data-item role="menuitemradio" aria-checked={sameColor(p.color, value)} aria-label={t(p.name)} title={t(p.name)} className="pop-item swatch-item"
               onClick={() => { onPick(p.color); pop.close(); }}>
-              <Swatch color={p.color} />
+              {look(p.color)}
             </button>
           ))}
           <button type="button" data-item role="menuitemradio" aria-checked={isCustom} aria-label={t('Custom colour…')} title={isCustom ? `${t('Custom colour…')} (${formatHex(value).toUpperCase()})` : t('Custom colour…')} className="pop-item swatch-item"
@@ -189,7 +207,8 @@ export function ToolPalette({ annot, disabled }: { annot: AnnotatorApi; disabled
       <div className="tools">{PALETTE_TOOLS.filter((t) => t !== 'select').map((t) => <ToolButton key={t} tool={t} annot={annot} disabled={disabled} />)}</div>
       <hr className="divider" />
       <ColorWell label={t('Colour')} choices={PALETTE} value={shown.color} onPick={(color) => annot.setStyle({ color })} disabled={disabled} />
-      <ColorWell label={t('Border')} choices={OUTLINE_CHOICES} value={shown.outline} onPick={(outline) => annot.setStyle({ outline })} ring disabled={disabled} />
+      <ColorWell label={t('Border')} choices={OUTLINE_CHOICES} value={shown.outline} onPick={(outline) => annot.setStyle({ outline })} disabled={disabled}
+        face={(outline) => <BorderFace ink={shown.color} outline={outline} />} />
       <SizeWell annot={annot} size={shown.size} ctx={sizeCtx} glyph={glyph} disabled={disabled} />
     </nav>
   );
