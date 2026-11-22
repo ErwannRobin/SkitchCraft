@@ -21,6 +21,49 @@ pub fn services() -> Vec<ServiceItem> {
     }
 }
 
+/// A sharing service as the UI's "Send to" list wants it: title and a 36 px PNG icon as a data URL.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceInfo {
+    pub title: String,
+    pub icon: Option<String>,
+}
+
+/// The sharing services for a picture, with their icons (macOS only; empty elsewhere).
+#[tauri::command]
+pub async fn share_services(app: tauri::AppHandle) -> Result<Vec<ServiceInfo>, CmdError> {
+    #[cfg(target_os = "macos")]
+    {
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            let _ = tx.send(mac::services_png());
+        })
+        .map_err(|e| CmdError::new("io", e.to_string()))?;
+        let list = rx.recv().map_err(|e| CmdError::new("io", e.to_string()))?;
+        Ok(list
+            .into_iter()
+            .map(|(title, png)| ServiceInfo {
+                title,
+                icon: png.map(|p| data_url(&p)),
+            })
+            .collect())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Ok(Vec::new())
+    }
+}
+
+/// `data:image/png;base64,...` for PNG bytes.
+pub(crate) fn data_url(png: &[u8]) -> String {
+    use base64::Engine;
+    format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(png)
+    )
+}
+
 /// Shares `path` with the service called `title` (a title from `service_titles`).
 #[tauri::command]
 pub async fn share_file(
@@ -77,10 +120,10 @@ fn check(path: &str) -> Result<(), CmdError> {
 }
 
 #[cfg(target_os = "macos")]
-mod mac {
+pub(crate) mod mac {
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
-    use objc2_app_kit::{NSScreen, NSSharingService, NSWorkspace};
+    use objc2_app_kit::{NSImage, NSScreen, NSSharingService, NSWorkspace};
     use objc2_foundation::{MainThreadMarker, NSArray, NSDictionary, NSString, NSURL};
 
     use crate::error::CmdError;
@@ -111,23 +154,34 @@ mod mac {
         Some(p.to_string_lossy().into_owned())
     }
 
-    pub fn services() -> Vec<super::ServiceItem> {
+    /// Titles and 36 px PNG icons of the services (main thread).
+    pub fn services_png() -> Vec<(String, Option<Vec<u8>>)> {
         let Some(p) = sample() else { return Vec::new() };
         services_for(&p)
             .iter()
-            .map(|s| super::ServiceItem {
-                title: s.title().to_string(),
-                icon: icon(s),
+            .map(|s| (s.title().to_string(), png_of(&s.image())))
+            .collect()
+    }
+
+    pub fn services() -> Vec<super::ServiceItem> {
+        services_png()
+            .into_iter()
+            .map(|(title, png)| super::ServiceItem {
+                title,
+                icon: png.and_then(|png| {
+                    let (r, _, _) =
+                        sc_engine::decode_bytes(&png, &sc_engine::DecodeOptions::default()).ok()?;
+                    Some((r.pixels, r.width, r.height))
+                }),
             })
             .collect()
     }
 
-    /// The service's icon as RGBA pixels, 36 px square (shown at 18 pt in the menu).
-    fn icon(s: &NSSharingService) -> Option<(Vec<u8>, u32, u32)> {
+    /// The image drawn as a 36 px square PNG (shown at 18 pt).
+    pub(crate) fn png_of(image: &NSImage) -> Option<Vec<u8>> {
         use objc2::AllocAnyThread;
         use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep};
         use objc2_foundation::{NSPoint, NSRect, NSSize};
-        let image = s.image();
         let mut rect = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(36.0, 36.0));
         // SAFETY: a valid rectangle; no context or hints.
         let cg = unsafe { image.CGImageForProposedRect_context_hints(&mut rect, None, None) }?;
@@ -136,9 +190,12 @@ mod mac {
         let png = unsafe {
             rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
         }?;
-        let (r, _, _) =
-            sc_engine::decode_bytes(&png.to_vec(), &sc_engine::DecodeOptions::default()).ok()?;
-        Some((r.pixels, r.width, r.height))
+        Some(png.to_vec())
+    }
+
+    /// The Finder icon of a file or folder as a 36 px PNG.
+    pub(crate) fn file_icon_png(path: &str) -> Option<Vec<u8>> {
+        png_of(&NSWorkspace::sharedWorkspace().iconForFile(&NSString::from_str(path)))
     }
 
     pub fn share(title: &str, path: &str) -> Result<(), CmdError> {

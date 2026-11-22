@@ -5,7 +5,9 @@ mod commands;
 mod error;
 mod files;
 mod library;
+mod cloud;
 mod menu;
+mod open_panel;
 mod pdf_text;
 mod protocol;
 mod record;
@@ -144,6 +146,9 @@ pub fn run() {
             windows::toggle_full_screen,
             windows::center_window,
             share::share_file,
+            open_panel::pick_open_paths,
+            share::share_services,
+            cloud::cloud_folders,
             share::set_desktop_picture,
             commands::open_url,
             commands::fork_document,

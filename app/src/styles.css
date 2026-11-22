@@ -141,7 +141,10 @@ kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-le
 .palette > .tools .tool:active:not(:disabled), .palette > .tool-wrap > .tool:active:not(:disabled) { background: var(--strip-press); }
 .palette > .tools .tool[aria-pressed="true"] { background: var(--well); color: var(--ink, #f0326e); box-shadow: var(--well-shadow); }
 .palette > .tools .tool[aria-pressed="true"] .glyph { filter: none; }
+.palette > .tool-wrap > .size-well .glyph { width: 26px; height: 26px; filter: var(--strip-emboss); }
 .palette[data-ink="dark"] > .tools .tool[aria-pressed="true"] { background: linear-gradient(#e4e4e6, #f6f6f6); box-shadow: inset 0 1px 3px rgba(0,0,0,.45); }
+.palette .tool:disabled { opacity: .38; cursor: default; background: none; box-shadow: none; }
+.flyout .size-item .glyph { width: var(--gpx, 24px); height: var(--gpx, 24px); }
 .palette > .tool-wrap > .tool .size-dot { background: var(--dot); box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
 .palette > .tool-wrap > .tool .swatch { width: 26px; height: 26px; border-width: 3px; box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 1px 3px rgba(0,0,0,.5); }
 .palette > .tool-wrap > .tool.ring-well .swatch { border-width: 5px; }
@@ -185,9 +188,6 @@ kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-le
 .text-input { position: absolute; transform: translateY(-2px); min-width: 120px; font-family: Arial, Helvetica, sans-serif; color: #f0326e; background: rgba(255,255,255,.85); border: 1px solid var(--accent); padding: 0 2px; -webkit-user-select: text; user-select: text; }
 .empty { display: none; }
 .gl-error { position: absolute; inset: 0; display: grid; place-items: center; color: #fca5a5; padding: 20px; text-align: center; }
-.hud { display: none; position: absolute; left: 8px; bottom: 8px; padding: 6px 8px; border-radius: 6px; background: var(--hud-bg); color: #e4e4e7; font: 11px/1.35 ui-monospace, Menlo, Consolas, monospace; pointer-events: none; }
-.show-hud .hud { display: block; }
-.hud-engine { left: auto; right: 8px; }
 .busy { position: absolute; right: 12px; top: 12px; padding: 4px 12px; border-radius: 99px; background: var(--pop); border: 1px solid var(--pop-border); color: var(--text); }
 .mode-bar-slot { display: contents; }
 

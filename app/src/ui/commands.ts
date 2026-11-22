@@ -57,7 +57,7 @@ export interface CommandHost {
   imageCommands: ImageCmdItem[]; runImage(id: ImageCommand): void;
   toggleStickers(): void; toggleFilmstrip(): void;
   /** Grid view of the folder (⌘J), inspector panel (⌘I), compare the current image with a picked file. */
-  toggleGrid(): void; toggleInspector(): void; compareWith(): void; toggleHud(): void; toggleFullscreen(): void; showShortcuts(): void;
+  toggleGrid(): void; toggleInspector(): void; compareWith(): void; toggleFullscreen(): void; showShortcuts(): void;
   setWheelMode(m: WheelMode): void;
   // ---- P0 completion (docs/p0-completion.md "Command ids")
   /** Capture modes available on this machine ([] = capture unavailable). */
@@ -207,7 +207,6 @@ export function buildCommands(h: CommandHost): Command[] {
     c('arrange.resetRotation', 'Reset rotation', 'Arrange', h.resetRotation, { disabled: needSel }),
     c('panel.stickers', 'Toggle stickers panel', 'Panels', h.toggleStickers, { shortcut: 'E', keywords: ['emoji'] }),
     c('panel.filmstrip', 'Toggle filmstrip', 'Panels', h.toggleFilmstrip, { keywords: ['folder', 'thumbnails'], disabled: h.hasFolder ? null : 'No folder open' }),
-    c('panel.hud', 'Toggle performance HUD', 'Panels', h.toggleHud, { shortcut: '⇧⌘H', keywords: ['stats', 'fps'] }),
     c('window.fullscreen', 'Enter Full Screen', 'Window', h.toggleFullscreen, { shortcut: isMacPlatform() ? '⌃⌘F' : '⌘↩', keywords: ['full screen', 'fullscreen', 'presentation'] }),
     c('help.shortcuts', 'Keyboard shortcuts', 'Help', h.showShortcuts, { shortcut: '⌘/', keywords: ['keys', 'help'] }),
     ...reopen,

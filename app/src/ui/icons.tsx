@@ -35,7 +35,6 @@ export const CopyIcon = () => <Svg size={18}><rect x="8" y="8" width="11" height
 export const ExportIcon = () => <Svg size={18}><path d="M12 15V4" /><path d="M7.5 8.5L12 4l4.5 4.5" /><path d="M5 13v6h14v-6" /></Svg>;
 export const TrashIcon = ({ size = 18 }: { size?: number } = {}) => <Svg size={size}><path d="M4.5 7h15" /><path d="M9.5 7V4.5h5V7" /><path d="M6.5 7l1 13h9l1-13" /></Svg>;
 export const FilmIcon = () => <Svg size={16}><rect x="3" y="6" width="18" height="12" rx="1.5" /><path d="M8 6v12M16 6v12" /></Svg>;
-export const HudIcon = () => <Svg size={16}><path d="M4 18V9M10 18V5M16 18v-7M21 18H3" /></Svg>;
 export const ChevronIcon = () => <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M1 2.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
 export const SearchIcon = () => <Svg size={16}><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></Svg>;

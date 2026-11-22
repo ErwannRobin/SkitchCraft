@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Annotation } from '../lib/types';
-import { sizeContext, sizeSubject } from './sizeGlyphs';
+import { GLYPH, PEN_GLYPH, REDACT_GLYPH, SHAPE_GLYPH } from './toolGlyphs';
+import { EMOJI_GLYPH, SIZE_IDS, SIZE_SCALE_PX, sizeContext, sizeSubject, sizeToolGlyph } from './sizeGlyphs';
 
 describe('sizeContext', () => {
   it('is hidden for crop, obscure and select without a selection', () => {
@@ -40,5 +41,50 @@ describe('sizeContext', () => {
     expect(sizeSubject({ kind: 'arrow', id: 'a', start: p, end: p, stroke } as Annotation)).toBe('arrow');
     expect(sizeSubject({ kind: 'pen', id: 'a', points: [], stroke, highlighter: true } as Annotation)).toBe('highlighter');
     expect(sizeSubject({ kind: 'pen', id: 'a', points: [], stroke, highlighter: false } as Annotation)).toBe('pen');
+  });
+});
+
+describe('sizeToolGlyph', () => {
+  const p = { x: 0, y: 0 };
+  const b = { x: 0, y: 0, w: 10, h: 10 };
+  const stroke = { color: { r: 0, g: 0, b: 0, a: 255 }, width: 2 };
+  const sel = (a: object) => a as Annotation;
+  it('draws the active tool and its variant without a selection', () => {
+    expect(sizeToolGlyph('arrow', 'roundRect', 'pen')).toBe(GLYPH.arrow);
+    expect(sizeToolGlyph('text', 'roundRect', 'pen')).toBe(GLYPH.text);
+    expect(sizeToolGlyph('marker', 'roundRect', 'pen')).toBe(GLYPH.marker);
+    expect(sizeToolGlyph('shape', 'ellipse', 'pen')).toBe(SHAPE_GLYPH.ellipse);
+    expect(sizeToolGlyph('shape', 'line', 'pen', null)).toBe(SHAPE_GLYPH.line);
+    expect(sizeToolGlyph('pen', 'rect', 'highlighter')).toBe(PEN_GLYPH.highlighter);
+    expect(sizeToolGlyph('pen', 'rect', 'pen')).toBe(PEN_GLYPH.pen);
+    expect(sizeToolGlyph('crop', 'rect', 'pen')).toBe(GLYPH.crop);
+    expect(sizeToolGlyph('redact', 'rect', 'pen')).toBe(REDACT_GLYPH.pixelate);
+    expect(sizeToolGlyph('select', 'rect', 'pen')).toBe(GLYPH.select);
+  });
+  it('follows the selected element kind over the tool', () => {
+    expect(sizeToolGlyph('select', 'rect', 'pen', sel({ kind: 'arrow', start: p, end: p, stroke }))).toBe(GLYPH.arrow);
+    expect(sizeToolGlyph('select', 'rect', 'pen', sel({ kind: 'arrow', start: p, end: p, stroke, head: false }))).toBe(SHAPE_GLYPH.line);
+    expect(sizeToolGlyph('select', 'rect', 'pen', sel({ kind: 'pen', points: [], stroke, highlighter: false }))).toBe(PEN_GLYPH.pen);
+    expect(sizeToolGlyph('select', 'rect', 'pen', sel({ kind: 'pen', points: [], stroke, highlighter: true }))).toBe(PEN_GLYPH.highlighter);
+    expect(sizeToolGlyph('select', 'rect', 'pen', sel({ kind: 'ellipse', bounds: b, stroke, fill: null }))).toBe(SHAPE_GLYPH.ellipse);
+    expect(sizeToolGlyph('select', 'rect', 'pen', sel({ kind: 'text', position: p, content: 'x', size: 20 }))).toBe(GLYPH.text);
+    expect(sizeToolGlyph('select', 'rect', 'pen', sel({ kind: 'marker', position: p, number: 1, radius: 10 }))).toBe(GLYPH.marker);
+    expect(sizeToolGlyph('select', 'rect', 'pen', sel({ kind: 'stamp', position: p, symbol: 'check', radius: 10, label: null }))).toBe(GLYPH.marker);
+    expect(sizeToolGlyph('select', 'rect', 'pen', sel({ kind: 'emoji', center: p, size: 20, glyph: 'x' }))).toBe(EMOJI_GLYPH);
+  });
+  it('tells a rounded rectangle from a square one', () => {
+    expect(sizeToolGlyph('select', 'rect', 'pen', sel({ kind: 'rect', bounds: b, stroke, fill: null, cornerRadius: 8 }))).toBe(SHAPE_GLYPH.roundRect);
+    expect(sizeToolGlyph('select', 'rect', 'pen', sel({ kind: 'rect', bounds: b, stroke, fill: null, cornerRadius: 0 }))).toBe(SHAPE_GLYPH.rect);
+  });
+  it('ignores the selection for crop and obscure', () => {
+    expect(sizeToolGlyph('crop', 'rect', 'pen', sel({ kind: 'arrow', start: p, end: p, stroke }))).toBe(GLYPH.crop);
+  });
+});
+
+describe('size scale', () => {
+  it('has a growing glyph size for every step', () => {
+    const px = SIZE_IDS.map((i) => SIZE_SCALE_PX[i]);
+    expect([...px].sort((a, c) => a - c)).toEqual(px);
+    expect(px[4]).toBe(24);
   });
 });

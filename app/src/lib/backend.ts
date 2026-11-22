@@ -8,6 +8,12 @@ import type { TextLine, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo
 import { mockEditDims, type EditFailure } from '../edit/editDims';
 import { pendingNativeEmoji, resetNativeEmoji } from './nativeEmoji';
 import { insetQuad } from '../edit/geometry';
+import { isMacPlatform } from './shortcuts';
+
+/** A system sharing service for a picture: its title (what `shareFile` takes) and its icon as a PNG data URL. */
+export interface ShareService { title: string; icon: string | null }
+/** A cloud provider's local folder: saving there uploads the file. */
+export interface CloudFolder { id: string; name: string; path: string; icon: string | null }
 
 export interface Backend {
   readonly isMock: boolean;
@@ -83,6 +89,10 @@ export interface Backend {
   /** Share menu: a system sharing service (by its title) or the desktop picture, for a picture file. */
   shareFile(title: string, path: string): Promise<void>;
   setDesktopPicture(path: string): Promise<void>;
+  /** The system sharing services that take a picture (macOS: AirDrop, Mail, Messages…; [] elsewhere). */
+  shareServices?(): Promise<ShareService[]>;
+  /** Cloud provider folders found on this computer (iCloud Drive, Dropbox, Google Drive, OneDrive, Box). */
+  cloudFolders?(): Promise<CloudFolder[]>;
   openUrl(url: string): Promise<void>;
   /** An editable document of the picture with these annotations, in a temporary folder (to open a fork). */
   forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string): Promise<string>;
@@ -93,6 +103,8 @@ export interface Backend {
   fetchFrame(animationId: number, index: number): Promise<ArrayBuffer>;
   /** Native open dialog with multiple selection; [] when cancelled. */
   pickFiles(): Promise<string[]>;
+  /** One native Open panel for pictures and folders together (macOS only); [] when cancelled. */
+  pickOpenPaths?(): Promise<string[]>;
   /** Existing files/folders passed on the command line at launch. Returned once; later calls get []. */
   takeInitialPaths(): Promise<string[]>;
   /** Self-test mode (env SC_SELFTEST in the app, ?selftest=1 in the mock). */
@@ -308,6 +320,8 @@ class TauriBackend implements Backend {
   toggleFillScreen() { return this.inv!<boolean>('toggle_fill_screen', {}); }
   centerWindow() { return this.inv!<void>('center_window', {}); }
   shareFile(title: string, path: string) { return this.inv!<void>('share_file', { title, path }); }
+  shareServices() { return this.inv!<ShareService[]>('share_services', {}); }
+  cloudFolders() { return this.inv!<CloudFolder[]>('cloud_folders', {}); }
   setDesktopPicture(path: string) { return this.inv!<void>('set_desktop_picture', { path }); }
   openUrl(url: string) { return this.inv!<void>('open_url', { url }); }
   forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string) {
@@ -337,6 +351,8 @@ class TauriBackend implements Backend {
     const r = await this.dialog!.open({ multiple: true, directory: false, filters: [{ name: 'Images', extensions: IMAGE_EXTENSIONS }] });
     return Array.isArray(r) ? r : typeof r === 'string' ? [r] : [];
   }
+  /** Defined on macOS only (the plugin's panels cannot take files and folders together). */
+  pickOpenPaths = isMacPlatform() ? () => this.inv!<string[]>('pick_open_paths', { extensions: IMAGE_EXTENSIONS }) : undefined;
   async pickFolder() {
     const r = await this.dialog!.open({ multiple: false, directory: true });
     return typeof r === 'string' ? r : null;
@@ -668,6 +684,7 @@ class MockBackend implements Backend {
   async pickFile() { return '/mock/photos/IMG_0001.jpg'; }
   async pickFiles() { return ['/mock/photos/IMG_0001.jpg', '/mock/photos/IMG_0002.jpg', '/mock/photos/IMG_0003.jpg']; }
   async pickFolder() { return '/mock/photos'; }
+  async pickOpenPaths() { return ['/mock/photos/IMG_0001.jpg']; }
   async pickSavePath(n: string) { return `/mock/${n}`; }
   async pickMediaSavePath(n: string) { return `/mock/${n}`; }
   async probeMedia(path: string): Promise<MediaProbe | null> {
@@ -744,6 +761,15 @@ class MockBackend implements Backend {
   async toggleFillScreen() { return false; }
   async centerWindow() {}
   async shareFile() { await sleep(20); }
+  async shareServices(): Promise<ShareService[]> {
+    return ['AirDrop', 'Mail', 'Messages', 'Notes', 'Photos'].map((title) => ({ title, icon: null }));
+  }
+  async cloudFolders(): Promise<CloudFolder[]> {
+    return [
+      { id: 'icloud', name: 'iCloud Drive', path: '/mock/iCloud Drive', icon: null },
+      { id: 'dropbox', name: 'Dropbox', path: '/mock/Dropbox', icon: null },
+    ];
+  }
   async setDesktopPicture() { await sleep(20); }
   async openUrl(url: string) { window.open(url, '_blank', 'noopener'); }
   async forkDocument(_d: number, _s: string | null, annotations: Annotation[], crop: Rect | null, name: string) {

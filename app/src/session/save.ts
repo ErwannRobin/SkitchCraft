@@ -56,8 +56,9 @@ export function reconcilePath(path: string, opts: ExportOptions): { path: string
 }
 
 /** File name without an image extension (capture names such as "Screenshot 2026-01-02 at 10.00.00" keep their dots). */
-export const stemOf = (fileName: string): string => fileName.replace(/\.(png|jpe?g|webp|gif|bmp|tiff?|svgz?|ora)$/i, '') || fileName;
-export const suggestName = (fileName: string, format: ExportFormatId): string => `${stemOf(fileName)}-annotated.${extFor(format)}`;
+export const stemOf = (fileName: string): string => fileName.replace(/\.(png|jpe?g|webp|gif|bmp|tiff?|svgz?|ora|heic|heif|avif|pdf)$/i, '') || fileName;
+/** Name proposed by Save As: the original stem with the chosen format's extension (`photo.jpg` → `photo.png`). */
+export const suggestName = (fileName: string, format: ExportFormatId): string => `${stemOf(fileName)}.${extFor(format)}`;
 
 /** Paths compare equal ignoring separators; case-insensitively on macOS and Windows file systems. */
 export function samePath(a: string, b: string, caseInsensitive: boolean): boolean {
@@ -88,3 +89,34 @@ export const ORA_MERGE_NOTE = 'This OpenRaster file’s layers will be merged in
 /** Message of the "Replace the original image?" prompt; an OpenRaster original also loses its layers. */
 export const replaceMessage = (sourceFormat: string | null | undefined): string =>
   sourceFormat?.toLowerCase() === 'ora' ? `The original pixels cannot be recovered, and its layers will be merged into one Background layer.` : 'The original pixels cannot be recovered.';
+
+/** Picture formats a plain Save may write straight over a source file (OpenRaster has layers: it goes through Save As). */
+const DIRECT_FORMATS: ExportFormatId[] = ['png', 'jpeg', 'webp', 'tiff', 'bmp'];
+
+/**
+ * Where a first Save of an item with no earlier target goes: the item's own file, in the format its extension names, when
+ * that is a picture format we can write (no sheet, no dialog). Anything else (HEIC, PDF, animation, ORA, captures and
+ * pastes without a file) returns null and goes through Save As.
+ */
+export function directSaveFormat(sourcePath: string | null | undefined, dest: { kind: string }): ExportFormatId | null {
+  if (!sourcePath || dest.kind !== 'picture') return null;
+  const f = formatFromPath(sourcePath);
+  return f && DIRECT_FORMATS.includes(f) ? f : null;
+}
+
+/** The destination the simple export sheet recommends: a document extra, or a picture format. */
+export type Recommended = { kind: 'extra'; id: 'pdf' | 'animation' } | { kind: 'picture'; format: ExportFormatId };
+
+const PHOTO_SOURCES = new Set(['jpg', 'jpeg', 'heic', 'heif', 'avif']);
+
+/**
+ * The one format the simple export sheet shows. A PDF page goes to its PDF and an animation to its own format; a photo
+ * source (JPEG, HEIC, HEIF, AVIF) to JPEG, unless it has transparency; everything else (screenshots, PNG, captures,
+ * clipboard) to PNG.
+ */
+export function recommendedDestination(o: { kind: string; sourceFormat?: string | null; hasAlpha: boolean }): Recommended {
+  if (o.kind === 'pdf') return { kind: 'extra', id: 'pdf' };
+  if (o.kind === 'animation') return { kind: 'extra', id: 'animation' };
+  const photo = PHOTO_SOURCES.has((o.sourceFormat ?? '').toLowerCase());
+  return { kind: 'picture', format: photo && !o.hasAlpha ? 'jpeg' : 'png' };
+}

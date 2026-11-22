@@ -8,7 +8,7 @@ const host = (over: Partial<CommandHost> = {}): CommandHost => ({
   setTool: noop, openImage: noop, openFolder: noop, copy: noop, closeImage: noop, openPath: noop,
   undo: noop, redo: noop, clearAnnotations: noop, selectAll: noop, duplicate: noop, deleteSelected: noop, arrange: noop, rotateSelected: noop, resetRotation: noop,
   fit: noop, actual: noop, zoomIn: noop, zoomOut: noop, imageCommands: [{ id: 'crop', label: 'Crop', keywords: ['trim'], reason: null }], runImage: noop,
-  toggleStickers: noop, toggleFilmstrip: noop, toggleGrid: noop, toggleInspector: noop, compareWith: noop, toggleHud: noop, toggleFullscreen: noop, showShortcuts: noop, setWheelMode: noop,
+  toggleStickers: noop, toggleFilmstrip: noop, toggleGrid: noop, toggleInspector: noop, compareWith: noop, toggleFullscreen: noop, showShortcuts: noop, setWheelMode: noop,
   captureModes: [], save: noop, saveAs: noop, saveDocument: noop, about: noop, fillScreen: noop, centerWindow: noop, showNotifications: noop, showHistory: noop, share: noop, newWindow: noop, closeWindow: noop, pasteImage: noop, pasteReplace: noop, capture: noop, openSettings: noop, clearRecents: noop, ...over,
 });
 

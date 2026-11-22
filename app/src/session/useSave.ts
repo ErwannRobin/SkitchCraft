@@ -8,9 +8,10 @@ import type { NotifyType } from '../ui/notifications';
 import { t } from '../i18n';
 import { beside } from '../ui/commands';
 import type { Dialogs } from './Dialogs';
-import type { ExportExtra } from './ExportSheet';
+import type { ExportChoice, ExportExtra } from './ExportSheet';
+import { parseSendId, type SendTarget } from './sendTargets';
 import {
-  normalizeExportPrefs, outputSize, overwriteDecision, reconcilePath, replaceMessage, samePath, suggestName, type SaveTarget,
+  buildExportOptions, directSaveFormat, normalizeExportPrefs, outputSize, overwriteDecision, recommendedDestination, reconcilePath, replaceMessage, samePath, suggestName, type SaveTarget,
 } from './save';
 
 /** The item being saved, captured before any await so a navigation during a dialog cannot mix two images. */
@@ -39,6 +40,12 @@ interface Deps {
   saveDocument?(): Promise<boolean>;
   savePdf?(): Promise<boolean>;
   saveAnimated?(): Promise<boolean>;
+  /** The "Send to" tiles (built by App from the backend's share services and cloud folders). */
+  sendTargets?(): Promise<SendTarget[]>;
+  /** Performs a send chosen in the export sheet (copy, system service, social site): `choice.send` is the target id. Cloud folders are handled here. */
+  send?(choice: ExportChoice): Promise<boolean>;
+  /** Advanced mode is on (default: yes, the full export sheet). Off: the sheet shows one recommended format. */
+  advanced?(): boolean;
 }
 
 /** What the item is, for the destinations Save As offers (a picture can go to any picture format). */
@@ -54,6 +61,8 @@ export interface SaveOpts { force?: boolean }
 
 const fmtBytes = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MiB` : `${Math.max(1, Math.round(n / 1024))} KiB`);
 const SELF_WRITE_MS = 3000;
+/** `name` inside `dir`, with the separator the folder path already uses. */
+const joinPath = (dir: string, name: string): string => (/[\\/]$/.test(dir) ? `${dir}${name}` : `${dir}${dir.includes('\\') && !dir.includes('/') ? '\\' : '/'}${name}`);
 
 export function useSave(d: Deps) {
   const deps = useRef(d); deps.current = d;
@@ -83,24 +92,53 @@ export function useSave(d: Deps) {
     try {
       const dest = deps.current.destination?.(item.key) ?? { kind: 'picture' as const };
       const extras: ExportExtra[] = [];
+      // the source file's size: an animation keeps about its size; a .skitchcraft is an OpenRaster file plus the original
+      const sourceBytes = () => (item.sourcePath ? backend.fileStat(item.sourcePath).then((st) => st.size, () => 0) : Promise.resolve(0));
       const pdfBytes = dest.kind === 'pdf' && item.sourcePath ? (await backend.fileStat(item.sourcePath).catch(() => null))?.size : undefined;
       if (dest.kind === 'pdf') extras.push({ id: 'pdf', label: 'PDF', bytes: pdfBytes, note: dest.count > 1 ? t('The whole PDF is written, every page with its annotations.') : undefined });
-      if (dest.kind === 'animation') extras.push({ id: 'animation', label: dest.ext.toUpperCase(), note: t('The animation keeps its format; annotations are drawn on every frame.') });
-      if (deps.current.saveDocument) extras.push({ id: 'skitchcraft', label: t('SkitchCraft document (.skitchcraft)'), note: t('Keeps the picture and every annotation editable.') });
+      if (dest.kind === 'animation') extras.push({ id: 'animation', label: dest.ext.toUpperCase(), note: t('The animation keeps its format; annotations are drawn on every frame.'), estimate: sourceBytes });
+      if (deps.current.saveDocument) extras.push({ id: 'skitchcraft', label: t('SkitchCraft document (.skitchcraft)'), note: t('Keeps the picture and every annotation editable.'),
+        estimate: async () => (await backend.estimateExport(item.snapshot.docId, item.snapshot.annotations, item.snapshot.crop, { format: 'ora' }, item.snapshot.pad ?? null)) + (await sourceBytes()) });
       const onePage = dest.kind === 'pdf' && dest.count > 1;
       const [format, quality, lossless] = await Promise.all([
         backend.prefGet('export.format').catch(() => null), backend.prefGet('export.quality').catch(() => null), backend.prefGet('export.webpLossless').catch(() => null),
       ]);
+      // The tiles load while the sheet is already open (it fills them in when ready); a failure means no tiles.
+      let send: Promise<SendTarget[]> | undefined;
+      try { send = deps.current.sendTargets ? deps.current.sendTargets().catch(() => []) : undefined; } catch { send = undefined; }
       const size = item.snapshot.size ?? outputSize(item.displayDoc, item.snapshot.crop);
+      const hasAlpha = item.displayDoc.hasAlpha || !!item.snapshot.pad;
+      const simple = deps.current.advanced ? !deps.current.advanced() : false;
+      const prefs = normalizeExportPrefs(format, quality, lossless);
+      // Simple mode: the one recommended destination is pre-selected (an extra via `initial`, a picture via `defaults.format`)
+      const rec = simple ? recommendedDestination({ kind: dest.kind, sourceFormat: item.sourceFormat, hasAlpha }) : null;
       const chosen = await dialogs.exportSheet({
-        ...size, cropped: !!item.snapshot.crop, annotated: item.snapshot.annotations.length > 0, hasAlpha: item.displayDoc.hasAlpha || !!item.snapshot.pad, sourceOra: item.sourceFormat?.toLowerCase() === 'ora',
-        defaults: normalizeExportPrefs(format, quality, lossless),
+        simple,
+        ...size, cropped: !!item.snapshot.crop, annotated: item.snapshot.annotations.length > 0, hasAlpha, sourceOra: item.sourceFormat?.toLowerCase() === 'ora',
+        defaults: rec?.kind === 'picture' ? { ...prefs, format: rec.format } : prefs,
         extras, pictures: dest.kind !== 'animation',
         estimate: (o) => backend.estimateExport(item.snapshot.docId, item.snapshot.annotations, item.snapshot.crop, o, item.snapshot.pad ?? null),
-        initial: dest.kind === 'pdf' ? 'pdf' : dest.kind === 'animation' ? 'animation' : undefined,
+        send,
+        initial: rec ? (rec.kind === 'extra' ? rec.id : undefined) : dest.kind === 'pdf' ? 'pdf' : dest.kind === 'animation' ? 'animation' : undefined,
         pictureNote: onePage ? t('Only page {page} of {count} is exported.', { page: dest.page, count: dest.count }) : undefined,
       });
       if (!chosen) return false;
+      // Sending: cloud folders are a normal Save As whose dialog opens in that folder (picture formats only: the sheet
+      // disables cloud tiles while a document destination is selected); everything else is App's `send`.
+      const sent = chosen.send ? parseSendId(chosen.send) : null;
+      if (chosen.send && sent?.kind === 'social') {
+        // A web post cannot take a picture from us: say what happens before copying and opening the site.
+        const site = sent.site.label;
+        const r = await dialogs.confirm({
+          title: t('Share on {site}', { site }),
+          message: t('SkitchCraft cannot attach a picture to a web post by itself, so:\n1. The picture is copied to the clipboard.\n2. {site} opens in your browser.\n3. Click in the new post and press {keys} to paste.\n4. Publish your post.', { site, keys: mac ? '⌘V' : 'Ctrl+V' }),
+          buttons: [{ id: 'cancel', label: t('Cancel') }, { id: 'go', label: t('Copy and open {site}', { site }), kind: 'primary' }], cancelId: 'cancel',
+        });
+        if (r !== 'go') return false;
+      }
+      if (chosen.send && sent?.kind !== 'cloud') return (await deps.current.send?.(chosen)) ?? false;
+      const cloudDir = sent?.kind === 'cloud' ? sent.path : null;
+      if (cloudDir && chosen.extra) return false;
       if (chosen.extra === 'skitchcraft') return (await deps.current.saveDocument?.()) ?? false;
       if (chosen.extra === 'pdf') return (await deps.current.savePdf?.()) ?? false;
       if (chosen.extra === 'animation') return (await deps.current.saveAnimated?.()) ?? false;
@@ -112,9 +150,11 @@ export function useSave(d: Deps) {
         });
         if (r !== 'export') return false;
       }
-      const out = await backend.pickSavePath(beside(item.sourcePath, suggestName(item.fileName, chosen.format)), chosen.format);
+      const name = suggestName(item.fileName, chosen.format);
+      const out = await backend.pickSavePath(cloudDir ? joinPath(cloudDir, name) : beside(item.sourcePath, name), chosen.format);
       if (!out) return false;
-      const { path, options } = reconcilePath(out, chosen);
+      const { send: _s, extra: _x, ...picked } = chosen;
+      const { path, options } = reconcilePath(out, picked);
       if (item.sourcePath && samePath(path, item.sourcePath, caseInsensitive || mac)) {
         const r = await dialogs.confirm({
           title: 'Replace the original image?', message: replaceMessage(item.sourceFormat),
@@ -138,7 +178,18 @@ export function useSave(d: Deps) {
     if (!o.force && deps.current.isBusy()) return false;
     const item = deps.current.current(); if (!item) return false;
     const t = targets.current.get(item.key);
-    if (!t) return saveAsItem(item);
+    if (!t) {
+      // First Save of a file opened from disk: write under its own name and format, no sheet, no dialog.
+      const dest = deps.current.destination?.(item.key) ?? { kind: 'picture' as const };
+      const format = directSaveFormat(item.sourcePath, dest);
+      if (!format || !item.sourcePath) return saveAsItem(item);
+      try {
+        const { backend } = deps.current;
+        const [quality, lossless] = await Promise.all([backend.prefGet('export.quality').catch(() => null), backend.prefGet('export.webpLossless').catch(() => null)]);
+        const prefs = normalizeExportPrefs(format, quality, lossless);
+        return await write(item, item.sourcePath, buildExportOptions({ format, quality: prefs.quality, lossless: prefs.lossless }));
+      } catch (e) { deps.current.fail(e); return false; }
+    }
     try {
       const now = await deps.current.backend.fileStat(t.path);
       if (overwriteDecision(t, now) === 'write') return await write(item, t.path, t.options);

@@ -1,7 +1,7 @@
 import { useRef, type RefObject } from 'react';
 import { t } from '../i18n';
 import type { DragFile } from '../lib/backend';
-import { ChevronIcon, FilmIcon, HudIcon, KeysIcon } from './icons';
+import { ChevronIcon, FilmIcon, KeysIcon } from './icons';
 import type { ExportFormatId } from '../lib/types';
 import { PopList, usePopover } from './Popover';
 import { PageField } from './PageField';
@@ -20,7 +20,7 @@ interface Props {
   onZoom(z: ZoomChoice): void; onExport(): void;
   crop?: { width: number; height: number } | null; onClearCrop?(): void;
   edited: boolean; onShortcuts(): void;
-  hasFolder: boolean; filmstrip: boolean; onFilmstrip(): void; hud: boolean; onHud(): void;
+  hasFolder: boolean; filmstrip: boolean; onFilmstrip(): void;
   /** A PDF page is shown: its number (1-based), the page count, and where typing a number goes. */
   page?: { n: number; count: number; onGo(n: number): void; inputRef?: RefObject<HTMLInputElement | null> };
   /** Desktop: renders the flattened image to a temporary file when the tab is pressed (null = can't). */
@@ -95,7 +95,6 @@ export function StatusBar(p: Props) {
         </div>
         <span className="sb-name" title={p.fileName ?? ''}>{p.fileName ?? ''}</span>
         {p.edited && <span className="edited-dot" title={t('Image edited (undoable)')} role="img" aria-label={t('Image edited')} />}
-        <button type="button" className="sb-btn" disabled={!p.hasDoc} onClick={p.onExport} title={t('Save As / Export… (⇧⌘S)')}>{t('Export…')}</button>
       </div>
 
       <DragTab p={p} />
@@ -110,7 +109,6 @@ export function StatusBar(p: Props) {
         {p.page && <PageField page={p.page.n} count={p.page.count} onGo={p.page.onGo} inputRef={p.page.inputRef} />}
         <span className="sb-dims">{p.dims ?? ''}</span>
         <button type="button" className="sb-icon" aria-pressed={p.filmstrip} disabled={!p.hasFolder} onClick={p.onFilmstrip} aria-label={t('Toggle filmstrip')} title={t('Filmstrip')}><FilmIcon /></button>
-        <button type="button" className="sb-icon" aria-pressed={p.hud} onClick={p.onHud} aria-label={t('Toggle performance HUD')} title={t('Performance HUD (⇧⌘H)')}><HudIcon /></button>
         <button type="button" className="sb-icon" onClick={p.onShortcuts} aria-label={t('Keyboard shortcuts')} title={t('Keyboard shortcuts (⌘/)')}><KeysIcon /></button>
       </div>
     </footer>

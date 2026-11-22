@@ -5,6 +5,8 @@ import { useModal } from '../ui/useModal';
 import type { ExportFormatId, ExportOptions } from '../lib/types';
 import { FORMATS, ORA_MERGE_NOTE, buildExportOptions, dropsAlpha, usesQuality } from './save';
 import { formatBytes } from './fileSize';
+import type { SendGroup, SendTarget } from './sendTargets';
+import { MARK_VIEWBOX } from './socialMarks';
 import './session.css';
 
 export interface ExportSheetProps {
@@ -26,6 +28,13 @@ export interface ExportSheetProps {
   pictureNote?: string;
   /** Estimated size in bytes of the picture written with these options (rejects: no estimate is shown). */
   estimate?: (o: ExportOptions) => Promise<number>;
+  /** "Send to" tiles (copy, system services, social, cloud). May still be loading: the section fills in when the promise settles; absent/empty: no section. */
+  send?: SendTarget[] | Promise<SendTarget[]>;
+  /**
+   * Simple mode: only the pre-selected (recommended) destination is shown, with its size, plus the share tiles; a
+   * "More formats…" button expands the full sheet in place. Default: the full sheet.
+   */
+  simple?: boolean;
   onSubmit(o: ExportChoice): void;
   onCancel(): void;
 }
@@ -36,11 +45,15 @@ export interface ExportExtra {
   caption?: string;
   /** Known size of what this destination writes. */
   bytes?: number;
+  /** Estimates the size of what this destination writes (when `bytes` is unknown; rejects: nothing is shown). */
+  estimate?: () => Promise<number>;
 }
-/** The chosen picture options; `extra` is set when an extra destination was chosen instead (options are then the defaults). */
-export type ExportChoice = ExportOptions & { extra?: string };
+/** The chosen picture options; `extra` is set when an extra destination was chosen instead (options are then the defaults); `send` is the id of a "Send to" tile. */
+export type ExportChoice = ExportOptions & { extra?: string; send?: string };
 
 const ESTIMATE_DELAY_MS = 200;
+const pictureKey = (o: ExportOptions) => `p:${JSON.stringify(o)}`;
+const extraKey = (id: string) => `x:${id}`;
 
 /** Short card captions (English keys, translated). */
 function formatCaption(id: ExportFormatId): string {
@@ -63,11 +76,34 @@ function extraCaption(x: ExportExtra): string {
 }
 const extraName = (x: ExportExtra) => (x.id === 'skitchcraft' ? t('SkitchCraft') : x.label);
 
-function Card(p: { label: string; caption: string; checked: boolean; onSelect(): void }) {
+function Card(p: { label: string; caption: string; size?: number | null; checked: boolean; onSelect(): void }) {
   return (
     <button type="button" role="radio" aria-checked={p.checked} tabIndex={p.checked ? 0 : -1} className="fmt-card" autoFocus={p.checked} onClick={p.onSelect}>
-      <span className="fmt-name">{p.label}</span>
+      <span className="fmt-top">
+        <span className="fmt-name">{p.label}</span>
+        {p.size != null && <span className="fmt-size">≈ {formatBytes(p.size)}</span>}
+      </span>
       <span className="fmt-cap">{p.caption}</span>
+    </button>
+  );
+}
+
+const groupCaption = (k: 'system' | 'social' | 'cloud'): string => (k === 'system' ? t('Copy & system') : k === 'social' ? t('Social networks') : t('Cloud'));
+const sectionOf = (g: SendGroup): 'system' | 'social' | 'cloud' => (g === 'copy' ? 'system' : g);
+
+function Tile({ target, off, onSend }: { target: SendTarget; off?: string; onSend(): void }) {
+  const reason = target.reason ?? off;
+  const badge = target.icon
+    ? <img className="send-icon" src={target.icon} alt="" draggable={false} />
+    : target.id === 'copy'
+      ? <span className="send-icon send-mono copy" aria-hidden="true"><Svg size={18}><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 012-2h9" /></Svg></span>
+      : target.mark
+        ? <span className="send-icon send-mono" style={{ background: target.tint }} aria-hidden="true"><svg width="18" height="18" viewBox={MARK_VIEWBOX} fill="#fff"><path d={target.mark} /></svg></span>
+        : <span className="send-icon send-mono" style={{ background: target.tint }} aria-hidden="true">{target.monogram}</span>;
+  return (
+    <button type="button" className="send-tile" disabled={!!reason} title={reason ?? target.hint ?? target.label} aria-label={reason ? `${target.label} (${reason})` : target.label} onClick={onSend}>
+      {badge}
+      <span className="send-label">{target.label}</span>
     </button>
   );
 }
@@ -91,27 +127,71 @@ export function ExportSheet(p: ExportSheetProps) {
   const [format, setFormat] = useState<ExportFormatId>(p.defaults.format);
   const [quality, setQuality] = useState(p.defaults.quality);
   const [lossless, setLossless] = useState(p.defaults.lossless);
+  const [expanded, setExpanded] = useState(false);
+  /** Simple mode, not expanded: one recommended destination, no options. */
+  const compact = !!p.simple && !expanded;
   useModal(root, p.onCancel);
   const chosenExtra = extras.find((x) => x.id === extra) ?? null;
   const q = usesQuality({ format, lossless });
 
-  // Estimated size of the picture: debounced, stale answers ignored, nothing shown when it fails.
-  const pictureOptions = useMemo(() => buildExportOptions({ format, quality, lossless }), [format, quality, lossless]);
-  const optionsKey = JSON.stringify(pictureOptions);
+  // Estimated sizes, one request at a time (each renders a reduced image): the selected card first, the others after,
+  // debounced, cached by options key (stale answers are simply cached under their own key), nothing shown on failure.
   const estimate = p.estimate;
-  const [est, setEst] = useState<{ bytes: number | null; pending: boolean }>({ bytes: null, pending: !!estimate });
+  const pictureOptions = useMemo(() => buildExportOptions({ format, quality, lossless }), [format, quality, lossless]);
+  const estimateRef = useRef(estimate); estimateRef.current = estimate;
+  const jobs = useMemo(() => {
+    const list: { key: string; selected: boolean; run(): Promise<number> }[] = [];
+    if (estimate && pictures) {
+      for (const f of FORMATS) {
+        const o = buildExportOptions({ format: f.id, quality, lossless });
+        list.push({ key: pictureKey(o), selected: !extra && f.id === format, run: () => estimateRef.current!(o) });
+      }
+    }
+    for (const x of extras) if (x.bytes == null && x.estimate) list.push({ key: extraKey(x.id), selected: extra === x.id, run: () => x.estimate!() });
+    list.sort((a, b) => Number(b.selected) - Number(a.selected));
+    return compact ? list.filter((j) => j.selected) : list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estimate, pictures, extras, quality, lossless, format, extra, compact]);
+  const sizes = useRef(new Map<string, number | null>());
+  const chain = useRef<Promise<void>>(Promise.resolve());
+  const [, bump] = useState(0);
+  const jobKeys = jobs.map((j) => j.key).join('|');
   useEffect(() => {
-    if (!estimate || chosenExtra) return;
     let live = true;
-    setEst((s) => ({ ...s, pending: true }));
     const timer = setTimeout(() => {
-      estimate(JSON.parse(optionsKey) as ExportOptions).then(
-        (bytes) => { if (live) setEst({ bytes: Number.isFinite(bytes) && bytes >= 0 ? bytes : null, pending: false }); },
-        () => { if (live) setEst({ bytes: null, pending: false }); },
-      );
+      chain.current = chain.current.then(async () => {
+        for (const j of jobs) {
+          if (!live) return;
+          if (sizes.current.has(j.key)) continue;
+          try { const n = await j.run(); sizes.current.set(j.key, Number.isFinite(n) && n >= 0 ? n : null); } catch { sizes.current.set(j.key, null); }
+          if (live) bump((v) => v + 1);
+        }
+      });
     }, ESTIMATE_DELAY_MS);
     return () => { live = false; clearTimeout(timer); };
-  }, [estimate, optionsKey, chosenExtra]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobKeys]);
+  const sizeOf = (key: string): number | null => sizes.current.get(key) ?? null;
+  const pictureSize = (f: ExportFormatId) => (estimate ? sizeOf(pictureKey(buildExportOptions({ format: f, quality, lossless }))) : null);
+
+  // "Send to" tiles: may arrive after the sheet opened.
+  const [targets, setTargets] = useState<SendTarget[]>(Array.isArray(p.send) ? p.send : []);
+  useEffect(() => {
+    let live = true;
+    if (Array.isArray(p.send)) setTargets(p.send);
+    else if (p.send) p.send.then((v) => { if (live) setTargets(Array.isArray(v) ? v : []); }, () => {});
+    return () => { live = false; };
+  }, [p.send]);
+  const currentChoice = (): ExportChoice => (extra
+    ? { ...buildExportOptions({ format: p.defaults.format, quality: p.defaults.quality, lossless: p.defaults.lossless }), extra }
+    : buildExportOptions({ format, quality, lossless }));
+  const sections = useMemo(() => {
+    const by: Record<'system' | 'social' | 'cloud', SendTarget[]> = { system: [], social: [], cloud: [] };
+    for (const x of targets) by[sectionOf(x.group)].push(x);
+    return (Object.keys(by) as (keyof typeof by)[]).filter((k) => by[k].length > 0).map((k) => ({ key: k, items: by[k] }));
+  }, [targets]);
+  /** Only a picture can be copied, posted or put in a cloud folder: with a document destination chosen those tiles wait. */
+  const offFor = (g: SendGroup): string | undefined => (extra && g !== 'system' ? t('Choose a picture format to use this') : undefined);
 
   // Arrow keys move the choice across every card (pictures, then documents).
   const onKeys = (e: KeyboardEvent) => {
@@ -124,13 +204,31 @@ export function ExportSheet(p: ExportSheetProps) {
     next.click(); next.focus();
   };
 
+  const shareBlock = sections.length > 0 && (
+    <div className={`export-send${compact ? ' share' : ''}`}>
+      <span className="dlg-label">{compact ? t('Share') : t('Send to')}</span>
+      {sections.map((sec) => (
+        <div key={sec.key} className="send-group" role="group" aria-label={sections.length > 1 ? groupCaption(sec.key) : t('Send to')}>
+          {sections.length > 1 && <span className="send-cap">{groupCaption(sec.key)}</span>}
+          <div className="send-grid">
+            {sec.items.map((x) => <Tile key={x.id} target={x} off={offFor(x.group)} onSend={() => p.onSubmit({ ...currentChoice(), send: x.id })} />)}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+
+  const recName = chosenExtra ? extraName(chosenExtra) : formatName(format, FORMATS.find((f) => f.id === format)?.label ?? format);
+  const recCaption = chosenExtra ? extraCaption(chosenExtra) : formatCaption(format);
+
   const sizeText = `${p.width} × ${p.height} px`;
   const both = pictures && extras.length > 0;
-  const sizeStat = chosenExtra
-    ? (chosenExtra.bytes != null ? <span className="sum-size">≈ {formatBytes(chosenExtra.bytes)}</span> : null)
-    : est.bytes != null || est.pending
-      ? <span className={`sum-size${est.pending ? ' pending' : ''}`} aria-live="polite">{est.bytes != null ? `≈ ${formatBytes(est.bytes)}` : t('Estimating…')}</span>
-      : null;
+  const selKey = chosenExtra ? extraKey(chosenExtra.id) : pictureKey(pictureOptions);
+  const selBytes = chosenExtra ? chosenExtra.bytes ?? sizeOf(selKey) : estimate ? sizeOf(selKey) : null;
+  const selPending = !chosenExtra && !!estimate && !sizes.current.has(selKey);
+  const sizeStat = !compact && (selBytes != null || selPending)
+    ? <span className={`sum-size${selPending ? ' pending' : ''}`} aria-live="polite">{selBytes != null ? `≈ ${formatBytes(selBytes)}` : t('Estimating…')}</span>
+    : null;
 
   return (
     <div className="overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) p.onCancel(); }}>
@@ -139,14 +237,29 @@ export function ExportSheet(p: ExportSheetProps) {
           <h2 id="export-title">{t('Save As / Export')}</h2>
           <button type="button" className="icon-btn small" onClick={p.onCancel} aria-label={t('Close')}><CloseIcon /></button>
         </header>
-        <form className="dlg-body" onSubmit={(e) => { e.preventDefault(); p.onSubmit(extra ? { ...buildExportOptions({ format: p.defaults.format, quality: p.defaults.quality, lossless: p.defaults.lossless }), extra } : buildExportOptions({ format, quality, lossless })); }}>
+        <form className="dlg-body" onSubmit={(e) => { e.preventDefault(); p.onSubmit(currentChoice()); }}>
+          {compact ? (<>
+          <div className="dlg-field">
+            <span className="dlg-label">{t('Format')}</span>
+            <div className="rec-card">
+              <span className="fmt-top">
+                <span className="fmt-name">{recName}</span>
+                {selBytes != null ? <span className="fmt-size">≈ {formatBytes(selBytes)}</span> : selPending ? <span className="fmt-size pending">{t('Estimating…')}</span> : null}
+              </span>
+              <span className="fmt-cap">{recCaption}</span>
+            </div>
+            <button type="button" className="link-btn" onClick={() => setExpanded(true)}>{t('More formats…')}</button>
+          </div>
+          {!chosenExtra && p.hasAlpha && dropsAlpha(format) && <Note tone="warn">{t('{format} has no transparency: transparent areas become white.', { format: format.toUpperCase() })}</Note>}
+          {!chosenExtra && p.pictureNote && <Note tone="warn">{p.pictureNote}</Note>}
+          </>) : (<>
           <div className="export-formats" role="radiogroup" aria-label={t('Format')} onKeyDown={onKeys}>
             {pictures && (
               <div className="dlg-field">
                 <span className="dlg-label">{both ? t('Picture') : t('Format')}</span>
                 <div className="fmt-grid">
                   {FORMATS.map((f) => (
-                    <Card key={f.id} label={formatName(f.id, f.label)} caption={formatCaption(f.id)} checked={!extra && format === f.id} onSelect={() => { setExtra(null); setFormat(f.id); }} />
+                    <Card key={f.id} label={formatName(f.id, f.label)} caption={formatCaption(f.id)} size={pictureSize(f.id)} checked={!extra && format === f.id} onSelect={() => { setExtra(null); setFormat(f.id); }} />
                   ))}
                 </div>
               </div>
@@ -156,7 +269,7 @@ export function ExportSheet(p: ExportSheetProps) {
                 <span className="dlg-label">{both ? t('Document') : t('Format')}</span>
                 <div className="fmt-grid">
                   {extras.map((x) => (
-                    <Card key={x.id} label={extraName(x)} caption={extraCaption(x)} checked={extra === x.id} onSelect={() => setExtra(x.id)} />
+                    <Card key={x.id} label={extraName(x)} caption={extraCaption(x)} size={x.bytes ?? sizeOf(extraKey(x.id))} checked={extra === x.id} onSelect={() => setExtra(x.id)} />
                   ))}
                 </div>
               </div>
@@ -181,14 +294,17 @@ export function ExportSheet(p: ExportSheetProps) {
           {p.hasAlpha && dropsAlpha(format) && <Note tone="warn">{t('{format} has no transparency: transparent areas become white.', { format: format.toUpperCase() })}</Note>}
           {p.pictureNote && <Note>{p.pictureNote}</Note>}
           </>)}
-          <div className="export-summary">
-            <span className="sum-dims">{sizeText}{p.cropped ? ` (${t('crop applied')})` : ''}</span>
-            {sizeStat && <span className="sum-sep" aria-hidden="true">·</span>}
-            {sizeStat}
-          </div>
+          </>)}
+          {shareBlock}
           <footer className="dlg-actions">
+            {/* in the footer: always visible, never under it when the body scrolls */}
+            <div className="export-summary">
+              <span className="sum-dims">{sizeText}{p.cropped ? ` (${t('crop applied')})` : ''}</span>
+              {sizeStat && <span className="sum-sep" aria-hidden="true">·</span>}
+              {sizeStat}
+            </div>
             <button type="button" className="dlg-btn" onClick={p.onCancel}>{t('Cancel')}</button>
-            <button type="submit" className="dlg-btn primary">{t('Save…')}</button>
+            <button type="submit" className="dlg-btn primary" autoFocus={compact}>{t('Save…')}</button>
           </footer>
         </form>
       </div>
