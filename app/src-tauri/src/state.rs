@@ -4,17 +4,19 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
-use serde::Serialize;
 use sc_annotate::FontSet;
 use sc_engine::{DecodeOptions, ImageStore};
 use sc_folder::{FolderEntry, ThumbCache};
+use serde::Serialize;
 
 const DEFAULT_BUDGET_MB: u64 = 1536;
 /// A decoded animation and its id.
 type KeptAnimation = (u64, Arc<sc_engine::DecodedAnimation>);
 /// Decoded animations kept for playback (the one on screen, plus the previous ones for undo / history).
 const MAX_ANIMATIONS: usize = 3;
-const MAX_LISTINGS: usize = 8;
+/// Folder listings kept for thumbnails, least recently used dropped first. A PDF opened from a folder makes several
+/// listings of its pages while it renders: the folder listing beside it must survive them (or its thumbnails 404).
+const MAX_LISTINGS: usize = 32;
 
 /// Counting semaphore used to bound concurrent preloads.
 pub struct Semaphore {
@@ -65,7 +67,9 @@ pub struct EngineStats {
 #[derive(Default)]
 struct Listings {
     next_id: u64,
-    map: HashMap<u64, Arc<Vec<FolderEntry>>>,
+    /// Use counter: each listing remembers when it was last added or read.
+    tick: u64,
+    map: HashMap<u64, (Arc<Vec<FolderEntry>>, u64)>,
 }
 
 pub struct AppState {
@@ -111,6 +115,7 @@ impl AppState {
             fonts: OnceLock::new(),
             listings: Mutex::new(Listings {
                 next_id: 1,
+                tick: 0,
                 map: HashMap::new(),
             }),
             animations: Mutex::new((1, Vec::new())),
@@ -142,14 +147,21 @@ impl AppState {
         a.1.iter().find(|(i, _)| *i == id).map(|(_, x)| x.clone())
     }
 
-    /// Stores a listing and returns its id; only the most recent ones are kept.
+    /// Stores a listing and returns its id; only the most recently used ones are kept.
     pub fn add_listing(&self, entries: Vec<FolderEntry>) -> u64 {
         let mut l = self.listings.lock().unwrap_or_else(|e| e.into_inner());
         let id = l.next_id;
         l.next_id += 1;
-        l.map.insert(id, Arc::new(entries));
+        l.tick += 1;
+        let tick = l.tick;
+        l.map.insert(id, (Arc::new(entries), tick));
         while l.map.len() > MAX_LISTINGS {
-            let Some(oldest) = l.map.keys().min().copied() else {
+            let Some(oldest) = l
+                .map
+                .iter()
+                .min_by_key(|(_, (_, used))| *used)
+                .map(|(k, _)| *k)
+            else {
                 break;
             };
             l.map.remove(&oldest);
@@ -157,13 +169,15 @@ impl AppState {
         id
     }
 
+    /// The listing, marked as just used.
     pub fn listing(&self, id: u64) -> Option<Arc<Vec<FolderEntry>>> {
-        self.listings
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .map
-            .get(&id)
-            .cloned()
+        let mut l = self.listings.lock().unwrap_or_else(|e| e.into_inner());
+        l.tick += 1;
+        let tick = l.tick;
+        l.map.get_mut(&id).map(|(entries, used)| {
+            *used = tick;
+            entries.clone()
+        })
     }
 
     pub fn record_tile(&self, ns: u64) {

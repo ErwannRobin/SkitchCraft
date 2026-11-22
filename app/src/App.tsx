@@ -18,7 +18,7 @@ import { CompareView } from './compare/CompareView';
 import { Filmstrip } from './folder/Filmstrip';
 import { GridView } from './folder/GridView';
 import { PdfStrips } from './folder/PdfStrips';
-import { arrowTarget, isPdfPath, liveParent, parentMode, type PdfParent } from './folder/stripState';
+import { arrowTarget, isPdfPath, liveParent, pagesKeyTarget, parentMode, type PdfParent } from './folder/stripState';
 import type { SortChoice } from './folder/gridMeta';
 import { reverseListing, sortAction, type OrderedListing } from './folder/listingSort';
 import { InspectorPanel } from './inspector/InspectorPanel';
@@ -644,7 +644,9 @@ export default function App({ backend }: { backend: Backend }) {
   const openPdfRef = useRef<(path: string, start?: PdfStart, from?: PdfFrom) => Promise<void>>(async () => {});
   /** The folder a PDF was opened from (see folder/stripState.ts); only live while a page of that PDF is open. */
   const [pdfParent, setPdfParent] = useState<PdfParent | null>(null);
-  const [folderUnfolded, setFolderUnfolded] = useState(false);
+  /** A several-page PDF from a folder: its pages are open as a sub-menu above the folder strip (↑ opens, ↓ closes). */
+  const [pagesOpen, setPagesOpen] = useState(false);
+  const pagesOpenRef = useRef(false); pagesOpenRef.current = pagesOpen;
   const savePdfRef = useRef<(ask: boolean) => Promise<boolean>>(async () => false);
   /** Set once the document opener exists (it needs openFile, defined below). */
   const openDocRef = useRef<(path: string) => Promise<void>>(async () => {});
@@ -732,14 +734,14 @@ export default function App({ backend }: { backend: Backend }) {
     /** Keeps the folder the PDF was picked from beside its pages (once its pages are the listing shown). */
     const adopt = (count: number) => {
       if (!from || pdfPages.current.get(listingRef.current?.entries[0]?.path ?? '')?.pdf !== path) return; // not when the open was declined (the old listing came back)
-      setPdfParent({ ...from, pdf: path, pages: count }); setFolderUnfolded(false);
+      setPdfParent({ ...from, pdf: path, pages: count }); setPagesOpen(false);
     };
     const known = pdfDocs.current.get(path);
     if (known?.pages.length) {
       const l = await backend.listPaths(known.pages, 'name');
       await openListing(l, true, false);
       adopt(known.proxy?.numPages ?? known.pages.length);
-      void backend.recentAdd(path, { fileType: 'pdf' }).catch(() => {});
+      if (!from) void backend.recentAdd(path, { fileType: 'pdf' }).catch(() => {}); // a PDF reached by browsing a folder is not a recent file
       const at = start && start.page > 0 ? l.entries.findIndex((e) => e.path === known.pages[start.page]) : -1;
       if (at > 0) await openIndex(at);
       return;
@@ -791,8 +793,8 @@ export default function App({ backend }: { backend: Backend }) {
           // the recent file is the PDF, not the picture of its page
           await openListing(l, true, false);
           adopt(pg.count);
-          void backend.recentAdd(path, { fileType: 'pdf', width: Math.round(pg.width), height: Math.round(pg.height) }).catch(() => {});
-        } else if (pg.index % 4 === 3 || pg.index === pg.count - 1) await grow();
+          if (!from) void backend.recentAdd(path, { fileType: 'pdf', width: Math.round(pg.width), height: Math.round(pg.height) }).catch(() => {});
+        } else if (pg.index === 3 || pg.index === 15 || (pg.index > 15 && (pg.index - 15) % 32 === 0) || pg.index === pg.count - 1) await grow();
         await jump();
         return listingId === null || listingRef.current?.listingId === listingId;
       });
@@ -813,8 +815,11 @@ export default function App({ backend }: { backend: Backend }) {
       if (await backend.probeMedia(path).catch(() => null)) return openFile(path);
       const l = await fetchListing(path);
       if (l.selectedIndex != null) return openFile(path);
-      if (l.entries.length) await openListing(l, false, false);
-      else setError({ code: 'invalid', message: 'No supported images in that folder.' });
+      if (l.entries.length) {
+        await openListing(l, false, false);
+        // the folder is the recent item, not the files browsed in it
+        if (listingRef.current === l) void backend.recentAdd(path, { fileType: 'folder' }).catch(() => {});
+      } else setError({ code: 'invalid', message: 'No supported images in that folder.' });
     } catch (e) { fail(e); }
   }, [backend, fetchListing, openFile, openListing, fail, editBusy]);
 
@@ -1484,7 +1489,7 @@ export default function App({ backend }: { backend: Backend }) {
   const openFolderEntry = useCallback(async (i: number): Promise<boolean> => {
     const p = parentRef.current; if (!p) return openIndex(i);
     const e = p.listing.entries[i]; if (!e) return false;
-    if (i === p.index) { setFolderUnfolded(false); return true; }
+    if (i === p.index) return true;
     if (isPdfPath(e.path)) {
       void openPdfRef.current(e.path, undefined, { listing: p.listing, index: i, virtual: p.virtual, virtualBase: p.virtualBase });
       return true;
@@ -1506,7 +1511,7 @@ export default function App({ backend }: { backend: Backend }) {
   }, [backend, parent?.listing]);
   const openFromGrid = useCallback(async (i: number) => {
     const p = parentRef.current;
-    if (p && parentMode(p) === 'single') { if (await openFolderEntry(i)) setGridMode(false); return; } // the grid shows the folder of a one-page PDF
+    if (p && (parentMode(p) === 'single' || !pagesOpenRef.current)) { if (await openFolderEntry(i)) setGridMode(false); return; } // the grid shows the folder, unless the pages of a longer PDF are open
     if (i === indexRef.current) { setGridMode(false); return; }
     if (await openIndex(i)) setGridMode(false);
   }, [openIndex, openFolderEntry]);
@@ -1572,6 +1577,17 @@ export default function App({ backend }: { backend: Backend }) {
     if (docFile) void backend.recentAdd(docFile, { fileType: 'skitchcraft', width: s.width, height: s.height }).catch(() => {});
     else platform.addRecent(s);
   };
+  // Browsing never makes recent files: a file becomes one once it is edited (once per file and session).
+  const recentOnEdit = useRef(new Set<string>());
+  useEffect(() => {
+    if (!currentDirty || !doc) return;
+    const pg = pdfPages.current.get(doc.path);
+    const key = pg ? pg.pdf : doc.path;
+    if (recentOnEdit.current.has(key)) return;
+    recentOnEdit.current.add(key);
+    if (pg) void backend.recentAdd(pg.pdf, { fileType: 'pdf' }).catch(() => {});
+    else later.current.addRecent(doc);
+  }, [currentDirty, doc, backend]);
   // default export format (Settings changes it while its sheet is open)
   useEffect(() => {
     if (platform.modalOpen || dialogs.open) return;
@@ -1773,9 +1789,20 @@ export default function App({ backend }: { backend: Backend }) {
       }
       if (k === 'arrowleft' || k === 'arrowright') {
         // with a selection the annotator owns the arrows (nudge)
-        if (!keyAllowed('toolOrNav', gate) || ownsArrowKeys(t) || hasSel || index == null) return;
+        if (!keyAllowed('toolOrNav', gate) || ownsArrowKeys(t) || hasSel) return;
+        const go = arrowTarget(parentRef.current, index, k === 'arrowright' ? 1 : -1, pagesOpenRef.current);
+        if (index == null && !go) return;
         e.preventDefault();
-        { const go = arrowTarget(parentRef.current, index, k === 'arrowright' ? 1 : -1); if (go) void (go.in === 'folder' ? openFolderEntry(go.index) : openIndex(go.index)); }
+        if (go) void (go.in === 'folder' ? openFolderEntry(go.index) : openIndex(go.index));
+        return;
+      }
+      // ↑ opens the pages of a several-page PDF opened from a folder, ↓ goes back to the folder
+      if ((k === 'arrowup' || k === 'arrowdown') && !e.shiftKey) {
+        if (!keyAllowed('toolOrNav', gate) || ownsArrowKeys(t) || hasSel) return;
+        const open = pagesKeyTarget(parentRef.current, pagesOpenRef.current, k === 'arrowup' ? 'up' : 'down');
+        if (open != null) { e.preventDefault(); setPagesOpen(open); }
+        // no PDF pages to open or close: ↓ hides the filmstrip, ↑ brings it back
+        else if (listingRef.current && stripRef.current === (k === 'arrowdown')) { e.preventDefault(); setStrip(k === 'arrowup'); }
         return;
       }
       if (e.shiftKey || !keyAllowed('toolOrNav', gate)) return;
@@ -1794,6 +1821,22 @@ export default function App({ backend }: { backend: Backend }) {
       const t = e.target as HTMLElement;
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || t.closest?.('[role=menu], [role=dialog]')) return;
       e.preventDefault(); e.stopImmediatePropagation(); pdfKeysRef.current.closeFind();
+    };
+    window.addEventListener('keydown', onEsc, true); return () => window.removeEventListener('keydown', onEsc, true);
+  }, []);
+  // Esc with nothing else to leave (pointer tool, no selection, no crop or text being edited) closes the PDF pages, then
+  // hides the filmstrip. Capture phase, so the annotator's own Esc (same key) has not changed the tool yet.
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (dialogsRef.current.open || platformRef.current.modalOpen || overlayRef.current || coveredRef.current || pdfKeysRef.current.findOpen) return;
+      const t = e.target as HTMLElement;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || t.closest?.('[role=menu], [role=dialog], [role=listbox]')) return;
+      const a = annot.current;
+      if (a.isEditing || a.tool !== 'select' || a.selectedIds.length || a.pixelSelection || a.cropDraft) return;
+      if (window.getSelection()?.isCollapsed === false) return; // Esc first drops the selected text
+      if (pagesOpenRef.current && parentRef.current) setPagesOpen(false);
+      else if (stripRef.current && listingRef.current) setStrip(false);
     };
     window.addEventListener('keydown', onEsc, true); return () => window.removeEventListener('keydown', onEsc, true);
   }, []);
@@ -2300,7 +2343,7 @@ export default function App({ backend }: { backend: Backend }) {
             videoModes={platform.videoModes} onRecord={platform.record} />}
           {gridMode && listing && (
             <div className="stage-overlay">
-              {parent && parentMode(parent) === 'single'
+              {parent && (parentMode(parent) === 'single' || !pagesOpen)
                 ? <GridView listing={parent.listing} backend={folderThumbBackend} current={parent.index} annotated={annotated}
                   sort={sort} onSort={(s) => { void sortListing(s); }} thumbSize={thumbSize} onThumbSize={setThumbSize}
                   onOpen={(i) => { void openFromGrid(i); }} onClose={() => setGridMode(false)} />
@@ -2339,7 +2382,8 @@ export default function App({ backend }: { backend: Backend }) {
       </div>
 
       {strip && listing && parent && <PdfStrips parent={parent} pages={listing} pageIndex={index} pageBackend={thumbBackend} folderBackend={folderThumbBackend}
-        unfolded={folderUnfolded} onUnfold={() => setFolderUnfolded((u) => !u)} onFolderSelect={(i) => { void openFolderEntry(i); }} onPageSelect={(i) => { void openIndex(i); }}
+        pagesOpen={pagesOpen} onPagesOpen={setPagesOpen}
+        onFolderSelect={(i) => { if (i === parent.index && parentMode(parent) === 'sub') setPagesOpen((o) => !o); else void openFolderEntry(i); }} onPageSelect={(i) => { void openIndex(i); }}
         annotated={annotated} onPageMenu={openStripMenu} onGrid={toggleGrid} gridShortcut={displayShortcut('⌘G', mac)} />}
       {strip && listing && !parent && <Filmstrip numbered={!!pdfPage} listing={listing} current={index} backend={thumbBackend} onGrid={toggleGrid} gridShortcut={displayShortcut('⌘G', mac)} onSelect={(i) => { void openIndex(i); }} annotated={annotated} onContextMenu={openStripMenu} />}
 

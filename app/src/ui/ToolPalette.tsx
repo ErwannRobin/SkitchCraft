@@ -101,6 +101,11 @@ function Swatch({ color }: { color: Color }) {
   return color.a === 0 ? <span className="swatch swatch-none" /> : <span className="swatch" style={{ background: rgb(color) }} />;
 }
 
+/** The border well: a plain white disc ringed with the border colour (none: the struck-through swatch). */
+function RingSwatch({ color }: { color: Color }) {
+  return color.a === 0 ? <span className="swatch swatch-none" /> : <span className="swatch ring-swatch" style={{ borderColor: rgb(color) }} />;
+}
+
 function ColorWell({ label, choices, value, onPick, ring, disabled }: {
   disabled?: boolean; label: string; choices: { name: string; color: Color }[]; value: Color; onPick(c: Color): void; ring?: boolean;
 }) {
@@ -116,7 +121,7 @@ function ColorWell({ label, choices, value, onPick, ring, disabled }: {
     <div className="tool-wrap" ref={pop.root}>
       <button type="button" data-trigger className={`tool has-variants${ring ? ' ring-well' : ''}`} aria-label={title} title={title} disabled={disabled} aria-haspopup="menu" aria-expanded={pop.open && !disabled}
         onClick={() => { if (disabled) return; setCustom(false); pop.setOpen(!pop.open); }}>
-        <Swatch color={value} />
+        {ring ? <RingSwatch color={value} /> : <Swatch color={value} />}
       </button>
       {pop.open && !disabled && !custom && (
         <PopList label={label} cols={Math.min(choices.length + 2, 6)} className="side flyout swatches">

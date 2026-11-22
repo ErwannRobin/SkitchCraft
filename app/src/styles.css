@@ -147,7 +147,7 @@ kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-le
 .flyout .size-item .glyph { width: var(--gpx, 24px); height: var(--gpx, 24px); }
 .palette > .tool-wrap > .tool .size-dot { background: var(--dot); box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
 .palette > .tool-wrap > .tool .swatch { width: 26px; height: 26px; border-width: 3px; box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 1px 3px rgba(0,0,0,.5); }
-.palette > .tool-wrap > .tool.ring-well .swatch { border-width: 5px; }
+.palette > .tool-wrap > .tool.ring-well .ring-swatch { border-width: 5px; background: #fff; }
 /* Tool option flyouts: a dark band growing out of the strip, icons only, no separators */
 .palette .pop.flyout { left: calc(100% + 7px); top: 0; min-height: 44px; padding: 2px 6px 2px 4px; gap: 2px; align-items: center; align-content: center; background: var(--flyout); border: 0; border-radius: 0 12px 12px 0;
   box-shadow: 6px 3px 14px rgba(0,0,0,.32); color: var(--strip-text); transform-origin: left center; animation: flyout-in 150ms var(--ease); }

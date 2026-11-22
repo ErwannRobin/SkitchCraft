@@ -34,7 +34,8 @@ export const OpenIcon = () => <Svg size={18}><path d="M12 4v10" /><path d="M7.5 
 export const CopyIcon = () => <Svg size={18}><rect x="8" y="8" width="11" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1" /></Svg>;
 export const ExportIcon = () => <Svg size={18}><path d="M12 15V4" /><path d="M7.5 8.5L12 4l4.5 4.5" /><path d="M5 13v6h14v-6" /></Svg>;
 export const TrashIcon = ({ size = 18 }: { size?: number } = {}) => <Svg size={size}><path d="M4.5 7h15" /><path d="M9.5 7V4.5h5V7" /><path d="M6.5 7l1 13h9l1-13" /></Svg>;
-export const FilmIcon = () => <Svg size={16}><rect x="3" y="6" width="18" height="12" rx="1.5" /><path d="M8 6v12M16 6v12" /></Svg>;
+/** The filmstrip toggle: the picture on top, a row of small thumbnails under it. */
+export const FilmIcon = () => <Svg size={16}><rect x="3" y="3" width="18" height="11" rx="1.5" /><rect x="3" y="17" width="4.6" height="4" rx=".8" /><rect x="9.7" y="17" width="4.6" height="4" rx=".8" /><rect x="16.4" y="17" width="4.6" height="4" rx=".8" /></Svg>;
 export const ChevronIcon = () => <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M1 2.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
 export const SearchIcon = () => <Svg size={16}><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></Svg>;
