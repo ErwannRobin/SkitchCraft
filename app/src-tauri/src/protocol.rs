@@ -292,12 +292,18 @@ mod tests {
     }
 
     #[test]
-    fn keeps_only_recent_listings() {
+    fn keeps_only_recently_used_listings() {
         let state = AppState::new(1 << 20);
-        let ids: Vec<u64> = (0..12).map(|_| state.add_listing(vec![])).collect();
+        let folder = state.add_listing(vec![]);
+        let mut ids = vec![];
+        for _ in 0..40 {
+            ids.push(state.add_listing(vec![]));
+            // the folder strip keeps asking for its thumbnails while a PDF's page listings come and go
+            assert!(state.listing(folder).is_some());
+        }
         assert!(state.listing(ids[0]).is_none());
-        assert!(state.listing(ids[3]).is_none());
-        assert!(state.listing(ids[4]).is_some());
-        assert!(state.listing(ids[11]).is_some());
+        assert!(state.listing(ids[8]).is_none());
+        assert!(state.listing(ids[9]).is_some());
+        assert!(state.listing(ids[39]).is_some());
     }
 }
