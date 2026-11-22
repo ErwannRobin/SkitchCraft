@@ -1,5 +1,5 @@
 // Pixel selection of the picture (pointer tool, docs/layers-selection.md §5): pure helpers.
-import type { Point, Rect } from '../lib/types';
+import type { Point, Rect, RegionShape } from '../lib/types';
 import { placeBar } from '../ui/ContextBar';
 
 export interface DocSize { width: number; height: number }
@@ -26,6 +26,29 @@ export function marqueeToPixels(start: Point, end: Point, o: { doc: DocSize; sca
   const dragged = Math.max(Math.abs(end.x - start.x), Math.abs(end.y - start.y)) * o.scale >= o.slop;
   if (!dragged || o.additive || (o.hits > 0 && !o.alt)) return null;
   return pixelRect(start, end, o.doc);
+}
+
+/** True when `p` is inside the selection: its rectangle, or the ellipse inscribed in it. */
+export function pointInSelection(r: Rect | null, shape: RegionShape, p: Point): boolean {
+  if (!r || !pointInRect(r, p)) return false;
+  if (shape === 'rect') return true;
+  const rx = r.width / 2, ry = r.height / 2;
+  if (rx <= 0 || ry <= 0) return false;
+  const dx = (p.x - r.x - rx) / rx, dy = (p.y - r.y - ry) / ry;
+  return dx * dx + dy * dy <= 1;
+}
+
+/**
+ * The end of a drag from `from` towards `to` kept inside the picture. With `ratio` (a box already snapped to a ratio), the box
+ * shrinks evenly towards `from` so its proportions stay; otherwise each side is clamped on its own.
+ */
+export function fitEndInDoc(from: Point, to: Point, doc: DocSize, ratio: boolean): Point {
+  const a = { x: Math.min(Math.max(from.x, 0), doc.width), y: Math.min(Math.max(from.y, 0), doc.height) };
+  if (!ratio) return { x: Math.min(Math.max(to.x, 0), doc.width), y: Math.min(Math.max(to.y, 0), doc.height) };
+  const dx = to.x - a.x, dy = to.y - a.y;
+  const roomX = dx >= 0 ? doc.width - a.x : a.x, roomY = dy >= 0 ? doc.height - a.y : a.y;
+  const k = Math.min(1, Math.abs(dx) > 1e-9 ? roomX / Math.abs(dx) : 1, Math.abs(dy) > 1e-9 ? roomY / Math.abs(dy) : 1);
+  return { x: a.x + dx * k, y: a.y + dy * k };
 }
 
 /** True when `p` is inside `r` (`tol` widens it). */

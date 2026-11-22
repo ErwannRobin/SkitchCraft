@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { editPointMap } from '../annotate/transform';
 import type { AnnotatorApi, ImageEditExtra, PointMap } from '../annotate/toolState';
 import { errorMessage, type Backend } from '../lib/backend';
-import type { Adjustments, Annotation, AngleFill, EditCapabilities, EditOp, EditProgress, ImageSummary, Point, Quad, Rect, RedEye } from '../lib/types';
+import type { Adjustments, Annotation, AngleFill, EditCapabilities, EditOp, EditProgress, ImageSummary, Point, Quad, Rect, RedEye, RegionShape } from '../lib/types';
 import type { NotifyType } from '../ui/notifications';
 import type { CanvasCtx } from '../viewer/ImageCanvas';
 import type { Size, View } from '../viewer/viewport';
@@ -52,7 +52,7 @@ export interface ImageEdits {
   preview: { adjust: Adjustments | null; rotation: number };
 }
 
-export interface RunOpts { region?: Rect | null; add?: Annotation[]; done?(ok: boolean): void }
+export interface RunOpts { region?: Rect | null; /** the pixels of the region that change (default its whole rectangle) */ shape?: RegionShape; add?: Annotation[]; done?(ok: boolean): void }
 
 interface Job { label: string; cancellable: boolean }
 
@@ -170,7 +170,7 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
     void guarded(running, true, async () => {
       const unsubscribe = await backend.onEditProgress(setProgress);
       try {
-        const result = await (region ? backend.editImage(doc.docId, op, region) : backend.editImage(doc.docId, op));
+        const result = await (region ? backend.editImage(doc.docId, op, region, opts?.shape ?? 'rect') : backend.editImage(doc.docId, op));
         const notes = result.notes.join(' · ') || undefined;
         // a region keeps the picture's size: the annotations stay where they are
         ok = commit(doc, startEpoch, result.summary, region ? null : editPointMap(op, doc, result.summary), OBVIOUS_EDITS.has(op.op) && !notes ? null : title, notes, after,

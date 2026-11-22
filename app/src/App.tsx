@@ -58,7 +58,9 @@ import { MediaView } from './media/MediaView';
 import { editPointMap } from './annotate/transform';
 import type { PdfDoc } from './lib/pdf';
 import { flatWords, readingOrder, selectedText, wordAt, type FlatWord } from './annotate/textSelection';
-import { annotationBounds, hitTest, newId } from './annotate/geometry';
+import { annotationBounds, defaultStrokeWidth, hitTest, newId } from './annotate/geometry';
+import { decodeAnnotations, encodeAnnotations, pasteCopies } from './annotate/annotationClipboard';
+import { keepRedactionsInside } from './annotate/keepInside';
 import { placeImageBounds } from './annotate/placeImage';
 import { measureText } from './annotate/measure';
 import { canvasExtent, isGrown } from './annotate/extent';
@@ -508,7 +510,7 @@ export default function App({ backend }: { backend: Backend }) {
   const editsRef = useRef(edits); editsRef.current = edits;
   /** Copy, cut, delete, lift and filters of the pixel selection (pointer tool). */
   const pixel = usePixelOps({ backend, annot, edits: editsRef, notify, fail });
-  useEffect(() => { annot.current.setPixelLift((r) => pixel.lift(r)); return () => annot.current.setPixelLift(null); }, [pixel]);
+  useEffect(() => { annot.current.setPixelLift((r, shape) => pixel.lift(r, shape)); return () => annot.current.setPixelLift(null); }, [pixel]);
   /** True (with a toast) while an image edit runs: the document under it must not change. */
   const editBusy = useCallback(() => {
     if (!editsRef.current.busy) return false;
@@ -941,13 +943,30 @@ export default function App({ backend }: { backend: Backend }) {
       return true;
     } catch (e) { fail(e); return false; } finally { setBusy(false); busyRef.current = false; }
   }, [backend, fail, push]);
+  /** Text last put on the clipboard for annotations, and how many times it was pasted (each paste steps a little further). */
+  const annotClip = useRef<{ text: string; pastes: number } | null>(null);
+  /** Copies the selected annotations as objects (never the picture under them); true when there were some to copy. */
+  const copyAnnotations = useCallback((): boolean => {
+    const a = annot.current;
+    if (!a.selectedIds.length || a.isEditing) return false;
+    const ids = new Set(a.selectedIds), list = a.annotations.filter((x) => ids.has(x.id));
+    if (!list.length) return false;
+    const text = encodeAnnotations(list);
+    annotClip.current = { text, pastes: 0 };
+    void backend.writeClipboardText(text)
+      .then(() => push('clipboard', list.length === 1 ? t('Annotation copied') : t('{n} annotations copied', { n: list.length })))
+      .catch((e) => fail(e));
+    return true;
+  }, [backend, fail, push]);
   const copyNow = useCallback(async () => {
     // selected text (of a PDF page, or recognised in a picture) wins over copying the picture
     if (copyPdfText() || copyTextRef.current()) return;
+    // selected annotations are copied as objects, without the picture
+    if (copyAnnotations()) return;
     // selected pixels (pointer tool, no annotation selected) are copied instead of the whole picture
     if (annot.current.pixelSelection && !annot.current.selectedIds.length && !annot.current.isEditing) { void pixel.copy(); return; }
     await copyPicture();
-  }, [pixel]);
+  }, [pixel, copyAnnotations]);
 
   // ---- drag out (the status-bar tab): the flattened image as a file other apps accept
   const canDragOut = !!backend.prepareDrag && !!backend.startDrag;
@@ -1553,6 +1572,18 @@ export default function App({ backend }: { backend: Backend }) {
       // a crop draft, text editor or transform drag is open: finish it first
       if (annot.current.isEditing) return 'blocked';
       if (coveredRef.current) return false;
+      // annotations copied as objects paste as objects (on any picture, PDF pages included)
+      const clipText = await backend.readClipboardText().catch(() => null);
+      const copied = decodeAnnotations(clipText);
+      if (copied) {
+        const cur = annot.current.displayDoc;
+        if (annot.current.isEditing || busyRef.current || !cur) return 'blocked';
+        const clip = annotClip.current?.text === clipText ? annotClip.current! : (annotClip.current = { text: clipText!, pastes: 0 });
+        clip.pastes += 1;
+        const step = 2 * defaultStrokeWidth(cur.width, cur.height);
+        annot.current.insertAnnotations(keepRedactionsInside(pasteCopies(copied, step * clip.pastes, cur, canvas.current?.viewCenter() ?? null), cur, 'move'));
+        return true;
+      }
       if (pdfPages.current.has(open.path) || isPdfPagePicture(open.path) || animated.current.has(open.path)) return false;
       const layer = await backend.clipboardImageLayer();
       const cur = annot.current.displayDoc;
@@ -1565,6 +1596,10 @@ export default function App({ backend }: { backend: Backend }) {
     // Edit ▸ Cut with pixels selected (no annotation selected): copy them and clear them; false lets the native cut happen
     cutSelection: () => {
       const a = annot.current;
+      // selected annotations: copied as objects, then removed
+      if (a.selectedIds.length && !a.isEditing && !busyRef.current && !coveredRef.current) {
+        if (copyAnnotations()) { a.deleteSelected(); return true; }
+      }
       if (!a.pixelSelection || a.selectedIds.length || a.isEditing || busyRef.current || coveredRef.current) return false;
       void pixel.cut();
       return true;
@@ -1764,7 +1799,10 @@ export default function App({ backend }: { backend: Backend }) {
         if (!e.shiftKey && k === 'i') { e.preventDefault(); toggleInspector(); return; }
         if (coveredRef.current && !(k === '/' || k === 'enter' || (k === 'h' && e.shiftKey))) { e.preventDefault(); return; }
         if (k === 'c' && !e.shiftKey) { if (keyAllowed('copy', gate)) { e.preventDefault(); copyNow(); } }
-        else if (k === 'x' && !e.shiftKey) { if (a.pixelSelection && !hasSel && keyAllowed('export', gate)) { e.preventDefault(); void pixel.cut(); } }
+        else if (k === 'x' && !e.shiftKey) {
+          if (sel && hasSel && keyAllowed('copy', gate)) { e.preventDefault(); if (copyAnnotations()) a.deleteSelected(); }
+          else if (a.pixelSelection && !hasSel && keyAllowed('export', gate)) { e.preventDefault(); void pixel.cut(); }
+        }
         else if (k === '0') { e.preventDefault(); canvas.current?.fit(); }
         else if (k === '1') { e.preventDefault(); canvas.current?.actual(); }
         else if (k === '=' || k === '+') { e.preventDefault(); canvas.current?.zoomStep(1); }
@@ -1815,7 +1853,7 @@ export default function App({ backend }: { backend: Backend }) {
       if (tool && annot.current.displayDoc) a.setTool(tool);
     };
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
-  }, [index, openIndex, openFolderEntry, undo, redo, copyNow, pixel, runSessionAction, showPalette, showShortcuts, toggleFullscreen, toggleStickers, toggleInspector, toggleGrid]);
+  }, [index, openIndex, openFolderEntry, undo, redo, copyNow, copyAnnotations, pixel, runSessionAction, showPalette, showShortcuts, toggleFullscreen, toggleStickers, toggleInspector, toggleGrid]);
   // Esc from the page closes the PDF find bar first, whatever tool is active (capture phase: the annotator would otherwise
   // also drop the tool or the selection on the same key). Menus, dialogs and the text editor keep their own Esc.
   useEffect(() => {

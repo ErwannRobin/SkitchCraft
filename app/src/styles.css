@@ -666,7 +666,7 @@ html.overhang[data-theme="dark"] .app { outline-color: rgba(255,255,255,.14); }
 @media (prefers-reduced-motion: reduce) { .pop.cp-flyout, .pop.cp-pop { animation: none; } }
 
 /* pixel selection of the picture: marching ants and the floating action bar */
-.px-ants rect { vector-effect: non-scaling-stroke; }
+.px-ants rect, .px-ants ellipse { vector-effect: non-scaling-stroke; }
 .px-ants-under { stroke: #fff; stroke-width: 1.5px; }
 .px-ants-dash { stroke: #000; stroke-width: 1.5px; stroke-dasharray: 5 5; animation: px-march .7s linear infinite; }
 @keyframes px-march { to { stroke-dashoffset: -10; } }

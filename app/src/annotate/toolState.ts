@@ -1,7 +1,7 @@
 // Shared contract between the annotation layer (app/src/annotate, app/src/viewer), the workspace chrome
 // (app/src/App.tsx, app/src/ui) and the image-edit flows (app/src/edit). Spec: docs/ui/skitch-style.md (UI v2).
 // Change it only together with every side.
-import type { Annotation, Color, ImageSummary, Point, Rect, StampSymbol } from '../lib/types';
+import type { Annotation, Color, ImageSummary, Point, Rect, RegionShape, StampSymbol } from '../lib/types';
 
 /** `marker` is armed from the right panel ("Step marker"); it has no palette button. */
 export type ToolId = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'redact' | 'crop' | 'marker';
@@ -184,9 +184,14 @@ export interface AnnotatorApi {
    * (null = keep them unchanged). Annotations that end up entirely outside `next` are kept.
    */
   applyImageEdit(next: ImageSummary, map: PointMap | null, extra?: ImageEditExtra): void;
+  /** The annotations are hidden (a view setting: export, copy and save keep them); presses cannot hit them. */
+  annotationsHidden: boolean;
+  setAnnotationsHidden(on: boolean): void;
   /** Pixel selection of the picture (document px, whole px; pointer tool), or null. */
   pixelSelection: Rect | null;
-  setPixelSelection(r: Rect | null): void;
+  /** Shape of the pixel selection: its rectangle, or the ellipse inscribed in it. */
+  pixelShape: RegionShape;
+  setPixelSelection(r: Rect | null, shape?: RegionShape): void;
   clearPixelSelection(): void;
   /** docIds of every image referenced by the undo history (current, past and future steps). */
   referencedDocIds(): number[];

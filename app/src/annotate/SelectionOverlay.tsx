@@ -1,4 +1,4 @@
-import type { Annotation, Rect } from '../lib/types';
+import type { Annotation, Rect, RegionShape } from '../lib/types';
 import type { Size } from '../viewer/viewport';
 import { bodyBox, handlePoint, HANDLES, padRect, pivotOf, rectCorners, rotatePoint, rotationOf } from './geometry';
 import { measureText } from './measure';
@@ -35,13 +35,25 @@ export function SelectionOverlay({ sel, s }: { sel: Annotation[]; s: number }) {
   );
 }
 
-export function MarqueeOverlay({ rect, s }: { rect: Rect; s: number }) {
-  return <rect x={rect.x} y={rect.y} width={rect.width} height={rect.height} fill="rgba(10,132,255,0.12)" stroke={ACCENT} strokeWidth={1 / s} pointerEvents="none" />;
+export function MarqueeOverlay({ rect, s, shape = 'rect' }: { rect: Rect; s: number; shape?: RegionShape }) {
+  const p = { fill: 'rgba(10,132,255,0.12)', stroke: ACCENT, strokeWidth: 1 / s, pointerEvents: 'none' as const };
+  return shape === 'ellipse'
+    ? <ellipse cx={rect.x + rect.width / 2} cy={rect.y + rect.height / 2} rx={rect.width / 2} ry={rect.height / 2} {...p} />
+    : <rect x={rect.x} y={rect.y} width={rect.width} height={rect.height} {...p} />;
 }
 
 /** Marching ants around the selected pixels: a white line under black dashes that crawl, so it reads on any picture. */
-export function PixelSelectionOverlay({ rect, s }: { rect: Rect; s: number }) {
+export function PixelSelectionOverlay({ rect, s, shape = 'rect' }: { rect: Rect; s: number; shape?: RegionShape }) {
   void s; // the strokes keep their screen width (vector-effect), so the zoom does not matter
+  if (shape === 'ellipse') {
+    const e = { cx: rect.x + rect.width / 2, cy: rect.y + rect.height / 2, rx: rect.width / 2, ry: rect.height / 2 };
+    return (
+      <g pointerEvents="none" className="px-ants">
+        <ellipse {...e} fill="rgba(255,255,255,0.06)" className="px-ants-under" />
+        <ellipse {...e} fill="none" className="px-ants-dash" />
+      </g>
+    );
+  }
   const r = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
   return (
     <g pointerEvents="none" className="px-ants">

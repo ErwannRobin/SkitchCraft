@@ -4,7 +4,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Poin
 import { t } from '../i18n';
 import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, STAMPS, type AnnotatorApi, type StampId } from '../annotate/toolState';
 import type { Annotation, Color, Rect } from '../lib/types';
-import { GlyphIcon, ImageCommandIcon, TrashIcon } from './icons';
+import { EyeOffIcon, GlyphIcon, ImageCommandIcon, Svg, TrashIcon } from './icons';
+import { useAdvanced } from './advancedMode';
+import { isLinkNote } from '../viewer/pdfLinks';
 import { isIdentity, type CorrectionKind, type Corrections } from '../edit/corrections';
 import { FILL_GLYPH, GLYPH, REDACT_GLYPH, STAMP_GLYPH } from './toolGlyphs';
 import { ColorPicker, PipetteIcon } from './ColorPicker';
@@ -442,6 +444,21 @@ function StyleBar({ annot }: { annot: AnnotatorApi }) {
   );
 }
 
+const EyeIcon = () => <Svg size={18}><path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" /><circle cx="12" cy="12" r="2.8" /></Svg>;
+
+/** Pointer tool, nothing selected (advanced mode): hide the annotations to work on the picture alone. */
+function SelectBar({ annot }: { annot: AnnotatorApi }) {
+  const hidden = annot.annotationsHidden;
+  const label = t(hidden ? 'Show annotations' : 'Hide annotations');
+  return (
+    <div className="ctxbar" role="toolbar" aria-label={t('Options')}>
+      <button type="button" className="ctx-btn" aria-pressed={hidden} title={label} onClick={() => annot.setAnnotationsHidden(!hidden)}>
+        {hidden ? <EyeIcon /> : <EyeOffIcon size={18} />} {label}
+      </button>
+    </div>
+  );
+}
+
 export function ContextBar({ annot, avoid = null, rotation, pinned = false, onPin }: {
   annot: AnnotatorApi; avoid?: Rect | null; rotation?: CropRotation;
   /** The options sit in a band above the image instead of floating over it. */
@@ -450,7 +467,12 @@ export function ContextBar({ annot, avoid = null, rotation, pinned = false, onPi
   const ids = new Set(annot.selectedIds);
   const items = annot.selectedIds.length ? annot.annotations.filter((a) => ids.has(a.id)) : [];
   const crop = annot.tool === 'crop' && annot.cropDraft;
-  const content = crop ? <CropBar annot={annot} rotation={rotation} /> : items.length ? <ItemBar annot={annot} items={items} /> : null;
+  const [advanced] = useAdvanced();
+  // the hide switch: pointer tool, nothing selected, advanced mode, something to hide (or already hidden)
+  const hideSwitch = advanced && annot.tool === 'select' && !items.length && !crop
+    && (annot.annotationsHidden || annot.annotations.some((a) => !isLinkNote(a)));
+  const content = crop ? <CropBar annot={annot} rotation={rotation} /> : items.length ? <ItemBar annot={annot} items={items} />
+    : hideSwitch ? <SelectBar annot={annot} /> : null;
   if (pinned && onPin) return <Dock onPin={onPin}>{content ?? <StyleBar annot={annot} />}</Dock>;
   if (!content) return null;
   return <Floating avoid={avoid} label={t(crop ? 'Crop options' : 'Options')} onPin={onPin}>{content}</Floating>;

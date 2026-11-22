@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Annotation, Color, ImageSummary, PdfLine, Point, Rect } from '../lib/types';
+import type { Annotation, Color, ImageSummary, PdfLine, Point, Rect, RegionShape } from '../lib/types';
 import type { PdfLineHit } from '../viewer/pdfLine';
 import type { ToolPointerCtx } from '../viewer/ImageCanvas';
 import { isLinkNote } from '../viewer/pdfLinks';
@@ -14,7 +14,9 @@ import {
   EMPTY_HISTORY, historyCommit, historyDocIds, historyPush, historyRedo, historySetCrop, historyUndo, historyUndoImageEdit, type History,
 } from './history';
 import { measureText } from './measure';
-import { marqueeToPixels, pointInRect, sameRect } from './pixelSelection';
+import { fitEndInDoc, marqueeToPixels, pointInSelection, sameRect } from './pixelSelection';
+import { clipRectToDoc, keepRedactionsInside } from './keepInside';
+import { isMacPlatform } from '../lib/shortcuts';
 import { t } from '../i18n';
 import { toolCursor, toolGlyph } from '../ui/toolGlyphs';
 import { restyleAnnotation, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
@@ -74,7 +76,7 @@ type Drag =
   | { t: 'handle'; kind: HandleKind; d: HandleDrag; ids: string[]; base: Annotation[]; moved: boolean }
   | { t: 'marquee'; start: Point; additive: boolean; baseSel: string[]; /** ⌥ held at the start: always a pixel selection */ pixel: boolean }
   /** A press inside the pixel selection: a drag past the slop lifts those pixels into an image layer and moves it. */
-  | { t: 'lift'; start: Point; rect: Rect; last: Point; lifting: boolean; released: boolean }
+  | { t: 'lift'; start: Point; rect: Rect; shape: RegionShape; last: Point; lifting: boolean; released: boolean }
   | { t: 'cropNew'; start: Point }
   | { t: 'cropMove'; last: Point }
   | { t: 'cropResize'; handle: HandleId; base: Rect }
@@ -82,6 +84,7 @@ type Drag =
 interface Gesture { base: Annotation[]; ids: ReadonlySet<string>; centre: Point; moved: boolean }
 
 const NUDGE_MERGE_MS = 600;
+const IS_MAC = isMacPlatform();
 const MOVE_SLOP_PX = 3;
 const isField = (t: EventTarget | null) =>
   t instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
@@ -102,14 +105,27 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const textLayerR = useRef<TextLayerHooks | null>(null);
   const [editor, setEditor] = useState<TextEditorState | null>(null);
   const [marquee, setMarquee] = useState<Rect | null>(null);
+  /** Shape of the marquee being dragged: an ellipse while ⌘ (Ctrl) is held (an elliptical pixel selection). */
+  const [marqueeShape, setMarqueeShape] = useState<RegionShape>('rect');
   const [transforming, setTransforming] = useState(false);
   /** Pixel selection of the picture (document px, whole px), or null (docs/layers-selection.md §5). */
   const [pixelSelection, setPixelState] = useState<Rect | null>(null);
   const pixelR = useRef<Rect | null>(null);
+  /** Shape of the pixel selection: its rectangle, or the ellipse inscribed in it. */
+  const [pixelShape, setPixelShapeState] = useState<RegionShape>('rect');
+  const pixelShapeR = useRef<RegionShape>('rect');
+  /** Pointer tool (advanced mode): the annotations are hidden to work on the picture alone. A view setting only: export,
+   * copy and save still include them. Picking a drawing tool or adding an annotation shows them again. */
+  const [annotationsHidden, setHiddenState] = useState(false);
+  const hiddenR = useRef(false);
+  /** What presses can hit: nothing while the annotations are hidden. */
+  const hitList = (): Annotation[] => (hiddenR.current ? [] : hR.current.list);
   /** False where the picture has no pixels to select (PDF pages, animations, grids). */
   const pixelAllowedR = useRef(true);
   /** Lifts a region into an image layer (set by the app); resolves true once the layer is inserted and selected. */
-  const pixelLiftR = useRef<((r: Rect) => Promise<boolean>) | null>(null);
+  const pixelLiftR = useRef<((r: Rect, shape: RegionShape) => Promise<boolean>) | null>(null);
+  /** Where the pointer last moved during a drag, so a modifier pressed or released mid-drag updates it at once. */
+  const lastMoveR = useRef<{ p: Point; ctx: ToolPointerCtx } | null>(null);
 
   const displayDoc = h.image ?? navDoc;
   const hR = useRef(h); hR.current = h;
@@ -156,14 +172,16 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const push = useCallback((fn: (l: Annotation[]) => Annotation[]) => commit((s) => historyPush(s, fn(s.list))), [commit]);
   const setLive = useCallback((list: Annotation[]) => commit((s) => ({ ...s, list })), [commit]);
 
-  const setPixelSelection = useCallback((r: Rect | null) => {
+  const setPixelSelection = useCallback((r: Rect | null, shape: RegionShape = 'rect') => {
     const n = r && pixelAllowedR.current ? r : null;
-    if (sameRect(n, pixelR.current)) return;
+    const sh: RegionShape = n ? shape : 'rect';
+    if (sameRect(n, pixelR.current) && sh === pixelShapeR.current) return;
     pixelR.current = n; setPixelState(n);
+    pixelShapeR.current = sh; setPixelShapeState(sh);
   }, []);
   const clearPixelSelection = useCallback(() => setPixelSelection(null), [setPixelSelection]);
   const setPixelAllowed = useCallback((on: boolean) => { pixelAllowedR.current = on; if (!on) setPixelSelection(null); }, [setPixelSelection]);
-  const setPixelLift = useCallback((fn: ((r: Rect) => Promise<boolean>) | null) => { pixelLiftR.current = fn; }, []);
+  const setPixelLift = useCallback((fn: ((r: Rect, shape: RegionShape) => Promise<boolean>) | null) => { pixelLiftR.current = fn; }, []);
 
   const setSel = useCallback((ids: string[]) => {
     const order = new Map(hR.current.list.map((a, i) => [a.id, i]));
@@ -200,7 +218,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         return s.pen === 'highlighter'
           ? { kind: 'pen', id, points: [...pen.current], stroke: { color: { ...s.color, a: 115 }, width: 6 * w }, highlighter: true }
           : { kind: 'pen', id, points: [...pen.current], stroke: { color: s.color, width: w }, highlighter: false, outline };
-      case 'redact': return { kind: 'redaction', id, bounds: normRect(a, b), method: s.redact.startsWith('erase') ? 'erase' : 'pixelate', shape: s.redact === 'round' || s.redact === 'eraseRound' ? 'ellipse' : 'rect' };
+      // masking tools stay on the picture: what is drawn past its edges is cut off (and never grows the canvas)
+      case 'redact': return { kind: 'redaction', id, bounds: docR.current ? clipRectToDoc(normRect(a, b), docR.current) : normRect(a, b), method: s.redact.startsWith('erase') ? 'erase' : 'pixelate', shape: s.redact === 'round' || s.redact === 'eraseRound' ? 'ellipse' : 'rect' };
       default: return null;
     }
   };
@@ -229,7 +248,14 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   };
 
   const downSelect = (p0: Point, ctx: ToolPointerCtx) => {
-    const list = hR.current.list, scale = ctx.scale;
+    const list = hitList(), scale = ctx.scale;
+    // ⌘ (Ctrl) held at the press: an elliptical pixel selection, wherever it starts (annotations included)
+    if (ctx.mod && pixelAllowedR.current) {
+      textLayerR.current?.miss();
+      drag.current = { t: 'marquee', start: p0, additive: false, baseSel: [], pixel: true };
+      setPixelSelection(null); setSel([]);
+      return;
+    }
     const hd = hitSelectionHandle(selectionHandles(selected(), scale, measureText), p0, scale);
     if (hd) { startHandleDrag(hd, ctx); return; }
     const hit = hitTopmost(list, p0, 6 / scale, measureText);
@@ -243,9 +269,9 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       return;
     }
     // a press inside the pixel selection lifts those pixels when it drags (⌥ starts a new selection instead)
-    if (!ctx.alt && !ctx.shift && pointInRect(pixelR.current, p0)) {
+    if (!ctx.alt && !ctx.shift && !ctx.mod && pointInSelection(pixelR.current, pixelShapeR.current, p0)) {
       textLayerR.current?.miss();
-      drag.current = { t: 'lift', start: p0, rect: pixelR.current!, last: p0, lifting: false, released: false };
+      drag.current = { t: 'lift', start: p0, rect: pixelR.current!, shape: pixelShapeR.current, last: p0, lifting: false, released: false };
       return;
     }
     const tl = textLayerR.current;
@@ -330,11 +356,29 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     }
     const moving = new Set(dg.copies ? dg.copies.map((c) => c.id) : dg.ids);
     const list = dg.copies ? [...dg.base, ...dg.copies] : dg.base;
-    setLive(list.map((a) => (moving.has(a.id) ? translateAnnotation(a, dx, dy) : a)));
+    setLive(keepRedactionsInside(list.map((a) => (moving.has(a.id) ? translateAnnotation(a, dx, dy) : a)), docR.current, 'move', moving));
+  };
+
+  /**
+   * The marquee for a drag to `p0`: ⇧ snaps it to 1:1, 4:3, 3:2, 16:9, 2:1 (either way), ⌘ (Ctrl) makes it an ellipse (an
+   * elliptical pixel selection; ⇧⌘: a circle or a snapped ellipse). A pixel selection is kept inside the picture.
+   */
+  const marqueeGeom = (dg: Extract<Drag, { t: 'marquee' }>, p0: Point, ctx?: ToolPointerCtx): { r: Rect; ellipse: boolean; pixel: boolean } => {
+    const d = docR.current;
+    const ellipse = !!ctx?.mod && pixelAllowedR.current;
+    const pixel = dg.pixel || ellipse;
+    const canPixel = pixel || !dg.additive || dg.baseSel.length === 0;
+    const snap = !!ctx?.shift && canPixel && pixelAllowedR.current;
+    let start = dg.start, end = p0;
+    if (d && (pixel || snap)) start = fitEndInDoc(start, start, d, false);
+    if (snap) end = snapBoxRatio(start, p0);
+    if (d && (pixel || snap)) end = fitEndInDoc(start, end, d, snap);
+    return { r: normRect(start, end), ellipse, pixel };
   };
 
   const move = useCallback((p0: Point, ctx?: ToolPointerCtx) => {
     const dg = drag.current; if (!dg) return;
+    if (ctx) lastMoveR.current = { p: p0, ctx };
     switch (dg.t) {
       case 'draw':
         if (toolR.current === 'pen') pen.current.push(p0);
@@ -342,7 +386,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       case 'move': moveSelection(dg, p0); break;
       case 'handle': {
         if (!dg.moved) { dg.moved = true; setTransforming(true); }
-        setLive(applyHandleDrag(dg.kind, { ...dg.d, shift: ctx?.shift ?? false }, p0));
+        setLive(keepRedactionsInside(applyHandleDrag(dg.kind, { ...dg.d, shift: ctx?.shift ?? false }, p0), docR.current, 'clip', dg.d.ids));
         break;
       }
       case 'textSel': {
@@ -351,11 +395,11 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         break;
       }
       case 'marquee': {
-        const r = normRect(dg.start, p0);
-        if (Math.max(r.width, r.height) * viewScale.current < MOVE_SLOP_PX) break;
-        setMarquee(r);
-        if (dg.pixel) break; // ⌥: the marquee selects pixels, not annotations
-        const ids = marqueeIds(hR.current.list, r, measureText);
+        if (Math.max(Math.abs(p0.x - dg.start.x), Math.abs(p0.y - dg.start.y)) * viewScale.current < MOVE_SLOP_PX) break;
+        const { r, ellipse, pixel } = marqueeGeom(dg, p0, ctx);
+        setMarquee(r); setMarqueeShape(ellipse ? 'ellipse' : 'rect');
+        if (pixel) { if (!dg.additive && selR.current.length) setSel([]); break; } // ⌥ / ⌘: the marquee selects pixels, not annotations
+        const ids = marqueeIds(hitList(), r, measureText);
         setSel(dg.additive ? [...dg.baseSel, ...ids] : ids);
         break;
       }
@@ -364,7 +408,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         if (dg.lifting || Math.hypot(p0.x - dg.start.x, p0.y - dg.start.y) * viewScale.current < MOVE_SLOP_PX) break;
         dg.lifting = true;
         const lift = pixelLiftR.current;
-        void (lift ? lift(dg.rect) : Promise.resolve(false)).then((ok) => {
+        void (lift ? lift(dg.rect, dg.shape) : Promise.resolve(false)).then((ok) => {
           const ids = [...selR.current];
           if (!ok || !ids.length || dg.released || drag.current !== dg) { if (drag.current === dg) drag.current = null; return; }
           // carry on: the new layer follows the pointer from where the press began
@@ -399,7 +443,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
 
   const up = useCallback((p0: Point, ctx?: ToolPointerCtx) => {
     const dg = drag.current; if (!dg) return;
-    drag.current = null;
+    drag.current = null; lastMoveR.current = null;
     switch (dg.t) {
       case 'draw': {
         if (toolR.current === 'pen') pen.current.push(p0);
@@ -427,13 +471,16 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         if (dg.moved) commit((s) => historyCommit(s, dg.base));
         break;
       case 'marquee': {
-        setMarquee(null);
+        setMarquee(null); setMarqueeShape('rect');
         const d = docR.current;
-        // nothing under the marquee (or ⌥): the area is a pixel selection; a plain click elsewhere drops it
-        setPixelSelection(d ? marqueeToPixels(dg.start, p0, {
-          doc: d, scale: viewScale.current, slop: MOVE_SLOP_PX, alt: dg.pixel, additive: dg.additive,
-          hits: dg.pixel ? 0 : marqueeIds(hR.current.list, normRect(dg.start, p0), measureText).length,
-        }) : null);
+        const dragged = Math.max(Math.abs(p0.x - dg.start.x), Math.abs(p0.y - dg.start.y)) * viewScale.current >= MOVE_SLOP_PX;
+        const { r, ellipse, pixel } = marqueeGeom(dg, p0, ctx);
+        // nothing under the marquee (or ⌥ / ⌘): the area is a pixel selection; a plain click elsewhere drops it
+        const px = d && dragged ? marqueeToPixels({ x: r.x, y: r.y }, { x: r.x + r.width, y: r.y + r.height }, {
+          doc: d, scale: viewScale.current, slop: 0, alt: pixel, additive: dg.additive && !pixel && dg.baseSel.length > 0,
+          hits: pixel ? 0 : marqueeIds(hitList(), r, measureText).length,
+        }) : null;
+        setPixelSelection(px, ellipse ? 'ellipse' : 'rect');
         break;
       }
       case 'lift': dg.released = true; break;
@@ -449,8 +496,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   }, []);
 
   const cancel = useCallback(() => {
-    const dg = drag.current; drag.current = null; pen.current = [];
-    setDraft(null); setMarquee(null);
+    const dg = drag.current; drag.current = null; pen.current = []; lastMoveR.current = null;
+    setDraft(null); setMarquee(null); setMarqueeShape('rect');
     if (dg?.t === 'textSel') textLayerR.current?.cancel();
     if (dg && (dg.t === 'move' || dg.t === 'handle')) {
       setTransforming(false);
@@ -469,7 +516,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     }
     const hd = hitSelectionHandle(selectionHandles(selected(), ctx.scale, measureText), p0, ctx.scale);
     if (hd) return hd.cursor;
-    if (hitTopmost(hR.current.list, p0, 6 / ctx.scale, measureText) || pointInRect(pixelR.current, p0)) return 'move';
+    if (hitTopmost(hitList(), p0, 6 / ctx.scale, measureText) || pointInSelection(pixelR.current, pixelShapeR.current, p0)) return 'move';
     return textLayerR.current?.hit(p0) ? 'text' : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -483,7 +530,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       push((l) => l.map((a) => (a.id === id && a.kind === 'arrow' ? { ...a, via: null } : a)));
       return true;
     }
-    const hit = hitTopmost(hR.current.list, p0, 6 / ctx.scale, measureText);
+    const hit = hitTopmost(hitList(), p0, 6 / ctx.scale, measureText);
     // a stamp's text is edited in the options bar
     if (hit?.kind === 'stamp') { setSel([hit.id]); window.dispatchEvent(new CustomEvent('sc-edit-stamp-label')); return true; }
     if (hit?.kind !== 'text') return false;
@@ -494,7 +541,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
 
   /** Right-click: selects the hit annotation (switching to control mode); returns its id. */
   const contextMenu = useCallback((p0: Point, ctx: ToolPointerCtx): string | null => {
-    const hit = hitTopmost(hR.current.list, p0, 6 / ctx.scale, measureText);
+    const hit = hitTopmost(hitList(), p0, 6 / ctx.scale, measureText);
     if (hit && !selR.current.includes(hit.id)) { setToolState('select'); setSel([hit.id]); }
     return hit?.id ?? null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -590,7 +637,14 @@ export function useAnnotator(navDoc: ImageSummary | null) {
 
   // ---- selection operations
   const select = useCallback((ids: string[]) => setSel(ids), [setSel]);
-  const selectAll = useCallback(() => { setToolState('select'); setSel(hR.current.list.filter((a) => !isLinkNote(a)).map((a) => a.id)); }, [setSel]);
+  const selectAll = useCallback(() => { setToolState('select'); setSel(hitList().filter((a) => !isLinkNote(a)).map((a) => a.id)); },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [setSel]);
+  const setAnnotationsHidden = useCallback((on: boolean) => {
+    if (hiddenR.current === on) return;
+    hiddenR.current = on; setHiddenState(on);
+    if (on) { setSel([]); setDraft(null); }
+  }, [setSel]);
   const deleteSelected = useCallback(() => {
     const ids = new Set(selR.current);
     if (!ids.size) return;
@@ -599,7 +653,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   }, [push, setSel]);
   const duplicateSelected = useCallback(() => {
     const ids = new Set(selR.current), off = 2 * baseWidth();
-    const copies = hR.current.list.filter((a) => ids.has(a.id)).map((a) => ({ ...translateAnnotation(a, off, off), id: newId() }));
+    const copies = keepRedactionsInside(hR.current.list.filter((a) => ids.has(a.id)).map((a) => ({ ...translateAnnotation(a, off, off), id: newId() })), docR.current, 'move');
     if (!copies.length) return;
     push((l) => [...l, ...copies]);
     setSel(copies.map((c) => c.id));
@@ -615,7 +669,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const ids = new Set(selR.current);
     if (!ids.size) return;
     const s = hR.current, now = performance.now();
-    const next = s.list.map((a) => (ids.has(a.id) ? translateAnnotation(a, dx, dy) : a));
+    const next = keepRedactionsInside(s.list.map((a) => (ids.has(a.id) ? translateAnnotation(a, dx, dy) : a)), docR.current, 'move', ids);
     const merge = nudgeAt.current && now - nudgeAt.current.t < NUDGE_MERGE_MS && nudgeAt.current.list === s.list && s.past.length > 0;
     commit(() => (merge ? { ...s, list: next } : historyPush(s, next)));
     nudgeAt.current = { t: now, list: next };
@@ -642,14 +696,16 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const a: Annotation = item.type === 'emoji'
       ? { kind: 'emoji', id, center: at, size: emojiBoxSize(baseWidth(), size ?? s.size), glyph: item.glyph, outline }
       : { kind: 'stamp', id, position: at, symbol: STAMPS[item.stamp].symbol, color: STAMPS[item.stamp].color, radius: 5 * w, label: t(STAMPS[item.stamp].label), outline };
+    setAnnotationsHidden(false);
     push((l) => [...l, a]);
     setToolState('select');
     setSel([id]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [push, setSel]);
+  }, [push, setSel, setAnnotationsHidden]);
 
   const setTool = useCallback((t: ToolId) => {
     setToolState(t);
+    if (t !== 'select') setAnnotationsHidden(false); // drawing shows what is drawn on
     if (t !== 'select') { setSel([]); setPixelSelection(null); }
     if (t !== 'crop') setCropDraft(null);
     // The crop tool starts from the current crop (or the whole image) so its size can be typed at once.
@@ -657,13 +713,14 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       const d = docR.current;
       setCropDraft(hR.current.crop ?? { x: 0, y: 0, width: d.width, height: d.height });
     }
-  }, [setSel, setPixelSelection]);
+  }, [setSel, setPixelSelection, setAnnotationsHidden]);
   /** Adds annotations on top as one undoable step; `select`: switch to the pointer and select them (docs/layers-selection.md). */
   const insertAnnotations = useCallback((list: Annotation[], select = true) => {
     if (!list.length) return;
+    setAnnotationsHidden(false);
     push((l) => [...l, ...list]);
     if (select) { setTool('select'); setSel(list.map((a) => a.id)); } // setTool closes a crop draft and drops a pixel selection
-  }, [push, setSel, setTool]);
+  }, [push, setSel, setTool, setAnnotationsHidden]);
 
   const setStyle = useCallback((patch: Partial<ToolStyle>) => {
     setStyleState((s) => ({ ...s, ...patch }));
@@ -704,9 +761,22 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     return () => window.removeEventListener('keydown', onKey);
   }, [deleteSelected, applyCrop, nudge, escape, setTool]);
 
+  // ⇧ / ⌘ (Ctrl) pressed or released mid-drag: the snapped shape updates without waiting for the pointer to move
+  useEffect(() => {
+    const onMod = (e: KeyboardEvent) => {
+      if (e.key !== 'Shift' && e.key !== 'Meta' && e.key !== 'Control') return;
+      const last = lastMoveR.current, dg = drag.current;
+      if (!last || !dg || (dg.t !== 'marquee' && dg.t !== 'draw' && dg.t !== 'handle')) return;
+      move(last.p, { ...last.ctx, shift: e.shiftKey, mod: IS_MAC ? e.metaKey : e.ctrlKey });
+    };
+    window.addEventListener('keydown', onMod); window.addEventListener('keyup', onMod);
+    return () => { window.removeEventListener('keydown', onMod); window.removeEventListener('keyup', onMod); };
+  }, [move]);
+
   const resetTransient = () => {
-    setDraft(null); setEditor(null); setCropDraft(null); setMarquee(null); setTransforming(false);
-    selR.current = []; setSelectedIds([]); pixelR.current = null; setPixelState(null);
+    setDraft(null); setEditor(null); setCropDraft(null); setMarquee(null); setMarqueeShape('rect'); setTransforming(false);
+    selR.current = []; setSelectedIds([]); pixelR.current = null; setPixelState(null); pixelShapeR.current = 'rect'; setPixelShapeState('rect');
+    lastMoveR.current = null; hiddenR.current = false; setHiddenState(false);
     drag.current = null; gesture.current = null; pen.current = []; pending.current = null; nudgeAt.current = null;
   };
 
@@ -823,11 +893,12 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         select: selectWord && hit.word[1] > hit.word[0] ? hit.word : undefined });
     },
     image: h.image, applyImageEdit, referencedDocIds,
-    pixelSelection, setPixelSelection, clearPixelSelection, setPixelAllowed, setPixelLift,
+    annotationsHidden, setAnnotationsHidden,
+    pixelSelection, pixelShape, setPixelSelection, clearPixelSelection, setPixelAllowed, setPixelLift,
     isEditing: editor !== null || cropDraft !== null || transforming,
     // App / layer wiring
     displayDoc, canvasBindings,
-    draft, editor, marquee, docSize: displayDoc,
+    draft, editor, marquee, marqueeShape, docSize: displayDoc,
     cancelText, commitText,
     addDemo: () => { const d = docR.current; if (d) push((l) => [...l, ...demoAnnotations(d.width, d.height)]); },
     /** The whole undo state (used for per-image persistence). */

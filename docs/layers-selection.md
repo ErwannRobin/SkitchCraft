@@ -56,7 +56,8 @@ New `EditOp` variant: `{ op: 'clear' }` → `EditOp::Clear`: every pixel becomes
   `(+left, +top)` and passes `pad` = how far the extent goes past each edge. Rust pads the base raster with
   transparent pixels **before** rendering annotations. Formats without alpha keep today's behaviour (white).
 - `.skitchcraft` save keeps annotations in picture coordinates (no pad).
-- Drawing / moving annotations must not be clamped to the picture.
+- Drawing / moving annotations must not be clamped to the picture, except the masking tools: redactions (pixelate,
+  erase, block) are cut to the picture when drawn or resized, slid back inside when moved, and never grow the canvas.
 
 ## 5. Pixel selection (pointer tool)
 
@@ -64,6 +65,16 @@ New `EditOp` variant: `{ op: 'clear' }` → `EditOp::Clear`: every pixel becomes
   - ends with annotations intersecting the marquee → selects them (today's behaviour);
   - ends with none → a **pixel selection** (`Rect`, document px, clipped to the picture). ⌥-drag always makes a
     pixel selection.
+  - ⇧ during the drag snaps the selection to 1:1, 4:3, 3:2, 16:9, 2:1 (either way), kept inside the picture.
+  - ⌘ (Ctrl off macOS) at the press or during the drag makes an **elliptical** pixel selection (the ellipse inscribed in
+    the rect; ⇧⌘ snaps it to a circle or one of the ratios). Every pixel operation takes the shape: `copyRegion`,
+    `regionImage` (corners transparent), `editImage(…, region, regionShape)` (only pixels whose centre is inside
+    change), and Pixelate makes an elliptical redaction.
+- Advanced mode, pointer tool, nothing selected: the options bar offers **Hide annotations** (a view setting: export,
+  copy and save keep them; presses cannot hit them). A drawing tool or a new annotation shows them again.
+- ⌘C / ⌘X with annotations selected copy them **as objects** (marked JSON text on the system clipboard, never the
+  picture under them); ⌘V pastes them as new annotations (slightly offset, or centred in view when they would land
+  off the picture), into any picture of any window.
 - Shown as marching ants + a small floating bar (same look as the context bar): **Copy** (⌘C, `copyRegion`),
   **Cut** (⌘X: `copyRegion` then `editImage(clear, region)`), **Delete** (⌫: clear), **Filters ▾** (the colour
   adjustments + remove background + red eye, applied with `region`), **Lift** (also by dragging inside the

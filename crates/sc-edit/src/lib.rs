@@ -24,7 +24,10 @@ mod transform;
 mod upscale;
 pub mod vision;
 
-pub use region::{apply_region, crop_region, snap_region};
+pub use region::{
+    RegionShape, apply_region, apply_region_shaped, crop_region, in_region_shape, mask_to_shape,
+    snap_region,
+};
 
 /// Errors returned by edit operations.
 #[derive(Debug, thiserror::Error)]

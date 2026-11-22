@@ -21,7 +21,9 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
   const tx = vp.width / 2 - view.cx * s, ty = vp.height / 2 - view.cy * s;
   const filters = !ctx.interacting;
   const hs = 12 / s;
-  const ordered = useMemo(() => paintOrder(annotations), [annotations]);
+  // hidden (pointer tool, advanced mode): only the picture shows, with the pixel selection and the crop
+  const hidden = an.annotationsHidden;
+  const ordered = useMemo(() => (hidden ? [] : paintOrder(annotations)), [annotations, hidden]);
   const draftRedaction = draft?.kind === 'redaction' ? draft : null;
   // where the draft goes in paint order: after the last image layer and the last pixelate (pixelate draft) or the last
   // redaction (solid draft)
@@ -60,8 +62,8 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
           {editor?.line && <rect x={editor.line.box.x} y={editor.line.box.y} width={editor.line.box.width} height={editor.line.box.height}
             fill={`rgb(${editor.line.paper.r}, ${editor.line.paper.g}, ${editor.line.paper.b})`} />}
           <SelectionOverlay sel={selected} s={s} />
-          {marquee && <MarqueeOverlay rect={marquee} s={s} />}
-          {an.pixelSelection && <PixelSelectionOverlay rect={an.pixelSelection} s={s} />}
+          {marquee && <MarqueeOverlay rect={marquee} s={s} shape={an.marqueeShape} />}
+          {an.pixelSelection && <PixelSelectionOverlay rect={an.pixelSelection} s={s} shape={an.pixelShape} />}
           {cropRect && <CropOverlay doc={ctx.doc} rect={cropRect} draft={!!cropDraft} s={s} />}
         </g>
       </svg>

@@ -32,6 +32,8 @@ export interface CmdError {
 
 export type Point = { x: number; y: number };
 export type Rect = { x: number; y: number; width: number; height: number };
+/** Shape of a pixel selection: its rectangle, or the ellipse inscribed in it. */
+export type RegionShape = 'rect' | 'ellipse';
 export type Color = { r: number; g: number; b: number; a: number };
 export type Stroke = { color: Color; width: number };
 export type StampSymbol = 'check' | 'cross' | 'heart' | 'star' | 'question' | 'exclamation' | 'info' | 'flag' | 'lock' | 'pause';

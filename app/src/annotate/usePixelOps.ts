@@ -2,7 +2,7 @@
 // colour filters and pixelate over the selected region of the picture.
 import { useMemo, useRef, type RefObject } from 'react';
 import type { Backend } from '../lib/backend';
-import type { Adjustments, EditOp, ImageSummary, Rect } from '../lib/types';
+import type { Adjustments, EditOp, ImageSummary, Rect, RegionShape } from '../lib/types';
 import { t } from '../i18n';
 import type { ImageEdits, Notify } from '../edit/useImageEdits';
 import { newId } from './geometry';
@@ -16,7 +16,7 @@ export interface PixelOps {
   /** Makes the selected pixels transparent. */
   del(): void;
   /** Moves the selected pixels into an image layer above the picture (one undo step); resolves true once it is selected. */
-  lift(rect?: Rect): Promise<boolean>;
+  lift(rect?: Rect, shape?: RegionShape): Promise<boolean>;
   /** Runs an image edit on the selection only (the picture keeps its size). */
   filter(op: EditOp): void;
   /** Covers the selection with a pixelate redaction. */
@@ -49,32 +49,33 @@ interface Opts {
 export function usePixelOps(o: Opts): PixelOps {
   const latest = useRef(o); latest.current = o;
   return useMemo<PixelOps>(() => {
-    const ctx = (): { doc: ImageSummary; rect: Rect } | null => {
+    const ctx = (): { doc: ImageSummary; rect: Rect; shape: RegionShape } | null => {
       const a = latest.current.annot.current, rect = a?.pixelSelection, doc = a?.displayDoc;
-      return a && rect && doc ? { doc, rect } : null;
+      return a && rect && doc ? { doc, rect, shape: a.pixelShape } : null;
     };
     const busy = () => latest.current.edits.current?.busy ?? false;
     const copy = async (): Promise<boolean> => {
       const c = ctx(); if (!c) return false;
       try {
-        await latest.current.backend.copyRegion(c.doc.docId, c.rect);
+        await latest.current.backend.copyRegion(c.doc.docId, c.rect, c.shape);
         latest.current.notify('clipboard', t('Copied {w}×{h} to the clipboard', { w: c.rect.width, h: c.rect.height }));
         return true;
       } catch (e) { latest.current.fail(e); return false; }
     };
-    const clear = (rect: Rect, done?: (ok: boolean) => void) =>
-      latest.current.edits.current?.runOp({ op: 'clear' }, undefined, { region: rect, done });
-    const lift = async (r?: Rect): Promise<boolean> => {
+    const clear = (rect: Rect, shape: RegionShape, done?: (ok: boolean) => void) =>
+      latest.current.edits.current?.runOp({ op: 'clear' }, undefined, { region: rect, shape, done });
+    const lift = async (r?: Rect, sh?: RegionShape): Promise<boolean> => {
       const c = ctx(), rect = r ?? c?.rect, doc = c?.doc ?? latest.current.annot.current?.displayDoc;
+      const shape: RegionShape = r ? sh ?? 'rect' : c?.shape ?? 'rect';
       if (!rect || !doc || busy()) return false;
       try {
-        const layer = await latest.current.backend.regionImage(doc.docId, rect);
+        const layer = await latest.current.backend.regionImage(doc.docId, rect, shape);
         const a = latest.current.annot.current;
         if (!a || a.displayDoc?.docId !== doc.docId) return false;
         // the pixels become transparent and the layer appears in the same undo step
         return await new Promise<boolean>((resolve) => {
           latest.current.edits.current?.runOp({ op: 'clear' }, undefined, {
-            region: rect, add: [{ kind: 'image', id: newId(), bounds: rect, src: layer.dataUrl }],
+            region: rect, shape, add: [{ kind: 'image', id: newId(), bounds: rect, src: layer.dataUrl }],
             done: (ok) => { if (ok) latest.current.annot.current?.clearPixelSelection(); resolve(ok); },
           });
         });
@@ -84,14 +85,14 @@ export function usePixelOps(o: Opts): PixelOps {
       copy,
       cut: async () => {
         const c = ctx(); if (!c || busy()) return;
-        if (await copy()) clear(c.rect, (ok) => { if (ok) latest.current.annot.current?.clearPixelSelection(); });
+        if (await copy()) clear(c.rect, c.shape, (ok) => { if (ok) latest.current.annot.current?.clearPixelSelection(); });
       },
-      del: () => { const c = ctx(); if (c && !busy()) clear(c.rect, (ok) => { if (ok) latest.current.annot.current?.clearPixelSelection(); }); },
+      del: () => { const c = ctx(); if (c && !busy()) clear(c.rect, c.shape, (ok) => { if (ok) latest.current.annot.current?.clearPixelSelection(); }); },
       lift,
-      filter: (op) => { const c = ctx(); if (c && !busy()) latest.current.edits.current?.runOp(op, undefined, { region: c.rect }); },
+      filter: (op) => { const c = ctx(); if (c && !busy()) latest.current.edits.current?.runOp(op, undefined, { region: c.rect, shape: c.shape }); },
       pixelate: () => {
         const c = ctx(); if (!c) return;
-        latest.current.annot.current?.insertAnnotations([{ kind: 'redaction', id: newId(), bounds: c.rect, method: 'pixelate', shape: 'rect' }]);
+        latest.current.annot.current?.insertAnnotations([{ kind: 'redaction', id: newId(), bounds: c.rect, method: 'pixelate', shape: c.shape }]);
       },
       fixRedEye: () => {
         const c = ctx(); if (!c || busy()) return;

@@ -1,6 +1,49 @@
 //! Region-limited edits: run an operation on a sub-image and composite the result back.
 
+use serde::{Deserialize, Serialize};
+
 use crate::{EditError, EditOp, EditOutput, Progress, Rect, RgbaImage, apply};
+
+/// Shape of a region: its whole rectangle, or the ellipse inscribed in the snapped, clipped rectangle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RegionShape {
+    /// Every pixel of the rectangle.
+    #[default]
+    Rect,
+    /// The pixels whose centre lies inside the inscribed ellipse.
+    Ellipse,
+}
+
+/// True when pixel `(i, j)` of a `w`x`h` region belongs to `shape`.
+pub fn in_region_shape(shape: RegionShape, w: u32, h: u32, i: u32, j: u32) -> bool {
+    match shape {
+        RegionShape::Rect => true,
+        RegionShape::Ellipse => {
+            let (rx, ry) = (f64::from(w) / 2.0, f64::from(h) / 2.0);
+            let dx = (f64::from(i) + 0.5 - rx) / rx;
+            let dy = (f64::from(j) + 0.5 - ry) / ry;
+            dx * dx + dy * dy <= 1.0
+        }
+    }
+}
+
+/// Makes the pixels of a `w`x`h` RGBA buffer that are outside `shape` fully transparent.
+pub fn mask_to_shape(pixels: &mut [u8], w: u32, h: u32, shape: RegionShape) {
+    if shape == RegionShape::Rect {
+        return;
+    }
+    for j in 0..h {
+        for i in 0..w {
+            if !in_region_shape(shape, w, h, i, j) {
+                let at = (j as usize * w as usize + i as usize) * 4;
+                if let Some(px) = pixels.get_mut(at..at + 4) {
+                    px.copy_from_slice(&[0, 0, 0, 0]);
+                }
+            }
+        }
+    }
+}
 
 /// Snaps `rect` (document px, negative extents normalised) outward to whole pixels and clips it
 /// to a `width`x`height` image. Returns `(x, y, w, h)`; [`EditError::Invalid`] when empty or not finite.
@@ -49,6 +92,18 @@ pub fn apply_region(
     max_pixels: u64,
     progress: &Progress,
 ) -> Result<EditOutput, EditError> {
+    apply_region_shaped(img, op, region, RegionShape::Rect, max_pixels, progress)
+}
+
+/// [`apply_region`] limited to `shape` inside the region: pixels of the rectangle outside it keep their value.
+pub fn apply_region_shaped(
+    img: &RgbaImage,
+    op: &EditOp,
+    region: Rect,
+    shape: RegionShape,
+    max_pixels: u64,
+    progress: &Progress,
+) -> Result<EditOutput, EditError> {
     let (x, y, w, h) = snap_region(img.width(), img.height(), region)?;
     let sub = image::imageops::crop_imm(img, x, y, w, h).to_image();
     let mut out = apply(&sub, op, max_pixels, progress)?;
@@ -64,7 +119,17 @@ pub fn apply_region(
     let src: &[u8] = &out.image;
     for row in 0..h as usize {
         let d = (y as usize + row) * stride + x as usize * 4;
-        dst[d..d + row_len].copy_from_slice(&src[row * row_len..(row + 1) * row_len]);
+        let line = &src[row * row_len..(row + 1) * row_len];
+        if shape == RegionShape::Rect {
+            dst[d..d + row_len].copy_from_slice(line);
+            continue;
+        }
+        for i in 0..w {
+            if in_region_shape(shape, w, h, i, row as u32) {
+                let o = i as usize * 4;
+                dst[d + o..d + o + 4].copy_from_slice(&line[o..o + 4]);
+            }
+        }
     }
     out.image = full;
     Ok(out)
@@ -171,6 +236,42 @@ mod tests {
                 Err(EditError::Invalid(_))
             ));
         }
+    }
+
+    #[test]
+    fn ellipse_clear_keeps_the_corners() {
+        let img = gradient();
+        let cancel = AtomicBool::new(false);
+        let report = |_: f32, _: &str| {};
+        let progress = Progress {
+            report: &report,
+            cancel: &cancel,
+        };
+        let out = apply_region_shaped(
+            &img,
+            &EditOp::Clear,
+            rect(0.0, 0.0, 10.0, 8.0),
+            RegionShape::Ellipse,
+            1_000_000,
+            &progress,
+        )
+        .unwrap()
+        .image;
+        assert_eq!(out.get_pixel(5, 4)[3], 0, "centre is cleared");
+        assert_eq!(out.get_pixel(0, 0), img.get_pixel(0, 0), "corner is kept");
+        assert_eq!(out.get_pixel(9, 7), img.get_pixel(9, 7), "corner is kept");
+    }
+
+    #[test]
+    fn mask_to_shape_clears_outside_the_ellipse() {
+        let mut px = vec![255u8; 6 * 4 * 4];
+        mask_to_shape(&mut px, 6, 4, RegionShape::Ellipse);
+        assert_eq!(px[3], 0, "corner is transparent");
+        let centre = (2 * 6 + 3) * 4;
+        assert_eq!(px[centre + 3], 255, "centre is kept");
+        let mut all = vec![255u8; 16];
+        mask_to_shape(&mut all, 2, 2, RegionShape::Rect);
+        assert!(all.iter().all(|&v| v == 255));
     }
 
     #[test]
