@@ -3,7 +3,6 @@
 import { t } from '../i18n';
 import type { PenVariant, ShapeVariant, SizeId, ToolId } from '../annotate/toolState';
 import type { Annotation } from '../lib/types';
-import { GlyphIcon } from './icons';
 import { GLYPH, PEN_GLYPH, REDACT_GLYPH, SHAPE_GLYPH, type Glyph } from './toolGlyphs';
 
 export const SIZE_IDS: SizeId[] = ['s', 'm', 'l', 'xl', 'xxl'];
@@ -67,7 +66,6 @@ function bySubject(k: SizeSubject): SizeContext | null {
 }
 
 /** Short step letters for the size well's caption ("S M L XL XXL"). */
-export const SIZE_SHORT: Record<SizeId, string> = { s: 'S', m: 'M', l: 'L', xl: 'XL', xxl: 'XXL' };
 
 /** A smiley (the sticker look) for the emoji size. */
 const ring = (cx: number, cy: number, r: number) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
@@ -109,13 +107,12 @@ export function sizeToolGlyph(tool: ToolId, shape: ShapeVariant, pen: PenVariant
 export const SIZE_SCALE_PX: Record<SizeId, number> = { s: 11, m: 14, l: 17.5, xl: 21, xxl: 24 };
 
 /** The size well's face: the tool's own glyph small then big (like the "A A" font-size buttons) over the step's letter. */
-/** `off`: no size applies; the letter keeps its room (the strip must not move) but is hidden. */
-export function SizeWellFace({ glyph, size, off }: { glyph: Glyph; size: SizeId; off?: boolean }) {
+/** The size well's face: the usual line-weight icon, three horizontal lines growing thicker (24x24, currentColor). */
+export function LineWeightIcon({ px = 24 }: { px?: number }) {
   return (
-    <span className="size-face" aria-hidden="true">
-      <span className="size-pair"><GlyphIcon g={glyph} size={12} /><GlyphIcon g={glyph} size={21} /></span>
-      <span className="size-letter" style={off ? { visibility: 'hidden' } : undefined}>{SIZE_SHORT[size]}</span>
-    </span>
+    <svg width={px} height={px} viewBox="0 0 24 24" aria-hidden="true" focusable="false" className="glyph">
+      <g stroke="currentColor" strokeLinecap="round"><path d="M5 6.5h14" strokeWidth={1.2} /><path d="M5 12h14" strokeWidth={2.4} /><path d="M5 18h14" strokeWidth={4} /></g>
+    </svg>
   );
 }
 

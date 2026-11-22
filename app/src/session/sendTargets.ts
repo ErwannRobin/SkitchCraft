@@ -1,6 +1,7 @@
 // "Send to" targets of the export sheet: copy, system share services, social sites, cloud folders.
 import type { CloudFolder, ShareService } from '../lib/backend';
 import { t } from '../i18n';
+import { SOCIAL_MARKS } from './socialMarks';
 
 export type SendGroup = 'copy' | 'system' | 'social' | 'cloud';
 export interface SendTarget {
@@ -10,6 +11,8 @@ export interface SendTarget {
   icon: string | null;
   /** Brand colour of the monogram badge shown when there is no icon. */
   tint?: string; monogram?: string;
+  /** SVG path (24x24) of the brand mark, drawn white on the tint instead of the monogram. */
+  mark?: string;
   /** Why it is unavailable (the tile is disabled and shows this as its tooltip). */
   reason?: string;
   /** Tooltip of an available tile (default: the label). */
@@ -56,7 +59,7 @@ export function buildSendTargets(o: { canCopy: boolean | string; services: Share
   for (const site of SOCIAL) {
     if (seen.has(site.label.toLowerCase())) continue;
     out.push({
-      id: `social:${site.id}`, group: 'social', label: site.label, icon: null, tint: site.tint, monogram: site.monogram,
+      id: `social:${site.id}`, group: 'social', label: site.label, icon: null, tint: site.tint, monogram: site.monogram, mark: SOCIAL_MARKS[site.id],
       hint: t('Copies the picture, then opens {site}: paste it into your post', { site: site.label }),
     });
   }

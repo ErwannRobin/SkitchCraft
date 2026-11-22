@@ -76,6 +76,7 @@ import { useNotifications } from './ui/notifications';
 import tauriConf from '../src-tauri/tauri.conf.json';
 import { TopBar } from './ui/TopBar';
 import { ToolPalette } from './ui/ToolPalette';
+import { isAdvanced } from './ui/advancedMode';
 
 const params = new URLSearchParams(window.location.search);
 const mac = isMacPlatform();
@@ -829,7 +830,10 @@ export default function App({ backend }: { backend: Backend }) {
     if (paths.length === 1) void openPath(paths[0]); else if (paths.length > 1) void openMany(paths);
   }, [openPath, openMany]);
 
-  const pickFile = useCallback(async () => { try { const ps = await backend.pickFiles(); if (ps.length) openPaths(ps); } catch (e) { fail(e); } }, [backend, openPaths, fail]);
+  /** ⌘O / Open: on macOS one panel picks pictures or a folder; elsewhere pictures only (folders: ⇧⌘O). */
+  const pickFile = useCallback(async () => {
+    try { const ps = await (backend.pickOpenPaths ?? backend.pickFiles).call(backend); if (ps.length) openPaths(ps); } catch (e) { fail(e); }
+  }, [backend, openPaths, fail]);
   const pickFolder = useCallback(async () => { try { const p = await backend.pickFolder(); if (p) await openPath(p); } catch (e) { fail(e); } }, [backend, openPath, fail]);
 
   /** A capture or pasted image becomes the current document: no file, no folder listing. Resolves false when it was not shown. */
@@ -880,6 +884,7 @@ export default function App({ backend }: { backend: Backend }) {
     saveDocument: async () => { await saveDocument(true); return true; },
     savePdf: () => savePdf(true),
     saveAnimated: async () => { await saveAnimated(); return true; },
+    advanced: isAdvanced,
     sendTargets: () => sendTargetsRef.current(),
     send: (c) => sendRef.current(c),
   });
@@ -2244,7 +2249,7 @@ export default function App({ backend }: { backend: Backend }) {
       <TopBar docName={pdfPage ? t('{name} — page {n} of {count}', { name: baseName(pdfPage.pdf), n: pdfPage.index + 1, count: pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? pdfPage.index + 1 }) : docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null} docPath={pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onFillScreen={fillScreen} onNotifications={host.showNotifications} notificationsOpen={stickers && panelTab === 'notifications'} unread={notif.unread} onHistory={host.showHistory} historyOpen={stickers && panelTab === 'history'} onReveal={() => { const p = pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock && !params.get('showcase')} busy={busy || edits.busy} canClear={ann.annotations.length > 0}
         trafficInset={trafficInset} mac={mac} imageCommands={imageItems} onImageCommand={runImage}
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
-        onOpenImage={pickFile} onOpenFolder={pickFolder} onExport={host.saveAs} onClear={ann.clear} onClose={host.closeImage} covered={covered}
+        onOpenImage={pickFile} onOpenAny={backend.pickOpenPaths ? pickFile : undefined} onOpenFolder={pickFolder} onExport={host.saveAs} onClear={ann.clear} onClose={host.closeImage} covered={covered}
         captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} capturing={platform.capturing} onCapture={platform.capture} videoModes={platform.videoModes} onRecord={platform.record}
         onSave={host.save} dirty={currentDirty} />
 
@@ -2269,7 +2274,7 @@ export default function App({ backend }: { backend: Backend }) {
         </div>
         <main className="stage">
           <ImageCanvas
-            ref={canvas} {...ann.canvasBindings} doc={displayDoc} backend={backend} wheelMode={wheelMode}
+            ref={canvas} {...ann.canvasBindings} cursor={displayDoc ? ann.canvasBindings.cursor : 'default'} doc={displayDoc} backend={backend} wheelMode={wheelMode}
             onZoom={(scale, dpr, fit) => setZoom((z) => (z.scale === scale && z.dpr === dpr && z.fit === fit ? z : { scale, dpr, fit }))}
             onError={(m) => setError({ code: 'io', message: m })}
             onViewRotate={(deg) => rotateBy(deg, 'expand')} onContextMenu={openContextMenu} onTextDoubleClick={editPdfTextAt} imageWarp={warp}

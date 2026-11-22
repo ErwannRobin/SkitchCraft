@@ -1,0 +1,25 @@
+// The Advanced switch of the top bar: shows the advanced image tools, the info / history / notification panels
+// and the full export sheet. Kept in localStorage; every hook user re-renders when it changes.
+import { useSyncExternalStore } from 'react';
+
+const KEY = 'sc.advancedBar';
+const listeners = new Set<() => void>();
+
+function read(): boolean { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } }
+let current = read();
+
+/** Advanced mode is on (read outside React, e.g. when a dialog opens). */
+export function isAdvanced(): boolean { return current; }
+
+export function setAdvanced(on: boolean): void {
+  current = on;
+  try { localStorage.setItem(KEY, on ? '1' : '0'); } catch { /* storage off */ }
+  for (const l of listeners) l();
+}
+
+function subscribe(l: () => void): () => void { listeners.add(l); return () => { listeners.delete(l); }; }
+
+/** [advanced, setAdvanced] */
+export function useAdvanced(): [boolean, (on: boolean) => void] {
+  return [useSyncExternalStore(subscribe, isAdvanced, isAdvanced), setAdvanced];
+}

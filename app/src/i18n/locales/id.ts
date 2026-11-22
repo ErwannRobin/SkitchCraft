@@ -616,5 +616,11 @@ const strings: Record<string, string> = {
   "This cannot be copied": "Ini tidak dapat disalin",
   "Copies the picture, then opens {site}: paste it into your post": "Menyalin gambar, lalu membuka {site}: tempelkan ke postingan Anda",
   "Choose a picture format to use this": "Pilih format gambar untuk menggunakan ini",
+  "Open pictures or a folder ({shortcut})": "Buka gambar atau folder ({shortcut})",
+  "More formats…": "Format lainnya…",
+  "Social networks": "Jejaring sosial",
+  "Share on {site}": "Bagikan di {site}",
+  "Copy and open {site}": "Salin dan buka {site}",
+  "SkitchCraft cannot attach a picture to a web post by itself, so:\n1. The picture is copied to the clipboard.\n2. {site} opens in your browser.\n3. Click in the new post and press {keys} to paste.\n4. Publish your post.": "SkitchCraft tidak dapat melampirkan gambar ke postingan web sendiri, jadi:\n1. Gambar disalin ke papan klip.\n2. {site} terbuka di browser Anda.\n3. Klik di postingan baru dan tekan {keys} untuk menempel.\n4. Publikasikan postingan Anda.",
 };
 export default strings;

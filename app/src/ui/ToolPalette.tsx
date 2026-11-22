@@ -12,7 +12,7 @@ import { PopList, usePopover } from './Popover';
 import { ColorPicker, PipetteIcon } from './ColorPicker';
 import { formatHex } from './color';
 import { startEyedropper } from './eyedropper';
-import { SIZE_IDS, SIZE_NAMES, SIZE_SCALE_PX, SizeWellFace, sizeContext, sizeSubject, sizeTitle, sizeToolGlyph, type SizeContext } from './sizeGlyphs';
+import { SIZE_IDS, SIZE_NAMES, SIZE_SCALE_PX, LineWeightIcon, sizeContext, sizeSubject, sizeTitle, sizeToolGlyph, type SizeContext } from './sizeGlyphs';
 
 const SHAPES: { id: ShapeVariant; label: string }[] = [
   { id: 'roundRect', label: 'Rounded rectangle' }, { id: 'rect', label: 'Rectangle' }, { id: 'line', label: 'Line' }, { id: 'ellipse', label: 'Ellipse' }, { id: 'highlightBox', label: 'Highlight box' },
@@ -155,7 +155,7 @@ function SizeWell({ annot, size: current, ctx, glyph, disabled }: { annot: Annot
     <div className="tool-wrap" ref={size.root}>
       <button type="button" data-trigger className={`tool size-well${off ? '' : ' has-variants'}`} aria-label={title} title={title} disabled={off} aria-haspopup="menu" aria-expanded={!off && size.open}
         onClick={() => { if (!off) size.setOpen(!size.open); }}>
-        <SizeWellFace glyph={glyph} size={current} off={off} />
+        <LineWeightIcon />
       </button>
       {size.open && ctx && !off && (
         <PopList label={t(ctx.label)} cols={SIZE_IDS.length} className="side flyout">

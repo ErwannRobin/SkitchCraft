@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Annotation } from '../lib/types';
 import { GLYPH, PEN_GLYPH, REDACT_GLYPH, SHAPE_GLYPH } from './toolGlyphs';
-import { EMOJI_GLYPH, SIZE_IDS, SIZE_SCALE_PX, SIZE_SHORT, sizeContext, sizeSubject, sizeToolGlyph } from './sizeGlyphs';
+import { EMOJI_GLYPH, SIZE_IDS, SIZE_SCALE_PX, sizeContext, sizeSubject, sizeToolGlyph } from './sizeGlyphs';
 
 describe('sizeContext', () => {
   it('is hidden for crop, obscure and select without a selection', () => {
@@ -82,8 +82,7 @@ describe('sizeToolGlyph', () => {
 });
 
 describe('size scale', () => {
-  it('has a letter and a growing glyph size for every step', () => {
-    expect(SIZE_IDS.map((i) => SIZE_SHORT[i])).toEqual(['S', 'M', 'L', 'XL', 'XXL']);
+  it('has a growing glyph size for every step', () => {
     const px = SIZE_IDS.map((i) => SIZE_SCALE_PX[i]);
     expect([...px].sort((a, c) => a - c)).toEqual(px);
     expect(px[4]).toBe(24);

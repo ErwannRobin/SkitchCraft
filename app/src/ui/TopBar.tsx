@@ -9,6 +9,7 @@ import { ChevronIcon, DocIcon, ExportIcon, ImageCommandIcon, OpenIcon, StickerIc
 import { CaptureIcon, ScreenCaptureIcon, WindowCaptureIcon } from './platformIcons';
 import { PopList, usePopover } from './Popover';
 import { InfoIcon } from '../inspector/icons';
+import { useAdvanced } from './advancedMode';
 
 interface Props {
   docName: string | null; docPath: string | null;
@@ -27,7 +28,9 @@ interface Props {
   stickersOpen: boolean; onToggleStickers(): void;
   /** Info (inspector) tab of the right panel is showing. */
   inspectorOpen?: boolean; onToggleInspector?(): void;
-  onOpenImage(): void; onOpenFolder(): void; onExport(): void; onClear(): void; onClose(): void;
+  onOpenImage(): void; onOpenFolder(): void;
+  /** One Open button for pictures and folders together; without it the split Open button (image / folder) shows. */
+  onOpenAny?(): void; onExport(): void; onClear(): void; onClose(): void;
   // P0 completion (docs/p0-completion.md "Workspace chrome"); optional until wired
   /** Capture modes available here ([] or absent = no capture button). */
   captureModes?: CaptureMode[]; onCapture?(mode: CaptureMode): void;
@@ -51,8 +54,6 @@ const NOT_IN_BAR = new Set<ImageCommand>(['replace', 'crop']);
 /** Shown as icons only in the advanced bar. */
 const ICON_ONLY = new Set<ImageCommand>(['rotateLeft', 'rotateRight', 'flipHorizontal', 'flipVertical']);
 const SHORT: Partial<Record<ImageCommand, string>> = { removeBackground: 'Remove BG', upscale2: 'Upscale', redEye: 'Fix eyes', extend: 'Extend', rotateAngle: 'Rotate…', adjust: 'Adjust…' };
-const ADV_KEY = 'sc.advancedBar';
-function loadAdvanced(): boolean { try { return localStorage.getItem(ADV_KEY) === '1'; } catch { return false; } }
 
 function CommandButton({ item, label, onRun }: { item: ImageCmdItem; label: boolean; onRun(): void }) {
   const text = t(SHORT[item.id] ?? item.label.replace('…', ''));
@@ -129,14 +130,14 @@ export function TopBar(p: Props) {
   const open = usePopover();
   const bar = useRef<HTMLElement>(null);
   const [density, setDensity] = useState<Density>('labels');
-  const [advanced, setAdvanced] = useState(loadAdvanced);
+  const [advanced, setAdvanced] = useAdvanced();
   useEffect(() => {
     const el = bar.current; if (!el) return;
     const ro = new ResizeObserver(() => setDensity(densityFor(el.clientWidth)));
     ro.observe(el); setDensity(densityFor(el.clientWidth));
     return () => ro.disconnect();
   }, []);
-  const toggleAdvanced = () => setAdvanced((v) => { const n = !v; try { localStorage.setItem(ADV_KEY, n ? '1' : '0'); } catch { /* storage off */ } return n; });
+  const toggleAdvanced = () => setAdvanced(!advanced);
   const has = p.docName != null;
   const captureModes = p.captureModes ?? [];
   const labels = density === 'labels';
@@ -167,6 +168,11 @@ export function TopBar(p: Props) {
         <div className="top-center" data-tauri-drag-region>
           {captureModes.length > 0 && p.onCapture && <CaptureSplit modes={captureModes} shortcuts={p.captureShortcuts} mac={p.mac} compact={!labels} busy={!!p.capturing} onCapture={p.onCapture} videoModes={p.videoModes} onRecord={p.onRecord} />}
           <div className="top-wrap" ref={open.root}>
+            {p.onOpenAny ? (
+              <div className="split">
+                <button type="button" className="split-main open-any" onClick={p.onOpenAny} title={t('Open pictures or a folder ({shortcut})', { shortcut: displayShortcut('⌘O', p.mac) })} aria-label={t('Open')}><OpenIcon />{labels && <span>{t('Open')}</span>}</button>
+              </div>
+            ) : (<>
             <div className="split">
               <button type="button" className="split-main" onClick={p.onOpenImage} title={`Open image (${displayShortcut('⌘O', p.mac)})`}><OpenIcon />{labels && <span>{t('Open')}</span>}</button>
               <button type="button" data-trigger className="split-arrow" aria-label={t('More open options')} aria-haspopup="menu" aria-expanded={open.open} onClick={() => open.setOpen(!open.open)}><ChevronIcon /></button>
@@ -177,6 +183,7 @@ export function TopBar(p: Props) {
                 <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { open.close(); p.onOpenFolder(); }}>{t('Open folder…')}<kbd>{displayShortcut('⇧⌘O', p.mac)}</kbd></button>
               </PopList>
             )}
+            </>)}
           </div>
         </div>
 

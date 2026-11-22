@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildExportOptions, dropsAlpha, formatFromPath, normalizeExportPrefs, outputSize, overwriteDecision, reconcilePath, replaceMessage, samePath, suggestName, usesQuality,
+  buildExportOptions, directSaveFormat, dropsAlpha, formatFromPath, normalizeExportPrefs, outputSize, overwriteDecision, recommendedDestination, reconcilePath, replaceMessage, samePath, suggestName, usesQuality,
 } from './save';
 
 describe('export options', () => {
@@ -39,9 +39,11 @@ describe('paths', () => {
     expect(reconcilePath('/o/a.webp', { format: 'png' })).toEqual({ path: '/o/a.webp', options: { format: 'webp', quality: 90, lossless: false } });
     expect(reconcilePath('/o/a.jpeg', { format: 'webp', quality: 60, lossless: false }).options).toEqual({ format: 'jpeg', quality: 60 });
   });
-  it('suggests a name next to the source', () => {
-    expect(suggestName('IMG_1.jpg', 'png')).toBe('IMG_1-annotated.png');
-    expect(suggestName('Screenshot 2026-01-02 at 10.00.00', 'jpeg')).toBe('Screenshot 2026-01-02 at 10.00.00-annotated.jpg');
+  it('suggests the original name with the chosen extension', () => {
+    expect(suggestName('IMG_1.jpg', 'png')).toBe('IMG_1.png');
+    expect(suggestName('photo.jpg', 'jpeg')).toBe('photo.jpg');
+    expect(suggestName('IMG_2.HEIC', 'jpeg')).toBe('IMG_2.jpg');
+    expect(suggestName('Screenshot 2026-01-02 at 10.00.00', 'jpeg')).toBe('Screenshot 2026-01-02 at 10.00.00.jpg');
   });
   it('compares paths', () => {
     expect(samePath('/a/b.png', '/a/b.png', false)).toBe(true);
@@ -73,14 +75,50 @@ describe('overwriteDecision', () => {
 });
 
 describe('OpenRaster export', () => {
-  it('accepts ora, hides quality and keeps the annotated name for an ora source', () => {
+  it('accepts ora, hides quality and keeps the name for an ora source', () => {
     expect(normalizeExportPrefs('ora', null, null).format).toBe('ora');
     expect(usesQuality({ format: 'ora' })).toBe(false);
     expect(formatFromPath('/a/b.ORA')).toBe('ora');
-    expect(suggestName('photo.ora', 'ora')).toBe('photo-annotated.ora');
+    expect(suggestName('photo.ora', 'ora')).toBe('photo.ora');
   });
   it('warns about merged layers when replacing an ora original', () => {
     expect(replaceMessage('ora')).toMatch(/merged/);
     expect(replaceMessage('png')).not.toMatch(/merged/);
+  });
+});
+
+describe('directSaveFormat', () => {
+  const pic = { kind: 'picture' };
+  it('writes straight over a source we can write as a picture', () => {
+    expect(directSaveFormat('/a/b.png', pic)).toBe('png');
+    expect(directSaveFormat('/a/b.JPG', pic)).toBe('jpeg');
+    expect(directSaveFormat('/a/b.jpeg', pic)).toBe('jpeg');
+    expect(directSaveFormat('/a/b.webp', pic)).toBe('webp');
+    expect(directSaveFormat('C:\\x\\y.tif', pic)).toBe('tiff');
+    expect(directSaveFormat('/a/b.bmp', pic)).toBe('bmp');
+  });
+  it('leaves everything else to Save As', () => {
+    expect(directSaveFormat(null, pic)).toBeNull();
+    expect(directSaveFormat('/a/b.heic', pic)).toBeNull();
+    expect(directSaveFormat('/a/b.ora', pic)).toBeNull();
+    expect(directSaveFormat('/a/b.pdf', pic)).toBeNull();
+    expect(directSaveFormat('/a/b.gif', pic)).toBeNull();
+    expect(directSaveFormat('/a/noext', pic)).toBeNull();
+    expect(directSaveFormat('/a/b.png', { kind: 'pdf' })).toBeNull();
+    expect(directSaveFormat('/a/b.webp', { kind: 'animation' })).toBeNull();
+  });
+});
+
+describe('recommendedDestination', () => {
+  it('sends a PDF page to its PDF and an animation to its own format', () => {
+    expect(recommendedDestination({ kind: 'pdf', sourceFormat: 'pdf', hasAlpha: false })).toEqual({ kind: 'extra', id: 'pdf' });
+    expect(recommendedDestination({ kind: 'animation', sourceFormat: 'gif', hasAlpha: true })).toEqual({ kind: 'extra', id: 'animation' });
+  });
+  it('picks JPEG for photo sources and PNG for the rest', () => {
+    for (const f of ['jpeg', 'JPG', 'heic', 'heif', 'avif']) expect(recommendedDestination({ kind: 'picture', sourceFormat: f, hasAlpha: false })).toEqual({ kind: 'picture', format: 'jpeg' });
+    for (const f of ['png', 'webp', 'tiff', 'ora', null, undefined]) expect(recommendedDestination({ kind: 'picture', sourceFormat: f, hasAlpha: false })).toEqual({ kind: 'picture', format: 'png' });
+  });
+  it('keeps transparency: PNG even for a photo source', () => {
+    expect(recommendedDestination({ kind: 'picture', sourceFormat: 'heic', hasAlpha: true })).toEqual({ kind: 'picture', format: 'png' });
   });
 });

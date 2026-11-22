@@ -616,5 +616,11 @@ const strings: Record<string, string> = {
   "This cannot be copied": "복사할 수 없습니다",
   "Copies the picture, then opens {site}: paste it into your post": "이미지를 복사한 다음 {site}을(를) 엽니다: 게시물에 붙여넣으세요",
   "Choose a picture format to use this": "이 기능을 사용하려면 이미지 형식을 선택하세요",
+  "Open pictures or a folder ({shortcut})": "이미지 또는 폴더 열기 ({shortcut})",
+  "More formats…": "더 많은 형식…",
+  "Social networks": "소셜 네트워크",
+  "Share on {site}": "{site}에 공유",
+  "Copy and open {site}": "복사하고 {site} 열기",
+  "SkitchCraft cannot attach a picture to a web post by itself, so:\n1. The picture is copied to the clipboard.\n2. {site} opens in your browser.\n3. Click in the new post and press {keys} to paste.\n4. Publish your post.": "SkitchCraft는 웹 게시물에 이미지를 직접 첨부할 수 없으므로 다음과 같이 진행합니다.\n1. 이미지가 클립보드에 복사됩니다.\n2. 브라우저에서 {site}이(가) 열립니다.\n3. 새 게시물을 클릭하고 {keys}을(를) 눌러 붙여넣으세요.\n4. 게시물을 게시하세요.",
 };
 export default strings;

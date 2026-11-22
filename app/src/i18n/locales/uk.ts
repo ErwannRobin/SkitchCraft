@@ -616,5 +616,11 @@ const strings: Record<string, string> = {
   "This cannot be copied": "Це не можна скопіювати",
   "Copies the picture, then opens {site}: paste it into your post": "Копіює зображення й відкриває {site}: вставте його у свій допис",
   "Choose a picture format to use this": "Виберіть формат зображення, щоб скористатися цим",
+  "Open pictures or a folder ({shortcut})": "Відкрити зображення або теку ({shortcut})",
+  "More formats…": "Інші формати…",
+  "Social networks": "Соціальні мережі",
+  "Share on {site}": "Поділитися в {site}",
+  "Copy and open {site}": "Скопіювати й відкрити {site}",
+  "SkitchCraft cannot attach a picture to a web post by itself, so:\n1. The picture is copied to the clipboard.\n2. {site} opens in your browser.\n3. Click in the new post and press {keys} to paste.\n4. Publish your post.": "SkitchCraft не може сам прикріпити зображення до допису в мережі, тому:\n1. Зображення копіюється в буфер обміну.\n2. {site} відкривається у браузері.\n3. Клацніть у новому дописі й натисніть {keys}, щоб вставити.\n4. Опублікуйте допис.",
 };
 export default strings;

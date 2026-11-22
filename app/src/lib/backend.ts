@@ -8,6 +8,7 @@ import type { TextLine, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo
 import { mockEditDims, type EditFailure } from '../edit/editDims';
 import { pendingNativeEmoji, resetNativeEmoji } from './nativeEmoji';
 import { insetQuad } from '../edit/geometry';
+import { isMacPlatform } from './shortcuts';
 
 /** A system sharing service for a picture: its title (what `shareFile` takes) and its icon as a PNG data URL. */
 export interface ShareService { title: string; icon: string | null }
@@ -102,6 +103,8 @@ export interface Backend {
   fetchFrame(animationId: number, index: number): Promise<ArrayBuffer>;
   /** Native open dialog with multiple selection; [] when cancelled. */
   pickFiles(): Promise<string[]>;
+  /** One native Open panel for pictures and folders together (macOS only); [] when cancelled. */
+  pickOpenPaths?(): Promise<string[]>;
   /** Existing files/folders passed on the command line at launch. Returned once; later calls get []. */
   takeInitialPaths(): Promise<string[]>;
   /** Self-test mode (env SC_SELFTEST in the app, ?selftest=1 in the mock). */
@@ -348,6 +351,8 @@ class TauriBackend implements Backend {
     const r = await this.dialog!.open({ multiple: true, directory: false, filters: [{ name: 'Images', extensions: IMAGE_EXTENSIONS }] });
     return Array.isArray(r) ? r : typeof r === 'string' ? [r] : [];
   }
+  /** Defined on macOS only (the plugin's panels cannot take files and folders together). */
+  pickOpenPaths = isMacPlatform() ? () => this.inv!<string[]>('pick_open_paths', { extensions: IMAGE_EXTENSIONS }) : undefined;
   async pickFolder() {
     const r = await this.dialog!.open({ multiple: false, directory: true });
     return typeof r === 'string' ? r : null;
@@ -679,6 +684,7 @@ class MockBackend implements Backend {
   async pickFile() { return '/mock/photos/IMG_0001.jpg'; }
   async pickFiles() { return ['/mock/photos/IMG_0001.jpg', '/mock/photos/IMG_0002.jpg', '/mock/photos/IMG_0003.jpg']; }
   async pickFolder() { return '/mock/photos'; }
+  async pickOpenPaths() { return ['/mock/photos/IMG_0001.jpg']; }
   async pickSavePath(n: string) { return `/mock/${n}`; }
   async pickMediaSavePath(n: string) { return `/mock/${n}`; }
   async probeMedia(path: string): Promise<MediaProbe | null> {

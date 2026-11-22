@@ -55,4 +55,11 @@ describe('send targets', () => {
     expect(t.find((x) => x.id === 'social:x')?.hint).toContain('X');
     expect(t.find((x) => x.group === 'cloud')?.hint).toBe('/p/iCloud');
   });
+  it('gives every social tile a brand mark except LinkedIn (kept as a monogram)', () => {
+    const social = buildSendTargets({ canCopy: true, services: [], clouds: [] }).filter((x) => x.group === 'social');
+    for (const x of social) {
+      if (x.id === 'social:linkedin') expect(x.mark).toBeUndefined();
+      else expect(x.mark).toMatch(/^M/);
+    }
+  });
 });

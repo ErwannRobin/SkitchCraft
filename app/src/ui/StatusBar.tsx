@@ -95,7 +95,6 @@ export function StatusBar(p: Props) {
         </div>
         <span className="sb-name" title={p.fileName ?? ''}>{p.fileName ?? ''}</span>
         {p.edited && <span className="edited-dot" title={t('Image edited (undoable)')} role="img" aria-label={t('Image edited')} />}
-        <button type="button" className="sb-btn" disabled={!p.hasDoc} onClick={p.onExport} title={t('Save As / Export… (⇧⌘S)')}>{t('Export…')}</button>
       </div>
 
       <DragTab p={p} />

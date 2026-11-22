@@ -141,12 +141,9 @@ kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-le
 .palette > .tools .tool:active:not(:disabled), .palette > .tool-wrap > .tool:active:not(:disabled) { background: var(--strip-press); }
 .palette > .tools .tool[aria-pressed="true"] { background: var(--well); color: var(--ink, #f0326e); box-shadow: var(--well-shadow); }
 .palette > .tools .tool[aria-pressed="true"] .glyph { filter: none; }
+.palette > .tool-wrap > .size-well .glyph { width: 26px; height: 26px; filter: var(--strip-emboss); }
 .palette[data-ink="dark"] > .tools .tool[aria-pressed="true"] { background: linear-gradient(#e4e4e6, #f6f6f6); box-shadow: inset 0 1px 3px rgba(0,0,0,.45); }
 .palette .tool:disabled { opacity: .38; cursor: default; background: none; box-shadow: none; }
-.size-face { display: flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1; }
-.size-pair { display: flex; align-items: flex-end; gap: 2px; height: 21px; }
-.size-pair .glyph { filter: var(--strip-emboss); }
-.size-letter { font-size: 9px; font-weight: 700; letter-spacing: .02em; opacity: .8; }
 .flyout .size-item .glyph { width: var(--gpx, 24px); height: var(--gpx, 24px); }
 .palette > .tool-wrap > .tool .size-dot { background: var(--dot); box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
 .palette > .tool-wrap > .tool .swatch { width: 26px; height: 26px; border-width: 3px; box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 1px 3px rgba(0,0,0,.5); }
