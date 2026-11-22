@@ -1801,6 +1801,8 @@ export default function App({ backend }: { backend: Backend }) {
         if (!keyAllowed('toolOrNav', gate) || ownsArrowKeys(t) || hasSel) return;
         const open = pagesKeyTarget(parentRef.current, pagesOpenRef.current, k === 'arrowup' ? 'up' : 'down');
         if (open != null) { e.preventDefault(); setPagesOpen(open); }
+        // no PDF pages to open or close: ↓ hides the filmstrip, ↑ brings it back
+        else if (listingRef.current && stripRef.current === (k === 'arrowdown')) { e.preventDefault(); setStrip(k === 'arrowup'); }
         return;
       }
       if (e.shiftKey || !keyAllowed('toolOrNav', gate)) return;
@@ -1819,6 +1821,22 @@ export default function App({ backend }: { backend: Backend }) {
       const t = e.target as HTMLElement;
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || t.closest?.('[role=menu], [role=dialog]')) return;
       e.preventDefault(); e.stopImmediatePropagation(); pdfKeysRef.current.closeFind();
+    };
+    window.addEventListener('keydown', onEsc, true); return () => window.removeEventListener('keydown', onEsc, true);
+  }, []);
+  // Esc with nothing else to leave (pointer tool, no selection, no crop or text being edited) closes the PDF pages, then
+  // hides the filmstrip. Capture phase, so the annotator's own Esc (same key) has not changed the tool yet.
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (dialogsRef.current.open || platformRef.current.modalOpen || overlayRef.current || coveredRef.current || pdfKeysRef.current.findOpen) return;
+      const t = e.target as HTMLElement;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || t.closest?.('[role=menu], [role=dialog], [role=listbox]')) return;
+      const a = annot.current;
+      if (a.isEditing || a.tool !== 'select' || a.selectedIds.length || a.pixelSelection || a.cropDraft) return;
+      if (window.getSelection()?.isCollapsed === false) return; // Esc first drops the selected text
+      if (pagesOpenRef.current && parentRef.current) setPagesOpen(false);
+      else if (stripRef.current && listingRef.current) setStrip(false);
     };
     window.addEventListener('keydown', onEsc, true); return () => window.removeEventListener('keydown', onEsc, true);
   }, []);
