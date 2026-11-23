@@ -58,6 +58,8 @@ New `EditOp` variant: `{ op: 'clear' }` → `EditOp::Clear`: every pixel becomes
 - `.skitchcraft` save keeps annotations in picture coordinates (no pad).
 - Drawing / moving annotations must not be clamped to the picture, except the masking tools: redactions (pixelate,
   erase, block) are cut to the picture when drawn or resized, slid back inside when moved, and never grow the canvas.
+  ⇧ while drawing one snaps it to 1:1, 4:3, 3:2, 16:9, 2:1 like the shapes; the snapped box shrinks evenly to stay on
+  the picture.
 
 ## 5. Pixel selection (pointer tool)
 
@@ -83,6 +85,18 @@ New `EditOp` variant: `{ op: 'clear' }` → `EditOp::Clear`: every pixel becomes
 - Pasting after Copy/Cut gives an image annotation (§3).
 
 ## 6. Small items
+
+- Advanced mode: the tool options are always pinned in the band above the image (no pin button). Simple mode keeps the
+  floating bar and its pin. With the pointer tool and nothing selected, the band shows **Hide annotations** (greyed out
+  when there is nothing to hide).
+- The background around the image, behind the picture, carries the **Advanced** switch (top right, simple mode) and
+  **Show shortcuts** (bottom right, advanced mode) (`ui/StageCorners.tsx`). The WebGL canvas is transparent outside the
+  picture so the background shows through; a press on the bare background over a switch reaches it through the canvas
+  (`useBackgroundControls`), a press on the picture stays with the canvas. Switched on, Advanced moves to the right end
+  of the top bar's second line, at the same place (it slides right only when the commands need the room).
+- Shortcut hints (key badges, keys in tooltips, the current tool's keys as faint text at the top left, behind the image)
+  show only in advanced mode, while **Show shortcuts** is on. Simple mode never shows them; the Keyboard shortcuts sheet
+  (⌘/) always does. Code: `ui/shortcutHints.ts`, `ui/ToolKeys.tsx`.
 
 - Welcome screen: a **New** tile/button → `newBlankDocument(1600, 1000, 'white')` shown like a pasted image.
 - ⌘W on the welcome screen (no picture open) closes the window (same path as the red close button).

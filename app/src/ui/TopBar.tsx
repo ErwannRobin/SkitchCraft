@@ -10,6 +10,8 @@ import { CaptureIcon, ScreenCaptureIcon, WindowCaptureIcon } from './platformIco
 import { PopList, usePopover } from './Popover';
 import { InfoIcon } from '../inspector/icons';
 import { useAdvanced } from './advancedMode';
+import { keyTip, useKeysShown } from './shortcutHints';
+import { AdvancedSwitch } from './StageCorners';
 
 interface Props {
   docName: string | null; docPath: string | null;
@@ -57,7 +59,8 @@ const SHORT: Partial<Record<ImageCommand, string>> = { removeBackground: 'Remove
 
 function CommandButton({ item, label, onRun }: { item: ImageCmdItem; label: boolean; onRun(): void }) {
   const text = t(SHORT[item.id] ?? item.label.replace('…', ''));
-  const tip = item.reason ? t(item.reason) : `${t(item.label)}${item.shortcut ? ` (${displayShortcut(item.shortcut, true)})` : ''}`;
+  useKeysShown();
+  const tip = item.reason ? t(item.reason) : keyTip(t(item.label), item.shortcut ? displayShortcut(item.shortcut, true) : '');
   return (
     <button type="button" className="cmd-btn" disabled={!!item.reason} title={tip} aria-label={t(item.label)} onClick={onRun}>
       <ImageCommandIcon id={item.id} />{label && <span>{text}</span>}
@@ -99,7 +102,7 @@ function CaptureSplit({ modes, shortcuts, mac, compact, busy, onCapture, videoMo
   const pop = usePopover();
   const primary: CaptureMode = modes.includes('region') ? 'region' : modes[0];
   const hint = (m: CaptureMode) => { const s = acceleratorToCommandShortcut(shortcuts?.[m]); return s ? displayShortcut(s, mac) : ''; };
-  const tip = `${t(primary === 'region' ? 'Capture region' : primary === 'window' ? 'Capture window' : 'Capture screen')}${hint(primary) ? ` (${hint(primary)})` : ''}`;
+  const tip = keyTip(t(primary === 'region' ? 'Capture region' : primary === 'window' ? 'Capture window' : 'Capture screen'), hint(primary));
   return (
     <div className="top-wrap" ref={pop.root}>
       <div className="split capture-split">
@@ -130,14 +133,14 @@ export function TopBar(p: Props) {
   const open = usePopover();
   const bar = useRef<HTMLElement>(null);
   const [density, setDensity] = useState<Density>('labels');
-  const [advanced, setAdvanced] = useAdvanced();
+  const [advanced] = useAdvanced();
+  useKeysShown();
   useEffect(() => {
     const el = bar.current; if (!el) return;
     const ro = new ResizeObserver(() => setDensity(densityFor(el.clientWidth)));
     ro.observe(el); setDensity(densityFor(el.clientWidth));
     return () => ro.disconnect();
   }, []);
-  const toggleAdvanced = () => setAdvanced(!advanced);
   const has = p.docName != null;
   const captureModes = p.captureModes ?? [];
   const labels = density === 'labels';
@@ -170,11 +173,11 @@ export function TopBar(p: Props) {
           <div className="top-wrap" ref={open.root}>
             {p.onOpenAny ? (
               <div className="split">
-                <button type="button" className="split-main open-any" onClick={p.onOpenAny} title={t('Open pictures or a folder ({shortcut})', { shortcut: displayShortcut('⌘O', p.mac) })} aria-label={t('Open')}><OpenIcon />{labels && <span>{t('Open')}</span>}</button>
+                <button type="button" className="split-main open-any" onClick={p.onOpenAny} title={keyTip(t('Open pictures or a folder'), displayShortcut('⌘O', p.mac))} aria-label={t('Open')}><OpenIcon />{labels && <span>{t('Open')}</span>}</button>
               </div>
             ) : (<>
             <div className="split">
-              <button type="button" className="split-main" onClick={p.onOpenImage} title={`Open image (${displayShortcut('⌘O', p.mac)})`}><OpenIcon />{labels && <span>{t('Open')}</span>}</button>
+              <button type="button" className="split-main" onClick={p.onOpenImage} title={keyTip(t('Open image…'), displayShortcut('⌘O', p.mac))}><OpenIcon />{labels && <span>{t('Open')}</span>}</button>
               <button type="button" data-trigger className="split-arrow" aria-label={t('More open options')} aria-haspopup="menu" aria-expanded={open.open} onClick={() => open.setOpen(!open.open)}><ChevronIcon /></button>
             </div>
             {open.open && (
@@ -189,21 +192,16 @@ export function TopBar(p: Props) {
 
         <div className="top-right" data-tauri-drag-region>
           {p.mock && <span className="badge" title={t('No Tauri backend detected: synthetic image and folder')}>{t('MOCK')}</span>}
-          <button type="button" className={`adv-toggle${advanced ? ' on' : ''}`} role="switch" aria-checked={advanced} onClick={toggleAdvanced}
-            title={t(advanced ? 'Hide advanced tools and panels' : 'Show advanced tools and panels')} aria-label={t('Advanced image tools')}>
-            <SparkleIcon />{labels && <span>{t('Advanced')}</span>}<span className="adv-knob" aria-hidden="true" />
-          </button>
-          <span className="top-sep" aria-hidden="true" />
-          <button type="button" className="icon-btn" onClick={p.onExport} disabled={!has || p.busy || p.covered} aria-label={t('Save As or export')} title={`Save As / Export… (${displayShortcut('⇧⌘S', p.mac)})`}><ExportIcon /></button>
+          <button type="button" className="icon-btn" onClick={p.onExport} disabled={!has || p.busy || p.covered} aria-label={t('Save As or export')} title={keyTip(t('Save As / Export…'), displayShortcut('⇧⌘S', p.mac))}><ExportIcon /></button>
           <button type="button" className="icon-btn" onClick={p.onClear} disabled={!has || !p.canClear || p.covered} aria-label={t('Clear annotations')} title={t('Clear annotations (undoable)')}><TrashIcon /></button>
           <span className="top-sep" aria-hidden="true" />
           {/* simple mode: only the stickers panel; info, history and notifications come with Advanced */}
-          {advanced && p.onToggleInspector && <button type="button" className="icon-btn" aria-pressed={!!p.inspectorOpen} onClick={p.onToggleInspector} aria-label={t('Toggle inspector')} title={`Inspector (${displayShortcut('⌘I', p.mac)})`}><InfoIcon /></button>}
+          {advanced && p.onToggleInspector && <button type="button" className="icon-btn" aria-pressed={!!p.inspectorOpen} onClick={p.onToggleInspector} aria-label={t('Toggle inspector')} title={keyTip(t('Inspector'), displayShortcut('⌘I', p.mac))}><InfoIcon /></button>}
           <button type="button" className="icon-btn" aria-pressed={p.stickersOpen} onClick={p.onToggleStickers} aria-label={t('Toggle stickers panel')} title={t('Stickers panel (E)')}><StickerIcon /></button>
-          {advanced && p.onHistory && <button type="button" className="icon-btn" aria-pressed={p.historyOpen} onClick={p.onHistory} aria-label={t('Action history')} title={`${t('Action history')} (${displayShortcut('⌘Y', p.mac)})`}>
+          {advanced && p.onHistory && <button type="button" className="icon-btn" aria-pressed={p.historyOpen} onClick={p.onHistory} aria-label={t('Action history')} title={keyTip(t('Action history'), displayShortcut('⌘Y', p.mac))}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1" /><path d="M3 4.5v4h4" /><path d="M12 7.5V12l3 2" /></svg>
           </button>}
-          {advanced && p.onNotifications && <button type="button" className="icon-btn bell-btn" aria-pressed={p.notificationsOpen} onClick={p.onNotifications} aria-label={t('Notifications')} title={`${t('Notifications')} (${displayShortcut('⌥⌘N', p.mac)})`}>
+          {advanced && p.onNotifications && <button type="button" className="icon-btn bell-btn" aria-pressed={p.notificationsOpen} onClick={p.onNotifications} aria-label={t('Notifications')} title={keyTip(t('Notifications'), displayShortcut('⌥⌘N', p.mac))}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg>
             {!!p.unread && <span className="bell-badge" aria-label={t('{n} unread', { n: p.unread })}>{p.unread > 9 ? '9+' : p.unread}</span>}
           </button>}
@@ -212,6 +210,8 @@ export function TopBar(p: Props) {
 
       {advanced && (
         <div className="advbar" role="toolbar" aria-label={t('Advanced image tools')}>
+          <span className="advbar-side" aria-hidden="true" />
+          <div className="advbar-cmds">
           {upscale.length > 0 && <UpscaleButton items={upscale} label onRun={run} />}
           {advItems.filter((c) => c.id !== 'upscale2' && c.id !== 'upscale4').map((item, k, arr) => (
             <span key={item.id} className="adv-item">
@@ -219,17 +219,12 @@ export function TopBar(p: Props) {
               <CommandButton item={item} label={!ICON_ONLY.has(item.id)} onRun={() => run(item.id)} />
             </span>
           ))}
+          </div>
+          {/* right of the commands, at the place it has in the background in simple mode (when it fits) */}
+          <span className="advbar-side advbar-end"><AdvancedSwitch /></span>
         </div>
       )}
     </>
   );
 }
 
-function SparkleIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
-      <path d="M10 2.5l1.9 5.6 5.6 1.9-5.6 1.9L10 17.5l-1.9-5.6L2.5 10l5.6-1.9z" />
-      <path d="M18 13l.95 2.55L21.5 16.5l-2.55.95L18 20l-.95-2.55L14.5 16.5l2.55-.95z" opacity=".75" />
-    </svg>
-  );
-}

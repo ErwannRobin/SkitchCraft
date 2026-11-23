@@ -17,9 +17,10 @@ export function setAdvanced(on: boolean): void {
   for (const l of listeners) l();
 }
 
-function subscribe(l: () => void): () => void { listeners.add(l); return () => { listeners.delete(l); }; }
+/** Called when advanced mode changes (outside React). */
+export function subscribeAdvanced(l: () => void): () => void { listeners.add(l); return () => { listeners.delete(l); }; }
 
 /** [advanced, setAdvanced] */
 export function useAdvanced(): [boolean, (on: boolean) => void] {
-  return [useSyncExternalStore(subscribe, isAdvanced, isAdvanced), setAdvanced];
+  return [useSyncExternalStore(subscribeAdvanced, isAdvanced, isAdvanced), setAdvanced];
 }

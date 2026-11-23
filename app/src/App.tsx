@@ -72,6 +72,8 @@ import type { Size, View } from './viewer/viewport';
 import { applyMediaOp, IDENTITY, turnDelta, turnedSize, type MediaOp } from './media/transform';
 import { currentLang, t, useLang } from './i18n';
 import { ContextBar, type CropRotation } from './ui/ContextBar';
+import { ToolKeys } from './ui/ToolKeys';
+import { StageCorners, useBackgroundControls, type LocalRect } from './ui/StageCorners';
 import { NotificationCenter } from './ui/NotificationCenter';
 import { HistoryPanel } from './ui/HistoryPanel';
 import { AboutSheet } from './ui/AboutSheet';
@@ -79,7 +81,7 @@ import { useNotifications } from './ui/notifications';
 import tauriConf from '../src-tauri/tauri.conf.json';
 import { TopBar } from './ui/TopBar';
 import { ToolPalette } from './ui/ToolPalette';
-import { isAdvanced } from './ui/advancedMode';
+import { isAdvanced, useAdvanced } from './ui/advancedMode';
 
 const params = new URLSearchParams(window.location.search);
 const mac = isMacPlatform();
@@ -275,6 +277,16 @@ function PdfPageUnderlay({ doc, index, pageScale, size, view, vp }: { doc: PdfDo
 }
 
 /** Reports (from inside the canvas) the screen rectangle the options bar should leave visible. */
+/** Keeps where the canvas draws the picture (or the grown canvas), for the background switches behind it. */
+function PictureProbe({ into, rect }: { into: { current: LocalRect }; rect: LocalRect }) {
+  useLayoutEffect(() => { into.current = rect; });
+  return null;
+}
+const pictureOnScreen = (view: View, vp: Size, doc: Size, grown: { x?: number; y?: number; width: number; height: number } | null): LocalRect => {
+  const s = view.scale, tx = vp.width / 2 - view.cx * s, ty = vp.height / 2 - view.cy * s;
+  const b = grown ?? { x: 0, y: 0, width: doc.width, height: doc.height };
+  return { x: tx + (b.x ?? 0) * s, y: ty + (b.y ?? 0) * s, width: b.width * s, height: b.height * s };
+};
 function AvoidProbe({ rect, onChange }: { rect: Rect | null; onChange(r: Rect | null): void }) {
   const k = rect ? `${Math.round(rect.x)},${Math.round(rect.y)},${Math.round(rect.width)},${Math.round(rect.height)}` : '';
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -369,6 +381,13 @@ export default function App({ backend }: { backend: Backend }) {
   /** The options band pinned above the image (remembered). */
   const [pinned, setPinned] = useState(() => { try { return localStorage.getItem(PIN_KEY) === '1'; } catch { return false; } });
   const togglePin = useCallback(() => setPinned((p) => { try { localStorage.setItem(PIN_KEY, p ? '0' : '1'); } catch { /* not kept */ } return !p; }), []);
+  // advanced mode: the tool options always sit in the band above the image (no pin button)
+  const [advancedUi] = useAdvanced();
+  const optionsPinned = pinned || advancedUi, onPinOptions = advancedUi ? undefined : togglePin;
+  // switches drawn behind the picture: presses on the bare background reach them (ui/StageCorners.tsx)
+  const stageRef = useRef<HTMLElement>(null);
+  const pictureRef = useRef<LocalRect>(null);
+  const bgControls = useBackgroundControls(stageRef, pictureRef);
   const setAvoid = useCallback((r: Rect | null) => setAvoidState((p) => (sameRect(p, r) ? p : r)), []);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [wheelMode, setWheelModeState] = useState<WheelMode>(() => loadJson(WHEEL_KEY, 'auto', isWheelMode));
@@ -2153,7 +2172,7 @@ export default function App({ backend }: { backend: Backend }) {
   // a fitted picture makes room for the crop options above it while cropping (and fits again after)
   const roomForCrop = useRef(false);
   useEffect(() => {
-    if (cropping && zoom.fit && !pinned) {
+    if (cropping && zoom.fit && !optionsPinned) {
       const id = window.setTimeout(() => {
         const bar = document.querySelector<HTMLElement>('.ctx-float');
         roomForCrop.current = true;
@@ -2162,7 +2181,7 @@ export default function App({ backend }: { backend: Backend }) {
       return () => window.clearTimeout(id);
     }
     if (!cropping && roomForCrop.current) { roomForCrop.current = false; canvas.current?.fit(); }
-  }, [cropping, zoom.fit, displayDoc?.docId, pinned]);
+  }, [cropping, zoom.fit, displayDoc?.docId, optionsPinned]);
   const tilt = cropping ? corr.tilt : 0;
   /** The picture's live preview transform while correcting (document px), or null. */
   const warp = cropping && displayDoc && !isIdentity(corr) ? correctionMatrix(displayDoc.width, displayDoc.height, corr) : null;
@@ -2243,6 +2262,7 @@ export default function App({ backend }: { backend: Backend }) {
     : covered ? COVERED_REASON : hasDoc ? edits.disabledReason(c.id) : 'Open an image first' }));
   const pct = Math.round(zoom.scale * zoom.dpr * 100);
   const hasSelection = ann.selectedIds.length > 0;
+  if (!displayDoc || media) pictureRef.current = null; // nothing drawn: the background switches are all reachable
   pdfLayerRef.current = !!pdfPage && !ann.image && !warp && !!pdfDocs.current.get(pdfPage.pdf)?.proxy;
   pdfTextRef.current = pdfLayerRef.current && ann.tool === 'select';
 
@@ -2357,7 +2377,7 @@ export default function App({ backend }: { backend: Backend }) {
         <div className={`palette-slot${gridMode || compareState || media ? ' palette-off' : ''}`} inert={gridMode || !!compareState || !!media}>
           <ToolPalette annot={ann} disabled={!displayDoc} />
         </div>
-        <main className="stage">
+        <main className="stage" ref={stageRef} {...bgControls}>
           <ImageCanvas
             ref={canvas} {...ann.canvasBindings} cursor={displayDoc ? ann.canvasBindings.cursor : 'default'} doc={displayDoc} backend={backend} wheelMode={wheelMode}
             onZoom={(scale, dpr, fit) => setZoom((z) => (z.scale === scale && z.dpr === dpr && z.fit === fit ? z : { scale, dpr, fit }))}
@@ -2370,10 +2390,12 @@ export default function App({ backend }: { backend: Backend }) {
               return <LinkEditor key={`${b.x},${b.y}`} box={{ left: (b.x - view.cx) * view.scale + vp.width / 2, top: (b.y - view.cy) * view.scale + vp.height / 2, width: b.w * view.scale, height: b.h * view.scale }} bounds={vp}
                 initial={linkEdit.link ? linkTargetText(linkEdit.link) : ''} existing={!!linkEdit.link} pages={pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? 1}
                 onSave={saveLinkEdit} onRemove={linkEdit.link ? () => removePdfLink(linkEdit.link!) : undefined} onCancel={() => setLinkEdit(null)} />;
-            })()}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}{ann.pixelSelection && ann.tool === 'select' && !ann.editor && !ann.isEditing && <PixelSelectionBar rect={ann.pixelSelection} view={view} vp={vp} ops={pixel} disabled={edits.disabledReason} busy={busy || edits.busy} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} />{edits.overlay(view, vp, ctx)}</>)}
+            })()}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}{ann.pixelSelection && ann.tool === 'select' && !ann.editor && !ann.isEditing && <PixelSelectionBar rect={ann.pixelSelection} view={view} vp={vp} ops={pixel} disabled={edits.disabledReason} busy={busy || edits.busy} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} /><PictureProbe into={pictureRef} rect={pictureOnScreen(view, vp, ctx.doc, canvasGrown)} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
-          {pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} pinned onPin={togglePin} />}
-          {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : !pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} onPin={togglePin} />}
+          {optionsPinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} pinned onPin={onPinOptions} />}
+          {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : !optionsPinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} onPin={togglePin} />}
+          {doc && !covered && !media && !gridMode && !compareState && <ToolKeys tool={ann.tool} shape={ann.style.shape} selected={ann.selectedIds.length > 0} mac={mac} />}
+          {!gridMode && !compareState && <StageCorners />}
           {edits.progressView}{videoJob.view}
           {isVideo && !covered && !!doc && <VideoTransport video={videoEl} />}
           {find.open && pdfPage && !covered && <PdfFindBar query={find.query} onQuery={find.setQuery} count={find.matches.length} cursor={find.cursor} busy={find.busy} onStep={find.step} onClose={() => { find.close(); }} inputRef={findInput} />}

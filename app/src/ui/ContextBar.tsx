@@ -14,6 +14,7 @@ import { formatHex } from './color';
 import { startEyedropper } from './eyedropper';
 import { usePopover } from './Popover';
 import { SizeChips, sizeContext, sizeSubject } from './sizeGlyphs';
+import { keyTip } from './shortcutHints';
 
 const rgb = (c: Color) => `rgb(${c.r}, ${c.g}, ${c.b})`;
 const same = (a: Color | undefined | null, b: Color | undefined | null) => !!a && !!b && a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
@@ -319,7 +320,7 @@ function ItemBar({ annot, items }: { annot: AnnotatorApi; items: Annotation[] })
           </>
         );
       })()}
-      <button type="button" className="ctx-icon danger" title={t('Delete (⌫)')} aria-label={t('Delete')} onClick={() => annot.deleteSelected()}><TrashIcon /></button>
+      <button type="button" className="ctx-icon danger" title={keyTip(t('Delete'), '⌫')} aria-label={t('Delete')} onClick={() => annot.deleteSelected()}><TrashIcon /></button>
     </div>
   );
 }
@@ -403,7 +404,7 @@ function PinButton({ pinned, onPin }: { pinned: boolean; onPin(): void }) {
 }
 
 /** Pinned: the options sit in a band above the image, as part of the background (the image makes room for them). */
-function Dock({ children, onPin }: { children: ReactNode; onPin(): void }) {
+function Dock({ children, onPin }: { children: ReactNode; onPin?(): void }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current, stage = el?.parentElement; if (!el || !stage) return;
@@ -416,7 +417,7 @@ function Dock({ children, onPin }: { children: ReactNode; onPin(): void }) {
   return (
     <div ref={ref} className="ctx-dock">
       <div className="ctx-dock-inner">{children}</div>
-      <PinButton pinned onPin={onPin} />
+      {onPin && <PinButton pinned onPin={onPin} />}
     </div>
   );
 }
@@ -450,9 +451,10 @@ const EyeIcon = () => <Svg size={18}><path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6
 function SelectBar({ annot }: { annot: AnnotatorApi }) {
   const hidden = annot.annotationsHidden;
   const label = t(hidden ? 'Show annotations' : 'Hide annotations');
+  const none = !hidden && !annot.annotations.some((a) => !isLinkNote(a));
   return (
     <div className="ctxbar" role="toolbar" aria-label={t('Options')}>
-      <button type="button" className="ctx-btn" aria-pressed={hidden} title={label} onClick={() => annot.setAnnotationsHidden(!hidden)}>
+      <button type="button" className="ctx-btn" aria-pressed={hidden} disabled={none} title={label} onClick={() => annot.setAnnotationsHidden(!hidden)}>
         {hidden ? <EyeIcon /> : <EyeOffIcon size={18} />} {label}
       </button>
     </div>
@@ -461,19 +463,18 @@ function SelectBar({ annot }: { annot: AnnotatorApi }) {
 
 export function ContextBar({ annot, avoid = null, rotation, pinned = false, onPin }: {
   annot: AnnotatorApi; avoid?: Rect | null; rotation?: CropRotation;
-  /** The options sit in a band above the image instead of floating over it. */
+  /** The options sit in a band above the image instead of floating over it (no `onPin`: always pinned). */
   pinned?: boolean; onPin?(): void;
 }) {
   const ids = new Set(annot.selectedIds);
   const items = annot.selectedIds.length ? annot.annotations.filter((a) => ids.has(a.id)) : [];
   const crop = annot.tool === 'crop' && annot.cropDraft;
   const [advanced] = useAdvanced();
-  // the hide switch: pointer tool, nothing selected, advanced mode, something to hide (or already hidden)
-  const hideSwitch = advanced && annot.tool === 'select' && !items.length && !crop
-    && (annot.annotationsHidden || annot.annotations.some((a) => !isLinkNote(a)));
+  // the pointer tool's option in advanced mode, nothing selected: hide the annotations (greyed out with none to hide)
+  const hideSwitch = advanced && annot.tool === 'select' && !items.length && !crop;
   const content = crop ? <CropBar annot={annot} rotation={rotation} /> : items.length ? <ItemBar annot={annot} items={items} />
     : hideSwitch ? <SelectBar annot={annot} /> : null;
-  if (pinned && onPin) return <Dock onPin={onPin}>{content ?? <StyleBar annot={annot} />}</Dock>;
+  if (pinned) return <Dock onPin={onPin}>{content ?? <StyleBar annot={annot} />}</Dock>;
   if (!content) return null;
   return <Floating avoid={avoid} label={t(crop ? 'Crop options' : 'Options')} onPin={onPin}>{content}</Floating>;
 }

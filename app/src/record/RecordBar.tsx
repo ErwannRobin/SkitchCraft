@@ -16,6 +16,7 @@ import {
 import { CameraIcon, FullscreenIcon, MicIcon, UndoIcon } from './StudioIcons';
 import { useRecording } from './useRecording';
 import './record.css';
+import { keyTip } from '../ui/shortcutHints';
 
 const keyLabel = (tool: LiveTool) => TOOL_KEYS[tool].toUpperCase();
 
@@ -150,7 +151,7 @@ export function RecordBar({ backend }: { backend: Backend }) {
   const ctx = sizeContext(tool, tool === 'pen' ? style.pen : style.shape);
   const sizeLabel = ctx ? sizeTitle(ctx, style.size) : t('Size');
   const toggle = (on: boolean, label: string, icon: ReactNode, onClick: () => void, key?: string) => (
-    <button type="button" className="rec-toggle" aria-pressed={on} title={key ? `${label} (${key})` : label} onClick={onClick}>{icon}<span>{label}</span></button>
+    <button type="button" className="rec-toggle" aria-pressed={on} title={keyTip(label, key)} onClick={onClick}>{icon}<span>{label}</span></button>
   );
   return (
     <div ref={root} className={`rec-bar${paused ? ' rec-paused' : ''}`} role="toolbar" aria-label={t('Recording')} data-tauri-drag-region>
@@ -191,7 +192,7 @@ export function RecordBar({ backend }: { backend: Backend }) {
             <GlyphIcon g={sizeToolGlyph(tool, style.shape, style.pen)} size={SIZE_SCALE_PX[style.size]} />
           </button>
           <span className="rec-sep" aria-hidden="true" />
-          <button type="button" className="rec-tool" title={`${t('Undo')} (⌘Z)`} aria-label={t('Undo')} onClick={() => void sendTo('rec-draw', EV.cmd, { cmd: 'undo' })}><UndoIcon /></button>
+          <button type="button" className="rec-tool" title={keyTip(t('Undo'), '⌘Z')} aria-label={t('Undo')} onClick={() => void sendTo('rec-draw', EV.cmd, { cmd: 'undo' })}><UndoIcon /></button>
           <button type="button" className="rec-tool" title={t('Clear')} aria-label={t('Clear')} onClick={() => void sendTo('rec-draw', EV.cmd, { cmd: 'clear' })}><ClearAllIcon size={16} /></button>
         </div>
       )}

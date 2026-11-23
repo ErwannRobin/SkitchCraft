@@ -106,7 +106,7 @@ export class TileRenderer {
   }
 
   private initGl() {
-    const gl = this.canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+    const gl = this.canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' });
     if (!gl) throw new Error('WebGL2 is not available');
     this.gl = gl;
     this.res = { bufs: [], shaders: [], samplers: [] };
@@ -179,7 +179,8 @@ export class TileRenderer {
     if (this.canvas.width !== cw) this.canvas.width = cw;
     if (this.canvas.height !== ch) this.canvas.height = ch;
     gl.viewport(0, 0, cw, ch);
-    gl.clearColor(this.bg[0], this.bg[1], this.bg[2], 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    // transparent outside the picture: the stage background (and its hint text) shows through; pixels drawn are opaque
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     if (doc && this.extent) this.drawPaper(view, vp, dpr, doc, this.extent, cw, ch);
     // an animation plays in the page above the canvas: draw only the backdrop under it
     if (!doc || this.hideImage) return info;
@@ -291,7 +292,7 @@ export class TileRenderer {
         const y = Math.min(ch - 1, Math.max(0, Math.floor((rect.y + rect.height * (j + 0.5) / n) * dpr)));
         gl.readPixels(x, ch - 1 - y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
         samples++;
-        if (Math.abs(px[0] - bg[0]) > 2 || Math.abs(px[1] - bg[1]) > 2 || Math.abs(px[2] - bg[2]) > 2) nonBackground++;
+        if (px[3] > 8 && (Math.abs(px[0] - bg[0]) > 2 || Math.abs(px[1] - bg[1]) > 2 || Math.abs(px[2] - bg[2]) > 2)) nonBackground++;
       }
     }
     return { samples, nonBackground };

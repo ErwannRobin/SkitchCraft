@@ -62,6 +62,8 @@ button[aria-pressed="true"]:not(.tool) { background: var(--pressed); }
 input { font: inherit; color: inherit; }
 h1, h2, h3 { margin: 0; font-weight: 600; }
 kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-left: 18px; white-space: nowrap; }
+/* shortcut hints: advanced mode with "Show shortcuts" on (ui/shortcutHints.ts); the shortcuts sheet always shows its keys */
+html[data-keys="off"] kbd:not(.kbd-keep) { display: none; }
 @supports (backdrop-filter: blur(1px)) {
   .pop, .ctx-menu, .palette-box, .sheet, .toast { -webkit-backdrop-filter: saturate(1.4) blur(18px); backdrop-filter: saturate(1.4) blur(18px); }
 }
@@ -74,13 +76,8 @@ kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-le
 .top-center { flex: none; gap: 8px; }
 .top-right { flex: 1 1 0; justify-content: flex-end; gap: 2px; min-width: max-content; }
 /* Advanced tools switch: a pill with a sliding knob */
-.adv-toggle { height: 28px; padding: 0 5px 0 10px; gap: 6px; border-radius: 99px; background: var(--bezel); border: 1px solid var(--bezel-border); box-shadow: var(--bezel-shadow); color: var(--chrome-text); font-weight: 500; white-space: nowrap; }
-.adv-toggle:hover:not(:disabled) { background: var(--bezel); filter: brightness(1.04); }
-.adv-toggle.on svg { color: var(--accent); }
 .adv-knob { position: relative; width: 28px; height: 18px; border-radius: 99px; background: rgba(0,0,0,.2); box-shadow: inset 0 1px 2px rgba(0,0,0,.35); transition: background var(--dur) var(--ease); }
 .adv-knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.45); transition: transform var(--dur) var(--ease); }
-.adv-toggle.on .adv-knob { background: var(--accent); }
-.adv-toggle.on .adv-knob::after { transform: translateX(10px); }
 .advbar { position: relative; flex: none; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; padding: 4px 12px; background: var(--bar); border-bottom: 1px solid var(--sep); box-shadow: inset 0 1px 0 var(--hi-line); z-index: 4; animation: adv-in 160ms var(--ease); }
 .adv-item { display: inline-flex; align-items: center; }
 .advbar .cmd-btn:hover:not(:disabled) { background: var(--bezel); border-color: var(--bezel-border); box-shadow: var(--bezel-shadow); }
@@ -232,8 +229,6 @@ kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-le
 .empty-kind button { height: 24px; padding: 0 9px; font-size: 11px; border: 0; border-radius: 0; background: var(--bezel); color: var(--chrome-muted); }
 .empty-kind button + button { border-left: 1px solid var(--bezel-border); }
 .empty-kind button[aria-checked="true"] { background: var(--accent); color: #fff; font-weight: 600; }
-.empty-keys-toggle { pointer-events: auto; position: absolute; right: 16px; bottom: 14px; display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--chrome-muted); cursor: pointer; }
-.empty-keys-toggle input { margin: 0; accent-color: var(--accent); }
 .empty-recent { align-self: stretch; text-align: left; margin-top: 8px; }
 .empty-recent h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--chrome-muted); margin-bottom: 4px; }
 .empty-recent ul { list-style: none; margin: 0; padding: 0; }
@@ -397,6 +392,31 @@ html.overhang .drag-tab { height: calc(30px + var(--tab-drop)); bottom: calc(-1 
 .ctx-pin:hover { color: var(--text); background: var(--hover); }
 .ctx-pin[aria-pressed="true"] { color: var(--accent); }
 /* pinned: a band above the image, drawn as part of the background around it (no box, no border) */
+/* the current tool's keys: faint text on the left of the image, under the options band (ui/ToolKeys.tsx) */
+.stage { isolation: isolate; } /* the hint text below sits behind the image (z-index -1), above the stage background */
+.tool-keys { position: absolute; left: 16px; top: calc(var(--dock-h, 0px) + 12px); z-index: -1; max-width: 200px; pointer-events: none; user-select: none; color: var(--chrome-muted); font-size: 11px; line-height: 1.35; text-shadow: 0 1px 0 var(--emboss); }
+/* the Advanced switch: in the background (simple mode) or at the same place in the top bar's second line (advanced) */
+.adv-switch { height: 24px; padding: 0 3px 0 6px; gap: 6px; border-radius: 99px; background: none; border: 0; color: var(--chrome-muted); font-size: 12px; font-weight: 500; white-space: nowrap; text-shadow: 0 1px 0 var(--emboss); }
+.adv-switch:hover:not(:disabled), .adv-switch.bg-hover { background: none; color: var(--chrome-text); }
+.adv-switch.on svg { color: var(--accent); }
+.adv-switch.on .adv-knob { background: var(--accent); }
+.adv-switch.on .adv-knob::after { transform: translateX(10px); }
+.stage-adv { position: absolute; right: 12px; top: calc(var(--dock-h, 0px) + 7px); z-index: -1; }
+.advbar { flex-wrap: nowrap; padding-right: 0; }
+.advbar-cmds { flex: 0 0 auto; max-width: calc(100% - 150px); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; }
+.advbar-side { flex: 1 1 0; }
+.advbar-end { flex: 1 1000 auto; min-width: min-content; display: flex; justify-content: flex-end; padding-left: 8px; }
+/* the room right of the stage (a side panel): kept when it fits, given up before the commands wrap */
+.advbar-end::after { content: ""; flex: 0 1 calc(var(--stage-right, 0px) + 12px); min-width: 0; }
+/* Show shortcuts: in the background, behind the picture (advanced mode) */
+.stage-keys { position: absolute; right: 16px; bottom: 14px; z-index: -1; display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--chrome-muted); cursor: pointer; text-shadow: 0 1px 0 var(--emboss); }
+.stage-keys.bg-hover { color: var(--chrome-text); }
+.stage-keys input { margin: 0; accent-color: var(--accent); }
+.tool-keys p { margin: 0 0 5px; }
+.tool-keys span { display: block; font-weight: 600; color: var(--chrome-text); }
+.tool-keys .tool-keys-name { font-weight: 600; color: var(--chrome-text); margin-bottom: 8px; }
+.tool-keys .tool-keys-name span { display: inline; margin-left: 4px; opacity: .7; }
+@media (max-width: 760px) { .tool-keys { display: none; } }
 .ctx-dock { position: absolute; top: 0; left: 0; right: 0; z-index: 3; display: flex; justify-content: center; align-items: flex-start; padding: 4px 40px 2px; background: var(--canvas); }
 .ctx-dock-inner { display: flex; justify-content: center; min-width: 0; max-width: 100%; }
 .ctx-dock .ctxbar { background: transparent; border: 0; box-shadow: none; padding: 4px 6px; border-radius: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }

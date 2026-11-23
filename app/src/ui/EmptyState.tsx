@@ -6,6 +6,7 @@ import { formatAccelerator } from '../platform/accelerator';
 import { baseName, unsavedDetail, unsavedLabel } from './commands';
 import { OpenIcon } from './icons';
 import { loadJson, saveJson } from './storage';
+import { keyTip, useKeysShown } from './shortcutHints';
 import appIcon from '../assets/app-icon.png';
 import { CameraIcon, MicIcon } from '../record/StudioIcons';
 import { RECORD_AUDIO_KEY, RECORD_CAMERA_KEY } from '../record/studio';
@@ -35,8 +36,6 @@ const CAPTURE_BUTTONS = [
   { mode: 'region', label: 'Region', icon: CaptureIcon }, { mode: 'window', label: 'Window', icon: WindowCaptureIcon }, { mode: 'screen', label: 'Screen', icon: ScreenCaptureIcon },
 ] as const;
 
-/** Whether the start screen buttons show their keyboard shortcut (per-viewer preference). */
-export const SHOW_KEYS_KEY = 'skitch.emptyShowShortcuts';
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 /** What the start screen capture buttons take: a picture or a video recording. Per-viewer preference. */
 export const CAPTURE_KIND_KEY = 'skitch.emptyCaptureKind';
@@ -44,8 +43,8 @@ type CaptureKind = 'image' | 'video';
 const isKind = (v: unknown): v is CaptureKind => v === 'image' || v === 'video';
 
 export function EmptyState({ mac, recent, onOpenImage, onOpenPath, captureModes = [], onCapture, videoModes = [], onRecord, videoAudio = false, onPaste, onNew, captureShortcuts, unsaved = [], unsavedBusy = false, onRestoreUnsaved, onDiscardUnsaved, lastOpen, onReopenLast }: Props) {
-  const [showKeys, setShowKeys] = useState(() => loadJson(SHOW_KEYS_KEY, true, isBool));
-  const toggleKeys = (v: boolean) => { setShowKeys(v); saveJson(SHOW_KEYS_KEY, v); };
+  // key badges: advanced mode with "Show shortcuts" on (the switch is in the status bar)
+  const showKeys = useKeysShown();
   const [kind, setKindState] = useState<CaptureKind>(() => loadJson(CAPTURE_KIND_KEY, 'image', isKind));
   const setKind = (v: CaptureKind) => { setKindState(v); saveJson(CAPTURE_KIND_KEY, v); };
   // the Video side only exists with a recorder
@@ -57,9 +56,9 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, captureModes 
     ...(videoAudio ? [{ key: 'mic', label: 'Microphone', icon: MicIcon, on: mic, set: (v: boolean) => { setMic(v); saveJson(RECORD_AUDIO_KEY, v); } }] : []),
     { key: 'cam', label: 'Camera', icon: CameraIcon, on: cam, set: (v: boolean) => { setCam(v); saveJson(RECORD_CAMERA_KEY, v); } },
   ];
-  /** Shortcut badge on a button; also in its tooltip so it stays discoverable when badges are hidden. */
+  /** Shortcut badge on a button, and in its tooltip, only while shortcut hints are shown. */
   const key = (s: string) => (showKeys && s ? <kbd>{s}</kbd> : null);
-  const tip = (label: string, s: string) => (s ? `${label} (${s})` : label);
+  const tip = keyTip;
   const openKeys = displayShortcut('⌘O', mac), pasteKeys = displayShortcut('⌘V', mac);
   const captures = onCapture ? CAPTURE_BUTTONS.filter((b) => captureModes.includes(b.mode)) : [];
   const actions = [
@@ -152,10 +151,6 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, captureModes 
           </section>
         )}
       </div>
-      <label className="empty-keys-toggle">
-        <input type="checkbox" checked={showKeys} onChange={(e) => toggleKeys(e.target.checked)} />
-        {t('Show shortcuts on buttons')}
-      </label>
     </div>
   );
 }

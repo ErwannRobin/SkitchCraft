@@ -197,9 +197,14 @@ export function useAnnotator(navDoc: ImageSummary | null) {
 
   /** Straight lines and arrows: ⇧ snaps the drawn end to 0°, 30°, 45°, 60°, 90°… from the start. */
   /** ⇧ while drawing: rectangles and ellipses snap to 1:1, 4:3, 3:2, 16:9, 2:1 (either way). */
+  /** Masking tools: ⇧ snaps the same ratios, and the snapped box shrinks evenly to stay on the picture. */
   const drawEnd = (a: Point, b: Point, shift: boolean): Point => {
     if (!shift) return b;
     if (toolR.current === 'arrow') return snapLineAngle(a, b);
+    if (toolR.current === 'redact') {
+      const d = docR.current, a2 = d ? fitEndInDoc(a, a, d, false) : a, e = snapBoxRatio(a2, b);
+      return d ? fitEndInDoc(a2, e, d, true) : e;
+    }
     if (toolR.current !== 'shape') return b;
     return styleR.current.shape === 'line' ? snapLineAngle(a, b) : snapBoxRatio(a, b);
   };

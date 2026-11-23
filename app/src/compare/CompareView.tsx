@@ -9,6 +9,7 @@ import { ImageCanvas, type CanvasHandle } from '../viewer/ImageCanvas';
 import type { NormView } from '../viewer/viewport';
 import { syncTargetView } from './sync';
 import './compare.css';
+import { keyTip } from '../ui/shortcutHints';
 
 export type { NormView };
 
@@ -85,7 +86,7 @@ export function CompareView({ backend, left, right, onClose, onSwap }: CompareVi
         <button type="button" className="compare-btn" onClick={onSwap} title={t('Swap left and right')}>{t('Swap')}</button>
         <span className="compare-spacer" />
         {error && <span className="compare-error" role="alert">{error}</span>}
-        <button type="button" className="compare-btn" onClick={onClose} title={t('Close (Esc)')}>{t('Close')}</button>
+        <button type="button" className="compare-btn" onClick={onClose} title={keyTip(t('Close'), 'Esc')}>{t('Close')}</button>
       </div>
       <div className="compare-panes">
         {pane(left, 'left', leftRef, onLeftView)}

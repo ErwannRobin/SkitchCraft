@@ -72,3 +72,13 @@ export const BellIcon = ({ size = 15 }: { size?: number } = {}) => <Svg size={si
 export const BellOffIcon = ({ size = 15 }: { size?: number } = {}) => <Svg size={size}><path d="M8.2 6.3A6 6 0 0 1 18 11v5l1.5 2H7" /><path d="M6 11v5l-1.5 2H5" /><path d="M10 20.5a2 2 0 0 0 4 0" /><path d="M4 4l16 16" /></Svg>;
 export const EyeOffIcon = ({ size = 15 }: { size?: number } = {}) => <Svg size={size}><path d="M2.5 12S6 6 12 6c1.4 0 2.7.3 3.8.9M21.5 12S18 18 12 18c-1.4 0-2.7-.3-3.8-.9" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /><path d="M4 4l16 16" /></Svg>;
 export const ClearAllIcon = ({ size = 15 }: { size?: number } = {}) => <Svg size={size}><path d="M4 7h16" /><path d="M4 12h10" /><path d="M4 17h6" /><path d="M16 15l5 5M21 15l-5 5" /></Svg>;
+
+/** The Advanced switch's glyph. */
+export function SparkleIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+      <path d="M10 2.5l1.9 5.6 5.6 1.9-5.6 1.9L10 17.5l-1.9-5.6L2.5 10l5.6-1.9z" />
+      <path d="M18 13l.95 2.55L21.5 16.5l-2.55.95L18 20l-.95-2.55L14.5 16.5l2.55-.95z" opacity=".75" />
+    </svg>
+  );
+}

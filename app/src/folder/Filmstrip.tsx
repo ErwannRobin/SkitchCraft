@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Backend } from '../lib/backend';
@@ -5,6 +6,7 @@ import type { FolderListing } from '../lib/types';
 import { GridIcon } from '../inspector/icons';
 import { Thumb } from './Thumb';
 import './folder.css';
+import { keyTip } from '../ui/shortcutHints';
 
 const ITEM_W = 96, GAP = 6, STEP = ITEM_W + GAP, BUFFER = 4;
 
@@ -56,7 +58,7 @@ export function Filmstrip({ listing, current, backend, onSelect, annotated, onCo
   if (!onGrid && !lead) return strip;
   return (
     <div className="filmstrip-bar">
-      {onGrid && <button type="button" className="strip-grid" onClick={onGrid} aria-label="Show grid view" title={`Grid view${gridShortcut ? ` (${gridShortcut})` : ''}`}><GridIcon /></button>}
+      {onGrid && <button type="button" className="strip-grid" onClick={onGrid} aria-label="Show grid view" title={keyTip(t('Grid view'), gridShortcut)}><GridIcon /></button>}
       {lead}
       {strip}
     </div>

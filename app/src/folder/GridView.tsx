@@ -26,6 +26,7 @@ import type { GridLayout, VisibleRange } from './gridLayout';
 import { isNavKey, navigate } from './gridNav';
 import { Thumb } from './Thumb';
 import './folder.css';
+import { keyTip } from '../ui/shortcutHints';
 
 export type { SortChoice, SortKey };
 
@@ -233,7 +234,7 @@ export function GridView({ listing, backend, current, annotated, sort, onSort, t
   return (
     <div className="grid-view" onKeyDown={onKeyDown}>
       <div className="g-toolbar">
-        <button className="g-back" onClick={onClose} aria-label={t('Back to image')} title={t('Back (Esc)')}>
+        <button className="g-back" onClick={onClose} aria-label={t('Back to image')} title={keyTip(t('Back to image'), 'Esc')}>
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8.5 2.5 4 7l4.5 4.5" /></svg>
           Back
         </button>

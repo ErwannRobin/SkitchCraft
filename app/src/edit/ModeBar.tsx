@@ -5,6 +5,7 @@ import type { Adjustments, AngleFill } from '../lib/types';
 import { ADJUSTMENT_KEYS } from './adjust';
 import { extendedSize } from './geometry';
 import './edit.css';
+import { keyTip } from '../ui/shortcutHints';
 
 type Side = keyof Margins;
 const SIDES: { key: Side; label: string }[] = [
@@ -20,7 +21,7 @@ function Actions({ onApply, onCancel, applyDisabled }: Common) {
   return (
     <>
       <button type="button" className="edit-apply" onClick={onApply} disabled={applyDisabled !== null} title={applyDisabled ?? 'Apply (Enter)'}>{t('Apply')}</button>
-      <button type="button" onClick={onCancel} title={t('Cancel (Esc)')}>{t('Cancel')}</button>
+      <button type="button" onClick={onCancel} title={keyTip(t('Cancel'), 'Esc')}>{t('Cancel')}</button>
     </>
   );
 }

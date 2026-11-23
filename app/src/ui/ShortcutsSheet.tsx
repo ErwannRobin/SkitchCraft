@@ -33,7 +33,9 @@ export function shortcutGroups(mac: boolean): Group[] {
   ];
 }
 
-const fmt = (s: string, mac: boolean) => s.split(' / ').map((part) => part.split(' or ').map((x) => displayShortcut(x, mac)).join(' or ')).join(' / ');
+/** A row's keys for this platform (" / " and " or " separate alternatives). */
+const key = (x: string, mac: boolean) => x.split(' + ').map((y) => displayShortcut(y, mac).replace(/(.)\+$/, '$1')).join(' + ');
+export const fmt = (s: string, mac: boolean) => s.split(' / ').map((part) => part.split(' or ').map((x) => key(x, mac)).join(' or ')).join(' / ');
 
 /** The groups as a list: used by the sheet and by the Shortcuts pane of Settings. */
 export function ShortcutList({ mac, captureShortcuts }: { mac: boolean; captureShortcuts?: CaptureShortcuts }) {
@@ -44,7 +46,7 @@ export function ShortcutList({ mac, captureShortcuts }: { mac: boolean; captureS
       {groups.map((g) => (
         <section key={g.title}>
           <h3>{t(g.title)}</h3>
-          <dl>{g.rows.map(([k, label]) => <div key={k + label} className="sheet-row"><dt>{t(label)}</dt><dd><kbd>{capture.some((r) => r[0] === k) ? k : fmt(k, mac)}</kbd></dd></div>)}</dl>
+          <dl>{g.rows.map(([k, label]) => <div key={k + label} className="sheet-row"><dt>{t(label)}</dt><dd><kbd className="kbd-keep">{capture.some((r) => r[0] === k) ? k : fmt(k, mac)}</kbd></dd></div>)}</dl>
         </section>
       ))}
     </div>
