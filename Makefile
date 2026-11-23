@@ -16,7 +16,7 @@ SELFTEST_IMAGE  ?= $(BENCH_IMAGE)
 SELFTEST_REPORT ?= target/selftest.json
 
 .PHONY: help setup dev dev-ui build bundle run test test-rust test-ui fmt fmt-check clippy \
-        typecheck lint check bench bench-full selftest ci clean distclean
+        typecheck lint check bench bench-full selftest ci pull prune clean distclean
 
 help: ## List available targets
 	@awk 'BEGIN {FS = ":.*## "} \
@@ -92,6 +92,14 @@ selftest: build $(SELFTEST_IMAGE) ## End-to-end self-test of the release app (SE
 	@cat $(SELFTEST_REPORT); echo
 
 ci: check bench selftest ## Everything CI runs, locally
+
+## Git
+
+pull: ## Update the branch from origin, even after a force-push; clean up merged branches
+	@./scripts/git-pull.sh
+
+prune: ## Delete local branches (and pull backups) whose PR is merged
+	@./scripts/git-pull.sh --prune-only
 
 ## Cleanup
 
