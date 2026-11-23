@@ -22,6 +22,8 @@ pub struct WindowsState {
     dirty: Mutex<HashMap<String, u32>>,
     /// Label of the window that was focused most recently.
     last_focused: Mutex<Option<String>>,
+    /// The screen (its top-left corner) each workspace window was last seen on.
+    screens: Mutex<HashMap<String, (i32, i32)>>,
     /// Labels of windows that listen for `open-paths` (they called `ui_ready`).
     ready: Mutex<HashSet<String>>,
     /// Set once any window has called `ui_ready`; before that the app is still starting.
@@ -102,6 +104,7 @@ pub fn setup(app: &mut tauri::App) -> tauri::Result<()> {
     state.queue("main", launch);
     for w in app.webview_windows().values() {
         enable_full_screen(w);
+        keep_painting(w);
     }
     Ok(())
 }
@@ -198,13 +201,52 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         WindowEvent::ScaleFactorChanged { .. } if !crate::record::is_helper(window.label()) => {
             nudge_size(window);
         }
+        // the same on any other screen, even one of the same scale
+        WindowEvent::Moved(_) if !crate::record::is_helper(window.label()) => {
+            let Ok(Some(m)) = window.current_monitor() else {
+                return;
+            };
+            let here = (m.position().x, m.position().y);
+            let before = lock(&state.screens).insert(window.label().to_owned(), here);
+            if before.is_some_and(|b| b != here) {
+                nudge_size(window);
+            }
+        }
         WindowEvent::Destroyed => {
+            lock(&state.screens).remove(window.label());
             state.forget(window.label());
             forget_full_screen(window.app_handle(), window.label());
             crate::files::drop_window(window.app_handle(), window.label());
         }
         _ => {}
     }
+}
+
+/// WebKit stops painting a web view whose window macOS reports as hidden (occluded). A transparent window moved to
+/// another screen has nothing drawn there yet, so it can be reported hidden, never paints, and stays invisible (the
+/// window looks gone). The workspace's web view keeps painting whatever the window's occlusion state.
+pub fn keep_painting(w: &WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    let _ = w.with_webview(|wv| {
+        use objc2::runtime::{AnyObject, Bool};
+        use objc2::{msg_send, sel};
+        let ptr = wv.inner().cast::<AnyObject>();
+        if ptr.is_null() {
+            return;
+        }
+        // SAFETY: wry hands out its WKWebView, on the main thread. The setter is WebKit's own (private), so it is only
+        // called when the view answers to it.
+        unsafe {
+            let view = &*ptr;
+            let set = sel!(_setWindowOcclusionDetectionEnabled:);
+            let known: Bool = msg_send![view, respondsToSelector: set];
+            if known.as_bool() {
+                let _: () = msg_send![view, _setWindowOcclusionDetectionEnabled: Bool::NO];
+            }
+        }
+    });
+    #[cfg(not(target_os = "macos"))]
+    let _ = w;
 }
 
 /// Resizes the window by one point and back, so its web view lays out and paints again.
@@ -310,6 +352,7 @@ fn open_window(app: &AppHandle, paths: Vec<String>) -> Result<String, CmdError> 
     match builder.build() {
         Ok(w) => {
             enable_full_screen(&w);
+            keep_painting(&w);
             Ok(label)
         }
         Err(e) => {
