@@ -21,9 +21,26 @@ export function VideoUnderlay({ url, doc, view, vp, warp = null, onElement }: {
   return <video ref={onElement} className="anim-underlay video-underlay" src={`${url}#t=0.001`} preload="auto" loop playsInline aria-hidden="true" style={style} />;
 }
 
-/** Play / pause, scrubber, time and mute of the video under the annotations. No keyboard shortcut of its own (Space pans the canvas). */
-export function VideoTransport({ video }: { video: HTMLVideoElement | null }) {
+/** The shortest piece a trim keeps, in seconds. */
+export const MIN_KEEP = 0.2;
+
+/** The kept range after dragging the `which` handle to `time` (seconds): inside the video, at least `MIN_KEEP` long. */
+export function dragTrim(range: { start: number; end: number }, which: 'start' | 'end', time: number, duration: number): { start: number; end: number } {
+  if (which === 'start') return { start: Math.max(0, Math.min(time, range.end - MIN_KEEP)), end: range.end };
+  return { start: range.start, end: Math.min(duration, Math.max(time, range.start + MIN_KEEP)) };
+}
+
+/**
+ * Play / pause, scrubber, time and mute of the video under the annotations. No keyboard shortcut of its own (Space pans the canvas).
+ * With `onTrim`, a handle at each end of the scrubber: drag one to cut the start or the end (the video shows the frame there);
+ * letting go keeps that part of the video (one undo step).
+ */
+export function VideoTransport({ video, onTrim }: { video: HTMLVideoElement | null; onTrim?(start: number, end: number): void }) {
   const [st, setSt] = useState({ playing: false, time: 0, duration: 0, muted: false });
+  /** The kept range while a handle is dragged (or the trim runs); null: the whole video. */
+  const [trim, setTrim] = useState<{ start: number; end: number } | null>(null);
+  const track = useRef<HTMLDivElement>(null);
+  const drag = useRef<'start' | 'end' | null>(null);
   useEffect(() => {
     if (!video) return;
     const sync = () => setSt({ playing: !video.paused, time: video.currentTime, duration: Number.isFinite(video.duration) ? video.duration : 0, muted: video.muted });
@@ -32,9 +49,38 @@ export function VideoTransport({ video }: { video: HTMLVideoElement | null }) {
     for (const e of evs) video.addEventListener(e, sync);
     return () => { for (const e of evs) video.removeEventListener(e, sync); };
   }, [video]);
+  // another video (the trimmed one too): the handles go back to its ends
+  useEffect(() => { setTrim(null); drag.current = null; }, [video, st.duration]);
   const toggle = () => { if (!video) return; if (video.paused) void video.play().catch(() => {}); else video.pause(); };
   // a focused control would take Space (pan) and the arrow keys: hand the focus back after each use
   const drop = (e: { currentTarget: HTMLElement }) => e.currentTarget.blur();
+  const canTrim = !!onTrim && st.duration >= 2 * MIN_KEEP;
+  const range = trim ?? { start: 0, end: st.duration };
+  const pct = (s: number) => `${st.duration ? (s / st.duration) * 100 : 0}%`;
+  const handle = (which: 'start' | 'end') => {
+    const tip = t(which === 'start' ? 'Drag to cut the start of the video' : 'Drag to cut the end of the video');
+    return (
+      <span className={`mc-trim ${which}`} style={{ left: pct(which === 'start' ? range.start : range.end) }} title={tip} aria-hidden="true"
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = which; video?.pause();
+        }}
+        onPointerMove={(e) => {
+          const r = track.current?.getBoundingClientRect();
+          if (drag.current !== which || !r || !r.width) return;
+          const next = dragTrim(range, which, ((e.clientX - r.left) / r.width) * st.duration, st.duration);
+          setTrim(next);
+          if (video) video.currentTime = which === 'start' ? next.start : next.end;
+        }}
+        onPointerUp={() => {
+          if (drag.current !== which) return;
+          drag.current = null;
+          if (trim && (trim.start > 0.01 || trim.end < st.duration - 0.01)) onTrim?.(trim.start, trim.end); else setTrim(null);
+        }}
+        onPointerCancel={() => { drag.current = null; setTrim(null); }} />
+    );
+  };
   return (
     <div className="media-controls video-transport" role="toolbar" aria-label={t('Video')} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
       <button type="button" className="mc-btn" onClick={(e) => { toggle(); drop(e); }} aria-label={t(st.playing ? 'Pause' : 'Play')} title={t(st.playing ? 'Pause' : 'Play')}>
@@ -42,9 +88,16 @@ export function VideoTransport({ video }: { video: HTMLVideoElement | null }) {
           : <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" /></svg>}
       </button>
       <span className="mc-time">{fmt(st.time)}</span>
-      <input className="mc-seek" type="range" min={0} max={st.duration || 0} step={0.01} value={st.time} aria-label={t('Seek')}
-        onChange={(e) => { if (video) video.currentTime = Number(e.target.value); setSt((s) => ({ ...s, time: Number(e.target.value) })); }} onPointerUp={drop} />
-      <span className="mc-time">{fmt(st.duration)}</span>
+      <div className="mc-track" ref={track}>
+        <input className="mc-seek" type="range" min={0} max={st.duration || 0} step={0.01} value={st.time} aria-label={t('Seek')}
+          onChange={(e) => { if (video) video.currentTime = Number(e.target.value); setSt((s) => ({ ...s, time: Number(e.target.value) })); }} onPointerUp={drop} />
+        {canTrim && <>
+          <span className="mc-cut" style={{ left: 0, width: pct(range.start) }} />
+          <span className="mc-cut" style={{ left: pct(range.end), right: 0 }} />
+          {handle('start')}{handle('end')}
+        </>}
+      </div>
+      <span className="mc-time">{fmt(trim ? range.end - range.start : st.duration)}</span>
       <button type="button" className="mc-btn" onClick={(e) => { if (video) video.muted = !video.muted; drop(e); }} aria-label={t(st.muted ? 'Unmute' : 'Mute')} title={t(st.muted ? 'Unmute' : 'Mute')}>
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" />

@@ -67,6 +67,9 @@ matrix.
   exactly like `AnimatedUnderlay` (same style math, warp included), plus a small transport bar pinned to the bottom of
   the stage (play/pause, scrubber, current / total time, mute). Paused on the first frame at open. The transport bar is
   above the annotation layer and swallows its pointer events.
+  **Trim**: a handle at each end of the scrubber; dragging one shows the frame there and shades the part cut away;
+  letting go keeps that range (`trim_video`: AVFoundation passthrough export with a time range on macOS, else ffmpeg
+  re-encoding from `-ss`), a new temporary file opened like any animation edit (one undo step, annotations unchanged).
 - `App.tsx` uses `VideoUnderlay` when `anim.kind === 'video'`, `AnimatedUnderlay` otherwise; `hideImage` stays on.
 - Saving (`saveAnimated`, ⌘S on an annotated video, the Save As sheet's 'animation' card, drag-out) already goes through
   `exportAnimated` / `prepareAnimatedDrag`; for videos subscribe to `backend.onEditProgress` and show the existing

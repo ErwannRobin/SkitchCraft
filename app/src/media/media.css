@@ -16,3 +16,9 @@ img.media-el { background: transparent; }
 /* annotating a video: the transport bar sits on the stage above the annotation layer, bottom centre (the options dock is at the top) */
 .video-underlay { background: #000; }
 .video-transport { z-index: 8; bottom: 18px; width: min(420px, calc(100% - 32px)); touch-action: none; user-select: none; }
+/* trimming: a handle at each end of the scrubber; the parts cut away are shaded */
+.mc-track { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; }
+.mc-track .mc-seek { width: 100%; margin: 0; }
+.mc-cut { position: absolute; top: 10px; bottom: 10px; border-radius: 3px; background: color-mix(in srgb, var(--text) 28%, transparent); pointer-events: none; }
+.mc-trim { position: absolute; top: 5px; bottom: 5px; width: 7px; margin-left: -3.5px; border-radius: 3px; background: var(--text); box-shadow: 0 0 0 1px var(--pop), 0 1px 3px rgba(0,0,0,.3); cursor: ew-resize; touch-action: none; }
+.mc-trim.start { border-radius: 3px 1px 1px 3px; } .mc-trim.end { border-radius: 1px 3px 3px 1px; }

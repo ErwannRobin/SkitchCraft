@@ -1026,12 +1026,12 @@ export default function App({ backend }: { backend: Backend }) {
   const isAnimatedDoc = () => { const d = annot.current.displayDoc; return !!d && animated.current.has(d.path); };
   /** Rewrites the animation being annotated (`produce` returns the new file), reopens it and moves the annotations
    * with the picture: one undo step. `after` runs once the new picture shows. */
-  const reworkAnimation = useCallback(async (produce: (path: string) => Promise<string>, op: EditOp, after?: (s: ImageSummary) => void, slow = false) => {
+  const reworkAnimation = useCallback(async (produce: (path: string) => Promise<string>, op: EditOp | null, after?: (s: ImageSummary) => void, slow = false, label = 'Editing video…') => {
     const d = annot.current.displayDoc; if (!d || busyRef.current) return;
     setBusy(true); busyRef.current = true;
     try {
       // a video re-encoded by an edit (not the lossless turn / mirror) takes a while: progress and Cancel
-      const next = await (slow ? withVideoProgress(d.path, 'Editing video…', () => produce(d.path)) : produce(d.path));
+      const next = await (slow ? withVideoProgress(d.path, label, () => produce(d.path)) : produce(d.path));
       await registerAnimated(next);
       const summary = await backend.openImage(next);
       // the engine may report the file under another spelling of its path: it is still this animation
@@ -1042,7 +1042,7 @@ export default function App({ backend }: { backend: Backend }) {
       }
       onDocCreated(summary);
       // where each point of the old picture lands, so the annotations follow the animation
-      annot.current.applyImageEdit(summary, editPointMap(op, d, summary));
+      annot.current.applyImageEdit(summary, op ? editPointMap(op, d, summary) : null);
       // the turned / straightened animation shows at once: no message (undo stays on ⌘Z)
       // once this edit has let go of the busy flag (a follow-up may be another edit)
       if (after) window.setTimeout(() => after(summary), 0);
@@ -1072,6 +1072,11 @@ export default function App({ backend }: { backend: Backend }) {
     const d = annot.current.displayDoc; if (!d || coveredRef.current) return;
     if (animated.current.has(d.path)) void reworkAnimation((p) => backend.editAnimation(p, op), op, after, true);
     else editsRef.current.runOp(op, after && ((s) => window.setTimeout(() => after(s), 0)));
+  }, [backend, reworkAnimation]);
+  /** Keeps `start .. end` (seconds) of the video being annotated: one undo step, the annotations stay. */
+  const trimVideo = useCallback((start: number, end: number) => {
+    if (coveredRef.current) return;
+    void reworkAnimation((p) => backend.trimVideo(p, start, end), null, undefined, true, 'Trimming video…');
   }, [backend, reworkAnimation]);
   animatedEditRef.current = (op) => {
     const d = annot.current.displayDoc;
@@ -2417,7 +2422,7 @@ export default function App({ backend }: { backend: Backend }) {
           {doc && !covered && !media && !gridMode && !compareState && <ToolKeys tool={ann.tool} shape={ann.style.shape} selected={ann.selectedIds.length > 0} mac={mac} />}
           {!gridMode && !compareState && <StageCorners />}
           {edits.progressView}{videoJob.view}
-          {isVideo && !covered && !!doc && <VideoTransport video={videoEl} />}
+          {isVideo && !covered && !!doc && <VideoTransport video={videoEl} onTrim={busy || edits.busy ? undefined : trimVideo} />}
           {find.open && pdfPage && !covered && <PdfFindBar query={find.query} onQuery={find.setQuery} count={find.matches.length} cursor={find.cursor} busy={find.busy} onStep={find.step} onClose={() => { find.close(); }} inputRef={findInput} />}
           {media && <MediaView media={media} tx={mediaTx} angle={mediaAngle} onSize={onMediaSize} />}
           {!doc && !media && <EmptyState mac={mac} recent={recentPaths} unsaved={recoveryList.sessions ?? []} unsavedBusy={restoring}

@@ -96,6 +96,95 @@ fn concat_inner(parts: &[PathBuf], dst: &Path, tmp: &Path) -> Result<(), EngineE
     concat_ffmpeg(parts, dst, tmp)
 }
 
+/// Keeps only `start .. end` (seconds) of the video `src`, written to `dst` (same container as its extension, never
+/// half-written). Video and audio stay in sync; the range is clamped to the video.
+pub fn trim_video(src: &Path, dst: &Path, start: f64, end: f64) -> Result<(), EngineError> {
+    std::fs::metadata(src)?;
+    let start = if start.is_finite() {
+        start.max(0.0)
+    } else {
+        0.0
+    };
+    if !end.is_finite() || end - start < 0.05 {
+        return Err(EngineError::Unsupported("nothing left to keep".into()));
+    }
+    let tmp = tmp_path(dst);
+    let _ = std::fs::remove_file(&tmp);
+    let res = trim_inner(src, &tmp, start, end);
+    match res {
+        Ok(()) => std::fs::rename(&tmp, dst).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            e.into()
+        }),
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            Err(e)
+        }
+    }
+}
+
+fn trim_inner(src: &Path, tmp: &Path, start: f64, end: f64) -> Result<(), EngineError> {
+    #[cfg(target_os = "macos")]
+    if !force_ffmpeg() {
+        match crate::video_mac::trim(src, tmp, start, end) {
+            Ok(()) => return Ok(()),
+            Err(Fail::Final(e)) => return Err(e),
+            Err(Fail::Backend(msg)) => {
+                if find_ffmpeg().is_none() {
+                    return Err(EngineError::Encode(format!("video: {msg}")));
+                }
+                let _ = std::fs::remove_file(tmp);
+            }
+        }
+    }
+    let _ = force_ffmpeg;
+    trim_ffmpeg(src, tmp, start, end)
+}
+
+/// ffmpeg: seeks to `start` and re-encodes `end - start` seconds (exact to the frame; audio to AAC).
+fn trim_ffmpeg(src: &Path, tmp: &Path, start: f64, end: f64) -> Result<(), EngineError> {
+    let bin = find_ffmpeg().ok_or_else(|| {
+        EngineError::Unsupported("trimming this video needs ffmpeg (not found)".into())
+    })?;
+    let mut c = ffmpeg_base(&bin);
+    c.arg("-y")
+        .arg("-ss")
+        .arg(format!("{start:.3}"))
+        .arg("-i")
+        .arg(src)
+        .arg("-t")
+        .arg(format!("{:.3}", end - start))
+        .args(["-map", "0:v:0", "-map", "0:a?"]);
+    if has_encoder(&bin, "libx264") {
+        c.args(["-c:v", "libx264", "-crf", "18", "-preset", "veryfast"]);
+    } else {
+        c.args(["-c:v", "h264_videotoolbox", "-b:v", "8M"]);
+    }
+    let out = c
+        .args([
+            "-c:a",
+            "aac",
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+            "-f",
+            ffmpeg_container(tmp),
+        ])
+        .arg(tmp)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .output()?;
+    if !out.status.success() {
+        return Err(EngineError::Encode(format!(
+            "ffmpeg: {}",
+            last_line(&out.stderr)
+        )));
+    }
+    Ok(())
+}
+
 /// ffmpeg's concat demuxer with stream copy. The demuxer takes its streams from the first part: when only some parts
 /// have sound (the microphone was turned on or off during a pause), the silent ones get a silent track first, so no
 /// sound is lost whatever part has it.
@@ -970,6 +1059,25 @@ mod tests {
         #[cfg(not(target_os = "macos"))]
         {
             Some(probe_ffmpeg(&find_ffmpeg()?, file).duration)
+        }
+    }
+
+    #[test]
+    fn trim_keeps_the_range() {
+        let dir = tempfile::tempdir().unwrap();
+        for ext in ["mov", "mp4"] {
+            let Some(v) = make_video(dir.path(), &format!("long.{ext}"), true) else {
+                eprintln!("skipped: no ffmpeg to make test videos");
+                return;
+            };
+            let out = dir.path().join(format!("short.{ext}"));
+            trim_video(&v, &out, 0.3, 0.8).unwrap_or_else(|e| panic!("{ext}: {e}"));
+            assert!(!tmp_path(&out).exists(), "{ext}: temp file left");
+            let d = duration_of(&out).expect("trimmed duration");
+            assert!((d - 0.5).abs() < 0.15, "{ext}: {d}s is not about 0.5 s");
+            assert_eq!(video_poster(&out).unwrap().dimensions(), (320, 240));
+            // nothing left: refused
+            assert!(trim_video(&v, &out, 0.5, 0.5).is_err());
         }
     }
 

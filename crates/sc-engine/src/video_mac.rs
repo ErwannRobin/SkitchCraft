@@ -626,22 +626,9 @@ fn pump(
 /// Joins `parts` into `dst` (a path that does not exist yet) without re-encoding: one composition, every part's
 /// video track appended to one track, each audio track likewise, written by a passthrough export session.
 pub(crate) fn concat(parts: &[std::path::PathBuf], dst: &Path) -> Result<(), Fail> {
-    let mov = dst
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("mov"));
-    let out_str = dst
-        .to_str()
-        .ok_or_else(|| Fail::Final(EngineError::Unsupported("file name is not UTF-8".into())))?;
     autoreleasepool(|_| {
         // SAFETY: plain AVFoundation calls on retained objects; statics are valid after the framework loads.
         unsafe {
-            let ft = if mov {
-                AVFileTypeQuickTimeMovie
-            } else {
-                AVFileTypeMPEG4
-            };
-            let ft = ft.ok_or_else(|| Fail::Backend("file type missing".into()))?;
             let media =
                 AVMediaTypeVideo.ok_or_else(|| Fail::Backend("AVMediaTypeVideo missing".into()))?;
             let comp = AVMutableComposition::composition();
@@ -716,23 +703,80 @@ pub(crate) fn concat(parts: &[std::path::PathBuf], dst: &Path) -> Result<(), Fai
                 AVAssetExportPresetPassthrough,
             )
             .ok_or_else(|| Fail::Backend("no passthrough export for these videos".into()))?;
-            session.setOutputURL(Some(&NSURL::fileURLWithPath(&NSString::from_str(out_str))));
-            session.setOutputFileType(Some(ft));
-            let (tx, rx) = std::sync::mpsc::channel::<()>();
-            let done = block2::RcBlock::new(move || {
-                let _ = tx.send(());
+            export(&session, dst)
+        }
+    })
+}
+
+/// The export file type for `dst`: QuickTime for `.mov`, else MPEG-4.
+fn file_type(dst: &Path) -> Result<&'static NSString, Fail> {
+    let mov = dst
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("mov"));
+    // SAFETY: statics are valid after the framework loads.
+    let ft = unsafe {
+        if mov {
+            AVFileTypeQuickTimeMovie
+        } else {
+            AVFileTypeMPEG4
+        }
+    };
+    ft.ok_or_else(|| Fail::Backend("file type missing".into()))
+}
+
+/// Runs `session` to `dst` and waits for it.
+fn export(session: &AVAssetExportSession, dst: &Path) -> Result<(), Fail> {
+    let out_str = dst
+        .to_str()
+        .ok_or_else(|| Fail::Final(EngineError::Unsupported("file name is not UTF-8".into())))?;
+    let ft = file_type(dst)?;
+    // SAFETY: plain AVFoundation calls on a retained session.
+    unsafe {
+        session.setOutputURL(Some(&NSURL::fileURLWithPath(&NSString::from_str(out_str))));
+        session.setOutputFileType(Some(ft));
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let done = block2::RcBlock::new(move || {
+            let _ = tx.send(());
+        });
+        session.exportAsynchronouslyWithCompletionHandler(&done);
+        rx.recv()
+            .map_err(|_| Fail::Backend("export did not finish".into()))?;
+        if session.status() == AVAssetExportSessionStatus::Completed {
+            Ok(())
+        } else {
+            let why = session
+                .error()
+                .map_or_else(|| "export failed".into(), |e| err_text(&e));
+            Err(Fail::Backend(format!("export: {why}")))
+        }
+    }
+}
+
+/// Keeps `start .. end` (seconds) of `src` in `dst` (a path that does not exist yet) without re-encoding: a passthrough
+/// export session over that time range.
+pub(crate) fn trim(src: &Path, dst: &Path, start: f64, end: f64) -> Result<(), Fail> {
+    autoreleasepool(|_| {
+        let source = open(src)?;
+        let end = end.min(source.duration.max(start));
+        if end - start < 0.05 {
+            return Err(Fail::Final(EngineError::Unsupported(
+                "nothing left to keep".into(),
+            )));
+        }
+        // SAFETY: plain AVFoundation calls on retained objects; statics are valid after the framework loads.
+        unsafe {
+            let session = AVAssetExportSession::initWithAsset_presetName(
+                AVAssetExportSession::alloc(),
+                &source.asset,
+                AVAssetExportPresetPassthrough,
+            )
+            .ok_or_else(|| Fail::Backend("no passthrough export for this video".into()))?;
+            session.setTimeRange(CMTimeRange {
+                start: CMTime::with_seconds(start, 600),
+                duration: CMTime::with_seconds(end - start, 600),
             });
-            session.exportAsynchronouslyWithCompletionHandler(&done);
-            rx.recv()
-                .map_err(|_| Fail::Backend("export did not finish".into()))?;
-            if session.status() == AVAssetExportSessionStatus::Completed {
-                Ok(())
-            } else {
-                let why = session
-                    .error()
-                    .map_or_else(|| "export failed".into(), |e| err_text(&e));
-                Err(Fail::Backend(format!("export: {why}")))
-            }
+            export(&session, dst)
         }
     })
 }
