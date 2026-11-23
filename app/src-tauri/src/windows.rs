@@ -193,6 +193,11 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         WindowEvent::Focused(true) if !crate::record::is_helper(window.label()) => {
             *lock(&state.last_focused) = Some(window.label().to_owned());
         }
+        // a transparent web view moved to a screen of another scale can stay blank (the window looks gone) until
+        // it is laid out again: a one-point size nudge makes it paint at the new scale
+        WindowEvent::ScaleFactorChanged { .. } if !crate::record::is_helper(window.label()) => {
+            nudge_size(window);
+        }
         WindowEvent::Destroyed => {
             state.forget(window.label());
             forget_full_screen(window.app_handle(), window.label());
@@ -200,6 +205,27 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         }
         _ => {}
     }
+}
+
+/// Resizes the window by one point and back, so its web view lays out and paints again.
+fn nudge_size(window: &Window) {
+    let Ok(scale) = window.scale_factor() else {
+        return;
+    };
+    let Ok(size) = window.inner_size() else {
+        return;
+    };
+    let s = size.to_logical::<f64>(scale);
+    let w = window.clone();
+    // after the system has finished moving the window to the other screen
+    tauri::async_runtime::spawn(async move {
+        let _ = tauri::async_runtime::spawn_blocking(|| {
+            std::thread::sleep(std::time::Duration::from_millis(60))
+        })
+        .await;
+        let _ = w.set_size(tauri::LogicalSize::new(s.width + 1.0, s.height));
+        let _ = w.set_size(tauri::LogicalSize::new(s.width, s.height));
+    });
 }
 
 /// `file://` URLs as existing local paths.
@@ -326,6 +352,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn top_edge_stops_below_the_menu_bar() {
+        assert_eq!(clamp_top(10.0, 800.0, Some(25.0)), (25.0, 785.0));
+        assert_eq!(clamp_top(40.0, 800.0, Some(25.0)), (40.0, 800.0));
+        assert_eq!(clamp_top(-50.0, 800.0, None), (-50.0, 800.0));
+    }
+
+    #[test]
     fn queued_paths_are_per_label_and_taken_once() {
         let s = WindowsState::default();
         s.queue("main", vec!["a".into()]);
@@ -394,11 +427,29 @@ mod tests {
 /// The calling window's frame in logical px: outer position (top-left) and inner size, in the coordinates
 /// `set_window_frame` takes. The UI reads it when a resize starts (the page's own screen position is not reliable).
 #[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WindowFrame {
     pub x: f64,
     pub y: f64,
     pub width: f64,
     pub height: f64,
+    /// The top of the usable area of the window's screen (below the macOS menu bar): the top edge cannot go higher.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top: Option<f64>,
+}
+
+/// The top of the usable area of the window's screen, logical px (`None` when unknown).
+fn work_top(window: &tauri::WebviewWindow) -> Option<f64> {
+    let m = window.current_monitor().ok()??;
+    Some(m.work_area().position.to_logical::<f64>(m.scale_factor()).y)
+}
+
+/// A top edge dragged above `top` stops there: the window keeps its bottom edge and is no taller than the room.
+fn clamp_top(y: f64, height: f64, top: Option<f64>) -> (f64, f64) {
+    match top {
+        Some(t) if y < t => (t, height - (t - y)),
+        _ => (y, height),
+    }
 }
 
 #[tauri::command]
@@ -415,6 +466,7 @@ pub fn window_frame(window: tauri::WebviewWindow) -> Result<WindowFrame, CmdErro
         y: pos.y,
         width: size.width,
         height: size.height,
+        top: work_top(&window),
     })
 }
 
@@ -438,6 +490,14 @@ pub fn set_window_frame(
         return Err(CmdError::invalid("invalid window frame"));
     }
     let io = |e: tauri::Error| CmdError::new("io", e.to_string());
+    // the system keeps a window below the menu bar: asking for more moved its bottom edge instead
+    let (y, height) = match y {
+        Some(v) => {
+            let (v, h) = clamp_top(v, height, work_top(&window));
+            (Some(v), h.max(100.0))
+        }
+        None => (None, height),
+    };
     if x.is_some() || y.is_some() {
         let scale = window.scale_factor().map_err(io)?;
         let cur = window

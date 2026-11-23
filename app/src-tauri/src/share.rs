@@ -4,12 +4,14 @@
 use crate::error::CmdError;
 
 /// A sharing service for the Share menu: its title and its icon (RGBA, square), when it has one.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub struct ServiceItem {
     pub title: String,
     pub icon: Option<(Vec<u8>, u32, u32)>,
 }
 
 /// The sharing services that can take a PNG picture, in the system's order (built for the Share menu).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn services() -> Vec<ServiceItem> {
     #[cfg(target_os = "macos")]
     {
@@ -56,6 +58,7 @@ pub async fn share_services(app: tauri::AppHandle) -> Result<Vec<ServiceInfo>, C
 }
 
 /// `data:image/png;base64,...` for PNG bytes.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn data_url(png: &[u8]) -> String {
     use base64::Engine;
     format!(
