@@ -722,5 +722,10 @@ const strings: Record<string, string> = {
   "Recording window…": "উইন্ডো রেকর্ড হচ্ছে…",
   "Stickers panel": "স্টিকার প্যানেল",
   "Step numbers: click the image to place 1, 2, 3…": "ধাপের সংখ্যা: 1, 2, 3… বসাতে ছবিতে ক্লিক করুন",
+  "Discard the recording": "রেকর্ডিং বাতিল করুন",
+  "Camera selected: the colours and the size change its border": "ক্যামেরা নির্বাচিত: রং ও আকার এর বর্ডার বদলায়",
+  "Drag to cut the start of the video": "ভিডিওর শুরু কাটতে টেনে আনুন",
+  "Drag to cut the end of the video": "ভিডিওর শেষ কাটতে টেনে আনুন",
+  "Trimming video…": "ভিডিও ছাঁটা হচ্ছে…",
 };
 export default strings;

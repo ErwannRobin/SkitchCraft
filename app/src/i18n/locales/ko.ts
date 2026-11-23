@@ -722,5 +722,10 @@ const strings: Record<string, string> = {
   "Recording window…": "창 녹화 중…",
   "Stickers panel": "스티커 패널",
   "Step numbers: click the image to place 1, 2, 3…": "단계 번호: 이미지를 클릭해 1, 2, 3… 배치",
+  "Discard the recording": "녹화 삭제",
+  "Camera selected: the colours and the size change its border": "카메라 선택됨: 색상과 크기가 테두리를 바꿉니다",
+  "Drag to cut the start of the video": "드래그하여 동영상 앞부분 자르기",
+  "Drag to cut the end of the video": "드래그하여 동영상 뒷부분 자르기",
+  "Trimming video…": "동영상 자르는 중…",
 };
 export default strings;

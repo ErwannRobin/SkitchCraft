@@ -722,5 +722,10 @@ const strings: Record<string, string> = {
   "Recording window…": "विंडो रिकॉर्ड हो रही है…",
   "Stickers panel": "स्टिकर पैनल",
   "Step numbers: click the image to place 1, 2, 3…": "चरण संख्या: 1, 2, 3… रखने के लिए इमेज पर क्लिक करें",
+  "Discard the recording": "रिकॉर्डिंग हटाएँ",
+  "Camera selected: the colours and the size change its border": "कैमरा चुना गया: रंग और आकार इसकी बॉर्डर बदलते हैं",
+  "Drag to cut the start of the video": "वीडियो की शुरुआत काटने के लिए खींचें",
+  "Drag to cut the end of the video": "वीडियो का अंत काटने के लिए खींचें",
+  "Trimming video…": "वीडियो काटा जा रहा है…",
 };
 export default strings;

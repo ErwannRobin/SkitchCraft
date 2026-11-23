@@ -722,5 +722,10 @@ const strings: Record<string, string> = {
   "Recording window…": "正在录制窗口…",
   "Stickers panel": "贴纸面板",
   "Step numbers: click the image to place 1, 2, 3…": "步骤编号：点击图像放置 1、2、3…",
+  "Discard the recording": "丢弃录制",
+  "Camera selected: the colours and the size change its border": "已选中摄像头：颜色和大小会更改其边框",
+  "Drag to cut the start of the video": "拖动以剪掉视频开头",
+  "Drag to cut the end of the video": "拖动以剪掉视频结尾",
+  "Trimming video…": "正在剪辑视频…",
 };
 export default strings;

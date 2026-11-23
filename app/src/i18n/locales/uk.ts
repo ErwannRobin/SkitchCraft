@@ -722,5 +722,10 @@ const strings: Record<string, string> = {
   "Recording window…": "Запис вікна…",
   "Stickers panel": "Панель наліпок",
   "Step numbers: click the image to place 1, 2, 3…": "Номери кроків: клацайте по зображенню, щоб поставити 1, 2, 3…",
+  "Discard the recording": "Видалити запис",
+  "Camera selected: the colours and the size change its border": "Камеру вибрано: кольори й розмір змінюють її рамку",
+  "Drag to cut the start of the video": "Перетягніть, щоб обрізати початок відео",
+  "Drag to cut the end of the video": "Перетягніть, щоб обрізати кінець відео",
+  "Trimming video…": "Обрізання відео…",
 };
 export default strings;
