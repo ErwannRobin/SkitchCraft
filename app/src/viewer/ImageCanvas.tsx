@@ -1,4 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import type { Backend } from '../lib/backend';
 import type { ImageSummary, Point, Adjustments, Color, Rect } from '../lib/types';
 import { cssMatrix, throughView } from '../edit/corrections';
@@ -9,6 +10,7 @@ import { EyedropperOverlay } from './EyedropperOverlay';
 import { imagePixelAt } from './samplePoint';
 import { actualSizeScale, clampView, fitView, imageToScreen, isFitNorm, normToView, pan, percentScale, revealView, screenToImage, viewToNorm, zoomAt, type Bounds, type NormView, type Size, type View } from './viewport';
 import { foldAngle, magnetRotation, notchZoomFactor, pinchWheelFactor, snapAngle, wheelAction, type WheelMode } from './wheel';
+import { t } from '../i18n';
 
 export interface CanvasHandle {
   fit(): void; actual(): void; zoomStep(dir: 1 | -1): void;
@@ -43,7 +45,7 @@ export interface CanvasCtx {
   doc: ImageSummary; interacting: boolean;
   fetchTile(docId: number, level: number, col: number, row: number, signal?: AbortSignal): Promise<ArrayBuffer>;
 }
-export interface ToolPointerCtx { scale: number; shift: boolean; alt: boolean }
+export interface ToolPointerCtx { scale: number; shift: boolean; alt: boolean; /** ⌘ on macOS, Ctrl elsewhere */ mod?: boolean }
 export interface ContextMenuInfo { clientX: number; clientY: number; doc: Point | null; hitId: string | null }
 
 interface Props {
@@ -157,11 +159,21 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
     const now = performance.now();
     interactingR.current = now - lastInteract.current < 400;
     r.draw(viewR.current, vpR.current, dprR.current);
-    setView({ ...viewR.current }); setVp(vpR.current);
+    // The overlays (annotations, selection, text layers) are committed in this same frame as the picture: left to React's
+    // scheduler they would paint a frame later and trail behind the image while zooming, panning or resizing.
+    const v = { ...viewR.current }, size = vpR.current;
+    flushSync(() => { setView(v); setVp(size); });
     cb.current.onZoom(viewR.current.scale, dprR.current, fitMode.current);
     cb.current.onViewScale?.(viewR.current.scale);
   }, []);
   const schedule = useCallback(() => { if (!raf.current) raf.current = requestAnimationFrame(frame); }, [frame]);
+  /** Draws the pending frame now (from a rAF tick or a resize callback, never from React render or effects): waiting for
+   * the next animation frame would show the picture one frame late, stretched or shifted against the overlays. */
+  const drawPending = useCallback(() => {
+    if (!raf.current) return;
+    cancelAnimationFrame(raf.current);
+    frame();
+  }, [frame]);
   const settle = useRef(0);
   useEffect(() => () => window.clearTimeout(settle.current), [doc]);
   const interact = () => {
@@ -208,10 +220,11 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
       const done = Math.abs(Math.log(ratio)) < 0.003;
       interact();
       zoomTo(done ? a.target : now * Math.pow(ratio, ZOOM_EASE), a.anchor);
+      drawPending(); // this tick is already in a frame: draw it now rather than in the next one
       if (done) zoomAnim.current = null; else a.raf = requestAnimationFrame(tick);
     };
     zoomAnim.current.raf = requestAnimationFrame(tick);
-  }, [zoomTo]);
+  }, [zoomTo, drawPending]);
 
   const rectOf = () => wrap.current!.getBoundingClientRect();
   /** Colour under a point of the viewport (CSS px): from the GL canvas, or from the animation element playing above it. */
@@ -319,14 +332,17 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   // size + dpr tracking
   useEffect(() => {
     const el = wrap.current!;
-    const onSize = () => {
+    const onSize = (sync = false) => {
       const rc = el.getBoundingClientRect();
       vpR.current = { width: Math.max(1, rc.width), height: Math.max(1, rc.height) };
       dprR.current = window.devicePixelRatio || 1;
       if (fitMode.current) fit(); else apply(viewR.current, true);
       schedule();
+      // the layout changed (a panel opened, the window resized): redraw before this frame paints, so the picture and the
+      // overlays move together instead of the stretched canvas showing for a frame
+      if (sync) drawPending();
     };
-    const ro = new ResizeObserver(onSize); ro.observe(el);
+    const ro = new ResizeObserver(() => onSize(true)); ro.observe(el);
     let mq: MediaQueryList | null = null;
     const watchDpr = () => {
       mq?.removeEventListener('change', onDpr);
@@ -336,7 +352,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
     const onDpr = () => { onSize(); watchDpr(); };
     watchDpr(); onSize();
     return () => { ro.disconnect(); mq?.removeEventListener('change', onDpr); };
-  }, [fit, apply, schedule]);
+  }, [fit, apply, schedule, drawPending]);
 
 
   // ---- pinch and rotate: on the selection when there is one, else on the view
@@ -423,7 +439,8 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   const flushRefit = () => { if (refitPending.current) { refitPending.current = false; if (fitMode.current) fit(); } };
   const cancelDrag = () => { const d = drag.current; drag.current = null; if (d?.mode === 'tool') cb.current.onToolCancel(); flushRefit(); };
   const toImg = (e: { clientX: number; clientY: number }) => screenToImage(viewR.current, vpR.current, local(e));
-  const tctx = (e: { shiftKey: boolean; altKey: boolean }): ToolPointerCtx => ({ scale: viewR.current.scale, shift: e.shiftKey, alt: e.altKey });
+  const tctx = (e: { shiftKey: boolean; altKey: boolean; metaKey: boolean; ctrlKey: boolean }): ToolPointerCtx =>
+    ({ scale: viewR.current.scale, shift: e.shiftKey, alt: e.altKey, mod: IS_MAC ? e.metaKey : e.ctrlKey });
 
   // two-finger touch: pinch and rotate
   const touchGesture = () => {
@@ -517,7 +534,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
           transition: viewRot.animate && !preview ? 'transform 150ms ease-out' : 'none',
         }}
       >
-        <canvas ref={canvas} className="gl-canvas" aria-label="Image viewer" role="img"
+        <canvas ref={canvas} className="gl-canvas" aria-label={t('Image viewer')} role="img"
           style={warp && doc ? { transformOrigin: '0 0', transform: cssMatrix(throughView(warp, view.scale, vp.width / 2 - view.cx * view.scale, vp.height / 2 - view.cy * view.scale)) } : undefined} />
         {doc && props.extent && grown(props.extent, doc) && (
           <div className="paper-frame" aria-hidden="true" style={{
@@ -526,7 +543,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
           }} />
         )}
         {glError && <div className="gl-error" role="alert">WebGL2 unavailable: {glError}</div>}
-        {!doc && !glError && <div className="empty">Open an image or folder, or drop one here.</div>}
+        {!doc && !glError && <div className="empty">{t('Open an image or folder, or drop one here.')}</div>}
         {doc && props.children?.(view, vp, { doc, interacting: interactingR.current, fetchTile: (d, l, c, r, sg) => backend.fetchTile(d, l, c, r, sg) })}
       </div>
       {doc && pipette && <EyedropperOverlay vp={vp} sample={samplePoint} />}

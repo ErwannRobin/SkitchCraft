@@ -27,13 +27,15 @@ export function shortcutGroups(mac: boolean): Group[] {
   return [
     { title: 'General', rows: [['⌘K', 'Command palette'], ['⌘O', 'Open…'], ['⇧⌘O', 'Open Folder…'], ['⌘C', 'Copy flattened image'], ['⌘V', 'New from clipboard'], ['⌘S', 'Save'], ['⇧⌘S', 'Save As / Export…'], ['⌘N', 'New Window'], ['⌘,', 'Settings'], [mac ? '⌃⌘F' : '⌘↩', 'Enter Full Screen'], ['⌥⌘N', 'Notifications'], ['⌘Y', 'Action History'], ['⌘/ or ?', 'Keyboard shortcuts'], ['E', 'Stickers']] },
     { title: 'Tools', rows: [['V', 'Select'], ['A', 'Arrow'], ['T', 'Text'], ['R', 'Shape'], ['P', 'Pen'], ['B', 'Redact'], ['C', 'Crop'], ['N', 'Step marker'], ['Esc', 'Cancel, then Select, then deselect']] },
-    { title: 'Selection', rows: [['⌘A', 'Select all'], ['⌘D', 'Duplicate'], ['⌫', 'Delete'], ['⌘] / ⌘[', 'Bring forward / send backward'], ['⇧⌘] / ⇧⌘[', 'To front / to back'], ['Arrows', 'Nudge (⇧: 10 px)'], ['⌘Z', 'Undo'], ['⇧⌘Z', 'Redo']] },
+    { title: 'Selection', rows: [['⌘A', 'Select all'], ['⌘D', 'Duplicate'], ['⌫', 'Delete'], ['⌘] / ⌘[', 'Bring forward / send backward'], ['⇧⌘] / ⇧⌘[', 'To front / to back'], ['Arrows', 'Nudge (⇧: 10 px)'], ['⌘C / ⌘X / ⌘V', 'Copy, cut, paste the selected annotations (without the picture)'], ['⇧ + drag', 'Pixel selection: snap to 1:1, 4:3, 3:2, 16:9, 2:1'], ['⌘ + drag', 'Elliptical pixel selection (⇧⌘: snapped)'], ['⌘Z', 'Undo'], ['⇧⌘Z', 'Redo']] },
     { title: 'View and image', rows: [['⌘0', 'Fit'], ['⌘1', 'Actual Size'], ['⌘=', 'Zoom In'], ['⌘−', 'Zoom Out'], ['← / →', 'Previous / next image'], ['⌘J', 'Grid view'], ['⌘I', 'Inspector'], ['⌘L', 'Rotate Left'], ['⌘R', 'Rotate Right'], ['Space + drag', 'Pan']] },
     { title: 'PDF', rows: [['Double-click or ↩', 'Edit text'], ['⌘F', 'Find…'], ['⌘G', 'Find Next'], ['⇧⌘G', 'Find Previous'], ['⌥↓ or PageDown', 'Next Page'], ['⌥↑ or PageUp', 'Previous Page'], ['Esc', 'Close find']] },
   ];
 }
 
-const fmt = (s: string, mac: boolean) => s.split(' / ').map((part) => part.split(' or ').map((x) => displayShortcut(x, mac)).join(' or ')).join(' / ');
+/** A row's keys for this platform (" / " and " or " separate alternatives). */
+const key = (x: string, mac: boolean) => x.split(' + ').map((y) => displayShortcut(y, mac).replace(/(.)\+$/, '$1')).join(' + ');
+export const fmt = (s: string, mac: boolean) => s.split(' / ').map((part) => part.split(' or ').map((x) => key(x, mac)).join(' or ')).join(' / ');
 
 /** The groups as a list: used by the sheet and by the Shortcuts pane of Settings. */
 export function ShortcutList({ mac, captureShortcuts }: { mac: boolean; captureShortcuts?: CaptureShortcuts }) {
@@ -44,7 +46,7 @@ export function ShortcutList({ mac, captureShortcuts }: { mac: boolean; captureS
       {groups.map((g) => (
         <section key={g.title}>
           <h3>{t(g.title)}</h3>
-          <dl>{g.rows.map(([k, label]) => <div key={k + label} className="sheet-row"><dt>{t(label)}</dt><dd><kbd>{capture.some((r) => r[0] === k) ? k : fmt(k, mac)}</kbd></dd></div>)}</dl>
+          <dl>{g.rows.map(([k, label]) => <div key={k + label} className="sheet-row"><dt>{t(label)}</dt><dd><kbd className="kbd-keep">{capture.some((r) => r[0] === k) ? k : fmt(k, mac)}</kbd></dd></div>)}</dl>
         </section>
       ))}
     </div>

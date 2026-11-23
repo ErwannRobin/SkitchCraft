@@ -26,6 +26,7 @@ import type { GridLayout, VisibleRange } from './gridLayout';
 import { isNavKey, navigate } from './gridNav';
 import { Thumb } from './Thumb';
 import './folder.css';
+import { keyTip } from '../ui/shortcutHints';
 
 export type { SortChoice, SortKey };
 
@@ -76,7 +77,7 @@ const Cell = memo(function Cell({ backend, id, index, col, entry, url, selected,
 function SortMenu({ sort, onSort }: { sort: SortChoice; onSort(s: SortChoice): void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const label = SORT_KEYS.find((k) => k.key === sort.key)?.label ?? 'Name';
+  const label = t(SORT_KEYS.find((k) => k.key === sort.key)?.label ?? 'Name');
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
@@ -100,12 +101,12 @@ function SortMenu({ sort, onSort }: { sort: SortChoice; onSort(s: SortChoice): v
   return (
     <div className="g-sort" ref={box} onKeyDown={keys}>
       <button className="g-sort-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        Sort: {label} <span aria-hidden="true">{sort.descending ? '↓' : '↑'}</span>
+        {t('Sort: {by}', { by: label })} <span aria-hidden="true">{sort.descending ? '↓' : '↑'}</span>
         <span className="sr-only">{sort.descending ? 'descending' : 'ascending'}</span>
       </button>
       {open && (
         <div className="g-menu" role="menu" aria-label={t('Sort by')}>
-          {SORT_KEYS.map((k) => <div key={k.key} role="none">{item(sort.key === k.key, k.label, () => onSort({ ...sort, key: k.key }))}</div>)}
+          {SORT_KEYS.map((k) => <div key={k.key} role="none">{item(sort.key === k.key, t(k.label), () => onSort({ ...sort, key: k.key }))}</div>)}
           <hr role="separator" />
           <div role="none">{item(!sort.descending, 'Ascending', () => onSort({ ...sort, descending: false }))}</div>
           <div role="none">{item(sort.descending, 'Descending', () => onSort({ ...sort, descending: true }))}</div>
@@ -233,7 +234,7 @@ export function GridView({ listing, backend, current, annotated, sort, onSort, t
   return (
     <div className="grid-view" onKeyDown={onKeyDown}>
       <div className="g-toolbar">
-        <button className="g-back" onClick={onClose} aria-label={t('Back to image')} title={t('Back (Esc)')}>
+        <button className="g-back" onClick={onClose} aria-label={t('Back to image')} title={keyTip(t('Back to image'), 'Esc')}>
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8.5 2.5 4 7l4.5 4.5" /></svg>
           Back
         </button>

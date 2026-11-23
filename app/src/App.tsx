@@ -58,7 +58,9 @@ import { MediaView } from './media/MediaView';
 import { editPointMap } from './annotate/transform';
 import type { PdfDoc } from './lib/pdf';
 import { flatWords, readingOrder, selectedText, wordAt, type FlatWord } from './annotate/textSelection';
-import { annotationBounds, hitTest, newId } from './annotate/geometry';
+import { annotationBounds, defaultStrokeWidth, hitTest, newId } from './annotate/geometry';
+import { decodeAnnotations, encodeAnnotations, pasteCopies } from './annotate/annotationClipboard';
+import { keepRedactionsInside } from './annotate/keepInside';
 import { placeImageBounds } from './annotate/placeImage';
 import { measureText } from './annotate/measure';
 import { canvasExtent, isGrown } from './annotate/extent';
@@ -70,6 +72,8 @@ import type { Size, View } from './viewer/viewport';
 import { applyMediaOp, IDENTITY, turnDelta, turnedSize, type MediaOp } from './media/transform';
 import { currentLang, t, useLang } from './i18n';
 import { ContextBar, type CropRotation } from './ui/ContextBar';
+import { ToolKeys } from './ui/ToolKeys';
+import { StageCorners, useBackgroundControls, type LocalRect } from './ui/StageCorners';
 import { NotificationCenter } from './ui/NotificationCenter';
 import { HistoryPanel } from './ui/HistoryPanel';
 import { AboutSheet } from './ui/AboutSheet';
@@ -77,7 +81,7 @@ import { useNotifications } from './ui/notifications';
 import tauriConf from '../src-tauri/tauri.conf.json';
 import { TopBar } from './ui/TopBar';
 import { ToolPalette } from './ui/ToolPalette';
-import { isAdvanced } from './ui/advancedMode';
+import { isAdvanced, useAdvanced } from './ui/advancedMode';
 
 const params = new URLSearchParams(window.location.search);
 const mac = isMacPlatform();
@@ -273,6 +277,16 @@ function PdfPageUnderlay({ doc, index, pageScale, size, view, vp }: { doc: PdfDo
 }
 
 /** Reports (from inside the canvas) the screen rectangle the options bar should leave visible. */
+/** Keeps where the canvas draws the picture (or the grown canvas), for the background switches behind it. */
+function PictureProbe({ into, rect }: { into: { current: LocalRect }; rect: LocalRect }) {
+  useLayoutEffect(() => { into.current = rect; });
+  return null;
+}
+const pictureOnScreen = (view: View, vp: Size, doc: Size, grown: { x?: number; y?: number; width: number; height: number } | null): LocalRect => {
+  const s = view.scale, tx = vp.width / 2 - view.cx * s, ty = vp.height / 2 - view.cy * s;
+  const b = grown ?? { x: 0, y: 0, width: doc.width, height: doc.height };
+  return { x: tx + (b.x ?? 0) * s, y: ty + (b.y ?? 0) * s, width: b.width * s, height: b.height * s };
+};
 function AvoidProbe({ rect, onChange }: { rect: Rect | null; onChange(r: Rect | null): void }) {
   const k = rect ? `${Math.round(rect.x)},${Math.round(rect.y)},${Math.round(rect.width)},${Math.round(rect.height)}` : '';
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -367,6 +381,13 @@ export default function App({ backend }: { backend: Backend }) {
   /** The options band pinned above the image (remembered). */
   const [pinned, setPinned] = useState(() => { try { return localStorage.getItem(PIN_KEY) === '1'; } catch { return false; } });
   const togglePin = useCallback(() => setPinned((p) => { try { localStorage.setItem(PIN_KEY, p ? '0' : '1'); } catch { /* not kept */ } return !p; }), []);
+  // advanced mode: the tool options always sit in the band above the image (no pin button)
+  const [advancedUi] = useAdvanced();
+  const optionsPinned = pinned || advancedUi, onPinOptions = advancedUi ? undefined : togglePin;
+  // switches drawn behind the picture: presses on the bare background reach them (ui/StageCorners.tsx)
+  const stageRef = useRef<HTMLElement>(null);
+  const pictureRef = useRef<LocalRect>(null);
+  const bgControls = useBackgroundControls(stageRef, pictureRef);
   const setAvoid = useCallback((r: Rect | null) => setAvoidState((p) => (sameRect(p, r) ? p : r)), []);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [wheelMode, setWheelModeState] = useState<WheelMode>(() => loadJson(WHEEL_KEY, 'auto', isWheelMode));
@@ -508,7 +529,7 @@ export default function App({ backend }: { backend: Backend }) {
   const editsRef = useRef(edits); editsRef.current = edits;
   /** Copy, cut, delete, lift and filters of the pixel selection (pointer tool). */
   const pixel = usePixelOps({ backend, annot, edits: editsRef, notify, fail });
-  useEffect(() => { annot.current.setPixelLift((r) => pixel.lift(r)); return () => annot.current.setPixelLift(null); }, [pixel]);
+  useEffect(() => { annot.current.setPixelLift((r, shape) => pixel.lift(r, shape)); return () => annot.current.setPixelLift(null); }, [pixel]);
   /** True (with a toast) while an image edit runs: the document under it must not change. */
   const editBusy = useCallback(() => {
     if (!editsRef.current.busy) return false;
@@ -941,13 +962,30 @@ export default function App({ backend }: { backend: Backend }) {
       return true;
     } catch (e) { fail(e); return false; } finally { setBusy(false); busyRef.current = false; }
   }, [backend, fail, push]);
+  /** Text last put on the clipboard for annotations, and how many times it was pasted (each paste steps a little further). */
+  const annotClip = useRef<{ text: string; pastes: number } | null>(null);
+  /** Copies the selected annotations as objects (never the picture under them); true when there were some to copy. */
+  const copyAnnotations = useCallback((): boolean => {
+    const a = annot.current;
+    if (!a.selectedIds.length || a.isEditing) return false;
+    const ids = new Set(a.selectedIds), list = a.annotations.filter((x) => ids.has(x.id));
+    if (!list.length) return false;
+    const text = encodeAnnotations(list);
+    annotClip.current = { text, pastes: 0 };
+    void backend.writeClipboardText(text)
+      .then(() => push('clipboard', list.length === 1 ? t('Annotation copied') : t('{n} annotations copied', { n: list.length })))
+      .catch((e) => fail(e));
+    return true;
+  }, [backend, fail, push]);
   const copyNow = useCallback(async () => {
     // selected text (of a PDF page, or recognised in a picture) wins over copying the picture
     if (copyPdfText() || copyTextRef.current()) return;
+    // selected annotations are copied as objects, without the picture
+    if (copyAnnotations()) return;
     // selected pixels (pointer tool, no annotation selected) are copied instead of the whole picture
     if (annot.current.pixelSelection && !annot.current.selectedIds.length && !annot.current.isEditing) { void pixel.copy(); return; }
     await copyPicture();
-  }, [pixel]);
+  }, [pixel, copyAnnotations]);
 
   // ---- drag out (the status-bar tab): the flattened image as a file other apps accept
   const canDragOut = !!backend.prepareDrag && !!backend.startDrag;
@@ -1553,6 +1591,18 @@ export default function App({ backend }: { backend: Backend }) {
       // a crop draft, text editor or transform drag is open: finish it first
       if (annot.current.isEditing) return 'blocked';
       if (coveredRef.current) return false;
+      // annotations copied as objects paste as objects (on any picture, PDF pages included)
+      const clipText = await backend.readClipboardText().catch(() => null);
+      const copied = decodeAnnotations(clipText);
+      if (copied) {
+        const cur = annot.current.displayDoc;
+        if (annot.current.isEditing || busyRef.current || !cur) return 'blocked';
+        const clip = annotClip.current?.text === clipText ? annotClip.current! : (annotClip.current = { text: clipText!, pastes: 0 });
+        clip.pastes += 1;
+        const step = 2 * defaultStrokeWidth(cur.width, cur.height);
+        annot.current.insertAnnotations(keepRedactionsInside(pasteCopies(copied, step * clip.pastes, cur, canvas.current?.viewCenter() ?? null), cur, 'move'));
+        return true;
+      }
       if (pdfPages.current.has(open.path) || isPdfPagePicture(open.path) || animated.current.has(open.path)) return false;
       const layer = await backend.clipboardImageLayer();
       const cur = annot.current.displayDoc;
@@ -1565,6 +1615,10 @@ export default function App({ backend }: { backend: Backend }) {
     // Edit ▸ Cut with pixels selected (no annotation selected): copy them and clear them; false lets the native cut happen
     cutSelection: () => {
       const a = annot.current;
+      // selected annotations: copied as objects, then removed
+      if (a.selectedIds.length && !a.isEditing && !busyRef.current && !coveredRef.current) {
+        if (copyAnnotations()) { a.deleteSelected(); return true; }
+      }
       if (!a.pixelSelection || a.selectedIds.length || a.isEditing || busyRef.current || coveredRef.current) return false;
       void pixel.cut();
       return true;
@@ -1764,7 +1818,10 @@ export default function App({ backend }: { backend: Backend }) {
         if (!e.shiftKey && k === 'i') { e.preventDefault(); toggleInspector(); return; }
         if (coveredRef.current && !(k === '/' || k === 'enter' || (k === 'h' && e.shiftKey))) { e.preventDefault(); return; }
         if (k === 'c' && !e.shiftKey) { if (keyAllowed('copy', gate)) { e.preventDefault(); copyNow(); } }
-        else if (k === 'x' && !e.shiftKey) { if (a.pixelSelection && !hasSel && keyAllowed('export', gate)) { e.preventDefault(); void pixel.cut(); } }
+        else if (k === 'x' && !e.shiftKey) {
+          if (sel && hasSel && keyAllowed('copy', gate)) { e.preventDefault(); if (copyAnnotations()) a.deleteSelected(); }
+          else if (a.pixelSelection && !hasSel && keyAllowed('export', gate)) { e.preventDefault(); void pixel.cut(); }
+        }
         else if (k === '0') { e.preventDefault(); canvas.current?.fit(); }
         else if (k === '1') { e.preventDefault(); canvas.current?.actual(); }
         else if (k === '=' || k === '+') { e.preventDefault(); canvas.current?.zoomStep(1); }
@@ -1815,7 +1872,7 @@ export default function App({ backend }: { backend: Backend }) {
       if (tool && annot.current.displayDoc) a.setTool(tool);
     };
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
-  }, [index, openIndex, openFolderEntry, undo, redo, copyNow, pixel, runSessionAction, showPalette, showShortcuts, toggleFullscreen, toggleStickers, toggleInspector, toggleGrid]);
+  }, [index, openIndex, openFolderEntry, undo, redo, copyNow, copyAnnotations, pixel, runSessionAction, showPalette, showShortcuts, toggleFullscreen, toggleStickers, toggleInspector, toggleGrid]);
   // Esc from the page closes the PDF find bar first, whatever tool is active (capture phase: the annotator would otherwise
   // also drop the tool or the selection on the same key). Menus, dialogs and the text editor keep their own Esc.
   useEffect(() => {
@@ -2115,7 +2172,7 @@ export default function App({ backend }: { backend: Backend }) {
   // a fitted picture makes room for the crop options above it while cropping (and fits again after)
   const roomForCrop = useRef(false);
   useEffect(() => {
-    if (cropping && zoom.fit && !pinned) {
+    if (cropping && zoom.fit && !optionsPinned) {
       const id = window.setTimeout(() => {
         const bar = document.querySelector<HTMLElement>('.ctx-float');
         roomForCrop.current = true;
@@ -2124,7 +2181,7 @@ export default function App({ backend }: { backend: Backend }) {
       return () => window.clearTimeout(id);
     }
     if (!cropping && roomForCrop.current) { roomForCrop.current = false; canvas.current?.fit(); }
-  }, [cropping, zoom.fit, displayDoc?.docId, pinned]);
+  }, [cropping, zoom.fit, displayDoc?.docId, optionsPinned]);
   const tilt = cropping ? corr.tilt : 0;
   /** The picture's live preview transform while correcting (document px), or null. */
   const warp = cropping && displayDoc && !isIdentity(corr) ? correctionMatrix(displayDoc.width, displayDoc.height, corr) : null;
@@ -2205,6 +2262,7 @@ export default function App({ backend }: { backend: Backend }) {
     : covered ? COVERED_REASON : hasDoc ? edits.disabledReason(c.id) : 'Open an image first' }));
   const pct = Math.round(zoom.scale * zoom.dpr * 100);
   const hasSelection = ann.selectedIds.length > 0;
+  if (!displayDoc || media) pictureRef.current = null; // nothing drawn: the background switches are all reachable
   pdfLayerRef.current = !!pdfPage && !ann.image && !warp && !!pdfDocs.current.get(pdfPage.pdf)?.proxy;
   pdfTextRef.current = pdfLayerRef.current && ann.tool === 'select';
 
@@ -2302,15 +2360,15 @@ export default function App({ backend }: { backend: Backend }) {
 
       {error && (
         <div className="banner" role="alert">
-          <span><strong>{error.code}</strong>: {error.message}</span>
-          <button type="button" onClick={() => setError(null)} aria-label="Dismiss error">Dismiss</button>
+          <span><strong>{error.code}</strong>: {t(error.message)}</span>
+          <button type="button" onClick={() => setError(null)} aria-label={t('Dismiss error')}>{t('Dismiss')}</button>
         </div>
       )}
 
       {queued.length > 0 && (
         <div className="banner" role="status">
-          <span>{queued.length} more recovered image{queued.length === 1 ? '' : 's'} waiting.</span>
-          <button type="button" onClick={() => { void showNextRestored(); }}>Show next</button>
+          <span>{t(queued.length === 1 ? '{n} more recovered image waiting.' : '{n} more recovered images waiting.', { n: queued.length })}</span>
+          <button type="button" onClick={() => { void showNextRestored(); }}>{t('Show next')}</button>
         </div>
       )}
 
@@ -2319,7 +2377,7 @@ export default function App({ backend }: { backend: Backend }) {
         <div className={`palette-slot${gridMode || compareState || media ? ' palette-off' : ''}`} inert={gridMode || !!compareState || !!media}>
           <ToolPalette annot={ann} disabled={!displayDoc} />
         </div>
-        <main className="stage">
+        <main className="stage" ref={stageRef} {...bgControls}>
           <ImageCanvas
             ref={canvas} {...ann.canvasBindings} cursor={displayDoc ? ann.canvasBindings.cursor : 'default'} doc={displayDoc} backend={backend} wheelMode={wheelMode}
             onZoom={(scale, dpr, fit) => setZoom((z) => (z.scale === scale && z.dpr === dpr && z.fit === fit ? z : { scale, dpr, fit }))}
@@ -2332,10 +2390,12 @@ export default function App({ backend }: { backend: Backend }) {
               return <LinkEditor key={`${b.x},${b.y}`} box={{ left: (b.x - view.cx) * view.scale + vp.width / 2, top: (b.y - view.cy) * view.scale + vp.height / 2, width: b.w * view.scale, height: b.h * view.scale }} bounds={vp}
                 initial={linkEdit.link ? linkTargetText(linkEdit.link) : ''} existing={!!linkEdit.link} pages={pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? 1}
                 onSave={saveLinkEdit} onRemove={linkEdit.link ? () => removePdfLink(linkEdit.link!) : undefined} onCancel={() => setLinkEdit(null)} />;
-            })()}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}{ann.pixelSelection && ann.tool === 'select' && !ann.editor && !ann.isEditing && <PixelSelectionBar rect={ann.pixelSelection} view={view} vp={vp} ops={pixel} disabled={edits.disabledReason} busy={busy || edits.busy} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} />{edits.overlay(view, vp, ctx)}</>)}
+            })()}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}{ann.pixelSelection && ann.tool === 'select' && !ann.editor && !ann.isEditing && <PixelSelectionBar rect={ann.pixelSelection} view={view} vp={vp} ops={pixel} disabled={edits.disabledReason} busy={busy || edits.busy} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} /><PictureProbe into={pictureRef} rect={pictureOnScreen(view, vp, ctx.doc, canvasGrown)} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
-          {pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} pinned onPin={togglePin} />}
-          {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : !pinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} onPin={togglePin} />}
+          {optionsPinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} pinned onPin={onPinOptions} />}
+          {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : !optionsPinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} onPin={togglePin} />}
+          {doc && !covered && !media && !gridMode && !compareState && <ToolKeys tool={ann.tool} shape={ann.style.shape} selected={ann.selectedIds.length > 0} mac={mac} />}
+          {!gridMode && !compareState && <StageCorners />}
           {edits.progressView}{videoJob.view}
           {isVideo && !covered && !!doc && <VideoTransport video={videoEl} />}
           {find.open && pdfPage && !covered && <PdfFindBar query={find.query} onQuery={find.setQuery} count={find.matches.length} cursor={find.cursor} busy={find.busy} onStep={find.step} onClose={() => { find.close(); }} inputRef={findInput} />}
@@ -2361,7 +2421,7 @@ export default function App({ backend }: { backend: Backend }) {
               <CompareView backend={backend} left={compareState.left} right={compareState.right} onClose={closeCompare} onSwap={swapCompare} />
             </div>
           )}
-          {busy && <div className="busy" role="status">Working…</div>}
+          {busy && <div className="busy" role="status">{t('Working…')}</div>}
           <Toasts toasts={toasts} dismiss={dismiss} clear={clearToasts} />
 
         </main>

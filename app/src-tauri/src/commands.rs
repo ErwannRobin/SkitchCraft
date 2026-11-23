@@ -806,6 +806,7 @@ fn edit_impl(
     doc_id: u64,
     op: &sc_edit::EditOp,
     region: Option<&Rect>,
+    region_shape: sc_edit::RegionShape,
 ) -> Result<EditResult, CmdError> {
     let _guard = EditGuard::acquire(state)?;
     let source = state
@@ -833,7 +834,7 @@ fn edit_impl(
         cancel: &_guard.cancel,
     };
     let out = match region {
-        Some(r) => sc_edit::apply_region(
+        Some(r) => sc_edit::apply_region_shaped(
             &input,
             op,
             sc_edit::Rect {
@@ -842,6 +843,7 @@ fn edit_impl(
                 width: r.width,
                 height: r.height,
             },
+            region_shape,
             state.max_pixels,
             &progress,
         )?,
@@ -869,9 +871,20 @@ pub async fn edit_image(
     doc_id: u64,
     op: sc_edit::EditOp,
     region: Option<Rect>,
+    region_shape: Option<sc_edit::RegionShape>,
 ) -> Result<EditResult, CmdError> {
     let state = state.inner().clone();
-    blocking(move || edit_impl(&state, &window, doc_id, &op, region.as_ref())).await
+    blocking(move || {
+        edit_impl(
+            &state,
+            &window,
+            doc_id,
+            &op,
+            region.as_ref(),
+            region_shape.unwrap_or_default(),
+        )
+    })
+    .await
 }
 
 #[derive(Debug, Serialize)]
@@ -1543,12 +1556,23 @@ mod tests {
     fn blank_documents_region_and_png_layers() {
         let (_d, state, id) = setup();
         // region_raster snaps outward and clips; empty is invalid
-        let r = region_raster(&state, id, &rc(1.5, 1.5, 2.0, 2.0)).unwrap();
+        let r = region_raster(
+            &state,
+            id,
+            &rc(1.5, 1.5, 2.0, 2.0),
+            sc_edit::RegionShape::Rect,
+        )
+        .unwrap();
         assert_eq!((r.width, r.height), (3, 3));
         assert_eq!(
-            region_raster(&state, id, &rc(100.0, 100.0, 5.0, 5.0))
-                .unwrap_err()
-                .code,
+            region_raster(
+                &state,
+                id,
+                &rc(100.0, 100.0, 5.0, 5.0),
+                sc_edit::RegionShape::Rect
+            )
+            .unwrap_err()
+            .code,
             "invalid"
         );
         let layer = png_layer(&r).unwrap();
@@ -2181,10 +2205,17 @@ pub(crate) fn png_layer(raster: &Raster) -> Result<ImageLayerData, CmdError> {
     })
 }
 
-fn region_raster(state: &AppState, doc_id: u64, rect: &Rect) -> Result<Raster, CmdError> {
+fn region_raster(
+    state: &AppState,
+    doc_id: u64,
+    rect: &Rect,
+    shape: sc_edit::RegionShape,
+) -> Result<Raster, CmdError> {
     let raster = state.store.full_image(doc_id)?;
-    crop_raster(raster, rect)
-        .map_err(|_| CmdError::invalid("the selection is empty or outside the image"))
+    let mut out = crop_raster(raster, rect)
+        .map_err(|_| CmdError::invalid("the selection is empty or outside the image"))?;
+    sc_edit::mask_to_shape(&mut out.pixels, out.width, out.height, shape);
+    Ok(out)
 }
 
 /// The base-image pixels of `rect` (snapped outward, clipped) as PNG data; annotations are not included.
@@ -2193,16 +2224,49 @@ pub async fn region_image(
     state: Shared<'_>,
     doc_id: u64,
     rect: Rect,
+    shape: Option<sc_edit::RegionShape>,
 ) -> Result<ImageLayerData, CmdError> {
     let state = state.inner().clone();
-    blocking(move || png_layer(&region_raster(&state, doc_id, &rect)?)).await
+    let shape = shape.unwrap_or_default();
+    blocking(move || png_layer(&region_raster(&state, doc_id, &rect, shape)?)).await
 }
 
-/// Copies the base-image pixels of `rect` to the system clipboard.
+/// Copies the base-image pixels of `rect` (only those inside `shape`: an ellipse leaves the corners
+/// transparent) to the system clipboard.
 #[tauri::command]
-pub async fn copy_region(state: Shared<'_>, doc_id: u64, rect: Rect) -> Result<(), CmdError> {
+pub async fn copy_region(
+    state: Shared<'_>,
+    doc_id: u64,
+    rect: Rect,
+    shape: Option<sc_edit::RegionShape>,
+) -> Result<(), CmdError> {
     let state = state.inner().clone();
-    blocking(move || write_clipboard(region_raster(&state, doc_id, &rect)?)).await
+    let shape = shape.unwrap_or_default();
+    blocking(move || write_clipboard(region_raster(&state, doc_id, &rect, shape)?)).await
+}
+
+/// Puts `text` on the system clipboard (annotations copied as objects travel as marked text).
+#[tauri::command]
+pub async fn write_clipboard_text(text: String) -> Result<(), CmdError> {
+    blocking(move || {
+        let mut clipboard = arboard::Clipboard::new()
+            .map_err(|e| CmdError::new("io", format!("clipboard unavailable: {e}")))?;
+        clipboard
+            .set_text(text)
+            .map_err(|e| CmdError::new("io", format!("could not write to clipboard: {e}")))
+    })
+    .await
+}
+
+/// The clipboard's text, or `None` when it holds none.
+#[tauri::command]
+pub async fn read_clipboard_text() -> Result<Option<String>, CmdError> {
+    blocking(move || {
+        let mut clipboard = arboard::Clipboard::new()
+            .map_err(|e| CmdError::new("io", format!("clipboard unavailable: {e}")))?;
+        Ok(clipboard.get_text().ok())
+    })
+    .await
 }
 
 /// Largest side of a new blank document.

@@ -13,6 +13,7 @@ import { ColorPicker, PipetteIcon } from './ColorPicker';
 import { formatHex } from './color';
 import { startEyedropper } from './eyedropper';
 import { SIZE_IDS, SIZE_NAMES, SIZE_SCALE_PX, LineWeightIcon, sizeContext, sizeSubject, sizeTitle, sizeToolGlyph, type SizeContext } from './sizeGlyphs';
+import { keyTip } from './shortcutHints';
 
 const SHAPES: { id: ShapeVariant; label: string }[] = [
   { id: 'roundRect', label: 'Rounded rectangle' }, { id: 'rect', label: 'Rectangle' }, { id: 'line', label: 'Line' }, { id: 'ellipse', label: 'Ellipse' }, { id: 'highlightBox', label: 'Highlight box' },
@@ -63,7 +64,8 @@ function ToolButton({ tool, annot, disabled }: { tool: ToolId; annot: AnnotatorA
     if (annot.selectedIds.length === 0) annot.setTool(tool); // keep a selection: switching tool would clear it
     close();
   };
-  const label = disabled ? `${t(TOOL_LABEL[tool])} (${TOOL_KEYS[tool].toUpperCase()})` : `${t(TOOL_LABEL[tool])} (${TOOL_KEYS[tool].toUpperCase()})${active ? ` — ${t('click again to put it down')}` : ''}${variants ? `; ${t('hold or right-click for options')}` : ''}`;
+  const name = keyTip(t(TOOL_LABEL[tool]), TOOL_KEYS[tool].toUpperCase());
+  const label = disabled ? name : `${name}${active ? ` — ${t('click again to put it down')}` : ''}${variants ? `; ${t('hold or right-click for options')}` : ''}`;
   const list: { id: string; label: string; icon: ReactElement; checked: boolean; patch: StylePatch }[] =
     tool === 'shape' ? SHAPES.map((v) => ({ ...v, icon: <ShapeIcon v={v.id} />, checked: st.shape === v.id, patch: { shape: v.id } }))
     : tool === 'pen' ? PENS.map((v) => ({ ...v, icon: <PenIcon v={v.id} />, checked: st.pen === v.id, patch: { pen: v.id } }))

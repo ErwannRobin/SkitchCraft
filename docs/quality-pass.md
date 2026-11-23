@@ -16,7 +16,8 @@ below. Nothing else needs to be remembered.
 - Before committing: `cd app && npm run typecheck && npm test`; when Rust changed also
   `cargo fmt --all && cargo clippy -p sc-app --all-targets -- -D warnings && cargo test -p <crates touched>`
   (check the package name in `app/src-tauri/Cargo.toml`).
-- Commit with a Conventional Commit message, then `git push`. Never commit to `main`, never force-push.
+- Commit with a Conventional Commit message, then `git push`. Never commit to `main`. Rewriting history follows
+  [CLAUDE.md](../CLAUDE.md) (`--force-with-lease`, own feature branch only).
 - Keep the design language of `docs/ui/skitch-style.md`. Simple first: no new settings unless the task asks for one.
 - Report in under 150 words: what changed, what was verified and how, what is left.
 

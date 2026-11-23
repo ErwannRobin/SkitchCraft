@@ -189,6 +189,8 @@ pub fn run() {
             commands::estimate_export,
             commands::region_image,
             commands::copy_region,
+            commands::write_clipboard_text,
+            commands::read_clipboard_text,
             commands::new_blank_document,
             shortcuts::capture_shortcuts,
             shortcuts::set_capture_shortcuts,

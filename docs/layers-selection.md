@@ -56,7 +56,10 @@ New `EditOp` variant: `{ op: 'clear' }` → `EditOp::Clear`: every pixel becomes
   `(+left, +top)` and passes `pad` = how far the extent goes past each edge. Rust pads the base raster with
   transparent pixels **before** rendering annotations. Formats without alpha keep today's behaviour (white).
 - `.skitchcraft` save keeps annotations in picture coordinates (no pad).
-- Drawing / moving annotations must not be clamped to the picture.
+- Drawing / moving annotations must not be clamped to the picture, except the masking tools: redactions (pixelate,
+  erase, block) are cut to the picture when drawn or resized, slid back inside when moved, and never grow the canvas.
+  ⇧ while drawing one snaps it to 1:1, 4:3, 3:2, 16:9, 2:1 like the shapes; the snapped box shrinks evenly to stay on
+  the picture.
 
 ## 5. Pixel selection (pointer tool)
 
@@ -64,6 +67,16 @@ New `EditOp` variant: `{ op: 'clear' }` → `EditOp::Clear`: every pixel becomes
   - ends with annotations intersecting the marquee → selects them (today's behaviour);
   - ends with none → a **pixel selection** (`Rect`, document px, clipped to the picture). ⌥-drag always makes a
     pixel selection.
+  - ⇧ during the drag snaps the selection to 1:1, 4:3, 3:2, 16:9, 2:1 (either way), kept inside the picture.
+  - ⌘ (Ctrl off macOS) at the press or during the drag makes an **elliptical** pixel selection (the ellipse inscribed in
+    the rect; ⇧⌘ snaps it to a circle or one of the ratios). Every pixel operation takes the shape: `copyRegion`,
+    `regionImage` (corners transparent), `editImage(…, region, regionShape)` (only pixels whose centre is inside
+    change), and Pixelate makes an elliptical redaction.
+- Advanced mode, pointer tool, nothing selected: the options bar offers **Hide annotations** (a view setting: export,
+  copy and save keep them; presses cannot hit them). A drawing tool or a new annotation shows them again.
+- ⌘C / ⌘X with annotations selected copy them **as objects** (marked JSON text on the system clipboard, never the
+  picture under them); ⌘V pastes them as new annotations (slightly offset, or centred in view when they would land
+  off the picture), into any picture of any window.
 - Shown as marching ants + a small floating bar (same look as the context bar): **Copy** (⌘C, `copyRegion`),
   **Cut** (⌘X: `copyRegion` then `editImage(clear, region)`), **Delete** (⌫: clear), **Filters ▾** (the colour
   adjustments + remove background + red eye, applied with `region`), **Lift** (also by dragging inside the
@@ -72,6 +85,18 @@ New `EditOp` variant: `{ op: 'clear' }` → `EditOp::Clear`: every pixel becomes
 - Pasting after Copy/Cut gives an image annotation (§3).
 
 ## 6. Small items
+
+- Advanced mode: the tool options are always pinned in the band above the image (no pin button). Simple mode keeps the
+  floating bar and its pin. With the pointer tool and nothing selected, the band shows **Hide annotations** (greyed out
+  when there is nothing to hide).
+- The background around the image, behind the picture, carries the **Advanced** switch (top right, simple mode) and
+  **Show shortcuts** (bottom right, advanced mode) (`ui/StageCorners.tsx`). The WebGL canvas is transparent outside the
+  picture so the background shows through; a press on the bare background over a switch reaches it through the canvas
+  (`useBackgroundControls`), a press on the picture stays with the canvas. Switched on, Advanced moves to the right end
+  of the top bar's second line, at the same place (it slides right only when the commands need the room).
+- Shortcut hints (key badges, keys in tooltips, the current tool's keys as faint text at the top left, behind the image)
+  show only in advanced mode, while **Show shortcuts** is on. Simple mode never shows them; the Keyboard shortcuts sheet
+  (⌘/) always does. Code: `ui/shortcutHints.ts`, `ui/ToolKeys.tsx`.
 
 - Welcome screen: a **New** tile/button → `newBlankDocument(1600, 1000, 'white')` shown like a pasted image.
 - ⌘W on the welcome screen (no picture open) closes the window (same path as the red close button).
@@ -82,6 +107,7 @@ New `EditOp` variant: `{ op: 'clear' }` → `EditOp::Clear`: every pixel becomes
 
 ## Rules for agents
 
-- Do not edit `app/src/i18n/locales/*`: wrap new UI strings in `t()` and list them in your report.
-- Never commit. Keep `CARGO_TARGET_DIR` outside the repo.
+- Follow the commit and translation rules in [CLAUDE.md](../CLAUDE.md): commit work in progress, rebase into a clean
+  history at the end, and translate every new string in a separate commit.
+- Keep `CARGO_TARGET_DIR` outside the repo.
 - `app/src/App.tsx` is shared: make small, local edits; if an edit fails because the file changed, re-read that part.

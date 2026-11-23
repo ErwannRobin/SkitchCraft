@@ -21,7 +21,7 @@ User requests (2026-11-22):
 | D (export sheet) | `app/src/session/ExportSheet.tsx`, `app/src/session/session.css`, `app/src/session/useSave.ts`, new `app/src/session/sendTargets.ts` (+ test) |
 | main thread | `App.tsx`, `TopBar.tsx`, `StatusBar.tsx`, `ImageCanvas.tsx`, `commands.ts`, `ShortcutsSheet.tsx`, HUD css, i18n |
 
-Nobody commits. No new npm/cargo dependencies. Strings go through `t('English text')`; do not edit `i18n/locales/*` (done afterwards).
+Commits and translations follow [CLAUDE.md](../CLAUDE.md). No new npm/cargo dependencies. Strings go through `t('English text')` and are translated in every locale file.
 
 ## A — backend
 

@@ -5,6 +5,7 @@ import { ChevronIcon, FilmIcon, KeysIcon } from './icons';
 import type { ExportFormatId } from '../lib/types';
 import { PopList, usePopover } from './Popover';
 import { PageField } from './PageField';
+import { keyTip, useKeysShown } from './shortcutHints';
 
 const FORMAT_LABEL: Record<ExportFormatId, string> = { png: 'PNG', jpeg: 'JPG', webp: 'WEBP', tiff: 'TIFF', bmp: 'BMP', ora: 'ORA' };
 
@@ -37,7 +38,7 @@ function DragTab({ p }: { p: Props }) {
   const suppressClick = useRef(false);
   return (
     <button type="button" className="drag-tab" disabled={!p.hasDoc} aria-label={`Drag the image out as ${(p.formatLabel ?? FORMAT_LABEL[p.format])}, or click to export`}
-      title={p.onDragPrepare ? t('Drag into another app ({format}), or click to export', { format: (p.formatLabel ?? FORMAT_LABEL[p.format]) }) : `${t('Export…')} (⇧⌘S)`}
+      title={p.onDragPrepare ? t('Drag into another app ({format}), or click to export', { format: (p.formatLabel ?? FORMAT_LABEL[p.format]) }) : keyTip(t('Export…'), '⇧⌘S')}
       onPointerDown={(e) => {
         if (e.button !== 0 || !p.onDragPrepare) return;
         st.current = { x: e.clientX, y: e.clientY, pending: null, started: false };
@@ -80,6 +81,7 @@ function DragTab({ p }: { p: Props }) {
 
 export function StatusBar(p: Props) {
   const zoom = usePopover();
+  useKeysShown(); // re-render when the switch changes
   return (
     <footer className="statusbar">
       <div className="sb-left">
@@ -109,7 +111,7 @@ export function StatusBar(p: Props) {
         {p.page && <PageField page={p.page.n} count={p.page.count} onGo={p.page.onGo} inputRef={p.page.inputRef} />}
         <span className="sb-dims">{p.dims ?? ''}</span>
         <button type="button" className="sb-icon" aria-pressed={p.filmstrip} disabled={!p.hasFolder} onClick={p.onFilmstrip} aria-label={t('Toggle filmstrip')} title={t('Filmstrip')}><FilmIcon /></button>
-        <button type="button" className="sb-icon" onClick={p.onShortcuts} aria-label={t('Keyboard shortcuts')} title={t('Keyboard shortcuts (⌘/)')}><KeysIcon /></button>
+        <button type="button" className="sb-icon" onClick={p.onShortcuts} aria-label={t('Keyboard shortcuts')} title={keyTip(t('Keyboard shortcuts'), '⌘/')}><KeysIcon /></button>
       </div>
     </footer>
   );

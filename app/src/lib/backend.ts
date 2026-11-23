@@ -1,5 +1,5 @@
 import type { TextLine, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
-  EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect,
+  EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect, RegionShape,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
   ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, CapturePermission, PickedRect, RecordSetup, CaptureShortcuts, ShortcutState,
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
@@ -35,10 +35,15 @@ export interface Backend {
   estimateExport(docId: number, annotations: Annotation[], crop: Rect | null, options: ExportOptions, pad?: Padding | null): Promise<number>;
   /** The clipboard image as PNG data for an image annotation; null when the clipboard holds no image. */
   clipboardImageLayer(): Promise<ImageLayerData | null>;
-  /** The base-image pixels of `rect` (document px, snapped outward and clipped to the image) as PNG data; no annotations. */
-  regionImage(docId: number, rect: Rect): Promise<ImageLayerData>;
-  /** Copies the base-image pixels of `rect` to the system clipboard. */
-  copyRegion(docId: number, rect: Rect): Promise<void>;
+  /** The base-image pixels of `rect` (document px, snapped outward and clipped to the image) as PNG data; no annotations.
+   * `shape` 'ellipse': only the inscribed ellipse, the corners are transparent. */
+  regionImage(docId: number, rect: Rect, shape?: RegionShape): Promise<ImageLayerData>;
+  /** Copies the base-image pixels of `rect` (inside `shape`) to the system clipboard. */
+  copyRegion(docId: number, rect: Rect, shape?: RegionShape): Promise<void>;
+  /** Puts text on the system clipboard. */
+  writeClipboardText(text: string): Promise<void>;
+  /** The clipboard's text (null: none). */
+  readClipboardText(): Promise<string | null>;
   /** A new blank picture registered as a derived document. */
   newBlankDocument(width: number, height: number, background: 'white' | 'transparent'): Promise<ImageSummary>;
   /** Starts a native drag of that file out of the window (desktop only). */
@@ -114,8 +119,9 @@ export interface Backend {
 
   // ---- image edits (v3). One edit at a time; a second call while one runs fails with code 'busy'.
   /** Runs `op` on the document's full-resolution pixels and registers the result as a new derived document.
-   * `region` (document px): only those pixels change (the op runs on that part and is composited back; the size stays). */
-  editImage(docId: number, op: EditOp, region?: Rect | null): Promise<EditResult>;
+   * `region` (document px): only those pixels change (the op runs on that part and is composited back; the size stays);
+   * `shape` 'ellipse': only the pixels of the ellipse inscribed in the region. */
+  editImage(docId: number, op: EditOp, region?: Rect | null, shape?: RegionShape): Promise<EditResult>;
   /** Best guess of a document/paper quad for the straighten tool (null when nothing convincing is found). */
   detectDocument(docId: number): Promise<DocumentQuad>;
   editCapabilities(): Promise<EditCapabilities>;
@@ -297,8 +303,10 @@ class TauriBackend implements Backend {
     return this.inv!<number>('estimate_export', { docId, annotations, crop, options, pad: pad ?? null });
   }
   clipboardImageLayer() { return this.inv!<ImageLayerData | null>('clipboard_image_layer', {}); }
-  regionImage(docId: number, rect: Rect) { return this.inv!<ImageLayerData>('region_image', { docId, rect }); }
-  async copyRegion(docId: number, rect: Rect) { await this.inv!('copy_region', { docId, rect }); }
+  regionImage(docId: number, rect: Rect, shape: RegionShape = 'rect') { return this.inv!<ImageLayerData>('region_image', { docId, rect, shape }); }
+  async copyRegion(docId: number, rect: Rect, shape: RegionShape = 'rect') { await this.inv!('copy_region', { docId, rect, shape }); }
+  async writeClipboardText(text: string) { await this.inv!('write_clipboard_text', { text }); }
+  readClipboardText() { return this.inv!<string | null>('read_clipboard_text', {}); }
   newBlankDocument(width: number, height: number, background: 'white' | 'transparent') { return this.inv!<ImageSummary>('new_blank_document', { width, height, background }); }
   async startDrag(file: DragFile) {
     const { startDrag } = await import('@crabnebula/tauri-plugin-drag');
@@ -366,7 +374,7 @@ class TauriBackend implements Backend {
     return typeof r === 'string' ? r : null;
   }
   takeInitialPaths() { return this.inv!<string[]>('take_initial_paths', {}); }
-  editImage(docId: number, op: EditOp, region?: Rect | null) { return this.inv!<EditResult>('edit_image', { docId, op, region: region ?? null }); }
+  editImage(docId: number, op: EditOp, region?: Rect | null, shape: RegionShape = 'rect') { return this.inv!<EditResult>('edit_image', { docId, op, region: region ?? null, regionShape: region ? shape : null }); }
   detectDocument(docId: number) { return this.inv!<DocumentQuad>('detect_document', { docId }); }
   editCapabilities() { return this.inv!<EditCapabilities>('edit_capabilities', {}); }
   async cancelEdit() { await this.inv!('cancel_edit', {}); }
@@ -625,6 +633,9 @@ class MockBackend implements Backend {
   }
   async regionImage(_d: number, rect: Rect): Promise<ImageLayerData> { await sleep(30); return mockLayer(Math.max(1, Math.round(rect.width)), Math.max(1, Math.round(rect.height))); }
   async copyRegion(): Promise<void> { await sleep(30); }
+  private clipText: string | null = null;
+  async writeClipboardText(text: string): Promise<void> { this.clipText = text; }
+  async readClipboardText(): Promise<string | null> { return this.clipText; }
   async newBlankDocument(width: number, height: number): Promise<ImageSummary> { await sleep(30); return this.newDoc(`Untitled ${this.stamp()}`, width, height); }
   async exportFlattened(_d: number, a: Annotation[], outPath: string, crop?: Rect | null): Promise<ExportReport> {
     await sleep(120);
@@ -830,7 +841,7 @@ class MockBackend implements Backend {
   // Above the synthetic 20000×15000 (300 MP) mock image, so size-preserving edits work in the demo; 2× upscale still exceeds it.
   private static readonly MAX_PIXELS = 400_000_000;
   private vision = new URLSearchParams(window.location.search).get('vision') === '1';
-  async editImage(docId: number, op: EditOp, _region?: Rect | null): Promise<EditResult> {
+  async editImage(docId: number, op: EditOp, _region?: Rect | null, _shape?: RegionShape): Promise<EditResult> {
     if (this.running) throw { code: 'busy', message: 'Another edit is running' };
     const src = this.docs.get(docId);
     if (!src) throw { code: 'not_found', message: `No open image ${docId}` };

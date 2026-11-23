@@ -29,7 +29,7 @@ Out of this wave (wave 2, PRD P1): raster layers, brush/eraser/fill/selection, O
 
 ## Working rules
 
-- **Never commit.** The integrator reviews and commits.
+- Commit and translate as [CLAUDE.md](../CLAUDE.md) says (work-in-progress commits, clean history at the end).
 - Rust builds use your own target dir under the ignored root `target/`: `CARGO_TARGET_DIR=target/agent-<name>`. Never create `target` folders anywhere else.
 - Edit only the files you own (table below). If you need a change elsewhere, say so in your report instead.
 - Other agents work at the same time. `cargo check -p sc-app` or `tsc` may show errors in files you do not own: ignore those, but leave none in yours.

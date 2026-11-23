@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from 'react';
 import { t } from '../i18n';
+import { keyTip } from '../ui/shortcutHints';
 
 interface Props {
   query: string;
@@ -37,7 +38,7 @@ export function PdfFindBar({ query, onQuery, count, cursor, busy, onStep, onClos
       <span className={`pdf-find-count${has && !count && !busy ? ' none' : ''}`} role="status" aria-live="polite">{status}</span>
       <button type="button" className="pdf-find-btn" disabled={!count} onClick={() => onStep(-1)} aria-label={t('Previous match')} title={t('Previous match')}><Chevron up /></button>
       <button type="button" className="pdf-find-btn" disabled={!count} onClick={() => onStep(1)} aria-label={t('Next match')} title={t('Next match')}><Chevron /></button>
-      <button type="button" className="pdf-find-btn" onClick={onClose} aria-label={t('Close find')} title={t('Close (Esc)')}>
+      <button type="button" className="pdf-find-btn" onClick={onClose} aria-label={t('Close find')} title={keyTip(t('Close'), 'Esc')}>
         <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2L2 8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
       </button>
     </div>
