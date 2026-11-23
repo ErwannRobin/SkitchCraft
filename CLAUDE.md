@@ -9,6 +9,8 @@ These rules apply to every task in this repository. They replace any older rule 
 - At the end of the task, rebase the branch into a clean history: a few meaningful
   [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `i18n:`…), then push with
   `git push --force-with-lease`. Only rewrite your own feature branch, never a shared one.
+- A plain `git pull` fails on a branch rewritten that way: use `make pull` (it keeps the old local branch as
+  `pull-backup/<branch>/<time>` and deletes branches and backups once their PR is merged).
 - Stage files by name; do not commit secrets or local files.
 
 ## Translations
