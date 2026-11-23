@@ -67,10 +67,10 @@ describe('P0 command ids', () => {
   });
   it('puts capture commands in the Capture group, disabled when the mode is unavailable', () => {
     const none = buildCommands(host()).filter((c) => c.group === 'Capture');
-    expect(none.map((c) => c.id)).toEqual(['capture.region', 'capture.window', 'capture.screen', 'record.region', 'record.screen']);
+    expect(none.map((c) => c.id)).toEqual(['capture.region', 'capture.window', 'capture.screen', 'record.region', 'record.window', 'record.screen']);
     expect(none.every((c) => !!c.disabled)).toBe(true);
     const some = buildCommands(host({ captureModes: ['region', 'screen'] })).filter((c) => c.group === 'Capture');
-    expect(some.map((c) => !!c.disabled)).toEqual([false, true, false, true, true]);
+    expect(some.map((c) => !!c.disabled)).toEqual([false, true, false, true, true, true]);
   });
   it('records a video when the mode can be recorded', () => {
     const seen: string[] = [];
@@ -85,6 +85,8 @@ describe('P0 command ids', () => {
     const c = buildCommands(host({ videoModes: [], record: () => {} }));
     expect(c.find((x) => x.id === 'record.region')!.disabled).toBeFalsy();
     expect(c.find((x) => x.id === 'record.screen')!.disabled).toBeFalsy();
+    // a window can only be recorded where the windows are listed
+    expect(c.find((x) => x.id === 'record.window')!.disabled).toBeTruthy();
   });
   it('shows the configured capture shortcut as a hint and runs the mode', () => {
     const seen: string[] = [];

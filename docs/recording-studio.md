@@ -8,10 +8,18 @@ as it happens: strokes appear in the video while they are drawn. The control bar
 
 ## Options (before recording)
 
-On the start screen, when the Image / Video switch is on **Video**, two toggles sit under the Region / Window /
-Screen row: **Microphone** and **Camera** (icon + label, pressed state, `aria-pressed`). Per-viewer preferences
-`skitch.recordAudio` and `skitch.recordCamera` (`ui/storage.ts`), both default off. The Microphone toggle is shown
-only when `Capabilities.videoAudio` is true. The Camera toggle is always shown in Video mode.
+On the start screen, under Open / New / Paste, two switches: **Camera** and **Microphone** (`role="switch"`). Capture
+and record are in the top bar's Capture menu only (Region, Window, Screen, then Record region, Record a window, Record
+screen). Per-viewer preferences `skitch.recordAudio` and `skitch.recordCamera` (`ui/storage.ts`), both default off.
+The Microphone switch is shown only when `Capabilities.videoAudio` is true. Turning the Camera on turns the Microphone
+on too (it can be turned off again). Turning either on asks the system for access at once (`askMediaAccess` in
+`record/studio.ts`: `getUserMedia`, streams closed at once), so a later recording never stops on a prompt; a refusal
+shows a red "!" on the switch with a tooltip.
+
+**Record a window**: offered where the windows can be listed (`sc_capture::window_list`: macOS through
+`CGWindowListCopyWindowInfo`, Windows `EnumWindows`, Linux X11 `xprop` + `xwininfo`; not Wayland). The region overlays
+then show the window under the pointer (`record_windows` gives the windows in the overlay's CSS pixels, the app's own
+left out); a click records that window's rectangle (it does not follow the window if it moves).
 
 `Backend.recordScreen(mode, hideWindow, options: RecordOptions)` with
 `interface RecordOptions { audio: boolean; camera: boolean }`; Tauri command `record_screen` gets `options`
@@ -92,9 +100,14 @@ back to the same key. Starting tool: `pen`.
 
 ## Bar (`app/src/record/RecordBar.tsx`)
 
-Row 1 (always): ● time · [mic badge, shown when recording with audio: a small mic glyph, not a button] · **Camera**
-toggle · **Draw** toggle · Discard ✕ · Pause · **Stop**. When the camera is on, a **Fullscreen** button follows the
-Camera toggle.
+A recording **starts paused**: the recorder is ready (area picked, studio open) but records nothing until the user
+presses **Record** (or Space). While paused, the drawing overlay shows the recorded area as a dashed frame (gone as soon
+as the recorder resumes). Stop before anything was recorded saves nothing.
+
+Row 1 (always, nothing in it moves or changes width): ● time · **Record / Resume / Pause** (one width: the labels are
+stacked in one grid cell) · **Microphone** toggle (when the recorder can take it; `studio_audio`: the next segment
+records it, a running segment restarts) · **Camera** toggle · **Fullscreen** (disabled while the camera is off) ·
+**Draw** toggle · Discard ✕ · **Stop**. Nothing is greyed out while pausing or resuming.
 
 Row 2 (only while Draw is on): tool buttons Arrow, Rectangle (shape roundRect), Ellipse, Line (shape line), Pen,
 Highlighter (pen highlighter), Text, Step marker · 7 colour swatches (Pink, Red, Orange, Yellow, Green, Blue,
@@ -103,7 +116,8 @@ Clear. Reuse the icons of `ui/icons.tsx` / `ui/toolGlyphs.ts`; no popovers (the 
 
 The bar resizes its own window (`setSize(LogicalSize)`) to fit its rows; its top-left corner stays put, except that it moves up when the new height would run past the bottom of its monitor (never while the user drags it). Width ~ the
 widest row, height 44 pt per row. Shortcut keys while the bar has focus: the tool keys of `TOOL_KEYS`, D = Draw,
-⌘Z / ⇧⌘Z.
+⌘Z / ⇧⌘Z, Space = Record / Pause. While drawing, the overlay has the keyboard: it sends the tool keys and D to the bar
+(`studio-key` event), so the same shortcuts work there.
 
 ## Camera bubble (`app/src/record/CameraBubble.tsx`, window `rec-camera`)
 

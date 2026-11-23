@@ -1,0 +1,336 @@
+//! The windows on screen, front to back, for "Record a window": the app shows them on its picker overlays and
+//! records the clicked one's rectangle.
+//!
+//! - macOS: `CGWindowListCopyWindowInfo` through JavaScript for Automation (`osascript -l JavaScript`), normal
+//!   windows only (layer 0). Points, global, top-left origin: the units of [`crate::record::Rect`].
+//! - Windows: `EnumWindows` (top to bottom), visible, not minimized, not cloaked, not tool windows, with a title;
+//!   the frame without its invisible resize borders (DWM). Physical pixels.
+//! - Linux X11: `_NET_CLIENT_LIST_STACKING` (`xprop`) and `xwininfo`. Physical pixels. Wayland: none.
+//!
+//! The windows of this process are left out (the picker overlays, the app's own windows).
+
+use serde::Serialize;
+
+use crate::record::Rect;
+
+/// A window on screen.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowInfo {
+    /// Its rectangle in the recorder's units (see [`Rect`]).
+    pub rect: Rect,
+    /// The application's name (may be empty).
+    pub app: String,
+    /// The window's title (may be empty).
+    pub title: String,
+}
+
+/// True when this machine can list its windows (else "Record a window" is not offered).
+pub fn available() -> bool {
+    #[cfg(any(target_os = "macos", windows))]
+    {
+        true
+    }
+    #[cfg(target_os = "linux")]
+    {
+        crate::linux::session() != crate::linux::Session::Wayland
+            && crate::record::which_tool("xprop").is_some()
+            && crate::record::which_tool("xwininfo").is_some()
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+    {
+        false
+    }
+}
+
+/// The windows on screen, front to back (empty when they cannot be listed). Tiny windows are left out.
+pub fn list() -> Vec<WindowInfo> {
+    let mut all = list_platform();
+    all.retain(|w| w.rect.w >= 40.0 && w.rect.h >= 40.0);
+    all
+}
+
+#[cfg(target_os = "macos")]
+fn list_platform() -> Vec<WindowInfo> {
+    const SCRIPT: &str = r#"
+ObjC.import('CoreGraphics');
+ObjC.import('Foundation');
+var me = $.NSProcessInfo.processInfo.processIdentifier;
+var info = ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0));
+var out = [];
+for (var i = 0; i < info.count; i++) {
+  var w = info.objectAtIndex(i);
+  if (ObjC.unwrap(w.objectForKey('kCGWindowLayer')) !== 0) continue;
+  var b = ObjC.deepUnwrap(w.objectForKey('kCGWindowBounds'));
+  out.push({ pid: ObjC.unwrap(w.objectForKey('kCGWindowOwnerPID')), app: ObjC.unwrap(w.objectForKey('kCGWindowOwnerName')) || '',
+    title: ObjC.unwrap(w.objectForKey('kCGWindowName')) || '', alpha: ObjC.unwrap(w.objectForKey('kCGWindowAlpha')),
+    x: b.X, y: b.Y, w: b.Width, h: b.Height });
+}
+JSON.stringify(out);
+"#;
+    let out = std::process::Command::new("/usr/bin/osascript")
+        .args(["-l", "JavaScript", "-e", SCRIPT])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output();
+    match out {
+        Ok(o) if o.status.success() => {
+            parse_mac(&String::from_utf8_lossy(&o.stdout), std::process::id())
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// The JSON the macOS script prints, without the windows of process `me` and the invisible ones.
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+fn parse_mac(json: &str, me: u32) -> Vec<WindowInfo> {
+    #[derive(serde::Deserialize)]
+    struct Raw {
+        pid: Option<u32>,
+        #[serde(default)]
+        app: String,
+        #[serde(default)]
+        title: String,
+        alpha: Option<f64>,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+    }
+    let Ok(raw) = serde_json::from_str::<Vec<Raw>>(json.trim()) else {
+        return Vec::new();
+    };
+    raw.into_iter()
+        .filter(|r| r.pid != Some(me) && r.alpha.is_none_or(|a| a > 0.0))
+        .map(|r| WindowInfo {
+            rect: Rect {
+                x: r.x,
+                y: r.y,
+                w: r.w,
+                h: r.h,
+            },
+            app: r.app,
+            title: r.title,
+        })
+        .collect()
+}
+
+#[cfg(windows)]
+fn list_platform() -> Vec<WindowInfo> {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
+    use windows_sys::Win32::Graphics::Dwm::{
+        DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GWL_EXSTYLE, GetWindowLongW, GetWindowRect, GetWindowTextLengthW,
+        GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, WS_EX_TOOLWINDOW,
+    };
+    use windows_sys::core::BOOL;
+
+    unsafe extern "system" fn each(hwnd: HWND, data: LPARAM) -> BOOL {
+        // SAFETY: `data` is the `Vec` passed to `EnumWindows` below, alive for the whole call.
+        let out = unsafe { &mut *(data as *mut Vec<WindowInfo>) };
+        // SAFETY: plain Win32 queries on a window handle EnumWindows gave us.
+        unsafe {
+            if IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0 {
+                return 1;
+            }
+            if (GetWindowLongW(hwnd, GWL_EXSTYLE) as u32) & WS_EX_TOOLWINDOW != 0 {
+                return 1;
+            }
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid == std::process::id() {
+                return 1;
+            }
+            let mut cloaked = 0u32;
+            if DwmGetWindowAttribute(
+                hwnd,
+                DWMWA_CLOAKED as u32,
+                &mut cloaked as *mut u32 as *mut _,
+                4,
+            ) == 0
+                && cloaked != 0
+            {
+                return 1;
+            }
+            let len = GetWindowTextLengthW(hwnd);
+            if len <= 0 {
+                return 1;
+            }
+            let mut buf = vec![0u16; len as usize + 1];
+            let n = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+            let title = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
+            let mut r: RECT = std::mem::zeroed();
+            // the visible frame, without the invisible resize borders; the window rect when DWM does not say
+            if DwmGetWindowAttribute(
+                hwnd,
+                DWMWA_EXTENDED_FRAME_BOUNDS as u32,
+                &mut r as *mut RECT as *mut _,
+                std::mem::size_of::<RECT>() as u32,
+            ) != 0
+                && GetWindowRect(hwnd, &mut r) == 0
+            {
+                return 1;
+            }
+            out.push(WindowInfo {
+                rect: Rect {
+                    x: r.left as f64,
+                    y: r.top as f64,
+                    w: (r.right - r.left) as f64,
+                    h: (r.bottom - r.top) as f64,
+                },
+                app: String::new(),
+                title,
+            });
+        }
+        1
+    }
+
+    let mut out: Vec<WindowInfo> = Vec::new();
+    // SAFETY: the callback only runs during this call, while `out` lives.
+    unsafe {
+        EnumWindows(Some(each), &mut out as *mut Vec<WindowInfo> as LPARAM);
+    }
+    out
+}
+
+#[cfg(target_os = "linux")]
+fn list_platform() -> Vec<WindowInfo> {
+    use std::process::{Command, Stdio};
+    let run = |args: &[&str], exe: &str| -> Option<String> {
+        let o = Command::new(exe)
+            .args(args)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
+        o.status
+            .success()
+            .then(|| String::from_utf8_lossy(&o.stdout).into_owned())
+    };
+    let Some(stack) = run(&["-root", "_NET_CLIENT_LIST_STACKING"], "xprop") else {
+        return Vec::new();
+    };
+    let me = std::process::id();
+    let mut out = Vec::new();
+    // bottom to top in the property: front first here
+    for id in parse_stacking(&stack).into_iter().rev() {
+        if let Some(pid) = run(&["-id", &id, "_NET_WM_PID"], "xprop").and_then(|s| parse_pid(&s))
+            && pid == me
+        {
+            continue;
+        }
+        let Some(info) = run(&["-id", &id], "xwininfo") else {
+            continue;
+        };
+        if let Some(w) = parse_xwininfo(&info) {
+            out.push(w);
+        }
+    }
+    out
+}
+
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+fn list_platform() -> Vec<WindowInfo> {
+    Vec::new()
+}
+
+/// Window ids of `xprop -root _NET_CLIENT_LIST_STACKING`, bottom to top.
+#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+fn parse_stacking(s: &str) -> Vec<String> {
+    let Some((_, ids)) = s.split_once('#') else {
+        return Vec::new();
+    };
+    ids.split(',')
+        .map(|t| t.trim().to_string())
+        .filter(|t| t.starts_with("0x"))
+        .collect()
+}
+
+/// `_NET_WM_PID(CARDINAL) = 1234`.
+#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+fn parse_pid(s: &str) -> Option<u32> {
+    s.split_once('=')?.1.trim().parse().ok()
+}
+
+/// A viewable window's rectangle and title from `xwininfo -id`.
+#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+fn parse_xwininfo(s: &str) -> Option<WindowInfo> {
+    let field = |name: &str| -> Option<f64> {
+        s.lines()
+            .find_map(|l| l.trim().strip_prefix(name))
+            .and_then(|v| v.trim().parse().ok())
+    };
+    let viewable = s.lines().any(|l| l.trim() == "Map State: IsViewable");
+    if !viewable {
+        return None;
+    }
+    let title = s
+        .lines()
+        .find_map(|l| {
+            let (_, rest) = l.split_once("xwininfo: Window id:")?;
+            let start = rest.find('"')?;
+            let end = rest.rfind('"')?;
+            (end > start).then(|| rest[start + 1..end].to_string())
+        })
+        .unwrap_or_default();
+    Some(WindowInfo {
+        rect: Rect {
+            x: field("Absolute upper-left X:")?,
+            y: field("Absolute upper-left Y:")?,
+            w: field("Width:")?,
+            h: field("Height:")?,
+        },
+        app: String::new(),
+        title,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mac_listing_drops_this_process_and_invisible_windows() {
+        let json = r#"[
+          {"pid": 10, "app": "Safari", "title": "Start", "alpha": 1, "x": 0, "y": 25, "w": 800, "h": 600},
+          {"pid": 99, "app": "SkitchCraft", "title": "", "alpha": 1, "x": 0, "y": 0, "w": 1440, "h": 900},
+          {"pid": 11, "app": "Ghost", "title": "", "alpha": 0, "x": 5, "y": 5, "w": 100, "h": 100}
+        ]"#;
+        let w = parse_mac(json, 99);
+        assert_eq!(w.len(), 1);
+        assert_eq!(w[0].app, "Safari");
+        assert_eq!(
+            w[0].rect,
+            Rect {
+                x: 0.0,
+                y: 25.0,
+                w: 800.0,
+                h: 600.0
+            }
+        );
+        assert!(parse_mac("not json", 1).is_empty());
+    }
+
+    #[test]
+    fn x11_listing_is_parsed() {
+        let stack = "_NET_CLIENT_LIST_STACKING(WINDOW): window id # 0x1a00003, 0x2200007\n";
+        assert_eq!(parse_stacking(stack), vec!["0x1a00003", "0x2200007"]);
+        assert!(parse_stacking("_NET_CLIENT_LIST_STACKING:  not found.").is_empty());
+        assert_eq!(parse_pid("_NET_WM_PID(CARDINAL) = 4242\n"), Some(4242));
+        let info = "\nxwininfo: Window id: 0x2200007 \"Terminal — bash\"\n\n  Absolute upper-left X:  120\n  Absolute upper-left Y:  64\n  Relative upper-left X:  0\n  Width: 900\n  Height: 600\n  Map State: IsViewable\n";
+        let w = parse_xwininfo(info).unwrap();
+        assert_eq!(w.title, "Terminal — bash");
+        assert_eq!(
+            w.rect,
+            Rect {
+                x: 120.0,
+                y: 64.0,
+                w: 900.0,
+                h: 600.0
+            }
+        );
+        assert!(parse_xwininfo(&info.replace("IsViewable", "IsUnMapped")).is_none());
+    }
+}

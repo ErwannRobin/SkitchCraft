@@ -1,5 +1,6 @@
-// The small always-on-top window shown while a screen recording runs (label `rec-bar`): elapsed time, Camera, Draw, Pause / Resume,
-// Discard and Stop; with Draw on, a second row of drawing tools. macOS and Windows keep it out of the recording. The bar is the
+// The small always-on-top window shown while a screen recording runs (label `rec-bar`): elapsed time, Record / Pause (a
+// recording starts paused, the user starts it when ready), Microphone, Camera, Draw, Discard and Stop; with Draw on, a
+// second row of drawing tools. Nothing in the first row moves or changes width when the state changes. macOS and Windows keep it out of the recording. The bar is the
 // source of truth of the studio (docs/recording-studio.md): the overlay and the camera bubble follow it through events.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { TOOL_KEYS, type ToolStyle } from '../annotate/toolState';
@@ -11,12 +12,12 @@ import { PEN_GLYPH, toolGlyph } from '../ui/toolGlyphs';
 import { formatElapsed } from './elapsed';
 import {
   EV, itemActive, itemForTool, liveToolForKey, listenStudio, loadToolStyle, nextSize, resizeWindow, sameColor, saveToolStyle, sendTo, START_TOOL, styleForItem,
-  SWATCHES, TOOL_ITEMS, type LiveTool, type StudioHello, type StudioLabel, type ToolItem,
+  SWATCHES, TOOL_ITEMS, type LiveTool, type StudioHello, type StudioKey, type StudioLabel, type ToolItem,
 } from './studio';
 import { CameraIcon, FullscreenIcon, MicIcon, UndoIcon } from './StudioIcons';
 import { useRecording } from './useRecording';
 import './record.css';
-import { keyTip } from '../ui/shortcutHints';
+import { keyTip, useKeysShown } from '../ui/shortcutHints';
 
 const keyLabel = (tool: LiveTool) => TOOL_KEYS[tool].toUpperCase();
 
@@ -31,12 +32,14 @@ function ToolButton({ item, active, style, onPick }: { item: ToolItem; active: b
 }
 
 export function RecordBar({ backend }: { backend: Backend }) {
+  useKeysShown(); // tooltips follow the "Show shortcuts" switch
   const r = useRecording(backend);
   const [tool, setTool] = useState<LiveTool>(START_TOOL);
   const [style, setStyle] = useState<ToolStyle>(loadToolStyle);
   const [drawOn, setDrawOn] = useState(false);
   const [camera, setCamera] = useState(false);
   const [audio, setAudio] = useState(false);
+  const [canAudio, setCanAudio] = useState(false);
   const [cameraFs, setCameraFs] = useState(false);
   const live = useRef({ tool, style, drawOn });
   live.current = { tool, style, drawOn };
@@ -46,7 +49,7 @@ export function RecordBar({ backend }: { backend: Backend }) {
   useEffect(() => {
     let alive = true;
     const offs: (() => void)[] = [];
-    void backend.studioInfo().then((i) => { if (alive && i) { setCamera(i.camera); setAudio(i.audio); } }).catch(() => {});
+    void backend.studioInfo().then((i) => { if (alive && i) { setCamera(i.camera); setAudio(i.audio); setCanAudio(!!i.canAudio || i.audio); } }).catch(() => {});
     void (async () => {
       const list = await Promise.all([
         listenStudio<StudioHello>(EV.hello, ({ label }) => {
@@ -56,6 +59,8 @@ export function RecordBar({ backend }: { backend: Backend }) {
         }),
         listenStudio<unknown>(EV.drawOff, () => { setDrawOn(false); void backend.studioDraw(false).catch(() => {}); }),
         listenStudio<{ fullscreen: boolean }>(EV.cameraState, (p) => setCameraFs(p.fullscreen)),
+        // keys pressed in the drawing overlay while drawing: the same shortcuts as here
+        listenStudio<StudioKey>(EV.key, (k) => keyRef.current(k)),
       ]);
       if (!alive) { list.forEach((f) => f()); return; }
       offs.push(...list);
@@ -80,6 +85,11 @@ export function RecordBar({ backend }: { backend: Backend }) {
     });
   }, [backend]);
   const pickItem = (item: ToolItem) => { pushStyle(item.tool, styleForItem(item, style)); };
+  const toggleAudio = () => {
+    const on = !audio;
+    setAudio(on);
+    void backend.studioAudio(on).catch(() => setAudio(!on));
+  };
   const toggleCamera = () => {
     const on = !camera;
     setCamera(on);
@@ -114,27 +124,28 @@ export function RecordBar({ backend }: { backend: Backend }) {
     };
   }, []);
 
-  // keys while the bar has focus: tool keys, D = Draw, ⌘Z / ⇧⌘Z
+  // keys while the bar has focus, or forwarded by the drawing overlay: tool keys, D = Draw, ⌘Z / ⇧⌘Z, Space = record / pause
+  const onKey = (k: StudioKey): boolean => {
+    if (k.mod && !k.alt && k.key === 'z') { void sendTo('rec-draw', EV.cmd, { cmd: k.shift ? 'redo' : 'undo' }); return true; }
+    if (k.mod || k.alt) return false;
+    if (k.key === 'd') { setDraw(!live.current.drawOn); return true; }
+    if (k.key === ' ' && !k.fromOverlay) { r.togglePause(); return true; }
+    const picked = liveToolForKey(k.key);
+    if (!picked) return false;
+    const item = itemForTool(picked, live.current.style);
+    pushStyle(picked, item ? styleForItem(item, live.current.style) : live.current.style);
+    if (!live.current.drawOn) setDraw(true);
+    return true;
+  };
+  const keyRef = useRef(onKey); keyRef.current = onKey;
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'z') {
-        e.preventDefault();
-        void sendTo('rec-draw', EV.cmd, { cmd: e.shiftKey ? 'redo' : 'undo' });
-        return;
-      }
-      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
-      const k = e.key.toLowerCase();
-      if (k === 'd') { e.preventDefault(); setDraw(!live.current.drawOn); return; }
-      const picked = liveToolForKey(k);
-      if (!picked) return;
-      e.preventDefault();
-      const item = itemForTool(picked, live.current.style);
-      pushStyle(picked, item ? styleForItem(item, live.current.style) : live.current.style);
-      if (!live.current.drawOn) setDraw(true);
+    const h = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      if (keyRef.current({ key: e.key.toLowerCase(), mod: e.metaKey || e.ctrlKey, shift: e.shiftKey, alt: e.altKey })) e.preventDefault();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [pushStyle, setDraw]);
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
 
   if (r.phase === 'stopping') {
     return (
@@ -147,33 +158,36 @@ export function RecordBar({ backend }: { backend: Backend }) {
     );
   }
   const paused = r.phase === 'paused' || r.phase === 'pausing';
-  const busy = r.phase === 'pausing' || r.phase === 'resuming';
   const ctx = sizeContext(tool, tool === 'pen' ? style.pen : style.shape);
   const sizeLabel = ctx ? sizeTitle(ctx, style.size) : t('Size');
   const toggle = (on: boolean, label: string, icon: ReactNode, onClick: () => void, key?: string) => (
     <button type="button" className="rec-toggle" aria-pressed={on} title={keyTip(label, key)} onClick={onClick}>{icon}<span>{label}</span></button>
   );
+  // the labels take the same room (stacked, one shown), so the button keeps its width
+  const recLabel = r.seconds > 0 ? t('Resume') : t('Record');
+  const playTitle = paused ? keyTip(recLabel, t('Space')) : keyTip(t('Pause'), t('Space'));
   return (
     <div ref={root} className={`rec-bar${paused ? ' rec-paused' : ''}`} role="toolbar" aria-label={t('Recording')} data-tauri-drag-region>
       <div className="rec-row" data-tauri-drag-region>
         <span className="record-dot" aria-hidden="true" data-tauri-drag-region />
-        <span className="rec-time" data-tauri-drag-region>
-          {formatElapsed(r.seconds)}
-          {r.phase !== 'recording' && <small className="rec-phase">{t(r.phase === 'paused' ? 'Paused' : r.phase === 'pausing' ? 'Pausing…' : 'Resuming…')}</small>}
-        </span>
-        {audio && <span className="rec-mic" role="img" title={t('Recording with the microphone')} aria-label={t('Recording with the microphone')}><MicIcon /></span>}
-        {toggle(camera, t('Camera'), <CameraIcon />, toggleCamera)}
-        {camera && (
-          <button type="button" className="rec-icon" aria-pressed={cameraFs} title={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')} aria-label={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')}
-            onClick={() => void sendTo('rec-camera', EV.cmd, { cmd: 'fullscreen' })}><FullscreenIcon /></button>
-        )}
-        {toggle(drawOn, t('Draw'), <GlyphIcon g={PEN_GLYPH.pen} size={16} />, () => setDraw(!drawOn), 'D')}
-        <button type="button" className="rec-discard" title={t('Discard')} aria-label={t('Discard')} onClick={r.discard}>✕</button>
+        <span className="rec-time" data-tauri-drag-region title={t(paused ? 'Paused' : 'Recording')}>{formatElapsed(r.seconds)}</span>
         {r.canPause && (
-          <button type="button" className="rec-pause" disabled={busy} title={t(paused ? 'Resume' : 'Pause')} aria-label={t(paused ? 'Resume' : 'Pause')} onClick={r.togglePause}>
+          <button type="button" className={`rec-play${paused ? ' ready' : ''}`} title={playTitle} aria-label={paused ? recLabel : t('Pause')} onClick={r.togglePause}>
             <span className={paused ? 'rec-resume-icon' : 'rec-pause-icon'} aria-hidden="true" />
+            <span className="rec-swap" aria-hidden="true">
+              {([t('Record'), t('Resume'), t('Pause')]).map((l) => <span key={l} className={l === (paused ? recLabel : t('Pause')) ? '' : 'off'}>{l}</span>)}
+            </span>
           </button>
         )}
+        <span className="rec-sep" aria-hidden="true" />
+        {canAudio && toggle(audio, t('Microphone'), <MicIcon />, toggleAudio)}
+        {toggle(camera, t('Camera'), <CameraIcon />, toggleCamera)}
+        {/* always there, so turning the camera on moves nothing */}
+        <button type="button" className="rec-icon" disabled={!camera} aria-pressed={camera && cameraFs} title={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')} aria-label={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')}
+          onClick={() => void sendTo('rec-camera', EV.cmd, { cmd: 'fullscreen' })}><FullscreenIcon /></button>
+        {toggle(drawOn, t('Draw'), <GlyphIcon g={PEN_GLYPH.pen} size={16} />, () => setDraw(!drawOn), 'D')}
+        <span className="rec-sep" aria-hidden="true" />
+        <button type="button" className="rec-discard" title={t('Discard')} aria-label={t('Discard')} onClick={r.discard}>✕</button>
         <button type="button" className="rec-stop" onClick={r.stop}>
           <span className="rec-stop-square" aria-hidden="true" />{t('Stop')}
         </button>

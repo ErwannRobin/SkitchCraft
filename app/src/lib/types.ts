@@ -153,7 +153,9 @@ export interface CaptureCapabilities {
 /** What a screen recording adds (recording studio): the microphone, and the camera in a bubble on screen. */
 export interface RecordOptions { audio: boolean; camera: boolean }
 /** The running recording as the studio windows (camera bubble, live drawing, bar) see it: area in logical points, global desktop space. */
-export interface StudioInfo { area: { x: number; y: number; w: number; h: number }; scale: number; audio: boolean; camera: boolean }
+export interface StudioInfo { area: { x: number; y: number; w: number; h: number }; scale: number; audio: boolean; /** The microphone can be recorded here (the bar offers its switch). */ canAudio?: boolean; camera: boolean }
+/** A window a region overlay offers when a window is recorded: its rectangle in that overlay's CSS pixels. */
+export interface PickWindow { rect: { x: number; y: number; w: number; h: number }; title: string }
 /** What is missing for screen recording, and how to install it (`missing` empty: nothing to install). */
 export interface RecordSetup { missing: string[]; command: string | null; canInstall: boolean; downloadUrl: string | null }
 /** A rectangle in CSS pixels of the region picker window. */

@@ -13,7 +13,7 @@ export function RecordStatus({ backend, mode }: { backend: Backend; mode: Captur
   const paused = r.phase === 'paused' || r.phase === 'pausing';
   const title = r.phase === 'stopping' ? 'Stopping recording…'
     : paused ? 'Paused'
-    : mode === 'region' ? 'Recording region…' : 'Recording screen…';
+    : mode === 'region' ? 'Recording region…' : mode === 'window' ? 'Recording window…' : 'Recording screen…';
   return (
     <div className={`capture-status record-status${paused ? ' rec-paused' : ''}`} role="status" aria-live="polite">
       {r.phase === 'stopping' ? <span className="rec-spinner" aria-hidden="true" /> : <span className="record-dot" aria-hidden="true" />}

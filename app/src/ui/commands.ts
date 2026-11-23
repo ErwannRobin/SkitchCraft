@@ -130,8 +130,8 @@ export function buildCommands(h: CommandHost): Command[] {
     }));
 
   // no recorder found (videoModes empty): the commands open the setup help
-  const noVideo = (m: CaptureMode) => (h.record && (!h.videoModes?.length || h.videoModes.includes(m)) ? null : 'Screen recording is not available here');
-  const record = ([['region', 'Record region…'], ['screen', 'Record screen']] as const).map(([m, title]) =>
+  const noVideo = (m: CaptureMode) => (h.record && (h.videoModes?.length ? h.videoModes.includes(m) : m !== 'window') ? null : 'Screen recording is not available here');
+  const record = ([['region', 'Record region…'], ['window', 'Record a window…'], ['screen', 'Record screen']] as const).map(([m, title]) =>
     c(`record.${m}`, title, 'Capture', () => h.record?.(m), { keywords: ['video', 'record', 'recording', 'screencast', 'movie', m], disabled: noVideo(m) }));
 
   const recent = h.recentFiles.slice(0, 10).map((p) =>

@@ -4,9 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { AnnotationLayer } from '../annotate/AnnotationLayer';
 import { useAnnotator } from '../annotate/useAnnotator';
 import type { Backend } from '../lib/backend';
-import type { ImageSummary, Point } from '../lib/types';
+import type { ImageSummary, Point, RecordState } from '../lib/types';
+import { t } from '../i18n';
 import type { CanvasCtx, ToolPointerCtx } from '../viewer/ImageCanvas';
-import { EV, listenStudio, sendTo, type DrawCmd, type StudioDraw, type StudioDrawCmd, type StudioStyle } from './studio';
+import { EV, listenStudio, liveToolForKey, sendTo, type DrawCmd, type StudioDraw, type StudioDrawCmd, type StudioKey, type StudioStyle } from './studio';
 import './record.css';
 
 const CLEAR_FADE_MS = 250;
@@ -22,7 +23,16 @@ export function liveDoc(width: number, height: number): ImageSummary {
   };
 }
 
-export function LiveDraw(_: { backend: Backend }) {
+export function LiveDraw({ backend }: { backend: Backend }) {
+  // the recorded area shows as a frame while nothing is being recorded (paused, or not started yet)
+  const [framed, setFramed] = useState(true);
+  useEffect(() => {
+    let live = true;
+    const take = (s: RecordState) => { if (live) setFramed(s.phase === 'paused'); };
+    void backend.recordStatus().then((s) => { if (s) take(s); }).catch(() => {});
+    const off = backend.onRecordState(take);
+    return () => { live = false; void off.then((f) => f()); };
+  }, [backend]);
   const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
   const doc = useMemo(() => liveDoc(size.width, size.height), [size]);
   const ann = useAnnotator(doc);
@@ -90,7 +100,14 @@ export function LiveDraw(_: { backend: Backend }) {
       const a = annRef.current;
       if (e.target instanceof HTMLTextAreaElement || a.editor) return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); setOn(false); void sendTo('rec-bar', EV.drawOff); return; }
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) a.redo(); else a.undo(); }
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) a.redo(); else a.undo(); return; }
+      // the bar's shortcuts work here too (tool keys, D): the bar owns the tool, it gets the key
+      const key = e.key.toLowerCase();
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat && (key === 'd' || liveToolForKey(key))) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        const k: StudioKey = { key, mod: false, shift: e.shiftKey, alt: false, fromOverlay: true };
+        void sendTo('rec-bar', EV.key, k);
+      }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -130,6 +147,7 @@ export function LiveDraw(_: { backend: Backend }) {
       <div className="live-draw-layer" style={{ opacity: fading ? 0 : 1, transition: fading ? `opacity ${CLEAR_FADE_MS}ms linear` : 'none' }}>
         <AnnotationLayer annotator={ann} ctx={ctx} view={{ scale: 1, cx: size.width / 2, cy: size.height / 2 }} vp={size} />
       </div>
+      {framed && <div className="live-frame" aria-hidden="true"><span className="live-frame-label">{t('Paused')}</span></div>}
     </div>
   );
 }

@@ -186,6 +186,8 @@ pub fn run() {
             record::studio_camera,
             record::studio_draw,
             record::studio_camera_full,
+            record::studio_audio,
+            record::record_windows,
             commands::estimate_export,
             commands::region_image,
             commands::copy_region,

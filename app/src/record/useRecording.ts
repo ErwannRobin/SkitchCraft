@@ -26,7 +26,7 @@ export interface Recording {
 }
 
 export function useRecording(backend: Backend): Recording {
-  const [got, setGot] = useState<{ s: RecordState; at: number }>(() => ({ s: { phase: 'recording', recordedMs: 0, canPause: false }, at: Date.now() }));
+  const [got, setGot] = useState<{ s: RecordState; at: number }>(() => ({ s: { phase: 'paused', recordedMs: 0, canPause: true }, at: Date.now() }));
   const [pending, setPending] = useState<RecordPhase | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {

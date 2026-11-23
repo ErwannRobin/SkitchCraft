@@ -78,8 +78,12 @@ pub struct RecordState {
     picked: Answer<(usize, PhysRect)>,
     /// Where a screen overlay sends the index of the clicked monitor, `None` when dismissed.
     screen_picked: Answer<usize>,
-    /// Asked for by the bar or the main window: pause (true) or record (false).
+    /// Asked for by the bar or the main window: pause (true) or record (false). A recording starts paused.
     pause: Arc<AtomicBool>,
+    /// Asked for by the bar: record the microphone (from the next segment; a running one restarts).
+    audio: Arc<AtomicBool>,
+    /// The region overlays pick a window (a click) instead of a dragged region.
+    window_pick: AtomicBool,
     /// Where the running recording is, `None` when none runs.
     clock: Arc<Mutex<Option<Clock>>>,
     /// The studio of the running recording (`None` when none runs).
@@ -97,6 +101,8 @@ pub struct StudioInfo {
     scale: f64,
     /// The microphone is recorded.
     audio: bool,
+    /// The microphone can be recorded here (the bar offers its switch).
+    can_audio: bool,
     /// The camera bubble is open.
     camera: bool,
 }
@@ -203,6 +209,7 @@ impl Drop for Reset<'_> {
         if let Ok(mut s) = self.0.studio.lock() {
             *s = None;
         }
+        self.0.window_pick.store(false, Ordering::SeqCst);
         self.0.busy.store(false, Ordering::SeqCst);
     }
 }
@@ -569,6 +576,7 @@ fn open_studio(
         area: area.logical(),
         scale: area.scale,
         audio: options.audio,
+        can_audio: sc_capture::capabilities().video_audio,
         camera: false,
     };
     if let Ok(mut s) = state.studio.lock() {
@@ -720,10 +728,10 @@ pub async fn record_screen(
     options: Option<RecordOptions>,
 ) -> Result<Option<String>, CmdError> {
     let options = options.unwrap_or_default();
-    if mode == CaptureMode::Window {
+    if mode == CaptureMode::Window && !sc_capture::window_list::available() {
         return Err(CmdError::new(
             "unavailable",
-            "window recording is not available yet",
+            "window recording is not available here",
         ));
     }
     if state.busy.swap(true, Ordering::SeqCst) {
@@ -789,11 +797,19 @@ async fn run(
         }
         (screen.to_area(), Some(screen))
     } else {
+        // a window is picked on the region overlays (a click on it), then recorded as its rectangle
+        state
+            .window_pick
+            .store(mode == CaptureMode::Window, Ordering::SeqCst);
         let picked = pick(
             app,
             &state.picked,
             REGION_PREFIX,
-            "Record a region",
+            if mode == CaptureMode::Window {
+                "Record a window"
+            } else {
+                "Record a region"
+            },
             &monitors,
             monitor,
             &cancel,
@@ -810,22 +826,25 @@ async fn run(
         (r.to_area(), Some(r))
     };
     // 2. the recorder
+    // ready but paused: the user starts it from the bar when ready
     let c = cancel.clone();
-    let rec =
-        blocking(move || sc_capture::record::start(area, options.audio, &c).map_err(capture_error))
-            .await;
+    let rec = blocking(move || {
+        sc_capture::record::start(area, options.audio, true, &c).map_err(capture_error)
+    })
+    .await;
     let Some(mut rec) = (match rec {
         Err(e) if e.code == "cancelled" => return Ok(None),
         r => r?,
     }) else {
         return Ok(None);
     };
-    state.pause.store(false, Ordering::SeqCst);
+    state.pause.store(true, Ordering::SeqCst);
+    state.audio.store(options.audio, Ordering::SeqCst);
     if let Ok(mut c) = state.clock.lock() {
         *c = Some(Clock {
-            phase: Phase::Recording,
+            phase: Phase::Paused,
             recorded: Duration::ZERO,
-            since: Some(Instant::now()),
+            since: None,
             can_pause: sc_capture::record::can_pause(),
         });
     }
@@ -840,7 +859,12 @@ async fn run(
     // 3. until stopped; a pause ends the recorder's segment, resuming starts a new one
     let dest = destination(app);
     let saved = dest.clone();
-    let (app, clock, pause) = (app.clone(), state.clock.clone(), state.pause.clone());
+    let (app, clock, pause, audio) = (
+        app.clone(),
+        state.clock.clone(),
+        state.pause.clone(),
+        state.audio.clone(),
+    );
     blocking(move || {
         loop {
             if cancel.load(Ordering::SeqCst) {
@@ -848,6 +872,22 @@ async fn run(
             }
             if stop.load(Ordering::SeqCst) {
                 break;
+            }
+            // the microphone switch: from the next segment; a running segment ends and the next one starts at once
+            let mic = audio.load(Ordering::SeqCst);
+            if mic != rec.audio() {
+                let running = !rec.is_paused();
+                if running {
+                    rec.pause().map_err(capture_error)?;
+                }
+                if let Err(e) = rec.set_audio(mic) {
+                    eprintln!("microphone: {e}");
+                    audio.store(rec.audio(), Ordering::SeqCst);
+                }
+                if running && let Err(e) = rec.resume() {
+                    eprintln!("recording could not resume: {e}");
+                    break;
+                }
             }
             let paused = pause.load(Ordering::SeqCst);
             if paused && !rec.is_paused() {
@@ -867,6 +907,10 @@ async fn run(
                 return Err(capture_error(rec.failure("stopped recording")));
             }
             std::thread::sleep(POLL);
+        }
+        // stopped before anything was recorded: nothing to save
+        if rec.is_empty() {
+            return Ok(None);
         }
         set_phase(&app, &clock, Phase::Stopping);
         rec.finish(&dest, |parts, d| {
@@ -924,6 +968,87 @@ pub fn record_screen_picked(
         let _ = tx.send(picked);
     }
     hide_overlays(&app, SCREEN_PREFIX);
+}
+
+/// The windows a region overlay offers when a window is picked (`None`: a region is dragged), in the overlay's CSS
+/// pixels, front to back. The app's own windows are left out.
+#[tauri::command]
+pub async fn record_windows(
+    window: WebviewWindow,
+    state: tauri::State<'_, RecordState>,
+) -> Result<Option<Vec<CssWindow>>, CmdError> {
+    if !state.window_pick.load(Ordering::SeqCst) {
+        return Ok(None);
+    }
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let origin = window
+        .inner_position()
+        .map(|p| (p.x as f64, p.y as f64))
+        .unwrap_or((0.0, 0.0));
+    let list = blocking(|| Ok(sc_capture::window_list::list())).await?;
+    Ok(Some(
+        list.into_iter()
+            .map(|w| CssWindow {
+                rect: units_to_css(w.rect, origin, scale),
+                title: if w.app.is_empty() || w.title.starts_with(&w.app) {
+                    w.title
+                } else if w.title.is_empty() {
+                    w.app
+                } else {
+                    format!("{} — {}", w.app, w.title)
+                },
+            })
+            .collect(),
+    ))
+}
+
+/// A window as a region overlay draws it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CssWindow {
+    rect: CssOut,
+    title: String,
+}
+
+/// A rectangle in CSS pixels of an overlay (sent to it).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct CssOut {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+/// A rectangle in desktop units ([`PhysRect::units`]) in the CSS pixels of an overlay whose inner position is
+/// `origin` (physical pixels) and scale `scale`: the inverse of [`css_to_phys`] followed by `units`.
+fn units_to_css(r: Rect, origin: (f64, f64), scale: f64) -> CssOut {
+    let s = scale.max(0.1);
+    if cfg!(target_os = "macos") {
+        // points: one space for all screens; the overlay's origin in points is its physical origin / its scale
+        CssOut {
+            x: r.x - origin.0 / s,
+            y: r.y - origin.1 / s,
+            w: r.w,
+            h: r.h,
+        }
+    } else {
+        CssOut {
+            x: (r.x - origin.0) / s,
+            y: (r.y - origin.1) / s,
+            w: r.w / s,
+            h: r.h / s,
+        }
+    }
+}
+
+/// Records the microphone or not (the bar's switch): from now on, the recording restarting its segment if needed.
+#[tauri::command]
+pub fn studio_audio(state: tauri::State<'_, RecordState>, on: bool) {
+    state.audio.store(on, Ordering::SeqCst);
+    if let Ok(mut s) = state.studio.lock()
+        && let Some(st) = s.as_mut()
+    {
+        st.info.audio = on;
+    }
 }
 
 /// The studio of the running recording, `None` when none runs. Every studio window reads it when it starts.
@@ -1155,15 +1280,61 @@ mod tests {
             area: area.logical(),
             scale: 2.0,
             audio: true,
+            can_audio: true,
             camera: false,
         };
         assert_eq!(
             serde_json::to_value(&info).unwrap(),
             serde_json::json!({
                 "area": {"x": 100.0, "y": 50.0, "w": 400.0, "h": 300.0},
-                "scale": 2.0, "audio": true, "camera": false
+                "scale": 2.0, "audio": true, "canAudio": true, "camera": false
             })
         );
+    }
+
+    #[test]
+    fn window_rect_maps_into_the_overlay() {
+        let r = Rect {
+            x: 300.0,
+            y: 200.0,
+            w: 400.0,
+            h: 100.0,
+        };
+        let css = units_to_css(r, (100.0, 0.0), 2.0);
+        if cfg!(target_os = "macos") {
+            assert_eq!(
+                css,
+                CssOut {
+                    x: 250.0,
+                    y: 200.0,
+                    w: 400.0,
+                    h: 100.0
+                }
+            );
+        } else {
+            assert_eq!(
+                css,
+                CssOut {
+                    x: 100.0,
+                    y: 100.0,
+                    w: 200.0,
+                    h: 50.0
+                }
+            );
+            // and back: the overlay's CSS rectangle is the window on the desktop
+            let back = css_to_phys(
+                CssRect {
+                    x: css.x,
+                    y: css.y,
+                    w: css.w,
+                    h: css.h,
+                },
+                (100.0, 0.0),
+                2.0,
+            )
+            .units();
+            assert_eq!(back, r);
+        }
     }
 
     #[test]
