@@ -81,7 +81,7 @@ import { useNotifications } from './ui/notifications';
 import tauriConf from '../src-tauri/tauri.conf.json';
 import { StageBand, TopBar } from './ui/TopBar';
 import { ToolPalette } from './ui/ToolPalette';
-import { isAdvanced } from './ui/advancedMode';
+import { isAdvanced, useAdvanced } from './ui/advancedMode';
 
 const params = new URLSearchParams(window.location.search);
 const mac = isMacPlatform();
@@ -383,8 +383,9 @@ export default function App({ backend }: { backend: Backend }) {
   /** The options band pinned above the image (remembered). */
   const [pinned, setPinned] = useState(() => { try { return localStorage.getItem(PIN_KEY) === '1'; } catch { return false; } });
   const togglePin = useCallback(() => setPinned((p) => { try { localStorage.setItem(PIN_KEY, p ? '0' : '1'); } catch { /* not kept */ } return !p; }), []);
-  // the same in both modes: switching advanced mode never pins the options (the image would move)
-  const optionsPinned = pinned, onPinOptions = togglePin;
+  // advanced mode: the tool options always sit in the band above the image (no pin button). Simple mode: the pointer
+  // tool's options sit on the line of the Advanced switch (`StageBand`); the other tools' options float, or are pinned.
+  const [advancedUi] = useAdvanced();
   // switches drawn behind the picture: presses on the bare background reach them (ui/StageCorners.tsx)
   const pictureRef = useRef<LocalRect>(null);
   const bgControls = useBackgroundControls(pictureRef);
@@ -2176,6 +2177,9 @@ export default function App({ backend }: { backend: Backend }) {
   }, [startLineEdit]);
   editPdfSelectionRef.current = editSelectedPdfLine;
   // ---- crop tool: straighten (preview turns only the picture) and the options bar's placement
+  /** Simple mode, pointer tool: its options sit on the line of the Advanced switch (never over the image, never moving it). */
+  const optionsInBand = !advancedUi && ann.tool === 'select' && !!doc && !covered && !edits.modeBar;
+  const optionsPinned = (advancedUi || (pinned && !optionsInBand)) && !!doc && !covered;
   const cropping = ann.tool === 'crop' && !!ann.cropDraft;
   // a new picture (turned, flipped, another image) or leaving the crop tool ends the straightening preview;
   // the crop tool stays open on the new picture
@@ -2391,7 +2395,8 @@ export default function App({ backend }: { backend: Backend }) {
         </div>
         {/* the band above the image is always there: switching advanced mode moves nothing below it */}
         <main className="stage-col">
-        <StageBand imageCommands={imageItems} onImageCommand={runImage} />
+        <StageBand imageCommands={imageItems} onImageCommand={runImage}
+          options={optionsInBand && <ContextBar annot={ann} rotation={cropRotation} inBand />} />
         <div className="stage" {...bgControls}>
           <ImageCanvas
             ref={canvas} {...ann.canvasBindings} cursor={displayDoc ? ann.canvasBindings.cursor : 'default'} doc={displayDoc} backend={backend} wheelMode={wheelMode}
@@ -2407,8 +2412,8 @@ export default function App({ backend }: { backend: Backend }) {
                 onSave={saveLinkEdit} onRemove={linkEdit.link ? () => removePdfLink(linkEdit.link!) : undefined} onCancel={() => setLinkEdit(null)} />;
             })()}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}{ann.pixelSelection && ann.tool === 'select' && !ann.editor && !ann.isEditing && <PixelSelectionBar rect={ann.pixelSelection} view={view} vp={vp} ops={pixel} disabled={edits.disabledReason} busy={busy || edits.busy} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} /><PictureProbe into={pictureRef} rect={pictureOnScreen(view, vp, ctx.doc, canvasGrown)} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
-          {optionsPinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} pinned onPin={onPinOptions} />}
-          {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : !optionsPinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} onPin={togglePin} />}
+          {optionsPinned && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} pinned onPin={advancedUi ? undefined : togglePin} />}
+          {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : !optionsPinned && !optionsInBand && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} onPin={togglePin} />}
           {doc && !covered && !media && !gridMode && !compareState && <ToolKeys tool={ann.tool} shape={ann.style.shape} selected={ann.selectedIds.length > 0} mac={mac} />}
           {!gridMode && !compareState && <StageCorners />}
           {edits.progressView}{videoJob.view}

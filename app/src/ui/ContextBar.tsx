@@ -464,10 +464,12 @@ function SelectBar({ annot }: { annot: AnnotatorApi }) {
   );
 }
 
-export function ContextBar({ annot, avoid = null, rotation, pinned = false, onPin }: {
+export function ContextBar({ annot, avoid = null, rotation, pinned = false, onPin, inBand = false }: {
   annot: AnnotatorApi; avoid?: Rect | null; rotation?: CropRotation;
   /** The options sit in a band above the image instead of floating over it (no `onPin`: always pinned). */
   pinned?: boolean; onPin?(): void;
+  /** Simple mode, pointer tool: the options sit on the line of the Advanced switch (the band above the image), no pin. */
+  inBand?: boolean;
 }) {
   const ids = new Set(annot.selectedIds);
   const items = annot.selectedIds.length ? annot.annotations.filter((a) => ids.has(a.id)) : [];
@@ -476,6 +478,7 @@ export function ContextBar({ annot, avoid = null, rotation, pinned = false, onPi
   const hideSwitch = annot.tool === 'select' && !items.length && !crop;
   const content = crop ? <CropBar annot={annot} rotation={rotation} /> : items.length ? <ItemBar annot={annot} items={items} />
     : hideSwitch ? <SelectBar annot={annot} /> : null;
+  if (inBand) return content ? <div className="ctx-band">{content}</div> : null;
   if (pinned) return <Dock onPin={onPin}>{content ?? <StyleBar annot={annot} />}</Dock>;
   if (!content) return null;
   return <Floating avoid={avoid} label={t(crop ? 'Crop options' : 'Options')} onPin={onPin}>{content}</Floating>;

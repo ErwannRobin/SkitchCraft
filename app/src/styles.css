@@ -185,6 +185,10 @@ html[data-labels="off"] .lbl { display: none; }
 /* centred, but the start stays reachable when the commands scroll */
 .stage-band .advbar-cmds > :first-child { margin-left: auto; } .stage-band .advbar-cmds > :last-child { margin-right: auto; }
 .stage-band .band-end { flex: none; margin-left: auto; display: flex; }
+/* simple mode, pointer tool: its options on the line of the Advanced switch, drawn on the background like it (one line, scrolls when narrow) */
+.stage-band .ctx-band { flex: 1 1 auto; min-width: 0; display: flex; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.stage-band .ctx-band::-webkit-scrollbar { display: none; }
+.stage-band .ctx-band .ctxbar { margin: 0 auto; flex-wrap: nowrap; white-space: nowrap; padding: 0 4px; background: transparent; border: 0; box-shadow: none; border-radius: 0; color: var(--chrome-text); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .stage-band .cmd-btn:hover:not(:disabled) { background: var(--bezel); border-color: var(--bezel-border); box-shadow: var(--bezel-shadow); }
 .canvas-wrap { position: absolute; inset: var(--dock-h, 0px) 0 0 0; overflow: hidden; touch-action: none; }
 .gl-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -414,7 +418,10 @@ html.overhang .drag-tab { height: calc(30px + var(--tab-drop)); bottom: calc(-1 
 .stage-keys { position: absolute; right: 16px; bottom: 14px; z-index: -1; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 11.5px; color: var(--chrome-muted); cursor: pointer; text-shadow: 0 1px 0 var(--emboss); }
 .stage-keys label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .stage-keys label.bg-hover { color: var(--chrome-text); }
-.stage-keys input { margin: 0; accent-color: var(--accent); }
+.stage-keys input { -webkit-appearance: none; appearance: none; flex: none; width: 13px; height: 13px; margin: 0; display: grid; place-items: center; border: 1px solid currentColor; border-radius: 3px; background: none; color: inherit; cursor: pointer; }
+/* black and white like the system's inactive look, never the accent colour */
+.stage-keys input:checked::after { content: ""; width: 7px; height: 3.5px; border-left: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: translateY(-1px) rotate(-45deg); }
+.stage.over-bg-control, .stage.over-bg-control .canvas-wrap, .stage.over-bg-control .canvas-wrap * { cursor: pointer !important; }
 .tool-keys p { margin: 0 0 5px; }
 .tool-keys span { display: block; font-weight: 600; color: var(--chrome-text); }
 .tool-keys .tool-keys-name { font-weight: 600; color: var(--chrome-text); margin-bottom: 8px; }

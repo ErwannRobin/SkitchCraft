@@ -1,6 +1,6 @@
 import type { CaptureMode, CaptureShortcuts } from '../lib/types';
 import { t } from '../i18n';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import type { ImageCommand } from '../edit/useImageEdits';
 import { displayShortcut } from '../lib/shortcuts';
 import { acceleratorToCommandShortcut } from '../platform/accelerator';
@@ -47,8 +47,6 @@ interface Props {
   covered?: boolean;
 }
 
-type Density = 'labels' | 'minimal';
-function densityFor(width: number): Density { return width >= 760 ? 'labels' : 'minimal'; }
 /** Commands kept out of the advanced bar (still in the command palette and context menus). */
 const NOT_IN_BAR = new Set<ImageCommand>(['replace', 'crop']);
 /** Shown as icons only in the advanced bar. */
@@ -94,7 +92,7 @@ const RECORD_ITEMS: { mode: CaptureMode; label: string; icon: () => ReactElement
   { mode: 'region', label: 'Record region…', icon: CaptureIcon }, { mode: 'window', label: 'Record a window…', icon: WindowCaptureIcon }, { mode: 'screen', label: 'Record screen', icon: ScreenCaptureIcon },
 ];
 
-function CaptureSplit({ modes, shortcuts, mac, compact, busy, onCapture, videoModes = [], onRecord }: { modes: CaptureMode[]; shortcuts?: CaptureShortcuts; mac: boolean; compact: boolean; busy: boolean; onCapture(m: CaptureMode): void; videoModes?: CaptureMode[]; onRecord?(m: CaptureMode): void }) {
+function CaptureSplit({ modes, shortcuts, mac, busy, onCapture, videoModes = [], onRecord }: { modes: CaptureMode[]; shortcuts?: CaptureShortcuts; mac: boolean; busy: boolean; onCapture(m: CaptureMode): void; videoModes?: CaptureMode[]; onRecord?(m: CaptureMode): void }) {
   // with no recorder found the items stay: they open the setup help
   // window recording only where the windows can be listed (not offered by the setup help)
   const records = onRecord ? RECORD_ITEMS.filter((i) => (videoModes.length ? videoModes.includes(i.mode) : i.mode !== 'window')) : [];
@@ -105,7 +103,7 @@ function CaptureSplit({ modes, shortcuts, mac, compact, busy, onCapture, videoMo
   return (
     <div className="top-wrap" ref={pop.root}>
       <div className="split capture-split">
-        <button type="button" className="split-main" disabled={busy} onClick={() => onCapture(primary)} title={tip} aria-label={`Capture ${primary}`}><CaptureIcon />{!compact && <span>{t('Capture')}</span>}</button>
+        <button type="button" className="split-main" disabled={busy} onClick={() => onCapture(primary)} title={tip} aria-label={`Capture ${primary}`}><CaptureIcon /><span>{t('Capture')}</span></button>
         <button type="button" data-trigger className="split-arrow" disabled={busy} aria-label={t('More capture options')} aria-haspopup="menu" aria-expanded={pop.open} onClick={() => pop.setOpen(!pop.open)}><ChevronIcon /></button>
       </div>
       {pop.open && (
@@ -129,24 +127,14 @@ function CaptureSplit({ modes, shortcuts, mac, compact, busy, onCapture, videoMo
 
 export function TopBar(p: Props) {
   const name = usePopover();
-  const labelsOn = useLabelsShown();
-  const bar = useRef<HTMLElement>(null);
-  const [density, setDensity] = useState<Density>('labels');
   const [advanced] = useAdvanced();
   useKeysShown();
-  useEffect(() => {
-    const el = bar.current; if (!el) return;
-    const ro = new ResizeObserver(() => setDensity(densityFor(el.clientWidth)));
-    ro.observe(el); setDensity(densityFor(el.clientWidth));
-    return () => ro.disconnect();
-  }, []);
   const has = p.docName != null;
   const captureModes = p.captureModes ?? [];
-  const labels = density === 'labels' && labelsOn;
 
   return (
     <>
-      <header ref={bar} className={`topbar${p.trafficInset ? ' traffic-inset' : ''}`} role="toolbar" aria-label={t('Main toolbar')} data-tauri-drag-region
+      <header className={`topbar${p.trafficInset ? ' traffic-inset' : ''}`} role="toolbar" aria-label={t('Main toolbar')} data-tauri-drag-region
         onDoubleClick={(e) => { if (!(e.target as Element).closest('button, input, select, a, [role=menu], .doc-name, .badge')) p.onFillScreen?.(); }}>
         <div className="top-left" ref={name.root} data-tauri-drag-region>
           {/* nothing to name when no image is open */}
@@ -165,10 +153,10 @@ export function TopBar(p: Props) {
         </div>
 
         <div className="top-center" data-tauri-drag-region>
-          {captureModes.length > 0 && p.onCapture && <CaptureSplit modes={captureModes} shortcuts={p.captureShortcuts} mac={p.mac} compact={!labels} busy={!!p.capturing} onCapture={p.onCapture} videoModes={p.videoModes} onRecord={p.onRecord} />}
+          {captureModes.length > 0 && p.onCapture && <CaptureSplit modes={captureModes} shortcuts={p.captureShortcuts} mac={p.mac} busy={!!p.capturing} onCapture={p.onCapture} videoModes={p.videoModes} onRecord={p.onRecord} />}
           <div className="split share-split">
             <button type="button" className="split-main" onClick={p.onExport} disabled={!has || p.busy || p.covered} aria-label={t('Share')}
-              title={keyTip(t('Share, save as or export…'), displayShortcut('⇧⌘S', p.mac))}><ExportIcon />{labels && <span>{t('Share')}</span>}</button>
+              title={keyTip(t('Share, save as or export…'), displayShortcut('⇧⌘S', p.mac))}><ExportIcon /><span>{t('Share')}</span></button>
           </div>
         </div>
 
@@ -195,10 +183,15 @@ export function TopBar(p: Props) {
 
 /**
  * The band at the top of the stage, above the image. It is always there, so switching advanced mode moves nothing:
- * simple mode shows only the Advanced switch on the stage background; advanced mode fills it with the image commands.
+ * simple mode shows the Advanced switch on the stage background, and the pointer tool's options on its left; advanced
+ * mode fills it with the image commands (the tool options are then pinned under it).
  * One line only: labels go first when they do not fit, then the commands scroll.
  */
-export function StageBand({ imageCommands, onImageCommand: run }: { imageCommands: ImageCmdItem[]; onImageCommand(id: ImageCommand): void }) {
+export function StageBand({ imageCommands, onImageCommand: run, options }: {
+  imageCommands: ImageCmdItem[]; onImageCommand(id: ImageCommand): void;
+  /** Simple mode: the pointer tool's options, on the line of the Advanced switch. */
+  options?: ReactNode;
+}) {
   const [advanced] = useAdvanced();
   const labelsOn = useLabelsShown();
   useKeysShown();
@@ -235,6 +228,7 @@ export function StageBand({ imageCommands, onImageCommand: run }: { imageCommand
           ))}
         </div>
       )}
+      {!advanced && options}
       <span className="band-end"><AdvancedSwitch /></span>
     </div>
   );
