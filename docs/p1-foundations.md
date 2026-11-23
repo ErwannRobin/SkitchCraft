@@ -1,6 +1,6 @@
 # PRD P1 foundations — contracts (wave 2a)
 
-These building blocks start the PRD P1 work. They have no dependencies on the P0 work running in parallel ([p0-completion.md](p0-completion.md)): two new crates and one standalone UI component. Wiring them into the app (commands, panels, menus) is wave 2b. The working rules of p0-completion.md apply: never commit, edit only your files, `CARGO_TARGET_DIR=target/agent-<name>`, and done means fmt, clippy `-D warnings` and tests all clean.
+These building blocks start the PRD P1 work. They have no dependencies on the P0 work running in parallel ([p0-completion.md](p0-completion.md)): two new crates and one standalone UI component. Wiring them into the app (commands, panels, menus) is wave 2b. The working rules of p0-completion.md apply (commits as in [CLAUDE.md](../CLAUDE.md)): edit only your files, `CARGO_TARGET_DIR=target/agent-<name>`, and done means fmt, clippy `-D warnings` and tests all clean.
 
 | Owner | Files |
 |---|---|

@@ -107,6 +107,7 @@ New `EditOp` variant: `{ op: 'clear' }` → `EditOp::Clear`: every pixel becomes
 
 ## Rules for agents
 
-- Do not edit `app/src/i18n/locales/*`: wrap new UI strings in `t()` and list them in your report.
-- Never commit. Keep `CARGO_TARGET_DIR` outside the repo.
+- Follow the commit and translation rules in [CLAUDE.md](../CLAUDE.md): commit work in progress, rebase into a clean
+  history at the end, and translate every new string in a separate commit.
+- Keep `CARGO_TARGET_DIR` outside the repo.
 - `app/src/App.tsx` is shared: make small, local edits; if an edit fails because the file changed, re-read that part.
