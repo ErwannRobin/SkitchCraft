@@ -20,6 +20,27 @@ export function loadRecordOptions(videoAudio: boolean): RecordOptions {
 }
 export const saveRecordPref = (key: typeof RECORD_AUDIO_KEY | typeof RECORD_CAMERA_KEY, on: boolean) => saveJson(key, on);
 
+/**
+ * Asks the system for the camera and / or microphone now (when the user turns them on), so a later recording is ready
+ * and never stops on a permission prompt. The streams are closed at once. Resolves to what was refused (empty: all fine).
+ */
+export async function askMediaAccess(o: { camera: boolean; audio: boolean }): Promise<('camera' | 'audio')[]> {
+  const md = typeof navigator === 'undefined' ? undefined : navigator.mediaDevices;
+  if ((!o.camera && !o.audio) || !md?.getUserMedia) return [];
+  const one = async (kind: 'camera' | 'audio') => {
+    try {
+      const s = await md.getUserMedia(kind === 'camera' ? { video: true, audio: false } : { video: false, audio: true });
+      s.getTracks().forEach((tr) => tr.stop());
+      return null;
+    } catch { return kind; }
+  };
+  const out: ('camera' | 'audio')[] = [];
+  // one after the other: macOS shows one prompt at a time
+  if (o.camera) { const r = await one('camera'); if (r) out.push(r); }
+  if (o.audio) { const r = await one('audio'); if (r) out.push(r); }
+  return out;
+}
+
 const isColor = (v: unknown): v is Color => !!v && typeof v === 'object' && ['r', 'g', 'b', 'a'].every((k) => typeof (v as Record<string, unknown>)[k] === 'number');
 const isToolStyle = (v: unknown): v is Partial<ToolStyle> => {
   if (!v || typeof v !== 'object') return false;
@@ -37,6 +58,7 @@ export const saveToolStyle = (style: ToolStyle) => saveJson(TOOL_STYLE_KEY, styl
 
 export const EV = {
   style: 'studio-style', draw: 'studio-draw', cmd: 'studio-cmd', hello: 'studio-hello', drawOff: 'studio-draw-off', cameraState: 'studio-camera-state',
+  key: 'studio-key',
 } as const;
 
 /** Tools the live drawing offers: no redact and no crop (they need the picture's pixels). */
@@ -53,6 +75,8 @@ export type BubbleSize = 'S' | 'M' | 'L';
 export interface StudioCameraCmd { cmd: 'fullscreen' | 'size'; size?: BubbleSize }
 export interface StudioHello { label: string }
 export interface StudioCameraState { fullscreen: boolean }
+/** A key pressed in the bar, or in the drawing overlay (sent to the bar, which has the same shortcuts). `key` is lower case. */
+export interface StudioKey { key: string; mod: boolean; shift: boolean; alt: boolean; fromOverlay?: boolean }
 export type StudioLabel = 'rec-bar' | 'rec-draw' | 'rec-camera';
 
 /** Sends an event to another studio window (nothing outside the app). */

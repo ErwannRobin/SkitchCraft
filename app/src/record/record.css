@@ -9,25 +9,28 @@ html.rec-window, html.rec-window body, html.rec-window #root { background: trans
 /* 44 points per row: the window is sized to the rows (RecordBar fits it) */
 .rec-row { display: flex; align-items: center; gap: 10px; height: 44px; box-sizing: border-box; padding: 0 6px 0 14px; }
 .rec-tools { gap: 3px; padding: 0 10px 0 8px; border-top: 1px solid var(--pop-border); }
-.rec-time { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 44px; flex: 1; }
+.rec-time { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 48px; flex: none; }
 .rec-bar button { height: 30px; border-radius: 99px; border: 1px solid var(--border); background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .rec-discard { width: 30px; padding: 0; color: var(--muted); }
 .rec-stop { display: inline-flex; align-items: center; gap: 7px; padding: 0 14px; background: #f0323c !important; border-color: #f0323c !important; color: #fff !important; font-weight: 600 !important; }
 .rec-stop-square { width: 9px; height: 9px; border-radius: 2px; background: currentColor; }
-.rec-pause { width: 30px; padding: 0; display: inline-grid; place-items: center; }
-.rec-bar button:disabled { opacity: .5; cursor: default; }
+.rec-bar button:disabled { opacity: .45; cursor: default; }
 .rec-pause-icon { width: 10px; height: 11px; border-left: 3px solid currentColor; border-right: 3px solid currentColor; box-sizing: border-box; }
 .rec-resume-icon { width: 10px; height: 10px; border-radius: 50%; background: #f0323c; }
-.rec-phase { margin-left: 8px; font-weight: 500; font-size: 12px; color: var(--muted); }
 .rec-paused .record-dot { animation: none; background: var(--muted); }
 .rec-bar-stopping .rec-row { gap: 12px; padding-right: 14px; }
 .rec-spinner { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid var(--muted); border-top-color: transparent; animation: rec-spin .8s linear infinite; }
 @keyframes rec-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .rec-spinner { animation-duration: 2.4s; } }
-.rec-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 12px; color: var(--muted) !important; }
+.rec-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 12px; }
+/* Record / Pause: one width whatever it says (the labels are stacked in one grid cell) */
+.rec-bar .rec-play { display: inline-flex; align-items: center; gap: 7px; padding: 0 12px 0 10px; font-weight: 600; }
+.rec-bar .rec-play.ready { border-color: #f0323c; color: #f0323c; }
+.rec-swap { display: inline-grid; }
+.rec-swap > span { grid-area: 1 / 1; text-align: left; }
+.rec-swap > .off { visibility: hidden; }
 .rec-toggle[aria-pressed="true"], .rec-icon[aria-pressed="true"] { background: var(--accent) !important; border-color: var(--accent) !important; color: var(--accent-text) !important; }
 .rec-icon { width: 30px; padding: 0; display: inline-grid; place-items: center; }
-.rec-mic { display: inline-grid; place-items: center; color: var(--muted); flex: none; }
 .rec-bar .rec-tool { width: 30px; height: 30px; padding: 0; border: 0; display: inline-grid; place-items: center; flex: none; }
 .rec-bar .rec-tool[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
 .rec-bar .rec-swatch { width: 18px; height: 18px; margin: 0 2px; padding: 0; flex: none; border: 1px solid rgba(0, 0, 0, .25); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
@@ -40,6 +43,8 @@ html.rec-window, html.rec-window body, html.rec-window #root { background: trans
 /* the box's shadow dims the rest; the root dim is dropped while dragging so the box stays clear */
 .rec-region:has(.rec-region-box) { background: transparent; }
 .rec-region-size { position: absolute; right: 0; bottom: -26px; padding: 3px 7px; border-radius: 6px; background: rgba(0, 0, 0, .7); color: #fff; font: 12px/1.2 system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rec-window-pick { cursor: pointer; }
+.rec-window-title { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 8px 14px; border-radius: 10px; background: rgba(0, 0, 0, .7); color: #fff; font: 600 14px/1.3 system-ui, sans-serif; pointer-events: none; }
 .rec-region-hint { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 10px 16px; border-radius: 10px; background: rgba(0, 0, 0, .7); color: #fff; font: 14px/1.3 system-ui, sans-serif; pointer-events: none; }
 
 .rec-screen { position: fixed; inset: 0; display: grid; place-items: center; cursor: pointer; background: rgba(0, 0, 0, .28); user-select: none; -webkit-user-select: none; transition: background-color 60ms linear, box-shadow 60ms linear; }
@@ -65,6 +70,6 @@ html.rec-window, html.rec-window body, html.rec-window #root { background: trans
 .cam-video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); pointer-events: none; }
 .cam-unavailable { padding: 0 14%; text-align: center; color: #c7c7cc; font: 600 11px/1.3 system-ui, sans-serif; pointer-events: none; }
 
-/* start screen: the Microphone / Camera toggles under the Record row */
-.empty-cell > .empty-toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-.empty-cell > .empty-toggle[aria-pressed="true"] svg { color: inherit; }
+/* while paused (and before the first start) the recorded area shows as a frame; it is gone before the recorder runs */
+.live-frame { position: absolute; inset: 0; border: 2px dashed #f0323c; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6); pointer-events: none; }
+.live-frame-label { position: absolute; left: 8px; top: 8px; padding: 3px 8px; border-radius: 6px; background: #f0323c; color: #fff; font: 600 12px/1.2 system-ui, sans-serif; }

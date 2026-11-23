@@ -14,4 +14,8 @@ describe('resizeFrame', () => {
     expect(resizeFrame(start, 'w', 500, 0, 800, 500)).toEqual({ x: 300, y: 50, width: 800, height: 700 });
     expect(resizeFrame(start, 'n', 0, 400, 800, 500)).toEqual({ x: 100, y: 250, width: 1000, height: 500 });
   });
+  it('stops the top edge at the top of the usable area', () => {
+    expect(resizeFrame({ ...start, top: 25 }, 'n', 0, -200, 800, 500)).toEqual({ x: 100, y: 25, width: 1000, height: 725 });
+    expect(resizeFrame({ ...start, top: 25 }, 'n', 0, -10, 800, 500)).toEqual({ x: 100, y: 40, width: 1000, height: 710 });
+  });
 });

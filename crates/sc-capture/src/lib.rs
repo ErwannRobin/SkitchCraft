@@ -20,6 +20,7 @@ mod linux;
 mod macos;
 pub mod record;
 mod util;
+pub mod window_list;
 #[cfg(windows)]
 mod windows;
 

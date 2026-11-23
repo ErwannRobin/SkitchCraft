@@ -56,6 +56,7 @@ enum Stop {
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     Quit,
     /// SIGINT (screencapture, wf-recorder). screencapture ignores a key sent through a pipe.
+    #[cfg_attr(windows, allow(dead_code))]
     Interrupt,
 }
 
@@ -66,6 +67,10 @@ pub struct Recording {
     child: Option<Child>,
     /// How to start a recorder; the output path is the last argument.
     plan: Plan,
+    /// What is recorded (a picked area keeps its plan: only the microphone flag changes).
+    area: Area,
+    /// The microphone is recorded (by the next segment when paused).
+    audio: bool,
     /// Finished segments, in order.
     parts: Vec<PathBuf>,
     /// The segment being recorded.
@@ -110,6 +115,15 @@ pub fn rect_from_app() -> bool {
 
 /// Modes that can be recorded on this machine (empty: no recorder found), with a note for Settings.
 pub(crate) fn modes() -> (Vec<CaptureMode>, Option<String>) {
+    let (mut modes, note) = base_modes();
+    // a window is recorded as its rectangle, picked on the app's own overlays
+    if !modes.is_empty() && rect_from_app() && crate::window_list::available() {
+        modes.push(CaptureMode::Window);
+    }
+    (modes, note)
+}
+
+fn base_modes() -> (Vec<CaptureMode>, Option<String>) {
     let both = vec![CaptureMode::Screen, CaptureMode::Region];
     #[cfg(target_os = "macos")]
     {
@@ -158,12 +172,14 @@ pub(crate) fn modes() -> (Vec<CaptureMode>, Option<String>) {
     }
 }
 
-/// Starts recording, with the microphone when `audio` (a resume after a pause keeps it). `Ok(None)`: the user
-/// dismissed the system picker. Blocks only while that picker is open
-/// (polling `cancel`) and for a short check that the recorder really started.
+/// Starts recording, with the microphone when `audio` (a resume after a pause keeps it; [`Recording::set_audio`]
+/// changes it). `paused`: ready but not recording yet, [`Recording::resume`] starts the first segment. `Ok(None)`: the
+/// user dismissed the system picker. Blocks only while that picker is open (polling `cancel`) and for a short check
+/// that the recorder really started.
 pub fn start(
     area: Area,
     audio: bool,
+    paused: bool,
     cancel: &AtomicBool,
 ) -> Result<Option<Recording>, CaptureError> {
     #[cfg(target_os = "macos")]
@@ -181,12 +197,16 @@ pub fn start(
     let mut rec = Recording {
         child: None,
         plan,
+        area,
+        audio,
         parts: Vec::new(),
         out,
         err: dir.path().join("recorder.log"),
         dir,
     };
-    rec.spawn()?;
+    if !paused {
+        rec.spawn()?;
+    }
     Ok(Some(rec))
 }
 
@@ -254,6 +274,43 @@ impl Recording {
         if self.child.is_some() {
             self.end_segment()?;
         }
+        Ok(())
+    }
+
+    /// True while nothing was recorded yet (started paused and never resumed).
+    pub fn is_empty(&self) -> bool {
+        self.parts.is_empty() && self.child.is_none()
+    }
+
+    /// The microphone is recorded.
+    pub fn audio(&self) -> bool {
+        self.audio
+    }
+
+    /// Records the microphone (or not) from the next segment on: call it while paused.
+    pub fn set_audio(&mut self, audio: bool) -> Result<(), CaptureError> {
+        if audio == self.audio {
+            return Ok(());
+        }
+        match self.area {
+            Area::Rect(_) => {
+                let never = AtomicBool::new(false);
+                let Some(plan) = plan(self.area, audio, &self.out, &never)? else {
+                    return Err(CaptureError::Failed("no recorder".into()));
+                };
+                self.plan = plan;
+            }
+            // the system picker's answer is in the plan (wf-recorder -g …): only the audio flag changes
+            Area::Pick(_) => {
+                let a = &mut self.plan.args;
+                if audio {
+                    a.insert(2.min(a.len()), "-a".into());
+                } else {
+                    a.retain(|x| x != "-a");
+                }
+            }
+        }
+        self.audio = audio;
         Ok(())
     }
 
@@ -508,8 +565,10 @@ enum Grab {
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 enum Mic {
     /// PulseAudio's default source (also served by PipeWire).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     Pulse,
     /// A DirectShow audio device, by name.
+    #[cfg_attr(not(windows), allow(dead_code))]
     Dshow(String),
 }
 
@@ -648,7 +707,7 @@ fn wf_recorder_args(geometry: &str, audio: bool, out: &Path) -> Vec<OsString> {
 }
 
 /// True when `ffmpeg -devices` output lists the input device `name` (second column of its lines).
-#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn lists_device(devices: &str, name: &str) -> bool {
     devices
         .lines()
@@ -751,6 +810,12 @@ pub(crate) fn audio_available() -> bool {
     {
         false
     }
+}
+
+/// The tool on `PATH`, if any.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn which_tool(exe: &str) -> Option<PathBuf> {
+    which(exe)
 }
 
 /// Full path of an executable on `PATH`.
@@ -1201,7 +1266,7 @@ mod tests {
             h: 120.0,
         };
         let never = AtomicBool::new(false);
-        let mut rec = start(Area::Rect(r), false, &never).unwrap().unwrap();
+        let mut rec = start(Area::Rect(r), false, false, &never).unwrap().unwrap();
         std::thread::sleep(Duration::from_millis(800));
         let t0 = Instant::now();
         rec.pause().unwrap();
@@ -1265,6 +1330,8 @@ mod tests {
                 args: Vec::new(),
                 stop: Stop::Quit,
             },
+            area: Area::Rect(r),
+            audio: false,
             parts: Vec::new(),
             out: out.clone(),
             err: tmp.path().join("none.log"),

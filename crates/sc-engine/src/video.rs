@@ -25,6 +25,7 @@ pub fn is_annotatable_video(path: &Path) -> bool {
 
 /// A backend failure: `Backend` lets the next backend try, `Final` ends the call (cancel, callback error).
 #[derive(Debug)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) enum Fail {
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Backend(String),
@@ -95,11 +96,98 @@ fn concat_inner(parts: &[PathBuf], dst: &Path, tmp: &Path) -> Result<(), EngineE
     concat_ffmpeg(parts, dst, tmp)
 }
 
-/// ffmpeg's concat demuxer with stream copy.
+/// ffmpeg's concat demuxer with stream copy. The demuxer takes its streams from the first part: when only some parts
+/// have sound (the microphone was turned on or off during a pause), the silent ones get a silent track first, so no
+/// sound is lost whatever part has it.
 fn concat_ffmpeg(parts: &[PathBuf], dst: &Path, tmp: &Path) -> Result<(), EngineError> {
     let bin = find_ffmpeg().ok_or_else(|| {
         EngineError::Unsupported("joining videos needs ffmpeg (not found)".into())
     })?;
+    let sounds: Vec<Option<(u32, String)>> = parts.iter().map(|p| audio_of(&bin, p)).collect();
+    let mut filled: Vec<PathBuf> = Vec::new();
+    let mut joined: Vec<PathBuf> = parts.to_vec();
+    if let Some((rate, layout)) = sounds.iter().flatten().next().cloned()
+        && sounds.iter().any(Option::is_none)
+    {
+        for (i, p) in parts.iter().enumerate() {
+            if sounds[i].is_some() {
+                continue;
+            }
+            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("mp4");
+            let quiet = tmp.with_extension(format!("silent{i}.{ext}"));
+            let out = ffmpeg_base(&bin)
+                .arg("-y")
+                .arg("-i")
+                .arg(p)
+                .args(["-f", "lavfi", "-i"])
+                .arg(format!("anullsrc=r={rate}:cl={layout}"))
+                .args([
+                    "-map",
+                    "0:v:0",
+                    "-map",
+                    "1:a:0",
+                    "-c:v",
+                    "copy",
+                    "-c:a",
+                    "aac",
+                    "-b:a",
+                    "160k",
+                    "-shortest",
+                ])
+                .args(["-f", ffmpeg_container(p)])
+                .arg(&quiet)
+                .output();
+            match out {
+                Ok(o) if o.status.success() => {
+                    joined[i] = quiet.clone();
+                    filled.push(quiet);
+                }
+                _ => {
+                    let _ = std::fs::remove_file(&quiet);
+                }
+            }
+        }
+    }
+    let res = concat_list(&bin, &joined, dst, tmp);
+    for f in filled {
+        let _ = std::fs::remove_file(f);
+    }
+    res
+}
+
+/// The sample rate and channel layout of a file's first audio stream (`None`: no sound).
+fn audio_of(bin: &Path, src: &Path) -> Option<(u32, String)> {
+    let out = Command::new(bin)
+        .args(["-nostdin", "-hide_banner", "-i"])
+        .arg(src)
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    parse_audio_line(&String::from_utf8_lossy(&out.stderr))
+}
+
+/// `Stream #0:1(und): Audio: aac (LC) (mp4a / 0x6134706D), 48000 Hz, stereo, fltp, 160 kb/s` → (48000, "stereo").
+fn parse_audio_line(text: &str) -> Option<(u32, String)> {
+    let line = text.lines().find(|l| l.contains("Audio:"))?;
+    let mut parts = line.split(", ");
+    let rate = parts.by_ref().find_map(|p| {
+        p.trim()
+            .strip_suffix(" Hz")
+            .and_then(|n| n.trim().parse().ok())
+    })?;
+    let layout = parts
+        .next()
+        .map(|l| l.trim().split(' ').next().unwrap_or("").to_string())
+        .filter(|l| {
+            !l.is_empty()
+                && l.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '(' || c == ')')
+        })
+        .unwrap_or_else(|| "stereo".into());
+    Some((rate, layout))
+}
+
+fn concat_list(bin: &Path, parts: &[PathBuf], dst: &Path, tmp: &Path) -> Result<(), EngineError> {
     let mut list = String::new();
     for p in parts {
         let abs = std::path::absolute(p)?;
@@ -111,7 +199,7 @@ fn concat_ffmpeg(parts: &[PathBuf], dst: &Path, tmp: &Path) -> Result<(), Engine
     }
     let list_path = tmp.with_extension("txt");
     std::fs::write(&list_path, list)?;
-    let out = ffmpeg_base(&bin)
+    let out = ffmpeg_base(bin)
         .args(["-y", "-f", "concat", "-safe", "0", "-i"])
         .arg(&list_path)
         .args(["-c", "copy", "-f", ffmpeg_container(dst)])
@@ -618,6 +706,7 @@ mod tests {
         &mut dyn FnMut(f32) -> bool,
     ) -> Result<(), EngineError>;
 
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     fn flat(f: Fail) -> EngineError {
         match f {
             Fail::Final(e) => e,
@@ -948,6 +1037,51 @@ mod tests {
                 assert!(kinds.contains("video"), "{ext}: {kinds:?}");
             }
         }
+    }
+
+    #[test]
+    fn concat_keeps_the_audio_when_the_first_part_is_silent() {
+        let Some(bin) = ffmpeg_bin() else { return };
+        let dir = tempfile::tempdir().unwrap();
+        let mut parts = Vec::new();
+        for (i, audio) in [false, true].into_iter().enumerate() {
+            match make_video(dir.path(), &format!("s{i}.mp4"), audio) {
+                Some(p) => parts.push(p),
+                None => return,
+            }
+        }
+        let out = dir.path().join("silent-first.mp4");
+        concat_ffmpeg(&parts, &out, &dir.path().join("tmp.mp4")).unwrap();
+        let info = Command::new(&bin)
+            .arg("-hide_banner")
+            .arg("-i")
+            .arg(dir.path().join("tmp.mp4"))
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&info.stderr);
+        assert!(text.contains("Audio:"), "audio dropped: {text}");
+        // no temporary file left next to the output
+        let left: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().contains("silent0"))
+            .collect();
+        assert!(left.is_empty());
+    }
+
+    #[test]
+    fn audio_line_is_parsed() {
+        assert_eq!(
+            parse_audio_line(
+                "  Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 48000 Hz, stereo, fltp, 160 kb/s"
+            ),
+            Some((48000, "stereo".into()))
+        );
+        assert_eq!(
+            parse_audio_line("Stream #0:1: Audio: aac, 44100 Hz, mono, fltp"),
+            Some((44100, "mono".into()))
+        );
+        assert_eq!(parse_audio_line("Stream #0:0: Video: h264"), None);
     }
 
     #[test]

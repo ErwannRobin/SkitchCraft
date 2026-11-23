@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { keysShown, useKeysShown } from './shortcutHints';
 import { t } from '../i18n';
 import { DROP_EMOJI_SIZE, STAMPS, type AnnotatorApi, type PlaceItem, type SizeId, type StampId } from '../annotate/toolState';
 import type { Color } from '../lib/types';
@@ -29,6 +30,7 @@ interface Props {
 }
 
 export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
+  useKeysShown(); // the tooltips follow the "Show shortcuts" switch
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<EmojiCategory>(EMOJI_CATEGORIES[0].id);
   const [recent, setRecent] = useState<string[]>(() => loadJson(RECENT_KEY, [], isStringList).filter((id) => emojiUrl(id)).slice(0, RECENT_MAX));
@@ -142,7 +144,7 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
             );
           })}
         </div>
-        <button type="button" className="step-tool" disabled={!hasDoc} title={t('Step numbers: click the image to place 1, 2, 3… (Esc stops)')}
+        <button type="button" className="step-tool" disabled={!hasDoc} title={keysShown() ? t('Step numbers: click the image to place 1, 2, 3… (Esc stops)') : t('Step numbers: click the image to place 1, 2, 3…')}
           {...handlers({ type: 'marker' }, 'Step numbers', null)}>
           <span className="step-num" aria-hidden="true">1</span><span className="step-num" aria-hidden="true">2</span><span className="step-num" aria-hidden="true">3</span>
           <span>{t('Step numbers')}</span>

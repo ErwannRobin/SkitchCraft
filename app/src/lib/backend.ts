@@ -1,7 +1,7 @@
 import type { TextLine, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect, RegionShape,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
-  ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, CapturePermission, PickedRect, RecordSetup, CaptureShortcuts, ShortcutState,
+  ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, CapturePermission, PickedRect, PickWindow, RecordSetup, CaptureShortcuts, ShortcutState,
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
   MediaInfo, MediaProbe, MediaTransform,
 } from './types';
@@ -165,6 +165,10 @@ export interface Backend {
   studioDraw(on: boolean): Promise<void>;
   /** The camera bubble filled the recorded area (it goes under the drawings) or came back to a bubble. */
   studioCameraFull(full: boolean): Promise<void>;
+  /** Records the microphone or not, from now on (the bar's switch). */
+  studioAudio(on: boolean): Promise<void>;
+  /** In a region overlay: the windows to pick from, front to back (null: a region is dragged instead). */
+  recordWindows(): Promise<PickWindow[] | null>;
   stopRecording(): Promise<void>;
   /** Pauses (true) or resumes (false) the recording; the state follows through `onRecordState`. */
   pauseRecording(paused: boolean): Promise<void>;
@@ -439,6 +443,8 @@ class TauriBackend implements Backend {
   async studioCamera(show: boolean) { await this.inv!('studio_camera', { show }); }
   async studioDraw(on: boolean) { await this.inv!('studio_draw', { on }); }
   async studioCameraFull(full: boolean) { await this.inv!('studio_camera_full', { full }); }
+  async studioAudio(on: boolean) { await this.inv!('studio_audio', { on }); }
+  recordWindows() { return this.inv!<PickWindow[] | null>('record_windows', {}); }
   async stopRecording() { await this.inv!('stop_recording', {}); }
   async pauseRecording(paused: boolean) { await this.inv!('pause_recording', { paused }); }
   recordStatus() { return this.inv!<RecordState | null>('record_status', {}); }
@@ -987,16 +993,23 @@ class MockBackend implements Backend {
   async recordScreen(mode: CaptureMode, _hideWindow?: boolean, options?: RecordOptions): Promise<string | null> {
     if (this.recording || this.capturing) throw { code: 'busy', message: 'A recording is already running' };
     if ((await this.capturePermission()) === 'denied') throw { code: 'permission_denied', message: 'screen recording permission is not granted' };
-    this.recClock = { ms: 0, since: Date.now() };
+    // a recording starts paused
+    this.recClock = { ms: 0, since: null };
     this.studio = { ...this.studio, audio: !!options?.audio, camera: !!options?.camera };
     return new Promise((resolve) => { this.recording = { resolve, mode }; });
   }
   /** Mock studio: a fixed 1440 x 900 desktop; without a running recording it still answers, so `?window=rec-camera` previews in a browser. */
-  private studio: StudioInfo = { area: { x: 0, y: 0, w: 1440, h: 900 }, scale: 2, audio: false, camera: false };
+  private studio: StudioInfo = { area: { x: 0, y: 0, w: 1440, h: 900 }, scale: 2, audio: false, canAudio: true, camera: false };
   async studioInfo() { return this.studio; }
   async studioCamera(show: boolean) { this.studio = { ...this.studio, camera: show }; }
   async studioDraw() {}
   async studioCameraFull() {}
+  async studioAudio(on: boolean) { this.studio = { ...this.studio, audio: on }; }
+  /** Mock: `?window=rec-region-0&pickWindow=1` previews the window picker with two fake windows. */
+  async recordWindows(): Promise<PickWindow[] | null> {
+    if (new URLSearchParams(location.search).get('pickWindow') !== '1') return null;
+    return [{ rect: { x: 120, y: 80, w: 640, h: 420 }, title: 'Safari — Start' }, { rect: { x: 520, y: 300, w: 700, h: 380 }, title: 'Terminal' }];
+  }
   async stopRecording() {
     const r = this.recording; this.recording = null;
     if (r) this.emit('record-state', { ...this.mockClock(), phase: 'stopping' });
@@ -1015,7 +1028,8 @@ class MockBackend implements Backend {
     if (!paused && c.since == null) c.since = Date.now();
     this.emit('record-state', this.mockClock());
   }
-  async recordStatus() { return this.recording ? this.mockClock() : null; }
+  /** (A studio window previewed alone, `?window=rec-bar`, sees a paused recording.) */
+  async recordStatus() { return this.recording || new URLSearchParams(location.search).get('window')?.startsWith('rec-') ? this.mockClock() : null; }
   onRecordState(cb: (s: RecordState) => void) { return this.on<RecordState>('record-state', cb); }
   async cancelRecording() { const r = this.recording; this.recording = null; r?.resolve(null); }
   async recordRegionPicked() {}

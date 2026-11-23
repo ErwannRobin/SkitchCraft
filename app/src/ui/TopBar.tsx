@@ -1,16 +1,16 @@
 import type { CaptureMode, CaptureShortcuts } from '../lib/types';
 import { t } from '../i18n';
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import type { ImageCommand } from '../edit/useImageEdits';
 import { displayShortcut } from '../lib/shortcuts';
 import { acceleratorToCommandShortcut } from '../platform/accelerator';
 import type { ImageCmdItem } from './commands';
-import { ChevronIcon, DocIcon, ExportIcon, ImageCommandIcon, OpenIcon, StickerIcon, TrashIcon } from './icons';
+import { ChevronIcon, DocIcon, ExportIcon, ImageCommandIcon, StickerIcon } from './icons';
 import { CaptureIcon, ScreenCaptureIcon, WindowCaptureIcon } from './platformIcons';
 import { PopList, usePopover } from './Popover';
 import { InfoIcon } from '../inspector/icons';
 import { useAdvanced } from './advancedMode';
-import { keyTip, useKeysShown } from './shortcutHints';
+import { keyTip, useKeysShown, useLabelsShown } from './shortcutHints';
 import { AdvancedSwitch } from './StageCorners';
 
 interface Props {
@@ -23,16 +23,14 @@ interface Props {
   onHistory?(): void; historyOpen?: boolean;
   /** Saves the picture and its objects as an editable document. */
   onSaveDocument?(): void;
-  mock: boolean; busy: boolean; canClear: boolean;
+  mock: boolean; busy: boolean;
   /** Reserve room for the macOS traffic lights (overlay title bar, not fullscreen). */
   trafficInset: boolean; mac: boolean;
-  imageCommands: ImageCmdItem[]; onImageCommand(id: ImageCommand): void;
   stickersOpen: boolean; onToggleStickers(): void;
   /** Info (inspector) tab of the right panel is showing. */
   inspectorOpen?: boolean; onToggleInspector?(): void;
-  onOpenImage(): void; onOpenFolder(): void;
-  /** One Open button for pictures and folders together; without it the split Open button (image / folder) shows. */
-  onOpenAny?(): void; onExport(): void; onClear(): void; onClose(): void;
+  /** Share: the save as / export / send sheet. */
+  onExport(): void; onClose(): void;
   // P0 completion (docs/p0-completion.md "Workspace chrome"); optional until wired
   /** Capture modes available here ([] or absent = no capture button). */
   captureModes?: CaptureMode[]; onCapture?(mode: CaptureMode): void;
@@ -93,12 +91,13 @@ const CAPTURE_ITEMS: { mode: CaptureMode; label: string; icon: () => ReactElemen
 ];
 
 const RECORD_ITEMS: { mode: CaptureMode; label: string; icon: () => ReactElement }[] = [
-  { mode: 'region', label: 'Record region…', icon: CaptureIcon }, { mode: 'screen', label: 'Record screen', icon: ScreenCaptureIcon },
+  { mode: 'region', label: 'Record region…', icon: CaptureIcon }, { mode: 'window', label: 'Record a window…', icon: WindowCaptureIcon }, { mode: 'screen', label: 'Record screen', icon: ScreenCaptureIcon },
 ];
 
 function CaptureSplit({ modes, shortcuts, mac, compact, busy, onCapture, videoModes = [], onRecord }: { modes: CaptureMode[]; shortcuts?: CaptureShortcuts; mac: boolean; compact: boolean; busy: boolean; onCapture(m: CaptureMode): void; videoModes?: CaptureMode[]; onRecord?(m: CaptureMode): void }) {
   // with no recorder found the items stay: they open the setup help
-  const records = onRecord ? RECORD_ITEMS.filter((i) => !videoModes.length || videoModes.includes(i.mode)) : [];
+  // window recording only where the windows can be listed (not offered by the setup help)
+  const records = onRecord ? RECORD_ITEMS.filter((i) => (videoModes.length ? videoModes.includes(i.mode) : i.mode !== 'window')) : [];
   const pop = usePopover();
   const primary: CaptureMode = modes.includes('region') ? 'region' : modes[0];
   const hint = (m: CaptureMode) => { const s = acceleratorToCommandShortcut(shortcuts?.[m]); return s ? displayShortcut(s, mac) : ''; };
@@ -130,7 +129,7 @@ function CaptureSplit({ modes, shortcuts, mac, compact, busy, onCapture, videoMo
 
 export function TopBar(p: Props) {
   const name = usePopover();
-  const open = usePopover();
+  const labelsOn = useLabelsShown();
   const bar = useRef<HTMLElement>(null);
   const [density, setDensity] = useState<Density>('labels');
   const [advanced] = useAdvanced();
@@ -143,10 +142,7 @@ export function TopBar(p: Props) {
   }, []);
   const has = p.docName != null;
   const captureModes = p.captureModes ?? [];
-  const labels = density === 'labels';
-  const run = p.onImageCommand;
-  const advItems = p.imageCommands.filter((c) => !NOT_IN_BAR.has(c.id));
-  const upscale = advItems.filter((c) => c.id === 'upscale2' || c.id === 'upscale4');
+  const labels = density === 'labels' && labelsOn;
 
   return (
     <>
@@ -170,34 +166,16 @@ export function TopBar(p: Props) {
 
         <div className="top-center" data-tauri-drag-region>
           {captureModes.length > 0 && p.onCapture && <CaptureSplit modes={captureModes} shortcuts={p.captureShortcuts} mac={p.mac} compact={!labels} busy={!!p.capturing} onCapture={p.onCapture} videoModes={p.videoModes} onRecord={p.onRecord} />}
-          <div className="top-wrap" ref={open.root}>
-            {p.onOpenAny ? (
-              <div className="split">
-                <button type="button" className="split-main open-any" onClick={p.onOpenAny} title={keyTip(t('Open pictures or a folder'), displayShortcut('⌘O', p.mac))} aria-label={t('Open')}><OpenIcon />{labels && <span>{t('Open')}</span>}</button>
-              </div>
-            ) : (<>
-            <div className="split">
-              <button type="button" className="split-main" onClick={p.onOpenImage} title={keyTip(t('Open image…'), displayShortcut('⌘O', p.mac))}><OpenIcon />{labels && <span>{t('Open')}</span>}</button>
-              <button type="button" data-trigger className="split-arrow" aria-label={t('More open options')} aria-haspopup="menu" aria-expanded={open.open} onClick={() => open.setOpen(!open.open)}><ChevronIcon /></button>
-            </div>
-            {open.open && (
-              <PopList label={t('Open')} align="start">
-                <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { open.close(); p.onOpenImage(); }}>{t('Open image…')}<kbd>{displayShortcut('⌘O', p.mac)}</kbd></button>
-                <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { open.close(); p.onOpenFolder(); }}>{t('Open folder…')}<kbd>{displayShortcut('⇧⌘O', p.mac)}</kbd></button>
-              </PopList>
-            )}
-            </>)}
+          <div className="split share-split">
+            <button type="button" className="split-main" onClick={p.onExport} disabled={!has || p.busy || p.covered} aria-label={t('Share')}
+              title={keyTip(t('Share, save as or export…'), displayShortcut('⇧⌘S', p.mac))}><ExportIcon />{labels && <span>{t('Share')}</span>}</button>
           </div>
         </div>
 
         <div className="top-right" data-tauri-drag-region>
           {p.mock && <span className="badge" title={t('No Tauri backend detected: synthetic image and folder')}>{t('MOCK')}</span>}
-          <button type="button" className="icon-btn" onClick={p.onExport} disabled={!has || p.busy || p.covered} aria-label={t('Save As or export')} title={keyTip(t('Save As / Export…'), displayShortcut('⇧⌘S', p.mac))}><ExportIcon /></button>
-          <button type="button" className="icon-btn" onClick={p.onClear} disabled={!has || !p.canClear || p.covered} aria-label={t('Clear annotations')} title={t('Clear annotations (undoable)')}><TrashIcon /></button>
-          <span className="top-sep" aria-hidden="true" />
           {/* simple mode: only the stickers panel; info, history and notifications come with Advanced */}
           {advanced && p.onToggleInspector && <button type="button" className="icon-btn" aria-pressed={!!p.inspectorOpen} onClick={p.onToggleInspector} aria-label={t('Toggle inspector')} title={keyTip(t('Inspector'), displayShortcut('⌘I', p.mac))}><InfoIcon /></button>}
-          <button type="button" className="icon-btn" aria-pressed={p.stickersOpen} onClick={p.onToggleStickers} aria-label={t('Toggle stickers panel')} title={t('Stickers panel (E)')}><StickerIcon /></button>
           {advanced && p.onHistory && <button type="button" className="icon-btn" aria-pressed={p.historyOpen} onClick={p.onHistory} aria-label={t('Action history')} title={keyTip(t('Action history'), displayShortcut('⌘Y', p.mac))}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1" /><path d="M3 4.5v4h4" /><path d="M12 7.5V12l3 2" /></svg>
           </button>}
@@ -205,26 +183,59 @@ export function TopBar(p: Props) {
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg>
             {!!p.unread && <span className="bell-badge" aria-label={t('{n} unread', { n: p.unread })}>{p.unread > 9 ? '9+' : p.unread}</span>}
           </button>}
+          {/* always the last one: the advanced buttons appear on its left, it never moves */}
+          <button type="button" className="icon-btn" aria-pressed={p.stickersOpen} onClick={p.onToggleStickers} aria-label={t('Toggle stickers panel')} title={keyTip(t('Stickers panel'), 'E')}><StickerIcon /></button>
         </div>
       </header>
 
-      {advanced && (
-        <div className="advbar" role="toolbar" aria-label={t('Advanced image tools')}>
-          <span className="advbar-side" aria-hidden="true" />
-          <div className="advbar-cmds">
-          {upscale.length > 0 && <UpscaleButton items={upscale} label onRun={run} />}
-          {advItems.filter((c) => c.id !== 'upscale2' && c.id !== 'upscale4').map((item, k, arr) => (
-            <span key={item.id} className="adv-item">
-              {ICON_ONLY.has(item.id) && k > 0 && !ICON_ONLY.has(arr[k - 1].id) && <span className="top-sep" aria-hidden="true" />}
-              <CommandButton item={item} label={!ICON_ONLY.has(item.id)} onRun={() => run(item.id)} />
-            </span>
-          ))}
-          </div>
-          {/* right of the commands, at the place it has in the background in simple mode (when it fits) */}
-          <span className="advbar-side advbar-end"><AdvancedSwitch /></span>
-        </div>
-      )}
     </>
   );
 }
 
+
+/**
+ * The band at the top of the stage, above the image. It is always there, so switching advanced mode moves nothing:
+ * simple mode shows only the Advanced switch on the stage background; advanced mode fills it with the image commands.
+ * One line only: labels go first when they do not fit, then the commands scroll.
+ */
+export function StageBand({ imageCommands, onImageCommand: run }: { imageCommands: ImageCmdItem[]; onImageCommand(id: ImageCommand): void }) {
+  const [advanced] = useAdvanced();
+  const labelsOn = useLabelsShown();
+  useKeysShown();
+  const cmds = useRef<HTMLDivElement>(null);
+  /** Width the commands need with their labels (measured while the labels show). */
+  const need = useRef(0);
+  const [fits, setFits] = useState(true);
+  const advItems = imageCommands.filter((c) => !NOT_IN_BAR.has(c.id));
+  const upscale = advItems.filter((c) => c.id === 'upscale2' || c.id === 'upscale4');
+  const sig = advItems.map((c) => c.id).join();
+  useLayoutEffect(() => {
+    const el = cmds.current; if (!el) return;
+    if (fits && labelsOn) need.current = el.scrollWidth;
+    if (fits && el.scrollWidth > el.clientWidth + 1) setFits(false);
+  });
+  useEffect(() => {
+    const el = cmds.current; if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setFits(!need.current || el.clientWidth + 1 >= need.current));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [advanced]);
+  useEffect(() => { need.current = 0; setFits(true); }, [sig, labelsOn]);
+  const label = labelsOn && fits;
+  return (
+    <div className={`stage-band${advanced ? ' on' : ''}`} role={advanced ? 'toolbar' : undefined} aria-label={advanced ? t('Advanced image tools') : undefined}>
+      {advanced && (
+        <div className="advbar-cmds" ref={cmds}>
+          {upscale.length > 0 && <UpscaleButton items={upscale} label={label} onRun={run} />}
+          {advItems.filter((c) => c.id !== 'upscale2' && c.id !== 'upscale4').map((item, k, arr) => (
+            <span key={item.id} className="adv-item">
+              {ICON_ONLY.has(item.id) && k > 0 && !ICON_ONLY.has(arr[k - 1].id) && <span className="top-sep" aria-hidden="true" />}
+              <CommandButton item={item} label={label && !ICON_ONLY.has(item.id)} onRun={() => run(item.id)} />
+            </span>
+          ))}
+        </div>
+      )}
+      <span className="band-end"><AdvancedSwitch /></span>
+    </div>
+  );
+}

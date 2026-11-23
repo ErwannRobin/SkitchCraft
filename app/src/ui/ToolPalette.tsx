@@ -13,7 +13,7 @@ import { ColorPicker, PipetteIcon } from './ColorPicker';
 import { formatHex } from './color';
 import { startEyedropper } from './eyedropper';
 import { SIZE_IDS, SIZE_NAMES, SIZE_SCALE_PX, LineWeightIcon, sizeContext, sizeSubject, sizeTitle, sizeToolGlyph, type SizeContext } from './sizeGlyphs';
-import { keyTip } from './shortcutHints';
+import { keyTip, useKeysShown } from './shortcutHints';
 
 const SHAPES: { id: ShapeVariant; label: string }[] = [
   { id: 'roundRect', label: 'Rounded rectangle' }, { id: 'rect', label: 'Rectangle' }, { id: 'line', label: 'Line' }, { id: 'ellipse', label: 'Ellipse' }, { id: 'highlightBox', label: 'Highlight box' },
@@ -30,6 +30,7 @@ const sameColor = (a: Color, b: Color) => a.r === b.r && a.g === b.g && a.b === 
 type StylePatch = Parameters<AnnotatorApi['setStyle']>[0];
 
 function ToolButton({ tool, annot, disabled }: { tool: ToolId; annot: AnnotatorApi; disabled?: boolean }) {
+  useKeysShown(); // tooltips follow the "Show shortcuts" switch
   const { open, setOpen, root, close } = usePopover();
   useEffect(() => { if (disabled) setOpen(false); }, [disabled, setOpen]);
   // crop options live in the options bar above the image, not in a flyout

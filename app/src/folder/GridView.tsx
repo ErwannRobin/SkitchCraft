@@ -26,7 +26,7 @@ import type { GridLayout, VisibleRange } from './gridLayout';
 import { isNavKey, navigate } from './gridNav';
 import { Thumb } from './Thumb';
 import './folder.css';
-import { keyTip } from '../ui/shortcutHints';
+import { keyTip, useKeysShown } from '../ui/shortcutHints';
 
 export type { SortChoice, SortKey };
 
@@ -117,6 +117,7 @@ function SortMenu({ sort, onSort }: { sort: SortChoice; onSort(s: SortChoice): v
 }
 
 export function GridView({ listing, backend, current, annotated, sort, onSort, thumbSize, onThumbSize, onOpen, onClose, onCompare }: GridViewProps) {
+  useKeysShown(); // tooltips follow the "Show shortcuts" switch
   const n = listing.entries.length;
   const uid = useId();
   const scroller = useRef<HTMLDivElement>(null);

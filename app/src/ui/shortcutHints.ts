@@ -42,3 +42,30 @@ function subscribe(l: () => void): () => void { listeners.add(l); return () => {
 
 /** Hints shown (re-renders when advanced mode or the switch changes). */
 export function useKeysShown(): boolean { return useSyncExternalStore(subscribe, keysShown, keysShown); }
+
+// Text labels on buttons: one per-viewer switch (under "Show shortcuts" in advanced mode). It applies in both modes,
+// so switching advanced mode never changes a button's width.
+export const SHOW_LABELS_KEY = 'skitch.showLabels';
+function readLabels(): boolean {
+  try { const v = localStorage.getItem(SHOW_LABELS_KEY); return v == null ? true : JSON.parse(v) === true; } catch { return true; }
+}
+let labels = readLabels();
+
+/** Buttons show their text labels. */
+export const labelsShown = (): boolean => labels;
+
+export function setLabelsShown(on: boolean): void {
+  labels = on;
+  try { localStorage.setItem(SHOW_LABELS_KEY, JSON.stringify(on)); } catch { /* storage off */ }
+  syncLabels(); for (const l of listeners) l();
+}
+
+/** `<html data-labels="off">` hides the `.lbl` texts of buttons. */
+function syncLabels(): void {
+  if (typeof document === 'undefined') return;
+  document.documentElement.dataset.labels = labels ? 'on' : 'off';
+}
+syncLabels();
+
+/** Labels shown (re-renders when the switch changes). */
+export function useLabelsShown(): boolean { return useSyncExternalStore(subscribe, labelsShown, labelsShown); }

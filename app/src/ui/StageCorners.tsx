@@ -1,19 +1,18 @@
-// Switches drawn in the background around the image, behind the picture (not in a bar): Advanced at the top right
-// (simple mode; advanced mode moves it into the second line of the top bar, at the same place), Show shortcuts at the
-// bottom right (advanced mode). The picture covers them; where the background shows, a click reaches them through the
+// Switches drawn in the background around the image, behind the picture (not in a bar): Show shortcuts and Show labels
+// at the bottom right (advanced mode). The Advanced switch is at the right of the band above the image (`StageBand`). The picture covers them; where the background shows, a click reaches them through the
 // canvas (`useBackgroundControls`).
-import { useCallback, useEffect, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { useCallback, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { t } from '../i18n';
 import { useAdvanced } from './advancedMode';
-import { setShowKeysPref, showKeysPref, useKeysShown } from './shortcutHints';
+import { setLabelsShown, setShowKeysPref, showKeysPref, useKeysShown, useLabelsShown } from './shortcutHints';
 import { SparkleIcon } from './icons';
 
-/** The Advanced switch (`bg`: drawn behind the picture, in the background). */
-export function AdvancedSwitch({ bg = false }: { bg?: boolean }) {
+/** The Advanced switch. */
+export function AdvancedSwitch() {
   const [advanced, setAdvanced] = useAdvanced();
   return (
-    <button type="button" className={`adv-switch${bg ? ' stage-adv' : ''}${advanced ? ' on' : ''}`} role="switch" aria-checked={advanced}
-      data-bg-control={bg ? '' : undefined} onClick={() => setAdvanced(!advanced)}
+    <button type="button" className={`adv-switch${advanced ? ' on' : ''}`} role="switch" aria-checked={advanced}
+      onClick={() => setAdvanced(!advanced)}
       title={t(advanced ? 'Hide advanced tools and panels' : 'Show advanced tools and panels')} aria-label={t('Advanced image tools')}>
       <SparkleIcon /><span>{t('Advanced')}</span><span className="adv-knob" aria-hidden="true" />
     </button>
@@ -22,12 +21,19 @@ export function AdvancedSwitch({ bg = false }: { bg?: boolean }) {
 
 export function StageCorners() {
   const [advanced] = useAdvanced();
-  useKeysShown(); // re-render when the switch changes
+  useKeysShown(); // re-render when the switches change
+  const labels = useLabelsShown();
+  // advanced mode: Show shortcuts, and Show labels under it (the Advanced switch itself is in the band above the image)
   return advanced ? (
-    <label className="stage-keys" data-bg-control="" title={t('Show keyboard shortcuts on buttons, in tooltips and beside the image')}>
-      <input type="checkbox" checked={showKeysPref()} onChange={(e) => setShowKeysPref(e.target.checked)} />{t('Show shortcuts')}
-    </label>
-  ) : <AdvancedSwitch bg />;
+    <div className="stage-keys">
+      <label data-bg-control="" title={t('Show keyboard shortcuts on buttons, in tooltips and beside the image')}>
+        <input type="checkbox" checked={showKeysPref()} onChange={(e) => setShowKeysPref(e.target.checked)} />{t('Show shortcuts')}
+      </label>
+      <label data-bg-control="" title={t('Show text labels on buttons')}>
+        <input type="checkbox" checked={labels} onChange={(e) => setLabelsShown(e.target.checked)} />{t('Show labels')}
+      </label>
+    </div>
+  ) : null;
 }
 
 /** A rectangle in client px: what the canvas draws; a press inside it stays with the canvas. */
@@ -47,16 +53,9 @@ export function bgControlAt(stage: Element, x: number, y: number, picture: Pictu
 
 /**
  * Background controls sit behind the canvas, so presses reach the canvas first. Catch them in the capture phase on the
- * stage: a press on the bare background over a control clicks it (and hovering shows it). Also keeps `--stage-right`
- * (the room right of the stage) so the Advanced switch keeps its place when it moves into the top bar.
+ * stage: a press on the bare background over a control clicks it (and hovering shows it).
  */
-export function useBackgroundControls(stage: RefObject<HTMLElement | null>, picture: RefObject<LocalRect>) {
-  useEffect(() => {
-    const el = stage.current; if (!el || typeof ResizeObserver === 'undefined') return;
-    const set = () => document.documentElement.style.setProperty('--stage-right', `${Math.max(0, window.innerWidth - el.getBoundingClientRect().right)}px`);
-    const ro = new ResizeObserver(set); ro.observe(el); window.addEventListener('resize', set); set();
-    return () => { ro.disconnect(); window.removeEventListener('resize', set); };
-  }, [stage]);
+export function useBackgroundControls(picture: RefObject<LocalRect>) {
   const hit = (e: ReactPointerEvent<HTMLElement>): HTMLElement | null => {
     const target = e.target as Element;
     // only presses that land on the canvas or the bare stage (not on a bar, a field or a button above it)
