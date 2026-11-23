@@ -1,9 +1,10 @@
 import type { EditProgress } from '../lib/types';
 import './edit.css';
 import { t } from '../i18n';
-import { keyTip } from '../ui/shortcutHints';
+import { keyTip, useKeysShown } from '../ui/shortcutHints';
 
 export function ProgressView({ label, progress, onCancel }: { label: string; progress: EditProgress | null; onCancel: (() => void) | null }) {
+  useKeysShown(); // tooltips follow the "Show shortcuts" switch
   const pct = progress ? Math.round(progress.fraction * 100) : null;
   return (
     <div className="edit-progress" role="status" aria-live="polite" aria-busy="true">

@@ -6,7 +6,7 @@ import type { FolderListing } from '../lib/types';
 import { GridIcon } from '../inspector/icons';
 import { Thumb } from './Thumb';
 import './folder.css';
-import { keyTip } from '../ui/shortcutHints';
+import { keyTip, useKeysShown } from '../ui/shortcutHints';
 
 const ITEM_W = 96, GAP = 6, STEP = ITEM_W + GAP, BUFFER = 4;
 
@@ -17,6 +17,7 @@ export function Filmstrip({ listing, current, backend, onSelect, annotated, onCo
   numbered?: boolean;
   /** Shown at the left of the strip (the chip of the folder a PDF was opened from). */
   lead?: ReactNode }) {
+  useKeysShown(); // tooltips follow the "Show shortcuts" switch
   const box = useRef<HTMLDivElement>(null);
   const [range, setRange] = useState({ first: 0, last: 20 });
   const n = listing.entries.length;

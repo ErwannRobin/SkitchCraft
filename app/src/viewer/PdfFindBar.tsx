@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from 'react';
 import { t } from '../i18n';
-import { keyTip } from '../ui/shortcutHints';
+import { keyTip, useKeysShown } from '../ui/shortcutHints';
 
 interface Props {
   query: string;
@@ -20,6 +20,7 @@ const Chevron = ({ up }: { up?: boolean }) => (
 
 /** The small find bar at the top right of a PDF page: the query, "3 of 12", previous / next, close. */
 export function PdfFindBar({ query, onQuery, count, cursor, busy, onStep, onClose, inputRef }: Props) {
+  useKeysShown(); // tooltips follow the "Show shortcuts" switch
   // focused with its text selected when it opens
   useEffect(() => { inputRef.current?.focus(); inputRef.current?.select(); }, [inputRef]);
   const has = query.trim() !== '';

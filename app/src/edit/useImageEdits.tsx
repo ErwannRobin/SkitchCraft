@@ -29,6 +29,8 @@ export interface ImageEditsOptions {
   /** Every doc an edit or Replace creates; App closes it once unreferenced. */
   onDocCreated(summary: ImageSummary): void;
   notify: Notify;
+  /** Runs an edit on an animation or a video (frame by frame, by App) instead; false when the picture is a still. */
+  animatedEdit?(op: EditOp): boolean;
 }
 
 export interface ImageEdits {
@@ -344,7 +346,12 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
       modeBar = <AdjustBar {...common} applyDisabled={adjustIssue} values={adj} onChange={(k, v) => setAdj((a) => ({ ...a, [k]: v }))} onResetAll={() => setAdj(ZERO_ADJUSTMENTS)} />;
     } else if (mode === 'resize') {
       modeBar = <ResizeSheet base={displayDoc} maxPixels={capabilities?.maxPixels ?? null} onCancel={cancel}
-        onApply={(width, height) => runEdit({ op: 'resize', width, height })} />;
+        onApply={(width, height) => {
+          const op: EditOp = { op: 'resize', width, height };
+          // a video or an animation is resized frame by frame (it shrinks the file too)
+          if (latest.current.animatedEdit?.(op)) { setMode(null); return; }
+          runEdit(op);
+        }} />;
     }
   }
 

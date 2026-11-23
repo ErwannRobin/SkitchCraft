@@ -5,7 +5,6 @@ import { t } from '../i18n';
 import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, STAMPS, type AnnotatorApi, type StampId } from '../annotate/toolState';
 import type { Annotation, Color, Rect } from '../lib/types';
 import { EyeOffIcon, GlyphIcon, ImageCommandIcon, Svg, TrashIcon } from './icons';
-import { useAdvanced } from './advancedMode';
 import { isLinkNote } from '../viewer/pdfLinks';
 import { isIdentity, type CorrectionKind, type Corrections } from '../edit/corrections';
 import { FILL_GLYPH, GLYPH, REDACT_GLYPH, STAMP_GLYPH } from './toolGlyphs';
@@ -14,7 +13,7 @@ import { formatHex } from './color';
 import { startEyedropper } from './eyedropper';
 import { usePopover } from './Popover';
 import { SizeChips, sizeContext, sizeSubject } from './sizeGlyphs';
-import { keyTip } from './shortcutHints';
+import { keyTip, useKeysShown } from './shortcutHints';
 
 const rgb = (c: Color) => `rgb(${c.r}, ${c.g}, ${c.b})`;
 const same = (a: Color | undefined | null, b: Color | undefined | null) => !!a && !!b && a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
@@ -267,6 +266,7 @@ function ImageOpacity({ annot, image }: { annot: AnnotatorApi; image: Extract<An
 }
 
 function ItemBar({ annot, items }: { annot: AnnotatorApi; items: Annotation[] }) {
+  useKeysShown(); // tooltips follow the "Show shortcuts" switch
   const kinds = new Set(items.map((a) => a.kind));
   const sizeCtx = items.map((a) => sizeContext('select', undefined, sizeSubject(a))).find((c) => c !== null) ?? null;
   const st = { ...annot.style, ...(annot.selectionStyle ?? {}) };
@@ -447,7 +447,7 @@ function StyleBar({ annot }: { annot: AnnotatorApi }) {
 
 const EyeIcon = () => <Svg size={18}><path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" /><circle cx="12" cy="12" r="2.8" /></Svg>;
 
-/** Pointer tool, nothing selected (advanced mode): hide the annotations to work on the picture alone. */
+/** Pointer tool, nothing selected: hide the annotations to work on the picture alone, or delete them all (undoable). */
 function SelectBar({ annot }: { annot: AnnotatorApi }) {
   const hidden = annot.annotationsHidden;
   const label = t(hidden ? 'Show annotations' : 'Hide annotations');
@@ -455,7 +455,10 @@ function SelectBar({ annot }: { annot: AnnotatorApi }) {
   return (
     <div className="ctxbar" role="toolbar" aria-label={t('Options')}>
       <button type="button" className="ctx-btn" aria-pressed={hidden} disabled={none} title={label} onClick={() => annot.setAnnotationsHidden(!hidden)}>
-        {hidden ? <EyeIcon /> : <EyeOffIcon size={18} />} {label}
+        {hidden ? <EyeIcon /> : <EyeOffIcon size={18} />} <span className="lbl">{label}</span>
+      </button>
+      <button type="button" className="ctx-btn" disabled={!annot.annotations.length} title={t('Clear annotations (undoable)')} aria-label={t('Clear annotations')} onClick={annot.clear}>
+        <TrashIcon size={18} /> <span className="lbl">{t('Clear annotations')}</span>
       </button>
     </div>
   );
@@ -469,9 +472,8 @@ export function ContextBar({ annot, avoid = null, rotation, pinned = false, onPi
   const ids = new Set(annot.selectedIds);
   const items = annot.selectedIds.length ? annot.annotations.filter((a) => ids.has(a.id)) : [];
   const crop = annot.tool === 'crop' && annot.cropDraft;
-  const [advanced] = useAdvanced();
-  // the pointer tool's option in advanced mode, nothing selected: hide the annotations (greyed out with none to hide)
-  const hideSwitch = advanced && annot.tool === 'select' && !items.length && !crop;
+  // the pointer tool's options, nothing selected: hide or clear the annotations (greyed out with none)
+  const hideSwitch = annot.tool === 'select' && !items.length && !crop;
   const content = crop ? <CropBar annot={annot} rotation={rotation} /> : items.length ? <ItemBar annot={annot} items={items} />
     : hideSwitch ? <SelectBar annot={annot} /> : null;
   if (pinned) return <Dock onPin={onPin}>{content ?? <StyleBar annot={annot} />}</Dock>;

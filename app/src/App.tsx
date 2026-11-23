@@ -79,9 +79,9 @@ import { HistoryPanel } from './ui/HistoryPanel';
 import { AboutSheet } from './ui/AboutSheet';
 import { useNotifications } from './ui/notifications';
 import tauriConf from '../src-tauri/tauri.conf.json';
-import { TopBar } from './ui/TopBar';
+import { StageBand, TopBar } from './ui/TopBar';
 import { ToolPalette } from './ui/ToolPalette';
-import { isAdvanced, useAdvanced } from './ui/advancedMode';
+import { isAdvanced } from './ui/advancedMode';
 
 const params = new URLSearchParams(window.location.search);
 const mac = isMacPlatform();
@@ -334,6 +334,8 @@ function AnimatedUnderlay({ url, player, doc, view, vp, warp = null }: { url: st
 }
 
 const MEDIA_OPS = new Set<ImageCommand>(['rotateLeft', 'rotateRight', 'flipHorizontal', 'flipVertical']);
+/** Image commands that also work on an animation or a video open for annotation (re-encoded frame by frame). */
+const ANIM_EDITS = new Set<ImageCommand>(['resize']);
 const PARKED_MAX = 6;
 
 export default function App({ backend }: { backend: Backend }) {
@@ -381,13 +383,11 @@ export default function App({ backend }: { backend: Backend }) {
   /** The options band pinned above the image (remembered). */
   const [pinned, setPinned] = useState(() => { try { return localStorage.getItem(PIN_KEY) === '1'; } catch { return false; } });
   const togglePin = useCallback(() => setPinned((p) => { try { localStorage.setItem(PIN_KEY, p ? '0' : '1'); } catch { /* not kept */ } return !p; }), []);
-  // advanced mode: the tool options always sit in the band above the image (no pin button)
-  const [advancedUi] = useAdvanced();
-  const optionsPinned = pinned || advancedUi, onPinOptions = advancedUi ? undefined : togglePin;
+  // the same in both modes: switching advanced mode never pins the options (the image would move)
+  const optionsPinned = pinned, onPinOptions = togglePin;
   // switches drawn behind the picture: presses on the bare background reach them (ui/StageCorners.tsx)
-  const stageRef = useRef<HTMLElement>(null);
   const pictureRef = useRef<LocalRect>(null);
-  const bgControls = useBackgroundControls(stageRef, pictureRef);
+  const bgControls = useBackgroundControls(pictureRef);
   const setAvoid = useCallback((r: Rect | null) => setAvoidState((p) => (sameRect(p, r) ? p : r)), []);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [wheelMode, setWheelModeState] = useState<WheelMode>(() => loadJson(WHEEL_KEY, 'auto', isWheelMode));
@@ -525,7 +525,8 @@ export default function App({ backend }: { backend: Backend }) {
   }, [backend, liveDocIds]);
   const onDocCreated = useCallback((s: ImageSummary) => { if (s.docId !== docRef.current?.docId) derived.current.set(s.docId, { born: Date.now() }); }, []);
   const notify = useCallback<Notify>((type, title, detail, action) => { push(type, title, detail, action); }, [push]);
-  const edits = useImageEdits({ backend, annotator: ann, displayDoc, onDocCreated, notify });
+  const animatedEditRef = useRef<(op: EditOp) => boolean>(() => false);
+  const edits = useImageEdits({ backend, annotator: ann, displayDoc, onDocCreated, notify, animatedEdit: (op) => animatedEditRef.current(op) });
   const editsRef = useRef(edits); editsRef.current = edits;
   /** Copy, cut, delete, lift and filters of the pixel selection (pointer tool). */
   const pixel = usePixelOps({ backend, annot, edits: editsRef, notify, fail });
@@ -1071,6 +1072,12 @@ export default function App({ backend }: { backend: Backend }) {
     if (animated.current.has(d.path)) void reworkAnimation((p) => backend.editAnimation(p, op), op, after, true);
     else editsRef.current.runOp(op, after && ((s) => window.setTimeout(() => after(s), 0)));
   }, [backend, reworkAnimation]);
+  animatedEditRef.current = (op) => {
+    const d = annot.current.displayDoc;
+    if (!d || !animated.current.has(d.path)) return false;
+    applyEdit(op);
+    return true;
+  };
   // ---- editable documents (.skitchcraft): the picture and every object, reopened ready to edit
   /** Picture file -> the `.skitchcraft` document it came from (or was last saved to): ⌘S saves back there. */
   const docFiles = useRef(new Map<string, string>());
@@ -1756,7 +1763,12 @@ export default function App({ backend }: { backend: Backend }) {
   const runImage = useCallback((id: ImageCommand) => {
     if (mediaRef.current) { if (MEDIA_OPS.has(id)) runMediaOp(id as MediaOp); return; }
     const ad = annot.current.displayDoc;
-    if (ad && animated.current.has(ad.path)) { if (MEDIA_OPS.has(id) && !coveredRef.current) void turnAnimation(id as MediaOp); return; }
+    if (ad && animated.current.has(ad.path)) {
+      if (MEDIA_OPS.has(id) && !coveredRef.current) void turnAnimation(id as MediaOp);
+      // Resize… shrinks a video or an animation: the sheet, then every frame (applyEdit)
+      else if (ANIM_EDITS.has(id) && !coveredRef.current) editsRef.current.run(id);
+      return;
+    }
     if (!coveredRef.current) editsRef.current.run(id);
   }, [runMediaOp, turnAnimation]);
 
@@ -2258,7 +2270,7 @@ export default function App({ backend }: { backend: Backend }) {
     const e = canvasExtent(displayDoc.width, displayDoc.height, growAnnotations, null, measureText);
     return isGrown(e, displayDoc.width, displayDoc.height) ? e : null;
   }, [displayDoc, pdfPage, anim, growAnnotations]);
-  const imageItems: ImageCmdItem[] = IMAGE_COMMANDS.map((c) => ({ ...c, reason: media || anim ? (MEDIA_OPS.has(c.id) ? (anim && busy ? t('Another edit is running') : null) : isVideo && !media ? t('Not available for videos') : t('Not available for animations and videos'))
+  const imageItems: ImageCmdItem[] = IMAGE_COMMANDS.map((c) => ({ ...c, reason: media || anim ? (MEDIA_OPS.has(c.id) || (anim && !media && ANIM_EDITS.has(c.id)) ? (anim && busy ? t('Another edit is running') : null) : isVideo && !media ? t('Not available for videos') : t('Not available for animations and videos'))
     : covered ? COVERED_REASON : hasDoc ? edits.disabledReason(c.id) : 'Open an image first' }));
   const pct = Math.round(zoom.scale * zoom.dpr * 100);
   const hasSelection = ann.selectedIds.length > 0;
@@ -2351,10 +2363,10 @@ export default function App({ backend }: { backend: Backend }) {
 
   return (
     <div className="app">
-      <TopBar docName={pdfPage ? t('{name} — page {n} of {count}', { name: baseName(pdfPage.pdf), n: pdfPage.index + 1, count: pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? pdfPage.index + 1 }) : docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null} docPath={pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onFillScreen={fillScreen} onNotifications={host.showNotifications} notificationsOpen={stickers && panelTab === 'notifications'} unread={notif.unread} onHistory={host.showHistory} historyOpen={stickers && panelTab === 'history'} onReveal={() => { const p = pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock && !params.get('showcase')} busy={busy || edits.busy} canClear={ann.annotations.length > 0}
-        trafficInset={trafficInset} mac={mac} imageCommands={imageItems} onImageCommand={runImage}
+      <TopBar docName={pdfPage ? t('{name} — page {n} of {count}', { name: baseName(pdfPage.pdf), n: pdfPage.index + 1, count: pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? pdfPage.index + 1 }) : docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null} docPath={pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onFillScreen={fillScreen} onNotifications={host.showNotifications} notificationsOpen={stickers && panelTab === 'notifications'} unread={notif.unread} onHistory={host.showHistory} historyOpen={stickers && panelTab === 'history'} onReveal={() => { const p = pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock && !params.get('showcase')} busy={busy || edits.busy}
+        trafficInset={trafficInset} mac={mac}
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
-        onOpenImage={pickFile} onOpenAny={backend.pickOpenPaths ? pickFile : undefined} onOpenFolder={pickFolder} onExport={host.saveAs} onClear={ann.clear} onClose={host.closeImage} covered={covered}
+        onExport={host.saveAs} onClose={host.closeImage} covered={covered}
         captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} capturing={platform.capturing} onCapture={platform.capture} videoModes={platform.videoModes} onRecord={platform.record}
         onSave={host.save} dirty={currentDirty} />
 
@@ -2377,7 +2389,10 @@ export default function App({ backend }: { backend: Backend }) {
         <div className={`palette-slot${gridMode || compareState || media ? ' palette-off' : ''}`} inert={gridMode || !!compareState || !!media}>
           <ToolPalette annot={ann} disabled={!displayDoc} />
         </div>
-        <main className="stage" ref={stageRef} {...bgControls}>
+        {/* the band above the image is always there: switching advanced mode moves nothing below it */}
+        <main className="stage-col">
+        <StageBand imageCommands={imageItems} onImageCommand={runImage} />
+        <div className="stage" {...bgControls}>
           <ImageCanvas
             ref={canvas} {...ann.canvasBindings} cursor={displayDoc ? ann.canvasBindings.cursor : 'default'} doc={displayDoc} backend={backend} wheelMode={wheelMode}
             onZoom={(scale, dpr, fit) => setZoom((z) => (z.scale === scale && z.dpr === dpr && z.fit === fit ? z : { scale, dpr, fit }))}
@@ -2403,8 +2418,7 @@ export default function App({ backend }: { backend: Backend }) {
           {!doc && !media && <EmptyState mac={mac} recent={recentPaths} unsaved={recoveryList.sessions ?? []} unsavedBusy={restoring}
             onRestoreUnsaved={restoreUnsaved} onDiscardUnsaved={discardUnsaved} onOpenImage={pickFile} onOpenPath={openPath}
             lastOpen={lastOpen && { path: lastOpen.path, page: lastOpen.page, annotations: lastOpen.annotations.length }} onReopenLast={reopenLast}
-            captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} onCapture={platform.capture} onPaste={platform.paste} onNew={newBlank}
-            videoModes={platform.videoModes} onRecord={platform.record} videoAudio={!!platform.capabilities?.videoAudio} />}
+            onPaste={platform.paste} onNew={newBlank} canRecord={!!platform.record} videoAudio={!!platform.capabilities?.videoAudio} />}
           {gridMode && listing && (
             <div className="stage-overlay">
               {parent && (parentMode(parent) === 'single' || !pagesOpen)
@@ -2423,7 +2437,7 @@ export default function App({ backend }: { backend: Backend }) {
           )}
           {busy && <div className="busy" role="status">{t('Working…')}</div>}
           <Toasts toasts={toasts} dismiss={dismiss} clear={clearToasts} />
-
+        </div>
         </main>
         <div className={`panel-wrap${stickers ? ' open' : ''}`} inert={!stickers}>
           <div className="panel-shell">

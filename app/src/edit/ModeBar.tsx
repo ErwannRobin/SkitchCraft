@@ -5,7 +5,7 @@ import type { Adjustments, AngleFill } from '../lib/types';
 import { ADJUSTMENT_KEYS } from './adjust';
 import { extendedSize } from './geometry';
 import './edit.css';
-import { keyTip } from '../ui/shortcutHints';
+import { keyTip, useKeysShown } from '../ui/shortcutHints';
 
 type Side = keyof Margins;
 const SIDES: { key: Side; label: string }[] = [
@@ -18,6 +18,7 @@ const PRESETS: { id: ExtendPreset; label: string }[] = [
 interface Common { onApply(): void; onCancel(): void; applyDisabled: string | null }
 
 function Actions({ onApply, onCancel, applyDisabled }: Common) {
+  useKeysShown(); // tooltips follow the "Show shortcuts" switch
   return (
     <>
       <button type="button" className="edit-apply" onClick={onApply} disabled={applyDisabled !== null} title={applyDisabled ?? 'Apply (Enter)'}>{t('Apply')}</button>
@@ -62,11 +63,12 @@ export function StraightenBar({ detecting, problem, onDetect, ...common }: Commo
 }
 
 export function RedEyeBar({ count, canRemove, onRemove, ...common }: Common & { count: number; canRemove: boolean; onRemove(): void }) {
+  useKeysShown();
   return (
     <div className="edit-bar" role="toolbar" aria-label={t('Fix red eyes')}>
       <strong>{t('Fix red eyes')}</strong>
       <span className="edit-note">{count === 0 ? 'Drag a circle over each red eye' : `${count} circle${count === 1 ? '' : 's'}`}</span>
-      <button type="button" onClick={onRemove} disabled={!canRemove} title={t('Remove selected (Delete)')}>{t('Remove selected')}</button>
+      <button type="button" onClick={onRemove} disabled={!canRemove} title={keyTip(t('Remove selected'), '⌫')}>{t('Remove selected')}</button>
       <Actions {...common} />
     </div>
   );

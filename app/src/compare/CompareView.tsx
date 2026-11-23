@@ -9,7 +9,7 @@ import { ImageCanvas, type CanvasHandle } from '../viewer/ImageCanvas';
 import type { NormView } from '../viewer/viewport';
 import { syncTargetView } from './sync';
 import './compare.css';
-import { keyTip } from '../ui/shortcutHints';
+import { keyTip, useKeysShown } from '../ui/shortcutHints';
 
 export type { NormView };
 
@@ -25,6 +25,7 @@ const noop = () => {};
 const isField = (t: EventTarget | null) => t instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
 
 export function CompareView({ backend, left, right, onClose, onSwap }: CompareViewProps) {
+  useKeysShown(); // tooltips follow the "Show shortcuts" switch
   const leftRef = useRef<CanvasHandle>(null), rightRef = useRef<CanvasHandle>(null);
   const [sync, setSync] = useState(true);
   const syncR = useRef(sync); syncR.current = sync;

@@ -64,6 +64,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 kbd { font: 11px var(--font); color: var(--muted); margin-left: auto; padding-left: 18px; white-space: nowrap; }
 /* shortcut hints: advanced mode with "Show shortcuts" on (ui/shortcutHints.ts); the shortcuts sheet always shows its keys */
 html[data-keys="off"] kbd:not(.kbd-keep) { display: none; }
+html[data-labels="off"] .lbl { display: none; }
 @supports (backdrop-filter: blur(1px)) {
   .pop, .ctx-menu, .palette-box, .sheet, .toast { -webkit-backdrop-filter: saturate(1.4) blur(18px); backdrop-filter: saturate(1.4) blur(18px); }
 }
@@ -78,9 +79,7 @@ html[data-keys="off"] kbd:not(.kbd-keep) { display: none; }
 /* Advanced tools switch: a pill with a sliding knob */
 .adv-knob { position: relative; width: 28px; height: 18px; border-radius: 99px; background: rgba(0,0,0,.2); box-shadow: inset 0 1px 2px rgba(0,0,0,.35); transition: background var(--dur) var(--ease); }
 .adv-knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.45); transition: transform var(--dur) var(--ease); }
-.advbar { position: relative; flex: none; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; padding: 4px 12px; background: var(--bar); border-bottom: 1px solid var(--sep); box-shadow: inset 0 1px 0 var(--hi-line); z-index: 4; animation: adv-in 160ms var(--ease); }
 .adv-item { display: inline-flex; align-items: center; }
-.advbar .cmd-btn:hover:not(:disabled) { background: var(--bezel); border-color: var(--bezel-border); box-shadow: var(--bezel-shadow); }
 @keyframes adv-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 .top-sep { width: 1px; height: 24px; background: var(--border); box-shadow: 1px 0 0 var(--hi-line); margin: 0 5px; flex: none; }
 .doc-name { height: 30px; padding: 0 8px; max-width: 240px; font-weight: 600; color: var(--chrome-text); text-shadow: 0 1px 0 var(--emboss); }
@@ -176,7 +175,17 @@ html[data-keys="off"] kbd:not(.kbd-keep) { display: none; }
 .swatch-item[aria-checked="true"] .swatch { box-shadow: 0 0 0 2px var(--accent); }
 .size-dot { display: block; border-radius: 50%; background: var(--text); }
 
-.stage { position: relative; flex: 1; min-width: 0; background: var(--canvas); }
+.stage-col { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--canvas); }
+.stage { position: relative; flex: 1; min-width: 0; min-height: 0; background: var(--canvas); }
+/* the band above the image (ui/TopBar.tsx StageBand): fixed height in both modes, so advanced mode moves nothing */
+.stage-band { position: relative; flex: none; height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 12px; z-index: 4; border-bottom: 1px solid transparent; }
+.stage-band.on { background: var(--bar); border-bottom-color: var(--sep); box-shadow: inset 0 1px 0 var(--hi-line); }
+.stage-band .advbar-cmds { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.stage-band .advbar-cmds::-webkit-scrollbar { display: none; }
+/* centred, but the start stays reachable when the commands scroll */
+.stage-band .advbar-cmds > :first-child { margin-left: auto; } .stage-band .advbar-cmds > :last-child { margin-right: auto; }
+.stage-band .band-end { flex: none; margin-left: auto; display: flex; }
+.stage-band .cmd-btn:hover:not(:disabled) { background: var(--bezel); border-color: var(--bezel-border); box-shadow: var(--bezel-shadow); }
 .canvas-wrap { position: absolute; inset: var(--dock-h, 0px) 0 0 0; overflow: hidden; touch-action: none; }
 .gl-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .annot-layer { position: absolute; left: 0; top: 0; pointer-events: none; overflow: hidden; }
@@ -210,12 +219,17 @@ html[data-keys="off"] kbd:not(.kbd-keep) { display: none; }
 .empty-actions .primary svg { color: inherit; }
 .empty-actions button kbd { margin: 0 -4px 0 2px; padding: 0 5px; font: 500 11px/17px -apple-system, system-ui, sans-serif; text-shadow: none; }
 .empty-actions .primary kbd { color: #fff; background: rgba(0,0,0,.18); border-color: rgba(255,255,255,.3); }
-.empty-row-label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--chrome-muted); margin-right: 2px; }
-/* start screen buttons: two rows on one grid, so the action and capture buttons line up column by column */
-/* equal fixed gutters keep the button columns centred whatever the label and switch widths */
-.empty-grid { --gutter: 104px; display: grid; column-gap: 8px; row-gap: 10px; align-items: center; margin: 10px 0 0; }
-.empty-grid .empty-row-label { justify-self: end; }
+/* start screen buttons: equal columns wide enough for a key badge, so showing the keys moves nothing */
+.empty-actions-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(140px, auto); column-gap: 8px; margin: 10px 0 0; }
 .empty-cell { display: flex; }
+/* the screen recording options under them: switches */
+.empty-studio { display: flex; justify-content: center; gap: 18px; margin-top: 6px; }
+.empty-toggle { position: relative; height: 28px; padding: 0 6px; gap: 7px; font-size: 12.5px; color: var(--chrome-text); text-shadow: 0 1px 0 var(--emboss); }
+.empty-toggle:hover:not(:disabled) { background: none; }
+.empty-toggle svg { color: var(--accent); }
+.empty-toggle[aria-checked="true"] .adv-knob { background: var(--accent); }
+.empty-toggle[aria-checked="true"] .adv-knob::after { transform: translateX(10px); }
+.empty-refused { position: absolute; top: 0; right: -4px; width: 14px; height: 14px; border-radius: 50%; background: var(--danger); color: #fff; font: 700 10px/14px var(--font); }
 .empty-cell > button { flex: 1; justify-content: center; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; background: var(--bezel); border: 1px solid var(--bezel-border); box-shadow: var(--bezel-shadow); color: var(--chrome-text); white-space: nowrap; }
 .empty-cell > button:hover:not(:disabled) { background: var(--bezel); filter: brightness(1.06); }
 .empty-cell > button:disabled { opacity: .5; }
@@ -225,10 +239,6 @@ html[data-keys="off"] kbd:not(.kbd-keep) { display: none; }
 .empty-cell > .primary svg { color: inherit; }
 .empty-cell > button kbd { margin: 0 -4px 0 2px; padding: 0 5px; font: 500 11px/17px -apple-system, system-ui, sans-serif; text-shadow: none; }
 .empty-cell > .primary kbd { color: #fff; background: rgba(0,0,0,.18); border-color: rgba(255,255,255,.3); }
-.empty-kind { justify-self: start; display: inline-flex; border: 1px solid var(--bezel-border); border-radius: 7px; overflow: hidden; box-shadow: var(--bezel-shadow); }
-.empty-kind button { height: 24px; padding: 0 9px; font-size: 11px; border: 0; border-radius: 0; background: var(--bezel); color: var(--chrome-muted); }
-.empty-kind button + button { border-left: 1px solid var(--bezel-border); }
-.empty-kind button[aria-checked="true"] { background: var(--accent); color: #fff; font-weight: 600; }
 .empty-recent { align-self: stretch; text-align: left; margin-top: 8px; }
 .empty-recent h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--chrome-muted); margin-bottom: 4px; }
 .empty-recent ul { list-style: none; margin: 0; padding: 0; }
@@ -395,22 +405,15 @@ html.overhang .drag-tab { height: calc(30px + var(--tab-drop)); bottom: calc(-1 
 /* the current tool's keys: faint text on the left of the image, under the options band (ui/ToolKeys.tsx) */
 .stage { isolation: isolate; } /* the hint text below sits behind the image (z-index -1), above the stage background */
 .tool-keys { position: absolute; left: 16px; top: calc(var(--dock-h, 0px) + 12px); z-index: -1; max-width: 200px; pointer-events: none; user-select: none; color: var(--chrome-muted); font-size: 11px; line-height: 1.35; text-shadow: 0 1px 0 var(--emboss); }
-/* the Advanced switch: in the background (simple mode) or at the same place in the top bar's second line (advanced) */
 .adv-switch { height: 24px; padding: 0 3px 0 6px; gap: 6px; border-radius: 99px; background: none; border: 0; color: var(--chrome-muted); font-size: 12px; font-weight: 500; white-space: nowrap; text-shadow: 0 1px 0 var(--emboss); }
 .adv-switch:hover:not(:disabled), .adv-switch.bg-hover { background: none; color: var(--chrome-text); }
 .adv-switch.on svg { color: var(--accent); }
 .adv-switch.on .adv-knob { background: var(--accent); }
 .adv-switch.on .adv-knob::after { transform: translateX(10px); }
-.stage-adv { position: absolute; right: 12px; top: calc(var(--dock-h, 0px) + 7px); z-index: -1; }
-.advbar { flex-wrap: nowrap; padding-right: 0; }
-.advbar-cmds { flex: 0 0 auto; max-width: calc(100% - 150px); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; }
-.advbar-side { flex: 1 1 0; }
-.advbar-end { flex: 1 1000 auto; min-width: min-content; display: flex; justify-content: flex-end; padding-left: 8px; }
-/* the room right of the stage (a side panel): kept when it fits, given up before the commands wrap */
-.advbar-end::after { content: ""; flex: 0 1 calc(var(--stage-right, 0px) + 12px); min-width: 0; }
 /* Show shortcuts: in the background, behind the picture (advanced mode) */
-.stage-keys { position: absolute; right: 16px; bottom: 14px; z-index: -1; display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--chrome-muted); cursor: pointer; text-shadow: 0 1px 0 var(--emboss); }
-.stage-keys.bg-hover { color: var(--chrome-text); }
+.stage-keys { position: absolute; right: 16px; bottom: 14px; z-index: -1; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 11.5px; color: var(--chrome-muted); cursor: pointer; text-shadow: 0 1px 0 var(--emboss); }
+.stage-keys label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.stage-keys label.bg-hover { color: var(--chrome-text); }
 .stage-keys input { margin: 0; accent-color: var(--accent); }
 .tool-keys p { margin: 0 0 5px; }
 .tool-keys span { display: block; font-weight: 600; color: var(--chrome-text); }
