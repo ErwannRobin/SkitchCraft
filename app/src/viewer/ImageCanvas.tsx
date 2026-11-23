@@ -10,6 +10,7 @@ import { EyedropperOverlay } from './EyedropperOverlay';
 import { imagePixelAt } from './samplePoint';
 import { actualSizeScale, clampView, fitView, imageToScreen, isFitNorm, normToView, pan, percentScale, revealView, screenToImage, viewToNorm, zoomAt, type Bounds, type NormView, type Size, type View } from './viewport';
 import { foldAngle, magnetRotation, notchZoomFactor, pinchWheelFactor, snapAngle, wheelAction, type WheelMode } from './wheel';
+import { t } from '../i18n';
 
 export interface CanvasHandle {
   fit(): void; actual(): void; zoomStep(dir: 1 | -1): void;
@@ -533,7 +534,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
           transition: viewRot.animate && !preview ? 'transform 150ms ease-out' : 'none',
         }}
       >
-        <canvas ref={canvas} className="gl-canvas" aria-label="Image viewer" role="img"
+        <canvas ref={canvas} className="gl-canvas" aria-label={t('Image viewer')} role="img"
           style={warp && doc ? { transformOrigin: '0 0', transform: cssMatrix(throughView(warp, view.scale, vp.width / 2 - view.cx * view.scale, vp.height / 2 - view.cy * view.scale)) } : undefined} />
         {doc && props.extent && grown(props.extent, doc) && (
           <div className="paper-frame" aria-hidden="true" style={{
@@ -542,7 +543,7 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
           }} />
         )}
         {glError && <div className="gl-error" role="alert">WebGL2 unavailable: {glError}</div>}
-        {!doc && !glError && <div className="empty">Open an image or folder, or drop one here.</div>}
+        {!doc && !glError && <div className="empty">{t('Open an image or folder, or drop one here.')}</div>}
         {doc && props.children?.(view, vp, { doc, interacting: interactingR.current, fetchTile: (d, l, c, r, sg) => backend.fetchTile(d, l, c, r, sg) })}
       </div>
       {doc && pipette && <EyedropperOverlay vp={vp} sample={samplePoint} />}

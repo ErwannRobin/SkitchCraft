@@ -46,7 +46,7 @@ export function Filmstrip({ listing, current, backend, onSelect, annotated, onCo
         onContextMenu={onContextMenu ? (ev) => { ev.preventDefault(); onContextMenu(i, ev.clientX, ev.clientY); } : undefined}>
         <Thumb entry={e} url={backend.thumbUrl(listing.listingId, i)} backend={backend} />
         {numbered && <i className="thumb-num" aria-hidden="true">{i + 1}</i>}
-        <span>{annotated?.has(e.path) && <b className="dot" title="Has annotations" aria-label="Has annotations" />}{e.name}</span>
+        <span>{annotated?.has(e.path) && <b className="dot" title={t('Has annotations')} aria-label={t('Has annotations')} />}{e.name}</span>
       </button>,
     );
   }
@@ -58,7 +58,7 @@ export function Filmstrip({ listing, current, backend, onSelect, annotated, onCo
   if (!onGrid && !lead) return strip;
   return (
     <div className="filmstrip-bar">
-      {onGrid && <button type="button" className="strip-grid" onClick={onGrid} aria-label="Show grid view" title={keyTip(t('Grid view'), gridShortcut)}><GridIcon /></button>}
+      {onGrid && <button type="button" className="strip-grid" onClick={onGrid} aria-label={t('Show grid view')} title={keyTip(t('Grid view'), gridShortcut)}><GridIcon /></button>}
       {lead}
       {strip}
     </div>

@@ -38,9 +38,9 @@ export function ExtendBar({ image, margins, problem, onPreset, onChange, ...comm
       </span>
       <span className="edit-group">
         {SIDES.map((s) => (
-          <label key={s.key} className="edit-field">{s.label}
+          <label key={s.key} className="edit-field">{t(s.label)}
             <input type="number" min={0} inputMode="numeric" placeholder="0" value={margins[s.key] || ''}
-              onChange={(e) => onChange(s.key, e.currentTarget.valueAsNumber)} aria-label={`${s.label} margin in pixels`} />
+              onChange={(e) => onChange(s.key, e.currentTarget.valueAsNumber)} aria-label={t('{side} margin in pixels', { side: t(s.label) })} />
           </label>
         ))}
       </span>
@@ -55,7 +55,7 @@ export function StraightenBar({ detecting, problem, onDetect, ...common }: Commo
     <div className="edit-bar" role="toolbar" aria-label={t('Straighten')}>
       <strong>{t('Straighten')}</strong>
       <span className="edit-note">{t('Drag the corners onto the document edges')}</span>
-      <button type="button" onClick={onDetect} disabled={detecting}>{detecting ? 'Detecting…' : 'Auto-detect'}</button>
+      <button type="button" onClick={onDetect} disabled={detecting}>{t(detecting ? 'Detecting…' : 'Auto-detect')}</button>
       <Actions {...common} applyDisabled={problem ?? common.applyDisabled} />
     </div>
   );

@@ -4,6 +4,7 @@ import { FONT_STACK, haloText, rgba, shadowText } from './geometry';
 import { lineBaseline, lineStyle, lineWidth } from './lineFont';
 import { cssBaseline, measureText } from './measure';
 import type { TextEditorState } from './useAnnotator';
+import { t } from '../i18n';
 
 const ACCENT = '#0a84ff';
 /** A blur this soon after opening is the press that opened the editor settling focus, not the user leaving. */
@@ -45,7 +46,7 @@ export function TextEditor({ ed, view, vp, onCommit, onCancel }: {
   const halo = ed.outline.a > 0 ? rgba(ed.outline) : 'transparent';
   return (
     <textarea
-      ref={ref} className="text-input" aria-label="Annotation text" value={val} rows={lines.length} spellCheck={false}
+      ref={ref} className="text-input" aria-label={t('Annotation text')} value={val} rows={lines.length} spellCheck={false}
       onChange={(e) => setVal(line ? e.target.value.replace(/\s*\n\s*/g, ' ') : e.target.value)}
       onCompositionStart={() => { composing.current = true; }}
       onCompositionEnd={() => { composing.current = false; composedAt.current = performance.now(); }}

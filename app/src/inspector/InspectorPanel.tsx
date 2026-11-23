@@ -69,7 +69,7 @@ function Gps({ gps, open, onToggle }: { gps: ImageMetadata['gps']; open: boolean
   return (
     <section className="insp-sec" aria-labelledby="insp-gps">
       <h3 id="insp-gps">{t('Location')}</h3>
-      <button type="button" className="insp-gps-badge" aria-expanded={open} onClick={onToggle} title={open ? 'Hide location' : 'Show location'}>
+      <button type="button" className="insp-gps-badge" aria-expanded={open} onClick={onToggle} title={t(open ? 'Hide location' : 'Show location')}>
         <span className="insp-pin" aria-hidden="true" />{t('Contains location')}<span className="insp-gps-hint">{open ? 'Hide' : 'Show'}</span>
       </button>
       {open && gps && (

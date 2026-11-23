@@ -2360,15 +2360,15 @@ export default function App({ backend }: { backend: Backend }) {
 
       {error && (
         <div className="banner" role="alert">
-          <span><strong>{error.code}</strong>: {error.message}</span>
-          <button type="button" onClick={() => setError(null)} aria-label="Dismiss error">Dismiss</button>
+          <span><strong>{error.code}</strong>: {t(error.message)}</span>
+          <button type="button" onClick={() => setError(null)} aria-label={t('Dismiss error')}>{t('Dismiss')}</button>
         </div>
       )}
 
       {queued.length > 0 && (
         <div className="banner" role="status">
-          <span>{queued.length} more recovered image{queued.length === 1 ? '' : 's'} waiting.</span>
-          <button type="button" onClick={() => { void showNextRestored(); }}>Show next</button>
+          <span>{t(queued.length === 1 ? '{n} more recovered image waiting.' : '{n} more recovered images waiting.', { n: queued.length })}</span>
+          <button type="button" onClick={() => { void showNextRestored(); }}>{t('Show next')}</button>
         </div>
       )}
 
@@ -2421,7 +2421,7 @@ export default function App({ backend }: { backend: Backend }) {
               <CompareView backend={backend} left={compareState.left} right={compareState.right} onClose={closeCompare} onSwap={swapCompare} />
             </div>
           )}
-          {busy && <div className="busy" role="status">Working…</div>}
+          {busy && <div className="busy" role="status">{t('Working…')}</div>}
           <Toasts toasts={toasts} dismiss={dismiss} clear={clearToasts} />
 
         </main>

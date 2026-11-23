@@ -7,6 +7,7 @@ import { CropOverlay, MarqueeOverlay, PixelSelectionOverlay, SelectionOverlay } 
 import { TextEditor } from './TextEditor';
 import type { Annotator } from './useAnnotator';
 import type { AnimationPlayer } from './animationPlayer';
+import { t } from '../i18n';
 
 interface Props {
   view: View; vp: Size; annotator: Annotator; ctx: CanvasCtx; player?: AnimationPlayer | null;
@@ -40,7 +41,7 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
   const cropRect = cropDraft ?? an.crop;
   return (
     <>
-      <svg className="annot-layer" width={vp.width} height={vp.height} aria-label="Annotations" role="img" style={{ pointerEvents: 'none' }}>
+      <svg className="annot-layer" width={vp.width} height={vp.height} aria-label={t('Annotations')} role="img" style={{ pointerEvents: 'none' }}>
         <defs>
           <pattern id="hatch" width={hs} height={hs} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width={hs} height={hs} fill="#888" />
