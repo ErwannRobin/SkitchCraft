@@ -58,7 +58,7 @@ export const saveToolStyle = (style: ToolStyle) => saveJson(TOOL_STYLE_KEY, styl
 
 export const EV = {
   style: 'studio-style', draw: 'studio-draw', cmd: 'studio-cmd', hello: 'studio-hello', drawOff: 'studio-draw-off', cameraState: 'studio-camera-state',
-  key: 'studio-key',
+  key: 'studio-key', cameraPick: 'studio-camera-pick',
 } as const;
 
 /** Tools the live drawing offers: no redact and no crop (they need the picture's pixels). */
@@ -169,6 +169,35 @@ export const resizeBubble = (win: Box, d: number): Box => bubbleWindow(win.x + w
 export function startBubble(area: Box, d = BUBBLE_START): Box {
   const dd = clampDiameter(d);
   return { x: area.x + BUBBLE_MARGIN - BUBBLE_SLACK, y: area.y + area.h - BUBBLE_MARGIN - dd - BUBBLE_SLACK, w: dd + 2 * BUBBLE_SLACK, h: dd + 2 * BUBBLE_SLACK };
+}
+/** How close (points) a dragged bubble comes to a snapping line before it sticks to it. */
+export const SNAP_DIST = 14;
+/**
+ * Snaps a bubble window being dragged inside `area`: the disc's sides to the area's sides (24 points in, like its first
+ * place) and its centre to the area's vertical or horizontal centre line, each axis on its own; else it stays where it is.
+ */
+export function snapBubble(win: Box, area: Box, dist = SNAP_DIST): Box {
+  const d = diameterOf(win);
+  const axis = (pos: number, start: number, size: number) => {
+    const disc = pos + BUBBLE_SLACK;
+    const lines = [start + BUBBLE_MARGIN, start + size - BUBBLE_MARGIN - d, start + size / 2 - d / 2];
+    let best = disc, gap = dist + 1e-9;
+    for (const l of lines) { const g = Math.abs(l - disc); if (g <= gap) { best = l; gap = g; } }
+    return best - BUBBLE_SLACK;
+  };
+  return { ...win, x: axis(win.x, area.x, area.w), y: axis(win.y, area.y, area.h) };
+}
+/** Width (points) of the band around the disc's edge that resizes it instead of moving it. */
+export const RING_GRAB = 10;
+/** Whether a press at (x, y) in a bubble window of `w` x `h` is on the disc's edge (resize), not inside it (move). */
+export function onRing(x: number, y: number, w: number, h: number, grab = RING_GRAB): boolean {
+  const r = (Math.min(w, h) - 2 * BUBBLE_SLACK) / 2;
+  return Math.abs(Math.hypot(x - w / 2, y - h / 2) - r) <= grab;
+}
+/** The resize cursor for a point at angle (x, y) from the disc's centre. */
+export function ringCursor(dx: number, dy: number): string {
+  const a = ((Math.atan2(dy, dx) * 180) / Math.PI + 180) % 180;
+  return a < 22.5 || a >= 157.5 ? 'ew-resize' : a < 67.5 ? 'nwse-resize' : a < 112.5 ? 'ns-resize' : 'nesw-resize';
 }
 /** Scale step of a wheel event (trackpad pinch arrives as a wheel with ctrlKey): about 1 % per delta unit, bounded. */
 export const wheelFactor = (deltaY: number) => Math.exp(-Math.max(-60, Math.min(60, deltaY)) * 0.01);

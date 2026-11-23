@@ -497,6 +497,8 @@ fn open_bar(app: &AppHandle, monitor: &PhysRect, area: Option<PhysRect>) -> Resu
         .skip_taskbar(true)
         .resizable(false)
         .focused(false)
+        // the first click on the bar acts at once (the app is usually not active while recording)
+        .accept_first_mouse(true)
         // macOS and Windows leave the bar out of screen recordings
         .content_protected(true)
         .inner_size(BAR_SIZE.0, BAR_SIZE.1)

@@ -25,7 +25,7 @@ export function RecordStatus({ backend, mode }: { backend: Backend; mode: Captur
         <>
           <button type="button" className="capture-cancel" onClick={r.discard}>{t('Discard')}</button>
           {r.canPause && (
-            <button type="button" className="capture-cancel" disabled={r.phase === 'pausing' || r.phase === 'resuming'} onClick={r.togglePause}>
+            <button type="button" className="capture-cancel" onClick={r.togglePause}>
               {t(paused ? 'Resume' : 'Pause')}
             </button>
           )}

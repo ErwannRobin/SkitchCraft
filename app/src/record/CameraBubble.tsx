@@ -1,13 +1,15 @@
 // The camera bubble (window `rec-camera`): the user's camera, mirrored, in a circle with a coloured border. It is a real window
-// on screen, so the recorder captures it. No visible controls (they would be in the video): drag to move, wheel or pinch to scale
-// around the centre, double-click for fullscreen (a second double-click or the bar's Fullscreen button comes back).
+// on screen, so the recorder captures it. No visible controls (they would be in the video): drag to move (it snaps to the sides
+// and the centre lines of the recorded area), drag its edge, wheel or pinch to resize around the centre, click to select it (the
+// bar's colours and size then change its border, which otherwise keeps the look it appeared with), double-click for fullscreen
+// (a second double-click or the bar's Fullscreen button comes back).
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { DEFAULT_STYLE } from '../annotate/toolState';
 import { t } from '../i18n';
 import { isTauri, type Backend } from '../lib/backend';
 import {
-  applyBox, borderWidth, BUBBLE_SIZES, currentBox, enterFullscreen, EV, exitFullscreen, listenStudio, resizeBubble, scaleBubble, sendTo, wheelFactor,
-  type Box, type StudioCameraCmd, type StudioStyle,
+  applyBox, borderWidth, BUBBLE_SIZES, currentBox, diameterOf, enterFullscreen, EV, exitFullscreen, listenStudio, onRing, resizeBubble, ringCursor, scaleBubble,
+  sendTo, snapBubble, wheelFactor, type Box, type StudioCameraCmd, type StudioStyle,
 } from './studio';
 import './record.css';
 
@@ -35,6 +37,19 @@ export function CameraBubble({ backend }: { backend: Backend }) {
     box.current = next(box.current);
     await applyBox(box.current);
   }, []);
+  /** The box a drag wants now: applied in the queue, only the latest one when the pointer moves faster than the window. */
+  const want = useRef<Box | null>(null);
+  const flying = useRef(false);
+  const follow = useCallback((b: Box) => {
+    want.current = b;
+    if (flying.current) return;
+    flying.current = true;
+    run(async () => {
+      try {
+        while (want.current) { const n = want.current; want.current = null; box.current = n; stale.current = false; await applyBox(n); }
+      } finally { flying.current = false; }
+    });
+  }, [run]);
 
   const toggleFullscreen = useCallback((want?: boolean) => {
     run(async () => {
@@ -121,20 +136,53 @@ export function CameraBubble({ backend }: { backend: Backend }) {
     };
   }, [move, run, toggleFullscreen]);
 
-  // drag anywhere: once the pointer moves past a few pixels, the system takes over the window move
-  const press = useRef<{ x: number; y: number } | null>(null);
-  const onDown = (e: ReactPointerEvent<HTMLDivElement>) => { if (e.button === 0) { press.current = { x: e.clientX, y: e.clientY }; stale.current = true; } };
+  // press inside the disc: a click selects it, a drag moves it (snapping); press on its edge: a drag resizes it around its centre.
+  // Screen coordinates: the window moves under the pointer.
+  const press = useRef<{ sx: number; sy: number; cx: number; cy: number; ring: boolean; moved: boolean; start: Box | null } | null>(null);
+  const [cursor, setCursor] = useState('grab');
+  const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || fsR.current) return;
+    const p = {
+      sx: e.screenX, sy: e.screenY, cx: e.screenX - e.clientX + window.innerWidth / 2, cy: e.screenY - e.clientY + window.innerHeight / 2,
+      ring: onRing(e.clientX, e.clientY, window.innerWidth, window.innerHeight), moved: false, start: null as Box | null,
+    };
+    press.current = p;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    // the place it starts from (the queue: after any move still running)
+    run(async () => { p.start = box.current && !stale.current ? box.current : await currentBox(); });
+    if (!area.current) void backend.studioInfo().then((i) => { if (i) area.current = i.area; }).catch(() => {});
+  };
   const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const p = press.current;
-    if (!p || fsR.current || e.buttons !== 1 || Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_SLOP) return;
-    press.current = null;
-    void import('@tauri-apps/api/window').then((m) => m.getCurrentWindow().startDragging()).catch(() => {});
+    if (!p || !(e.buttons & 1)) {
+      // hover: the resize cursor on the edge
+      const ring = !fsR.current && onRing(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
+      setCursor(ring ? ringCursor(e.clientX - window.innerWidth / 2, e.clientY - window.innerHeight / 2) : 'grab');
+      return;
+    }
+    const dx = e.screenX - p.sx, dy = e.screenY - p.sy;
+    if (!p.moved && Math.hypot(dx, dy) < DRAG_SLOP) return;
+    p.moved = true;
+    const b = p.start; if (!b || fsR.current) return;
+    if (p.ring) {
+      // the pointer's distance to the disc's centre sets the radius
+      const r0 = Math.max(1, Math.hypot(p.sx - p.cx, p.sy - p.cy)), r = Math.hypot(e.screenX - p.cx, e.screenY - p.cy);
+      follow(resizeBubble(b, diameterOf(b) * (r / r0)));
+      return;
+    }
+    const moved = { ...b, x: b.x + dx, y: b.y + dy };
+    follow(area.current ? snapBubble(moved, area.current) : moved);
+  };
+  const onUp = () => {
+    const p = press.current; press.current = null;
+    // a click (no drag): select or unselect the camera in the bar
+    if (p && !p.moved && !fsR.current) void sendTo('rec-bar', EV.cameraPick, {});
   };
 
   const bw = borderWidth(style.size);
   const ring = fullscreen ? 'none' : `0 0 0 ${bw}px ${rgb(style.color)}, 0 1px 14px rgba(0, 0, 0, .35)`;
   return (
-    <div className="cam-root" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={() => { press.current = null; }}
+    <div className="cam-root" style={{ cursor }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => { press.current = null; }}
       onDoubleClick={() => toggleFullscreen()} onContextMenu={(e) => e.preventDefault()}>
       <div className={`cam-disc${fullscreen ? ' cam-full' : ''}`} style={{ boxShadow: ring }}>
         {unavailable
