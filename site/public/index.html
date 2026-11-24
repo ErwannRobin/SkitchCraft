@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkitchCraft: show them what you mean</title>
+<meta name="description" content="SkitchCraft is a fast screenshot and markup app for macOS, Windows and Linux. Capture, point with an arrow, hide what is private, mark up a PDF. Now in private beta.">
+<meta name="theme-color" content="#939396">
+<meta property="og:title" content="SkitchCraft: show them what you mean">
+<meta property="og:description" content="Capture, annotate, share. A fast screenshot and markup app for macOS, Windows and Linux, in private beta.">
+<meta property="og:image" content="img/shot-hero.jpg">
+<meta property="og:type" content="website">
+<link rel="icon" href="img/icon.png">
+<link rel="preload" href="fonts/gabarito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <a class="brand" href="#top" aria-label="SkitchCraft, back to top">
+    <img src="img/icon.png" width="36" height="36" alt="">
+    <span>SkitchCraft</span>
+  </a>
+  <nav class="top-nav" aria-label="Sections">
+    <a href="#redact">Redaction</a>
+    <a href="#pdf">PDFs</a>
+    <a href="#tour">Interface</a>
+    <a href="#compare">Compare</a>
+  </nav>
+  <button class="kbd-btn" type="button" data-open-palette aria-label="Open the command palette"><kbd data-mod>⌘</kbd><kbd>K</kbd></button>
+  <a class="btn btn-ink" href="#join">Get the beta</a>
+</header>
+
+<main id="main">
+
+<section class="hero" id="top">
+  <div class="wrap hero-head">
+    <h1 class="halo">Show them<br>what you mean.</h1>
+    <div class="hero-side">
+      <p class="lede">SkitchCraft is a screenshot and markup app for people who explain things. Grab the screen, point with an arrow, hide what is private, send it. It runs on macOS, Windows and Linux, and it is in private beta.</p>
+      <form class="join" data-join data-endpoint="/api/waitlist" data-source="hero" novalidate>
+        <label class="join-label" for="email-hero">Get the download link by e-mail</label>
+        <div class="join-row">
+          <input id="email-hero" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required aria-describedby="join-note-hero">
+          <button class="btn btn-pink" type="submit">Send me the link</button>
+        </div>
+        <fieldset class="os">
+          <legend>I will use it on</legend>
+          <label><input type="radio" name="platform" value="macos"><span>macOS</span></label>
+          <label><input type="radio" name="platform" value="windows"><span>Windows</span></label>
+          <label><input type="radio" name="platform" value="linux"><span>Linux</span></label>
+        </fieldset>
+        <div class="hp" aria-hidden="true"><label>Website <input name="website" type="text" tabindex="-1" autocomplete="off"></label></div>
+        <p class="join-note" id="join-note-hero" data-join-note role="status">One e-mail with your download link when your seat opens. No account, no newsletter.</p>
+      </form>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="win demo" id="demo" tabindex="-1" aria-label="Live demo: annotate a sample screenshot">
+      <div class="win-bar">
+        <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="doc-name">Dashboard.skitchcraft</span>
+        <span class="bar-spacer"></span>
+        <button class="bezel" type="button" data-act="undo" title="Undo" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5M4.5 12H14a5.5 5.5 0 0 1 0 11h-2" transform="translate(0 -3)"/></svg></button>
+        <button class="bezel" type="button" data-act="redo" title="Redo" aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 7 5 5-5 5m4.500-5H10a5.500 5.500 0 0 0 0 11h2" transform="translate(0 -3)"/></svg></button>
+        <button class="bezel bezel-label" type="button" data-act="clear">Clear</button>
+        <button class="bezel bezel-label" type="button" data-act="copy">Copy picture</button>
+      </div>
+      <div class="win-body">
+        <div class="strip" role="toolbar" aria-label="Annotation tools" aria-orientation="vertical">
+          <button type="button" data-tool="arrow" aria-pressed="true" title="Arrow (A)" aria-label="Arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M3.500 20.500 5.800 11l2.600 2.600L18.900 3.100l2 2L10.400 15.600 13 18.200z"/></svg><kbd>A</kbd></button>
+          <button type="button" data-tool="text" aria-pressed="false" title="Text (T)" aria-label="Text"><span class="glyph" aria-hidden="true">a</span><kbd>T</kbd></button>
+          <button type="button" data-tool="rect" aria-pressed="false" title="Rectangle (R)" aria-label="Rectangle"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="6" width="17" height="12" rx="3.500"/></svg><kbd>R</kbd></button>
+          <button type="button" data-tool="pen" aria-pressed="false" title="Highlighter (P)" aria-label="Highlighter"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="m14.800 3.200 6 6-9.300 9.300H7.800l-1.600 1.600H3l3.200-3.200v-3.700z"/><path d="M13 21h8"/></svg><kbd>P</kbd></button>
+          <button type="button" data-tool="pixel" aria-pressed="false" title="Pixelate (B)" aria-label="Pixelate"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M4 4h5v5H4zm11 0h5v5h-5zM9.500 9.500h5v5h-5zM4 15h5v5H4zm11 0h5v5h-5z"/><path class="fill dim" d="M9.500 4h5v5h-5zM4 9.500h5v5H4zm11 0h5v5h-5zM9.500 15h5v5h-5z"/></svg><kbd>B</kbd></button>
+          <button type="button" data-tool="step" aria-pressed="false" title="Step number (N)" aria-label="Step number"><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="fill" cx="12" cy="12" r="9.500"/><path class="knock" d="M10 8.800 12.700 7.500V16.500"/></svg><kbd>N</kbd></button>
+          <span class="strip-rule" aria-hidden="true"></span>
+          <div class="inks" role="radiogroup" aria-label="Ink colour"></div>
+        </div>
+        <div class="stage">
+          <img class="shot" src="img/dashboard.png" width="1800" height="1140" alt="A sample analytics dashboard with revenue figures, a chart and a list of customers with their e-mail addresses" draggable="false">
+          <svg class="ink" viewBox="0 0 1200 760" role="img" aria-label="Your annotations"></svg>
+        </div>
+      </div>
+      <div class="win-foot">
+        <label class="history"><span>History</span><input type="range" min="0" max="0" value="0" step="1" data-history aria-label="Jump to a step in the history"></label>
+        <span class="foot-step" data-step aria-live="off"></span>
+        <span class="bar-spacer"></span>
+        <span class="foot-dim">1200 × 760</span>
+      </div>
+    </div>
+    <p class="demo-hint" data-hint role="status">This is a working corner of the app. Pick a tool and draw on the picture.</p>
+  </div>
+</section>
+
+<section class="band band-light" id="redact">
+  <div class="wrap split">
+    <div class="split-text">
+      <h2>A black box is not a redaction.</h2>
+      <p>A lot of markup tools hide things by putting a shape on top. Save that as an editable file, or export it the wrong way, and whoever opens it can move the shape aside.</p>
+      <p>SkitchCraft replaces the pixels. The picture you export is checked again before it leaves, and if you save an editable document that still holds the original, it tells you.</p>
+      <p class="try">Drag both boxes and see which one gives up the key.</p>
+    </div>
+    <div class="peel">
+      <figure class="peel-card" data-peel="layer">
+        <figcaption>A box on a layer</figcaption>
+        <div class="peel-shot">
+          <span class="peel-row"><b>Project</b><span>lumen-production</span></span>
+          <span class="peel-row"><b>Secret key</b><span class="peel-secret">sk_live_9fK2mQ7xTr4bZ1</span></span>
+          <span class="peel-row"><b>Created</b><span>12 March 2026</span></span>
+          <button class="peel-box" type="button" aria-label="Black box covering the secret key. Drag it, or move it with the arrow keys."></button>
+        </div>
+        <p class="peel-say" data-say role="status">Looks safe.</p>
+      </figure>
+      <figure class="peel-card peel-ours" data-peel="burned">
+        <figcaption>SkitchCraft</figcaption>
+        <div class="peel-shot">
+          <span class="peel-row"><b>Project</b><span>lumen-production</span></span>
+          <span class="peel-row"><b>Secret key</b><span class="peel-secret peel-gone" aria-label="pixelated, unreadable"></span></span>
+          <span class="peel-row"><b>Created</b><span>12 March 2026</span></span>
+          <button class="peel-box peel-grip" type="button" aria-label="Pixelated area. Try to drag it."></button>
+        </div>
+        <p class="peel-say" data-say role="status">Looks safe.</p>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="band band-canvas" id="pdf">
+  <div class="wrap split split-flip">
+    <div class="split-text">
+      <h2>Fix the typo in the PDF itself.</h2>
+      <p>PDFs open like pictures: every arrow, stamp and highlight works on every page. The text stays real text, so you can select it, copy it and search it.</p>
+      <p>And when the contract says “invocie”, you double-click the line and retype it. It is saved back as text, in the page’s own font, not as a patch painted over the page.</p>
+      <p class="try">Double-click the line with the typo. Or search the page.</p>
+    </div>
+    <div class="win pdfwin" id="pdfdemo">
+      <div class="win-bar">
+        <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="doc-name">Proposal.pdf</span>
+        <span class="bar-spacer"></span>
+        <label class="find"><span class="sr">Find in this page</span><input type="search" placeholder="Find" data-find autocomplete="off"><span class="find-count" data-find-count aria-live="polite"></span></label>
+      </div>
+      <div class="pdf-stage">
+        <article class="sheet" data-sheet>
+          <h3 class="sheet-title">Services agreement</h3>
+          <p class="sheet-meta">Lumen Analytics and Northwind Studio, 3 November 2026</p>
+          <p class="pdf-p"><span class="pdf-line">1. Scope. Northwind Studio will design and build the reporting</span> <span class="pdf-line">dashboard described in Schedule A, in three milestones.</span></p>
+          <p class="pdf-p"><span class="pdf-line">2. Fees. Each milestone is billed on delivery. Payment is due</span> <span class="pdf-line" data-typo>within 30 days of the invocie date, by bank transfer.</span></p>
+          <p class="pdf-p"><span class="pdf-line">3. Changes. Work outside Schedule A is quoted separately and</span> <span class="pdf-line">starts only after written approval of the quote.</span></p>
+          <p class="pdf-p"><span class="pdf-line">4. Term. Either party may end this agreement with 30 days of</span> <span class="pdf-line">written notice. Payment for delivered work remains due.</span></p>
+          <span class="sheet-page">Page 1 of 2</span>
+        </article>
+      </div>
+      <div class="win-foot">
+        <span data-pdf-status role="status">Page 1 of 2</span>
+        <span class="bar-spacer"></span>
+        <span class="foot-dim">Georgia, 11 pt</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band band-light" id="tour">
+  <div class="wrap">
+    <div class="tour-head">
+      <h2>One strip of tools. Nothing to learn.</h2>
+      <p>These are screenshots of the app as it is today, taken on macOS. Windows and Linux get the same window with their own title bar.</p>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Screens">
+      <button role="tab" type="button" id="tab-mark" aria-selected="true" aria-controls="tour-panel" data-shot="hero" data-alt="SkitchCraft annotating a dashboard: an arrow, a callout, a highlight, a stamp and pixelated e-mail addresses" data-cap="The whole interface: capture and open at the top, seven tools on the left, the picture in the middle. The tab at the bottom drags the finished picture straight into a chat or an e-mail.">Mark up</button>
+      <button role="tab" type="button" id="tab-dark" aria-selected="false" aria-controls="tour-panel" tabindex="-1" data-shot="annotate-dark" data-alt="The dark theme with the stickers and stamps panel open over a landscape photo" data-cap="Dark theme, with the stamps and emoji stickers panel open. Every mark gets a contrasting outline, so it reads on any picture.">Dark theme</button>
+      <button role="tab" type="button" id="tab-pdf" aria-selected="false" aria-controls="tour-panel" tabindex="-1" data-shot="pdf" data-alt="A two-page PDF with search results highlighted and a page strip" data-cap="A PDF with search results highlighted and its pages in the strip below.">PDFs</button>
+      <button role="tab" type="button" id="tab-grid" aria-selected="false" aria-controls="tour-panel" tabindex="-1" data-shot="folder-grid" data-alt="A folder of pictures and a PDF shown as a grid of thumbnails" data-cap="Open a folder, not a library. Flip through it with the filmstrip or switch to the grid, sorted by name, date, size or dimensions.">Folders</button>
+      <button role="tab" type="button" id="tab-palette" aria-selected="false" aria-controls="tour-panel" tabindex="-1" data-shot="command-palette" data-alt="The command palette open over an annotated picture" data-cap="The command palette. Every action in the app is in this list, with its shortcut next to it.">Command palette</button>
+      <button role="tab" type="button" id="tab-start" aria-selected="false" aria-controls="tour-panel" tabindex="-1" data-shot="start" data-alt="The start screen with Open, New and Paste, and recent files" data-cap="The start screen: open, paste or start blank, with your recent files and folders underneath.">Start screen</button>
+    </div>
+    <figure class="tour-fig" id="tour-panel" role="tabpanel" aria-labelledby="tab-mark">
+      <img src="img/shot-hero.jpg" width="1760" height="1100" loading="lazy" alt="SkitchCraft annotating a dashboard: an arrow, a callout, a highlight, a stamp and pixelated e-mail addresses" data-tour-img>
+      <figcaption data-tour-cap>The whole interface: capture and open at the top, seven tools on the left, the picture in the middle. The tab at the bottom drags the finished picture straight into a chat or an e-mail.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band band-night" id="keys">
+  <div class="wrap">
+    <div class="keys-head">
+      <h2>Every action is one <span class="keycap"><kbd data-mod>⌘</kbd><kbd>K</kbd></span> away.</h2>
+      <p>The app has a command palette, and so does this page. Press <kbd data-mod>⌘</kbd><kbd>K</kbd> now, or <button class="linkish" type="button" data-open-palette>open it with a click</button>. In the app every tool also has a single-letter shortcut, and the buttons can show their letters while you learn them.</p>
+    </div>
+
+    <div class="rest">
+      <div class="rest-col">
+        <h3>Capture and record</h3>
+        <ul>
+          <li>A region, a window or the whole screen, from a global shortcut</li>
+          <li>Screen recording with microphone and a round camera bubble</li>
+          <li>Draw on the screen while you record</li>
+          <li>Paste from the clipboard, or drop a file on the window</li>
+        </ul>
+      </div>
+      <div class="rest-col">
+        <h3>Mark up</h3>
+        <ul>
+          <li>Straight and curved arrows with tapered heads</li>
+          <li>Text with an automatic halo, shapes, pen, highlighter</li>
+          <li>Step numbers, stamps with editable labels, emoji stickers</li>
+          <li>Unlimited undo and a history you can jump around in</li>
+        </ul>
+      </div>
+      <div class="rest-col">
+        <h3>View and browse</h3>
+        <ul>
+          <li>200-megapixel pictures open at once and stay smooth</li>
+          <li>Folder filmstrip and grid, EXIF and GPS inspector</li>
+          <li>Two pictures side by side with linked zoom</li>
+          <li>GIF, APNG and WebP animations, MP4 and MOV videos</li>
+        </ul>
+      </div>
+      <div class="rest-col">
+        <h3>Quick edits</h3>
+        <ul>
+          <li>Crop, straighten, fix perspective, rotate to any angle</li>
+          <li>Brightness, contrast, saturation, exposure, temperature</li>
+          <li>Upscale 2× or 4×, extend the canvas, fix red eyes</li>
+          <li>Remove a background and copy text from a picture on macOS</li>
+        </ul>
+      </div>
+      <div class="rest-col">
+        <h3>Save and send</h3>
+        <ul>
+          <li>PNG, JPEG, WebP, TIFF, BMP, PDF and animated GIF</li>
+          <li>Editable documents: reopen later and an arrow is still an arrow</li>
+          <li>Drag the picture out of the window into any app</li>
+          <li>Unsaved work is offered back after a crash</li>
+        </ul>
+      </div>
+      <div class="rest-col">
+        <h3>Yours</h3>
+        <ul>
+          <li>Everything happens on your computer</li>
+          <li>No account, no upload, no subscription</li>
+          <li>20 interface languages, light and dark themes</li>
+          <li>Free and open source</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band band-light" id="compare">
+  <div class="wrap">
+    <div class="tour-head">
+      <h2>How it compares.</h2>
+      <p>Each of these apps is good at something. This is where they differ, including the two things SkitchCraft does not do yet.</p>
+    </div>
+    <div class="vs" role="group" aria-label="Compare SkitchCraft with">
+      <button type="button" data-vs="all" aria-pressed="true">All five</button>
+      <button type="button" data-vs="1" aria-pressed="false">Skitch</button>
+      <button type="button" data-vs="2" aria-pressed="false">CleanShot X</button>
+      <button type="button" data-vs="3" aria-pressed="false">Shottr</button>
+      <button type="button" data-vs="4" aria-pressed="false">Flameshot</button>
+      <button type="button" data-vs="5" aria-pressed="false">ShareX</button>
+    </div>
+    <div class="table-scroll">
+      <table class="cmp" data-cmp>
+        <caption class="sr">Feature comparison between SkitchCraft and five other screenshot apps</caption>
+      </table>
+    </div>
+    <p class="cmp-notes"><span class="mk mk-yes" aria-hidden="true"></span> yes <span class="mk mk-part" aria-hidden="true"></span> partly <span class="mk mk-no" aria-hidden="true"></span> no. Skitch for Windows was discontinued and the Mac app is no longer updated. Shottr is free with an optional paid licence. Copying text from a picture works on macOS only for now. Recording on Windows and Linux needs ffmpeg installed. Based on each product’s public documentation in November 2026.</p>
+  </div>
+</section>
+
+<section class="band band-canvas closing" id="join">
+  <div class="wrap closing-in">
+    <img src="img/icon.png" width="88" height="88" alt="" class="closing-icon">
+    <h2 class="halo">Get it before<br>everyone else.</h2>
+    <p class="lede">The beta is small on purpose, so bugs get fixed while they are still few. Leave your address and you will get a download link for your system when a seat opens.</p>
+    <form class="join" data-join data-endpoint="/api/waitlist" data-source="footer" novalidate>
+      <label class="join-label" for="email-foot">Get the download link by e-mail</label>
+      <div class="join-row">
+        <input id="email-foot" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required aria-describedby="join-note-foot">
+        <button class="btn btn-pink" type="submit">Send me the link</button>
+      </div>
+      <fieldset class="os">
+        <legend>I will use it on</legend>
+        <label><input type="radio" name="platform" value="macos"><span>macOS</span></label>
+        <label><input type="radio" name="platform" value="windows"><span>Windows</span></label>
+        <label><input type="radio" name="platform" value="linux"><span>Linux</span></label>
+      </fieldset>
+      <div class="hp" aria-hidden="true"><label>Website <input name="website" type="text" tabindex="-1" autocomplete="off"></label></div>
+      <p class="join-note" id="join-note-foot" data-join-note role="status">One e-mail with your download link when your seat opens. No account, no newsletter.</p>
+    </form>
+  </div>
+  <footer class="wrap foot">
+    <span>© 2026 SkitchCraft</span>
+    <span>SkitchCraft is an independent project. It is not affiliated with Evernote, Skitch or any other product named on this page.</span>
+  </footer>
+</section>
+
+</main>
+
+<dialog class="palette" id="palette" aria-label="Command palette">
+  <input type="text" placeholder="Type a command" data-palette-input autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list">
+  <ul id="palette-list" role="listbox" data-palette-list></ul>
+  <p class="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> to move</span><span><kbd>↵</kbd> to run</span><span><kbd>esc</kbd> to close</span></p>
+</dialog>
+
+<div class="toast" data-toast role="status" aria-live="polite"></div>
+
+<script src="app.js" defer></script>
+</body>
+</html>
