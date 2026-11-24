@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_STYLE } from '../annotate/toolState';
 import {
   BUBBLE_MAX, BUBBLE_MIN, BUBBLE_SLACK, barHeight, borderWidth, bubbleWindow, clampDiameter, diameterOf, enterFullscreen, exitFullscreen, fitBottom, itemActive, itemForTool,
-  liveToolForKey, nextSize, scaleBubble, startBubble, styleForItem, TOOL_ITEMS, wheelFactor, type Box,
+  liveToolForKey, nextSize, onRing, ringCursor, scaleBubble, snapBubble, startBubble, styleForItem, TOOL_ITEMS, wheelFactor, type Box,
 } from './studio';
 
 const centre = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
@@ -118,5 +118,38 @@ describe('bar growth', () => {
     expect(fitBottom(100, 88, 0, 900)).toBe(100);
     expect(fitBottom(850, 88, 0, 900)).toBe(812);
     expect(fitBottom(-20, 88, 0, 900)).toBe(0);
+  });
+});
+
+describe('snapBubble', () => {
+  const area = { x: 0, y: 0, w: 1000, h: 800 };
+  const win = (x: number, y: number) => ({ x, y, w: 212, h: 212 }); // a 180 disc
+  it('sticks the disc 24 points from a side when close', () => {
+    expect(snapBubble(win(24 - 16 + 9, 300), area).x).toBe(8);
+    expect(snapBubble(win(1000 - 24 - 180 - 16 - 5, 300), area).x).toBe(1000 - 24 - 180 - 16);
+  });
+  it('sticks the centre to the centre lines', () => {
+    const b = snapBubble(win(500 - 106 + 10, 400 - 106 - 6), area);
+    expect(b.x + b.w / 2).toBe(500);
+    expect(b.y + b.h / 2).toBe(400);
+  });
+  it('stays where it is away from every line', () => {
+    expect(snapBubble(win(200, 150), area)).toEqual(win(200, 150));
+  });
+});
+
+describe('onRing / ringCursor', () => {
+  it('finds the disc edge, not its inside', () => {
+    // 212 window: disc radius 90, centre 106
+    expect(onRing(106 + 90, 106, 212, 212)).toBe(true);
+    expect(onRing(106 + 95, 106, 212, 212)).toBe(true);
+    expect(onRing(106, 106, 212, 212)).toBe(false);
+    expect(onRing(106 + 60, 106, 212, 212)).toBe(false);
+  });
+  it('points the cursor along the radius', () => {
+    expect(ringCursor(10, 0)).toBe('ew-resize');
+    expect(ringCursor(0, 10)).toBe('ns-resize');
+    expect(ringCursor(10, 10)).toBe('nwse-resize');
+    expect(ringCursor(-10, 10)).toBe('nesw-resize');
   });
 });

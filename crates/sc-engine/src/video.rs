@@ -96,6 +96,161 @@ fn concat_inner(parts: &[PathBuf], dst: &Path, tmp: &Path) -> Result<(), EngineE
     concat_ffmpeg(parts, dst, tmp)
 }
 
+/// Keeps only `start .. end` (seconds) of the video `src`, written to `dst` (same container as its extension, never
+/// half-written). Video and audio stay in sync; the range is clamped to the video.
+pub fn trim_video(src: &Path, dst: &Path, start: f64, end: f64) -> Result<(), EngineError> {
+    std::fs::metadata(src)?;
+    let start = if start.is_finite() {
+        start.max(0.0)
+    } else {
+        0.0
+    };
+    if !end.is_finite() || end - start < 0.05 {
+        return Err(EngineError::Unsupported("nothing left to keep".into()));
+    }
+    let tmp = tmp_path(dst);
+    let _ = std::fs::remove_file(&tmp);
+    let res = trim_inner(src, &tmp, start, end);
+    match res {
+        Ok(()) => std::fs::rename(&tmp, dst).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            e.into()
+        }),
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            Err(e)
+        }
+    }
+}
+
+/// Keeps the part `(x, y, w, h)` of every frame of `src` (fractions of the upright frame, from its top left: a screen
+/// recording cut down to the area picked) in `dst` (same container as its extension, never half-written). The audio is
+/// kept. macOS: a GPU export; elsewhere, or when that fails: frame by frame.
+pub fn crop_video(src: &Path, dst: &Path, part: (f64, f64, f64, f64)) -> Result<(), EngineError> {
+    std::fs::metadata(src)?;
+    let (x, y, w, h) = part;
+    let ok = |v: f64| v.is_finite() && (0.0..=1.0).contains(&v);
+    if !(ok(x) && ok(y) && ok(w) && ok(h))
+        || w <= 0.0
+        || h <= 0.0
+        || x + w > 1.0001
+        || y + h > 1.0001
+    {
+        return Err(EngineError::Unsupported(
+            "the part to keep is outside the video".into(),
+        ));
+    }
+    let tmp = tmp_path(dst);
+    let _ = std::fs::remove_file(&tmp);
+    let res = crop_inner(src, dst, &tmp, part);
+    match res {
+        Ok(()) => std::fs::rename(&tmp, dst).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            e.into()
+        }),
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            Err(e)
+        }
+    }
+}
+
+fn crop_inner(
+    src: &Path,
+    dst: &Path,
+    tmp: &Path,
+    part: (f64, f64, f64, f64),
+) -> Result<(), EngineError> {
+    #[cfg(target_os = "macos")]
+    if !force_ffmpeg() {
+        match crate::video_mac::crop(src, tmp, part) {
+            Ok(()) => return Ok(()),
+            Err(Fail::Final(e)) => return Err(e),
+            // the frame-by-frame path below
+            Err(Fail::Backend(_)) => {
+                let _ = std::fs::remove_file(tmp);
+            }
+        }
+    }
+    let mut f = |_: usize, img: RgbaImage| -> Result<RgbaImage, EngineError> {
+        let (cx, cy, cw, ch) = crop_px(img.dimensions(), part);
+        Ok(image::imageops::crop_imm(&img, cx, cy, cw, ch).to_image())
+    };
+    rewrite_inner(src, dst, tmp, &mut f, &mut |_| true)
+}
+
+/// The pixels `(x, y, w, h)` of a `size` frame that the fractions `part` cover, inside the frame and at least 2 × 2.
+fn crop_px(size: (u32, u32), part: (f64, f64, f64, f64)) -> (u32, u32, u32, u32) {
+    let (fw, fh) = (f64::from(size.0), f64::from(size.1));
+    let x = ((part.0 * fw).round() as u32).min(size.0.saturating_sub(2));
+    let y = ((part.1 * fh).round() as u32).min(size.1.saturating_sub(2));
+    let w = ((part.2 * fw).round() as u32).clamp(2, size.0 - x);
+    let h = ((part.3 * fh).round() as u32).clamp(2, size.1 - y);
+    (x, y, w, h)
+}
+
+fn trim_inner(src: &Path, tmp: &Path, start: f64, end: f64) -> Result<(), EngineError> {
+    #[cfg(target_os = "macos")]
+    if !force_ffmpeg() {
+        match crate::video_mac::trim(src, tmp, start, end) {
+            Ok(()) => return Ok(()),
+            Err(Fail::Final(e)) => return Err(e),
+            Err(Fail::Backend(msg)) => {
+                if find_ffmpeg().is_none() {
+                    return Err(EngineError::Encode(format!("video: {msg}")));
+                }
+                let _ = std::fs::remove_file(tmp);
+            }
+        }
+    }
+    let _ = force_ffmpeg;
+    trim_ffmpeg(src, tmp, start, end)
+}
+
+/// ffmpeg: seeks to `start` and re-encodes `end - start` seconds (exact to the frame; audio to AAC).
+fn trim_ffmpeg(src: &Path, tmp: &Path, start: f64, end: f64) -> Result<(), EngineError> {
+    let bin = find_ffmpeg().ok_or_else(|| {
+        EngineError::Unsupported("trimming this video needs ffmpeg (not found)".into())
+    })?;
+    let mut c = ffmpeg_base(&bin);
+    c.arg("-y")
+        .arg("-ss")
+        .arg(format!("{start:.3}"))
+        .arg("-i")
+        .arg(src)
+        .arg("-t")
+        .arg(format!("{:.3}", end - start))
+        .args(["-map", "0:v:0", "-map", "0:a?"]);
+    if has_encoder(&bin, "libx264") {
+        c.args(["-c:v", "libx264", "-crf", "18", "-preset", "veryfast"]);
+    } else {
+        c.args(["-c:v", "h264_videotoolbox", "-b:v", "8M"]);
+    }
+    let out = c
+        .args([
+            "-c:a",
+            "aac",
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+            "-f",
+            ffmpeg_container(tmp),
+        ])
+        .arg(tmp)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .output()?;
+    if !out.status.success() {
+        return Err(EngineError::Encode(format!(
+            "ffmpeg: {}",
+            last_line(&out.stderr)
+        )));
+    }
+    Ok(())
+}
+
 /// ffmpeg's concat demuxer with stream copy. The demuxer takes its streams from the first part: when only some parts
 /// have sound (the microphone was turned on or off during a pause), the silent ones get a silent track first, so no
 /// sound is lost whatever part has it.
@@ -971,6 +1126,62 @@ mod tests {
         {
             Some(probe_ffmpeg(&find_ffmpeg()?, file).duration)
         }
+    }
+
+    #[test]
+    fn trim_keeps_the_range() {
+        let dir = tempfile::tempdir().unwrap();
+        for ext in ["mov", "mp4"] {
+            let Some(v) = make_video(dir.path(), &format!("long.{ext}"), true) else {
+                eprintln!("skipped: no ffmpeg to make test videos");
+                return;
+            };
+            let out = dir.path().join(format!("short.{ext}"));
+            trim_video(&v, &out, 0.3, 0.8).unwrap_or_else(|e| panic!("{ext}: {e}"));
+            assert!(!tmp_path(&out).exists(), "{ext}: temp file left");
+            let d = duration_of(&out).expect("trimmed duration");
+            assert!((d - 0.5).abs() < 0.15, "{ext}: {d}s is not about 0.5 s");
+            assert_eq!(video_poster(&out).unwrap().dimensions(), (320, 240));
+            // nothing left: refused
+            assert!(trim_video(&v, &out, 0.5, 0.5).is_err());
+        }
+    }
+
+    #[test]
+    fn crop_keeps_the_part() {
+        let dir = tempfile::tempdir().unwrap();
+        for ext in ["mov", "mp4"] {
+            let Some(v) = make_video(dir.path(), &format!("screen.{ext}"), true) else {
+                eprintln!("skipped: no ffmpeg to make test videos");
+                return;
+            };
+            let out = dir.path().join(format!("area.{ext}"));
+            crop_video(&v, &out, (0.25, 0.5, 0.5, 0.5)).unwrap_or_else(|e| panic!("{ext}: {e}"));
+            assert!(!tmp_path(&out).exists(), "{ext}: temp file left");
+            assert_eq!(
+                video_poster(&out).unwrap().dimensions(),
+                (160, 120),
+                "{ext}"
+            );
+            let (a, b) = (duration_of(&v).unwrap(), duration_of(&out).unwrap());
+            assert!((a - b).abs() < 0.15, "{ext}: {b}s is not {a}s");
+            // a part outside the video: refused
+            assert!(crop_video(&v, &out, (0.8, 0.0, 0.5, 1.0)).is_err());
+        }
+    }
+
+    #[test]
+    fn crop_pixels_stay_inside_the_frame() {
+        assert_eq!(
+            crop_px((320, 240), (0.25, 0.5, 0.5, 0.5)),
+            (80, 120, 160, 120)
+        );
+        assert_eq!(crop_px((320, 240), (0.0, 0.0, 1.0, 1.0)), (0, 0, 320, 240));
+        // rounding past the edge, and a sliver: clamped, at least 2 pixels
+        assert_eq!(
+            crop_px((100, 100), (0.999, 0.999, 0.001, 0.001)),
+            (98, 98, 2, 2)
+        );
     }
 
     #[test]

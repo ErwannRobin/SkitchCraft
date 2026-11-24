@@ -133,6 +133,7 @@ pub fn run() {
             commands::transform_animation,
             commands::load_animation,
             commands::edit_animation,
+            commands::trim_video,
             commands::reveal_in_folder,
             commands::save_document,
             commands::open_document,

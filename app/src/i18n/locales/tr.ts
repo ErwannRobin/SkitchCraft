@@ -722,5 +722,11 @@ const strings: Record<string, string> = {
   "Recording window…": "Pencere kaydediliyor…",
   "Stickers panel": "Çıkartma paneli",
   "Step numbers: click the image to place 1, 2, 3…": "Adım numaraları: 1, 2, 3… koymak için görüntüye tıklayın",
+  "Discard the recording": "Kaydı sil",
+  "Camera selected: the colours and the size change its border": "Kamera seçili: renkler ve boyut çerçevesini değiştirir",
+  "Drag to cut the start of the video": "Videonun başını kesmek için sürükleyin",
+  "Drag to cut the end of the video": "Videonun sonunu kesmek için sürükleyin",
+  "Trimming video…": "Video kırpılıyor…",
+  "Loop": "Döngü",
 };
 export default strings;

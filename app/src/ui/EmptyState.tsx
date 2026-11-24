@@ -56,9 +56,9 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, canRecord = f
   const tip = keyTip;
   const openKeys = displayShortcut('⌘O', mac), pasteKeys = displayShortcut('⌘V', mac);
   const actions = [
-    { key: 'open', node: <button type="button" className="primary" aria-label={t('Open')} title={tip(t('Open pictures or a folder'), openKeys)} onClick={onOpenImage}><OpenIcon /><span className="lbl">{t('Open')}</span>{key(openKeys)}</button> },
-    ...(onNew ? [{ key: 'new', node: <button type="button" aria-label={t('New')} title={t('New')} onClick={onNew}><NewDocIcon /><span className="lbl">{t('New')}</span></button> }] : []),
-    ...(onPaste ? [{ key: 'paste', node: <button type="button" aria-label={t('Paste')} title={tip(t('Paste'), pasteKeys)} onClick={onPaste}><PasteIcon /><span className="lbl">{t('Paste')}</span>{key(pasteKeys)}</button> }] : []),
+    { key: 'open', node: <button type="button" className="primary" aria-label={t('Open')} title={tip(t('Open pictures or a folder'), openKeys)} onClick={onOpenImage}><OpenIcon /><span>{t('Open')}</span>{key(openKeys)}</button> },
+    ...(onNew ? [{ key: 'new', node: <button type="button" aria-label={t('New')} title={t('New')} onClick={onNew}><NewDocIcon /><span>{t('New')}</span></button> }] : []),
+    ...(onPaste ? [{ key: 'paste', node: <button type="button" aria-label={t('Paste')} title={tip(t('Paste'), pasteKeys)} onClick={onPaste}><PasteIcon /><span>{t('Paste')}</span>{key(pasteKeys)}</button> }] : []),
   ];
   // Picking up where the last run stopped is a choice in the recent files, never automatic or a prompt:
   // unsaved work first, then the image that was open (unless that unsaved work already brings it back), then the rest.

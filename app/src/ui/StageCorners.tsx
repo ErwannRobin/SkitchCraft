@@ -74,7 +74,13 @@ export function useBackgroundControls(picture: RefObject<LocalRect>) {
   const onPointerMoveCapture = useCallback((e: ReactPointerEvent<HTMLElement>) => {
     const c = e.buttons ? null : hit(e);
     for (const el of e.currentTarget.querySelectorAll<HTMLElement>('[data-bg-control]')) el.classList.toggle('bg-hover', el === c);
+    // the hand cursor over a control, as over any switch (the canvas above it has its own cursor otherwise)
+    e.currentTarget.classList.toggle('over-bg-control', !!c);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  return { onPointerDownCapture, onPointerMoveCapture };
+  const onPointerLeave = useCallback((e: ReactPointerEvent<HTMLElement>) => {
+    e.currentTarget.classList.remove('over-bg-control');
+    for (const el of e.currentTarget.querySelectorAll<HTMLElement>('.bg-hover')) el.classList.remove('bg-hover');
+  }, []);
+  return { onPointerDownCapture, onPointerMoveCapture, onPointerLeave };
 }

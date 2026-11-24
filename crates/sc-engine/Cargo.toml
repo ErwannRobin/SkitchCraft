@@ -29,7 +29,7 @@ objc2-av-foundation = { version = "0.3.2", default-features = false, features = 
     "std", "AVAsset", "AVAssetTrack", "AVAssetReader", "AVAssetReaderOutput", "AVAssetWriter",
     "AVAssetWriterInput", "AVVideoComposition", "AVVideoSettings", "AVMediaFormat",
     "objc2-core-media", "objc2-core-video", "objc2-core-foundation",
-    "AVComposition", "AVCompositionTrack", "AVAssetExportSession", "block2",
+    "AVComposition", "AVCompositionTrack", "AVAssetExportSession", "AVVideoCompositing", "block2",
 ] }
 block2 = "0.6"
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }

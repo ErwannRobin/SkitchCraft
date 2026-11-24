@@ -81,7 +81,7 @@ import { useNotifications } from './ui/notifications';
 import tauriConf from '../src-tauri/tauri.conf.json';
 import { StageBand, TopBar } from './ui/TopBar';
 import { ToolPalette } from './ui/ToolPalette';
-import { isAdvanced } from './ui/advancedMode';
+import { isAdvanced, useAdvanced } from './ui/advancedMode';
 
 const params = new URLSearchParams(window.location.search);
 const mac = isMacPlatform();
@@ -383,8 +383,9 @@ export default function App({ backend }: { backend: Backend }) {
   /** The options band pinned above the image (remembered). */
   const [pinned, setPinned] = useState(() => { try { return localStorage.getItem(PIN_KEY) === '1'; } catch { return false; } });
   const togglePin = useCallback(() => setPinned((p) => { try { localStorage.setItem(PIN_KEY, p ? '0' : '1'); } catch { /* not kept */ } return !p; }), []);
-  // the same in both modes: switching advanced mode never pins the options (the image would move)
-  const optionsPinned = pinned, onPinOptions = togglePin;
+  // advanced mode: the tool options always sit in the band above the image (no pin button). Simple mode: the pointer
+  // tool's options sit on the line of the Advanced switch (`StageBand`); the other tools' options float, or are pinned.
+  const [advancedUi] = useAdvanced();
   // switches drawn behind the picture: presses on the bare background reach them (ui/StageCorners.tsx)
   const pictureRef = useRef<LocalRect>(null);
   const bgControls = useBackgroundControls(pictureRef);
@@ -1025,12 +1026,12 @@ export default function App({ backend }: { backend: Backend }) {
   const isAnimatedDoc = () => { const d = annot.current.displayDoc; return !!d && animated.current.has(d.path); };
   /** Rewrites the animation being annotated (`produce` returns the new file), reopens it and moves the annotations
    * with the picture: one undo step. `after` runs once the new picture shows. */
-  const reworkAnimation = useCallback(async (produce: (path: string) => Promise<string>, op: EditOp, after?: (s: ImageSummary) => void, slow = false) => {
+  const reworkAnimation = useCallback(async (produce: (path: string) => Promise<string>, op: EditOp | null, after?: (s: ImageSummary) => void, slow = false, label = 'Editing video…') => {
     const d = annot.current.displayDoc; if (!d || busyRef.current) return;
     setBusy(true); busyRef.current = true;
     try {
       // a video re-encoded by an edit (not the lossless turn / mirror) takes a while: progress and Cancel
-      const next = await (slow ? withVideoProgress(d.path, 'Editing video…', () => produce(d.path)) : produce(d.path));
+      const next = await (slow ? withVideoProgress(d.path, label, () => produce(d.path)) : produce(d.path));
       await registerAnimated(next);
       const summary = await backend.openImage(next);
       // the engine may report the file under another spelling of its path: it is still this animation
@@ -1041,7 +1042,7 @@ export default function App({ backend }: { backend: Backend }) {
       }
       onDocCreated(summary);
       // where each point of the old picture lands, so the annotations follow the animation
-      annot.current.applyImageEdit(summary, editPointMap(op, d, summary));
+      annot.current.applyImageEdit(summary, op ? editPointMap(op, d, summary) : null);
       // the turned / straightened animation shows at once: no message (undo stays on ⌘Z)
       // once this edit has let go of the busy flag (a follow-up may be another edit)
       if (after) window.setTimeout(() => after(summary), 0);
@@ -1071,6 +1072,11 @@ export default function App({ backend }: { backend: Backend }) {
     const d = annot.current.displayDoc; if (!d || coveredRef.current) return;
     if (animated.current.has(d.path)) void reworkAnimation((p) => backend.editAnimation(p, op), op, after, true);
     else editsRef.current.runOp(op, after && ((s) => window.setTimeout(() => after(s), 0)));
+  }, [backend, reworkAnimation]);
+  /** Keeps `start .. end` (seconds) of the video being annotated: one undo step, the annotations stay. */
+  const trimVideo = useCallback((start: number, end: number) => {
+    if (coveredRef.current) return;
+    void reworkAnimation((p) => backend.trimVideo(p, start, end), null, undefined, true, 'Trimming video…');
   }, [backend, reworkAnimation]);
   animatedEditRef.current = (op) => {
     const d = annot.current.displayDoc;
@@ -2176,6 +2182,9 @@ export default function App({ backend }: { backend: Backend }) {
   }, [startLineEdit]);
   editPdfSelectionRef.current = editSelectedPdfLine;
   // ---- crop tool: straighten (preview turns only the picture) and the options bar's placement
+  /** Simple mode, pointer tool: its options sit on the line of the Advanced switch (never over the image, never moving it). */
+  const optionsInBand = !advancedUi && ann.tool === 'select' && !!doc && !covered && !edits.modeBar;
+  const optionsPinned = (advancedUi || (pinned && !optionsInBand)) && !!doc && !covered;
   const cropping = ann.tool === 'crop' && !!ann.cropDraft;
   // a new picture (turned, flipped, another image) or leaving the crop tool ends the straightening preview;
   // the crop tool stays open on the new picture
@@ -2391,7 +2400,8 @@ export default function App({ backend }: { backend: Backend }) {
         </div>
         {/* the band above the image is always there: switching advanced mode moves nothing below it */}
         <main className="stage-col">
-        <StageBand imageCommands={imageItems} onImageCommand={runImage} />
+        <StageBand imageCommands={imageItems} onImageCommand={runImage}
+          options={optionsInBand && <ContextBar annot={ann} rotation={cropRotation} inBand />} />
         <div className="stage" {...bgControls}>
           <ImageCanvas
             ref={canvas} {...ann.canvasBindings} cursor={displayDoc ? ann.canvasBindings.cursor : 'default'} doc={displayDoc} backend={backend} wheelMode={wheelMode}
@@ -2407,12 +2417,12 @@ export default function App({ backend }: { backend: Backend }) {
                 onSave={saveLinkEdit} onRemove={linkEdit.link ? () => removePdfLink(linkEdit.link!) : undefined} onCancel={() => setLinkEdit(null)} />;
             })()}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}{ann.pixelSelection && ann.tool === 'select' && !ann.editor && !ann.isEditing && <PixelSelectionBar rect={ann.pixelSelection} view={view} vp={vp} ops={pixel} disabled={edits.disabledReason} busy={busy || edits.busy} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} /><PictureProbe into={pictureRef} rect={pictureOnScreen(view, vp, ctx.doc, canvasGrown)} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
-          {optionsPinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} pinned onPin={onPinOptions} />}
-          {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : !optionsPinned && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} onPin={togglePin} />}
+          {optionsPinned && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} pinned onPin={advancedUi ? undefined : togglePin} />}
+          {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : !optionsPinned && !optionsInBand && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} onPin={togglePin} />}
           {doc && !covered && !media && !gridMode && !compareState && <ToolKeys tool={ann.tool} shape={ann.style.shape} selected={ann.selectedIds.length > 0} mac={mac} />}
           {!gridMode && !compareState && <StageCorners />}
           {edits.progressView}{videoJob.view}
-          {isVideo && !covered && !!doc && <VideoTransport video={videoEl} />}
+          {isVideo && !covered && !!doc && <VideoTransport video={videoEl} onTrim={busy || edits.busy ? undefined : trimVideo} />}
           {find.open && pdfPage && !covered && <PdfFindBar query={find.query} onQuery={find.setQuery} count={find.matches.length} cursor={find.cursor} busy={find.busy} onStep={find.step} onClose={() => { find.close(); }} inputRef={findInput} />}
           {media && <MediaView media={media} tx={mediaTx} angle={mediaAngle} onSize={onMediaSize} />}
           {!doc && !media && <EmptyState mac={mac} recent={recentPaths} unsaved={recoveryList.sessions ?? []} unsavedBusy={restoring}

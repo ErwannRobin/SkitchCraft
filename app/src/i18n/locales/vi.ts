@@ -722,5 +722,11 @@ const strings: Record<string, string> = {
   "Recording window…": "Đang quay cửa sổ…",
   "Stickers panel": "Bảng nhãn dán",
   "Step numbers: click the image to place 1, 2, 3…": "Đánh số bước: nhấp vào ảnh để đặt 1, 2, 3…",
+  "Discard the recording": "Hủy bản ghi",
+  "Camera selected: the colours and the size change its border": "Đã chọn camera: màu và kích thước thay đổi viền của nó",
+  "Drag to cut the start of the video": "Kéo để cắt phần đầu video",
+  "Drag to cut the end of the video": "Kéo để cắt phần cuối video",
+  "Trimming video…": "Đang cắt video…",
+  "Loop": "Lặp lại",
 };
 export default strings;

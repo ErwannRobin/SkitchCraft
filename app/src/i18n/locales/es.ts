@@ -722,5 +722,11 @@ const strings: Record<string, string> = {
   "Recording window…": "Grabando la ventana…",
   "Stickers panel": "Panel de pegatinas",
   "Step numbers: click the image to place 1, 2, 3…": "Pasos numerados: haz clic en la imagen para poner 1, 2, 3…",
+  "Discard the recording": "Descartar la grabación",
+  "Camera selected: the colours and the size change its border": "Cámara seleccionada: los colores y el tamaño cambian su borde",
+  "Drag to cut the start of the video": "Arrastra para recortar el inicio del vídeo",
+  "Drag to cut the end of the video": "Arrastra para recortar el final del vídeo",
+  "Trimming video…": "Recortando el vídeo…",
+  "Loop": "Repetir",
 };
 export default strings;

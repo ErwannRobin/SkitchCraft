@@ -1,6 +1,7 @@
 // The small always-on-top window shown while a screen recording runs (label `rec-bar`): elapsed time, Record / Pause (a
-// recording starts paused, the user starts it when ready), Microphone, Camera, Draw, Discard and Stop; with Draw on, a
-// second row of drawing tools. Nothing in the first row moves or changes width when the state changes. macOS and Windows keep it out of the recording. The bar is the
+// recording starts paused, the user starts it when ready), Microphone, Camera, Fullscreen, Cancel and Stop; a second row
+// of drawing tools, always there (picking a tool draws with it, picking it again stops drawing; with the camera selected,
+// colours and size go to its border). Nothing in the first row moves or changes width when the state changes. macOS and Windows keep it out of the recording. The bar is the
 // source of truth of the studio (docs/recording-studio.md): the overlay and the camera bubble follow it through events.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { TOOL_KEYS, type ToolStyle } from '../annotate/toolState';
@@ -8,7 +9,7 @@ import { t } from '../i18n';
 import { isTauri, type Backend } from '../lib/backend';
 import { ClearAllIcon, GlyphIcon } from '../ui/icons';
 import { SIZE_SCALE_PX, sizeContext, sizeTitle, sizeToolGlyph } from '../ui/sizeGlyphs';
-import { PEN_GLYPH, toolGlyph } from '../ui/toolGlyphs';
+import { toolGlyph } from '../ui/toolGlyphs';
 import { formatElapsed } from './elapsed';
 import {
   EV, itemActive, itemForTool, liveToolForKey, listenStudio, loadToolStyle, nextSize, resizeWindow, sameColor, saveToolStyle, sendTo, START_TOOL, styleForItem,
@@ -41,8 +42,12 @@ export function RecordBar({ backend }: { backend: Backend }) {
   const [audio, setAudio] = useState(false);
   const [canAudio, setCanAudio] = useState(false);
   const [cameraFs, setCameraFs] = useState(false);
-  const live = useRef({ tool, style, drawOn });
-  live.current = { tool, style, drawOn };
+  /** The camera bubble is selected (a click on it): the colours and the size apply to its border until a tool is picked. */
+  const [camSel, setCamSel] = useState(false);
+  /** Fullscreen was asked with the camera off: the bubble goes fullscreen as soon as it says hello. */
+  const fullOnHello = useRef(false);
+  const live = useRef({ tool, style, drawOn, camSel });
+  live.current = { tool, style, drawOn, camSel };
   const root = useRef<HTMLDivElement>(null);
 
   // initial studio state, and the other windows' events
@@ -54,9 +59,12 @@ export function RecordBar({ backend }: { backend: Backend }) {
       const list = await Promise.all([
         listenStudio<StudioHello>(EV.hello, ({ label }) => {
           const l = label as StudioLabel;
+          // a camera that (re)appears takes the current style; afterwards only while it is selected
           void sendTo(l, EV.style, { tool: live.current.tool, style: live.current.style });
           if (l === 'rec-draw') void sendTo(l, EV.draw, { on: live.current.drawOn });
+          if (l === 'rec-camera' && fullOnHello.current) { fullOnHello.current = false; void sendTo(l, EV.cmd, { cmd: 'fullscreen' }); }
         }),
+        listenStudio<unknown>(EV.cameraPick, () => setCamSel((v) => !v)),
         listenStudio<unknown>(EV.drawOff, () => { setDrawOn(false); void backend.studioDraw(false).catch(() => {}); }),
         listenStudio<{ fullscreen: boolean }>(EV.cameraState, (p) => setCameraFs(p.fullscreen)),
         // keys pressed in the drawing overlay while drawing: the same shortcuts as here
@@ -74,7 +82,8 @@ export function RecordBar({ backend }: { backend: Backend }) {
   const pushStyle = useCallback((nextTool: LiveTool, nextStyle: ToolStyle) => {
     setTool(nextTool); setStyle(nextStyle); saveToolStyle(nextStyle);
     void sendTo('rec-draw', EV.style, { tool: nextTool, style: nextStyle });
-    void sendTo('rec-camera', EV.style, { tool: nextTool, style: nextStyle });
+    // the camera's border keeps its look once shown: it changes only while the camera is selected
+    if (live.current.camSel) void sendTo('rec-camera', EV.style, { tool: nextTool, style: nextStyle });
   }, []);
   const setDraw = useCallback((on: boolean) => {
     setDrawOn(on);
@@ -84,17 +93,31 @@ export function RecordBar({ backend }: { backend: Backend }) {
       await sendTo('rec-draw', EV.draw, { on });
     });
   }, [backend]);
-  const pickItem = (item: ToolItem) => { pushStyle(item.tool, styleForItem(item, style)); };
-  const toggleAudio = () => {
-    const on = !audio;
+  // picking a tool draws with it (and leaves the camera's border alone); the tool in use again stops drawing, so the
+  // apps under the overlay take the clicks (no Draw button: D still toggles)
+  const pickItem = (item: ToolItem) => {
+    if (drawOn && !camSel && itemActive(item, tool, style)) { setDraw(false); return; }
+    setCamSel(false); live.current.camSel = false;
+    pushStyle(item.tool, styleForItem(item, style));
+    if (!drawOn) setDraw(true);
+  };
+  const setMic = (on: boolean) => {
     setAudio(on);
     void backend.studioAudio(on).catch(() => setAudio(!on));
   };
   const toggleCamera = () => {
     const on = !camera;
     setCamera(on);
-    if (!on) setCameraFs(false);
+    if (!on) { setCameraFs(false); setCamSel(false); fullOnHello.current = false; }
+    // the camera takes the microphone too (it can be turned off again)
+    if (on && canAudio && !audio) setMic(true);
     void backend.studioCamera(on).catch(() => setCamera(!on));
+  };
+  const fullscreen = () => {
+    if (camera) { void sendTo('rec-camera', EV.cmd, { cmd: 'fullscreen' }); return; }
+    // with the camera off, Fullscreen turns it on, full
+    fullOnHello.current = true;
+    toggleCamera();
   };
 
   // fit the window to the rows: the content decides the width, 44 points per row; the top-left corner stays put
@@ -128,11 +151,12 @@ export function RecordBar({ backend }: { backend: Backend }) {
   const onKey = (k: StudioKey): boolean => {
     if (k.mod && !k.alt && k.key === 'z') { void sendTo('rec-draw', EV.cmd, { cmd: k.shift ? 'redo' : 'undo' }); return true; }
     if (k.mod || k.alt) return false;
-    if (k.key === 'd') { setDraw(!live.current.drawOn); return true; }
+    if (k.key === 'd') { if (!live.current.drawOn) setCamSel(false); setDraw(!live.current.drawOn); return true; }
     if (k.key === ' ' && !k.fromOverlay) { r.togglePause(); return true; }
     const picked = liveToolForKey(k.key);
     if (!picked) return false;
     const item = itemForTool(picked, live.current.style);
+    setCamSel(false); live.current.camSel = false;
     pushStyle(picked, item ? styleForItem(item, live.current.style) : live.current.style);
     if (!live.current.drawOn) setDraw(true);
     return true;
@@ -160,8 +184,8 @@ export function RecordBar({ backend }: { backend: Backend }) {
   const paused = r.phase === 'paused' || r.phase === 'pausing';
   const ctx = sizeContext(tool, tool === 'pen' ? style.pen : style.shape);
   const sizeLabel = ctx ? sizeTitle(ctx, style.size) : t('Size');
-  const toggle = (on: boolean, label: string, icon: ReactNode, onClick: () => void, key?: string) => (
-    <button type="button" className="rec-toggle" aria-pressed={on} title={keyTip(label, key)} onClick={onClick}>{icon}<span>{label}</span></button>
+  const toggle = (on: boolean, label: string, icon: ReactNode, onClick: () => void, key?: string, extra = '', tip = keyTip(label, key)) => (
+    <button type="button" className={`rec-toggle${extra}`} aria-pressed={on} title={tip} onClick={onClick}>{icon}<span>{label}</span></button>
   );
   // the labels take the same room (stacked, one shown), so the button keeps its width
   const recLabel = r.seconds > 0 ? t('Resume') : t('Record');
@@ -180,36 +204,35 @@ export function RecordBar({ backend }: { backend: Backend }) {
           </button>
         )}
         <span className="rec-sep" aria-hidden="true" />
-        {canAudio && toggle(audio, t('Microphone'), <MicIcon />, toggleAudio)}
-        {toggle(camera, t('Camera'), <CameraIcon />, toggleCamera)}
-        {/* always there, so turning the camera on moves nothing */}
-        <button type="button" className="rec-icon" disabled={!camera} aria-pressed={camera && cameraFs} title={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')} aria-label={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')}
-          onClick={() => void sendTo('rec-camera', EV.cmd, { cmd: 'fullscreen' })}><FullscreenIcon /></button>
-        {toggle(drawOn, t('Draw'), <GlyphIcon g={PEN_GLYPH.pen} size={16} />, () => setDraw(!drawOn), 'D')}
+        {canAudio && toggle(audio, t('Microphone'), <MicIcon />, () => setMic(!audio))}
+        {toggle(camera, t('Camera'), <CameraIcon />, toggleCamera, undefined, camSel ? ' rec-selected' : '',
+          camSel ? t('Camera selected: the colours and the size change its border') : t('Camera'))}
+        {/* always there and never greyed out: with the camera off it turns the camera on, full */}
+        <button type="button" className="rec-icon" aria-pressed={camera && cameraFs} title={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')} aria-label={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')}
+          onClick={fullscreen}><FullscreenIcon /></button>
         <span className="rec-sep" aria-hidden="true" />
-        <button type="button" className="rec-discard" title={t('Discard')} aria-label={t('Discard')} onClick={r.discard}>✕</button>
+        <button type="button" className="rec-discard" title={t('Discard the recording')} onClick={r.discard}><span aria-hidden="true">✕</span>{t('Cancel')}</button>
         <button type="button" className="rec-stop" onClick={r.stop}>
           <span className="rec-stop-square" aria-hidden="true" />{t('Stop')}
         </button>
       </div>
-      {drawOn && (
-        <div className="rec-row rec-tools" role="group" aria-label={t('Draw')} data-tauri-drag-region>
-          {TOOL_ITEMS.map((i) => <ToolButton key={i.id} item={i} active={itemActive(i, tool, style)} style={style} onPick={pickItem} />)}
-          <span className="rec-sep" aria-hidden="true" />
-          {SWATCHES.map((s) => (
-            <button key={s.name} type="button" className="rec-swatch" aria-pressed={sameColor(s.color, style.color)} title={t(s.name)} aria-label={t(s.name)}
-              style={{ background: `rgb(${s.color.r}, ${s.color.g}, ${s.color.b})` }} onClick={() => pushStyle(tool, { ...style, color: s.color })} />
-          ))}
-          <span className="rec-sep" aria-hidden="true" />
-          <button type="button" className="rec-tool rec-size" disabled={!ctx} title={sizeLabel} aria-label={sizeLabel}
-            onClick={() => pushStyle(tool, { ...style, size: nextSize(style.size) })}>
-            <GlyphIcon g={sizeToolGlyph(tool, style.shape, style.pen)} size={SIZE_SCALE_PX[style.size]} />
-          </button>
-          <span className="rec-sep" aria-hidden="true" />
-          <button type="button" className="rec-tool" title={keyTip(t('Undo'), '⌘Z')} aria-label={t('Undo')} onClick={() => void sendTo('rec-draw', EV.cmd, { cmd: 'undo' })}><UndoIcon /></button>
-          <button type="button" className="rec-tool" title={t('Clear')} aria-label={t('Clear')} onClick={() => void sendTo('rec-draw', EV.cmd, { cmd: 'clear' })}><ClearAllIcon size={16} /></button>
-        </div>
-      )}
+      {/* the drawing tools are always there (picking one draws with it, picking it again stops drawing) */}
+      <div className="rec-row rec-tools" role="group" aria-label={t('Draw')} data-tauri-drag-region>
+        {TOOL_ITEMS.map((i) => <ToolButton key={i.id} item={i} active={drawOn && !camSel && itemActive(i, tool, style)} style={style} onPick={pickItem} />)}
+        <span className="rec-sep" aria-hidden="true" />
+        {SWATCHES.map((s) => (
+          <button key={s.name} type="button" className="rec-swatch" aria-pressed={sameColor(s.color, style.color)} title={t(s.name)} aria-label={t(s.name)}
+            style={{ background: `rgb(${s.color.r}, ${s.color.g}, ${s.color.b})` }} onClick={() => pushStyle(tool, { ...style, color: s.color })} />
+        ))}
+        <span className="rec-sep" aria-hidden="true" />
+        <button type="button" className="rec-tool rec-size" disabled={!ctx && !camSel} title={sizeLabel} aria-label={sizeLabel}
+          onClick={() => pushStyle(tool, { ...style, size: nextSize(style.size) })}>
+          <GlyphIcon g={sizeToolGlyph(tool, style.shape, style.pen)} size={SIZE_SCALE_PX[style.size]} />
+        </button>
+        <span className="rec-sep" aria-hidden="true" />
+        <button type="button" className="rec-tool" title={keyTip(t('Undo'), '⌘Z')} aria-label={t('Undo')} onClick={() => void sendTo('rec-draw', EV.cmd, { cmd: 'undo' })}><UndoIcon /></button>
+        <button type="button" className="rec-tool" title={t('Clear')} aria-label={t('Clear')} onClick={() => void sendTo('rec-draw', EV.cmd, { cmd: 'clear' })}><ClearAllIcon size={16} /></button>
+      </div>
     </div>
   );
 }

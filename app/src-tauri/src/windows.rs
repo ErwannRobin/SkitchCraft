@@ -22,6 +22,10 @@ pub struct WindowsState {
     dirty: Mutex<HashMap<String, u32>>,
     /// Label of the window that was focused most recently.
     last_focused: Mutex<Option<String>>,
+    /// The screen (its top-left corner) each workspace window was last seen on.
+    screens: Mutex<HashMap<String, (i32, i32)>>,
+    /// Workspace windows being moved: count of move events so far, and whether the window was made opaque.
+    moves: Mutex<HashMap<String, (u64, bool)>>,
     /// Labels of windows that listen for `open-paths` (they called `ui_ready`).
     ready: Mutex<HashSet<String>>,
     /// Set once any window has called `ui_ready`; before that the app is still starting.
@@ -102,6 +106,7 @@ pub fn setup(app: &mut tauri::App) -> tauri::Result<()> {
     state.queue("main", launch);
     for w in app.webview_windows().values() {
         enable_full_screen(w);
+        keep_painting(w);
     }
     Ok(())
 }
@@ -198,13 +203,149 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         WindowEvent::ScaleFactorChanged { .. } if !crate::record::is_helper(window.label()) => {
             nudge_size(window);
         }
+        // the same on any other screen, even one of the same scale. While it is dragged over two screens or onto
+        // another one, the window is opaque: the transparent window left trails of old frames there.
+        WindowEvent::Moved(_) if !crate::record::is_helper(window.label()) => {
+            let Some(here) = screen_of(window) else {
+                return;
+            };
+            let label = window.label().to_owned();
+            let from = *lock(&state.screens).entry(label.clone()).or_insert(here);
+            let crossing = here != from || screens_under(window) > 1;
+            let seq = {
+                let mut moves = lock(&state.moves);
+                let m = moves.entry(label.clone()).or_insert((0, false));
+                m.0 += 1;
+                if crossing && !m.1 {
+                    m.1 = true;
+                    set_opaque(window, true);
+                }
+                m.0
+            };
+            let w = window.clone();
+            // the move is over once no move event came for a moment
+            tauri::async_runtime::spawn(async move {
+                let _ = tauri::async_runtime::spawn_blocking(|| {
+                    std::thread::sleep(std::time::Duration::from_millis(MOVE_SETTLE_MS))
+                })
+                .await;
+                let Some(state) = w.try_state::<WindowsState>() else {
+                    return;
+                };
+                let opaque = {
+                    let mut moves = lock(&state.moves);
+                    if moves.get(&label).is_none_or(|m| m.0 != seq) {
+                        return;
+                    }
+                    moves.remove(&label).is_some_and(|m| m.1)
+                };
+                if opaque {
+                    let ww = w.clone();
+                    let _ = w.run_on_main_thread(move || set_opaque(&ww, false));
+                }
+                let Some(now) = screen_of(&w) else {
+                    return;
+                };
+                let before = lock(&state.screens).insert(label, now);
+                if opaque || before.is_some_and(|b| b != now) {
+                    nudge_size(&w);
+                }
+            });
+        }
         WindowEvent::Destroyed => {
+            lock(&state.screens).remove(window.label());
+            lock(&state.moves).remove(window.label());
             state.forget(window.label());
             forget_full_screen(window.app_handle(), window.label());
             crate::files::drop_window(window.app_handle(), window.label());
         }
         _ => {}
     }
+}
+
+/// WebKit stops painting a web view whose window macOS reports as hidden (occluded). A transparent window moved to
+/// another screen has nothing drawn there yet, so it can be reported hidden, never paints, and stays invisible (the
+/// window looks gone). The workspace's web view keeps painting whatever the window's occlusion state.
+pub fn keep_painting(w: &WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    let _ = w.with_webview(|wv| {
+        use objc2::runtime::{AnyObject, Bool};
+        use objc2::{msg_send, sel};
+        let ptr = wv.inner().cast::<AnyObject>();
+        if ptr.is_null() {
+            return;
+        }
+        // SAFETY: wry hands out its WKWebView, on the main thread. The setter is WebKit's own (private), so it is only
+        // called when the view answers to it.
+        unsafe {
+            let view = &*ptr;
+            let set = sel!(_setWindowOcclusionDetectionEnabled:);
+            let known: Bool = msg_send![view, respondsToSelector: set];
+            if known.as_bool() {
+                let _: () = msg_send![view, _setWindowOcclusionDetectionEnabled: Bool::NO];
+            }
+        }
+    });
+    #[cfg(not(target_os = "macos"))]
+    let _ = w;
+}
+
+/// How long after the last move event a window counts as no longer moving.
+const MOVE_SETTLE_MS: u64 = 250;
+
+/// The screen (its top-left corner) the window is on.
+fn screen_of(window: &Window) -> Option<(i32, i32)> {
+    let m = window.current_monitor().ok()??;
+    Some((m.position().x, m.position().y))
+}
+
+/// How many screens the window overlaps.
+fn screens_under(window: &Window) -> usize {
+    let (Ok(p), Ok(s), Ok(ms)) = (
+        window.outer_position(),
+        window.outer_size(),
+        window.available_monitors(),
+    ) else {
+        return 1;
+    };
+    let (x0, y0) = (i64::from(p.x), i64::from(p.y));
+    let (x1, y1) = (x0 + i64::from(s.width), y0 + i64::from(s.height));
+    ms.iter()
+        .filter(|m| {
+            let (mx, my) = (i64::from(m.position().x), i64::from(m.position().y));
+            let (mw, mh) = (i64::from(m.size().width), i64::from(m.size().height));
+            x0 < mx + mw && mx < x1 && y0 < my + mh && my < y1
+        })
+        .count()
+}
+
+/// Makes the (transparent) window opaque, with the system's window background, or transparent again. Main thread.
+fn set_opaque(window: &Window, opaque: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::runtime::{AnyObject, Bool};
+        use objc2::{class, msg_send};
+        let Ok(ptr) = window.ns_window() else {
+            return;
+        };
+        if ptr.is_null() {
+            return;
+        }
+        // SAFETY: tao's NSWindow, used on the main thread; NSColor's class methods return autoreleased colours that
+        // the window retains when set.
+        unsafe {
+            let w = &*ptr.cast::<AnyObject>();
+            let color: *mut AnyObject = if opaque {
+                msg_send![class!(NSColor), windowBackgroundColor]
+            } else {
+                msg_send![class!(NSColor), clearColor]
+            };
+            let _: () = msg_send![w, setBackgroundColor: color];
+            let _: () = msg_send![w, setOpaque: Bool::new(opaque)];
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, opaque);
 }
 
 /// Resizes the window by one point and back, so its web view lays out and paints again.
@@ -310,6 +451,7 @@ fn open_window(app: &AppHandle, paths: Vec<String>) -> Result<String, CmdError> 
     match builder.build() {
         Ok(w) => {
             enable_full_screen(&w);
+            keep_painting(&w);
             Ok(label)
         }
         Err(e) => {

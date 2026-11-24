@@ -9,20 +9,23 @@ use std::time::Duration;
 use image::RgbaImage;
 use objc2::AnyThread;
 use objc2::rc::{Retained, autoreleasepool};
-use objc2::runtime::AnyObject;
+use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2_av_foundation::{
-    AVAssetExportPresetPassthrough, AVAssetExportSession, AVAssetExportSessionStatus,
-    AVAssetReader, AVAssetReaderStatus, AVAssetReaderTrackOutput,
+    AVAssetExportPresetHighestQuality, AVAssetExportPresetPassthrough, AVAssetExportSession,
+    AVAssetExportSessionStatus, AVAssetReader, AVAssetReaderStatus, AVAssetReaderTrackOutput,
     AVAssetReaderVideoCompositionOutput, AVAssetTrack, AVAssetWriter, AVAssetWriterInput,
     AVAssetWriterInputPixelBufferAdaptor, AVAssetWriterStatus, AVFileTypeAppleM4V, AVFileTypeMPEG4,
-    AVFileTypeQuickTimeMovie, AVMediaTypeAudio, AVMediaTypeVideo, AVMutableComposition, AVURLAsset,
-    AVVideoAverageBitRateKey, AVVideoCodecKey, AVVideoCodecTypeH264, AVVideoCodecTypeHEVC,
-    AVVideoColorPrimaries_ITU_R_709_2, AVVideoColorPrimariesKey, AVVideoColorPropertiesKey,
-    AVVideoComposition, AVVideoCompressionPropertiesKey, AVVideoHeightKey,
-    AVVideoTransferFunction_ITU_R_709_2, AVVideoTransferFunctionKey, AVVideoWidthKey,
-    AVVideoYCbCrMatrix_ITU_R_709_2, AVVideoYCbCrMatrixKey,
+    AVFileTypeQuickTimeMovie, AVMediaTypeAudio, AVMediaTypeVideo, AVMutableComposition,
+    AVMutableVideoComposition, AVMutableVideoCompositionInstruction,
+    AVMutableVideoCompositionLayerInstruction, AVURLAsset, AVVideoAverageBitRateKey,
+    AVVideoCodecKey, AVVideoCodecTypeH264, AVVideoCodecTypeHEVC, AVVideoColorPrimaries_ITU_R_709_2,
+    AVVideoColorPrimariesKey, AVVideoColorPropertiesKey, AVVideoComposition,
+    AVVideoCompositionInstructionProtocol, AVVideoCompositionLayerInstruction,
+    AVVideoCompressionPropertiesKey, AVVideoHeightKey, AVVideoTransferFunction_ITU_R_709_2,
+    AVVideoTransferFunctionKey, AVVideoWidthKey, AVVideoYCbCrMatrix_ITU_R_709_2,
+    AVVideoYCbCrMatrixKey,
 };
-use objc2_core_foundation::{CFRetained, CFString};
+use objc2_core_foundation::{CFRetained, CFString, CGAffineTransform, CGSize};
 use objc2_core_media::{
     CMFormatDescription, CMSampleBuffer, CMTime, CMTimeAdd, CMTimeGetSeconds, CMTimeRange,
     CMTimeSubtract, kCMTimeZero,
@@ -626,22 +629,9 @@ fn pump(
 /// Joins `parts` into `dst` (a path that does not exist yet) without re-encoding: one composition, every part's
 /// video track appended to one track, each audio track likewise, written by a passthrough export session.
 pub(crate) fn concat(parts: &[std::path::PathBuf], dst: &Path) -> Result<(), Fail> {
-    let mov = dst
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("mov"));
-    let out_str = dst
-        .to_str()
-        .ok_or_else(|| Fail::Final(EngineError::Unsupported("file name is not UTF-8".into())))?;
     autoreleasepool(|_| {
         // SAFETY: plain AVFoundation calls on retained objects; statics are valid after the framework loads.
         unsafe {
-            let ft = if mov {
-                AVFileTypeQuickTimeMovie
-            } else {
-                AVFileTypeMPEG4
-            };
-            let ft = ft.ok_or_else(|| Fail::Backend("file type missing".into()))?;
             let media =
                 AVMediaTypeVideo.ok_or_else(|| Fail::Backend("AVMediaTypeVideo missing".into()))?;
             let comp = AVMutableComposition::composition();
@@ -716,23 +706,142 @@ pub(crate) fn concat(parts: &[std::path::PathBuf], dst: &Path) -> Result<(), Fai
                 AVAssetExportPresetPassthrough,
             )
             .ok_or_else(|| Fail::Backend("no passthrough export for these videos".into()))?;
-            session.setOutputURL(Some(&NSURL::fileURLWithPath(&NSString::from_str(out_str))));
-            session.setOutputFileType(Some(ft));
-            let (tx, rx) = std::sync::mpsc::channel::<()>();
-            let done = block2::RcBlock::new(move || {
-                let _ = tx.send(());
+            export(&session, dst)
+        }
+    })
+}
+
+/// The export file type for `dst`: QuickTime for `.mov`, else MPEG-4.
+fn file_type(dst: &Path) -> Result<&'static NSString, Fail> {
+    let mov = dst
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("mov"));
+    // SAFETY: statics are valid after the framework loads.
+    let ft = unsafe {
+        if mov {
+            AVFileTypeQuickTimeMovie
+        } else {
+            AVFileTypeMPEG4
+        }
+    };
+    ft.ok_or_else(|| Fail::Backend("file type missing".into()))
+}
+
+/// Runs `session` to `dst` and waits for it.
+fn export(session: &AVAssetExportSession, dst: &Path) -> Result<(), Fail> {
+    let out_str = dst
+        .to_str()
+        .ok_or_else(|| Fail::Final(EngineError::Unsupported("file name is not UTF-8".into())))?;
+    let ft = file_type(dst)?;
+    // SAFETY: plain AVFoundation calls on a retained session.
+    unsafe {
+        session.setOutputURL(Some(&NSURL::fileURLWithPath(&NSString::from_str(out_str))));
+        session.setOutputFileType(Some(ft));
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let done = block2::RcBlock::new(move || {
+            let _ = tx.send(());
+        });
+        session.exportAsynchronouslyWithCompletionHandler(&done);
+        rx.recv()
+            .map_err(|_| Fail::Backend("export did not finish".into()))?;
+        if session.status() == AVAssetExportSessionStatus::Completed {
+            Ok(())
+        } else {
+            let why = session
+                .error()
+                .map_or_else(|| "export failed".into(), |e| err_text(&e));
+            Err(Fail::Backend(format!("export: {why}")))
+        }
+    }
+}
+
+/// Keeps `start .. end` (seconds) of `src` in `dst` (a path that does not exist yet) without re-encoding: a passthrough
+/// export session over that time range.
+pub(crate) fn trim(src: &Path, dst: &Path, start: f64, end: f64) -> Result<(), Fail> {
+    autoreleasepool(|_| {
+        let source = open(src)?;
+        let end = end.min(source.duration.max(start));
+        if end - start < 0.05 {
+            return Err(Fail::Final(EngineError::Unsupported(
+                "nothing left to keep".into(),
+            )));
+        }
+        // SAFETY: plain AVFoundation calls on retained objects; statics are valid after the framework loads.
+        unsafe {
+            let session = AVAssetExportSession::initWithAsset_presetName(
+                AVAssetExportSession::alloc(),
+                &source.asset,
+                AVAssetExportPresetPassthrough,
+            )
+            .ok_or_else(|| Fail::Backend("no passthrough export for this video".into()))?;
+            session.setTimeRange(CMTimeRange {
+                start: CMTime::with_seconds(start, 600),
+                duration: CMTime::with_seconds(end - start, 600),
             });
-            session.exportAsynchronouslyWithCompletionHandler(&done);
-            rx.recv()
-                .map_err(|_| Fail::Backend("export did not finish".into()))?;
-            if session.status() == AVAssetExportSessionStatus::Completed {
-                Ok(())
-            } else {
-                let why = session
-                    .error()
-                    .map_or_else(|| "export failed".into(), |e| err_text(&e));
-                Err(Fail::Backend(format!("export: {why}")))
+            export(&session, dst)
+        }
+    })
+}
+
+/// Keeps the part `(x, y, w, h)` (fractions of the upright frame, from its top left) of `src` in `dst` (a path that
+/// does not exist yet): a video composition that renders only that part, exported at the highest quality on the GPU.
+/// The audio is kept. For upright videos only (a screen recording): a turned one is left to the frame-by-frame path.
+pub(crate) fn crop(src: &Path, dst: &Path, part: (f64, f64, f64, f64)) -> Result<(), Fail> {
+    autoreleasepool(|_| {
+        let source = open(src)?;
+        // SAFETY: plain AVFoundation calls on retained objects; statics are valid after the framework loads.
+        unsafe {
+            let t = source.vtrack.preferredTransform();
+            if t.b != 0.0 || t.c != 0.0 || t.a != 1.0 || t.d != 1.0 {
+                return Err(Fail::Backend("the video is turned".into()));
             }
+            let size = source.vtrack.naturalSize();
+            let (x, y, w, h) = part;
+            let even = |v: f64| ((v / 2.0).floor() * 2.0).max(2.0);
+            let (rw, rh) = (even(w * size.width), even(h * size.height));
+            let (ox, oy) = ((x * size.width).round(), (y * size.height).round());
+            // the asset's own frame rate; render size and one instruction replaced
+            let comp =
+                AVMutableVideoComposition::videoCompositionWithPropertiesOfAsset(&source.asset);
+            comp.setRenderSize(CGSize {
+                width: rw,
+                height: rh,
+            });
+            let layer =
+                AVMutableVideoCompositionLayerInstruction::videoCompositionLayerInstructionWithAssetTrack(
+                    &source.vtrack,
+                );
+            // the composition's origin is the top left: moving the frame by -offset shows the part kept
+            layer.setTransform_atTime(
+                CGAffineTransform {
+                    a: 1.0,
+                    b: 0.0,
+                    c: 0.0,
+                    d: 1.0,
+                    tx: t.tx - ox,
+                    ty: t.ty - oy,
+                },
+                kCMTimeZero,
+            );
+            let ins = AVMutableVideoCompositionInstruction::videoCompositionInstruction();
+            ins.setTimeRange(CMTimeRange {
+                start: kCMTimeZero,
+                duration: source.asset.duration(),
+            });
+            let layer: Retained<AVVideoCompositionLayerInstruction> = Retained::into_super(layer);
+            ins.setLayerInstructions(&NSArray::from_retained_slice(&[layer]));
+            let ins: Retained<ProtocolObject<dyn AVVideoCompositionInstructionProtocol>> =
+                ProtocolObject::from_retained(ins);
+            comp.setInstructions(&NSArray::from_retained_slice(&[ins]));
+            let session = AVAssetExportSession::initWithAsset_presetName(
+                AVAssetExportSession::alloc(),
+                &source.asset,
+                AVAssetExportPresetHighestQuality,
+            )
+            .ok_or_else(|| Fail::Backend("no export for this video".into()))?;
+            session.setVideoComposition(Some(&comp));
+            export(&session, dst)
         }
     })
 }

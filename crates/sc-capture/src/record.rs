@@ -49,6 +49,17 @@ pub enum Area {
     Pick(CaptureMode),
 }
 
+/// The part of the recorded screen that is kept, as fractions of that screen from its top left (0..=1). macOS records
+/// the whole screen under a picked region (`screencapture -R` dims the rest of the desktop while it records, the
+/// studio's own bar too) and the video is cut down to the region when the recording is saved.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Crop {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
 /// How the recorder is told to stop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Stop {
@@ -69,6 +80,8 @@ pub struct Recording {
     plan: Plan,
     /// What is recorded (a picked area keeps its plan: only the microphone flag changes).
     area: Area,
+    /// The part of the recorded screen to keep (`None`: all of it).
+    crop: Option<Crop>,
     /// The microphone is recorded (by the next segment when paused).
     audio: bool,
     /// Finished segments, in order.
@@ -191,6 +204,7 @@ pub fn start(
         .tempdir()
         .map_err(|e| CaptureError::Failed(format!("cannot create a temporary folder: {e}")))?;
     let out = segment_path(dir.path(), 0);
+    let (area, crop) = whole_screen(area);
     let Some(plan) = plan(area, audio, &out, cancel)? else {
         return Ok(None);
     };
@@ -198,6 +212,7 @@ pub fn start(
         child: None,
         plan,
         area,
+        crop,
         audio,
         parts: Vec::new(),
         out,
@@ -362,12 +377,19 @@ impl Recording {
         }
     }
 
+    /// The part of the recorded screen that [`Recording::finish`] keeps (`None`: all of it).
+    pub fn crop(&self) -> Option<Crop> {
+        self.crop
+    }
+
     /// Stops the recorder and saves the video to `dest` (its folder is created). Several segments (the recording
-    /// was paused) are joined by `join(parts, dest)`.
+    /// was paused) are joined by `join(parts, dest)`. A recording of a whole screen for a region is cut down by
+    /// `cut(video, dest, part)`; when that fails, the whole screen is saved rather than lost.
     pub fn finish(
         mut self,
         dest: &Path,
         join: impl FnOnce(&[PathBuf], &Path) -> Result<(), String>,
+        cut: impl FnOnce(&Path, &Path, Crop) -> Result<(), String>,
     ) -> Result<(), CaptureError> {
         if self.child.is_some() {
             self.end_segment()?;
@@ -380,17 +402,31 @@ impl Recording {
                 CaptureError::Failed(format!("cannot create {}: {e}", parent.display()))
             })?;
         }
+        if let Some(crop) = self.crop {
+            let whole = if self.parts.len() > 1 {
+                let whole = self.dir.path().join(format!("whole.{}", extension()));
+                join(&self.parts, &whole)
+                    .map_err(|e| CaptureError::Failed(format!("cannot join the recording: {e}")))?;
+                whole
+            } else {
+                self.parts[0].clone()
+            };
+            match cut(&whole, dest, crop) {
+                Ok(()) => return Ok(()),
+                Err(e) => {
+                    eprintln!(
+                        "recording: cannot cut the video to the region, the whole screen is kept: {e}"
+                    );
+                    let _ = std::fs::remove_file(dest);
+                    return save(&whole, dest);
+                }
+            }
+        }
         if self.parts.len() > 1 {
             return join(&self.parts, dest)
                 .map_err(|e| CaptureError::Failed(format!("cannot join the recording: {e}")));
         }
-        let part = &self.parts[0];
-        // rename fails across file systems (temp folder on another volume): copy instead
-        if std::fs::rename(part, dest).is_err() {
-            std::fs::copy(part, dest)
-                .map_err(|e| CaptureError::Failed(format!("cannot save the video: {e}")))?;
-        }
-        Ok(())
+        save(&self.parts[0], dest)
     }
 
     fn ask_to_stop(&mut self) {
@@ -407,6 +443,16 @@ impl Recording {
             Stop::Interrupt => interrupt(child),
         }
     }
+}
+
+/// Moves the finished video `part` to `dest`.
+fn save(part: &Path, dest: &Path) -> Result<(), CaptureError> {
+    // rename fails across file systems (temp folder on another volume): copy instead
+    if std::fs::rename(part, dest).is_err() {
+        std::fs::copy(part, dest)
+            .map_err(|e| CaptureError::Failed(format!("cannot save the video: {e}")))?;
+    }
+    Ok(())
 }
 
 #[cfg(unix)]
@@ -440,6 +486,51 @@ struct Plan {
     name: String,
     args: Vec<OsString>,
     stop: Stop,
+}
+
+/// macOS: a picked region is recorded as the whole screen under it (the region's centre), and cut down afterwards
+/// (see [`Crop`]). A region that is the whole screen, or one on no known screen, is recorded as is. Elsewhere: as is.
+fn whole_screen(area: Area) -> (Area, Option<Crop>) {
+    #[cfg(target_os = "macos")]
+    if let Area::Rect(r) = area {
+        return screen_and_crop(&crate::macos::active_displays(), r);
+    }
+    (area, None)
+}
+
+/// The screen of `displays` under the centre of `r` and the part of it `r` covers (`None` when that is all of it).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn screen_and_crop(displays: &[crate::util::DisplayRect], r: Rect) -> (Area, Option<Crop>) {
+    let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+    let Some(d) = displays
+        .iter()
+        .find(|d| cx >= d.x && cx < d.x + d.w && cy >= d.y && cy < d.y + d.h)
+        .filter(|d| d.w > 0.0 && d.h > 0.0)
+    else {
+        return (Area::Rect(r), None);
+    };
+    // the region inside that screen
+    let x0 = r.x.max(d.x);
+    let y0 = r.y.max(d.y);
+    let x1 = (r.x + r.w).min(d.x + d.w);
+    let y1 = (r.y + r.h).min(d.y + d.h);
+    let screen = Rect {
+        x: d.x,
+        y: d.y,
+        w: d.w,
+        h: d.h,
+    };
+    // within a point of the whole screen: no cut
+    if x0 - d.x < 1.0 && y0 - d.y < 1.0 && d.x + d.w - x1 < 1.0 && d.y + d.h - y1 < 1.0 {
+        return (Area::Rect(screen), None);
+    }
+    let crop = Crop {
+        x: (x0 - d.x) / d.w,
+        y: (y0 - d.y) / d.h,
+        w: (x1 - x0) / d.w,
+        h: (y1 - y0) / d.h,
+    };
+    (Area::Rect(screen), Some(crop))
 }
 
 #[allow(unused_variables)]
@@ -1055,6 +1146,50 @@ mod tests {
     }
 
     #[test]
+    fn a_region_records_its_whole_screen_then_is_cut() {
+        use crate::util::DisplayRect;
+        let main = DisplayRect {
+            x: 0.0,
+            y: 0.0,
+            w: 1440.0,
+            h: 900.0,
+        };
+        let right = DisplayRect {
+            x: 1440.0,
+            y: -100.0,
+            w: 1920.0,
+            h: 1080.0,
+        };
+        let screens = [main, right];
+        let rect = |x, y, w, h| Rect { x, y, w, h };
+        // a region of the second screen: that screen, the region as fractions of it
+        let (area, crop) = screen_and_crop(&screens, rect(1920.0, 170.0, 960.0, 540.0));
+        assert_eq!(area, Area::Rect(rect(1440.0, -100.0, 1920.0, 1080.0)));
+        assert_eq!(
+            crop,
+            Some(Crop {
+                x: 0.25,
+                y: 0.25,
+                w: 0.5,
+                h: 0.5
+            })
+        );
+        // the whole screen (give or take a point): no cut
+        let (area, crop) = screen_and_crop(&screens, rect(0.4, 0.0, 1440.0, 899.6));
+        assert_eq!(area, Area::Rect(rect(0.0, 0.0, 1440.0, 900.0)));
+        assert_eq!(crop, None);
+        // a region over two screens: the one under its centre, the region clipped to it
+        let (area, crop) = screen_and_crop(&screens, rect(1340.0, 0.0, 400.0, 450.0));
+        assert_eq!(area, Area::Rect(rect(1440.0, -100.0, 1920.0, 1080.0)));
+        let c = crop.unwrap();
+        assert!((c.x - 0.0).abs() < 1e-9 && (c.w - 300.0 / 1920.0).abs() < 1e-9);
+        assert!((c.y - 100.0 / 1080.0).abs() < 1e-9 && (c.h - 450.0 / 1080.0).abs() < 1e-9);
+        // on no known screen: recorded as is
+        let off = rect(-5000.0, 0.0, 100.0, 100.0);
+        assert_eq!(screen_and_crop(&screens, off), (Area::Rect(off), None));
+    }
+
+    #[test]
     fn screencapture_records_the_rect() {
         assert_eq!(
             s(screencapture_args(R, false, Path::new("/t/r.mov"))),
@@ -1281,12 +1416,16 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let dest = dir.path().join("out.mov");
         let mut joined = 0;
-        rec.finish(&dest, |parts, d| {
-            joined = parts.len();
-            std::fs::copy(&parts[0], d)
-                .map(|_| ())
-                .map_err(|e| e.to_string())
-        })
+        rec.finish(
+            &dest,
+            |parts, d| {
+                joined = parts.len();
+                std::fs::copy(&parts[0], d)
+                    .map(|_| ())
+                    .map_err(|e| e.to_string())
+            },
+            |_, _, _| Err("no cut in this test".into()),
+        )
         .unwrap();
         assert_eq!(joined, 2);
         assert!(std::fs::metadata(&dest).unwrap().len() > 0);
@@ -1331,6 +1470,7 @@ mod tests {
                 stop: Stop::Quit,
             },
             area: Area::Rect(r),
+            crop: None,
             audio: false,
             parts: Vec::new(),
             out: out.clone(),
@@ -1340,7 +1480,12 @@ mod tests {
         std::thread::sleep(Duration::from_millis(1500));
         assert!(!rec.has_exited(), "ffmpeg stopped early");
         let dest = dir.path().join("saved/Screen Recording.mp4");
-        rec.finish(&dest, |_, _| Err("one segment".into())).unwrap();
+        rec.finish(
+            &dest,
+            |_, _| Err("one segment".into()),
+            |_, _, _| Err("no cut".into()),
+        )
+        .unwrap();
         let _ = xvfb.kill();
         let _ = xvfb.wait();
         assert!(std::fs::metadata(&dest).unwrap().len() > 0);

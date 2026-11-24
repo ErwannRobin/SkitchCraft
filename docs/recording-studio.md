@@ -32,7 +32,7 @@ stored preferences.
 
 | Platform | Audio |
 | --- | --- |
-| macOS | `screencapture -v -x -g -R x,y,w,h out.mov` (`-g` = default input) |
+| macOS | `screencapture -v -x -g -R x,y,w,h out.mov` (`-g` = default input; the rectangle is the whole screen, see video-capture.md) |
 | Linux X11 | ffmpeg adds `-f pulse -i default` (works on PipeWire too), `-map 0:v:0 -map 1:a:0`, `-c:a aac -b:a 160k` |
 | Windows | ffmpeg adds `-f dshow -i audio=<first audio device>` (from `ffmpeg -list_devices true -f dshow -i dummy`, cached), same maps and `-c:a aac -b:a 160k` |
 | Wayland | `wf-recorder -a` |
@@ -92,6 +92,7 @@ LogicalPosition(...))`, `setSize(new LogicalSize(...))`, `startDragging()`), so 
 | `studio-hello` | `rec-draw` / `rec-camera` → bar | `{ label }`: the bar answers with `studio-style` (and `studio-draw` for the overlay). Sent every 300 ms until the first `studio-style` arrives (10 s at most), since the bar's listener may register later; the bar also pushes style and draw state to both windows once its listeners are ready, and re-sends `studio-style` with every `studio-draw { on: true }` |
 | `studio-draw-off` | `rec-draw` → bar | `{}`: Esc in the overlay turned drawing off |
 | `studio-camera-state` | `rec-camera` → bar | `{ fullscreen: boolean }` |
+| `studio-camera-pick` | `rec-camera` → bar | `{}`: a click on the bubble selects / unselects it |
 
 `LiveTool = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'marker'` (no redact, no crop: they need the picture's
 pixels). The starting style is the main window's last tool style: the main window stores its `ToolStyle` in
@@ -106,10 +107,13 @@ as the recorder resumes). Stop before anything was recorded saves nothing.
 
 Row 1 (always, nothing in it moves or changes width): ● time · **Record / Resume / Pause** (one width: the labels are
 stacked in one grid cell) · **Microphone** toggle (when the recorder can take it; `studio_audio`: the next segment
-records it, a running segment restarts) · **Camera** toggle · **Fullscreen** (disabled while the camera is off) ·
-**Draw** toggle · Discard ✕ · **Stop**. Nothing is greyed out while pausing or resuming.
+records it, a running segment restarts) · **Camera** toggle (turning it on turns the microphone on too) ·
+**Fullscreen** (never greyed out: with the camera off it turns the camera on, full) · ✕ **Cancel**
+(discards) · **Stop**. Nothing is greyed out while pausing or resuming. The bar window accepts the first click (no
+click is lost to activating the app).
 
-Row 2 (only while Draw is on): tool buttons Arrow, Rectangle (shape roundRect), Ellipse, Line (shape line), Pen,
+Row 2 (always there; there is no Draw button: picking a tool draws with it, picking the tool in use again stops
+drawing so the apps under the overlay take the clicks): tool buttons Arrow, Rectangle (shape roundRect), Ellipse, Line (shape line), Pen,
 Highlighter (pen highlighter), Text, Step marker · 7 colour swatches (Pink, Red, Orange, Yellow, Green, Blue,
 White from `PALETTE`) · size button cycling S M L XL XXL (glyph from `ui/sizeGlyphs`) · Undo ·
 Clear. Reuse the icons of `ui/icons.tsx` / `ui/toolGlyphs.ts`; no popovers (the bar window is small).
@@ -124,8 +128,14 @@ widest row, height 44 pt per row. Shortcut keys while the bar has focus: the too
 - `getUserMedia({ video: { width: 1280, height: 720 }, audio: false })`, `<video autoplay muted playsinline>`,
   mirrored (`scaleX(-1)`), `object-fit: cover`, in a circle. Border: `style.color`, width
   `3 × SIZE_FACTORS[style.size]` px, round. Soft shadow inside the window slack.
-- Drag anywhere on it = move (`startDragging()`). Wheel / trackpad pinch (WebKit `gesturechange`, or wheel with
-  ctrlKey) = scale around its centre, diameter 96 to 640 pt. Double-click = fullscreen toggle.
+- Drag inside the disc = move (the window follows the pointer in screen coordinates); it snaps (`snapBubble`, 14 pt)
+  to the sides of the recorded area (24 pt in) and to its vertical and horizontal centre lines. Drag the disc's edge
+  (`onRing`, 10 pt band, resize cursor) = resize around its centre. Wheel / trackpad pinch (WebKit `gesturechange`,
+  or wheel with ctrlKey) = scale too; diameter 96 to 640 pt. Double-click = fullscreen toggle.
+- The border keeps the look it appeared with: the bar sends `studio-style` to the bubble only when it says hello
+  (shown or shown again) and while it is selected. A click on the bubble (no drag) sends `studio-camera-pick`: the bar
+  toggles the selection (dashed outline on its Camera button); the colours and the size then change the border.
+  Picking a tool or turning drawing on (D) unselects it. Nothing shows on the bubble itself (it would be in the video).
 - Fullscreen: the window takes the recorded area (`studio_info().area`), the video fills it as a rectangle (cover,
   no border, no radius); double-click / the bar's Fullscreen button restore the previous bubble place and size.
 - No visible controls on the bubble (they would be in the video).

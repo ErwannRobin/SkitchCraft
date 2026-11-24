@@ -25,4 +25,7 @@ pub use pyramid::{LevelInfo, Pyramid, TILE_SIZE, TileRect};
 pub use store::{
     DocId, ImageStore, ImageSummary, OpenImage, OpenTimings, StoreStats, SummaryTimings,
 };
-pub use video::{blend_over, concat_videos, is_annotatable_video, rewrite_video, video_poster};
+pub use video::{
+    blend_over, concat_videos, crop_video, is_annotatable_video, rewrite_video, trim_video,
+    video_poster,
+};
