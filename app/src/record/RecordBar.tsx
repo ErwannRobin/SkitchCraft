@@ -1,6 +1,7 @@
 // The small always-on-top window shown while a screen recording runs (label `rec-bar`): elapsed time, Record / Pause (a
-// recording starts paused, the user starts it when ready), Microphone, Camera, Draw, Cancel and Stop; a second row of
-// drawing tools, always there (picking a tool turns Draw on; with the camera selected, colours and size go to its border). Nothing in the first row moves or changes width when the state changes. macOS and Windows keep it out of the recording. The bar is the
+// recording starts paused, the user starts it when ready), Microphone, Camera, Fullscreen, Cancel and Stop; a second row
+// of drawing tools, always there (picking a tool draws with it, picking it again stops drawing; with the camera selected,
+// colours and size go to its border). Nothing in the first row moves or changes width when the state changes. macOS and Windows keep it out of the recording. The bar is the
 // source of truth of the studio (docs/recording-studio.md): the overlay and the camera bubble follow it through events.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { TOOL_KEYS, type ToolStyle } from '../annotate/toolState';
@@ -8,7 +9,7 @@ import { t } from '../i18n';
 import { isTauri, type Backend } from '../lib/backend';
 import { ClearAllIcon, GlyphIcon } from '../ui/icons';
 import { SIZE_SCALE_PX, sizeContext, sizeTitle, sizeToolGlyph } from '../ui/sizeGlyphs';
-import { PEN_GLYPH, toolGlyph } from '../ui/toolGlyphs';
+import { toolGlyph } from '../ui/toolGlyphs';
 import { formatElapsed } from './elapsed';
 import {
   EV, itemActive, itemForTool, liveToolForKey, listenStudio, loadToolStyle, nextSize, resizeWindow, sameColor, saveToolStyle, sendTo, START_TOOL, styleForItem,
@@ -92,8 +93,10 @@ export function RecordBar({ backend }: { backend: Backend }) {
       await sendTo('rec-draw', EV.draw, { on });
     });
   }, [backend]);
-  // picking a tool draws with it (and leaves the camera's border alone)
+  // picking a tool draws with it (and leaves the camera's border alone); the tool in use again stops drawing, so the
+  // apps under the overlay take the clicks (no Draw button: D still toggles)
   const pickItem = (item: ToolItem) => {
+    if (drawOn && !camSel && itemActive(item, tool, style)) { setDraw(false); return; }
     setCamSel(false); live.current.camSel = false;
     pushStyle(item.tool, styleForItem(item, style));
     if (!drawOn) setDraw(true);
@@ -207,14 +210,13 @@ export function RecordBar({ backend }: { backend: Backend }) {
         {/* always there and never greyed out: with the camera off it turns the camera on, full */}
         <button type="button" className="rec-icon" aria-pressed={camera && cameraFs} title={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')} aria-label={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')}
           onClick={fullscreen}><FullscreenIcon /></button>
-        {toggle(drawOn, t('Draw'), <GlyphIcon g={PEN_GLYPH.pen} size={16} />, () => { if (!drawOn) setCamSel(false); setDraw(!drawOn); }, 'D')}
         <span className="rec-sep" aria-hidden="true" />
         <button type="button" className="rec-discard" title={t('Discard the recording')} onClick={r.discard}><span aria-hidden="true">✕</span>{t('Cancel')}</button>
         <button type="button" className="rec-stop" onClick={r.stop}>
           <span className="rec-stop-square" aria-hidden="true" />{t('Stop')}
         </button>
       </div>
-      {/* the drawing tools are always there (picking one turns Draw on) */}
+      {/* the drawing tools are always there (picking one draws with it, picking it again stops drawing) */}
       <div className="rec-row rec-tools" role="group" aria-label={t('Draw')} data-tauri-drag-region>
         {TOOL_ITEMS.map((i) => <ToolButton key={i.id} item={i} active={drawOn && !camSel && itemActive(i, tool, style)} style={style} onPick={pickItem} />)}
         <span className="rec-sep" aria-hidden="true" />

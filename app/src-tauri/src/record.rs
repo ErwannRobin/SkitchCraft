@@ -915,9 +915,11 @@ async fn run(
             return Ok(None);
         }
         set_phase(&app, &clock, Phase::Stopping);
-        rec.finish(&dest, |parts, d| {
-            sc_engine::concat_videos(parts, d).map_err(|e| e.to_string())
-        })
+        rec.finish(
+            &dest,
+            |parts, d| sc_engine::concat_videos(parts, d).map_err(|e| e.to_string()),
+            |v, d, c| sc_engine::crop_video(v, d, (c.x, c.y, c.w, c.h)).map_err(|e| e.to_string()),
+        )
         .map_err(capture_error)?;
         Ok(Some(()))
     })
@@ -1447,9 +1449,11 @@ mod tests {
         std::thread::sleep(Duration::from_millis(1200));
         let dir = tempfile::tempdir().unwrap();
         let dest = dir.path().join("joined.mov");
-        rec.finish(&dest, |parts, d| {
-            sc_engine::concat_videos(parts, d).map_err(|e| e.to_string())
-        })
+        rec.finish(
+            &dest,
+            |parts, d| sc_engine::concat_videos(parts, d).map_err(|e| e.to_string()),
+            |v, d, c| sc_engine::crop_video(v, d, (c.x, c.y, c.w, c.h)).map_err(|e| e.to_string()),
+        )
         .unwrap();
         assert!(std::fs::metadata(&dest).unwrap().len() > 0);
         if let Ok(keep) = std::env::var("SC_KEEP_RECORDING") {

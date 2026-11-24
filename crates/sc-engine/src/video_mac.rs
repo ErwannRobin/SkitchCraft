@@ -9,20 +9,23 @@ use std::time::Duration;
 use image::RgbaImage;
 use objc2::AnyThread;
 use objc2::rc::{Retained, autoreleasepool};
-use objc2::runtime::AnyObject;
+use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2_av_foundation::{
-    AVAssetExportPresetPassthrough, AVAssetExportSession, AVAssetExportSessionStatus,
-    AVAssetReader, AVAssetReaderStatus, AVAssetReaderTrackOutput,
+    AVAssetExportPresetHighestQuality, AVAssetExportPresetPassthrough, AVAssetExportSession,
+    AVAssetExportSessionStatus, AVAssetReader, AVAssetReaderStatus, AVAssetReaderTrackOutput,
     AVAssetReaderVideoCompositionOutput, AVAssetTrack, AVAssetWriter, AVAssetWriterInput,
     AVAssetWriterInputPixelBufferAdaptor, AVAssetWriterStatus, AVFileTypeAppleM4V, AVFileTypeMPEG4,
-    AVFileTypeQuickTimeMovie, AVMediaTypeAudio, AVMediaTypeVideo, AVMutableComposition, AVURLAsset,
-    AVVideoAverageBitRateKey, AVVideoCodecKey, AVVideoCodecTypeH264, AVVideoCodecTypeHEVC,
-    AVVideoColorPrimaries_ITU_R_709_2, AVVideoColorPrimariesKey, AVVideoColorPropertiesKey,
-    AVVideoComposition, AVVideoCompressionPropertiesKey, AVVideoHeightKey,
-    AVVideoTransferFunction_ITU_R_709_2, AVVideoTransferFunctionKey, AVVideoWidthKey,
-    AVVideoYCbCrMatrix_ITU_R_709_2, AVVideoYCbCrMatrixKey,
+    AVFileTypeQuickTimeMovie, AVMediaTypeAudio, AVMediaTypeVideo, AVMutableComposition,
+    AVMutableVideoComposition, AVMutableVideoCompositionInstruction,
+    AVMutableVideoCompositionLayerInstruction, AVURLAsset, AVVideoAverageBitRateKey,
+    AVVideoCodecKey, AVVideoCodecTypeH264, AVVideoCodecTypeHEVC, AVVideoColorPrimaries_ITU_R_709_2,
+    AVVideoColorPrimariesKey, AVVideoColorPropertiesKey, AVVideoComposition,
+    AVVideoCompositionInstructionProtocol, AVVideoCompositionLayerInstruction,
+    AVVideoCompressionPropertiesKey, AVVideoHeightKey, AVVideoTransferFunction_ITU_R_709_2,
+    AVVideoTransferFunctionKey, AVVideoWidthKey, AVVideoYCbCrMatrix_ITU_R_709_2,
+    AVVideoYCbCrMatrixKey,
 };
-use objc2_core_foundation::{CFRetained, CFString};
+use objc2_core_foundation::{CFRetained, CFString, CGAffineTransform, CGSize};
 use objc2_core_media::{
     CMFormatDescription, CMSampleBuffer, CMTime, CMTimeAdd, CMTimeGetSeconds, CMTimeRange,
     CMTimeSubtract, kCMTimeZero,
@@ -776,6 +779,68 @@ pub(crate) fn trim(src: &Path, dst: &Path, start: f64, end: f64) -> Result<(), F
                 start: CMTime::with_seconds(start, 600),
                 duration: CMTime::with_seconds(end - start, 600),
             });
+            export(&session, dst)
+        }
+    })
+}
+
+/// Keeps the part `(x, y, w, h)` (fractions of the upright frame, from its top left) of `src` in `dst` (a path that
+/// does not exist yet): a video composition that renders only that part, exported at the highest quality on the GPU.
+/// The audio is kept. For upright videos only (a screen recording): a turned one is left to the frame-by-frame path.
+pub(crate) fn crop(src: &Path, dst: &Path, part: (f64, f64, f64, f64)) -> Result<(), Fail> {
+    autoreleasepool(|_| {
+        let source = open(src)?;
+        // SAFETY: plain AVFoundation calls on retained objects; statics are valid after the framework loads.
+        unsafe {
+            let t = source.vtrack.preferredTransform();
+            if t.b != 0.0 || t.c != 0.0 || t.a != 1.0 || t.d != 1.0 {
+                return Err(Fail::Backend("the video is turned".into()));
+            }
+            let size = source.vtrack.naturalSize();
+            let (x, y, w, h) = part;
+            let even = |v: f64| ((v / 2.0).floor() * 2.0).max(2.0);
+            let (rw, rh) = (even(w * size.width), even(h * size.height));
+            let (ox, oy) = ((x * size.width).round(), (y * size.height).round());
+            // the asset's own frame rate; render size and one instruction replaced
+            let comp =
+                AVMutableVideoComposition::videoCompositionWithPropertiesOfAsset(&source.asset);
+            comp.setRenderSize(CGSize {
+                width: rw,
+                height: rh,
+            });
+            let layer =
+                AVMutableVideoCompositionLayerInstruction::videoCompositionLayerInstructionWithAssetTrack(
+                    &source.vtrack,
+                );
+            // the composition's origin is the top left: moving the frame by -offset shows the part kept
+            layer.setTransform_atTime(
+                CGAffineTransform {
+                    a: 1.0,
+                    b: 0.0,
+                    c: 0.0,
+                    d: 1.0,
+                    tx: t.tx - ox,
+                    ty: t.ty - oy,
+                },
+                kCMTimeZero,
+            );
+            let ins = AVMutableVideoCompositionInstruction::videoCompositionInstruction();
+            ins.setTimeRange(CMTimeRange {
+                start: kCMTimeZero,
+                duration: source.asset.duration(),
+            });
+            let layer: Retained<AVVideoCompositionLayerInstruction> = Retained::into_super(layer);
+            ins.setLayerInstructions(&NSArray::from_retained_slice(&[layer]));
+            let ins: Retained<ProtocolObject<dyn AVVideoCompositionInstructionProtocol>> =
+                ProtocolObject::from_retained(ins);
+            comp.setInstructions(&NSArray::from_retained_slice(&[ins]));
+            let session = AVAssetExportSession::initWithAsset_presetName(
+                AVAssetExportSession::alloc(),
+                &source.asset,
+                AVAssetExportPresetHighestQuality,
+            )
+            .ok_or_else(|| Fail::Backend("no export for this video".into()))?;
+            session.setVideoComposition(Some(&comp));
             export(&session, dst)
         }
     })

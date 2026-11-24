@@ -26,5 +26,6 @@ pub use store::{
     DocId, ImageStore, ImageSummary, OpenImage, OpenTimings, StoreStats, SummaryTimings,
 };
 pub use video::{
-    blend_over, concat_videos, is_annotatable_video, rewrite_video, trim_video, video_poster,
+    blend_over, concat_videos, crop_video, is_annotatable_video, rewrite_video, trim_video,
+    video_poster,
 };

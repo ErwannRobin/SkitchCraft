@@ -24,6 +24,10 @@ and described in `recording-studio.md`; without them a recording has no sound.
    | Linux X11 | `ffmpeg -f x11grab` | `.mp4` |
    | Linux Wayland (wlroots) | `wf-recorder -g <slurp geometry>` | `.mp4` |
 
+   macOS records the **whole screen** under a picked region (`-R` with that screen's bounds): `screencapture -R` with a
+   smaller rectangle dims the rest of the desktop while it records, the studio's bar too. The video is cut down to the
+   region on stop (`sc_engine::crop_video`: an AVFoundation video composition export on the GPU, frame by frame when
+   that fails; the whole screen is kept if the cut fails).
    Units of the area: points on macOS, physical pixels elsewhere. ffmpeg encodes H.264 yuv420p at 30 fps with an
    even frame size. A recorder that exits in the first 0.7 s is reported as an error with the end of its log.
 3. **Recording bar.** A small always-on-top window (`rec-bar`), on the recorded monitor, shows the elapsed time, **Stop** and **Discard**. It is
@@ -34,7 +38,7 @@ and described in `recording-studio.md`; without them a recording has no sound.
    shown excludes the pauses. The state (`recording`, `pausing`, `paused`, `resuming`, `stopping`) reaches the bar
    and the main window through the `record-state` event (`record_status` for a window that opens later). On stop the
    segments are joined without re-encoding by `sc_engine::concat_videos` (AVFoundation passthrough on macOS, the
-   ffmpeg concat demuxer elsewhere; no pause button on Wayland without ffmpeg).
+   ffmpeg concat demuxer elsewhere; no pause button on Wayland without ffmpeg), then cut to the region (macOS).
 4. **Stop.** ffmpeg gets `q` on stdin; screencapture and wf-recorder SIGINT (screencapture ignores a key sent
    through a pipe). The file is moved
    to `<Videos>/SkitchCraft/Screen Recording <date> at <time>.<ext>` (never over an existing file) and the main

@@ -91,7 +91,7 @@ fn cursor_location() -> Option<CGPoint> {
     }
 }
 
-fn active_displays() -> Vec<DisplayRect> {
+pub(crate) fn active_displays() -> Vec<DisplayRect> {
     let mut ids = [0u32; MAX_DISPLAYS];
     let mut count = 0u32;
     // SAFETY: `ids` has room for MAX_DISPLAYS entries; `count` receives the number written.

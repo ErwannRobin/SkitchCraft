@@ -32,7 +32,7 @@ stored preferences.
 
 | Platform | Audio |
 | --- | --- |
-| macOS | `screencapture -v -x -g -R x,y,w,h out.mov` (`-g` = default input) |
+| macOS | `screencapture -v -x -g -R x,y,w,h out.mov` (`-g` = default input; the rectangle is the whole screen, see video-capture.md) |
 | Linux X11 | ffmpeg adds `-f pulse -i default` (works on PipeWire too), `-map 0:v:0 -map 1:a:0`, `-c:a aac -b:a 160k` |
 | Windows | ffmpeg adds `-f dshow -i audio=<first audio device>` (from `ffmpeg -list_devices true -f dshow -i dummy`, cached), same maps and `-c:a aac -b:a 160k` |
 | Wayland | `wf-recorder -a` |
@@ -108,11 +108,12 @@ as the recorder resumes). Stop before anything was recorded saves nothing.
 Row 1 (always, nothing in it moves or changes width): ● time · **Record / Resume / Pause** (one width: the labels are
 stacked in one grid cell) · **Microphone** toggle (when the recorder can take it; `studio_audio`: the next segment
 records it, a running segment restarts) · **Camera** toggle (turning it on turns the microphone on too) ·
-**Fullscreen** (never greyed out: with the camera off it turns the camera on, full) · **Draw** toggle · ✕ **Cancel**
+**Fullscreen** (never greyed out: with the camera off it turns the camera on, full) · ✕ **Cancel**
 (discards) · **Stop**. Nothing is greyed out while pausing or resuming. The bar window accepts the first click (no
 click is lost to activating the app).
 
-Row 2 (always there; picking a tool turns Draw on): tool buttons Arrow, Rectangle (shape roundRect), Ellipse, Line (shape line), Pen,
+Row 2 (always there; there is no Draw button: picking a tool draws with it, picking the tool in use again stops
+drawing so the apps under the overlay take the clicks): tool buttons Arrow, Rectangle (shape roundRect), Ellipse, Line (shape line), Pen,
 Highlighter (pen highlighter), Text, Step marker · 7 colour swatches (Pink, Red, Orange, Yellow, Green, Blue,
 White from `PALETTE`) · size button cycling S M L XL XXL (glyph from `ui/sizeGlyphs`) · Undo ·
 Clear. Reuse the icons of `ui/icons.tsx` / `ui/toolGlyphs.ts`; no popovers (the bar window is small).
@@ -134,7 +135,7 @@ widest row, height 44 pt per row. Shortcut keys while the bar has focus: the too
 - The border keeps the look it appeared with: the bar sends `studio-style` to the bubble only when it says hello
   (shown or shown again) and while it is selected. A click on the bubble (no drag) sends `studio-camera-pick`: the bar
   toggles the selection (dashed outline on its Camera button); the colours and the size then change the border.
-  Picking a tool or turning Draw on unselects it. Nothing shows on the bubble itself (it would be in the video).
+  Picking a tool or turning drawing on (D) unselects it. Nothing shows on the bubble itself (it would be in the video).
 - Fullscreen: the window takes the recorded area (`studio_info().area`), the video fills it as a rectangle (cover,
   no border, no radius); double-click / the bar's Fullscreen button restore the previous bubble place and size.
 - No visible controls on the bubble (they would be in the video).
