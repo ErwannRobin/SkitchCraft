@@ -2,7 +2,12 @@
 
 A one-page teaser for the private beta, plus the small backend behind its e-mail form.
 
-- `public/` is the static page (HTML, CSS, JS, images, fonts, and `_headers` with the security headers).
+- `public/` is the static page (HTML, CSS, JS modules, images, fonts, and `_headers` with the security headers). No
+  build step.
+  - `theme.js` picks light or dark before the first paint; `styles.css` holds the page's colours for both.
+  - `app-ui.css` is generated from the app's own CSS (see below); `demos.css` lays the demos out around it.
+  - `icons.js`, `ink.js`, `window.js` are the app's icons, its annotation drawing and its window markup, ported by hand.
+  - `demo.js` is the annotation demo (simple and advanced mode), `studio.js` the recording demo, `app.js` the rest.
 - `src/worker.js` is a Cloudflare Worker. It serves `public/` and handles `POST /api/waitlist`, which stores
   sign-ups in Workers KV. It has no dependencies and no build step.
 - `scripts/export-waitlist.mjs` prints the collected addresses as CSV.
@@ -16,6 +21,12 @@ npx wrangler dev
 
 Open the URL it prints. The form works locally and writes to a local KV store. You can also open `public/` with any
 static server, but the form then fails because there is no `/api/waitlist`.
+
+## Keeping the page like the app
+
+- `npm run app-css` rewrites `public/app-ui.css` from `app/src`, scoped to `.sc`. Run it when the app's look changes.
+- `public/img/shot-<scene>-<light|dark>.jpg` are screenshots of the app on the browser mock (see
+  `scripts/screenshots`), 1760 x 1100. Each scene exists in both themes: the page shows the one it is in.
 
 ## One-time setup
 
