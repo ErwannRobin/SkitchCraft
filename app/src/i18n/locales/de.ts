@@ -727,5 +727,6 @@ const strings: Record<string, string> = {
   "Drag to cut the start of the video": "Ziehen, um den Anfang des Videos abzuschneiden",
   "Drag to cut the end of the video": "Ziehen, um das Ende des Videos abzuschneiden",
   "Trimming video…": "Video wird gekürzt…",
+  "Loop": "Endlosschleife",
 };
 export default strings;

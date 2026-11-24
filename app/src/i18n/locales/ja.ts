@@ -727,5 +727,6 @@ const strings: Record<string, string> = {
   "Drag to cut the start of the video": "ドラッグして動画の先頭をカット",
   "Drag to cut the end of the video": "ドラッグして動画の末尾をカット",
   "Trimming video…": "動画をトリミング中…",
+  "Loop": "ループ再生",
 };
 export default strings;

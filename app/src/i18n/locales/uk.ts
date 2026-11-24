@@ -727,5 +727,6 @@ const strings: Record<string, string> = {
   "Drag to cut the start of the video": "Перетягніть, щоб обрізати початок відео",
   "Drag to cut the end of the video": "Перетягніть, щоб обрізати кінець відео",
   "Trimming video…": "Обрізання відео…",
+  "Loop": "Повтор",
 };
 export default strings;

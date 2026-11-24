@@ -727,5 +727,6 @@ const strings: Record<string, string> = {
   "Drag to cut the start of the video": "拖动以剪掉视频开头",
   "Drag to cut the end of the video": "拖动以剪掉视频结尾",
   "Trimming video…": "正在剪辑视频…",
+  "Loop": "循环播放",
 };
 export default strings;
