@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SkitchCraft</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="SkitchCraft is a fast, free and open-source app to capture your screen, annotate pictures and PDFs, hide private details and share, on macOS, Windows and Linux.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="SkitchCraft: capture, annotate, share">
+<meta property="og:description" content="The fast, free and open-source way to explain anything with a picture. macOS, Windows and Linux.">
+<meta property="og:image" content="assets/hero.webp">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="preload" href="assets/fonts/nunito-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav" id="top">
+  <div class="wrap nav-row">
+    <a class="brand" href="#top" aria-label="SkitchCraft, back to top">
+      <img src="assets/icon.png" width="32" height="32" alt="">
+      <span>SkitchCraft</span>
+    </a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#try">Try it</a>
+      <a href="#features">Features</a>
+      <a href="#pdf">PDFs</a>
+      <a href="#compare">Compare</a>
+      <a href="#get">Download</a>
+    </nav>
+    <div class="nav-end">
+      <button type="button" class="kbd-chip" data-open-palette aria-label="Open the command palette"><kbd class="mod-key">⌘</kbd><kbd>K</kbd></button>
+      <a class="btn btn-small" href="https://github.com/ErwannRobin/SkitchCraft" rel="noopener">GitHub</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- ============ hero ============ -->
+<section class="hero" aria-labelledby="hero-title">
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <p class="eyebrow">Free and open source · macOS, Windows, Linux</p>
+      <h1 id="hero-title">Explain anything with a <span class="swoosh">picture.<svg viewBox="0 0 300 28" preserveAspectRatio="none" aria-hidden="true"><path d="M4 18 C 70 8, 150 6, 296 13" /></svg></span></h1>
+      <p class="lede">Grab your screen, drop an arrow, blur what's private, mark up a PDF, and move on. SkitchCraft opens in a blink, works offline and never asks for an account.</p>
+      <div class="cta-row">
+        <a class="btn btn-ink" href="#get">Get SkitchCraft</a>
+        <a class="btn" href="#try">Try it on this page</a>
+      </div>
+    </div>
+    <ul class="hero-stamps" aria-label="At a glance">
+      <li class="stamp" style="--c:#34c759"><span class="stamp-label">Free forever</span><span class="stamp-dot" aria-hidden="true">✓</span></li>
+      <li class="stamp" style="--c:#1d1d1f"><span class="stamp-label">No account, no upload</span><span class="stamp-dot" aria-hidden="true"><svg viewBox="0 0 20 20" width="20" height="20"><rect x="4.5" y="9" width="11" height="8" rx="1.6" fill="#fff"/><path d="M7 9V7a3 3 0 0 1 6 0v2" fill="none" stroke="#fff" stroke-width="2"/></svg></span></li>
+      <li class="stamp" style="--c:#0a84ff"><span class="stamp-label">20 languages</span><span class="stamp-dot" aria-hidden="true">i</span></li>
+    </ul>
+  </div>
+
+  <div class="stage-band" id="try">
+    <div class="wrap">
+      <div class="try-note" aria-hidden="true">
+        <span class="ink-label">Go on, draw on it.</span>
+        <svg class="ink-arrow" id="hero-arrow" viewBox="0 0 200 120"><path /></svg>
+      </div>
+
+      <div class="editor show-keys" id="editor" role="region" aria-label="SkitchCraft editor demo. Pick a tool, then draw on the picture.">
+        <div class="ed-bar">
+          <div class="ed-lights" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="ed-doc"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 3h7l5 5v13H7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>Team settings.png</span></div>
+          <div class="ed-center" aria-hidden="true">
+            <span class="ed-fake"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="3.2" fill="none" stroke="var(--ink)" stroke-width="2"/></svg>Capture</span>
+            <span class="ed-fake"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 20h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>Open</span>
+          </div>
+          <div class="ed-actions">
+            <button type="button" data-action="undo" title="Undo"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr">Undo</span></button>
+            <button type="button" data-action="redo" title="Redo"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr">Redo</span></button>
+            <button type="button" data-action="clear" title="Clear annotations"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr">Clear annotations</span></button>
+            <span class="ed-sep" aria-hidden="true"></span>
+            <button type="button" data-action="copy" title="Copy the picture"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="sr">Copy the picture</span></button>
+            <button type="button" data-action="export" title="Export PNG"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 15V4m-4 4 4-4 4 4M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr">Export PNG</span></button>
+          </div>
+        </div>
+        <div class="ed-body">
+          <div class="ed-strip" role="toolbar" aria-label="Tools"></div>
+          <div class="ed-stage">
+            <canvas class="ed-canvas" width="1200" height="750" role="img" aria-label="A team settings page marked up with SkitchCraft: two e-mail addresses pixelated, step numbers, a rounded box, a curved arrow and the note Still grey after step 1."></canvas>
+            <textarea class="ed-text" id="ed-text" hidden aria-label="Annotation text" rows="1" spellcheck="false"></textarea>
+            <div class="ed-toast" role="status" aria-live="polite"></div>
+          </div>
+          <aside class="ed-side" aria-label="Stamps and stickers">
+            <h3>Stamps</h3>
+            <div class="ed-stamps"></div>
+            <h3>Stickers</h3>
+            <div class="ed-emoji"></div>
+            <p class="ed-side-hint">Click to add, or drag onto the picture.</p>
+          </aside>
+          <div class="ed-pop" hidden></div>
+        </div>
+        <div class="ed-status">
+          <span class="ed-zoom">Fit</span>
+          <span class="ed-file">Team settings.png</span>
+          <button type="button" class="ed-tab" draggable="true" title="Drag the picture into another app, or click to export"><span>PNG</span><span class="sr">Drag the picture out, or click to export it</span></button>
+          <span class="ed-dims">1200 × 750</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap try-foot">
+    <p class="try-keys">
+      <span><kbd>A</kbd> arrow</span><span><kbd>T</kbd> text</span><span><kbd>R</kbd> shape</span><span><kbd>P</kbd> pen</span><span><kbd>B</kbd> pixelate</span><span><kbd>N</kbd> step</span><span><kbd class="mod-key">⌘</kbd><kbd>Z</kbd> undo</span>
+    </p>
+    <div class="try-controls">
+      <label class="check"><input type="checkbox" id="ed-show-keys" checked> Show shortcuts on buttons</label>
+      <button type="button" class="btn btn-small" id="ed-reset">Reset the example</button>
+    </div>
+    <p class="fine">A web version of the editor, built for this page with the app's own arrow shape and pixelate rule. Press a tool's key twice for its variants (pen or highlighter, rectangle or ellipse). Drag the PNG tab out of the window to save the picture.</p>
+  </div>
+</section>
+
+<!-- ============ the three steps ============ -->
+<section class="band steps" aria-labelledby="steps-title">
+  <div class="wrap">
+    <h2 id="steps-title" class="kicker">Capture. Annotate. Share.</h2>
+    <ol class="step-list">
+      <li>
+        <span class="step-num" aria-hidden="true">1</span>
+        <h3>Capture</h3>
+        <p>A region, a window or the whole screen. <kbd class="mod-key">⇧⌘</kbd><kbd>2</kbd> works even when SkitchCraft is in the background. Or paste a picture, or drop a file on the window.</p>
+      </li>
+      <li>
+        <span class="step-num" aria-hidden="true">2</span>
+        <h3>Annotate</h3>
+        <p>Arrows, text, shapes, pen and highlighter, step numbers, stamps and emoji. Every mark keeps a contrasting outline, so it reads on any background.</p>
+      </li>
+      <li>
+        <span class="step-num" aria-hidden="true">3</span>
+        <h3>Share</h3>
+        <p><kbd class="mod-key">⌘</kbd><kbd>C</kbd> copies the finished picture. Drag the tab under the window straight into a chat or an e-mail, or use the system Share menu.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============ redaction ============ -->
+<section class="band" id="redact" aria-labelledby="redact-title">
+  <div class="wrap">
+    <div class="redact-head">
+      <div>
+        <p class="eyebrow">Redact safely</p>
+        <h2 id="redact-title">Hidden means gone.</h2>
+      </div>
+      <div class="redact-copy">
+        <p>A blur that sits on a layer above the picture can be lifted off by anyone who gets the editable file. SkitchCraft burns pixelate, solid block and erase into the exported pixels, and verifies them on export.</p>
+        <p>Saving an editable <code>.skitchcraft</code> document that still holds the hidden pixels shows a privacy warning first.</p>
+      </div>
+    </div>
+    <label class="range" for="peel">
+      <span>Pull the redaction away, on both pictures</span>
+      <input type="range" id="peel" min="0" max="100" value="0">
+    </label>
+    <div class="peel-pair">
+      <figure class="peel-card" data-peel="layer">
+        <figcaption><span class="tag tag-warn">On a layer</span> The blur is a separate object.</figcaption>
+        <div class="peel-view"><canvas width="560" height="220"></canvas><canvas class="peel-patch" width="560" height="220"></canvas></div>
+        <p class="peel-state" aria-live="polite">Looks hidden.</p>
+      </figure>
+      <figure class="peel-card" data-peel="burned">
+        <figcaption><span class="tag tag-ok">SkitchCraft export</span> The pixels themselves changed.</figcaption>
+        <div class="peel-view"><canvas width="560" height="220"></canvas><canvas class="peel-patch" width="560" height="220"></canvas></div>
+        <p class="peel-state" aria-live="polite">Hidden in the pixels.</p>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PDF ============ -->
+<section class="band band-sunk" id="pdf" aria-labelledby="pdf-title">
+  <div class="wrap split split-rev">
+    <div class="split-copy">
+      <p class="eyebrow">PDFs</p>
+      <h2 id="pdf-title">PDFs, for real.</h2>
+      <p>Open a contract or a proposal and use every tool on any page. The text stays text: select it, copy it, search it and follow its links.</p>
+      <p>Found a typo? Double-click the line and fix it. SkitchCraft saves it as real text, in the page's own font when it has the letters.</p>
+      <ul class="try-list">
+        <li>Search with the bar above the page, or press <kbd class="mod-key">⌘</kbd><kbd>F</kbd> while it is on screen.</li>
+        <li>Double-click any line of the page to edit it.</li>
+      </ul>
+      <p class="fine">Limits in the app: turned and right-to-left lines can be copied but not edited, and saving a password-protected PDF is refused.</p>
+    </div>
+    <div class="pdf-demo">
+      <div class="pdf-find" role="search">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <label class="sr" for="pdf-find-input">Find in the PDF</label>
+        <input id="pdf-find-input" type="search" value="bakery" autocomplete="off" spellcheck="false">
+        <span class="pdf-count" id="pdf-count" aria-live="polite"></span>
+        <button type="button" id="pdf-prev" aria-label="Previous match"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m6 15 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" id="pdf-next" aria-label="Next match"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+      <article class="pdf-page" id="pdf-page" aria-label="Sample PDF page: Website redesign proposal">
+        <div class="pl pl-title" data-line>Website redesign proposal</div>
+        <div class="pl pl-meta" data-line>Prepared for Northfield Bakery · Reference P-2026-114 · 12 November 2026</div>
+        <div class="pl pl-h" data-line>1. Summary</div>
+        <div class="pl" data-line>Northfield Bakery wants a faster website that makes ordering a cake</div>
+        <div class="pl" data-line>as easy as walking into the shop. This proposal covers a new design,</div>
+        <div class="pl" data-line>an online order form and a simple way for the team to update the</div>
+        <div class="pl pl-gap" data-line>menu every morning.</div>
+        <div class="pl" data-line>The work takes six weeks. The first version goes live before the</div>
+        <div class="pl" data-line>holiday season, and the team gets two training sessions after launch.</div>
+        <div class="pl pl-h" data-line>2. Budget</div>
+        <div class="pl-table" role="table" aria-label="Budget">
+          <div class="pr pr-head" role="row"><span role="columnheader">Item</span><span role="columnheader">Weeks</span><span role="columnheader">Cost</span></div>
+          <div class="pr" role="row"><span role="cell" data-line>Design and prototype</span><span role="cell">2</span><span role="cell" data-line>€4,800</span></div>
+          <div class="pr" role="row"><span role="cell" data-line>Online order form</span><span role="cell">2</span><span role="cell" data-line>€3,900</span></div>
+          <div class="pr" role="row"><span role="cell" data-line>Menu editor and training</span><span role="cell">1</span><span role="cell" data-line>€1,700</span></div>
+          <div class="pr" role="row"><span role="cell" data-line>Photography</span><span role="cell">1</span><span role="cell" data-line>€1,200</span></div>
+          <div class="pr pr-total" role="row"><span role="cell">Total</span><span role="cell">6</span><span role="cell" data-line>€11,600</span></div>
+        </div>
+        <div class="pl-sign"><span data-line>Northfield Bakery</span><span data-line>Studio</span></div>
+        <span class="pdf-saved" id="pdf-saved" hidden>Saved as real text · page font</span>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ features ============ -->
+<section class="band" id="features" aria-labelledby="features-title">
+  <div class="wrap">
+    <p class="eyebrow">Features</p>
+    <h2 id="features-title">Everything for the everyday picture jobs.</h2>
+    <p class="section-lede">Most of the time you don't need a photo editor. You need to show someone something: a bug on a page, the right button to click, the clause to change in a contract.</p>
+    <div class="feature-grid">
+      <article class="feature">
+        <span class="feature-icon" data-glyph="crop"></span>
+        <h3>Capture</h3>
+        <ul>
+          <li>Region, window or full screen, with global shortcuts</li>
+          <li>Paste from the clipboard or drop a file</li>
+          <li>Linux: uses your desktop's own screenshot tool</li>
+        </ul>
+      </article>
+      <article class="feature">
+        <span class="feature-icon" data-glyph="arrow"></span>
+        <h3>Annotate</h3>
+        <ul>
+          <li>Straight or curved arrows with tapered heads</li>
+          <li>Text with a halo, shapes, pen, highlighter</li>
+          <li>Step numbers, stamps with editable labels, emoji</li>
+          <li>Unlimited undo and an action history you can fork</li>
+        </ul>
+      </article>
+      <article class="feature">
+        <span class="feature-icon" data-glyph="redact:rect"></span>
+        <h3>Redact</h3>
+        <ul>
+          <li>Pixelate, solid block or erase</li>
+          <li>Rectangles or ellipses, with a live preview</li>
+          <li>Burned into exported pixels and verified</li>
+        </ul>
+      </article>
+      <article class="feature">
+        <span class="feature-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 3h8l4 4v14H6z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M9 12h6M9 16h4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
+        <h3>PDFs</h3>
+        <ul>
+          <li>Annotate any page and save back to PDF</li>
+          <li>Select, copy and search the real text</li>
+          <li>Edit a line of text in place</li>
+          <li>Links, page strip, password-protected files</li>
+        </ul>
+      </article>
+      <article class="feature">
+        <span class="feature-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" fill="currentColor"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" fill="currentColor" opacity=".6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" fill="currentColor" opacity=".6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" fill="currentColor"/></svg></span>
+        <h3>View and browse</h3>
+        <ul>
+          <li>Huge pictures open instantly (GPU tiles)</li>
+          <li>Folder filmstrip and grid, sorted your way</li>
+          <li>GIF, APNG, WebP animations and videos</li>
+          <li>EXIF and GPS inspector, side-by-side compare</li>
+        </ul>
+      </article>
+      <article class="feature">
+        <span class="feature-icon" data-glyph="shape:round"></span>
+        <h3>Quick edits</h3>
+        <ul>
+          <li>Crop, straighten, perspective, rotate, resize</li>
+          <li>Brightness, contrast, saturation, temperature</li>
+          <li>On-device: remove background (macOS), upscale, extend, fix red eyes</li>
+        </ul>
+      </article>
+      <article class="feature">
+        <span class="feature-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="4.4" fill="currentColor"/></svg></span>
+        <h3>Record</h3>
+        <ul>
+          <li>Record a region, a window or the screen</li>
+          <li>Optional microphone and camera bubble</li>
+          <li>Draw live while you record, pause and resume</li>
+        </ul>
+      </article>
+      <article class="feature">
+        <span class="feature-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 15V4m-4 4 4-4 4 4M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <h3>Files and sharing</h3>
+        <ul>
+          <li>PNG, JPEG, WebP, TIFF, BMP, OpenRaster, PDF</li>
+          <li>Animated GIF, APNG and WebP</li>
+          <li>Editable <code>.skitchcraft</code> documents</li>
+          <li>Crash recovery for unsaved work</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ tour ============ -->
+<section class="band band-sunk" id="tour" aria-labelledby="tour-title">
+  <div class="wrap">
+    <p class="eyebrow">The interface</p>
+    <h2 id="tour-title">A look around.</h2>
+    <p class="section-lede">One strip of tools, big friendly arrows, no layers panel to learn. Pick a screen, then follow the numbers.</p>
+    <div class="tour">
+      <div class="tour-tabs" role="tablist" aria-label="Screens"></div>
+      <div class="tour-body" role="tabpanel" id="tour-panel">
+        <figure class="tour-shot">
+          <img id="tour-img" src="assets/hero.webp" width="1600" height="1000" alt="">
+          <div class="tour-spots" id="tour-spots"></div>
+        </figure>
+        <ol class="tour-notes" id="tour-notes"></ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ keyboard ============ -->
+<section class="band" id="keys" aria-labelledby="keys-title">
+  <div class="wrap split">
+    <div class="split-copy">
+      <p class="eyebrow">Keyboard first</p>
+      <h2 id="keys-title">Every action is one <span class="nowrap"><kbd class="big mod-key">⌘</kbd><kbd class="big">K</kbd></span> away.</h2>
+      <p>The command palette finds any action by a few letters. Every tool has a one-letter shortcut, and the buttons can show their shortcuts while you learn them.</p>
+      <p>This page has a palette too.</p>
+      <button type="button" class="btn btn-ink" data-open-palette>Open the palette</button>
+    </div>
+    <div class="shortcuts">
+      <div class="seg" role="radiogroup" aria-label="Keyboard">
+        <button type="button" role="radio" aria-checked="true" data-os="mac">macOS</button>
+        <button type="button" role="radio" aria-checked="false" data-os="pc">Windows and Linux</button>
+      </div>
+      <table class="keys-table">
+        <caption class="sr">Keyboard shortcuts</caption>
+        <tbody>
+          <tr><th scope="row">Command palette</th><td data-mac="⌘K" data-pc="Ctrl+K"></td></tr>
+          <tr><th scope="row">Capture a region / the screen</th><td data-mac="⇧⌘2 / ⇧⌘1" data-pc="Ctrl+Shift+2 / Ctrl+Shift+1"></td></tr>
+          <tr><th scope="row">Open image / folder</th><td data-mac="⌘O / ⇧⌘O" data-pc="Ctrl+O / Ctrl+Shift+O"></td></tr>
+          <tr><th scope="row">Paste a picture</th><td data-mac="⌘V" data-pc="Ctrl+V"></td></tr>
+          <tr><th scope="row">Copy the annotated picture</th><td data-mac="⌘C" data-pc="Ctrl+C"></td></tr>
+          <tr><th scope="row">Save editable document</th><td data-mac="⌥⌘S" data-pc="Ctrl+Alt+S"></td></tr>
+          <tr><th scope="row">Grid view / Inspector</th><td data-mac="⌘J / ⌘I" data-pc="Ctrl+J / Ctrl+I"></td></tr>
+          <tr><th scope="row">Find in a PDF</th><td data-mac="⌘F" data-pc="Ctrl+F"></td></tr>
+          <tr><th scope="row">Tools: select, arrow, text, shape, pen, redact, crop, step</th><td data-mac="V A T R P B C N" data-pc="V A T R P B C N"></td></tr>
+          <tr><th scope="row">All shortcuts</th><td data-mac="⌘/" data-pc="Ctrl+/"></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============ under the hood ============ -->
+<section class="band band-ink" aria-labelledby="hood-title">
+  <div class="wrap">
+    <h2 id="hood-title" class="sr">Under the hood</h2>
+    <div class="hood">
+      <div>
+        <h3>Fast on huge pictures</h3>
+        <p>A Rust engine and a GPU tile renderer keep SkitchCraft quick on 200-megapixel pictures. Embedded colour profiles are converted to sRGB.</p>
+      </div>
+      <div>
+        <h3>Private by design</h3>
+        <p>Everything happens on your computer. No account, no upload, no subscription. Smart commands run on-device, with no cloud involved.</p>
+      </div>
+      <div>
+        <h3>In your language</h3>
+        <p>20 interface languages, following your system or chosen in Settings.</p>
+      </div>
+    </div>
+    <ul class="langs" aria-label="Interface languages">
+      <li lang="en">English</li><li lang="zh">中文</li><li lang="es">Español</li><li lang="hi">हिन्दी</li><li lang="ar" dir="rtl">العربية</li>
+      <li lang="pt">Português</li><li lang="bn">বাংলা</li><li lang="ru">Русский</li><li lang="ja">日本語</li><li lang="de">Deutsch</li>
+      <li lang="fr">Français</li><li lang="ko">한국어</li><li lang="it">Italiano</li><li lang="tr">Türkçe</li><li lang="vi">Tiếng Việt</li>
+      <li lang="id">Bahasa Indonesia</li><li lang="pl">Polski</li><li lang="nl">Nederlands</li><li lang="th">ไทย</li><li lang="uk">Українська</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ compare ============ -->
+<section class="band" id="compare" aria-labelledby="compare-title">
+  <div class="wrap">
+    <p class="eyebrow">How it compares</p>
+    <h2 id="compare-title">Six apps, one table.</h2>
+    <div class="compare-filters">
+      <div class="seg" role="radiogroup" aria-label="Your computer">
+        <button type="button" role="radio" aria-checked="true" data-sys="any">Any system</button>
+        <button type="button" role="radio" aria-checked="false" data-sys="mac">macOS</button>
+        <button type="button" role="radio" aria-checked="false" data-sys="win">Windows</button>
+        <button type="button" role="radio" aria-checked="false" data-sys="linux">Linux</button>
+      </div>
+      <label class="check"><input type="checkbox" id="cmp-free"> Free and open source only</label>
+    </div>
+    <p class="compare-summary" id="compare-summary" aria-live="polite"></p>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Comparison table, scrolls sideways">
+      <table class="compare" id="compare-table">
+        <thead>
+          <tr><th scope="col"><span class="sr">Feature</span></th><th scope="col" class="us">SkitchCraft</th><th scope="col">Skitch</th><th scope="col">CleanShot X</th><th scope="col">Shottr</th><th scope="col">Flameshot</th><th scope="col">ShareX</th></tr>
+        </thead>
+        <tbody>
+          <tr data-key="mac"><th scope="row">macOS</th><td data-v="y"></td><td data-v="y"></td><td data-v="y"></td><td data-v="y"></td><td data-v="y"></td><td data-v="n"></td></tr>
+          <tr data-key="win"><th scope="row">Windows</th><td data-v="y"></td><td data-v="n" data-note="1"></td><td data-v="n"></td><td data-v="n"></td><td data-v="y"></td><td data-v="y"></td></tr>
+          <tr data-key="linux"><th scope="row">Linux</th><td data-v="y"></td><td data-v="n"></td><td data-v="n"></td><td data-v="n"></td><td data-v="y"></td><td data-v="n"></td></tr>
+          <tr data-key="free"><th scope="row">Free</th><td data-v="y"></td><td data-v="y"></td><td data-v="n"></td><td data-v="p" data-note="2"></td><td data-v="y"></td><td data-v="y"></td></tr>
+          <tr data-key="oss"><th scope="row">Open source</th><td data-v="y"></td><td data-v="n"></td><td data-v="n"></td><td data-v="n"></td><td data-v="y"></td><td data-v="y"></td></tr>
+          <tr><th scope="row">Actively maintained</th><td data-v="y"></td><td data-v="n"></td><td data-v="y"></td><td data-v="y"></td><td data-v="y"></td><td data-v="y"></td></tr>
+          <tr><th scope="row">Screen capture</th><td data-v="y"></td><td data-v="y"></td><td data-v="y"></td><td data-v="y"></td><td data-v="y"></td><td data-v="y"></td></tr>
+          <tr><th scope="row">Arrows, text, shapes, highlighter</th><td data-v="y"></td><td data-v="y"></td><td data-v="y"></td><td data-v="y"></td><td data-v="y"></td><td data-v="y"></td></tr>
+          <tr><th scope="row">Pixelate or blur sensitive info</th><td data-v="y"></td><td data-v="y"></td><td data-v="y"></td><td data-v="y"></td><td data-v="y"></td><td data-v="y"></td></tr>
+          <tr><th scope="row">Annotate PDFs</th><td data-v="y"></td><td data-v="y"></td><td data-v="n"></td><td data-v="n"></td><td data-v="n"></td><td data-v="n"></td></tr>
+          <tr><th scope="row">Edit the text of a PDF</th><td data-v="y"></td><td data-v="n"></td><td data-v="n"></td><td data-v="n"></td><td data-v="n"></td><td data-v="n"></td></tr>
+          <tr><th scope="row">Copy text from a picture (OCR)</th><td data-v="p" data-note="3"></td><td data-v="n"></td><td data-v="y"></td><td data-v="y"></td><td data-v="n"></td><td data-v="y"></td></tr>
+          <tr><th scope="row">Folder viewer with filmstrip and grid</th><td data-v="y"></td><td data-v="n"></td><td data-v="n"></td><td data-v="n"></td><td data-v="n"></td><td data-v="n"></td></tr>
+          <tr><th scope="row">Open and annotate animated GIFs</th><td data-v="y"></td><td data-v="n"></td><td data-v="n"></td><td data-v="n"></td><td data-v="n"></td><td data-v="n"></td></tr>
+          <tr><th scope="row">Crop, rotate, resize, colour adjustments</th><td data-v="y"></td><td data-v="p"></td><td data-v="p"></td><td data-v="p"></td><td data-v="n"></td><td data-v="y"></td></tr>
+          <tr><th scope="row">Scrolling capture</th><td data-v="n"></td><td data-v="n"></td><td data-v="y"></td><td data-v="y"></td><td data-v="n"></td><td data-v="y"></td></tr>
+          <tr><th scope="row">Screen recording</th><td data-v="y" data-note="4"></td><td data-v="n"></td><td data-v="y"></td><td data-v="n"></td><td data-v="n"></td><td data-v="y"></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="compare-notes">
+      <p class="legend"><span class="m" data-v="y"></span> yes <span class="m" data-v="p"></span> partly <span class="m" data-v="n"></span> no</p>
+      <ol class="fine">
+        <li>Skitch for Windows was discontinued.</li>
+        <li>Free with an optional paid licence.</li>
+        <li>macOS only for now.</li>
+        <li>Region, window or screen, with optional microphone and camera. Windows and Linux need ffmpeg (Wayland: wf-recorder and slurp, no window recording).</li>
+      </ol>
+      <p class="fine">Based on each product's public documentation as of November 2026. Spotted a mistake? Please <a href="https://github.com/ErwannRobin/SkitchCraft/issues" rel="noopener">open an issue</a>. Product names are trademarks of their owners.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ download ============ -->
+<section class="band band-sunk" id="get" aria-labelledby="get-title">
+  <div class="wrap">
+    <p class="eyebrow">Download</p>
+    <h2 id="get-title">Get SkitchCraft.</h2>
+    <p class="section-lede">Installers will be published on the Releases page with the first public release. Until then, building from source takes a few minutes.</p>
+    <div class="os-grid">
+      <article class="os" data-os="mac">
+        <h3>macOS</h3>
+        <p class="os-files">.dmg</p>
+        <p class="os-note">Needs the Xcode Command Line Tools to build.</p>
+        <span class="os-you">Your system</span>
+      </article>
+      <article class="os" data-os="win">
+        <h3>Windows</h3>
+        <p class="os-files">.msi · .exe</p>
+        <p class="os-note">Needs MSVC Build Tools and WebView2. Use Git Bash for <code>make</code>.</p>
+        <span class="os-you">Your system</span>
+      </article>
+      <article class="os" data-os="linux">
+        <h3>Linux</h3>
+        <p class="os-files">.deb · .rpm · .AppImage</p>
+        <p class="os-note">Needs WebKitGTK 4.1 and GTK 3.</p>
+        <span class="os-you">Your system</span>
+      </article>
+    </div>
+    <div class="build">
+      <div class="build-head">
+        <h3>Build from source</h3>
+        <button type="button" class="btn btn-small" id="copy-build">Copy commands</button>
+      </div>
+      <pre id="build-cmds"><code>git clone https://github.com/ErwannRobin/SkitchCraft.git
+cd SkitchCraft
+make setup &amp;&amp; make bundle   # installers land in target/release/bundle/</code></pre>
+      <p class="fine">Prerequisites: rustup (the pinned toolchain installs itself), Node.js 22+, GNU make and the Tauri 2 platform prerequisites.</p>
+    </div>
+    <div class="cta-row">
+      <a class="btn btn-ink" href="https://github.com/ErwannRobin/SkitchCraft/releases" rel="noopener">Releases on GitHub</a>
+      <a class="btn" href="https://github.com/ErwannRobin/SkitchCraft" rel="noopener">Source code</a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div class="foot-brand">
+      <img src="assets/icon.png" width="40" height="40" alt="">
+      <p><strong>SkitchCraft</strong><br>Capture. Annotate. Share.</p>
+    </div>
+    <p class="fine">Built with Tauri, pdf.js, lopdf, tiny-skia, resvg and Fluent Emoji artwork. Inspired by Skitch, the much-loved annotation app. SkitchCraft is an independent project, not affiliated with or endorsed by Evernote; Skitch is a trademark of its owner. The license will be announced with the first public release. Headings use Nunito (SIL Open Font License).</p>
+  </div>
+</footer>
+
+<!-- command palette -->
+<div class="palette" id="palette" hidden>
+  <div class="palette-scrim" data-close-palette></div>
+  <div class="palette-box" role="dialog" aria-modal="true" aria-label="Command palette">
+    <div class="palette-search">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <input id="palette-input" type="text" placeholder="Type a command" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list">
+      <kbd>esc</kbd>
+    </div>
+    <ul class="palette-list" id="palette-list" role="listbox" aria-label="Commands"></ul>
+  </div>
+</div>
+
+<script src="js/geometry.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/page.js"></script>
+</body>
+</html>
