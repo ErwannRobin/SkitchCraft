@@ -1,0 +1,14 @@
+{
+  "name": "skitchcraft-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test src/worker.test.js",
+    "export": "node scripts/export-waitlist.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}
