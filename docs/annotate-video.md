@@ -63,16 +63,19 @@ matrix.
 
 - `App.tsx` `annotatable(probe)`: also `kind === 'video' && ['mp4','m4v','mov'].includes(format)`.
 - `registerAnimated`: no `createPlayer` for videos (the player decodes animation frames).
-- Underlay: new `annotate/VideoUnderlay.tsx` — a `<video>` (muted by default? no: sound on, `playsInline`, `loop`) placed
+- Underlay: new `annotate/VideoUnderlay.tsx` — a `<video>` (sound on, `playsInline`; it plays once unless **Loop** is on) placed
   exactly like `AnimatedUnderlay` (same style math, warp included), plus a small transport bar pinned to the bottom of
-  the stage (play/pause, scrubber, current / total time, mute). Paused on the first frame at open. The transport bar is
+  the stage (play/pause, scrubber, current / total time, Loop toggle — off at first —, mute). Paused on the first frame at open. The transport bar is
   above the annotation layer and swallows its pointer events.
   **Trim**: a handle at each end of the scrubber; dragging one shows the frame there and shades the part cut away;
-  letting go keeps that range (`trim_video`: AVFoundation passthrough export with a time range on macOS, else ffmpeg
+  letting go keeps that range (the range dragged is kept in a ref: the duration WebKit refines while seeking does not
+  reset the handles; `trim_video`: AVFoundation passthrough export with a time range on macOS, else ffmpeg
   re-encoding from `-ss`), a new temporary file opened like any animation edit (one undo step, annotations unchanged).
 - `App.tsx` uses `VideoUnderlay` when `anim.kind === 'video'`, `AnimatedUnderlay` otherwise; `hideImage` stays on.
 - Saving (`saveAnimated`, ⌘S on an annotated video, the Save As sheet's 'animation' card, drag-out) already goes through
-  `exportAnimated` / `prepareAnimatedDrag`; for videos subscribe to `backend.onEditProgress` and show the existing
+  `exportAnimated` / `prepareAnimatedDrag`. A drag-out without annotations or crop links (or copies) the file itself,
+  at once; the file made for a drag is kept (`drag_key`: source path, size and time, annotations, crop, name; last 4,
+  15 minutes), so dragging the same picture again is instant. For videos subscribe to `backend.onEditProgress` and show the existing
   `ProgressView` (label "Saving video…", Cancel → `backend.cancelEdit`).
 - Copy (⌘C) on a video: the current poster flattened is fine; keep existing behaviour.
 - Strings: new user-facing strings go through `t()`; add them to every locale file the way existing keys are.

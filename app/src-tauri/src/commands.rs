@@ -1391,6 +1391,39 @@ mod tests {
     }
 
     #[test]
+    fn a_drag_out_file_is_made_again_only_when_its_picture_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("clip.mp4");
+        std::fs::write(&src, b"video").unwrap();
+        let k = |crop: Option<&Rect>, name: &str| drag_key(&src, &[], crop, name).unwrap();
+        let crop = Rect {
+            x: 1.0,
+            y: 2.0,
+            width: 3.0,
+            height: 4.0,
+        };
+        assert_eq!(k(None, "a.mp4"), k(None, "a.mp4"));
+        assert_ne!(k(None, "a.mp4"), k(None, "b.mp4"));
+        assert_ne!(k(None, "a.mp4"), k(Some(&crop), "a.mp4"));
+        // another file content: another key; no file: none
+        let before = k(None, "a.mp4");
+        std::fs::write(&src, b"longer video").unwrap();
+        assert_ne!(before, k(None, "a.mp4"));
+        assert!(drag_key(&dir.path().join("gone.mp4"), &[], None, "a.mp4").is_none());
+        // remembered while its file is there
+        let out = dir.path().join("a.mp4");
+        std::fs::write(&out, b"x").unwrap();
+        let file = DragFile {
+            path: out.to_string_lossy().into_owned(),
+            icon: String::new(),
+        };
+        remember_drag(42, &file);
+        assert_eq!(cached_drag(42).map(|f| f.path), Some(file.path.clone()));
+        std::fs::remove_file(&out).unwrap();
+        assert!(cached_drag(42).is_none());
+    }
+
+    #[test]
     fn padding_grows_the_canvas_with_transparent_pixels() {
         let (_d, state, id) = setup();
         let pad = Padding {
@@ -2047,7 +2080,7 @@ pub fn register_native_emoji(items: Vec<NativeEmoji>) -> Result<(), CmdError> {
     Ok(())
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DragFile {
     /// The flattened image, written to a temporary folder.
@@ -2826,10 +2859,20 @@ pub async fn prepare_animated_drag(
             .filter(|n| !n.is_empty() && !n.starts_with('.'))
             .unwrap_or("animation.gif")
             .to_owned();
+        let source = Path::new(&source_path);
+        // the same picture dragged again: the file made last time, at once
+        let key = drag_key(source, &annotations, crop.as_ref(), &name);
+        if let Some(f) = key.and_then(cached_drag) {
+            return Ok(f);
+        }
         let dir = drag_folder()?;
         let out = dir.join(&name);
-        let source = Path::new(&source_path);
-        if sc_engine::is_annotatable_video(source) {
+        if annotations.is_empty() && crop.is_none() {
+            // nothing drawn on it: the file itself, under the name asked (a link when it can be, else a copy)
+            if std::fs::hard_link(source, &out).is_err() {
+                std::fs::copy(source, &out)?;
+            }
+        } else if sc_engine::is_annotatable_video(source) {
             with_video_progress(&state, &window, |progress| {
                 export_video_impl(&state, source, &annotations, crop.as_ref(), &out, progress)
             })?;
@@ -2838,12 +2881,56 @@ pub async fn prepare_animated_drag(
         }
         let icon = dir.join(".drag-preview.png");
         std::fs::write(&icon, include_bytes!("../icons/128x128.png"))?;
-        Ok(DragFile {
+        let file = DragFile {
             path: out.to_string_lossy().into_owned(),
             icon: icon.to_string_lossy().into_owned(),
-        })
+        };
+        if let Some(k) = key {
+            remember_drag(k, &file);
+        }
+        Ok(file)
     })
     .await
+}
+
+/// What an animation's drag-out file is made from: the source file (path, size, time), its annotations, crop and
+/// name. `None` when the source cannot be read.
+fn drag_key(
+    source: &Path,
+    annotations: &[Annotation],
+    crop: Option<&Rect>,
+    name: &str,
+) -> Option<u64> {
+    use std::hash::{Hash, Hasher};
+    let meta = std::fs::metadata(source).ok()?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    source.hash(&mut h);
+    meta.len().hash(&mut h);
+    meta.modified().ok().hash(&mut h);
+    serde_json::to_string(annotations).ok()?.hash(&mut h);
+    serde_json::to_string(&crop).ok()?.hash(&mut h);
+    name.hash(&mut h);
+    Some(h.finish())
+}
+
+/// The drag-out files made for animations lately, by [`drag_key`] (a few: the last pictures dragged).
+static DRAG_CACHE: Mutex<Vec<(u64, DragFile, Instant)>> = Mutex::new(Vec::new());
+const DRAG_CACHE_LEN: usize = 4;
+
+/// The file made for `key`, while it is still there and well before the drag folder's cleanup can remove it.
+fn cached_drag(key: u64) -> Option<DragFile> {
+    let cache = DRAG_CACHE.lock().ok()?;
+    let (_, f, made) = cache.iter().find(|(k, _, _)| *k == key)?;
+    (made.elapsed() < DRAG_KEEP / 2 && Path::new(&f.path).is_file()).then(|| f.clone())
+}
+
+fn remember_drag(key: u64, file: &DragFile) {
+    if let Ok(mut cache) = DRAG_CACHE.lock() {
+        cache.retain(|(k, _, _)| *k != key);
+        cache.push((key, file.clone(), Instant::now()));
+        let extra = cache.len().saturating_sub(DRAG_CACHE_LEN);
+        cache.drain(..extra);
+    }
 }
 
 /// Turns / mirrors a whole animation into a new file in a temporary folder (kept for the session: undo goes back to
