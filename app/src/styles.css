@@ -244,7 +244,10 @@ html[data-labels="off"] .lbl { display: none; }
 .empty-cell > button kbd { margin: 0 -4px 0 2px; padding: 0 5px; font: 500 11px/17px -apple-system, system-ui, sans-serif; text-shadow: none; }
 .empty-cell > .primary kbd { color: #fff; background: rgba(0,0,0,.18); border-color: rgba(255,255,255,.3); }
 .empty-recent { align-self: stretch; text-align: left; margin-top: 8px; }
-.empty-recent h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--chrome-muted); margin-bottom: 4px; }
+.empty-recent h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--chrome-muted); margin: 0; }
+.empty-recent-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.empty-recent .empty-clear { width: auto; height: 20px; line-height: 20px; padding: 0 6px; font-size: 11.5px; color: var(--chrome-muted); background: none; }
+.empty-recent .empty-clear:hover:not(:disabled) { color: var(--danger); }
 .empty-recent ul { list-style: none; margin: 0; padding: 0; }
 .empty-recent button { width: 100%; justify-content: flex-start; height: 26px; padding: 0 8px; color: var(--chrome-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; text-align: left; line-height: 26px; }
 /* a way back to the last session: a recent file with a note, never a prompt */
