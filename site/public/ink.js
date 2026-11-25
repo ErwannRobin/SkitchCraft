@@ -1,16 +1,18 @@
 // How the app draws its annotations (app/src/annotate/geometry.ts and AnnotationItem.tsx), as SVG markup.
 // Every item is stored in picture pixels.
 import { GLYPHS, glyphMarkup } from './icons.js';
+import { key, t } from './i18n.js';
 
 export const FONT = "'Arial Rounded MT Bold', 'Helvetica Neue', 'Segoe UI', Arial, sans-serif";
+// The names stay in English (studio.js looks colours up by name): show them through t().
 export const PALETTE = [
-  ['Pink', '#f0326e'], ['Red', '#e83030'], ['Orange', '#ff9500'], ['Yellow', '#ffcc00'], ['Green', '#34c759'],
-  ['Blue', '#0a84ff'], ['Purple', '#af52de'], ['Black', '#1c1c1e'], ['White', '#ffffff'],
+  [key('Pink'), '#f0326e'], [key('Red'), '#e83030'], [key('Orange'), '#ff9500'], [key('Yellow'), '#ffcc00'], [key('Green'), '#34c759'],
+  [key('Blue'), '#0a84ff'], [key('Purple'), '#af52de'], [key('Black'), '#1c1c1e'], [key('White'), '#ffffff'],
 ];
 export const SIZES = { s: 1, m: 1.6, l: 2.4, xl: 3.4, xxl: 4.8 };
 export const STAMPS = [
-  ['Approved', 'check', '#34c759'], ['Rejected', 'cross', '#e83030'], ['Warning', 'exclamation', '#ff9500'], ['Info', 'info', '#0a84ff'],
-  ['Notice', 'flag', '#af52de'], ['Love', 'heart', '#f0326e'], ['Confidential', 'lock', '#1c1c1e'], ['On hold', 'pause', '#8e8e93'],
+  [t('Approved'), 'check', '#34c759'], [t('Rejected'), 'cross', '#e83030'], [t('Warning'), 'exclamation', '#ff9500'], [t('Info'), 'info', '#0a84ff'],
+  [t('Notice'), 'flag', '#af52de'], [t('Love'), 'heart', '#f0326e'], [t('Confidential'), 'lock', '#1c1c1e'], [t('On hold'), 'pause', '#8e8e93'],
 ];
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -253,4 +255,7 @@ export function worthKeeping(it, unit) {
   if (it.kind === 'pen') return it.pts.length > 2;
   return it.width > 6 * unit && it.height > 5 * unit;
 }
-export const NAMES = { arrow: 'Arrow', line: 'Line', pen: 'Pen', rect: 'Rectangle', ellipse: 'Ellipse', highlight: 'Highlight box', text: 'Text', marker: 'Step number', stamp: 'Stamp', emoji: 'Sticker', redact: 'Redact' };
+export const NAMES = {
+  arrow: t('Arrow'), line: t('Line'), pen: t('Pen'), rect: t('Rectangle'), ellipse: t('Ellipse'), highlight: t('Highlight box'), text: t('Text'),
+  marker: t('Step number'), stamp: t('Stamp'), emoji: t('Sticker'), redact: t('Redact'),
+};

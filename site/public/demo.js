@@ -2,6 +2,7 @@
 // redaction, crop, stickers, history, the share sheet) on a sample picture.
 import { glyph, icon } from './icons.js';
 import { band, captureMenu, closeOnOutside, HIDE_CLEAR, palette, statusbar, TOOLS, topbar } from './window.js';
+import { key, t as tr } from './i18n.js';
 import * as ink from './ink.js';
 import { CLOUD, SOCIAL, SYSTEM } from './targets.js';
 
@@ -13,23 +14,24 @@ const pink = '#f0326e';
 const SEED = [
   { kind: 'highlight', x: 512, y: 330, width: 118, height: 40, color: '#ffcc00' },
   { kind: 'rect', x: 1418, y: 176, width: 456, height: 234, w: 10, color: pink, r: 22 },
-  { kind: 'text', x: 1010, y: 560, size: 58, color: pink, text: 'Why did conversion drop?' },
+  { kind: 'text', x: 1010, y: 560, size: 58, color: pink, text: tr('Why did conversion drop?') },
   { kind: 'arrow', a: { x: 1560, y: 548 }, via: { x: 1690, y: 500 }, b: { x: 1660, y: 425 }, w: 16, color: pink },
   { kind: 'redact', x: 1874, y: 590, width: 316, height: 34 },
   { kind: 'redact', x: 1874, y: 698, width: 316, height: 34 },
   { kind: 'marker', x: 2112, y: 64, r: 30, color: pink },
-  { kind: 'stamp', x: 860, y: 214, r: 34, symbol: 'check', label: 'Ship it', color: '#34c759', rotation: -6 },
+  { kind: 'stamp', x: 860, y: 214, r: 34, symbol: 'check', label: tr('Ship it'), color: '#34c759', rotation: -6 },
   { kind: 'emoji', x: 1230, y: 860, size: 96, ch: '🎉' },
 ];
+// The categories are English ids, shown through tr().
 const EMOJI = {
-  Smileys: '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 😉 😊 😍 🤩 😘 😎 🤔 🤨 😐 🙄 😏 😬 😮 😲 😳 🥺 😢 😭 😱 😤 😡',
-  Gestures: '👍 👎 👌 ✌️ 🤞 👏 🙌 🙏 💪 👋 👉 👈 👆 👇 ✋',
-  Symbols: '❤️ 💔 ✅ ❌ ❓ ❗ ⭐ 🔥 ✨ 💯 ⚠️ 🚫 💬 💡 🎉',
+  [key('Smileys')]: '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 😉 😊 😍 🤩 😘 😎 🤔 🤨 😐 🙄 😏 😬 😮 😲 😳 🥺 😢 😭 😱 😤 😡',
+  [key('Gestures')]: '👍 👎 👌 ✌️ 🤞 👏 🙌 🙏 💪 👋 👉 👈 👆 👇 ✋',
+  [key('Symbols')]: '❤️ 💔 ✅ ❌ ❓ ❗ ⭐ 🔥 ✨ 💯 ⚠️ 🚫 💬 💡 🎉',
 };
 
 export function createDemo({ root, hint, toast, goTo, openPalette, onMode, reducedMotion, isMac }) {
   const st = { color: pink, outline: '#ffffff', size: 'm', shape: 'roundRect', fill: false, pen: 'pen', redact: 'pixelate' };
-  let states = [{ name: 'Opened', items: [], crop: null }], cur = 0;
+  let states = [{ name: tr('Opened'), items: [], crop: null }], cur = 0;
   let tool = null, place = null, advanced = false, hidden = false, panel = null, selected = -1, draft = null, drag = null, fresh = -1;
   let introTimer = 0, introDone = false, hot = false, editor = null, emojiTab = 'Smileys', sheetMore = false;
 
@@ -37,7 +39,7 @@ export function createDemo({ root, hint, toast, goTo, openPalette, onMode, reduc
     <div class="workspace"><div data-palette style="display:contents"></div>
       <div class="stage-col"><div data-band></div><div class="stage"><div class="ctx-dock" data-dock hidden><div class="ctx-dock-inner"><div class="ctxbar">${HIDE_CLEAR}</div></div></div>
         <div class="tool-keys" data-keys aria-hidden="true"></div>
-        <div class="paper" data-paper><img class="paper-img" src="img/dashboard.png" width="1800" height="1140" alt="A sample analytics dashboard with revenue figures, a chart and a list of customers with their e-mail addresses" draggable="false" fetchpriority="high"><svg class="paper-ink" viewBox="0 0 ${W} ${H}" role="img" aria-label="Your annotations"></svg></div></div></div>
+        <div class="paper" data-paper><img class="paper-img" src="/img/dashboard.png" width="1800" height="1140" alt="${tr('A sample analytics dashboard with revenue figures, a chart and a list of customers with their e-mail addresses')}" draggable="false" fetchpriority="high"><svg class="paper-ink" viewBox="0 0 ${W} ${H}" role="img" aria-label="${tr('Your annotations')}"></svg></div></div></div>
       <div class="panel-wrap" data-panel-wrap><div class="panel-shell" data-panel-body></div></div></div>
     ${statusbar({ name: NAME, dims: `${W} × ${H}`, id: 'tab-demo', live: true })}
     <div class="sheet-slot" data-sheet hidden></div>`;
@@ -91,19 +93,19 @@ export function createDemo({ root, hint, toast, goTo, openPalette, onMode, reduc
     $('[data-band]').innerHTML = band(advanced, { options: simpleOptions ? HIDE_CLEAR : '' });
     $('[data-dock]').hidden = !advanced;
     $('[data-dock]').classList.toggle('empty', !!tool || !!place);
-    root.querySelectorAll('[data-do="hide"]').forEach((b) => { b.setAttribute('aria-pressed', String(hidden)); b.querySelector('.lbl').textContent = hidden ? 'Show annotations' : 'Hide annotations'; });
+    root.querySelectorAll('[data-do="hide"]').forEach((b) => { b.setAttribute('aria-pressed', String(hidden)); b.querySelector('.lbl').textContent = hidden ? tr('Show annotations') : tr('Hide annotations'); });
     root.querySelectorAll('[data-do="clear"], [data-do="hide"]').forEach((b) => { b.disabled = !items().length; });
     root.classList.toggle('is-advanced', advanced);
     const t = TOOLS.find((x) => x.id === tool), ctrl = isMac ? '⌘' : 'Ctrl+';
-    $('[data-keys]').innerHTML = `<p class="tool-keys-name">${t ? t.label : 'Select'} <span>${t ? t.key : 'V'}</span></p>` + (t
-      ? `<p><span>Esc</span>Back to Select</p>`
-      : `<p><span>${isMac ? '⌫' : 'Delete'}</span>Delete the selected mark</p><p><span>${ctrl}Z</span>Undo</p><p><span>${isMac ? '⇧⌘Z' : 'Ctrl+Shift+Z'}</span>Redo</p>`);
+    $('[data-keys]').innerHTML = `<p class="tool-keys-name">${t ? t.label : tr('Select')} <span>${t ? t.key : 'V'}</span></p>` + (t
+      ? `<p><span>Esc</span>${tr('Back to Select')}</p>`
+      : `<p><span>${isMac ? '⌫' : 'Delete'}</span>${tr('Delete the selected mark')}</p><p><span>${ctrl}Z</span>${tr('Undo')}</p><p><span>${isMac ? '⇧⌘Z' : 'Ctrl+Shift+Z'}</span>${tr('Redo')}</p>`);
     svg.style.cursor = place ? 'copy' : !tool ? 'default' : tool === 'text' ? 'text' : ink.toolCursor(tool === 'shape' ? st.shape : tool === 'pen' ? st.pen : tool === 'redact' ? st.redact : tool, st.color);
     $('[data-pct]').firstChild.textContent = `${Math.max(1, Math.round(scale() * 100))}% `;
     const c = crop(), cr = $('[data-crop]');
     cr.hidden = !c;
     if (keep && !root.contains(document.activeElement)) root.querySelector(keep)?.focus({ preventScroll: true });
-    if (c) cr.innerHTML = `Crop ${Math.round(c.width)}×${Math.round(c.height)} <button type="button" class="sb-crop-x" data-do="uncrop" aria-label="Clear crop">✕</button>`;
+    if (c) cr.innerHTML = `${tr('Crop {size}', { size: `${Math.round(c.width)}×${Math.round(c.height)}` })} <button type="button" class="sb-crop-x" data-do="uncrop" aria-label="${tr('Clear crop')}">✕</button>`;
   }
   function paintPanel() {
     const wrap = $('[data-panel-wrap]'), body = $('[data-panel-body]');
@@ -113,26 +115,27 @@ export function createDemo({ root, hint, toast, goTo, openPalette, onMode, reduc
     root.classList.toggle('has-panel', !!panel);
     root.querySelectorAll('[data-panel]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.panel === panel)));
     if (!panel) return;
-    const head = (title) => `<div class="panel-tabs"><h2 class="panel-title">${title}</h2><button type="button" class="icon-btn small" data-do="close-panel" aria-label="Hide side panel">${icon('close', 14)}</button></div>`;
+    const head = (title) => `<div class="panel-tabs"><h2 class="panel-title">${title}</h2><button type="button" class="icon-btn small" data-do="close-panel" aria-label="${tr('Hide side panel')}">${icon('close', 14)}</button></div>`;
     if (panel === 'stickers') {
-      body.innerHTML = `${head('Stickers')}<div class="panel stickers"><div class="cat-tabs" role="tablist">${Object.keys(EMOJI).map((c) => `<button type="button" role="tab" class="cat-tab" aria-selected="${c === emojiTab}" data-cat="${c}">${c}</button>`).join('')}</div>
-        <div class="sticker-scroll"><div class="sticker-grid">${EMOJI[emojiTab].split(' ').map((e) => `<button type="button" class="sticker" data-emoji="${e}" aria-label="Sticker ${e}"><span class="emoji-char" aria-hidden="true">${e}</span></button>`).join('')}</div></div>
-        <div><h3>Stamps</h3><div class="stamp-row">${ink.STAMPS.map(([label, sym, c], i) => `<button type="button" class="stamp-btn" data-stamp="${i}" style="--stamp:${c}"><span class="stamp-disc">${glyph(sym, 13)}</span>${label}</button>`).join('')}</div>
-        <button type="button" class="step-tool" data-step-tool><span class="step-num">1</span><span class="step-num">2</span><span class="step-num">3</span><span>Step numbers</span></button></div></div>`;
+      body.innerHTML = `${head(tr('Stickers'))}<div class="panel stickers"><div class="cat-tabs" role="tablist">${Object.keys(EMOJI).map((c) => `<button type="button" role="tab" class="cat-tab" aria-selected="${c === emojiTab}" data-cat="${c}">${tr(c)}</button>`).join('')}</div>
+        <div class="sticker-scroll"><div class="sticker-grid">${EMOJI[emojiTab].split(' ').map((e) => `<button type="button" class="sticker" data-emoji="${e}" aria-label="${tr('Sticker {emoji}', { emoji: e })}"><span class="emoji-char" aria-hidden="true">${e}</span></button>`).join('')}</div></div>
+        <div><h3>${tr('Stamps')}</h3><div class="stamp-row">${ink.STAMPS.map(([label, sym, c], i) => `<button type="button" class="stamp-btn" data-stamp="${i}" style="--stamp:${c}"><span class="stamp-disc">${glyph(sym, 13)}</span>${label}</button>`).join('')}</div>
+        <button type="button" class="step-tool" data-step-tool><span class="step-num">1</span><span class="step-num">2</span><span class="step-num">3</span><span>${tr('Step numbers')}</span></button></div></div>`;
     } else if (panel === 'history') {
-      body.innerHTML = `${head('Action history')}<ul class="side-list">${states.map((s, i) => `<li class="hist-row${i === cur ? ' current' : i > cur ? ' undone' : ''}"><button type="button" class="hist-go" data-go="${i}"><span class="hist-dot"></span>${s.name}</button></li>`).reverse().join('')}</ul>`;
+      body.innerHTML = `${head(tr('Action history'))}<ul class="side-list">${states.map((s, i) => `<li class="hist-row${i === cur ? ' current' : i > cur ? ' undone' : ''}"><button type="button" class="hist-go" data-go="${i}"><span class="hist-dot"></span>${s.name}</button></li>`).reverse().join('')}</ul>`;
     } else if (panel === 'info') {
       const row = (a, b) => `<div class="insp-row"><dt>${a}</dt><dd>${b}</dd></div>`;
-      body.innerHTML = `${head('Info')}<div class="insp"><section class="insp-sec"><h3>File</h3><dl>${row('Name', 'Dashboard.png')}${row('Format', 'PNG')}${row('Pixel size', `${W} × ${H} px`)}${row('Colour profile', 'sRGB IEC61966-2.1')}${row('Bit depth', '8-bit')}${row('Alpha', 'No')}</dl></section><p class="insp-empty">This file has no camera or EXIF metadata.</p></div>`;
-    } else body.innerHTML = `${head('Notifications')}<p class="side-empty">Nothing new.</p>`;
+      body.innerHTML = `${head(tr('Info'))}<div class="insp"><section class="insp-sec"><h3>${tr('File')}</h3><dl>${row(tr('Name'), 'Dashboard.png')}${row(tr('Format'), 'PNG')}${row(tr('Pixel size'), `${W} × ${H} px`)}${row(tr('Colour profile'), 'sRGB IEC61966-2.1')}${row(tr('Bit depth'), tr('8-bit'))}${row(tr('Alpha'), tr('No'))}</dl></section><p class="insp-empty">${tr('This file has no camera or EXIF metadata.')}</p></div>`;
+    } else body.innerHTML = `${head(tr('Notifications'))}<p class="side-empty">${tr('Nothing new.')}</p>`;
   }
   function paintHint() {
     if (!introDone) return;
     const boxes = items().filter((it) => it.kind === 'redact');
     const left = EMAILS.filter((e) => !boxes.some((b) => b.x <= e.x1 && b.x + b.width >= e.x2 && b.y <= e.y && b.y + b.height >= e.y)).length;
     hint.textContent = left === 0
-      ? 'All five are hidden. In the app those pixels are replaced in the saved picture, not covered.'
-      : `Your turn. ${left} e-mail ${left === 1 ? 'address is' : 'addresses are'} still readable on the right: pick Redact and drag over ${left === 1 ? 'it' : 'them'}.`;
+      ? tr('All five are hidden. In the app those pixels are replaced in the saved picture, not covered.')
+      : left === 1 ? tr('Your turn. One e-mail address is still readable on the right: pick Redact and drag over it.')
+        : tr('Your turn. {count} e-mail addresses are still readable on the right: pick Redact and drag over them.', { count: left });
   }
   function paint() { paintChrome(); paintInk(); paintPanel(); paintHint(); fresh = -1; }
 
@@ -156,14 +159,14 @@ export function createDemo({ root, hint, toast, goTo, openPalette, onMode, reduc
       const key = id === 'shape' ? 'shape' : id;
       if (tool !== id) { tool = id; place = null; selected = -1; paint(); }
       const list = t.variants.map(([v, label]) => [`${key}:${v}`, label, glyph(v), st[key] === v, 'icon-item']);
-      if (id === 'shape') list.push(['fill:0', 'Outline', glyph('outline'), !st.fill, 'icon-item gap-before'], ['fill:1', 'Filled', glyph('filled'), st.fill, 'icon-item']);
+      if (id === 'shape') list.push(['fill:0', tr('Outline'), glyph('outline'), !st.fill, 'icon-item gap-before'], ['fill:1', tr('Filled'), glyph('filled'), st.fill, 'icon-item']);
       html = items_(list); cols = list.length;
     } else if (id === 'color') {
-      html = items_(ink.PALETTE.map(([name, c]) => [`color:${c}`, name, `<span class="swatch" style="background:${c}"></span>`, st.color === c, 'swatch-item'])); cols = 5; cls = ' swatches';
+      html = items_(ink.PALETTE.map(([name, c]) => [`color:${c}`, tr(name), `<span class="swatch" style="background:${c}"></span>`, st.color === c, 'swatch-item'])); cols = 5; cls = ' swatches';
     } else if (id === 'border') {
-      html = items_([['outline:#ffffff', 'White', '<span class="swatch" style="background:#fff"></span>', st.outline === '#ffffff', 'swatch-item'], ['outline:#000000', 'Black', '<span class="swatch" style="background:#000"></span>', st.outline === '#000000', 'swatch-item'], ['outline:none', 'None', '<span class="swatch swatch-none"></span>', st.outline === 'none', 'swatch-item']]); cols = 3; cls = ' swatches';
+      html = items_([['outline:#ffffff', tr('White'), '<span class="swatch" style="background:#fff"></span>', st.outline === '#ffffff', 'swatch-item'], ['outline:#000000', tr('Black'), '<span class="swatch" style="background:#000"></span>', st.outline === '#000000', 'swatch-item'], ['outline:none', tr('None'), '<span class="swatch swatch-none"></span>', st.outline === 'none', 'swatch-item']]); cols = 3; cls = ' swatches';
     } else {
-      const px = { s: 11, m: 14, l: 17.5, xl: 21, xxl: 24 }, name = { s: 'Small', m: 'Medium', l: 'Large', xl: 'Extra large', xxl: 'Huge' };
+      const px = { s: 11, m: 14, l: 17.5, xl: 21, xxl: 24 }, name = { s: tr('Small'), m: tr('Medium'), l: tr('Large'), xl: tr('Extra large'), xxl: tr('Huge') };
       html = items_(Object.keys(ink.SIZES).map((s) => [`size:${s}`, name[s], glyph(tool === 'shape' ? st.shape : tool === 'pen' ? st.pen : tool, px[s]), st.size === s, 'size-item'])); cols = 5;
     }
     const wrap = root.querySelector(`[data-wrap="${id}"]`);
@@ -173,7 +176,7 @@ export function createDemo({ root, hint, toast, goTo, openPalette, onMode, reduc
   function setStyle(pair) {
     const [key, value] = [pair.slice(0, pair.indexOf(':')), pair.slice(pair.indexOf(':') + 1)];
     st[key] = key === 'fill' ? value === '1' : value;
-    if (selected >= 0 && (key === 'color' || key === 'outline')) commit('Restyle', items().map((it, i) => (i === selected && it.kind !== 'redact' ? { ...it, [key]: value } : it)));
+    if (selected >= 0 && (key === 'color' || key === 'outline')) commit(tr('Restyle'), items().map((it, i) => (i === selected && it.kind !== 'redact' ? { ...it, [key]: value } : it)));
     closePops(); paint();
   }
 
@@ -196,7 +199,7 @@ export function createDemo({ root, hint, toast, goTo, openPalette, onMode, reduc
     const size = 8 * w(), input = document.createElement('input');
     input.className = 'text-input';
     input.maxLength = 60;
-    input.setAttribute('aria-label', 'Text to put on the picture');
+    input.setAttribute('aria-label', tr('Text to put on the picture'));
     const at = { x: Math.min(p.x, W * 0.72), y: p.y - 0.5 * size };
     input.style.cssText = `left:${(at.x / W) * 100}%;top:${(at.y / H) * 100}%;font:bold ${Math.max(12, size * scale())}px/1.1 ${ink.FONT};color:${st.color};width:${((W - at.x) / W) * 92}%`;
     input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') closeText(true); else if (e.key === 'Escape') closeText(false); });
@@ -246,13 +249,13 @@ export function createDemo({ root, hint, toast, goTo, openPalette, onMode, reduc
     if (drag) {
       const it = drag.item;
       drag = null;
-      if (it) commit('Move', items().map((x, i) => (i === selected ? finishRedact(it.kind === 'redact' ? { ...it, href: '' } : it) : x))); else paint();
+      if (it) commit(tr('Move'), items().map((x, i) => (i === selected ? finishRedact(it.kind === 'redact' ? { ...it, href: '' } : it) : x))); else paint();
       return;
     }
     const d = draft;
     if (!d) return;
     draft = null;
-    if (d.kind === 'crop') { if (d.width > 40 && d.height > 40) { tool = null; commit('Crop', items(), { crop: { x: d.x, y: d.y, width: d.width, height: d.height } }); } else paint(); return; }
+    if (d.kind === 'crop') { if (d.width > 40 && d.height > 40) { tool = null; commit(tr('Crop'), items(), { crop: { x: d.x, y: d.y, width: d.width, height: d.height } }); } else paint(); return; }
     delete d.from;
     if (ink.worthKeeping(d, 2)) add(d); else paint();
   }
@@ -284,16 +287,16 @@ export function createDemo({ root, hint, toast, goTo, openPalette, onMode, reduc
     try {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(await flatten(type, 0.9));
-      a.download = `Dashboard annotated.${ext}`;
+      a.download = `${tr('Dashboard annotated')}.${ext}`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      toast(`Saved as a ${ext.toUpperCase()} file.`);
-    } catch { toast('This browser would not hand over the picture.'); }
+      toast(tr('Saved as a {format} file.', { format: ext.toUpperCase() }));
+    } catch { toast(tr('This browser would not hand over the picture.')); }
   }
   async function copy() {
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': flatten() })]);
-      toast('Copied. Paste it into any app.');
+      toast(tr('Copied. Paste it into any app.'));
     } catch { save(); }
   }
   // Drag-out: a browser wants the file before the drag starts, so it is made when the pointer reaches the tab.
@@ -304,30 +307,30 @@ export function createDemo({ root, hint, toast, goTo, openPalette, onMode, reduc
   });
   tab.addEventListener('dragstart', (e) => {
     if (!dragUrl) { e.preventDefault(); return; }
-    e.dataTransfer.setData('DownloadURL', `image/png:Dashboard annotated.png:${dragUrl}`);
+    e.dataTransfer.setData('DownloadURL', `image/png:${tr('Dashboard annotated')}.png:${dragUrl}`);
     e.dataTransfer.setData('text/uri-list', dragUrl);
     e.dataTransfer.effectAllowed = 'copy';
   });
 
   // ---------------------------------------------------------------- share sheet
 
-  const FORMATS = [['image/png', 'PNG', 'Lossless · transparency', 'png'], ['image/jpeg', 'JPEG', 'Small · photos', 'jpg'], ['image/webp', 'WebP', 'Small · modern', 'webp'],
-    [null, 'TIFF', 'Lossless · archival'], [null, 'OpenRaster', 'Layers'], [null, 'SkitchCraft', 'Editable annotations']];
+  const FORMATS = [['image/png', 'PNG', tr('Lossless · transparency'), 'png'], ['image/jpeg', 'JPEG', tr('Small · photos'), 'jpg'], ['image/webp', 'WebP', tr('Small · modern'), 'webp'],
+    [null, 'TIFF', tr('Lossless · archival')], [null, 'OpenRaster', tr('Layers')], [null, 'SkitchCraft', tr('Editable annotations')]];
   let format = 0, sizes = {};
   const kb = (b) => (b > 1e6 ? `≈ ${(b / 1e6).toFixed(1)} MB` : `≈ ${Math.round(b / 1e3)} KB`);
   function paintSheet() {
-    const all = advanced || sheetMore, f = FORMATS[format], size = (i) => (sizes[i] ? kb(sizes[i]) : FORMATS[i][0] ? '…' : 'in the app');
+    const all = advanced || sheetMore, f = FORMATS[format], size = (i) => (sizes[i] ? kb(sizes[i]) : FORMATS[i][0] ? '…' : tr('in the app'));
     const top = (i) => `<span class="fmt-top"><span class="fmt-name">${FORMATS[i][1]}</span><span class="fmt-size">${size(i)}</span></span><span class="fmt-cap">${FORMATS[i][2]}</span>`;
     const tile = ([label, color, d, mono]) => `<button type="button" class="send-tile" data-send="${label}"><span class="send-icon send-mono" style="background:${color}" aria-hidden="true">${d ? `<svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="${d}"/></svg>` : mono}</span><span class="send-label">${label}</span></button>`;
     const group = (cap, body) => `<div class="send-group" role="group" aria-label="${cap}"><span class="send-cap">${cap}</span><div class="send-grid">${body}</div></div>`;
-    $('[data-sheet]').innerHTML = `<div class="sheet dlg dlg-export" role="dialog" aria-label="Save As / Export" tabindex="-1"><header class="sheet-head"><h2>Save As / Export</h2><button type="button" class="icon-btn small" data-do="close-sheet" aria-label="Close">${icon('close', 14)}</button></header>
-      <div class="dlg-body"><div class="dlg-field"><span class="dlg-label">${all ? 'Picture' : 'Format'}</span>${all
+    $('[data-sheet]').innerHTML = `<div class="sheet dlg dlg-export" role="dialog" aria-label="${tr('Save As / Export')}" tabindex="-1"><header class="sheet-head"><h2>${tr('Save As / Export')}</h2><button type="button" class="icon-btn small" data-do="close-sheet" aria-label="${tr('Close')}">${icon('close', 14)}</button></header>
+      <div class="dlg-body"><div class="dlg-field"><span class="dlg-label">${all ? tr('Picture') : tr('Format')}</span>${all
         ? `<div class="fmt-grid" role="radiogroup">${FORMATS.map((x, i) => `<button type="button" role="radio" class="fmt-card" aria-checked="${i === format}" data-format="${i}"${x[0] ? '' : ' disabled'}>${top(i)}</button>`).join('')}</div>`
-        : `<div class="rec-card">${top(0)}</div><button type="button" class="link-btn" data-do="more-formats">More formats…</button>`}</div>
-      <div class="export-send share"><span class="dlg-label">${advanced ? 'Send to' : 'Share'}</span>
-        ${group('Copy &amp; system', `<button type="button" class="send-tile" data-send="Copy"><span class="send-icon send-mono copy" aria-hidden="true">${icon('copy')}</span><span class="send-label">Copy</span></button>${SYSTEM.map(tile).join('')}`)}
-        ${group('Social networks', SOCIAL.map(tile).join(''))}${group('Cloud', CLOUD.map(tile).join(''))}</div>
-      <footer class="dlg-actions"><div class="export-summary"><span class="sum-dims">${Math.round(crop()?.width ?? W)} × ${Math.round(crop()?.height ?? H)} px</span>${sizes[format] ? `<span class="sum-size">· ${kb(sizes[format])}</span>` : ''}</div><button type="button" class="dlg-btn" data-do="close-sheet">Cancel</button><button type="button" class="dlg-btn primary" data-do="save-sheet">Save…</button></footer></div></div>`;
+        : `<div class="rec-card">${top(0)}</div><button type="button" class="link-btn" data-do="more-formats">${tr('More formats…')}</button>`}</div>
+      <div class="export-send share"><span class="dlg-label">${advanced ? tr('Send to') : tr('Share')}</span>
+        ${group(tr('Copy &amp; system'), `<button type="button" class="send-tile" data-send="Copy"><span class="send-icon send-mono copy" aria-hidden="true">${icon('copy')}</span><span class="send-label">${tr('Copy')}</span></button>${SYSTEM.map(tile).join('')}`)}
+        ${group(tr('Social networks'), SOCIAL.map(tile).join(''))}${group(tr('Cloud'), CLOUD.map(tile).join(''))}</div>
+      <footer class="dlg-actions"><div class="export-summary"><span class="sum-dims">${Math.round(crop()?.width ?? W)} × ${Math.round(crop()?.height ?? H)} px</span>${sizes[format] ? `<span class="sum-size">· ${kb(sizes[format])}</span>` : ''}</div><button type="button" class="dlg-btn" data-do="close-sheet">${tr('Cancel')}</button><button type="button" class="dlg-btn primary" data-do="save-sheet">${tr('Save…')}</button></footer></div></div>`;
     return f;
   }
   async function openSheet() {
@@ -358,9 +361,9 @@ export function createDemo({ root, hint, toast, goTo, openPalette, onMode, reduc
   const DO = {
     advanced: () => setAdvanced(!advanced),
     hide: () => { hidden = !hidden; paint(); },
-    clear: () => { endIntro(); selected = -1; commit('Clear annotations', []); },
-    uncrop: () => commit('Clear crop', items(), { crop: null }),
-    capture: () => toast(`In the app: drag a region, anywhere on screen (${isMac ? '⇧⌘2' : 'Ctrl+Shift+2'}).`),
+    clear: () => { endIntro(); selected = -1; commit(tr('Clear annotations'), []); },
+    uncrop: () => commit(tr('Clear crop'), items(), { crop: null }),
+    capture: () => toast(tr('In the app: drag a region, anywhere on screen ({keys}).', { keys: isMac ? '⇧⌘2' : 'Ctrl+Shift+2' })),
     still: () => { closePops(); DO.capture(); },
     record: () => { closePops(); goTo('#capture'); },
     'capture-menu': () => {
@@ -376,7 +379,7 @@ export function createDemo({ root, hint, toast, goTo, openPalette, onMode, reduc
     'save-sheet': () => { const f = FORMATS[format]; closeSheet(); save(f[0], f[3]); },
     'close-panel': () => { panel = null; paintPanel(); },
     tab: () => save(),
-    film: () => toast('In the app: the other pictures of the folder.'),
+    film: () => toast(tr('In the app: the other pictures of the folder.')),
     keys: openPalette,
   };
   let holdTimer = 0, held = false;
@@ -402,16 +405,16 @@ export function createDemo({ root, hint, toast, goTo, openPalette, onMode, reduc
     else if (d.panel) { panel = panel === d.panel ? null : d.panel; paintPanel(); setTimeout(paintChrome, 220); }
     else if (d.go) go(+d.go);
     else if (d.cat) { emojiTab = d.cat; paintPanel(); }
-    else if (d.emoji) { const ch = d.emoji; endIntro(); tool = null; place = (p) => ({ kind: 'emoji', x: p.x, y: p.y, size: 112, ch }); paint(); hint.textContent = 'Click on the picture to place the sticker.'; }
-    else if (d.stamp) { const [label, symbol, color] = ink.STAMPS[+d.stamp]; endIntro(); tool = null; place = (p) => ({ kind: 'stamp', x: p.x, y: p.y, r: 40, symbol, label, color }); paint(); hint.textContent = 'Click on the picture to place the stamp.'; }
+    else if (d.emoji) { const ch = d.emoji; endIntro(); tool = null; place = (p) => ({ kind: 'emoji', x: p.x, y: p.y, size: 112, ch }); paint(); hint.textContent = tr('Click on the picture to place the sticker.'); }
+    else if (d.stamp) { const [label, symbol, color] = ink.STAMPS[+d.stamp]; endIntro(); tool = null; place = (p) => ({ kind: 'stamp', x: p.x, y: p.y, r: 40, symbol, label, color }); paint(); hint.textContent = tr('Click on the picture to place the stamp.'); }
     else if ('stepTool' in d) { armStep(); }
     else if (d.format) { format = +d.format; paintSheet(); }
     else if (d.send === 'Copy') { closeSheet(); copy(); }
-    else if (d.send) toast(`In the app, this hands the picture to ${d.send}.`);
+    else if (d.send) toast(tr('In the app, this hands the picture to {target}.', { target: d.send }));
     else if (d.tip) toast(d.tip);
     else if (d.do) DO[d.do]?.();
   });
-  function armStep() { endIntro(); tool = null; place = (p) => ({ kind: 'marker', x: p.x, y: p.y, r: 36, color: st.color, outline: st.outline }); paint(); hint.textContent = 'Click on the picture: each click adds the next number.'; }
+  function armStep() { endIntro(); tool = null; place = (p) => ({ kind: 'marker', x: p.x, y: p.y, r: 36, color: st.color, outline: st.outline }); paint(); hint.textContent = tr('Click on the picture: each click adds the next number.'); }
   closeOnOutside(root, closePops);
 
   // ---------------------------------------------------------------- keys: while the pointer or the focus is on the window
@@ -425,7 +428,7 @@ export function createDemo({ root, hint, toast, goTo, openPalette, onMode, reduc
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); (e.shiftKey ? redo : undo)(); return; }
     if (mod || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'Escape') { if (!$('[data-sheet]').hidden) closeSheet(); else { tool = null; place = null; selected = -1; paint(); } return; }
-    if ((e.key === 'Backspace' || e.key === 'Delete') && selected >= 0) { e.preventDefault(); const i = selected; selected = -1; commit('Delete', items().filter((_, x) => x !== i)); return; }
+    if ((e.key === 'Backspace' || e.key === 'Delete') && selected >= 0) { e.preventDefault(); const i = selected; selected = -1; commit(tr('Delete'), items().filter((_, x) => x !== i)); return; }
     const key = e.key.toLowerCase();
     if (key === 'n') { armStep(); return; }
     if (key === 'v') { if (tool) setTool(tool); return; }

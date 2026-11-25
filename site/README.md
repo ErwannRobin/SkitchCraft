@@ -20,7 +20,8 @@ npx wrangler dev
 ```
 
 Open the URL it prints. The form works locally and writes to a local KV store. You can also open `public/` with any
-static server, but the form then fails because there is no `/api/waitlist`.
+static server (after `npm run i18n` for the other languages), but the form then fails because there is no
+`/api/waitlist`.
 
 ## Keeping the page like the app
 
@@ -30,6 +31,27 @@ static server, but the form then fails because there is no `/api/waitlist`.
 - `public/img/og.jpg` is the link preview (`og:image`). Its source is `og/card.html`, which uses the page's own styles
   and `og/app.jpg`, the app with its stickers panel open (the `preview` scene of `scripts/screenshots`).
   `npm run og-image` renders it again (needs Chrome; set `CHROME=/path/to/chrome` if it is not found).
+
+## Languages
+
+The page exists in the app's 20 languages: English at `/`, the others at `/<code>/` (`/fr/`, `/ja/`…).
+
+- `public/index.html` is the English page and the source of all the others. Every visible text is in an element marked
+  `data-i18n` (its inner HTML is the key), or in an attribute that is translated as a whole (`alt`, `aria-label`,
+  `title`, `placeholder`, `data-alt`, `data-cap`, and the description, `og:` and `twitter:` texts).
+- Texts made by the scripts go through `t('English text')` from `public/i18n.js`, which reads the page's `<html lang>`.
+  A text kept in English in the code (a colour name, an id) is marked with `key('…')` and shown with `t()`.
+- `public/locales/<code>.js` maps each English text to its translation; `public/locales/index.js` lists the languages
+  (`RTL` holds the right-to-left ones: the page turns, the app's window does not).
+- `npm run i18n` writes `public/<code>/index.html` (git-ignored). `npm run dev` and `npm run deploy` run it first. It
+  stops on any text that is not marked, or not translated in every language.
+- `public/lang.js` sends a first visit to `/` to the browser's language when the page has it. A language picked in the
+  footer is kept and wins.
+- `npm test` checks that every locale file has exactly the page's keys, with the same `{placeholders}` and markup.
+
+To add a text: write it in English (marked, or through `t()`), add its translation to every file of `public/locales/`,
+then `npm run i18n`. The sample contract of the PDF demo holds a typo: `invocie` is translated as a misspelling in each
+language, and must appear in its line.
 
 ## One-time setup
 

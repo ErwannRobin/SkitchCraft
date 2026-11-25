@@ -2,14 +2,15 @@
 // it "records" is kept frame by frame and plays back in the app's window, where the whole video can be annotated.
 import { glyph, icon } from './icons.js';
 import { band, palette, statusbar, topbar } from './window.js';
+import { key, t } from './i18n.js';
 import * as ink from './ink.js';
 
 const W = 1200, H = 720, BASE = 2.4, LIMIT = 60; // the recorded area, in points; the longest take, in seconds
 const SWATCHES = ['Pink', 'Red', 'Orange', 'Yellow', 'Green', 'Blue', 'White'].map((name) => ink.PALETTE.find((p) => p[0] === name));
 const ITEMS = [
-  ['arrow', 'Arrow', { tool: 'arrow' }], ['roundRect', 'Rectangle', { tool: 'shape', shape: 'roundRect' }], ['ellipse', 'Ellipse', { tool: 'shape', shape: 'ellipse' }],
-  ['line', 'Line', { tool: 'shape', shape: 'line' }], ['pen', 'Pen', { tool: 'pen', pen: 'pen' }], ['highlighter', 'Highlighter', { tool: 'pen', pen: 'highlighter' }],
-  ['text', 'Text', { tool: 'text' }], ['marker', 'Step marker', { tool: 'marker' }],
+  ['arrow', t('Arrow'), { tool: 'arrow' }], ['roundRect', t('Rectangle'), { tool: 'shape', shape: 'roundRect' }], ['ellipse', t('Ellipse'), { tool: 'shape', shape: 'ellipse' }],
+  ['line', t('Line'), { tool: 'shape', shape: 'line' }], ['pen', t('Pen'), { tool: 'pen', pen: 'pen' }], ['highlighter', t('Highlighter'), { tool: 'pen', pen: 'highlighter' }],
+  ['text', t('Text'), { tool: 'text' }], ['marker', t('Step marker'), { tool: 'marker' }],
 ];
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
@@ -23,18 +24,20 @@ const SCENE = `
 <g transform="translate(150 64)"><rect class="sn-win" width="900" height="560" rx="12"/><path class="sn-bar" d="M12 0H888A12 12 0 0 1 900 12V44H0V12A12 12 0 0 1 12 0Z"/>
   <circle cx="22" cy="22" r="6" fill="#ff5f57"/><circle cx="42" cy="22" r="6" fill="#febc2e"/><circle cx="62" cy="22" r="6" fill="#28c840"/><rect class="sn-url" x="250" y="10" width="400" height="24" rx="8"/><text class="sn-t2" x="450" y="27" text-anchor="middle" font-size="13">lumen.example/reports</text>
   <rect class="sn-side" y="44" width="180" height="516"/><path class="sn-side" d="M0 548V560H12Z"/>
-  <g font-size="14">${['Overview', 'Customers', 'Reports', 'Billing', 'Settings'].map((s, i) => `${i === 2 ? `<rect class="sn-pick" x="14" y="${108 + i * 40}" width="152" height="34" rx="8"/>` : ''}<rect class="sn-dot" x="28" y="${119 + i * 40}" width="12" height="12" rx="3"/><text class="sn-st" x="50" y="${130 + i * 40}">${s}</text>`).join('')}</g><text class="sn-st" x="28" y="86" font-size="18" font-weight="700">Lumen</text>
-  <text class="sn-t1" x="212" y="94" font-size="24" font-weight="700">Monthly report</text><text class="sn-t2" x="212" y="118" font-size="13">October 2026</text>
-  <g data-sn="export"><rect x="752" y="70" width="116" height="40" rx="9" fill="#4f6bff"/><text x="810" y="95" text-anchor="middle" font-size="15" font-weight="600" fill="#fff">Export</text></g>
-  <g font-size="13">${[['Revenue', '$48,210'], ['Orders', '1,284'], ['Refunds', '23']].map(([a, b], i) => `<rect class="sn-card" x="${212 + i * 222}" y="144" width="206" height="84" rx="10"/><text class="sn-t2" x="${230 + i * 222}" y="172">${a}</text><text class="sn-t1" x="${230 + i * 222}" y="206" font-size="26" font-weight="700">${b}</text>`).join('')}</g>
+  <g font-size="14">${[t('Overview'), t('Customers'), t('Reports'), t('Billing'), t('Settings')].map((s, i) => `${i === 2 ? `<rect class="sn-pick" x="14" y="${108 + i * 40}" width="152" height="34" rx="8"/>` : ''}<rect class="sn-dot" x="28" y="${119 + i * 40}" width="12" height="12" rx="3"/><text class="sn-st" x="50" y="${130 + i * 40}">${s}</text>`).join('')}</g><text class="sn-st" x="28" y="86" font-size="18" font-weight="700">Lumen</text>
+  <text class="sn-t1" x="212" y="94" font-size="24" font-weight="700">${t('Monthly report')}</text><text class="sn-t2" x="212" y="118" font-size="13">${t('October 2026')}</text>
+  <g data-sn="export"><rect x="752" y="70" width="116" height="40" rx="9" fill="#4f6bff"/><text x="810" y="95" text-anchor="middle" font-size="15" font-weight="600" fill="#fff">${t('Export')}</text></g>
+  <g font-size="13">${[[t('Revenue'), '$48,210'], [t('Orders'), '1,284'], [t('Refunds'), '23']].map(([a, b], i) => `<rect class="sn-card" x="${212 + i * 222}" y="144" width="206" height="84" rx="10"/><text class="sn-t2" x="${230 + i * 222}" y="172">${a}</text><text class="sn-t1" x="${230 + i * 222}" y="206" font-size="26" font-weight="700">${b}</text>`).join('')}</g>
   <rect class="sn-card" x="212" y="246" width="650" height="290" rx="10"/><g data-sn="bars">${[92, 118, 104, 150, 136, 176, 160, 198, 184, 214].map((h, i) => `<rect x="${244 + i * 60}" y="${506 - h}" width="34" height="${h}" rx="5" fill="#4f6bff" opacity="${0.35 + i * 0.06}"/>`).join('')}</g>
-  <g data-sn="menu" font-size="15"><rect class="sn-menu" x="700" y="118" width="168" height="126" rx="10"/><rect data-sn="hover" class="sn-pick2" x="706" y="124" width="156" height="36" rx="7"/><text class="sn-t1" x="722" y="147">PDF</text><text class="sn-t1" x="722" y="186">CSV</text><text class="sn-t1" x="722" y="225">Spreadsheet</text></g>
-  <g data-sn="toast"><rect class="sn-menu" x="572" y="456" width="290" height="66" rx="12"/><text class="sn-t1" x="594" y="484" font-size="14" font-weight="600" data-sn="toast-text">Preparing report.csv</text><rect class="sn-track" x="594" y="498" width="246" height="7" rx="3.5"/><rect data-sn="fill" x="594" y="498" width="10" height="7" rx="3.5" fill="#34c759"/></g></g>
+  <g data-sn="menu" font-size="15"><rect class="sn-menu" x="700" y="118" width="168" height="126" rx="10"/><rect data-sn="hover" class="sn-pick2" x="706" y="124" width="156" height="36" rx="7"/><text class="sn-t1" x="722" y="147">PDF</text><text class="sn-t1" x="722" y="186">CSV</text><text class="sn-t1" x="722" y="225">${t('Spreadsheet')}</text></g>
+  <g data-sn="toast"><rect class="sn-menu" x="572" y="456" width="290" height="66" rx="12"/><text class="sn-t1" x="594" y="484" font-size="14" font-weight="600" data-sn="toast-text">${t('Preparing {file}', { file: 'report.csv' })}</text><rect class="sn-track" x="594" y="498" width="246" height="7" rx="3.5"/><rect data-sn="fill" x="594" y="498" width="10" height="7" rx="3.5" fill="#34c759"/></g></g>
 <path data-sn="cursor" d="M0 0V23L5.6 17.8 9.4 26.4 13.4 24.6 9.7 16.3H17Z" fill="#111" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>`;
 const LOOP = 15;
 // where the mouse is, [time, x, y]
 const PATH = [[0, 620, 520], [1.2, 620, 520], [2.6, 950, 158], [4.6, 950, 158], [5.8, 958, 246], [9.2, 958, 246], [10.6, 700, 420], [13, 700, 420], [15, 620, 520]];
 const SWITCH = (v) => (v ? '' : 'none');
+const PICK = t('Pick this one');
+const READY = t('{file} is ready', { file: 'report.csv' }), PREPARING = t('Preparing {file}', { file: 'report.csv' });
 function playScene(root, time) {
   const t = time % LOOP, q = (s) => root.querySelector(`[data-sn="${s}"]`);
   let i = 0;
@@ -46,7 +49,7 @@ function playScene(root, time) {
   q('hover').setAttribute('y', t > 5.4 ? 163 : 124);
   q('toast').style.display = SWITCH(t > 9.4 && t < 14);
   q('fill').setAttribute('width', (246 * ease(seg(t, 9.4, 12))).toFixed(1));
-  q('toast-text').textContent = t > 12 ? 'report.csv is ready' : 'Preparing report.csv';
+  q('toast-text').textContent = t > 12 ? READY : PREPARING;
 }
 
 // The person in the bubble (drawn; nothing here uses your camera).
@@ -62,9 +65,9 @@ export function createStudio({ root, hint, toast, reducedMotion }) {
 
   root.innerHTML = `<div class="st-desk" data-desk>
       <div class="st-screen" data-screen><svg class="st-scene" viewBox="0 0 ${W} ${H}" aria-hidden="true">${SCENE}</svg>
-        <div class="cam-disc st-cam" data-cam title="Drag to move it, drag its edge to resize it, double-click to fill the screen">${PERSON}</div>
-        <svg class="st-ink" viewBox="0 0 ${W} ${H}" role="img" aria-label="Drawings on the recorded screen"></svg>
-        <div class="live-frame" data-frame aria-hidden="true"><span class="live-frame-label">Paused</span></div></div>
+        <div class="cam-disc st-cam" data-cam title="${t('Drag to move it, drag its edge to resize it, double-click to fill the screen')}">${PERSON}</div>
+        <svg class="st-ink" viewBox="0 0 ${W} ${H}" role="img" aria-label="${t('Drawings on the recorded screen')}"></svg>
+        <div class="live-frame" data-frame aria-hidden="true"><span class="live-frame-label">${t('Paused')}</span></div></div>
       <div class="st-barwrap" data-barwrap></div></div>
     <div class="win st-win" data-win tabindex="-1" hidden></div>`;
   const $ = (s) => root.querySelector(s);
@@ -76,19 +79,19 @@ export function createStudio({ root, hint, toast, reducedMotion }) {
   // ---------------------------------------------------------------- the recording bar
 
   function bar() {
-    const paused = phase === 'paused', label = seconds > 0 ? 'Resume' : 'Record';
+    const paused = phase === 'paused', label = seconds > 0 ? key('Resume') : key('Record'); // shown through t()
     const toggle = (id, on, text, ic, cls = '') => `<button type="button" class="rec-toggle${cls}" aria-pressed="${on}" data-rec="${id}">${icon(ic, 16)}<span>${text}</span></button>`;
-    $('[data-barwrap]').innerHTML = `<div class="rec-bar${paused ? ' rec-paused' : ''}" role="toolbar" aria-label="Recording">
+    $('[data-barwrap]').innerHTML = `<div class="rec-bar${paused ? ' rec-paused' : ''}" role="toolbar" aria-label="${t('Recording')}">
       <div class="rec-row"><span class="record-dot" aria-hidden="true"></span><span class="rec-time" data-time>${fmt(seconds)}</span>
-        <button type="button" class="rec-play${paused ? ' ready' : ''}" data-rec="play" aria-label="${paused ? label : 'Pause'}"><span class="${paused ? 'rec-resume-icon' : 'rec-pause-icon'}" aria-hidden="true"></span><span class="rec-swap" aria-hidden="true">${['Record', 'Resume', 'Pause'].map((l) => `<span class="${l === (paused ? label : 'Pause') ? '' : 'off'}">${l}</span>`).join('')}</span></button>
-        <span class="rec-sep" aria-hidden="true"></span>${toggle('mic', mic, 'Microphone', 'mic')}${toggle('cam', cam.on, 'Camera', 'camera', camSel ? ' rec-selected' : '')}
-        <button type="button" class="rec-icon" aria-pressed="${cam.on && cam.full}" aria-label="${cam.full ? 'Exit fullscreen' : 'Fullscreen'}" title="${cam.full ? 'Exit fullscreen' : 'Fullscreen'}" data-rec="full">${icon('full', 16)}</button>
-        <span class="rec-sep" aria-hidden="true"></span><button type="button" class="rec-discard" title="Discard the recording" data-rec="cancel"><span aria-hidden="true">✕</span>Cancel</button>
-        <button type="button" class="rec-stop" data-rec="stop"><span class="rec-stop-square" aria-hidden="true"></span>Stop</button></div>
-      <div class="rec-row rec-tools" role="group" aria-label="Draw">${ITEMS.map(([id, text]) => `<button type="button" class="rec-tool" aria-pressed="${drawOn && !camSel && active === id}" aria-label="${text}" title="${text}" data-item="${id}">${glyph(id, 18)}</button>`).join('')}
-        <span class="rec-sep" aria-hidden="true"></span>${SWATCHES.map(([name, c]) => `<button type="button" class="rec-swatch" aria-pressed="${c === st.color}" aria-label="${name}" title="${name}" style="background:${c}" data-color="${c}"></button>`).join('')}
-        <span class="rec-sep" aria-hidden="true"></span><button type="button" class="rec-tool" aria-label="Size" title="Size" data-rec="size">${glyph(active && active !== 'text' ? active : 'pen', { s: 11, m: 14, l: 17.5, xl: 21, xxl: 24 }[st.size])}</button>
-        <span class="rec-sep" aria-hidden="true"></span><button type="button" class="rec-tool" aria-label="Undo" title="Undo" data-rec="undo">${icon('undo', 16)}</button><button type="button" class="rec-tool" aria-label="Clear" title="Clear" data-rec="clear">${icon('clearall', 16)}</button></div></div>`;
+        <button type="button" class="rec-play${paused ? ' ready' : ''}" data-rec="play" aria-label="${t(paused ? label : 'Pause')}"><span class="${paused ? 'rec-resume-icon' : 'rec-pause-icon'}" aria-hidden="true"></span><span class="rec-swap" aria-hidden="true">${[key('Record'), key('Resume'), key('Pause')].map((l) => `<span class="${l === (paused ? label : 'Pause') ? '' : 'off'}">${t(l)}</span>`).join('')}</span></button>
+        <span class="rec-sep" aria-hidden="true"></span>${toggle('mic', mic, t('Microphone'), 'mic')}${toggle('cam', cam.on, t('Camera'), 'camera', camSel ? ' rec-selected' : '')}
+        <button type="button" class="rec-icon" aria-pressed="${cam.on && cam.full}" aria-label="${cam.full ? t('Exit fullscreen') : t('Fullscreen')}" title="${cam.full ? t('Exit fullscreen') : t('Fullscreen')}" data-rec="full">${icon('full', 16)}</button>
+        <span class="rec-sep" aria-hidden="true"></span><button type="button" class="rec-discard" title="${t('Discard the recording')}" data-rec="cancel"><span aria-hidden="true">✕</span>${t('Cancel')}</button>
+        <button type="button" class="rec-stop" data-rec="stop"><span class="rec-stop-square" aria-hidden="true"></span>${t('Stop')}</button></div>
+      <div class="rec-row rec-tools" role="group" aria-label="${t('Draw')}">${ITEMS.map(([id, text]) => `<button type="button" class="rec-tool" aria-pressed="${drawOn && !camSel && active === id}" aria-label="${text}" title="${text}" data-item="${id}">${glyph(id, 18)}</button>`).join('')}
+        <span class="rec-sep" aria-hidden="true"></span>${SWATCHES.map(([name, c]) => `<button type="button" class="rec-swatch" aria-pressed="${c === st.color}" aria-label="${t(name)}" title="${t(name)}" style="background:${c}" data-color="${c}"></button>`).join('')}
+        <span class="rec-sep" aria-hidden="true"></span><button type="button" class="rec-tool" aria-label="${t('Size')}" title="${t('Size')}" data-rec="size">${glyph(active && active !== 'text' ? active : 'pen', { s: 11, m: 14, l: 17.5, xl: 21, xxl: 24 }[st.size])}</button>
+        <span class="rec-sep" aria-hidden="true"></span><button type="button" class="rec-tool" aria-label="${t('Undo')}" title="${t('Undo')}" data-rec="undo">${icon('undo', 16)}</button><button type="button" class="rec-tool" aria-label="${t('Clear')}" title="${t('Clear')}" data-rec="clear">${icon('clearall', 16)}</button></div></div>`;
   }
   function refreshBar() {
     const f = document.activeElement, key = root.contains(f) ? ['rec', 'item', 'color'].filter((x) => f.dataset[x]).map((x) => `[data-${x}="${f.dataset[x]}"]`)[0] : null;
@@ -159,7 +162,7 @@ export function createStudio({ root, hint, toast, reducedMotion }) {
   const INTRO = [
     { at: 2.4, d: 0.9, make: (f) => ({ kind: 'ellipse', x: 886, y: 118, width: 144 * f, height: 72 * f, w: 5, color: '#f0326e' }) },
     { at: 4, d: 0.6, make: (f) => ({ kind: 'arrow', a: { x: 620, y: 330 }, via: null, b: { x: 620 + 222 * f, y: 330 - 84 * f }, w: 14, color: '#f0326e' }) },
-    { at: 4.9, d: 0.8, make: (f) => ({ kind: 'text', x: 396, y: 316, size: 40, color: '#f0326e', text: 'Pick this one'.slice(0, Math.ceil(13 * f)) }) },
+    { at: 4.9, d: 0.8, make: (f) => ({ kind: 'text', x: 396, y: 316, size: 40, color: '#f0326e', text: PICK.slice(0, Math.ceil(PICK.length * f)) }) },
   ];
   function intro(dt) {
     introT += dt;
@@ -179,24 +182,24 @@ export function createStudio({ root, hint, toast, reducedMotion }) {
     draft = null;
     say();
   }
-  function say(text) { hint.textContent = text ?? (phase === 'rec' ? 'Recording. Pick a tool and draw; press Stop to play it back.' : 'Your turn: press Resume, pick a tool and draw while it records. Stop plays it back.'); }
+  function say(text) { hint.textContent = text ?? (phase === 'rec' ? t('Recording. Pick a tool and draw; press Stop to play it back.') : t('Your turn: press Resume, pick a tool and draw while it records. Stop plays it back.')); }
 
   // ---------------------------------------------------------------- bar actions
 
   function stop() {
     closeText(true);
     draft = null; gesture = null;
-    if (!frames.length) { toast('Nothing was recorded.'); return; }
+    if (!frames.length) { toast(t('Nothing was recorded.')); return; }
     phase = 'paused'; view = 'play'; drawOn = false; camSel = false; active = null; introOn = false;
     play = { t: 0, on: !reducedMotion, loop: false, muted: false, start: 0, end: frames[frames.length - 1].t, full: frames[frames.length - 1].t, marks: [] };
     const now = new Date(), two = (v) => String(v).padStart(2, '0');
-    play.name = `Screen Recording ${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} at ${two(now.getHours())}.${two(now.getMinutes())}.mov`;
+    play.name = `${t('Screen Recording {date} at {time}', { date: `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`, time: `${two(now.getHours())}.${two(now.getMinutes())}` })}.mov`;
     $('[data-desk]').hidden = true;
     $('[data-win]').hidden = false;
     paintWindow(true);
     $('[data-stage]').prepend(screen);
     refreshBar(); showFrame();
-    say('The recording opens for editing: draw on it and the marks stay for the whole video. The handles at the ends of the scrubber trim it.');
+    say(t('The recording opens for editing: draw on it and the marks stay for the whole video. The handles at the ends of the scrubber trim it.'));
   }
   function again() {
     closeText(false);
@@ -205,7 +208,7 @@ export function createStudio({ root, hint, toast, reducedMotion }) {
     $('[data-desk]').hidden = false;
     $('[data-win]').hidden = true;
     refreshBar(); paintLive(); paintCam(cam);
-    say('Press Record when you are ready. A recording starts paused, so you have time to set up.');
+    say(t('Press Record when you are ready. A recording starts paused, so you have time to set up.'));
   }
   const REC = {
     play: () => { phase = phase === 'rec' ? 'paused' : 'rec'; refreshBar(); say(); },
@@ -231,7 +234,7 @@ export function createStudio({ root, hint, toast, reducedMotion }) {
     else if (d.item) pick(d.item);
     else if (d.color) restyle({ color: d.color });
     else if (d.play) PLAY[d.play]?.();
-    else if (d.tool) { const map = { arrow: 'arrow', text: 'text', shape: st.shape, pen: st.pen }[d.tool]; if (map) pick(map); else toast('Redaction and crop work on videos in the app too.'); }
+    else if (d.tool) { const map = { arrow: 'arrow', text: 'text', shape: st.shape, pen: st.pen }[d.tool]; if (map) pick(map); else toast(t('Redaction and crop work on videos in the app too.')); }
     else if (d.well === 'color') { const i = ink.PALETTE.findIndex((p) => p[1] === st.color); restyle({ color: ink.PALETTE[(i + 1) % ink.PALETTE.length][1] }); }
     else if (d.well === 'size') REC.size();
     else if (d.do === 'undo-video') { play.marks = play.marks.slice(0, -1); showFrame(); }
@@ -254,7 +257,7 @@ export function createStudio({ root, hint, toast, reducedMotion }) {
     const size = 8 * w(), input = document.createElement('input'), u = screen.clientWidth / W;
     input.className = 'text-input';
     input.maxLength = 50;
-    input.setAttribute('aria-label', 'Text to put on the screen');
+    input.setAttribute('aria-label', t('Text to put on the screen'));
     const pos = { x: Math.min(p.x, W * 0.72), y: p.y - size / 2 };
     input.style.cssText = `left:${(pos.x / W) * 100}%;top:${(pos.y / H) * 100}%;font:bold ${Math.max(12, size * u)}px/1.1 ${ink.FONT};color:${st.color};width:${((W - pos.x) / W) * 92}%`;
     input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') closeText(true); else if (e.key === 'Escape') closeText(false); });
@@ -311,7 +314,7 @@ export function createStudio({ root, hint, toast, reducedMotion }) {
     }
     paintCam(cam);
   });
-  camEl.addEventListener('pointerup', () => { if (grab && !grab.moved) { camSel = !camSel; refreshBar(); if (camSel) say('The bubble is selected: the colours and the size now change its border.'); } grab = null; });
+  camEl.addEventListener('pointerup', () => { if (grab && !grab.moved) { camSel = !camSel; refreshBar(); if (camSel) say(t('The bubble is selected: the colours and the size now change its border.')); } grab = null; });
   camEl.addEventListener('pointercancel', () => { grab = null; });
   camEl.addEventListener('dblclick', () => { if (view === 'record') { camSel = false; fullscreen(); } });
 
@@ -338,13 +341,13 @@ export function createStudio({ root, hint, toast, reducedMotion }) {
     }
     $('[data-vpal]').innerHTML = palette(st, { tool: drawOn ? { arrow: 'arrow', text: 'text', shape: 'shape', pen: 'pen' }[tool()] ?? null : null, live: true, disabled: ['redact', 'crop'] });
     const pct = (v) => `${(v / play.full) * 100}%`;
-    $('[data-transport]').innerHTML = `<div class="media-controls video-transport" role="toolbar" aria-label="Video">
-      <button type="button" class="mc-btn" data-play="toggle" aria-label="${play.on ? 'Pause' : 'Play'}">${icon(play.on ? 'hold' : 'play')}</button><span class="mc-time" data-now>${fmt(play.t)}</span>
-      <div class="mc-track" data-track><input class="mc-seek" type="range" min="0" max="${play.full}" step="0.01" value="${play.t}" aria-label="Seek" data-seek>
-        <span class="mc-cut" style="left:0;width:${pct(play.start)}"></span><span class="mc-cut" style="left:${pct(play.end)};right:0"></span><span class="mc-trim start" data-trim="start" style="left:${pct(play.start)}" title="Drag to cut the start of the video"></span><span class="mc-trim end" data-trim="end" style="left:${pct(play.end)}" title="Drag to cut the end of the video"></span></div>
+    $('[data-transport]').innerHTML = `<div class="media-controls video-transport" role="toolbar" aria-label="${t('Video')}">
+      <button type="button" class="mc-btn" data-play="toggle" aria-label="${play.on ? t('Pause') : t('Play')}">${icon(play.on ? 'hold' : 'play')}</button><span class="mc-time" data-now>${fmt(play.t)}</span>
+      <div class="mc-track" data-track><input class="mc-seek" type="range" min="0" max="${play.full}" step="0.01" value="${play.t}" aria-label="${t('Seek')}" data-seek>
+        <span class="mc-cut" style="left:0;width:${pct(play.start)}"></span><span class="mc-cut" style="left:${pct(play.end)};right:0"></span><span class="mc-trim start" data-trim="start" style="left:${pct(play.start)}" title="${t('Drag to cut the start of the video')}"></span><span class="mc-trim end" data-trim="end" style="left:${pct(play.end)}" title="${t('Drag to cut the end of the video')}"></span></div>
       <span class="mc-time" data-length>${fmt(play.end - play.start)}</span>
-      <button type="button" class="mc-btn${play.loop ? ' on' : ''}" aria-pressed="${play.loop}" data-play="loop" aria-label="Loop" title="Loop">${icon('loop')}</button>
-      <button type="button" class="mc-btn" data-play="mute" aria-label="${play.muted ? 'Unmute' : 'Mute'}">${icon(play.muted ? 'muted' : 'sound')}</button></div>`;
+      <button type="button" class="mc-btn${play.loop ? ' on' : ''}" aria-pressed="${play.loop}" data-play="loop" aria-label="${t('Loop')}" title="${t('Loop')}">${icon('loop')}</button>
+      <button type="button" class="mc-btn" data-play="mute" aria-label="${play.muted ? t('Unmute') : t('Mute')}">${icon(play.muted ? 'muted' : 'sound')}</button></div>`;
     const seek = $('[data-seek]');
     seek.addEventListener('input', () => { play.on = false; play.t = +seek.value; const b = root.querySelector('[data-play="toggle"]'); b.innerHTML = icon('play'); showFrame(); });
     root.querySelectorAll('[data-trim]').forEach((h) => {
@@ -376,7 +379,7 @@ export function createStudio({ root, hint, toast, reducedMotion }) {
   // ---------------------------------------------------------------- start
 
   refreshBar(); paintCam(cam); playScene(screen, 0);
-  if (reducedMotion) { items = INTRO.map((s) => s.make(1)); playScene(screen, 4.4); clock = 4.4; paintLive(); say('Press Record, pick a tool and draw while it records. Stop plays it back.'); }
+  if (reducedMotion) { items = INTRO.map((s) => s.make(1)); playScene(screen, 4.4); clock = 4.4; paintLive(); say(t('Press Record, pick a tool and draw while it records. Stop plays it back.')); }
   new ResizeObserver(() => { if (view === 'record') paintCam(cam); else showFrame(); }).observe(screen);
   new IntersectionObserver((en) => {
     const on = en[en.length - 1].isIntersecting;
