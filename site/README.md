@@ -45,7 +45,7 @@ The page exists in the app's 20 languages: English at `/`, the others at `/<code
 - `npm run i18n` writes `public/<code>/index.html` (git-ignored). `npm run dev` and `npm run deploy` run it first. It
   stops on any text that is not marked, or not translated in every language.
 - `public/lang.js` sends a first visit to `/` to the browser's language when the page has it. A language picked in the
-  header (the globe) or in the footer is kept and wins. `npm run i18n` marks the page's own language in both.
+  header (the globe) is kept and wins. `npm run i18n` marks the page's own language there and writes `public/sitemap.xml`.
 - `npm test` checks that every locale file has exactly the page's keys, with the same `{placeholders}` and markup.
 
 To add a text: write it in English (marked, or through `t()`), add its translation to every file of `public/locales/`,

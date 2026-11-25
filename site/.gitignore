@@ -3,3 +3,4 @@
 waitlist.csv
 # the page in every language, written by scripts/i18n.mjs
 public/*/index.html
+public/sitemap.xml

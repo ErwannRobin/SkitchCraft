@@ -24,6 +24,7 @@
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --gutter: clamp(16px, 4vw, 40px);
   --ease: cubic-bezier(.2, .7, .2, 1);
+  --top-h: 76px;
 }
 /* the app's dark theme */
 :root[data-theme="dark"] {
@@ -55,7 +56,7 @@ button { cursor: pointer; }
 h1, h2, h3, p, figure, ul { margin: 0; }
 :focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
 .band-night :focus-visible { outline-color: #fff; }
-[id] { scroll-margin-top: 24px; }
+[id] { scroll-margin-top: calc(var(--top-h) + 16px); }
 
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip { position: absolute; left: 12px; top: -60px; z-index: 10; background: var(--solid); color: var(--solid-fg); padding: 10px 14px; border-radius: 8px; }
@@ -80,8 +81,16 @@ kbd + kbd { margin-left: 2px; }
 .btn-ink { background: var(--solid); color: var(--solid-fg); }
 .btn-ink:hover { filter: brightness(.88); }
 
-/* Header */
-.top { display: flex; align-items: center; gap: 22px; height: 76px; width: min(1160px, 100% - 2 * var(--gutter)); margin-inline: auto; }
+/* Header: stays at the top while the page scrolls, over a frosted strip of the canvas; a hairline once the page moved */
+.top {
+  position: sticky; top: 0; z-index: 15;
+  display: flex; align-items: center; gap: 22px; height: var(--top-h);
+  padding-inline: max(var(--gutter), (100% - 1160px) / 2);
+  background: color-mix(in srgb, var(--canvas) 86%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
+  border-bottom: 1px solid transparent; transition: border-color .2s, box-shadow .2s;
+}
+.top[data-stuck] { border-bottom-color: var(--rule); box-shadow: 0 6px 18px rgba(0, 0, 0, .08); }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--fg); text-decoration: none; font: 800 1.3rem/1 var(--display); margin-inline-end: auto; }
 .brand img { border-radius: 9px; }
 .top-nav { display: flex; gap: 22px; }
@@ -90,7 +99,7 @@ kbd + kbd { margin-left: 2px; }
 .kbd-btn { background: none; border: 0; padding: 6px; border-radius: 8px; }
 @media (max-width: 860px) { .top-nav { display: none; } }
 @media (hover: none), (max-width: 520px) { .kbd-btn { display: none; } }
-@media (max-width: 520px) { .top { gap: 12px; } .brand span { display: none; } }
+@media (max-width: 520px) { :root { --top-h: 64px; } .top { gap: 12px; } .brand span { display: none; } }
 @media (max-width: 360px) { .top .btn { padding: 0 12px; } }
 /* Language picker: a globe and the current code; the native list opens from the select laid over them */
 .lang-pick { position: relative; display: flex; align-items: center; gap: 5px; height: 32px; padding: 0 8px 0 10px; border: 1px solid var(--line); border-radius: 16px; color: var(--fg); font: 700 .8rem/1 var(--body); letter-spacing: .04em; flex: none; }
@@ -340,11 +349,6 @@ kbd + kbd { margin-left: 2px; }
   .toast { transition: none; }
 }
 
-/* the languages, at the very bottom */
-.langs { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.langs a { color: inherit; opacity: .72; text-decoration: none; }
-.langs a:hover { opacity: 1; text-decoration: underline; }
-.langs a[aria-current] { opacity: 1; font-weight: 700; }
 
 /* Right-to-left pages: the app's window stays left to right, as in the app; the sample PDF follows the page */
 [dir="rtl"] .sc { direction: ltr; }
