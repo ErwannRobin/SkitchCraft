@@ -1,0 +1,40 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { BASE_URL, buildManifest } from "./manifest.mjs";
+
+const files = [
+  "release/macos/SkitchCraft_0.1.0_universal.dmg",
+  "release/macos/SkitchCraft.app.tar.gz",
+  "release/macos/SkitchCraft.app.tar.gz.sig",
+  "release/windows/SkitchCraft_0.1.0_x64-setup.exe",
+  "release/windows/SkitchCraft_0.1.0_x64-setup.exe.sig",
+  "release/linux/SkitchCraft_0.1.0_amd64.AppImage",
+  "release/linux/SkitchCraft_0.1.0_amd64.AppImage.sig",
+  "release/linux/SkitchCraft_0.1.0_amd64.deb",
+];
+
+test("every system gets its update bundle and installer", () => {
+  const m = buildManifest({ files, version: "0.1.0", notes: " Fixes \n", readSignature: (f) => `sig:${f}\n`, now: new Date(0) });
+  assert.equal(m.version, "0.1.0");
+  assert.equal(m.notes, "Fixes");
+  assert.equal(m.pub_date, "1970-01-01T00:00:00.000Z");
+  assert.deepEqual(Object.keys(m.platforms).sort(), ["darwin-aarch64", "darwin-x86_64", "linux-x86_64", "windows-x86_64"]);
+  assert.deepEqual(m.platforms["darwin-aarch64"], {
+    signature: "sig:release/macos/SkitchCraft.app.tar.gz.sig",
+    url: `${BASE_URL}/0.1.0/SkitchCraft.app.tar.gz`,
+  });
+  assert.equal(m.platforms["windows-x86_64"].url, `${BASE_URL}/0.1.0/SkitchCraft_0.1.0_x64-setup.exe`);
+  assert.deepEqual(m.downloads, {
+    macos: "0.1.0/SkitchCraft_0.1.0_universal.dmg",
+    windows: "0.1.0/SkitchCraft_0.1.0_x64-setup.exe",
+    linux: "0.1.0/SkitchCraft_0.1.0_amd64.AppImage",
+    "linux-deb": "0.1.0/SkitchCraft_0.1.0_amd64.deb",
+  });
+});
+
+test("unsigned bundles are installers only", () => {
+  const unsigned = files.filter((f) => !f.endsWith(".sig"));
+  const m = buildManifest({ files: unsigned, version: "0.1.0", readSignature: () => assert.fail("no signature to read") });
+  assert.deepEqual(m.platforms, {});
+  assert.equal(m.downloads.windows, "0.1.0/SkitchCraft_0.1.0_x64-setup.exe");
+});
