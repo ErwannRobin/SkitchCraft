@@ -10,11 +10,12 @@ import appIcon from '../assets/app-icon.png';
 import { CameraIcon, MicIcon } from '../record/StudioIcons';
 import { askMediaAccess, RECORD_AUDIO_KEY, RECORD_CAMERA_KEY } from '../record/studio';
 import { NewDocIcon, PasteIcon } from './platformIcons';
+import { useAdvanced } from './advancedMode';
 
 interface Props {
   mac: boolean; recent: string[]; onOpenImage(): void; onOpenPath(path: string): void;
   onPaste?(): void;
-  /** Screen recording is offered (the Camera / Microphone switches show). */
+  /** Screen recording is offered (the Camera / Microphone switches show in advanced mode). */
   canRecord?: boolean;
   /** The recorder can take the microphone (the Microphone toggle is only offered then). */
   videoAudio?: boolean;
@@ -24,6 +25,8 @@ interface Props {
   unsaved?: RecoverySession[]; unsavedBusy?: boolean; onRestoreUnsaved?(id: string | null): void; onDiscardUnsaved?(id: string): void;
   /** The image left open when the app last quit: offered first among the recent files (the app starts blank). */
   lastOpen?: LastOpen | null; onReopenLast?(): void;
+  /** Forgets the recent files and the image left open (advanced mode; unsaved work stays until discarded). */
+  onClearRecent?(): void;
 }
 
 /** What the start screen shows of the image left open at the last quit. */
@@ -31,9 +34,11 @@ export interface LastOpen { path: string; annotations: number; page?: number }
 
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 
-export function EmptyState({ mac, recent, onOpenImage, onOpenPath, canRecord = false, videoAudio = false, onPaste, onNew, unsaved = [], unsavedBusy = false, onRestoreUnsaved, onDiscardUnsaved, lastOpen, onReopenLast }: Props) {
+export function EmptyState({ mac, recent, onOpenImage, onOpenPath, canRecord = false, videoAudio = false, onPaste, onNew, unsaved = [], unsavedBusy = false, onRestoreUnsaved, onDiscardUnsaved, lastOpen, onReopenLast, onClearRecent }: Props) {
   // key badges: advanced mode with "Show shortcuts" on (the switch is in the status bar)
   const showKeys = useKeysShown();
+  // the recording switches and Clear of the recent files are advanced options
+  const [advanced] = useAdvanced();
   // recording studio options: per-viewer, read again by every record command (usePlatform)
   const [mic, setMicState] = useState(() => videoAudio && loadJson(RECORD_AUDIO_KEY, false, isBool));
   const [cam, setCamState] = useState(() => loadJson(RECORD_CAMERA_KEY, false, isBool));
@@ -82,7 +87,7 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, canRecord = f
           {actions.map((b) => <div key={b.key} className="empty-cell">{b.node}</div>)}
         </div>
         {/* capture and record are in the top bar; here only the options a screen recording takes */}
-        {canRecord && (
+        {canRecord && advanced && (
           <div className="empty-studio" role="group" aria-label={t('Screen recording options')}>
             {studioToggles.map((b) => (
               <button key={b.key} type="button" role="switch" className="empty-toggle" aria-checked={b.on} onClick={() => b.set(!b.on)}
@@ -94,7 +99,12 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, canRecord = f
         )}
         {(resume.length > 0 || last || plain.length > 0) && (
           <section aria-label={t('Recent files')} className="empty-recent">
-            <h2>{t('Recent')}</h2>
+            <div className="empty-recent-head">
+              <h2>{t('Recent')}</h2>
+              {advanced && onClearRecent && (last || plain.length > 0) && (
+                <button type="button" className="empty-clear" title={t('Clear recent files')} aria-label={t('Clear recent files')} onClick={onClearRecent}>{t('Clear')}</button>
+              )}
+            </div>
             <ul>
               {resume.map((s) => (
                 <li key={s.id} className="empty-resume">

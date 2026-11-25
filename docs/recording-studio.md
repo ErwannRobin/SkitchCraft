@@ -8,7 +8,8 @@ as it happens: strokes appear in the video while they are drawn. The control bar
 
 ## Options (before recording)
 
-On the start screen, under Open / New / Paste, two switches: **Camera** and **Microphone** (`role="switch"`). Capture
+In advanced mode, on the start screen under Open / New / Paste, two switches: **Camera** and **Microphone**
+(`role="switch"`); the stored choices apply to every recording, shown or not. Capture
 and record are in the top bar's Capture menu only (Region, Window, Screen, then Record region, Record a window, Record
 screen). Per-viewer preferences `skitch.recordAudio` and `skitch.recordCamera` (`ui/storage.ts`), both default off.
 The Microphone switch is shown only when `Capabilities.videoAudio` is true. Turning the Camera on turns the Microphone
