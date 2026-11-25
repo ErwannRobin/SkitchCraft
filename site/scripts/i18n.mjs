@@ -1,5 +1,5 @@
 // Writes the page in every language: public/<code>/index.html from public/index.html (the English page) and
-// public/locales/<code>.js. Run by `npm run i18n`, and before `npm run dev` and `npm run deploy`. The copies are
+// public/locales/<code>.js, and public/sitemap.xml. Run by `npm run i18n`, and before `npm run dev` and `npm run deploy`. The copies are
 // git-ignored.
 //
 // What gets translated in the HTML:
@@ -113,8 +113,9 @@ export function renderPage(html, page, code, dict) {
   swap(`<link rel="canonical" href="${ORIGIN}/">`, `<link rel="canonical" href="${url}">`);
   swap(`<meta property="og:url" content="${ORIGIN}/">`, `<meta property="og:url" content="${url}">`);
   swap('<script type="module" src="/app.js">', `<link rel="modulepreload" href="/locales/${code}.js">\n<script type="module" src="/app.js">`);
-  swap(' aria-current="page" data-lang="en"', ' data-lang="en"');
-  swap(` data-lang="${code}"`, ` aria-current="page" data-lang="${code}"`);
+  swap('<label class="lang-pick" data-code="en">', `<label class="lang-pick" data-code="${code}">`);
+  swap('<option value="en" lang="en" selected>', '<option value="en" lang="en">');
+  swap(`<option value="${code}" lang="${code}">`, `<option value="${code}" lang="${code}" selected>`);
   return out;
 }
 
@@ -138,7 +139,24 @@ export async function loadLocale(code) {
   return (await import(new URL(`../public/locales/${code}.js`, import.meta.url))).default;
 }
 
-/** Writes the translated pages (all of them by default); returns the codes written. */
+/**
+ * The sitemap: every language's page, each listing all of them as alternates (as the pages' hreflang links do), so
+ * that search engines which ignore hreflang (Bing, Baidu) still find every language. The header picker is a select,
+ * which crawlers do not follow.
+ */
+export function sitemap() {
+  const href = (code) => `${ORIGIN}/${code === 'en' ? '' : `${code}/`}`;
+  const alternates = [...LANGUAGES.map((l) => [l.code, href(l.code)]), ['x-default', href('en')]]
+    .map(([lang, url]) => `    <xhtml:link rel="alternate" hreflang="${lang}" href="${url}"/>`).join('\n');
+  const urls = LANGUAGES.map((l) => `  <url>\n    <loc>${href(l.code)}</loc>\n${alternates}\n  </url>`).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+${urls}
+</urlset>
+`;
+}
+
+/** Writes the translated pages (all of them by default) and the sitemap; returns the codes written. */
 export async function build(only = []) {
   const html = await readFile(`${PUBLIC}index.html`, 'utf8');
   const page = parsePage(html);
@@ -148,6 +166,7 @@ export async function build(only = []) {
     await mkdir(`${PUBLIC}${code}`, { recursive: true });
     await writeFile(`${PUBLIC}${code}/index.html`, out);
   }
+  await writeFile(`${PUBLIC}sitemap.xml`, sitemap());
   return codes;
 }
 

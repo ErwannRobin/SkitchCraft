@@ -141,7 +141,6 @@ export default {
   "<span class=\"mk mk-yes\" aria-hidden=\"true\"></span> yes <span class=\"mk mk-part\" aria-hidden=\"true\"></span> partly <span class=\"mk mk-no\" aria-hidden=\"true\"></span> no. Skitch for Windows was discontinued and the Mac app is no longer updated. Shottr is free with an optional paid licence. Copying text from a picture works on macOS only for now. SkitchCraft needs ffmpeg installed to record on Windows and Linux. Based on each product’s public documentation in November 2026.": "<span class=\"mk mk-yes\" aria-hidden=\"true\"></span> 対応 <span class=\"mk mk-part\" aria-hidden=\"true\"></span> 一部 <span class=\"mk mk-no\" aria-hidden=\"true\"></span> 非対応。Windows 版 Skitch は提供終了、Mac 版も更新されていません。Shottr は無料で、有料ライセンスは任意です。画像からのテキストのコピーは、現在 macOS のみです。SkitchCraft が Windows と Linux で収録するには ffmpeg のインストールが必要です。2026年11月時点の各製品の公開ドキュメントに基づきます。",
   "The beta is small on purpose, so bugs get fixed while they are still few. Leave your address and you will get a download link for your system when a seat opens.": "ベータはあえて小規模です。バグが少ないうちに直すためです。アドレスを残していただければ、枠が空いたときにお使いのシステム用のダウンロードリンクが届きます。",
   "SkitchCraft is an independent project. It is not affiliated with Evernote, Skitch or any other product named on this page. Skitch is a trademark of its owner.": "SkitchCraft は独立したプロジェクトです。Evernote、Skitch、このページに登場するほかのどの製品とも提携していません。Skitch はその所有者の商標です。",
-  "Languages": "言語",
   "Type a command": "コマンドを入力",
   "<kbd>↑</kbd><kbd>↓</kbd> to move": "<kbd>↑</kbd><kbd>↓</kbd> で移動",
   "<kbd>↵</kbd> to run": "<kbd>↵</kbd> で実行",

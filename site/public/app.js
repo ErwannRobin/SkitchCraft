@@ -1,6 +1,6 @@
 // SkitchCraft landing page: the theme, the demos, the redaction test, the PDF line editor, the drag-out test, the screen
 // tabs, the comparison table, the command palette and the sign-up forms. No dependencies, no build step.
-import { t } from './i18n.js';
+import { LANG, t } from './i18n.js';
 import { mountSprite, tabArt } from './icons.js';
 import { statusbar, topbar } from './window.js';
 import { createDemo } from './demo.js';
@@ -27,6 +27,23 @@ function toast(message) {
 function goTo(id) {
   $(id)?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
 }
+
+/** Opens the header's language list; where a select cannot be opened from script, focuses it instead. */
+function openLangPicker() {
+  const select = $('[data-lang-pick]');
+  if (!select) return;
+  select.focus({ preventScroll: true });
+  try { select.showPicker(); } catch { /* older browsers, or no user gesture: the focused select opens with a key */ }
+}
+
+// The header stays at the top; once the page has scrolled it gets a hairline to set it apart from what passes under.
+(() => {
+  const top = $('header.top');
+  if (!top) return;
+  const paint = () => top.toggleAttribute('data-stuck', scrollY > 4);
+  addEventListener('scroll', paint, { passive: true });
+  paint();
+})();
 
 // ---------------------------------------------------------------- light and dark
 
@@ -348,7 +365,7 @@ $$('[data-peel]').forEach((card) => {
     [t('See what changed since Skitch'), t('Changes'), () => goTo('#changes')],
     [t('Look at the interface'), t('Interface'), () => goTo('#tour')],
     [t('Compare with other apps'), t('Compare'), () => goTo('#compare')],
-    [t('Change the language'), t('Language'), () => { goTo('#languages'); $('#languages [aria-current]')?.focus({ preventScroll: true }); }],
+    [t('Change the language'), t('Language'), openLangPicker],
   ];
   let shown = COMMANDS, active = 0;
 
@@ -388,11 +405,19 @@ $$('[data-peel]').forEach((card) => {
   $$('[data-open-palette]').forEach((b) => b.addEventListener('click', open));
 })();
 
-// ---------------------------------------------------------------- languages: a pick in the footer is kept (see lang.js)
+// ---------------------------------------------------------------- languages: a pick in the header is kept (see lang.js)
 
-$$('[data-lang]').forEach((a) => a.addEventListener('click', () => {
-  try { localStorage.setItem('sc-lang', a.dataset.lang); } catch { /* the page at / then follows the browser */ }
-}));
+const keepLang = (code) => {
+  try { localStorage.setItem('sc-lang', code); } catch { /* the page at / then follows the browser */ }
+};
+$$('[data-lang-pick]').forEach((select) => {
+  select.addEventListener('change', () => {
+    keepLang(select.value);
+    location.href = `${select.value === 'en' ? '/' : `/${select.value}/`}${location.hash}`;
+  });
+  // Back to this page from the cache: show its own language again, not the one picked before leaving.
+  addEventListener('pageshow', () => { select.value = LANG; });
+});
 
 // ---------------------------------------------------------------- sign-up forms
 

@@ -141,7 +141,6 @@ export default {
   "<span class=\"mk mk-yes\" aria-hidden=\"true\"></span> yes <span class=\"mk mk-part\" aria-hidden=\"true\"></span> partly <span class=\"mk mk-no\" aria-hidden=\"true\"></span> no. Skitch for Windows was discontinued and the Mac app is no longer updated. Shottr is free with an optional paid licence. Copying text from a picture works on macOS only for now. SkitchCraft needs ffmpeg installed to record on Windows and Linux. Based on each product’s public documentation in November 2026.": "<span class=\"mk mk-yes\" aria-hidden=\"true\"></span> 支持 <span class=\"mk mk-part\" aria-hidden=\"true\"></span> 部分 <span class=\"mk mk-no\" aria-hidden=\"true\"></span> 不支持。Windows 版 Skitch 已停止提供，Mac 版也不再更新。Shottr 免费，另有可选的付费许可。从图片中复制文字目前仅支持 macOS。SkitchCraft 在 Windows 和 Linux 上录屏需要安装 ffmpeg。依据各产品 2026 年 11 月的公开文档。",
   "The beta is small on purpose, so bugs get fixed while they are still few. Leave your address and you will get a download link for your system when a seat opens.": "内测有意保持小规模，好趁问题还少时把它们修好。留下你的邮箱，有名额时你会收到适用于你系统的下载链接。",
   "SkitchCraft is an independent project. It is not affiliated with Evernote, Skitch or any other product named on this page. Skitch is a trademark of its owner.": "SkitchCraft 是一个独立项目，与 Evernote、Skitch 或本页提到的任何其他产品均无关联。Skitch 是其所有者的商标。",
-  "Languages": "语言",
   "Type a command": "输入命令",
   "<kbd>↑</kbd><kbd>↓</kbd> to move": "<kbd>↑</kbd><kbd>↓</kbd> 移动",
   "<kbd>↵</kbd> to run": "<kbd>↵</kbd> 运行",
