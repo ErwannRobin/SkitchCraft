@@ -45,11 +45,18 @@ const alpine = [
 const files = ['Dashboard.png', 'Alpine dawn.png', 'Proposal.pdf', 'Blue hour.png', 'Desert road.png', 'Lake at noon.png', 'Northern lights.png', 'Pink coast.png']
   .map((name) => ({ name, url: `samples/${encodeURIComponent(name)}` }));
 
-export const manifestFor = (lang = 'en') => ({
+/** More on the dashboard for the site's link preview: steps 2 and 3, and a second sticker. */
+const previewExtras = () => [
+  { kind: 'marker', id: id(), position: { x: 1418, y: 176 }, number: 2, color: pink, radius: 30, outline: white },
+  { kind: 'marker', id: id(), position: { x: 1480, y: 740 }, number: 3, color: pink, radius: 30, outline: white },
+  { kind: 'emoji', id: id(), center: { x: 2262, y: 490 }, size: 72, glyph: '1f440', rotation: -8, outline: white },
+];
+
+export const manifestFor = (lang = 'en', { preview = false } = {}) => ({
   folder: '/Users/you/Pictures/Showcase',
   files,
   documents: {
-    'Dashboard.skitchcraft': { source: 'Dashboard.png', annotations: dashboardFor(lang) },
+    'Dashboard.skitchcraft': { source: 'Dashboard.png', annotations: [...dashboardFor(lang), ...(preview ? previewExtras() : [])] },
     'Alpine dawn.skitchcraft': { source: 'Alpine dawn.png', annotations: alpine },
   },
 });

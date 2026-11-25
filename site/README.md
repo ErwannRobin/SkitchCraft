@@ -27,6 +27,9 @@ static server, but the form then fails because there is no `/api/waitlist`.
 - `npm run app-css` rewrites `public/app-ui.css` from `app/src`, scoped to `.sc`. Run it when the app's look changes.
 - `public/img/shot-<scene>-<light|dark>.jpg` are screenshots of the app on the browser mock (see
   `scripts/screenshots`), 1760 x 1100. Each scene exists in both themes: the page shows the one it is in.
+- `public/img/og.jpg` is the link preview (`og:image`). Its source is `og/card.html`, which uses the page's own styles
+  and `og/app.jpg`, the app with its stickers panel open (the `preview` scene of `scripts/screenshots`).
+  `npm run og-image` renders it again (needs Chrome; set `CHROME=/path/to/chrome` if it is not found).
 
 ## One-time setup
 

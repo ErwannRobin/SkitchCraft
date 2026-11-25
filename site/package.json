@@ -6,6 +6,7 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "app-css": "node scripts/app-css.mjs",
+    "og-image": "node scripts/og-image.mjs",
     "test": "node --test src/worker.test.js",
     "export": "node scripts/export-waitlist.mjs"
   },
