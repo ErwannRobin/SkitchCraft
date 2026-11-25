@@ -31,13 +31,14 @@ static server, but the form then fails because there is no `/api/waitlist`.
 ## One-time setup
 
 1. `npx wrangler login`
-2. `npx wrangler kv namespace create WAITLIST`
-3. Paste the `id` it prints into `wrangler.jsonc` (replace `REPLACE_WITH_KV_NAMESPACE_ID`).
+2. The KV namespace already exists (titled `SC_WAITLIST`) and its `id` is in `wrangler.jsonc`. To use another account,
+   run `npx wrangler kv namespace create SC_WAITLIST` and replace the `id` by hand. Keep `"binding": "WAITLIST"`: it is
+   the name the Worker and the export script use, whatever the namespace is called.
 
 ## Deploy
 
 ```sh
-npm run deploy
+make site-deploy   # from the repository root: runs the tests, then `npm run deploy`
 ```
 
 Then attach your domain in the Cloudflare dashboard (Workers & Pages, `skitchcraft-site`, Settings, Domains).
@@ -45,7 +46,8 @@ Then attach your domain in the Cloudflare dashboard (Workers & Pages, `skitchcra
 ## Export the list
 
 ```sh
-npm run export > waitlist.csv
+make site-export                     # from the repository root: writes site/waitlist.csv (git-ignored)
+npm run -s export                    # from site/: prints the CSV; -s keeps npm's own lines out of it
 ```
 
 Columns: `email,platform,locale,country,source,createdAt`. It reads the remote namespace, so you must be logged in.

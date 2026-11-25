@@ -1,4 +1,4 @@
-// Prints the collected sign-ups as CSV on stdout. Run from anywhere: `npm run export > waitlist.csv`.
+// Prints the collected sign-ups as CSV on stdout. Run from anywhere: `npm run -s export > waitlist.csv`.
 // Reads the remote WAITLIST namespace through wrangler (you must be logged in: `npx wrangler login`).
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
