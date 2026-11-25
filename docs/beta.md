@@ -1,0 +1,197 @@
+# Private beta: releases, updates and feedback
+
+How a beta build gets to testers, how it updates itself, and how their feedback comes back.
+
+```
+tag v0.1.0 ──▶ .github/workflows/release.yml ──▶ R2 bucket skitchcraft-releases
+                 builds + signs 3 systems            0.1.0/SkitchCraft_0.1.0_universal.dmg …
+                                                      latest.json (update manifest)
+                                                            │
+testers ◀── skitchcraft.com/download/macos|windows|linux ◀──┤  (site/src/downloads.js)
+the app ◀── skitchcraft.com/download/latest.json ◀──────────┘  (in-app updater)
+the app ──▶ skitchcraft.com/api/feedback ──▶ Workers KV (`feedback:` keys) ──▶ make feedback-export
+```
+
+The repository is private, so nothing is downloaded from GitHub: the Worker serves the files from Cloudflare R2.
+
+## One-time setup
+
+Do these in order. Steps 1 to 3 are needed for the first release; 4 and 5 remove the security warnings testers
+otherwise see.
+
+### 1. Cloudflare: bucket, deploy, token
+
+```sh
+cd site
+npx wrangler login
+npx wrangler r2 bucket create skitchcraft-releases
+cd .. && make site-deploy        # the Worker now serves /download/* and /api/feedback
+```
+
+`site/wrangler.jsonc` binds the bucket as `RELEASES`. **Deploying fails until the bucket exists**, so create it first.
+
+Then create an API token (Cloudflare dashboard, My Profile, API Tokens, "Create custom token") with the permission
+**Account, Workers R2 Storage, Edit**, and note your **Account ID** (Workers & Pages overview, right column).
+
+### 2. Updater key
+
+The app only installs updates signed with this key. Generate it once, on your computer:
+
+```sh
+cd app && npx tauri signer generate -w ~/.tauri/skitchcraft.key
+```
+
+- Put the **public** key (the `.pub` file's content, one line) in `app/src-tauri/tauri.conf.json`, at
+  `plugins.updater.pubkey`, and commit it. It is not a secret.
+- Keep the private key and its password safe (a password manager). **If you lose it, installed apps can never update
+  again**: testers would have to download a new build by hand.
+
+Until `pubkey` is set, the app hides everything about updates (Settings, Check for Updates).
+
+### 3. GitHub secrets
+
+Repository Settings, Secrets and variables, Actions, "New repository secret":
+
+| Secret | Value | Needed for |
+| --- | --- | --- |
+| `CLOUDFLARE_API_TOKEN` | the token of step 1 | publishing |
+| `CLOUDFLARE_ACCOUNT_ID` | your account ID | publishing |
+| `TAURI_SIGNING_PRIVATE_KEY` | content of `~/.tauri/skitchcraft.key` | in-app updates |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | its password | in-app updates |
+
+### 4. macOS signing and notarization (recommended)
+
+Without it, macOS says the app "is damaged" or "cannot be opened". You need an
+[Apple Developer Program](https://developer.apple.com/programs/) membership (99 USD a year).
+
+1. Create a **Developer ID Application** certificate (Xcode, Settings, Accounts, Manage Certificates), export it from
+   Keychain Access as a `.p12` with a password.
+2. Create an app-specific password for your Apple ID at <https://account.apple.com>.
+3. Add these secrets:
+
+| Secret | Value |
+| --- | --- |
+| `APPLE_CERTIFICATE` | `base64 -i certificate.p12` (the whole output) |
+| `APPLE_CERTIFICATE_PASSWORD` | the `.p12` password |
+| `APPLE_SIGNING_IDENTITY` | e.g. `Developer ID Application: Your Name (TEAMID)` |
+| `APPLE_ID` | your Apple ID e-mail |
+| `APPLE_PASSWORD` | the app-specific password |
+| `APPLE_TEAM_ID` | your 10-character team ID |
+
+The workflow signs and notarizes when they are set, and signs ad hoc (with a warning) when they are not.
+
+### 5. Windows signing (optional for a small beta)
+
+The workflow does not sign the Windows installer yet. Testers see "Windows protected your PC": they click **More
+info**, then **Run anyway**. To remove it later, the cheapest route today is Azure Trusted Signing (about 10 USD a
+month); it plugs into Tauri through `bundle.windows.signCommand`. Classic OV certificates now live on hardware
+tokens, which does not fit a CI runner well.
+
+## Making a release
+
+1. Set the version in `app/src-tauri/tauri.conf.json` (also `Cargo.toml` `[workspace.package]` and
+   `app/package.json`, to keep them equal). Use plain numbers, `0.1.1`, `0.2.0`…: the Windows installer tools reject
+   pre-release suffixes such as `-beta.1`.
+2. Commit, merge to `main`, then tag with the release notes as the tag message. The first line is the title; the
+   rest (the body) is what the app shows in its update window:
+
+   ```sh
+   git tag -a v0.1.1 -m "SkitchCraft 0.1.1" -m "- Faster PDF opening
+   - Fixed the arrow colour on dark pictures"
+   git push origin v0.1.1
+   ```
+
+3. The **Release** workflow builds the three systems (about 30 to 60 minutes, macOS minutes cost 10x), uploads the
+   files, and writes `latest.json` last. Running apps see the update within a day (or at once with Check for Updates).
+
+To test the build without publishing: Actions, Release, "Run workflow", leave "publish" unticked. The installers are
+attached to the run.
+
+Links to give testers (always the newest version):
+
+- macOS (Apple silicon and Intel): <https://skitchcraft.com/download/macos>
+- Windows: <https://skitchcraft.com/download/windows>
+- Linux: <https://skitchcraft.com/download/linux> (AppImage) or <https://skitchcraft.com/download/linux-deb>
+
+Anyone with a link can download; the links are not secret. That is fine for a beta of a free app, but do not post
+them publicly if you want to keep the beta small.
+
+## What the app does for the beta
+
+All of it is in `app/src/support/` and `app/src-tauri/src/support.rs`.
+
+- **Send Feedback…** (Help menu, command palette, About window): kind (bug, idea, praise, other), message, optional
+  e-mail, and optional diagnostics that the tester can read before sending. It posts to `/api/feedback`.
+- **Screenshot in feedback**: "Take a screenshot…" (or "Use the open picture…") hides the sheet; the picture opens in
+  SkitchCraft, the tester marks the problem with the usual tools and presses **Attach to feedback**. The message is
+  kept meanwhile. The picture is sent as a JPEG of at most 2000 px, annotations included.
+- **Crash report**: a panic is written to the log and to `last-crash.txt`. At the next start the app offers to send
+  it (it opens the feedback window with the report attached). Native crashes (a segfault in a library) are not
+  caught.
+- **Log file**: `skitchcraft.log` in the app's log folder (2 MB, one old file kept). **Show log file** and
+  **Copy diagnostics** in the command palette. Interface errors are logged too. Diagnostics replace the home folder
+  with `~`.
+- **Updates**: a check 20 seconds after start, at most once a day (Settings, General, Updates turns it off), and
+  **Check for Updates…** at any time. Installing restarts the app; unsaved work is asked about first, as for Quit.
+
+Nothing is sent without the tester's action, except the daily update check, which only downloads `latest.json`.
+
+## Reading the feedback
+
+```sh
+make feedback-export     # site/feedback.csv (git-ignored): createdAt, kind, version, platform, locale, country,
+                         # email, message, screenshot, diagnostics
+```
+
+Screenshots are saved in `site/feedback-screenshots/` (git-ignored); the `screenshot` column gives the file.
+
+The Worker keeps at most 20 messages per hour per address (rate limit on a hash of the IP address, kept one hour).
+
+Suggested routine: read the export twice a week, copy real bugs to GitHub issues (labels `beta`, `bug` or `idea`),
+and answer the testers who left an e-mail. Answering fast is the best way to keep testers sending feedback.
+
+## Inviting testers
+
+`make site-export` gives the waitlist. Start small (10 to 20 people, mixed systems), then grow each release.
+
+Invitation e-mail (adapt freely):
+
+> **Subject: Your SkitchCraft beta is ready**
+>
+> Hi,
+>
+> Thank you for joining the SkitchCraft waitlist. The private beta is ready for you:
+>
+> - macOS: https://skitchcraft.com/download/macos
+> - Windows: https://skitchcraft.com/download/windows
+> - Linux: https://skitchcraft.com/download/linux
+>
+> It updates itself, so you will always have the newest build.
+>
+> **Please tell us everything**, big or small: in the app, choose **Help ▸ Send Feedback…** (or press ⌘K / Ctrl+K and
+> type "feedback"). You can take a screenshot and mark the problem on it, right from that window. If something
+> breaks, tick "Attach diagnostics": it helps a lot, and you can read it before sending.
+>
+> Windows may say "Windows protected your PC": click **More info**, then **Run anyway**. *(If the macOS build is not
+> notarized yet: right-click the app, choose Open, then Open again.)*
+>
+> This is a beta: keep a copy of anything important you annotate.
+>
+> Thank you for helping!
+
+## A short survey after one week
+
+Send it about a week after the invitation (a Google Form or Tally is enough). Keep it to five questions:
+
+1. How often did you use SkitchCraft this week? (Not at all / once / a few times / every day)
+2. What did you use it for? (free text)
+3. What was the most frustrating moment? (free text)
+4. How would you feel if you could no longer use SkitchCraft? (Very disappointed / Somewhat disappointed / Not
+   disappointed). Over 40 % "very disappointed" is a strong sign.
+5. What would make you recommend it to a colleague? (free text)
+
+## Before a wider beta
+
+- A license for the code (the README says open source, but there is no `LICENSE` file yet).
+- A privacy note on the site saying what the app sends: feedback when asked, and the daily update check.
+- Put back a link to the code in the About window once the repository is public.
