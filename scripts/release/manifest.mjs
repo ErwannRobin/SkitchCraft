@@ -1,0 +1,67 @@
+// Builds the update manifest (`latest.json`) from the files the release workflow collected.
+//
+//   node scripts/release/manifest.mjs <dir> <version> [notes-file] > latest.json
+//
+// <dir> holds the installers and update bundles of every platform (any depth). The manifest is Tauri's static
+// format (`platforms`, read by the in-app updater) plus `downloads`, the newest installer per system, which
+// site/src/downloads.js turns into /download/macos, /download/windows, /download/linux and /download/linux-deb.
+// Every path is relative to the bucket: `<version>/<file name>`.
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { basename, join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+export const BASE_URL = "https://skitchcraft.com/download";
+
+function walk(dir) {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? walk(path) : [path];
+  });
+}
+
+/** The update bundle and the installer of each system, by file name. */
+export function classify(files) {
+  const find = (re) => files.find((f) => re.test(basename(f))) ?? null;
+  return {
+    macUpdate: find(/\.app\.tar\.gz$/),
+    macInstaller: find(/\.dmg$/),
+    windowsInstaller: find(/-setup\.exe$/),
+    linuxAppImage: find(/\.AppImage$/),
+    linuxDeb: find(/\.deb$/),
+  };
+}
+
+export function buildManifest({ files, version, notes = "", readSignature, now = new Date() }) {
+  const found = classify(files);
+  const key = (file) => `${version}/${basename(file)}`;
+  const platforms = {};
+  const signed = (file, ...targets) => {
+    if (!file || !files.includes(`${file}.sig`)) return;
+    const entry = { signature: readSignature(`${file}.sig`).trim(), url: `${BASE_URL}/${key(file)}` };
+    for (const target of targets) platforms[target] = entry;
+  };
+  // the macOS build is universal: one bundle for both processors
+  signed(found.macUpdate, "darwin-aarch64", "darwin-x86_64");
+  signed(found.windowsInstaller, "windows-x86_64");
+  signed(found.linuxAppImage, "linux-x86_64");
+
+  const downloads = {};
+  if (found.macInstaller) downloads.macos = key(found.macInstaller);
+  if (found.windowsInstaller) downloads.windows = key(found.windowsInstaller);
+  if (found.linuxAppImage) downloads.linux = key(found.linuxAppImage);
+  if (found.linuxDeb) downloads["linux-deb"] = key(found.linuxDeb);
+
+  return { version, notes: notes.trim(), pub_date: now.toISOString(), platforms, downloads };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [dir, version, notesFile] = process.argv.slice(2);
+  if (!dir || !version) {
+    console.error("usage: manifest.mjs <dir> <version> [notes-file]");
+    process.exit(2);
+  }
+  const notes = notesFile ? readFileSync(notesFile, "utf8") : "";
+  const manifest = buildManifest({ files: walk(dir), version, notes, readSignature: (f) => readFileSync(f, "utf8") });
+  if (Object.keys(manifest.platforms).length === 0) console.error("warning: no signed update bundle, the in-app updater will not see this release");
+  console.log(JSON.stringify(manifest, null, 2));
+}

@@ -1,0 +1,220 @@
+name: Release
+
+# Builds the installers for macOS (universal .dmg), Windows (NSIS .exe) and Linux (.AppImage, .deb), signs what the
+# secrets allow, and uploads everything to the R2 bucket behind skitchcraft.com/download, with the update manifest
+# the app checks. See docs/beta.md for the one-time setup (secrets, variables, bucket).
+#
+#   - push a tag `v<version>` (the version of app/src-tauri/tauri.conf.json): build and publish;
+#   - run it by hand: build only, unless "publish" is ticked. The installers are kept as workflow artifacts.
+#
+# Missing secrets never fail the build: macOS is then signed ad hoc (not notarized), and without the updater key no
+# update bundle is made (the installers still work, the in-app update does not see the release).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Upload to skitchcraft.com/download (testers and the in-app updater see it)
+        type: boolean
+        default: false
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Check version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - name: The tag must match the app version
+        id: version
+        run: |
+          version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match the app version $version (app/src-tauri/tauri.conf.json)"
+            exit 1
+          fi
+      - name: Manifest script tests
+        run: node --test scripts/release/*.test.mjs
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos
+            os: macos-latest
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+            args: --target universal-apple-darwin --bundles app,dmg
+            bundle: target/universal-apple-darwin/release/bundle
+          - name: windows
+            os: windows-latest
+            rust_targets: ""
+            args: --bundles nsis
+            bundle: target/release/bundle
+          # the oldest supported Ubuntu: an AppImage runs on systems at least as new as the one it was built on
+          - name: linux
+            os: ubuntu-22.04
+            rust_targets: ""
+            args: --bundles appimage,deb
+            bundle: target/release/bundle
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux system libraries (WebKitGTK, GTK)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev libssl-dev patchelf
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install UI dependencies
+        working-directory: app
+        run: npm ci
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99.1" # keep in sync with rust-toolchain.toml
+          targets: ${{ matrix.rust_targets }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.name }}
+      - name: Build and sign the installers
+        shell: bash
+        working-directory: app
+        env:
+          SECRET_TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          SECRET_TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          SECRET_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          SECRET_APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          SECRET_APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          SECRET_APPLE_ID: ${{ secrets.APPLE_ID }}
+          SECRET_APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          SECRET_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          # Export a secret only when it is set: the Tauri CLI treats an empty variable as a value.
+          use() { if [ -n "${!2}" ]; then export "$1=${!2}"; fi; }
+          overrides='{}'
+          merge() { overrides=$(node -e 'const [a, b] = process.argv.slice(1); const m = (x, y) => { for (const k in y) x[k] = y[k] && typeof y[k] === "object" && !Array.isArray(y[k]) ? m(x[k] ?? {}, y[k]) : y[k]; return x; }; console.log(JSON.stringify(m(JSON.parse(a), JSON.parse(b))))' "$overrides" "$1"); }
+
+          pubkey=$(node -p "require('./src-tauri/tauri.conf.json').plugins?.updater?.pubkey ?? ''")
+          if [ -n "$SECRET_TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$pubkey" ]; then
+            use TAURI_SIGNING_PRIVATE_KEY SECRET_TAURI_SIGNING_PRIVATE_KEY
+            use TAURI_SIGNING_PRIVATE_KEY_PASSWORD SECRET_TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+            merge '{"bundle":{"createUpdaterArtifacts":true}}'
+          else
+            echo "::warning::No updater key (secret TAURI_SIGNING_PRIVATE_KEY and plugins.updater.pubkey in tauri.conf.json): no update bundle, the in-app updater will not see this release."
+          fi
+
+          if [ "$RUNNER_OS" = macOS ]; then
+            if [ -n "$SECRET_APPLE_CERTIFICATE" ]; then
+              for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do use "$v" "SECRET_$v"; done
+              [ -n "$SECRET_APPLE_ID" ] || echo "::warning::No APPLE_ID / APPLE_PASSWORD / APPLE_TEAM_ID: signed but not notarized."
+            else
+              echo "::warning::No Apple certificate: the app is signed ad hoc. macOS will block it until the tester allows it (docs/beta.md)."
+              merge '{"bundle":{"macOS":{"signingIdentity":"-"}}}'
+            fi
+          fi
+
+          echo "$overrides" > "$RUNNER_TEMP/release-config.json"
+          echo "configuration overrides: $overrides"
+          npm run tauri -- build ${{ matrix.args }} --config "$RUNNER_TEMP/release-config.json"
+      - name: Collect the files to publish
+        shell: bash
+        run: |
+          out="release/${{ matrix.name }}"
+          mkdir -p "$out"
+          b="${{ matrix.bundle }}"
+          shopt -s nullglob
+          for f in "$b"/dmg/*.dmg "$b"/macos/*.app.tar.gz* "$b"/nsis/*-setup.exe* "$b"/appimage/*.AppImage* "$b"/deb/*.deb; do
+            cp "$f" "$out/"
+          done
+          ls -la "$out"
+          [ -n "$(ls -A "$out")" ] || { echo "::error::no installer was built"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.name }}
+          path: release/${{ matrix.name }}
+          retention-days: 30
+
+  publish:
+    name: Publish to skitchcraft.com/download
+    needs: [check, build]
+    if: github.ref_type == 'tag' || inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Cloudflare secrets are set
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Set the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets (docs/beta.md)."
+            exit 1
+          fi
+      - name: Install wrangler
+        working-directory: site
+        run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release
+      - name: Release notes (the tag's message)
+        run: |
+          : > "$RUNNER_TEMP/notes.txt"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+            git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.txt"
+          fi
+          cat "$RUNNER_TEMP/notes.txt"
+      - name: Build the update manifest
+        run: |
+          node scripts/release/manifest.mjs release "$VERSION" "$RUNNER_TEMP/notes.txt" > latest.json
+          cat latest.json
+      - name: Upload to R2 (installers first, the manifest last)
+        working-directory: site
+        run: |
+          put() { npx wrangler r2 object put "skitchcraft-releases/$1" --file "$2" --remote ${3:+--content-type "$3"}; }
+          find ../release -type f | sort | while read -r f; do
+            put "$VERSION/$(basename "$f")" "$f"
+          done
+          put "$VERSION/latest.json" ../latest.json application/json
+          put latest.json ../latest.json application/json
+      - name: Summary
+        run: |
+          {
+            echo "## SkitchCraft $VERSION published"
+            echo "- macOS: https://skitchcraft.com/download/macos"
+            echo "- Windows: https://skitchcraft.com/download/windows"
+            echo "- Linux: https://skitchcraft.com/download/linux (AppImage), https://skitchcraft.com/download/linux-deb"
+          } >> "$GITHUB_STEP_SUMMARY"
