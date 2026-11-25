@@ -3,7 +3,7 @@ import type { TextLine, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
   ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, CapturePermission, PickedRect, PickWindow, RecordSetup, CaptureShortcuts, ShortcutState,
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
-  MediaInfo, MediaProbe, MediaTransform,
+  MediaInfo, MediaProbe, MediaTransform, UpdateInfo, UpdateProgress,
 } from './types';
 import { mockEditDims, type EditFailure } from '../edit/editDims';
 import { pendingNativeEmoji, resetNativeEmoji } from './nativeEmoji';
@@ -227,6 +227,23 @@ export interface Backend {
   uiReady(): Promise<string[]>;
   /** Native menu item chosen (macOS); `id` is a command registry id (docs/p0-completion.md "Native menu"). */
   onMenuCommand(cb: (id: string) => void): Promise<() => void>;
+
+  // ---- beta support (app/src-tauri/src/support.rs)
+  /** Version, system and the end of the log, for bug reports (the home folder is shortened to ~). */
+  diagnostics(): Promise<string>;
+  /** The report of a crash in an earlier run, once; null when there was none. */
+  takeCrashReport(): Promise<string | null>;
+  /** Path of the log file (or of its folder before anything was written). */
+  logPath(): Promise<string>;
+  /** Keeps an interface error in the log. */
+  logUiError(message: string): Promise<void>;
+  /** Whether this build can update itself (release build with the updater key). */
+  updateSupported(): Promise<boolean>;
+  /** Asks the update server for a newer version; null when this is the latest one. */
+  updateCheck(): Promise<UpdateInfo | null>;
+  /** Downloads and installs the version found by updateCheck, then restarts the app. */
+  updateInstall(): Promise<void>;
+  onUpdateProgress(cb: (p: UpdateProgress) => void): Promise<() => void>;
   /** Quit was requested while some window has unsaved changes; `unsaved` = total items. */
   onQuitRequested(cb: (unsaved: number) => void): Promise<() => void>;
   /** Intercepts closing this window; `cb` resolves true to let it close. */
@@ -481,6 +498,14 @@ class TauriBackend implements Backend {
   onOpenPaths(cb: (paths: string[]) => void) { return this.listenHere<{ paths: string[] }>('open-paths', (p) => cb(p.paths)); }
   uiReady() { return this.inv!<string[]>('ui_ready', {}); }
   onMenuCommand(cb: (id: string) => void) { return this.listenHere<{ id: string }>('menu-command', (p) => cb(p.id)); }
+  diagnostics() { return this.inv!<string>('diagnostics', {}); }
+  takeCrashReport() { return this.inv!<string | null>('take_crash_report', {}); }
+  logPath() { return this.inv!<string>('log_path', {}); }
+  async logUiError(message: string) { await this.inv!('log_ui_error', { message }); }
+  updateSupported() { return this.inv!<boolean>('update_supported', {}); }
+  updateCheck() { return this.inv!<UpdateInfo | null>('update_check', {}); }
+  async updateInstall() { await this.inv!('update_install', {}); }
+  onUpdateProgress(cb: (p: UpdateProgress) => void) { return this.listenAll<UpdateProgress>('update-progress', cb); }
   onQuitRequested(cb: (unsaved: number) => void) { return this.listenHere<{ unsaved: number }>('quit-requested', (p) => cb(p.unsaved)); }
   async onCloseRequested(cb: () => Promise<boolean>) {
     const { getCurrentWindow } = await import('@tauri-apps/api/window');
@@ -1102,6 +1127,23 @@ class MockBackend implements Backend {
   onOpenPaths(cb: (paths: string[]) => void) { return this.on<string[]>('open-paths', cb); }
   async uiReady(): Promise<string[]> { return []; }
   onMenuCommand(cb: (id: string) => void) { return this.on<string>('menu-command', cb); }
+  async diagnostics() { return `SkitchCraft (browser mock)\nSystem: ${navigator.userAgent}\nUpdates: off\n`; }
+  /** `?crash=1` in the mock: pretend the last run crashed. */
+  async takeCrashReport() { return new URLSearchParams(location.search).has('crash') ? 'thread \'main\' panicked at src/mock.rs:1:1:\nmock crash' : null; }
+  async logPath() { return '/mock/logs/skitchcraft.log'; }
+  async logUiError(message: string) { console.warn('[ui error]', message); }
+  /** `?update=1` in the mock: an update is available. */
+  async updateSupported() { return new URLSearchParams(location.search).has('update'); }
+  async updateCheck(): Promise<UpdateInfo | null> {
+    await sleep(300);
+    return new URLSearchParams(location.search).has('update') ? { version: '9.9.9', currentVersion: '0.1.0', notes: 'Mock release notes' } : null;
+  }
+  async updateInstall() {
+    const total = 10_000_000;
+    for (let d = 0; d <= total; d += 1_000_000) { this.emit('update-progress', { downloaded: d, total }); await sleep(120); }
+    location.reload();
+  }
+  onUpdateProgress(cb: (p: UpdateProgress) => void) { return this.on<UpdateProgress>('update-progress', cb); }
   onQuitRequested(cb: (unsaved: number) => void) { return this.on<number>('quit-requested', cb); }
   async onCloseRequested(cb: () => Promise<boolean>) {
     const off = await this.on<null>('close-requested', () => { void cb().then((ok) => { if (ok) this.emit('mock-closed', null); }); });

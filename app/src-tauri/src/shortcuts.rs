@@ -108,7 +108,7 @@ fn apply(app: &AppHandle, wanted: CaptureShortcuts) -> ShortcutState {
     let gs = app.global_shortcut();
     let mut errors = Vec::new();
     if let Err(e) = gs.unregister_all() {
-        eprintln!("global shortcuts: unregister_all failed: {e}");
+        log::warn!("global shortcuts: unregister_all failed: {e}");
     }
     for (mode, acc) in entries(&wanted) {
         let Some(acc) = acc else { continue };
@@ -170,9 +170,11 @@ pub fn setup(app: &mut tauri::App) -> tauri::Result<()> {
     let handle = app.handle().clone();
     let state = apply(&handle, load_shortcuts(&handle));
     for e in &state.errors {
-        eprintln!(
+        log::warn!(
             "capture shortcut {:?} ({}) not registered: {}",
-            e.mode, e.accelerator, e.message
+            e.mode,
+            e.accelerator,
+            e.message
         );
     }
     handle.state::<ShortcutRuntime>().set(state);

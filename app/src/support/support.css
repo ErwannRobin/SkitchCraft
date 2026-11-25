@@ -1,0 +1,16 @@
+/* Feedback and update sheets: the About card, a little wider; the form and the notes read left-aligned */
+.about-card.support-card { width: min(440px, calc(100vw - 40px)); justify-items: stretch; }
+.support-form { display: grid; gap: 8px; text-align: start; }
+.support-kinds { justify-self: center; }
+.support-kinds .seg-btn { height: 26px; padding: 0 12px; }
+.support-message, .support-email { width: 100%; box-sizing: border-box; padding: 7px 9px; border-radius: var(--radius-s); border: 1px solid var(--border);
+  background: var(--field); color: var(--text); font: inherit; font-size: 13px; }
+.support-message { resize: vertical; min-height: 96px; max-height: 40vh; }
+.support-message:focus, .support-email:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.support-form .set-check { margin-top: 2px; font-size: 12.5px; }
+.support-diag summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+.support-diag pre, .support-notes { margin: 6px 0 0; text-align: start; max-height: 160px; overflow: auto; padding: 8px; border-radius: var(--radius-s); background: var(--hover);
+  font-size: 11px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; -webkit-user-select: text; user-select: text; }
+.support-actions { justify-content: flex-end; }
+.support-card > .about-actions { justify-self: center; }
+.support-progress { width: 100%; accent-color: var(--accent); }
