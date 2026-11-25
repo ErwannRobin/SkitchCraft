@@ -38,7 +38,7 @@ static server, but the form then fails because there is no `/api/waitlist`.
 ## Deploy
 
 ```sh
-npm run deploy
+make site-deploy   # from the repository root: runs the tests, then `npm run deploy`
 ```
 
 Then attach your domain in the Cloudflare dashboard (Workers & Pages, `skitchcraft-site`, Settings, Domains).

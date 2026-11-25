@@ -11,12 +11,13 @@ else
 endif
 
 APP_DEPS        := app/node_modules/.package-lock.json
+SITE_DEPS       := site/node_modules/.package-lock.json
 BENCH_IMAGE     := target/sc-bench/quick/jpeg_10000x10000.jpg
 SELFTEST_IMAGE  ?= $(BENCH_IMAGE)
 SELFTEST_REPORT ?= target/selftest.json
 
 .PHONY: help setup dev dev-ui build bundle run test test-rust test-ui fmt fmt-check clippy \
-        typecheck lint check bench bench-full selftest ci pull prune clean distclean
+        typecheck lint check bench bench-full selftest ci site-deploy pull prune clean distclean
 
 help: ## List available targets
 	@awk 'BEGIN {FS = ":.*## "} \
@@ -92,6 +93,15 @@ selftest: build $(SELFTEST_IMAGE) ## End-to-end self-test of the release app (SE
 	@cat $(SELFTEST_REPORT); echo
 
 ci: check bench selftest ## Everything CI runs, locally
+
+## Site
+
+site-deploy: $(SITE_DEPS) ## Test, then publish the landing page to Cloudflare (needs `npx wrangler login`)
+	cd site && npm test && npm run deploy
+
+$(SITE_DEPS): site/package.json site/package-lock.json
+	cd site && npm ci
+	@touch $@
 
 ## Git
 
