@@ -12,21 +12,22 @@ describe('feedback', () => {
   });
 
   it('sends only what the sheet shows', () => {
-    const p = feedbackPayload({ kind: 'bug', message: '  slow  ', email: ' ', diagnostics: null }, env);
-    expect(p).toEqual({ kind: 'bug', message: 'slow', email: undefined, diagnostics: undefined, version: '0.1.0', platform: 'macos', locale: 'fr' });
+    const p = feedbackPayload({ kind: 'bug', message: '  slow  ', email: ' ', diagnostics: null, screenshot: null }, env);
+    expect(p).toEqual({ kind: 'bug', message: 'slow', email: undefined, diagnostics: undefined, screenshot: undefined, version: '0.1.0', platform: 'macos', locale: 'fr' });
   });
 
   it('keeps the end of long diagnostics (the newest log lines)', () => {
     expect(keepEnd('abcdef', 3)).toBe('def');
     expect(keepEnd('ab', 3)).toBe('ab');
-    const p = feedbackPayload({ kind: 'crash', message: 'x', email: '', diagnostics: 'a'.repeat(40_000) + 'END' }, env);
+    const p = feedbackPayload({ kind: 'crash', message: 'x', email: '', diagnostics: 'a'.repeat(40_000) + 'END', screenshot: null }, env);
     expect(p.diagnostics!.endsWith('END')).toBe(true);
     expect(p.diagnostics!.length).toBe(30_000);
   });
 
   it('maps the server answers', async () => {
     const reply = (status: number, body: unknown = {}) => vi.fn(async () => new Response(JSON.stringify(body), { status }));
-    const payload = feedbackPayload({ kind: 'idea', message: 'x', email: '', diagnostics: null }, env);
+    const payload = feedbackPayload({ kind: 'idea', message: 'x', email: '', diagnostics: null, screenshot: 'AAAA' }, env);
+    expect(payload.screenshot).toBe('AAAA');
     const ok = reply(200);
     expect(await sendFeedback(payload, ok)).toBe('sent');
     expect(ok).toHaveBeenCalledWith(FEEDBACK_URL, expect.objectContaining({ method: 'POST' }));

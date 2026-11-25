@@ -244,6 +244,19 @@ pub fn capture(mode: CaptureMode, cancel: &AtomicBool) -> Result<Option<RgbaImag
     }
 }
 
+/// True when the app knows where its windows are on screen, so a capture of the display can be cropped to one of
+/// them. Wayland hides window positions from applications.
+pub fn window_positions_known() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        linux::session() != linux::Session::Wayland
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        true
+    }
+}
+
 /// The image on the clipboard, if any (`Ok(None)` when the clipboard holds no image).
 pub fn clipboard_image() -> Result<Option<RgbaImage>, CaptureError> {
     clipboard::image()

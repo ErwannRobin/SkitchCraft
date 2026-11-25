@@ -2385,7 +2385,7 @@ export default function App({ backend }: { backend: Backend }) {
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
         onExport={host.saveAs} onClose={host.closeImage} covered={covered}
         captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} capturing={platform.capturing} onCapture={platform.capture} videoModes={platform.videoModes} onRecord={platform.record}
-        onSave={host.save} dirty={currentDirty} />
+        onSave={host.save} dirty={currentDirty} onReportBug={support.sendFeedback} reporting={support.reporting} />
 
       {error && (
         <div className="banner" role="alert">
@@ -2496,8 +2496,19 @@ export default function App({ backend }: { backend: Backend }) {
       {overlay?.kind === 'palette' && <CommandPalette commands={buildCommands(host)} mac={mac} onClose={closeOverlay} />}
       {overlay?.kind === 'shortcuts' && <ShortcutsSheet mac={mac} onClose={closeOverlay} captureShortcuts={platform.captureShortcuts} />}
       {overlay?.kind === 'menu' && <ContextMenu x={overlay.x} y={overlay.y} entries={overlay.entries} onClose={closeOverlay} />}
-      {aboutOpen && <AboutSheet version={APP_VERSION} onOpenUrl={(u) => { backend.openUrl(u).catch(fail); }} onFeedback={() => { setAboutOpen(false); support.sendFeedback(); }} onClose={() => setAboutOpen(false)} />}
-      {support.ui}
+      {aboutOpen && <AboutSheet version={APP_VERSION} onFeedback={() => { setAboutOpen(false); support.sendFeedback(); }} onClose={() => setAboutOpen(false)} />}
+      {support.render({
+        hasPicture: hasDoc && !media,
+        occupied: hasDoc || !!media,
+        canCapture: platform.captureModes.length > 0 && !!platform.captureWindow,
+        captureWindow: () => platform.captureWindow?.() ?? Promise.resolve(null),
+        openCapture: (summary) => showDocument(summary, 'capture'),
+        openWindow: () => platform.newWindow(),
+        snapshot: async () => {
+          const snap = mediaRef.current ? null : exportSnap(annot.current.displayDoc);
+          return snap ? backend.feedbackImage(snap.docId, snap.annotations, snap.crop ?? null, snap.pad ?? null) : null;
+        },
+      })}
       {platform.ui}
       {dialogs.ui}
     </div>

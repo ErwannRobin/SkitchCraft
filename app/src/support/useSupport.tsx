@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import type { Backend } from '../lib/backend';
-import type { UpdateInfo } from '../lib/types';
+import type { ImageSummary, UpdateInfo } from '../lib/types';
 import type { NotifyType } from '../ui/notifications';
 import type { ToastAction } from '../ui/Toasts';
-import { FeedbackSheet, type FeedbackRequest } from './FeedbackSheet';
+import { FeedbackSheet, ScreenshotBar, newDraft, type FeedbackDraftState } from './FeedbackSheet';
 import { UpdateSheet } from './UpdateSheet';
 
 type Notify = (type: NotifyType, title: string, detail?: string, action?: ToastAction) => void;
@@ -31,6 +31,34 @@ function markChecked(now: number) {
   try { localStorage.setItem(LAST_CHECK_KEY, String(now)); } catch { /* storage off: checks at each start */ }
 }
 
+/** localStorage: a report and its screenshot, handed from a window with a picture open to the new window that takes
+ * the screenshot, so the picture is not replaced. */
+const HANDOFF_KEY = 'sc.bugReport.handoff';
+/** A handoff older than this is left over from an earlier run: dropped. */
+const HANDOFF_MAX_AGE_MS = 60_000;
+interface Handoff { summary: ImageSummary; draft: FeedbackDraftState; at: number }
+
+export function handOff(summary: ImageSummary, draft: FeedbackDraftState): boolean {
+  try { localStorage.setItem(HANDOFF_KEY, JSON.stringify({ summary, draft, at: Date.now() } satisfies Handoff)); return true; } catch { return false; }
+}
+/** The report handed to this window, if any (read once: it is removed). */
+export function takeHandoff(now = Date.now()): Handoff | null {
+  try {
+    const raw = localStorage.getItem(HANDOFF_KEY);
+    if (raw == null) return null;
+    localStorage.removeItem(HANDOFF_KEY);
+    const h = JSON.parse(raw) as Handoff;
+    return h?.summary && h.draft && now - h.at >= 0 && now - h.at <= HANDOFF_MAX_AGE_MS ? h : null;
+  } catch { return null; }
+}
+/** One read per process (StrictMode runs effects twice). */
+let handoffTaken = false;
+
+/** Resolves once the next frame is on screen. */
+function afterPaint(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 30))));
+}
+
 /** One read per process: the report is removed when read, and StrictMode runs effects twice. */
 let crashReport: Promise<string | null> | null = null;
 let errorsHooked = false;
@@ -41,8 +69,34 @@ export function describeError(reason: unknown): string {
   try { return typeof reason === 'string' ? reason : JSON.stringify(reason); } catch { return String(reason); }
 }
 
+/** What the window offers the feedback sheet for its screenshot (given at render time). */
+export interface SupportHost {
+  /** A picture is open (the annotated screenshot is taken from it). */
+  hasPicture: boolean;
+  /** Something is open (a picture, a video, a PDF): the screenshot opens in a new window instead of replacing it. */
+  occupied: boolean;
+  /** Screen capture works on this system. */
+  canCapture: boolean;
+  /** Screenshot of this window as it is now, as a new document not shown yet; null when none was taken. */
+  captureWindow(): Promise<ImageSummary | null>;
+  /** Shows the screenshot in this window, to annotate; resolves true when it shows. */
+  openCapture(summary: ImageSummary): Promise<boolean>;
+  /** Opens a new, empty workspace window (it picks up the report handed over in localStorage). */
+  openWindow(): void;
+  /** The open picture with its annotations, as a base64 JPEG; null when there is none. */
+  snapshot(): Promise<string | null>;
+}
+
 export function useSupport({ backend, version, notify }: { backend: Backend; version: string; notify: Notify }) {
-  const [feedback, setFeedback] = useState<FeedbackRequest | null>(null);
+  /** The feedback being written: kept while the sheet is hidden, and after Cancel, until it is sent. */
+  const [draft, setDraft] = useState<FeedbackDraftState | null>(null);
+  /** 'sheet': the sheet shows; 'capturing': nothing shows while the window is captured; 'picture': hidden while the
+   * person annotates the screenshot. */
+  const [feedbackView, setFeedbackView] = useState<'closed' | 'sheet' | 'capturing' | 'picture'>('closed');
+  /** The window's screenshot tools, as of its last render. */
+  const hostRef = useRef<SupportHost | null>(null);
+  const viewRef = useRef(feedbackView); viewRef.current = feedbackView;
+  const [attaching, setAttaching] = useState(false);
   const [update, setUpdate] = useState<{ found: UpdateInfo | null } | null>(null);
   const notifyRef = useRef(notify); notifyRef.current = notify;
 
@@ -63,7 +117,7 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
       if (!live || !report) return;
       crashReport = Promise.resolve(null); // offered once
       notifyRef.current('app', 'SkitchCraft had a problem last time', 'Sending a report helps us fix it.',
-        { label: 'Send report', run: () => setFeedback({ kind: 'crash', report }) });
+        { label: 'Send report', run: () => { setDraft(newDraft('crash', report)); setFeedbackView('sheet'); } });
     });
     return () => { live = false; };
   }, [backend]);
@@ -87,7 +141,50 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
     return () => { live = false; clearTimeout(timer); };
   }, [backend]);
 
-  const sendFeedback = useCallback(() => setFeedback({ kind: 'bug' }), []);
+  /** Captures the window without the sheet over it, then shows the picture to annotate with the bar to attach it:
+   * here when nothing is open, else in a new window that takes the report over (the open picture stays). */
+  const captureWindow = useCallback(async (report: FeedbackDraftState) => {
+    const host = hostRef.current;
+    if (!host?.canCapture) { setFeedbackView('sheet'); return; }
+    setFeedbackView('capturing');
+    await afterPaint(); // the sheet and the bar are gone from the screen
+    const shot = await host.captureWindow().catch(() => null);
+    if (!shot) { setFeedbackView('sheet'); return; }
+    if (host.occupied) {
+      if (!handOff(shot, report)) { notifyRef.current('error', 'The screenshot could not be opened'); setFeedbackView('sheet'); return; }
+      host.openWindow();
+      setDraft(null); setFeedbackView('closed');
+      return;
+    }
+    const shown = await host.openCapture(shot).catch(() => false);
+    setFeedbackView(shown ? 'picture' : 'sheet');
+  }, []);
+  /** The bug button: starts a report with a screenshot of the window; while one is in progress, shows or hides it. */
+  const sendFeedback = useCallback(() => {
+    if (viewRef.current === 'capturing') return;
+    if (draft) { setFeedbackView((v) => (v === 'sheet' ? 'closed' : 'sheet')); return; }
+    const report = newDraft('bug');
+    setDraft(report);
+    void captureWindow(report);
+  }, [draft, captureWindow]);
+
+  // a report handed over by another window: show its screenshot here, to annotate
+  useEffect(() => {
+    if (handoffTaken) return;
+    handoffTaken = true;
+    const h = takeHandoff();
+    if (!h) return;
+    setDraft(h.draft);
+    setFeedbackView('capturing');
+    // let the new window finish starting before the screenshot becomes its document
+    setTimeout(() => {
+      const host = hostRef.current;
+      void (host ? host.openCapture(h.summary).catch(() => false) : Promise.resolve(false))
+        .then((shown) => setFeedbackView(shown ? 'picture' : 'sheet'));
+    }, 300);
+  }, []);
+  /** Cancel: the report is dropped. */
+  const discard = useCallback(() => { setDraft(null); setFeedbackView('closed'); }, []);
   const checkUpdates = useCallback(() => setUpdate({ found: null }), []);
   const copyDiagnostics = useCallback(async () => {
     try {
@@ -100,9 +197,25 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
   }, [backend]);
   const loadDiagnostics = useCallback(() => backend.diagnostics(), [backend]);
 
-  const ui = (<>
-    {feedback && <FeedbackSheet request={feedback} version={version} loadDiagnostics={loadDiagnostics} onClose={() => setFeedback(null)} />}
+  const render = (host: SupportHost) => { hostRef.current = host; return (<>
+    {draft && feedbackView === 'sheet' && (
+      <FeedbackSheet draft={draft} onDraft={setDraft} version={version} loadDiagnostics={loadDiagnostics}
+        canCapture={host.canCapture} onCapture={() => void captureWindow(draft)}
+        onSent={() => setDraft(null)} onCancel={discard} onClose={() => setFeedbackView('closed')} />
+    )}
+    {draft && feedbackView === 'picture' && (
+      <ScreenshotBar hasPicture={host.hasPicture} busy={attaching} onBack={() => setFeedbackView('sheet')}
+        onAttach={() => {
+          setAttaching(true);
+          host.snapshot().then(
+            (shot) => { if (shot) setDraft((d) => (d ? { ...d, screenshot: shot } : d)); setFeedbackView('sheet'); },
+            (e) => notifyRef.current('error', 'The picture could not be attached', describeError(e)),
+          ).finally(() => setAttaching(false));
+        }} />
+    )}
     {update && <UpdateSheet backend={backend} version={version} found={update.found} onClose={() => setUpdate(null)} />}
-  </>);
-  return { ui, sendFeedback, checkUpdates, copyDiagnostics, showLog };
+  </>); };
+  /** A report is in progress, from its start until it is sent or cancelled (the bug button shows it). */
+  const reporting = draft != null;
+  return { render, sendFeedback, reporting, checkUpdates, copyDiagnostics, showLog };
 }

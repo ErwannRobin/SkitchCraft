@@ -14,3 +14,14 @@
 .support-actions { justify-content: flex-end; }
 .support-card > .about-actions { justify-self: center; }
 .support-progress { width: 100%; accent-color: var(--accent); }
+/* screenshot: a thumbnail, or the buttons that take one */
+.support-shot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; }
+.support-shot .ctx-btn { white-space: nowrap; }
+.support-shot-label { color: var(--muted); }
+.support-shot img { max-width: 180px; max-height: 110px; border-radius: var(--radius-s); border: 1px solid var(--border); object-fit: contain; background: var(--hover); }
+/* while the sheet is hidden: a bar over the window, under the top bar */
+.support-bar { position: fixed; top: 60px; left: 50%; transform: translateX(-50%); z-index: 45; display: flex; align-items: center; gap: 8px;
+  max-width: calc(100vw - 32px); padding: 8px 8px 8px 14px; border-radius: 12px; background: var(--pop); border: 1px solid var(--pop-border);
+  box-shadow: 0 10px 30px rgba(0,0,0,.28); color: var(--text); font-size: 12.5px; animation: pop-in var(--dur) var(--ease); }
+.support-bar span { flex: 1 1 auto; min-width: 0; }
+.support-bar .ctx-btn { white-space: nowrap; flex: none; }

@@ -1,4 +1,6 @@
-// "Send feedback": a short message to the SkitchCraft team, with the diagnostics the person can read before sending.
+// "Send feedback": a short message to the SkitchCraft team, with the diagnostics the person can read before sending
+// and, if they want, a screenshot of the window they annotated in SkitchCraft itself. The draft lives in useSupport,
+// so it survives while the sheet is hidden for the screenshot, and until it is sent or cancelled.
 import { useEffect, useRef, useState } from 'react';
 import { currentLang, t } from '../i18n';
 import { useModal } from '../ui/useModal';
@@ -6,7 +8,7 @@ import { FEEDBACK_KINDS, MAX_MESSAGE_LENGTH, feedbackPayload, sendFeedback, type
 import './support.css';
 
 const EMAIL_KEY = 'sc.feedback.email';
-const loadEmail = () => { try { return localStorage.getItem(EMAIL_KEY) ?? ''; } catch { return ''; } };
+export const loadEmail = () => { try { return localStorage.getItem(EMAIL_KEY) ?? ''; } catch { return ''; } };
 const saveEmail = (v: string) => { try { if (v) localStorage.setItem(EMAIL_KEY, v); else localStorage.removeItem(EMAIL_KEY); } catch { /* storage off */ } };
 
 const ERRORS: Record<Exclude<SendResult, 'sent'>, string> = {
@@ -15,46 +17,61 @@ const ERRORS: Record<Exclude<SendResult, 'sent'>, string> = {
   failed: 'The message could not be sent. Check your connection and try again.',
 };
 
-export interface FeedbackRequest {
+export interface FeedbackDraftState {
   kind: FeedbackKind;
+  message: string;
+  email: string;
+  attach: boolean;
+  /** Base64 JPEG; null: no screenshot. */
+  screenshot: string | null;
   /** Text added before the diagnostics (a crash report). */
   report?: string;
 }
 
+export function newDraft(kind: FeedbackKind, report?: string): FeedbackDraftState {
+  return { kind, message: '', email: loadEmail(), attach: true, screenshot: null, report };
+}
+
 interface Props {
-  request: FeedbackRequest;
+  draft: FeedbackDraftState;
+  onDraft(d: FeedbackDraftState): void;
   version: string;
   loadDiagnostics(): Promise<string>;
+  /** Hide the sheet to take a screenshot of the window and annotate it, then come back. */
+  onCapture(): void;
+  canCapture: boolean;
+  /** The message was sent: the draft can go. */
+  onSent(): void;
+  /** Cancel: the draft is dropped. */
+  onCancel(): void;
+  /** Closing (Esc, a click outside) keeps the draft for the next time the sheet opens. */
   onClose(): void;
 }
 
-export function FeedbackSheet({ request, version, loadDiagnostics, onClose }: Props) {
+export function FeedbackSheet({ draft, onDraft, version, loadDiagnostics, onCapture, canCapture, onSent, onCancel, onClose }: Props) {
   const root = useRef<HTMLDivElement>(null);
-  const [kind, setKind] = useState<FeedbackKind>(request.kind);
-  const [message, setMessage] = useState('');
-  const [email, setEmail] = useState(loadEmail);
-  const [attach, setAttach] = useState(true);
   const [diagnostics, setDiagnostics] = useState<string | null>(null);
   const [state, setState] = useState<'edit' | 'sending' | 'sent'>('edit');
   const [error, setError] = useState<string | null>(null);
+  const set = (patch: Partial<FeedbackDraftState>) => onDraft({ ...draft, ...patch });
   useModal(root, onClose);
 
   useEffect(() => {
     let live = true;
-    const withReport = (d: string) => (request.report ? `${request.report.trim()}\n\n${d}` : d);
+    const withReport = (d: string) => (draft.report ? `${draft.report.trim()}\n\n${d}` : d);
     loadDiagnostics().then((d) => { if (live) setDiagnostics(withReport(d)); }, () => { if (live) setDiagnostics(withReport(`SkitchCraft ${version}`)); });
     return () => { live = false; };
-  }, [loadDiagnostics, request.report, version]);
+  }, [loadDiagnostics, draft.report, version]);
 
-  const kinds = request.kind === 'crash' ? [{ id: 'crash' as const, label: 'Crash' }, ...FEEDBACK_KINDS] : FEEDBACK_KINDS;
-  const canSend = state === 'edit' && message.trim() !== '';
+  const kinds = draft.report ? [{ id: 'crash' as const, label: 'Crash' }, ...FEEDBACK_KINDS] : FEEDBACK_KINDS;
+  const canSend = state === 'edit' && draft.message.trim() !== '';
 
   const send = async () => {
     if (!canSend) return;
     setState('sending'); setError(null);
-    const payload = feedbackPayload({ kind, message, email, diagnostics: attach ? diagnostics : null }, { version, userAgent: navigator.userAgent, locale: currentLang() });
+    const payload = feedbackPayload({ ...draft, diagnostics: draft.attach ? diagnostics : null }, { version, userAgent: navigator.userAgent, locale: currentLang() });
     const result = await sendFeedback(payload);
-    if (result === 'sent') { saveEmail(email.trim()); setState('sent'); return; }
+    if (result === 'sent') { saveEmail(draft.email.trim()); setState('sent'); onSent(); return; }
     setState('edit'); setError(ERRORS[result]);
   };
 
@@ -63,24 +80,33 @@ export function FeedbackSheet({ request, version, loadDiagnostics, onClose }: Pr
       <div ref={root} className="about-card support-card" role="dialog" aria-modal="true" aria-labelledby="fb-title">
         <h2 id="fb-title">{t('Send feedback')}</h2>
         {state === 'sent' ? (<>
-          <p className="support-done" role="status">{t('Thank you! Your message was sent.')}</p>
+          <p role="status">{t('Thank you! Your message was sent.')}</p>
           <div className="about-actions"><button type="button" className="ctx-btn primary" onClick={onClose} autoFocus>{t('Close')}</button></div>
         </>) : (
           <form className="support-form" onSubmit={(e) => { e.preventDefault(); void send(); }}>
             <div className="set-seg support-kinds" role="radiogroup" aria-label={t('What is it about?')}>
               {kinds.map((k) => (
-                <button key={k.id} type="button" role="radio" aria-checked={kind === k.id} className="seg-btn" onClick={() => setKind(k.id)}>{t(k.label)}</button>
+                <button key={k.id} type="button" role="radio" aria-checked={draft.kind === k.id} className="seg-btn" onClick={() => set({ kind: k.id })}>{t(k.label)}</button>
               ))}
             </div>
-            <textarea className="support-message" value={message} maxLength={MAX_MESSAGE_LENGTH} rows={6} autoFocus
+            <textarea className="support-message" value={draft.message} maxLength={MAX_MESSAGE_LENGTH} rows={5} autoFocus
               aria-label={t('Message')} placeholder={t('Tell us what happened, or what you would like.')}
-              onChange={(e) => setMessage(e.target.value)}
+              onChange={(e) => set({ message: e.target.value })}
               onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
-            <input className="support-email" type="email" value={email} autoComplete="email" spellCheck={false}
+            {(draft.screenshot || canCapture) && <div className="support-shot">
+              {draft.screenshot ? (<>
+                <img src={`data:image/jpeg;base64,${draft.screenshot}`} alt={t('Attached screenshot')} />
+                <button type="button" className="ctx-btn" onClick={() => set({ screenshot: null })}>{t('Remove')}</button>
+              </>) : (<>
+                <span className="support-shot-label">{t('Show us with a picture:')}</span>
+                <button type="button" className="ctx-btn" onClick={onCapture}>{t('Capture this window…')}</button>
+              </>)}
+            </div>}
+            <input className="support-email" type="email" value={draft.email} autoComplete="email" spellCheck={false}
               aria-label={t('Your e-mail (optional, so we can answer)')} placeholder={t('Your e-mail (optional, so we can answer)')}
-              onChange={(e) => setEmail(e.target.value)} />
-            <label className="set-check"><input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} />{t('Attach diagnostics (version, system and recent log)')}</label>
-            {attach && (
+              onChange={(e) => set({ email: e.target.value })} />
+            <label className="set-check"><input type="checkbox" checked={draft.attach} onChange={(e) => set({ attach: e.target.checked })} />{t('Attach diagnostics (version, system and recent log)')}</label>
+            {draft.attach && (
               <details className="support-diag">
                 <summary>{t('See what is attached')}</summary>
                 <pre>{diagnostics ?? '…'}</pre>
@@ -89,12 +115,23 @@ export function FeedbackSheet({ request, version, loadDiagnostics, onClose }: Pr
             <p className="set-note">{t('Only what you see here is sent, to the SkitchCraft team.')}</p>
             {error && <p className="set-error" role="alert">{t(error)}</p>}
             <div className="about-actions support-actions">
-              <button type="button" className="ctx-btn" onClick={onClose}>{t('Cancel')}</button>
+              <button type="button" className="ctx-btn" onClick={onCancel}>{t('Cancel')}</button>
               <button type="submit" className="ctx-btn primary" disabled={!canSend}>{state === 'sending' ? t('Sending…') : t('Send')}</button>
             </div>
           </form>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Shown while the sheet is hidden: annotate the picture with the usual tools, then attach it. */
+export function ScreenshotBar({ hasPicture, busy, onAttach, onBack }: { hasPicture: boolean; busy: boolean; onAttach(): void; onBack(): void }) {
+  return (
+    <div className="support-bar" role="region" aria-label={t('Send feedback')}>
+      <span>{hasPicture ? t('Mark what is wrong with the tools, then attach the picture.') : t('The screenshot was closed.')}</span>
+      <button type="button" className="ctx-btn" onClick={onBack}>{t('Back to feedback')}</button>
+      <button type="button" className="ctx-btn primary" disabled={!hasPicture || busy} onClick={onAttach}>{t('Attach to feedback')}</button>
     </div>
   );
 }

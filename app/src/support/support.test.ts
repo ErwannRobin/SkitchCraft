@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest';
-import { CHECK_INTERVAL_MS, checkDue, describeError } from './useSupport';
+import { describe, expect, it, vi } from 'vitest';
+import type { ImageSummary } from '../lib/types';
+import { newDraft } from './FeedbackSheet';
+import { CHECK_INTERVAL_MS, checkDue, describeError, handOff, takeHandoff } from './useSupport';
+
+const store = new Map<string, string>();
+vi.stubGlobal('localStorage', {
+  getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); },
+  removeItem: (k: string) => { store.delete(k); }, clear: () => store.clear(),
+});
 import { downloadPercent } from './UpdateSheet';
 
 describe('beta support', () => {
@@ -25,5 +33,23 @@ describe('beta support', () => {
     expect(describeError(e)).toContain('boom');
     expect(describeError('plain')).toBe('plain');
     expect(describeError({ code: 'io' })).toBe('{"code":"io"}');
+  });
+});
+
+describe('bug report handed to a new window', () => {
+  const summary = { docId: 7, fileName: 'Bug report 2026-11-26 at 10.00.00' } as unknown as ImageSummary;
+  it('passes the report and its screenshot once', () => {
+    const draft = { ...newDraft('bug'), message: 'The crop jumps' };
+    expect(handOff(summary, draft)).toBe(true);
+    const h = takeHandoff();
+    expect(h?.summary).toEqual(summary);
+    expect(h?.draft.message).toBe('The crop jumps');
+    expect(takeHandoff()).toBeNull();
+  });
+  it('drops a handoff left over from an earlier run, or a corrupt one', () => {
+    handOff(summary, newDraft('bug'));
+    expect(takeHandoff(Date.now() + 120_000)).toBeNull();
+    localStorage.setItem('sc.bugReport.handoff', '{oops');
+    expect(takeHandoff()).toBeNull();
   });
 });

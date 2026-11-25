@@ -57,6 +57,8 @@ export interface Platform {
   /** Modes usable now ([] while unknown or unavailable). */
   captureModes: CaptureMode[];
   capture(mode: CaptureMode): void;
+  /** Screenshot of this window as it is now (a bug report), as a new document not shown yet; null when none was taken. */
+  captureWindow?(): Promise<ImageSummary | null>;
   /** Modes that can be recorded as a video ([] = screen recording unavailable). */
   videoModes: CaptureMode[];
   /** Records the screen or a region; the saved video opens when the recording stops. */
@@ -147,6 +149,22 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     })();
   }, [backend, fail, notify, showPermission]);
   const captureRef = useRef(capture); captureRef.current = capture;
+
+  const captureWindow = useCallback(async (): Promise<ImageSummary | null> => {
+    if (capturingRef.current) return null;
+    capturingRef.current = 'screen';
+    try {
+      if ((await backend.capturePermission()) === 'denied') { showPermission('screen'); return null; }
+      return await backend.captureAppWindow();
+    } catch (e) {
+      const { code } = errorMessage(e);
+      if (code === 'permission_denied') showPermission('screen');
+      else if (code !== 'cancelled') fail('Capture failed', e);
+      return null;
+    } finally {
+      capturingRef.current = null;
+    }
+  }, [backend, fail, showPermission]);
 
   /** Screen recording: runs until stopped (the recording bar, the status below, or a capture shortcut), then opens the video. */
   const record = useCallback((mode: CaptureMode) => {
@@ -298,7 +316,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const captureModes = useMemo<CaptureMode[]>(() => capabilities?.modes ?? [], [capabilities]);
   const videoModes = useMemo<CaptureMode[]>(() => capabilities?.videoModes ?? [], [capabilities]);
   return {
-    capabilities, captureModes, capture, videoModes, record, capturing: capturing != null || recording != null, paste, pasteReplace, openSettings, newWindow, recents, addRecent, clearRecents,
+    capabilities, captureModes, capture, captureWindow, videoModes, record, capturing: capturing != null || recording != null, paste, pasteReplace, openSettings, newWindow, recents, addRecent, clearRecents,
     ui, modalOpen: settingsOpen || permission != null || setup != null, captureShortcuts: shortcuts,
   };
 }

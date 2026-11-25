@@ -20,6 +20,8 @@ interface Props {
   /** Double-click on an empty part of the bar: fill the screen, or back. */
   onFillScreen?(): void;
   onNotifications?(): void; notificationsOpen?: boolean; unread?: number;
+  /** The bug button: starts a bug report, or shows the one in progress (`reporting`: blue until sent or cancelled). */
+  onReportBug?(): void; reporting?: boolean;
   onHistory?(): void; historyOpen?: boolean;
   /** Saves the picture and its objects as an editable document. */
   onSaveDocument?(): void;
@@ -125,6 +127,17 @@ function CaptureSplit({ modes, shortcuts, mac, busy, onCapture, videoModes = [],
   );
 }
 
+/** A bug, filled: white at rest, blue while a report is in progress (styles.css `.bug-btn`). */
+function BugIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <g className="bug-legs" fill="none"><path d="M5 9.5l2.6 1.6M4.5 14h3M5 18.5l2.6-1.6M19 9.5l-2.6 1.6M19.5 14h-3M19 18.5l-2.6-1.6M9.6 5.2 8.3 3.4M14.4 5.2l1.3-1.8" /></g>
+      <path className="bug-body" d="M9 7.6a3 3 0 0 1 6 0zM12 8.2c2.9 0 4.6 2.3 4.6 5.6 0 3.6-2 6.3-4.6 6.3s-4.6-2.7-4.6-6.3c0-3.3 1.7-5.6 4.6-5.6z" />
+      <path className="bug-line" d="M12 9.5v10.3" fill="none" />
+    </svg>
+  );
+}
+
 export function TopBar(p: Props) {
   const name = usePopover();
   const [advanced] = useAdvanced();
@@ -171,6 +184,9 @@ export function TopBar(p: Props) {
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg>
             {!!p.unread && <span className="bell-badge" aria-label={t('{n} unread', { n: p.unread })}>{p.unread > 9 ? '9+' : p.unread}</span>}
           </button>}
+          {/* next to the last one: the advanced buttons appear on its left, it never moves */}
+          {p.onReportBug && <button type="button" className={`icon-btn bug-btn${p.reporting ? ' reporting' : ''}`} onClick={p.onReportBug}
+            aria-label={t(p.reporting ? 'Bug report in progress' : 'Report a bug')} title={t(p.reporting ? 'Bug report in progress' : 'Report a bug')}><BugIcon /></button>}
           {/* always the last one: the advanced buttons appear on its left, it never moves */}
           <button type="button" className="icon-btn" aria-pressed={p.stickersOpen} onClick={p.onToggleStickers} aria-label={t('Toggle stickers panel')} title={keyTip(t('Stickers panel'), 'E')}><StickerIcon /></button>
         </div>
