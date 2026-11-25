@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "skitchcraft-site",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-24",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // The Worker only runs for the API. Everything else is served straight from ./public,
+    // which is also why public/_headers applies to the pages.
+    "run_worker_first": ["/api/*"]
+  },
+  "kv_namespaces": [
+    {
+      "binding": "WAITLIST",
+      // PLACEHOLDER: create the namespace once with `npx wrangler kv namespace create WAITLIST`
+      // and paste the id it prints here.
+      "id": "REPLACE_WITH_KV_NAMESPACE_ID"
+    }
+  ]
+}
