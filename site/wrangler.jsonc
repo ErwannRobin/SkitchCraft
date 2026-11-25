@@ -6,15 +6,24 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    // The Worker only runs for the API. Everything else is served straight from ./public,
+    // The Worker only runs for the API and the downloads. Everything else is served straight from ./public,
     // which is also why public/_headers applies to the pages.
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/download/*"]
   },
   "kv_namespaces": [
     {
       "binding": "WAITLIST",
       // The namespace is titled SC_WAITLIST; the binding is the name the Worker uses (env.WAITLIST).
+      // It also holds the app's feedback (`feedback:` keys) and its rate-limit counters (`rate:` keys).
       "id": "642c64bd4e894981a6d2be68726f9e2b"
+    }
+  ],
+  // Beta builds and the updater manifest, uploaded by .github/workflows/release.yml.
+  // Create the bucket once before deploying: npx wrangler r2 bucket create skitchcraft-releases
+  "r2_buckets": [
+    {
+      "binding": "RELEASES",
+      "bucket_name": "skitchcraft-releases"
     }
   ]
 }

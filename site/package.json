@@ -10,8 +10,9 @@
     "deploy": "wrangler deploy",
     "app-css": "node scripts/app-css.mjs",
     "og-image": "node scripts/og-image.mjs",
-    "test": "node --test src/worker.test.js src/i18n.test.js",
-    "export": "node scripts/export-waitlist.mjs"
+    "test": "node --test src/*.test.js",
+    "export": "node scripts/export-waitlist.mjs",
+    "export-feedback": "node scripts/export-feedback.mjs"
   },
   "devDependencies": {
     "wrangler": "^4"
