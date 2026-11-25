@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawWithRatio, ratioValue, refitToRatio, resizeWithRatio } from './cropRatio';
+import { drawWithRatio, ratioValue, refitToRatio, resizeWithRatio, snapCrop, cropPress } from './cropRatio';
 
 const doc = { width: 400, height: 200 };
 const aspect = (r: { width: number; height: number }) => r.width / r.height;
@@ -114,5 +114,31 @@ describe('refitToRatio', () => {
     const r = refitToRatio({ x: 0, y: 0, width: 90, height: 30 }, 16 / 9);
     expect(r.width).toBeCloseTo(30 * 16 / 9);
     expect(r.x + r.width / 2).toBeCloseTo(45);
+  });
+});
+
+describe('snapCrop', () => {
+  it('keeps the size as shown, so a square stays square', () => {
+    const r = snapCrop({ x: 10.6, y: 20.4, width: 99.6, height: 99.6 }, doc);
+    expect(r).toEqual({ x: 11, y: 20, width: 100, height: 100 });
+  });
+  it('stays inside the image', () => {
+    expect(snapCrop({ x: 350.7, y: -0.4, width: 49.6, height: 200.2 }, doc)).toEqual({ x: 350, y: 0, width: 50, height: 200 });
+  });
+});
+
+describe('cropPress', () => {
+  const whole = { x: 0, y: 0, width: doc.width, height: doc.height };
+  const box = { x: 100, y: 50, width: 100, height: 50 };
+  it('draws a new box from inside a box that fills the picture (the tool just opened)', () => {
+    expect(cropPress(whole, { x: 200, y: 100 }, doc, 4)).toEqual({ t: 'new' });
+  });
+  it('still resizes a whole-picture box from its handles', () => {
+    expect(cropPress(whole, { x: 0, y: 0 }, doc, 4)).toEqual({ t: 'resize', handle: 'nw' });
+  });
+  it('moves a smaller box from inside, and draws a new one outside', () => {
+    expect(cropPress(box, { x: 150, y: 75 }, doc, 4)).toEqual({ t: 'move' });
+    expect(cropPress(box, { x: 20, y: 20 }, doc, 4)).toEqual({ t: 'new' });
+    expect(cropPress(null, { x: 150, y: 75 }, doc, 4)).toEqual({ t: 'new' });
   });
 });

@@ -5,10 +5,10 @@ import type { ToolPointerCtx } from '../viewer/ImageCanvas';
 import { isLinkNote } from '../viewer/pdfLinks';
 import { arrangeList } from './arrange';
 import { bakeLines } from './bakeLine';
-import { drawWithRatio, ratioValue, refitToRatio, resizeWithRatio } from './cropRatio';
+import { cropPress, drawWithRatio, ratioValue, refitToRatio, resizeWithRatio, snapCrop } from './cropRatio';
 import {
-  ARROW_WIDTH, defaultStrokeWidth, demoAnnotations, roundedCornerRadius, hitHandle, isRotatable, hitTest, hitTopmost, newId, normRect,
-  snapRect, translateAnnotation, type HandleId,
+  ARROW_WIDTH, defaultStrokeWidth, demoAnnotations, roundedCornerRadius, isRotatable, hitTest, hitTopmost, newId, normRect,
+  translateAnnotation, type HandleId,
 } from './geometry';
 import {
   EMPTY_HISTORY, historyCommit, historyDocIds, historyPush, historyRedo, historySetCrop, historyUndo, historyUndoImageEdit, type History,
@@ -77,7 +77,7 @@ type Drag =
   | { t: 'marquee'; start: Point; additive: boolean; baseSel: string[]; /** ⌥ held at the start: always a pixel selection */ pixel: boolean }
   /** A press inside the pixel selection: a drag past the slop lifts those pixels into an image layer and moves it. */
   | { t: 'lift'; start: Point; rect: Rect; shape: RegionShape; last: Point; lifting: boolean; released: boolean }
-  | { t: 'cropNew'; start: Point }
+  | { t: 'cropNew'; start: Point; prev: Rect | null }
   | { t: 'cropMove'; last: Point }
   | { t: 'cropResize'; handle: HandleId; base: Rect }
   | { t: 'textSel'; start: Point; moved: boolean };
@@ -300,13 +300,11 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   };
 
   const downCrop = (p0: Point, htol: number) => {
-    const p = clampToDoc(p0), cd = cropDraftR.current;
-    if (cd) {
-      const hd = hitHandle(cd, p, htol);
-      if (hd) { drag.current = { t: 'cropResize', handle: hd, base: cd }; return; }
-      if (p.x >= cd.x && p.x <= cd.x + cd.width && p.y >= cd.y && p.y <= cd.y + cd.height) { drag.current = { t: 'cropMove', last: p }; return; }
-    }
-    drag.current = { t: 'cropNew', start: p };
+    const p = clampToDoc(p0), cd = cropDraftR.current, d = docR.current;
+    const press = d ? cropPress(cd, p, d, htol) : { t: 'new' as const };
+    if (press.t === 'resize' && cd) { drag.current = { t: 'cropResize', handle: press.handle, base: cd }; return; }
+    if (press.t === 'move') { drag.current = { t: 'cropMove', last: p }; return; }
+    drag.current = { t: 'cropNew', start: p, prev: cd };
     setCropDraft({ x: p.x, y: p.y, width: 0, height: 0 });
   };
 
@@ -492,7 +490,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       case 'textSel': textLayerR.current?.up(p0, !dg.moved); break;
       case 'cropNew': {
         const cd = cropDraftR.current;
-        if (!cd || cd.width < 2 || cd.height < 2) setCropDraft(null);
+        // a click (no box drawn) keeps the box there was
+        if (!cd || cd.width < 2 || cd.height < 2) setCropDraft(dg.prev);
         break;
       }
       default: break;
@@ -508,7 +507,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       setTransforming(false);
       if (dg.moved) { setLive(dg.base); setSel(dg.ids); }
     }
-    if (dg?.t === 'cropNew') setCropDraft(null);
+    if (dg?.t === 'cropNew') setCropDraft(dg.prev);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -601,7 +600,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
 
   const applyCrop = useCallback(() => {
     const cd = cropDraftR.current, d = docR.current; if (!cd || !d) return;
-    const r = snapRect(cd, d.width, d.height);
+    const r = snapCrop(cd, d);
     if (r.width >= 1 && r.height >= 1) commit((s) => historySetCrop(s, r));
     setCropDraft(null);
   }, [commit]);
@@ -621,7 +620,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   /** Applies `r` as the crop (one undo step). */
   const setCrop = useCallback((r: Rect) => {
     const d = docR.current; if (!d) return;
-    const c = snapRect(r, d.width, d.height);
+    const c = snapCrop(r, d);
     if (c.width >= 1 && c.height >= 1) commit((s) => historySetCrop(s, c));
   }, [commit]);
   /** Sets the crop draft's size in document px (kept inside the image, top-left fixed where possible). */
