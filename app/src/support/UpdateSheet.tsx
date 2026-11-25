@@ -1,0 +1,92 @@
+// Software update: checks the update server (or shows what a check found), then downloads, installs and restarts.
+import { useEffect, useRef, useState } from 'react';
+import { t } from '../i18n';
+import { errorMessage, type Backend } from '../lib/backend';
+import type { UpdateInfo } from '../lib/types';
+import { useModal } from '../ui/useModal';
+import './support.css';
+
+type State =
+  | { kind: 'checking' }
+  | { kind: 'latest' }
+  | { kind: 'found'; info: UpdateInfo }
+  | { kind: 'installing'; pct: number | null }
+  | { kind: 'failed'; message: string };
+
+interface Props {
+  backend: Backend;
+  version: string;
+  /** An update an automatic check already found: shown without checking again. */
+  found?: UpdateInfo | null;
+  onClose(): void;
+}
+
+/** Percent of a download, or null when the size is unknown. */
+export function downloadPercent(downloaded: number, total: number | null): number | null {
+  if (!total || total <= 0) return null;
+  return Math.max(0, Math.min(100, Math.round((downloaded / total) * 100)));
+}
+
+export function UpdateSheet({ backend, version, found, onClose }: Props) {
+  const root = useRef<HTMLDivElement>(null);
+  const [state, setState] = useState<State>(found ? { kind: 'found', info: found } : { kind: 'checking' });
+  const busy = state.kind === 'installing';
+  // an install cannot be stopped half way: Esc and clicks outside do nothing then
+  useModal(root, () => { if (!busy) onClose(); });
+
+  useEffect(() => {
+    if (found) return undefined;
+    let live = true;
+    backend.updateCheck().then(
+      (info) => { if (live) setState(info ? { kind: 'found', info } : { kind: 'latest' }); },
+      (e) => { if (live) setState({ kind: 'failed', message: errorMessage(e).message }); },
+    );
+    return () => { live = false; };
+  }, [backend, found]);
+
+  useEffect(() => {
+    if (!busy) return undefined;
+    let off: (() => void) | undefined;
+    let live = true;
+    void backend.onUpdateProgress((p) => { if (live) setState({ kind: 'installing', pct: downloadPercent(p.downloaded, p.total) }); }).then((f) => { if (live) off = f; else f(); });
+    return () => { live = false; off?.(); };
+  }, [backend, busy]);
+
+  const install = () => {
+    setState({ kind: 'installing', pct: null });
+    // on success the app restarts; nothing comes back
+    backend.updateInstall().catch((e) => setState({ kind: 'failed', message: errorMessage(e).message }));
+  };
+
+  return (
+    <div className="overlay about-overlay" onPointerDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+      <div ref={root} tabIndex={-1} className="about-card support-card" role="dialog" aria-modal="true" aria-labelledby="up-title">
+        <h2 id="up-title">{t('Software update')}</h2>
+        {state.kind === 'checking' && <p role="status">{t('Checking for updates…')}</p>}
+        {state.kind === 'latest' && <p role="status">{t('SkitchCraft is up to date ({v}).', { v: version })}</p>}
+        {state.kind === 'failed' && (<>
+          <p role="alert">{t('The update check failed.')}</p>
+          <p className="set-note">{state.message}</p>
+        </>)}
+        {state.kind === 'found' && (<>
+          <p role="status"><strong>{t('SkitchCraft {v} is available', { v: state.info.version })}</strong></p>
+          <p className="about-version">{t('You have {v}.', { v: state.info.currentVersion })}</p>
+          {state.info.notes && <pre className="support-notes">{state.info.notes}</pre>}
+          <p className="set-note">{t('SkitchCraft restarts to finish. You are asked about unsaved work first.')}</p>
+        </>)}
+        {state.kind === 'installing' && (<>
+          <p role="status">{state.pct == null ? t('Downloading…') : t('Downloading… {pct}%', { pct: state.pct })}</p>
+          <progress className="support-progress" max={100} value={state.pct ?? undefined} />
+        </>)}
+        <div className="about-actions">
+          {state.kind === 'found' ? (<>
+            <button type="button" className="ctx-btn" onClick={onClose}>{t('Later')}</button>
+            <button type="button" className="ctx-btn primary" onClick={install} autoFocus>{t('Install and restart')}</button>
+          </>) : (
+            <button type="button" className="ctx-btn primary" onClick={onClose} disabled={busy} autoFocus>{t('Close')}</button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

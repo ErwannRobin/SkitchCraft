@@ -275,3 +275,8 @@ export interface AnimationInfo { id: number; width: number; height: number; fram
 export interface MediaInfo extends MediaProbe { path: string; fileName: string; fileSize: number; /** URL the web view plays. */ url: string }
 /** Clockwise rotation (0, 90, 180, 270) applied after an optional horizontal mirror. */
 export interface MediaTransform { rotate: number; flip: boolean }
+
+/** A newer version found by the update check. */
+export interface UpdateInfo { version: string; currentVersion: string; notes: string | null }
+/** Download progress of an update, in bytes (`total` is null when the server does not say). */
+export interface UpdateProgress { downloaded: number; total: number | null }

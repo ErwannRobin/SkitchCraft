@@ -163,6 +163,12 @@ mod mac {
 
         let app_menu = SubmenuBuilder::new(app, "SkitchCraft")
             .item(&item(app, "app.about", "About SkitchCraft", None)?)
+            .item(&item(
+                app,
+                "app.checkUpdates",
+                "Check for Updates\u{2026}",
+                None,
+            )?)
             .separator()
             .item(&item(
                 app,
@@ -393,6 +399,8 @@ mod mac {
                 "Keyboard Shortcuts",
                 Some("CmdOrCtrl+/"),
             )?)
+            .item(&item(app, "help.feedback", "Send Feedback\u{2026}", None)?)
+            .separator()
             .item(&item(app, "app.about", "About SkitchCraft", None)?)
             .build()?;
 
@@ -438,10 +446,10 @@ mod mac {
                     *state.0.lock().unwrap_or_else(|e| e.into_inner()) = recents;
                 }
                 if let Err(e) = app2.set_menu(menu) {
-                    eprintln!("could not install the menu: {e}");
+                    log::warn!("could not install the menu: {e}");
                 }
             }
-            Err(e) => eprintln!("could not build the menu: {e}"),
+            Err(e) => log::warn!("could not build the menu: {e}"),
         });
     }
 
@@ -453,7 +461,7 @@ mod mac {
         };
         let sub = state.0.lock().unwrap_or_else(|e| e.into_inner()).clone();
         if let Err(e) = fill_recents(app, &sub, paths) {
-            eprintln!("could not update Open Recent: {e}");
+            log::warn!("could not update Open Recent: {e}");
         }
     }
 }

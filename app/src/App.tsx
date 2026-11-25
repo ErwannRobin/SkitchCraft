@@ -78,6 +78,7 @@ import { StageCorners, useBackgroundControls, type LocalRect } from './ui/StageC
 import { NotificationCenter } from './ui/NotificationCenter';
 import { HistoryPanel } from './ui/HistoryPanel';
 import { AboutSheet } from './ui/AboutSheet';
+import { useSupport } from './support/useSupport';
 import { useNotifications } from './ui/notifications';
 import tauriConf from '../src-tauri/tauri.conf.json';
 import { StageBand, TopBar } from './ui/TopBar';
@@ -527,6 +528,7 @@ export default function App({ backend }: { backend: Backend }) {
   }, [backend, liveDocIds]);
   const onDocCreated = useCallback((s: ImageSummary) => { if (s.docId !== docRef.current?.docId) derived.current.set(s.docId, { born: Date.now() }); }, []);
   const notify = useCallback<Notify>((type, title, detail, action) => { push(type, title, detail, action); }, [push]);
+  const support = useSupport({ backend, version: APP_VERSION, notify });
   const animatedEditRef = useRef<(op: EditOp) => boolean>(() => false);
   const edits = useImageEdits({ backend, annotator: ann, displayDoc, onDocCreated, notify, animatedEdit: (op) => animatedEditRef.current(op) });
   const editsRef = useRef(edits); editsRef.current = edits;
@@ -2346,7 +2348,8 @@ export default function App({ backend }: { backend: Backend }) {
   }, [openIndex]);
 
   const host: CommandHost = {
-    about: () => setAboutOpen(true), fillScreen, centerWindow: () => { backend.centerWindow().catch(fail); },
+    about: () => setAboutOpen(true), sendFeedback: support.sendFeedback, checkUpdates: support.checkUpdates,
+    copyDiagnostics: () => { void support.copyDiagnostics(); }, showLog: () => { void support.showLog(); }, fillScreen, centerWindow: () => { backend.centerWindow().catch(fail); },
     showNotifications: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'notifications' ? null : 'notifications'); },
     showHistory: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'history' ? null : 'history'); },
     share: (service: string) => { void share(service); },
@@ -2493,7 +2496,8 @@ export default function App({ backend }: { backend: Backend }) {
       {overlay?.kind === 'palette' && <CommandPalette commands={buildCommands(host)} mac={mac} onClose={closeOverlay} />}
       {overlay?.kind === 'shortcuts' && <ShortcutsSheet mac={mac} onClose={closeOverlay} captureShortcuts={platform.captureShortcuts} />}
       {overlay?.kind === 'menu' && <ContextMenu x={overlay.x} y={overlay.y} entries={overlay.entries} onClose={closeOverlay} />}
-      {aboutOpen && <AboutSheet version={APP_VERSION} onOpenUrl={(u) => { backend.openUrl(u).catch(fail); }} onClose={() => setAboutOpen(false)} />}
+      {aboutOpen && <AboutSheet version={APP_VERSION} onOpenUrl={(u) => { backend.openUrl(u).catch(fail); }} onFeedback={() => { setAboutOpen(false); support.sendFeedback(); }} onClose={() => setAboutOpen(false)} />}
+      {support.ui}
       {platform.ui}
       {dialogs.ui}
     </div>

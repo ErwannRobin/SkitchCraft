@@ -16,6 +16,7 @@ mod session;
 mod share;
 mod shortcuts;
 mod state;
+mod support;
 mod windows;
 
 use std::ffi::OsString;
@@ -75,10 +76,13 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder.plugin(windows::single_instance_plugin());
     builder
+        .plugin(support::log_plugin())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_drag::init())
         .manage(state.clone())
         .manage(windows::WindowsState::default())
+        .manage(support::PendingUpdate::default())
         .on_window_event(windows::on_window_event)
         .register_asynchronous_uri_scheme_protocol("sc", move |_ctx, request, responder| {
             let path = request.uri().path().to_owned();
@@ -91,6 +95,7 @@ pub fn run() {
             }
         })
         .setup(move |app| {
+            support::setup(app);
             selftest::focus_main_window(app.handle());
             let dir = app.path().app_cache_dir()?.join("thumbs");
             match sc_folder::ThumbCache::open(dir, THUMB_CACHE_BYTES) {
@@ -103,7 +108,7 @@ pub fn run() {
                         }
                     });
                 }
-                Err(e) => eprintln!("thumbnail cache disabled: {e}"),
+                Err(e) => log::warn!("thumbnail cache disabled: {e}"),
             }
             let st = state.clone();
             std::thread::spawn(move || {
@@ -217,6 +222,13 @@ pub fn run() {
             windows::confirm_quit,
             selftest::selftest_enabled,
             selftest::selftest_report,
+            support::diagnostics,
+            support::take_crash_report,
+            support::log_path,
+            support::log_ui_error,
+            support::update_supported,
+            support::update_check,
+            support::update_install,
         ])
         .build(tauri::generate_context!())
         .expect("error while building SkitchCraft")

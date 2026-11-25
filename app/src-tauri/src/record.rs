@@ -852,11 +852,11 @@ async fn run(
     }
     state.active.store(true, Ordering::SeqCst);
     if let Err(e) = open_bar(app, &screen, rect) {
-        eprintln!("recording bar: {}", e.message);
+        log::warn!("recording bar: {}", e.message);
     }
     // the system picker (Wayland) does not tell the area: the studio covers the screen
     if let Err(e) = open_studio(app, state, rect.unwrap_or(screen), options) {
-        eprintln!("recording studio: {}", e.message);
+        log::warn!("recording studio: {}", e.message);
     }
     // 3. until stopped; a pause ends the recorder's segment, resuming starts a new one
     let dest = destination(app);
@@ -883,11 +883,11 @@ async fn run(
                     rec.pause().map_err(capture_error)?;
                 }
                 if let Err(e) = rec.set_audio(mic) {
-                    eprintln!("microphone: {e}");
+                    log::warn!("microphone: {e}");
                     audio.store(rec.audio(), Ordering::SeqCst);
                 }
                 if running && let Err(e) = rec.resume() {
-                    eprintln!("recording could not resume: {e}");
+                    log::warn!("recording could not resume: {e}");
                     break;
                 }
             }
@@ -900,7 +900,7 @@ async fn run(
                 set_phase(&app, &clock, Phase::Resuming);
                 if let Err(e) = rec.resume() {
                     // keep what was recorded so far
-                    eprintln!("recording could not resume: {e}");
+                    log::warn!("recording could not resume: {e}");
                     break;
                 }
                 set_phase(&app, &clock, Phase::Recording);

@@ -162,7 +162,7 @@ pub fn setup(app: &mut tauri::App) -> tauri::Result<()> {
     let inner = match open_inner(app) {
         Ok(inner) => Some(Arc::new(inner)),
         Err(e) => {
-            eprintln!("session storage unavailable: {e}");
+            log::warn!("session storage unavailable: {e}");
             None
         }
     };
@@ -195,7 +195,7 @@ fn state_of(app: &AppHandle) -> Option<Arc<Inner>> {
 /// A preference value for other modules (shortcuts at startup). `None` when unset or the DB is unavailable.
 pub fn pref_value(app: &AppHandle, key: &str) -> Option<Value> {
     state_of(app)?.db.pref_get(key).unwrap_or_else(|e| {
-        eprintln!("cannot read preference {key}: {e}");
+        log::warn!("cannot read preference {key}: {e}");
         None
     })
 }
@@ -205,10 +205,10 @@ pub fn set_pref_value(app: &AppHandle, key: &str, value: Value) {
     match state_of(app) {
         Some(s) => {
             if let Err(e) = s.db.pref_set(key, &value) {
-                eprintln!("cannot save preference {key}: {e}");
+                log::warn!("cannot save preference {key}: {e}");
             }
         }
-        None => eprintln!("cannot save preference {key}: session storage is unavailable"),
+        None => log::warn!("cannot save preference {key}: session storage is unavailable"),
     }
 }
 
@@ -218,7 +218,7 @@ pub fn discard_own_recovery(app: &AppHandle) {
     let mut owned = s.lock_owned();
     for id in s.store.own_session_ids() {
         if let Err(e) = s.delete_session(&mut owned, &id) {
-            eprintln!("cannot delete recovery session {id}: {}", e.message);
+            log::warn!("cannot delete recovery session {id}: {}", e.message);
         }
     }
     owned.clear();
@@ -331,7 +331,7 @@ fn save_session(
                     Ok(name) => image_file = Some(name),
                     Err(e) => {
                         // Saving a snapshot without its pixels would restore the wrong image.
-                        eprintln!("recovery: skipping {:?}: {}", item.key, e.message);
+                        log::warn!("recovery: skipping {:?}: {}", item.key, e.message);
                         continue;
                     }
                 }
@@ -403,7 +403,7 @@ fn load_session(
         if let Some(file) = item.image_file.as_deref() {
             let (w, h) = inner.store.image_size(session_id, file).map_err(db_err)?;
             if u64::from(w) * u64::from(h) > max_pixels {
-                eprintln!(
+                log::warn!(
                     "recovery: skipping {:?}: image of {w}x{h} exceeds the pixel limit",
                     item.key
                 );

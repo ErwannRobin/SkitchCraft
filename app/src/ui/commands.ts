@@ -70,6 +70,11 @@ export interface CommandHost {
   saveDocument(): void;
   /** About SkitchCraft. */
   about(): void;
+  /** Beta support (src/support): feedback sheet, update check, diagnostics to the clipboard, the log file. */
+  sendFeedback?(): void;
+  checkUpdates?(): void;
+  copyDiagnostics?(): void;
+  showLog?(): void;
   /** Window: fill the screen or go back; real full screen; centre. */
   fillScreen(): void;
   centerWindow(): void;
@@ -209,6 +214,10 @@ export function buildCommands(h: CommandHost): Command[] {
     c('panel.filmstrip', 'Toggle filmstrip', 'Panels', h.toggleFilmstrip, { keywords: ['folder', 'thumbnails'], disabled: h.hasFolder ? null : 'No folder open' }),
     c('window.fullscreen', 'Enter Full Screen', 'Window', h.toggleFullscreen, { shortcut: isMacPlatform() ? '⌃⌘F' : '⌘↩', keywords: ['full screen', 'fullscreen', 'presentation'] }),
     c('help.shortcuts', 'Keyboard shortcuts', 'Help', h.showShortcuts, { shortcut: '⌘/', keywords: ['keys', 'help'] }),
+    ...(h.sendFeedback ? [c('help.feedback', 'Send feedback…', 'Help', h.sendFeedback, { keywords: ['bug', 'report', 'idea', 'suggestion', 'problem', 'contact', 'beta'] })] : []),
+    ...(h.checkUpdates ? [c('app.checkUpdates', 'Check for updates…', 'Help', h.checkUpdates, { keywords: ['update', 'upgrade', 'new version', 'download'] })] : []),
+    ...(h.copyDiagnostics ? [c('help.copyDiagnostics', 'Copy diagnostics', 'Help', h.copyDiagnostics, { keywords: ['bug', 'report', 'log', 'version', 'system', 'debug'] })] : []),
+    ...(h.showLog ? [c('help.showLog', 'Show log file', 'Help', h.showLog, { keywords: ['log', 'debug', 'bug', 'report'] })] : []),
     ...reopen,
     ...recover,
     ...recent,
