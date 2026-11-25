@@ -1,5 +1,5 @@
 import type { Point, Rect } from '../lib/types';
-import { resizeRect, type HandleId } from './geometry';
+import { hitHandle, resizeRect, type HandleId } from './geometry';
 import type { CropRatio } from './toolState';
 
 interface Size { width: number; height: number }
@@ -73,4 +73,28 @@ export function refitToRatio(draft: Rect, ratio: number | null): Rect {
   if (ratio === null || draft.width <= 0 || draft.height <= 0) return draft;
   const w = Math.min(draft.width, draft.height * ratio), h = w / ratio;
   return rectOf(draft.x + (draft.width - w) / 2, draft.y + (draft.height - h) / 2, w, h);
+}
+
+/**
+ * The crop in whole pixels: the size is rounded as the options bar shows it (a square stays square), then the box
+ * moves to whole pixels inside the image.
+ */
+export function snapCrop(r: Rect, doc: Size): Rect {
+  const width = Math.max(0, Math.min(doc.width, Math.round(r.width))), height = Math.max(0, Math.min(doc.height, Math.round(r.height)));
+  const x = Math.max(0, Math.min(doc.width - width, Math.round(r.x))), y = Math.max(0, Math.min(doc.height - height, Math.round(r.y)));
+  return { x, y, width, height };
+}
+
+/**
+ * What a press of the crop tool at `p` does with the box `box` (null: none yet): a handle resizes it, inside moves it,
+ * anywhere else draws a new box. A box that fills the picture (as the tool opens) cannot move, so a press inside it
+ * draws a new box too.
+ */
+export function cropPress(box: Rect | null, p: Point, doc: Size, handleTol: number): { t: 'resize'; handle: HandleId } | { t: 'move' } | { t: 'new' } {
+  if (!box) return { t: 'new' };
+  const handle = hitHandle(box, p, handleTol);
+  if (handle) return { t: 'resize', handle };
+  const fills = box.width >= doc.width && box.height >= doc.height;
+  const inside = p.x >= box.x && p.x <= box.x + box.width && p.y >= box.y && p.y <= box.y + box.height;
+  return inside && !fills ? { t: 'move' } : { t: 'new' };
 }
