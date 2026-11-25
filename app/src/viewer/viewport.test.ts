@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actualSizeScale, chooseLevel, clampView, fitScale, fitView, isFitNorm, normToView, viewToNorm, imageToScreen, maxScale, pan, percentScale, screenToImage, tileImageRect, visibleTiles, zoomAt } from './viewport';
+import { actualSizeScale, chooseLevel, clampView, clipInset, fitScale, fitView, isFitNorm, normToView, viewToNorm, imageToScreen, maxScale, pan, percentScale, screenToImage, tileImageRect, visibleTiles, zoomAt } from './viewport';
 import type { LevelInfo } from '../lib/types';
 
 const img = { width: 20000, height: 15000 };
@@ -195,5 +195,16 @@ describe('grown canvas bounds (negative origin)', () => {
   });
   it('keeps the picture behaviour without an origin', () => {
     expect(fitView(img, vp).cx).toBe(img.width / 2);
+  });
+});
+
+describe('clipInset', () => {
+  it('cuts the view to a rect at the current scale and centre', () => {
+    // 200 x 100 view centred on image (100, 50) at scale 0.5: image x 60..140, y 20..80 is screen x 80..120, y 35..65
+    expect(clipInset({ x: 60, y: 20, width: 80, height: 60 }, { scale: 0.5, cx: 100, cy: 50 }, { width: 200, height: 100 }))
+      .toBe('inset(35px 80px 35px 80px)');
+  });
+  it('is undefined with no rect', () => {
+    expect(clipInset(null, { scale: 1, cx: 0, cy: 0 }, { width: 10, height: 10 })).toBeUndefined();
   });
 });

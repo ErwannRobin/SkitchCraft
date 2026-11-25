@@ -192,6 +192,9 @@ html[data-labels="off"] .lbl { display: none; }
 .stage-band .cmd-btn:hover:not(:disabled) { background: var(--bezel); border-color: var(--bezel-border); box-shadow: var(--bezel-shadow); }
 .canvas-wrap { position: absolute; inset: var(--dock-h, 0px) 0 0 0; overflow: hidden; touch-action: none; }
 .gl-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* the picture's layers, cut to an applied crop (the crop tool shows the whole picture again) */
+.crop-clip { position: absolute; inset: 0; pointer-events: none; }
+.crop-clip .text-input { pointer-events: auto; }
 .annot-layer { position: absolute; left: 0; top: 0; pointer-events: none; overflow: hidden; }
 /* the grown canvas (annotations past the picture): one drop shadow and hairline around the whole of it */
 .paper-frame { position: absolute; pointer-events: none; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.28), 0 4px 18px rgba(0, 0, 0, 0.32); }
