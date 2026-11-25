@@ -46,7 +46,8 @@ Then attach your domain in the Cloudflare dashboard (Workers & Pages, `skitchcra
 ## Export the list
 
 ```sh
-npm run export > waitlist.csv
+make site-export                     # from the repository root: writes site/waitlist.csv (git-ignored)
+npm run -s export                    # from site/: prints the CSV; -s keeps npm's own lines out of it
 ```
 
 Columns: `email,platform,locale,country,source,createdAt`. It reads the remote namespace, so you must be logged in.

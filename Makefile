@@ -17,7 +17,8 @@ SELFTEST_IMAGE  ?= $(BENCH_IMAGE)
 SELFTEST_REPORT ?= target/selftest.json
 
 .PHONY: help setup dev dev-ui build bundle run test test-rust test-ui fmt fmt-check clippy \
-        typecheck lint check bench bench-full selftest ci site-deploy pull prune clean distclean
+        typecheck lint check bench bench-full selftest ci site-deploy site-export \
+        pull prune clean distclean
 
 help: ## List available targets
 	@awk 'BEGIN {FS = ":.*## "} \
@@ -98,6 +99,10 @@ ci: check bench selftest ## Everything CI runs, locally
 
 site-deploy: $(SITE_DEPS) ## Test, then publish the landing page to Cloudflare (needs `npx wrangler login`)
 	cd site && npm test && npm run deploy
+
+site-export: $(SITE_DEPS) ## Save the waitlist to site/waitlist.csv (private, git-ignored)
+	@cd site && npm run -s export > waitlist.csv || { rm -f waitlist.csv; exit 1; }
+	@echo "Saved site/waitlist.csv"
 
 $(SITE_DEPS): site/package.json site/package-lock.json
 	cd site && npm ci
