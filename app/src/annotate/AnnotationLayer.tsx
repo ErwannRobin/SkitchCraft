@@ -38,7 +38,6 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
     const ids = new Set(an.selectedIds);
     return annotations.filter((a) => ids.has(a.id) && a.id !== editor?.id);
   }, [an.selectedIds, annotations, editor?.id]);
-  const cropRect = cropDraft ?? an.crop;
   return (
     <>
       <svg className="annot-layer" width={vp.width} height={vp.height} aria-label={t('Annotations')} role="img" style={{ pointerEvents: 'none' }}>
@@ -65,7 +64,8 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
           <SelectionOverlay sel={selected} s={s} />
           {marquee && <MarqueeOverlay rect={marquee} s={s} shape={an.marqueeShape} />}
           {an.pixelSelection && <PixelSelectionOverlay rect={an.pixelSelection} s={s} shape={an.pixelShape} />}
-          {cropRect && <CropOverlay doc={ctx.doc} rect={cropRect} draft={!!cropDraft} s={s} />}
+          {/* an applied crop is shown by cutting the picture to it (App); the crop tool shows it as a box over the whole picture */}
+          {cropDraft && <CropOverlay doc={ctx.doc} rect={cropDraft} s={s} />}
         </g>
       </svg>
       {editor && <TextEditor ed={editor} view={view} vp={vp} onCommit={an.commitText} onCancel={an.cancelText} />}

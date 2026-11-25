@@ -63,14 +63,14 @@ export function PixelSelectionOverlay({ rect, s, shape = 'rect' }: { rect: Rect;
   );
 }
 
-export function CropOverlay({ doc, rect, draft, s }: { doc: Size; rect: Rect; draft: boolean; s: number }) {
+export function CropOverlay({ doc, rect, s }: { doc: Size; rect: Rect; s: number }) {
   const hs = 9 / s;
   return (
     <g pointerEvents="none">
       <path fillRule="evenodd" fill="rgba(0,0,0,0.55)"
         d={`M0 0H${doc.width}V${doc.height}H0Z M${rect.x} ${rect.y}h${rect.width}v${rect.height}h${-rect.width}Z`} />
-      <rect x={rect.x} y={rect.y} width={rect.width} height={rect.height} fill="none" stroke={WHITE} strokeWidth={1.5 / s} strokeDasharray={draft ? `${6 / s} ${4 / s}` : undefined} />
-      {draft && HANDLES.map((h) => {
+      <rect x={rect.x} y={rect.y} width={rect.width} height={rect.height} fill="none" stroke={WHITE} strokeWidth={1.5 / s} strokeDasharray={`${6 / s} ${4 / s}`} />
+      {HANDLES.map((h) => {
         const p = handlePoint(rect, h);
         return <rect key={h} x={p.x - hs / 2} y={p.y - hs / 2} width={hs} height={hs} fill={WHITE} stroke="#333" strokeWidth={1 / s} />;
       })}
