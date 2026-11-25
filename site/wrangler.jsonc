@@ -13,9 +13,8 @@
   "kv_namespaces": [
     {
       "binding": "WAITLIST",
-      // PLACEHOLDER: create the namespace once with `npx wrangler kv namespace create WAITLIST`
-      // and paste the id it prints here.
-      "id": "REPLACE_WITH_KV_NAMESPACE_ID"
+      // The namespace is titled SC_WAITLIST; the binding is the name the Worker uses (env.WAITLIST).
+      "id": "642c64bd4e894981a6d2be68726f9e2b"
     }
   ]
 }

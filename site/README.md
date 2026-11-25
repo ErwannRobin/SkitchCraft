@@ -31,8 +31,9 @@ static server, but the form then fails because there is no `/api/waitlist`.
 ## One-time setup
 
 1. `npx wrangler login`
-2. `npx wrangler kv namespace create WAITLIST`
-3. Paste the `id` it prints into `wrangler.jsonc` (replace `REPLACE_WITH_KV_NAMESPACE_ID`).
+2. The KV namespace already exists (titled `SC_WAITLIST`) and its `id` is in `wrangler.jsonc`. To use another account,
+   run `npx wrangler kv namespace create SC_WAITLIST` and replace the `id` by hand. Keep `"binding": "WAITLIST"`: it is
+   the name the Worker and the export script use, whatever the namespace is called.
 
 ## Deploy
 
