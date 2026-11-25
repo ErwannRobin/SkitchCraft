@@ -115,6 +115,9 @@ export function renderPage(html, page, code, dict) {
   swap('<script type="module" src="/app.js">', `<link rel="modulepreload" href="/locales/${code}.js">\n<script type="module" src="/app.js">`);
   swap(' aria-current="page" data-lang="en"', ' data-lang="en"');
   swap(` data-lang="${code}"`, ` aria-current="page" data-lang="${code}"`);
+  swap('<label class="lang-pick" data-code="en">', `<label class="lang-pick" data-code="${code}">`);
+  swap('<option value="en" lang="en" selected>', '<option value="en" lang="en">');
+  swap(`<option value="${code}" lang="${code}">`, `<option value="${code}" lang="${code}" selected>`);
   return out;
 }
 

@@ -38,6 +38,9 @@ for (const code of codes) {
     assert.match(out, new RegExp(`<link rel="canonical" href="https://skitchcraft.com/${code}/">`));
     assert.match(out, new RegExp(`aria-current="page" data-lang="${code}"`));
     assert.equal(out.match(/aria-current="page"/g).length, 1);
+    assert.match(out, new RegExp(`<label class="lang-pick" data-code="${code}">`));
+    assert.match(out, new RegExp(`<option value="${code}" lang="${code}" selected>`));
+    assert.equal(out.match(/ selected>/g).length, 1);
   });
 }
 
@@ -47,4 +50,5 @@ test('the language lists all name the same languages', async () => {
   assert.deepEqual(JSON.parse(lang.match(/CODES = (\[[^\]]*\])/)[1].replace(/'/g, '"')), all);
   assert.deepEqual([...html.matchAll(/<link rel="alternate" hreflang="([a-z]{2})"/g)].map((m) => m[1]), all);
   assert.deepEqual([...html.matchAll(/ data-lang="([a-z]{2})">([^<]+)</g)].map((m) => [m[1], m[2]]), LANGUAGES.map((l) => [l.code, l.name]));
+  assert.deepEqual([...html.matchAll(/<option value="([a-z]{2})" lang="\1"(?: selected)?>([^<]+)</g)].map((m) => [m[1], m[2]]), LANGUAGES.map((l) => [l.code, l.name]));
 });

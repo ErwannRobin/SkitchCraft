@@ -1,6 +1,6 @@
 // SkitchCraft landing page: the theme, the demos, the redaction test, the PDF line editor, the drag-out test, the screen
 // tabs, the comparison table, the command palette and the sign-up forms. No dependencies, no build step.
-import { t } from './i18n.js';
+import { LANG, t } from './i18n.js';
 import { mountSprite, tabArt } from './icons.js';
 import { statusbar, topbar } from './window.js';
 import { createDemo } from './demo.js';
@@ -388,11 +388,20 @@ $$('[data-peel]').forEach((card) => {
   $$('[data-open-palette]').forEach((b) => b.addEventListener('click', open));
 })();
 
-// ---------------------------------------------------------------- languages: a pick in the footer is kept (see lang.js)
+// ---------------------------------------------------------------- languages: a pick in the header or the footer is kept (see lang.js)
 
-$$('[data-lang]').forEach((a) => a.addEventListener('click', () => {
-  try { localStorage.setItem('sc-lang', a.dataset.lang); } catch { /* the page at / then follows the browser */ }
-}));
+const keepLang = (code) => {
+  try { localStorage.setItem('sc-lang', code); } catch { /* the page at / then follows the browser */ }
+};
+$$('[data-lang]').forEach((a) => a.addEventListener('click', () => keepLang(a.dataset.lang)));
+$$('[data-lang-pick]').forEach((select) => {
+  select.addEventListener('change', () => {
+    keepLang(select.value);
+    location.href = `${select.value === 'en' ? '/' : `/${select.value}/`}${location.hash}`;
+  });
+  // Back to this page from the cache: show its own language again, not the one picked before leaving.
+  addEventListener('pageshow', () => { select.value = LANG; });
+});
 
 // ---------------------------------------------------------------- sign-up forms
 
