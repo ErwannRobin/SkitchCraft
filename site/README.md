@@ -68,6 +68,20 @@ make site-deploy   # from the repository root: runs the tests, then `npm run dep
 
 Then attach your domain in the Cloudflare dashboard (Workers & Pages, `skitchcraft-site`, Settings, Domains).
 
+### Automatic deploy
+
+`.github/workflows/site.yml` runs the tests and `npm run i18n` on every pull request that touches `site/` (README
+files aside), and deploys when such a change lands on `main`. It can also be started by hand (Actions, Site, Run
+workflow). It needs, in Settings, Secrets and variables, Actions:
+
+- the repository secret `CLOUDFLARE_API_TOKEN`: an API token made from the "Edit Cloudflare Workers" template (it can
+  deploy the Worker and use the KV namespace), limited to your account.
+- the repository variable `CLOUDFLARE_ACCOUNT_ID`: shown on the account's Workers & Pages overview. It identifies the
+  account but grants nothing, so it does not need to be a secret.
+
+The deploy job runs in the `site` environment, where you can add a required reviewer if you want to approve each
+deploy.
+
 ## Export the list
 
 ```sh
