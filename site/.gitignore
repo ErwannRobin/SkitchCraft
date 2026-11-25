@@ -1,3 +1,5 @@
 # wrangler's local data (it holds test sign-ups) and the exported list
 .wrangler/
 waitlist.csv
+# the page in every language, written by scripts/i18n.mjs
+public/*/index.html

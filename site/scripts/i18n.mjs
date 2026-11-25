@@ -1,0 +1,156 @@
+// Writes the page in every language: public/<code>/index.html from public/index.html (the English page) and
+// public/locales/<code>.js. Run by `npm run i18n`, and before `npm run dev` and `npm run deploy`. The copies are
+// git-ignored.
+//
+// What gets translated in the HTML:
+// - the inner HTML of every element marked `data-i18n` (the key is that HTML, with its white space collapsed);
+// - the attributes alt, aria-label, title, placeholder, data-alt and data-cap, and the content of the description,
+//   og: and twitter: texts.
+// Any other text with a letter in it is an error, unless it is in KEEP: a new string cannot go out untranslated.
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { LANGUAGES, RTL } from '../public/locales/index.js';
+
+export const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
+const ORIGIN = 'https://skitchcraft.com';
+const ATTRS = new Set(['alt', 'aria-label', 'title', 'placeholder', 'data-alt', 'data-cap']);
+const META = new Set(['description', 'og:title', 'og:description', 'og:image:alt', 'twitter:title', 'twitter:description', 'twitter:image:alt']);
+/** Text that stays as it is in every language: names, keys of the keyboard, sample data and the hidden honeypot. */
+const KEEP = new Set([
+  'SkitchCraft', 'Skitch', 'CleanShot X', 'Shottr', 'Flameshot', 'ShareX', 'macOS', 'Windows', 'Linux', '© 2026 SkitchCraft',
+  '⌘', 'K', 'Dashboard', 'lumen-production', 'sk_live_9fK2mQ7xTr4bZ1', 'Website', ...LANGUAGES.map((l) => l.name),
+]);
+const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+const LETTER = /\p{L}/u;
+
+export const normalize = (s) => s.replace(/\s+/g, ' ').trim();
+const attrPattern = /([^\s=/>]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>]+))?/g;
+
+function attributes(raw) {
+  const out = [];
+  for (const m of raw.matchAll(attrPattern)) out.push({ name: m[1].toLowerCase(), value: m[2]?.replace(/^["']|["']$/g, ''), index: m.index, length: m[0].length, quoted: m[2] });
+  return out;
+}
+
+/**
+ * Reads the English page: its keys, and the places to change for a language.
+ * Throws when a text is neither marked nor in KEEP.
+ */
+export function parsePage(html) {
+  const token = /<!--[\s\S]*?-->|<![^>]*>|<(\/?)([a-zA-Z][\w:-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>|[^<]+/g;
+  const edits = []; // { start, end, key } for texts, { start, end, tag } for tags with translated attributes
+  const keys = new Set(), stray = [];
+  const stack = []; // { name, marked, innerStart }
+  let marked = 0, raw = 0;
+  for (const m of html.matchAll(token)) {
+    const [whole, close, tagName, rest] = m;
+    if (whole.startsWith('<!')) continue;
+    if (!tagName) {
+      const text = normalize(whole.replace(/&nbsp;/g, ' '));
+      if (!marked && !raw && LETTER.test(text) && !KEEP.has(text)) stray.push(text);
+      continue;
+    }
+    const name = tagName.toLowerCase();
+    if (close) {
+      let i = stack.length - 1;
+      while (i >= 0 && stack[i].name !== name) i--;
+      if (i < 0) throw new Error(`</${name}> closes nothing (at ${m.index})`);
+      for (const open of stack.splice(i)) {
+        if (open.marked) {
+          marked--;
+          const key = normalize(html.slice(open.innerStart, m.index));
+          if (!LETTER.test(key)) throw new Error(`data-i18n on an element with no text (at ${open.innerStart})`);
+          keys.add(key);
+          edits.push({ start: open.innerStart, end: m.index, key });
+        }
+        if (open.name === 'script' || open.name === 'style') raw--;
+      }
+      continue;
+    }
+    const attrs = attributes(rest);
+    const has = (n) => attrs.find((a) => a.name === n);
+    const texts = attrs.filter((a) => a.value && LETTER.test(a.value) && !KEEP.has(a.value)
+      && (ATTRS.has(a.name) || (a.name === 'content' && name === 'meta' && META.has(has('name')?.value ?? has('property')?.value))));
+    if (texts.length) {
+      if (marked) throw new Error(`translated attribute inside a data-i18n element (at ${m.index}); put the text in the key`);
+      const tagStart = m.index + 1 + tagName.length;
+      for (const a of texts) {
+        keys.add(normalize(a.value));
+        edits.push({ start: tagStart + a.index, end: tagStart + a.index + a.length, attr: a.name, key: normalize(a.value) });
+      }
+    }
+    const selfClosing = /\/\s*$/.test(rest);
+    if (VOID.has(name) || selfClosing) continue;
+    const isMarked = !!has('data-i18n');
+    stack.push({ name, marked: isMarked, innerStart: m.index + whole.length });
+    if (isMarked) marked++;
+    if (name === 'script' || name === 'style') raw++;
+  }
+  if (stack.length) throw new Error(`<${stack.at(-1).name}> is never closed`);
+  if (stray.length) throw new Error(`text without data-i18n:\n  ${[...new Set(stray)].join('\n  ')}`);
+  edits.sort((a, b) => a.start - b.start);
+  return { keys: [...keys], edits };
+}
+
+const escAttr = (s) => s.replace(/&(?![#\w]+;)/g, '&amp;').replace(/"/g, '&quot;');
+
+/** The page in `code`, from the English page and its translations. Throws when a key has no translation. */
+export function renderPage(html, page, code, dict) {
+  const missing = page.keys.filter((k) => !(k in dict));
+  if (missing.length) throw new Error(`${code}: no translation for\n  ${missing.join('\n  ')}`);
+  let out = '', at = 0;
+  for (const e of page.edits) {
+    out += html.slice(at, e.start) + (e.attr ? `${e.attr}="${escAttr(dict[e.key])}"` : dict[e.key]);
+    at = e.end;
+  }
+  out += html.slice(at);
+  const url = `${ORIGIN}/${code}/`;
+  const swap = (from, to) => {
+    if (!out.includes(from)) throw new Error(`${code}: index.html has no ${from}`);
+    out = out.replace(from, to);
+  };
+  swap('<html lang="en">', `<html lang="${code}"${RTL.has(code) ? ' dir="rtl"' : ''}>`);
+  swap(`<link rel="canonical" href="${ORIGIN}/">`, `<link rel="canonical" href="${url}">`);
+  swap(`<meta property="og:url" content="${ORIGIN}/">`, `<meta property="og:url" content="${url}">`);
+  swap('<script type="module" src="/app.js">', `<link rel="modulepreload" href="/locales/${code}.js">\n<script type="module" src="/app.js">`);
+  swap(' aria-current="page" data-lang="en"', ' data-lang="en"');
+  swap(` data-lang="${code}"`, ` aria-current="page" data-lang="${code}"`);
+  return out;
+}
+
+/** The keys of the page's scripts: the literal texts of t('…') calls (tr in demo.js) and of key('…'). */
+export async function scriptKeys() {
+  const keys = new Set();
+  for (const file of (await readdir(PUBLIC)).filter((f) => f.endsWith('.js')).sort()) {
+    const src = (await readFile(`${PUBLIC}${file}`, 'utf8')).split('\n').filter((l) => !/^\s*(\/\/|\/?\*)/.test(l)).join('\n');
+    for (const m of src.matchAll(/\b(?:t|tr|key)\(\s*'((?:[^'\\]|\\.)*)'/g)) keys.add(m[1].replace(/\\(.)/g, '$1'));
+  }
+  return [...keys];
+}
+
+/** Every key, page and scripts: what each locale file must hold. */
+export async function allKeys() {
+  const page = parsePage(await readFile(`${PUBLIC}index.html`, 'utf8'));
+  return [...new Set([...page.keys, ...await scriptKeys()])];
+}
+
+export async function loadLocale(code) {
+  return (await import(new URL(`../public/locales/${code}.js`, import.meta.url))).default;
+}
+
+/** Writes the translated pages (all of them by default); returns the codes written. */
+export async function build(only = []) {
+  const html = await readFile(`${PUBLIC}index.html`, 'utf8');
+  const page = parsePage(html);
+  const codes = LANGUAGES.map((l) => l.code).filter((c) => c !== 'en' && (!only.length || only.includes(c)));
+  for (const code of codes) {
+    const out = renderPage(html, page, code, await loadLocale(code));
+    await mkdir(`${PUBLIC}${code}`, { recursive: true });
+    await writeFile(`${PUBLIC}${code}/index.html`, out);
+  }
+  return codes;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  build(process.argv.slice(2)).then((codes) => console.log(`Wrote the page in ${codes.length} languages.`), (error) => { console.error(error.message); process.exit(1); });
+}

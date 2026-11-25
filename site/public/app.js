@@ -1,5 +1,6 @@
 // SkitchCraft landing page: the theme, the demos, the redaction test, the PDF line editor, the drag-out test, the screen
 // tabs, the comparison table, the command palette and the sign-up forms. No dependencies, no build step.
+import { t } from './i18n.js';
 import { mountSprite, tabArt } from './icons.js';
 import { statusbar, topbar } from './window.js';
 import { createDemo } from './demo.js';
@@ -32,10 +33,10 @@ function goTo(id) {
 const themeButtons = $$('[data-theme-toggle]');
 function paintTheme() {
   const dark = document.documentElement.dataset.theme === 'dark';
-  themeButtons.forEach((b) => { b.setAttribute('aria-checked', String(dark)); b.title = dark ? 'Switch to light mode' : 'Switch to dark mode'; });
+  themeButtons.forEach((b) => { b.setAttribute('aria-checked', String(dark)); b.title = dark ? t('Switch to light mode') : t('Switch to dark mode'); });
   $('meta[name="theme-color"]').content = dark ? '#2b2b2b' : '#939396';
   // the screenshots follow the theme
-  $$('img[data-shot]').forEach((img) => { const src = `img/shot-${img.dataset.shot}-${dark ? 'dark' : 'light'}.jpg`; if (img.getAttribute('src') !== src) img.src = src; });
+  $$('img[data-shot]').forEach((img) => { const src = `/img/shot-${img.dataset.shot}-${dark ? 'dark' : 'light'}.jpg`; if (img.getAttribute('src') !== src) img.src = src; });
 }
 function setTheme(theme, keep) {
   document.documentElement.dataset.theme = theme;
@@ -108,14 +109,14 @@ $$('[data-peel]').forEach((card) => {
     off.x = clamp(x, -box.offsetLeft, shot.clientWidth - box.offsetLeft - box.offsetWidth);
     off.y = clamp(y, -box.offsetTop, shot.clientHeight - box.offsetTop - box.offsetHeight);
     box.style.transform = `translate(${off.x}px, ${off.y}px)`;
-    if (Math.hypot(off.x, off.y) > 22) tell('leak', 'There is the key. The box was only lying on top of it.');
-    else tell('', 'Looks safe.');
+    if (Math.hypot(off.x, off.y) > 22) tell('leak', t('There is the key. The box was only lying on top of it.'));
+    else tell('', t('Looks safe.'));
   }
   function tug(x, y) {
     const t = `translate(${clamp(x * 0.1, -9, 9)}px, ${clamp(y * 0.1, -6, 6)}px)`;
     secret.style.transition = 'none';
     secret.style.transform = t;
-    tell('safe', 'Nothing to move aside. Those pixels are the picture now.');
+    tell('safe', t('Nothing to move aside. Those pixels are the picture now.'));
   }
   function release() {
     secret.style.transition = reducedMotion ? 'none' : 'transform .35s cubic-bezier(.3, 1.6, .5, 1)';
@@ -147,13 +148,14 @@ $$('[data-peel]').forEach((card) => {
 (() => {
   const root = $('#pdfdemo');
   if (!root) return;
-  $('[data-pdf-top]', root).outerHTML = topbar({ name: 'Proposal.pdf — page 1 of 2' });
-  $('[data-pdf-foot]', root).outerHTML = statusbar({ name: 'Proposal.pdf', dims: '1854 × 2400', pct: '62%', format: 'PDF', id: 'tab-pdf', page: '<span class="sb-page"><span>Page</span><span class="sb-page-input">1</span><span>of 2</span></span>' });
+  $('[data-pdf-top]', root).outerHTML = topbar({ name: t('{file} — page {page} of {pages}', { file: 'Proposal.pdf', page: 1, pages: 2 }) });
+  $('[data-pdf-foot]', root).outerHTML = statusbar({ name: 'Proposal.pdf', dims: '1854 × 2400', pct: '62%', format: 'PDF', id: 'tab-pdf', page: `<span class="sb-page"><span>${t('Page')}</span><span class="sb-page-input">1</span><span>${t('of {pages}', { pages: 2 })}</span></span>` });
   const lines = $$('.pdf-line', root), find = $('[data-find]', root), count = $('[data-find-count]', root), status = $('[data-pdf-status]', root);
-  const TYPO = 'invocie';
+  // The typo of the sample contract, in the page's language: it is in one of its lines.
+  const TYPO = t('invocie');
   let editing = null;
 
-  lines.forEach((l) => { l.dataset.text = l.textContent; l.tabIndex = 0; l.title = 'Double-click to edit this line'; });
+  lines.forEach((l) => { l.dataset.text = l.textContent; l.tabIndex = 0; l.title = t('Double-click to edit this line'); });
 
   function paint() {
     const q = find.value.trim().toLowerCase();
@@ -171,7 +173,7 @@ $$('[data-peel]').forEach((card) => {
       }
       l.innerHTML = html + esc(text.slice(from));
     }
-    count.textContent = q ? (hits ? `${hits} found` : 'No match') : '';
+    count.textContent = q ? (hits ? t('{count} found', { count: hits }) : t('No match')) : '';
   }
 
   function edit(line) {
@@ -191,7 +193,7 @@ $$('[data-peel]').forEach((card) => {
       sel.removeAllRanges();
       sel.addRange(range);
     }
-    status.textContent = 'Editing one line. Press Enter to save it.';
+    status.textContent = t('Editing one line. Press Enter to save it.');
   }
 
   function commit(line, keep) {
@@ -203,8 +205,8 @@ $$('[data-peel]').forEach((card) => {
     line.dataset.text = after;
     if (after !== before) {
       status.textContent = before.includes(TYPO) && !after.includes(TYPO)
-        ? 'Typo fixed. The line is saved as real text, in the page’s own font.'
-        : 'Line saved as real text, in the page’s own font.';
+        ? t('Typo fixed. The line is saved as real text, in the page’s own font.')
+        : t('Line saved as real text, in the page’s own font.');
     } else status.textContent = '';
     paint();
   }
@@ -234,12 +236,12 @@ $$('[data-peel]').forEach((card) => {
       const url = URL.createObjectURL(await demo.flatten());
       const li = document.createElement('li');
       li.className = 'msg mine';
-      li.innerHTML = '<img alt="The annotated dashboard, dropped into the chat" draggable="false">';
+      li.innerHTML = `<img alt="${t('The annotated dashboard, dropped into the chat')}" draggable="false">`;
       $$('.msg.mine', log).forEach((m) => m.remove());
       log.append(li);
       $('img', li).src = url;
       chat.classList.add('sent');
-    } catch { toast('This browser would not hand over the picture.'); }
+    } catch { toast(t('This browser would not hand over the picture.')); }
   }
   const over = (e) => { const r = chat.getBoundingClientRect(); return e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom; };
   const done = () => { ghost?.remove(); ghost = null; start = null; chat.classList.remove('over'); };
@@ -250,7 +252,7 @@ $$('[data-peel]').forEach((card) => {
       if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 5) return;
       ghost = document.createElement('div');
       ghost.className = 'drag-file';
-      ghost.innerHTML = '<img src="img/dashboard.png" alt=""><span>Dashboard.png</span>';
+      ghost.innerHTML = '<img src="/img/dashboard.png" alt=""><span>Dashboard.png</span>';
       document.body.append(ghost);
     }
     ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%) rotate(-3deg)`;
@@ -278,7 +280,7 @@ $$('[data-peel]').forEach((card) => {
   }
   tabs.forEach((tab, i) => {
     tab.addEventListener('click', () => show(tab));
-    tab.addEventListener('pointerenter', () => { new Image().src = `img/shot-${tab.dataset.shot}-${document.documentElement.dataset.theme}.jpg`; }, { once: true });
+    tab.addEventListener('pointerenter', () => { new Image().src = `/img/shot-${tab.dataset.shot}-${document.documentElement.dataset.theme}.jpg`; }, { once: true });
     tab.addEventListener('keydown', (e) => {
       const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
       if (step) { e.preventDefault(); show(tabs[(i + step + tabs.length) % tabs.length], true); }
@@ -295,15 +297,15 @@ $$('[data-peel]').forEach((card) => {
   // y yes, p partly, n no; one letter per app, in the order above.
   const ROWS = [
     ['macOS', 'yyyyyn'], ['Windows', 'ynnnyy'], ['Linux', 'ynnnyn'],
-    ['Free', 'yynpyy'], ['Open source', 'ynnnyy'], ['Still being updated', 'ynyyyy'],
-    ['Screen recording', 'ynynny'], ['Microphone and camera bubble', 'ynynnp'],
-    ['Open and annotate animated GIFs', 'ynnnnn'],
-    ['Edit the text of a PDF', 'ynnnnn'],
-    ['Folder viewer with filmstrip and grid', 'ynnnnn'],
-    ['Copy text from a picture', 'pnyyny'],
-    ['Scrolling capture', 'nnyyny'],
+    [t('Free'), 'yynpyy'], [t('Open source'), 'ynnnyy'], [t('Still being updated'), 'ynyyyy'],
+    [t('Screen recording'), 'ynynny'], [t('Microphone and camera bubble'), 'ynynnp'],
+    [t('Open and annotate animated GIFs'), 'ynnnnn'],
+    [t('Edit the text of a PDF'), 'ynnnnn'],
+    [t('Folder viewer with filmstrip and grid'), 'ynnnnn'],
+    [t('Copy text from a picture'), 'pnyyny'],
+    [t('Scrolling capture'), 'nnyyny'],
   ];
-  const WORD = { y: 'yes', p: 'partly', n: 'no' }, MARK = { y: 'mk-yes', p: 'mk-part', n: 'mk-no' };
+  const WORD = { y: t('yes'), p: t('partly'), n: t('no') }, MARK = { y: 'mk-yes', p: 'mk-part', n: 'mk-no' };
   const col = (i) => (i === 0 ? ' class="us"' : ` data-c="${i}"`);
   table.insertAdjacentHTML('beforeend',
     `<thead><tr><td></td>${APPS.map((a, i) => `<th scope="col"${col(i)}>${a}</th>`).join('')}</tr></thead><tbody>`
@@ -326,26 +328,27 @@ $$('[data-peel]').forEach((card) => {
   if (!dialog?.showModal) { $$('[data-open-palette]').forEach((b) => { b.hidden = true; }); return; }
   const input = $('[data-palette-input]', dialog), list = $('[data-palette-list]', dialog);
   const COMMANDS = [
-    ['Get the download link', 'Sign up', () => { goTo('#top'); setTimeout(() => $('#email-hero').focus({ preventScroll: true }), 450); }],
-    ['Switch between light and dark', 'Theme', toggleTheme],
-    ['Switch to advanced mode', 'Modes', () => { demo.setAdvanced(true); goTo('#modes'); }],
-    ['Switch to simple mode', 'Modes', () => { demo.setAdvanced(false); goTo('#modes'); }],
-    ['Record the screen', 'Capture', () => { studio.again(); goTo('#capture'); }],
-    ['Draw an arrow', 'A', () => demo.use('arrow')],
-    ['Write on the picture', 'T', () => demo.use('text')],
-    ['Outline something', 'R', () => demo.use('shape')],
-    ['Draw with the pen', 'P', () => demo.use('pen')],
-    ['Hide something private', 'B', () => demo.use('redact')],
-    ['Number the steps', 'N', () => demo.step()],
-    ['Undo the last mark', isMac ? '⌘Z' : 'Ctrl+Z', () => demo.undo()],
-    ['Share the annotated picture', isMac ? '⇧⌘S' : 'Ctrl+Shift+S', () => demo.share()],
-    ['Copy the annotated picture', '', () => demo.copy()],
-    ['Try to peel off a redaction', 'Annotate', () => goTo('#annotate')],
-    ['Fix a typo in a PDF', 'Annotate', () => goTo('#pdf')],
-    ['Drag a picture into a chat', 'Share', () => goTo('#share')],
-    ['See what changed since Skitch', 'Changes', () => goTo('#changes')],
-    ['Look at the interface', 'Interface', () => goTo('#tour')],
-    ['Compare with other apps', 'Compare', () => goTo('#compare')],
+    [t('Get the download link'), t('Sign up'), () => { goTo('#top'); setTimeout(() => $('#email-hero').focus({ preventScroll: true }), 450); }],
+    [t('Switch between light and dark'), t('Theme'), toggleTheme],
+    [t('Switch to advanced mode'), t('Modes'), () => { demo.setAdvanced(true); goTo('#modes'); }],
+    [t('Switch to simple mode'), t('Modes'), () => { demo.setAdvanced(false); goTo('#modes'); }],
+    [t('Record the screen'), t('Capture'), () => { studio.again(); goTo('#capture'); }],
+    [t('Draw an arrow'), 'A', () => demo.use('arrow')],
+    [t('Write on the picture'), 'T', () => demo.use('text')],
+    [t('Outline something'), 'R', () => demo.use('shape')],
+    [t('Draw with the pen'), 'P', () => demo.use('pen')],
+    [t('Hide something private'), 'B', () => demo.use('redact')],
+    [t('Number the steps'), 'N', () => demo.step()],
+    [t('Undo the last mark'), isMac ? '⌘Z' : 'Ctrl+Z', () => demo.undo()],
+    [t('Share the annotated picture'), isMac ? '⇧⌘S' : 'Ctrl+Shift+S', () => demo.share()],
+    [t('Copy the annotated picture'), '', () => demo.copy()],
+    [t('Try to peel off a redaction'), t('Annotate'), () => goTo('#annotate')],
+    [t('Fix a typo in a PDF'), t('Annotate'), () => goTo('#pdf')],
+    [t('Drag a picture into a chat'), t('Share'), () => goTo('#share')],
+    [t('See what changed since Skitch'), t('Changes'), () => goTo('#changes')],
+    [t('Look at the interface'), t('Interface'), () => goTo('#tour')],
+    [t('Compare with other apps'), t('Compare'), () => goTo('#compare')],
+    [t('Change the language'), t('Language'), () => { goTo('#languages'); $('#languages [aria-current]')?.focus({ preventScroll: true }); }],
   ];
   let shown = COMMANDS, active = 0;
 
@@ -355,7 +358,7 @@ $$('[data-peel]').forEach((card) => {
     active = clamp(active, 0, Math.max(0, shown.length - 1));
     list.innerHTML = shown.length
       ? shown.map(([name, hintText], i) => `<li role="option" id="cmd-${i}" aria-selected="${i === active}" data-i="${i}"><span>${name}</span>${hintText ? `<small>${hintText}</small>` : ''}</li>`).join('')
-      : '<li class="empty">No command with that name.</li>';
+      : `<li class="empty">${t('No command with that name.')}</li>`;
     input.setAttribute('aria-activedescendant', shown.length ? `cmd-${active}` : '');
     $(`#cmd-${active}`, list)?.scrollIntoView({ block: 'nearest' });
   }
@@ -385,6 +388,12 @@ $$('[data-peel]').forEach((card) => {
   $$('[data-open-palette]').forEach((b) => b.addEventListener('click', open));
 })();
 
+// ---------------------------------------------------------------- languages: a pick in the footer is kept (see lang.js)
+
+$$('[data-lang]').forEach((a) => a.addEventListener('click', () => {
+  try { localStorage.setItem('sc-lang', a.dataset.lang); } catch { /* the page at / then follows the browser */ }
+}));
+
 // ---------------------------------------------------------------- sign-up forms
 
 (() => {
@@ -398,8 +407,8 @@ $$('[data-peel]').forEach((card) => {
       const note = $('[data-join-note]', f);
       note.removeAttribute('data-state');
       note.textContent = address
-        ? `You are on the list. The download link will go to ${address} when your seat opens.`
-        : 'You are on the list. The download link will arrive by e-mail when your seat opens.';
+        ? t('You are on the list. The download link will go to {address} when your seat opens.', { address })
+        : t('You are on the list. The download link will arrive by e-mail when your seat opens.');
     }
   }
   try { if (localStorage.getItem('sc-joined')) done(''); } catch { /* storage can be blocked; the form just shows again */ }
@@ -423,11 +432,11 @@ $$('[data-peel]').forEach((card) => {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const address = email.value.trim();
-      if (!EMAIL.test(address) || address.length > 254) { fail('That does not look like an e-mail address. Check it and send again.', true); return; }
+      if (!EMAIL.test(address) || address.length > 254) { fail(t('That does not look like an e-mail address. Check it and send again.'), true); return; }
       const data = new FormData(form);
       button.disabled = true;
       const label = button.textContent;
-      button.textContent = 'Sending…';
+      button.textContent = t('Sending…');
       try {
         const res = await fetch(form.dataset.endpoint, {
           method: 'POST',
@@ -445,10 +454,10 @@ $$('[data-peel]').forEach((card) => {
         if (reply?.ok === true) {
           try { localStorage.setItem('sc-joined', '1'); } catch { /* fine without it */ }
           done(address);
-        } else if (res.status === 400) fail('That does not look like an e-mail address. Check it and send again.', true);
-        else fail('The list did not take your address just now. Send it again in a minute.');
+        } else if (res.status === 400) fail(t('That does not look like an e-mail address. Check it and send again.'), true);
+        else fail(t('The list did not take your address just now. Send it again in a minute.'));
       } catch {
-        fail('The list could not be reached. Check your connection and send again.');
+        fail(t('The list could not be reached. Check your connection and send again.'));
       } finally {
         button.disabled = false;
         button.textContent = label;

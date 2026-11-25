@@ -3,11 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "i18n": "node scripts/i18n.mjs",
+    "predev": "npm run i18n",
     "dev": "wrangler dev",
+    "predeploy": "npm run i18n",
     "deploy": "wrangler deploy",
     "app-css": "node scripts/app-css.mjs",
     "og-image": "node scripts/og-image.mjs",
-    "test": "node --test src/worker.test.js",
+    "test": "node --test src/worker.test.js src/i18n.test.js",
     "export": "node scripts/export-waitlist.mjs"
   },
   "devDependencies": {
