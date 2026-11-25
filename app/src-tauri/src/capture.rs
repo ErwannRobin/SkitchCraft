@@ -122,6 +122,76 @@ pub async fn capture_screen(
     result
 }
 
+/// A rectangle in physical pixels: x, y, width, height.
+type PxRect = (i32, i32, u32, u32);
+
+/// The part of a display capture (`image`: its pixel size) covered by the window, given the display's and the
+/// window's rectangles on screen. `None` when the capture does not look like that display (another display was
+/// captured) or the window is not on it: the whole capture is kept.
+fn window_crop(image: (u32, u32), display: PxRect, window: PxRect) -> Option<(u32, u32, u32, u32)> {
+    let (dw, dh) = (f64::from(display.2), f64::from(display.3));
+    if dw < 1.0 || dh < 1.0 || image.0 == 0 || image.1 == 0 {
+        return None;
+    }
+    let (sx, sy) = (f64::from(image.0) / dw, f64::from(image.1) / dh);
+    if (sx - sy).abs() > 0.02 * sx || !(0.25..=4.0).contains(&sx) {
+        return None;
+    }
+    let span = |start: i32, len: u32, origin: i32, scale: f64, max: u32| {
+        let a = (f64::from(start - origin) * scale)
+            .round()
+            .clamp(0.0, f64::from(max));
+        let b = (f64::from(start - origin) + f64::from(len)) * scale;
+        let b = b.round().clamp(0.0, f64::from(max));
+        (a as u32, b as u32)
+    };
+    let (x0, x1) = span(window.0, window.2, display.0, sx, image.0);
+    let (y0, y1) = span(window.1, window.3, display.1, sy, image.1);
+    (x1 - x0 >= 16 && y1 - y0 >= 16).then_some((x0, y0, x1 - x0, y1 - y0))
+}
+
+/// Captures this window as it is on screen (for a bug report) and registers it as a derived document. The display
+/// under the window is captured, then cropped to the window; where window positions are unknown (Wayland) the
+/// whole display is kept.
+#[tauri::command]
+pub async fn capture_app_window(
+    window: WebviewWindow,
+    state: Shared<'_>,
+    capture: tauri::State<'_, CaptureState>,
+) -> Result<Option<ImageSummary>, CmdError> {
+    if capture.busy.swap(true, Ordering::SeqCst) {
+        return Err(CmdError::new("busy", "a capture is already in progress"));
+    }
+    let _busy = BusyGuard(&capture.busy);
+    capture.cancel.store(false, Ordering::SeqCst);
+    let cancel = capture.cancel.clone();
+    let state = state.inner().clone();
+    let display = window.current_monitor().ok().flatten().map(|m| {
+        let (p, s) = (m.position(), m.size());
+        (p.x, p.y, s.width, s.height)
+    });
+    let rect = match (window.inner_position(), window.inner_size()) {
+        (Ok(p), Ok(s)) if sc_capture::window_positions_known() => {
+            Some((p.x, p.y, s.width, s.height))
+        }
+        _ => None,
+    };
+    blocking(move || {
+        let Some(mut img) =
+            sc_capture::capture(CaptureMode::Screen, &cancel).map_err(capture_error)?
+        else {
+            return Ok(None);
+        };
+        if let (Some(display), Some(rect)) = (display, rect)
+            && let Some((x, y, w, h)) = window_crop(img.dimensions(), display, rect)
+        {
+            img = image::imageops::crop_imm(&img, x, y, w, h).to_image();
+        }
+        register(&state, img, "Bug report").map(Some)
+    })
+    .await
+}
+
 #[tauri::command]
 pub fn cancel_capture(capture: tauri::State<'_, CaptureState>) {
     capture.cancel.store(true, Ordering::SeqCst);
@@ -158,4 +228,53 @@ pub async fn clipboard_image_layer() -> Result<Option<ImageLayerData>, CmdError>
         },
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::window_crop;
+
+    #[test]
+    fn crops_the_window_on_its_display() {
+        // a 2x display at (1440, 0) in physical pixels; the window inside it
+        let display = (1440, 0, 2880, 1800);
+        assert_eq!(
+            window_crop((2880, 1800), display, (1640, 100, 1200, 800)),
+            Some((200, 100, 1200, 800))
+        );
+    }
+
+    #[test]
+    fn clamps_a_window_partly_off_the_display() {
+        assert_eq!(
+            window_crop((1000, 800), (0, 0, 1000, 800), (-100, 700, 400, 300)),
+            Some((0, 700, 300, 100))
+        );
+    }
+
+    #[test]
+    fn scales_when_the_capture_is_smaller() {
+        assert_eq!(
+            window_crop((1000, 500), (0, 0, 2000, 1000), (200, 100, 1000, 600)),
+            Some((100, 50, 500, 300))
+        );
+    }
+
+    #[test]
+    fn keeps_everything_when_the_capture_is_another_display() {
+        // a 16:10 window display, a 16:9 capture
+        assert_eq!(
+            window_crop((1920, 1080), (0, 0, 2880, 1800), (0, 0, 800, 600)),
+            None
+        );
+        // the window is not on the display
+        assert_eq!(
+            window_crop((1000, 800), (0, 0, 1000, 800), (2000, 0, 400, 300)),
+            None
+        );
+        assert_eq!(
+            window_crop((0, 0), (0, 0, 1000, 800), (0, 0, 400, 300)),
+            None
+        );
+    }
 }

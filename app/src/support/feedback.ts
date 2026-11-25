@@ -18,6 +18,8 @@ export interface FeedbackDraft {
   email: string;
   /** null: not attached. */
   diagnostics: string | null;
+  /** Base64 JPEG of the attached screenshot; null: none. */
+  screenshot: string | null;
 }
 
 export type SendResult = 'sent' | 'invalid_email' | 'rate_limited' | 'failed';
@@ -41,6 +43,7 @@ export function feedbackPayload(d: FeedbackDraft, env: { version: string; userAg
     message: d.message.trim().slice(0, MAX_MESSAGE_LENGTH),
     email: d.email.trim() || undefined,
     diagnostics: d.diagnostics == null ? undefined : keepEnd(d.diagnostics, MAX_DIAGNOSTICS_LENGTH),
+    screenshot: d.screenshot ?? undefined,
     version: env.version,
     platform: platformOf(env.userAgent),
     locale: env.locale,

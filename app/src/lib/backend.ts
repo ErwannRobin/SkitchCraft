@@ -156,6 +156,8 @@ export interface Backend {
   openCaptureSettings(): Promise<void>;
   /** Captures and opens the pixels as a derived document; null when the user dismissed the picker. */
   captureScreen(mode: CaptureMode, hideWindow: boolean): Promise<ImageSummary | null>;
+  /** This window as it is on screen (for a bug report), as a new document. */
+  captureAppWindow(): Promise<ImageSummary | null>;
   cancelCapture(): Promise<void>;
   /** Records the screen until `stopRecording` (or a capture shortcut); resolves with the saved video's path, null when the area picker was dismissed or the recording discarded. */
   recordScreen(mode: CaptureMode, hideWindow: boolean, options: RecordOptions): Promise<string | null>;
@@ -235,6 +237,8 @@ export interface Backend {
   takeCrashReport(): Promise<string | null>;
   /** Path of the log file (or of its folder before anything was written). */
   logPath(): Promise<string>;
+  /** The flattened picture (annotations included) as a base64 JPEG of at most 2000 px, to attach to feedback. */
+  feedbackImage(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null): Promise<string>;
   /** Keeps an interface error in the log. */
   logUiError(message: string): Promise<void>;
   /** Whether this build can update itself (release build with the updater key). */
@@ -457,6 +461,7 @@ class TauriBackend implements Backend {
   requestCapturePermission() { return this.inv!<CapturePermission>('request_capture_permission', {}); }
   async openCaptureSettings() { await this.inv!('open_capture_settings', {}); }
   captureScreen(mode: CaptureMode, hideWindow: boolean) { return this.inv!<ImageSummary | null>('capture_screen', { mode, hideWindow }); }
+  captureAppWindow() { return this.inv!<ImageSummary | null>('capture_app_window', {}); }
   async cancelCapture() { await this.inv!('cancel_capture', {}); }
   recordScreen(mode: CaptureMode, hideWindow: boolean, options: RecordOptions) { return this.inv!<string | null>('record_screen', { mode, hideWindow, options }); }
   studioInfo() { return this.inv!<StudioInfo | null>('studio_info', {}); }
@@ -502,6 +507,10 @@ class TauriBackend implements Backend {
   takeCrashReport() { return this.inv!<string | null>('take_crash_report', {}); }
   logPath() { return this.inv!<string>('log_path', {}); }
   async logUiError(message: string) { await this.inv!('log_ui_error', { message }); }
+  async feedbackImage(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null) {
+    await this.syncEmoji(annotations);
+    return this.inv!<string>('feedback_image', { docId, annotations, crop, pad });
+  }
   updateSupported() { return this.inv!<boolean>('update_supported', {}); }
   updateCheck() { return this.inv!<UpdateInfo | null>('update_check', {}); }
   async updateInstall() { await this.inv!('update_install', {}); }
@@ -1013,6 +1022,10 @@ class MockBackend implements Backend {
       this.capturing = { reject, timer };
     });
   }
+  async captureAppWindow(): Promise<ImageSummary | null> {
+    if ((await this.capturePermission()) === 'denied') throw { code: 'permission_denied', message: 'screen recording permission is not granted' };
+    return this.newDoc(`Bug report ${this.stamp()}`, window.innerWidth, window.innerHeight);
+  }
   async cancelCapture() {
     const c = this.capturing; if (!c) return;
     clearTimeout(c.timer); this.capturing = null; c.reject({ code: 'cancelled', message: 'Capture cancelled' });
@@ -1132,6 +1145,14 @@ class MockBackend implements Backend {
   async takeCrashReport() { return new URLSearchParams(location.search).has('crash') ? 'thread \'main\' panicked at src/mock.rs:1:1:\nmock crash' : null; }
   async logPath() { return '/mock/logs/skitchcraft.log'; }
   async logUiError(message: string) { console.warn('[ui error]', message); }
+  /** A small stand-in picture (the mock has no renderer). */
+  async feedbackImage(): Promise<string> {
+    const c = document.createElement('canvas'); c.width = 320; c.height = 200;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#dfe6ee'; g.fillRect(0, 0, 320, 200);
+    g.strokeStyle = '#e3306c'; g.lineWidth = 6; g.strokeRect(60, 50, 200, 100);
+    return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+  }
   /** `?update=1` in the mock: an update is available. */
   async updateSupported() { return new URLSearchParams(location.search).has('update'); }
   async updateCheck(): Promise<UpdateInfo | null> {

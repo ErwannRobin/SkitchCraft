@@ -2213,6 +2213,30 @@ pub async fn prepare_drag(
     .await
 }
 
+/// Longest side of a screenshot attached to feedback: enough to read a dialog, small enough to send.
+const FEEDBACK_IMAGE_MAX: u32 = 2000;
+
+/// The flattened picture (annotations burnt in) as a base64 JPEG no larger than `FEEDBACK_IMAGE_MAX`, for the
+/// feedback sheet.
+#[tauri::command]
+pub async fn feedback_image(
+    state: Shared<'_>,
+    doc_id: u64,
+    annotations: Vec<Annotation>,
+    crop: Option<Rect>,
+    pad: Option<Padding>,
+) -> Result<String, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || {
+        use base64::Engine as _;
+        let rendered = render_pipeline(&state, doc_id, &annotations, crop.as_ref(), pad.as_ref())?;
+        let small = preview(&rendered.raster, FEEDBACK_IMAGE_MAX);
+        let jpeg = sc_engine::encode(&small, ExportFormat::Jpeg { quality: 85 })?;
+        Ok(base64::engine::general_purpose::STANDARD.encode(jpeg))
+    })
+    .await
+}
+
 // ---------------------------------------------------------------- layers, selection, blank documents, size estimate
 
 /// PNG pixels for an image annotation: `dataUrl` is `data:image/png;base64,...`.
