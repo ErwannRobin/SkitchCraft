@@ -1,33 +1,14 @@
-// Cloudflare Worker: serves the static site (from ./public) and handles POST /api/waitlist.
+// Cloudflare Worker: serves the static site (from ./public) and handles the API:
+//   POST /api/waitlist   beta sign-ups (Workers KV)
+//   POST /api/feedback   messages from the app (Workers KV, same namespace, `feedback:` keys)
+//   GET  /download/*     beta builds and the updater manifest (R2)
+import { json, normalizeEmail, normalizePlatform, sanitizeTag } from "./shared.js";
+import { handleFeedback } from "./feedback.js";
+import { handleDownload } from "./downloads.js";
+
+export { json, normalizeEmail, normalizePlatform, sanitizeTag };
 
 const MAX_BODY_BYTES = 2048;
-const MAX_EMAIL_LENGTH = 254;
-const PLATFORMS = new Set(["macos", "windows", "linux", "unknown"]);
-// One @, no spaces, at least one dot in the domain, no empty domain labels.
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
-
-export function normalizeEmail(value) {
-  if (typeof value !== "string") return null;
-  const email = value.trim().toLowerCase();
-  if (email.length === 0 || email.length > MAX_EMAIL_LENGTH) return null;
-  return EMAIL_PATTERN.test(email) ? email : null;
-}
-
-export function normalizePlatform(value) {
-  return PLATFORMS.has(value) ? value : "unknown";
-}
-
-export function sanitizeTag(value) {
-  if (typeof value !== "string") return "";
-  return value.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
-}
-
-export function json(body, status = 200, headers = {}) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers },
-  });
-}
 
 function isSameOrigin(request, url) {
   const origin = request.headers.get("Origin");
@@ -88,6 +69,8 @@ export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     if (pathname === "/api/waitlist") return handleWaitlist(request, env);
+    if (pathname === "/api/feedback") return handleFeedback(request, env);
+    if (pathname.startsWith("/download/")) return handleDownload(request, env);
     if (pathname.startsWith("/api/")) return json({ error: "not_found" }, 404);
     return env.ASSETS.fetch(request);
   },

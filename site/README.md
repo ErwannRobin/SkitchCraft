@@ -8,9 +8,14 @@ A one-page teaser for the private beta, plus the small backend behind its e-mail
   - `app-ui.css` is generated from the app's own CSS (see below); `demos.css` lays the demos out around it.
   - `icons.js`, `ink.js`, `window.js` are the app's icons, its annotation drawing and its window markup, ported by hand.
   - `demo.js` is the annotation demo (simple and advanced mode), `studio.js` the recording demo, `app.js` the rest.
-- `src/worker.js` is a Cloudflare Worker. It serves `public/` and handles `POST /api/waitlist`, which stores
-  sign-ups in Workers KV. It has no dependencies and no build step.
-- `scripts/export-waitlist.mjs` prints the collected addresses as CSV.
+- `src/worker.js` is a Cloudflare Worker. It serves `public/` and handles the API. It has no dependencies and no
+  build step.
+  - `POST /api/waitlist` stores sign-ups in Workers KV.
+  - `POST /api/feedback` (`src/feedback.js`) stores the messages sent from the app, in the same namespace under
+    `feedback:` keys.
+  - `GET /download/*` (`src/downloads.js`) serves the beta builds and the update manifest from the R2 bucket
+    `skitchcraft-releases`. See [`docs/beta.md`](../docs/beta.md).
+- `scripts/export-waitlist.mjs` prints the collected addresses as CSV; `scripts/export-feedback.mjs` the feedback.
 
 ## Preview locally
 
@@ -55,7 +60,9 @@ language, and must appear in its line.
 ## One-time setup
 
 1. `npx wrangler login`
-2. The KV namespace already exists (titled `SC_WAITLIST`) and its `id` is in `wrangler.jsonc`. To use another account,
+2. Create the R2 bucket for the beta builds before the first deploy (deploying fails without it):
+   `npx wrangler r2 bucket create skitchcraft-releases`.
+3. The KV namespace already exists (titled `SC_WAITLIST`) and its `id` is in `wrangler.jsonc`. To use another account,
    run `npx wrangler kv namespace create SC_WAITLIST` and replace the `id` by hand. Keep `"binding": "WAITLIST"`: it is
    the name the Worker and the export script use, whatever the namespace is called.
 
@@ -113,6 +120,25 @@ npm test
   `413` (body too large), `500 {"error":"unavailable"}` (storage failed).
 - Sending the same address twice keeps the first record and still returns `ok`, so the list cannot be probed.
 - Records are stored under `email:<lowercased address>` as JSON.
+
+`POST /api/feedback`, `Content-Type: application/json`, body at most 4 MB. Sent by the app (`app/src/support`):
+
+```json
+{ "kind": "bug", "message": "…", "email": "you@example.com", "diagnostics": "…", "screenshot": "<base64 JPEG>", "version": "0.1.0", "platform": "macos", "locale": "en" }
+```
+
+- Only `message` is required. `kind` is `bug`, `idea`, `praise`, `other` or `crash` (anything else is `other`).
+- `screenshot` is a base64 JPEG or PNG of at most 2.5 MB (`400 {"error":"bad_screenshot"}` otherwise). Its bytes are
+  stored under `feedback-shot:<time>:<uuid>.<jpg|png>`, and the record's `screenshot` field names that key.
+- CORS: the app's origins (`tauri://localhost`, `http://tauri.localhost`), `http://localhost:1420` (development) and
+  the site itself. Other origins get `403`.
+- At most 20 messages an hour per address (`429 {"error":"rate_limited"}`); the counter keys on a hash of the address
+  and expires after an hour.
+- Records are stored under `feedback:<ISO time>:<uuid>` as JSON. `make feedback-export` writes them to
+  `site/feedback.csv` (git-ignored).
+
+`GET /download/latest.json`, `/download/macos|windows|linux|linux-deb` (redirect to the newest installer) and
+`/download/<version>/<file>`: see [`docs/beta.md`](../docs/beta.md).
 
 ## Before going public
 
