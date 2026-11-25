@@ -15,8 +15,7 @@ A one-page teaser for the private beta, plus the small backend behind its e-mail
 ## Preview locally
 
 ```sh
-npm install
-npx wrangler dev
+make site-preview   # from the repository root; or `npm install && npm run dev` here
 ```
 
 Open the URL it prints. The form works locally and writes to a local KV store. You can also open `public/` with any

@@ -17,13 +17,13 @@ SELFTEST_IMAGE  ?= $(BENCH_IMAGE)
 SELFTEST_REPORT ?= target/selftest.json
 
 .PHONY: help setup dev dev-ui build bundle run test test-rust test-ui fmt fmt-check clippy \
-        typecheck lint check bench bench-full selftest ci site-deploy site-export \
+        typecheck lint check bench bench-full selftest ci site-preview site-deploy site-export \
         pull prune clean distclean
 
 help: ## List available targets
 	@awk 'BEGIN {FS = ":.*## "} \
 		/^## / {printf "\n\033[1m%s\033[0m\n", substr($$0, 4)} \
-		/^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-11s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+		/^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 ## Setup
 
@@ -96,6 +96,9 @@ selftest: build $(SELFTEST_IMAGE) ## End-to-end self-test of the release app (SE
 ci: check bench selftest ## Everything CI runs, locally
 
 ## Site
+
+site-preview: $(SITE_DEPS) ## Landing page locally (wrangler dev, local KV store)
+	cd site && npm run dev
 
 site-deploy: $(SITE_DEPS) ## Test, then publish the landing page to Cloudflare (needs `npx wrangler login`)
 	cd site && npm test && npm run deploy
