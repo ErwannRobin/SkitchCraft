@@ -1,5 +1,6 @@
-/* SkitchCraft landing page. The colours come from the app's light and dark themes (app/src/styles.css): the canvas grey,
-   the bezels, the pink ink with its white halo. The app's own chrome is in app-ui.css, the demos' layout in demos.css. */
+/* SkitchCraft landing page. The colours come from the app's light and dark themes (app/src/styles.css): the bezels, the
+   pink ink with its white halo. In light mode the page is white and soft grey, for reading; the app's canvas grey stays
+   inside the demos' windows. In dark mode the page is the app's dark canvas. The app's own chrome is in app-ui.css, the demos' layout in demos.css. */
 
 @font-face {
   font-family: Gabarito;
@@ -11,14 +12,16 @@
 :root {
   color-scheme: light;
   --canvas: #939396; --chrome: #ececee; --night: #1c1c1e; --card: #fff; --field: #fff;
-  --fg: #1d1d1f; --fg-2: #3d3d42; --rule: rgba(0, 0, 0, .12); --line: rgba(0, 0, 0, .4);
+  --page: #fff; --page-alt: #f4f4f6; --dots: rgba(0, 0, 0, .085); --seg-bg: rgba(0, 0, 0, .07);
+  --fg: #1d1d1f; --fg-2: #4a4a50; --rule: rgba(0, 0, 0, .1); --line: rgba(0, 0, 0, .24);
   --pink: #f0326e; --pink-deep: #d11f5a; --pink-text: #c4184f;
   --hi: #ffe14d; --edge: #a3a3a6; --solid: #1d1d1f; --solid-fg: #fff;
   --bezel: linear-gradient(#fff, #ebebeb); --bezel-hi: 0 1px 0 rgba(255, 255, 255, .75), 0 1px 1px rgba(0, 0, 0, .06);
   --well: linear-gradient(#3e3e41, #2f2f32); --mk: #4a4a4f;
-  --ok: #17693c; --bad: #8f1a1a; --bad-on-canvas: #5c0b0b;
-  --shot-shadow: 0 30px 70px rgba(0, 0, 0, .26), 0 0 0 1px rgba(0, 0, 0, .22);
-  --win-shadow: 0 34px 80px rgba(0, 0, 0, .34), 0 0 0 1px rgba(0, 0, 0, .28);
+  --ok: #17693c; --bad: #8f1a1a; --bad-on-canvas: #8f1a1a;
+  --lift: 0 10px 30px rgba(0, 0, 0, .09);
+  --shot-shadow: 0 28px 64px rgba(0, 0, 0, .16), 0 0 0 1px rgba(0, 0, 0, .12);
+  --win-shadow: 0 32px 72px rgba(0, 0, 0, .2), 0 0 0 1px rgba(0, 0, 0, .16);
   --display: Gabarito, "Avenir Next", "Segoe UI", system-ui, sans-serif;
   --body: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -30,12 +33,14 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --canvas: #2b2b2b; --chrome: #1c1c1e; --night: #121213; --card: #2a2a2d; --field: #1f1f22;
+  --page: #2b2b2b; --page-alt: #1c1c1e; --dots: transparent; --seg-bg: rgba(0, 0, 0, .4);
   --fg: #ececf0; --fg-2: #b9b9c0; --rule: rgba(255, 255, 255, .13); --line: rgba(255, 255, 255, .34);
   --pink-text: #ff7aa3;
   --edge: #18181a; --solid: #ececf0; --solid-fg: #1d1d1f;
   --bezel: linear-gradient(#4a4a4f, #3c3c40); --bezel-hi: 0 1px 0 rgba(255, 255, 255, .06), 0 1px 1px rgba(0, 0, 0, .3);
   --well: linear-gradient(#0f0f10, #1a1a1c); --mk: #6e6e75;
   --ok: #5fd28c; --bad: #ff8a80; --bad-on-canvas: #ffa59d;
+  --lift: 0 12px 34px rgba(0, 0, 0, .18);
   --shot-shadow: 0 30px 70px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .1);
   --win-shadow: 0 34px 80px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .1);
 }
@@ -44,7 +49,7 @@
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
-  background: var(--canvas);
+  background: var(--page);
   color: var(--fg);
   font: 400 1rem/1.5 var(--body);
   -webkit-font-smoothing: antialiased;
@@ -81,12 +86,12 @@ kbd + kbd { margin-left: 2px; }
 .btn-ink { background: var(--solid); color: var(--solid-fg); }
 .btn-ink:hover { filter: brightness(.88); }
 
-/* Header: stays at the top while the page scrolls, over a frosted strip of the canvas; a hairline once the page moved */
+/* Header: stays at the top while the page scrolls, over a frosted strip of the page; a hairline once the page moved */
 .top {
   position: sticky; top: 0; z-index: 15;
   display: flex; align-items: center; gap: 22px; height: var(--top-h);
   padding-inline: max(var(--gutter), (100% - 1160px) / 2);
-  background: color-mix(in srgb, var(--canvas) 86%, transparent);
+  background: color-mix(in srgb, var(--page) 86%, transparent);
   -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
   border-bottom: 1px solid transparent; transition: border-color .2s, box-shadow .2s;
 }
@@ -149,6 +154,13 @@ kbd + kbd { margin-left: 2px; }
 
 /* Hero */
 .hero { padding: clamp(20px, 4vw, 44px) 0 clamp(56px, 7vw, 88px); text-align: center; }
+/* A dotted drawing sheet behind the hero (light mode), fading out towards the demo */
+.hero { position: relative; isolation: isolate; }
+.hero::before {
+  content: ""; position: absolute; inset: calc(-1 * var(--top-h)) 0 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(circle, var(--dots) 1.1px, transparent 1.6px) 50% 0/22px 22px;
+  -webkit-mask-image: linear-gradient(#000 40%, transparent); mask-image: linear-gradient(#000 40%, transparent);
+}
 .hero .slogan { margin-top: clamp(20px, 3vw, 34px); }
 .lede { font-size: clamp(1.05rem, 1.5vw, 1.25rem); line-height: 1.5; max-width: 56ch; margin-inline: auto; text-wrap: pretty; }
 .hero .lede { margin-top: clamp(22px, 3vw, 34px); }
@@ -157,8 +169,8 @@ kbd + kbd { margin-left: 2px; }
 /* Sign-up form */
 .join { position: relative; width: min(720px, 100%); margin-inline: auto; text-align: center; }
 .join-label { display: block; font: 700 clamp(1.1rem, 1.6vw, 1.3rem)/1.3 var(--body); margin-bottom: 12px; }
-.join-row { display: flex; gap: 8px; padding: 8px; background: var(--field); border: 1.5px solid var(--line); border-radius: 20px; box-shadow: 0 12px 34px rgba(0, 0, 0, .18); }
-.join-row:focus-within { border-color: var(--pink); box-shadow: 0 12px 34px rgba(0, 0, 0, .18), 0 0 0 4px rgba(240, 50, 110, .28); }
+.join-row { display: flex; gap: 8px; padding: 8px; background: var(--field); border: 1.5px solid var(--line); border-radius: 20px; box-shadow: var(--lift); }
+.join-row:focus-within { border-color: var(--pink); box-shadow: var(--lift), 0 0 0 4px rgba(240, 50, 110, .28); }
 .join-row input { flex: 1; min-width: 0; height: 60px; padding: 0 18px; font-size: clamp(1.05rem, 2vw, 1.3rem); background: transparent; border: 0; border-radius: 12px; outline: 0; }
 .join-row input::placeholder { color: var(--fg-2); opacity: .75; }
 .join-row:has([aria-invalid="true"]) { border-color: var(--bad); box-shadow: 0 0 0 4px rgba(200, 40, 40, .25); }
@@ -175,7 +187,7 @@ kbd + kbd { margin-left: 2px; }
 .join-note { margin-top: 16px; font-size: .95rem; line-height: 1.45; }
 .join-note[data-state="error"] { font-weight: 700; color: var(--bad-on-canvas); }
 .join[data-done] .join-row, .join[data-done] .os, .join[data-done] .join-label { display: none; }
-.join[data-done] .join-note { margin: 0; padding: 24px 26px; background: var(--card); border-radius: 18px; font-size: 1.2rem; font-weight: 600; box-shadow: 0 12px 34px rgba(0, 0, 0, .18); }
+.join[data-done] .join-note { margin: 0; padding: 24px 26px; background: var(--card); border-radius: 18px; font-size: 1.2rem; font-weight: 600; box-shadow: var(--lift), 0 0 0 1px var(--rule); }
 @media (max-width: 560px) {
   .join-row { flex-direction: column; } .join-row input { flex: none; text-align: center; }
   .os legend { float: none; width: 100%; margin: 0; }
@@ -185,8 +197,8 @@ kbd + kbd { margin-left: 2px; }
 .modes { padding-bottom: clamp(72px, 9vw, 120px); }
 .modes-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; margin-bottom: 22px; }
 .modes-head h2 { font: 800 clamp(1.6rem, 3.2vw, 2.5rem)/1.05 var(--display); letter-spacing: -.015em; }
-.seg-switch { display: inline-flex; padding: 4px; border-radius: 14px; background: rgba(0, 0, 0, .18); }
-:root[data-theme="dark"] .seg-switch { --seg: #55555b; background: rgba(0, 0, 0, .4); }
+.seg-switch { display: inline-flex; padding: 4px; border-radius: 14px; background: var(--seg-bg); }
+:root[data-theme="dark"] .seg-switch { --seg: #55555b; }
 .seg-switch button { height: 40px; padding: 0 22px; border: 0; border-radius: 10px; background: none; font-weight: 700; }
 .seg-switch [aria-pressed="true"] { background: var(--seg, #fff); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
 .demo-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px 24px; margin-top: 42px; min-height: 3.2em; }
@@ -202,8 +214,8 @@ kbd + kbd { margin-left: 2px; }
 
 /* Bands */
 .band { padding: clamp(72px, 10vw, 136px) 0; }
-.band-light { background: var(--chrome); }
-.band-canvas { background: var(--canvas); }
+.band-light { background: var(--page-alt); }
+.band-canvas { background: var(--page); }
 .band-night { background: var(--night); color: #ececf0; }
 .band-tight { padding-top: 0; }
 .band h2:not(.slogan) { font: 800 clamp(2rem, 4.6vw, 3.4rem)/1.08 var(--display); letter-spacing: -.015em; text-wrap: balance; }
@@ -243,7 +255,7 @@ kbd + kbd { margin-left: 2px; }
 
 .peel-shot {
   position: relative; display: grid; gap: 12px; padding: 20px 18px; font-size: 14px;
-  background: #fff; color: #1d1d1f; border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .18), 0 0 0 1px rgba(0, 0, 0, .12);
+  background: #fff; color: #1d1d1f; border-radius: 10px; box-shadow: var(--lift), 0 0 0 1px rgba(0, 0, 0, .12);
   user-select: none; -webkit-user-select: none;
 }
 .peel-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; align-items: center; }
@@ -256,8 +268,7 @@ kbd + kbd { margin-left: 2px; }
 .peel-say { margin-top: 12px; min-height: 3em; font-size: .95rem; line-height: 1.4; }
 .peel-say[data-state] { font-weight: 700; }
 .peel-say[data-state="leak"] { color: var(--bad-on-canvas); }
-.peel-say[data-state="safe"] { color: #06351b; }
-:root[data-theme="dark"] .peel-say[data-state="safe"] { color: var(--ok); }
+.peel-say[data-state="safe"] { color: var(--ok); }
 @media (max-width: 560px) { .peel { grid-template-columns: 1fr; } .peel-say { min-height: 0; } }
 
 /* Interface tour */
@@ -323,9 +334,6 @@ kbd + kbd { margin-left: 2px; }
 .foot a { color: inherit; }
 
 /* Privacy policy */
-/* Text on a white page in light mode (the home page's grey canvas is for its demos); dark keeps the app's dark. */
-body.legal-page { --canvas: #fff; }
-:root[data-theme="dark"] body.legal-page { --canvas: #2b2b2b; }
 .legal { max-width: 72ch; padding-block: clamp(40px, 6vw, 72px) 40px; }
 .legal h1 { font: 800 clamp(2rem, 5vw, 2.8rem)/1.1 var(--display); }
 .legal h2 { margin-top: 36px; font: 700 1.25rem/1.3 var(--display); }
