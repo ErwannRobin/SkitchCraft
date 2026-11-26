@@ -38,16 +38,18 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
   const dragRef = useRef<Drag | null>(null);
   const live = useRef({ annotator, canvas, hasDoc }); live.current = { annotator, canvas, hasDoc };
 
+  // the item the stamp tool places (highlighted in the panel)
+  const armed = annotator.tool === 'stamp' ? annotator.stampItem : null;
   const results = useMemo(() => searchEmoji(query), [query]);
   const shown = query.trim() ? results : results.filter((e) => e.category === category);
 
+  /** Dropped at `at` (document px): placed there. Clicked (no `at`): becomes the stamp the next clicks on the image place. */
   const place = (item: Item, at?: { x: number; y: number }, size?: SizeId) => {
-    const { annotator: a, canvas: c, hasDoc: has } = live.current;
+    const { annotator: a, hasDoc: has } = live.current;
     if (!has) return;
     if (item.type === 'marker') { a.setTool('marker'); return; }
-    const p = at ?? c.current?.viewCenter();
-    if (!p) return;
-    a.place(item, p, size);
+    if (at) a.place(item, at, size);
+    else a.armStamp(item);
     if (item.type === 'emoji') {
       setRecent((r) => { const next = pushRecent(r, item.glyph, RECENT_MAX); saveJson(RECENT_KEY, next); return next; });
     }
@@ -102,6 +104,7 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
     if (!info || !src) return null;
     return (
       <button key={id} type="button" className="sticker" aria-label={t(info.name)} title={t(info.name)} disabled={!hasDoc}
+        aria-pressed={armed?.type === 'emoji' && armed.glyph === id}
         {...handlers({ type: 'emoji', glyph: id }, info.name, src)}>
         {native ? <span className="emoji-char" aria-hidden="true">{info.char}</span> : <img src={src} alt="" draggable={false} />}
       </button>
@@ -137,14 +140,14 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
           {STAMP_IDS.map((id) => {
             const st = STAMPS[id];
             return (
-              <button key={id} type="button" className="stamp-btn" disabled={!hasDoc} title={t('{name} stamp (double-click it on the image to change its text)', { name: t(st.label) })}
+              <button key={id} type="button" className="stamp-btn" disabled={!hasDoc} aria-pressed={armed?.type === 'stamp' && armed.stamp === id} title={t('{name} stamp (double-click it on the image to change its text)', { name: t(st.label) })}
                 style={{ '--stamp': css(st.color) } as CSSProperties} {...handlers({ type: 'stamp', stamp: id }, t(st.label), null)}>
                 <span className="stamp-disc" aria-hidden="true"><GlyphIcon g={STAMP_GLYPH[st.symbol]} size={12} /></span>{t(st.label)}
               </button>
             );
           })}
         </div>
-        <button type="button" className="step-tool" disabled={!hasDoc} title={keysShown() ? t('Step numbers: click the image to place 1, 2, 3… (Esc stops)') : t('Step numbers: click the image to place 1, 2, 3…')}
+        <button type="button" className="step-tool" disabled={!hasDoc} aria-pressed={annotator.tool === 'marker'} title={keysShown() ? t('Step numbers: click the image to place 1, 2, 3… (Esc stops)') : t('Step numbers: click the image to place 1, 2, 3…')}
           {...handlers({ type: 'marker' }, 'Step numbers', null)}>
           <span className="step-num" aria-hidden="true">1</span><span className="step-num" aria-hidden="true">2</span><span className="step-num" aria-hidden="true">3</span>
           <span>{t('Step numbers')}</span>

@@ -35,7 +35,7 @@ const IMAGE_ITEMS: &[(&str, &str, Option<&str>)] = &[
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const COMMAND_PREFIXES: &[&str] = &[
     "app.", "file.", "recent.", "edit.", "arrange.", "view.", "panel.", "image.", "capture.",
-    "help.", "window.", "share.",
+    "record.", "help.", "window.", "share.",
 ];
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -331,6 +331,16 @@ mod mac {
             .item(&item(app, "capture.region", "Region\u{2026}", None)?)
             .item(&item(app, "capture.window", "Window\u{2026}", None)?)
             .item(&item(app, "capture.screen", "Screen", None)?)
+            // the same choices as the capture button of the top bar
+            .separator()
+            .item(&item(app, "record.region", "Record region\u{2026}", None)?)
+            .item(&item(
+                app,
+                "record.window",
+                "Record a window\u{2026}",
+                None,
+            )?)
+            .item(&item(app, "record.screen", "Record screen", None)?)
             .build()?;
 
         // Share: the system's services that take a picture (as in Skitch), then the desktop picture

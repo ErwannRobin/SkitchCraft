@@ -139,8 +139,8 @@ html[data-labels="off"] .lbl { display: none; }
 .palette > .tools .tool, .palette > .tool-wrap > .tool { color: var(--strip-text); }
 .palette > .tools .tool .glyph { width: 26px; height: 26px; filter: var(--strip-emboss); transition: transform var(--dur) var(--ease); }
 .palette > .tools .tool:hover:not(:disabled) .glyph { transform: scale(1.06); }
-.palette > .tools .tool:hover:not(:disabled), .palette > .tool-wrap > .tool:hover:not(:disabled) { background: var(--strip-hover); color: var(--strip-hot); }
-.palette > .tools .tool:active:not(:disabled), .palette > .tool-wrap > .tool:active:not(:disabled) { background: var(--strip-press); }
+.palette > .tools .tool:hover:not(:disabled):not([aria-pressed="true"]), .palette > .tool-wrap > .tool:hover:not(:disabled) { background: var(--strip-hover); color: var(--strip-hot); }
+.palette > .tools .tool:active:not(:disabled):not([aria-pressed="true"]), .palette > .tool-wrap > .tool:active:not(:disabled) { background: var(--strip-press); }
 .palette > .tools .tool[aria-pressed="true"] { background: var(--well); color: var(--ink, #f0326e); box-shadow: var(--well-shadow); }
 .palette > .tools .tool[aria-pressed="true"] .glyph { filter: none; }
 .palette > .tool-wrap > .size-well .glyph { width: 26px; height: 26px; filter: var(--strip-emboss); }
@@ -194,7 +194,19 @@ html[data-labels="off"] .lbl { display: none; }
 /* simple mode, pointer tool: its options on the line of the Advanced switch, drawn on the background like it (one line, scrolls when narrow) */
 .stage-band .ctx-band { flex: 1 1 auto; min-width: 0; display: flex; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .stage-band .ctx-band::-webkit-scrollbar { display: none; }
+.stage-band .ctx-band .ctx-btn:not(.primary) { background: transparent; border-color: transparent; box-shadow: none; }
 .stage-band .ctx-band .ctxbar { margin: 0 auto; flex-wrap: nowrap; white-space: nowrap; padding: 0 4px; background: transparent; border: 0; box-shadow: none; border-radius: 0; color: var(--chrome-text); -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* crop: the options wrap under the switch's line when the window is narrow; the band grows to fit them */
+.stage-band.tall { height: auto; min-height: 38px; align-items: flex-start; padding-top: 3px; padding-bottom: 3px; }
+.stage-band.tall .band-end { min-height: 32px; align-items: center; }
+.stage-band .ctx-band.wrap .ctxbar { min-width: 0; flex-wrap: wrap; white-space: normal; gap: 4px 14px; }
+.stage-band .ctx-band.wrap .ctx-row { flex-basis: auto; flex-wrap: wrap; border-top: 0; padding-top: 0; }
+/* Cancel / Apply come last: at the end of the line when it all fits, on the bottom line when it wraps */
+.stage-band .ctx-band.wrap .ctx-actions { order: 1; }
+/* the same flat controls as the advanced mode's options band */
+.stage-band .ctx-band .ctx-num, .stage-band .ctx-band .corr-btn { background: transparent; }
+.stage-band .ctx-band .ctx-chip:not([aria-checked="true"]) { border-color: transparent; box-shadow: none; }
+.stage-band .ctx-band .ctx-num { border-color: color-mix(in srgb, var(--muted) 35%, transparent); }
 .stage-band .cmd-btn:hover:not(:disabled) { background: var(--bezel); border-color: var(--bezel-border); box-shadow: var(--bezel-shadow); }
 .canvas-wrap { position: absolute; inset: var(--dock-h, 0px) 0 0 0; overflow: hidden; touch-action: none; }
 .gl-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -294,6 +306,14 @@ html[data-labels="off"] .lbl { display: none; }
 .stamp-btn { height: 28px; padding: 0 10px 0 3px; gap: 6px; border-radius: 99px; font-weight: 700; font-size: 11.5px; color: #f4f4f6; background: #1f1f21; touch-action: none; cursor: grab;
   box-shadow: 0 0 0 1.5px #fff, 0 1px 3px rgba(0,0,0,.35); }
 .stamp-btn:hover:not(:disabled) { background: #2c2c2f; }
+button.stamp-btn[aria-pressed="true"] { background: #1f1f21; box-shadow: 0 0 0 2px var(--accent); }
+.sticker[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+/* the stamp tool's item: above the pointer over the image (ui/StampPreview.tsx), and in its options */
+.place-preview { position: fixed; z-index: 100; pointer-events: none; translate: 14px calc(-100% - 10px); filter: drop-shadow(0 2px 4px rgba(0,0,0,.35)); }
+.place-emoji { width: 30px; height: 30px; display: block; }
+.ctx-title .place-emoji { width: 22px; height: 22px; }
+.place-stamp { display: inline-flex; align-items: center; height: 26px; padding: 0 10px 0 2px; gap: 6px; border-radius: 99px; font-weight: 700; font-size: 11.5px;
+  color: #f4f4f6; background: #1f1f21; box-shadow: 0 0 0 1.5px #fff; white-space: nowrap; }
 .stamp-disc { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--stamp); color: #fff; box-shadow: 0 0 0 1.5px #fff; }
 /* step numbers: a tool, not a stamp */
 .step-tool { margin-top: 10px; height: 32px; padding: 0 12px 0 6px; gap: 4px; justify-content: flex-start; border-radius: var(--radius-s); background: var(--bezel); border: 1px solid var(--bezel-border);
@@ -413,10 +433,7 @@ html.overhang .drag-tab { height: calc(30px + var(--tab-drop)); bottom: calc(-1 
 .ctx-grip svg { fill: currentColor; }
 .ctxbar { position: relative; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 14px;
   padding: 6px 10px 6px 24px; border-radius: 12px; background: var(--pop); border: 1px solid var(--pop-border); box-shadow: var(--shadow); color: var(--text); font-size: 12px; }
-.ctx-float .ctxbar { padding-right: 34px; }
-.ctx-pin { position: absolute; right: 6px; top: 7px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); z-index: 1; }
-.ctx-pin:hover { color: var(--text); background: var(--hover); }
-.ctx-pin[aria-pressed="true"] { color: var(--accent); }
+.ctx-float .ctxbar { padding-right: 14px; }
 /* pinned: a band above the image, drawn as part of the background around it (no box, no border) */
 /* the current tool's keys: faint text on the left of the image, under the options band (ui/ToolKeys.tsx) */
 .stage { isolation: isolate; } /* the hint text below sits behind the image (z-index -1), above the stage background */
@@ -444,7 +461,6 @@ html.overhang .drag-tab { height: calc(30px + var(--tab-drop)); bottom: calc(-1 
 .ctx-dock .ctxbar { background: transparent; border: 0; box-shadow: none; padding: 4px 6px; border-radius: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .ctx-dock .ctx-row { border-top: 0; padding-top: 0; }
 .ctx-dock .ctx-btn:not(.primary), .ctx-dock .ctx-num, .ctx-dock .corr-btn { background: transparent; }
-.ctx-dock .ctx-pin, .ctx-dock .ctx-pin[aria-pressed="true"] { top: 8px; right: 10px; background: transparent; }
 .ctx-dock .ctx-btn:not(.primary), .ctx-dock .ctx-chip:not([aria-checked="true"]) { border-color: transparent; box-shadow: none; }
 .ctx-dock .ctx-num { border-color: color-mix(in srgb, var(--muted) 35%, transparent); }
 .ctx-row { flex-basis: 100%; display: flex; justify-content: center; align-items: center; gap: 14px; padding-top: 6px; border-top: 1px solid var(--pop-border); }

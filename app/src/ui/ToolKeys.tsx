@@ -30,7 +30,7 @@ export function ToolKeys({ tool, shape, selected, mac }: { tool: ToolId; shape: 
   const rows = toolKeyRows(tool, shape, selected);
   return (
     <div className="tool-keys" aria-hidden="true">
-      <p className="tool-keys-name">{t(TOOL_LABEL[tool])} <span>{TOOL_KEYS[tool].toUpperCase()}</span></p>
+      <p className="tool-keys-name">{t(TOOL_LABEL[tool])} {TOOL_KEYS[tool] && <span>{TOOL_KEYS[tool].toUpperCase()}</span>}</p>
       {rows.map(([k, label]) => <p key={k}><span>{fmt(k, mac)}</span>{t(label)}</p>)}
     </div>
   );

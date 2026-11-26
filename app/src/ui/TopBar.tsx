@@ -201,12 +201,14 @@ export function TopBar(p: Props) {
  * The band at the top of the stage, above the image. It is always there, so switching advanced mode moves nothing:
  * simple mode shows the Advanced switch on the stage background, and the pointer tool's options on its left; advanced
  * mode fills it with the image commands (the tool options are then pinned under it).
- * One line only: labels go first when they do not fit, then the commands scroll.
+ * One line only (the crop options may wrap): labels go first when they do not fit, then the commands scroll.
  */
-export function StageBand({ imageCommands, onImageCommand: run, options }: {
+export function StageBand({ imageCommands, onImageCommand: run, options, tall = false }: {
   imageCommands: ImageCmdItem[]; onImageCommand(id: ImageCommand): void;
-  /** Simple mode: the pointer tool's options, on the line of the Advanced switch. */
+  /** Simple mode: the pointer, crop or stamp tool's options, on the line of the Advanced switch. */
   options?: ReactNode;
+  /** The options may wrap to more lines (crop): the band grows to fit them. */
+  tall?: boolean;
 }) {
   const [advanced] = useAdvanced();
   const labelsOn = useLabelsShown();
@@ -232,7 +234,7 @@ export function StageBand({ imageCommands, onImageCommand: run, options }: {
   useEffect(() => { need.current = 0; setFits(true); }, [sig, labelsOn]);
   const label = labelsOn && fits;
   return (
-    <div className={`stage-band${advanced ? ' on' : ''}`} role={advanced ? 'toolbar' : undefined} aria-label={advanced ? t('Advanced image tools') : undefined}>
+    <div className={`stage-band${advanced ? ' on' : ''}${tall && !advanced ? ' tall' : ''}`} role={advanced ? 'toolbar' : undefined} aria-label={advanced ? t('Advanced image tools') : undefined}>
       {advanced && (
         <div className="advbar-cmds" ref={cmds}>
           {upscale.length > 0 && <UpscaleButton items={upscale} label={label} onRun={run} />}
