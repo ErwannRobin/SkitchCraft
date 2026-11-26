@@ -288,8 +288,6 @@ const strings: Record<string, string> = {
   "Drag to adjust (double-click: 0)": "اسحب للضبط (نقر مزدوج: 0)",
   "Show in Finder": "إظهار في Finder",
   "Show in folder": "إظهار في المجلد",
-  "Unpin the options": "إلغاء تثبيت الخيارات",
-  "Pin the options above the image": "تثبيت الخيارات فوق الصورة",
   "Save editable document…": "حفظ مستند قابل للتحرير…",
   "Saved as an editable document": "تم الحفظ كمستند قابل للتحرير",
   "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "تبقى المناطق المخفية قابلة للتحرير، فيمكن لأي شخص لديه هذا الملف كشفها. للمشاركة، صدّر صورة بدلًا من ذلك.",

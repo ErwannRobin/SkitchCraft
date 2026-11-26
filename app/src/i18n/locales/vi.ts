@@ -288,8 +288,6 @@ const strings: Record<string, string> = {
   "Drag to adjust (double-click: 0)": "Kéo để điều chỉnh (nhấp đúp: 0)",
   "Show in Finder": "Hiển thị trong Finder",
   "Show in folder": "Hiển thị trong thư mục",
-  "Unpin the options": "Bỏ ghim tùy chọn",
-  "Pin the options above the image": "Ghim tùy chọn phía trên ảnh",
   "Save editable document…": "Lưu tài liệu có thể chỉnh sửa…",
   "Saved as an editable document": "Đã lưu thành tài liệu có thể chỉnh sửa",
   "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "Vùng bị che vẫn chỉnh sửa được: ai có tệp này đều có thể mở ra. Để chia sẻ, hãy xuất ảnh.",

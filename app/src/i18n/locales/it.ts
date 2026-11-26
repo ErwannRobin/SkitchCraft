@@ -288,8 +288,6 @@ const strings: Record<string, string> = {
   "Drag to adjust (double-click: 0)": "Trascina per regolare (doppio clic: 0)",
   "Show in Finder": "Mostra nel Finder",
   "Show in folder": "Mostra nella cartella",
-  "Unpin the options": "Sblocca le opzioni",
-  "Pin the options above the image": "Fissa le opzioni sopra l’immagine",
   "Save editable document…": "Salva documento modificabile…",
   "Saved as an editable document": "Salvato come documento modificabile",
   "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "Le aree oscurate restano modificabili: chiunque abbia questo file può scoprirle. Per condividere, esporta un’immagine.",

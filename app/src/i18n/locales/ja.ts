@@ -288,8 +288,6 @@ const strings: Record<string, string> = {
   "Drag to adjust (double-click: 0)": "ドラッグで調整（ダブルクリックで 0）",
   "Show in Finder": "Finder で表示",
   "Show in folder": "フォルダで表示",
-  "Unpin the options": "オプションの固定を解除",
-  "Pin the options above the image": "オプションを画像の上に固定",
   "Save editable document…": "編集可能な書類を保存…",
   "Saved as an editable document": "編集可能な書類として保存しました",
   "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "隠した部分は編集可能なままなので、このファイルを持つ人は元に戻せます。共有するときは画像を書き出してください。",

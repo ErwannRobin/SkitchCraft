@@ -288,8 +288,6 @@ const strings: Record<string, string> = {
   "Drag to adjust (double-click: 0)": "समायोजित करने के लिए खींचें (डबल-क्लिक: 0)",
   "Show in Finder": "Finder में दिखाएँ",
   "Show in folder": "फ़ोल्डर में दिखाएँ",
-  "Unpin the options": "विकल्प अनपिन करें",
-  "Pin the options above the image": "विकल्पों को छवि के ऊपर पिन करें",
   "Save editable document…": "संपादन योग्य दस्तावेज़ सहेजें…",
   "Saved as an editable document": "संपादन योग्य दस्तावेज़ के रूप में सहेजा गया",
   "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "छिपे हुए हिस्से संपादन योग्य रहते हैं: इस फ़ाइल वाला कोई भी उन्हें खोल सकता है। साझा करने के लिए छवि निर्यात करें।",

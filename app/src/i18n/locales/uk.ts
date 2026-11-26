@@ -288,8 +288,6 @@ const strings: Record<string, string> = {
   "Drag to adjust (double-click: 0)": "Потягніть для налаштування (подвійне клацання: 0)",
   "Show in Finder": "Показати у Finder",
   "Show in folder": "Показати в теці",
-  "Unpin the options": "Відкріпити параметри",
-  "Pin the options above the image": "Закріпити параметри над зображенням",
   "Save editable document…": "Зберегти документ для редагування…",
   "Saved as an editable document": "Збережено як документ для редагування",
   "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "Приховані області залишаються редагованими: будь-хто з цим файлом може їх відкрити. Щоб поділитися, експортуйте зображення.",

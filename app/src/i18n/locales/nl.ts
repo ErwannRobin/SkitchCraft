@@ -288,8 +288,6 @@ const strings: Record<string, string> = {
   "Drag to adjust (double-click: 0)": "Sleep om aan te passen (dubbelklik: 0)",
   "Show in Finder": "Toon in Finder",
   "Show in folder": "Toon in map",
-  "Unpin the options": "Opties losmaken",
-  "Pin the options above the image": "Opties boven de afbeelding vastzetten",
   "Save editable document…": "Bewerkbaar document bewaren…",
   "Saved as an editable document": "Bewaard als bewerkbaar document",
   "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "Verborgen gebieden blijven bewerkbaar: iedereen met dit bestand kan ze onthullen. Exporteer een afbeelding om te delen.",

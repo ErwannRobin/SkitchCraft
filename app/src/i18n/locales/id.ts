@@ -288,8 +288,6 @@ const strings: Record<string, string> = {
   "Drag to adjust (double-click: 0)": "Seret untuk menyesuaikan (klik dua kali: 0)",
   "Show in Finder": "Tampilkan di Finder",
   "Show in folder": "Tampilkan di folder",
-  "Unpin the options": "Lepas sematan opsi",
-  "Pin the options above the image": "Sematkan opsi di atas gambar",
   "Save editable document…": "Simpan dokumen yang dapat diedit…",
   "Saved as an editable document": "Disimpan sebagai dokumen yang dapat diedit",
   "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "Area yang disamarkan tetap dapat diedit: siapa pun yang punya file ini bisa membukanya. Untuk berbagi, ekspor gambar.",

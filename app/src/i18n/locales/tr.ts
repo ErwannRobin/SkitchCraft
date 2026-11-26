@@ -288,8 +288,6 @@ const strings: Record<string, string> = {
   "Drag to adjust (double-click: 0)": "Ayarlamak için sürükleyin (çift tık: 0)",
   "Show in Finder": "Finder’da göster",
   "Show in folder": "Klasörde göster",
-  "Unpin the options": "Seçeneklerin sabitlemesini kaldır",
-  "Pin the options above the image": "Seçenekleri resmin üstüne sabitle",
   "Save editable document…": "Düzenlenebilir belge olarak kaydet…",
   "Saved as an editable document": "Düzenlenebilir belge olarak kaydedildi",
   "Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.": "Gizlenen alanlar düzenlenebilir kalır: bu dosyaya sahip herkes onları açabilir. Paylaşmak için bir resim dışa aktarın.",
