@@ -1,5 +1,5 @@
 // The small always-on-top window shown while a screen recording runs (label `rec-bar`): elapsed time, Record / Pause (a
-// recording starts paused, the user starts it when ready), Microphone, Camera, Fullscreen, Cancel and Stop; a second row
+// recording starts paused, the user starts it when ready), Microphone, Computer sound, Camera, Fullscreen, Cancel and Stop; a second row
 // of drawing tools, always there (picking a tool draws with it, picking it again stops drawing; with the camera selected,
 // colours and size go to its border). Nothing in the first row moves or changes width when the state changes. macOS and Windows keep it out of the recording. The bar is the
 // source of truth of the studio (docs/recording-studio.md): the overlay and the camera bubble follow it through events.
@@ -15,7 +15,7 @@ import {
   EV, itemActive, itemForTool, liveToolForKey, listenStudio, loadToolStyle, nextSize, resizeWindow, sameColor, saveToolStyle, sendTo, START_TOOL, styleForItem,
   SWATCHES, TOOL_ITEMS, type LiveTool, type StudioHello, type StudioKey, type StudioLabel, type ToolItem,
 } from './studio';
-import { CameraIcon, FullscreenIcon, MicIcon, UndoIcon } from './StudioIcons';
+import { CameraIcon, FullscreenIcon, MicIcon, SpeakerIcon, UndoIcon } from './StudioIcons';
 import { useRecording } from './useRecording';
 import './record.css';
 import { keyTip, useKeysShown } from '../ui/shortcutHints';
@@ -41,6 +41,8 @@ export function RecordBar({ backend }: { backend: Backend }) {
   const [camera, setCamera] = useState(false);
   const [audio, setAudio] = useState(false);
   const [canAudio, setCanAudio] = useState(false);
+  const [sysAudio, setSysAudio] = useState(false);
+  const [canSysAudio, setCanSysAudio] = useState(false);
   const [cameraFs, setCameraFs] = useState(false);
   /** The camera bubble is selected (a click on it): the colours and the size apply to its border until a tool is picked. */
   const [camSel, setCamSel] = useState(false);
@@ -54,7 +56,11 @@ export function RecordBar({ backend }: { backend: Backend }) {
   useEffect(() => {
     let alive = true;
     const offs: (() => void)[] = [];
-    void backend.studioInfo().then((i) => { if (alive && i) { setCamera(i.camera); setAudio(i.audio); setCanAudio(!!i.canAudio || i.audio); } }).catch(() => {});
+    void backend.studioInfo().then((i) => {
+      if (!alive || !i) return;
+      setCamera(i.camera); setAudio(i.audio); setCanAudio(!!i.canAudio || i.audio);
+      setSysAudio(!!i.systemAudio); setCanSysAudio(!!i.canSystemAudio || !!i.systemAudio);
+    }).catch(() => {});
     void (async () => {
       const list = await Promise.all([
         listenStudio<StudioHello>(EV.hello, ({ label }) => {
@@ -104,6 +110,10 @@ export function RecordBar({ backend }: { backend: Backend }) {
   const setMic = (on: boolean) => {
     setAudio(on);
     void backend.studioAudio(on).catch(() => setAudio(!on));
+  };
+  const setSys = (on: boolean) => {
+    setSysAudio(on);
+    void backend.studioSystemAudio(on).catch(() => setSysAudio(!on));
   };
   const toggleCamera = () => {
     const on = !camera;
@@ -205,6 +215,8 @@ export function RecordBar({ backend }: { backend: Backend }) {
         )}
         <span className="rec-sep" aria-hidden="true" />
         {canAudio && toggle(audio, t('Microphone'), <MicIcon />, () => setMic(!audio))}
+        {canSysAudio && toggle(sysAudio, t('Computer sound'), <SpeakerIcon />, () => setSys(!sysAudio), undefined, '',
+          t('Computer sound: what this computer plays'))}
         {toggle(camera, t('Camera'), <CameraIcon />, toggleCamera, undefined, camSel ? ' rec-selected' : '',
           camSel ? t('Camera selected: the colours and the size change its border') : t('Camera'))}
         {/* always there and never greyed out: with the camera off it turns the camera on, full */}

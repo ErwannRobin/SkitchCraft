@@ -5,7 +5,8 @@
 //!    `record_screen_picked`), or a region dragged on any screen's `rec-region-<n>` overlay (`record_region_picked`); on
 //!    Wayland the system picker (`slurp`) instead;
 //! 2. the recorder process (`sc_capture::record`), with a small always-on-top `rec-bar` window (Stop, Discard) that
-//!    is kept out of the recording where the OS allows it;
+//!    is kept out of the recording where the OS allows it; every helper window also shows over full-screen apps
+//!    (macOS: on every Space, `join_all_spaces`), so an app in full screen can be recorded;
 //! 3. the studio (docs/recording-studio.md): `rec-draw` over the recorded area (live drawing) and, with the camera
 //!    option, the `rec-camera` bubble. Both are real windows that are not content-protected, so the recording
 //!    shows them; `studio_info`, `studio_camera` and `studio_draw` serve them and the bar;
@@ -19,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use sc_capture::CaptureMode;
-use sc_capture::record::{Area, Rect};
+use sc_capture::record::{Area, Audio, Rect};
 use serde::{Deserialize, Serialize};
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize,
@@ -82,6 +83,8 @@ pub struct RecordState {
     pause: Arc<AtomicBool>,
     /// Asked for by the bar: record the microphone (from the next segment; a running one restarts).
     audio: Arc<AtomicBool>,
+    /// Asked for by the bar: record the computer's own sound (likewise).
+    system_audio: Arc<AtomicBool>,
     /// The region overlays pick a window (a click) instead of a dragged region.
     window_pick: AtomicBool,
     /// Where the running recording is, `None` when none runs.
@@ -103,6 +106,10 @@ pub struct StudioInfo {
     audio: bool,
     /// The microphone can be recorded here (the bar offers its switch).
     can_audio: bool,
+    /// The computer's own sound is recorded.
+    system_audio: bool,
+    /// The computer's own sound can be recorded here (the bar offers its switch).
+    can_system_audio: bool,
     /// The camera bubble is open.
     camera: bool,
 }
@@ -122,6 +129,8 @@ struct Studio {
 pub struct RecordOptions {
     /// Record the microphone.
     pub audio: bool,
+    /// Record the computer's own sound (what it plays).
+    pub system_audio: bool,
     /// Show the camera bubble.
     pub camera: bool,
 }
@@ -354,6 +363,33 @@ fn place(w: &WebviewWindow, r: PhysRect, size: bool) {
     }
 }
 
+/// macOS: the helper window shows on every Space, a full-screen app's Space too (`CanJoinAllSpaces`,
+/// `FullScreenAuxiliary`): the pickers open over a full-screen app, and the bar and the studio stay on screen when the
+/// user moves to another Space while recording. Elsewhere an always-on-top window already shows over full-screen apps.
+fn join_all_spaces(w: &WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    {
+        let w2 = w.clone();
+        let _ = w.run_on_main_thread(move || {
+            use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
+            let Ok(ptr) = w2.ns_window() else { return };
+            if ptr.is_null() {
+                return;
+            }
+            // SAFETY: Tauri hands out the window's NSWindow pointer; we are on the main thread.
+            let ns: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
+            ns.setCollectionBehavior(
+                (ns.collectionBehavior()
+                    | NSWindowCollectionBehavior::CanJoinAllSpaces
+                    | NSWindowCollectionBehavior::FullScreenAuxiliary)
+                    & !NSWindowCollectionBehavior::MoveToActiveSpace,
+            );
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = w;
+}
+
 /// Opens one transparent picker overlay per monitor (`<prefix><index>`), the one under the pointer focused.
 fn open_overlays(
     app: &AppHandle,
@@ -379,6 +415,7 @@ fn open_overlays(
             .visible(false)
             .build()
             .map_err(window_error)?;
+        join_all_spaces(&w);
         place(&w, monitor_rect(m), true);
         let _ = w.show();
         if focus {
@@ -505,6 +542,7 @@ fn open_bar(app: &AppHandle, monitor: &PhysRect, area: Option<PhysRect>) -> Resu
         .visible(false)
         .build()
         .map_err(window_error)?;
+    join_all_spaces(&w);
     let _ = w.set_size(LogicalSize::new(BAR_SIZE.0, BAR_SIZE.1));
     place(&w, bar, false);
     let _ = w.show();
@@ -537,6 +575,7 @@ fn studio_window(
         .visible(false)
         .build()
         .map_err(window_error)?;
+    join_all_spaces(&w);
     place(&w, rect, true);
     let _ = w.show();
     Ok(w)
@@ -574,11 +613,14 @@ fn open_studio(
     area: PhysRect,
     options: RecordOptions,
 ) -> Result<(), CmdError> {
+    let caps = sc_capture::capabilities();
     let info = StudioInfo {
         area: area.logical(),
         scale: area.scale,
         audio: options.audio,
-        can_audio: sc_capture::capabilities().video_audio,
+        can_audio: caps.video_audio,
+        system_audio: options.system_audio,
+        can_system_audio: caps.video_system_audio,
         camera: false,
     };
     if let Ok(mut s) = state.studio.lock() {
@@ -747,6 +789,8 @@ pub async fn record_screen(
     let monitor = monitor_here(&app, &window)
         .ok_or_else(|| CmdError::new("unavailable", "no screen found"))?;
     let screen = monitor_rect(&monitor);
+    // started from another app by a record shortcut: the window stayed hidden, and shows the saved video
+    let was_hidden = !window.is_visible().unwrap_or(true) || window.is_minimized().unwrap_or(false);
     if hide_window {
         let _ = window.hide();
         pause(HIDE_DELAY).await;
@@ -756,7 +800,10 @@ pub async fn record_screen(
     close_overlays(&app, SCREEN_PREFIX);
     close(&app, BAR_LABEL);
     close_studio(&app);
-    restore(&window, hide_window);
+    restore(
+        &window,
+        hide_window || (was_hidden && matches!(result, Ok(Some(_)))),
+    );
     result
 }
 
@@ -830,10 +877,13 @@ async fn run(
     // 2. the recorder
     // ready but paused: the user starts it from the bar when ready
     let c = cancel.clone();
-    let rec = blocking(move || {
-        sc_capture::record::start(area, options.audio, true, &c).map_err(capture_error)
-    })
-    .await;
+    let audio = Audio {
+        mic: options.audio,
+        system: options.system_audio,
+    };
+    let rec =
+        blocking(move || sc_capture::record::start(area, audio, true, &c).map_err(capture_error))
+            .await;
     let Some(mut rec) = (match rec {
         Err(e) if e.code == "cancelled" => return Ok(None),
         r => r?,
@@ -842,6 +892,9 @@ async fn run(
     };
     state.pause.store(true, Ordering::SeqCst);
     state.audio.store(options.audio, Ordering::SeqCst);
+    state
+        .system_audio
+        .store(options.system_audio, Ordering::SeqCst);
     if let Ok(mut c) = state.clock.lock() {
         *c = Some(Clock {
             phase: Phase::Paused,
@@ -861,11 +914,12 @@ async fn run(
     // 3. until stopped; a pause ends the recorder's segment, resuming starts a new one
     let dest = destination(app);
     let saved = dest.clone();
-    let (app, clock, pause, audio) = (
+    let (app, clock, pause, mic, system) = (
         app.clone(),
         state.clock.clone(),
         state.pause.clone(),
         state.audio.clone(),
+        state.system_audio.clone(),
     );
     blocking(move || {
         loop {
@@ -875,16 +929,20 @@ async fn run(
             if stop.load(Ordering::SeqCst) {
                 break;
             }
-            // the microphone switch: from the next segment; a running segment ends and the next one starts at once
-            let mic = audio.load(Ordering::SeqCst);
-            if mic != rec.audio() {
+            // the sound switches: from the next segment; a running segment ends and the next one starts at once
+            let wanted = Audio {
+                mic: mic.load(Ordering::SeqCst),
+                system: system.load(Ordering::SeqCst),
+            };
+            if wanted != rec.audio() {
                 let running = !rec.is_paused();
                 if running {
                     rec.pause().map_err(capture_error)?;
                 }
-                if let Err(e) = rec.set_audio(mic) {
-                    log::warn!("microphone: {e}");
-                    audio.store(rec.audio(), Ordering::SeqCst);
+                if let Err(e) = rec.set_audio(wanted) {
+                    log::warn!("sound: {e}");
+                    mic.store(rec.audio().mic, Ordering::SeqCst);
+                    system.store(rec.audio().system, Ordering::SeqCst);
                 }
                 if running && let Err(e) = rec.resume() {
                     log::warn!("recording could not resume: {e}");
@@ -1052,6 +1110,17 @@ pub fn studio_audio(state: tauri::State<'_, RecordState>, on: bool) {
         && let Some(st) = s.as_mut()
     {
         st.info.audio = on;
+    }
+}
+
+/// Records the computer's own sound or not (the bar's switch), like [`studio_audio`].
+#[tauri::command]
+pub fn studio_system_audio(state: tauri::State<'_, RecordState>, on: bool) {
+    state.system_audio.store(on, Ordering::SeqCst);
+    if let Ok(mut s) = state.studio.lock()
+        && let Some(st) = s.as_mut()
+    {
+        st.info.system_audio = on;
     }
 }
 
@@ -1268,7 +1337,9 @@ mod tests {
         let o: RecordOptions = serde_json::from_str("{}").unwrap();
         assert_eq!(o, RecordOptions::default());
         let o: RecordOptions = serde_json::from_str(r#"{"audio":true,"camera":false}"#).unwrap();
-        assert!(o.audio && !o.camera);
+        assert!(o.audio && !o.camera && !o.system_audio);
+        let o: RecordOptions = serde_json::from_str(r#"{"systemAudio":true}"#).unwrap();
+        assert!(o.system_audio && !o.audio);
     }
 
     #[test]
@@ -1285,13 +1356,16 @@ mod tests {
             scale: 2.0,
             audio: true,
             can_audio: true,
+            system_audio: false,
+            can_system_audio: true,
             camera: false,
         };
         assert_eq!(
             serde_json::to_value(&info).unwrap(),
             serde_json::json!({
                 "area": {"x": 100.0, "y": 50.0, "w": 400.0, "h": 300.0},
-                "scale": 2.0, "audio": true, "canAudio": true, "camera": false
+                "scale": 2.0, "audio": true, "canAudio": true, "systemAudio": false,
+                "canSystemAudio": true, "camera": false
             })
         );
     }

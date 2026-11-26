@@ -7,8 +7,10 @@
 //!
 //! The caller says what to record: an [`Area::Rect`] it picked itself (its own region overlay, or the monitor under
 //! the pointer), or [`Area::Pick`] where the system picker (`slurp`) is used. [`rect_from_app`] tells which one the
-//! platform wants. The microphone is recorded when asked (`audio`): macOS `screencapture -g`, ffmpeg with a PulseAudio
-//! (Linux) or DirectShow (Windows) input, `wf-recorder -a`.
+//! platform wants. The microphone is recorded when asked ([`Audio::mic`]): macOS `screencapture -g`, ffmpeg with a
+//! PulseAudio (Linux) or DirectShow (Windows) input, `wf-recorder -a`. The computer's own sound ([`Audio::system`]):
+//! Linux through the PulseAudio monitor of the default output (ffmpeg, wf-recorder); macOS (ScreenCaptureKit, 13+) and
+//! Windows (WASAPI loopback) capture it beside the recorder and mix it into each segment when the segment ends.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -28,6 +30,27 @@ const START_CHECK: Duration = Duration::from_millis(700);
 /// How long a recorder may take to finish writing its file after being told to stop.
 const STOP_TIMEOUT: Duration = Duration::from_secs(20);
 const POLL: Duration = Duration::from_millis(50);
+
+/// The sound a recording takes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Audio {
+    /// The microphone (the default input).
+    pub mic: bool,
+    /// The computer's own sound: what it plays on its default output.
+    pub system: bool,
+}
+
+#[cfg(target_os = "macos")]
+use crate::sound_mac as tap;
+#[cfg(windows)]
+use crate::sound_win as tap;
+
+/// PulseAudio source of the microphone: the default input.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+const PULSE_MIC: &str = "default";
+/// PulseAudio source of the computer's sound: the monitor of the default output (PipeWire serves it too).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+const PULSE_SYSTEM: &str = "@DEFAULT_MONITOR@";
 
 /// A rectangle on the desktop. Units: points on macOS (global, origin at the top left of the main display),
 /// physical pixels elsewhere (global desktop coordinates).
@@ -82,8 +105,12 @@ pub struct Recording {
     area: Area,
     /// The part of the recorded screen to keep (`None`: all of it).
     crop: Option<Crop>,
-    /// The microphone is recorded (by the next segment when paused).
-    audio: bool,
+    /// The sound recorded (by the next segment when paused).
+    audio: Audio,
+    /// The computer's sound of the running segment, captured beside the recorder and mixed into the segment when it
+    /// ends (macOS, Windows; Linux records it through the recorder itself).
+    #[cfg(any(target_os = "macos", windows))]
+    tap: Option<tap::Tap>,
     /// Finished segments, in order.
     parts: Vec<PathBuf>,
     /// The segment being recorded.
@@ -185,13 +212,13 @@ fn base_modes() -> (Vec<CaptureMode>, Option<String>) {
     }
 }
 
-/// Starts recording, with the microphone when `audio` (a resume after a pause keeps it; [`Recording::set_audio`]
-/// changes it). `paused`: ready but not recording yet, [`Recording::resume`] starts the first segment. `Ok(None)`: the
+/// Starts recording, with the sound of `audio` (a resume after a pause keeps it; [`Recording::set_audio`] changes
+/// it). `paused`: ready but not recording yet, [`Recording::resume`] starts the first segment. `Ok(None)`: the
 /// user dismissed the system picker. Blocks only while that picker is open (polling `cancel`) and for a short check
 /// that the recorder really started.
 pub fn start(
     area: Area,
-    audio: bool,
+    audio: Audio,
     paused: bool,
     cancel: &AtomicBool,
 ) -> Result<Option<Recording>, CaptureError> {
@@ -214,6 +241,8 @@ pub fn start(
         area,
         crop,
         audio,
+        #[cfg(any(target_os = "macos", windows))]
+        tap: None,
         parts: Vec::new(),
         out,
         err: dir.path().join("recorder.log"),
@@ -242,6 +271,21 @@ impl Recording {
         if let Some(last) = self.plan.args.last_mut() {
             *last = self.out.as_os_str().to_owned();
         }
+        // the computer's sound starts first, so that it covers the whole video
+        #[cfg(any(target_os = "macos", windows))]
+        {
+            self.tap = None;
+            if self.audio.system {
+                let path = self
+                    .dir
+                    .path()
+                    .join(format!("sound-{}.{}", self.parts.len(), tap::EXT));
+                match tap::start(&path) {
+                    Ok(t) => self.tap = Some(t),
+                    Err(e) => eprintln!("recording: the computer's sound is not recorded: {e}"),
+                }
+            }
+        }
         let log = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -254,6 +298,7 @@ impl Recording {
             .stderr(Stdio::from(log));
         no_console(&mut cmd);
         let child = cmd.spawn().map_err(|e| {
+            self.drop_tap();
             if e.kind() == std::io::ErrorKind::NotFound {
                 CaptureError::Unavailable(format!("{} is missing", self.plan.name))
             } else {
@@ -265,11 +310,20 @@ impl Recording {
         let t0 = Instant::now();
         while t0.elapsed() < START_CHECK {
             if self.has_exited() {
+                self.drop_tap();
                 return Err(self.failure("stopped as soon as it started"));
             }
             std::thread::sleep(POLL);
         }
         Ok(())
+    }
+
+    /// Stops capturing the computer's sound and throws it away.
+    fn drop_tap(&mut self) {
+        #[cfg(any(target_os = "macos", windows))]
+        {
+            self.tap = None;
+        }
     }
 
     /// True once the running recorder ended (on its own, it failed). False while paused.
@@ -297,13 +351,13 @@ impl Recording {
         self.parts.is_empty() && self.child.is_none()
     }
 
-    /// The microphone is recorded.
-    pub fn audio(&self) -> bool {
+    /// The sound recorded.
+    pub fn audio(&self) -> Audio {
         self.audio
     }
 
-    /// Records the microphone (or not) from the next segment on: call it while paused.
-    pub fn set_audio(&mut self, audio: bool) -> Result<(), CaptureError> {
+    /// Records this sound from the next segment on: call it while paused.
+    pub fn set_audio(&mut self, audio: Audio) -> Result<(), CaptureError> {
         if audio == self.audio {
             return Ok(());
         }
@@ -315,13 +369,10 @@ impl Recording {
                 };
                 self.plan = plan;
             }
-            // the system picker's answer is in the plan (wf-recorder -g …): only the audio flag changes
+            // the system picker's answer is in the plan (wf-recorder -g <geometry> …): only the audio changes
             Area::Pick(_) => {
-                let a = &mut self.plan.args;
-                if audio {
-                    a.insert(2.min(a.len()), "-a".into());
-                } else {
-                    a.retain(|x| x != "-a");
+                if let Some(geometry) = self.plan.args.get(1).and_then(|g| g.to_str()) {
+                    self.plan.args = wf_recorder_args(geometry, audio, &self.out);
                 }
             }
         }
@@ -337,10 +388,17 @@ impl Recording {
         Ok(())
     }
 
-    /// Stops the running recorder, waits for its file and keeps it as a segment.
+    /// Stops the running recorder, waits for its file and keeps it as a segment (with the computer's sound mixed in,
+    /// when it was captured beside it).
     fn end_segment(&mut self) -> Result<(), CaptureError> {
-        if !self.has_exited() {
+        let running = !self.has_exited();
+        if running {
             self.ask_to_stop();
+        }
+        // the computer's sound stops with the video: the two are lined up by their ends
+        #[cfg(any(target_os = "macos", windows))]
+        let sound = self.tap.take().map(tap::Tap::stop);
+        if running {
             let t0 = Instant::now();
             while !self.has_exited() {
                 if t0.elapsed() > STOP_TIMEOUT {
@@ -361,7 +419,31 @@ impl Recording {
         if size == 0 {
             return Err(self.failure("produced no video"));
         }
-        self.parts.push(self.out.clone());
+        #[cfg(any(target_os = "macos", windows))]
+        let part = match sound {
+            Some(Ok(sound)) => {
+                let mixed = self.dir.path().join(format!(
+                    "part-{}-sound.{}",
+                    self.parts.len(),
+                    extension()
+                ));
+                match tap::mix(&self.out, &sound, self.audio.mic, &mixed) {
+                    Ok(()) => mixed,
+                    Err(e) => {
+                        eprintln!("recording: cannot mix in the computer's sound: {e}");
+                        self.out.clone()
+                    }
+                }
+            }
+            Some(Err(e)) => {
+                eprintln!("recording: the computer's sound was not recorded: {e}");
+                self.out.clone()
+            }
+            None => self.out.clone(),
+        };
+        #[cfg(not(any(target_os = "macos", windows)))]
+        let part = self.out.clone();
+        self.parts.push(part);
         Ok(())
     }
 
@@ -536,7 +618,7 @@ fn screen_and_crop(displays: &[crate::util::DisplayRect], r: Rect) -> (Area, Opt
 #[allow(unused_variables)]
 fn plan(
     area: Area,
-    audio: bool,
+    audio: Audio,
     out: &Path,
     cancel: &AtomicBool,
 ) -> Result<Option<Plan>, CaptureError> {
@@ -548,7 +630,7 @@ fn plan(
         Ok(Some(Plan {
             exe: "/usr/sbin/screencapture".into(),
             name: "screencapture".into(),
-            args: screencapture_args(r, audio, out),
+            args: screencapture_args(r, audio.mic, out),
             stop: Stop::Interrupt,
         }))
     }
@@ -561,17 +643,17 @@ fn plan(
             CaptureError::Unavailable("screen recording needs ffmpeg on PATH".into())
         })?;
         let enc = h264_encoder(&exe);
-        let mic = if audio {
-            Some(Mic::Dshow(dshow_audio_device(&exe).ok_or_else(|| {
+        // the computer's sound is captured beside ffmpeg (WASAPI loopback, see `sound_win`)
+        let mut sounds = Vec::new();
+        if audio.mic {
+            sounds.push(Sound::Dshow(dshow_audio_device(&exe).ok_or_else(|| {
                 CaptureError::Unavailable("no microphone found".into())
-            })?))
-        } else {
-            None
-        };
+            })?));
+        }
         Ok(Some(Plan {
             exe,
             name: "ffmpeg".into(),
-            args: ffmpeg_args(&Grab::Gdi, r, enc, mic.as_ref(), out),
+            args: ffmpeg_args(&Grab::Gdi, r, enc, &sounds, out),
             stop: Stop::Quit,
         }))
     }
@@ -584,20 +666,22 @@ fn plan(
                 })?;
                 let display = std::env::var("DISPLAY").unwrap_or_else(|_| ":0".into());
                 let enc = h264_encoder(&exe);
-                let mic = if audio {
-                    if !pulse_available(&exe) {
-                        return Err(CaptureError::Unavailable(
-                            "this ffmpeg cannot record the microphone (no pulse input)".into(),
-                        ));
-                    }
-                    Some(Mic::Pulse)
-                } else {
-                    None
-                };
+                if (audio.mic || audio.system) && !pulse_available(&exe) {
+                    return Err(CaptureError::Unavailable(
+                        "this ffmpeg cannot record sound (no pulse input)".into(),
+                    ));
+                }
+                let mut sounds = Vec::new();
+                if audio.mic {
+                    sounds.push(Sound::Pulse(PULSE_MIC.into()));
+                }
+                if audio.system {
+                    sounds.push(Sound::Pulse(PULSE_SYSTEM.into()));
+                }
                 Ok(Some(Plan {
                     exe,
                     name: "ffmpeg".into(),
-                    args: ffmpeg_args(&Grab::X11(display), r, enc, mic.as_ref(), out),
+                    args: ffmpeg_args(&Grab::X11(display), r, enc, &sounds, out),
                     stop: Stop::Quit,
                 }))
             }
@@ -651,13 +735,13 @@ enum Grab {
     X11(String),
 }
 
-/// Where ffmpeg takes the microphone from.
+/// A sound input of ffmpeg.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
-enum Mic {
-    /// PulseAudio's default source (also served by PipeWire).
+enum Sound {
+    /// A PulseAudio source, by name (also served by PipeWire): [`PULSE_MIC`] or [`PULSE_SYSTEM`].
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-    Pulse,
+    Pulse(String),
     /// A DirectShow audio device, by name.
     #[cfg_attr(not(windows), allow(dead_code))]
     Dshow(String),
@@ -719,7 +803,7 @@ fn h264_encoder(ffmpeg: &Path) -> Encoder {
 }
 
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
-fn ffmpeg_args(grab: &Grab, r: Rect, enc: Encoder, mic: Option<&Mic>, out: &Path) -> Vec<OsString> {
+fn ffmpeg_args(grab: &Grab, r: Rect, enc: Encoder, sounds: &[Sound], out: &Path) -> Vec<OsString> {
     let (x, y, w, h) = even_rect(r);
     let mut a: Vec<String> = vec![
         "-hide_banner".into(),
@@ -728,8 +812,8 @@ fn ffmpeg_args(grab: &Grab, r: Rect, enc: Encoder, mic: Option<&Mic>, out: &Path
         "error".into(),
         "-y".into(),
     ];
-    if mic.is_some() {
-        // the grabber and the audio device fill their queues at their own pace
+    if !sounds.is_empty() {
+        // the grabber and the audio devices fill their queues at their own pace
         a.extend(["-thread_queue_size", "512"].map(String::from));
     }
     match grab {
@@ -762,19 +846,38 @@ fn ffmpeg_args(grab: &Grab, r: Rect, enc: Encoder, mic: Option<&Mic>, out: &Path
             format!("{display}+{x},{y}"),
         ]),
     }
-    if let Some(mic) = mic {
+    for sound in sounds {
         a.extend(["-thread_queue_size", "512"].map(String::from));
-        match mic {
-            Mic::Pulse => a.extend(["-f", "pulse", "-i", "default"].map(String::from)),
-            Mic::Dshow(name) => a.extend([
+        match sound {
+            Sound::Pulse(source) => {
+                a.extend(["-f".into(), "pulse".into(), "-i".into(), source.clone()])
+            }
+            Sound::Dshow(name) => a.extend([
                 "-f".into(),
                 "dshow".into(),
                 "-i".into(),
                 format!("audio={name}"),
             ]),
         }
+    }
+    match sounds.len() {
+        0 => {}
         // video from input 0, audio from input 1
-        a.extend(["-map", "0:v:0", "-map", "1:a:0"].map(String::from));
+        1 => a.extend(["-map", "0:v:0", "-map", "1:a:0"].map(String::from)),
+        // several sounds (microphone and computer) are mixed into one track, at full volume each
+        n => {
+            let inputs: String = (1..=n).map(|i| format!("[{i}:a]")).collect();
+            a.extend([
+                "-filter_complex".into(),
+                format!("{inputs}amix=inputs={n}:duration=longest:normalize=0[a]"),
+                "-map".into(),
+                "0:v:0".into(),
+                "-map".into(),
+                "[a]".into(),
+            ]);
+        }
+    }
+    if !sounds.is_empty() {
         a.extend(["-c:a", "aac", "-b:a", "160k"].map(String::from));
     }
     a.extend(enc.args().iter().map(|s| s.to_string()));
@@ -784,11 +887,14 @@ fn ffmpeg_args(grab: &Grab, r: Rect, enc: Encoder, mic: Option<&Mic>, out: &Path
     a
 }
 
+/// wf-recorder takes one sound source: the computer's sound (the monitor of the default output) when asked, else
+/// the microphone (the default source).
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn wf_recorder_args(geometry: &str, audio: bool, out: &Path) -> Vec<OsString> {
+fn wf_recorder_args(geometry: &str, audio: Audio, out: &Path) -> Vec<OsString> {
     let mut a: Vec<OsString> = vec!["-g".into(), geometry.into()];
-    if audio {
-        // the default audio source
+    if audio.system {
+        a.push(format!("--audio={PULSE_SYSTEM}").into());
+    } else if audio.mic {
         a.push("-a".into());
     }
     // no -c: wf-recorder's default codec, which the distribution builds to match its ffmpeg
@@ -900,6 +1006,156 @@ pub(crate) fn audio_available() -> bool {
     #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     {
         false
+    }
+}
+
+/// True when the computer's own sound can be recorded here (macOS 13+: ScreenCaptureKit; Windows: ffmpeg mixes the
+/// WASAPI loopback capture in; Linux X11: ffmpeg with a pulse input; Wayland: wf-recorder). Cheap.
+pub(crate) fn system_audio_available() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        tap::available()
+    }
+    #[cfg(windows)]
+    {
+        find_ffmpeg().is_some()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        audio_available()
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+    {
+        false
+    }
+}
+
+/// ffmpeg arguments that mix the computer's sound (`sound`: raw samples of `format`, see [`RawFormat`]) into `video`
+/// and write `out`, the video copied as is. The two are lined up by their ends: `offset` = sound length − video
+/// length (seconds); the sound's extra start is cut, or a late sound is delayed. `mic`: the video has a microphone
+/// track, mixed with the computer's sound at full volume each.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn mix_args(
+    video: &Path,
+    sound: &Path,
+    format: RawFormat,
+    offset: f64,
+    mic: bool,
+    out: &Path,
+) -> Vec<OsString> {
+    let line_up = if offset >= 0.0 {
+        format!("atrim=start={offset:.3},asetpts=PTS-STARTPTS")
+    } else {
+        format!("adelay={}:all=1", (-offset * 1000.0).round() as i64)
+    };
+    let filter = if mic {
+        format!("[1:a]{line_up}[s];[0:a][s]amix=inputs=2:duration=first:normalize=0[a]")
+    } else {
+        format!("[1:a]{line_up},apad[a]")
+    };
+    let mut a: Vec<OsString> = ["-hide_banner", "-loglevel", "error", "-y", "-i"]
+        .map(OsString::from)
+        .to_vec();
+    a.push(video.as_os_str().to_owned());
+    a.extend(
+        [
+            "-f".to_string(),
+            format.sample.to_string(),
+            "-ar".into(),
+            format.rate.to_string(),
+            "-ac".into(),
+            format.channels.to_string(),
+            "-i".into(),
+        ]
+        .map(OsString::from),
+    );
+    a.push(sound.as_os_str().to_owned());
+    a.extend(
+        [
+            "-filter_complex",
+            &filter,
+            "-map",
+            "0:v:0",
+            "-map",
+            "[a]",
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "160k",
+            // the padded sound ends with the video
+            "-shortest",
+            "-movflags",
+            "+faststart",
+        ]
+        .map(OsString::from),
+    );
+    a.push(out.as_os_str().to_owned());
+    a
+}
+
+/// Raw samples as ffmpeg reads them (`-f <sample> -ar <rate> -ac <channels>`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) struct RawFormat {
+    /// ffmpeg's name of the sample format: `f32le`, `s16le`, `s24le` or `s32le`.
+    pub sample: &'static str,
+    pub rate: u32,
+    pub channels: u16,
+}
+
+/// The length of the media in ffmpeg's log (`Duration: 00:01:02.50`), in seconds.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn parse_duration(log: &str) -> Option<f64> {
+    let rest = &log[log.find("Duration: ")? + "Duration: ".len()..];
+    let hms = rest.split([',', '\n']).next()?.trim();
+    let mut secs = 0.0;
+    for part in hms.split(':') {
+        secs = secs * 60.0 + part.parse::<f64>().ok()?;
+    }
+    Some(secs)
+}
+
+/// Mixes the computer's sound into a segment with ffmpeg (Windows).
+#[cfg(windows)]
+pub(crate) fn ffmpeg_mix(
+    video: &Path,
+    sound: &Path,
+    format: RawFormat,
+    sound_secs: f64,
+    mic: bool,
+    out: &Path,
+) -> Result<(), String> {
+    let exe = find_ffmpeg().ok_or("ffmpeg is missing")?;
+    let mut probe = Command::new(&exe);
+    probe
+        .args(["-hide_banner", "-i"])
+        .arg(video)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null());
+    no_console(&mut probe);
+    let log = probe.output().map_err(|e| e.to_string())?;
+    let video_secs = parse_duration(&String::from_utf8_lossy(&log.stderr))
+        .ok_or("cannot read the video's length")?;
+    let mut cmd = Command::new(&exe);
+    cmd.args(mix_args(
+        video,
+        sound,
+        format,
+        sound_secs - video_secs,
+        mic,
+        out,
+    ))
+    .stdin(Stdio::null())
+    .stdout(Stdio::null());
+    no_console(&mut cmd);
+    let done = cmd.output().map_err(|e| e.to_string())?;
+    if done.status.success() {
+        Ok(())
+    } else {
+        let _ = std::fs::remove_file(out);
+        Err(String::from_utf8_lossy(&done.stderr).trim().to_string())
     }
 }
 
@@ -1207,7 +1463,7 @@ mod tests {
             &Grab::X11(":1".into()),
             R,
             Encoder::X264,
-            None,
+            &[],
             Path::new("/t/r.mp4"),
         ));
         let i = x11.iter().position(|a| a == "-i").unwrap();
@@ -1219,7 +1475,7 @@ mod tests {
             &Grab::Gdi,
             R,
             Encoder::OpenH264,
-            None,
+            &[],
             Path::new("r.mp4"),
         ));
         assert!(gdi.contains(&"libopenh264".to_string()));
@@ -1242,7 +1498,7 @@ mod tests {
             &Grab::X11(":1".into()),
             R,
             Encoder::X264,
-            Some(&Mic::Pulse),
+            &[Sound::Pulse(PULSE_MIC.into())],
             Path::new("/t/r.mp4"),
         ));
         let (video, audio, map, codec, enc) = (
@@ -1258,12 +1514,109 @@ mod tests {
             &Grab::Gdi,
             R,
             Encoder::X264,
-            Some(&Mic::Dshow("Microphone (USB)".into())),
+            &[Sound::Dshow("Microphone (USB)".into())],
             Path::new("r.mp4"),
         ));
         pos(&gdi, &["-f", "dshow", "-i", "audio=Microphone (USB)"]);
         assert!(pos(&gdi, &["-i", "desktop"]) < pos(&gdi, &["-f", "dshow"]));
         assert_eq!(gdi.last().unwrap(), "r.mp4");
+    }
+
+    #[test]
+    fn microphone_and_computer_sound_are_mixed() {
+        let x11 = s(ffmpeg_args(
+            &Grab::X11(":1".into()),
+            R,
+            Encoder::X264,
+            &[
+                Sound::Pulse(PULSE_MIC.into()),
+                Sound::Pulse(PULSE_SYSTEM.into()),
+            ],
+            Path::new("/t/r.mp4"),
+        ));
+        let joined = x11.join(" ");
+        assert!(joined.contains("-f pulse -i default"), "{joined}");
+        assert!(joined.contains("-f pulse -i @DEFAULT_MONITOR@"), "{joined}");
+        assert!(
+            joined.contains(
+                "-filter_complex [1:a][2:a]amix=inputs=2:duration=longest:normalize=0[a] -map 0:v:0 -map [a]"
+            ),
+            "{joined}"
+        );
+        assert!(!joined.contains("1:a:0"));
+        assert!(joined.contains("-c:a aac"));
+        // the computer's sound alone is one input, mapped as is
+        let sys = s(ffmpeg_args(
+            &Grab::X11(":1".into()),
+            R,
+            Encoder::X264,
+            &[Sound::Pulse(PULSE_SYSTEM.into())],
+            Path::new("/t/r.mp4"),
+        ))
+        .join(" ");
+        assert!(sys.contains("-i @DEFAULT_MONITOR@") && sys.contains("-map 1:a:0"));
+        assert!(!sys.contains("amix"));
+    }
+
+    #[test]
+    fn wf_recorder_takes_the_computer_sound_first() {
+        let both = Audio {
+            mic: true,
+            system: true,
+        };
+        let a = s(wf_recorder_args("1,2 3x4", both, Path::new("o.mp4")));
+        assert!(a.contains(&"--audio=@DEFAULT_MONITOR@".to_string()));
+        assert!(!a.contains(&"-a".to_string()));
+    }
+
+    #[test]
+    fn computer_sound_is_lined_up_by_the_ends() {
+        let f = RawFormat {
+            sample: "f32le",
+            rate: 48000,
+            channels: 2,
+        };
+        // the sound started 0.4 s before the video: its start is cut
+        let a = s(mix_args(
+            Path::new("v.mp4"),
+            Path::new("s.raw"),
+            f,
+            0.4,
+            false,
+            Path::new("o.mp4"),
+        ))
+        .join(" ");
+        assert!(
+            a.contains("-i v.mp4 -f f32le -ar 48000 -ac 2 -i s.raw"),
+            "{a}"
+        );
+        assert!(a.contains("[1:a]atrim=start=0.400,asetpts=PTS-STARTPTS,apad[a]"));
+        assert!(a.contains("-map 0:v:0 -map [a] -c:v copy"));
+        assert!(a.ends_with("o.mp4"));
+        // with the microphone: both mixed; a late sound is delayed
+        let a = s(mix_args(
+            Path::new("v.mp4"),
+            Path::new("s.raw"),
+            f,
+            -0.25,
+            true,
+            Path::new("o.mp4"),
+        ))
+        .join(" ");
+        assert!(
+            a.contains(
+                "[1:a]adelay=250:all=1[s];[0:a][s]amix=inputs=2:duration=first:normalize=0[a]"
+            ),
+            "{a}"
+        );
+    }
+
+    #[test]
+    fn ffmpeg_duration_is_read() {
+        let log = "Input #0, mov,mp4, from 'v.mp4':\n  Duration: 00:01:02.50, start: 0.000000, bitrate: 900 kb/s\n";
+        assert_eq!(parse_duration(log), Some(62.5));
+        assert_eq!(parse_duration("Duration: N/A, bitrate"), None);
+        assert_eq!(parse_duration("nothing"), None);
     }
 
     #[test]
@@ -1302,7 +1655,7 @@ mod tests {
         assert_eq!(
             s(wf_recorder_args(
                 "10,20 300x200",
-                false,
+                Audio::default(),
                 Path::new("/t/r.mp4")
             )),
             ["-g", "10,20 300x200", "-x", "yuv420p", "-f", "/t/r.mp4"]
@@ -1310,7 +1663,10 @@ mod tests {
         assert_eq!(
             s(wf_recorder_args(
                 "10,20 300x200",
-                true,
+                Audio {
+                    mic: true,
+                    system: false
+                },
                 Path::new("/t/r.mp4")
             )),
             [
@@ -1401,7 +1757,9 @@ mod tests {
             h: 120.0,
         };
         let never = AtomicBool::new(false);
-        let mut rec = start(Area::Rect(r), false, false, &never).unwrap().unwrap();
+        let mut rec = start(Area::Rect(r), Audio::default(), false, &never)
+            .unwrap()
+            .unwrap();
         std::thread::sleep(Duration::from_millis(800));
         let t0 = Instant::now();
         rec.pause().unwrap();
@@ -1456,7 +1814,7 @@ mod tests {
             h: 100.0,
         };
         let enc = h264_encoder(&find_ffmpeg().unwrap());
-        cmd.args(ffmpeg_args(&Grab::X11(display.into()), r, enc, None, &out))
+        cmd.args(ffmpeg_args(&Grab::X11(display.into()), r, enc, &[], &out))
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
@@ -1471,7 +1829,7 @@ mod tests {
             },
             area: Area::Rect(r),
             crop: None,
-            audio: false,
+            audio: Audio::default(),
             parts: Vec::new(),
             out: out.clone(),
             err: tmp.path().join("none.log"),

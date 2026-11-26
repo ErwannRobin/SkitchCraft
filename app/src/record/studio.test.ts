@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_STYLE } from '../annotate/toolState';
 import {
   BUBBLE_MAX, BUBBLE_MIN, BUBBLE_SLACK, barHeight, borderWidth, bubbleWindow, clampDiameter, diameterOf, enterFullscreen, exitFullscreen, fitBottom, itemActive, itemForTool,
-  liveToolForKey, nextSize, onRing, ringCursor, scaleBubble, snapBubble, startBubble, styleForItem, TOOL_ITEMS, wheelFactor, type Box,
+  liveToolForKey, loadRecordOptions, nextSize, onRing, RECORD_AUDIO_KEY, RECORD_SYSTEM_AUDIO_KEY, ringCursor, saveRecordPref, scaleBubble, snapBubble,
+  startBubble, styleForItem, TOOL_ITEMS, wheelFactor, type Box,
 } from './studio';
 
 const centre = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
@@ -151,5 +152,22 @@ describe('onRing / ringCursor', () => {
     expect(ringCursor(0, 10)).toBe('ns-resize');
     expect(ringCursor(10, 10)).toBe('nwse-resize');
     expect(ringCursor(-10, 10)).toBe('nesw-resize');
+  });
+});
+
+describe('record options', () => {
+  it('takes each sound only where the recorder can record it', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } });
+    try {
+      expect(loadRecordOptions(true, true)).toEqual({ audio: false, systemAudio: false, camera: false });
+      saveRecordPref(RECORD_AUDIO_KEY, true);
+      saveRecordPref(RECORD_SYSTEM_AUDIO_KEY, true);
+      expect(loadRecordOptions(true, true)).toEqual({ audio: true, systemAudio: true, camera: false });
+      expect(loadRecordOptions(true, false)).toEqual({ audio: true, systemAudio: false, camera: false });
+      expect(loadRecordOptions(false, true)).toEqual({ audio: false, systemAudio: true, camera: false });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
