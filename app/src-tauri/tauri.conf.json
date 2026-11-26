@@ -136,7 +136,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENBMjFCNzNDQUI3NDYxQjEKUldTeFlYU3JQTGNoeXBVL0ZZVkx0ZWJjZ0gwTEJjZmQ1K3hHbE9lYXdTaDFlbWVJclVtNFA2bm8K",
       "endpoints": ["https://skitchcraft.com/download/latest.json"],
       "windows": { "installMode": "passive" }
     }
