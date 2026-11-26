@@ -1,0 +1,52 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SkitchCraft site API",
+    "version": "1.0.0",
+    "summary": "Join the waitlist of the SkitchCraft private beta.",
+    "description": "SkitchCraft is a screenshot and screen recording app for macOS, Windows and Linux, in private beta. Joining the waitlist sends one e-mail with a download link when a seat opens. Only join for a person who asked for it, with their own address. See https://skitchcraft.com/llms.txt.",
+    "contact": { "email": "privacy@skitchcraft.com" }
+  },
+  "servers": [{ "url": "https://skitchcraft.com" }],
+  "externalDocs": { "description": "Privacy policy", "url": "https://skitchcraft.com/privacy" },
+  "paths": {
+    "/api/waitlist": {
+      "post": {
+        "operationId": "joinWaitlist",
+        "summary": "Join the beta waitlist",
+        "description": "Stores the address once. Sending it again keeps the first record and still answers ok, so the list cannot be probed.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email"],
+                "properties": {
+                  "email": { "type": "string", "format": "email", "maxLength": 254 },
+                  "platform": { "type": "string", "enum": ["macos", "windows", "linux", "unknown"], "description": "The system the person will use. Anything else is stored as unknown." },
+                  "locale": { "type": "string", "maxLength": 32, "description": "The person's language, e.g. en or fr." },
+                  "source": { "type": "string", "maxLength": 32, "description": "Where the sign-up came from, e.g. agent." }
+                }
+              },
+              "example": { "email": "you@example.com", "platform": "macos", "locale": "en", "source": "agent" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Joined (or already on the list).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Ok" } } } },
+          "400": { "description": "The body is not a JSON object (bad_request), or the address is not valid (invalid_email).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "403": { "description": "Sent from a page of another site (its Origin header names another host).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "413": { "description": "The body is larger than 2 KB.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "500": { "description": "Storage failed; try again later.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Ok": { "type": "object", "required": ["ok"], "properties": { "ok": { "const": true } } },
+      "Error": { "type": "object", "required": ["error"], "properties": { "error": { "type": "string" } } }
+    }
+  }
+}

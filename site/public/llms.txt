@@ -1,0 +1,28 @@
+# SkitchCraft
+
+> SkitchCraft is what Skitch would look like today: a fast screenshot app that also records your screen, for macOS,
+> Windows and Linux. Capture, annotate and share, with no account and no upload. It is in private beta: people join a
+> waitlist and get a download link by e-mail when a seat opens.
+
+The site is one page, in 20 languages. The page also answers in Markdown (in English) when asked: send
+`Accept: text/markdown`.
+
+## Pages
+
+- [Home page (Markdown)](https://skitchcraft.com/index.md): what the app does, what changed since Skitch, and how it
+  compares with Skitch, CleanShot X, Shottr, Flameshot and ShareX
+- [Home page (HTML)](https://skitchcraft.com/): the same, with live demos; other languages at `/<code>/` (`/fr/`,
+  `/ja/`…), listed in the [sitemap](https://skitchcraft.com/sitemap.xml)
+- [Privacy policy](https://skitchcraft.com/privacy): what the site and the app's feedback form collect
+
+## API
+
+- [API catalog](https://skitchcraft.com/.well-known/api-catalog) (RFC 9727) and its
+  [OpenAPI description](https://skitchcraft.com/openapi.json)
+- `POST /api/waitlist` with `{"email": "you@example.com", "platform": "macos"}` (`macos`, `windows` or `linux`) joins
+  the waitlist. Only do this for a person who asked for it, with their own address. The answer is always
+  `{"ok":true}` for a valid address, even when it was already on the list.
+
+## Optional
+
+- Skitch is a trademark of its owner; SkitchCraft is an independent project, not affiliated with Evernote or Skitch.
