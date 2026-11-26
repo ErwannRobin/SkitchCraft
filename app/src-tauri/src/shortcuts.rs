@@ -1,5 +1,6 @@
 //! Global capture shortcuts (PRD §4.3, §6.5). Owner: capture agent.
-//! Contract: `docs/p0-completion.md`, section "Commands: capture".
+//! Contract: `docs/p0-completion.md`, section "Commands: capture". The record shortcuts start a screen recording
+//! from any app, a full-screen one too, without bringing this app's window forward (docs/video-capture.md).
 
 use std::str::FromStr;
 use std::sync::Mutex;
@@ -11,20 +12,53 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState as
 
 use crate::error::CmdError;
 
-/// Tauri accelerator strings per mode (`"CommandOrControl+Shift+2"`); `null` = no shortcut.
+/// Tauri accelerator strings per mode (`"CommandOrControl+Shift+2"`); `null` = no shortcut. `record*`: start a
+/// screen recording of that kind. A saved set without the `record*` keys (older versions) gets their defaults.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CaptureShortcuts {
     pub region: Option<String>,
     pub window: Option<String>,
     pub screen: Option<String>,
+    #[serde(default = "default_record_region")]
+    pub record_region: Option<String>,
+    #[serde(default)]
+    pub record_window: Option<String>,
+    #[serde(default = "default_record_screen")]
+    pub record_screen: Option<String>,
+}
+
+/// Which shortcut: a capture (picture) or a recording (video) of a mode. JSON: the [`CaptureShortcuts`] key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ShortcutKey {
+    Region,
+    Window,
+    Screen,
+    RecordRegion,
+    RecordWindow,
+    RecordScreen,
+}
+
+impl ShortcutKey {
+    /// The mode, and true for a recording.
+    fn action(self) -> (CaptureMode, bool) {
+        match self {
+            ShortcutKey::Region => (CaptureMode::Region, false),
+            ShortcutKey::Window => (CaptureMode::Window, false),
+            ShortcutKey::Screen => (CaptureMode::Screen, false),
+            ShortcutKey::RecordRegion => (CaptureMode::Region, true),
+            ShortcutKey::RecordWindow => (CaptureMode::Window, true),
+            ShortcutKey::RecordScreen => (CaptureMode::Screen, true),
+        }
+    }
 }
 
 /// A shortcut that could not be registered (taken by another app, invalid accelerator).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ShortcutError {
-    pub mode: CaptureMode,
+    pub key: ShortcutKey,
     pub accelerator: String,
     pub message: String,
 }
@@ -56,20 +90,38 @@ struct ShortcutPayload {
     mode: CaptureMode,
 }
 
+/// Default "record region": the capture shortcut with Alt (Option) added.
+fn default_record_region() -> Option<String> {
+    Some(if cfg!(windows) {
+        "Alt+Shift+PrintScreen".into()
+    } else {
+        "CommandOrControl+Alt+Shift+2".into()
+    })
+}
+
+/// Default "record screen": the capture shortcut with Alt (Option) added.
+fn default_record_screen() -> Option<String> {
+    Some(if cfg!(windows) {
+        "Ctrl+Alt+PrintScreen".into()
+    } else {
+        "CommandOrControl+Alt+Shift+1".into()
+    })
+}
+
 /// Platform defaults (contract: screen and region only).
 fn default_shortcuts() -> CaptureShortcuts {
-    if cfg!(windows) {
-        CaptureShortcuts {
-            region: Some("Shift+PrintScreen".into()),
-            window: None,
-            screen: Some("Ctrl+PrintScreen".into()),
-        }
+    let (region, screen) = if cfg!(windows) {
+        ("Shift+PrintScreen", "Ctrl+PrintScreen")
     } else {
-        CaptureShortcuts {
-            region: Some("CommandOrControl+Shift+2".into()),
-            window: None,
-            screen: Some("CommandOrControl+Shift+1".into()),
-        }
+        ("CommandOrControl+Shift+2", "CommandOrControl+Shift+1")
+    };
+    CaptureShortcuts {
+        region: Some(region.into()),
+        window: None,
+        screen: Some(screen.into()),
+        record_region: default_record_region(),
+        record_window: None,
+        record_screen: default_record_screen(),
     }
 }
 
@@ -84,22 +136,25 @@ fn clean(v: &Option<String>) -> Option<&str> {
     v.as_deref().map(str::trim).filter(|a| !a.is_empty())
 }
 
-fn entries(s: &CaptureShortcuts) -> [(CaptureMode, Option<&str>); 3] {
+fn entries(s: &CaptureShortcuts) -> [(ShortcutKey, Option<&str>); 6] {
     [
-        (CaptureMode::Region, clean(&s.region)),
-        (CaptureMode::Window, clean(&s.window)),
-        (CaptureMode::Screen, clean(&s.screen)),
+        (ShortcutKey::Region, clean(&s.region)),
+        (ShortcutKey::Window, clean(&s.window)),
+        (ShortcutKey::Screen, clean(&s.screen)),
+        (ShortcutKey::RecordRegion, clean(&s.record_region)),
+        (ShortcutKey::RecordWindow, clean(&s.record_window)),
+        (ShortcutKey::RecordScreen, clean(&s.record_screen)),
     ]
 }
 
-/// The mode whose accelerator is the pressed shortcut (modes that failed to register are skipped).
-fn mode_for(state: &ShortcutState, pressed: &Shortcut) -> Option<CaptureMode> {
+/// The shortcut whose accelerator was pressed (those that failed to register are skipped).
+fn key_for(state: &ShortcutState, pressed: &Shortcut) -> Option<ShortcutKey> {
     entries(&state.shortcuts)
         .into_iter()
-        .filter(|(mode, _)| !state.errors.iter().any(|e| e.mode == *mode))
-        .find_map(|(mode, acc)| {
+        .filter(|(key, _)| !state.errors.iter().any(|e| e.key == *key))
+        .find_map(|(key, acc)| {
             let parsed = Shortcut::from_str(acc?).ok()?;
-            (parsed.id() == pressed.id()).then_some(mode)
+            (parsed.id() == pressed.id()).then_some(key)
         })
 }
 
@@ -110,14 +165,14 @@ fn apply(app: &AppHandle, wanted: CaptureShortcuts) -> ShortcutState {
     if let Err(e) = gs.unregister_all() {
         log::warn!("global shortcuts: unregister_all failed: {e}");
     }
-    for (mode, acc) in entries(&wanted) {
+    for (key, acc) in entries(&wanted) {
         let Some(acc) = acc else { continue };
         let result = Shortcut::from_str(acc)
             .map_err(|e| e.to_string())
             .and_then(|sc| gs.register(sc).map_err(|e| e.to_string()));
         if let Err(message) = result {
             errors.push(ShortcutError {
-                mode,
+                key,
                 accelerator: acc.to_owned(),
                 message,
             });
@@ -129,9 +184,11 @@ fn apply(app: &AppHandle, wanted: CaptureShortcuts) -> ShortcutState {
     }
 }
 
-/// Stops a running screen recording; otherwise brings the window to the front if it is hidden or minimized, then
-/// tells it to start a capture.
-fn on_shortcut(app: &AppHandle, mode: CaptureMode) {
+/// Stops a running screen recording; otherwise tells the window to start a capture (`capture-shortcut`) or a
+/// recording (`record-shortcut`). A capture brings the window to the front if it is hidden or minimized; a
+/// recording leaves it where it is, so the app being recorded (a full-screen one too) stays on screen, unless the
+/// window has something to show first (no recorder installed, no Screen Recording permission).
+fn on_shortcut(app: &AppHandle, key: ShortcutKey) {
     // during a screen recording any capture shortcut stops it
     if crate::record::stop_if_recording(app) {
         return;
@@ -139,14 +196,23 @@ fn on_shortcut(app: &AppHandle, mode: CaptureMode) {
     let Some(window) = crate::windows::focused_window(app) else {
         return;
     };
+    let (mode, record) = key.action();
+    let quiet = record
+        && sc_capture::capabilities().video_modes.contains(&mode)
+        && sc_capture::permission() != sc_capture::Permission::Denied;
     let hidden = !window.is_visible().unwrap_or(true);
     let minimized = window.is_minimized().unwrap_or(false);
-    if hidden || minimized {
+    if !quiet && (hidden || minimized) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
     }
-    let _ = app.emit_to(window.label(), "capture-shortcut", ShortcutPayload { mode });
+    let event = if record {
+        "record-shortcut"
+    } else {
+        "capture-shortcut"
+    };
+    let _ = app.emit_to(window.label(), event, ShortcutPayload { mode });
 }
 
 /// Called once from `lib.rs` setup: installs the global-shortcut plugin and registers the saved shortcuts.
@@ -158,11 +224,11 @@ pub fn setup(app: &mut tauri::App) -> tauri::Result<()> {
                 if event.state != KeyState::Pressed {
                     return;
                 }
-                let mode = app
+                let key = app
                     .try_state::<ShortcutRuntime>()
-                    .and_then(|rt| mode_for(&rt.get(), shortcut));
-                if let Some(mode) = mode {
-                    on_shortcut(app, mode);
+                    .and_then(|rt| key_for(&rt.get(), shortcut));
+                if let Some(key) = key {
+                    on_shortcut(app, key);
                 }
             })
             .build(),
@@ -172,7 +238,7 @@ pub fn setup(app: &mut tauri::App) -> tauri::Result<()> {
     for e in &state.errors {
         log::warn!(
             "capture shortcut {:?} ({}) not registered: {}",
-            e.mode,
+            e.key,
             e.accelerator,
             e.message
         );
@@ -221,6 +287,13 @@ mod tests {
         }
         assert!(Shortcut::from_str("Ctrl+PrintScreen").is_ok());
         assert!(Shortcut::from_str("Shift+PrintScreen").is_ok());
+        assert!(Shortcut::from_str("Alt+Shift+PrintScreen").is_ok());
+        assert!(Shortcut::from_str("Ctrl+Alt+PrintScreen").is_ok());
+        // every default is different
+        let accs: Vec<&str> = entries(&d).into_iter().filter_map(|(_, a)| a).collect();
+        for (i, a) in accs.iter().enumerate() {
+            assert!(!accs[i + 1..].contains(a), "{a} twice");
+        }
     }
 
     #[test]
@@ -229,12 +302,20 @@ mod tests {
             region: Some("CommandOrControl+Shift+2".into()),
             window: Some(" ".into()),
             screen: Some("CommandOrControl+Shift+1".into()),
+            record_screen: Some("CommandOrControl+Alt+Shift+1".into()),
+            ..Default::default()
         };
         let st = state(s, vec![]);
         let pressed = Shortcut::from_str("CommandOrControl+Shift+1").unwrap();
-        assert_eq!(mode_for(&st, &pressed), Some(CaptureMode::Screen));
+        assert_eq!(key_for(&st, &pressed), Some(ShortcutKey::Screen));
+        let rec = Shortcut::from_str("CommandOrControl+Alt+Shift+1").unwrap();
+        assert_eq!(key_for(&st, &rec), Some(ShortcutKey::RecordScreen));
+        assert_eq!(
+            ShortcutKey::RecordScreen.action(),
+            (CaptureMode::Screen, true)
+        );
         let other = Shortcut::from_str("CommandOrControl+Shift+9").unwrap();
-        assert_eq!(mode_for(&st, &other), None);
+        assert_eq!(key_for(&st, &other), None);
     }
 
     #[test]
@@ -244,12 +325,12 @@ mod tests {
             ..Default::default()
         };
         let err = ShortcutError {
-            mode: CaptureMode::Region,
+            key: ShortcutKey::Region,
             accelerator: "Alt+R".into(),
             message: "taken".into(),
         };
         let pressed = Shortcut::from_str("Alt+R").unwrap();
-        assert_eq!(mode_for(&state(s, vec![err]), &pressed), None);
+        assert_eq!(key_for(&state(s, vec![err]), &pressed), None);
     }
 
     #[test]
@@ -257,5 +338,18 @@ mod tests {
         let v = serde_json::json!({"region": "Alt+R", "window": null, "screen": null});
         let s: CaptureShortcuts = serde_json::from_value(v).unwrap();
         assert_eq!(s.region.as_deref(), Some("Alt+R"));
+        // saved before the record shortcuts existed: they get their defaults
+        assert_eq!(s.record_region, default_record_region());
+        assert_eq!(s.record_screen, default_record_screen());
+        assert_eq!(s.record_window, None);
+        // cleared on purpose: stays cleared
+        let v = serde_json::json!({"region": null, "window": null, "screen": null,
+            "recordRegion": null, "recordWindow": null, "recordScreen": null});
+        let s: CaptureShortcuts = serde_json::from_value(v).unwrap();
+        assert_eq!(s.record_region, None);
+        assert_eq!(
+            serde_json::to_value(ShortcutKey::RecordScreen).unwrap(),
+            "recordScreen"
+        );
     }
 }

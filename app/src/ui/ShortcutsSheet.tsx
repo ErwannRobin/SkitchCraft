@@ -6,14 +6,21 @@ import { displayShortcut } from '../lib/shortcuts';
 import { CloseIcon } from './icons';
 import { useModal } from './useModal';
 
-const DEFAULT_MAC: CaptureShortcuts = { region: 'CommandOrControl+Shift+2', window: null, screen: 'CommandOrControl+Shift+1' };
-const DEFAULT_OTHER: CaptureShortcuts = { region: 'Shift+PrintScreen', window: null, screen: 'Ctrl+PrintScreen' };
+const DEFAULT_MAC: CaptureShortcuts = {
+  region: 'CommandOrControl+Shift+2', window: null, screen: 'CommandOrControl+Shift+1',
+  recordRegion: 'CommandOrControl+Alt+Shift+2', recordWindow: null, recordScreen: 'CommandOrControl+Alt+Shift+1',
+};
+const DEFAULT_OTHER: CaptureShortcuts = {
+  region: 'Shift+PrintScreen', window: null, screen: 'Ctrl+PrintScreen',
+  recordRegion: 'Alt+Shift+PrintScreen', recordWindow: null, recordScreen: 'Ctrl+Alt+PrintScreen',
+};
 
 /** The capture shortcuts are configurable; this lists the saved ones (the platform defaults when App passes none). */
 export function captureShortcutRows(saved: CaptureShortcuts | undefined, mac: boolean): [string, string][] {
   const s = saved ?? (mac ? DEFAULT_MAC : DEFAULT_OTHER);
   const rows: [string, string][] = [];
-  for (const [m, label] of [['region', 'Capture region'], ['window', 'Capture window'], ['screen', 'Capture screen']] as const) {
+  for (const [m, label] of [['region', 'Capture region'], ['window', 'Capture window'], ['screen', 'Capture screen'],
+    ['recordRegion', 'Record region…'], ['recordWindow', 'Record a window…'], ['recordScreen', 'Record screen']] as const) {
     const f = formatAccelerator(s?.[m], mac);
     if (f) rows.push([f, label]);
   }

@@ -6,7 +6,7 @@ import { NotifyTypeIcon } from '../ui/NotifyTypeIcon';
 import { NOTIFY_TYPES, policyOf, resetPolicies, useNotifications } from '../ui/notifications';
 import type { Backend } from '../lib/backend';
 import { errorMessage } from '../lib/backend';
-import type { CaptureCapabilities, CaptureMode, CaptureShortcuts, ExportFormatId, ShortcutState } from '../lib/types';
+import type { CaptureCapabilities, CaptureMode, CaptureShortcuts, ExportFormatId, ShortcutKey, ShortcutState } from '../lib/types';
 import { CloseIcon } from '../ui/icons';
 import { loadJson, saveJson } from '../ui/storage';
 import { setThemePref, themePref, type ThemePref } from '../ui/theme';
@@ -22,13 +22,21 @@ const isWheelMode = (v: unknown): v is WheelMode => v === 'auto' || v === 'zoom'
 const FORMATS: { id: ExportFormatId; label: string }[] = [
   { id: 'png', label: 'PNG' }, { id: 'jpeg', label: 'JPEG' }, { id: 'webp', label: 'WebP' }, { id: 'tiff', label: 'TIFF' }, { id: 'bmp', label: 'BMP' },
 ];
-const MODE_LABEL: Record<CaptureMode, string> = { region: 'Capture region', window: 'Capture window', screen: 'Capture screen' };
-const MODE_ORDER: CaptureMode[] = ['region', 'window', 'screen'];
+const KEY_LABEL: Record<ShortcutKey, string> = {
+  region: 'Capture region', window: 'Capture window', screen: 'Capture screen',
+  recordRegion: 'Record region…', recordWindow: 'Record a window…', recordScreen: 'Record screen',
+};
+const KEY_ORDER: ShortcutKey[] = ['region', 'window', 'screen', 'recordRegion', 'recordWindow', 'recordScreen'];
+/** The mode of a shortcut, and whether it records a video. */
+const KEY_MODE: Record<ShortcutKey, [CaptureMode, boolean]> = {
+  region: ['region', false], window: ['window', false], screen: ['screen', false],
+  recordRegion: ['region', true], recordWindow: ['window', true], recordScreen: ['screen', true],
+};
 type PaneId = 'general' | 'capture' | 'shortcuts' | 'notifications';
 const PANES: { id: PaneId; label: string }[] = [
   { id: 'general', label: 'General' }, { id: 'capture', label: 'Capture' }, { id: 'shortcuts', label: 'Shortcuts' }, { id: 'notifications', label: 'Notifications' },
 ];
-const EMPTY: CaptureShortcuts = { region: null, window: null, screen: null };
+const EMPTY: CaptureShortcuts = { region: null, window: null, screen: null, recordRegion: null, recordWindow: null, recordScreen: null };
 
 interface Props {
   backend: Backend; capabilities: CaptureCapabilities | null; mac: boolean;
@@ -42,9 +50,9 @@ interface Props {
 export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts, onWheelMode }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const [shortcuts, setShortcuts] = useState<CaptureShortcuts>(EMPTY);
-  const [errors, setErrors] = useState<Partial<Record<CaptureMode, string>>>({});
-  const [recording, setRecording] = useState<CaptureMode | null>(null);
-  const recRef = useRef<CaptureMode | null>(null); recRef.current = recording;
+  const [errors, setErrors] = useState<Partial<Record<ShortcutKey, string>>>({});
+  const [recording, setRecording] = useState<ShortcutKey | null>(null);
+  const recRef = useRef<ShortcutKey | null>(null); recRef.current = recording;
   const shortRef = useRef(shortcuts); shortRef.current = shortcuts;
   const [hide, setHide] = useState(true);
   const [format, setFormat] = useState<ExportFormatId>('png');
@@ -56,6 +64,13 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
   const qTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingQ = useRef<number | null>(null);
   const modes = capabilities?.modes ?? [];
+  // the record shortcuts follow the recorder's modes (none found yet: region and screen, which open the setup help)
+  const videoModes = capabilities?.videoModes ?? [];
+  const shown = (k: ShortcutKey) => {
+    const [m, rec] = KEY_MODE[k];
+    if (!rec) return modes.includes(m);
+    return capabilities != null && (videoModes.length ? videoModes.includes(m) : m !== 'window' && capabilities.platform !== 'other');
+  };
 
   useEffect(() => {
     let live = true;
@@ -76,17 +91,17 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
     };
   }, [backend]);
 
-  const apply = useCallback(async (next: CaptureShortcuts, changed: CaptureMode) => {
+  const apply = useCallback(async (next: CaptureShortcuts, changed: ShortcutKey) => {
     setShortcuts(next);
     setErrors((e) => ({ ...e, [changed]: undefined }));
     // the same accelerator twice would fail in the OS; say so here
     const acc = next[changed];
-    const clash = acc ? MODE_ORDER.find((m) => m !== changed && next[m]?.toLowerCase() === acc.toLowerCase()) : undefined;
-    if (clash) { setErrors((e) => ({ ...e, [changed]: `Already used by “${MODE_LABEL[clash]}”` })); return; }
+    const clash = acc ? KEY_ORDER.find((m) => m !== changed && next[m]?.toLowerCase() === acc.toLowerCase()) : undefined;
+    if (clash) { setErrors((e) => ({ ...e, [changed]: `Already used by “${KEY_LABEL[clash]}”` })); return; }
     try {
       const st: ShortcutState = await backend.setCaptureShortcuts(next);
-      const errs: Partial<Record<CaptureMode, string>> = {};
-      for (const er of st.errors) errs[er.mode] = er.message;
+      const errs: Partial<Record<ShortcutKey, string>> = {};
+      for (const er of st.errors) errs[er.key] = er.message;
       setErrors(errs);
       onShortcuts(st.shortcuts);
     } catch (e) {
@@ -206,9 +221,9 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
           <section aria-labelledby="set-capture">
             <h3 id="set-capture">{t('Capture')}</h3>
             {modes.length === 0 && <p className="set-note">{t('Screen capture is not available on this system.')}</p>}
-            {MODE_ORDER.filter((m) => modes.includes(m)).map((m) => (
+            {KEY_ORDER.filter(shown).map((m) => (
               <div key={m} className="set-row">
-                <span className="set-label" id={`rec-${m}`}>{t(MODE_LABEL[m])}</span>
+                <span className="set-label" id={`rec-${m}`}>{t(KEY_LABEL[m])}</span>
                 <div className="set-control rec-wrap">
                   <button type="button" className={`recorder${recording === m ? ' recording' : ''}`} aria-labelledby={`rec-${m}`}
                     aria-pressed={recording === m} data-testid={`recorder-${m}`}
@@ -216,7 +231,7 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
                     {recording === m ? t('Press a shortcut…') : shortcuts[m] ? formatAccelerator(shortcuts[m], mac) : t('Not set')}
                   </button>
                   {shortcuts[m] && recording !== m && (
-                    <button type="button" className="rec-clear" aria-label={t('Clear {name} shortcut', { name: t(MODE_LABEL[m]) })} title={t('Clear')} onClick={() => void apply({ ...shortcuts, [m]: null }, m)}><CloseIcon /></button>
+                    <button type="button" className="rec-clear" aria-label={t('Clear {name} shortcut', { name: t(KEY_LABEL[m]) })} title={t('Clear')} onClick={() => void apply({ ...shortcuts, [m]: null }, m)}><CloseIcon /></button>
                   )}
                 </div>
                 {errors[m] && <p className="set-error" role="alert">{errors[m]}</p>}

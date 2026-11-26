@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildCommands } from './commands';
-import { shortcutGroups } from './ShortcutsSheet';
+import { captureShortcutRows, shortcutGroups } from './ShortcutsSheet';
 
 const cmds = () => buildCommands({ hasDoc: true, recentFiles: [], imageCommands: [], captureModes: [], inPdf: true, findCount: 1, hasFolder: true } as never);
 const onPlatform = (ua: string) => vi.stubGlobal('navigator', { userAgent: ua });
@@ -40,5 +40,12 @@ describe('shortcuts sheet', () => {
     expect(cmds().find((c) => c.id === 'window.fullscreen')?.shortcut).toBe('⌃⌘F');
     onPlatform('X11; Linux x86_64');
     expect(cmds().find((c) => c.id === 'window.fullscreen')?.shortcut).toBe('⌘↩');
+  });
+});
+
+describe('capture shortcut rows', () => {
+  it('lists the record shortcuts after the capture ones', () => {
+    const labels = captureShortcutRows(undefined, true).map(([, l]) => l);
+    expect(labels).toEqual(['Capture region', 'Capture screen', 'Record region…', 'Record screen']);
   });
 });

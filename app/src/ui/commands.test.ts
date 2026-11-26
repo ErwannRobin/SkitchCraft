@@ -97,6 +97,11 @@ describe('P0 command ids', () => {
     region.run();
     expect(seen).toEqual(['region']);
   });
+  it('shows the record shortcut on the record commands', () => {
+    const c = buildCommands(host({ record: () => {}, videoModes: ['region', 'screen'], captureShortcuts: { region: null, window: null, screen: null, recordScreen: 'CommandOrControl+Alt+Shift+1' } }));
+    expect(c.find((x) => x.id === 'record.screen')!.shortcut).toBe('⌥⇧⌘1');
+    expect(c.find((x) => x.id === 'record.region')!.shortcut).toBeUndefined();
+  });
 });
 
 describe('P1 view commands', () => {
