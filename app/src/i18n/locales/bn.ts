@@ -709,10 +709,6 @@ const strings: Record<string, string> = {
   "Share, save as or export…": "শেয়ার, এই নামে সংরক্ষণ বা রপ্তানি…",
   "Show labels": "লেবেল দেখান",
   "Show text labels on buttons": "বোতামে লেখা দেখান",
-  "Screen recording options": "স্ক্রিন রেকর্ডিংয়ের বিকল্প",
-  "Access refused: allow it in the system settings": "অ্যাক্সেস প্রত্যাখ্যাত: সিস্টেম সেটিংসে অনুমতি দিন",
-  "Show your camera in screen recordings": "স্ক্রিন রেকর্ডিংয়ে আপনার ক্যামেরা দেখান",
-  "Record your voice in screen recordings": "স্ক্রিন রেকর্ডিংয়ে আপনার কণ্ঠস্বর রেকর্ড করুন",
   "Click a window to record it. Esc cancels.": "রেকর্ড করতে একটি উইন্ডোতে ক্লিক করুন। Esc বাতিল করে।",
   "Space": "স্পেস",
   "Record a window…": "একটি উইন্ডো রেকর্ড করুন…",
@@ -783,5 +779,11 @@ const strings: Record<string, string> = {
   "Back to feedback": "মতামতে ফিরে যান",
   "Attach to feedback": "মতামতে সংযুক্ত করুন",
   "The picture could not be attached": "ছবিটি সংযুক্ত করা যায়নি",
+  "Normal": "সাধারণ",
+  "Big": "বড়",
+  "Hidden": "লুকানো",
+  "Sounds": "শব্দ",
+  "Sounds: what this computer plays": "শব্দ: এই কম্পিউটার যা বাজায়",
+  "Pointer in the video": "ভিডিওতে পয়েন্টার",
 };
 export default strings;

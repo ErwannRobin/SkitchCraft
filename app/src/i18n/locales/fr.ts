@@ -709,10 +709,6 @@ const strings: Record<string, string> = {
   "Share, save as or export…": "Partager, enregistrer sous ou exporter…",
   "Show labels": "Afficher les libellés",
   "Show text labels on buttons": "Afficher le texte sur les boutons",
-  "Screen recording options": "Options d’enregistrement de l’écran",
-  "Access refused: allow it in the system settings": "Accès refusé : autorisez-le dans les réglages du système",
-  "Show your camera in screen recordings": "Montrer votre caméra dans les enregistrements de l’écran",
-  "Record your voice in screen recordings": "Enregistrer votre voix dans les enregistrements de l’écran",
   "Click a window to record it. Esc cancels.": "Cliquez sur une fenêtre pour l’enregistrer. Échap pour annuler.",
   "Space": "Espace",
   "Record a window…": "Enregistrer une fenêtre…",
@@ -783,5 +779,11 @@ const strings: Record<string, string> = {
   "Back to feedback": "Retour à l’avis",
   "Attach to feedback": "Joindre à l’avis",
   "The picture could not be attached": "L’image n’a pas pu être jointe",
+  "Normal": "Normal",
+  "Big": "Grand",
+  "Hidden": "Masqué",
+  "Sounds": "Sons",
+  "Sounds: what this computer plays": "Sons : ce que joue cet ordinateur",
+  "Pointer in the video": "Pointeur dans la vidéo",
 };
 export default strings;

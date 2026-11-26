@@ -709,10 +709,6 @@ const strings: Record<string, string> = {
   "Share, save as or export…": "Bagikan, simpan sebagai, atau ekspor…",
   "Show labels": "Tampilkan label",
   "Show text labels on buttons": "Tampilkan teks pada tombol",
-  "Screen recording options": "Opsi perekaman layar",
-  "Access refused: allow it in the system settings": "Akses ditolak: izinkan di pengaturan sistem",
-  "Show your camera in screen recordings": "Tampilkan kamera Anda dalam rekaman layar",
-  "Record your voice in screen recordings": "Rekam suara Anda dalam rekaman layar",
   "Click a window to record it. Esc cancels.": "Klik sebuah jendela untuk merekamnya. Esc membatalkan.",
   "Space": "Spasi",
   "Record a window…": "Rekam jendela…",
@@ -783,5 +779,11 @@ const strings: Record<string, string> = {
   "Back to feedback": "Kembali ke masukan",
   "Attach to feedback": "Lampirkan ke masukan",
   "The picture could not be attached": "Gambar tidak dapat dilampirkan",
+  "Normal": "Normal",
+  "Big": "Besar",
+  "Hidden": "Tersembunyi",
+  "Sounds": "Suara",
+  "Sounds: what this computer plays": "Suara: yang diputar komputer ini",
+  "Pointer in the video": "Penunjuk di video",
 };
 export default strings;

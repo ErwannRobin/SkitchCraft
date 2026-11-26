@@ -709,10 +709,6 @@ const strings: Record<string, string> = {
   "Share, save as or export…": "공유, 다른 이름으로 저장 또는 내보내기…",
   "Show labels": "레이블 표시",
   "Show text labels on buttons": "버튼에 텍스트 표시",
-  "Screen recording options": "화면 녹화 옵션",
-  "Access refused: allow it in the system settings": "접근이 거부됨: 시스템 설정에서 허용하세요",
-  "Show your camera in screen recordings": "화면 녹화에 카메라 표시",
-  "Record your voice in screen recordings": "화면 녹화에 목소리 녹음",
   "Click a window to record it. Esc cancels.": "녹화할 창을 클릭하세요. Esc로 취소합니다.",
   "Space": "스페이스",
   "Record a window…": "창 녹화…",
@@ -783,5 +779,11 @@ const strings: Record<string, string> = {
   "Back to feedback": "피드백으로 돌아가기",
   "Attach to feedback": "피드백에 첨부",
   "The picture could not be attached": "그림을 첨부할 수 없습니다",
+  "Normal": "보통",
+  "Big": "크게",
+  "Hidden": "숨김",
+  "Sounds": "소리",
+  "Sounds: what this computer plays": "소리: 이 컴퓨터에서 재생되는 소리",
+  "Pointer in the video": "동영상 속 포인터",
 };
 export default strings;

@@ -709,10 +709,6 @@ const strings: Record<string, string> = {
   "Share, save as or export…": "แชร์ บันทึกเป็น หรือส่งออก…",
   "Show labels": "แสดงป้ายกำกับ",
   "Show text labels on buttons": "แสดงข้อความบนปุ่ม",
-  "Screen recording options": "ตัวเลือกการบันทึกหน้าจอ",
-  "Access refused: allow it in the system settings": "การเข้าถึงถูกปฏิเสธ: อนุญาตในการตั้งค่าระบบ",
-  "Show your camera in screen recordings": "แสดงกล้องของคุณในการบันทึกหน้าจอ",
-  "Record your voice in screen recordings": "บันทึกเสียงของคุณในการบันทึกหน้าจอ",
   "Click a window to record it. Esc cancels.": "คลิกหน้าต่างเพื่อบันทึก กด Esc เพื่อยกเลิก",
   "Space": "Space",
   "Record a window…": "บันทึกหน้าต่าง…",
@@ -783,5 +779,11 @@ const strings: Record<string, string> = {
   "Back to feedback": "กลับไปที่ความคิดเห็น",
   "Attach to feedback": "แนบกับความคิดเห็น",
   "The picture could not be attached": "แนบภาพไม่ได้",
+  "Normal": "ปกติ",
+  "Big": "ใหญ่",
+  "Hidden": "ซ่อน",
+  "Sounds": "เสียง",
+  "Sounds: what this computer plays": "เสียง: สิ่งที่คอมพิวเตอร์เครื่องนี้เล่น",
+  "Pointer in the video": "ตัวชี้ในวิดีโอ",
 };
 export default strings;
