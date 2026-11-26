@@ -116,7 +116,8 @@ test("other methods get 405 with an Allow header", async () => {
   assert.equal(res.headers.get("Allow"), "POST");
 });
 
-test("storage failure gives 500 unavailable", async () => {
+test("storage failure gives 500 unavailable", async (t) => {
+  const logged = t.mock.method(console, "error", () => {});
   const env = makeEnv();
   env.WAITLIST.get = async () => {
     throw new Error("kv down");
@@ -124,6 +125,7 @@ test("storage failure gives 500 unavailable", async () => {
   const res = await worker.fetch(post({ email: "a@b.co" }), env);
   assert.equal(res.status, 500);
   assert.deepEqual(await res.json(), { error: "unavailable" });
+  assert.deepEqual(logged.mock.calls[0].arguments, ["waitlist storage failed", "Error"]);
 });
 
 test("non-API paths go to ASSETS", async () => {
