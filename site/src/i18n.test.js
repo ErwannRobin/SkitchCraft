@@ -51,8 +51,19 @@ for (const code of codes) {
     assert.match(out, new RegExp(`<link rel="canonical" href="https://skitchcraft.com/${code}/privacy">`));
     assert.match(out, new RegExp(`<a class="brand" href="/${code}/"`));
     assert.doesNotMatch(out, /href="\/"/);
+    assert.match(out, new RegExp(`<a data-i18n class="btn btn-ink" href="/${code}/#join">`));
+    assert.match(out, new RegExp(`<label class="lang-pick" data-code="${code}">`));
+    assert.match(out, new RegExp(`<option value="${code}" lang="${code}" selected>`));
+    assert.equal(out.match(/ selected>/g).length, 1);
   });
 }
+
+test('the privacy policy has the home page header, without the command palette', () => {
+  const header = (s) => s.match(/<header class="top">[\s\S]*?<\/header>/)[0];
+  const home = header(html).replace(/  <button class="kbd-btn"[\s\S]*?<\/button>\n/, '')
+    .replace('href="#top" aria-label="SkitchCraft, back to top"', 'href="/" aria-label="SkitchCraft, home"').replace(/href="#(\w+)"/g, 'href="/#$1"');
+  assert.equal(header(privacy), home);
+});
 
 test('the language lists all name the same languages', async () => {
   const lang = await readFile(`${PUBLIC}lang.js`, 'utf8');

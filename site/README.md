@@ -7,6 +7,8 @@ A one-page teaser for the private beta, plus the small backend behind its e-mail
   - `theme.js` picks light or dark before the first paint; `styles.css` holds the page's colours for both.
   - `app-ui.css` is generated from the app's own CSS (see below); `demos.css` lays the demos out around it.
   - `icons.js`, `ink.js`, `window.js` are the app's icons, its annotation drawing and its window markup, ported by hand.
+  - `legal.js` drives the header of the privacy policy (theme, language list), which copies the home page's header
+    without the command palette; a test keeps the two in step.
   - `demo.js` is the annotation demo (simple and advanced mode), `studio.js` the recording demo, `app.js` the rest.
 - `src/worker.js` is a Cloudflare Worker. It serves `public/` and handles the API. It has no dependencies and no
   build step.

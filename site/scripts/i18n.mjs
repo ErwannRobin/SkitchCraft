@@ -113,15 +113,16 @@ export function renderPage(html, page, code, dict, name = 'index') {
   };
   swap('<html lang="en">', `<html lang="${code}"${RTL.has(code) ? ' dir="rtl"' : ''}>`);
   if (name === 'privacy') {
-    // Links stay in the language: the brand and the way back lead to the page in `code`, not to `/`.
     swap(`<link rel="canonical" href="${ORIGIN}/privacy">`, `<link rel="canonical" href="${url}">`);
-    out = out.replaceAll('href="/"', `href="/${code}/"`);
-    return out;
+    // Links stay in the language: the header's brand and section links and the way back lead to the home page in `code`.
+    out = out.replaceAll('href="/"', `href="/${code}/"`).replaceAll('href="/#', `href="/${code}/#`);
+    swap('<script type="module" src="/legal.js">', `<link rel="modulepreload" href="/locales/${code}.js">\n<script type="module" src="/legal.js">`);
+  } else {
+    swap(`<link rel="canonical" href="${ORIGIN}/">`, `<link rel="canonical" href="${url}">`);
+    swap(`<meta property="og:url" content="${ORIGIN}/">`, `<meta property="og:url" content="${url}">`);
+    swap('href="/privacy"', `href="/${code}/privacy"`);
+    swap('<script type="module" src="/app.js">', `<link rel="modulepreload" href="/locales/${code}.js">\n<script type="module" src="/app.js">`);
   }
-  swap(`<link rel="canonical" href="${ORIGIN}/">`, `<link rel="canonical" href="${url}">`);
-  swap(`<meta property="og:url" content="${ORIGIN}/">`, `<meta property="og:url" content="${url}">`);
-  swap('href="/privacy"', `href="/${code}/privacy"`);
-  swap('<script type="module" src="/app.js">', `<link rel="modulepreload" href="/locales/${code}.js">\n<script type="module" src="/app.js">`);
   swap('<label class="lang-pick" data-code="en">', `<label class="lang-pick" data-code="${code}">`);
   swap('<option value="en" lang="en" selected>', '<option value="en" lang="en">');
   swap(`<option value="${code}" lang="${code}">`, `<option value="${code}" lang="${code}" selected>`);
