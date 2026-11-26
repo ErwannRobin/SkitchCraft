@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { allKeys, loadLocale, parsePage, PUBLIC, renderPage, sitemap } from '../scripts/i18n.mjs';
+import { allKeys, loadLocale, PAGES, parsePage, PUBLIC, renderPage, sitemap } from '../scripts/i18n.mjs';
 import { LANGUAGES, RTL } from '../public/locales/index.js';
 
 const html = await readFile(`${PUBLIC}index.html`, 'utf8');
@@ -12,8 +12,11 @@ const codes = LANGUAGES.map((l) => l.code).filter((c) => c !== 'en');
 const placeholders = (s) => (s.match(/\{\w+\}/g) ?? []).sort().join(' ');
 const markup = (s) => (s.match(/<[^>]+>/g) ?? []).sort().join(' ');
 
-test('the page has no text outside data-i18n', () => {
+const privacy = await readFile(`${PUBLIC}privacy.html`, 'utf8');
+
+test('the pages have no text outside data-i18n', () => {
   assert.doesNotThrow(() => parsePage(html));
+  assert.doesNotThrow(() => parsePage(privacy));
 });
 
 for (const code of codes) {
@@ -39,6 +42,15 @@ for (const code of codes) {
     assert.match(out, new RegExp(`<label class="lang-pick" data-code="${code}">`));
     assert.match(out, new RegExp(`<option value="${code}" lang="${code}" selected>`));
     assert.equal(out.match(/ selected>/g).length, 1);
+    assert.match(out, new RegExp(`<a [^>]*href="/${code}/privacy"`));
+  });
+
+  test(`${code}: the privacy policy is written, and its links stay in the language`, async () => {
+    const out = renderPage(privacy, parsePage(privacy), code, await loadLocale(code), 'privacy');
+    assert.match(out, new RegExp(`<html lang="${code}"${RTL.has(code) ? ' dir="rtl"' : ''}>`));
+    assert.match(out, new RegExp(`<link rel="canonical" href="https://skitchcraft.com/${code}/privacy">`));
+    assert.match(out, new RegExp(`<a class="brand" href="/${code}/"`));
+    assert.doesNotMatch(out, /href="\/"/);
   });
 }
 
@@ -47,15 +59,18 @@ test('the language lists all name the same languages', async () => {
   const all = LANGUAGES.map((l) => l.code);
   assert.deepEqual(JSON.parse(lang.match(/CODES = (\[[^\]]*\])/)[1].replace(/'/g, '"')), all);
   assert.deepEqual([...html.matchAll(/<link rel="alternate" hreflang="([a-z]{2})"/g)].map((m) => m[1]), all);
+  assert.deepEqual([...privacy.matchAll(/<link rel="alternate" hreflang="([a-z]{2})" href="([^"]+)"/g)].map((m) => [m[1], m[2]]),
+    LANGUAGES.map((l) => [l.code, `https://skitchcraft.com/${l.code === 'en' ? '' : `${l.code}/`}privacy`]));
   assert.deepEqual([...html.matchAll(/<option value="([a-z]{2})" lang="\1"(?: selected)?>([^<]+)</g)].map((m) => [m[1], m[2]]), LANGUAGES.map((l) => [l.code, l.name]));
 });
 
-test('the sitemap lists every language, each with all of them as alternates', () => {
+test('the sitemap lists every language of every page, each with all of them as alternates', () => {
   const xml = sitemap();
-  const urls = LANGUAGES.map((l) => `https://skitchcraft.com/${l.code === 'en' ? '' : `${l.code}/`}`);
+  const urls = PAGES.flatMap((name) => LANGUAGES.map((l) => `https://skitchcraft.com/${l.code === 'en' ? '' : `${l.code}/`}${name === 'index' ? '' : name}`));
   assert.deepEqual([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]), urls);
-  assert.equal(xml.match(/<xhtml:link /g).length, LANGUAGES.length * (LANGUAGES.length + 1));
+  assert.equal(xml.match(/<xhtml:link /g).length, PAGES.length * LANGUAGES.length * (LANGUAGES.length + 1));
   assert.equal(xml.match(/hreflang="x-default" href="https:\/\/skitchcraft.com\/"/g).length, LANGUAGES.length);
+  assert.equal(xml.match(/hreflang="x-default" href="https:\/\/skitchcraft.com\/privacy"/g).length, LANGUAGES.length);
 });
 
 test('robots.txt points to the sitemap', async () => {

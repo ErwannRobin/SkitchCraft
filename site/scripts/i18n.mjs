@@ -1,5 +1,5 @@
-// Writes the page in every language: public/<code>/index.html from public/index.html (the English page) and
-// public/locales/<code>.js, and public/sitemap.xml. Run by `npm run i18n`, and before `npm run dev` and `npm run deploy`. The copies are
+// Writes the pages in every language: public/<code>/index.html from public/index.html (the English page) and
+// public/locales/<code>.js, public/<code>/privacy.html from public/privacy.html, and public/sitemap.xml. Run by `npm run i18n`, and before `npm run dev` and `npm run deploy`. The copies are
 // git-ignored.
 //
 // What gets translated in the HTML:
@@ -13,6 +13,8 @@ import { LANGUAGES, RTL } from '../public/locales/index.js';
 
 export const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
 const ORIGIN = 'https://skitchcraft.com';
+/** The pages that exist in every language; the English source of each is public/<name>.html. */
+export const PAGES = ['index', 'privacy'];
 const ATTRS = new Set(['alt', 'aria-label', 'title', 'placeholder', 'data-alt', 'data-cap']);
 const META = new Set(['description', 'og:title', 'og:description', 'og:image:alt', 'twitter:title', 'twitter:description', 'twitter:image:alt']);
 /** Text that stays as it is in every language: names, keys of the keyboard, sample data and the hidden honeypot. */
@@ -94,8 +96,8 @@ export function parsePage(html) {
 
 const escAttr = (s) => s.replace(/&(?![#\w]+;)/g, '&amp;').replace(/"/g, '&quot;');
 
-/** The page in `code`, from the English page and its translations. Throws when a key has no translation. */
-export function renderPage(html, page, code, dict) {
+/** The page `name` (one of PAGES) in `code`, from the English page and its translations. Throws when a key has no translation. */
+export function renderPage(html, page, code, dict, name = 'index') {
   const missing = page.keys.filter((k) => !(k in dict));
   if (missing.length) throw new Error(`${code}: no translation for\n  ${missing.join('\n  ')}`);
   let out = '', at = 0;
@@ -104,14 +106,21 @@ export function renderPage(html, page, code, dict) {
     at = e.end;
   }
   out += html.slice(at);
-  const url = `${ORIGIN}/${code}/`;
+  const url = `${ORIGIN}/${code}/${name === 'index' ? '' : name}`;
   const swap = (from, to) => {
-    if (!out.includes(from)) throw new Error(`${code}: index.html has no ${from}`);
+    if (!out.includes(from)) throw new Error(`${code}: ${name}.html has no ${from}`);
     out = out.replace(from, to);
   };
   swap('<html lang="en">', `<html lang="${code}"${RTL.has(code) ? ' dir="rtl"' : ''}>`);
+  if (name === 'privacy') {
+    // Links stay in the language: the brand and the way back lead to the page in `code`, not to `/`.
+    swap(`<link rel="canonical" href="${ORIGIN}/privacy">`, `<link rel="canonical" href="${url}">`);
+    out = out.replaceAll('href="/"', `href="/${code}/"`);
+    return out;
+  }
   swap(`<link rel="canonical" href="${ORIGIN}/">`, `<link rel="canonical" href="${url}">`);
   swap(`<meta property="og:url" content="${ORIGIN}/">`, `<meta property="og:url" content="${url}">`);
+  swap('href="/privacy"', `href="/${code}/privacy"`);
   swap('<script type="module" src="/app.js">', `<link rel="modulepreload" href="/locales/${code}.js">\n<script type="module" src="/app.js">`);
   swap('<label class="lang-pick" data-code="en">', `<label class="lang-pick" data-code="${code}">`);
   swap('<option value="en" lang="en" selected>', '<option value="en" lang="en">');
@@ -129,10 +138,11 @@ export async function scriptKeys() {
   return [...keys];
 }
 
-/** Every key, page and scripts: what each locale file must hold. */
+/** Every key, pages and scripts: what each locale file must hold. */
 export async function allKeys() {
-  const page = parsePage(await readFile(`${PUBLIC}index.html`, 'utf8'));
-  return [...new Set([...page.keys, ...await scriptKeys()])];
+  const keys = new Set(await scriptKeys());
+  for (const name of PAGES) for (const key of parsePage(await readFile(`${PUBLIC}${name}.html`, 'utf8')).keys) keys.add(key);
+  return [...keys];
 }
 
 export async function loadLocale(code) {
@@ -142,29 +152,34 @@ export async function loadLocale(code) {
 /**
  * The sitemap: every language's page, each listing all of them as alternates (as the pages' hreflang links do), so
  * that search engines which ignore hreflang (Bing, Baidu) still find every language. The header picker is a select,
- * which crawlers do not follow.
+ * which crawlers do not follow. The home page comes first, then the other pages in the order of PAGES.
  */
 export function sitemap() {
-  const href = (code) => `${ORIGIN}/${code === 'en' ? '' : `${code}/`}`;
-  const alternates = [...LANGUAGES.map((l) => [l.code, href(l.code)]), ['x-default', href('en')]]
-    .map(([lang, url]) => `    <xhtml:link rel="alternate" hreflang="${lang}" href="${url}"/>`).join('\n');
-  const urls = LANGUAGES.map((l) => `  <url>\n    <loc>${href(l.code)}</loc>\n${alternates}\n  </url>`).join('\n');
+  const entries = PAGES.map((name) => {
+    const tail = name === 'index' ? '' : name;
+    const href = (code) => `${ORIGIN}/${code === 'en' ? '' : `${code}/`}${tail}`;
+    const alternates = [...LANGUAGES.map((l) => [l.code, href(l.code)]), ['x-default', href('en')]]
+      .map(([lang, url]) => `    <xhtml:link rel="alternate" hreflang="${lang}" href="${url}"/>`).join('\n');
+    return LANGUAGES.map((l) => `  <url>\n    <loc>${href(l.code)}</loc>\n${alternates}\n  </url>`).join('\n');
+  }).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${urls}
+${entries}
 </urlset>
 `;
 }
 
 /** Writes the translated pages (all of them by default) and the sitemap; returns the codes written. */
 export async function build(only = []) {
-  const html = await readFile(`${PUBLIC}index.html`, 'utf8');
-  const page = parsePage(html);
   const codes = LANGUAGES.map((l) => l.code).filter((c) => c !== 'en' && (!only.length || only.includes(c)));
-  for (const code of codes) {
-    const out = renderPage(html, page, code, await loadLocale(code));
-    await mkdir(`${PUBLIC}${code}`, { recursive: true });
-    await writeFile(`${PUBLIC}${code}/index.html`, out);
+  for (const name of PAGES) {
+    const html = await readFile(`${PUBLIC}${name}.html`, 'utf8');
+    const page = parsePage(html);
+    for (const code of codes) {
+      const out = renderPage(html, page, code, await loadLocale(code), name);
+      await mkdir(`${PUBLIC}${code}`, { recursive: true });
+      await writeFile(`${PUBLIC}${code}/${name}.html`, out);
+    }
   }
   await writeFile(`${PUBLIC}sitemap.xml`, sitemap());
   return codes;
