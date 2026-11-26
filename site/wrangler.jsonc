@@ -25,5 +25,12 @@
       "binding": "RELEASES",
       "bucket_name": "skitchcraft-releases"
     }
-  ]
+  ],
+  // Workers Logs: keeps console output and one log per request, viewable in the dashboard.
+  "observability": {
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    }
+  }
 }
