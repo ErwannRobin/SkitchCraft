@@ -1,7 +1,10 @@
 // Pure command registry and fuzzy matcher behind the command palette (⌘K).
 import { PALETTE_TOOLS, TOOL_KEYS, type ArrangeWhere, type ToolId } from '../annotate/toolState';
 import type { ImageCommand } from '../edit/useImageEdits';
-import type { CaptureMode, CaptureShortcuts, RecoverySession } from '../lib/types';
+import type { CaptureMode, CaptureShortcuts, RecoverySession, ShortcutKey } from '../lib/types';
+
+/** The global shortcut that records a mode. */
+export const RECORD_KEY: Record<CaptureMode, ShortcutKey> = { region: 'recordRegion', window: 'recordWindow', screen: 'recordScreen' };
 import { isMacPlatform } from '../lib/shortcuts';
 import { acceleratorToCommandShortcut } from '../platform/accelerator';
 import { setThemePref, themePref } from './theme';
@@ -137,7 +140,9 @@ export function buildCommands(h: CommandHost): Command[] {
   // no recorder found (videoModes empty): the commands open the setup help
   const noVideo = (m: CaptureMode) => (h.record && (h.videoModes?.length ? h.videoModes.includes(m) : m !== 'window') ? null : 'Screen recording is not available here');
   const record = ([['region', 'Record region…'], ['window', 'Record a window…'], ['screen', 'Record screen']] as const).map(([m, title]) =>
-    c(`record.${m}`, title, 'Capture', () => h.record?.(m), { keywords: ['video', 'record', 'recording', 'screencast', 'movie', m], disabled: noVideo(m) }));
+    c(`record.${m}`, title, 'Capture', () => h.record?.(m), {
+      shortcut: acceleratorToCommandShortcut(h.captureShortcuts?.[RECORD_KEY[m]]), keywords: ['video', 'record', 'recording', 'screencast', 'movie', m], disabled: noVideo(m),
+    }));
 
   const recent = h.recentFiles.slice(0, 10).map((p) =>
     c(`recent.${p}`, baseName(p), 'Recent', () => h.openPath(p), { keywords: [p, 'recent', 'open'] }));
