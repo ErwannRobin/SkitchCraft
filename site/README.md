@@ -9,7 +9,8 @@ A one-page teaser for the private beta, plus the small backend behind its e-mail
   - `icons.js`, `ink.js`, `window.js` are the app's icons, its annotation drawing and its window markup, ported by hand.
   - `legal.js` drives the header of the privacy policy (theme, language list), which copies the home page's header
     without the command palette; a test keeps the two in step.
-  - `demo.js` is the annotation demo (simple and advanced mode), `studio.js` the recording demo, `app.js` the rest.
+  - `demo.js` is the annotation demo (simple and advanced mode), `studio.js` the recording demo, `hide.js` the redact
+    tools demo (pixelate or blend, rectangle or circle), `app.js` the rest.
 - `src/worker.js` is a Cloudflare Worker. It serves `public/` and handles the API. It has no dependencies and no
   build step.
   - `POST /api/waitlist` stores sign-ups in Workers KV.
