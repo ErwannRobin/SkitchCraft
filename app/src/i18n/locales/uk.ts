@@ -709,10 +709,6 @@ const strings: Record<string, string> = {
   "Share, save as or export…": "Поділитися, зберегти як або експортувати…",
   "Show labels": "Показувати підписи",
   "Show text labels on buttons": "Показувати текст на кнопках",
-  "Screen recording options": "Параметри запису екрана",
-  "Access refused: allow it in the system settings": "Доступ заборонено: дозвольте його в налаштуваннях системи",
-  "Show your camera in screen recordings": "Показувати камеру в записах екрана",
-  "Record your voice in screen recordings": "Записувати ваш голос у записах екрана",
   "Click a window to record it. Esc cancels.": "Натисніть на вікно, щоб записати його. Esc — скасувати.",
   "Space": "Пробіл",
   "Record a window…": "Записати вікно…",
@@ -783,5 +779,11 @@ const strings: Record<string, string> = {
   "Back to feedback": "Назад до відгуку",
   "Attach to feedback": "Додати до відгуку",
   "The picture could not be attached": "Не вдалося додати зображення",
+  "Normal": "Звичайний",
+  "Big": "Великий",
+  "Hidden": "Прихований",
+  "Sounds": "Звуки",
+  "Sounds: what this computer plays": "Звуки: те, що відтворює цей комп’ютер",
+  "Pointer in the video": "Вказівник у відео",
 };
 export default strings;

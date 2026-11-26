@@ -709,10 +709,6 @@ const strings: Record<string, string> = {
   "Share, save as or export…": "Chia sẻ, lưu thành hoặc xuất…",
   "Show labels": "Hiện nhãn",
   "Show text labels on buttons": "Hiện chữ trên các nút",
-  "Screen recording options": "Tùy chọn quay màn hình",
-  "Access refused: allow it in the system settings": "Bị từ chối truy cập: hãy cho phép trong cài đặt hệ thống",
-  "Show your camera in screen recordings": "Hiện camera của bạn trong bản quay màn hình",
-  "Record your voice in screen recordings": "Ghi giọng nói của bạn trong bản quay màn hình",
   "Click a window to record it. Esc cancels.": "Bấm vào một cửa sổ để quay nó. Esc để hủy.",
   "Space": "Phím cách",
   "Record a window…": "Quay một cửa sổ…",
@@ -783,5 +779,11 @@ const strings: Record<string, string> = {
   "Back to feedback": "Quay lại phản hồi",
   "Attach to feedback": "Đính kèm vào phản hồi",
   "The picture could not be attached": "Không đính kèm được ảnh",
+  "Normal": "Bình thường",
+  "Big": "Lớn",
+  "Hidden": "Ẩn",
+  "Sounds": "Âm thanh",
+  "Sounds: what this computer plays": "Âm thanh: những gì máy tính này phát",
+  "Pointer in the video": "Con trỏ trong video",
 };
 export default strings;

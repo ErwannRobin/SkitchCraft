@@ -709,10 +709,6 @@ const strings: Record<string, string> = {
   "Share, save as or export…": "共有、別名で保存、または書き出し…",
   "Show labels": "ラベルを表示",
   "Show text labels on buttons": "ボタンに文字を表示",
-  "Screen recording options": "画面収録のオプション",
-  "Access refused: allow it in the system settings": "アクセスが拒否されました：システム設定で許可してください",
-  "Show your camera in screen recordings": "画面収録にカメラを表示",
-  "Record your voice in screen recordings": "画面収録に声を録音",
   "Click a window to record it. Esc cancels.": "収録するウインドウをクリックします。Esc でキャンセル。",
   "Space": "スペース",
   "Record a window…": "ウインドウを収録…",
@@ -783,5 +779,11 @@ const strings: Record<string, string> = {
   "Back to feedback": "フィードバックに戻る",
   "Attach to feedback": "フィードバックに添付",
   "The picture could not be attached": "画像を添付できませんでした",
+  "Normal": "標準",
+  "Big": "大",
+  "Hidden": "非表示",
+  "Sounds": "サウンド",
+  "Sounds: what this computer plays": "サウンド：このコンピュータで再生される音",
+  "Pointer in the video": "動画内のポインタ",
 };
 export default strings;

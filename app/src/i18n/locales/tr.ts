@@ -709,10 +709,6 @@ const strings: Record<string, string> = {
   "Share, save as or export…": "Paylaş, farklı kaydet veya dışa aktar…",
   "Show labels": "Etiketleri göster",
   "Show text labels on buttons": "Düğmelerde metni göster",
-  "Screen recording options": "Ekran kaydı seçenekleri",
-  "Access refused: allow it in the system settings": "Erişim reddedildi: sistem ayarlarından izin verin",
-  "Show your camera in screen recordings": "Ekran kayıtlarında kameranızı gösterin",
-  "Record your voice in screen recordings": "Ekran kayıtlarında sesinizi kaydedin",
   "Click a window to record it. Esc cancels.": "Kaydetmek için bir pencereye tıklayın. Esc iptal eder.",
   "Space": "Boşluk",
   "Record a window…": "Bir pencereyi kaydet…",
@@ -783,5 +779,11 @@ const strings: Record<string, string> = {
   "Back to feedback": "Geri bildirime dön",
   "Attach to feedback": "Geri bildirime ekle",
   "The picture could not be attached": "Resim eklenemedi",
+  "Normal": "Normal",
+  "Big": "Büyük",
+  "Hidden": "Gizli",
+  "Sounds": "Sesler",
+  "Sounds: what this computer plays": "Sesler: bu bilgisayarın çaldıkları",
+  "Pointer in the video": "Videoda işaretçi",
 };
 export default strings;

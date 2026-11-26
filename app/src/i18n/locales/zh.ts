@@ -709,10 +709,6 @@ const strings: Record<string, string> = {
   "Share, save as or export…": "共享、另存为或导出…",
   "Show labels": "显示标签",
   "Show text labels on buttons": "在按钮上显示文字",
-  "Screen recording options": "屏幕录制选项",
-  "Access refused: allow it in the system settings": "访问被拒绝：请在系统设置中允许",
-  "Show your camera in screen recordings": "在屏幕录制中显示摄像头",
-  "Record your voice in screen recordings": "在屏幕录制中录下您的声音",
   "Click a window to record it. Esc cancels.": "点按一个窗口进行录制。按 Esc 取消。",
   "Space": "空格键",
   "Record a window…": "录制窗口…",
@@ -783,5 +779,11 @@ const strings: Record<string, string> = {
   "Back to feedback": "返回反馈",
   "Attach to feedback": "附加到反馈",
   "The picture could not be attached": "无法附加图片",
+  "Normal": "正常",
+  "Big": "大",
+  "Hidden": "隐藏",
+  "Sounds": "声音",
+  "Sounds: what this computer plays": "声音：这台电脑播放的内容",
+  "Pointer in the video": "视频中的指针",
 };
 export default strings;
