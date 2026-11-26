@@ -5,7 +5,8 @@
 // What gets translated in the HTML:
 // - the inner HTML of every element marked `data-i18n` (the key is that HTML, with its white space collapsed);
 // - the attributes alt, aria-label, title, placeholder, data-alt and data-cap, and the content of the description,
-//   og: and twitter: texts.
+//   og: and twitter: texts;
+// - on the home page, the og:locale tags and the texts of the structured data (JSON-LD), which repeat the page's.
 // Any other text with a letter in it is an error, unless it is in KEEP: a new string cannot go out untranslated.
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -96,6 +97,39 @@ export function parsePage(html) {
 
 const escAttr = (s) => s.replace(/&(?![#\w]+;)/g, '&amp;').replace(/"/g, '&quot;');
 
+/** The og:locale tags of the page in `code`: its own locale, then every other language's as an alternate. */
+export const ogLocales = (code) => LANGUAGES.map((l) => l.code === code ? `<meta property="og:locale" content="${l.og}">\n` : '')
+  .concat(LANGUAGES.filter((l) => l.code !== code).map((l) => `<meta property="og:locale:alternate" content="${l.og}">\n`)).join('');
+
+const LD_JSON = /(<script type="application\/ld\+json">\n)([\s\S]*?)(\n<\/script>)/;
+
+/** The page's structured data (JSON-LD), parsed. */
+export const structuredData = (html) => JSON.parse(html.match(LD_JSON)[2]);
+
+/**
+ * The structured data in `code`: the app's description and the questions and answers translated (they are keys of the
+ * page, as its meta description and its FAQ section show them), and the language and address of the page.
+ */
+function translateData(data, code, dict, url) {
+  const tr = (s) => {
+    if (!(s in dict)) throw new Error(`${code}: no translation for the structured data text\n  ${s}`);
+    return dict[s];
+  };
+  for (const node of data['@graph']) {
+    if (node['@type'] === 'SoftwareApplication') node.description = tr(node.description);
+    if (node['@type'] === 'FAQPage') {
+      node.url = url;
+      node.inLanguage = code;
+      for (const q of node.mainEntity) {
+        q.name = tr(q.name);
+        q.acceptedAnswer.text = tr(q.acceptedAnswer.text);
+      }
+    }
+  }
+  // `<` is escaped so that no text can close the script element.
+  return JSON.stringify(data, null, 2).replace(/</g, '\\u003c');
+}
+
 /** The page `name` (one of PAGES) in `code`, from the English page and its translations. Throws when a key has no translation. */
 export function renderPage(html, page, code, dict, name = 'index') {
   const missing = page.keys.filter((k) => !(k in dict));
@@ -120,6 +154,10 @@ export function renderPage(html, page, code, dict, name = 'index') {
   } else {
     swap(`<link rel="canonical" href="${ORIGIN}/">`, `<link rel="canonical" href="${url}">`);
     swap(`<meta property="og:url" content="${ORIGIN}/">`, `<meta property="og:url" content="${url}">`);
+    swap(ogLocales('en'), ogLocales(code));
+    const ld = out.match(LD_JSON);
+    if (!ld) throw new Error(`${code}: ${name}.html has no structured data`);
+    out = out.replace(LD_JSON, () => ld[1] + translateData(JSON.parse(ld[2]), code, dict, url) + ld[3]);
     swap('href="/privacy"', `href="/${code}/privacy"`);
     swap('<script type="module" src="/app.js">', `<link rel="modulepreload" href="/locales/${code}.js">\n<script type="module" src="/app.js">`);
   }

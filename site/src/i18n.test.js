@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { allKeys, loadLocale, PAGES, parsePage, PUBLIC, renderPage, sitemap } from '../scripts/i18n.mjs';
+import { allKeys, loadLocale, normalize, ogLocales, PAGES, parsePage, PUBLIC, renderPage, sitemap, structuredData } from '../scripts/i18n.mjs';
 import { LANGUAGES, RTL } from '../public/locales/index.js';
 
 const html = await readFile(`${PUBLIC}index.html`, 'utf8');
@@ -43,6 +43,11 @@ for (const code of codes) {
     assert.match(out, new RegExp(`<option value="${code}" lang="${code}" selected>`));
     assert.equal(out.match(/ selected>/g).length, 1);
     assert.match(out, new RegExp(`<a [^>]*href="/${code}/privacy"`));
+    assert.ok(out.includes(ogLocales(code)), `${code}: og:locale`);
+    const faq = structuredData(out)['@graph'].find((n) => n['@type'] === 'FAQPage');
+    assert.equal(faq.inLanguage, code);
+    assert.equal(faq.url, `https://skitchcraft.com/${code}/`);
+    assert.deepEqual(faq.mainEntity.map((q) => [q.name, q.acceptedAnswer.text]), visibleFaq(out));
   });
 
   test(`${code}: the privacy policy is written, and its links stay in the language`, async () => {
@@ -57,6 +62,27 @@ for (const code of codes) {
     assert.equal(out.match(/ selected>/g).length, 1);
   });
 }
+
+// The questions and answers of the FAQ section, as the page shows them.
+function visibleFaq(page) {
+  return [...page.matchAll(/<summary data-i18n>([\s\S]*?)<\/summary>\s*<p data-i18n>([\s\S]*?)<\/p>/g)].map((m) => [normalize(m[1]), normalize(m[2])]);
+}
+
+test('the structured data repeats what the page shows', () => {
+  const graph = structuredData(html)['@graph'];
+  const faq = graph.find((n) => n['@type'] === 'FAQPage');
+  assert.ok(visibleFaq(html).length >= 5);
+  assert.deepEqual(faq.mainEntity.map((q) => [q.name, q.acceptedAnswer.text]), visibleFaq(html));
+  const app = graph.find((n) => n['@type'] === 'SoftwareApplication');
+  assert.equal(app.description, html.match(/<meta name="description" content="([^"]+)">/)[1]);
+  const org = graph.find((n) => n['@type'] === 'Organization');
+  for (const link of org.sameAs) assert.match(html, new RegExp(`<a data-i18n href="${link}" rel="me">`));
+});
+
+test('the home page names its og:locale and every other language as an alternate', () => {
+  assert.ok(html.includes(ogLocales('en')));
+  assert.equal(html.match(/<meta property="og:locale/g).length, LANGUAGES.length);
+});
 
 test('the privacy policy has the home page header, without the command palette', () => {
   const header = (s) => s.match(/<header class="top">[\s\S]*?<\/header>/)[0];
