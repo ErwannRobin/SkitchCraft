@@ -33,6 +33,8 @@ export function newDraft(kind: FeedbackKind, report?: string): FeedbackDraftStat
 }
 
 interface Props {
+  /** Another dialog sits over the sheet: no keyboard, no clicks until it closes. */
+  behind?: boolean;
   draft: FeedbackDraftState;
   onDraft(d: FeedbackDraftState): void;
   version: string;
@@ -48,13 +50,13 @@ interface Props {
   onClose(): void;
 }
 
-export function FeedbackSheet({ draft, onDraft, version, loadDiagnostics, onCapture, canCapture, onSent, onCancel, onClose }: Props) {
+export function FeedbackSheet({ draft, onDraft, version, loadDiagnostics, onCapture, canCapture, onSent, onCancel, onClose, behind = false }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const [diagnostics, setDiagnostics] = useState<string | null>(null);
   const [state, setState] = useState<'edit' | 'sending' | 'sent'>('edit');
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<FeedbackDraftState>) => onDraft({ ...draft, ...patch });
-  useModal(root, onClose);
+  useModal(root, onClose, undefined, !behind);
 
   useEffect(() => {
     let live = true;
@@ -76,7 +78,7 @@ export function FeedbackSheet({ draft, onDraft, version, loadDiagnostics, onCapt
   };
 
   return (
-    <div className="overlay about-overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="overlay about-overlay" inert={behind} onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={root} className="about-card support-card" role="dialog" aria-modal="true" aria-labelledby="fb-title">
         <h2 id="fb-title">{t('Send feedback')}</h2>
         {state === 'sent' ? (<>

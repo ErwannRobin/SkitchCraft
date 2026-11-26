@@ -4,7 +4,8 @@
 import type { Annotation, Color, ImageSummary, Point, Rect, RegionShape, StampSymbol } from '../lib/types';
 
 /** `marker` is armed from the right panel ("Step marker"); it has no palette button. */
-export type ToolId = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'redact' | 'crop' | 'marker';
+/** `stamp`: places the emoji or stamp armed from the right panel (`armStamp`) at each click. */
+export type ToolId = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'redact' | 'crop' | 'marker' | 'stamp';
 export type ShapeVariant = 'roundRect' | 'rect' | 'ellipse' | 'highlightBox' | 'line';
 export type PenVariant = 'pen' | 'highlighter';
 /** Obscure tool: pixelate or remove (blend of the surrounding colours), each as a rectangle or an ellipse. */
@@ -73,7 +74,7 @@ export const DEFAULT_STYLE: ToolStyle = {
 
 /** Single-key tool shortcuts (no modifier). `marker` = N. */
 export const TOOL_KEYS: Record<ToolId, string> = {
-  select: 'v', arrow: 'a', text: 't', shape: 'r', pen: 'p', redact: 'b', crop: 'c', marker: 'n',
+  select: 'v', arrow: 'a', text: 't', shape: 'r', pen: 'p', redact: 'b', crop: 'c', marker: 'n', stamp: '',
 };
 /** Tools shown in the left palette, in order. */
 export const PALETTE_TOOLS: ToolId[] = ['select', 'arrow', 'text', 'shape', 'pen', 'redact', 'crop'];
@@ -151,6 +152,10 @@ export interface AnnotatorApi {
   straightenSelected(): void;
   /** Places an emoji or stamp centred at `at` (document px), selects it and switches to the select tool. One undo step. */
   place(item: PlaceItem, at: Point, size?: SizeId): void;
+  /** The emoji or stamp the stamp tool places, or null. */
+  stampItem: PlaceItem | null;
+  /** Arms the stamp tool with `item`: each click on the image places it (Esc stops), like the step numbers. */
+  armStamp(item: PlaceItem): void;
   /** Side in document px that an emoji placed with `size` (default: the tool size) would have; null without a document. */
   emojiPlacedSize(size?: SizeId): number | null;
 

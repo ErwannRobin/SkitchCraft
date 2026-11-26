@@ -23,7 +23,7 @@ export interface Command {
 }
 
 export const TOOL_LABEL: Record<ToolId, string> = {
-  select: 'Select', arrow: 'Arrow', text: 'Text', shape: 'Shape', pen: 'Pen', redact: 'Redact', crop: 'Crop', marker: 'Step marker',
+  select: 'Select', arrow: 'Arrow', text: 'Text', shape: 'Shape', pen: 'Pen', redact: 'Redact', crop: 'Crop', marker: 'Step marker', stamp: 'Stamp',
 };
 
 export interface ImageCmdItem { id: ImageCommand; label: string; shortcut?: string; keywords: string[]; reason: string | null }

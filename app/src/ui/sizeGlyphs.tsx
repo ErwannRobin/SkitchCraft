@@ -44,7 +44,7 @@ export function sizeContext(tool: ToolId, variant?: ShapeVariant | 'pen' | 'high
     case 'select': return null;
     case 'arrow': return CTX.arrow;
     case 'text': return CTX.text;
-    case 'marker': return CTX.marker;
+    case 'marker': case 'stamp': return CTX.marker;
     case 'pen': return variant === 'highlighter' ? CTX.highlighter : CTX.stroke;
     case 'shape': return variant === 'highlightBox' ? null : variant === 'line' ? CTX.line : CTX.border;
     default: return null;
@@ -99,6 +99,7 @@ export function sizeToolGlyph(tool: ToolId, shape: ShapeVariant, pen: PenVariant
     case 'shape': return SHAPE_GLYPH[shape];
     case 'pen': return PEN_GLYPH[pen];
     case 'redact': return REDACT_GLYPH.pixelate;
+    case 'stamp': return GLYPH.marker;
     default: return GLYPH[tool];
   }
 }

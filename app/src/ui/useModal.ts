@@ -5,13 +5,14 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
  * (capture phase, so nothing underneath sees the key) and returns focus to whatever had it before.
  * `onKey` may consume further keys by returning true.
  */
-export function useModal(root: RefObject<HTMLElement | null>, onClose: () => void, onKey?: (e: KeyboardEvent) => boolean) {
+export function useModal(root: RefObject<HTMLElement | null>, onClose: () => void, onKey?: (e: KeyboardEvent) => boolean, active = true) {
   const close = useRef(onClose); close.current = onClose;
   const keys = useRef(onKey); keys.current = onKey;
   // layout effect: runs before any child effect or autoFocus can move focus into the modal
   const prev = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => { prev.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }, []);
   useEffect(() => {
+    if (!active) return;
     const handler = (e: KeyboardEvent) => {
       const el = root.current; if (!el) return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close.current(); return; }
@@ -29,5 +30,5 @@ export function useModal(root: RefObject<HTMLElement | null>, onClose: () => voi
     };
     window.addEventListener('keydown', handler, true);
     return () => { window.removeEventListener('keydown', handler, true); if (prev.current?.isConnected) prev.current.focus(); };
-  }, [root]);
+  }, [root, active]);
 }

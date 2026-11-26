@@ -2,7 +2,7 @@
 // selected elements (colour, fill or background, width, border, a stamp's text, an obscured area's shape).
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from 'react';
 import { t } from '../i18n';
-import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, STAMPS, type AnnotatorApi, type StampId } from '../annotate/toolState';
+import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, STAMPS, type AnnotatorApi, type PlaceItem, type StampId } from '../annotate/toolState';
 import type { Annotation, Color, Rect } from '../lib/types';
 import { EyeOffIcon, GlyphIcon, ImageCommandIcon, Svg, TrashIcon } from './icons';
 import { isLinkNote } from '../viewer/pdfLinks';
@@ -14,6 +14,7 @@ import { startEyedropper } from './eyedropper';
 import { usePopover } from './Popover';
 import { SizeChips, sizeContext, sizeSubject } from './sizeGlyphs';
 import { keyTip, useKeysShown } from './shortcutHints';
+import { PlaceItemIcon } from './StampPreview';
 
 const rgb = (c: Color) => `rgb(${c.r}, ${c.g}, ${c.b})`;
 const same = (a: Color | undefined | null, b: Color | undefined | null) => !!a && !!b && a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
@@ -167,7 +168,7 @@ function CropBar({ annot, rotation }: { annot: AnnotatorApi; rotation?: CropRota
         <input className="ctx-num" inputMode="numeric" aria-label={t('Crop height')} value={h} onChange={(e) => { setH(e.target.value); commit(w, e.target.value); }}
           onKeyDown={(e) => { if (e.key === 'Enter') done(true); }} />
       </div>
-      <div className="ctx-group">
+      <div className="ctx-group ctx-actions">
         <button type="button" className="ctx-btn" onClick={() => done(false)}>{t('✕ Cancel')}</button>
         <button type="button" className="ctx-btn primary" disabled={rotation?.busy} onClick={() => done(true)}>{t('✓ Apply')}</button>
       </div>
@@ -352,7 +353,7 @@ export function placeBar(W: number, H: number, w: number, h: number, avoid: Rect
 
 /** The options bar, floating where it does not hide what it applies to; drag it by its grip to put it elsewhere
  * (it stays there while it is open). */
-function Floating({ avoid, label, children, onPin }: { avoid: Rect | null; label: string; children: ReactNode; onPin?(): void }) {
+function Floating({ avoid, label, children }: { avoid: Rect | null; label: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [auto, setAuto] = useState<Pos | null>(null);
   const [manual, setManual] = useState<Pos | null>(null);
@@ -387,24 +388,12 @@ function Floating({ avoid, label, children, onPin }: { avoid: Rect | null; label
         <svg width="8" height="16" viewBox="0 0 8 16" aria-hidden="true">{[2, 6].map((x) => [3, 8, 13].map((y) => <circle key={`${x}${y}`} cx={x} cy={y} r="1.3" />))}</svg>
       </span>
       {children}
-      {onPin && <PinButton pinned={false} onPin={onPin} />}
     </div>
   );
 }
 
-const PinGlyph = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M9 3.5h6l-1 5.5 3.5 3.5v1.5h-11V12.5L10 9z" /><path d="M12 14v6.5" />
-  </svg>
-);
-
-function PinButton({ pinned, onPin }: { pinned: boolean; onPin(): void }) {
-  const label = t(pinned ? 'Unpin the options' : 'Pin the options above the image');
-  return <button type="button" className="ctx-pin" aria-pressed={pinned} title={label} aria-label={label} onClick={onPin}><PinGlyph /></button>;
-}
-
-/** Pinned: the options sit in a band above the image, as part of the background (the image makes room for them). */
-function Dock({ children, onPin }: { children: ReactNode; onPin?(): void }) {
+/** Advanced mode: the options sit in a band above the image, as part of the background (the image makes room for them). */
+function Dock({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current, stage = el?.parentElement; if (!el || !stage) return;
@@ -417,7 +406,6 @@ function Dock({ children, onPin }: { children: ReactNode; onPin?(): void }) {
   return (
     <div ref={ref} className="ctx-dock">
       <div className="ctx-dock-inner">{children}</div>
-      {onPin && <PinButton pinned onPin={onPin} />}
     </div>
   );
 }
@@ -464,11 +452,39 @@ function SelectBar({ annot }: { annot: AnnotatorApi }) {
   );
 }
 
-export function ContextBar({ annot, avoid = null, rotation, pinned = false, onPin, inBand = false }: {
+/** Stamp tool, nothing selected: the item each click places, and its settings (laid out like a selection's options). */
+function StampToolBar({ annot, item }: { annot: AnnotatorApi; item: PlaceItem }) {
+  useKeysShown();
+  const st = annot.style;
+  const sizeCtx = sizeContext('stamp', undefined, item.type);
+  return (
+    <div className="ctxbar" role="toolbar" aria-label={t('Options')}>
+      <span className="ctx-title"><PlaceItemIcon item={item} />{item.type === 'emoji' && t('Emoji')}</span>
+      {item.type === 'stamp' && (
+        <div className="ctx-group" role="radiogroup" aria-label={t('Stamp')}>
+          <span className="ctx-cap">{t('Stamp')}</span>
+          {STAMP_IDS.map((id) => {
+            const k = STAMPS[id];
+            return (
+              <button key={id} type="button" role="radio" aria-checked={item.stamp === id} className="ctx-icon ctx-stamp" title={t(k.label)} aria-label={t(k.label)}
+                onClick={() => annot.armStamp({ type: 'stamp', stamp: id })}>
+                <span className="stamp-disc" style={{ background: rgb(k.color) }} aria-hidden="true"><GlyphIcon g={STAMP_GLYPH[k.symbol]} size={13} /></span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {sizeCtx && <SizeChips ctx={sizeCtx} value={st.size} onPick={(size) => annot.setStyle({ size })} />}
+      <Swatches label={t('Border')} choices={OUTLINE_CHOICES.slice(0, 3)} value={st.outline} onPick={(c) => c && annot.setStyle({ outline: c })} />
+    </div>
+  );
+}
+
+export function ContextBar({ annot, avoid = null, rotation, pinned = false, inBand = false }: {
   annot: AnnotatorApi; avoid?: Rect | null; rotation?: CropRotation;
-  /** The options sit in a band above the image instead of floating over it (no `onPin`: always pinned). */
-  pinned?: boolean; onPin?(): void;
-  /** Simple mode, pointer tool: the options sit on the line of the Advanced switch (the band above the image), no pin. */
+  /** Advanced mode: the options sit in a band above the image instead of floating over it. */
+  pinned?: boolean;
+  /** Simple mode (pointer, crop and stamp tools): the options sit on the line of the Advanced switch (the band above the image). */
   inBand?: boolean;
 }) {
   const ids = new Set(annot.selectedIds);
@@ -476,10 +492,12 @@ export function ContextBar({ annot, avoid = null, rotation, pinned = false, onPi
   const crop = annot.tool === 'crop' && annot.cropDraft;
   // the pointer tool's options, nothing selected: hide or clear the annotations (greyed out with none)
   const hideSwitch = annot.tool === 'select' && !items.length && !crop;
+  const stamp = annot.tool === 'stamp' && !items.length ? annot.stampItem : null;
   const content = crop ? <CropBar annot={annot} rotation={rotation} /> : items.length ? <ItemBar annot={annot} items={items} />
-    : hideSwitch ? <SelectBar annot={annot} /> : null;
-  if (inBand) return content ? <div className="ctx-band">{content}</div> : null;
-  if (pinned) return <Dock onPin={onPin}>{content ?? <StyleBar annot={annot} />}</Dock>;
+    : hideSwitch ? <SelectBar annot={annot} /> : stamp ? <StampToolBar annot={annot} item={stamp} /> : null;
+  // the crop options do not fit one line next to the switch in a narrow window: they wrap, the band grows
+  if (inBand) return content ? <div className={`ctx-band${crop ? ' wrap' : ''}`}>{content}</div> : null;
+  if (pinned) return <Dock>{content ?? <StyleBar annot={annot} />}</Dock>;
   if (!content) return null;
-  return <Floating avoid={avoid} label={t(crop ? 'Crop options' : 'Options')} onPin={onPin}>{content}</Floating>;
+  return <Floating avoid={avoid} label={t(crop ? 'Crop options' : 'Options')}>{content}</Floating>;
 }
