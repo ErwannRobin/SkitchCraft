@@ -20,7 +20,7 @@ export function toolKeyRows(tool: ToolId, shape: ShapeVariant, selected: boolean
     case 'arrow': return [['⇧ + drag', SNAP_ANGLE], ['Esc', ESC_TOOL]];
     case 'shape': return [['⇧ + drag', shape === 'line' ? SNAP_ANGLE : SNAP_RATIO], ['Esc', ESC_TOOL]];
     case 'redact': return [['⇧ + drag', SNAP_RATIO], ['Esc', ESC_TOOL]];
-    case 'crop': return [['↩', 'Apply the crop'], ['Esc', 'Cancel']];
+    case 'crop': return [['⇧ + drag', SNAP_RATIO], ['↩', 'Apply the crop'], ['Esc', 'Cancel']];
     default: return [['Esc', ESC_TOOL]];
   }
 }

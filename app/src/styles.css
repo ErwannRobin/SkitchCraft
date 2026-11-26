@@ -200,9 +200,12 @@ html[data-labels="off"] .lbl { display: none; }
 .stage-band.tall { height: auto; min-height: 38px; align-items: flex-start; padding-top: 3px; padding-bottom: 3px; }
 .stage-band.tall .band-end { min-height: 32px; align-items: center; }
 .stage-band .ctx-band.wrap .ctxbar { min-width: 0; flex-wrap: wrap; white-space: normal; gap: 4px 14px; }
-.stage-band .ctx-band.wrap .ctx-row { flex-basis: auto; flex-wrap: wrap; border-top: 0; padding-top: 0; }
-/* Cancel / Apply come last: at the end of the line when it all fits, on the bottom line when it wraps */
-.stage-band .ctx-band.wrap .ctx-actions { order: 1; }
+.stage-band .ctx-band.wrap .ctx-row { flex-wrap: wrap; border-top: 0; padding-top: 0; }
+/* the crop options (ui/ContextBar.tsx useCropLayout): all on one line, Cancel / Apply at its end; or Cancel / Apply
+   ending the first line, the rotation under it; or, narrower, Cancel / Apply alone on the bottom line */
+.ctxbar.crop-line .ctx-row { flex-basis: auto; }
+.ctxbar.crop-line .ctx-actions { order: 1; }
+.ctxbar.crop-stack .ctx-actions { order: 1; flex-basis: 100%; justify-content: center; }
 /* the same flat controls as the advanced mode's options band */
 .stage-band .ctx-band .ctx-num, .stage-band .ctx-band .corr-btn { background: transparent; }
 .stage-band .ctx-band .ctx-chip:not([aria-checked="true"]) { border-color: transparent; box-shadow: none; }

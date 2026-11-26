@@ -177,6 +177,8 @@ export interface AnnotatorApi {
   /** Colour / border / size / fill of the first selected element; null without a selection. */
   selectionStyle: Partial<ToolStyle> | null;
   clearCrop(): void;
+  /** Removes the applied crop (one undo step); an open crop box then covers the whole picture. */
+  restoreCrop(): void;
   /** Aspect ratio the crop tool keeps while drawing and resizing; changing it refits an open crop draft. */
   cropRatio: CropRatio;
   setCropRatio(r: CropRatio): void;
