@@ -1,21 +1,20 @@
-# Recording studio (microphone, camera bubble, live drawing)
+# Recording studio (microphone, computer sound, camera bubble, live drawing)
 
-Extends `video-capture.md`. A screen recording can now take the **microphone**, show the user's **camera** in a
+Extends `video-capture.md`. A screen recording can now take the **microphone** and the **computer's own sound**
+(what it plays: videos, calls, apps), show the user's **camera** in a
 circle on screen, and let the user **draw live** on the recorded area with the usual annotation tools. Everything
 that should appear in the video is a real window on screen (camera bubble, drawings), so the recorder captures it
 as it happens: strokes appear in the video while they are drawn. The control bar stays out of the video
 (`content_protected`, as today). Goal: an extra simple mini recording studio.
 
-## Options (before recording)
+## Options
 
-In advanced mode, on the start screen under Open / New / Paste, two switches: **Camera** and **Microphone**
-(`role="switch"`); the stored choices apply to every recording, shown or not. Capture
+The start screen has no recording options: they are all in the bar (below), which starts paused so they can be set
+before pressing Record. Each choice made in the bar is stored per viewer and is the default of the next recording:
+`skitch.recordAudio`, `skitch.recordSystemAudio`, `skitch.recordCamera`, `skitch.recordPointer`
+(`saveRecordPref` / `loadRecordOptions` in `record/studio.ts`; the record commands read them). Capture
 and record are in the top bar's Capture menu only (Region, Window, Screen, then Record region, Record a window, Record
-screen). Per-viewer preferences `skitch.recordAudio` and `skitch.recordCamera` (`ui/storage.ts`), both default off.
-The Microphone switch is shown only when `Capabilities.videoAudio` is true. Turning the Camera on turns the Microphone
-on too (it can be turned off again). Turning either on asks the system for access at once (`askMediaAccess` in
-`record/studio.ts`: `getUserMedia`, streams closed at once), so a later recording never stops on a prompt; a refusal
-shows a red "!" on the switch with a tooltip.
+screen). The camera bubble and the recorder ask the system for camera / microphone access themselves.
 
 **Record a window**: offered where the windows can be listed (`sc_capture::window_list`: macOS through
 `CGWindowListCopyWindowInfo`, Windows `EnumWindows`, Linux X11 `xprop` + `xwininfo`; not Wayland). The region overlays
@@ -23,13 +22,14 @@ then show the window under the pointer (`record_windows` gives the windows in th
 left out); a click records that window's rectangle (it does not follow the window if it moves).
 
 `Backend.recordScreen(mode, hideWindow, options: RecordOptions)` with
-`interface RecordOptions { audio: boolean; camera: boolean }`; Tauri command `record_screen` gets `options`
-(camelCase JSON: `{ audio, camera }`, optional: missing = both off). The Record region / Record screen commands (palette, menu) use the same
+`interface RecordOptions { audio: boolean; systemAudio: boolean; camera: boolean }`; Tauri command `record_screen`
+gets `options` (camelCase JSON: `{ audio, systemAudio, camera }`, optional: missing = all off). The Record region / Record screen commands (palette, menu) use the same
 stored preferences.
 
 ## Recorder audio (`crates/sc-capture/src/record.rs`)
 
-`start(area, audio: bool, cancel)`; resume after a pause keeps the same `audio` flag.
+`start(area, audio: Audio { mic, system }, paused, cancel)`; resume after a pause keeps the same sound.
+`set_audio(Audio)` changes it from the next segment.
 
 | Platform | Audio |
 | --- | --- |
@@ -37,6 +37,24 @@ stored preferences.
 | Linux X11 | ffmpeg adds `-f pulse -i default` (works on PipeWire too), `-map 0:v:0 -map 1:a:0`, `-c:a aac -b:a 160k` |
 | Windows | ffmpeg adds `-f dshow -i audio=<first audio device>` (from `ffmpeg -list_devices true -f dshow -i dummy`, cached), same maps and `-c:a aac -b:a 160k` |
 | Wayland | `wf-recorder -a` |
+
+### The computer's sound (`Audio::system`)
+
+| Platform | How |
+| --- | --- |
+| Linux X11 | ffmpeg adds `-f pulse -i @DEFAULT_MONITOR@` (the monitor of the default output); with the microphone too, `-filter_complex [1:a][2:a]amix=inputs=2:duration=longest:normalize=0[a]` makes one track (ffmpeg 4.4+) |
+| Wayland | `wf-recorder --audio=@DEFAULT_MONITOR@`; wf-recorder takes one source, so the computer's sound wins over the microphone |
+| macOS 13+ | `sound_mac.rs`: a ScreenCaptureKit stream with `capturesAudio` (main display, this app's own sound left out, 2×2 px frames at 1 fps ignored) writes AAC to `sound-<n>.m4a` beside screencapture. When the segment ends it is mixed in: AVAssetReader (video passed through, the microphone and the computer's sound mixed by `AVAssetReaderAudioMixOutput`) → AVAssetWriter (one AAC track) → `part-<n>-sound.mov` |
+| Windows | `sound_win.rs`: WASAPI loopback of the default output device (`windows` crate) writes raw samples (`f32le`, …) to `sound-<n>.raw`; silence is added while the device sends nothing (loopback is quiet during silence). Mixed in with ffmpeg (`record::mix_args`): `-c:v copy`, `atrim` / `adelay`, `amix` with the microphone, AAC |
+
+macOS and Windows start the sound capture just before the recorder and stop it with the recorder; the two are lined up
+by their **ends** (offset = sound length − video length: the extra start is cut, a late start is delayed), since the
+recorder takes a moment to start. When the capture or the mix fails, the segment is kept without the computer's sound
+(logged). `Capabilities.video_system_audio` (`videoSystemAudio`): macOS 13+, Windows with ffmpeg, Linux as for the
+microphone. ScreenCaptureKit is weak-linked (`app/src-tauri/build.rs`) so the app still starts on older macOS.
+
+The bar's **Sounds** toggle (the computer's own sound; speaker icon, after Microphone) calls `studio_system_audio(on)`: from the next
+segment, a running one restarts, like the microphone. `StudioInfo` gains `systemAudio` and `canSystemAudio`.
 
 `Capabilities.video_audio: bool` (`videoAudio` in TS): true on macOS, on Linux when the ffmpeg build lists the
 `pulse` input (or wf-recorder on Wayland), on Windows when a dshow audio device is found. Joining paused segments
@@ -46,6 +64,39 @@ into the composition (today it inserts only video); ffmpeg concat with `-c copy`
 macOS: `app/src-tauri/Info.plist` gets `NSCameraUsageDescription` and `NSMicrophoneUsageDescription` (Tauri merges
 it into the bundle and embeds it in dev builds). wry grants `getUserMedia` to the page by default once macOS allows
 the app.
+
+## The mouse pointer (`RecordOptions.pointer`)
+
+At the end of the bar's second row, a segmented control **Pointer in the video: Normal | Big | Hidden** (where
+`Capabilities.videoHidePointer` is true; `role="radiogroup"`, styled unlike the round sound / camera switches).
+`RecordOptions.pointer: 'hidden' | 'normal' | 'big'` (Rust `Pointer`, missing = `normal`) is the starting value;
+`studio_pointer(pointer)` changes it during the recording: Big shows at once, and the recorder switches to showing or
+leaving out the pointer from the next segment (a running segment restarts, as for the sound;
+`Recording::set_pointer`). `StudioInfo` gains `pointer` and `canHidePointer`. `recorder_shows_pointer` decides what
+the recorder does: Normal shows it, Hidden leaves it out, Big depends on the platform.
+
+- **Hidden**: the recorder leaves the pointer out (`sc_capture::record::start(area, audio, pointer: false, …)`).
+  ffmpeg: `-draw_mouse 0` (x11grab, gdigrab). macOS: `screencapture -v` always draws the pointer (`-C` changes
+  nothing in video mode), so the segment is recorded in this process by `crates/sc-capture/src/screen_mac.rs`: a
+  ScreenCaptureKit stream of the display under the area, `showsCursor` off, up to 60 fps, the bar (window title
+  `record::BAR_TITLE`) excluded, the microphone through `captureMicrophone` (macOS 15+), written by AVAssetWriter
+  (H.264, HEVC above 4096 px, AAC) to the same `.mov` segments; the computer's sound, the crop and the joins work as
+  with screencapture. The session ends at the stop time, so a still screen at the end keeps its length.
+- **Big on macOS**: the system pointer itself is drawn 3× bigger (`crates/sc-capture/src/cursor_mac.rs`: SkyLight's
+  private `SLSSetCursorScale` / `CGSSetCursorScale`, looked up with `dlsym`; the scale of Accessibility ▸ Pointer
+  size, never below the user's own), so it is exactly under the mouse with no lag, and the recorder (screencapture,
+  pointer shown) captures it as drawn. Back to the user's size when Big is left or the recording ends; the user's
+  size is kept in `$TMPDIR/skitchcraft-pointer-scale` meanwhile, and `record::restore_pointer_size()` at start puts
+  it back after a crash. An overlay can never be exactly under the hardware pointer (it always trails by a frame or
+  more), which is why macOS does not use one.
+- **Big elsewhere** (Windows, Linux X11): the recorder leaves the pointer out and the drawing overlay `rec-draw`
+  (already over the recorded area, clicks go through) draws a white arrow 3× the usual size with its tip on the pointer
+  (`BigPointer` in `LiveDraw.tsx`, moved by setting its transform directly, no React render per move). The backend
+  (`follow_pointer`) reads `cursor_position` every 8 ms while `rec-draw` is open and sends `studio-pointer` (CSS px of
+  that window, `null` outside it or when the pointer is not Big) when it changed. It trails the real pointer slightly.
+
+`Capabilities.video_hide_pointer` (`videoHidePointer`): Windows and Linux X11 with a recorder, macOS 15+. Not
+Wayland (wf-recorder has no such option, and the overlay cannot be placed there).
 
 ## Studio windows
 
@@ -106,20 +157,24 @@ A recording **starts paused**: the recorder is ready (area picked, studio open) 
 presses **Record** (or Space). While paused, the drawing overlay shows the recorded area as a dashed frame (gone as soon
 as the recorder resumes). Stop before anything was recorded saves nothing.
 
-Row 1 (always, nothing in it moves or changes width): ● time · **Record / Resume / Pause** (one width: the labels are
-stacked in one grid cell) · **Microphone** toggle (when the recorder can take it; `studio_audio`: the next segment
-records it, a running segment restarts) · **Camera** toggle (turning it on turns the microphone on too) ·
-**Fullscreen** (never greyed out: with the camera off it turns the camera on, full) · ✕ **Cancel**
-(discards) · **Stop**. Nothing is greyed out while pausing or resuming. The bar window accepts the first click (no
+Row 1 (always, nothing in it moves or changes width): ✕ **Cancel** (discards) · **Microphone** toggle (when the recorder can take it; `studio_audio`: the next segment
+records it, a running segment restarts) · **Sounds** toggle (when it can be recorded; `studio_system_audio`, likewise) · **Camera**
+toggle (turning it on turns the microphone on too) · **Fullscreen** (never greyed out: with the camera off it turns the
+camera on, full) · ● time · **Record / Resume / Pause** (one width: the labels are stacked in one grid cell) ·
+**Stop**. Nothing is greyed out while pausing or resuming. The bar window accepts the first click (no
 click is lost to activating the app).
 
 Row 2 (always there; there is no Draw button: picking a tool draws with it, picking the tool in use again stops
 drawing so the apps under the overlay take the clicks): tool buttons Arrow, Rectangle (shape roundRect), Ellipse, Line (shape line), Pen,
 Highlighter (pen highlighter), Text, Step marker · 7 colour swatches (Pink, Red, Orange, Yellow, Green, Blue,
 White from `PALETTE`) · size button cycling S M L XL XXL (glyph from `ui/sizeGlyphs`) · Undo ·
-Clear. Reuse the icons of `ui/icons.tsx` / `ui/toolGlyphs.ts`; no popovers (the bar window is small).
+Clear · the pointer control (above). Reuse the icons of `ui/icons.tsx` / `ui/toolGlyphs.ts`; no popovers (the bar window is small).
 
-The bar resizes its own window (`setSize(LogicalSize)`) to fit its rows; its top-left corner stays put, except that it moves up when the new height would run past the bottom of its monitor (never while the user drags it). Width ~ the
+The bar resizes its own window (`setSize(LogicalSize)`) to fit its rows and places itself with `placeBar`
+(`record/studio.ts`; `bar_rect` in Rust for the first frame): centred on the recorded area, just above it when there
+is room on its screen (below the macOS menu bar), else just below it, else inside it at the top (a whole screen or a
+full-screen app: top centre, over it; the bar is content-protected, so it is not in the video). Once the user drags the
+bar, it stays where they put it. Width ~ the
 widest row, height 44 pt per row. Shortcut keys while the bar has focus: the tool keys of `TOOL_KEYS`, D = Draw,
 ⌘Z / ⇧⌘Z, Space = Record / Pause. While drawing, the overlay has the keyboard: it sends the tool keys and D to the bar
 (`studio-key` event), so the same shortcuts work there.
