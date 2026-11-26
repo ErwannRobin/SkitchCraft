@@ -2,7 +2,7 @@
 // the tools the bar offers, the camera bubble's geometry. The bar owns the state; the other windows follow it.
 import { DEFAULT_STYLE, PALETTE, SIZE_FACTORS, TOOL_KEYS, type SizeId, type ToolId, type ToolStyle } from '../annotate/toolState';
 import { isTauri } from '../lib/backend';
-import type { Color, RecordOptions } from '../lib/types';
+import type { Color, PointerMode, RecordOptions } from '../lib/types';
 import { loadJson, saveJson } from '../ui/storage';
 
 // ---- preferences
@@ -12,40 +12,27 @@ export const RECORD_AUDIO_KEY = 'skitch.recordAudio';
 export const RECORD_CAMERA_KEY = 'skitch.recordCamera';
 /** Per-viewer: record the computer's own sound (what it plays). */
 export const RECORD_SYSTEM_AUDIO_KEY = 'skitch.recordSystemAudio';
+/** Per-viewer: how recordings show the mouse pointer (`PointerMode`). */
+export const RECORD_POINTER_KEY = 'skitch.recordPointer';
 /** The last tool style: written by the main window and by the bar, read by the bar to start with. */
 export const TOOL_STYLE_KEY = 'skitch.toolStyle';
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 
-/** The stored options; each sound is only offered (and taken) where the recorder can capture it. */
-export function loadRecordOptions(videoAudio: boolean, videoSystemAudio = false): RecordOptions {
+export const POINTER_MODES: readonly PointerMode[] = ['normal', 'big', 'hidden'];
+export const isPointerMode = (v: unknown): v is PointerMode => typeof v === 'string' && (POINTER_MODES as readonly string[]).includes(v);
+/** The stored pointer setting; `normal` where the recorder cannot leave the pointer out. */
+export const loadPointer = (videoHidePointer: boolean): PointerMode => (videoHidePointer ? loadJson(RECORD_POINTER_KEY, 'normal', isPointerMode) : 'normal');
+
+/** The stored options; each sound is only offered (and taken) where the recorder can capture it, likewise the pointer setting. */
+export function loadRecordOptions(videoAudio: boolean, videoSystemAudio = false, videoHidePointer = false): RecordOptions {
   return {
     audio: videoAudio && loadJson(RECORD_AUDIO_KEY, false, isBool),
     systemAudio: videoSystemAudio && loadJson(RECORD_SYSTEM_AUDIO_KEY, false, isBool),
     camera: loadJson(RECORD_CAMERA_KEY, false, isBool),
+    pointer: loadPointer(videoHidePointer),
   };
 }
 export const saveRecordPref = (key: typeof RECORD_AUDIO_KEY | typeof RECORD_CAMERA_KEY | typeof RECORD_SYSTEM_AUDIO_KEY, on: boolean) => saveJson(key, on);
-
-/**
- * Asks the system for the camera and / or microphone now (when the user turns them on), so a later recording is ready
- * and never stops on a permission prompt. The streams are closed at once. Resolves to what was refused (empty: all fine).
- */
-export async function askMediaAccess(o: { camera: boolean; audio: boolean }): Promise<('camera' | 'audio')[]> {
-  const md = typeof navigator === 'undefined' ? undefined : navigator.mediaDevices;
-  if ((!o.camera && !o.audio) || !md?.getUserMedia) return [];
-  const one = async (kind: 'camera' | 'audio') => {
-    try {
-      const s = await md.getUserMedia(kind === 'camera' ? { video: true, audio: false } : { video: false, audio: true });
-      s.getTracks().forEach((tr) => tr.stop());
-      return null;
-    } catch { return kind; }
-  };
-  const out: ('camera' | 'audio')[] = [];
-  // one after the other: macOS shows one prompt at a time
-  if (o.camera) { const r = await one('camera'); if (r) out.push(r); }
-  if (o.audio) { const r = await one('audio'); if (r) out.push(r); }
-  return out;
-}
 
 const isColor = (v: unknown): v is Color => !!v && typeof v === 'object' && ['r', 'g', 'b', 'a'].every((k) => typeof (v as Record<string, unknown>)[k] === 'number');
 const isToolStyle = (v: unknown): v is Partial<ToolStyle> => {
@@ -231,20 +218,46 @@ export async function applyBox(b: Box): Promise<void> {
 /** Where a window of height `h` whose top is at `y` must start so it stays above `bottom` (and below `top`). */
 export const fitBottom = (y: number, h: number, top: number, bottom: number) => Math.max(top, Math.min(y, bottom - h));
 
+/** Room left at the top of a screen for the bar: the macOS menu bar, else a margin. */
+export const BAR_TOP_INSET = /Mac/i.test(typeof navigator === 'undefined' ? '' : navigator.platform) ? 40 : 12;
+const BAR_MARGIN = 12;
+
 /**
- * Resizes this window to `w` x `h` logical points, its top-left corner staying where it is (some platforms anchor another corner),
- * except that it moves up when the new height would run past the bottom of its monitor. `hold()` true (the user is dragging
- * the window): the position is left alone.
+ * Where the control bar goes (logical points, global): centred on the recorded `area`, just above it when there is room on
+ * its `screen` (below `topInset`), else just below it, else inside it at the top (a whole screen, a full-screen app).
  */
-export async function resizeWindow(w: number, h: number, hold: () => boolean = () => false): Promise<void> {
+export function placeBar(bar: { w: number; h: number }, area: Box, screen: Box, topInset = BAR_TOP_INSET): { x: number; y: number } {
+  const m = BAR_MARGIN;
+  const minX = screen.x + m, maxX = screen.x + screen.w - bar.w - m;
+  const x = Math.max(minX, Math.min(area.x + (area.w - bar.w) / 2, Math.max(minX, maxX)));
+  const minY = screen.y + topInset, maxY = screen.y + screen.h - m;
+  const above = area.y - m - bar.h, below = area.y + area.h + m;
+  let y: number;
+  if (above >= minY) y = above;
+  else if (below + bar.h <= maxY) y = below;
+  else y = Math.max(area.y + m, minY);
+  return { x: Math.round(x), y: Math.round(Math.min(y, maxY - bar.h)) };
+}
+
+/**
+ * Resizes this window to `w` x `h` logical points. With `area` (the bar): placed by `placeBar` over that area on this
+ * window's monitor. Without: its top-left corner stays where it is, except that it moves up when the new height would run
+ * past the bottom of its monitor. `hold()` true (the user is dragging or has moved the window): the position is left alone.
+ */
+export async function resizeWindow(w: number, h: number, hold: () => boolean = () => false, area: Box | null = null): Promise<void> {
   const { currentMonitor, getCurrentWindow, LogicalPosition, LogicalSize } = await import('@tauri-apps/api/window');
   const win = getCurrentWindow();
   const [pos, scale, mon] = await Promise.all([win.outerPosition(), win.scaleFactor(), currentMonitor().catch(() => null)]);
   const before = pos.toLogical(scale);
   await win.setSize(new LogicalSize(w, h));
   if (hold()) return;
-  let y = before.y;
-  if (mon) { const top = mon.position.y / mon.scaleFactor; y = fitBottom(y, h, top, top + mon.size.height / mon.scaleFactor); }
+  let x = before.x, y = before.y;
+  if (mon) {
+    const ms = mon.scaleFactor;
+    const screen = { x: mon.position.x / ms, y: mon.position.y / ms, w: mon.size.width / ms, h: mon.size.height / ms };
+    if (area) ({ x, y } = placeBar({ w, h }, area, screen));
+    else y = fitBottom(y, h, screen.y, screen.y + screen.h);
+  }
   const after = (await win.outerPosition()).toLogical(scale);
-  if (Math.abs(after.x - before.x) > 0.5 || Math.abs(after.y - y) > 0.5) await win.setPosition(new LogicalPosition(before.x, y));
+  if (Math.abs(after.x - x) > 0.5 || Math.abs(after.y - y) > 0.5) await win.setPosition(new LogicalPosition(x, y));
 }

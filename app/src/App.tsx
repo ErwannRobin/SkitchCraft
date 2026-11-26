@@ -2434,8 +2434,7 @@ export default function App({ backend }: { backend: Backend }) {
           {!doc && !media && <EmptyState mac={mac} recent={recentPaths} unsaved={recoveryList.sessions ?? []} unsavedBusy={restoring}
             onRestoreUnsaved={restoreUnsaved} onDiscardUnsaved={discardUnsaved} onOpenImage={pickFile} onOpenPath={openPath}
             lastOpen={lastOpen && { path: lastOpen.path, page: lastOpen.page, annotations: lastOpen.annotations.length }} onReopenLast={reopenLast} onClearRecent={clearRecentHistory}
-            onPaste={platform.paste} onNew={newBlank} canRecord={!!platform.record} videoAudio={!!platform.capabilities?.videoAudio}
-            videoSystemAudio={!!platform.capabilities?.videoSystemAudio} />}
+            onPaste={platform.paste} onNew={newBlank} />}
           {gridMode && listing && (
             <div className="stage-overlay">
               {parent && (parentMode(parent) === 'single' || !pagesOpen)

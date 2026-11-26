@@ -23,6 +23,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{CaptureError, CaptureMode};
 
+/// Title of the studio's control bar: a recorder that sees it leaves it out of the video.
+pub const BAR_TITLE: &str = "Recording";
+
 /// Frames per second of the recordings made with ffmpeg.
 const FPS: u32 = 30;
 /// How long a recorder may take to start before it counts as started (it fails fast when it cannot record).
@@ -94,11 +97,41 @@ enum Stop {
     Interrupt,
 }
 
+/// A running recorder: a process, or (macOS, pointer left out) a ScreenCaptureKit stream in this process.
+enum Runner {
+    Process(Child),
+    #[cfg(target_os = "macos")]
+    Native(crate::screen_mac::Screen),
+}
+
+impl Runner {
+    /// True once a recorder process ended (on its own, it failed). A stream runs until stopped.
+    fn has_exited(&mut self) -> bool {
+        match self {
+            Runner::Process(c) => !matches!(c.try_wait(), Ok(None)),
+            #[cfg(target_os = "macos")]
+            Runner::Native(_) => false,
+        }
+    }
+
+    /// Ends the recorder at once (its file is not finished).
+    fn kill(self) {
+        match self {
+            Runner::Process(mut c) => {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+            #[cfg(target_os = "macos")]
+            Runner::Native(screen) => drop(screen),
+        }
+    }
+}
+
 /// A recording in progress, made of segments: [`Recording::pause`] ends the current recorder, [`Recording::resume`]
 /// starts a new one, and [`Recording::finish`] joins the segments. Dropping it without `finish` discards it.
 pub struct Recording {
     /// The running recorder, `None` while paused.
-    child: Option<Child>,
+    child: Option<Runner>,
     /// How to start a recorder; the output path is the last argument.
     plan: Plan,
     /// What is recorded (a picked area keeps its plan: only the microphone flag changes).
@@ -107,6 +140,8 @@ pub struct Recording {
     crop: Option<Crop>,
     /// The sound recorded (by the next segment when paused).
     audio: Audio,
+    /// The video shows the pointer.
+    pointer: bool,
     /// The computer's sound of the running segment, captured beside the recorder and mixed into the segment when it
     /// ends (macOS, Windows; Linux records it through the recorder itself).
     #[cfg(any(target_os = "macos", windows))]
@@ -122,11 +157,10 @@ pub struct Recording {
 
 impl Drop for Recording {
     fn drop(&mut self) {
-        if let Some(child) = self.child.as_mut()
-            && matches!(child.try_wait(), Ok(None))
+        if let Some(mut child) = self.child.take()
+            && !child.has_exited()
         {
-            let _ = child.kill();
-            let _ = child.wait();
+            child.kill();
         }
     }
 }
@@ -213,12 +247,14 @@ fn base_modes() -> (Vec<CaptureMode>, Option<String>) {
 }
 
 /// Starts recording, with the sound of `audio` (a resume after a pause keeps it; [`Recording::set_audio`] changes
-/// it). `paused`: ready but not recording yet, [`Recording::resume`] starts the first segment. `Ok(None)`: the
+/// it). `pointer`: the video shows the pointer; false leaves it out where [`can_hide_pointer`] (elsewhere it is
+/// shown anyway). `paused`: ready but not recording yet, [`Recording::resume`] starts the first segment. `Ok(None)`: the
 /// user dismissed the system picker. Blocks only while that picker is open (polling `cancel`) and for a short check
 /// that the recorder really started.
 pub fn start(
     area: Area,
     audio: Audio,
+    pointer: bool,
     paused: bool,
     cancel: &AtomicBool,
 ) -> Result<Option<Recording>, CaptureError> {
@@ -232,7 +268,8 @@ pub fn start(
         .map_err(|e| CaptureError::Failed(format!("cannot create a temporary folder: {e}")))?;
     let out = segment_path(dir.path(), 0);
     let (area, crop) = whole_screen(area);
-    let Some(plan) = plan(area, audio, &out, cancel)? else {
+    let pointer = pointer || !can_hide_pointer();
+    let Some(plan) = plan(area, audio, pointer, &out, cancel)? else {
         return Ok(None);
     };
     let mut rec = Recording {
@@ -241,6 +278,7 @@ pub fn start(
         area,
         crop,
         audio,
+        pointer,
         #[cfg(any(target_os = "macos", windows))]
         tap: None,
         parts: Vec::new(),
@@ -252,6 +290,48 @@ pub fn start(
         rec.spawn()?;
     }
     Ok(Some(rec))
+}
+
+/// True when a recording can leave the pointer out: ffmpeg (`-draw_mouse 0`) on Windows and Linux X11, a
+/// ScreenCaptureKit recorder on macOS 15+ (`screencapture` always shows it). Not wf-recorder (Wayland).
+pub fn can_hide_pointer() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        crate::screen_mac::available()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        rect_from_app()
+    }
+}
+
+/// How big the big pointer is, times the usual size.
+pub const BIG_POINTER_SCALE: f32 = 3.0;
+
+/// True when the system draws the big pointer itself ([`big_pointer`]): macOS. Elsewhere the caller leaves the
+/// pointer out of the video and draws a big one over the recorded area.
+pub fn system_big_pointer() -> bool {
+    cfg!(target_os = "macos")
+}
+
+/// macOS: draws the system pointer [`BIG_POINTER_SCALE`] times bigger (`on`), or back to the user's size. It stays
+/// exactly under the mouse and the recorders capture it as drawn. False when that is not possible.
+pub fn big_pointer(on: bool) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        crate::cursor_mac::set_big(on, BIG_POINTER_SCALE)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = on;
+        false
+    }
+}
+
+/// Puts the user's pointer size back if a previous run ended with the pointer big (call it at start).
+pub fn restore_pointer_size() {
+    #[cfg(target_os = "macos")]
+    crate::cursor_mac::restore_left_over();
 }
 
 /// True when a recording can be paused and resumed here: the segments are joined with AVFoundation on macOS,
@@ -286,6 +366,15 @@ impl Recording {
                 }
             }
         }
+        #[cfg(target_os = "macos")]
+        if let Some((r, mic)) = self.plan.native {
+            let screen = crate::screen_mac::start(r, mic, &self.out).map_err(|e| {
+                self.drop_tap();
+                CaptureError::Failed(format!("{}: {e}", self.plan.name))
+            })?;
+            self.child = Some(Runner::Native(screen));
+            return Ok(());
+        }
         let log = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -305,7 +394,7 @@ impl Recording {
                 CaptureError::Failed(format!("cannot start {}: {e}", self.plan.name))
             }
         })?;
-        self.child = Some(child);
+        self.child = Some(Runner::Process(child));
         // A recorder that cannot record (no permission, bad area, missing encoder) exits right away.
         let t0 = Instant::now();
         while t0.elapsed() < START_CHECK {
@@ -328,9 +417,7 @@ impl Recording {
 
     /// True once the running recorder ended (on its own, it failed). False while paused.
     pub fn has_exited(&mut self) -> bool {
-        self.child
-            .as_mut()
-            .is_some_and(|c| !matches!(c.try_wait(), Ok(None)))
+        self.child.as_mut().is_some_and(Runner::has_exited)
     }
 
     /// True while paused (no recorder runs).
@@ -364,7 +451,7 @@ impl Recording {
         match self.area {
             Area::Rect(_) => {
                 let never = AtomicBool::new(false);
-                let Some(plan) = plan(self.area, audio, &self.out, &never)? else {
+                let Some(plan) = plan(self.area, audio, self.pointer, &self.out, &never)? else {
                     return Err(CaptureError::Failed("no recorder".into()));
                 };
                 self.plan = plan;
@@ -380,6 +467,29 @@ impl Recording {
         Ok(())
     }
 
+    /// True when the video shows the pointer.
+    pub fn pointer(&self) -> bool {
+        self.pointer
+    }
+
+    /// Shows the pointer in the video or not, from the next segment on: call it while paused. Where the pointer
+    /// cannot be left out ([`can_hide_pointer`]), it stays shown.
+    pub fn set_pointer(&mut self, pointer: bool) -> Result<(), CaptureError> {
+        let pointer = pointer || !can_hide_pointer();
+        if pointer == self.pointer {
+            return Ok(());
+        }
+        if let Area::Rect(_) = self.area {
+            let never = AtomicBool::new(false);
+            let Some(plan) = plan(self.area, self.audio, pointer, &self.out, &never)? else {
+                return Err(CaptureError::Failed("no recorder".into()));
+            };
+            self.plan = plan;
+            self.pointer = pointer;
+        }
+        Ok(())
+    }
+
     /// Starts recording again after [`Recording::pause`].
     pub fn resume(&mut self) -> Result<(), CaptureError> {
         if self.child.is_none() {
@@ -391,6 +501,16 @@ impl Recording {
     /// Stops the running recorder, waits for its file and keeps it as a segment (with the computer's sound mixed in,
     /// when it was captured beside it).
     fn end_segment(&mut self) -> Result<(), CaptureError> {
+        #[cfg(target_os = "macos")]
+        if matches!(self.child, Some(Runner::Native(_))) {
+            let sound = self.tap.take().map(tap::Tap::stop);
+            if let Some(Runner::Native(screen)) = self.child.take() {
+                screen
+                    .stop()
+                    .map_err(|e| CaptureError::Failed(format!("{}: {e}", self.plan.name)))?;
+            }
+            return self.keep_segment(sound);
+        }
         let running = !self.has_exited();
         if running {
             self.ask_to_stop();
@@ -402,9 +522,8 @@ impl Recording {
             let t0 = Instant::now();
             while !self.has_exited() {
                 if t0.elapsed() > STOP_TIMEOUT {
-                    if let Some(mut c) = self.child.take() {
-                        let _ = c.kill();
-                        let _ = c.wait();
+                    if let Some(c) = self.child.take() {
+                        c.kill();
                     }
                     return Err(CaptureError::Failed(format!(
                         "{} did not finish the video",
@@ -415,6 +534,17 @@ impl Recording {
             }
         }
         self.child = None;
+        #[cfg(any(target_os = "macos", windows))]
+        return self.keep_segment(sound);
+        #[cfg(not(any(target_os = "macos", windows)))]
+        self.keep_segment()
+    }
+
+    /// Keeps the finished segment `self.out` (with the computer's `sound` mixed in, when it was captured beside it).
+    fn keep_segment(
+        &mut self,
+        #[cfg(any(target_os = "macos", windows))] sound: Option<Result<tap::Taken, String>>,
+    ) -> Result<(), CaptureError> {
         let size = std::fs::metadata(&self.out).map(|m| m.len()).unwrap_or(0);
         if size == 0 {
             return Err(self.failure("produced no video"));
@@ -512,7 +642,7 @@ impl Recording {
     }
 
     fn ask_to_stop(&mut self) {
-        let Some(child) = self.child.as_mut() else {
+        let Some(Runner::Process(child)) = self.child.as_mut() else {
             return;
         };
         match self.plan.stop {
@@ -568,6 +698,9 @@ struct Plan {
     name: String,
     args: Vec<OsString>,
     stop: Stop,
+    /// macOS without the pointer: record this screen (points) in this process, with the microphone or not.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    native: Option<(Rect, bool)>,
 }
 
 /// macOS: a picked region is recorded as the whole screen under it (the region's centre), and cut down afterwards
@@ -619,6 +752,7 @@ fn screen_and_crop(displays: &[crate::util::DisplayRect], r: Rect) -> (Area, Opt
 fn plan(
     area: Area,
     audio: Audio,
+    pointer: bool,
     out: &Path,
     cancel: &AtomicBool,
 ) -> Result<Option<Plan>, CaptureError> {
@@ -627,11 +761,21 @@ fn plan(
         let Area::Rect(r) = area else {
             return Err(CaptureError::Unavailable("pick the area first".into()));
         };
+        if !pointer {
+            return Ok(Some(Plan {
+                exe: PathBuf::new(),
+                name: "ScreenCaptureKit".into(),
+                args: vec![out.as_os_str().to_owned()],
+                stop: Stop::Interrupt,
+                native: Some((r, audio.mic)),
+            }));
+        }
         Ok(Some(Plan {
             exe: "/usr/sbin/screencapture".into(),
             name: "screencapture".into(),
             args: screencapture_args(r, audio.mic, out),
             stop: Stop::Interrupt,
+            native: None,
         }))
     }
     #[cfg(windows)]
@@ -653,8 +797,9 @@ fn plan(
         Ok(Some(Plan {
             exe,
             name: "ffmpeg".into(),
-            args: ffmpeg_args(&Grab::Gdi, r, enc, &sounds, out),
+            args: ffmpeg_args(&Grab::Gdi, r, enc, &sounds, pointer, out),
             stop: Stop::Quit,
+            native: None,
         }))
     }
     #[cfg(target_os = "linux")]
@@ -681,8 +826,9 @@ fn plan(
                 Ok(Some(Plan {
                     exe,
                     name: "ffmpeg".into(),
-                    args: ffmpeg_args(&Grab::X11(display), r, enc, &sounds, out),
+                    args: ffmpeg_args(&Grab::X11(display), r, enc, &sounds, pointer, out),
                     stop: Stop::Quit,
+                    native: None,
                 }))
             }
             Area::Pick(mode) => {
@@ -695,6 +841,7 @@ fn plan(
                     name: "wf-recorder".into(),
                     args: wf_recorder_args(&geometry, audio, out),
                     stop: Stop::Interrupt,
+                    native: None,
                 }))
             }
         }
@@ -803,8 +950,16 @@ fn h264_encoder(ffmpeg: &Path) -> Encoder {
 }
 
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
-fn ffmpeg_args(grab: &Grab, r: Rect, enc: Encoder, sounds: &[Sound], out: &Path) -> Vec<OsString> {
+fn ffmpeg_args(
+    grab: &Grab,
+    r: Rect,
+    enc: Encoder,
+    sounds: &[Sound],
+    pointer: bool,
+    out: &Path,
+) -> Vec<OsString> {
     let (x, y, w, h) = even_rect(r);
+    let mouse = if pointer { "1" } else { "0" };
     let mut a: Vec<String> = vec![
         "-hide_banner".into(),
         "-nostats".into(),
@@ -823,7 +978,7 @@ fn ffmpeg_args(grab: &Grab, r: Rect, enc: Encoder, sounds: &[Sound], out: &Path)
             "-framerate".into(),
             FPS.to_string(),
             "-draw_mouse".into(),
-            "1".into(),
+            mouse.into(),
             "-offset_x".into(),
             x.to_string(),
             "-offset_y".into(),
@@ -839,7 +994,7 @@ fn ffmpeg_args(grab: &Grab, r: Rect, enc: Encoder, sounds: &[Sound], out: &Path)
             "-framerate".into(),
             FPS.to_string(),
             "-draw_mouse".into(),
-            "1".into(),
+            mouse.into(),
             "-video_size".into(),
             format!("{w}x{h}"),
             "-i".into(),
@@ -1464,6 +1619,7 @@ mod tests {
             R,
             Encoder::X264,
             &[],
+            true,
             Path::new("/t/r.mp4"),
         ));
         let i = x11.iter().position(|a| a == "-i").unwrap();
@@ -1476,6 +1632,7 @@ mod tests {
             R,
             Encoder::OpenH264,
             &[],
+            true,
             Path::new("r.mp4"),
         ));
         assert!(gdi.contains(&"libopenh264".to_string()));
@@ -1485,6 +1642,34 @@ mod tests {
         assert!(gdi.contains(&"desktop".to_string()));
         assert!(gdi.contains(&"yuv420p".to_string()));
         assert!(!x11.contains(&"-c:a".to_string()));
+    }
+
+    #[test]
+    fn ffmpeg_leaves_the_pointer_out() {
+        for grab in [Grab::X11(":1".into()), Grab::Gdi] {
+            let with = s(ffmpeg_args(
+                &grab,
+                R,
+                Encoder::X264,
+                &[],
+                true,
+                Path::new("r.mp4"),
+            ));
+            let without = s(ffmpeg_args(
+                &grab,
+                R,
+                Encoder::X264,
+                &[],
+                false,
+                Path::new("r.mp4"),
+            ));
+            let mouse = |a: &[String]| {
+                let i = a.iter().position(|x| x == "-draw_mouse").unwrap();
+                a[i + 1].clone()
+            };
+            assert_eq!(mouse(&with), "1");
+            assert_eq!(mouse(&without), "0");
+        }
     }
 
     #[test]
@@ -1499,6 +1684,7 @@ mod tests {
             R,
             Encoder::X264,
             &[Sound::Pulse(PULSE_MIC.into())],
+            true,
             Path::new("/t/r.mp4"),
         ));
         let (video, audio, map, codec, enc) = (
@@ -1515,6 +1701,7 @@ mod tests {
             R,
             Encoder::X264,
             &[Sound::Dshow("Microphone (USB)".into())],
+            true,
             Path::new("r.mp4"),
         ));
         pos(&gdi, &["-f", "dshow", "-i", "audio=Microphone (USB)"]);
@@ -1532,6 +1719,7 @@ mod tests {
                 Sound::Pulse(PULSE_MIC.into()),
                 Sound::Pulse(PULSE_SYSTEM.into()),
             ],
+            true,
             Path::new("/t/r.mp4"),
         ));
         let joined = x11.join(" ");
@@ -1551,6 +1739,7 @@ mod tests {
             R,
             Encoder::X264,
             &[Sound::Pulse(PULSE_SYSTEM.into())],
+            true,
             Path::new("/t/r.mp4"),
         ))
         .join(" ");
@@ -1750,6 +1939,15 @@ mod tests {
     #[test]
     #[ignore]
     fn records_segments_on_macos() {
+        records_segments(true);
+        // ScreenCaptureKit, without the pointer (macOS 15+)
+        if can_hide_pointer() {
+            records_segments(false);
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn records_segments(pointer: bool) {
         let r = Rect {
             x: 0.0,
             y: 0.0,
@@ -1757,7 +1955,7 @@ mod tests {
             h: 120.0,
         };
         let never = AtomicBool::new(false);
-        let mut rec = start(Area::Rect(r), Audio::default(), false, &never)
+        let mut rec = start(Area::Rect(r), Audio::default(), pointer, false, &never)
             .unwrap()
             .unwrap();
         std::thread::sleep(Duration::from_millis(800));
@@ -1814,22 +2012,31 @@ mod tests {
             h: 100.0,
         };
         let enc = h264_encoder(&find_ffmpeg().unwrap());
-        cmd.args(ffmpeg_args(&Grab::X11(display.into()), r, enc, &[], &out))
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
+        cmd.args(ffmpeg_args(
+            &Grab::X11(display.into()),
+            r,
+            enc,
+            &[],
+            true,
+            &out,
+        ))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
         let tmp = tempfile::tempdir().unwrap();
         let mut rec = Recording {
-            child: Some(cmd.spawn().unwrap()),
+            child: Some(Runner::Process(cmd.spawn().unwrap())),
             plan: Plan {
                 exe: find_ffmpeg().unwrap(),
                 name: "ffmpeg".into(),
                 args: Vec::new(),
                 stop: Stop::Quit,
+                native: None,
             },
             area: Area::Rect(r),
             crop: None,
             audio: Audio::default(),
+            pointer: true,
             parts: Vec::new(),
             out: out.clone(),
             err: tmp.path().join("none.log"),

@@ -1,7 +1,7 @@
 import type { TextLine, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect, RegionShape,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
-  ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, CapturePermission, PickedRect, PickWindow, RecordSetup, CaptureShortcuts, ShortcutState,
+  ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, PointerAt, PointerMode, CapturePermission, PickedRect, PickWindow, RecordSetup, CaptureShortcuts, ShortcutState,
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
   MediaInfo, MediaProbe, MediaTransform, UpdateInfo, UpdateProgress,
 } from './types';
@@ -173,6 +173,10 @@ export interface Backend {
   studioAudio(on: boolean): Promise<void>;
   /** Records the computer's own sound or not, from now on (the bar's switch). */
   studioSystemAudio(on: boolean): Promise<void>;
+  /** How the video shows the pointer, from now on (the bar's button). */
+  studioPointer(pointer: PointerMode): Promise<void>;
+  /** In the drawing overlay with a big pointer: where to draw it (sent while the mouse moves). */
+  onStudioPointer(cb: (at: PointerAt) => void): Promise<() => void>;
   /** In a region overlay: the windows to pick from, front to back (null: a region is dragged instead). */
   recordWindows(): Promise<PickWindow[] | null>;
   stopRecording(): Promise<void>;
@@ -190,6 +194,8 @@ export interface Backend {
   recordScreenPicked(chosen: boolean): Promise<void>;
   /** While the screen picker is open: the index of the monitor under the pointer (all windows). */
   onRecordHover(cb: (index: number) => void): Promise<() => void>;
+  /** In a region picker that is not focused (macOS): where the pointer is over it, in its CSS pixels (null: elsewhere). */
+  onRecordPointer(cb: (at: PointerAt) => void): Promise<() => void>;
   /** What is missing for screen recording here, and how to install it. */
   recordSetup(): Promise<RecordSetup>;
   /** Installs the missing recording tools where the app can (`canInstall`: Windows with winget). */
@@ -474,6 +480,8 @@ class TauriBackend implements Backend {
   async studioCameraFull(full: boolean) { await this.inv!('studio_camera_full', { full }); }
   async studioAudio(on: boolean) { await this.inv!('studio_audio', { on }); }
   async studioSystemAudio(on: boolean) { await this.inv!('studio_system_audio', { on }); }
+  async studioPointer(pointer: PointerMode) { await this.inv!('studio_pointer', { pointer }); }
+  onStudioPointer(cb: (at: PointerAt) => void) { return this.listenHere<PointerAt>('studio-pointer', cb); }
   recordWindows() { return this.inv!<PickWindow[] | null>('record_windows', {}); }
   async stopRecording() { await this.inv!('stop_recording', {}); }
   async pauseRecording(paused: boolean) { await this.inv!('pause_recording', { paused }); }
@@ -483,6 +491,7 @@ class TauriBackend implements Backend {
   async recordRegionPicked(rect: PickedRect | null) { await this.inv!('record_region_picked', { rect }); }
   async recordScreenPicked(chosen: boolean) { await this.inv!('record_screen_picked', { chosen }); }
   onRecordHover(cb: (index: number) => void) { return this.listenAll<number>('record-hover', cb); }
+  onRecordPointer(cb: (at: PointerAt) => void) { return this.listenHere<PointerAt>('record-pointer', cb); }
   recordSetup() { return this.inv!<RecordSetup>('record_setup', {}); }
   async installRecordTools() { await this.inv!('install_record_tools', {}); }
   pasteImage() { return this.inv!<ImageSummary | null>('paste_image', {}); }
@@ -1013,7 +1022,7 @@ class MockBackend implements Backend {
   async watchPaths() {}
   onFsChange(cb: (c: FsChange) => void) { return this.on<FsChange>('fs-change', cb); }
   async captureCapabilities(): Promise<CaptureCapabilities> {
-    return { platform: 'other', modes: ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'], videoModes: this.store.get('noRecorder', false) ? [] : ['region', 'screen'], videoSystemPicker: false, videoAudio: true, videoSystemAudio: true };
+    return { platform: 'other', modes: ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'], videoModes: this.store.get('noRecorder', false) ? [] : ['region', 'screen'], videoSystemPicker: false, videoAudio: true, videoSystemAudio: true, videoHidePointer: true };
   }
   async capturePermission(): Promise<CapturePermission> { return this.store.get<CapturePermission>('permission', 'granted'); }
   async requestCapturePermission() { return this.capturePermission(); }
@@ -1043,17 +1052,27 @@ class MockBackend implements Backend {
     if ((await this.capturePermission()) === 'denied') throw { code: 'permission_denied', message: 'screen recording permission is not granted' };
     // a recording starts paused
     this.recClock = { ms: 0, since: null };
-    this.studio = { ...this.studio, audio: !!options?.audio, systemAudio: !!options?.systemAudio, camera: !!options?.camera };
+    this.studio = { ...this.studio, audio: !!options?.audio, systemAudio: !!options?.systemAudio, camera: !!options?.camera, pointer: options?.pointer ?? 'normal' };
     return new Promise((resolve) => { this.recording = { resolve, mode }; });
   }
   /** Mock studio: a fixed 1440 x 900 desktop; without a running recording it still answers, so `?window=rec-camera` previews in a browser. */
-  private studio: StudioInfo = { area: { x: 0, y: 0, w: 1440, h: 900 }, scale: 2, audio: false, canAudio: true, systemAudio: false, canSystemAudio: true, camera: false };
+  private studio: StudioInfo = { area: { x: 0, y: 0, w: 1440, h: 900 }, scale: 2, audio: false, canAudio: true, systemAudio: false, canSystemAudio: true, camera: false, pointer: 'normal', canHidePointer: true };
   async studioInfo() { return this.studio; }
   async studioCamera(show: boolean) { this.studio = { ...this.studio, camera: show }; }
   async studioDraw() {}
   async studioCameraFull() {}
   async studioAudio(on: boolean) { this.studio = { ...this.studio, audio: on }; }
   async studioSystemAudio(on: boolean) { this.studio = { ...this.studio, systemAudio: on }; }
+  async studioPointer(pointer: PointerMode) { this.studio = { ...this.studio, pointer }; }
+  /** Mock: `?window=rec-draw&bigPointer=1` previews the big pointer, following the mouse over the page. */
+  onStudioPointer(cb: (at: PointerAt) => void) {
+    if (new URLSearchParams(location.search).get('bigPointer') !== '1') return Promise.resolve(() => {});
+    const move = (e: MouseEvent) => cb({ x: e.clientX, y: e.clientY });
+    const out = () => cb(null);
+    window.addEventListener('mousemove', move);
+    document.addEventListener('mouseleave', out);
+    return Promise.resolve(() => { window.removeEventListener('mousemove', move); document.removeEventListener('mouseleave', out); });
+  }
   /** Mock: `?window=rec-region-0&pickWindow=1` previews the window picker with two fake windows. */
   async recordWindows(): Promise<PickWindow[] | null> {
     if (new URLSearchParams(location.search).get('pickWindow') !== '1') return null;
@@ -1084,6 +1103,7 @@ class MockBackend implements Backend {
   async recordRegionPicked() {}
   async recordScreenPicked() {}
   onRecordHover(cb: (index: number) => void) { return this.on<number>('record-hover', cb); }
+  onRecordPointer(cb: (at: PointerAt) => void) { return this.on<PointerAt>('record-pointer', cb); }
   /** Mock: set `localStorage['sc.mock.noRecorder'] = 'true'` to see the setup sheet. */
   async recordSetup(): Promise<RecordSetup> {
     return this.store.get('noRecorder', false)

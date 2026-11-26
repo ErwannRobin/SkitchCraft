@@ -21,6 +21,8 @@ html.rec-window, html.rec-window body, html.rec-window #root { background: trans
 .rec-resume-icon { width: 10px; height: 10px; border-radius: 50%; background: #f0323c; }
 .rec-paused .record-dot { animation: none; background: var(--muted); }
 .rec-bar-stopping .rec-row { gap: 12px; padding-right: 14px; }
+/* the first row starts with Cancel, a button: the same room as at its right end */
+.rec-bar:not(.rec-bar-stopping) > .rec-row:first-child { padding-left: 6px; }
 .rec-spinner { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid var(--muted); border-top-color: transparent; animation: rec-spin .8s linear infinite; }
 @keyframes rec-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .rec-spinner { animation-duration: 2.4s; } }
@@ -38,6 +40,11 @@ html.rec-window, html.rec-window body, html.rec-window #root { background: trans
 .rec-bar .rec-swatch { width: 18px; height: 18px; margin: 0 2px; padding: 0; flex: none; border: 1px solid rgba(0, 0, 0, .25); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
 .rec-bar .rec-swatch[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
 .rec-sep { width: 1px; height: 18px; margin: 0 5px; background: var(--pop-border); flex: none; }
+/* the pointer setting: a segmented control, unlike the round sound / camera switches */
+.rec-pointer { display: inline-flex; align-items: center; gap: 0; height: 26px; padding: 0 2px 0 7px; border-radius: 7px; background: var(--sunken, rgba(127, 127, 127, .14)); flex: none; }
+.rec-pointer > svg { margin-right: 5px; color: var(--muted); }
+.rec-bar .rec-pointer > button { height: 22px; padding: 0 8px; border: 0; border-radius: 5px; font-size: 11.5px; color: var(--muted); }
+.rec-bar .rec-pointer > button[aria-checked="true"] { background: var(--pop); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .2), inset 0 0 0 1px var(--pop-border); font-weight: 600; }
 .rec-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .rec-region { position: fixed; inset: 0; cursor: crosshair; background: rgba(0, 0, 0, .28); user-select: none; -webkit-user-select: none; }
@@ -74,4 +81,6 @@ html.rec-window, html.rec-window body, html.rec-window #root { background: trans
 
 /* while paused (and before the first start) the recorded area shows as a frame; it is gone before the recorder runs */
 .live-frame { position: absolute; inset: 0; border: 2px dashed #f0323c; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6); pointer-events: none; }
+/* the big pointer (recording option): on top of the drawings, clicks go through */
+.live-pointer { position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); will-change: transform; }
 .live-frame-label { position: absolute; left: 8px; top: 8px; padding: 3px 8px; border-radius: 6px; background: #f0323c; color: #fff; font: 600 12px/1.2 system-ui, sans-serif; }

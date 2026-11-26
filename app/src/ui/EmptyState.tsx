@@ -1,26 +1,16 @@
-import { useState } from 'react';
 import type { RecoverySession } from '../lib/types';
 import { t } from '../i18n';
 import { displayShortcut } from '../lib/shortcuts';
 import { baseName, unsavedDetail, unsavedLabel } from './commands';
 import { OpenIcon } from './icons';
-import { loadJson, saveJson } from './storage';
 import { keyTip, useKeysShown } from './shortcutHints';
 import appIcon from '../assets/app-icon.png';
-import { CameraIcon, MicIcon, SpeakerIcon } from '../record/StudioIcons';
-import { askMediaAccess, RECORD_AUDIO_KEY, RECORD_CAMERA_KEY, RECORD_SYSTEM_AUDIO_KEY } from '../record/studio';
 import { NewDocIcon, PasteIcon } from './platformIcons';
 import { useAdvanced } from './advancedMode';
 
 interface Props {
   mac: boolean; recent: string[]; onOpenImage(): void; onOpenPath(path: string): void;
   onPaste?(): void;
-  /** Screen recording is offered (the Camera / Microphone switches show in advanced mode). */
-  canRecord?: boolean;
-  /** The recorder can take the microphone (the Microphone toggle is only offered then). */
-  videoAudio?: boolean;
-  /** The recorder can take the computer's own sound (the Computer sound toggle is only offered then). */
-  videoSystemAudio?: boolean;
   /** A blank white page to draw on (no shortcut: ⌘N opens a new window). */
   onNew?(): void;
   /** Unsaved work left by a previous run (crash or forced quit): offered at the top of the recent files, never as a prompt. */
@@ -34,38 +24,11 @@ interface Props {
 /** What the start screen shows of the image left open at the last quit. */
 export interface LastOpen { path: string; annotations: number; page?: number }
 
-const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
-const TOGGLE_TIPS: Record<string, string> = {
-  cam: 'Show your camera in screen recordings', mic: 'Record your voice in screen recordings',
-  sys: 'Record what this computer plays (videos, calls, apps) in screen recordings',
-};
-
-export function EmptyState({ mac, recent, onOpenImage, onOpenPath, canRecord = false, videoAudio = false, videoSystemAudio = false, onPaste, onNew, unsaved = [], unsavedBusy = false, onRestoreUnsaved, onDiscardUnsaved, lastOpen, onReopenLast, onClearRecent }: Props) {
+export function EmptyState({ mac, recent, onOpenImage, onOpenPath, onPaste, onNew, unsaved = [], unsavedBusy = false, onRestoreUnsaved, onDiscardUnsaved, lastOpen, onReopenLast, onClearRecent }: Props) {
   // key badges: advanced mode with "Show shortcuts" on (the switch is in the status bar)
   const showKeys = useKeysShown();
-  // the recording switches and Clear of the recent files are advanced options
+  // Clear of the recent files is an advanced option
   const [advanced] = useAdvanced();
-  // recording studio options: per-viewer, read again by every record command (usePlatform)
-  const [mic, setMicState] = useState(() => videoAudio && loadJson(RECORD_AUDIO_KEY, false, isBool));
-  const [cam, setCamState] = useState(() => loadJson(RECORD_CAMERA_KEY, false, isBool));
-  const [sys, setSysState] = useState(() => videoSystemAudio && loadJson(RECORD_SYSTEM_AUDIO_KEY, false, isBool));
-  // the computer's sound needs no permission of its own (macOS: the Screen Recording one)
-  const setSys = (v: boolean) => { setSysState(v); saveJson(RECORD_SYSTEM_AUDIO_KEY, v); };
-  const [refused, setRefused] = useState<('camera' | 'audio')[]>([]);
-  const ask = (o: { camera: boolean; audio: boolean }) => { void askMediaAccess(o).then((r) => setRefused((old) => [...old.filter((k) => !(k === 'camera' ? o.camera : o.audio)), ...r])); };
-  const setMic = (v: boolean) => { setMicState(v); saveJson(RECORD_AUDIO_KEY, v); if (v) ask({ camera: false, audio: true }); };
-  // turning the camera on takes the microphone too (it can be turned off again)
-  const setCam = (v: boolean) => {
-    setCamState(v); saveJson(RECORD_CAMERA_KEY, v);
-    const withMic = v && videoAudio && !mic;
-    if (withMic) { setMicState(true); saveJson(RECORD_AUDIO_KEY, true); }
-    if (v) ask({ camera: true, audio: withMic });
-  };
-  const studioToggles = [
-    { key: 'cam', label: 'Camera', icon: CameraIcon, on: cam, set: setCam, refused: refused.includes('camera') },
-    ...(videoAudio ? [{ key: 'mic', label: 'Microphone', icon: MicIcon, on: mic, set: setMic, refused: refused.includes('audio') }] : []),
-    ...(videoSystemAudio ? [{ key: 'sys', label: 'Computer sound', icon: SpeakerIcon, on: sys, set: setSys, refused: false }] : []),
-  ];
   /** Shortcut badge on a button, and in its tooltip, only while shortcut hints are shown. */
   const key = (s: string) => (showKeys && s ? <kbd>{s}</kbd> : null);
   const tip = keyTip;
@@ -96,17 +59,6 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, canRecord = f
         <div className="empty-actions-row">
           {actions.map((b) => <div key={b.key} className="empty-cell">{b.node}</div>)}
         </div>
-        {/* capture and record are in the top bar; here only the options a screen recording takes */}
-        {canRecord && advanced && (
-          <div className="empty-studio" role="group" aria-label={t('Screen recording options')}>
-            {studioToggles.map((b) => (
-              <button key={b.key} type="button" role="switch" className="empty-toggle" aria-checked={b.on} onClick={() => b.set(!b.on)}
-                title={b.refused ? t('Access refused: allow it in the system settings') : t(TOGGLE_TIPS[b.key])}>
-                <b.icon size={16} /><span>{t(b.label)}</span><span className="adv-knob" aria-hidden="true" />{b.refused && <span className="empty-refused" aria-hidden="true">!</span>}
-              </button>
-            ))}
-          </div>
-        )}
         {(resume.length > 0 || last || plain.length > 0) && (
           <section aria-label={t('Recent files')} className="empty-recent">
             <div className="empty-recent-head">

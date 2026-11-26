@@ -50,6 +50,12 @@ const BUBBLE_MARGIN: f64 = 24.0;
 /// Time for the hidden window to leave the screen before recording.
 const HIDE_DELAY: Duration = Duration::from_millis(250);
 const POLL: Duration = Duration::from_millis(50);
+/// How often the big pointer follows the mouse.
+const POINTER_POLL: Duration = Duration::from_millis(8);
+/// The pickers take the keyboard focus (Esc, hover in the webview). Not on macOS: focusing a window activates the
+/// app, which can switch away from a full-screen app's Space; there the backend sends the pointer
+/// (`record-pointer`) and Esc is a global shortcut while picking.
+const FOCUS_PICKERS: bool = !cfg!(target_os = "macos");
 /// How often a picker follows the pointer (about once a frame).
 const PICK_POLL: Duration = Duration::from_millis(16);
 /// The hovered screen is sent again this often (in `PICK_POLL` ticks), for an overlay that loaded late.
@@ -85,6 +91,8 @@ pub struct RecordState {
     audio: Arc<AtomicBool>,
     /// Asked for by the bar: record the computer's own sound (likewise).
     system_audio: Arc<AtomicBool>,
+    /// Asked for by the bar: how the video shows the pointer (likewise; Big is drawn by the overlay at once).
+    pointer: Arc<Mutex<Pointer>>,
     /// The region overlays pick a window (a click) instead of a dragged region.
     window_pick: AtomicBool,
     /// Where the running recording is, `None` when none runs.
@@ -112,6 +120,10 @@ pub struct StudioInfo {
     can_system_audio: bool,
     /// The camera bubble is open.
     camera: bool,
+    /// How the video shows the pointer; with `big`, the drawing overlay draws it (`studio-pointer` events).
+    pointer: Pointer,
+    /// The pointer can be left out here (the bar offers its button).
+    can_hide_pointer: bool,
 }
 
 /// [`StudioInfo`] and the recorded area in the units of the windows API.
@@ -133,6 +145,28 @@ pub struct RecordOptions {
     pub system_audio: bool,
     /// Show the camera bubble.
     pub camera: bool,
+    /// How the video shows the mouse pointer.
+    pub pointer: Pointer,
+}
+
+/// How a recording shows the mouse pointer (`RecordOptions::pointer`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Pointer {
+    /// Left out of the video.
+    Hidden,
+    /// As the recorder draws it.
+    #[default]
+    Normal,
+    /// Left out by the recorder and drawn big on the drawing overlay, so the video shows the big one.
+    Big,
+}
+
+/// Where the drawing overlay draws the big pointer: CSS pixels of that window, `None` outside it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+struct PointerAt {
+    x: f64,
+    y: f64,
 }
 
 /// What the recording does now (`record-state` event, `record_status`).
@@ -225,6 +259,8 @@ impl Drop for Reset<'_> {
 
 pub fn setup(app: &mut tauri::App) -> tauri::Result<()> {
     app.manage(RecordState::default());
+    // a run that ended with the pointer big (crash) leaves it so: back to the user's size
+    sc_capture::record::restore_pointer_size();
     Ok(())
 }
 
@@ -283,10 +319,6 @@ impl PhysRect {
             w: self.w / s,
             h: self.h / s,
         }
-    }
-
-    fn intersects(&self, o: &PhysRect) -> bool {
-        self.x < o.x + o.w && o.x < self.x + self.w && self.y < o.y + o.h && o.y < self.y + self.h
     }
 }
 
@@ -409,7 +441,7 @@ fn open_overlays(
             .always_on_top(true)
             .skip_taskbar(true)
             .resizable(false)
-            .focused(focus)
+            .focused(focus && FOCUS_PICKERS)
             // the first click on an overlay that is not focused (another monitor) already picks
             .accept_first_mouse(true)
             .visible(false)
@@ -418,7 +450,7 @@ fn open_overlays(
         join_all_spaces(&w);
         place(&w, monitor_rect(m), true);
         let _ = w.show();
-        if focus {
+        if focus && FOCUS_PICKERS {
             let _ = w.set_focus();
         }
     }
@@ -454,6 +486,7 @@ async fn pick<T: Send + 'static>(
 ) -> Result<Option<T>, CmdError> {
     // the screen picker highlights the screen under the pointer; a region drag must keep its window focused
     let follow_pointer = prefix == SCREEN_PREFIX;
+    let esc = (!FOCUS_PICKERS).then(|| escape_cancels(app, cancel.clone()));
     let (tx, rx) = channel();
     *slot
         .lock()
@@ -465,11 +498,39 @@ async fn pick<T: Send + 'static>(
             let (app, prefix) = (app.clone(), prefix.to_string());
             let screens: Vec<PhysRect> = monitors.iter().map(monitor_rect).collect();
             let (mut last, mut ticks) = (None, 0u32);
+            let mut last_at: Option<(usize, PointerAt)> = None;
+            let pointer_scale = pointer_scale(&app);
             // The overlays are told which screen the pointer is on (`record-hover`): a webview only sees the
             // pointer while its window is focused, so CSS hover lags and can stay on a screen the pointer left.
             // That overlay is also focused, for Esc.
             let tick = move || {
-                if !follow_pointer {
+                if !follow_pointer && FOCUS_PICKERS {
+                    return;
+                }
+                // unfocused pickers (macOS): the region picker gets the pointer to show the window under it
+                if !FOCUS_PICKERS && !follow_pointer {
+                    let at = app.cursor_position().ok().and_then(|p| {
+                        let (x, y) = (p.x / pointer_scale, p.y / pointer_scale);
+                        screens.iter().enumerate().find_map(|(i, m)| {
+                            let s = m.scale.max(0.1);
+                            pointer_in(x, y, (m.x / s, m.y / s), (m.w / s, m.h / s)).map(|a| (i, a))
+                        })
+                    });
+                    if at != last_at {
+                        if let Some((old, _)) = last_at
+                            && at.is_none_or(|(i, _)| i != old)
+                        {
+                            let _ = app.emit_to(
+                                format!("{prefix}{old}"),
+                                "record-pointer",
+                                None::<PointerAt>,
+                            );
+                        }
+                        if let Some((i, a)) = at {
+                            let _ = app.emit_to(format!("{prefix}{i}"), "record-pointer", Some(a));
+                        }
+                        last_at = at;
+                    }
                     return;
                 }
                 let i = pointer_monitor(&app, &screens).or(last);
@@ -477,7 +538,9 @@ async fn pick<T: Send + 'static>(
                 if i != last {
                     last = i;
                     ticks = 0;
-                    if let Some(w) = i.and_then(|i| app.get_webview_window(&format!("{prefix}{i}")))
+                    if FOCUS_PICKERS
+                        && let Some(w) =
+                            i.and_then(|i| app.get_webview_window(&format!("{prefix}{i}")))
                     {
                         let _ = w.set_focus();
                     }
@@ -493,40 +556,101 @@ async fn pick<T: Send + 'static>(
         Err(e) => Err(e),
     };
     close_overlays(app, prefix);
+    if let Some(esc) = esc {
+        esc.release(app);
+    }
     picked
 }
 
-/// Opens the control bar at the top centre of the monitor, outside the recorded area when it fits.
+/// Esc as a global shortcut while the unfocused pickers are open: it cancels, as Esc in a picker does.
+struct EscapeKey(bool);
+
+impl EscapeKey {
+    fn release(self, app: &AppHandle) {
+        use tauri_plugin_global_shortcut::GlobalShortcutExt;
+        if self.0 {
+            let _ = app.global_shortcut().unregister("Escape");
+        }
+    }
+}
+
+fn escape_cancels(app: &AppHandle, cancel: Arc<AtomicBool>) -> EscapeKey {
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+    let gs = app.global_shortcut();
+    let _ = gs.unregister("Escape");
+    let ok = gs
+        .on_shortcut("Escape", move |_, _, e| {
+            if e.state == ShortcutState::Pressed {
+                cancel.store(true, Ordering::SeqCst);
+            }
+        })
+        .map_err(|e| log::warn!("Esc while picking: {e}"))
+        .is_ok();
+    EscapeKey(ok)
+}
+
+/// What `cursor_position` is divided by to get desktop points (macOS: tao scales the pointer by the *main* screen's
+/// factor, whatever screen it is on) or the windows' own units elsewhere (1: physical pixels, like the monitors).
+fn pointer_scale(app: &AppHandle) -> f64 {
+    if cfg!(target_os = "macos") {
+        app.primary_monitor()
+            .ok()
+            .flatten()
+            .map_or(1.0, |m| m.scale_factor())
+            .max(0.1)
+    } else {
+        1.0
+    }
+}
+
+/// Where the control bar goes (as `placeBar` in `app/src/record/studio.ts`, which places it again once its size is
+/// known): centred on the recorded `area`, just above it when there is room on the `monitor`, else just below it,
+/// else inside it at the top (a whole screen, a full-screen app).
+fn bar_rect(monitor: &PhysRect, area: PhysRect, size: (f64, f64)) -> PhysRect {
+    let s = monitor.scale;
+    let (bw, bh) = (size.0 * s, size.1 * s);
+    let margin = 12.0 * s;
+    // below the macOS menu bar / the top edge
+    let inset = if cfg!(target_os = "macos") {
+        40.0
+    } else {
+        12.0
+    } * s;
+    let (min_x, max_x) = (monitor.x + margin, monitor.x + monitor.w - bw - margin);
+    let x = (area.x + (area.w - bw) / 2.0)
+        .min(max_x.max(min_x))
+        .max(min_x);
+    let (min_y, max_y) = (monitor.y + inset, monitor.y + monitor.h - margin);
+    let (above, below) = (area.y - margin - bh, area.y + area.h + margin);
+    let y = if above >= min_y {
+        above
+    } else if below + bh <= max_y {
+        below
+    } else {
+        (area.y + margin).max(min_y)
+    };
+    PhysRect {
+        x: x.round(),
+        y: y.min(max_y - bh).round(),
+        w: bw,
+        h: bh,
+        scale: s,
+    }
+}
+
+/// Opens the control bar over the recorded area (see [`bar_rect`]; the whole monitor when the area is not known).
 fn open_bar(app: &AppHandle, monitor: &PhysRect, area: Option<PhysRect>) -> Result<(), CmdError> {
     if let Some(old) = app.get_webview_window(BAR_LABEL) {
         let _ = old.destroy();
     }
-    let s = monitor.scale;
-    let (bw, bh) = (BAR_SIZE.0 * s, BAR_SIZE.1 * s);
-    let margin = 12.0 * s;
-    // below the macOS menu bar / Windows top edge
-    let top = monitor.y
-        + if cfg!(target_os = "macos") {
-            40.0 * s
-        } else {
-            margin
-        };
-    let mut bar = PhysRect {
-        x: monitor.x + (monitor.w - bw) / 2.0,
-        y: top,
-        w: bw,
-        h: bh,
-        scale: s,
-    };
-    if let Some(a) = area.filter(|a| a.intersects(&bar)) {
-        if a.y + a.h + margin + bh <= monitor.y + monitor.h {
-            bar.y = a.y + a.h + margin;
-        } else if a.y - margin - bh >= monitor.y {
-            bar.y = a.y - margin - bh;
-        }
-    }
+    // two rows: the controls and the drawing tools
+    let bar = bar_rect(
+        monitor,
+        area.unwrap_or(*monitor),
+        (BAR_SIZE.0, BAR_SIZE.1 * 2.0),
+    );
     let w = WebviewWindowBuilder::new(app, BAR_LABEL, WebviewUrl::default())
-        .title("Recording")
+        .title(sc_capture::record::BAR_TITLE)
         .decorations(false)
         .transparent(true)
         .shadow(false)
@@ -622,6 +746,12 @@ fn open_studio(
         system_audio: options.system_audio,
         can_system_audio: caps.video_system_audio,
         camera: false,
+        pointer: if caps.video_hide_pointer {
+            options.pointer
+        } else {
+            Pointer::Normal
+        },
+        can_hide_pointer: caps.video_hide_pointer,
     };
     if let Ok(mut s) = state.studio.lock() {
         *s = Some(Studio {
@@ -632,6 +762,10 @@ fn open_studio(
     }
     let draw = studio_window(app, DRAW_LABEL, "Drawing", area, false)?;
     let _ = draw.set_ignore_cursor_events(true);
+    // macOS draws the big pointer itself (the system pointer, scaled); elsewhere the overlay draws it
+    if info.can_hide_pointer && !sc_capture::record::system_big_pointer() {
+        follow_pointer(app.clone(), &draw, state.pointer.clone());
+    }
     if options.camera {
         open_camera(app, area)?;
         if let Ok(mut s) = state.studio.lock()
@@ -642,6 +776,54 @@ fn open_studio(
     }
     order_studio(app, false);
     Ok(())
+}
+
+/// Sends the pointer's place to the drawing overlay (`studio-pointer`, a [`PointerAt`] or `null` outside it or
+/// when the pointer is not big) about 60 times a second while the overlay is open, when it changed.
+fn follow_pointer(app: AppHandle, draw: &WebviewWindow, mode: Arc<Mutex<Pointer>>) {
+    let (Ok(origin), Ok(size), Ok(scale)) = (
+        draw.inner_position(),
+        draw.inner_size(),
+        draw.scale_factor(),
+    ) else {
+        return;
+    };
+    let scale = scale.max(0.1);
+    // the window in CSS pixels (macOS: points, global); elsewhere physical pixels divided by its scale
+    let (w, h) = (
+        f64::from(size.width) / scale,
+        f64::from(size.height) / scale,
+    );
+    let (ox, oy) = (f64::from(origin.x) / scale, f64::from(origin.y) / scale);
+    let ps = if cfg!(target_os = "macos") {
+        pointer_scale(&app)
+    } else {
+        scale
+    };
+    std::thread::spawn(move || {
+        let mut last: Option<Option<PointerAt>> = None;
+        while app.get_webview_window(DRAW_LABEL).is_some() {
+            let big = mode.lock().is_ok_and(|m| *m == Pointer::Big);
+            let at = if big {
+                app.cursor_position()
+                    .ok()
+                    .and_then(|p| pointer_in(p.x / ps, p.y / ps, (ox, oy), (w, h)))
+            } else {
+                None
+            };
+            if last != Some(at) {
+                let _ = app.emit_to(DRAW_LABEL, "studio-pointer", at);
+                last = Some(at);
+            }
+            std::thread::sleep(POINTER_POLL);
+        }
+    });
+}
+
+/// The desktop point `(x, y)` in a window at `origin` of size `size`, all in the same units (CSS pixels).
+fn pointer_in(x: f64, y: f64, origin: (f64, f64), size: (f64, f64)) -> Option<PointerAt> {
+    let (cx, cy) = (x - origin.0, y - origin.1);
+    (cx >= 0.0 && cy >= 0.0 && cx < size.0 && cy < size.1).then_some(PointerAt { x: cx, y: cy })
 }
 
 /// Stacks the studio windows, bottom to top: the drawings, then the camera bubble (or the camera under the drawings
@@ -795,11 +977,18 @@ pub async fn record_screen(
         let _ = window.hide();
         pause(HIDE_DELAY).await;
     }
+    // macOS: a regular app's windows cannot show over another app's full-screen Space (activating the app switches
+    // back to the desktop); an accessory app's all-Spaces windows can. The Dock icon comes back at the end.
+    #[cfg(target_os = "macos")]
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
     let result = run(&app, &state, mode, options, &monitor, screen, cancel, stop).await;
     close_overlays(&app, REGION_PREFIX);
     close_overlays(&app, SCREEN_PREFIX);
     close(&app, BAR_LABEL);
     close_studio(&app);
+    #[cfg(target_os = "macos")]
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+    sc_capture::record::big_pointer(false);
     restore(
         &window,
         hide_window || (was_hidden && matches!(result, Ok(Some(_)))),
@@ -877,13 +1066,15 @@ async fn run(
     // 2. the recorder
     // ready but paused: the user starts it from the bar when ready
     let c = cancel.clone();
+    let pointer = recorder_shows_pointer(options.pointer);
     let audio = Audio {
         mic: options.audio,
         system: options.system_audio,
     };
-    let rec =
-        blocking(move || sc_capture::record::start(area, audio, true, &c).map_err(capture_error))
-            .await;
+    let rec = blocking(move || {
+        sc_capture::record::start(area, audio, pointer, true, &c).map_err(capture_error)
+    })
+    .await;
     let Some(mut rec) = (match rec {
         Err(e) if e.code == "cancelled" => return Ok(None),
         r => r?,
@@ -895,6 +1086,9 @@ async fn run(
     state
         .system_audio
         .store(options.system_audio, Ordering::SeqCst);
+    if let Ok(mut p) = state.pointer.lock() {
+        *p = options.pointer;
+    }
     if let Ok(mut c) = state.clock.lock() {
         *c = Some(Clock {
             phase: Phase::Paused,
@@ -914,14 +1108,16 @@ async fn run(
     // 3. until stopped; a pause ends the recorder's segment, resuming starts a new one
     let dest = destination(app);
     let saved = dest.clone();
-    let (app, clock, pause, mic, system) = (
+    let (app, clock, pause, mic, system, pointer_mode) = (
         app.clone(),
         state.clock.clone(),
         state.pause.clone(),
         state.audio.clone(),
         state.system_audio.clone(),
+        state.pointer.clone(),
     );
     blocking(move || {
+        let mut big_now = false;
         loop {
             if cancel.load(Ordering::SeqCst) {
                 return Ok(None);
@@ -934,7 +1130,16 @@ async fn run(
                 mic: mic.load(Ordering::SeqCst),
                 system: system.load(Ordering::SeqCst),
             };
-            if wanted != rec.audio() {
+            let mode = pointer_mode.lock().map_or(Pointer::Normal, |m| *m);
+            // macOS: the system pointer is scaled at once (the recorder captures it as drawn)
+            if sc_capture::record::system_big_pointer() && (mode == Pointer::Big) != big_now {
+                big_now = mode == Pointer::Big;
+                if !sc_capture::record::big_pointer(big_now) {
+                    log::warn!("the pointer cannot be made bigger");
+                }
+            }
+            let show_pointer = recorder_shows_pointer(mode);
+            if wanted != rec.audio() || show_pointer != rec.pointer() {
                 let running = !rec.is_paused();
                 if running {
                     rec.pause().map_err(capture_error)?;
@@ -943,6 +1148,12 @@ async fn run(
                     log::warn!("sound: {e}");
                     mic.store(rec.audio().mic, Ordering::SeqCst);
                     system.store(rec.audio().system, Ordering::SeqCst);
+                }
+                if let Err(e) = rec.set_pointer(show_pointer) {
+                    log::warn!("pointer: {e}");
+                    if let Ok(mut m) = pointer_mode.lock() {
+                        *m = Pointer::Normal;
+                    }
                 }
                 if running && let Err(e) = rec.resume() {
                     log::warn!("recording could not resume: {e}");
@@ -983,6 +1194,17 @@ async fn run(
     })
     .await
     .map(|done| done.map(|()| saved.to_string_lossy().into_owned()))
+}
+
+/// True when the recorder must draw the pointer for `mode`: Normal; Big too where the system draws it big (macOS);
+/// and always where it cannot be left out.
+fn recorder_shows_pointer(mode: Pointer) -> bool {
+    let shown = match mode {
+        Pointer::Normal => true,
+        Pointer::Big => sc_capture::record::system_big_pointer(),
+        Pointer::Hidden => false,
+    };
+    shown || !sc_capture::record::can_hide_pointer()
 }
 
 /// Sleeps without holding an async worker.
@@ -1121,6 +1343,20 @@ pub fn studio_system_audio(state: tauri::State<'_, RecordState>, on: bool) {
         && let Some(st) = s.as_mut()
     {
         st.info.system_audio = on;
+    }
+}
+
+/// How the video shows the pointer, from now on (the bar's button): a running segment restarts when the recorder
+/// must show or leave out the pointer.
+#[tauri::command]
+pub fn studio_pointer(state: tauri::State<'_, RecordState>, pointer: Pointer) {
+    if let Ok(mut p) = state.pointer.lock() {
+        *p = pointer;
+    }
+    if let Ok(mut s) = state.studio.lock()
+        && let Some(st) = s.as_mut()
+    {
+        st.info.pointer = pointer;
     }
 }
 
@@ -1340,6 +1576,56 @@ mod tests {
         assert!(o.audio && !o.camera && !o.system_audio);
         let o: RecordOptions = serde_json::from_str(r#"{"systemAudio":true}"#).unwrap();
         assert!(o.system_audio && !o.audio);
+        assert_eq!(o.pointer, Pointer::Normal);
+        for (json, p) in [
+            ("hidden", Pointer::Hidden),
+            ("normal", Pointer::Normal),
+            ("big", Pointer::Big),
+        ] {
+            let o: RecordOptions =
+                serde_json::from_str(&format!(r#"{{"pointer":"{json}"}}"#)).unwrap();
+            assert_eq!(o.pointer, p);
+        }
+    }
+
+    #[test]
+    fn bar_goes_above_the_area_else_below_else_inside() {
+        let screen = PhysRect {
+            x: 0.0,
+            y: 0.0,
+            w: 1440.0,
+            h: 900.0,
+            scale: 1.0,
+        };
+        let area = |x, y, w, h| PhysRect {
+            x,
+            y,
+            w,
+            h,
+            scale: 1.0,
+        };
+        let inset = if cfg!(target_os = "macos") {
+            40.0
+        } else {
+            12.0
+        };
+        let b = bar_rect(&screen, area(400.0, 300.0, 400.0, 300.0), (600.0, 88.0));
+        assert_eq!((b.x, b.y), (300.0, 200.0));
+        let b = bar_rect(&screen, area(400.0, 60.0, 400.0, 300.0), (600.0, 88.0));
+        assert_eq!((b.x, b.y), (300.0, 372.0));
+        let b = bar_rect(&screen, screen, (600.0, 88.0));
+        assert_eq!((b.x, b.y), (420.0, inset));
+    }
+
+    #[test]
+    fn pointer_maps_into_the_overlay() {
+        // a window at (100, 50), 400 x 300
+        let at = |x, y| pointer_in(x, y, (100.0, 50.0), (400.0, 300.0));
+        assert_eq!(at(100.0, 50.0), Some(PointerAt { x: 0.0, y: 0.0 }));
+        assert_eq!(at(300.0, 200.0), Some(PointerAt { x: 200.0, y: 150.0 }));
+        assert_eq!(at(99.0, 100.0), None);
+        assert_eq!(at(500.0, 100.0), None);
+        assert_eq!(at(200.0, 350.0), None);
     }
 
     #[test]
@@ -1359,13 +1645,15 @@ mod tests {
             system_audio: false,
             can_system_audio: true,
             camera: false,
+            pointer: Pointer::Big,
+            can_hide_pointer: true,
         };
         assert_eq!(
             serde_json::to_value(&info).unwrap(),
             serde_json::json!({
                 "area": {"x": 100.0, "y": 50.0, "w": 400.0, "h": 300.0},
                 "scale": 2.0, "audio": true, "canAudio": true, "systemAudio": false,
-                "canSystemAudio": true, "camera": false
+                "canSystemAudio": true, "camera": false, "pointer": "big", "canHidePointer": true
             })
         );
     }
@@ -1476,34 +1764,6 @@ mod tests {
     }
 
     #[test]
-    fn intersection() {
-        let a = PhysRect {
-            x: 0.0,
-            y: 0.0,
-            w: 10.0,
-            h: 10.0,
-            scale: 1.0,
-        };
-        assert!(a.intersects(&PhysRect {
-            x: 5.0,
-            y: 5.0,
-            w: 10.0,
-            h: 10.0,
-            scale: 1.0
-        }));
-        assert!(!a.intersects(&PhysRect {
-            x: 10.0,
-            y: 0.0,
-            w: 5.0,
-            h: 5.0,
-            scale: 1.0
-        }));
-    }
-
-    /// Records two segments with a pause in between and joins them as the app does. Needs the Screen Recording
-    /// permission for the terminal: `cargo test -p sc-app -- --ignored paused_recording`.
-    #[cfg(target_os = "macos")]
-    #[test]
     #[ignore]
     fn paused_recording_is_joined() {
         let never = AtomicBool::new(false);
@@ -1513,7 +1773,7 @@ mod tests {
             w: 320.0,
             h: 200.0,
         });
-        let mut rec = sc_capture::record::start(area, false, false, &never)
+        let mut rec = sc_capture::record::start(area, Audio::default(), true, false, &never)
             .unwrap()
             .unwrap();
         std::thread::sleep(Duration::from_millis(1200));
