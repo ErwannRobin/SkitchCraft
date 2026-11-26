@@ -1,6 +1,6 @@
 // Options bar above the image (Skitch-style): crop settings while the crop tool is picked, else the settings of the
 // selected elements (colour, fill or background, width, border, a stamp's text, an obscured area's shape).
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type PointerEvent as RPointerEvent } from 'react';
 import { t } from '../i18n';
 import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, STAMPS, type AnnotatorApi, type PlaceItem, type StampId } from '../annotate/toolState';
 import type { Annotation, Color, Rect } from '../lib/types';
@@ -15,6 +15,7 @@ import { usePopover } from './Popover';
 import { SizeChips, sizeContext, sizeSubject } from './sizeGlyphs';
 import { keyTip, useKeysShown } from './shortcutHints';
 import { PlaceItemIcon } from './StampPreview';
+import { useAdvanced } from './advancedMode';
 
 const rgb = (c: Color) => `rgb(${c.r}, ${c.g}, ${c.b})`;
 const same = (a: Color | undefined | null, b: Color | undefined | null) => !!a && !!b && a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
@@ -138,12 +139,54 @@ export function TiltDial({ value, onChange, label }: { value: number; onChange(v
   );
 }
 
+type CropLayout = 'line' | 'two' | 'stack';
+/** Gaps and paddings of a bar, from its style. */
+const px = (v: string) => parseFloat(v) || 0;
+
+/**
+ * Where the crop options go, from the room there is: all on one line (Cancel / Apply at its end); the main options with
+ * Cancel / Apply on the first line and the rotation under them; or, too narrow for that, Cancel / Apply on the bottom line.
+ */
+function useCropLayout(bar: RefObject<HTMLDivElement | null>): CropLayout {
+  const [layout, setLayout] = useState<CropLayout>('two');
+  useLayoutEffect(() => {
+    const el = bar.current; if (!el) return;
+    const box = el.closest<HTMLElement>('.ctx-band, .ctx-dock, .stage') ?? el.parentElement;
+    if (!box) return;
+    const measure = () => {
+      const cs = getComputedStyle(el), bs = getComputedStyle(box), gap = px(cs.columnGap);
+      const avail = box.clientWidth - px(bs.paddingLeft) - px(bs.paddingRight) - px(cs.paddingLeft) - px(cs.paddingRight) - 1;
+      const sum = (els: Element[], g = gap) => els.reduce((w, c) => w + (c as HTMLElement).offsetWidth, 0) + g * Math.max(0, els.length - 1);
+      // the row and the buttons are measured by their content: the layout may stretch them to the full width
+      const inner = (c: Element | undefined) => (c ? sum([...c.children], px(getComputedStyle(c).columnGap)) : 0);
+      const kids = [...el.children];
+      const actions = kids.find((c) => c.classList.contains('ctx-actions'));
+      const row = kids.find((c) => c.classList.contains('ctx-row'));
+      const main = kids.filter((c) => c !== actions && c !== row);
+      const mainW = sum(main) + (actions ? gap + inner(actions) : 0);
+      const rowW = inner(row);
+      const next: CropLayout = mainW + (row ? gap + rowW : 0) <= avail ? 'line' : mainW <= avail ? 'two' : 'stack';
+      setLayout((l) => (l === next ? l : next));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure); ro.observe(box);
+    return () => ro.disconnect();
+  });
+  return layout;
+}
+
 function CropBar({ annot, rotation }: { annot: AnnotatorApi; rotation?: CropRotation }) {
   const d = annot.cropDraft!;
+  const [advanced] = useAdvanced();
+  const bar = useRef<HTMLDivElement>(null);
+  const layout = useCropLayout(bar);
   const [w, setW] = useState(String(Math.round(d.width)));
   const [h, setH] = useState(String(Math.round(d.height)));
   useEffect(() => { setW(String(Math.round(d.width))); setH(String(Math.round(d.height))); }, [d.width, d.height]);
   const ratio = annot.cropRatio;
+  // the ratios are an advanced option: simple mode crops freely (⇧ snaps to the usual formats)
+  useEffect(() => { if (!advanced && ratio.id !== 'free') annot.setCropRatio({ id: 'free', portrait: false }); }, [advanced, ratio.id, annot]);
   const portraitOk = ratio.id !== 'free' && ratio.id !== '1:1';
   const commit = (nw: string, nh: string) => { const a = Number(nw), b = Number(nh); if (a >= 1 && b >= 1) annot.setCropSize(a, b); };
   const done = (apply: boolean) => {
@@ -151,16 +194,27 @@ function CropBar({ annot, rotation }: { annot: AnnotatorApi; rotation?: CropRota
     if (apply) annot.applyCrop(); else { annot.cancelCrop(); rotation?.onReset(); }
     annot.setTool('select');
   };
+  // a double-click in the crop box applies it (annotate/useAnnotator.ts)
+  const doneRef = useRef(done); doneRef.current = done;
+  useEffect(() => {
+    const apply = () => doneRef.current(true);
+    window.addEventListener('sc-apply-crop', apply);
+    return () => window.removeEventListener('sc-apply-crop', apply);
+  }, []);
   return (
-    <div className="ctxbar" role="toolbar" aria-label={t('Crop options')}>
+    <div ref={bar} className={`ctxbar crop-${layout}`} role="toolbar" aria-label={t('Crop options')}>
       <span className="ctx-title"><GlyphIcon g={GLYPH.crop} size={18} />{t('Crop')}</span>
-      <div className="ctx-group" role="radiogroup" aria-label={t('Aspect ratio')}>
-        {CROP_RATIOS.map((r) => (
-          <button key={r.id} type="button" role="radio" aria-checked={ratio.id === r.id} className="ctx-chip" onClick={() => annot.setCropRatio({ id: r.id, portrait: ratio.portrait })}>{t(r.label)}</button>
-        ))}
-      </div>
-      <button type="button" role="switch" aria-checked={portraitOk && ratio.portrait} disabled={!portraitOk} className={`ctx-switch${portraitOk && ratio.portrait ? ' on' : ''}`}
-        title={t('Portrait')} onClick={() => annot.setCropRatio({ ...ratio, portrait: !ratio.portrait })}><span className="adv-knob" aria-hidden="true" />{t('Portrait')}</button>
+      {advanced && (
+        <div className="ctx-group" role="radiogroup" aria-label={t('Aspect ratio')}>
+          {CROP_RATIOS.map((r) => (
+            <button key={r.id} type="button" role="radio" aria-checked={ratio.id === r.id} className="ctx-chip" onClick={() => annot.setCropRatio({ id: r.id, portrait: ratio.portrait })}>{t(r.label)}</button>
+          ))}
+        </div>
+      )}
+      {advanced && (
+        <button type="button" role="switch" aria-checked={portraitOk && ratio.portrait} disabled={!portraitOk} className={`ctx-switch${portraitOk && ratio.portrait ? ' on' : ''}`}
+          title={t('Portrait')} onClick={() => annot.setCropRatio({ ...ratio, portrait: !ratio.portrait })}><span className="adv-knob" aria-hidden="true" />{t('Portrait')}</button>
+      )}
       <div className="ctx-group">
         <input className="ctx-num" inputMode="numeric" aria-label={t('Crop width')} value={w} onChange={(e) => { setW(e.target.value); commit(e.target.value, h); }}
           onKeyDown={(e) => { if (e.key === 'Enter') done(true); }} />
@@ -169,8 +223,9 @@ function CropBar({ annot, rotation }: { annot: AnnotatorApi; rotation?: CropRota
           onKeyDown={(e) => { if (e.key === 'Enter') done(true); }} />
       </div>
       <div className="ctx-group ctx-actions">
+        {annot.crop && <button type="button" className="ctx-btn" onClick={() => { rotation?.onReset(); annot.restoreCrop(); }}>{t('Restore original')}</button>}
         <button type="button" className="ctx-btn" onClick={() => done(false)}>{t('✕ Cancel')}</button>
-        <button type="button" className="ctx-btn primary" disabled={rotation?.busy} onClick={() => done(true)}>{t('✓ Apply')}</button>
+        <button type="button" className="ctx-btn primary" disabled={rotation?.busy} title={t('Apply the crop')} onClick={() => done(true)}>{t('✓ Apply')}</button>
       </div>
       {rotation && (
         <div className="ctx-row" role="group" aria-label={t('Rotation')}>

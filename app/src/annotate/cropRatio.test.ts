@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawWithRatio, ratioValue, refitToRatio, resizeWithRatio, snapCrop, cropPress } from './cropRatio';
+import { drawWithRatio, ratioValue, refitToRatio, resizeWithRatio, snapCrop, cropPress, cropPressAt, nearestSnapRatio } from './cropRatio';
 
 const doc = { width: 400, height: 200 };
 const aspect = (r: { width: number; height: number }) => r.width / r.height;
@@ -140,5 +140,31 @@ describe('cropPress', () => {
     expect(cropPress(box, { x: 150, y: 75 }, doc, 4)).toEqual({ t: 'move' });
     expect(cropPress(box, { x: 20, y: 20 }, doc, 4)).toEqual({ t: 'new' });
     expect(cropPress(null, { x: 150, y: 75 }, doc, 4)).toEqual({ t: 'new' });
+  });
+});
+
+describe('cropPressAt', () => {
+  const doc = { width: 400, height: 300 };
+  const whole = { x: 0, y: 0, width: 400, height: 300 };
+  it('starts a new box from outside the picture, even next to a handle of a box filling it', () => {
+    expect(cropPressAt(whole, { x: -30, y: -20 }, doc, 4)).toEqual({ t: 'new' });
+    expect(cropPressAt(whole, { x: -2, y: -2 }, doc, 4)).toEqual({ t: 'new' });
+    expect(cropPressAt(whole, { x: 200, y: 320 }, doc, 4)).toEqual({ t: 'new' });
+  });
+  it('keeps the handles of a smaller box and acts as cropPress inside', () => {
+    const box = { x: 0, y: 50, width: 200, height: 100 };
+    expect(cropPressAt(box, { x: -2, y: 50 }, doc, 4)).toEqual({ t: 'resize', handle: 'nw' });
+    expect(cropPressAt(box, { x: 100, y: 100 }, doc, 4)).toEqual({ t: 'move' });
+    expect(cropPressAt(null, { x: -10, y: 10 }, doc, 4)).toEqual({ t: 'new' });
+  });
+});
+
+describe('nearestSnapRatio', () => {
+  it('picks the nearest of 1:1, 4:3, 3:2, 16:9, 2:1 either way round', () => {
+    expect(nearestSnapRatio(100, 95)).toBe(1);
+    expect(nearestSnapRatio(170, 100)).toBeCloseTo(16 / 9);
+    expect(nearestSnapRatio(100, 140)).toBeCloseTo(3 / 4);
+    expect(nearestSnapRatio(300, 100)).toBe(2);
+    expect(nearestSnapRatio(0, 10)).toBe(1);
   });
 });

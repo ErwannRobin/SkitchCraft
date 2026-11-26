@@ -5,7 +5,8 @@ import type { ToolPointerCtx } from '../viewer/ImageCanvas';
 import { isLinkNote } from '../viewer/pdfLinks';
 import { arrangeList } from './arrange';
 import { bakeLines } from './bakeLine';
-import { cropPress, drawWithRatio, ratioValue, refitToRatio, resizeWithRatio, snapCrop } from './cropRatio';
+import { cropPressAt, drawWithRatio, nearestSnapRatio, ratioValue, refitToRatio, resizeWithRatio, snapCrop } from './cropRatio';
+import { resizeRect } from './geometry';
 import {
   ARROW_WIDTH, defaultStrokeWidth, demoAnnotations, roundedCornerRadius, isRotatable, hitTest, hitTopmost, newId, normRect,
   translateAnnotation, type HandleId,
@@ -304,7 +305,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
 
   const downCrop = (p0: Point, htol: number) => {
     const p = clampToDoc(p0), cd = cropDraftR.current, d = docR.current;
-    const press = d ? cropPress(cd, p, d, htol) : { t: 'new' as const };
+    // a press outside the picture starts the box at its edge (or corner)
+    const press = d ? cropPressAt(cd, p0, d, htol) : { t: 'new' as const };
     if (press.t === 'resize' && cd) { drag.current = { t: 'cropResize', handle: press.handle, base: cd }; return; }
     if (press.t === 'move') { drag.current = { t: 'cropMove', last: p }; return; }
     drag.current = { t: 'cropNew', start: p, prev: cd };
@@ -427,7 +429,10 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       }
       case 'cropNew': {
         const d = docR.current; if (!d) break;
-        setCropDraft(drawWithRatio(dg.start, clampToDoc(p0), ratioValue(cropRatioR.current, d), d));
+        const p = clampToDoc(p0), fixed = ratioValue(cropRatioR.current, d);
+        // ⇧ with a free ratio: snap to the nearest of 1:1, 4:3, 3:2, 16:9, 2:1 (as a rectangle does)
+        const ratio = fixed ?? (ctx?.shift ? nearestSnapRatio(Math.abs(p.x - dg.start.x), Math.abs(p.y - dg.start.y)) : null);
+        setCropDraft(drawWithRatio(dg.start, p, ratio, d));
         break;
       }
       case 'cropMove': {
@@ -440,7 +445,9 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       }
       case 'cropResize': {
         const d = docR.current; if (!d) break;
-        setCropDraft(resizeWithRatio(dg.base, dg.handle, clampToDoc(p0), ratioValue(cropRatioR.current, d), d));
+        const p = clampToDoc(p0), fixed = ratioValue(cropRatioR.current, d);
+        const free = fixed === null && ctx?.shift ? resizeRect(dg.base, dg.handle, p) : null;
+        setCropDraft(resizeWithRatio(dg.base, dg.handle, p, fixed ?? (free ? nearestSnapRatio(free.width, free.height) : null), d));
         break;
       }
       default: break;
@@ -532,6 +539,13 @@ export function useAnnotator(navDoc: ImageSummary | null) {
 
   /** Double-click in control mode: straighten a bent arrow (on its bend handle) or edit a text. True when consumed. */
   const doubleClick = useCallback((p0: Point, ctx: ToolPointerCtx): boolean => {
+    // crop: a double-click in the box applies it (through the options bar, which also applies a straightening)
+    if (toolR.current === 'crop') {
+      const cd = cropDraftR.current;
+      if (!cd || p0.x < cd.x || p0.y < cd.y || p0.x > cd.x + cd.width || p0.y > cd.y + cd.height) return false;
+      window.dispatchEvent(new CustomEvent('sc-apply-crop'));
+      return true;
+    }
     if (toolR.current !== 'select' && !GRAB_TOOLS.has(toolR.current)) return false;
     const hd = hitSelectionHandle(selectionHandles(selected(), ctx.scale, measureText), p0, ctx.scale);
     if (hd?.kind.k === 'bend') {
@@ -606,7 +620,9 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const applyCrop = useCallback(() => {
     const cd = cropDraftR.current, d = docR.current; if (!cd || !d) return;
     const r = snapCrop(cd, d);
-    if (r.width >= 1 && r.height >= 1) commit((s) => historySetCrop(s, r));
+    // the whole picture is no crop
+    const whole = r.width >= d.width && r.height >= d.height;
+    if (whole ? hR.current.crop : r.width >= 1 && r.height >= 1) commit((s) => historySetCrop(s, whole ? null : r));
     setCropDraft(null);
   }, [commit]);
   const setCropRatio = useCallback((r: CropRatio) => {
@@ -615,6 +631,12 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     if (cd && d) setCropDraft(refitToRatio(cd, ratioValue(r, d)));
   }, []);
   const clearCrop = useCallback(() => commit((s) => historySetCrop(s, null)), [commit]);
+  /** Removes the applied crop (one undo step); the crop tool's box then covers the whole picture. */
+  const restoreCrop = useCallback(() => {
+    const d = docR.current; if (!d) return;
+    if (hR.current.crop) commit((s) => historySetCrop(s, null));
+    if (cropDraftR.current) setCropDraft({ x: 0, y: 0, width: d.width, height: d.height });
+  }, [commit]);
   const cancelCrop = useCallback(() => setCropDraft(null), []);
   /** Replaces the crop draft (document px, kept inside the image). */
   const setCropRect = useCallback((r: Rect) => {
@@ -870,7 +892,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     /** Changes the links of a PDF page: `fn` gets the list and returns it with link notes added, changed or removed, as one undoable step (the selection stays). */
     changeLinks: (fn: (list: Annotation[]) => Annotation[]) => { push(fn); },
     selectedIds, select, selectAll, deleteSelected, duplicateSelected, arrange, nudge, rotateSelected, scaleSelected, resetRotation, editSelectedText, straightenSelected, place, stampItem, armStamp, emojiPlacedSize, insertAnnotations,
-    crop: h.crop, clearCrop, cropRatio, setCropRatio, cropDraft, setCropSize, setCropRect, setCrop, cancelCrop, applyCrop,
+    crop: h.crop, clearCrop, restoreCrop, cropRatio, setCropRatio, cropDraft, setCropSize, setCropRect, setCrop, cancelCrop, applyCrop,
     updateSelected, selectionStyle,
     setTextLayer: (t: TextLayerHooks | null) => { textLayerR.current = t; },
     /** Every state of the history, oldest first, and the index of the current one. */

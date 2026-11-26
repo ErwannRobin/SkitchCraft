@@ -98,3 +98,28 @@ export function cropPress(box: Rect | null, p: Point, doc: Size, handleTol: numb
   const inside = p.x >= box.x && p.x <= box.x + box.width && p.y >= box.y && p.y <= box.y + box.height;
   return inside && !fills ? { t: 'move' } : { t: 'new' };
 }
+
+/** Ratios ⇧ snaps a free crop to (like a rectangle's): 1:1, 4:3, 3:2, 16:9, 2:1, each way round. */
+const SNAP_RATIOS = [1, 4 / 3, 3 / 2, 16 / 9, 2].flatMap((r) => (r === 1 ? [1] : [r, 1 / r]));
+
+/** The snap ratio nearest to a `width` x `height` box (compared on a log scale, so 2:1 and 1:2 are as far from 1:1). */
+export function nearestSnapRatio(width: number, height: number): number {
+  if (!(width > 0 && height > 0)) return 1;
+  const cur = Math.log(width / height);
+  let best = 1, gap = Infinity;
+  for (const r of SNAP_RATIOS) { const g = Math.abs(Math.log(r) - cur); if (g < gap) { gap = g; best = r; } }
+  return best;
+}
+
+/**
+ * Like `cropPress`, for a press at `p` that may lie outside the picture: there it starts a new box from the nearest
+ * edge or corner, unless it is on a handle of a box that does not fill the picture.
+ */
+export function cropPressAt(box: Rect | null, p: Point, doc: Size, handleTol: number): ReturnType<typeof cropPress> {
+  const clamped = { x: Math.min(Math.max(p.x, 0), doc.width), y: Math.min(Math.max(p.y, 0), doc.height) };
+  const outside = clamped.x !== p.x || clamped.y !== p.y;
+  if (!outside || !box) return cropPress(box, clamped, doc, handleTol);
+  const fills = box.width >= doc.width && box.height >= doc.height;
+  const handle = fills ? null : hitHandle(box, p, handleTol);
+  return handle ? { t: 'resize', handle } : { t: 'new' };
+}
