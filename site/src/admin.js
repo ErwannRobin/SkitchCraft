@@ -1,0 +1,266 @@
+// The admin page: /admin/ shows the waitlist and the feedback sent from the app. Everything under /admin needs the
+// password in the Worker secret ADMIN_PASSWORD (HTTP Basic auth, any user name); without that secret /admin is a 404.
+//   GET /admin/                     the page (its script and styles are public/admin/app.js and public/admin/admin.css)
+//   GET /admin/api/waitlist         every sign-up: { records: [{ email, platform, locale, country, source, createdAt }], pending }
+//   GET /admin/api/feedback         every message, short: { records: [{ key, kind, createdAt, …, preview }], pending }
+//   GET /admin/api/feedback/item    ?key=feedback:…  one message, whole
+//   GET /admin/api/screenshot       ?key=feedback-shot:…  its screenshot
+// The lists come from KV metadata (src/shared.js). Records stored before the metadata existed are read one by one and
+// stored again with it, at most BACKFILL_LIMIT per request; `pending` counts those left for the next load.
+import { feedbackMeta, json, waitlistMeta } from "./shared.js";
+
+const REALM = "SkitchCraft admin";
+const FAIL_LIMIT = 10; // wrong passwords per address and hour
+const FAIL_WINDOW_SECONDS = 3600;
+const BACKFILL_LIMIT = 200;
+
+const PAGE_HEADERS = {
+  "Cache-Control": "no-store",
+  "X-Robots-Tag": "noindex, nofollow",
+  "Referrer-Policy": "no-referrer",
+  "X-Content-Type-Options": "nosniff",
+};
+const PAGE_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; " +
+  "frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+export const isAdmin = (pathname) => pathname === "/admin" || pathname.startsWith("/admin/");
+
+async function sha256(text) {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+}
+
+/** Compares the digests, so the time taken says nothing about the password. */
+async function samePassword(given, expected) {
+  const [a, b] = await Promise.all([sha256(given), sha256(expected)]);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+/** The password of a Basic Authorization header, or null. */
+export function basicPassword(header) {
+  const match = /^Basic\s+([A-Za-z0-9+/=]+)\s*$/i.exec(header ?? "");
+  if (!match) return null;
+  let decoded;
+  try {
+    decoded = new TextDecoder().decode(Uint8Array.from(atob(match[1]), (c) => c.charCodeAt(0)));
+  } catch {
+    return null;
+  }
+  const colon = decoded.indexOf(":");
+  return colon === -1 ? null : decoded.slice(colon + 1);
+}
+
+async function failKey(request) {
+  const address = request.headers.get("CF-Connecting-IP");
+  if (!address) return null;
+  const digest = await sha256(`skitchcraft-admin:${address}`);
+  return `rate:admin:${[...digest.slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function challenge(status = 401) {
+  const body = status === 429 ? "Too many wrong passwords. Try again in an hour." : "Password required.";
+  return new Response(body, {
+    status,
+    headers: { ...PAGE_HEADERS, "Content-Type": "text/plain; charset=utf-8", "WWW-Authenticate": `Basic realm="${REALM}", charset="UTF-8"` },
+  });
+}
+
+/** null when the request may go on; otherwise the response to send. */
+async function authorize(request, env) {
+  const password = basicPassword(request.headers.get("Authorization"));
+  const key = await failKey(request);
+  const failures = key ? Number((await env.WAITLIST.get(key)) ?? 0) : 0;
+  if (failures >= FAIL_LIMIT) return challenge(429);
+  if (password === null) return challenge();
+  if (await samePassword(password, env.ADMIN_PASSWORD)) return null;
+  if (key) await env.WAITLIST.put(key, String(failures + 1), { expirationTtl: FAIL_WINDOW_SECONDS });
+  return challenge();
+}
+
+/** Every key under `prefix`, with its metadata. */
+async function listAll(store, prefix) {
+  const keys = [];
+  let cursor;
+  do {
+    const page = await store.list({ prefix, cursor });
+    keys.push(...page.keys);
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  return keys;
+}
+
+/**
+ * The metadata of every key under `prefix`, in key order. A key without metadata is read, and stored again with
+ * `toMeta(record)` as metadata (the value is unchanged), while the budget lasts; the others are counted in `pending`.
+ */
+async function indexed(store, prefix, toMeta) {
+  const entries = [];
+  let pending = 0;
+  let budget = BACKFILL_LIMIT;
+  for (const { name, metadata } of await listAll(store, prefix)) {
+    if (metadata) {
+      entries.push({ name, meta: metadata });
+    } else if (budget > 0) {
+      budget--;
+      const text = await store.get(name);
+      if (text === null) continue;
+      let record;
+      try {
+        record = JSON.parse(text);
+      } catch {
+        continue;
+      }
+      const meta = toMeta(record);
+      await store.put(name, text, { metadata: meta });
+      entries.push({ name, meta });
+    } else {
+      pending++;
+    }
+  }
+  return { entries, pending };
+}
+
+async function waitlist(env) {
+  const { entries, pending } = await indexed(env.WAITLIST, "email:", waitlistMeta);
+  const records = entries.map(({ name, meta }) => ({ email: name.slice("email:".length), ...meta }));
+  return json({ records, pending });
+}
+
+async function feedbackList(env) {
+  const { entries, pending } = await indexed(env.WAITLIST, "feedback:", feedbackMeta);
+  return json({ records: entries.map(({ name, meta }) => ({ key: name, ...meta })), pending });
+}
+
+async function feedbackItem(url, env) {
+  const key = url.searchParams.get("key") ?? "";
+  if (!key.startsWith("feedback:")) return json({ error: "bad_request" }, 400);
+  const text = await env.WAITLIST.get(key);
+  if (text === null) return json({ error: "not_found" }, 404);
+  return new Response(text, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+}
+
+async function screenshot(url, env) {
+  const key = url.searchParams.get("key") ?? "";
+  const match = /^feedback-shot:.+\.(jpg|png)$/.exec(key);
+  if (!match) return json({ error: "bad_request" }, 400);
+  const bytes = await env.WAITLIST.get(key, "arrayBuffer");
+  if (bytes === null) return json({ error: "not_found" }, 404);
+  return new Response(bytes, {
+    headers: {
+      ...PAGE_HEADERS,
+      "Content-Type": match[1] === "jpg" ? "image/jpeg" : "image/png",
+      "Cache-Control": "private, max-age=86400",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+    },
+  });
+}
+
+function page() {
+  return new Response(PAGE_HTML, {
+    headers: { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": PAGE_CSP },
+  });
+}
+
+export async function handleAdmin(request, env) {
+  const url = new URL(request.url);
+  if (!env.ADMIN_PASSWORD) return json({ error: "not_found" }, 404);
+  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405, { Allow: "GET, HEAD" });
+  try {
+    const refused = await authorize(request, env);
+    if (refused) return refused;
+    switch (url.pathname) {
+      case "/admin":
+        return Response.redirect(`${url.origin}/admin/`, 308);
+      case "/admin/":
+        return page();
+      case "/admin/api/waitlist":
+        return await waitlist(env);
+      case "/admin/api/feedback":
+        return await feedbackList(env);
+      case "/admin/api/feedback/item":
+        return await feedbackItem(url, env);
+      case "/admin/api/screenshot":
+        return await screenshot(url, env);
+      case "/admin/app.js":
+      case "/admin/admin.css": {
+        const asset = await env.ASSETS.fetch(request);
+        const response = new Response(asset.body, asset);
+        response.headers.set("Cache-Control", "no-store");
+        return response;
+      }
+      default:
+        return json({ error: "not_found" }, 404);
+    }
+  } catch (error) {
+    console.error("admin failed", error?.name); // no content in logs
+    return json({ error: "unavailable" }, 500);
+  }
+}
+
+const PAGE_HTML = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>SkitchCraft admin</title>
+<link rel="stylesheet" href="/admin/admin.css">
+<script type="module" src="/admin/app.js"></script>
+</head>
+<body>
+<header class="top">
+  <h1>SkitchCraft <span>admin</span></h1>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" id="tab-waitlist" aria-controls="waitlist" aria-selected="true">Waitlist</button>
+    <button role="tab" id="tab-feedback" aria-controls="feedback" aria-selected="false" tabindex="-1">Feedback</button>
+  </nav>
+  <button class="btn" id="reload" type="button">Reload</button>
+</header>
+<main>
+  <p class="note" id="status" role="status"></p>
+  <section id="waitlist" role="tabpanel" aria-labelledby="tab-waitlist">
+    <div class="tiles" id="wl-tiles"></div>
+    <div class="row">
+      <h2>Sign-ups</h2>
+      <div class="seg" id="wl-range" role="group" aria-label="Time range">
+        <button type="button" data-days="30" aria-pressed="true">30 days</button>
+        <button type="button" data-days="90" aria-pressed="false">90 days</button>
+        <button type="button" data-days="0" aria-pressed="false">All</button>
+      </div>
+    </div>
+    <div class="charts">
+      <figure class="card"><figcaption>Total on the list</figcaption><div class="chart" id="wl-total"></div></figure>
+      <figure class="card"><figcaption>New sign-ups per day</figcaption><div class="chart" id="wl-daily"></div></figure>
+    </div>
+    <h2>Who signed up</h2>
+    <div class="breakdowns" id="wl-breakdowns"></div>
+    <div class="row">
+      <h2>All sign-ups</h2>
+      <div class="tools">
+        <input type="search" id="wl-search" placeholder="Search" aria-label="Search sign-ups">
+        <button class="btn" id="wl-csv" type="button">Download CSV</button>
+      </div>
+    </div>
+    <div class="card table-wrap"><table id="wl-table"></table></div>
+  </section>
+  <section id="feedback" role="tabpanel" aria-labelledby="tab-feedback" hidden>
+    <div class="tiles" id="fb-tiles"></div>
+    <figure class="card"><figcaption>Messages per week</figcaption><div class="chart" id="fb-weekly"></div></figure>
+    <div class="row">
+      <h2>Messages</h2>
+      <div class="tools">
+        <div class="seg" id="fb-kinds" role="group" aria-label="Kind"></div>
+        <input type="search" id="fb-search" placeholder="Search" aria-label="Search messages">
+      </div>
+    </div>
+    <div class="inbox">
+      <ul class="card list" id="fb-list"></ul>
+      <article class="card detail" id="fb-detail" aria-live="polite"><p class="muted">Pick a message.</p></article>
+    </div>
+  </section>
+</main>
+</body>
+</html>
+`;

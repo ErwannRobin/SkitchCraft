@@ -1,0 +1,548 @@
+// The admin page (src/admin.js serves it at /admin/, behind the password): the waitlist and the feedback.
+// Data comes from /admin/api/*; everything is drawn here, with no library. User text only ever goes in textContent.
+const NS = "http://www.w3.org/2000/svg";
+const DAY = 86_400_000;
+const KINDS = ["bug", "idea", "praise", "crash", "other"];
+const KIND_NAMES = { bug: "Bug", idea: "Idea", praise: "Praise", crash: "Crash", other: "Other" };
+const KIND_PLURALS = { bug: "Bugs", idea: "Ideas", praise: "Praise", crash: "Crashes", other: "Other" };
+const PLATFORM_NAMES = { macos: "macOS", windows: "Windows", linux: "Linux", unknown: "Unknown" };
+const TABLE_PAGE = 50;
+
+const $ = (id) => document.getElementById(id);
+const count = new Intl.NumberFormat();
+const dayFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const longDay = new Intl.DateTimeFormat(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" });
+const stamp = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const languageNames = safeNames("language");
+const regionNames = safeNames("region");
+
+function safeNames(type) {
+  try {
+    return new Intl.DisplayNames(undefined, { type });
+  } catch {
+    return null;
+  }
+}
+
+function named(names, code) {
+  if (!code) return "Unknown";
+  try {
+    const name = names?.of(code);
+    return name && name !== code ? `${name} (${code})` : code;
+  } catch {
+    return code;
+  }
+}
+
+/** An element; `props` are properties (className, textContent…) or, for `attrs`, attributes. */
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  const { attrs, ...rest } = props;
+  Object.assign(node, rest);
+  for (const [name, value] of Object.entries(attrs ?? {})) node.setAttribute(name, value);
+  node.append(...children.filter((c) => c != null && c !== false));
+  return node;
+}
+
+function svg(tag, attrs = {}) {
+  const node = document.createElementNS(NS, tag);
+  for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+  return node;
+}
+
+// ---- dates ----
+
+const startOfDay = (time) => {
+  const d = new Date(time);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+};
+/** Monday of the week of `time`, at midnight. */
+const startOfWeek = (time) => {
+  const d = new Date(startOfDay(time));
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getTime();
+};
+const addDays = (time, days) => {
+  const d = new Date(time);
+  d.setDate(d.getDate() + days);
+  return d.getTime();
+};
+const timeOf = (record) => {
+  const t = Date.parse(record.createdAt);
+  return Number.isNaN(t) ? null : t;
+};
+
+/** Counts per bucket from `from` to today: [{ t, y }], buckets of one day or one week. */
+function buckets(times, from, unit) {
+  const start = unit === "week" ? startOfWeek : startOfDay;
+  const step = unit === "week" ? 7 : 1;
+  const out = [];
+  const index = new Map();
+  for (let t = start(from); t <= Date.now(); t = addDays(t, step)) {
+    index.set(t, out.length);
+    out.push({ t, y: 0 });
+  }
+  for (const time of times) {
+    const i = index.get(start(time));
+    if (i !== undefined) out[i].y++;
+  }
+  return out;
+}
+
+// ---- charts ----
+
+/** A rounded max with 4 even steps: 4, 8, 20, 40, 100… */
+function niceMax(value) {
+  if (value <= 4) return 4;
+  const power = 10 ** Math.floor(Math.log10(value / 4));
+  for (const m of [1, 2, 2.5, 5, 10]) if (m * power * 4 >= value) return m * power * 4;
+  return value;
+}
+
+function frame(container, points, label) {
+  container.replaceChildren();
+  const width = Math.max(container.clientWidth, 240);
+  const height = container.clientHeight || 220;
+  const m = { top: 10, right: 10, bottom: 24, left: 40 };
+  const root = svg("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": label });
+  container.append(root);
+  const max = niceMax(Math.max(0, ...points.map((p) => p.y)));
+  const plot = { x: m.left, y: m.top, w: width - m.left - m.right, h: height - m.top - m.bottom };
+  const yOf = (v) => plot.y + plot.h - (v / max) * plot.h;
+  for (let i = 0; i <= 4; i++) {
+    const v = (max / 4) * i;
+    const y = yOf(v);
+    if (i > 0) root.append(svg("line", { class: "grid", x1: plot.x, x2: plot.x + plot.w, y1: y, y2: y }));
+    const text = svg("text", { class: "axis", x: plot.x - 6, y: y + 4, "text-anchor": "end" });
+    text.textContent = count.format(Number.isInteger(v) ? v : Number(v.toFixed(1)));
+    root.append(text);
+  }
+  root.append(svg("line", { class: "base", x1: plot.x, x2: plot.x + plot.w, y1: plot.y + plot.h, y2: plot.y + plot.h }));
+  return { root, plot, yOf, width };
+}
+
+function xLabels(root, plot, points, xOf) {
+  const n = points.length;
+  const want = Math.max(2, Math.min(6, Math.floor(plot.w / 90)));
+  const step = Math.max(1, Math.ceil((n - 1) / (want - 1)));
+  for (let i = 0; i < n; i += step) {
+    const text = svg("text", { class: "axis", x: xOf(i), y: plot.y + plot.h + 16, "text-anchor": i === 0 ? "start" : "middle" });
+    text.textContent = dayFormat.format(points[i].t);
+    root.append(text);
+  }
+}
+
+function tooltip(container) {
+  const tip = el("div", { className: "tip", hidden: true });
+  container.append(tip);
+  return {
+    show(x, y, title, value) {
+      tip.replaceChildren(el("div", { textContent: title }), el("b", { textContent: value }));
+      tip.hidden = false;
+      const left = Math.min(Math.max(x - tip.offsetWidth / 2, 0), container.clientWidth - tip.offsetWidth);
+      tip.style.left = `${left}px`;
+      tip.style.top = `${Math.max(y - tip.offsetHeight - 10, -8)}px`;
+    },
+    hide() {
+      tip.hidden = true;
+    },
+  };
+}
+
+/** The hover layer: calls `onIndex(i)` with the point nearest the pointer, or -1 when it leaves. */
+function hover(root, plot, n, xOf, onIndex) {
+  const layer = svg("rect", { x: plot.x, y: plot.y, width: plot.w, height: plot.h, fill: "transparent" });
+  root.append(layer);
+  const pick = (event) => {
+    const box = root.getBoundingClientRect();
+    const x = ((event.clientX - box.left) / box.width) * root.viewBox.baseVal.width;
+    let best = 0;
+    for (let i = 1; i < n; i++) if (Math.abs(xOf(i) - x) < Math.abs(xOf(best) - x)) best = i;
+    onIndex(best);
+  };
+  layer.addEventListener("pointermove", pick);
+  layer.addEventListener("pointerdown", pick);
+  layer.addEventListener("pointerleave", () => onIndex(-1));
+}
+
+function emptyChart(container, text) {
+  container.replaceChildren();
+  const root = svg("svg", { viewBox: "0 0 300 100", preserveAspectRatio: "xMidYMid meet" });
+  const t = svg("text", { class: "empty", x: 150, y: 54, "text-anchor": "middle" });
+  t.textContent = text;
+  root.append(t);
+  container.append(root);
+}
+
+function lineChart(container, points, { label, title }) {
+  if (points.length < 2) return emptyChart(container, "Not enough days yet");
+  const { root, plot, yOf } = frame(container, points, label);
+  const xOf = (i) => plot.x + (i / (points.length - 1)) * plot.w;
+  const path = points.map((p, i) => `${i ? "L" : "M"}${xOf(i).toFixed(1)},${yOf(p.y).toFixed(1)}`).join("");
+  root.append(svg("path", { class: "area", d: `${path}L${xOf(points.length - 1)},${yOf(0)}L${xOf(0)},${yOf(0)}Z` }));
+  root.append(svg("path", { class: "line", d: path }));
+  xLabels(root, plot, points, xOf);
+  const cross = svg("line", { class: "cross", y1: plot.y, y2: plot.y + plot.h, visibility: "hidden" });
+  const dot = svg("circle", { class: "dot", r: 4.5, visibility: "hidden" });
+  root.append(cross, dot);
+  const tip = tooltip(container);
+  hover(root, plot, points.length, xOf, (i) => {
+    const visible = i >= 0 ? "visible" : "hidden";
+    cross.setAttribute("visibility", visible);
+    dot.setAttribute("visibility", visible);
+    if (i < 0) return tip.hide();
+    const x = xOf(i);
+    const y = yOf(points[i].y);
+    cross.setAttribute("x1", x);
+    cross.setAttribute("x2", x);
+    dot.setAttribute("cx", x);
+    dot.setAttribute("cy", y);
+    const scale = container.clientWidth / root.viewBox.baseVal.width;
+    tip.show(x * scale, y * scale, title(points[i]), count.format(points[i].y));
+  });
+}
+
+function barChart(container, points, { label, title }) {
+  if (points.length === 0) return emptyChart(container, "Nothing yet");
+  const { root, plot, yOf } = frame(container, points, label);
+  const slot = plot.w / points.length;
+  const gap = Math.min(2, slot * 0.25);
+  const xOf = (i) => plot.x + slot * i + slot / 2;
+  const bars = points.map((p, i) => {
+    const top = yOf(p.y);
+    const h = plot.y + plot.h - top;
+    const w = Math.max(slot - gap, 1);
+    const r = Math.min(4, w / 2, h);
+    const x = xOf(i) - w / 2;
+    // rounded at the top only, flat on the baseline
+    const d = h <= 0 ? "" : `M${x},${top + h}V${top + r}Q${x},${top} ${x + r},${top}H${x + w - r}Q${x + w},${top} ${x + w},${top + r}V${top + h}Z`;
+    const bar = svg("path", { class: "bar", d });
+    root.append(bar);
+    return bar;
+  });
+  xLabels(root, plot, points, xOf);
+  const tip = tooltip(container);
+  hover(root, plot, points.length, xOf, (i) => {
+    bars.forEach((bar, j) => bar.classList.toggle("dim", i >= 0 && j !== i));
+    if (i < 0) return tip.hide();
+    const scale = container.clientWidth / root.viewBox.baseVal.width;
+    tip.show(xOf(i) * scale, yOf(points[i].y) * scale, title(points[i]), count.format(points[i].y));
+  });
+}
+
+function tile(label, value, sub) {
+  return el("div", { className: "card tile" }, el("div", { className: "label", textContent: label }), el("div", { className: "value", textContent: value }), sub && el("div", { className: "sub", textContent: sub }));
+}
+
+// ---- data ----
+
+const state = { tab: "waitlist", waitlist: null, feedback: null, days: 30, fbKind: "", picked: null, tableAll: false };
+
+async function getJson(path) {
+  const response = await fetch(path, { credentials: "same-origin", cache: "no-store" });
+  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  return response.json();
+}
+
+function setStatus(text) {
+  $("status").textContent = text;
+}
+
+async function load() {
+  setStatus("Loading…");
+  try {
+    const [waitlist, feedback] = await Promise.all([getJson("/admin/api/waitlist"), getJson("/admin/api/feedback")]);
+    for (const list of [waitlist, feedback]) {
+      list.records = list.records.map((r) => ({ ...r, time: timeOf(r) })).sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
+    }
+    state.waitlist = waitlist;
+    state.feedback = feedback;
+    const pending = waitlist.pending + feedback.pending;
+    setStatus(pending ? `${count.format(pending)} older records are not counted yet: they are being indexed. Reload to see them.` : "");
+    render();
+  } catch (error) {
+    setStatus(`Could not load the data (${error.message}).`);
+  }
+}
+
+function render() {
+  if (!state.waitlist) return;
+  if (state.tab === "waitlist") renderWaitlist();
+  else renderFeedback();
+}
+
+// ---- waitlist ----
+
+function rangeStart(records) {
+  if (state.days) return addDays(startOfDay(Date.now()), -(state.days - 1));
+  const first = records.reduce((min, r) => (r.time !== null && r.time < min ? r.time : min), Date.now());
+  return startOfDay(first);
+}
+
+function renderWaitlist() {
+  const { records } = state.waitlist;
+  const times = records.map((r) => r.time).filter((t) => t !== null);
+  const today = startOfDay(Date.now());
+  const since = (days) => times.filter((t) => t >= addDays(today, -(days - 1))).length;
+  const week = since(7);
+  const prevWeek = times.filter((t) => t >= addDays(today, -13) && t < addDays(today, -6)).length;
+  $("wl-tiles").replaceChildren(
+    tile("On the list", count.format(records.length)),
+    tile("Today", count.format(since(1))),
+    tile("Last 7 days", count.format(week), `${count.format(prevWeek)} the 7 days before`),
+    tile("Last 30 days", count.format(since(30))),
+  );
+
+  const from = rangeStart(records);
+  const unit = (today - from) / DAY > 120 ? "week" : "day";
+  const per = buckets(times, from, unit);
+  const before = times.filter((t) => t < from).length;
+  let total = before;
+  const cumulative = buckets(times, from, "day").map((p) => ({ t: p.t, y: (total += p.y) }));
+  lineChart($("wl-total"), cumulative, { label: "Total sign-ups over time", title: (p) => longDay.format(p.t) });
+  $("wl-daily").previousElementSibling.textContent = unit === "week" ? "New sign-ups per week" : "New sign-ups per day";
+  barChart($("wl-daily"), per, {
+    label: `New sign-ups per ${unit}`,
+    title: (p) => (unit === "week" ? `Week of ${dayFormat.format(p.t)}` : longDay.format(p.t)),
+  });
+
+  const inRange = records.filter((r) => r.time !== null && r.time >= from);
+  const rangeName = state.days ? `last ${state.days} days` : "all time";
+  $("wl-breakdowns").replaceChildren(
+    breakdown(`Platform · ${rangeName}`, inRange, (r) => PLATFORM_NAMES[r.platform] ?? r.platform),
+    breakdown(`Language · ${rangeName}`, inRange, (r) => named(languageNames, r.locale)),
+    breakdown(`Country · ${rangeName}`, inRange, (r) => named(regionNames, r.country)),
+    breakdown(`Source · ${rangeName}`, inRange, (r) => r.source || "Unknown"),
+  );
+  renderTable();
+}
+
+function breakdown(title, records, keyOf) {
+  const counts = new Map();
+  for (const r of records) counts.set(keyOf(r), (counts.get(keyOf(r)) ?? 0) + 1);
+  let rows = [...counts].sort((a, b) => b[1] - a[1]);
+  if (rows.length > 7) {
+    const rest = rows.slice(6).reduce((sum, [, n]) => sum + n, 0);
+    rows = [...rows.slice(0, 6), [`Other (${rows.length - 6})`, rest]];
+  }
+  const list = el("ol");
+  for (const [name, n] of rows) {
+    const share = records.length ? n / records.length : 0;
+    const meter = el("span", { className: "meter", attrs: { "aria-hidden": "true" } }, el("i"));
+    meter.firstChild.style.width = `${(share * 100).toFixed(1)}%`;
+    list.append(el("li", {}, el("span", { className: "name", textContent: name, title: name }), el("span", { className: "count", textContent: `${count.format(n)} · ${Math.round(share * 100)}%` }), meter));
+  }
+  return el("div", { className: "card breakdown" }, el("h3", { textContent: title }), rows.length ? list : el("p", { className: "muted", textContent: "No sign-ups in this range." }));
+}
+
+const WL_COLUMNS = [
+  ["email", "E-mail"],
+  ["createdAt", "Signed up"],
+  ["platform", "Platform"],
+  ["locale", "Language"],
+  ["country", "Country"],
+  ["source", "Source"],
+];
+
+function filteredWaitlist() {
+  const query = $("wl-search").value.trim().toLowerCase();
+  const { records } = state.waitlist;
+  if (!query) return records;
+  return records.filter((r) => WL_COLUMNS.some(([key]) => String(r[key] ?? "").toLowerCase().includes(query)));
+}
+
+function renderTable() {
+  const rows = filteredWaitlist();
+  const shown = state.tableAll ? rows : rows.slice(0, TABLE_PAGE);
+  const head = el("tr", {}, ...WL_COLUMNS.map(([, name]) => el("th", { textContent: name, attrs: { scope: "col" } })));
+  const body = el("tbody");
+  for (const r of shown) {
+    body.append(
+      el(
+        "tr",
+        {},
+        el("td", { textContent: r.email }),
+        el("td", { className: "num", textContent: r.time === null ? "" : stamp.format(r.time) }),
+        el("td", { textContent: PLATFORM_NAMES[r.platform] ?? r.platform ?? "" }),
+        el("td", { textContent: r.locale ?? "" }),
+        el("td", { textContent: r.country ?? "" }),
+        el("td", { textContent: r.source ?? "" }),
+      ),
+    );
+  }
+  const table = $("wl-table");
+  table.replaceChildren(el("thead", {}, head), body);
+  table.parentElement.querySelector(".more")?.remove();
+  if (shown.length < rows.length) {
+    const more = el("button", { className: "btn", type: "button", textContent: `Show all ${count.format(rows.length)}` });
+    more.addEventListener("click", () => {
+      state.tableAll = true;
+      renderTable();
+    });
+    table.parentElement.append(el("div", { className: "more" }, more));
+  } else if (rows.length === 0) {
+    table.parentElement.append(el("div", { className: "more", textContent: "No sign-ups match." }));
+  }
+}
+
+// Quote fields, and defuse spreadsheet formulas in user-supplied text (as scripts/export-waitlist.mjs does).
+function csvCell(value) {
+  let text = value == null ? "" : String(value);
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+function downloadCsv() {
+  const keys = ["email", "platform", "locale", "country", "source", "createdAt"];
+  const lines = [keys.join(","), ...filteredWaitlist().map((r) => keys.map((k) => csvCell(r[k])).join(","))];
+  const url = URL.createObjectURL(new Blob([`${lines.join("\n")}\n`], { type: "text/csv" }));
+  const link = el("a", { href: url, download: `waitlist-${new Date().toISOString().slice(0, 10)}.csv` });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ---- feedback ----
+
+function renderFeedback() {
+  const { records } = state.feedback;
+  const weekAgo = addDays(startOfDay(Date.now()), -6);
+  const of = (kind) => records.filter((r) => r.kind === kind);
+  const recent = (list) => `${count.format(list.filter((r) => r.time !== null && r.time >= weekAgo).length)} in the last 7 days`;
+  $("fb-tiles").replaceChildren(tile("Messages", count.format(records.length), recent(records)), ...KINDS.map((k) => tile(KIND_PLURALS[k], count.format(of(k).length), recent(of(k)))));
+
+  const times = records.map((r) => r.time).filter((t) => t !== null);
+  const first = times.length ? Math.min(...times) : Date.now();
+  const from = Math.max(startOfWeek(first), addDays(startOfWeek(Date.now()), -7 * 51));
+  barChart($("fb-weekly"), buckets(times, from, "week"), { label: "Feedback messages per week", title: (p) => `Week of ${dayFormat.format(p.t)}` });
+
+  const kinds = $("fb-kinds");
+  kinds.replaceChildren(
+    ...["", ...KINDS].map((k) => {
+      const n = k ? of(k).length : records.length;
+      const button = el("button", { type: "button", textContent: `${k ? KIND_NAMES[k] : "All"} ${n}`, attrs: { "aria-pressed": String(state.fbKind === k) } });
+      button.addEventListener("click", () => {
+        state.fbKind = k;
+        renderFeedback();
+      });
+      return button;
+    }),
+  );
+  renderInbox();
+}
+
+function renderInbox() {
+  const query = $("fb-search").value.trim().toLowerCase();
+  const rows = state.feedback.records.filter(
+    (r) =>
+      (!state.fbKind || r.kind === state.fbKind) &&
+      (!query || [r.preview, r.email, r.version, r.platform, r.country, r.locale].some((v) => String(v ?? "").toLowerCase().includes(query))),
+  );
+  const list = $("fb-list");
+  list.replaceChildren(
+    ...rows.map((r) => {
+      const meta = el(
+        "span",
+        { className: "meta" },
+        el("span", { className: "kind", textContent: KIND_NAMES[r.kind] ?? r.kind }),
+        el("span", { textContent: r.time === null ? "" : stamp.format(r.time) }),
+        el("span", { textContent: [r.version && `v${r.version}`, PLATFORM_NAMES[r.platform]].filter(Boolean).join(" · ") }),
+        r.shot && el("span", { textContent: "· screenshot" }),
+      );
+      const button = el("button", { type: "button", attrs: { "aria-current": String(state.picked === r.key) } }, meta, el("span", { className: "preview", textContent: r.preview || "(empty)" }));
+      button.addEventListener("click", () => pick(r.key));
+      return el("li", {}, button);
+    }),
+  );
+  if (rows.length === 0) list.append(el("li", { className: "more", textContent: "No messages match." }));
+}
+
+async function pick(key) {
+  state.picked = key;
+  renderInbox();
+  const detail = $("fb-detail");
+  detail.replaceChildren(el("p", { className: "muted", textContent: "Loading…" }));
+  let record;
+  try {
+    record = await getJson(`/admin/api/feedback/item?key=${encodeURIComponent(key)}`);
+  } catch (error) {
+    detail.replaceChildren(el("p", { className: "muted", textContent: `Could not load this message (${error.message}).` }));
+    return;
+  }
+  if (state.picked !== key) return;
+  const time = timeOf(record);
+  const facts = [
+    ["Sent", time === null ? "" : stamp.format(time)],
+    ["E-mail", record.email],
+    ["Version", record.version],
+    ["Platform", PLATFORM_NAMES[record.platform] ?? record.platform],
+    ["Language", record.locale && named(languageNames, record.locale)],
+    ["Country", record.country && named(regionNames, record.country)],
+  ].filter(([, v]) => v);
+  const dl = el("dl");
+  for (const [name, value] of facts) {
+    const dd = el("dd");
+    if (name === "E-mail") dd.append(el("a", { href: `mailto:${value}`, textContent: value }));
+    else dd.textContent = value;
+    dl.append(el("dt", { textContent: name }), dd);
+  }
+  const shot = record.screenshot && `/admin/api/screenshot?key=${encodeURIComponent(record.screenshot)}`;
+  const parts = [
+    el("h3", {}, el("span", { className: "kind", textContent: KIND_NAMES[record.kind] ?? record.kind }), "Message"),
+    el("p", { className: "message", textContent: record.message }),
+    dl,
+    shot && el("a", { href: shot, target: "_blank", rel: "noopener" }, el("img", { src: shot, alt: "Screenshot sent with the message", loading: "lazy" })),
+    record.diagnostics && el("details", {}, el("summary", { textContent: "Diagnostics" }), el("pre", { textContent: record.diagnostics })),
+  ];
+  detail.replaceChildren(...parts.filter(Boolean));
+}
+
+// ---- tabs and wiring ----
+
+function showTab(tab, focus = false) {
+  state.tab = tab;
+  for (const name of ["waitlist", "feedback"]) {
+    const button = $(`tab-${name}`);
+    button.setAttribute("aria-selected", String(name === tab));
+    button.tabIndex = name === tab ? 0 : -1;
+    $(name).hidden = name !== tab;
+    if (focus && name === tab) button.focus();
+  }
+  if (location.hash !== `#${tab}`) history.replaceState(null, "", `#${tab}`);
+  render();
+}
+
+function init() {
+  for (const name of ["waitlist", "feedback"]) {
+    const button = $(`tab-${name}`);
+    button.addEventListener("click", () => showTab(name));
+    button.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") showTab(name === "waitlist" ? "feedback" : "waitlist", true);
+    });
+  }
+  for (const button of $("wl-range").querySelectorAll("button")) {
+    button.addEventListener("click", () => {
+      state.days = Number(button.dataset.days);
+      for (const b of $("wl-range").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b === button));
+      renderWaitlist();
+    });
+  }
+  $("wl-search").addEventListener("input", () => {
+    state.tableAll = false;
+    renderTable();
+  });
+  $("wl-csv").addEventListener("click", downloadCsv);
+  $("fb-search").addEventListener("input", renderInbox);
+  $("reload").addEventListener("click", load);
+  let resize;
+  addEventListener("resize", () => {
+    clearTimeout(resize);
+    resize = setTimeout(render, 150);
+  });
+  showTab(location.hash === "#feedback" ? "feedback" : "waitlist");
+  load();
+}
+
+init();

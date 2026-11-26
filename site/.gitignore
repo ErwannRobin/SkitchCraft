@@ -1,5 +1,6 @@
-# wrangler's local data (it holds test sign-ups) and the exported lists
+# wrangler's local data (it holds test sign-ups), local secrets (ADMIN_PASSWORD) and the exported lists
 .wrangler/
+.dev.vars
 waitlist.csv
 feedback.csv
 feedback-screenshots/

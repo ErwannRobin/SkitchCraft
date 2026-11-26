@@ -4,7 +4,7 @@
 // this endpoint answers CORS for those origins. Nothing is stored about the sender except what they typed and the
 // diagnostics and screenshot they chose to attach; the rate limit keys on a hash of the address, kept for one hour.
 // A screenshot (base64 JPEG or PNG) is stored apart, under `feedback-shot:<same suffix>`, as raw bytes.
-import { json, normalizeEmail, normalizePlatform, sanitizeTag } from "./shared.js";
+import { feedbackMeta, json, normalizeEmail, normalizePlatform, sanitizeTag } from "./shared.js";
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const MAX_SCREENSHOT_BYTES = 2_500_000;
@@ -138,7 +138,7 @@ export async function handleFeedback(request, env) {
       record.screenshot = `feedback-shot:${suffix}.${screenshot.type}`;
       await env.WAITLIST.put(record.screenshot, screenshot.bytes);
     }
-    await env.WAITLIST.put(`feedback:${suffix}`, JSON.stringify(record));
+    await env.WAITLIST.put(`feedback:${suffix}`, JSON.stringify(record), { metadata: feedbackMeta(record) });
   } catch (error) {
     console.error("feedback storage failed", error?.name); // no content in logs
     return json({ error: "unavailable" }, 500, headers);
