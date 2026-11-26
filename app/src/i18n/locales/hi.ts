@@ -1,5 +1,7 @@
 // hi interface strings (keys are the English text).
 const strings: Record<string, string> = {
+  "Clear recent files?": "हाल की फ़ाइलें साफ़ करें?",
+  "This also discards the unsaved changes listed on the start screen. They cannot be recovered.": "इससे प्रारंभ स्क्रीन पर दिखाए गए बिना सहेजे बदलाव भी हट जाएंगे। उन्हें वापस नहीं लाया जा सकेगा।",
   "Closed “{name}”": "“{name}” बंद की गई",
   "Press {keys} to bring it back.": "वापस लाने के लिए {keys} दबाएँ।",
   "Tool": "टूल",

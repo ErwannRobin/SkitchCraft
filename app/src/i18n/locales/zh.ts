@@ -1,5 +1,7 @@
 // zh interface strings (keys are the English text).
 const strings: Record<string, string> = {
+  "Clear recent files?": "清除最近使用的文件？",
+  "This also discards the unsaved changes listed on the start screen. They cannot be recovered.": "这也会丢弃开始屏幕上列出的未保存更改，且无法恢复。",
   "Closed “{name}”": "已关闭“{name}”",
   "Press {keys} to bring it back.": "按 {keys} 可恢复。",
   "Tool": "工具",

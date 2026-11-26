@@ -1,5 +1,7 @@
 // id interface strings (keys are the English text).
 const strings: Record<string, string> = {
+  "Clear recent files?": "Hapus file terbaru?",
+  "This also discards the unsaved changes listed on the start screen. They cannot be recovered.": "Ini juga membuang perubahan yang belum disimpan yang tercantum di layar awal. Perubahan itu tidak dapat dipulihkan.",
   "Closed “{name}”": "“{name}” ditutup",
   "Press {keys} to bring it back.": "Tekan {keys} untuk membukanya lagi.",
   "Tool": "Alat",

@@ -1,5 +1,7 @@
 // ru interface strings (keys are the English text).
 const strings: Record<string, string> = {
+  "Clear recent files?": "Очистить недавние файлы?",
+  "This also discards the unsaved changes listed on the start screen. They cannot be recovered.": "Несохранённые изменения, показанные на начальном экране, тоже будут удалены. Их нельзя будет восстановить.",
   "Closed “{name}”": "«{name}» закрыто",
   "Press {keys} to bring it back.": "Нажмите {keys}, чтобы вернуть.",
   "Tool": "Инструмент",

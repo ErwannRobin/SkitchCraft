@@ -1,5 +1,7 @@
 // ar interface strings (keys are the English text).
 const strings: Record<string, string> = {
+  "Clear recent files?": "مسح الملفات الأخيرة؟",
+  "This also discards the unsaved changes listed on the start screen. They cannot be recovered.": "سيؤدي هذا أيضًا إلى تجاهل التغييرات غير المحفوظة المعروضة في شاشة البدء. ولن يمكن استعادتها.",
   "Closed “{name}”": "تم إغلاق «{name}»",
   "Press {keys} to bring it back.": "اضغط {keys} لإعادتها.",
   "Tool": "الأداة",

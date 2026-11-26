@@ -1,5 +1,7 @@
 // it interface strings (keys are the English text).
 const strings: Record<string, string> = {
+  "Clear recent files?": "Cancellare i file recenti?",
+  "This also discards the unsaved changes listed on the start screen. They cannot be recovered.": "Verranno eliminate anche le modifiche non salvate elencate nella schermata iniziale. Non potranno essere recuperate.",
   "Closed “{name}”": "«{name}» chiusa",
   "Press {keys} to bring it back.": "Premi {keys} per riaprirla.",
   "Tool": "Strumento",

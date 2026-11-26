@@ -1,5 +1,7 @@
 // tr interface strings (keys are the English text).
 const strings: Record<string, string> = {
+  "Clear recent files?": "Son dosyalar temizlensin mi?",
+  "This also discards the unsaved changes listed on the start screen. They cannot be recovered.": "Bu işlem başlangıç ekranında listelenen kaydedilmemiş değişiklikleri de siler. Bunlar geri alınamaz.",
   "Closed “{name}”": "“{name}” kapatıldı",
   "Press {keys} to bring it back.": "Geri getirmek için {keys} tuşlarına basın.",
   "Tool": "Araç",
