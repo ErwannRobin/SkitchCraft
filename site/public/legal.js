@@ -1,0 +1,44 @@
+// The privacy policy's header, as on the home page: the hairline once the page has scrolled, the light/dark switch and
+// the language list. The same choices are kept (sc-theme, sc-lang); see app.js for the home page's own copy.
+import { LANG, t } from './i18n.js';
+
+const $ = (sel) => document.querySelector(sel);
+
+const top = $('header.top');
+if (top) {
+  const paint = () => top.toggleAttribute('data-stuck', scrollY > 4);
+  addEventListener('scroll', paint, { passive: true });
+  paint();
+}
+
+const themeButton = $('[data-theme-toggle]');
+function paintTheme() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  if (themeButton) {
+    themeButton.setAttribute('aria-checked', String(dark));
+    themeButton.title = dark ? t('Switch to light mode') : t('Switch to dark mode');
+  }
+  const meta = $('meta[name="theme-color"]');
+  if (meta) meta.content = dark ? '#2b2b2b' : '#ffffff';
+}
+function setTheme(theme, keep) {
+  document.documentElement.dataset.theme = theme;
+  if (keep) try { localStorage.setItem('sc-theme', theme); } catch { /* the choice lasts for this visit */ }
+  paintTheme();
+}
+themeButton?.addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+  let kept = null;
+  try { kept = localStorage.getItem('sc-theme'); } catch { /* follow the system */ }
+  if (!kept) setTheme(e.matches ? 'dark' : 'light');
+});
+paintTheme();
+
+// A pick is kept and leads to the policy in that language.
+const select = $('[data-lang-pick]');
+select?.addEventListener('change', () => {
+  try { localStorage.setItem('sc-lang', select.value); } catch { /* the home page then follows the browser */ }
+  location.href = `${select.value === 'en' ? '' : `/${select.value}`}/privacy${location.hash}`;
+});
+// Back to this page from the cache: show its own language again, not the one picked before leaving.
+addEventListener('pageshow', () => { if (select) select.value = LANG; });
