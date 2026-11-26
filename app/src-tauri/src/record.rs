@@ -1439,7 +1439,7 @@ mod tests {
             w: 320.0,
             h: 200.0,
         });
-        let mut rec = sc_capture::record::start(area, false, &never)
+        let mut rec = sc_capture::record::start(area, false, false, &never)
             .unwrap()
             .unwrap();
         std::thread::sleep(Duration::from_millis(1200));
