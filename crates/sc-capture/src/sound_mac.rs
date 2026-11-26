@@ -47,7 +47,7 @@ const LPCM: i32 = 0x6C70_636D;
 /// How long ScreenCaptureKit may take to answer.
 const WAIT: Duration = Duration::from_secs(5);
 
-type Dict = Retained<NSDictionary<NSString, AnyObject>>;
+pub(crate) type Dict = Retained<NSDictionary<NSString, AnyObject>>;
 
 /// True on macOS 13 and later (ScreenCaptureKit captures sound from 13).
 pub(crate) fn available() -> bool {
@@ -134,11 +134,11 @@ pub(crate) struct Taken {
     path: PathBuf,
 }
 
-fn err_text(e: &NSError) -> String {
+pub(crate) fn err_text(e: &NSError) -> String {
     e.localizedDescription().to_string()
 }
 
-fn num(v: i32) -> Retained<AnyObject> {
+pub(crate) fn num(v: i32) -> Retained<AnyObject> {
     // SAFETY: NSNumber is an NSObject.
     unsafe { Retained::cast_unchecked(NSNumber::new_i32(v)) }
 }
@@ -149,7 +149,7 @@ fn flag(v: bool) -> Retained<AnyObject> {
 }
 
 /// An audio settings dictionary. The keys of AVAudioSettings.h (AVFAudio) are strings equal to their names.
-fn dict(pairs: &[(&str, Retained<AnyObject>)]) -> Dict {
+pub(crate) fn dict(pairs: &[(&str, Retained<AnyObject>)]) -> Dict {
     let keys: Vec<Retained<NSString>> = pairs.iter().map(|(k, _)| NSString::from_str(k)).collect();
     let keys: Vec<&NSString> = keys.iter().map(|k| &**k).collect();
     let vals: Vec<Retained<AnyObject>> = pairs.iter().map(|(_, v)| v.clone()).collect();
@@ -157,7 +157,7 @@ fn dict(pairs: &[(&str, Retained<AnyObject>)]) -> Dict {
 }
 
 /// AAC at `RATE`, `CHANNELS`.
-fn aac() -> Dict {
+pub(crate) fn aac() -> Dict {
     dict(&[
         ("AVFormatIDKey", num(AAC)),
         ("AVSampleRateKey", num(RATE)),
@@ -166,7 +166,7 @@ fn aac() -> Dict {
     ])
 }
 
-fn file_url(path: &Path) -> Result<Retained<NSURL>, String> {
+pub(crate) fn file_url(path: &Path) -> Result<Retained<NSURL>, String> {
     let s = path.to_str().ok_or("the file name is not UTF-8")?;
     Ok(NSURL::fileURLWithPath(&NSString::from_str(s)))
 }
@@ -178,7 +178,7 @@ fn secs(t: CMTime) -> f64 {
 }
 
 /// Waits for a completion handler that reports an error (or none).
-fn wait(start: impl FnOnce(&RcBlock<dyn Fn(*mut NSError)>)) -> Result<(), String> {
+pub(crate) fn wait(start: impl FnOnce(&RcBlock<dyn Fn(*mut NSError)>)) -> Result<(), String> {
     let (tx, rx) = channel::<Option<String>>();
     let done = RcBlock::new(move |e: *mut NSError| {
         // SAFETY: the error, when there is one, is valid during the handler.
@@ -194,7 +194,7 @@ fn wait(start: impl FnOnce(&RcBlock<dyn Fn(*mut NSError)>)) -> Result<(), String
 }
 
 /// The displays and windows that can be captured (needs the Screen Recording permission).
-fn shareable_content() -> Result<Retained<SCShareableContent>, String> {
+pub(crate) fn shareable_content() -> Result<Retained<SCShareableContent>, String> {
     let (tx, rx) = channel::<Result<Retained<SCShareableContent>, String>>();
     let done = RcBlock::new(move |content: *mut SCShareableContent, e: *mut NSError| {
         // SAFETY: both pointers are valid during the handler; the content is retained before it leaves.

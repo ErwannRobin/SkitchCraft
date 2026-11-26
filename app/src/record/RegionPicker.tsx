@@ -31,6 +31,13 @@ export function RegionPicker({ backend }: { backend: Backend }) {
   const [windows, setWindows] = useState<PickWindow[] | null>(null);
   const [hover, setHover] = useState<PickWindow | null>(null);
   useEffect(() => { void backend.recordWindows().then(setWindows).catch(() => setWindows(null)); }, [backend]);
+  // macOS keeps this window unfocused (so a full-screen app stays on screen): the webview then sees no pointer moves,
+  // and the backend says where the pointer is
+  useEffect(() => {
+    if (!windows) return;
+    const off = backend.onRecordPointer((p) => setHover(p ? windowAt(windows, p, window.innerWidth, window.innerHeight) : null));
+    return () => { void off.then((f) => f()); };
+  }, [backend, windows]);
   const [start, setStart] = useState<Pt | null>(null);
   const [end, setEnd] = useState<Pt | null>(null);
   const done = useRef(false);

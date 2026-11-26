@@ -1,5 +1,7 @@
-// The small always-on-top window shown while a screen recording runs (label `rec-bar`): elapsed time, Record / Pause (a
-// recording starts paused, the user starts it when ready), Microphone, Computer sound, Camera, Fullscreen, Cancel and Stop; a second row
+// The small always-on-top window shown while a screen recording runs (label `rec-bar`), centred just above the recorded area
+// (else below it, else inside it at the top): Cancel; Microphone, Sounds, Camera, Fullscreen; elapsed time,
+// Record / Pause (a recording starts paused, the user starts it when ready) and Stop. The choices are kept for the next recording. A second row
+// (the drawing tools, then how the video shows the pointer)
 // of drawing tools, always there (picking a tool draws with it, picking it again stops drawing; with the camera selected,
 // colours and size go to its border). Nothing in the first row moves or changes width when the state changes. macOS and Windows keep it out of the recording. The bar is the
 // source of truth of the studio (docs/recording-studio.md): the overlay and the camera bubble follow it through events.
@@ -12,10 +14,16 @@ import { SIZE_SCALE_PX, sizeContext, sizeTitle, sizeToolGlyph } from '../ui/size
 import { toolGlyph } from '../ui/toolGlyphs';
 import { formatElapsed } from './elapsed';
 import {
-  EV, itemActive, itemForTool, liveToolForKey, listenStudio, loadToolStyle, nextSize, resizeWindow, sameColor, saveToolStyle, sendTo, START_TOOL, styleForItem,
-  SWATCHES, TOOL_ITEMS, type LiveTool, type StudioHello, type StudioKey, type StudioLabel, type ToolItem,
+  EV, itemActive, itemForTool, liveToolForKey, listenStudio, loadToolStyle, nextSize, POINTER_MODES, RECORD_AUDIO_KEY, RECORD_CAMERA_KEY,
+  RECORD_POINTER_KEY, RECORD_SYSTEM_AUDIO_KEY, resizeWindow, sameColor, saveRecordPref, saveToolStyle, sendTo, START_TOOL, styleForItem,
+  SWATCHES, TOOL_ITEMS, type Box, type LiveTool, type StudioHello, type StudioKey, type StudioLabel, type ToolItem,
 } from './studio';
-import { CameraIcon, FullscreenIcon, MicIcon, SpeakerIcon, UndoIcon } from './StudioIcons';
+import { CameraIcon, FullscreenIcon, MicIcon, PointerIcon, SpeakerIcon, UndoIcon } from './StudioIcons';
+import { saveJson } from '../ui/storage';
+import type { PointerMode } from '../lib/types';
+
+/** The pointer settings' names (the bar's Pointer button shows the current one). */
+export const POINTER_LABELS: Record<PointerMode, string> = { normal: 'Normal', big: 'Big', hidden: 'Hidden' };
 import { useRecording } from './useRecording';
 import './record.css';
 import { keyTip, useKeysShown } from '../ui/shortcutHints';
@@ -43,6 +51,10 @@ export function RecordBar({ backend }: { backend: Backend }) {
   const [canAudio, setCanAudio] = useState(false);
   const [sysAudio, setSysAudio] = useState(false);
   const [canSysAudio, setCanSysAudio] = useState(false);
+  const [pointer, setPointerState] = useState<PointerMode>('normal');
+  const [canPointer, setCanPointer] = useState(false);
+  /** The recorded area (logical points, global): the bar sits centred above it. */
+  const area = useRef<Box | null>(null);
   const [cameraFs, setCameraFs] = useState(false);
   /** The camera bubble is selected (a click on it): the colours and the size apply to its border until a tool is picked. */
   const [camSel, setCamSel] = useState(false);
@@ -60,6 +72,8 @@ export function RecordBar({ backend }: { backend: Backend }) {
       if (!alive || !i) return;
       setCamera(i.camera); setAudio(i.audio); setCanAudio(!!i.canAudio || i.audio);
       setSysAudio(!!i.systemAudio); setCanSysAudio(!!i.canSystemAudio || !!i.systemAudio);
+      setPointerState(i.pointer ?? 'normal'); setCanPointer(!!i.canHidePointer);
+      area.current = i.area;
     }).catch(() => {});
     void (async () => {
       const list = await Promise.all([
@@ -107,17 +121,23 @@ export function RecordBar({ backend }: { backend: Backend }) {
     pushStyle(item.tool, styleForItem(item, style));
     if (!drawOn) setDraw(true);
   };
+  // each choice also becomes the default of the next recording
   const setMic = (on: boolean) => {
-    setAudio(on);
+    setAudio(on); saveRecordPref(RECORD_AUDIO_KEY, on);
     void backend.studioAudio(on).catch(() => setAudio(!on));
   };
   const setSys = (on: boolean) => {
-    setSysAudio(on);
+    setSysAudio(on); saveRecordPref(RECORD_SYSTEM_AUDIO_KEY, on);
     void backend.studioSystemAudio(on).catch(() => setSysAudio(!on));
+  };
+  const setPointer = (p: PointerMode) => {
+    const old = pointer;
+    setPointerState(p); saveJson(RECORD_POINTER_KEY, p);
+    void backend.studioPointer(p).catch(() => setPointerState(old));
   };
   const toggleCamera = () => {
     const on = !camera;
-    setCamera(on);
+    setCamera(on); saveRecordPref(RECORD_CAMERA_KEY, on);
     if (!on) { setCameraFs(false); setCamSel(false); fullOnHello.current = false; }
     // the camera takes the microphone too (it can be turned off again)
     if (on && canAudio && !audio) setMic(true);
@@ -136,18 +156,19 @@ export function RecordBar({ backend }: { backend: Backend }) {
     if (!el || !isTauri()) return;
     let last = '';
     // a drag of the bar (the system moves the window): its position is left alone while it lasts
-    let pressedAt = 0, movedAt = 0;
-    const dragging = () => pressedAt > 0 && Date.now() - Math.max(pressedAt, movedAt) < 500;
+    let pressedAt = 0, movedAt = 0, userMoved = false;
+    // once the user has moved the bar, it stays where they put it
+    const dragging = () => userMoved || (pressedAt > 0 && Date.now() - Math.max(pressedAt, movedAt) < 500);
     const down = (e: PointerEvent) => { if (e.button === 0) pressedAt = Date.now(); };
     const up = () => { pressedAt = 0; };
     el.addEventListener('pointerdown', down); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
     let offMoved: (() => void) | null = null, gone = false;
-    void import('@tauri-apps/api/window').then((m) => m.getCurrentWindow().onMoved(() => { movedAt = Date.now(); })).then((f) => { if (gone) f(); else offMoved = f; }).catch(() => {});
+    void import('@tauri-apps/api/window').then((m) => m.getCurrentWindow().onMoved(() => { movedAt = Date.now(); if (pressedAt > 0) userMoved = true; })).then((f) => { if (gone) f(); else offMoved = f; }).catch(() => {});
     const fit = () => {
       const w = Math.ceil(el.offsetWidth), h = Math.ceil(el.offsetHeight), key = `${w}x${h}`;
       if (!w || !h || key === last) return;
       last = key;
-      void resizeWindow(w, h, dragging).catch(() => {});
+      void resizeWindow(w, h, dragging, area.current).catch(() => {});
     };
     const ro = new ResizeObserver(fit);
     ro.observe(el); fit();
@@ -203,6 +224,17 @@ export function RecordBar({ backend }: { backend: Backend }) {
   return (
     <div ref={root} className={`rec-bar${paused ? ' rec-paused' : ''}`} role="toolbar" aria-label={t('Recording')} data-tauri-drag-region>
       <div className="rec-row" data-tauri-drag-region>
+        <button type="button" className="rec-discard" title={t('Discard the recording')} onClick={r.discard}><span aria-hidden="true">✕</span>{t('Cancel')}</button>
+        <span className="rec-sep" aria-hidden="true" />
+        {canAudio && toggle(audio, t('Microphone'), <MicIcon />, () => setMic(!audio))}
+        {canSysAudio && toggle(sysAudio, t('Sounds'), <SpeakerIcon />, () => setSys(!sysAudio), undefined, '',
+          t('Sounds: what this computer plays'))}
+        {toggle(camera, t('Camera'), <CameraIcon />, toggleCamera, undefined, camSel ? ' rec-selected' : '',
+          camSel ? t('Camera selected: the colours and the size change its border') : t('Camera'))}
+        {/* always there and never greyed out: with the camera off it turns the camera on, full */}
+        <button type="button" className="rec-icon" aria-pressed={camera && cameraFs} title={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')} aria-label={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')}
+          onClick={fullscreen}><FullscreenIcon /></button>
+        <span className="rec-sep" aria-hidden="true" />
         <span className="record-dot" aria-hidden="true" data-tauri-drag-region />
         <span className="rec-time" data-tauri-drag-region title={t(paused ? 'Paused' : 'Recording')}>{formatElapsed(r.seconds)}</span>
         {r.canPause && (
@@ -213,17 +245,6 @@ export function RecordBar({ backend }: { backend: Backend }) {
             </span>
           </button>
         )}
-        <span className="rec-sep" aria-hidden="true" />
-        {canAudio && toggle(audio, t('Microphone'), <MicIcon />, () => setMic(!audio))}
-        {canSysAudio && toggle(sysAudio, t('Computer sound'), <SpeakerIcon />, () => setSys(!sysAudio), undefined, '',
-          t('Computer sound: what this computer plays'))}
-        {toggle(camera, t('Camera'), <CameraIcon />, toggleCamera, undefined, camSel ? ' rec-selected' : '',
-          camSel ? t('Camera selected: the colours and the size change its border') : t('Camera'))}
-        {/* always there and never greyed out: with the camera off it turns the camera on, full */}
-        <button type="button" className="rec-icon" aria-pressed={camera && cameraFs} title={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')} aria-label={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')}
-          onClick={fullscreen}><FullscreenIcon /></button>
-        <span className="rec-sep" aria-hidden="true" />
-        <button type="button" className="rec-discard" title={t('Discard the recording')} onClick={r.discard}><span aria-hidden="true">✕</span>{t('Cancel')}</button>
         <button type="button" className="rec-stop" onClick={r.stop}>
           <span className="rec-stop-square" aria-hidden="true" />{t('Stop')}
         </button>
@@ -244,6 +265,18 @@ export function RecordBar({ backend }: { backend: Backend }) {
         <span className="rec-sep" aria-hidden="true" />
         <button type="button" className="rec-tool" title={keyTip(t('Undo'), '⌘Z')} aria-label={t('Undo')} onClick={() => void sendTo('rec-draw', EV.cmd, { cmd: 'undo' })}><UndoIcon /></button>
         <button type="button" className="rec-tool" title={t('Clear')} aria-label={t('Clear')} onClick={() => void sendTo('rec-draw', EV.cmd, { cmd: 'clear' })}><ClearAllIcon size={16} /></button>
+        {canPointer && (
+          <>
+            <span className="rec-sep" aria-hidden="true" />
+            {/* how the video shows the mouse pointer: one of three, a segmented control (not a switch like the sound and camera) */}
+            <div className="rec-pointer" role="radiogroup" aria-label={t('Pointer in the video')} title={t('Pointer in the video')}>
+              <PointerIcon size={15} />
+              {POINTER_MODES.map((m) => (
+                <button key={m} type="button" role="radio" aria-checked={pointer === m} onClick={() => setPointer(m)}>{t(POINTER_LABELS[m])}</button>
+              ))}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

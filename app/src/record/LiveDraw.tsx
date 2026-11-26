@@ -1,10 +1,10 @@
 // The live drawing overlay (window `rec-draw`): a transparent window over the recorded area. The bar (the source of truth)
 // sends the tool, style, commands and draw on / off; strokes are real pixels on screen, so the recorder captures them.
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
 import { AnnotationLayer } from '../annotate/AnnotationLayer';
 import { useAnnotator } from '../annotate/useAnnotator';
 import type { Backend } from '../lib/backend';
-import type { ImageSummary, Point, RecordState } from '../lib/types';
+import type { ImageSummary, Point, PointerAt, RecordState } from '../lib/types';
 import { t } from '../i18n';
 import type { CanvasCtx, ToolPointerCtx } from '../viewer/ImageCanvas';
 import { EV, listenStudio, liveToolForKey, sendTo, type DrawCmd, type StudioDraw, type StudioDrawCmd, type StudioKey, type StudioStyle } from './studio';
@@ -23,6 +23,16 @@ export function liveDoc(width: number, height: number): ImageSummary {
   };
 }
 
+/** The big pointer: an arrow three times the usual size, its tip (path point 2,2 of the 3× view box: 6,6 px) on (x, y). Clicks go through it. */
+export const bigPointerTransform = (x: number, y: number) => `translate3d(${x - 6}px, ${y - 6}px, 0)`;
+export function BigPointer({ x, y, ref }: { x: number; y: number; ref?: Ref<SVGSVGElement> }) {
+  return (
+    <svg ref={ref} className="live-pointer" width="66" height="96" viewBox="0 0 22 32" aria-hidden="true" style={{ transform: bigPointerTransform(x, y) }}>
+      <path d="M2 2v23l5.6-5.4 4 9.4 4.3-1.9-4-9.2 7.8-.3z" fill="#fff" stroke="#000" strokeWidth="1.3" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function LiveDraw({ backend }: { backend: Backend }) {
   // the recorded area shows as a frame while nothing is being recorded (paused, or not started yet)
   const [framed, setFramed] = useState(true);
@@ -32,6 +42,19 @@ export function LiveDraw({ backend }: { backend: Backend }) {
     void backend.recordStatus().then((s) => { if (s) take(s); }).catch(() => {});
     const off = backend.onRecordState(take);
     return () => { live = false; void off.then((f) => f()); };
+  }, [backend]);
+  // the big pointer (recording option): the recorder leaves the real one out, this window draws it where the backend says
+  // moved straight on the element (no React render per move), so it lags as little as possible
+  const [pointerShown, setPointerShown] = useState(false);
+  const pointerEl = useRef<SVGSVGElement>(null);
+  const lastPointer = useRef<PointerAt>(null);
+  useEffect(() => {
+    const off = backend.onStudioPointer((p) => {
+      lastPointer.current = p;
+      if (p && pointerEl.current) pointerEl.current.style.transform = bigPointerTransform(p.x, p.y);
+      setPointerShown(!!p);
+    });
+    return () => { void off.then((f) => f()); };
   }, [backend]);
   const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
   const doc = useMemo(() => liveDoc(size.width, size.height), [size]);
@@ -147,6 +170,7 @@ export function LiveDraw({ backend }: { backend: Backend }) {
       <div className="live-draw-layer" style={{ opacity: fading ? 0 : 1, transition: fading ? `opacity ${CLEAR_FADE_MS}ms linear` : 'none' }}>
         <AnnotationLayer annotator={ann} ctx={ctx} view={{ scale: 1, cx: size.width / 2, cy: size.height / 2 }} vp={size} />
       </div>
+      {pointerShown && <BigPointer ref={pointerEl} x={lastPointer.current?.x ?? 0} y={lastPointer.current?.y ?? 0} />}
       {framed && <div className="live-frame" aria-hidden="true"><span className="live-frame-label">{t('Paused')}</span></div>}
     </div>
   );

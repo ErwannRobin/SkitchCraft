@@ -14,11 +14,15 @@
 use std::sync::atomic::AtomicBool;
 
 mod clipboard;
+#[cfg(target_os = "macos")]
+mod cursor_mac;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 pub mod record;
+#[cfg(target_os = "macos")]
+mod screen_mac;
 #[cfg(target_os = "macos")]
 mod sound_mac;
 #[cfg(windows)]
@@ -76,6 +80,8 @@ pub struct Capabilities {
     pub video_audio: bool,
     /// True when a recording can include the computer's own sound (what its speakers play).
     pub video_system_audio: bool,
+    /// True when a recording can leave the pointer out (hidden, or drawn big by the app instead).
+    pub video_hide_pointer: bool,
 }
 
 /// Capture failures.
@@ -104,6 +110,7 @@ pub fn capabilities() -> Capabilities {
     c.video_system_picker = !record::rect_from_app();
     c.video_audio = !c.video_modes.is_empty() && record::audio_available();
     c.video_system_audio = !c.video_modes.is_empty() && record::system_audio_available();
+    c.video_hide_pointer = !c.video_modes.is_empty() && record::can_hide_pointer();
     c
 }
 
@@ -126,6 +133,7 @@ fn image_capabilities() -> Capabilities {
             video_system_picker: false,
             video_audio: false,
             video_system_audio: false,
+            video_hide_pointer: false,
         }
     }
     #[cfg(windows)]
@@ -143,6 +151,7 @@ fn image_capabilities() -> Capabilities {
             video_system_picker: false,
             video_audio: false,
             video_system_audio: false,
+            video_hide_pointer: false,
         }
     }
     #[cfg(target_os = "linux")]
@@ -177,6 +186,7 @@ fn image_capabilities() -> Capabilities {
             video_system_picker: false,
             video_audio: false,
             video_system_audio: false,
+            video_hide_pointer: false,
         }
     }
     #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
@@ -190,6 +200,7 @@ fn image_capabilities() -> Capabilities {
             video_system_picker: false,
             video_audio: false,
             video_system_audio: false,
+            video_hide_pointer: false,
         }
     }
 }

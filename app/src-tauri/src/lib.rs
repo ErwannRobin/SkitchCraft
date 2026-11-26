@@ -196,6 +196,7 @@ pub fn run() {
             record::studio_camera_full,
             record::studio_audio,
             record::studio_system_audio,
+            record::studio_pointer,
             record::record_windows,
             commands::estimate_export,
             commands::region_image,

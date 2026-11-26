@@ -151,12 +151,19 @@ export interface CaptureCapabilities {
   videoAudio: boolean;
   /** True when a recording can take the computer's own sound (what it plays). */
   videoSystemAudio?: boolean;
+  /** True when a recording can leave the mouse pointer out (hidden, or drawn big). */
+  videoHidePointer?: boolean;
 }
 /** What a screen recording adds (recording studio): the microphone, and the camera in a bubble on screen. */
-export interface RecordOptions { audio: boolean; /** The computer's own sound. */ systemAudio: boolean; camera: boolean }
+/** How a screen recording shows the mouse pointer: left out, as the system draws it, or big (drawn by the app). */
+export type PointerMode = 'hidden' | 'normal' | 'big';
+export interface RecordOptions { audio: boolean; /** The computer's own sound. */ systemAudio: boolean; camera: boolean; pointer: PointerMode }
 /** The running recording as the studio windows (camera bubble, live drawing, bar) see it: area in logical points, global desktop space. */
 export interface StudioInfo { area: { x: number; y: number; w: number; h: number }; scale: number; audio: boolean; /** The microphone can be recorded here (the bar offers its switch). */ canAudio?: boolean;
-  /** The computer's own sound is recorded, and can be here. */ systemAudio?: boolean; canSystemAudio?: boolean; camera: boolean }
+  /** The computer's own sound is recorded, and can be here. */ systemAudio?: boolean; canSystemAudio?: boolean; camera: boolean;
+  /** How the video shows the pointer (`big`: drawn by the drawing overlay), and whether it can be left out here. */ pointer?: PointerMode; canHidePointer?: boolean }
+/** Where the drawing overlay draws the big pointer, in its CSS pixels (null: outside the recorded area). */
+export type PointerAt = { x: number; y: number } | null;
 /** A window a region overlay offers when a window is recorded: its rectangle in that overlay's CSS pixels. */
 export interface PickWindow { rect: { x: number; y: number; w: number; h: number }; title: string }
 /** What is missing for screen recording, and how to install it (`missing` empty: nothing to install). */

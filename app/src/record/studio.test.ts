@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_STYLE } from '../annotate/toolState';
 import {
-  BUBBLE_MAX, BUBBLE_MIN, BUBBLE_SLACK, barHeight, borderWidth, bubbleWindow, clampDiameter, diameterOf, enterFullscreen, exitFullscreen, fitBottom, itemActive, itemForTool,
-  liveToolForKey, loadRecordOptions, nextSize, onRing, RECORD_AUDIO_KEY, RECORD_SYSTEM_AUDIO_KEY, ringCursor, saveRecordPref, scaleBubble, snapBubble,
+  BUBBLE_MAX, BUBBLE_MIN, BUBBLE_SLACK, barHeight, borderWidth, bubbleWindow, clampDiameter, diameterOf, enterFullscreen, exitFullscreen, fitBottom, placeBar, itemActive, itemForTool,
+  isPointerMode, liveToolForKey, loadRecordOptions, nextSize, RECORD_POINTER_KEY, onRing, RECORD_AUDIO_KEY, RECORD_SYSTEM_AUDIO_KEY, ringCursor, saveRecordPref, scaleBubble, snapBubble,
   startBubble, styleForItem, TOOL_ITEMS, wheelFactor, type Box,
 } from './studio';
+import { saveJson } from '../ui/storage';
 
 const centre = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 
@@ -160,14 +161,41 @@ describe('record options', () => {
     const store = new Map<string, string>();
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } });
     try {
-      expect(loadRecordOptions(true, true)).toEqual({ audio: false, systemAudio: false, camera: false });
+      const pointer = 'normal';
+      expect(loadRecordOptions(true, true)).toEqual({ audio: false, systemAudio: false, camera: false, pointer });
       saveRecordPref(RECORD_AUDIO_KEY, true);
       saveRecordPref(RECORD_SYSTEM_AUDIO_KEY, true);
-      expect(loadRecordOptions(true, true)).toEqual({ audio: true, systemAudio: true, camera: false });
-      expect(loadRecordOptions(true, false)).toEqual({ audio: true, systemAudio: false, camera: false });
-      expect(loadRecordOptions(false, true)).toEqual({ audio: false, systemAudio: true, camera: false });
+      expect(loadRecordOptions(true, true)).toEqual({ audio: true, systemAudio: true, camera: false, pointer });
+      expect(loadRecordOptions(true, false)).toEqual({ audio: true, systemAudio: false, camera: false, pointer });
+      expect(loadRecordOptions(false, true)).toEqual({ audio: false, systemAudio: true, camera: false, pointer });
+      // the pointer setting only where the recorder can leave the pointer out
+      saveJson(RECORD_POINTER_KEY, 'big');
+      expect(loadRecordOptions(false, false, true).pointer).toBe('big');
+      expect(loadRecordOptions(false, false, false).pointer).toBe('normal');
+      saveJson(RECORD_POINTER_KEY, 'huge');
+      expect(loadRecordOptions(false, false, true).pointer).toBe('normal');
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('knows the pointer settings', () => {
+    expect(isPointerMode('big') && !isPointerMode('huge') && !isPointerMode(1)).toBe(true);
+  });
+});
+
+describe('bar placement', () => {
+  const screen = { x: 0, y: 0, w: 1440, h: 900 };
+  const bar = { w: 600, h: 88 };
+  it('sits centred just above the area when there is room', () => {
+    expect(placeBar(bar, { x: 400, y: 300, w: 400, h: 300 }, screen, 40)).toEqual({ x: 300, y: 200 });
+  });
+  it('goes below the area when there is no room above, inside at the top when neither fits', () => {
+    expect(placeBar(bar, { x: 400, y: 60, w: 400, h: 300 }, screen, 40)).toEqual({ x: 300, y: 372 });
+    expect(placeBar(bar, screen, screen, 40)).toEqual({ x: 420, y: 40 });
+  });
+  it('stays on the screen', () => {
+    expect(placeBar(bar, { x: 0, y: 300, w: 100, h: 100 }, screen, 40).x).toBe(12);
+    expect(placeBar(bar, { x: 1400, y: 300, w: 40, h: 100 }, screen, 40).x).toBe(1440 - 600 - 12);
   });
 });
