@@ -19,6 +19,8 @@ A one-page teaser for the private beta, plus the small backend behind its e-mail
   - `GET /download/*` (`src/downloads.js`) serves the beta builds and the update manifest from the R2 bucket
     `skitchcraft-releases`. See [`docs/beta.md`](../docs/beta.md).
   - `src/agents.js` makes the page readable by AI agents (see [Agents](#agents)).
+  - `GET /admin/` (`src/admin.js`, with `public/admin/`) is the admin page: the waitlist and the feedback, behind a
+    password (see [Admin page](#admin-page)).
 - `scripts/export-waitlist.mjs` prints the collected addresses as CSV; `scripts/export-feedback.mjs` the feedback.
 
 ## Preview locally
@@ -122,6 +124,21 @@ npm run -s export                    # from site/: prints the CSV; -s keeps npm'
 
 Columns: `email,platform,locale,country,source,createdAt`. It reads the remote namespace, so you must be logged in.
 Keep that file private.
+
+## Admin page
+
+`https://<site>/admin/` shows the waitlist (totals, sign-ups per day, platform, language, country and source, the
+whole list with a CSV download) and the feedback sent from the app (counts per kind, messages per week, each message
+with its diagnostics and screenshot). English only: it is for the team, not for visitors.
+
+- It needs the Worker secret `ADMIN_PASSWORD`; without it `/admin` answers 404. Set it once:
+  `npx wrangler secret put ADMIN_PASSWORD` (use a long random password). The browser asks for it; the user name is
+  ignored. Ten wrong passwords lock an address out for an hour (`rate:admin:` keys, a hash of the address).
+- Locally, put `ADMIN_PASSWORD=…` in `site/.dev.vars` (git-ignored), then `npm run dev` and open `/admin/`.
+- The lists come from the KV metadata that each sign-up and message gets when it is stored (`src/shared.js`), so a load
+  costs one `list` per 1000 records. Records stored before that are read and stored again with their metadata, 200 per
+  load; the page says when some are left, and a reload takes the next ones. The values are not changed.
+- For a second lock, you can also put `/admin/*` behind Cloudflare Access (Zero Trust) in the dashboard.
 
 ## Tests
 

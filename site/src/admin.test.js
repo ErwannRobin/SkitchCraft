@@ -1,0 +1,165 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import worker from "./worker.js";
+import { basicPassword } from "./admin.js";
+import { feedbackMeta, MAX_METADATA_BYTES } from "./shared.js";
+
+const BASE = "https://skitchcraft.example";
+const PASSWORD = "correct horse";
+
+// A KV store that keeps metadata and lists keys in order, a few per page.
+function makeEnv({ password = PASSWORD } = {}) {
+  const store = new Map();
+  const env = {
+    store,
+    ADMIN_PASSWORD: password,
+    WAITLIST: {
+      get: async (key, type) => {
+        const entry = store.get(key);
+        if (!entry) return null;
+        return type === "arrayBuffer" ? entry.value.buffer : entry.value;
+      },
+      put: async (key, value, options = {}) => void store.set(key, { value, metadata: options.metadata ?? null }),
+      list: async ({ prefix, cursor }) => {
+        const names = [...store.keys()].filter((k) => k.startsWith(prefix)).sort();
+        const start = Number(cursor ?? 0);
+        const keys = names.slice(start, start + 2).map((name) => ({ name, metadata: store.get(name).metadata ?? undefined }));
+        const done = start + 2 >= names.length;
+        return { keys, list_complete: done, cursor: done ? undefined : String(start + 2) };
+      },
+    },
+    ASSETS: { fetch: async (request) => new Response(`asset:${new URL(request.url).pathname}`, { headers: { "Cache-Control": "public" } }) },
+  };
+  return env;
+}
+
+const auth = (password = PASSWORD) => ({ Authorization: `Basic ${btoa(`admin:${password}`)}` });
+const get = (path, headers = auth(), env = makeEnv()) => worker.fetch(new Request(`${BASE}${path}`, { headers }), env);
+
+function signUp(env, email, extra = {}) {
+  return worker.fetch(
+    new Request(`${BASE}/api/waitlist`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, platform: "macos", locale: "fr", source: "hero", ...extra }) }),
+    env,
+  );
+}
+
+function sendFeedback(env, body) {
+  return worker.fetch(
+    new Request(`${BASE}/api/feedback`, { method: "POST", headers: { "Content-Type": "application/json", Origin: "tauri://localhost" }, body: JSON.stringify(body) }),
+    env,
+  );
+}
+
+test("without the ADMIN_PASSWORD secret, /admin does not exist", async () => {
+  const env = makeEnv({ password: "" });
+  for (const path of ["/admin", "/admin/", "/admin/app.js", "/admin/api/waitlist"]) {
+    assert.equal((await get(path, auth(), env)).status, 404, path);
+  }
+});
+
+test("the page asks for the password and refuses a wrong one", async () => {
+  const none = await get("/admin/", {});
+  assert.equal(none.status, 401);
+  assert.match(none.headers.get("WWW-Authenticate"), /^Basic realm="SkitchCraft admin"/);
+  assert.equal((await get("/admin/", auth("wrong"))).status, 401);
+  assert.equal((await get("/admin/api/waitlist", {})).status, 401);
+  assert.equal((await get("/admin/app.js", {})).status, 401);
+});
+
+test("the right password opens the page, its files and no cache", async () => {
+  const res = await get("/admin/");
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("Content-Type"), /^text\/html/);
+  assert.match(res.headers.get("Content-Security-Policy"), /script-src 'self'/);
+  assert.equal(res.headers.get("X-Robots-Tag"), "noindex, nofollow");
+  assert.match(await res.text(), /src="\/admin\/app.js"/);
+  const js = await get("/admin/app.js");
+  assert.equal(await js.text(), "asset:/admin/app.js");
+  assert.equal(js.headers.get("Cache-Control"), "no-store");
+  const bare = await get("/admin");
+  assert.equal(bare.status, 308);
+  assert.equal(bare.headers.get("Location"), `${BASE}/admin/`);
+  assert.equal((await get("/admin/nope")).status, 404);
+});
+
+test("ten wrong passwords lock an address out for an hour", async () => {
+  const env = makeEnv();
+  const ip = { "CF-Connecting-IP": "203.0.113.9" };
+  for (let i = 0; i < 10; i++) assert.equal((await get("/admin/", { ...auth("guess"), ...ip }, env)).status, 401);
+  assert.equal((await get("/admin/", { ...auth(), ...ip }, env)).status, 429);
+  assert.equal((await get("/admin/", { ...auth(), "CF-Connecting-IP": "203.0.113.10" }, env)).status, 200);
+  assert.ok(![...env.store.keys()].some((k) => k.includes("203.0.113")));
+});
+
+test("only GET and HEAD", async () => {
+  const res = await worker.fetch(new Request(`${BASE}/admin/api/waitlist`, { method: "POST", headers: auth() }), makeEnv());
+  assert.equal(res.status, 405);
+});
+
+test("the waitlist lists every sign-up from the metadata, with its e-mail", async () => {
+  const env = makeEnv();
+  for (const email of ["a@b.co", "c@d.co", "e@f.co"]) await signUp(env, email);
+  assert.equal(env.store.get("email:a@b.co").metadata.platform, "macos");
+  assert.equal(env.store.get("email:a@b.co").metadata.email, undefined); // the key holds it
+  const body = await (await get("/admin/api/waitlist", auth(), env)).json();
+  assert.equal(body.pending, 0);
+  assert.deepEqual(body.records.map((r) => r.email), ["a@b.co", "c@d.co", "e@f.co"]);
+  assert.equal(body.records[0].locale, "fr");
+  assert.ok(body.records[0].createdAt);
+});
+
+test("records stored before the metadata are read once and stored again with it", async () => {
+  const env = makeEnv();
+  const old = JSON.stringify({ email: "old@b.co", platform: "linux", source: "", locale: "de", country: "DE", createdAt: "2026-01-02T03:04:05.000Z" });
+  env.store.set("email:old@b.co", { value: old, metadata: null });
+  const body = await (await get("/admin/api/waitlist", auth(), env)).json();
+  assert.deepEqual(body.records, [{ email: "old@b.co", platform: "linux", locale: "de", country: "DE", source: "", createdAt: "2026-01-02T03:04:05.000Z" }]);
+  assert.equal(env.store.get("email:old@b.co").value, old);
+  assert.equal(env.store.get("email:old@b.co").metadata.country, "DE");
+});
+
+test("feedback: the list is short, the item is whole, the screenshot is served", async () => {
+  const env = makeEnv();
+  const jpeg = btoa(String.fromCharCode(0xff, 0xd8, 0xff, 0xe0, 1, 2, 3));
+  await sendFeedback(env, { kind: "bug", message: "The arrow   tool\nis slow", email: "ada@example.com", diagnostics: "log", screenshot: jpeg, version: "0.2.0", platform: "windows" });
+  const list = await (await get("/admin/api/feedback", auth(), env)).json();
+  assert.equal(list.records.length, 1);
+  const [entry] = list.records;
+  assert.match(entry.key, /^feedback:/);
+  assert.equal(entry.kind, "bug");
+  assert.equal(entry.preview, "The arrow tool is slow");
+  assert.equal(entry.shot, true);
+  assert.equal(entry.diag, true);
+  assert.equal(entry.message, undefined);
+
+  const item = await (await get(`/admin/api/feedback/item?key=${encodeURIComponent(entry.key)}`, auth(), env)).json();
+  assert.equal(item.message, "The arrow   tool\nis slow");
+  assert.equal(item.diagnostics, "log");
+
+  const shot = await get(`/admin/api/screenshot?key=${encodeURIComponent(item.screenshot)}`, auth(), env);
+  assert.equal(shot.status, 200);
+  assert.equal(shot.headers.get("Content-Type"), "image/jpeg");
+  assert.deepEqual([...new Uint8Array(await shot.arrayBuffer())], [0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+});
+
+test("the item and screenshot routes only read their own keys", async () => {
+  const env = makeEnv();
+  await signUp(env, "a@b.co");
+  assert.equal((await get("/admin/api/feedback/item?key=email:a@b.co", auth(), env)).status, 400);
+  assert.equal((await get("/admin/api/screenshot?key=email:a@b.co", auth(), env)).status, 400);
+  assert.equal((await get("/admin/api/feedback/item?key=feedback:missing", auth(), env)).status, 404);
+});
+
+test("feedback metadata always fits in 1024 bytes", () => {
+  const meta = feedbackMeta({ kind: "idea", message: "日本語のテキスト".repeat(500), email: `${"a".repeat(240)}@b.co`, version: "1.0.0", platform: "macos", locale: "ja", createdAt: new Date().toISOString() });
+  assert.ok(new TextEncoder().encode(JSON.stringify(meta)).length <= MAX_METADATA_BYTES);
+  assert.ok(meta.preview.length > 0);
+});
+
+test("basicPassword", () => {
+  assert.equal(basicPassword(`Basic ${btoa("u:p:q")}`), "p:q");
+  assert.equal(basicPassword("Bearer x"), null);
+  assert.equal(basicPassword("Basic !!!"), null);
+  assert.equal(basicPassword(`Basic ${btoa("nocolon")}`), null);
+  assert.equal(basicPassword(null), null);
+});

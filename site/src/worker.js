@@ -2,10 +2,12 @@
 //   POST /api/waitlist   beta sign-ups (Workers KV)
 //   POST /api/feedback   messages from the app (Workers KV, same namespace, `feedback:` keys)
 //   GET  /download/*     beta builds and the updater manifest (R2)
+//   GET  /admin/*        the waitlist and the feedback, behind a password (src/admin.js)
 // and makes the pages readable by AI agents (src/agents.js): Markdown on request, Link headers, the API catalog.
-import { json, normalizeEmail, normalizePlatform, sanitizeTag } from "./shared.js";
+import { json, normalizeEmail, normalizePlatform, sanitizeTag, waitlistMeta } from "./shared.js";
 import { handleFeedback } from "./feedback.js";
 import { handleDownload } from "./downloads.js";
+import { handleAdmin, isAdmin } from "./admin.js";
 import { API_CATALOG, handleApiCatalog, handlePage, isPage } from "./agents.js";
 
 export { json, normalizeEmail, normalizePlatform, sanitizeTag };
@@ -58,7 +60,7 @@ export async function handleWaitlist(request, env) {
         country: request.cf?.country ?? null,
         createdAt: new Date().toISOString(),
       };
-      await env.WAITLIST.put(key, JSON.stringify(record));
+      await env.WAITLIST.put(key, JSON.stringify(record), { metadata: waitlistMeta(record) });
     }
   } catch (error) {
     console.error("waitlist storage failed", error?.name); // no address in logs
@@ -73,6 +75,7 @@ export default {
     if (pathname === "/api/waitlist") return handleWaitlist(request, env);
     if (pathname === "/api/feedback") return handleFeedback(request, env);
     if (pathname.startsWith("/download/")) return handleDownload(request, env);
+    if (isAdmin(pathname)) return handleAdmin(request, env);
     if (pathname.startsWith("/api/")) return json({ error: "not_found" }, 404);
     if (pathname === API_CATALOG) return handleApiCatalog(request);
     if (isPage(pathname)) return handlePage(request, env);
