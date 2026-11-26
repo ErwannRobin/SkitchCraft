@@ -114,7 +114,7 @@
           "name": "Is SkitchCraft free?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Yes. SkitchCraft is free and open source."
+            "text": "Yes. SkitchCraft is free and open source. Later we may offer paid extras for those who want them, like advanced AI editing or cloud hosting."
           }
         },
         {
@@ -151,10 +151,10 @@
         },
         {
           "@type": "Question",
-          "name": "Is pixelation safe for passwords and keys?",
+          "name": "How do I hide private details?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Yes. SkitchCraft replaces the pixels instead of putting a shape on top. The exported picture is checked again, and you are told when an editable document still holds the original."
+            "text": "Use the redact tool, as a rectangle or a circle. Pixelate turns the area into blocks: good for a name or a face. Blend fills it with the colours around it, so nothing of the original is left: use it for passwords and keys."
           }
         },
         {
@@ -162,7 +162,7 @@
           "name": "How do I get SkitchCraft?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "It is in private beta. Leave your e-mail address on this page, and you will get one e-mail with a download link for your system when a seat opens."
+            "text": "Request beta access on this page. When the beta program starts, you get one e-mail with a download link for your system."
           }
         }
       ]
@@ -231,12 +231,12 @@
   <div class="wrap">
     <h1 data-i18n class="halo">Skitch, reinvented.</h1>
     <p class="slogan"><span data-i18n class="sl sl-capture">Capture.</span> <span data-i18n class="sl sl-annotate">Annotate.</span> <span data-i18n class="sl sl-share">Share.</span></p>
-    <p data-i18n class="lede">SkitchCraft is what Skitch would look like today: a fast screenshot app that also records your screen, for macOS, Windows and Linux. It is in private beta.</p>
+    <p data-i18n class="lede">SkitchCraft is what Skitch would look like today: a fast screenshot app that also records your screen. Free and open source, for macOS, Windows and Linux.</p>
     <form class="join" data-join data-endpoint="/api/waitlist" data-source="hero" novalidate>
-      <label data-i18n class="join-label" for="email-hero">Get the download link by e-mail</label>
+      <label data-i18n class="join-label" for="email-hero">Join the private beta</label>
       <div class="join-row">
         <input id="email-hero" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required aria-describedby="join-note-hero">
-        <button data-i18n class="btn btn-pink" type="submit">Send me the link</button>
+        <button data-i18n class="btn btn-pink" type="submit">Request beta access</button>
       </div>
       <fieldset class="os">
         <legend data-i18n>I will use it on</legend>
@@ -245,7 +245,7 @@
         <label><input type="radio" name="platform" value="linux"><span>Linux</span></label>
       </fieldset>
       <div class="hp" aria-hidden="true"><label>Website <input name="website" type="text" tabindex="-1" autocomplete="off"></label></div>
-      <p data-i18n class="join-note" id="join-note-hero" data-join-note role="status">One e-mail with your download link when your seat opens. No account, no newsletter.</p>
+      <p data-i18n class="join-note" id="join-note-hero" data-join-note role="status">We will send you an e-mail with your download link for your system when the beta program starts.</p>
     </form>
   </div>
 </section>
@@ -261,17 +261,17 @@
     </div>
     <div class="sc win demo" id="demo" tabindex="-1" aria-label="Live demo: annotate a sample screenshot"></div>
     <div class="demo-foot">
-      <p data-i18n class="demo-hint" data-hint role="status">This is a working corner of the app. Pick a tool and draw on the picture.</p>
+      <p data-i18n class="demo-hint" data-hint role="status">Go ahead and draw on it. This part of the page works like the app: pick a tool and try.</p>
       <span class="demo-acts"><button data-i18n type="button" class="mini" data-demo-undo>Undo</button><button data-i18n type="button" class="mini" data-demo-copy>Copy picture</button></span>
     </div>
     <div class="mode-lists">
       <div class="mode-list on" data-mode-list="simple">
         <h3 data-i18n>Simple mode</h3>
-        <p data-i18n>Capture, six tools, Share. One panel, for stickers and stamps. One format to save in, with the others a click away. It is what you get when you open the app.</p>
+        <p data-i18n>This is what opens first: capture, six tools and a Share button. Stickers and stamps sit in one panel. You save in one format, and the others are one click away.</p>
       </div>
       <div class="mode-list" data-mode-list="advanced">
         <h3 data-i18n>Advanced mode</h3>
-        <p data-i18n>One switch above the picture adds the picture commands, from removing a background to adjusting colours, an inspector, the action history, notifications, shortcut hints and every export format with its size.</p>
+        <p data-i18n>Turn on the switch above the picture when you want more: background removal, colour adjustments, an inspector, the full undo history, shortcut hints, and every export format with its file size.</p>
       </div>
     </div>
   </div>
@@ -280,8 +280,8 @@
 <section class="band band-light" id="capture" aria-labelledby="capture-title">
   <div class="wrap">
     <div class="chapter">
-      <h2 data-i18n id="capture-title"><span class="sl sl-capture">Capture.</span> Now it moves.</h2>
-      <p data-i18n>Record a region, a window or the whole screen. Talk over it, put your camera in a bubble, and draw on the screen while it records: every stroke is in the video as you make it.</p>
+      <h2 data-i18n id="capture-title"><span class="sl sl-capture">Capture</span> and annotate screen recordings</h2>
+      <p data-i18n>Record a region, a window or the whole screen. Talk over it, show your face in a small bubble, and draw on the screen as you go. Each arrow shows up in the video the moment you draw it.</p>
     </div>
     <div class="sc studio" id="studio"></div>
     <div class="demo-foot">
@@ -300,32 +300,28 @@
 <section class="band band-canvas" id="annotate" aria-labelledby="annotate-title">
   <div class="wrap duo">
     <div class="split-text">
-      <h2 data-i18n id="annotate-title"><span class="sl sl-annotate">Annotate.</span> And hide for real.</h2>
-      <p data-i18n>A lot of markup tools hide things by putting a shape on top. Save that as an editable file, or export it the wrong way, and whoever opens it can move the shape aside.</p>
-      <p data-i18n>SkitchCraft replaces the pixels. The picture you export is checked again before it leaves, and if you save an editable document that still holds the original, it tells you.</p>
-      <p data-i18n class="try">Drag both boxes and see which one gives up the key.</p>
+      <h2 data-i18n id="annotate-title"><span class="sl sl-annotate">Annotate.</span> Hide what is private.</h2>
+      <p data-i18n>A name, a face, an API key: the redact tool hides it in one drag. Draw it as a rectangle, or as a circle for faces and logos.</p>
+      <p data-i18n>Pixelate turns the area into blocks. Blend fills it with the colours around it, so the spot looks like nothing was ever there.</p>
+      <p data-i18n class="try">Pick a tool, then drag over the key or the avatar.</p>
     </div>
-    <div class="peel">
-      <figure class="peel-card" data-peel="layer">
-        <figcaption data-i18n>A box on a layer</figcaption>
-        <div class="peel-shot">
-          <span class="peel-row"><b data-i18n>Project</b><span>lumen-production</span></span>
-          <span class="peel-row"><b data-i18n>Secret key</b><span class="peel-secret">sk_live_9fK2mQ7xTr4bZ1</span></span>
-          <span class="peel-row"><b data-i18n>Created</b><span data-i18n>12 March 2026</span></span>
-          <button class="peel-box" type="button" aria-label="Black box covering the secret key. Drag it, or move it with the arrow keys."></button>
+    <div class="hide" id="hidedemo">
+      <div class="hide-tools">
+        <div class="seg-switch" role="group" aria-label="How to hide">
+          <button type="button" data-hide-mode="pixelate" aria-pressed="true"><span data-i18n>Pixelate</span></button>
+          <button type="button" data-hide-mode="erase" aria-pressed="false"><span data-i18n>Blend</span></button>
         </div>
-        <p data-i18n class="peel-say" data-say role="status">Looks safe.</p>
-      </figure>
-      <figure class="peel-card peel-ours" data-peel="burned">
-        <figcaption>SkitchCraft</figcaption>
-        <div class="peel-shot">
-          <span class="peel-row"><b data-i18n>Project</b><span>lumen-production</span></span>
-          <span class="peel-row"><b data-i18n>Secret key</b><span class="peel-secret peel-gone" aria-label="pixelated, unreadable"></span></span>
-          <span class="peel-row"><b data-i18n>Created</b><span data-i18n>12 March 2026</span></span>
-          <button class="peel-box peel-grip" type="button" aria-label="Pixelated area. Try to drag it."></button>
+        <div class="seg-switch" role="group" aria-label="Shape">
+          <button type="button" data-hide-shape="rect" aria-pressed="true"><span data-i18n>Rectangle</span></button>
+          <button type="button" data-hide-shape="round" aria-pressed="false"><span data-i18n>Circle</span></button>
         </div>
-        <p data-i18n class="peel-say" data-say role="status">Looks safe.</p>
-      </figure>
+      </div>
+      <canvas class="hide-pic" width="600" height="360" tabindex="0" role="img" aria-label="A sample picture: a project card with an avatar, a secret key and a date. Drag on it to hide a part, or press Enter." data-hide-pic></canvas>
+      <div class="demo-foot">
+        <p class="demo-hint hide-say" data-hide-say aria-hidden="true"><span data-i18n data-say="erase">Blended away. The colours around it fill the spot, and nothing of the original is left.</span><span data-i18n data-say="pixelate">Pixelated. Good for a name or a face. For a password or a key, try Blend.</span></p>
+        <p class="sr" data-hide-live role="status"></p>
+        <span class="demo-acts"><button data-i18n type="button" class="mini" data-hide-undo>Undo</button></span>
+      </div>
     </div>
   </div>
 </section>
@@ -333,7 +329,7 @@
 <section class="band band-light" id="pdf" aria-labelledby="pdf-title">
   <div class="wrap duo duo-flip">
     <div class="split-text">
-      <h2 data-i18n id="pdf-title">Fix the typo in the PDF itself.</h2>
+      <h2 data-i18n id="pdf-title">Edit text in PDFs</h2>
       <p data-i18n>The text of a PDF is now real text: select it, copy it, search it. And when the contract says “invocie”, double-click the line and retype it.</p>
       <p data-i18n>It is saved back as text, in the page’s own font, not as a patch painted over the page.</p>
       <p data-i18n class="try">Double-click the line with the typo. Or search the page.</p>
@@ -363,8 +359,8 @@
   <div class="wrap duo">
     <div class="split-text">
       <h2 data-i18n id="share-title"><span class="sl sl-share">Share.</span> Straight from your computer.</h2>
-      <p data-i18n>One button holds it all: copy, AirDrop, Mail, Messages, your social networks, or a folder in iCloud Drive or Dropbox. It shows the size of the file before you send it.</p>
-      <p data-i18n>There is no SkitchCraft server in between. No account, no upload, no page with your screenshot on it.</p>
+      <p data-i18n>The Share button lists what you already use: copy, AirDrop, Mail, Messages, your social networks, or a folder in iCloud Drive or Dropbox. You see the file size before you send.</p>
+      <p data-i18n>Your picture goes straight from your computer to where you send it. No account, and no SkitchCraft server in between.</p>
       <p data-i18n class="try">Drag the tab into the chat. Your marks from the top of the page come with it.</p>
     </div>
     <div class="dragdemo" id="dragdemo">
@@ -385,19 +381,20 @@
   <div class="wrap">
     <div class="chapter">
       <h2 data-i18n id="changes-title">What changed since Skitch.</h2>
-      <p data-i18n>You know the rest already. These are only the differences.</p>
+      <p data-i18n>If you used Skitch, you already know your way around. Here is what is new.</p>
     </div>
     <div class="diff">
       <section class="diff-col" aria-labelledby="d-changed">
         <h3 data-i18n id="d-changed"><span class="diff-mark" aria-hidden="true">~</span>Changed</h3>
         <ul>
           <li data-i18n>One window became two modes: simple, and advanced on a switch</li>
-          <li data-i18n>Pixelation is written into the exported picture and checked</li>
+          <li data-i18n>Hide details by pixelating them or blending them away, as a rectangle or a circle</li>
           <li data-i18n>Arrows bend into a curve</li>
           <li data-i18n>Undo is a history you can jump around in, or fork into a new window</li>
           <li data-i18n>Saved documents stay editable, and other apps can still open them</li>
           <li data-i18n>PDFs have real text you can search and edit</li>
           <li data-i18n>Sharing goes through your own apps and folders</li>
+          <li data-i18n>No account to create: open the app and start</li>
         </ul>
       </section>
       <section class="diff-col diff-add" aria-labelledby="d-added">
@@ -411,17 +408,7 @@
           <li data-i18n>Straighten, perspective, colour adjustments, upscale 2× and 4×</li>
           <li data-i18n>Remove a background and copy text from a picture, on macOS</li>
           <li data-i18n>Folder filmstrip and grid, side-by-side compare, EXIF inspector</li>
-          <li data-i18n>Dark theme, 20 languages, crash recovery</li>
           <li data-i18n>A command palette and single-letter tool keys</li>
-        </ul>
-      </section>
-      <section class="diff-col diff-del" aria-labelledby="d-removed">
-        <h3 data-i18n id="d-removed"><span class="diff-mark" aria-hidden="true">−</span>Removed</h3>
-        <ul>
-          <li data-i18n><s>The Evernote account and sync</s></li>
-          <li data-i18n><s>Uploads and hosted image links</s></li>
-          <li data-i18n><s>Timed screenshots</s></li>
-          <li data-i18n><s>The phone and tablet apps</s></li>
         </ul>
       </section>
     </div>
@@ -432,8 +419,7 @@
 <section class="band band-light" id="tour" aria-labelledby="tour-title">
   <div class="wrap">
     <div class="chapter">
-      <h2 data-i18n id="tour-title">The app, as it is today.</h2>
-      <p data-i18n>Screenshots, in the theme you are reading this page in. Switch the theme and they switch too.</p>
+      <h2 data-i18n id="tour-title">App visual preview</h2>
     </div>
     <div class="tabs" role="tablist" aria-label="Screens">
       <button data-i18n role="tab" type="button" id="tab-simple" aria-selected="true" aria-controls="tour-panel" data-shot="simple" data-alt="SkitchCraft in simple mode, annotating a dashboard: an arrow, a callout, a highlight, a stamp and pixelated e-mail addresses" data-cap="Simple mode: capture and share at the top, six tools on the left, the picture in the middle. The tab at the bottom drags the finished picture into any app.">Simple</button>
@@ -455,7 +441,6 @@
   <div class="wrap">
     <div class="chapter">
       <h2 data-i18n id="compare-title">How it compares.</h2>
-      <p data-i18n>Each of these apps is good at something. This is where they differ, including the two things SkitchCraft does not fully do yet.</p>
     </div>
     <div class="vs" role="group" aria-label="Compare SkitchCraft with">
       <button data-i18n type="button" data-vs="all" aria-pressed="true">All five</button>
@@ -486,7 +471,7 @@
       </details>
       <details>
         <summary data-i18n>Is SkitchCraft free?</summary>
-        <p data-i18n>Yes. SkitchCraft is free and open source.</p>
+        <p data-i18n>Yes. SkitchCraft is free and open source. Later we may offer paid extras for those who want them, like advanced AI editing or cloud hosting.</p>
       </details>
       <details>
         <summary data-i18n>Can SkitchCraft replace Skitch?</summary>
@@ -505,12 +490,12 @@
         <p data-i18n>No. There is no account and no SkitchCraft server. You share through your own apps and folders, such as Mail, Messages, AirDrop, iCloud Drive or Dropbox.</p>
       </details>
       <details>
-        <summary data-i18n>Is pixelation safe for passwords and keys?</summary>
-        <p data-i18n>Yes. SkitchCraft replaces the pixels instead of putting a shape on top. The exported picture is checked again, and you are told when an editable document still holds the original.</p>
+        <summary data-i18n>How do I hide private details?</summary>
+        <p data-i18n>Use the redact tool, as a rectangle or a circle. Pixelate turns the area into blocks: good for a name or a face. Blend fills it with the colours around it, so nothing of the original is left: use it for passwords and keys.</p>
       </details>
       <details>
         <summary data-i18n>How do I get SkitchCraft?</summary>
-        <p data-i18n>It is in private beta. Leave your e-mail address on this page, and you will get one e-mail with a download link for your system when a seat opens.</p>
+        <p data-i18n>Request beta access on this page. When the beta program starts, you get one e-mail with a download link for your system.</p>
       </details>
     </div>
   </div>
@@ -520,12 +505,12 @@
   <div class="wrap closing-in">
     <img src="/img/icon.png" width="88" height="88" alt="" class="closing-icon" loading="lazy">
     <h2 class="slogan"><span data-i18n class="sl sl-capture">Capture.</span> <span data-i18n class="sl sl-annotate">Annotate.</span> <span data-i18n class="sl sl-share">Share.</span></h2>
-    <p data-i18n class="lede">The beta is small on purpose, so bugs get fixed while they are still few. Leave your address and you will get a download link for your system when a seat opens.</p>
+    <p data-i18n class="lede">We keep the beta small, so we can fix bugs fast and read every piece of feedback. Leave your e-mail and we will send you a download link when the beta program starts.</p>
     <form class="join" data-join data-endpoint="/api/waitlist" data-source="footer" novalidate>
-      <label data-i18n class="join-label" for="email-foot">Get the download link by e-mail</label>
+      <label data-i18n class="join-label" for="email-foot">Join the private beta</label>
       <div class="join-row">
         <input id="email-foot" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required aria-describedby="join-note-foot">
-        <button data-i18n class="btn btn-pink" type="submit">Send me the link</button>
+        <button data-i18n class="btn btn-pink" type="submit">Request beta access</button>
       </div>
       <fieldset class="os">
         <legend data-i18n>I will use it on</legend>
@@ -534,7 +519,7 @@
         <label><input type="radio" name="platform" value="linux"><span>Linux</span></label>
       </fieldset>
       <div class="hp" aria-hidden="true"><label>Website <input name="website" type="text" tabindex="-1" autocomplete="off"></label></div>
-      <p data-i18n class="join-note" id="join-note-foot" data-join-note role="status">One e-mail with your download link when your seat opens. No account, no newsletter.</p>
+      <p data-i18n class="join-note" id="join-note-foot" data-join-note role="status">We will send you an e-mail with your download link for your system when the beta program starts.</p>
     </form>
   </div>
   <footer class="wrap foot">

@@ -1,8 +1,9 @@
 # SkitchCraft
 
-> SkitchCraft is what Skitch would look like today: a fast screenshot app that also records your screen, for macOS,
-> Windows and Linux. Capture, annotate and share, with no account and no upload. It is in private beta: people join a
-> waitlist and get a download link by e-mail when a seat opens.
+> SkitchCraft is the app Skitch could have become: a fast screenshot app that also records your screen, for macOS,
+> Windows and Linux. Capture, annotate and share, with no account and no upload. Free and open source; paid extras
+> (such as advanced AI editing or cloud hosting) may come later. It is in private beta: people request beta access and
+> get a download link by e-mail when the beta program starts.
 
 The site is one page, in 20 languages. The page also answers in Markdown (in English) when asked: send
 `Accept: text/markdown`.

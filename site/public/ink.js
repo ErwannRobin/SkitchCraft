@@ -204,14 +204,22 @@ export function toolCursor(id, ink) {
 
 /** Picture of a hidden area, from the pixels of `source` (a drawable whose own size is `k` times the item units). */
 export function redactHref(source, k, box, mode) {
+  try { return redactCanvas(source, k, box, mode).toDataURL(); } catch { return ''; }
+}
+
+/**
+ * The same picture as a small canvas, to be stretched over the area: without smoothing for 'pixelate', with it for
+ * 'erase'. Throws when the source cannot be read.
+ */
+export function redactCanvas(source, k, box, mode) {
   const c = document.createElement('canvas'), g = c.getContext('2d');
-  try {
+  {
     if (mode === 'pixelate') {
       const block = Math.max(12, Math.ceil(Math.max(box.width, box.height) / 24)); // finer blocks on small areas, as in the app
       c.width = Math.max(1, Math.round(box.width / block)); c.height = Math.max(1, Math.round(box.height / block));
       g.imageSmoothingQuality = 'high';
       g.drawImage(source, box.x * k, box.y * k, box.width * k, box.height * k, 0, 0, c.width, c.height);
-      return c.toDataURL();
+      return c;
     }
     // erase: a blend of the colours around the area
     const N = 8, m = 10;
@@ -229,8 +237,8 @@ export function redactHref(source, k, box, mode) {
       for (let ch = 0; ch < 4; ch++) out.data[(y * N + x) * 4 + ch] = (top[x * 4 + ch] * wt + bottom[x * 4 + ch] * wb + left[y * 4 + ch] * wl + right[y * 4 + ch] * wr) / sum;
     }
     g.putImageData(out, 0, 0);
-    return c.toDataURL();
-  } catch { return ''; }
+    return c;
+  }
 }
 
 /** Builds what a tool draws between two points. `w` is the stroke width of the current size. */

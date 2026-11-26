@@ -1,10 +1,11 @@
-// SkitchCraft landing page: the theme, the demos, the redaction test, the PDF line editor, the drag-out test, the screen
+// SkitchCraft landing page: the theme, the demos, the redact tools, the PDF line editor, the drag-out test, the screen
 // tabs, the comparison table, the command palette and the sign-up forms. No dependencies, no build step.
 import { LANG, t } from './i18n.js';
 import { mountSprite, tabArt } from './icons.js';
 import { statusbar, topbar } from './window.js';
 import { createDemo } from './demo.js';
 import { createStudio } from './studio.js';
+import { createHide } from './hide.js';
 import { clamp, esc } from './ink.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -87,78 +88,9 @@ $('[data-demo-copy]').addEventListener('click', demo.copy);
 const studio = createStudio({ root: $('#studio'), hint: $('[data-studio-hint]'), toast, reducedMotion });
 $('[data-studio-again]').addEventListener('click', studio.again);
 
-// ---------------------------------------------------------------- redaction test
+// ---------------------------------------------------------------- redact tools
 
-// A small mosaic that looks like pixelated dark text on a white field. There is no text under it.
-function mosaic(cols, rows) {
-  const c = document.createElement('canvas');
-  c.width = cols; c.height = rows;
-  const g = c.getContext('2d');
-  let seed = 7;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-    const v = Math.round(120 + rnd() * 110);
-    g.fillStyle = `rgb(${v},${v + 3},${v + 10})`;
-    g.fillRect(x, y, 1, 1);
-  }
-  return c.toDataURL();
-}
-
-$$('[data-peel]').forEach((card) => {
-  const shot = $('.peel-shot', card), secret = $('.peel-secret', card), box = $('.peel-box', card), say = $('[data-say]', card);
-  const burned = card.dataset.peel === 'burned';
-  if (burned) secret.style.backgroundImage = `url(${mosaic(22, 3)})`;
-  const off = { x: 0, y: 0 };
-  let grab = null;
-
-  const place = () => {
-    const pad = burned ? 0 : 4;
-    box.style.left = `${secret.offsetLeft - pad}px`;
-    box.style.top = `${secret.offsetTop - pad}px`;
-    box.style.width = `${secret.offsetWidth + pad * 2}px`;
-    box.style.height = `${secret.offsetHeight + pad * 2}px`;
-  };
-  place();
-  new ResizeObserver(place).observe(shot);
-
-  function tell(state, message) { say.dataset.state = state; say.textContent = message; }
-  function moveLayer(x, y) {
-    off.x = clamp(x, -box.offsetLeft, shot.clientWidth - box.offsetLeft - box.offsetWidth);
-    off.y = clamp(y, -box.offsetTop, shot.clientHeight - box.offsetTop - box.offsetHeight);
-    box.style.transform = `translate(${off.x}px, ${off.y}px)`;
-    if (Math.hypot(off.x, off.y) > 22) tell('leak', t('There is the key. The box was only lying on top of it.'));
-    else tell('', t('Looks safe.'));
-  }
-  function tug(x, y) {
-    const t = `translate(${clamp(x * 0.1, -9, 9)}px, ${clamp(y * 0.1, -6, 6)}px)`;
-    secret.style.transition = 'none';
-    secret.style.transform = t;
-    tell('safe', t('Nothing to move aside. Those pixels are the picture now.'));
-  }
-  function release() {
-    secret.style.transition = reducedMotion ? 'none' : 'transform .35s cubic-bezier(.3, 1.6, .5, 1)';
-    secret.style.transform = '';
-  }
-
-  box.addEventListener('pointerdown', (e) => {
-    box.setPointerCapture(e.pointerId);
-    grab = { x: e.clientX - off.x, y: e.clientY - off.y };
-    e.preventDefault();
-  });
-  box.addEventListener('pointermove', (e) => {
-    if (!grab) return;
-    if (burned) tug(e.clientX - grab.x, e.clientY - grab.y); else moveLayer(e.clientX - grab.x, e.clientY - grab.y);
-  });
-  const drop = () => { grab = null; if (burned) release(); };
-  box.addEventListener('pointerup', drop);
-  box.addEventListener('pointercancel', drop);
-  box.addEventListener('keydown', (e) => {
-    const d = { ArrowLeft: [-14, 0], ArrowRight: [14, 0], ArrowUp: [0, -14], ArrowDown: [0, 14] }[e.key];
-    if (!d) return;
-    e.preventDefault();
-    if (burned) { tug(d[0] * 6, d[1] * 6); setTimeout(release, 140); } else moveLayer(off.x + d[0], off.y + d[1]);
-  });
-});
+createHide({ root: $('#hidedemo') });
 
 // ---------------------------------------------------------------- PDF: find and edit a line
 
@@ -316,7 +248,7 @@ $$('[data-peel]').forEach((card) => {
     ['macOS', 'yyyyyn'], ['Windows', 'ynnnyy'], ['Linux', 'ynnnyn'],
     [t('Free'), 'yynpyy'], [t('Open source'), 'ynnnyy'], [t('Still being updated'), 'ynyyyy'],
     [t('Screen recording'), 'ynynny'], [t('Microphone and camera bubble'), 'ynynnp'],
-    [t('Open and annotate animated GIFs'), 'ynnnnn'],
+    [t('Open and annotate GIFs and videos'), 'ynnnnn'],
     [t('Edit the text of a PDF'), 'ynnnnn'],
     [t('Folder viewer with filmstrip and grid'), 'ynnnnn'],
     [t('Copy text from a picture'), 'pnyyny'],
@@ -345,7 +277,7 @@ $$('[data-peel]').forEach((card) => {
   if (!dialog?.showModal) { $$('[data-open-palette]').forEach((b) => { b.hidden = true; }); return; }
   const input = $('[data-palette-input]', dialog), list = $('[data-palette-list]', dialog);
   const COMMANDS = [
-    [t('Get the download link'), t('Sign up'), () => { goTo('#top'); setTimeout(() => $('#email-hero').focus({ preventScroll: true }), 450); }],
+    [t('Request beta access'), t('Sign up'), () => { goTo('#top'); setTimeout(() => $('#email-hero').focus({ preventScroll: true }), 450); }],
     [t('Switch between light and dark'), t('Theme'), toggleTheme],
     [t('Switch to advanced mode'), t('Modes'), () => { demo.setAdvanced(true); goTo('#modes'); }],
     [t('Switch to simple mode'), t('Modes'), () => { demo.setAdvanced(false); goTo('#modes'); }],
@@ -359,7 +291,7 @@ $$('[data-peel]').forEach((card) => {
     [t('Undo the last mark'), isMac ? '⌘Z' : 'Ctrl+Z', () => demo.undo()],
     [t('Share the annotated picture'), isMac ? '⇧⌘S' : 'Ctrl+Shift+S', () => demo.share()],
     [t('Copy the annotated picture'), '', () => demo.copy()],
-    [t('Try to peel off a redaction'), t('Annotate'), () => goTo('#annotate')],
+    [t('Try the redact tools'), t('Annotate'), () => goTo('#annotate')],
     [t('Fix a typo in a PDF'), t('Annotate'), () => goTo('#pdf')],
     [t('Drag a picture into a chat'), t('Share'), () => goTo('#share')],
     [t('See what changed since Skitch'), t('Changes'), () => goTo('#changes')],
@@ -432,8 +364,8 @@ $$('[data-lang-pick]').forEach((select) => {
       const note = $('[data-join-note]', f);
       note.removeAttribute('data-state');
       note.textContent = address
-        ? t('You are on the list. The download link will go to {address} when your seat opens.', { address })
-        : t('You are on the list. The download link will arrive by e-mail when your seat opens.');
+        ? t('You are on the list. The download link will go to {address} when the beta program starts.', { address })
+        : t('You are on the list. The download link will arrive by e-mail when the beta program starts.');
     }
   }
   try { if (localStorage.getItem('sc-joined')) done(''); } catch { /* storage can be blocked; the form just shows again */ }

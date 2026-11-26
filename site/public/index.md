@@ -9,64 +9,64 @@ language: en
 
 **Capture. Annotate. Share.**
 
-SkitchCraft is what Skitch would look like today: a fast screenshot app that also records your screen, for macOS,
-Windows and Linux. It is in private beta.
+SkitchCraft is what Skitch would look like today: a fast screenshot app that also records your screen. Free and open source, for macOS, Windows and Linux.
 
-To get the download link by e-mail, join the waitlist on [the page](https://skitchcraft.com/#join), or send
-`POST /api/waitlist` (see [the API](#for-agents)). One e-mail with your download link when your seat opens. No account,
-no newsletter.
+To request beta access, join the waitlist on [the page](https://skitchcraft.com/#join), or send `POST /api/waitlist`
+(see [the API](#for-agents)). We will send you an e-mail with your download link for your system when the beta program
+starts.
 
 ## Simple, until you need more.
 
-- **Simple mode.** Capture, six tools, Share. One panel, for stickers and stamps. One format to save in, with the others
-  a click away. It is what you get when you open the app.
-- **Advanced mode.** One switch above the picture adds the picture commands, from removing a background to adjusting
-  colours, an inspector, the action history, notifications, shortcut hints and every export format with its size.
+- **Simple mode.** This is what opens first: capture, six tools and a Share button. Stickers and stamps sit in one
+  panel. You save in one format, and the others are one click away.
+- **Advanced mode.** Turn on the switch above the picture when you want more: background removal, colour adjustments,
+  an inspector, the full undo history, shortcut hints, and every export format with its file size.
 
-## Capture. Now it moves.
+## Capture and annotate screen recordings
 
-Record a region, a window or the whole screen. Talk over it, put your camera in a bubble, and draw on the screen while
-it records: every stroke is in the video as you make it.
+Record a region, a window or the whole screen. Talk over it, show your face in a small bubble, and draw on the screen as
+you go. Each arrow shows up in the video the moment you draw it.
 
 - Starts paused. Set up, then press Record. Pause and resume as often as you like.
 - Draw live. Arrows, shapes, pen, highlighter, text and step numbers, over any app.
 - The bar stays out of it. On macOS and Windows the controls are not in the video.
 - Then keep editing. The recording opens in SkitchCraft: trim it, and annotate the whole video.
 
-## Annotate. And hide for real.
+## Annotate. Hide what is private.
 
-A lot of markup tools hide things by putting a shape on top. Save that as an editable file, or export it the wrong way,
-and whoever opens it can move the shape aside.
+A name, a face, an API key: the redact tool hides it in one drag. Draw it as a rectangle, or as a circle for faces and
+logos.
 
-SkitchCraft replaces the pixels. The picture you export is checked again before it leaves, and if you save an editable
-document that still holds the original, it tells you.
+Pixelate turns the area into blocks. Blend fills it with the colours around it, so the spot looks like nothing was ever
+there.
 
-## Fix the typo in the PDF itself.
+## Edit text in PDFs
 
 The text of a PDF is now real text: select it, copy it, search it. And when the contract says “invocie”, double-click
 the line and retype it. It is saved back as text, in the page’s own font, not as a patch painted over the page.
 
 ## Share. Straight from your computer.
 
-One button holds it all: copy, AirDrop, Mail, Messages, your social networks, or a folder in iCloud Drive or Dropbox. It
-shows the size of the file before you send it.
+The Share button lists what you already use: copy, AirDrop, Mail, Messages, your social networks, or a folder in iCloud
+Drive or Dropbox. You see the file size before you send.
 
-There is no SkitchCraft server in between. No account, no upload, no page with your screenshot on it. Drag the tab at
-the bottom of the window into a chat, and the picture goes with its marks.
+Your picture goes straight from your computer to where you send it. No account, and no SkitchCraft server in between.
+Drag the tab at the bottom of the window into a chat, and the picture goes with its marks.
 
 ## What changed since Skitch.
 
-You know the rest already. These are only the differences.
+If you used Skitch, you already know your way around. Here is what is new.
 
 ### Changed
 
 - One window became two modes: simple, and advanced on a switch
-- Pixelation is written into the exported picture and checked
+- Hide details by pixelating them or blending them away, as a rectangle or a circle
 - Arrows bend into a curve
 - Undo is a history you can jump around in, or fork into a new window
 - Saved documents stay editable, and other apps can still open them
 - PDFs have real text you can search and edit
 - Sharing goes through your own apps and folders
+- No account to create: open the app and start
 
 ### Added
 
@@ -78,17 +78,9 @@ You know the rest already. These are only the differences.
 - Straighten, perspective, colour adjustments, upscale 2× and 4×
 - Remove a background and copy text from a picture, on macOS
 - Folder filmstrip and grid, side-by-side compare, EXIF inspector
-- Dark theme, 20 languages, crash recovery
 - A command palette and single-letter tool keys
 
-### Removed
-
-- The Evernote account and sync
-- Uploads and hosted image links
-- Timed screenshots
-- The phone and tablet apps
-
-## The app, as it is today.
+## App visual preview
 
 - **Simple mode:** capture and share at the top, six tools on the left, the picture in the middle. The tab at the bottom
   drags the finished picture into any app.
@@ -103,9 +95,6 @@ You know the rest already. These are only the differences.
 
 ## How it compares.
 
-Each of these apps is good at something. This is where they differ, including the two things SkitchCraft does not fully
-do yet.
-
 | | SkitchCraft | Skitch | CleanShot X | Shottr | Flameshot | ShareX |
 |---|---|---|---|---|---|---|
 | macOS | yes | yes | yes | yes | yes | no |
@@ -116,7 +105,7 @@ do yet.
 | Still being updated | yes | no | yes | yes | yes | yes |
 | Screen recording | yes | no | yes | no | no | yes |
 | Microphone and camera bubble | yes | no | yes | no | no | partly |
-| Open and annotate animated GIFs | yes | no | no | no | no | no |
+| Open and annotate GIFs and videos | yes | no | no | no | no | no |
 | Edit the text of a PDF | yes | no | no | no | no | no |
 | Folder viewer with filmstrip and grid | yes | no | no | no | no | no |
 | Copy text from a picture | partly | no | yes | yes | no | yes |
@@ -131,7 +120,8 @@ Linux. Based on each product’s public documentation in November 2026.
 **What is SkitchCraft?** A screenshot app that also records your screen, for macOS, Windows and Linux. You capture,
 annotate and share pictures, videos and PDFs. It is what Skitch would look like today.
 
-**Is SkitchCraft free?** Yes. SkitchCraft is free and open source.
+**Is SkitchCraft free?** Yes. SkitchCraft is free and open source. Later we may offer paid extras for those who want
+them, like advanced AI editing or cloud hosting.
 
 **Can SkitchCraft replace Skitch?** Yes. It keeps the quick capture, arrows and sharing of Skitch, and adds screen
 recording, PDF editing, Linux and Windows. It is an independent project, not made by Evernote.
@@ -145,16 +135,17 @@ camera in a bubble, and draw on the screen while it records. Then trim the video
 **Does SkitchCraft upload my screenshots?** No. There is no account and no SkitchCraft server. You share through your
 own apps and folders, such as Mail, Messages, AirDrop, iCloud Drive or Dropbox.
 
-**Is pixelation safe for passwords and keys?** Yes. SkitchCraft replaces the pixels instead of putting a shape on top.
-The exported picture is checked again, and you are told when an editable document still holds the original.
+**How do I hide private details?** Use the redact tool, as a rectangle or a circle. Pixelate turns the area into blocks:
+good for a name or a face. Blend fills it with the colours around it, so nothing of the original is left: use it for
+passwords and keys.
 
-**How do I get SkitchCraft?** It is in private beta. Leave your e-mail address on this page, and you will get one e-mail
-with a download link for your system when a seat opens.
+**How do I get SkitchCraft?** Request beta access on this page. When the beta program starts, you get one e-mail
+with a download link for your system.
 
 ## Capture. Annotate. Share.
 
-The beta is small on purpose, so bugs get fixed while they are still few. Leave your address and you will get a
-download link for your system when a seat opens.
+We keep the beta small, so we can fix bugs fast and read every piece of feedback. Leave your e-mail and we will send you
+a download link when the beta program starts.
 
 ## For agents
 
