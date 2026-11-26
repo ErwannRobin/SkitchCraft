@@ -4,8 +4,35 @@ The start screen's **Image / Video** switch turns the Region / Window / Screen b
 menu in the top bar and the command palette also offer **Record region…** and **Record screen**. When the recording
 stops, the video is saved and opens in the annotation workspace (see `annotate-video.md`).
 
-Scope: **screen** and **region**, no window recording. The microphone, a camera bubble and live drawing are optional
-and described in `recording-studio.md`; without them a recording has no sound.
+Scope: **screen** and **region**, no window recording. The microphone, the computer's own sound, a camera bubble and
+live drawing are optional and described in `recording-studio.md`; without them a recording has no sound.
+
+## Full-screen apps and record shortcuts
+
+A recording can show an app in full screen, or a screen with a full-screen app on it:
+
+- **Record shortcuts** (Settings ▸ Capture, global like the capture shortcuts): **Record region** (default ⌥⇧⌘2,
+  Windows Alt+Shift+PrintScreen), **Record screen** (default ⌥⇧⌘1, Windows Ctrl+Alt+PrintScreen) and **Record a
+  window** (no default). Unlike the capture shortcuts they do not bring this app's window forward: the main window gets
+  `record-shortcut` and starts the recording where the user is (the picker opens over the full-screen app; a screen
+  recording takes the screen under the pointer). The window is only shown first when it has something to say: no
+  recorder installed, no Screen Recording permission, or that mode cannot be recorded here. As before, any capture or
+  record shortcut stops a running recording. A saved set of shortcuts without the record keys gets their defaults.
+- **macOS Spaces:** every helper window (`rec-region-*`, `rec-screen-*`, `rec-bar`, `rec-draw`, `rec-camera`) joins
+  all Spaces, full-screen ones included (`NSWindowCollectionBehavior` `CanJoinAllSpaces | FullScreenAuxiliary`,
+  `join_all_spaces` in `app/src-tauri/src/record.rs`). The pickers show over a full-screen app, and the bar stays on
+  screen when the user swipes to a full-screen app after starting a recording from the main window.
+- **macOS activation policy and focus** (checked on macOS 26 with a test app in full screen and a second process
+  showing an overlay): a *regular* app's window does not appear on another app's full-screen Space at all; an
+  *accessory* app's all-Spaces window does, also when the policy is switched at run time; and *activating* the app
+  (focusing one of its windows) can still switch to the desktop. So while `record_screen` runs the app is an accessory
+  app (`ActivationPolicy::Accessory`, no Dock icon; regular again at the end), and on macOS the pickers are never
+  focused (`FOCUS_PICKERS`): the backend sends the region picker the pointer's place (`record-pointer`, CSS px of
+  that picker, to outline the window under it) and the screen picker the screen under the pointer (`record-hover`),
+  and Esc is a global shortcut while picking (it cancels). Clicks and drags reach an unfocused picker
+  (`accept_first_mouse`).
+- Windows and Linux: always-on-top windows already show over full-screen (borderless) apps. Exclusive full-screen games
+  on Windows may record black with `gdigrab` (not handled).
 
 ## Flow
 
@@ -69,6 +96,7 @@ the built-in `mpeg4`.
 
 - `crates/sc-capture/src/record.rs`: recorders, command lines, start / stop / discard; `Capabilities.video_modes`
   and `video_system_picker`.
+- `app/src-tauri/src/shortcuts.rs`: the global capture and record shortcuts (`ShortcutKey`, `record-shortcut`).
 - `app/src-tauri/src/record.rs`: `record_screen`, `record_region_picked`, `record_screen_picked`, `stop_recording`,
   `pause_recording`, `record_status`, `cancel_recording`;
   the helper windows (`rec-*`, capability `capabilities/recording.json`) never receive app-level events.
@@ -78,6 +106,10 @@ the built-in `mpeg4`.
 
 ## Not verified on real hardware yet
 
-Only the Linux X11 path is tested end to end here (Xvfb + ffmpeg, `records_an_x11_display`). To check on a Mac and a
+macOS 26 (Apple silicon) checked by hand: `screencapture -v` always records the pointer, `-C` or not; the
+ScreenCaptureKit recorder (`screen_mac`) records a display without it, and the paused/resumed segments join
+(`records_segments_on_macos`, ignored test). Only the Linux X11 path is tested end to end here (Xvfb + ffmpeg, `records_an_x11_display`; the computer's sound and
+the microphone through PulseAudio were checked by hand with null sinks). Also to check: helper windows over a
+full-screen app's Space on macOS, and the record shortcuts there. To check on a Mac and a
 Windows PC: the stop signal of `screencapture -v`, the region coordinates on HiDPI and mixed-DPI setups, the
 transparent overlay above the macOS menu bar, and gdigrab offsets with display scaling.
