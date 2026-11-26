@@ -171,6 +171,8 @@ export interface Backend {
   studioCameraFull(full: boolean): Promise<void>;
   /** Records the microphone or not, from now on (the bar's switch). */
   studioAudio(on: boolean): Promise<void>;
+  /** Records the computer's own sound or not, from now on (the bar's switch). */
+  studioSystemAudio(on: boolean): Promise<void>;
   /** In a region overlay: the windows to pick from, front to back (null: a region is dragged instead). */
   recordWindows(): Promise<PickWindow[] | null>;
   stopRecording(): Promise<void>;
@@ -199,6 +201,8 @@ export interface Backend {
   setCaptureShortcuts(s: CaptureShortcuts): Promise<ShortcutState>;
   /** A global capture shortcut was pressed (delivered to the focused window only). */
   onCaptureShortcut(cb: (mode: CaptureMode) => void): Promise<() => void>;
+  /** A global record shortcut was pressed (delivered to the focused window only, which may stay hidden). */
+  onRecordShortcut(cb: (mode: CaptureMode) => void): Promise<() => void>;
 
   // recents, preferences, recovery
   recentList(limit?: number): Promise<RecentFile[]>;
@@ -469,6 +473,7 @@ class TauriBackend implements Backend {
   async studioDraw(on: boolean) { await this.inv!('studio_draw', { on }); }
   async studioCameraFull(full: boolean) { await this.inv!('studio_camera_full', { full }); }
   async studioAudio(on: boolean) { await this.inv!('studio_audio', { on }); }
+  async studioSystemAudio(on: boolean) { await this.inv!('studio_system_audio', { on }); }
   recordWindows() { return this.inv!<PickWindow[] | null>('record_windows', {}); }
   async stopRecording() { await this.inv!('stop_recording', {}); }
   async pauseRecording(paused: boolean) { await this.inv!('pause_recording', { paused }); }
@@ -484,6 +489,7 @@ class TauriBackend implements Backend {
   captureShortcuts() { return this.inv!<ShortcutState>('capture_shortcuts', {}); }
   setCaptureShortcuts(shortcuts: CaptureShortcuts) { return this.inv!<ShortcutState>('set_capture_shortcuts', { shortcuts }); }
   onCaptureShortcut(cb: (mode: CaptureMode) => void) { return this.listenHere<{ mode: CaptureMode }>('capture-shortcut', (p) => cb(p.mode)); }
+  onRecordShortcut(cb: (mode: CaptureMode) => void) { return this.listenHere<{ mode: CaptureMode }>('record-shortcut', (p) => cb(p.mode)); }
   recentList(limit = 20) { return this.inv!<RecentFile[]>('recent_list', { limit }); }
   async recentAdd(path: string, info: { fileType?: string; width?: number; height?: number } = {}) {
     await this.inv!('recent_add', { path, fileType: info.fileType ?? null, width: info.width ?? null, height: info.height ?? null });
@@ -1007,7 +1013,7 @@ class MockBackend implements Backend {
   async watchPaths() {}
   onFsChange(cb: (c: FsChange) => void) { return this.on<FsChange>('fs-change', cb); }
   async captureCapabilities(): Promise<CaptureCapabilities> {
-    return { platform: 'other', modes: ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'], videoModes: this.store.get('noRecorder', false) ? [] : ['region', 'screen'], videoSystemPicker: false, videoAudio: true };
+    return { platform: 'other', modes: ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'], videoModes: this.store.get('noRecorder', false) ? [] : ['region', 'screen'], videoSystemPicker: false, videoAudio: true, videoSystemAudio: true };
   }
   async capturePermission(): Promise<CapturePermission> { return this.store.get<CapturePermission>('permission', 'granted'); }
   async requestCapturePermission() { return this.capturePermission(); }
@@ -1037,16 +1043,17 @@ class MockBackend implements Backend {
     if ((await this.capturePermission()) === 'denied') throw { code: 'permission_denied', message: 'screen recording permission is not granted' };
     // a recording starts paused
     this.recClock = { ms: 0, since: null };
-    this.studio = { ...this.studio, audio: !!options?.audio, camera: !!options?.camera };
+    this.studio = { ...this.studio, audio: !!options?.audio, systemAudio: !!options?.systemAudio, camera: !!options?.camera };
     return new Promise((resolve) => { this.recording = { resolve, mode }; });
   }
   /** Mock studio: a fixed 1440 x 900 desktop; without a running recording it still answers, so `?window=rec-camera` previews in a browser. */
-  private studio: StudioInfo = { area: { x: 0, y: 0, w: 1440, h: 900 }, scale: 2, audio: false, canAudio: true, camera: false };
+  private studio: StudioInfo = { area: { x: 0, y: 0, w: 1440, h: 900 }, scale: 2, audio: false, canAudio: true, systemAudio: false, canSystemAudio: true, camera: false };
   async studioInfo() { return this.studio; }
   async studioCamera(show: boolean) { this.studio = { ...this.studio, camera: show }; }
   async studioDraw() {}
   async studioCameraFull() {}
   async studioAudio(on: boolean) { this.studio = { ...this.studio, audio: on }; }
+  async studioSystemAudio(on: boolean) { this.studio = { ...this.studio, systemAudio: on }; }
   /** Mock: `?window=rec-region-0&pickWindow=1` previews the window picker with two fake windows. */
   async recordWindows(): Promise<PickWindow[] | null> {
     if (new URLSearchParams(location.search).get('pickWindow') !== '1') return null;
@@ -1089,10 +1096,15 @@ class MockBackend implements Backend {
     return this.store.get('clipboardEmpty', false) ? null : this.newDoc(`Pasted image ${this.stamp()}`, 1280, 800);
   }
   async captureShortcuts(): Promise<ShortcutState> {
-    return { shortcuts: this.store.get<CaptureShortcuts>('shortcuts', { region: 'CommandOrControl+Shift+2', window: null, screen: 'CommandOrControl+Shift+1' }), errors: [] };
+    const defaults: CaptureShortcuts = {
+      region: 'CommandOrControl+Shift+2', window: null, screen: 'CommandOrControl+Shift+1',
+      recordRegion: 'CommandOrControl+Alt+Shift+2', recordWindow: null, recordScreen: 'CommandOrControl+Alt+Shift+1',
+    };
+    return { shortcuts: { ...defaults, ...this.store.get<CaptureShortcuts>('shortcuts', defaults) }, errors: [] };
   }
   async setCaptureShortcuts(shortcuts: CaptureShortcuts): Promise<ShortcutState> { this.store.set('shortcuts', shortcuts); return { shortcuts, errors: [] }; }
   onCaptureShortcut(cb: (mode: CaptureMode) => void) { return this.on<CaptureMode>('capture-shortcut', cb); }
+  onRecordShortcut(cb: (mode: CaptureMode) => void) { return this.on<CaptureMode>('record-shortcut', cb); }
   async recentList(limit = 20): Promise<RecentFile[]> { return this.store.get<RecentFile[]>('recents', []).slice(0, limit); }
   async recentAdd(path: string, info: { fileType?: string; width?: number; height?: number } = {}) {
     const rest = this.store.get<RecentFile[]>('recents', []).filter((r) => r.path !== path);

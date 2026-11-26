@@ -19,6 +19,10 @@ mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 pub mod record;
+#[cfg(target_os = "macos")]
+mod sound_mac;
+#[cfg(windows)]
+mod sound_win;
 mod util;
 pub mod window_list;
 #[cfg(windows)]
@@ -70,6 +74,8 @@ pub struct Capabilities {
     pub video_system_picker: bool,
     /// True when a recording can include the microphone.
     pub video_audio: bool,
+    /// True when a recording can include the computer's own sound (what its speakers play).
+    pub video_system_audio: bool,
 }
 
 /// Capture failures.
@@ -97,6 +103,7 @@ pub fn capabilities() -> Capabilities {
     c.video_modes = video_modes;
     c.video_system_picker = !record::rect_from_app();
     c.video_audio = !c.video_modes.is_empty() && record::audio_available();
+    c.video_system_audio = !c.video_modes.is_empty() && record::system_audio_available();
     c
 }
 
@@ -118,6 +125,7 @@ fn image_capabilities() -> Capabilities {
             video_modes: Vec::new(),
             video_system_picker: false,
             video_audio: false,
+            video_system_audio: false,
         }
     }
     #[cfg(windows)]
@@ -134,6 +142,7 @@ fn image_capabilities() -> Capabilities {
             video_modes: Vec::new(),
             video_system_picker: false,
             video_audio: false,
+            video_system_audio: false,
         }
     }
     #[cfg(target_os = "linux")]
@@ -167,6 +176,7 @@ fn image_capabilities() -> Capabilities {
             video_modes: Vec::new(),
             video_system_picker: false,
             video_audio: false,
+            video_system_audio: false,
         }
     }
     #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
@@ -179,6 +189,7 @@ fn image_capabilities() -> Capabilities {
             video_modes: Vec::new(),
             video_system_picker: false,
             video_audio: false,
+            video_system_audio: false,
         }
     }
 }

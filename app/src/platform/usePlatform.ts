@@ -84,7 +84,7 @@ export interface Platform {
 }
 
 const ASKED_KEY = 'skitch.capturePermissionAsked';
-const NO_SHORTCUTS: CaptureShortcuts = { region: null, window: null, screen: null };
+const NO_SHORTCUTS: CaptureShortcuts = { region: null, window: null, screen: null, recordRegion: null, recordWindow: null, recordScreen: null };
 
 export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const hostRef = useRef(host); hostRef.current = host;
@@ -177,7 +177,8 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
         if ((await backend.capturePermission()) === 'denied') { showPermission(mode, true); return; }
         setRecording(mode);
         const hide = (await backend.prefGet<boolean>('capture.hideWindow')) ?? true;
-        const path = await backend.recordScreen(mode, hide, loadRecordOptions(!!capsRef.current?.videoAudio));
+        const caps = capsRef.current;
+        const path = await backend.recordScreen(mode, hide, loadRecordOptions(!!caps?.videoAudio, !!caps?.videoSystemAudio));
         if (path) {
           hostRef.current.openPaths([path]);
           notify('capture', 'Screen recording saved', path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1));
@@ -231,6 +232,8 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     const offs: (() => void)[] = [];
     const sub = (p: Promise<() => void>) => { void p.then((off) => { if (live) offs.push(off); else off(); }).catch(() => {}); };
     sub(backend.onCaptureShortcut((m) => { if (!modalRef.current && !hostRef.current.isModalOpen()) captureRef.current(m); }));
+    // a record shortcut starts the recording where the user is (a full-screen app too): this window stays hidden
+    sub(backend.onRecordShortcut((m) => { if (!modalRef.current && !hostRef.current.isModalOpen()) recordRef.current(m); }));
     // Listen first, then tell the host we are ready: it hands over paths that arrived (second launch, Finder) before that.
     const openFromHost = (paths: string[]) => { if (paths.length) hostRef.current.openPaths(paths); };
     sub(backend.onOpenPaths(openFromHost).then((off) => {

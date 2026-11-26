@@ -10,15 +10,21 @@ import { loadJson, saveJson } from '../ui/storage';
 /** Per-viewer: record the microphone / show the camera bubble (start screen toggles; the palette and menu commands use them too). */
 export const RECORD_AUDIO_KEY = 'skitch.recordAudio';
 export const RECORD_CAMERA_KEY = 'skitch.recordCamera';
+/** Per-viewer: record the computer's own sound (what it plays). */
+export const RECORD_SYSTEM_AUDIO_KEY = 'skitch.recordSystemAudio';
 /** The last tool style: written by the main window and by the bar, read by the bar to start with. */
 export const TOOL_STYLE_KEY = 'skitch.toolStyle';
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 
-/** The stored options; the microphone is only offered (and taken) where the recorder can capture it. */
-export function loadRecordOptions(videoAudio: boolean): RecordOptions {
-  return { audio: videoAudio && loadJson(RECORD_AUDIO_KEY, false, isBool), camera: loadJson(RECORD_CAMERA_KEY, false, isBool) };
+/** The stored options; each sound is only offered (and taken) where the recorder can capture it. */
+export function loadRecordOptions(videoAudio: boolean, videoSystemAudio = false): RecordOptions {
+  return {
+    audio: videoAudio && loadJson(RECORD_AUDIO_KEY, false, isBool),
+    systemAudio: videoSystemAudio && loadJson(RECORD_SYSTEM_AUDIO_KEY, false, isBool),
+    camera: loadJson(RECORD_CAMERA_KEY, false, isBool),
+  };
 }
-export const saveRecordPref = (key: typeof RECORD_AUDIO_KEY | typeof RECORD_CAMERA_KEY, on: boolean) => saveJson(key, on);
+export const saveRecordPref = (key: typeof RECORD_AUDIO_KEY | typeof RECORD_CAMERA_KEY | typeof RECORD_SYSTEM_AUDIO_KEY, on: boolean) => saveJson(key, on);
 
 /**
  * Asks the system for the camera and / or microphone now (when the user turns them on), so a later recording is ready

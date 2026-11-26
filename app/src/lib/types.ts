@@ -149,11 +149,14 @@ export interface CaptureCapabilities {
   videoSystemPicker: boolean;
   /** True when a recording can take the microphone. */
   videoAudio: boolean;
+  /** True when a recording can take the computer's own sound (what it plays). */
+  videoSystemAudio?: boolean;
 }
 /** What a screen recording adds (recording studio): the microphone, and the camera in a bubble on screen. */
-export interface RecordOptions { audio: boolean; camera: boolean }
+export interface RecordOptions { audio: boolean; /** The computer's own sound. */ systemAudio: boolean; camera: boolean }
 /** The running recording as the studio windows (camera bubble, live drawing, bar) see it: area in logical points, global desktop space. */
-export interface StudioInfo { area: { x: number; y: number; w: number; h: number }; scale: number; audio: boolean; /** The microphone can be recorded here (the bar offers its switch). */ canAudio?: boolean; camera: boolean }
+export interface StudioInfo { area: { x: number; y: number; w: number; h: number }; scale: number; audio: boolean; /** The microphone can be recorded here (the bar offers its switch). */ canAudio?: boolean;
+  /** The computer's own sound is recorded, and can be here. */ systemAudio?: boolean; canSystemAudio?: boolean; camera: boolean }
 /** A window a region overlay offers when a window is recorded: its rectangle in that overlay's CSS pixels. */
 export interface PickWindow { rect: { x: number; y: number; w: number; h: number }; title: string }
 /** What is missing for screen recording, and how to install it (`missing` empty: nothing to install). */
@@ -161,8 +164,13 @@ export interface RecordSetup { missing: string[]; command: string | null; canIns
 /** A rectangle in CSS pixels of the region picker window. */
 export interface PickedRect { x: number; y: number; w: number; h: number }
 /** Tauri accelerator strings ("CommandOrControl+Shift+2"); null = no shortcut. */
-export interface CaptureShortcuts { region: string | null; window: string | null; screen: string | null }
-export interface ShortcutState { shortcuts: CaptureShortcuts; errors: { mode: CaptureMode; accelerator: string; message: string }[] }
+/** Global shortcuts: a capture (picture) per mode, and `record*` to start a screen recording from any app. */
+export interface CaptureShortcuts {
+  region: string | null; window: string | null; screen: string | null;
+  recordRegion?: string | null; recordWindow?: string | null; recordScreen?: string | null;
+}
+export type ShortcutKey = keyof CaptureShortcuts;
+export interface ShortcutState { shortcuts: CaptureShortcuts; errors: { key: ShortcutKey; accelerator: string; message: string }[] }
 
 export interface RecentFile {
   path: string; fileName: string; lastOpenedMs: number;
