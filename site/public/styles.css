@@ -374,3 +374,13 @@ kbd + kbd { margin-left: 2px; }
 /* Right-to-left pages: the app's window stays left to right, as in the app; the sample PDF follows the page */
 [dir="rtl"] .sc { direction: ltr; }
 [dir="rtl"] .sc .pdf-page { direction: rtl; }
+
+/* Questions and answers */
+.faq { max-width: 86ch; }
+.faq details { border-top: 1px solid var(--rule); }
+.faq details:last-child { border-bottom: 1px solid var(--rule); }
+.faq summary { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 16px 0; cursor: pointer; list-style: none; font-weight: 700; font-size: 1.0625rem; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; flex: none; color: var(--fg-2); font-weight: 400; }
+.faq details[open] summary::after { content: "−"; }
+.faq p { margin: -4px 0 18px; max-width: 70ch; line-height: 1.55; color: var(--fg-2); }

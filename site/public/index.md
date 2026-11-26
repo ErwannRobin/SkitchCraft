@@ -126,6 +126,31 @@ Skitch for Windows was discontinued and the Mac app is no longer updated. Shottr
 Copying text from a picture works on macOS only for now. SkitchCraft needs ffmpeg installed to record on Windows and
 Linux. Based on each product’s public documentation in November 2026.
 
+## Questions and answers.
+
+**What is SkitchCraft?** A screenshot app that also records your screen, for macOS, Windows and Linux. You capture,
+annotate and share pictures, videos and PDFs. It is what Skitch would look like today.
+
+**Is SkitchCraft free?** Yes. SkitchCraft is free and open source.
+
+**Can SkitchCraft replace Skitch?** Yes. It keeps the quick capture, arrows and sharing of Skitch, and adds screen
+recording, PDF editing, Linux and Windows. It is an independent project, not made by Evernote.
+
+**Which systems does SkitchCraft run on?** macOS, Windows and Linux. To record the screen on Windows and Linux, ffmpeg
+must be installed. Removing a background and copying text from a picture work on macOS only for now.
+
+**Can SkitchCraft record my screen?** Yes. Record a region, a window or the whole screen, with your microphone and your
+camera in a bubble, and draw on the screen while it records. Then trim the video and annotate it.
+
+**Does SkitchCraft upload my screenshots?** No. There is no account and no SkitchCraft server. You share through your
+own apps and folders, such as Mail, Messages, AirDrop, iCloud Drive or Dropbox.
+
+**Is pixelation safe for passwords and keys?** Yes. SkitchCraft replaces the pixels instead of putting a shape on top.
+The exported picture is checked again, and you are told when an editable document still holds the original.
+
+**How do I get SkitchCraft?** It is in private beta. Leave your e-mail address on this page, and you will get one e-mail
+with a download link for your system when a seat opens.
+
 ## Capture. Annotate. Share.
 
 The beta is small on purpose, so bugs get fixed while they are still few. Leave your address and you will get a
@@ -141,6 +166,7 @@ download link for your system when a seat opens.
 - The page in other languages: `/zh/`, `/es/`, `/hi/`, `/ar/`, `/pt/`, `/bn/`, `/ru/`, `/ja/`, `/de/`, `/fr/`, `/ko/`,
   `/it/`, `/tr/`, `/vi/`, `/id/`, `/pl/`, `/nl/`, `/th/`, `/uk/` (HTML only; this Markdown version is in English).
 - [Privacy policy](https://skitchcraft.com/privacy)
+- SkitchCraft on X: [@skitchcraft](https://x.com/skitchcraft)
 
 SkitchCraft is an independent project. It is not affiliated with Evernote, Skitch or any other product named on this
 page. Skitch is a trademark of its owner. © 2026 SkitchCraft.
