@@ -55,9 +55,11 @@ Repository Settings, Secrets and variables, Actions, "New repository secret":
 | Secret | Value | Needed for |
 | --- | --- | --- |
 | `CLOUDFLARE_API_TOKEN` | the token of step 1 | publishing |
-| `CLOUDFLARE_ACCOUNT_ID` | your account ID | publishing |
 | `TAURI_SIGNING_PRIVATE_KEY` | content of `~/.tauri/skitchcraft.key` | in-app updates |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | its password | in-app updates |
+
+And in the Variables tab, "New repository variable": `CLOUDFLARE_ACCOUNT_ID`, your account ID (not a secret,
+the site workflow reads it too).
 
 ### 4. macOS signing and notarization (recommended)
 
