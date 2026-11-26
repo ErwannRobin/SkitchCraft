@@ -5,3 +5,4 @@ app/dist/
 app/src-tauri/gen/schemas/
 .DS_Store
 *.log
+.wrangler/
