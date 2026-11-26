@@ -6,9 +6,10 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    // The Worker only runs for the API and the downloads. Everything else is served straight from ./public,
-    // which is also why public/_headers applies to the pages.
-    "run_worker_first": ["/api/*", "/download/*"]
+    // The Worker runs first for the API, the downloads, the API catalog and the pages (/ and /<code>/, to answer in
+    // Markdown when asked: src/agents.js). Everything else is served straight from ./public. public/_headers applies
+    // to every file of ./public, including the pages the Worker passes on.
+    "run_worker_first": ["/api/*", "/download/*", "/.well-known/api-catalog", "/", "/*/"]
   },
   "kv_namespaces": [
     {

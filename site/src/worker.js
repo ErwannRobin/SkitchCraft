@@ -2,9 +2,11 @@
 //   POST /api/waitlist   beta sign-ups (Workers KV)
 //   POST /api/feedback   messages from the app (Workers KV, same namespace, `feedback:` keys)
 //   GET  /download/*     beta builds and the updater manifest (R2)
+// and makes the pages readable by AI agents (src/agents.js): Markdown on request, Link headers, the API catalog.
 import { json, normalizeEmail, normalizePlatform, sanitizeTag } from "./shared.js";
 import { handleFeedback } from "./feedback.js";
 import { handleDownload } from "./downloads.js";
+import { API_CATALOG, handleApiCatalog, handlePage, isPage } from "./agents.js";
 
 export { json, normalizeEmail, normalizePlatform, sanitizeTag };
 
@@ -72,6 +74,8 @@ export default {
     if (pathname === "/api/feedback") return handleFeedback(request, env);
     if (pathname.startsWith("/download/")) return handleDownload(request, env);
     if (pathname.startsWith("/api/")) return json({ error: "not_found" }, 404);
+    if (pathname === API_CATALOG) return handleApiCatalog(request);
+    if (isPage(pathname)) return handlePage(request, env);
     return env.ASSETS.fetch(request);
   },
 };

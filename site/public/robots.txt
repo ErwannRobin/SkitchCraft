@@ -1,4 +1,31 @@
+# Content signals (https://contentsignals.org): what the content of this site may be used for.
+#   search:   building a search index and showing links and short excerpts in results
+#   ai-input: using the content as input to an AI answer (grounding, retrieval)
+#   ai-train: training or fine-tuning AI models
+# A guide for agents is at /llms.txt; the home page also answers in Markdown (send Accept: text/markdown).
+
 User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=yes
+Allow: /
+Disallow: /api/
+
+# AI crawlers and assistants: welcome, with the same rules. A crawler named here reads only this group, so it repeats
+# the rules above.
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: Meta-ExternalAgent
+User-agent: MistralAI-User
+User-agent: CCBot
+Content-Signal: search=yes, ai-input=yes, ai-train=yes
+Allow: /
 Disallow: /api/
 
 Sitemap: https://skitchcraft.com/sitemap.xml

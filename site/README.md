@@ -17,6 +17,7 @@ A one-page teaser for the private beta, plus the small backend behind its e-mail
     `feedback:` keys.
   - `GET /download/*` (`src/downloads.js`) serves the beta builds and the update manifest from the R2 bucket
     `skitchcraft-releases`. See [`docs/beta.md`](../docs/beta.md).
+  - `src/agents.js` makes the page readable by AI agents (see [Agents](#agents)).
 - `scripts/export-waitlist.mjs` prints the collected addresses as CSV; `scripts/export-feedback.mjs` the feedback.
 
 ## Preview locally
@@ -60,6 +61,25 @@ follows the same pattern (`/privacy`, `/fr/privacy`…).
 To add a text: write it in English (marked, or through `t()`), add its translation to every file of `public/locales/`,
 then `npm run i18n`. The sample contract of the PDF demo holds a typo: `invocie` is translated as a misspelling in each
 language, and must appear in its line.
+
+## Agents
+
+What lets AI agents read the site and use its API (checked by Cloudflare's Agent Readiness scan,
+[isitagentready.com](https://isitagentready.com)):
+
+- `public/robots.txt` holds [Content Signals](https://contentsignals.org) (`Content-Signal: search=yes, ai-input=yes,
+  ai-train=yes`) and a group for the AI crawlers. A crawler named in a group reads only that group: keep the rules of
+  both groups the same.
+- `public/index.md` is the home page in Markdown (English only). The Worker answers `/` and `/<code>/` with it when the
+  request's `Accept` names `text/markdown`; browsers still get the HTML. Update it when the page's text changes.
+- Those pages carry a `Link` header naming the Markdown, `/.well-known/api-catalog`, `/openapi.json` and `/llms.txt`,
+  and `Vary: Accept`.
+- `/.well-known/api-catalog` (an [RFC 9727](https://www.rfc-editor.org/rfc/rfc9727) linkset, made by the Worker) points
+  to `public/openapi.json`, which describes `POST /api/waitlist`. The downloads are left out on purpose: they are the
+  private beta.
+- `public/llms.txt` is a short guide for agents.
+
+Because the Worker now runs for the pages, every page view is a Worker request (and is in Workers Logs).
 
 ## One-time setup
 

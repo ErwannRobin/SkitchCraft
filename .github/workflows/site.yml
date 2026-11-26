@@ -7,13 +7,13 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "site/**"
-      - "!site/**/*.md"
+      - "!site/README.md"
       - ".github/workflows/site.yml"
   push:
     branches: [main]
     paths:
       - "site/**"
-      - "!site/**/*.md"
+      - "!site/README.md"
       - ".github/workflows/site.yml"
   workflow_dispatch:
 
