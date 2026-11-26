@@ -1,5 +1,7 @@
 // ko interface strings (keys are the English text).
 const strings: Record<string, string> = {
+  "Clear recent files?": "최근 파일을 지울까요?",
+  "This also discards the unsaved changes listed on the start screen. They cannot be recovered.": "시작 화면에 표시된 저장되지 않은 변경 사항도 삭제됩니다. 복구할 수 없습니다.",
   "Closed “{name}”": "‘{name}’ 닫힘",
   "Press {keys} to bring it back.": "{keys}를 눌러 되돌릴 수 있습니다.",
   "Tool": "도구",

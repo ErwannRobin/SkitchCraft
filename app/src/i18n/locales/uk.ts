@@ -1,5 +1,7 @@
 // uk interface strings (keys are the English text).
 const strings: Record<string, string> = {
+  "Clear recent files?": "Очистити нещодавні файли?",
+  "This also discards the unsaved changes listed on the start screen. They cannot be recovered.": "Незбережені зміни, показані на початковому екрані, також буде видалено. Їх не можна буде відновити.",
   "Closed “{name}”": "«{name}» закрито",
   "Press {keys} to bring it back.": "Натисніть {keys}, щоб повернути.",
   "Tool": "Інструмент",

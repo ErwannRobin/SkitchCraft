@@ -1,5 +1,7 @@
 // ja interface strings (keys are the English text).
 const strings: Record<string, string> = {
+  "Clear recent files?": "最近使ったファイルを消去しますか？",
+  "This also discards the unsaved changes listed on the start screen. They cannot be recovered.": "スタート画面に表示されている未保存の変更も破棄されます。元に戻すことはできません。",
   "Closed “{name}”": "「{name}」を閉じました",
   "Press {keys} to bring it back.": "{keys} で元に戻せます。",
   "Tool": "ツール",

@@ -1,5 +1,7 @@
 // vi interface strings (keys are the English text).
 const strings: Record<string, string> = {
+  "Clear recent files?": "Xóa các tệp gần đây?",
+  "This also discards the unsaved changes listed on the start screen. They cannot be recovered.": "Thao tác này cũng hủy các thay đổi chưa lưu được liệt kê trên màn hình bắt đầu. Không thể khôi phục chúng.",
   "Closed “{name}”": "Đã đóng “{name}”",
   "Press {keys} to bring it back.": "Nhấn {keys} để mở lại.",
   "Tool": "Công cụ",
