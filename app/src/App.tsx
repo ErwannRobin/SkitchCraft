@@ -1733,8 +1733,19 @@ export default function App({ backend }: { backend: Backend }) {
     if (last.annotations.length || last.crop) store.current.set(last.path, { ...EMPTY_HISTORY, list: last.annotations, crop: last.crop });
     openPaths([last.path]);
   }, [lastOpen, openPaths]);
-  /** Clear recent files (start screen, palette, menu): the list and the image left open at the last quit; unsaved work stays until discarded. */
-  const clearRecentHistory = useCallback(() => { platform.clearRecents(); forgetLastImage(); setLastOpen(null); }, [platform]);
+  /** Clear recent files (start screen, palette, menu): the list, the image left open at the last quit and, once confirmed, the unsaved work of earlier runs. */
+  const clearRecentHistory = useCallback(async () => {
+    if (recoveryList.sessions?.length) {
+      const r = await dialogsRef.current.confirm({
+        title: t('Clear recent files?'),
+        message: t('This also discards the unsaved changes listed on the start screen. They cannot be recovered.'),
+        buttons: [{ id: 'cancel', label: t('Cancel') }, { id: 'clear', label: t('Clear'), kind: 'danger' }], cancelId: 'cancel',
+      });
+      if (r !== 'clear') return;
+      discardUnsaved();
+    }
+    platform.clearRecents(); forgetLastImage(); setLastOpen(null);
+  }, [platform, recoveryList.sessions, discardUnsaved]);
   // the offer is about the previous run: it goes once anything is opened
   useEffect(() => { if (doc || media) setLastOpen(null); }, [doc, media]);
 
@@ -2366,7 +2377,7 @@ export default function App({ backend }: { backend: Backend }) {
     saveDocument: () => { if (!mediaRef.current) void saveDocument(true); },
     saveAs: () => { if (mediaRef.current) void saveMediaCopy(); else void saveFlow.saveAs(); }, // the sheet picks the format (PDF, picture, document…)
     newWindow: () => platform.newWindow(), closeWindow: () => { void closeWindow(); },
-    pasteImage: platform.paste, pasteReplace: platform.pasteReplace ?? platform.paste, capture: platform.capture, openSettings: platform.openSettings, clearRecents: clearRecentHistory,
+    pasteImage: platform.paste, pasteReplace: platform.pasteReplace ?? platform.paste, capture: platform.capture, openSettings: platform.openSettings, clearRecents: () => { void clearRecentHistory(); },
   };
   hostRef.current = host;
 
@@ -2433,7 +2444,7 @@ export default function App({ backend }: { backend: Backend }) {
           {media && <MediaView media={media} tx={mediaTx} angle={mediaAngle} onSize={onMediaSize} />}
           {!doc && !media && <EmptyState mac={mac} recent={recentPaths} unsaved={recoveryList.sessions ?? []} unsavedBusy={restoring}
             onRestoreUnsaved={restoreUnsaved} onDiscardUnsaved={discardUnsaved} onOpenImage={pickFile} onOpenPath={openPath}
-            lastOpen={lastOpen && { path: lastOpen.path, page: lastOpen.page, annotations: lastOpen.annotations.length }} onReopenLast={reopenLast} onClearRecent={clearRecentHistory}
+            lastOpen={lastOpen && { path: lastOpen.path, page: lastOpen.page, annotations: lastOpen.annotations.length }} onReopenLast={reopenLast} onClearRecent={() => { void clearRecentHistory(); }}
             onPaste={platform.paste} onNew={newBlank} />}
           {gridMode && listing && (
             <div className="stage-overlay">
