@@ -17,7 +17,7 @@ interface Props {
   unsaved?: RecoverySession[]; unsavedBusy?: boolean; onRestoreUnsaved?(id: string | null): void; onDiscardUnsaved?(id: string): void;
   /** The image left open when the app last quit: offered first among the recent files (the app starts blank). */
   lastOpen?: LastOpen | null; onReopenLast?(): void;
-  /** Forgets the recent files and the image left open (advanced mode; unsaved work stays until discarded). */
+  /** Forgets the recent files, the image left open and (after a confirmation) the unsaved work listed (advanced mode). */
   onClearRecent?(): void;
 }
 
@@ -63,7 +63,8 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, onPaste, onNe
           <section aria-label={t('Recent files')} className="empty-recent">
             <div className="empty-recent-head">
               <h2>{t('Recent')}</h2>
-              {advanced && onClearRecent && (last || plain.length > 0) && (
+              {advanced && onClearRecent && (
+
                 <button type="button" className="empty-clear" title={t('Clear recent files')} aria-label={t('Clear recent files')} onClick={onClearRecent}>{t('Clear')}</button>
               )}
             </div>
