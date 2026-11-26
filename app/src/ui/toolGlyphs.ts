@@ -73,6 +73,7 @@ export function toolGlyph(tool: ToolId, shape: ShapeVariant, pen: PenVariant, re
     case 'shape': return SHAPE_GLYPH[shape];
     case 'pen': return PEN_GLYPH[pen];
     case 'redact': return REDACT_GLYPH[redact];
+    case 'stamp': return GLYPH.marker;
     default: return GLYPH[tool];
   }
 }

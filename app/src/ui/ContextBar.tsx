@@ -352,7 +352,7 @@ export function placeBar(W: number, H: number, w: number, h: number, avoid: Rect
 
 /** The options bar, floating where it does not hide what it applies to; drag it by its grip to put it elsewhere
  * (it stays there while it is open). */
-function Floating({ avoid, label, children, onPin }: { avoid: Rect | null; label: string; children: ReactNode; onPin?(): void }) {
+function Floating({ avoid, label, children }: { avoid: Rect | null; label: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [auto, setAuto] = useState<Pos | null>(null);
   const [manual, setManual] = useState<Pos | null>(null);
@@ -387,24 +387,12 @@ function Floating({ avoid, label, children, onPin }: { avoid: Rect | null; label
         <svg width="8" height="16" viewBox="0 0 8 16" aria-hidden="true">{[2, 6].map((x) => [3, 8, 13].map((y) => <circle key={`${x}${y}`} cx={x} cy={y} r="1.3" />))}</svg>
       </span>
       {children}
-      {onPin && <PinButton pinned={false} onPin={onPin} />}
     </div>
   );
 }
 
-const PinGlyph = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M9 3.5h6l-1 5.5 3.5 3.5v1.5h-11V12.5L10 9z" /><path d="M12 14v6.5" />
-  </svg>
-);
-
-function PinButton({ pinned, onPin }: { pinned: boolean; onPin(): void }) {
-  const label = t(pinned ? 'Unpin the options' : 'Pin the options above the image');
-  return <button type="button" className="ctx-pin" aria-pressed={pinned} title={label} aria-label={label} onClick={onPin}><PinGlyph /></button>;
-}
-
-/** Pinned: the options sit in a band above the image, as part of the background (the image makes room for them). */
-function Dock({ children, onPin }: { children: ReactNode; onPin?(): void }) {
+/** Advanced mode: the options sit in a band above the image, as part of the background (the image makes room for them). */
+function Dock({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current, stage = el?.parentElement; if (!el || !stage) return;
@@ -417,7 +405,6 @@ function Dock({ children, onPin }: { children: ReactNode; onPin?(): void }) {
   return (
     <div ref={ref} className="ctx-dock">
       <div className="ctx-dock-inner">{children}</div>
-      {onPin && <PinButton pinned onPin={onPin} />}
     </div>
   );
 }
@@ -464,10 +451,10 @@ function SelectBar({ annot }: { annot: AnnotatorApi }) {
   );
 }
 
-export function ContextBar({ annot, avoid = null, rotation, pinned = false, onPin, inBand = false }: {
+export function ContextBar({ annot, avoid = null, rotation, pinned = false, inBand = false }: {
   annot: AnnotatorApi; avoid?: Rect | null; rotation?: CropRotation;
-  /** The options sit in a band above the image instead of floating over it (no `onPin`: always pinned). */
-  pinned?: boolean; onPin?(): void;
+  /** Advanced mode: the options sit in a band above the image instead of floating over it. */
+  pinned?: boolean;
   /** Simple mode, pointer tool: the options sit on the line of the Advanced switch (the band above the image), no pin. */
   inBand?: boolean;
 }) {
@@ -479,7 +466,7 @@ export function ContextBar({ annot, avoid = null, rotation, pinned = false, onPi
   const content = crop ? <CropBar annot={annot} rotation={rotation} /> : items.length ? <ItemBar annot={annot} items={items} />
     : hideSwitch ? <SelectBar annot={annot} /> : null;
   if (inBand) return content ? <div className="ctx-band">{content}</div> : null;
-  if (pinned) return <Dock onPin={onPin}>{content ?? <StyleBar annot={annot} />}</Dock>;
+  if (pinned) return <Dock>{content ?? <StyleBar annot={annot} />}</Dock>;
   if (!content) return null;
-  return <Floating avoid={avoid} label={t(crop ? 'Crop options' : 'Options')} onPin={onPin}>{content}</Floating>;
+  return <Floating avoid={avoid} label={t(crop ? 'Crop options' : 'Options')}>{content}</Floating>;
 }

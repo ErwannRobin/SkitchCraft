@@ -8,6 +8,7 @@ import type { NotifyType } from '../ui/notifications';
 import type { ToastAction } from '../ui/Toasts';
 import { FeedbackSheet, ScreenshotBar, newDraft, type FeedbackDraftState } from './FeedbackSheet';
 import { UpdateSheet } from './UpdateSheet';
+import type { FeedbackKind } from './feedback';
 
 type Notify = (type: NotifyType, title: string, detail?: string, action?: ToastAction) => void;
 
@@ -85,6 +86,8 @@ export interface SupportHost {
   openWindow(): void;
   /** The open picture with its annotations, as a base64 JPEG; null when there is none. */
   snapshot(): Promise<string | null>;
+  /** Another dialog (About) sits over the feedback sheet: the sheet leaves the keyboard to it. */
+  covered?: boolean;
 }
 
 export function useSupport({ backend, version, notify }: { backend: Backend; version: string; notify: Notify }) {
@@ -160,13 +163,19 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
     setFeedbackView(shown ? 'picture' : 'sheet');
   }, []);
   /** The bug button: starts a report with a screenshot of the window; while one is in progress, shows or hides it. */
-  const sendFeedback = useCallback(() => {
+  const reportBug = useCallback(() => {
     if (viewRef.current === 'capturing') return;
     if (draft) { setFeedbackView((v) => (v === 'sheet' ? 'closed' : 'sheet')); return; }
     const report = newDraft('bug');
     setDraft(report);
     void captureWindow(report);
   }, [draft, captureWindow]);
+  /** Help menu, About: opens the feedback sheet on `kind`, without a screenshot (a report in progress keeps its text). */
+  const sendFeedback = useCallback((kind: FeedbackKind) => {
+    if (viewRef.current === 'capturing') return;
+    setDraft((d) => (d ? { ...d, kind: d.kind === 'crash' ? d.kind : kind } : newDraft(kind)));
+    setFeedbackView('sheet');
+  }, []);
 
   // a report handed over by another window: show its screenshot here, to annotate
   useEffect(() => {
@@ -199,7 +208,7 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
 
   const render = (host: SupportHost) => { hostRef.current = host; return (<>
     {draft && feedbackView === 'sheet' && (
-      <FeedbackSheet draft={draft} onDraft={setDraft} version={version} loadDiagnostics={loadDiagnostics}
+      <FeedbackSheet draft={draft} onDraft={setDraft} behind={host.covered} version={version} loadDiagnostics={loadDiagnostics}
         canCapture={host.canCapture} onCapture={() => void captureWindow(draft)}
         onSent={() => setDraft(null)} onCancel={discard} onClose={() => setFeedbackView('closed')} />
     )}
@@ -217,5 +226,5 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
   </>); };
   /** A report is in progress, from its start until it is sent or cancelled (the bug button shows it). */
   const reporting = draft != null;
-  return { render, sendFeedback, reporting, checkUpdates, copyDiagnostics, showLog };
+  return { render, reportBug, sendFeedback, reporting, checkUpdates, copyDiagnostics, showLog };
 }

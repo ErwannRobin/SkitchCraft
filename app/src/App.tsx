@@ -207,7 +207,6 @@ const annotatable = (p: MediaProbe) => (p.kind === 'animated' && ['gif', 'png', 
 const wasCancelled = (e: unknown) => { const m = errorMessage(e); return m.code === 'cancelled' || /cancel/i.test(m.message); };
 
 const APP_VERSION: string = (tauriConf as { version?: string }).version ?? '';
-const PIN_KEY = 'skitchcraft.optionsPinned';
 
 /** The selected text of the picture: highlighted words and a Copy button by the end of the selection. */
 function TextSelectionView({ words, sel, view, vp, onCopy }: { words: FlatWord[]; sel: { a: number; b: number }; view: View; vp: Size; onCopy(): boolean }) {
@@ -382,11 +381,8 @@ export default function App({ backend }: { backend: Backend }) {
   const tiltBase = useRef<Rect | null>(null), tiltSet = useRef<Rect | null>(null);
   /** Screen area the options bar keeps clear (the crop box or the selection). */
   const [avoid, setAvoidState] = useState<Rect | null>(null);
-  /** The options band pinned above the image (remembered). */
-  const [pinned, setPinned] = useState(() => { try { return localStorage.getItem(PIN_KEY) === '1'; } catch { return false; } });
-  const togglePin = useCallback(() => setPinned((p) => { try { localStorage.setItem(PIN_KEY, p ? '0' : '1'); } catch { /* not kept */ } return !p; }), []);
   // advanced mode: the tool options always sit in the band above the image (no pin button). Simple mode: the pointer
-  // tool's options sit on the line of the Advanced switch (`StageBand`); the other tools' options float, or are pinned.
+  // tool's options sit on the line of the Advanced switch (`StageBand`); selection and crop options float, never pinned.
   const [advancedUi] = useAdvanced();
   // switches drawn behind the picture: presses on the bare background reach them (ui/StageCorners.tsx)
   const pictureRef = useRef<LocalRect>(null);
@@ -2173,7 +2169,7 @@ export default function App({ backend }: { backend: Backend }) {
   const editPdfTextAt = useCallback((cx: number, cy: number): boolean => {
     const tool = annot.current.tool;
     // these tools act on a single click (a text, a marker, a dot of the pen) or own the whole picture (crop)
-    if (!pdfLayerRef.current || tool === 'text' || tool === 'marker' || tool === 'pen' || tool === 'crop') return false;
+    if (!pdfLayerRef.current || tool === 'text' || tool === 'marker' || tool === 'stamp' || tool === 'pen' || tool === 'crop') return false;
     const span = pdfSpanAtPoint(cx, cy);
     if (!span) return false;
     startLineEdit(pdfLineAtPoint(cx, cy, span), true);
@@ -2189,7 +2185,7 @@ export default function App({ backend }: { backend: Backend }) {
   // ---- crop tool: straighten (preview turns only the picture) and the options bar's placement
   /** Simple mode, pointer tool: its options sit on the line of the Advanced switch (never over the image, never moving it). */
   const optionsInBand = !advancedUi && ann.tool === 'select' && !!doc && !covered && !edits.modeBar;
-  const optionsPinned = (advancedUi || (pinned && !optionsInBand)) && !!doc && !covered;
+  const optionsPinned = advancedUi && !!doc && !covered;
   const cropping = ann.tool === 'crop' && !!ann.cropDraft;
   // a new picture (turned, flipped, another image) or leaving the crop tool ends the straightening preview;
   // the crop tool stays open on the new picture
@@ -2348,7 +2344,7 @@ export default function App({ backend }: { backend: Backend }) {
   }, [openIndex]);
 
   const host: CommandHost = {
-    about: () => setAboutOpen(true), sendFeedback: support.sendFeedback, checkUpdates: support.checkUpdates,
+    about: () => setAboutOpen(true), sendFeedback: () => support.sendFeedback('idea'), checkUpdates: support.checkUpdates,
     copyDiagnostics: () => { void support.copyDiagnostics(); }, showLog: () => { void support.showLog(); }, fillScreen, centerWindow: () => { backend.centerWindow().catch(fail); },
     showNotifications: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'notifications' ? null : 'notifications'); },
     showHistory: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'history' ? null : 'history'); },
@@ -2385,7 +2381,7 @@ export default function App({ backend }: { backend: Backend }) {
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
         onExport={host.saveAs} onClose={host.closeImage} covered={covered}
         captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} capturing={platform.capturing} onCapture={platform.capture} videoModes={platform.videoModes} onRecord={platform.record}
-        onSave={host.save} dirty={currentDirty} onReportBug={support.sendFeedback} reporting={support.reporting} />
+        onSave={host.save} dirty={currentDirty} onReportBug={support.reportBug} reporting={support.reporting} />
 
       {error && (
         <div className="banner" role="alert">
@@ -2425,8 +2421,8 @@ export default function App({ backend }: { backend: Backend }) {
                 onSave={saveLinkEdit} onRemove={linkEdit.link ? () => removePdfLink(linkEdit.link!) : undefined} onCancel={() => setLinkEdit(null)} />;
             })()}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}{ann.pixelSelection && ann.tool === 'select' && !ann.editor && !ann.isEditing && <PixelSelectionBar rect={ann.pixelSelection} view={view} vp={vp} ops={pixel} disabled={edits.disabledReason} busy={busy || edits.busy} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} /><PictureProbe into={pictureRef} rect={pictureOnScreen(view, vp, ctx.doc, shownCrop ?? canvasGrown)} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
-          {optionsPinned && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} pinned onPin={advancedUi ? undefined : togglePin} />}
-          {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : !optionsPinned && !optionsInBand && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} onPin={togglePin} />}
+          {optionsPinned && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} pinned />}
+          {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : !optionsPinned && !optionsInBand && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} />}
           {doc && !covered && !media && !gridMode && !compareState && <ToolKeys tool={ann.tool} shape={ann.style.shape} selected={ann.selectedIds.length > 0} mac={mac} />}
           {!gridMode && !compareState && <StageCorners />}
           {edits.progressView}{videoJob.view}
@@ -2496,8 +2492,8 @@ export default function App({ backend }: { backend: Backend }) {
       {overlay?.kind === 'palette' && <CommandPalette commands={buildCommands(host)} mac={mac} onClose={closeOverlay} />}
       {overlay?.kind === 'shortcuts' && <ShortcutsSheet mac={mac} onClose={closeOverlay} captureShortcuts={platform.captureShortcuts} />}
       {overlay?.kind === 'menu' && <ContextMenu x={overlay.x} y={overlay.y} entries={overlay.entries} onClose={closeOverlay} />}
-      {aboutOpen && <AboutSheet version={APP_VERSION} onFeedback={() => { setAboutOpen(false); support.sendFeedback(); }} onClose={() => setAboutOpen(false)} />}
       {support.render({
+        covered: aboutOpen,
         hasPicture: hasDoc && !media,
         occupied: hasDoc || !!media,
         canCapture: platform.captureModes.length > 0 && !!platform.captureWindow,
@@ -2509,6 +2505,8 @@ export default function App({ backend }: { backend: Backend }) {
           return snap ? backend.feedbackImage(snap.docId, snap.annotations, snap.crop ?? null, snap.pad ?? null) : null;
         },
       })}
+      {/* over the feedback sheet when both are open */}
+      {aboutOpen && <AboutSheet version={APP_VERSION} onFeedback={() => { setAboutOpen(false); support.sendFeedback('praise'); }} onClose={() => setAboutOpen(false)} />}
       {platform.ui}
       {dialogs.ui}
     </div>

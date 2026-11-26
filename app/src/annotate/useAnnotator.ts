@@ -19,6 +19,9 @@ import { clipRectToDoc, keepRedactionsInside } from './keepInside';
 import { isMacPlatform } from '../lib/shortcuts';
 import { t } from '../i18n';
 import { toolCursor, toolGlyph } from '../ui/toolGlyphs';
+import { EMOJI_GLYPH } from '../ui/sizeGlyphs';
+
+const cursorColour = (c: { r: number; g: number; b: number }) => `rgb(${c.r}, ${c.g}, ${c.b})`;
 import { restyleAnnotation, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 import {
   applyHandleDrag, hitSelectionHandle, marqueeIds, selectionCentre, selectionFrame, selectionHandles, snapBoxRatio, snapLineAngle, type HandleDrag, type HandleKind,
@@ -72,6 +75,7 @@ type Drag =
   | { t: 'draw'; start: Point }
   | { t: 'text'; at: Point; id: string | null }
   | { t: 'marker'; at: Point }
+  | { t: 'stamp'; at: Point }
   | { t: 'move'; start: Point; base: Annotation[]; ids: string[]; dup: boolean; copies: Annotation[] | null; moved: boolean }
   | { t: 'handle'; kind: HandleKind; d: HandleDrag; ids: string[]; base: Annotation[]; moved: boolean }
   | { t: 'marquee'; start: Point; additive: boolean; baseSel: string[]; /** ⌥ held at the start: always a pixel selection */ pixel: boolean }
@@ -91,12 +95,14 @@ const isField = (t: EventTarget | null) =>
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 /** Drawing tools whose press on an existing element moves it instead of drawing (text edits, crop and step markers keep their own clicks). */
-const GRAB_TOOLS = new Set<ToolId>(['arrow', 'shape', 'pen', 'redact', 'marker']);
+const GRAB_TOOLS = new Set<ToolId>(['arrow', 'shape', 'pen', 'redact', 'marker', 'stamp']);
 
 export function useAnnotator(navDoc: ImageSummary | null) {
   const [h, setH] = useState<History>(EMPTY_HISTORY);
   const [tool, setToolState] = useState<ToolId>('arrow');
   const [style, setStyleState] = useState<ToolStyle>(DEFAULT_STYLE);
+  const [stampItem, setStampItem] = useState<PlaceItem | null>(null);
+  const stampR = useRef(stampItem); stampR.current = stampItem;
   const [cropRatio, setCropRatioState] = useState<CropRatio>({ id: 'free', portrait: false });
   const [draft, setDraft] = useState<Annotation | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -336,6 +342,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     setSel([]);
     switch (t) {
       case 'marker': drag.current = { t: 'marker', at: p0 }; break; // placed on pointer up: a pinch must not drop a marker
+      case 'stamp': drag.current = { t: 'stamp', at: p0 }; break;
       case 'text': downText(p0, 6 / ctx.scale); break;
       case 'crop': downCrop(p0, 8 / ctx.scale); break;
       default:
@@ -460,6 +467,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         break;
       }
       case 'marker': placeMarker(dg.at); break;
+      case 'stamp': if (stampR.current) { const a = placed(stampR.current, dg.at); push((l) => [...l, a]); } break;
       case 'text': {
         const ex = dg.id ? hR.current.list.find((a) => a.id === dg.id) : null;
         if (ex?.kind === 'text') editExisting(ex);
@@ -695,15 +703,19 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const emojiPlacedSize = useCallback((size?: SizeId): number | null => (docR.current ? emojiBoxSize(baseWidth(), size ?? styleR.current.size) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
   []);
-  const place = useCallback((item: PlaceItem, at: Point, size?: SizeId) => {
+  /** A new emoji or stamp centred at `at` (document px). */
+  const placed = (item: PlaceItem, at: Point, size?: SizeId): Annotation => {
     const s = styleR.current, w = wOf(s), id = newId(), outline = s.outline;
-    const a: Annotation = item.type === 'emoji'
+    return item.type === 'emoji'
       ? { kind: 'emoji', id, center: at, size: emojiBoxSize(baseWidth(), size ?? s.size), glyph: item.glyph, outline }
       : { kind: 'stamp', id, position: at, symbol: STAMPS[item.stamp].symbol, color: STAMPS[item.stamp].color, radius: 5 * w, label: t(STAMPS[item.stamp].label), outline };
+  };
+  const place = useCallback((item: PlaceItem, at: Point, size?: SizeId) => {
+    const a = placed(item, at, size);
     setAnnotationsHidden(false);
     push((l) => [...l, a]);
     setToolState('select');
-    setSel([id]);
+    setSel([a.id]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [push, setSel, setAnnotationsHidden]);
 
@@ -718,6 +730,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       setCropDraft(hR.current.crop ?? { x: 0, y: 0, width: d.width, height: d.height });
     }
   }, [setSel, setPixelSelection, setAnnotationsHidden]);
+  const armStamp = useCallback((item: PlaceItem) => { setStampItem(item); setTool('stamp'); }, [setTool]);
   /** Adds annotations on top as one undoable step; `select`: switch to the pointer and select them (docs/layers-selection.md). */
   const insertAnnotations = useCallback((list: Annotation[], select = true) => {
     if (!list.length) return;
@@ -838,8 +851,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const canvasBindings = {
     annotating: tool !== 'select',
     selecting: tool === 'select',
-    cursor: tool === 'select' ? undefined : toolCursor(toolGlyph(tool, style.shape, style.pen, style.redact),
-      `rgb(${style.color.r}, ${style.color.g}, ${style.color.b})`, tool === 'text' ? 'beam' : 'cross'),
+    cursor: tool === 'select' ? undefined : toolCursor(tool === 'stamp' && stampItem?.type === 'emoji' ? EMOJI_GLYPH : toolGlyph(tool, style.shape, style.pen, style.redact),
+      cursorColour(tool === 'stamp' && stampItem?.type === 'stamp' ? STAMPS[stampItem.stamp].color : style.color), tool === 'text' ? 'beam' : 'cross'),
     hasSelection: selectedIds.length > 0,
     onToolDown: down, onToolMove: move, onToolUp: up, onToolCancel: cancel,
     onToolDoubleClick: doubleClick, onToolHover: hover, onToolContextMenu: contextMenu,
@@ -858,7 +871,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     clear: () => { setSel([]); if (hR.current.list.some((a) => !isLinkNote(a))) push((l) => l.filter(isLinkNote)); },
     /** Changes the links of a PDF page: `fn` gets the list and returns it with link notes added, changed or removed, as one undoable step (the selection stays). */
     changeLinks: (fn: (list: Annotation[]) => Annotation[]) => { push(fn); },
-    selectedIds, select, selectAll, deleteSelected, duplicateSelected, arrange, nudge, rotateSelected, scaleSelected, resetRotation, editSelectedText, straightenSelected, place, emojiPlacedSize, insertAnnotations,
+    selectedIds, select, selectAll, deleteSelected, duplicateSelected, arrange, nudge, rotateSelected, scaleSelected, resetRotation, editSelectedText, straightenSelected, place, stampItem, armStamp, emojiPlacedSize, insertAnnotations,
     crop: h.crop, clearCrop, cropRatio, setCropRatio, cropDraft, setCropSize, setCropRect, setCrop, cancelCrop, applyCrop,
     updateSelected, selectionStyle,
     setTextLayer: (t: TextLayerHooks | null) => { textLayerR.current = t; },
