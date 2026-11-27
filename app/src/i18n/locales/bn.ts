@@ -4,6 +4,8 @@ const strings: Record<string, string> = {
   "This also discards the unsaved changes listed on the start screen. They cannot be recovered.": "এতে শুরুর স্ক্রিনে দেখানো অসংরক্ষিত পরিবর্তনগুলিও বাতিল হবে। সেগুলি আর ফিরিয়ে আনা যাবে না।",
   "Closed “{name}”": "“{name}” বন্ধ করা হয়েছে",
   "Press {keys} to bring it back.": "ফিরিয়ে আনতে {keys} চাপুন।",
+  "Annotations cleared": "টীকা মুছে ফেলা হয়েছে",
+  "Press {keys} to bring them back.": "ফিরিয়ে আনতে {keys} চাপুন।",
   "Tool": "টুল",
   "Wheel": "চাকা",
   "current": "বর্তমান",
