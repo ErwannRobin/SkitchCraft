@@ -1274,13 +1274,7 @@ pub async fn record_windows(
         list.into_iter()
             .map(|w| CssWindow {
                 rect: units_to_css(w.rect, origin, scale),
-                title: if w.app.is_empty() || w.title.starts_with(&w.app) {
-                    w.title
-                } else if w.title.is_empty() {
-                    w.app
-                } else {
-                    format!("{} — {}", w.app, w.title)
-                },
+                title: crate::capture::window_title(&w.app, &w.title),
             })
             .collect(),
     ))

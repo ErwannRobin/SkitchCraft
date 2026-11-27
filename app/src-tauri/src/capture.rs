@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use sc_capture::{Capabilities, CaptureError, CaptureMode, Permission};
 use sc_engine::{ImageSummary, Raster};
+use serde::Serialize;
 use tauri::{Manager, WebviewWindow};
 
 use crate::commands::{ImageLayerData, Shared, blocking, png_layer};
@@ -43,6 +44,7 @@ pub(crate) fn capture_error(e: CaptureError) -> CmdError {
         CaptureError::PermissionDenied => CmdError::new("permission_denied", message),
         CaptureError::Unavailable(_) => CmdError::new("unavailable", message),
         CaptureError::Cancelled => CmdError::new("cancelled", message),
+        CaptureError::ResizeDenied => CmdError::new("resize_denied", message),
         CaptureError::Failed(_) => CmdError::new("io", message),
     }
 }
@@ -120,6 +122,113 @@ pub async fn capture_screen(
         let _ = window.set_focus();
     }
     result
+}
+
+/// A window that "Capture a window at a size" offers.
+#[derive(Debug, Clone, Serialize)]
+pub struct SizableWindow {
+    id: u64,
+    title: String,
+}
+
+/// The name shown for a window: "App — Title", or whichever of the two is known.
+pub(crate) fn window_title(app: &str, title: &str) -> String {
+    if app.is_empty() || title.starts_with(app) {
+        title.to_string()
+    } else if title.is_empty() {
+        app.to_string()
+    } else {
+        format!("{app} — {title}")
+    }
+}
+
+/// The other apps' windows on screen, front to back, for "Capture a window at a size".
+#[tauri::command]
+pub async fn sizable_windows() -> Result<Vec<SizableWindow>, CmdError> {
+    if !sc_capture::sized::available() {
+        return Err(CmdError::new(
+            "unavailable",
+            "windows cannot be resized here",
+        ));
+    }
+    let list = blocking(|| Ok(sc_capture::window_list::list())).await?;
+    Ok(list
+        .into_iter()
+        .map(|w| SizableWindow {
+            id: w.id,
+            title: window_title(&w.app, &w.title),
+        })
+        .filter(|w| !w.title.is_empty())
+        .collect())
+}
+
+/// A capture at an asked size.
+#[derive(Debug, Clone, Serialize)]
+pub struct SizedCapture {
+    summary: ImageSummary,
+    /// False when the app kept its window at another size: the image is the window as the app sized it.
+    exact: bool,
+}
+
+/// Resizes the window `id` so its capture is `width` x `height` pixels, captures it and registers the pixels as a
+/// derived document. `restore`: the window gets its size back after. This window steps aside while it runs where
+/// the capture is taken from the screen (Windows, Linux), or when `hide_window` asks for it.
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub async fn capture_window_at_size(
+    window: WebviewWindow,
+    state: Shared<'_>,
+    capture: tauri::State<'_, CaptureState>,
+    id: u64,
+    width: u32,
+    height: u32,
+    restore: bool,
+    hide_window: bool,
+) -> Result<SizedCapture, CmdError> {
+    if capture.busy.swap(true, Ordering::SeqCst) {
+        return Err(CmdError::new("busy", "a capture is already in progress"));
+    }
+    let _busy = BusyGuard(&capture.busy);
+    if !sc_capture::sized::allowed() {
+        return Err(capture_error(CaptureError::ResizeDenied));
+    }
+    let list = blocking(|| Ok(sc_capture::window_list::list())).await?;
+    let target = list
+        .into_iter()
+        .find(|w| w.id == id)
+        .ok_or_else(|| CmdError::new("not_found", "the window is no longer on screen"))?;
+    // while this app is in front: Windows lets only the app in front give the focus away
+    sc_capture::sized::bring_to_front(&target);
+    let hide = hide_window || !cfg!(target_os = "macos");
+    if hide {
+        let _ = window.hide();
+    }
+    let state = state.inner().clone();
+    let result = blocking(move || {
+        if hide {
+            std::thread::sleep(HIDE_DELAY);
+        }
+        let shot =
+            sc_capture::sized::capture(&target, width, height, restore).map_err(capture_error)?;
+        let summary = register(&state, shot.image, "Screenshot")?;
+        Ok(SizedCapture {
+            summary,
+            exact: shot.exact,
+        })
+    })
+    .await;
+    if hide {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+    result
+}
+
+/// macOS: asks for Accessibility access (needed to resize other apps' windows) and opens its settings page.
+#[tauri::command]
+pub fn request_resize_access() -> Result<(), CmdError> {
+    sc_capture::sized::request_access().map_err(capture_error)
 }
 
 /// A rectangle in physical pixels: x, y, width, height.
@@ -232,7 +341,15 @@ pub async fn clipboard_image_layer() -> Result<Option<ImageLayerData>, CmdError>
 
 #[cfg(test)]
 mod tests {
-    use super::window_crop;
+    use super::{window_crop, window_title};
+
+    #[test]
+    fn window_titles_name_the_app_once() {
+        assert_eq!(window_title("Safari", "Start"), "Safari — Start");
+        assert_eq!(window_title("Safari", ""), "Safari");
+        assert_eq!(window_title("", "Notes"), "Notes");
+        assert_eq!(window_title("Code", "Code — main.rs"), "Code — main.rs");
+    }
 
     #[test]
     fn crops_the_window_on_its_display() {

@@ -790,5 +790,16 @@ const strings: Record<string, string> = {
   "Sounds": "Suara",
   "Sounds: what this computer plays": "Suara: yang diputar komputer ini",
   "Pointer in the video": "Penunjuk di video",
+  "Capture window at a size": "Tangkap jendela pada ukuran tertentu",
+  "Capture window at a size…": "Tangkap jendela pada ukuran tertentu…",
+  "Window at a size…": "Jendela pada ukuran tertentu…",
+  "Loading windows…": "Memuat jendela…",
+  "No other window is open": "Tidak ada jendela lain yang terbuka",
+  "Refresh": "Segarkan",
+  "Give the window its size back after": "Kembalikan ukuran jendela sesudahnya",
+  "Allow window resizing": "Izinkan mengubah ukuran jendela",
+  "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "Izinkan SkitchCraft di Pengaturan Sistem ▸ Privasi & Keamanan ▸ Aksesibilitas, lalu coba lagi.",
+  "The window kept another size": "Jendela mempertahankan ukuran lain",
+  "The app did not accept {w} × {h}: the picture is {aw} × {ah}.": "Aplikasi tidak menerima {w} × {h}: gambarnya {aw} × {ah}.",
 };
 export default strings;

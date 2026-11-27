@@ -790,5 +790,16 @@ const strings: Record<string, string> = {
   "Sounds": "Sesler",
   "Sounds: what this computer plays": "Sesler: bu bilgisayarın çaldıkları",
   "Pointer in the video": "Videoda işaretçi",
+  "Capture window at a size": "Pencereyi bir boyutta yakala",
+  "Capture window at a size…": "Pencereyi bir boyutta yakala…",
+  "Window at a size…": "Belirli boyutta pencere…",
+  "Loading windows…": "Pencereler yükleniyor…",
+  "No other window is open": "Açık başka pencere yok",
+  "Refresh": "Yenile",
+  "Give the window its size back after": "Sonra pencereyi eski boyutuna getir",
+  "Allow window resizing": "Pencereleri yeniden boyutlandırmaya izin ver",
+  "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "Sistem Ayarları ▸ Gizlilik ve Güvenlik ▸ Erişilebilirlik’te SkitchCraft’a izin verin, sonra yeniden deneyin.",
+  "The window kept another size": "Pencere başka bir boyutta kaldı",
+  "The app did not accept {w} × {h}: the picture is {aw} × {ah}.": "Uygulama {w} × {h} boyutunu kabul etmedi: görüntü {aw} × {ah}.",
 };
 export default strings;

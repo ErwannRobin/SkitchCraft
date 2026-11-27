@@ -790,5 +790,16 @@ const strings: Record<string, string> = {
   "Sounds": "Geluiden",
   "Sounds: what this computer plays": "Geluiden: wat deze computer afspeelt",
   "Pointer in the video": "Aanwijzer in de video",
+  "Capture window at a size": "Venster op een formaat vastleggen",
+  "Capture window at a size…": "Venster op een formaat vastleggen…",
+  "Window at a size…": "Venster op een formaat…",
+  "Loading windows…": "Vensters laden…",
+  "No other window is open": "Er is geen ander venster open",
+  "Refresh": "Vernieuwen",
+  "Give the window its size back after": "Daarna het venster zijn formaat teruggeven",
+  "Allow window resizing": "Formaat van vensters wijzigen toestaan",
+  "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "Sta SkitchCraft toe in Systeeminstellingen ▸ Privacy en beveiliging ▸ Toegankelijkheid en probeer het opnieuw.",
+  "The window kept another size": "Het venster hield een ander formaat",
+  "The app did not accept {w} × {h}: the picture is {aw} × {ah}.": "De app accepteerde {w} × {h} niet: de afbeelding is {aw} × {ah}.",
 };
 export default strings;

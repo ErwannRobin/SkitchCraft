@@ -1,7 +1,7 @@
 import type { TextLine, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect, RegionShape,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
-  ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, PointerAt, PointerMode, CapturePermission, PickedRect, PickWindow, RecordSetup, CaptureShortcuts, ShortcutState,
+  ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, PointerAt, PointerMode, CapturePermission, SizableWindow, SizedCapture, PickedRect, PickWindow, RecordSetup, CaptureShortcuts, ShortcutState,
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
   MediaInfo, MediaProbe, MediaTransform, UpdateInfo, UpdateProgress,
 } from './types';
@@ -158,6 +158,12 @@ export interface Backend {
   captureScreen(mode: CaptureMode, hideWindow: boolean): Promise<ImageSummary | null>;
   /** This window as it is on screen (for a bug report), as a new document. */
   captureAppWindow(): Promise<ImageSummary | null>;
+  /** Other apps' windows that "Capture window at a size" can resize, front to back. */
+  sizableWindows(): Promise<SizableWindow[]>;
+  /** Resizes the window so its capture is `width` x `height` pixels, captures it (as a new document) and, with `restore`, gives it its size back. */
+  captureWindowAtSize(id: number, width: number, height: number, restore: boolean, hideWindow: boolean): Promise<SizedCapture>;
+  /** macOS: asks for Accessibility access (needed to resize other apps' windows) and opens its settings page. */
+  requestResizeAccess(): Promise<void>;
   cancelCapture(): Promise<void>;
   /** Records the screen until `stopRecording` (or a capture shortcut); resolves with the saved video's path, null when the area picker was dismissed or the recording discarded. */
   recordScreen(mode: CaptureMode, hideWindow: boolean, options: RecordOptions): Promise<string | null>;
@@ -472,6 +478,9 @@ class TauriBackend implements Backend {
   async openCaptureSettings() { await this.inv!('open_capture_settings', {}); }
   captureScreen(mode: CaptureMode, hideWindow: boolean) { return this.inv!<ImageSummary | null>('capture_screen', { mode, hideWindow }); }
   captureAppWindow() { return this.inv!<ImageSummary | null>('capture_app_window', {}); }
+  sizableWindows() { return this.inv!<SizableWindow[]>('sizable_windows', {}); }
+  captureWindowAtSize(id: number, width: number, height: number, restore: boolean, hideWindow: boolean) { return this.inv!<SizedCapture>('capture_window_at_size', { id, width, height, restore, hideWindow }); }
+  async requestResizeAccess() { await this.inv!('request_resize_access', {}); }
   async cancelCapture() { await this.inv!('cancel_capture', {}); }
   recordScreen(mode: CaptureMode, hideWindow: boolean, options: RecordOptions) { return this.inv!<string | null>('record_screen', { mode, hideWindow, options }); }
   studioInfo() { return this.inv!<StudioInfo | null>('studio_info', {}); }
@@ -1022,7 +1031,7 @@ class MockBackend implements Backend {
   async watchPaths() {}
   onFsChange(cb: (c: FsChange) => void) { return this.on<FsChange>('fs-change', cb); }
   async captureCapabilities(): Promise<CaptureCapabilities> {
-    return { platform: 'other', modes: ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'], videoModes: this.store.get('noRecorder', false) ? [] : ['region', 'screen'], videoSystemPicker: false, videoAudio: true, videoSystemAudio: true, videoHidePointer: true };
+    return { platform: 'other', modes: ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'], videoModes: this.store.get('noRecorder', false) ? [] : ['region', 'screen'], videoSystemPicker: false, videoAudio: true, videoSystemAudio: true, videoHidePointer: true, sizedWindow: true };
   }
   async capturePermission(): Promise<CapturePermission> { return this.store.get<CapturePermission>('permission', 'granted'); }
   async requestCapturePermission() { return this.capturePermission(); }
@@ -1041,6 +1050,18 @@ class MockBackend implements Backend {
     if ((await this.capturePermission()) === 'denied') throw { code: 'permission_denied', message: 'screen recording permission is not granted' };
     return this.newDoc(`Bug report ${this.stamp()}`, window.innerWidth, window.innerHeight);
   }
+  async sizableWindows(): Promise<SizableWindow[]> {
+    return [{ id: 101, title: 'Browser — Start page' }, { id: 102, title: 'Notes' }, { id: 103, title: 'Terminal — bash' }];
+  }
+  /** Mock: the terminal keeps its own size (whole characters), like a real one. */
+  async captureWindowAtSize(id: number, width: number, height: number): Promise<SizedCapture> {
+    if ((await this.capturePermission()) === 'denied') throw { code: 'permission_denied', message: 'screen recording permission is not granted' };
+    if (this.store.get('resizeDenied', false)) throw { code: 'resize_denied', message: "this app may not resize other apps' windows" };
+    const exact = id !== 103;
+    const [w, h] = exact ? [width, height] : [width - (width % 9), height - (height % 18)];
+    return { summary: this.newDoc(`Screenshot ${this.stamp()}`, w, h), exact };
+  }
+  async requestResizeAccess() { this.store.set('resizeDenied', false); }
   async cancelCapture() {
     const c = this.capturing; if (!c) return;
     clearTimeout(c.timer); this.capturing = null; c.reject({ code: 'cancelled', message: 'Capture cancelled' });

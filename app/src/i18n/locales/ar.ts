@@ -790,5 +790,16 @@ const strings: Record<string, string> = {
   "Sounds": "الأصوات",
   "Sounds: what this computer plays": "الأصوات: ما يشغّله هذا الحاسوب",
   "Pointer in the video": "المؤشر في الفيديو",
+  "Capture window at a size": "التقاط نافذة بحجم محدد",
+  "Capture window at a size…": "التقاط نافذة بحجم محدد…",
+  "Window at a size…": "نافذة بحجم محدد…",
+  "Loading windows…": "جارٍ تحميل النوافذ…",
+  "No other window is open": "لا توجد نافذة أخرى مفتوحة",
+  "Refresh": "تحديث",
+  "Give the window its size back after": "إعادة النافذة إلى حجمها بعد ذلك",
+  "Allow window resizing": "السماح بتغيير حجم النوافذ",
+  "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "اسمح لـ SkitchCraft في إعدادات النظام ▸ الخصوصية والأمن ▸ إمكانية الوصول، ثم حاول مرة أخرى.",
+  "The window kept another size": "احتفظت النافذة بحجم آخر",
+  "The app did not accept {w} × {h}: the picture is {aw} × {ah}.": "لم يقبل التطبيق الحجم {w} × {h}: حجم الصورة {aw} × {ah}.",
 };
 export default strings;

@@ -790,5 +790,16 @@ const strings: Record<string, string> = {
   "Sounds": "ध्वनियाँ",
   "Sounds: what this computer plays": "ध्वनियाँ: यह कंप्यूटर जो चलाता है",
   "Pointer in the video": "वीडियो में पॉइंटर",
+  "Capture window at a size": "विंडो को तय आकार में कैप्चर करें",
+  "Capture window at a size…": "विंडो को तय आकार में कैप्चर करें…",
+  "Window at a size…": "तय आकार में विंडो…",
+  "Loading windows…": "विंडो लोड हो रही हैं…",
+  "No other window is open": "कोई और विंडो खुली नहीं है",
+  "Refresh": "रीफ़्रेश करें",
+  "Give the window its size back after": "बाद में विंडो को उसका आकार वापस दें",
+  "Allow window resizing": "विंडो का आकार बदलने की अनुमति दें",
+  "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "सिस्टम सेटिंग्स ▸ गोपनीयता और सुरक्षा ▸ सुलभता में SkitchCraft को अनुमति दें, फिर दोबारा कोशिश करें।",
+  "The window kept another size": "विंडो ने दूसरा आकार रखा",
+  "The app did not accept {w} × {h}: the picture is {aw} × {ah}.": "ऐप ने {w} × {h} स्वीकार नहीं किया: चित्र {aw} × {ah} का है।",
 };
 export default strings;
