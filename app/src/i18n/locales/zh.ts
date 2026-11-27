@@ -790,5 +790,16 @@ const strings: Record<string, string> = {
   "Sounds": "声音",
   "Sounds: what this computer plays": "声音：这台电脑播放的内容",
   "Pointer in the video": "视频中的指针",
+  "Capture window at a size": "按指定尺寸截取窗口",
+  "Capture window at a size…": "按指定尺寸截取窗口…",
+  "Window at a size…": "指定尺寸的窗口…",
+  "Loading windows…": "正在载入窗口…",
+  "No other window is open": "没有其他打开的窗口",
+  "Refresh": "刷新",
+  "Give the window its size back after": "完成后恢复窗口原来的尺寸",
+  "Allow window resizing": "允许调整窗口尺寸",
+  "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "请在“系统设置”▸“隐私与安全性”▸“辅助功能”中允许 SkitchCraft，然后重试。",
+  "The window kept another size": "窗口保持了另一个尺寸",
+  "The app did not accept {w} × {h}: the picture is {aw} × {ah}.": "该应用不接受 {w} × {h}：图片为 {aw} × {ah}。",
 };
 export default strings;

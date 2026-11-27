@@ -790,5 +790,16 @@ const strings: Record<string, string> = {
   "Sounds": "Звуки",
   "Sounds: what this computer plays": "Звуки: то, что воспроизводит этот компьютер",
   "Pointer in the video": "Указатель в видео",
+  "Capture window at a size": "Снимок окна заданного размера",
+  "Capture window at a size…": "Снимок окна заданного размера…",
+  "Window at a size…": "Окно заданного размера…",
+  "Loading windows…": "Загрузка окон…",
+  "No other window is open": "Других открытых окон нет",
+  "Refresh": "Обновить",
+  "Give the window its size back after": "Потом вернуть окну прежний размер",
+  "Allow window resizing": "Разрешить изменять размер окон",
+  "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "Разрешите SkitchCraft в разделе «Системные настройки» ▸ «Конфиденциальность и безопасность» ▸ «Универсальный доступ», затем повторите попытку.",
+  "The window kept another size": "Окно сохранило другой размер",
+  "The app did not accept {w} × {h}: the picture is {aw} × {ah}.": "Приложение не приняло {w} × {h}: размер снимка {aw} × {ah}.",
 };
 export default strings;
