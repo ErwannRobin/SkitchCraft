@@ -20,6 +20,7 @@ function makeEnv({ password = PASSWORD } = {}) {
         return type === "arrayBuffer" ? entry.value.buffer : entry.value;
       },
       put: async (key, value, options = {}) => void store.set(key, { value, metadata: options.metadata ?? null }),
+      delete: async (key) => void store.delete(key),
       list: async ({ prefix, cursor }) => {
         const names = [...store.keys()].filter((k) => k.startsWith(prefix)).sort();
         const start = Number(cursor ?? 0);
@@ -113,7 +114,7 @@ test("records stored before the metadata are read once and stored again with it"
   const old = JSON.stringify({ email: "old@b.co", platform: "linux", source: "", locale: "de", country: "DE", createdAt: "2026-01-02T03:04:05.000Z" });
   env.store.set("email:old@b.co", { value: old, metadata: null });
   const body = await (await get("/admin/api/waitlist", auth(), env)).json();
-  assert.deepEqual(body.records, [{ email: "old@b.co", platform: "linux", locale: "de", country: "DE", source: "", createdAt: "2026-01-02T03:04:05.000Z" }]);
+  assert.deepEqual(body.records, [{ email: "old@b.co", platform: "linux", locale: "de", country: "DE", source: "", createdAt: "2026-01-02T03:04:05.000Z", sentAt: null, tags: [] }]);
   assert.equal(env.store.get("email:old@b.co").value, old);
   assert.equal(env.store.get("email:old@b.co").metadata.country, "DE");
 });
@@ -154,6 +155,89 @@ test("feedback metadata always fits in 1024 bytes", () => {
   const meta = feedbackMeta({ kind: "idea", message: "日本語のテキスト".repeat(500), email: `${"a".repeat(240)}@b.co`, version: "1.0.0", platform: "macos", locale: "ja", createdAt: new Date().toISOString() });
   assert.ok(new TextEncoder().encode(JSON.stringify(meta)).length <= MAX_METADATA_BYTES);
   assert.ok(meta.preview.length > 0);
+});
+
+const post = (path, body, env, headers = {}) =>
+  worker.fetch(
+    new Request(`${BASE}${path}`, {
+      method: "POST",
+      headers: { ...auth(), Origin: BASE, "Content-Type": "application/json", ...headers },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    }),
+    env,
+  );
+
+test("POST routes need the password, this origin and JSON", async () => {
+  const env = makeEnv();
+  await signUp(env, "a@b.co");
+  const path = "/admin/api/waitlist/update";
+  assert.equal((await post(path, { email: "a@b.co", sent: true }, env, { Authorization: "" })).status, 401);
+  assert.equal((await post(path, { email: "a@b.co", sent: true }, env, { Origin: "https://evil.example" })).status, 403);
+  assert.equal((await post(path, { email: "a@b.co", sent: true }, env, { Origin: "" })).status, 403);
+  assert.equal((await post(path, { email: "a@b.co", sent: true }, env, { "Content-Type": "text/plain" })).status, 415);
+  assert.equal((await post(path, "[1]", env)).status, 400);
+  assert.equal((await get(path, auth(), env)).status, 405);
+  assert.equal(env.store.get("email:a@b.co").metadata.sentAt, null);
+});
+
+test("a sign-up can be marked sent, unmarked and tagged", async () => {
+  const env = makeEnv();
+  await signUp(env, "a@b.co");
+  const path = "/admin/api/waitlist/update";
+  const sent = await (await post(path, { email: "a@b.co", sent: true }, env)).json();
+  assert.ok(Date.parse(sent.record.sentAt));
+  assert.equal(sent.record.email, "a@b.co");
+  const again = await (await post(path, { email: "a@b.co", sent: true }, env)).json();
+  assert.equal(again.record.sentAt, sent.record.sentAt); // the first date stays
+
+  const tagged = await (await post(path, { email: "a@b.co", tags: ["  Friend ", "friend", "designer", ""] }, env)).json();
+  assert.deepEqual(tagged.record.tags, ["Friend", "designer"]);
+  assert.equal(tagged.record.sentAt, sent.record.sentAt);
+  const stored = JSON.parse(env.store.get("email:a@b.co").value);
+  assert.deepEqual(stored.tags, ["Friend", "designer"]);
+  assert.equal(stored.platform, "macos");
+
+  const list = await (await get("/admin/api/waitlist", auth(), env)).json();
+  assert.deepEqual(list.records[0].tags, ["Friend", "designer"]);
+
+  const unsent = await (await post(path, { email: "a@b.co", sent: false }, env)).json();
+  assert.equal(unsent.record.sentAt, null);
+  assert.deepEqual(unsent.record.tags, ["Friend", "designer"]);
+
+  // signing up again changes nothing
+  await signUp(env, "a@b.co");
+  assert.deepEqual(JSON.parse(env.store.get("email:a@b.co").value).tags, ["Friend", "designer"]);
+});
+
+test("tag and sent updates are checked", async () => {
+  const env = makeEnv();
+  await signUp(env, "a@b.co");
+  const path = "/admin/api/waitlist/update";
+  assert.equal((await post(path, { email: "nobody@b.co", sent: true }, env)).status, 404);
+  assert.equal((await post(path, { email: "a@b.co", sent: "yes" }, env)).status, 400);
+  assert.equal((await post(path, { email: "a@b.co", tags: "x" }, env)).status, 400);
+  assert.equal((await post(path, { email: "a@b.co", tags: [1] }, env)).status, 400);
+  assert.equal((await post(path, { email: "a@b.co", tags: ["x".repeat(25)] }, env)).status, 400);
+  assert.equal((await post(path, { email: "a@b.co", tags: Array.from({ length: 9 }, (_, i) => `t${i}`) }, env)).status, 400);
+  const widest = Array.from({ length: 8 }, (_, i) => `${i}${"界".repeat(23)}`);
+  const res = await post(path, { email: "a@b.co", tags: widest }, env);
+  assert.equal(res.status, 200);
+  assert.ok(new TextEncoder().encode(JSON.stringify(env.store.get("email:a@b.co").metadata)).length <= MAX_METADATA_BYTES);
+});
+
+test("a feedback message can be deleted, with its screenshot", async () => {
+  const env = makeEnv();
+  const jpeg = btoa(String.fromCharCode(0xff, 0xd8, 0xff, 0xe0, 1, 2, 3));
+  await sendFeedback(env, { kind: "bug", message: "test", screenshot: jpeg });
+  await sendFeedback(env, { kind: "idea", message: "keep me" });
+  const list = await (await get("/admin/api/feedback", auth(), env)).json();
+  const victim = list.records.find((r) => r.kind === "bug");
+  assert.equal((await post("/admin/api/feedback/delete", { key: "email:a@b.co" }, env)).status, 400);
+  assert.equal((await post("/admin/api/feedback/delete", { key: "feedback:missing" }, env)).status, 404);
+  assert.equal((await post("/admin/api/feedback/delete", { key: victim.key }, env)).status, 200);
+  assert.ok(![...env.store.keys()].some((k) => k.startsWith("feedback-shot:")));
+  const after = await (await get("/admin/api/feedback", auth(), env)).json();
+  assert.deepEqual(after.records.map((r) => r.preview), ["keep me"]);
 });
 
 test("basicPassword", () => {

@@ -36,7 +36,24 @@ const PREVIEW_LENGTH = 160;
 
 export function waitlistMeta(record) {
   const { platform, locale, country, source, createdAt } = record;
-  return { platform, locale, country: country ?? null, source, createdAt };
+  return { platform, locale, country: country ?? null, source, createdAt, sentAt: record.sentAt ?? null, tags: record.tags ?? [] };
+}
+
+// Tags the admin adds to a sign-up (src/admin.js): short labels, no duplicates, few enough to fit in the metadata.
+export const MAX_TAGS = 8;
+export const MAX_TAG_LENGTH = 24;
+
+/** The cleaned tags, or null when `value` is not a list of short strings. */
+export function normalizeTags(value) {
+  if (!Array.isArray(value) || value.length > MAX_TAGS) return null;
+  const tags = [];
+  for (const item of value) {
+    if (typeof item !== "string") return null;
+    const tag = item.replace(/[\p{C}]/gu, "").replace(/\s+/g, " ").trim();
+    if ([...tag].length > MAX_TAG_LENGTH) return null;
+    if (tag && !tags.some((t) => t.toLowerCase() === tag.toLowerCase())) tags.push(tag);
+  }
+  return tags;
 }
 
 /** The feedback's metadata: the record's short fields and the start of its message, cut to fit. */

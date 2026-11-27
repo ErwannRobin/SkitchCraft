@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const siteDir = fileURLToPath(new URL("..", import.meta.url)); // where wrangler.jsonc lives
-const COLUMNS = ["email", "platform", "locale", "country", "source", "createdAt"];
+const COLUMNS = ["email", "platform", "locale", "country", "source", "createdAt", "sentAt", "tags"];
 
 function wrangler(...args) {
   return execFileSync("npx", ["wrangler", "kv", "key", ...args, "--binding", "WAITLIST", "--remote"], {
@@ -31,5 +31,5 @@ const keys = parseJson(wrangler("list", "--prefix", "email:")).map((entry) => en
 console.log(COLUMNS.join(","));
 for (const key of keys) {
   const record = parseJson(wrangler("get", key, "--text"));
-  console.log(COLUMNS.map((column) => csvCell(record[column])).join(","));
+  console.log(COLUMNS.map((column) => csvCell(column === "tags" ? (record.tags ?? []).join("; ") : record[column])).join(","));
 }
