@@ -449,4 +449,8 @@ export default {
   "How do I get SkitchCraft?": "จะได้ SkitchCraft มาอย่างไร",
   "Request beta access on this page. When the beta program starts, you get one e-mail with a download link for your system.": "ขอสิทธิ์ใช้เบต้าได้ที่หน้านี้ เมื่อโปรแกรมเบต้าเริ่ม คุณจะได้รับอีเมลหนึ่งฉบับพร้อมลิงก์ดาวน์โหลดสำหรับระบบของคุณ",
   "SkitchCraft on X": "SkitchCraft บน X",
+  "Page not found · SkitchCraft": "ไม่พบหน้านี้ · SkitchCraft",
+  "Nothing to capture here": "ที่นี่ไม่มีอะไรให้จับภาพ",
+  "This page fell off the canvas.": "หน้านี้หลุดออกจากผืนผ้าใบไปแล้ว",
+  "The link may be old, or the address may have a typo. The rest of the site is still here.": "ลิงก์อาจเก่าแล้ว หรือที่อยู่อาจพิมพ์ผิด ส่วนอื่นของเว็บไซต์ยังอยู่ครบ",
 };

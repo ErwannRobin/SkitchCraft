@@ -1,5 +1,6 @@
 // Writes the pages in every language: public/<code>/index.html from public/index.html (the English page) and
-// public/locales/<code>.js, public/<code>/privacy.html from public/privacy.html, and public/sitemap.xml. Run by `npm run i18n`, and before `npm run dev` and `npm run deploy`. The copies are
+// public/locales/<code>.js, public/<code>/privacy.html from public/privacy.html, public/<code>/404.html from
+// public/404.html (the page not found), and public/sitemap.xml. Run by `npm run i18n`, and before `npm run dev` and `npm run deploy`. The copies are
 // git-ignored.
 //
 // What gets translated in the HTML:
@@ -15,7 +16,9 @@ import { LANGUAGES, RTL } from '../public/locales/index.js';
 export const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
 const ORIGIN = 'https://skitchcraft.com';
 /** The pages that exist in every language; the English source of each is public/<name>.html. */
-export const PAGES = ['index', 'privacy'];
+export const PAGES = ['index', 'privacy', '404'];
+/** The pages listed in the sitemap: not the page not found, which is marked noindex. */
+export const INDEXED = PAGES.filter((name) => name !== '404');
 const ATTRS = new Set(['alt', 'aria-label', 'title', 'placeholder', 'data-alt', 'data-cap']);
 const META = new Set(['description', 'og:title', 'og:description', 'og:image:alt', 'twitter:title', 'twitter:description', 'twitter:image:alt']);
 /** Text that stays as it is in every language: names, keys of the keyboard, sample data and the hidden honeypot. */
@@ -146,8 +149,9 @@ export function renderPage(html, page, code, dict, name = 'index') {
     out = out.replace(from, to);
   };
   swap('<html lang="en">', `<html lang="${code}"${RTL.has(code) ? ' dir="rtl"' : ''}>`);
-  if (name === 'privacy') {
-    swap(`<link rel="canonical" href="${ORIGIN}/privacy">`, `<link rel="canonical" href="${url}">`);
+  if (name === 'privacy' || name === '404') {
+    // The page not found has no address of its own (it answers any missing one), so no canonical link.
+    if (name === 'privacy') swap(`<link rel="canonical" href="${ORIGIN}/privacy">`, `<link rel="canonical" href="${url}">`);
     // Links stay in the language: the header's brand and section links and the way back lead to the home page in `code`.
     out = out.replaceAll('href="/"', `href="/${code}/"`).replaceAll('href="/#', `href="/${code}/#`);
     swap('<script type="module" src="/legal.js">', `<link rel="modulepreload" href="/locales/${code}.js">\n<script type="module" src="/legal.js">`);
@@ -191,10 +195,10 @@ export async function loadLocale(code) {
 /**
  * The sitemap: every language's page, each listing all of them as alternates (as the pages' hreflang links do), so
  * that search engines which ignore hreflang (Bing, Baidu) still find every language. The header picker is a select,
- * which crawlers do not follow. The home page comes first, then the other pages in the order of PAGES.
+ * which crawlers do not follow. The home page comes first, then the other pages in the order of INDEXED.
  */
 export function sitemap() {
-  const entries = PAGES.map((name) => {
+  const entries = INDEXED.map((name) => {
     const tail = name === 'index' ? '' : name;
     const href = (code) => `${ORIGIN}/${code === 'en' ? '' : `${code}/`}${tail}`;
     const alternates = [...LANGUAGES.map((l) => [l.code, href(l.code)]), ['x-default', href('en')]]

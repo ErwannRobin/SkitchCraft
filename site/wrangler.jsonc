@@ -6,6 +6,8 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
+    // A missing address gets the nearest 404.html with a 404 status: /fr/nothing gets public/fr/404.html.
+    "not_found_handling": "404-page",
     // The Worker runs first for the API, the downloads, the admin page (it checks the password, also for
     // public/admin/), the API catalog and the pages (/ and /<code>/, to answer in Markdown when asked: src/agents.js).
     // Everything else is served straight from ./public. public/_headers applies to every file of ./public, including

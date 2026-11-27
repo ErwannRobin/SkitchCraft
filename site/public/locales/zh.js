@@ -449,4 +449,8 @@ export default {
   "How do I get SkitchCraft?": "怎样获得 SkitchCraft？",
   "Request beta access on this page. When the beta program starts, you get one e-mail with a download link for your system.": "在本页申请内测资格。内测开始时，你会收到一封邮件，里面有适合你系统的下载链接。",
   "SkitchCraft on X": "SkitchCraft 的 X 账号",
+  "Page not found · SkitchCraft": "页面未找到 · SkitchCraft",
+  "Nothing to capture here": "这里没什么可截图的",
+  "This page fell off the canvas.": "这个页面掉出了画布。",
+  "The link may be old, or the address may have a typo. The rest of the site is still here.": "链接可能已过期，或者地址有拼写错误。网站的其他内容都还在。",
 };

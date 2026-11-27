@@ -449,4 +449,8 @@ export default {
   "How do I get SkitchCraft?": "SkitchCraft는 어떻게 받을 수 있나요?",
   "Request beta access on this page. When the beta program starts, you get one e-mail with a download link for your system.": "이 페이지에서 베타 참여를 신청하세요. 베타 프로그램이 시작되면 사용하시는 시스템용 다운로드 링크가 담긴 메일을 한 통 받게 됩니다.",
   "SkitchCraft on X": "X의 SkitchCraft",
+  "Page not found · SkitchCraft": "페이지를 찾을 수 없습니다 · SkitchCraft",
+  "Nothing to capture here": "여기엔 캡처할 게 없어요",
+  "This page fell off the canvas.": "이 페이지는 캔버스 밖으로 떨어졌어요.",
+  "The link may be old, or the address may have a typo. The rest of the site is still here.": "링크가 오래되었거나 주소에 오타가 있을 수 있어요. 사이트의 나머지는 그대로 있어요.",
 };

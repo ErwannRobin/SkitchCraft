@@ -333,6 +333,56 @@ kbd + kbd { margin-left: 2px; }
 .legal .legal-date { margin-top: 8px; font-size: .9rem; }
 .legal .foot { margin-top: 64px; }
 
+/* Page not found: the missing page as a capture, framed, sized and pointed at in pink ink. The drawing keeps its
+   proportions at any width (sizes in cqw) and stays left to right, as the app's window does. */
+.lost { position: relative; isolation: isolate; max-width: 760px; padding-block: clamp(28px, 5vw, 56px) 0; text-align: center; }
+.lost::before {
+  content: ""; position: absolute; inset: calc(-1 * var(--top-h)) calc(50% - 50vw) 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(circle, var(--dots) 1.1px, transparent 1.6px) 50% 0/22px 22px;
+  -webkit-mask-image: linear-gradient(#000 35%, transparent 80%); mask-image: linear-gradient(#000 35%, transparent 80%);
+}
+.lost-art { position: relative; container-type: inline-size; width: min(680px, 100%); margin-inline: auto; direction: ltr; }
+.lost-shot {
+  position: relative; display: grid; place-items: center; width: 70.6%; aspect-ratio: 480 / 240; margin: 4.4cqw 0 0 5.9cqw;
+  --l: 5cqw; --t: max(3px, .9cqw); --g: linear-gradient(var(--pink), var(--pink));
+  background: var(--g) 0 0/var(--l) var(--t), var(--g) 0 0/var(--t) var(--l), var(--g) 100% 0/var(--l) var(--t), var(--g) 100% 0/var(--t) var(--l),
+    var(--g) 0 100%/var(--l) var(--t), var(--g) 0 100%/var(--t) var(--l), var(--g) 100% 100%/var(--l) var(--t), var(--g) 100% 100%/var(--t) var(--l),
+    color-mix(in srgb, var(--pink) 6%, transparent);
+  background-repeat: no-repeat; outline: 1px dashed color-mix(in srgb, var(--pink) 55%, transparent); outline-offset: calc(-.45 * var(--t));
+  animation: lost-frame .6s var(--ease) both;
+}
+@keyframes lost-frame { from { transform: scale(1.08); opacity: 0; } }
+.lost-num { font: 900 25cqw/1 var(--display); letter-spacing: -.04em; color: var(--fg); animation: lost-rise .6s .15s var(--ease) both; }
+@keyframes lost-rise { from { transform: translateY(6cqw); opacity: 0; } }
+.lost-size {
+  position: absolute; left: 0; bottom: calc(100% + 1.2cqw); padding: .5cqw 1.4cqw; border-radius: 1cqw;
+  background: var(--solid); color: var(--solid-fg); font: 600 max(11px, 2.1cqw)/1.3 var(--mono); white-space: nowrap;
+}
+.lost-step {
+  position: absolute; top: -3.6cqw; right: -3.6cqw; display: grid; place-items: center; width: 7.6cqw; height: 7.6cqw; border-radius: 50%;
+  background: var(--pink); color: #fff; font: 800 4.4cqw/1 var(--display); box-shadow: 0 0 0 .7cqw #fff, 0 .6cqw 1.6cqw rgba(0, 0, 0, .3);
+  animation: lost-pop .4s .7s cubic-bezier(.3, 1.6, .5, 1) both;
+}
+@keyframes lost-pop { from { transform: scale(0); } }
+.lost-ink { position: absolute; inset: 0 0 auto; width: 100%; aspect-ratio: 680 / 300; overflow: visible; pointer-events: none; }
+.lost-ink path { stroke-linecap: round; stroke-linejoin: round; }
+.lost-ink .li-halo, .lost-ink .li-line { fill: none; stroke-dasharray: 200; animation: lost-draw .5s .5s var(--ease) both; }
+.lost-ink .li-halo { stroke: #fff; stroke-width: 17; }
+.lost-ink .li-line { stroke: var(--pink); stroke-width: 10; }
+.lost-ink .li-head { fill: var(--pink); stroke: #fff; stroke-width: 4; paint-order: stroke; animation: lost-fade .2s .95s both; }
+@keyframes lost-draw { from { stroke-dashoffset: 200; } }
+@keyframes lost-fade { from { opacity: 0; } }
+.lost-label {
+  width: fit-content; max-width: 62%; margin: 4cqw 0 0 auto; font-size: max(1.35rem, 5.6cqw); line-height: 1.05; text-align: right;
+  transform: rotate(-3deg); transform-origin: right; animation: lost-label .45s .85s var(--ease) both;
+}
+@keyframes lost-label { from { transform: rotate(-3deg) translateY(10px); opacity: 0; } }
+.lost h1 { margin-top: clamp(28px, 5vw, 48px); font: 800 clamp(2rem, 5.4vw, 3.2rem)/1.08 var(--display); letter-spacing: -.02em; text-wrap: balance; }
+.lost .lede { margin-top: 16px; color: var(--fg-2); }
+.lost-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: clamp(24px, 3.4vw, 34px); }
+.lost-actions .btn { height: 52px; padding: 0 24px; font-size: 1.05rem; border-radius: 12px; }
+.lost .foot { justify-content: center; }
+
 /* Command palette */
 .cmdk {
   width: min(560px, 100vw - 32px); margin: 14vh auto 0; padding: 0; border: 0; border-radius: 14px; color: var(--fg);
@@ -357,7 +407,7 @@ kbd + kbd { margin-left: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .ink-pop, .sl, .sl::before, .sl::after { animation: none !important; }
+  .ink-pop, .sl, .sl::before, .sl::after, .lost-art, .lost-art * { animation: none !important; }
   .toast { transition: none; }
 }
 

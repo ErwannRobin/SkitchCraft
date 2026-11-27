@@ -449,4 +449,8 @@ export default {
   "How do I get SkitchCraft?": "SkitchCraft कैसे पाएँ?",
   "Request beta access on this page. When the beta program starts, you get one e-mail with a download link for your system.": "इस पेज पर बीटा एक्सेस का अनुरोध करें। बीटा प्रोग्राम शुरू होने पर आपको आपके सिस्टम के डाउनलोड लिंक के साथ एक ई-मेल मिलेगा।",
   "SkitchCraft on X": "X पर SkitchCraft",
+  "Page not found · SkitchCraft": "पेज नहीं मिला · SkitchCraft",
+  "Nothing to capture here": "यहाँ कैप्चर करने को कुछ नहीं",
+  "This page fell off the canvas.": "यह पेज कैनवास से बाहर गिर गया।",
+  "The link may be old, or the address may have a typo. The rest of the site is still here.": "हो सकता है लिंक पुराना हो, या पते में कोई टाइपो हो। साइट का बाकी हिस्सा यहीं है।",
 };

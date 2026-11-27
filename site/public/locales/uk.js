@@ -449,4 +449,8 @@ export default {
   "How do I get SkitchCraft?": "Як отримати SkitchCraft?",
   "Request beta access on this page. When the beta program starts, you get one e-mail with a download link for your system.": "Запросіть доступ до бети на цій сторінці. Коли стартує бета-програма, ви отримаєте один лист із посиланням на завантаження для вашої системи.",
   "SkitchCraft on X": "SkitchCraft в X",
+  "Page not found · SkitchCraft": "Сторінку не знайдено · SkitchCraft",
+  "Nothing to capture here": "Тут нічого знімати",
+  "This page fell off the canvas.": "Ця сторінка впала з полотна.",
+  "The link may be old, or the address may have a typo. The rest of the site is still here.": "Можливо, посилання застаріло або в адресі є помилка. Решта сайту на місці.",
 };

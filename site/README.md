@@ -7,8 +7,11 @@ A one-page teaser for the private beta, plus the small backend behind its e-mail
   - `theme.js` picks light or dark before the first paint; `styles.css` holds the page's colours for both.
   - `app-ui.css` is generated from the app's own CSS (see below); `demos.css` lays the demos out around it.
   - `icons.js`, `ink.js`, `window.js` are the app's icons, its annotation drawing and its window markup, ported by hand.
-  - `legal.js` drives the header of the privacy policy (theme, language list), which copies the home page's header
-    without the command palette; a test keeps the two in step.
+  - `legal.js` drives the header of the privacy policy and of the page not found (theme, language list), which copy
+    the home page's header without the command palette; a test keeps them in step.
+  - `404.html` is the page not found. Cloudflare serves the nearest `404.html` for any missing address
+    (`not_found_handling` in `wrangler.jsonc`), so `/fr/nothing` gets `/fr/404.html`. Every link and file in it is
+    absolute, and it is marked `noindex` and left out of the sitemap.
   - `demo.js` is the annotation demo (simple and advanced mode), `studio.js` the recording demo, `hide.js` the redact
     tools demo (pixelate or blend, rectangle or circle), `app.js` the rest.
 - `src/worker.js` is a Cloudflare Worker. It serves `public/` and handles the API. It has no dependencies and no
@@ -47,15 +50,15 @@ static server (after `npm run i18n` for the other languages), but the form then 
 The site exists in the app's 20 languages: English at `/`, the others at `/<code>/` (`/fr/`, `/ja/`…). The privacy policy
 follows the same pattern (`/privacy`, `/fr/privacy`…).
 
-- `public/index.html` is the English page and the source of all the others; `public/privacy.html` is the English
-  privacy policy, translated the same way (the list is `PAGES` in `scripts/i18n.mjs`). Every visible text is in an element marked
+- `public/index.html` is the English page and the source of all the others; `public/privacy.html` (the English
+  privacy policy) and `public/404.html` (the page not found) are translated the same way (the list is `PAGES` in `scripts/i18n.mjs`). Every visible text is in an element marked
   `data-i18n` (its inner HTML is the key), or in an attribute that is translated as a whole (`alt`, `aria-label`,
   `title`, `placeholder`, `data-alt`, `data-cap`, and the description, `og:` and `twitter:` texts).
 - Texts made by the scripts go through `t('English text')` from `public/i18n.js`, which reads the page's `<html lang>`.
   A text kept in English in the code (a colour name, an id) is marked with `key('…')` and shown with `t()`.
 - `public/locales/<code>.js` maps each English text to its translation; `public/locales/index.js` lists the languages
   (`RTL` holds the right-to-left ones: the page turns, the app's window does not).
-- `npm run i18n` writes `public/<code>/index.html` and `public/<code>/privacy.html` (git-ignored). `npm run dev` and `npm run deploy` run it first. It
+- `npm run i18n` writes `public/<code>/index.html`, `public/<code>/privacy.html` and `public/<code>/404.html` (git-ignored). `npm run dev` and `npm run deploy` run it first. It
   stops on any text that is not marked, or not translated in every language.
 - `public/lang.js` sends a first visit to `/` to the browser's language when the page has it. A language picked in the
   header (the globe) is kept and wins. `npm run i18n` marks the page's own language there and writes `public/sitemap.xml`.
