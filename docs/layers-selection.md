@@ -27,7 +27,7 @@ TypeScript side already in place: `app/src/lib/types.ts`, `app/src/lib/backend.t
 | `clipboardImageLayer()` | `clipboard_image_layer` | `Option<ImageLayerData>`; reuses `sc_capture::clipboard_image()` |
 | `regionImage(docId, rect)` | `region_image` | base pixels only, rect snapped outward + clipped; error `invalid` if empty |
 | `copyRegion(docId, rect)` | `copy_region` | arboard, like `copy_flattened` |
-| `newBlankDocument(w, h, bg)` | `new_blank_document` | `bg`: `"white"` \| `"transparent"`; derived doc like `paste_image`, name `Untitled` |
+| `newBlankDocument(w, h, bg)` | `new_blank_document` | `bg`: `"white"` \| `"transparent"`; derived doc like `paste_image`, name `SkitchCraft-<date> at <time>` |
 | `estimateExport(docId, ann, crop, options, pad)` | `estimate_export` | `u64` bytes. BMP exact. Others: render flattened, downscale to ≤ 1 MP, encode with the same options, scale bytes by pixel ratio (PNG/WebP-lossless/ORA: multiply by ratio^0.9 — compressors gain on large images). |
 | `editImage(docId, op, region?)` | `edit_image` (+ `region: Option<Rect>`) | region: crop sub-image, run op, composite back at the same place (result must keep the sub-image size, else `invalid`). |
 | `exportFlattened/copyFlattened/prepareDrag(…, pad?)` | existing + `pad: Option<Padding>` | see §4 |
