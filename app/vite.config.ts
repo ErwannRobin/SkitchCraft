@@ -1,8 +1,10 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { buildInfo } from './build-info.mjs';
 
 export default defineConfig({
   plugins: [react()],
+  define: buildInfo(), // __BUILD_DATE__ and __BUILD_COMMIT__, shown in About (src/lib/buildInfo.ts)
   clearScreen: false,
   // fs.allow: the emoji artwork lives in ../assets (shared with the Rust renderer).
   server: { port: 1420, strictPort: true, watch: { ignored: ['**/src-tauri/**'] }, fs: { allow: ['..'] } },
