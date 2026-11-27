@@ -65,7 +65,7 @@ export interface CommandHost {
   // ---- P0 completion (docs/p0-completion.md "Command ids")
   /** Capture modes available on this machine ([] = capture unavailable). */
   captureModes: CaptureMode[];
-  /** Save (⌘S): writes to this document's save target, or asks like Save As. */
+  /** Save (⌘S): writes to this document's save target, else opens the native save dialog. */
   save(): void;
   /** Save As / Export… (⇧⌘S): export sheet, then the native save dialog. */
   saveAs(): void;

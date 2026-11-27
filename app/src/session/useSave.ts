@@ -3,7 +3,7 @@ import { useCallback, useRef } from 'react';
 import type { History } from '../annotate/history';
 import type { Backend } from '../lib/backend';
 import type { ExportSnapshot } from '../lib/shortcuts';
-import type { ImageSummary } from '../lib/types';
+import type { ExportOptions, ImageSummary } from '../lib/types';
 import type { NotifyType } from '../ui/notifications';
 import { t } from '../i18n';
 import { beside } from '../ui/commands';
@@ -87,6 +87,23 @@ export function useSave(d: Deps) {
     } catch (e) { fail(e); return false; } finally { setBusy(false); }
   }, []);
 
+  /** The native save dialog (in `dir`, else beside the item's file), then the write; asks before replacing the item's own file. */
+  const pickAndWrite = useCallback(async (item: SaveItem, picked: ExportOptions, dir: string | null): Promise<boolean> => {
+    const { backend, dialogs, mac } = deps.current;
+    const name = suggestName(item.fileName, picked.format);
+    const out = await backend.pickSavePath(dir ? joinPath(dir, name) : beside(item.sourcePath, name), picked.format);
+    if (!out) return false;
+    const { path, options } = reconcilePath(out, picked);
+    if (item.sourcePath && samePath(path, item.sourcePath, caseInsensitive || mac)) {
+      const r = await dialogs.confirm({
+        title: 'Replace the original image?', message: replaceMessage(item.sourceFormat),
+        buttons: [{ id: 'cancel', label: 'Cancel', kind: 'primary' }, { id: 'replace', label: 'Replace', kind: 'danger' }], cancelId: 'cancel',
+      });
+      if (r !== 'replace') return false;
+    }
+    return await write(item, path, options);
+  }, [write, caseInsensitive]);
+
   const saveAsItem = useCallback(async (item: SaveItem): Promise<boolean> => {
     const { backend, dialogs, fail, mac } = deps.current;
     try {
@@ -150,21 +167,10 @@ export function useSave(d: Deps) {
         });
         if (r !== 'export') return false;
       }
-      const name = suggestName(item.fileName, chosen.format);
-      const out = await backend.pickSavePath(cloudDir ? joinPath(cloudDir, name) : beside(item.sourcePath, name), chosen.format);
-      if (!out) return false;
       const { send: _s, extra: _x, ...picked } = chosen;
-      const { path, options } = reconcilePath(out, picked);
-      if (item.sourcePath && samePath(path, item.sourcePath, caseInsensitive || mac)) {
-        const r = await dialogs.confirm({
-          title: 'Replace the original image?', message: replaceMessage(item.sourceFormat),
-          buttons: [{ id: 'cancel', label: 'Cancel', kind: 'primary' }, { id: 'replace', label: 'Replace', kind: 'danger' }], cancelId: 'cancel',
-        });
-        if (r !== 'replace') return false;
-      }
-      return await write(item, path, options);
+      return await pickAndWrite(item, picked, cloudDir);
     } catch (e) { fail(e); return false; }
-  }, [write, caseInsensitive]);
+  }, [pickAndWrite]);
 
   /** Save As / Export…: sheet, then the native dialog. Resolves true once the file is written. */
   const saveAs = useCallback(async (o: SaveOpts = {}): Promise<boolean> => {
@@ -173,21 +179,29 @@ export function useSave(d: Deps) {
     return saveAsItem(item);
   }, [saveAsItem]);
 
-  /** Save: straight to this item's earlier target (asking when another app changed it), else Save As. */
+  /** Save: straight to this item's earlier target (asking when another app changed it), else its own file, else the native save dialog. */
   const save = useCallback(async (o: SaveOpts = {}): Promise<boolean> => {
     if (!o.force && deps.current.isBusy()) return false;
     const item = deps.current.current(); if (!item) return false;
     const t = targets.current.get(item.key);
     if (!t) {
       // First Save of a file opened from disk: write under its own name and format, no sheet, no dialog.
+      // Any other picture (capture, paste, new picture, HEIC…): straight to the native save dialog, no sheet.
       const dest = deps.current.destination?.(item.key) ?? { kind: 'picture' as const };
-      const format = directSaveFormat(item.sourcePath, dest);
-      if (!format || !item.sourcePath) return saveAsItem(item);
+      if (dest.kind !== 'picture') return saveAsItem(item);
+      const direct = item.sourcePath ? directSaveFormat(item.sourcePath, dest) : null;
       try {
         const { backend } = deps.current;
-        const [quality, lossless] = await Promise.all([backend.prefGet('export.quality').catch(() => null), backend.prefGet('export.webpLossless').catch(() => null)]);
-        const prefs = normalizeExportPrefs(format, quality, lossless);
-        return await write(item, item.sourcePath, buildExportOptions({ format, quality: prefs.quality, lossless: prefs.lossless }));
+        const [format, quality, lossless] = await Promise.all([
+          backend.prefGet('export.format').catch(() => null), backend.prefGet('export.quality').catch(() => null), backend.prefGet('export.webpLossless').catch(() => null),
+        ]);
+        const prefs = normalizeExportPrefs(direct ?? format, quality, lossless);
+        if (direct && item.sourcePath) return await write(item, item.sourcePath, buildExportOptions({ ...prefs, format: direct }));
+        // the format the export sheet would pre-select
+        const simple = deps.current.advanced ? !deps.current.advanced() : false;
+        const rec = recommendedDestination({ kind: dest.kind, sourceFormat: item.sourceFormat, hasAlpha: item.displayDoc.hasAlpha || !!item.snapshot.pad });
+        const pick = simple && rec.kind === 'picture' ? rec.format : prefs.format;
+        return await pickAndWrite(item, buildExportOptions({ ...prefs, format: pick }), null);
       } catch (e) { deps.current.fail(e); return false; }
     }
     try {
@@ -202,7 +216,7 @@ export function useSave(d: Deps) {
       if (r === 'saveAs') return await saveAsItem(item);
       return false;
     } catch (e) { deps.current.fail(e); return false; }
-  }, [saveAsItem, write]);
+  }, [saveAsItem, pickAndWrite, write]);
 
   /** True for a path we wrote a moment ago (its own fs-change is not an external change). */
   const recentlyWritten = useCallback((path: string) => {
