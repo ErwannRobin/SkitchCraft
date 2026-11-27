@@ -53,11 +53,12 @@ interface Props {
 export function FeedbackSheet({ draft, onDraft, version, loadDiagnostics, onCapture, canCapture, onSent, onCancel, onClose, behind = false }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const [diagnostics, setDiagnostics] = useState<string | null>(null);
-  const [state, setState] = useState<'edit' | 'sending'>('edit');
+  const [state, setState] = useState<'edit' | 'sending' | 'sent'>('edit');
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<FeedbackDraftState>) => onDraft({ ...draft, ...patch });
-  // Stays open while sending, so a failure is shown in the form rather than lost.
-  const close = () => { if (state !== 'sending') onClose(); };
+  // Stays open while sending, so a failure is shown in the form rather than lost. Once sent, closing discards the
+  // draft (onSent), so reopening starts a new message instead of the one already sent.
+  const close = () => { if (state === 'sent') onSent(); else if (state !== 'sending') onClose(); };
   useModal(root, close, undefined, !behind);
 
   useEffect(() => {
@@ -75,7 +76,7 @@ export function FeedbackSheet({ draft, onDraft, version, loadDiagnostics, onCapt
     setState('sending'); setError(null);
     const payload = feedbackPayload({ ...draft, diagnostics: draft.attach ? diagnostics : null }, { version, userAgent: navigator.userAgent, locale: currentLang() });
     const result = await sendFeedback(payload);
-    if (result === 'sent') { saveEmail(draft.email.trim()); onSent(); return; } // closes the sheet and confirms with a toast
+    if (result === 'sent') { saveEmail(draft.email.trim()); setState('sent'); return; }
     setState('edit'); setError(ERRORS[result]);
   };
 
@@ -83,42 +84,48 @@ export function FeedbackSheet({ draft, onDraft, version, loadDiagnostics, onCapt
     <div className="overlay about-overlay" inert={behind} onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div ref={root} className="about-card support-card" role="dialog" aria-modal="true" aria-labelledby="fb-title">
         <h2 id="fb-title">{t('Send feedback')}</h2>
-        <form className="support-form" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-          <div className="set-seg support-kinds" role="radiogroup" aria-label={t('What is it about?')}>
-            {kinds.map((k) => (
-              <button key={k.id} type="button" role="radio" aria-checked={draft.kind === k.id} className="seg-btn" onClick={() => set({ kind: k.id })}>{t(k.label)}</button>
-            ))}
-          </div>
-          <textarea className="support-message" value={draft.message} maxLength={MAX_MESSAGE_LENGTH} rows={5} autoFocus
-            aria-label={t('Message')} placeholder={t('Tell us what happened, or what you would like.')}
-            onChange={(e) => set({ message: e.target.value })}
-            onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
-          {(draft.screenshot || canCapture) && <div className="support-shot">
-            {draft.screenshot ? (<>
-              <img src={`data:image/jpeg;base64,${draft.screenshot}`} alt={t('Attached screenshot')} />
-              <button type="button" className="ctx-btn" onClick={() => set({ screenshot: null })}>{t('Remove')}</button>
-            </>) : (<>
-              <span className="support-shot-label">{t('Show us with a picture:')}</span>
-              <button type="button" className="ctx-btn" onClick={onCapture}>{t('Capture this window…')}</button>
-            </>)}
-          </div>}
-          <input className="support-email" type="email" value={draft.email} autoComplete="email" spellCheck={false}
-            aria-label={t('Your e-mail (optional, so we can answer)')} placeholder={t('Your e-mail (optional, so we can answer)')}
-            onChange={(e) => set({ email: e.target.value })} />
-          <label className="set-check"><input type="checkbox" checked={draft.attach} onChange={(e) => set({ attach: e.target.checked })} />{t('Attach diagnostics (version, system and recent log)')}</label>
-          {draft.attach && (
-            <details className="support-diag">
-              <summary>{t('See what is attached')}</summary>
-              <pre>{diagnostics ?? '…'}</pre>
-            </details>
-          )}
-          <p className="set-note">{t('Only what you see here is sent, to the SkitchCraft team.')}</p>
-          {error && <p className="set-error" role="alert">{t(error)}</p>}
-          <div className="about-actions support-actions">
-            <button type="button" className="ctx-btn" disabled={state === 'sending'} onClick={onCancel}>{t('Cancel')}</button>
-            <button type="submit" className="ctx-btn primary" disabled={!canSend}>{state === 'sending' ? t('Sending…') : t('Send')}</button>
-          </div>
-        </form>
+        {state === 'sent' && (<>
+          <p role="status">{t('Thank you! Your message was sent.')}</p>
+          <div className="about-actions"><button type="button" className="ctx-btn primary" onClick={onSent} autoFocus>{t('Close')}</button></div>
+        </>)}
+        {state !== 'sent' && (
+          <form className="support-form" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+            <div className="set-seg support-kinds" role="radiogroup" aria-label={t('What is it about?')}>
+              {kinds.map((k) => (
+                <button key={k.id} type="button" role="radio" aria-checked={draft.kind === k.id} className="seg-btn" onClick={() => set({ kind: k.id })}>{t(k.label)}</button>
+              ))}
+            </div>
+            <textarea className="support-message" value={draft.message} maxLength={MAX_MESSAGE_LENGTH} rows={5} autoFocus
+              aria-label={t('Message')} placeholder={t('Tell us what happened, or what you would like.')}
+              onChange={(e) => set({ message: e.target.value })}
+              onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
+            {(draft.screenshot || canCapture) && <div className="support-shot">
+              {draft.screenshot ? (<>
+                <img src={`data:image/jpeg;base64,${draft.screenshot}`} alt={t('Attached screenshot')} />
+                <button type="button" className="ctx-btn" onClick={() => set({ screenshot: null })}>{t('Remove')}</button>
+              </>) : (<>
+                <span className="support-shot-label">{t('Show us with a picture:')}</span>
+                <button type="button" className="ctx-btn" onClick={onCapture}>{t('Capture this window…')}</button>
+              </>)}
+            </div>}
+            <input className="support-email" type="email" value={draft.email} autoComplete="email" spellCheck={false}
+              aria-label={t('Your e-mail (optional, so we can answer)')} placeholder={t('Your e-mail (optional, so we can answer)')}
+              onChange={(e) => set({ email: e.target.value })} />
+            <label className="set-check"><input type="checkbox" checked={draft.attach} onChange={(e) => set({ attach: e.target.checked })} />{t('Attach diagnostics (version, system and recent log)')}</label>
+            {draft.attach && (
+              <details className="support-diag">
+                <summary>{t('See what is attached')}</summary>
+                <pre>{diagnostics ?? '…'}</pre>
+              </details>
+            )}
+            <p className="set-note">{t('Only what you see here is sent, to the SkitchCraft team.')}</p>
+            {error && <p className="set-error" role="alert">{t(error)}</p>}
+            <div className="about-actions support-actions">
+              <button type="button" className="ctx-btn" disabled={state === 'sending'} onClick={onCancel}>{t('Cancel')}</button>
+              <button type="submit" className="ctx-btn primary" disabled={!canSend}>{state === 'sending' ? t('Sending…') : t('Send')}</button>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );

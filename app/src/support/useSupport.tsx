@@ -194,7 +194,7 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
   }, []);
   /** Cancel: the report is dropped. */
   const discard = useCallback(() => { setDraft(null); setFeedbackView('closed'); }, []);
-  const sent = useCallback(() => { setDraft(null); setFeedbackView('closed'); notifyRef.current('app', 'Thank you! Your message was sent.'); }, []);
+  const sent = useCallback(() => { setDraft(null); setFeedbackView('closed'); }, []); // after the sheet's "Thank you"
   const checkUpdates = useCallback(() => setUpdate({ found: null }), []);
   const copyDiagnostics = useCallback(async () => {
     try {
