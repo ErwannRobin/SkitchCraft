@@ -13,11 +13,12 @@ const CANDIDATES = [
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function launch({ width = 1280, height = 800, scale = 2, port = 9340 } = {}) {
+/** `gpu`: draw with the GPU instead of SwiftShader (faster; the screenshots keep the software renderer). */
+export async function launch({ width = 1280, height = 800, scale = 2, port = 9340, gpu = false } = {}) {
   const bin = CANDIDATES.find((c) => existsSync(c));
   if (!bin) throw new Error('Chrome not found: set CHROME=/path/to/chrome');
   const profile = mkdtempSync(join(tmpdir(), 'sc-shots-'));
-  const chrome = spawn(bin, ['--headless=new', `--remote-debugging-port=${port}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+  const chrome = spawn(bin, ['--headless=new', `--remote-debugging-port=${port}`, ...(gpu ? [] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
     '--hide-scrollbars', '--lang=en-US', '--font-render-hinting=none', `--window-size=${width},${height}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
   let targets;
   for (let i = 0; i < 100 && !targets; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch { await sleep(100); } }

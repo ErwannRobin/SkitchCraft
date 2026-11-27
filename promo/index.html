@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SkitchCraft promo</title>
+<script>
+  // Language, theme and text direction come from the URL, before the modules run: they read <html lang>.
+  (() => {
+    const q = new URLSearchParams(location.search), root = document.documentElement;
+    root.lang = q.get('lang') || 'en';
+    root.dataset.theme = q.get('theme') === 'dark' ? 'dark' : 'light';
+  })();
+</script>
+<link rel="stylesheet" href="/site/styles.css">
+<link rel="stylesheet" href="/site/app-ui.css">
+<link rel="stylesheet" href="/site/demos.css">
+<link rel="stylesheet" href="promo.css">
+<script type="module" src="main.js"></script>
+</head>
+<body></body>
+</html>

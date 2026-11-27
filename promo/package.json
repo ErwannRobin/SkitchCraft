@@ -1,0 +1,11 @@
+{
+  "name": "skitchcraft-promo",
+  "private": true,
+  "type": "module",
+  "description": "Motion-design promo videos of SkitchCraft, in every format, length, language and theme. No dependencies: Node.js, Chrome and ffmpeg.",
+  "scripts": {
+    "studio": "node --env-file-if-exists=.env studio.mjs",
+    "render": "node --env-file-if-exists=.env render.mjs",
+    "test": "node --test --test-reporter=dot test/*.test.mjs"
+  }
+}
