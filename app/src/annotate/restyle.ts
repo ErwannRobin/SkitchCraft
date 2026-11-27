@@ -113,3 +113,38 @@ export function toolStyleFromAnnotation(a: Annotation, base: number): Partial<To
   }
   return out;
 }
+
+/** The shapes a box can switch between (the shape tool's variants but the line). */
+export type BoxShape = 'roundRect' | 'rect' | 'ellipse' | 'highlightBox';
+export const BOX_SHAPES: BoxShape[] = ['roundRect', 'rect', 'ellipse', 'highlightBox'];
+
+/** Which box shape `a` is, or null when it is no box (a link note is none either). */
+export function boxShapeOf(a: Annotation): BoxShape | null {
+  switch (a.kind) {
+    case 'rect': return a.cornerRadius > 0 ? 'roundRect' : 'rect';
+    case 'ellipse': return 'ellipse';
+    case 'highlight': return a.link ? null : 'highlightBox';
+    default: return null;
+  }
+}
+
+/**
+ * The box `a` as another shape, same place, colour, fill, border and turn. `w` is the line width for a highlight box
+ * becoming an outlined shape (a highlight box has none). Anything but a box is returned as is.
+ */
+export function convertBoxShape(a: Annotation, to: BoxShape, w: number): Annotation {
+  const from = boxShapeOf(a);
+  if (!from || from === to) return a;
+  const box = a as Extract<Annotation, { kind: 'rect' | 'ellipse' | 'highlight' }>;
+  const { id, bounds } = box, rotation = box.rotation;
+  const turn = rotation ? { rotation } : {};
+  const colour = box.kind === 'highlight' ? { ...box.color, a: 255 } : (box.stroke?.color ?? box.fill ?? { r: 0, g: 0, b: 0, a: 255 });
+  if (to === 'highlightBox') return { kind: 'highlight', id, bounds, color: { ...colour, a: 115 }, ...turn };
+  const stroke = box.kind === 'highlight' ? { color: colour, width: w } : box.stroke;
+  const fill = box.kind === 'highlight' ? null : box.fill;
+  const outline = box.kind === 'highlight' ? undefined : box.outline;
+  const halo = outline ? { outline } : {};
+  if (to === 'ellipse') return { kind: 'ellipse', id, bounds, stroke, fill, ...halo, ...turn };
+  const cornerRadius = to === 'roundRect' ? roundedCornerRadius(bounds.width, bounds.height, stroke?.width ?? w) : 0;
+  return { kind: 'rect', id, bounds, stroke, fill, cornerRadius, ...halo, ...turn };
+}

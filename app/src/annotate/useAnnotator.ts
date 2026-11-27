@@ -22,7 +22,7 @@ import { isMacPlatform } from '../lib/shortcuts';
 import { t } from '../i18n';
 import { markerCursor, toolCursor, toolGlyph } from '../ui/toolGlyphs';
 import { sameColor } from '../ui/color';
-import { restyleAnnotation, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
+import { convertBoxShape, restyleAnnotation, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 import {
   applyHandleDrag, hitSelectionHandle, marqueeIds, selectionCentre, selectionFrame, selectionHandles, snapBoxRatio, snapLineAngle, type HandleDrag, type HandleKind,
 } from './selection';
@@ -781,10 +781,16 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     setStyleState((s) => ({ ...s, ...patch }));
     // With a selection, colour / border / size also restyle it: one undo step, and only when something changes.
     const ids = new Set(selR.current);
-    if (!ids.size || (patch.color === undefined && patch.outline === undefined && patch.size === undefined && patch.shapeFill === undefined)) return;
+    // a box shape (not the line) also switches the selected boxes to it
+    const shape = patch.shape && patch.shape !== 'line' ? patch.shape : undefined;
+    if (!ids.size || (patch.color === undefined && patch.outline === undefined && patch.size === undefined && patch.shapeFill === undefined && !shape)) return;
     const w = patch.size === undefined ? undefined : baseWidth() * SIZE_FACTORS[patch.size];
-    const list = hR.current.list;
-    const next = list.map((a) => (ids.has(a.id) ? restyleAnnotation(a, patch.color, w, patch.outline, patch.shapeFill) : a));
+    const list = hR.current.list, lineW = wOf(styleR.current);
+    const next = list.map((a) => {
+      if (!ids.has(a.id)) return a;
+      const b = restyleAnnotation(a, patch.color, w, patch.outline, patch.shapeFill);
+      return shape ? convertBoxShape(b, shape, lineW) : b;
+    });
     if (JSON.stringify(next) !== JSON.stringify(list)) push(() => next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [push]);
