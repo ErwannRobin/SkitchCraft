@@ -1,11 +1,16 @@
 // About SkitchCraft: a small window centred on the app — what it is for, what it does, what it is made with.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import appIcon from '../assets/app-icon.png';
-import { buildLabel } from '../lib/buildInfo';
+import { buildParts } from '../lib/buildInfo';
 
 export function AboutSheet({ version, onFeedback, onClose }: { version: string; onFeedback?(): void; onClose(): void }) {
   const root = useRef<HTMLDivElement>(null);
+  const [before, commit, after] = buildParts();
+  const [copied, setCopied] = useState(false);
+  const copyCommit = async () => {
+    try { await navigator.clipboard.writeText(commit); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* the line stays selectable */ }
+  };
   useEffect(() => { root.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -18,14 +23,20 @@ export function AboutSheet({ version, onFeedback, onClose }: { version: string; 
         <img src={appIcon} alt="" className="about-icon" width={72} height={72} />
         <h2>SkitchCraft</h2>
         <p className="about-version">{t('Version {v}', { v: version })}</p>
-        {buildLabel() && <p className="about-build">{buildLabel()}</p>}
-        <p>{t('SkitchCraft brings back the simplicity of Skitch, which is no longer maintained and no longer keeps up with recent macOS versions: a fast, native and modern take on it.')}</p>
-        <p>{t('Capture the screen, annotate pictures, animated GIFs and PDFs with arrows, text, shapes, stamps, emoji and blur, then drag the result anywhere.')}</p>
-        <p className="about-tech">{t('Made with Rust and Tauri for a fast native engine, and React for the interface.')}</p>
+        <p>{t('SkitchCraft brings back the simplicity of Skitch with a fast, native and modern macOS experience.')}</p>
+        <p>{t('Capture the screen, annotate pictures, animated GIFs and PDFs, then drag the result anywhere.')}</p>
+        <p className="about-tech">{t('Crafted with Rust, Tauri and React.')}</p>
         <div className="about-actions">
-          {onFeedback && <button type="button" className="ctx-btn" onClick={onFeedback}>{t('Send feedback…')}</button>}
+          {onFeedback && <button type="button" className="ctx-btn" onClick={onFeedback}>{t('Send feedback')}</button>}
           <button type="button" className="ctx-btn primary" onClick={onClose}>{t('Close')}</button>
         </div>
+        {(before || commit) && (
+          <p className="about-build">
+            {before}
+            {commit && <button type="button" className="about-commit" title={t('Copy')} onClick={() => void copyCommit()}>{copied ? t('Copied') : commit}</button>}
+            {after}
+          </p>
+        )}
       </div>
     </div>
   );
