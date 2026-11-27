@@ -2329,7 +2329,7 @@ pub async fn read_clipboard_text() -> Result<Option<String>, CmdError> {
 /// Largest side of a new blank document.
 const MAX_BLANK_SIDE: u32 = 20_000;
 
-/// Registers a blank picture as a derived document named "Untitled".
+/// Registers a blank picture as a derived document named "SkitchCraft-<date and time>" (the name Save proposes).
 #[tauri::command]
 pub async fn new_blank_document(
     state: Shared<'_>,
@@ -2363,13 +2363,14 @@ pub async fn new_blank_document(
             ));
         }
         let pixels = vec![fill; width as usize * height as usize * 4];
+        let name = format!("SkitchCraft-{}", sc_capture::local_timestamp());
         Ok(state.store.insert_derived(
             Raster {
                 width,
                 height,
                 pixels,
             },
-            "Untitled",
+            &name,
         )?)
     })
     .await

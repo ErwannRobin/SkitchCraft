@@ -694,7 +694,7 @@ class MockBackend implements Backend {
   private clipText: string | null = null;
   async writeClipboardText(text: string): Promise<void> { this.clipText = text; }
   async readClipboardText(): Promise<string | null> { return this.clipText; }
-  async newBlankDocument(width: number, height: number): Promise<ImageSummary> { await sleep(30); return this.newDoc(`Untitled ${this.stamp()}`, width, height); }
+  async newBlankDocument(width: number, height: number): Promise<ImageSummary> { await sleep(30); return this.newDoc(`SkitchCraft-${this.stamp()}`, width, height); }
   async exportFlattened(_d: number, a: Annotation[], outPath: string, crop?: Rect | null): Promise<ExportReport> {
     await sleep(120);
     return { outPath, width: crop ? Math.round(crop.width) : MOCK_W, height: crop ? Math.round(crop.height) : MOCK_H, renderMs: 84.2, encodeMs: 910.5, bytes: 31_000_000,
