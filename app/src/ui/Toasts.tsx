@@ -31,19 +31,22 @@ export function useToasts() {
 const lifetime = (t: Toast) => (t.kind === 'error' ? 9000 : t.action ? 8000 : 4500);
 
 function Item({ t, onDismiss, paused, depth }: { t: Toast; onDismiss(id: number): void; paused: boolean; depth: number }) {
-  // the timer stops while the stack is open (being read), and starts again when it closes
+  // its settings are open: it stays until they close, even when the pointer leaves
+  const [menu, setMenu] = useState(false);
+  const hold = paused || menu;
+  // the timer stops while the notification is in use (pointed at, focused, settings open) and starts again after
   useEffect(() => {
-    if (paused) return undefined;
+    if (hold) return undefined;
     const h = setTimeout(() => onDismiss(t.id), lifetime(t));
     return () => clearTimeout(h);
-  }, [t, onDismiss, paused]);
+  }, [t, onDismiss, hold]);
   const hidden = depth > 0; // a card behind the newest one: only its edge shows
   return (
     <div className={`toast ${t.kind}`} role={t.kind === 'error' ? 'alert' : 'status'} style={{ '--depth': depth } as React.CSSProperties}
       aria-hidden={hidden || undefined} inert={hidden || undefined}>
       <div className="toast-body"><strong>{tr(t.text)}</strong>{t.detail && <small>{tr(t.detail)}</small>}</div>
       {t.action && <button type="button" className="toast-action" onClick={() => { t.action?.run(); onDismiss(t.id); }}>{tr(t.action.label)}</button>}
-      <PolicyMenu type={t.type} onChange={(p) => { if (p !== 'show') onDismiss(t.id); }} />
+      <PolicyMenu type={t.type} open={menu} setOpen={setMenu} onChange={(p) => { if (p !== 'show') onDismiss(t.id); }} />
       <button type="button" className="toast-x" onClick={() => onDismiss(t.id)} aria-label={tr('Dismiss notification')}>×</button>
     </div>
   );
@@ -52,16 +55,22 @@ function Item({ t, onDismiss, paused, depth }: { t: Toast; onDismiss(id: number)
 /**
  * Notifications, bottom right. One shows in full; when several are waiting they form a compact stack (the newest in
  * front, the older ones as edges behind it, with a count). Pointing at the stack opens it into a list with "Clear all".
+ * While the pointer or the focus is on them, notifications stay, so they can be read and their settings changed.
  */
 export function Toasts({ toasts, dismiss, clear }: { toasts: Toast[]; dismiss(id: number): void; clear?(): void }) {
   const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   const many = toasts.length > 1;
-  useEffect(() => { if (!many) setOpen(false); }, [many]);
+  // a card removed under the pointer sends no "leave": check again whenever the list changes
+  useEffect(() => {
+    const el = box.current;
+    setOpen(!!el && toasts.length > 0 && (el.matches(':hover') || el.contains(document.activeElement)));
+  }, [toasts]);
   const expanded = open && many;
   // newest first in the DOM so it sits in front of the stack
   const ordered = [...toasts].reverse();
   return (
-    <div className={`toasts${many ? ' stacked' : ''}${expanded ? ' open' : ''}`} aria-live="polite"
+    <div ref={box} className={`toasts${many ? ' stacked' : ''}${expanded ? ' open' : ''}`} aria-live="polite"
       onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onFocus={() => setOpen(true)}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}>
       {expanded && (
@@ -72,7 +81,7 @@ export function Toasts({ toasts, dismiss, clear }: { toasts: Toast[]; dismiss(id
       )}
       <div className="toasts-list">
         {ordered.map((x, i) => (expanded || i <= STACK_DEPTH) && (
-          <Item key={x.id} t={x} onDismiss={dismiss} paused={expanded} depth={expanded ? 0 : i} />
+          <Item key={x.id} t={x} onDismiss={dismiss} paused={open} depth={expanded ? 0 : i} />
         ))}
       </div>
       {many && !expanded && <span className="toasts-count" aria-label={tr('{n} notifications', { n: toasts.length })}>{toasts.length}</span>}
@@ -113,8 +122,7 @@ export function PolicyControl({ type, onChange }: { type: NotifyType; onChange?(
 }
 
 /** A bell on a notification: opens Show / Mute / Hide for its type. */
-function PolicyMenu({ type, onChange }: { type: NotifyType; onChange(p: NotifyPolicy): void }) {
-  const [open, setOpen] = useState(false);
+function PolicyMenu({ type, open, setOpen, onChange }: { type: NotifyType; open: boolean; setOpen(f: (o: boolean) => boolean): void; onChange(p: NotifyPolicy): void }) {
   return (
     <span className="toast-policy">
       <button type="button" className="toast-bell" aria-expanded={open} title={tr('Notifications like this one…')} aria-label={tr('Notifications like this one…')}
@@ -123,7 +131,7 @@ function PolicyMenu({ type, onChange }: { type: NotifyType; onChange(p: NotifyPo
           <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" />
         </svg>
       </button>
-      {open && <PolicyControl type={type} onChange={(p) => { setOpen(false); onChange(p); }} />}
+      {open && <PolicyControl type={type} onChange={(p) => { setOpen(() => false); onChange(p); }} />}
     </span>
   );
 }
