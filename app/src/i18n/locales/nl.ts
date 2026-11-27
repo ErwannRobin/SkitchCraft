@@ -804,5 +804,6 @@ const strings: Record<string, string> = {
   "One less": "Eén minder",
   "One more": "Eén meer",
   "Steps always follow each other: raising the last one moves them all": "Stappen volgen altijd op elkaar: de laatste verhogen verschuift ze allemaal",
+  "Background:": "Achtergrond:",
 };
 export default strings;

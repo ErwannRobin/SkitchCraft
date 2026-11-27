@@ -804,5 +804,6 @@ const strings: Record<string, string> = {
   "One less": "Bir eksik",
   "One more": "Bir fazla",
   "Steps always follow each other: raising the last one moves them all": "Adımlar her zaman ardışıktır: sonuncuyu artırmak hepsini kaydırır",
+  "Background:": "Arka plan:",
 };
 export default strings;
