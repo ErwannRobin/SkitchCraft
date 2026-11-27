@@ -278,8 +278,6 @@ const strings: Record<string, string> = {
   "{n} notifications": "{n} bildirim",
   "Clear all": "Tümünü temizle",
   "Rotation": "Döndürme",
-  "Move {what}": "{what} öğesini taşı",
-  "Drag to move these options": "Bu seçenekleri taşımak için sürükleyin",
   "Options": "Seçenekler",
   "Crop options": "Kırpma seçenekleri",
   "Corrections": "Düzeltmeler",
@@ -801,5 +799,11 @@ const strings: Record<string, string> = {
   "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "Sistem Ayarları ▸ Gizlilik ve Güvenlik ▸ Erişilebilirlik’te SkitchCraft’a izin verin, sonra yeniden deneyin.",
   "The window kept another size": "Pencere başka bir boyutta kaldı",
   "The app did not accept {w} × {h}: the picture is {aw} × {ah}.": "Uygulama {w} × {h} boyutunu kabul etmedi: görüntü {aw} × {ah}.",
+  "Step number": "Adım numarası",
+  "Next step": "Sonraki adım",
+  "One less": "Bir eksik",
+  "One more": "Bir fazla",
+  "Steps always follow each other: raising the last one moves them all": "Adımlar her zaman ardışıktır: sonuncuyu artırmak hepsini kaydırır",
+  "Background:": "Arka plan:",
 };
 export default strings;

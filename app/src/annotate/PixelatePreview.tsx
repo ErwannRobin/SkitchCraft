@@ -3,14 +3,15 @@
 // follows the pointer frame by frame; while the first tiles load, the last preview stays (stretched) instead of a
 // placeholder.
 import { memo, useEffect, useRef, useState, type MutableRefObject } from 'react';
-import type { ImageSummary, Rect } from '../lib/types';
-import { snapRect } from './geometry';
-import { blockAverages, blockSizeFor, eraseFill, pickLevel } from './pixelate';
+import type { Annotation, ImageSummary, Rect } from '../lib/types';
+import { annotationBounds, pivotOf, snapRect } from './geometry';
+import { blockAverages, blockSizeFor, eraseFill, eraseFillRound, pickLevel } from './pixelate';
 import type { AnimationPlayer, FrameData } from './animationPlayer';
 
 export type Fetch = (docId: number, level: number, col: number, row: number, signal?: AbortSignal) => Promise<ArrayBuffer>;
 export type FetchRef = MutableRefObject<Fetch | undefined>;
 export type RedactMode = 'pixelate' | 'erase';
+export type ImageLayer = Extract<Annotation, { kind: 'image' }>;
 interface Preview { key: string; url: string; x: number; y: number; w: number; h: number; smooth: boolean }
 
 // ---- shared tile cache (raw RGBA per tile), with in-flight requests deduplicated
@@ -34,7 +35,7 @@ function tile(fetch: Fetch, docId: number, level: number, col: number, row: numb
   return p;
 }
 
-interface Job { doc: ImageSummary; region: Rect; mode: RedactMode; block: number }
+interface Job { doc: ImageSummary; region: Rect; mode: RedactMode; block: number; layers: ImageLayer[]; round: boolean }
 type Gathered = { ready: true; s: number; lvW: number; lvH: number; lx0: number; ly0: number; rw: number; rh: number; px: Uint8ClampedArray };
 /** Level pixels of `region` grown by `pad`, or the tile requests still missing. */
 function gather(fetch: Fetch, { doc, region, mode, block }: Job): Gathered | { ready: false; wait: Promise<unknown> } {
@@ -78,6 +79,48 @@ function gatherFrame(f: FrameData, { doc, region, mode }: Job): Gathered {
   return { ready: true, s, lvW: f.w, lvH: f.h, lx0, ly0, rw, rh, px };
 }
 
+// ---- image layers (pasted or lifted pictures): decoded once, drawn over the picture's pixels before they are obscured
+const decoded = new Map<string, HTMLImageElement | Promise<unknown>>();
+function layerImage(src: string): HTMLImageElement | Promise<unknown> {
+  const hit = decoded.get(src);
+  if (hit) return hit;
+  const img = new Image();
+  const p = new Promise((done) => { img.onload = done; img.onerror = done; }).then(() => { decoded.set(src, img); });
+  img.src = src;
+  decoded.set(src, p);
+  while (decoded.size > 64) decoded.delete(decoded.keys().next().value as string);
+  return p;
+}
+/** Short ids of layer sources, for the preview keys (a source is a long data URL). */
+const srcIds = new Map<string, number>();
+const srcId = (src: string) => { let n = srcIds.get(src); if (n === undefined) srcIds.set(src, n = srcIds.size); return n; };
+const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+/** The layers that reach `region` (their turned box), and a key that changes whenever one of them does. */
+export function layersOver(layers: readonly ImageLayer[] | undefined, region: Rect): { list: ImageLayer[]; key: string } {
+  const list = (layers ?? []).filter((l) => l.src && l.bounds.width > 0 && l.bounds.height > 0 && overlaps(annotationBounds(l), region));
+  const key = list.map((l) => `${srcId(l.src)}@${l.bounds.x},${l.bounds.y},${l.bounds.width},${l.bounds.height},${l.rotation ?? 0},${l.opacity ?? 1}`).join(';');
+  return { list, key };
+}
+/** Draws `layers` over the gathered pixels (straight RGBA, at the level's scale), or the decodes still to come. */
+function withLayers(g: Gathered, layers: ImageLayer[]): Gathered | { ready: false; wait: Promise<unknown> } {
+  if (!layers.length || !canvas || g.rw < 1 || g.rh < 1) return g;
+  const imgs = layers.map((l) => layerImage(l.src));
+  const waits = imgs.filter((i): i is Promise<unknown> => i instanceof Promise);
+  if (waits.length) return { ready: false, wait: Promise.all(waits) };
+  canvas.width = g.rw; canvas.height = g.rh;
+  const c = canvas.getContext('2d'); if (!c) return g;
+  c.putImageData(new ImageData(new Uint8ClampedArray(g.px), g.rw, g.rh), 0, 0);
+  layers.forEach((l, i) => {
+    const b = l.bounds, p = pivotOf(l)!;
+    c.setTransform(g.s, 0, 0, g.s, -g.lx0, -g.ly0);
+    if (l.rotation) { c.translate(p.x, p.y); c.rotate((l.rotation * Math.PI) / 180); c.translate(-p.x, -p.y); }
+    c.globalAlpha = l.opacity != null && l.opacity < 1 ? l.opacity : 1;
+    c.drawImage(imgs[i] as HTMLImageElement, b.x, b.y, b.width, b.height);
+  });
+  c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
+  return { ...g, px: c.getImageData(0, 0, g.rw, g.rh).data };
+}
+
 const canvas = typeof document === 'undefined' ? null : document.createElement('canvas');
 function toUrl(data: Uint8ClampedArray, w: number, h: number): string | null {
   if (!canvas || w < 1 || h < 1) return null;
@@ -89,7 +132,8 @@ function toUrl(data: Uint8ClampedArray, w: number, h: number): string | null {
 
 /** The preview now, when every tile is cached; otherwise the tiles still to come. */
 function build(fetch: Fetch, job: Job, key: string, frame: FrameData | null): Preview | { wait: Promise<unknown> } | null {
-  const g = frame ? gatherFrame(frame, job) : gather(fetch, job);
+  const raw = frame ? gatherFrame(frame, job) : gather(fetch, job);
+  const g = raw.ready ? withLayers(raw, job.layers) : raw;
   if (!g.ready) return { wait: g.wait };
   const { region, mode, block } = job;
   if (mode === 'pixelate') {
@@ -107,7 +151,11 @@ function build(fetch: Fetch, job: Job, key: string, frame: FrameData | null): Pr
     const gx = Math.min(g.rw - 1, Math.max(0, ax0 + x - g.lx0)), gy = Math.min(g.rh - 1, Math.max(0, ay0 + y - g.ly0)), o = (gy * g.rw + gx) * 4;
     return [g.px[o], g.px[o + 1], g.px[o + 2], g.px[o + 3]];
   };
-  const data = eraseFill(w, h, at, { top: ay0 > 0, bottom: ay1 < lv.height, left: ax0 > 0, right: ax1 < lv.width });
+  const data = job.round
+    // the ellipse in the area's level pixels; a pixel outside the image is never read
+    ? eraseFillRound(w, h, (region.x + region.width / 2) * g.s - ax0, (region.y + region.height / 2) * g.s - ay0, (region.width / 2) * g.s, (region.height / 2) * g.s,
+      (x, y) => (ax0 + x < 0 || ay0 + y < 0 || ax0 + x >= lv.width || ay0 + y >= lv.height ? null : at(x, y)))
+    : eraseFill(w, h, at, { top: ay0 > 0, bottom: ay1 < lv.height, left: ax0 > 0, right: ax1 < lv.width });
   const url = toUrl(data, w, h);
   return url ? { key, url, x: ax0 / g.s, y: ay0 / g.s, w: w / g.s, h: h / g.s, smooth: true } : null;
 }
@@ -116,13 +164,15 @@ const done = new Map<string, Preview>();
 /** Enough for every frame of a few obscured areas of an animation. */
 const DONE_MAX = 512;
 
-export const PixelatePreview = memo(function PixelatePreview({ id, bounds, doc, fetchRef, round = false, mode = 'pixelate', player }: {
+export const PixelatePreview = memo(function PixelatePreview({ id, bounds, doc, fetchRef, round = false, mode = 'pixelate', player, layers }: {
   id: string; bounds: Rect; doc: ImageSummary | null; fetchRef: FetchRef; scale: number; live?: boolean;
   /** Only the inscribed ellipse (matches the exporter's pixel-centre test). */
   round?: boolean;
   mode?: RedactMode;
   /** When the picture is an animation the app plays: the preview follows the frame on screen. */
   player?: AnimationPlayer | null;
+  /** Image layers: drawn into the picture before it is obscured. */
+  layers?: ImageLayer[];
 }) {
   // the frame on screen (re-rendered as the animation plays)
   const [fi, setFi] = useState(() => (player?.info() ? player.index() : -1));
@@ -134,10 +184,11 @@ export const PixelatePreview = memo(function PixelatePreview({ id, bounds, doc, 
   }, [player]);
   const r = doc ? snapRect(bounds, doc.width, doc.height) : bounds;
   const block = blockSizeFor(bounds.width, bounds.height);
-  const key = doc ? `${doc.docId}:${mode}:${r.x},${r.y},${r.width},${r.height}:${block}${fi >= 0 ? `:f${fi}` : ''}` : '';
+  const over = layersOver(layers, r);
+  const key = doc ? `${doc.docId}:${mode}${round ? 'o' : ''}:${r.x},${r.y},${r.width},${r.height}:${block}${fi >= 0 ? `:f${fi}` : ''}${over.key ? `:${over.key}` : ''}` : '';
   const [pv, setPv] = useState<Preview | null>(() => done.get(key) ?? null);
-  const latest = useRef({ doc, r, block, key, mode, frame: null as FrameData | null });
-  latest.current = { doc, r, block, key, mode, frame: fi >= 0 && player ? player.frame(fi) : null };
+  const latest = useRef({ doc, r, block, key, mode, round, frame: null as FrameData | null, layers: over.list });
+  latest.current = { doc, r, block, key, mode, round, frame: fi >= 0 && player ? player.frame(fi) : null, layers: over.list };
   const frame = useRef(0);
   // bumped when tiles this preview waited for have arrived: the effect runs again and builds from the cache
   const [tick, setTick] = useState(0);
@@ -145,12 +196,12 @@ export const PixelatePreview = memo(function PixelatePreview({ id, bounds, doc, 
   useEffect(() => {
     const run = () => {
       frame.current = 0;
-      const { doc: d, r: rr, block: bl, key: k, mode: m, frame: fr } = latest.current;
+      const { doc: d, r: rr, block: bl, key: k, mode: m, round: ro, frame: fr, layers: ls } = latest.current;
       const f = fetchRef.current;
       if (!d || !f || rr.width < 1 || rr.height < 1) return;
       const cached = done.get(k);
       if (cached) { setPv(cached); return; }
-      const res = build(f, { doc: d, region: rr, mode: m, block: bl }, k, fr);
+      const res = build(f, { doc: d, region: rr, mode: m, block: bl, layers: ls, round: ro }, k, fr);
       if (!res) return;
       if ('wait' in res) { void res.wait.then(() => setTick((n) => n + 1)); return; }
       if (done.size > DONE_MAX) done.delete(done.keys().next().value as string);

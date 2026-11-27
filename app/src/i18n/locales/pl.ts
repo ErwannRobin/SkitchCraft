@@ -278,8 +278,6 @@ const strings: Record<string, string> = {
   "{n} notifications": "Powiadomienia: {n}",
   "Clear all": "Wyczyść wszystko",
   "Rotation": "Obrót",
-  "Move {what}": "Przenieś {what}",
-  "Drag to move these options": "Przeciągnij, aby przenieść te opcje",
   "Options": "Opcje",
   "Crop options": "Opcje kadrowania",
   "Corrections": "Korekty",
@@ -801,5 +799,11 @@ const strings: Record<string, string> = {
   "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "Zezwól aplikacji SkitchCraft w Ustawieniach systemowych ▸ Prywatność i ochrona ▸ Dostępność, a potem spróbuj ponownie.",
   "The window kept another size": "Okno zachowało inny rozmiar",
   "The app did not accept {w} × {h}: the picture is {aw} × {ah}.": "Aplikacja nie przyjęła {w} × {h}: obraz ma {aw} × {ah}.",
+  "Step number": "Numer kroku",
+  "Next step": "Następny krok",
+  "One less": "O jeden mniej",
+  "One more": "O jeden więcej",
+  "Steps always follow each other: raising the last one moves them all": "Kroki zawsze następują po sobie: podniesienie ostatniego przesuwa wszystkie",
+  "Background:": "Tło:",
 };
 export default strings;

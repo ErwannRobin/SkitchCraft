@@ -1,5 +1,6 @@
 // Options bar above the image (Skitch-style): crop settings while the crop tool is picked, else the settings of the
-// selected elements (colour, fill or background, width, border, a stamp's text, an obscured area's shape).
+// selected elements (colour, fill or background, width, border, a stamp's text, a step's number, an obscured area's shape).
+// The step marker tool shows the number the next click places.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type PointerEvent as RPointerEvent } from 'react';
 import { t } from '../i18n';
 import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, STAMPS, type AnnotatorApi, type PlaceItem, type StampId } from '../annotate/toolState';
@@ -7,7 +8,8 @@ import type { Annotation, Color, Rect } from '../lib/types';
 import { EyeOffIcon, GlyphIcon, ImageCommandIcon, Svg, TrashIcon } from './icons';
 import { isLinkNote } from '../viewer/pdfLinks';
 import { isIdentity, type CorrectionKind, type Corrections } from '../edit/corrections';
-import { FILL_GLYPH, GLYPH, REDACT_GLYPH, STAMP_GLYPH } from './toolGlyphs';
+import { FILL_GLYPH, REDACT_GLYPH, SHAPE_GLYPH, STAMP_GLYPH } from './toolGlyphs';
+import { BOX_SHAPES, boxShapeOf, type BoxShape } from '../annotate/restyle';
 import { ColorPicker, PipetteIcon } from './ColorPicker';
 import { formatHex } from './color';
 import { startEyedropper } from './eyedropper';
@@ -16,6 +18,7 @@ import { SizeChips, sizeContext, sizeSubject } from './sizeGlyphs';
 import { keyTip, useKeysShown } from './shortcutHints';
 import { PlaceItemIcon } from './StampPreview';
 import { useAdvanced } from './advancedMode';
+import { MAX_STEP, MIN_STEP } from '../annotate/steps';
 
 const rgb = (c: Color) => `rgb(${c.r}, ${c.g}, ${c.b})`;
 const same = (a: Color | undefined | null, b: Color | undefined | null) => !!a && !!b && a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
@@ -29,7 +32,9 @@ const TEXT_BACKGROUNDS: { name: string; color: Color | null }[] = [
   { name: 'Yellow', color: { r: 255, g: 204, b: 0, a: 255 } },
 ];
 
-function Swatches({ label, choices, value, onPick }: { label: string; choices: { name: string; color: Color | null }[]; value: Color | null | undefined; onPick(c: Color | null): void }) {
+function Swatches({ label, caption, choices, value, onPick }: {
+  label: string; /** Text shown before the swatches. */ caption?: string; choices: { name: string; color: Color | null }[]; value: Color | null | undefined; onPick(c: Color | null): void;
+}) {
   const pop = usePopover(true); // the colour picker: Tab moves between its controls
   const custom = !!value && value.a > 0 && !choices.some((c) => same(c.color, value));
   const hex = custom && value ? formatHex(value).toUpperCase() : '';
@@ -37,11 +42,12 @@ function Swatches({ label, choices, value, onPick }: { label: string; choices: {
   const pipette = () => { pop.close(false); startEyedropper(onPick); };
   return (
     <div className="ctx-group" role="group" aria-label={label}>
-      <span className="ctx-cap">{t(label)}</span>
+      {caption && <span className="ctx-cap">{caption}</span>}
       <span className="ctx-group" role="radiogroup" aria-label={label}>
         {choices.map((c) => (
           <button key={c.name} type="button" role="radio" aria-checked={c.color ? same(c.color, value) : !value} className="ctx-sw" title={`${t(label)}: ${t(c.name)}`} aria-label={t(c.name)}
-            onClick={() => onPick(c.color)}>
+            // keeps the focus where it is: a text being typed takes the colour instead of closing
+            onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(c.color)}>
             <span className={`swatch${!c.color || c.color.a === 0 ? ' swatch-none' : ''}`} style={c.color && c.color.a > 0 ? { background: rgb(c.color) } : undefined} />
           </button>
         ))}
@@ -203,7 +209,6 @@ function CropBar({ annot, rotation }: { annot: AnnotatorApi; rotation?: CropRota
   }, []);
   return (
     <div ref={bar} className={`ctxbar crop-${layout}`} role="toolbar" aria-label={t('Crop options')}>
-      <span className="ctx-title"><GlyphIcon g={GLYPH.crop} size={18} />{t('Crop')}</span>
       {advanced && (
         <div className="ctx-group" role="radiogroup" aria-label={t('Aspect ratio')}>
           {CROP_RATIOS.map((r) => (
@@ -269,8 +274,7 @@ function StampLabel({ annot, stamp }: { annot: AnnotatorApi; stamp: Extract<Anno
   };
   return (
     <label className="ctx-group">
-      <span className="ctx-cap">{t('Text')}</span>
-      <input ref={ref} className="ctx-text" value={v} placeholder={t('No text')} maxLength={40} onChange={(e) => setV(e.target.value)} onBlur={commit}
+      <input ref={ref} className="ctx-text" aria-label={t('Text')} value={v} placeholder={t('No text')} maxLength={40} onChange={(e) => setV(e.target.value)} onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') { commit(); ref.current?.blur(); } else if (e.key === 'Escape') { setV(stamp.label ?? ''); ref.current?.blur(); } e.stopPropagation(); }} />
     </label>
   );
@@ -278,13 +282,41 @@ function StampLabel({ annot, stamp }: { annot: AnnotatorApi; stamp: Extract<Anno
 
 const STAMP_IDS = Object.keys(STAMPS) as StampId[];
 
+const STEP_TIP = 'Steps always follow each other: raising the last one moves them all';
+
+/** A step number: typed, or one less / one more (annotate/steps.ts keeps the steps consecutive). */
+function StepNumber({ label, value, onSet }: { label: string; value: number; onSet(v: number): void }) {
+  const [v, setV] = useState(String(value));
+  useEffect(() => setV(String(value)), [value]);
+  const commit = () => {
+    const n = parseInt(v, 10);
+    if (Number.isFinite(n) && n !== value) onSet(n); else setV(String(value));
+  };
+  return (
+    <div className="ctx-group" role="group" aria-label={t(label)} title={t(STEP_TIP)}>
+      <button type="button" className="ctx-icon" title={t('One less')} aria-label={t('One less')} disabled={value <= MIN_STEP} onClick={() => onSet(value - 1)}>
+        <Svg size={16}><path d="M6 12h12" /></Svg>
+      </button>
+      <input className="ctx-num ctx-step" inputMode="numeric" aria-label={t(label)} value={v} onChange={(e) => setV(e.target.value.replace(/\D/g, ''))} onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') { commit(); e.currentTarget.blur(); }
+          else if (e.key === 'Escape') { setV(String(value)); e.currentTarget.blur(); }
+          else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); onSet(value + (e.key === 'ArrowUp' ? 1 : -1)); }
+          e.stopPropagation();
+        }} />
+      <button type="button" className="ctx-icon" title={t('One more')} aria-label={t('One more')} disabled={value >= MAX_STEP} onClick={() => onSet(value + 1)}>
+        <Svg size={16}><path d="M6 12h12M12 6v12" /></Svg>
+      </button>
+    </div>
+  );
+}
+
 /** A stamp's kind (its sign and colour together): picked as icons, not as a colour. */
 function StampKinds({ annot, stamps }: { annot: AnnotatorApi; stamps: Extract<Annotation, { kind: 'stamp' }>[] }) {
   const first = stamps[0];
   const defaults = new Set(STAMP_IDS.map((id) => t(STAMPS[id].label)));
   return (
     <div className="ctx-group" role="radiogroup" aria-label={t('Stamp')}>
-      <span className="ctx-cap">{t('Stamp')}</span>
       {STAMP_IDS.map((id) => {
         const st = STAMPS[id];
         const on = first.symbol === st.symbol && same(first.color, st.color);
@@ -313,7 +345,6 @@ function ImageOpacity({ annot, image }: { annot: AnnotatorApi; image: Extract<An
   };
   return (
     <label className="ctx-group">
-      <span className="ctx-cap">{t('Opacity')}</span>
       <input type="range" className="ctx-range" min={10} max={100} step={1} value={v} aria-label={t('Opacity')} aria-valuetext={`${v} %`}
         onChange={(e) => setV(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
       <span className="ctx-cap" aria-hidden="true">{v} %</span>
@@ -321,7 +352,9 @@ function ImageOpacity({ annot, image }: { annot: AnnotatorApi; image: Extract<An
   );
 }
 
-function ItemBar({ annot, items }: { annot: AnnotatorApi; items: Annotation[] }) {
+/** The options of the selected elements. `simple` (simple mode): only what the left tool strip lacks (no colour, size,
+ * border or delete); nothing when the selection has no such option. */
+function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items: Annotation[]; simple?: boolean }) {
   useKeysShown(); // tooltips follow the "Show shortcuts" switch
   const kinds = new Set(items.map((a) => a.kind));
   const sizeCtx = items.map((a) => sizeContext('select', undefined, sizeSubject(a))).find((c) => c !== null) ?? null;
@@ -330,28 +363,25 @@ function ItemBar({ annot, items }: { annot: AnnotatorApi; items: Annotation[] })
   const shapes = items.some((a) => a.kind === 'rect' || a.kind === 'ellipse');
   const text = items.find((a): a is Extract<Annotation, { kind: 'text' }> => a.kind === 'text');
   const stamp = items.length === 1 && items[0].kind === 'stamp' ? items[0] : null;
+  const marker = items.length === 1 && items[0].kind === 'marker' ? items[0] : null;
   const image = items.find((a): a is Extract<Annotation, { kind: 'image' }> => a.kind === 'image');
   const redaction = items.find((a): a is Extract<Annotation, { kind: 'redaction' }> => a.kind === 'redaction' && a.method !== 'solid');
+  const boxes = items.filter((a) => boxShapeOf(a) !== null);
+  const boxShape = boxes.length && boxes.every((a) => boxShapeOf(a) === boxShapeOf(boxes[0])) ? boxShapeOf(boxes[0]) : null;
+  const stamps = items.some((a) => a.kind === 'stamp');
+  if (simple && !(stamp || marker || image || redaction || text || boxes.length || stamps)) return null;
   return (
     <div className="ctxbar" role="toolbar" aria-label={`${title} options`}>
-      <span className="ctx-title">{title}</span>
       {stamp && <StampLabel annot={annot} stamp={stamp} />}
+      {marker && <StepNumber label="Step number" value={marker.number} onSet={(v) => annot.setStepNumber(marker.id, v)} />}
       {image && <ImageOpacity annot={annot} image={image} />}
       {items.some((a) => a.kind === 'stamp') && <StampKinds annot={annot} stamps={items.filter((a): a is Extract<Annotation, { kind: 'stamp' }> => a.kind === 'stamp')} />}
-      {[...kinds].some((k) => !NO_COLOUR.has(k)) && <Swatches label={t('Colour')} choices={PALETTE} value={st.color} onPick={(c) => c && annot.setStyle({ color: c })} />}
-      {shapes && (
-        <div className="ctx-group" role="radiogroup" aria-label={t('Fill')}>
-          <span className="ctx-cap">{t('Fill')}</span>
-          {(['outline', 'filled'] as const).map((f) => (
-            <button key={f} type="button" role="radio" aria-checked={(f === 'filled') === !!st.shapeFill} className="ctx-icon" title={f === 'filled' ? 'Filled' : 'Outline'} aria-label={f === 'filled' ? 'Filled' : 'Outline'}
-              onClick={() => annot.setStyle({ shapeFill: f === 'filled' })}><GlyphIcon g={FILL_GLYPH[f]} size={18} /></button>
-          ))}
-        </div>
-      )}
-      {text && <Swatches label={t('Background')} choices={TEXT_BACKGROUNDS} value={text.background}
+      {!simple && [...kinds].some((k) => !NO_COLOUR.has(k)) && <Swatches label={t('Colour')} choices={PALETTE} value={st.color} onPick={(c) => c && annot.setStyle({ color: c })} />}
+      {boxes.length > 0 && <BoxShapes annot={annot} value={boxShape} fill={shapes ? !!st.shapeFill : null} />}
+      {text && <Swatches label={t('Background')} caption={t('Background:')} choices={TEXT_BACKGROUNDS} value={text.background}
         onPick={(c) => annot.updateSelected((a) => (a.kind === 'text' ? { ...a, background: c } : a))} />}
-      {sizeCtx && <SizeChips ctx={sizeCtx} value={st.size} onPick={(size) => annot.setStyle({ size })} />}
-      {[...kinds].some((k) => !NO_BORDER.has(k)) && <Swatches label={t('Border')} choices={OUTLINE_CHOICES.slice(0, 3)} value={st.outline} onPick={(c) => c && annot.setStyle({ outline: c })} />}
+      {!simple && sizeCtx && <SizeChips ctx={sizeCtx} value={st.size} onPick={(size) => annot.setStyle({ size })} />}
+      {!simple && [...kinds].some((k) => !NO_BORDER.has(k)) && <Swatches label={t('Border')} choices={OUTLINE_CHOICES.slice(0, 3)} value={st.outline} onPick={(c) => c && annot.setStyle({ outline: c })} />}
       {redaction && (() => {
         const round = redaction.shape === 'ellipse', erase = redaction.method === 'erase';
         const set = (patch: { shape?: 'rect' | 'ellipse'; method?: 'pixelate' | 'erase' }) =>
@@ -360,14 +390,12 @@ function ItemBar({ annot, items }: { annot: AnnotatorApi; items: Annotation[] })
         return (
           <>
             <div className="ctx-group" role="radiogroup" aria-label={t('Effect')}>
-              <span className="ctx-cap">{t('Effect')}</span>
               {([false, true] as const).map((e) => (
                 <button key={String(e)} type="button" role="radio" aria-checked={erase === e} className="ctx-icon" title={t(e ? 'Remove' : 'Pixelate')} aria-label={t(e ? 'Remove' : 'Pixelate')}
                   onClick={() => set({ method: e ? 'erase' : 'pixelate' })}><GlyphIcon g={glyph(e, round)} size={18} /></button>
               ))}
             </div>
             <div className="ctx-group" role="radiogroup" aria-label={t('Shape')}>
-              <span className="ctx-cap">{t('Shape')}</span>
               {(['rect', 'ellipse'] as const).map((sh) => (
                 <button key={sh} type="button" role="radio" aria-checked={(redaction.shape ?? 'rect') === sh} className="ctx-icon" title={t(sh === 'rect' ? 'Rectangle' : 'Round')} aria-label={t(sh === 'rect' ? 'Rectangle' : 'Round')}
                   onClick={() => set({ shape: sh })}><GlyphIcon g={glyph(erase, sh === 'ellipse')} size={18} /></button>
@@ -376,9 +404,40 @@ function ItemBar({ annot, items }: { annot: AnnotatorApi; items: Annotation[] })
           </>
         );
       })()}
-      <button type="button" className="ctx-icon danger" title={keyTip(t('Delete'), '⌫')} aria-label={t('Delete')} onClick={() => annot.deleteSelected()}><TrashIcon /></button>
+      {!simple && <button type="button" className="ctx-icon danger" title={keyTip(t('Delete'), '⌫')} aria-label={t('Delete')} onClick={() => annot.deleteSelected()}><TrashIcon /></button>}
     </div>
   );
+}
+
+const SHAPE_LABEL: Record<BoxShape, string> = { roundRect: 'Rounded rectangle', rect: 'Rectangle', ellipse: 'Ellipse', highlightBox: 'Highlight box' };
+
+/** A box's shape (rounded rectangle, rectangle, ellipse, highlight box) and, `fill` not null, outline or filled. Picking a
+ * shape switches the selected boxes and the shape tool to it. */
+function BoxShapes({ annot, value, fill }: { annot: AnnotatorApi; value: BoxShape | null; fill: boolean | null }) {
+  return (
+    <>
+      <div className="ctx-group" role="radiogroup" aria-label={t('Shape')}>
+        {BOX_SHAPES.map((sh) => (
+          <button key={sh} type="button" role="radio" aria-checked={value === sh} className="ctx-icon" title={t(SHAPE_LABEL[sh])} aria-label={t(SHAPE_LABEL[sh])}
+            onClick={() => annot.setStyle({ shape: sh })}><GlyphIcon g={SHAPE_GLYPH[sh]} size={18} /></button>
+        ))}
+      </div>
+      {fill !== null && (
+        <div className="ctx-group" role="radiogroup" aria-label={t('Fill')}>
+          {(['outline', 'filled'] as const).map((f) => (
+            <button key={f} type="button" role="radio" aria-checked={(f === 'filled') === fill} className="ctx-icon" title={t(f === 'filled' ? 'Filled' : 'Outline')} aria-label={t(f === 'filled' ? 'Filled' : 'Outline')}
+              onClick={() => annot.setStyle({ shapeFill: f === 'filled' })}><GlyphIcon g={FILL_GLYPH[f]} size={18} /></button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The shape tool's shape and fill (a highlight box and a line have no fill). */
+function ShapeToolChoices({ annot }: { annot: AnnotatorApi }) {
+  const sh = annot.style.shape;
+  return <BoxShapes annot={annot} value={sh === 'line' ? null : sh} fill={sh === 'line' || sh === 'highlightBox' ? null : annot.style.shapeFill} />;
 }
 
 interface Pos { x: number; y: number }
@@ -406,47 +465,6 @@ export function placeBar(W: number, H: number, w: number, h: number, avoid: Rect
   return best;
 }
 
-/** The options bar, floating where it does not hide what it applies to; drag it by its grip to put it elsewhere
- * (it stays there while it is open). */
-function Floating({ avoid, label, children }: { avoid: Rect | null; label: string; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [auto, setAuto] = useState<Pos | null>(null);
-  const [manual, setManual] = useState<Pos | null>(null);
-  const drag = useRef<{ dx: number; dy: number } | null>(null);
-  const area = () => { const p = ref.current?.parentElement; return p ? { W: p.clientWidth, H: p.clientHeight } : null; };
-  const place = () => {
-    const el = ref.current, ar = area(); if (!el || !ar) return;
-    const p = placeBar(ar.W, ar.H, el.offsetWidth, el.offsetHeight, avoid);
-    setAuto((q) => (q && Math.abs(q.x - p.x) < 0.5 && Math.abs(q.y - p.y) < 0.5 ? q : p));
-  };
-  useLayoutEffect(place);
-  useEffect(() => {
-    const el = ref.current, parent = el?.parentElement; if (!el || !parent || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => place()); ro.observe(el); ro.observe(parent);
-    return () => ro.disconnect();
-  });
-  const pos = manual ?? auto;
-  return (
-    <div ref={ref} className={`ctx-float${manual ? ' moved' : ''}`} style={pos ? { left: pos.x, top: pos.y } : { left: '50%', top: 10, translate: '-50% 0', visibility: 'hidden' }}>
-      <span className="ctx-grip" role="separator" aria-label={t('Move {what}', { what: label })} title={t('Drag to move these options')}
-        onPointerDown={(e) => {
-          const el = ref.current; if (!el) return;
-          e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId);
-          drag.current = { dx: e.clientX - el.offsetLeft, dy: e.clientY - el.offsetTop };
-        }}
-        onPointerMove={(e) => {
-          const d = drag.current, el = ref.current, ar = area(); if (!d || !el || !ar) return;
-          setManual({ x: Math.max(0, Math.min(ar.W - el.offsetWidth, e.clientX - d.dx)), y: Math.max(0, Math.min(ar.H - el.offsetHeight, e.clientY - d.dy)) });
-        }}
-        onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
-        onDoubleClick={() => setManual(null)}>
-        <svg width="8" height="16" viewBox="0 0 8 16" aria-hidden="true">{[2, 6].map((x) => [3, 8, 13].map((y) => <circle key={`${x}${y}`} cx={x} cy={y} r="1.3" />))}</svg>
-      </span>
-      {children}
-    </div>
-  );
-}
-
 /** Advanced mode: the options sit in a band above the image, as part of the background (the image makes room for them). */
 function Dock({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -472,18 +490,12 @@ function StyleBar({ annot }: { annot: AnnotatorApi }) {
   const sizeCtx = sizeContext(tool, tool === 'pen' ? st.pen : st.shape);
   return (
     <div className="ctxbar" role="toolbar" aria-label={t('Options')}>
+      {tool === 'marker' && <StepNumber label="Next step" value={annot.nextStep} onSet={annot.setNextStep} />}
       {colour && <Swatches label={t('Colour')} choices={PALETTE} value={st.color} onPick={(c) => c && annot.setStyle({ color: c })} />}
-      {tool === 'shape' && (
-        <div className="ctx-group" role="radiogroup" aria-label={t('Fill')}>
-          <span className="ctx-cap">{t('Fill')}</span>
-          {(['outline', 'filled'] as const).map((f) => (
-            <button key={f} type="button" role="radio" aria-checked={(f === 'filled') === !!st.shapeFill} className="ctx-icon" title={f === 'filled' ? 'Filled' : 'Outline'} aria-label={f === 'filled' ? 'Filled' : 'Outline'}
-              onClick={() => annot.setStyle({ shapeFill: f === 'filled' })}><GlyphIcon g={FILL_GLYPH[f]} size={18} /></button>
-          ))}
-        </div>
-      )}
+      {tool === 'shape' && <ShapeToolChoices annot={annot} />}
       {sizeCtx && <SizeChips ctx={sizeCtx} value={st.size} onPick={(size) => annot.setStyle({ size })} />}
       {colour && <Swatches label={t('Border')} choices={OUTLINE_CHOICES.slice(0, 3)} value={st.outline} onPick={(c) => c && annot.setStyle({ outline: c })} />}
+      {tool === 'text' && <Swatches label={t('Background')} caption={t('Background:')} choices={TEXT_BACKGROUNDS} value={annot.textBackground} onPick={(c) => annot.setTextBackground(c)} />}
     </div>
   );
 }
@@ -514,10 +526,9 @@ function StampToolBar({ annot, item }: { annot: AnnotatorApi; item: PlaceItem })
   const sizeCtx = sizeContext('stamp', undefined, item.type);
   return (
     <div className="ctxbar" role="toolbar" aria-label={t('Options')}>
-      <span className="ctx-title"><PlaceItemIcon item={item} />{item.type === 'emoji' && t('Emoji')}</span>
+      <span className="ctx-title" title={item.type === 'emoji' ? t('Emoji') : undefined}><PlaceItemIcon item={item} /></span>
       {item.type === 'stamp' && (
         <div className="ctx-group" role="radiogroup" aria-label={t('Stamp')}>
-          <span className="ctx-cap">{t('Stamp')}</span>
           {STAMP_IDS.map((id) => {
             const k = STAMPS[id];
             return (
@@ -535,24 +546,38 @@ function StampToolBar({ annot, item }: { annot: AnnotatorApi; item: PlaceItem })
   );
 }
 
-export function ContextBar({ annot, avoid = null, rotation, pinned = false, inBand = false }: {
-  annot: AnnotatorApi; avoid?: Rect | null; rotation?: CropRotation;
-  /** Advanced mode: the options sit in a band above the image instead of floating over it. */
+/** The background of texts: the selected ones, the one being typed, and the next ones. */
+function TextBackgroundBar({ annot, value }: { annot: AnnotatorApi; value: Color | null }) {
+  return (
+    <div className="ctxbar" role="toolbar" aria-label={t('Options')}>
+      <Swatches label={t('Background')} caption={t('Background:')} choices={TEXT_BACKGROUNDS} value={value} onPick={(c) => annot.setTextBackground(c)} />
+    </div>
+  );
+}
+
+export function ContextBar({ annot, rotation, pinned = false, inBand = false }: {
+  annot: AnnotatorApi; rotation?: CropRotation;
+  /** Advanced mode: the options sit on their own line in the band above the image. */
   pinned?: boolean;
-  /** Simple mode (pointer, crop and stamp tools): the options sit on the line of the Advanced switch (the band above the image). */
+  /** Simple mode: the options sit on the line of the Advanced switch (the band above the image), as part of the background. */
   inBand?: boolean;
 }) {
   const ids = new Set(annot.selectedIds);
   const items = annot.selectedIds.length ? annot.annotations.filter((a) => ids.has(a.id)) : [];
   const crop = annot.tool === 'crop' && annot.cropDraft;
-  // the pointer tool's options, nothing selected: hide or clear the annotations (greyed out with none)
-  const hideSwitch = annot.tool === 'select' && !items.length && !crop;
-  const stamp = annot.tool === 'stamp' && !items.length ? annot.stampItem : null;
-  const content = crop ? <CropBar annot={annot} rotation={rotation} /> : items.length ? <ItemBar annot={annot} items={items} />
-    : hideSwitch ? <SelectBar annot={annot} /> : stamp ? <StampToolBar annot={annot} item={stamp} /> : null;
+  if (pinned) {
+    const content = crop ? <CropBar annot={annot} rotation={rotation} /> : items.length ? <ItemBar annot={annot} items={items} />
+      : annot.tool === 'select' ? <SelectBar annot={annot} /> : annot.tool === 'stamp' && annot.stampItem ? <StampToolBar annot={annot} item={annot.stampItem} /> : <StyleBar annot={annot} />;
+    return <Dock>{content}</Dock>;
+  }
+  if (!inBand) return null;
+  const content = crop ? <CropBar annot={annot} rotation={rotation} /> : items.length ? <ItemBar annot={annot} items={items} simple />
+    : annot.tool === 'select' ? <SelectBar annot={annot} />
+    : annot.tool === 'stamp' && annot.stampItem ? <StampToolBar annot={annot} item={annot.stampItem} />
+    : annot.tool === 'marker' ? <div className="ctxbar" role="toolbar" aria-label={t('Options')}><StepNumber label="Next step" value={annot.nextStep} onSet={annot.setNextStep} /></div>
+    : annot.tool === 'text' ? <TextBackgroundBar annot={annot} value={annot.textBackground} />
+    : annot.tool === 'shape' ? <div className="ctxbar" role="toolbar" aria-label={t('Options')}><ShapeToolChoices annot={annot} /></div>
+    : null;
   // the crop options do not fit one line next to the switch in a narrow window: they wrap, the band grows
-  if (inBand) return content ? <div className={`ctx-band${crop ? ' wrap' : ''}`}>{content}</div> : null;
-  if (pinned) return <Dock>{content ?? <StyleBar annot={annot} />}</Dock>;
-  if (!content) return null;
-  return <Floating avoid={avoid} label={t(crop ? 'Crop options' : 'Options')}>{content}</Floating>;
+  return content ? <div className={`ctx-band${crop ? ' wrap' : ''}`}>{content}</div> : null;
 }

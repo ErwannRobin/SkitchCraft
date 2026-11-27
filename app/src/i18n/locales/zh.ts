@@ -278,8 +278,6 @@ const strings: Record<string, string> = {
   "{n} notifications": "{n} 条通知",
   "Clear all": "全部清除",
   "Rotation": "旋转",
-  "Move {what}": "移动{what}",
-  "Drag to move these options": "拖动以移动这些选项",
   "Options": "选项",
   "Crop options": "裁剪选项",
   "Corrections": "校正",
@@ -801,5 +799,11 @@ const strings: Record<string, string> = {
   "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "请在“系统设置”▸“隐私与安全性”▸“辅助功能”中允许 SkitchCraft，然后重试。",
   "The window kept another size": "窗口保持了另一个尺寸",
   "The app did not accept {w} × {h}: the picture is {aw} × {ah}.": "该应用不接受 {w} × {h}：图片为 {aw} × {ah}。",
+  "Step number": "步骤编号",
+  "Next step": "下一步",
+  "One less": "减一",
+  "One more": "加一",
+  "Steps always follow each other: raising the last one moves them all": "步骤始终连续：调大最后一个会让全部一起移动",
+  "Background:": "背景：",
 };
 export default strings;

@@ -278,8 +278,6 @@ const strings: Record<string, string> = {
   "{n} notifications": "การแจ้งเตือน {n} รายการ",
   "Clear all": "ล้างทั้งหมด",
   "Rotation": "การหมุน",
-  "Move {what}": "ย้าย {what}",
-  "Drag to move these options": "ลากเพื่อย้ายตัวเลือกเหล่านี้",
   "Options": "ตัวเลือก",
   "Crop options": "ตัวเลือกการครอบตัด",
   "Corrections": "การแก้ไข",
@@ -801,5 +799,11 @@ const strings: Record<string, string> = {
   "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "อนุญาต SkitchCraft ใน การตั้งค่าระบบ ▸ ความเป็นส่วนตัวและความปลอดภัย ▸ การช่วยการเข้าถึง แล้วลองอีกครั้ง",
   "The window kept another size": "หน้าต่างคงขนาดอื่นไว้",
   "The app did not accept {w} × {h}: the picture is {aw} × {ah}.": "แอปไม่ยอมรับขนาด {w} × {h}: ภาพมีขนาด {aw} × {ah}",
+  "Step number": "หมายเลขขั้นตอน",
+  "Next step": "ขั้นตอนถัดไป",
+  "One less": "ลดหนึ่ง",
+  "One more": "เพิ่มหนึ่ง",
+  "Steps always follow each other: raising the last one moves them all": "ขั้นตอนจะเรียงต่อกันเสมอ: เพิ่มเลขขั้นตอนสุดท้ายจะเลื่อนทั้งหมด",
+  "Background:": "พื้นหลัง:",
 };
 export default strings;

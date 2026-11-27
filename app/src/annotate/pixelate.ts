@@ -52,16 +52,33 @@ function smoothSide(raw: Px[]): Px[] {
   });
 }
 
+/** Depth (px) over which a removed area goes from the exact pixels around it to its smooth blend. */
+export const featherOf = (w: number, h: number) => Math.max(1.5, 0.15 * Math.min(w, h));
+const mix = (a: Px, b: Px, t: number) => a.map((v, k) => v + (b[k] - v) * t) as Px;
+
 /**
  * "Remove": fills a w x h area with a Coons patch of the colours just outside it (mirrors `erase_fill` in sc-annotate).
- * `at(x, y)` reads a pixel around the area (x in -1..w, y in -1..h); a side is passed as false when it lies outside the
- * image, and is then interpolated from its corners so the hidden pixels are never used. Returns RGBA w x h.
+ * The sides are smoothed for the inside, but near each side the fill uses the exact pixels next to it, so the area has no
+ * visible edge. `at(x, y)` reads a pixel around the area (x in -1..w, y in -1..h); a side is passed as false when it lies
+ * outside the image, and is then interpolated from its corners so the hidden pixels are never used. Returns RGBA w x h.
  */
 export function eraseFill(w: number, h: number, at: (x: number, y: number) => Px, sides: { top: boolean; bottom: boolean; left: boolean; right: boolean }): Uint8ClampedArray {
-  const row = (y: number) => smoothSide(Array.from({ length: w }, (_, i) => at(i, y)));
-  const col = (x: number) => smoothSide(Array.from({ length: h }, (_, j) => at(x, j)));
-  let top = sides.top ? row(-1) : null, bottom = sides.bottom ? row(h) : null;
-  let left = sides.left ? col(-1) : null, right = sides.right ? col(w) : null;
+  const rawRow = (y: number) => Array.from({ length: w }, (_, i) => at(i, y));
+  const rawCol = (x: number) => Array.from({ length: h }, (_, j) => at(x, j));
+  const raw = { top: sides.top ? rawRow(-1) : null, bottom: sides.bottom ? rawRow(h) : null, left: sides.left ? rawCol(-1) : null, right: sides.right ? rawCol(w) : null };
+  const smooth = { top: raw.top && smoothSide(raw.top), bottom: raw.bottom && smoothSide(raw.bottom), left: raw.left && smoothSide(raw.left), right: raw.right && smoothSide(raw.right) };
+  const sharp = coonsPatch(w, h, raw), soft = coonsPatch(w, h, smooth), feather = featherOf(w, h);
+  const out = new Uint8ClampedArray(w * h * 4);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const d = Math.min(i + 0.5, w - i - 0.5, j + 0.5, h - j - 0.5), f = Math.max(0, 1 - d / feather), o = (j * w + i) * 4;
+    for (let k = 0; k < 4; k++) out[o + k] = soft[o + k] + (sharp[o + k] - soft[o + k]) * f;
+  }
+  return out;
+}
+
+/** Coons patch of four sides (a missing side is interpolated from its corners), as floats. */
+function coonsPatch(w: number, h: number, sides: { top: Px[] | null; bottom: Px[] | null; left: Px[] | null; right: Px[] | null }): Float32Array {
+  let { top, bottom, left, right } = sides;
   const avg = (vs: (Px | undefined)[]): Px | null => {
     const got = vs.filter((v): v is Px => !!v);
     if (!got.length) return null;
@@ -73,10 +90,9 @@ export function eraseFill(w: number, h: number, at: (x: number, y: number) => Px
   const mean = avg([first(top), last(top), first(bottom), last(bottom), first(left), last(left), first(right), last(right)]) ?? [128, 128, 128, 255];
   const tl = avg([first(top), first(left)]) ?? mean, tr = avg([last(top), first(right)]) ?? mean;
   const bl = avg([first(bottom), last(left)]) ?? mean, br = avg([last(bottom), last(right)]) ?? mean;
-  const lerp = (a: Px, b: Px, t: number) => a.map((v, k) => v + (b[k] - v) * t) as Px;
-  const fill = (a: Px, b: Px, n: number) => Array.from({ length: n }, (_, i) => lerp(a, b, (i + 0.5) / n));
+  const fill = (a: Px, b: Px, n: number) => Array.from({ length: n }, (_, i) => mix(a, b, (i + 0.5) / n));
   top ??= fill(tl, tr, w); bottom ??= fill(bl, br, w); left ??= fill(tl, bl, h); right ??= fill(tr, br, h);
-  const out = new Uint8ClampedArray(w * h * 4);
+  const out = new Float32Array(w * h * 4);
   for (let j = 0; j < h; j++) {
     const v = (j + 0.5) / h;
     for (let i = 0; i < w; i++) {
@@ -88,4 +104,54 @@ export function eraseFill(w: number, h: number, at: (x: number, y: number) => Px
     }
   }
   return out;
+}
+
+/**
+ * "Remove", round: fills the ellipse (centre cx, cy, radii rx, ry, in the pixels of the w x h box; a pixel belongs to it
+ * when its centre does) with a gradient from the pixels just outside its edge to their mean at the centre (mirrors
+ * `erase_fill_round` in sc-annotate). As for the rectangle, the edge itself takes the exact pixels around it.
+ * `at(x, y)` reads a pixel (any x, y of the box grown by one), or null where it lies outside the image. Pixels outside the
+ * ellipse stay transparent. Returns RGBA w x h.
+ */
+export function eraseFillRound(w: number, h: number, cx: number, cy: number, rx: number, ry: number, at: (x: number, y: number) => Px | null): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(w * h * 4);
+  if (!(rx > 0 && ry > 0)) return out;
+  const n = Math.min(4096, Math.max(16, Math.ceil(2 * Math.PI * Math.max(rx, ry))));
+  const got = Array.from({ length: n }, (_, k) => {
+    const a = (2 * Math.PI * k) / n;
+    return at(Math.floor(cx + (rx + 1) * Math.cos(a)), Math.floor(cy + (ry + 1) * Math.sin(a)));
+  });
+  const raw = ringFill(got);
+  const r = Math.max(1, Math.floor(n / 24));
+  const smooth = raw.map((_, i) => {
+    const acc: Px = [0, 0, 0, 0];
+    for (let d = -r; d <= r; d++) { const p = raw[(i + d + n) % n]; for (let k = 0; k < 4; k++) acc[k] += p[k]; }
+    return acc.map((v) => v / (2 * r + 1)) as Px;
+  });
+  const centre = raw.reduce((a, p) => a.map((v, k) => v + p[k] / n) as Px, [0, 0, 0, 0] as Px);
+  const feather = featherOf(2 * rx, 2 * ry), rmin = Math.min(rx, ry);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const dx = (i + 0.5 - cx) / rx, dy = (j + 0.5 - cy) / ry, rho = Math.hypot(dx, dy);
+    if (rho > 1) continue;
+    let t = (Math.atan2(dy, dx) / (2 * Math.PI)) * n; if (t < 0) t += n;
+    const k0 = Math.floor(t) % n, k1 = (k0 + 1) % n, fr = t - Math.floor(t);
+    const f = Math.max(0, 1 - ((1 - rho) * rmin) / feather);
+    const edge = mix(mix(smooth[k0], smooth[k1], fr), mix(raw[k0], raw[k1], fr), f);
+    const v = mix(centre, edge, rho), o = (j * w + i) * 4;
+    for (let k = 0; k < 4; k++) out[o + k] = v[k];
+  }
+  return out;
+}
+
+/** Samples around a ring: those outside the image (null) take the colours of the nearest ones each side. */
+function ringFill(got: (Px | null)[]): Px[] {
+  const n = got.length, known = got.map((p, i) => (p ? i : -1)).filter((i) => i >= 0);
+  if (!known.length) return got.map(() => [128, 128, 128, 255] as Px);
+  return got.map((p, i) => {
+    if (p) return p;
+    let a = i, b = i;
+    while (!got[(a + n) % n]) a--;
+    while (!got[b % n]) b++;
+    return mix(got[(a + n) % n]!, got[b % n]!, (i - a) / (b - a));
+  });
 }

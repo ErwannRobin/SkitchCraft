@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Annotation, Color } from '../lib/types';
 import { EMPTY_HISTORY, historyPush, historyUndo } from './history';
-import { fillAnnotation, restyleAnnotation, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
+import { boxShapeOf, convertBoxShape, fillAnnotation, restyleAnnotation, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 
 const PINK: Color = { r: 240, g: 50, b: 110, a: 255 };
 const BLUE: Color = { r: 10, g: 132, b: 255, a: 255 };
@@ -98,5 +98,25 @@ describe('image annotation', () => {
   it('contributes no style to the chrome', () => {
     expect(styleOfAnnotation({ ...img, outline: PINK } as Annotation, 4)).toEqual({});
     expect(toolStyleFromAnnotation(img, 4)).toEqual({});
+  });
+});
+
+describe('convertBoxShape', () => {
+  const C = { r: 10, g: 20, b: 30, a: 255 }, box = { x: 0, y: 0, width: 100, height: 50 }, bounds = box;
+  const rect: Annotation = { kind: 'rect', id: 'r', bounds, stroke: { color: C, width: 4 }, fill: null, cornerRadius: 0, rotation: 15 };
+  it('switches a box between its shapes, keeping place, colour and turn', () => {
+    expect(boxShapeOf(rect)).toBe('rect');
+    const round = convertBoxShape(rect, 'roundRect', 2);
+    expect(round).toMatchObject({ kind: 'rect', bounds, rotation: 15 });
+    expect(boxShapeOf(round)).toBe('roundRect');
+    expect(convertBoxShape(rect, 'ellipse', 2)).toMatchObject({ kind: 'ellipse', id: 'r', bounds, stroke: { color: C, width: 4 }, rotation: 15 });
+    const hl = convertBoxShape(rect, 'highlightBox', 2);
+    expect(hl).toMatchObject({ kind: 'highlight', bounds, color: { ...C, a: 115 }, rotation: 15 });
+    expect(convertBoxShape(hl, 'rect', 6)).toMatchObject({ kind: 'rect', stroke: { color: C, width: 6 }, fill: null, cornerRadius: 0 });
+  });
+  it('leaves anything but a box, and link notes, as they are', () => {
+    const marker: Annotation = { kind: 'marker', id: 'm', position: { x: 0, y: 0 }, number: 1, color: C, radius: 5 };
+    expect(convertBoxShape(marker, 'ellipse', 2)).toBe(marker);
+    expect(convertBoxShape(rect, 'rect', 2)).toBe(rect);
   });
 });

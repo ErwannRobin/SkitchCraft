@@ -1499,9 +1499,11 @@ fn redact(
         }
         RedactionMethod::Erase => {
             let (w, h) = (cv.w as usize, cv.h as usize);
-            erase_fill(data, stride, w, h, (x0, y0, x1, y1), |px, py| {
-                !round || inside(px, py)
-            });
+            if round {
+                erase_fill_round(data, stride, w, h, (x0, y0, x1, y1), (ecx, ecy, erx, ery));
+            } else {
+                erase_fill(data, stride, w, h, (x0, y0, x1, y1));
+            }
         }
         RedactionMethod::Pixelate => {
             let span = (x1 - x0).max(y1 - y0);
@@ -1544,24 +1546,19 @@ fn redact(
     Draw::Done
 }
 
-/// One side of the frame around an erased area: the pixels just outside it, lightly smoothed, or `None`
-/// when that side lies outside the image (its pixels inside the area must never be read).
-fn erase_side(
-    data: &[u8],
-    stride: usize,
-    pts: impl Iterator<Item = (usize, usize)>,
-) -> Vec<[f32; 4]> {
-    let raw: Vec<[f32; 4]> = pts
-        .map(|(x, y)| {
-            let i = y * stride + x * 4;
-            [
-                data[i] as f32,
-                data[i + 1] as f32,
-                data[i + 2] as f32,
-                data[i + 3] as f32,
-            ]
-        })
-        .collect();
+type Px = [f32; 4];
+
+/// The pixels at `pts`.
+fn read_px(data: &[u8], stride: usize, pts: impl Iterator<Item = (usize, usize)>) -> Vec<Px> {
+    pts.map(|(x, y)| {
+        let i = y * stride + x * 4;
+        [0, 1, 2, 3].map(|k| data[i + k] as f32)
+    })
+    .collect()
+}
+
+/// One side of the frame around an erased area, lightly smoothed (a box of a sixth of its length).
+fn smooth_side(raw: &[Px]) -> Vec<Px> {
     let n = raw.len();
     let r = (n / 12).max(1);
     (0..n)
@@ -1578,24 +1575,32 @@ fn erase_side(
         .collect()
 }
 
-/// Replaces the area with a Coons patch of the colours around it (a smooth gradient from every side). Sides
-/// outside the image are interpolated from their corners, so the hidden pixels are never used. Mirrors
-/// `eraseFill` in the UI.
-fn erase_fill(
-    data: &mut [u8],
-    stride: usize,
-    w: usize,
-    h: usize,
-    (x0, y0, x1, y1): (usize, usize, usize, usize),
-    keep: impl Fn(usize, usize) -> bool,
-) {
-    let (aw, ah) = (x1 - x0, y1 - y0);
-    let top = (y0 > 0).then(|| erase_side(data, stride, (x0..x1).map(|x| (x, y0 - 1))));
-    let bottom = (y1 < h).then(|| erase_side(data, stride, (x0..x1).map(|x| (x, y1))));
-    let left = (x0 > 0).then(|| erase_side(data, stride, (y0..y1).map(|y| (x0 - 1, y))));
-    let right = (x1 < w).then(|| erase_side(data, stride, (y0..y1).map(|y| (x1, y))));
-    let avg = |vs: &[Option<[f32; 4]>]| -> Option<[f32; 4]> {
-        let got: Vec<[f32; 4]> = vs.iter().flatten().copied().collect();
+/// Depth (px) over which a removed area goes from the exact pixels around it to its smooth blend.
+fn feather_of(w: f32, h: f32) -> f32 {
+    (0.15 * w.min(h)).max(1.5)
+}
+
+fn mix(a: Px, b: Px, t: f32) -> Px {
+    [0, 1, 2, 3].map(|k| a[k] + (b[k] - a[k]) * t)
+}
+
+/// Writes a blended pixel (premultiplied: colour never above alpha).
+fn put_px(data: &mut [u8], o: usize, v: Px) {
+    let px = v.map(|c| c.round().clamp(0.0, 255.0) as u8);
+    data[o..o + 4].copy_from_slice(&[px[0].min(px[3]), px[1].min(px[3]), px[2].min(px[3]), px[3]]);
+}
+
+/// Coons patch of four sides (a missing side is interpolated from its corners), `aw` x `ah` values.
+fn coons_patch(
+    aw: usize,
+    ah: usize,
+    top: Option<Vec<Px>>,
+    bottom: Option<Vec<Px>>,
+    left: Option<Vec<Px>>,
+    right: Option<Vec<Px>>,
+) -> Vec<Px> {
+    let avg = |vs: &[Option<Px>]| -> Option<Px> {
+        let got: Vec<Px> = vs.iter().flatten().copied().collect();
         (!got.is_empty()).then(|| {
             let mut a = [0f32; 4];
             for g in &got {
@@ -1606,8 +1611,8 @@ fn erase_fill(
             a.map(|v| v / got.len() as f32)
         })
     };
-    let first = |s: &Option<Vec<[f32; 4]>>| s.as_ref().map(|v| v[0]);
-    let last = |s: &Option<Vec<[f32; 4]>>| s.as_ref().map(|v| v[v.len() - 1]);
+    let first = |s: &Option<Vec<Px>>| s.as_ref().map(|v| v[0]);
+    let last = |s: &Option<Vec<Px>>| s.as_ref().map(|v| v[v.len() - 1]);
     let mean = avg(&[
         first(&top),
         last(&top),
@@ -1623,25 +1628,21 @@ fn erase_fill(
     let tr = avg(&[last(&top), first(&right)]).unwrap_or(mean);
     let bl = avg(&[first(&bottom), last(&left)]).unwrap_or(mean);
     let br = avg(&[last(&bottom), last(&right)]).unwrap_or(mean);
-    let lerp = |a: [f32; 4], b: [f32; 4], t: f32| [0, 1, 2, 3].map(|k| a[k] + (b[k] - a[k]) * t);
-    let side = |s: Option<Vec<[f32; 4]>>, a: [f32; 4], b: [f32; 4], n: usize| {
+    let side = |s: Option<Vec<Px>>, a: Px, b: Px, n: usize| {
         s.unwrap_or_else(|| {
             (0..n)
-                .map(|i| lerp(a, b, (i as f32 + 0.5) / n as f32))
+                .map(|i| mix(a, b, (i as f32 + 0.5) / n as f32))
                 .collect()
         })
     };
     let (top, bottom) = (side(top, tl, tr, aw), side(bottom, bl, br, aw));
     let (left, right) = (side(left, tl, bl, ah), side(right, tr, br, ah));
+    let mut out = Vec::with_capacity(aw * ah);
     for j in 0..ah {
         let v = (j as f32 + 0.5) / ah as f32;
         for i in 0..aw {
-            let (x, y) = (x0 + i, y0 + j);
-            if !keep(x, y) {
-                continue;
-            }
             let u = (i as f32 + 0.5) / aw as f32;
-            let px = [0, 1, 2, 3].map(|k| {
+            out.push([0, 1, 2, 3].map(|k| {
                 let edges = (1.0 - v) * top[i][k]
                     + v * bottom[i][k]
                     + (1.0 - u) * left[j][k]
@@ -1650,16 +1651,141 @@ fn erase_fill(
                     + u * (1.0 - v) * tr[k]
                     + (1.0 - u) * v * bl[k]
                     + u * v * br[k];
-                (edges - corners).round().clamp(0.0, 255.0) as u8
-            });
-            let o = y * stride + x * 4;
-            // premultiplied pixels: colour never above alpha
-            data[o..o + 4].copy_from_slice(&[
-                px[0].min(px[3]),
-                px[1].min(px[3]),
-                px[2].min(px[3]),
-                px[3],
-            ]);
+                edges - corners
+            }));
+        }
+    }
+    out
+}
+
+/// Replaces the area with a Coons patch of the colours around it (a smooth gradient from every side). Near each side
+/// the fill uses the exact pixels next to it, so the area has no visible edge. Sides outside the image are
+/// interpolated from their corners, so the hidden pixels are never used. Mirrors `eraseFill` in the UI.
+fn erase_fill(
+    data: &mut [u8],
+    stride: usize,
+    w: usize,
+    h: usize,
+    (x0, y0, x1, y1): (usize, usize, usize, usize),
+) {
+    let (aw, ah) = (x1 - x0, y1 - y0);
+    let top = (y0 > 0).then(|| read_px(data, stride, (x0..x1).map(|x| (x, y0 - 1))));
+    let bottom = (y1 < h).then(|| read_px(data, stride, (x0..x1).map(|x| (x, y1))));
+    let left = (x0 > 0).then(|| read_px(data, stride, (y0..y1).map(|y| (x0 - 1, y))));
+    let right = (x1 < w).then(|| read_px(data, stride, (y0..y1).map(|y| (x1, y))));
+    let sm = |s: &Option<Vec<Px>>| s.as_deref().map(smooth_side);
+    let soft = coons_patch(aw, ah, sm(&top), sm(&bottom), sm(&left), sm(&right));
+    let sharp = coons_patch(aw, ah, top, bottom, left, right);
+    let feather = feather_of(aw as f32, ah as f32);
+    for j in 0..ah {
+        for i in 0..aw {
+            let d = (i as f32 + 0.5)
+                .min(aw as f32 - i as f32 - 0.5)
+                .min(j as f32 + 0.5)
+                .min(ah as f32 - j as f32 - 0.5);
+            let f = (1.0 - d / feather).max(0.0);
+            let n = j * aw + i;
+            put_px(
+                data,
+                (y0 + j) * stride + (x0 + i) * 4,
+                mix(soft[n], sharp[n], f),
+            );
+        }
+    }
+}
+
+/// Round "remove": fills the ellipse (centre `cx`, `cy`, radii `rx`, `ry`; a pixel belongs to it when its centre
+/// does) with a gradient from the pixels just outside its edge to their mean at the centre. The edge itself takes the
+/// exact pixels around it; samples outside the image take the colours of the nearest ones. Mirrors `eraseFillRound`.
+fn erase_fill_round(
+    data: &mut [u8],
+    stride: usize,
+    w: usize,
+    h: usize,
+    (x0, y0, x1, y1): (usize, usize, usize, usize),
+    (cx, cy, rx, ry): (f64, f64, f64, f64),
+) {
+    if !(rx > 0.0 && ry > 0.0) {
+        return;
+    }
+    let n = ((2.0 * std::f64::consts::PI * rx.max(ry)).ceil() as usize).clamp(16, 4096);
+    let got: Vec<Option<Px>> = (0..n)
+        .map(|k| {
+            let a = 2.0 * std::f64::consts::PI * k as f64 / n as f64;
+            let (x, y) = (
+                (cx + (rx + 1.0) * a.cos()).floor(),
+                (cy + (ry + 1.0) * a.sin()).floor(),
+            );
+            (x >= 0.0 && y >= 0.0 && (x as usize) < w && (y as usize) < h)
+                .then(|| read_px(data, stride, std::iter::once((x as usize, y as usize)))[0])
+        })
+        .collect();
+    let raw: Vec<Px> = if got.iter().all(Option::is_none) {
+        vec![[128.0, 128.0, 128.0, 255.0]; n]
+    } else {
+        (0..n)
+            .map(|i| {
+                got[i].unwrap_or_else(|| {
+                    let (mut a, mut b) = (i as isize, i as isize);
+                    let at = |k: isize| got[k.rem_euclid(n as isize) as usize];
+                    while at(a).is_none() {
+                        a -= 1;
+                    }
+                    while at(b).is_none() {
+                        b += 1;
+                    }
+                    mix(
+                        at(a).unwrap(),
+                        at(b).unwrap(),
+                        (i as isize - a) as f32 / (b - a) as f32,
+                    )
+                })
+            })
+            .collect()
+    };
+    let r = (n / 24).max(1) as isize;
+    let smooth: Vec<Px> = (0..n as isize)
+        .map(|i| {
+            let mut acc = [0f32; 4];
+            for d in -r..=r {
+                let p = raw[(i + d).rem_euclid(n as isize) as usize];
+                for k in 0..4 {
+                    acc[k] += p[k];
+                }
+            }
+            acc.map(|v| v / (2 * r + 1) as f32)
+        })
+        .collect();
+    let mut centre = [0f32; 4];
+    for p in &raw {
+        for k in 0..4 {
+            centre[k] += p[k] / n as f32;
+        }
+    }
+    let feather = feather_of(2.0 * rx as f32, 2.0 * ry as f32);
+    let rmin = rx.min(ry) as f32;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let dx = (x as f64 + 0.5 - cx) / rx;
+            let dy = (y as f64 + 0.5 - cy) / ry;
+            let rho = dx.hypot(dy);
+            if rho > 1.0 {
+                continue;
+            }
+            let mut t = dy.atan2(dx) / (2.0 * std::f64::consts::PI) * n as f64;
+            if t < 0.0 {
+                t += n as f64;
+            }
+            let k0 = (t.floor() as usize) % n;
+            let k1 = (k0 + 1) % n;
+            let fr = (t - t.floor()) as f32;
+            let f = (1.0 - (1.0 - rho as f32) * rmin / feather).max(0.0);
+            let edge = mix(
+                mix(smooth[k0], smooth[k1], fr),
+                mix(raw[k0], raw[k1], fr),
+                f,
+            );
+            put_px(data, y * stride + x * 4, mix(centre, edge, rho as f32));
         }
     }
 }

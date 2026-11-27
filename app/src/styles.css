@@ -418,17 +418,9 @@ html.overhang .drag-tab { height: calc(30px + var(--tab-drop)); bottom: calc(-1 
 .palette-slot.palette-off > * { opacity: 0.35; pointer-events: none; }
 
 /* Options bar above the image: crop settings, or the selected element's settings */
-/* the options bar floats where it does not hide what it applies to; its grip moves it */
 /* options bars stay under the top bar's menus (z 5) and above the image */
-.ctx-float { position: absolute; z-index: 3; max-width: calc(100% - 16px); animation: pop-in var(--dur) var(--ease); }
-.ctx-float:not(.moved) { transition: left var(--dur) var(--ease), top var(--dur) var(--ease); }
-.ctx-grip { position: absolute; left: 3px; top: 0; bottom: 0; width: 16px; z-index: 1; display: grid; place-items: center; cursor: grab; color: var(--muted); border-radius: 10px 0 0 10px; touch-action: none; }
-.ctx-grip:hover { color: var(--text); }
-.ctx-grip:active { cursor: grabbing; }
-.ctx-grip svg { fill: currentColor; }
 .ctxbar { position: relative; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 14px;
   padding: 6px 10px 6px 24px; border-radius: 12px; background: var(--pop); border: 1px solid var(--pop-border); box-shadow: var(--shadow); color: var(--text); font-size: 12px; }
-.ctx-float .ctxbar { padding-right: 14px; }
 /* pinned: a band above the image, drawn as part of the background around it (no box, no border) */
 /* the current tool's keys: faint text on the left of the image, under the options band (ui/ToolKeys.tsx) */
 .stage { isolation: isolate; } /* the hint text below sits behind the image (z-index -1), above the stage background */
@@ -491,6 +483,7 @@ html.overhang .drag-tab { height: calc(30px + var(--tab-drop)); bottom: calc(-1 
 .ctx-num, .ctx-text { height: 26px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--bezel-border); background: var(--field); color: var(--text); font-variant-numeric: tabular-nums;
   -webkit-user-select: text; user-select: text; outline: none; }
 .ctx-num { width: 64px; text-align: center; }
+.ctx-num.ctx-step { width: 48px; }
 .ctx-text { width: 150px; }
 .ctx-range { width: 90px; accent-color: var(--accent); }
 .ctx-num:focus, .ctx-text:focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }

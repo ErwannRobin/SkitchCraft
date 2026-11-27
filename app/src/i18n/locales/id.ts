@@ -278,8 +278,6 @@ const strings: Record<string, string> = {
   "{n} notifications": "{n} notifikasi",
   "Clear all": "Hapus semua",
   "Rotation": "Rotasi",
-  "Move {what}": "Pindahkan {what}",
-  "Drag to move these options": "Seret untuk memindahkan opsi ini",
   "Options": "Opsi",
   "Crop options": "Opsi pangkas",
   "Corrections": "Koreksi",
@@ -801,5 +799,11 @@ const strings: Record<string, string> = {
   "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "Izinkan SkitchCraft di Pengaturan Sistem ▸ Privasi & Keamanan ▸ Aksesibilitas, lalu coba lagi.",
   "The window kept another size": "Jendela mempertahankan ukuran lain",
   "The app did not accept {w} × {h}: the picture is {aw} × {ah}.": "Aplikasi tidak menerima {w} × {h}: gambarnya {aw} × {ah}.",
+  "Step number": "Nomor langkah",
+  "Next step": "Langkah berikutnya",
+  "One less": "Kurangi satu",
+  "One more": "Tambah satu",
+  "Steps always follow each other: raising the last one moves them all": "Langkah selalu berurutan: menaikkan yang terakhir menggeser semuanya",
+  "Background:": "Latar:",
 };
 export default strings;

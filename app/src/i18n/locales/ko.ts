@@ -278,8 +278,6 @@ const strings: Record<string, string> = {
   "{n} notifications": "알림 {n}개",
   "Clear all": "모두 지우기",
   "Rotation": "회전",
-  "Move {what}": "{what} 이동",
-  "Drag to move these options": "드래그하여 이 옵션 이동",
   "Options": "옵션",
   "Crop options": "자르기 옵션",
   "Corrections": "보정",
@@ -801,5 +799,11 @@ const strings: Record<string, string> = {
   "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "'시스템 설정' ▸ '개인정보 보호 및 보안' ▸ '손쉬운 사용'에서 SkitchCraft를 허용한 다음 다시 시도하세요.",
   "The window kept another size": "윈도우가 다른 크기를 유지했습니다",
   "The app did not accept {w} × {h}: the picture is {aw} × {ah}.": "앱이 {w} × {h} 크기를 받아들이지 않았습니다. 이미지는 {aw} × {ah}입니다.",
+  "Step number": "단계 번호",
+  "Next step": "다음 단계",
+  "One less": "하나 줄이기",
+  "One more": "하나 늘리기",
+  "Steps always follow each other: raising the last one moves them all": "단계는 항상 연속됩니다. 마지막 번호를 올리면 모두 함께 바뀝니다",
+  "Background:": "배경:",
 };
 export default strings;

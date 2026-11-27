@@ -53,7 +53,7 @@ export function TextEditor({ ed, view, vp, onCommit, onCancel }: {
       style={{
         position: 'absolute', left, top, margin: 0, padding: 0, border: 0, resize: 'none', overflow: 'hidden', whiteSpace: 'pre', minWidth: 0,
         transform: ed.rotation ? `rotate(${ed.rotation}deg)` : 'none', transformOrigin: `0px ${lead}px`,
-        width: w * s, height: lines.length * 1.25 * size * s, background: 'transparent', outline: `1px dashed ${ACCENT}`, outlineOffset: line ? 2 : 4,
+        width: w * s, height: lines.length * 1.25 * size * s, background: !line && ed.background ? rgba(ed.background) : 'transparent', outline: `1px dashed ${ACCENT}`, outlineOffset: line ? 2 : 4,
         // a line of the page's own text keeps the page's font, weight, spacing, ink and size, with no halo or shadow: it is
         // the document's text
         ...(line ? lineStyle(line, size * s, 1.25) : { font: `bold ${size * s}px/1.25 ${FONT_STACK}` }),
