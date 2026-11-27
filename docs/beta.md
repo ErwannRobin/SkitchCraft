@@ -118,6 +118,22 @@ Links to give testers (always the newest version):
 Anyone with a link can download; the links are not secret. That is fine for a beta of a free app, but do not post
 them publicly if you want to keep the beta small.
 
+### Without GitHub Actions (macOS only)
+
+When the Actions minutes run out, a Mac can build and publish the macOS release itself:
+
+```sh
+make release-mac                       # asks the key password, builds, shows the files, asks before uploading
+NOTES=notes.txt make release-mac       # release notes from a file instead of the local tag v<version>
+PUBLISH=0 make release-mac             # build only (target/release-mac/<version>/)
+```
+
+It needs the updater key (`~/.tauri/skitchcraft.key`, or `KEY=path`) and `npx wrangler login`. It signs the app with
+`APPLE_SIGNING_IDENTITY` when set (and notarizes with `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`), ad hoc
+otherwise. Only macOS is built: the new `latest.json` keeps the previous Windows and Linux download links, but apps on
+those systems get no update until the Release workflow publishes one. Do not push the `v<version>` tag while
+publishing this way: it starts the Release workflow, which would publish again over it.
+
 ## What the app does for the beta
 
 All of it is in `app/src/support/` and `app/src-tauri/src/support.rs`.
