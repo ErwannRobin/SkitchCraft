@@ -164,7 +164,9 @@ fn erase_at_the_image_edge_never_reads_the_hidden_pixels() {
     for y in 0..h {
         for x in 0..w {
             let i = ((y * w + x) * 4) as usize;
-            b[i..i + 4].copy_from_slice(if x < 10 && y < 10 {
+            // the content is the disc the round area covers (pixel centres in the ellipse); its box corners stay visible
+            let (dx, dy) = ((x as f64 + 0.5 - 5.0) / 5.0, (y as f64 + 0.5 - 5.0) / 5.0);
+            b[i..i + 4].copy_from_slice(if dx * dx + dy * dy <= 1.0 {
                 &[255, 255, 255, 255]
             } else {
                 &[0, 120, 0, 255]
@@ -189,4 +191,77 @@ fn erase_at_the_image_edge_never_reads_the_hidden_pixels() {
     .unwrap();
     // centre of the round area takes the green around it, not the white inside
     assert_eq!(px(&b, w, 5, 5)[0], 0);
+}
+
+#[test]
+fn erase_has_no_edge() {
+    // a horizontal ramp: every pixel just inside the area matches the one just outside it
+    let (w, h) = (80u32, 60u32);
+    let mut b = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let i = ((y * w + x) * 4) as usize;
+            let v = (x * 3) as u8;
+            b[i..i + 4].copy_from_slice(&[v, 100, 255 - v, 255]);
+        }
+    }
+    let before = b.clone();
+    let bounds = Rect {
+        x: 20.0,
+        y: 15.0,
+        width: 40.0,
+        height: 30.0,
+    };
+    render(w, h, &mut b, &[erase(bounds, false)], &FontSet::empty()).unwrap();
+    let close = |a: [u8; 4], c: [u8; 4]| (0..4).all(|k| (a[k] as i32 - c[k] as i32).abs() <= 6);
+    for y in 15..45 {
+        assert!(
+            close(px(&b, w, 20, y), px(&before, w, 19, y)),
+            "left edge at {y}"
+        );
+        assert!(
+            close(px(&b, w, 59, y), px(&before, w, 60, y)),
+            "right edge at {y}"
+        );
+    }
+    for x in 20..60 {
+        assert!(
+            close(px(&b, w, x, 15), px(&before, w, x, 14)),
+            "top edge at {x}"
+        );
+        assert!(
+            close(px(&b, w, x, 44), px(&before, w, x, 45)),
+            "bottom edge at {x}"
+        );
+    }
+}
+
+#[test]
+fn round_erase_blends_from_its_edge_to_the_centre() {
+    // red above, blue below: the round area goes from red at its top to blue at its bottom, their mean in the middle
+    let (w, h) = (60u32, 60u32);
+    let mut b = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let i = ((y * w + x) * 4) as usize;
+            b[i..i + 4].copy_from_slice(if y < 30 {
+                &[200, 0, 0, 255]
+            } else {
+                &[0, 0, 200, 255]
+            });
+        }
+    }
+    let bounds = Rect {
+        x: 10.0,
+        y: 10.0,
+        width: 40.0,
+        height: 40.0,
+    };
+    render(w, h, &mut b, &[erase(bounds, true)], &FontSet::empty()).unwrap();
+    let (top, mid, bottom) = (px(&b, w, 30, 11), px(&b, w, 30, 30), px(&b, w, 30, 48));
+    assert!(top[0] > 180 && top[2] < 20, "{top:?}");
+    assert!(bottom[2] > 180 && bottom[0] < 20, "{bottom:?}");
+    assert!((mid[0] as i32 - mid[2] as i32).abs() < 30, "{mid:?}");
+    // outside the ellipse (a corner of its box) nothing changes
+    assert_eq!(px(&b, w, 11, 11), [200, 0, 0, 255]);
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockAverages, blockSizeFor, eraseFill, pickLevel } from './pixelate';
+import { blockAverages, blockSizeFor, eraseFill, eraseFillRound, pickLevel } from './pixelate';
 
 describe('pixelate', () => {
   it('block size', () => {
@@ -32,5 +32,37 @@ describe('eraseFill', () => {
     const o = (1 * 10 + 9) * 4; expect(out[o + 2]).toBeGreaterThan(out[o]); // right pixel bluish
     const edge = eraseFill(4, 4, () => [0, 120, 0, 255], { top: false, bottom: true, left: false, right: true });
     expect(edge[1]).toBeGreaterThan(100);
+  });
+});
+
+describe('eraseFill edges', () => {
+  it('matches the pixels just outside the area (no visible edge)', () => {
+    type P = [number, number, number, number];
+    const ramp = (x: number): P => [x * 6, 100, 255 - x * 6, 255];
+    const w = 30, h = 20, out = eraseFill(w, h, (x) => ramp(x), { top: true, bottom: true, left: true, right: true });
+    const at = (x: number, y: number) => Array.from(out.slice((y * w + x) * 4, (y * w + x) * 4 + 4));
+    const close = (a: number[], b: number[]) => a.every((v, k) => Math.abs(v - b[k]) <= 6);
+    for (let y = 0; y < h; y++) { expect(close(at(0, y), ramp(-1))).toBe(true); expect(close(at(w - 1, y), ramp(w))).toBe(true); }
+    for (let x = 0; x < w; x++) { expect(close(at(x, 0), ramp(x))).toBe(true); expect(close(at(x, h - 1), ramp(x))).toBe(true); }
+  });
+});
+
+describe('eraseFillRound', () => {
+  it('goes from the colours around its edge to their mean at the centre', () => {
+    const red: [number, number, number, number] = [200, 0, 0, 255], blue: [number, number, number, number] = [0, 0, 200, 255];
+    const out = eraseFillRound(40, 40, 20, 20, 20, 20, (_x, y) => (y < 20 ? red : blue));
+    const at = (x: number, y: number) => Array.from(out.slice((y * 40 + x) * 4, (y * 40 + x) * 4 + 4));
+    expect(at(20, 1)[0]).toBeGreaterThan(180);
+    expect(at(20, 38)[2]).toBeGreaterThan(180);
+    const mid = at(20, 20); expect(Math.abs(mid[0] - mid[2])).toBeLessThan(30);
+    expect(at(0, 0)[3]).toBe(0); // outside the ellipse: untouched (transparent)
+  });
+
+  it('fills from the samples inside the image only', () => {
+    const green: [number, number, number, number] = [0, 120, 0, 255];
+    // the pixels above and left of the box lie outside the image (null): they must not count
+    const out = eraseFillRound(10, 10, 5, 5, 5, 5, (x, y) => (x < 0 || y < 0 ? null : green));
+    expect(out[(5 * 10 + 5) * 4 + 1]).toBe(120);
+    expect(out[(5 * 10 + 5) * 4]).toBe(0);
   });
 });

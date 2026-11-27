@@ -2,6 +2,7 @@ import { Fragment, useMemo, useRef } from 'react';
 import type { CanvasCtx } from '../viewer/ImageCanvas';
 import type { Size, View } from '../viewer/viewport';
 import { AnnotationItem } from './AnnotationItem';
+import type { ImageLayer } from './PixelatePreview';
 import { paintOrder } from './geometry';
 import { CropOverlay, MarqueeOverlay, PixelSelectionOverlay, SelectionOverlay } from './SelectionOverlay';
 import { TextEditor } from './TextEditor';
@@ -26,6 +27,8 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
   const hidden = an.annotationsHidden;
   const ordered = useMemo(() => (hidden ? [] : paintOrder(annotations)), [annotations, hidden]);
   const draftRedaction = draft?.kind === 'redaction' ? draft : null;
+  // the image layers are part of the picture: obscured areas hide them too (as the exporter does)
+  const layers = useMemo(() => annotations.filter((a): a is ImageLayer => a.kind === 'image'), [annotations]);
   // where the draft goes in paint order: after the last image layer and the last pixelate (pixelate draft) or the last
   // redaction (solid draft)
   const solidDraft = draftRedaction?.method === 'solid';
@@ -49,12 +52,12 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
         </defs>
         <g transform={`matrix(${s} 0 0 ${s} ${tx} ${ty})`}>
           <g transform={tilt ? `rotate(${tilt} ${ctx.doc.width / 2} ${ctx.doc.height / 2})` : undefined}>
-          {draftRedaction && lastRedaction < 0 && <AnnotationItem a={draftRedaction} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} live />}
+          {draftRedaction && lastRedaction < 0 && <AnnotationItem a={draftRedaction} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} layers={layers} live />}
           {ordered.map((a, i) => (
             <Fragment key={a.id}>
-              {a.id === editor?.id ? null : <AnnotationItem a={a} scale={s} filters={filters} doc={ctx.doc} fetchRef={fetchRef} player={player} />}
+              {a.id === editor?.id ? null : <AnnotationItem a={a} scale={s} filters={filters} doc={ctx.doc} fetchRef={fetchRef} player={player} layers={a.kind === 'redaction' ? layers : undefined} />}
               {/* a redaction draft sits with the redactions, below every other annotation but the image layers (as once committed) */}
-              {draftRedaction && i === lastRedaction && <AnnotationItem a={draftRedaction} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} live />}
+              {draftRedaction && i === lastRedaction && <AnnotationItem a={draftRedaction} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} layers={layers} live />}
             </Fragment>
           ))}
           {draft && !draftRedaction && <AnnotationItem a={draft} scale={s} filters={false} doc={ctx.doc} fetchRef={fetchRef} player={player} live />}
