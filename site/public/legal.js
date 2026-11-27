@@ -1,4 +1,4 @@
-// The privacy policy's header, as on the home page: the hairline once the page has scrolled, the light/dark switch and
+// The header of the privacy policy and of the page not found, as on the home page: the hairline once the page has scrolled, the light/dark switch and
 // the language list. The same choices are kept (sc-theme, sc-lang); see app.js for the home page's own copy.
 import { LANG, t } from './i18n.js';
 
@@ -34,11 +34,12 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
 });
 paintTheme();
 
-// A pick is kept and leads to the policy in that language.
+// A pick is kept and leads to the policy in that language; from the page not found, to the home page in that language.
 const select = $('[data-lang-pick]');
 select?.addEventListener('change', () => {
   try { localStorage.setItem('sc-lang', select.value); } catch { /* the home page then follows the browser */ }
-  location.href = `${select.value === 'en' ? '' : `/${select.value}`}/privacy${location.hash}`;
+  const page = document.body.classList.contains('lost-page') ? '' : `privacy${location.hash}`;
+  location.href = `${select.value === 'en' ? '' : `/${select.value}`}/${page}`;
 });
 // Back to this page from the cache: show its own language again, not the one picked before leaving.
 addEventListener('pageshow', () => { if (select) select.value = LANG; });

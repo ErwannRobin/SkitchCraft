@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { allKeys, loadLocale, normalize, ogLocales, PAGES, parsePage, PUBLIC, renderPage, sitemap, structuredData } from '../scripts/i18n.mjs';
+import { allKeys, INDEXED, loadLocale, normalize, ogLocales, parsePage, PUBLIC, renderPage, sitemap, structuredData } from '../scripts/i18n.mjs';
 import { LANGUAGES, RTL } from '../public/locales/index.js';
 
 const html = await readFile(`${PUBLIC}index.html`, 'utf8');
@@ -13,10 +13,12 @@ const placeholders = (s) => (s.match(/\{\w+\}/g) ?? []).sort().join(' ');
 const markup = (s) => (s.match(/<[^>]+>/g) ?? []).sort().join(' ');
 
 const privacy = await readFile(`${PUBLIC}privacy.html`, 'utf8');
+const lost = await readFile(`${PUBLIC}404.html`, 'utf8');
 
 test('the pages have no text outside data-i18n', () => {
   assert.doesNotThrow(() => parsePage(html));
   assert.doesNotThrow(() => parsePage(privacy));
+  assert.doesNotThrow(() => parsePage(lost));
 });
 
 for (const code of codes) {
@@ -61,6 +63,16 @@ for (const code of codes) {
     assert.match(out, new RegExp(`<option value="${code}" lang="${code}" selected>`));
     assert.equal(out.match(/ selected>/g).length, 1);
   });
+
+  test(`${code}: the page not found is written, and its links stay in the language`, async () => {
+    const out = renderPage(lost, parsePage(lost), code, await loadLocale(code), '404');
+    assert.match(out, new RegExp(`<html lang="${code}"${RTL.has(code) ? ' dir="rtl"' : ''}>`));
+    assert.doesNotMatch(out, /rel="canonical"/);
+    assert.doesNotMatch(out, /href="\/(#[^"]*)?"/);
+    assert.match(out, new RegExp(`<a data-i18n class="btn btn-pink" href="/${code}/">`));
+    assert.match(out, new RegExp(`<link rel="modulepreload" href="/locales/${code}.js">`));
+    assert.equal(out.match(/ selected>/g).length, 1);
+  });
 }
 
 // The questions and answers of the FAQ section, as the page shows them.
@@ -91,6 +103,14 @@ test('the privacy policy has the home page header, without the command palette',
   assert.equal(header(privacy), home);
 });
 
+test('the page not found has the privacy policy header, is kept out of search, and links only to absolute addresses', () => {
+  const header = (s) => s.match(/<header class="top">[\s\S]*?<\/header>/)[0];
+  assert.equal(header(lost), header(privacy));
+  assert.match(lost, /<meta name="robots" content="noindex">/);
+  // It is served at any missing address, so a relative link would lead somewhere else.
+  for (const [, url] of lost.matchAll(/(?:href|src)="([^"]*)"/g)) assert.match(url, /^(\/|https:)/, url);
+});
+
 test('the language lists all name the same languages', async () => {
   const lang = await readFile(`${PUBLIC}lang.js`, 'utf8');
   const all = LANGUAGES.map((l) => l.code);
@@ -103,11 +123,12 @@ test('the language lists all name the same languages', async () => {
 
 test('the sitemap lists every language of every page, each with all of them as alternates', () => {
   const xml = sitemap();
-  const urls = PAGES.flatMap((name) => LANGUAGES.map((l) => `https://skitchcraft.com/${l.code === 'en' ? '' : `${l.code}/`}${name === 'index' ? '' : name}`));
+  const urls = INDEXED.flatMap((name) => LANGUAGES.map((l) => `https://skitchcraft.com/${l.code === 'en' ? '' : `${l.code}/`}${name === 'index' ? '' : name}`));
   assert.deepEqual([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]), urls);
-  assert.equal(xml.match(/<xhtml:link /g).length, PAGES.length * LANGUAGES.length * (LANGUAGES.length + 1));
+  assert.equal(xml.match(/<xhtml:link /g).length, INDEXED.length * LANGUAGES.length * (LANGUAGES.length + 1));
   assert.equal(xml.match(/hreflang="x-default" href="https:\/\/skitchcraft.com\/"/g).length, LANGUAGES.length);
   assert.equal(xml.match(/hreflang="x-default" href="https:\/\/skitchcraft.com\/privacy"/g).length, LANGUAGES.length);
+  assert.doesNotMatch(xml, /404/);
 });
 
 test('robots.txt points to the sitemap', async () => {
