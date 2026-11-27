@@ -278,8 +278,6 @@ const strings: Record<string, string> = {
   "{n} notifications": "{n} 件の通知",
   "Clear all": "すべて消去",
   "Rotation": "回転",
-  "Move {what}": "{what}を移動",
-  "Drag to move these options": "ドラッグしてこのオプションを移動",
   "Options": "オプション",
   "Crop options": "切り取りのオプション",
   "Corrections": "補正",

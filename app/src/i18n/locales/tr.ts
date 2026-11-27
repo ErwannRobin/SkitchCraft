@@ -278,8 +278,6 @@ const strings: Record<string, string> = {
   "{n} notifications": "{n} bildirim",
   "Clear all": "Tümünü temizle",
   "Rotation": "Döndürme",
-  "Move {what}": "{what} öğesini taşı",
-  "Drag to move these options": "Bu seçenekleri taşımak için sürükleyin",
   "Options": "Seçenekler",
   "Crop options": "Kırpma seçenekleri",
   "Corrections": "Düzeltmeler",

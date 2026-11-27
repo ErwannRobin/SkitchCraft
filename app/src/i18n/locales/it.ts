@@ -278,8 +278,6 @@ const strings: Record<string, string> = {
   "{n} notifications": "{n} notifiche",
   "Clear all": "Cancella tutto",
   "Rotation": "Rotazione",
-  "Move {what}": "Sposta {what}",
-  "Drag to move these options": "Trascina per spostare queste opzioni",
   "Options": "Opzioni",
   "Crop options": "Opzioni di ritaglio",
   "Corrections": "Correzioni",

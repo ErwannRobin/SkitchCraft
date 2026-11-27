@@ -278,8 +278,6 @@ const strings: Record<string, string> = {
   "{n} notifications": "{n}টি বিজ্ঞপ্তি",
   "Clear all": "সব মুছুন",
   "Rotation": "ঘূর্ণন",
-  "Move {what}": "{what} সরান",
-  "Drag to move these options": "এই বিকল্পগুলি সরাতে টানুন",
   "Options": "বিকল্প",
   "Crop options": "ক্রপ বিকল্প",
   "Corrections": "সংশোধন",
