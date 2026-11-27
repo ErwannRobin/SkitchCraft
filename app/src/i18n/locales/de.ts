@@ -801,5 +801,10 @@ const strings: Record<string, string> = {
   "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "Erlaube SkitchCraft unter Systemeinstellungen ▸ Datenschutz & Sicherheit ▸ Bedienungshilfen und versuche es dann erneut.",
   "The window kept another size": "Das Fenster hat eine andere Größe behalten",
   "The app did not accept {w} × {h}: the picture is {aw} × {ah}.": "Die App hat {w} × {h} nicht angenommen: Das Bild ist {aw} × {ah} groß.",
+  "Step number": "Schrittnummer",
+  "Next step": "Nächster Schritt",
+  "One less": "Eins weniger",
+  "One more": "Eins mehr",
+  "Steps always follow each other: raising the last one moves them all": "Schritte folgen immer aufeinander: Wer den letzten erhöht, verschiebt alle",
 };
 export default strings;
