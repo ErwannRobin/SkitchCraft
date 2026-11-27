@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_URL, buildManifest } from "./manifest.mjs";
+import { BASE_URL, buildManifest, keepDownloads } from "./manifest.mjs";
 
 const files = [
   "release/macos/SkitchCraft_0.1.0_universal.dmg",
@@ -37,4 +37,18 @@ test("unsigned bundles are installers only", () => {
   const m = buildManifest({ files: unsigned, version: "0.1.0", readSignature: () => assert.fail("no signature to read") });
   assert.deepEqual(m.platforms, {});
   assert.equal(m.downloads.windows, "0.1.0/SkitchCraft_0.1.0_x64-setup.exe");
+});
+
+test("a macOS-only release keeps the other systems' download links, not their updates", () => {
+  const previous = buildManifest({ files, version: "0.1.0", readSignature: () => "sig" });
+  const macFiles = files.filter((f) => f.startsWith("release/macos/")).map((f) => f.replace("0.1.0", "0.1.1"));
+  const m = keepDownloads(buildManifest({ files: macFiles, version: "0.1.1", readSignature: () => "sig" }), previous);
+  assert.deepEqual(Object.keys(m.platforms).sort(), ["darwin-aarch64", "darwin-x86_64"]);
+  assert.deepEqual(m.downloads, {
+    macos: "0.1.1/SkitchCraft_0.1.1_universal.dmg",
+    windows: "0.1.0/SkitchCraft_0.1.0_x64-setup.exe",
+    linux: "0.1.0/SkitchCraft_0.1.0_amd64.AppImage",
+    "linux-deb": "0.1.0/SkitchCraft_0.1.0_amd64.deb",
+  });
+  assert.deepEqual(keepDownloads(m, null).downloads, m.downloads);
 });

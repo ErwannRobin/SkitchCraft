@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# Builds the macOS release on this Mac and publishes it to skitchcraft.com/download, as the Release workflow does
+# (.github/workflows/release.yml), without GitHub Actions. Run it with `make release-mac`.
+#
+#   KEY=path       updater private key (default ~/.tauri/skitchcraft.key); its password is asked, or read from
+#                  TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+#   NOTES=path     release notes shown in the update window (default: the body of the local tag v<version>)
+#   PUBLISH=0      build and stop before uploading
+#   YES=1          upload without asking
+#
+# Apple signing: set APPLE_SIGNING_IDENTITY (and APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID to notarize), the Tauri CLI
+# reads them. Without it the app is signed ad hoc and macOS blocks downloaded copies (docs/beta.md).
+#
+# Only macOS is built. The new latest.json keeps the previous release's Windows and Linux download links, but the
+# in-app updater of those systems sees no update until the Release workflow publishes one.
+set -euo pipefail
+
+cd "$(dirname "$0")/../.."
+die() { echo "error: $*" >&2; exit 1; }
+warn() { echo "warning: $*" >&2; }
+
+BUCKET=skitchcraft-releases
+MANIFEST_URL=https://skitchcraft.com/download/latest.json
+KEY=${KEY:-$HOME/.tauri/skitchcraft.key}
+PUBLISH=${PUBLISH:-1}
+
+[ "$(uname -s)" = Darwin ] || die "this builds the macOS release: run it on a Mac"
+[ -f "$KEY" ] || die "no updater key at $KEY (docs/beta.md, step 2; or set KEY=path)"
+
+conf=app/src-tauri/tauri.conf.json
+version=$(node -p "require('./$conf').version")
+pubkey=$(node -p "require('./$conf').plugins?.updater?.pubkey ?? ''")
+[ -n "$pubkey" ] || die "plugins.updater.pubkey is empty in $conf"
+cargo_version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+npm_version=$(node -p "require('./app/package.json').version")
+[ "$cargo_version" = "$version" ] && [ "$npm_version" = "$version" ] ||
+  die "versions differ: $conf $version, Cargo.toml $cargo_version, app/package.json $npm_version"
+
+[ -z "$(git status --porcelain)" ] || warn "the working tree has uncommitted changes: they go into the build"
+branch=$(git branch --show-current)
+[ "$branch" = main ] || warn "building from branch '$branch', not main"
+
+# Release notes
+notes_file=$(mktemp)
+trap 'rm -f "$notes_file" "${config:-}" "${previous:-}"' EXIT
+if [ -n "${NOTES:-}" ]; then
+  cp "$NOTES" "$notes_file"
+elif git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+  git tag -l --format='%(contents:body)' "v$version" > "$notes_file"
+fi
+[ -s "$notes_file" ] || warn "no release notes (NOTES=path, or a local tag v$version with a message): the update window shows none"
+
+# Signing
+export TAURI_SIGNING_PRIVATE_KEY
+TAURI_SIGNING_PRIVATE_KEY=$(cat "$KEY")
+if [ -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD+set}" ]; then
+  read -rsp "Password of $KEY (empty if none): " TAURI_SIGNING_PRIVATE_KEY_PASSWORD; echo
+fi
+# The Tauri CLI treats an empty variable as a value: export the password only when there is one.
+if [ -n "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]; then export TAURI_SIGNING_PRIVATE_KEY_PASSWORD; else unset TAURI_SIGNING_PRIVATE_KEY_PASSWORD; fi
+
+config=$(mktemp)
+if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+  [ -n "${APPLE_ID:-}" ] || warn "no APPLE_ID / APPLE_PASSWORD / APPLE_TEAM_ID: signed but not notarized"
+  echo '{"bundle":{"createUpdaterArtifacts":true}}' > "$config"
+else
+  warn "no APPLE_SIGNING_IDENTITY: the app is signed ad hoc, macOS blocks downloaded copies (docs/beta.md)"
+  echo '{"bundle":{"createUpdaterArtifacts":true,"macOS":{"signingIdentity":"-"}}}' > "$config"
+fi
+
+# Build
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+(cd app && npm run tauri -- build --target universal-apple-darwin --bundles app,dmg --config "$config")
+
+out=target/release-mac/$version
+rm -rf "$out" && mkdir -p "$out/macos"
+bundle=target/universal-apple-darwin/release/bundle
+cp "$bundle"/dmg/*.dmg "$bundle"/macos/*.app.tar.gz "$bundle"/macos/*.app.tar.gz.sig "$out/macos/"
+
+# Manifest, keeping the other systems' download links of the release online now
+previous=$(mktemp)
+if curl -fsS "$MANIFEST_URL" -o "$previous" 2>/dev/null; then
+  previous_version=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).version' "$previous")
+else
+  : > "$previous"; previous_version=
+fi
+node scripts/release/manifest.mjs "$out/macos" "$version" "$notes_file" ${previous_version:+"$previous"} > "$out/latest.json"
+node -e 'const m = require(process.argv[1]); if (!m.platforms["darwin-aarch64"]) process.exit(1)' "$PWD/$out/latest.json" ||
+  die "the update bundle is not signed: latest.json has no macOS entry"
+
+echo
+echo "Built SkitchCraft $version in $out:"
+ls -lh "$out/macos"
+echo "Online now: ${previous_version:-nothing}"
+if [ -n "$previous_version" ] && [ "$(printf '%s\n%s\n' "$version" "$previous_version" | sort -V | tail -1)" != "$version" ]; then
+  warn "the online release ($previous_version) is newer than $version"
+elif [ "$previous_version" = "$version" ]; then
+  warn "$version is already online: uploading replaces it"
+fi
+
+[ "$PUBLISH" = 1 ] || { echo "PUBLISH=0: not uploaded."; exit 0; }
+if [ "${YES:-}" != 1 ]; then
+  read -rp "Upload $version to $BUCKET (testers and the in-app updater see it)? [y/N] " answer
+  [ "$answer" = y ] || [ "$answer" = Y ] || { echo "Not uploaded."; exit 0; }
+fi
+
+# Upload: installers first, the manifest last (the updater must never see a manifest whose files are missing)
+put() { (cd site && npx wrangler r2 object put "$BUCKET/$1" --file "../$2" --remote ${3:+--content-type "$3"}); }
+for f in "$out"/macos/*; do put "$version/$(basename "$f")" "$f"; done
+put "$version/latest.json" "$out/latest.json" application/json
+put latest.json "$out/latest.json" application/json
+
+echo
+echo "SkitchCraft $version published: https://skitchcraft.com/download/macos"

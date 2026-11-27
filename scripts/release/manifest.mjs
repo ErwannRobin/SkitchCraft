@@ -1,11 +1,14 @@
 // Builds the update manifest (`latest.json`) from the files the release workflow collected.
 //
-//   node scripts/release/manifest.mjs <dir> <version> [notes-file] > latest.json
+//   node scripts/release/manifest.mjs <dir> <version> [notes-file] [previous-latest.json] > latest.json
 //
 // <dir> holds the installers and update bundles of every platform (any depth). The manifest is Tauri's static
 // format (`platforms`, read by the in-app updater) plus `downloads`, the newest installer per system, which
 // site/src/downloads.js turns into /download/macos, /download/windows, /download/linux and /download/linux-deb.
 // Every path is relative to the bucket: `<version>/<file name>`.
+//
+// With a previous manifest (a release built for some systems only, such as scripts/release/mac.sh), the download
+// links of the systems this release lacks are kept, so /download/windows still serves the last Windows installer.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -54,14 +57,23 @@ export function buildManifest({ files, version, notes = "", readSignature, now =
   return { version, notes: notes.trim(), pub_date: now.toISOString(), platforms, downloads };
 }
 
+/**
+ * Keeps the previous release's download links for the systems this one lacks. Its `platforms` entries are not kept:
+ * an app would be offered the older bundle under the new version number, install it and be offered it again.
+ */
+export function keepDownloads(manifest, previous) {
+  return { ...manifest, downloads: { ...(previous?.downloads ?? {}), ...manifest.downloads } };
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [dir, version, notesFile] = process.argv.slice(2);
+  const [dir, version, notesFile, previousFile] = process.argv.slice(2);
   if (!dir || !version) {
-    console.error("usage: manifest.mjs <dir> <version> [notes-file]");
+    console.error("usage: manifest.mjs <dir> <version> [notes-file] [previous-latest.json]");
     process.exit(2);
   }
   const notes = notesFile ? readFileSync(notesFile, "utf8") : "";
-  const manifest = buildManifest({ files: walk(dir), version, notes, readSignature: (f) => readFileSync(f, "utf8") });
+  let manifest = buildManifest({ files: walk(dir), version, notes, readSignature: (f) => readFileSync(f, "utf8") });
+  if (previousFile) manifest = keepDownloads(manifest, JSON.parse(readFileSync(previousFile, "utf8")));
   if (Object.keys(manifest.platforms).length === 0) console.error("warning: no signed update bundle, the in-app updater will not see this release");
   console.log(JSON.stringify(manifest, null, 2));
 }
