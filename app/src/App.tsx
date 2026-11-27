@@ -2377,7 +2377,8 @@ export default function App({ backend }: { backend: Backend }) {
     saveDocument: () => { if (!mediaRef.current) void saveDocument(true); },
     saveAs: () => { if (mediaRef.current) void saveMediaCopy(); else void saveFlow.saveAs(); }, // the sheet picks the format (PDF, picture, document…)
     newWindow: () => platform.newWindow(), closeWindow: () => { void closeWindow(); },
-    pasteImage: platform.paste, pasteReplace: platform.pasteReplace ?? platform.paste, capture: platform.capture, openSettings: platform.openSettings, clearRecents: () => { void clearRecentHistory(); },
+    pasteImage: platform.paste, pasteReplace: platform.pasteReplace ?? platform.paste, capture: platform.capture, openSettings: platform.openSettings,
+    captureSized: advancedUi && platform.sizedWindow ? platform.captureSized : undefined, clearRecents: () => { void clearRecentHistory(); },
   };
   hostRef.current = host;
 
@@ -2393,6 +2394,7 @@ export default function App({ backend }: { backend: Backend }) {
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
         onExport={host.saveAs} onClose={host.closeImage} covered={covered}
         captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} capturing={platform.capturing} onCapture={platform.capture} videoModes={platform.videoModes} onRecord={platform.record}
+        onCaptureSized={platform.sizedWindow ? platform.captureSized : undefined}
         onSave={host.save} dirty={currentDirty} onReportBug={support.reportBug} reporting={support.reporting} />
 
       {error && (

@@ -77,3 +77,10 @@
 .record-setup .setup-ready { font-weight: 600; }
 .record-setup .link-btn { padding: 0; height: auto; border: 0; background: none; color: var(--accent); text-decoration: underline; cursor: pointer; }
 .capture-spinner.inline { display: inline-block; }
+
+/* capture window at a size (advanced mode) */
+.edit-sheet.sized-capture { width: 440px; }
+.sized-window { display: flex; gap: 6px; min-width: 0; }
+.sized-window select { flex: 1; min-width: 0; height: 28px; padding: 0 6px; font: inherit; color: var(--text); background: var(--window); border: 1px solid var(--pop-border); border-radius: 5px; }
+.edit-sheet-grid.sized-grid { grid-template-columns: auto 1fr auto 1fr; }
+.sized-capture .set-check { margin-top: 0; }

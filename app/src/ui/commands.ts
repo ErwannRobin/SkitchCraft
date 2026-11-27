@@ -93,6 +93,8 @@ export interface CommandHost {
   /** Paste and replace: the clipboard image becomes the picture (⌘Z undoes). */
   pasteReplace(): void;
   capture(mode: CaptureMode): void;
+  /** Advanced mode, where windows can be resized: another app's window captured at an exact size (absent: no command). */
+  captureSized?(): void;
   /** Modes that can be recorded as a video ([] = unavailable), and the recorder. */
   videoModes?: CaptureMode[];
   record?(mode: CaptureMode): void;
@@ -136,6 +138,13 @@ export function buildCommands(h: CommandHost): Command[] {
     c(`capture.${m}`, title, 'Capture', () => h.capture(m), {
       shortcut: acceleratorToCommandShortcut(h.captureShortcuts?.[m]), keywords: ['screenshot', 'screen', 'grab', 'snip', m], disabled: noCapture(m),
     }));
+
+  const sized = h.captureSized;
+  if (sized) {
+    capture.push(c('capture.windowSized', 'Capture window at a size…', 'Capture', sized, {
+      keywords: ['screenshot', 'window', 'size', 'resize', 'exact', 'pixels', 'dimensions'],
+    }));
+  }
 
   // no recorder found (videoModes empty): the commands open the setup help
   const noVideo = (m: CaptureMode) => (h.record && (h.videoModes?.length ? h.videoModes.includes(m) : m !== 'window') ? null : 'Screen recording is not available here');

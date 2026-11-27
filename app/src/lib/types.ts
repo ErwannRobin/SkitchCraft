@@ -153,7 +153,13 @@ export interface CaptureCapabilities {
   videoSystemAudio?: boolean;
   /** True when a recording can leave the mouse pointer out (hidden, or drawn big). */
   videoHidePointer?: boolean;
+  /** True when another app's window can be resized and captured at an exact size (advanced mode). */
+  sizedWindow?: boolean;
 }
+/** A window that "Capture window at a size" offers: the system's id for it and its name ("App — Title"). */
+export interface SizableWindow { id: number; title: string }
+/** A capture at an asked size. `exact` is false when the app kept its window at another size. */
+export interface SizedCapture { summary: ImageSummary; exact: boolean }
 /** What a screen recording adds (recording studio): the microphone, and the camera in a bubble on screen. */
 /** How a screen recording shows the mouse pointer: left out, as the system draws it, or big (drawn by the app). */
 export type PointerMode = 'hidden' | 'normal' | 'big';

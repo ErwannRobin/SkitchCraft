@@ -38,6 +38,8 @@ interface Props {
   captureModes?: CaptureMode[]; onCapture?(mode: CaptureMode): void;
   /** Modes that can be recorded as a video, and the recorder (listed under the capture menu). */
   videoModes?: CaptureMode[]; onRecord?(mode: CaptureMode): void;
+  /** Advanced mode: "Window at a size…" in the capture menu (absent: not offered). */
+  onCaptureSized?(): void;
   /** Configured global shortcuts, shown in the Capture menu. */
   captureShortcuts?: CaptureShortcuts;
   /** A capture is running (the button is disabled). */
@@ -94,7 +96,7 @@ const RECORD_ITEMS: { mode: CaptureMode; label: string; icon: () => ReactElement
   { mode: 'region', label: 'Record region…', icon: CaptureIcon }, { mode: 'window', label: 'Record a window…', icon: WindowCaptureIcon }, { mode: 'screen', label: 'Record screen', icon: ScreenCaptureIcon },
 ];
 
-function CaptureSplit({ modes, shortcuts, mac, busy, onCapture, videoModes = [], onRecord }: { modes: CaptureMode[]; shortcuts?: CaptureShortcuts; mac: boolean; busy: boolean; onCapture(m: CaptureMode): void; videoModes?: CaptureMode[]; onRecord?(m: CaptureMode): void }) {
+function CaptureSplit({ modes, shortcuts, mac, busy, onCapture, videoModes = [], onRecord, onCaptureSized }: { modes: CaptureMode[]; shortcuts?: CaptureShortcuts; mac: boolean; busy: boolean; onCapture(m: CaptureMode): void; videoModes?: CaptureMode[]; onRecord?(m: CaptureMode): void; onCaptureSized?(): void }) {
   // with no recorder found the items stay: they open the setup help
   // window recording only where the windows can be listed (not offered by the setup help)
   const records = onRecord ? RECORD_ITEMS.filter((i) => (videoModes.length ? videoModes.includes(i.mode) : i.mode !== 'window')) : [];
@@ -115,6 +117,11 @@ function CaptureSplit({ modes, shortcuts, mac, busy, onCapture, videoModes = [],
               <i.icon />{t(i.label)}{hint(i.mode) && <kbd>{hint(i.mode)}</kbd>}
             </button>
           ))}
+          {onCaptureSized && (
+            <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { pop.close(); onCaptureSized(); }}>
+              <WindowCaptureIcon />{t('Window at a size…')}
+            </button>
+          )}
           {records.length > 0 && <hr className="menu-sep" />}
           {records.map((i) => (
             <button key={`rec-${i.mode}`} type="button" data-item role="menuitem" className="pop-item" onClick={() => { pop.close(); onRecord!(i.mode); }}>
@@ -166,7 +173,7 @@ export function TopBar(p: Props) {
         </div>
 
         <div className="top-center" data-tauri-drag-region>
-          {captureModes.length > 0 && p.onCapture && <CaptureSplit modes={captureModes} shortcuts={p.captureShortcuts} mac={p.mac} busy={!!p.capturing} onCapture={p.onCapture} videoModes={p.videoModes} onRecord={p.onRecord} />}
+          {captureModes.length > 0 && p.onCapture && <CaptureSplit modes={captureModes} shortcuts={p.captureShortcuts} mac={p.mac} busy={!!p.capturing} onCapture={p.onCapture} videoModes={p.videoModes} onRecord={p.onRecord} onCaptureSized={advanced ? p.onCaptureSized : undefined} />}
           <div className="split share-split">
             <button type="button" className="split-main" onClick={p.onExport} disabled={!has || p.busy || p.covered} aria-label={t('Share')}
               title={keyTip(t('Share, save as or export…'), displayShortcut('⇧⌘S', p.mac))}><ExportIcon /><span>{t('Share')}</span></button>

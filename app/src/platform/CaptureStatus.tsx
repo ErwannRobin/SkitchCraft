@@ -5,7 +5,8 @@ import { t } from '../i18n';
 
 const TITLE: Record<CaptureMode, string> = { region: 'Capturing region…', window: 'Capturing window…', screen: 'Capturing screen…' };
 
-export function CaptureStatus({ mode, snippingHint, onCancel }: { mode: CaptureMode; snippingHint: boolean; onCancel(): void }) {
+/** `onCancel` absent: no Cancel button (the capture cannot be stopped). */
+export function CaptureStatus({ mode, snippingHint, onCancel }: { mode: CaptureMode; snippingHint: boolean; onCancel?(): void }) {
   return (
     <div className="capture-status" role="status" aria-live="polite">
       <span className="capture-spinner" aria-hidden="true" />
@@ -13,7 +14,7 @@ export function CaptureStatus({ mode, snippingHint, onCancel }: { mode: CaptureM
         <strong>{t(TITLE[mode])}</strong>
         {snippingHint && <small>{t('Use the Snipping overlay to pick a window or region')}</small>}
       </span>
-      <button type="button" className="capture-cancel" onClick={onCancel}>{t('Cancel')}</button>
+      {onCancel && <button type="button" className="capture-cancel" onClick={onCancel}>{t('Cancel')}</button>}
     </div>
   );
 }

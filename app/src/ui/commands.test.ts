@@ -72,6 +72,15 @@ describe('P0 command ids', () => {
     const some = buildCommands(host({ captureModes: ['region', 'screen'] })).filter((c) => c.group === 'Capture');
     expect(some.map((c) => !!c.disabled)).toEqual([false, true, false, true, true, true]);
   });
+  it('offers the capture at a size only when the host gives it (advanced mode)', () => {
+    expect(buildCommands(host()).some((c) => c.id === 'capture.windowSized')).toBe(false);
+    let runs = 0;
+    const c = buildCommands(host({ captureSized: () => { runs++; } })).find((x) => x.id === 'capture.windowSized')!;
+    expect(c.group).toBe('Capture');
+    expect(c.disabled).toBeFalsy();
+    c.run();
+    expect(runs).toBe(1);
+  });
   it('records a video when the mode can be recorded', () => {
     const seen: string[] = [];
     const c = buildCommands(host({ videoModes: ['screen'], record: (m) => seen.push(m) }));
