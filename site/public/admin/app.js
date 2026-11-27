@@ -245,6 +245,18 @@ async function getJson(path) {
   return response.json();
 }
 
+async function postJson(path, body) {
+  const response = await fetch(path, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error ?? String(response.status));
+  return data;
+}
+
 function setStatus(text) {
   $("status").textContent = text;
 }
@@ -292,6 +304,7 @@ function renderWaitlist() {
     tile("Today", count.format(since(1))),
     tile("Last 7 days", count.format(week), `${count.format(prevWeek)} the 7 days before`),
     tile("Last 30 days", count.format(since(30))),
+    tile("Sent", count.format(records.filter((r) => r.sentAt).length), `${count.format(records.filter((r) => !r.sentAt).length)} not yet`),
   );
 
   const from = rangeStart(records);
@@ -343,16 +356,23 @@ const WL_COLUMNS = [
   ["locale", "Language"],
   ["country", "Country"],
   ["source", "Source"],
+  ["sentAt", "Sent"],
+  ["tags", "Tags"],
 ];
+const MAX_TAGS = 8;
+const MAX_TAG_LENGTH = 24;
 
 function filteredWaitlist() {
   const query = $("wl-search").value.trim().toLowerCase();
   const { records } = state.waitlist;
   if (!query) return records;
-  return records.filter((r) => WL_COLUMNS.some(([key]) => String(r[key] ?? "").toLowerCase().includes(query)));
+  return records.filter((r) =>
+    WL_COLUMNS.some(([key]) => (key === "tags" ? r.tags ?? [] : [r[key]]).some((v) => String(v ?? "").toLowerCase().includes(query))),
+  );
 }
 
 function renderTable() {
+  renderTagList();
   const rows = filteredWaitlist();
   const shown = state.tableAll ? rows : rows.slice(0, TABLE_PAGE);
   const head = el("tr", {}, ...WL_COLUMNS.map(([, name]) => el("th", { textContent: name, attrs: { scope: "col" } })));
@@ -368,6 +388,8 @@ function renderTable() {
         el("td", { textContent: r.locale ?? "" }),
         el("td", { textContent: r.country ?? "" }),
         el("td", { textContent: r.source ?? "" }),
+        el("td", {}, sentButton(r)),
+        el("td", { className: "tags-cell" }, tagEditor(r)),
       ),
     );
   }
@@ -386,6 +408,89 @@ function renderTable() {
   }
 }
 
+/** Saves `change` ({ sent } or { tags }) for the sign-up `r`, then redraws its row's data. */
+async function updateSignUp(r, change) {
+  try {
+    const { record } = await postJson("/admin/api/waitlist/update", { email: r.email, ...change });
+    Object.assign(r, record);
+    setStatus("");
+  } catch (error) {
+    setStatus(`Could not save ${r.email} (${error.message}).`);
+  }
+  renderWaitlist();
+}
+
+function sentButton(r) {
+  const sent = Boolean(r.sentAt);
+  const time = sent ? timeOf({ createdAt: r.sentAt }) : null;
+  const button = el("button", {
+    type: "button",
+    className: `btn small${sent ? " on" : ""}`,
+    textContent: sent ? `Sent${time === null ? "" : ` · ${dayFormat.format(time)}`}` : "Mark sent",
+    title: sent ? `Sent ${time === null ? "" : stamp.format(time)} · click to undo` : "Mark as sent",
+    attrs: { "aria-pressed": String(sent), "aria-label": `Sent to ${r.email}` },
+  });
+  button.addEventListener("click", () => {
+    button.disabled = true;
+    updateSignUp(r, { sent: !sent });
+  });
+  return button;
+}
+
+/** The tag chips of a sign-up, each removable, and a field to add one (Enter or comma). */
+function tagEditor(r) {
+  const tags = r.tags ?? [];
+  const box = el("div", { className: "tags" });
+  for (const tag of tags) {
+    const remove = el("button", { type: "button", textContent: "×", attrs: { "aria-label": `Remove tag ${tag}` } });
+    remove.addEventListener("click", () => {
+      remove.disabled = true;
+      updateSignUp(r, { tags: tags.filter((t) => t !== tag) });
+    });
+    box.append(el("span", { className: "tag" }, el("span", { textContent: tag }), remove));
+  }
+  if (tags.length < MAX_TAGS) {
+    const input = el("input", {
+      type: "text",
+      placeholder: tags.length ? "+" : "Add tag",
+      maxLength: MAX_TAG_LENGTH,
+      attrs: { list: "wl-tag-list", "aria-label": `Add a tag to ${r.email}` },
+    });
+    const add = () => {
+      const tag = input.value.replace(/,/g, " ").replace(/\s+/g, " ").trim();
+      if (!tag) return;
+      if (tags.some((t) => t.toLowerCase() === tag.toLowerCase())) {
+        input.value = "";
+        return;
+      }
+      input.disabled = true;
+      updateSignUp(r, { tags: [...tags, tag] }).then(() => document.querySelector(`input[aria-label="${CSS.escape(input.getAttribute("aria-label"))}"]`)?.focus());
+    };
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === ",") {
+        event.preventDefault();
+        add();
+      } else if (event.key === "Escape") {
+        input.value = "";
+        input.blur();
+      }
+    });
+    input.addEventListener("change", add); // picking a suggestion
+    box.append(input);
+  }
+  return box;
+}
+
+/** The suggestions of the tag fields: every tag in use, most used first. */
+function renderTagList() {
+  const counts = new Map();
+  for (const r of state.waitlist.records) for (const tag of r.tags ?? []) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  const options = [...counts].sort((a, b) => b[1] - a[1]).map(([tag]) => el("option", { value: tag }));
+  let list = $("wl-tag-list");
+  if (!list) document.body.append((list = el("datalist", { id: "wl-tag-list" })));
+  list.replaceChildren(...options);
+}
+
 // Quote fields, and defuse spreadsheet formulas in user-supplied text (as scripts/export-waitlist.mjs does).
 function csvCell(value) {
   let text = value == null ? "" : String(value);
@@ -394,8 +499,9 @@ function csvCell(value) {
 }
 
 function downloadCsv() {
-  const keys = ["email", "platform", "locale", "country", "source", "createdAt"];
-  const lines = [keys.join(","), ...filteredWaitlist().map((r) => keys.map((k) => csvCell(r[k])).join(","))];
+  const keys = ["email", "platform", "locale", "country", "source", "createdAt", "sentAt", "tags"];
+  const value = (r, k) => (k === "tags" ? (r.tags ?? []).join("; ") : r[k]);
+  const lines = [keys.join(","), ...filteredWaitlist().map((r) => keys.map((k) => csvCell(value(r, k))).join(","))];
   const url = URL.createObjectURL(new Blob([`${lines.join("\n")}\n`], { type: "text/csv" }));
   const link = el("a", { href: url, download: `waitlist-${new Date().toISOString().slice(0, 10)}.csv` });
   document.body.append(link);
@@ -495,8 +601,44 @@ async function pick(key) {
     dl,
     shot && el("a", { href: shot, target: "_blank", rel: "noopener" }, el("img", { src: shot, alt: "Screenshot sent with the message", loading: "lazy" })),
     record.diagnostics && el("details", {}, el("summary", { textContent: "Diagnostics" }), el("pre", { textContent: record.diagnostics })),
+    deleteControls(key),
   ];
   detail.replaceChildren(...parts.filter(Boolean));
+}
+
+/** "Delete", then "Delete for good" or "Cancel": one click alone never deletes. */
+function deleteControls(key) {
+  const box = el("div", { className: "actions" });
+  const ask = () => {
+    const del = el("button", { type: "button", className: "btn danger", textContent: "Delete" });
+    del.addEventListener("click", confirm);
+    box.replaceChildren(del);
+  };
+  const confirm = () => {
+    const yes = el("button", { type: "button", className: "btn danger solid", textContent: "Delete for good" });
+    const no = el("button", { type: "button", className: "btn", textContent: "Cancel" });
+    yes.addEventListener("click", async () => {
+      yes.disabled = no.disabled = true;
+      try {
+        await postJson("/admin/api/feedback/delete", { key });
+      } catch (error) {
+        box.replaceChildren(el("span", { className: "muted", textContent: `Could not delete (${error.message}). ` }));
+        setTimeout(ask, 3000);
+        return;
+      }
+      state.feedback.records = state.feedback.records.filter((r) => r.key !== key);
+      if (state.picked === key) {
+        state.picked = null;
+        $("fb-detail").replaceChildren(el("p", { className: "muted", textContent: "Message deleted." }));
+      }
+      renderFeedback();
+    });
+    no.addEventListener("click", ask);
+    box.replaceChildren(el("span", { className: "muted", textContent: "Delete this message and its screenshot?" }), yes, no);
+    no.focus();
+  };
+  ask();
+  return box;
 }
 
 // ---- tabs and wiring ----

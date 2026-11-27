@@ -1,18 +1,25 @@
 // The admin page: /admin/ shows the waitlist and the feedback sent from the app. Everything under /admin needs the
 // password in the Worker secret ADMIN_PASSWORD (HTTP Basic auth, any user name); without that secret /admin is a 404.
 //   GET /admin/                     the page (its script and styles are public/admin/app.js and public/admin/admin.css)
-//   GET /admin/api/waitlist         every sign-up: { records: [{ email, platform, locale, country, source, createdAt }], pending }
+//   GET /admin/api/waitlist         every sign-up: { records: [{ email, platform, locale, country, source, createdAt,
+//                                   sentAt, tags }], pending }
+//   POST /admin/api/waitlist/update { email, sent?: boolean, tags?: [string] }  marks a sign-up sent (or not), sets its
+//                                   tags; answers { record } with the new metadata
 //   GET /admin/api/feedback         every message, short: { records: [{ key, kind, createdAt, …, preview }], pending }
 //   GET /admin/api/feedback/item    ?key=feedback:…  one message, whole
 //   GET /admin/api/screenshot       ?key=feedback-shot:…  its screenshot
+//   POST /admin/api/feedback/delete { key: "feedback:…" }  deletes one message and its screenshot
+// The POST routes take JSON from this page's own origin only (the browser sends the Basic password on its own, so the
+// Origin check is what stops another site from posting here).
 // The lists come from KV metadata (src/shared.js). Records stored before the metadata existed are read one by one and
 // stored again with it, at most BACKFILL_LIMIT per request; `pending` counts those left for the next load.
-import { feedbackMeta, json, waitlistMeta } from "./shared.js";
+import { feedbackMeta, json, MAX_METADATA_BYTES, normalizeTags, waitlistMeta } from "./shared.js";
 
 const REALM = "SkitchCraft admin";
 const FAIL_LIMIT = 10; // wrong passwords per address and hour
 const FAIL_WINDOW_SECONDS = 3600;
 const BACKFILL_LIMIT = 200;
+const MAX_BODY_BYTES = 4096;
 
 const PAGE_HEADERS = {
   "Cache-Control": "no-store",
@@ -157,6 +164,65 @@ async function screenshot(url, env) {
   });
 }
 
+/** The JSON object body of a POST from this page, or a Response refusing it. */
+async function postedJson(request, url) {
+  if (request.headers.get("Origin") !== url.origin) return json({ error: "forbidden" }, 403);
+  if (!/^application\/json\b/i.test(request.headers.get("Content-Type") ?? "")) return json({ error: "unsupported_media_type" }, 415);
+  const text = await request.text();
+  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) return json({ error: "payload_too_large" }, 413);
+  try {
+    const body = JSON.parse(text);
+    if (body !== null && typeof body === "object" && !Array.isArray(body)) return body;
+  } catch {
+    // falls through
+  }
+  return json({ error: "bad_request" }, 400);
+}
+
+async function deleteFeedback(body, env) {
+  const key = typeof body.key === "string" ? body.key : "";
+  if (!/^feedback:./.test(key)) return json({ error: "bad_request" }, 400);
+  const text = await env.WAITLIST.get(key);
+  if (text === null) return json({ error: "not_found" }, 404);
+  let shot = null;
+  try {
+    shot = JSON.parse(text).screenshot;
+  } catch {
+    // a broken record still goes
+  }
+  if (typeof shot === "string" && shot.startsWith("feedback-shot:")) await env.WAITLIST.delete(shot);
+  await env.WAITLIST.delete(key);
+  return json({ ok: true });
+}
+
+async function updateSignUp(body, env) {
+  if (typeof body.email !== "string" || body.email === "") return json({ error: "bad_request" }, 400);
+  const key = `email:${body.email}`;
+  const text = await env.WAITLIST.get(key);
+  if (text === null) return json({ error: "not_found" }, 404);
+  let record;
+  try {
+    record = JSON.parse(text);
+  } catch {
+    return json({ error: "unavailable" }, 500);
+  }
+  if ("sent" in body) {
+    if (typeof body.sent !== "boolean") return json({ error: "bad_request" }, 400);
+    record.sentAt = body.sent ? (record.sentAt ?? new Date().toISOString()) : null;
+  }
+  if ("tags" in body) {
+    const tags = normalizeTags(body.tags);
+    if (!tags) return json({ error: "bad_tags" }, 400);
+    record.tags = tags;
+  }
+  const meta = waitlistMeta(record);
+  if (new TextEncoder().encode(JSON.stringify(meta)).length > MAX_METADATA_BYTES) return json({ error: "bad_tags" }, 400);
+  await env.WAITLIST.put(key, JSON.stringify(record), { metadata: meta });
+  return json({ record: { email: body.email, ...meta } });
+}
+
+const POST_ROUTES = { "/admin/api/feedback/delete": deleteFeedback, "/admin/api/waitlist/update": updateSignUp };
+
 function page() {
   return new Response(PAGE_HTML, {
     headers: { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": PAGE_CSP },
@@ -166,10 +232,16 @@ function page() {
 export async function handleAdmin(request, env) {
   const url = new URL(request.url);
   if (!env.ADMIN_PASSWORD) return json({ error: "not_found" }, 404);
-  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405, { Allow: "GET, HEAD" });
+  const post = POST_ROUTES[url.pathname];
+  const allowed = post ? "POST" : "GET, HEAD";
+  if (!allowed.split(", ").includes(request.method)) return json({ error: "method_not_allowed" }, 405, { Allow: allowed });
   try {
     const refused = await authorize(request, env);
     if (refused) return refused;
+    if (post) {
+      const body = await postedJson(request, url);
+      return body instanceof Response ? body : await post(body, env);
+    }
     switch (url.pathname) {
       case "/admin":
         return Response.redirect(`${url.origin}/admin/`, 308);
@@ -247,7 +319,7 @@ const PAGE_HTML = `<!doctype html>
   </section>
   <section id="feedback" role="tabpanel" aria-labelledby="tab-feedback" hidden>
     <div class="tiles" id="fb-tiles"></div>
-    <figure class="card"><figcaption>Messages per week</figcaption><div class="chart" id="fb-weekly"></div></figure>
+    <figure class="card spaced"><figcaption>Messages per week</figcaption><div class="chart" id="fb-weekly"></div></figure>
     <div class="row">
       <h2>Messages</h2>
       <div class="tools">
