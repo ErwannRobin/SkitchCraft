@@ -283,7 +283,10 @@ Preferences live in the DB through `prefGet` / `prefSet` (keys above). UI-only c
 
 - **Save (⌘S):**
   - If this item has a save target from an earlier Save / Save As in this window: `fileStat(target)`. If size or mtime differ from what we last wrote, confirm "“name” was changed by another application. Replace it?" (Replace / Save As… / Cancel). Then export there with the same options.
-  - Otherwise: Save As.
+  - Else, a picture opened from a PNG, JPEG, WebP, TIFF or BMP file: write over that file, no sheet, no dialog.
+  - Else, any other picture (capture, paste, new picture, HEIC…): straight to `pickSavePath` (no export sheet), in the
+    format the sheet would pre-select. New pictures are named `SkitchCraft-<date> at <time>`.
+  - Else (PDF page, animation): Save As.
 - **Save As / Export… (⇧⌘S, top bar, status bar):**
   1. An export sheet: format, quality (jpeg, lossy webp), WebP lossless, output size (crop applied).
   2. A note when annotations exist: "Annotations are flattened into the exported image" (PRD §9.4).
