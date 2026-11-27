@@ -560,9 +560,13 @@ html.overhang[data-theme="dark"] .app { outline-color: rgba(255,255,255,.14); }
 .about-card h2 { margin: 2px 0 0; font-size: 18px; }
 .about-card p { margin: 0; font-size: 12.5px; line-height: 1.45; }
 .about-icon { border-radius: 17px; box-shadow: 0 6px 18px rgba(0,0,0,.28); }
-.about-version, .about-build, .about-tech { color: var(--muted); font-size: 11.5px !important; }
-.about-version + .about-build { margin-top: -6px; }
-.about-build { user-select: text; -webkit-user-select: text; } /* copied into bug reports */
+.about-version, .about-tech { color: var(--muted); font-size: 11.5px !important; }
+/* footer under the buttons; selectable, to be copied into bug reports */
+.about-card .about-build { justify-self: stretch; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--pop-border);
+  color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; user-select: text; -webkit-user-select: text; }
+.about-commit { padding: 0 3px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; cursor: pointer; }
+.about-commit:hover, .about-commit:focus-visible { background: var(--pop-border); color: var(--text); }
 .about-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
 .about-actions .ctx-btn { white-space: nowrap; }
 .panel-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; }

@@ -9,10 +9,22 @@ export const BUILD_DATE: string = __BUILD_DATE__;
 /** Short commit hash, `-dirty` when uncommitted changes went in; empty outside a git checkout. */
 export const BUILD_COMMIT: string = __BUILD_COMMIT__;
 
-/** "Built 27 Nov 2026, 14:05 · commit 671fa01", in the interface language. */
-export function buildLabel(date = BUILD_DATE, commit = BUILD_COMMIT, lang = currentLang()): string {
+const MARK = '\u0000';
+
+/**
+ * "Built 27 Nov 2026, 14:05 · commit 671fa01", in the interface language, split around the commit hash so it can be
+ * shown as a button: [text before, commit, text after]. The commit is '' when unknown.
+ */
+export function buildParts(date = BUILD_DATE, commit = BUILD_COMMIT, lang = currentLang()): [string, string, string] {
   const when = new Date(date);
-  if (Number.isNaN(when.getTime())) return commit ? t('Commit {commit}', { commit }) : '';
-  const d = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(when);
-  return commit ? t('Built {date} · commit {commit}', { date: d, commit }) : t('Built {date}', { date: d });
+  const d = Number.isNaN(when.getTime()) ? '' : new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(when);
+  if (!commit) return [d ? t('Built {date}', { date: d }) : '', '', ''];
+  const text = d ? t('Built {date} · commit {commit}', { date: d, commit: MARK }) : t('Commit {commit}', { commit: MARK });
+  const [before, after = ''] = text.split(MARK);
+  return [before, commit, after];
+}
+
+/** The same line as plain text. */
+export function buildLabel(date = BUILD_DATE, commit = BUILD_COMMIT, lang = currentLang()): string {
+  return buildParts(date, commit, lang).join('');
 }
