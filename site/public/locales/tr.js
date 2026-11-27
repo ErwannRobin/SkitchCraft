@@ -449,4 +449,8 @@ export default {
   "How do I get SkitchCraft?": "SkitchCraft’i nasıl edinirim?",
   "Request beta access on this page. When the beta program starts, you get one e-mail with a download link for your system.": "Bu sayfadan beta erişimi isteyin. Beta programı başladığında sisteminize uygun indirme bağlantısıyla tek bir e-posta alırsınız.",
   "SkitchCraft on X": "X’te SkitchCraft",
+  "Page not found · SkitchCraft": "Sayfa bulunamadı · SkitchCraft",
+  "Nothing to capture here": "Burada yakalanacak bir şey yok",
+  "This page fell off the canvas.": "Bu sayfa tuvalin dışına düştü.",
+  "The link may be old, or the address may have a typo. The rest of the site is still here.": "Bağlantı eski olabilir ya da adreste bir yazım hatası olabilir. Sitenin geri kalanı hâlâ burada.",
 };

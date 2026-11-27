@@ -449,4 +449,8 @@ export default {
   "How do I get SkitchCraft?": "Bagaimana cara mendapatkan SkitchCraft?",
   "Request beta access on this page. When the beta program starts, you get one e-mail with a download link for your system.": "Minta akses beta di halaman ini. Saat program beta dimulai, Anda menerima satu e-mail berisi tautan unduhan untuk sistem Anda.",
   "SkitchCraft on X": "SkitchCraft di X",
+  "Page not found · SkitchCraft": "Halaman tidak ditemukan · SkitchCraft",
+  "Nothing to capture here": "Tidak ada yang bisa ditangkap di sini",
+  "This page fell off the canvas.": "Halaman ini jatuh dari kanvas.",
+  "The link may be old, or the address may have a typo. The rest of the site is still here.": "Tautannya mungkin sudah lama, atau alamatnya salah ketik. Bagian lain situs ini masih ada.",
 };

@@ -449,4 +449,8 @@ export default {
   "How do I get SkitchCraft?": "SkitchCraft はどうすれば入手できますか？",
   "Request beta access on this page. When the beta program starts, you get one e-mail with a download link for your system.": "このページからベータへの参加をリクエストしてください。ベータプログラムが始まったら、お使いのシステム用のダウンロードリンクを記載したメールが 1 通届きます。",
   "SkitchCraft on X": "X の SkitchCraft",
+  "Page not found · SkitchCraft": "ページが見つかりません · SkitchCraft",
+  "Nothing to capture here": "ここにはキャプチャするものがありません",
+  "This page fell off the canvas.": "このページはキャンバスの外に落ちてしまいました。",
+  "The link may be old, or the address may have a typo. The rest of the site is still here.": "リンクが古いか、アドレスに入力ミスがあるのかもしれません。サイトのほかのページはそのままです。",
 };

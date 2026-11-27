@@ -449,4 +449,8 @@ export default {
   "How do I get SkitchCraft?": "Comment obtenir SkitchCraft ?",
   "Request beta access on this page. When the beta program starts, you get one e-mail with a download link for your system.": "Demandez l’accès à la bêta sur cette page. Au lancement du programme bêta, vous recevez un seul e-mail avec un lien de téléchargement pour votre système.",
   "SkitchCraft on X": "SkitchCraft sur X",
+  "Page not found · SkitchCraft": "Page introuvable · SkitchCraft",
+  "Nothing to capture here": "Rien à capturer ici",
+  "This page fell off the canvas.": "Cette page est tombée du canevas.",
+  "The link may be old, or the address may have a typo. The rest of the site is still here.": "Le lien est peut-être ancien, ou l’adresse contient une faute de frappe. Le reste du site est toujours là.",
 };

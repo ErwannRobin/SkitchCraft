@@ -449,4 +449,8 @@ export default {
   "How do I get SkitchCraft?": "Làm sao để có SkitchCraft?",
   "Request beta access on this page. When the beta program starts, you get one e-mail with a download link for your system.": "Yêu cầu quyền dùng beta ngay trên trang này. Khi chương trình beta bắt đầu, bạn sẽ nhận một e-mail duy nhất kèm liên kết tải về cho hệ điều hành của bạn.",
   "SkitchCraft on X": "SkitchCraft trên X",
+  "Page not found · SkitchCraft": "Không tìm thấy trang · SkitchCraft",
+  "Nothing to capture here": "Ở đây chẳng có gì để chụp",
+  "This page fell off the canvas.": "Trang này đã rơi khỏi khung vẽ.",
+  "The link may be old, or the address may have a typo. The rest of the site is still here.": "Có thể liên kết đã cũ, hoặc địa chỉ bị gõ sai. Phần còn lại của trang web vẫn ở đây.",
 };
