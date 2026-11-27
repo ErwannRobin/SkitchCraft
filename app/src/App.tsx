@@ -545,6 +545,13 @@ export default function App({ backend }: { backend: Backend }) {
   }, [editBusy, setTx]);
   const openMediaRef = useRef<(p: string) => Promise<void>>(async () => {});
   const redo = useCallback(() => { if (!coveredRef.current && !editBusy()) annot.current.redo(); }, [editBusy]);
+  /** Clear annotations (context bar, menu, palette): says that ⌘Z brings them back. */
+  const clearAnnotations = useCallback(() => {
+    const a = annot.current;
+    if (!a.annotations.some((x) => !isLinkNote(x))) return;
+    a.clear();
+    push('edit', t('Annotations cleared'), t('Press {keys} to bring them back.', { keys: mac ? '⌘Z' : 'Ctrl+Z' }));
+  }, [push]);
 
   const preloadAround = useCallback((l: FolderListing, i: number) => {
     const paths = [l.entries[i + 1]?.path, l.entries[i - 1]?.path].filter((p): p is string => !!p && !isPdfPath(p));
@@ -2331,7 +2338,7 @@ export default function App({ backend }: { backend: Backend }) {
     editPdfText: () => { editSelectedPdfLine(true); }, addPdfLink: () => { startAddLink(selectedPdfBoxes()); }, pdfTextEditable: !!pdfPage && !ann.image && !warp && !!pdfSelectionStart(),
     unsaved: recoveryList.sessions ?? [], unsavedBlocked, restoreUnsaved, discardUnsaved, lastOpenPath: lastOpen?.path ?? null, reopenLast,
     setTool: ann.setTool, openImage: pickFile, openFolder: pickFolder, copy: copyNow, closeImage: () => { if (docRef.current || mediaRef.current) void closeDoc(); else void closeWindow(); }, openPath,
-    undo, redo, clearAnnotations: ann.clear,
+    undo, redo, clearAnnotations,
     selectAll: ann.selectAll, duplicate: ann.duplicateSelected, deleteSelected: ann.deleteSelected, arrange: ann.arrange, rotateSelected: ann.rotateSelected, resetRotation: ann.resetRotation,
     fit: () => canvas.current?.fit(), actual: () => canvas.current?.actual(), zoomIn: () => canvas.current?.zoomStep(1), zoomOut: () => canvas.current?.zoomStep(-1),
     imageCommands: imageItems, runImage,
@@ -2345,6 +2352,8 @@ export default function App({ backend }: { backend: Backend }) {
     captureSized: advancedUi && platform.sizedWindow ? platform.captureSized : undefined, clearRecents: () => { void clearRecentHistory(); },
   };
   hostRef.current = host;
+  // the context bar's Clear also tells how to bring the annotations back
+  const annBar = { ...ann, clear: clearAnnotations };
 
   const trafficInset = mac && isTauri() && !fullscreen;
   // macOS desktop windows are transparent below the status bar so the drag tab can hang out of the window
@@ -2383,7 +2392,7 @@ export default function App({ backend }: { backend: Backend }) {
         {/* the band above the image is always there: switching advanced mode moves nothing below it */}
         <main className="stage-col">
         <StageBand imageCommands={imageItems} onImageCommand={runImage}
-          options={optionsInBand && <ContextBar annot={ann} rotation={cropRotation} inBand />} tall={optionsInBand && cropping} />
+          options={optionsInBand && <ContextBar annot={annBar} rotation={cropRotation} inBand />} tall={optionsInBand && cropping} />
         <div className="stage" {...bgControls}>
           <ImageCanvas
             ref={canvas} {...ann.canvasBindings} cursor={displayDoc ? ann.canvasBindings.cursor : 'default'} doc={displayDoc} backend={backend} wheelMode={wheelMode}
@@ -2399,7 +2408,7 @@ export default function App({ backend }: { backend: Backend }) {
                 onSave={saveLinkEdit} onRemove={linkEdit.link ? () => removePdfLink(linkEdit.link!) : undefined} onCancel={() => setLinkEdit(null)} />;
             })()}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}{ann.pixelSelection && ann.tool === 'select' && !ann.editor && !ann.isEditing && <PixelSelectionBar rect={ann.pixelSelection} view={view} vp={vp} ops={pixel} disabled={edits.disabledReason} busy={busy || edits.busy} />}<PictureProbe into={pictureRef} rect={pictureOnScreen(view, vp, ctx.doc, shownCrop ?? canvasGrown)} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
-          {optionsPinned && <ContextBar annot={ann} rotation={cropRotation} pinned />}
+          {optionsPinned && <ContextBar annot={annBar} rotation={cropRotation} pinned />}
           {edits.modeBar && <div className="mode-bar-slot">{edits.modeBar}</div>}
           {ann.tool === 'stamp' && ann.stampItem && displayDoc && !covered && <StampPreview item={ann.stampItem} />}
           {doc && !covered && !media && !gridMode && !compareState && <ToolKeys tool={ann.tool} shape={ann.style.shape} selected={ann.selectedIds.length > 0} mac={mac} />}
