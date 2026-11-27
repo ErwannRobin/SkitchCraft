@@ -2196,7 +2196,7 @@ export default function App({ backend }: { backend: Backend }) {
   editPdfSelectionRef.current = editSelectedPdfLine;
   // ---- crop tool: straighten (preview turns only the picture) and the options bar's placement
   /** Simple mode, pointer, crop and stamp tools: their options sit on the line of the Advanced switch (never over the image). */
-  const optionsInBand = !advancedUi && (ann.tool === 'select' || ann.tool === 'crop' || ann.tool === 'stamp') && !!doc && !covered && !edits.modeBar;
+  const optionsInBand = !advancedUi && (ann.tool === 'select' || ann.tool === 'crop' || ann.tool === 'stamp' || ann.tool === 'marker') && !!doc && !covered && !edits.modeBar;
   const optionsPinned = advancedUi && !!doc && !covered;
   const cropping = ann.tool === 'crop' && !!ann.cropDraft;
   // a new picture (turned, flipped, another image) or leaving the crop tool ends the straightening preview;

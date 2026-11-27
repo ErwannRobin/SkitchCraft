@@ -124,6 +124,12 @@ export interface AnnotatorApi {
   canRedo: boolean;
   undo(): void;
   redo(): void;
+  /** Number the next placed step marker gets (after the last step, or the start chosen for a picture with none). */
+  nextStep: number;
+  /** Moves every step so that the next one gets `v` (with no step yet: the first placed gets `v`). One undo step. */
+  setNextStep(v: number): void;
+  /** Sets the number of step marker `id`; the others make room, and raising the last step moves them all. One undo step. */
+  setStepNumber(id: string, v: number): void;
   /** Removes every annotation as one undoable step. */
   clear(): void;
 

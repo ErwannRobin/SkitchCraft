@@ -15,6 +15,7 @@ import {
   EMPTY_HISTORY, historyCommit, historyDocIds, historyPush, historyRedo, historySetCrop, historyUndo, historyUndoImageEdit, type History,
 } from './history';
 import { measureText } from './measure';
+import { nextStepNumber, normalizeSteps, setNextStep as shiftToNextStep, setStepNumber as renumberStep, MIN_STEP, MAX_STEP } from './steps';
 import { fitEndInDoc, marqueeToPixels, pointInSelection, sameRect } from './pixelSelection';
 import { clipRectToDoc, keepRedactionsInside } from './keepInside';
 import { isMacPlatform } from '../lib/shortcuts';
@@ -100,6 +101,9 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const [tool, setToolState] = useState<ToolId>('arrow');
   const [style, setStyleState] = useState<ToolStyle>(DEFAULT_STYLE);
   const [stampItem, setStampItem] = useState<PlaceItem | null>(null);
+  /** Number of the first marker placed on a picture that has none (set from the "Next" field; back to 1 on another picture). */
+  const [stepStart, setStepStartState] = useState(MIN_STEP);
+  const stepStartR = useRef(stepStart); stepStartR.current = stepStart;
   const stampR = useRef(stampItem); stampR.current = stampItem;
   const [cropRatio, setCropRatioState] = useState<CropRatio>({ id: 'free', portrait: false });
   const [draft, setDraft] = useState<Annotation | null>(null);
@@ -173,8 +177,10 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     }
     hR.current = n; setH(n);
   }, []);
-  const push = useCallback((fn: (l: Annotation[]) => Annotation[]) => commit((s) => historyPush(s, fn(s.list))), [commit]);
-  const setLive = useCallback((list: Annotation[]) => commit((s) => ({ ...s, list })), [commit]);
+  // step numbers stay consecutive after every change (annotate/steps.ts); undo and redo restore lists that already are
+  const push = useCallback((fn: (l: Annotation[]) => Annotation[]) => commit((s) => historyPush(s, normalizeSteps(s.list, fn(s.list)))), [commit]);
+  /** Live change during a drag; `base`: the list before the drag, for a drag that adds copies (their step numbers follow the others). */
+  const setLive = useCallback((list: Annotation[], base?: Annotation[]) => commit((s) => ({ ...s, list: base ? normalizeSteps(base, list) : list })), [commit]);
 
   const setPixelSelection = useCallback((r: Rect | null, shape: RegionShape = 'rect') => {
     const n = r && pixelAllowedR.current ? r : null;
@@ -316,7 +322,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const placeMarker = (p: Point) => {
     const s = styleR.current, radius = 5 * wOf(s), id = newId();
     push((l) => {
-      const number = Math.max(0, ...l.map((a) => (a.kind === 'marker' ? a.number : 0))) + 1;
+      const number = nextStepNumber(l, stepStartR.current);
       return [...l, { kind: 'marker', id, position: p, number, color: s.color, radius, outline: s.outline }];
     });
   };
@@ -359,13 +365,13 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       if (dg.dup) {
         const ids = new Set(dg.ids);
         dg.copies = dg.base.filter((a) => ids.has(a.id)).map((a) => ({ ...a, id: newId() }));
-        setLive([...dg.base, ...dg.copies]);
+        setLive([...dg.base, ...dg.copies], dg.base);
         setSel(dg.copies.map((c) => c.id));
       }
     }
     const moving = new Set(dg.copies ? dg.copies.map((c) => c.id) : dg.ids);
     const list = dg.copies ? [...dg.base, ...dg.copies] : dg.base;
-    setLive(keepRedactionsInside(list.map((a) => (moving.has(a.id) ? translateAnnotation(a, dx, dy) : a)), docR.current, 'move', moving));
+    setLive(keepRedactionsInside(list.map((a) => (moving.has(a.id) ? translateAnnotation(a, dx, dy) : a)), docR.current, 'move', moving), dg.copies ? dg.base : undefined);
   };
 
   /**
@@ -891,6 +897,13 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     clear: () => { setSel([]); if (hR.current.list.some((a) => !isLinkNote(a))) push((l) => l.filter(isLinkNote)); },
     /** Changes the links of a PDF page: `fn` gets the list and returns it with link notes added, changed or removed, as one undoable step (the selection stays). */
     changeLinks: (fn: (list: Annotation[]) => Annotation[]) => { push(fn); },
+    nextStep: nextStepNumber(h.list, stepStart),
+    setNextStep: (v: number) => {
+      const l = hR.current.list, next = shiftToNextStep(l, v);
+      if (!l.some((a) => a.kind === 'marker')) setStepStartState(Math.min(MAX_STEP, Math.max(MIN_STEP, Math.round(v))));
+      else if (next !== l) push(() => next);
+    },
+    setStepNumber: (id: string, v: number) => { const l = hR.current.list, next = renumberStep(l, id, v); if (next !== l) push(() => next); },
     selectedIds, select, selectAll, deleteSelected, duplicateSelected, arrange, nudge, rotateSelected, scaleSelected, resetRotation, editSelectedText, straightenSelected, place, stampItem, armStamp, emojiPlacedSize, insertAnnotations,
     crop: h.crop, clearCrop, restoreCrop, cropRatio, setCropRatio, cropDraft, setCropSize, setCropRect, setCrop, cancelCrop, applyCrop,
     updateSelected, selectionStyle,
@@ -940,8 +953,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     addDemo: () => { const d = docR.current; if (d) push((l) => [...l, ...demoAnnotations(d.width, d.height)]); },
     /** The whole undo state (used for per-image persistence). */
     snapshot: (): History => h,
-    restore: (n: History | null) => { const s = n ?? EMPTY_HISTORY; hR.current = s; setH(s); resetTransient(); },
-    reset: () => { hR.current = EMPTY_HISTORY; setH(EMPTY_HISTORY); resetTransient(); },
+    restore: (n: History | null) => { const s = n ?? EMPTY_HISTORY; hR.current = s; setH(s); setStepStartState(MIN_STEP); resetTransient(); },
+    reset: () => { hR.current = EMPTY_HISTORY; setH(EMPTY_HISTORY); setStepStartState(MIN_STEP); resetTransient(); },
   };
   const check: AnnotatorApi = api; void check;
   return api;

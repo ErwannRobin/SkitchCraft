@@ -1,5 +1,6 @@
 // Options bar above the image (Skitch-style): crop settings while the crop tool is picked, else the settings of the
-// selected elements (colour, fill or background, width, border, a stamp's text, an obscured area's shape).
+// selected elements (colour, fill or background, width, border, a stamp's text, a step's number, an obscured area's shape).
+// The step marker tool shows the number the next click places.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type PointerEvent as RPointerEvent } from 'react';
 import { t } from '../i18n';
 import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, STAMPS, type AnnotatorApi, type PlaceItem, type StampId } from '../annotate/toolState';
@@ -16,6 +17,7 @@ import { SizeChips, sizeContext, sizeSubject } from './sizeGlyphs';
 import { keyTip, useKeysShown } from './shortcutHints';
 import { PlaceItemIcon } from './StampPreview';
 import { useAdvanced } from './advancedMode';
+import { MAX_STEP, MIN_STEP } from '../annotate/steps';
 
 const rgb = (c: Color) => `rgb(${c.r}, ${c.g}, ${c.b})`;
 const same = (a: Color | undefined | null, b: Color | undefined | null) => !!a && !!b && a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
@@ -278,6 +280,49 @@ function StampLabel({ annot, stamp }: { annot: AnnotatorApi; stamp: Extract<Anno
 
 const STAMP_IDS = Object.keys(STAMPS) as StampId[];
 
+const STEP_TIP = 'Steps always follow each other: raising the last one moves them all';
+
+/** A step number: typed, or one less / one more (annotate/steps.ts keeps the steps consecutive). */
+function StepNumber({ label, value, onSet }: { label: string; value: number; onSet(v: number): void }) {
+  const [v, setV] = useState(String(value));
+  useEffect(() => setV(String(value)), [value]);
+  const commit = () => {
+    const n = parseInt(v, 10);
+    if (Number.isFinite(n) && n !== value) onSet(n); else setV(String(value));
+  };
+  return (
+    <div className="ctx-group" role="group" aria-label={t(label)} title={t(STEP_TIP)}>
+      <span className="ctx-cap">{t(label)}</span>
+      <button type="button" className="ctx-icon" title={t('One less')} aria-label={t('One less')} disabled={value <= MIN_STEP} onClick={() => onSet(value - 1)}>
+        <Svg size={16}><path d="M6 12h12" /></Svg>
+      </button>
+      <input className="ctx-num ctx-step" inputMode="numeric" aria-label={t(label)} value={v} onChange={(e) => setV(e.target.value.replace(/\D/g, ''))} onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') { commit(); e.currentTarget.blur(); }
+          else if (e.key === 'Escape') { setV(String(value)); e.currentTarget.blur(); }
+          else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); onSet(value + (e.key === 'ArrowUp' ? 1 : -1)); }
+          e.stopPropagation();
+        }} />
+      <button type="button" className="ctx-icon" title={t('One more')} aria-label={t('One more')} disabled={value >= MAX_STEP} onClick={() => onSet(value + 1)}>
+        <Svg size={16}><path d="M6 12h12M12 6v12" /></Svg>
+      </button>
+    </div>
+  );
+}
+
+/** Step marker tool, nothing selected: the number the next click places (changing it moves every step), and the marker's settings. */
+function MarkerToolBar({ annot }: { annot: AnnotatorApi }) {
+  const st = annot.style;
+  const sizeCtx = sizeContext('marker', undefined);
+  return (
+    <div className="ctxbar" role="toolbar" aria-label={t('Options')}>
+      <StepNumber label="Next step" value={annot.nextStep} onSet={annot.setNextStep} />
+      {sizeCtx && <SizeChips ctx={sizeCtx} value={st.size} onPick={(size) => annot.setStyle({ size })} />}
+      <Swatches label={t('Border')} choices={OUTLINE_CHOICES.slice(0, 3)} value={st.outline} onPick={(c) => c && annot.setStyle({ outline: c })} />
+    </div>
+  );
+}
+
 /** A stamp's kind (its sign and colour together): picked as icons, not as a colour. */
 function StampKinds({ annot, stamps }: { annot: AnnotatorApi; stamps: Extract<Annotation, { kind: 'stamp' }>[] }) {
   const first = stamps[0];
@@ -330,12 +375,14 @@ function ItemBar({ annot, items }: { annot: AnnotatorApi; items: Annotation[] })
   const shapes = items.some((a) => a.kind === 'rect' || a.kind === 'ellipse');
   const text = items.find((a): a is Extract<Annotation, { kind: 'text' }> => a.kind === 'text');
   const stamp = items.length === 1 && items[0].kind === 'stamp' ? items[0] : null;
+  const marker = items.length === 1 && items[0].kind === 'marker' ? items[0] : null;
   const image = items.find((a): a is Extract<Annotation, { kind: 'image' }> => a.kind === 'image');
   const redaction = items.find((a): a is Extract<Annotation, { kind: 'redaction' }> => a.kind === 'redaction' && a.method !== 'solid');
   return (
     <div className="ctxbar" role="toolbar" aria-label={`${title} options`}>
       <span className="ctx-title">{title}</span>
       {stamp && <StampLabel annot={annot} stamp={stamp} />}
+      {marker && <StepNumber label="Step number" value={marker.number} onSet={(v) => annot.setStepNumber(marker.id, v)} />}
       {image && <ImageOpacity annot={annot} image={image} />}
       {items.some((a) => a.kind === 'stamp') && <StampKinds annot={annot} stamps={items.filter((a): a is Extract<Annotation, { kind: 'stamp' }> => a.kind === 'stamp')} />}
       {[...kinds].some((k) => !NO_COLOUR.has(k)) && <Swatches label={t('Colour')} choices={PALETTE} value={st.color} onPick={(c) => c && annot.setStyle({ color: c })} />}
@@ -472,6 +519,7 @@ function StyleBar({ annot }: { annot: AnnotatorApi }) {
   const sizeCtx = sizeContext(tool, tool === 'pen' ? st.pen : st.shape);
   return (
     <div className="ctxbar" role="toolbar" aria-label={t('Options')}>
+      {tool === 'marker' && <StepNumber label="Next step" value={annot.nextStep} onSet={annot.setNextStep} />}
       {colour && <Swatches label={t('Colour')} choices={PALETTE} value={st.color} onPick={(c) => c && annot.setStyle({ color: c })} />}
       {tool === 'shape' && (
         <div className="ctx-group" role="radiogroup" aria-label={t('Fill')}>
@@ -548,8 +596,10 @@ export function ContextBar({ annot, avoid = null, rotation, pinned = false, inBa
   // the pointer tool's options, nothing selected: hide or clear the annotations (greyed out with none)
   const hideSwitch = annot.tool === 'select' && !items.length && !crop;
   const stamp = annot.tool === 'stamp' && !items.length ? annot.stampItem : null;
+  // advanced mode: the pinned band's own settings (StyleBar) hold the marker tool's next number
+  const markerTool = annot.tool === 'marker' && !items.length && !pinned;
   const content = crop ? <CropBar annot={annot} rotation={rotation} /> : items.length ? <ItemBar annot={annot} items={items} />
-    : hideSwitch ? <SelectBar annot={annot} /> : stamp ? <StampToolBar annot={annot} item={stamp} /> : null;
+    : hideSwitch ? <SelectBar annot={annot} /> : stamp ? <StampToolBar annot={annot} item={stamp} /> : markerTool ? <MarkerToolBar annot={annot} /> : null;
   // the crop options do not fit one line next to the switch in a narrow window: they wrap, the band grows
   if (inBand) return content ? <div className={`ctx-band${crop ? ' wrap' : ''}`}>{content}</div> : null;
   if (pinned) return <Dock>{content ?? <StyleBar annot={annot} />}</Dock>;
