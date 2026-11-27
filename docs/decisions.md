@@ -84,7 +84,7 @@ No proprietary project format. The exact boundary is in [openraster-compatibilit
 ## D10 — Workspace layout and naming
 
 - Crates are split per module (`sc-engine`, `sc-annotate`, `sc-folder`, `sc-bench`) and are independent of Tauri. `sc-app` (Tauri) wires them together.
-- `sc` stands for SkitchCraft (formerly the internal codename `vw`, "visual workspace"): crate prefix `sc-`, URI scheme `sc://`, env vars `SC_*`. Bundle identifier is `dev.skitchcraft.app`.
+- `sc` stands for SkitchCraft (formerly the internal codename `vw`, "visual workspace"): crate prefix `sc-`, URI scheme `sc://`, env vars `SC_*`. Bundle identifier is `com.skitchcraft.mac` (based on the owned domain skitchcraft.com; registered for the Mac App Store).
 
 ## D11 — Advanced image commands run on-device; ML models are a later decision
 

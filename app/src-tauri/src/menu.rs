@@ -161,14 +161,21 @@ mod mac {
         let paths = RECENTS.lock().unwrap_or_else(|e| e.into_inner()).clone();
         fill_recents(app, &recents, &paths)?;
 
-        let app_menu = SubmenuBuilder::new(app, "SkitchCraft")
-            .item(&item(app, "app.about", "About SkitchCraft", None)?)
-            .item(&item(
-                app,
-                "app.checkUpdates",
-                "Check for Updates\u{2026}",
-                None,
-            )?)
+        let app_menu = SubmenuBuilder::new(app, "SkitchCraft").item(&item(
+            app,
+            "app.about",
+            "About SkitchCraft",
+            None,
+        )?);
+        // The Mac App Store build has no updater (docs/app-store.md).
+        #[cfg(feature = "updater")]
+        let app_menu = app_menu.item(&item(
+            app,
+            "app.checkUpdates",
+            "Check for Updates\u{2026}",
+            None,
+        )?);
+        let app_menu = app_menu
             .separator()
             .item(&item(
                 app,

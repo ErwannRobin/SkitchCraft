@@ -4,11 +4,17 @@
 //! who decides to copy or send them. The update check only asks the update server for its manifest.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+#[cfg(feature = "updater")]
+use std::sync::Mutex;
+use std::sync::OnceLock;
 
+#[cfg(feature = "updater")]
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, Runtime};
+#[cfg(feature = "updater")]
+use tauri::Emitter;
+use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
+#[cfg(feature = "updater")]
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::error::CmdError;
@@ -171,9 +177,16 @@ pub fn log_ui_error(message: String) {
 // ---------------------------------------------------------------- updates
 
 /// The update found by the last check, kept for `update_install`.
+#[cfg(feature = "updater")]
 #[derive(Default)]
 pub struct PendingUpdate(Mutex<Option<Update>>);
 
+/// Builds without the `updater` feature (the Mac App Store build) cannot update themselves.
+#[cfg(not(feature = "updater"))]
+#[derive(Default)]
+pub struct PendingUpdate(());
+
+#[cfg(feature = "updater")]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateInfo {
@@ -182,6 +195,7 @@ pub struct UpdateInfo {
     notes: Option<String>,
 }
 
+#[cfg(feature = "updater")]
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct UpdateProgress {
@@ -189,9 +203,11 @@ struct UpdateProgress {
     total: Option<u64>,
 }
 
-/// Updates work in release builds whose configuration has the updater's public key (see docs/beta.md).
+/// Updates work in release builds with the `updater` feature whose configuration has the updater's public key (see
+/// docs/beta.md). The Mac App Store build has no updater: the store updates the app.
 fn updates_configured<R: Runtime>(app: &AppHandle<R>) -> bool {
-    !cfg!(debug_assertions)
+    cfg!(feature = "updater")
+        && !cfg!(debug_assertions)
         && app
             .config()
             .plugins
@@ -208,17 +224,19 @@ pub fn update_supported(app: AppHandle) -> bool {
     updates_configured(&app)
 }
 
+fn updates_unavailable() -> CmdError {
+    CmdError::new("unavailable", "updates are not available in this build")
+}
+
 /// Asks the update server for a newer version. `None`: this is the latest one.
+#[cfg(feature = "updater")]
 #[tauri::command]
 pub async fn update_check(
     app: AppHandle,
     pending: tauri::State<'_, PendingUpdate>,
 ) -> Result<Option<UpdateInfo>, CmdError> {
     if !updates_configured(&app) {
-        return Err(CmdError::new(
-            "unavailable",
-            "updates are not available in this build",
-        ));
+        return Err(updates_unavailable());
     }
     let updater = app.updater().map_err(update_error)?;
     let found = updater.check().await.map_err(update_error)?;
@@ -237,6 +255,7 @@ pub async fn update_check(
 /// Downloads and installs the update found by `update_check`, then asks the app to restart (unsaved work is asked
 /// about first, as for Quit). Sends `update-progress` events while downloading. On Windows the installer closes the
 /// app itself.
+#[cfg(feature = "updater")]
 #[tauri::command]
 pub async fn update_install(
     app: AppHandle,
@@ -266,9 +285,22 @@ pub async fn update_install(
     Ok(())
 }
 
+#[cfg(feature = "updater")]
 fn update_error(e: tauri_plugin_updater::Error) -> CmdError {
     log::warn!("update failed: {e}");
     CmdError::new("unavailable", e.to_string())
+}
+
+#[cfg(not(feature = "updater"))]
+#[tauri::command]
+pub async fn update_check() -> Result<Option<()>, CmdError> {
+    Err(updates_unavailable())
+}
+
+#[cfg(not(feature = "updater"))]
+#[tauri::command]
+pub async fn update_install() -> Result<(), CmdError> {
+    Err(updates_unavailable())
 }
 
 #[cfg(test)]

@@ -101,6 +101,13 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
   const viewRef = useRef(feedbackView); viewRef.current = feedbackView;
   const [attaching, setAttaching] = useState(false);
   const [update, setUpdate] = useState<{ found: UpdateInfo | null } | null>(null);
+  /** False in builds that cannot update themselves (development, Mac App Store): "Check for updates" is hidden. */
+  const [updatesSupported, setUpdatesSupported] = useState(false);
+  useEffect(() => {
+    let live = true;
+    backend.updateSupported().then((ok) => { if (live) setUpdatesSupported(ok); }, () => {});
+    return () => { live = false; };
+  }, [backend]);
   const notifyRef = useRef(notify); notifyRef.current = notify;
 
   // interface errors go to the log, so a bug report's diagnostics show them
@@ -227,5 +234,8 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
   </>); };
   /** A report is in progress, from its start until it is sent or cancelled (the bug button shows it). */
   const reporting = draft != null;
-  return { render, reportBug, sendFeedback, reporting, checkUpdates, copyDiagnostics, showLog };
+  return {
+    render, reportBug, sendFeedback, reporting, checkUpdates: updatesSupported ? checkUpdates : undefined,
+    copyDiagnostics, showLog,
+  };
 }

@@ -17,7 +17,7 @@ SELFTEST_IMAGE  ?= $(BENCH_IMAGE)
 SELFTEST_REPORT ?= target/selftest.json
 
 .PHONY: help setup dev dev-ui build bundle run test test-rust test-ui fmt fmt-check clippy \
-        typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export release-mac \
+        typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export release-mac release-appstore \
         pull prune clean distclean
 
 help: ## List available targets
@@ -116,6 +116,9 @@ feedback-export: $(SITE_DEPS) ## Save the feedback sent from the app to site/fee
 
 release-mac: $(APP_DEPS) $(SITE_DEPS) ## Build the macOS release here and publish it (no GitHub Actions, docs/beta.md)
 	@./scripts/release/mac.sh
+
+release-appstore: $(APP_DEPS) ## Build the Mac App Store package (.pkg) here, for Transporter (docs/app-store.md)
+	@./scripts/release/appstore.sh
 
 $(SITE_DEPS): site/package.json site/package-lock.json
 	cd site && npm ci
