@@ -130,6 +130,10 @@ export interface AnnotatorApi {
   setNextStep(v: number): void;
   /** Sets the number of step marker `id`; the others make room, and raising the last step moves them all. One undo step. */
   setStepNumber(id: string, v: number): void;
+  /** Background of new texts (null: none). */
+  textBackground: Color | null;
+  /** Sets the background of new texts, of the text being typed and of the selected texts (one undo step). */
+  setTextBackground(c: Color | null): void;
   /** Removes every annotation as one undoable step. */
   clear(): void;
 

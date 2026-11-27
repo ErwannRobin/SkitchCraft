@@ -59,7 +59,7 @@ import { MediaView } from './media/MediaView';
 import { editPointMap } from './annotate/transform';
 import type { PdfDoc } from './lib/pdf';
 import { flatWords, readingOrder, selectedText, wordAt, type FlatWord } from './annotate/textSelection';
-import { annotationBounds, defaultStrokeWidth, hitTest, newId } from './annotate/geometry';
+import { defaultStrokeWidth, hitTest, newId } from './annotate/geometry';
 import { decodeAnnotations, encodeAnnotations, pasteCopies } from './annotate/annotationClipboard';
 import { keepRedactionsInside } from './annotate/keepInside';
 import { placeImageBounds } from './annotate/placeImage';
@@ -289,12 +289,6 @@ const pictureOnScreen = (view: View, vp: Size, doc: Size, grown: { x?: number; y
   const b = grown ?? { x: 0, y: 0, width: doc.width, height: doc.height };
   return { x: tx + (b.x ?? 0) * s, y: ty + (b.y ?? 0) * s, width: b.width * s, height: b.height * s };
 };
-function AvoidProbe({ rect, onChange }: { rect: Rect | null; onChange(r: Rect | null): void }) {
-  const k = rect ? `${Math.round(rect.x)},${Math.round(rect.y)},${Math.round(rect.width)},${Math.round(rect.height)}` : '';
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => onChange(rect), [k]);
-  return null;
-}
 const sameRect = (a: Rect | null, b: Rect | null) => (!a || !b ? a === b : Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1);
 const intersect = (a: Rect, b: Rect): Rect => {
   const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
@@ -380,15 +374,12 @@ export default function App({ backend }: { backend: Backend }) {
   const [corrKind, setCorrKind] = useState<CorrectionKind>('tilt');
   /** The crop box before straightening shrank it, and the one it last set. */
   const tiltBase = useRef<Rect | null>(null), tiltSet = useRef<Rect | null>(null);
-  /** Screen area the options bar keeps clear (the crop box or the selection). */
-  const [avoid, setAvoidState] = useState<Rect | null>(null);
-  // advanced mode: the tool options always sit in the band above the image (no pin button). Simple mode: the pointer
-  // tool's options sit on the line of the Advanced switch (`StageBand`); selection and crop options float, never pinned.
+  // advanced mode: the tool options sit on their own line in the band above the image. Simple mode: they sit on the line
+  // of the Advanced switch (`StageBand`), as part of the background; options never float over the picture.
   const [advancedUi] = useAdvanced();
   // switches drawn behind the picture: presses on the bare background reach them (ui/StageCorners.tsx)
   const pictureRef = useRef<LocalRect>(null);
   const bgControls = useBackgroundControls(pictureRef);
-  const setAvoid = useCallback((r: Rect | null) => setAvoidState((p) => (sameRect(p, r) ? p : r)), []);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [wheelMode, setWheelModeState] = useState<WheelMode>(() => loadJson(WHEEL_KEY, 'auto', isWheelMode));
   const [stickers, setStickers] = useState<boolean>(() => loadJson(PANEL_KEY, window.innerWidth >= 1000, isBool));
@@ -2196,43 +2187,16 @@ export default function App({ backend }: { backend: Backend }) {
   editPdfSelectionRef.current = editSelectedPdfLine;
   // ---- crop tool: straighten (preview turns only the picture) and the options bar's placement
   /** Simple mode, pointer, crop and stamp tools: their options sit on the line of the Advanced switch (never over the image). */
-  const optionsInBand = !advancedUi && (ann.tool === 'select' || ann.tool === 'crop' || ann.tool === 'stamp' || ann.tool === 'marker') && !!doc && !covered && !edits.modeBar;
+  const optionsInBand = !advancedUi && !!doc && !covered && !edits.modeBar;
   const optionsPinned = advancedUi && !!doc && !covered;
   const cropping = ann.tool === 'crop' && !!ann.cropDraft;
   // a new picture (turned, flipped, another image) or leaving the crop tool ends the straightening preview;
   // the crop tool stays open on the new picture
   useEffect(() => { setCorr(NO_CORRECTIONS); tiltBase.current = null; }, [displayDoc?.docId, ann.tool]);
   useEffect(() => { if (ann.tool === 'crop' && !ann.cropDraft && displayDoc && !covered) ann.setTool('crop'); }, [ann, displayDoc, covered]);
-  // a fitted picture makes room for the crop options above it while cropping (and fits again after)
-  const roomForCrop = useRef(false);
-  useEffect(() => {
-    if (cropping && zoom.fit && !optionsPinned && !optionsInBand) {
-      const id = window.setTimeout(() => {
-        const bar = document.querySelector<HTMLElement>('.ctx-float');
-        roomForCrop.current = true;
-        canvas.current?.fitBetween((bar?.offsetHeight ?? 100) + 22, 14);
-      }, 0);
-      return () => window.clearTimeout(id);
-    }
-    if (!cropping && roomForCrop.current) { roomForCrop.current = false; canvas.current?.fit(); }
-  }, [cropping, zoom.fit, displayDoc?.docId, optionsPinned, optionsInBand]);
   const tilt = cropping ? corr.tilt : 0;
   /** The picture's live preview transform while correcting (document px), or null. */
   const warp = cropping && displayDoc && !isIdentity(corr) ? correctionMatrix(displayDoc.width, displayDoc.height, corr) : null;
-  const avoidRect = (view: View, vp: Size): Rect | null => {
-    const s = view.scale, tx = vp.width / 2 - view.cx * s, ty = vp.height / 2 - view.cy * s;
-    let r: Rect | null = null;
-    if (ann.tool === 'crop' && ann.cropDraft) r = ann.cropDraft;
-    else if (ann.selectedIds.length) {
-      const ids = new Set(ann.selectedIds);
-      for (const a of ann.annotations) {
-        if (!ids.has(a.id)) continue;
-        const b = annotationBounds(a);
-        r = r ? { x: Math.min(r.x, b.x), y: Math.min(r.y, b.y), width: Math.max(r.x + r.width, b.x + b.width) - Math.min(r.x, b.x), height: Math.max(r.y + r.height, b.y + b.height) - Math.min(r.y, b.y) } : b;
-      }
-    }
-    return r ? { x: tx + r.x * s, y: ty + r.y * s, width: r.width * s, height: r.height * s } : null;
-  };
   const onCorrection = (kind: CorrectionKind, v: number) => {
     const d = displayDoc, cd = ann.cropDraft; if (!d || !cd) return;
     if (kind === 'tilt') {
@@ -2433,10 +2397,10 @@ export default function App({ backend }: { backend: Backend }) {
               return <LinkEditor key={`${b.x},${b.y}`} box={{ left: (b.x - view.cx) * view.scale + vp.width / 2, top: (b.y - view.cy) * view.scale + vp.height / 2, width: b.w * view.scale, height: b.h * view.scale }} bounds={vp}
                 initial={linkEdit.link ? linkTargetText(linkEdit.link) : ''} existing={!!linkEdit.link} pages={pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? 1}
                 onSave={saveLinkEdit} onRemove={linkEdit.link ? () => removePdfLink(linkEdit.link!) : undefined} onCancel={() => setLinkEdit(null)} />;
-            })()}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}{ann.pixelSelection && ann.tool === 'select' && !ann.editor && !ann.isEditing && <PixelSelectionBar rect={ann.pixelSelection} view={view} vp={vp} ops={pixel} disabled={edits.disabledReason} busy={busy || edits.busy} />}<AvoidProbe rect={avoidRect(view, vp)} onChange={setAvoid} /><PictureProbe into={pictureRef} rect={pictureOnScreen(view, vp, ctx.doc, shownCrop ?? canvasGrown)} />{edits.overlay(view, vp, ctx)}</>)}
+            })()}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}{ann.pixelSelection && ann.tool === 'select' && !ann.editor && !ann.isEditing && <PixelSelectionBar rect={ann.pixelSelection} view={view} vp={vp} ops={pixel} disabled={edits.disabledReason} busy={busy || edits.busy} />}<PictureProbe into={pictureRef} rect={pictureOnScreen(view, vp, ctx.doc, shownCrop ?? canvasGrown)} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
-          {optionsPinned && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} pinned />}
-          {edits.modeBar ? <div className="mode-bar-slot">{edits.modeBar}</div> : !optionsPinned && !optionsInBand && doc && !covered && <ContextBar annot={ann} avoid={avoid} rotation={cropRotation} />}
+          {optionsPinned && <ContextBar annot={ann} rotation={cropRotation} pinned />}
+          {edits.modeBar && <div className="mode-bar-slot">{edits.modeBar}</div>}
           {ann.tool === 'stamp' && ann.stampItem && displayDoc && !covered && <StampPreview item={ann.stampItem} />}
           {doc && !covered && !media && !gridMode && !compareState && <ToolKeys tool={ann.tool} shape={ann.style.shape} selected={ann.selectedIds.length > 0} mac={mac} />}
           {!gridMode && !compareState && <StageCorners />}

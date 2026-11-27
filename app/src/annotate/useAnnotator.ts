@@ -20,7 +20,8 @@ import { fitEndInDoc, marqueeToPixels, pointInSelection, sameRect } from './pixe
 import { clipRectToDoc, keepRedactionsInside } from './keepInside';
 import { isMacPlatform } from '../lib/shortcuts';
 import { t } from '../i18n';
-import { toolCursor, toolGlyph } from '../ui/toolGlyphs';
+import { markerCursor, toolCursor, toolGlyph } from '../ui/toolGlyphs';
+import { sameColor } from '../ui/color';
 import { restyleAnnotation, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 import {
   applyHandleDrag, hitSelectionHandle, marqueeIds, selectionCentre, selectionFrame, selectionHandles, snapBoxRatio, snapLineAngle, type HandleDrag, type HandleKind,
@@ -29,6 +30,8 @@ import { DEFAULT_STYLE, SIZE_FACTORS, STAMPS, emojiBoxSize, type AnnotatorApi, t
 import { isAffineOn, mapAnnotation, mapRectBounds, rotateAnnotation, scaleAnnotation, withRotation } from './transform';
 
 export type Tool = ToolId;
+/** Same text background (none equals none). */
+const sameBg = (a: Color | null | undefined, b: Color | null | undefined) => (!a && !b) || sameColor(a, b);
 export const TOOLS: { id: ToolId; label: string; key: string }[] = [
   { id: 'select', label: 'Select', key: 'V' }, { id: 'arrow', label: 'Arrow', key: 'A' }, { id: 'text', label: 'Text', key: 'T' },
   { id: 'shape', label: 'Shape', key: 'R' }, { id: 'pen', label: 'Pen', key: 'P' }, { id: 'redact', label: 'Redact', key: 'B' },
@@ -41,6 +44,8 @@ export { recolourAnnotation, resizeAnnotation, restyleAnnotation } from './resty
 
 export interface TextEditorState {
   key: number; id: string | null; at: Point; content: string; size: number; color: Color; outline: Color; rotation: number;
+  /** Background of the text (null or absent: none). */
+  background?: Color | null;
   /** Editing a line of the PDF page's own text in place: the original is covered with its paper, the page's font is used. */
   line?: PdfLine;
   /** Where the caret goes (characters from the start); default the end. */
@@ -101,6 +106,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const [tool, setToolState] = useState<ToolId>('arrow');
   const [style, setStyleState] = useState<ToolStyle>(DEFAULT_STYLE);
   const [stampItem, setStampItem] = useState<PlaceItem | null>(null);
+  const [textBackground, setTextBg] = useState<Color | null>(null);
+  const textBgR = useRef(textBackground); textBgR.current = textBackground;
   /** Number of the first marker placed on a picture that has none (set from the "Next" field; back to 1 on another picture). */
   const [stepStart, setStepStartState] = useState(MIN_STEP);
   const stepStartR = useRef(stepStart); stepStartR.current = stepStart;
@@ -246,7 +253,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   };
   const closeEditor = () => { const n = pending.current; pending.current = null; setEditor(n); };
   const editExisting = (a: Extract<Annotation, { kind: 'text' }>) =>
-    openEditor({ id: a.id, at: a.position, content: a.content, size: a.size, color: a.color, outline: a.outline ?? DEFAULT_STYLE.outline, rotation: a.rotation ?? 0, line: a.line });
+    openEditor({ id: a.id, at: a.position, content: a.content, size: a.size, color: a.color, outline: a.outline ?? DEFAULT_STYLE.outline, rotation: a.rotation ?? 0, line: a.line, background: a.background });
 
   const clampToDoc = (p: Point): Point => {
     const d = docR.current; if (!d) return p;
@@ -483,7 +490,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         if (ex?.kind === 'text') editExisting(ex);
         else {
           const s = styleR.current, size = 8 * wOf(s);
-          openEditor({ id: null, at: { x: dg.at.x, y: dg.at.y - 0.5 * size }, content: '', size, color: s.color, outline: s.outline, rotation: 0 });
+          openEditor({ id: null, at: { x: dg.at.x, y: dg.at.y - 0.5 * size }, content: '', size, color: s.color, outline: s.outline, rotation: 0, background: textBgR.current });
         }
         break;
       }
@@ -608,10 +615,16 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         push((l) => [...l, { kind: 'text', id: newId(), position: ed.at, content, color: ed.color, size: ed.size, background: null, outline: ed.outline, line: ed.line }]);
       }
     } else if (ed.id) {
+      const background = ed.background ?? null;
       if (content.trim() === '') push((l) => l.filter((a) => a.id !== ed.id));
-      else if (content !== ed.content) push((l) => l.map((a) => (a.id === ed.id && a.kind === 'text' ? { ...a, content } : a)));
+      else {
+        const cur = hR.current.list.find((a) => a.id === ed.id);
+        if (cur?.kind === 'text' && (cur.content !== content || !sameBg(cur.background, background))) {
+          push((l) => l.map((a) => (a.id === ed.id && a.kind === 'text' ? { ...a, content, background } : a)));
+        }
+      }
     } else if (content.trim() !== '') {
-      push((l) => [...l, { kind: 'text', id: newId(), position: ed.at, content, color: ed.color, size: ed.size, background: null, outline: ed.outline }]);
+      push((l) => [...l, { kind: 'text', id: newId(), position: ed.at, content, color: ed.color, size: ed.size, background: ed.background ?? null, outline: ed.outline }]);
     }
     closeEditor();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -877,7 +890,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     annotating: tool !== 'select',
     selecting: tool === 'select',
     // the stamp tool's crosshair has no glyph: the item itself shows above it (ui/StampPreview.tsx)
-    cursor: tool === 'select' ? undefined : toolCursor(tool === 'stamp' ? [] : toolGlyph(tool, style.shape, style.pen, style.redact),
+    cursor: tool === 'select' ? undefined : tool === 'marker' ? markerCursor(nextStepNumber(h.list, stepStart), `rgb(${style.color.r}, ${style.color.g}, ${style.color.b})`) : toolCursor(tool === 'stamp' ? [] : toolGlyph(tool, style.shape, style.pen, style.redact),
       `rgb(${style.color.r}, ${style.color.g}, ${style.color.b})`, tool === 'text' ? 'beam' : 'cross'),
     hasSelection: selectedIds.length > 0,
     onToolDown: down, onToolMove: move, onToolUp: up, onToolCancel: cancel,
@@ -897,6 +910,16 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     clear: () => { setSel([]); if (hR.current.list.some((a) => !isLinkNote(a))) push((l) => l.filter(isLinkNote)); },
     /** Changes the links of a PDF page: `fn` gets the list and returns it with link notes added, changed or removed, as one undoable step (the selection stays). */
     changeLinks: (fn: (list: Annotation[]) => Annotation[]) => { push(fn); },
+    textBackground,
+    setTextBackground: (c: Color | null) => {
+      setTextBg(c);
+      const ed = editorR.current;
+      if (ed) { const n = { ...ed, background: c }; editorR.current = n; setEditor(n); }
+      const ids = new Set(selR.current);
+      if (hR.current.list.some((a) => ids.has(a.id) && a.kind === 'text' && !sameBg(a.background, c))) {
+        push((l) => l.map((a) => (ids.has(a.id) && a.kind === 'text' ? { ...a, background: c } : a)));
+      }
+    },
     nextStep: nextStepNumber(h.list, stepStart),
     setNextStep: (v: number) => {
       const l = hR.current.list, next = shiftToNextStep(l, v);

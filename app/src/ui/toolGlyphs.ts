@@ -91,16 +91,26 @@ export function glyphMarkup(g: Glyph, color: string): string {
  * drawn in the current ink colour with a white keyline so it reads on any image.
  */
 export function toolCursor(g: Glyph, ink: string, kind: 'cross' | 'beam' = 'cross'): string {
-  // 56 px box: the glyph floats top right at the size of the tool strip's icons, the crosshair sits bottom left
+  const keyline = g.map((p) => p.stroke
+    ? `<path d="${esc(p.d)}" fill="none" stroke="#fff" stroke-width="${p.stroke + 3}" stroke-linecap="round" stroke-linejoin="round"/>`
+    : `<path d="${esc(p.d)}" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>`).join('');
+  return cursorWith(`<g transform="translate(26 1) scale(1.1)">${keyline}${glyphMarkup(g, ink)}</g>`, kind);
+}
+
+/** The step marker tool's cursor: the crosshair and, as its badge, the disc the next click places with its number. */
+export function markerCursor(n: number, ink: string): string {
+  const s = String(n), size = s.length > 2 ? 9 : s.length > 1 ? 11.5 : 14;
+  return cursorWith(`<circle cx="39.2" cy="14.2" r="12.6" fill="#fff"/><circle cx="39.2" cy="14.2" r="11" fill="${esc(ink)}"/>`
+    + `<text x="39.2" y="14.2" dy="0.36em" text-anchor="middle" font-family="-apple-system, system-ui, 'Segoe UI', sans-serif" font-weight="700" font-size="${size}" fill="#fff">${s}</text>`, 'cross');
+}
+
+/** A 56 px cursor: `badge` floats top right at the size of the tool strip's icons, the crosshair (hotspot) sits bottom left. */
+function cursorWith(badge: string, kind: 'cross' | 'beam'): string {
   const hx = 10, hy = 45;
   const lines = kind === 'beam'
     ? `M${hx - 3} ${hy - 8}h6M${hx - 3} ${hy + 8}h6M${hx} ${hy - 8}v16`
     : `M${hx} ${hy - 9}v6M${hx} ${hy + 3}v6M${hx - 9} ${hy}h6M${hx + 3} ${hy}h6`;
   const cross = `<path d="${lines}" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/><path d="${lines}" stroke="#111" stroke-width="1.4" stroke-linecap="round"/>`;
-  const keyline = g.map((p) => p.stroke
-    ? `<path d="${esc(p.d)}" fill="none" stroke="#fff" stroke-width="${p.stroke + 3}" stroke-linecap="round" stroke-linejoin="round"/>`
-    : `<path d="${esc(p.d)}" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>`).join('');
-  const badge = `<g transform="translate(26 1) scale(1.1)">${keyline}${glyphMarkup(g, ink)}</g>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 56 56">${cross}${badge}</svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${hx} ${hy}, ${kind === 'beam' ? 'text' : 'crosshair'}`;
 }

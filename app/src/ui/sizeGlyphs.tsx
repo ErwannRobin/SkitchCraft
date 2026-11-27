@@ -172,7 +172,6 @@ export function SizeGlyph({ glyph, size, px = 24 }: { glyph: SizeGlyphKind; size
 export function SizeChips({ ctx, value, onPick }: { ctx: SizeContext; value: SizeId; onPick(id: SizeId): void }) {
   return (
     <div className="ctx-group" role="radiogroup" aria-label={t(ctx.label)}>
-      <span className="ctx-cap">{t(ctx.label)}</span>
       {SIZE_IDS.map((id) => {
         const title = sizeTitle(ctx, id);
         return <button key={id} type="button" role="radio" aria-checked={value === id} className="ctx-chip" title={title} aria-label={title} onClick={() => onPick(id)}><SizeGlyph glyph={ctx.glyph} size={id} px={16} /></button>;
