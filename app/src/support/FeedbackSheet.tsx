@@ -56,7 +56,10 @@ export function FeedbackSheet({ draft, onDraft, version, loadDiagnostics, onCapt
   const [state, setState] = useState<'edit' | 'sending' | 'sent'>('edit');
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<FeedbackDraftState>) => onDraft({ ...draft, ...patch });
-  useModal(root, onClose, undefined, !behind);
+  // Stays open while sending, so a failure is shown in the form rather than lost. Once sent, closing discards the
+  // draft (onSent), so reopening starts a new message instead of the one already sent.
+  const close = () => { if (state === 'sent') onSent(); else if (state !== 'sending') onClose(); };
+  useModal(root, close, undefined, !behind);
 
   useEffect(() => {
     let live = true;
@@ -73,18 +76,19 @@ export function FeedbackSheet({ draft, onDraft, version, loadDiagnostics, onCapt
     setState('sending'); setError(null);
     const payload = feedbackPayload({ ...draft, diagnostics: draft.attach ? diagnostics : null }, { version, userAgent: navigator.userAgent, locale: currentLang() });
     const result = await sendFeedback(payload);
-    if (result === 'sent') { saveEmail(draft.email.trim()); setState('sent'); onSent(); return; }
+    if (result === 'sent') { saveEmail(draft.email.trim()); setState('sent'); return; }
     setState('edit'); setError(ERRORS[result]);
   };
 
   return (
-    <div className="overlay about-overlay" inert={behind} onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="overlay about-overlay" inert={behind} onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div ref={root} className="about-card support-card" role="dialog" aria-modal="true" aria-labelledby="fb-title">
         <h2 id="fb-title">{t('Send feedback')}</h2>
-        {state === 'sent' ? (<>
+        {state === 'sent' && (<>
           <p role="status">{t('Thank you! Your message was sent.')}</p>
-          <div className="about-actions"><button type="button" className="ctx-btn primary" onClick={onClose} autoFocus>{t('Close')}</button></div>
-        </>) : (
+          <div className="about-actions"><button type="button" className="ctx-btn primary" onClick={onSent} autoFocus>{t('Close')}</button></div>
+        </>)}
+        {state !== 'sent' && (
           <form className="support-form" onSubmit={(e) => { e.preventDefault(); void send(); }}>
             <div className="set-seg support-kinds" role="radiogroup" aria-label={t('What is it about?')}>
               {kinds.map((k) => (
@@ -117,7 +121,7 @@ export function FeedbackSheet({ draft, onDraft, version, loadDiagnostics, onCapt
             <p className="set-note">{t('Only what you see here is sent, to the SkitchCraft team.')}</p>
             {error && <p className="set-error" role="alert">{t(error)}</p>}
             <div className="about-actions support-actions">
-              <button type="button" className="ctx-btn" onClick={onCancel}>{t('Cancel')}</button>
+              <button type="button" className="ctx-btn" disabled={state === 'sending'} onClick={onCancel}>{t('Cancel')}</button>
               <button type="submit" className="ctx-btn primary" disabled={!canSend}>{state === 'sending' ? t('Sending…') : t('Send')}</button>
             </div>
           </form>
