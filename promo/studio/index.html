@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>SkitchCraft promo studio</title>
+<link rel="icon" href="/site/img/icon.png">
+<link rel="stylesheet" href="studio.css">
+<script type="module" src="studio.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="https://skitchcraft.com" target="_blank" rel="noopener"><img src="/site/img/icon.png" alt="" width="32" height="32">SkitchCraft <span>Promo studio</span></a>
+    <div class="seg" id="length" role="radiogroup" aria-label="Length"></div>
+    <div class="seg" id="theme" role="radiogroup" aria-label="Theme"></div>
+    <nav><a href="https://skitchcraft.com" target="_blank" rel="noopener">skitchcraft.com ↗</a></nav>
+  </header>
+
+  <main class="grid">
+    <section class="player" aria-label="Preview">
+      <div class="stage-box"><div class="stage" id="stage">
+        <iframe id="view" title="Preview of the promo video" tabindex="-1"></iframe>
+        <div class="loading" id="loading"><i></i>Loading</div>
+        <button type="button" class="overlay-play" id="overlay-play" aria-label="Play"><svg width="34" height="34" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></button>
+      </div></div>
+      <div class="transport">
+        <button type="button" class="round" id="play" aria-label="Play" title="Play (Space)">
+          <svg class="ico-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
+          <svg class="ico-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+        </button>
+        <span class="tc"><b id="tc">00:00.00</b> / <span id="tc-dur">00:30.00</span></span>
+        <div class="scrub" id="scrub" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="30" aria-valuenow="0">
+          <div class="track"><div class="fill" id="fill"></div></div><div class="ticks" id="ticks"></div><div class="knob" id="knob"></div>
+        </div>
+        <button type="button" class="btn" id="sound" aria-pressed="true" title="Sound (M)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path class="ico-wave" d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/><path class="ico-mute" d="m23 9-6 6M17 9l6 6"/></svg><span id="sound-label">Sound on</span>
+        </button>
+        <button type="button" class="btn square" id="loop" aria-pressed="true" title="Loop (L)" aria-label="Loop">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+        </button>
+        <button type="button" class="btn square" id="full" title="Full screen (F)" aria-label="Full screen">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+        </button>
+      </div>
+      <ol class="chapters" id="chapters" aria-label="Scenes"></ol>
+
+      <section class="queue" id="queue" hidden aria-labelledby="queue-title">
+        <h2 id="queue-title">Exports</h2>
+        <ol id="jobs"></ol>
+      </section>
+    </section>
+
+    <aside class="panel" aria-labelledby="export-title">
+      <h2 id="export-title">Export</h2>
+      <p class="lead">Rendered frame by frame on this computer. Only the voice-over's text goes to ElevenLabs.</p>
+
+      <fieldset class="field"><legend>Frame</legend><div class="seg wide" id="format"></div><p class="hint" id="format-use"></p></fieldset>
+      <div class="field"><label class="lab" for="res">Resolution</label><select id="res"></select></div>
+      <fieldset class="field"><legend>Frame rate</legend><div class="seg wide" id="fps"></div></fieldset>
+      <fieldset class="field"><legend>Quality</legend><div class="seg wide" id="quality"></div></fieldset>
+      <fieldset class="field"><legend>Format</legend><div class="seg wide" id="container"></div></fieldset>
+
+      <div class="field">
+        <label class="lab" for="lang">Language</label><select id="lang"></select>
+        <div class="row"><label class="check"><input type="checkbox" id="voice"> Voice-over</label><label class="check"><input type="checkbox" id="subs"> Subtitles in the picture</label></div>
+        <div class="voice-pick" id="voice-pick" hidden><label class="lab" for="voice-id">Voice</label><select id="voice-id"></select></div>
+        <p class="hint" id="voice-status" aria-live="polite"></p>
+        <button type="button" class="btn ghost" id="generate" hidden>Generate with ElevenLabs</button>
+      </div>
+
+      <fieldset class="field"><legend>Sound</legend>
+        <label class="check"><input type="checkbox" id="sfx"> Sound effects</label>
+        <div class="seg wide" id="music" role="radiogroup" aria-label="Music"></div>
+        <p class="hint refused" id="sound-problems" role="alert" hidden></p>
+      </fieldset>
+      <fieldset class="field"><legend>Call to action</legend><div class="seg wide" id="cta"></div></fieldset>
+
+      <div class="summary" id="summary" aria-live="polite">—</div>
+      <button type="button" class="primary" id="export">Export video</button>
+      <div class="row"><button type="button" class="btn" id="still">Save frame (PNG)</button><a class="btn" id="wav" download>Soundtrack (WAV)</a></div>
+      <p class="error" id="error" role="alert" hidden></p>
+      <p class="hint">Many videos at once (every language, format…): <code>make promo ARGS="--lang all"</code></p>
+    </aside>
+  </main>
+
+  <footer class="foot">
+    <span>Keys: <kbd>Space</kbd> play · <kbd>←</kbd><kbd>→</kbd> one frame · <kbd>⇧</kbd> + arrows one second · <kbd>M</kbd> sound · <kbd>L</kbd> loop · <kbd>F</kbd> full screen</span>
+    <span>Videos are saved in <code>promo/out/</code></span>
+  </footer>
+</div>
+</body>
+</html>

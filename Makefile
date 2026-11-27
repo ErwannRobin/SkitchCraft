@@ -18,6 +18,7 @@ SELFTEST_REPORT ?= target/selftest.json
 
 .PHONY: help setup dev dev-ui build bundle run test test-rust test-ui fmt fmt-check clippy \
         typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export release-mac release-appstore \
+        promo promo-studio promo-test \
         pull prune clean distclean
 
 help: ## List available targets
@@ -119,6 +120,17 @@ release-mac: $(APP_DEPS) $(SITE_DEPS) ## Build the macOS release here and publis
 
 release-appstore: $(APP_DEPS) ## Build the Mac App Store package (.pkg) here, for Transporter (docs/app-store.md)
 	@./scripts/release/appstore.sh
+
+## Promo video
+
+promo-studio: ## Promo video studio: preview, pick the options, export (http://127.0.0.1:4747/studio/)
+	node --env-file-if-exists=promo/.env promo/studio.mjs $(ARGS)
+
+promo: ## Render promo videos in batches (ARGS="--lang all --format 9:16"; --help lists all)
+	node --env-file-if-exists=promo/.env promo/render.mjs $(ARGS)
+
+promo-test: ## Promo video tests (timelines, translations, ElevenLabs client, mix, studio API; needs ffmpeg)
+	cd promo && npm test
 
 $(SITE_DEPS): site/package.json site/package-lock.json
 	cd site && npm ci

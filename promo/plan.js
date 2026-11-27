@@ -1,0 +1,145 @@
+// The promo video's storyboards and timeline: plain data and arithmetic, shared by the page (index.html, main.js) and
+// the renderer (render.mjs). No DOM and no Node APIs here.
+
+/** Output frames, in CSS pixels at scale 1. The short side is always 1080, so the scenes are drawn in one unit. */
+export const FORMATS = {
+  '16:9': { w: 1920, h: 1080, use: 'YouTube, websites, LinkedIn, X' },
+  '9:16': { w: 1080, h: 1920, use: 'TikTok, Reels, Shorts, Stories' },
+  '1:1': { w: 1080, h: 1080, use: 'Instagram, LinkedIn and X feeds' },
+  '4:5': { w: 1080, h: 1350, use: 'Instagram and Facebook feeds' },
+};
+export const LENGTHS = [15, 20, 30, 45, 60, 90];
+/** Pixel density over the formats above: the label names the short side. */
+export const RESOLUTIONS = { '720p': 2 / 3, '1080p': 1, '1440p': 4 / 3, '4K': 2 };
+export const FPS = [24, 25, 30, 50, 60];
+export const QUALITIES = ['draft', 'standard', 'high', 'master'];
+export const CONTAINER_NAMES = { mp4: 'MP4 (H.264, AAC)', webm: 'WebM (VP9, Opus)', mov: 'MOV (ProRes 422, for editing)' };
+/** A format's pixels at a resolution. */
+export const pixels = (format, res = '1080p') => ({ w: Math.round(FORMATS[format].w * RESOLUTIONS[res]), h: Math.round(FORMATS[format].h * RESOLUTIONS[res]) });
+export const THEMES = ['light', 'dark'];
+/** The closing call to action: the private beta now, a free download after the launch. */
+export const CTAS = ['beta', 'download'];
+
+/** Marks an English text that is translated later (promo/locales). */
+const key = (s) => s;
+
+/**
+ * The scenes. `min`: the shortest time the scene needs on screen (s); `weight`: its share of the spare time;
+ * `vo`: its voice-over lines, short and long (the outro's depend on the call to action).
+ */
+export const SCENES = {
+  intro: { min: 2.4, weight: 0.5, vo: { s: key('Explain anything with a picture.'), l: key('Need to show someone something? Show them.') } },
+  capture: { min: 3.2, weight: 1.2, vo: { s: key('Capture your screen.'), l: key('Capture a region, a window or the whole screen.') } },
+  annotate: { min: 4.2, weight: 1.6, vo: { s: key('Drop an arrow, add a note.'), l: key('Drop an arrow, add a note, number the steps.') } },
+  redact: { min: 3.0, weight: 1.0, vo: { s: key('Hide what’s private.'), l: key('Hide names and keys in one drag.') } },
+  share: { min: 3.2, weight: 1.1, vo: { s: key('Drag it into any app.'), l: key('Then drag it into your chat, e-mail or ticket.') } },
+  pdf: { min: 3.4, weight: 1.1, vo: { s: key('Mark up PDFs.'), l: key('Mark up PDFs, and even fix a typo in the text.') } },
+  record: { min: 3.4, weight: 1.1, vo: { s: key('Record your screen, too.'), l: key('Record your screen, your voice and your face.') } },
+  viewer: { min: 3.0, weight: 1.0, vo: { l: key('Browse whole folders and compare pictures side by side.') } },
+  keyboard: { min: 3.0, weight: 0.9, vo: { l: key('Every action is one shortcut away.') } },
+  speed: { min: 3.0, weight: 0.9, vo: { l: key('It opens in a blink, even on huge pictures.') } },
+  free: { min: 3.0, weight: 0.9, vo: { l: key('No account, no upload. Free and open source.') } },
+  platforms: { min: 3.0, weight: 0.9, vo: { s: key('On macOS, Windows and Linux.'), l: key('On macOS, Windows and Linux, in {count} languages.') } },
+  outro: { min: 3.6, weight: 1.0, vo: { beta: key('SkitchCraft. Join the beta at skitchcraft.com.'), download: key('SkitchCraft. Free, at skitchcraft.com.') } },
+};
+
+/** The scenes of each length, with their voice-over line (s: short, l: long). */
+export const STORYBOARDS = {
+  15: 'intro:s annotate:s share:s outro',
+  20: 'intro:s capture:s annotate:s share:s outro',
+  30: 'intro:s capture:l annotate:l redact:s share:s platforms:s outro',
+  45: 'intro:l capture:l annotate:l redact:l share:l pdf:s record:s platforms:l outro',
+  60: 'intro:l capture:l annotate:l redact:l share:l pdf:l record:l viewer:l free:l platforms:l outro',
+  90: 'intro:l capture:l annotate:l redact:l share:l pdf:l record:l viewer:l keyboard:l speed:l free:l platforms:l outro',
+};
+
+/** Seconds: the overlap of two scenes at a cut; the silence before and after a line; the most a line is sped up. */
+export const TRANSITION = 0.4;
+export const LEAD = 0.4;
+export const TAIL = 0.45;
+export const OUTRO_TAIL = 1.2;
+export const MAX_TEMPO = 1.25;
+/** The least the pauses around the lines may shrink to, when the lines are too long even sped up. */
+export const MIN_PAUSE = 0.35;
+/**
+ * The most a scene lingers after its line, per unit of its weight (s): past that, silence drags. When the lines leave
+ * more room than that, the video ends before its nominal length (a "90 s" video may last 75 s).
+ */
+export const HOLD = 1.4;
+
+/** The scenes of a storyboard, with the English text of their line (`{count}` filled in). */
+export function storyboard(length, { cta = 'beta', languages = 20 } = {}) {
+  const board = STORYBOARDS[length];
+  if (!board) throw new Error(`No storyboard for ${length}s: use one of ${LENGTHS.join(', ')}`);
+  return board.split(' ').map((entry) => {
+    const [id, variant = cta] = entry.split(':');
+    const scene = SCENES[id];
+    const line = id === 'outro' ? scene.vo[cta] : scene.vo[variant];
+    if (!line) throw new Error(`Scene ${id} has no "${variant}" line`);
+    return { id, variant, line };
+  });
+}
+
+/** Numbers as the language writes them: Bengali digits in Bengali, Western digits elsewhere (as on the site). */
+export const num = (n, lang) => new Intl.NumberFormat(lang === 'bn' ? 'bn' : 'en').format(n);
+
+/** Fills `{name}` placeholders. */
+export const fill = (s, vars = {}) => Object.entries(vars).reduce((out, [k, v]) => out.split(`{${k}}`).join(String(v)), s);
+
+/** A rough length of a spoken line (s), for the preview when the real voice-over is not there. */
+export function estimateSpeech(text, lang = 'en') {
+  const perSecond = { zh: 4.4, ja: 6, ko: 6.5, th: 10 }[lang] ?? 14;
+  return 0.2 + [...text].length / perSecond;
+}
+
+/**
+ * Places the scenes on at most `length` seconds. `speech[i]` is the length of scene i's spoken line (s), or 0 without
+ * voice. Every scene gets at least its `min` and room for its line; the spare time is shared by weight, up to HOLD per
+ * unit of weight, so the video may end early. When the lines do not fit, they are all sped up by the same tempo (at
+ * most MAX_TEMPO), then the pauses around them shrink (down to MIN_PAUSE of their length); beyond that this throws.
+ * The plan's `length` is the video's real length.
+ */
+export function timeline({ length, scenes, speech = [], fps = 30 }) {
+  const tails = scenes.map((s) => (s.id === 'outro' ? OUTRO_TAIL : TAIL));
+  const need = (tempo, pause = 1) => scenes.map((s, i) => Math.max(SCENES[s.id].min, speech[i] ? speech[i] / tempo + (LEAD + tails[i]) * pause : 0));
+  const sum = (a) => a.reduce((x, y) => x + y, 0);
+  const solve = (lo, hi, fits) => { for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; } return hi; };
+
+  let tempo = 1, pause = 1;
+  if (sum(need(1)) > length) {
+    if (sum(need(MAX_TEMPO)) <= length) tempo = solve(1, MAX_TEMPO, (x) => sum(need(x)) <= length);
+    else {
+      tempo = MAX_TEMPO;
+      if (sum(need(MAX_TEMPO, MIN_PAUSE)) > length) {
+        const over = sum(need(MAX_TEMPO, MIN_PAUSE)) - length;
+        throw new Error(`The voice-over does not fit in ${length}s (${Math.max(0.1, over).toFixed(1)}s too long even at ${MAX_TEMPO}× speed): use a longer video or shorter lines.`);
+      }
+      // the pauses shrink: the less, the better
+      pause = 1 - solve(0, 1 - MIN_PAUSE, (x) => sum(need(MAX_TEMPO, 1 - x)) <= length);
+    }
+  }
+  const base = need(tempo, pause), spare = Math.max(0, length - sum(base));
+  const weights = scenes.map((s) => SCENES[s.id].weight), wsum = sum(weights);
+  // the spare time by weight, each scene's share capped at HOLD per unit of weight
+  const share = Math.min(spare / wsum, HOLD);
+  const total = Math.min(length, sum(base) + share * wsum);
+  let at = 0;
+  const out = scenes.map((s, i) => {
+    const dur = base[i] + share * weights[i];
+    const scene = { ...s, start: at, dur, enter: transitionInto(scenes, i), speech: speech[i] ? { start: at + LEAD * pause, dur: speech[i] / tempo } : null };
+    at += dur;
+    return scene;
+  });
+  out[out.length - 1].dur += total - at; // rounding
+  return { length: total, fps, frames: Math.round(total * fps), tempo, scenes: out };
+}
+
+/** How a scene comes in: a pink swipe after the intro and before the outro, a soft push elsewhere. */
+function transitionInto(scenes, i) {
+  if (i === 0) return 'none';
+  return scenes[i - 1].id === 'intro' || scenes[i].id === 'outro' ? 'swipe' : 'push';
+}
+
+/** The output file's name, e.g. skitchcraft-fr-9x16-30s-dark.mp4 (with -4k, -60fps, -subs when they apply). */
+export const fileName = ({ lang, format, length, theme, container = 'mp4', res = '1080p', fps = 30, subs = false }) =>
+  `skitchcraft-${lang}-${format.replace(':', 'x')}-${length}s-${theme}${res === '1080p' ? '' : `-${res.toLowerCase()}`}${+fps === 30 ? '' : `-${fps}fps`}${subs ? '-subs' : ''}.${container}`;
