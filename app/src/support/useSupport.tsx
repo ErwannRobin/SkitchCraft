@@ -194,6 +194,7 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
   }, []);
   /** Cancel: the report is dropped. */
   const discard = useCallback(() => { setDraft(null); setFeedbackView('closed'); }, []);
+  const sent = useCallback(() => { setDraft(null); setFeedbackView('closed'); notifyRef.current('app', 'Thank you! Your message was sent.'); }, []);
   const checkUpdates = useCallback(() => setUpdate({ found: null }), []);
   const copyDiagnostics = useCallback(async () => {
     try {
@@ -210,7 +211,7 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
     {draft && feedbackView === 'sheet' && (
       <FeedbackSheet draft={draft} onDraft={setDraft} behind={host.covered} version={version} loadDiagnostics={loadDiagnostics}
         canCapture={host.canCapture} onCapture={() => void captureWindow(draft)}
-        onSent={() => setDraft(null)} onCancel={discard} onClose={() => setFeedbackView('closed')} />
+        onSent={sent} onCancel={discard} onClose={() => setFeedbackView('closed')} />
     )}
     {draft && feedbackView === 'picture' && (
       <ScreenshotBar hasPicture={host.hasPicture} busy={attaching} onBack={() => setFeedbackView('sheet')}
