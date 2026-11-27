@@ -8,6 +8,9 @@
 //! - Linux X11: `_NET_CLIENT_LIST_STACKING` (`xprop`) and `xwininfo`. Physical pixels. Wayland: none.
 //!
 //! The windows of this process are left out (the picker overlays, the app's own windows).
+//!
+//! Each window also carries the system's id for it, so "Capture a window at a size" ([`crate::sized`]) can resize and
+//! capture that very window.
 
 use serde::Serialize;
 
@@ -23,6 +26,10 @@ pub struct WindowInfo {
     pub app: String,
     /// The window's title (may be empty).
     pub title: String,
+    /// The system's id of the window: its `CGWindowID` (macOS), `HWND` (Windows) or X11 window id (Linux).
+    pub id: u64,
+    /// The process that owns it (0 when unknown).
+    pub pid: u32,
 }
 
 /// True when this machine can list its windows (else "Record a window" is not offered).
@@ -62,7 +69,7 @@ for (var i = 0; i < info.count; i++) {
   var w = info.objectAtIndex(i);
   if (ObjC.unwrap(w.objectForKey('kCGWindowLayer')) !== 0) continue;
   var b = ObjC.deepUnwrap(w.objectForKey('kCGWindowBounds'));
-  out.push({ pid: ObjC.unwrap(w.objectForKey('kCGWindowOwnerPID')), app: ObjC.unwrap(w.objectForKey('kCGWindowOwnerName')) || '',
+  out.push({ id: ObjC.unwrap(w.objectForKey('kCGWindowNumber')), pid: ObjC.unwrap(w.objectForKey('kCGWindowOwnerPID')), app: ObjC.unwrap(w.objectForKey('kCGWindowOwnerName')) || '',
     title: ObjC.unwrap(w.objectForKey('kCGWindowName')) || '', alpha: ObjC.unwrap(w.objectForKey('kCGWindowAlpha')),
     x: b.X, y: b.Y, w: b.Width, h: b.Height });
 }
@@ -86,6 +93,8 @@ JSON.stringify(out);
 fn parse_mac(json: &str, me: u32) -> Vec<WindowInfo> {
     #[derive(serde::Deserialize)]
     struct Raw {
+        #[serde(default)]
+        id: u64,
         pid: Option<u32>,
         #[serde(default)]
         app: String,
@@ -111,6 +120,8 @@ fn parse_mac(json: &str, me: u32) -> Vec<WindowInfo> {
             },
             app: r.app,
             title: r.title,
+            id: r.id,
+            pid: r.pid.unwrap_or(0),
         })
         .collect()
 }
@@ -182,6 +193,8 @@ fn list_platform() -> Vec<WindowInfo> {
                 },
                 app: String::new(),
                 title,
+                id: hwnd as usize as u64,
+                pid,
             });
         }
         1
@@ -216,15 +229,16 @@ fn list_platform() -> Vec<WindowInfo> {
     let mut out = Vec::new();
     // bottom to top in the property: front first here
     for id in parse_stacking(&stack).into_iter().rev() {
-        if let Some(pid) = run(&["-id", &id, "_NET_WM_PID"], "xprop").and_then(|s| parse_pid(&s))
-            && pid == me
-        {
+        let pid = run(&["-id", &id, "_NET_WM_PID"], "xprop").and_then(|s| parse_pid(&s));
+        if pid == Some(me) {
             continue;
         }
         let Some(info) = run(&["-id", &id], "xwininfo") else {
             continue;
         };
-        if let Some(w) = parse_xwininfo(&info) {
+        if let Some(mut w) = parse_xwininfo(&info) {
+            w.id = parse_x11_id(&id).unwrap_or(0);
+            w.pid = pid.unwrap_or(0);
             out.push(w);
         }
     }
@@ -248,6 +262,12 @@ fn parse_stacking(s: &str) -> Vec<String> {
         .collect()
 }
 
+/// `0x2200007` (an X11 window id as `xprop` prints it).
+#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+pub(crate) fn parse_x11_id(s: &str) -> Option<u64> {
+    u64::from_str_radix(s.trim().strip_prefix("0x")?, 16).ok()
+}
+
 /// `_NET_WM_PID(CARDINAL) = 1234`.
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 fn parse_pid(s: &str) -> Option<u32> {
@@ -256,7 +276,7 @@ fn parse_pid(s: &str) -> Option<u32> {
 
 /// A viewable window's rectangle and title from `xwininfo -id`.
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
-fn parse_xwininfo(s: &str) -> Option<WindowInfo> {
+pub(crate) fn parse_xwininfo(s: &str) -> Option<WindowInfo> {
     let field = |name: &str| -> Option<f64> {
         s.lines()
             .find_map(|l| l.trim().strip_prefix(name))
@@ -284,6 +304,8 @@ fn parse_xwininfo(s: &str) -> Option<WindowInfo> {
         },
         app: String::new(),
         title,
+        id: 0,
+        pid: 0,
     })
 }
 
@@ -294,13 +316,14 @@ mod tests {
     #[test]
     fn mac_listing_drops_this_process_and_invisible_windows() {
         let json = r#"[
-          {"pid": 10, "app": "Safari", "title": "Start", "alpha": 1, "x": 0, "y": 25, "w": 800, "h": 600},
+          {"id": 77, "pid": 10, "app": "Safari", "title": "Start", "alpha": 1, "x": 0, "y": 25, "w": 800, "h": 600},
           {"pid": 99, "app": "SkitchCraft", "title": "", "alpha": 1, "x": 0, "y": 0, "w": 1440, "h": 900},
           {"pid": 11, "app": "Ghost", "title": "", "alpha": 0, "x": 5, "y": 5, "w": 100, "h": 100}
         ]"#;
         let w = parse_mac(json, 99);
         assert_eq!(w.len(), 1);
         assert_eq!(w[0].app, "Safari");
+        assert_eq!((w[0].id, w[0].pid), (77, 10));
         assert_eq!(
             w[0].rect,
             Rect {
@@ -319,6 +342,8 @@ mod tests {
         assert_eq!(parse_stacking(stack), vec!["0x1a00003", "0x2200007"]);
         assert!(parse_stacking("_NET_CLIENT_LIST_STACKING:  not found.").is_empty());
         assert_eq!(parse_pid("_NET_WM_PID(CARDINAL) = 4242\n"), Some(4242));
+        assert_eq!(parse_x11_id("0x2200007"), Some(0x2200007));
+        assert_eq!(parse_x11_id("42"), None);
         let info = "\nxwininfo: Window id: 0x2200007 \"Terminal — bash\"\n\n  Absolute upper-left X:  120\n  Absolute upper-left Y:  64\n  Relative upper-left X:  0\n  Width: 900\n  Height: 600\n  Map State: IsViewable\n";
         let w = parse_xwininfo(info).unwrap();
         assert_eq!(w.title, "Terminal — bash");

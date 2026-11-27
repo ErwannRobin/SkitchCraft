@@ -1,0 +1,790 @@
+//! "Capture a window at a size": makes a window as big as asked, captures it and gives the window its size back,
+//! so the image is exactly the asked size in pixels.
+//!
+//! 1. A first capture of the window as it is gives the pixels per window unit (2 on a Retina display, where
+//!    windows are measured in points; 1 elsewhere).
+//! 2. The window is resized to the asked size in its units (rounded up), then the app gets time to lay out and
+//!    paint.
+//! 3. A second capture. A pixel too many (the rounding to whole points) is cut on the right and the bottom.
+//! 4. The window gets its size back, when asked.
+//!
+//! - macOS: the Accessibility API resizes the window (this app needs Accessibility access); `screencapture -l`
+//!   captures it without its shadow, even when other windows cover it.
+//! - Windows: `SetWindowPos`, with the invisible resize borders added; GDI captures the visible frame on screen, so
+//!   the window must be in front ([`bring_to_front`]) and this app's window out of the way.
+//! - Linux X11: `wmctrl` or `xdotool` resizes, `import` or `maim` captures the window, without the frame that the
+//!   window manager draws around it. Wayland lets no app resize another app's window: not available.
+//!
+//! An app can refuse a size (a minimum, maximum or fixed size, a terminal that sizes by whole characters): the
+//! capture then keeps the size the app chose and says it is not exact.
+
+use std::time::{Duration, Instant};
+
+use image::RgbaImage;
+
+use crate::CaptureError;
+use crate::record::Rect;
+use crate::window_list::WindowInfo;
+
+/// The largest width or height that can be asked for, in pixels.
+pub const MAX_SIDE: u32 = 16_384;
+/// How long a resize may take to show in the window's frame.
+const SETTLE: Duration = Duration::from_millis(1500);
+const POLL: Duration = Duration::from_millis(100);
+/// Time for the app to lay out and paint at its new size.
+const PAINT: Duration = Duration::from_millis(350);
+
+/// A capture made at an asked size.
+#[derive(Debug)]
+pub struct SizedShot {
+    pub image: RgbaImage,
+    /// True when the image has the asked size; false when the app kept another size (the image is then the whole
+    /// window, as the app sized it).
+    pub exact: bool,
+}
+
+/// True when this machine can resize and capture another app's window.
+pub fn available() -> bool {
+    #[cfg(any(target_os = "macos", windows))]
+    {
+        true
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use crate::record::which_tool;
+        crate::window_list::available()
+            && (which_tool("wmctrl").is_some() || which_tool("xdotool").is_some())
+            && (which_tool("import").is_some() || which_tool("maim").is_some())
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+    {
+        false
+    }
+}
+
+/// Puts the window in front of the others (best effort). Call it while this app is in front: Windows only lets the
+/// app in front give the focus away.
+pub fn bring_to_front(win: &WindowInfo) {
+    #[cfg(windows)]
+    win32::bring_to_front(win.id);
+    #[cfg(target_os = "linux")]
+    x11::bring_to_front(win.id);
+    // macOS captures the window itself, even behind others
+    #[cfg(not(any(windows, target_os = "linux")))]
+    let _ = win;
+}
+
+/// True when this app may resize other apps' windows now (macOS: Accessibility access; elsewhere always).
+pub fn allowed() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        mac::trusted()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        true
+    }
+}
+
+/// macOS: asks for Accessibility access (the system lists the app in Privacy & Security ▸ Accessibility) and opens
+/// that page. Elsewhere nothing is needed.
+pub fn request_access() -> Result<(), CaptureError> {
+    #[cfg(target_os = "macos")]
+    {
+        mac::ask_access();
+        std::process::Command::new("/usr/bin/open")
+            .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+            .status()
+            .map_err(|e| CaptureError::Failed(format!("cannot open System Settings: {e}")))?;
+        Ok(())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Ok(())
+    }
+}
+
+/// Captures `win` at `width` x `height` pixels (see the module's steps). `restore`: give the window its size back.
+pub fn capture(
+    win: &WindowInfo,
+    width: u32,
+    height: u32,
+    restore: bool,
+) -> Result<SizedShot, CaptureError> {
+    if !(1..=MAX_SIDE).contains(&width) || !(1..=MAX_SIDE).contains(&height) {
+        return Err(CaptureError::Failed(format!(
+            "the size must be between 1 and {MAX_SIDE} pixels"
+        )));
+    }
+    #[cfg(target_os = "macos")]
+    if crate::macos::permission() != crate::Permission::Granted {
+        return Err(CaptureError::PermissionDenied);
+    }
+    if !available() {
+        return Err(CaptureError::Unavailable(
+            "windows cannot be resized here".into(),
+        ));
+    }
+    let now = current(win).ok_or_else(closed)?;
+    let first = platform::grab(&now)?;
+    let scale = scale_of(first.dimensions(), (now.rect.w, now.rect.h));
+    let target = units_for(width, height, scale);
+    let slack = slack(scale);
+    if same_size((now.rect.w, now.rect.h), target) {
+        return Ok(fit(first, width, height, slack));
+    }
+    platform::set_size(&now, target.0, target.1)?;
+    let shot = settle(&now, target).and_then(|resized| platform::grab(&resized));
+    if restore && let Some(back) = current(&now) {
+        let _ = platform::set_size(&back, now.rect.w, now.rect.h);
+    }
+    Ok(fit(shot?, width, height, slack))
+}
+
+fn closed() -> CaptureError {
+    CaptureError::Failed("the window is no longer on screen".into())
+}
+
+/// `win` with its rectangle as it is now; `None` when it is gone.
+fn current(win: &WindowInfo) -> Option<WindowInfo> {
+    let rect = platform::rect(win)?;
+    Some(WindowInfo {
+        rect,
+        ..win.clone()
+    })
+}
+
+/// Waits until the window has the `target` size (or the time is up: the app may refuse it), then lets it paint.
+fn settle(win: &WindowInfo, target: (f64, f64)) -> Result<WindowInfo, CaptureError> {
+    let start = Instant::now();
+    let mut last = current(win).ok_or_else(closed)?;
+    while !same_size((last.rect.w, last.rect.h), target) && start.elapsed() < SETTLE {
+        std::thread::sleep(POLL);
+        last = current(win).ok_or_else(closed)?;
+    }
+    std::thread::sleep(PAINT);
+    current(win).ok_or_else(closed)
+}
+
+fn same_size(a: (f64, f64), b: (f64, f64)) -> bool {
+    (a.0 - b.0).abs() < 0.5 && (a.1 - b.1).abs() < 0.5
+}
+
+/// Pixels per window unit, from a capture of `image` pixels of a window of `units`. Values close to a quarter step
+/// (1, 1.25, 1.5, 2…) are taken as that step.
+pub(crate) fn scale_of(image: (u32, u32), units: (f64, f64)) -> f64 {
+    if units.0 < 1.0 || image.0 == 0 {
+        return 1.0;
+    }
+    let s = f64::from(image.0) / units.0;
+    let step = (s * 4.0).round() / 4.0;
+    let s = if (s - step).abs() < 0.02 { step } else { s };
+    s.clamp(0.25, 8.0)
+}
+
+/// The window size, in its units, whose capture is at least `width` x `height` pixels.
+pub(crate) fn units_for(width: u32, height: u32, scale: f64) -> (f64, f64) {
+    let up = |px: u32| (f64::from(px) / scale - 1e-6).ceil().max(1.0);
+    (up(width), up(height))
+}
+
+/// Pixels that rounding to whole window units can add on each side.
+pub(crate) fn slack(scale: f64) -> u32 {
+    (scale.ceil() as u32).max(1)
+}
+
+/// The capture at `width` x `height`: cut on the right and the bottom when it is at most `slack` pixels bigger;
+/// else kept whole (the app chose another size) and not exact.
+pub(crate) fn fit(image: RgbaImage, width: u32, height: u32, slack: u32) -> SizedShot {
+    let (iw, ih) = image.dimensions();
+    let close = iw >= width && ih >= height && iw - width <= slack && ih - height <= slack;
+    if !close {
+        return SizedShot {
+            image,
+            exact: false,
+        };
+    }
+    let image = if (iw, ih) == (width, height) {
+        image
+    } else {
+        image::imageops::crop_imm(&image, 0, 0, width, height).to_image()
+    };
+    SizedShot { image, exact: true }
+}
+
+#[cfg(target_os = "macos")]
+use mac as platform;
+#[cfg(windows)]
+use win32 as platform;
+#[cfg(target_os = "linux")]
+use x11 as platform;
+
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+mod platform {
+    use super::*;
+
+    pub(super) fn rect(_: &WindowInfo) -> Option<Rect> {
+        None
+    }
+    pub(super) fn grab(_: &WindowInfo) -> Result<RgbaImage, CaptureError> {
+        Err(CaptureError::Unavailable("not available here".into()))
+    }
+    pub(super) fn set_size(_: &WindowInfo, _: f64, _: f64) -> Result<(), CaptureError> {
+        Err(CaptureError::Unavailable("not available here".into()))
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod mac {
+    //! Accessibility API through plain C calls (ApplicationServices, CoreFoundation).
+    use std::ffi::{CStr, c_char, c_void};
+    use std::process::{Command, Stdio};
+
+    use super::*;
+
+    type CFTypeRef = *const c_void;
+
+    #[repr(C)]
+    #[derive(Debug, Clone, Copy, Default)]
+    struct CGPoint {
+        x: f64,
+        y: f64,
+    }
+
+    #[repr(C)]
+    #[derive(Debug, Clone, Copy, Default)]
+    struct CGSize {
+        width: f64,
+        height: f64,
+    }
+
+    /// The type of CoreFoundation's callback tables (only their address is used).
+    #[repr(C)]
+    struct Opaque([u8; 0]);
+
+    const UTF8: u32 = 0x0800_0100;
+    const AX_VALUE_CGPOINT: u32 = 1;
+    const AX_VALUE_CGSIZE: u32 = 2;
+    /// `kAXErrorAPIDisabled`: the app has no Accessibility access.
+    const AX_API_DISABLED: i32 = -25211;
+    /// `dlsym`'s `RTLD_DEFAULT` on macOS.
+    const RTLD_DEFAULT: *mut c_void = -2isize as *mut c_void;
+
+    #[link(name = "ApplicationServices", kind = "framework")]
+    unsafe extern "C" {
+        fn AXIsProcessTrusted() -> bool;
+        fn AXIsProcessTrustedWithOptions(options: CFTypeRef) -> bool;
+        fn AXUIElementCreateApplication(pid: i32) -> CFTypeRef;
+        fn AXUIElementCopyAttributeValue(
+            el: CFTypeRef,
+            attr: CFTypeRef,
+            out: *mut CFTypeRef,
+        ) -> i32;
+        fn AXUIElementSetAttributeValue(el: CFTypeRef, attr: CFTypeRef, value: CFTypeRef) -> i32;
+        fn AXValueCreate(kind: u32, value: *const c_void) -> CFTypeRef;
+        fn AXValueGetValue(value: CFTypeRef, kind: u32, out: *mut c_void) -> bool;
+        static kAXTrustedCheckOptionPrompt: CFTypeRef;
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFStringCreateWithCString(alloc: CFTypeRef, s: *const c_char, enc: u32) -> CFTypeRef;
+        fn CFArrayGetCount(array: CFTypeRef) -> isize;
+        fn CFArrayGetValueAtIndex(array: CFTypeRef, i: isize) -> CFTypeRef;
+        fn CFDictionaryCreate(
+            alloc: CFTypeRef,
+            keys: *const CFTypeRef,
+            values: *const CFTypeRef,
+            count: isize,
+            key_callbacks: *const Opaque,
+            value_callbacks: *const Opaque,
+        ) -> CFTypeRef;
+        fn CFRetain(p: CFTypeRef) -> CFTypeRef;
+        fn CFRelease(p: CFTypeRef);
+        static kCFBooleanTrue: CFTypeRef;
+        static kCFTypeDictionaryKeyCallBacks: Opaque;
+        static kCFTypeDictionaryValueCallBacks: Opaque;
+    }
+
+    unsafe extern "C" {
+        fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+    }
+
+    /// `_AXUIElementGetWindow`: the window id of a window element. Private, so looked up when running (absent: the
+    /// window is matched by its frame).
+    type GetWindow = unsafe extern "C" fn(el: CFTypeRef, id: *mut u32) -> i32;
+
+    fn get_window() -> Option<GetWindow> {
+        // SAFETY: dlsym with a NUL-terminated name; a found symbol has this C signature (used by many window
+        // managers since macOS 10.x).
+        unsafe {
+            let p = dlsym(RTLD_DEFAULT, c"_AXUIElementGetWindow".as_ptr());
+            (!p.is_null()).then(|| std::mem::transmute::<*mut c_void, GetWindow>(p))
+        }
+    }
+
+    /// A CoreFoundation object this code owns (released when dropped).
+    struct Owned(CFTypeRef);
+
+    impl Drop for Owned {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                // SAFETY: an object from a Create / Copy call (or retained), released once.
+                unsafe { CFRelease(self.0) };
+            }
+        }
+    }
+
+    fn cfstr(s: &CStr) -> Owned {
+        // SAFETY: a NUL-terminated UTF-8 string.
+        Owned(unsafe { CFStringCreateWithCString(std::ptr::null(), s.as_ptr(), UTF8) })
+    }
+
+    pub(super) fn trusted() -> bool {
+        // SAFETY: no arguments.
+        unsafe { AXIsProcessTrusted() }
+    }
+
+    /// Shows the system's Accessibility prompt (once per app) and lists the app in the settings.
+    pub(super) fn ask_access() {
+        // SAFETY: a one-entry dictionary of CoreFoundation constants with the standard callbacks, released after.
+        unsafe {
+            let keys = [kAXTrustedCheckOptionPrompt];
+            let values = [kCFBooleanTrue];
+            let options = Owned(CFDictionaryCreate(
+                std::ptr::null(),
+                keys.as_ptr(),
+                values.as_ptr(),
+                1,
+                &raw const kCFTypeDictionaryKeyCallBacks,
+                &raw const kCFTypeDictionaryValueCallBacks,
+            ));
+            AXIsProcessTrustedWithOptions(options.0);
+        }
+    }
+
+    fn copy_attr(el: CFTypeRef, name: &CStr) -> Result<Owned, i32> {
+        let attr = cfstr(name);
+        let mut out: CFTypeRef = std::ptr::null();
+        // SAFETY: `el` is a live AX element, `attr` a CFString, `out` a valid out pointer.
+        let err = unsafe { AXUIElementCopyAttributeValue(el, attr.0, &mut out) };
+        if err != 0 || out.is_null() {
+            return Err(err);
+        }
+        Ok(Owned(out))
+    }
+
+    fn frame(el: CFTypeRef) -> Option<(CGPoint, CGSize)> {
+        let pos = copy_attr(el, c"AXPosition").ok()?;
+        let size = copy_attr(el, c"AXSize").ok()?;
+        let (mut p, mut s) = (CGPoint::default(), CGSize::default());
+        // SAFETY: AXValues of these types, read into structs of the matching layout.
+        let ok = unsafe {
+            AXValueGetValue(pos.0, AX_VALUE_CGPOINT, (&raw mut p).cast())
+                && AXValueGetValue(size.0, AX_VALUE_CGSIZE, (&raw mut s).cast())
+        };
+        ok.then_some((p, s))
+    }
+
+    fn denied() -> CaptureError {
+        CaptureError::ResizeDenied
+    }
+
+    /// The window's AX element: the one with its window id, else the one whose frame is its rectangle.
+    fn find(win: &WindowInfo) -> Result<Owned, CaptureError> {
+        if win.pid == 0 {
+            return Err(closed());
+        }
+        // SAFETY: creates an element for a process id (any value is accepted).
+        let app = Owned(unsafe { AXUIElementCreateApplication(win.pid as i32) });
+        let windows = match copy_attr(app.0, c"AXWindows") {
+            Ok(w) => w,
+            Err(AX_API_DISABLED) => return Err(denied()),
+            Err(_) => {
+                return Err(CaptureError::Failed(
+                    "the app does not show its windows to the Accessibility API".into(),
+                ));
+            }
+        };
+        let by_id = get_window();
+        let mut best: Option<(f64, CFTypeRef)> = None;
+        // SAFETY: `windows` is a CFArray of AX elements, alive while it is borrowed here.
+        let count = unsafe { CFArrayGetCount(windows.0) };
+        for i in 0..count {
+            // SAFETY: `i` is in range; the element is owned by the array.
+            let el = unsafe { CFArrayGetValueAtIndex(windows.0, i) };
+            if let Some(f) = by_id {
+                let mut id = 0u32;
+                // SAFETY: `el` is an AX element, `id` a valid out pointer.
+                if unsafe { f(el, &mut id) } == 0 && u64::from(id) == win.id {
+                    // SAFETY: kept past the array's life, released by `Owned`.
+                    return Ok(Owned(unsafe { CFRetain(el) }));
+                }
+            }
+            if let Some((p, s)) = frame(el) {
+                let r = &win.rect;
+                let d = (p.x - r.x).abs()
+                    + (p.y - r.y).abs()
+                    + (s.width - r.w).abs()
+                    + (s.height - r.h).abs();
+                if best.is_none_or(|(bd, _)| d < bd) {
+                    best = Some((d, el));
+                }
+            }
+        }
+        match best {
+            // SAFETY: as above.
+            Some((d, el)) if d <= 4.0 => Ok(Owned(unsafe { CFRetain(el) })),
+            _ => Err(closed()),
+        }
+    }
+
+    pub(super) fn set_size(win: &WindowInfo, w: f64, h: f64) -> Result<(), CaptureError> {
+        if !trusted() {
+            return Err(denied());
+        }
+        let el = find(win)?;
+        let size = CGSize {
+            width: w,
+            height: h,
+        };
+        // SAFETY: a CGSize read by AXValueCreate during the call.
+        let value = Owned(unsafe { AXValueCreate(AX_VALUE_CGSIZE, (&raw const size).cast()) });
+        let attr = cfstr(c"AXSize");
+        // SAFETY: live element, attribute name and value.
+        match unsafe { AXUIElementSetAttributeValue(el.0, attr.0, value.0) } {
+            0 => Ok(()),
+            AX_API_DISABLED => Err(denied()),
+            e => Err(CaptureError::Failed(format!(
+                "the app did not let its window be resized (Accessibility error {e})"
+            ))),
+        }
+    }
+
+    pub(super) fn rect(win: &WindowInfo) -> Option<Rect> {
+        crate::window_list::list()
+            .into_iter()
+            .find(|w| w.id == win.id)
+            .map(|w| w.rect)
+    }
+
+    /// `screencapture -l`: the window alone, without its shadow, even behind other windows.
+    pub(super) fn grab(win: &WindowInfo) -> Result<RgbaImage, CaptureError> {
+        let dir = tempfile::Builder::new()
+            .prefix("sc-capture-")
+            .tempdir()
+            .map_err(|e| CaptureError::Failed(format!("cannot create a temporary folder: {e}")))?;
+        let out = dir.path().join("window.png");
+        let status = Command::new("/usr/sbin/screencapture")
+            .args(["-x", "-o", "-l", &win.id.to_string()])
+            .arg(&out)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map_err(|e| CaptureError::Failed(format!("cannot start screencapture: {e}")))?;
+        if !status.success() || !std::fs::metadata(&out).is_ok_and(|m| m.len() > 0) {
+            return Err(closed());
+        }
+        let img = image::open(&out)
+            .map_err(|e| CaptureError::Failed(format!("cannot read the capture: {e}")))?;
+        Ok(img.into_rgba8())
+    }
+}
+
+#[cfg(windows)]
+mod win32 {
+    use windows_sys::Win32::Foundation::{HWND, RECT};
+    use windows_sys::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        BringWindowToTop, GetWindowRect, IsIconic, IsWindow, IsZoomed, SW_RESTORE, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOZORDER, SetForegroundWindow, SetWindowPos, ShowWindow,
+    };
+
+    use super::*;
+
+    fn hwnd(id: u64) -> HWND {
+        id as usize as HWND
+    }
+
+    fn outer(h: HWND) -> Option<RECT> {
+        // SAFETY: RECT is plain data; a bad handle makes the call fail.
+        unsafe {
+            let mut r: RECT = std::mem::zeroed();
+            (GetWindowRect(h, &mut r) != 0).then_some(r)
+        }
+    }
+
+    /// The visible frame, without the invisible resize borders (the window rectangle when DWM does not say).
+    fn visible(h: HWND) -> Option<RECT> {
+        // SAFETY: as above.
+        unsafe {
+            let mut r: RECT = std::mem::zeroed();
+            let ok = DwmGetWindowAttribute(
+                h,
+                DWMWA_EXTENDED_FRAME_BOUNDS as u32,
+                &mut r as *mut RECT as *mut _,
+                std::mem::size_of::<RECT>() as u32,
+            ) == 0;
+            if ok { Some(r) } else { outer(h) }
+        }
+    }
+
+    pub(super) fn bring_to_front(id: u64) {
+        let h = hwnd(id);
+        // SAFETY: plain calls on a window handle; they fail harmlessly on a bad one.
+        unsafe {
+            if IsIconic(h) != 0 {
+                ShowWindow(h, SW_RESTORE);
+            }
+            SetForegroundWindow(h);
+            BringWindowToTop(h);
+        }
+    }
+
+    pub(super) fn rect(win: &WindowInfo) -> Option<Rect> {
+        let h = hwnd(win.id);
+        // SAFETY: IsWindow accepts any value.
+        if unsafe { IsWindow(h) } == 0 {
+            return None;
+        }
+        let r = visible(h)?;
+        Some(Rect {
+            x: f64::from(r.left),
+            y: f64::from(r.top),
+            w: f64::from(r.right - r.left),
+            h: f64::from(r.bottom - r.top),
+        })
+    }
+
+    pub(super) fn set_size(win: &WindowInfo, w: f64, h: f64) -> Result<(), CaptureError> {
+        let hw = hwnd(win.id);
+        // SAFETY: plain calls on a window handle.
+        unsafe {
+            if IsWindow(hw) == 0 {
+                return Err(closed());
+            }
+            // a maximized window keeps its size: give it its normal size first
+            if IsZoomed(hw) != 0 || IsIconic(hw) != 0 {
+                ShowWindow(hw, SW_RESTORE);
+            }
+        }
+        let (o, v) = (
+            outer(hw).ok_or_else(closed)?,
+            visible(hw).ok_or_else(closed)?,
+        );
+        let dx = ((o.right - o.left) - (v.right - v.left)).max(0);
+        let dy = ((o.bottom - o.top) - (v.bottom - v.top)).max(0);
+        // SAFETY: as above; SetWindowPos takes the size with the invisible borders.
+        let ok = unsafe {
+            SetWindowPos(
+                hw,
+                std::ptr::null_mut(),
+                0,
+                0,
+                w.round() as i32 + dx,
+                h.round() as i32 + dy,
+                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+            )
+        };
+        if ok == 0 {
+            return Err(CaptureError::Failed(
+                "Windows did not let the app resize this window (it may run as administrator)"
+                    .into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// The visible frame as it is on screen (the window must be in front).
+    pub(super) fn grab(win: &WindowInfo) -> Result<RgbaImage, CaptureError> {
+        let r = visible(hwnd(win.id)).ok_or_else(closed)?;
+        crate::windows::grab_rect(&r)
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod x11 {
+    use std::ffi::OsString;
+    use std::process::{Command, Stdio};
+
+    use super::*;
+    use crate::record::which_tool;
+
+    fn hex(id: u64) -> String {
+        format!("0x{id:x}")
+    }
+
+    fn run(exe: &str, args: &[OsString]) -> Result<String, CaptureError> {
+        let o = Command::new(exe)
+            .args(args)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .map_err(|e| CaptureError::Failed(format!("cannot start {exe}: {e}")))?;
+        if !o.status.success() {
+            return Err(CaptureError::Failed(format!("{exe} failed")));
+        }
+        Ok(String::from_utf8_lossy(&o.stdout).into_owned())
+    }
+
+    fn args(a: &[&str]) -> Vec<OsString> {
+        a.iter().map(OsString::from).collect()
+    }
+
+    pub(super) fn bring_to_front(id: u64) {
+        let id = hex(id);
+        let _ = if which_tool("wmctrl").is_some() {
+            run("wmctrl", &args(&["-i", "-a", &id]))
+        } else {
+            run("xdotool", &args(&["windowactivate", "--sync", &id]))
+        };
+    }
+
+    pub(super) fn rect(win: &WindowInfo) -> Option<Rect> {
+        let info = run("xwininfo", &args(&["-id", &hex(win.id)])).ok()?;
+        crate::window_list::parse_xwininfo(&info).map(|w| w.rect)
+    }
+
+    pub(super) fn set_size(win: &WindowInfo, w: f64, h: f64) -> Result<(), CaptureError> {
+        let (id, w, h) = (hex(win.id), w.round() as i64, h.round() as i64);
+        if which_tool("wmctrl").is_some() {
+            // a maximized window keeps its size
+            let _ = run(
+                "wmctrl",
+                &args(&[
+                    "-i",
+                    "-r",
+                    &id,
+                    "-b",
+                    "remove,maximized_vert,maximized_horz",
+                ]),
+            );
+            run(
+                "wmctrl",
+                &args(&["-i", "-r", &id, "-e", &format!("0,-1,-1,{w},{h}")]),
+            )
+            .map(drop)
+        } else {
+            run(
+                "xdotool",
+                &args(&["windowsize", &id, &w.to_string(), &h.to_string()]),
+            )
+            .map(drop)
+        }
+    }
+
+    pub(super) fn grab(win: &WindowInfo) -> Result<RgbaImage, CaptureError> {
+        let dir = tempfile::Builder::new()
+            .prefix("sc-capture-")
+            .tempdir()
+            .map_err(|e| CaptureError::Failed(format!("cannot create a temporary folder: {e}")))?;
+        let out = dir.path().join("window.png");
+        let mut png = OsString::from("png:");
+        png.push(&out);
+        if which_tool("import").is_some() {
+            run(
+                "import",
+                &[OsString::from("-window"), hex(win.id).into(), png],
+            )?;
+        } else {
+            run(
+                "maim",
+                &[
+                    OsString::from("-i"),
+                    win.id.to_string().into(),
+                    out.clone().into(),
+                ],
+            )?;
+        }
+        let img = image::open(&out)
+            .map_err(|e| CaptureError::Failed(format!("cannot read the capture: {e}")))?;
+        Ok(img.into_rgba8())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scale_snaps_to_usual_steps() {
+        assert_eq!(scale_of((2560, 1600), (1280.0, 800.0)), 2.0);
+        assert_eq!(scale_of((1601, 1000), (800.0, 500.0)), 2.0);
+        assert_eq!(scale_of((1500, 900), (1000.0, 600.0)), 1.5);
+        assert_eq!(scale_of((800, 600), (800.0, 600.0)), 1.0);
+        assert_eq!(scale_of((800, 600), (0.0, 0.0)), 1.0);
+        assert!((scale_of((1100, 600), (1000.0, 600.0)) - 1.1).abs() < 1e-9);
+    }
+
+    #[test]
+    fn units_round_up() {
+        assert_eq!(units_for(1280, 800, 1.0), (1280.0, 800.0));
+        assert_eq!(units_for(1280, 800, 2.0), (640.0, 400.0));
+        assert_eq!(units_for(1281, 801, 2.0), (641.0, 401.0));
+        assert_eq!(units_for(1000, 1000, 1.5), (667.0, 667.0));
+        assert_eq!(units_for(1, 1, 2.0), (1.0, 1.0));
+    }
+
+    #[test]
+    fn slack_follows_the_scale() {
+        assert_eq!(slack(1.0), 1);
+        assert_eq!(slack(1.5), 2);
+        assert_eq!(slack(2.0), 2);
+    }
+
+    fn img(w: u32, h: u32) -> RgbaImage {
+        RgbaImage::from_pixel(w, h, image::Rgba([1, 2, 3, 255]))
+    }
+
+    #[test]
+    fn fit_cuts_a_rounding_pixel() {
+        let s = fit(img(1282, 802), 1281, 801, 2);
+        assert!(s.exact);
+        assert_eq!(s.image.dimensions(), (1281, 801));
+        let s = fit(img(800, 600), 800, 600, 1);
+        assert!(s.exact);
+        assert_eq!(s.image.dimensions(), (800, 600));
+    }
+
+    #[test]
+    fn fit_keeps_a_size_the_app_chose() {
+        // too big: a minimum size; too small: a maximum size
+        let s = fit(img(1000, 700), 800, 600, 2);
+        assert!(!s.exact);
+        assert_eq!(s.image.dimensions(), (1000, 700));
+        let s = fit(img(799, 600), 800, 600, 2);
+        assert!(!s.exact);
+        assert_eq!(s.image.dimensions(), (799, 600));
+    }
+
+    #[test]
+    fn same_size_allows_half_a_unit() {
+        assert!(same_size((640.2, 400.0), (640.0, 400.0)));
+        assert!(!same_size((641.0, 400.0), (640.0, 400.0)));
+    }
+
+    #[test]
+    fn bad_sizes_are_refused() {
+        let w = WindowInfo {
+            rect: Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 100.0,
+                h: 100.0,
+            },
+            app: String::new(),
+            title: String::new(),
+            id: 1,
+            pid: 1,
+        };
+        assert!(matches!(
+            capture(&w, 0, 10, true),
+            Err(CaptureError::Failed(_))
+        ));
+        assert!(matches!(
+            capture(&w, 10, MAX_SIDE + 1, true),
+            Err(CaptureError::Failed(_))
+        ));
+    }
+}

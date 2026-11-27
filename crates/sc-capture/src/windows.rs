@@ -133,9 +133,16 @@ fn screen() -> Result<RgbaImage, CaptureError> {
         }
         info.rcMonitor
     };
+    grab_rect(&rect)
+}
+
+/// GDI capture of a rectangle of the desktop (physical pixels), as it shows on screen now.
+pub(crate) fn grab_rect(rect: &RECT) -> Result<RgbaImage, CaptureError> {
     let (w, h) = (rect.right - rect.left, rect.bottom - rect.top);
     if w <= 0 || h <= 0 {
-        return Err(CaptureError::Failed("the monitor has no area".into()));
+        return Err(CaptureError::Failed(
+            "nothing to capture: the area is empty".into(),
+        ));
     }
     let mut buf = vec![0u8; w as usize * h as usize * 4];
     // SAFETY: every GDI object created here is released on all paths below.

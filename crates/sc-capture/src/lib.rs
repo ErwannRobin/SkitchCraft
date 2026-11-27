@@ -23,6 +23,7 @@ mod macos;
 pub mod record;
 #[cfg(target_os = "macos")]
 mod screen_mac;
+pub mod sized;
 #[cfg(target_os = "macos")]
 mod sound_mac;
 #[cfg(windows)]
@@ -82,6 +83,8 @@ pub struct Capabilities {
     pub video_system_audio: bool,
     /// True when a recording can leave the pointer out (hidden, or drawn big by the app instead).
     pub video_hide_pointer: bool,
+    /// True when another app's window can be resized and captured at an exact size ([`sized`]).
+    pub sized_window: bool,
 }
 
 /// Capture failures.
@@ -96,6 +99,9 @@ pub enum CaptureError {
     /// The cancel flag was raised.
     #[error("cancelled")]
     Cancelled,
+    /// The system does not let this app resize other apps' windows (macOS: Accessibility access is missing).
+    #[error("this app may not resize other apps' windows")]
+    ResizeDenied,
     /// Anything else (tool failed, unreadable output, OS error).
     #[error("capture failed: {0}")]
     Failed(String),
@@ -111,6 +117,7 @@ pub fn capabilities() -> Capabilities {
     c.video_audio = !c.video_modes.is_empty() && record::audio_available();
     c.video_system_audio = !c.video_modes.is_empty() && record::system_audio_available();
     c.video_hide_pointer = !c.video_modes.is_empty() && record::can_hide_pointer();
+    c.sized_window = !c.modes.is_empty() && sized::available();
     c
 }
 
@@ -134,6 +141,7 @@ fn image_capabilities() -> Capabilities {
             video_audio: false,
             video_system_audio: false,
             video_hide_pointer: false,
+            sized_window: false,
         }
     }
     #[cfg(windows)]
@@ -152,6 +160,7 @@ fn image_capabilities() -> Capabilities {
             video_audio: false,
             video_system_audio: false,
             video_hide_pointer: false,
+            sized_window: false,
         }
     }
     #[cfg(target_os = "linux")]
@@ -187,6 +196,7 @@ fn image_capabilities() -> Capabilities {
             video_audio: false,
             video_system_audio: false,
             video_hide_pointer: false,
+            sized_window: false,
         }
     }
     #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
@@ -201,6 +211,7 @@ fn image_capabilities() -> Capabilities {
             video_audio: false,
             video_system_audio: false,
             video_hide_pointer: false,
+            sized_window: false,
         }
     }
 }
