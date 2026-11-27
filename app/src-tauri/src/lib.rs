@@ -75,9 +75,11 @@ pub fn run() {
     // Must be the first plugin (tauri-plugin-single-instance docs).
     #[cfg(desktop)]
     let builder = builder.plugin(windows::single_instance_plugin());
+    let builder = builder.plugin(support::log_plugin());
+    // The Mac App Store build has no updater (docs/app-store.md).
+    #[cfg(feature = "updater")]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     builder
-        .plugin(support::log_plugin())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_drag::init())
         .manage(state.clone())
