@@ -1,0 +1,43 @@
+/* The feedback page: the app's "Send feedback" sheet (app/src/support/support.css and the rules it builds on, in
+   app/src/styles.css, platform/platform.css and session/session.css), ported by hand and scoped to .sc. app-ui.css
+   gives the colours, the buttons and the light and dark themes. */
+.sc [hidden] { display: none !important; }
+.sc .about-card { padding: 22px 24px 18px; border-radius: 14px; background: var(--pop); border: 1px solid var(--pop-border);
+  box-shadow: 0 24px 60px rgba(0,0,0,.18); color: var(--text); text-align: center; display: grid; gap: 8px; justify-items: center; animation: pop-in var(--dur) var(--ease); }
+.sc .about-card p { margin: 0; font-size: 12.5px; line-height: 1.45; color: inherit; }
+.sc .about-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
+.sc .about-actions .ctx-btn { white-space: nowrap; }
+.sc a.ctx-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; font-size: 13px; }
+.sc .about-card.support-card { width: 100%; justify-items: stretch; }
+.sc .support-form { display: grid; gap: 8px; text-align: start; }
+.sc .support-kinds { justify-self: center; }
+.sc .set-seg { display: inline-flex; flex-wrap: wrap; justify-content: center; }
+.sc .seg-btn { height: 26px; padding: 0 12px; border: 1px solid var(--border); border-radius: 0; margin-left: -1px; flex: none; white-space: nowrap; color: var(--muted); }
+.sc .set-seg .seg-btn:first-child { border-radius: var(--radius-s) 0 0 var(--radius-s); margin-left: 0; }
+.sc .set-seg .seg-btn:last-child { border-radius: 0 var(--radius-s) var(--radius-s) 0; }
+.sc .seg-btn[aria-checked="true"], .sc .seg-btn[aria-checked="true"]:hover:not(:disabled) { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600; }
+.sc .support-message, .sc .support-email { width: 100%; padding: 7px 9px; border-radius: var(--radius-s); border: 1px solid var(--border);
+  background: var(--field); color: var(--text); font: inherit; font-size: 13px; -webkit-user-select: text; user-select: text; }
+.sc .support-message { resize: vertical; min-height: 120px; max-height: 60vh; }
+.sc .support-message:focus, .sc .support-email:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.sc .set-check { display: flex; align-items: center; gap: 8px; margin-top: 2px; cursor: pointer; justify-content: flex-start; font-size: 12.5px; }
+.sc .set-check input { accent-color: var(--accent); }
+.sc .support-diag summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+.sc .support-diag pre { margin: 6px 0 0; text-align: start; max-height: 220px; overflow: auto; padding: 8px; border-radius: var(--radius-s); background: var(--hover);
+  font-size: 11px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; -webkit-user-select: text; user-select: text; }
+.sc .about-card .set-note { margin: 0; font-size: 12px; color: var(--muted); -webkit-user-select: text; user-select: text; }
+.sc .about-card .set-error { margin: 0; font-size: 12px; color: var(--danger); }
+.sc .support-actions { justify-content: flex-end; }
+.sc .support-shot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; }
+.sc .support-shot .ctx-btn { white-space: nowrap; }
+.sc .support-shot-label { color: var(--muted); }
+.sc .support-shot img { max-width: 220px; max-height: 140px; border-radius: var(--radius-s); border: 1px solid var(--border); object-fit: contain; background: var(--hover); }
+.sc .support-shot.drop { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: var(--radius-s); }
+.sc .fb-sent { display: grid; gap: 10px; justify-items: center; padding: 8px 0 2px; }
+.sc .fb-sent p { font-size: 14px; }
+
+/* the page around it */
+.fb-page { max-width: 600px; }
+.fb-page .fb-lede { margin-top: 12px; }
+.fb-page .fb-from-app { margin-top: 8px; font-size: .95rem; }
+.fb-sc { margin-top: 28px; }

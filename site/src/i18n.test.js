@@ -14,11 +14,13 @@ const markup = (s) => (s.match(/<[^>]+>/g) ?? []).sort().join(' ');
 
 const privacy = await readFile(`${PUBLIC}privacy.html`, 'utf8');
 const lost = await readFile(`${PUBLIC}404.html`, 'utf8');
+const feedback = await readFile(`${PUBLIC}feedback.html`, 'utf8');
 
 test('the pages have no text outside data-i18n', () => {
   assert.doesNotThrow(() => parsePage(html));
   assert.doesNotThrow(() => parsePage(privacy));
   assert.doesNotThrow(() => parsePage(lost));
+  assert.doesNotThrow(() => parsePage(feedback));
 });
 
 for (const code of codes) {
@@ -64,6 +66,16 @@ for (const code of codes) {
     assert.equal(out.match(/ selected>/g).length, 1);
   });
 
+  test(`${code}: the feedback page is written, and its links stay in the language`, async () => {
+    const out = renderPage(feedback, parsePage(feedback), code, await loadLocale(code), 'feedback');
+    assert.match(out, new RegExp(`<html lang="${code}"${RTL.has(code) ? ' dir="rtl"' : ''}>`));
+    assert.match(out, new RegExp(`<link rel="canonical" href="https://skitchcraft.com/${code}/feedback">`));
+    assert.doesNotMatch(out, /href="\/(privacy|feedback)?"/);
+    assert.match(out, new RegExp(`<a data-i18n href="/${code}/privacy">`));
+    assert.match(out, new RegExp(`<link rel="modulepreload" href="/locales/${code}.js">`));
+    assert.equal(out.match(/ selected>/g).length, 1);
+  });
+
   test(`${code}: the page not found is written, and its links stay in the language`, async () => {
     const out = renderPage(lost, parsePage(lost), code, await loadLocale(code), '404');
     assert.match(out, new RegExp(`<html lang="${code}"${RTL.has(code) ? ' dir="rtl"' : ''}>`));
@@ -101,6 +113,13 @@ test('the privacy policy has the home page header, without the command palette',
   const home = header(html).replace(/  <button class="kbd-btn"[\s\S]*?<\/button>\n/, '')
     .replace('href="#top" aria-label="SkitchCraft, back to top"', 'href="/" aria-label="SkitchCraft, home"').replace(/href="#(\w+)"/g, 'href="/#$1"');
   assert.equal(header(privacy), home);
+});
+
+test('the feedback page has the privacy policy header', () => {
+  const header = (s) => s.match(/<header class="top">[\s\S]*?<\/header>/)[0];
+  assert.equal(header(feedback), header(privacy));
+  assert.deepEqual([...feedback.matchAll(/<link rel="alternate" hreflang="([a-z]{2})" href="([^"]+)"/g)].map((m) => [m[1], m[2]]),
+    LANGUAGES.map((l) => [l.code, `https://skitchcraft.com/${l.code === 'en' ? '' : `${l.code}/`}feedback`]));
 });
 
 test('the page not found has the privacy policy header, is kept out of search, and links only to absolute addresses', () => {

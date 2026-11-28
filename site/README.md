@@ -7,8 +7,13 @@ A one-page teaser for the private beta, plus the small backend behind its e-mail
   - `theme.js` picks light or dark before the first paint; `styles.css` holds the page's colours for both.
   - `app-ui.css` is generated from the app's own CSS (see below); `demos.css` lays the demos out around it.
   - `icons.js`, `ink.js`, `window.js` are the app's icons, its annotation drawing and its window markup, ported by hand.
-  - `legal.js` drives the header of the privacy policy and of the page not found (theme, language list), which copy
+  - `legal.js` drives the header of the privacy policy, the feedback page and the page not found (theme, language list), which copy
     the home page's header without the command palette; a test keeps them in step.
+  - `feedback.html` (with `feedback-page.js`, `feedback-link.js` and `feedback.css`) is the feedback page: the app's
+    "Send feedback" sheet on the site, with the app's look (`app-ui.css` and the sheet's rules ported by hand in
+    `feedback.css`). It posts to `/api/feedback`. The app's "Continue in your browser" opens it with the draft and the
+    diagnostics in the address's fragment (`#feedback=…`, see `feedback-link.js`); the page keeps them in session
+    storage and takes the fragment out of the address. Opened directly, it attaches the browser's name and system.
   - `404.html` is the page not found. Cloudflare serves the nearest `404.html` for any missing address
     (`not_found_handling` in `wrangler.jsonc`), so `/fr/nothing` gets `/fr/404.html`. Every link and file in it is
     absolute, and it is marked `noindex` and left out of the sitemap.
@@ -17,8 +22,8 @@ A one-page teaser for the private beta, plus the small backend behind its e-mail
 - `src/worker.js` is a Cloudflare Worker. It serves `public/` and handles the API. It has no dependencies and no
   build step.
   - `POST /api/waitlist` stores sign-ups in Workers KV.
-  - `POST /api/feedback` (`src/feedback.js`) stores the messages sent from the app, in the same namespace under
-    `feedback:` keys.
+  - `POST /api/feedback` (`src/feedback.js`) stores the messages sent from the app and from the feedback page, in the
+    same namespace under `feedback:` keys.
   - `GET /download/*` (`src/downloads.js`) serves the beta builds and the update manifest from the R2 bucket
     `skitchcraft-releases`. See [`docs/beta.md`](../docs/beta.md).
   - `src/agents.js` makes the page readable by AI agents (see [Agents](#agents)).
@@ -48,17 +53,17 @@ static server (after `npm run i18n` for the other languages), but the form then 
 ## Languages
 
 The site exists in the app's 20 languages: English at `/`, the others at `/<code>/` (`/fr/`, `/ja/`…). The privacy policy
-follows the same pattern (`/privacy`, `/fr/privacy`…).
+and the feedback page follow the same pattern (`/privacy`, `/fr/privacy`, `/feedback`, `/fr/feedback`…).
 
 - `public/index.html` is the English page and the source of all the others; `public/privacy.html` (the English
-  privacy policy) and `public/404.html` (the page not found) are translated the same way (the list is `PAGES` in `scripts/i18n.mjs`). Every visible text is in an element marked
+  privacy policy), `public/feedback.html` (the feedback page) and `public/404.html` (the page not found) are translated the same way (the list is `PAGES` in `scripts/i18n.mjs`). Every visible text is in an element marked
   `data-i18n` (its inner HTML is the key), or in an attribute that is translated as a whole (`alt`, `aria-label`,
   `title`, `placeholder`, `data-alt`, `data-cap`, and the description, `og:` and `twitter:` texts).
 - Texts made by the scripts go through `t('English text')` from `public/i18n.js`, which reads the page's `<html lang>`.
   A text kept in English in the code (a colour name, an id) is marked with `key('…')` and shown with `t()`.
 - `public/locales/<code>.js` maps each English text to its translation; `public/locales/index.js` lists the languages
   (`RTL` holds the right-to-left ones: the page turns, the app's window does not).
-- `npm run i18n` writes `public/<code>/index.html`, `public/<code>/privacy.html` and `public/<code>/404.html` (git-ignored). `npm run dev` and `npm run deploy` run it first. It
+- `npm run i18n` writes `public/<code>/index.html`, `privacy.html`, `feedback.html` and `404.html` (git-ignored). `npm run dev` and `npm run deploy` run it first. It
   stops on any text that is not marked, or not translated in every language.
 - `public/lang.js` sends a first visit to `/` to the browser's language when the page has it. A language picked in the
   header (the globe) is kept and wins. `npm run i18n` marks the page's own language there and writes `public/sitemap.xml`.
@@ -172,7 +177,7 @@ npm test
 { "kind": "bug", "message": "…", "email": "you@example.com", "diagnostics": "…", "screenshot": "<base64 JPEG>", "version": "0.1.0", "platform": "macos", "locale": "en" }
 ```
 
-- Only `message` is required. `kind` is `bug`, `idea`, `praise`, `other` or `crash` (anything else is `other`).
+- Only `message` is required. The feedback page adds `"source": "web"`; the record keeps `source` (`app` or `web`). `kind` is `bug`, `idea`, `praise`, `other` or `crash` (anything else is `other`).
 - `screenshot` is a base64 JPEG or PNG of at most 2.5 MB (`400 {"error":"bad_screenshot"}` otherwise). Its bytes are
   stored under `feedback-shot:<time>:<uuid>.<jpg|png>`, and the record's `screenshot` field names that key.
 - CORS: the app's origins (`tauri://localhost`, `http://tauri.localhost`), `http://localhost:1420` (development) and

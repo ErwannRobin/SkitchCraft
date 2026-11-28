@@ -43,6 +43,18 @@ test("feedback from the app is stored with CORS for its origin", async () => {
   assert.equal(record.version, "0.1.0x");
   assert.equal(record.platform, "macos");
   assert.equal(record.diagnostics, "SkitchCraft 0.1.0");
+  assert.equal(record.source, "app");
+});
+
+test("feedback from the site's page is stored, marked as such", async () => {
+  const env = makeEnv();
+  const res = await worker.fetch(post({ kind: "idea", message: "dark mode", source: "web", platform: "linux" }, { Origin: "https://skitchcraft.example" }), env);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("Access-Control-Allow-Origin"), "https://skitchcraft.example");
+  const key = feedbackKeys(env)[0];
+  const record = JSON.parse(env.store.get(key));
+  assert.equal(record.source, "web");
+  assert.equal(record.platform, "linux");
 });
 
 test("Windows webview origin, unknown kind, no e-mail", async () => {

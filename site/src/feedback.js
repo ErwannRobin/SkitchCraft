@@ -1,4 +1,5 @@
-// POST /api/feedback: messages sent from the app's "Send feedback" sheet, stored in Workers KV.
+// POST /api/feedback: messages sent from the app's "Send feedback" sheet, or from the site's feedback page
+// (public/feedback.html, `source: "web"`), stored in Workers KV.
 //
 // The app's webview is another origin (tauri://localhost on macOS and Linux, http://tauri.localhost on Windows), so
 // this endpoint answers CORS for those origins. Nothing is stored about the sender except what they typed and the
@@ -122,6 +123,7 @@ export async function handleFeedback(request, env) {
     const createdAt = new Date().toISOString();
     const record = {
       kind: KINDS.has(body.kind) ? body.kind : "other",
+      source: body.source === "web" ? "web" : "app",
       message,
       email,
       version: sanitizeVersion(body.version),
