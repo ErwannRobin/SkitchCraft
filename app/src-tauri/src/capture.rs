@@ -142,16 +142,17 @@ pub(crate) fn window_title(app: &str, title: &str) -> String {
     }
 }
 
-/// The other apps' windows on screen, front to back, for "Capture a window at a size".
+/// The windows on screen, front to back, for "Capture a window at a size": the other apps' windows and this app's
+/// other workspace windows (not the calling one).
 #[tauri::command]
-pub async fn sizable_windows() -> Result<Vec<SizableWindow>, CmdError> {
+pub async fn sizable_windows(window: WebviewWindow) -> Result<Vec<SizableWindow>, CmdError> {
     if !sc_capture::sized::available() {
         return Err(CmdError::new(
             "unavailable",
             "windows cannot be resized here",
         ));
     }
-    let list = blocking(|| Ok(sc_capture::window_list::list())).await?;
+    let list = blocking(move || Ok(offered_windows(&window))).await?;
     Ok(list
         .into_iter()
         .map(|w| SizableWindow {
@@ -189,14 +190,19 @@ pub async fn capture_window_at_size(
         return Err(CmdError::new("busy", "a capture is already in progress"));
     }
     let _busy = BusyGuard(&capture.busy);
-    if !sc_capture::sized::allowed() {
+    let me = window.clone();
+    let (target, own) = blocking(move || {
+        let target = offered_windows(&me)
+            .into_iter()
+            .find(|w| w.id == id)
+            .ok_or_else(|| CmdError::new("not_found", "the window is no longer on screen"))?;
+        let own = own_resizer(&me, &target);
+        Ok((target, own))
+    })
+    .await?;
+    if own.is_none() && !sc_capture::sized::allowed() {
         return Err(capture_error(CaptureError::ResizeDenied));
     }
-    let list = blocking(|| Ok(sc_capture::window_list::list())).await?;
-    let target = list
-        .into_iter()
-        .find(|w| w.id == id)
-        .ok_or_else(|| CmdError::new("not_found", "the window is no longer on screen"))?;
     // while this app is in front: Windows lets only the app in front give the focus away
     sc_capture::sized::bring_to_front(&target);
     let hide = hide_window || !cfg!(target_os = "macos");
@@ -208,8 +214,16 @@ pub async fn capture_window_at_size(
         if hide {
             std::thread::sleep(HIDE_DELAY);
         }
-        let shot =
-            sc_capture::sized::capture(&target, width, height, restore).map_err(capture_error)?;
+        let shot = match own {
+            Some(w) => {
+                sc_capture::sized::capture_with(&target, width, height, restore, |_, w2, h2| {
+                    w.set_size(tauri::LogicalSize::new(w2, h2))
+                        .map_err(|e| CaptureError::Failed(format!("cannot resize the window: {e}")))
+                })
+            }
+            None => sc_capture::sized::capture(&target, width, height, restore),
+        }
+        .map_err(capture_error)?;
         let summary = register(&state, shot.image, "Screenshot")?;
         Ok(SizedCapture {
             summary,
@@ -223,6 +237,103 @@ pub async fn capture_window_at_size(
         let _ = window.set_focus();
     }
     result
+}
+
+/// The windows "Capture a window at a size" offers: the other apps' windows, and this app's workspace windows but
+/// `me` (the one asking) and the recording overlays and bars. Not on the main thread (it waits for it on macOS).
+fn offered_windows(me: &WebviewWindow) -> Vec<sc_capture::window_list::WindowInfo> {
+    let all = sc_capture::window_list::list_with_own();
+    #[cfg(any(target_os = "macos", windows))]
+    let keep_own = {
+        let ids: Vec<u64> = other_workspaces(me).filter_map(|w| native_id(&w)).collect();
+        move |id: u64| ids.contains(&id)
+    };
+    // the windows' X11 ids are not known here: all but the one in front (the one asking)
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let keep_own = {
+        let _ = me;
+        let active = active_window();
+        move |id: u64| Some(id) != active
+    };
+    keep_offered(all, std::process::id(), keep_own)
+}
+
+/// `all` without this process's (`pid`) windows that `keep_own` turns down.
+fn keep_offered(
+    all: Vec<sc_capture::window_list::WindowInfo>,
+    pid: u32,
+    keep_own: impl Fn(u64) -> bool,
+) -> Vec<sc_capture::window_list::WindowInfo> {
+    all.into_iter()
+        .filter(|w| w.pid != pid || keep_own(w.id))
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+fn active_window() -> Option<u64> {
+    sc_capture::window_list::active()
+}
+
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+fn active_window() -> Option<u64> {
+    None
+}
+
+/// This app's workspace windows but `me`.
+#[cfg(any(target_os = "macos", windows))]
+fn other_workspaces(me: &WebviewWindow) -> impl Iterator<Item = WebviewWindow> + use<> {
+    let label = me.label().to_owned();
+    me.app_handle()
+        .webview_windows()
+        .into_values()
+        .filter(move |w| w.label() != label && !crate::record::is_helper(w.label()))
+}
+
+/// The system's id of a window of this app, as [`sc_capture::window_list`] gives it.
+#[cfg(any(target_os = "macos", windows))]
+fn native_id(w: &WebviewWindow) -> Option<u64> {
+    #[cfg(target_os = "macos")]
+    {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let w2 = w.clone();
+        w.run_on_main_thread(move || {
+            let n = w2.ns_window().ok().filter(|p| !p.is_null()).map(|p| {
+                // SAFETY: Tauri hands out the window's NSWindow pointer; we are on the main thread.
+                let ns: &objc2_app_kit::NSWindow =
+                    unsafe { &*(p as *const objc2_app_kit::NSWindow) };
+                ns.windowNumber()
+            });
+            let _ = tx.send(n);
+        })
+        .ok()?;
+        let n = rx.recv_timeout(Duration::from_secs(2)).ok().flatten()?;
+        u64::try_from(n).ok()
+    }
+    #[cfg(windows)]
+    {
+        w.hwnd().ok().map(|h| h.0 as usize as u64)
+    }
+}
+
+/// macOS: the workspace window of this app that `target` is, which the app resizes itself (the Accessibility API
+/// cannot resize it: it is not natively resizable). `None` for another app's window, and elsewhere, where the
+/// system resizes this app's windows like any other.
+fn own_resizer(
+    me: &WebviewWindow,
+    target: &sc_capture::window_list::WindowInfo,
+) -> Option<WebviewWindow> {
+    #[cfg(target_os = "macos")]
+    {
+        if target.pid != std::process::id() {
+            return None;
+        }
+        other_workspaces(me).find(|w| native_id(w) == Some(target.id))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (me, target);
+        None
+    }
 }
 
 /// macOS: asks for Accessibility access (needed to resize other apps' windows) and opens its settings page.
@@ -341,6 +452,30 @@ pub async fn clipboard_image_layer() -> Result<Option<ImageLayerData>, CmdError>
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn own_windows_are_offered_when_kept() {
+        use sc_capture::record::Rect;
+        use sc_capture::window_list::WindowInfo;
+        let win = |id, pid| WindowInfo {
+            rect: Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 800.0,
+                h: 600.0,
+            },
+            app: String::new(),
+            title: format!("{id}"),
+            id,
+            pid,
+        };
+        let all = vec![win(1, 10), win(2, 99), win(3, 99), win(4, 0)];
+        let ids: Vec<u64> = super::keep_offered(all, 99, |id| id == 3)
+            .iter()
+            .map(|w| w.id)
+            .collect();
+        assert_eq!(ids, vec![1, 3, 4]);
+    }
+
     use super::{window_crop, window_title};
 
     #[test]
