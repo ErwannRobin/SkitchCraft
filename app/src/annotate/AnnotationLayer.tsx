@@ -4,7 +4,7 @@ import type { Size, View } from '../viewer/viewport';
 import { AnnotationItem } from './AnnotationItem';
 import type { ImageLayer } from './PixelatePreview';
 import { paintOrder } from './geometry';
-import { CropOverlay, MarqueeOverlay, PixelSelectionOverlay, SelectionOverlay } from './SelectionOverlay';
+import { CropOverlay, MarqueeOverlay, PixelSelectionOverlay, SelectionOverlay, SnapGuidesOverlay } from './SelectionOverlay';
 import { TextEditor } from './TextEditor';
 import type { Annotator } from './useAnnotator';
 import type { AnimationPlayer } from './animationPlayer';
@@ -65,6 +65,7 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
           {editor?.line && <rect x={editor.line.box.x} y={editor.line.box.y} width={editor.line.box.width} height={editor.line.box.height}
             fill={`rgb(${editor.line.paper.r}, ${editor.line.paper.g}, ${editor.line.paper.b})`} />}
           <SelectionOverlay sel={selected} s={s} />
+          <SnapGuidesOverlay guides={an.snapGuides} s={s} />
           {marquee && <MarqueeOverlay rect={marquee} s={s} shape={an.marqueeShape} />}
           {an.pixelSelection && <PixelSelectionOverlay rect={an.pixelSelection} s={s} shape={an.pixelShape} />}
           {/* an applied crop is shown by cutting the picture to it (App); the crop tool shows it as a box over the whole picture */}

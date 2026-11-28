@@ -3,6 +3,7 @@ import type { Size } from '../viewer/viewport';
 import { bodyBox, handlePoint, HANDLES, padRect, pivotOf, rectCorners, rotatePoint, rotationOf } from './geometry';
 import { measureText } from './measure';
 import { framePoint, ROUND_HANDLE, selectionFrame, selectionHandles, SQUARE_HANDLE } from './selection';
+import type { SnapGuide } from './snap';
 
 const WHITE = '#fff';
 const ACCENT = '#0a84ff';
@@ -31,6 +32,19 @@ export function SelectionOverlay({ sel, s }: { sel: Annotation[]; s: number }) {
       {handles.map((h, i) => h.round
         ? <circle key={i} cx={h.at.x} cy={h.at.y} r={ROUND_HANDLE / 2 / s} fill={WHITE} stroke={ACCENT} strokeWidth={sw} />
         : <rect key={i} x={h.at.x - SQUARE_HANDLE / 2 / s} y={h.at.y - SQUARE_HANDLE / 2 / s} width={SQUARE_HANDLE / s} height={SQUARE_HANDLE / s} fill={WHITE} stroke={ACCENT} strokeWidth={sw} />)}
+    </g>
+  );
+}
+
+const GUIDE = '#ff2d78';
+/** Guide lines of the edges and centres a dragged element snapped to, with a constant on-screen width. */
+export function SnapGuidesOverlay({ guides, s }: { guides: SnapGuide[]; s: number }) {
+  if (!guides.length) return null;
+  return (
+    <g pointerEvents="none" stroke={GUIDE} strokeWidth={1 / s}>
+      {guides.map((g, i) => (g.axis === 'x'
+        ? <line key={i} x1={g.at} y1={g.from} x2={g.at} y2={g.to} />
+        : <line key={i} x1={g.from} y1={g.at} x2={g.to} y2={g.at} />))}
     </g>
   );
 }
