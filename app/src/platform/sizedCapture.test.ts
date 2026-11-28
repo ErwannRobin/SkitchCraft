@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_SIDE, loadChoice, parseSide, saveChoice } from './sizedCapture';
+import { MAX_SIDE, SIZE_PRESETS, loadChoice, parseSide, saveChoice } from './sizedCapture';
 
 describe('capture window at a size', () => {
   it('takes whole sides in range only', () => {
@@ -9,6 +9,11 @@ describe('capture window at a size', () => {
     expect(parseSide('12.5')).toBeNull();
     expect(parseSide('')).toBeNull();
     expect(parseSide('-4')).toBeNull();
+  });
+
+  it('offers valid presets, Retina 15" included', () => {
+    expect(SIZE_PRESETS).toContainEqual({ w: 2880, h: 1800 });
+    for (const p of SIZE_PRESETS) expect([parseSide(String(p.w)), parseSide(String(p.h))]).toEqual([p.w, p.h]);
   });
 
   it('keeps the last choice and ignores bad stored values', () => {

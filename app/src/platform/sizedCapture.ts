@@ -5,7 +5,7 @@ export const MAX_SIDE = 16_384;
 
 /** Usual screenshot sizes, in pixels of the image. */
 export const SIZE_PRESETS: readonly { w: number; h: number }[] = [
-  { w: 1280, h: 720 }, { w: 1280, h: 800 }, { w: 1440, h: 900 }, { w: 1920, h: 1080 }, { w: 2560, h: 1600 },
+  { w: 1280, h: 720 }, { w: 1280, h: 800 }, { w: 1440, h: 900 }, { w: 1920, h: 1080 }, { w: 2560, h: 1600 }, { w: 2880, h: 1800 },
 ];
 
 export interface SizedChoice { width: number; height: number; restore: boolean }
