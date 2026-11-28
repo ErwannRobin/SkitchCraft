@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FEEDBACK_URL, feedbackPayload, keepEnd, platformOf, sendFeedback } from './feedback';
+import { FEEDBACK_URL, dropLogLines, encodeFeedbackLink, feedbackPageUrl, feedbackPayload, keepEnd, platformOf, sendFeedback, type FeedbackLinkData } from './feedback';
 
 const env = { version: '0.1.0', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', locale: 'fr' };
 
@@ -35,5 +35,64 @@ describe('feedback', () => {
     expect(await sendFeedback(payload, reply(429))).toBe('rate_limited');
     expect(await sendFeedback(payload, reply(500))).toBe('failed');
     expect(await sendFeedback(payload, vi.fn(async () => { throw new TypeError('offline'); }))).toBe('failed');
+  });
+});
+
+/** What the site's page (site/public/feedback-link.js) does with the fragment. */
+async function decode(url: string): Promise<FeedbackLinkData> {
+  const [, packed] = url.split('#feedback=');
+  const b64 = packed.slice(1).replace(/-/g, '+').replace(/_/g, '/');
+  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const raw = packed[0] === 'z'
+    ? new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())
+    : bytes;
+  return JSON.parse(new TextDecoder().decode(raw));
+}
+
+describe('feedback page link', () => {
+  const log = Array.from({ length: 80 }, (_, i) => `2026-11-28T10:00:${String(i).padStart(2, '0')} INFO step ${i} ${Math.random().toString(36)}`);
+  const data: FeedbackLinkData = {
+    kind: 'bug', message: 'L’outil flèche est lent 🐢', email: 'ada@example.com', attach: true,
+    diagnostics: ['SkitchCraft 0.1.0', 'System: Mac OS 15.1 (aarch64)', '', '--- last log lines ---', ...log].join('\n'),
+    shot: true, version: '0.1.0', platform: 'macos', locale: 'fr',
+  };
+
+  it('carries the draft and the diagnostics in the fragment, in the app\'s language', async () => {
+    const url = await feedbackPageUrl(data, 100_000);
+    expect(url.startsWith('https://skitchcraft.com/fr/feedback#feedback=z')).toBe(true);
+    expect(await decode(url)).toEqual(data);
+    expect((await feedbackPageUrl({ ...data, locale: 'en' }, 100_000)).startsWith('https://skitchcraft.com/feedback#')).toBe(true);
+    expect((await feedbackPageUrl({ ...data, locale: 'xx' }, 100_000)).startsWith('https://skitchcraft.com/feedback#')).toBe(true);
+  });
+
+  it('is plain base64url JSON where the webview cannot compress', async () => {
+    vi.stubGlobal('CompressionStream', undefined);
+    try {
+      const hash = await encodeFeedbackLink(data);
+      expect(hash).toMatch(/^#feedback=j[A-Za-z0-9_-]+$/);
+      expect(await decode(`x${hash}`)).toEqual(data);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('leaves the oldest log lines out of a long address, then the rest', async () => {
+    const url = await feedbackPageUrl(data, 1200);
+    expect(url.length).toBeLessThanOrEqual(1200);
+    const got = await decode(url);
+    expect(got.message).toBe(data.message);
+    expect(got.diagnostics.startsWith('SkitchCraft 0.1.0\nSystem: Mac OS 15.1 (aarch64)\n\n--- last log lines ---\n[')).toBe(true);
+    expect(got.diagnostics.endsWith(log[79])).toBe(true);
+    const long = Array.from({ length: 300 }, () => Math.random().toString(36).slice(2)).join(' ');
+    const tiny = await feedbackPageUrl({ ...data, message: long }, 600);
+    expect(tiny.length).toBeLessThanOrEqual(600);
+    const cut = await decode(tiny);
+    expect(cut.diagnostics).toBe('');
+    expect(cut.message.length).toBeGreaterThan(0);
+    expect(long.startsWith(cut.message)).toBe(true);
+  });
+
+  it('drops log lines, never the system lines', () => {
+    expect(dropLogLines('a\n--- last log lines ---\n1\n2\n3', 2)).toBe('a\n--- last log lines ---\n[2 older log lines left out]\n3');
+    expect(dropLogLines('a\nb', 2)).toBe('a\nb');
+    expect(dropLogLines('a\n--- last log lines ---\n1', 0)).toBe('a\n--- last log lines ---\n1');
   });
 });

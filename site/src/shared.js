@@ -60,6 +60,7 @@ export function normalizeTags(value) {
 export function feedbackMeta(record) {
   const meta = {
     kind: record.kind,
+    source: record.source ?? "app",
     createdAt: record.createdAt,
     version: record.version,
     platform: record.platform,

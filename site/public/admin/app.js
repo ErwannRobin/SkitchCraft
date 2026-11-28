@@ -556,6 +556,7 @@ function renderInbox() {
         el("span", { textContent: r.time === null ? "" : stamp.format(r.time) }),
         el("span", { textContent: [r.version && `v${r.version}`, PLATFORM_NAMES[r.platform]].filter(Boolean).join(" · ") }),
         r.shot && el("span", { textContent: "· screenshot" }),
+        r.source === "web" && el("span", { textContent: "· website" }),
       );
       const button = el("button", { type: "button", attrs: { "aria-current": String(state.picked === r.key) } }, meta, el("span", { className: "preview", textContent: r.preview || "(empty)" }));
       button.addEventListener("click", () => pick(r.key));
@@ -581,6 +582,7 @@ async function pick(key) {
   const time = timeOf(record);
   const facts = [
     ["Sent", time === null ? "" : stamp.format(time)],
+    ["From", record.source === "web" ? "Website" : "App"],
     ["E-mail", record.email],
     ["Version", record.version],
     ["Platform", PLATFORM_NAMES[record.platform] ?? record.platform],

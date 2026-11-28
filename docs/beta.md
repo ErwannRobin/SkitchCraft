@@ -9,7 +9,7 @@ tag v0.1.0 ──▶ .github/workflows/release.yml ──▶ R2 bucket skitchcra
                                                             │
 testers ◀── skitchcraft.com/download/macos|windows|linux ◀──┤  (site/src/downloads.js)
 the app ◀── skitchcraft.com/download/latest.json ◀──────────┘  (in-app updater)
-the app ──▶ skitchcraft.com/api/feedback ──▶ Workers KV (`feedback:` keys) ──▶ make feedback-export
+the app (or skitchcraft.com/feedback) ──▶ skitchcraft.com/api/feedback ──▶ Workers KV (`feedback:` keys) ──▶ make feedback-export
 ```
 
 The repository is private, so nothing is downloaded from GitHub: the Worker serves the files from Cloudflare R2.
@@ -140,6 +140,12 @@ All of it is in `app/src/support/` and `app/src-tauri/src/support.rs`.
 
 - **Send Feedback…** (Help menu, command palette, About window): kind (bug, idea, praise, other), message, optional
   e-mail, and optional diagnostics that the tester can read before sending. It posts to `/api/feedback`.
+- **Continue in your browser** (in the feedback sheet): opens `skitchcraft.com/<language>/feedback`, the same form on
+  the site, filled with the draft (kind, message, e-mail, the diagnostics box) and what the app knows (version, system,
+  language, diagnostics). They travel in the link's fragment (`#feedback=…`, deflated JSON in base64url), which the
+  browser never sends to a server. The oldest log lines are left out to keep the link short (2000 characters on
+  Windows, 8000 elsewhere). The screenshot does not travel: the page asks for it again (file, paste or drop). The
+  page posts to `/api/feedback` with `source: "web"`.
 - **Screenshot in feedback**: "Take a screenshot…" (or "Use the open picture…") hides the sheet; the picture opens in
   SkitchCraft, the tester marks the problem with the usual tools and presses **Attach to feedback**. The message is
   kept meanwhile. The picture is sent as a JPEG of at most 2000 px, annotations included.

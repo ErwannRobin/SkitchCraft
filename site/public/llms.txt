@@ -15,6 +15,7 @@ The site is one page, in 20 languages. The page also answers in Markdown (in Eng
 - [Home page (HTML)](https://skitchcraft.com/): the same, with live demos; other languages at `/<code>/` (`/fr/`,
   `/ja/`…), listed in the [sitemap](https://skitchcraft.com/sitemap.xml)
 - [Privacy policy](https://skitchcraft.com/privacy): what the site and the app's feedback form collect
+- [Send feedback](https://skitchcraft.com/feedback): a form to send the team a bug report, an idea or praise
 
 ## API
 
