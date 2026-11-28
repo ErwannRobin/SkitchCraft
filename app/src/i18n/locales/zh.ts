@@ -4,6 +4,8 @@ const strings: Record<string, string> = {
   "This also discards the unsaved changes listed on the start screen. They cannot be recovered.": "这也会丢弃开始屏幕上列出的未保存更改，且无法恢复。",
   "Closed “{name}”": "已关闭“{name}”",
   "Press {keys} to bring it back.": "按 {keys} 可恢复。",
+  "Annotations cleared": "已清除标注",
+  "Press {keys} to bring them back.": "按 {keys} 可恢复。",
   "Tool": "工具",
   "Wheel": "滚轮",
   "current": "当前",

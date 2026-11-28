@@ -4,6 +4,8 @@ const strings: Record<string, string> = {
   "This also discards the unsaved changes listed on the start screen. They cannot be recovered.": "Несохранённые изменения, показанные на начальном экране, тоже будут удалены. Их нельзя будет восстановить.",
   "Closed “{name}”": "«{name}» закрыто",
   "Press {keys} to bring it back.": "Нажмите {keys}, чтобы вернуть.",
+  "Annotations cleared": "Пометки очищены",
+  "Press {keys} to bring them back.": "Нажмите {keys}, чтобы вернуть их.",
   "Tool": "Инструмент",
   "Wheel": "Колесо",
   "current": "текущее",

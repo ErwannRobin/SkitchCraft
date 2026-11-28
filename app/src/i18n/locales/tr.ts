@@ -4,6 +4,8 @@ const strings: Record<string, string> = {
   "This also discards the unsaved changes listed on the start screen. They cannot be recovered.": "Bu işlem başlangıç ekranında listelenen kaydedilmemiş değişiklikleri de siler. Bunlar geri alınamaz.",
   "Closed “{name}”": "“{name}” kapatıldı",
   "Press {keys} to bring it back.": "Geri getirmek için {keys} tuşlarına basın.",
+  "Annotations cleared": "Notlar temizlendi",
+  "Press {keys} to bring them back.": "Geri getirmek için {keys} tuşlarına basın.",
   "Tool": "Araç",
   "Wheel": "Tekerlek",
   "current": "geçerli",

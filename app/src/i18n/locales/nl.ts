@@ -4,6 +4,8 @@ const strings: Record<string, string> = {
   "This also discards the unsaved changes listed on the start screen. They cannot be recovered.": "Hiermee worden ook de niet-bewaarde wijzigingen op het startscherm verwijderd. Ze kunnen niet worden hersteld.",
   "Closed “{name}”": "‘{name}’ gesloten",
   "Press {keys} to bring it back.": "Druk op {keys} om het terug te halen.",
+  "Annotations cleared": "Annotaties gewist",
+  "Press {keys} to bring them back.": "Druk op {keys} om ze terug te halen.",
   "Tool": "Gereedschap",
   "Wheel": "Scrollwiel",
   "current": "huidig",

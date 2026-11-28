@@ -4,6 +4,8 @@ const strings: Record<string, string> = {
   "This also discards the unsaved changes listed on the start screen. They cannot be recovered.": "Cela supprime aussi les modifications non enregistrées affichées sur l’écran d’accueil. Elles ne pourront pas être récupérées.",
   "Closed “{name}”": "« {name} » fermée",
   "Press {keys} to bring it back.": "Appuyez sur {keys} pour la rouvrir.",
+  "Annotations cleared": "Annotations effacées",
+  "Press {keys} to bring them back.": "Appuyez sur {keys} pour les rétablir.",
   "Tool": "Outil",
   "Wheel": "Molette",
   "current": "actuel",
