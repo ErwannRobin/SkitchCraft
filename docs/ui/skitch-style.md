@@ -87,6 +87,10 @@ The annotation workspace mirrors the layout and interaction model of the classic
 - **Pen:** box with 4 corner handles (uniform scale) and a rotate handle.
 - **Multiple elements:** one axis-aligned box around them all, 4 corner handles (uniform scale around the centre) and a rotate handle.
 - The rotate handle sits 24 screen px above the top edge. ⇧ snaps rotation to 15° steps and resize to the original aspect ratio.
+- Advanced mode: dragged or resized texts, rectangles, ellipses, step numbers, stamps and emoji snap to one another,
+  whatever their kind: edges and centres line up within 6 screen px, and pink guide lines show what lined up. Rotated
+  elements do not snap to one another. Any element or selection also snaps to the centre lines of the picture (of the
+  crop when there is one). ⌘ (Ctrl) held: no snapping.
 - Handles have a constant on-screen size (8 px squares, 10 px circles) and a 6 px hit tolerance; the cursor shows the action.
 
 ## Pointer, wheel and gestures

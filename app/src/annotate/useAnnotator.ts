@@ -21,6 +21,8 @@ import { clipRectToDoc, keepRedactionsInside } from './keepInside';
 import { isMacPlatform } from '../lib/shortcuts';
 import { t } from '../i18n';
 import { markerCursor, toolCursor, toolGlyph } from '../ui/toolGlyphs';
+import { isAdvanced } from '../ui/advancedMode';
+import { movingBox, snapMove, snapResize, snapScale, snapTargets, SNAP_TOLERANCE_PX, type SnapGuide, type SnapTarget } from './snap';
 import { sameColor } from '../ui/color';
 import { convertBoxShape, restyleAnnotation, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 import {
@@ -80,8 +82,8 @@ type Drag =
   | { t: 'text'; at: Point; id: string | null }
   | { t: 'marker'; at: Point }
   | { t: 'stamp'; at: Point }
-  | { t: 'move'; start: Point; base: Annotation[]; ids: string[]; dup: boolean; copies: Annotation[] | null; moved: boolean }
-  | { t: 'handle'; kind: HandleKind; d: HandleDrag; ids: string[]; base: Annotation[]; moved: boolean }
+  | { t: 'move'; start: Point; base: Annotation[]; ids: string[]; dup: boolean; copies: Annotation[] | null; moved: boolean; snap?: SnapBasis }
+  | { t: 'handle'; kind: HandleKind; d: HandleDrag; ids: string[]; base: Annotation[]; moved: boolean; snap?: SnapBasis }
   | { t: 'marquee'; start: Point; additive: boolean; baseSel: string[]; /** ⌥ held at the start: always a pixel selection */ pixel: boolean }
   /** A press inside the pixel selection: a drag past the slop lifts those pixels into an image layer and moves it. */
   | { t: 'lift'; start: Point; rect: Rect; shape: RegionShape; last: Point; lifting: boolean; released: boolean }
@@ -89,6 +91,9 @@ type Drag =
   | { t: 'cropMove'; last: Point }
   | { t: 'cropResize'; handle: HandleId; base: Rect }
   | { t: 'textSel'; start: Point; moved: boolean };
+/** What a drag snaps to (advanced mode), worked out once when it starts moving: the elements that stay and the centre
+ * lines of the picture, and the box around the moving elements. */
+interface SnapBasis { targets: SnapTarget[]; box: Rect | null }
 interface Gesture { base: Annotation[]; ids: ReadonlySet<string>; centre: Point; moved: boolean }
 
 const NUDGE_MERGE_MS = 600;
@@ -123,6 +128,9 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   /** Shape of the marquee being dragged: an ellipse while ⌘ (Ctrl) is held (an elliptical pixel selection). */
   const [marqueeShape, setMarqueeShape] = useState<RegionShape>('rect');
   const [transforming, setTransforming] = useState(false);
+  /** Guide lines of the edges and centres a drag snapped to (advanced mode); empty when nothing lined up. */
+  const [snapGuides, setSnapGuidesState] = useState<SnapGuide[]>([]);
+  const setSnapGuides = (g: SnapGuide[]) => setSnapGuidesState((cur) => (cur.length === 0 && g.length === 0 ? cur : g));
   /** Pixel selection of the picture (document px, whole px), or null (docs/layers-selection.md §5). */
   const [pixelSelection, setPixelState] = useState<Rect | null>(null);
   const pixelR = useRef<Rect | null>(null);
@@ -364,8 +372,16 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const moveSelection = (dg: Extract<Drag, { t: 'move' }>, p0: Point) => {
-    const dx = p0.x - dg.start.x, dy = p0.y - dg.start.y;
+  /** Snapping is on: advanced mode, and ⌘ (Ctrl) not held. */
+  const snapping = (ctx?: ToolPointerCtx) => isAdvanced() && !ctx?.mod;
+  const snapBasis = (list: Annotation[], moving: ReadonlySet<string>): SnapBasis => {
+    // the visible picture: the applied crop, or the whole document
+    const d = docR.current, picture = hR.current.crop ?? (d ? { x: 0, y: 0, width: d.width, height: d.height } : null);
+    return { targets: snapTargets(list, moving, measureText, picture), box: movingBox(list, moving, measureText) };
+  };
+
+  const moveSelection = (dg: Extract<Drag, { t: 'move' }>, p0: Point, ctx?: ToolPointerCtx) => {
+    let dx = p0.x - dg.start.x, dy = p0.y - dg.start.y;
     if (!dg.moved) {
       if (Math.hypot(dx, dy) * viewScale.current < MOVE_SLOP_PX) return;
       dg.moved = true; setTransforming(true);
@@ -378,6 +394,10 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     }
     const moving = new Set(dg.copies ? dg.copies.map((c) => c.id) : dg.ids);
     const list = dg.copies ? [...dg.base, ...dg.copies] : dg.base;
+    if (snapping(ctx)) {
+      const sb = dg.snap ??= snapBasis(list, moving);
+      if (sb.box) { const r = snapMove(sb.box, dx, dy, sb.targets, SNAP_TOLERANCE_PX / viewScale.current); dx = r.dx; dy = r.dy; setSnapGuides(r.guides); }
+    } else setSnapGuides([]);
     setLive(keepRedactionsInside(list.map((a) => (moving.has(a.id) ? translateAnnotation(a, dx, dy) : a)), docR.current, 'move', moving), dg.copies ? dg.base : undefined);
   };
 
@@ -398,6 +418,25 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     return { r: normRect(start, end), ellipse, pixel };
   };
 
+  /** The pointer of a resize or scale drag, moved so the dragged edges line up with similar elements (advanced mode). */
+  const snapHandle = (dg: Extract<Drag, { t: 'handle' }>, p: Point, shift: boolean, ctx?: ToolPointerCtx): Point => {
+    const kind = dg.kind, f = dg.d.frame;
+    // a corner dragged with ⇧ keeps the proportions: snapping one edge would pull the other off
+    const free = kind.k === 'scale' || (kind.k === 'resize' && !(shift && kind.h.length === 2));
+    if (!snapping(ctx) || !free || !f || f.rotation) { setSnapGuides([]); return p; }
+    const sb = dg.snap ??= snapBasis(dg.base, dg.d.ids), tol = SNAP_TOLERANCE_PX / viewScale.current;
+    if (kind.k === 'resize') { const r = snapResize(f.box, kind.h, p, sb.targets, tol); setSnapGuides(r.guides); return r.p; }
+    if (kind.k !== 'scale' || !sb.box) { setSnapGuides([]); return p; }
+    const c = dg.d.centre, r0 = Math.hypot(dg.d.start.x - c.x, dg.d.start.y - c.y), dist = Math.hypot(p.x - c.x, p.y - c.y);
+    if (r0 < 1e-9 || dist < 1e-9) { setSnapGuides([]); return p; }
+    const k = dist / r0, r = snapScale(sb.box, c, k, sb.targets, tol);
+    // applyHandleDrag keeps the scale within 0.02…50: a snap outside that would not land
+    if (r.k < 0.02 || r.k > 50) { setSnapGuides([]); return p; }
+    setSnapGuides(r.guides);
+    const m = r.k / k;
+    return { x: c.x + (p.x - c.x) * m, y: c.y + (p.y - c.y) * m };
+  };
+
   const move = useCallback((p0: Point, ctx?: ToolPointerCtx) => {
     const dg = drag.current; if (!dg) return;
     if (ctx) lastMoveR.current = { p: p0, ctx };
@@ -405,10 +444,11 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       case 'draw':
         if (toolR.current === 'pen') pen.current.push(p0);
         setDraft(build(dg.start, drawEnd(dg.start, p0, ctx?.shift ?? false))); break;
-      case 'move': moveSelection(dg, p0); break;
+      case 'move': moveSelection(dg, p0, ctx); break;
       case 'handle': {
         if (!dg.moved) { dg.moved = true; setTransforming(true); }
-        setLive(keepRedactionsInside(applyHandleDrag(dg.kind, { ...dg.d, shift: ctx?.shift ?? false }, p0), docR.current, 'clip', dg.d.ids));
+        const shift = ctx?.shift ?? false;
+        setLive(keepRedactionsInside(applyHandleDrag(dg.kind, { ...dg.d, shift }, snapHandle(dg, p0, shift, ctx)), docR.current, 'clip', dg.d.ids));
         break;
       }
       case 'textSel': {
@@ -470,7 +510,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
 
   const up = useCallback((p0: Point, ctx?: ToolPointerCtx) => {
     const dg = drag.current; if (!dg) return;
-    drag.current = null; lastMoveR.current = null;
+    drag.current = null; lastMoveR.current = null; setSnapGuides([]);
     switch (dg.t) {
       case 'draw': {
         if (toolR.current === 'pen') pen.current.push(p0);
@@ -525,7 +565,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   }, []);
 
   const cancel = useCallback(() => {
-    const dg = drag.current; drag.current = null; pen.current = []; lastMoveR.current = null;
+    const dg = drag.current; drag.current = null; pen.current = []; lastMoveR.current = null; setSnapGuides([]);
     setDraft(null); setMarquee(null); setMarqueeShape('rect');
     if (dg?.t === 'textSel') textLayerR.current?.cancel();
     if (dg && (dg.t === 'move' || dg.t === 'handle')) {
@@ -827,7 +867,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const onMod = (e: KeyboardEvent) => {
       if (e.key !== 'Shift' && e.key !== 'Meta' && e.key !== 'Control') return;
       const last = lastMoveR.current, dg = drag.current;
-      if (!last || !dg || (dg.t !== 'marquee' && dg.t !== 'draw' && dg.t !== 'handle')) return;
+      if (!last || !dg || (dg.t !== 'marquee' && dg.t !== 'draw' && dg.t !== 'handle' && dg.t !== 'move')) return;
       move(last.p, { ...last.ctx, shift: e.shiftKey, mod: IS_MAC ? e.metaKey : e.ctrlKey });
     };
     window.addEventListener('keydown', onMod); window.addEventListener('keyup', onMod);
@@ -973,6 +1013,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     },
     image: h.image, applyImageEdit, referencedDocIds,
     annotationsHidden, setAnnotationsHidden,
+    snapGuides,
     pixelSelection, pixelShape, setPixelSelection, clearPixelSelection, setPixelAllowed, setPixelLift,
     isEditing: editor !== null || cropDraft !== null || transforming,
     // App / layer wiring
