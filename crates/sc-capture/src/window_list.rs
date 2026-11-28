@@ -7,7 +7,8 @@
 //!   the frame without its invisible resize borders (DWM). Physical pixels.
 //! - Linux X11: `_NET_CLIENT_LIST_STACKING` (`xprop`) and `xwininfo`. Physical pixels. Wayland: none.
 //!
-//! The windows of this process are left out (the picker overlays, the app's own windows).
+//! [`list`] leaves out the windows of this process (the picker overlays, the app's own windows); [`list_with_own`]
+//! keeps them, so "Capture a window at a size" can offer the app's other windows.
 //!
 //! Each window also carries the system's id for it, so "Capture a window at a size" ([`crate::sized`]) can resize and
 //! capture that very window.
@@ -50,8 +51,18 @@ pub fn available() -> bool {
     }
 }
 
-/// The windows on screen, front to back (empty when they cannot be listed). Tiny windows are left out.
+/// The other processes' windows on screen, front to back (empty when they cannot be listed). Tiny windows are left
+/// out.
 pub fn list() -> Vec<WindowInfo> {
+    let me = std::process::id();
+    let mut all = list_with_own();
+    all.retain(|w| w.pid != me);
+    all
+}
+
+/// The windows on screen, front to back, this process's own included (empty when they cannot be listed). Tiny
+/// windows are left out.
+pub fn list_with_own() -> Vec<WindowInfo> {
     let mut all = list_platform();
     all.retain(|w| w.rect.w >= 40.0 && w.rect.h >= 40.0);
     all
@@ -81,16 +92,14 @@ JSON.stringify(out);
         .stderr(std::process::Stdio::null())
         .output();
     match out {
-        Ok(o) if o.status.success() => {
-            parse_mac(&String::from_utf8_lossy(&o.stdout), std::process::id())
-        }
+        Ok(o) if o.status.success() => parse_mac(&String::from_utf8_lossy(&o.stdout)),
         _ => Vec::new(),
     }
 }
 
-/// The JSON the macOS script prints, without the windows of process `me` and the invisible ones.
+/// The JSON the macOS script prints, without the invisible windows.
 #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
-fn parse_mac(json: &str, me: u32) -> Vec<WindowInfo> {
+fn parse_mac(json: &str) -> Vec<WindowInfo> {
     #[derive(serde::Deserialize)]
     struct Raw {
         #[serde(default)]
@@ -110,7 +119,7 @@ fn parse_mac(json: &str, me: u32) -> Vec<WindowInfo> {
         return Vec::new();
     };
     raw.into_iter()
-        .filter(|r| r.pid != Some(me) && r.alpha.is_none_or(|a| a > 0.0))
+        .filter(|r| r.alpha.is_none_or(|a| a > 0.0))
         .map(|r| WindowInfo {
             rect: Rect {
                 x: r.x,
@@ -151,9 +160,6 @@ fn list_platform() -> Vec<WindowInfo> {
             }
             let mut pid = 0u32;
             GetWindowThreadProcessId(hwnd, &mut pid);
-            if pid == std::process::id() {
-                return 1;
-            }
             let mut cloaked = 0u32;
             if DwmGetWindowAttribute(
                 hwnd,
@@ -225,14 +231,10 @@ fn list_platform() -> Vec<WindowInfo> {
     let Some(stack) = run(&["-root", "_NET_CLIENT_LIST_STACKING"], "xprop") else {
         return Vec::new();
     };
-    let me = std::process::id();
     let mut out = Vec::new();
     // bottom to top in the property: front first here
     for id in parse_stacking(&stack).into_iter().rev() {
         let pid = run(&["-id", &id, "_NET_WM_PID"], "xprop").and_then(|s| parse_pid(&s));
-        if pid == Some(me) {
-            continue;
-        }
         let Some(info) = run(&["-id", &id], "xwininfo") else {
             continue;
         };
@@ -243,6 +245,28 @@ fn list_platform() -> Vec<WindowInfo> {
         }
     }
     out
+}
+
+/// Linux X11: the id of the window in front with the keyboard focus (`_NET_ACTIVE_WINDOW`), when the window manager
+/// says.
+#[cfg(target_os = "linux")]
+pub fn active() -> Option<u64> {
+    let o = std::process::Command::new("xprop")
+        .args(["-root", "_NET_ACTIVE_WINDOW"])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    if !o.status.success() {
+        return None;
+    }
+    parse_active(&String::from_utf8_lossy(&o.stdout))
+}
+
+/// `_NET_ACTIVE_WINDOW(WINDOW): window id # 0x2200007`.
+#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+fn parse_active(s: &str) -> Option<u64> {
+    parse_x11_id(s.split_once('#')?.1).filter(|&id| id != 0)
 }
 
 #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
@@ -314,15 +338,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn mac_listing_drops_this_process_and_invisible_windows() {
+    fn mac_listing_drops_invisible_windows() {
         let json = r#"[
           {"id": 77, "pid": 10, "app": "Safari", "title": "Start", "alpha": 1, "x": 0, "y": 25, "w": 800, "h": 600},
           {"pid": 99, "app": "SkitchCraft", "title": "", "alpha": 1, "x": 0, "y": 0, "w": 1440, "h": 900},
           {"pid": 11, "app": "Ghost", "title": "", "alpha": 0, "x": 5, "y": 5, "w": 100, "h": 100}
         ]"#;
-        let w = parse_mac(json, 99);
-        assert_eq!(w.len(), 1);
+        let w = parse_mac(json);
+        assert_eq!(w.len(), 2);
         assert_eq!(w[0].app, "Safari");
+        assert_eq!((w[1].app.as_str(), w[1].pid), ("SkitchCraft", 99));
         assert_eq!((w[0].id, w[0].pid), (77, 10));
         assert_eq!(
             w[0].rect,
@@ -333,7 +358,7 @@ mod tests {
                 h: 600.0
             }
         );
-        assert!(parse_mac("not json", 1).is_empty());
+        assert!(parse_mac("not json").is_empty());
     }
 
     #[test]
@@ -344,6 +369,14 @@ mod tests {
         assert_eq!(parse_pid("_NET_WM_PID(CARDINAL) = 4242\n"), Some(4242));
         assert_eq!(parse_x11_id("0x2200007"), Some(0x2200007));
         assert_eq!(parse_x11_id("42"), None);
+        assert_eq!(
+            parse_active("_NET_ACTIVE_WINDOW(WINDOW): window id # 0x2200007\n"),
+            Some(0x2200007)
+        );
+        assert_eq!(
+            parse_active("_NET_ACTIVE_WINDOW(WINDOW): window id # 0x0"),
+            None
+        );
         let info = "\nxwininfo: Window id: 0x2200007 \"Terminal — bash\"\n\n  Absolute upper-left X:  120\n  Absolute upper-left Y:  64\n  Relative upper-left X:  0\n  Width: 900\n  Height: 600\n  Map State: IsViewable\n";
         let w = parse_xwininfo(info).unwrap();
         assert_eq!(w.title, "Terminal — bash");

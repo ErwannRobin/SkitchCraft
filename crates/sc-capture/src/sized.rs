@@ -111,6 +111,18 @@ pub fn capture(
     height: u32,
     restore: bool,
 ) -> Result<SizedShot, CaptureError> {
+    capture_with(win, width, height, restore, platform::set_size)
+}
+
+/// [`capture`], with `resize` making the window `w` x `h` in its units (the units of [`WindowInfo::rect`]) in place
+/// of the system's way: this app resizes its own windows itself.
+pub fn capture_with(
+    win: &WindowInfo,
+    width: u32,
+    height: u32,
+    restore: bool,
+    resize: impl Fn(&WindowInfo, f64, f64) -> Result<(), CaptureError>,
+) -> Result<SizedShot, CaptureError> {
     if !(1..=MAX_SIDE).contains(&width) || !(1..=MAX_SIDE).contains(&height) {
         return Err(CaptureError::Failed(format!(
             "the size must be between 1 and {MAX_SIDE} pixels"
@@ -133,10 +145,10 @@ pub fn capture(
     if same_size((now.rect.w, now.rect.h), target) {
         return Ok(fit(first, width, height, slack));
     }
-    platform::set_size(&now, target.0, target.1)?;
+    resize(&now, target.0, target.1)?;
     let shot = settle(&now, target).and_then(|resized| platform::grab(&resized));
     if restore && let Some(back) = current(&now) {
-        let _ = platform::set_size(&back, now.rect.w, now.rect.h);
+        let _ = resize(&back, now.rect.w, now.rect.h);
     }
     Ok(fit(shot?, width, height, slack))
 }
@@ -462,7 +474,7 @@ mod mac {
     }
 
     pub(super) fn rect(win: &WindowInfo) -> Option<Rect> {
-        crate::window_list::list()
+        crate::window_list::list_with_own()
             .into_iter()
             .find(|w| w.id == win.id)
             .map(|w| w.rect)

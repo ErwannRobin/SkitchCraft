@@ -1,5 +1,5 @@
-// "Capture window at a size" (advanced mode): pick another app's window and the size of the picture; the app
-// resizes that window, captures it and gives it its size back.
+// "Capture window at a size" (advanced mode): pick a window (another app's, or another SkitchCraft window) and the
+// size of the picture; the app resizes that window, captures it and gives it its size back.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { errorMessage, type Backend } from '../lib/backend';
 import type { SizableWindow } from '../lib/types';
