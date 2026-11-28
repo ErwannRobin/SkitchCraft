@@ -213,12 +213,13 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
     try { await backend.revealInFolder(await backend.logPath()); } catch (e) { notifyRef.current('error', 'The log file could not be shown', describeError(e)); }
   }, [backend]);
   const loadDiagnostics = useCallback(() => backend.diagnostics(), [backend]);
+  const openUrl = useCallback((url: string) => backend.openUrl(url), [backend]);
 
   const render = (host: SupportHost) => { hostRef.current = host; return (<>
     {draft && feedbackView === 'sheet' && (
       <FeedbackSheet draft={draft} onDraft={setDraft} behind={host.covered} version={version} loadDiagnostics={loadDiagnostics}
         canCapture={host.canCapture} onCapture={() => void captureWindow(draft)}
-        onSent={sent} onCancel={discard} onClose={() => setFeedbackView('closed')} />
+        onSent={sent} onCancel={discard} onClose={() => setFeedbackView('closed')} openUrl={openUrl} />
     )}
     {draft && feedbackView === 'picture' && (
       <ScreenshotBar hasPicture={host.hasPicture} busy={attaching} onBack={() => setFeedbackView('sheet')}

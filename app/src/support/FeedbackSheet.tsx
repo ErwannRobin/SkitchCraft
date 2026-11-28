@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { currentLang, t } from '../i18n';
 import { useModal } from '../ui/useModal';
-import { FEEDBACK_KINDS, MAX_MESSAGE_LENGTH, feedbackPayload, sendFeedback, type FeedbackKind, type SendResult } from './feedback';
+import { FEEDBACK_KINDS, MAX_MESSAGE_LENGTH, feedbackPageUrl, feedbackPayload, platformOf, sendFeedback, type FeedbackKind, type SendResult } from './feedback';
 import './support.css';
 
 const EMAIL_KEY = 'sc.feedback.email';
@@ -48,9 +48,11 @@ interface Props {
   onCancel(): void;
   /** Closing (Esc, a click outside) keeps the draft for the next time the sheet opens. */
   onClose(): void;
+  /** Opens a web address in the browser. */
+  openUrl(url: string): Promise<void>;
 }
 
-export function FeedbackSheet({ draft, onDraft, version, loadDiagnostics, onCapture, canCapture, onSent, onCancel, onClose, behind = false }: Props) {
+export function FeedbackSheet({ draft, onDraft, version, loadDiagnostics, onCapture, canCapture, onSent, onCancel, onClose, openUrl, behind = false }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const [diagnostics, setDiagnostics] = useState<string | null>(null);
   const [state, setState] = useState<'edit' | 'sending' | 'sent'>('edit');
@@ -78,6 +80,22 @@ export function FeedbackSheet({ draft, onDraft, version, loadDiagnostics, onCapt
     const result = await sendFeedback(payload);
     if (result === 'sent') { saveEmail(draft.email.trim()); setState('sent'); return; }
     setState('edit'); setError(ERRORS[result]);
+  };
+
+  /** The same form on the site, filled with this draft and the diagnostics; the sheet closes and keeps the draft. */
+  const continueInBrowser = async () => {
+    if (state !== 'edit') return;
+    setError(null);
+    try {
+      await openUrl(await feedbackPageUrl({
+        kind: draft.kind, message: draft.message, email: draft.email.trim(), attach: draft.attach,
+        diagnostics: diagnostics ?? `SkitchCraft ${version}`, shot: draft.screenshot != null,
+        version, platform: platformOf(navigator.userAgent), locale: currentLang(),
+      }));
+      onClose();
+    } catch {
+      setError('The feedback page could not be opened.');
+    }
   };
 
   return (
@@ -119,6 +137,10 @@ export function FeedbackSheet({ draft, onDraft, version, loadDiagnostics, onCapt
               </details>
             )}
             <p className="set-note">{t('Only what you see here is sent, to the SkitchCraft team.')}</p>
+            <button type="button" className="link-btn support-web" disabled={state !== 'edit'} onClick={() => void continueInBrowser()}
+              title={t('Opens this form on skitchcraft.com, with your message and the diagnostics. The screenshot stays here.')}>
+              {t('Continue in your browser')}
+            </button>
             {error && <p className="set-error" role="alert">{t(error)}</p>}
             <div className="about-actions support-actions">
               <button type="button" className="ctx-btn" disabled={state === 'sending'} onClick={onCancel}>{t('Cancel')}</button>
