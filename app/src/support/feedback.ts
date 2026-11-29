@@ -50,6 +50,13 @@ export function feedbackPayload(d: FeedbackDraft, env: { version: string; userAg
   };
 }
 
+/** The diagnostics with a "Build:" line (date and commit of this build) after their first line (the version). */
+export function withBuild(diagnostics: string, date: string, commit: string): string {
+  const build = `Build: ${date || 'unknown'} · commit ${commit || 'unknown'}`;
+  const nl = diagnostics.indexOf('\n');
+  return nl < 0 ? `${diagnostics}\n${build}` : `${diagnostics.slice(0, nl)}\n${build}${diagnostics.slice(nl)}`;
+}
+
 /** Posts the feedback; never throws. */
 export async function sendFeedback(payload: ReturnType<typeof feedbackPayload>, fetchFn: typeof fetch = fetch): Promise<SendResult> {
   try {
