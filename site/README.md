@@ -30,6 +30,8 @@ A one-page teaser for the private beta, plus the small backend behind its e-mail
   - `GET /admin/` (`src/admin.js`, with `public/admin/`) is the admin page: the waitlist and the feedback, behind a
     password (see [Admin page](#admin-page)).
 - `scripts/export-waitlist.mjs` prints the collected addresses as CSV; `scripts/export-feedback.mjs` the feedback.
+- `scripts/disposable-domains.mjs` rewrites `src/disposable-domains.js`, the throwaway e-mail domains the waitlist
+  refuses.
 
 ## Preview locally
 
@@ -165,7 +167,12 @@ npm test
 - `platform` is `macos`, `windows`, `linux` or `unknown` (anything else is stored as `unknown`).
 - `source` and `locale` are cut to 32 characters and limited to letters, digits, `_` and `-`.
 - `website` is a honeypot: leave it empty. If it is filled, the response looks like a success and nothing is stored.
+- Addresses at a throwaway e-mail service, or at a subdomain of one, are refused: the beta link would reach nobody.
+  The list is `src/disposable-domains.js`, made from the community
+  [disposable-email-domains](https://github.com/disposable-email-domains/disposable-email-domains) list (CC0);
+  `npm run disposable` refreshes it.
 - Responses: `200 {"ok":true}`, `400 {"error":"bad_request"}` (not JSON), `400 {"error":"invalid_email"}`,
+  `400 {"error":"disposable_email"}`,
   `403 {"error":"forbidden"}` (the `Origin` host differs from the site), `405` (with `Allow: POST`),
   `413` (body too large), `500 {"error":"unavailable"}` (storage failed).
 - Sending the same address twice keeps the first record and still returns `ok`, so the list cannot be probed.

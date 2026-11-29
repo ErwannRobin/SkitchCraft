@@ -198,6 +198,7 @@ export default {
   "You are on the list. The download link will go to {address} when the beta program starts.": "Vous êtes sur la liste. Le lien de téléchargement sera envoyé à {address} au lancement du programme bêta.",
   "You are on the list. The download link will arrive by e-mail when the beta program starts.": "Vous êtes sur la liste. Le lien de téléchargement arrivera par e-mail au lancement du programme bêta.",
   "That does not look like an e-mail address. Check it and send again.": "Ceci ne ressemble pas à une adresse e-mail. Vérifiez-la et envoyez à nouveau.",
+  "This is a throwaway address. Use one you will keep, or follow {account} for the public beta announcement.": "C’est une adresse jetable. Utilisez-en une que vous garderez, ou suivez {account} pour l’annonce de la bêta publique.",
   "Sending…": "Envoi…",
   "The list did not take your address just now. Send it again in a minute.": "La liste n’a pas pris votre adresse pour le moment. Renvoyez-la dans une minute.",
   "The list could not be reached. Check your connection and send again.": "Impossible de joindre la liste. Vérifiez votre connexion et envoyez à nouveau.",

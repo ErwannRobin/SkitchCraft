@@ -198,6 +198,7 @@ export default {
   "You are on the list. The download link will go to {address} when the beta program starts.": "你已在名单上。内测开始时，下载链接会发送到 {address}。",
   "You are on the list. The download link will arrive by e-mail when the beta program starts.": "你已在名单上。内测开始时，下载链接会通过电子邮件发给你。",
   "That does not look like an e-mail address. Check it and send again.": "这看起来不像电子邮件地址。请检查后重新发送。",
+  "This is a throwaway address. Use one you will keep, or follow {account} for the public beta announcement.": "这是一个一次性地址。请使用您会长期保留的地址，或关注 {account} 获取公开测试的公告。",
   "Sending…": "正在发送…",
   "The list did not take your address just now. Send it again in a minute.": "名单暂时没有收下你的地址。请过一分钟再发一次。",
   "The list could not be reached. Check your connection and send again.": "无法连接到名单。请检查网络连接后重新发送。",

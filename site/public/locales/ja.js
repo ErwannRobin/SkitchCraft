@@ -198,6 +198,7 @@ export default {
   "You are on the list. The download link will go to {address} when the beta program starts.": "リストに登録されました。ベータプログラムが始まったら、ダウンロードリンクを {address} にお送りします。",
   "You are on the list. The download link will arrive by e-mail when the beta program starts.": "リストに登録されました。ベータプログラムが始まったら、ダウンロードリンクがメールで届きます。",
   "That does not look like an e-mail address. Check it and send again.": "メールアドレスではないようです。確認して、もう一度送信してください。",
+  "This is a throwaway address. Use one you will keep, or follow {account} for the public beta announcement.": "これは使い捨てのアドレスです。使い続けるアドレスを入力するか、{account} をフォローして公開ベータのお知らせをお待ちください。",
   "Sending…": "送信中…",
   "The list did not take your address just now. Send it again in a minute.": "いまはアドレスを登録できませんでした。1 分後にもう一度送信してください。",
   "The list could not be reached. Check your connection and send again.": "リストに接続できませんでした。接続を確認して、もう一度送信してください。",

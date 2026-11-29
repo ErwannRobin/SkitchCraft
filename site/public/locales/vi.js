@@ -198,6 +198,7 @@ export default {
   "You are on the list. The download link will go to {address} when the beta program starts.": "Bạn đã có tên trong danh sách. Liên kết tải xuống sẽ được gửi đến {address} khi chương trình beta bắt đầu.",
   "You are on the list. The download link will arrive by e-mail when the beta program starts.": "Bạn đã có tên trong danh sách. Liên kết tải xuống sẽ đến qua e-mail khi chương trình beta bắt đầu.",
   "That does not look like an e-mail address. Check it and send again.": "Đây có vẻ không phải địa chỉ e-mail. Kiểm tra lại và gửi lần nữa.",
+  "This is a throwaway address. Use one you will keep, or follow {account} for the public beta announcement.": "Đây là địa chỉ dùng một lần. Hãy dùng địa chỉ bạn sẽ giữ, hoặc theo dõi {account} để nhận thông báo về bản beta công khai.",
   "Sending…": "Đang gửi…",
   "The list did not take your address just now. Send it again in a minute.": "Danh sách chưa nhận địa chỉ của bạn lúc này. Hãy gửi lại sau một phút.",
   "The list could not be reached. Check your connection and send again.": "Không kết nối được với danh sách. Kiểm tra kết nối và gửi lại.",

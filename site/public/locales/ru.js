@@ -198,6 +198,7 @@ export default {
   "You are on the list. The download link will go to {address} when the beta program starts.": "Вы в списке. Ссылка на загрузку придёт на {address}, когда стартует бета-программа.",
   "You are on the list. The download link will arrive by e-mail when the beta program starts.": "Вы в списке. Ссылка на загрузку придёт по почте, когда стартует бета-программа.",
   "That does not look like an e-mail address. Check it and send again.": "Это не похоже на адрес почты. Проверьте его и отправьте снова.",
+  "This is a throwaway address. Use one you will keep, or follow {account} for the public beta announcement.": "Это одноразовый адрес. Укажите тот, которым будете пользоваться, или подпишитесь на {account}, чтобы узнать о запуске открытой беты.",
   "Sending…": "Отправка…",
   "The list did not take your address just now. Send it again in a minute.": "Список сейчас не принял ваш адрес. Отправьте его снова через минуту.",
   "The list could not be reached. Check your connection and send again.": "Не удалось связаться со списком. Проверьте подключение и отправьте снова.",

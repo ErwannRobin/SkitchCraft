@@ -12,7 +12,8 @@
     "og-image": "node scripts/og-image.mjs",
     "test": "node --test --test-reporter=dot src/*.test.js",
     "export": "node scripts/export-waitlist.mjs",
-    "export-feedback": "node scripts/export-feedback.mjs"
+    "export-feedback": "node scripts/export-feedback.mjs",
+    "disposable": "node scripts/disposable-domains.mjs"
   },
   "devDependencies": {
     "wrangler": "^4"
