@@ -66,21 +66,52 @@ the site workflow reads it too).
 Without it, macOS says the app "is damaged" or "cannot be opened". You need an
 [Apple Developer Program](https://developer.apple.com/programs/) membership (99 USD a year).
 
-1. Create a **Developer ID Application** certificate (Xcode, Settings, Accounts, Manage Certificates), export it from
-   Keychain Access as a `.p12` with a password.
-2. Create an app-specific password for your Apple ID at <https://account.apple.com>.
-3. Add these secrets:
+On a Mac:
+
+1. **Accept the agreements.** Sign in at <https://developer.apple.com/account> and accept any pending agreement
+   (a banner at the top). Notarization fails until you do. Note your **Team ID** (Membership details, 10 characters).
+2. **Create the certificate.** Xcode, Settings, Accounts, add your Apple ID, select the team, **Manage
+   Certificates…**, **+**, **Developer ID Application**. Only the account holder can create it. (Without Xcode:
+   Keychain Access, Certificate Assistant, "Request a Certificate From a Certificate Authority", saved to disk, then
+   upload it at developer.apple.com, Certificates, **+**, Developer ID Application, and double-click the download.)
+3. **Check it** and copy the signing identity (the text in quotes):
+
+   ```sh
+   security find-identity -v -p codesigning
+   # 1) ABC123… "Developer ID Application: Your Name (TEAMID)"
+   ```
+
+4. **Export it.** Keychain Access, login keychain, My Certificates, right-click "Developer ID Application: …",
+   Export, format `.p12`, choose a password. The export must include the private key (the row has a ▸ arrow).
+   Then copy it as text: `base64 -i certificate.p12 | pbcopy`.
+5. **App-specific password.** <https://account.apple.com>, Sign-In and Security, App-Specific Passwords, **+**
+   (name it "SkitchCraft notarization").
+6. **Add the secrets** (GitHub: Settings, Secrets and variables, Actions):
 
 | Secret | Value |
 | --- | --- |
-| `APPLE_CERTIFICATE` | `base64 -i certificate.p12` (the whole output) |
+| `APPLE_CERTIFICATE` | the `base64` output of step 4 (the whole text) |
 | `APPLE_CERTIFICATE_PASSWORD` | the `.p12` password |
-| `APPLE_SIGNING_IDENTITY` | e.g. `Developer ID Application: Your Name (TEAMID)` |
+| `APPLE_SIGNING_IDENTITY` | the identity of step 3, e.g. `Developer ID Application: Your Name (TEAMID)` |
 | `APPLE_ID` | your Apple ID e-mail |
-| `APPLE_PASSWORD` | the app-specific password |
+| `APPLE_PASSWORD` | the app-specific password of step 5 |
 | `APPLE_TEAM_ID` | your 10-character team ID |
 
-The workflow signs and notarizes when they are set, and signs ad hoc (with a warning) when they are not.
+7. **Test.** Actions, Release, "Run workflow", "publish" unticked. Download the `.dmg` from the run, open it, and
+   check on a Mac:
+
+   ```sh
+   spctl -a -vvv -t install /Volumes/SkitchCraft/SkitchCraft.app   # "accepted, source=Notarized Developer ID"
+   xcrun stapler validate SkitchCraft_*.dmg                         # "The validate action worked!"
+   ```
+
+   Then try a screen recording with the camera and the microphone: they need the entitlements in
+   `app/src-tauri/Entitlements.plist`, which the hardened runtime of a notarized app enforces.
+
+The workflow signs and notarizes when they are set, and signs ad hoc (with a warning) when they are not. The first
+notarization of a new account can take a few hours; later ones take a few minutes. For `make release-mac`, the
+certificate is already in your keychain: export `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` and
+`APPLE_TEAM_ID` in your shell instead.
 
 ### 5. Windows signing (optional for a small beta)
 
