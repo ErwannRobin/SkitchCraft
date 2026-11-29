@@ -97,10 +97,17 @@ fi
 # Build
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
 (cd app && npm run tauri -- build --target universal-apple-darwin --bundles app,dmg --config "$config")
+bundle=target/universal-apple-darwin/release/bundle
+
+# Every library must come with macOS or with the app: a Homebrew one (/opt/homebrew, /usr/local) crashes the signed
+# app at launch, and testers do not have it anyway.
+foreign=$(otool -L "$bundle"/macos/SkitchCraft.app/Contents/MacOS/* | grep -E '^[[:space:]]' | awk '{print $1}' |
+  grep -vE '^(/System/|/usr/lib/|@rpath/|@executable_path/|@loader_path/)' | sort -u || true)
+[ -z "$foreign" ] || die "the app links libraries that are not part of macOS (build them in, e.g. a 'static' feature):
+$foreign"
 
 out=target/release-mac/$version
 rm -rf "$out" && mkdir -p "$out/macos"
-bundle=target/universal-apple-darwin/release/bundle
 cp "$bundle"/dmg/*.dmg "$bundle"/macos/*.app.tar.gz "$bundle"/macos/*.app.tar.gz.sig "$out/macos/"
 
 # Manifest, keeping the other systems' download links of the release online now
