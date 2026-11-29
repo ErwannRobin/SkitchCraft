@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import type { Backend } from '../lib/backend';
+import { BUILD_COMMIT, BUILD_DATE } from '../lib/buildInfo';
 import type { ImageSummary, UpdateInfo } from '../lib/types';
 import type { NotifyType } from '../ui/notifications';
 import type { ToastAction } from '../ui/Toasts';
 import { FeedbackSheet, ScreenshotBar, newDraft, type FeedbackDraftState } from './FeedbackSheet';
 import { UpdateSheet } from './UpdateSheet';
-import type { FeedbackKind } from './feedback';
+import { withBuild, type FeedbackKind } from './feedback';
 
 type Notify = (type: NotifyType, title: string, detail?: string, action?: ToastAction) => void;
 
@@ -205,14 +206,15 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
   const checkUpdates = useCallback(() => setUpdate({ found: null }), []);
   const copyDiagnostics = useCallback(async () => {
     try {
-      await backend.writeClipboardText(await backend.diagnostics());
+      await backend.writeClipboardText(withBuild(await backend.diagnostics(), BUILD_DATE, BUILD_COMMIT));
       notifyRef.current('clipboard', 'Diagnostics copied');
     } catch (e) { notifyRef.current('error', 'Copy failed', describeError(e)); }
   }, [backend]);
   const showLog = useCallback(async () => {
     try { await backend.revealInFolder(await backend.logPath()); } catch (e) { notifyRef.current('error', 'The log file could not be shown', describeError(e)); }
   }, [backend]);
-  const loadDiagnostics = useCallback(() => backend.diagnostics(), [backend]);
+  // the build's date and commit are known here (vite.config.ts), not in Rust
+  const loadDiagnostics = useCallback(() => backend.diagnostics().catch(() => `SkitchCraft ${version}`).then((d) => withBuild(d, BUILD_DATE, BUILD_COMMIT)), [backend, version]);
   const openUrl = useCallback((url: string) => backend.openUrl(url), [backend]);
 
   const render = (host: SupportHost) => { hostRef.current = host; return (<>

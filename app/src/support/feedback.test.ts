@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FEEDBACK_URL, dropLogLines, encodeFeedbackLink, feedbackPageUrl, feedbackPayload, keepEnd, platformOf, sendFeedback, type FeedbackLinkData } from './feedback';
+import { FEEDBACK_URL, dropLogLines, encodeFeedbackLink, feedbackPageUrl, feedbackPayload, keepEnd, platformOf, withBuild, sendFeedback, type FeedbackLinkData } from './feedback';
 
 const env = { version: '0.1.0', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', locale: 'fr' };
 
@@ -14,6 +14,12 @@ describe('feedback', () => {
   it('sends only what the sheet shows', () => {
     const p = feedbackPayload({ kind: 'bug', message: '  slow  ', email: ' ', diagnostics: null, screenshot: null }, env);
     expect(p).toEqual({ kind: 'bug', message: 'slow', email: undefined, diagnostics: undefined, screenshot: undefined, version: '0.1.0', platform: 'macos', locale: 'fr' });
+  });
+
+  it('adds the build date and commit after the version line', () => {
+    expect(withBuild('SkitchCraft 0.1.0\nSystem: macOS', '2026-11-27T14:05:00.000Z', '671fa01'))
+      .toBe('SkitchCraft 0.1.0\nBuild: 2026-11-27T14:05:00.000Z · commit 671fa01\nSystem: macOS');
+    expect(withBuild('SkitchCraft 0.1.0', '', '')).toBe('SkitchCraft 0.1.0\nBuild: unknown · commit unknown');
   });
 
   it('keeps the end of long diagnostics (the newest log lines)', () => {
