@@ -66,21 +66,59 @@ the site workflow reads it too).
 Without it, macOS says the app "is damaged" or "cannot be opened". You need an
 [Apple Developer Program](https://developer.apple.com/programs/) membership (99 USD a year).
 
-1. Create a **Developer ID Application** certificate (Xcode, Settings, Accounts, Manage Certificates), export it from
-   Keychain Access as a `.p12` with a password.
-2. Create an app-specific password for your Apple ID at <https://account.apple.com>.
-3. Add these secrets:
+On a Mac:
+
+1. **Accept the agreements.** Sign in at <https://developer.apple.com/account> and accept any pending agreement
+   (a banner at the top). Notarization fails until you do. Note your **Team ID** (Membership details, 10 characters).
+2. **Create the certificate.** Xcode, Settings, Accounts, add your Apple ID, select the team, **Manage
+   Certificates…**, **+**, **Developer ID Application**. Only the account holder can create it. (Without Xcode:
+   Keychain Access, Certificate Assistant, "Request a Certificate From a Certificate Authority", saved to disk, then
+   upload it at developer.apple.com, Certificates, **+**, Developer ID Application, and double-click the download.)
+3. **Check it** and copy the signing identity (the text in quotes):
+
+   ```sh
+   security find-identity -v -p codesigning
+   # 1) ABC123… "Developer ID Application: Your Name (TEAMID)"
+   ```
+
+4. **Export it.** Keychain Access, login keychain, My Certificates, right-click "Developer ID Application: …",
+   Export, format `.p12`, choose a password. The export must include the private key (the row has a ▸ arrow).
+   Then copy it as text: `base64 -i certificate.p12 | pbcopy`.
+5. **App-specific password.** <https://account.apple.com>, Sign-In and Security, App-Specific Passwords, **+**
+   (name it "SkitchCraft notarization").
+6. **Add the secrets** (GitHub: Settings, Secrets and variables, Actions):
 
 | Secret | Value |
 | --- | --- |
-| `APPLE_CERTIFICATE` | `base64 -i certificate.p12` (the whole output) |
+| `APPLE_CERTIFICATE` | the `base64` output of step 4 (the whole text) |
 | `APPLE_CERTIFICATE_PASSWORD` | the `.p12` password |
-| `APPLE_SIGNING_IDENTITY` | e.g. `Developer ID Application: Your Name (TEAMID)` |
+| `APPLE_SIGNING_IDENTITY` | the identity of step 3, e.g. `Developer ID Application: Your Name (TEAMID)` |
 | `APPLE_ID` | your Apple ID e-mail |
-| `APPLE_PASSWORD` | the app-specific password |
+| `APPLE_PASSWORD` | the app-specific password of step 5 |
 | `APPLE_TEAM_ID` | your 10-character team ID |
 
-The workflow signs and notarizes when they are set, and signs ad hoc (with a warning) when they are not.
+7. **Test.** Actions, Release, "Run workflow", "publish" unticked. Download the `.dmg` from the run, open it, and
+   check on a Mac:
+
+   ```sh
+   spctl -a -vvv -t install /Volumes/SkitchCraft/SkitchCraft.app   # "accepted, source=Notarized Developer ID"
+   xcrun stapler validate /Volumes/SkitchCraft/SkitchCraft.app      # "The validate action worked!"
+   ```
+
+   Then try a screen recording with the camera and the microphone: they need the entitlements in
+   `app/src-tauri/Entitlements.plist`, which the hardened runtime of a notarized app enforces.
+
+The workflow signs and notarizes when they are set, and signs ad hoc (with a warning) when they are not. The first
+notarization of a new account can take a few hours; later ones take a few minutes. For `make release-mac`, no
+secrets are needed: run `make release-mac-setup` once instead (next section).
+
+To follow a notarization, save the login once for `notarytool`, then list the submissions:
+
+```sh
+xcrun notarytool store-credentials skitchcraft --apple-id you@example.com --team-id TEAMID
+xcrun notarytool history --keychain-profile skitchcraft          # In Progress, Accepted or Invalid
+xcrun notarytool log <submission-id> --keychain-profile skitchcraft   # why it is Invalid
+```
 
 ### 5. Windows signing (optional for a small beta)
 
@@ -123,14 +161,17 @@ them publicly if you want to keep the beta small.
 When the Actions minutes run out, a Mac can build and publish the macOS release itself:
 
 ```sh
-make release-mac                       # asks the key password, builds, shows the files, asks before uploading
+make release-mac-setup                 # once: Apple ID, app-specific password, updater key password (keychain)
+make release-mac                       # builds, signs, notarizes, shows the files, asks before uploading
 NOTES=notes.txt make release-mac       # release notes from a file instead of the local tag v<version>
 PUBLISH=0 make release-mac             # build only (target/release-mac/<version>/)
 ```
 
-It needs the updater key (`~/.tauri/skitchcraft.key`, or `KEY=path`) and `npx wrangler login`. It signs the app with
-`APPLE_SIGNING_IDENTITY` when set (and notarizes with `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`), ad hoc
-otherwise. Only macOS is built: the new `latest.json` keeps the previous Windows and Linux download links, but apps on
+It needs the updater key (`~/.tauri/skitchcraft.key`, or `KEY=path`) and `npx wrangler login`. It signs with the
+Developer ID Application certificate of your keychain (step 4) and notarizes with the login saved by
+`make release-mac-setup`; without a certificate it signs ad hoc. The saved values are in Keychain Access, login
+keychain, "SkitchCraft notarization" and "SkitchCraft updater key". The `APPLE_*` and
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` variables, when set, win over the keychain. Only macOS is built: the new `latest.json` keeps the previous Windows and Linux download links, but apps on
 those systems get no update until the Release workflow publishes one. Do not push the `v<version>` tag while
 publishing this way: it starts the Release workflow, which would publish again over it.
 
@@ -199,20 +240,30 @@ Invitation e-mail (adapt freely):
 > Windows may say "Windows protected your PC": click **More info**, then **Run anyway**. *(If the macOS build is not
 > notarized yet: right-click the app, choose Open, then Open again.)*
 >
+> **Two short surveys** help us most:
+>
+> - After your first day: https://tally.so/r/yXYrzW?email=TESTER_EMAIL (about three minutes)
+> - After one week: https://tally.so/r/5XxoVb?email=TESTER_EMAIL (about three minutes)
+>
+> We will also send you a reminder for each.
+>
 > This is a beta: keep a copy of anything important you annotate.
 >
 > Thank you for helping!
 
-## A short survey after one week
+Replace `TESTER_EMAIL` with the tester's address, so the surveys can be matched with the tester (or remove
+`?email=TESTER_EMAIL` to keep the answers anonymous).
 
-Send it about a week after the invitation (a Google Form or Tally is enough). Keep it to five questions:
+## Surveys
 
-1. How often did you use SkitchCraft this week? (Not at all / once / a few times / every day)
-2. What did you use it for? (free text)
-3. What was the most frustrating moment? (free text)
-4. How would you feel if you could no longer use SkitchCraft? (Very disappointed / Somewhat disappointed / Not
-   disappointed). Over 40 % "very disappointed" is a strong sign.
-5. What would make you recommend it to a colleague? (free text)
+Two Tally forms, described in [beta-surveys.md](beta-surveys.md):
+
+- **Day 1** (<https://tally.so/r/yXYrzW>): first impressions, and how SkitchCraft compares with Skitch. Send a
+  reminder the day after the invitation.
+- **Week 1** (<https://tally.so/r/5XxoVb>): usage, frustrations and the "very disappointed" question (over 40 % "very
+  disappointed" is a strong sign). Send a reminder one week after the invitation.
+
+Read the answers in Tally (workspace "My workspace").
 
 ## Before a wider beta
 
