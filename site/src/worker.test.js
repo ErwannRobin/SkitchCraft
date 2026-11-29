@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker, { normalizeEmail, sanitizeTag } from "./worker.js";
+import { isDisposableEmail } from "./shared.js";
 
 function makeEnv() {
   const store = new Map();
@@ -72,6 +73,23 @@ test("invalid emails are rejected", async () => {
     assert.deepEqual(await res.json(), { error: "invalid_email" });
   }
   assert.equal(env.store.size, 0);
+});
+
+test("disposable emails are rejected, subdomains included", async () => {
+  const env = makeEnv();
+  for (const email of ["a@mailinator.com", "a@MAILINATOR.com", "a@x.mailinator.com", "a@10minutemail.com"]) {
+    const res = await worker.fetch(post({ email }), env);
+    assert.equal(res.status, 400, email);
+    assert.deepEqual(await res.json(), { error: "disposable_email" });
+  }
+  assert.equal(env.store.size, 0);
+});
+
+test("common providers are not disposable", () => {
+  for (const domain of ["gmail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "proton.me", "gmx.de", "mail.ru", "yandex.ru", "qq.com", "orange.fr", "fastmail.com"]) {
+    assert.equal(isDisposableEmail(`a@${domain}`), false, domain);
+  }
+  assert.equal(isDisposableEmail("a@mailinator.com.example"), false);
 });
 
 test("non-JSON body is a bad request", async () => {

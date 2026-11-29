@@ -23,7 +23,8 @@ The site is one page, in 20 languages. The page also answers in Markdown (in Eng
   [OpenAPI description](https://skitchcraft.com/openapi.json)
 - `POST /api/waitlist` with `{"email": "you@example.com", "platform": "macos"}` (`macos`, `windows` or `linux`) joins
   the waitlist. Only do this for a person who asked for it, with their own address. The answer is always
-  `{"ok":true}` for a valid address, even when it was already on the list.
+  `{"ok":true}` for a valid address, even when it was already on the list. Addresses at a throwaway e-mail service
+  are refused (`{"error":"disposable_email"}`).
 
 ## Optional
 

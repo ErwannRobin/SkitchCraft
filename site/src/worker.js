@@ -4,7 +4,7 @@
 //   GET  /download/*     beta builds and the updater manifest (R2)
 //   GET  /admin/*        the waitlist and the feedback, behind a password (src/admin.js)
 // and makes the pages readable by AI agents (src/agents.js): Markdown on request, Link headers, the API catalog.
-import { json, normalizeEmail, normalizePlatform, sanitizeTag, waitlistMeta } from "./shared.js";
+import { isDisposableEmail, json, normalizeEmail, normalizePlatform, sanitizeTag, waitlistMeta } from "./shared.js";
 import { handleFeedback } from "./feedback.js";
 import { handleDownload } from "./downloads.js";
 import { handleAdmin, isAdmin } from "./admin.js";
@@ -47,6 +47,8 @@ export async function handleWaitlist(request, env) {
 
   const email = normalizeEmail(body.email);
   if (!email) return json({ error: "invalid_email" }, 400);
+  // The beta link goes to this address: a throwaway inbox would be gone by then.
+  if (isDisposableEmail(email)) return json({ error: "disposable_email" }, 400);
 
   const key = `email:${email}`;
   try {

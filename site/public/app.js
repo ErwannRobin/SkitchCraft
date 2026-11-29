@@ -377,7 +377,16 @@ $$('[data-lang-pick]').forEach((select) => {
     if (choice) choice.checked = true;
     const fail = (message, field) => {
       note.dataset.state = 'error';
-      note.textContent = message;
+      // {account} becomes the link to the X account.
+      const [before, after] = message.split('{account}');
+      note.textContent = before;
+      if (after !== undefined) {
+        const link = document.createElement('a');
+        link.href = 'https://x.com/skitchcraft';
+        link.rel = 'me';
+        link.textContent = '@skitchcraft';
+        note.append(link, after);
+      }
       if (field) { email.setAttribute('aria-invalid', 'true'); email.focus(); }
     };
     email.addEventListener('input', () => {
@@ -407,11 +416,12 @@ $$('[data-lang-pick]').forEach((select) => {
           }),
         });
         // A host that answers every unknown path with a page would otherwise look like a success.
-        const reply = res.ok ? await res.json().catch(() => null) : null;
+        const reply = res.ok || res.status === 400 ? await res.json().catch(() => null) : null;
         if (reply?.ok === true) {
           try { localStorage.setItem('sc-joined', '1'); } catch { /* fine without it */ }
           done(address);
-        } else if (res.status === 400) fail(t('That does not look like an e-mail address. Check it and send again.'), true);
+        } else if (res.status === 400 && reply?.error === 'disposable_email') fail(t('This is a throwaway address. Use one you will keep, or follow {account} for the public beta announcement.'), true);
+        else if (res.status === 400) fail(t('That does not look like an e-mail address. Check it and send again.'), true);
         else fail(t('The list did not take your address just now. Send it again in a minute.'));
       } catch {
         fail(t('The list could not be reached. Check your connection and send again.'));

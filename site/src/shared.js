@@ -1,4 +1,5 @@
 // Helpers shared by the Worker's endpoints.
+import DISPOSABLE_LIST from "./disposable-domains.js";
 
 export const MAX_EMAIL_LENGTH = 254;
 const PLATFORMS = new Set(["macos", "windows", "linux", "unknown"]);
@@ -10,6 +11,15 @@ export function normalizeEmail(value) {
   const email = value.trim().toLowerCase();
   if (email.length === 0 || email.length > MAX_EMAIL_LENGTH) return null;
   return EMAIL_PATTERN.test(email) ? email : null;
+}
+
+const DISPOSABLE = new Set(DISPOSABLE_LIST.split("\n"));
+
+/** True when the address (already normalized) is at a throwaway domain, or at a subdomain of one. */
+export function isDisposableEmail(email) {
+  const labels = email.slice(email.lastIndexOf("@") + 1).split(".");
+  for (let i = 0; i < labels.length - 1; i++) if (DISPOSABLE.has(labels.slice(i).join("."))) return true;
+  return false;
 }
 
 export function normalizePlatform(value) {

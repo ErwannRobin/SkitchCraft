@@ -35,7 +35,7 @@
         },
         "responses": {
           "200": { "description": "Joined (or already on the list).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Ok" } } } },
-          "400": { "description": "The body is not a JSON object (bad_request), or the address is not valid (invalid_email).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "400": { "description": "The body is not a JSON object (bad_request), the address is not valid (invalid_email), or it is at a throwaway e-mail service (disposable_email).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
           "403": { "description": "Sent from a page of another site (its Origin header names another host).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
           "413": { "description": "The body is larger than 2 KB.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
           "500": { "description": "Storage failed; try again later.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
