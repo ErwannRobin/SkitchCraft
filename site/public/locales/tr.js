@@ -198,6 +198,7 @@ export default {
   "You are on the list. The download link will go to {address} when the beta program starts.": "Listedesiniz. Beta programı başladığında indirme bağlantısı {address} adresine gidecek.",
   "You are on the list. The download link will arrive by e-mail when the beta program starts.": "Listedesiniz. Beta programı başladığında indirme bağlantısı e-postayla gelecek.",
   "That does not look like an e-mail address. Check it and send again.": "Bu bir e-posta adresine benzemiyor. Kontrol edip yeniden gönderin.",
+  "This is a throwaway address. Use one you will keep, or follow {account} for the public beta announcement.": "Bu geçici bir adres. Kullanmaya devam edeceğiniz bir adres girin ya da herkese açık beta duyurusu için {account} hesabını takip edin.",
   "Sending…": "Gönderiliyor…",
   "The list did not take your address just now. Send it again in a minute.": "Liste adresinizi şu an almadı. Bir dakika sonra yeniden gönderin.",
   "The list could not be reached. Check your connection and send again.": "Listeye ulaşılamadı. Bağlantınızı kontrol edip yeniden gönderin.",

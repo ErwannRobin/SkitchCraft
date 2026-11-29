@@ -198,6 +198,7 @@ export default {
   "You are on the list. The download link will go to {address} when the beta program starts.": "आप सूची में हैं। बीटा प्रोग्राम शुरू होने पर डाउनलोड लिंक {address} पर जाएगा।",
   "You are on the list. The download link will arrive by e-mail when the beta program starts.": "आप सूची में हैं। बीटा प्रोग्राम शुरू होने पर डाउनलोड लिंक ई-मेल से आएगा।",
   "That does not look like an e-mail address. Check it and send again.": "यह ई-मेल पते जैसा नहीं लगता। इसे जाँचें और फिर से भेजें।",
+  "This is a throwaway address. Use one you will keep, or follow {account} for the public beta announcement.": "यह एक अस्थायी पता है। ऐसा पता दें जिसे आप रखेंगे, या सार्वजनिक बीटा की घोषणा के लिए {account} को फ़ॉलो करें।",
   "Sending…": "भेजा जा रहा है…",
   "The list did not take your address just now. Send it again in a minute.": "सूची ने अभी आपका पता नहीं लिया। एक मिनट बाद फिर से भेजें।",
   "The list could not be reached. Check your connection and send again.": "सूची तक पहुँचा नहीं जा सका। अपना कनेक्शन जाँचें और फिर से भेजें।",

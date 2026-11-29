@@ -198,6 +198,7 @@ export default {
   "You are on the list. The download link will go to {address} when the beta program starts.": "আপনি তালিকায় আছেন। বেটা প্রোগ্রাম শুরু হলে ডাউনলোড লিংক {address}-এ যাবে।",
   "You are on the list. The download link will arrive by e-mail when the beta program starts.": "আপনি তালিকায় আছেন। বেটা প্রোগ্রাম শুরু হলে ডাউনলোড লিংক ই-মেইলে আসবে।",
   "That does not look like an e-mail address. Check it and send again.": "এটি ই-মেইল ঠিকানার মতো লাগছে না। দেখে নিয়ে আবার পাঠান।",
+  "This is a throwaway address. Use one you will keep, or follow {account} for the public beta announcement.": "এটি একটি অস্থায়ী ঠিকানা। এমন ঠিকানা দিন যা আপনি রাখবেন, অথবা পাবলিক বিটার ঘোষণার জন্য {account} ফলো করুন।",
   "Sending…": "পাঠানো হচ্ছে…",
   "The list did not take your address just now. Send it again in a minute.": "তালিকা এই মুহূর্তে আপনার ঠিকানা নেয়নি। এক মিনিট পরে আবার পাঠান।",
   "The list could not be reached. Check your connection and send again.": "তালিকায় পৌঁছানো গেল না। আপনার কানেকশন দেখে আবার পাঠান।",

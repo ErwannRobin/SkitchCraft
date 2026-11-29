@@ -198,6 +198,7 @@ export default {
   "You are on the list. The download link will go to {address} when the beta program starts.": "คุณอยู่ในรายชื่อแล้ว ลิงก์ดาวน์โหลดจะส่งไปที่ {address} เมื่อโปรแกรมเบต้าเริ่ม",
   "You are on the list. The download link will arrive by e-mail when the beta program starts.": "คุณอยู่ในรายชื่อแล้ว ลิงก์ดาวน์โหลดจะมาทางอีเมลเมื่อโปรแกรมเบต้าเริ่ม",
   "That does not look like an e-mail address. Check it and send again.": "ดูไม่เหมือนที่อยู่อีเมล ตรวจสอบแล้วส่งอีกครั้ง",
+  "This is a throwaway address. Use one you will keep, or follow {account} for the public beta announcement.": "นี่คือที่อยู่แบบใช้แล้วทิ้ง โปรดใช้ที่อยู่ที่คุณจะเก็บไว้ หรือติดตาม {account} เพื่อรับประกาศเบต้าสาธารณะ",
   "Sending…": "กำลังส่ง…",
   "The list did not take your address just now. Send it again in a minute.": "รายชื่อยังไม่รับที่อยู่ของคุณตอนนี้ ส่งอีกครั้งในอีกหนึ่งนาที",
   "The list could not be reached. Check your connection and send again.": "ติดต่อรายชื่อไม่ได้ ตรวจสอบการเชื่อมต่อแล้วส่งอีกครั้ง",

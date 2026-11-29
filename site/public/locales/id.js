@@ -198,6 +198,7 @@ export default {
   "You are on the list. The download link will go to {address} when the beta program starts.": "Anda sudah masuk daftar. Tautan unduhan akan dikirim ke {address} saat program beta dimulai.",
   "You are on the list. The download link will arrive by e-mail when the beta program starts.": "Anda sudah masuk daftar. Tautan unduhan akan tiba lewat e-mail saat program beta dimulai.",
   "That does not look like an e-mail address. Check it and send again.": "Itu tidak tampak seperti alamat e-mail. Periksa lalu kirim lagi.",
+  "This is a throwaway address. Use one you will keep, or follow {account} for the public beta announcement.": "Ini alamat sekali pakai. Gunakan alamat yang akan Anda simpan, atau ikuti {account} untuk pengumuman beta publik.",
   "Sending…": "Mengirim…",
   "The list did not take your address just now. Send it again in a minute.": "Daftar belum menerima alamat Anda saat ini. Kirim lagi sebentar lagi.",
   "The list could not be reached. Check your connection and send again.": "Daftar tidak dapat dihubungi. Periksa koneksi Anda lalu kirim lagi.",

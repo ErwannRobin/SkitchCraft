@@ -198,6 +198,7 @@ export default {
   "You are on the list. The download link will go to {address} when the beta program starts.": "أنت في القائمة. سيُرسل رابط التنزيل إلى {address} عند انطلاق برنامج النسخة التجريبية.",
   "You are on the list. The download link will arrive by e-mail when the beta program starts.": "أنت في القائمة. سيصلك رابط التنزيل بالبريد الإلكتروني عند انطلاق برنامج النسخة التجريبية.",
   "That does not look like an e-mail address. Check it and send again.": "هذا لا يبدو عنوان بريد إلكتروني. تحقّق منه وأرسله مجددًا.",
+  "This is a throwaway address. Use one you will keep, or follow {account} for the public beta announcement.": "هذا عنوان مؤقت. استخدم عنوانًا ستحتفظ به، أو تابع {account} لإعلان النسخة التجريبية العامة.",
   "Sending…": "جارٍ الإرسال…",
   "The list did not take your address just now. Send it again in a minute.": "لم تقبل القائمة عنوانك الآن. أرسله مجددًا بعد دقيقة.",
   "The list could not be reached. Check your connection and send again.": "تعذّر الوصول إلى القائمة. تحقّق من اتصالك وأرسل مجددًا.",

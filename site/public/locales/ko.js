@@ -198,6 +198,7 @@ export default {
   "You are on the list. The download link will go to {address} when the beta program starts.": "명단에 올랐습니다. 베타 프로그램이 시작되면 다운로드 링크를 {address}(으)로 보내 드립니다.",
   "You are on the list. The download link will arrive by e-mail when the beta program starts.": "명단에 올랐습니다. 베타 프로그램이 시작되면 다운로드 링크가 이메일로 갑니다.",
   "That does not look like an e-mail address. Check it and send again.": "이메일 주소가 아닌 것 같습니다. 확인한 뒤 다시 보내 주세요.",
+  "This is a throwaway address. Use one you will keep, or follow {account} for the public beta announcement.": "일회용 주소입니다. 계속 사용할 주소를 입력하거나, {account} 계정을 팔로우해 공개 베타 소식을 받아 보세요.",
   "Sending…": "보내는 중…",
   "The list did not take your address just now. Send it again in a minute.": "지금은 주소를 받지 못했습니다. 1분 뒤에 다시 보내 주세요.",
   "The list could not be reached. Check your connection and send again.": "명단에 연결할 수 없습니다. 연결을 확인하고 다시 보내 주세요.",

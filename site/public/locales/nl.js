@@ -198,6 +198,7 @@ export default {
   "You are on the list. The download link will go to {address} when the beta program starts.": "Je staat op de lijst. De downloadlink gaat naar {address} zodra het bètaprogramma start.",
   "You are on the list. The download link will arrive by e-mail when the beta program starts.": "Je staat op de lijst. De downloadlink komt per e-mail zodra het bètaprogramma start.",
   "That does not look like an e-mail address. Check it and send again.": "Dat lijkt geen e-mailadres. Controleer het en verstuur opnieuw.",
+  "This is a throwaway address. Use one you will keep, or follow {account} for the public beta announcement.": "Dit is een wegwerpadres. Gebruik een adres dat je houdt, of volg {account} voor de aankondiging van de openbare bèta.",
   "Sending…": "Versturen…",
   "The list did not take your address just now. Send it again in a minute.": "De lijst nam je adres nu niet aan. Verstuur het over een minuut opnieuw.",
   "The list could not be reached. Check your connection and send again.": "De lijst was niet bereikbaar. Controleer je verbinding en verstuur opnieuw.",
