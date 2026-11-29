@@ -199,20 +199,30 @@ Invitation e-mail (adapt freely):
 > Windows may say "Windows protected your PC": click **More info**, then **Run anyway**. *(If the macOS build is not
 > notarized yet: right-click the app, choose Open, then Open again.)*
 >
+> **Two short surveys** help us most:
+>
+> - After your first day: https://tally.so/r/yXYrzW?email=TESTER_EMAIL (about three minutes)
+> - After one week: https://tally.so/r/5XxoVb?email=TESTER_EMAIL (about three minutes)
+>
+> We will also send you a reminder for each.
+>
 > This is a beta: keep a copy of anything important you annotate.
 >
 > Thank you for helping!
 
-## A short survey after one week
+Replace `TESTER_EMAIL` with the tester's address, so the surveys can be matched with the tester (or remove
+`?email=TESTER_EMAIL` to keep the answers anonymous).
 
-Send it about a week after the invitation (a Google Form or Tally is enough). Keep it to five questions:
+## Surveys
 
-1. How often did you use SkitchCraft this week? (Not at all / once / a few times / every day)
-2. What did you use it for? (free text)
-3. What was the most frustrating moment? (free text)
-4. How would you feel if you could no longer use SkitchCraft? (Very disappointed / Somewhat disappointed / Not
-   disappointed). Over 40 % "very disappointed" is a strong sign.
-5. What would make you recommend it to a colleague? (free text)
+Two Tally forms, described in [beta-surveys.md](beta-surveys.md):
+
+- **Day 1** (<https://tally.so/r/yXYrzW>): first impressions, and how SkitchCraft compares with Skitch. Send a
+  reminder the day after the invitation.
+- **Week 1** (<https://tally.so/r/5XxoVb>): usage, frustrations and the "very disappointed" question (over 40 % "very
+  disappointed" is a strong sign). Send a reminder one week after the invitation.
+
+Read the answers in Tally (workspace "My workspace").
 
 ## Before a wider beta
 
