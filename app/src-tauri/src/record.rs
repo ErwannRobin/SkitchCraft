@@ -89,6 +89,8 @@ pub struct RecordState {
     pause: Arc<AtomicBool>,
     /// Asked for by the bar: record the microphone (from the next segment; a running one restarts).
     audio: Arc<AtomicBool>,
+    /// Asked for by the bar: which microphone (an `AudioInput` id, `None`: the default input; likewise).
+    mic_device: Arc<Mutex<Option<String>>>,
     /// Asked for by the bar: record the computer's own sound (likewise).
     system_audio: Arc<AtomicBool>,
     /// Asked for by the bar: how the video shows the pointer (likewise; Big is drawn by the overlay at once).
@@ -114,6 +116,8 @@ pub struct StudioInfo {
     audio: bool,
     /// The microphone can be recorded here (the bar offers its switch).
     can_audio: bool,
+    /// Which microphone (an `AudioInput` id), `None`: the default input.
+    mic_device: Option<String>,
     /// The computer's own sound is recorded.
     system_audio: bool,
     /// The computer's own sound can be recorded here (the bar offers its switch).
@@ -136,11 +140,13 @@ struct Studio {
 }
 
 /// What a recording takes besides the screen (`record_screen`'s `options`).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RecordOptions {
     /// Record the microphone.
     pub audio: bool,
+    /// Which microphone (an `AudioInput` id), `None`: the default input.
+    pub mic_device: Option<String>,
     /// Record the computer's own sound (what it plays).
     pub system_audio: bool,
     /// Show the camera bubble.
@@ -743,6 +749,7 @@ fn open_studio(
         scale: area.scale,
         audio: options.audio,
         can_audio: caps.video_audio,
+        mic_device: options.mic_device.clone(),
         system_audio: options.system_audio,
         can_system_audio: caps.video_system_audio,
         camera: false,
@@ -1067,9 +1074,21 @@ async fn run(
     // ready but paused: the user starts it from the bar when ready
     let c = cancel.clone();
     let pointer = recorder_shows_pointer(options.pointer);
+    // a microphone picked for an earlier recording may be gone: the default input then
+    let mut options = options;
+    if let Some(id) = options.mic_device.take() {
+        options.mic_device = blocking(move || {
+            let listed = sc_capture::record::audio_inputs()
+                .into_iter()
+                .any(|i| i.id == id);
+            Ok(listed.then_some(id))
+        })
+        .await?;
+    }
     let audio = Audio {
         mic: options.audio,
         system: options.system_audio,
+        mic_device: options.mic_device.clone(),
     };
     let rec = blocking(move || {
         sc_capture::record::start(area, audio, pointer, true, &c).map_err(capture_error)
@@ -1083,6 +1102,9 @@ async fn run(
     };
     state.pause.store(true, Ordering::SeqCst);
     state.audio.store(options.audio, Ordering::SeqCst);
+    if let Ok(mut d) = state.mic_device.lock() {
+        d.clone_from(&options.mic_device);
+    }
     state
         .system_audio
         .store(options.system_audio, Ordering::SeqCst);
@@ -1108,11 +1130,12 @@ async fn run(
     // 3. until stopped; a pause ends the recorder's segment, resuming starts a new one
     let dest = destination(app);
     let saved = dest.clone();
-    let (app, clock, pause, mic, system, pointer_mode) = (
+    let (app, clock, pause, mic, mic_device, system, pointer_mode) = (
         app.clone(),
         state.clock.clone(),
         state.pause.clone(),
         state.audio.clone(),
+        state.mic_device.clone(),
         state.system_audio.clone(),
         state.pointer.clone(),
     );
@@ -1126,9 +1149,16 @@ async fn run(
                 break;
             }
             // the sound switches: from the next segment; a running segment ends and the next one starts at once
+            let mic_on = mic.load(Ordering::SeqCst);
             let wanted = Audio {
-                mic: mic.load(Ordering::SeqCst),
+                mic: mic_on,
                 system: system.load(Ordering::SeqCst),
+                // another microphone while it is off does not restart the segment: it is taken once turned on
+                mic_device: if mic_on {
+                    mic_device.lock().ok().and_then(|d| d.clone())
+                } else {
+                    rec.audio().mic_device
+                },
             };
             let mode = pointer_mode.lock().map_or(Pointer::Normal, |m| *m);
             // macOS: the system pointer is scaled at once (the recorder captures it as drawn)
@@ -1146,8 +1176,12 @@ async fn run(
                 }
                 if let Err(e) = rec.set_audio(wanted) {
                     log::warn!("sound: {e}");
-                    mic.store(rec.audio().mic, Ordering::SeqCst);
-                    system.store(rec.audio().system, Ordering::SeqCst);
+                    let kept = rec.audio();
+                    mic.store(kept.mic, Ordering::SeqCst);
+                    system.store(kept.system, Ordering::SeqCst);
+                    if let Ok(mut d) = mic_device.lock() {
+                        *d = kept.mic_device;
+                    }
                 }
                 if let Err(e) = rec.set_pointer(show_pointer) {
                     log::warn!("pointer: {e}");
@@ -1326,6 +1360,25 @@ pub fn studio_audio(state: tauri::State<'_, RecordState>, on: bool) {
         && let Some(st) = s.as_mut()
     {
         st.info.audio = on;
+    }
+}
+
+/// The microphones a recording can take (the bar's menu; the default input is not in it). Async: slow on Windows.
+#[tauri::command]
+pub async fn studio_audio_inputs() -> Result<Vec<sc_capture::record::AudioInput>, CmdError> {
+    blocking(|| Ok(sc_capture::record::audio_inputs())).await
+}
+
+/// Records this microphone (`None`: the default input) from now on (the bar's menu), like [`studio_audio`].
+#[tauri::command]
+pub fn studio_audio_input(state: tauri::State<'_, RecordState>, id: Option<String>) {
+    if let Ok(mut d) = state.mic_device.lock() {
+        d.clone_from(&id);
+    }
+    if let Ok(mut s) = state.studio.lock()
+        && let Some(st) = s.as_mut()
+    {
+        st.info.mic_device = id;
     }
 }
 
@@ -1569,7 +1622,9 @@ mod tests {
         let o: RecordOptions = serde_json::from_str(r#"{"audio":true,"camera":false}"#).unwrap();
         assert!(o.audio && !o.camera && !o.system_audio);
         let o: RecordOptions = serde_json::from_str(r#"{"systemAudio":true}"#).unwrap();
-        assert!(o.system_audio && !o.audio);
+        assert!(o.system_audio && !o.audio && o.mic_device.is_none());
+        let o: RecordOptions = serde_json::from_str(r#"{"micDevice":"usb"}"#).unwrap();
+        assert_eq!(o.mic_device.as_deref(), Some("usb"));
         assert_eq!(o.pointer, Pointer::Normal);
         for (json, p) in [
             ("hidden", Pointer::Hidden),
@@ -1636,6 +1691,7 @@ mod tests {
             scale: 2.0,
             audio: true,
             can_audio: true,
+            mic_device: Some("BuiltInMicrophoneDevice".into()),
             system_audio: false,
             can_system_audio: true,
             camera: false,
@@ -1646,7 +1702,8 @@ mod tests {
             serde_json::to_value(&info).unwrap(),
             serde_json::json!({
                 "area": {"x": 100.0, "y": 50.0, "w": 400.0, "h": 300.0},
-                "scale": 2.0, "audio": true, "canAudio": true, "systemAudio": false,
+                "scale": 2.0, "audio": true, "canAudio": true, "micDevice": "BuiltInMicrophoneDevice",
+                "systemAudio": false,
                 "canSystemAudio": true, "camera": false, "pointer": "big", "canHidePointer": true
             })
         );

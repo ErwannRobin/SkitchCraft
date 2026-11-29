@@ -27,6 +27,11 @@ html.rec-window, html.rec-window body, html.rec-window #root { background: trans
 @keyframes rec-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .rec-spinner { animation-duration: 2.4s; } }
 .rec-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 12px; }
+/* Microphone and Camera: the switch, and at its right a small arrow that opens the menu of sources (one pill) */
+.rec-split { display: inline-flex; flex: none; }
+.rec-bar .rec-split > .rec-toggle { border-top-right-radius: 0; border-bottom-right-radius: 0; padding-right: 8px; }
+.rec-bar .rec-split > .rec-source { width: 22px; padding: 0 3px 0 0; display: inline-grid; place-items: center; border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; color: var(--muted); box-shadow: inset 1px 0 0 var(--border); }
+.rec-split:has(> .rec-toggle[aria-pressed="true"]) > .rec-source { background: var(--accent); border-color: var(--accent); color: var(--accent-text); box-shadow: inset 1px 0 0 rgba(255, 255, 255, .3); }
 /* Record / Pause: one width whatever it says (the labels are stacked in one grid cell) */
 .rec-bar .rec-play { display: inline-flex; align-items: center; gap: 7px; padding: 0 12px 0 10px; font-weight: 600; }
 .rec-bar .rec-play.ready { border-color: #f0323c; color: #f0323c; }

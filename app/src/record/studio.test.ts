@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_STYLE } from '../annotate/toolState';
 import {
   BUBBLE_MAX, BUBBLE_MIN, BUBBLE_SLACK, barHeight, borderWidth, bubbleWindow, clampDiameter, diameterOf, enterFullscreen, exitFullscreen, fitBottom, placeBar, itemActive, itemForTool,
-  isPointerMode, liveToolForKey, loadRecordOptions, nextSize, RECORD_POINTER_KEY, onRing, RECORD_AUDIO_KEY, RECORD_SYSTEM_AUDIO_KEY, ringCursor, saveRecordPref, scaleBubble, snapBubble,
+  isPointerMode, liveToolForKey, loadRecordOptions, nextSize, RECORD_POINTER_KEY, RECORD_MIC_DEVICE_KEY, cameraChoices, isDeskView, onRing, RECORD_AUDIO_KEY, RECORD_SYSTEM_AUDIO_KEY, ringCursor, saveRecordPref, scaleBubble, snapBubble,
   startBubble, styleForItem, TOOL_ITEMS, wheelFactor, type Box,
 } from './studio';
 import { saveJson } from '../ui/storage';
@@ -162,21 +162,48 @@ describe('record options', () => {
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } });
     try {
       const pointer = 'normal';
-      expect(loadRecordOptions(true, true)).toEqual({ audio: false, systemAudio: false, camera: false, pointer });
+      expect(loadRecordOptions(true, true)).toEqual({ audio: false, micDevice: null, systemAudio: false, camera: false, pointer });
       saveRecordPref(RECORD_AUDIO_KEY, true);
       saveRecordPref(RECORD_SYSTEM_AUDIO_KEY, true);
-      expect(loadRecordOptions(true, true)).toEqual({ audio: true, systemAudio: true, camera: false, pointer });
-      expect(loadRecordOptions(true, false)).toEqual({ audio: true, systemAudio: false, camera: false, pointer });
-      expect(loadRecordOptions(false, true)).toEqual({ audio: false, systemAudio: true, camera: false, pointer });
+      expect(loadRecordOptions(true, true)).toEqual({ audio: true, micDevice: null, systemAudio: true, camera: false, pointer });
+      expect(loadRecordOptions(true, false)).toEqual({ audio: true, micDevice: null, systemAudio: false, camera: false, pointer });
+      expect(loadRecordOptions(false, true)).toEqual({ audio: false, micDevice: null, systemAudio: true, camera: false, pointer });
       // the pointer setting only where the recorder can leave the pointer out
       saveJson(RECORD_POINTER_KEY, 'big');
       expect(loadRecordOptions(false, false, true).pointer).toBe('big');
       expect(loadRecordOptions(false, false, false).pointer).toBe('normal');
       saveJson(RECORD_POINTER_KEY, 'huge');
       expect(loadRecordOptions(false, false, true).pointer).toBe('normal');
+      // the picked microphone, only where the microphone can be recorded
+      saveJson(RECORD_MIC_DEVICE_KEY, 'usb-mic');
+      expect(loadRecordOptions(true).micDevice).toBe('usb-mic');
+      expect(loadRecordOptions(false).micDevice).toBeNull();
+      saveJson(RECORD_MIC_DEVICE_KEY, '');
+      expect(loadRecordOptions(true).micDevice).toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('names the cameras the bar offers', () => {
+    const seen = [{ id: 'a', label: 'FaceTime HD Camera' }, { id: 'b', label: 'iPhone Camera' }];
+    const n = (i: number) => `Camera ${i}`;
+    // this page sees the ids but not the names: the names the bubble saw
+    expect(cameraChoices([{ deviceId: 'a', label: '' }, { deviceId: 'c', label: '' }], seen, n))
+      .toEqual([{ id: 'a', label: 'FaceTime HD Camera' }, { id: 'c', label: 'Camera 2' }]);
+    expect(cameraChoices([{ deviceId: 'b', label: 'Studio Display Camera' }], seen, n)).toEqual([{ id: 'b', label: 'Studio Display Camera' }]);
+    // no ids at all (WebKit, the camera never used here): what the bubble saw
+    expect(cameraChoices([{ deviceId: '', label: '' }], seen, n)).toEqual(seen);
+  });
+
+  it('leaves Desk View out of the cameras', () => {
+    const seen = [{ id: 'a', label: 'FaceTime HD Camera' }, { id: 'd', label: 'Desk View Camera' }];
+    const n = (i: number) => `Camera ${i}`;
+    expect(cameraChoices([], seen, n)).toEqual([{ id: 'a', label: 'FaceTime HD Camera' }]);
+    // named here, or only by what the bubble saw
+    expect(cameraChoices([{ deviceId: 'd', label: 'Caméra Desk View' }, { deviceId: 'x', label: '' }], [], n)).toEqual([{ id: 'x', label: 'Camera 1' }]);
+    expect(cameraChoices([{ deviceId: 'd', label: '' }, { deviceId: 'a', label: '' }], seen, n)).toEqual([{ id: 'a', label: 'FaceTime HD Camera' }]);
+    expect(isDeskView('iPhone Desk View') && isDeskView('DeskView') && !isDeskView('FaceTime HD Camera')).toBe(true);
   });
 
   it('knows the pointer settings', () => {

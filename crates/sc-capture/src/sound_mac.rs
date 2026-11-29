@@ -21,8 +21,8 @@ use objc2::{AnyThread, DefinedClass, Message, define_class, msg_send};
 use objc2_av_foundation::{
     AVAssetReader, AVAssetReaderAudioMixOutput, AVAssetReaderOutput, AVAssetReaderStatus,
     AVAssetReaderTrackOutput, AVAssetTrack, AVAssetWriter, AVAssetWriterInput, AVAssetWriterStatus,
-    AVFileTypeAppleM4A, AVFileTypeQuickTimeMovie, AVMediaTypeAudio, AVMediaTypeVideo,
-    AVMutableComposition, AVURLAsset,
+    AVCaptureDevice, AVFileTypeAppleM4A, AVFileTypeQuickTimeMovie, AVMediaTypeAudio,
+    AVMediaTypeVideo, AVMutableComposition, AVURLAsset,
 };
 use objc2_core_media::{
     CMFormatDescription, CMSampleBuffer, CMTime, CMTimeGetSeconds, CMTimeMake,
@@ -549,5 +549,29 @@ pub(crate) fn mix(video: &Path, sound: &Taken, _mic: bool, out: &Path) -> Result
             }
             Ok(())
         }
+    })
+}
+
+/// The microphones connected now (AVFoundation's audio capture devices): their unique IDs are what `screencapture -G`
+/// and ScreenCaptureKit's `microphoneCaptureDeviceID` take.
+pub(crate) fn audio_inputs() -> Vec<crate::record::AudioInput> {
+    autoreleasepool(|_| {
+        let Some(media) = (unsafe { AVMediaTypeAudio }) else {
+            return Vec::new();
+        };
+        // SAFETY: a class method on a framework static; the devices are retained by the array.
+        // The discovery session that replaces it needs a device type per kind of microphone (macOS 14 renamed them).
+        #[allow(deprecated)]
+        let devices = unsafe { AVCaptureDevice::devicesWithMediaType(media) };
+        devices
+            .to_vec()
+            .into_iter()
+            .map(|d| unsafe {
+                crate::record::AudioInput {
+                    id: d.uniqueID().to_string(),
+                    name: d.localizedName().to_string(),
+                }
+            })
+            .collect()
     })
 }

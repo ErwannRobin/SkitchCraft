@@ -12,11 +12,17 @@ export const RECORD_AUDIO_KEY = 'skitch.recordAudio';
 export const RECORD_CAMERA_KEY = 'skitch.recordCamera';
 /** Per-viewer: record the computer's own sound (what it plays). */
 export const RECORD_SYSTEM_AUDIO_KEY = 'skitch.recordSystemAudio';
+/** Per-viewer: which microphone (an `AudioInput` id; null: the default input) and which camera (a media device id; null: the default one). */
+export const RECORD_MIC_DEVICE_KEY = 'skitch.recordMicDevice';
+export const RECORD_CAMERA_DEVICE_KEY = 'skitch.recordCameraDevice';
+/** The cameras the bubble saw (it can read their names, the bar may not: a page sees them only once it uses the camera). */
+export const CAMERA_DEVICES_KEY = 'skitch.cameraDevices';
 /** Per-viewer: how recordings show the mouse pointer (`PointerMode`). */
 export const RECORD_POINTER_KEY = 'skitch.recordPointer';
 /** The last tool style: written by the main window and by the bar, read by the bar to start with. */
 export const TOOL_STYLE_KEY = 'skitch.toolStyle';
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+export const isDeviceId = (v: unknown): v is string | null => v === null || (typeof v === 'string' && v.length > 0);
 
 export const POINTER_MODES: readonly PointerMode[] = ['normal', 'big', 'hidden'];
 export const isPointerMode = (v: unknown): v is PointerMode => typeof v === 'string' && (POINTER_MODES as readonly string[]).includes(v);
@@ -27,6 +33,7 @@ export const loadPointer = (videoHidePointer: boolean): PointerMode => (videoHid
 export function loadRecordOptions(videoAudio: boolean, videoSystemAudio = false, videoHidePointer = false): RecordOptions {
   return {
     audio: videoAudio && loadJson(RECORD_AUDIO_KEY, false, isBool),
+    micDevice: videoAudio ? loadJson(RECORD_MIC_DEVICE_KEY, null, isDeviceId) : null,
     systemAudio: videoSystemAudio && loadJson(RECORD_SYSTEM_AUDIO_KEY, false, isBool),
     camera: loadJson(RECORD_CAMERA_KEY, false, isBool),
     pointer: loadPointer(videoHidePointer),
@@ -51,8 +58,29 @@ export const saveToolStyle = (style: ToolStyle) => saveJson(TOOL_STYLE_KEY, styl
 
 export const EV = {
   style: 'studio-style', draw: 'studio-draw', cmd: 'studio-cmd', hello: 'studio-hello', drawOff: 'studio-draw-off', cameraState: 'studio-camera-state',
-  key: 'studio-key', cameraPick: 'studio-camera-pick',
+  key: 'studio-key', cameraPick: 'studio-camera-pick', cameraDevice: 'studio-camera-device',
 } as const;
+
+// ---- sources (the bar's menus next to Microphone and Camera)
+
+/** A camera as the menu shows it. */
+export interface CameraDevice { id: string; label: string }
+/** The bar asks the bubble for this camera (null: the default one). */
+export interface StudioCameraDevice { id: string | null }
+const isCameraList = (v: unknown): v is CameraDevice[] =>
+  Array.isArray(v) && v.every((d) => !!d && typeof d === 'object' && typeof (d as CameraDevice).id === 'string' && typeof (d as CameraDevice).label === 'string');
+export const loadCameraDevices = (): CameraDevice[] => loadJson(CAMERA_DEVICES_KEY, [], isCameraList);
+export const saveCameraDevices = (list: CameraDevice[]) => saveJson(CAMERA_DEVICES_KEY, list);
+/** macOS Desk View: a view of the desk cut from an iPhone's ultra wide camera (Continuity Camera), not a camera to film
+ *  oneself with. Only its name tells it apart (the brand name stays in English in every language). */
+export const isDeskView = (label: string) => /desk\s*view/i.test(label);
+/** The cameras to offer: the ones this page sees (named from `seen` when it cannot read their names, else `Camera n`),
+ *  or `seen` when it sees none with an id (a page that never used the camera gets no ids on WebKit). Desk View is left out. */
+export function cameraChoices(here: { deviceId: string; label: string }[], seen: CameraDevice[], unnamed: (n: number) => string): CameraDevice[] {
+  const ids = here.filter((d) => d.deviceId);
+  const list = ids.length ? ids.map((d) => ({ id: d.deviceId, label: d.label || seen.find((s) => s.id === d.deviceId)?.label || '' })) : seen;
+  return list.filter((c) => !isDeskView(c.label)).map((c, i) => ({ id: c.id, label: c.label || unnamed(i + 1) }));
+}
 
 /** Tools the live drawing offers: no redact and no crop (they need the picture's pixels). */
 export type LiveTool = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'marker';

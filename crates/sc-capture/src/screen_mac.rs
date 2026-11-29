@@ -143,8 +143,13 @@ fn video_settings(
 }
 
 /// Starts recording the display under `r` (points, global; the whole display is recorded) to `path` (a `.mov`),
-/// without the pointer; `mic`: with the microphone.
-pub(crate) fn start(r: Rect, mic: bool, path: &Path) -> Result<Screen, String> {
+/// without the pointer; `mic`: with the microphone (`device`, a capture device's unique ID, else the default input).
+pub(crate) fn start(
+    r: Rect,
+    mic: bool,
+    device: Option<&str>,
+    path: &Path,
+) -> Result<Screen, String> {
     if !available() {
         return Err("recording without the pointer needs macOS 15 or later".into());
     }
@@ -232,6 +237,9 @@ pub(crate) fn start(r: Rect, mic: bool, path: &Path) -> Result<Screen, String> {
             config.setMinimumFrameInterval(CMTimeMake(1, FPS));
             config.setQueueDepth(6);
             config.setCaptureMicrophone(mic);
+            if mic && let Some(id) = device {
+                config.setMicrophoneCaptureDeviceID(Some(&NSString::from_str(id)));
+            }
 
             let output = Output::new(Ivars {
                 writer,
@@ -347,6 +355,7 @@ mod tests {
                 h: 100.0,
             },
             false,
+            None,
             &path,
         )
         .unwrap();

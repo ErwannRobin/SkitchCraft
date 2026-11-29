@@ -7,8 +7,9 @@
 //!
 //! The caller says what to record: an [`Area::Rect`] it picked itself (its own region overlay, or the monitor under
 //! the pointer), or [`Area::Pick`] where the system picker (`slurp`) is used. [`rect_from_app`] tells which one the
-//! platform wants. The microphone is recorded when asked ([`Audio::mic`]): macOS `screencapture -g`, ffmpeg with a
-//! PulseAudio (Linux) or DirectShow (Windows) input, `wf-recorder -a`. The computer's own sound ([`Audio::system`]):
+//! platform wants. The microphone is recorded when asked ([`Audio::mic`]): macOS `screencapture -g` (`-G <id>`), ffmpeg
+//! with a PulseAudio (Linux) or DirectShow (Windows) input, `wf-recorder -a` (`--audio=<source>`); [`audio_inputs`]
+//! lists the microphones, [`Audio::mic_device`] picks one (else the default input). The computer's own sound ([`Audio::system`]):
 //! Linux through the PulseAudio monitor of the default output (ffmpeg, wf-recorder); macOS (ScreenCaptureKit, 13+) and
 //! Windows (WASAPI loopback) capture it beside the recorder and mix it into each segment when the segment ends.
 
@@ -35,10 +36,12 @@ const STOP_TIMEOUT: Duration = Duration::from_secs(20);
 const POLL: Duration = Duration::from_millis(50);
 
 /// The sound a recording takes.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Audio {
-    /// The microphone (the default input).
+    /// The microphone ([`Audio::mic_device`], else the default input).
     pub mic: bool,
+    /// Which microphone: an [`AudioInput::id`] (`None`: the default input). The caller keeps it to a listed one.
+    pub mic_device: Option<String>,
     /// The computer's own sound: what it plays on its default output.
     pub system: bool,
 }
@@ -269,7 +272,7 @@ pub fn start(
     let out = segment_path(dir.path(), 0);
     let (area, crop) = whole_screen(area);
     let pointer = pointer || !can_hide_pointer();
-    let Some(plan) = plan(area, audio, pointer, &out, cancel)? else {
+    let Some(plan) = plan(area, &audio, pointer, &out, cancel)? else {
         return Ok(None);
     };
     let mut rec = Recording {
@@ -367,11 +370,12 @@ impl Recording {
             }
         }
         #[cfg(target_os = "macos")]
-        if let Some((r, mic)) = self.plan.native {
-            let screen = crate::screen_mac::start(r, mic, &self.out).map_err(|e| {
-                self.drop_tap();
-                CaptureError::Failed(format!("{}: {e}", self.plan.name))
-            })?;
+        if let Some((r, mic, device)) = self.plan.native.clone() {
+            let screen =
+                crate::screen_mac::start(r, mic, device.as_deref(), &self.out).map_err(|e| {
+                    self.drop_tap();
+                    CaptureError::Failed(format!("{}: {e}", self.plan.name))
+                })?;
             self.child = Some(Runner::Native(screen));
             return Ok(());
         }
@@ -440,7 +444,7 @@ impl Recording {
 
     /// The sound recorded.
     pub fn audio(&self) -> Audio {
-        self.audio
+        self.audio.clone()
     }
 
     /// Records this sound from the next segment on: call it while paused.
@@ -451,7 +455,7 @@ impl Recording {
         match self.area {
             Area::Rect(_) => {
                 let never = AtomicBool::new(false);
-                let Some(plan) = plan(self.area, audio, self.pointer, &self.out, &never)? else {
+                let Some(plan) = plan(self.area, &audio, self.pointer, &self.out, &never)? else {
                     return Err(CaptureError::Failed("no recorder".into()));
                 };
                 self.plan = plan;
@@ -459,7 +463,7 @@ impl Recording {
             // the system picker's answer is in the plan (wf-recorder -g <geometry> …): only the audio changes
             Area::Pick(_) => {
                 if let Some(geometry) = self.plan.args.get(1).and_then(|g| g.to_str()) {
-                    self.plan.args = wf_recorder_args(geometry, audio, &self.out);
+                    self.plan.args = wf_recorder_args(geometry, &audio, &self.out);
                 }
             }
         }
@@ -481,7 +485,7 @@ impl Recording {
         }
         if let Area::Rect(_) = self.area {
             let never = AtomicBool::new(false);
-            let Some(plan) = plan(self.area, self.audio, pointer, &self.out, &never)? else {
+            let Some(plan) = plan(self.area, &self.audio, pointer, &self.out, &never)? else {
                 return Err(CaptureError::Failed("no recorder".into()));
             };
             self.plan = plan;
@@ -698,9 +702,10 @@ struct Plan {
     name: String,
     args: Vec<OsString>,
     stop: Stop,
-    /// macOS without the pointer: record this screen (points) in this process, with the microphone or not.
+    /// macOS without the pointer: record this screen (points) in this process, with the microphone or not (that one,
+    /// else the default input).
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    native: Option<(Rect, bool)>,
+    native: Option<(Rect, bool, Option<String>)>,
 }
 
 /// macOS: a picked region is recorded as the whole screen under it (the region's centre), and cut down afterwards
@@ -751,7 +756,7 @@ fn screen_and_crop(displays: &[crate::util::DisplayRect], r: Rect) -> (Area, Opt
 #[allow(unused_variables)]
 fn plan(
     area: Area,
-    audio: Audio,
+    audio: &Audio,
     pointer: bool,
     out: &Path,
     cancel: &AtomicBool,
@@ -767,13 +772,13 @@ fn plan(
                 name: "ScreenCaptureKit".into(),
                 args: vec![out.as_os_str().to_owned()],
                 stop: Stop::Interrupt,
-                native: Some((r, audio.mic)),
+                native: Some((r, audio.mic, audio.mic_device.clone())),
             }));
         }
         Ok(Some(Plan {
             exe: "/usr/sbin/screencapture".into(),
             name: "screencapture".into(),
-            args: screencapture_args(r, audio.mic, out),
+            args: screencapture_args(r, audio.mic, audio.mic_device.as_deref(), out),
             stop: Stop::Interrupt,
             native: None,
         }))
@@ -790,7 +795,11 @@ fn plan(
         // the computer's sound is captured beside ffmpeg (WASAPI loopback, see `sound_win`)
         let mut sounds = Vec::new();
         if audio.mic {
-            sounds.push(Sound::Dshow(dshow_audio_device(&exe).ok_or_else(|| {
+            let device = audio
+                .mic_device
+                .clone()
+                .or_else(|| dshow_audio_device(&exe));
+            sounds.push(Sound::Dshow(device.ok_or_else(|| {
                 CaptureError::Unavailable("no microphone found".into())
             })?));
         }
@@ -818,7 +827,8 @@ fn plan(
                 }
                 let mut sounds = Vec::new();
                 if audio.mic {
-                    sounds.push(Sound::Pulse(PULSE_MIC.into()));
+                    let source = audio.mic_device.as_deref().unwrap_or(PULSE_MIC);
+                    sounds.push(Sound::Pulse(source.into()));
                 }
                 if audio.system {
                     sounds.push(Sound::Pulse(PULSE_SYSTEM.into()));
@@ -854,9 +864,9 @@ fn plan(
     }
 }
 
-/// `screencapture -v` limited to `r` (points), silent; `-g` adds the default audio input.
+/// `screencapture -v` limited to `r` (points), silent; `-g` adds the default audio input, `-G <id>` that one.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn screencapture_args(r: Rect, audio: bool, out: &Path) -> Vec<OsString> {
+fn screencapture_args(r: Rect, audio: bool, device: Option<&str>, out: &Path) -> Vec<OsString> {
     let (x, y, w, h) = (
         r.x.round() as i64,
         r.y.round() as i64,
@@ -864,8 +874,10 @@ fn screencapture_args(r: Rect, audio: bool, out: &Path) -> Vec<OsString> {
         r.h.round().max(1.0) as i64,
     );
     let mut a: Vec<OsString> = vec!["-v".into(), "-x".into()];
-    if audio {
-        a.push("-g".into());
+    match (audio, device) {
+        (true, Some(id)) => a.extend(["-G".into(), id.into()]),
+        (true, None) => a.push("-g".into()),
+        (false, _) => {}
     }
     a.push("-R".into());
     a.push(format!("{x},{y},{w},{h}").into());
@@ -1043,14 +1055,17 @@ fn ffmpeg_args(
 }
 
 /// wf-recorder takes one sound source: the computer's sound (the monitor of the default output) when asked, else
-/// the microphone (the default source).
+/// the microphone (the picked source, else the default one).
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn wf_recorder_args(geometry: &str, audio: Audio, out: &Path) -> Vec<OsString> {
+fn wf_recorder_args(geometry: &str, audio: &Audio, out: &Path) -> Vec<OsString> {
     let mut a: Vec<OsString> = vec!["-g".into(), geometry.into()];
     if audio.system {
         a.push(format!("--audio={PULSE_SYSTEM}").into());
     } else if audio.mic {
-        a.push("-a".into());
+        match &audio.mic_device {
+            Some(source) => a.push(format!("--audio={source}").into()),
+            None => a.push("-a".into()),
+        }
     }
     // no -c: wf-recorder's default codec, which the distribution builds to match its ffmpeg
     a.extend(["-x", "yuv420p", "-f"].map(OsString::from));
@@ -1066,17 +1081,23 @@ fn lists_device(devices: &str, name: &str) -> bool {
         .any(|l| l.split_whitespace().nth(1) == Some(name))
 }
 
-/// First audio device in the stderr of `ffmpeg -list_devices true -f dshow -i dummy`. Recent builds tag each
-/// line (`"Microphone (USB)" (audio)`, followed by an `Alternative name` line); older ones list the names under a
-/// `DirectShow audio devices` heading.
+/// First audio device in the stderr of `ffmpeg -list_devices true -f dshow -i dummy` (see [`parse_dshow_audios`]).
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 fn parse_dshow_audio(listing: &str) -> Option<String> {
+    parse_dshow_audios(listing).into_iter().next()
+}
+
+/// The audio devices in the stderr of `ffmpeg -list_devices true -f dshow -i dummy`, in order. Recent builds tag
+/// each line (`"Microphone (USB)" (audio)`, followed by an `Alternative name` line); older ones list the names under
+/// a `DirectShow audio devices` heading.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn parse_dshow_audios(listing: &str) -> Vec<String> {
     let quoted = |l: &str| {
         let (a, b) = (l.find('"')?, l.rfind('"')?);
         (b > a + 1).then(|| l[a + 1..b].to_string())
     };
     let mut in_audio = false;
-    let mut old_style = None;
+    let (mut tagged, mut old_style) = (Vec::new(), Vec::new());
     for l in listing.lines() {
         if l.contains("Alternative name") {
             continue;
@@ -1084,17 +1105,121 @@ fn parse_dshow_audio(listing: &str) -> Option<String> {
         if l.contains("(audio")
             && let Some(n) = quoted(l)
         {
-            return Some(n);
+            tagged.push(n);
+            continue;
         }
         if l.contains("DirectShow audio devices") {
             in_audio = true;
         } else if l.contains("DirectShow video devices") {
             in_audio = false;
-        } else if in_audio && old_style.is_none() && !l.contains("(video)") {
-            old_style = quoted(l);
+        } else if in_audio
+            && !l.contains("(video)")
+            && let Some(n) = quoted(l)
+        {
+            old_style.push(n);
         }
     }
-    old_style
+    if tagged.is_empty() { old_style } else { tagged }
+}
+
+/// The microphones of `pactl list sources` (run in the C locale): the sources that are not the monitor of an
+/// output, by name, described.
+#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+fn parse_pactl_sources(listing: &str) -> Vec<AudioInput> {
+    let mut found = Vec::new();
+    let mut cur: Option<(String, String, bool)> = None;
+    let mut flush = |cur: &mut Option<(String, String, bool)>| {
+        if let Some((id, name, monitor)) = cur.take()
+            && !id.is_empty()
+            && !monitor
+        {
+            let name = if name.is_empty() { id.clone() } else { name };
+            found.push(AudioInput { id, name });
+        }
+    };
+    for l in listing.lines() {
+        if l.starts_with("Source #") {
+            flush(&mut cur);
+            cur = Some((String::new(), String::new(), false));
+            continue;
+        }
+        let Some((id, name, monitor)) = cur.as_mut() else {
+            continue;
+        };
+        let l = l.trim();
+        if let Some(v) = l.strip_prefix("Name:") {
+            *id = v.trim().to_string();
+            *monitor |= id.ends_with(".monitor");
+        } else if let Some(v) = l.strip_prefix("Description:") {
+            *name = v.trim().to_string();
+        } else if let Some(v) = l.strip_prefix("Monitor of Sink:") {
+            *monitor |= v.trim() != "n/a";
+        }
+    }
+    flush(&mut cur);
+    found
+}
+
+/// A microphone a recording can take ([`Audio::mic_device`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AudioInput {
+    /// What [`Audio::mic_device`] takes: macOS the capture device's unique ID, Windows the DirectShow name, Linux the
+    /// PulseAudio source name.
+    pub id: String,
+    /// The name shown to the user.
+    pub name: String,
+}
+
+/// The microphones connected now (the default input is not repeated: `None` stands for it). Slow on Windows (it
+/// runs ffmpeg): call it off the main thread.
+pub fn audio_inputs() -> Vec<AudioInput> {
+    #[cfg(target_os = "macos")]
+    {
+        crate::sound_mac::audio_inputs()
+    }
+    #[cfg(windows)]
+    {
+        let Some(ffmpeg) = find_ffmpeg() else {
+            return Vec::new();
+        };
+        let mut cmd = Command::new(ffmpeg);
+        cmd.args([
+            "-hide_banner",
+            "-list_devices",
+            "true",
+            "-f",
+            "dshow",
+            "-i",
+            "dummy",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null());
+        no_console(&mut cmd);
+        cmd.output()
+            .map(|o| parse_dshow_audios(&String::from_utf8_lossy(&o.stderr)))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|n| AudioInput {
+                id: n.clone(),
+                name: n,
+            })
+            .collect()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let mut cmd = Command::new("pactl");
+        cmd.args(["list", "sources"])
+            .env("LC_ALL", "C")
+            .stdin(Stdio::null())
+            .stderr(Stdio::null());
+        cmd.output()
+            .map(|o| parse_pactl_sources(&String::from_utf8_lossy(&o.stdout)))
+            .unwrap_or_default()
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+    {
+        Vec::new()
+    }
 }
 
 /// The first DirectShow audio device (ffmpeg lists them on stderr), looked up once per run.
@@ -1603,12 +1728,34 @@ mod tests {
     #[test]
     fn screencapture_records_the_rect() {
         assert_eq!(
-            s(screencapture_args(R, false, Path::new("/t/r.mov"))),
+            s(screencapture_args(
+                R,
+                false,
+                Some("Mic"),
+                Path::new("/t/r.mov")
+            )),
             ["-v", "-x", "-R", "10,20,301,200", "/t/r.mov"]
         );
         assert_eq!(
-            s(screencapture_args(R, true, Path::new("/t/r.mov"))),
+            s(screencapture_args(R, true, None, Path::new("/t/r.mov"))),
             ["-v", "-x", "-g", "-R", "10,20,301,200", "/t/r.mov"]
+        );
+        assert_eq!(
+            s(screencapture_args(
+                R,
+                true,
+                Some("BuiltInMicrophoneDevice"),
+                Path::new("/t/r.mov")
+            )),
+            [
+                "-v",
+                "-x",
+                "-G",
+                "BuiltInMicrophoneDevice",
+                "-R",
+                "10,20,301,200",
+                "/t/r.mov"
+            ]
         );
     }
 
@@ -1752,8 +1899,9 @@ mod tests {
         let both = Audio {
             mic: true,
             system: true,
+            mic_device: Some("usb-mic".into()),
         };
-        let a = s(wf_recorder_args("1,2 3x4", both, Path::new("o.mp4")));
+        let a = s(wf_recorder_args("1,2 3x4", &both, Path::new("o.mp4")));
         assert!(a.contains(&"--audio=@DEFAULT_MONITOR@".to_string()));
         assert!(!a.contains(&"-a".to_string()));
     }
@@ -1823,6 +1971,33 @@ mod tests {
         );
         let old = "[dshow @ 01] DirectShow video devices\n[dshow @ 01]  \"Cam\"\n[dshow @ 01] DirectShow audio devices\n[dshow @ 01]  \"Mic Array\"\n[dshow @ 01]  \"Other\"\n";
         assert_eq!(parse_dshow_audio(old).as_deref(), Some("Mic Array"));
+        assert_eq!(parse_dshow_audios(old), ["Mic Array", "Other"]);
+        assert_eq!(
+            parse_dshow_audios(new),
+            ["Microphone (Realtek(R) Audio)", "Headset (USB)"]
+        );
+    }
+
+    #[test]
+    fn pactl_sources_leave_out_the_monitors() {
+        let listing = "Source #0\n\tState: SUSPENDED\n\tName: alsa_output.pci.analog-stereo.monitor\n\
+\tDescription: Monitor of Built-in Audio\n\tMonitor of Sink: alsa_output.pci.analog-stereo\n\
+Source #1\n\tState: RUNNING\n\tName: alsa_input.pci.analog-stereo\n\tDescription: Built-in Audio Analog Stereo\n\
+\tMonitor of Sink: n/a\n\tProperties:\n\t\tdevice.description = \"Built-in\"\n\
+Source #2\n\tName: alsa_input.usb-mic\n\tMonitor of Sink: n/a\n";
+        assert_eq!(
+            parse_pactl_sources(listing),
+            [
+                AudioInput {
+                    id: "alsa_input.pci.analog-stereo".into(),
+                    name: "Built-in Audio Analog Stereo".into()
+                },
+                AudioInput {
+                    id: "alsa_input.usb-mic".into(),
+                    name: "alsa_input.usb-mic".into()
+                },
+            ]
+        );
         let none = "[dshow @ 01]  \"Integrated Camera\" (video)\n";
         assert_eq!(parse_dshow_audio(none), None);
     }
@@ -1844,7 +2019,7 @@ mod tests {
         assert_eq!(
             s(wf_recorder_args(
                 "10,20 300x200",
-                Audio::default(),
+                &Audio::default(),
                 Path::new("/t/r.mp4")
             )),
             ["-g", "10,20 300x200", "-x", "yuv420p", "-f", "/t/r.mp4"]
@@ -1852,9 +2027,9 @@ mod tests {
         assert_eq!(
             s(wf_recorder_args(
                 "10,20 300x200",
-                Audio {
+                &Audio {
                     mic: true,
-                    system: false
+                    ..Audio::default()
                 },
                 Path::new("/t/r.mp4")
             )),
@@ -1867,6 +2042,15 @@ mod tests {
                 "-f",
                 "/t/r.mp4"
             ]
+        );
+        let usb = Audio {
+            mic: true,
+            mic_device: Some("alsa_input.usb".into()),
+            ..Audio::default()
+        };
+        assert!(
+            s(wf_recorder_args("1,2 3x4", &usb, Path::new("o.mp4")))
+                .contains(&"--audio=alsa_input.usb".to_string())
         );
     }
 

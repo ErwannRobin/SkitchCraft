@@ -1,7 +1,7 @@
 import type { TextLine, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect, RegionShape,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
-  ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, PointerAt, PointerMode, CapturePermission, SizableWindow, SizedCapture, PickedRect, PickWindow, RecordSetup, CaptureShortcuts, ShortcutState,
+  ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, AudioInput, PointerAt, PointerMode, CapturePermission, SizableWindow, SizedCapture, PickedRect, PickWindow, RecordSetup, CaptureShortcuts, ShortcutState,
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
   MediaInfo, MediaProbe, MediaTransform, UpdateInfo, UpdateProgress,
 } from './types';
@@ -177,6 +177,10 @@ export interface Backend {
   studioCameraFull(full: boolean): Promise<void>;
   /** Records the microphone or not, from now on (the bar's switch). */
   studioAudio(on: boolean): Promise<void>;
+  /** The microphones a recording can take (the bar's menu; the default input is not one of them). */
+  studioAudioInputs(): Promise<AudioInput[]>;
+  /** Records this microphone (null: the default input), from now on (the bar's menu). */
+  studioAudioInput(id: string | null): Promise<void>;
   /** Records the computer's own sound or not, from now on (the bar's switch). */
   studioSystemAudio(on: boolean): Promise<void>;
   /** How the video shows the pointer, from now on (the bar's button). */
@@ -488,6 +492,8 @@ class TauriBackend implements Backend {
   async studioDraw(on: boolean) { await this.inv!('studio_draw', { on }); }
   async studioCameraFull(full: boolean) { await this.inv!('studio_camera_full', { full }); }
   async studioAudio(on: boolean) { await this.inv!('studio_audio', { on }); }
+  studioAudioInputs() { return this.inv!<AudioInput[]>('studio_audio_inputs', {}); }
+  async studioAudioInput(id: string | null) { await this.inv!('studio_audio_input', { id }); }
   async studioSystemAudio(on: boolean) { await this.inv!('studio_system_audio', { on }); }
   async studioPointer(pointer: PointerMode) { await this.inv!('studio_pointer', { pointer }); }
   onStudioPointer(cb: (at: PointerAt) => void) { return this.listenHere<PointerAt>('studio-pointer', cb); }
@@ -1073,7 +1079,7 @@ class MockBackend implements Backend {
     if ((await this.capturePermission()) === 'denied') throw { code: 'permission_denied', message: 'screen recording permission is not granted' };
     // a recording starts paused
     this.recClock = { ms: 0, since: null };
-    this.studio = { ...this.studio, audio: !!options?.audio, systemAudio: !!options?.systemAudio, camera: !!options?.camera, pointer: options?.pointer ?? 'normal' };
+    this.studio = { ...this.studio, audio: !!options?.audio, micDevice: options?.micDevice ?? null, systemAudio: !!options?.systemAudio, camera: !!options?.camera, pointer: options?.pointer ?? 'normal' };
     return new Promise((resolve) => { this.recording = { resolve, mode }; });
   }
   /** Mock studio: a fixed 1440 x 900 desktop; without a running recording it still answers, so `?window=rec-camera` previews in a browser. */
@@ -1083,6 +1089,8 @@ class MockBackend implements Backend {
   async studioDraw() {}
   async studioCameraFull() {}
   async studioAudio(on: boolean) { this.studio = { ...this.studio, audio: on }; }
+  async studioAudioInputs(): Promise<AudioInput[]> { return [{ id: 'built-in', name: 'Built-in Microphone' }, { id: 'usb', name: 'USB Microphone' }]; }
+  async studioAudioInput(id: string | null) { this.studio = { ...this.studio, micDevice: id }; }
   async studioSystemAudio(on: boolean) { this.studio = { ...this.studio, systemAudio: on }; }
   async studioPointer(pointer: PointerMode) { this.studio = { ...this.studio, pointer }; }
   /** Mock: `?window=rec-draw&bigPointer=1` previews the big pointer, following the mouse over the page. */

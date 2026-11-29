@@ -163,9 +163,13 @@ export interface SizedCapture { summary: ImageSummary; exact: boolean }
 /** What a screen recording adds (recording studio): the microphone, and the camera in a bubble on screen. */
 /** How a screen recording shows the mouse pointer: left out, as the system draws it, or big (drawn by the app). */
 export type PointerMode = 'hidden' | 'normal' | 'big';
-export interface RecordOptions { audio: boolean; /** The computer's own sound. */ systemAudio: boolean; camera: boolean; pointer: PointerMode }
+export interface RecordOptions { audio: boolean; /** Which microphone (an `AudioInput` id), null: the default input. */ micDevice?: string | null;
+  /** The computer's own sound. */ systemAudio: boolean; camera: boolean; pointer: PointerMode }
+/** A microphone a recording can take (`studioAudioInputs`). */
+export interface AudioInput { id: string; name: string }
 /** The running recording as the studio windows (camera bubble, live drawing, bar) see it: area in logical points, global desktop space. */
 export interface StudioInfo { area: { x: number; y: number; w: number; h: number }; scale: number; audio: boolean; /** The microphone can be recorded here (the bar offers its switch). */ canAudio?: boolean;
+  /** Which microphone is recorded (an `AudioInput` id), null: the default input. */ micDevice?: string | null;
   /** The computer's own sound is recorded, and can be here. */ systemAudio?: boolean; canSystemAudio?: boolean; camera: boolean;
   /** How the video shows the pointer (`big`: drawn by the drawing overlay), and whether it can be left out here. */ pointer?: PointerMode; canHidePointer?: boolean }
 /** Where the drawing overlay draws the big pointer, in its CSS pixels (null: outside the recorded area). */

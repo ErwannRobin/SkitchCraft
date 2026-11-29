@@ -201,6 +201,8 @@ pub fn run() {
             record::studio_camera_full,
             record::studio_audio,
             record::studio_system_audio,
+            record::studio_audio_inputs,
+            record::studio_audio_input,
             record::studio_pointer,
             record::record_windows,
             commands::estimate_export,
