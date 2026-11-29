@@ -8,8 +8,11 @@
 #   PUBLISH=0      build and stop before uploading
 #   YES=1          upload without asking
 #
-# Apple signing: set APPLE_SIGNING_IDENTITY (and APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID to notarize), the Tauri CLI
-# reads them. Without it the app is signed ad hoc and macOS blocks downloaded copies (docs/beta.md).
+# Apple signing and notarization need nothing after `make release-mac-setup`: the signing identity is the Developer ID
+# Application certificate of the keychain, the team ID comes from it, and the Apple ID, its app-specific password and
+# the updater key password are read from the login keychain. APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD,
+# APPLE_TEAM_ID and TAURI_SIGNING_PRIVATE_KEY_PASSWORD, when set, win. Without a certificate the app is signed ad hoc
+# and macOS blocks downloaded copies (docs/beta.md).
 #
 # Only macOS is built. The new latest.json keeps the previous release's Windows and Linux download links, but the
 # in-app updater of those systems sees no update until the Release workflow publishes one.
@@ -50,18 +53,41 @@ elif git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
 fi
 [ -s "$notes_file" ] || warn "no release notes (NOTES=path, or a local tag v$version with a message): the update window shows none"
 
+# Keychain items written by scripts/release/mac-setup.sh
+KC_NOTARY=skitchcraft-notarization
+KC_UPDATER=skitchcraft-updater-key
+keychain_password() { security find-generic-password -s "$1" -w 2>/dev/null; }
+keychain_account() { security find-generic-password -s "$1" 2>/dev/null | sed -n 's/^ *"acct"<blob>="\(.*\)"$/\1/p'; }
+
 # Signing
 export TAURI_SIGNING_PRIVATE_KEY
 TAURI_SIGNING_PRIVATE_KEY=$(cat "$KEY")
 if [ -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD+set}" ]; then
-  read -rsp "Password of $KEY (empty if none): " TAURI_SIGNING_PRIVATE_KEY_PASSWORD; echo
+  if ! TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$(keychain_password "$KC_UPDATER"); then
+    read -rsp "Password of $KEY (empty if none; make release-mac-setup saves it): " TAURI_SIGNING_PRIVATE_KEY_PASSWORD; echo
+  fi
 fi
 # The Tauri CLI treats an empty variable as a value: export the password only when there is one.
 if [ -n "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]; then export TAURI_SIGNING_PRIVATE_KEY_PASSWORD; else unset TAURI_SIGNING_PRIVATE_KEY_PASSWORD; fi
 
+APPLE_SIGNING_IDENTITY=${APPLE_SIGNING_IDENTITY:-$(security find-identity -v -p codesigning |
+  sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -1)}
 config=$(mktemp)
-if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
-  [ -n "${APPLE_ID:-}" ] || warn "no APPLE_ID / APPLE_PASSWORD / APPLE_TEAM_ID: signed but not notarized"
+if [ -n "$APPLE_SIGNING_IDENTITY" ]; then
+  export APPLE_SIGNING_IDENTITY
+  echo "Signing as: $APPLE_SIGNING_IDENTITY"
+  # "Developer ID Application: Name (TEAMID)"
+  APPLE_TEAM_ID=${APPLE_TEAM_ID:-$(sed -n 's/.*(\([A-Z0-9]*\))$/\1/p' <<<"$APPLE_SIGNING_IDENTITY")}
+  APPLE_ID=${APPLE_ID:-$(keychain_account "$KC_NOTARY")}
+  APPLE_PASSWORD=${APPLE_PASSWORD:-$(keychain_password "$KC_NOTARY" || true)}
+  if [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+    export APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+    echo "Notarizing as: $APPLE_ID (team $APPLE_TEAM_ID). A new Apple account's first notarization can take hours."
+  else
+    # The Tauri CLI fails on a partial set: give it none.
+    unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+    warn "no notarization login (run make release-mac-setup): signed but not notarized"
+  fi
   echo '{"bundle":{"createUpdaterArtifacts":true}}' > "$config"
 else
   warn "no APPLE_SIGNING_IDENTITY: the app is signed ad hoc, macOS blocks downloaded copies (docs/beta.md)"

@@ -102,16 +102,23 @@ On a Mac:
 
    ```sh
    spctl -a -vvv -t install /Volumes/SkitchCraft/SkitchCraft.app   # "accepted, source=Notarized Developer ID"
-   xcrun stapler validate SkitchCraft_*.dmg                         # "The validate action worked!"
+   xcrun stapler validate /Volumes/SkitchCraft/SkitchCraft.app      # "The validate action worked!"
    ```
 
    Then try a screen recording with the camera and the microphone: they need the entitlements in
    `app/src-tauri/Entitlements.plist`, which the hardened runtime of a notarized app enforces.
 
 The workflow signs and notarizes when they are set, and signs ad hoc (with a warning) when they are not. The first
-notarization of a new account can take a few hours; later ones take a few minutes. For `make release-mac`, the
-certificate is already in your keychain: export `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` and
-`APPLE_TEAM_ID` in your shell instead.
+notarization of a new account can take a few hours; later ones take a few minutes. For `make release-mac`, no
+secrets are needed: run `make release-mac-setup` once instead (next section).
+
+To follow a notarization, save the login once for `notarytool`, then list the submissions:
+
+```sh
+xcrun notarytool store-credentials skitchcraft --apple-id you@example.com --team-id TEAMID
+xcrun notarytool history --keychain-profile skitchcraft          # In Progress, Accepted or Invalid
+xcrun notarytool log <submission-id> --keychain-profile skitchcraft   # why it is Invalid
+```
 
 ### 5. Windows signing (optional for a small beta)
 
@@ -154,14 +161,17 @@ them publicly if you want to keep the beta small.
 When the Actions minutes run out, a Mac can build and publish the macOS release itself:
 
 ```sh
-make release-mac                       # asks the key password, builds, shows the files, asks before uploading
+make release-mac-setup                 # once: Apple ID, app-specific password, updater key password (keychain)
+make release-mac                       # builds, signs, notarizes, shows the files, asks before uploading
 NOTES=notes.txt make release-mac       # release notes from a file instead of the local tag v<version>
 PUBLISH=0 make release-mac             # build only (target/release-mac/<version>/)
 ```
 
-It needs the updater key (`~/.tauri/skitchcraft.key`, or `KEY=path`) and `npx wrangler login`. It signs the app with
-`APPLE_SIGNING_IDENTITY` when set (and notarizes with `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`), ad hoc
-otherwise. Only macOS is built: the new `latest.json` keeps the previous Windows and Linux download links, but apps on
+It needs the updater key (`~/.tauri/skitchcraft.key`, or `KEY=path`) and `npx wrangler login`. It signs with the
+Developer ID Application certificate of your keychain (step 4) and notarizes with the login saved by
+`make release-mac-setup`; without a certificate it signs ad hoc. The saved values are in Keychain Access, login
+keychain, "SkitchCraft notarization" and "SkitchCraft updater key". The `APPLE_*` and
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` variables, when set, win over the keychain. Only macOS is built: the new `latest.json` keeps the previous Windows and Linux download links, but apps on
 those systems get no update until the Release workflow publishes one. Do not push the `v<version>` tag while
 publishing this way: it starts the Release workflow, which would publish again over it.
 
