@@ -56,6 +56,16 @@ microphone. ScreenCaptureKit is weak-linked (`app/src-tauri/build.rs`) so the ap
 The bar's **Sounds** toggle (the computer's own sound; speaker icon, after Microphone) calls `studio_system_audio(on)`: from the next
 segment, a running one restarts, like the microphone. `StudioInfo` gains `systemAudio` and `canSystemAudio`.
 
+**Which microphone.** `sc_capture::record::audio_inputs()` lists the microphones (`{ id, name }`): macOS the
+AVFoundation audio capture devices (`uniqueID`), Windows the DirectShow audio devices (`ffmpeg -list_devices`, the name
+is the id), Linux the PulseAudio sources that are not an output's monitor (`pactl list sources`, C locale).
+`Audio::mic_device` (`None`: the default input) picks one: macOS `screencapture -G <uniqueID>` (instead of `-g`) or
+ScreenCaptureKit's `microphoneCaptureDeviceID`, Windows `-f dshow -i audio=<name>`, Linux `-f pulse -i <source>` or
+`wf-recorder --audio=<source>`. Commands: `studio_audio_inputs()` (async, slow on Windows) and
+`studio_audio_input(id | null)` (from the next segment, like the switch; a change while the microphone is off restarts
+nothing). `RecordOptions.micDevice` and `StudioInfo.micDevice` carry it; `record_screen` drops a stored id that is no
+longer listed (the default input then). Stored per viewer in `skitch.recordMicDevice`.
+
 `Capabilities.video_audio: bool` (`videoAudio` in TS): true on macOS, on Linux when the ffmpeg build lists the
 `pulse` input (or wf-recorder on Wayland), on Windows when a dshow audio device is found. Joining paused segments
 keeps the audio: `sc_engine::concat_videos` on macOS (`video_mac::concat`) inserts every audio track of each part
@@ -145,6 +155,7 @@ LogicalPosition(...))`, `setSize(new LogicalSize(...))`, `startDragging()`), so 
 | `studio-draw-off` | `rec-draw` → bar | `{}`: Esc in the overlay turned drawing off |
 | `studio-camera-state` | `rec-camera` → bar | `{ fullscreen: boolean }` |
 | `studio-camera-pick` | `rec-camera` → bar | `{}`: a click on the bubble selects / unselects it |
+| `studio-camera-device` | bar → `rec-camera` | `{ id: string \| null }`: open this camera (a media device id; null: the default one) |
 
 `LiveTool = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'marker'` (no redact, no crop: they need the picture's
 pixels). The starting style is the main window's last tool style: the main window stores its `ToolStyle` in
@@ -161,7 +172,14 @@ Row 1 (always, nothing in it moves or changes width): ✕ **Cancel** (discards) 
 records it, a running segment restarts) · **Sounds** toggle (when it can be recorded; `studio_system_audio`, likewise) · **Camera**
 toggle (turning it on turns the microphone on too) · **Fullscreen** (never greyed out: with the camera off it turns the
 camera on, full) · ● time · **Record / Resume / Pause** (one width: the labels are stacked in one grid cell) ·
-**Stop**. Nothing is greyed out while pausing or resuming. The bar window accepts the first click (no
+**Stop**. Microphone and Camera each carry a small arrow at their right (one pill, `.rec-split`) that opens a native
+menu (`sourceMenu.ts`, Tauri `Menu.popup`: the bar's window is only as big as its rows) of their sources, the default
+one first, the current one checked; picking one also turns the source on. Cameras: the bubble uses
+`getUserMedia({ deviceId: { exact } })` (falling back to the default camera when that one is gone), stores the cameras
+it sees in `skitch.cameraDevices` (only a page that uses the camera can read their names; WebKit gives a page that never
+used it no ids at all) and the bar names its own list from it (`cameraChoices`). macOS Desk View (cut from an
+iPhone's ultra wide camera, never a camera to film oneself) is left out, told apart by its name. The choice is kept in
+`skitch.recordCameraDevice`. Nothing is greyed out while pausing or resuming. The bar window accepts the first click (no
 click is lost to activating the app).
 
 Row 2 (always there; there is no Draw button: picking a tool draws with it, picking the tool in use again stops

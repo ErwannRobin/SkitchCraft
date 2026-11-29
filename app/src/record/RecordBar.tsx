@@ -14,13 +14,14 @@ import { SIZE_SCALE_PX, sizeContext, sizeTitle, sizeToolGlyph } from '../ui/size
 import { toolGlyph } from '../ui/toolGlyphs';
 import { formatElapsed } from './elapsed';
 import {
-  EV, itemActive, itemForTool, liveToolForKey, listenStudio, loadToolStyle, nextSize, POINTER_MODES, RECORD_AUDIO_KEY, RECORD_CAMERA_KEY,
-  RECORD_POINTER_KEY, RECORD_SYSTEM_AUDIO_KEY, resizeWindow, sameColor, saveRecordPref, saveToolStyle, sendTo, START_TOOL, styleForItem,
+  cameraChoices, EV, isDeviceId, itemActive, itemForTool, liveToolForKey, listenStudio, loadCameraDevices, loadToolStyle, nextSize, POINTER_MODES,
+  RECORD_AUDIO_KEY, RECORD_CAMERA_DEVICE_KEY, RECORD_CAMERA_KEY, RECORD_MIC_DEVICE_KEY, RECORD_POINTER_KEY, RECORD_SYSTEM_AUDIO_KEY, resizeWindow, sameColor, saveRecordPref, saveToolStyle, sendTo, START_TOOL, styleForItem,
   SWATCHES, TOOL_ITEMS, type Box, type LiveTool, type StudioHello, type StudioKey, type StudioLabel, type ToolItem,
 } from './studio';
-import { CameraIcon, FullscreenIcon, MicIcon, PointerIcon, SpeakerIcon, UndoIcon } from './StudioIcons';
-import { saveJson } from '../ui/storage';
-import type { PointerMode } from '../lib/types';
+import { CameraIcon, ChevronDownIcon, FullscreenIcon, MicIcon, PointerIcon, SpeakerIcon, UndoIcon } from './StudioIcons';
+import { popupSourceMenu } from './sourceMenu';
+import { loadJson, saveJson } from '../ui/storage';
+import type { AudioInput, PointerMode } from '../lib/types';
 
 /** The pointer settings' names (the bar's Pointer button shows the current one). */
 export const POINTER_LABELS: Record<PointerMode, string> = { normal: 'Normal', big: 'Big', hidden: 'Hidden' };
@@ -49,6 +50,9 @@ export function RecordBar({ backend }: { backend: Backend }) {
   const [camera, setCamera] = useState(false);
   const [audio, setAudio] = useState(false);
   const [canAudio, setCanAudio] = useState(false);
+  /** The microphone and the camera picked in the arrows' menus (null: the default ones). */
+  const [micDevice, setMicDevice] = useState<string | null>(null);
+  const [camDevice, setCamDevice] = useState<string | null>(() => loadJson(RECORD_CAMERA_DEVICE_KEY, null, isDeviceId));
   const [sysAudio, setSysAudio] = useState(false);
   const [canSysAudio, setCanSysAudio] = useState(false);
   const [pointer, setPointerState] = useState<PointerMode>('normal');
@@ -70,7 +74,7 @@ export function RecordBar({ backend }: { backend: Backend }) {
     const offs: (() => void)[] = [];
     void backend.studioInfo().then((i) => {
       if (!alive || !i) return;
-      setCamera(i.camera); setAudio(i.audio); setCanAudio(!!i.canAudio || i.audio);
+      setCamera(i.camera); setAudio(i.audio); setCanAudio(!!i.canAudio || i.audio); setMicDevice(i.micDevice ?? null);
       setSysAudio(!!i.systemAudio); setCanSysAudio(!!i.canSystemAudio || !!i.systemAudio);
       setPointerState(i.pointer ?? 'normal'); setCanPointer(!!i.canHidePointer);
       area.current = i.area;
@@ -142,6 +146,28 @@ export function RecordBar({ backend }: { backend: Backend }) {
     // the camera takes the microphone too (it can be turned off again)
     if (on && canAudio && !audio) setMic(true);
     void backend.studioCamera(on).catch(() => setCamera(!on));
+  };
+  // the arrows next to Microphone and Camera: picking a source also turns it on
+  const pickMic = (id: string | null) => {
+    setMicDevice(id); saveJson(RECORD_MIC_DEVICE_KEY, id);
+    void backend.studioAudioInput(id).catch(() => {});
+    if (!audio) setMic(true);
+  };
+  const micMenu = async (anchor: HTMLElement) => {
+    const inputs = await backend.studioAudioInputs().catch((): AudioInput[] => []);
+    await popupSourceMenu(anchor, [{ id: null, label: t('System default') }, ...inputs.map((i) => ({ id: i.id, label: i.name }))], micDevice, pickMic);
+  };
+  const pickCamera = (id: string | null) => {
+    setCamDevice(id); saveJson(RECORD_CAMERA_DEVICE_KEY, id);
+    // an open bubble switches; a closed one opens with it (it reads the choice when it starts)
+    if (camera) void sendTo('rec-camera', EV.cameraDevice, { id }); else toggleCamera();
+  };
+  const cameraMenu = async (anchor: HTMLElement) => {
+    let here: MediaDeviceInfo[] = [];
+    try { here = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput'); } catch { /* none listed */ }
+    const cams = cameraChoices(here, loadCameraDevices(), (n) => t('Camera {n}', { n }));
+    await popupSourceMenu(anchor, [{ id: null, label: t('Default camera') }, ...cams], camDevice, pickCamera,
+      cams.length ? undefined : t('Turn the camera on once to see the others'));
   };
   const fullscreen = () => {
     if (camera) { void sendTo('rec-camera', EV.cmd, { cmd: 'fullscreen' }); return; }
@@ -218,6 +244,14 @@ export function RecordBar({ backend }: { backend: Backend }) {
   const toggle = (on: boolean, label: string, icon: ReactNode, onClick: () => void, key?: string, extra = '', tip = keyTip(label, key)) => (
     <button type="button" className={`rec-toggle${extra}`} aria-pressed={on} title={tip} onClick={onClick}>{icon}<span>{label}</span></button>
   );
+  // a switch and, at its right, the small arrow of its menu of sources
+  const split = (button: ReactNode, label: string, open: (anchor: HTMLElement) => Promise<void>) => (
+    <span className="rec-split">
+      {button}
+      <button type="button" className="rec-source" aria-haspopup="menu" title={label} aria-label={label}
+        onClick={(e) => { void open(e.currentTarget).catch(() => {}); }}><ChevronDownIcon /></button>
+    </span>
+  );
   // the labels take the same room (stacked, one shown), so the button keeps its width
   const recLabel = r.seconds > 0 ? t('Resume') : t('Record');
   const playTitle = paused ? keyTip(recLabel, t('Space')) : keyTip(t('Pause'), t('Space'));
@@ -226,11 +260,11 @@ export function RecordBar({ backend }: { backend: Backend }) {
       <div className="rec-row" data-tauri-drag-region>
         <button type="button" className="rec-discard" title={t('Discard the recording')} onClick={r.discard}><span aria-hidden="true">✕</span>{t('Cancel')}</button>
         <span className="rec-sep" aria-hidden="true" />
-        {canAudio && toggle(audio, t('Microphone'), <MicIcon />, () => setMic(!audio))}
+        {canAudio && split(toggle(audio, t('Microphone'), <MicIcon />, () => setMic(!audio)), t('Choose the microphone'), micMenu)}
         {canSysAudio && toggle(sysAudio, t('Sounds'), <SpeakerIcon />, () => setSys(!sysAudio), undefined, '',
           t('Sounds: what this computer plays'))}
-        {toggle(camera, t('Camera'), <CameraIcon />, toggleCamera, undefined, camSel ? ' rec-selected' : '',
-          camSel ? t('Camera selected: the colours and the size change its border') : t('Camera'))}
+        {split(toggle(camera, t('Camera'), <CameraIcon />, toggleCamera, undefined, camSel ? ' rec-selected' : '',
+          camSel ? t('Camera selected: the colours and the size change its border') : t('Camera')), t('Choose the camera'), cameraMenu)}
         {/* always there and never greyed out: with the camera off it turns the camera on, full */}
         <button type="button" className="rec-icon" aria-pressed={camera && cameraFs} title={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')} aria-label={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')}
           onClick={fullscreen}><FullscreenIcon /></button>

@@ -8,10 +8,20 @@ import { DEFAULT_STYLE } from '../annotate/toolState';
 import { t } from '../i18n';
 import { isTauri, type Backend } from '../lib/backend';
 import {
-  applyBox, borderWidth, BUBBLE_SIZES, currentBox, diameterOf, enterFullscreen, EV, exitFullscreen, listenStudio, onRing, resizeBubble, ringCursor, scaleBubble,
-  sendTo, snapBubble, wheelFactor, type Box, type StudioCameraCmd, type StudioStyle,
+  applyBox, borderWidth, BUBBLE_SIZES, currentBox, diameterOf, enterFullscreen, EV, exitFullscreen, isDeviceId, listenStudio, onRing, RECORD_CAMERA_DEVICE_KEY,
+  resizeBubble, ringCursor, saveCameraDevices, scaleBubble, sendTo, snapBubble, wheelFactor, type Box, type StudioCameraCmd, type StudioCameraDevice, type StudioStyle,
 } from './studio';
+import { loadJson } from '../ui/storage';
 import './record.css';
+
+/** Tells the bar's menu which cameras there are: this page, which uses the camera, can read their names. */
+async function publishCameras() {
+  try {
+    const all = await navigator.mediaDevices.enumerateDevices();
+    const cams = all.filter((d) => d.kind === 'videoinput' && d.deviceId).map((d) => ({ id: d.deviceId, label: d.label }));
+    if (cams.length) saveCameraDevices(cams);
+  } catch { /* no list: the menu offers the default camera */ }
+}
 
 const DRAG_SLOP = 4;
 const HELLO_EVERY_MS = 300, HELLO_MAX_MS = 10_000;
@@ -22,6 +32,8 @@ export function CameraBubble({ backend }: { backend: Backend }) {
   const [style, setStyle] = useState(DEFAULT_STYLE);
   const [fullscreen, setFullscreen] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
+  /** The camera picked in the bar's menu (null: the default one). */
+  const [deviceId, setDeviceId] = useState<string | null>(() => loadJson(RECORD_CAMERA_DEVICE_KEY, null, isDeviceId));
   const area = useRef<Box | null>(null);
   /** The window's box as this component last set it; `stale` after a drag (the system moved it), so it is read again. */
   const box = useRef<Box | null>(null);
@@ -71,21 +83,28 @@ export function CameraBubble({ backend }: { backend: Backend }) {
     });
   }, [backend, run]);
 
-  // the camera
+  // the camera (the picked one; one that is gone: the default one)
   useEffect(() => {
     let stream: MediaStream | null = null, live = true;
     const stop = () => stream?.getTracks().forEach((tr) => tr.stop());
+    const open = (id: string | null) => navigator.mediaDevices.getUserMedia({
+      video: { width: 1280, height: 720, ...(id ? { deviceId: { exact: id } } : {}) }, audio: false,
+    });
     (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: false });
+        stream = await open(deviceId).catch((e: unknown) => { if (deviceId) return open(null); throw e; });
         if (!live) { stop(); return; }
+        setUnavailable(false);
         const v = video.current;
         if (v) { v.srcObject = stream; void v.play().catch(() => {}); }
+        void publishCameras();
       } catch { if (live) setUnavailable(true); }
     })();
+    const devices = navigator.mediaDevices;
+    devices?.addEventListener?.('devicechange', publishCameras);
     window.addEventListener('beforeunload', stop);
-    return () => { live = false; window.removeEventListener('beforeunload', stop); stop(); };
-  }, []);
+    return () => { live = false; devices?.removeEventListener?.('devicechange', publishCameras); window.removeEventListener('beforeunload', stop); stop(); };
+  }, [deviceId]);
 
   // the recorded area, the bar's style and commands
   useEffect(() => {
@@ -95,6 +114,7 @@ export function CameraBubble({ backend }: { backend: Backend }) {
     void (async () => {
       const list = await Promise.all([
         listenStudio<StudioStyle>(EV.style, (p) => { gotStyle.current = true; setStyle(p.style); }),
+        listenStudio<StudioCameraDevice>(EV.cameraDevice, (p) => setDeviceId(p.id)),
         listenStudio<StudioCameraCmd>(EV.cmd, (p) => {
           if (p.cmd === 'fullscreen') toggleFullscreen();
           else if (p.cmd === 'size' && p.size && !fsR.current) run(() => move((b) => resizeBubble(b, BUBBLE_SIZES[p.size!])));
