@@ -60,6 +60,8 @@ export interface Platform {
   capture(mode: CaptureMode): void;
   /** Advanced mode: another app's window resized to an exact size, captured, and given its size back (opens the sheet). */
   captureSized?(): void;
+  /** Advanced mode: another app's window resized to an exact size and recorded (opens the sheet). */
+  recordSized?(): void;
   /** Windows can be resized and captured at an exact size here. */
   sizedWindow?: boolean;
   /** Screenshot of this window as it is now (a bug report), as a new document not shown yet; null when none was taken. */
@@ -100,10 +102,11 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const [recents, setRecents] = useState<RecentFile[]>([]);
   const [capturing, setCapturing] = useState<CaptureMode | null>(null);
   const capturingRef = useRef<CaptureMode | null>(null);
-  /** `sized`: the permission was asked for "Capture sized window" (Try Again reopens its sheet). */
+  /** `sized`: the permission was asked for "Capture sized window" or "Record sized window" (Try Again reopens its sheet). */
   const [permission, setPermission] = useState<{ mode: CaptureMode; video: boolean; sized?: boolean } | null>(null);
-  /** The "Capture sized window" sheet is open; `sizedRunning`: such a capture runs (it cannot be cancelled). */
-  const [sizedOpen, setSizedOpen] = useState(false);
+  /** The "Capture sized window" or "Record sized window" sheet is open; `sizedRunning`: such a capture runs (it cannot
+   *  be cancelled). */
+  const [sizedOpen, setSizedOpen] = useState<'capture' | 'record' | null>(null);
   const [sizedRunning, setSizedRunning] = useState(false);
   const [recording, setRecording] = useState<CaptureMode | null>(null);
   /** The recording asked for while the recording tools are missing: the setup sheet is open. */
@@ -112,7 +115,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const modalRef = useRef(false);
   const mac = useMemo(isMacPlatform, []);
-  modalRef.current = settingsOpen || permission != null || setup != null || sizedOpen;
+  modalRef.current = settingsOpen || permission != null || setup != null || sizedOpen != null;
 
   const notify = useCallback<Notify>((...a) => hostRef.current.notify(...a), []);
   const fail = useCallback((title: string, e: unknown) => notify('error', title, errorMessage(e).message), [notify]);
@@ -192,7 +195,17 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     if (capturingRef.current) return;
     void (async () => {
       try { if ((await backend.capturePermission()) === 'denied') { showPermission('window', false, true); return; } } catch { /* asked again by the capture */ }
-      setSizedOpen(true);
+      setSizedOpen('capture');
+    })();
+  }, [backend, showPermission]);
+
+  /** "Record sized window": the sheet first (after the recording tools and the Screen Recording checks). */
+  const recordSized = useCallback(() => {
+    if (capturingRef.current) return;
+    if (capsRef.current && capsRef.current.videoModes.length === 0) { setSetup('window'); return; }
+    void (async () => {
+      try { if ((await backend.capturePermission()) === 'denied') { showPermission('window', true, true); return; } } catch { /* asked again by the recording */ }
+      setSizedOpen('record');
     })();
   }, [backend, showPermission]);
 
@@ -203,7 +216,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   }, [backend, fail, notify]);
 
   const runSized = useCallback((r: SizedRequest) => {
-    setSizedOpen(false);
+    setSizedOpen(null);
     if (capturingRef.current) return;
     capturingRef.current = 'window';
     void (async () => {
@@ -230,19 +243,20 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     })();
   }, [askResizeAccess, backend, fail, notify, showPermission]);
 
-  /** Screen recording: runs until stopped (the recording bar, the status below, or a capture shortcut), then opens the video. */
-  const record = useCallback((mode: CaptureMode) => {
+  /** Screen recording: runs until stopped (the recording bar, the status below, or a capture shortcut), then opens the video.
+   *  `sized`: "Record sized window", that window made that size first. */
+  const record = useCallback((mode: CaptureMode, sized?: SizedRequest) => {
     if (capturingRef.current) return;
     // tools missing (no recorder found): help install them first
     if (capsRef.current && capsRef.current.videoModes.length === 0) { setSetup(mode); return; }
     capturingRef.current = mode;
     void (async () => {
       try {
-        if ((await backend.capturePermission()) === 'denied') { showPermission(mode, true); return; }
+        if ((await backend.capturePermission()) === 'denied') { showPermission(mode, true, !!sized); return; }
         setRecording(mode);
         const hide = (await backend.prefGet<boolean>('capture.hideWindow')) ?? true;
         const caps = capsRef.current;
-        const path = await backend.recordScreen(mode, hide, loadRecordOptions(!!caps?.videoAudio, !!caps?.videoSystemAudio, !!caps?.videoHidePointer));
+        const path = await backend.recordScreen(mode, hide, loadRecordOptions(!!caps?.videoAudio, !!caps?.videoSystemAudio, !!caps?.videoHidePointer), sized);
         if (path) {
           hostRef.current.openPaths([path]);
           notify('capture', 'Screen recording saved', path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1));
@@ -250,14 +264,15 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
       } catch (e) {
         const { code } = errorMessage(e);
         if (code === 'cancelled') return;
-        if (code === 'permission_denied') showPermission(mode, true);
+        if (code === 'permission_denied') showPermission(mode, true, !!sized);
+        else if (code === 'resize_denied') askResizeAccess();
         else fail('Recording failed', e);
       } finally {
         capturingRef.current = null;
         setRecording(null);
       }
     })();
-  }, [backend, fail, notify, showPermission]);
+  }, [askResizeAccess, backend, fail, notify, showPermission]);
   const recordRef = useRef(record); recordRef.current = record;
   /** Reads the capabilities again (after installing the recording tools); true when recording works now. */
   const recheckRecording = useCallback(async () => {
@@ -366,14 +381,16 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     const p = await backend.capturePermission();
     if (p === 'denied') return false;
     setPermission(null);
-    if (permission?.sized) setSizedOpen(true);
+    if (permission?.sized) setSizedOpen(permission.video ? 'record' : 'capture');
     else if (mode) (permission?.video ? recordRef : captureRef).current(mode);
     return true;
   }, [backend, permission]);
 
   const ui = createElement(PlatformUI, {
     backend, capabilities, mac, capturing, onCancelCapture: sizedRunning ? undefined : cancelCapture,
-    sizedOpen, onSizedCapture: runSized, onSizedClose: () => setSizedOpen(false),
+    sizedOpen, onSizedCapture: (r: SizedRequest) => {
+      if (sizedOpen === 'record') { setSizedOpen(null); recordRef.current('window', r); } else runSized(r);
+    }, onSizedClose: () => setSizedOpen(null),
     setup: setup != null, onSetupCheckAgain: recheckRecording, onSetupClose: () => setSetup(null),
     onSetupStart: () => { const m = setup; setSetup(null); if (m) recordRef.current(m); },
     recording,
@@ -385,7 +402,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const captureModes = useMemo<CaptureMode[]>(() => capabilities?.modes ?? [], [capabilities]);
   const videoModes = useMemo<CaptureMode[]>(() => capabilities?.videoModes ?? [], [capabilities]);
   return {
-    capabilities, captureModes, capture, captureSized, sizedWindow: !!capabilities?.sizedWindow, captureWindow, videoModes, record, recordScreenAsks: screens > 1 || !!capabilities?.videoSystemPicker, capturing: capturing != null || recording != null, paste, pasteReplace, openSettings, newWindow, recents, addRecent, clearRecents,
-    ui, modalOpen: settingsOpen || permission != null || setup != null || sizedOpen, captureShortcuts: shortcuts,
+    capabilities, captureModes, capture, captureSized, recordSized, sizedWindow: !!capabilities?.sizedWindow, captureWindow, videoModes, record, recordScreenAsks: screens > 1 || !!capabilities?.videoSystemPicker, capturing: capturing != null || recording != null, paste, pasteReplace, openSettings, newWindow, recents, addRecent, clearRecents,
+    ui, modalOpen: settingsOpen || permission != null || setup != null || sizedOpen != null, captureShortcuts: shortcuts,
   };
 }

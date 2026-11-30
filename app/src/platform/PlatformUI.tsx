@@ -13,8 +13,8 @@ export interface PlatformUIProps {
   backend: Backend; capabilities: CaptureCapabilities | null; mac: boolean;
   /** `onCancelCapture` absent: the running capture cannot be cancelled. */
   capturing: CaptureMode | null; onCancelCapture?(): void;
-  /** The "Capture sized window" sheet (advanced mode). */
-  sizedOpen: boolean; onSizedCapture(r: SizedRequest): void; onSizedClose(): void;
+  /** The "Capture sized window" or "Record sized window" sheet (advanced mode), null when closed. */
+  sizedOpen: 'capture' | 'record' | null; onSizedCapture(r: SizedRequest): void; onSizedClose(): void;
   /** A screen recording runs (in this window, unless the window is hidden while it records). */
   recording: CaptureMode | null;
   /** The recording tools are missing and a recording was asked for: the install help sheet. */
@@ -30,7 +30,7 @@ export function PlatformUI(p: PlatformUIProps) {
       {p.capturing && <CaptureStatus mode={p.capturing} snippingHint={p.capabilities?.platform === 'windows' && p.capturing !== 'screen' && !!p.onCancelCapture /* not a capture at a size */} onCancel={p.onCancelCapture} />}
       {p.setup && <RecordSetupSheet backend={p.backend} onCheckAgain={p.onSetupCheckAgain} onStart={p.onSetupStart} onClose={p.onSetupClose} />}
       {p.permission && <PermissionSheet onOpenSettings={p.onOpenCaptureSettings} onTryAgain={p.onPermissionRetry} onCancel={p.onPermissionCancel} />}
-      {p.sizedOpen && <SizedCaptureSheet backend={p.backend} onCapture={p.onSizedCapture} onCancel={p.onSizedClose} />}
+      {p.sizedOpen && <SizedCaptureSheet backend={p.backend} record={p.sizedOpen === 'record'} onCapture={p.onSizedCapture} onCancel={p.onSizedClose} />}
       {p.settingsOpen && <SettingsSheet backend={p.backend} capabilities={p.capabilities} mac={p.mac} onClose={p.onCloseSettings} onShortcuts={p.onShortcuts} onWheelMode={p.onWheelMode} />}
     </>
   );

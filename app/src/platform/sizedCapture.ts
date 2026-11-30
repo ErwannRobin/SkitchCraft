@@ -8,6 +8,18 @@ export const SIZE_PRESETS: readonly { w: number; h: number }[] = [
   { w: 1280, h: 720 }, { w: 1280, h: 800 }, { w: 1440, h: 900 }, { w: 1920, h: 1080 }, { w: 2560, h: 1600 }, { w: 2880, h: 1800 },
 ];
 
+export type Orientation = 'landscape' | 'portrait';
+
+/** The orientation of a `w` x `h` size; null when it is square. */
+export function orientationOf(w: number, h: number): Orientation | null {
+  return w === h ? null : w > h ? 'landscape' : 'portrait';
+}
+
+/** The size `s` turned to orientation `o` (a square size stays as it is). */
+export function oriented(s: { w: number; h: number }, o: Orientation): { w: number; h: number } {
+  return orientationOf(s.w, s.h) === null || orientationOf(s.w, s.h) === o ? s : { w: s.h, h: s.w };
+}
+
 export interface SizedChoice { width: number; height: number; restore: boolean }
 
 const KEY = 'sc.sizedCapture';

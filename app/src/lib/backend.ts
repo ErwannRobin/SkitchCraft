@@ -11,6 +11,9 @@ import { insetQuad } from '../edit/geometry';
 import { isMacPlatform } from './shortcuts';
 
 /** A system sharing service for a picture: its title (what `shareFile` takes) and its icon as a PNG data URL. */
+/** "Record sized window": the window `id` made `width` x `height` pixels of video (`record_screen`'s `sized`). */
+export interface SizedRecord { id: number; width: number; height: number; restore: boolean }
+
 export interface ShareService { title: string; icon: string | null }
 /** A cloud provider's local folder: saving there uploads the file. */
 export interface CloudFolder { id: string; name: string; path: string; icon: string | null }
@@ -168,7 +171,8 @@ export interface Backend {
   requestResizeAccess(): Promise<void>;
   cancelCapture(): Promise<void>;
   /** Records the screen until `stopRecording` (or a capture shortcut); resolves with the saved video's path, null when the area picker was dismissed or the recording discarded. */
-  recordScreen(mode: CaptureMode, hideWindow: boolean, options: RecordOptions): Promise<string | null>;
+  /** `sized`: "Record sized window": that window, made that size first (and given its size back after when `restore`). */
+  recordScreen(mode: CaptureMode, hideWindow: boolean, options: RecordOptions, sized?: SizedRecord): Promise<string | null>;
   /** Recording studio: the running recording's area and options (null when none runs). */
   studioInfo(): Promise<StudioInfo | null>;
   /** Shows or closes the camera bubble. */
@@ -492,7 +496,7 @@ class TauriBackend implements Backend {
   async screenCount() { const { availableMonitors } = await import('@tauri-apps/api/window'); return (await availableMonitors()).length; }
   async requestResizeAccess() { await this.inv!('request_resize_access', {}); }
   async cancelCapture() { await this.inv!('cancel_capture', {}); }
-  recordScreen(mode: CaptureMode, hideWindow: boolean, options: RecordOptions) { return this.inv!<string | null>('record_screen', { mode, hideWindow, options }); }
+  recordScreen(mode: CaptureMode, hideWindow: boolean, options: RecordOptions, sized?: SizedRecord) { return this.inv!<string | null>('record_screen', { mode, hideWindow, options, sized: sized ?? null }); }
   studioInfo() { return this.inv!<StudioInfo | null>('studio_info', {}); }
   async studioCamera(show: boolean) { await this.inv!('studio_camera', { show }); }
   async studioDraw(on: boolean) { await this.inv!('studio_draw', { on }); }
