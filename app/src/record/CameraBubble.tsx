@@ -1,15 +1,17 @@
 // The camera bubble (window `rec-camera`): the user's camera, mirrored, in a circle with a coloured border. It is a real window
 // on screen, so the recorder captures it. No visible controls (they would be in the video): drag to move (it snaps to the sides
 // and the centre lines of the recorded area), drag its edge, wheel or pinch to resize around the centre, click to select it (the
-// bar's colours and size then change its border, which otherwise keeps the look it appeared with), double-click for fullscreen
-// (a second double-click or the bar's Fullscreen button comes back).
+// bar's colours and size then change its border, which otherwise keeps the look it appeared with; its selection, with an anchor
+// at each corner of the disc's square that resizes it, shows in `rec-ui`, out of the video), double-click for fullscreen
+// (a second double-click or the bar's Fullscreen button comes back). It starts round and can become an oval (its anchors);
+// with Shift held, a resize keeps it round.
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { DEFAULT_STYLE } from '../annotate/toolState';
 import { t } from '../i18n';
 import { isTauri, type Backend } from '../lib/backend';
 import {
-  applyBox, borderWidth, BUBBLE_SIZES, currentBox, diameterOf, enterFullscreen, EV, exitFullscreen, isDeviceId, listenStudio, onRing, RECORD_CAMERA_DEVICE_KEY,
-  resizeBubble, ringCursor, saveCameraDevices, scaleBubble, sendTo, snapBubble, wheelFactor, type Box, type StudioCameraCmd, type StudioCameraDevice, type StudioStyle,
+  anchorAt, applyBox, borderWidth, BUBBLE_SIZES, currentBox, dragAnchor, enterFullscreen, EV, exitFullscreen, isDeviceId, listenStudio, onRing, RECORD_CAMERA_DEVICE_KEY,
+  resizeBubble, ringCursor, saveCameraDevices, scaleBubble, sendTo, snapBubble, wheelFactor, type Box, type Corner, type StudioCameraCmd, type StudioCameraDevice, type StudioStyle,
 } from './studio';
 import { loadJson } from '../ui/storage';
 import './record.css';
@@ -32,6 +34,7 @@ export function CameraBubble({ backend }: { backend: Backend }) {
   const [style, setStyle] = useState(DEFAULT_STYLE);
   const [fullscreen, setFullscreen] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
+  const [selected, setSelected] = useState(false);
   /** The camera picked in the bar's menu (null: the default one). */
   const [deviceId, setDeviceId] = useState<string | null>(() => loadJson(RECORD_CAMERA_DEVICE_KEY, null, isDeviceId));
   const area = useRef<Box | null>(null);
@@ -40,6 +43,10 @@ export function CameraBubble({ backend }: { backend: Backend }) {
   const stale = useRef(true);
   const saved = useRef<Box | null>(null);
   const fsR = useRef(false);
+  /** Selected in the bar: the anchors resize it, and `rec-ui` shows the selection where the bubble is. */
+  const selR = useRef(false);
+  /** Tells `rec-ui` where the selection goes (null: none). */
+  const tellBox = useCallback((b: Box | null) => { void sendTo('rec-ui', EV.cameraBox, { box: selR.current && !fsR.current ? b : null }); }, []);
   const gotStyle = useRef(false);
   const queue = useRef<Promise<void>>(Promise.resolve());
   /** Window operations run one after the other. */
@@ -48,7 +55,8 @@ export function CameraBubble({ backend }: { backend: Backend }) {
     if (!box.current || stale.current) { box.current = await currentBox(); stale.current = false; }
     box.current = next(box.current);
     await applyBox(box.current);
-  }, []);
+    tellBox(box.current);
+  }, [tellBox]);
   /** The box a drag wants now: applied in the queue, only the latest one when the pointer moves faster than the window. */
   const want = useRef<Box | null>(null);
   const flying = useRef(false);
@@ -58,10 +66,10 @@ export function CameraBubble({ backend }: { backend: Backend }) {
     flying.current = true;
     run(async () => {
       try {
-        while (want.current) { const n = want.current; want.current = null; box.current = n; stale.current = false; await applyBox(n); }
+        while (want.current) { const n = want.current; want.current = null; box.current = n; stale.current = false; await applyBox(n); tellBox(n); }
       } finally { flying.current = false; }
     });
-  }, [run]);
+  }, [run, tellBox]);
 
   const toggleFullscreen = useCallback((want?: boolean) => {
     run(async () => {
@@ -78,10 +86,11 @@ export function CameraBubble({ backend }: { backend: Backend }) {
       }
       fsR.current = to; setFullscreen(to);
       await applyBox(box.current);
+      tellBox(box.current);
       await backend.studioCameraFull(to).catch(() => {});
       void sendTo('rec-bar', EV.cameraState, { fullscreen: to });
     });
-  }, [backend, run]);
+  }, [backend, run, tellBox]);
 
   // the camera (the picked one; one that is gone: the default one)
   useEffect(() => {
@@ -115,6 +124,10 @@ export function CameraBubble({ backend }: { backend: Backend }) {
       const list = await Promise.all([
         listenStudio<StudioStyle>(EV.style, (p) => { gotStyle.current = true; setStyle(p.style); }),
         listenStudio<StudioCameraDevice>(EV.cameraDevice, (p) => setDeviceId(p.id)),
+        listenStudio<{ on: boolean }>(EV.cameraSelected, (p) => {
+          selR.current = p.on; setSelected(p.on);
+          run(async () => { if (!box.current || stale.current) { box.current = await currentBox(); stale.current = false; } tellBox(box.current); });
+        }),
         listenStudio<StudioCameraCmd>(EV.cmd, (p) => {
           if (p.cmd === 'fullscreen') toggleFullscreen();
           else if (p.cmd === 'size' && p.size && !fsR.current) run(() => move((b) => resizeBubble(b, BUBBLE_SIZES[p.size!])));
@@ -133,7 +146,7 @@ export function CameraBubble({ backend }: { backend: Backend }) {
       offs.push(() => window.clearInterval(timer));
     })();
     return () => { live = false; offs.forEach((f) => f()); };
-  }, [backend, move, run, toggleFullscreen]);
+  }, [backend, move, run, tellBox, toggleFullscreen]);
 
   // scale: wheel, trackpad pinch (a wheel with ctrlKey, or WebKit's gesture events). Esc also leaves fullscreen, though this window
   // is not focusable (no keyboard), so in the app it never fires.
@@ -157,14 +170,17 @@ export function CameraBubble({ backend }: { backend: Backend }) {
   }, [move, run, toggleFullscreen]);
 
   // press inside the disc: a click selects it, a drag moves it (snapping); press on its edge: a drag resizes it around its centre.
-  // Screen coordinates: the window moves under the pointer.
-  const press = useRef<{ sx: number; sy: number; cx: number; cy: number; ring: boolean; moved: boolean; start: Box | null } | null>(null);
+  // Selected: press an anchor (a corner of its box) to drag that corner only, the opposite one staying put. The bubble can be
+  // an oval; with Shift held, a resize keeps it a circle. Screen coordinates: the window moves under the pointer.
+  const press = useRef<{ sx: number; sy: number; cx: number; cy: number; ring: boolean; anchor: Corner | null; moved: boolean; start: Box | null } | null>(null);
   const [cursor, setCursor] = useState('grab');
   const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || fsR.current) return;
     const p = {
       sx: e.screenX, sy: e.screenY, cx: e.screenX - e.clientX + window.innerWidth / 2, cy: e.screenY - e.clientY + window.innerHeight / 2,
-      ring: onRing(e.clientX, e.clientY, window.innerWidth, window.innerHeight), moved: false, start: null as Box | null,
+      ring: onRing(e.clientX, e.clientY, window.innerWidth, window.innerHeight),
+      anchor: selR.current ? anchorAt(e.clientX, e.clientY, window.innerWidth, window.innerHeight) : null,
+      moved: false, start: null as Box | null,
     };
     press.current = p;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -176,18 +192,21 @@ export function CameraBubble({ backend }: { backend: Backend }) {
     const p = press.current;
     if (!p || !(e.buttons & 1)) {
       // hover: the resize cursor on the edge
-      const ring = !fsR.current && onRing(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
-      setCursor(ring ? ringCursor(e.clientX - window.innerWidth / 2, e.clientY - window.innerHeight / 2) : 'grab');
+      const corner = selected ? anchorAt(e.clientX, e.clientY, window.innerWidth, window.innerHeight) : null;
+      const ring = !fsR.current && (corner !== null || onRing(e.clientX, e.clientY, window.innerWidth, window.innerHeight));
+      setCursor(corner !== null ? (corner === 0 || corner === 3 ? 'nwse-resize' : 'nesw-resize')
+        : ring ? ringCursor(e.clientX - window.innerWidth / 2, e.clientY - window.innerHeight / 2) : 'grab');
       return;
     }
     const dx = e.screenX - p.sx, dy = e.screenY - p.sy;
     if (!p.moved && Math.hypot(dx, dy) < DRAG_SLOP) return;
     p.moved = true;
     const b = p.start; if (!b || fsR.current) return;
+    if (p.anchor !== null) { follow(dragAnchor(b, p.anchor, dx, dy, e.shiftKey)); return; }
     if (p.ring) {
-      // the pointer's distance to the disc's centre sets the radius
+      // the pointer's distance to the centre scales the bubble around it, keeping its shape (Shift: a circle)
       const r0 = Math.max(1, Math.hypot(p.sx - p.cx, p.sy - p.cy)), r = Math.hypot(e.screenX - p.cx, e.screenY - p.cy);
-      follow(resizeBubble(b, diameterOf(b) * (r / r0)));
+      follow(scaleBubble(b, r / r0, e.shiftKey));
       return;
     }
     const moved = { ...b, x: b.x + dx, y: b.y + dy };
@@ -195,8 +214,8 @@ export function CameraBubble({ backend }: { backend: Backend }) {
   };
   const onUp = () => {
     const p = press.current; press.current = null;
-    // a click (no drag): select or unselect the camera in the bar
-    if (p && !p.moved && !fsR.current) void sendTo('rec-bar', EV.cameraPick, {});
+    // a click (no drag, not on an anchor): select or unselect the camera in the bar
+    if (p && !p.moved && p.anchor === null && !fsR.current) void sendTo('rec-bar', EV.cameraPick, {});
   };
 
   const bw = borderWidth(style.size);

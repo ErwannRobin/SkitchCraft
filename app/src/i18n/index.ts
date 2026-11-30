@@ -1,7 +1,6 @@
 // Interface language. English strings are the keys: t('Open image…') returns the translation for the current language,
 // or the English text when a translation is missing. The language follows the system unless one is picked in Settings.
 import { useEffect, useState } from 'react';
-import { LOCALES } from './locales';
 
 /** The 20 interface languages, by native name. */
 export const LANGUAGES: { code: string; name: string }[] = [
@@ -37,9 +36,20 @@ export function resolveLang(pref = langPref()): string {
 export function currentLang(): string { return current; }
 
 /** Loads the current preference (call once at start-up, before the first render). */
+// Each language is its own file, loaded when it is used: a window does not load the 19 others (they weigh about 1 MB).
+const loaders = import.meta.glob<{ default: Record<string, string> }>('./locales/[a-z][a-z].ts');
+const loaded: Record<string, Record<string, string>> = {};
+
+/** Loads the strings of `code` (default: the language to use now). Call before `applyLang`. */
+export async function loadLang(code = resolveLang()): Promise<void> {
+  const load = loaders[`./locales/${code}.ts`];
+  if (load && !loaded[code]) loaded[code] = (await load()).default;
+}
+
+/** Uses the current preference (its strings must be loaded, see `loadLang`; else English). */
 export function applyLang(): string {
   current = resolveLang();
-  dict = LOCALES[current] ?? {};
+  dict = loaded[current] ?? {};
   if (typeof document !== 'undefined') document.documentElement.lang = current;
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(EVENT, { detail: current }));
   return current;
@@ -47,7 +57,7 @@ export function applyLang(): string {
 
 export function setLangPref(p: string): void {
   try { localStorage.setItem(KEY, p); } catch { /* storage off */ }
-  applyLang();
+  void loadLang().catch(() => {}).then(applyLang);
 }
 
 /** Translates `s`; `{name}` placeholders are filled from `vars`. */

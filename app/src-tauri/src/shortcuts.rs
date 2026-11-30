@@ -4,6 +4,7 @@
 
 use std::str::FromStr;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use sc_capture::CaptureMode;
 use serde::{Deserialize, Serialize};
@@ -88,6 +89,33 @@ impl ShortcutRuntime {
 #[derive(Serialize, Clone)]
 struct ShortcutPayload {
     mode: CaptureMode,
+}
+
+/// While a screen recording runs: switches the live drawing between drawing and using the apps, from any app
+/// (the bar's D only works while the bar or the drawing overlay has the keyboard). Same family as the record shortcuts.
+pub const STUDIO_DRAW_SHORTCUT: &str = "CommandOrControl+Alt+Shift+D";
+/// The studio shortcut is wanted (a recording studio is open): `apply` registers it again after its `unregister_all`.
+static STUDIO_ON: AtomicBool = AtomicBool::new(false);
+
+/// Registers (`on`) or unregisters the studio shortcut ([`STUDIO_DRAW_SHORTCUT`]).
+pub fn set_studio_shortcut(app: &AppHandle, on: bool) {
+    STUDIO_ON.store(on, Ordering::SeqCst);
+    let Ok(sc) = Shortcut::from_str(STUDIO_DRAW_SHORTCUT) else {
+        return;
+    };
+    let gs = app.global_shortcut();
+    let result = if on {
+        gs.register(sc)
+    } else {
+        gs.unregister(sc)
+    };
+    if let Err(e) = result {
+        log::warn!("studio shortcut ({STUDIO_DRAW_SHORTCUT}) on={on}: {e}");
+    }
+}
+
+fn is_studio_shortcut(pressed: &Shortcut) -> bool {
+    Shortcut::from_str(STUDIO_DRAW_SHORTCUT).is_ok_and(|sc| sc.id() == pressed.id())
 }
 
 /// Default "record region": the capture shortcut with Alt (Option) added.
@@ -178,6 +206,9 @@ fn apply(app: &AppHandle, wanted: CaptureShortcuts) -> ShortcutState {
             });
         }
     }
+    if STUDIO_ON.load(Ordering::SeqCst) {
+        set_studio_shortcut(app, true);
+    }
     ShortcutState {
         shortcuts: wanted,
         errors,
@@ -222,6 +253,10 @@ pub fn setup(app: &mut tauri::App) -> tauri::Result<()> {
         tauri_plugin_global_shortcut::Builder::new()
             .with_handler(|app, shortcut, event| {
                 if event.state != KeyState::Pressed {
+                    return;
+                }
+                if STUDIO_ON.load(Ordering::SeqCst) && is_studio_shortcut(shortcut) {
+                    crate::record::toggle_studio_draw(app);
                     return;
                 }
                 let key = app

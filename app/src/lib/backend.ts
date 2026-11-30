@@ -173,6 +173,9 @@ export interface Backend {
   studioCamera(show: boolean): Promise<void>;
   /** Live drawing on or off: the overlay takes the clicks (on) or lets them through (off). */
   studioDraw(on: boolean): Promise<void>;
+  /** Blurs what is under the drawing overlay in these boxes (overlay CSS px), replacing the earlier ones; false where the
+   *  platform cannot blur (the overlay then draws solid boxes). */
+  studioBlur(boxes: { x: number; y: number; w: number; h: number }[]): Promise<boolean>;
   /** The camera bubble filled the recorded area (it goes under the drawings) or came back to a bubble. */
   studioCameraFull(full: boolean): Promise<void>;
   /** Records the microphone or not, from now on (the bar's switch). */
@@ -490,6 +493,7 @@ class TauriBackend implements Backend {
   studioInfo() { return this.inv!<StudioInfo | null>('studio_info', {}); }
   async studioCamera(show: boolean) { await this.inv!('studio_camera', { show }); }
   async studioDraw(on: boolean) { await this.inv!('studio_draw', { on }); }
+  studioBlur(boxes: { x: number; y: number; w: number; h: number }[]) { return this.inv!<boolean>('studio_blur', { boxes }); }
   async studioCameraFull(full: boolean) { await this.inv!('studio_camera_full', { full }); }
   async studioAudio(on: boolean) { await this.inv!('studio_audio', { on }); }
   studioAudioInputs() { return this.inv!<AudioInput[]>('studio_audio_inputs', {}); }
@@ -1087,6 +1091,7 @@ class MockBackend implements Backend {
   async studioInfo() { return this.studio; }
   async studioCamera(show: boolean) { this.studio = { ...this.studio, camera: show }; }
   async studioDraw() {}
+  async studioBlur() { return false; }
   async studioCameraFull() {}
   async studioAudio(on: boolean) { this.studio = { ...this.studio, audio: on }; }
   async studioAudioInputs(): Promise<AudioInput[]> { return [{ id: 'built-in', name: 'Built-in Microphone' }, { id: 'usb', name: 'USB Microphone' }]; }

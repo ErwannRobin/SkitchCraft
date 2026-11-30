@@ -7,7 +7,11 @@ import type { Backend } from '../lib/backend';
 import type { ImageSummary, Point, PointerAt, RecordState } from '../lib/types';
 import { t } from '../i18n';
 import type { CanvasCtx, ToolPointerCtx } from '../viewer/ImageCanvas';
-import { EV, listenStudio, liveToolForKey, sendTo, type DrawCmd, type StudioDraw, type StudioDrawCmd, type StudioKey, type StudioStyle } from './studio';
+import type { ToolStyle } from '../annotate/toolState';
+import { sizeContext, sizeSubject } from '../ui/sizeGlyphs';
+import {
+  EV, listenStudio, liveToolForKey, sendTo, type DrawCmd, type StudioChrome, type StudioDraw, type StudioDrawCmd, type StudioKey, type StudioSelection, type StudioStyle,
+} from './studio';
 import './record.css';
 
 const CLEAR_FADE_MS = 250;
@@ -56,6 +60,9 @@ export function LiveDraw({ backend }: { backend: Backend }) {
     });
     return () => { void off.then((f) => f()); };
   }, [backend]);
+  // redactions: the app blurs what is under them with system views below this page (macOS); elsewhere they stay solid boxes
+  const [nativeBlur, setNativeBlur] = useState(false);
+  useEffect(() => { void backend.studioBlur([]).then(setNativeBlur).catch(() => {}); }, [backend]);
   const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
   const doc = useMemo(() => liveDoc(size.width, size.height), [size]);
   const ann = useAnnotator(doc);
@@ -67,6 +74,14 @@ export function LiveDraw({ backend }: { backend: Backend }) {
   const dragging = useRef(false);
   const clearTimer = useRef(0);
   const gotStyle = useRef(false);
+
+  // the boxes to blur follow the redactions (the one being drawn too); the clear's fade hides them at once
+  const blurKey = useMemo(() => {
+    if (!nativeBlur || fading) return '[]';
+    const list = [...ann.annotations, ...(ann.draft ? [ann.draft] : [])];
+    return JSON.stringify(list.flatMap((a) => (a.kind === 'redaction' ? [{ x: a.bounds.x, y: a.bounds.y, w: a.bounds.width, h: a.bounds.height }] : [])));
+  }, [nativeBlur, fading, ann.annotations, ann.draft]);
+  useEffect(() => { if (nativeBlur) void backend.studioBlur(JSON.parse(blurKey)).catch(() => {}); }, [backend, nativeBlur, blurKey]);
 
   useEffect(() => {
     const onResize = () => setSize({ width: window.innerWidth, height: window.innerHeight });
@@ -90,9 +105,12 @@ export function LiveDraw({ backend }: { backend: Backend }) {
         listenStudio<StudioStyle>(EV.style, (p) => {
           gotStyle.current = true;
           const a = annRef.current;
-          if (a.tool !== p.tool) a.setTool(p.tool);
-          // restyling with a selection would push an undo step: only when something changed
-          if (JSON.stringify(a.style) !== JSON.stringify(p.style)) a.setStyle(p.style);
+          // the emoji tool: the stamp tool armed with the bar's emoji
+          if (p.tool === 'stamp') { if (p.emoji && (a.tool !== 'stamp' || a.stampItem?.type !== 'emoji' || a.stampItem.glyph !== p.emoji)) a.armStamp({ type: 'emoji', glyph: p.emoji }); }
+          else if (a.tool !== p.tool) a.setTool(p.tool);
+          // restyling with a selection would push an undo step: only what changed (a new size leaves the selection's colour alone)
+          const patch = Object.fromEntries(Object.entries(p.style).filter(([k, v]) => JSON.stringify(a.style[k as keyof ToolStyle]) !== JSON.stringify(v)));
+          if (Object.keys(patch).length) a.setStyle(patch as Partial<ToolStyle>);
         }),
         listenStudio<StudioDraw>(EV.draw, (p) => setOn(p.on)),
         listenStudio<StudioDrawCmd>(EV.cmd, ({ cmd }: { cmd: DrawCmd }) => {
@@ -136,8 +154,28 @@ export function LiveDraw({ backend }: { backend: Backend }) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
-  // switching off puts a stroke in progress down
-  useEffect(() => { if (!on && dragging.current) { dragging.current = false; annRef.current.canvasBindings.onToolCancel(); } }, [on]);
+  // switching off puts a stroke in progress down and drops the selection (using the apps selects nothing here)
+  useEffect(() => {
+    if (on) return;
+    if (dragging.current) { dragging.current = false; annRef.current.canvasBindings.onToolCancel(); }
+    if (annRef.current.selectedIds.length) annRef.current.select([]);
+  }, [on]);
+
+  // the selection's frame and handles show in rec-ui, a window the video leaves out; the bar's size button follows the selection
+  const selected = useMemo(() => {
+    const ids = new Set(ann.selectedIds);
+    return ann.annotations.filter((a) => ids.has(a.id) && a.id !== ann.editor?.id);
+  }, [ann.selectedIds, ann.annotations, ann.editor?.id]);
+  useEffect(() => {
+    const c: StudioChrome = { sel: selected, guides: ann.snapGuides, marquee: ann.marquee ?? null, marqueeShape: ann.marqueeShape };
+    void sendTo('rec-ui', EV.chrome, c);
+  }, [selected, ann.snapGuides, ann.marquee, ann.marqueeShape]);
+  const selStyleSize = ann.selectionStyle?.size ?? null;
+  useEffect(() => {
+    const item = selected.find((a) => sizeContext('select', undefined, sizeSubject(a)) !== null);
+    const p: StudioSelection | null = item ? { item, size: selStyleSize } : null;
+    void sendTo('rec-bar', EV.selection, p);
+  }, [selected, selStyleSize]);
 
   const at = (e: { clientX: number; clientY: number }): Point => ({ x: e.clientX, y: e.clientY });
   const tctx = (e: { shiftKey: boolean; altKey: boolean }): ToolPointerCtx => ({ scale: 1, shift: e.shiftKey, alt: e.altKey });
@@ -163,12 +201,12 @@ export function LiveDraw({ backend }: { backend: Backend }) {
   const ctx: CanvasCtx = { doc, interacting: false, fetchTile: noTile };
 
   return (
-    <div className="live-draw" data-on={on} style={{ cursor: on ? hoverCursor ?? bind.cursor ?? 'default' : 'default' }}
+    <div className="live-draw" data-on={on} data-blur={nativeBlur} style={{ cursor: on ? hoverCursor ?? bind.cursor ?? 'default' : 'default' }}
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onLostPointerCapture={onCancel}
       onDoubleClick={(e) => { if (on && !(e.target as HTMLElement).closest('.text-input')) bind.onToolDoubleClick(at(e), tctx(e)); }}
       onContextMenu={(e) => e.preventDefault()}>
       <div className="live-draw-layer" style={{ opacity: fading ? 0 : 1, transition: fading ? `opacity ${CLEAR_FADE_MS}ms linear` : 'none' }}>
-        <AnnotationLayer annotator={ann} ctx={ctx} view={{ scale: 1, cx: size.width / 2, cy: size.height / 2 }} vp={size} />
+        <AnnotationLayer annotator={ann} ctx={ctx} view={{ scale: 1, cx: size.width / 2, cy: size.height / 2 }} vp={size} chrome={false} />
       </div>
       {pointerShown && <BigPointer ref={pointerEl} x={lastPointer.current?.x ?? 0} y={lastPointer.current?.y ?? 0} />}
       {framed && <div className="live-frame" aria-hidden="true"><span className="live-frame-label">{t('Paused')}</span></div>}

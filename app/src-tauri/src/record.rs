@@ -41,6 +41,9 @@ pub const BAR_LABEL: &str = "rec-bar";
 pub const DRAW_LABEL: &str = "rec-draw";
 /// Label of the camera bubble window.
 pub const CAMERA_LABEL: &str = "rec-camera";
+/// What shows on screen but not in the video: the selection's handles, the camera's selection, the drawing mode's frame.
+/// Over the recorded area, above the drawings and the camera, clicks go through it.
+pub const UI_LABEL: &str = "rec-ui";
 /// Diameter of the camera bubble at first (points).
 const BUBBLE: f64 = 180.0;
 /// Room around the bubble inside its window, for its border and shadow (points).
@@ -450,6 +453,7 @@ fn open_overlays(
             .focused(focus && FOCUS_PICKERS)
             // the first click on an overlay that is not focused (another monitor) already picks
             .accept_first_mouse(true)
+            .initialization_script(PICKER_SCRIPT)
             .visible(false)
             .build()
             .map_err(window_error)?;
@@ -668,6 +672,7 @@ fn open_bar(app: &AppHandle, monitor: &PhysRect, area: Option<PhysRect>) -> Resu
         .accept_first_mouse(true)
         // macOS and Windows leave the bar out of screen recordings
         .content_protected(true)
+        .initialization_script(HELPER_SCRIPT)
         .inner_size(BAR_SIZE.0, BAR_SIZE.1)
         .visible(false)
         .build()
@@ -679,15 +684,17 @@ fn open_bar(app: &AppHandle, monitor: &PhysRect, area: Option<PhysRect>) -> Resu
     Ok(())
 }
 
-/// A transparent, undecorated, always-on-top helper window of the studio over `rect`. Not content-protected: the
-/// recording shows it. Not focused when it opens (`focusable` false: it can never become the key window, so it
-/// does not take the keyboard from the apps below).
+/// A transparent, undecorated, always-on-top helper window of the studio over `rect`. Content-protected only when
+/// `hidden_from_video` (macOS and Windows then leave it out of the recording); otherwise the recording shows it. Not
+/// focused when it opens (`focusable` false: it can never become the key window, so it does not take the keyboard
+/// from the apps below).
 fn studio_window(
     app: &AppHandle,
     label: &str,
     title: &str,
     rect: PhysRect,
     focusable: bool,
+    hidden_from_video: bool,
 ) -> Result<WebviewWindow, CmdError> {
     close(app, label);
     let w = WebviewWindowBuilder::new(app, label, WebviewUrl::default())
@@ -702,6 +709,8 @@ fn studio_window(
         .focusable(focusable)
         // the first press after clicking the bar is not swallowed
         .accept_first_mouse(true)
+        .content_protected(hidden_from_video)
+        .initialization_script(HELPER_SCRIPT)
         .visible(false)
         .build()
         .map_err(window_error)?;
@@ -732,7 +741,7 @@ fn bubble_rect(area: PhysRect) -> PhysRect {
 
 fn open_camera(app: &AppHandle, area: PhysRect) -> Result<(), CmdError> {
     // not focusable: the bubble never takes the keyboard (it is moved and resized with the pointer)
-    studio_window(app, CAMERA_LABEL, "Camera", bubble_rect(area), false).map(|_| ())
+    studio_window(app, CAMERA_LABEL, "Camera", bubble_rect(area), false, false).map(|_| ())
 }
 
 /// Opens the studio windows over the recorded `area`: the drawing overlay (clicks go through it until drawing
@@ -767,8 +776,11 @@ fn open_studio(
             camera_full: false,
         });
     }
-    let draw = studio_window(app, DRAW_LABEL, "Drawing", area, false)?;
+    let draw = studio_window(app, DRAW_LABEL, "Drawing", area, false, false)?;
     let _ = draw.set_ignore_cursor_events(true);
+    // the selection's handles and the drawing mode's frame: on screen, not in the video, never in the way of a click
+    let ui = studio_window(app, UI_LABEL, "Selection", area, false, true)?;
+    let _ = ui.set_ignore_cursor_events(true);
     // macOS draws the big pointer itself (the system pointer, scaled); elsewhere the overlay draws it
     if info.can_hide_pointer && !sc_capture::record::system_big_pointer() {
         follow_pointer(app.clone(), &draw, state.pointer.clone());
@@ -782,7 +794,14 @@ fn open_studio(
         }
     }
     order_studio(app, false);
+    crate::shortcuts::set_studio_shortcut(app, true);
     Ok(())
+}
+
+/// The studio shortcut ([`crate::shortcuts::STUDIO_DRAW_SHORTCUT`]) was pressed: the bar, which owns the drawing
+/// mode, switches it (`studio-toggle-draw`).
+pub fn toggle_studio_draw(app: &AppHandle) {
+    let _ = app.emit_to(BAR_LABEL, "studio-toggle-draw", ());
 }
 
 /// Sends the pointer's place to the drawing overlay (`studio-pointer`, a [`PointerAt`] or `null` outside it or
@@ -834,13 +853,14 @@ fn pointer_in(x: f64, y: f64, origin: (f64, f64), size: (f64, f64)) -> Option<Po
 }
 
 /// Stacks the studio windows, bottom to top: the drawings, then the camera bubble (or the camera under the drawings
-/// when it fills the area), the bar always on top. They share the always-on-top level, where the window ordered
+/// when it fills the area), the selection's handles (`rec-ui`), the bar always on top. They share the always-on-top level, where the window ordered
 /// front last wins; focusing the drawing overlay brings it to the front, so this runs again after that.
 fn order_studio(app: &AppHandle, camera_full: bool) {
     let mut labels = vec![DRAW_LABEL, CAMERA_LABEL];
     if camera_full {
         labels.reverse();
     }
+    labels.push(UI_LABEL);
     labels.push(BAR_LABEL);
     let windows: Vec<WebviewWindow> = labels
         .iter()
@@ -889,6 +909,8 @@ pub fn studio_camera_full(app: AppHandle, state: tauri::State<'_, RecordState>, 
 }
 
 fn close_studio(app: &AppHandle) {
+    crate::shortcuts::set_studio_shortcut(app, false);
+    close(app, UI_LABEL);
     close(app, CAMERA_LABEL);
     close(app, DRAW_LABEL);
 }
@@ -982,7 +1004,11 @@ pub async fn record_screen(
     let was_hidden = !window.is_visible().unwrap_or(true) || window.is_minimized().unwrap_or(false);
     if hide_window {
         let _ = window.hide();
-        pause(HIDE_DELAY).await;
+        // the pickers open at once, over the window while it finishes hiding (they wait for it after the pick); a
+        // recording that starts without a pick waits now, so the window is not in it
+        if !picks_on_overlays(&app, mode) {
+            pause(HIDE_DELAY).await;
+        }
     }
     // macOS: a regular app's windows cannot show over another app's full-screen Space (activating the app switches
     // back to the desktop); an accessory app's all-Spaces windows can. The Dock icon comes back at the end.
@@ -1002,6 +1028,25 @@ pub async fn record_screen(
     );
     result
 }
+
+/// Whether the area is picked on this app's overlays before recording (a region, a window, or one of several screens).
+fn picks_on_overlays(app: &AppHandle, mode: CaptureMode) -> bool {
+    sc_capture::record::rect_from_app()
+        && (mode != CaptureMode::Screen || app.available_monitors().is_ok_and(|m| m.len() > 1))
+}
+
+/// Run in each helper window before its page loads: marks it `rec-window` at once, so the page stays transparent
+/// instead of showing the app's opaque background until its code has loaded.
+const HELPER_SCRIPT: &str = "(function () {
+  var mark = function () { var d = document.documentElement; if (!d) return false; d.classList.add('rec-window'); return true; };
+  if (!mark()) new MutationObserver(function (_, o) { if (mark()) o.disconnect(); }).observe(document, { childList: true });
+})();";
+/// The same for a picker overlay, which also dims the screen at once (`rec-dim`), the way the picker does once its
+/// code has loaded (the page then takes the dimming over), so the picker shows the moment it opens.
+const PICKER_SCRIPT: &str = "(function () {
+  var mark = function () { var d = document.documentElement; if (!d) return false; d.classList.add('rec-window', 'rec-dim'); return true; };
+  if (!mark()) new MutationObserver(function (_, o) { if (mark()) o.disconnect(); }).observe(document, { childList: true });
+})();";
 
 #[allow(clippy::too_many_arguments)]
 async fn run(
@@ -1465,6 +1510,83 @@ pub fn studio_draw(app: AppHandle, state: tauri::State<'_, RecordState>, on: boo
         let _ = w.set_ignore_cursor_events(true);
         let _ = w.set_focusable(false);
         give_keyboard_back(&app, &w);
+    }
+}
+
+/// A box of the live drawing to blur: logical points of the overlay window (= its page's CSS pixels).
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub struct BlurBox {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+/// Blurs what is under the drawing overlay in `boxes` (the live redactions), replacing the boxes shown before. The page
+/// cannot do it (it does not see the other apps' pixels): macOS puts system blur views (`NSVisualEffectView`, blending
+/// behind the window) under the page, so the blur is live and the recorder captures it. False where the platform does
+/// not blur: the page then draws solid boxes.
+#[tauri::command]
+pub fn studio_blur(app: AppHandle, boxes: Vec<BlurBox>) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        let Some(w) = app.get_webview_window(DRAW_LABEL) else {
+            return false;
+        };
+        let _ = app.run_on_main_thread(move || {
+            let Ok(ptr) = w.ns_window() else { return };
+            if ptr.is_null() {
+                return;
+            }
+            // SAFETY: Tauri hands out the window's NSWindow pointer; we are on the main thread.
+            let ns: &objc2_app_kit::NSWindow = unsafe { &*(ptr as *const objc2_app_kit::NSWindow) };
+            set_blur_views(ns, &boxes);
+        });
+        true
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, boxes);
+        false
+    }
+}
+
+/// The blur views of the drawing overlay: under the page (the first subviews of the window's content view), one per box.
+#[cfg(target_os = "macos")]
+fn set_blur_views(ns: &objc2_app_kit::NSWindow, boxes: &[BlurBox]) {
+    use objc2::MainThreadOnly;
+    use objc2_app_kit::{
+        NSUserInterfaceItemIdentification, NSVisualEffectBlendingMode, NSVisualEffectMaterial,
+        NSVisualEffectState, NSVisualEffectView, NSWindowOrderingMode,
+    };
+    use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize, NSString};
+    const ID: &str = "sc-live-blur";
+    let (Some(mtm), Some(content)) = (MainThreadMarker::new(), ns.contentView()) else {
+        return;
+    };
+    let id = NSString::from_str(ID);
+    for v in content.subviews().iter() {
+        if v.identifier().is_some_and(|i| i.isEqualToString(&id)) {
+            v.removeFromSuperview();
+        }
+    }
+    let bounds = content.bounds();
+    let flipped = content.isFlipped();
+    for b in boxes.iter().filter(|b| b.w > 0.0 && b.h > 0.0) {
+        let y = if flipped {
+            b.y
+        } else {
+            bounds.size.height - b.y - b.h
+        };
+        let frame = NSRect::new(NSPoint::new(b.x, y), NSSize::new(b.w, b.h));
+        let v = NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), frame);
+        v.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
+        v.setMaterial(NSVisualEffectMaterial::FullScreenUI);
+        v.setState(NSVisualEffectState::Active);
+        v.setIdentifier(Some(&id));
+        // below the page: its drawings stay on top and it keeps the clicks
+        content.addSubview_positioned_relativeTo(&v, NSWindowOrderingMode::Below, None);
     }
 }
 
