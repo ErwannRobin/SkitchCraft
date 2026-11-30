@@ -195,7 +195,7 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
       const b = a.bounds;
       if (a.method === 'solid') {
         const x0 = Math.floor(b.x), y0 = Math.floor(b.y);
-        return <rect x={x0} y={y0} width={Math.ceil(b.x + b.width) - x0} height={Math.ceil(b.y + b.height) - y0} fill="#000" />;
+        return <rect className="redaction-solid" x={x0} y={y0} width={Math.ceil(b.x + b.width) - x0} height={Math.ceil(b.y + b.height) - y0} fill="#000" />;
       }
       return <PixelatePreview id={a.id} bounds={b} doc={doc} fetchRef={fetchRef} scale={scale} live={live} round={a.shape === 'ellipse'} mode={a.method === 'erase' ? 'erase' : 'pixelate'} player={player} layers={layers} />;
     }

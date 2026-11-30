@@ -2,8 +2,10 @@
 // the tools the bar offers, the camera bubble's geometry. The bar owns the state; the other windows follow it.
 import { DEFAULT_STYLE, PALETTE, SIZE_FACTORS, TOOL_KEYS, type SizeId, type ToolId, type ToolStyle } from '../annotate/toolState';
 import { isTauri } from '../lib/backend';
-import type { Color, PointerMode, RecordOptions } from '../lib/types';
+import type { Annotation, Color, PointerMode, Rect, RecordOptions, RegionShape } from '../lib/types';
+import type { SnapGuide } from '../annotate/snap';
 import { loadJson, saveJson } from '../ui/storage';
+import { emojiUrl } from '../lib/emoji';
 
 // ---- preferences
 
@@ -59,6 +61,14 @@ export const saveToolStyle = (style: ToolStyle) => saveJson(TOOL_STYLE_KEY, styl
 export const EV = {
   style: 'studio-style', draw: 'studio-draw', cmd: 'studio-cmd', hello: 'studio-hello', drawOff: 'studio-draw-off', cameraState: 'studio-camera-state',
   key: 'studio-key', cameraPick: 'studio-camera-pick', cameraDevice: 'studio-camera-device',
+  /** rec-draw → rec-ui: what to show over the drawings, out of the video (`StudioChrome`). */
+  chrome: 'studio-chrome',
+  /** rec-draw → bar: the selected elements, for the size button (`StudioSelection`). */
+  selection: 'studio-selection',
+  /** bar → rec-camera: the bubble is selected (`{ on }`); rec-camera → rec-ui: where its selection shows (`StudioCameraBox`). */
+  cameraSelected: 'studio-camera-selected', cameraBox: 'studio-camera-box',
+  /** app → bar: the global studio shortcut was pressed (switch between drawing and using the apps). */
+  toggleDraw: 'studio-toggle-draw',
 } as const;
 
 // ---- sources (the bar's menus next to Microphone and Camera)
@@ -82,13 +92,19 @@ export function cameraChoices(here: { deviceId: string; label: string }[], seen:
   return list.filter((c) => !isDeskView(c.label)).map((c, i) => ({ id: c.id, label: c.label || unnamed(i + 1) }));
 }
 
-/** Tools the live drawing offers: no redact and no crop (they need the picture's pixels). */
-export type LiveTool = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'marker';
-export const LIVE_TOOLS: LiveTool[] = ['select', 'arrow', 'text', 'shape', 'pen', 'marker'];
+/**
+ * Tools the live drawing offers: no crop (it needs the picture). The overlay does not see the screen's pixels, so redact
+ * covers with a solid box (not a blur); `stamp` places the emoji picked in the bar.
+ */
+export type LiveTool = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'marker' | 'redact' | 'stamp';
+export const LIVE_TOOLS: LiveTool[] = ['select', 'arrow', 'text', 'shape', 'pen', 'marker', 'redact', 'stamp'];
 export const isLiveTool = (t: ToolId): t is LiveTool => (LIVE_TOOLS as ToolId[]).includes(t);
 export const START_TOOL: LiveTool = 'pen';
+/** The global shortcut that switches the drawing mode from any app (Rust `STUDIO_DRAW_SHORTCUT`), as shown in tooltips. */
+export const studioDrawShortcut = () => (/Mac/i.test(typeof navigator === 'undefined' ? '' : navigator.platform) ? '⌥⇧⌘D' : 'Ctrl+Alt+Shift+D');
 
-export interface StudioStyle { tool: LiveTool; style: ToolStyle }
+/** `emoji`: the emoji id the stamp tool places. */
+export interface StudioStyle { tool: LiveTool; style: ToolStyle; emoji?: string }
 export interface StudioDraw { on: boolean }
 export type DrawCmd = 'undo' | 'redo' | 'clear';
 export interface StudioDrawCmd { cmd: DrawCmd }
@@ -98,7 +114,13 @@ export interface StudioHello { label: string }
 export interface StudioCameraState { fullscreen: boolean }
 /** A key pressed in the bar, or in the drawing overlay (sent to the bar, which has the same shortcuts). `key` is lower case. */
 export interface StudioKey { key: string; mod: boolean; shift: boolean; alt: boolean; fromOverlay?: boolean }
-export type StudioLabel = 'rec-bar' | 'rec-draw' | 'rec-camera';
+export type StudioLabel = 'rec-bar' | 'rec-draw' | 'rec-camera' | 'rec-ui';
+/** The selection's frame and handles, the snap guides and the marquee of the drawings (overlay CSS px). */
+export interface StudioChrome { sel: Annotation[]; guides: SnapGuide[]; marquee: Rect | null; marqueeShape: RegionShape }
+/** The first selected element that has a size, its size step, or null (nothing selected). */
+export interface StudioSelection { item: Annotation; size: SizeId | null }
+/** The camera bubble's window (global logical points) while it is selected, else null. */
+export interface StudioCameraBox { box: Box | null }
 
 /** Sends an event to another studio window (nothing outside the app). */
 export async function sendTo(label: StudioLabel, event: string, payload: unknown = {}): Promise<void> {
@@ -116,17 +138,42 @@ export async function listenStudio<T>(event: string, cb: (payload: T) => void): 
 // ---- the bar's tools and style
 
 export interface ToolItem { id: string; label: string; tool: LiveTool; patch?: Partial<Pick<ToolStyle, 'shape' | 'pen'>> }
+/** A button of row 2: one tool, or several of a kind (its small arrow opens a row with the others; the button shows the current one). */
+export interface ToolGroup { id: string; items: ToolItem[] }
+const one = (item: ToolItem): ToolGroup => ({ id: item.id, items: [item] });
 /** Row 2 of the bar, in order (labels are translated where they are shown). */
-export const TOOL_ITEMS: ToolItem[] = [
-  { id: 'arrow', label: 'Arrow', tool: 'arrow' },
-  { id: 'roundRect', label: 'Rectangle', tool: 'shape', patch: { shape: 'roundRect' } },
-  { id: 'ellipse', label: 'Ellipse', tool: 'shape', patch: { shape: 'ellipse' } },
-  { id: 'line', label: 'Line', tool: 'shape', patch: { shape: 'line' } },
-  { id: 'pen', label: 'Pen', tool: 'pen', patch: { pen: 'pen' } },
-  { id: 'highlighter', label: 'Highlighter', tool: 'pen', patch: { pen: 'highlighter' } },
-  { id: 'text', label: 'Text', tool: 'text' },
-  { id: 'marker', label: 'Step marker', tool: 'marker' },
+export const TOOL_GROUPS: ToolGroup[] = [
+  one({ id: 'arrow', label: 'Arrow', tool: 'arrow' }),
+  { id: 'box', items: [
+    { id: 'roundRect', label: 'Rectangle', tool: 'shape', patch: { shape: 'roundRect' } },
+    { id: 'ellipse', label: 'Ellipse', tool: 'shape', patch: { shape: 'ellipse' } },
+  ] },
+  one({ id: 'line', label: 'Line', tool: 'shape', patch: { shape: 'line' } }),
+  { id: 'draw', items: [
+    { id: 'pen', label: 'Pen', tool: 'pen', patch: { pen: 'pen' } },
+    { id: 'highlighter', label: 'Highlighter', tool: 'pen', patch: { pen: 'highlighter' } },
+  ] },
+  one({ id: 'text', label: 'Text', tool: 'text' }),
+  one({ id: 'marker', label: 'Step marker', tool: 'marker' }),
+  one({ id: 'redact', label: 'Redact', tool: 'redact' }),
+  { id: 'emoji', items: [{ id: 'emoji', label: 'Emoji', tool: 'stamp' }] },
 ];
+/** Every tool of row 2, groups opened, in order. */
+export const TOOL_ITEMS: ToolItem[] = TOOL_GROUPS.flatMap((g) => g.items);
+/** Whether the group's button opens a row of choices (several tools, or the emoji). */
+export const groupHasMenu = (g: ToolGroup) => g.items.length > 1 || g.id === 'emoji';
+/** The item a group's button shows: the picked one, else the group's tool in the current style, else the first. */
+export function groupItem(g: ToolGroup, tool: LiveTool, style: ToolStyle): ToolItem {
+  return g.items.find((i) => itemActive(i, tool, style))
+    ?? g.items.find((i) => (i.patch?.shape ? style.shape === i.patch.shape : i.patch?.pen ? style.pen === i.patch.pen : false))
+    ?? g.items[0];
+}
+
+/** The emoji the emoji tool starts with (thumbs up); the bar's picker offers every emoji of assets/emoji. */
+export const LIVE_EMOJI_START = '1f44d';
+/** Per-viewer: the emoji last picked in the bar. */
+export const LIVE_EMOJI_KEY = 'skitch.liveEmoji';
+export const loadLiveEmoji = (): string => loadJson(LIVE_EMOJI_KEY, LIVE_EMOJI_START, (v): v is string => typeof v === 'string' && emojiUrl(v) !== null);
 
 /** Whether `item` is the picked tool (shape and pen tools also compare their variant). */
 export function itemActive(item: ToolItem, tool: LiveTool, style: ToolStyle): boolean {
@@ -140,7 +187,7 @@ export const styleForItem = (item: ToolItem, style: ToolStyle): ToolStyle => (it
 /** Marker tool key (single letter, no modifier) to the live tool it arms; null for any other key. */
 export function liveToolForKey(key: string): LiveTool | null {
   const k = key.toLowerCase();
-  return LIVE_TOOLS.find((t) => TOOL_KEYS[t] === k) ?? null;
+  return k ? LIVE_TOOLS.find((t) => TOOL_KEYS[t] === k) ?? null : null;
 }
 /** The item a tool key lands on: the current variant of a shape / pen tool keeps its place, else the first item of that tool. */
 export function itemForTool(tool: LiveTool, style: ToolStyle): ToolItem | null {
@@ -178,14 +225,44 @@ export function bubbleWindow(cx: number, cy: number, d: number): Box {
   const side = clampDiameter(d) + 2 * BUBBLE_SLACK;
   return { x: cx - side / 2, y: cy - side / 2, w: side, h: side };
 }
-/** The disc's diameter in a window. */
+/** The disc's diameter in a window: its smaller side (the bubble can be an oval). */
 export const diameterOf = (win: Box) => Math.min(win.w, win.h) - 2 * BUBBLE_SLACK;
-/** The window scaled by `factor` around its centre, the disc staying within 96 .. 640. */
-export function scaleBubble(win: Box, factor: number): Box {
-  return bubbleWindow(win.x + win.w / 2, win.y + win.h / 2, diameterOf(win) * factor);
+/** The bubble's width and height (the oval in the window). */
+export const discOf = (win: Box) => ({ w: win.w - 2 * BUBBLE_SLACK, h: win.h - 2 * BUBBLE_SLACK });
+/** The window of a `w` x `h` bubble centred at (cx, cy). */
+const ovalWindow = (cx: number, cy: number, w: number, h: number): Box =>
+  ({ x: cx - w / 2 - BUBBLE_SLACK, y: cy - h / 2 - BUBBLE_SLACK, w: w + 2 * BUBBLE_SLACK, h: h + 2 * BUBBLE_SLACK });
+/**
+ * The window scaled by `factor` around its centre, keeping its shape (`round`: a circle of the larger side), each side
+ * staying within 96 .. 640 where the shape allows it.
+ */
+export function scaleBubble(win: Box, factor: number, round = false): Box {
+  let { w, h } = discOf(win);
+  if (round) w = h = Math.max(w, h);
+  const lo = BUBBLE_MIN / Math.min(w, h), hi = BUBBLE_MAX / Math.max(w, h);
+  const f = Math.min(Math.max(factor, lo), Math.max(lo, hi));
+  return ovalWindow(win.x + win.w / 2, win.y + win.h / 2, w * f, h * f);
 }
-/** Same centre, the disc at `d`. */
-export const resizeBubble = (win: Box, d: number): Box => bubbleWindow(win.x + win.w / 2, win.y + win.h / 2, d);
+/** Same centre and shape, the smaller side at `d`. */
+export const resizeBubble = (win: Box, d: number): Box => scaleBubble(win, d / diameterOf(win));
+
+/** The corners of the bubble's box, where its selection's anchors are: 0 top left, 1 top right, 2 bottom left, 3 bottom right. */
+export type Corner = 0 | 1 | 2 | 3;
+/**
+ * The window after dragging anchor `corner` of the bubble's box (window `start`) by (dx, dy): only that corner moves, the
+ * opposite one stays put. Each side stays within 96 .. 640; `round` (Shift) keeps it a circle (the larger side).
+ */
+export function dragAnchor(start: Box, corner: Corner, dx: number, dy: number, round = false): Box {
+  const x0 = start.x + BUBBLE_SLACK, y0 = start.y + BUBBLE_SLACK, x1 = start.x + start.w - BUBBLE_SLACK, y1 = start.y + start.h - BUBBLE_SLACK;
+  const left = corner === 0 || corner === 2, top = corner === 0 || corner === 1;
+  // the opposite corner is fixed; the dragged one may not cross it
+  const fx = left ? x1 : x0, fy = top ? y1 : y0;
+  const clamp = (v: number) => Math.min(BUBBLE_MAX, Math.max(BUBBLE_MIN, v));
+  let w = clamp(left ? x1 - (x0 + dx) : x1 + dx - x0), h = clamp(top ? y1 - (y0 + dy) : y1 + dy - y0);
+  if (round) w = h = Math.max(w, h);
+  const x = left ? fx - w : fx, y = top ? fy - h : fy;
+  return { x: x - BUBBLE_SLACK, y: y - BUBBLE_SLACK, w: w + 2 * BUBBLE_SLACK, h: h + 2 * BUBBLE_SLACK };
+}
 /** Where the bubble starts: bottom-left of the recorded area, 24 points from the edges. */
 export function startBubble(area: Box, d = BUBBLE_START): Box {
   const dd = clampDiameter(d);
@@ -198,22 +275,33 @@ export const SNAP_DIST = 14;
  * place) and its centre to the area's vertical or horizontal centre line, each axis on its own; else it stays where it is.
  */
 export function snapBubble(win: Box, area: Box, dist = SNAP_DIST): Box {
-  const d = diameterOf(win);
-  const axis = (pos: number, start: number, size: number) => {
+  const disc = discOf(win);
+  const axis = (pos: number, start: number, size: number, d: number) => {
     const disc = pos + BUBBLE_SLACK;
     const lines = [start + BUBBLE_MARGIN, start + size - BUBBLE_MARGIN - d, start + size / 2 - d / 2];
     let best = disc, gap = dist + 1e-9;
     for (const l of lines) { const g = Math.abs(l - disc); if (g <= gap) { best = l; gap = g; } }
     return best - BUBBLE_SLACK;
   };
-  return { ...win, x: axis(win.x, area.x, area.w), y: axis(win.y, area.y, area.h) };
+  return { ...win, x: axis(win.x, area.x, area.w, disc.w), y: axis(win.y, area.y, area.h, disc.h) };
 }
 /** Width (points) of the band around the disc's edge that resizes it instead of moving it. */
 export const RING_GRAB = 10;
-/** Whether a press at (x, y) in a bubble window of `w` x `h` is on the disc's edge (resize), not inside it (move). */
+/** Whether a press at (x, y) in a bubble window of `w` x `h` is on the bubble's edge (resize), not inside it (move). */
 export function onRing(x: number, y: number, w: number, h: number, grab = RING_GRAB): boolean {
-  const r = (Math.min(w, h) - 2 * BUBBLE_SLACK) / 2;
-  return Math.abs(Math.hypot(x - w / 2, y - h / 2) - r) <= grab;
+  const rx = (w - 2 * BUBBLE_SLACK) / 2, ry = (h - 2 * BUBBLE_SLACK) / 2;
+  if (!(rx > 0 && ry > 0)) return false;
+  const dx = x - w / 2, dy = y - h / 2, d = Math.hypot(dx, dy);
+  if (d < 1e-9) return Math.min(rx, ry) <= grab;
+  // the distance to the oval along the ray from its centre (exact for a circle): the edge is at d / k on that ray
+  const k = Math.hypot(dx / rx, dy / ry);
+  return Math.abs(d - d / k) <= grab;
+}
+/** The anchor of the bubble's selection under a press at (x, y) in a bubble window of `w` x `h` (a corner of its box), or null. */
+export function anchorAt(x: number, y: number, w: number, h: number, grab = RING_GRAB): Corner | null {
+  const s = BUBBLE_SLACK, pts: [number, number][] = [[s, s], [w - s, s], [s, h - s], [w - s, h - s]];
+  const i = pts.findIndex(([cx, cy]) => Math.abs(x - cx) <= grab && Math.abs(y - cy) <= grab);
+  return i < 0 ? null : (i as Corner);
 }
 /** The resize cursor for a point at angle (x, y) from the disc's centre. */
 export function ringCursor(dx: number, dy: number): string {
@@ -265,6 +353,37 @@ export function placeBar(bar: { w: number; h: number }, area: Box, screen: Box, 
   else if (below + bar.h <= maxY) y = below;
   else y = Math.max(area.y + m, minY);
   return { x: Math.round(x), y: Math.round(Math.min(y, maxY - bar.h)) };
+}
+
+/**
+ * Makes room in the bar's window for a popup `w` x `h` points next to the bar (`bar`: its size): under it, or above it
+ * when its screen has no room below (the window then moves up by `h`). Resolves to true when the popup goes above.
+ */
+export async function growForPopup(bar: { w: number; h: number }, w: number, h: number): Promise<boolean> {
+  if (!isTauri()) return false;
+  const { currentMonitor, getCurrentWindow, LogicalPosition, LogicalSize } = await import('@tauri-apps/api/window');
+  const win = getCurrentWindow();
+  const [pos, scale, mon] = await Promise.all([win.outerPosition(), win.scaleFactor(), currentMonitor().catch(() => null)]);
+  const p = pos.toLogical(scale);
+  let up = false;
+  if (mon) {
+    const ms = mon.scaleFactor, top = mon.position.y / ms, bottom = top + mon.size.height / ms;
+    up = p.y + bar.h + h > bottom && p.y - h >= top;
+  }
+  await win.setSize(new LogicalSize(Math.max(bar.w, w), bar.h + h));
+  if (up) await win.setPosition(new LogicalPosition(p.x, p.y - h));
+  return up;
+}
+/** Back to the bar alone after `growForPopup` (`up`: the popup was above, `h`: its room). */
+export async function shrinkAfterPopup(bar: { w: number; h: number }, up: boolean, h: number): Promise<void> {
+  if (!isTauri()) return;
+  const { getCurrentWindow, LogicalPosition, LogicalSize } = await import('@tauri-apps/api/window');
+  const win = getCurrentWindow();
+  if (up) {
+    const p = (await win.outerPosition()).toLogical(await win.scaleFactor());
+    await win.setPosition(new LogicalPosition(p.x, p.y + h));
+  }
+  await win.setSize(new LogicalSize(bar.w, bar.h));
 }
 
 /**

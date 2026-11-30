@@ -1,18 +1,21 @@
-import { StrictMode, type ReactNode } from 'react';
+import { lazy, StrictMode, Suspense, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBackend, isTauri } from './lib/backend';
-import App from './App';
 import './styles.css';
 import { applyTheme, watchSystemTheme } from './ui/theme';
-import { applyLang } from './i18n';
-import { CameraBubble } from './record/CameraBubble';
-import { LiveDraw } from './record/LiveDraw';
-import { RecordBar } from './record/RecordBar';
+import { applyLang, loadLang } from './i18n';
 import { RegionPicker } from './record/RegionPicker';
 import { ScreenPicker, screenIndex } from './record/ScreenPicker';
 
+// Each window loads only its own view: the region and screen pickers (small, loaded with this file) open at once, without
+// first loading the whole app; the app and the studio windows load their code when they open.
+const App = lazy(() => import('./App'));
+const RecordBar = lazy(() => import('./record/RecordBar').then((m) => ({ default: m.RecordBar })));
+const LiveDraw = lazy(() => import('./record/LiveDraw').then((m) => ({ default: m.LiveDraw })));
+const CameraBubble = lazy(() => import('./record/CameraBubble').then((m) => ({ default: m.CameraBubble })));
+const LiveChrome = lazy(() => import('./record/LiveChrome').then((m) => ({ default: m.LiveChrome })));
+
 applyTheme();
-applyLang();
 watchSystemTheme();
 
 /** The Tauri window label: screen recording helper windows (`rec-*`) load the same page but show their own view. */
@@ -22,16 +25,20 @@ async function windowLabel(): Promise<string> {
   return getCurrentWindow().label;
 }
 
-Promise.all([createBackend(), windowLabel()]).then(([backend, label]) => {
+Promise.all([createBackend(), windowLabel(), loadLang().catch(() => {})]).then(([backend, label]) => {
+  applyLang();
   let view: ReactNode = <App backend={backend} />;
   const screen = screenIndex(label);
-  if (label === 'rec-bar' || label === 'rec-draw' || label === 'rec-camera' || label.startsWith('rec-region-') || screen !== null) {
+  if (label === 'rec-bar' || label === 'rec-draw' || label === 'rec-camera' || label === 'rec-ui' || label.startsWith('rec-region-') || screen !== null) {
     document.documentElement.classList.add('rec-window');
     view = label === 'rec-bar' ? <RecordBar backend={backend} />
       : label === 'rec-draw' ? <LiveDraw backend={backend} />
       : label === 'rec-camera' ? <CameraBubble backend={backend} />
+      : label === 'rec-ui' ? <LiveChrome backend={backend} />
       : screen !== null ? <ScreenPicker backend={backend} index={screen} />
       : <RegionPicker backend={backend} />;
   }
-  createRoot(document.getElementById('root')!).render(<StrictMode>{view}</StrictMode>);
+  createRoot(document.getElementById('root')!).render(<StrictMode><Suspense fallback={null}>{view}</Suspense></StrictMode>);
+  // a picker was dimmed by its window's start script while this code loaded: the picker dims the screen itself now
+  requestAnimationFrame(() => document.documentElement.classList.remove('rec-dim'));
 });

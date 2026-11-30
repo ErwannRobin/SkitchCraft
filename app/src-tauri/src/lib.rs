@@ -198,6 +198,7 @@ pub fn run() {
             record::studio_info,
             record::studio_camera,
             record::studio_draw,
+            record::studio_blur,
             record::studio_camera_full,
             record::studio_audio,
             record::studio_system_audio,

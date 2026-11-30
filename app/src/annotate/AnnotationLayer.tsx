@@ -14,9 +14,11 @@ interface Props {
   view: View; vp: Size; annotator: Annotator; ctx: CanvasCtx; player?: AnimationPlayer | null;
   /** Straightening preview: the annotations turn with the picture (clockwise degrees); the crop box stays level. */
   tilt?: number;
+  /** false: no selection frame, handles, snap guides or marquee (the live drawing shows them in a window the video leaves out). */
+  chrome?: boolean;
 }
 
-export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0 }: Props) {
+export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0, chrome = true }: Props) {
   const { annotations, draft, editor, cropDraft, marquee } = an;
   const fetchRef = useRef<CanvasCtx['fetchTile'] | undefined>(undefined); fetchRef.current = ctx.fetchTile;
   const s = view.scale;
@@ -64,9 +66,9 @@ export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0
           </g>
           {editor?.line && <rect x={editor.line.box.x} y={editor.line.box.y} width={editor.line.box.width} height={editor.line.box.height}
             fill={`rgb(${editor.line.paper.r}, ${editor.line.paper.g}, ${editor.line.paper.b})`} />}
-          <SelectionOverlay sel={selected} s={s} />
-          <SnapGuidesOverlay guides={an.snapGuides} s={s} />
-          {marquee && <MarqueeOverlay rect={marquee} s={s} shape={an.marqueeShape} />}
+          {chrome && <SelectionOverlay sel={selected} s={s} />}
+          {chrome && <SnapGuidesOverlay guides={an.snapGuides} s={s} />}
+          {chrome && marquee && <MarqueeOverlay rect={marquee} s={s} shape={an.marqueeShape} />}
           {an.pixelSelection && <PixelSelectionOverlay rect={an.pixelSelection} s={s} shape={an.pixelShape} />}
           {/* an applied crop is shown by cutting the picture to it (App); the crop tool shows it as a box over the whole picture */}
           {cropDraft && <CropOverlay doc={ctx.doc} rect={cropDraft} s={s} />}

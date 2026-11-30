@@ -78,7 +78,8 @@ the app.
 ## The mouse pointer (`RecordOptions.pointer`)
 
 At the end of the bar's second row, a segmented control **Pointer in the video: Normal | Big | Hidden** (where
-`Capabilities.videoHidePointer` is true; `role="radiogroup"`, styled unlike the round sound / camera switches).
+`Capabilities.videoHidePointer` is true; `role="radiogroup"`, styled unlike the round sound / camera switches). Icons
+only (a small arrow, a big arrow, a struck-through arrow), the names in the tooltips.
 `RecordOptions.pointer: 'hidden' | 'normal' | 'big'` (Rust `Pointer`, missing = `normal`) is the starting value;
 `studio_pointer(pointer)` changes it during the recording: Big shows at once, and the recorder switches to showing or
 leaving out the pointer from the next segment (a running segment restarts, as for the sound;
@@ -155,10 +156,20 @@ LogicalPosition(...))`, `setSize(new LogicalSize(...))`, `startDragging()`), so 
 | `studio-draw-off` | `rec-draw` → bar | `{}`: Esc in the overlay turned drawing off |
 | `studio-camera-state` | `rec-camera` → bar | `{ fullscreen: boolean }` |
 | `studio-camera-pick` | `rec-camera` → bar | `{}`: a click on the bubble selects / unselects it |
+| `studio-camera-selected` | bar → `rec-camera` | `{ on }`: the bubble is selected (its anchors resize it) |
+| `studio-camera-box` | `rec-camera` → `rec-ui` | `{ box }`: the bubble's window while selected, else `null` |
+| `studio-chrome` | `rec-draw` → `rec-ui` | the selected drawings, snap guides and marquee to show out of the video |
+| `studio-selection` | `rec-draw` → bar | the first selected drawing with a size and its size step, or `null` |
 | `studio-camera-device` | bar → `rec-camera` | `{ id: string \| null }`: open this camera (a media device id; null: the default one) |
 
-`LiveTool = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'marker'` (no redact, no crop: they need the picture's
-pixels). The starting style is the main window's last tool style: the main window stores its `ToolStyle` in
+`LiveTool = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'marker' | 'redact' | 'stamp'` (no crop: it needs the
+picture). **Redact** blurs what is under it, live, a little, so it can still be made out: the page does not see the
+other apps' pixels, so the overlay sends the boxes of its redactions (the one being drawn too) to `studio_blur(boxes)`,
+and macOS puts system blur views (`NSVisualEffectView`, blending behind the window, material `FullScreenUI`) under the
+page, one per box; the recorder captures them like any window. The annotation is a `method: 'solid'` redaction
+(chosen by `useAnnotator` for the `live` document) whose black box is hidden while the blur works
+(`data-blur` on `.live-draw`). Where `studio_blur` answers false (Windows, Linux), the black box stays. `stamp` is the **emoji** tool: `studio-style` carries
+`emoji` (an id of `assets/emoji`) and the overlay arms the stamp tool with it (`armStamp`); each click places it. The starting style is the main window's last tool style: the main window stores its `ToolStyle` in
 `skitch.toolStyle` whenever it changes; the bar reads it (falls back to `DEFAULT_STYLE`) and writes its own changes
 back to the same key. Starting tool: `pen`.
 
@@ -168,10 +179,10 @@ A recording **starts paused**: the recorder is ready (area picked, studio open) 
 presses **Record** (or Space). While paused, the drawing overlay shows the recorded area as a dashed frame (gone as soon
 as the recorder resumes). Stop before anything was recorded saves nothing.
 
-Row 1 (always, nothing in it moves or changes width): ✕ **Cancel** (discards) · **Microphone** toggle (when the recorder can take it; `studio_audio`: the next segment
+Row 1 (always, nothing in it moves or changes width): **Cancel**, a round ✕ at the top left (discards) · **Microphone** toggle (when the recorder can take it; `studio_audio`: the next segment
 records it, a running segment restarts) · **Sounds** toggle (when it can be recorded; `studio_system_audio`, likewise) · **Camera**
 toggle (turning it on turns the microphone on too) · **Fullscreen** (never greyed out: with the camera off it turns the
-camera on, full) · ● time · **Record / Resume / Pause** (one width: the labels are stacked in one grid cell) ·
+camera on, full) · then, at the right end of the bar, ● time · **Record / Resume / Pause** (one width: the labels are stacked in one grid cell) ·
 **Stop**. Microphone and Camera each carry a small arrow at their right (one pill, `.rec-split`) that opens a native
 menu (`sourceMenu.ts`, Tauri `Menu.popup`: the bar's window is only as big as its rows) of their sources, the default
 one first, the current one checked; picking one also turns the source on. Cameras: the bubble uses
@@ -182,11 +193,29 @@ iPhone's ultra wide camera, never a camera to film oneself) is left out, told ap
 `skitch.recordCameraDevice`. Nothing is greyed out while pausing or resuming. The bar window accepts the first click (no
 click is lost to activating the app).
 
-Row 2 (always there; there is no Draw button: picking a tool draws with it, picking the tool in use again stops
-drawing so the apps under the overlay take the clicks): tool buttons Arrow, Rectangle (shape roundRect), Ellipse, Line (shape line), Pen,
-Highlighter (pen highlighter), Text, Step marker · 7 colour swatches (Pink, Red, Orange, Yellow, Green, Blue,
-White from `PALETTE`) · size button cycling S M L XL XXL (glyph from `ui/sizeGlyphs`) · Undo ·
-Clear · the pointer control (above). Reuse the icons of `ui/icons.tsx` / `ui/toolGlyphs.ts`; no popovers (the bar window is small).
+Row 2 (always there; picking a tool draws with it, picking the tool in use again stops drawing so the apps under the
+overlay take the clicks): the **mode**, a segmented control **Annotate | Use apps** (icons only: a pen, an arrow; D
+toggles, Esc in the overlay goes to Use apps, and the global shortcut **⌥⇧⌘D** (Ctrl+Alt+Shift+D elsewhere,
+`STUDIO_DRAW_SHORTCUT` in `shortcuts.rs`) toggles from any app: registered only while the studio is open, it sends
+`studio-toggle-draw` to the bar); while annotating, the bar is outlined in the accent colour and `rec-ui` frames the recorded area (neither
+is in the video); while using the apps, the tools are dimmed and picking one goes back to annotating · tool buttons (`TOOL_GROUPS`) Arrow, Rectangle / Ellipse
+(one button), Line (shape line), Pen / Highlighter (one button), Text, Step marker, Redact (B), Emoji · 7 colour swatches (Pink, Red, Orange, Yellow, Green, Blue,
+White from `PALETTE`) · size button cycling S M L XL XXL (glyph from `ui/sizeGlyphs`; with drawings selected in the
+overlay, `studio-selection` makes it show their kind and size, and a click changes theirs) · Undo · Clear · the pointer
+control (above). Reuse the icons of `ui/icons.tsx` / `ui/toolGlyphs.ts`.
+
+A button that holds several choices shows the current one (the picked tool, else the style's variant, else the first)
+and a small arrow. The arrow opens a **popup** of icons (Rectangle, Ellipse; Pen, Highlighter) or, for the emoji, an
+**emoji picker** (`record/EmojiPicker.tsx`: search, category tabs, the recent emoji shared with the stickers panel);
+picking one draws with it. The popup is HTML in the bar's window, which grows for it (`growForPopup`: under the bar, or
+above it at the bottom of the screen) and shrinks back when it closes (a pick, Esc, a press outside it, the window
+losing the focus). The emoji picked is kept per viewer (`skitch.liveEmoji`).
+
+**`rec-ui`** (`record/LiveChrome.tsx`): a window over the recorded area, above the drawings and the camera, below the
+bar, content-protected (macOS and Windows leave it out of the video; Linux cannot) and click-through. It shows what
+must not be recorded: the selection's frame and handles, the snap guides and the marquee of the drawings (the overlay
+draws none: `AnnotationLayer chrome={false}`, and sends them as `studio-chrome`), the camera's selection
+(`studio-camera-box`), and the frame of the Annotate mode. Turning drawing off unselects the drawings.
 
 The bar resizes its own window (`setSize(LogicalSize)`) to fit its rows and places itself with `placeBar`
 (`record/studio.ts`; `bar_rect` in Rust for the first frame): centred on the recorded area, just above it when there
@@ -204,12 +233,16 @@ widest row, height 44 pt per row. Shortcut keys while the bar has focus: the too
   `3 × SIZE_FACTORS[style.size]` px, round. Soft shadow inside the window slack.
 - Drag inside the disc = move (the window follows the pointer in screen coordinates); it snaps (`snapBubble`, 14 pt)
   to the sides of the recorded area (24 pt in) and to its vertical and horizontal centre lines. Drag the disc's edge
-  (`onRing`, 10 pt band, resize cursor) = resize around its centre. Wheel / trackpad pinch (WebKit `gesturechange`,
-  or wheel with ctrlKey) = scale too; diameter 96 to 640 pt. Double-click = fullscreen toggle.
+  (`onRing`, 10 pt band along the oval, resize cursor) = resize around its centre, keeping its shape. Wheel / trackpad
+  pinch (WebKit `gesturechange`, or wheel with ctrlKey) = scale too; each side 96 to 640 pt. The bubble starts round and
+  can become an **oval** (its anchors, below); Shift held while resizing keeps it a circle. Double-click = fullscreen
+  toggle.
 - The border keeps the look it appeared with: the bar sends `studio-style` to the bubble only when it says hello
   (shown or shown again) and while it is selected. A click on the bubble (no drag) sends `studio-camera-pick`: the bar
-  toggles the selection (dashed outline on its Camera button); the colours and the size then change the border.
-  Picking a tool or turning drawing on (D) unselects it. Nothing shows on the bubble itself (it would be in the video).
+  toggles the selection and tells the bubble (`studio-camera-selected`); the colours and the size then change the
+  border. Picking a tool or turning drawing on (D) unselects it. The selection shows around the bubble in `rec-ui`
+  (out of the video): an outline and an anchor at each corner of the bubble's box; dragging an anchor (`anchorAt`,
+  `dragAnchor`) moves that corner only, the opposite one staying put. Nothing shows on the bubble itself (it would be in the video).
 - Fullscreen: the window takes the recorded area (`studio_info().area`), the video fills it as a rectangle (cover,
   no border, no radius); double-click / the bar's Fullscreen button restore the previous bubble place and size.
 - No visible controls on the bubble (they would be in the video).
@@ -240,3 +273,12 @@ widest row, height 44 pt per row. Shortcut keys while the bar has focus: the too
   studio}.ts(x)` (`studio.ts`: event names, payload types, `LiveTool`, border width helper), `record.css`,
   `ui/EmptyState.tsx` (toggles), `platform/usePlatform.ts`, `lib/backend.ts`, `lib/types.ts`, `App.tsx`
   (`skitch.toolStyle`).
+
+## Opening fast
+
+The pickers and the studio windows load the same page as the app. `main.tsx` loads only the window's own view: the
+pickers come with the entry file, the app and the studio views are separate chunks, and the interface strings of only
+the language in use are loaded (`loadLang`). Each helper window gets a start script (`initialization_script`) that
+marks it `rec-window` before its page loads, so it never shows the app's opaque background; a picker also gets
+`rec-dim`, which dims the screen the moment it opens (the picker takes over once drawn). When the main window hides
+before a pick, the pickers open at once; the wait for the window to be gone (`HIDE_DELAY`) comes after the pick.

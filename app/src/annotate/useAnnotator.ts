@@ -249,7 +249,12 @@ export function useAnnotator(navDoc: ImageSummary | null) {
           ? { kind: 'pen', id, points: [...pen.current], stroke: { color: { ...s.color, a: 115 }, width: 6 * w }, highlighter: true }
           : { kind: 'pen', id, points: [...pen.current], stroke: { color: s.color, width: w }, highlighter: false, outline };
       // masking tools stay on the picture: what is drawn past its edges is cut off (and never grows the canvas)
-      case 'redact': return { kind: 'redaction', id, bounds: docR.current ? clipRectToDoc(normRect(a, b), docR.current) : normRect(a, b), method: s.redact.startsWith('erase') ? 'erase' : 'pixelate', shape: s.redact === 'round' || s.redact === 'eraseRound' ? 'ellipse' : 'rect' };
+      case 'redact': {
+        const bounds = docR.current ? clipRectToDoc(normRect(a, b), docR.current) : normRect(a, b);
+        // the live drawing overlay has no pixels under it to blur: it covers with a solid box
+        if (docR.current?.format === 'live') return { kind: 'redaction', id, bounds, method: 'solid' };
+        return { kind: 'redaction', id, bounds, method: s.redact.startsWith('erase') ? 'erase' : 'pixelate', shape: s.redact === 'round' || s.redact === 'eraseRound' ? 'ellipse' : 'rect' };
+      }
       default: return null;
     }
   };

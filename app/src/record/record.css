@@ -1,5 +1,7 @@
 /* Screen recording windows: the control bar (rec-bar), the region pickers (rec-region-<n>) and the screen pickers (rec-screen-<n>). Tokens come from styles.css. */
 html.rec-window, html.rec-window body, html.rec-window #root { background: transparent !important; overflow: hidden; }
+/* a picker overlay while its code loads: dimmed at once (the window's start script sets rec-dim; main.tsx drops it once the picker draws) */
+html.rec-window.rec-dim { background: rgba(0, 0, 0, .28) !important; }
 
 .record-dot { width: 10px; height: 10px; border-radius: 50%; background: #f0323c; flex: none; animation: record-pulse 1.2s ease-in-out infinite; }
 @keyframes record-pulse { 50% { opacity: .35; } }
@@ -9,11 +11,12 @@ html.rec-window, html.rec-window body, html.rec-window #root { background: trans
 /* 44 points per row: the window is sized to the rows (RecordBar fits it) */
 .rec-row { display: flex; align-items: center; gap: 10px; height: 44px; box-sizing: border-box; padding: 0 6px 0 14px; }
 .rec-tools { gap: 3px; padding: 0 10px 0 8px; border-top: 1px solid var(--pop-border); }
+.rec-spacer { flex: 1 1 0; min-width: 0; align-self: stretch; }
 .rec-time { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 48px; flex: none; }
 .rec-bar button { height: 30px; border-radius: 99px; border: 1px solid var(--border); background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.rec-discard { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px 0 10px; font-size: 12px; color: var(--muted); }
-/* the camera bubble is selected: the colours and the size apply to its border */
-.rec-bar .rec-toggle.rec-selected { outline: 2px dashed var(--accent); outline-offset: 2px; }
+/* Cancel: a round ✕, the first thing at the top left */
+.rec-bar .rec-discard { width: 24px; height: 24px; padding: 0; flex: none; display: inline-grid; place-items: center; color: var(--muted); }
+.rec-bar .rec-discard:hover { color: var(--text); border-color: var(--muted); }
 .rec-stop { display: inline-flex; align-items: center; gap: 7px; padding: 0 14px; background: #f0323c !important; border-color: #f0323c !important; color: #fff !important; font-weight: 600 !important; }
 .rec-stop-square { width: 9px; height: 9px; border-radius: 2px; background: currentColor; }
 .rec-bar button:disabled { opacity: .45; cursor: default; }
@@ -21,8 +24,8 @@ html.rec-window, html.rec-window body, html.rec-window #root { background: trans
 .rec-resume-icon { width: 10px; height: 10px; border-radius: 50%; background: #f0323c; }
 .rec-paused .record-dot { animation: none; background: var(--muted); }
 .rec-bar-stopping .rec-row { gap: 12px; padding-right: 14px; }
-/* the first row starts with Cancel, a button: the same room as at its right end */
-.rec-bar:not(.rec-bar-stopping) > .rec-row:first-child { padding-left: 6px; }
+/* the first row starts with Cancel, a round button: about the same room as at its right end */
+.rec-bar:not(.rec-bar-stopping) > .rec-row:first-child { padding-left: 9px; }
 .rec-spinner { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid var(--muted); border-top-color: transparent; animation: rec-spin .8s linear infinite; }
 @keyframes rec-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .rec-spinner { animation-duration: 2.4s; } }
@@ -42,13 +45,48 @@ html.rec-window, html.rec-window body, html.rec-window #root { background: trans
 .rec-icon { width: 30px; padding: 0; display: inline-grid; place-items: center; }
 .rec-bar .rec-tool { width: 30px; height: 30px; padding: 0; border: 0; display: inline-grid; place-items: center; flex: none; }
 .rec-bar .rec-tool[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+/* a tool with choices (rectangle / ellipse, pen / highlighter, emoji): the small arrow opens them in a menu */
+.rec-group { display: inline-flex; align-items: center; flex: none; }
+.rec-bar .rec-more { width: 12px; height: 30px; padding: 0; border: 0; border-radius: 6px; display: inline-grid; place-items: center; color: var(--muted); flex: none; }
+.rec-bar .rec-more:hover, .rec-bar .rec-more[aria-expanded="true"] { color: var(--text); }
+.rec-emoji { width: 20px; height: 20px; pointer-events: none; }
+/* the mode: Annotate | Use apps. While annotating, the bar is outlined in the accent colour (rec-ui frames the area too);
+   while using the apps, the tools are dimmed (picking one goes back to annotating) */
+.rec-mode { display: inline-flex; align-items: center; height: 30px; padding: 2px; border-radius: 99px; background: var(--sunken, rgba(127, 127, 127, .14)); flex: none; }
+.rec-bar .rec-mode > button { width: 34px; height: 26px; display: inline-grid; place-items: center; padding: 0; border: 0; color: var(--muted); }
+.rec-bar .rec-mode > button[aria-checked="true"] { background: var(--pop); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .2), inset 0 0 0 1px var(--pop-border); }
+.rec-bar .rec-mode > button:first-child[aria-checked="true"] { background: var(--accent); color: var(--accent-text); box-shadow: none; }
+.rec-bar[data-mode="draw"] { box-shadow: inset 0 0 0 2px var(--accent); }
+.rec-bar[data-mode="apps"] .rec-tools > .rec-group, .rec-bar[data-mode="apps"] .rec-tools > .rec-tool:not(.rec-size) { opacity: .55; }
+.rec-bar[data-mode="apps"] .rec-tools > .rec-group:hover, .rec-bar[data-mode="apps"] .rec-tools > .rec-tool:hover { opacity: 1; }
+
+/* a tool's choices: a popup in the bar's window, which grows to make room for it */
+.rec-pop { position: fixed; z-index: 2; padding: 6px; border-radius: 14px; background: var(--pop); color: var(--text); box-shadow: inset 0 0 0 1px var(--pop-border), 0 6px 18px rgba(0, 0, 0, .25);
+  font: 13px/1 var(--font, system-ui, sans-serif); user-select: none; -webkit-user-select: none; }
+.rec-pop-row { display: flex; gap: 3px; }
+.rec-pop button { border-radius: 99px; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.rec-pop .rec-tool { width: 30px; height: 30px; padding: 0; display: inline-grid; place-items: center; }
+.rec-pop .rec-tool[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+.rec-pop button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rec-emoji-picker { width: 292px; display: flex; flex-direction: column; gap: 6px; }
+.rec-emoji-picker input { height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg, transparent); color: var(--text); font: inherit; outline: none; }
+.rec-emoji-picker input:focus { border-color: var(--accent); }
+.rec-emoji-tabs { display: flex; justify-content: space-between; }
+.rec-emoji-tabs > button { width: 40px; height: 28px; display: inline-grid; place-items: center; border-radius: 8px !important; }
+.rec-emoji-tabs > button[aria-selected="true"] { background: var(--sunken, rgba(127, 127, 127, .18)); }
+.rec-emoji-tabs img, .rec-emoji-cell img { width: 20px; height: 20px; pointer-events: none; }
+.rec-emoji-scroll { height: 200px; overflow-y: auto; }
+.rec-emoji-head { padding: 4px 2px 3px; font-size: 11px; font-weight: 600; color: var(--muted); }
+.rec-emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; }
+.rec-emoji-cell { height: 32px; display: grid; place-items: center; border-radius: 8px !important; }
+.rec-emoji-cell:hover { background: var(--sunken, rgba(127, 127, 127, .14)); }
+.rec-emoji-cell[aria-pressed="true"] { background: var(--accent); }
 .rec-bar .rec-swatch { width: 18px; height: 18px; margin: 0 2px; padding: 0; flex: none; border: 1px solid rgba(0, 0, 0, .25); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
 .rec-bar .rec-swatch[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
 .rec-sep { width: 1px; height: 18px; margin: 0 5px; background: var(--pop-border); flex: none; }
 /* the pointer setting: a segmented control, unlike the round sound / camera switches */
-.rec-pointer { display: inline-flex; align-items: center; gap: 0; height: 26px; padding: 0 2px 0 7px; border-radius: 7px; background: var(--sunken, rgba(127, 127, 127, .14)); flex: none; }
-.rec-pointer > svg { margin-right: 5px; color: var(--muted); }
-.rec-bar .rec-pointer > button { height: 22px; padding: 0 8px; border: 0; border-radius: 5px; font-size: 11.5px; color: var(--muted); }
+.rec-pointer { display: inline-flex; align-items: center; gap: 0; height: 26px; padding: 0 2px; border-radius: 7px; background: var(--sunken, rgba(127, 127, 127, .14)); flex: none; }
+.rec-bar .rec-pointer > button { width: 30px; height: 22px; padding: 0; display: inline-grid; place-items: center; border: 0; border-radius: 5px; color: var(--muted); }
 .rec-bar .rec-pointer > button[aria-checked="true"] { background: var(--pop); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .2), inset 0 0 0 1px var(--pop-border); font-weight: 600; }
 .rec-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -75,7 +113,15 @@ html.rec-window, html.rec-window body, html.rec-window #root { background: trans
 .live-draw { position: fixed; inset: 0; background: transparent; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; }
 .live-draw[data-on="false"] { pointer-events: none; }
 .live-draw-layer { position: absolute; inset: 0; pointer-events: none; }
+/* with the system blur under the page (macOS), a redaction shows the blur, not a black box */
+.live-draw[data-blur="true"] .redaction-solid { fill: transparent; }
 .live-draw .text-input { pointer-events: auto; user-select: text; -webkit-user-select: text; background: transparent; border: 0; }
+
+/* rec-ui: over the area, out of the video, never in the way of a click. While drawing is on, a frame around the area. */
+.live-chrome { position: fixed; inset: 0; pointer-events: none; }
+.live-chrome > svg { position: absolute; inset: 0; overflow: visible; }
+.live-chrome[data-drawing="true"]::before { content: ''; position: absolute; inset: 0; border: 3px solid var(--accent, #0a84ff); border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5), inset 0 0 18px rgba(10, 132, 255, .35); }
 
 /* camera bubble (rec-camera): the disc leaves 16 points of room inside its window for the border and the soft shadow */
 .cam-root { position: fixed; inset: 0; cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; }

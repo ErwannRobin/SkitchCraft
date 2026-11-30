@@ -3,7 +3,7 @@ import { DEFAULT_STYLE } from '../annotate/toolState';
 import {
   BUBBLE_MAX, BUBBLE_MIN, BUBBLE_SLACK, barHeight, borderWidth, bubbleWindow, clampDiameter, diameterOf, enterFullscreen, exitFullscreen, fitBottom, placeBar, itemActive, itemForTool,
   isPointerMode, liveToolForKey, loadRecordOptions, nextSize, RECORD_POINTER_KEY, RECORD_MIC_DEVICE_KEY, cameraChoices, isDeskView, onRing, RECORD_AUDIO_KEY, RECORD_SYSTEM_AUDIO_KEY, ringCursor, saveRecordPref, scaleBubble, snapBubble,
-  startBubble, styleForItem, TOOL_ITEMS, wheelFactor, type Box,
+  anchorAt, discOf, dragAnchor, startBubble, styleForItem, TOOL_GROUPS, TOOL_ITEMS, groupHasMenu, groupItem, wheelFactor, type Box,
 } from './studio';
 import { saveJson } from '../ui/storage';
 
@@ -48,6 +48,51 @@ describe('camera bubble geometry', () => {
   });
 });
 
+describe('camera selection anchors', () => {
+  const S = BUBBLE_SLACK;
+  it('are the corners of the bubble\'s box', () => {
+    const w = 200 + 2 * S, h = 140 + 2 * S;
+    expect(anchorAt(S, S, w, h)).toBe(0);
+    expect(anchorAt(w - S + 5, S - 5, w, h)).toBe(1);
+    expect(anchorAt(S, h - S, w, h)).toBe(2);
+    expect(anchorAt(w - S, h - S, w, h)).toBe(3);
+    expect(anchorAt(w / 2, h / 2, w, h)).toBeNull();
+    expect(anchorAt(w / 2, S, w, h)).toBeNull();
+  });
+  it('dragging one moves that corner only: the opposite one stays, the bubble may become an oval', () => {
+    const start = bubbleWindow(400, 300, 180); // disc 310..490 x 210..390
+    const b = dragAnchor(start, 3, 60, -20);
+    expect(discOf(b)).toEqual({ w: 240, h: 160 });
+    expect(b.x + S).toBe(310); expect(b.y + S).toBe(210);
+    const tl = dragAnchor(start, 0, -40, 30);
+    expect(tl.x + tl.w - S).toBe(490); expect(tl.y + tl.h - S).toBe(390);
+    expect(discOf(tl)).toEqual({ w: 220, h: 150 });
+  });
+  it('Shift keeps it round (the larger side), the opposite corner still fixed', () => {
+    const start = bubbleWindow(400, 300, 180);
+    const b = dragAnchor(start, 1, 60, 10, true);
+    expect(discOf(b)).toEqual({ w: 240, h: 240 });
+    expect(b.x + S).toBe(310); expect(b.y + b.h - S).toBe(390);
+  });
+  it('keeps each side within the limits', () => {
+    const start = bubbleWindow(400, 300, 180);
+    expect(discOf(dragAnchor(start, 3, -1000, 5000))).toEqual({ w: BUBBLE_MIN, h: BUBBLE_MAX });
+  });
+  it('scaling keeps an oval\'s shape, or makes it round with Shift', () => {
+    const oval = dragAnchor(bubbleWindow(400, 300, 180), 3, 60, 0); // 240 x 180
+    expect(discOf(scaleBubble(oval, 1.5))).toEqual({ w: 360, h: 270 });
+    // the smaller side stops at 96
+    expect(discOf(scaleBubble(oval, 0.1))).toEqual({ w: 128, h: 96 });
+    expect(discOf(scaleBubble(oval, 1, true))).toEqual({ w: 240, h: 240 });
+  });
+  it('the edge of an oval is grabbed along it', () => {
+    const w = 240 + 2 * S, h = 120 + 2 * S;
+    expect(onRing(w / 2 + 120, h / 2, w, h)).toBe(true);
+    expect(onRing(w / 2, h / 2 + 60, w, h)).toBe(true);
+    expect(onRing(w / 2, h / 2 + 100, w, h)).toBe(false);
+  });
+});
+
 describe('fullscreen', () => {
   const area = { x: 0, y: 0, w: 1440, h: 900 };
   it('takes the area and remembers the bubble', () => {
@@ -76,8 +121,16 @@ describe('border width', () => {
 });
 
 describe('bar tools', () => {
-  it('has the eight tools of row 2', () => {
-    expect(TOOL_ITEMS.map((i) => i.id)).toEqual(['arrow', 'roundRect', 'ellipse', 'line', 'pen', 'highlighter', 'text', 'marker']);
+  it('has the tools of row 2, rectangle / ellipse and pen / highlighter sharing a button', () => {
+    expect(TOOL_ITEMS.map((i) => i.id)).toEqual(['arrow', 'roundRect', 'ellipse', 'line', 'pen', 'highlighter', 'text', 'marker', 'redact', 'emoji']);
+    expect(TOOL_GROUPS.map((g) => g.items.map((i) => i.id).join('+'))).toEqual(['arrow', 'roundRect+ellipse', 'line', 'pen+highlighter', 'text', 'marker', 'redact', 'emoji']);
+    expect(TOOL_GROUPS.filter(groupHasMenu).map((g) => g.id)).toEqual(['box', 'draw', 'emoji']);
+  });
+  it('a group button shows the picked tool, else the variant of the style, else its first tool', () => {
+    const box = TOOL_GROUPS.find((g) => g.id === 'box')!;
+    expect(groupItem(box, 'shape', { ...DEFAULT_STYLE, shape: 'ellipse' }).id).toBe('ellipse');
+    expect(groupItem(box, 'pen', { ...DEFAULT_STYLE, shape: 'ellipse' }).id).toBe('ellipse');
+    expect(groupItem(box, 'shape', { ...DEFAULT_STYLE, shape: 'line' }).id).toBe('roundRect');
   });
   it('marks the shape and pen variant that is picked', () => {
     const ellipse = TOOL_ITEMS.find((i) => i.id === 'ellipse')!, rect = TOOL_ITEMS.find((i) => i.id === 'roundRect')!;
@@ -96,8 +149,9 @@ describe('bar tools', () => {
     expect(liveToolForKey('a')).toBe('arrow');
     expect(liveToolForKey('P')).toBe('pen');
     expect(liveToolForKey('n')).toBe('marker');
-    expect(liveToolForKey('b')).toBeNull(); // redact
+    expect(liveToolForKey('b')).toBe('redact');
     expect(liveToolForKey('c')).toBeNull(); // crop
+    expect(liveToolForKey('')).toBeNull(); // the emoji tool has no key
   });
   it('a tool key keeps the current variant', () => {
     const style = { ...DEFAULT_STYLE, shape: 'line' as const };

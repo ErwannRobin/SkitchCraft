@@ -1,13 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "recording",
-  "description": "Screen recording helper windows: the region and screen pickers, the recording bar, the live drawing overlay and the camera bubble",
+  "description": "Screen recording helper windows: the region and screen pickers, the recording bar, the live drawing overlay, the camera bubble and the selection layer",
   "windows": [
     "rec-region-*",
     "rec-screen-*",
     "rec-bar",
     "rec-draw",
-    "rec-camera"
+    "rec-camera",
+    "rec-ui"
   ],
   "permissions": [
     "core:default",
