@@ -158,10 +158,12 @@ export interface Backend {
   captureScreen(mode: CaptureMode, hideWindow: boolean): Promise<ImageSummary | null>;
   /** This window as it is on screen (for a bug report), as a new document. */
   captureAppWindow(): Promise<ImageSummary | null>;
-  /** Other apps' windows that "Capture window at a size" can resize, front to back. */
+  /** Other apps' windows that "Capture sized window" can resize, front to back. */
   sizableWindows(): Promise<SizableWindow[]>;
   /** Resizes the window so its capture is `width` x `height` pixels, captures it (as a new document) and, with `restore`, gives it its size back. */
   captureWindowAtSize(id: number, width: number, height: number, restore: boolean, hideWindow: boolean): Promise<SizedCapture>;
+  /** How many screens (monitors) are connected now. */
+  screenCount(): Promise<number>;
   /** macOS: asks for Accessibility access (needed to resize other apps' windows) and opens its settings page. */
   requestResizeAccess(): Promise<void>;
   cancelCapture(): Promise<void>;
@@ -487,6 +489,7 @@ class TauriBackend implements Backend {
   captureAppWindow() { return this.inv!<ImageSummary | null>('capture_app_window', {}); }
   sizableWindows() { return this.inv!<SizableWindow[]>('sizable_windows', {}); }
   captureWindowAtSize(id: number, width: number, height: number, restore: boolean, hideWindow: boolean) { return this.inv!<SizedCapture>('capture_window_at_size', { id, width, height, restore, hideWindow }); }
+  async screenCount() { const { availableMonitors } = await import('@tauri-apps/api/window'); return (await availableMonitors()).length; }
   async requestResizeAccess() { await this.inv!('request_resize_access', {}); }
   async cancelCapture() { await this.inv!('cancel_capture', {}); }
   recordScreen(mode: CaptureMode, hideWindow: boolean, options: RecordOptions) { return this.inv!<string | null>('record_screen', { mode, hideWindow, options }); }
@@ -1044,6 +1047,7 @@ class MockBackend implements Backend {
     return { platform: 'other', modes: ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'], videoModes: this.store.get('noRecorder', false) ? [] : ['region', 'screen'], videoSystemPicker: false, videoAudio: true, videoSystemAudio: true, videoHidePointer: true, sizedWindow: true };
   }
   async capturePermission(): Promise<CapturePermission> { return this.store.get<CapturePermission>('permission', 'granted'); }
+  async screenCount() { return this.store.get('screens', 1); }
   async requestCapturePermission() { return this.capturePermission(); }
   async openCaptureSettings() {}
   private capturing: { reject(e: unknown): void; timer: ReturnType<typeof setTimeout> } | null = null;

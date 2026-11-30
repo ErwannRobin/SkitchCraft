@@ -68,6 +68,8 @@ export interface Platform {
   videoModes: CaptureMode[];
   /** Records the screen or a region; the saved video opens when the recording stops. */
   record(mode: CaptureMode): void;
+  /** Recording the screen first asks which one (several screens, or the system's picker): "Record screen…". */
+  recordScreenAsks: boolean;
   /** A capture is in progress (the window may be hidden). */
   capturing: boolean;
   /** New document from the clipboard image (toast when the clipboard holds none). */
@@ -98,9 +100,9 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const [recents, setRecents] = useState<RecentFile[]>([]);
   const [capturing, setCapturing] = useState<CaptureMode | null>(null);
   const capturingRef = useRef<CaptureMode | null>(null);
-  /** `sized`: the permission was asked for "Capture window at a size" (Try Again reopens its sheet). */
+  /** `sized`: the permission was asked for "Capture sized window" (Try Again reopens its sheet). */
   const [permission, setPermission] = useState<{ mode: CaptureMode; video: boolean; sized?: boolean } | null>(null);
-  /** The "Capture window at a size" sheet is open; `sizedRunning`: such a capture runs (it cannot be cancelled). */
+  /** The "Capture sized window" sheet is open; `sizedRunning`: such a capture runs (it cannot be cancelled). */
   const [sizedOpen, setSizedOpen] = useState(false);
   const [sizedRunning, setSizedRunning] = useState(false);
   const [recording, setRecording] = useState<CaptureMode | null>(null);
@@ -126,6 +128,16 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     void (storage ? migrateLegacyRecents(backend, storage) : Promise.resolve(0)).then(() => { if (live) refreshRecents(); });
     return () => { live = false; };
   }, [backend, refreshRecents]);
+
+  // ---- number of screens (a screen can be plugged in or out while the app runs: checked again on focus)
+  const [screens, setScreens] = useState(1);
+  useEffect(() => {
+    let live = true;
+    const check = () => { void backend.screenCount().then((n) => { if (live) setScreens(n); }).catch(() => {}); };
+    check();
+    window.addEventListener('focus', check);
+    return () => { live = false; window.removeEventListener('focus', check); };
+  }, [backend]);
 
   // ---- capture
   const showPermission = useCallback((mode: CaptureMode, video = false, sized = false) => {
@@ -175,7 +187,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     }
   }, [backend, fail, showPermission]);
 
-  /** "Capture window at a size": the sheet first (after the Screen Recording check). */
+  /** "Capture sized window": the sheet first (after the Screen Recording check). */
   const captureSized = useCallback(() => {
     if (capturingRef.current) return;
     void (async () => {
@@ -373,7 +385,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const captureModes = useMemo<CaptureMode[]>(() => capabilities?.modes ?? [], [capabilities]);
   const videoModes = useMemo<CaptureMode[]>(() => capabilities?.videoModes ?? [], [capabilities]);
   return {
-    capabilities, captureModes, capture, captureSized, sizedWindow: !!capabilities?.sizedWindow, captureWindow, videoModes, record, capturing: capturing != null || recording != null, paste, pasteReplace, openSettings, newWindow, recents, addRecent, clearRecents,
+    capabilities, captureModes, capture, captureSized, sizedWindow: !!capabilities?.sizedWindow, captureWindow, videoModes, record, recordScreenAsks: screens > 1 || !!capabilities?.videoSystemPicker, capturing: capturing != null || recording != null, paste, pasteReplace, openSettings, newWindow, recents, addRecent, clearRecents,
     ui, modalOpen: settingsOpen || permission != null || setup != null || sizedOpen, captureShortcuts: shortcuts,
   };
 }

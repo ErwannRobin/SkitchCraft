@@ -13,7 +13,7 @@ export interface PlatformUIProps {
   backend: Backend; capabilities: CaptureCapabilities | null; mac: boolean;
   /** `onCancelCapture` absent: the running capture cannot be cancelled. */
   capturing: CaptureMode | null; onCancelCapture?(): void;
-  /** The "Capture window at a size" sheet (advanced mode). */
+  /** The "Capture sized window" sheet (advanced mode). */
   sizedOpen: boolean; onSizedCapture(r: SizedRequest): void; onSizedClose(): void;
   /** A screen recording runs (in this window, unless the window is hidden while it records). */
   recording: CaptureMode | null;

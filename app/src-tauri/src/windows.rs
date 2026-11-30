@@ -197,6 +197,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     match event {
         WindowEvent::Focused(true) if !crate::record::is_helper(window.label()) => {
             *lock(&state.last_focused) = Some(window.label().to_owned());
+            crate::menu::screens_changed(window.app_handle());
         }
         // a transparent web view moved to a screen of another scale can stay blank (the window looks gone) until
         // it is laid out again: a one-point size nudge makes it paint at the new scale

@@ -98,6 +98,8 @@ export interface CommandHost {
   /** Modes that can be recorded as a video ([] = unavailable), and the recorder. */
   videoModes?: CaptureMode[];
   record?(mode: CaptureMode): void;
+  /** Recording the screen first asks which one: "Record screen…". */
+  recordScreenAsks?: boolean;
   openSettings(): void;
   clearRecents(): void;
   /** Configured global capture shortcuts (Tauri accelerators), shown as hints on the capture commands. */
@@ -141,14 +143,14 @@ export function buildCommands(h: CommandHost): Command[] {
 
   const sized = h.captureSized;
   if (sized) {
-    capture.push(c('capture.windowSized', 'Capture window at a size…', 'Capture', sized, {
+    capture.push(c('capture.windowSized', 'Capture sized window…', 'Capture', sized, {
       keywords: ['screenshot', 'window', 'size', 'resize', 'exact', 'pixels', 'dimensions'],
     }));
   }
 
   // no recorder found (videoModes empty): the commands open the setup help
   const noVideo = (m: CaptureMode) => (h.record && (h.videoModes?.length ? h.videoModes.includes(m) : m !== 'window') ? null : 'Screen recording is not available here');
-  const record = ([['region', 'Record region…'], ['window', 'Record a window…'], ['screen', 'Record screen']] as const).map(([m, title]) =>
+  const record = ([['region', 'Record region…'], ['window', 'Record a window…'], ['screen', h.recordScreenAsks ? 'Record screen…' : 'Record screen']] as const).map(([m, title]) =>
     c(`record.${m}`, title, 'Capture', () => h.record?.(m), {
       shortcut: acceleratorToCommandShortcut(h.captureShortcuts?.[RECORD_KEY[m]]), keywords: ['video', 'record', 'recording', 'screencast', 'movie', m], disabled: noVideo(m),
     }));

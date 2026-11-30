@@ -1,4 +1,4 @@
-// "Capture window at a size" (advanced mode): the sizes offered and the last choice, kept per viewer.
+// "Capture sized window" (advanced mode): the sizes offered and the last choice, kept per viewer.
 
 /** The largest width or height the backend accepts (sc-capture `sized::MAX_SIDE`). */
 export const MAX_SIDE = 16_384;
