@@ -820,5 +820,8 @@ const strings: Record<string, string> = {
   "One more": "Bir fazla",
   "Steps always follow each other: raising the last one moves them all": "Adımlar her zaman ardışıktır: sonuncuyu artırmak hepsini kaydırır",
   "Background:": "Arka plan:",
+  "This error was shown:": "Şu hata gösterildi:",
+  "Report this error": "Bu hatayı bildir",
+  "Report this error to the SkitchCraft team": "Bu hatayı SkitchCraft ekibine bildir",
 };
 export default strings;

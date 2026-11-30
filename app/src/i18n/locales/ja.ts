@@ -820,5 +820,8 @@ const strings: Record<string, string> = {
   "One more": "1つ増やす",
   "Steps always follow each other: raising the last one moves them all": "手順は常に連番です。最後の番号を上げるとすべてがずれます",
   "Background:": "背景：",
+  "This error was shown:": "次のエラーが表示されました:",
+  "Report this error": "このエラーを報告",
+  "Report this error to the SkitchCraft team": "このエラーを SkitchCraft チームに報告",
 };
 export default strings;

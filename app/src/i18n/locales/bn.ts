@@ -820,5 +820,8 @@ const strings: Record<string, string> = {
   "One more": "এক বেশি",
   "Steps always follow each other: raising the last one moves them all": "ধাপগুলো সবসময় পরপর থাকে: শেষটির নম্বর বাড়ালে সবগুলো সরে যায়",
   "Background:": "পটভূমি:",
+  "This error was shown:": "এই ত্রুটিটি দেখানো হয়েছিল:",
+  "Report this error": "এই ত্রুটিটি জানান",
+  "Report this error to the SkitchCraft team": "এই ত্রুটিটি SkitchCraft দলকে জানান",
 };
 export default strings;
