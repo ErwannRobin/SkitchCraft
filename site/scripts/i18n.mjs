@@ -7,13 +7,16 @@
 // - the inner HTML of every element marked `data-i18n` (the key is that HTML, with its white space collapsed);
 // - the attributes alt, aria-label, title, placeholder, data-alt and data-cap, and the content of the description,
 //   og: and twitter: texts;
-// - on the home page, the og:locale tags and the texts of the structured data (JSON-LD), which repeat the page's.
+// - on the home page, the og:locale tags and the texts of the structured data (JSON-LD), which repeat the page's, and the
+//   link preview's picture: public/img/og-<code>.jpg, made from og/card.html, whose texts are keys too (npm run og-image).
 // Any other text with a letter in it is an error, unless it is in KEEP: a new string cannot go out untranslated.
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { LANGUAGES, RTL } from '../public/locales/index.js';
 
 export const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
+/** The link preview's source (og/card.html): its texts are keys of the locale files. */
+export const CARD = fileURLToPath(new URL('../og/card.html', import.meta.url));
 const ORIGIN = 'https://skitchcraft.com';
 /** The pages that exist in every language; the English source of each is public/<name>.html. */
 export const PAGES = ['index', 'privacy', 'feedback', '404'];
@@ -24,7 +27,7 @@ const META = new Set(['description', 'og:title', 'og:description', 'og:image:alt
 /** Text that stays as it is in every language: names, keys of the keyboard, sample data and the hidden honeypot. */
 const KEEP = new Set([
   'SkitchCraft', 'Skitch', 'CleanShot X', 'Shottr', 'Flameshot', 'ShareX', 'macOS', 'Windows', 'Linux', '© 2026 SkitchCraft',
-  '⌘', 'K', 'Dashboard', 'lumen-production', 'sk_live_9fK2mQ7xTr4bZ1', 'Website', ...LANGUAGES.map((l) => l.name),
+  'skitchcraft.com', '⌘', 'K', 'Dashboard', 'lumen-production', 'sk_live_9fK2mQ7xTr4bZ1', 'Website', ...LANGUAGES.map((l) => l.name),
 ]);
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const LETTER = /\p{L}/u;
@@ -98,6 +101,9 @@ export function parsePage(html) {
   return { keys: [...keys], edits };
 }
 
+/** The address of the link preview's picture in `code`. */
+export const ogImage = (code) => `${ORIGIN}/img/${code === 'en' ? 'og' : `og-${code}`}.jpg`;
+
 const escAttr = (s) => s.replace(/&(?![#\w]+;)/g, '&amp;').replace(/"/g, '&quot;');
 
 /** The og:locale tags of the page in `code`: its own locale, then every other language's as an alternate. */
@@ -159,6 +165,7 @@ export function renderPage(html, page, code, dict, name = 'index') {
     swap(`<link rel="canonical" href="${ORIGIN}/">`, `<link rel="canonical" href="${url}">`);
     swap(`<meta property="og:url" content="${ORIGIN}/">`, `<meta property="og:url" content="${url}">`);
     swap(ogLocales('en'), ogLocales(code));
+    for (const tag of ['property="og:image"', 'name="twitter:image"']) swap(`<meta ${tag} content="${ORIGIN}/img/og.jpg">`, `<meta ${tag} content="${ogImage(code)}">`);
     const ld = out.match(LD_JSON);
     if (!ld) throw new Error(`${code}: ${name}.html has no structured data`);
     out = out.replace(LD_JSON, () => ld[1] + translateData(JSON.parse(ld[2]), code, dict, url) + ld[3]);
@@ -186,7 +193,7 @@ export async function scriptKeys() {
 /** Every key, pages and scripts: what each locale file must hold. */
 export async function allKeys() {
   const keys = new Set(await scriptKeys());
-  for (const name of PAGES) for (const key of parsePage(await readFile(`${PUBLIC}${name}.html`, 'utf8')).keys) keys.add(key);
+  for (const file of [...PAGES.map((name) => `${PUBLIC}${name}.html`), CARD]) for (const key of parsePage(await readFile(file, 'utf8')).keys) keys.add(key);
   return [...keys];
 }
 

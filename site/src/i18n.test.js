@@ -2,8 +2,8 @@
 // can be written.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { allKeys, INDEXED, loadLocale, normalize, ogLocales, parsePage, PUBLIC, renderPage, sitemap, structuredData } from '../scripts/i18n.mjs';
+import { access, readFile } from 'node:fs/promises';
+import { allKeys, CARD, INDEXED, loadLocale, normalize, ogImage, ogLocales, parsePage, PUBLIC, renderPage, sitemap, structuredData } from '../scripts/i18n.mjs';
 import { LANGUAGES, RTL } from '../public/locales/index.js';
 
 const html = await readFile(`${PUBLIC}index.html`, 'utf8');
@@ -21,6 +21,12 @@ test('the pages have no text outside data-i18n', () => {
   assert.doesNotThrow(() => parsePage(privacy));
   assert.doesNotThrow(() => parsePage(lost));
   assert.doesNotThrow(() => parsePage(feedback));
+});
+
+test('the link preview has no text outside data-i18n, and a picture in every language', async () => {
+  const card = await readFile(CARD, 'utf8');
+  assert.doesNotThrow(() => parsePage(card));
+  for (const { code } of LANGUAGES) await access(`${PUBLIC}img/${code === 'en' ? 'og' : `og-${code}`}.jpg`);
 });
 
 for (const code of codes) {
@@ -48,6 +54,7 @@ for (const code of codes) {
     assert.equal(out.match(/ selected>/g).length, 1);
     assert.match(out, new RegExp(`<a [^>]*href="/${code}/privacy"`));
     assert.ok(out.includes(ogLocales(code)), `${code}: og:locale`);
+    for (const tag of ['property="og:image"', 'name="twitter:image"']) assert.ok(out.includes(`<meta ${tag} content="${ogImage(code)}">`), `${code}: ${tag}`);
     const faq = structuredData(out)['@graph'].find((n) => n['@type'] === 'FAQPage');
     assert.equal(faq.inLanguage, code);
     assert.equal(faq.url, `https://skitchcraft.com/${code}/`);
