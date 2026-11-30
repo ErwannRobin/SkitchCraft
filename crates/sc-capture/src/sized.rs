@@ -8,11 +8,15 @@
 //! 3. A second capture. A pixel too many (the rounding to whole points) is cut on the right and the bottom.
 //! 4. The window gets its size back, when asked.
 //!
-//! - macOS: the Accessibility API resizes the window (this app needs Accessibility access); `screencapture -l`
-//!   captures it without its shadow, even when other windows cover it.
+//! A window in full screen cannot take another size: it leaves full screen before step 1 and, when its size is given
+//! back, goes back to full screen after step 4.
+//!
+//! - macOS: the Accessibility API resizes the window and takes it out of full screen (this app needs Accessibility
+//!   access); `screencapture -l` captures it without its shadow, even when other windows cover it. The window is
+//!   looked up wherever it is: an app in full screen has a Space of its own.
 //! - Windows: `SetWindowPos`, with the invisible resize borders added; GDI captures the visible frame on screen, so
 //!   the window must be in front ([`bring_to_front`]) and this app's window out of the way.
-//! - Linux X11: `wmctrl` or `xdotool` resizes, `import` or `maim` captures the window, without the frame that the
+//! - Linux X11: `wmctrl` or `xdotool` resizes and takes the window out of full screen, `import` or `maim` captures the window, without the frame that the
 //!   window manager draws around it. Wayland lets no app resize another app's window: not available.
 //!
 //! An app can refuse a size (a minimum, maximum or fixed size, a terminal that sizes by whole characters): the
@@ -33,6 +37,8 @@ const SETTLE: Duration = Duration::from_millis(1500);
 const POLL: Duration = Duration::from_millis(100);
 /// Time for the app to lay out and paint at its new size.
 const PAINT: Duration = Duration::from_millis(350);
+/// How long leaving full screen may take (macOS animates it).
+const LEAVE_FULL_SCREEN: Duration = Duration::from_secs(4);
 
 /// A capture made at an asked size.
 #[derive(Debug)]
@@ -104,6 +110,37 @@ pub fn request_access() -> Result<(), CaptureError> {
     }
 }
 
+/// How the window is resized and taken out of (and back into) full screen: the system's way ([`System`]) or the
+/// app's own, for its own windows.
+pub trait Resizer {
+    /// Makes the window `w` x `h` in its units (the units of [`WindowInfo::rect`]).
+    fn set_size(&self, win: &WindowInfo, w: f64, h: f64) -> Result<(), CaptureError>;
+    /// True when the window is in full screen (false when that is not known).
+    fn full_screen(&self, _win: &WindowInfo) -> bool {
+        false
+    }
+    /// Puts the window into full screen or takes it out.
+    fn set_full_screen(&self, _win: &WindowInfo, _on: bool) -> Result<(), CaptureError> {
+        Ok(())
+    }
+}
+
+/// The system's way to resize another app's window (macOS: the Accessibility API; Windows: `SetWindowPos`; Linux:
+/// `wmctrl` or `xdotool`).
+pub struct System;
+
+impl Resizer for System {
+    fn set_size(&self, win: &WindowInfo, w: f64, h: f64) -> Result<(), CaptureError> {
+        platform::set_size(win, w, h)
+    }
+    fn full_screen(&self, win: &WindowInfo) -> bool {
+        platform::full_screen(win)
+    }
+    fn set_full_screen(&self, win: &WindowInfo, on: bool) -> Result<(), CaptureError> {
+        platform::set_full_screen(win, on)
+    }
+}
+
 /// Captures `win` at `width` x `height` pixels (see the module's steps). `restore`: give the window its size back.
 pub fn capture(
     win: &WindowInfo,
@@ -111,17 +148,19 @@ pub fn capture(
     height: u32,
     restore: bool,
 ) -> Result<SizedShot, CaptureError> {
-    capture_with(win, width, height, restore, platform::set_size)
+    capture_with(win, width, height, restore, &System)
 }
 
-/// [`capture`], with `resize` making the window `w` x `h` in its units (the units of [`WindowInfo::rect`]) in place
-/// of the system's way: this app resizes its own windows itself.
+/// [`capture`], with `resizer` in place of the system's way: this app resizes its own windows itself.
+///
+/// A window in full screen cannot take another size: it leaves full screen first, and goes back to it after when
+/// `restore` asks for it.
 pub fn capture_with(
     win: &WindowInfo,
     width: u32,
     height: u32,
     restore: bool,
-    resize: impl Fn(&WindowInfo, f64, f64) -> Result<(), CaptureError>,
+    resizer: &dyn Resizer,
 ) -> Result<SizedShot, CaptureError> {
     if !(1..=MAX_SIDE).contains(&width) || !(1..=MAX_SIDE).contains(&height) {
         return Err(CaptureError::Failed(format!(
@@ -138,19 +177,68 @@ pub fn capture_with(
         ));
     }
     let now = current(win).ok_or_else(closed)?;
-    let first = platform::grab(&now)?;
+    let full = resizer.full_screen(&now);
+    let shot = if full {
+        resizer.set_full_screen(&now, false)?;
+        left_full_screen(&now).and_then(|left| resized_shot(&left, width, height, restore, resizer))
+    } else {
+        resized_shot(&now, width, height, restore, resizer)
+    };
+    if full && restore {
+        let _ = resizer.set_full_screen(&now, true);
+    }
+    shot
+}
+
+/// Steps 1 to 4 on a window that is not in full screen.
+fn resized_shot(
+    now: &WindowInfo,
+    width: u32,
+    height: u32,
+    restore: bool,
+    resizer: &dyn Resizer,
+) -> Result<SizedShot, CaptureError> {
+    let first = platform::grab(now)?;
     let scale = scale_of(first.dimensions(), (now.rect.w, now.rect.h));
     let target = units_for(width, height, scale);
     let slack = slack(scale);
     if same_size((now.rect.w, now.rect.h), target) {
         return Ok(fit(first, width, height, slack));
     }
-    resize(&now, target.0, target.1)?;
-    let shot = settle(&now, target).and_then(|resized| platform::grab(&resized));
-    if restore && let Some(back) = current(&now) {
-        let _ = resize(&back, now.rect.w, now.rect.h);
+    resizer.set_size(now, target.0, target.1)?;
+    let shot = settle(now, target).and_then(|resized| platform::grab(&resized));
+    if restore && let Some(back) = current(now) {
+        let _ = resizer.set_size(&back, now.rect.w, now.rect.h);
     }
     Ok(fit(shot?, width, height, slack))
+}
+
+/// Waits until the window has left full screen (its size changed, then stayed the same), then lets it paint.
+///
+/// macOS takes the window out of the window list while it animates out of full screen (about half a second): a
+/// window that is not seen is waited for, not taken as closed.
+fn left_full_screen(win: &WindowInfo) -> Result<WindowInfo, CaptureError> {
+    let full = (win.rect.w, win.rect.h);
+    let start = Instant::now();
+    let mut last: Option<(f64, f64)> = None;
+    loop {
+        std::thread::sleep(POLL);
+        let size = current(win).map(|w| (w.rect.w, w.rect.h));
+        if let (Some(size), Some(before)) = (size, last)
+            && !same_size(size, full)
+            && same_size(size, before)
+        {
+            break;
+        }
+        last = size;
+        if start.elapsed() >= LEAVE_FULL_SCREEN {
+            return Err(CaptureError::Failed(
+                "the window did not leave full screen".into(),
+            ));
+        }
+    }
+    std::thread::sleep(PAINT);
+    current(win).ok_or_else(closed)
 }
 
 fn closed() -> CaptureError {
@@ -244,6 +332,12 @@ mod platform {
     pub(super) fn set_size(_: &WindowInfo, _: f64, _: f64) -> Result<(), CaptureError> {
         Err(CaptureError::Unavailable("not available here".into()))
     }
+    pub(super) fn full_screen(_: &WindowInfo) -> bool {
+        false
+    }
+    pub(super) fn set_full_screen(_: &WindowInfo, _: bool) -> Result<(), CaptureError> {
+        Ok(())
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -313,7 +407,11 @@ mod mac {
         ) -> CFTypeRef;
         fn CFRetain(p: CFTypeRef) -> CFTypeRef;
         fn CFRelease(p: CFTypeRef);
+        fn CFGetTypeID(p: CFTypeRef) -> usize;
+        fn CFBooleanGetTypeID() -> usize;
+        fn CFBooleanGetValue(b: CFTypeRef) -> u8;
         static kCFBooleanTrue: CFTypeRef;
+        static kCFBooleanFalse: CFTypeRef;
         static kCFTypeDictionaryKeyCallBacks: Opaque;
         static kCFTypeDictionaryValueCallBacks: Opaque;
     }
@@ -473,11 +571,43 @@ mod mac {
         }
     }
 
+    /// True when the window is in full screen (`AXFullScreen`).
+    pub(super) fn full_screen(win: &WindowInfo) -> bool {
+        if !trusted() {
+            return false;
+        }
+        let Ok(el) = find(win) else {
+            return false;
+        };
+        let Ok(value) = copy_attr(el.0, c"AXFullScreen") else {
+            return false;
+        };
+        // SAFETY: a live CoreFoundation object; its value is read only when it is a CFBoolean.
+        unsafe { CFGetTypeID(value.0) == CFBooleanGetTypeID() && CFBooleanGetValue(value.0) != 0 }
+    }
+
+    pub(super) fn set_full_screen(win: &WindowInfo, on: bool) -> Result<(), CaptureError> {
+        if !trusted() {
+            return Err(denied());
+        }
+        let el = find(win)?;
+        let attr = cfstr(c"AXFullScreen");
+        // SAFETY: CoreFoundation constants.
+        let value = unsafe { if on { kCFBooleanTrue } else { kCFBooleanFalse } };
+        // SAFETY: live element, attribute name and value.
+        match unsafe { AXUIElementSetAttributeValue(el.0, attr.0, value) } {
+            0 => Ok(()),
+            AX_API_DISABLED => Err(denied()),
+            e => Err(CaptureError::Failed(format!(
+                "the app did not let its window leave full screen (Accessibility error {e})"
+            ))),
+        }
+    }
+
+    /// The window's rectangle, wherever it is: a window in full screen has a Space of its own, and a window that
+    /// leaves it may go back to a Space that is not shown.
     pub(super) fn rect(win: &WindowInfo) -> Option<Rect> {
-        crate::window_list::list_with_own()
-            .into_iter()
-            .find(|w| w.id == win.id)
-            .map(|w| w.rect)
+        crate::window_list::mac_window(win.id).map(|w| w.rect)
     }
 
     /// `screencapture -l`: the window alone, without its shadow, even behind other windows.
@@ -496,7 +626,11 @@ mod mac {
             .status()
             .map_err(|e| CaptureError::Failed(format!("cannot start screencapture: {e}")))?;
         if !status.success() || !std::fs::metadata(&out).is_ok_and(|m| m.len() > 0) {
-            return Err(closed());
+            return Err(if rect(win).is_some() {
+                CaptureError::Failed("macOS could not capture the window".into())
+            } else {
+                closed()
+            });
         }
         let img = image::open(&out)
             .map_err(|e| CaptureError::Failed(format!("cannot read the capture: {e}")))?;
@@ -608,6 +742,16 @@ mod win32 {
         Ok(())
     }
 
+    /// A "full screen" window on Windows is a window without a frame the size of its monitor: it takes another
+    /// size like any window.
+    pub(super) fn full_screen(_: &WindowInfo) -> bool {
+        false
+    }
+
+    pub(super) fn set_full_screen(_: &WindowInfo, _: bool) -> Result<(), CaptureError> {
+        Ok(())
+    }
+
     /// The visible frame as it is on screen (the window must be in front).
     pub(super) fn grab(win: &WindowInfo) -> Result<RgbaImage, CaptureError> {
         let r = visible(hwnd(win.id)).ok_or_else(closed)?;
@@ -686,6 +830,27 @@ mod x11 {
         }
     }
 
+    /// True when the window manager has the window in full screen (`_NET_WM_STATE_FULLSCREEN`).
+    pub(super) fn full_screen(win: &WindowInfo) -> bool {
+        run("xprop", &args(&["-id", &hex(win.id), "_NET_WM_STATE"]))
+            .is_ok_and(|s| is_full_screen(&s))
+    }
+
+    pub(super) fn set_full_screen(win: &WindowInfo, on: bool) -> Result<(), CaptureError> {
+        let id = hex(win.id);
+        if which_tool("wmctrl").is_some() {
+            let state = if on {
+                "add,fullscreen"
+            } else {
+                "remove,fullscreen"
+            };
+            run("wmctrl", &args(&["-i", "-r", &id, "-b", state])).map(drop)
+        } else {
+            let state = if on { "--add" } else { "--remove" };
+            run("xdotool", &args(&["windowstate", state, "FULLSCREEN", &id])).map(drop)
+        }
+    }
+
     pub(super) fn grab(win: &WindowInfo) -> Result<RgbaImage, CaptureError> {
         let dir = tempfile::Builder::new()
             .prefix("sc-capture-")
@@ -713,6 +878,16 @@ mod x11 {
             .map_err(|e| CaptureError::Failed(format!("cannot read the capture: {e}")))?;
         Ok(img.into_rgba8())
     }
+}
+
+/// Linux X11: true when `xprop`'s output for `_NET_WM_STATE` holds the full screen state.
+#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+pub(crate) fn is_full_screen(xprop: &str) -> bool {
+    xprop.split_once('=').is_some_and(|(_, atoms)| {
+        atoms
+            .split(',')
+            .any(|a| a.trim() == "_NET_WM_STATE_FULLSCREEN")
+    })
 }
 
 #[cfg(test)]
@@ -747,6 +922,17 @@ mod tests {
 
     fn img(w: u32, h: u32) -> RgbaImage {
         RgbaImage::from_pixel(w, h, image::Rgba([1, 2, 3, 255]))
+    }
+
+    #[test]
+    fn full_screen_state_is_read_from_xprop() {
+        assert!(is_full_screen(
+            "_NET_WM_STATE(ATOM) = _NET_WM_STATE_FOCUSED, _NET_WM_STATE_FULLSCREEN\n"
+        ));
+        assert!(!is_full_screen(
+            "_NET_WM_STATE(ATOM) = _NET_WM_STATE_MAXIMIZED_VERT, _NET_WM_STATE_MAXIMIZED_HORZ\n"
+        ));
+        assert!(!is_full_screen("_NET_WM_STATE:  not found.\n"));
     }
 
     #[test]

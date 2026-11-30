@@ -216,10 +216,7 @@ pub async fn capture_window_at_size(
         }
         let shot = match own {
             Some(w) => {
-                sc_capture::sized::capture_with(&target, width, height, restore, |_, w2, h2| {
-                    w.set_size(tauri::LogicalSize::new(w2, h2))
-                        .map_err(|e| CaptureError::Failed(format!("cannot resize the window: {e}")))
-                })
+                sc_capture::sized::capture_with(&target, width, height, restore, &OwnResizer(w))
             }
             None => sc_capture::sized::capture(&target, width, height, restore),
         }
@@ -333,6 +330,35 @@ fn own_resizer(
     {
         let _ = (me, target);
         None
+    }
+}
+
+/// Resizes one of this app's own windows (macOS: the Accessibility API would wait for the main thread, which waits
+/// for the capture).
+struct OwnResizer(WebviewWindow);
+
+impl sc_capture::sized::Resizer for OwnResizer {
+    fn set_size(
+        &self,
+        _: &sc_capture::window_list::WindowInfo,
+        w: f64,
+        h: f64,
+    ) -> Result<(), CaptureError> {
+        self.0
+            .set_size(tauri::LogicalSize::new(w, h))
+            .map_err(|e| CaptureError::Failed(format!("cannot resize the window: {e}")))
+    }
+    fn full_screen(&self, _: &sc_capture::window_list::WindowInfo) -> bool {
+        self.0.is_fullscreen().unwrap_or(false)
+    }
+    fn set_full_screen(
+        &self,
+        _: &sc_capture::window_list::WindowInfo,
+        on: bool,
+    ) -> Result<(), CaptureError> {
+        self.0
+            .set_fullscreen(on)
+            .map_err(|e| CaptureError::Failed(format!("cannot change full screen: {e}")))
     }
 }
 

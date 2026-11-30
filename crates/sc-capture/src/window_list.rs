@@ -70,11 +70,27 @@ pub fn list_with_own() -> Vec<WindowInfo> {
 
 #[cfg(target_os = "macos")]
 fn list_platform() -> Vec<WindowInfo> {
+    mac_windows("$.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0")
+}
+
+/// macOS: the window `id`, wherever it is (on a Space that is not shown, such as the Space of an app in full screen,
+/// included); `None` when it is gone.
+#[cfg(target_os = "macos")]
+pub(crate) fn mac_window(id: u64) -> Option<WindowInfo> {
+    // 8: kCGWindowListOptionIncludingWindow, the window `id` alone
+    mac_windows(&format!("8, {id}"))
+        .into_iter()
+        .find(|w| w.id == id)
+}
+
+/// macOS: the windows that `CGWindowListCopyWindowInfo(<args>)` gives, front to back.
+#[cfg(target_os = "macos")]
+fn mac_windows(args: &str) -> Vec<WindowInfo> {
     const SCRIPT: &str = r#"
 ObjC.import('CoreGraphics');
 ObjC.import('Foundation');
 var me = $.NSProcessInfo.processInfo.processIdentifier;
-var info = ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0));
+var info = ObjC.castRefToObject($.CGWindowListCopyWindowInfo(ARGS));
 var out = [];
 for (var i = 0; i < info.count; i++) {
   var w = info.objectAtIndex(i);
@@ -86,8 +102,9 @@ for (var i = 0; i < info.count; i++) {
 }
 JSON.stringify(out);
 "#;
+    let script = SCRIPT.replace("ARGS", args);
     let out = std::process::Command::new("/usr/bin/osascript")
-        .args(["-l", "JavaScript", "-e", SCRIPT])
+        .args(["-l", "JavaScript", "-e", &script])
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .output();
