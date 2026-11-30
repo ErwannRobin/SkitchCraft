@@ -185,6 +185,7 @@ make version                           # the next version, committed (see "Makin
 make release-mac                       # builds, signs, notarizes, shows the files, asks before uploading
 NOTES=notes.txt make release-mac       # release notes from a file instead of the local tag v<version>
 PUBLISH=0 make release-mac             # build only (target/release-mac/<version>/)
+make release-mac-upload                # upload that build later, without building or notarizing again
 ```
 
 It needs the updater key (`~/.tauri/skitchcraft.key`, or `KEY=path`) and `npx wrangler login`. It signs with the
@@ -194,6 +195,10 @@ keychain, "SkitchCraft notarization" and "SkitchCraft updater key". The `APPLE_*
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` variables, when set, win over the keychain. Only macOS is built: the new `latest.json` keeps the previous Windows and Linux download links, but apps on
 those systems get no update until the Release workflow publishes one. Do not push the `v<version>` tag while
 publishing this way: it starts the Release workflow, which would publish again over it.
+
+`make release-mac-upload` uploads the last build of the current version, for example after answering no at the
+question or after a failed upload. It stops, uploading nothing, when the version cannot be published or when another
+release went online since the build (build again then: `latest.json` would hold old Windows and Linux links).
 
 ## What the app does for the beta
 

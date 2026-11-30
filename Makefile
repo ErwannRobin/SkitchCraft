@@ -17,14 +17,14 @@ SELFTEST_IMAGE  ?= $(BENCH_IMAGE)
 SELFTEST_REPORT ?= target/selftest.json
 
 .PHONY: help setup dev dev-ui build bundle run test test-rust test-ui fmt fmt-check clippy \
-        typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export version release-mac release-mac-setup \
+        typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export version release-mac release-mac-upload release-mac-setup \
         release-appstore promo promo-studio promo-test \
         pull prune clean distclean
 
 help: ## List available targets
 	@awk 'BEGIN {FS = ":.*## "} \
 		/^## / {printf "\n\033[1m%s\033[0m\n", substr($$0, 4)} \
-		/^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+		/^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-19s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 ## Setup
 
@@ -44,14 +44,16 @@ dev: $(APP_DEPS) ## Desktop app with hot reload (tauri dev)
 dev-ui: $(APP_DEPS) ## UI only, in a browser, with the mock backend
 	cd app && npm run dev
 
+run: build ## Release app; open an image or folder with FILE=path
+	$(APP_BIN) $(FILE)
+
+## Build
+
 build: $(APP_DEPS) ## Release app without installers -> target/release/skitchcraft
 	cd app && npm run tauri -- build --no-bundle
 
 bundle: $(APP_DEPS) ## Installers for the current OS (.app/.dmg, .msi/.exe or .deb/.rpm/.AppImage)
 	cd app && npm run tauri build
-
-run: build ## Release app; open an image or folder with FILE=path
-	$(APP_BIN) $(FILE)
 
 ## Quality
 
@@ -96,6 +98,23 @@ selftest: build $(SELFTEST_IMAGE) ## End-to-end self-test of the release app (SE
 
 ci: check bench selftest ## Everything CI runs, locally
 
+## Release
+
+version: ## New version, committed: next patch, or V=minor|major|1.2.3 (docs/beta.md)
+	@./scripts/release/version.sh
+
+release-mac: $(APP_DEPS) $(SITE_DEPS) ## Build the macOS release here and publish it (no GitHub Actions, docs/beta.md)
+	@./scripts/release/mac.sh
+
+release-mac-upload: $(SITE_DEPS) ## Upload the macOS release already built by release-mac, without building again
+	@./scripts/release/mac-upload.sh
+
+release-mac-setup: ## Save the notarization login and the updater key password in the keychain (once, for release-mac)
+	@./scripts/release/mac-setup.sh
+
+release-appstore: $(APP_DEPS) ## Build the Mac App Store package (.pkg) here, for Transporter (docs/app-store.md)
+	@./scripts/release/appstore.sh
+
 ## Site
 
 site-preview: $(SITE_DEPS) ## Landing page locally (wrangler dev, local KV store)
@@ -114,18 +133,6 @@ site-export: $(SITE_DEPS) ## Save the waitlist to site/waitlist.csv (private, gi
 feedback-export: $(SITE_DEPS) ## Save the feedback sent from the app to site/feedback.csv (private, git-ignored)
 	@cd site && npm run -s export-feedback > feedback.csv || { rm -f feedback.csv; exit 1; }
 	@echo "Saved site/feedback.csv"
-
-version: ## New version, committed: next patch, or V=minor|major|1.2.3 (docs/beta.md)
-	@./scripts/release/version.sh
-
-release-mac: $(APP_DEPS) $(SITE_DEPS) ## Build the macOS release here and publish it (no GitHub Actions, docs/beta.md)
-	@./scripts/release/mac.sh
-
-release-mac-setup: ## Save the notarization login and the updater key password in the keychain (once, for release-mac)
-	@./scripts/release/mac-setup.sh
-
-release-appstore: $(APP_DEPS) ## Build the Mac App Store package (.pkg) here, for Transporter (docs/app-store.md)
-	@./scripts/release/appstore.sh
 
 ## Promo video
 

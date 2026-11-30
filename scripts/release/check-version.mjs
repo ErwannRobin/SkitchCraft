@@ -5,8 +5,8 @@
 //   node scripts/release/check-version.mjs <version>
 //
 // Exit status: 0 the version can be published, 1 it cannot, 2 the site could not be read.
-// Used by `make version` (scripts/release/version.sh), `make release-mac` (scripts/release/mac.sh) and the Release
-// workflow. SC_DOWNLOAD_URL replaces https://skitchcraft.com/download (tests).
+// Used by `make version` (scripts/release/version.sh), `make release-mac` and `make release-mac-upload`
+// (scripts/release/mac.sh, scripts/release/mac-upload.sh) and the Release workflow. SC_DOWNLOAD_URL replaces https://skitchcraft.com/download (tests).
 import { pathToFileURL } from "node:url";
 import { BASE_URL } from "./manifest.mjs";
 
