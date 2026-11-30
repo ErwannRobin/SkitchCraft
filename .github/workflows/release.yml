@@ -7,6 +7,9 @@ name: Release
 #   - push a tag `v<version>` (the version of app/src-tauri/tauri.conf.json): build and publish;
 #   - run it by hand: build only, unless "publish" is ticked. The installers are kept as workflow artifacts.
 #
+# A version is published only once, and must be newer than the release online (scripts/release/check-version.mjs):
+# `make version` makes the next one.
+#
 # Missing secrets never fail the build: macOS is then signed ad hoc (not notarized), and without the updater key no
 # update bundle is made (the installers still work, the in-app update does not see the release).
 on:
@@ -52,6 +55,9 @@ jobs:
           fi
       - name: Manifest script tests
         run: node --test scripts/release/*.test.mjs
+      - name: The version was never published (a version is published only once)
+        if: github.ref_type == 'tag' || inputs.publish
+        run: node scripts/release/check-version.mjs "${{ steps.version.outputs.version }}"
 
   build:
     name: Build (${{ matrix.name }})
@@ -197,6 +203,8 @@ jobs:
             git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.txt"
           fi
           cat "$RUNNER_TEMP/notes.txt"
+      - name: The version is still unpublished
+        run: node scripts/release/check-version.mjs "$VERSION"
       - name: Build the update manifest
         run: |
           node scripts/release/manifest.mjs release "$VERSION" "$RUNNER_TEMP/notes.txt" > latest.json
