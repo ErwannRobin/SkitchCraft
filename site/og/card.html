@@ -2,8 +2,9 @@
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<title>SkitchCraft link preview</title>
-<!-- The link preview (og:image), 1200 x 630. `npm run og-image` renders it to public/img/og.jpg. -->
+<title>SkitchCraft</title>
+<!-- The link preview (og:image), 1200 x 630, in the language of `?lang=<code>` (English by default). `npm run og-image`
+     renders it to public/img/og.jpg (English) and public/img/og-<code>.jpg. Its texts are keys of public/locales/. -->
 <link rel="stylesheet" href="/styles.css">
 <style>
   html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
@@ -14,7 +15,8 @@
   .copy { position: absolute; left: 60px; top: 52px; width: 510px; }
   .brand { display: flex; align-items: center; gap: 12px; font: 800 28px/1 var(--display); color: var(--fg); }
   .brand img { width: 44px; height: 44px; border-radius: 10px; }
-  h1.halo { margin: 30px 0 0; font-size: 72px; line-height: .98; }
+  h1.halo { margin: 30px 0 0; max-width: 460px; font-size: 72px; line-height: .98; text-wrap: balance; word-break: keep-all; }
+  /* the texts shrink when a language makes them longer than the English (see fit() below) */
   .slogan { justify-content: flex-start; margin: 24px 0 0 -6px; font-size: 38px; gap: .3em .5em; }
   .sl, .sl::before, .sl::after { animation: none !important; }
   .feats { list-style: none; margin: 34px 0 0; padding: 0; display: grid; gap: 14px; width: 440px; }
@@ -31,22 +33,54 @@
 <body>
   <div class="copy">
     <div class="brand"><img src="/img/icon.png" alt="">SkitchCraft</div>
-    <h1 class="halo">Skitch,<br>reinvented.</h1>
-    <p class="slogan"><span class="sl sl-capture">Capture.</span> <span class="sl sl-annotate">Annotate.</span> <span class="sl sl-share">Share.</span></p>
+    <h1 class="halo" data-i18n>Skitch, reinvented.</h1>
+    <p class="slogan"><span class="sl sl-capture" data-i18n>Capture.</span> <span class="sl sl-annotate" data-i18n>Annotate.</span> <span class="sl sl-share" data-i18n>Share.</span></p>
     <ul class="feats">
-      <li data-icon="i-capture">Annotate screenshots and screen recordings</li>
-      <li data-icon="i-doc">Quick text edits in PDFs</li>
-      <li data-icon="i-film">GIF and video annotation</li>
+      <li data-icon="i-capture"><span data-i18n>Annotate screenshots and screen recordings</span></li>
+      <li data-icon="i-doc"><span data-i18n>Quick text edits in PDFs</span></li>
+      <li data-icon="i-film"><span data-i18n>GIF and video annotation</span></li>
     </ul>
   </div>
   <img class="shot" src="/og/app.jpg" alt="">
-  <p class="where"><b>skitchcraft.com</b><i></i>macOS, Windows, Linux<i></i>Private beta</p>
+  <p class="where"><b>skitchcraft.com</b><i></i><span data-i18n>macOS, Windows, Linux</span><i></i><span data-i18n>Private beta</span></p>
   <script type="module">
     import { mountSprite } from '/icons.js';
+    import { RTL } from '/locales/index.js';
+    const code = new URLSearchParams(location.search).get('lang') ?? 'en';
+    if (code !== 'en') {
+      const dict = (await import(`/locales/${code}.js`)).default;
+      for (const el of document.querySelectorAll('[data-i18n]')) {
+        const key = el.innerHTML.replace(/\s+/g, ' ').trim();
+        if (!(key in dict)) throw new Error(`${code}: no translation for ${key}`);
+        el.innerHTML = dict[key];
+      }
+      document.documentElement.lang = code;
+      if (RTL.has(code)) document.documentElement.dir = 'rtl';
+      document.querySelector('.shot').src = `/og/app-${code}.jpg`;
+    }
     mountSprite();
     for (const li of document.querySelectorAll('[data-icon]')) li.insertAdjacentHTML('afterbegin', `<svg aria-hidden="true"><use href="#${li.dataset.icon}"/></svg>`);
     await document.fonts.ready;
     await Promise.all([...document.images].map((i) => i.decode()));
+    // A language longer than English shrinks its texts, a pixel at a time, so they keep to the card (English fits as it is).
+    const size = (els) => parseFloat(getComputedStyle(els[0]).fontSize);
+    const shrink = (els, min, tooBig) => {
+      for (let px = size(els); tooBig() && px > min; px--) for (const el of els) el.style.fontSize = `${px - 1}px`;
+    };
+    const overflows = (el) => el.scrollWidth > el.clientWidth + 1;
+    const h1 = document.querySelector('h1'), slogan = document.querySelector('.slogan'), feats = [...document.querySelectorAll('.feats li')];
+    const copy = document.querySelector('.copy'), where = document.querySelector('.where');
+    const copyTooTall = () => copy.getBoundingClientRect().bottom > 596;
+    // two lines like the English, or three at a smaller size when a long word needs a line of its own
+    shrink([h1], 44, () => overflows(h1) || h1.getBoundingClientRect().height > (size([h1]) > 58 ? 2.1 : 3.1) * size([h1]));
+    // the slogan's last word carries an arrow past its box: it keeps clear of the app as the English does
+    const clear = (el) => { const r = el.getBoundingClientRect(); return r.left >= 50 && r.right <= 520; };
+    shrink([slogan], 26, () => overflows(slogan) || slogan.getBoundingClientRect().height > 1.6 * size([slogan]) || ![...slogan.children].every(clear));
+    shrink(feats, 17, () => feats.some(overflows));
+    shrink([h1], 52, copyTooTall);
+    shrink(feats, 18, copyTooTall);
+    shrink([slogan], 28, copyTooTall);
+    shrink([where], 14, () => where.getBoundingClientRect().right > 1172 || where.getBoundingClientRect().left < 560);
     document.body.dataset.ready = '1';
   </script>
 </body>
