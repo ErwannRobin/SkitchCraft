@@ -804,6 +804,8 @@ const strings: Record<string, string> = {
   "Sounds: what this computer plays": "声音：这台电脑播放的内容",
   "Pointer in the video": "视频中的指针",
   "Capture sized window": "截取指定尺寸窗口",
+  "Record sized window": "录制指定尺寸窗口",
+  "Record sized window…": "录制指定尺寸窗口…",
   "Capture sized window…": "截取指定尺寸窗口…",
   "Sized window…": "指定尺寸窗口…",
   "Loading windows…": "正在载入窗口…",

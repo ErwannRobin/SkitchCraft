@@ -804,6 +804,8 @@ const strings: Record<string, string> = {
   "Sounds: what this computer plays": "ध्वनियाँ: यह कंप्यूटर जो चलाता है",
   "Pointer in the video": "वीडियो में पॉइंटर",
   "Capture sized window": "तय आकार की विंडो कैप्चर करें",
+  "Record sized window": "तय आकार की विंडो रिकॉर्ड करें",
+  "Record sized window…": "तय आकार की विंडो रिकॉर्ड करें…",
   "Capture sized window…": "तय आकार की विंडो कैप्चर करें…",
   "Sized window…": "तय आकार की विंडो…",
   "Loading windows…": "विंडो लोड हो रही हैं…",

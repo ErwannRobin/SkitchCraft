@@ -804,6 +804,8 @@ const strings: Record<string, string> = {
   "Sounds: what this computer plays": "Töne: was dieser Computer abspielt",
   "Pointer in the video": "Zeiger im Video",
   "Capture sized window": "Fenster in fester Größe aufnehmen",
+  "Record sized window": "Fenster in fester Größe als Video aufnehmen",
+  "Record sized window…": "Fenster in fester Größe als Video aufnehmen…",
   "Capture sized window…": "Fenster in fester Größe aufnehmen…",
   "Sized window…": "Fenster in fester Größe…",
   "Loading windows…": "Fenster werden geladen…",
