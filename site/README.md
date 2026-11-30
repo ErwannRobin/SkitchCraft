@@ -25,10 +25,10 @@ A one-page teaser for the private beta, plus the small backend behind its e-mail
   - `POST /api/feedback` (`src/feedback.js`) stores the messages sent from the app and from the feedback page, in the
     same namespace under `feedback:` keys.
   - `GET /download/*` (`src/downloads.js`) serves the beta builds and the update manifest from the R2 bucket
-    `skitchcraft-releases`. See [`docs/beta.md`](../docs/beta.md).
+    `skitchcraft-releases`, and counts each download in KV under `download:` keys. See [`docs/beta.md`](../docs/beta.md).
   - `src/agents.js` makes the page readable by AI agents (see [Agents](#agents)).
-  - `GET /admin/` (`src/admin.js`, with `public/admin/`) is the admin page: the waitlist and the feedback, behind a
-    password (see [Admin page](#admin-page)).
+  - `GET /admin/` (`src/admin.js`, with `public/admin/`) is the admin page: the waitlist, the feedback and the
+    downloads, behind a password (see [Admin page](#admin-page)).
 - `scripts/export-waitlist.mjs` prints the collected addresses as CSV; `scripts/export-feedback.mjs` the feedback.
 - `scripts/disposable-domains.mjs` rewrites `src/disposable-domains.js`, the throwaway e-mail domains the waitlist
   refuses.
@@ -139,7 +139,8 @@ Keep that file private.
 
 `https://<site>/admin/` shows the waitlist (totals, sign-ups per day, platform, language, country and source, the
 whole list with a CSV download) and the feedback sent from the app (counts per kind, messages per week, each message
-with its diagnostics and screenshot). English only: it is for the team, not for visitors.
+with its diagnostics and screenshot), and the downloads (installs and in-app updates per day, by source, platform,
+version and country, and the latest ones). English only: it is for the team, not for visitors.
 
 - It needs the Worker secret `ADMIN_PASSWORD`; without it `/admin` answers 404. Set it once:
   `npx wrangler secret put ADMIN_PASSWORD` (use a long random password). The browser asks for it; the user name is
@@ -196,6 +197,19 @@ npm test
 
 `GET /download/latest.json`, `/download/macos|windows|linux|linux-deb` (redirect to the newest installer) and
 `/download/<version>/<file>`: see [`docs/beta.md`](../docs/beta.md).
+
+Download counts (`src/downloads.js`): each `GET` of an installer or update bundle (not a `HEAD`, a `.sig` or
+`latest.json`) stores a record under `download:<day>:<hash>`, with the version, file, platform, kind, source, referring
+site and country, as JSON and as metadata.
+
+- The hash mixes the day, the visitor's address (its /64 network for IPv6) and the file: a second download of the same
+  file from the same address the same day finds the key and is not counted again. The address is not stored, and
+  nothing links an address across days.
+- `kind` is `update` when the in-app updater downloads (its `User-Agent` is `tauri-plugin-updater/…`), else `install`.
+- `source` is the link's `?src=` tag (or `utm_source`, or `ref`), cleaned like the waitlist's; the platform links pass it
+  on to the file they redirect to. `referrer` is the host of the `Referer` header, without `www.`.
+- Counting runs after the response (`waitUntil`) and never fails the download. It costs one KV read and, for a new
+  download, one write.
 
 ## Before going public
 

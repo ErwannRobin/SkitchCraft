@@ -87,3 +87,9 @@ export function feedbackMeta(record) {
   meta.preview = preview.join("");
   return meta;
 }
+
+/** A download's metadata (src/downloads.js): the whole record, which is short. */
+export function downloadMeta(record) {
+  const { createdAt, version, file, platform, kind, source, referrer, country } = record;
+  return { createdAt, version, file, platform, kind, source: source ?? "", referrer: referrer ?? "", country: country ?? null };
+}

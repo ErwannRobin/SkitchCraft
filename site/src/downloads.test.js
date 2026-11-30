@@ -58,3 +58,81 @@ test("without a bucket, downloads are 404", async () => {
   const res = await worker.fetch(new Request("https://skitchcraft.example/download/latest.json"), { ASSETS: env.ASSETS });
   assert.equal(res.status, 404);
 });
+
+// ---- counting ----
+
+function counted() {
+  const store = new Map();
+  return {
+    store,
+    env: {
+      ...env,
+      RELEASES: bucket({
+        "latest.json": manifest,
+        "0.1.0/SkitchCraft_0.1.0_universal.dmg": "dmg-bytes",
+        "0.1.0/SkitchCraft.app.tar.gz": "update-bytes",
+        "0.1.0/SkitchCraft.app.tar.gz.sig": "sig",
+      }),
+      WAITLIST: {
+        get: async (key) => store.get(key)?.value ?? null,
+        put: async (key, value, options = {}) => void store.set(key, { value, metadata: options.metadata ?? null }),
+      },
+    },
+  };
+}
+
+const fetchAs = (target, path, headers = {}, method = "GET") =>
+  worker.fetch(new Request(`https://skitchcraft.example${path}`, { method, headers: { "CF-Connecting-IP": "203.0.113.7", ...headers } }), target);
+
+test("a download is counted once per address, file and day, without the address", async () => {
+  const { store, env: target } = counted();
+  const dmg = "/download/0.1.0/SkitchCraft_0.1.0_universal.dmg";
+  await fetchAs(target, `${dmg}?src=newsletter`, { Referer: "https://www.skitchcraft.example/fr/" });
+  await fetchAs(target, dmg); // same address, same day: not counted again
+  await fetchAs(target, dmg, { "CF-Connecting-IP": "198.51.100.1" });
+  await fetchAs(target, dmg, {}, "HEAD"); // a HEAD is not a download
+  assert.equal(store.size, 2);
+  const [first] = [...store.values()];
+  assert.deepEqual({ ...first.metadata, createdAt: "" }, {
+    createdAt: "",
+    version: "0.1.0",
+    file: "SkitchCraft_0.1.0_universal.dmg",
+    platform: "macos",
+    kind: "install",
+    source: "newsletter",
+    referrer: "skitchcraft.example",
+    country: null,
+  });
+  for (const [key, { value }] of store) {
+    assert.match(key, /^download:\d{4}-\d{2}-\d{2}:[0-9a-f]{24}$/);
+    assert.ok(!value.includes("203.0.113") && !value.includes("198.51.100"));
+  }
+});
+
+test("the in-app updater's downloads are updates; signatures and the manifest are not counted", async () => {
+  const { store, env: target } = counted();
+  await fetchAs(target, "/download/0.1.0/SkitchCraft.app.tar.gz", { "User-Agent": "tauri-plugin-updater/2.14.1" });
+  await fetchAs(target, "/download/0.1.0/SkitchCraft.app.tar.gz.sig");
+  await fetchAs(target, "/download/latest.json");
+  assert.equal(store.size, 1);
+  assert.equal([...store.values()][0].metadata.kind, "update");
+});
+
+test("a platform link keeps its source tag through the redirect", async () => {
+  const res = await get("/download/macos?src=Twitter%20post!");
+  assert.equal(res.headers.get("Location"), "/download/0.1.0/SkitchCraft_0.1.0_universal.dmg?src=Twitterpost");
+});
+
+test("an IPv6 address is counted by its /64 network", async () => {
+  const { addressKey } = await import("./downloads.js");
+  assert.equal(addressKey("2001:db8:0:1::5"), addressKey("2001:0db8:0000:0001:ffff:1:2:3"));
+  assert.equal(addressKey("2001:db8::1"), "2001:db8:0:0");
+  assert.equal(addressKey("203.0.113.7"), "203.0.113.7");
+});
+
+test("a failing store never breaks the download", async () => {
+  const { env: target } = counted();
+  target.WAITLIST = { get: async () => { throw new Error("down"); }, put: async () => {} };
+  const res = await fetchAs(target, "/download/0.1.0/SkitchCraft_0.1.0_universal.dmg");
+  assert.equal(res.status, 200);
+});

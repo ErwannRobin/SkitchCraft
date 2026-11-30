@@ -1,8 +1,8 @@
 // Cloudflare Worker: serves the static site (from ./public) and handles the API:
 //   POST /api/waitlist   beta sign-ups (Workers KV)
 //   POST /api/feedback   messages from the app (Workers KV, same namespace, `feedback:` keys)
-//   GET  /download/*     beta builds and the updater manifest (R2)
-//   GET  /admin/*        the waitlist and the feedback, behind a password (src/admin.js)
+//   GET  /download/*     beta builds and the updater manifest (R2); each download is counted (Workers KV, `download:` keys)
+//   GET  /admin/*        the waitlist, the feedback and the downloads, behind a password (src/admin.js)
 // and makes the pages readable by AI agents (src/agents.js): Markdown on request, Link headers, the API catalog.
 import { isDisposableEmail, json, normalizeEmail, normalizePlatform, sanitizeTag, waitlistMeta } from "./shared.js";
 import { handleFeedback } from "./feedback.js";
@@ -72,11 +72,11 @@ export async function handleWaitlist(request, env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
     if (pathname === "/api/waitlist") return handleWaitlist(request, env);
     if (pathname === "/api/feedback") return handleFeedback(request, env);
-    if (pathname.startsWith("/download/")) return handleDownload(request, env);
+    if (pathname.startsWith("/download/")) return handleDownload(request, env, ctx);
     if (isAdmin(pathname)) return handleAdmin(request, env);
     if (pathname.startsWith("/api/")) return json({ error: "not_found" }, 404);
     if (pathname === API_CATALOG) return handleApiCatalog(request);
