@@ -317,6 +317,9 @@ export function errorMessage(e: unknown): { code: string; message: string } {
 
 export interface DragFile { path: string; icon: string }
 
+/** After this long, a window faded for a drag out comes back even if the end of the drag was never reported. */
+const DRAG_FADE_LIMIT_MS = 60_000;
+
 class TauriBackend implements Backend {
   readonly isMock = false;
   private base = '';
@@ -364,9 +367,22 @@ class TauriBackend implements Backend {
   async writeClipboardText(text: string) { await this.inv!('write_clipboard_text', { text }); }
   readClipboardText() { return this.inv!<string | null>('read_clipboard_text', {}); }
   newBlankDocument(width: number, height: number, background: 'white' | 'transparent') { return this.inv!<ImageSummary>('new_blank_document', { width, height, background }); }
+  /** The window steps aside (fades, or hides on Windows) while the file is dragged, so it can be dropped anywhere on the
+   * screen, also where the window was; it comes back when the drag ends. */
   async startDrag(file: DragFile) {
     const { startDrag } = await import('@crabnebula/tauri-plugin-drag');
-    await startDrag({ item: [file.path], icon: file.icon });
+    const fade = (faded: boolean) => this.inv!<void>('set_drag_faded', { faded }).catch(() => {});
+    let back: ReturnType<typeof setTimeout> | undefined;
+    const end = () => { if (back === undefined) return; clearTimeout(back); back = undefined; void fade(false); };
+    await fade(true);
+    // in case the end of the drag is never reported: the window must not stay out of sight
+    back = setTimeout(end, DRAG_FADE_LIMIT_MS);
+    try {
+      await startDrag({ item: [file.path], icon: file.icon }, end);
+    } catch (e) {
+      end();
+      throw e;
+    }
   }
   engineStats() { return this.inv!<EngineStats>('engine_stats', {}); }
   async fetchTile(docId: number, level: number, col: number, row: number, signal?: AbortSignal) {

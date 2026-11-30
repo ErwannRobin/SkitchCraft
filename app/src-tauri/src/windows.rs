@@ -711,6 +711,50 @@ pub fn toggle_full_screen(window: tauri::WebviewWindow) -> Result<bool, CmdError
     Ok(on)
 }
 
+// ---------------------------------------------------------------- drag out
+
+/// Makes the calling window step aside while a file is dragged out of it (`faded`), or brings it back, so the file can
+/// be dropped anywhere on the screen, also where the window was.
+///
+/// - macOS: the window fades out and lets the mouse through; it stays in place, so the drag goes on undisturbed.
+/// - Linux: the same, at once (the fade needs a compositor; without one the window still lets the mouse through).
+/// - Windows: the window is hidden, then shown again.
+#[tauri::command]
+pub fn set_drag_faded(window: tauri::WebviewWindow, faded: bool) -> Result<(), CmdError> {
+    let io = |e: tauri::Error| CmdError::new("io", e.to_string());
+    #[cfg(target_os = "macos")]
+    {
+        let w = window.clone();
+        window
+            .run_on_main_thread(move || {
+                use objc2_app_kit::{NSAnimatablePropertyContainer, NSWindow};
+                let Ok(ptr) = w.ns_window() else { return };
+                if ptr.is_null() {
+                    return;
+                }
+                // SAFETY: Tauri hands out the window's NSWindow pointer; we are on the main thread.
+                let ns: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
+                ns.setIgnoresMouseEvents(faded);
+                ns.animator().setAlphaValue(if faded { 0.0 } else { 1.0 });
+            })
+            .map_err(io)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use gtk::prelude::WidgetExt;
+        window.set_ignore_cursor_events(faded).map_err(io)?;
+        window
+            .gtk_window()
+            .map_err(io)?
+            .set_opacity(if faded { 0.0 } else { 1.0 });
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        if faded { window.hide() } else { window.show() }.map_err(io)
+    }
+}
+
 /// Centres the calling window on its screen.
 #[tauri::command]
 pub fn center_window(window: tauri::WebviewWindow) -> Result<(), CmdError> {

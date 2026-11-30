@@ -154,6 +154,7 @@ pub fn run() {
             windows::toggle_fill_screen,
             windows::toggle_full_screen,
             windows::center_window,
+            windows::set_drag_faded,
             share::share_file,
             open_panel::pick_open_paths,
             share::share_services,
