@@ -92,6 +92,27 @@ pub fn allowed() -> bool {
     }
 }
 
+/// Leaves out of `list` the windows the system cannot resize (macOS: the ones the Accessibility API does not show,
+/// as the title bar of an app in full screen, which is a window of its own). This process's windows, and all of them
+/// when that is not known (no Accessibility access yet), are kept.
+pub fn retain_resizable(list: &mut Vec<WindowInfo>) {
+    #[cfg(target_os = "macos")]
+    if mac::trusted() {
+        let me = std::process::id();
+        let mut known: std::collections::HashMap<u32, Option<Vec<u64>>> = Default::default();
+        list.retain(|w| {
+            w.pid == me
+                || known
+                    .entry(w.pid)
+                    .or_insert_with(|| mac::window_ids(w.pid))
+                    .as_ref()
+                    .is_none_or(|ids| ids.contains(&w.id))
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = list;
+}
+
 /// macOS: asks for Accessibility access (the system lists the app in Privacy & Security ▸ Accessibility) and opens
 /// that page. Elsewhere nothing is needed.
 pub fn request_access() -> Result<(), CaptureError> {
@@ -381,6 +402,7 @@ mod mac {
         fn AXIsProcessTrusted() -> bool;
         fn AXIsProcessTrustedWithOptions(options: CFTypeRef) -> bool;
         fn AXUIElementCreateApplication(pid: i32) -> CFTypeRef;
+        fn AXUIElementSetMessagingTimeout(el: CFTypeRef, seconds: f32) -> i32;
         fn AXUIElementCopyAttributeValue(
             el: CFTypeRef,
             attr: CFTypeRef,
@@ -505,17 +527,7 @@ mod mac {
         if win.pid == 0 {
             return Err(closed());
         }
-        // SAFETY: creates an element for a process id (any value is accepted).
-        let app = Owned(unsafe { AXUIElementCreateApplication(win.pid as i32) });
-        let windows = match copy_attr(app.0, c"AXWindows") {
-            Ok(w) => w,
-            Err(AX_API_DISABLED) => return Err(denied()),
-            Err(_) => {
-                return Err(CaptureError::Failed(
-                    "the app does not show its windows to the Accessibility API".into(),
-                ));
-            }
-        };
+        let windows = app_windows(win.pid)?;
         let by_id = get_window();
         let mut best: Option<(f64, CFTypeRef)> = None;
         // SAFETY: `windows` is a CFArray of AX elements, alive while it is borrowed here.
@@ -545,8 +557,49 @@ mod mac {
         match best {
             // SAFETY: as above.
             Some((d, el)) if d <= 4.0 => Ok(Owned(unsafe { CFRetain(el) })),
+            _ if rect(win).is_some() => Err(CaptureError::Failed(
+                "this window cannot be resized: the app does not show it to the Accessibility API"
+                    .into(),
+            )),
             _ => Err(closed()),
         }
+    }
+
+    /// The AX elements of the app `pid`'s windows (a CFArray).
+    fn app_windows(pid: u32) -> Result<Owned, CaptureError> {
+        // SAFETY: creates an element for a process id (any value is accepted).
+        let app = Owned(unsafe { AXUIElementCreateApplication(pid as i32) });
+        // an app that hangs answers nothing: wait 1 s for it, not 6
+        // SAFETY: a live element.
+        unsafe { AXUIElementSetMessagingTimeout(app.0, 1.0) };
+        match copy_attr(app.0, c"AXWindows") {
+            Ok(w) => Ok(w),
+            Err(AX_API_DISABLED) => Err(denied()),
+            Err(_) => Err(CaptureError::Failed(
+                "the app does not show its windows to the Accessibility API".into(),
+            )),
+        }
+    }
+
+    /// The ids of the app `pid`'s windows that the Accessibility API shows (so they can be resized); `None` when
+    /// the ids cannot be read.
+    pub(super) fn window_ids(pid: u32) -> Option<Vec<u64>> {
+        let by_id = get_window()?;
+        let Ok(windows) = app_windows(pid) else {
+            return Some(Vec::new());
+        };
+        // SAFETY: as in `find`.
+        let count = unsafe { CFArrayGetCount(windows.0) };
+        let ids = (0..count)
+            .filter_map(|i| {
+                // SAFETY: as in `find`.
+                let el = unsafe { CFArrayGetValueAtIndex(windows.0, i) };
+                let mut id = 0u32;
+                // SAFETY: as in `find`.
+                (unsafe { by_id(el, &mut id) } == 0).then_some(u64::from(id))
+            })
+            .collect();
+        Some(ids)
     }
 
     pub(super) fn set_size(win: &WindowInfo, w: f64, h: f64) -> Result<(), CaptureError> {

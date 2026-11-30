@@ -152,7 +152,13 @@ pub async fn sizable_windows(window: WebviewWindow) -> Result<Vec<SizableWindow>
             "windows cannot be resized here",
         ));
     }
-    let list = blocking(move || Ok(offered_windows(&window))).await?;
+    // the windows that cannot be resized are left out (macOS: the title bar of an app in full screen)
+    let list = blocking(move || {
+        let mut list = offered_windows(&window);
+        sc_capture::sized::retain_resizable(&mut list);
+        Ok(list)
+    })
+    .await?;
     Ok(list
         .into_iter()
         .map(|w| SizableWindow {
