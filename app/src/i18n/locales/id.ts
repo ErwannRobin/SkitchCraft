@@ -810,6 +810,8 @@ const strings: Record<string, string> = {
   "No other window is open": "Tidak ada jendela lain yang terbuka",
   "Refresh": "Segarkan",
   "Give the window its size back after": "Kembalikan ukuran jendela sesudahnya",
+  "Landscape": "Lanskap",
+  "Orientation": "Orientasi",
   "Allow window resizing": "Izinkan mengubah ukuran jendela",
   "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "Izinkan SkitchCraft di Pengaturan Sistem ▸ Privasi & Keamanan ▸ Aksesibilitas, lalu coba lagi.",
   "The window kept another size": "Jendela mempertahankan ukuran lain",

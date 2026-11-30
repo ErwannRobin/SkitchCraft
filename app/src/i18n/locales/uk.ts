@@ -810,6 +810,8 @@ const strings: Record<string, string> = {
   "No other window is open": "Інших відкритих вікон немає",
   "Refresh": "Оновити",
   "Give the window its size back after": "Потім повернути вікну попередній розмір",
+  "Landscape": "Горизонтально",
+  "Orientation": "Орієнтація",
   "Allow window resizing": "Дозволити змінювати розмір вікон",
   "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "Дозвольте SkitchCraft у «Системних параметрах» ▸ «Приватність і безпека» ▸ «Доступність», потім спробуйте ще раз.",
   "The window kept another size": "Вікно зберегло інший розмір",

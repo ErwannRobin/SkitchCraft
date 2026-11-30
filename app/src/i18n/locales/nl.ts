@@ -810,6 +810,8 @@ const strings: Record<string, string> = {
   "No other window is open": "Er is geen ander venster open",
   "Refresh": "Vernieuwen",
   "Give the window its size back after": "Daarna het venster zijn formaat teruggeven",
+  "Landscape": "Liggend",
+  "Orientation": "Oriëntatie",
   "Allow window resizing": "Formaat van vensters wijzigen toestaan",
   "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "Sta SkitchCraft toe in Systeeminstellingen ▸ Privacy en beveiliging ▸ Toegankelijkheid en probeer het opnieuw.",
   "The window kept another size": "Het venster hield een ander formaat",

@@ -810,6 +810,8 @@ const strings: Record<string, string> = {
   "No other window is open": "Nie ma innych otwartych okien",
   "Refresh": "Odśwież",
   "Give the window its size back after": "Potem przywróć oknu jego rozmiar",
+  "Landscape": "Poziomo",
+  "Orientation": "Orientacja",
   "Allow window resizing": "Zezwól na zmianę rozmiaru okien",
   "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "Zezwól aplikacji SkitchCraft w Ustawieniach systemowych ▸ Prywatność i ochrona ▸ Dostępność, a potem spróbuj ponownie.",
   "The window kept another size": "Okno zachowało inny rozmiar",

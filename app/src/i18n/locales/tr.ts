@@ -810,6 +810,8 @@ const strings: Record<string, string> = {
   "No other window is open": "Açık başka pencere yok",
   "Refresh": "Yenile",
   "Give the window its size back after": "Sonra pencereyi eski boyutuna getir",
+  "Landscape": "Yatay",
+  "Orientation": "Yönlendirme",
   "Allow window resizing": "Pencereleri yeniden boyutlandırmaya izin ver",
   "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "Sistem Ayarları ▸ Gizlilik ve Güvenlik ▸ Erişilebilirlik’te SkitchCraft’a izin verin, sonra yeniden deneyin.",
   "The window kept another size": "Pencere başka bir boyutta kaldı",

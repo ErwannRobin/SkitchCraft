@@ -810,6 +810,8 @@ const strings: Record<string, string> = {
   "No other window is open": "Không có cửa sổ nào khác đang mở",
   "Refresh": "Làm mới",
   "Give the window its size back after": "Sau đó trả lại kích thước cũ cho cửa sổ",
+  "Landscape": "Ngang",
+  "Orientation": "Hướng",
   "Allow window resizing": "Cho phép đổi kích thước cửa sổ",
   "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "Cho phép SkitchCraft trong Cài đặt hệ thống ▸ Quyền riêng tư & Bảo mật ▸ Trợ năng, rồi thử lại.",
   "The window kept another size": "Cửa sổ giữ một kích thước khác",

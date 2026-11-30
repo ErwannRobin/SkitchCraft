@@ -810,6 +810,8 @@ const strings: Record<string, string> = {
   "No other window is open": "कोई और विंडो खुली नहीं है",
   "Refresh": "रीफ़्रेश करें",
   "Give the window its size back after": "बाद में विंडो को उसका आकार वापस दें",
+  "Landscape": "लैंडस्केप",
+  "Orientation": "अभिविन्यास",
   "Allow window resizing": "विंडो का आकार बदलने की अनुमति दें",
   "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "सिस्टम सेटिंग्स ▸ गोपनीयता और सुरक्षा ▸ सुलभता में SkitchCraft को अनुमति दें, फिर दोबारा कोशिश करें।",
   "The window kept another size": "विंडो ने दूसरा आकार रखा",

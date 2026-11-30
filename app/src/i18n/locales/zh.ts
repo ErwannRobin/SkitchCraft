@@ -810,6 +810,8 @@ const strings: Record<string, string> = {
   "No other window is open": "没有其他打开的窗口",
   "Refresh": "刷新",
   "Give the window its size back after": "完成后恢复窗口原来的尺寸",
+  "Landscape": "横向",
+  "Orientation": "方向",
   "Allow window resizing": "允许调整窗口尺寸",
   "Allow SkitchCraft in System Settings ▸ Privacy & Security ▸ Accessibility, then try again.": "请在“系统设置”▸“隐私与安全性”▸“辅助功能”中允许 SkitchCraft，然后重试。",
   "The window kept another size": "窗口保持了另一个尺寸",
