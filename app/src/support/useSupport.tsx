@@ -9,7 +9,7 @@ import type { NotifyType } from '../ui/notifications';
 import type { ToastAction } from '../ui/Toasts';
 import { FeedbackSheet, ScreenshotBar, newDraft, type FeedbackDraftState } from './FeedbackSheet';
 import { UpdateSheet } from './UpdateSheet';
-import { withBuild, type FeedbackKind } from './feedback';
+import { appendOnce, errorReportMessage, withBuild, type FeedbackKind } from './feedback';
 
 type Notify = (type: NotifyType, title: string, detail?: string, action?: ToastAction) => void;
 
@@ -185,6 +185,17 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
     setFeedbackView('sheet');
   }, []);
 
+  /** Notification centre, on an error: opens the feedback sheet on a bug report that quotes the error (added to a
+   * report in progress). Nothing is sent before the person presses Send. */
+  const reportError = useCallback((text: string, detail?: string) => {
+    if (viewRef.current === 'capturing') return;
+    const block = errorReportMessage(text, detail, t);
+    setDraft((d) => (d
+      ? { ...d, kind: d.kind === 'crash' ? d.kind : 'bug', message: appendOnce(d.message, block) }
+      : { ...newDraft('bug'), message: block }));
+    setFeedbackView('sheet');
+  }, []);
+
   // a report handed over by another window: show its screenshot here, to annotate
   useEffect(() => {
     if (handoffTaken) return;
@@ -238,7 +249,7 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
   /** A report is in progress, from its start until it is sent or cancelled (the bug button shows it). */
   const reporting = draft != null;
   return {
-    render, reportBug, sendFeedback, reporting, checkUpdates: updatesSupported ? checkUpdates : undefined,
+    render, reportBug, sendFeedback, reportError, reporting, checkUpdates: updatesSupported ? checkUpdates : undefined,
     copyDiagnostics, showLog,
   };
 }

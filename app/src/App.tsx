@@ -2448,7 +2448,7 @@ export default function App({ backend }: { backend: Backend }) {
               <StickerPanel annotator={ann} canvas={canvas} hasDoc={hasDoc && !covered} />
             </div>
             <div className="panel-body" id="panel-body-notifications" hidden={panelTab !== 'notifications'}>
-              {stickers && panelTab === 'notifications' && <NotificationCenter />}
+              {stickers && panelTab === 'notifications' && <NotificationCenter onReport={support.reportError} />}
             </div>
             <div className="panel-body" id="panel-body-history" hidden={panelTab !== 'history'}>
               {historyNow && <HistoryPanel states={historyNow.states} cursor={historyNow.cursor} onGo={(i) => ann.goToStep(i)}

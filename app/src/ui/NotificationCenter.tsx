@@ -1,10 +1,11 @@
 // Notifications of this session, sorted by type: one section per type of the catalogue that has entries, in catalogue
 // order. A section shows its icon, name and count, then its entries (newest first) on a vertical timeline. Time is
 // printed only on the first entry and after a gap (see notifyTimeline.ts). The per-type Show / Mute / Hide icon
-// buttons appear when the section is hovered or focused.
+// buttons appear when the section is hovered or focused. Each error has a Report button that
+// opens the feedback sheet on a bug report quoting it.
 import { useEffect, useState, type ComponentType } from 'react';
 import { t } from '../i18n';
-import { BellIcon, BellOffIcon, ChevronIcon, ClearAllIcon, EyeOffIcon, TrashIcon } from './icons';
+import { BellIcon, BellOffIcon, ChevronIcon, ClearAllIcon, EyeOffIcon, SendIcon, TrashIcon } from './icons';
 import { NotifyTypeIcon } from './NotifyTypeIcon';
 import { POLICY_HINT, POLICY_LABEL } from './Toasts';
 import { clearEntries, clearType, markRead, policiesFor, policyOf, sectionsOf, setPolicy, useNotifications, type NotifyPolicy, type NotifyType } from './notifications';
@@ -37,7 +38,8 @@ function useNow(): number {
   return now;
 }
 
-export function NotificationCenter() {
+/** `onReport`: opens the feedback sheet on a report of this error (nothing is sent yet). */
+export function NotificationCenter({ onReport }: { onReport?: (text: string, detail?: string) => void } = {}) {
   const { entries } = useNotifications();
   const now = useNow();
   const [closed, setClosed] = useState<Set<NotifyType>>(new Set());
@@ -73,6 +75,10 @@ export function NotificationCenter() {
                         <li key={e.id} className={e.kind === 'error' ? 'error' : undefined}>
                           {markers[i] && <time dateTime={new Date(e.at).toISOString()} title={clock(e.at)}>{markers[i]}</time>}
                           <span className="notif-text" title={clock(e.at)}>{t(e.text)}{e.detail && <small>{t(e.detail)}</small>}</span>
+                          {e.kind === 'error' && onReport && (
+                            <button type="button" className="notif-icon-btn notif-report" onClick={() => onReport(e.text, e.detail)}
+                              title={t('Report this error to the SkitchCraft team')} aria-label={t('Report this error')}><SendIcon size={13} /></button>
+                          )}
                         </li>
                       ))}
                     </ol>

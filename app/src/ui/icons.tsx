@@ -71,6 +71,8 @@ export function ImageCommandIcon({ id }: { id: ImageCommand }) {
 export const BellIcon = ({ size = 15 }: { size?: number } = {}) => <Svg size={size}><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></Svg>;
 export const BellOffIcon = ({ size = 15 }: { size?: number } = {}) => <Svg size={size}><path d="M8.2 6.3A6 6 0 0 1 18 11v5l1.5 2H7" /><path d="M6 11v5l-1.5 2H5" /><path d="M10 20.5a2 2 0 0 0 4 0" /><path d="M4 4l16 16" /></Svg>;
 export const EyeOffIcon = ({ size = 15 }: { size?: number } = {}) => <Svg size={size}><path d="M2.5 12S6 6 12 6c1.4 0 2.7.3 3.8.9M21.5 12S18 18 12 18c-1.4 0-2.7-.3-3.8-.9" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /><path d="M4 4l16 16" /></Svg>;
+/** A paper plane: send to the SkitchCraft team. */
+export const SendIcon = ({ size = 15 }: { size?: number } = {}) => <Svg size={size}><path d="M20.5 3.5 10 14" /><path d="M20.5 3.5 14 20.5l-4-6.5-6.5-4z" /></Svg>;
 export const ClearAllIcon = ({ size = 15 }: { size?: number } = {}) => <Svg size={size}><path d="M4 7h16" /><path d="M4 12h10" /><path d="M4 17h6" /><path d="M16 15l5 5M21 15l-5 5" /></Svg>;
 
 /** The Advanced switch's glyph. */

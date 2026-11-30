@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FEEDBACK_URL, dropLogLines, encodeFeedbackLink, feedbackPageUrl, feedbackPayload, keepEnd, platformOf, withBuild, sendFeedback, type FeedbackLinkData } from './feedback';
+import { FEEDBACK_URL, appendOnce, dropLogLines, errorReportMessage, encodeFeedbackLink, feedbackPageUrl, feedbackPayload, keepEnd, platformOf, withBuild, sendFeedback, type FeedbackLinkData } from './feedback';
 
 const env = { version: '0.1.0', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', locale: 'fr' };
 
@@ -100,5 +100,25 @@ describe('feedback page link', () => {
     expect(dropLogLines('a\n--- last log lines ---\n1\n2\n3', 2)).toBe('a\n--- last log lines ---\n[2 older log lines left out]\n3');
     expect(dropLogLines('a\nb', 2)).toBe('a\nb');
     expect(dropLogLines('a\n--- last log lines ---\n1', 0)).toBe('a\n--- last log lines ---\n1');
+  });
+});
+
+describe('error reports', () => {
+  const fr: Record<string, string> = { 'This error was shown:': 'Cette erreur s’est affichée :', 'Save failed': 'Échec de l’enregistrement' };
+  const tr = (s: string) => fr[s] ?? s;
+  const en = (s: string) => s;
+
+  it('quote the error, with its English text when translated, and leave a line to write on', () => {
+    expect(errorReportMessage('Save failed', 'disk full', en)).toBe('This error was shown:\nSave failed\ndisk full\n\n');
+    expect(errorReportMessage('Save failed', undefined, tr)).toBe('Cette erreur s’est affichée :\nÉchec de l’enregistrement\n(Save failed)\n\n');
+    expect(errorReportMessage('Save failed', 'disk full', tr)).toBe('Cette erreur s’est affichée :\nÉchec de l’enregistrement\ndisk full\n(Save failed — disk full)\n\n');
+  });
+
+  it('are added once to a report in progress', () => {
+    const block = errorReportMessage('Save failed', undefined, en);
+    expect(appendOnce('', block)).toBe(block);
+    expect(appendOnce('It froze.\n', block)).toBe(`It froze.\n\n${block}`);
+    const twice = appendOnce('It froze.', block);
+    expect(appendOnce(twice, block)).toBe(twice);
   });
 });

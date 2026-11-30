@@ -600,6 +600,9 @@ html.overhang[data-theme="dark"] .app { outline-color: rgba(255,255,255,.14); }
 .notif-items li.error::after { background: var(--danger); }
 .notif-items time { color: var(--muted); font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .notif-text { overflow-wrap: anywhere; }
+.notif-items li:has(.notif-report) { grid-template-columns: minmax(0, 1fr) auto; column-gap: 4px; }
+.notif-items li:has(.notif-report) > time { grid-column: 1 / -1; }
+.notif-report { grid-column: 2; align-self: start; width: 20px; height: 20px; margin-top: -2px; }
 .notif-items small { display: block; margin-top: 1px; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 
 /* a PDF page drawn as vectors over its picture (sharp at any zoom) */
