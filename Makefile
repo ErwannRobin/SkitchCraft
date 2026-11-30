@@ -17,7 +17,7 @@ SELFTEST_IMAGE  ?= $(BENCH_IMAGE)
 SELFTEST_REPORT ?= target/selftest.json
 
 .PHONY: help setup dev dev-ui build bundle run test test-rust test-ui fmt fmt-check clippy \
-        typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export release-mac release-mac-setup \
+        typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export version release-mac release-mac-setup \
         release-appstore promo promo-studio promo-test \
         pull prune clean distclean
 
@@ -114,6 +114,9 @@ site-export: $(SITE_DEPS) ## Save the waitlist to site/waitlist.csv (private, gi
 feedback-export: $(SITE_DEPS) ## Save the feedback sent from the app to site/feedback.csv (private, git-ignored)
 	@cd site && npm run -s export-feedback > feedback.csv || { rm -f feedback.csv; exit 1; }
 	@echo "Saved site/feedback.csv"
+
+version: ## New version, committed: next patch, or V=minor|major|1.2.3 (docs/beta.md)
+	@./scripts/release/version.sh
 
 release-mac: $(APP_DEPS) $(SITE_DEPS) ## Build the macOS release here and publish it (no GitHub Actions, docs/beta.md)
 	@./scripts/release/mac.sh

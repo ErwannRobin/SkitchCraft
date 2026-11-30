@@ -129,9 +129,24 @@ tokens, which does not fit a CI runner well.
 
 ## Making a release
 
-1. Set the version in `app/src-tauri/tauri.conf.json` (also `Cargo.toml` `[workspace.package]` and
-   `app/package.json`, to keep them equal). Use plain numbers, `0.1.1`, `0.2.0`…: the Windows installer tools reject
-   pre-release suffixes such as `-beta.1`.
+1. Make the new version. It sets it in every file that holds it (`app/src-tauri/tauri.conf.json`, `Cargo.toml`,
+   `Cargo.lock`, `app/package.json`, `app/package-lock.json`, the internal crates' dependencies) and commits it:
+
+   ```sh
+   make version              # next patch: 0.1.0 -> 0.1.1
+   make version V=minor      # 0.1.3 -> 0.2.0 (V=major: 0.4.2 -> 1.0.0)
+   make version V=0.3.0      # this version
+   COMMIT=0 make version     # change the files, do not commit
+   ```
+
+   Versions are plain numbers, `0.1.1`, `0.2.0`…: the Windows installer tools reject pre-release suffixes such as
+   `-beta.1`.
+
+   **A version is published only once**, and must be newer than the release online: `make version`, `make release-mac`
+   and the Release workflow refuse any other (`scripts/release/check-version.mjs`, which reads
+   `skitchcraft.com/download/latest.json` and `/download/<version>/latest.json`). An installed app never updates to the
+   version it has, and the installers are cached as immutable, so a second upload of a version would reach nobody.
+   To fix a release, make a new version. `PUBLISH=0 make release-mac` builds any version without publishing.
 2. Commit, merge to `main`, then tag with the release notes as the tag message. The first line is the title; the
    rest (the body) is what the app shows in its update window:
 
@@ -162,6 +177,7 @@ When the Actions minutes run out, a Mac can build and publish the macOS release 
 
 ```sh
 make release-mac-setup                 # once: Apple ID, app-specific password, updater key password (keychain)
+make version                           # the next version, committed (see "Making a release")
 make release-mac                       # builds, signs, notarizes, shows the files, asks before uploading
 NOTES=notes.txt make release-mac       # release notes from a file instead of the local tag v<version>
 PUBLISH=0 make release-mac             # build only (target/release-mac/<version>/)
