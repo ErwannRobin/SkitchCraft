@@ -84,3 +84,6 @@
 .sized-window select { flex: 1; min-width: 0; height: 28px; padding: 0 6px; font: inherit; color: var(--text); background: var(--window); border: 1px solid var(--pop-border); border-radius: 5px; }
 .edit-sheet-grid.sized-grid { grid-template-columns: auto 1fr auto 1fr; }
 .sized-capture .set-check { margin-top: 0; }
+.sized-orientation { display: inline-block; vertical-align: -1px; margin-right: 5px; border: 1.5px solid currentColor; border-radius: 2px; }
+.sized-orientation.landscape { width: 13px; height: 9px; }
+.sized-orientation.portrait { width: 9px; height: 13px; vertical-align: -3px; }

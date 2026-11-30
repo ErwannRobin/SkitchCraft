@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorMessage, type Backend } from '../lib/backend';
 import type { SizableWindow } from '../lib/types';
 import { useModal } from '../ui/useModal';
-import { MAX_SIDE, SIZE_PRESETS, loadChoice, parseSide, saveChoice } from './sizedCapture';
+import { MAX_SIDE, SIZE_PRESETS, loadChoice, orientationOf, oriented, parseSide, saveChoice, type Orientation } from './sizedCapture';
 import '../edit/edit.css';
 import './platform.css';
 import { t } from '../i18n';
@@ -18,6 +18,8 @@ export function SizedCaptureSheet({ backend, onCapture, onCancel }: { backend: B
   const [width, setWidth] = useState(String(first.width));
   const [height, setHeight] = useState(String(first.height));
   const [restore, setRestore] = useState(first.restore);
+  // kept for square sizes, which have none: the presets follow it
+  const [chosenOrientation, setOrientation] = useState<Orientation>(orientationOf(first.width, first.height) ?? 'landscape');
   const [windows, setWindows] = useState<SizableWindow[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
@@ -34,6 +36,12 @@ export function SizedCaptureSheet({ backend, onCapture, onCancel }: { backend: B
   const w = parseSide(width);
   const h = parseSide(height);
   const ready = w !== null && h !== null && picked !== null;
+  const orientation = (w !== null && h !== null ? orientationOf(w, h) : null) ?? chosenOrientation;
+  const setSize = (s: { w: number; h: number }) => { setWidth(String(s.w)); setHeight(String(s.h)); };
+  const turn = (o: Orientation) => {
+    setOrientation(o);
+    if (w !== null && h !== null) setSize(oriented({ w, h }, o));
+  };
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (w === null || h === null || picked === null) return;
@@ -61,9 +69,17 @@ export function SizedCaptureSheet({ backend, onCapture, onCancel }: { backend: B
             <span>{t('Height')}</span>
             <input type="text" inputMode="numeric" value={height} onChange={(e) => setHeight(e.currentTarget.value)} aria-label={t('Height in pixels')} aria-invalid={h === null} />
           </div>
+          <div className="edit-sheet-row" role="group" aria-label={t('Orientation')}>
+            {(['landscape', 'portrait'] as const).map((o) => (
+              <button key={o} type="button" aria-pressed={orientation === o} onClick={() => turn(o)}>
+                <span className={`sized-orientation ${o}`} aria-hidden="true" />
+                {o === 'landscape' ? t('Landscape') : t('Portrait')}
+              </button>
+            ))}
+          </div>
           <div className="edit-sheet-row">
-            {SIZE_PRESETS.map((p) => (
-              <button key={`${p.w}x${p.h}`} type="button" aria-pressed={w === p.w && h === p.h} onClick={() => { setWidth(String(p.w)); setHeight(String(p.h)); }}>{p.w} × {p.h}</button>
+            {SIZE_PRESETS.map((preset) => oriented(preset, orientation)).map((p) => (
+              <button key={`${p.w}x${p.h}`} type="button" aria-pressed={w === p.w && h === p.h} onClick={() => setSize(p)}>{p.w} × {p.h}</button>
             ))}
           </div>
           <label className="set-check">
