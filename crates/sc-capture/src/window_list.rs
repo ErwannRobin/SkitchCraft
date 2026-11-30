@@ -8,9 +8,9 @@
 //! - Linux X11: `_NET_CLIENT_LIST_STACKING` (`xprop`) and `xwininfo`. Physical pixels. Wayland: none.
 //!
 //! [`list`] leaves out the windows of this process (the picker overlays, the app's own windows); [`list_with_own`]
-//! keeps them, so "Capture a window at a size" can offer the app's other windows.
+//! keeps them, so "Capture sized window" can offer the app's other windows.
 //!
-//! Each window also carries the system's id for it, so "Capture a window at a size" ([`crate::sized`]) can resize and
+//! Each window also carries the system's id for it, so "Capture sized window" ([`crate::sized`]) can resize and
 //! capture that very window.
 
 use serde::Serialize;

@@ -90,6 +90,11 @@ describe('P0 command ids', () => {
     screen.run();
     expect(seen).toEqual(['screen']);
   });
+  it('ends Record screen with "…" only when it first asks which screen', () => {
+    const title = (asks: boolean) => buildCommands(host({ videoModes: ['screen'], record: () => {}, recordScreenAsks: asks })).find((x) => x.id === 'record.screen')!.title;
+    expect(title(false)).toBe('Record screen');
+    expect(title(true)).toBe('Record screen…');
+  });
   it('keeps the record commands on when no recorder is found (they open the setup help)', () => {
     const c = buildCommands(host({ videoModes: [], record: () => {} }));
     expect(c.find((x) => x.id === 'record.region')!.disabled).toBeFalsy();

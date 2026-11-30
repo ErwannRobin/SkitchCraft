@@ -83,7 +83,12 @@ pub fn set_menu_labels(app: tauri::AppHandle, labels: std::collections::HashMap<
 }
 
 #[cfg(target_os = "macos")]
-pub use mac::{set_recents, setup};
+pub use mac::{screens_changed, set_recents, setup};
+
+/// A window got the focus: a screen may have been plugged in or out since, which changes "Record screen" (it asks
+/// which screen when there are several). No-op outside macOS.
+#[cfg(not(target_os = "macos"))]
+pub fn screens_changed(_app: &tauri::AppHandle) {}
 
 /// Called once from `lib.rs` setup: builds and installs the menu on macOS (no menu bar elsewhere).
 #[cfg(not(target_os = "macos"))]
@@ -101,12 +106,27 @@ pub fn set_recents(_app: &tauri::AppHandle, paths: &[String]) {
 mod mac {
     use std::path::Path;
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     use serde_json::json;
     use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu, SubmenuBuilder};
     use tauri::{AppHandle, Emitter, Manager, Wry};
 
     use super::{IMAGE_ITEMS, RECENTS, is_command_id, remember_recents, tr};
+
+    /// The menu shows "Record screen…": recording the screen first asks which one (several screens).
+    static SCREEN_ASKS: AtomicBool = AtomicBool::new(false);
+
+    fn screen_asks(app: &AppHandle) -> bool {
+        app.available_monitors().is_ok_and(|m| m.len() > 1)
+    }
+
+    /// Builds the menu again when the number of screens changed "Record screen" (see `super::screens_changed`).
+    pub fn screens_changed(app: &AppHandle) {
+        if screen_asks(app) != SCREEN_ASKS.load(Ordering::Relaxed) {
+            rebuild(app);
+        }
+    }
 
     /// Handle to File ▸ Open Recent, so `set_recents` can rebuild it.
     struct RecentsMenu(Mutex<Submenu<Wry>>);
@@ -334,6 +354,19 @@ mod mac {
         }
         let image = image.build()?;
 
+        // both labels are listed for translation, whichever is shown now
+        let asks = screen_asks(app);
+        SCREEN_ASKS.store(asks, Ordering::Relaxed);
+        let record_screen = if asks {
+            "Record screen\u{2026}"
+        } else {
+            "Record screen"
+        };
+        tr(if asks {
+            "Record screen"
+        } else {
+            "Record screen\u{2026}"
+        });
         let capture = SubmenuBuilder::new(app, tr("Capture"))
             .item(&item(app, "capture.region", "Region\u{2026}", None)?)
             .item(&item(app, "capture.window", "Window\u{2026}", None)?)
@@ -347,7 +380,7 @@ mod mac {
                 "Record a window\u{2026}",
                 None,
             )?)
-            .item(&item(app, "record.screen", "Record screen", None)?)
+            .item(&item(app, "record.screen", record_screen, None)?)
             .build()?;
 
         // Share: the system's services that take a picture (as in Skitch), then the desktop picture

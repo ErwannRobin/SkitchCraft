@@ -2343,7 +2343,7 @@ export default function App({ backend }: { backend: Backend }) {
     fit: () => canvas.current?.fit(), actual: () => canvas.current?.actual(), zoomIn: () => canvas.current?.zoomStep(1), zoomOut: () => canvas.current?.zoomStep(-1),
     imageCommands: imageItems, runImage,
     toggleStickers, toggleGrid, toggleInspector, compareWith: () => { void compareWith(); }, toggleFilmstrip: () => setStrip((s) => !s), toggleFullscreen, showShortcuts, setWheelMode,
-    captureModes: platform.captureModes, captureShortcuts: platform.captureShortcuts, videoModes: platform.videoModes, record: platform.record,
+    captureModes: platform.captureModes, captureShortcuts: platform.captureShortcuts, videoModes: platform.videoModes, record: platform.record, recordScreenAsks: platform.recordScreenAsks,
     save: () => { const nav = docRef.current; if (mediaRef.current) void saveMediaCopy(); else if (nav && pdfPages.current.has(nav.path)) void savePdf(false); else if (nav && docFiles.current.has(nav.path)) void saveDocument(false); else if (isAnimatedDoc()) void saveAnimated(); else void saveFlow.save(); },
     saveDocument: () => { if (!mediaRef.current) void saveDocument(true); },
     saveAs: () => { if (mediaRef.current) void saveMediaCopy(); else void saveFlow.saveAs(); }, // the sheet picks the format (PDF, picture, document…)
@@ -2366,7 +2366,7 @@ export default function App({ backend }: { backend: Backend }) {
         trafficInset={trafficInset} mac={mac}
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
         onExport={host.saveAs} onClose={host.closeImage} covered={covered}
-        captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} capturing={platform.capturing} onCapture={platform.capture} videoModes={platform.videoModes} onRecord={platform.record}
+        captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} capturing={platform.capturing} onCapture={platform.capture} videoModes={platform.videoModes} onRecord={platform.record} recordScreenAsks={platform.recordScreenAsks}
         onCaptureSized={platform.sizedWindow ? platform.captureSized : undefined}
         onSave={host.save} dirty={currentDirty} onReportBug={support.reportBug} reporting={support.reporting} />
 

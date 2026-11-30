@@ -1,4 +1,4 @@
-//! "Capture a window at a size": makes a window as big as asked, captures it and gives the window its size back,
+//! "Capture sized window": makes a window as big as asked, captures it and gives the window its size back,
 //! so the image is exactly the asked size in pixels.
 //!
 //! 1. A first capture of the window as it is gives the pixels per window unit (2 on a Retina display, where

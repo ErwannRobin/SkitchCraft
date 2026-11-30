@@ -1,4 +1,4 @@
-// "Capture window at a size" (advanced mode): pick a window (another app's, or another SkitchCraft window) and the
+// "Capture sized window" (advanced mode): pick a window (another app's, or another SkitchCraft window) and the
 // size of the picture; the app resizes that window, captures it and gives it its size back.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { errorMessage, type Backend } from '../lib/backend';
@@ -43,9 +43,9 @@ export function SizedCaptureSheet({ backend, onCapture, onCancel }: { backend: B
 
   return (
     <div className="edit-sheet-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
-      <div ref={root} className="edit-sheet sized-capture" role="dialog" aria-modal="true" aria-label={t('Capture window at a size')}>
+      <div ref={root} className="edit-sheet sized-capture" role="dialog" aria-modal="true" aria-label={t('Capture sized window')}>
         <form onSubmit={submit} style={{ display: 'contents' }}>
-          <h2>{t('Capture window at a size')}</h2>
+          <h2>{t('Capture sized window')}</h2>
           <div className="sized-window">
             <select aria-label={t('Window')} value={picked ?? ''} disabled={!windows?.length} onChange={(e) => setPicked(Number(e.currentTarget.value))}>
               {windows === null && <option value="">{t('Loading windows…')}</option>}

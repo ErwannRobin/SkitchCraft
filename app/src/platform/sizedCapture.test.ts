@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_SIDE, SIZE_PRESETS, loadChoice, parseSide, saveChoice } from './sizedCapture';
 
-describe('capture window at a size', () => {
+describe('capture sized window', () => {
   it('takes whole sides in range only', () => {
     expect(parseSide(' 1280 ')).toBe(1280);
     expect(parseSide('0')).toBeNull();

@@ -124,7 +124,7 @@ pub async fn capture_screen(
     result
 }
 
-/// A window that "Capture a window at a size" offers.
+/// A window that "Capture sized window" offers.
 #[derive(Debug, Clone, Serialize)]
 pub struct SizableWindow {
     id: u64,
@@ -142,7 +142,7 @@ pub(crate) fn window_title(app: &str, title: &str) -> String {
     }
 }
 
-/// The windows on screen, front to back, for "Capture a window at a size": the other apps' windows and this app's
+/// The windows on screen, front to back, for "Capture sized window": the other apps' windows and this app's
 /// other workspace windows (not the calling one).
 #[tauri::command]
 pub async fn sizable_windows(window: WebviewWindow) -> Result<Vec<SizableWindow>, CmdError> {
@@ -239,7 +239,7 @@ pub async fn capture_window_at_size(
     result
 }
 
-/// The windows "Capture a window at a size" offers: the other apps' windows, and this app's workspace windows but
+/// The windows "Capture sized window" offers: the other apps' windows, and this app's workspace windows but
 /// `me` (the one asking) and the recording overlays and bars. Not on the main thread (it waits for it on macOS).
 fn offered_windows(me: &WebviewWindow) -> Vec<sc_capture::window_list::WindowInfo> {
     let all = sc_capture::window_list::list_with_own();
