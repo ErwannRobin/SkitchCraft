@@ -98,6 +98,8 @@ export interface CommandHost {
   /** Modes that can be recorded as a video ([] = unavailable), and the recorder. */
   videoModes?: CaptureMode[];
   record?(mode: CaptureMode): void;
+  /** Advanced mode, where windows can be resized: another app's window recorded at an exact size (absent: no command). */
+  recordSized?(): void;
   /** Recording the screen first asks which one: "Record screen…". */
   recordScreenAsks?: boolean;
   openSettings(): void;
@@ -154,6 +156,12 @@ export function buildCommands(h: CommandHost): Command[] {
     c(`record.${m}`, title, 'Capture', () => h.record?.(m), {
       shortcut: acceleratorToCommandShortcut(h.captureShortcuts?.[RECORD_KEY[m]]), keywords: ['video', 'record', 'recording', 'screencast', 'movie', m], disabled: noVideo(m),
     }));
+  const recordSized = h.recordSized;
+  if (recordSized) {
+    record.push(c('record.windowSized', 'Record sized window…', 'Capture', recordSized, {
+      keywords: ['video', 'record', 'recording', 'screencast', 'window', 'size', 'resize', 'exact', 'pixels', 'dimensions'], disabled: noVideo('window'),
+    }));
+  }
 
   const recent = h.recentFiles.slice(0, 10).map((p) =>
     c(`recent.${p}`, baseName(p), 'Recent', () => h.openPath(p), { keywords: [p, 'recent', 'open'] }));

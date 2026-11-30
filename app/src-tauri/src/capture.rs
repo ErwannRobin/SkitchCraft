@@ -244,7 +244,7 @@ pub async fn capture_window_at_size(
 
 /// The windows "Capture sized window" offers: the other apps' windows, and this app's workspace windows but
 /// `me` (the one asking) and the recording overlays and bars. Not on the main thread (it waits for it on macOS).
-fn offered_windows(me: &WebviewWindow) -> Vec<sc_capture::window_list::WindowInfo> {
+pub(crate) fn offered_windows(me: &WebviewWindow) -> Vec<sc_capture::window_list::WindowInfo> {
     let all = sc_capture::window_list::list_with_own();
     #[cfg(any(target_os = "macos", windows))]
     let keep_own = {
@@ -321,7 +321,7 @@ fn native_id(w: &WebviewWindow) -> Option<u64> {
 /// macOS: the workspace window of this app that `target` is, which the app resizes itself (the Accessibility API
 /// cannot resize it: it is not natively resizable). `None` for another app's window, and elsewhere, where the
 /// system resizes this app's windows like any other.
-fn own_resizer(
+pub(crate) fn own_resizer(
     me: &WebviewWindow,
     target: &sc_capture::window_list::WindowInfo,
 ) -> Option<WebviewWindow> {
@@ -341,7 +341,7 @@ fn own_resizer(
 
 /// Resizes one of this app's own windows (macOS: the Accessibility API would wait for the main thread, which waits
 /// for the capture).
-struct OwnResizer(WebviewWindow);
+pub(crate) struct OwnResizer(pub(crate) WebviewWindow);
 
 impl sc_capture::sized::Resizer for OwnResizer {
     fn set_size(
@@ -365,6 +365,16 @@ impl sc_capture::sized::Resizer for OwnResizer {
         self.0
             .set_fullscreen(on)
             .map_err(|e| CaptureError::Failed(format!("cannot change full screen: {e}")))
+    }
+    fn set_position(
+        &self,
+        _: &sc_capture::window_list::WindowInfo,
+        x: f64,
+        y: f64,
+    ) -> Result<(), CaptureError> {
+        self.0
+            .set_position(tauri::LogicalPosition::new(x, y))
+            .map_err(|e| CaptureError::Failed(format!("cannot move the window: {e}")))
     }
 }
 

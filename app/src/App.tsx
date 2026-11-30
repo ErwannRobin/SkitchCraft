@@ -2349,7 +2349,8 @@ export default function App({ backend }: { backend: Backend }) {
     saveAs: () => { if (mediaRef.current) void saveMediaCopy(); else void saveFlow.saveAs(); }, // the sheet picks the format (PDF, picture, document…)
     newWindow: () => platform.newWindow(), closeWindow: () => { void closeWindow(); },
     pasteImage: platform.paste, pasteReplace: platform.pasteReplace ?? platform.paste, capture: platform.capture, openSettings: platform.openSettings,
-    captureSized: advancedUi && platform.sizedWindow ? platform.captureSized : undefined, clearRecents: () => { void clearRecentHistory(); },
+    captureSized: advancedUi && platform.sizedWindow ? platform.captureSized : undefined,
+    recordSized: advancedUi && platform.sizedWindow ? platform.recordSized : undefined, clearRecents: () => { void clearRecentHistory(); },
   };
   hostRef.current = host;
   // the context bar's Clear also tells how to bring the annotations back
@@ -2368,6 +2369,7 @@ export default function App({ backend }: { backend: Backend }) {
         onExport={host.saveAs} onClose={host.closeImage} covered={covered}
         captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} capturing={platform.capturing} onCapture={platform.capture} videoModes={platform.videoModes} onRecord={platform.record} recordScreenAsks={platform.recordScreenAsks}
         onCaptureSized={platform.sizedWindow ? platform.captureSized : undefined}
+        onRecordSized={platform.sizedWindow ? platform.recordSized : undefined}
         onSave={host.save} dirty={currentDirty} onReportBug={support.reportBug} reporting={support.reporting} />
 
       {error && (

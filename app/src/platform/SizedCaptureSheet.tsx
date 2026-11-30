@@ -1,5 +1,6 @@
-// "Capture sized window" (advanced mode): pick a window (another app's, or another SkitchCraft window) and the
-// size of the picture; the app resizes that window, captures it and gives it its size back.
+// "Capture sized window" and "Record sized window" (advanced mode): pick a window (another app's, or another
+// SkitchCraft window) and the size of the picture or the video; the app resizes that window, captures or records it
+// and gives it its size back.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { errorMessage, type Backend } from '../lib/backend';
 import type { SizableWindow } from '../lib/types';
@@ -11,7 +12,9 @@ import { t } from '../i18n';
 
 export interface SizedRequest { id: number; width: number; height: number; restore: boolean }
 
-export function SizedCaptureSheet({ backend, onCapture, onCancel }: { backend: Backend; onCapture(r: SizedRequest): void; onCancel(): void }) {
+/** `record`: the window is recorded (a video), not captured. */
+export function SizedCaptureSheet({ backend, record = false, onCapture, onCancel }: { backend: Backend; record?: boolean; onCapture(r: SizedRequest): void; onCancel(): void }) {
+  const title = record ? t('Record sized window') : t('Capture sized window');
   const root = useRef<HTMLDivElement>(null);
   useModal(root, onCancel);
   const [first] = useState(loadChoice);
@@ -51,9 +54,9 @@ export function SizedCaptureSheet({ backend, onCapture, onCancel }: { backend: B
 
   return (
     <div className="edit-sheet-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
-      <div ref={root} className="edit-sheet sized-capture" role="dialog" aria-modal="true" aria-label={t('Capture sized window')}>
+      <div ref={root} className="edit-sheet sized-capture" role="dialog" aria-modal="true" aria-label={title}>
         <form onSubmit={submit} style={{ display: 'contents' }}>
-          <h2>{t('Capture sized window')}</h2>
+          <h2>{title}</h2>
           <div className="sized-window">
             <select aria-label={t('Window')} value={picked ?? ''} disabled={!windows?.length} onChange={(e) => setPicked(Number(e.currentTarget.value))}>
               {windows === null && <option value="">{t('Loading windows…')}</option>}
@@ -89,7 +92,7 @@ export function SizedCaptureSheet({ backend, onCapture, onCancel }: { backend: B
           <div className="edit-sheet-error" role="alert">{w === null || h === null ? t('Each side must be between 1 and {max} px', { max: MAX_SIDE }) : ''}</div>
           <div className="edit-sheet-row end">
             <button type="button" onClick={onCancel}>{t('Cancel')}</button>
-            <button type="submit" className="edit-apply" disabled={!ready}>{t('Capture')}</button>
+            <button type="submit" className="edit-apply" disabled={!ready}>{record ? t('Record') : t('Capture')}</button>
           </div>
         </form>
       </div>

@@ -19,6 +19,10 @@
 //! - Linux X11: `wmctrl` or `xdotool` resizes and takes the window out of full screen, `import` or `maim` captures the window, without the frame that the
 //!   window manager draws around it. Wayland lets no app resize another app's window: not available.
 //!
+//! "Record sized window" uses the same steps without the captures ([`resize`]): the window leaves full screen, takes
+//! the size, moves onto its screen when it sticks out, and gets all of that back when the recording ends
+//! ([`Resized::restore`]).
+//!
 //! An app can refuse a size (a minimum, maximum or fixed size, a terminal that sizes by whole characters): the
 //! capture then keeps the size the app chose and says it is not exact.
 
@@ -78,6 +82,15 @@ pub fn bring_to_front(win: &WindowInfo) {
     // macOS captures the window itself, even behind others
     #[cfg(not(any(windows, target_os = "linux")))]
     let _ = win;
+}
+
+/// Puts the window and its app in front, so a recording of its rectangle shows it (macOS: the Accessibility API;
+/// elsewhere [`bring_to_front`]).
+pub fn raise(win: &WindowInfo) {
+    #[cfg(target_os = "macos")]
+    mac::raise(win);
+    #[cfg(not(target_os = "macos"))]
+    bring_to_front(win);
 }
 
 /// True when this app may resize other apps' windows now (macOS: Accessibility access; elsewhere always).
@@ -144,6 +157,12 @@ pub trait Resizer {
     fn set_full_screen(&self, _win: &WindowInfo, _on: bool) -> Result<(), CaptureError> {
         Ok(())
     }
+    /// Moves the window's top left corner to `x`, `y` in its units.
+    fn set_position(&self, _win: &WindowInfo, _x: f64, _y: f64) -> Result<(), CaptureError> {
+        Err(CaptureError::Unavailable(
+            "windows cannot be moved here".into(),
+        ))
+    }
 }
 
 /// The system's way to resize another app's window (macOS: the Accessibility API; Windows: `SetWindowPos`; Linux:
@@ -159,6 +178,9 @@ impl Resizer for System {
     }
     fn set_full_screen(&self, win: &WindowInfo, on: bool) -> Result<(), CaptureError> {
         platform::set_full_screen(win, on)
+    }
+    fn set_position(&self, win: &WindowInfo, x: f64, y: f64) -> Result<(), CaptureError> {
+        platform::set_position(win, x, y)
     }
 }
 
@@ -209,6 +231,168 @@ pub fn capture_with(
         let _ = resizer.set_full_screen(&now, true);
     }
     shot
+}
+
+/// A window made a size for a recording by [`resize`].
+#[derive(Debug, Clone)]
+pub struct Resized {
+    /// The window as it is now: its rectangle is the one to record.
+    pub window: WindowInfo,
+    /// False when the app kept another size than the one asked for (the window then has the size the app chose).
+    pub exact: bool,
+    /// The window before (out of full screen).
+    before: WindowInfo,
+    /// It was in full screen.
+    full: bool,
+}
+
+impl Resized {
+    /// Gives the window its place and size back, and its full screen (best effort).
+    pub fn restore(&self, resizer: &dyn Resizer) {
+        let Some(now) = current(&self.window) else {
+            return;
+        };
+        let b = &self.before.rect;
+        // the place first, then the size (macOS keeps a window from growing past its screen's edge), then the place
+        // again (a window that shrinks may move)
+        if !same_size((now.rect.x, now.rect.y), (b.x, b.y)) {
+            let _ = resizer.set_position(&now, b.x, b.y);
+        }
+        if !same_size((now.rect.w, now.rect.h), (b.w, b.h)) {
+            let _ = resizer.set_size(&now, b.w, b.h);
+            if let Ok(sized) = settle(&now, (b.w, b.h))
+                && !same_size((sized.rect.x, sized.rect.y), (b.x, b.y))
+            {
+                let _ = resizer.set_position(&sized, b.x, b.y);
+            }
+        }
+        if self.full {
+            let _ = settle(&now, (b.w, b.h));
+            let _ = resizer.set_full_screen(&now, true);
+        }
+    }
+}
+
+/// Makes `win` `width` x `height` pixels, at `scale` pixels per window unit, for a recording: it leaves full screen,
+/// takes the size, and moves inside `bounds` (its screen's work area, in its units) when it sticks out. Fails when the
+/// size does not fit in `bounds`. [`Resized::restore`] undoes it all.
+pub fn resize(
+    win: &WindowInfo,
+    width: u32,
+    height: u32,
+    scale: f64,
+    bounds: Rect,
+    resizer: &dyn Resizer,
+) -> Result<Resized, CaptureError> {
+    if !(1..=MAX_SIDE).contains(&width) || !(1..=MAX_SIDE).contains(&height) {
+        return Err(CaptureError::Failed(format!(
+            "the size must be between 1 and {MAX_SIDE} pixels"
+        )));
+    }
+    if !available() {
+        return Err(CaptureError::Unavailable(
+            "windows cannot be resized here".into(),
+        ));
+    }
+    let target = units_for(width, height, scale);
+    if target.0 > bounds.w + 0.5 || target.1 > bounds.h + 0.5 {
+        let room = |u: f64| (u * scale).floor() as u32;
+        return Err(CaptureError::Failed(format!(
+            "{width} × {height} does not fit on the window's screen: at most {} × {} pixels",
+            room(bounds.w),
+            room(bounds.h)
+        )));
+    }
+    let now = current(win).ok_or_else(closed)?;
+    let full = resizer.full_screen(&now);
+    if full {
+        resizer.set_full_screen(&now, false)?;
+    }
+    let before = if full {
+        left_full_screen(&now)
+    } else {
+        Ok(now)
+    };
+    let before = match before {
+        Ok(b) => b,
+        Err(e) => {
+            let _ = resizer.set_full_screen(win, true);
+            return Err(e);
+        }
+    };
+    let done = Resized {
+        window: before.clone(),
+        exact: true,
+        before,
+        full,
+    };
+    match size_and_place(&done.before, target, &bounds, resizer) {
+        Ok((window, exact)) => Ok(Resized {
+            window,
+            exact,
+            ..done
+        }),
+        Err(e) => {
+            done.restore(resizer);
+            Err(e)
+        }
+    }
+}
+
+/// [`resize`] once out of full screen: the place, the size, and the place again (the app may have moved it). The
+/// window is moved first where the new size fits: macOS keeps a window from growing past its screen's edge. The
+/// window as it is then, and whether it took the size.
+fn size_and_place(
+    win: &WindowInfo,
+    target: (f64, f64),
+    bounds: &Rect,
+    resizer: &dyn Resizer,
+) -> Result<(WindowInfo, bool), CaptureError> {
+    let mut now = win.clone();
+    let sized = Rect {
+        w: target.0,
+        h: target.1,
+        ..now.rect
+    };
+    if let Some(to) = inside(&sized, bounds) {
+        resizer.set_position(&now, to.0, to.1)?;
+        now = settle_at(&now, to)?;
+    }
+    if !same_size((now.rect.w, now.rect.h), target) {
+        resizer.set_size(&now, target.0, target.1)?;
+        now = settle(&now, target)?;
+    }
+    let exact = same_size((now.rect.w, now.rect.h), target);
+    if let Some(to) = inside(&now.rect, bounds) {
+        resizer.set_position(&now, to.0, to.1)?;
+        now = settle_at(&now, to)?;
+    }
+    if inside(&now.rect, bounds).is_some() {
+        return Err(CaptureError::Failed(
+            "the window cannot be placed on its screen at this size".into(),
+        ));
+    }
+    Ok((now, exact))
+}
+
+/// Where `r` goes to be inside `bounds` (as far inside as it can); `None` when it is inside already.
+pub(crate) fn inside(r: &Rect, bounds: &Rect) -> Option<(f64, f64)> {
+    let clamp = |v: f64, lo: f64, len: f64, room: f64| v.min(lo + room - len).max(lo);
+    let x = clamp(r.x, bounds.x, r.w, bounds.w);
+    let y = clamp(r.y, bounds.y, r.h, bounds.h);
+    (!same_size((x, y), (r.x, r.y))).then_some((x, y))
+}
+
+/// Waits until the window's top left corner is at `to` (or the time is up), then lets it paint.
+fn settle_at(win: &WindowInfo, to: (f64, f64)) -> Result<WindowInfo, CaptureError> {
+    let start = Instant::now();
+    let mut last = current(win).ok_or_else(closed)?;
+    while !same_size((last.rect.x, last.rect.y), to) && start.elapsed() < SETTLE {
+        std::thread::sleep(POLL);
+        last = current(win).ok_or_else(closed)?;
+    }
+    std::thread::sleep(PAINT);
+    current(win).ok_or_else(closed)
 }
 
 /// Steps 1 to 4 on a window that is not in full screen.
@@ -359,6 +543,9 @@ mod platform {
     pub(super) fn set_full_screen(_: &WindowInfo, _: bool) -> Result<(), CaptureError> {
         Ok(())
     }
+    pub(super) fn set_position(_: &WindowInfo, _: f64, _: f64) -> Result<(), CaptureError> {
+        Err(CaptureError::Unavailable("not available here".into()))
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -409,6 +596,7 @@ mod mac {
             out: *mut CFTypeRef,
         ) -> i32;
         fn AXUIElementSetAttributeValue(el: CFTypeRef, attr: CFTypeRef, value: CFTypeRef) -> i32;
+        fn AXUIElementPerformAction(el: CFTypeRef, action: CFTypeRef) -> i32;
         fn AXValueCreate(kind: u32, value: *const c_void) -> CFTypeRef;
         fn AXValueGetValue(value: CFTypeRef, kind: u32, out: *mut c_void) -> bool;
         static kAXTrustedCheckOptionPrompt: CFTypeRef;
@@ -657,6 +845,42 @@ mod mac {
         }
     }
 
+    pub(super) fn set_position(win: &WindowInfo, x: f64, y: f64) -> Result<(), CaptureError> {
+        if !trusted() {
+            return Err(denied());
+        }
+        let el = find(win)?;
+        let at = CGPoint { x, y };
+        // SAFETY: a CGPoint read by AXValueCreate during the call.
+        let value = Owned(unsafe { AXValueCreate(AX_VALUE_CGPOINT, (&raw const at).cast()) });
+        let attr = cfstr(c"AXPosition");
+        // SAFETY: live element, attribute name and value.
+        match unsafe { AXUIElementSetAttributeValue(el.0, attr.0, value.0) } {
+            0 => Ok(()),
+            AX_API_DISABLED => Err(denied()),
+            e => Err(CaptureError::Failed(format!(
+                "the app did not let its window be moved (Accessibility error {e})"
+            ))),
+        }
+    }
+
+    /// Puts the window in front of its app's windows and its app in front (best effort).
+    pub(super) fn raise(win: &WindowInfo) {
+        if !trusted() || win.pid == 0 {
+            return;
+        }
+        // SAFETY: creates an element for a process id (any value is accepted).
+        let app = Owned(unsafe { AXUIElementCreateApplication(win.pid as i32) });
+        let front = cfstr(c"AXFrontmost");
+        // SAFETY: live element, attribute name and a CoreFoundation constant.
+        unsafe { AXUIElementSetAttributeValue(app.0, front.0, kCFBooleanTrue) };
+        if let Ok(el) = find(win) {
+            let action = cfstr(c"AXRaise");
+            // SAFETY: live element and action name.
+            unsafe { AXUIElementPerformAction(el.0, action.0) };
+        }
+    }
+
     /// The window's rectangle, wherever it is: a window in full screen has a Space of its own, and a window that
     /// leaves it may go back to a Space that is not shown.
     pub(super) fn rect(win: &WindowInfo) -> Option<Rect> {
@@ -697,7 +921,7 @@ mod win32 {
     use windows_sys::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         BringWindowToTop, GetWindowRect, IsIconic, IsWindow, IsZoomed, SW_RESTORE, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOZORDER, SetForegroundWindow, SetWindowPos, ShowWindow,
+        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowPos, ShowWindow,
     };
 
     use super::*;
@@ -795,6 +1019,32 @@ mod win32 {
         Ok(())
     }
 
+    pub(super) fn set_position(win: &WindowInfo, x: f64, y: f64) -> Result<(), CaptureError> {
+        let hw = hwnd(win.id);
+        let (o, v) = (
+            outer(hw).ok_or_else(closed)?,
+            visible(hw).ok_or_else(closed)?,
+        );
+        // SAFETY: as in `set_size`; SetWindowPos places the frame with its invisible borders.
+        let ok = unsafe {
+            SetWindowPos(
+                hw,
+                std::ptr::null_mut(),
+                x.round() as i32 - (v.left - o.left),
+                y.round() as i32 - (v.top - o.top),
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            )
+        };
+        if ok == 0 {
+            return Err(CaptureError::Failed(
+                "Windows did not let the app move this window (it may run as administrator)".into(),
+            ));
+        }
+        Ok(())
+    }
+
     /// A "full screen" window on Windows is a window without a frame the size of its monitor: it takes another
     /// size like any window.
     pub(super) fn full_screen(_: &WindowInfo) -> bool {
@@ -883,6 +1133,24 @@ mod x11 {
         }
     }
 
+    /// Moves the window (the window manager may place it a frame's width off: [`super::resize`] checks where it went).
+    pub(super) fn set_position(win: &WindowInfo, x: f64, y: f64) -> Result<(), CaptureError> {
+        let (id, x, y) = (hex(win.id), x.round() as i64, y.round() as i64);
+        if which_tool("wmctrl").is_some() {
+            run(
+                "wmctrl",
+                &args(&["-i", "-r", &id, "-e", &format!("0,{x},{y},-1,-1")]),
+            )
+            .map(drop)
+        } else {
+            run(
+                "xdotool",
+                &args(&["windowmove", &id, &x.to_string(), &y.to_string()]),
+            )
+            .map(drop)
+        }
+    }
+
     /// True when the window manager has the window in full screen (`_NET_WM_STATE_FULLSCREEN`).
     pub(super) fn full_screen(win: &WindowInfo) -> bool {
         run("xprop", &args(&["-id", &hex(win.id), "_NET_WM_STATE"]))
@@ -946,6 +1214,31 @@ pub(crate) fn is_full_screen(xprop: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_that_sticks_out_moves_inside_its_screen() {
+        let screen = Rect {
+            x: 0.0,
+            y: 25.0,
+            w: 1440.0,
+            h: 875.0,
+        };
+        let r = |x, y, w, h| Rect { x, y, w, h };
+        assert_eq!(inside(&r(100.0, 100.0, 640.0, 400.0), &screen), None);
+        assert_eq!(
+            inside(&r(1000.0, 600.0, 640.0, 400.0), &screen),
+            Some((800.0, 500.0))
+        );
+        assert_eq!(
+            inside(&r(-50.0, 0.0, 640.0, 400.0), &screen),
+            Some((0.0, 25.0))
+        );
+        // bigger than the screen: its top left corner on the screen's
+        assert_eq!(
+            inside(&r(10.0, 40.0, 1600.0, 400.0), &screen),
+            Some((0.0, 40.0))
+        );
+    }
 
     #[test]
     fn scale_snaps_to_usual_steps() {

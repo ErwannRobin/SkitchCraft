@@ -3,7 +3,9 @@
 //! `record_screen` runs the whole recording and resolves with the saved video's path when it ends:
 //! 1. the area: a whole screen (with several monitors, clicked on one `rec-screen-<n>` overlay per monitor,
 //!    `record_screen_picked`), or a region dragged on any screen's `rec-region-<n>` overlay (`record_region_picked`); on
-//!    Wayland the system picker (`slurp`) instead;
+//!    Wayland the system picker (`slurp`) instead; or, for "Record sized window" (`sized`), a window that is first
+//!    made the asked size (out of full screen, moved onto its screen, in front: `sc_capture::sized::resize`), and
+//!    gets its size back at the end when asked;
 //! 2. the recorder process (`sc_capture::record`), with a small always-on-top `rec-bar` window (Stop, Discard) that
 //!    is kept out of the recording where the OS allows it; every helper window also shows over full-screen apps
 //!    (macOS: on every Space, `join_all_spaces`), so an app in full screen can be recorded;
@@ -156,6 +158,127 @@ pub struct RecordOptions {
     pub camera: bool,
     /// How the video shows the mouse pointer.
     pub pointer: Pointer,
+}
+
+/// "Record sized window" (`record_screen`'s `sized`): the window `id`, made `width` x `height` pixels of video.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SizedRecord {
+    pub id: u64,
+    pub width: u32,
+    pub height: u32,
+    /// Give the window its size (and full screen) back when the recording ends.
+    pub restore: bool,
+}
+
+/// The window of a [`SizedRecord`], made its size: what is recorded, and how it gets its size back.
+struct SizedWindow {
+    resized: sc_capture::sized::Resized,
+    resizer: Box<dyn sc_capture::sized::Resizer + Send>,
+    /// The window's rectangle.
+    rect: PhysRect,
+    /// Its screen.
+    screen: PhysRect,
+    restore: bool,
+}
+
+/// Makes the window of `sized` its size for the recording, on its screen, and puts it in front.
+async fn size_window(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    sized: SizedRecord,
+) -> Result<SizedWindow, CmdError> {
+    let me = window.clone();
+    let monitors = app.available_monitors().unwrap_or_default();
+    blocking(move || {
+        let target = crate::capture::offered_windows(&me)
+            .into_iter()
+            .find(|w| w.id == sized.id)
+            .ok_or_else(|| CmdError::new("not_found", "the window is no longer on screen"))?;
+        let resizer: Box<dyn sc_capture::sized::Resizer + Send> =
+            match crate::capture::own_resizer(&me, &target) {
+                Some(w) => Box::new(crate::capture::OwnResizer(w)),
+                None if sc_capture::sized::allowed() => Box::new(sc_capture::sized::System),
+                None => return Err(capture_error(sc_capture::CaptureError::ResizeDenied)),
+            };
+        let m = monitor_of(&monitors, &target.rect)
+            .ok_or_else(|| CmdError::new("unavailable", "no screen found"))?;
+        // pixels per window unit: points on macOS, physical pixels elsewhere
+        let scale = if cfg!(target_os = "macos") {
+            m.scale_factor()
+        } else {
+            1.0
+        };
+        let resized = sc_capture::sized::resize(
+            &target,
+            sized.width,
+            sized.height,
+            scale,
+            work_rect(m).units(),
+            &*resizer,
+        )
+        .map_err(capture_error)?;
+        if !resized.exact {
+            log::warn!(
+                "the window kept another size than {} × {}",
+                sized.width,
+                sized.height
+            );
+        }
+        sc_capture::sized::raise(&resized.window);
+        Ok(SizedWindow {
+            rect: from_units(resized.window.rect, m.scale_factor()),
+            screen: monitor_rect(m),
+            resized,
+            resizer,
+            restore: sized.restore,
+        })
+    })
+    .await
+}
+
+/// The monitor that shows most of `r` (desktop units).
+fn monitor_of<'a>(monitors: &'a [tauri::Monitor], r: &Rect) -> Option<&'a tauri::Monitor> {
+    let overlap = |m: &tauri::Monitor| {
+        let u = monitor_rect(m).units();
+        let w = (r.x + r.w).min(u.x + u.w) - r.x.max(u.x);
+        let h = (r.y + r.h).min(u.y + u.h) - r.y.max(u.y);
+        w.max(0.0) * h.max(0.0)
+    };
+    monitors
+        .iter()
+        .map(|m| (overlap(m), m))
+        .filter(|(a, _)| *a > 0.0)
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, m)| m)
+}
+
+/// A rectangle in desktop units ([`PhysRect::units`]) on a screen of `scale`.
+fn from_units(r: Rect, scale: f64) -> PhysRect {
+    let s = if cfg!(target_os = "macos") {
+        scale
+    } else {
+        1.0
+    };
+    PhysRect {
+        x: r.x * s,
+        y: r.y * s,
+        w: r.w * s,
+        h: r.h * s,
+        scale,
+    }
+}
+
+/// A monitor's work area (without the menu bar, the Dock or the task bar).
+fn work_rect(m: &tauri::Monitor) -> PhysRect {
+    let a = m.work_area();
+    PhysRect {
+        x: a.position.x as f64,
+        y: a.position.y as f64,
+        w: a.size.width as f64,
+        h: a.size.height as f64,
+        scale: m.scale_factor(),
+    }
 }
 
 /// How a recording shows the mouse pointer (`RecordOptions::pointer`).
@@ -981,8 +1104,15 @@ pub async fn record_screen(
     mode: CaptureMode,
     hide_window: bool,
     options: Option<RecordOptions>,
+    sized: Option<SizedRecord>,
 ) -> Result<Option<String>, CmdError> {
     let options = options.unwrap_or_default();
+    if sized.is_some() && !sc_capture::sized::available() {
+        return Err(CmdError::new(
+            "unavailable",
+            "windows cannot be resized here",
+        ));
+    }
     if mode == CaptureMode::Window && !sc_capture::window_list::available() {
         return Err(CmdError::new(
             "unavailable",
@@ -1006,15 +1136,29 @@ pub async fn record_screen(
         let _ = window.hide();
         // the pickers open at once, over the window while it finishes hiding (they wait for it after the pick); a
         // recording that starts without a pick waits now, so the window is not in it
-        if !picks_on_overlays(&app, mode) {
+        if sized.is_some() || !picks_on_overlays(&app, mode) {
             pause(HIDE_DELAY).await;
         }
     }
+    let sized = match sized {
+        Some(s) => match size_window(&app, &window, s).await {
+            Ok(w) => Some(w),
+            Err(e) => {
+                restore(&window, hide_window);
+                return Err(e);
+            }
+        },
+        None => None,
+    };
+    let preset = sized.as_ref().map(|s| (s.rect, s.screen));
     // macOS: a regular app's windows cannot show over another app's full-screen Space (activating the app switches
     // back to the desktop); an accessory app's all-Spaces windows can. The Dock icon comes back at the end.
     #[cfg(target_os = "macos")]
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-    let result = run(&app, &state, mode, options, &monitor, screen, cancel, stop).await;
+    let result = run(
+        &app, &state, mode, options, &monitor, screen, preset, cancel, stop,
+    )
+    .await;
     close_overlays(&app, REGION_PREFIX);
     close_overlays(&app, SCREEN_PREFIX);
     close(&app, BAR_LABEL);
@@ -1022,6 +1166,13 @@ pub async fn record_screen(
     #[cfg(target_os = "macos")]
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
     sc_capture::record::big_pointer(false);
+    if let Some(s) = sized.filter(|s| s.restore) {
+        let _ = blocking(move || {
+            s.resized.restore(&*s.resizer);
+            Ok(())
+        })
+        .await;
+    }
     restore(
         &window,
         hide_window || (was_hidden && matches!(result, Ok(Some(_)))),
@@ -1056,6 +1207,7 @@ async fn run(
     options: RecordOptions,
     monitor: &tauri::Monitor,
     screen: PhysRect,
+    preset: Option<(PhysRect, PhysRect)>,
     cancel: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
 ) -> Result<Option<String>, CmdError> {
@@ -1065,7 +1217,11 @@ async fn run(
     if monitors.is_empty() {
         monitors.push(monitor.clone());
     }
-    let (area, rect) = if !sc_capture::record::rect_from_app() {
+    let (area, rect) = if let Some((r, s)) = preset {
+        // "Record sized window": the window, made its size
+        screen = s;
+        (r.to_area(), Some(r))
+    } else if !sc_capture::record::rect_from_app() {
         (Area::Pick(mode), None)
     } else if mode == CaptureMode::Screen {
         if monitors.len() > 1 {

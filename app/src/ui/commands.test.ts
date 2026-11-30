@@ -81,6 +81,15 @@ describe('P0 command ids', () => {
     c.run();
     expect(runs).toBe(1);
   });
+  it('offers the recording at a size only when the host gives it (advanced mode)', () => {
+    expect(buildCommands(host()).some((c) => c.id === 'record.windowSized')).toBe(false);
+    let runs = 0;
+    const c = buildCommands(host({ recordSized: () => { runs++; }, record: () => {}, videoModes: ['window'] })).find((x) => x.id === 'record.windowSized')!;
+    expect(c.group).toBe('Capture');
+    expect(c.disabled).toBeFalsy();
+    c.run();
+    expect(runs).toBe(1);
+  });
   it('records a video when the mode can be recorded', () => {
     const seen: string[] = [];
     const c = buildCommands(host({ videoModes: ['screen'], record: (m) => seen.push(m) }));
