@@ -5,7 +5,8 @@
 #   KEY=path       updater private key (default ~/.tauri/skitchcraft.key); its password is asked, or read from
 #                  TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 #   NOTES=path     release notes shown in the update window (default: the body of the local tag v<version>)
-#   PUBLISH=0      build and stop before uploading
+#   PUBLISH=0      build and stop before uploading (any version; otherwise a version is published only once and must
+#                  be newer than the release online: make version makes the next one)
 #   YES=1          upload without asking
 #
 # Apple signing and notarization need nothing after `make release-mac-setup`: the signing identity is the Developer ID
@@ -38,6 +39,12 @@ cargo_version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p
 npm_version=$(node -p "require('./app/package.json').version")
 [ "$cargo_version" = "$version" ] && [ "$npm_version" = "$version" ] ||
   die "versions differ: $conf $version, Cargo.toml $cargo_version, app/package.json $npm_version"
+
+# A version is published only once (scripts/release/check-version.mjs): checked now, to fail before the build, and
+# again just before uploading.
+if [ "$PUBLISH" = 1 ]; then
+  node scripts/release/check-version.mjs "$version" || die "$version cannot be published (make version makes a new one; PUBLISH=0 builds without publishing)"
+fi
 
 [ -z "$(git status --porcelain)" ] || warn "the working tree has uncommitted changes: they go into the build"
 branch=$(git branch --show-current)
@@ -112,11 +119,13 @@ cp "$bundle"/dmg/*.dmg "$bundle"/macos/*.app.tar.gz "$bundle"/macos/*.app.tar.gz
 
 # Manifest, keeping the other systems' download links of the release online now
 previous=$(mktemp)
-if curl -fsS "$MANIFEST_URL" -o "$previous" 2>/dev/null; then
-  previous_version=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).version' "$previous")
-else
-  : > "$previous"; previous_version=
-fi
+code=$(curl -sS -o "$previous" -w '%{http_code}' -H 'Cache-Control: no-cache' "$MANIFEST_URL" || true)
+case $code in
+  200) previous_version=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).version' "$previous") ;;
+  404) : > "$previous"; previous_version= ;;
+  *) [ "$PUBLISH" != 1 ] || die "cannot read $MANIFEST_URL (HTTP ${code:-error}): its download links must be kept"
+     warn "cannot read $MANIFEST_URL: latest.json lists macOS only"; : > "$previous"; previous_version= ;;
+esac
 node scripts/release/manifest.mjs "$out/macos" "$version" "$notes_file" ${previous_version:+"$previous"} > "$out/latest.json"
 node -e 'const m = require(process.argv[1]); if (!m.platforms["darwin-aarch64"]) process.exit(1)' "$PWD/$out/latest.json" ||
   die "the update bundle is not signed: latest.json has no macOS entry"
@@ -125,13 +134,9 @@ echo
 echo "Built SkitchCraft $version in $out:"
 ls -lh "$out/macos"
 echo "Online now: ${previous_version:-nothing}"
-if [ -n "$previous_version" ] && [ "$(printf '%s\n%s\n' "$version" "$previous_version" | sort -V | tail -1)" != "$version" ]; then
-  warn "the online release ($previous_version) is newer than $version"
-elif [ "$previous_version" = "$version" ]; then
-  warn "$version is already online: uploading replaces it"
-fi
 
 [ "$PUBLISH" = 1 ] || { echo "PUBLISH=0: not uploaded."; exit 0; }
+node scripts/release/check-version.mjs "$version" || die "$version cannot be published: not uploaded"
 if [ "${YES:-}" != 1 ]; then
   read -rp "Upload $version to $BUCKET (testers and the in-app updater see it)? [y/N] " answer
   [ "$answer" = y ] || [ "$answer" = Y ] || { echo "Not uploaded."; exit 0; }
