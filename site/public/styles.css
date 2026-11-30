@@ -151,6 +151,8 @@ kbd + kbd { margin-left: 2px; }
   animation: send .5s .55s var(--ease) both;
 }
 @keyframes send { from { transform: translate(-.4em, .3em) scale(.4); opacity: 0; } }
+[dir="rtl"] .sl-share { padding-right: 0; padding-left: .78em; }
+[dir="rtl"] .sl-share::after { right: auto; left: -.06em; transform: scaleX(-1); }
 
 /* Hero */
 .hero { padding: clamp(20px, 4vw, 44px) 0 clamp(56px, 7vw, 88px); text-align: center; }
