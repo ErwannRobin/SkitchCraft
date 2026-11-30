@@ -4264,6 +4264,7 @@ dependencies = [
  "base64 0.22.1",
  "block2",
  "dunce",
+ "gtk",
  "image",
  "log",
  "objc2",
