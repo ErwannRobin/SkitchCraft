@@ -824,5 +824,8 @@ const strings: Record<string, string> = {
   "One more": "Uno más",
   "Steps always follow each other: raising the last one moves them all": "Los pasos siempre van seguidos: subir el último los mueve todos",
   "Background:": "Fondo:",
+  "This error was shown:": "Se mostró este error:",
+  "Report this error": "Informar de este error",
+  "Report this error to the SkitchCraft team": "Informar de este error al equipo de SkitchCraft",
 };
 export default strings;

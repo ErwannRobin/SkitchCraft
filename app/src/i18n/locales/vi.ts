@@ -824,5 +824,8 @@ const strings: Record<string, string> = {
   "One more": "Thêm một",
   "Steps always follow each other: raising the last one moves them all": "Các bước luôn liên tiếp: tăng bước cuối sẽ dời tất cả",
   "Background:": "Nền:",
+  "This error was shown:": "Lỗi này đã được hiển thị:",
+  "Report this error": "Báo cáo lỗi này",
+  "Report this error to the SkitchCraft team": "Báo cáo lỗi này cho đội ngũ SkitchCraft",
 };
 export default strings;

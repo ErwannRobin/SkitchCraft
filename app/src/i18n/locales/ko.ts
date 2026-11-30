@@ -824,5 +824,8 @@ const strings: Record<string, string> = {
   "One more": "하나 늘리기",
   "Steps always follow each other: raising the last one moves them all": "단계는 항상 연속됩니다. 마지막 번호를 올리면 모두 함께 바뀝니다",
   "Background:": "배경:",
+  "This error was shown:": "다음 오류가 표시되었습니다:",
+  "Report this error": "이 오류 신고",
+  "Report this error to the SkitchCraft team": "이 오류를 SkitchCraft 팀에 신고",
 };
 export default strings;
