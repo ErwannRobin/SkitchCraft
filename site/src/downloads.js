@@ -4,7 +4,12 @@
 //   /download/macos|windows|linux|linux-deb
 //                                 a redirect to the newest installer for that system
 //   /download/<version>/<file>    an installer or update bundle
-import { json } from "./shared.js";
+//
+// Each GET of an installer or update bundle is counted for the admin page (src/admin.js) under a `download:` key, at
+// most once per address, file and day: the key holds a hash of the day, the address and the file, so a retry or a
+// second click the same day is not counted again, and no stored value links an address across days. The address
+// itself is not stored. `?src=<tag>` on a link (kept through the platform redirects) names where it was posted.
+import { downloadMeta, json, sanitizeTag } from "./shared.js";
 
 const MANIFEST = "latest.json";
 const FILE_PATH = /^[0-9][0-9A-Za-z.+-]*\/[0-9A-Za-z][0-9A-Za-z._+-]*$/;
@@ -19,7 +24,75 @@ async function readManifest(bucket) {
   return object === null ? null : JSON.parse(await object.text());
 }
 
-export async function handleDownload(request, env) {
+/** The installer or update bundle a file name is, or null for a file that is not counted (signatures). */
+export function classifyFile(name) {
+  if (/\.app\.tar\.gz$/.test(name)) return "macos";
+  if (/\.dmg$/.test(name)) return "macos";
+  if (/\.(exe|msi)$/.test(name)) return "windows";
+  if (/\.AppImage$/.test(name)) return "linux";
+  if (/\.deb$/.test(name)) return "linux-deb";
+  return null;
+}
+
+/** The part of an address that names one device or home: the address for IPv4, its /64 network for IPv6. */
+export function addressKey(address) {
+  if (!address) return null;
+  if (!address.includes(":")) return address;
+  const [head, tail = ""] = address.toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = address.includes("::") ? [...left, ...Array(Math.max(8 - left.length - right.length, 0)).fill("0"), ...right] : left;
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":");
+}
+
+/** The host of the Referer header, without "www.", or "". */
+function referrerHost(request) {
+  try {
+    return new URL(request.headers.get("Referer") ?? "").hostname.replace(/^www\./, "").slice(0, 64);
+  } catch {
+    return "";
+  }
+}
+
+const linkSource = (url) => sanitizeTag(url.searchParams.get("src") ?? url.searchParams.get("utm_source") ?? url.searchParams.get("ref") ?? "");
+
+async function hashHex(text, bytes) {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+  return [...digest.slice(0, bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Stores one download, unless this address already got this file today. Never throws. */
+export async function countDownload(request, env, path, now = new Date()) {
+  try {
+    const store = env.WAITLIST;
+    const name = path.slice(path.indexOf("/") + 1);
+    const platform = classifyFile(name);
+    if (!store || !platform) return;
+    const address = addressKey(request.headers.get("CF-Connecting-IP"));
+    const day = now.toISOString().slice(0, 10);
+    // Without an address (local preview), every download counts.
+    const id = address ? await hashHex(`skitchcraft-download:${day}:${address}:${path}`, 12) : crypto.randomUUID();
+    const key = `download:${day}:${id}`;
+    if (address && (await store.get(key)) !== null) return;
+    const userAgent = request.headers.get("User-Agent") ?? "";
+    const record = {
+      createdAt: now.toISOString(),
+      version: path.slice(0, path.indexOf("/")),
+      file: name,
+      platform,
+      // The in-app updater (tauri-plugin-updater) names itself; anything else is a person downloading.
+      kind: /^tauri-plugin-updater\//.test(userAgent) ? "update" : "install",
+      source: linkSource(new URL(request.url)),
+      referrer: referrerHost(request),
+      country: request.cf?.country ?? null,
+    };
+    await store.put(key, JSON.stringify(record), { metadata: downloadMeta(record) });
+  } catch (error) {
+    console.error("download count failed", error?.name);
+  }
+}
+
+export async function handleDownload(request, env, ctx) {
   if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405, { Allow: "GET, HEAD" });
   const bucket = env.RELEASES;
   if (!bucket) return notFound(); // no bucket bound (local preview, tests)
@@ -43,12 +116,19 @@ export async function handleDownload(request, env) {
     const manifest = await readManifest(bucket);
     const key = manifest?.downloads?.[path];
     if (typeof key !== "string" || !FILE_PATH.test(key)) return notFound();
-    return new Response(null, { status: 302, headers: { Location: `/download/${key}`, "Cache-Control": "no-store" } });
+    const source = linkSource(url);
+    const location = `/download/${key}${source ? `?src=${source}` : ""}`;
+    return new Response(null, { status: 302, headers: { Location: location, "Cache-Control": "no-store" } });
   }
 
   if (!FILE_PATH.test(path) || path.includes("..")) return notFound();
   const object = request.method === "HEAD" ? await bucket.head(path) : await bucket.get(path);
   if (object === null) return notFound();
+  if (request.method === "GET") {
+    const counting = countDownload(request, env, path);
+    if (ctx?.waitUntil) ctx.waitUntil(counting);
+    else await counting;
+  }
   const name = path.slice(path.lastIndexOf("/") + 1);
   return new Response(request.method === "HEAD" ? null : object.body, {
     headers: {

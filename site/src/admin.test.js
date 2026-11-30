@@ -247,3 +247,16 @@ test("basicPassword", () => {
   assert.equal(basicPassword(`Basic ${btoa("nocolon")}`), null);
   assert.equal(basicPassword(null), null);
 });
+
+test("the downloads list comes from the counted downloads", async () => {
+  const env = makeEnv();
+  const record = { createdAt: "2026-11-30T10:00:00.000Z", version: "0.1.1", file: "a.dmg", platform: "macos", kind: "install", source: "", referrer: "github.com", country: "FR" };
+  await env.WAITLIST.put("download:2026-11-30:abc", JSON.stringify(record), { metadata: record });
+  await env.WAITLIST.put("download:2026-11-29:old", JSON.stringify({ ...record, createdAt: "2026-11-29T10:00:00.000Z" }));
+  const res = await get("/admin/api/downloads", auth(), env);
+  const { records, pending } = await res.json();
+  assert.equal(pending, 0);
+  assert.equal(records.length, 2);
+  assert.deepEqual(records[1], record);
+  assert.equal((await get("/admin/api/downloads", {}, env)).status, 401);
+});

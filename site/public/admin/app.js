@@ -1,4 +1,4 @@
-// The admin page (src/admin.js serves it at /admin/, behind the password): the waitlist and the feedback.
+// The admin page (src/admin.js serves it at /admin/, behind the password): the waitlist, the feedback and the downloads.
 // Data comes from /admin/api/*; everything is drawn here, with no library. User text only ever goes in textContent.
 const NS = "http://www.w3.org/2000/svg";
 const DAY = 86_400_000;
@@ -6,6 +6,8 @@ const KINDS = ["bug", "idea", "praise", "crash", "other"];
 const KIND_NAMES = { bug: "Bug", idea: "Idea", praise: "Praise", crash: "Crash", other: "Other" };
 const KIND_PLURALS = { bug: "Bugs", idea: "Ideas", praise: "Praise", crash: "Crashes", other: "Other" };
 const PLATFORM_NAMES = { macos: "macOS", windows: "Windows", linux: "Linux", unknown: "Unknown" };
+const DOWNLOAD_PLATFORMS = { macos: "macOS", windows: "Windows", linux: "Linux (AppImage)", "linux-deb": "Linux (.deb)" };
+const TABS = ["waitlist", "feedback", "downloads"];
 const TABLE_PAGE = 50;
 
 const $ = (id) => document.getElementById(id);
@@ -237,7 +239,7 @@ function tile(label, value, sub) {
 
 // ---- data ----
 
-const state = { tab: "waitlist", waitlist: null, feedback: null, days: 30, fbKind: "", picked: null, tableAll: false };
+const state = { tab: "waitlist", waitlist: null, feedback: null, downloads: null, days: 30, fbKind: "", picked: null, tableAll: false, dlKind: "install", dlDays: 30 };
 
 async function getJson(path) {
   const response = await fetch(path, { credentials: "same-origin", cache: "no-store" });
@@ -264,13 +266,14 @@ function setStatus(text) {
 async function load() {
   setStatus("Loading…");
   try {
-    const [waitlist, feedback] = await Promise.all([getJson("/admin/api/waitlist"), getJson("/admin/api/feedback")]);
-    for (const list of [waitlist, feedback]) {
+    const [waitlist, feedback, downloads] = await Promise.all([getJson("/admin/api/waitlist"), getJson("/admin/api/feedback"), getJson("/admin/api/downloads")]);
+    for (const list of [waitlist, feedback, downloads]) {
       list.records = list.records.map((r) => ({ ...r, time: timeOf(r) })).sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
     }
     state.waitlist = waitlist;
     state.feedback = feedback;
-    const pending = waitlist.pending + feedback.pending;
+    state.downloads = downloads;
+    const pending = waitlist.pending + feedback.pending + downloads.pending;
     setStatus(pending ? `${count.format(pending)} older records are not counted yet: they are being indexed. Reload to see them.` : "");
     render();
   } catch (error) {
@@ -281,13 +284,14 @@ async function load() {
 function render() {
   if (!state.waitlist) return;
   if (state.tab === "waitlist") renderWaitlist();
-  else renderFeedback();
+  else if (state.tab === "feedback") renderFeedback();
+  else renderDownloads();
 }
 
 // ---- waitlist ----
 
-function rangeStart(records) {
-  if (state.days) return addDays(startOfDay(Date.now()), -(state.days - 1));
+function rangeStart(records, days = state.days) {
+  if (days) return addDays(startOfDay(Date.now()), -(days - 1));
   const first = records.reduce((min, r) => (r.time !== null && r.time < min ? r.time : min), Date.now());
   return startOfDay(first);
 }
@@ -331,7 +335,7 @@ function renderWaitlist() {
   renderTable();
 }
 
-function breakdown(title, records, keyOf) {
+function breakdown(title, records, keyOf, empty = "No sign-ups in this range.") {
   const counts = new Map();
   for (const r of records) counts.set(keyOf(r), (counts.get(keyOf(r)) ?? 0) + 1);
   let rows = [...counts].sort((a, b) => b[1] - a[1]);
@@ -346,7 +350,7 @@ function breakdown(title, records, keyOf) {
     meter.firstChild.style.width = `${(share * 100).toFixed(1)}%`;
     list.append(el("li", {}, el("span", { className: "name", textContent: name, title: name }), el("span", { className: "count", textContent: `${count.format(n)} · ${Math.round(share * 100)}%` }), meter));
   }
-  return el("div", { className: "card breakdown" }, el("h3", { textContent: title }), rows.length ? list : el("p", { className: "muted", textContent: "No sign-ups in this range." }));
+  return el("div", { className: "card breakdown" }, el("h3", { textContent: title }), rows.length ? list : el("p", { className: "muted", textContent: empty }));
 }
 
 const WL_COLUMNS = [
@@ -643,11 +647,88 @@ function deleteControls(key) {
   return box;
 }
 
+// ---- downloads ----
+
+/** Where a download came from: the link's ?src= tag, else the referring site, else "Direct". */
+const downloadSource = (r) => (r.source ? `Link: ${r.source}` : r.referrer || "Direct or unknown");
+
+function renderDownloads() {
+  const all = state.downloads.records;
+  const records = all.filter((r) => r.kind === state.dlKind);
+  const times = records.map((r) => r.time).filter((t) => t !== null);
+  const today = startOfDay(Date.now());
+  const since = (days) => times.filter((t) => t >= addDays(today, -(days - 1))).length;
+  const prevWeek = times.filter((t) => t >= addDays(today, -13) && t < addDays(today, -6)).length;
+  const updates = all.filter((r) => r.kind === "update");
+  $("dl-tiles").replaceChildren(
+    tile("Installs", count.format(all.length - updates.length), "installers downloaded by people"),
+    tile("Updates", count.format(updates.length), "fetched by the in-app updater"),
+    tile("Today", count.format(since(1))),
+    tile("Last 7 days", count.format(since(7)), `${count.format(prevWeek)} the 7 days before`),
+    tile("Last 30 days", count.format(since(30))),
+  );
+
+  const noun = state.dlKind === "update" ? "Updates" : "Downloads";
+  const from = rangeStart(records, state.dlDays);
+  const unit = (today - from) / DAY > 120 ? "week" : "day";
+  let total = times.filter((t) => t < from).length;
+  const cumulative = buckets(times, from, "day").map((p) => ({ t: p.t, y: (total += p.y) }));
+  $("dl-total").previousElementSibling.textContent = `Total ${noun.toLowerCase()}`;
+  lineChart($("dl-total"), cumulative, { label: `Total ${noun.toLowerCase()} over time`, title: (p) => longDay.format(p.t) });
+  $("dl-daily").previousElementSibling.textContent = `${noun} per ${unit}`;
+  barChart($("dl-daily"), buckets(times, from, unit), {
+    label: `${noun} per ${unit}`,
+    title: (p) => (unit === "week" ? `Week of ${dayFormat.format(p.t)}` : longDay.format(p.t)),
+  });
+
+  const inRange = records.filter((r) => r.time !== null && r.time >= from);
+  const rangeName = state.dlDays ? `last ${state.dlDays} days` : "all time";
+  const empty = "No downloads in this range.";
+  $("dl-breakdowns").replaceChildren(
+    breakdown(`Source · ${rangeName}`, inRange, downloadSource, empty),
+    breakdown(`Platform · ${rangeName}`, inRange, (r) => DOWNLOAD_PLATFORMS[r.platform] ?? r.platform, empty),
+    breakdown(`Version · ${rangeName}`, inRange, (r) => r.version || "Unknown", empty),
+    breakdown(`Country · ${rangeName}`, inRange, (r) => named(regionNames, r.country), empty),
+  );
+
+  const head = el("tr", {}, ...["Time", "File", "Platform", "Source", "Country"].map((name) => el("th", { textContent: name, attrs: { scope: "col" } })));
+  const body = el("tbody");
+  for (const r of records.slice(0, TABLE_PAGE)) {
+    body.append(
+      el(
+        "tr",
+        {},
+        el("td", { className: "num", textContent: r.time === null ? "" : stamp.format(r.time) }),
+        el("td", { textContent: r.file ?? "" }),
+        el("td", { textContent: DOWNLOAD_PLATFORMS[r.platform] ?? r.platform ?? "" }),
+        el("td", { textContent: downloadSource(r) }),
+        el("td", { textContent: r.country ?? "" }),
+      ),
+    );
+  }
+  const table = $("dl-table");
+  table.replaceChildren(el("thead", {}, head), body);
+  table.parentElement.querySelector(".more")?.remove();
+  if (records.length === 0) table.parentElement.append(el("div", { className: "more", textContent: "No downloads yet." }));
+}
+
+/** Wires a .seg group of buttons: `apply(button)` sets the state, then the tab is drawn again. */
+function segment(id, apply, draw) {
+  const buttons = $(id).querySelectorAll("button");
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      apply(button);
+      for (const b of buttons) b.setAttribute("aria-pressed", String(b === button));
+      draw();
+    });
+  }
+}
+
 // ---- tabs and wiring ----
 
 function showTab(tab, focus = false) {
   state.tab = tab;
-  for (const name of ["waitlist", "feedback"]) {
+  for (const name of TABS) {
     const button = $(`tab-${name}`);
     button.setAttribute("aria-selected", String(name === tab));
     button.tabIndex = name === tab ? 0 : -1;
@@ -659,20 +740,17 @@ function showTab(tab, focus = false) {
 }
 
 function init() {
-  for (const name of ["waitlist", "feedback"]) {
+  TABS.forEach((name, i) => {
     const button = $(`tab-${name}`);
     button.addEventListener("click", () => showTab(name));
     button.addEventListener("keydown", (event) => {
-      if (event.key === "ArrowRight" || event.key === "ArrowLeft") showTab(name === "waitlist" ? "feedback" : "waitlist", true);
+      const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+      if (step) showTab(TABS[(i + step + TABS.length) % TABS.length], true);
     });
-  }
-  for (const button of $("wl-range").querySelectorAll("button")) {
-    button.addEventListener("click", () => {
-      state.days = Number(button.dataset.days);
-      for (const b of $("wl-range").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b === button));
-      renderWaitlist();
-    });
-  }
+  });
+  segment("wl-range", (b) => (state.days = Number(b.dataset.days)), renderWaitlist);
+  segment("dl-range", (b) => (state.dlDays = Number(b.dataset.days)), renderDownloads);
+  segment("dl-kind", (b) => (state.dlKind = b.dataset.kind), renderDownloads);
   $("wl-search").addEventListener("input", () => {
     state.tableAll = false;
     renderTable();
@@ -685,7 +763,7 @@ function init() {
     clearTimeout(resize);
     resize = setTimeout(render, 150);
   });
-  showTab(location.hash === "#feedback" ? "feedback" : "waitlist");
+  showTab(TABS.find((name) => location.hash === `#${name}`) ?? "waitlist");
   load();
 }
 

@@ -168,6 +168,10 @@ Links to give testers (always the newest version):
 - Windows: <https://skitchcraft.com/download/windows>
 - Linux: <https://skitchcraft.com/download/linux> (AppImage) or <https://skitchcraft.com/download/linux-deb>
 
+To know where downloads come from, add a tag to the link: `https://skitchcraft.com/download/macos?src=newsletter`
+(letters, digits, `_` and `-`, at most 32). The admin page's Downloads tab counts the downloads per source, platform,
+version and country (see [`site/README.md`](../site/README.md#admin-page)).
+
 Anyone with a link can download; the links are not secret. That is fine for a beta of a free app, but do not post
 them publicly if you want to keep the beta small.
 
