@@ -9,6 +9,8 @@
 #                  be newer than the release online: make version makes the next one)
 #   YES=1          upload without asking
 #
+# The upload is scripts/release/mac-upload.sh: `make release-mac-upload` runs it alone, without building again.
+#
 # Apple signing and notarization need nothing after `make release-mac-setup`: the signing identity is the Developer ID
 # Application certificate of the keychain, the team ID comes from it, and the Apple ID, its app-specific password and
 # the updater key password are read from the login keychain. APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD,
@@ -23,7 +25,6 @@ cd "$(dirname "$0")/../.."
 die() { echo "error: $*" >&2; exit 1; }
 warn() { echo "warning: $*" >&2; }
 
-BUCKET=skitchcraft-releases
 MANIFEST_URL=https://skitchcraft.com/download/latest.json
 KEY=${KEY:-$HOME/.tauri/skitchcraft.key}
 PUBLISH=${PUBLISH:-1}
@@ -134,19 +135,8 @@ echo
 echo "Built SkitchCraft $version in $out:"
 ls -lh "$out/macos"
 echo "Online now: ${previous_version:-nothing}"
+# scripts/release/mac-upload.sh refuses to upload this latest.json once another release is online.
+echo "${previous_version:-}" > "$out/online-at-build"
 
-[ "$PUBLISH" = 1 ] || { echo "PUBLISH=0: not uploaded."; exit 0; }
-node scripts/release/check-version.mjs "$version" || die "$version cannot be published: not uploaded"
-if [ "${YES:-}" != 1 ]; then
-  read -rp "Upload $version to $BUCKET (testers and the in-app updater see it)? [y/N] " answer
-  [ "$answer" = y ] || [ "$answer" = Y ] || { echo "Not uploaded."; exit 0; }
-fi
-
-# Upload: installers first, the manifest last (the updater must never see a manifest whose files are missing)
-put() { (cd site && npx wrangler r2 object put "$BUCKET/$1" --file "../$2" --remote ${3:+--content-type "$3"}); }
-for f in "$out"/macos/*; do put "$version/$(basename "$f")" "$f"; done
-put "$version/latest.json" "$out/latest.json" application/json
-put latest.json "$out/latest.json" application/json
-
-echo
-echo "SkitchCraft $version published: https://skitchcraft.com/download/macos"
+[ "$PUBLISH" = 1 ] || { echo "PUBLISH=0: not uploaded (upload later with make release-mac-upload)."; exit 0; }
+scripts/release/mac-upload.sh
