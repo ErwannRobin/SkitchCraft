@@ -62,6 +62,9 @@ export function FeedbackSheet({ draft, onDraft, version, loadDiagnostics, onCapt
   // draft (onSent), so reopening starts a new message instead of the one already sent.
   const close = () => { if (state === 'sent') onSent(); else if (state !== 'sending') onClose(); };
   useModal(root, close, undefined, !behind);
+  // the caret after the text already there (an error quoted from the notification centre), to go on writing
+  const message = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { const m = message.current; if (m) m.setSelectionRange(m.value.length, m.value.length); }, []);
 
   useEffect(() => {
     let live = true;
@@ -113,7 +116,7 @@ export function FeedbackSheet({ draft, onDraft, version, loadDiagnostics, onCapt
                 <button key={k.id} type="button" role="radio" aria-checked={draft.kind === k.id} className="seg-btn" onClick={() => set({ kind: k.id })}>{t(k.label)}</button>
               ))}
             </div>
-            <textarea className="support-message" value={draft.message} maxLength={MAX_MESSAGE_LENGTH} rows={5} autoFocus
+            <textarea ref={message} className="support-message" value={draft.message} maxLength={MAX_MESSAGE_LENGTH} rows={5} autoFocus
               aria-label={t('Message')} placeholder={t('Tell us what happened, or what you would like.')}
               onChange={(e) => set({ message: e.target.value })}
               onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />

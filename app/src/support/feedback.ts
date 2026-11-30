@@ -50,6 +50,22 @@ export function feedbackPayload(d: FeedbackDraft, env: { version: string; userAg
   };
 }
 
+/** The start of a bug report about an error of the notification centre: the error as the person saw it (`tr`
+ * translates), its English text too when that differs (so the team can find it in the code), then an empty line to
+ * write on. */
+export function errorReportMessage(text: string, detail: string | undefined, tr: (s: string, vars?: Record<string, string>) => string): string {
+  const shown = [tr(text), detail && tr(detail)].filter(Boolean).join('\n');
+  const english = [text, detail].filter(Boolean).join('\n');
+  const quote = shown === english ? shown : `${shown}\n(${english.replace(/\n/g, ' — ')})`;
+  return `${tr('This error was shown:')}\n${quote}\n\n`;
+}
+
+/** `message` with `block` added after it (an empty line between), unless it already holds it. */
+export function appendOnce(message: string, block: string): string {
+  if (message.includes(block.trim())) return message;
+  return message.trim() ? `${message.trimEnd()}\n\n${block}` : block;
+}
+
 /** The diagnostics with a "Build:" line (date and commit of this build) after their first line (the version). */
 export function withBuild(diagnostics: string, date: string, commit: string): string {
   const build = `Build: ${date || 'unknown'} · commit ${commit || 'unknown'}`;
