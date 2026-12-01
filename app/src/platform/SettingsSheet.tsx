@@ -58,6 +58,7 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
   const [format, setFormat] = useState<ExportFormatId>('png');
   const [quality, setQuality] = useState(90);
   const [lossless, setLossless] = useState(false);
+  const [compress, setCompress] = useState(false);
   const [wheel, setWheel] = useState<WheelMode>(() => loadJson(WHEEL_KEY, 'auto', isWheelMode));
   /** null: this build cannot update itself (development build, or no updater key): the section is hidden. */
   const [autoUpdate, setAutoUpdate] = useState<boolean | null>(null);
@@ -79,6 +80,7 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
     void backend.prefGet<ExportFormatId>('export.format').then((v) => { if (live && FORMATS.some((f) => f.id === v)) setFormat(v!); }).catch(() => {});
     void backend.prefGet<number>('export.quality').then((v) => { if (live && typeof v === 'number') setQuality(Math.min(100, Math.max(1, Math.round(v)))); }).catch(() => {});
     void backend.prefGet<boolean>('export.webpLossless').then((v) => { if (live && typeof v === 'boolean') setLossless(v); }).catch(() => {});
+    void backend.prefGet<boolean>('export.pngCompress').then((v) => { if (live && typeof v === 'boolean') setCompress(v); }).catch(() => {});
     void backend.updateSupported().then(async (ok) => {
       if (!ok) return;
       const v = await backend.prefGet<boolean>(AUTO_UPDATE_PREF).catch(() => null);
@@ -131,6 +133,7 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
     qTimer.current = setTimeout(() => { qTimer.current = null; void backend.prefSet('export.quality', q).catch(() => {}); }, 250);
   };
   const setLosslessPref = (v: boolean) => { setLossless(v); void backend.prefSet('export.webpLossless', v).catch(() => {}); };
+  const setCompressPref = (v: boolean) => { setCompress(v); void backend.prefSet('export.pngCompress', v).catch(() => {}); };
   const setAutoUpdatePref = (v: boolean) => { setAutoUpdate(v); void backend.prefSet(AUTO_UPDATE_PREF, v).catch(() => {}); };
   const setWheelPref = (m: WheelMode) => { setWheel(m); saveJson(WHEEL_KEY, m); onWheelMode?.(m); };
   const lossy = format === 'jpeg' || (format === 'webp' && !lossless);
@@ -207,6 +210,7 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
               </div>
             </div>
             <label className="set-check"><input type="checkbox" checked={lossless} onChange={(e) => setLosslessPref(e.target.checked)} />{t('WebP lossless')}</label>
+            <label className="set-check"><input type="checkbox" checked={compress} onChange={(e) => setCompressPref(e.target.checked)} />{t('Compress PNG (at most 256 colours)')}</label>
             <p className="set-note">{t('Quality applies to JPEG and lossy WebP. The export sheet starts from these values.')}</p>
           </section>
           {autoUpdate !== null && (

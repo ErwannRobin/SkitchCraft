@@ -127,6 +127,7 @@ export function ExportSheet(p: ExportSheetProps) {
   const [format, setFormat] = useState<ExportFormatId>(p.defaults.format);
   const [quality, setQuality] = useState(p.defaults.quality);
   const [lossless, setLossless] = useState(p.defaults.lossless);
+  const [compress, setCompress] = useState(p.defaults.compress);
   const [expanded, setExpanded] = useState(false);
   /** Simple mode, not expanded: one recommended destination, no options. */
   const compact = !!p.simple && !expanded;
@@ -137,13 +138,13 @@ export function ExportSheet(p: ExportSheetProps) {
   // Estimated sizes, one request at a time (each renders a reduced image): the selected card first, the others after,
   // debounced, cached by options key (stale answers are simply cached under their own key), nothing shown on failure.
   const estimate = p.estimate;
-  const pictureOptions = useMemo(() => buildExportOptions({ format, quality, lossless }), [format, quality, lossless]);
+  const pictureOptions = useMemo(() => buildExportOptions({ format, quality, lossless, compress }), [format, quality, lossless, compress]);
   const estimateRef = useRef(estimate); estimateRef.current = estimate;
   const jobs = useMemo(() => {
     const list: { key: string; selected: boolean; run(): Promise<number> }[] = [];
     if (estimate && pictures) {
       for (const f of FORMATS) {
-        const o = buildExportOptions({ format: f.id, quality, lossless });
+        const o = buildExportOptions({ format: f.id, quality, lossless, compress });
         list.push({ key: pictureKey(o), selected: !extra && f.id === format, run: () => estimateRef.current!(o) });
       }
     }
@@ -151,7 +152,7 @@ export function ExportSheet(p: ExportSheetProps) {
     list.sort((a, b) => Number(b.selected) - Number(a.selected));
     return compact ? list.filter((j) => j.selected) : list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [estimate, pictures, extras, quality, lossless, format, extra, compact]);
+  }, [estimate, pictures, extras, quality, lossless, compress, format, extra, compact]);
   const sizes = useRef(new Map<string, number | null>());
   const chain = useRef<Promise<void>>(Promise.resolve());
   const [, bump] = useState(0);
@@ -172,7 +173,7 @@ export function ExportSheet(p: ExportSheetProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobKeys]);
   const sizeOf = (key: string): number | null => sizes.current.get(key) ?? null;
-  const pictureSize = (f: ExportFormatId) => (estimate ? sizeOf(pictureKey(buildExportOptions({ format: f, quality, lossless }))) : null);
+  const pictureSize = (f: ExportFormatId) => (estimate ? sizeOf(pictureKey(buildExportOptions({ format: f, quality, lossless, compress }))) : null);
 
   // "Send to" tiles: may arrive after the sheet opened.
   const [targets, setTargets] = useState<SendTarget[]>(Array.isArray(p.send) ? p.send : []);
@@ -183,8 +184,8 @@ export function ExportSheet(p: ExportSheetProps) {
     return () => { live = false; };
   }, [p.send]);
   const currentChoice = (): ExportChoice => (extra
-    ? { ...buildExportOptions({ format: p.defaults.format, quality: p.defaults.quality, lossless: p.defaults.lossless }), extra }
-    : buildExportOptions({ format, quality, lossless }));
+    ? { ...buildExportOptions(p.defaults), extra }
+    : buildExportOptions({ format, quality, lossless, compress }));
   const sections = useMemo(() => {
     const by: Record<'system' | 'social' | 'cloud', SendTarget[]> = { system: [], social: [], cloud: [] };
     for (const x of targets) by[sectionOf(x.group)].push(x);
@@ -279,6 +280,10 @@ export function ExportSheet(p: ExportSheetProps) {
           {format === 'webp' && (
             <label className="dlg-check"><input type="checkbox" checked={lossless} onChange={(e) => setLossless(e.target.checked)} /> {t('Lossless WebP')}</label>
           )}
+          {format === 'png' && (<>
+            <label className="dlg-check"><input type="checkbox" checked={compress} onChange={(e) => setCompress(e.target.checked)} /> {t('Compress (much smaller file)')}</label>
+            {compress && <Note>{t('Keeps at most 256 colours, like TinyPNG: ideal for screenshots, photos may lose fine shades.')}</Note>}
+          </>)}
           {q && (
             <div className="dlg-field">
               <label className="dlg-label" htmlFor="export-quality">{t('Quality')}</label>

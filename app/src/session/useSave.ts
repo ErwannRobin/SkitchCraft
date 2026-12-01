@@ -117,8 +117,9 @@ export function useSave(d: Deps) {
       if (deps.current.saveDocument) extras.push({ id: 'skitchcraft', label: t('SkitchCraft document (.skitchcraft)'), note: t('Keeps the picture and every annotation editable.'),
         estimate: async () => (await backend.estimateExport(item.snapshot.docId, item.snapshot.annotations, item.snapshot.crop, { format: 'ora' }, item.snapshot.pad ?? null)) + (await sourceBytes()) });
       const onePage = dest.kind === 'pdf' && dest.count > 1;
-      const [format, quality, lossless] = await Promise.all([
+      const [format, quality, lossless, compress] = await Promise.all([
         backend.prefGet('export.format').catch(() => null), backend.prefGet('export.quality').catch(() => null), backend.prefGet('export.webpLossless').catch(() => null),
+        backend.prefGet('export.pngCompress').catch(() => null),
       ]);
       // The tiles load while the sheet is already open (it fills them in when ready); a failure means no tiles.
       let send: Promise<SendTarget[]> | undefined;
@@ -126,7 +127,7 @@ export function useSave(d: Deps) {
       const size = item.snapshot.size ?? outputSize(item.displayDoc, item.snapshot.crop);
       const hasAlpha = item.displayDoc.hasAlpha || !!item.snapshot.pad;
       const simple = deps.current.advanced ? !deps.current.advanced() : false;
-      const prefs = normalizeExportPrefs(format, quality, lossless);
+      const prefs = normalizeExportPrefs(format, quality, lossless, compress);
       // Simple mode: the one recommended destination is pre-selected (an extra via `initial`, a picture via `defaults.format`)
       const rec = simple ? recommendedDestination({ kind: dest.kind, sourceFormat: item.sourceFormat, hasAlpha }) : null;
       const chosen = await dialogs.exportSheet({
@@ -192,10 +193,11 @@ export function useSave(d: Deps) {
       const direct = item.sourcePath ? directSaveFormat(item.sourcePath, dest) : null;
       try {
         const { backend } = deps.current;
-        const [format, quality, lossless] = await Promise.all([
+        const [format, quality, lossless, compress] = await Promise.all([
           backend.prefGet('export.format').catch(() => null), backend.prefGet('export.quality').catch(() => null), backend.prefGet('export.webpLossless').catch(() => null),
+          backend.prefGet('export.pngCompress').catch(() => null),
         ]);
-        const prefs = normalizeExportPrefs(direct ?? format, quality, lossless);
+        const prefs = normalizeExportPrefs(direct ?? format, quality, lossless, compress);
         if (direct && item.sourcePath) return await write(item, item.sourcePath, buildExportOptions({ ...prefs, format: direct }));
         // the format the export sheet would pre-select
         const simple = deps.current.advanced ? !deps.current.advanced() : false;
