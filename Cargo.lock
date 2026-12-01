@@ -4365,6 +4365,7 @@ version = "0.1.2"
 dependencies = [
  "block2",
  "bytemuck",
+ "color_quant",
  "dunce",
  "flate2",
  "image",

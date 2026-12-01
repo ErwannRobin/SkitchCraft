@@ -2061,7 +2061,7 @@ export default function App({ backend }: { backend: Backend }) {
     if (target.kind !== 'system') return false;
     // a PDF page or an animation goes as itself; a picture in the format chosen in the sheet
     const picture = !c.extra || c.extra === 'skitchcraft';
-    const options: ExportOptions | undefined = picture && !c.extra ? { format: c.format, quality: c.quality, lossless: c.lossless } : undefined;
+    const options: ExportOptions | undefined = picture && !c.extra ? { format: c.format, quality: c.quality, lossless: c.lossless, compress: c.compress } : undefined;
     const f = await prepareDragOut(options);
     if (!f) return false;
     try { await backend.shareFile(target.title, f.path); return true; } catch (e) { fail(e); return false; }

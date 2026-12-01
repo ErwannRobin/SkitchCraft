@@ -293,6 +293,8 @@ pub struct ExportOptions {
     pub quality: Option<u8>,
     /// WebP only: lossless instead of quality-based.
     pub lossless: Option<bool>,
+    /// PNG only: at most 256 colours in a palette, for a much smaller file (like TinyPNG).
+    pub compress: Option<bool>,
 }
 
 const DEFAULT_QUALITY: u8 = 90;
@@ -327,6 +329,7 @@ fn flat_format(o: &ExportOptions) -> Result<ExportFormat, CmdError> {
         return Err(CmdError::invalid("quality must be between 1 and 100"));
     }
     Ok(match o.format {
+        ExportKind::Png if o.compress == Some(true) => ExportFormat::PngCompressed,
         ExportKind::Png => ExportFormat::Png,
         ExportKind::Jpeg => ExportFormat::Jpeg { quality },
         ExportKind::Webp if o.lossless == Some(true) => ExportFormat::Webp { quality: None },
@@ -1497,6 +1500,7 @@ mod tests {
             format: ExportKind::Ora,
             quality: None,
             lossless: None,
+            compress: None,
         };
         let rep = export_impl(
             &state,
@@ -1518,6 +1522,7 @@ mod tests {
             format: ExportKind::Bmp,
             quality: None,
             lossless: None,
+            compress: None,
         };
         let pad = Padding {
             left: 1,
@@ -1549,18 +1554,20 @@ mod tests {
     #[test]
     fn estimates_are_in_the_right_ballpark() {
         let (dir, state, id) = setup();
-        for (format, lossless) in [
-            (ExportKind::Png, None),
-            (ExportKind::Jpeg, None),
-            (ExportKind::Webp, Some(true)),
-            (ExportKind::Webp, Some(false)),
-            (ExportKind::Tiff, None),
-            (ExportKind::Ora, None),
+        for (format, lossless, compress) in [
+            (ExportKind::Png, None, None),
+            (ExportKind::Png, None, Some(true)),
+            (ExportKind::Jpeg, None, None),
+            (ExportKind::Webp, Some(true), None),
+            (ExportKind::Webp, Some(false), None),
+            (ExportKind::Tiff, None, None),
+            (ExportKind::Ora, None, None),
         ] {
             let o = ExportOptions {
                 format,
                 quality: Some(80),
                 lossless,
+                compress,
             };
             let ext = format.extensions()[0];
             let out = dir.path().join(format!("e.{ext}"));
@@ -1685,6 +1692,7 @@ mod tests {
             format,
             quality,
             lossless,
+            compress: None,
         }
     }
 
@@ -1710,6 +1718,9 @@ mod tests {
             ok("a.PNG", opts(ExportKind::Png, None, None)),
             ExportFormat::Png
         );
+        let compressed: ExportOptions =
+            serde_json::from_str(r#"{"format":"png","compress":true}"#).unwrap();
+        assert_eq!(ok("a.png", compressed), ExportFormat::PngCompressed);
         assert_eq!(
             ok("a.jpeg", opts(ExportKind::Jpeg, Some(70), None)),
             ExportFormat::Jpeg { quality: 70 }
@@ -1890,6 +1901,7 @@ mod tests {
             format: ExportKind::Ora,
             quality: None,
             lossless: None,
+            compress: None,
         }
     }
 
@@ -2547,7 +2559,9 @@ fn estimate_impl(
     let bytes = sc_engine::encode(&reduced.raster, format)?.len() as u64;
     let small = u64::from(reduced.raster.width) * u64::from(reduced.raster.height);
     let exponent = match format {
-        ExportFormat::Png | ExportFormat::Webp { quality: None } => 0.9,
+        ExportFormat::Png | ExportFormat::PngCompressed | ExportFormat::Webp { quality: None } => {
+            0.9
+        }
         _ => 1.0,
     };
     Ok(scale_bytes(bytes, reduced.full_pixels, small, exponent))

@@ -5,9 +5,9 @@ import {
 
 describe('export options', () => {
   it('normalises preferences', () => {
-    expect(normalizeExportPrefs(null, null, null)).toEqual({ format: 'png', quality: 90, lossless: false });
-    expect(normalizeExportPrefs('webp', 250, true)).toEqual({ format: 'webp', quality: 100, lossless: true });
-    expect(normalizeExportPrefs('gif', 0, 'yes')).toEqual({ format: 'png', quality: 1, lossless: false });
+    expect(normalizeExportPrefs(null, null, null)).toEqual({ format: 'png', quality: 90, lossless: false, compress: false });
+    expect(normalizeExportPrefs('webp', 250, true, true)).toEqual({ format: 'webp', quality: 100, lossless: true, compress: true });
+    expect(normalizeExportPrefs('gif', 0, 'yes', 'yes')).toEqual({ format: 'png', quality: 1, lossless: false, compress: false });
   });
   it('sends quality only where it applies and lossless for webp only', () => {
     expect(buildExportOptions({ format: 'png', quality: 80, lossless: true })).toEqual({ format: 'png' });
@@ -15,6 +15,13 @@ describe('export options', () => {
     expect(buildExportOptions({ format: 'webp', quality: 70, lossless: false })).toEqual({ format: 'webp', quality: 70, lossless: false });
     expect(buildExportOptions({ format: 'webp', quality: 70, lossless: true })).toEqual({ format: 'webp', lossless: true });
     expect(buildExportOptions({ format: 'tiff', quality: 70, lossless: false })).toEqual({ format: 'tiff' });
+  });
+  it('sends compress for a compressed png only', () => {
+    expect(buildExportOptions({ format: 'png', quality: 90, lossless: false, compress: true })).toEqual({ format: 'png', compress: true });
+    expect(buildExportOptions({ format: 'png', quality: 90, lossless: false, compress: false })).toEqual({ format: 'png' });
+    expect(buildExportOptions({ format: 'jpeg', quality: 90, lossless: false, compress: true })).toEqual({ format: 'jpeg', quality: 90 });
+    expect(reconcilePath('/o/a.jpg', { format: 'png', compress: true }).options).toEqual({ format: 'jpeg', quality: 90 });
+    expect(reconcilePath('/o/a.png', { format: 'png', compress: true }).options).toEqual({ format: 'png', compress: true });
   });
   it('knows which formats use quality or drop alpha', () => {
     expect(usesQuality({ format: 'jpeg' })).toBe(true);

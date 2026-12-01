@@ -724,7 +724,7 @@ class MockBackend implements Backend {
   async estimateExport(_d: number, _a: Annotation[], crop: Rect | null, options: ExportOptions, pad?: Padding | null): Promise<number> {
     await sleep(60);
     const w = (crop ? crop.width : MOCK_W + (pad ? pad.left + pad.right : 0)), h = (crop ? crop.height : MOCK_H + (pad ? pad.top + pad.bottom : 0));
-    const bpp: Record<string, number> = { png: 1.6, jpeg: 0.25 + (options.quality ?? 90) / 100, webp: options.lossless ? 1.2 : 0.4, tiff: 4, bmp: 3, ora: 1.8 };
+    const bpp: Record<string, number> = { png: options.compress ? 0.4 : 1.6, jpeg: 0.25 + (options.quality ?? 90) / 100, webp: options.lossless ? 1.2 : 0.4, tiff: 4, bmp: 3, ora: 1.8 };
     return Math.round(w * h * (bpp[options.format] ?? 1.5));
   }
   async clipboardImageLayer(): Promise<ImageLayerData | null> {

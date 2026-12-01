@@ -20,20 +20,22 @@ export const dropsAlpha = (f: ExportFormatId): boolean => f === 'jpeg' || f === 
 
 const clampQuality = (q: number) => Math.min(100, Math.max(1, Math.round(q)));
 
-/** Defaults from the stored preferences; anything invalid falls back to PNG / 90 / lossy. */
-export function normalizeExportPrefs(format: unknown, quality: unknown, lossless: unknown): Required<ExportOptions> {
+/** Defaults from the stored preferences; anything invalid falls back to PNG / 90 / lossy / not compressed. */
+export function normalizeExportPrefs(format: unknown, quality: unknown, lossless: unknown, compress: unknown = null): Required<ExportOptions> {
   return {
     format: isFormat(format) ? format : 'png',
     quality: typeof quality === 'number' && Number.isFinite(quality) ? clampQuality(quality) : DEFAULT_QUALITY,
     lossless: lossless === true,
+    compress: compress === true,
   };
 }
 
-/** Options sent to the backend: quality only where it applies, `lossless` for WebP only. */
-export function buildExportOptions(s: { format: ExportFormatId; quality: number; lossless: boolean }): ExportOptions {
+/** Options sent to the backend: quality only where it applies, `lossless` for WebP only, `compress` for a compressed PNG only. */
+export function buildExportOptions(s: { format: ExportFormatId; quality: number; lossless: boolean; compress?: boolean }): ExportOptions {
   const o: ExportOptions = { format: s.format };
   if (usesQuality(s)) o.quality = clampQuality(s.quality);
   if (s.format === 'webp') o.lossless = s.lossless;
+  if (s.format === 'png' && s.compress) o.compress = true;
   return o;
 }
 
@@ -52,7 +54,7 @@ export function reconcilePath(path: string, opts: ExportOptions): { path: string
   const f = formatFromPath(path);
   if (!f) return { path: `${path}.${extFor(opts.format)}`, options: opts };
   if (f === opts.format) return { path, options: opts };
-  return { path, options: buildExportOptions({ format: f, quality: opts.quality ?? DEFAULT_QUALITY, lossless: opts.lossless ?? false }) };
+  return { path, options: buildExportOptions({ format: f, quality: opts.quality ?? DEFAULT_QUALITY, lossless: opts.lossless ?? false, compress: opts.compress }) };
 }
 
 /** File name without an image extension (capture names such as "Screenshot 2026-01-02 at 10.00.00" keep their dots). */

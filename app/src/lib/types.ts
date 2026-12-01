@@ -127,8 +127,8 @@ export interface ImageLayerData { dataUrl: string; width: number; height: number
 export interface Padding { left: number; top: number; right: number; bottom: number }
 
 export type ExportFormatId = 'png' | 'jpeg' | 'webp' | 'tiff' | 'bmp' | 'ora';
-/** `quality` 1..100 applies to jpeg and lossy webp; `lossless` applies to webp only. */
-export interface ExportOptions { format: ExportFormatId; quality?: number; lossless?: boolean }
+/** `quality` 1..100 applies to jpeg and lossy webp; `lossless` applies to webp only; `compress` (at most 256 colours, like TinyPNG) to png only. */
+export interface ExportOptions { format: ExportFormatId; quality?: number; lossless?: boolean; compress?: boolean }
 
 export type CaptureMode = 'screen' | 'window' | 'region';
 /** What a screen recording does now. */
