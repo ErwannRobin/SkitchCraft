@@ -1494,6 +1494,15 @@ export default function App({ backend }: { backend: Backend }) {
     const es = listingRef.current?.entries; if (!es?.[a] || !es[b] || isPdfPath(es[a].path) || isPdfPath(es[b].path)) return; // PDFs are not compared
     void beginCompare(es[a].path, es[b].path);
   }, [beginCompare]);
+  /** The two pictures the app was started with: shown side by side, in the order given, once the first one is shown. */
+  const launchPair = useRef<string[] | null>(null);
+  useEffect(() => {
+    const pair = launchPair.current; if (!pair || !doc) return;
+    launchPair.current = null;
+    const es = listingRef.current?.entries; if (!es || es.length !== 2) return;
+    const [a, b] = pair.map((p) => indexByPath(es, p));
+    if (a != null && b != null && a !== b) compareIndices(a, b);
+  }, [doc, compareIndices]);
   // any change of the current document ends the grid and the comparison
   useEffect(() => { setGridMode(false); if (compareRef.current) closeCompare(); }, [doc?.path, closeCompare]);
   useEffect(() => { if (!listing) setGridMode(false); }, [listing]);
@@ -1704,6 +1713,8 @@ export default function App({ backend }: { backend: Backend }) {
     backend.selftestEnabled().catch(() => false)
       .then((en) => { selftestArmed.current = en; return backend.takeInitialPaths(); })
       .then((paths) => {
+        // started with exactly two pictures: they open side by side
+        if (paths.length === 2 && !selftestArmed.current) launchPair.current = paths;
         if (paths.length) openPaths(paths);
         else if (selftestArmed.current) reportOpenFailure('no initial path');
         else if (mockOpen) openPaths([mockOpen]);
@@ -2319,12 +2330,19 @@ export default function App({ backend }: { backend: Backend }) {
   }, [startLineEdit, startEditLink, removePdfLink, startAddLink]);
 
   const openStripMenu = useCallback((i: number, x: number, y: number) => {
-    const e = listingRef.current?.entries[i]; if (!e) return;
+    const es = listingRef.current?.entries; const e = es?.[i]; if (!es || !e) return;
+    // side by side: with exactly two pictures, the two of them; with more, a second menu picks the other one (PDFs and their pages are not compared)
+    const comparable = (p: string) => !isPdfPath(p) && !pdfPages.current.has(p);
+    const others = comparable(e.path) ? es.flatMap((o, j) => (j !== i && comparable(o.path) ? [j] : [])) : [];
+    const pickOther = () => setOverlay({ kind: 'menu', x, y, entries: others.map((j) => ({ label: es[j].name, raw: true, run: () => compareIndices(i, j) })) });
     setOverlay({ kind: 'menu', x, y, entries: [
       { label: 'Open', run: () => { void openIndex(i); } },
       { label: 'Open in New Window', run: () => platformRef.current.newWindow([e.path]) },
+      ...(others.length ? [{ separator: true } as const] : []),
+      ...(others.length === 1 ? [{ label: 'Compare side by side', run: () => compareIndices(Math.min(i, others[0]), Math.max(i, others[0])) }] : []),
+      ...(others.length > 1 ? [{ label: 'Compare with…', run: pickOther }] : []),
     ] });
-  }, [openIndex]);
+  }, [openIndex, compareIndices]);
 
   const host: CommandHost = {
     about: () => setAboutOpen(true), sendFeedback: () => support.sendFeedback('idea'), checkUpdates: support.checkUpdates,
