@@ -224,6 +224,7 @@ const strings: Record<string, string> = {
   "Grid view": "Tampilan kisi",
   "Inspector (file info and metadata)": "Inspektur (info file dan metadata)",
   "Compare with…": "Bandingkan dengan…",
+  "Compare side by side": "Bandingkan berdampingan",
   "Arrange": "Atur",
   "Duplicate selection": "Duplikat pilihan",
   "Delete selection": "Hapus pilihan",

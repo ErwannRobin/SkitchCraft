@@ -224,6 +224,7 @@ const strings: Record<string, string> = {
   "Grid view": "网格视图",
   "Inspector (file info and metadata)": "检查器（文件信息和元数据）",
   "Compare with…": "与…比较",
+  "Compare side by side": "并排比较",
   "Arrange": "排列",
   "Duplicate selection": "复制所选",
   "Delete selection": "删除所选",
