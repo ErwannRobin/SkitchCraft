@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 
 /** Open/close state plus outside-click, Esc, Tab and focus-out dismissal. Every keyboard close returns focus to the trigger.
  * `keepTab`: Tab moves between the controls inside (a panel with fields) instead of closing; focus leaving still closes. */
@@ -35,7 +35,7 @@ export function usePopover(keepTab = false) {
 }
 
 /** A list of `data-item` buttons with roving arrow-key navigation (cols > 1 makes it a grid). */
-export function PopList({ children, cols = 1, className = '', label, up = false, align = 'start' }: { children: ReactNode; cols?: number; className?: string; label: string; up?: boolean; align?: 'start' | 'end' | 'center' }) {
+export function PopList({ children, cols = 1, className = '', label, up = false, align = 'start', style }: { children: ReactNode; cols?: number; className?: string; label: string; up?: boolean; align?: 'start' | 'end' | 'center'; style?: CSSProperties }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current; if (!el) return;
@@ -55,7 +55,7 @@ export function PopList({ children, cols = 1, className = '', label, up = false,
     items[Math.max(0, Math.min(items.length - 1, n))]?.focus();
   };
   return (
-    <div ref={ref} className={`pop ${up ? 'up' : ''} ${align} ${className}`} role="menu" aria-label={label} onKeyDown={onKey} style={cols > 1 ? { gridTemplateColumns: `repeat(${cols}, auto)` } : undefined}>
+    <div ref={ref} className={`pop ${up ? 'up' : ''} ${align} ${className}`} role="menu" aria-label={label} onKeyDown={onKey} style={cols > 1 ? { ...style, gridTemplateColumns: `repeat(${cols}, auto)` } : style}>
       {children}
     </div>
   );

@@ -76,13 +76,27 @@ function UpscaleButton({ items, label, onRun }: { items: ImageCmdItem[]; label: 
   const pop = usePopover();
   const all = items.every((i) => i.reason);
   const tip = all ? t(items[0].reason!) : t('Upscale');
+  // the commands row scrolls (overflow hidden), which would cut an absolute menu: place it fixed, under the button
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!pop.open) return;
+    const place = () => {
+      const r = pop.root.current?.getBoundingClientRect();
+      if (r) setAt({ left: r.left, top: r.bottom + 6 });
+    };
+    place();
+    const shut = () => pop.close(false);
+    window.addEventListener('resize', shut);
+    window.addEventListener('scroll', shut, true);
+    return () => { window.removeEventListener('resize', shut); window.removeEventListener('scroll', shut, true); };
+  }, [pop.open, pop.root, pop.close]);
   return (
     <div className="top-wrap" ref={pop.root}>
       <button type="button" data-trigger className="cmd-btn" disabled={all} title={tip} aria-label={t('Upscale')} aria-haspopup="menu" aria-expanded={pop.open} onClick={() => pop.setOpen(!pop.open)}>
         <ImageCommandIcon id="upscale2" />{label && <span>{t('Upscale')}</span>}<ChevronIcon />
       </button>
       {pop.open && (
-        <PopList label={t('Upscale')} align="start">
+        <PopList label={t('Upscale')} align="start" className="fixed" style={at ?? undefined}>
           {items.map((i) => (
             <button key={i.id} type="button" data-item role="menuitem" className="pop-item" disabled={!!i.reason} title={i.reason ?? undefined} onClick={() => { pop.close(); onRun(i.id); }}>{t(i.label)}</button>
           ))}
