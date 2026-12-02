@@ -114,6 +114,8 @@ html[data-labels="off"] .lbl { display: none; }
 .pop, .ctx-menu { background: var(--pop); border: 1px solid var(--pop-border); border-radius: var(--radius-m); box-shadow: var(--shadow); }
 .pop { position: absolute; z-index: 20; min-width: 190px; display: grid; gap: 2px; padding: 5px; top: calc(100% + 6px); animation: pop-in var(--dur) var(--ease); transform-origin: top; }
 .pop.start { left: 0; } .pop.end { right: 0; } .pop.center { left: 50%; translate: -50% 0; }
+/* placed by its owner in viewport coordinates (an owner inside a scrolling row, which would cut it) */
+.pop.fixed { position: fixed; }
 .pop.up { top: auto; bottom: calc(100% + 6px); transform-origin: bottom; }
 .pop.side { left: calc(100% + 8px); top: 0; min-width: 0; right: auto; transform-origin: left center; }
 .pop-item { justify-content: flex-start; height: 30px; padding: 0 10px; text-align: left; white-space: nowrap; border-radius: 6px; }
