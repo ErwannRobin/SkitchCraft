@@ -33,6 +33,10 @@
 @container (max-width: 1000px) { .demo .tool-keys, .demo.is-advanced:not(.has-panel) .tool-keys { display: none; } .sc .stage-band .ctx-btn .lbl { display: none; } }
 .ink-pop { animation: ink-pop .24s cubic-bezier(.2, .7, .2, 1) both; transform-box: fill-box; transform-origin: center; }
 @keyframes ink-pop { from { opacity: 0; } }
+/* while demo.js takes a screenshot of the window: every animation at its end */
+.sc.shooting, .sc.shooting *, .sc.shooting *::before, .sc.shooting *::after { animation: none !important; transition: none !important; }
+/* the copy's text can come out a hair wider: a bar that fits on one line must not wrap */
+.sc.shooting .ctxbar { flex-wrap: nowrap; }
 .sc .text-input { position: absolute; z-index: 3; transform: none; line-height: 1.1; border-radius: 3px; outline: none; user-select: text; -webkit-user-select: text; }
 .sc .panel-wrap { height: 100%; }
 .sc .panel-shell { min-height: 0; }

@@ -84,6 +84,8 @@ const demo = createDemo({
 modeButtons.forEach((b) => b.addEventListener('click', () => demo.setAdvanced(b.dataset.mode === 'advanced')));
 $('[data-demo-undo]').addEventListener('click', demo.undo);
 $('[data-demo-copy]').addEventListener('click', demo.copy);
+$('[data-demo-replay]').addEventListener('click', demo.replay);
+$('[data-demo-shot]').addEventListener('click', demo.screenshot);
 
 const studio = createStudio({ root: $('#studio'), hint: $('[data-studio-hint]'), toast, reducedMotion });
 $('[data-studio-again]').addEventListener('click', studio.again);
@@ -291,6 +293,8 @@ createHide({ root: $('#hidedemo') });
     [t('Undo the last mark'), isMac ? '⌘Z' : 'Ctrl+Z', () => demo.undo()],
     [t('Share the annotated picture'), isMac ? '⇧⌘S' : 'Ctrl+Shift+S', () => demo.share()],
     [t('Copy the annotated picture'), '', () => demo.copy()],
+    [t('Save the whole window as a picture'), '', () => { goTo('#modes'); demo.screenshot(); }],
+    [t('Replay the animation'), '', () => { goTo('#modes'); demo.replay(); }],
     [t('Try the redact tools'), t('Annotate'), () => goTo('#annotate')],
     [t('Fix a typo in a PDF'), t('Annotate'), () => goTo('#pdf')],
     [t('Drag a picture into a chat'), t('Share'), () => goTo('#share')],

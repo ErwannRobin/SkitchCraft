@@ -14,11 +14,13 @@ const pink = '#f0326e';
 const SEED = [
   { kind: 'highlight', x: 512, y: 330, width: 118, height: 40, color: '#ffcc00' },
   { kind: 'rect', x: 1418, y: 176, width: 456, height: 234, w: 10, color: pink, r: 22 },
-  { kind: 'text', x: 1010, y: 560, size: 58, color: pink, text: tr('Why did conversion drop?') },
-  { kind: 'arrow', a: { x: 1560, y: 548 }, via: { x: 1690, y: 500 }, b: { x: 1660, y: 425 }, w: 16, color: pink },
+  // at the chart's left edge: room for the longer translations before the customers card
+  { kind: 'text', x: 520, y: 560, size: 58, color: pink, text: tr('Why did conversion drop?') },
+  { kind: 'arrow', a: { x: 1300, y: 540 }, via: { x: 1418, y: 462 }, b: { x: 1560, y: 425 }, w: 16, color: pink },
   { kind: 'redact', x: 1874, y: 590, width: 316, height: 34 },
   { kind: 'redact', x: 1874, y: 698, width: 316, height: 34 },
-  { kind: 'marker', x: 2112, y: 64, r: 30, color: pink },
+  { kind: 'marker', x: 280, y: 185, r: 30, color: pink }, // 1 on Overview, in the sidebar
+  { kind: 'marker', x: 2112, y: 64, r: 30, color: pink }, // 2 on New report
   { kind: 'stamp', x: 860, y: 214, r: 34, symbol: 'check', label: tr('Ship it'), color: '#34c759', rotation: -6 },
   { kind: 'emoji', x: 1230, y: 860, size: 96, ch: '🎉' },
 ];
@@ -312,6 +314,77 @@ export function createDemo({ root, hint, toast, goTo, openPalette, onMode, reduc
     e.dataTransfer.effectAllowed = 'copy';
   });
 
+  // ---------------------------------------------------------------- the whole window, as a picture
+
+  // The window as it looks now (mode, tool, panel, open menus), at twice its size, with its shadow, as a PNG file.
+  // html-to-image copies each element's computed style into an SVG; it is loaded on the first use.
+  let shooting = false;
+  // What html-to-image misses, changed while the picture is made: the icons are <use> of the page's sprite, outside
+  // the window, so they are copied in; SVG colour attributes that name a CSS variable get their value.
+  function prepareShot() {
+    const back = [], css = { fill: 'fill', stroke: 'stroke', 'stop-color': 'stopColor' };
+    root.querySelectorAll('[fill^="var("], [stroke^="var("], [stop-color^="var("]').forEach((el) => {
+      const cs = getComputedStyle(el);
+      for (const [attr, prop] of Object.entries(css)) {
+        const v = el.getAttribute(attr);
+        if (!v?.startsWith('var(')) continue;
+        el.setAttribute(attr, cs[prop]);
+        back.push(() => el.setAttribute(attr, v));
+      }
+    });
+    root.querySelectorAll('svg > use').forEach((use) => {
+      const sym = document.getElementById((use.getAttribute('href') ?? '').slice(1)), svg = use.ownerSVGElement;
+      if (sym?.tagName !== 'symbol' || !svg) return;
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'), box = svg.getAttribute('viewBox');
+      for (const a of sym.attributes) if (a.name !== 'id' && a.name !== 'viewBox') g.setAttribute(a.name, a.value);
+      g.innerHTML = sym.innerHTML;
+      if (!box) svg.setAttribute('viewBox', sym.getAttribute('viewBox'));
+      use.replaceWith(g);
+      back.push(() => { g.replaceWith(use); if (!box) svg.removeAttribute('viewBox'); });
+    });
+    return () => back.forEach((f) => f());
+  }
+  async function screenshot() {
+    if (shooting) return;
+    shooting = true;
+    closeText(true);
+    const keep = selected;
+    selected = -1; paintInk(); // no dashed selection frame on the picture
+    root.classList.add('shooting');
+    const restore = prepareShot();
+    try {
+      await import('./vendor/html-to-image.js');
+      const { toCanvas } = globalThis.htmlToImage, ratio = 2, r = root.getBoundingClientRect();
+      // the drag tab hangs below the window: the picture is that much taller, the window keeps its height
+      const below = Math.max(0, ...[...root.querySelectorAll('.drag-tab')].map((t) => Math.ceil(t.getBoundingClientRect().bottom - r.bottom)));
+      const opts = {
+        pixelRatio: ratio, width: Math.ceil(r.width), height: Math.ceil(r.height) + below,
+        style: { boxShadow: 'none', margin: '0', width: `${r.width}px`, height: `${r.height}px` },
+        filter: (n) => !n.classList?.contains('text-input'),
+      };
+      // Safari leaves the pictures out of the first rendering: a second one has them.
+      if (/^((?!chrome|android).)*safari/i.test(navigator.userAgent)) await toCanvas(root, opts);
+      const win = await toCanvas(root, opts);
+      const pad = { x: 80 * ratio, top: 48 * ratio, bottom: 120 * ratio }, out = document.createElement('canvas');
+      out.width = win.width + 2 * pad.x; out.height = win.height + pad.top + pad.bottom;
+      const g = out.getContext('2d');
+      Object.assign(g, { shadowColor: 'rgba(0, 0, 0, .34)', shadowBlur: 80 * ratio, shadowOffsetY: 34 * ratio });
+      g.drawImage(win, pad.x, pad.top);
+      const blob = await new Promise((res, rej) => out.toBlob((b) => (b ? res(b) : rej(new Error('empty'))), 'image/png'));
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'SkitchCraft.png';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toast(tr('Saved as a {format} file.', { format: 'PNG' }));
+    } catch { toast(tr('This browser would not hand over the picture.')); } finally {
+      restore();
+      root.classList.remove('shooting');
+      selected = keep; paintInk();
+      shooting = false;
+    }
+  }
+
   // ---------------------------------------------------------------- share sheet
 
   const FORMATS = [['image/png', 'PNG', tr('Lossless · transparency'), 'png'], ['image/jpeg', 'JPEG', tr('Small · photos'), 'jpg'], ['image/webp', 'WebP', tr('Small · modern'), 'webp'],
@@ -438,6 +511,19 @@ export function createDemo({ root, hint, toast, goTo, openPalette, onMode, reduc
 
   // ---------------------------------------------------------------- the first marks, drawn when the window comes into view
 
+  // Back to the opened picture, then the first marks again. The mode, the tool's style and the open panel stay.
+  function replay() {
+    if (!img.complete || !img.naturalWidth) return;
+    clearInterval(introTimer);
+    introTimer = 0; introDone = false;
+    closeText(false); closePops();
+    if (!$('[data-sheet]').hidden) closeSheet();
+    tool = null; place = null; selected = -1; draft = null; drag = null; hidden = false;
+    states = [{ name: tr('Opened'), items: [], crop: null }]; cur = 0;
+    hint.textContent = tr('Go ahead and draw on it. This part of the page works like the app: pick a tool and try.');
+    paint();
+    intro();
+  }
   function intro() {
     if (introDone || introTimer) return;
     if (reducedMotion) {
@@ -461,6 +547,6 @@ export function createDemo({ root, hint, toast, goTo, openPalette, onMode, reduc
   return {
     use(next) { endIntro(); if (tool !== next) setTool(next); goTo('#modes'); root.focus({ preventScroll: true }); },
     step() { goTo('#modes'); armStep(); },
-    undo, copy, flatten, setAdvanced, share: () => { goTo('#modes'); openSheet(); },
+    undo, copy, flatten, setAdvanced, replay, screenshot, share: () => { goTo('#modes'); openSheet(); },
   };
 }

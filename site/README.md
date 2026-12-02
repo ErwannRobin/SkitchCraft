@@ -19,6 +19,10 @@ A one-page teaser for the private beta, plus the small backend behind its e-mail
     absolute, and it is marked `noindex` and left out of the sitemap.
   - `demo.js` is the annotation demo (simple and advanced mode), `studio.js` the recording demo, `hide.js` the redact
     tools demo (pixelate or blend, rectangle or circle), `app.js` the rest.
+  - Under the annotation demo, the replay button draws the first marks again, and "Screenshot" saves the whole window
+    as it looks (mode, tool, panel, menus) as a PNG at twice its size, with its shadow: the page doubles as a screenshot
+    generator for the app. The window is drawn by `vendor/html-to-image.js` ([html-to-image](https://github.com/bubkoo/html-to-image)
+    1.11.13, MIT, vendored because the CSP allows no other script origin), loaded on the first use.
 - `src/worker.js` is a Cloudflare Worker. It serves `public/` and handles the API. It has no dependencies and no
   build step.
   - `POST /api/waitlist` stores sign-ups in Workers KV.
