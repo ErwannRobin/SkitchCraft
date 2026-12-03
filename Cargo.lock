@@ -4317,6 +4317,7 @@ dependencies = [
  "image",
  "objc2",
  "objc2-av-foundation",
+ "objc2-core-foundation",
  "objc2-core-media",
  "objc2-foundation",
  "objc2-screen-capture-kit",
