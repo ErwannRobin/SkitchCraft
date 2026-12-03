@@ -640,6 +640,7 @@ const strings: Record<string, string> = {
   "Elliptical pixel selection (⇧⌘: snapped)": "Chọn điểm ảnh hình elip (⇧⌘: khớp tỉ lệ)",
   "Snap to 1:1, 4:3, 3:2, 16:9, 2:1": "Khớp tỉ lệ 1:1, 4:3, 3:2, 16:9, 2:1",
   "Snap the angle: 0°, 30°, 45°, 60°, 90°…": "Khớp góc: 0°, 30°, 45°, 60°, 90°…",
+  "Straight line, angle snapped: 0°, 30°, 45°, 60°, 90°…": "Đường thẳng, khớp góc: 0°, 30°, 45°, 60°, 90°…",
   "Back to Select": "Quay lại Chọn",
   "Apply the crop": "Áp dụng cắt",
   "Dismiss error": "Đóng lỗi",

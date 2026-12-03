@@ -640,6 +640,7 @@ const strings: Record<string, string> = {
   "Elliptical pixel selection (⇧⌘: snapped)": "Elips piksel seçimi (⇧⌘: yaslanmış)",
   "Snap to 1:1, 4:3, 3:2, 16:9, 2:1": "1:1, 4:3, 3:2, 16:9, 2:1 oranlarına yasla",
   "Snap the angle: 0°, 30°, 45°, 60°, 90°…": "Açıyı yasla: 0°, 30°, 45°, 60°, 90°…",
+  "Straight line, angle snapped: 0°, 30°, 45°, 60°, 90°…": "Düz çizgi, açı yaslanır: 0°, 30°, 45°, 60°, 90°…",
   "Back to Select": "Seç aracına dön",
   "Apply the crop": "Kırpmayı uygula",
   "Dismiss error": "Hatayı kapat",

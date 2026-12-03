@@ -640,6 +640,7 @@ const strings: Record<string, string> = {
   "Elliptical pixel selection (⇧⌘: snapped)": "타원형 픽셀 선택(⇧⌘: 비율 맞춤)",
   "Snap to 1:1, 4:3, 3:2, 16:9, 2:1": "1:1, 4:3, 3:2, 16:9, 2:1에 맞춤",
   "Snap the angle: 0°, 30°, 45°, 60°, 90°…": "각도 맞춤: 0°, 30°, 45°, 60°, 90°…",
+  "Straight line, angle snapped: 0°, 30°, 45°, 60°, 90°…": "직선, 각도 맞춤: 0°, 30°, 45°, 60°, 90°…",
   "Back to Select": "선택 도구로 돌아가기",
   "Apply the crop": "자르기 적용",
   "Dismiss error": "오류 닫기",

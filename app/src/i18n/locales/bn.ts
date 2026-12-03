@@ -640,6 +640,7 @@ const strings: Record<string, string> = {
   "Elliptical pixel selection (⇧⌘: snapped)": "উপবৃত্তাকার পিক্সেল নির্বাচন (⇧⌘: স্ন্যাপ)",
   "Snap to 1:1, 4:3, 3:2, 16:9, 2:1": "1:1, 4:3, 3:2, 16:9, 2:1 অনুপাতে স্ন্যাপ",
   "Snap the angle: 0°, 30°, 45°, 60°, 90°…": "কোণ স্ন্যাপ করুন: 0°, 30°, 45°, 60°, 90°…",
+  "Straight line, angle snapped: 0°, 30°, 45°, 60°, 90°…": "সরল রেখা, কোণ স্ন্যাপ করা: 0°, 30°, 45°, 60°, 90°…",
   "Back to Select": "নির্বাচন টুলে ফিরুন",
   "Apply the crop": "কাটা প্রয়োগ করুন",
   "Dismiss error": "ত্রুটি সরান",

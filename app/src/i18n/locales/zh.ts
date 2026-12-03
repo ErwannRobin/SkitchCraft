@@ -640,6 +640,7 @@ const strings: Record<string, string> = {
   "Elliptical pixel selection (⇧⌘: snapped)": "椭圆像素选区（⇧⌘：吸附）",
   "Snap to 1:1, 4:3, 3:2, 16:9, 2:1": "吸附到 1:1, 4:3, 3:2, 16:9, 2:1",
   "Snap the angle: 0°, 30°, 45°, 60°, 90°…": "吸附角度：0°, 30°, 45°, 60°, 90°…",
+  "Straight line, angle snapped: 0°, 30°, 45°, 60°, 90°…": "直线，吸附角度：0°, 30°, 45°, 60°, 90°…",
   "Back to Select": "返回选择工具",
   "Apply the crop": "应用裁剪",
   "Dismiss error": "关闭错误",

@@ -640,6 +640,7 @@ const strings: Record<string, string> = {
   "Elliptical pixel selection (⇧⌘: snapped)": "Sélection de pixels elliptique (⇧⌘ : proportions fixes)",
   "Snap to 1:1, 4:3, 3:2, 16:9, 2:1": "Proportions 1:1, 4:3, 3:2, 16:9, 2:1",
   "Snap the angle: 0°, 30°, 45°, 60°, 90°…": "Aligner l’angle : 0°, 30°, 45°, 60°, 90°…",
+  "Straight line, angle snapped: 0°, 30°, 45°, 60°, 90°…": "Ligne droite, angle aligné : 0°, 30°, 45°, 60°, 90°…",
   "Back to Select": "Revenir à Sélection",
   "Apply the crop": "Appliquer le recadrage",
   "Dismiss error": "Ignorer l’erreur",
