@@ -1,6 +1,6 @@
 // One transparent full-screen window per monitor (label `rec-region-<n>`) where the area of a screen recording is
 // or a region screenshot is dragged (a screenshot also offers the last area: a click on it or Enter captures it
-// again, a drag moves it, Esc takes it away), or (Record a window) where a window is clicked: the window under the pointer is outlined.
+// again, a drag moves it, Esc takes it away), or the area of a scrolling capture, or (Record a window) where a window is clicked: the window under the pointer is outlined.
 // Esc or a right click cancels; releasing the mouse after a drag picks the area.
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
@@ -64,7 +64,7 @@ export function RegionPicker({ backend }: { backend: Backend }) {
   // what the area is for (null while unknown: no hint yet)
   const [offer, setOffer] = useState<RegionOffer | null>(null);
   useEffect(() => {
-    const load = () => { void backend.regionOffer().then(setOffer).catch(() => setOffer({ capture: false, again: false, last: null })); };
+    const load = () => { void backend.regionOffer().then(setOffer).catch(() => setOffer({ capture: false, scroll: false, again: false, last: null })); };
     load();
     // Esc on any overlay took the last area away: a drag of it ends too
     const off = backend.onRegionOffer(() => { setStart(null); setEnd(null); setMoving(false); load(); });
@@ -153,7 +153,8 @@ export function RegionPicker({ backend }: { backend: Backend }) {
           <span className={`rec-region-size${box.y < LABEL_ROOM ? ' below' : ''}`}>{Math.round(box.w * devicePixelRatio)} × {Math.round(box.h * devicePixelRatio)}</span>
         </div>
       ) : offer && (
-        <div className="rec-region-hint">{offer.capture ? t('Drag to choose the area to capture. Esc cancels.') : t('Drag to choose the area to record. Esc cancels.')}</div>
+        <div className="rec-region-hint">{offer.scroll ? t('Drag over the part that scrolls, without its scroll bar. Esc cancels.')
+          : offer.capture ? t('Drag to choose the area to capture. Esc cancels.') : t('Drag to choose the area to record. Esc cancels.')}</div>
       )}
       {hint && (
         <div className="rec-region-hint last" style={{ left: hint.x, top: hint.y }}>

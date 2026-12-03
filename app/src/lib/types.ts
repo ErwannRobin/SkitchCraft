@@ -161,11 +161,18 @@ export interface CaptureCapabilities {
   videoHidePointer?: boolean;
   /** True when another app's window can be resized and captured at an exact size (advanced mode). */
   sizedWindow?: boolean;
+  /** True when an area can be captured as one tall picture while the user scrolls it (macOS, advanced mode). */
+  scrollCapture?: boolean;
 }
 /** A window that "Capture sized window" offers: the system's id for it and its name ("App — Title"). */
 export interface SizableWindow { id: number; title: string }
 /** A capture at an asked size. `exact` is false when the app kept its window at another size. */
 export interface SizedCapture { summary: ImageSummary; exact: boolean }
+/** A scrolling capture. `complete` is false when the picture reached its tallest size before the user was done. */
+export interface ScrollCapture { summary: ImageSummary; complete: boolean }
+/** The picture so far of a running scrolling capture, as its panel shows it. `preview` is a small PNG data URL; `lost`:
+ *  the last grabs did not line up (scroll back to where the picture ends, more slowly). */
+export interface ScrollInfo { width: number; height: number; preview: string; lost: boolean }
 /** What a screen recording adds (recording studio): the microphone, and the camera in a bubble on screen. */
 /** How a screen recording shows the mouse pointer: left out, as the system draws it, or big (drawn by the app). */
 export type PointerMode = 'hidden' | 'normal' | 'big';
@@ -184,7 +191,7 @@ export type PointerAt = { x: number; y: number } | null;
 export interface PickWindow { rect: { x: number; y: number; w: number; h: number }; title: string }
 /** What a region overlay picks an area for: a screenshot (`capture`) or a recording. `again`: the last captured area can be
  *  captured again; `last`: where it is on this overlay, in its CSS pixels (null: on another screen). */
-export interface RegionOffer { capture: boolean; again: boolean; last: PickedRect | null }
+export interface RegionOffer { capture: boolean; scroll: boolean; again: boolean; last: PickedRect | null }
 /** What is missing for screen recording, and how to install it (`missing` empty: nothing to install). */
 export interface RecordSetup {
   missing: string[]; command: string | null; canInstall: boolean; downloadUrl: string | null;

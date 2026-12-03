@@ -133,6 +133,8 @@ struct RegionOffer {
     last: Option<(usize, PhysRect)>,
     /// Its screen, which it does not leave.
     screen: Option<PhysRect>,
+    /// The area is for a scrolling capture.
+    scroll: bool,
 }
 
 /// What the studio windows need to know about the recording (`studio_info`).
@@ -736,10 +738,10 @@ async fn pick<T: Send + 'static>(
 
 /// The pickers' keys as global shortcuts while the unfocused pickers are open: Esc does what it does in a picker (it cancels, or takes the offered area away first),
 /// and Enter captures the last area again when one is offered.
-struct PickerKeys(Vec<&'static str>);
+pub(crate) struct PickerKeys(Vec<&'static str>);
 
 impl PickerKeys {
-    fn register(app: &AppHandle, cancel: Arc<AtomicBool>) -> Self {
+    pub(crate) fn register(app: &AppHandle, cancel: Arc<AtomicBool>) -> Self {
         let mut keys = Vec::new();
         if on_key(app, "Escape", move |app| {
             if !clear_offered_region(app) {
@@ -754,7 +756,7 @@ impl PickerKeys {
         Self(keys)
     }
 
-    fn release(self, app: &AppHandle) {
+    pub(crate) fn release(self, app: &AppHandle) {
         use tauri_plugin_global_shortcut::GlobalShortcutExt;
         for key in self.0 {
             let _ = app.global_shortcut().unregister(key);
@@ -1595,6 +1597,74 @@ async fn pause(d: Duration) {
     let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(d)).await;
 }
 
+/// Label of the scrolling capture's panel (the picture so far, Done, Cancel), beside the area.
+pub const SCROLL_PANEL_LABEL: &str = "rec-scroll";
+/// Label of the scrolling capture's frame: a border just outside the area, that clicks and the wheel go through.
+pub const SCROLL_FRAME_LABEL: &str = "rec-scroll-frame";
+/// Size of the scrolling capture's panel (points; the height is kept inside the screen).
+const SCROLL_PANEL: (f64, f64) = (216.0, 440.0);
+/// The frame is drawn this far outside the area (points), so the grabs never show it.
+const SCROLL_FRAME_MARGIN: f64 = 4.0;
+/// Room between the frame and the panel (points).
+const SCROLL_PANEL_GAP: f64 = 12.0;
+
+/// Opens the windows of a scrolling capture around `area` (desktop units): the frame and, beside the area on its
+/// screen (right, else left, else over its right edge), the panel. Neither takes the keyboard from the app that is
+/// scrolled, and both are left out of screenshots where macOS allows it.
+pub(crate) fn open_scroll_windows(app: &AppHandle, area: Rect) -> Result<(), CmdError> {
+    let monitors = app.available_monitors().unwrap_or_default();
+    let monitor = monitor_of(&monitors, &area)
+        .cloned()
+        .or_else(|| app.primary_monitor().ok().flatten())
+        .ok_or_else(|| CmdError::new("unavailable", "no screen found"))?;
+    let scale = monitor.scale_factor();
+    let work = work_rect(&monitor).units();
+    let g = SCROLL_FRAME_MARGIN;
+    let frame = Rect {
+        x: area.x - g,
+        y: area.y - g,
+        w: area.w + 2.0 * g,
+        h: area.h + 2.0 * g,
+    };
+    let f = studio_window(
+        app,
+        SCROLL_FRAME_LABEL,
+        "Scrolling capture frame",
+        from_units(frame, scale),
+        false,
+        true,
+    )?;
+    let _ = f.set_ignore_cursor_events(true);
+    let (pw, ph) = (SCROLL_PANEL.0, SCROLL_PANEL.1.min(work.h - 16.0));
+    let right = frame.x + frame.w + SCROLL_PANEL_GAP;
+    let left = frame.x - SCROLL_PANEL_GAP - pw;
+    let x = if right + pw <= work.x + work.w {
+        right
+    } else if left >= work.x {
+        left
+    } else {
+        work.x + work.w - pw - 8.0
+    };
+    let y = area
+        .y
+        .clamp(work.y + 8.0, (work.y + work.h - ph - 8.0).max(work.y + 8.0));
+    studio_window(
+        app,
+        SCROLL_PANEL_LABEL,
+        "Scrolling capture",
+        from_units(Rect { x, y, w: pw, h: ph }, scale),
+        false,
+        true,
+    )?;
+    Ok(())
+}
+
+/// Closes the windows of a scrolling capture.
+pub(crate) fn close_scroll_windows(app: &AppHandle) {
+    close(app, SCROLL_PANEL_LABEL);
+    close(app, SCROLL_FRAME_LABEL);
+}
+
 /// The region overlays open for a screenshot. They share the recording's: neither starts while the other is on.
 /// Dropped, it closes them and frees them for the next one.
 pub struct RegionPicking(AppHandle);
@@ -1613,11 +1683,12 @@ impl RegionPicking {
     }
 
     /// Lets the user drag an area, or take `last` again when its screen is still there; `None` when dismissed. The
-    /// overlays have left the screen when it returns.
+    /// overlays have left the screen when it returns. `scroll`: the area is for a scrolling capture.
     pub async fn pick(
         &self,
         window: &WebviewWindow,
         last: Option<RegionPick>,
+        scroll: bool,
         cancel: &Arc<AtomicBool>,
     ) -> Result<Option<RegionPick>, CmdError> {
         let app = &self.0;
@@ -1633,13 +1704,18 @@ impl RegionPicking {
             *r = Some(RegionOffer {
                 last: last.and_then(|l| still_on_screen(&l, &screens)),
                 screen: last.map(|l| l.screen),
+                scroll,
             });
         }
         let picked = pick(
             app,
             &state.picked,
             REGION_PREFIX,
-            "Capture a region",
+            if scroll {
+                "Capture a scrolling area"
+            } else {
+                "Capture a region"
+            },
             &monitors,
             &here,
             cancel,
@@ -1774,6 +1850,8 @@ pub fn capture_region_again(app: AppHandle) {
 pub struct RegionOfferView {
     /// For a screenshot (false: a recording).
     capture: bool,
+    /// For a scrolling capture.
+    scroll: bool,
     /// The last area can be captured again (Enter does it, on every overlay).
     again: bool,
     /// Where the last area is on this overlay (`None`: on another screen), in its CSS pixels.
@@ -1794,6 +1872,7 @@ pub fn region_offer(
         .unwrap_or((0.0, 0.0));
     RegionOfferView {
         capture: offer.is_some(),
+        scroll: offer.is_some_and(|o| o.scroll),
         again: last.is_some(),
         last: last
             .filter(|(i, _)| overlay_index(window.label(), REGION_PREFIX) == Some(*i))

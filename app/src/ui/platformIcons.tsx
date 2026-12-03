@@ -24,6 +24,10 @@ export function TimedCaptureIcon() {
   return <Svg><circle cx="12" cy="13.5" r="7" /><path d="M12 13.5V10M10 3h4M18.5 6.5l1.5-1.5" /></Svg>;
 }
 
+/** A tall page with a scroll arrow: scrolling capture. */
+export function ScrollCaptureIcon() {
+  return <Svg><rect x="5" y="3" width="10" height="18" rx="1.5" /><path d="M8 7.5h4M8 11h4M8 14.5h2.5M19 7v10M17 15l2 2 2-2" /></Svg>;
+}
 export function ScreenCaptureIcon() {
   return <Svg><rect x="3" y="4.5" width="18" height="12" rx="2" /><path d="M8 20h8M12 16.5V20" /></Svg>;
 }
