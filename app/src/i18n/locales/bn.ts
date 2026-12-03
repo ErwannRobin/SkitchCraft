@@ -224,6 +224,7 @@ const strings: Record<string, string> = {
   "Grid view": "গ্রিড দৃশ্য",
   "Inspector (file info and metadata)": "ইন্সপেক্টর (ফাইলের তথ্য ও মেটাডেটা)",
   "Compare with…": "এর সাথে তুলনা…",
+  "Compare side by side": "পাশাপাশি তুলনা করুন",
   "Arrange": "সাজান",
   "Duplicate selection": "নির্বাচন অনুলিপি",
   "Delete selection": "নির্বাচন মুছুন",

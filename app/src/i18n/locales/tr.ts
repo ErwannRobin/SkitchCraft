@@ -224,6 +224,7 @@ const strings: Record<string, string> = {
   "Grid view": "Izgara görünümü",
   "Inspector (file info and metadata)": "Denetçi (dosya bilgisi ve meta veriler)",
   "Compare with…": "Şununla karşılaştır…",
+  "Compare side by side": "Yan yana karşılaştır",
   "Arrange": "Düzenle",
   "Duplicate selection": "Seçimi çoğalt",
   "Delete selection": "Seçimi sil",

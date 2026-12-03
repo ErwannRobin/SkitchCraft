@@ -224,6 +224,7 @@ const strings: Record<string, string> = {
   "Grid view": "Dạng lưới",
   "Inspector (file info and metadata)": "Thông tin (tệp và siêu dữ liệu)",
   "Compare with…": "So sánh với…",
+  "Compare side by side": "So sánh cạnh nhau",
   "Arrange": "Sắp xếp",
   "Duplicate selection": "Nhân bản mục chọn",
   "Delete selection": "Xóa mục chọn",

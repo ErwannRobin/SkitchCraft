@@ -224,6 +224,7 @@ const strings: Record<string, string> = {
   "Grid view": "グリッド表示",
   "Inspector (file info and metadata)": "インスペクタ（ファイル情報とメタデータ）",
   "Compare with…": "比較…",
+  "Compare side by side": "並べて比較",
   "Arrange": "配置",
   "Duplicate selection": "選択項目を複製",
   "Delete selection": "選択項目を削除",

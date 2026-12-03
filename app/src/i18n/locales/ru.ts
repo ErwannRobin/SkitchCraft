@@ -224,6 +224,7 @@ const strings: Record<string, string> = {
   "Grid view": "Сетка",
   "Inspector (file info and metadata)": "Инспектор (сведения и метаданные)",
   "Compare with…": "Сравнить с…",
+  "Compare side by side": "Сравнить рядом",
   "Arrange": "Упорядочить",
   "Duplicate selection": "Дублировать выбранное",
   "Delete selection": "Удалить выбранное",
