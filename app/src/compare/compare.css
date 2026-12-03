@@ -9,6 +9,20 @@
 .compare-panes { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--sep); }
 .compare-pane { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--canvas); }
 .compare-label { flex: none; display: flex; align-items: baseline; gap: 8px; height: 26px; padding: 0 10px; line-height: 26px; font-size: 12px; color: var(--text); background: var(--window); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.compare-name { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .compare-dims { color: var(--muted); font-size: 11px; }
+/* simple mode: the toolbar sits on the line of the Advanced switch, on the stage background */
+.compare-toolbar.in-band { flex: 1 1 auto; min-width: 0; height: auto; padding: 0; background: none; border: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.compare-toolbar.in-band::-webkit-scrollbar { display: none; }
+.compare-toolbar > :not(.compare-spacer) { flex: none; }
+.compare-modes { display: inline-flex; gap: 2px; }
+.compare-modes .compare-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+/* overlay: both pictures stacked, the right one on top with the chosen opacity; the bottom one follows the top one */
+.compare-fade { gap: 12px; }
+.compare-opacity { flex: 1 1 160px; min-width: 80px; max-width: 320px; }
+.compare-pct { flex: none; width: 3.5em; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.compare-panes.overlay { display: block; position: relative; background: var(--canvas); }
+.compare-panes.overlay .compare-pane { position: absolute; inset: 0; background: transparent; }
+.compare-panes.overlay .compare-pane.left { pointer-events: none; }
 .compare-stage { position: relative; flex: 1; min-height: 0; min-width: 0; }
-@media (max-width: 720px) { .compare-panes { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+@media (max-width: 720px) { .compare-panes:not(.overlay) { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
