@@ -71,6 +71,16 @@ export const SESSION_KEY_CATEGORY: Record<SessionKeyAction, KeyCategory> = {
 export interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }
 
 /**
+ * A chord the macOS native menu answers (Close Image, Close Window, Quit, Hide, Minimize). The page must not
+ * preventDefault it: the web view then keeps the key and the menu never sees it.
+ */
+export function isNativeMenuChord(e: KeyLike, mac: boolean): boolean {
+  if (!mac || !e.metaKey || e.ctrlKey || e.altKey) return false;
+  const k = e.key.toLowerCase();
+  return k === 'w' || (!e.shiftKey && (k === 'q' || k === 'h' || k === 'm'));
+}
+
+/**
  * The action a ⌘/Ctrl chord stands for, or null. ⌘W (close image) and ⇧⌘W (close window) are left to the native menu on macOS. Callers still apply the usual gates
  * (text fields, dialogs, `keyAllowed(SESSION_KEY_CATEGORY[action], gate)`).
  */

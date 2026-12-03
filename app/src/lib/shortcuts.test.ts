@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayShortcut, keyAllowed, ownsArrowKeys, sessionKeyAction, SESSION_KEY_CATEGORY, snapshotForExport } from './shortcuts';
+import { displayShortcut, isNativeMenuChord, keyAllowed, ownsArrowKeys, sessionKeyAction, SESSION_KEY_CATEGORY, snapshotForExport } from './shortcuts';
 
 describe('snapshotForExport', () => {
   it('captures doc, annotations and crop together and is immune to later changes', () => {
@@ -108,5 +108,16 @@ describe('sessionKeyAction', () => {
       expect(keyAllowed(SESSION_KEY_CATEGORY[a], busy)).toBe(false);
     }
     for (const a of ['open', 'settings', 'newWindow', 'closeWindow'] as const) expect(keyAllowed(SESSION_KEY_CATEGORY[a], editing)).toBe(true);
+  });
+});
+
+describe('isNativeMenuChord', () => {
+  const k = (key: string, o: Partial<{ metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }> = {}) => ({ key, metaKey: true, ctrlKey: false, shiftKey: false, altKey: false, ...o });
+  it('lets the macOS menu answer ⌘W, ⇧⌘W, ⌘Q, ⌘H and ⌘M', () => {
+    for (const e of [k('w'), k('W', { shiftKey: true }), k('q'), k('h'), k('m')]) expect(isNativeMenuChord(e, true)).toBe(true);
+  });
+  it('leaves other chords, and every chord off macOS, to the page', () => {
+    for (const e of [k('c'), k('j'), k('h', { shiftKey: true }), k('w', { altKey: true }), k('w', { metaKey: false, ctrlKey: true })]) expect(isNativeMenuChord(e, true)).toBe(false);
+    expect(isNativeMenuChord(k('w'), false)).toBe(false);
   });
 });
