@@ -640,6 +640,7 @@ const strings: Record<string, string> = {
   "Elliptical pixel selection (⇧⌘: snapped)": "Ovale pixelselectie (⇧⌘: uitgelijnd)",
   "Snap to 1:1, 4:3, 3:2, 16:9, 2:1": "Uitlijnen op 1:1, 4:3, 3:2, 16:9, 2:1",
   "Snap the angle: 0°, 30°, 45°, 60°, 90°…": "Hoek uitlijnen: 0°, 30°, 45°, 60°, 90°…",
+  "Straight line, angle snapped: 0°, 30°, 45°, 60°, 90°…": "Rechte lijn, hoek uitgelijnd: 0°, 30°, 45°, 60°, 90°…",
   "Back to Select": "Terug naar Selecteer",
   "Apply the crop": "Bijsnijden toepassen",
   "Dismiss error": "Fout sluiten",

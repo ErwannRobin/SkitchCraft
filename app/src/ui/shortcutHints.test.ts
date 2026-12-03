@@ -19,6 +19,8 @@ describe('shortcut hints', () => {
   it('list ⇧ snapping for the masking tool and the shapes', () => {
     expect(toolKeyRows('redact', 'rect', false)[0][0]).toBe('⇧ + drag');
     expect(toolKeyRows('shape', 'line', false)[0][1]).toMatch(/angle/);
+    expect(toolKeyRows('pen', 'rect', false, 'highlighter')[0]).toEqual(['⇧ + drag', expect.stringMatching(/angle/)]);
+    expect(toolKeyRows('pen', 'rect', false, 'pen')[0][0]).toBe('Esc');
     expect(toolKeyRows('select', 'rect', true).some(([k]) => k === '⌫')).toBe(true);
   });
 });

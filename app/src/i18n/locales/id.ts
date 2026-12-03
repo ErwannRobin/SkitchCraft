@@ -640,6 +640,7 @@ const strings: Record<string, string> = {
   "Elliptical pixel selection (⇧⌘: snapped)": "Pilihan piksel elips (⇧⌘: terkunci)",
   "Snap to 1:1, 4:3, 3:2, 16:9, 2:1": "Kunci ke 1:1, 4:3, 3:2, 16:9, 2:1",
   "Snap the angle: 0°, 30°, 45°, 60°, 90°…": "Kunci sudut: 0°, 30°, 45°, 60°, 90°…",
+  "Straight line, angle snapped: 0°, 30°, 45°, 60°, 90°…": "Garis lurus, sudut terkunci: 0°, 30°, 45°, 60°, 90°…",
   "Back to Select": "Kembali ke Pilih",
   "Apply the crop": "Terapkan potongan",
   "Dismiss error": "Tutup galat",

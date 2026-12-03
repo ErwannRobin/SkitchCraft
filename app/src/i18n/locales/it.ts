@@ -640,6 +640,7 @@ const strings: Record<string, string> = {
   "Elliptical pixel selection (⇧⌘: snapped)": "Selezione di pixel ellittica (⇧⌘: agganciata)",
   "Snap to 1:1, 4:3, 3:2, 16:9, 2:1": "Aggancia a 1:1, 4:3, 3:2, 16:9, 2:1",
   "Snap the angle: 0°, 30°, 45°, 60°, 90°…": "Aggancia l’angolo: 0°, 30°, 45°, 60°, 90°…",
+  "Straight line, angle snapped: 0°, 30°, 45°, 60°, 90°…": "Linea retta, angolo agganciato: 0°, 30°, 45°, 60°, 90°…",
   "Back to Select": "Torna a Seleziona",
   "Apply the crop": "Applica il ritaglio",
   "Dismiss error": "Ignora l’errore",
