@@ -239,7 +239,7 @@ function tile(label, value, sub) {
 
 // ---- data ----
 
-const state = { tab: "waitlist", waitlist: null, feedback: null, downloads: null, days: 30, fbKind: "", picked: null, tableAll: false, dlKind: "install", dlDays: 30 };
+const state = { tab: "waitlist", waitlist: null, feedback: null, downloads: null, days: 30, fbKind: "", picked: null, tableAll: false, wlPlatform: "", wlSent: "", dlKind: "install", dlDays: 30 };
 
 async function getJson(path) {
   const response = await fetch(path, { credentials: "same-origin", cache: "no-store" });
@@ -366,27 +366,82 @@ const WL_COLUMNS = [
 const MAX_TAGS = 8;
 const MAX_TAG_LENGTH = 24;
 
+const platformOf = (r) => r.platform || "unknown";
+
+/** The sign-ups that match the search and the Platform and Sent filters of the table header. */
 function filteredWaitlist() {
   const query = $("wl-search").value.trim().toLowerCase();
-  const { records } = state.waitlist;
-  if (!query) return records;
-  return records.filter((r) =>
-    WL_COLUMNS.some(([key]) => (key === "tags" ? r.tags ?? [] : [r[key]]).some((v) => String(v ?? "").toLowerCase().includes(query))),
+  return state.waitlist.records.filter(
+    (r) =>
+      (!state.wlPlatform || platformOf(r) === state.wlPlatform) &&
+      (!state.wlSent || Boolean(r.sentAt) === (state.wlSent === "sent")) &&
+      (!query ||
+        WL_COLUMNS.some(([key]) => (key === "tags" ? r.tags ?? [] : [r[key]]).some((v) => String(v ?? "").toLowerCase().includes(query)))),
   );
+}
+
+/** A header cell holding a filter menu: `options` are [value, label] pairs, "" meaning all. */
+function filterHeader(name, id, options, key) {
+  const select = el("select", { id, className: state[key] ? "filter on" : "filter", attrs: { "aria-label": `Filter by ${name.toLowerCase()}` } });
+  for (const [value, label] of [["", `${name}: all`], ...options]) select.append(el("option", { value, textContent: label, selected: value === state[key] }));
+  select.addEventListener("change", () => {
+    state[key] = select.value;
+    state.tableAll = false;
+    renderTable();
+    $(id).focus();
+  });
+  return el("th", { attrs: { scope: "col" } }, select);
+}
+
+function waitlistHeader() {
+  const platforms = [...new Set(state.waitlist.records.map(platformOf))];
+  if (state.wlPlatform && !platforms.includes(state.wlPlatform)) platforms.push(state.wlPlatform);
+  const platformName = (p) => PLATFORM_NAMES[p] ?? p;
+  platforms.sort((a, b) => (a === "unknown") - (b === "unknown") || platformName(a).localeCompare(platformName(b)));
+  return el(
+    "tr",
+    {},
+    ...WL_COLUMNS.map(([key, name]) => {
+      if (key === "platform") return filterHeader(name, "wl-filter-platform", platforms.map((p) => [p, platformName(p)]), "wlPlatform");
+      if (key === "sentAt") return filterHeader(name, "wl-filter-sent", [["sent", "Sent"], ["unsent", "Not sent"]], "wlSent");
+      return el("th", { textContent: name, attrs: { scope: "col" } });
+    }),
+  );
+}
+
+/** An e-mail address with a button, shown on hover or focus, that copies it to the clipboard. */
+function copyButton(email) {
+  const button = el("button", { type: "button", className: "copy", textContent: "Copy", title: "Copy the e-mail address", attrs: { "aria-label": `Copy ${email}` } });
+  let timer;
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(email);
+      button.textContent = "Copied";
+      button.classList.add("done");
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        button.textContent = "Copy";
+        button.classList.remove("done");
+      }, 1200);
+    } catch (error) {
+      setStatus(`Could not copy ${email} (${error.message}).`);
+    }
+  });
+  return button;
 }
 
 function renderTable() {
   renderTagList();
   const rows = filteredWaitlist();
   const shown = state.tableAll ? rows : rows.slice(0, TABLE_PAGE);
-  const head = el("tr", {}, ...WL_COLUMNS.map(([, name]) => el("th", { textContent: name, attrs: { scope: "col" } })));
+  const head = waitlistHeader();
   const body = el("tbody");
   for (const r of shown) {
     body.append(
       el(
         "tr",
         {},
-        el("td", { textContent: r.email }),
+        el("td", { className: "email" }, el("span", { textContent: r.email }), copyButton(r.email)),
         el("td", { className: "num", textContent: r.time === null ? "" : stamp.format(r.time) }),
         el("td", { textContent: PLATFORM_NAMES[r.platform] ?? r.platform ?? "" }),
         el("td", { textContent: r.locale ?? "" }),
@@ -596,7 +651,10 @@ async function pick(key) {
   const dl = el("dl");
   for (const [name, value] of facts) {
     const dd = el("dd");
-    if (name === "E-mail") dd.append(el("a", { href: `mailto:${value}`, textContent: value }));
+    if (name === "E-mail") {
+      dd.className = "email";
+      dd.append(el("a", { href: `mailto:${value}`, textContent: value }), copyButton(value));
+    }
     else dd.textContent = value;
     dl.append(el("dt", { textContent: name }), dd);
   }
