@@ -831,5 +831,13 @@ const strings: Record<string, string> = {
   "This error was shown:": "Şu hata gösterildi:",
   "Report this error": "Bu hatayı bildir",
   "Report this error to the SkitchCraft team": "Bu hatayı SkitchCraft ekibine bildir",
+  "Compare mode": "Karşılaştırma modu",
+  "Show the two pictures next to each other": "İki resmi yan yana göster",
+  "Side by side": "Yan yana",
+  "Stack the two pictures and fade the top one": "İki resmi üst üste koy ve üsttekini soldur",
+  "Overlay": "Üst üste",
+  "Sync zoom and position": "Yakınlaştırmayı ve konumu eşitle",
+  "Swap top and bottom": "Üst ve alt resmi değiştir",
+  "Top picture opacity": "Üstteki resmin opaklığı",
 };
 export default strings;

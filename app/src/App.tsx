@@ -23,7 +23,7 @@ import type { SortChoice } from './folder/gridMeta';
 import { reverseListing, sortAction, type OrderedListing } from './folder/listingSort';
 import { InspectorPanel } from './inspector/InspectorPanel';
 import { PanelTabs, isPanelTab, type PanelTab } from './inspector/PanelTabs';
-import { SESSION_KEY_CATEGORY, displayShortcut, isMacPlatform, keyAllowed, ownsArrowKeys, sessionKeyAction, snapshotForExport, type SessionKeyAction } from './lib/shortcuts';
+import { SESSION_KEY_CATEGORY, displayShortcut, isMacPlatform, isNativeMenuChord, keyAllowed, ownsArrowKeys, sessionKeyAction, snapshotForExport, type SessionKeyAction } from './lib/shortcuts';
 import { errorMessage, isTauri, type Backend } from './lib/backend';
 import { isPdfPagePicture } from './lib/pdfPagePath';
 import { holdEscape } from './lib/holdEscape';
@@ -1453,6 +1453,12 @@ export default function App({ backend }: { backend: Backend }) {
     for (const id of compareExtras.current.splice(0)) if (!keep.has(id) && !isReferenced(id)) backend.closeImage(id).catch(() => {});
   }, [backend, isReferenced]);
   const swapCompare = useCallback(() => setCompareState((c) => (c ? { left: c.right, right: c.left } : c)), []);
+  /** ⌘W / File › Close Image: ends a comparison first; with no picture open (the welcome screen) closes the window, like the red close button. */
+  const closeImage = useCallback(() => {
+    if (compareRef.current) closeCompare();
+    else if (docRef.current || mediaRef.current) void closeDoc();
+    else void closeWindow();
+  }, [closeCompare, closeDoc, closeWindow]);
   /** Close documents opened for a comparison, except `keep`, the current and displayed documents and anything an edit history references. */
   const closeExtras = useCallback((ids: readonly number[], keep: ReadonlySet<number>) => {
     const protect = new Set<number>([docRef.current?.docId ?? -1, annot.current.displayDoc?.docId ?? -1, ...keep]);
@@ -1813,10 +1819,9 @@ export default function App({ backend }: { backend: Backend }) {
       case 'settings': p.openSettings(); break;
       case 'newWindow': p.newWindow(); break;
       case 'closeWindow': void closeWindow(); break;
-      // with no picture open (the welcome screen) ⌘W closes the window, like the red close button
-      case 'closeImage': if (docRef.current || mediaRef.current) void closeDoc(); else void closeWindow(); break;
+      case 'closeImage': closeImage(); break;
     }
-  }, [pickFile, pickFolder, saveFlow, closeWindow, closeDoc]);
+  }, [pickFile, pickFolder, saveFlow, closeWindow, closeImage]);
   const platformRef = useRef(platform); platformRef.current = platform;
 
   // keyboard (bubble phase; modal UI listens in the capture phase and consumes its own keys)
@@ -1856,7 +1861,8 @@ export default function App({ backend }: { backend: Backend }) {
         if (act) { e.preventDefault(); if (keyAllowed(SESSION_KEY_CATEGORY[act], gate) && !(coveredRef.current && (act === 'save' || act === 'saveAs'))) runSessionAction(act); return; }
         if (!e.shiftKey && k === 'j') { e.preventDefault(); toggleGrid(); return; }
         if (!e.shiftKey && k === 'i') { e.preventDefault(); toggleInspector(); return; }
-        if (coveredRef.current && !(k === '/' || k === 'enter' || (k === 'h' && e.shiftKey))) { e.preventDefault(); return; }
+        // over the grid or a comparison other chords do nothing, but the native menu's own (⌘W…) still reach it
+        if (coveredRef.current && !(k === '/' || k === 'enter' || (k === 'h' && e.shiftKey))) { if (!isNativeMenuChord(e, mac)) e.preventDefault(); return; }
         if (k === 'c' && !e.shiftKey) { if (keyAllowed('copy', gate)) { e.preventDefault(); copyNow(); } }
         else if (k === 'x' && !e.shiftKey) {
           if (sel && hasSel && keyAllowed('copy', gate)) { e.preventDefault(); if (copyAnnotations()) a.deleteSelected(); }
@@ -2207,6 +2213,9 @@ export default function App({ backend }: { backend: Backend }) {
   /** Simple mode, pointer, crop and stamp tools: their options sit on the line of the Advanced switch (never over the image). */
   const optionsInBand = !advancedUi && !!doc && !covered && !edits.modeBar;
   const optionsPinned = advancedUi && !!doc && !covered;
+  /** Simple mode: the comparison's toolbar goes on the line of the Advanced switch (CompareView renders into it). */
+  const [compareBand, setCompareBand] = useState<HTMLDivElement | null>(null);
+  const compareInBand = !advancedUi && !!compareState;
   const cropping = ann.tool === 'crop' && !!ann.cropDraft;
   // a new picture (turned, flipped, another image) or leaving the crop tool ends the straightening preview;
   // the crop tool stays open on the new picture
@@ -2355,7 +2364,7 @@ export default function App({ backend }: { backend: Backend }) {
     inPdf: !!pdfPage, showFind, findCount: find.matches.length, findStep: find.step, stepPage: stepPdfPage, goToPage: askPdfPage,
     editPdfText: () => { editSelectedPdfLine(true); }, addPdfLink: () => { startAddLink(selectedPdfBoxes()); }, pdfTextEditable: !!pdfPage && !ann.image && !warp && !!pdfSelectionStart(),
     unsaved: recoveryList.sessions ?? [], unsavedBlocked, restoreUnsaved, discardUnsaved, lastOpenPath: lastOpen?.path ?? null, reopenLast,
-    setTool: ann.setTool, openImage: pickFile, openFolder: pickFolder, copy: copyNow, closeImage: () => { if (docRef.current || mediaRef.current) void closeDoc(); else void closeWindow(); }, openPath,
+    setTool: ann.setTool, openImage: pickFile, openFolder: pickFolder, copy: copyNow, closeImage, openPath,
     undo, redo, clearAnnotations,
     selectAll: ann.selectAll, duplicate: ann.duplicateSelected, deleteSelected: ann.deleteSelected, arrange: ann.arrange, rotateSelected: ann.rotateSelected, resetRotation: ann.resetRotation,
     fit: () => canvas.current?.fit(), actual: () => canvas.current?.actual(), zoomIn: () => canvas.current?.zoomStep(1), zoomOut: () => canvas.current?.zoomStep(-1),
@@ -2412,7 +2421,7 @@ export default function App({ backend }: { backend: Backend }) {
         {/* the band above the image is always there: switching advanced mode moves nothing below it */}
         <main className="stage-col">
         <StageBand imageCommands={imageItems} onImageCommand={runImage}
-          options={optionsInBand && <ContextBar annot={annBar} rotation={cropRotation} inBand />} tall={optionsInBand && cropping} />
+          options={compareInBand ? <div className="compare-band" ref={setCompareBand} /> : optionsInBand && <ContextBar annot={annBar} rotation={cropRotation} inBand />} tall={optionsInBand && cropping} />
         <div className="stage" {...bgControls}>
           <ImageCanvas
             ref={canvas} {...ann.canvasBindings} cursor={displayDoc ? ann.canvasBindings.cursor : 'default'} doc={displayDoc} backend={backend} wheelMode={wheelMode}
@@ -2454,7 +2463,8 @@ export default function App({ backend }: { backend: Backend }) {
           )}
           {compareState && (
             <div className="stage-overlay">
-              <CompareView backend={backend} left={compareState.left} right={compareState.right} onClose={closeCompare} onSwap={swapCompare} />
+              <CompareView backend={backend} left={compareState.left} right={compareState.right} onClose={closeCompare} onSwap={swapCompare} wheelMode={wheelMode}
+                toolbarHost={compareInBand ? compareBand : null} />
             </div>
           )}
           {busy && <div className="busy" role="status">{t('Working…')}</div>}

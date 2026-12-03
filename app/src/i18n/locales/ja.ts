@@ -831,5 +831,13 @@ const strings: Record<string, string> = {
   "This error was shown:": "次のエラーが表示されました:",
   "Report this error": "このエラーを報告",
   "Report this error to the SkitchCraft team": "このエラーを SkitchCraft チームに報告",
+  "Compare mode": "比較モード",
+  "Show the two pictures next to each other": "2 枚の画像を並べて表示",
+  "Side by side": "並べて表示",
+  "Stack the two pictures and fade the top one": "2 枚の画像を重ね、上の画像を透かす",
+  "Overlay": "重ねて表示",
+  "Sync zoom and position": "ズームと位置を同期",
+  "Swap top and bottom": "上下を入れ替え",
+  "Top picture opacity": "上の画像の不透明度",
 };
 export default strings;
