@@ -2440,7 +2440,7 @@ export default function App({ backend }: { backend: Backend }) {
           {optionsPinned && <ContextBar annot={annBar} rotation={cropRotation} pinned />}
           {edits.modeBar && <div className="mode-bar-slot">{edits.modeBar}</div>}
           {ann.tool === 'stamp' && ann.stampItem && displayDoc && !covered && <StampPreview item={ann.stampItem} />}
-          {doc && !covered && !media && !gridMode && !compareState && <ToolKeys tool={ann.tool} shape={ann.style.shape} selected={ann.selectedIds.length > 0} mac={mac} />}
+          {doc && !covered && !media && !gridMode && !compareState && <ToolKeys tool={ann.tool} shape={ann.style.shape} pen={ann.style.pen} selected={ann.selectedIds.length > 0} mac={mac} />}
           {!gridMode && !compareState && <StageCorners />}
           {edits.progressView}{videoJob.view}
           {isVideo && !covered && !!doc && <VideoTransport video={videoEl} onTrim={busy || edits.busy ? undefined : trimVideo} />}

@@ -220,12 +220,14 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const baseWidth = () => { const d = docR.current; return d ? defaultStrokeWidth(d.width, d.height) : 2; };
   const wOf = (s: ToolStyle) => baseWidth() * SIZE_FACTORS[s.size];
 
-  /** Straight lines and arrows: ⇧ snaps the drawn end to 0°, 30°, 45°, 60°, 90°… from the start. */
+  /** Straight lines, arrows and the highlighter: ⇧ snaps the drawn end to 0°, 30°, 45°, 60°, 90°… from the start. */
   /** ⇧ while drawing: rectangles and ellipses snap to 1:1, 4:3, 3:2, 16:9, 2:1 (either way). */
   /** Masking tools: ⇧ snaps the same ratios, and the snapped box shrinks evenly to stay on the picture. */
+  /** ⇧ with the highlighter: a straight stroke from the start, at a snapped angle, in place of the free one. */
+  const straightHighlight = (shift: boolean) => shift && toolR.current === 'pen' && styleR.current.pen === 'highlighter';
   const drawEnd = (a: Point, b: Point, shift: boolean): Point => {
     if (!shift) return b;
-    if (toolR.current === 'arrow') return snapLineAngle(a, b);
+    if (toolR.current === 'arrow' || straightHighlight(shift)) return snapLineAngle(a, b);
     if (toolR.current === 'redact') {
       const d = docR.current, a2 = d ? fitEndInDoc(a, a, d, false) : a, e = snapBoxRatio(a2, b);
       return d ? fitEndInDoc(a2, e, d, true) : e;
@@ -233,7 +235,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     if (toolR.current !== 'shape') return b;
     return styleR.current.shape === 'line' ? snapLineAngle(a, b) : snapBoxRatio(a, b);
   };
-  const build = (a: Point, b: Point): Annotation | null => {
+  const build = (a: Point, b: Point, straight = false): Annotation | null => {
     const s = styleR.current, w = wOf(s), id = newId(), outline = s.outline;
     switch (toolR.current) {
       case 'arrow': return { kind: 'arrow', id, start: a, end: b, stroke: { color: s.color, width: ARROW_WIDTH * w }, outline };
@@ -246,7 +248,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       }
       case 'pen':
         return s.pen === 'highlighter'
-          ? { kind: 'pen', id, points: [...pen.current], stroke: { color: { ...s.color, a: 115 }, width: 6 * w }, highlighter: true }
+          ? { kind: 'pen', id, points: straight ? [a, b] : [...pen.current], stroke: { color: { ...s.color, a: 115 }, width: 6 * w }, highlighter: true }
           : { kind: 'pen', id, points: [...pen.current], stroke: { color: s.color, width: w }, highlighter: false, outline };
       // masking tools stay on the picture: what is drawn past its edges is cut off (and never grows the canvas)
       case 'redact': {
@@ -448,7 +450,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     switch (dg.t) {
       case 'draw':
         if (toolR.current === 'pen') pen.current.push(p0);
-        setDraft(build(dg.start, drawEnd(dg.start, p0, ctx?.shift ?? false))); break;
+        { const shift = ctx?.shift ?? false; setDraft(build(dg.start, drawEnd(dg.start, p0, shift), straightHighlight(shift))); }
+        break;
       case 'move': moveSelection(dg, p0, ctx); break;
       case 'handle': {
         if (!dg.moved) { dg.moved = true; setTransforming(true); }
@@ -519,7 +522,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     switch (dg.t) {
       case 'draw': {
         if (toolR.current === 'pen') pen.current.push(p0);
-        const a = build(dg.start, drawEnd(dg.start, p0, ctx?.shift ?? false));
+        const shift = ctx?.shift ?? false, a = build(dg.start, drawEnd(dg.start, p0, shift), straightHighlight(shift));
         setDraft(null);
         if (!a) return;
         const tiny = a.kind === 'arrow' ? Math.hypot(p0.x - dg.start.x, p0.y - dg.start.y) < 1
