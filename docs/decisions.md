@@ -281,3 +281,13 @@ Decided by the owner on 18 and 19 December 2026:
 - **Status.** The owner keeps the status page elsewhere; the service gives it `GET /api/health` and `GET /api/status`.
 - **Release order.** The service's contract first, a beta build with free sharing only, a week of watching, the
   public release, then Pro switched on from the service (no app release) after a real payment and refund.
+
+## D24 — Scrolling capture: the user scrolls, the app stitches the grabs (macOS first, advanced mode)
+
+Scrolling capture, out of scope for the first release (PRD §4.3, D13), now exists on macOS in advanced mode (`sc_capture::scroll`).
+
+- The user drags the area that scrolls on the app's region overlays (the same ones as "Record region"). A red frame then marks the area (just outside it, so the grabs never show it; clicks and the wheel go through), and a panel beside it shows the picture as it grows, with Done and Cancel (Esc cancels too).
+- The user scrolls the area by hand. The app grabs it with a ScreenCaptureKit stream (up to 60 frames a second, macOS 12.3+; `screencapture -R` was too slow: a hand scroll moved more than the area between two grabs). A grab that moved adds the rows that came into view; a grab that does not line up (scrolled back up, or too fast) adds nothing, the next ones are matched against the last grab that did, and the panel says to scroll back to where the picture ends. The picture stops growing at 30 000 pixels.
+- Stitching is plain pixel matching, without the operating system's help: rows that stay the same at the top and the bottom are fixed bars (kept once), columns that stay the same are left out, and the shift that lines up the most row hashes gives how far the content moved. Plain rows do not count.
+- **Why manual:** the app scrolling by itself (wheel events, D24's first version) did not work reliably in practice, needed Accessibility access, and took control of the mouse. Scrolling by hand works with any app and needs only the Screen Recording permission.
+- **Cost:** content that moves by itself (video, animation, parallax), pages that change while they load, and a scroll bar inside the area can break the matching. Windows and Linux (X11) can follow with their own screen grabs; the panel and the stitching are not tied to macOS.

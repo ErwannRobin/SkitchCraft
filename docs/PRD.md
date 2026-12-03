@@ -232,7 +232,7 @@ Capture is a platform integration, not a dependency of the image editing engine.
 
 On macOS, screen capture permissions must be explained clearly. On Windows, capture should use the native Windows capture APIs.
 
-The first release should prioritize reliable capture and opening the result in the workspace. Delayed capture features, scrolling capture and video recording are out of scope.
+The first release should prioritize reliable capture and opening the result in the workspace. Delayed capture features, scrolling capture and video recording are out of scope. (Scrolling capture has since been added on macOS: see [decisions.md](decisions.md) D19.)
 
 ## 4.4 Annotation behavior
 
