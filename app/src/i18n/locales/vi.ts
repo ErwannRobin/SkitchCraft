@@ -831,5 +831,13 @@ const strings: Record<string, string> = {
   "This error was shown:": "Lỗi này đã được hiển thị:",
   "Report this error": "Báo cáo lỗi này",
   "Report this error to the SkitchCraft team": "Báo cáo lỗi này cho đội ngũ SkitchCraft",
+  "Compare mode": "Chế độ so sánh",
+  "Show the two pictures next to each other": "Hiển thị hai ảnh cạnh nhau",
+  "Side by side": "Cạnh nhau",
+  "Stack the two pictures and fade the top one": "Xếp chồng hai ảnh và làm mờ ảnh trên",
+  "Overlay": "Chồng lớp",
+  "Sync zoom and position": "Đồng bộ thu phóng và vị trí",
+  "Swap top and bottom": "Đổi ảnh trên và dưới",
+  "Top picture opacity": "Độ mờ đục của ảnh trên",
 };
 export default strings;

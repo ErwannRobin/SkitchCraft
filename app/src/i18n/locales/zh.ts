@@ -831,5 +831,13 @@ const strings: Record<string, string> = {
   "This error was shown:": "显示了以下错误：",
   "Report this error": "报告此错误",
   "Report this error to the SkitchCraft team": "向 SkitchCraft 团队报告此错误",
+  "Compare mode": "比较模式",
+  "Show the two pictures next to each other": "并排显示两张图片",
+  "Side by side": "并排",
+  "Stack the two pictures and fade the top one": "叠放两张图片并淡化上层图片",
+  "Overlay": "叠加",
+  "Sync zoom and position": "同步缩放和位置",
+  "Swap top and bottom": "交换上下层",
+  "Top picture opacity": "上层图片不透明度",
 };
 export default strings;

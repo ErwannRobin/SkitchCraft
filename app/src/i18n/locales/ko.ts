@@ -831,5 +831,13 @@ const strings: Record<string, string> = {
   "This error was shown:": "다음 오류가 표시되었습니다:",
   "Report this error": "이 오류 신고",
   "Report this error to the SkitchCraft team": "이 오류를 SkitchCraft 팀에 신고",
+  "Compare mode": "비교 모드",
+  "Show the two pictures next to each other": "두 이미지를 나란히 표시",
+  "Side by side": "나란히",
+  "Stack the two pictures and fade the top one": "두 이미지를 겹치고 위쪽 이미지를 흐리게 표시",
+  "Overlay": "겹쳐 보기",
+  "Sync zoom and position": "확대/축소와 위치 동기화",
+  "Swap top and bottom": "위아래 바꾸기",
+  "Top picture opacity": "위쪽 이미지 불투명도",
 };
 export default strings;

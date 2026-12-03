@@ -831,5 +831,13 @@ const strings: Record<string, string> = {
   "This error was shown:": "Se mostró este error:",
   "Report this error": "Informar de este error",
   "Report this error to the SkitchCraft team": "Informar de este error al equipo de SkitchCraft",
+  "Compare mode": "Modo de comparación",
+  "Show the two pictures next to each other": "Mostrar las dos imágenes una junto a otra",
+  "Side by side": "Lado a lado",
+  "Stack the two pictures and fade the top one": "Apilar las dos imágenes y difuminar la de arriba",
+  "Overlay": "Superponer",
+  "Sync zoom and position": "Sincronizar zoom y posición",
+  "Swap top and bottom": "Intercambiar arriba y abajo",
+  "Top picture opacity": "Opacidad de la imagen superior",
 };
 export default strings;
