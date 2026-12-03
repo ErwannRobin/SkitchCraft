@@ -102,6 +102,8 @@ pub struct RecordState {
     pointer: Arc<Mutex<Pointer>>,
     /// The region overlays pick a window (a click) instead of a dragged region.
     window_pick: AtomicBool,
+    /// The region overlays pick the area of a scrolling capture, not of a recording (`region_pick_purpose`).
+    scroll_pick: AtomicBool,
     /// Where the running recording is, `None` when none runs.
     clock: Arc<Mutex<Option<Clock>>>,
     /// The studio of the running recording (`None` when none runs).
@@ -385,6 +387,7 @@ impl Drop for Reset<'_> {
             *s = None;
         }
         self.0.window_pick.store(false, Ordering::SeqCst);
+        self.0.scroll_pick.store(false, Ordering::SeqCst);
         self.0.busy.store(false, Ordering::SeqCst);
     }
 }
@@ -696,10 +699,10 @@ async fn pick<T: Send + 'static>(
 }
 
 /// Esc as a global shortcut while the unfocused pickers are open: it cancels, as Esc in a picker does.
-struct EscapeKey(bool);
+pub(crate) struct EscapeKey(bool);
 
 impl EscapeKey {
-    fn release(self, app: &AppHandle) {
+    pub(crate) fn release(self, app: &AppHandle) {
         use tauri_plugin_global_shortcut::GlobalShortcutExt;
         if self.0 {
             let _ = app.global_shortcut().unregister("Escape");
@@ -707,7 +710,7 @@ impl EscapeKey {
     }
 }
 
-fn escape_cancels(app: &AppHandle, cancel: Arc<AtomicBool>) -> EscapeKey {
+pub(crate) fn escape_cancels(app: &AppHandle, cancel: Arc<AtomicBool>) -> EscapeKey {
     use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
     let gs = app.global_shortcut();
     let _ = gs.unregister("Escape");
@@ -1445,6 +1448,118 @@ fn recorder_shows_pointer(mode: Pointer) -> bool {
 /// Sleeps without holding an async worker.
 async fn pause(d: Duration) {
     let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(d)).await;
+}
+
+/// Scrolling capture: the area that scrolls, dragged on the region overlays, in desktop points (`None` when
+/// dismissed or cancelled). It takes the recording's slot, so a recording and this pick never overlap.
+pub(crate) async fn pick_scroll_area(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    cancel: &Arc<AtomicBool>,
+) -> Result<Option<Rect>, CmdError> {
+    let state = app.state::<RecordState>();
+    if state.busy.swap(true, Ordering::SeqCst) {
+        return Err(CmdError::new("busy", "a recording is in progress"));
+    }
+    let _reset = Reset(&state);
+    state.scroll_pick.store(true, Ordering::SeqCst);
+    let monitor =
+        monitor_here(app, window).ok_or_else(|| CmdError::new("unavailable", "no screen found"))?;
+    let mut monitors = app.available_monitors().unwrap_or_default();
+    if monitors.is_empty() {
+        monitors.push(monitor.clone());
+    }
+    let picked = pick(
+        app,
+        &state.picked,
+        REGION_PREFIX,
+        "Capture a scrolling area",
+        &monitors,
+        &monitor,
+        cancel,
+    )
+    .await;
+    Ok(picked?
+        .filter(|(_, r)| r.w >= 2.0 && r.h >= 2.0)
+        .map(|(_, r)| r.units()))
+}
+
+/// Label of the scrolling capture's panel (the picture so far, Done, Cancel), beside the area.
+pub const SCROLL_PANEL_LABEL: &str = "rec-scroll";
+/// Label of the scrolling capture's frame: a border just outside the area, that clicks and the wheel go through.
+pub const SCROLL_FRAME_LABEL: &str = "rec-scroll-frame";
+/// Size of the scrolling capture's panel (points; the height is kept inside the screen).
+const SCROLL_PANEL: (f64, f64) = (216.0, 440.0);
+/// The frame is drawn this far outside the area (points), so the grabs never show it.
+const SCROLL_FRAME_MARGIN: f64 = 4.0;
+/// Room between the frame and the panel (points).
+const SCROLL_PANEL_GAP: f64 = 12.0;
+
+/// Opens the windows of a scrolling capture around `area` (desktop units): the frame and, beside the area on its
+/// screen (right, else left, else over its right edge), the panel. Neither takes the keyboard from the app that is
+/// scrolled, and both are left out of screenshots where macOS allows it.
+pub(crate) fn open_scroll_windows(app: &AppHandle, area: Rect) -> Result<(), CmdError> {
+    let monitors = app.available_monitors().unwrap_or_default();
+    let monitor = monitor_of(&monitors, &area)
+        .cloned()
+        .or_else(|| app.primary_monitor().ok().flatten())
+        .ok_or_else(|| CmdError::new("unavailable", "no screen found"))?;
+    let scale = monitor.scale_factor();
+    let work = work_rect(&monitor).units();
+    let g = SCROLL_FRAME_MARGIN;
+    let frame = Rect {
+        x: area.x - g,
+        y: area.y - g,
+        w: area.w + 2.0 * g,
+        h: area.h + 2.0 * g,
+    };
+    let f = studio_window(
+        app,
+        SCROLL_FRAME_LABEL,
+        "Scrolling capture frame",
+        from_units(frame, scale),
+        false,
+        true,
+    )?;
+    let _ = f.set_ignore_cursor_events(true);
+    let (pw, ph) = (SCROLL_PANEL.0, SCROLL_PANEL.1.min(work.h - 16.0));
+    let right = frame.x + frame.w + SCROLL_PANEL_GAP;
+    let left = frame.x - SCROLL_PANEL_GAP - pw;
+    let x = if right + pw <= work.x + work.w {
+        right
+    } else if left >= work.x {
+        left
+    } else {
+        work.x + work.w - pw - 8.0
+    };
+    let y = area
+        .y
+        .clamp(work.y + 8.0, (work.y + work.h - ph - 8.0).max(work.y + 8.0));
+    studio_window(
+        app,
+        SCROLL_PANEL_LABEL,
+        "Scrolling capture",
+        from_units(Rect { x, y, w: pw, h: ph }, scale),
+        false,
+        true,
+    )?;
+    Ok(())
+}
+
+/// Closes the windows of a scrolling capture.
+pub(crate) fn close_scroll_windows(app: &AppHandle) {
+    close(app, SCROLL_PANEL_LABEL);
+    close(app, SCROLL_FRAME_LABEL);
+}
+
+/// What the region overlays pick for: `"scroll"` (the area of a scrolling capture) or `"record"`.
+#[tauri::command]
+pub fn region_pick_purpose(state: tauri::State<'_, RecordState>) -> &'static str {
+    if state.scroll_pick.load(Ordering::SeqCst) {
+        "scroll"
+    } else {
+        "record"
+    }
 }
 
 /// A region overlay's answer: the dragged rectangle (CSS pixels of that overlay), or `None` when dismissed.

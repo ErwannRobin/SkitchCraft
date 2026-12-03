@@ -1,5 +1,6 @@
 // One transparent full-screen window per monitor (label `rec-region-<n>`) where the area of a screen recording is
-// dragged, or (Record a window) where a window is clicked: the window under the pointer is outlined.
+// dragged (or the area of a scrolling capture), or (Record a window) where a window is clicked: the window under the
+// pointer is outlined.
 // Esc or a right click cancels; releasing the mouse after a drag picks the area.
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
@@ -31,6 +32,9 @@ export function RegionPicker({ backend }: { backend: Backend }) {
   const [windows, setWindows] = useState<PickWindow[] | null>(null);
   const [hover, setHover] = useState<PickWindow | null>(null);
   useEffect(() => { void backend.recordWindows().then(setWindows).catch(() => setWindows(null)); }, [backend]);
+  // the area of a scrolling capture, not of a recording: another hint
+  const [scroll, setScroll] = useState(false);
+  useEffect(() => { void backend.regionPickPurpose().then((p) => setScroll(p === 'scroll')).catch(() => {}); }, [backend]);
   // macOS keeps this window unfocused (so a full-screen app stays on screen): the webview then sees no pointer moves,
   // and the backend says where the pointer is
   useEffect(() => {
@@ -87,7 +91,9 @@ export function RegionPicker({ backend }: { backend: Backend }) {
           <span className="rec-region-size">{Math.round(rect.w * devicePixelRatio)} × {Math.round(rect.h * devicePixelRatio)}</span>
         </div>
       ) : (
-        <div className="rec-region-hint">{t('Drag to choose the area to record. Esc cancels.')}</div>
+        <div className="rec-region-hint">{scroll
+          ? t('Drag over the part that scrolls, without its scroll bar. Esc cancels.')
+          : t('Drag to choose the area to record. Esc cancels.')}</div>
       )}
     </div>
   );

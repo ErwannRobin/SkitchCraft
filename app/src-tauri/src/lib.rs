@@ -11,6 +11,7 @@ mod open_panel;
 mod pdf_text;
 mod protocol;
 mod record;
+mod scroll;
 mod selftest;
 mod session;
 mod share;
@@ -122,6 +123,7 @@ pub fn run() {
             shortcuts::setup(app)?;
             capture::setup(app)?;
             record::setup(app)?;
+            scroll::setup(app)?;
             files::setup(app)?;
             windows::setup(app)?;
             Ok(())
@@ -183,12 +185,16 @@ pub fn run() {
             capture::capture_app_window,
             capture::sizable_windows,
             capture::capture_window_at_size,
+            capture::capture_scrolling,
+            scroll::scroll_capture_done,
+            scroll::scroll_capture_info,
             capture::request_resize_access,
             capture::cancel_capture,
             capture::paste_image,
             capture::clipboard_image_layer,
             record::record_screen,
             record::record_region_picked,
+            record::region_pick_purpose,
             record::record_screen_picked,
             record::stop_recording,
             record::pause_recording,

@@ -135,3 +135,17 @@ html.rec-window.rec-dim { background: rgba(0, 0, 0, .28) !important; }
 /* the big pointer (recording option): on top of the drawings, clicks go through */
 .live-pointer { position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); will-change: transform; }
 .live-frame-label { position: absolute; left: 8px; top: 8px; padding: 3px 8px; border-radius: 6px; background: #f0323c; color: #fff; font: 600 12px/1.2 system-ui, sans-serif; }
+
+/* Scrolling capture: the frame just outside the area (its window is 4 points larger on every side) and the panel */
+.scroll-frame { position: fixed; inset: 0; box-sizing: border-box; border: 2px solid #f0323c; border-radius: 4px; pointer-events: none; }
+.scroll-panel { position: fixed; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--pop); color: var(--text); box-shadow: inset 0 0 0 1px var(--pop-border); border-radius: 14px; font: 13px/1.3 var(--font, system-ui, sans-serif); user-select: none; -webkit-user-select: none; cursor: default; }
+/* the picture shrinks to fit; its newest rows (the bottom) stay in view */
+.scroll-preview { flex: 1 1 0; min-height: 0; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; border-radius: 8px; background: var(--bg-sunken, rgba(127, 127, 127, .12)); }
+.scroll-preview img { max-width: 100%; max-height: 100%; object-fit: contain; box-shadow: 0 0 0 1px var(--pop-border); }
+.scroll-size { text-align: center; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
+.scroll-hint { margin: 0; font-size: 12px; color: var(--muted); text-align: center; }
+.scroll-hint.lost { color: #f0323c; font-weight: 600; }
+.scroll-actions { display: flex; gap: 8px; }
+.scroll-actions button { flex: 1; height: 30px; border-radius: 99px; border: 1px solid var(--border); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.scroll-actions button.primary { background: #f0323c; border-color: #f0323c; color: #fff; font-weight: 600; }
+.scroll-actions button:disabled { opacity: .45; cursor: default; }

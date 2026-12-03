@@ -14,6 +14,8 @@ const RecordBar = lazy(() => import('./record/RecordBar').then((m) => ({ default
 const LiveDraw = lazy(() => import('./record/LiveDraw').then((m) => ({ default: m.LiveDraw })));
 const CameraBubble = lazy(() => import('./record/CameraBubble').then((m) => ({ default: m.CameraBubble })));
 const LiveChrome = lazy(() => import('./record/LiveChrome').then((m) => ({ default: m.LiveChrome })));
+const ScrollPanel = lazy(() => import('./record/ScrollPanel').then((m) => ({ default: m.ScrollPanel })));
+const ScrollFrame = lazy(() => import('./record/ScrollPanel').then((m) => ({ default: m.ScrollFrame })));
 
 applyTheme();
 watchSystemTheme();
@@ -29,12 +31,14 @@ Promise.all([createBackend(), windowLabel(), loadLang().catch(() => {})]).then((
   applyLang();
   let view: ReactNode = <App backend={backend} />;
   const screen = screenIndex(label);
-  if (label === 'rec-bar' || label === 'rec-draw' || label === 'rec-camera' || label === 'rec-ui' || label.startsWith('rec-region-') || screen !== null) {
+  if (label === 'rec-bar' || label === 'rec-draw' || label === 'rec-camera' || label === 'rec-ui' || label === 'rec-scroll' || label === 'rec-scroll-frame' || label.startsWith('rec-region-') || screen !== null) {
     document.documentElement.classList.add('rec-window');
     view = label === 'rec-bar' ? <RecordBar backend={backend} />
       : label === 'rec-draw' ? <LiveDraw backend={backend} />
       : label === 'rec-camera' ? <CameraBubble backend={backend} />
       : label === 'rec-ui' ? <LiveChrome backend={backend} />
+      : label === 'rec-scroll' ? <ScrollPanel backend={backend} />
+      : label === 'rec-scroll-frame' ? <ScrollFrame />
       : screen !== null ? <ScreenPicker backend={backend} index={screen} />
       : <RegionPicker backend={backend} />;
   }
