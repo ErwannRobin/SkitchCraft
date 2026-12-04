@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Uploads the macOS release that `make release-mac` built (target/release-mac/<version>/) to skitchcraft.com/download,
-# without building it again. `make release-mac` ends with it; run it alone with `make release-mac-upload`, for example
-# when the upload was refused at the question or failed halfway.
+# Uploads a release that `make release-mac` or `make release-windows` built (target/release-<system>/<version>/) to
+# skitchcraft.com/download, without building it again. Those targets end with it; run it alone with
+# `make release-mac-upload` or `make release-windows-upload`, for example when the upload was refused at the question
+# or failed halfway.
 #
+#   scripts/release/upload.sh mac|windows
 #   YES=1          upload without asking
 #
 # It stops when the version cannot be published (scripts/release/check-version.mjs), when a file is missing, or when
@@ -15,15 +17,22 @@ die() { echo "error: $*" >&2; exit 1; }
 BUCKET=skitchcraft-releases
 MANIFEST_URL=https://skitchcraft.com/download/latest.json
 
-version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
-out=target/release-mac/$version
+system=${1:-}
+case $system in
+  mac) dir=macos; files=('*.dmg' '*.app.tar.gz' '*.app.tar.gz.sig') ;;
+  windows) dir=windows; files=('*-setup.exe' '*-setup.exe.sig') ;;
+  *) die "usage: $0 mac|windows" ;;
+esac
 
-[ -f "$out/latest.json" ] || die "no build of $version in $out: run make release-mac"
-for pattern in '*.dmg' '*.app.tar.gz' '*.app.tar.gz.sig'; do
-  compgen -G "$out/macos/$pattern" >/dev/null || die "no $pattern in $out/macos: run make release-mac"
+version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
+out=target/release-$system/$version
+
+[ -f "$out/latest.json" ] || die "no build of $version in $out: run make release-$system"
+for pattern in "${files[@]}"; do
+  compgen -G "$out/$dir/$pattern" >/dev/null || die "no $pattern in $out/$dir: run make release-$system"
 done
 built=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).version' "$out/latest.json")
-[ "$built" = "$version" ] || die "$out/latest.json is for $built, not $version: run make release-mac"
+[ "$built" = "$version" ] || die "$out/latest.json is for $built, not $version: run make release-$system"
 
 node scripts/release/check-version.mjs "$version" || die "$version cannot be published: not uploaded"
 
@@ -33,22 +42,22 @@ if [ -f "$out/online-at-build" ]; then
   now=$(curl -fsS -H 'Cache-Control: no-cache' "$MANIFEST_URL" |
     node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version' 2>/dev/null || true)
   [ "$now" = "$at_build" ] ||
-    die "the release online is ${now:-unreadable} now, ${at_build:-nothing} at build time: build again (make release-mac)"
+    die "the release online is ${now:-unreadable} now, ${at_build:-nothing} at build time: build again (make release-$system)"
 fi
 
 echo
 echo "SkitchCraft $version in $out:"
-ls -lh "$out/macos"
+ls -lh "$out/$dir"
 if [ "${YES:-}" != 1 ]; then
   read -rp "Upload $version to $BUCKET (testers and the in-app updater see it)? [y/N] " answer
-  [ "$answer" = y ] || [ "$answer" = Y ] || { echo "Not uploaded. Upload later with: make release-mac-upload"; exit 0; }
+  [ "$answer" = y ] || [ "$answer" = Y ] || { echo "Not uploaded. Upload later with: make release-$system-upload"; exit 0; }
 fi
 
 # Installers first, the manifest last (the updater must never see a manifest whose files are missing)
 put() { (cd site && npx wrangler r2 object put "$BUCKET/$1" --file "../$2" --remote ${3:+--content-type "$3"}); }
-for f in "$out"/macos/*; do put "$version/$(basename "$f")" "$f"; done
+for f in "$out/$dir"/*; do put "$version/$(basename "$f")" "$f"; done
 put "$version/latest.json" "$out/latest.json" application/json
 put latest.json "$out/latest.json" application/json
 
 echo
-echo "SkitchCraft $version published: https://skitchcraft.com/download/macos"
+echo "SkitchCraft $version published: https://skitchcraft.com/download/$dir"

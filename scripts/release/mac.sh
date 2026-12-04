@@ -9,7 +9,7 @@
 #                  be newer than the release online: make version makes the next one)
 #   YES=1          upload without asking
 #
-# The upload is scripts/release/mac-upload.sh: `make release-mac-upload` runs it alone, without building again.
+# The upload is scripts/release/upload.sh: `make release-mac-upload` runs it alone, without building again.
 #
 # Apple signing and notarization need nothing after `make release-mac-setup`: the signing identity is the Developer ID
 # Application certificate of the keychain, the team ID comes from it, and the Apple ID, its app-specific password and
@@ -135,8 +135,8 @@ echo
 echo "Built SkitchCraft $version in $out:"
 ls -lh "$out/macos"
 echo "Online now: ${previous_version:-nothing}"
-# scripts/release/mac-upload.sh refuses to upload this latest.json once another release is online.
+# scripts/release/upload.sh refuses to upload this latest.json once another release is online.
 echo "${previous_version:-}" > "$out/online-at-build"
 
 [ "$PUBLISH" = 1 ] || { echo "PUBLISH=0: not uploaded (upload later with make release-mac-upload)."; exit 0; }
-scripts/release/mac-upload.sh
+scripts/release/upload.sh mac

@@ -175,7 +175,7 @@ version and country (see [`site/README.md`](../site/README.md#admin-page)).
 Anyone with a link can download; the links are not secret. That is fine for a beta of a free app, but do not post
 them publicly if you want to keep the beta small.
 
-### Without GitHub Actions (macOS only)
+### Without GitHub Actions (macOS or Windows)
 
 When the Actions minutes run out, a Mac can build and publish the macOS release itself:
 
@@ -199,6 +199,23 @@ publishing this way: it starts the Release workflow, which would publish again o
 `make release-mac-upload` uploads the last build of the current version, for example after answering no at the
 question or after a failed upload. It stops, uploading nothing, when the version cannot be published or when another
 release went online since the build (build again then: `latest.json` would hold old Windows and Linux links).
+
+A Windows PC does the same for Windows, from Git Bash (with the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/):
+MSVC Build Tools and WebView2):
+
+```sh
+make version                           # the next version, committed (see "Making a release")
+make release-windows                   # builds the NSIS installer, signs the update, shows the files, asks before uploading
+NOTES=notes.txt make release-windows   # release notes from a file instead of the local tag v<version>
+PUBLISH=0 make release-windows         # build only (target/release-windows/<version>/)
+make release-windows-upload            # upload that build later, without building again
+```
+
+It needs the updater key (`~/.tauri/skitchcraft.key`, or `KEY=path`; its password is asked, or read from
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) and `npx wrangler login`. The installer is not code-signed (step 5), so testers
+see "Windows protected your PC". The same rules as for macOS apply: only Windows is built, the new `latest.json` keeps
+the other systems' download links but gives them no update, a version is published only once (a macOS release and a
+Windows release made this way are two versions), and the `v<version>` tag must not be pushed.
 
 ## What the app does for the beta
 

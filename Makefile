@@ -17,14 +17,14 @@ SELFTEST_IMAGE  ?= $(BENCH_IMAGE)
 SELFTEST_REPORT ?= target/selftest.json
 
 .PHONY: help setup dev dev-ui build bundle run test test-rust test-ui fmt fmt-check clippy \
-        typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export version release-mac release-mac-upload release-mac-setup \
+        typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export version release-mac release-mac-upload release-mac-setup release-windows release-windows-upload \
         release-appstore promo promo-studio promo-test \
         pull prune clean distclean
 
 help: ## List available targets
 	@awk 'BEGIN {FS = ":.*## "} \
 		/^## / {printf "\n\033[1m%s\033[0m\n", substr($$0, 4)} \
-		/^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-19s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+		/^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-23s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 ## Setup
 
@@ -107,10 +107,16 @@ release-mac: $(APP_DEPS) $(SITE_DEPS) ## Build the macOS release here and publis
 	@./scripts/release/mac.sh
 
 release-mac-upload: $(SITE_DEPS) ## Upload the macOS release already built by release-mac, without building again
-	@./scripts/release/mac-upload.sh
+	@./scripts/release/upload.sh mac
 
 release-mac-setup: ## Save the notarization login and the updater key password in the keychain (once, for release-mac)
 	@./scripts/release/mac-setup.sh
+
+release-windows: $(APP_DEPS) $(SITE_DEPS) ## Build the Windows release here (Git Bash) and publish it (no GitHub Actions, docs/beta.md)
+	@./scripts/release/windows.sh
+
+release-windows-upload: $(SITE_DEPS) ## Upload the Windows release already built by release-windows, without building again
+	@./scripts/release/upload.sh windows
 
 release-appstore: $(APP_DEPS) ## Build the Mac App Store package (.pkg) here, for Transporter (docs/app-store.md)
 	@./scripts/release/appstore.sh
