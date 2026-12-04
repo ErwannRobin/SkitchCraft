@@ -34,13 +34,13 @@ done
 built=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).version' "$out/latest.json")
 [ "$built" = "$version" ] || die "$out/latest.json is for $built, not $version: run make release-$system"
 
-node scripts/release/check-version.mjs "$version" || die "$version cannot be published: not uploaded"
+node scripts/release/check-version.mjs "$version" "$dir" || die "$version cannot be published: not uploaded"
 
-# latest.json copied the other systems' download links from the release online at build time: it must still be online.
+# latest.json copied the other systems' entries from the release online at build time: it must still be online, unchanged.
 if [ -f "$out/online-at-build" ]; then
   at_build=$(cat "$out/online-at-build")
   now=$(curl -fsS -H 'Cache-Control: no-cache' "$MANIFEST_URL" |
-    node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version' 2>/dev/null || true)
+    node -p 'const m = JSON.parse(require("fs").readFileSync(0, "utf8")); `${m.version} ${m.pub_date}`' 2>/dev/null || true)
   [ "$now" = "$at_build" ] ||
     die "the release online is ${now:-unreadable} now, ${at_build:-nothing} at build time: build again (make release-$system)"
 fi

@@ -18,7 +18,8 @@
 # your PC" until it is. The update bundle is signed with the updater key, so the in-app updater accepts it.
 #
 # Only Windows is built. The new latest.json keeps the previous release's macOS and Linux download links, but the
-# in-app updater of those systems sees no update until a release for them is published.
+# in-app updater of those systems sees no update until a release for them is published. When the release online is
+# this version without Windows (built by make release-mac), Windows joins it, and latest.json keeps everything.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -59,10 +60,10 @@ npm_version=$(node -p "require('./app/package.json').version")
 [ "$cargo_version" = "$version" ] && [ "$npm_version" = "$version" ] ||
   die "versions differ: $conf $version, Cargo.toml $cargo_version, app/package.json $npm_version"
 
-# A version is published only once (scripts/release/check-version.mjs): checked now, to fail before the build, and
-# again just before uploading.
+# A version is published only once (scripts/release/check-version.mjs), but windows may join the release online when it
+# has no windows build yet: checked now, to fail before the build, and again just before uploading.
 if [ "$PUBLISH" = 1 ]; then
-  node scripts/release/check-version.mjs "$version" || die "$version cannot be published (make version makes a new one; PUBLISH=0 builds without publishing)"
+  node scripts/release/check-version.mjs "$version" windows || die "$version cannot be published (make version makes a new one; PUBLISH=0 builds without publishing)"
 fi
 
 [ -z "$(git status --porcelain)" ] || warn "the working tree has uncommitted changes: they go into the build"
@@ -127,14 +128,18 @@ esac
 node scripts/release/manifest.mjs "$out/windows" "$version" "$notes_file" ${previous_version:+"$previous"} > "$out/latest.json"
 node -e 'const m = require(process.argv[1]); if (!m.platforms["windows-x86_64"]) process.exit(1)' "./$out/latest.json" ||
   die "the update bundle is not signed: latest.json has no Windows entry"
-rm -rf "$work"
 
 echo
 echo "Built SkitchCraft $version in $out:"
 ls -lh "$out/windows"
-echo "Online now: ${previous_version:-nothing}"
-# scripts/release/upload.sh refuses to upload this latest.json once another release is online.
-echo "${previous_version:-}" > "$out/online-at-build"
+if [ "$previous_version" = "$version" ]; then
+  echo "Online now: $version without windows: this build joins it (latest.json keeps its other systems)"
+else
+  echo "Online now: ${previous_version:-nothing}"
+fi
+# scripts/release/upload.sh refuses to upload this latest.json once the release online changed (version and date).
+if [ -n "$previous_version" ]; then node -p 'const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); `${m.version} ${m.pub_date}`' "$previous"; else echo; fi > "$out/online-at-build"
+rm -rf "$work"
 
 [ "$cross" = 0 ] || echo "Cross-built on a Mac: install and start it on a real Windows PC or VM before publishing."
 [ "$PUBLISH" = 1 ] || { echo "PUBLISH=0: not uploaded (upload later with make release-windows-upload)."; exit 0; }

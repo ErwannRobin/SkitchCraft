@@ -147,6 +147,9 @@ tokens, which does not fit a CI runner well.
    `skitchcraft.com/download/latest.json` and `/download/<version>/latest.json`). An installed app never updates to the
    version it has, and the installers are cached as immutable, so a second upload of a version would reach nobody.
    To fix a release, make a new version. `PUBLISH=0 make release-mac` builds any version without publishing.
+   One exception: `make release-mac` and `make release-windows` publish one system each, so a system may **join** the
+   release online when that release has nothing for it yet (for example Windows 0.1.3 next to macOS 0.1.3). Its files
+   are new, and `latest.json` keeps the other system's update and download link.
 2. Commit, merge to `main`, then tag with the release notes as the tag message. The first line is the title; the
    rest (the body) is what the app shows in its update window:
 
@@ -193,12 +196,13 @@ Developer ID Application certificate of your keychain (step 4) and notarizes wit
 `make release-mac-setup`; without a certificate it signs ad hoc. The saved values are in Keychain Access, login
 keychain, "SkitchCraft notarization" and "SkitchCraft updater key". The `APPLE_*` and
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` variables, when set, win over the keychain. Only macOS is built: the new `latest.json` keeps the previous Windows and Linux download links, but apps on
-those systems get no update until the Release workflow publishes one. Do not push the `v<version>` tag while
+those systems get no update until a release for them is published (`make release-windows` can add Windows to the same
+version). Do not push the `v<version>` tag while
 publishing this way: it starts the Release workflow, which would publish again over it.
 
 `make release-mac-upload` uploads the last build of the current version, for example after answering no at the
-question or after a failed upload. It stops, uploading nothing, when the version cannot be published or when another
-release went online since the build (build again then: `latest.json` would hold old Windows and Linux links).
+question or after a failed upload. It stops, uploading nothing, when the version cannot be published or when the
+release online changed since the build (build again then: `latest.json` would hold old links for the other systems).
 
 A Windows PC does the same for Windows (a Mac can too, see below), from Git Bash (with the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/):
 MSVC Build Tools and WebView2):
@@ -214,8 +218,8 @@ make release-windows-upload            # upload that build later, without buildi
 It needs the updater key (`~/.tauri/skitchcraft.key`, or `KEY=path`; its password is asked, or read from
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) and `npx wrangler login`. The installer is not code-signed (step 5), so testers
 see "Windows protected your PC". The same rules as for macOS apply: only Windows is built, the new `latest.json` keeps
-the other systems' download links but gives them no update, a version is published only once (a macOS release and a
-Windows release made this way are two versions), and the `v<version>` tag must not be pushed.
+the other systems' download links but gives them no update, a version is published only once per system (Windows can
+join the macOS release of the same version, and the reverse), and the `v<version>` tag must not be pushed.
 
 #### On a Mac (experimental)
 

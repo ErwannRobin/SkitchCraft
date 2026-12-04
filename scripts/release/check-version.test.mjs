@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareVersions, readOnline, refusal } from "./check-version.mjs";
+import { compareVersions, hasSystem, readOnline, refusal } from "./check-version.mjs";
 
 test("versions compare by number, not as text", () => {
   assert.ok(compareVersions("0.1.10", "0.1.9") > 0);
@@ -9,13 +9,38 @@ test("versions compare by number, not as text", () => {
 });
 
 test("only a new, newer version can be published", () => {
-  assert.equal(refusal("0.1.1", { online: "0.1.0", published: false }), null);
-  assert.equal(refusal("0.1.0", { online: null, published: false }), null);
-  assert.match(refusal("0.1.0", { online: "0.1.0", published: false }), /already online/);
-  assert.match(refusal("0.1.0", { online: "0.1.1", published: false }), /older than the release online \(0\.1\.1\)/);
-  assert.match(refusal("0.1.1", { online: "0.1.0", published: true }), /already published/);
-  assert.match(refusal("0.1.1-beta.1", { online: null, published: false }), /not a version/);
-  assert.match(refusal("v0.1.1", { online: null, published: false }), /not a version/);
+  assert.equal(refusal("0.1.1", { online: "0.1.0", own: null }), null);
+  assert.equal(refusal("0.1.0", { online: null, own: null }), null);
+  assert.match(refusal("0.1.0", { online: "0.1.0", own: null }), /already online/);
+  assert.match(refusal("0.1.0", { online: "0.1.1", own: null }), /older than the release online \(0\.1\.1\)/);
+  assert.match(refusal("0.1.1", { online: "0.1.0", own: { version: "0.1.1" } }), /already published/);
+  assert.match(refusal("0.1.1-beta.1", { online: null, own: null }), /not a version/);
+  assert.match(refusal("v0.1.1", { online: null, own: null }), /not a version/);
+});
+
+const macOnly = {
+  version: "0.1.3",
+  platforms: { "darwin-aarch64": { url: "u", signature: "s" }, "darwin-x86_64": { url: "u", signature: "s" } },
+  downloads: { macos: "0.1.3/SkitchCraft_0.1.3_universal.dmg" },
+};
+
+test("a system joins the release online when that release has nothing for it", () => {
+  assert.equal(refusal("0.1.3", { online: "0.1.3", own: macOnly }, "windows"), null);
+  assert.equal(refusal("0.1.3", { online: "0.1.3", own: macOnly }, "linux"), null);
+  assert.match(refusal("0.1.3", { online: "0.1.3", own: macOnly }, "macos"), /already published for macos/);
+  assert.match(refusal("0.1.3", { online: "0.1.3", own: macOnly }), /already published/);
+  assert.match(refusal("0.1.3", { online: "0.1.4", own: macOnly }, "windows"), /older than the release online/);
+  assert.match(refusal("0.1.3", { online: "0.1.3", own: macOnly }, "beos"), /unknown system/);
+  // a new version needs no joining
+  assert.equal(refusal("0.1.4", { online: "0.1.3", own: null }, "windows"), null);
+});
+
+test("a system is in a manifest by its update or its download link", () => {
+  assert.ok(hasSystem(macOnly, "macos"));
+  assert.ok(!hasSystem(macOnly, "windows"));
+  assert.ok(hasSystem({ downloads: { "linux-deb": "x" } }, "linux"));
+  assert.ok(hasSystem({ platforms: { "windows-x86_64": {} } }, "windows"));
+  assert.ok(!hasSystem(null, "windows"));
 });
 
 function fakeFetch(files) {
@@ -30,9 +55,9 @@ function fakeFetch(files) {
 test("reads the release online and the version's own manifest", async () => {
   const base = "https://example.test/download";
   const fetchFn = fakeFetch({ [`${base}/latest.json`]: { version: "0.1.0" }, [`${base}/0.1.0/latest.json`]: { version: "0.1.0" } });
-  assert.deepEqual(await readOnline("0.1.0", { base, fetchFn }), { online: "0.1.0", published: true });
-  assert.deepEqual(await readOnline("0.1.1", { base, fetchFn }), { online: "0.1.0", published: false });
-  assert.deepEqual(await readOnline("0.1.0", { base, fetchFn: fakeFetch({}) }), { online: null, published: false });
+  assert.deepEqual(await readOnline("0.1.0", { base, fetchFn }), { online: "0.1.0", own: { version: "0.1.0" } });
+  assert.deepEqual(await readOnline("0.1.1", { base, fetchFn }), { online: "0.1.0", own: null });
+  assert.deepEqual(await readOnline("0.1.0", { base, fetchFn: fakeFetch({}) }), { online: null, own: null });
 });
 
 test("a server error is not taken for nothing published", async () => {

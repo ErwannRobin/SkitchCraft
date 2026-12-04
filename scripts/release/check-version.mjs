@@ -2,7 +2,11 @@
 // one not newer than the release online (`latest.json`). A version is published once: the installers are cached as
 // immutable, and an installed app never updates to a version it already has.
 //
-//   node scripts/release/check-version.mjs <version>
+// One exception, for a release built one system at a time (`make release-mac`, `make release-windows`): a system may
+// join the release online when that release has nothing for it yet. Its files are new, and nothing already online
+// changes for the other systems.
+//
+//   node scripts/release/check-version.mjs <version> [macos|windows|linux]
 //
 // Exit status: 0 the version can be published, 1 it cannot, 2 the site could not be read.
 // Used by `make version` (scripts/release/version.sh), `make release-mac`, `make release-windows` and their uploads
@@ -12,6 +16,13 @@ import { BASE_URL } from "./manifest.mjs";
 
 export const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
+/** The manifest keys of each system: its updater targets (`platforms`) and its download links (`downloads`). */
+export const SYSTEMS = {
+  macos: { platforms: ["darwin-aarch64", "darwin-x86_64"], downloads: ["macos"] },
+  windows: { platforms: ["windows-x86_64"], downloads: ["windows"] },
+  linux: { platforms: ["linux-x86_64"], downloads: ["linux", "linux-deb"] },
+};
+
 /** Negative, zero or positive, as `a` is older than, equal to or newer than `b` (both `x.y.z`). */
 export function compareVersions(a, b) {
   const pa = a.split(".").map(Number);
@@ -20,16 +31,31 @@ export function compareVersions(a, b) {
   return 0;
 }
 
-/** Why `version` cannot be published, or null. `online` is the version of latest.json (null: none). */
-export function refusal(version, { online, published }) {
+/** Whether a manifest has anything for `system`. */
+export function hasSystem(manifest, system) {
+  const keys = SYSTEMS[system];
+  return keys.platforms.some((k) => manifest?.platforms?.[k]) || keys.downloads.some((k) => manifest?.downloads?.[k]);
+}
+
+/**
+ * Why `version` cannot be published, or null. `online` is the version of latest.json (null: none), `own` the
+ * version's own manifest (null: never published), `system` the one system this release brings (null: all of them).
+ */
+export function refusal(version, { online, own }, system = null) {
   if (!VERSION.test(version)) return `${version} is not a version like 1.2.3 (plain numbers, no suffix)`;
-  if (published) return `${version} is already published: a version is published only once, make a new one (make version)`;
-  if (online && compareVersions(version, online) === 0) return `${version} is already online: a version is published only once, make a new one (make version)`;
+  if (system !== null && !SYSTEMS[system]) return `unknown system ${system} (${Object.keys(SYSTEMS).join(", ")})`;
   if (online && compareVersions(version, online) < 0) return `${version} is older than the release online (${online}): make a newer version (make version)`;
+  if (own) {
+    if (system === null) return `${version} is already published: a version is published only once, make a new one (make version)`;
+    if (hasSystem(own, system)) return `${version} is already published for ${system}: a version is published only once, make a new one (make version)`;
+    if (online !== version) return `${version} is published but not the release online (${online ?? "nothing"}): make a new version (make version)`;
+    return null;
+  }
+  if (online && compareVersions(version, online) === 0) return `${version} is already online: a version is published only once, make a new one (make version)`;
   return null;
 }
 
-/** The release online and whether `version` was ever published. Throws when the site cannot be read. */
+/** The release online and the version's own manifest (null: never published). Throws when the site cannot be read. */
 export async function readOnline(version, { base = BASE_URL, fetchFn = fetch } = {}) {
   const get = async (path) => {
     const res = await fetchFn(`${base}/${path}`, { cache: "no-store" });
@@ -39,23 +65,25 @@ export async function readOnline(version, { base = BASE_URL, fetchFn = fetch } =
   };
   const latest = await get("latest.json");
   const own = await get(`${version}/latest.json`);
-  return { online: latest?.version ?? null, published: own !== null };
+  return { online: latest?.version ?? null, own };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const version = process.argv[2] ?? "";
+  const system = process.argv[3] || null;
   const base = process.env.SC_DOWNLOAD_URL || BASE_URL;
   let state;
   try {
-    state = VERSION.test(version) ? await readOnline(version, { base }) : { online: null, published: false };
+    state = VERSION.test(version) ? await readOnline(version, { base }) : { online: null, own: null };
   } catch (e) {
     console.error(`cannot check which versions are published (${e.cause?.message ?? e.message})`);
     process.exit(2);
   }
-  const why = refusal(version, state);
+  const why = refusal(version, state, system);
   if (why) {
     console.error(why);
     process.exit(1);
   }
-  console.log(`${version} can be published (online now: ${state.online ?? "nothing"})`);
+  if (state.own) console.log(`${version} is online without ${system}: ${system} joins it`);
+  else console.log(`${version} can be published (online now: ${state.online ?? "nothing"})`);
 }

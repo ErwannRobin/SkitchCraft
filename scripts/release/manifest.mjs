@@ -9,6 +9,8 @@
 //
 // With a previous manifest (a release built for some systems only, such as scripts/release/mac.sh), the download
 // links of the systems this release lacks are kept, so /download/windows still serves the last Windows installer.
+// When the previous manifest is the same version (a system joining the release online, scripts/release/check-version.mjs),
+// its updates are kept too: the release then holds both systems.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -65,6 +67,20 @@ export function keepDownloads(manifest, previous) {
   return { ...manifest, downloads: { ...(previous?.downloads ?? {}), ...manifest.downloads } };
 }
 
+/**
+ * Adds this release's system to the release online of the same version: every update and download link of both, and
+ * the notes of the release online when this one has none.
+ */
+export function joinRelease(manifest, online) {
+  if (online.version !== manifest.version) throw new Error(`cannot join ${manifest.version} to the release online, ${online.version}`);
+  return {
+    ...manifest,
+    notes: manifest.notes || (online.notes ?? ""),
+    platforms: { ...(online.platforms ?? {}), ...manifest.platforms },
+    downloads: { ...(online.downloads ?? {}), ...manifest.downloads },
+  };
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [dir, version, notesFile, previousFile] = process.argv.slice(2);
   if (!dir || !version) {
@@ -73,7 +89,10 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   }
   const notes = notesFile ? readFileSync(notesFile, "utf8") : "";
   let manifest = buildManifest({ files: walk(dir), version, notes, readSignature: (f) => readFileSync(f, "utf8") });
-  if (previousFile) manifest = keepDownloads(manifest, JSON.parse(readFileSync(previousFile, "utf8")));
+  if (previousFile) {
+    const previous = JSON.parse(readFileSync(previousFile, "utf8"));
+    manifest = previous.version === version ? joinRelease(manifest, previous) : keepDownloads(manifest, previous);
+  }
   if (Object.keys(manifest.platforms).length === 0) console.error("warning: no signed update bundle, the in-app updater will not see this release");
   console.log(JSON.stringify(manifest, null, 2));
 }
