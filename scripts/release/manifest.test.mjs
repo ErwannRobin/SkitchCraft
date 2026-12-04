@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_URL, buildManifest, keepDownloads } from "./manifest.mjs";
+import { BASE_URL, buildManifest, joinRelease, keepDownloads } from "./manifest.mjs";
 
 const files = [
   "release/macos/SkitchCraft_0.1.0_universal.dmg",
@@ -51,4 +51,17 @@ test("a macOS-only release keeps the other systems' download links, not their up
     "linux-deb": "0.1.0/SkitchCraft_0.1.0_amd64.deb",
   });
   assert.deepEqual(keepDownloads(m, null).downloads, m.downloads);
+});
+
+test("a Windows build joins the macOS-only release of the same version", () => {
+  const mac = buildManifest({ files: files.filter((f) => f.startsWith("release/macos/")), version: "0.1.0", notes: "Mac notes", readSignature: () => "mac-sig" });
+  const win = buildManifest({ files: files.filter((f) => f.startsWith("release/windows/")), version: "0.1.0", readSignature: () => "win-sig" });
+  const m = joinRelease(win, mac);
+  assert.deepEqual(Object.keys(m.platforms).sort(), ["darwin-aarch64", "darwin-x86_64", "windows-x86_64"]);
+  assert.equal(m.platforms["darwin-aarch64"].signature, "mac-sig");
+  assert.equal(m.platforms["windows-x86_64"].signature, "win-sig");
+  assert.deepEqual(m.downloads, { macos: "0.1.0/SkitchCraft_0.1.0_universal.dmg", windows: "0.1.0/SkitchCraft_0.1.0_x64-setup.exe" });
+  assert.equal(m.notes, "Mac notes");
+  assert.equal(joinRelease({ ...win, notes: "Own notes" }, mac).notes, "Own notes");
+  assert.throws(() => joinRelease({ ...win, version: "0.1.1" }, mac), /cannot join/);
 });

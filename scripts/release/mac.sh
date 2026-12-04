@@ -9,7 +9,7 @@
 #                  be newer than the release online: make version makes the next one)
 #   YES=1          upload without asking
 #
-# The upload is scripts/release/mac-upload.sh: `make release-mac-upload` runs it alone, without building again.
+# The upload is scripts/release/upload.sh: `make release-mac-upload` runs it alone, without building again.
 #
 # Apple signing and notarization need nothing after `make release-mac-setup`: the signing identity is the Developer ID
 # Application certificate of the keychain, the team ID comes from it, and the Apple ID, its app-specific password and
@@ -18,7 +18,8 @@
 # and macOS blocks downloaded copies (docs/beta.md).
 #
 # Only macOS is built. The new latest.json keeps the previous release's Windows and Linux download links, but the
-# in-app updater of those systems sees no update until the Release workflow publishes one.
+# in-app updater of those systems sees no update until a release for them is published. When the release online is
+# this version without macOS (built by make release-windows), macOS joins it, and latest.json keeps everything.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -41,10 +42,10 @@ npm_version=$(node -p "require('./app/package.json').version")
 [ "$cargo_version" = "$version" ] && [ "$npm_version" = "$version" ] ||
   die "versions differ: $conf $version, Cargo.toml $cargo_version, app/package.json $npm_version"
 
-# A version is published only once (scripts/release/check-version.mjs): checked now, to fail before the build, and
-# again just before uploading.
+# A version is published only once (scripts/release/check-version.mjs), but macos may join the release online when it
+# has no macos build yet: checked now, to fail before the build, and again just before uploading.
 if [ "$PUBLISH" = 1 ]; then
-  node scripts/release/check-version.mjs "$version" || die "$version cannot be published (make version makes a new one; PUBLISH=0 builds without publishing)"
+  node scripts/release/check-version.mjs "$version" macos || die "$version cannot be published (make version makes a new one; PUBLISH=0 builds without publishing)"
 fi
 
 [ -z "$(git status --porcelain)" ] || warn "the working tree has uncommitted changes: they go into the build"
@@ -134,9 +135,13 @@ node -e 'const m = require(process.argv[1]); if (!m.platforms["darwin-aarch64"])
 echo
 echo "Built SkitchCraft $version in $out:"
 ls -lh "$out/macos"
-echo "Online now: ${previous_version:-nothing}"
-# scripts/release/mac-upload.sh refuses to upload this latest.json once another release is online.
-echo "${previous_version:-}" > "$out/online-at-build"
+if [ "$previous_version" = "$version" ]; then
+  echo "Online now: $version without macos: this build joins it (latest.json keeps its other systems)"
+else
+  echo "Online now: ${previous_version:-nothing}"
+fi
+# scripts/release/upload.sh refuses to upload this latest.json once the release online changed (version and date).
+if [ -n "$previous_version" ]; then node -p 'const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); `${m.version} ${m.pub_date}`' "$previous"; else echo; fi > "$out/online-at-build"
 
 [ "$PUBLISH" = 1 ] || { echo "PUBLISH=0: not uploaded (upload later with make release-mac-upload)."; exit 0; }
-scripts/release/mac-upload.sh
+scripts/release/upload.sh mac

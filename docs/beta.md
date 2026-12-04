@@ -147,6 +147,9 @@ tokens, which does not fit a CI runner well.
    `skitchcraft.com/download/latest.json` and `/download/<version>/latest.json`). An installed app never updates to the
    version it has, and the installers are cached as immutable, so a second upload of a version would reach nobody.
    To fix a release, make a new version. `PUBLISH=0 make release-mac` builds any version without publishing.
+   One exception: `make release-mac` and `make release-windows` publish one system each, so a system may **join** the
+   release online when that release has nothing for it yet (for example Windows 0.1.3 next to macOS 0.1.3). Its files
+   are new, and `latest.json` keeps the other system's update and download link.
 2. Commit, merge to `main`, then tag with the release notes as the tag message. The first line is the title; the
    rest (the body) is what the app shows in its update window:
 
@@ -175,7 +178,7 @@ version and country (see [`site/README.md`](../site/README.md#admin-page)).
 Anyone with a link can download; the links are not secret. That is fine for a beta of a free app, but do not post
 them publicly if you want to keep the beta small.
 
-### Without GitHub Actions (macOS only)
+### Without GitHub Actions (macOS or Windows)
 
 When the Actions minutes run out, a Mac can build and publish the macOS release itself:
 
@@ -193,12 +196,44 @@ Developer ID Application certificate of your keychain (step 4) and notarizes wit
 `make release-mac-setup`; without a certificate it signs ad hoc. The saved values are in Keychain Access, login
 keychain, "SkitchCraft notarization" and "SkitchCraft updater key". The `APPLE_*` and
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` variables, when set, win over the keychain. Only macOS is built: the new `latest.json` keeps the previous Windows and Linux download links, but apps on
-those systems get no update until the Release workflow publishes one. Do not push the `v<version>` tag while
+those systems get no update until a release for them is published (`make release-windows` can add Windows to the same
+version). Do not push the `v<version>` tag while
 publishing this way: it starts the Release workflow, which would publish again over it.
 
 `make release-mac-upload` uploads the last build of the current version, for example after answering no at the
-question or after a failed upload. It stops, uploading nothing, when the version cannot be published or when another
-release went online since the build (build again then: `latest.json` would hold old Windows and Linux links).
+question or after a failed upload. It stops, uploading nothing, when the version cannot be published or when the
+release online changed since the build (build again then: `latest.json` would hold old links for the other systems).
+
+A Windows PC does the same for Windows (a Mac can too, see below), from Git Bash (with the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/):
+MSVC Build Tools and WebView2):
+
+```sh
+make version                           # the next version, committed (see "Making a release")
+make release-windows                   # builds the NSIS installer, signs the update, shows the files, asks before uploading
+NOTES=notes.txt make release-windows   # release notes from a file instead of the local tag v<version>
+PUBLISH=0 make release-windows         # build only (target/release-windows/<version>/)
+make release-windows-upload            # upload that build later, without building again
+```
+
+It needs the updater key (`~/.tauri/skitchcraft.key`, or `KEY=path`; its password is asked, or read from
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) and `npx wrangler login`. The installer is not code-signed (step 5), so testers
+see "Windows protected your PC". The same rules as for macOS apply: only Windows is built, the new `latest.json` keeps
+the other systems' download links but gives them no update, a version is published only once per system (Windows can
+join the macOS release of the same version, and the reverse), and the `v<version>` tag must not be pushed.
+
+#### On a Mac (experimental)
+
+`make release-windows` also runs on a Mac: it cross-builds the NSIS installer with cargo-xwin, which Tauri calls
+experimental. Set the Mac up once:
+
+```sh
+make release-windows-setup             # once: NSIS, LLVM, LLD (Homebrew), the Rust target, cargo-xwin
+PUBLISH=0 make release-windows         # build only: target/release-windows/<version>/
+```
+
+The first build downloads Microsoft's CRT and Windows SDK (cargo-xwin accepts Microsoft's licence for them). The
+updater key password comes from the keychain when `make release-mac-setup` saved it. Install and start the installer
+on a real Windows PC or VM before publishing it.
 
 ## What the app does for the beta
 
