@@ -19,6 +19,10 @@ export function PasteIcon() {
 export function WindowCaptureIcon() {
   return <Svg><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M3.5 9h17" /><circle cx="6.5" cy="7" r=".4" fill="currentColor" /></Svg>;
 }
+/** A tall page with a scroll arrow: scrolling capture. */
+export function ScrollCaptureIcon() {
+  return <Svg><rect x="5" y="3" width="10" height="18" rx="1.5" /><path d="M8 7.5h4M8 11h4M8 14.5h2.5M19 7v10M17 15l2 2 2-2" /></Svg>;
+}
 export function ScreenCaptureIcon() {
   return <Svg><rect x="3" y="4.5" width="18" height="12" rx="2" /><path d="M8 20h8M12 16.5V20" /></Svg>;
 }

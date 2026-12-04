@@ -10,6 +10,8 @@
 //! - Linux: the desktop's screenshot tool found on `PATH` (spectacle, gnome-screenshot, grim + slurp,
 //!   maim, scrot or ImageMagick `import`); see `linux.rs`.
 //! - Elsewhere: [`CaptureError::Unavailable`].
+//!
+//! Scrolling capture (macOS): [`scroll`].
 
 use std::sync::atomic::AtomicBool;
 
@@ -23,6 +25,9 @@ mod macos;
 pub mod record;
 #[cfg(target_os = "macos")]
 mod screen_mac;
+pub mod scroll;
+#[cfg(target_os = "macos")]
+mod scroll_mac;
 pub mod sized;
 #[cfg(target_os = "macos")]
 mod sound_mac;
@@ -85,6 +90,8 @@ pub struct Capabilities {
     pub video_hide_pointer: bool,
     /// True when another app's window can be resized and captured at an exact size ([`sized`]).
     pub sized_window: bool,
+    /// True when an area can be captured as one tall picture while the user scrolls it ([`scroll`]).
+    pub scroll_capture: bool,
 }
 
 /// Capture failures.
@@ -118,6 +125,7 @@ pub fn capabilities() -> Capabilities {
     c.video_system_audio = !c.video_modes.is_empty() && record::system_audio_available();
     c.video_hide_pointer = !c.video_modes.is_empty() && record::can_hide_pointer();
     c.sized_window = !c.modes.is_empty() && sized::available();
+    c.scroll_capture = !c.modes.is_empty() && scroll::available();
     c
 }
 
@@ -142,6 +150,7 @@ fn image_capabilities() -> Capabilities {
             video_system_audio: false,
             video_hide_pointer: false,
             sized_window: false,
+            scroll_capture: false,
         }
     }
     #[cfg(windows)]
@@ -161,6 +170,7 @@ fn image_capabilities() -> Capabilities {
             video_system_audio: false,
             video_hide_pointer: false,
             sized_window: false,
+            scroll_capture: false,
         }
     }
     #[cfg(target_os = "linux")]
@@ -197,6 +207,7 @@ fn image_capabilities() -> Capabilities {
             video_system_audio: false,
             video_hide_pointer: false,
             sized_window: false,
+            scroll_capture: false,
         }
     }
     #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
@@ -212,6 +223,7 @@ fn image_capabilities() -> Capabilities {
             video_system_audio: false,
             video_hide_pointer: false,
             sized_window: false,
+            scroll_capture: false,
         }
     }
 }

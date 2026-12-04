@@ -37,12 +37,14 @@ windows = { version = "0.62", features = [
 [target.'cfg(target_os = "macos")'.dependencies]
 # The computer's sound (ScreenCaptureKit, macOS 13+) and mixing it into the video (AVFoundation): src/sound_mac.rs.
 # Recording without the pointer (ScreenCaptureKit, macOS 15+): src/screen_mac.rs.
+# Scrolling capture (ScreenCaptureKit, macOS 12.3+): src/scroll_mac.rs.
 objc2 = "0.6"
 block2 = "0.6"
 dispatch2 = "0.3"
 objc2-foundation = { version = "0.3", default-features = false, features = [
     "std", "NSArray", "NSDictionary", "NSError", "NSObject", "NSProcessInfo", "NSString", "NSURL", "NSValue",
 ] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes", "CFString"] }
 objc2-core-media = { version = "0.3.2", default-features = false, features = [
     "std", "CMBase", "CMTime", "CMTimeRange", "CMSampleBuffer", "CMFormatDescription", "CMSync",
 ] }

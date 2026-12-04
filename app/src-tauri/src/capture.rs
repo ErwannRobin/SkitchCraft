@@ -8,7 +8,7 @@ use std::time::Duration;
 use sc_capture::{Capabilities, CaptureError, CaptureMode, Permission};
 use sc_engine::{ImageSummary, Raster};
 use serde::Serialize;
-use tauri::{Manager, WebviewWindow};
+use tauri::{AppHandle, Manager, WebviewWindow};
 
 use crate::commands::{ImageLayerData, Shared, blocking, png_layer};
 use crate::error::CmdError;
@@ -116,6 +116,70 @@ pub async fn capture_screen(
         }
     })
     .await;
+    if hide_window {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+    result
+}
+
+/// A scrolling capture.
+#[derive(Debug, Clone, Serialize)]
+pub struct ScrollCapture {
+    summary: ImageSummary,
+    /// False when the picture reached its tallest size before the user was done.
+    complete: bool,
+}
+
+/// Scrolling capture: the user drags the area that scrolls on the region overlays, then scrolls it by hand while the
+/// app grabs it (`crate::scroll`); Done in the panel registers the tall picture as a derived document. `Ok(None)`:
+/// the picker was dismissed or the capture cancelled (Cancel or Esc).
+#[tauri::command]
+pub async fn capture_scrolling(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: Shared<'_>,
+    capture: tauri::State<'_, CaptureState>,
+    hide_window: bool,
+) -> Result<Option<ScrollCapture>, CmdError> {
+    if !sc_capture::scroll::available() {
+        return Err(CmdError::new(
+            "unavailable",
+            "scrolling capture is not available here",
+        ));
+    }
+    if sc_capture::permission() == Permission::Denied {
+        return Err(capture_error(CaptureError::PermissionDenied));
+    }
+    if capture.busy.swap(true, Ordering::SeqCst) {
+        return Err(CmdError::new("busy", "a capture is already in progress"));
+    }
+    let _busy = BusyGuard(&capture.busy);
+    capture.cancel.store(false, Ordering::SeqCst);
+    let cancel = capture.cancel.clone();
+    let state = state.inner().clone();
+    if hide_window {
+        let _ = window.hide();
+    }
+    // macOS: the overlays and the panel show over an app in full screen only while this app is an accessory (see
+    // record::record_screen)
+    #[cfg(target_os = "macos")]
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+    let result = async {
+        let Some(area) = crate::record::pick_scroll_area(&app, &window, &cancel).await? else {
+            return Ok(None);
+        };
+        let Some(shot) = crate::scroll::run(&app, area, cancel).await? else {
+            return Ok(None);
+        };
+        let complete = shot.complete;
+        let summary = blocking(move || register(&state, shot.image, "Scrolling capture")).await?;
+        Ok(Some(ScrollCapture { summary, complete }))
+    }
+    .await;
+    #[cfg(target_os = "macos")]
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
     if hide_window {
         let _ = window.show();
         let _ = window.unminimize();

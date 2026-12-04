@@ -95,6 +95,8 @@ export interface CommandHost {
   capture(mode: CaptureMode): void;
   /** Advanced mode, where windows can be resized: another app's window captured at an exact size (absent: no command). */
   captureSized?(): void;
+  /** Advanced mode: an area that the user scrolls, captured as one tall picture (absent: no command). */
+  captureScrolling?(): void;
   /** Modes that can be recorded as a video ([] = unavailable), and the recorder. */
   videoModes?: CaptureMode[];
   record?(mode: CaptureMode): void;
@@ -142,6 +144,13 @@ export function buildCommands(h: CommandHost): Command[] {
     c(`capture.${m}`, title, 'Capture', () => h.capture(m), {
       shortcut: acceleratorToCommandShortcut(h.captureShortcuts?.[m]), keywords: ['screenshot', 'screen', 'grab', 'snip', m], disabled: noCapture(m),
     }));
+
+  const scrolling = h.captureScrolling;
+  if (scrolling) {
+    capture.push(c('capture.scrolling', 'Capture scrolling area…', 'Capture', scrolling, {
+      keywords: ['screenshot', 'scroll', 'scrolling', 'long', 'full page', 'whole page', 'tall', 'stitch'],
+    }));
+  }
 
   const sized = h.captureSized;
   if (sized) {

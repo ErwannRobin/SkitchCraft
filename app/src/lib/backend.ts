@@ -1,7 +1,7 @@
 import type { TextLine, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect, RegionShape,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
-  ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, AudioInput, PointerAt, PointerMode, CapturePermission, SizableWindow, SizedCapture, PickedRect, PickWindow, RecordSetup, CaptureShortcuts, ShortcutState,
+  ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, AudioInput, PointerAt, PointerMode, CapturePermission, SizableWindow, SizedCapture, ScrollCapture, ScrollInfo, PickedRect, PickWindow, RecordSetup, CaptureShortcuts, ShortcutState,
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
   MediaInfo, MediaProbe, MediaTransform, UpdateInfo, UpdateProgress,
 } from './types';
@@ -165,6 +165,15 @@ export interface Backend {
   sizableWindows(): Promise<SizableWindow[]>;
   /** Resizes the window so its capture is `width` x `height` pixels, captures it (as a new document) and, with `restore`, gives it its size back. */
   captureWindowAtSize(id: number, width: number, height: number, restore: boolean, hideWindow: boolean): Promise<SizedCapture>;
+  /** Scrolling capture (macOS): the user drags the area that scrolls, then scrolls it by hand; Done in the panel beside
+   *  it opens the tall picture as a new document. null when the picker was dismissed or the capture cancelled. */
+  captureScrolling(hideWindow: boolean): Promise<ScrollCapture | null>;
+  /** In the scrolling capture's panel: the picture so far (null before the first grab). */
+  scrollCaptureInfo(): Promise<ScrollInfo | null>;
+  /** In the scrolling capture's panel: each new state of the picture. */
+  onScrollProgress(cb: (info: ScrollInfo) => void): Promise<() => void>;
+  /** The scrolling capture's Done: the capture ends and the picture opens (Cancel is `cancelCapture`). */
+  scrollCaptureDone(): Promise<void>;
   /** How many screens (monitors) are connected now. */
   screenCount(): Promise<number>;
   /** macOS: asks for Accessibility access (needed to resize other apps' windows) and opens its settings page. */
@@ -198,6 +207,8 @@ export interface Backend {
   onStudioPointer(cb: (at: PointerAt) => void): Promise<() => void>;
   /** In a region overlay: the windows to pick from, front to back (null: a region is dragged instead). */
   recordWindows(): Promise<PickWindow[] | null>;
+  /** In a region overlay: what the area is picked for, a recording or a scrolling capture. */
+  regionPickPurpose(): Promise<'record' | 'scroll'>;
   stopRecording(): Promise<void>;
   /** Pauses (true) or resumes (false) the recording; the state follows through `onRecordState`. */
   pauseRecording(paused: boolean): Promise<void>;
@@ -509,6 +520,10 @@ class TauriBackend implements Backend {
   captureAppWindow() { return this.inv!<ImageSummary | null>('capture_app_window', {}); }
   sizableWindows() { return this.inv!<SizableWindow[]>('sizable_windows', {}); }
   captureWindowAtSize(id: number, width: number, height: number, restore: boolean, hideWindow: boolean) { return this.inv!<SizedCapture>('capture_window_at_size', { id, width, height, restore, hideWindow }); }
+  captureScrolling(hideWindow: boolean) { return this.inv!<ScrollCapture | null>('capture_scrolling', { hideWindow }); }
+  scrollCaptureInfo() { return this.inv!<ScrollInfo | null>('scroll_capture_info', {}); }
+  onScrollProgress(cb: (info: ScrollInfo) => void) { return this.listenHere<ScrollInfo>('scroll-progress', cb); }
+  async scrollCaptureDone() { await this.inv!('scroll_capture_done', {}); }
   async screenCount() { const { availableMonitors } = await import('@tauri-apps/api/window'); return (await availableMonitors()).length; }
   async requestResizeAccess() { await this.inv!('request_resize_access', {}); }
   async cancelCapture() { await this.inv!('cancel_capture', {}); }
@@ -525,6 +540,7 @@ class TauriBackend implements Backend {
   async studioPointer(pointer: PointerMode) { await this.inv!('studio_pointer', { pointer }); }
   onStudioPointer(cb: (at: PointerAt) => void) { return this.listenHere<PointerAt>('studio-pointer', cb); }
   recordWindows() { return this.inv!<PickWindow[] | null>('record_windows', {}); }
+  regionPickPurpose() { return this.inv!<'record' | 'scroll'>('region_pick_purpose', {}); }
   async stopRecording() { await this.inv!('stop_recording', {}); }
   async pauseRecording(paused: boolean) { await this.inv!('pause_recording', { paused }); }
   recordStatus() { return this.inv!<RecordState | null>('record_status', {}); }
@@ -1064,7 +1080,7 @@ class MockBackend implements Backend {
   async watchPaths() {}
   onFsChange(cb: (c: FsChange) => void) { return this.on<FsChange>('fs-change', cb); }
   async captureCapabilities(): Promise<CaptureCapabilities> {
-    return { platform: 'other', modes: ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'], videoModes: this.store.get('noRecorder', false) ? [] : ['region', 'screen'], videoSystemPicker: false, videoAudio: true, videoSystemAudio: true, videoHidePointer: true, sizedWindow: true };
+    return { platform: 'other', modes: ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'], videoModes: this.store.get('noRecorder', false) ? [] : ['region', 'screen'], videoSystemPicker: false, videoAudio: true, videoSystemAudio: true, videoHidePointer: true, sizedWindow: true, scrollCapture: true };
   }
   async capturePermission(): Promise<CapturePermission> { return this.store.get<CapturePermission>('permission', 'granted'); }
   async screenCount() { return this.store.get('screens', 1); }
@@ -1095,6 +1111,21 @@ class MockBackend implements Backend {
     const [w, h] = exact ? [width, height] : [width - (width % 9), height - (height % 18)];
     return { summary: this.newDoc(`Screenshot ${this.stamp()}`, w, h), exact };
   }
+  /** Mock: a page three screens tall. */
+  async captureScrolling(): Promise<ScrollCapture | null> {
+    if ((await this.capturePermission()) === 'denied') throw { code: 'permission_denied', message: 'screen recording permission is not granted' };
+    return { summary: this.newDoc(`Scrolling capture ${this.stamp()}`, 1200, 2400), complete: true };
+  }
+  /** Mock: `?window=rec-scroll` previews the panel with a striped picture (`&lost=1`: lost track). */
+  async scrollCaptureInfo(): Promise<ScrollInfo | null> {
+    const q = new URLSearchParams(location.search);
+    if (q.get('window') !== 'rec-scroll') return null;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="360"><rect width="120" height="360" fill="#fff"/>${
+      Array.from({ length: 22 }, (_, i) => `<rect x="10" y="${12 + i * 16}" width="${50 + ((i * 37) % 55)}" height="6" fill="#bbb"/>`).join('')}</svg>`;
+    return { width: 1200, height: 3600, preview: `data:image/svg+xml,${encodeURIComponent(svg)}`, lost: q.get('lost') === '1' };
+  }
+  onScrollProgress(cb: (info: ScrollInfo) => void) { return this.on<ScrollInfo>('scroll-progress', cb); }
+  async scrollCaptureDone() {}
   async requestResizeAccess() { this.store.set('resizeDenied', false); }
   async cancelCapture() {
     const c = this.capturing; if (!c) return;
@@ -1158,6 +1189,8 @@ class MockBackend implements Backend {
   async recordStatus() { return this.recording || new URLSearchParams(location.search).get('window')?.startsWith('rec-') ? this.mockClock() : null; }
   onRecordState(cb: (s: RecordState) => void) { return this.on<RecordState>('record-state', cb); }
   async cancelRecording() { const r = this.recording; this.recording = null; r?.resolve(null); }
+  /** Mock: `?window=rec-region-0&pickScroll=1` previews the picker of a scrolling capture. */
+  async regionPickPurpose(): Promise<'record' | 'scroll'> { return new URLSearchParams(location.search).get('pickScroll') === '1' ? 'scroll' : 'record'; }
   async recordRegionPicked() {}
   async recordScreenPicked() {}
   onRecordHover(cb: (index: number) => void) { return this.on<number>('record-hover', cb); }

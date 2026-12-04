@@ -64,6 +64,8 @@ export interface Platform {
   recordSized?(): void;
   /** Windows can be resized and captured at an exact size here. */
   sizedWindow?: boolean;
+  /** Scrolling capture (absent where unavailable): an area that the user scrolls, captured as one tall picture. */
+  captureScrolling?(): void;
   /** Screenshot of this window as it is now (a bug report), as a new document not shown yet; null when none was taken. */
   captureWindow?(): Promise<ImageSummary | null>;
   /** Modes that can be recorded as a video ([] = screen recording unavailable). */
@@ -103,7 +105,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const [capturing, setCapturing] = useState<CaptureMode | null>(null);
   const capturingRef = useRef<CaptureMode | null>(null);
   /** `sized`: the permission was asked for "Capture sized window" or "Record sized window" (Try Again reopens its sheet). */
-  const [permission, setPermission] = useState<{ mode: CaptureMode; video: boolean; sized?: boolean } | null>(null);
+  const [permission, setPermission] = useState<{ mode: CaptureMode; video: boolean; sized?: boolean; scroll?: boolean } | null>(null);
   /** The "Capture sized window" or "Record sized window" sheet is open; `sizedRunning`: such a capture runs (it cannot
    *  be cancelled). */
   const [sizedOpen, setSizedOpen] = useState<'capture' | 'record' | null>(null);
@@ -143,8 +145,8 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   }, [backend]);
 
   // ---- capture
-  const showPermission = useCallback((mode: CaptureMode, video = false, sized = false) => {
-    setPermission({ mode, video, sized });
+  const showPermission = useCallback((mode: CaptureMode, video = false, sized = false, scroll = false) => {
+    setPermission({ mode, video, sized, scroll });
     let asked = false;
     try { asked = localStorage.getItem(ASKED_KEY) === '1'; localStorage.setItem(ASKED_KEY, '1'); } catch { /* storage unavailable */ }
     // the first time, let macOS list the app in Screen Recording
@@ -242,6 +244,32 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
       }
     })();
   }, [askResizeAccess, backend, fail, notify, showPermission]);
+
+  /** Scrolling capture: the area is dragged on the app's overlays, then the user scrolls it and clicks Done in the panel beside it. */
+  const captureScrolling = useCallback(() => {
+    if (capturingRef.current) return;
+    capturingRef.current = 'region';
+    void (async () => {
+      try {
+        if ((await backend.capturePermission()) === 'denied') { showPermission('region', false, false, true); return; }
+        setCapturing('region');
+        const hide = (await backend.prefGet<boolean>('capture.hideWindow')) ?? true;
+        const res = await backend.captureScrolling(hide);
+        if (!res || !await hostRef.current.showDocument(res.summary, 'capture')) return;
+        if (!res.complete) notify('capture', 'Scrolling capture stopped early', 'The picture reached its tallest size. It shows what was captured.');
+        else notify('capture', 'Screenshot captured', `${res.summary.width} × ${res.summary.height}`);
+      } catch (e) {
+        const { code } = errorMessage(e);
+        if (code === 'cancelled') return;
+        if (code === 'permission_denied') showPermission('region', false, false, true);
+        else fail('Capture failed', e);
+      } finally {
+        capturingRef.current = null;
+        setCapturing(null);
+      }
+    })();
+  }, [backend, fail, notify, showPermission]);
+  const captureScrollingRef = useRef(captureScrolling); captureScrollingRef.current = captureScrolling;
 
   /** Screen recording: runs until stopped (the recording bar, the status below, or a capture shortcut), then opens the video.
    *  `sized`: "Record sized window", that window made that size first. */
@@ -382,6 +410,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     if (p === 'denied') return false;
     setPermission(null);
     if (permission?.sized) setSizedOpen(permission.video ? 'record' : 'capture');
+    else if (permission?.scroll) captureScrollingRef.current();
     else if (mode) (permission?.video ? recordRef : captureRef).current(mode);
     return true;
   }, [backend, permission]);
@@ -402,7 +431,8 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const captureModes = useMemo<CaptureMode[]>(() => capabilities?.modes ?? [], [capabilities]);
   const videoModes = useMemo<CaptureMode[]>(() => capabilities?.videoModes ?? [], [capabilities]);
   return {
-    capabilities, captureModes, capture, captureSized, recordSized, sizedWindow: !!capabilities?.sizedWindow, captureWindow, videoModes, record, recordScreenAsks: screens > 1 || !!capabilities?.videoSystemPicker, capturing: capturing != null || recording != null, paste, pasteReplace, openSettings, newWindow, recents, addRecent, clearRecents,
+    capabilities, captureModes, capture, captureSized, recordSized, sizedWindow: !!capabilities?.sizedWindow,
+    captureScrolling: capabilities?.scrollCapture ? captureScrolling : undefined, captureWindow, videoModes, record, recordScreenAsks: screens > 1 || !!capabilities?.videoSystemPicker, capturing: capturing != null || recording != null, paste, pasteReplace, openSettings, newWindow, recents, addRecent, clearRecents,
     ui, modalOpen: settingsOpen || permission != null || setup != null || sizedOpen != null, captureShortcuts: shortcuts,
   };
 }
