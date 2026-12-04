@@ -17,7 +17,7 @@ SELFTEST_IMAGE  ?= $(BENCH_IMAGE)
 SELFTEST_REPORT ?= target/selftest.json
 
 .PHONY: help setup dev dev-ui build bundle run test test-rust test-ui fmt fmt-check clippy \
-        typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export version release-mac release-mac-upload release-mac-setup release-windows release-windows-upload \
+        typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export version release-mac release-mac-upload release-mac-setup release-windows release-windows-upload release-windows-setup \
         release-appstore promo promo-studio promo-test \
         pull prune clean distclean
 
@@ -112,11 +112,14 @@ release-mac-upload: $(SITE_DEPS) ## Upload the macOS release already built by re
 release-mac-setup: ## Save the notarization login and the updater key password in the keychain (once, for release-mac)
 	@./scripts/release/mac-setup.sh
 
-release-windows: $(APP_DEPS) $(SITE_DEPS) ## Build the Windows release here (Git Bash) and publish it (no GitHub Actions, docs/beta.md)
+release-windows: $(APP_DEPS) $(SITE_DEPS) ## Build the Windows release here (Windows Git Bash, or a Mac after release-windows-setup) and publish it
 	@./scripts/release/windows.sh
 
 release-windows-upload: $(SITE_DEPS) ## Upload the Windows release already built by release-windows, without building again
 	@./scripts/release/upload.sh windows
+
+release-windows-setup: ## Install what a Mac needs to build the Windows installer (NSIS, LLVM, LLD, cargo-xwin; experimental)
+	@./scripts/release/windows-cross-setup.sh
 
 release-appstore: $(APP_DEPS) ## Build the Mac App Store package (.pkg) here, for Transporter (docs/app-store.md)
 	@./scripts/release/appstore.sh

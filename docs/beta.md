@@ -200,7 +200,7 @@ publishing this way: it starts the Release workflow, which would publish again o
 question or after a failed upload. It stops, uploading nothing, when the version cannot be published or when another
 release went online since the build (build again then: `latest.json` would hold old Windows and Linux links).
 
-A Windows PC does the same for Windows, from Git Bash (with the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/):
+A Windows PC does the same for Windows (a Mac can too, see below), from Git Bash (with the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/):
 MSVC Build Tools and WebView2):
 
 ```sh
@@ -216,6 +216,20 @@ It needs the updater key (`~/.tauri/skitchcraft.key`, or `KEY=path`; its passwor
 see "Windows protected your PC". The same rules as for macOS apply: only Windows is built, the new `latest.json` keeps
 the other systems' download links but gives them no update, a version is published only once (a macOS release and a
 Windows release made this way are two versions), and the `v<version>` tag must not be pushed.
+
+#### On a Mac (experimental)
+
+`make release-windows` also runs on a Mac: it cross-builds the NSIS installer with cargo-xwin, which Tauri calls
+experimental. Set the Mac up once:
+
+```sh
+make release-windows-setup             # once: NSIS, LLVM, LLD (Homebrew), the Rust target, cargo-xwin
+PUBLISH=0 make release-windows         # build only: target/release-windows/<version>/
+```
+
+The first build downloads Microsoft's CRT and Windows SDK (cargo-xwin accepts Microsoft's licence for them). The
+updater key password comes from the keychain when `make release-mac-setup` saved it. Install and start the installer
+on a real Windows PC or VM before publishing it.
 
 ## What the app does for the beta
 

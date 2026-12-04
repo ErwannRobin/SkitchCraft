@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Builds the Windows release on this PC and publishes it to skitchcraft.com/download, as the Release workflow does
-# (.github/workflows/release.yml), without GitHub Actions. Run it with `make release-windows`, from Git Bash.
+# (.github/workflows/release.yml), without GitHub Actions. Run it with `make release-windows`:
+#   - on Windows, from Git Bash (with the Tauri prerequisites: MSVC Build Tools, WebView2);
+#   - on a Mac, after `make release-windows-setup` once: it cross-builds with cargo-xwin (Tauri calls this
+#     experimental; test the installer on a real Windows PC or VM before publishing, PUBLISH=0 builds only).
 #
-#   KEY=path       updater private key (default ~/.tauri/skitchcraft.key); its password is asked, or read from
-#                  TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+#   KEY=path       updater private key (default ~/.tauri/skitchcraft.key); its password is read from
+#                  TAURI_SIGNING_PRIVATE_KEY_PASSWORD, on a Mac from the keychain (make release-mac-setup), or asked
 #   NOTES=path     release notes shown in the update window (default: the body of the local tag v<version>)
 #   PUBLISH=0      build and stop before uploading (any version; otherwise a version is published only once and must
 #                  be newer than the release online: make version makes the next one)
@@ -26,9 +29,24 @@ MANIFEST_URL=https://skitchcraft.com/download/latest.json
 KEY=${KEY:-$HOME/.tauri/skitchcraft.key}
 PUBLISH=${PUBLISH:-1}
 
+TARGET=x86_64-pc-windows-msvc
 case "$(uname -s)" in
-  MINGW* | MSYS* | CYGWIN*) ;;
-  *) die "this builds the Windows release: run it on Windows, from Git Bash" ;;
+  MINGW* | MSYS* | CYGWIN*) cross=0 ;;
+  Darwin)
+    cross=1
+    # Installed by scripts/release/windows-cross-setup.sh. Homebrew's LLVM (clang-cl) and LLD (lld-link) are not on
+    # the PATH.
+    command -v brew >/dev/null || die "Homebrew is needed: run make release-windows-setup"
+    PATH="$(brew --prefix lld)/bin:$(brew --prefix llvm)/bin:$PATH"
+    for tool in makensis cargo-xwin clang-cl lld-link; do
+      command -v "$tool" >/dev/null || die "$tool is missing: run make release-windows-setup"
+    done
+    rustup target list --installed | grep -qx "$TARGET" || die "the Rust target $TARGET is missing: run make release-windows-setup"
+    # Microsoft's C runtime libraries point to debug files (.pdb) that only Microsoft has: lld-link warns about each
+    # (LNK4099, about 100 lines). Harmless; hidden.
+    export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS="${CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS:+$CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS }-C link-arg=/ignore:4099"
+    ;;
+  *) die "this builds the Windows release: run it on Windows (Git Bash) or on a Mac" ;;
 esac
 [ -f "$KEY" ] || die "no updater key at $KEY (docs/beta.md, step 2; or set KEY=path)"
 
@@ -70,7 +88,10 @@ fi
 export TAURI_SIGNING_PRIVATE_KEY
 TAURI_SIGNING_PRIVATE_KEY=$(cat "$KEY")
 if [ -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD+set}" ]; then
-  read -rsp "Password of $KEY (empty if none): " TAURI_SIGNING_PRIVATE_KEY_PASSWORD; echo
+  # On a Mac, the password saved by scripts/release/mac-setup.sh (keychain item shared with scripts/release/mac.sh)
+  if ! { [ "$cross" = 1 ] && TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$(security find-generic-password -s skitchcraft-updater-key -w 2>/dev/null); }; then
+    read -rsp "Password of $KEY (empty if none): " TAURI_SIGNING_PRIVATE_KEY_PASSWORD; echo
+  fi
 fi
 # The Tauri CLI treats an empty variable as a value: export the password only when there is one.
 if [ -n "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]; then export TAURI_SIGNING_PRIVATE_KEY_PASSWORD; else unset TAURI_SIGNING_PRIVATE_KEY_PASSWORD; fi
@@ -81,8 +102,14 @@ fi
 
 # Build
 echo '{"bundle":{"createUpdaterArtifacts":true}}' > "$work/config.json"
-(cd app && npm run tauri -- build --bundles nsis --config "../$work/config.json")
-bundle=${CARGO_TARGET_DIR:-target}/release/bundle
+if [ "$cross" = 1 ]; then
+  echo "Cross-building for Windows (experimental; the first build downloads Microsoft's CRT and Windows SDK)."
+  (cd app && npm run tauri -- build --runner cargo-xwin --target "$TARGET" --bundles nsis --config "../$work/config.json")
+  bundle=${CARGO_TARGET_DIR:-target}/$TARGET/release/bundle
+else
+  (cd app && npm run tauri -- build --bundles nsis --config "../$work/config.json")
+  bundle=${CARGO_TARGET_DIR:-target}/release/bundle
+fi
 
 # Only this version's installer: the folder keeps those of earlier builds.
 cp "$bundle"/nsis/*_"$version"_*-setup.exe "$bundle"/nsis/*_"$version"_*-setup.exe.sig "$out/windows/" ||
@@ -109,5 +136,6 @@ echo "Online now: ${previous_version:-nothing}"
 # scripts/release/upload.sh refuses to upload this latest.json once another release is online.
 echo "${previous_version:-}" > "$out/online-at-build"
 
+[ "$cross" = 0 ] || echo "Cross-built on a Mac: install and start it on a real Windows PC or VM before publishing."
 [ "$PUBLISH" = 1 ] || { echo "PUBLISH=0: not uploaded (upload later with make release-windows-upload)."; exit 0; }
 scripts/release/upload.sh windows
