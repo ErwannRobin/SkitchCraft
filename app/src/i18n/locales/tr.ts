@@ -840,5 +840,9 @@ const strings: Record<string, string> = {
   "Sync zoom and position": "Yakınlaştırmayı ve konumu eşitle",
   "Swap top and bottom": "Üst ve alt resmi değiştir",
   "Top picture opacity": "Üstteki resmin opaklığı",
+  "No recent files": "Son dosya yok",
+  "Minimize window": "Pencereyi simge durumuna küçült",
+  "Maximize window": "Pencereyi ekranı kaplayacak biçimde büyüt",
+  "Restore window": "Pencereyi önceki boyutuna getir",
 };
 export default strings;

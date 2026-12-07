@@ -840,5 +840,9 @@ const strings: Record<string, string> = {
   "Sync zoom and position": "ज़ूम और स्थिति सिंक करें",
   "Swap top and bottom": "ऊपर और नीचे अदला-बदली करें",
   "Top picture opacity": "ऊपर वाले चित्र की अपारदर्शिता",
+  "No recent files": "कोई हाल की फ़ाइल नहीं",
+  "Minimize window": "विंडो छोटी करें",
+  "Maximize window": "विंडो बड़ी करें",
+  "Restore window": "विंडो पुनर्स्थापित करें",
 };
 export default strings;

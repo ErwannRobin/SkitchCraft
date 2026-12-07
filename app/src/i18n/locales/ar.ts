@@ -840,5 +840,9 @@ const strings: Record<string, string> = {
   "Sync zoom and position": "مزامنة التكبير والموضع",
   "Swap top and bottom": "تبديل العلوية والسفلية",
   "Top picture opacity": "عتامة الصورة العلوية",
+  "No recent files": "لا توجد ملفات حديثة",
+  "Minimize window": "تصغير النافذة",
+  "Maximize window": "تكبير النافذة",
+  "Restore window": "استعادة حجم النافذة",
 };
 export default strings;

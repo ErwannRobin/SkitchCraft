@@ -840,5 +840,9 @@ const strings: Record<string, string> = {
   "Sync zoom and position": "Sinkronkan zoom dan posisi",
   "Swap top and bottom": "Tukar atas dan bawah",
   "Top picture opacity": "Opasitas gambar atas",
+  "No recent files": "Tidak ada berkas terbaru",
+  "Minimize window": "Perkecil jendela",
+  "Maximize window": "Maksimalkan jendela",
+  "Restore window": "Pulihkan jendela",
 };
 export default strings;

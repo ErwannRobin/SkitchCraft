@@ -840,5 +840,9 @@ const strings: Record<string, string> = {
   "Sync zoom and position": "Синхронизировать масштаб и положение",
   "Swap top and bottom": "Поменять верхнее и нижнее",
   "Top picture opacity": "Непрозрачность верхнего изображения",
+  "No recent files": "Нет недавних файлов",
+  "Minimize window": "Свернуть окно",
+  "Maximize window": "Развернуть окно",
+  "Restore window": "Восстановить окно",
 };
 export default strings;
