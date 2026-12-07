@@ -82,7 +82,7 @@ describe('command enabling', () => {
   });
   it('lists every command once', () => {
     const ids = IMAGE_COMMANDS.map((c) => c.id);
-    expect(new Set(ids).size).toBe(15);
+    expect(new Set(ids).size).toBe(17);
   });
   it('keeps resize, rotate by angle and adjust available (limits are shown in the sheet)', () => {
     for (const c of ['resize', 'rotateAngle', 'adjust'] as const) {

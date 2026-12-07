@@ -529,7 +529,7 @@ export default function App({ backend }: { backend: Backend }) {
   const notify = useCallback<Notify>((type, title, detail, action) => { push(type, title, detail, action); }, [push]);
   const support = useSupport({ backend, version: APP_VERSION, notify });
   const animatedEditRef = useRef<(op: EditOp) => boolean>(() => false);
-  const edits = useImageEdits({ backend, annotator: ann, displayDoc, onDocCreated, notify, animatedEdit: (op) => animatedEditRef.current(op) });
+  const edits = useImageEdits({ backend, annotator: ann, displayDoc, fileDocId: doc?.docId ?? null, onDocCreated, notify, animatedEdit: (op) => animatedEditRef.current(op) });
   const editsRef = useRef(edits); editsRef.current = edits;
   /** Copy, cut, delete, lift and filters of the pixel selection (pointer tool). */
   const pixel = usePixelOps({ backend, annot, edits: editsRef, notify, fail });
@@ -2458,7 +2458,7 @@ export default function App({ backend }: { backend: Backend }) {
         {/* the band above the image is always there: switching advanced mode moves nothing below it */}
         <main className="stage-col">
         <StageBand imageCommands={imageItems} onImageCommand={runImage}
-          options={compareInBand ? <div className="compare-band" ref={setCompareBand} /> : optionsInBand && <ContextBar annot={annBar} rotation={cropRotation} inBand />} tall={optionsInBand && cropping} />
+          options={compareInBand ? <div className="compare-band" ref={setCompareBand} /> : optionsInBand && <ContextBar annot={annBar} rotation={cropRotation} inBand modeOptions={edits.options} />} tall={optionsInBand && cropping} />
         <div className="stage" {...bgControls}>
           <ImageCanvas
             ref={canvas} {...ann.canvasBindings} cursor={displayDoc ? ann.canvasBindings.cursor : 'default'} doc={displayDoc} backend={backend} wheelMode={wheelMode}
@@ -2474,7 +2474,7 @@ export default function App({ backend }: { backend: Backend }) {
                 onSave={saveLinkEdit} onRemove={linkEdit.link ? () => removePdfLink(linkEdit.link!) : undefined} onCancel={() => setLinkEdit(null)} />;
             })()}{textSel && <TextSelectionView words={words} sel={textSel} view={view} vp={vp} onCopy={copyText} />}{ann.pixelSelection && ann.tool === 'select' && !ann.editor && !ann.isEditing && <PixelSelectionBar rect={ann.pixelSelection} view={view} vp={vp} ops={pixel} disabled={edits.disabledReason} busy={busy || edits.busy} />}<PictureProbe into={pictureRef} rect={pictureOnScreen(view, vp, ctx.doc, shownCrop ?? canvasGrown)} />{edits.overlay(view, vp, ctx)}</>)}
           </ImageCanvas>
-          {optionsPinned && <ContextBar annot={annBar} rotation={cropRotation} pinned />}
+          {optionsPinned && <ContextBar annot={annBar} rotation={cropRotation} pinned modeOptions={edits.options} />}
           {edits.modeBar && <div className="mode-bar-slot">{edits.modeBar}</div>}
           {ann.tool === 'stamp' && ann.stampItem && displayDoc && !covered && <StampPreview item={ann.stampItem} />}
           {doc && !covered && !media && !gridMode && !compareState && <ToolKeys tool={ann.tool} shape={ann.style.shape} pen={ann.style.pen} selected={ann.selectedIds.length > 0} mac={mac} />}

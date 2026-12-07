@@ -1,11 +1,13 @@
 import type { EditCapabilities } from '../lib/types';
 
 export type ImageCommand =
-  | 'removeBackground' | 'upscale2' | 'upscale4' | 'replace' | 'crop' | 'extend' | 'straighten' | 'redEye'
+  | 'removeBackground' | 'transparentArea' | 'transparentColour' | 'upscale2' | 'upscale4' | 'replace' | 'crop' | 'extend' | 'straighten' | 'redEye'
   | 'rotateLeft' | 'rotateRight' | 'flipHorizontal' | 'flipVertical' | 'rotateAngle' | 'resize' | 'adjust';
 
 export const IMAGE_COMMANDS: { id: ImageCommand; label: string; shortcut?: string; keywords: string[] }[] = [
   { id: 'removeBackground', label: 'Remove background', keywords: ['cutout', 'transparent', 'subject', 'matte'] },
+  { id: 'transparentArea', label: 'Make an area transparent', keywords: ['transparent', 'alpha', 'colour', 'color', 'magic wand', 'flood fill', 'zone'] },
+  { id: 'transparentColour', label: 'Make a colour transparent', keywords: ['transparent', 'alpha', 'colour', 'color', 'chroma key', 'everywhere'] },
   { id: 'upscale2', label: 'Upscale 2×', keywords: ['enlarge', 'resize', 'bigger', 'double'] },
   { id: 'upscale4', label: 'Upscale 4×', keywords: ['enlarge', 'resize', 'bigger', 'quadruple'] },
   { id: 'replace', label: 'Replace image…', keywords: ['swap', 'open another', 'change image', 'base image'] },

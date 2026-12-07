@@ -563,8 +563,10 @@ function TextBackgroundBar({ annot, value }: { annot: AnnotatorApi; value: Color
   );
 }
 
-export function ContextBar({ annot, rotation, pinned = false, inBand = false }: {
+export function ContextBar({ annot, rotation, pinned = false, inBand = false, modeOptions }: {
   annot: AnnotatorApi; rotation?: CropRotation;
+  /** The settings of an open image-edit mode (make transparent), shown instead of the tool's. */
+  modeOptions?: ReactNode;
   /** Advanced mode: the options sit on their own line in the band above the image. */
   pinned?: boolean;
   /** Simple mode: the options sit on the line of the Advanced switch (the band above the image), as part of the background. */
@@ -574,12 +576,12 @@ export function ContextBar({ annot, rotation, pinned = false, inBand = false }: 
   const items = annot.selectedIds.length ? annot.annotations.filter((a) => ids.has(a.id)) : [];
   const crop = annot.tool === 'crop' && annot.cropDraft;
   if (pinned) {
-    const content = crop ? <CropBar annot={annot} rotation={rotation} /> : items.length ? <ItemBar annot={annot} items={items} />
+    const content = modeOptions ? modeOptions : crop ? <CropBar annot={annot} rotation={rotation} /> : items.length ? <ItemBar annot={annot} items={items} />
       : annot.tool === 'select' ? <SelectBar annot={annot} /> : annot.tool === 'stamp' && annot.stampItem ? <StampToolBar annot={annot} item={annot.stampItem} /> : <StyleBar annot={annot} />;
     return <Dock>{content}</Dock>;
   }
   if (!inBand) return null;
-  const content = crop ? <CropBar annot={annot} rotation={rotation} /> : items.length ? <ItemBar annot={annot} items={items} simple />
+  const content = modeOptions ? modeOptions : crop ? <CropBar annot={annot} rotation={rotation} /> : items.length ? <ItemBar annot={annot} items={items} simple />
     : annot.tool === 'select' ? <SelectBar annot={annot} />
     : annot.tool === 'stamp' && annot.stampItem ? <StampToolBar annot={annot} item={annot.stampItem} />
     : annot.tool === 'marker' ? <div className="ctxbar" role="toolbar" aria-label={t('Options')}><StepNumber label="Next step" value={annot.nextStep} onSet={annot.setNextStep} /></div>
