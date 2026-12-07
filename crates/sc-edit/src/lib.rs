@@ -22,6 +22,7 @@ mod redeye;
 mod region;
 mod resize;
 mod transform;
+mod transparent;
 mod upscale;
 pub mod vision;
 
@@ -126,6 +127,16 @@ pub enum RemoveBackgroundMethod {
     Vision,
     /// Border flood fill (plain backgrounds).
     Flat,
+}
+
+/// Where "make a colour transparent" applies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ColourScope {
+    /// Every pixel of that colour in the picture.
+    All,
+    /// Only the area around the point that the colour fills (flood fill).
+    Connected,
 }
 
 /// Mirror axis.
@@ -244,6 +255,15 @@ pub enum EditOp {
     },
     /// Every pixel becomes transparent (with a region: only those pixels).
     Clear,
+    /// The colour under `point` becomes transparent, everywhere or in the area it fills around the point.
+    MakeTransparent {
+        /// Where the colour is picked, document px.
+        point: Point,
+        /// 0..=100: how far a colour may be from the picked one and still go.
+        tolerance: f32,
+        /// Everywhere or only the clicked area.
+        scope: ColourScope,
+    },
 }
 
 /// Result of [`apply`].
@@ -307,6 +327,11 @@ pub fn apply(
             max_pixels,
             progress,
         ),
+        EditOp::MakeTransparent {
+            point,
+            tolerance,
+            scope,
+        } => transparent::make_transparent(img, *point, *tolerance, *scope, max_pixels, progress),
         EditOp::Clear => {
             let mut out = img.clone();
             out.as_mut().fill(0);
@@ -393,5 +418,13 @@ mod tests {
         .unwrap();
         assert!(matches!(op, EditOp::Adjust { exposure, .. } if exposure == 0.0));
         round_trip(r#"{"op":"clear"}"#, &EditOp::Clear);
+        round_trip(
+            r#"{"op":"makeTransparent","point":{"x":3.5,"y":4.0},"tolerance":12.0,"scope":"connected"}"#,
+            &EditOp::MakeTransparent {
+                point: Point { x: 3.5, y: 4.0 },
+                tolerance: 12.0,
+                scope: ColourScope::Connected,
+            },
+        );
     }
 }
