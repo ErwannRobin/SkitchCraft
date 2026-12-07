@@ -99,6 +99,14 @@ export function cropPress(box: Rect | null, p: Point, doc: Size, handleTol: numb
   return inside && !fills ? { t: 'move' } : { t: 'new' };
 }
 
+const RESIZE_CURSORS: Record<HandleId, string> = {
+  nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize',
+};
+/** The pointer over the crop box: a resize arrow on a handle, the move cross inside a box that can move; null elsewhere. */
+export function cropCursor(press: ReturnType<typeof cropPress>): string | null {
+  return press.t === 'resize' ? RESIZE_CURSORS[press.handle] : press.t === 'move' ? 'move' : null;
+}
+
 /** Ratios ⇧ snaps a free crop to (like a rectangle's): 1:1, 4:3, 3:2, 16:9, 2:1, each way round. */
 const SNAP_RATIOS = [1, 4 / 3, 3 / 2, 16 / 9, 2].flatMap((r) => (r === 1 ? [1] : [r, 1 / r]));
 
