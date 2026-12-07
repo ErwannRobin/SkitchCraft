@@ -17,7 +17,7 @@ SELFTEST_IMAGE  ?= $(BENCH_IMAGE)
 SELFTEST_REPORT ?= target/selftest.json
 
 .PHONY: help setup dev dev-ui build bundle run test test-rust test-ui fmt fmt-check clippy \
-        typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export version release-mac release-mac-upload release-mac-setup release-windows release-windows-upload release-windows-setup \
+        typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export version release-notes release-mac release-mac-upload release-mac-setup release-windows release-windows-upload release-windows-setup \
         release-appstore promo promo-studio promo-test \
         pull prune clean distclean
 
@@ -102,6 +102,9 @@ ci: check bench selftest ## Everything CI runs, locally
 
 version: ## New version, committed: next patch, or V=minor|major|1.2.3 (docs/beta.md)
 	@./scripts/release/version.sh
+
+release-notes: ## Draft this version's release notes from the commits (AI=0: no Claude; TAG=1: tag them, docs/beta.md)
+	@./scripts/release/notes.sh
 
 release-mac: $(APP_DEPS) $(SITE_DEPS) ## Build the macOS release here and publish it (no GitHub Actions, docs/beta.md)
 	@./scripts/release/mac.sh

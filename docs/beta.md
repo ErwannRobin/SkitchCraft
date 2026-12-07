@@ -159,6 +159,11 @@ tokens, which does not fit a CI runner well.
    git push origin v0.1.1
    ```
 
+   `make release-notes` drafts the notes from the commits since the previous tag into
+   `target/release-notes/v<version>.md`, rewritten for users by Claude Code (`claude`) when it is installed, or as a
+   plain list of the `feat`/`fix` commits (`AI=0`). Edit the file, then `TAG=1 make release-notes` makes the local tag
+   from it (`FORCE=1` replaces a local tag).
+
 3. The **Release** workflow builds the three systems (about 30 to 60 minutes, macOS minutes cost 10x), uploads the
    files, and writes `latest.json` last. Running apps see the update within a day (or at once with Check for Updates).
 
@@ -186,6 +191,7 @@ When the Actions minutes run out, a Mac can build and publish the macOS release 
 make release-mac-setup                 # once: Apple ID, app-specific password, updater key password (keychain)
 make version                           # the next version, committed (see "Making a release")
 make release-mac                       # builds, signs, notarizes, shows the files, asks before uploading
+make release-notes                     # draft the notes from the commits; TAG=1 make release-notes tags them
 NOTES=notes.txt make release-mac       # release notes from a file instead of the local tag v<version>
 PUBLISH=0 make release-mac             # build only (target/release-mac/<version>/)
 make release-mac-upload                # upload that build later, without building or notarizing again
