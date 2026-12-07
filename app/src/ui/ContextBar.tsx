@@ -83,6 +83,10 @@ export interface CropRotation {
   /** Applies the corrections, then the crop. */
   onApplyCorrections(): void;
   busy: boolean;
+  /** Fits the crop box to the picture's content (its plain margin trimmed); null where it does not apply (animations). */
+  onCropToContent: (() => void) | null;
+  /** The content is being looked for. */
+  findingContent: boolean;
 }
 
 const CORRECTIONS: { id: CorrectionKind; label: string; hint: string; icon: ReactNode }[] = [
@@ -227,6 +231,10 @@ function CropBar({ annot, rotation }: { annot: AnnotatorApi; rotation?: CropRota
         <input className="ctx-num" inputMode="numeric" aria-label={t('Crop height')} value={h} onChange={(e) => { setH(e.target.value); commit(w, e.target.value); }}
           onKeyDown={(e) => { if (e.key === 'Enter') done(true); }} />
       </div>
+      {rotation?.onCropToContent && (
+        <button type="button" className="ctx-btn" disabled={rotation.busy || rotation.findingContent || !isIdentity(rotation.values)}
+          title={t('Trims the plain margin or the transparency around the picture')} onClick={rotation.onCropToContent}>{t('Crop to content')}</button>
+      )}
       <div className="ctx-group ctx-actions">
         {annot.crop && <button type="button" className="ctx-btn" onClick={() => { rotation?.onReset(); annot.restoreCrop(); }}>{t('Restore original')}</button>}
         <button type="button" className="ctx-btn" onClick={() => done(false)}>{t('✕ Cancel')}</button>

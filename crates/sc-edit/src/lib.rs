@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 mod adjust;
 mod angle;
 mod background;
+mod content;
 mod detect;
 mod extend;
 mod patchmatch;
@@ -315,6 +316,12 @@ pub fn apply(
             })
         }
     }
+}
+
+/// The box around what differs from the picture's plain background (transparency, or the colour its corners share),
+/// in document px; None when there is no such background or nothing else.
+pub fn content_bounds(img: &RgbaImage) -> Option<Rect> {
+    content::content_bounds(img)
 }
 
 /// Best guess of a document/paper quad (TL, TR, BR, BL in full-resolution px) and a confidence in 0..=1.
