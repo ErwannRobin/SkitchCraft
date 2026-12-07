@@ -98,7 +98,8 @@ cat <<EOF
 
 SkitchCraft is now $new (was $current). Next:
   1. Release notes, in a local tag (do not push it while you use make release-mac, it starts the Release workflow):
-       git tag -a v$new -m "SkitchCraft $new" -m "- What changed"
+       make release-notes            drafts them from the commits into target/release-notes/v$new.md; edit it, then
+       TAG=1 make release-notes      tags v$new with them
   2. Build and publish:
        make release-mac
 EOF
