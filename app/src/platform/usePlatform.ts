@@ -84,6 +84,8 @@ export interface Platform {
   /** Record an opened file (no-op for derived documents). */
   addRecent(summary: ImageSummary): void;
   clearRecents(): void;
+  /** Runs a native menu id as if its menu item was chosen (the Windows title bar draws the menus itself). */
+  menuCommand?(id: string): void;
   /** Sheets and transient UI to render once at the app root (settings, permission help, capture progress). */
   ui: ReactNode;
   /** A platform sheet is open: App must not handle its own shortcuts. */
@@ -305,6 +307,29 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const pasteReplace = useCallback(() => { pasteDocument(hostRef.current.hasPicture?.() ?? false); }, [pasteDocument]);
   const pasteRef = useRef(paste); pasteRef.current = paste;
 
+  /** Runs a menu id (`menu-command` of the native menu, or the Windows title bar's menus). */
+  const menuCommand = useCallback((id: string) => {
+    const h = hostRef.current;
+    // Share menu: one item per system sharing service, named after it
+    if (id.startsWith('share.') && id !== 'share.@desktop') { if (!h.isModalOpen()) h.share(id.slice(6)); return; }
+    const textFocused = isTextField(document.activeElement as HTMLElement | null);
+    // ⇧⌘V while typing (a text field or the text annotation editor): the field owns the keystroke
+    if (id === 'edit.pasteReplace' && (textFocused || h.isBusy())) return;
+    const a = routeMenuCommand(id, h.commands(), textFocused);
+    // a dialog or sheet is open: only the text-field undo / redo of the focused field still works
+    if (h.isModalOpen() && a.kind !== 'execCommand') return;
+    switch (a.kind) {
+      case 'execCommand': document.execCommand(a.name); break;
+      case 'hostUndo': h.undo(); break;
+      case 'hostRedo': h.redo(); break;
+      case 'run': a.command.run(); break;
+      case 'disabled': h.notify('app', a.reason); break;
+      case 'open': h.openPaths([a.path]); break;
+      case 'unknown': break;
+    }
+  }, []);
+  const menuCommandRef = useRef(menuCommand); menuCommandRef.current = menuCommand;
+
   // ---- host events
   useEffect(() => {
     let live = true;
@@ -320,26 +345,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
       return off;
     }));
     sub(backend.onRecentsChanged(refreshRecents));
-    sub(backend.onMenuCommand((id) => {
-      const h = hostRef.current;
-      // Share menu: one item per system sharing service, named after it
-      if (id.startsWith('share.') && id !== 'share.@desktop') { if (!h.isModalOpen()) h.share(id.slice(6)); return; }
-      const textFocused = isTextField(document.activeElement as HTMLElement | null);
-      // ⇧⌘V while typing (a text field or the text annotation editor): the field owns the keystroke
-      if (id === 'edit.pasteReplace' && (textFocused || h.isBusy())) return;
-      const a = routeMenuCommand(id, h.commands(), textFocused);
-      // a dialog or sheet is open: only the text-field undo / redo of the focused field still works
-      if (h.isModalOpen() && a.kind !== 'execCommand') return;
-      switch (a.kind) {
-        case 'execCommand': document.execCommand(a.name); break;
-        case 'hostUndo': h.undo(); break;
-        case 'hostRedo': h.redo(); break;
-        case 'run': a.command.run(); break;
-        case 'disabled': h.notify('app', a.reason); break;
-        case 'open': h.openPaths([a.path]); break;
-        case 'unknown': break;
-      }
-    }));
+    sub(backend.onMenuCommand((id) => menuCommandRef.current(id)));
     return () => { live = false; offs.forEach((f) => f()); };
   }, [backend, refreshRecents]);
 
@@ -402,7 +408,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const captureModes = useMemo<CaptureMode[]>(() => capabilities?.modes ?? [], [capabilities]);
   const videoModes = useMemo<CaptureMode[]>(() => capabilities?.videoModes ?? [], [capabilities]);
   return {
-    capabilities, captureModes, capture, captureSized, recordSized, sizedWindow: !!capabilities?.sizedWindow, captureWindow, videoModes, record, recordScreenAsks: screens > 1 || !!capabilities?.videoSystemPicker, capturing: capturing != null || recording != null, paste, pasteReplace, openSettings, newWindow, recents, addRecent, clearRecents,
+    capabilities, captureModes, capture, captureSized, recordSized, sizedWindow: !!capabilities?.sizedWindow, captureWindow, videoModes, record, recordScreenAsks: screens > 1 || !!capabilities?.videoSystemPicker, capturing: capturing != null || recording != null, paste, pasteReplace, openSettings, newWindow, recents, addRecent, clearRecents, menuCommand,
     ui, modalOpen: settingsOpen || permission != null || setup != null || sizedOpen != null, captureShortcuts: shortcuts,
   };
 }

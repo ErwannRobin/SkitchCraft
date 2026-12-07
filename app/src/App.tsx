@@ -23,7 +23,7 @@ import type { SortChoice } from './folder/gridMeta';
 import { reverseListing, sortAction, type OrderedListing } from './folder/listingSort';
 import { InspectorPanel } from './inspector/InspectorPanel';
 import { PanelTabs, isPanelTab, type PanelTab } from './inspector/PanelTabs';
-import { SESSION_KEY_CATEGORY, displayShortcut, isMacPlatform, isNativeMenuChord, keyAllowed, ownsArrowKeys, sessionKeyAction, snapshotForExport, type SessionKeyAction } from './lib/shortcuts';
+import { SESSION_KEY_CATEGORY, displayShortcut, isMacPlatform, isWindowsPlatform, isNativeMenuChord, keyAllowed, ownsArrowKeys, sessionKeyAction, snapshotForExport, type SessionKeyAction } from './lib/shortcuts';
 import { errorMessage, isTauri, type Backend } from './lib/backend';
 import { isPdfPagePicture } from './lib/pdfPagePath';
 import { holdEscape } from './lib/holdEscape';
@@ -55,6 +55,7 @@ import { StickerPanel } from './ui/StickerPanel';
 import { loadJson, saveJson } from './ui/storage';
 import { Toasts, useToasts } from './ui/Toasts';
 import { resizeFrame, type Edge, type Frame } from './platform/windowFrame';
+import { TitleBar, useWindowState } from './platform/TitleBar';
 import { MediaView } from './media/MediaView';
 import { editPointMap } from './annotate/transform';
 import type { PdfDoc } from './lib/pdf';
@@ -88,6 +89,8 @@ import { isAdvanced, useAdvanced } from './ui/advancedMode';
 
 const params = new URLSearchParams(window.location.search);
 const mac = isMacPlatform();
+/** Windows: the window has no system frame; the app draws its title bar with the menus (TitleBar). */
+const windows = isWindowsPlatform();
 const WHEEL_KEY = 'skitch.wheelMode';
 const PANEL_KEY = 'skitch.stickersOpen';
 const TAB_KEY = 'skitch.panelTab';
@@ -111,13 +114,15 @@ type Overlay = { kind: 'palette' } | { kind: 'shortcuts' } | { kind: 'menu'; x: 
 
 const EDGES: Edge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 const MIN_W = 800, MIN_H = 500;
+const RESIZE_DIRECTION: Record<Edge, string> = { n: 'North', s: 'South', e: 'East', w: 'West', ne: 'NorthEast', nw: 'NorthWest', se: 'SouthEast', sw: 'SouthWest' };
 /**
- * macOS: the window is transparent below the status bar (the drag tab hangs there) and has no native resizing, whose
+ * macOS and Windows: the window is transparent below the status bar (the drag tab hangs there) and has no native resizing, whose
  * edge would sit in that invisible area. These zones along the VISIBLE border and corners resize the window instead
  * (tao cannot start a native resize on macOS). While shrinking, the page is laid out at the new size first and the
- * window follows, so the tab at the bottom is never cut, not even for a frame.
+ * window follows, so the tab at the bottom is never cut, not even for a frame. `native` (Windows): the system resizes
+ * the window from these zones.
  */
-function WindowEdges() {
+function WindowEdges({ native = false }: { native?: boolean }) {
   // pointer positions are window-relative plus the window origin we set ourselves: the page's screenX / screenY use
   // other (sometimes flipped) coordinates on macOS and made the window run away
   const drag = useRef<{ edge: Edge; sx: number; sy: number; cx: number; cy: number; ox: number; oy: number; start: Frame | null; busy: boolean; next: Frame | null; last: Frame | null } | null>(null);
@@ -146,6 +151,11 @@ function WindowEdges() {
   const down = (edge: Edge) => (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault(); e.stopPropagation();
+    if (native) {
+      void import('@tauri-apps/api/window').then(({ getCurrentWindow }) =>
+        getCurrentWindow().startResizeDragging(RESIZE_DIRECTION[edge] as Parameters<ReturnType<typeof getCurrentWindow>['startResizeDragging']>[0])).catch(() => {});
+      return;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     const d = { edge, sx: 0, sy: 0, cx: e.clientX, cy: e.clientY, ox: 0, oy: 0, start: null as Frame | null, busy: false, next: null as Frame | null, last: null as Frame | null };
     drag.current = d;
@@ -2384,13 +2394,21 @@ export default function App({ backend }: { backend: Backend }) {
   const annBar = { ...ann, clear: clearAnnotations };
 
   const trafficInset = mac && isTauri() && !fullscreen;
-  // macOS desktop windows are transparent below the status bar so the drag tab can hang out of the window
-  const overhang = mac && isTauri() && !fullscreen;
+  const winState = useWindowState(windows && isTauri());
+  const fullScreen = fullscreen || winState.fullscreen;
+  // Windows: the app's own title bar (no system frame), but not in full screen
+  const winChrome = windows && isTauri() && !fullScreen;
+  // macOS and Windows desktop windows are transparent below the status bar so the drag tab can hang out of the window;
+  // a maximized window fills the screen, the tab stays inside
+  const overhang = (mac || (windows && !winState.maximized)) && isTauri() && !fullScreen;
   useEffect(() => { document.documentElement.classList.toggle('overhang', overhang); }, [overhang]);
+  useEffect(() => { document.documentElement.classList.toggle('win-chrome', winChrome); }, [winChrome]);
 
   return (
     <div className="app">
-      <TopBar docName={pdfPage ? t('{name} — page {n} of {count}', { name: baseName(pdfPage.pdf), n: pdfPage.index + 1, count: pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? pdfPage.index + 1 }) : docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null} docPath={pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onFillScreen={fillScreen} onNotifications={host.showNotifications} notificationsOpen={stickers && panelTab === 'notifications'} unread={notif.unread} onHistory={host.showHistory} historyOpen={stickers && panelTab === 'history'} onReveal={() => { const p = pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock && !params.get('showcase')} busy={busy || edits.busy}
+      {winChrome && <TitleBar commands={() => buildCommands(hostRef.current!)} run={(id) => platform.menuCommand?.(id)} recents={recentPaths}
+        recordScreenAsks={platform.recordScreenAsks} maximized={winState.maximized} />}
+      <TopBar docName={pdfPage ? t('{name} — page {n} of {count}', { name: baseName(pdfPage.pdf), n: pdfPage.index + 1, count: pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? pdfPage.index + 1 }) : docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null} docPath={pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onFillScreen={winChrome ? undefined : fillScreen} onNotifications={host.showNotifications} notificationsOpen={stickers && panelTab === 'notifications'} unread={notif.unread} onHistory={host.showHistory} historyOpen={stickers && panelTab === 'history'} onReveal={() => { const p = pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock && !params.get('showcase')} busy={busy || edits.busy}
         trafficInset={trafficInset} mac={mac}
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
         onExport={host.saveAs} onClose={host.closeImage} covered={covered}
@@ -2506,7 +2524,7 @@ export default function App({ backend }: { backend: Backend }) {
         onDragPrepare={(media ? canDragMedia : canDragOut) ? () => prepareDragOut() : undefined} onDragStart={startDragOut}
         hasFolder={!!listing} filmstrip={strip} onFilmstrip={() => setStrip((s) => !s)} />
 
-      {overhang && <WindowEdges />}
+      {overhang && <WindowEdges native={windows} />}
       {overlay?.kind === 'palette' && <CommandPalette commands={buildCommands(host)} mac={mac} onClose={closeOverlay} />}
       {overlay?.kind === 'shortcuts' && <ShortcutsSheet mac={mac} onClose={closeOverlay} captureShortcuts={platform.captureShortcuts} />}
       {overlay?.kind === 'menu' && <ContextMenu x={overlay.x} y={overlay.y} entries={overlay.entries} onClose={closeOverlay} />}

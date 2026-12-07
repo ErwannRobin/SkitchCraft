@@ -449,6 +449,14 @@ fn open_window(app: &AppHandle, paths: Vec<String>) -> Result<String, CmdError> 
         .resizable(false)
         // the native shadow would outline the transparent area around the tab; the UI draws its own edge
         .shadow(false);
+    // no system frame: the UI draws the title bar with the menus and window buttons, in its own colours; transparent
+    // below the status bar so the drag tab hangs out of the window (see tauri.windows.conf.json)
+    #[cfg(target_os = "windows")]
+    let builder = builder
+        .decorations(false)
+        .transparent(true)
+        // the native shadow and border would outline the transparent area around the tab; the UI draws its own edge
+        .shadow(false);
     match builder.build() {
         Ok(w) => {
             enable_full_screen(&w);

@@ -510,6 +510,34 @@ html.overhang[data-theme="dark"] .app { outline-color: rgba(255,255,255,.14); }
 .win-edge.nw { top: 0; left: 0; cursor: nwse-resize; } .win-edge.se { bottom: 0; right: 0; cursor: nwse-resize; }
 .win-edge.ne { top: 0; right: 0; cursor: nesw-resize; } .win-edge.sw { bottom: 0; left: 0; cursor: nesw-resize; }
 
+/* Windows: no system frame; the app's title bar (TitleBar.tsx) has the menus and the window buttons, in the window's
+   colours. Its colour is the top of the toolbar's gradient, so the two read as one band. */
+:root { --bar-top: #f3f3f3; }
+:root[data-theme="dark"] { --bar-top: #323236; }
+html.win-chrome { --win-radius: 8px; }
+html.win-chrome .win-edge { z-index: 7; }
+.titlebar { position: relative; z-index: 6; flex: none; height: 32px; display: flex; align-items: stretch; background: var(--bar-top); color: var(--chrome-text); }
+html.overhang .titlebar { border-radius: var(--win-radius) var(--win-radius) 0 0; }
+html.win-chrome .topbar { box-shadow: none; }
+html.overhang.win-chrome .topbar { border-radius: 0; }
+.tb-icon { width: 16px; height: 16px; align-self: center; margin: 0 6px 0 12px; }
+.wm-bar { display: flex; align-items: center; }
+.wm-title { height: 26px; padding: 0 9px; border-radius: 5px; color: var(--chrome-text); font-size: 12.5px; }
+.wm-title.open { background: var(--pressed); }
+.tb-drag { flex: 1; min-width: 40px; }
+.win-controls { display: flex; }
+.win-btn { width: 46px; height: 100%; padding: 0; border-radius: 0; display: grid; place-items: center; color: var(--chrome-text); }
+.win-btn svg { shape-rendering: crispEdges; }
+.win-close:hover:not(:disabled) { background: #c42b1c; color: #fff; }
+.win-close:active:not(:disabled) { background: #b22a1b; color: #fff; }
+html.overhang .win-close { border-top-right-radius: var(--win-radius); }
+.wm-drop { min-width: 240px; }
+.wm-drop .pop-item { display: flex; align-items: center; gap: 24px; }
+.wm-drop .wm-label { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.wm-drop .pop-item.raw { display: flex; line-height: normal; max-width: 360px; }
+.wm-drop kbd { margin-left: auto; }
+.wm-more { margin-left: auto; }
+
 /* text selected in the picture, and its Copy button */
 .text-sel { position: absolute; left: 0; top: 0; pointer-events: none; }
 .text-sel rect { fill: rgba(10, 132, 255, .28); }
