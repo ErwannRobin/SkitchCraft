@@ -840,5 +840,9 @@ const strings: Record<string, string> = {
   "Sync zoom and position": "Đồng bộ thu phóng và vị trí",
   "Swap top and bottom": "Đổi ảnh trên và dưới",
   "Top picture opacity": "Độ mờ đục của ảnh trên",
+  "No recent files": "Không có tệp gần đây",
+  "Minimize window": "Thu nhỏ cửa sổ",
+  "Maximize window": "Phóng to cửa sổ",
+  "Restore window": "Khôi phục cửa sổ",
 };
 export default strings;

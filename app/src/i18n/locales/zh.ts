@@ -840,5 +840,9 @@ const strings: Record<string, string> = {
   "Sync zoom and position": "同步缩放和位置",
   "Swap top and bottom": "交换上下层",
   "Top picture opacity": "上层图片不透明度",
+  "No recent files": "没有最近使用的文件",
+  "Minimize window": "最小化窗口",
+  "Maximize window": "最大化窗口",
+  "Restore window": "还原窗口",
 };
 export default strings;

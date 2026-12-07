@@ -840,5 +840,9 @@ const strings: Record<string, string> = {
   "Sync zoom and position": "ズームと位置を同期",
   "Swap top and bottom": "上下を入れ替え",
   "Top picture opacity": "上の画像の不透明度",
+  "No recent files": "最近使ったファイルはありません",
+  "Minimize window": "ウインドウを最小化",
+  "Maximize window": "ウインドウを最大化",
+  "Restore window": "ウインドウを元のサイズに戻す",
 };
 export default strings;
