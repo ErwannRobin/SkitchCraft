@@ -23,7 +23,8 @@
   --chrome-text: #2c2c2e; --chrome-muted: #4a4a4e; --emboss: rgba(255,255,255,.7); --hi-line: rgba(255,255,255,.75); --field: #fff;
   --empty-bg: rgba(255,255,255,.42); --empty-border: rgba(0,0,0,.28); --empty-h: #1f1f21; --empty-hint: #48484c; --kbd-bg: rgba(255,255,255,.7);
   --strip-text: #4f4f53; --strip-hot: #1d1d1f; --flyout: #dcdcde; --strip-hover: rgba(0,0,0,.07); --strip-press: rgba(0,0,0,.14);
-  --well: linear-gradient(#3e3e41, #2f2f32); --well-shadow: inset 0 1px 2px rgba(0,0,0,.6), 0 1px 0 rgba(255,255,255,.6);
+  --well: linear-gradient(#c2c2c6, #d0d0d4); --well-shadow: inset 0 1px 2px rgba(0,0,0,.3), 0 1px 0 rgba(255,255,255,.6);
+  --well-pale-ink: linear-gradient(#3e3e41, #2f2f32); --well-pale-ink-shadow: inset 0 1px 2px rgba(0,0,0,.6), 0 1px 0 rgba(255,255,255,.6);
   --strip-emboss: drop-shadow(0 1px 0 rgba(255,255,255,.7)); --strip-rule: rgba(0,0,0,.18); --strip-rule-hi: rgba(255,255,255,.7); --dot: #4f4f53;
   --tab-top: #fbfbfb; --tab-bottom: #dcdcdf; --tab-edge: rgba(0,0,0,.3); --tab-line: #b9b9be; --tab-shade: rgba(0,0,0,.16); --tab-drop: 22px; --win-radius: 14px;
 }
@@ -147,7 +148,7 @@ html[data-labels="off"] .lbl { display: none; }
 .palette > .tools .tool[aria-pressed="true"] { background: var(--well); color: var(--ink, #f0326e); box-shadow: var(--well-shadow); }
 .palette > .tools .tool[aria-pressed="true"] .glyph { filter: none; }
 .palette > .tool-wrap > .size-well .glyph { width: 26px; height: 26px; filter: var(--strip-emboss); }
-.palette[data-ink="dark"] > .tools .tool[aria-pressed="true"] { background: linear-gradient(#e4e4e6, #f6f6f6); box-shadow: inset 0 1px 3px rgba(0,0,0,.45); }
+:root[data-theme="dark"] .palette[data-ink="dark"] > .tools .tool[aria-pressed="true"] { background: linear-gradient(#e4e4e6, #f6f6f6); box-shadow: inset 0 1px 3px rgba(0,0,0,.45); }
 .palette .tool:disabled { opacity: .38; cursor: default; background: none; box-shadow: none; }
 .flyout .size-item .glyph { width: var(--gpx, 24px); height: var(--gpx, 24px); }
 .palette > .tool-wrap > .tool .size-dot { background: var(--dot); box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
@@ -162,7 +163,12 @@ html[data-labels="off"] .lbl { display: none; }
 .flyout .pop-item { width: 40px; height: 40px; min-width: 40px; padding: 0; justify-content: center; border-radius: 8px; color: var(--strip-text); }
 .flyout .pop-item:hover:not(:disabled) { background: var(--strip-hover); color: var(--strip-hot); }
 .flyout .pop-item[aria-checked="true"] { background: var(--well); color: var(--ink, #f0326e); box-shadow: var(--well-shadow); }
-.palette[data-ink="dark"] .flyout .pop-item[aria-checked="true"] { background: linear-gradient(#e4e4e6, #f6f6f6); }
+:root[data-theme="dark"] .palette[data-ink="dark"] .flyout .pop-item[aria-checked="true"] { background: linear-gradient(#e4e4e6, #f6f6f6); }
+/* light theme: a very pale ink (white, yellow) would vanish in the light well, so it keeps a dark one */
+:root:not([data-theme="dark"]) .palette[data-ink="light"] > .tools .tool[aria-pressed="true"],
+:root:not([data-theme="dark"]) .palette[data-ink="light"] .tool[aria-expanded="true"][aria-pressed="true"],
+:root:not([data-theme="dark"]) .palette[data-ink="light"] .flyout .pop-item[aria-checked="true"],
+:root:not([data-theme="dark"]) .palette[data-ink="light"] .flyout .pop-item[aria-checked="true"].active { background: var(--well-pale-ink); box-shadow: var(--well-pale-ink-shadow); }
 .flyout .pop-item:focus-visible, .flyout .pop-item.active { background: var(--strip-hover); color: var(--strip-hot); outline: 2px solid var(--accent); outline-offset: -2px; }
 .flyout .pop-item[aria-checked="true"]:focus-visible, .flyout .pop-item[aria-checked="true"].active { background: var(--well); color: var(--ink, #f0326e); }
 .flyout .pop-item.gap-before { margin-left: 17px; position: relative; overflow: visible; }
