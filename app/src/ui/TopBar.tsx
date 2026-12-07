@@ -72,10 +72,17 @@ function CommandButton({ item, label, onRun }: { item: ImageCmdItem; label: bool
   );
 }
 
-function UpscaleButton({ items, label, onRun }: { items: ImageCmdItem[]; label: boolean; onRun(id: ImageCommand): void }) {
+/** Commands shown under one button of the advanced bar (a menu), with the button's label and icon. */
+const GROUPS: { label: string; icon: ImageCommand; ids: ImageCommand[] }[] = [
+  { label: 'Transparency', icon: 'transparentColour', ids: ['removeBackground', 'transparentArea', 'transparentColour'] },
+  { label: 'Upscale', icon: 'upscale2', ids: ['upscale2', 'upscale4'] },
+];
+const GROUPED = new Set(GROUPS.flatMap((g) => g.ids));
+
+function GroupButton({ name, icon, items, label, onRun }: { name: string; icon: ImageCommand; items: ImageCmdItem[]; label: boolean; onRun(id: ImageCommand): void }) {
   const pop = usePopover();
   const all = items.every((i) => i.reason);
-  const tip = all ? t(items[0].reason!) : t('Upscale');
+  const tip = all ? t(items[0].reason!) : t(name);
   // the commands row scrolls (overflow hidden), which would cut an absolute menu: place it fixed, under the button
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   useLayoutEffect(() => {
@@ -92,11 +99,11 @@ function UpscaleButton({ items, label, onRun }: { items: ImageCmdItem[]; label: 
   }, [pop.open, pop.root, pop.close]);
   return (
     <div className="top-wrap" ref={pop.root}>
-      <button type="button" data-trigger className="cmd-btn" disabled={all} title={tip} aria-label={t('Upscale')} aria-haspopup="menu" aria-expanded={pop.open} onClick={() => pop.setOpen(!pop.open)}>
-        <ImageCommandIcon id="upscale2" />{label && <span>{t('Upscale')}</span>}<ChevronIcon />
+      <button type="button" data-trigger className="cmd-btn" disabled={all} title={tip} aria-label={t(name)} aria-haspopup="menu" aria-expanded={pop.open} onClick={() => pop.setOpen(!pop.open)}>
+        <ImageCommandIcon id={icon} />{label && <span>{t(name)}</span>}<ChevronIcon />
       </button>
       {pop.open && (
-        <PopList label={t('Upscale')} align="start" className="fixed" style={at ?? undefined}>
+        <PopList label={t(name)} align="start" className="fixed" style={at ?? undefined}>
           {items.map((i) => (
             <button key={i.id} type="button" data-item role="menuitem" className="pop-item" disabled={!!i.reason} title={i.reason ?? undefined} onClick={() => { pop.close(); onRun(i.id); }}>{t(i.label)}</button>
           ))}
@@ -248,7 +255,7 @@ export function StageBand({ imageCommands, onImageCommand: run, options, tall = 
   const need = useRef(0);
   const [fits, setFits] = useState(true);
   const advItems = imageCommands.filter((c) => !NOT_IN_BAR.has(c.id));
-  const upscale = advItems.filter((c) => c.id === 'upscale2' || c.id === 'upscale4');
+  const groups = GROUPS.map((g) => ({ ...g, items: advItems.filter((c) => g.ids.includes(c.id)) })).filter((g) => g.items.length > 0);
   const sig = advItems.map((c) => c.id).join();
   useLayoutEffect(() => {
     const el = cmds.current; if (!el) return;
@@ -267,8 +274,8 @@ export function StageBand({ imageCommands, onImageCommand: run, options, tall = 
     <div className={`stage-band${advanced ? ' on' : ''}${tall && !advanced ? ' tall' : ''}`} role={advanced ? 'toolbar' : undefined} aria-label={advanced ? t('Advanced image tools') : undefined}>
       {advanced && (
         <div className="advbar-cmds" ref={cmds}>
-          {upscale.length > 0 && <UpscaleButton items={upscale} label={label} onRun={run} />}
-          {advItems.filter((c) => c.id !== 'upscale2' && c.id !== 'upscale4').map((item, k, arr) => (
+          {groups.map((g) => <GroupButton key={g.label} name={g.label} icon={g.icon} items={g.items} label={label} onRun={run} />)}
+          {advItems.filter((c) => !GROUPED.has(c.id)).map((item, k, arr) => (
             <span key={item.id} className="adv-item">
               {ICON_ONLY.has(item.id) && k > 0 && !ICON_ONLY.has(arr[k - 1].id) && <span className="top-sep" aria-hidden="true" />}
               <CommandButton item={item} label={label && !ICON_ONLY.has(item.id)} onRun={() => run(item.id)} />

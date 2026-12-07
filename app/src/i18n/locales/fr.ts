@@ -851,5 +851,14 @@ const strings: Record<string, string> = {
   "No plain margin found": "Aucune marge unie trouvée",
   "Draw the crop box by hand.": "Tracez le cadre de recadrage à la main.",
   "Crop to content failed": "Échec du recadrage sur le contenu",
+  "Make an area transparent": "Rendre une zone transparente",
+  "Make an Area Transparent": "Rendre une zone transparente",
+  "Make a colour transparent": "Rendre une couleur transparente",
+  "Make a Colour Transparent": "Rendre une couleur transparente",
+  "Transparency": "Transparence",
+  "Tolerance": "Tolérance",
+  "How far a colour may be from the clicked one and still go": "Écart permis entre une couleur et celle cliquée pour qu’elle parte aussi",
+  "Colour made transparent": "Couleur rendue transparente",
+  "Making the colour transparent…": "Mise en transparence de la couleur…",
 };
 export default strings;

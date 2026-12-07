@@ -851,5 +851,14 @@ const strings: Record<string, string> = {
   "No plain margin found": "Однотонних полів не знайдено",
   "Draw the crop box by hand.": "Намалюйте рамку обрізання вручну.",
   "Crop to content failed": "Не вдалося обрізати за вмістом",
+  "Make an area transparent": "Зробити область прозорою",
+  "Make an Area Transparent": "Зробити область прозорою",
+  "Make a colour transparent": "Зробити колір прозорим",
+  "Make a Colour Transparent": "Зробити колір прозорим",
+  "Transparency": "Прозорість",
+  "Tolerance": "Допуск",
+  "How far a colour may be from the clicked one and still go": "Наскільки колір може відрізнятися від вибраного, щоб теж зникнути",
+  "Colour made transparent": "Колір зроблено прозорим",
+  "Making the colour transparent…": "Робимо колір прозорим…",
 };
 export default strings;

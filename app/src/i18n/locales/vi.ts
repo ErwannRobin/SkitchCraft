@@ -851,5 +851,14 @@ const strings: Record<string, string> = {
   "No plain margin found": "Không tìm thấy lề trơn",
   "Draw the crop box by hand.": "Hãy tự vẽ khung cắt.",
   "Crop to content failed": "Không cắt được theo nội dung",
+  "Make an area transparent": "Làm trong suốt một vùng",
+  "Make an Area Transparent": "Làm Trong Suốt Một Vùng",
+  "Make a colour transparent": "Làm trong suốt một màu",
+  "Make a Colour Transparent": "Làm Trong Suốt Một Màu",
+  "Transparency": "Độ trong suốt",
+  "Tolerance": "Dung sai",
+  "How far a colour may be from the clicked one and still go": "Một màu có thể khác màu đã bấm bao nhiêu mà vẫn bị xoá",
+  "Colour made transparent": "Đã làm trong suốt màu",
+  "Making the colour transparent…": "Đang làm trong suốt màu…",
 };
 export default strings;

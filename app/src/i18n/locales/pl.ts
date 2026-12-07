@@ -851,5 +851,14 @@ const strings: Record<string, string> = {
   "No plain margin found": "Nie znaleziono jednolitego marginesu",
   "Draw the crop box by hand.": "Narysuj ramkę przycinania ręcznie.",
   "Crop to content failed": "Nie udało się przyciąć do zawartości",
+  "Make an area transparent": "Ustaw obszar jako przezroczysty",
+  "Make an Area Transparent": "Ustaw obszar jako przezroczysty",
+  "Make a colour transparent": "Ustaw kolor jako przezroczysty",
+  "Make a Colour Transparent": "Ustaw kolor jako przezroczysty",
+  "Transparency": "Przezroczystość",
+  "Tolerance": "Tolerancja",
+  "How far a colour may be from the clicked one and still go": "Jak bardzo kolor może różnić się od klikniętego, by też zniknąć",
+  "Colour made transparent": "Kolor ustawiony jako przezroczysty",
+  "Making the colour transparent…": "Ustawianie przezroczystości koloru…",
 };
 export default strings;

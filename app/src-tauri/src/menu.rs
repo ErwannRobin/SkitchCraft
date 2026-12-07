@@ -16,6 +16,8 @@ fn remember_recents(paths: &[String]) {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const IMAGE_ITEMS: &[(&str, &str, Option<&str>)] = &[
     ("removeBackground", "Remove Background", None),
+    ("transparentArea", "Make an Area Transparent", None),
+    ("transparentColour", "Make a Colour Transparent", None),
     ("upscale2", "Upscale 2\u{d7}", None),
     ("upscale4", "Upscale 4\u{d7}", None),
     ("replace", "Replace Image\u{2026}", None),

@@ -851,5 +851,14 @@ const strings: Record<string, string> = {
   "No plain margin found": "ไม่พบขอบสีพื้น",
   "Draw the crop box by hand.": "วาดกรอบครอปด้วยตนเอง",
   "Crop to content failed": "ครอปตามเนื้อหาไม่สำเร็จ",
+  "Make an area transparent": "ทำให้บริเวณโปร่งใส",
+  "Make an Area Transparent": "ทำให้บริเวณโปร่งใส",
+  "Make a colour transparent": "ทำให้สีโปร่งใส",
+  "Make a Colour Transparent": "ทำให้สีโปร่งใส",
+  "Transparency": "ความโปร่งใส",
+  "Tolerance": "ค่าความคลาดเคลื่อน",
+  "How far a colour may be from the clicked one and still go": "สีอื่นต่างจากสีที่คลิกได้มากเพียงใดแล้วยังถูกลบด้วย",
+  "Colour made transparent": "ทำให้สีโปร่งใสแล้ว",
+  "Making the colour transparent…": "กำลังทำให้สีโปร่งใส…",
 };
 export default strings;

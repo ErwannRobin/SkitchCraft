@@ -83,6 +83,25 @@ export function StraightenOverlay({ view, vp, image, quad, onMove }: Geo & { qua
 interface Press { at: Point; screen: Point }
 const CLICK_SLOP_PX = 4;
 
+/** Make a colour transparent: a click (not a drag) inside the picture picks the colour under it. */
+export function PickOverlay({ view, vp, image, onPick }: Geo & { onPick(p: Point): void }) {
+  const g = { view, vp, image };
+  const [press, setPress] = useState<Point | null>(null);
+  return (
+    <Layer vp={vp}>
+      <Capture vp={vp} cursor="crosshair"
+        onDown={(e) => setPress({ x: e.clientX, y: e.clientY })}
+        onUp={(e) => {
+          if (!press) return;
+          setPress(null);
+          if (Math.hypot(e.clientX - press.x, e.clientY - press.y) >= CLICK_SLOP_PX) return;
+          const p = docPoint(e, g);
+          if (p.x >= 0 && p.y >= 0 && p.x < image.width && p.y < image.height) onPick(p);
+        }} />
+    </Layer>
+  );
+}
+
 export function RedEyeOverlay({ view, vp, image, eyes, selected, onAdd, onSelect }: Geo & {
   eyes: RedEye[]; selected: number | null; onAdd(eye: RedEye): void; onSelect(index: number): void;
 }) {

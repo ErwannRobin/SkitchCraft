@@ -48,6 +48,10 @@ export const SlashSwatch = () => <span className="swatch swatch-none" />;
 export function ImageCommandIcon({ id }: { id: ImageCommand }) {
   switch (id) {
     case 'removeBackground': return <Svg size={18}><path d="M12 3.5l7 2.5v5.5c0 4.2-3 7.4-7 9-4-1.6-7-4.8-7-9V6z" strokeDasharray="2.4 2.4" /><circle cx="12" cy="10" r="2.2" /><path d="M8 16c.8-1.6 2.2-2.4 4-2.4s3.2.8 4 2.4" /></Svg>;
+    // a blob clicked with a crosshair: the area around the click
+    case 'transparentArea': return <Svg size={18}><path d="M6 8.5c0-3 3-4.5 6-4 3.5.5 6.5 2.5 6 6-.4 2.6 1.5 4.5-.5 6.8S12 20 9 19s-3.5-3-3-5.5S6 10.5 6 8.5z" strokeDasharray="2.4 2.4" /><path d="M12 9v6M9 12h6" /></Svg>;
+    // frame whose lower-right half is a transparency checkerboard
+    case 'transparentColour': return <Svg size={18}><rect x="3.5" y="3.5" width="17" height="17" rx="2" /><path d="M20.5 3.5L3.5 20.5" /><rect x="16.25" y="12" width="4.25" height="4.25" fill="currentColor" fillOpacity=".45" stroke="none" /><rect x="12" y="16.25" width="4.25" height="4.25" fill="currentColor" fillOpacity=".45" stroke="none" /></Svg>;
     case 'upscale2': case 'upscale4': return <Svg size={18}><rect x="4" y="9" width="11" height="11" rx="1.5" /><path d="M12 12l8-8" /><path d="M14 4h6v6" /></Svg>;
     case 'replace': return <Svg size={18}><path d="M5 9h12" /><path d="M14 5.5L17.5 9 14 12.5" /><path d="M19 15H7" /><path d="M10 11.5L6.5 15 10 18.5" /></Svg>;
     case 'crop': return <Svg size={18}><path d="M7 3v14h14" /><path d="M3 7h14v14" /></Svg>;

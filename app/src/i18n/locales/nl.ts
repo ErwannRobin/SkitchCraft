@@ -851,5 +851,14 @@ const strings: Record<string, string> = {
   "No plain margin found": "Geen effen rand gevonden",
   "Draw the crop box by hand.": "Teken het bijsnijkader met de hand.",
   "Crop to content failed": "Bijsnijden tot inhoud mislukt",
+  "Make an area transparent": "Een gebied transparant maken",
+  "Make an Area Transparent": "Een gebied transparant maken",
+  "Make a colour transparent": "Een kleur transparant maken",
+  "Make a Colour Transparent": "Een kleur transparant maken",
+  "Transparency": "Transparantie",
+  "Tolerance": "Tolerantie",
+  "How far a colour may be from the clicked one and still go": "Hoeveel een kleur van de aangeklikte mag afwijken om toch mee te gaan",
+  "Colour made transparent": "Kleur transparant gemaakt",
+  "Making the colour transparent…": "Kleur transparant maken…",
 };
 export default strings;

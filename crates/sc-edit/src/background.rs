@@ -101,7 +101,15 @@ fn by_flat_fill(img: &RgbaImage, progress: &Progress) -> Result<EditOutput, Edit
         distance([p[0], p[1], p[2]], background) <= tolerance
     };
     let mut bg = vec![0u8; n];
-    let filled = flood_fill(&mut bg, w, h, &border, &matches, &work)?;
+    let filled = flood_fill(
+        &mut bg,
+        w,
+        h,
+        &border,
+        &matches,
+        &work,
+        "Finding background",
+    )?;
     work.check()?;
 
     let mut out = img.clone();
@@ -120,7 +128,7 @@ fn by_flat_fill(img: &RgbaImage, progress: &Progress) -> Result<EditOutput, Edit
     Ok(EditOutput { image: out, notes })
 }
 
-fn distance(a: [u8; 3], b: [u8; 3]) -> f32 {
+pub(crate) fn distance(a: [u8; 3], b: [u8; 3]) -> f32 {
     let d = |i: usize| f32::from(a[i]) - f32::from(b[i]);
     (d(0) * d(0) + d(1) * d(1) + d(2) * d(2)).sqrt()
 }
@@ -152,14 +160,15 @@ fn median_colour(colours: &[[u8; 3]]) -> [u8; 3] {
     [median(0), median(1), median(2)]
 }
 
-/// 4-connected scanline flood fill from every matching border pixel; marks `bg` and returns the count.
-fn flood_fill(
+/// 4-connected scanline flood fill from every matching seed pixel; marks `bg` and returns the count.
+pub(crate) fn flood_fill(
     bg: &mut [u8],
     w: usize,
     h: usize,
     seeds: &[(usize, usize)],
     matches: &impl Fn(usize) -> bool,
     work: &Work,
+    stage: &str,
 ) -> Result<usize, EditError> {
     let mut stack: Vec<(usize, usize)> = seeds.to_vec();
     let mut filled = 0usize;
@@ -195,11 +204,11 @@ fn flood_fill(
             }
         }
         if filled - reported >= 1 << 20 {
-            work.advance((filled - reported) as u64, "Finding background")?;
+            work.advance((filled - reported) as u64, stage)?;
             reported = filled;
         }
     }
-    work.advance((filled - reported) as u64, "Finding background")?;
+    work.advance((filled - reported) as u64, stage)?;
     Ok(filled)
 }
 

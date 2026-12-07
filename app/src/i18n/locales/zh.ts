@@ -851,5 +851,14 @@ const strings: Record<string, string> = {
   "No plain margin found": "未找到纯色边距",
   "Draw the crop box by hand.": "请手动绘制裁剪框。",
   "Crop to content failed": "裁剪到内容失败",
+  "Make an area transparent": "将区域设为透明",
+  "Make an Area Transparent": "将区域设为透明",
+  "Make a colour transparent": "将颜色设为透明",
+  "Make a Colour Transparent": "将颜色设为透明",
+  "Transparency": "透明",
+  "Tolerance": "容差",
+  "How far a colour may be from the clicked one and still go": "颜色与所点颜色相差多少仍一并去除",
+  "Colour made transparent": "颜色已设为透明",
+  "Making the colour transparent…": "正在将颜色设为透明…",
 };
 export default strings;

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { editPointMap } from '../annotate/transform';
 import type { AnnotatorApi, ImageEditExtra, PointMap } from '../annotate/toolState';
 import { errorMessage, type Backend } from '../lib/backend';
-import type { Adjustments, Annotation, AngleFill, EditCapabilities, EditOp, EditProgress, ImageSummary, Point, Quad, Rect, RedEye, RegionShape } from '../lib/types';
+import type { Adjustments, Annotation, AngleFill, ColourScope, EditCapabilities, EditOp, EditProgress, ImageSummary, Point, Quad, Rect, RedEye, RegionShape } from '../lib/types';
 import type { NotifyType } from '../ui/notifications';
 import type { CanvasCtx } from '../viewer/ImageCanvas';
 import type { Size, View } from '../viewer/viewport';
@@ -12,20 +12,22 @@ import { rotateAngleDims } from './editDims';
 import {
   clampMargins, clampPoint, extendPreset, extendProblem, insetQuad, isConvexQuad, type ExtendPreset, type Margins,
 } from './geometry';
-import { ANGLE_LIMIT, AdjustBar, ExtendBar, RedEyeBar, RotateAngleBar, StraightenBar } from './ModeBar';
-import { ExtendOverlay, RedEyeOverlay, RotateAngleOverlay, StraightenOverlay } from './overlays';
+import { ANGLE_LIMIT, AdjustBar, ExtendBar, RedEyeBar, RotateAngleBar, StraightenBar, ToleranceBar } from './ModeBar';
+import { ExtendOverlay, PickOverlay, RedEyeOverlay, RotateAngleOverlay, StraightenOverlay } from './overlays';
 import { ProgressView } from './ProgressView';
 import { ResizeSheet } from './ResizeSheet';
 
 export { IMAGE_COMMANDS, type ImageCommand } from './commands';
 
 export type Notify = (type: NotifyType, title: string, detail?: string, action?: { label: string; run(): void }) => void;
-export type EditMode = 'extend' | 'straighten' | 'redEye' | 'rotateAngle' | 'resize' | 'adjust';
+export type EditMode = 'extend' | 'straighten' | 'redEye' | 'rotateAngle' | 'resize' | 'adjust' | 'makeTransparent';
 
 export interface ImageEditsOptions {
   backend: Backend;
   annotator: AnnotatorApi;
   displayDoc: ImageSummary | null;
+  /** The file open in the window (`displayDoc` is its edited picture): a transparency pick stays armed until it changes. */
+  fileDocId: number | null;
   /** Every doc an edit or Replace creates; App closes it once unreferenced. */
   onDocCreated(summary: ImageSummary): void;
   notify: Notify;
@@ -45,6 +47,8 @@ export interface ImageEdits {
   mode: EditMode | null;
   overlay(view: View, vp: Size, ctx: CanvasCtx): ReactNode;
   modeBar: ReactNode;
+  /** Settings of the open mode shown where a tool's options go (the band above the image), instead of a mode bar. */
+  options: ReactNode;
   progressView: ReactNode;
   busy: boolean;
   capabilities: EditCapabilities | null;
@@ -59,7 +63,7 @@ export interface RunOpts { region?: Rect | null; /** the pixels of the region th
 interface Job { label: string; cancellable: boolean }
 
 /** Edits whose result shows at once: no message afterwards (undo stays on ⌘Z). */
-const OBVIOUS_EDITS = new Set<EditOp['op']>(['rotate', 'flip', 'rotateAngle', 'perspective', 'crop', 'extend', 'resize', 'adjust', 'redEye', 'clear']);
+const OBVIOUS_EDITS = new Set<EditOp['op']>(['rotate', 'flip', 'rotateAngle', 'perspective', 'crop', 'extend', 'resize', 'adjust', 'redEye', 'clear', 'makeTransparent']);
 
 const ZERO_MARGINS: Margins = { left: 0, top: 0, right: 0, bottom: 0 };
 const DETECT_MIN_CONFIDENCE = 0.5;
@@ -78,6 +82,7 @@ function opTitle(op: EditOp): { title: string; running: string } {
     case 'resize': return { title: `Resized to ${op.width}×${op.height}`, running: 'Resizing…' };
     case 'adjust': return { title: 'Colours adjusted', running: 'Adjusting colours…' };
     case 'clear': return { title: 'Pixels cleared', running: 'Clearing…' };
+    case 'makeTransparent': return { title: 'Colour made transparent', running: 'Making the colour transparent…' };
   }
 }
 
@@ -107,6 +112,9 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
   const [angle, setAngle] = useState(0);
   const [fill, setFill] = useState<AngleFill>('crop');
   const [adj, setAdj] = useState<Adjustments>(ZERO_ADJUSTMENTS);
+  // make a colour transparent: kept between uses
+  const [pickScope, setPickScope] = useState<ColourScope>('connected');
+  const [tolerance, setTolerance] = useState(10);
 
   useEffect(() => {
     let live = true;
@@ -139,7 +147,17 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
   /** Bumped when the document changes or the hook unmounts: results of older jobs are discarded. */
   const epoch = useRef(0);
   useEffect(() => () => { epoch.current++; }, []);
-  useEffect(() => { epoch.current++; setMode(null); }, [docId]);
+  // a new picture closes the open mode, except a transparency pick: it works like a tool and stays armed through its own
+  // edits and through undo / redo, until another file opens
+  useEffect(() => {
+    epoch.current++;
+    setMode((m) => (m === 'makeTransparent' ? m : null));
+  }, [docId]);
+  const fileDocId = opts.fileDocId;
+  useEffect(() => { setMode(null); }, [fileDocId]);
+  // picking a tool on the left bar puts the transparency pick down
+  const tool = opts.annotator.tool;
+  useEffect(() => { setMode((m) => (m === 'makeTransparent' ? null : m)); }, [tool]);
 
   /** Shows `summary` as the new base image: annotations follow `map`, one undo step, toast with Undo. Discards a stale result. */
   const commit = useCallback((source: ImageSummary, startEpoch: number, summary: ImageSummary, map: PointMap | null, title: string | null, detail?: string, after?: (s: ImageSummary) => void, extra?: ImageEditExtra): boolean => {
@@ -249,6 +267,13 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
       case 'extend': return startMode('extend');
       case 'straighten': return startMode('straighten');
       case 'redEye': return startMode('redEye');
+      case 'transparentArea': case 'transparentColour': {
+        const scope: ColourScope = cmd === 'transparentArea' ? 'connected' : 'all';
+        // picking the open one again puts it down, like a tool
+        if (mode === 'makeTransparent' && pickScope === scope) return setMode(null);
+        setPickScope(scope);
+        return startMode('makeTransparent');
+      }
       case 'rotateLeft': return rotate(3);
       case 'rotateRight': return rotate(1);
       case 'flipHorizontal': return runEdit({ op: 'flip', axis: 'horizontal' });
@@ -257,7 +282,7 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
       case 'resize': return startMode('resize');
       case 'adjust': return startMode('adjust');
     }
-  }, [capabilities, replace, rotate, runEdit, startMode]);
+  }, [capabilities, replace, rotate, runEdit, startMode, mode, pickScope]);
 
   const cancelRunning = useCallback(() => { void backend.cancelEdit(); }, [backend]);
   const cancel = useCallback(() => {
@@ -324,8 +349,12 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
       return <RedEyeOverlay {...g} eyes={eyes} selected={selectedEye}
         onAdd={(eye) => { setEyes((l) => [...l, eye]); setSelectedEye(eyes.length); }} onSelect={setSelectedEye} />;
     }
+    if (mode === 'makeTransparent') {
+      // each click is applied at once; the mode stays open on the new picture for the next click
+      return <PickOverlay {...g} onPick={(point) => runEdit({ op: 'makeTransparent', point, tolerance, scope: pickScope }, () => setMode('makeTransparent'))} />;
+    }
     return null;
-  }, [displayDoc, job, mode, extendMargins, quad, eyes, selectedEye, clampedAngle, fill]);
+  }, [displayDoc, job, mode, extendMargins, quad, eyes, selectedEye, clampedAngle, fill, tolerance, pickScope, runEdit]);
 
   let modeBar: ReactNode = null;
   if (displayDoc && !job) {
@@ -355,10 +384,12 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
     }
   }
 
+  const options = displayDoc && !job && mode === 'makeTransparent' ? <ToleranceBar tolerance={tolerance} onTolerance={setTolerance} /> : null;
+
   const progressView = job ? <ProgressView label={job.label} progress={progress} onCancel={job.cancellable ? cancelRunning : null} /> : null;
 
   const previewAdjust = mode === 'adjust' && !isIdentityAdjust(adj) ? adj : null;
   const previewRotation = mode === 'rotateAngle' && !job ? clampedAngle : 0;
   const preview = useMemo(() => ({ adjust: previewAdjust, rotation: previewRotation }), [previewAdjust, previewRotation]);
-  return { run, rotate, rotateBy, runOp: runEdit, mode, overlay, modeBar, progressView, busy: job !== null, capabilities, disabledReason, cancel, preview };
+  return { run, rotate, rotateBy, runOp: runEdit, mode, overlay, modeBar, options, progressView, busy: job !== null, capabilities, disabledReason, cancel, preview };
 }

@@ -84,6 +84,8 @@ export interface CopyReport { width: number; height: number; renderMs: number; r
 export type Quad = [Point, Point, Point, Point];
 export interface RedEye { x: number; y: number; radius: number }
 export type RemoveBackgroundMethod = 'auto' | 'vision' | 'flat';
+/** Where "make a colour transparent" applies: every pixel of that colour, or only the area it fills around the point. */
+export type ColourScope = 'all' | 'connected';
 /** One destructive image operation. The result is a new derived document; annotations are mapped by the UI. */
 export type EditOp =
   | { op: 'rotate'; quarterTurns: 1 | 2 | 3 }                     // clockwise
@@ -99,7 +101,9 @@ export type EditOp =
   | { op: 'resize'; width: number; height: number }                // exact px, Lanczos3
   | ({ op: 'adjust' } & Adjustments)                                // each value -100..100
   // docs/layers-selection.md: makes the pixels transparent (with an edit region: only those pixels)
-  | { op: 'clear' };
+  | { op: 'clear' }
+  // the colour under `point` becomes transparent; tolerance 0..100
+  | { op: 'makeTransparent'; point: Point; tolerance: number; scope: ColourScope };
 export interface EditResult {
   summary: ImageSummary;
   /** Human-readable notes (method used, "no red-eye found", quality caveats). */

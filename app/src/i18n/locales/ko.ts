@@ -851,5 +851,14 @@ const strings: Record<string, string> = {
   "No plain margin found": "단색 여백을 찾지 못했습니다",
   "Draw the crop box by hand.": "자르기 상자를 직접 그리세요.",
   "Crop to content failed": "내용에 맞춰 자르지 못했습니다",
+  "Make an area transparent": "영역을 투명하게 만들기",
+  "Make an Area Transparent": "영역을 투명하게 만들기",
+  "Make a colour transparent": "색을 투명하게 만들기",
+  "Make a Colour Transparent": "색을 투명하게 만들기",
+  "Transparency": "투명도",
+  "Tolerance": "허용 범위",
+  "How far a colour may be from the clicked one and still go": "클릭한 색과 얼마나 달라도 함께 지울지",
+  "Colour made transparent": "색을 투명하게 만들었습니다",
+  "Making the colour transparent…": "색을 투명하게 만드는 중…",
 };
 export default strings;

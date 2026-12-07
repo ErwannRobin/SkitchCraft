@@ -851,5 +851,14 @@ const strings: Record<string, string> = {
   "No plain margin found": "単色の余白が見つかりません",
   "Draw the crop box by hand.": "切り抜き枠を手動で描いてください。",
   "Crop to content failed": "内容に合わせた切り抜きに失敗しました",
+  "Make an area transparent": "領域を透明にする",
+  "Make an Area Transparent": "領域を透明にする",
+  "Make a colour transparent": "色を透明にする",
+  "Make a Colour Transparent": "色を透明にする",
+  "Transparency": "透明化",
+  "Tolerance": "許容値",
+  "How far a colour may be from the clicked one and still go": "クリックした色からどれだけ離れた色まで一緒に消すか",
+  "Colour made transparent": "色を透明にしました",
+  "Making the colour transparent…": "色を透明にしています…",
 };
 export default strings;
