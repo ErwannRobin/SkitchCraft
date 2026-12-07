@@ -6,20 +6,22 @@ use std::fs::File;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use sc_db::{
     Db, Manifest, ManifestItem, RecentEntry, RecoveryRow, RecoveryStore, StoredImage,
     image_file_name, now_ms,
 };
 use sc_engine::{ImageSummary, Raster};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 use crate::commands::{Shared, blocking};
 use crate::error::CmdError;
 
 /// Recovery snapshots older than this are deleted at startup (PRD §9.6).
 const RECOVERY_MAX_AGE_MS: u64 = 30 * 24 * 3600 * 1000;
+/// Unsaved sessions offered at startup; older orphans are deleted, since nothing could reach them any more.
+const RECOVERY_LISTED: usize = 10;
 /// Default number of recents returned by `recent_list`.
 const DEFAULT_RECENT_LIMIT: u32 = 50;
 
@@ -552,15 +554,19 @@ pub async fn recovery_list(
     let Some(inner) = session.0.clone() else {
         return Ok(Vec::new());
     };
-    blocking(move || {
-        Ok(inner
-            .store
-            .list_orphaned()
-            .iter()
-            .map(session_info)
-            .collect())
-    })
-    .await
+    blocking(move || Ok(list_recoverable(&inner, RECOVERY_LISTED))).await
+}
+
+/// The `keep` newest orphaned sessions; the older ones are deleted.
+fn list_recoverable(inner: &Inner, keep: usize) -> Vec<RecoverySession> {
+    let orphans = inner.store.list_orphaned();
+    if orphans.len() > keep {
+        let mut owned = inner.lock_owned();
+        for m in &orphans[keep..] {
+            let _ = inner.delete_session(&mut owned, &m.session_id);
+        }
+    }
+    orphans.iter().take(keep).map(session_info).collect()
 }
 
 #[tauri::command]
@@ -898,5 +904,41 @@ mod tests {
         assert!(!info.items[1].source_changed);
         // Own-process sessions are never listed as orphaned.
         assert!(s.store.list_orphaned().is_empty());
+    }
+
+    #[test]
+    fn lists_the_newest_orphans_and_deletes_the_rest() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = inner(dir.path());
+        // A pid that is certainly not running: these sessions are orphaned.
+        let dead = 0x7fff_fff0;
+        for n in 1..=4u64 {
+            s.store
+                .save_manifest(&Manifest {
+                    version: sc_db::MANIFEST_VERSION,
+                    session_id: make_session_id(dead, "main", n),
+                    pid: dead,
+                    window: "main".into(),
+                    created_ms: n,
+                    updated_ms: n,
+                    items: vec![],
+                })
+                .unwrap();
+        }
+        let ids: Vec<_> = list_recoverable(&s, 2).into_iter().map(|x| x.id).collect();
+        assert_eq!(
+            ids,
+            [
+                make_session_id(dead, "main", 4),
+                make_session_id(dead, "main", 3)
+            ]
+        );
+        let left: Vec<_> = s
+            .store
+            .list_sessions()
+            .into_iter()
+            .map(|m| m.session_id)
+            .collect();
+        assert_eq!(left, ids);
     }
 }

@@ -319,6 +319,8 @@ export interface DragFile { path: string; icon: string }
 
 /** After this long, a window faded for a drag out comes back even if the end of the drag was never reported. */
 const DRAG_FADE_LIMIT_MS = 60_000;
+/** Unsaved sessions the mock offers at startup (like the host); older orphans are deleted. */
+const RECOVERY_LISTED = 10;
 
 class TauriBackend implements Backend {
   readonly isMock = false;
@@ -1203,7 +1205,13 @@ class MockBackend implements Backend {
   }
   async recoveryList(): Promise<RecoverySession[]> {
     const all = this.store.get<Record<string, { owner: string; createdMs: number; updatedMs: number; items: RecoveryItem[] }>>('recovery', {});
-    return Object.entries(all).filter(([, s]) => s.owner !== this.tab).map(([id, s]) => ({
+    // like the host: the newest RECOVERY_LISTED orphans; the older ones are deleted
+    const orphans = Object.entries(all).filter(([, s]) => s.owner !== this.tab).sort(([, a], [, b]) => b.updatedMs - a.updatedMs);
+    if (orphans.length > RECOVERY_LISTED) {
+      for (const [id] of orphans.slice(RECOVERY_LISTED)) delete all[id];
+      this.store.set('recovery', all);
+    }
+    return orphans.slice(0, RECOVERY_LISTED).map(([id, s]) => ({
       id, createdMs: s.createdMs, updatedMs: s.updatedMs,
       items: s.items.map((i) => ({ key: i.key, sourcePath: i.sourcePath, fileName: i.fileName, annotationCount: i.annotations.length, edited: i.imageDocId != null, sourceMissing: false, sourceChanged: false })),
     }));
