@@ -844,5 +844,12 @@ const strings: Record<string, string> = {
   "Minimize window": "Thu nhỏ cửa sổ",
   "Maximize window": "Phóng to cửa sổ",
   "Restore window": "Khôi phục cửa sổ",
+  "Crop to content": "Cắt theo nội dung",
+  "Trims the plain margin or the transparency around the picture": "Xóa lề trơn hoặc vùng trong suốt quanh ảnh",
+  "No margin to trim": "Không có lề để cắt",
+  "The content already fills the picture.": "Nội dung đã lấp đầy ảnh.",
+  "No plain margin found": "Không tìm thấy lề trơn",
+  "Draw the crop box by hand.": "Hãy tự vẽ khung cắt.",
+  "Crop to content failed": "Không cắt được theo nội dung",
 };
 export default strings;

@@ -844,5 +844,12 @@ const strings: Record<string, string> = {
   "Minimize window": "Fenster minimieren",
   "Maximize window": "Fenster maximieren",
   "Restore window": "Fenster wiederherstellen",
+  "Crop to content": "Auf Inhalt zuschneiden",
+  "Trims the plain margin or the transparency around the picture": "Entfernt den einfarbigen Rand oder die Transparenz um das Bild",
+  "No margin to trim": "Kein Rand zum Entfernen",
+  "The content already fills the picture.": "Der Inhalt füllt das Bild bereits aus.",
+  "No plain margin found": "Kein einfarbiger Rand gefunden",
+  "Draw the crop box by hand.": "Ziehen Sie den Zuschneiderahmen von Hand.",
+  "Crop to content failed": "Zuschneiden auf Inhalt fehlgeschlagen",
 };
 export default strings;

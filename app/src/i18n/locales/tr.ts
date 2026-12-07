@@ -844,5 +844,12 @@ const strings: Record<string, string> = {
   "Minimize window": "Pencereyi simge durumuna küçült",
   "Maximize window": "Pencereyi ekranı kaplayacak biçimde büyüt",
   "Restore window": "Pencereyi önceki boyutuna getir",
+  "Crop to content": "İçeriğe göre kırp",
+  "Trims the plain margin or the transparency around the picture": "Resmin çevresindeki düz kenar boşluğunu veya saydamlığı kaldırır",
+  "No margin to trim": "Kaldırılacak kenar boşluğu yok",
+  "The content already fills the picture.": "İçerik zaten resmi dolduruyor.",
+  "No plain margin found": "Düz kenar boşluğu bulunamadı",
+  "Draw the crop box by hand.": "Kırpma kutusunu elle çizin.",
+  "Crop to content failed": "İçeriğe göre kırpma başarısız oldu",
 };
 export default strings;

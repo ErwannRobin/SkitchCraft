@@ -844,5 +844,12 @@ const strings: Record<string, string> = {
   "Minimize window": "विंडो छोटी करें",
   "Maximize window": "विंडो बड़ी करें",
   "Restore window": "विंडो पुनर्स्थापित करें",
+  "Crop to content": "सामग्री तक क्रॉप करें",
+  "Trims the plain margin or the transparency around the picture": "चित्र के चारों ओर का सादा हाशिया या पारदर्शिता हटाता है",
+  "No margin to trim": "हटाने के लिए कोई हाशिया नहीं",
+  "The content already fills the picture.": "सामग्री पहले से पूरे चित्र में है।",
+  "No plain margin found": "कोई सादा हाशिया नहीं मिला",
+  "Draw the crop box by hand.": "क्रॉप बॉक्स हाथ से बनाएँ।",
+  "Crop to content failed": "सामग्री तक क्रॉप नहीं हो सका",
 };
 export default strings;

@@ -844,5 +844,12 @@ const strings: Record<string, string> = {
   "Minimize window": "Réduire la fenêtre",
   "Maximize window": "Agrandir la fenêtre",
   "Restore window": "Restaurer la fenêtre",
+  "Crop to content": "Recadrer sur le contenu",
+  "Trims the plain margin or the transparency around the picture": "Supprime la marge unie ou la transparence autour de l’image",
+  "No margin to trim": "Aucune marge à supprimer",
+  "The content already fills the picture.": "Le contenu remplit déjà l’image.",
+  "No plain margin found": "Aucune marge unie trouvée",
+  "Draw the crop box by hand.": "Tracez le cadre de recadrage à la main.",
+  "Crop to content failed": "Échec du recadrage sur le contenu",
 };
 export default strings;
