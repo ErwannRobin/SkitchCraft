@@ -844,5 +844,12 @@ const strings: Record<string, string> = {
   "Minimize window": "Venster minimaliseren",
   "Maximize window": "Venster maximaliseren",
   "Restore window": "Venster herstellen",
+  "Crop to content": "Bijsnijden tot inhoud",
+  "Trims the plain margin or the transparency around the picture": "Verwijdert de effen rand of de transparantie rond de afbeelding",
+  "No margin to trim": "Geen rand om te verwijderen",
+  "The content already fills the picture.": "De inhoud vult de afbeelding al.",
+  "No plain margin found": "Geen effen rand gevonden",
+  "Draw the crop box by hand.": "Teken het bijsnijkader met de hand.",
+  "Crop to content failed": "Bijsnijden tot inhoud mislukt",
 };
 export default strings;

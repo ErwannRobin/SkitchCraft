@@ -844,5 +844,12 @@ const strings: Record<string, string> = {
   "Minimize window": "最小化窗口",
   "Maximize window": "最大化窗口",
   "Restore window": "还原窗口",
+  "Crop to content": "裁剪到内容",
+  "Trims the plain margin or the transparency around the picture": "去除图片周围的纯色边距或透明区域",
+  "No margin to trim": "没有可去除的边距",
+  "The content already fills the picture.": "内容已占满整张图片。",
+  "No plain margin found": "未找到纯色边距",
+  "Draw the crop box by hand.": "请手动绘制裁剪框。",
+  "Crop to content failed": "裁剪到内容失败",
 };
 export default strings;

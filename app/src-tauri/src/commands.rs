@@ -916,6 +916,20 @@ pub async fn detect_document(state: Shared<'_>, doc_id: u64) -> Result<DocumentQ
     .await
 }
 
+/// Crop to content: the box around what differs from the picture's plain background, or None.
+#[tauri::command]
+pub async fn content_bounds(
+    state: Shared<'_>,
+    doc_id: u64,
+) -> Result<Option<sc_edit::Rect>, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || {
+        let img = to_rgba(state.store.full_image(doc_id)?)?;
+        Ok(sc_edit::content_bounds(&img))
+    })
+    .await
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EditCapabilities {

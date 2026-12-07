@@ -844,5 +844,12 @@ const strings: Record<string, string> = {
   "Minimize window": "Свернуть окно",
   "Maximize window": "Развернуть окно",
   "Restore window": "Восстановить окно",
+  "Crop to content": "Обрезать по содержимому",
+  "Trims the plain margin or the transparency around the picture": "Убирает однотонные поля или прозрачность вокруг изображения",
+  "No margin to trim": "Нет полей для обрезки",
+  "The content already fills the picture.": "Содержимое уже заполняет изображение.",
+  "No plain margin found": "Однотонные поля не найдены",
+  "Draw the crop box by hand.": "Нарисуйте рамку обрезки вручную.",
+  "Crop to content failed": "Не удалось обрезать по содержимому",
 };
 export default strings;

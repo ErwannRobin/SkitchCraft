@@ -844,5 +844,12 @@ const strings: Record<string, string> = {
   "Minimize window": "تصغير النافذة",
   "Maximize window": "تكبير النافذة",
   "Restore window": "استعادة حجم النافذة",
+  "Crop to content": "اقتصاص حسب المحتوى",
+  "Trims the plain margin or the transparency around the picture": "يزيل الهامش الموحّد أو الشفافية حول الصورة",
+  "No margin to trim": "لا يوجد هامش لإزالته",
+  "The content already fills the picture.": "المحتوى يملأ الصورة بالفعل.",
+  "No plain margin found": "لم يُعثر على هامش موحّد",
+  "Draw the crop box by hand.": "ارسم مربع الاقتصاص يدويًا.",
+  "Crop to content failed": "تعذّر الاقتصاص حسب المحتوى",
 };
 export default strings;

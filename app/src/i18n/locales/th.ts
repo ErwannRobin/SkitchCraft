@@ -844,5 +844,12 @@ const strings: Record<string, string> = {
   "Minimize window": "ย่อหน้าต่าง",
   "Maximize window": "ขยายหน้าต่างเต็มจอ",
   "Restore window": "คืนขนาดหน้าต่าง",
+  "Crop to content": "ครอปตามเนื้อหา",
+  "Trims the plain margin or the transparency around the picture": "ตัดขอบสีพื้นหรือส่วนโปร่งใสรอบภาพออก",
+  "No margin to trim": "ไม่มีขอบให้ตัด",
+  "The content already fills the picture.": "เนื้อหาเต็มภาพอยู่แล้ว",
+  "No plain margin found": "ไม่พบขอบสีพื้น",
+  "Draw the crop box by hand.": "วาดกรอบครอปด้วยตนเอง",
+  "Crop to content failed": "ครอปตามเนื้อหาไม่สำเร็จ",
 };
 export default strings;

@@ -844,5 +844,12 @@ const strings: Record<string, string> = {
   "Minimize window": "창 최소화",
   "Maximize window": "창 최대화",
   "Restore window": "창 이전 크기로 복원",
+  "Crop to content": "내용에 맞춰 자르기",
+  "Trims the plain margin or the transparency around the picture": "이미지 주변의 단색 여백이나 투명 영역을 잘라냅니다",
+  "No margin to trim": "잘라낼 여백이 없습니다",
+  "The content already fills the picture.": "내용이 이미 이미지를 가득 채우고 있습니다.",
+  "No plain margin found": "단색 여백을 찾지 못했습니다",
+  "Draw the crop box by hand.": "자르기 상자를 직접 그리세요.",
+  "Crop to content failed": "내용에 맞춰 자르지 못했습니다",
 };
 export default strings;

@@ -129,6 +129,9 @@ export interface Backend {
   editImage(docId: number, op: EditOp, region?: Rect | null, shape?: RegionShape): Promise<EditResult>;
   /** Best guess of a document/paper quad for the straighten tool (null when nothing convincing is found). */
   detectDocument(docId: number): Promise<DocumentQuad>;
+  /** Crop to content: the box (document px) around what differs from the picture's plain background (transparency,
+   * or the colour its corners share); null when there is no such background or nothing else. */
+  contentBounds(docId: number): Promise<Rect | null>;
   editCapabilities(): Promise<EditCapabilities>;
   /** Cancels the running edit; its promise then rejects with code 'cancelled'. No-op when idle. */
   cancelEdit(): Promise<void>;
@@ -449,6 +452,7 @@ class TauriBackend implements Backend {
   takeInitialPaths() { return this.inv!<string[]>('take_initial_paths', {}); }
   editImage(docId: number, op: EditOp, region?: Rect | null, shape: RegionShape = 'rect') { return this.inv!<EditResult>('edit_image', { docId, op, region: region ?? null, regionShape: region ? shape : null }); }
   detectDocument(docId: number) { return this.inv!<DocumentQuad>('detect_document', { docId }); }
+  contentBounds(docId: number) { return this.inv!<Rect | null>('content_bounds', { docId }); }
   editCapabilities() { return this.inv!<EditCapabilities>('edit_capabilities', {}); }
   async cancelEdit() { await this.inv!('cancel_edit', {}); }
   onEditProgress(cb: (p: EditProgress) => void) { return this.listenHere<EditProgress>('edit-progress', cb); }
@@ -991,6 +995,10 @@ class MockBackend implements Backend {
   async detectDocument(docId: number): Promise<DocumentQuad> {
     const d = this.docs.get(docId) ?? this.docs.get(1)!;
     return { quad: insetQuad(d, 0.1), confidence: 0.8 };
+  }
+  async contentBounds(docId: number): Promise<Rect | null> {
+    const d = this.docs.get(docId) ?? this.docs.get(1)!;
+    return { x: Math.round(d.width * 0.08), y: Math.round(d.height * 0.08), width: Math.round(d.width * 0.84), height: Math.round(d.height * 0.84) };
   }
   async editCapabilities(): Promise<EditCapabilities> {
     return { removeBackground: this.vision ? ['vision', 'flat'] : ['flat'], maxPixels: MockBackend.MAX_PIXELS };

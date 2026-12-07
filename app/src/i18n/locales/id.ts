@@ -844,5 +844,12 @@ const strings: Record<string, string> = {
   "Minimize window": "Perkecil jendela",
   "Maximize window": "Maksimalkan jendela",
   "Restore window": "Pulihkan jendela",
+  "Crop to content": "Pangkas ke konten",
+  "Trims the plain margin or the transparency around the picture": "Menghapus margin polos atau transparansi di sekitar gambar",
+  "No margin to trim": "Tidak ada margin untuk dipangkas",
+  "The content already fills the picture.": "Konten sudah memenuhi gambar.",
+  "No plain margin found": "Tidak ditemukan margin polos",
+  "Draw the crop box by hand.": "Gambar kotak pangkas secara manual.",
+  "Crop to content failed": "Gagal memangkas ke konten",
 };
 export default strings;

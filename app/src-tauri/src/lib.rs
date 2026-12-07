@@ -172,6 +172,7 @@ pub fn run() {
             commands::engine_stats,
             commands::edit_image,
             commands::detect_document,
+            commands::content_bounds,
             commands::edit_capabilities,
             commands::cancel_edit,
             library::image_metadata,

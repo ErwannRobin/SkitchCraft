@@ -844,5 +844,12 @@ const strings: Record<string, string> = {
   "Minimize window": "Minimalizuj okno",
   "Maximize window": "Maksymalizuj okno",
   "Restore window": "Przywróć okno",
+  "Crop to content": "Przytnij do zawartości",
+  "Trims the plain margin or the transparency around the picture": "Usuwa jednolity margines lub przezroczystość wokół obrazu",
+  "No margin to trim": "Brak marginesu do usunięcia",
+  "The content already fills the picture.": "Zawartość już wypełnia obraz.",
+  "No plain margin found": "Nie znaleziono jednolitego marginesu",
+  "Draw the crop box by hand.": "Narysuj ramkę przycinania ręcznie.",
+  "Crop to content failed": "Nie udało się przyciąć do zawartości",
 };
 export default strings;

@@ -844,5 +844,12 @@ const strings: Record<string, string> = {
   "Minimize window": "উইন্ডো ছোট করুন",
   "Maximize window": "উইন্ডো বড় করুন",
   "Restore window": "উইন্ডোর আগের আকারে ফেরান",
+  "Crop to content": "বিষয়বস্তু অনুযায়ী ক্রপ করুন",
+  "Trims the plain margin or the transparency around the picture": "ছবির চারপাশের একরঙা মার্জিন বা স্বচ্ছতা সরিয়ে দেয়",
+  "No margin to trim": "সরানোর মতো কোনো মার্জিন নেই",
+  "The content already fills the picture.": "বিষয়বস্তু ইতিমধ্যে পুরো ছবি জুড়ে আছে।",
+  "No plain margin found": "কোনো একরঙা মার্জিন পাওয়া যায়নি",
+  "Draw the crop box by hand.": "ক্রপ বাক্স হাতে আঁকুন।",
+  "Crop to content failed": "বিষয়বস্তু অনুযায়ী ক্রপ করা যায়নি",
 };
 export default strings;

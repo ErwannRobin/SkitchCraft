@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawWithRatio, ratioValue, refitToRatio, resizeWithRatio, snapCrop, cropPress, cropPressAt, nearestSnapRatio } from './cropRatio';
+import { drawWithRatio, ratioValue, refitToRatio, resizeWithRatio, snapCrop, cropCursor, cropPress, cropPressAt, nearestSnapRatio } from './cropRatio';
 
 const doc = { width: 400, height: 200 };
 const aspect = (r: { width: number; height: number }) => r.width / r.height;
@@ -166,5 +166,20 @@ describe('nearestSnapRatio', () => {
     expect(nearestSnapRatio(100, 140)).toBeCloseTo(3 / 4);
     expect(nearestSnapRatio(300, 100)).toBe(2);
     expect(nearestSnapRatio(0, 10)).toBe(1);
+  });
+});
+
+describe('cropCursor', () => {
+  const doc = { width: 400, height: 300 }, box = { x: 100, y: 50, width: 200, height: 100 };
+  it('shows a resize arrow on each handle', () => {
+    expect(cropCursor(cropPress(box, { x: 100, y: 50 }, doc, 4))).toBe('nwse-resize');
+    expect(cropCursor(cropPress(box, { x: 300, y: 50 }, doc, 4))).toBe('nesw-resize');
+    expect(cropCursor(cropPress(box, { x: 200, y: 151 }, doc, 4))).toBe('ns-resize');
+    expect(cropCursor(cropPressAt(box, { x: 98, y: 100 }, doc, 4))).toBe('ew-resize');
+  });
+  it('moves inside a box smaller than the picture, else keeps the tool pointer', () => {
+    expect(cropCursor(cropPress(box, { x: 200, y: 100 }, doc, 4))).toBe('move');
+    expect(cropCursor(cropPress({ x: 0, y: 0, ...doc }, { x: 200, y: 100 }, doc, 4))).toBeNull();
+    expect(cropCursor(cropPress(box, { x: 20, y: 20 }, doc, 4))).toBeNull();
   });
 });

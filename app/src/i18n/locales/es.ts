@@ -844,5 +844,12 @@ const strings: Record<string, string> = {
   "Minimize window": "Minimizar ventana",
   "Maximize window": "Maximizar ventana",
   "Restore window": "Restaurar ventana",
+  "Crop to content": "Recortar al contenido",
+  "Trims the plain margin or the transparency around the picture": "Quita el margen liso o la transparencia alrededor de la imagen",
+  "No margin to trim": "No hay margen que quitar",
+  "The content already fills the picture.": "El contenido ya llena la imagen.",
+  "No plain margin found": "No se encontró un margen liso",
+  "Draw the crop box by hand.": "Dibuja el cuadro de recorte a mano.",
+  "Crop to content failed": "No se pudo recortar al contenido",
 };
 export default strings;

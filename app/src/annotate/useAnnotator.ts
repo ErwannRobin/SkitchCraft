@@ -5,7 +5,7 @@ import type { ToolPointerCtx } from '../viewer/ImageCanvas';
 import { isLinkNote } from '../viewer/pdfLinks';
 import { arrangeList } from './arrange';
 import { bakeLines } from './bakeLine';
-import { cropPressAt, drawWithRatio, nearestSnapRatio, ratioValue, refitToRatio, resizeWithRatio, snapCrop } from './cropRatio';
+import { cropCursor, cropPressAt, drawWithRatio, nearestSnapRatio, ratioValue, refitToRatio, resizeWithRatio, snapCrop } from './cropRatio';
 import { resizeRect } from './geometry';
 import {
   ARROW_WIDTH, defaultStrokeWidth, demoAnnotations, roundedCornerRadius, isRotatable, hitTest, hitTopmost, newId, normRect,
@@ -105,6 +105,8 @@ const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((
 
 /** Drawing tools whose press on an existing element moves it instead of drawing (text edits, crop and step markers keep their own clicks). */
 const GRAB_TOOLS = new Set<ToolId>(['arrow', 'shape', 'pen', 'redact', 'marker', 'stamp']);
+/** Reach of the crop box's handles, in screen px (presses and the hover pointer use the same). */
+const CROP_HANDLE_PX = 8;
 
 export function useAnnotator(navDoc: ImageSummary | null) {
   const [h, setH] = useState<History>(EMPTY_HISTORY);
@@ -371,7 +373,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       case 'marker': drag.current = { t: 'marker', at: p0 }; break; // placed on pointer up: a pinch must not drop a marker
       case 'stamp': drag.current = { t: 'stamp', at: p0 }; break;
       case 'text': downText(p0, 6 / ctx.scale); break;
-      case 'crop': downCrop(p0, 8 / ctx.scale); break;
+      case 'crop': downCrop(p0, CROP_HANDLE_PX / ctx.scale); break;
       default:
         drag.current = { t: 'draw', start: p0 }; pen.current = [p0];
         setDraft(build(p0, p0));
@@ -585,6 +587,11 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   }, []);
 
   const hover = useCallback((p0: Point, ctx: ToolPointerCtx): string | null => {
+    // crop: the same hit test as a press (downCrop), so the pointer shows what a drag from here does
+    if (toolR.current === 'crop') {
+      const cd = cropDraftR.current, d = docR.current;
+      return cd && d && !drag.current ? cropCursor(cropPressAt(cd, p0, d, CROP_HANDLE_PX / ctx.scale)) : null;
+    }
     if (toolR.current !== 'select') {
       if (!GRAB_TOOLS.has(toolR.current) || drag.current) return null;
       const hd = hitSelectionHandle(selectionHandles(selected(), ctx.scale, measureText), p0, ctx.scale);

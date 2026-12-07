@@ -844,5 +844,12 @@ const strings: Record<string, string> = {
   "Minimize window": "ウインドウを最小化",
   "Maximize window": "ウインドウを最大化",
   "Restore window": "ウインドウを元のサイズに戻す",
+  "Crop to content": "内容に合わせて切り抜く",
+  "Trims the plain margin or the transparency around the picture": "画像の周りの単色の余白や透明部分を取り除きます",
+  "No margin to trim": "取り除く余白がありません",
+  "The content already fills the picture.": "内容はすでに画像全体を占めています。",
+  "No plain margin found": "単色の余白が見つかりません",
+  "Draw the crop box by hand.": "切り抜き枠を手動で描いてください。",
+  "Crop to content failed": "内容に合わせた切り抜きに失敗しました",
 };
 export default strings;

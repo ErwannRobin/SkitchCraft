@@ -844,5 +844,12 @@ const strings: Record<string, string> = {
   "Minimize window": "Згорнути вікно",
   "Maximize window": "Розгорнути вікно",
   "Restore window": "Відновити вікно",
+  "Crop to content": "Обрізати за вмістом",
+  "Trims the plain margin or the transparency around the picture": "Прибирає однотонні поля або прозорість навколо зображення",
+  "No margin to trim": "Немає полів для обрізання",
+  "The content already fills the picture.": "Вміст уже заповнює зображення.",
+  "No plain margin found": "Однотонних полів не знайдено",
+  "Draw the crop box by hand.": "Намалюйте рамку обрізання вручну.",
+  "Crop to content failed": "Не вдалося обрізати за вмістом",
 };
 export default strings;
