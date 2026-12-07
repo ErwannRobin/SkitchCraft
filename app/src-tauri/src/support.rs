@@ -239,7 +239,16 @@ pub async fn update_check(
         return Err(updates_unavailable());
     }
     let updater = app.updater().map_err(update_error)?;
-    let found = updater.check().await.map_err(update_error)?;
+    let found = match updater.check().await {
+        Ok(found) => found,
+        // A release built one system at a time (`make release-windows`, then `make release-mac`) is online for the
+        // other systems first: until this system joins it, there is nothing to install here.
+        Err(e) if is_missing_platform(&e) => {
+            log::info!("the newer release has no build for this system yet: {e}");
+            None
+        }
+        Err(e) => return Err(update_error(e)),
+    };
     let info = found.as_ref().map(|u| UpdateInfo {
         version: u.version.clone(),
         current_version: u.current_version.clone(),
@@ -285,6 +294,16 @@ pub async fn update_install(
     Ok(())
 }
 
+/// Whether the release online is newer but has no update bundle for this system (yet).
+#[cfg(feature = "updater")]
+fn is_missing_platform(e: &tauri_plugin_updater::Error) -> bool {
+    matches!(
+        e,
+        tauri_plugin_updater::Error::TargetNotFound(_)
+            | tauri_plugin_updater::Error::TargetsNotFound(_)
+    )
+}
+
 #[cfg(feature = "updater")]
 fn update_error(e: tauri_plugin_updater::Error) -> CmdError {
     log::warn!("update failed: {e}");
@@ -323,5 +342,19 @@ mod tests {
         // a root or empty home would replace every slash
         assert_eq!(anonymize("/a/b", "/"), "/a/b");
         assert_eq!(anonymize("/a/b", ""), "/a/b");
+    }
+
+    #[cfg(feature = "updater")]
+    #[test]
+    fn a_release_without_this_system_is_no_update() {
+        use tauri_plugin_updater::Error;
+        assert!(is_missing_platform(&Error::TargetsNotFound(vec![
+            "darwin-aarch64-app".into(),
+            "darwin-aarch64".into()
+        ])));
+        assert!(is_missing_platform(&Error::TargetNotFound(
+            "windows-x86_64".into()
+        )));
+        assert!(!is_missing_platform(&Error::ReleaseNotFound));
     }
 }
