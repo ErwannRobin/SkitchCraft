@@ -8,7 +8,8 @@
 // Each GET of an installer or update bundle is counted for the admin page (src/admin.js) under a `download:` key, at
 // most once per address, file and day: the key holds a hash of the day, the address and the file, so a retry or a
 // second click the same day is not counted again, and no stored value links an address across days. The address
-// itself is not stored. `?src=<tag>` on a link (kept through the platform redirects) names where it was posted.
+// itself is not stored. `?src=<tag>` on a link (kept through the platform redirects) names where it was posted; when a
+// download counted without a tag is followed the same day by one from a tagged link, the record takes that tag.
 import { downloadMeta, json, sanitizeTag } from "./shared.js";
 
 const MANIFEST = "latest.json";
@@ -73,7 +74,16 @@ export async function countDownload(request, env, path, now = new Date()) {
     // Without an address (local preview), every download counts.
     const id = address ? await hashHex(`skitchcraft-download:${day}:${address}:${path}`, 12) : crypto.randomUUID();
     const key = `download:${day}:${id}`;
-    if (address && (await store.get(key)) !== null) return;
+    const source = linkSource(new URL(request.url));
+    const seen = address ? await store.get(key) : null;
+    if (seen !== null) {
+      // Already counted today: not counted again, but a tagged link fills in the source an untagged first click lacked.
+      const counted = JSON.parse(seen);
+      if (!source || counted.source) return;
+      const tagged = { ...counted, source, referrer: counted.referrer || referrerHost(request) };
+      await store.put(key, JSON.stringify(tagged), { metadata: downloadMeta(tagged) });
+      return;
+    }
     const userAgent = request.headers.get("User-Agent") ?? "";
     const record = {
       createdAt: now.toISOString(),
@@ -82,7 +92,7 @@ export async function countDownload(request, env, path, now = new Date()) {
       platform,
       // The in-app updater (tauri-plugin-updater) names itself; anything else is a person downloading.
       kind: /^tauri-plugin-updater\//.test(userAgent) ? "update" : "install",
-      source: linkSource(new URL(request.url)),
+      source,
       referrer: referrerHost(request),
       country: request.cf?.country ?? null,
     };

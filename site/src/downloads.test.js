@@ -109,6 +109,20 @@ test("a download is counted once per address, file and day, without the address"
   }
 });
 
+test("a tagged click after an untagged download the same day adds its source, without counting again", async () => {
+  const { store, env: target } = counted();
+  const dmg = "/download/0.1.0/SkitchCraft_0.1.0_universal.dmg";
+  await fetchAs(target, dmg);
+  await fetchAs(target, `${dmg}?src=beta-wave1`, { Referer: "https://reddit.example/r/x" });
+  await fetchAs(target, `${dmg}?src=later-tag`); // the first tag stays
+  assert.equal(store.size, 1);
+  const [{ value, metadata }] = [...store.values()];
+  assert.equal(metadata.source, "beta-wave1");
+  assert.equal(metadata.referrer, "reddit.example");
+  assert.equal(JSON.parse(value).source, "beta-wave1");
+  assert.equal(metadata.createdAt, JSON.parse(value).createdAt);
+});
+
 test("the in-app updater's downloads are updates; signatures and the manifest are not counted", async () => {
   const { store, env: target } = counted();
   await fetchAs(target, "/download/0.1.0/SkitchCraft.app.tar.gz", { "User-Agent": "tauri-plugin-updater/2.14.1" });

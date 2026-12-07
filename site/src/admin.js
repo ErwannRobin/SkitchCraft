@@ -358,7 +358,7 @@ const PAGE_HTML = `<!doctype html>
         </div>
       </div>
     </div>
-    <p class="muted">Counted once per address, file and day: a retry or a second click the same day is not counted again.</p>
+    <p class="muted">Counted once per address, file and day: a retry or a second click the same day is not counted again, but a click on a tagged link adds its source to an untagged download.</p>
     <div class="charts">
       <figure class="card"><figcaption>Total downloads</figcaption><div class="chart" id="dl-total"></div></figure>
       <figure class="card"><figcaption>Downloads per day</figcaption><div class="chart" id="dl-daily"></div></figure>
