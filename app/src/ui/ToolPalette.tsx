@@ -179,10 +179,11 @@ function SizeWell({ annot, size: current, ctx, glyph, disabled }: { annot: Annot
   );
 }
 
-/** The active tool is drawn in the current ink colour; a very dark ink gets a light well so it stays visible. */
-function inkVars(c: Color): { style: CSSProperties; dark: boolean } {
+/** The active tool is drawn in the current ink colour; a very dark ink gets a light well (dark theme) and a very pale
+ *  one a dark well (light theme), so it stays visible. */
+function inkVars(c: Color): { style: CSSProperties; dark: boolean; light: boolean } {
   const lum = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255;
-  return { style: { '--ink': rgb(c) } as CSSProperties, dark: c.a !== 0 && lum < 0.3 };
+  return { style: { '--ink': rgb(c) } as CSSProperties, dark: c.a !== 0 && lum < 0.3, light: c.a !== 0 && lum > 0.7 };
 }
 
 export function ToolPalette({ annot, disabled }: { annot: AnnotatorApi; disabled?: boolean }) {
@@ -193,7 +194,7 @@ export function ToolPalette({ annot, disabled }: { annot: AnnotatorApi; disabled
   const sizeCtx = sizeContext(annot.tool, annot.tool === 'pen' ? annot.style.pen : annot.style.shape, selected ? sizeSubject(selected) : null);
   const glyph = sizeToolGlyph(annot.tool, annot.style.shape, annot.style.pen, selected);
   return (
-    <nav className="palette" aria-label={t('Annotation tools')} style={ink.style} data-ink={ink.dark ? 'dark' : undefined}>
+    <nav className="palette" aria-label={t('Annotation tools')} style={ink.style} data-ink={ink.dark ? 'dark' : ink.light ? 'light' : undefined}>
       <div className="tools">{PALETTE_TOOLS.filter((t) => t !== 'select').map((t) => <ToolButton key={t} tool={t} annot={annot} disabled={disabled} />)}</div>
       <hr className="divider" />
       <ColorWell label={t('Colour')} choices={PALETTE} value={shown.color} onPick={(color) => annot.setStyle({ color })} disabled={disabled} />
