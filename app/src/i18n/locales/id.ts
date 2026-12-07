@@ -851,5 +851,14 @@ const strings: Record<string, string> = {
   "No plain margin found": "Tidak ditemukan margin polos",
   "Draw the crop box by hand.": "Gambar kotak pangkas secara manual.",
   "Crop to content failed": "Gagal memangkas ke konten",
+  "Make an area transparent": "Jadikan area transparan",
+  "Make an Area Transparent": "Jadikan Area Transparan",
+  "Make a colour transparent": "Jadikan warna transparan",
+  "Make a Colour Transparent": "Jadikan Warna Transparan",
+  "Transparency": "Transparansi",
+  "Tolerance": "Toleransi",
+  "How far a colour may be from the clicked one and still go": "Seberapa jauh warna boleh berbeda dari yang diklik dan tetap ikut hilang",
+  "Colour made transparent": "Warna dijadikan transparan",
+  "Making the colour transparent…": "Menjadikan warna transparan…",
 };
 export default strings;

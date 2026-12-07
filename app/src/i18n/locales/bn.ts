@@ -851,5 +851,14 @@ const strings: Record<string, string> = {
   "No plain margin found": "কোনো একরঙা মার্জিন পাওয়া যায়নি",
   "Draw the crop box by hand.": "ক্রপ বাক্স হাতে আঁকুন।",
   "Crop to content failed": "বিষয়বস্তু অনুযায়ী ক্রপ করা যায়নি",
+  "Make an area transparent": "একটি অংশ স্বচ্ছ করুন",
+  "Make an Area Transparent": "একটি অংশ স্বচ্ছ করুন",
+  "Make a colour transparent": "একটি রং স্বচ্ছ করুন",
+  "Make a Colour Transparent": "একটি রং স্বচ্ছ করুন",
+  "Transparency": "স্বচ্ছতা",
+  "Tolerance": "সহনশীলতা",
+  "How far a colour may be from the clicked one and still go": "ক্লিক করা রং থেকে কোনো রং কতটা আলাদা হলেও মুছে যাবে",
+  "Colour made transparent": "রং স্বচ্ছ করা হয়েছে",
+  "Making the colour transparent…": "রং স্বচ্ছ করা হচ্ছে…",
 };
 export default strings;

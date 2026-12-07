@@ -851,5 +851,14 @@ const strings: Record<string, string> = {
   "No plain margin found": "Düz kenar boşluğu bulunamadı",
   "Draw the crop box by hand.": "Kırpma kutusunu elle çizin.",
   "Crop to content failed": "İçeriğe göre kırpma başarısız oldu",
+  "Make an area transparent": "Bir alanı saydam yap",
+  "Make an Area Transparent": "Bir Alanı Saydam Yap",
+  "Make a colour transparent": "Bir rengi saydam yap",
+  "Make a Colour Transparent": "Bir Rengi Saydam Yap",
+  "Transparency": "Saydamlık",
+  "Tolerance": "Tolerans",
+  "How far a colour may be from the clicked one and still go": "Bir rengin tıklanandan ne kadar farklı olup yine de kaldırılabileceği",
+  "Colour made transparent": "Renk saydam yapıldı",
+  "Making the colour transparent…": "Renk saydam yapılıyor…",
 };
 export default strings;

@@ -851,5 +851,14 @@ const strings: Record<string, string> = {
   "No plain margin found": "لم يُعثر على هامش موحّد",
   "Draw the crop box by hand.": "ارسم مربع الاقتصاص يدويًا.",
   "Crop to content failed": "تعذّر الاقتصاص حسب المحتوى",
+  "Make an area transparent": "جعل منطقة شفافة",
+  "Make an Area Transparent": "جعل منطقة شفافة",
+  "Make a colour transparent": "جعل لون شفافًا",
+  "Make a Colour Transparent": "جعل لون شفافًا",
+  "Transparency": "الشفافية",
+  "Tolerance": "التفاوت",
+  "How far a colour may be from the clicked one and still go": "مقدار اختلاف اللون عن اللون المنقور مع إزالته أيضًا",
+  "Colour made transparent": "أصبح اللون شفافًا",
+  "Making the colour transparent…": "جارٍ جعل اللون شفافًا…",
 };
 export default strings;
