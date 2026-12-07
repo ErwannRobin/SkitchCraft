@@ -31,10 +31,14 @@ export function compareVersions(a, b) {
   return 0;
 }
 
-/** Whether a manifest has anything for `system`. */
+/**
+ * Whether a manifest has anything of its own version for `system`. A download link to an older version's folder does
+ * not count: a release built for one system keeps the other systems' newest links (manifest.mjs `keepDownloads`).
+ */
 export function hasSystem(manifest, system) {
   const keys = SYSTEMS[system];
-  return keys.platforms.some((k) => manifest?.platforms?.[k]) || keys.downloads.some((k) => manifest?.downloads?.[k]);
+  const own = (path) => typeof path === "string" && path.startsWith(`${manifest.version}/`);
+  return keys.platforms.some((k) => manifest?.platforms?.[k]) || keys.downloads.some((k) => own(manifest?.downloads?.[k]));
 }
 
 /**

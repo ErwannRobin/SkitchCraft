@@ -31,6 +31,14 @@ test("a system joins the release online when that release has nothing for it", (
   assert.match(refusal("0.1.3", { online: "0.1.3", own: macOnly }), /already published/);
   assert.match(refusal("0.1.3", { online: "0.1.4", own: macOnly }, "windows"), /older than the release online/);
   assert.match(refusal("0.1.3", { online: "0.1.3", own: macOnly }, "beos"), /unknown system/);
+  // the other systems' download links carried over from an older version do not count
+  const windowsOnly = {
+    version: "0.1.4",
+    platforms: { "windows-x86_64": { url: "u", signature: "s" } },
+    downloads: { macos: "0.1.3/SkitchCraft_0.1.3_universal.dmg", windows: "0.1.4/SkitchCraft_0.1.4_x64-setup.exe" },
+  };
+  assert.equal(refusal("0.1.4", { online: "0.1.4", own: windowsOnly }, "macos"), null);
+  assert.match(refusal("0.1.4", { online: "0.1.4", own: windowsOnly }, "windows"), /already published for windows/);
   // a new version needs no joining
   assert.equal(refusal("0.1.4", { online: "0.1.3", own: null }, "windows"), null);
 });
@@ -38,7 +46,8 @@ test("a system joins the release online when that release has nothing for it", (
 test("a system is in a manifest by its update or its download link", () => {
   assert.ok(hasSystem(macOnly, "macos"));
   assert.ok(!hasSystem(macOnly, "windows"));
-  assert.ok(hasSystem({ downloads: { "linux-deb": "x" } }, "linux"));
+  assert.ok(hasSystem({ version: "0.1.3", downloads: { "linux-deb": "0.1.3/x.deb" } }, "linux"));
+  assert.ok(!hasSystem({ version: "0.1.4", downloads: { "linux-deb": "0.1.3/x.deb" } }, "linux"));
   assert.ok(hasSystem({ platforms: { "windows-x86_64": {} } }, "windows"));
   assert.ok(!hasSystem(null, "windows"));
 });
