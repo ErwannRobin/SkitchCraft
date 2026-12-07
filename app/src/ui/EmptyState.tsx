@@ -21,6 +21,9 @@ interface Props {
   onClearRecent?(): void;
 }
 
+/** Recent files listed on the start screen (unsaved work is capped by the host, which deletes the older sessions). */
+const RECENT_LISTED = 10;
+
 /** What the start screen shows of the image left open at the last quit. */
 export interface LastOpen { path: string; annotations: number; page?: number }
 
@@ -42,7 +45,8 @@ export function EmptyState({ mac, recent, onOpenImage, onOpenPath, onPaste, onNe
   // unsaved work first, then the image that was open (unless that unsaved work already brings it back), then the rest.
   const resume = onRestoreUnsaved ? unsaved : [];
   const last = lastOpen && onReopenLast && !resume.some((s) => s.items.some((i) => i.sourcePath === lastOpen.path)) ? lastOpen : null;
-  const plain = recent.filter((p) => p !== last?.path).slice(0, Math.max(2, 5 - (last ? 1 : 0) - resume.length));
+  // the list takes the height the window leaves it and scrolls past that
+  const plain = recent.filter((p) => p !== last?.path).slice(0, RECENT_LISTED);
   const lastDetail = last ? [
     t('Open when you quit'),
     ...(last.page != null ? [t('Page {n}', { n: last.page + 1 })] : []),
