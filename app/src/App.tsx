@@ -23,7 +23,7 @@ import type { SortChoice } from './folder/gridMeta';
 import { reverseListing, sortAction, type OrderedListing } from './folder/listingSort';
 import { InspectorPanel } from './inspector/InspectorPanel';
 import { PanelTabs, isPanelTab, type PanelTab } from './inspector/PanelTabs';
-import { SESSION_KEY_CATEGORY, displayShortcut, isMacPlatform, isWindowsPlatform, isNativeMenuChord, keyAllowed, ownsArrowKeys, sessionKeyAction, snapshotForExport, type SessionKeyAction } from './lib/shortcuts';
+import { SESSION_KEY_CATEGORY, displayShortcut, isLinuxPlatform, isMacPlatform, isWindowsPlatform, isNativeMenuChord, keyAllowed, ownsArrowKeys, sessionKeyAction, snapshotForExport, type SessionKeyAction } from './lib/shortcuts';
 import { errorMessage, isTauri, type Backend } from './lib/backend';
 import { isPdfPagePicture } from './lib/pdfPagePath';
 import { holdEscape } from './lib/holdEscape';
@@ -90,8 +90,9 @@ import { isAdvanced, useAdvanced } from './ui/advancedMode';
 
 const params = new URLSearchParams(window.location.search);
 const mac = isMacPlatform();
-/** Windows: the window has no system frame; the app draws its title bar with the menus (TitleBar). */
+/** Windows and Linux: the window has no system frame; the app draws its title bar with the menus (TitleBar). */
 const windows = isWindowsPlatform();
+const linux = isLinuxPlatform();
 const WHEEL_KEY = 'skitch.wheelMode';
 const PANEL_KEY = 'skitch.stickersOpen';
 const TAB_KEY = 'skitch.panelTab';
@@ -2416,14 +2417,25 @@ export default function App({ backend }: { backend: Backend }) {
   const annBar = { ...ann, clear: clearAnnotations };
 
   const trafficInset = mac && isTauri() && !fullscreen;
-  const winState = useWindowState(windows && isTauri());
+  const winState = useWindowState((windows || linux) && isTauri());
   const fullScreen = fullscreen || winState.fullscreen;
-  // Windows: the app's own title bar (no system frame), but not in full screen
-  const winChrome = windows && isTauri() && !fullScreen;
-  // macOS and Windows desktop windows are transparent below the status bar so the drag tab can hang out of the window;
-  // a maximized window fills the screen, the tab stays inside
-  const overhang = (mac || (windows && !winState.maximized)) && isTauri() && !fullScreen;
+  // Windows and Linux: the app's own title bar (no system frame), but not in full screen
+  const winChrome = (windows || linux) && isTauri() && !fullScreen;
+  // Linux: the window is see-through only when the desktop composites windows (X11 may not)
+  const [seeThrough, setSeeThrough] = useState(!linux);
+  useEffect(() => {
+    if (!linux || !isTauri()) return;
+    let live = true;
+    void backend.windowTransparent().then((v) => { if (live) setSeeThrough(v); }).catch(() => {});
+    return () => { live = false; };
+  }, [backend]);
+  // desktop windows are transparent below the status bar so the drag tab can hang out of the window; a maximized window
+  // fills the screen, the tab stays inside
+  const overhang = (mac || ((windows || (linux && seeThrough)) && !winState.maximized)) && isTauri() && !fullScreen;
+  // Linux when the tab cannot hang out of the window (no compositor, maximized): it hangs into a grey strip instead
+  const tabStrip = linux && winChrome && !overhang;
   useEffect(() => { document.documentElement.classList.toggle('overhang', overhang); }, [overhang]);
+  useEffect(() => { document.documentElement.classList.toggle('tab-strip', tabStrip); }, [tabStrip]);
   useEffect(() => { document.documentElement.classList.toggle('win-chrome', winChrome); }, [winChrome]);
 
   return (
@@ -2546,7 +2558,7 @@ export default function App({ backend }: { backend: Backend }) {
         onDragPrepare={(media ? canDragMedia : canDragOut) ? () => prepareDragOut() : undefined} onDragStart={startDragOut}
         hasFolder={!!listing} filmstrip={strip} onFilmstrip={() => setStrip((s) => !s)} />
 
-      {overhang && <WindowEdges native={windows} />}
+      {(overhang || (tabStrip && !winState.maximized)) && <WindowEdges native={windows || linux} />}
       {overlay?.kind === 'palette' && <CommandPalette commands={buildCommands(host)} mac={mac} onClose={closeOverlay} />}
       {overlay?.kind === 'shortcuts' && <ShortcutsSheet mac={mac} onClose={closeOverlay} captureShortcuts={platform.captureShortcuts} />}
       {overlay?.kind === 'menu' && <ContextMenu x={overlay.x} y={overlay.y} entries={overlay.entries} onClose={closeOverlay} />}

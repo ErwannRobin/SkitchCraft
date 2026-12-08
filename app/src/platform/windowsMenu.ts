@@ -1,5 +1,5 @@
-// The menu bar of the Windows title bar (TitleBar.tsx). macOS has the native menu (app/src-tauri/src/menu.rs); Windows
-// draws the same menus in the window, so they take the window's colours. Labels are the macOS menu's English labels
+// The menu bar of the Windows and Linux title bar (TitleBar.tsx). macOS has the native menu (app/src-tauri/src/menu.rs);
+// Windows and Linux draw the same menus in the window, so they take the window's colours. Labels are the macOS menu's English labels
 // (already translated); ids are the native menu's ids, run through the same routing (`menu-command`).
 import type { Command } from '../ui/commands';
 import { displayShortcut } from '../lib/shortcuts';

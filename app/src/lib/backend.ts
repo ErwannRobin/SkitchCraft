@@ -96,6 +96,8 @@ export interface Backend {
   /** Window: fill the screen (or back), real full screen (or back), centre. */
   toggleFillScreen(): Promise<boolean>;
   centerWindow(): Promise<void>;
+  /** Whether this window is see-through where the page is transparent (Linux: only with a compositor). */
+  windowTransparent(): Promise<boolean>;
   /** Share menu: a system sharing service (by its title) or the desktop picture, for a picture file. */
   shareFile(title: string, path: string): Promise<void>;
   setDesktopPicture(path: string): Promise<void>;
@@ -413,6 +415,7 @@ class TauriBackend implements Backend {
   recognizeText(docId: number) { return this.inv!<TextLine[]>('recognize_text', { docId }); }
   toggleFillScreen() { return this.inv!<boolean>('toggle_fill_screen', {}); }
   centerWindow() { return this.inv!<void>('center_window', {}); }
+  windowTransparent() { return this.inv!<boolean>('window_transparent', {}); }
   shareFile(title: string, path: string) { return this.inv!<void>('share_file', { title, path }); }
   shareServices() { return this.inv!<ShareService[]>('share_services', {}); }
   cloudFolders() { return this.inv!<CloudFolder[]>('cloud_folders', {}); }
@@ -889,6 +892,7 @@ class MockBackend implements Backend {
   async exportPdf(): Promise<PdfSaveNotes> { await sleep(50); return { standardFont: 0, covered: 0, flattenedPages: 0, lostChars: 0 }; }
   async toggleFillScreen() { return false; }
   async centerWindow() {}
+  async windowTransparent() { return true; }
   async shareFile() { await sleep(20); }
   async shareServices(): Promise<ShareService[]> {
     return ['AirDrop', 'Mail', 'Messages', 'Notes', 'Photos'].map((title) => ({ title, icon: null }));

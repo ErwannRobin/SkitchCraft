@@ -1,5 +1,5 @@
-//! Native application menu (macOS only; PRD §6.5). Windows draws the same menus in its title bar
-//! (`app/src/platform/windowsMenu.ts`); Linux uses the in-window chrome. Owner: platform agent.
+//! Native application menu (macOS only; PRD §6.5). Windows and Linux draw the same menus in the app's own title bar
+//! (`app/src/platform/windowsMenu.ts`). Owner: platform agent.
 //! Contract: `docs/p0-completion.md`, section "Native menu". Items emit `menu-command { id }` to the focused window.
 
 use std::sync::Mutex;

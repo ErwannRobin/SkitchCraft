@@ -457,6 +457,10 @@ fn open_window(app: &AppHandle, paths: Vec<String>) -> Result<String, CmdError> 
         .transparent(true)
         // the native shadow and border would outline the transparent area around the tab; the UI draws its own edge
         .shadow(false);
+    // as on Windows: the UI draws the title bar with the menus; the window is transparent below the status bar when
+    // the desktop composites windows (window_transparent), else the UI paints it whole (see tauri.linux.conf.json)
+    #[cfg(target_os = "linux")]
+    let builder = builder.decorations(false).transparent(true);
     match builder.build() {
         Ok(w) => {
             enable_full_screen(&w);
@@ -760,6 +764,31 @@ pub fn set_drag_faded(window: tauri::WebviewWindow, faded: bool) -> Result<(), C
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         if faded { window.hide() } else { window.show() }.map_err(io)
+    }
+}
+
+/// Whether the calling window really is see-through where the page is transparent, so the drag tab can hang out of
+/// it. Linux needs a compositor (always there on Wayland; optional on X11, where the transparent area would be black
+/// without one); macOS and Windows always composite.
+#[tauri::command]
+pub fn window_transparent(window: tauri::WebviewWindow) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        use gtk::prelude::WidgetExt;
+        let Ok(w) = window.gtk_window() else {
+            return false;
+        };
+        let rgba = w
+            .screen()
+            .filter(|s| s.is_composited())
+            .and_then(|s| s.rgba_visual());
+        // the window got the screen's RGBA visual when it was built (tao does so for a transparent window)
+        rgba.is_some_and(|v| w.visual().as_ref() == Some(&v))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = window;
+        true
     }
 }
 
