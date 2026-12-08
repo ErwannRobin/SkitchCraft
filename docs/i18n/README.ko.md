@@ -143,12 +143,22 @@
 
 ## SkitchCraft 받기
 
-macOS(`.dmg`), Windows(`.msi` / `.exe`), Linux(`.deb`, `.rpm`, `.AppImage`)용 빌드된 설치 파일은 [Releases](https://github.com/ErwannRobin/Skitch-clone/releases) 페이지에 공개될 예정입니다. 그때까지는 소스에서 직접 빌드해도 몇 분이면 됩니다([개발](#development) 참고).
+SkitchCraft는 베타 단계입니다. 테스터는 [skitchcraft.com](https://skitchcraft.com)에서 설치 파일을 받습니다.
+
+| 시스템 | 설치 파일 |
+|---|---|
+| macOS (Apple 실리콘 및 Intel) | `.dmg` |
+| Windows | `.exe` |
+| Linux (x86_64) | `.AppImage` (모든 배포판), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) 또는 Flatpak |
+
+앱은 스스로 업데이트됩니다. 단, Flatpak은 새 `.flatpak` 파일을 기존 파일 위에 설치하세요(`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`).
+
+몇 분이면 소스에서 직접 빌드할 수도 있습니다([개발](#development) 참고).
 
 ```sh
-git clone https://github.com/ErwannRobin/Skitch-clone.git
-cd Skitch-clone
-make setup && make bundle   # installers land in target/release/bundle/
+git clone https://github.com/ErwannRobin/SkitchCraft.git
+cd SkitchCraft
+make setup && make bundle   # installers for this system land in target/release/bundle/
 ```
 
 ## 키보드 단축키
@@ -208,12 +218,26 @@ Debian 또는 Ubuntu에서는 먼저 시스템 라이브러리를 설치하세�
 sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
 ```
 
+Fedora에서:
+
+```sh
+sudo dnf install -y webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-devel libxdo-devel openssl-devel
+```
+
+Flatpak을 포함한 모든 Linux 설치 파일을 Linux 또는 Mac(Docker 안)에서 빌드하려면:
+
+```sh
+make release-linux-setup   # once: system libraries, flatpak-builder and the Flatpak runtime (on a Mac: a Docker image)
+make bundle-linux          # .AppImage, .deb, .rpm and .flatpak in target/release-linux/<version>/linux/
+```
+
 `make bundle`은 `.deb`, `.rpm`, `.AppImage` 패키지를 빌드합니다. 참고 사항:
 
 - **화면 캡처**는 `PATH`에서 찾은 데스크톱 자체 스크린샷 도구를 사용합니다. `spectacle`(KDE), `gnome-screenshot`(GNOME), `grim` + `slurp`(Sway, Hyprland), X11에서는 `maim`, `scrot` 또는 ImageMagick의 `import`가 해당됩니다. 어떤 도구를 쓰는지는 설정에 표시됩니다. 아무것도 설치되어 있지 않으면 캡처가 꺼집니다.
 - **전역 캡처 단축키**는 X11에서만 안정적으로 동작합니다. Wayland에서는 SkitchCraft 창에 포커스가 있을 때만 작동할 수 있으니, 캡처 버튼이나 데스크톱 단축키를 대신 사용하세요.
 - 일부 GPU 드라이버(주로 Wayland의 NVIDIA)에서 **창이 하얗게 나올 때**는 `WEBKIT_DISABLE_DMABUF_RENDERER=1 skitchcraft`로 실행하세요.
 - 이모지 도장은 *Noto Color Emoji* 글꼴이 설치되어 있으면 그것을 사용하고, 없으면 함께 들어 있는 아트워크를 사용합니다.
+- **Flatpak**: 캡처는 컴퓨터에 설치된 스크린샷 도구를 사용합니다(`flatpak-spawn --host`를 통해). 화면 녹화와 동영상 편집은 GNOME 런타임의 `ffmpeg`를 사용하므로 일부 코덱이 없을 수 있습니다. 실패하면 AppImage, `.deb` 또는 `.rpm`을 사용하세요.
 
 ### 저장소 구조
 

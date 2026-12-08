@@ -143,12 +143,22 @@
 
 ## SkitchCraft を入手する
 
-macOS（`.dmg`）、Windows（`.msi` / `.exe`）、Linux（`.deb`、`.rpm`、`.AppImage`）向けのビルド済みインストーラは、[Releases](https://github.com/ErwannRobin/Skitch-clone/releases) ページで公開予定です。それまでは、ソースからのビルドも数分で終わります（[開発](#development)を参照）。
+SkitchCraft はベータ版です。テスターは [skitchcraft.com](https://skitchcraft.com) からインストーラーを入手できます。
+
+| システム | インストーラー |
+|---|---|
+| macOS (Apple シリコンと Intel) | `.dmg` |
+| Windows | `.exe` |
+| Linux (x86_64) | `.AppImage` (すべてのディストリビューション), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) または Flatpak |
+
+アプリは自動で更新されます（Flatpak を除く）。Flatpak は新しい `.flatpak` ファイルを古いものの上にインストールしてください（`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`）。
+
+数分でソースからビルドすることもできます（[開発](#development)を参照）。
 
 ```sh
-git clone https://github.com/ErwannRobin/Skitch-clone.git
-cd Skitch-clone
-make setup && make bundle   # installers land in target/release/bundle/
+git clone https://github.com/ErwannRobin/SkitchCraft.git
+cd SkitchCraft
+make setup && make bundle   # installers for this system land in target/release/bundle/
 ```
 
 ## キーボードショートカット
@@ -208,12 +218,26 @@ Debian や Ubuntu では、まずシステムライブラリをインストー�
 sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
 ```
 
+Fedora の場合：
+
+```sh
+sudo dnf install -y webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-devel libxdo-devel openssl-devel
+```
+
+Flatpak を含むすべての Linux 用インストーラーを、Linux 上または Mac 上（Docker 内）でビルドするには：
+
+```sh
+make release-linux-setup   # once: system libraries, flatpak-builder and the Flatpak runtime (on a Mac: a Docker image)
+make bundle-linux          # .AppImage, .deb, .rpm and .flatpak in target/release-linux/<version>/linux/
+```
+
 `make bundle` は `.deb`、`.rpm`、`.AppImage` パッケージをビルドします。補足：
 
 - **画面キャプチャ**には、`PATH` 上にあるデスクトップ標準のスクリーンショットツールを使います。`spectacle`（KDE）、`gnome-screenshot`（GNOME）、`grim` + `slurp`（Sway、Hyprland）、X11 では `maim`、`scrot`、ImageMagick の `import` が対象です。どれが使われているかは設定に表示されます。どれもインストールされていない場合、キャプチャは無効になります。
 - **グローバルキャプチャのショートカット**が確実に動くのは X11 だけです。Wayland では、SkitchCraft のウインドウにフォーカスがあるときしか反応しない場合があります。その場合はキャプチャボタンかデスクトップのショートカットを使ってください。
 - 一部の GPU ドライバ（Wayland 上の NVIDIA に多い）で**ウインドウが真っ白**になる場合：`WEBKIT_DISABLE_DMABUF_RENDERER=1 skitchcraft` で起動してください。
 - 絵文字スタンプは、*Noto Color Emoji* フォントがインストールされていればそれを使い、なければ同梱のアートワークを使います。
+- **Flatpak**：キャプチャには、コンピューターにインストールされたスクリーンショットツールを使います（`flatpak-spawn --host` 経由）。画面収録と動画編集は GNOME ランタイムの `ffmpeg` を使うため、一部のコーデックがない場合があります。うまくいかないときは AppImage、`.deb`、`.rpm` を使ってください。
 
 ### リポジトリの構成
 

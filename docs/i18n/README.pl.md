@@ -143,12 +143,22 @@ Najczęściej nie potrzebujesz edytora zdjęć. Potrzebujesz **coś komuś pokaz
 
 ## Pobierz SkitchCraft
 
-Gotowe instalatory dla macOS (`.dmg`), Windows (`.msi` / `.exe`) i Linuksa (`.deb`, `.rpm`, `.AppImage`) będą publikowane na stronie [Releases](https://github.com/ErwannRobin/Skitch-clone/releases). Do tego czasu zbudowanie ze źródeł zajmuje kilka minut (zobacz [Rozwój](#development)):
+SkitchCraft jest w fazie beta. Testerzy pobierają instalatory z [skitchcraft.com](https://skitchcraft.com):
+
+| System | Instalator |
+|---|---|
+| macOS (Apple silicon i Intel) | `.dmg` |
+| Windows | `.exe` |
+| Linux (x86_64) | `.AppImage` (dowolna dystrybucja), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) lub Flatpak |
+
+Aplikacja aktualizuje się sama, poza Flatpakiem: zainstaluj nowy plik `.flatpak` na starym (`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`).
+
+Możesz też zbudować ją ze źródeł w kilka minut (zobacz [Rozwój](#development)):
 
 ```sh
-git clone https://github.com/ErwannRobin/Skitch-clone.git
-cd Skitch-clone
-make setup && make bundle   # installers land in target/release/bundle/
+git clone https://github.com/ErwannRobin/SkitchCraft.git
+cd SkitchCraft
+make setup && make bundle   # installers for this system land in target/release/bundle/
 ```
 
 ## Skróty klawiszowe
@@ -208,12 +218,26 @@ W Debianie lub Ubuntu najpierw zainstaluj biblioteki systemowe:
 sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
 ```
 
+W Fedorze:
+
+```sh
+sudo dnf install -y webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-devel libxdo-devel openssl-devel
+```
+
+Aby zbudować wszystkie instalatory dla Linuksa, łącznie z Flatpakiem, na Linuksie lub na Macu (w Dockerze):
+
+```sh
+make release-linux-setup   # once: system libraries, flatpak-builder and the Flatpak runtime (on a Mac: a Docker image)
+make bundle-linux          # .AppImage, .deb, .rpm and .flatpak in target/release-linux/<version>/linux/
+```
+
 `make bundle` buduje pakiety `.deb`, `.rpm` i `.AppImage`. Uwagi:
 
 - **Zrzuty ekranu** korzystają z natywnego narzędzia pulpitu, znalezionego w `PATH`: `spectacle` (KDE), `gnome-screenshot` (GNOME), `grim` + `slurp` (Sway, Hyprland) lub w X11 `maim`, `scrot` albo `import` z ImageMagick. W Ustawieniach widać, które jest używane. Jeśli nie zainstalowano żadnego, zrzuty są wyłączone.
 - **Globalne skróty zrzutów** są niezawodne tylko w X11. W Waylandzie mogą działać tylko wtedy, gdy okno SkitchCraft ma fokus; użyj zamiast tego przycisków zrzutu lub skrótu pulpitu.
 - **Puste okno** przy niektórych sterownikach GPU (często NVIDIA w Waylandzie): uruchom z `WEBKIT_DISABLE_DMABUF_RENDERER=1 skitchcraft`.
 - Pieczątki z emoji używają czcionki *Noto Color Emoji*, jeśli jest zainstalowana, w przeciwnym razie dołączonych grafik.
+- **Flatpak**: zrzuty ekranu korzystają z narzędzia zainstalowanego na komputerze (przez `flatpak-spawn --host`). Nagrywanie ekranu i edycja wideo korzystają z `ffmpeg` środowiska GNOME, w którym może brakować kodeków; jeśli nie działają, użyj AppImage, `.deb` lub `.rpm`.
 
 ### Struktura repozytorium
 

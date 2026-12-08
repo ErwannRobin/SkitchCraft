@@ -143,12 +143,22 @@ Meestal heb je geen fotobewerker nodig. Je moet iemand **iets laten zien**: een 
 
 ## SkitchCraft downloaden
 
-Kant-en-klare installatiepakketten voor macOS (`.dmg`), Windows (`.msi` / `.exe`) en Linux (`.deb`, `.rpm`, `.AppImage`) worden gepubliceerd op de pagina [Releases](https://github.com/ErwannRobin/Skitch-clone/releases). Tot die tijd kost bouwen vanuit de broncode maar een paar minuten (zie [Ontwikkeling](#development)):
+SkitchCraft is in bèta. Testers krijgen de installatiebestanden via [skitchcraft.com](https://skitchcraft.com):
+
+| Systeem | Installatiebestand |
+|---|---|
+| macOS (Apple silicon en Intel) | `.dmg` |
+| Windows | `.exe` |
+| Linux (x86_64) | `.AppImage` (elke distributie), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) of Flatpak |
+
+De app werkt zichzelf bij, behalve de Flatpak: installeer het nieuwe `.flatpak`-bestand over het oude (`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`).
+
+Je kunt hem ook in een paar minuten uit de broncode bouwen (zie [Ontwikkeling](#development)):
 
 ```sh
-git clone https://github.com/ErwannRobin/Skitch-clone.git
-cd Skitch-clone
-make setup && make bundle   # installers land in target/release/bundle/
+git clone https://github.com/ErwannRobin/SkitchCraft.git
+cd SkitchCraft
+make setup && make bundle   # installers for this system land in target/release/bundle/
 ```
 
 ## Toetscombinaties
@@ -208,12 +218,26 @@ Installeer op Debian of Ubuntu eerst de systeembibliotheken:
 sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
 ```
 
+Op Fedora:
+
+```sh
+sudo dnf install -y webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-devel libxdo-devel openssl-devel
+```
+
+Alle Linux-installatiebestanden, de Flatpak inbegrepen, bouw je op Linux of op een Mac (in Docker) zo:
+
+```sh
+make release-linux-setup   # once: system libraries, flatpak-builder and the Flatpak runtime (on a Mac: a Docker image)
+make bundle-linux          # .AppImage, .deb, .rpm and .flatpak in target/release-linux/<version>/linux/
+```
+
 `make bundle` bouwt `.deb`-, `.rpm`- en `.AppImage`-pakketten. Opmerkingen:
 
 - **Schermopname** gebruikt het eigen schermafbeeldingsprogramma van de desktop, te vinden op `PATH`: `spectacle` (KDE), `gnome-screenshot` (GNOME), `grim` + `slurp` (Sway, Hyprland), of op X11 `maim`, `scrot` of ImageMagick `import`. In de instellingen zie je welke wordt gebruikt. Is er geen geïnstalleerd, dan staat vastleggen uit.
 - **Globale sneltoetsen voor vastleggen** zijn alleen op X11 betrouwbaar. Op Wayland reageren ze mogelijk alleen als een SkitchCraft-venster de focus heeft; gebruik in plaats daarvan de knoppen voor vastleggen of een sneltoets van je desktop.
 - **Leeg venster** bij sommige gpu-drivers (vaak NVIDIA op Wayland): start met `WEBKIT_DISABLE_DMABUF_RENDERER=1 skitchcraft`.
 - Emoji-stempels gebruiken het lettertype *Noto Color Emoji* als dat is geïnstalleerd, anders de meegeleverde afbeeldingen.
+- **Flatpak**: vastleggen gebruikt het screenshotprogramma dat op de computer staat (via `flatpak-spawn --host`). Schermopname en videobewerking gebruiken de `ffmpeg` van de GNOME-runtime, die codecs kan missen; lukt het niet, gebruik dan de AppImage, de `.deb` of de `.rpm`.
 
 ### Indeling van de repository
 

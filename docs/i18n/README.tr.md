@@ -143,12 +143,22 @@ Ekranını yakala, bir ok çiz, özel bilgileri bulanıklaştır, bir PDF'e not 
 
 ## SkitchCraft'ı edin
 
-macOS (`.dmg`), Windows (`.msi` / `.exe`) ve Linux (`.deb`, `.rpm`, `.AppImage`) için hazır yükleyiciler [Releases](https://github.com/ErwannRobin/Skitch-clone/releases) sayfasında yayımlanacak. O zamana kadar kaynaktan derlemek birkaç dakika sürer ([Geliştirme](#development) bölümüne bak):
+SkitchCraft beta aşamasında. Test kullanıcıları yükleyicileri [skitchcraft.com](https://skitchcraft.com) adresinden alır:
+
+| Sistem | Yükleyici |
+|---|---|
+| macOS (Apple silicon ve Intel) | `.dmg` |
+| Windows | `.exe` |
+| Linux (x86_64) | `.AppImage` (her dağıtım), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) veya Flatpak |
+
+Uygulama kendini günceller, Flatpak hariç: yeni `.flatpak` dosyasını eskisinin üzerine kurun (`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`).
+
+Birkaç dakikada kaynak koddan da derleyebilirsiniz (bkz. [Geliştirme](#development)):
 
 ```sh
-git clone https://github.com/ErwannRobin/Skitch-clone.git
-cd Skitch-clone
-make setup && make bundle   # installers land in target/release/bundle/
+git clone https://github.com/ErwannRobin/SkitchCraft.git
+cd SkitchCraft
+make setup && make bundle   # installers for this system land in target/release/bundle/
 ```
 
 ## Klavye kısayolları
@@ -208,12 +218,26 @@ Debian veya Ubuntu'da önce sistem kitaplıklarını kur:
 sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
 ```
 
+Fedora'da:
+
+```sh
+sudo dnf install -y webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-devel libxdo-devel openssl-devel
+```
+
+Flatpak dahil tüm Linux yükleyicilerini Linux'ta ya da bir Mac'te (Docker içinde) derlemek için:
+
+```sh
+make release-linux-setup   # once: system libraries, flatpak-builder and the Flatpak runtime (on a Mac: a Docker image)
+make bundle-linux          # .AppImage, .deb, .rpm and .flatpak in target/release-linux/<version>/linux/
+```
+
 `make bundle`, `.deb`, `.rpm` ve `.AppImage` paketlerini oluşturur. Notlar:
 
 - **Ekran yakalama**, `PATH` içinde bulunan masaüstünün kendi ekran görüntüsü aracını kullanır: `spectacle` (KDE), `gnome-screenshot` (GNOME), `grim` + `slurp` (Sway, Hyprland) veya X11'de `maim`, `scrot` ya da ImageMagick `import`. Ayarlar hangisinin kullanıldığını gösterir. Hiçbiri kurulu değilse yakalama kapatılır.
 - **Genel yakalama kısayolları** yalnızca X11'de güvenilirdir. Wayland'de yalnızca bir SkitchCraft penceresi odaktayken tetiklenebilirler; bunun yerine yakalama düğmelerini veya bir masaüstü kısayolunu kullan.
 - Bazı GPU sürücülerinde (çoğunlukla Wayland'de NVIDIA) **boş pencere**: `WEBKIT_DISABLE_DMABUF_RENDERER=1 skitchcraft` ile başlat.
 - Emoji damgaları kuruluysa *Noto Color Emoji* yazı tipini kullanır, değilse pakete dahil çizimleri.
+- **Flatpak**: yakalama, bilgisayarda kurulu ekran görüntüsü aracını kullanır (`flatpak-spawn --host` ile). Ekran kaydı ve video düzenleme, GNOME çalışma ortamının `ffmpeg` programını kullanır ve bazı kodekler eksik olabilir; çalışmazlarsa AppImage, `.deb` veya `.rpm` kullanın.
 
 ### Depo yapısı
 

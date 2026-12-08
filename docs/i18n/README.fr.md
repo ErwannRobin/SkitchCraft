@@ -143,12 +143,22 @@ La plupart du temps, vous n'avez pas besoin d'un éditeur photo. Vous avez besoi
 
 ## Obtenir SkitchCraft
 
-Des installeurs prêts à l'emploi pour macOS (`.dmg`), Windows (`.msi` / `.exe`) et Linux (`.deb`, `.rpm`, `.AppImage`) seront publiés sur la page [Releases](https://github.com/ErwannRobin/Skitch-clone/releases). En attendant, compiler depuis les sources prend quelques minutes (voir [Développement](#development)) :
+SkitchCraft est en bêta. Les testeurs obtiennent les installeurs sur [skitchcraft.com](https://skitchcraft.com) :
+
+| Système | Installeur |
+|---|---|
+| macOS (Apple silicon et Intel) | `.dmg` |
+| Windows | `.exe` |
+| Linux (x86_64) | `.AppImage` (toutes distributions), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) ou Flatpak |
+
+L'app se met à jour toute seule, sauf le Flatpak : installez le nouveau fichier `.flatpak` par-dessus l'ancien (`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`).
+
+Vous pouvez aussi la compiler depuis les sources en quelques minutes (voir [Développement](#development)) :
 
 ```sh
-git clone https://github.com/ErwannRobin/Skitch-clone.git
-cd Skitch-clone
-make setup && make bundle   # installers land in target/release/bundle/
+git clone https://github.com/ErwannRobin/SkitchCraft.git
+cd SkitchCraft
+make setup && make bundle   # installers for this system land in target/release/bundle/
 ```
 
 ## Raccourcis clavier
@@ -208,12 +218,26 @@ Sous Debian ou Ubuntu, installez d'abord les bibliothèques système :
 sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
 ```
 
+Sous Fedora :
+
+```sh
+sudo dnf install -y webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-devel libxdo-devel openssl-devel
+```
+
+Pour produire tous les installeurs Linux, Flatpak compris, sous Linux ou sur un Mac (dans Docker) :
+
+```sh
+make release-linux-setup   # once: system libraries, flatpak-builder and the Flatpak runtime (on a Mac: a Docker image)
+make bundle-linux          # .AppImage, .deb, .rpm and .flatpak in target/release-linux/<version>/linux/
+```
+
 `make bundle` produit les paquets `.deb`, `.rpm` et `.AppImage`. Remarques :
 
 - La **capture d'écran** utilise l'outil de capture du bureau, trouvé dans le `PATH` : `spectacle` (KDE), `gnome-screenshot` (GNOME), `grim` + `slurp` (Sway, Hyprland) ou, sous X11, `maim`, `scrot` ou `import` d'ImageMagick. Réglages indique lequel est utilisé. Si aucun n'est installé, la capture est désactivée.
 - Les **raccourcis globaux de capture** ne sont fiables que sous X11. Sous Wayland, ils peuvent ne se déclencher que lorsqu'une fenêtre SkitchCraft a le focus ; utilisez les boutons de capture ou un raccourci du bureau.
 - **Fenêtre vide** avec certains pilotes GPU (souvent NVIDIA sous Wayland) : lancez avec `WEBKIT_DISABLE_DMABUF_RENDERER=1 skitchcraft`.
 - Les tampons emoji utilisent la police *Noto Color Emoji* si elle est installée, sinon les illustrations fournies.
+- **Flatpak** : la capture utilise l'outil de capture installé sur l'ordinateur (via `flatpak-spawn --host`). L'enregistrement d'écran et le montage vidéo utilisent le `ffmpeg` du runtime GNOME, à qui il peut manquer des codecs ; s'ils échouent, utilisez l'AppImage, le `.deb` ou le `.rpm`.
 
 ### Organisation du dépôt
 

@@ -143,12 +143,22 @@
 
 ## Скачать SkitchCraft
 
-Готовые установщики для macOS (`.dmg`), Windows (`.msi` / `.exe`) и Linux (`.deb`, `.rpm`, `.AppImage`) появятся на странице [Releases](https://github.com/ErwannRobin/Skitch-clone/releases). А пока сборка из исходников занимает несколько минут (см. [Разработка](#development)):
+SkitchCraft в стадии беты. Тестировщики получают установщики на [skitchcraft.com](https://skitchcraft.com):
+
+| Система | Установщик |
+|---|---|
+| macOS (Apple silicon и Intel) | `.dmg` |
+| Windows | `.exe` |
+| Linux (x86_64) | `.AppImage` (любой дистрибутив), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) или Flatpak |
+
+Приложение обновляется само, кроме Flatpak: установите новый файл `.flatpak` поверх старого (`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`).
+
+Его также можно собрать из исходников за несколько минут (см. [Разработка](#development)):
 
 ```sh
-git clone https://github.com/ErwannRobin/Skitch-clone.git
-cd Skitch-clone
-make setup && make bundle   # installers land in target/release/bundle/
+git clone https://github.com/ErwannRobin/SkitchCraft.git
+cd SkitchCraft
+make setup && make bundle   # installers for this system land in target/release/bundle/
 ```
 
 ## Сочетания клавиш
@@ -209,12 +219,26 @@ make help       # every target
 sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
 ```
 
+В Fedora:
+
+```sh
+sudo dnf install -y webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-devel libxdo-devel openssl-devel
+```
+
+Чтобы собрать все установщики для Linux, включая Flatpak, на Linux или на Mac (в Docker):
+
+```sh
+make release-linux-setup   # once: system libraries, flatpak-builder and the Flatpak runtime (on a Mac: a Docker image)
+make bundle-linux          # .AppImage, .deb, .rpm and .flatpak in target/release-linux/<version>/linux/
+```
+
 Команда `make bundle` собирает пакеты `.deb`, `.rpm` и `.AppImage`. Примечания:
 
 - **Снимки экрана** делаются штатным инструментом рабочего стола, который ищется в `PATH`: `spectacle` (KDE), `gnome-screenshot` (GNOME), `grim` + `slurp` (Sway, Hyprland) или, в X11, `maim`, `scrot` либо `import` из ImageMagick. В настройках видно, какой из них используется. Если ни одного нет, захват отключается.
 - **Глобальные сочетания для снимков** надёжно работают только в X11. В Wayland они могут срабатывать лишь тогда, когда окно SkitchCraft в фокусе; используйте кнопки захвата или сочетание клавиш рабочего стола.
 - **Пустое окно** на некоторых видеодрайверах (часто NVIDIA в Wayland): запустите с `WEBKIT_DISABLE_DMABUF_RENDERER=1 skitchcraft`.
 - Эмодзи-штампы используют шрифт *Noto Color Emoji*, если он установлен, иначе встроенную графику.
+- **Flatpak**: снимки экрана делает инструмент, установленный на компьютере (через `flatpak-spawn --host`). Запись экрана и монтаж видео используют `ffmpeg` из среды GNOME, где может не быть некоторых кодеков; если они не работают, используйте AppImage, `.deb` или `.rpm`.
 
 ### Структура репозитория
 
