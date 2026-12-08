@@ -219,7 +219,12 @@ fn base_modes() -> (Vec<CaptureMode>, Option<String>) {
     #[cfg(target_os = "linux")]
     {
         if crate::linux::session() == crate::linux::Session::Wayland {
-            if which("wf-recorder").is_some() && which("slurp").is_some() {
+            if !crate::wayland::screen_capture() {
+                (
+                    Vec::new(),
+                    Some("This desktop does not let apps record the screen.".into()),
+                )
+            } else if which("wf-recorder").is_some() && which("slurp").is_some() {
                 (
                     both,
                     Some("Screen recordings use wf-recorder and slurp.".into()),
@@ -1509,6 +1514,9 @@ pub struct Setup {
     pub can_install: bool,
     /// A web page to download them by hand.
     pub download_url: Option<String>,
+    /// The desktop does not let apps capture the screen (a Wayland compositor without a screen capture protocol):
+    /// nothing to install helps.
+    pub blocked: bool,
 }
 
 /// Linux package managers, by executable, in order of preference.
@@ -1542,6 +1550,7 @@ pub fn setup() -> Setup {
         command: None,
         can_install: false,
         download_url: None,
+        blocked: false,
     };
     #[cfg(windows)]
     {
@@ -1553,11 +1562,19 @@ pub fn setup() -> Setup {
             command: Some(format!("winget install --id {WINGET_FFMPEG} -e")),
             can_install: which("winget.exe").is_some(),
             download_url: Some(FFMPEG_DOWNLOAD.into()),
+            blocked: false,
         };
     }
     #[cfg(target_os = "linux")]
     {
         let wayland = crate::linux::session() == crate::linux::Session::Wayland;
+        // wf-recorder needs the compositor's screen capture protocol: without it, nothing to install helps
+        if wayland && !crate::wayland::screen_capture() {
+            return Setup {
+                blocked: true,
+                ..none.clone()
+            };
+        }
         let needed: &[&str] = if wayland {
             &["wf-recorder", "slurp"]
         } else {
@@ -1590,6 +1607,7 @@ pub fn setup() -> Setup {
                 .into(),
             ),
             missing: missing.into_iter().map(String::from).collect(),
+            blocked: false,
         };
     }
     #[allow(unreachable_code)]

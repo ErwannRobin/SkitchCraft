@@ -47,7 +47,7 @@ export function RecordSetupSheet({ backend, kind = 'record', onCheckAgain, onSta
     let live = true;
     void (kind === 'capture' ? backend.captureSetup() : backend.recordSetup())
       .then((s) => { if (live) { setSetup(s); setPhase({ kind: 'help' }); } })
-      .catch(() => { if (live) { setSetup({ missing: [], command: null, canInstall: false, downloadUrl: null }); setPhase({ kind: 'help' }); } });
+      .catch(() => { if (live) { setSetup({ missing: [], command: null, canInstall: false, downloadUrl: null, blocked: false }); setPhase({ kind: 'help' }); } });
     return () => { live = false; };
   }, [backend, kind]);
 
@@ -87,7 +87,11 @@ export function RecordSetupSheet({ backend, kind = 'record', onCheckAgain, onSta
                 <button type="button" onClick={onClose}>{t('Close')}</button>
               </div>
             </>}
-            {setup && (phase.kind === 'help' || installing) && (setup.missing.length === 0 ? <>
+            {setup && (phase.kind === 'help' || installing) && (setup.blocked ? <>
+              <p>{t('This desktop does not let apps capture the screen.')}</p>
+              <p className="set-note">{t('SkitchCraft cannot take screenshots or record videos here. This depends on the desktop, not on SkitchCraft.')}</p>
+              <div className="perm-actions"><button type="button" onClick={onClose} autoFocus>{t('Close')}</button></div>
+            </> : setup.missing.length === 0 ? <>
               <p>{t(text.none)}</p>
               <div className="perm-actions"><button type="button" onClick={onClose} autoFocus>{t('Close')}</button></div>
             </> : <>

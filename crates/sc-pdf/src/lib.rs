@@ -17,8 +17,8 @@ use image::RgbaImage;
 
 mod links;
 mod text;
-use lopdf::{Document, Object, ObjectId, Stream, dictionary};
 pub use links::{LinkOut, LinkTarget};
+use lopdf::{Document, Object, ObjectId, Stream, dictionary};
 pub use text::{EditReport, LineEdit};
 
 #[derive(Debug, thiserror::Error)]

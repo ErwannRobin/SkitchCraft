@@ -47,7 +47,8 @@ pub fn classify(dir: &str) -> Option<Provider> {
         let tail: String = dir.chars().skip(prefix.chars().count()).collect();
         let account = tail.trim_matches(|c: char| c == '-' || c.is_whitespace());
         // "Box-Box" and "Dropbox-Dropbox" carry no information
-        let account = (!account.is_empty() && !account.eq_ignore_ascii_case(name)).then(|| account.to_string());
+        let account = (!account.is_empty() && !account.eq_ignore_ascii_case(name))
+            .then(|| account.to_string());
         return Some(Provider { id, name, account });
     }
     None
@@ -119,7 +120,9 @@ pub fn find(home: &Path) -> Vec<(Provider, PathBuf)> {
 
 fn home_dir() -> Option<PathBuf> {
     let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-    std::env::var_os(var).map(PathBuf::from).filter(|p| p.is_dir())
+    std::env::var_os(var)
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
 }
 
 /// The cloud storage folders on this computer, with their Finder icons on macOS.
@@ -157,7 +160,9 @@ fn icons(app: &tauri::AppHandle, paths: &[String]) -> Result<Vec<Option<String>>
         let _ = tx.send(
             paths
                 .iter()
-                .map(|p| crate::share::mac::file_icon_png(p).map(|png| crate::share::data_url(&png)))
+                .map(|p| {
+                    crate::share::mac::file_icon_png(p).map(|png| crate::share::data_url(&png))
+                })
                 .collect::<Vec<_>>(),
         );
     })
@@ -206,7 +211,15 @@ mod tests {
 
     #[test]
     fn ignores_other_names() {
-        for n in ["Boxes", "Documents", "Downloads", "Library", "Boxcar", "", "drive"] {
+        for n in [
+            "Boxes",
+            "Documents",
+            "Downloads",
+            "Library",
+            "Boxcar",
+            "",
+            "drive",
+        ] {
             assert!(classify(n).is_none(), "{n}");
         }
     }
@@ -222,7 +235,11 @@ mod tests {
         ];
         assert_eq!(
             display_names(&two),
-            vec!["Google Drive (a@x.com)", "Dropbox", "Google Drive (b@x.com)"]
+            vec![
+                "Google Drive (a@x.com)",
+                "Dropbox",
+                "Google Drive (b@x.com)"
+            ]
         );
     }
 
@@ -238,7 +255,11 @@ mod tests {
         mk("Documents");
         mk("Box");
         #[cfg(unix)]
-        std::os::unix::fs::symlink(home.join("Library/CloudStorage/Dropbox"), home.join("Dropbox")).unwrap();
+        std::os::unix::fs::symlink(
+            home.join("Library/CloudStorage/Dropbox"),
+            home.join("Dropbox"),
+        )
+        .unwrap();
         let found = find(&home);
         let ids: Vec<&str> = found.iter().map(|(p, _)| p.id).collect();
         assert_eq!(ids, ["icloud", "dropbox", "gdrive", "onedrive", "box"]);

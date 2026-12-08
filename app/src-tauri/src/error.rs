@@ -1,7 +1,7 @@
 //! Serializable command error (`CmdError` in the contract).
 
-use serde::Serialize;
 use sc_engine::EngineError;
+use serde::Serialize;
 
 /// Error returned to the UI when a command fails.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]

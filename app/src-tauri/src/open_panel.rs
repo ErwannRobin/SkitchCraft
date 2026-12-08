@@ -21,16 +21,15 @@ pub async fn pick_open_paths(
             .run_on_main_thread(move || mac::open(&w, &extensions, tx))
             .map_err(|e| CmdError::new("io", e.to_string()))?;
         // the sheet answers later from the main thread; wait for it off the async workers
-        blocking(move || {
-            rx.recv()
-                .map_err(|e| CmdError::new("io", e.to_string()))?
-        })
-        .await
+        blocking(move || rx.recv().map_err(|e| CmdError::new("io", e.to_string()))?).await
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = (window, extensions);
-        Err(CmdError::new("unavailable", "the combined Open panel needs macOS"))
+        Err(CmdError::new(
+            "unavailable",
+            "the combined Open panel needs macOS",
+        ))
     }
 }
 

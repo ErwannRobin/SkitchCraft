@@ -126,10 +126,16 @@ pub(crate) fn session() -> Session {
 }
 
 fn order() -> Vec<Tool> {
-    preference(
-        session(),
+    let session = session();
+    let mut tools = preference(
+        session,
         &std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(),
-    )
+    );
+    // grim needs the compositor's screen capture protocol (wlroots desktops); without it, it only fails
+    if session == Session::Wayland && !crate::wayland::screen_capture() {
+        tools.retain(|&t| t != Tool::Grim);
+    }
+    tools
 }
 
 /// Full path of an executable on `PATH`.
@@ -277,16 +283,19 @@ pub(crate) fn setup() -> crate::record::Setup {
         command: None,
         can_install: false,
         download_url: None,
+        blocked: false,
     };
     if !available().is_empty() {
         return s;
     }
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    let missing: Vec<&str> = suggested(session(), &desktop)
-        .iter()
-        .copied()
-        .filter(|e| !has(e))
-        .collect();
+    let tools = suggested(session(), &desktop);
+    // grim would be the tool, but the compositor does not let apps capture the screen: nothing to install
+    if tools.contains(&"grim") && !crate::wayland::screen_capture() {
+        s.blocked = true;
+        return s;
+    }
+    let missing: Vec<&str> = tools.iter().copied().filter(|e| !has(e)).collect();
     let manager = crate::record::MANAGERS.into_iter().find(|m| has(m));
     s.command = manager.and_then(|m| crate::record::install_command(m, &missing));
     s.missing = missing.into_iter().map(String::from).collect();
@@ -317,8 +326,8 @@ pub(crate) fn capture(
             vec!["-g".into(), geometry.into(), out.as_os_str().to_owned()]
         }
     };
-    let ok = run(tool.exe(), &args, cancel)?;
-    read_output(mode, ok, &out, tool.exe())
+    let (ok, stderr) = run(tool.exe(), &args, cancel)?;
+    read_output(mode, ok, &out, tool.exe(), &stderr)
 }
 
 fn spawn_error(exe: &str, e: std::io::Error) -> CaptureError {
@@ -329,14 +338,25 @@ fn spawn_error(exe: &str, e: std::io::Error) -> CaptureError {
     }
 }
 
-fn run(exe: &str, args: &[OsString], cancel: &AtomicBool) -> Result<bool, CaptureError> {
+/// Runs the tool; whether it succeeded, and what it wrote on stderr (the reason it failed).
+fn run(exe: &str, args: &[OsString], cancel: &AtomicBool) -> Result<(bool, String), CaptureError> {
     let mut child = command(exe, args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| spawn_error(exe, e))?;
-    wait_child(&mut child, cancel, POLL)
+    // read while it runs: a tool that writes more than the pipe holds would block
+    let mut err_pipe = child.stderr.take();
+    let reader = std::thread::spawn(move || {
+        let mut text = String::new();
+        if let Some(p) = err_pipe.as_mut() {
+            let _ = p.read_to_string(&mut text);
+        }
+        text
+    });
+    let ok = wait_child(&mut child, cancel, POLL)?;
+    Ok((ok, reader.join().unwrap_or_default()))
 }
 
 /// Lets the user drag a region (or, with `output`, click a screen); `None` when they pressed Esc.
@@ -368,14 +388,17 @@ fn read_output(
     exited_ok: bool,
     out: &Path,
     exe: &str,
+    stderr: &str,
 ) -> Result<Option<RgbaImage>, CaptureError> {
     let has_file = std::fs::metadata(out).is_ok_and(|m| m.len() > 0);
     if !has_file {
+        // the tool's last words, e.g. grim's "compositor doesn't support the screen capture protocol"
+        let why = stderr.lines().map(str::trim).rfind(|l| !l.is_empty());
         return if mode == CaptureMode::Screen {
-            Err(CaptureError::Failed(if exited_ok {
-                format!("{exe} produced no image")
-            } else {
-                format!("{exe} failed")
+            Err(CaptureError::Failed(match (exited_ok, why) {
+                (true, _) => format!("{exe} produced no image"),
+                (false, Some(why)) => format!("{exe} failed: {why}"),
+                (false, None) => format!("{exe} failed"),
             }))
         } else {
             Ok(None)
@@ -508,10 +531,20 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("none.png");
         assert!(
-            read_output(CaptureMode::Region, false, &out, "scrot")
+            read_output(CaptureMode::Region, false, &out, "scrot", "")
                 .unwrap()
                 .is_none()
         );
-        assert!(read_output(CaptureMode::Screen, true, &out, "scrot").is_err());
+        assert!(read_output(CaptureMode::Screen, true, &out, "scrot", "").is_err());
+        let err = read_output(
+            CaptureMode::Screen,
+            false,
+            &out,
+            "grim",
+            "warn\nno protocol\n\n",
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(err.ends_with("grim failed: no protocol"), "{err}");
     }
 }

@@ -884,5 +884,7 @@ const strings: Record<string, string> = {
   "Take screenshot": "Cattura la schermata",
   "Screenshots are not available on this computer": "Le schermate non sono disponibili su questo computer",
   "To take screenshots, SkitchCraft needs {tools}. It is free, but it is not installed on this computer.": "Per catturare schermate, SkitchCraft ha bisogno di {tools}. È gratuito, ma non è installato su questo computer.",
+  "This desktop does not let apps capture the screen.": "Questo desktop non consente alle app di catturare lo schermo.",
+  "SkitchCraft cannot take screenshots or record videos here. This depends on the desktop, not on SkitchCraft.": "SkitchCraft non può catturare schermate né registrare video qui. Dipende dal desktop, non da SkitchCraft.",
 };
 export default strings;
