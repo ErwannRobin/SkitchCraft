@@ -26,7 +26,7 @@ const HELP = `Renders SkitchCraft promo videos (for one at a time with a preview
   --fps <n>                 ${FPS.join(' ')} (default 30)
   --quality <q>             ${QUALITIES.join(' ')} (default high)
   --container <c>           ${Object.entries(CONTAINER_NAMES).map(([k, v]) => `${k} ${v}`).join('; ')} (default mp4)
-  --cta <beta|download>     closing call to action (default beta)
+  --cta <beta|download>     closing call to action (default download)
   --subs                    burn the voice-over's subtitles into the picture
   --voice / --no-voice      ElevenLabs voice-over (default: on when ELEVENLABS_API_KEY is set)
   --voice-id <id>           ElevenLabs voice (default ELEVENLABS_VOICE_ID, else ${DEFAULT_VOICE})

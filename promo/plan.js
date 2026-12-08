@@ -17,7 +17,7 @@ export const CONTAINER_NAMES = { mp4: 'MP4 (H.264, AAC)', webm: 'WebM (VP9, Opus
 /** A format's pixels at a resolution. */
 export const pixels = (format, res = '1080p') => ({ w: Math.round(FORMATS[format].w * RESOLUTIONS[res]), h: Math.round(FORMATS[format].h * RESOLUTIONS[res]) });
 export const THEMES = ['light', 'dark'];
-/** The closing call to action: the private beta now, a free download after the launch. */
+/** The closing call to action: a free download (the public beta), or the old "join the beta" of the private beta. */
 export const CTAS = ['beta', 'download'];
 
 /** Marks an English text that is translated later (promo/locales). */
@@ -68,7 +68,7 @@ export const MIN_PAUSE = 0.35;
 export const HOLD = 1.4;
 
 /** The scenes of a storyboard, with the English text of their line (`{count}` filled in). */
-export function storyboard(length, { cta = 'beta', languages = 20 } = {}) {
+export function storyboard(length, { cta = 'download', languages = 20 } = {}) {
   const board = STORYBOARDS[length];
   if (!board) throw new Error(`No storyboard for ${length}s: use one of ${LENGTHS.join(', ')}`);
   return board.split(' ').map((entry) => {
