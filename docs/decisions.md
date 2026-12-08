@@ -123,7 +123,7 @@ The product owner asked for advanced commands in the top bar (remove background,
 
 - The macOS menu bar mirrors the command registry: every item id is a registry id, and the window runs it through the same enable rules as ⌘K.
 - WebKit gives key equivalents to the page first and only passes a key to the menu when the page did not handle it (`preventDefault`). So JS shortcuts and menu accelerators never both fire.
-- Windows and Linux keep the in-window chrome without a menu bar, like most modern image viewers there.
+- Windows and Linux have no system frame: the app draws its own title bar with the same menus (`TitleBar.tsx`, `windowsMenu.ts`), whose items run through the same routing.
 
 ## D17 — Colour adjustments are destructive edits with a GPU preview
 
