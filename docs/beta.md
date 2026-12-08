@@ -147,7 +147,7 @@ tokens, which does not fit a CI runner well.
    `skitchcraft.com/download/latest.json` and `/download/<version>/latest.json`). An installed app never updates to the
    version it has, and the installers are cached as immutable, so a second upload of a version would reach nobody.
    To fix a release, make a new version. `PUBLISH=0 make release-mac` builds any version without publishing.
-   One exception: `make release-mac` and `make release-windows` publish one system each, so a system may **join** the
+   One exception: `make release-mac`, `make release-windows` and `make release-linux` publish one system each, so a system may **join** the
    release online when that release has nothing for it yet (for example Windows 0.1.3 next to macOS 0.1.3). Its files
    are new, and `latest.json` keeps the other system's update and download link.
 2. Commit, merge to `main`, then tag with the release notes as the tag message. The first line is the title; the
@@ -174,7 +174,8 @@ Links to give testers (always the newest version):
 
 - macOS (Apple silicon and Intel): <https://skitchcraft.com/download/macos>
 - Windows: <https://skitchcraft.com/download/windows>
-- Linux: <https://skitchcraft.com/download/linux> (AppImage) or <https://skitchcraft.com/download/linux-deb>
+- Linux: <https://skitchcraft.com/download/linux> (AppImage), <https://skitchcraft.com/download/linux-deb>,
+  <https://skitchcraft.com/download/linux-rpm> or <https://skitchcraft.com/download/linux-flatpak>
 
 To know where downloads come from, add a tag to the link: `https://skitchcraft.com/download/macos?src=newsletter`
 (letters, digits, `_` and `-`, at most 32). The admin page's Downloads tab counts the downloads per source, platform,
@@ -183,7 +184,7 @@ version and country (see [`site/README.md`](../site/README.md#admin-page)).
 Anyone with a link can download; the links are not secret. That is fine for a beta of a free app, but do not post
 them publicly if you want to keep the beta small.
 
-### Without GitHub Actions (macOS or Windows)
+### Without GitHub Actions (macOS, Windows or Linux)
 
 When the Actions minutes run out, a Mac can build and publish the macOS release itself:
 
@@ -240,6 +241,24 @@ PUBLISH=0 make release-windows         # build only: target/release-windows/<ver
 The first build downloads Microsoft's CRT and Windows SDK (cargo-xwin accepts Microsoft's licence for them). The
 updater key password comes from the keychain when `make release-mac-setup` saved it. Install and start the installer
 on a real Windows PC or VM before publishing it.
+
+#### Linux
+
+`make release-linux` builds the AppImage, the `.deb`, the `.rpm` and the Flatpak, on Linux, or on a Mac in Docker (an
+Ubuntu 22.04 image, as in the Release workflow). Set the computer up once:
+
+```sh
+make release-linux-setup               # once: on Linux the system libraries, flatpak-builder and the Flatpak runtime (sudo); on a Mac the Docker image
+make bundle-linux                      # build only, no key needed: target/release-linux/<version>/linux/ (FLATPAK=0: no Flatpak)
+make release-linux                     # builds, signs the AppImage update, shows the files, asks before uploading
+PUBLISH=0 make release-linux           # build only, signed (target/release-linux/<version>/)
+make release-linux-upload              # upload that build later, without building again
+```
+
+On a Mac it needs Docker (Docker Desktop or OrbStack). On Apple silicon the x86_64 build is emulated: it is slow, and
+the result should be started on a real Linux PC or VM before publishing. The other rules are the ones of
+`make release-windows`. The in-app updater updates the AppImage, the `.deb` and the `.rpm` (the last two ask for
+the administrator password); the Flatpak has it turned off (its users install the new `.flatpak` file).
 
 ## What the app does for the beta
 
