@@ -279,7 +279,7 @@ createHide({ root: $('#hidedemo') });
   if (!dialog?.showModal) { $$('[data-open-palette]').forEach((b) => { b.hidden = true; }); return; }
   const input = $('[data-palette-input]', dialog), list = $('[data-palette-list]', dialog);
   const COMMANDS = [
-    [t('Request beta access'), t('Sign up'), () => { goTo('#top'); setTimeout(() => $('#email-hero').focus({ preventScroll: true }), 450); }],
+    [t('Download SkitchCraft'), t('Download'), () => { goTo('#top'); setTimeout(() => $('#download .btn-pink')?.focus({ preventScroll: true }), 450); }],
     [t('Switch between light and dark'), t('Theme'), toggleTheme],
     [t('Switch to advanced mode'), t('Modes'), () => { demo.setAdvanced(true); goTo('#modes'); }],
     [t('Switch to simple mode'), t('Modes'), () => { demo.setAdvanced(false); goTo('#modes'); }],
@@ -355,11 +355,27 @@ $$('[data-lang-pick]').forEach((select) => {
   addEventListener('pageshow', () => { select.value = LANG; });
 });
 
-// ---------------------------------------------------------------- sign-up forms
+// ---------------------------------------------------------------- downloads and the e-mail form
+
+/** The visitor's desktop system, or '' on a phone, a tablet or an unknown system. */
+const guessSystem = (ua = navigator.userAgent) =>
+  /Android|iPhone|iPad|iPod|Mobile/i.test(ua) ? '' : /Windows/i.test(ua) ? 'windows' : /Mac/i.test(ua) ? 'macos' : /Linux|X11|CrOS/i.test(ua) ? 'linux' : '';
+
+// The visitor's system comes first, in pink; the others stay outlined. Unknown system: the page's order (macOS first).
+(() => {
+  const system = guessSystem();
+  if (!system) return;
+  for (const row of $$('[data-get] .get-row')) {
+    const mine = $(`[data-os="${system}"]`, row);
+    if (!mine) continue;
+    for (const b of $$('[data-os]', row)) { b.classList.toggle('btn-pink', b === mine); b.classList.toggle('btn-line', b !== mine); }
+    row.prepend(mine);
+  }
+})();
 
 (() => {
   const forms = $$('[data-join]');
-  const guess = /Windows/i.test(navigator.userAgent) ? 'windows' : /Mac|iPhone|iPad/i.test(navigator.userAgent) ? 'macos' : /Linux|X11/i.test(navigator.userAgent) ? 'linux' : '';
+  const guess = guessSystem();
   const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
   function done(address) {
@@ -368,8 +384,8 @@ $$('[data-lang-pick]').forEach((select) => {
       const note = $('[data-join-note]', f);
       note.removeAttribute('data-state');
       note.textContent = address
-        ? t('You are on the list. The download link will go to {address} when the beta program starts.', { address })
-        : t('You are on the list. The download link will arrive by e-mail when the beta program starts.');
+        ? t('Thank you. We will write to {address} when version 1.0 is out.', { address })
+        : t('You are on the list. We will write to you when version 1.0 is out.');
     }
   }
   try { if (localStorage.getItem('sc-joined')) done(''); } catch { /* storage can be blocked; the form just shows again */ }
@@ -424,7 +440,7 @@ $$('[data-lang-pick]').forEach((select) => {
         if (reply?.ok === true) {
           try { localStorage.setItem('sc-joined', '1'); } catch { /* fine without it */ }
           done(address);
-        } else if (res.status === 400 && reply?.error === 'disposable_email') fail(t('This is a throwaway address. Use one you will keep, or follow {account} for the public beta announcement.'), true);
+        } else if (res.status === 400 && reply?.error === 'disposable_email') fail(t('This is a throwaway address. Use one you will keep, or follow {account} for the news.'), true);
         else if (res.status === 400) fail(t('That does not look like an e-mail address. Check it and send again.'), true);
         else fail(t('The list did not take your address just now. Send it again in a minute.'));
       } catch {

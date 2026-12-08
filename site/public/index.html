@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title data-i18n>SkitchCraft: Skitch, reinvented. Capture. Annotate. Share.</title>
-<meta name="description" content="What Skitch would look like today: capture, record, annotate live and share, on macOS, Windows and Linux. SkitchCraft is in private beta.">
+<meta name="description" content="What Skitch would look like today: capture, record, annotate live and share, on macOS, Windows and Linux. SkitchCraft is free, in public beta.">
 <meta name="theme-color" content="#939396">
 <meta property="og:title" content="SkitchCraft: Skitch, reinvented">
-<meta property="og:description" content="Capture. Annotate. Share. What Skitch would look like today, in private beta.">
+<meta property="og:description" content="Capture. Annotate. Share. What Skitch would look like today, free in public beta.">
 <link rel="canonical" href="https://skitchcraft.com/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="SkitchCraft">
@@ -40,7 +40,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@skitchcraft">
 <meta name="twitter:title" content="SkitchCraft: Skitch, reinvented">
-<meta name="twitter:description" content="Capture. Annotate. Share. What Skitch would look like today, in private beta.">
+<meta name="twitter:description" content="Capture. Annotate. Share. What Skitch would look like today, free in public beta.">
 <meta name="twitter:image" content="https://skitchcraft.com/img/og.jpg">
 <meta name="twitter:image:alt" content="SkitchCraft, Skitch reinvented: the app annotating a screenshot, beside its key features">
 <link rel="alternate" hreflang="x-default" href="https://skitchcraft.com/">
@@ -83,7 +83,9 @@
       "@id": "https://skitchcraft.com/#app",
       "name": "SkitchCraft",
       "url": "https://skitchcraft.com/",
-      "description": "What Skitch would look like today: capture, record, annotate live and share, on macOS, Windows and Linux. SkitchCraft is in private beta.",
+      "description": "What Skitch would look like today: capture, record, annotate live and share, on macOS, Windows and Linux. SkitchCraft is free, in public beta.",
+      "downloadUrl": "https://skitchcraft.com/#download",
+      "softwareVersion": "beta",
       "applicationCategory": "MultimediaApplication",
       "operatingSystem": "macOS, Windows, Linux",
       "image": "https://skitchcraft.com/img/og.jpg",
@@ -162,7 +164,7 @@
           "name": "How do I get SkitchCraft?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Request beta access on this page. When the beta program starts, you get one e-mail with a download link for your system."
+            "text": "Download it from this page, for macOS, Windows or Linux. It is free, in public beta, and it updates itself."
           }
         }
       ]
@@ -222,7 +224,7 @@
     </select>
   </label>
   <button class="theme-btn" type="button" role="switch" aria-checked="false" aria-label="Dark mode" data-theme-toggle><svg class="th-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg><svg class="th-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z"/></svg></button>
-  <a data-i18n class="btn btn-ink" href="#join">Get the beta</a>
+  <a data-i18n class="btn btn-ink" href="#download">Download</a>
 </header>
 
 <main id="main">
@@ -232,21 +234,14 @@
     <h1 data-i18n class="halo">Skitch, reinvented.</h1>
     <p class="slogan"><span data-i18n class="sl sl-capture">Capture.</span> <span data-i18n class="sl sl-annotate">Annotate.</span> <span data-i18n class="sl sl-share">Share.</span></p>
     <p data-i18n class="lede">SkitchCraft is what Skitch would look like today: a fast screenshot app that also records your screen. Free and open source, for macOS, Windows and Linux.</p>
-    <form class="join" data-join data-endpoint="/api/waitlist" data-source="hero" novalidate>
-      <label data-i18n class="join-label" for="email-hero">Join the private beta</label>
-      <div class="join-row">
-        <input id="email-hero" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required aria-describedby="join-note-hero">
-        <button data-i18n class="btn btn-pink" type="submit">Request beta access</button>
+    <div class="get" data-get id="download">
+      <div class="get-row">
+        <a data-i18n class="btn btn-pink" data-os="macos" href="/download/macos?src=hero">Download for macOS</a>
+        <a data-i18n class="btn btn-line" data-os="windows" href="/download/windows?src=hero">Download for Windows</a>
+        <a data-i18n class="btn btn-line" data-os="linux" href="/linux?src=hero">Download for Linux</a>
       </div>
-      <fieldset class="os">
-        <legend data-i18n>I will use it on</legend>
-        <label><input type="radio" name="platform" value="macos"><span>macOS</span></label>
-        <label><input type="radio" name="platform" value="windows"><span>Windows</span></label>
-        <label><input type="radio" name="platform" value="linux"><span>Linux</span></label>
-      </fieldset>
-      <div class="hp" aria-hidden="true"><label>Website <input name="website" type="text" tabindex="-1" autocomplete="off"></label></div>
-      <p data-i18n class="join-note" id="join-note-hero" data-join-note role="status">We will send you an e-mail with your download link for your system when the beta program starts.</p>
-    </form>
+      <p data-i18n class="get-note">Free public beta. It updates itself, and your feedback shapes it.</p>
+    </div>
   </div>
 </section>
 
@@ -495,7 +490,7 @@
       </details>
       <details>
         <summary data-i18n>How do I get SkitchCraft?</summary>
-        <p data-i18n>Request beta access on this page. When the beta program starts, you get one e-mail with a download link for your system.</p>
+        <p data-i18n>Download it from this page, for macOS, Windows or Linux. It is free, in public beta, and it updates itself.</p>
       </details>
     </div>
   </div>
@@ -505,12 +500,20 @@
   <div class="wrap closing-in">
     <img src="/img/icon.png" width="88" height="88" alt="" class="closing-icon" loading="lazy">
     <h2 class="slogan"><span data-i18n class="sl sl-capture">Capture.</span> <span data-i18n class="sl sl-annotate">Annotate.</span> <span data-i18n class="sl sl-share">Share.</span></h2>
-    <p data-i18n class="lede">We keep the beta small, so we can fix bugs fast and read every piece of feedback. Leave your e-mail and we will send you a download link when the beta program starts.</p>
+    <p data-i18n class="lede">The beta is open to everyone. Download it, use it every day, and tell us what to fix: we read every piece of feedback.</p>
+    <div class="get" data-get>
+      <div class="get-row">
+        <a data-i18n class="btn btn-pink" data-os="macos" href="/download/macos?src=footer">Download for macOS</a>
+        <a data-i18n class="btn btn-line" data-os="windows" href="/download/windows?src=footer">Download for Windows</a>
+        <a data-i18n class="btn btn-line" data-os="linux" href="/linux?src=footer">Download for Linux</a>
+      </div>
+      <p data-i18n class="get-note">Free public beta. It updates itself, and your feedback shapes it.</p>
+    </div>
     <form class="join" data-join data-endpoint="/api/waitlist" data-source="footer" novalidate>
-      <label data-i18n class="join-label" for="email-foot">Join the private beta</label>
+      <label data-i18n class="join-label" for="email-foot">Get an e-mail when version 1.0 is out</label>
       <div class="join-row">
         <input id="email-foot" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required aria-describedby="join-note-foot">
-        <button data-i18n class="btn btn-pink" type="submit">Request beta access</button>
+        <button data-i18n class="btn btn-ink" type="submit">Keep me posted</button>
       </div>
       <fieldset class="os">
         <legend data-i18n>I will use it on</legend>
@@ -519,7 +522,7 @@
         <label><input type="radio" name="platform" value="linux"><span>Linux</span></label>
       </fieldset>
       <div class="hp" aria-hidden="true"><label>Website <input name="website" type="text" tabindex="-1" autocomplete="off"></label></div>
-      <p data-i18n class="join-note" id="join-note-foot" data-join-note role="status">We will send you an e-mail with your download link for your system when the beta program starts.</p>
+      <p data-i18n class="join-note" id="join-note-foot" data-join-note role="status">We use your address for this only. Ask us to remove it at any time.</p>
     </form>
   </div>
   <footer class="wrap foot">

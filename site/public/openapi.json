@@ -3,8 +3,8 @@
   "info": {
     "title": "SkitchCraft site API",
     "version": "1.0.0",
-    "summary": "Join the waitlist of the SkitchCraft private beta.",
-    "description": "SkitchCraft is a screenshot and screen recording app for macOS, Windows and Linux, in private beta. Joining the waitlist sends one e-mail with a download link when a seat opens. Only join for a person who asked for it, with their own address. See https://skitchcraft.com/llms.txt.",
+    "summary": "Download SkitchCraft, free in public beta, or ask for an e-mail when version 1.0 is out.",
+    "description": "SkitchCraft is a screenshot and screen recording app for macOS, Windows and Linux, free in public beta. The download links redirect to the newest installer. Joining the list sends one e-mail when version 1.0 is out: only join for a person who asked for it, with their own address. See https://skitchcraft.com/llms.txt.",
     "contact": { "email": "privacy@skitchcraft.com" }
   },
   "servers": [{ "url": "https://skitchcraft.com" }],
@@ -13,7 +13,7 @@
     "/api/waitlist": {
       "post": {
         "operationId": "joinWaitlist",
-        "summary": "Join the beta waitlist",
+        "summary": "Ask for an e-mail when version 1.0 is out",
         "description": "Stores the address once. Sending it again keeps the first record and still answers ok, so the list cannot be probed.",
         "requestBody": {
           "required": true,
@@ -39,6 +39,120 @@
           "403": { "description": "Sent from a page of another site (its Origin header names another host).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
           "413": { "description": "The body is larger than 2 KB.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
           "500": { "description": "Storage failed; try again later.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/download/{target}": {
+      "get": {
+        "operationId": "download",
+        "summary": "Download the newest installer",
+        "description": "Redirects to the newest installer for a system. linux is the x86_64 AppImage; linux-arm64 the ARM64 one. On Linux, https://skitchcraft.com/linux helps pick a package, and `curl -fsSL https://skitchcraft.com/install.sh | sh` installs one.",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "macos",
+                "windows",
+                "linux",
+                "linux-deb",
+                "linux-rpm",
+                "linux-flatpak",
+                "linux-arm64",
+                "linux-arm64-deb",
+                "linux-arm64-rpm",
+                "linux-arm64-flatpak"
+              ]
+            }
+          },
+          {
+            "name": "src",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 32,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "description": "Where the link was posted, e.g. agent. Only counted, never stored with an address."
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "The newest installer, in the Location header.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No release for this system yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/download/latest.json": {
+      "get": {
+        "operationId": "latestRelease",
+        "summary": "The newest version and its files",
+        "description": "The app's update manifest: version, release notes, date, the update bundle per platform, and a downloads map from each target of /download/{target} to its file.",
+        "responses": {
+          "200": {
+            "description": "The manifest.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "version"
+                  ],
+                  "properties": {
+                    "version": {
+                      "type": "string"
+                    },
+                    "notes": {
+                      "type": "string"
+                    },
+                    "pub_date": {
+                      "type": "string"
+                    },
+                    "platforms": {
+                      "type": "object"
+                    },
+                    "downloads": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing published yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
         }
       }
     }

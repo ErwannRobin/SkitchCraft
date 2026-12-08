@@ -21,8 +21,8 @@ export const CARD = fileURLToPath(new URL('../og/card.html', import.meta.url));
 const ORIGIN = 'https://skitchcraft.com';
 /** The pages that exist in every language; the English source of each is public/<name>.html. */
 export const PAGES = ['index', 'privacy', 'feedback', 'linux', '404'];
-/** The pages listed in the sitemap: not those marked noindex, the page not found and the Linux downloads (the beta is private). */
-export const INDEXED = PAGES.filter((name) => name !== '404' && name !== 'linux');
+/** The pages listed in the sitemap: all but the page not found, which is marked noindex. */
+export const INDEXED = PAGES.filter((name) => name !== '404');
 const ATTRS = new Set(['alt', 'aria-label', 'title', 'placeholder', 'data-alt', 'data-cap']);
 const META = new Set(['description', 'og:title', 'og:description', 'og:image:alt', 'twitter:title', 'twitter:description', 'twitter:image:alt']);
 /** Text that stays as it is in every language: names, keys of the keyboard, sample data and the hidden honeypot. */
@@ -176,7 +176,7 @@ export function renderPage(html, page, code, dict, name = 'index') {
   }
   // The other pages, in the language (swap above checked the home page has them).
   out = out.replaceAll('href="/privacy"', `href="/${code}/privacy"`).replaceAll('href="/feedback"', `href="/${code}/feedback"`)
-    .replaceAll('href="/linux"', `href="/${code}/linux"`);
+    .replaceAll('href="/linux"', `href="/${code}/linux"`).replaceAll('href="/linux?', `href="/${code}/linux?`);
   swap('<label class="lang-pick" data-code="en">', `<label class="lang-pick" data-code="${code}">`);
   swap('<option value="en" lang="en" selected>', '<option value="en" lang="en">');
   swap(`<option value="${code}" lang="${code}">`, `<option value="${code}" lang="${code}" selected>`);

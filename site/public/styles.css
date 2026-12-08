@@ -85,6 +85,8 @@ kbd + kbd { margin-left: 2px; }
 .btn-pink:hover { background: #b6184d; }
 .btn-ink { background: var(--solid); color: var(--solid-fg); }
 .btn-ink:hover { filter: brightness(.88); }
+.btn-line { background: transparent; color: inherit; box-shadow: inset 0 0 0 1.5px var(--line); }
+.btn-line:hover { box-shadow: inset 0 0 0 1.5px currentColor; }
 
 /* Header: stays at the top while the page scrolls, over a frosted strip of the page; a hairline once the page moved */
 .top {
@@ -166,7 +168,15 @@ kbd + kbd { margin-left: 2px; }
 .hero .slogan { margin-top: clamp(20px, 3vw, 34px); }
 .lede { font-size: clamp(1.05rem, 1.5vw, 1.25rem); line-height: 1.5; max-width: 56ch; margin-inline: auto; text-wrap: pretty; }
 .hero .lede { margin-top: clamp(22px, 3vw, 34px); }
-.hero .join, .closing .join { margin-top: clamp(26px, 3.4vw, 40px); }
+.hero .get, .closing .get { margin-top: clamp(26px, 3.4vw, 40px); }
+.closing .join { margin-top: clamp(40px, 5vw, 64px); }
+
+/* Downloads: one button per system; app.js puts the visitor's system first, in pink */
+.get { width: min(860px, 100%); margin-inline: auto; text-align: center; }
+.get-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.get-row .btn { height: 56px; padding: 0 26px; font-size: clamp(1rem, 1.6vw, 1.15rem); border-radius: 13px; }
+.get-note { margin-top: 16px; font-size: .95rem; line-height: 1.45; }
+@media (max-width: 560px) { .get-row { flex-direction: column; } }
 
 /* Sign-up form */
 .join { position: relative; width: min(720px, 100%); margin-inline: auto; text-align: center; }
