@@ -27,6 +27,7 @@ const macOnly = {
 test("a system joins the release online when that release has nothing for it", () => {
   assert.equal(refusal("0.1.3", { online: "0.1.3", own: macOnly }, "windows"), null);
   assert.equal(refusal("0.1.3", { online: "0.1.3", own: macOnly }, "linux"), null);
+  assert.equal(refusal("0.1.3", { online: "0.1.3", own: macOnly }, "linux-arm64"), null);
   assert.match(refusal("0.1.3", { online: "0.1.3", own: macOnly }, "macos"), /already published for macos/);
   assert.match(refusal("0.1.3", { online: "0.1.3", own: macOnly }), /already published/);
   assert.match(refusal("0.1.3", { online: "0.1.4", own: macOnly }, "windows"), /older than the release online/);
@@ -50,6 +51,9 @@ test("a system is in a manifest by its update or its download link", () => {
   assert.ok(!hasSystem({ version: "0.1.4", downloads: { "linux-deb": "0.1.3/x.deb" } }, "linux"));
   assert.ok(hasSystem({ version: "0.1.4", downloads: { "linux-flatpak": "0.1.4/x.flatpak" } }, "linux"));
   assert.ok(hasSystem({ platforms: { "windows-x86_64": {} } }, "windows"));
+  assert.ok(hasSystem({ version: "0.1.4", downloads: { "linux-arm64-deb": "0.1.4/x_arm64.deb" } }, "linux-arm64"));
+  assert.ok(!hasSystem({ version: "0.1.4", downloads: { "linux-arm64-deb": "0.1.4/x_arm64.deb" } }, "linux"));
+  assert.ok(!hasSystem({ version: "0.1.4", downloads: { "linux-deb": "0.1.4/x_amd64.deb" } }, "linux-arm64"));
   assert.ok(!hasSystem(null, "windows"));
 });
 

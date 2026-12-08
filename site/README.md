@@ -203,7 +203,7 @@ npm test
 - Records are stored under `feedback:<ISO time>:<uuid>` as JSON. `make feedback-export` writes them to
   `site/feedback.csv` (git-ignored).
 
-`GET /download/latest.json`, `/download/macos|windows|linux|linux-deb|linux-rpm|linux-flatpak` (redirect to the newest installer) and
+`GET /download/latest.json`, `/download/macos|windows|linux|linux-deb|linux-rpm|linux-flatpak`, `/download/linux-arm64|linux-arm64-deb|linux-arm64-rpm|linux-arm64-flatpak` (redirect to the newest installer) and
 `/download/<version>/<file>`: see [`docs/beta.md`](../docs/beta.md).
 
 Download counts (`src/downloads.js`): each `GET` of an installer or update bundle (not a `HEAD`, a `.sig` or

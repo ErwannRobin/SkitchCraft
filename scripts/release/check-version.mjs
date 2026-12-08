@@ -6,7 +6,7 @@
 // join the release online when that release has nothing for it yet. Its files are new, and nothing already online
 // changes for the other systems.
 //
-//   node scripts/release/check-version.mjs <version> [macos|windows|linux]
+//   node scripts/release/check-version.mjs <version> [macos|windows|linux|linux-arm64]
 //
 // Exit status: 0 the version can be published, 1 it cannot, 2 the site could not be read.
 // Used by `make version` (scripts/release/version.sh), `make release-mac`, `make release-windows` and their uploads
@@ -21,6 +21,11 @@ export const SYSTEMS = {
   macos: { platforms: ["darwin-aarch64", "darwin-x86_64"], downloads: ["macos"] },
   windows: { platforms: ["windows-x86_64"], downloads: ["windows"] },
   linux: { platforms: ["linux-x86_64", "linux-x86_64-deb", "linux-x86_64-rpm"], downloads: ["linux", "linux-deb", "linux-rpm", "linux-flatpak"] },
+  // ARM64 Linux is a system of its own: one computer builds one processor (make release-linux, ARCH=aarch64)
+  "linux-arm64": {
+    platforms: ["linux-aarch64", "linux-aarch64-deb", "linux-aarch64-rpm"],
+    downloads: ["linux-arm64", "linux-arm64-deb", "linux-arm64-rpm", "linux-arm64-flatpak"],
+  },
 };
 
 /** Negative, zero or positive, as `a` is older than, equal to or newer than `b` (both `x.y.z`). */

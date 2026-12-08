@@ -158,4 +158,8 @@ test("every Linux package is counted under its own system", async () => {
   assert.equal(classifyFile("SkitchCraft-0.1.0-1.x86_64.rpm"), "linux-rpm");
   assert.equal(classifyFile("SkitchCraft_0.1.0_x86_64.flatpak"), "linux-flatpak");
   assert.equal(classifyFile("SkitchCraft_0.1.0_amd64.AppImage.sig"), null);
+  assert.equal(classifyFile("SkitchCraft_0.1.0_aarch64.AppImage"), "linux-arm64");
+  assert.equal(classifyFile("SkitchCraft_0.1.0_arm64.deb"), "linux-arm64-deb");
+  assert.equal(classifyFile("SkitchCraft-0.1.0-1.aarch64.rpm"), "linux-arm64-rpm");
+  assert.equal(classifyFile("SkitchCraft_0.1.0_aarch64.flatpak"), "linux-arm64-flatpak");
 });
