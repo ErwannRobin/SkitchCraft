@@ -152,18 +152,52 @@ tokens, which does not fit a CI runner well.
    are new, and `latest.json` keeps the other system's update and download link.
 2. Commit, merge to `main`, then tag with the release notes as the tag message. The first line is the title; the
    rest (the body) is what the app shows in its update window, and later in **Help ▸ Release Notes** (the site lists
-   every version's notes at `/download/releases.json`, from each `<version>/latest.json` of the bucket):
+   every version's notes at `/download/releases.json`, from each `notes/<version>.json` of the bucket, or else the
+   `notes` of `<version>/latest.json`):
 
    ```sh
-   git tag -a v0.1.1 -m "SkitchCraft 0.1.1" -m "- Faster PDF opening
-   - Fixed the arrow colour on dark pictures"
+   git tag -a v0.1.1 -m "SkitchCraft 0.1.1" -m "- ⚡ PDFs open twice as fast
+     Large PDFs show their first page at once, the others load while you read.
+   - 🐛 Fixed: arrows were hard to see on dark pictures"
    git push origin v0.1.1
    ```
 
+   Each change is one line: an emoji that says what kind of change it is (✨ new, ⚡ faster, 🎨 look and feel,
+   🧭 easier to use, 🌍 languages, ♿ accessibility, 🔒 privacy and security, 🐛 fixed), a short title, then
+   indented lines with the details: what it changes for the user. The app lists the titles, and a click on one
+   opens its details. The notes are about what users see and what it means for them, never about the code.
+
    `make release-notes` drafts the notes from the commits since the previous tag into
-   `target/release-notes/v<version>.md`, rewritten for users by Claude Code (`claude`) when it is installed, or as a
-   plain list of the `feat`/`fix` commits (`AI=0`). Edit the file, then `TAG=1 make release-notes` makes the local tag
-   from it (`FORCE=1` replaces a local tag).
+   `target/release-notes/v<version>.md`, rewritten for users in that format by Claude Code (`claude`) when it is
+   installed, or as a plain list of the `feat`, `perf` and `fix` commits, titles only (`AI=0`). Edit the file, then
+   `TAG=1 make release-notes` translates it and makes the local tag (`FORCE=1` replaces a local tag).
+
+   **Translations.** Claude translates the English notes into every interface language of the app (the files of
+   `app/src/i18n/locales/`), with the app's own words for its menus and settings, and each translation is checked: the
+   same lines with the same emojis (`scripts/release/notes-i18n.mjs`). `TRANSLATE=1 make release-notes` translates
+   without tagging, to read them first in `target/release-notes/v<version>/<code>.md`; a translation is made again
+   only when the English changed. The tag holds the English, then a `--- <code>` section per language:
+
+   ```text
+   - ✨ Blur faces in one click
+     Select a face and press B: it is hidden before you share the picture.
+
+   --- fr
+   - ✨ Floutez les visages en un clic
+     Sélectionnez un visage et appuyez sur B : il est masqué avant que vous partagiez l'image.
+   ```
+
+   The release uploads them **apart from the update manifest**, as `notes/<version>.json` (`{ "version", "notes": {
+   "en": …, "fr": … } }`); `latest.json` keeps the English `notes` only, which Tauri's updater and apps older than the
+   translations read. The app shows the notes in its interface language, or the English when a translation is missing.
+
+   Since the notes are a file of their own, they can be translated or fixed **after the release**, old versions
+   included, without a new version:
+
+   ```sh
+   V=0.1.3 TRANSLATE=1 make release-notes   # the published English of 0.1.3, translated (edit them in target/release-notes/)
+   make release-notes-upload V=0.1.3        # publishes notes/0.1.3.json; the app shows them within minutes
+   ```
 
 3. The **Release** workflow builds the three systems (about 30 to 60 minutes, macOS minutes cost 10x), uploads the
    files, and writes `latest.json` last. Running apps see the update within a day (or at once with Check for Updates).
@@ -198,7 +232,7 @@ When the Actions minutes run out, a Mac can build and publish the macOS release 
 make release-mac-setup                 # once: Apple ID, app-specific password, updater key password (keychain)
 make version                           # the next version, committed (see "Making a release")
 make release-mac                       # builds, signs, notarizes, shows the files, asks before uploading
-make release-notes                     # draft the notes from the commits; TAG=1 make release-notes tags them
+make release-notes                     # draft the notes from the commits; TAG=1 make release-notes translates and tags them
 NOTES=notes.txt make release-mac       # release notes from a file instead of the local tag v<version>
 PUBLISH=0 make release-mac             # build only (target/release-mac/<version>/)
 make release-mac-upload                # upload that build later, without building or notarizing again
