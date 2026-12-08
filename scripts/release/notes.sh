@@ -97,7 +97,7 @@ if [ "${TAG:-0}" = 1 ]; then
   git tag ${force:-} -a "$tag" -F - <<<"SkitchCraft $version
 
 $(cat "$out")"
-  echo "Tagged $tag (local). Next: make release-mac / make release-windows"
+  echo "Tagged $tag (local). Next: make release-mac / release-windows / release-linux / release-linux-arm64, or make release-all"
 else
   echo "Edit it if needed, then tag it: TAG=1 make release-notes  (or NOTES=$out make release-mac)"
 fi

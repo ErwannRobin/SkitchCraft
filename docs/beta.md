@@ -273,6 +273,14 @@ builds for the computer's own processor. On an Apple silicon Mac the ARM64 build
 fast; on an x86_64 PC it is emulated (`DOCKER=1`, with QEMU set up for Docker). It joins the release online like the
 other systems. The Release workflow builds it on GitHub's ARM runner (`ubuntu-22.04-arm`).
 
+#### All systems at once
+
+On a Mac set up for all of them (`make release-mac-setup`, `make release-windows-setup`, `make release-linux-setup`
+and `make release-linux-arm64-setup`), `make release-all` runs `make release-mac`, `make release-windows`,
+`make release-linux` and `make release-linux-arm64`, one after the other. Each one builds, asks before uploading and
+joins the release of the version online; the first that fails stops the rest. `YES=1 make release-all` uploads
+without asking. The Mac App Store package is not part of it: `make release-mac-appstore` ([app-store.md](app-store.md)).
+
 ## What the app does for the beta
 
 All of it is in `app/src/support/` and `app/src-tauri/src/support.rs`.

@@ -20,7 +20,7 @@ SELFTEST_REPORT ?= target/selftest.json
         typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export version release-notes release-mac release-mac-upload release-mac-setup release-windows release-windows-upload release-windows-setup \
         bundle-linux release-linux release-linux-upload release-linux-setup \
         bundle-linux-arm64 release-linux-arm64 release-linux-arm64-upload release-linux-arm64-setup \
-        release-mac-appstore promo promo-studio promo-test \
+        release-all release-mac-appstore promo promo-studio promo-test \
         pull prune clean distclean
 
 help: ## List available targets
@@ -113,6 +113,12 @@ version: ## New version, committed: next patch, or V=minor|major|1.2.3 (docs/bet
 
 release-notes: ## Draft this version's release notes from the commits (AI=0: no Claude; TAG=1: tag them, docs/beta.md)
 	@./scripts/release/notes.sh
+
+release-all: ## On a Mac: release-mac, release-windows, release-linux, then release-linux-arm64, one after the other
+	$(MAKE) release-mac
+	$(MAKE) release-windows
+	$(MAKE) release-linux
+	$(MAKE) release-linux-arm64
 
 release-mac: $(APP_DEPS) $(SITE_DEPS) ## Build the macOS release here and publish it (no GitHub Actions, docs/beta.md)
 	@./scripts/release/mac.sh
