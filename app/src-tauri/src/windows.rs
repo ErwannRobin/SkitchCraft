@@ -457,10 +457,10 @@ fn open_window(app: &AppHandle, paths: Vec<String>) -> Result<String, CmdError> 
         .transparent(true)
         // the native shadow and border would outline the transparent area around the tab; the UI draws its own edge
         .shadow(false);
-    // as on Windows: the UI draws the title bar with the menus; the window is transparent below the status bar when
-    // the desktop composites windows (window_transparent), else the UI paints it whole (see tauri.linux.conf.json)
+    // as on Windows: the UI draws the title bar with the menus; the window is transparent below the status bar when it
+    // can be (linux_see_through), else the UI paints it whole
     #[cfg(target_os = "linux")]
-    let builder = builder.decorations(false).transparent(true);
+    let builder = builder.decorations(false).transparent(linux_see_through());
     match builder.build() {
         Ok(w) => {
             enable_full_screen(&w);
@@ -768,21 +768,20 @@ pub fn set_drag_faded(window: tauri::WebviewWindow, faded: bool) -> Result<(), C
 }
 
 /// Whether the calling window really is see-through where the page is transparent, so the drag tab can hang out of
-/// it. Linux needs a compositor (always there on Wayland; optional on X11, where the transparent area would be black
-/// without one); macOS and Windows always composite.
+/// it; macOS and Windows always are. On Linux the window was made transparent only when [`linux_see_through`] said
+/// so, and it must have got the screen's RGBA visual.
 #[tauri::command]
 pub fn window_transparent(window: tauri::WebviewWindow) -> bool {
     #[cfg(target_os = "linux")]
     {
         use gtk::prelude::WidgetExt;
+        if !linux_see_through() {
+            return false;
+        }
         let Ok(w) = window.gtk_window() else {
             return false;
         };
-        let rgba = w
-            .screen()
-            .filter(|s| s.is_composited())
-            .and_then(|s| s.rgba_visual());
-        // the window got the screen's RGBA visual when it was built (tao does so for a transparent window)
+        let rgba = w.screen().and_then(|s| s.rgba_visual());
         rgba.is_some_and(|v| w.visual().as_ref() == Some(&v))
     }
     #[cfg(not(target_os = "linux"))]
@@ -790,6 +789,59 @@ pub fn window_transparent(window: tauri::WebviewWindow) -> bool {
         let _ = window;
         true
     }
+}
+
+/// Linux: whether windows can be see-through below the status bar. That needs a compositor (always there on
+/// Wayland; optional on X11, where the transparent area would be black without one) and GL: WebKitGTK rendering in
+/// software ("Disabled hardware acceleration because GTK failed to initialize GL") leaves patches of a transparent
+/// window unpainted. Looked up once, on the main thread, before the first window is built: a window is made
+/// transparent, or not, when it is built.
+#[cfg(target_os = "linux")]
+pub fn linux_see_through() -> bool {
+    static SEE_THROUGH: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SEE_THROUGH.get_or_init(|| {
+        use gtk::prelude::{GtkWindowExt, WidgetExt, WidgetExtManual};
+        // software compositing asked for (a workaround for broken drivers): the same unpainted patches
+        if std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_some_and(|v| v != "0") {
+            return false;
+        }
+        if !gtk::gdk::Screen::default().is_some_and(|s| s.is_composited()) {
+            return false;
+        }
+        // a hidden window, only to ask GTK for a GL context
+        let probe = gtk::Window::new(gtk::WindowType::Popup);
+        probe.set_default_size(1, 1);
+        probe.realize();
+        let gl = WidgetExt::window(&probe)
+            .and_then(|g| g.create_gl_context().ok())
+            .is_some_and(|c| c.realize().is_ok());
+        // SAFETY: the probe window is ours, never shown, and no reference to it is kept.
+        unsafe { probe.destroy() };
+        if !gl {
+            log::info!("no GL for GTK: windows stay opaque");
+        }
+        gl
+    })
+}
+
+/// Linux: builds the main window from the configuration (`create: false` in tauri.linux.conf.json), transparent
+/// only when [`linux_see_through`].
+#[cfg(target_os = "linux")]
+pub fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
+    let Some(config) = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == "main")
+        .cloned()
+    else {
+        return Ok(());
+    };
+    WebviewWindowBuilder::from_config(app.handle(), &config)?
+        .transparent(linux_see_through())
+        .build()?;
+    Ok(())
 }
 
 /// Centres the calling window on its screen.

@@ -98,6 +98,9 @@ pub fn run() {
         })
         .setup(move |app| {
             support::setup(app);
+            // Linux: whether the window may be transparent is known only now (it needs GTK)
+            #[cfg(target_os = "linux")]
+            windows::create_main_window(app)?;
             selftest::focus_main_window(app.handle());
             let dir = app.path().app_cache_dir()?.join("thumbs");
             match sc_folder::ThumbCache::open(dir, THUMB_CACHE_BYTES) {
