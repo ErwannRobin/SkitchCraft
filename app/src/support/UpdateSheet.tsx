@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import { errorMessage, type Backend } from '../lib/backend';
 import type { UpdateInfo } from '../lib/types';
 import { useModal } from '../ui/useModal';
+import { ReleaseNotesBody } from './ReleaseNotesSheet';
 import './support.css';
 
 type State =
@@ -97,7 +98,7 @@ export function UpdateSheet({ backend, version, found, behind, onReleaseNotes, o
         {state.kind === 'found' && (<>
           <p role="status"><strong>{t('SkitchCraft {v} is available', { v: state.info.version })}</strong></p>
           <p className="about-version">{t('You have {v}.', { v: state.info.currentVersion })}</p>
-          {state.info.notes && <pre className="support-notes">{state.info.notes}</pre>}
+          {state.info.notes && <div className="support-notes notes-release"><ReleaseNotesBody notes={state.info.notes} /></div>}
           <p className="set-note">{t('SkitchCraft restarts to finish. You are asked about unsaved work first.')}</p>
         </>)}
         {state.kind === 'installing' && (<>

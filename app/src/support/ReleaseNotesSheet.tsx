@@ -20,9 +20,21 @@ export function parseReleases(data: unknown): Release[] {
   });
 }
 
-export type NoteBlock = { list: string[] } | { text: string };
+/** One line of the notes: an emoji that says what kind of change it is, a short title, and details shown on demand. */
+export interface NoteItem { emoji: string | null; title: string; details: string[] }
+export type NoteBlock = { list: NoteItem[] } | { text: string };
 
-/** Notes as written in the release tag: lines starting with "- " or "* " make a list, other lines paragraphs. */
+// An emoji at the start of an item: a pictograph with its variation selector, skin tone or joined pictographs (👩‍💻).
+const LEADING_EMOJI = /^(\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*)\s*(.*)$/u;
+
+/** Splits "✨ Title" into its emoji and its title; lines without an emoji keep the whole text as title. */
+export function noteItem(text: string): NoteItem {
+  const m = LEADING_EMOJI.exec(text);
+  return m && m[2] ? { emoji: m[1], title: m[2], details: [] } : { emoji: null, title: text, details: [] };
+}
+
+/** Notes as written in the release tag (scripts/release/notes.sh): lines starting with "- " or "* " make a list, an
+ * item's indented lines below it are its details, other lines are paragraphs. */
 export function noteBlocks(notes: string): NoteBlock[] {
   const blocks: NoteBlock[] = [];
   for (const raw of notes.split(/\r?\n/)) {
@@ -30,12 +42,39 @@ export function noteBlocks(notes: string): NoteBlock[] {
     if (!line) continue;
     const item = /^[-*•]\s+(.*)$/.exec(line);
     const last = blocks[blocks.length - 1];
+    const lastItem = last && 'list' in last ? last.list[last.list.length - 1] : undefined;
     if (item) {
-      if (last && 'list' in last) last.list.push(item[1]);
-      else blocks.push({ list: [item[1]] });
-    } else blocks.push({ text: line });
+      if (last && 'list' in last) last.list.push(noteItem(item[1]));
+      else blocks.push({ list: [noteItem(item[1])] });
+    } else if (lastItem && /^\s/.test(raw)) lastItem.details.push(line);
+    else blocks.push({ text: line });
   }
   return blocks;
+}
+
+function NoteRow({ item }: { item: NoteItem }) {
+  const head = (<>
+    <span className="notes-emoji" aria-hidden={item.emoji ? undefined : true}>{item.emoji ?? '•'}</span>
+    <span className="notes-title">{item.title}</span>
+  </>);
+  if (!item.details.length) return <li className="notes-item"><div className="notes-head">{head}</div></li>;
+  return (
+    <li className="notes-item">
+      <details>
+        <summary className="notes-head">{head}<span className="notes-chevron" aria-hidden="true" /></summary>
+        <div className="notes-details">{item.details.map((d, i) => <p key={i}>{d}</p>)}</div>
+      </details>
+    </li>
+  );
+}
+
+/** The notes of one version: one row per change (emoji, title), its details opening on a click. */
+export function ReleaseNotesBody({ notes }: { notes: string }) {
+  return (<>
+    {noteBlocks(notes).map((b, i) => ('list' in b
+      ? <ul key={i} className="notes-items">{b.list.map((item, j) => <NoteRow key={j} item={item} />)}</ul>
+      : <p key={i}>{b.text}</p>))}
+  </>);
 }
 
 function formatDate(iso: string | null): string {
@@ -86,9 +125,7 @@ export function ReleaseNotesSheet({ version, onClose, load = fetchReleases }: { 
                   <span className="notes-date">{formatDate(r.date)}</span>
                 </h3>
                 {r.notes
-                  ? noteBlocks(r.notes).map((b, i) => ('list' in b
-                    ? <ul key={i}>{b.list.map((item, j) => <li key={j}>{item}</li>)}</ul>
-                    : <p key={i}>{b.text}</p>))
+                  ? <ReleaseNotesBody notes={r.notes} />
                   : <p className="set-note">{t('No notes for this version.')}</p>}
               </section>
             ))}
