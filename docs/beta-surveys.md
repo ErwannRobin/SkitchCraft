@@ -5,6 +5,10 @@ Two short forms for beta testers. Both are anonymous by default; the e-mail fiel
 In Tally, add a **hidden field** `email` to each form, so the invitation e-mail can pre-fill it:
 `https://tally.so/r/<form-id>?email=<tester e-mail>`.
 
+The app opens the forms itself (see "Surveys" in [beta.md](beta.md)) with `?source=app&version=<app version>`: add
+the **hidden fields** `source` and `version` to each form to see which answers come from the app, and from which
+version.
+
 The forms live in the Tally workspace "My workspace".
 
 ## 1. Day 1: astonishment report
