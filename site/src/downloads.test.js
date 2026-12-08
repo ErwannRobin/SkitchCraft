@@ -45,6 +45,8 @@ test("the release notes of every version are listed, newest first", async () => 
       "latest.json": release("0.1.10", "ten"),
       "0.1.2/latest.json": release("0.1.2", "  - two\n"),
       "0.1.10/latest.json": release("0.1.10", "ten"),
+      "notes/0.1.10.json": JSON.stringify({ version: "0.1.10", notes: { en: "ten, fixed", fr: " dix\n", de: "", xx_YY: "bad code", es: 3 } }),
+      "notes/0.2.0-beta.1.json": "{ not json",
       "0.1.9/latest.json": "{ not json",
       "0.1.3/SkitchCraft.dmg": "uploading, no manifest yet",
       "0.2.0-beta.1/latest.json": release("0.2.0-beta.1", "beta"),
@@ -56,7 +58,9 @@ test("the release notes of every version are listed, newest first", async () => 
   assert.equal(res.headers.get("Cache-Control"), "public, max-age=300");
   const { releases } = JSON.parse(await res.text());
   assert.deepEqual(releases.map((r) => r.version), ["0.2.0-beta.1", "0.1.10", "0.1.2"]);
-  assert.deepEqual(releases[2], { version: "0.1.2", date: "2026-12-02T10:00:00Z", notes: "- two" });
+  assert.deepEqual(releases[2], { version: "0.1.2", date: "2026-12-02T10:00:00Z", notes: "- two", notes_i18n: {} });
+  assert.deepEqual(releases[1], { version: "0.1.10", date: "2026-12-00T10:00:00Z", notes: "ten, fixed", notes_i18n: { fr: "dix" } });
+  assert.deepEqual(releases[0].notes_i18n, {});
 });
 
 test("versions sort newest first, a pre-release before its release", () => {
