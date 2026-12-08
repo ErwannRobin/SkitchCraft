@@ -26,6 +26,11 @@ FLATPAK=${FLATPAK:-1}
 if [ "${SC_IN_DOCKER:-}" != 1 ] && { [ "$(uname -s)" != Linux ] || [ "${DOCKER:-}" = 1 ]; }; then
   command -v docker >/dev/null || die "Docker is needed to build for Linux here (Docker Desktop, or OrbStack on a Mac)"
   docker image inspect "$IMAGE" >/dev/null 2>&1 || die "no $IMAGE Docker image: run make release-linux-setup"
+  # Docker on an Apple silicon Mac (an arm64 machine) emulates the x86_64 build: scripts/flatpak.sh then builds the
+  # Flatpak without the sandbox's seccomp filter, which the emulator cannot load.
+  SC_EMULATED=0
+  [ "$(docker info --format '{{.Architecture}}')" = x86_64 ] || SC_EMULATED=1
+  export SC_EMULATED
   # --privileged: flatpak-builder runs the build in its own sandbox (bubblewrap).
   # The UI dependencies and the Rust build are Linux ones: they stay in Docker volumes and target/linux-docker, apart
   # from this computer's.
@@ -35,7 +40,7 @@ if [ "${SC_IN_DOCKER:-}" != 1 ] && { [ "$(uname -s)" != Linux ] || [ "${DOCKER:-
     -v skitchcraft-linux-node-modules:/src/app/node_modules \
     -v skitchcraft-linux-cargo:/usr/local/cargo/registry \
     -v skitchcraft-linux-rustup:/usr/local/rustup \
-    -e SC_IN_DOCKER=1 -e CARGO_TARGET_DIR=/src/target/linux-docker -e OUT -e FLATPAK \
+    -e SC_IN_DOCKER=1 -e SC_EMULATED -e CARGO_TARGET_DIR=/src/target/linux-docker -e OUT -e FLATPAK \
     -e TAURI_SIGNING_PRIVATE_KEY -e TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
     "$IMAGE" scripts/release/linux-build.sh
   exit

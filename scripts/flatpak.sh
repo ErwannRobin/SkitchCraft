@@ -28,6 +28,11 @@ cp packaging/flatpak/* "$work/src/"
 cp "$deb" "$work/src/skitchcraft.deb"
 
 flatpak remote-add --user --if-not-exists flathub "$FLATHUB"
+# Emulated x86_64 (Docker on an Apple silicon Mac, set by scripts/release/linux-build.sh): bwrap cannot load the
+# sandbox's seccomp filter ("prctl(PR_SET_SECCOMP): Invalid argument"), so the build sandbox runs without it.
+if [ "${SC_EMULATED:-}" = 1 ]; then
+  export FLATPAK_BWRAP=$PWD/scripts/bwrap-no-seccomp.sh
+fi
 # --disable-rofiles-fuse: no FUSE in containers (Docker, CI); it only saves disk space
 flatpak-builder --user --install-deps-from=flathub --force-clean --disable-rofiles-fuse \
   --state-dir="$work/state" --repo="$work/repo" "$work/build" "$work/src/$APP_ID.yml"
