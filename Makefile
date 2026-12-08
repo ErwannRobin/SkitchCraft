@@ -117,7 +117,8 @@ release-notes: ## Draft this version's release notes, translate them (TRANSLATE=
 release-notes-upload: $(SITE_DEPS) ## Publish the notes of a version in every language, apart from its release (V=0.1.3: an older one)
 	@./scripts/release/notes-upload.sh
 
-release-all: ## On a Mac: release-mac, release-windows, release-linux, then release-linux-arm64, one after the other
+release-all: export YES ?= 1
+release-all: ## On a Mac: release-mac, release-windows, release-linux, then release-linux-arm64, one after the other, uploading without asking (YES=0: ask)
 	$(MAKE) release-mac
 	$(MAKE) release-windows
 	$(MAKE) release-linux
