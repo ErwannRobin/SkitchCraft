@@ -29,6 +29,8 @@ mod sound_mac;
 #[cfg(windows)]
 mod sound_win;
 mod util;
+#[cfg(target_os = "linux")]
+mod wayland;
 pub mod window_list;
 #[cfg(windows)]
 mod windows;
@@ -135,6 +137,7 @@ pub fn capture_setup() -> record::Setup {
             command: None,
             can_install: false,
             download_url: None,
+            blocked: false,
         }
     }
 }

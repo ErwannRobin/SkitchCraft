@@ -1183,15 +1183,15 @@ class MockBackend implements Backend {
   /** Mock: set `localStorage['sc.mock.noRecorder'] = 'true'` to see the setup sheet. */
   async recordSetup(): Promise<RecordSetup> {
     return this.store.get('noRecorder', false)
-      ? { missing: ['ffmpeg'], command: 'winget install --id Gyan.FFmpeg -e', canInstall: true, downloadUrl: 'https://ffmpeg.org/download.html' }
-      : { missing: [], command: null, canInstall: false, downloadUrl: null };
+      ? { missing: ['ffmpeg'], command: 'winget install --id Gyan.FFmpeg -e', canInstall: true, downloadUrl: 'https://ffmpeg.org/download.html', blocked: false }
+      : { missing: [], command: null, canInstall: false, downloadUrl: null, blocked: false };
   }
   async installRecordTools() { await sleep(1500); this.store.set('noRecorder', false); }
   /** Mock: set `localStorage['sc.mock.noCapturer'] = 'true'` to see Linux without a screenshot tool. */
   async captureSetup(): Promise<RecordSetup> {
     return this.store.get('noCapturer', false)
-      ? { missing: ['grim', 'slurp'], command: 'sudo apt install grim slurp', canInstall: false, downloadUrl: null }
-      : { missing: [], command: null, canInstall: false, downloadUrl: null };
+      ? { missing: ['grim', 'slurp'], command: 'sudo apt install grim slurp', canInstall: false, downloadUrl: null, blocked: false }
+      : { missing: [], command: null, canInstall: false, downloadUrl: null, blocked: false };
   }
   async pasteImage(): Promise<ImageSummary | null> {
     await sleep(80);

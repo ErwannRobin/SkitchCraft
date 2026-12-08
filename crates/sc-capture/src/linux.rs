@@ -126,10 +126,16 @@ pub(crate) fn session() -> Session {
 }
 
 fn order() -> Vec<Tool> {
-    preference(
-        session(),
+    let session = session();
+    let mut tools = preference(
+        session,
         &std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(),
-    )
+    );
+    // grim needs the compositor's screen capture protocol (wlroots desktops); without it, it only fails
+    if session == Session::Wayland && !crate::wayland::screen_capture() {
+        tools.retain(|&t| t != Tool::Grim);
+    }
+    tools
 }
 
 /// Full path of an executable on `PATH`.
@@ -277,16 +283,19 @@ pub(crate) fn setup() -> crate::record::Setup {
         command: None,
         can_install: false,
         download_url: None,
+        blocked: false,
     };
     if !available().is_empty() {
         return s;
     }
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    let missing: Vec<&str> = suggested(session(), &desktop)
-        .iter()
-        .copied()
-        .filter(|e| !has(e))
-        .collect();
+    let tools = suggested(session(), &desktop);
+    // grim would be the tool, but the compositor does not let apps capture the screen: nothing to install
+    if tools.contains(&"grim") && !crate::wayland::screen_capture() {
+        s.blocked = true;
+        return s;
+    }
+    let missing: Vec<&str> = tools.iter().copied().filter(|e| !has(e)).collect();
     let manager = crate::record::MANAGERS.into_iter().find(|m| has(m));
     s.command = manager.and_then(|m| crate::record::install_command(m, &missing));
     s.missing = missing.into_iter().map(String::from).collect();

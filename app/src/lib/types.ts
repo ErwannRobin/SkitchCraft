@@ -181,7 +181,11 @@ export type PointerAt = { x: number; y: number } | null;
 /** A window a region overlay offers when a window is recorded: its rectangle in that overlay's CSS pixels. */
 export interface PickWindow { rect: { x: number; y: number; w: number; h: number }; title: string }
 /** What is missing for screen recording, and how to install it (`missing` empty: nothing to install). */
-export interface RecordSetup { missing: string[]; command: string | null; canInstall: boolean; downloadUrl: string | null }
+export interface RecordSetup {
+  missing: string[]; command: string | null; canInstall: boolean; downloadUrl: string | null;
+  /** The desktop does not let apps capture the screen (a Wayland compositor without a screen capture protocol). */
+  blocked: boolean;
+}
 /** A rectangle in CSS pixels of the region picker window. */
 export interface PickedRect { x: number; y: number; w: number; h: number }
 /** Tauri accelerator strings ("CommandOrControl+Shift+2"); null = no shortcut. */
