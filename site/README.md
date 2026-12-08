@@ -14,6 +14,18 @@ A one-page teaser for the private beta, plus the small backend behind its e-mail
     `feedback.css`). It posts to `/api/feedback`. The app's "Continue in your browser" opens it with the draft and the
     diagnostics in the address's fragment (`#feedback=…`, see `feedback-link.js`); the page keeps them in session
     storage and takes the fragment out of the address. Opened directly, it attaches the browser's name and system.
+  - `linux.html` (with `linux.js`, `linux-pick.js` and `linux.css`) is the Linux download page, `/linux`, for the beta
+    testers: it picks the processor (`?arch=arm64`, else guessed from the browser: Chromium's client hints, Firefox's
+    user agent), recommends the AppImage, offers the `.deb`, `.rpm` and Flatpak, and shows the command that installs
+    each file (names from `/download/latest.json`), the install script's command, and a prompt to paste into an AI
+    agent that can run commands. Packages not published for that processor are marked so. Its
+    `?src=` tag goes along to the downloads (default `linux-page`). It is marked `noindex` and left out of the sitemap:
+    the beta is private.
+  - `install.sh` is the Linux install script, `curl -fsSL https://skitchcraft.com/install.sh | sh`: it reads the
+    processor (`uname -m`) and the system's package tools, then installs the `.deb` (apt) or the `.rpm` (dnf, zypper,
+    yum) with sudo, or else the AppImage in `~/.local/bin` with a menu entry. `--appimage`, `--deb`, `--rpm`,
+    `--flatpak` force a package; `--dry-run` only says what it would do. Its downloads are tagged `install-script`.
+    `src/linux-pick.test.js` runs it with stand-in commands. `_headers` serves it as plain text.
   - `404.html` is the page not found. Cloudflare serves the nearest `404.html` for any missing address
     (`not_found_handling` in `wrangler.jsonc`), so `/fr/nothing` gets `/fr/404.html`. Every link and file in it is
     absolute, and it is marked `noindex` and left out of the sitemap.
@@ -62,18 +74,18 @@ static server (after `npm run i18n` for the other languages), but the form then 
 
 ## Languages
 
-The site exists in the app's 20 languages: English at `/`, the others at `/<code>/` (`/fr/`, `/ja/`…). The privacy policy
-and the feedback page follow the same pattern (`/privacy`, `/fr/privacy`, `/feedback`, `/fr/feedback`…).
+The site exists in the app's 20 languages: English at `/`, the others at `/<code>/` (`/fr/`, `/ja/`…). The privacy policy,
+the feedback page and the Linux downloads follow the same pattern (`/privacy`, `/fr/privacy`, `/feedback`, `/fr/linux`…).
 
 - `public/index.html` is the English page and the source of all the others; `public/privacy.html` (the English
-  privacy policy), `public/feedback.html` (the feedback page) and `public/404.html` (the page not found) are translated the same way (the list is `PAGES` in `scripts/i18n.mjs`). Every visible text is in an element marked
+  privacy policy), `public/feedback.html` (the feedback page), `public/linux.html` (the Linux downloads) and `public/404.html` (the page not found) are translated the same way (the list is `PAGES` in `scripts/i18n.mjs`). Every visible text is in an element marked
   `data-i18n` (its inner HTML is the key), or in an attribute that is translated as a whole (`alt`, `aria-label`,
   `title`, `placeholder`, `data-alt`, `data-cap`, and the description, `og:` and `twitter:` texts).
 - Texts made by the scripts go through `t('English text')` from `public/i18n.js`, which reads the page's `<html lang>`.
   A text kept in English in the code (a colour name, an id) is marked with `key('…')` and shown with `t()`.
 - `public/locales/<code>.js` maps each English text to its translation; `public/locales/index.js` lists the languages
   (`RTL` holds the right-to-left ones: the page turns, the app's window does not).
-- `npm run i18n` writes `public/<code>/index.html`, `privacy.html`, `feedback.html` and `404.html` (git-ignored). `npm run dev` and `npm run deploy` run it first. It
+- `npm run i18n` writes `public/<code>/index.html`, `privacy.html`, `feedback.html`, `linux.html` and `404.html` (git-ignored). `npm run dev` and `npm run deploy` run it first. It
   stops on any text that is not marked, or not translated in every language.
 - `public/lang.js` sends a first visit to `/` to the browser's language when the page has it. A language picked in the
   header (the globe) is kept and wins. `npm run i18n` marks the page's own language there and writes `public/sitemap.xml`.
