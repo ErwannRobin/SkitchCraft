@@ -17,6 +17,9 @@ import type { WheelMode } from '../ui/commands';
 import { formatAccelerator, recordKey } from './accelerator';
 import './platform.css';
 
+/** Pref: copy each new screenshot to the system clipboard (absent: on). */
+export const COPY_CAPTURE_PREF = 'capture.copyToClipboard';
+
 export const WHEEL_KEY = 'skitch.wheelMode';
 const isWheelMode = (v: unknown): v is WheelMode => v === 'auto' || v === 'zoom' || v === 'pan';
 const FORMATS: { id: ExportFormatId; label: string }[] = [
@@ -55,6 +58,7 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
   const recRef = useRef<ShortcutKey | null>(null); recRef.current = recording;
   const shortRef = useRef(shortcuts); shortRef.current = shortcuts;
   const [hide, setHide] = useState(true);
+  const [copyCapture, setCopyCapture] = useState(true);
   const [format, setFormat] = useState<ExportFormatId>('png');
   const [quality, setQuality] = useState(90);
   const [lossless, setLossless] = useState(false);
@@ -77,6 +81,7 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
     let live = true;
     void backend.captureShortcuts().then((s) => { if (live) setShortcuts(s.shortcuts); }).catch(() => {});
     void backend.prefGet<boolean>('capture.hideWindow').then((v) => { if (live && typeof v === 'boolean') setHide(v); }).catch(() => {});
+    void backend.prefGet<boolean>(COPY_CAPTURE_PREF).then((v) => { if (live && typeof v === 'boolean') setCopyCapture(v); }).catch(() => {});
     void backend.prefGet<ExportFormatId>('export.format').then((v) => { if (live && FORMATS.some((f) => f.id === v)) setFormat(v!); }).catch(() => {});
     void backend.prefGet<number>('export.quality').then((v) => { if (live && typeof v === 'number') setQuality(Math.min(100, Math.max(1, Math.round(v)))); }).catch(() => {});
     void backend.prefGet<boolean>('export.webpLossless').then((v) => { if (live && typeof v === 'boolean') setLossless(v); }).catch(() => {});
@@ -125,6 +130,7 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
   useModal(root, () => { if (recRef.current) setRecording(null); else onClose(); }, onKey);
 
   const setHidePref = (v: boolean) => { setHide(v); void backend.prefSet('capture.hideWindow', v).catch(() => {}); };
+  const setCopyCapturePref = (v: boolean) => { setCopyCapture(v); void backend.prefSet(COPY_CAPTURE_PREF, v).catch(() => {}); };
   const setFormatPref = (f: ExportFormatId) => { setFormat(f); void backend.prefSet('export.format', f).catch(() => {}); };
   const setQualityPref = (q: number) => {
     setQuality(q);
@@ -243,6 +249,7 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
             ))}
             {modes.length > 0 && <p className="set-note">{t('Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.')}</p>}
             <label className="set-check"><input type="checkbox" checked={hide} onChange={(e) => setHidePref(e.target.checked)} />{t('Hide this window while capturing')}</label>
+            <label className="set-check"><input type="checkbox" checked={copyCapture} onChange={(e) => setCopyCapturePref(e.target.checked)} />{t('Copy each screenshot to the clipboard')}</label>
             {(capabilities?.notes ?? []).map((n) => <p key={n} className="set-note">{n}</p>)}
           </section>
             </>)}
