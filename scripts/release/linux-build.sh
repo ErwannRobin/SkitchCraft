@@ -38,9 +38,12 @@ if use_docker; then
   # --privileged: flatpak-builder runs the build in its own sandbox (bubblewrap).
   # The UI dependencies and the Rust build are Linux ones, for that processor: they stay in Docker volumes and
   # target/linux-docker[-arm64], apart from this computer's.
+  # The Flatpak runtime is in a Docker volume too: in the image's layers (overlayfs), flatpak-builder cannot update it
+  # ("Invalid cross-device link", then a crash). Docker fills the empty volume from the image at its first use.
   # shellcheck disable=SC2086 # DOCKER_ARGS is a list of options
   docker run --rm --platform "$platform" --privileged ${DOCKER_ARGS:-} \
     -v "$PWD:/src" -w /src \
+    -v "skitchcraft-linux$suffix-flatpak:/root/.local/share/flatpak" \
     -v "skitchcraft-linux$suffix-node-modules:/src/app/node_modules" \
     -v skitchcraft-linux-cargo:/usr/local/cargo/registry \
     -v "skitchcraft-linux$suffix-rustup:/usr/local/rustup" \
