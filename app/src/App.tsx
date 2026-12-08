@@ -2383,7 +2383,10 @@ export default function App({ backend }: { backend: Backend }) {
   }, [openIndex, compareIndices]);
 
   const host: CommandHost = {
-    about: () => setAboutOpen(true), sendFeedback: () => support.sendFeedback('idea'), checkUpdates: support.checkUpdates,
+    // About sits over the support windows: it closes, so the update or release notes window shows
+    about: () => setAboutOpen(true), sendFeedback: () => support.sendFeedback('idea'),
+    checkUpdates: () => { setAboutOpen(false); support.checkUpdates(); },
+    releaseNotes: () => { setAboutOpen(false); support.showReleaseNotes(); }, openSurvey: () => { void support.openSurvey(); },
     copyDiagnostics: () => { void support.copyDiagnostics(); }, showLog: () => { void support.showLog(); }, fillScreen, centerWindow: () => { backend.centerWindow().catch(fail); },
     showNotifications: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'notifications' ? null : 'notifications'); },
     showHistory: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'history' ? null : 'history'); },
@@ -2549,6 +2552,7 @@ export default function App({ backend }: { backend: Backend }) {
       {overlay?.kind === 'menu' && <ContextMenu x={overlay.x} y={overlay.y} entries={overlay.entries} onClose={closeOverlay} />}
       {support.render({
         covered: aboutOpen,
+        busy: aboutOpen || overlay != null || platform.modalOpen || platform.capturing || dialogs.open,
         hasPicture: hasDoc && !media,
         occupied: hasDoc || !!media,
         canCapture: platform.captureModes.length > 0 && !!platform.captureWindow,
@@ -2561,7 +2565,8 @@ export default function App({ backend }: { backend: Backend }) {
         },
       })}
       {/* over the feedback sheet when both are open */}
-      {aboutOpen && <AboutSheet version={APP_VERSION} onFeedback={() => { setAboutOpen(false); support.sendFeedback('praise'); }} onClose={() => setAboutOpen(false)} />}
+      {aboutOpen && <AboutSheet version={APP_VERSION} onFeedback={() => { setAboutOpen(false); support.sendFeedback('praise'); }}
+        onReleaseNotes={() => { setAboutOpen(false); support.showReleaseNotes(); }} onClose={() => setAboutOpen(false)} />}
       {platform.ui}
       {dialogs.ui}
     </div>

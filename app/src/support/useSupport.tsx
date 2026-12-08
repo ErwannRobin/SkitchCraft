@@ -1,5 +1,5 @@
-// Beta support in a workspace window: the feedback and update sheets, the crash report of an earlier run, the
-// automatic update check, and interface errors kept in the log.
+// Beta support in a workspace window: the feedback, update and release notes sheets, the beta surveys, the crash
+// report of an earlier run, the automatic update check, and interface errors kept in the log.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import type { Backend } from '../lib/backend';
@@ -8,7 +8,9 @@ import type { ImageSummary, UpdateInfo } from '../lib/types';
 import type { NotifyType } from '../ui/notifications';
 import type { ToastAction } from '../ui/Toasts';
 import { FeedbackSheet, ScreenshotBar, newDraft, type FeedbackDraftState } from './FeedbackSheet';
+import { ReleaseNotesSheet } from './ReleaseNotesSheet';
 import { UpdateSheet } from './UpdateSheet';
+import { useSurveys } from './useSurveys';
 import { appendOnce, errorReportMessage, withBuild, type FeedbackKind } from './feedback';
 
 type Notify = (type: NotifyType, title: string, detail?: string, action?: ToastAction) => void;
@@ -89,6 +91,8 @@ export interface SupportHost {
   snapshot(): Promise<string | null>;
   /** Another dialog (About) sits over the feedback sheet: the sheet leaves the keyboard to it. */
   covered?: boolean;
+  /** A dialog, menu or capture is on screen: a survey offer waits. */
+  busy?: boolean;
 }
 
 export function useSupport({ backend, version, notify }: { backend: Backend; version: string; notify: Notify }) {
@@ -102,13 +106,11 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
   const viewRef = useRef(feedbackView); viewRef.current = feedbackView;
   const [attaching, setAttaching] = useState(false);
   const [update, setUpdate] = useState<{ found: UpdateInfo | null } | null>(null);
-  /** False in builds that cannot update themselves (development, Mac App Store): "Check for updates" is hidden. */
-  const [updatesSupported, setUpdatesSupported] = useState(false);
-  useEffect(() => {
-    let live = true;
-    backend.updateSupported().then((ok) => { if (live) setUpdatesSupported(ok); }, () => {});
-    return () => { live = false; };
-  }, [backend]);
+  const [notesOpen, setNotesOpen] = useState(false);
+  /** One of these sheets is open: a survey offer waits. */
+  const sheetsRef = useRef(false);
+  sheetsRef.current = feedbackView !== 'closed' || update != null || notesOpen;
+  const surveys = useSurveys({ backend, version, busy: () => sheetsRef.current || !!hostRef.current?.busy });
   const notifyRef = useRef(notify); notifyRef.current = notify;
 
   // interface errors go to the log, so a bug report's diagnostics show them
@@ -146,7 +148,7 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
         const found = await backend.updateCheck();
         if (!live || !found) return;
         notifyRef.current('app', t('SkitchCraft {v} is available', { v: found.version }), 'Restart to install it.',
-          { label: 'Update…', run: () => setUpdate({ found }) });
+          { label: 'Update…', run: () => { setNotesOpen(false); setUpdate({ found }); } });
       } catch { /* offline or server down: try again next time */ }
     }, FIRST_CHECK_DELAY_MS);
     return () => { live = false; clearTimeout(timer); };
@@ -214,7 +216,10 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
   /** Cancel: the report is dropped. */
   const discard = useCallback(() => { setDraft(null); setFeedbackView('closed'); }, []);
   const sent = useCallback(() => { setDraft(null); setFeedbackView('closed'); }, []); // after the sheet's "Thank you"
-  const checkUpdates = useCallback(() => setUpdate({ found: null }), []);
+  /** Opens the update window on top: a release notes window over it is closed, or the update window would open
+   * hidden behind it. */
+  const checkUpdates = useCallback(() => { setNotesOpen(false); setUpdate((u) => u ?? { found: null }); }, []);
+  const showReleaseNotes = useCallback(() => setNotesOpen(true), []);
   const copyDiagnostics = useCallback(async () => {
     try {
       await backend.writeClipboardText(withBuild(await backend.diagnostics(), BUILD_DATE, BUILD_COMMIT));
@@ -230,7 +235,7 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
 
   const render = (host: SupportHost) => { hostRef.current = host; return (<>
     {draft && feedbackView === 'sheet' && (
-      <FeedbackSheet draft={draft} onDraft={setDraft} behind={host.covered} version={version} loadDiagnostics={loadDiagnostics}
+      <FeedbackSheet draft={draft} onDraft={setDraft} behind={host.covered || notesOpen || update != null} version={version} loadDiagnostics={loadDiagnostics}
         canCapture={host.canCapture} onCapture={() => void captureWindow(draft)}
         onSent={sent} onCancel={discard} onClose={() => setFeedbackView('closed')} openUrl={openUrl} />
     )}
@@ -244,12 +249,15 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
           ).finally(() => setAttaching(false));
         }} />
     )}
-    {update && <UpdateSheet backend={backend} version={version} found={update.found} onClose={() => setUpdate(null)} />}
+    {update && <UpdateSheet backend={backend} version={version} found={update.found} behind={notesOpen}
+      onReleaseNotes={showReleaseNotes} onClose={() => setUpdate(null)} />}
+    {notesOpen && <ReleaseNotesSheet version={version} onClose={() => setNotesOpen(false)} />}
+    {surveys.render()}
   </>); };
   /** A report is in progress, from its start until it is sent or cancelled (the bug button shows it). */
   const reporting = draft != null;
   return {
-    render, reportBug, sendFeedback, reportError, reporting, checkUpdates: updatesSupported ? checkUpdates : undefined,
-    copyDiagnostics, showLog,
+    render, reportBug, sendFeedback, reportError, reporting, checkUpdates,
+    copyDiagnostics, showLog, showReleaseNotes, openSurvey: surveys.openSurvey,
   };
 }

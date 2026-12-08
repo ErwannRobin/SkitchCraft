@@ -1,12 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "./worker.js";
+import { compareVersionsDesc } from "./downloads.js";
 
 function bucket(files) {
   const object = (key) => ({ size: files[key].length, httpEtag: `"${key}"`, body: files[key], text: async () => files[key] });
   return {
     get: async (key) => (key in files ? object(key) : null),
     head: async (key) => (key in files ? object(key) : null),
+    // one folder per page, to go through the cursor
+    list: async ({ delimiter, cursor }) => {
+      assert.equal(delimiter, "/");
+      const folders = [...new Set(Object.keys(files).filter((k) => k.includes("/")).map((k) => k.slice(0, k.indexOf("/") + 1)))].sort();
+      const i = cursor ? Number(cursor) : 0;
+      const truncated = i + 1 < folders.length;
+      return { objects: [], delimitedPrefixes: folders.slice(i, i + 1), truncated, cursor: truncated ? String(i + 1) : undefined };
+    },
   };
 }
 
@@ -26,6 +35,33 @@ test("the manifest is served with a short cache", async () => {
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("Cache-Control"), "public, max-age=60");
   assert.equal(JSON.parse(await res.text()).version, "0.1.0");
+});
+
+test("the release notes of every version are listed, newest first", async () => {
+  const release = (version, notes) => JSON.stringify({ version, notes, pub_date: `2026-12-0${version.at(-1)}T10:00:00Z`, platforms: {} });
+  const res = await worker.fetch(new Request("https://skitchcraft.example/download/releases.json"), {
+    ...env,
+    RELEASES: bucket({
+      "latest.json": release("0.1.10", "ten"),
+      "0.1.2/latest.json": release("0.1.2", "  - two\n"),
+      "0.1.10/latest.json": release("0.1.10", "ten"),
+      "0.1.9/latest.json": "{ not json",
+      "0.1.3/SkitchCraft.dmg": "uploading, no manifest yet",
+      "0.2.0-beta.1/latest.json": release("0.2.0-beta.1", "beta"),
+      "notes/latest.json": release("9.9.9", "not a version folder"),
+    }),
+  });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("Access-Control-Allow-Origin"), "*");
+  assert.equal(res.headers.get("Cache-Control"), "public, max-age=300");
+  const { releases } = JSON.parse(await res.text());
+  assert.deepEqual(releases.map((r) => r.version), ["0.2.0-beta.1", "0.1.10", "0.1.2"]);
+  assert.deepEqual(releases[2], { version: "0.1.2", date: "2026-12-02T10:00:00Z", notes: "- two" });
+});
+
+test("versions sort newest first, a pre-release before its release", () => {
+  const sorted = ["0.1.2", "1.0.0", "0.1.10", "1.0.0-beta.2", "1.0.0-beta.10"].sort(compareVersionsDesc);
+  assert.deepEqual(sorted, ["1.0.0", "1.0.0-beta.10", "1.0.0-beta.2", "0.1.10", "0.1.2"]);
 });
 
 test("a platform link redirects to its newest installer", async () => {

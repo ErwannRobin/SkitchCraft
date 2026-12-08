@@ -1,6 +1,8 @@
 // /download/*: the beta builds, from the R2 bucket bound as RELEASES (filled by .github/workflows/release.yml).
 //
 //   /download/latest.json         the updater manifest (Tauri static format, plus a `downloads` map)
+//   /download/releases.json       every published version with its date and release notes, newest first (read by the
+//                                 app's Release Notes window, so any origin may read it)
 //   /download/macos|windows|linux|linux-deb|linux-rpm|linux-flatpak
 //                                 a redirect to the newest installer for that system (Linux: x86_64)
 //   /download/linux-arm64|linux-arm64-deb|linux-arm64-rpm|linux-arm64-flatpak
@@ -15,6 +17,9 @@
 import { downloadMeta, json, sanitizeTag } from "./shared.js";
 
 const MANIFEST = "latest.json";
+const RELEASES = "releases.json";
+/** A version folder of the bucket: `0.1.4`, `1.0.0-beta.2`. */
+const VERSION = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/;
 const FILE_PATH = /^[0-9][0-9A-Za-z.+-]*\/[0-9A-Za-z][0-9A-Za-z._+-]*$/;
 const LINUX_LINKS = ["linux", "linux-deb", "linux-rpm", "linux-flatpak"];
 export const PLATFORM_LINKS = new Set(["macos", "windows", ...LINUX_LINKS, ...LINUX_LINKS.map((l) => l.replace("linux", "linux-arm64"))]);
@@ -26,6 +31,57 @@ function notFound() {
 async function readManifest(bucket) {
   const object = await bucket.get(MANIFEST);
   return object === null ? null : JSON.parse(await object.text());
+}
+
+/** Sorts versions newest first: numbers compared as numbers, and a pre-release before its release. */
+export function compareVersionsDesc(a, b) {
+  const split = (v) => {
+    const [core, pre = ""] = v.split(/-(.*)/s);
+    return { nums: core.split(".").map(Number), pre };
+  };
+  const x = split(a);
+  const y = split(b);
+  for (let i = 0; i < 3; i++) if (x.nums[i] !== y.nums[i]) return y.nums[i] - x.nums[i];
+  if (x.pre === y.pre) return 0;
+  if (!x.pre) return -1;
+  if (!y.pre) return 1;
+  return y.pre.localeCompare(x.pre, "en", { numeric: true });
+}
+
+/** Every version folder of the bucket. */
+async function listVersions(bucket) {
+  const versions = [];
+  let cursor;
+  do {
+    const page = await bucket.list({ delimiter: "/", cursor });
+    for (const prefix of page.delimitedPrefixes ?? []) {
+      const version = prefix.replace(/\/$/, "");
+      if (VERSION.test(version)) versions.push(version);
+    }
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return versions;
+}
+
+/** The release notes of every published version, from each version's own `<version>/latest.json`, newest first. A
+ * folder without a readable manifest (an upload in progress) is left out. */
+export async function readReleases(bucket) {
+  const versions = (await listVersions(bucket)).sort(compareVersionsDesc);
+  const releases = await Promise.all(versions.map(async (version) => {
+    try {
+      const object = await bucket.get(`${version}/${MANIFEST}`);
+      if (object === null) return null;
+      const manifest = JSON.parse(await object.text());
+      return {
+        version,
+        date: typeof manifest.pub_date === "string" ? manifest.pub_date : null,
+        notes: typeof manifest.notes === "string" ? manifest.notes.trim() : "",
+      };
+    } catch {
+      return null;
+    }
+  }));
+  return releases.filter(Boolean);
 }
 
 /** The installer or update bundle a file name is, or null for a file that is not counted (signatures). */
@@ -127,6 +183,11 @@ export async function handleDownload(request, env, ctx) {
     return new Response(request.method === "HEAD" ? null : object.body, {
       headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=60" },
     });
+  }
+
+  if (path === RELEASES) {
+    const releases = await readReleases(bucket);
+    return json({ releases }, 200, { "Cache-Control": "public, max-age=300", "Access-Control-Allow-Origin": "*" });
   }
 
   if (PLATFORM_LINKS.has(path)) {

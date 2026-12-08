@@ -76,6 +76,9 @@ export interface CommandHost {
   /** Beta support (src/support): feedback sheet, update check, diagnostics to the clipboard, the log file. */
   sendFeedback?(): void;
   checkUpdates?(): void;
+  /** Release notes of every published version; the beta survey that fits this point of use (src/support). */
+  releaseNotes?(): void;
+  openSurvey?(): void;
   copyDiagnostics?(): void;
   showLog?(): void;
   /** Window: fill the screen or go back; real full screen; centre. */
@@ -239,6 +242,8 @@ export function buildCommands(h: CommandHost): Command[] {
     c('window.fullscreen', 'Enter Full Screen', 'Window', h.toggleFullscreen, { shortcut: isMacPlatform() ? '⌃⌘F' : '⌘↩', keywords: ['full screen', 'fullscreen', 'presentation'] }),
     c('help.shortcuts', 'Keyboard shortcuts', 'Help', h.showShortcuts, { shortcut: '⌘/', keywords: ['keys', 'help'] }),
     ...(h.sendFeedback ? [c('help.feedback', 'Send feedback…', 'Help', h.sendFeedback, { keywords: ['bug', 'report', 'idea', 'suggestion', 'problem', 'contact', 'beta'] })] : []),
+    ...(h.releaseNotes ? [c('help.releaseNotes', 'Release notes', 'Help', h.releaseNotes, { keywords: ['changelog', 'what’s new', 'whats new', 'changes', 'version', 'history'] })] : []),
+    ...(h.openSurvey ? [c('help.survey', 'Take the beta survey…', 'Help', h.openSurvey, { keywords: ['survey', 'feedback', 'questionnaire', 'opinion', 'beta', 'tally'] })] : []),
     ...(h.checkUpdates ? [c('app.checkUpdates', 'Check for updates…', 'Help', h.checkUpdates, { keywords: ['update', 'upgrade', 'new version', 'download'] })] : []),
     ...(h.copyDiagnostics ? [c('help.copyDiagnostics', 'Copy diagnostics', 'Help', h.copyDiagnostics, { keywords: ['bug', 'report', 'log', 'version', 'system', 'debug'] })] : []),
     ...(h.showLog ? [c('help.showLog', 'Show log file', 'Help', h.showLog, { keywords: ['log', 'debug', 'bug', 'report'] })] : []),

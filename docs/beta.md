@@ -151,7 +151,8 @@ tokens, which does not fit a CI runner well.
    release online when that release has nothing for it yet (for example Windows 0.1.3 next to macOS 0.1.3). Its files
    are new, and `latest.json` keeps the other system's update and download link.
 2. Commit, merge to `main`, then tag with the release notes as the tag message. The first line is the title; the
-   rest (the body) is what the app shows in its update window:
+   rest (the body) is what the app shows in its update window, and later in **Help ▸ Release Notes** (the site lists
+   every version's notes at `/download/releases.json`, from each `<version>/latest.json` of the bucket):
 
    ```sh
    git tag -a v0.1.1 -m "SkitchCraft 0.1.1" -m "- Faster PDF opening
@@ -357,6 +358,12 @@ Two Tally forms, described in [beta-surveys.md](beta-surveys.md):
   reminder the day after the invitation.
 - **Week 1** (<https://tally.so/r/5XxoVb>): usage, frustrations and the "very disappointed" question (over 40 % "very
   disappointed" is a strong sign). Send a reminder one week after the invitation.
+
+The app also offers them by itself (`app/src/support/surveys.ts`), in a small card in a corner of the window:
+the Day 1 survey from one day after the first start (until day 7), the Week 1 survey from day 7 (until day 30). Each
+is offered at most twice, at least two days apart; "Open the survey" or "Never show this again" ends it. Someone who
+used a version without surveys gets only the Week 1 survey, a week after updating. **Help ▸ Take the Beta Survey…**
+opens the survey that fits at any time.
 
 Read the answers in Tally (workspace "My workspace").
 

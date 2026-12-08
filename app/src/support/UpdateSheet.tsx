@@ -8,6 +8,7 @@ import './support.css';
 
 type State =
   | { kind: 'checking' }
+  | { kind: 'unavailable' }
   | { kind: 'latest' }
   | { kind: 'found'; info: UpdateInfo }
   | { kind: 'installing'; pct: number | null }
@@ -18,7 +19,21 @@ interface Props {
   version: string;
   /** An update an automatic check already found: shown without checking again. */
   found?: UpdateInfo | null;
+  /** The release notes sheet sits over this one: it leaves the keyboard to it. */
+  behind?: boolean;
+  onReleaseNotes?(): void;
   onClose(): void;
+}
+
+/** A check that has not answered after this long is shown as failed: the window always ends with an answer. */
+export const CHECK_TIMEOUT_MS = 30_000;
+
+/** `p`, or a rejection with `message` once `ms` have passed. */
+export function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    p.then((v) => { clearTimeout(timer); resolve(v); }, (e) => { clearTimeout(timer); reject(e); });
+  });
 }
 
 /** Percent of a download, or null when the size is unknown. */
@@ -27,20 +42,27 @@ export function downloadPercent(downloaded: number, total: number | null): numbe
   return Math.max(0, Math.min(100, Math.round((downloaded / total) * 100)));
 }
 
-export function UpdateSheet({ backend, version, found, onClose }: Props) {
+export function UpdateSheet({ backend, version, found, behind, onReleaseNotes, onClose }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<State>(found ? { kind: 'found', info: found } : { kind: 'checking' });
   const busy = state.kind === 'installing';
   // an install cannot be stopped half way: Esc and clicks outside do nothing then
-  useModal(root, () => { if (!busy) onClose(); });
+  useModal(root, () => { if (!busy) onClose(); }, undefined, !behind);
 
   useEffect(() => {
     if (found) return undefined;
     let live = true;
-    backend.updateCheck().then(
-      (info) => { if (live) setState(info ? { kind: 'found', info } : { kind: 'latest' }); },
-      (e) => { if (live) setState({ kind: 'failed', message: errorMessage(e).message }); },
-    );
+    // builds that cannot update themselves (development, stores, Flatpak) say so instead of checking
+    withTimeout(backend.updateSupported(), CHECK_TIMEOUT_MS, t('The update server did not answer in time.'))
+      .then(async (supported) => {
+        if (!supported) return { kind: 'unavailable' } as const;
+        const info = await withTimeout(backend.updateCheck(), CHECK_TIMEOUT_MS, t('The update server did not answer in time.'));
+        return info ? { kind: 'found', info } as const : { kind: 'latest' } as const;
+      })
+      .then(
+        (next: State) => { if (live) setState(next); },
+        (e) => { if (live) setState({ kind: 'failed', message: errorMessage(e).message }); },
+      );
     return () => { live = false; };
   }, [backend, found]);
 
@@ -64,6 +86,10 @@ export function UpdateSheet({ backend, version, found, onClose }: Props) {
         <h2 id="up-title">{t('Software update')}</h2>
         {state.kind === 'checking' && <p role="status">{t('Checking for updates…')}</p>}
         {state.kind === 'latest' && <p role="status">{t('SkitchCraft is up to date ({v}).', { v: version })}</p>}
+        {state.kind === 'unavailable' && (<>
+          <p role="status">{t('This copy of SkitchCraft ({v}) does not update itself.', { v: version })}</p>
+          <p className="set-note">{t('Get new versions where you installed it: skitchcraft.com, an app store, Flatpak or your package manager.')}</p>
+        </>)}
         {state.kind === 'failed' && (<>
           <p role="alert">{t('The update check failed.')}</p>
           <p className="set-note">{state.message}</p>
@@ -78,6 +104,9 @@ export function UpdateSheet({ backend, version, found, onClose }: Props) {
           <p role="status">{state.pct == null ? t('Downloading…') : t('Downloading… {pct}%', { pct: state.pct })}</p>
           <progress className="support-progress" max={100} value={state.pct ?? undefined} />
         </>)}
+        {onReleaseNotes && state.kind !== 'installing' && (
+          <button type="button" className="link-btn support-notes-link" onClick={onReleaseNotes}>{t('Past release notes')}</button>
+        )}
         <div className="about-actions">
           {state.kind === 'found' ? (<>
             <button type="button" className="ctx-btn" onClick={onClose}>{t('Later')}</button>
