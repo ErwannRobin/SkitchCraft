@@ -17,7 +17,7 @@ SELFTEST_IMAGE  ?= $(BENCH_IMAGE)
 SELFTEST_REPORT ?= target/selftest.json
 
 .PHONY: help setup dev dev-ui build bundle run test test-rust test-ui fmt fmt-check clippy \
-        typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export version release-notes release-mac release-mac-upload release-mac-setup release-windows release-windows-upload release-windows-setup \
+        typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export version release-notes release-notes-upload release-mac release-mac-upload release-mac-setup release-windows release-windows-upload release-windows-setup \
         bundle-linux release-linux release-linux-upload release-linux-setup \
         bundle-linux-arm64 release-linux-arm64 release-linux-arm64-upload release-linux-arm64-setup \
         release-all release-mac-appstore promo promo-studio promo-test \
@@ -111,8 +111,11 @@ ci: check bench selftest ## Everything CI runs, locally
 version: ## New version, committed: next patch, or V=minor|major|1.2.3 (docs/beta.md)
 	@./scripts/release/version.sh
 
-release-notes: ## Draft this version's release notes from the commits (AI=0: no Claude; TAG=1: tag them, docs/beta.md)
+release-notes: ## Draft this version's release notes, translate them (TRANSLATE=1) and tag them (TAG=1), docs/beta.md
 	@./scripts/release/notes.sh
+
+release-notes-upload: $(SITE_DEPS) ## Publish the notes of a version in every language, apart from its release (V=0.1.3: an older one)
+	@./scripts/release/notes-upload.sh
 
 release-all: ## On a Mac: release-mac, release-windows, release-linux, then release-linux-arm64, one after the other
 	$(MAKE) release-mac

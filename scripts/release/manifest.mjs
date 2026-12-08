@@ -12,9 +12,13 @@
 // links of the systems this release lacks are kept, so /download/windows still serves the last Windows installer.
 // When the previous manifest is the same version (a system joining the release online, scripts/release/check-version.mjs),
 // its updates are kept too: the release then holds both systems.
+//
+// The notes file may hold translations after the English (scripts/release/notes-i18n.mjs): `notes` keeps the English
+// only, what Tauri's updater reads. The notes in every language are a file of their own, notes/<version>.json.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { splitNotes } from "./notes-i18n.mjs";
 
 export const BASE_URL = "https://skitchcraft.com/download";
 
@@ -75,7 +79,7 @@ export function buildManifest({ files, version, notes = "", readSignature, now =
     if (f.flatpak) downloads[`${link}-flatpak`] = key(f.flatpak);
   }
 
-  return { version, notes: notes.trim(), pub_date: now.toISOString(), platforms, downloads };
+  return { version, notes: splitNotes(notes).notes, pub_date: now.toISOString(), platforms, downloads };
 }
 
 /**

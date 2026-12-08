@@ -223,6 +223,8 @@ jobs:
         run: |
           node scripts/release/manifest.mjs release "$VERSION" "$RUNNER_TEMP/notes.txt" > latest.json
           cat latest.json
+          # the notes in every language, uploaded apart from the manifest (scripts/release/notes-i18n.mjs)
+          node scripts/release/notes-i18n.mjs json "$RUNNER_TEMP/notes.txt" "$VERSION" > notes.json
       - name: Upload to R2 (installers first, the manifest last)
         working-directory: site
         run: |
@@ -230,6 +232,9 @@ jobs:
           find ../release -type f | sort | while read -r f; do
             put "$VERSION/$(basename "$f")" "$f"
           done
+          if node -e 'process.exit(Object.keys(require("../notes.json").notes).length ? 0 : 1)'; then
+            put "notes/$VERSION.json" ../notes.json application/json
+          fi
           put "$VERSION/latest.json" ../latest.json application/json
           put latest.json ../latest.json application/json
       - name: Summary

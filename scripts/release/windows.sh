@@ -126,6 +126,8 @@ case $code in
      warn "cannot read $MANIFEST_URL: latest.json lists Windows only"; previous_version= ;;
 esac
 node scripts/release/manifest.mjs "$out/windows" "$version" "$notes_file" ${previous_version:+"$previous"} > "$out/latest.json"
+# the notes in every language, uploaded apart from the manifest (scripts/release/notes-i18n.mjs)
+node scripts/release/notes-i18n.mjs json "$notes_file" "$version" > "$out/notes.json"
 node -e 'const m = require(process.argv[1]); if (!m.platforms["windows-x86_64"]) process.exit(1)' "./$out/latest.json" ||
   die "the update bundle is not signed: latest.json has no Windows entry"
 
