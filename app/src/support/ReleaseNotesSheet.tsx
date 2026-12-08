@@ -8,7 +8,25 @@ import './support.css';
 
 export const RELEASES_URL = 'https://skitchcraft.com/download/releases.json';
 
-export interface Release { version: string; date: string | null; notes: string }
+export interface Release { version: string; date: string | null; notes: string; notesI18n: Record<string, string> }
+
+/** The translations of a version's notes, by language code: only strings ({} for versions before translations). */
+export function readTranslations(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1].trim() !== ''));
+}
+
+/** The notes of `version` in the interface language, from the site (notes/<version>.json, which may have been
+ * translated or fixed since the release), or `fallback`, the notes of the update manifest, when it has none. */
+export function publishedNotes(releases: Release[], version: string, fallback: string, lang = currentLang()): string {
+  const r = releases.find((x) => x.version === version);
+  return r ? localNotes(r.notes || fallback, r.notesI18n, lang) : fallback;
+}
+
+/** The notes in the interface language, or the English notes when they have no translation into it. */
+export function localNotes(notes: string, i18n: Record<string, string> | undefined, lang = currentLang()): string {
+  return i18n?.[lang]?.trim() || notes;
+}
 
 /** The releases of the site's answer; entries that are not a release are left out. */
 export function parseReleases(data: unknown): Release[] {
@@ -16,7 +34,7 @@ export function parseReleases(data: unknown): Release[] {
   if (!Array.isArray(list)) throw new Error('unexpected answer');
   return list.flatMap((r): Release[] => {
     if (!r || typeof r !== 'object' || typeof r.version !== 'string') return [];
-    return [{ version: r.version, date: typeof r.date === 'string' ? r.date : null, notes: typeof r.notes === 'string' ? r.notes : '' }];
+    return [{ version: r.version, date: typeof r.date === 'string' ? r.date : null, notes: typeof r.notes === 'string' ? r.notes : '', notesI18n: readTranslations(r.notes_i18n) }];
   });
 }
 
@@ -84,7 +102,7 @@ function formatDate(iso: string | null): string {
   try { return d.toLocaleDateString(currentLang(), { year: 'numeric', month: 'long', day: 'numeric' }); } catch { return d.toISOString().slice(0, 10); }
 }
 
-async function fetchReleases(): Promise<Release[]> {
+export async function fetchReleases(): Promise<Release[]> {
   const r = await fetch(RELEASES_URL, { cache: 'no-cache' });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return parseReleases(await r.json());
@@ -125,7 +143,7 @@ export function ReleaseNotesSheet({ version, onClose, load = fetchReleases }: { 
                   <span className="notes-date">{formatDate(r.date)}</span>
                 </h3>
                 {r.notes
-                  ? <ReleaseNotesBody notes={r.notes} />
+                  ? <ReleaseNotesBody notes={localNotes(r.notes, r.notesI18n)} />
                   : <p className="set-note">{t('No notes for this version.')}</p>}
               </section>
             ))}
