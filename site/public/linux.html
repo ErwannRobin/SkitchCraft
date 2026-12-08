@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-i18n>SkitchCraft for Linux</title>
+<meta name="description" content="Download SkitchCraft for Linux: the right package for your processor and your distribution, or one command that installs it.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff">
+<link rel="canonical" href="https://skitchcraft.com/linux">
+<link rel="icon" href="/img/icon.png">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/linux.css">
+<script type="module" src="/legal.js"></script>
+<script type="module" src="/linux.js"></script>
+</head>
+<body class="legal-page linux-page">
+<header class="top">
+  <a class="brand" href="/" aria-label="SkitchCraft, home">
+    <img src="/img/icon.png" width="36" height="36" alt="">
+    <span>SkitchCraft</span>
+  </a>
+  <nav class="top-nav" aria-label="Sections">
+    <a data-i18n href="/#capture">Capture</a>
+    <a data-i18n href="/#annotate">Annotate</a>
+    <a data-i18n href="/#share">Share</a>
+    <a data-i18n href="/#changes">Since Skitch</a>
+    <a data-i18n href="/#compare">Compare</a>
+  </nav>
+  <label class="lang-pick" data-code="en">
+    <svg class="lp-globe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>
+    <svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
+    <select aria-label="Language" autocomplete="off" data-lang-pick>
+      <option value="en" lang="en" selected>English</option>
+      <option value="zh" lang="zh">中文（简体）</option>
+      <option value="es" lang="es">Español</option>
+      <option value="hi" lang="hi">हिन्दी</option>
+      <option value="ar" lang="ar">العربية</option>
+      <option value="pt" lang="pt">Português</option>
+      <option value="bn" lang="bn">বাংলা</option>
+      <option value="ru" lang="ru">Русский</option>
+      <option value="ja" lang="ja">日本語</option>
+      <option value="de" lang="de">Deutsch</option>
+      <option value="fr" lang="fr">Français</option>
+      <option value="ko" lang="ko">한국어</option>
+      <option value="it" lang="it">Italiano</option>
+      <option value="tr" lang="tr">Türkçe</option>
+      <option value="vi" lang="vi">Tiếng Việt</option>
+      <option value="id" lang="id">Bahasa Indonesia</option>
+      <option value="pl" lang="pl">Polski</option>
+      <option value="nl" lang="nl">Nederlands</option>
+      <option value="th" lang="th">ไทย</option>
+      <option value="uk" lang="uk">Українська</option>
+    </select>
+  </label>
+  <button class="theme-btn" type="button" role="switch" aria-checked="false" aria-label="Dark mode" data-theme-toggle><svg class="th-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg><svg class="th-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z"/></svg></button>
+  <a data-i18n class="btn btn-ink" href="/#join">Get the beta</a>
+</header>
+
+<!-- The Linux downloads for the beta testers (linux.js): the processor, guessed from the browser, picks the files; the
+     AppImage is the one recommended, as it runs on any distribution. Kept out of search: the beta is private. -->
+<main class="wrap legal lx-page">
+  <h1 data-i18n>SkitchCraft for Linux</h1>
+  <p data-i18n>Pick the package for your computer. Not sure? Take the AppImage: it runs on any distribution.</p>
+
+  <h2 data-i18n>Your processor</h2>
+  <div class="lx-seg" role="radiogroup" aria-label="Processor">
+    <button type="button" role="radio" aria-checked="true" data-arch="x86_64">x86_64</button>
+    <button type="button" role="radio" aria-checked="false" data-arch="aarch64">ARM64</button>
+  </div>
+  <p data-i18n class="lx-note">Most PCs are x86_64 (Intel or AMD). To check, run <code>uname -m</code> in a terminal: it prints <code>x86_64</code> or <code>aarch64</code> (ARM64).</p>
+
+  <section class="lx-pick lx-main" data-format="appimage">
+    <h2 data-i18n>Recommended: the AppImage</h2>
+    <p data-i18n>One file that runs on any distribution, without installing anything. It updates itself.</p>
+    <a data-i18n class="btn btn-pink" href="/download/linux?src=linux-page" data-download>Download the AppImage</a>
+    <p data-i18n class="lx-missing" data-missing hidden>Not available for this processor yet.</p>
+    <p data-i18n class="lx-note">Then make it executable and open it:</p>
+    <pre class="lx-cmd"><code data-cmd></code></pre>
+  </section>
+
+  <h2 data-i18n>Other packages</h2>
+  <section class="lx-pick" data-format="deb">
+    <h3 data-i18n>.deb: Debian, Ubuntu, Linux Mint, Pop!_OS</h3>
+    <p data-i18n>Installs like any other app of your system. It updates itself (it asks for your password).</p>
+    <a data-i18n class="btn btn-ink" href="/download/linux-deb?src=linux-page" data-download>Download the .deb</a>
+    <p data-i18n class="lx-missing" data-missing hidden>Not available for this processor yet.</p>
+    <pre class="lx-cmd"><code data-cmd></code></pre>
+  </section>
+  <section class="lx-pick" data-format="rpm">
+    <h3 data-i18n>.rpm: Fedora, openSUSE, RHEL</h3>
+    <p data-i18n>Installs like any other app of your system. It updates itself (it asks for your password).</p>
+    <a data-i18n class="btn btn-ink" href="/download/linux-rpm?src=linux-page" data-download>Download the .rpm</a>
+    <p data-i18n class="lx-missing" data-missing hidden>Not available for this processor yet.</p>
+    <pre class="lx-cmd"><code data-cmd></code></pre>
+  </section>
+  <section class="lx-pick" data-format="flatpak">
+    <h3 data-i18n>Flatpak: Fedora Silverblue, SteamOS and other systems that use Flatpak</h3>
+    <p data-i18n>Runs in the Flatpak sandbox. It does not update itself: install each new version the same way.</p>
+    <a data-i18n class="btn btn-ink" href="/download/linux-flatpak?src=linux-page" data-download>Download the Flatpak</a>
+    <p data-i18n class="lx-missing" data-missing hidden>Not available for this processor yet.</p>
+    <pre class="lx-cmd"><code data-cmd></code></pre>
+  </section>
+
+  <h2 data-i18n>Or install it with one command</h2>
+  <p data-i18n>The script finds your processor and your distribution, then installs the right package. For a .deb or an .rpm, it asks for your password.</p>
+  <div class="lx-copy">
+    <pre class="lx-cmd"><code data-copy-text>curl -fsSL https://skitchcraft.com/install.sh | sh</code></pre>
+    <button data-i18n type="button" class="btn btn-ink" data-copy>Copy</button>
+  </div>
+  <p data-i18n class="lx-note">You can <a href="/install.sh">read the script</a> before you run it.</p>
+
+  <h2 data-i18n>Or ask your AI agent</h2>
+  <p data-i18n>Paste this prompt into an AI agent that can run commands on your computer.</p>
+  <div class="lx-copy">
+    <p data-i18n class="lx-prompt" data-copy-text>Install SkitchCraft on my Linux computer. First read the script <code>https://skitchcraft.com/install.sh</code> and tell me what it will do. Then run <code>curl -fsSL https://skitchcraft.com/install.sh | sh</code> and check that SkitchCraft opens. If something fails, the packages and their install commands are on <code>https://skitchcraft.com/linux</code>.</p>
+    <button data-i18n type="button" class="btn btn-ink" data-copy>Copy</button>
+  </div>
+
+  <p class="lx-version" data-version hidden></p>
+
+  <footer class="foot">
+    <span>© 2026 SkitchCraft</span>
+    <a data-i18n href="/privacy">Privacy policy</a>
+    <a data-i18n href="https://x.com/skitchcraft" rel="me">SkitchCraft on X</a>
+  </footer>
+</main>
+</body>
+</html>

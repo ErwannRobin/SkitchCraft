@@ -15,12 +15,14 @@ const markup = (s) => (s.match(/<[^>]+>/g) ?? []).sort().join(' ');
 const privacy = await readFile(`${PUBLIC}privacy.html`, 'utf8');
 const lost = await readFile(`${PUBLIC}404.html`, 'utf8');
 const feedback = await readFile(`${PUBLIC}feedback.html`, 'utf8');
+const linux = await readFile(`${PUBLIC}linux.html`, 'utf8');
 
 test('the pages have no text outside data-i18n', () => {
   assert.doesNotThrow(() => parsePage(html));
   assert.doesNotThrow(() => parsePage(privacy));
   assert.doesNotThrow(() => parsePage(lost));
   assert.doesNotThrow(() => parsePage(feedback));
+  assert.doesNotThrow(() => parsePage(linux));
 });
 
 test('the link preview has no text outside data-i18n, and a picture in every language', async () => {
@@ -83,6 +85,18 @@ for (const code of codes) {
     assert.equal(out.match(/ selected>/g).length, 1);
   });
 
+  test(`${code}: the Linux downloads are written, and their links stay in the language`, async () => {
+    const out = renderPage(linux, parsePage(linux), code, await loadLocale(code), 'linux');
+    assert.match(out, new RegExp(`<html lang="${code}"${RTL.has(code) ? ' dir="rtl"' : ''}>`));
+    assert.match(out, new RegExp(`<link rel="canonical" href="https://skitchcraft.com/${code}/linux">`));
+    assert.doesNotMatch(out, /href="\/(privacy|feedback|linux)?"/);
+    assert.match(out, new RegExp(`<link rel="modulepreload" href="/locales/${code}.js">`));
+    // the downloads and the script are the same files in every language
+    assert.match(out, /<a href="\/install\.sh">/);
+    assert.match(out, /href="\/download\/linux-deb\?src=linux-page"/);
+    assert.equal(out.match(/ selected>/g).length, 1);
+  });
+
   test(`${code}: the page not found is written, and its links stay in the language`, async () => {
     const out = renderPage(lost, parsePage(lost), code, await loadLocale(code), '404');
     assert.match(out, new RegExp(`<html lang="${code}"${RTL.has(code) ? ' dir="rtl"' : ''}>`));
@@ -127,6 +141,13 @@ test('the feedback page has the privacy policy header', () => {
   assert.equal(header(feedback), header(privacy));
   assert.deepEqual([...feedback.matchAll(/<link rel="alternate" hreflang="([a-z]{2})" href="([^"]+)"/g)].map((m) => [m[1], m[2]]),
     LANGUAGES.map((l) => [l.code, `https://skitchcraft.com/${l.code === 'en' ? '' : `${l.code}/`}feedback`]));
+});
+
+test('the Linux downloads have the privacy policy header, and are kept out of search', () => {
+  const header = (s) => s.match(/<header class="top">[\s\S]*?<\/header>/)[0];
+  assert.equal(header(linux), header(privacy));
+  assert.match(linux, /<meta name="robots" content="noindex">/);
+  assert.doesNotMatch(sitemap(), /\/linux/);
 });
 
 test('the page not found has the privacy policy header, is kept out of search, and links only to absolute addresses', () => {

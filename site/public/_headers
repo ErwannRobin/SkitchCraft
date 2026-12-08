@@ -9,3 +9,8 @@
 
 /img/*
   Cache-Control: public, max-age=86400
+
+# Readable in the browser (the Linux page links to it), and soon fresh after a change
+/install.sh
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=300
