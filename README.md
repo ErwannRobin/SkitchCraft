@@ -258,7 +258,7 @@ crates/sc-db         SQLite recents and crash-recovery snapshots
 crates/sc-bench      headless benchmark (synthetic and real images)
 app/                 React + TypeScript UI (WebGL2 tile renderer, annotation overlay)
 app/src-tauri        Tauri 2 shell (commands + sc:// tile protocol)
-site/                landing page for the private beta + the Cloudflare Worker behind its e-mail form
+site/                landing page and downloads for the public beta + the Cloudflare Worker behind it
 promo/               promo video studio: motion-design videos in every format, length, language and theme, ElevenLabs voice-over
 ```
 

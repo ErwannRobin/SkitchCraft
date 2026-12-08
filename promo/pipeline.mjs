@@ -15,7 +15,7 @@ export const defaultJobs = () => Math.max(1, Math.min(6, Math.floor(cpus().lengt
 
 /** Every option of a video, with its default. */
 export const DEFAULTS = {
-  lang: 'en', format: '16:9', length: 30, theme: 'light', cta: 'beta', fps: 30, res: '1080p', quality: 'high', container: 'mp4',
+  lang: 'en', format: '16:9', length: 30, theme: 'light', cta: 'download', fps: 30, res: '1080p', quality: 'high', container: 'mp4',
   voice: true, voiceId: process.env.ELEVENLABS_VOICE_ID || DEFAULT_VOICE, model: null, sfx: true, music: 'synth', subs: false,
 };
 

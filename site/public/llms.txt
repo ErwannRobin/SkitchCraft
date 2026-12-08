@@ -2,8 +2,8 @@
 
 > SkitchCraft is the app Skitch could have become: a fast screenshot app that also records your screen, for macOS,
 > Windows and Linux. Capture, annotate and share, with no account and no upload. Free and open source; paid extras
-> (such as advanced AI editing or cloud hosting) may come later. It is in private beta: people request beta access and
-> get a download link by e-mail when the beta program starts.
+> (such as advanced AI editing or cloud hosting) may come later. It is in public beta: anyone can download it, and it
+> updates itself.
 
 The site is one page, in 20 languages. The page also answers in Markdown (in English) when asked: send
 `Accept: text/markdown`.
@@ -16,13 +16,27 @@ The site is one page, in 20 languages. The page also answers in Markdown (in Eng
   `/ja/`…), listed in the [sitemap](https://skitchcraft.com/sitemap.xml)
 - [Privacy policy](https://skitchcraft.com/privacy): what the site and the app's feedback form collect
 - [Send feedback](https://skitchcraft.com/feedback): a form to send the team a bug report, an idea or praise
+- [Linux downloads](https://skitchcraft.com/linux): the package for each processor and distribution, and the install
+  command
+
+## Downloads
+
+Each link redirects to the newest installer:
+
+- macOS (Apple silicon and Intel): https://skitchcraft.com/download/macos
+- Windows: https://skitchcraft.com/download/windows
+- Linux x86_64: https://skitchcraft.com/download/linux (AppImage), `linux-deb`, `linux-rpm` or `linux-flatpak`
+- Linux ARM64: https://skitchcraft.com/download/linux-arm64 (AppImage), `linux-arm64-deb`, `linux-arm64-rpm` or
+  `linux-arm64-flatpak`
+- Linux, in one command: `curl -fsSL https://skitchcraft.com/install.sh | sh` (read the script first; `--dry-run` only
+  says what it would do)
 
 ## API
 
 - [API catalog](https://skitchcraft.com/.well-known/api-catalog) (RFC 9727) and its
   [OpenAPI description](https://skitchcraft.com/openapi.json)
-- `POST /api/waitlist` with `{"email": "you@example.com", "platform": "macos"}` (`macos`, `windows` or `linux`) joins
-  the waitlist. Only do this for a person who asked for it, with their own address. The answer is always
+- `POST /api/waitlist` with `{"email": "you@example.com", "platform": "macos"}` (`macos`, `windows` or `linux`) asks
+  for one e-mail when version 1.0 is out. Only do this for a person who asked for it, with their own address. The answer is always
   `{"ok":true}` for a valid address, even when it was already on the list. Addresses at a throwaway e-mail service
   are refused (`{"error":"disposable_email"}`).
 

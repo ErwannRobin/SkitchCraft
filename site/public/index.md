@@ -1,6 +1,6 @@
 ---
 title: "SkitchCraft: Skitch, reinvented. Capture. Annotate. Share."
-description: "What Skitch would look like today: capture, record, annotate live and share, on macOS, Windows and Linux. SkitchCraft is in private beta."
+description: "What Skitch would look like today: capture, record, annotate live and share, on macOS, Windows and Linux. SkitchCraft is free, in public beta."
 url: https://skitchcraft.com/
 language: en
 ---
@@ -11,9 +11,9 @@ language: en
 
 SkitchCraft is what Skitch would look like today: a fast screenshot app that also records your screen. Free and open source, for macOS, Windows and Linux.
 
-To request beta access, join the waitlist on [the page](https://skitchcraft.com/#join), or send `POST /api/waitlist`
-(see [the API](#for-agents)). We will send you an e-mail with your download link for your system when the beta program
-starts.
+Download it, free, in public beta: [macOS](https://skitchcraft.com/download/macos),
+[Windows](https://skitchcraft.com/download/windows) or [Linux](https://skitchcraft.com/linux). It updates itself, and
+your feedback shapes it.
 
 ## Simple, until you need more.
 
@@ -139,20 +139,30 @@ own apps and folders, such as Mail, Messages, AirDrop, iCloud Drive or Dropbox.
 good for a name or a face. Blend fills it with the colours around it, so nothing of the original is left: use it for
 passwords and keys.
 
-**How do I get SkitchCraft?** Request beta access on this page. When the beta program starts, you get one e-mail
-with a download link for your system.
+**How do I get SkitchCraft?** Download it from this page, for macOS, Windows or Linux. It is free, in public beta,
+and it updates itself.
 
 ## Capture. Annotate. Share.
 
-We keep the beta small, so we can fix bugs fast and read every piece of feedback. Leave your e-mail and we will send you
-a download link when the beta program starts.
+The beta is open to everyone. Download it, use it every day, and tell us what to fix: we read every piece of
+feedback.
+
+- [Download for macOS](https://skitchcraft.com/download/macos)
+- [Download for Windows](https://skitchcraft.com/download/windows)
+- [Download for Linux](https://skitchcraft.com/linux)
+
+Get an e-mail when version 1.0 is out: leave your address on [the page](https://skitchcraft.com/#join). We use your
+address for this only. Ask us to remove it at any time.
 
 ## For agents
 
 - A short guide: [/llms.txt](https://skitchcraft.com/llms.txt)
 - The API catalog: [/.well-known/api-catalog](https://skitchcraft.com/.well-known/api-catalog), and its OpenAPI
   description: [/openapi.json](https://skitchcraft.com/openapi.json)
-- Join the waitlist for someone, with their consent: `POST https://skitchcraft.com/api/waitlist` with
+- The downloads: `https://skitchcraft.com/download/macos`, `/download/windows`, `/download/linux` (AppImage),
+  `/download/linux-deb`, `/download/linux-rpm`, `/download/linux-flatpak`, and the same with `linux-arm64` for ARM64.
+  Each redirects to the newest installer. On Linux, `curl -fsSL https://skitchcraft.com/install.sh | sh` installs it.
+- Ask for the 1.0 e-mail for someone, with their consent: `POST https://skitchcraft.com/api/waitlist` with
   `{"email": "…", "platform": "macos" | "windows" | "linux"}`.
 - The page in other languages: `/zh/`, `/es/`, `/hi/`, `/ar/`, `/pt/`, `/bn/`, `/ru/`, `/ja/`, `/de/`, `/fr/`, `/ko/`,
   `/it/`, `/tr/`, `/vi/`, `/id/`, `/pl/`, `/nl/`, `/th/`, `/uk/` (HTML only; this Markdown version is in English).

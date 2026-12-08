@@ -92,7 +92,9 @@ test("the static agent files are consistent", async () => {
   const read = (name) => readFile(new URL(name, PUBLIC), "utf8");
   const openapi = JSON.parse(await read("openapi.json"));
   assert.ok(openapi.paths["/api/waitlist"].post);
-  assert.ok(!Object.keys(openapi.paths).some((p) => p.startsWith("/download")), "the beta downloads stay unlisted");
+  assert.ok(openapi.paths["/download/{target}"].get, "the public beta downloads are listed");
+  const { PLATFORM_LINKS } = await import("./downloads.js");
+  assert.deepEqual(new Set(openapi.paths["/download/{target}"].get.parameters[0].schema.enum), PLATFORM_LINKS);
   const robots = await read("robots.txt");
   const groups = robots.split(/\n\s*\n/).filter((g) => /^User-agent:/m.test(g));
   assert.ok(groups.length >= 2);
