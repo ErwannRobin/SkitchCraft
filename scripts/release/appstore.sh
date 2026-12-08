@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the Mac App Store package (.pkg) on this Mac, ready to upload with Apple's Transporter app.
-# Run it with `make release-appstore`. Setup and limits: docs/app-store.md.
+# Run it with `make release-mac-appstore`. Setup and limits: docs/app-store.md.
 #
 #   APPLE_TEAM_ID=ABCDE12345  required: the team ID (developer.apple.com, Account, Membership details)
 #   PROFILE=path              required: the "Mac App Store Connect" provisioning profile of the app's bundle ID

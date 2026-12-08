@@ -20,7 +20,7 @@ SELFTEST_REPORT ?= target/selftest.json
         typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export version release-notes release-mac release-mac-upload release-mac-setup release-windows release-windows-upload release-windows-setup \
         bundle-linux release-linux release-linux-upload release-linux-setup \
         bundle-linux-arm64 release-linux-arm64 release-linux-arm64-upload release-linux-arm64-setup \
-        release-appstore promo promo-studio promo-test \
+        release-mac-appstore promo promo-studio promo-test \
         pull prune clean distclean
 
 help: ## List available targets
@@ -150,7 +150,7 @@ release-linux-arm64-upload: $(SITE_DEPS) ## Upload the ARM64 Linux release alrea
 release-linux-arm64-setup: ## What an ARM64 Linux build needs (on a Mac, its Docker image): release-linux-setup with ARCH=aarch64
 	@ARCH=aarch64 ./scripts/release/linux-setup.sh
 
-release-appstore: $(APP_DEPS) ## Build the Mac App Store package (.pkg) here, for Transporter (docs/app-store.md)
+release-mac-appstore: $(APP_DEPS) ## Build the Mac App Store package (.pkg) here, for Transporter (docs/app-store.md)
 	@./scripts/release/appstore.sh
 
 ## Site
