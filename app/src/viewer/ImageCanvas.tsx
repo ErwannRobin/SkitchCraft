@@ -103,6 +103,7 @@ interface GestureState { selection: boolean; scale0: number; anchor: Point; rot:
 interface ViewRotation { deg: number; animate: boolean }
 const ZOOM_EASE = 0.3;
 const ROTATION_SETTLE_MS = 3000;
+const NO_PICTURE = { visibility: 'hidden' } as const;
 /** Angle difference folded into (-180, 180]. */
 const normalizeDelta = (d: number) => { const r = ((((d + 180) % 360) + 360) % 360) - 180; return r === -180 ? 180 : r; };
 /** The colour of an animation's frame at image pixel `px`: the animation plays in an element above the canvas. */
@@ -547,8 +548,10 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
           transition: viewRot.animate && !preview ? 'transform 150ms ease-out' : 'none',
         }}
       >
+        {/* hidden without a picture: some drivers (WebKitGTK in a VM without GPU) keep showing the last picture after
+            the canvas is cleared */}
         <canvas ref={canvas} className="gl-canvas" aria-label={t('Image viewer')} role="img"
-          style={warp && doc ? { transformOrigin: '0 0', transform: cssMatrix(throughView(warp, view.scale, vp.width / 2 - view.cx * view.scale, vp.height / 2 - view.cy * view.scale)) }
+          style={!doc ? NO_PICTURE : warp ? { transformOrigin: '0 0', transform: cssMatrix(throughView(warp, view.scale, vp.width / 2 - view.cx * view.scale, vp.height / 2 - view.cy * view.scale)) }
             : props.clip ? { clipPath: clipInset(props.clip, view, vp) } : undefined} />
         {doc && !props.clip && props.extent && grown(props.extent, doc) && (
           <div className="paper-frame" aria-hidden="true" style={{
