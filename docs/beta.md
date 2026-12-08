@@ -1,6 +1,7 @@
-# Private beta: releases, updates and feedback
+# Public beta: releases, updates and feedback
 
-How a beta build gets to testers, how it updates itself, and how their feedback comes back.
+SkitchCraft is in public beta: anyone can download it from skitchcraft.com. (Until December 2026 it was a
+private beta, with a waitlist.) How a beta build gets to testers, how it updates itself, and how their feedback comes back.
 
 ```
 tag v0.1.0 ──▶ .github/workflows/release.yml ──▶ R2 bucket skitchcraft-releases
@@ -120,7 +121,7 @@ xcrun notarytool history --keychain-profile skitchcraft          # In Progress, 
 xcrun notarytool log <submission-id> --keychain-profile skitchcraft   # why it is Invalid
 ```
 
-### 5. Windows signing (optional for a small beta)
+### 5. Windows signing (recommended for the public beta)
 
 The workflow does not sign the Windows installer yet. Testers see "Windows protected your PC": they click **More
 info**, then **Run anyway**. To remove it later, the cheapest route today is Azure Trusted Signing (about 10 USD a
@@ -205,7 +206,8 @@ tokens, which does not fit a CI runner well.
 To test the build without publishing: Actions, Release, "Run workflow", leave "publish" unticked. The installers are
 attached to the run.
 
-Links to give testers (always the newest version):
+The download links (always the newest version). The site's download buttons use them, with `?src=hero` or
+`?src=footer`:
 
 - macOS (Apple silicon and Intel): <https://skitchcraft.com/download/macos>
 - Windows: <https://skitchcraft.com/download/windows>
@@ -221,8 +223,7 @@ To know where downloads come from, add a tag to the link: `https://skitchcraft.c
 (letters, digits, `_` and `-`, at most 32). The admin page's Downloads tab counts the downloads per source, platform,
 version and country (see [`site/README.md`](../site/README.md#admin-page)).
 
-Anyone with a link can download; the links are not secret. That is fine for a beta of a free app, but do not post
-them publicly if you want to keep the beta small.
+The beta is public: the home page links to these, and `/linux` is in the sitemap. Post them anywhere.
 
 ### Without GitHub Actions (macOS, Windows or Linux)
 
@@ -355,17 +356,21 @@ The Worker keeps at most 20 messages per hour per address (rate limit on a hash 
 Suggested routine: read the export twice a week, copy real bugs to GitHub issues (labels `beta`, `bug` or `idea`),
 and answer the testers who left an e-mail. Answering fast is the best way to keep testers sending feedback.
 
-## Inviting testers
+## The e-mail list
 
-`make site-export` gives the waitlist. Start small (10 to 20 people, mixed systems), then grow each release.
+The site's footer form (`/api/waitlist`) now only asks for **one e-mail when version 1.0 is out**; the page says the
+address is used for nothing else. `make site-export` gives the list.
 
-Invitation e-mail (adapt freely):
+The people who joined during the private beta were promised a download link: send them the e-mail below once, then
+mark them as sent in the admin page (Waitlist tab). After that, write to the list only for the 1.0 launch.
 
-> **Subject: Your SkitchCraft beta is ready**
+Public beta e-mail (adapt freely):
+
+> **Subject: SkitchCraft is ready for you**
 >
 > Hi,
 >
-> Thank you for joining the SkitchCraft waitlist. The private beta is ready for you:
+> Thank you for joining the SkitchCraft waitlist. The beta is now open to everyone, and it is ready for you:
 >
 > - macOS: https://skitchcraft.com/download/macos
 > - Windows: https://skitchcraft.com/download/windows
@@ -385,7 +390,7 @@ Invitation e-mail (adapt freely):
 > - After your first day: https://tally.so/r/yXYrzW?email=TESTER_EMAIL (about three minutes)
 > - After one week: https://tally.so/r/5XxoVb?email=TESTER_EMAIL (about three minutes)
 >
-> We will also send you a reminder for each.
+> The app also offers them in a small card, at the right time.
 >
 > This is a beta: keep a copy of anything important you annotate.
 >
@@ -398,10 +403,10 @@ Replace `TESTER_EMAIL` with the tester's address, so the surveys can be matched 
 
 Two Tally forms, described in [beta-surveys.md](beta-surveys.md):
 
-- **Day 1** (<https://tally.so/r/yXYrzW>): first impressions, and how SkitchCraft compares with Skitch. Send a
-  reminder the day after the invitation.
+- **Day 1** (<https://tally.so/r/yXYrzW>): first impressions, and how SkitchCraft compares with Skitch. The app offers it from day 1
+  (below).
 - **Week 1** (<https://tally.so/r/5XxoVb>): usage, frustrations and the "very disappointed" question (over 40 % "very
-  disappointed" is a strong sign). Send a reminder one week after the invitation.
+  disappointed" is a strong sign). The app offers it from day 7.
 
 The app also offers them by itself (`app/src/support/surveys.ts`), in a small card in a corner of the window:
 the Day 1 survey from one day after the first start (until day 7), the Week 1 survey from day 7 (until day 30). Each
@@ -411,7 +416,7 @@ opens the survey that fits at any time.
 
 Read the answers in Tally (workspace "My workspace").
 
-## Before a wider beta
+## Before 1.0
 
 - A license for the code (the README says open source, but there is no `LICENSE` file yet).
 - A privacy note on the site saying what the app sends: feedback when asked, and the daily update check.

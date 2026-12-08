@@ -1,6 +1,6 @@
 # SkitchCraft site
 
-A one-page teaser for the private beta, plus the small backend behind its e-mail form.
+A one-page site for the public beta, with the download buttons, plus the small backend behind it.
 
 - `public/` is the static page (HTML, CSS, JS modules, images, fonts, and `_headers` with the security headers). No
   build step.
@@ -14,13 +14,11 @@ A one-page teaser for the private beta, plus the small backend behind its e-mail
     `feedback.css`). It posts to `/api/feedback`. The app's "Continue in your browser" opens it with the draft and the
     diagnostics in the address's fragment (`#feedback=…`, see `feedback-link.js`); the page keeps them in session
     storage and takes the fragment out of the address. Opened directly, it attaches the browser's name and system.
-  - `linux.html` (with `linux.js`, `linux-pick.js` and `linux.css`) is the Linux download page, `/linux`, for the beta
-    testers: it picks the processor (`?arch=arm64`, else guessed from the browser: Chromium's client hints, Firefox's
+  - `linux.html` (with `linux.js`, `linux-pick.js` and `linux.css`) is the Linux download page, `/linux`: it picks the processor (`?arch=arm64`, else guessed from the browser: Chromium's client hints, Firefox's
     user agent), recommends the AppImage, offers the `.deb`, `.rpm` and Flatpak, and shows the command that installs
     each file (names from `/download/latest.json`), the install script's command, and a prompt to paste into an AI
     agent that can run commands. Packages not published for that processor are marked so. Its
-    `?src=` tag goes along to the downloads (default `linux-page`). It is marked `noindex` and left out of the sitemap:
-    the beta is private.
+    `?src=` tag goes along to the downloads (default `linux-page`).
   - `install.sh` is the Linux install script, `curl -fsSL https://skitchcraft.com/install.sh | sh`: it reads the
     processor (`uname -m`) and the system's package tools, then installs the `.deb` (apt) or the `.rpm` (dnf, zypper,
     yum) with sudo, or else the AppImage in `~/.local/bin` with a menu entry. `--appimage`, `--deb`, `--rpm`,
@@ -29,6 +27,10 @@ A one-page teaser for the private beta, plus the small backend behind its e-mail
   - `404.html` is the page not found. Cloudflare serves the nearest `404.html` for any missing address
     (`not_found_handling` in `wrangler.jsonc`), so `/fr/nothing` gets `/fr/404.html`. Every link and file in it is
     absolute, and it is marked `noindex` and left out of the sitemap.
+  - The home page has a download button per system, in the hero (`?src=hero`) and at the bottom (`?src=footer`);
+    `app.js` guesses the visitor's system from the browser and puts its button first, in pink (on a phone, the order
+    stays). Linux leads to `/linux`. Below the bottom buttons, an e-mail form asks for one e-mail when version 1.0 is out
+    (`POST /api/waitlist`).
   - `demo.js` is the annotation demo (simple and advanced mode), `studio.js` the recording demo, `hide.js` the redact
     tools demo (pixelate or blend, rectangle or circle), `app.js` the rest.
   - Under the annotation demo, the replay button draws the first marks again, and "Screenshot" saves the whole window
@@ -37,10 +39,10 @@ A one-page teaser for the private beta, plus the small backend behind its e-mail
     1.11.13, MIT, vendored because the CSP allows no other script origin), loaded on the first use.
 - `src/worker.js` is a Cloudflare Worker. It serves `public/` and handles the API. It has no dependencies and no
   build step.
-  - `POST /api/waitlist` stores sign-ups in Workers KV.
+  - `POST /api/waitlist` stores the addresses of the e-mail form (one e-mail for 1.0) in Workers KV.
   - `POST /api/feedback` (`src/feedback.js`) stores the messages sent from the app and from the feedback page, in the
     same namespace under `feedback:` keys.
-  - `GET /download/*` (`src/downloads.js`) serves the beta builds and the update manifest from the R2 bucket
+  - `GET /download/*` (`src/downloads.js`) serves the builds and the update manifest from the R2 bucket
     `skitchcraft-releases`, and counts each download in KV under `download:` keys. See [`docs/beta.md`](../docs/beta.md).
   - `src/agents.js` makes the page readable by AI agents (see [Agents](#agents)).
   - `GET /admin/` (`src/admin.js`, with `public/admin/`) is the admin page: the waitlist, the feedback, the
@@ -108,8 +110,8 @@ What lets AI agents read the site and use its API (checked by Cloudflare's Agent
 - Those pages carry a `Link` header naming the Markdown, `/.well-known/api-catalog`, `/openapi.json` and `/llms.txt`,
   and `Vary: Accept`.
 - `/.well-known/api-catalog` (an [RFC 9727](https://www.rfc-editor.org/rfc/rfc9727) linkset, made by the Worker) points
-  to `public/openapi.json`, which describes `POST /api/waitlist`. The downloads are left out on purpose: they are the
-  private beta.
+  to `public/openapi.json`, which describes `POST /api/waitlist`, `GET /download/{target}` and
+  `GET /download/latest.json`. A test keeps its targets the same as the Worker's.
 - `public/llms.txt` is a short guide for agents.
 
 Because the Worker now runs for the pages, every page view is a Worker request (and is in Workers Logs).
@@ -189,7 +191,7 @@ npm test
 - `platform` is `macos`, `windows`, `linux` or `unknown` (anything else is stored as `unknown`).
 - `source` and `locale` are cut to 32 characters and limited to letters, digits, `_` and `-`.
 - `website` is a honeypot: leave it empty. If it is filled, the response looks like a success and nothing is stored.
-- Addresses at a throwaway e-mail service, or at a subdomain of one, are refused: the beta link would reach nobody.
+- Addresses at a throwaway e-mail service, or at a subdomain of one, are refused: the 1.0 e-mail would reach nobody.
   The list is `src/disposable-domains.js`, made from the community
   [disposable-email-domains](https://github.com/disposable-email-domains/disposable-email-domains) list (CC0);
   `npm run disposable` refreshes it.
