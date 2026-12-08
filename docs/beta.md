@@ -175,7 +175,9 @@ Links to give testers (always the newest version):
 
 - macOS (Apple silicon and Intel): <https://skitchcraft.com/download/macos>
 - Windows: <https://skitchcraft.com/download/windows>
-- Linux: <https://skitchcraft.com/download/linux> (AppImage), <https://skitchcraft.com/download/linux-deb>,
+- Linux: <https://skitchcraft.com/linux>, a page that picks the package for the tester's processor and system, or
+  `curl -fsSL https://skitchcraft.com/install.sh | sh`, which installs it. The direct links:
+  <https://skitchcraft.com/download/linux> (AppImage), <https://skitchcraft.com/download/linux-deb>,
   <https://skitchcraft.com/download/linux-rpm> or <https://skitchcraft.com/download/linux-flatpak>
 - Linux ARM64: <https://skitchcraft.com/download/linux-arm64> (AppImage),
   <https://skitchcraft.com/download/linux-arm64-deb>, <https://skitchcraft.com/download/linux-arm64-rpm> or
@@ -325,7 +327,7 @@ Invitation e-mail (adapt freely):
 >
 > - macOS: https://skitchcraft.com/download/macos
 > - Windows: https://skitchcraft.com/download/windows
-> - Linux: https://skitchcraft.com/download/linux
+> - Linux: https://skitchcraft.com/linux (or run `curl -fsSL https://skitchcraft.com/install.sh | sh`)
 >
 > It updates itself, so you will always have the newest build.
 >
