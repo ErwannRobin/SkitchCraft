@@ -260,3 +260,54 @@ test("the downloads list comes from the counted downloads", async () => {
   assert.deepEqual(records[1], record);
   assert.equal((await get("/admin/api/downloads", {}, env)).status, 401);
 });
+
+test("the releases list every version folder with its files and targets, and what /download/ serves now", async () => {
+  const files = {
+    "latest.json": JSON.stringify({
+      version: "0.2.0",
+      platforms: { "darwin-aarch64": {}, "darwin-x86_64": {}, "linux-x86_64": {} },
+      downloads: { macos: "0.2.0/SkitchCraft_0.2.0_universal.dmg", linux: "0.2.0/SkitchCraft_0.2.0_amd64.AppImage", windows: "0.1.0/SkitchCraft_0.1.0_x64-setup.exe" },
+    }),
+    "0.2.0/latest.json": JSON.stringify({ version: "0.2.0", pub_date: "2026-11-02T10:00:00Z", platforms: { "darwin-aarch64": {}, "linux-x86_64": {}, "linux-aarch64-deb": {} } }),
+    "0.2.0/SkitchCraft_0.2.0_universal.dmg": "dmg",
+    "0.2.0/SkitchCraft.app.tar.gz": "bundle",
+    "0.2.0/SkitchCraft_0.2.0_amd64.AppImage": "appimage",
+    "0.2.0/SkitchCraft_0.2.0_arm64.deb": "deb",
+    "0.10.0-beta.1/SkitchCraft_0.10.0-beta.1_x64-setup.exe": "exe",
+    "0.1.0/SkitchCraft_0.1.0_x64-setup.exe": "exe",
+    "0.1.0/SkitchCraft_0.1.0_x64-setup.exe.sig": "sig",
+    "notes/0.2.0.json": "{}",
+  };
+  const object = (key) => ({ key, size: files[key].length, uploaded: new Date("2026-11-02T10:00:00Z"), text: async () => files[key] });
+  const env = makeEnv();
+  env.RELEASES = {
+    get: async (key) => (key in files ? object(key) : null),
+    list: async ({ prefix = "", delimiter }) => {
+      const keys = Object.keys(files).filter((k) => k.startsWith(prefix)).sort();
+      if (delimiter) return { objects: [], delimitedPrefixes: [...new Set(keys.filter((k) => k.includes("/")).map((k) => k.slice(0, k.indexOf("/") + 1)))], truncated: false };
+      return { objects: keys.map(object), truncated: false };
+    },
+  };
+  const res = await get("/admin/api/releases", auth(), env);
+  assert.equal(res.status, 200);
+  const { latest, releases } = await res.json();
+  assert.equal(latest.version, "0.2.0");
+  assert.equal(latest.downloads.windows, "0.1.0/SkitchCraft_0.1.0_x64-setup.exe");
+  assert.deepEqual(latest.updates, ["macos", "linux"]);
+  assert.deepEqual(releases.map((r) => r.version), ["0.10.0-beta.1", "0.2.0", "0.1.0"]);
+  const [beta, current, old] = releases;
+  assert.equal(beta.manifest, false);
+  assert.equal(beta.date, null);
+  assert.equal(current.date, "2026-11-02T10:00:00Z");
+  assert.deepEqual(current.updates, ["macos", "linux", "linux-arm64-deb"]);
+  assert.deepEqual(
+    Object.fromEntries(current.files.map((f) => [f.name, f.link])),
+    { "SkitchCraft.app.tar.gz": null, "SkitchCraft_0.2.0_amd64.AppImage": "linux", "SkitchCraft_0.2.0_arm64.deb": "linux-arm64-deb", "SkitchCraft_0.2.0_universal.dmg": "macos", "latest.json": null },
+  );
+  assert.deepEqual(old.files.map((f) => [f.name, f.link, f.size]), [["SkitchCraft_0.1.0_x64-setup.exe", "windows", 3], ["SkitchCraft_0.1.0_x64-setup.exe.sig", null, 3]]);
+});
+
+test("without a bucket, the releases are empty", async () => {
+  const res = await get("/admin/api/releases");
+  assert.deepEqual(await res.json(), { latest: null, releases: [] });
+});
