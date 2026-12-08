@@ -54,6 +54,12 @@ pub fn capture_capabilities() -> Capabilities {
     sc_capture::capabilities()
 }
 
+/// What is missing for screenshots on this machine (Linux: the desktop's screenshot tool), and how to install it.
+#[tauri::command]
+pub fn capture_setup() -> sc_capture::record::Setup {
+    sc_capture::capture_setup()
+}
+
 #[tauri::command]
 pub fn capture_permission() -> Permission {
     sc_capture::permission()

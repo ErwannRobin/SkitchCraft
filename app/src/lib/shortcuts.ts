@@ -62,6 +62,7 @@ export function displayShortcut(s: string, mac: boolean): string {
 
 export const isMacPlatform = (): boolean => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent);
 export const isWindowsPlatform = (): boolean => typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent);
+export const isLinuxPlatform = (): boolean => typeof navigator !== 'undefined' && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
 
 /** File and window shortcuts handled by App (docs/p0-completion.md "Keyboard"). */
 export type SessionKeyAction = 'open' | 'openFolder' | 'save' | 'saveAs' | 'saveDocument' | 'paste' | 'pasteReplace' | 'settings' | 'newWindow' | 'closeImage' | 'closeWindow';

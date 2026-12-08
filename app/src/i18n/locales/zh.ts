@@ -879,5 +879,10 @@ const strings: Record<string, string> = {
   "The update server did not answer in time.": "更新服务器未及时响应。",
   "This copy of SkitchCraft ({v}) does not update itself.": "此 SkitchCraft（{v}）不会自动更新。",
   "Get new versions where you installed it: skitchcraft.com, an app store, Flatpak or your package manager.": "请从安装来源获取新版本：skitchcraft.com、应用商店、Flatpak 或软件包管理器。",
+  "Set up screenshots": "设置截图",
+  "Screenshots are ready.": "截图已就绪。",
+  "Take screenshot": "截图",
+  "Screenshots are not available on this computer": "此电脑无法截图",
+  "To take screenshots, SkitchCraft needs {tools}. It is free, but it is not installed on this computer.": "要截图，SkitchCraft 需要 {tools}。它是免费的，但此电脑尚未安装。",
 };
 export default strings;

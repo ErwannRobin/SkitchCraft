@@ -192,7 +192,7 @@ Run events (`windows::on_run_event`):
 
 ### Native menu (macOS only)
 
-Built in `menu::setup`. Windows and Linux show no menu bar; the top bar and ⌘K palette cover everything. Custom items emit `menu-command { id }` to the focused window. **Ids are command registry ids** (`app/src/ui/commands.ts`). Accelerators in parentheses.
+Built in `menu::setup`. Windows and Linux draw the same menus in the app's own title bar (`app/src/platform/windowsMenu.ts`). Custom items emit `menu-command { id }` to the focused window. **Ids are command registry ids** (`app/src/ui/commands.ts`). Accelerators in parentheses.
 
 - **App:** About (predefined), Settings… `app.settings` (⌘,), Services, Hide, Hide Others, Show All, Quit (predefined; goes through `ExitRequested`).
 - **File:**

@@ -519,7 +519,7 @@ html.overhang[data-theme="dark"] .app { outline-color: rgba(255,255,255,.14); }
 .win-edge.nw { top: 0; left: 0; cursor: nwse-resize; } .win-edge.se { bottom: 0; right: 0; cursor: nwse-resize; }
 .win-edge.ne { top: 0; right: 0; cursor: nesw-resize; } .win-edge.sw { bottom: 0; left: 0; cursor: nesw-resize; }
 
-/* Windows: no system frame; the app's title bar (TitleBar.tsx) has the menus and the window buttons, in the window's
+/* Windows and Linux: no system frame; the app's title bar (TitleBar.tsx) has the menus and the window buttons, in the window's
    colours. Its colour is the top of the toolbar's gradient, so the two read as one band. */
 :root { --bar-top: #f3f3f3; }
 :root[data-theme="dark"] { --bar-top: #323236; }
@@ -529,6 +529,14 @@ html.win-chrome .win-edge { z-index: 7; }
 html.overhang .titlebar { border-radius: var(--win-radius) var(--win-radius) 0 0; }
 html.win-chrome .topbar { box-shadow: none; }
 html.overhang.win-chrome .topbar { border-radius: 0; }
+/* Linux when the window cannot be see-through (no compositor) or is maximized: the drag tab hangs into a grey strip
+   along the bottom of the window instead of out of it */
+:root { --tab-strip: #c4c4c9; }
+:root[data-theme="dark"] { --tab-strip: #1c1c1f; }
+html.tab-strip .app { position: relative; box-sizing: border-box; padding-bottom: var(--tab-drop);
+  background: linear-gradient(to top, var(--tab-strip) var(--tab-drop), var(--window) var(--tab-drop)); }
+html.tab-strip .statusbar { box-shadow: inset 0 1px 0 var(--hi-line), 0 1px 0 var(--sep); }
+html.tab-strip .drag-tab { height: calc(30px + var(--tab-drop)); bottom: calc(-1 * var(--tab-drop)); }
 .tb-icon { width: 16px; height: 16px; align-self: center; margin: 0 6px 0 12px; }
 .wm-bar { display: flex; align-items: center; }
 .wm-title { height: 26px; padding: 0 9px; border-radius: 5px; color: var(--chrome-text); font-size: 12.5px; }

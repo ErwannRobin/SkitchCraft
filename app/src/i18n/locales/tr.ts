@@ -879,5 +879,10 @@ const strings: Record<string, string> = {
   "The update server did not answer in time.": "Güncelleme sunucusu zamanında yanıt vermedi.",
   "This copy of SkitchCraft ({v}) does not update itself.": "SkitchCraft'ın bu kopyası ({v}) kendini güncellemez.",
   "Get new versions where you installed it: skitchcraft.com, an app store, Flatpak or your package manager.": "Yeni sürümleri yüklediğiniz yerden alın: skitchcraft.com, bir uygulama mağazası, Flatpak veya paket yöneticiniz.",
+  "Set up screenshots": "Ekran görüntülerini ayarla",
+  "Screenshots are ready.": "Ekran görüntüleri hazır.",
+  "Take screenshot": "Ekran görüntüsü al",
+  "Screenshots are not available on this computer": "Ekran görüntüleri bu bilgisayarda kullanılamıyor",
+  "To take screenshots, SkitchCraft needs {tools}. It is free, but it is not installed on this computer.": "SkitchCraft ekran görüntüsü almak için {tools} gerektirir. Ücretsizdir ancak bu bilgisayarda yüklü değil.",
 };
 export default strings;

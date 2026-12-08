@@ -55,7 +55,8 @@ export interface PlatformHost {
 
 export interface Platform {
   capabilities: CaptureCapabilities | null;
-  /** Modes usable now ([] while unknown or unavailable). */
+  /** Modes offered now ([] while unknown or unavailable). Linux without a screenshot tool offers them all: `capture`
+   *  then opens the install help. */
   captureModes: CaptureMode[];
   capture(mode: CaptureMode): void;
   /** Advanced mode: another app's window resized to an exact size, captured, and given its size back (opens the sheet). */
@@ -97,6 +98,9 @@ export interface Platform {
 const ASKED_KEY = 'skitch.capturePermissionAsked';
 const NO_SHORTCUTS: CaptureShortcuts = { region: null, window: null, screen: null, recordRegion: null, recordWindow: null, recordScreen: null };
 
+/** The capture modes offered on Linux before a screenshot tool is installed. */
+const LINUX_MODES: CaptureMode[] = ['screen', 'window', 'region'];
+
 export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const hostRef = useRef(host); hostRef.current = host;
   const [capabilities, setCapabilities] = useState<CaptureCapabilities | null>(null);
@@ -113,11 +117,14 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const [recording, setRecording] = useState<CaptureMode | null>(null);
   /** The recording asked for while the recording tools are missing: the setup sheet is open. */
   const [setup, setSetup] = useState<CaptureMode | null>(null);
+  /** The screenshot asked for while no screenshot tool is installed (Linux): the capture setup sheet is open. */
+  const [captureSetup, setCaptureSetup] = useState<CaptureMode | null>(null);
   const capsRef = useRef<CaptureCapabilities | null>(null); capsRef.current = capabilities;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const modalRef = useRef(false);
   const mac = useMemo(isMacPlatform, []);
-  modalRef.current = settingsOpen || permission != null || setup != null || sizedOpen != null;
+  const modalOpen = settingsOpen || permission != null || setup != null || captureSetup != null || sizedOpen != null;
+  modalRef.current = modalOpen;
 
   const notify = useCallback<Notify>((...a) => hostRef.current.notify(...a), []);
   const fail = useCallback((title: string, e: unknown) => notify('error', title, errorMessage(e).message), [notify]);
@@ -155,6 +162,9 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
 
   const capture = useCallback((mode: CaptureMode) => {
     if (capturingRef.current) return;
+    // Linux without a screenshot tool: how to install one
+    const caps = capsRef.current;
+    if (caps?.platform === 'linux' && !caps.modes.includes(mode)) { setCaptureSetup(mode); return; }
     capturingRef.current = mode;
     void (async () => {
       try {
@@ -285,6 +295,15 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     } catch { return false; }
   }, [backend]);
 
+  /** Reads the capabilities again (after installing a screenshot tool); true when screenshots work now. */
+  const recheckCapture = useCallback(async () => {
+    try {
+      const c = await backend.captureCapabilities();
+      capsRef.current = c; setCapabilities(c);
+      return c.modes.length > 0;
+    } catch { return false; }
+  }, [backend]);
+
   const cancelCapture = useCallback(() => { void backend.cancelCapture().catch(() => {}); }, [backend]);
 
   /** Clipboard image → new document. `replacing`: a picture was open and is replaced (toast with Undo). */
@@ -399,16 +418,27 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     }, onSizedClose: () => setSizedOpen(null),
     setup: setup != null, onSetupCheckAgain: recheckRecording, onSetupClose: () => setSetup(null),
     onSetupStart: () => { const m = setup; setSetup(null); if (m) recordRef.current(m); },
+    captureSetup: captureSetup != null, onCaptureSetupCheckAgain: recheckCapture, onCaptureSetupClose: () => setCaptureSetup(null),
+    onCaptureSetupStart: () => {
+      const m = captureSetup, modes = capsRef.current?.modes ?? [];
+      setCaptureSetup(null);
+      const use = m && modes.includes(m) ? m : modes[0];
+      if (use) captureRef.current(use);
+    },
     recording,
     permission, onOpenCaptureSettings: () => { void backend.openCaptureSettings().catch((e) => fail('Could not open System Settings', e)); },
     onPermissionRetry: retryPermission, onPermissionCancel: () => setPermission(null),
     settingsOpen, onCloseSettings: () => setSettingsOpen(false), onShortcuts: setShortcuts, onWheelMode: (m: WheelMode) => hostRef.current.onWheelMode?.(m),
   });
 
-  const captureModes = useMemo<CaptureMode[]>(() => capabilities?.modes ?? [], [capabilities]);
+  // Linux without a screenshot tool: the capture button and commands stay, and open the install help
+  const captureModes = useMemo<CaptureMode[]>(() => {
+    const modes = capabilities?.modes ?? [];
+    return modes.length === 0 && capabilities?.platform === 'linux' ? LINUX_MODES : modes;
+  }, [capabilities]);
   const videoModes = useMemo<CaptureMode[]>(() => capabilities?.videoModes ?? [], [capabilities]);
   return {
     capabilities, captureModes, capture, captureSized, recordSized, sizedWindow: !!capabilities?.sizedWindow, captureWindow, videoModes, record, recordScreenAsks: screens > 1 || !!capabilities?.videoSystemPicker, capturing: capturing != null || recording != null, paste, pasteReplace, openSettings, newWindow, recents, addRecent, clearRecents, menuCommand,
-    ui, modalOpen: settingsOpen || permission != null || setup != null || sizedOpen != null, captureShortcuts: shortcuts,
+    ui, modalOpen, captureShortcuts: shortcuts,
   };
 }

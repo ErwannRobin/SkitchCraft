@@ -1,5 +1,5 @@
-// Windows title bar: the window has no system frame (it is transparent below the status bar, so the drag tab hangs out
-// of it, as on macOS), so the app draws its own title bar in the window's colours, with the menus and the minimize,
+// Windows and Linux title bar: the window has no system frame (it is transparent below the status bar, so the drag tab
+// hangs out of it, as on macOS), so the app draws its own title bar in the window's colours, with the menus and the minimize,
 // maximize and close buttons. The menus are the macOS menu bar's (windowsMenu.ts) and run through `menuCommand`.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { t } from '../i18n';
