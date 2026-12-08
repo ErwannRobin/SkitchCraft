@@ -239,7 +239,7 @@ function tile(label, value, sub) {
 
 // ---- data ----
 
-const state = { tab: "waitlist", waitlist: null, feedback: null, downloads: null, days: 30, fbKind: "", picked: null, tableAll: false, wlPlatform: "", wlSent: "", dlKind: "install", dlDays: 30 };
+const state = { tab: "waitlist", waitlist: null, feedback: null, downloads: null, days: 30, fbKind: "", picked: null, tableAll: false, wlPlatform: "", wlSent: "", dlKind: "install", dlDays: 30, dlPlatform: "", dlSource: "" };
 
 async function getJson(path) {
   const response = await fetch(path, { credentials: "same-origin", cache: "no-store" });
@@ -710,8 +710,33 @@ function deleteControls(key) {
 /** Where a download came from: the link's ?src= tag, else the referring site, else "Direct". */
 const downloadSource = (r) => (r.source ? `Link: ${r.source}` : r.referrer || "Direct or unknown");
 
+/** The Platform and Source menus of the Downloads tab; each lists the values of every download, most frequent first. */
+function downloadFilters() {
+  const menu = (name, id, key, valueOf, labelOf) => {
+    const counts = new Map();
+    for (const r of state.downloads.records) counts.set(valueOf(r), (counts.get(valueOf(r)) ?? 0) + 1);
+    if (state[key] && !counts.has(state[key])) counts.set(state[key], 0);
+    const options = [...counts].sort((a, b) => b[1] - a[1] || labelOf(a[0]).localeCompare(labelOf(b[0])));
+    const select = el("select", { id, className: state[key] ? "filter boxed on" : "filter boxed", attrs: { "aria-label": `Filter downloads by ${name.toLowerCase()}` } });
+    for (const [value, label] of [["", `${name}: all`], ...options.map(([v]) => [v, labelOf(v)])]) select.append(el("option", { value, textContent: label, selected: value === state[key] }));
+    select.addEventListener("change", () => {
+      state[key] = select.value;
+      renderDownloads();
+      $(id).focus();
+    });
+    return select;
+  };
+  $("dl-filters").replaceChildren(
+    menu("Platform", "dl-filter-platform", "dlPlatform", (r) => r.platform ?? "", (p) => DOWNLOAD_PLATFORMS[p] ?? (p || "Unknown")),
+    menu("Source", "dl-filter-source", "dlSource", downloadSource, (s) => s),
+  );
+}
+
 function renderDownloads() {
-  const all = state.downloads.records;
+  downloadFilters();
+  const all = state.downloads.records.filter(
+    (r) => (!state.dlPlatform || (r.platform ?? "") === state.dlPlatform) && (!state.dlSource || downloadSource(r) === state.dlSource),
+  );
   const records = all.filter((r) => r.kind === state.dlKind);
   const times = records.map((r) => r.time).filter((t) => t !== null);
   const today = startOfDay(Date.now());
@@ -767,7 +792,8 @@ function renderDownloads() {
   const table = $("dl-table");
   table.replaceChildren(el("thead", {}, head), body);
   table.parentElement.querySelector(".more")?.remove();
-  if (records.length === 0) table.parentElement.append(el("div", { className: "more", textContent: "No downloads yet." }));
+  const filtered = state.dlPlatform || state.dlSource;
+  if (records.length === 0) table.parentElement.append(el("div", { className: "more", textContent: filtered ? "No downloads match the filters." : "No downloads yet." }));
 }
 
 /** Wires a .seg group of buttons: `apply(button)` sets the state, then the tab is drawn again. */

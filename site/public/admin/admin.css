@@ -112,6 +112,7 @@ select.filter {
   padding: 2px 4px; margin: -3px -5px; border-radius: 6px; cursor: pointer;
 }
 select.filter:hover { background: var(--hover); }
+select.filter.boxed { margin: 0; padding: 4px 8px; border-color: var(--rule); font-weight: 400; }
 select.filter.on { border-color: var(--series); background: var(--pick); color: var(--series); }
 .tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .tag { display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px 1px 8px; border-radius: 99px; background: var(--seg-bg); font-size: 12px; }

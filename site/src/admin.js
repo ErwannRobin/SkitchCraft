@@ -347,6 +347,7 @@ const PAGE_HTML = `<!doctype html>
     <div class="row">
       <h2>Downloads</h2>
       <div class="tools">
+        <span class="tools" id="dl-filters"></span>
         <div class="seg" id="dl-kind" role="group" aria-label="Kind">
           <button type="button" data-kind="install" aria-pressed="true">Installs</button>
           <button type="button" data-kind="update" aria-pressed="false">Updates</button>
