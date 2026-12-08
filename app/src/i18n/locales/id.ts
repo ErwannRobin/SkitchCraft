@@ -879,5 +879,10 @@ const strings: Record<string, string> = {
   "The update server did not answer in time.": "Server pembaruan tidak menjawab tepat waktu.",
   "This copy of SkitchCraft ({v}) does not update itself.": "Salinan SkitchCraft ini ({v}) tidak memperbarui dirinya sendiri.",
   "Get new versions where you installed it: skitchcraft.com, an app store, Flatpak or your package manager.": "Dapatkan versi baru dari tempat Anda memasangnya: skitchcraft.com, toko aplikasi, Flatpak, atau pengelola paket Anda.",
+  "Set up screenshots": "Siapkan tangkapan layar",
+  "Screenshots are ready.": "Tangkapan layar siap.",
+  "Take screenshot": "Ambil tangkapan layar",
+  "Screenshots are not available on this computer": "Tangkapan layar tidak tersedia di komputer ini",
+  "To take screenshots, SkitchCraft needs {tools}. It is free, but it is not installed on this computer.": "Untuk mengambil tangkapan layar, SkitchCraft memerlukan {tools}. Gratis, tetapi belum terpasang di komputer ini.",
 };
 export default strings;

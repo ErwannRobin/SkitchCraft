@@ -879,5 +879,10 @@ const strings: Record<string, string> = {
   "The update server did not answer in time.": "Le serveur de mises à jour n’a pas répondu à temps.",
   "This copy of SkitchCraft ({v}) does not update itself.": "Cette copie de SkitchCraft ({v}) ne se met pas à jour toute seule.",
   "Get new versions where you installed it: skitchcraft.com, an app store, Flatpak or your package manager.": "Obtenez les nouvelles versions là où vous l’avez installée : skitchcraft.com, une boutique d’applications, Flatpak ou votre gestionnaire de paquets.",
+  "Set up screenshots": "Configurer les captures d’écran",
+  "Screenshots are ready.": "Les captures d’écran sont prêtes.",
+  "Take screenshot": "Faire la capture",
+  "Screenshots are not available on this computer": "Les captures d’écran ne sont pas disponibles sur cet ordinateur",
+  "To take screenshots, SkitchCraft needs {tools}. It is free, but it is not installed on this computer.": "Pour faire des captures d’écran, SkitchCraft a besoin de {tools}. C’est gratuit, mais ce n’est pas installé sur cet ordinateur.",
 };
 export default strings;

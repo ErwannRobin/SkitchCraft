@@ -879,5 +879,10 @@ const strings: Record<string, string> = {
   "The update server did not answer in time.": "Сервер оновлень не відповів вчасно.",
   "This copy of SkitchCraft ({v}) does not update itself.": "Ця копія SkitchCraft ({v}) не оновлюється сама.",
   "Get new versions where you installed it: skitchcraft.com, an app store, Flatpak or your package manager.": "Нові версії беріть там, звідки встановили програму: skitchcraft.com, магазин застосунків, Flatpak або менеджер пакетів.",
+  "Set up screenshots": "Налаштувати знімки екрана",
+  "Screenshots are ready.": "Знімки екрана готові.",
+  "Take screenshot": "Зробити знімок екрана",
+  "Screenshots are not available on this computer": "Знімки екрана недоступні на цьому комп’ютері",
+  "To take screenshots, SkitchCraft needs {tools}. It is free, but it is not installed on this computer.": "Для знімків екрана SkitchCraft потрібен {tools}. Він безкоштовний, але не встановлений на цьому комп’ютері.",
 };
 export default strings;
