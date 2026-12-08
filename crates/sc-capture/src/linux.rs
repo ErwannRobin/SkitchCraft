@@ -3,11 +3,17 @@
 //! Wayland: `spectacle` (KDE), `gnome-screenshot` (GNOME), `grim` + `slurp` (wlroots: Sway, Hyprland…).
 //! X11: `maim`, `scrot`, `spectacle`, `gnome-screenshot`, `import` (ImageMagick).
 //! X11-only tools are skipped on Wayland, where they would only see XWayland windows.
+//!
+//! In the Flatpak the tools are the host's: they are found and started with `flatpak-spawn --host` (the manifest,
+//! packaging/flatpak, lets the app talk to `org.freedesktop.Flatpak`), and write into the app's cache folder, which
+//! the host sees at the same path.
 
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
@@ -133,8 +139,87 @@ fn which(exe: &str) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
+/// Every executable a tool may need, for the one lookup on the host.
+const EXES: &[&str] = &[
+    "spectacle",
+    "gnome-screenshot",
+    "grim",
+    "slurp",
+    "maim",
+    "scrot",
+    "import",
+];
+
+/// Whether the app runs in a Flatpak sandbox.
+fn in_flatpak() -> bool {
+    Path::new("/.flatpak-info").exists()
+}
+
+/// The executables of [`EXES`] on the host's `PATH`, looked up once (a tool installed later needs a restart).
+fn host_exes() -> &'static HashSet<String> {
+    static FOUND: OnceLock<HashSet<String>> = OnceLock::new();
+    FOUND.get_or_init(|| {
+        let script = r#"for e; do command -v "$e" >/dev/null 2>&1 && echo "$e"; done"#;
+        let (program, args) = command_line(true, "sh", &["-c".into(), script.into(), "sh".into()]);
+        let out = Command::new(program)
+            .args(args)
+            .args(EXES)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output();
+        match out {
+            Ok(o) => String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .map(str::to_owned)
+                .collect(),
+            Err(_) => HashSet::new(),
+        }
+    })
+}
+
 fn has(exe: &str) -> bool {
-    which(exe).is_some()
+    if in_flatpak() {
+        host_exes().contains(exe)
+    } else {
+        which(exe).is_some()
+    }
+}
+
+/// The program and arguments that run `exe` with `args`: on the host from a Flatpak, where `--watch-bus` ends the
+/// host process when the app stops waiting for it (cancel).
+pub(crate) fn command_line(
+    flatpak: bool,
+    exe: &str,
+    args: &[OsString],
+) -> (OsString, Vec<OsString>) {
+    if flatpak {
+        let mut a: Vec<OsString> = vec!["--host".into(), "--watch-bus".into(), exe.into()];
+        a.extend(args.iter().cloned());
+        ("flatpak-spawn".into(), a)
+    } else {
+        (exe.into(), args.to_vec())
+    }
+}
+
+fn command(exe: &str, args: &[OsString]) -> Command {
+    let (program, args) = command_line(in_flatpak(), exe, args);
+    let mut c = Command::new(program);
+    c.args(args);
+    c
+}
+
+/// A private folder (0700) for the tool's PNG, removed with its contents. In the Flatpak it is in the app's cache
+/// folder, which the host's tool sees at the same path; the sandbox's /tmp is its own.
+fn capture_dir() -> std::io::Result<tempfile::TempDir> {
+    let mut b = tempfile::Builder::new();
+    b.prefix("sc-capture-");
+    match std::env::var_os("XDG_CACHE_HOME").filter(|_| in_flatpak()) {
+        Some(cache) => {
+            std::fs::create_dir_all(&cache)?;
+            b.tempdir_in(cache)
+        }
+        None => b.tempdir(),
+    }
 }
 
 /// Modes with a usable tool, and the tool each one uses.
@@ -161,9 +246,7 @@ pub(crate) fn capture(
         )
     })?;
     // Private directory (0700); the PNG inside is removed with the directory.
-    let dir = tempfile::Builder::new()
-        .prefix("sc-capture-")
-        .tempdir()
+    let dir = capture_dir()
         .map_err(|e| CaptureError::Failed(format!("cannot create a temporary folder: {e}")))?;
     let out = dir.path().join("capture.png");
     let args = match tool.args(mode, &out) {
@@ -189,8 +272,7 @@ fn spawn_error(exe: &str, e: std::io::Error) -> CaptureError {
 }
 
 fn run(exe: &str, args: &[OsString], cancel: &AtomicBool) -> Result<bool, CaptureError> {
-    let mut child = Command::new(exe)
-        .args(args)
+    let mut child = command(exe, args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -201,8 +283,8 @@ fn run(exe: &str, args: &[OsString], cancel: &AtomicBool) -> Result<bool, Captur
 
 /// Lets the user drag a region (or, with `output`, click a screen); `None` when they pressed Esc.
 pub(crate) fn slurp(output: bool, cancel: &AtomicBool) -> Result<Option<String>, CaptureError> {
-    let mut child = Command::new("slurp")
-        .args(if output { &["-o"][..] } else { &[][..] })
+    let args: &[OsString] = if output { &["-o".into()] } else { &[] };
+    let mut child = command("slurp", args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -315,6 +397,31 @@ mod tests {
             Some(Tool::Grim)
         );
         assert_eq!(pick(&order, CaptureMode::Screen, &|_: &str| false), None);
+    }
+
+    #[test]
+    fn flatpak_runs_tools_on_the_host() {
+        let args = [OsString::from("-f"), OsString::from("/c.png")];
+        let (p, a) = command_line(false, "gnome-screenshot", &args);
+        assert_eq!(p, "gnome-screenshot");
+        assert_eq!(a, args);
+        let (p, a) = command_line(true, "gnome-screenshot", &args);
+        assert_eq!(p, "flatpak-spawn");
+        assert_eq!(
+            a,
+            ["--host", "--watch-bus", "gnome-screenshot", "-f", "/c.png"].map(OsString::from)
+        );
+        for t in [
+            Tool::Spectacle,
+            Tool::GnomeScreenshot,
+            Tool::Grim,
+            Tool::Maim,
+            Tool::Scrot,
+            Tool::Import,
+        ] {
+            assert!(EXES.contains(&t.exe()));
+        }
+        assert!(EXES.contains(&"slurp"));
     }
 
     #[test]

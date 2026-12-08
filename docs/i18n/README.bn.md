@@ -143,12 +143,22 @@
 
 ## SkitchCraft পান
 
-macOS (`.dmg`), Windows (`.msi` / `.exe`) ও Linux (`.deb`, `.rpm`, `.AppImage`)-এর তৈরি ইনস্টলার [Releases](https://github.com/ErwannRobin/Skitch-clone/releases) পেজে প্রকাশ করা হবে। তত দিন সোর্স থেকে বানাতে মাত্র কয়েক মিনিট লাগে ([ডেভেলপমেন্ট](#development) দেখুন):
+SkitchCraft এখন বেটা পর্যায়ে। টেস্টাররা ইনস্টলার পান [skitchcraft.com](https://skitchcraft.com) থেকে:
+
+| সিস্টেম | ইনস্টলার |
+|---|---|
+| macOS (Apple silicon ও Intel) | `.dmg` |
+| Windows | `.exe` |
+| Linux (x86_64) | `.AppImage` (যেকোনো ডিস্ট্রিবিউশন), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) অথবা Flatpak |
+
+অ্যাপ নিজেই আপডেট হয়, Flatpak ছাড়া: নতুন `.flatpak` ফাইলটি পুরোনোটির ওপর ইনস্টল করুন (`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`)।
+
+কয়েক মিনিটে সোর্স থেকেও বানাতে পারেন ([ডেভেলপমেন্ট](#development) দেখুন):
 
 ```sh
-git clone https://github.com/ErwannRobin/Skitch-clone.git
-cd Skitch-clone
-make setup && make bundle   # installers land in target/release/bundle/
+git clone https://github.com/ErwannRobin/SkitchCraft.git
+cd SkitchCraft
+make setup && make bundle   # installers for this system land in target/release/bundle/
 ```
 
 ## কীবোর্ড শর্টকাট
@@ -209,12 +219,26 @@ Debian বা Ubuntu-তে আগে সিস্টেম লাইব্র�
 sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
 ```
 
+Fedora-তে:
+
+```sh
+sudo dnf install -y webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-devel libxdo-devel openssl-devel
+```
+
+Flatpak সহ সব Linux ইনস্টলার Linux-এ বা Mac-এ (Docker-এর ভেতরে) বানাতে:
+
+```sh
+make release-linux-setup   # once: system libraries, flatpak-builder and the Flatpak runtime (on a Mac: a Docker image)
+make bundle-linux          # .AppImage, .deb, .rpm and .flatpak in target/release-linux/<version>/linux/
+```
+
 `make bundle` `.deb`, `.rpm` ও `.AppImage` প্যাকেজ বানায়। কয়েকটি কথা:
 
 - **স্ক্রিন ক্যাপচার** ডেস্কটপের নিজস্ব স্ক্রিনশট টুল ব্যবহার করে, যা `PATH`-এ খোঁজা হয়: `spectacle` (KDE), `gnome-screenshot` (GNOME), `grim` + `slurp` (Sway, Hyprland), অথবা X11-এ `maim`, `scrot` বা ImageMagick-এর `import`। কোনটি ব্যবহার হচ্ছে তা সেটিংসে দেখা যায়। একটিও ইনস্টল না থাকলে ক্যাপচার বন্ধ থাকে।
 - **গ্লোবাল ক্যাপচার শর্টকাট** শুধু X11-এ নির্ভরযোগ্য। Wayland-এ SkitchCraft-এর কোনো উইন্ডো ফোকাসে থাকলেই শুধু সেগুলো কাজ করতে পারে; তার বদলে ক্যাপচার বোতাম বা ডেস্কটপ শর্টকাট ব্যবহার করুন।
 - কিছু GPU ড্রাইভারে **ফাঁকা উইন্ডো** (প্রায়ই Wayland-এ NVIDIA): `WEBKIT_DISABLE_DMABUF_RENDERER=1 skitchcraft` দিয়ে চালু করুন।
 - ইমোজি স্ট্যাম্প *Noto Color Emoji* ফন্ট ইনস্টল থাকলে সেটি ব্যবহার করে, নইলে সঙ্গে আসা আর্টওয়ার্ক।
+- **Flatpak**: ক্যাপচার কম্পিউটারে ইনস্টল করা স্ক্রিনশট টুল ব্যবহার করে (`flatpak-spawn --host` দিয়ে)। স্ক্রিন রেকর্ডিং ও ভিডিও এডিটিং GNOME রানটাইমের `ffmpeg` ব্যবহার করে, যাতে কিছু কোডেক না-ও থাকতে পারে; কাজ না করলে AppImage, `.deb` বা `.rpm` ব্যবহার করুন।
 
 ### রিপজিটরির কাঠামো
 

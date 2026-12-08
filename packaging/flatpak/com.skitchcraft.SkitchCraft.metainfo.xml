@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.skitchcraft.SkitchCraft</id>
+  <name>SkitchCraft</name>
+  <summary>Capture, annotate and share pictures and PDFs</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <developer id="com.skitchcraft">
+    <name>SkitchCraft</name>
+  </developer>
+  <description>
+    <p>
+      SkitchCraft is the fast way to explain anything with a picture. Grab your screen, drop an arrow, blur what is
+      private, mark up a PDF, and move on.
+    </p>
+    <ul>
+      <li>Arrows, text, shapes, pen and highlighter, step numbers, stamps and stickers</li>
+      <li>Blur and pixelate private details, burned into the pixels</li>
+      <li>Open, annotate and save PDFs</li>
+      <li>Browse a folder of pictures, read their metadata, compare two pictures</li>
+      <li>Everything stays on your computer: no account, no upload</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">com.skitchcraft.SkitchCraft.desktop</launchable>
+  <categories>
+    <category>Graphics</category>
+  </categories>
+  <url type="homepage">https://skitchcraft.com</url>
+  <content_rating type="oars-1.1"/>
+</component>

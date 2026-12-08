@@ -143,12 +143,22 @@ Sering kali Anda tidak butuh editor foto. Anda butuh **menunjukkan sesuatu kepad
 
 ## Dapatkan SkitchCraft
 
-Penginstal siap pakai untuk macOS (`.dmg`), Windows (`.msi` / `.exe`), dan Linux (`.deb`, `.rpm`, `.AppImage`) akan dirilis di halaman [Releases](https://github.com/ErwannRobin/Skitch-clone/releases). Sampai saat itu, membangun dari kode sumber hanya butuh beberapa menit (lihat [Pengembangan](#development)):
+SkitchCraft sedang dalam tahap beta. Penguji mendapatkan installer dari [skitchcraft.com](https://skitchcraft.com):
+
+| Sistem | Installer |
+|---|---|
+| macOS (Apple silicon dan Intel) | `.dmg` |
+| Windows | `.exe` |
+| Linux (x86_64) | `.AppImage` (distribusi apa pun), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) atau Flatpak |
+
+Aplikasi memperbarui dirinya sendiri, kecuali Flatpak: instal file `.flatpak` yang baru di atas yang lama (`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`).
+
+Anda juga bisa membangunnya dari kode sumber dalam beberapa menit (lihat [Pengembangan](#development)):
 
 ```sh
-git clone https://github.com/ErwannRobin/Skitch-clone.git
-cd Skitch-clone
-make setup && make bundle   # installers land in target/release/bundle/
+git clone https://github.com/ErwannRobin/SkitchCraft.git
+cd SkitchCraft
+make setup && make bundle   # installers for this system land in target/release/bundle/
 ```
 
 ## Pintasan keyboard
@@ -209,12 +219,26 @@ Di Debian atau Ubuntu, pasang dulu pustaka sistemnya:
 sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
 ```
 
+Di Fedora:
+
+```sh
+sudo dnf install -y webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-devel libxdo-devel openssl-devel
+```
+
+Untuk membangun semua installer Linux, termasuk Flatpak, di Linux atau di Mac (dalam Docker):
+
+```sh
+make release-linux-setup   # once: system libraries, flatpak-builder and the Flatpak runtime (on a Mac: a Docker image)
+make bundle-linux          # .AppImage, .deb, .rpm and .flatpak in target/release-linux/<version>/linux/
+```
+
 `make bundle` membangun paket `.deb`, `.rpm`, dan `.AppImage`. Catatan:
 
 - **Tangkap layar** memakai alat tangkap layar bawaan desktop, yang ditemukan di `PATH`: `spectacle` (KDE), `gnome-screenshot` (GNOME), `grim` + `slurp` (Sway, Hyprland), atau di X11 `maim`, `scrot`, atau `import` dari ImageMagick. Pengaturan menunjukkan alat yang dipakai. Jika tidak ada yang terpasang, penangkapan dinonaktifkan.
 - **Pintasan tangkap global** hanya andal di X11. Di Wayland pintasan itu mungkin hanya aktif saat jendela SkitchCraft sedang difokuskan; gunakan tombol tangkap atau pintasan desktop sebagai gantinya.
 - **Jendela kosong** pada beberapa driver GPU (sering NVIDIA di Wayland): jalankan dengan `WEBKIT_DISABLE_DMABUF_RENDERER=1 skitchcraft`.
 - Cap emoji memakai font *Noto Color Emoji* bila terpasang, jika tidak memakai gambar bawaan.
+- **Flatpak**: tangkapan layar memakai alat tangkapan layar yang terpasang di komputer (melalui `flatpak-spawn --host`). Perekaman layar dan penyuntingan video memakai `ffmpeg` dari runtime GNOME, yang mungkin tidak punya beberapa codec; jika gagal, gunakan AppImage, `.deb` atau `.rpm`.
 
 ### Struktur repositori
 

@@ -4,7 +4,8 @@
 //
 // <dir> holds the installers and update bundles of every platform (any depth). The manifest is Tauri's static
 // format (`platforms`, read by the in-app updater) plus `downloads`, the newest installer per system, which
-// site/src/downloads.js turns into /download/macos, /download/windows, /download/linux and /download/linux-deb.
+// site/src/downloads.js turns into /download/macos, /download/windows, /download/linux, /download/linux-deb,
+// /download/linux-rpm and /download/linux-flatpak.
 // Every path is relative to the bucket: `<version>/<file name>`.
 //
 // With a previous manifest (a release built for some systems only, such as scripts/release/mac.sh), the download
@@ -33,6 +34,8 @@ export function classify(files) {
     windowsInstaller: find(/-setup\.exe$/),
     linuxAppImage: find(/\.AppImage$/),
     linuxDeb: find(/\.deb$/),
+    linuxRpm: find(/\.rpm$/),
+    linuxFlatpak: find(/\.flatpak$/),
   };
 }
 
@@ -49,12 +52,17 @@ export function buildManifest({ files, version, notes = "", readSignature, now =
   signed(found.macUpdate, "darwin-aarch64", "darwin-x86_64");
   signed(found.windowsInstaller, "windows-x86_64");
   signed(found.linuxAppImage, "linux-x86_64");
+  // an app installed from a .deb or an .rpm looks for its own kind first (`linux-x86_64-deb`), then `linux-x86_64`
+  signed(found.linuxDeb, "linux-x86_64-deb");
+  signed(found.linuxRpm, "linux-x86_64-rpm");
 
   const downloads = {};
   if (found.macInstaller) downloads.macos = key(found.macInstaller);
   if (found.windowsInstaller) downloads.windows = key(found.windowsInstaller);
   if (found.linuxAppImage) downloads.linux = key(found.linuxAppImage);
   if (found.linuxDeb) downloads["linux-deb"] = key(found.linuxDeb);
+  if (found.linuxRpm) downloads["linux-rpm"] = key(found.linuxRpm);
+  if (found.linuxFlatpak) downloads["linux-flatpak"] = key(found.linuxFlatpak);
 
   return { version, notes: notes.trim(), pub_date: now.toISOString(), platforms, downloads };
 }

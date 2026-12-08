@@ -143,12 +143,22 @@
 
 ## 获取 SkitchCraft
 
-macOS（`.dmg`）、Windows（`.msi` / `.exe`）和 Linux（`.deb`、`.rpm`、`.AppImage`）的预构建安装包将发布在 [Releases](https://github.com/ErwannRobin/Skitch-clone/releases) 页面。在此之前，从源码构建只需几分钟（参见[开发](#development)）：
+SkitchCraft 正处于测试阶段。测试者可在 [skitchcraft.com](https://skitchcraft.com) 获取安装包：
+
+| 系统 | 安装包 |
+|---|---|
+| macOS (Apple 芯片和 Intel) | `.dmg` |
+| Windows | `.exe` |
+| Linux (x86_64) | `.AppImage` (任意发行版), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) 或 Flatpak |
+
+应用会自动更新，Flatpak 版除外：请用新的 `.flatpak` 文件覆盖安装旧版（`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`）。
+
+你也可以在几分钟内从源码构建（参见[开发](#development)）：
 
 ```sh
-git clone https://github.com/ErwannRobin/Skitch-clone.git
-cd Skitch-clone
-make setup && make bundle   # installers land in target/release/bundle/
+git clone https://github.com/ErwannRobin/SkitchCraft.git
+cd SkitchCraft
+make setup && make bundle   # installers for this system land in target/release/bundle/
 ```
 
 ## 键盘快捷键
@@ -208,12 +218,26 @@ README 中的截图是在模拟后端上用示例图片从界面生成的：参�
 sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
 ```
 
+在 Fedora 上：
+
+```sh
+sudo dnf install -y webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-devel libxdo-devel openssl-devel
+```
+
+要在 Linux 上或在 Mac 上（通过 Docker）构建全部 Linux 安装包（含 Flatpak）：
+
+```sh
+make release-linux-setup   # once: system libraries, flatpak-builder and the Flatpak runtime (on a Mac: a Docker image)
+make bundle-linux          # .AppImage, .deb, .rpm and .flatpak in target/release-linux/<version>/linux/
+```
+
 `make bundle` 会构建 `.deb`、`.rpm` 和 `.AppImage` 包。注意事项：
 
 - **屏幕截图**使用桌面环境自带的截图工具，需在 `PATH` 中能找到：`spectacle`（KDE）、`gnome-screenshot`（GNOME）、`grim` + `slurp`（Sway、Hyprland），或在 X11 上使用 `maim`、`scrot` 或 ImageMagick 的 `import`。“设置”里会显示当前使用的是哪一个。如果一个都没装，截图功能将被关闭。
 - **全局截图快捷键**仅在 X11 上可靠。在 Wayland 上，它们可能只在 SkitchCraft 窗口获得焦点时才会触发；请改用截图按钮或桌面环境的快捷键。
 - 在某些 GPU 驱动上（通常是 Wayland 下的 NVIDIA）**窗口显示空白**：请用 `WEBKIT_DISABLE_DMABUF_RENDERER=1 skitchcraft` 启动。
 - 表情印章在已安装 *Noto Color Emoji* 字体时使用该字体，否则使用内置的图稿。
+- **Flatpak**：截图使用电脑上已安装的截图工具（通过 `flatpak-spawn --host`）。屏幕录制和视频编辑使用 GNOME 运行时自带的 `ffmpeg`，可能缺少部分编解码器；如果失败，请使用 AppImage、`.deb` 或 `.rpm`。
 
 ### 仓库结构
 

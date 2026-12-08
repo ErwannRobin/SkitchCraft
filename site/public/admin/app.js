@@ -6,7 +6,7 @@ const KINDS = ["bug", "idea", "praise", "crash", "other"];
 const KIND_NAMES = { bug: "Bug", idea: "Idea", praise: "Praise", crash: "Crash", other: "Other" };
 const KIND_PLURALS = { bug: "Bugs", idea: "Ideas", praise: "Praise", crash: "Crashes", other: "Other" };
 const PLATFORM_NAMES = { macos: "macOS", windows: "Windows", linux: "Linux", unknown: "Unknown" };
-const DOWNLOAD_PLATFORMS = { macos: "macOS", windows: "Windows", linux: "Linux (AppImage)", "linux-deb": "Linux (.deb)" };
+const DOWNLOAD_PLATFORMS = { macos: "macOS", windows: "Windows", linux: "Linux (AppImage)", "linux-deb": "Linux (.deb)", "linux-rpm": "Linux (.rpm)", "linux-flatpak": "Linux (Flatpak)" };
 const TABS = ["waitlist", "feedback", "downloads"];
 const TABLE_PAGE = 50;
 

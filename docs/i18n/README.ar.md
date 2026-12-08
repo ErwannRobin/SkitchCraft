@@ -145,12 +145,22 @@
 
 ## احصل على SkitchCraft
 
-ستُنشر مثبّتات جاهزة لـ macOS (`.dmg`) وWindows (`.msi` / `.exe`) وLinux (`.deb` و`.rpm` و`.AppImage`) في صفحة [الإصدارات (Releases)](https://github.com/ErwannRobin/Skitch-clone/releases). وإلى ذلك الحين، يستغرق البناء من المصدر بضع دقائق (انظر [التطوير](#development)):
+SkitchCraft في مرحلة تجريبية. يحصل المختبرون على ملفات التثبيت من [skitchcraft.com](https://skitchcraft.com):
+
+| النظام | ملف التثبيت |
+|---|---|
+| macOS (Apple silicon وIntel) | `.dmg` |
+| Windows | `.exe` |
+| Linux (x86_64) | `.AppImage` (أي توزيعة), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) أو Flatpak |
+
+يحدّث التطبيق نفسه بنفسه، ما عدا نسخة Flatpak: ثبّت ملف `.flatpak` الجديد فوق القديم (`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`).
+
+يمكنك أيضًا بناؤه من الشيفرة المصدرية في دقائق قليلة (انظر [التطوير](#development)):
 
 ```sh
-git clone https://github.com/ErwannRobin/Skitch-clone.git
-cd Skitch-clone
-make setup && make bundle   # installers land in target/release/bundle/
+git clone https://github.com/ErwannRobin/SkitchCraft.git
+cd SkitchCraft
+make setup && make bundle   # installers for this system land in target/release/bundle/
 ```
 
 ## اختصارات لوحة المفاتيح
@@ -211,12 +221,26 @@ make help       # every target
 sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
 ```
 
+على Fedora:
+
+```sh
+sudo dnf install -y webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-devel libxdo-devel openssl-devel
+```
+
+لبناء كل ملفات تثبيت Linux، بما فيها Flatpak، على Linux أو على Mac (داخل Docker):
+
+```sh
+make release-linux-setup   # once: system libraries, flatpak-builder and the Flatpak runtime (on a Mac: a Docker image)
+make bundle-linux          # .AppImage, .deb, .rpm and .flatpak in target/release-linux/<version>/linux/
+```
+
 يبني `make bundle` حزم `.deb` و`.rpm` و`.AppImage`. ملاحظات:
 
 - **التقاط الشاشة** يستخدم أداة لقطات الشاشة الخاصة بسطح المكتب، الموجودة في `PATH`: `spectacle` (KDE)، أو `gnome-screenshot` (GNOME)، أو `grim` + `slurp` (Sway وHyprland)، أو على X11: `maim` أو `scrot` أو `import` من ImageMagick. تعرض الإعدادات الأداة المستخدمة. وإذا لم تكن أي منها مثبّتة يتعطّل الالتقاط.
 - **اختصارات الالتقاط العامة** موثوقة على X11 فقط. أما على Wayland فقد لا تعمل إلا عندما تكون إحدى نوافذ SkitchCraft في التركيز؛ فاستخدم أزرار الالتقاط أو اختصارًا من سطح المكتب بدلًا من ذلك.
 - **نافذة فارغة** مع بعض تعريفات بطاقات الرسوم (غالبًا NVIDIA على Wayland): شغّل التطبيق بالأمر `WEBKIT_DISABLE_DMABUF_RENDERER=1 skitchcraft`.
 - تستخدم أختام الرموز التعبيرية خط *Noto Color Emoji* إذا كان مثبّتًا، وإلا فالرسومات المرفقة.
+- **Flatpak**: يستخدم الالتقاط أداة لقطات الشاشة المثبّتة على الحاسوب (عبر `flatpak-spawn --host`). يستخدم تسجيل الشاشة وتحرير الفيديو `ffmpeg` الخاص بمنصّة GNOME، وقد تنقصه بعض الترميزات؛ إن فشلا، فاستخدم AppImage أو `.deb` أو `.rpm`.
 
 ### بنية المستودع
 

@@ -143,12 +143,22 @@
 
 ## SkitchCraft पाएँ
 
-macOS (`.dmg`), Windows (`.msi` / `.exe`) और Linux (`.deb`, `.rpm`, `.AppImage`) के बने-बनाए इंस्टॉलर [Releases](https://github.com/ErwannRobin/Skitch-clone/releases) पेज पर प्रकाशित किए जाएँगे। तब तक सोर्स से बनाने में कुछ ही मिनट लगते हैं ([डेवलपमेंट](#development) देखें):
+SkitchCraft अभी बीटा में है। टेस्टर इंस्टॉलर [skitchcraft.com](https://skitchcraft.com) से पाते हैं:
+
+| सिस्टम | इंस्टॉलर |
+|---|---|
+| macOS (Apple silicon और Intel) | `.dmg` |
+| Windows | `.exe` |
+| Linux (x86_64) | `.AppImage` (कोई भी डिस्ट्रीब्यूशन), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) या Flatpak |
+
+ऐप खुद अपडेट होता है, Flatpak को छोड़कर: नई `.flatpak` फ़ाइल को पुरानी के ऊपर इंस्टॉल करें (`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`)।
+
+आप इसे कुछ ही मिनटों में सोर्स से भी बना सकते हैं ([डेवलपमेंट](#development) देखें):
 
 ```sh
-git clone https://github.com/ErwannRobin/Skitch-clone.git
-cd Skitch-clone
-make setup && make bundle   # installers land in target/release/bundle/
+git clone https://github.com/ErwannRobin/SkitchCraft.git
+cd SkitchCraft
+make setup && make bundle   # installers for this system land in target/release/bundle/
 ```
 
 ## कीबोर्ड शॉर्टकट
@@ -209,12 +219,26 @@ Debian या Ubuntu पर पहले सिस्टम लाइब्र�
 sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
 ```
 
+Fedora पर:
+
+```sh
+sudo dnf install -y webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-devel libxdo-devel openssl-devel
+```
+
+Flatpak समेत सभी Linux इंस्टॉलर Linux पर या Mac पर (Docker में) बनाने के लिए:
+
+```sh
+make release-linux-setup   # once: system libraries, flatpak-builder and the Flatpak runtime (on a Mac: a Docker image)
+make bundle-linux          # .AppImage, .deb, .rpm and .flatpak in target/release-linux/<version>/linux/
+```
+
 `make bundle` `.deb`, `.rpm` और `.AppImage` पैकेज बनाता है। ध्यान दें:
 
 - **स्क्रीन कैप्चर** डेस्कटॉप के अपने स्क्रीनशॉट टूल से होता है, जो `PATH` में खोजा जाता है: `spectacle` (KDE), `gnome-screenshot` (GNOME), `grim` + `slurp` (Sway, Hyprland), या X11 पर `maim`, `scrot` या ImageMagick का `import`। सेटिंग्स में दिखता है कि कौन-सा इस्तेमाल हो रहा है। कोई भी इंस्टॉल न हो तो कैप्चर बंद रहता है।
 - **ग्लोबल कैप्चर शॉर्टकट** सिर्फ़ X11 पर भरोसेमंद हैं। Wayland पर वे शायद तभी चलें जब SkitchCraft की कोई विंडो फ़ोकस में हो; इसके बजाय कैप्चर बटन या डेस्कटॉप शॉर्टकट इस्तेमाल करें।
 - कुछ GPU ड्राइवरों पर **खाली विंडो** (अक्सर Wayland पर NVIDIA): `WEBKIT_DISABLE_DMABUF_RENDERER=1 skitchcraft` से शुरू करें।
 - इमोजी स्टैम्प *Noto Color Emoji* फ़ॉन्ट इस्तेमाल करते हैं अगर वह इंस्टॉल हो, वरना साथ आई आर्टवर्क।
+- **Flatpak**: कैप्चर कंप्यूटर पर इंस्टॉल स्क्रीनशॉट टूल का उपयोग करता है (`flatpak-spawn --host` से)। स्क्रीन रिकॉर्डिंग और वीडियो एडिटिंग GNOME रनटाइम के `ffmpeg` का उपयोग करते हैं, जिसमें कुछ कोडेक नहीं हो सकते; अगर ये काम न करें, तो AppImage, `.deb` या `.rpm` इस्तेमाल करें।
 
 ### रिपॉज़िटरी का ढाँचा
 

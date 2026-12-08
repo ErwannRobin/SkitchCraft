@@ -143,12 +143,22 @@
 
 ## ดาวน์โหลด SkitchCraft
 
-ตัวติดตั้งสำเร็จรูปสำหรับ macOS (`.dmg`), Windows (`.msi` / `.exe`) และ Linux (`.deb`, `.rpm`, `.AppImage`) จะเผยแพร่ที่หน้า [Releases](https://github.com/ErwannRobin/Skitch-clone/releases) ระหว่างนี้ การสร้างจากซอร์สใช้เวลาเพียงไม่กี่นาที (ดู[การพัฒนา](#development)):
+SkitchCraft อยู่ในช่วงเบต้า ผู้ทดสอบดาวน์โหลดตัวติดตั้งได้ที่ [skitchcraft.com](https://skitchcraft.com):
+
+| ระบบ | ตัวติดตั้ง |
+|---|---|
+| macOS (Apple silicon และ Intel) | `.dmg` |
+| Windows | `.exe` |
+| Linux (x86_64) | `.AppImage` (ทุกดิสทริบิวชัน), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) หรือ Flatpak |
+
+แอปอัปเดตตัวเองได้ ยกเว้น Flatpak: ให้ติดตั้งไฟล์ `.flatpak` ใหม่ทับไฟล์เดิม (`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`)
+
+คุณยังสามารถบิลด์จากซอร์สโค้ดได้ภายในไม่กี่นาที (ดู [การพัฒนา](#development)):
 
 ```sh
-git clone https://github.com/ErwannRobin/Skitch-clone.git
-cd Skitch-clone
-make setup && make bundle   # installers land in target/release/bundle/
+git clone https://github.com/ErwannRobin/SkitchCraft.git
+cd SkitchCraft
+make setup && make bundle   # installers for this system land in target/release/bundle/
 ```
 
 ## ทางลัดคีย์บอร์ด
@@ -208,12 +218,26 @@ make help       # every target
 sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
 ```
 
+บน Fedora:
+
+```sh
+sudo dnf install -y webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-devel libxdo-devel openssl-devel
+```
+
+หากต้องการบิลด์ตัวติดตั้ง Linux ทั้งหมด รวมถึง Flatpak บน Linux หรือบน Mac (ใน Docker):
+
+```sh
+make release-linux-setup   # once: system libraries, flatpak-builder and the Flatpak runtime (on a Mac: a Docker image)
+make bundle-linux          # .AppImage, .deb, .rpm and .flatpak in target/release-linux/<version>/linux/
+```
+
 `make bundle` จะสร้างแพ็กเกจ `.deb`, `.rpm` และ `.AppImage` ข้อควรทราบ:
 
 - **การจับภาพหน้าจอ**ใช้เครื่องมือจับภาพของเดสก์ท็อป ซึ่งหาได้จาก `PATH`: `spectacle` (KDE), `gnome-screenshot` (GNOME), `grim` + `slurp` (Sway, Hyprland) หรือบน X11 ใช้ `maim`, `scrot` หรือ `import` ของ ImageMagick หน้าการตั้งค่าจะแสดงว่าใช้ตัวไหนอยู่ หากไม่ได้ติดตั้งเลย การจับภาพจะถูกปิด
 - **ทางลัดจับภาพส่วนกลาง**ใช้งานได้น่าเชื่อถือบน X11 เท่านั้น บน Wayland อาจทำงานได้เฉพาะเมื่อหน้าต่าง SkitchCraft อยู่ในโฟกัส ให้ใช้ปุ่มจับภาพหรือทางลัดของเดสก์ท็อปแทน
 - **หน้าต่างว่างเปล่า**บนไดรเวอร์ GPU บางรุ่น (มักเป็น NVIDIA บน Wayland): เริ่มด้วย `WEBKIT_DISABLE_DMABUF_RENDERER=1 skitchcraft`
 - ตราประทับอีโมจิใช้ฟอนต์ *Noto Color Emoji* หากติดตั้งไว้ ไม่เช่นนั้นจะใช้งานภาพที่มากับแอป
+- **Flatpak**: การจับภาพใช้เครื่องมือจับภาพหน้าจอที่ติดตั้งอยู่ในคอมพิวเตอร์ (ผ่าน `flatpak-spawn --host`) การบันทึกหน้าจอและการตัดต่อวิดีโอใช้ `ffmpeg` ของรันไทม์ GNOME ซึ่งอาจไม่มีโคเดกบางตัว หากใช้ไม่ได้ ให้ใช้ AppImage, `.deb` หรือ `.rpm`
 
 ### โครงสร้างรีโพสิทอรี
 

@@ -1,0 +1,51 @@
+# The Flatpak of SkitchCraft, made from the .deb that Tauri builds: scripts/flatpak.sh copies it next to this file as
+# skitchcraft.deb, then runs flatpak-builder (make bundle-linux, make release-linux, the Release workflow).
+#
+# The GNOME runtime has WebKitGTK 4.1 and GTK 3, which the app needs. Screen capture uses the host's screenshot tool
+# through flatpak-spawn --host (crates/sc-capture/src/linux.rs): that is what org.freedesktop.Flatpak is for. The
+# in-app updater is off in the Flatpak (app/src-tauri/src/support.rs).
+id: com.skitchcraft.SkitchCraft
+runtime: org.gnome.Platform
+runtime-version: "51"
+sdk: org.gnome.Sdk
+command: skitchcraft
+# The store metadata (metainfo) is for software centres; the bundle does not need it composed. Off, because
+# flatpak-builder 1.2 (Ubuntu 22.04: CI, packaging/linux/Dockerfile) runs appstream-compose, which the SDK no longer has.
+appstream-compose: false
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  # video sound
+  - --socket=pulseaudio
+  # sending feedback to skitchcraft.com
+  - --share=network
+  # open and save pictures and folders anywhere the user keeps them
+  - --filesystem=home
+  - --filesystem=/media
+  - --filesystem=/run/media
+  - --filesystem=/mnt
+  # run the host's screenshot tool (spectacle, gnome-screenshot, grim, maim…)
+  - --talk-name=org.freedesktop.Flatpak
+modules:
+  - name: skitchcraft
+    buildsystem: simple
+    sources:
+      - type: file
+        path: skitchcraft.deb
+      - type: file
+        path: com.skitchcraft.SkitchCraft.metainfo.xml
+    build-commands:
+      - ar -x skitchcraft.deb
+      - mkdir deb && tar -xf data.tar.* -C deb
+      - install -Dm755 deb/usr/bin/skitchcraft /app/bin/skitchcraft
+      # icons and the desktop file are named after the app id in a Flatpak
+      - |
+        for icon in deb/usr/share/icons/hicolor/*/apps/skitchcraft.png; do
+          size=$(basename "$(dirname "$(dirname "$icon")")")
+          install -Dm644 "$icon" "/app/share/icons/hicolor/$size/apps/${FLATPAK_ID}.png"
+        done
+      - install -Dm644 deb/usr/share/applications/SkitchCraft.desktop "/app/share/applications/${FLATPAK_ID}.desktop"
+      - desktop-file-edit --set-icon="${FLATPAK_ID}" --set-key=Exec --set-value="skitchcraft %F" "/app/share/applications/${FLATPAK_ID}.desktop"
+      - install -Dm644 "${FLATPAK_ID}.metainfo.xml" "/app/share/metainfo/${FLATPAK_ID}.metainfo.xml"

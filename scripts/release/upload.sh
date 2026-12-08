@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Uploads a release that `make release-mac` or `make release-windows` built (target/release-<system>/<version>/) to
-# skitchcraft.com/download, without building it again. Those targets end with it; run it alone with
-# `make release-mac-upload` or `make release-windows-upload`, for example when the upload was refused at the question
-# or failed halfway.
+# Uploads a release that `make release-mac`, `make release-windows` or `make release-linux` built
+# (target/release-<system>/<version>/) to skitchcraft.com/download, without building it again. Those targets end with
+# it; run it alone with `make release-mac-upload`, `make release-windows-upload` or `make release-linux-upload`, for
+# example when the upload was refused at the question or failed halfway.
 #
-#   scripts/release/upload.sh mac|windows
+#   scripts/release/upload.sh mac|windows|linux
 #   YES=1          upload without asking
 #
 # It stops when the version cannot be published (scripts/release/check-version.mjs), when a file is missing, or when
@@ -21,7 +21,9 @@ system=${1:-}
 case $system in
   mac) dir=macos; files=('*.dmg' '*.app.tar.gz' '*.app.tar.gz.sig') ;;
   windows) dir=windows; files=('*-setup.exe' '*-setup.exe.sig') ;;
-  *) die "usage: $0 mac|windows" ;;
+  # the Flatpak is optional (FLATPAK=0)
+  linux) dir=linux; files=('*.AppImage' '*.AppImage.sig' '*.deb' '*.rpm') ;;
+  *) die "usage: $0 mac|windows|linux" ;;
 esac
 
 version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")

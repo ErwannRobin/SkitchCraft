@@ -1,7 +1,7 @@
 // /download/*: the beta builds, from the R2 bucket bound as RELEASES (filled by .github/workflows/release.yml).
 //
 //   /download/latest.json         the updater manifest (Tauri static format, plus a `downloads` map)
-//   /download/macos|windows|linux|linux-deb
+//   /download/macos|windows|linux|linux-deb|linux-rpm|linux-flatpak
 //                                 a redirect to the newest installer for that system
 //   /download/<version>/<file>    an installer or update bundle
 //
@@ -14,7 +14,7 @@ import { downloadMeta, json, sanitizeTag } from "./shared.js";
 
 const MANIFEST = "latest.json";
 const FILE_PATH = /^[0-9][0-9A-Za-z.+-]*\/[0-9A-Za-z][0-9A-Za-z._+-]*$/;
-export const PLATFORM_LINKS = new Set(["macos", "windows", "linux", "linux-deb"]);
+export const PLATFORM_LINKS = new Set(["macos", "windows", "linux", "linux-deb", "linux-rpm", "linux-flatpak"]);
 
 function notFound() {
   return json({ error: "not_found" }, 404);
@@ -32,6 +32,8 @@ export function classifyFile(name) {
   if (/\.(exe|msi)$/.test(name)) return "windows";
   if (/\.AppImage$/.test(name)) return "linux";
   if (/\.deb$/.test(name)) return "linux-deb";
+  if (/\.rpm$/.test(name)) return "linux-rpm";
+  if (/\.flatpak$/.test(name)) return "linux-flatpak";
   return null;
 }
 

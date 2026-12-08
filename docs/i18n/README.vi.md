@@ -143,12 +143,22 @@ Phần lớn thời gian bạn không cần một trình chỉnh sửa ảnh. B�
 
 ## Tải SkitchCraft
 
-Các bộ cài đặt dựng sẵn cho macOS (`.dmg`), Windows (`.msi` / `.exe`) và Linux (`.deb`, `.rpm`, `.AppImage`) sẽ được đăng trên trang [Releases](https://github.com/ErwannRobin/Skitch-clone/releases). Trong lúc chờ, bạn có thể biên dịch từ mã nguồn chỉ trong vài phút (xem [Phát triển](#development)):
+SkitchCraft đang ở giai đoạn beta. Người thử nghiệm tải trình cài đặt tại [skitchcraft.com](https://skitchcraft.com):
+
+| Hệ thống | Trình cài đặt |
+|---|---|
+| macOS (Apple silicon và Intel) | `.dmg` |
+| Windows | `.exe` |
+| Linux (x86_64) | `.AppImage` (mọi bản phân phối), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) hoặc Flatpak |
+
+Ứng dụng tự cập nhật, trừ bản Flatpak: hãy cài tệp `.flatpak` mới đè lên tệp cũ (`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`).
+
+Bạn cũng có thể tự build từ mã nguồn trong vài phút (xem [Phát triển](#development)):
 
 ```sh
-git clone https://github.com/ErwannRobin/Skitch-clone.git
-cd Skitch-clone
-make setup && make bundle   # installers land in target/release/bundle/
+git clone https://github.com/ErwannRobin/SkitchCraft.git
+cd SkitchCraft
+make setup && make bundle   # installers for this system land in target/release/bundle/
 ```
 
 ## Phím tắt
@@ -209,12 +219,26 @@ Trên Debian hoặc Ubuntu, hãy cài các thư viện hệ thống trước:
 sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
 ```
 
+Trên Fedora:
+
+```sh
+sudo dnf install -y webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-devel libxdo-devel openssl-devel
+```
+
+Để build mọi trình cài đặt Linux, kể cả Flatpak, trên Linux hoặc trên máy Mac (trong Docker):
+
+```sh
+make release-linux-setup   # once: system libraries, flatpak-builder and the Flatpak runtime (on a Mac: a Docker image)
+make bundle-linux          # .AppImage, .deb, .rpm and .flatpak in target/release-linux/<version>/linux/
+```
+
 `make bundle` tạo các gói `.deb`, `.rpm` và `.AppImage`. Lưu ý:
 
 - **Chụp màn hình** dùng công cụ chụp màn hình có sẵn của desktop, tìm trong `PATH`: `spectacle` (KDE), `gnome-screenshot` (GNOME), `grim` + `slurp` (Sway, Hyprland), hoặc trên X11 là `maim`, `scrot` hay `import` của ImageMagick. Cài đặt cho biết công cụ nào đang được dùng. Nếu chưa cài công cụ nào, tính năng chụp sẽ bị tắt.
 - **Phím tắt chụp toàn cục** chỉ đáng tin cậy trên X11. Trên Wayland, chúng có thể chỉ hoạt động khi một cửa sổ SkitchCraft đang được focus; hãy dùng các nút chụp hoặc một phím tắt của desktop thay thế.
 - **Cửa sổ trống** với một số trình điều khiển GPU (thường là NVIDIA trên Wayland): khởi động bằng `WEBKIT_DISABLE_DMABUF_RENDERER=1 skitchcraft`.
 - Con dấu emoji dùng phông *Noto Color Emoji* nếu đã cài, nếu không sẽ dùng hình đi kèm.
+- **Flatpak**: chụp màn hình dùng công cụ chụp đã cài trên máy (qua `flatpak-spawn --host`). Quay màn hình và sửa video dùng `ffmpeg` của runtime GNOME, có thể thiếu một số codec; nếu lỗi, hãy dùng AppImage, `.deb` hoặc `.rpm`.
 
 ### Cấu trúc kho mã
 
