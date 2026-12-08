@@ -224,6 +224,8 @@ export interface Backend {
   recordSetup(): Promise<RecordSetup>;
   /** Installs the missing recording tools where the app can (`canInstall`: Windows with winget). */
   installRecordTools(): Promise<void>;
+  /** What is missing for screenshots here (Linux: the desktop's screenshot tool), and how to install it. */
+  captureSetup(): Promise<RecordSetup>;
   /** The clipboard image as a derived document; null when the clipboard holds no image. */
   pasteImage(): Promise<ImageSummary | null>;
   captureShortcuts(): Promise<ShortcutState>;
@@ -545,6 +547,7 @@ class TauriBackend implements Backend {
   onRecordPointer(cb: (at: PointerAt) => void) { return this.listenHere<PointerAt>('record-pointer', cb); }
   recordSetup() { return this.inv!<RecordSetup>('record_setup', {}); }
   async installRecordTools() { await this.inv!('install_record_tools', {}); }
+  captureSetup() { return this.inv!<RecordSetup>('capture_setup', {}); }
   pasteImage() { return this.inv!<ImageSummary | null>('paste_image', {}); }
   captureShortcuts() { return this.inv!<ShortcutState>('capture_shortcuts', {}); }
   setCaptureShortcuts(shortcuts: CaptureShortcuts) { return this.inv!<ShortcutState>('set_capture_shortcuts', { shortcuts }); }
@@ -1078,7 +1081,8 @@ class MockBackend implements Backend {
   async watchPaths() {}
   onFsChange(cb: (c: FsChange) => void) { return this.on<FsChange>('fs-change', cb); }
   async captureCapabilities(): Promise<CaptureCapabilities> {
-    return { platform: 'other', modes: ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'], videoModes: this.store.get('noRecorder', false) ? [] : ['region', 'screen'], videoSystemPicker: false, videoAudio: true, videoSystemAudio: true, videoHidePointer: true, sizedWindow: true };
+    const none = this.store.get('noCapturer', false);
+    return { platform: none ? 'linux' : 'other', modes: none ? [] : ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'], videoModes: this.store.get('noRecorder', false) ? [] : ['region', 'screen'], videoSystemPicker: false, videoAudio: true, videoSystemAudio: true, videoHidePointer: true, sizedWindow: true };
   }
   async capturePermission(): Promise<CapturePermission> { return this.store.get<CapturePermission>('permission', 'granted'); }
   async screenCount() { return this.store.get('screens', 1); }
@@ -1183,6 +1187,12 @@ class MockBackend implements Backend {
       : { missing: [], command: null, canInstall: false, downloadUrl: null };
   }
   async installRecordTools() { await sleep(1500); this.store.set('noRecorder', false); }
+  /** Mock: set `localStorage['sc.mock.noCapturer'] = 'true'` to see Linux without a screenshot tool. */
+  async captureSetup(): Promise<RecordSetup> {
+    return this.store.get('noCapturer', false)
+      ? { missing: ['grim', 'slurp'], command: 'sudo apt install grim slurp', canInstall: false, downloadUrl: null }
+      : { missing: [], command: null, canInstall: false, downloadUrl: null };
+  }
   async pasteImage(): Promise<ImageSummary | null> {
     await sleep(80);
     return this.store.get('clipboardEmpty', false) ? null : this.newDoc(`Pasted image ${this.stamp()}`, 1280, 800);

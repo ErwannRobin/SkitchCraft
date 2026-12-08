@@ -2567,7 +2567,7 @@ export default function App({ backend }: { backend: Backend }) {
         busy: aboutOpen || overlay != null || platform.modalOpen || platform.capturing || dialogs.open,
         hasPicture: hasDoc && !media,
         occupied: hasDoc || !!media,
-        canCapture: platform.captureModes.length > 0 && !!platform.captureWindow,
+        canCapture: (platform.capabilities?.modes.length ?? 0) > 0 && !!platform.captureWindow,
         captureWindow: () => platform.captureWindow?.() ?? Promise.resolve(null),
         openCapture: (summary) => showDocument(summary, 'capture'),
         openWindow: () => platform.newWindow(),

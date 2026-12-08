@@ -121,6 +121,24 @@ pub fn capabilities() -> Capabilities {
     c
 }
 
+/// What is missing for screenshots here, and how to install it. Only Linux can miss something: its captures use the
+/// desktop's screenshot tool.
+pub fn capture_setup() -> record::Setup {
+    #[cfg(target_os = "linux")]
+    {
+        linux::setup()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        record::Setup {
+            missing: Vec::new(),
+            command: None,
+            can_install: false,
+            download_url: None,
+        }
+    }
+}
+
 fn image_capabilities() -> Capabilities {
     #[cfg(target_os = "macos")]
     {

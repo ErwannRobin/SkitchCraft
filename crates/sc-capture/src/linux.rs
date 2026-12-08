@@ -13,8 +13,8 @@ use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use image::RgbaImage;
@@ -148,6 +148,11 @@ const EXES: &[&str] = &[
     "maim",
     "scrot",
     "import",
+    // package managers, for the install command of `setup`
+    "apt",
+    "dnf",
+    "pacman",
+    "zypper",
 ];
 
 /// Whether the app runs in a Flatpak sandbox.
@@ -155,26 +160,39 @@ fn in_flatpak() -> bool {
     Path::new("/.flatpak-info").exists()
 }
 
-/// The executables of [`EXES`] on the host's `PATH`, looked up once (a tool installed later needs a restart).
-fn host_exes() -> &'static HashSet<String> {
-    static FOUND: OnceLock<HashSet<String>> = OnceLock::new();
-    FOUND.get_or_init(|| {
-        let script = r#"for e; do command -v "$e" >/dev/null 2>&1 && echo "$e"; done"#;
-        let (program, args) = command_line(true, "sh", &["-c".into(), script.into(), "sh".into()]);
-        let out = Command::new(program)
-            .args(args)
-            .args(EXES)
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output();
-        match out {
-            Ok(o) => String::from_utf8_lossy(&o.stdout)
-                .lines()
-                .map(str::to_owned)
-                .collect(),
-            Err(_) => HashSet::new(),
-        }
-    })
+/// The executables of [`EXES`] on the host's `PATH`, looked up once and again after [`forget_host_exes`] (a tool
+/// installed while the app runs is found when the user checks again).
+fn host_exes() -> Arc<HashSet<String>> {
+    HOST_EXES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(|| Arc::new(look_up_host_exes()))
+        .clone()
+}
+
+static HOST_EXES: Mutex<Option<Arc<HashSet<String>>>> = Mutex::new(None);
+
+/// Makes the next [`host_exes`] look on the host again.
+fn forget_host_exes() {
+    *HOST_EXES.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+fn look_up_host_exes() -> HashSet<String> {
+    let script = r#"for e; do command -v "$e" >/dev/null 2>&1 && echo "$e"; done"#;
+    let (program, args) = command_line(true, "sh", &["-c".into(), script.into(), "sh".into()]);
+    let out = Command::new(program)
+        .args(args)
+        .args(EXES)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output();
+    match out {
+        Ok(o) => String::from_utf8_lossy(&o.stdout)
+            .lines()
+            .map(str::to_owned)
+            .collect(),
+        Err(_) => HashSet::new(),
+    }
 }
 
 fn has(exe: &str) -> bool {
@@ -233,6 +251,46 @@ pub(crate) fn available() -> Vec<(CaptureMode, Tool)> {
     .into_iter()
     .filter_map(|m| pick(&order, m, &has).map(|t| (m, t)))
     .collect()
+}
+
+/// The tools to suggest when none is found: the desktop's own, else the usual one for the session.
+pub(crate) fn suggested(session: Session, desktop: &str) -> &'static [&'static str] {
+    let desktop = desktop.to_ascii_lowercase();
+    if desktop.contains("kde") {
+        &["spectacle"]
+    } else if desktop.contains("gnome") || desktop.contains("unity") || desktop.contains("cinnamon")
+    {
+        &["gnome-screenshot"]
+    } else {
+        match session {
+            Session::Wayland => &["grim", "slurp"],
+            Session::X11 => &["maim"],
+        }
+    }
+}
+
+/// What to install so that screenshots work (nothing when a tool is found). Looks on the host again from a Flatpak.
+pub(crate) fn setup() -> crate::record::Setup {
+    forget_host_exes();
+    let mut s = crate::record::Setup {
+        missing: Vec::new(),
+        command: None,
+        can_install: false,
+        download_url: None,
+    };
+    if !available().is_empty() {
+        return s;
+    }
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let missing: Vec<&str> = suggested(session(), &desktop)
+        .iter()
+        .copied()
+        .filter(|e| !has(e))
+        .collect();
+    let manager = crate::record::MANAGERS.into_iter().find(|m| has(m));
+    s.command = manager.and_then(|m| crate::record::install_command(m, &missing));
+    s.missing = missing.into_iter().map(String::from).collect();
+    s
 }
 
 pub(crate) fn capture(
@@ -337,6 +395,17 @@ mod tests {
             .iter()
             .map(|o| o.to_string_lossy().into_owned())
             .collect()
+    }
+
+    #[test]
+    fn suggests_the_desktops_tool() {
+        assert_eq!(suggested(Session::Wayland, "KDE"), ["spectacle"]);
+        assert_eq!(
+            suggested(Session::X11, "ubuntu:GNOME"),
+            ["gnome-screenshot"]
+        );
+        assert_eq!(suggested(Session::Wayland, "sway"), ["grim", "slurp"]);
+        assert_eq!(suggested(Session::X11, ""), ["maim"]);
     }
 
     #[test]

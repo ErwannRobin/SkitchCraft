@@ -197,6 +197,7 @@ pub fn run() {
             record::record_status,
             record::cancel_recording,
             record::record_setup,
+            capture::capture_setup,
             record::install_record_tools,
             record::studio_info,
             record::studio_camera,

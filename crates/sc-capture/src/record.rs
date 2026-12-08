@@ -1513,19 +1513,18 @@ pub struct Setup {
 
 /// Linux package managers, by executable, in order of preference.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-const MANAGERS: [&str; 4] = ["apt", "dnf", "pacman", "zypper"];
+pub(crate) const MANAGERS: [&str; 4] = ["apt", "dnf", "pacman", "zypper"];
 
-/// The install command for `packages` with `manager`. Fedora names its ffmpeg build `ffmpeg-free`.
+/// The install command for `packages` with `manager`. Fedora names its ffmpeg build `ffmpeg-free`; Debian and Ubuntu
+/// name KDE's screenshot tool `kde-spectacle`.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn install_command(manager: &str, packages: &[&str]) -> Option<String> {
+pub(crate) fn install_command(manager: &str, packages: &[&str]) -> Option<String> {
     let pkgs: Vec<&str> = packages
         .iter()
-        .map(|&p| {
-            if manager == "dnf" && p == "ffmpeg" {
-                "ffmpeg-free"
-            } else {
-                p
-            }
+        .map(|&p| match (manager, p) {
+            ("dnf", "ffmpeg") => "ffmpeg-free",
+            ("apt", "spectacle") => "kde-spectacle",
+            _ => p,
         })
         .collect();
     let verb = match manager {
@@ -2088,6 +2087,10 @@ Source #2\n\tName: alsa_input.usb-mic\n\tMonitor of Sink: n/a\n";
         assert_eq!(
             install_command("zypper", &["ffmpeg"]).unwrap(),
             "sudo zypper install ffmpeg"
+        );
+        assert_eq!(
+            install_command("apt", &["spectacle"]).unwrap(),
+            "sudo apt install kde-spectacle"
         );
         assert!(install_command("brew", &["ffmpeg"]).is_none());
     }
