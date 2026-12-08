@@ -1,4 +1,4 @@
-// The admin page: /admin/ shows the waitlist, the feedback sent from the app and the downloads. Everything under /admin needs the
+// The admin page: /admin/ shows the waitlist, the feedback sent from the app, the downloads and the releases. Everything under /admin needs the
 // password in the Worker secret ADMIN_PASSWORD (HTTP Basic auth, any user name); without that secret /admin is a 404.
 //   GET /admin/                     the page (its script and styles are public/admin/app.js and public/admin/admin.css)
 //   GET /admin/api/waitlist         every sign-up: { records: [{ email, platform, locale, country, source, createdAt,
@@ -10,11 +10,14 @@
 //   GET /admin/api/screenshot       ?key=feedback-shot:…  its screenshot
 //   GET /admin/api/downloads        every counted download (src/downloads.js): { records: [{ createdAt, version, file,
 //                                   platform, kind, source, referrer, country }], pending }
+//   GET /admin/api/releases         what the R2 bucket holds (src/downloads.js readCatalog): { latest: { version,
+//                                   downloads, updates }, releases: [{ version, date, manifest, files, updates }] }
 //   POST /admin/api/feedback/delete { key: "feedback:…" }  deletes one message and its screenshot
 // The POST routes take JSON from this page's own origin only (the browser sends the Basic password on its own, so the
 // Origin check is what stops another site from posting here).
 // The lists come from KV metadata (src/shared.js). Records stored before the metadata existed are read one by one and
 // stored again with it, at most BACKFILL_LIMIT per request; `pending` counts those left for the next load.
+import { readCatalog } from "./downloads.js";
 import { downloadMeta, feedbackMeta, json, MAX_METADATA_BYTES, normalizeTags, waitlistMeta } from "./shared.js";
 
 const REALM = "SkitchCraft admin";
@@ -147,6 +150,11 @@ async function downloads(env) {
   return json({ records: entries.map(({ meta }) => meta), pending });
 }
 
+async function releases(env) {
+  if (!env.RELEASES) return json({ latest: null, releases: [] });
+  return json(await readCatalog(env.RELEASES));
+}
+
 async function feedbackItem(url, env) {
   const key = url.searchParams.get("key") ?? "";
   if (!key.startsWith("feedback:")) return json({ error: "bad_request" }, 400);
@@ -264,6 +272,8 @@ export async function handleAdmin(request, env) {
         return await screenshot(url, env);
       case "/admin/api/downloads":
         return await downloads(env);
+      case "/admin/api/releases":
+        return await releases(env);
       case "/admin/app.js":
       case "/admin/admin.css": {
         const asset = await env.ASSETS.fetch(request);
@@ -297,6 +307,7 @@ const PAGE_HTML = `<!doctype html>
     <button role="tab" id="tab-waitlist" aria-controls="waitlist" aria-selected="true">Waitlist</button>
     <button role="tab" id="tab-feedback" aria-controls="feedback" aria-selected="false" tabindex="-1">Feedback</button>
     <button role="tab" id="tab-downloads" aria-controls="downloads" aria-selected="false" tabindex="-1">Downloads</button>
+    <button role="tab" id="tab-releases" aria-controls="releases" aria-selected="false" tabindex="-1">Releases</button>
   </nav>
   <button class="btn" id="reload" type="button">Reload</button>
 </header>
@@ -368,6 +379,14 @@ const PAGE_HTML = `<!doctype html>
     <div class="breakdowns" id="dl-breakdowns"></div>
     <h2>Latest downloads</h2>
     <div class="card table-wrap"><table id="dl-table"></table></div>
+  </section>
+  <section id="releases" role="tabpanel" aria-labelledby="tab-releases" hidden>
+    <div class="tiles" id="rl-tiles"></div>
+    <h2>Versions by target</h2>
+    <p class="muted">✓ an installer is in the bucket · <b>Live</b> the one /download/&lt;target&gt; serves now · ↻ a signed update bundle (the in-app updater offers the newest version's) · – nothing.</p>
+    <div class="card table-wrap"><table id="rl-table" class="matrix"></table></div>
+    <h2>Files</h2>
+    <div id="rl-files"></div>
   </section>
 </main>
 </body>

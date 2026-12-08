@@ -102,6 +102,57 @@ export async function readReleases(bucket) {
   return releases.filter(Boolean);
 }
 
+/** The download link (`macos`, `linux-arm64-deb`…) each target of the in-app updater (scripts/release/manifest.mjs) belongs to. */
+export function updaterLink(target) {
+  if (/^darwin-/.test(target)) return "macos";
+  if (/^windows-/.test(target)) return "windows";
+  const linux = /^linux-(x86_64|aarch64)(?:-(deb|rpm))?$/.exec(target);
+  if (!linux) return null;
+  return `${linux[1] === "aarch64" ? "linux-arm64" : "linux"}${linux[2] ? `-${linux[2]}` : ""}`;
+}
+
+/** The files of one version folder: [{ name, size, uploaded }], by name. */
+async function listFiles(bucket, version) {
+  const files = [];
+  let cursor;
+  do {
+    const page = await bucket.list({ prefix: `${version}/`, cursor });
+    for (const object of page.objects ?? []) {
+      const name = object.key.slice(version.length + 1);
+      if (name && !name.includes("/")) files.push({ name, size: object.size ?? null, uploaded: object.uploaded ? new Date(object.uploaded).toISOString() : null });
+    }
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return files.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * What the bucket holds, for the admin page: the links /download/<link> serves now (from latest.json), and every
+ * version folder, newest first, with its date, its files and the download link each installer is for, and the links
+ * its own manifest offers to the in-app updater (`updates`).
+ */
+export async function readCatalog(bucket) {
+  const current = await readManifest(bucket).catch(() => null);
+  const versions = (await listVersions(bucket)).sort(compareVersionsDesc);
+  const releases = await Promise.all(versions.map(async (version) => {
+    // the macOS update bundle is not an installer: only the .dmg is served as /download/macos
+    const files = (await listFiles(bucket, version)).map((f) => ({ ...f, link: /\.app\.tar\.gz$/.test(f.name) ? null : classifyFile(f.name) }));
+    let manifest = null;
+    try {
+      const object = await bucket.get(`${version}/${MANIFEST}`);
+      if (object !== null) manifest = JSON.parse(await object.text());
+    } catch {
+      // a folder without a readable manifest (an upload in progress) is still listed
+    }
+    const updates = [...new Set(Object.keys(manifest?.platforms ?? {}).map(updaterLink).filter(Boolean))];
+    return { version, date: typeof manifest?.pub_date === "string" ? manifest.pub_date : null, manifest: manifest !== null, files, updates };
+  }));
+  return {
+    latest: current ? { version: typeof current.version === "string" ? current.version : null, downloads: current.downloads ?? {}, updates: [...new Set(Object.keys(current.platforms ?? {}).map(updaterLink).filter(Boolean))] } : null,
+    releases,
+  };
+}
+
 /** The installer or update bundle a file name is, or null for a file that is not counted (signatures). */
 export function classifyFile(name) {
   if (/\.app\.tar\.gz$/.test(name)) return "macos";

@@ -1,4 +1,5 @@
-// The admin page (src/admin.js serves it at /admin/, behind the password): the waitlist, the feedback and the downloads.
+// The admin page (src/admin.js serves it at /admin/, behind the password): the waitlist, the feedback, the downloads and
+// the releases.
 // Data comes from /admin/api/*; everything is drawn here, with no library. User text only ever goes in textContent.
 const NS = "http://www.w3.org/2000/svg";
 const DAY = 86_400_000;
@@ -7,7 +8,7 @@ const KIND_NAMES = { bug: "Bug", idea: "Idea", praise: "Praise", crash: "Crash",
 const KIND_PLURALS = { bug: "Bugs", idea: "Ideas", praise: "Praise", crash: "Crashes", other: "Other" };
 const PLATFORM_NAMES = { macos: "macOS", windows: "Windows", linux: "Linux", unknown: "Unknown" };
 const DOWNLOAD_PLATFORMS = { macos: "macOS", windows: "Windows", linux: "Linux (AppImage)", "linux-deb": "Linux (.deb)", "linux-rpm": "Linux (.rpm)", "linux-flatpak": "Linux (Flatpak)", "linux-arm64": "Linux ARM64 (AppImage)", "linux-arm64-deb": "Linux ARM64 (.deb)", "linux-arm64-rpm": "Linux ARM64 (.rpm)", "linux-arm64-flatpak": "Linux ARM64 (Flatpak)" };
-const TABS = ["waitlist", "feedback", "downloads"];
+const TABS = ["waitlist", "feedback", "downloads", "releases"];
 const TABLE_PAGE = 50;
 
 const $ = (id) => document.getElementById(id);
@@ -239,7 +240,7 @@ function tile(label, value, sub) {
 
 // ---- data ----
 
-const state = { tab: "waitlist", waitlist: null, feedback: null, downloads: null, days: 30, fbKind: "", picked: null, tableAll: false, wlPlatform: "", wlSent: "", dlKind: "install", dlDays: 30, dlPlatform: "", dlSource: "" };
+const state = { tab: "waitlist", waitlist: null, feedback: null, downloads: null, releases: null, days: 30, fbKind: "", picked: null, tableAll: false, wlPlatform: "", wlSent: "", dlKind: "install", dlDays: 30, dlPlatform: "", dlSource: "" };
 
 async function getJson(path) {
   const response = await fetch(path, { credentials: "same-origin", cache: "no-store" });
@@ -266,13 +267,16 @@ function setStatus(text) {
 async function load() {
   setStatus("Loading…");
   try {
-    const [waitlist, feedback, downloads] = await Promise.all([getJson("/admin/api/waitlist"), getJson("/admin/api/feedback"), getJson("/admin/api/downloads")]);
+    const [waitlist, feedback, downloads, releases] = await Promise.all(
+      ["waitlist", "feedback", "downloads", "releases"].map((name) => getJson(`/admin/api/${name}`)),
+    );
     for (const list of [waitlist, feedback, downloads]) {
       list.records = list.records.map((r) => ({ ...r, time: timeOf(r) })).sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
     }
     state.waitlist = waitlist;
     state.feedback = feedback;
     state.downloads = downloads;
+    state.releases = releases;
     const pending = waitlist.pending + feedback.pending + downloads.pending;
     setStatus(pending ? `${count.format(pending)} older records are not counted yet: they are being indexed. Reload to see them.` : "");
     render();
@@ -285,7 +289,8 @@ function render() {
   if (!state.waitlist) return;
   if (state.tab === "waitlist") renderWaitlist();
   else if (state.tab === "feedback") renderFeedback();
-  else renderDownloads();
+  else if (state.tab === "downloads") renderDownloads();
+  else renderReleases();
 }
 
 // ---- waitlist ----
@@ -794,6 +799,71 @@ function renderDownloads() {
   table.parentElement.querySelector(".more")?.remove();
   const filtered = state.dlPlatform || state.dlSource;
   if (records.length === 0) table.parentElement.append(el("div", { className: "more", textContent: filtered ? "No downloads match the filters." : "No downloads yet." }));
+}
+
+// ---- releases ----
+
+const size = (bytes) => (bytes == null ? "" : bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${count.format(Math.ceil(bytes / 1024))} KB`);
+
+function renderReleases() {
+  const { latest, releases } = state.releases;
+  const links = Object.keys(DOWNLOAD_PLATFORMS);
+  const served = latest?.downloads ?? {};
+  const servedVersion = (link) => (typeof served[link] === "string" ? served[link].slice(0, served[link].indexOf("/")) : null);
+  const live = links.filter((link) => servedVersion(link));
+  $("rl-tiles").replaceChildren(
+    tile("Latest version", latest?.version ?? "None", latest ? "in latest.json" : "no latest.json in the bucket"),
+    tile("Versions", count.format(releases.length), "folders in the bucket"),
+    tile("Targets served", `${count.format(live.length)} / ${count.format(links.length)}`, "with a /download/ link"),
+    tile("In-app updates", count.format(latest?.updates?.length ?? 0), "targets the updater can update"),
+  );
+
+  const head = el("tr", {}, el("th", { textContent: "Version", attrs: { scope: "col" } }), ...links.map((link) => el("th", { textContent: DOWNLOAD_PLATFORMS[link], attrs: { scope: "col" } })));
+  const now = el(
+    "tr",
+    { className: "now" },
+    el("th", { textContent: "Served now", attrs: { scope: "row" } }),
+    ...links.map((link) => el("td", { className: servedVersion(link) ? "" : "none", textContent: servedVersion(link) ?? "–", title: served[link] ?? "No link" })),
+  );
+  const body = el("tbody", {}, now);
+  for (const r of releases) {
+    const cells = links.map((link) => {
+      const files = r.files.filter((f) => f.link === link);
+      const isLive = files.some((f) => served[link] === `${r.version}/${f.name}`);
+      const update = r.updates.includes(link);
+      if (!files.length && !update) return el("td", { className: "none", textContent: "–" });
+      const title = [...files.map((f) => `${f.name} (${size(f.size)})`), update ? "Signed update bundle" : ""].filter(Boolean).join("\n");
+      return el(
+        "td",
+        { title },
+        files.length ? "✓" : "",
+        isLive && el("span", { className: "live", textContent: "Live" }),
+        update && el("span", { className: "upd", textContent: "↻", attrs: { "aria-label": "update" } }),
+      );
+    });
+    const label = el("th", { attrs: { scope: "row" } }, r.version, r.date ? el("div", { className: "muted", textContent: dayFormat.format(Date.parse(r.date)) }) : el("div", { className: "muted", textContent: "No manifest" }));
+    body.append(el("tr", {}, label, ...cells));
+  }
+  $("rl-table").replaceChildren(el("thead", {}, head), body);
+  $("rl-table").parentElement.querySelector(".more")?.remove();
+  if (!releases.length) $("rl-table").parentElement.append(el("div", { className: "more", textContent: "No release in the bucket." }));
+
+  $("rl-files").replaceChildren(
+    ...releases.map((r, i) => {
+      const rows = r.files.map((f) =>
+        el(
+          "tr",
+          {},
+          el("td", { textContent: f.name }),
+          el("td", { textContent: f.link ? DOWNLOAD_PLATFORMS[f.link] ?? f.link : "" }),
+          el("td", { className: "num", textContent: size(f.size) }),
+          el("td", { className: "num", textContent: f.uploaded ? stamp.format(Date.parse(f.uploaded)) : "" }),
+        ),
+      );
+      const table = el("table", {}, el("thead", {}, el("tr", {}, ...["File", "Target", "Size", "Uploaded"].map((n) => el("th", { textContent: n, attrs: { scope: "col" } })))), el("tbody", {}, ...rows));
+      return el("details", { className: "card files", open: i === 0 }, el("summary", { textContent: `${r.version} · ${count.format(r.files.length)} files` }), el("div", { className: "table-wrap" }, table));
+    }),
+  );
 }
 
 /** Wires a .seg group of buttons: `apply(button)` sets the state, then the tab is drawn again. */
