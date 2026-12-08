@@ -204,10 +204,12 @@ struct UpdateProgress {
 }
 
 /// Updates work in release builds with the `updater` feature whose configuration has the updater's public key (see
-/// docs/beta.md). The Mac App Store build has no updater: the store updates the app.
+/// docs/beta.md). The Mac App Store build has no updater: the store updates the app. Neither does the Flatpak: its
+/// files are read-only; a new version is installed from its new `.flatpak` file.
 fn updates_configured<R: Runtime>(app: &AppHandle<R>) -> bool {
     cfg!(feature = "updater")
         && !cfg!(debug_assertions)
+        && !in_flatpak()
         && app
             .config()
             .plugins
@@ -222,6 +224,11 @@ fn updates_configured<R: Runtime>(app: &AppHandle<R>) -> bool {
 #[tauri::command]
 pub fn update_supported(app: AppHandle) -> bool {
     updates_configured(&app)
+}
+
+/// Whether the app runs in a Flatpak sandbox (packaging/flatpak).
+fn in_flatpak() -> bool {
+    cfg!(target_os = "linux") && std::path::Path::new("/.flatpak-info").exists()
 }
 
 fn updates_unavailable() -> CmdError {
