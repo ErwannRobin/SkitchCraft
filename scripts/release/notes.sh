@@ -8,9 +8,17 @@
 #                                 it exists, so edit it first); FORCE=1 replaces an existing local tag
 #   FROM=v0.1.2 make release-notes  start from this ref instead of the previous tag
 #
-# The notes are what the app shows in its update window: short bullets for users, not commit subjects. With Claude
-# Code installed (`claude`), the commits are rewritten in the style of the previous tags; without it, or with AI=0,
-# the draft keeps the feat and fix commits that users can see. Read and edit the draft before tagging.
+# The notes are what the app shows in its update window and in Help ▸ Release Notes: one line per change a user can
+# see, written for users, not commit subjects. Each line is an emoji that says what kind of change it is, a short title,
+# and indented lines below it with the details (what it means for the user), which the app opens on a click:
+#
+#   - ✨ Blur faces in one click
+#     Select a face and press B: it is hidden before you share the picture.
+#   - 🐛 Fixed: arrows were hard to see on dark pictures
+#
+# Emojis: ✨ new, ⚡ faster, 🎨 look and feel, 🧭 easier to use, 🌍 languages, ♿ accessibility, 🔒 privacy and
+# security, 🐛 fixed. With Claude Code installed (`claude`), the commits are rewritten that way; without it, or with
+# AI=0, the draft keeps the feat and fix commits that users can see, as titles only. Read and edit it before tagging.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -27,15 +35,16 @@ from=${FROM:-$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude "$tag"
 git rev-parse --verify --quiet "$from^{commit}" >/dev/null || die "unknown ref $from"
 
 # Scopes and types that users never see: the release scripts, the site and its admin page, the build, docs, tests.
-internal='^(chore|docs|test|tests|ci|build|style|refactor|perf|i18n|wip)(\(|!?:)|^[a-z]+\((release|site|admin|build|ci|promo|dev|deps)\)!?:|^Merge '
+internal='^(chore|docs|test|tests|ci|build|style|refactor|i18n|wip)(\(|!?:)|^[a-z]+\((release|site|admin|build|ci|promo|dev|deps)\)!?:|^Merge '
 
 plain_notes() {
   git log --no-merges --reverse --format='%s' "$from..HEAD" | grep -Ev "$internal" | while IFS= read -r subject; do
     text=$(sed -E 's/^[a-z]+(\([^)]*\))?!?: *//; s/ *\(#[0-9]+\)$//' <<<"$subject")
     text="$(tr '[:lower:]' '[:upper:]' <<<"${text:0:1}")${text:1}"
     case $subject in
-      fix*) echo "- Fixed: $text" ;;
-      *) echo "- $text" ;;
+      fix*) echo "- 🐛 Fixed: $text" ;;
+      perf*) echo "- ⚡ $text" ;;
+      *) echo "- ✨ $text" ;;
     esac
   done
 }
@@ -49,16 +58,26 @@ ai_notes() {
 Write the release notes of SkitchCraft $version, a desktop image viewer and annotation app. The app shows them to users
 in its update window.
 
-Rules:
-- Output only a Markdown list: one "- " bullet per change, nothing before or after it, no heading.
-- Only changes a user can see or feel. Leave out the release scripts, the build, the website, the admin page, CI,
-  translations-only commits, refactors and tests.
-- Plain, concrete English, present tense, short. Name menus, keys (⌘, ⇧, ⌥) and settings as the app shows them.
-- New features first, then fixes, each fix starting with "Fixed: ".
-- Merge related commits into one bullet. Never invent anything that is not in the commits.
-- If nothing is user-visible, output a single bullet: "- Small fixes and improvements."
+Format, exactly:
+- ✨ Short title of the change
+  One or two sentences of details: what the user can now do, or what no longer gets in their way, and where to find it.
 
-Style of the previous releases:
+Rules:
+- Output only the list: one "- " line per change, then its details indented by two spaces. Nothing before or after it,
+  no heading, no bold, no links.
+- Start each title with one emoji that says what kind of change it is:
+  ✨ new feature, ⚡ faster or lighter, 🎨 look and feel, 🧭 easier to use, 🌍 languages, ♿ accessibility,
+  🔒 privacy and security, 🐛 fixed (its title starts with "Fixed: ").
+- The title is the summary: at most about 8 words, what changed from the user's point of view.
+- The details say the impact for the user: why it matters to them, when they would notice it, how to use it. Name
+  menus, keys (⌘, ⇧, ⌥) and settings as the app shows them. A small fix needs no details.
+- Only changes a user can see or feel. Leave out the release scripts, the build, the website, the admin page, CI,
+  translations-only commits, refactors and tests. Never name code, files, crates or libraries.
+- Plain, concrete English, present tense. Most important changes first, fixes last.
+- Merge related commits into one line. Never invent anything that is not in the commits.
+- If nothing is user-visible, output a single line: "- 🧹 Small fixes and improvements."
+
+Previous releases (their wording; older ones may predate this format, follow the format above):
 $examples
 
 Commits since $from (subject, then body):
@@ -81,7 +100,7 @@ else
     fi
   fi
   [ -n "$notes" ] || notes=$(plain_notes)
-  [ -n "$notes" ] || notes="- Small fixes and improvements."
+  [ -n "$notes" ] || notes="- 🧹 Small fixes and improvements."
   printf '%s\n' "$notes" > "$out"
   echo "Release notes of $version ($from..HEAD) in $out:"
   echo
