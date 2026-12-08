@@ -149,9 +149,9 @@ SkitchCraft 正处于测试阶段。测试者可在 [skitchcraft.com](https://sk
 |---|---|
 | macOS (Apple 芯片和 Intel) | `.dmg` |
 | Windows | `.exe` |
-| Linux (x86_64) | `.AppImage` (任意发行版), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) 或 Flatpak |
+| Linux (x86_64, ARM64) | `.AppImage` (任意发行版), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) 或 Flatpak |
 
-应用会自动更新，Flatpak 版除外：请用新的 `.flatpak` 文件覆盖安装旧版（`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`）。
+应用会自动更新，Flatpak 版除外：请用新的 `.flatpak` 文件覆盖安装旧版（`flatpak install --user SkitchCraft_<version>_<arch>.flatpak`）。
 
 你也可以在几分钟内从源码构建（参见[开发](#development)）：
 

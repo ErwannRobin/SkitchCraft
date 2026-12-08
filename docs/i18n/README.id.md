@@ -149,9 +149,9 @@ SkitchCraft sedang dalam tahap beta. Penguji mendapatkan installer dari [skitchc
 |---|---|
 | macOS (Apple silicon dan Intel) | `.dmg` |
 | Windows | `.exe` |
-| Linux (x86_64) | `.AppImage` (distribusi apa pun), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) atau Flatpak |
+| Linux (x86_64, ARM64) | `.AppImage` (distribusi apa pun), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) atau Flatpak |
 
-Aplikasi memperbarui dirinya sendiri, kecuali Flatpak: instal file `.flatpak` yang baru di atas yang lama (`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`).
+Aplikasi memperbarui dirinya sendiri, kecuali Flatpak: instal file `.flatpak` yang baru di atas yang lama (`flatpak install --user SkitchCraft_<version>_<arch>.flatpak`).
 
 Anda juga bisa membangunnya dari kode sumber dalam beberapa menit (lihat [Pengembangan](#development)):
 

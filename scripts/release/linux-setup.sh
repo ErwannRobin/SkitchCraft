@@ -3,7 +3,8 @@
 # `make release-linux-setup`:
 #   - on Debian, Ubuntu or Fedora: the system libraries (WebKitGTK 4.1, GTK 3…), flatpak and flatpak-builder (sudo),
 #     then the Flatpak runtime from Flathub, for this user;
-#   - elsewhere (a Mac): the Docker image the build runs in (packaging/linux/Dockerfile, about 3 GB with the runtime).
+#   - elsewhere (a Mac): the Docker image the build runs in (packaging/linux/Dockerfile, about 3 GB with the runtime),
+#     for x86_64, or for ARM64 with ARCH=aarch64 (each processor has its own image).
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -11,8 +12,10 @@ die() { echo "error: $*" >&2; exit 1; }
 
 if [ "$(uname -s)" != Linux ] || [ "${DOCKER:-}" = 1 ]; then
   command -v docker >/dev/null || die "install Docker first (Docker Desktop, or OrbStack on a Mac)"
-  docker build --platform linux/amd64 -t skitchcraft-linux-build -f packaging/linux/Dockerfile packaging
-  echo "Ready: make bundle-linux builds in Docker."
+  # shellcheck source=scripts/release/linux-arch.sh
+  . scripts/release/linux-arch.sh
+  docker build --platform "$platform" -t "$image" -f packaging/linux/Dockerfile packaging
+  echo "Ready: ARCH=$ARCH make bundle-linux builds in Docker."
   exit
 fi
 

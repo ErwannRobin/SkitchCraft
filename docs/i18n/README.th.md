@@ -149,9 +149,9 @@ SkitchCraft อยู่ในช่วงเบต้า ผู้ทดสอ�
 |---|---|
 | macOS (Apple silicon และ Intel) | `.dmg` |
 | Windows | `.exe` |
-| Linux (x86_64) | `.AppImage` (ทุกดิสทริบิวชัน), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) หรือ Flatpak |
+| Linux (x86_64, ARM64) | `.AppImage` (ทุกดิสทริบิวชัน), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) หรือ Flatpak |
 
-แอปอัปเดตตัวเองได้ ยกเว้น Flatpak: ให้ติดตั้งไฟล์ `.flatpak` ใหม่ทับไฟล์เดิม (`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`)
+แอปอัปเดตตัวเองได้ ยกเว้น Flatpak: ให้ติดตั้งไฟล์ `.flatpak` ใหม่ทับไฟล์เดิม (`flatpak install --user SkitchCraft_<version>_<arch>.flatpak`)
 
 คุณยังสามารถบิลด์จากซอร์สโค้ดได้ภายในไม่กี่นาที (ดู [การพัฒนา](#development)):
 

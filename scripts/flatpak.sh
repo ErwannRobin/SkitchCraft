@@ -6,7 +6,7 @@
 #
 # Needs flatpak and flatpak-builder (make release-linux-setup). The GNOME runtime is installed for the user from
 # Flathub when missing. Installing the file also fetches the runtime from Flathub:
-#   flatpak install --user SkitchCraft_<version>_x86_64.flatpak
+#   flatpak install --user SkitchCraft_<version>_<arch>.flatpak
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

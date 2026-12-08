@@ -149,9 +149,9 @@ SkitchCraft в стадии беты. Тестировщики получают 
 |---|---|
 | macOS (Apple silicon и Intel) | `.dmg` |
 | Windows | `.exe` |
-| Linux (x86_64) | `.AppImage` (любой дистрибутив), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) или Flatpak |
+| Linux (x86_64, ARM64) | `.AppImage` (любой дистрибутив), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) или Flatpak |
 
-Приложение обновляется само, кроме Flatpak: установите новый файл `.flatpak` поверх старого (`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`).
+Приложение обновляется само, кроме Flatpak: установите новый файл `.flatpak` поверх старого (`flatpak install --user SkitchCraft_<version>_<arch>.flatpak`).
 
 Его также можно собрать из исходников за несколько минут (см. [Разработка](#development)):
 

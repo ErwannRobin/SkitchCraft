@@ -176,6 +176,9 @@ Links to give testers (always the newest version):
 - Windows: <https://skitchcraft.com/download/windows>
 - Linux: <https://skitchcraft.com/download/linux> (AppImage), <https://skitchcraft.com/download/linux-deb>,
   <https://skitchcraft.com/download/linux-rpm> or <https://skitchcraft.com/download/linux-flatpak>
+- Linux ARM64: <https://skitchcraft.com/download/linux-arm64> (AppImage),
+  <https://skitchcraft.com/download/linux-arm64-deb>, <https://skitchcraft.com/download/linux-arm64-rpm> or
+  <https://skitchcraft.com/download/linux-arm64-flatpak>
 
 To know where downloads come from, add a tag to the link: `https://skitchcraft.com/download/macos?src=newsletter`
 (letters, digits, `_` and `-`, at most 32). The admin page's Downloads tab counts the downloads per source, platform,
@@ -259,6 +262,13 @@ On a Mac it needs Docker (Docker Desktop or OrbStack). On Apple silicon the x86_
 the result should be started on a real Linux PC or VM before publishing. The other rules are the ones of
 `make release-windows`. The in-app updater updates the AppImage, the `.deb` and the `.rpm` (the last two ask for
 the administrator password); the Flatpak has it turned off (its users install the new `.flatpak` file).
+
+ARM64 (aarch64) Linux is a release of its own, built the same way with `ARCH=aarch64` or the `-arm64` targets:
+`make release-linux-arm64-setup`, `make bundle-linux-arm64`, `make release-linux-arm64` and
+`make release-linux-arm64-upload` (files in `target/release-linux-arm64/<version>/`). On Linux, `make release-linux`
+builds for the computer's own processor. On an Apple silicon Mac the ARM64 build runs natively in Docker, so it is
+fast; on an x86_64 PC it is emulated (`DOCKER=1`, with QEMU set up for Docker). It joins the release online like the
+other systems. The Release workflow builds it on GitHub's ARM runner (`ubuntu-22.04-arm`).
 
 ## What the app does for the beta
 

@@ -2,7 +2,9 @@
 //
 //   /download/latest.json         the updater manifest (Tauri static format, plus a `downloads` map)
 //   /download/macos|windows|linux|linux-deb|linux-rpm|linux-flatpak
-//                                 a redirect to the newest installer for that system
+//                                 a redirect to the newest installer for that system (Linux: x86_64)
+//   /download/linux-arm64|linux-arm64-deb|linux-arm64-rpm|linux-arm64-flatpak
+//                                 the same for ARM64 (aarch64) Linux
 //   /download/<version>/<file>    an installer or update bundle
 //
 // Each GET of an installer or update bundle is counted for the admin page (src/admin.js) under a `download:` key, at
@@ -14,7 +16,8 @@ import { downloadMeta, json, sanitizeTag } from "./shared.js";
 
 const MANIFEST = "latest.json";
 const FILE_PATH = /^[0-9][0-9A-Za-z.+-]*\/[0-9A-Za-z][0-9A-Za-z._+-]*$/;
-export const PLATFORM_LINKS = new Set(["macos", "windows", "linux", "linux-deb", "linux-rpm", "linux-flatpak"]);
+const LINUX_LINKS = ["linux", "linux-deb", "linux-rpm", "linux-flatpak"];
+export const PLATFORM_LINKS = new Set(["macos", "windows", ...LINUX_LINKS, ...LINUX_LINKS.map((l) => l.replace("linux", "linux-arm64"))]);
 
 function notFound() {
   return json({ error: "not_found" }, 404);
@@ -30,10 +33,12 @@ export function classifyFile(name) {
   if (/\.app\.tar\.gz$/.test(name)) return "macos";
   if (/\.dmg$/.test(name)) return "macos";
   if (/\.(exe|msi)$/.test(name)) return "windows";
-  if (/\.AppImage$/.test(name)) return "linux";
-  if (/\.deb$/.test(name)) return "linux-deb";
-  if (/\.rpm$/.test(name)) return "linux-rpm";
-  if (/\.flatpak$/.test(name)) return "linux-flatpak";
+  // Linux by processor, as scripts/release/manifest.mjs names the files' download links
+  const linux = /(?:^|[._-])(?:aarch64|arm64)(?=[._-])/.test(name) ? "linux-arm64" : "linux";
+  if (/\.AppImage$/.test(name)) return linux;
+  if (/\.deb$/.test(name)) return `${linux}-deb`;
+  if (/\.rpm$/.test(name)) return `${linux}-rpm`;
+  if (/\.flatpak$/.test(name)) return `${linux}-flatpak`;
   return null;
 }
 

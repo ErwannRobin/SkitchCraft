@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Builds the Linux installers: .AppImage, .deb, .rpm and the Flatpak (x86_64). Run it with `make bundle-linux`; `make
-# release-linux` (scripts/release/linux.sh) runs it before publishing.
-#   - on Linux, here (system libraries and Flatpak tools: make release-linux-setup);
+# Builds the Linux installers: .AppImage, .deb, .rpm and the Flatpak, for x86_64 or ARM64 (aarch64). Run it with
+# `make bundle-linux`; `make release-linux` (scripts/release/linux.sh) runs it before publishing.
+#   - on Linux, here (system libraries and Flatpak tools: make release-linux-setup), for this computer's processor;
 #   - elsewhere (a Mac), in Docker: an Ubuntu 22.04 image made by make release-linux-setup (packaging/linux/Dockerfile).
-#     On an Apple silicon Mac the x86_64 build is emulated: expect it to be slow.
+#     A processor other than Docker's is emulated: expect it to be slow (x86_64 on an Apple silicon Mac).
 #
-#   OUT=path       where this version's files go (default target/release-linux/<version>/linux; in Docker, a path
-#                  inside the repository)
+#   ARCH=aarch64   the processor: x86_64 or aarch64 (default: this computer's on Linux, x86_64 in Docker)
+#   OUT=path       where this version's files go (default target/release-linux/<version>/linux, or linux-arm64 for
+#                  aarch64; in Docker, a path inside the repository)
 #   FLATPAK=0      no Flatpak
 #   DOCKER=1       build in Docker on Linux too
 #   DOCKER_ARGS=…  more `docker run` options (a proxy, for example: "--network host -e HTTPS_PROXY")
@@ -18,35 +19,38 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 die() { echo "error: $*" >&2; exit 1; }
 
-IMAGE=skitchcraft-linux-build
+# shellcheck source=scripts/release/linux-arch.sh
+. scripts/release/linux-arch.sh
 version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
-OUT=${OUT:-target/release-linux/$version/linux}
+OUT=${OUT:-target/release-linux/$version/$system}
 FLATPAK=${FLATPAK:-1}
 
-if [ "${SC_IN_DOCKER:-}" != 1 ] && { [ "$(uname -s)" != Linux ] || [ "${DOCKER:-}" = 1 ]; }; then
+if use_docker; then
   command -v docker >/dev/null || die "Docker is needed to build for Linux here (Docker Desktop, or OrbStack on a Mac)"
-  docker image inspect "$IMAGE" >/dev/null 2>&1 || die "no $IMAGE Docker image: run make release-linux-setup"
-  # Docker on an Apple silicon Mac (an arm64 machine) emulates the x86_64 build: scripts/flatpak.sh then builds the
-  # Flatpak without the sandbox's seccomp filter, which the emulator cannot load.
+  docker image inspect "$image" >/dev/null 2>&1 || die "no $image Docker image: run ARCH=$ARCH make release-linux-setup"
+  # Docker emulates a processor other than its own (x86_64 on an Apple silicon Mac): scripts/flatpak.sh then builds
+  # the Flatpak without the sandbox's seccomp filter, which the emulator cannot load.
+  docker_arch=$(docker info --format '{{.Architecture}}')
+  [ "$docker_arch" != arm64 ] || docker_arch=aarch64
   SC_EMULATED=0
-  [ "$(docker info --format '{{.Architecture}}')" = x86_64 ] || SC_EMULATED=1
+  [ "$docker_arch" = "$ARCH" ] || SC_EMULATED=1
   export SC_EMULATED
   # --privileged: flatpak-builder runs the build in its own sandbox (bubblewrap).
-  # The UI dependencies and the Rust build are Linux ones: they stay in Docker volumes and target/linux-docker, apart
-  # from this computer's.
+  # The UI dependencies and the Rust build are Linux ones, for that processor: they stay in Docker volumes and
+  # target/linux-docker[-arm64], apart from this computer's.
   # shellcheck disable=SC2086 # DOCKER_ARGS is a list of options
-  docker run --rm --platform linux/amd64 --privileged ${DOCKER_ARGS:-} \
+  docker run --rm --platform "$platform" --privileged ${DOCKER_ARGS:-} \
     -v "$PWD:/src" -w /src \
-    -v skitchcraft-linux-node-modules:/src/app/node_modules \
+    -v "skitchcraft-linux$suffix-node-modules:/src/app/node_modules" \
     -v skitchcraft-linux-cargo:/usr/local/cargo/registry \
-    -v skitchcraft-linux-rustup:/usr/local/rustup \
-    -e SC_IN_DOCKER=1 -e SC_EMULATED -e CARGO_TARGET_DIR=/src/target/linux-docker -e OUT -e FLATPAK \
+    -v "skitchcraft-linux$suffix-rustup:/usr/local/rustup" \
+    -e SC_IN_DOCKER=1 -e SC_EMULATED -e "CARGO_TARGET_DIR=/src/target/linux-docker$suffix" -e OUT -e FLATPAK -e ARCH \
     -e TAURI_SIGNING_PRIVATE_KEY -e TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
-    "$IMAGE" scripts/release/linux-build.sh
+    "$image" scripts/release/linux-build.sh
   exit
 fi
 
-[ "$(uname -m)" = x86_64 ] || die "the Linux build is for x86_64, this is $(uname -m)"
+[ "$machine" = "$ARCH" ] || die "this computer is $machine, not $ARCH: build $ARCH in Docker (DOCKER=1, emulated)"
 pkg-config --exists webkit2gtk-4.1 || die "WebKitGTK 4.1 is missing: run make release-linux-setup"
 
 if [ "${SC_IN_DOCKER:-}" = 1 ]; then
@@ -80,9 +84,9 @@ compgen -G "$OUT/*.AppImage" >/dev/null || die "no .AppImage of $version in $bun
 compgen -G "$OUT/*.rpm" >/dev/null || die "no .rpm of $version in $bundle/rpm"
 
 if [ "$FLATPAK" = 1 ]; then
-  scripts/flatpak.sh "${deb[0]}" "$OUT/SkitchCraft_${version}_x86_64.flatpak"
+  scripts/flatpak.sh "${deb[0]}" "$OUT/SkitchCraft_${version}_${ARCH}.flatpak"
 fi
 
 echo
-echo "SkitchCraft $version for Linux in $OUT:"
+echo "SkitchCraft $version for Linux $ARCH in $OUT:"
 ls -lh "$OUT"

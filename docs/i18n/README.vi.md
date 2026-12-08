@@ -149,9 +149,9 @@ SkitchCraft đang ở giai đoạn beta. Người thử nghiệm tải trình c�
 |---|---|
 | macOS (Apple silicon và Intel) | `.dmg` |
 | Windows | `.exe` |
-| Linux (x86_64) | `.AppImage` (mọi bản phân phối), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) hoặc Flatpak |
+| Linux (x86_64, ARM64) | `.AppImage` (mọi bản phân phối), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) hoặc Flatpak |
 
-Ứng dụng tự cập nhật, trừ bản Flatpak: hãy cài tệp `.flatpak` mới đè lên tệp cũ (`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`).
+Ứng dụng tự cập nhật, trừ bản Flatpak: hãy cài tệp `.flatpak` mới đè lên tệp cũ (`flatpak install --user SkitchCraft_<version>_<arch>.flatpak`).
 
 Bạn cũng có thể tự build từ mã nguồn trong vài phút (xem [Phát triển](#development)):
 

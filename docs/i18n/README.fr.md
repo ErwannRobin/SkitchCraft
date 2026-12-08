@@ -149,9 +149,9 @@ SkitchCraft est en bêta. Les testeurs obtiennent les installeurs sur [skitchcra
 |---|---|
 | macOS (Apple silicon et Intel) | `.dmg` |
 | Windows | `.exe` |
-| Linux (x86_64) | `.AppImage` (toutes distributions), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) ou Flatpak |
+| Linux (x86_64, ARM64) | `.AppImage` (toutes distributions), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) ou Flatpak |
 
-L'app se met à jour toute seule, sauf le Flatpak : installez le nouveau fichier `.flatpak` par-dessus l'ancien (`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`).
+L'app se met à jour toute seule, sauf le Flatpak : installez le nouveau fichier `.flatpak` par-dessus l'ancien (`flatpak install --user SkitchCraft_<version>_<arch>.flatpak`).
 
 Vous pouvez aussi la compiler depuis les sources en quelques minutes (voir [Développement](#development)) :
 

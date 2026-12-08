@@ -5,7 +5,7 @@
 // <dir> holds the installers and update bundles of every platform (any depth). The manifest is Tauri's static
 // format (`platforms`, read by the in-app updater) plus `downloads`, the newest installer per system, which
 // site/src/downloads.js turns into /download/macos, /download/windows, /download/linux, /download/linux-deb,
-// /download/linux-rpm and /download/linux-flatpak.
+// /download/linux-rpm and /download/linux-flatpak (x86_64), and the same with `linux-arm64` for ARM64 (aarch64).
 // Every path is relative to the bucket: `<version>/<file name>`.
 //
 // With a previous manifest (a release built for some systems only, such as scripts/release/mac.sh), the download
@@ -25,17 +25,23 @@ function walk(dir) {
   });
 }
 
-/** The update bundle and the installer of each system, by file name. */
+/** The Linux processors, by the name Tauri gives the updater target and the prefix of their download links. */
+export const LINUX_ARCHS = { x86_64: "linux", aarch64: "linux-arm64" };
+
+/** The processor a Linux package is for, from its file name (Tauri: `_amd64`/`_arm64` .deb, `.x86_64`/`.aarch64` .rpm). */
+export function linuxArch(name) {
+  return /(?:^|[._-])(?:aarch64|arm64)(?=[._-])/.test(name) ? "aarch64" : "x86_64";
+}
+
+/** The update bundle and the installer of each system, by file name; Linux by processor. */
 export function classify(files) {
-  const find = (re) => files.find((f) => re.test(basename(f))) ?? null;
+  const find = (re, arch) => files.find((f) => re.test(basename(f)) && (!arch || linuxArch(basename(f)) === arch)) ?? null;
+  const linux = (arch) => ({ appImage: find(/\.AppImage$/, arch), deb: find(/\.deb$/, arch), rpm: find(/\.rpm$/, arch), flatpak: find(/\.flatpak$/, arch) });
   return {
     macUpdate: find(/\.app\.tar\.gz$/),
     macInstaller: find(/\.dmg$/),
     windowsInstaller: find(/-setup\.exe$/),
-    linuxAppImage: find(/\.AppImage$/),
-    linuxDeb: find(/\.deb$/),
-    linuxRpm: find(/\.rpm$/),
-    linuxFlatpak: find(/\.flatpak$/),
+    linux: Object.fromEntries(Object.keys(LINUX_ARCHS).map((arch) => [arch, linux(arch)])),
   };
 }
 
@@ -51,18 +57,23 @@ export function buildManifest({ files, version, notes = "", readSignature, now =
   // the macOS build is universal: one bundle for both processors
   signed(found.macUpdate, "darwin-aarch64", "darwin-x86_64");
   signed(found.windowsInstaller, "windows-x86_64");
-  signed(found.linuxAppImage, "linux-x86_64");
-  // an app installed from a .deb or an .rpm looks for its own kind first (`linux-x86_64-deb`), then `linux-x86_64`
-  signed(found.linuxDeb, "linux-x86_64-deb");
-  signed(found.linuxRpm, "linux-x86_64-rpm");
+  for (const [arch, f] of Object.entries(found.linux)) {
+    signed(f.appImage, `linux-${arch}`);
+    // an app installed from a .deb or an .rpm looks for its own kind first (`linux-x86_64-deb`), then `linux-x86_64`
+    signed(f.deb, `linux-${arch}-deb`);
+    signed(f.rpm, `linux-${arch}-rpm`);
+  }
 
   const downloads = {};
   if (found.macInstaller) downloads.macos = key(found.macInstaller);
   if (found.windowsInstaller) downloads.windows = key(found.windowsInstaller);
-  if (found.linuxAppImage) downloads.linux = key(found.linuxAppImage);
-  if (found.linuxDeb) downloads["linux-deb"] = key(found.linuxDeb);
-  if (found.linuxRpm) downloads["linux-rpm"] = key(found.linuxRpm);
-  if (found.linuxFlatpak) downloads["linux-flatpak"] = key(found.linuxFlatpak);
+  for (const [arch, f] of Object.entries(found.linux)) {
+    const link = LINUX_ARCHS[arch];
+    if (f.appImage) downloads[link] = key(f.appImage);
+    if (f.deb) downloads[`${link}-deb`] = key(f.deb);
+    if (f.rpm) downloads[`${link}-rpm`] = key(f.rpm);
+    if (f.flatpak) downloads[`${link}-flatpak`] = key(f.flatpak);
+  }
 
   return { version, notes: notes.trim(), pub_date: now.toISOString(), platforms, downloads };
 }

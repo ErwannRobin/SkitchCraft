@@ -149,10 +149,10 @@ SkitchCraft is in beta. Testers get the installers from [skitchcraft.com](https:
 |---|---|
 | macOS (Apple silicon and Intel) | `.dmg` |
 | Windows | `.exe` |
-| Linux (x86_64) | `.AppImage` (any distribution), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) or Flatpak |
+| Linux (x86_64, ARM64) | `.AppImage` (any distribution), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) or Flatpak |
 
 The app updates itself, except the Flatpak: install the new `.flatpak` file over the old one
-(`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`).
+(`flatpak install --user SkitchCraft_<version>_<arch>.flatpak`).
 
 You can also build it from source in a few minutes (see [Development](#development)):
 
@@ -230,6 +230,7 @@ on Linux or on a Mac (in Docker):
 ```sh
 make release-linux-setup   # once: system libraries, flatpak-builder and the Flatpak runtime (on a Mac: a Docker image)
 make bundle-linux          # .AppImage, .deb, .rpm and .flatpak in target/release-linux/<version>/linux/
+make bundle-linux-arm64    # the same for ARM64 (aarch64): linux-arm64/ (on a Mac, make release-linux-arm64-setup first)
 ```
 
 Notes:

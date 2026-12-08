@@ -151,9 +151,9 @@ SkitchCraft في مرحلة تجريبية. يحصل المختبرون على �
 |---|---|
 | macOS (Apple silicon وIntel) | `.dmg` |
 | Windows | `.exe` |
-| Linux (x86_64) | `.AppImage` (أي توزيعة), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) أو Flatpak |
+| Linux (x86_64, ARM64) | `.AppImage` (أي توزيعة), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) أو Flatpak |
 
-يحدّث التطبيق نفسه بنفسه، ما عدا نسخة Flatpak: ثبّت ملف `.flatpak` الجديد فوق القديم (`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`).
+يحدّث التطبيق نفسه بنفسه، ما عدا نسخة Flatpak: ثبّت ملف `.flatpak` الجديد فوق القديم (`flatpak install --user SkitchCraft_<version>_<arch>.flatpak`).
 
 يمكنك أيضًا بناؤه من الشيفرة المصدرية في دقائق قليلة (انظر [التطوير](#development)):
 
