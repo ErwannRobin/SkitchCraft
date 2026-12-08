@@ -149,9 +149,9 @@ SkitchCraft এখন বেটা পর্যায়ে। টেস্ট�
 |---|---|
 | macOS (Apple silicon ও Intel) | `.dmg` |
 | Windows | `.exe` |
-| Linux (x86_64) | `.AppImage` (যেকোনো ডিস্ট্রিবিউশন), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) অথবা Flatpak |
+| Linux (x86_64, ARM64) | `.AppImage` (যেকোনো ডিস্ট্রিবিউশন), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) অথবা Flatpak |
 
-অ্যাপ নিজেই আপডেট হয়, Flatpak ছাড়া: নতুন `.flatpak` ফাইলটি পুরোনোটির ওপর ইনস্টল করুন (`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`)।
+অ্যাপ নিজেই আপডেট হয়, Flatpak ছাড়া: নতুন `.flatpak` ফাইলটি পুরোনোটির ওপর ইনস্টল করুন (`flatpak install --user SkitchCraft_<version>_<arch>.flatpak`)।
 
 কয়েক মিনিটে সোর্স থেকেও বানাতে পারেন ([ডেভেলপমেন্ট](#development) দেখুন):
 

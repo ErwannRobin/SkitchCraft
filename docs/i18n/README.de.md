@@ -149,9 +149,9 @@ SkitchCraft ist in der Beta. Tester erhalten die Installationsprogramme auf [ski
 |---|---|
 | macOS (Apple Silicon und Intel) | `.dmg` |
 | Windows | `.exe` |
-| Linux (x86_64) | `.AppImage` (jede Distribution), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) oder Flatpak |
+| Linux (x86_64, ARM64) | `.AppImage` (jede Distribution), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) oder Flatpak |
 
-Die App aktualisiert sich selbst, außer dem Flatpak: Installieren Sie die neue `.flatpak`-Datei über die alte (`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`).
+Die App aktualisiert sich selbst, außer dem Flatpak: Installieren Sie die neue `.flatpak`-Datei über die alte (`flatpak install --user SkitchCraft_<version>_<arch>.flatpak`).
 
 Sie können sie auch in wenigen Minuten aus dem Quellcode bauen (siehe [Entwicklung](#development)):
 

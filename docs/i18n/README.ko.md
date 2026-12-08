@@ -149,9 +149,9 @@ SkitchCraft는 베타 단계입니다. 테스터는 [skitchcraft.com](https://sk
 |---|---|
 | macOS (Apple 실리콘 및 Intel) | `.dmg` |
 | Windows | `.exe` |
-| Linux (x86_64) | `.AppImage` (모든 배포판), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) 또는 Flatpak |
+| Linux (x86_64, ARM64) | `.AppImage` (모든 배포판), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) 또는 Flatpak |
 
-앱은 스스로 업데이트됩니다. 단, Flatpak은 새 `.flatpak` 파일을 기존 파일 위에 설치하세요(`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`).
+앱은 스스로 업데이트됩니다. 단, Flatpak은 새 `.flatpak` 파일을 기존 파일 위에 설치하세요(`flatpak install --user SkitchCraft_<version>_<arch>.flatpak`).
 
 몇 분이면 소스에서 직접 빌드할 수도 있습니다([개발](#development) 참고).
 

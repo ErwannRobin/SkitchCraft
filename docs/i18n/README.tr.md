@@ -149,9 +149,9 @@ SkitchCraft beta aşamasında. Test kullanıcıları yükleyicileri [skitchcraft
 |---|---|
 | macOS (Apple silicon ve Intel) | `.dmg` |
 | Windows | `.exe` |
-| Linux (x86_64) | `.AppImage` (her dağıtım), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) veya Flatpak |
+| Linux (x86_64, ARM64) | `.AppImage` (her dağıtım), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) veya Flatpak |
 
-Uygulama kendini günceller, Flatpak hariç: yeni `.flatpak` dosyasını eskisinin üzerine kurun (`flatpak install --user SkitchCraft_<version>_x86_64.flatpak`).
+Uygulama kendini günceller, Flatpak hariç: yeni `.flatpak` dosyasını eskisinin üzerine kurun (`flatpak install --user SkitchCraft_<version>_<arch>.flatpak`).
 
 Birkaç dakikada kaynak koddan da derleyebilirsiniz (bkz. [Geliştirme](#development)):
 
