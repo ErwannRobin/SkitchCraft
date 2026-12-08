@@ -311,9 +311,9 @@ other systems. The Release workflow builds it on GitHub's ARM runner (`ubuntu-22
 
 On a Mac set up for all of them (`make release-mac-setup`, `make release-windows-setup`, `make release-linux-setup`
 and `make release-linux-arm64-setup`), `make release-all` runs `make release-mac`, `make release-windows`,
-`make release-linux` and `make release-linux-arm64`, one after the other. Each one builds, asks before uploading and
-joins the release of the version online; the first that fails stops the rest. `YES=1 make release-all` uploads
-without asking. The Mac App Store package is not part of it: `make release-mac-appstore` ([app-store.md](app-store.md)).
+`make release-linux` and `make release-linux-arm64`, one after the other. Each one builds, uploads without asking and
+joins the release of the version online; the first that fails stops the rest. `YES=0 make release-all` asks before
+each upload. The Mac App Store package is not part of it: `make release-mac-appstore` ([app-store.md](app-store.md)).
 
 ## What the app does for the beta
 
