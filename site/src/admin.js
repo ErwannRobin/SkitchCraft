@@ -13,6 +13,8 @@
 //   GET /admin/api/releases         what the R2 bucket holds (src/downloads.js readCatalog): { latest: { version,
 //                                   downloads, updates }, releases: [{ version, date, manifest, files, updates }] }
 //   POST /admin/api/feedback/delete { key: "feedback:…" }  deletes one message and its screenshot
+//   POST /admin/api/feedback/update { key: "feedback:…", done: boolean }  marks a message done (or not); answers
+//                                   { record } with the new metadata
 // The POST routes take JSON from this page's own origin only (the browser sends the Basic password on its own, so the
 // Origin check is what stops another site from posting here).
 // The lists come from KV metadata (src/shared.js). Records stored before the metadata existed are read one by one and
@@ -210,6 +212,23 @@ async function deleteFeedback(body, env) {
   return json({ ok: true });
 }
 
+async function updateFeedback(body, env) {
+  const key = typeof body.key === "string" ? body.key : "";
+  if (!/^feedback:./.test(key) || typeof body.done !== "boolean") return json({ error: "bad_request" }, 400);
+  const text = await env.WAITLIST.get(key);
+  if (text === null) return json({ error: "not_found" }, 404);
+  let record;
+  try {
+    record = JSON.parse(text);
+  } catch {
+    return json({ error: "unavailable" }, 500);
+  }
+  record.doneAt = body.done ? (record.doneAt ?? new Date().toISOString()) : null;
+  const meta = feedbackMeta(record);
+  await env.WAITLIST.put(key, JSON.stringify(record), { metadata: meta });
+  return json({ record: { key, ...meta } });
+}
+
 async function updateSignUp(body, env) {
   if (typeof body.email !== "string" || body.email === "") return json({ error: "bad_request" }, 400);
   const key = `email:${body.email}`;
@@ -236,7 +255,11 @@ async function updateSignUp(body, env) {
   return json({ record: { email: body.email, ...meta } });
 }
 
-const POST_ROUTES = { "/admin/api/feedback/delete": deleteFeedback, "/admin/api/waitlist/update": updateSignUp };
+const POST_ROUTES = {
+  "/admin/api/feedback/delete": deleteFeedback,
+  "/admin/api/feedback/update": updateFeedback,
+  "/admin/api/waitlist/update": updateSignUp,
+};
 
 function page() {
   return new Response(PAGE_HTML, {
@@ -344,6 +367,7 @@ const PAGE_HTML = `<!doctype html>
     <div class="row">
       <h2>Messages</h2>
       <div class="tools">
+        <div class="seg" id="fb-status" role="group" aria-label="Status"></div>
         <div class="seg" id="fb-kinds" role="group" aria-label="Kind"></div>
         <input type="search" id="fb-search" placeholder="Search" aria-label="Search messages">
       </div>

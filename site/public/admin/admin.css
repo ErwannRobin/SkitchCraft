@@ -134,6 +134,8 @@ figure.spaced { margin-top: 24px; }
 .list button[aria-current="true"] { background: var(--pick); }
 .list .meta { display: flex; gap: 8px; align-items: center; color: var(--fg-2); font-size: 12px; flex-wrap: wrap; }
 .list .preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list .is-done .preview { color: var(--fg-2); }
+.list .done { color: var(--series); font-weight: 600; }
 .kind { display: inline-block; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); font-size: 11px; font-weight: 600; color: var(--fg); }
 .detail { padding: 16px 18px; position: sticky; top: 72px; max-height: calc(100vh - 88px); overflow-y: auto; }
 .detail h3 { margin: 0 0 4px; font-size: 15px; display: flex; gap: 8px; align-items: center; }
