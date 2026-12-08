@@ -5,9 +5,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use sc_folder::{FolderEntry, SortKey};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
-use sc_folder::{FolderEntry, SortKey};
 
 use crate::commands::{FolderListing, Shared, blocking};
 use crate::error::CmdError;

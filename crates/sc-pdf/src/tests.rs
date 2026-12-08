@@ -175,7 +175,10 @@ fn close(a: [f64; 4], b: [f64; 4]) -> bool {
 }
 
 fn url_link(rect: [f64; 4], url: &str) -> LinkOut {
-    LinkOut { rect, target: LinkTarget::Url(url.into()) }
+    LinkOut {
+        rect,
+        target: LinkTarget::Url(url.into()),
+    }
 }
 
 #[test]
@@ -189,7 +192,10 @@ fn overlay_page_gets_exactly_the_given_links() {
             change: blank_overlay(792, 612),
             links: Some(vec![
                 url_link([100.0, 50.0, 200.0, 20.0], "https://example.org/a"),
-                LinkOut { rect: [0.0, 0.0, 792.0, 612.0], target: LinkTarget::Page(0) },
+                LinkOut {
+                    rect: [0.0, 0.0, 792.0, 612.0],
+                    target: LinkTarget::Page(0),
+                },
             ]),
         }],
         &out,
@@ -201,13 +207,24 @@ fn overlay_page_gets_exactly_the_given_links() {
     assert_eq!(subtype(&a[0]), b"Text");
     assert!(a[1..].iter().all(|d| subtype(d) == b"Link"));
     let uri = a[1].get(b"A").unwrap().as_dict().unwrap();
-    assert_eq!(uri.get(b"URI").unwrap().as_str().unwrap(), b"https://example.org/a");
+    assert_eq!(
+        uri.get(b"URI").unwrap().as_str().unwrap(),
+        b"https://example.org/a"
+    );
     // a quarter turn: picture (x, y) is page (y, x) on a 612 x 792 box
-    assert!(close(rect_of(&a[1]), [50.0, 100.0, 70.0, 300.0]), "{:?}", rect_of(&a[1]));
+    assert!(
+        close(rect_of(&a[1]), [50.0, 100.0, 70.0, 300.0]),
+        "{:?}",
+        rect_of(&a[1])
+    );
     let page0 = *doc.get_pages().values().next().unwrap();
     let dest = a[2].get(b"Dest").unwrap().as_array().unwrap();
     assert_eq!(dest[0].as_reference().unwrap(), page0);
-    assert!(close(rect_of(&a[2]), [0.0, 0.0, 612.0, 792.0]), "{:?}", rect_of(&a[2]));
+    assert!(
+        close(rect_of(&a[2]), [0.0, 0.0, 612.0, 792.0]),
+        "{:?}",
+        rect_of(&a[2])
+    );
 }
 
 #[test]
@@ -215,7 +232,11 @@ fn no_links_removes_only_the_links() {
     let (src, out) = temp("none");
     write_edited(
         &src,
-        &[PageEdit { index: 1, change: blank_overlay(792, 612), links: Some(vec![]) }],
+        &[PageEdit {
+            index: 1,
+            change: blank_overlay(792, 612),
+            links: Some(vec![]),
+        }],
         &out,
     )
     .unwrap();
@@ -229,7 +250,11 @@ fn links_left_alone_stay() {
     let (src, out) = temp("alone");
     write_edited(
         &src,
-        &[PageEdit { index: 1, change: blank_overlay(792, 612), links: None }],
+        &[PageEdit {
+            index: 1,
+            change: blank_overlay(792, 612),
+            links: None,
+        }],
         &out,
     )
     .unwrap();
@@ -266,11 +291,28 @@ fn a_flattened_page_keeps_the_links_it_is_given() {
     let a = annots(&doc, 1);
     assert_eq!(a.len(), 2);
     // the page is 792 x 612 points for 1584 x 1224 pixels: half a point per pixel, y up from the bottom
-    assert!(close(rect_of(&a[0]), [50.0, 612.0 - 75.0, 150.0, 612.0 - 50.0]), "{:?}", rect_of(&a[0]));
-    assert!(close(rect_of(&a[1]), [750.0, 0.0, 792.0, 12.0]), "{:?}", rect_of(&a[1]));
+    assert!(
+        close(rect_of(&a[0]), [50.0, 612.0 - 75.0, 150.0, 612.0 - 50.0]),
+        "{:?}",
+        rect_of(&a[0])
+    );
+    assert!(
+        close(rect_of(&a[1]), [750.0, 0.0, 792.0, 12.0]),
+        "{:?}",
+        rect_of(&a[1])
+    );
     assert!(a.iter().all(|d| subtype(d) == b"Link"));
     // nothing given: no annotations, as before
-    write_edited(&src, &[PageEdit { index: 1, change: replace(), links: None }], &out).unwrap();
+    write_edited(
+        &src,
+        &[PageEdit {
+            index: 1,
+            change: replace(),
+            links: None,
+        }],
+        &out,
+    )
+    .unwrap();
     assert!(annots(&Document::load(&out).unwrap(), 1).is_empty());
 }
 
@@ -286,7 +328,10 @@ fn links_that_cannot_be_written_are_skipped() {
                 url_link([0.0, 0.0, 10.0, 10.0], "file:///etc/passwd"),
                 url_link([0.0, 0.0, 10.0, 10.0], "https://exämple.org"),
                 url_link([0.0, 0.0, 10.0, 10.0], "https://a.b/\u{7}"),
-                LinkOut { rect: [0.0, 0.0, 10.0, 10.0], target: LinkTarget::Page(999) },
+                LinkOut {
+                    rect: [0.0, 0.0, 10.0, 10.0],
+                    target: LinkTarget::Page(999),
+                },
                 url_link([0.0, 0.0, 10.0, 10.0], "https://ok.org"),
             ]),
         }],

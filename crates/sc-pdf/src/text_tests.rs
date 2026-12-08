@@ -180,7 +180,11 @@ fn the_letter_spacing_of_the_original_is_written_with_the_new_text() {
         .parse()
         .unwrap();
     assert!((value + 0.24).abs() < 1e-3, "Tc is {value}");
-    assert!(content[..tc].rfind("Tf").is_some_and(|tf| tf > content[..tc].rfind("BT").unwrap()));
+    assert!(
+        content[..tc]
+            .rfind("Tf")
+            .is_some_and(|tf| tf > content[..tc].rfind("BT").unwrap())
+    );
     assert!(content[tc..].find("Tj").unwrap() < content[tc..].find('Q').unwrap());
 
     // no spacing: no operator at all

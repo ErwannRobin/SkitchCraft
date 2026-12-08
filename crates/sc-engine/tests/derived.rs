@@ -1,5 +1,5 @@
-use std::path::Path;
 use sc_engine::{DecodeOptions, ImageStore, Raster, TILE_SIZE};
+use std::path::Path;
 
 fn raster(w: u32, h: u32) -> Raster {
     let mut pixels = Vec::new();

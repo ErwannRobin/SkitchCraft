@@ -2,9 +2,9 @@ use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
 use image::{ExtendedColorType, ImageEncoder};
 use lcms2::{CIExyY, CIExyYTRIPLE, Profile, ToneCurve};
+use sc_engine::*;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use sc_engine::*;
 
 fn tmp() -> tempfile::TempDir {
     tempfile::tempdir().unwrap()

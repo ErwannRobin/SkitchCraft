@@ -5,13 +5,13 @@
 mod synth;
 
 use rayon::prelude::*;
+use sc_engine::{DecodeOptions, Pyramid, TILE_SIZE, decode_file, thumbnail};
 use serde::Serialize;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
-use sc_engine::{DecodeOptions, Pyramid, TILE_SIZE, decode_file, thumbnail};
 
 #[derive(Default)]
 struct Args {

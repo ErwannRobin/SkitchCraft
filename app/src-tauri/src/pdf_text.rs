@@ -1,7 +1,7 @@
 //! Edited lines of a PDF page's own text, as the app sends them with a page to save (see `sc_pdf::LineEdit`).
 
-use serde::{Deserialize, Serialize};
 use sc_annotate::{Annotation, Color, Point, Rect};
+use serde::{Deserialize, Serialize};
 
 /// One edited line (picture pixels of the page's rendered picture).
 #[derive(Debug, Clone, Deserialize)]
