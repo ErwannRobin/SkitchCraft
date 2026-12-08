@@ -4,7 +4,8 @@
 # it; run it alone with `make release-mac-upload`, `make release-windows-upload` or `make release-linux-upload`, for
 # example when the upload was refused at the question or failed halfway.
 #
-#   scripts/release/upload.sh mac|windows|linux
+#   scripts/release/upload.sh mac|windows|linux|linux-arm64
+#   (`linux` follows ARCH as make release-linux does: linux-arm64 for aarch64)
 #   YES=1          upload without asking
 #
 # It stops when the version cannot be published (scripts/release/check-version.mjs), when a file is missing, or when
@@ -18,12 +19,16 @@ BUCKET=skitchcraft-releases
 MANIFEST_URL=https://skitchcraft.com/download/latest.json
 
 system=${1:-}
+if [ "$system" = linux ]; then
+  # shellcheck source=scripts/release/linux-arch.sh
+  . scripts/release/linux-arch.sh # sets system: linux or linux-arm64
+fi
 case $system in
   mac) dir=macos; files=('*.dmg' '*.app.tar.gz' '*.app.tar.gz.sig') ;;
   windows) dir=windows; files=('*-setup.exe' '*-setup.exe.sig') ;;
   # the Flatpak is optional (FLATPAK=0)
-  linux) dir=linux; files=('*.AppImage' '*.AppImage.sig' '*.deb' '*.rpm') ;;
-  *) die "usage: $0 mac|windows|linux" ;;
+  linux|linux-arm64) dir=$system; files=('*.AppImage' '*.AppImage.sig' '*.deb' '*.rpm') ;;
+  *) die "usage: $0 mac|windows|linux|linux-arm64" ;;
 esac
 
 version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")

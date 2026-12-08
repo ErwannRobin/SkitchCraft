@@ -1,5 +1,6 @@
 # The Linux build machine for a Mac (or any computer with Docker): make bundle-linux and make release-linux build in
-# it when they do not run on Linux (scripts/release/linux-build.sh). Ubuntu 22.04, as in the Release workflow: an
+# it when they do not run on Linux (scripts/release/linux-build.sh). Built for x86_64 (linux/amd64) or ARM64
+# (linux/arm64, ARCH=aarch64 make release-linux-setup). Ubuntu 22.04, as in the Release workflow: an
 # AppImage runs on systems at least as new as the one it was built on. Made by make release-linux-setup.
 # --build-arg BASE=public.ecr.aws/ubuntu/ubuntu:22.04 when Docker Hub refuses the pull (rate limit)
 ARG BASE=ubuntu:22.04
@@ -12,9 +13,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       flatpak flatpak-builder desktop-file-utils elfutils \
     && rm -rf /var/lib/apt/lists/*
 
-# Node.js 22 (the app's minimum)
+# Node.js 22 (the app's minimum), for the image's processor (TARGETARCH, set by docker build --platform)
 ARG NODE_VERSION=22.23.5
-RUN curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" \
+ARG TARGETARCH
+RUN case "$TARGETARCH" in arm64) arch=arm64 ;; *) arch=x64 ;; esac \
+    && curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${arch}.tar.xz" \
       | tar -xJ -C /usr/local --strip-components=1
 
 # Rust: rustup installs the toolchain pinned in rust-toolchain.toml at the first build

@@ -1,6 +1,7 @@
 name: Release
 
-# Builds the installers for macOS (universal .dmg), Windows (NSIS .exe) and Linux (.AppImage, .deb, .rpm, Flatpak),
+# Builds the installers for macOS (universal .dmg), Windows (NSIS .exe) and Linux (.AppImage, .deb, .rpm, Flatpak; for
+# x86_64 and ARM64),
 # signs what the secrets allow, and uploads everything to the R2 bucket behind skitchcraft.com/download, with the
 # update manifest the app checks. See docs/beta.md for the one-time setup (secrets, variables, bucket).
 #
@@ -82,6 +83,14 @@ jobs:
             rust_targets: ""
             args: --bundles appimage,deb,rpm
             bundle: target/release/bundle
+            arch: x86_64
+          # ARM64 (aarch64), built natively on GitHub's ARM runner
+          - name: linux-arm64
+            os: ubuntu-22.04-arm
+            rust_targets: ""
+            args: --bundles appimage,deb,rpm
+            bundle: target/release/bundle
+            arch: aarch64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -151,7 +160,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
-          scripts/flatpak.sh ${{ matrix.bundle }}/deb/*_"$version"_*.deb "${{ matrix.bundle }}/flatpak/SkitchCraft_${version}_x86_64.flatpak"
+          scripts/flatpak.sh ${{ matrix.bundle }}/deb/*_"$version"_*.deb "${{ matrix.bundle }}/flatpak/SkitchCraft_${version}_${{ matrix.arch }}.flatpak"
       - name: Collect the files to publish
         shell: bash
         run: |
@@ -231,4 +240,6 @@ jobs:
             echo "- Windows: https://skitchcraft.com/download/windows"
             echo "- Linux: https://skitchcraft.com/download/linux (AppImage), https://skitchcraft.com/download/linux-deb,"
             echo "  https://skitchcraft.com/download/linux-rpm, https://skitchcraft.com/download/linux-flatpak"
+            echo "- Linux ARM64: https://skitchcraft.com/download/linux-arm64 (AppImage), https://skitchcraft.com/download/linux-arm64-deb,"
+            echo "  https://skitchcraft.com/download/linux-arm64-rpm, https://skitchcraft.com/download/linux-arm64-flatpak"
           } >> "$GITHUB_STEP_SUMMARY"

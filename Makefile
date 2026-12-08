@@ -19,6 +19,7 @@ SELFTEST_REPORT ?= target/selftest.json
 .PHONY: help setup dev dev-ui build bundle run test test-rust test-ui fmt fmt-check clippy \
         typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export version release-notes release-mac release-mac-upload release-mac-setup release-windows release-windows-upload release-windows-setup \
         bundle-linux release-linux release-linux-upload release-linux-setup \
+        bundle-linux-arm64 release-linux-arm64 release-linux-arm64-upload release-linux-arm64-setup \
         release-appstore promo promo-studio promo-test \
         pull prune clean distclean
 
@@ -56,8 +57,11 @@ build: $(APP_DEPS) ## Release app without installers -> target/release/skitchcra
 bundle: $(APP_DEPS) ## Installers for the current OS (.app/.dmg, .msi/.exe or .deb/.rpm/.AppImage)
 	cd app && npm run tauri build
 
-bundle-linux: ## Linux installers (.AppImage, .deb, .rpm, Flatpak), here on Linux or in Docker on a Mac
+bundle-linux: ## Linux installers (.AppImage, .deb, .rpm, Flatpak), here on Linux or in Docker on a Mac (ARCH=aarch64: ARM64)
 	@./scripts/release/linux-build.sh
+
+bundle-linux-arm64: ## ARM64 (aarch64) Linux installers: bundle-linux with ARCH=aarch64
+	@ARCH=aarch64 ./scripts/release/linux-build.sh
 
 ## Quality
 
@@ -136,6 +140,15 @@ release-linux-upload: $(SITE_DEPS) ## Upload the Linux release already built by 
 
 release-linux-setup: ## Install what a Linux build needs (system libraries and Flatpak runtime; on a Mac, the Docker image)
 	@./scripts/release/linux-setup.sh
+
+release-linux-arm64: $(SITE_DEPS) ## Build the ARM64 Linux release and publish it: release-linux with ARCH=aarch64
+	@ARCH=aarch64 ./scripts/release/linux.sh
+
+release-linux-arm64-upload: $(SITE_DEPS) ## Upload the ARM64 Linux release already built by release-linux-arm64
+	@./scripts/release/upload.sh linux-arm64
+
+release-linux-arm64-setup: ## What an ARM64 Linux build needs (on a Mac, its Docker image): release-linux-setup with ARCH=aarch64
+	@ARCH=aarch64 ./scripts/release/linux-setup.sh
 
 release-appstore: $(APP_DEPS) ## Build the Mac App Store package (.pkg) here, for Transporter (docs/app-store.md)
 	@./scripts/release/appstore.sh
