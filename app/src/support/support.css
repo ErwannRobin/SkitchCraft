@@ -9,7 +9,10 @@
 .support-message:focus, .support-email:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .support-form .set-check { margin-top: 2px; font-size: 12.5px; }
 .support-diag summary { cursor: pointer; font-size: 12px; color: var(--muted); }
-.support-diag pre, .support-notes { margin: 6px 0 0; text-align: start; max-height: 160px; overflow: auto; padding: 8px; border-radius: var(--radius-s); background: var(--hover);
+/* the update window's notes: the rows of the release notes sheet, in a short scrolling box */
+.support-notes.notes-release { margin: 6px 0 0; max-height: 220px; overflow: auto; padding: 6px 8px; border-radius: var(--radius-s); background: var(--hover);
+  text-align: start; -webkit-user-select: text; user-select: text; }
+.support-diag pre { margin: 6px 0 0; text-align: start; max-height: 160px; overflow: auto; padding: 8px; border-radius: var(--radius-s); background: var(--hover);
   font-size: 11px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; -webkit-user-select: text; user-select: text; }
 .support-actions { justify-content: flex-end; }
 .support-card > .about-actions { justify-self: center; }
@@ -35,9 +38,22 @@
 .notes-release h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 8px; margin: 0 0 4px; font-size: 13.5px; }
 .notes-date { margin-inline-start: auto; color: var(--muted); font-size: 11.5px; font-weight: 400; }
 .notes-badge { padding: 1px 7px; border-radius: 99px; background: var(--accent); color: var(--accent-text); font-size: 10.5px; font-weight: 600; }
-.notes-release ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 3px; }
-.notes-release li, .notes-release p { font-size: 12.5px; line-height: 1.45; }
-.notes-release p { margin: 0 0 4px; }
+.notes-release p { margin: 0 0 4px; font-size: 12.5px; line-height: 1.45; }
+/* one row per change: the emoji, the title, and a chevron when it has details, which open below it */
+.notes-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.notes-item { font-size: 12.5px; line-height: 1.45; }
+.notes-head { display: flex; align-items: baseline; gap: 8px; padding: 3px 6px; border-radius: var(--radius-s); }
+.notes-item summary { cursor: pointer; list-style: none; }
+.notes-item summary::-webkit-details-marker { display: none; }
+.notes-item summary:hover { background: var(--hover); }
+.notes-item summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.notes-emoji { flex: none; width: 1.4em; text-align: center; }
+.notes-title { flex: 1 1 auto; min-width: 0; font-weight: 500; }
+.notes-chevron { flex: none; align-self: center; width: 6px; height: 6px; margin-inline-end: 2px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg); transition: transform var(--dur) var(--ease); }
+.notes-item details[open] .notes-chevron { transform: rotate(45deg); }
+.notes-details { padding-block: 0 4px; padding-inline: calc(6px + 1.4em + 8px) 6px; color: var(--muted); }
+.notes-details p { margin: 2px 0 0; }
 /* Beta survey offer: a small card in a corner that does not block the window */
 .survey-card { position: fixed; left: 16px; bottom: 40px; z-index: 40; width: min(340px, calc(100vw - 32px)); box-sizing: border-box;
   padding: 14px 16px 12px; border-radius: 12px; background: var(--pop); border: 1px solid var(--pop-border); box-shadow: 0 14px 40px rgba(0,0,0,.3);

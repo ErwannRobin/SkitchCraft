@@ -77,6 +77,13 @@ test("a Windows build joins the macOS-only release of the same version", () => {
   assert.throws(() => joinRelease({ ...win, version: "0.1.1" }, mac), /cannot join/);
 });
 
+test("the manifest keeps the English notes only: the translations are notes/<version>.json", () => {
+  const notes = "- ✨ New\n  Details\n\n--- fr\n- ✨ Nouveau\n  Détails\n";
+  const m = buildManifest({ files, version: "0.1.0", notes, readSignature: () => "sig" });
+  assert.equal(m.notes, "- ✨ New\n  Details");
+  assert.equal("notes_i18n" in m, false);
+});
+
 const arm = [
   "release/linux-arm64/SkitchCraft_0.1.0_aarch64.AppImage",
   "release/linux-arm64/SkitchCraft_0.1.0_aarch64.AppImage.sig",

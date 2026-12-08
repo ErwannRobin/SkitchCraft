@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import { errorMessage, type Backend } from '../lib/backend';
 import type { UpdateInfo } from '../lib/types';
 import { useModal } from '../ui/useModal';
+import { fetchReleases, publishedNotes, ReleaseNotesBody, type Release } from './ReleaseNotesSheet';
 import './support.css';
 
 type State =
@@ -23,7 +24,12 @@ interface Props {
   behind?: boolean;
   onReleaseNotes?(): void;
   onClose(): void;
+  /** The published notes of every version, with their translations (tests replace it). */
+  loadReleases?: () => Promise<Release[]>;
 }
+
+/** How long the update window waits for the notes in its language before it shows the English ones. */
+export const NOTES_WAIT_MS = 1500;
 
 /** A check that has not answered after this long is shown as failed: the window always ends with an answer. */
 export const CHECK_TIMEOUT_MS = 30_000;
@@ -42,7 +48,7 @@ export function downloadPercent(downloaded: number, total: number | null): numbe
   return Math.max(0, Math.min(100, Math.round((downloaded / total) * 100)));
 }
 
-export function UpdateSheet({ backend, version, found, behind, onReleaseNotes, onClose }: Props) {
+export function UpdateSheet({ backend, version, found, behind, onReleaseNotes, onClose, loadReleases = fetchReleases }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<State>(found ? { kind: 'found', info: found } : { kind: 'checking' });
   const busy = state.kind === 'installing';
@@ -74,6 +80,24 @@ export function UpdateSheet({ backend, version, found, behind, onReleaseNotes, o
     return () => { live = false; off?.(); };
   }, [backend, busy]);
 
+  // The update manifest holds the English notes only: the site has them in every language (notes/<version>.json).
+  const foundVersion = state.kind === 'found' ? state.info.version : null;
+  const [notes, setNotes] = useState<{ version: string; text: string | null } | null>(null);
+  // once per version found: the state changes while it downloads, the notes do not
+  useEffect(() => {
+    if (state.kind !== 'found') return undefined;
+    const { version: v, notes: english } = state.info;
+    let live = true;
+    const show = (text: string | null) => { if (live) setNotes((n) => (n?.version === v ? n : { version: v, text })); };
+    const timer = setTimeout(() => show(english), NOTES_WAIT_MS);
+    loadReleases().then(
+      (releases) => { if (live) setNotes({ version: v, text: publishedNotes(releases, v, english ?? '') || null }); },
+      () => show(english),
+    ).finally(() => clearTimeout(timer));
+    return () => { live = false; clearTimeout(timer); };
+  }, [foundVersion, loadReleases]);
+  const shownNotes = notes && notes.version === foundVersion ? notes.text : null;
+
   const install = () => {
     setState({ kind: 'installing', pct: null });
     // on success the app restarts; nothing comes back
@@ -97,7 +121,7 @@ export function UpdateSheet({ backend, version, found, behind, onReleaseNotes, o
         {state.kind === 'found' && (<>
           <p role="status"><strong>{t('SkitchCraft {v} is available', { v: state.info.version })}</strong></p>
           <p className="about-version">{t('You have {v}.', { v: state.info.currentVersion })}</p>
-          {state.info.notes && <pre className="support-notes">{state.info.notes}</pre>}
+          {shownNotes && <div className="support-notes notes-release"><ReleaseNotesBody notes={shownNotes} /></div>}
           <p className="set-note">{t('SkitchCraft restarts to finish. You are asked about unsaved work first.')}</p>
         </>)}
         {state.kind === 'installing' && (<>

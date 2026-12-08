@@ -38,7 +38,7 @@ status=0
 node scripts/release/check-version.mjs "$new" || status=$?
 case $status in
   0) ;;
-  2) warn "could not check the versions online: make release-mac checks again before uploading" ;;
+  2) warn "could not check the versions online: make release-mac, release-windows and release-linux check again before uploading" ;;
   *) exit 1 ;;
 esac
 
@@ -97,9 +97,16 @@ fi
 cat <<EOF
 
 SkitchCraft is now $new (was $current). Next:
-  1. Release notes, in a local tag (do not push it while you use make release-mac, it starts the Release workflow):
+  1. Release notes, in a local tag (do not push it while you use make release-*, it starts the Release workflow):
        make release-notes            drafts them from the commits into target/release-notes/v$new.md; edit it, then
        TAG=1 make release-notes      tags v$new with them
-  2. Build and publish:
-       make release-mac
+  2. Build and publish, one system per command; each joins the release online and asks before uploading:
+       make release-mac              macOS, on a Mac (once: make release-mac-setup)
+       make release-windows          Windows, in Git Bash on Windows, or on a Mac (once: make release-windows-setup)
+       make release-linux            Linux x86_64, on Linux, or on a Mac in Docker (once: make release-linux-setup)
+       make release-linux-arm64      Linux ARM64, the same way (once: make release-linux-arm64-setup)
+     or all four in a row, on a Mac:
+       make release-all
+  3. Mac App Store, apart (docs/app-store.md):
+       APPLE_TEAM_ID=... PROFILE=... BUILD=1 make release-mac-appstore
 EOF

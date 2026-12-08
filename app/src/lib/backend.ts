@@ -18,6 +18,13 @@ export interface ShareService { title: string; icon: string | null }
 /** A cloud provider's local folder: saving there uploads the file. */
 export interface CloudFolder { id: string; name: string; path: string; icon: string | null }
 
+/** Release notes of the mock's update. */
+const MOCK_NOTES = `- ✨ Blur faces in one click
+  Select a face and press B: it is hidden before you share the picture.
+- ⚡ PDFs open twice as fast
+  Large PDFs show their first page at once; the others load while you read.
+- 🐛 Fixed: arrows were hard to see on dark pictures`;
+
 export interface Backend {
   readonly isMock: boolean;
   openImage(path: string): Promise<ImageSummary>;
@@ -1273,11 +1280,11 @@ class MockBackend implements Backend {
     g.strokeStyle = '#e3306c'; g.lineWidth = 6; g.strokeRect(60, 50, 200, 100);
     return c.toDataURL('image/jpeg', 0.85).split(',')[1];
   }
-  /** `?update=1` in the mock: an update is available. */
+  /** `?update=1` in the mock: an update is available, with notes in the format of scripts/release/notes.sh. */
   async updateSupported() { return new URLSearchParams(location.search).has('update'); }
   async updateCheck(): Promise<UpdateInfo | null> {
     await sleep(300);
-    return new URLSearchParams(location.search).has('update') ? { version: '9.9.9', currentVersion: '0.1.0', notes: 'Mock release notes' } : null;
+    return new URLSearchParams(location.search).has('update') ? { version: '9.9.9', currentVersion: '0.1.0', notes: MOCK_NOTES } : null;
   }
   async updateInstall() {
     const total = 10_000_000;

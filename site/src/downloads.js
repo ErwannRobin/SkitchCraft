@@ -1,7 +1,7 @@
 // /download/*: the beta builds, from the R2 bucket bound as RELEASES (filled by .github/workflows/release.yml).
 //
 //   /download/latest.json         the updater manifest (Tauri static format, plus a `downloads` map)
-//   /download/releases.json       every published version with its date and release notes, newest first (read by the
+//   /download/releases.json       every version: its date, release notes and their translations (notes/<version>.json), newest first (read by the
 //                                 app's Release Notes window, so any origin may read it)
 //   /download/macos|windows|linux|linux-deb|linux-rpm|linux-flatpak
 //                                 a redirect to the newest installer for that system (Linux: x86_64)
@@ -63,8 +63,24 @@ async function listVersions(bucket) {
   return versions;
 }
 
-/** The release notes of every published version, from each version's own `<version>/latest.json`, newest first. A
- * folder without a readable manifest (an upload in progress) is left out. */
+/** The notes of a version by language code (`en` and its translations), from its notes/<version>.json
+ * (scripts/release/notes-i18n.mjs); {} when it has none or it cannot be read. */
+export async function readNotes(bucket, version) {
+  try {
+    const object = await bucket.get(`notes/${version}.json`);
+    if (object === null) return {};
+    const notes = JSON.parse(await object.text())?.notes;
+    if (!notes || typeof notes !== "object" || Array.isArray(notes)) return {};
+    return Object.fromEntries(Object.entries(notes).flatMap(([code, text]) =>
+      /^[a-z]{2,3}$/.test(code) && typeof text === "string" && text.trim() ? [[code, text.trim()]] : []));
+  } catch {
+    return {};
+  }
+}
+
+/** The release notes of every published version, from each version's own `<version>/latest.json`, newest first, with
+ * their translations from notes/<version>.json (which also replaces the English of the manifest, so notes can be fixed
+ * after the release). A folder without a readable manifest (an upload in progress) is left out. */
 export async function readReleases(bucket) {
   const versions = (await listVersions(bucket)).sort(compareVersionsDesc);
   const releases = await Promise.all(versions.map(async (version) => {
@@ -72,10 +88,12 @@ export async function readReleases(bucket) {
       const object = await bucket.get(`${version}/${MANIFEST}`);
       if (object === null) return null;
       const manifest = JSON.parse(await object.text());
+      const { en, ...i18n } = await readNotes(bucket, version);
       return {
         version,
         date: typeof manifest.pub_date === "string" ? manifest.pub_date : null,
-        notes: typeof manifest.notes === "string" ? manifest.notes.trim() : "",
+        notes: en ?? (typeof manifest.notes === "string" ? manifest.notes.trim() : ""),
+        notes_i18n: i18n,
       };
     } catch {
       return null;

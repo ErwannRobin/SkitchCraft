@@ -60,9 +60,13 @@ if [ "${YES:-}" != 1 ]; then
   [ "$answer" = y ] || [ "$answer" = Y ] || { echo "Not uploaded. Upload later with: make release-$system-upload"; exit 0; }
 fi
 
-# Installers first, the manifest last (the updater must never see a manifest whose files are missing)
+# Installers first, the manifest last (the updater must never see a manifest whose files are missing). The notes in
+# every language before the manifest, so the update window has them; a build without notes keeps those online.
 put() { (cd site && npx wrangler r2 object put "$BUCKET/$1" --file "../$2" --remote ${3:+--content-type "$3"}); }
 for f in "$out/$dir"/*; do put "$version/$(basename "$f")" "$f"; done
+if [ -f "$out/notes.json" ] && node -e 'process.exit(Object.keys(require(process.argv[1]).notes).length ? 0 : 1)' "$(pwd)/$out/notes.json"; then
+  put "notes/$version.json" "$out/notes.json" application/json
+fi
 put "$version/latest.json" "$out/latest.json" application/json
 put latest.json "$out/latest.json" application/json
 

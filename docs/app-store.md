@@ -1,6 +1,6 @@
 # Mac App Store build
 
-The Mac App Store version is built on a Mac with `make release-appstore` (`scripts/release/appstore.sh`). It differs
+The Mac App Store version is built on a Mac with `make release-mac-appstore` (`scripts/release/appstore.sh`). It differs
 from the direct download (`make release-mac`, [beta.md](beta.md)) in three ways:
 
 - **App Sandbox.** It is signed with [`app/src-tauri/appstore/Entitlements.plist`](../app/src-tauri/appstore/Entitlements.plist):
@@ -26,7 +26,7 @@ configuration (category, no updater settings).
 ## Build and upload
 
 ```bash
-APPLE_TEAM_ID=ABCDE12345 PROFILE=~/Downloads/SkitchCraft_Mac_App_Store.provisionprofile BUILD=1 make release-appstore
+APPLE_TEAM_ID=ABCDE12345 PROFILE=~/Downloads/SkitchCraft_Mac_App_Store.provisionprofile BUILD=1 make release-mac-appstore
 ```
 
 `BUILD` is the build number. Each upload of the same version needs a higher one. The package lands in

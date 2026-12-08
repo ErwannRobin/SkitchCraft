@@ -8,7 +8,25 @@ import './support.css';
 
 export const RELEASES_URL = 'https://skitchcraft.com/download/releases.json';
 
-export interface Release { version: string; date: string | null; notes: string }
+export interface Release { version: string; date: string | null; notes: string; notesI18n: Record<string, string> }
+
+/** The translations of a version's notes, by language code: only strings ({} for versions before translations). */
+export function readTranslations(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1].trim() !== ''));
+}
+
+/** The notes of `version` in the interface language, from the site (notes/<version>.json, which may have been
+ * translated or fixed since the release), or `fallback`, the notes of the update manifest, when it has none. */
+export function publishedNotes(releases: Release[], version: string, fallback: string, lang = currentLang()): string {
+  const r = releases.find((x) => x.version === version);
+  return r ? localNotes(r.notes || fallback, r.notesI18n, lang) : fallback;
+}
+
+/** The notes in the interface language, or the English notes when they have no translation into it. */
+export function localNotes(notes: string, i18n: Record<string, string> | undefined, lang = currentLang()): string {
+  return i18n?.[lang]?.trim() || notes;
+}
 
 /** The releases of the site's answer; entries that are not a release are left out. */
 export function parseReleases(data: unknown): Release[] {
@@ -16,13 +34,25 @@ export function parseReleases(data: unknown): Release[] {
   if (!Array.isArray(list)) throw new Error('unexpected answer');
   return list.flatMap((r): Release[] => {
     if (!r || typeof r !== 'object' || typeof r.version !== 'string') return [];
-    return [{ version: r.version, date: typeof r.date === 'string' ? r.date : null, notes: typeof r.notes === 'string' ? r.notes : '' }];
+    return [{ version: r.version, date: typeof r.date === 'string' ? r.date : null, notes: typeof r.notes === 'string' ? r.notes : '', notesI18n: readTranslations(r.notes_i18n) }];
   });
 }
 
-export type NoteBlock = { list: string[] } | { text: string };
+/** One line of the notes: an emoji that says what kind of change it is, a short title, and details shown on demand. */
+export interface NoteItem { emoji: string | null; title: string; details: string[] }
+export type NoteBlock = { list: NoteItem[] } | { text: string };
 
-/** Notes as written in the release tag: lines starting with "- " or "* " make a list, other lines paragraphs. */
+// An emoji at the start of an item: a pictograph with its variation selector, skin tone or joined pictographs (👩‍💻).
+const LEADING_EMOJI = /^(\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*)\s*(.*)$/u;
+
+/** Splits "✨ Title" into its emoji and its title; lines without an emoji keep the whole text as title. */
+export function noteItem(text: string): NoteItem {
+  const m = LEADING_EMOJI.exec(text);
+  return m && m[2] ? { emoji: m[1], title: m[2], details: [] } : { emoji: null, title: text, details: [] };
+}
+
+/** Notes as written in the release tag (scripts/release/notes.sh): lines starting with "- " or "* " make a list, an
+ * item's indented lines below it are its details, other lines are paragraphs. */
 export function noteBlocks(notes: string): NoteBlock[] {
   const blocks: NoteBlock[] = [];
   for (const raw of notes.split(/\r?\n/)) {
@@ -30,12 +60,39 @@ export function noteBlocks(notes: string): NoteBlock[] {
     if (!line) continue;
     const item = /^[-*•]\s+(.*)$/.exec(line);
     const last = blocks[blocks.length - 1];
+    const lastItem = last && 'list' in last ? last.list[last.list.length - 1] : undefined;
     if (item) {
-      if (last && 'list' in last) last.list.push(item[1]);
-      else blocks.push({ list: [item[1]] });
-    } else blocks.push({ text: line });
+      if (last && 'list' in last) last.list.push(noteItem(item[1]));
+      else blocks.push({ list: [noteItem(item[1])] });
+    } else if (lastItem && /^\s/.test(raw)) lastItem.details.push(line);
+    else blocks.push({ text: line });
   }
   return blocks;
+}
+
+function NoteRow({ item }: { item: NoteItem }) {
+  const head = (<>
+    <span className="notes-emoji" aria-hidden={item.emoji ? undefined : true}>{item.emoji ?? '•'}</span>
+    <span className="notes-title">{item.title}</span>
+  </>);
+  if (!item.details.length) return <li className="notes-item"><div className="notes-head">{head}</div></li>;
+  return (
+    <li className="notes-item">
+      <details>
+        <summary className="notes-head">{head}<span className="notes-chevron" aria-hidden="true" /></summary>
+        <div className="notes-details">{item.details.map((d, i) => <p key={i}>{d}</p>)}</div>
+      </details>
+    </li>
+  );
+}
+
+/** The notes of one version: one row per change (emoji, title), its details opening on a click. */
+export function ReleaseNotesBody({ notes }: { notes: string }) {
+  return (<>
+    {noteBlocks(notes).map((b, i) => ('list' in b
+      ? <ul key={i} className="notes-items">{b.list.map((item, j) => <NoteRow key={j} item={item} />)}</ul>
+      : <p key={i}>{b.text}</p>))}
+  </>);
 }
 
 function formatDate(iso: string | null): string {
@@ -45,7 +102,7 @@ function formatDate(iso: string | null): string {
   try { return d.toLocaleDateString(currentLang(), { year: 'numeric', month: 'long', day: 'numeric' }); } catch { return d.toISOString().slice(0, 10); }
 }
 
-async function fetchReleases(): Promise<Release[]> {
+export async function fetchReleases(): Promise<Release[]> {
   const r = await fetch(RELEASES_URL, { cache: 'no-cache' });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return parseReleases(await r.json());
@@ -86,9 +143,7 @@ export function ReleaseNotesSheet({ version, onClose, load = fetchReleases }: { 
                   <span className="notes-date">{formatDate(r.date)}</span>
                 </h3>
                 {r.notes
-                  ? noteBlocks(r.notes).map((b, i) => ('list' in b
-                    ? <ul key={i}>{b.list.map((item, j) => <li key={j}>{item}</li>)}</ul>
-                    : <p key={i}>{b.text}</p>))
+                  ? <ReleaseNotesBody notes={localNotes(r.notes, r.notesI18n)} />
                   : <p className="set-note">{t('No notes for this version.')}</p>}
               </section>
             ))}
