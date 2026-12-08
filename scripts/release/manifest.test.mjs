@@ -11,6 +11,10 @@ const files = [
   "release/linux/SkitchCraft_0.1.0_amd64.AppImage",
   "release/linux/SkitchCraft_0.1.0_amd64.AppImage.sig",
   "release/linux/SkitchCraft_0.1.0_amd64.deb",
+  "release/linux/SkitchCraft_0.1.0_amd64.deb.sig",
+  "release/linux/SkitchCraft-0.1.0-1.x86_64.rpm",
+  "release/linux/SkitchCraft-0.1.0-1.x86_64.rpm.sig",
+  "release/linux/SkitchCraft_0.1.0_x86_64.flatpak",
 ];
 
 test("every system gets its update bundle and installer", () => {
@@ -18,7 +22,10 @@ test("every system gets its update bundle and installer", () => {
   assert.equal(m.version, "0.1.0");
   assert.equal(m.notes, "Fixes");
   assert.equal(m.pub_date, "1970-01-01T00:00:00.000Z");
-  assert.deepEqual(Object.keys(m.platforms).sort(), ["darwin-aarch64", "darwin-x86_64", "linux-x86_64", "windows-x86_64"]);
+  assert.deepEqual(Object.keys(m.platforms).sort(), ["darwin-aarch64", "darwin-x86_64", "linux-x86_64", "linux-x86_64-deb", "linux-x86_64-rpm", "windows-x86_64"]);
+  assert.equal(m.platforms["linux-x86_64"].url, `${BASE_URL}/0.1.0/SkitchCraft_0.1.0_amd64.AppImage`);
+  assert.equal(m.platforms["linux-x86_64-deb"].url, `${BASE_URL}/0.1.0/SkitchCraft_0.1.0_amd64.deb`);
+  assert.equal(m.platforms["linux-x86_64-rpm"].url, `${BASE_URL}/0.1.0/SkitchCraft-0.1.0-1.x86_64.rpm`);
   assert.deepEqual(m.platforms["darwin-aarch64"], {
     signature: "sig:release/macos/SkitchCraft.app.tar.gz.sig",
     url: `${BASE_URL}/0.1.0/SkitchCraft.app.tar.gz`,
@@ -29,6 +36,8 @@ test("every system gets its update bundle and installer", () => {
     windows: "0.1.0/SkitchCraft_0.1.0_x64-setup.exe",
     linux: "0.1.0/SkitchCraft_0.1.0_amd64.AppImage",
     "linux-deb": "0.1.0/SkitchCraft_0.1.0_amd64.deb",
+    "linux-rpm": "0.1.0/SkitchCraft-0.1.0-1.x86_64.rpm",
+    "linux-flatpak": "0.1.0/SkitchCraft_0.1.0_x86_64.flatpak",
   });
 });
 
@@ -49,6 +58,8 @@ test("a macOS-only release keeps the other systems' download links, not their up
     windows: "0.1.0/SkitchCraft_0.1.0_x64-setup.exe",
     linux: "0.1.0/SkitchCraft_0.1.0_amd64.AppImage",
     "linux-deb": "0.1.0/SkitchCraft_0.1.0_amd64.deb",
+    "linux-rpm": "0.1.0/SkitchCraft-0.1.0-1.x86_64.rpm",
+    "linux-flatpak": "0.1.0/SkitchCraft_0.1.0_x86_64.flatpak",
   });
   assert.deepEqual(keepDownloads(m, null).downloads, m.downloads);
 });

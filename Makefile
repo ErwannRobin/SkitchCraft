@@ -18,6 +18,7 @@ SELFTEST_REPORT ?= target/selftest.json
 
 .PHONY: help setup dev dev-ui build bundle run test test-rust test-ui fmt fmt-check clippy \
         typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export version release-notes release-mac release-mac-upload release-mac-setup release-windows release-windows-upload release-windows-setup \
+        bundle-linux release-linux release-linux-upload release-linux-setup \
         release-appstore promo promo-studio promo-test \
         pull prune clean distclean
 
@@ -54,6 +55,9 @@ build: $(APP_DEPS) ## Release app without installers -> target/release/skitchcra
 
 bundle: $(APP_DEPS) ## Installers for the current OS (.app/.dmg, .msi/.exe or .deb/.rpm/.AppImage)
 	cd app && npm run tauri build
+
+bundle-linux: ## Linux installers (.AppImage, .deb, .rpm, Flatpak), here on Linux or in Docker on a Mac
+	@./scripts/release/linux-build.sh
 
 ## Quality
 
@@ -123,6 +127,15 @@ release-windows-upload: $(SITE_DEPS) ## Upload the Windows release already built
 
 release-windows-setup: ## Install what a Mac needs to build the Windows installer (NSIS, LLVM, LLD, cargo-xwin; experimental)
 	@./scripts/release/windows-cross-setup.sh
+
+release-linux: $(SITE_DEPS) ## Build the Linux release (on Linux, or in Docker on a Mac) and publish it
+	@./scripts/release/linux.sh
+
+release-linux-upload: $(SITE_DEPS) ## Upload the Linux release already built by release-linux, without building again
+	@./scripts/release/upload.sh linux
+
+release-linux-setup: ## Install what a Linux build needs (system libraries and Flatpak runtime; on a Mac, the Docker image)
+	@./scripts/release/linux-setup.sh
 
 release-appstore: $(APP_DEPS) ## Build the Mac App Store package (.pkg) here, for Transporter (docs/app-store.md)
 	@./scripts/release/appstore.sh

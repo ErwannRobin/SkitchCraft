@@ -48,6 +48,7 @@ test("a system is in a manifest by its update or its download link", () => {
   assert.ok(!hasSystem(macOnly, "windows"));
   assert.ok(hasSystem({ version: "0.1.3", downloads: { "linux-deb": "0.1.3/x.deb" } }, "linux"));
   assert.ok(!hasSystem({ version: "0.1.4", downloads: { "linux-deb": "0.1.3/x.deb" } }, "linux"));
+  assert.ok(hasSystem({ version: "0.1.4", downloads: { "linux-flatpak": "0.1.4/x.flatpak" } }, "linux"));
   assert.ok(hasSystem({ platforms: { "windows-x86_64": {} } }, "windows"));
   assert.ok(!hasSystem(null, "windows"));
 });

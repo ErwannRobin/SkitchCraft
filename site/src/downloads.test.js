@@ -150,3 +150,12 @@ test("a failing store never breaks the download", async () => {
   const res = await fetchAs(target, "/download/0.1.0/SkitchCraft_0.1.0_universal.dmg");
   assert.equal(res.status, 200);
 });
+
+test("every Linux package is counted under its own system", async () => {
+  const { classifyFile } = await import("./downloads.js");
+  assert.equal(classifyFile("SkitchCraft_0.1.0_amd64.AppImage"), "linux");
+  assert.equal(classifyFile("SkitchCraft_0.1.0_amd64.deb"), "linux-deb");
+  assert.equal(classifyFile("SkitchCraft-0.1.0-1.x86_64.rpm"), "linux-rpm");
+  assert.equal(classifyFile("SkitchCraft_0.1.0_x86_64.flatpak"), "linux-flatpak");
+  assert.equal(classifyFile("SkitchCraft_0.1.0_amd64.AppImage.sig"), null);
+});

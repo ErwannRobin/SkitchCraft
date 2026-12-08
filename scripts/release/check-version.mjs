@@ -20,7 +20,7 @@ export const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 export const SYSTEMS = {
   macos: { platforms: ["darwin-aarch64", "darwin-x86_64"], downloads: ["macos"] },
   windows: { platforms: ["windows-x86_64"], downloads: ["windows"] },
-  linux: { platforms: ["linux-x86_64"], downloads: ["linux", "linux-deb"] },
+  linux: { platforms: ["linux-x86_64", "linux-x86_64-deb", "linux-x86_64-rpm"], downloads: ["linux", "linux-deb", "linux-rpm", "linux-flatpak"] },
 };
 
 /** Negative, zero or positive, as `a` is older than, equal to or newer than `b` (both `x.y.z`). */

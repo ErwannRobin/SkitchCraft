@@ -1,8 +1,8 @@
 name: Release
 
-# Builds the installers for macOS (universal .dmg), Windows (NSIS .exe) and Linux (.AppImage, .deb), signs what the
-# secrets allow, and uploads everything to the R2 bucket behind skitchcraft.com/download, with the update manifest
-# the app checks. See docs/beta.md for the one-time setup (secrets, variables, bucket).
+# Builds the installers for macOS (universal .dmg), Windows (NSIS .exe) and Linux (.AppImage, .deb, .rpm, Flatpak),
+# signs what the secrets allow, and uploads everything to the R2 bucket behind skitchcraft.com/download, with the
+# update manifest the app checks. See docs/beta.md for the one-time setup (secrets, variables, bucket).
 #
 #   - push a tag `v<version>` (the version of app/src-tauri/tauri.conf.json): build and publish;
 #   - run it by hand: build only, unless "publish" is ticked. The installers are kept as workflow artifacts.
@@ -80,18 +80,18 @@ jobs:
           - name: linux
             os: ubuntu-22.04
             rust_targets: ""
-            args: --bundles appimage,deb
+            args: --bundles appimage,deb,rpm
             bundle: target/release/bundle
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - name: Install Linux system libraries (WebKitGTK, GTK)
+      - name: Install Linux system libraries (WebKitGTK, GTK) and Flatpak tools
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
-            librsvg2-dev libxdo-dev libssl-dev patchelf
+            librsvg2-dev libxdo-dev libssl-dev patchelf flatpak flatpak-builder desktop-file-utils elfutils
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
@@ -147,6 +147,11 @@ jobs:
           echo "$overrides" > "$RUNNER_TEMP/release-config.json"
           echo "configuration overrides: $overrides"
           npm run tauri -- build ${{ matrix.args }} --config "$RUNNER_TEMP/release-config.json"
+      - name: Build the Flatpak (from the .deb)
+        if: runner.os == 'Linux'
+        run: |
+          version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
+          scripts/flatpak.sh ${{ matrix.bundle }}/deb/*_"$version"_*.deb "${{ matrix.bundle }}/flatpak/SkitchCraft_${version}_x86_64.flatpak"
       - name: Collect the files to publish
         shell: bash
         run: |
@@ -154,7 +159,7 @@ jobs:
           mkdir -p "$out"
           b="${{ matrix.bundle }}"
           shopt -s nullglob
-          for f in "$b"/dmg/*.dmg "$b"/macos/*.app.tar.gz* "$b"/nsis/*-setup.exe* "$b"/appimage/*.AppImage* "$b"/deb/*.deb; do
+          for f in "$b"/dmg/*.dmg "$b"/macos/*.app.tar.gz* "$b"/nsis/*-setup.exe* "$b"/appimage/*.AppImage* "$b"/deb/*.deb* "$b"/rpm/*.rpm* "$b"/flatpak/*.flatpak; do
             cp "$f" "$out/"
           done
           ls -la "$out"
@@ -224,5 +229,6 @@ jobs:
             echo "## SkitchCraft $VERSION published"
             echo "- macOS: https://skitchcraft.com/download/macos"
             echo "- Windows: https://skitchcraft.com/download/windows"
-            echo "- Linux: https://skitchcraft.com/download/linux (AppImage), https://skitchcraft.com/download/linux-deb"
+            echo "- Linux: https://skitchcraft.com/download/linux (AppImage), https://skitchcraft.com/download/linux-deb,"
+            echo "  https://skitchcraft.com/download/linux-rpm, https://skitchcraft.com/download/linux-flatpak"
           } >> "$GITHUB_STEP_SUMMARY"
