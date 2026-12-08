@@ -79,6 +79,7 @@ export function feedbackMeta(record) {
     email: record.email ?? null,
     shot: Boolean(record.screenshot),
     diag: Boolean(record.diagnostics),
+    doneAt: record.doneAt ?? null,
     preview: "",
   };
   let preview = [...String(record.message ?? "").replace(/\s+/g, " ").trim()].slice(0, PREVIEW_LENGTH);

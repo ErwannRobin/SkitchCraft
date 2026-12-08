@@ -240,6 +240,30 @@ test("a feedback message can be deleted, with its screenshot", async () => {
   assert.deepEqual(after.records.map((r) => r.preview), ["keep me"]);
 });
 
+test("a feedback message can be marked done, and back", async () => {
+  const env = makeEnv();
+  await sendFeedback(env, { kind: "bug", message: "fix me" });
+  const [{ key, doneAt }] = (await (await get("/admin/api/feedback", auth(), env)).json()).records;
+  assert.equal(doneAt, null);
+  const path = "/admin/api/feedback/update";
+  assert.equal((await post(path, { key: "email:a@b.co", done: true }, env)).status, 400);
+  assert.equal((await post(path, { key, done: "yes" }, env)).status, 400);
+  assert.equal((await post(path, { key: "feedback:missing", done: true }, env)).status, 404);
+
+  const done = await (await post(path, { key, done: true }, env)).json();
+  assert.equal(done.record.key, key);
+  assert.ok(Date.parse(done.record.doneAt));
+  assert.equal(done.record.preview, "fix me");
+  assert.equal(JSON.parse(env.store.get(key).value).doneAt, done.record.doneAt);
+  const listed = (await (await get("/admin/api/feedback", auth(), env)).json()).records[0];
+  assert.equal(listed.doneAt, done.record.doneAt);
+
+  // marking it done again keeps the first time
+  assert.equal((await (await post(path, { key, done: true }, env)).json()).record.doneAt, done.record.doneAt);
+  const reopened = await (await post(path, { key, done: false }, env)).json();
+  assert.equal(reopened.record.doneAt, null);
+});
+
 test("basicPassword", () => {
   assert.equal(basicPassword(`Basic ${btoa("u:p:q")}`), "p:q");
   assert.equal(basicPassword("Bearer x"), null);

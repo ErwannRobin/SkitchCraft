@@ -240,7 +240,7 @@ function tile(label, value, sub) {
 
 // ---- data ----
 
-const state = { tab: "waitlist", waitlist: null, feedback: null, downloads: null, releases: null, days: 30, fbKind: "", picked: null, tableAll: false, wlPlatform: "", wlSent: "", dlKind: "install", dlDays: 30, dlPlatform: "", dlSource: "" };
+const state = { tab: "waitlist", waitlist: null, feedback: null, downloads: null, releases: null, days: 30, fbKind: "", fbDone: "open", picked: null, tableAll: false, wlPlatform: "", wlSent: "", dlKind: "install", dlDays: 30, dlPlatform: "", dlSource: "" };
 
 async function getJson(path) {
   const response = await fetch(path, { credentials: "same-origin", cache: "no-store" });
@@ -600,6 +600,18 @@ function renderFeedback() {
       return button;
     }),
   );
+  const done = records.filter((r) => r.doneAt).length;
+  const status = $("fb-status");
+  status.replaceChildren(
+    ...[["open", "Open", records.length - done], ["done", "Done", done], ["", "All", records.length]].map(([value, name, n]) => {
+      const button = el("button", { type: "button", textContent: `${name} ${count.format(n)}`, attrs: { "aria-pressed": String(state.fbDone === value) } });
+      button.addEventListener("click", () => {
+        state.fbDone = value;
+        renderFeedback();
+      });
+      return button;
+    }),
+  );
   renderInbox();
 }
 
@@ -608,6 +620,7 @@ function renderInbox() {
   const rows = state.feedback.records.filter(
     (r) =>
       (!state.fbKind || r.kind === state.fbKind) &&
+      (!state.fbDone || Boolean(r.doneAt) === (state.fbDone === "done")) &&
       (!query || [r.preview, r.email, r.version, r.platform, r.country, r.locale].some((v) => String(v ?? "").toLowerCase().includes(query))),
   );
   const list = $("fb-list");
@@ -621,10 +634,11 @@ function renderInbox() {
         el("span", { textContent: [r.version && `v${r.version}`, PLATFORM_NAMES[r.platform]].filter(Boolean).join(" · ") }),
         r.shot && el("span", { textContent: "· screenshot" }),
         r.source === "web" && el("span", { textContent: "· website" }),
+        r.doneAt && el("span", { className: "done", textContent: "✓ done" }),
       );
       const button = el("button", { type: "button", attrs: { "aria-current": String(state.picked === r.key) } }, meta, el("span", { className: "preview", textContent: r.preview || "(empty)" }));
       button.addEventListener("click", () => pick(r.key));
-      return el("li", {}, button);
+      return el("li", { className: r.doneAt ? "is-done" : "" }, button);
     }),
   );
   if (rows.length === 0) list.append(el("li", { className: "more", textContent: "No messages match." }));
@@ -670,18 +684,47 @@ async function pick(key) {
     dl,
     shot && el("a", { href: shot, target: "_blank", rel: "noopener" }, el("img", { src: shot, alt: "Screenshot sent with the message", loading: "lazy" })),
     record.diagnostics && el("details", {}, el("summary", { textContent: "Diagnostics" }), el("pre", { textContent: record.diagnostics })),
-    deleteControls(key),
+    deleteControls(key, doneButton(key)),
   ];
   detail.replaceChildren(...parts.filter(Boolean));
 }
 
-/** "Delete", then "Delete for good" or "Cancel": one click alone never deletes. */
-function deleteControls(key) {
+/** "Done" while the message is open, "Done · date" (pressed, click to reopen) once handled. */
+function doneButton(key) {
+  const button = el("button", { type: "button" });
+  const show = () => {
+    const doneAt = state.feedback.records.find((r) => r.key === key)?.doneAt ?? null;
+    const time = doneAt ? timeOf({ createdAt: doneAt }) : null;
+    button.className = `btn${doneAt ? " on" : ""}`;
+    button.textContent = doneAt ? `✓ Done${time === null ? "" : ` · ${dayFormat.format(time)}`}` : "Done";
+    button.title = doneAt ? `Done ${time === null ? "" : stamp.format(time)} · click to reopen` : "Mark as done";
+    button.setAttribute("aria-pressed", String(Boolean(doneAt)));
+  };
+  button.addEventListener("click", async () => {
+    const done = button.getAttribute("aria-pressed") !== "true";
+    button.disabled = true;
+    try {
+      const { record } = await postJson("/admin/api/feedback/update", { key, done });
+      state.feedback.records = state.feedback.records.map((r) => (r.key === key ? { ...r, ...record } : r));
+      setStatus("");
+    } catch (error) {
+      setStatus(`Could not save this message (${error.message}).`);
+    }
+    button.disabled = false;
+    show();
+    renderFeedback();
+  });
+  show();
+  return button;
+}
+
+/** "Delete", then "Delete for good" or "Cancel": one click alone never deletes. `before` sits left of "Delete". */
+function deleteControls(key, before) {
   const box = el("div", { className: "actions" });
   const ask = () => {
     const del = el("button", { type: "button", className: "btn danger", textContent: "Delete" });
     del.addEventListener("click", confirm);
-    box.replaceChildren(del);
+    box.replaceChildren(...[before, del].filter(Boolean));
   };
   const confirm = () => {
     const yes = el("button", { type: "button", className: "btn danger solid", textContent: "Delete for good" });
