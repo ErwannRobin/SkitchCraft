@@ -67,7 +67,8 @@ export function windowsMenus(recordScreenAsks: boolean): MenuDef[] {
       item('window.notifications', 'Notifications', '⌥⌘N'), item('window.history', 'Action History'),
     ] },
     { title: 'Help', items: [
-      item('help.shortcuts', 'Keyboard Shortcuts', '⌘/'), item('help.feedback', 'Send Feedback…'), item('app.checkUpdates', 'Check for Updates…'), sep,
+      item('help.shortcuts', 'Keyboard Shortcuts', '⌘/'), item('help.releaseNotes', 'Release Notes'), sep,
+      item('help.feedback', 'Send Feedback…'), item('help.survey', 'Take the Beta Survey…'), item('app.checkUpdates', 'Check for Updates…'), sep,
       item('app.about', 'About SkitchCraft'),
     ] },
   ];

@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import appIcon from '../assets/app-icon.png';
 import { buildParts } from '../lib/buildInfo';
 
-export function AboutSheet({ version, onFeedback, onClose }: { version: string; onFeedback?(): void; onClose(): void }) {
+export function AboutSheet({ version, onFeedback, onReleaseNotes, onClose }: { version: string; onFeedback?(): void; onReleaseNotes?(): void; onClose(): void }) {
   const root = useRef<HTMLDivElement>(null);
   const [before, commit, after] = buildParts();
   const [copied, setCopied] = useState(false);
@@ -22,7 +22,10 @@ export function AboutSheet({ version, onFeedback, onClose }: { version: string; 
       <div ref={root} tabIndex={-1} className="about-card" role="dialog" aria-modal="true" aria-label={t('About SkitchCraft')}>
         <img src={appIcon} alt="" className="about-icon" width={72} height={72} />
         <h2>SkitchCraft</h2>
-        <p className="about-version">{t('Version {v}', { v: version })}</p>
+        <p className="about-version">
+          {t('Version {v}', { v: version })}
+          {onReleaseNotes && <>{' · '}<button type="button" className="about-link" onClick={onReleaseNotes}>{t('Release notes')}</button></>}
+        </p>
         <p>{t('SkitchCraft brings back the simplicity of Skitch with a fast, native and modern macOS experience.')}</p>
         <p>{t('Capture the screen, annotate pictures, animated GIFs and PDFs, then drag the result anywhere.')}</p>
         <p className="about-tech">{t('Crafted with Rust, Tauri and React.')}</p>

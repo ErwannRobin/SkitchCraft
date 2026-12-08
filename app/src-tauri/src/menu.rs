@@ -452,7 +452,15 @@ mod mac {
                 "Keyboard Shortcuts",
                 Some("CmdOrCtrl+/"),
             )?)
+            .item(&item(app, "help.releaseNotes", "Release Notes", None)?)
+            .separator()
             .item(&item(app, "help.feedback", "Send Feedback\u{2026}", None)?)
+            .item(&item(
+                app,
+                "help.survey",
+                "Take the Beta Survey\u{2026}",
+                None,
+            )?)
             .separator()
             .item(&item(app, "app.about", "About SkitchCraft", None)?)
             .build()?;

@@ -18,6 +18,9 @@ interface Props {
   version: string;
   /** An update an automatic check already found: shown without checking again. */
   found?: UpdateInfo | null;
+  /** The release notes sheet sits over this one: it leaves the keyboard to it. */
+  behind?: boolean;
+  onReleaseNotes?(): void;
   onClose(): void;
 }
 
@@ -27,12 +30,12 @@ export function downloadPercent(downloaded: number, total: number | null): numbe
   return Math.max(0, Math.min(100, Math.round((downloaded / total) * 100)));
 }
 
-export function UpdateSheet({ backend, version, found, onClose }: Props) {
+export function UpdateSheet({ backend, version, found, behind, onReleaseNotes, onClose }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<State>(found ? { kind: 'found', info: found } : { kind: 'checking' });
   const busy = state.kind === 'installing';
   // an install cannot be stopped half way: Esc and clicks outside do nothing then
-  useModal(root, () => { if (!busy) onClose(); });
+  useModal(root, () => { if (!busy) onClose(); }, undefined, !behind);
 
   useEffect(() => {
     if (found) return undefined;
@@ -78,6 +81,9 @@ export function UpdateSheet({ backend, version, found, onClose }: Props) {
           <p role="status">{state.pct == null ? t('Downloading…') : t('Downloading… {pct}%', { pct: state.pct })}</p>
           <progress className="support-progress" max={100} value={state.pct ?? undefined} />
         </>)}
+        {onReleaseNotes && state.kind !== 'installing' && (
+          <button type="button" className="link-btn support-notes-link" onClick={onReleaseNotes}>{t('Past release notes')}</button>
+        )}
         <div className="about-actions">
           {state.kind === 'found' ? (<>
             <button type="button" className="ctx-btn" onClick={onClose}>{t('Later')}</button>

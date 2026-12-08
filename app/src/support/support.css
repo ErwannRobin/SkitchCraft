@@ -26,3 +26,27 @@
 .support-bar span { flex: 1 1 auto; min-width: 0; }
 .support-bar .ctx-btn { white-space: nowrap; flex: none; }
 .support-web { justify-self: start; margin-top: -4px; }
+/* Update window: the link to the release notes of earlier versions */
+.link-btn.support-notes-link { justify-self: center; font-size: 12px; }
+/* Release notes: every version, newest first, in a scrolling list */
+.about-card.notes-card { width: min(520px, calc(100vw - 40px)); }
+.notes-list { display: grid; gap: 14px; max-height: min(60vh, 520px); overflow-y: auto; padding: 2px 4px 2px 0; text-align: start;
+  -webkit-user-select: text; user-select: text; }
+.notes-release h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 8px; margin: 0 0 4px; font-size: 13.5px; }
+.notes-date { margin-inline-start: auto; color: var(--muted); font-size: 11.5px; font-weight: 400; }
+.notes-badge { padding: 1px 7px; border-radius: 99px; background: var(--accent); color: var(--accent-text); font-size: 10.5px; font-weight: 600; }
+.notes-release ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 3px; }
+.notes-release li, .notes-release p { font-size: 12.5px; line-height: 1.45; }
+.notes-release p { margin: 0 0 4px; }
+/* Beta survey offer: a small card in a corner that does not block the window */
+.survey-card { position: fixed; left: 16px; bottom: 40px; z-index: 40; width: min(340px, calc(100vw - 32px)); box-sizing: border-box;
+  padding: 14px 16px 12px; border-radius: 12px; background: var(--pop); border: 1px solid var(--pop-border); box-shadow: 0 14px 40px rgba(0,0,0,.3);
+  color: var(--text); display: grid; gap: 6px; animation: pop-in var(--dur) var(--ease); }
+.survey-card h2 { margin: 0; font-size: 13.5px; line-height: 1.35; }
+.survey-card p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.survey-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.survey-actions .ctx-btn { white-space: nowrap; }
+.survey-actions .survey-never { margin-inline-end: auto; font-size: 11.5px; color: var(--muted); }
+/* shared: a button that reads as a link */
+.link-btn { padding: 0; height: auto; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.link-btn:hover { color: var(--text); }
