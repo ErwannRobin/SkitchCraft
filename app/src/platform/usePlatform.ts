@@ -9,6 +9,7 @@ import type { Command, WheelMode } from '../ui/commands';
 import type { NotifyType } from '../ui/notifications';
 import { isTextField, routeMenuCommand } from './menuRouting';
 import { PlatformUI } from './PlatformUI';
+import { COPY_CAPTURE_PREF } from './SettingsSheet';
 import { migrateLegacyRecents } from './recents';
 import { loadRecordOptions } from '../record/studio';
 import type { SizedRequest } from './SizedCaptureSheet';
@@ -160,6 +161,15 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     if (!asked) void backend.requestCapturePermission().catch(() => {});
   }, [backend]);
 
+  /** Puts a new screenshot on the system clipboard unless the setting is off; true when it was copied. */
+  const copyCapture = useCallback(async (summary: ImageSummary): Promise<boolean> => {
+    try {
+      if ((await backend.prefGet<boolean>(COPY_CAPTURE_PREF)) === false) return false;
+      await backend.copyFlattened(summary.docId, [], null, null);
+      return true;
+    } catch { return false; }
+  }, [backend]);
+
   const capture = useCallback((mode: CaptureMode) => {
     if (capturingRef.current) return;
     // Linux without a screenshot tool: how to install one
@@ -172,7 +182,9 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
         setCapturing(mode);
         const hide = (await backend.prefGet<boolean>('capture.hideWindow')) ?? true;
         const summary = await backend.captureScreen(mode, hide);
-        if (summary && await hostRef.current.showDocument(summary, 'capture')) notify('capture', 'Screenshot captured');
+        if (!summary) return;
+        const copied = await copyCapture(summary);
+        if (await hostRef.current.showDocument(summary, 'capture')) notify('capture', 'Screenshot captured', copied ? t('Copied to the clipboard') : undefined);
       } catch (e) {
         const { code } = errorMessage(e);
         if (code === 'cancelled') return;
@@ -183,7 +195,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
         setCapturing(null);
       }
     })();
-  }, [backend, fail, notify, showPermission]);
+  }, [backend, copyCapture, fail, notify, showPermission]);
   const captureRef = useRef(capture); captureRef.current = capture;
 
   const captureWindow = useCallback(async (): Promise<ImageSummary | null> => {
@@ -236,8 +248,12 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
         setCapturing('window'); setSizedRunning(true);
         const hide = (await backend.prefGet<boolean>('capture.hideWindow')) ?? true;
         const res = await backend.captureWindowAtSize(r.id, r.width, r.height, r.restore, hide);
+        const copied = await copyCapture(res.summary);
         if (!await hostRef.current.showDocument(res.summary, 'capture')) return;
-        if (res.exact) notify('capture', 'Screenshot captured', `${r.width} × ${r.height}`);
+        if (res.exact) {
+          notify('capture', 'Screenshot captured', copied
+            ? t('{w} × {h}, copied to the clipboard', { w: r.width, h: r.height }) : `${r.width} × ${r.height}`);
+        }
         else {
           notify('capture', 'The window kept another size', t('The app did not accept {w} × {h}: the picture is {aw} × {ah}.',
             { w: r.width, h: r.height, aw: res.summary.width, ah: res.summary.height }));
@@ -253,7 +269,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
         setCapturing(null); setSizedRunning(false);
       }
     })();
-  }, [askResizeAccess, backend, fail, notify, showPermission]);
+  }, [askResizeAccess, backend, copyCapture, fail, notify, showPermission]);
 
   /** Screen recording: runs until stopped (the recording bar, the status below, or a capture shortcut), then opens the video.
    *  `sized`: "Record sized window", that window made that size first. */
