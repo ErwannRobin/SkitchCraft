@@ -8,6 +8,7 @@ import './support.css';
 
 type State =
   | { kind: 'checking' }
+  | { kind: 'unavailable' }
   | { kind: 'latest' }
   | { kind: 'found'; info: UpdateInfo }
   | { kind: 'installing'; pct: number | null }
@@ -22,6 +23,17 @@ interface Props {
   behind?: boolean;
   onReleaseNotes?(): void;
   onClose(): void;
+}
+
+/** A check that has not answered after this long is shown as failed: the window always ends with an answer. */
+export const CHECK_TIMEOUT_MS = 30_000;
+
+/** `p`, or a rejection with `message` once `ms` have passed. */
+export function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    p.then((v) => { clearTimeout(timer); resolve(v); }, (e) => { clearTimeout(timer); reject(e); });
+  });
 }
 
 /** Percent of a download, or null when the size is unknown. */
@@ -40,10 +52,17 @@ export function UpdateSheet({ backend, version, found, behind, onReleaseNotes, o
   useEffect(() => {
     if (found) return undefined;
     let live = true;
-    backend.updateCheck().then(
-      (info) => { if (live) setState(info ? { kind: 'found', info } : { kind: 'latest' }); },
-      (e) => { if (live) setState({ kind: 'failed', message: errorMessage(e).message }); },
-    );
+    // builds that cannot update themselves (development, stores, Flatpak) say so instead of checking
+    withTimeout(backend.updateSupported(), CHECK_TIMEOUT_MS, t('The update server did not answer in time.'))
+      .then(async (supported) => {
+        if (!supported) return { kind: 'unavailable' } as const;
+        const info = await withTimeout(backend.updateCheck(), CHECK_TIMEOUT_MS, t('The update server did not answer in time.'));
+        return info ? { kind: 'found', info } as const : { kind: 'latest' } as const;
+      })
+      .then(
+        (next: State) => { if (live) setState(next); },
+        (e) => { if (live) setState({ kind: 'failed', message: errorMessage(e).message }); },
+      );
     return () => { live = false; };
   }, [backend, found]);
 
@@ -67,6 +86,10 @@ export function UpdateSheet({ backend, version, found, behind, onReleaseNotes, o
         <h2 id="up-title">{t('Software update')}</h2>
         {state.kind === 'checking' && <p role="status">{t('Checking for updates…')}</p>}
         {state.kind === 'latest' && <p role="status">{t('SkitchCraft is up to date ({v}).', { v: version })}</p>}
+        {state.kind === 'unavailable' && (<>
+          <p role="status">{t('This copy of SkitchCraft ({v}) does not update itself.', { v: version })}</p>
+          <p className="set-note">{t('Get new versions where you installed it: skitchcraft.com, an app store, Flatpak or your package manager.')}</p>
+        </>)}
         {state.kind === 'failed' && (<>
           <p role="alert">{t('The update check failed.')}</p>
           <p className="set-note">{state.message}</p>

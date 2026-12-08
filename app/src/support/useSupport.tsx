@@ -111,13 +111,6 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
   const sheetsRef = useRef(false);
   sheetsRef.current = feedbackView !== 'closed' || update != null || notesOpen;
   const surveys = useSurveys({ backend, version, busy: () => sheetsRef.current || !!hostRef.current?.busy });
-  /** False in builds that cannot update themselves (development, Mac App Store): "Check for updates" is hidden. */
-  const [updatesSupported, setUpdatesSupported] = useState(false);
-  useEffect(() => {
-    let live = true;
-    backend.updateSupported().then((ok) => { if (live) setUpdatesSupported(ok); }, () => {});
-    return () => { live = false; };
-  }, [backend]);
   const notifyRef = useRef(notify); notifyRef.current = notify;
 
   // interface errors go to the log, so a bug report's diagnostics show them
@@ -155,7 +148,7 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
         const found = await backend.updateCheck();
         if (!live || !found) return;
         notifyRef.current('app', t('SkitchCraft {v} is available', { v: found.version }), 'Restart to install it.',
-          { label: 'Update…', run: () => setUpdate({ found }) });
+          { label: 'Update…', run: () => { setNotesOpen(false); setUpdate({ found }); } });
       } catch { /* offline or server down: try again next time */ }
     }, FIRST_CHECK_DELAY_MS);
     return () => { live = false; clearTimeout(timer); };
@@ -223,7 +216,9 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
   /** Cancel: the report is dropped. */
   const discard = useCallback(() => { setDraft(null); setFeedbackView('closed'); }, []);
   const sent = useCallback(() => { setDraft(null); setFeedbackView('closed'); }, []); // after the sheet's "Thank you"
-  const checkUpdates = useCallback(() => setUpdate({ found: null }), []);
+  /** Opens the update window on top: a release notes window over it is closed, or the update window would open
+   * hidden behind it. */
+  const checkUpdates = useCallback(() => { setNotesOpen(false); setUpdate((u) => u ?? { found: null }); }, []);
   const showReleaseNotes = useCallback(() => setNotesOpen(true), []);
   const copyDiagnostics = useCallback(async () => {
     try {
@@ -240,7 +235,7 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
 
   const render = (host: SupportHost) => { hostRef.current = host; return (<>
     {draft && feedbackView === 'sheet' && (
-      <FeedbackSheet draft={draft} onDraft={setDraft} behind={host.covered || notesOpen} version={version} loadDiagnostics={loadDiagnostics}
+      <FeedbackSheet draft={draft} onDraft={setDraft} behind={host.covered || notesOpen || update != null} version={version} loadDiagnostics={loadDiagnostics}
         canCapture={host.canCapture} onCapture={() => void captureWindow(draft)}
         onSent={sent} onCancel={discard} onClose={() => setFeedbackView('closed')} openUrl={openUrl} />
     )}
@@ -262,7 +257,7 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
   /** A report is in progress, from its start until it is sent or cancelled (the bug button shows it). */
   const reporting = draft != null;
   return {
-    render, reportBug, sendFeedback, reportError, reporting, checkUpdates: updatesSupported ? checkUpdates : undefined,
+    render, reportBug, sendFeedback, reportError, reporting, checkUpdates,
     copyDiagnostics, showLog, showReleaseNotes, openSurvey: surveys.openSurvey,
   };
 }

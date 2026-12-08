@@ -2383,8 +2383,10 @@ export default function App({ backend }: { backend: Backend }) {
   }, [openIndex, compareIndices]);
 
   const host: CommandHost = {
-    about: () => setAboutOpen(true), sendFeedback: () => support.sendFeedback('idea'), checkUpdates: support.checkUpdates,
-    releaseNotes: support.showReleaseNotes, openSurvey: () => { void support.openSurvey(); },
+    // About sits over the support windows: it closes, so the update or release notes window shows
+    about: () => setAboutOpen(true), sendFeedback: () => support.sendFeedback('idea'),
+    checkUpdates: () => { setAboutOpen(false); support.checkUpdates(); },
+    releaseNotes: () => { setAboutOpen(false); support.showReleaseNotes(); }, openSurvey: () => { void support.openSurvey(); },
     copyDiagnostics: () => { void support.copyDiagnostics(); }, showLog: () => { void support.showLog(); }, fillScreen, centerWindow: () => { backend.centerWindow().catch(fail); },
     showNotifications: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'notifications' ? null : 'notifications'); },
     showHistory: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'history' ? null : 'history'); },

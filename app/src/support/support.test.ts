@@ -8,7 +8,7 @@ vi.stubGlobal('localStorage', {
   getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); },
   removeItem: (k: string) => { store.delete(k); }, clear: () => store.clear(),
 });
-import { downloadPercent } from './UpdateSheet';
+import { downloadPercent, withTimeout } from './UpdateSheet';
 
 describe('beta support', () => {
   it('checks for updates once a day', () => {
@@ -26,6 +26,18 @@ describe('beta support', () => {
     expect(downloadPercent(10, null)).toBeNull();
     expect(downloadPercent(10, 0)).toBeNull();
     expect(downloadPercent(300, 200)).toBe(100);
+  });
+
+  it('an update check that never answers ends as a failure', async () => {
+    vi.useFakeTimers();
+    try {
+      const silent = withTimeout(new Promise<never>(() => {}), 30_000, 'no answer');
+      const caught = silent.catch((e: Error) => e.message);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await caught).toBe('no answer');
+      await expect(withTimeout(Promise.resolve(3), 30_000, 'no answer')).resolves.toBe(3);
+      await expect(withTimeout(Promise.reject(new Error('offline')), 30_000, 'no answer')).rejects.toThrow('offline');
+    } finally { vi.useRealTimers(); }
   });
 
   it('describes errors for the log', () => {
