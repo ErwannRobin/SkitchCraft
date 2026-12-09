@@ -267,6 +267,31 @@ pub(crate) fn offered_windows(me: &WebviewWindow) -> Vec<sc_capture::window_list
     keep_offered(all, std::process::id(), keep_own)
 }
 
+/// The windows "Record a window" offers: the other apps' windows (another SkitchCraft running included) and this
+/// app's workspace windows on screen, not the recording overlays and bars, nor `hidden` (the label of the window
+/// that started the recording, when "Hide this window while capturing" hides it: it may still be on screen while
+/// it hides). Linux: this app's windows are left out (their X11 ids are not known here). Not on the main thread.
+pub(crate) fn recordable_windows(
+    app: &tauri::AppHandle,
+    hidden: Option<&str>,
+) -> Vec<sc_capture::window_list::WindowInfo> {
+    let all = sc_capture::window_list::list_with_own();
+    #[cfg(any(target_os = "macos", windows))]
+    let keep_own = {
+        let ids: Vec<u64> = workspaces(app)
+            .filter(|w| Some(w.label()) != hidden)
+            .filter_map(|w| native_id(&w))
+            .collect();
+        move |id: u64| ids.contains(&id)
+    };
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let keep_own = {
+        let _ = (app, hidden);
+        |_: u64| false
+    };
+    keep_offered(all, std::process::id(), keep_own)
+}
+
 /// `all` without this process's (`pid`) windows that `keep_own` turns down.
 fn keep_offered(
     all: Vec<sc_capture::window_list::WindowInfo>,
@@ -292,10 +317,15 @@ fn active_window() -> Option<u64> {
 #[cfg(any(target_os = "macos", windows))]
 fn other_workspaces(me: &WebviewWindow) -> impl Iterator<Item = WebviewWindow> + use<> {
     let label = me.label().to_owned();
-    me.app_handle()
-        .webview_windows()
+    workspaces(me.app_handle()).filter(move |w| w.label() != label)
+}
+
+/// This app's workspace windows (not the recording overlays and bars).
+#[cfg(any(target_os = "macos", windows))]
+fn workspaces(app: &tauri::AppHandle) -> impl Iterator<Item = WebviewWindow> + use<> {
+    app.webview_windows()
         .into_values()
-        .filter(move |w| w.label() != label && !crate::record::is_helper(w.label()))
+        .filter(|w| !crate::record::is_helper(w.label()))
 }
 
 /// The system's id of a window of this app, as [`sc_capture::window_list`] gives it.

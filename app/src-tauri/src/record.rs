@@ -102,6 +102,8 @@ pub struct RecordState {
     pointer: Arc<Mutex<Pointer>>,
     /// The region overlays pick a window (a click) instead of a dragged region.
     window_pick: AtomicBool,
+    /// The label of the window that started the recording, when it is hidden for it (not offered as a window).
+    hidden: Mutex<Option<String>>,
     /// Where the running recording is, `None` when none runs.
     clock: Arc<Mutex<Option<Clock>>>,
     /// The studio of the running recording (`None` when none runs).
@@ -385,6 +387,9 @@ impl Drop for Reset<'_> {
             *s = None;
         }
         self.0.window_pick.store(false, Ordering::SeqCst);
+        if let Ok(mut h) = self.0.hidden.lock() {
+            *h = None;
+        }
         self.0.busy.store(false, Ordering::SeqCst);
     }
 }
@@ -1132,6 +1137,9 @@ pub async fn record_screen(
     let screen = monitor_rect(&monitor);
     // started from another app by a record shortcut: the window stayed hidden, and shows the saved video
     let was_hidden = !window.is_visible().unwrap_or(true) || window.is_minimized().unwrap_or(false);
+    if let Ok(mut h) = state.hidden.lock() {
+        *h = hide_window.then(|| window.label().to_owned());
+    }
     if hide_window {
         let _ = window.hide();
         // the pickers open at once, over the window while it finishes hiding (they wait for it after the pick); a
@@ -1490,7 +1498,8 @@ pub fn record_screen_picked(
 }
 
 /// The windows a region overlay offers when a window is picked (`None`: a region is dragged), in the overlay's CSS
-/// pixels, front to back. The app's own windows are left out.
+/// pixels, front to back: the other apps' windows and this app's workspace windows (the one that started the
+/// recording too, unless it is hidden for it), not the overlays and bars.
 #[tauri::command]
 pub async fn record_windows(
     window: WebviewWindow,
@@ -1504,7 +1513,10 @@ pub async fn record_windows(
         .inner_position()
         .map(|p| (p.x as f64, p.y as f64))
         .unwrap_or((0.0, 0.0));
-    let list = blocking(|| Ok(sc_capture::window_list::list())).await?;
+    let hidden = state.hidden.lock().ok().and_then(|h| h.clone());
+    let app = window.app_handle().clone();
+    let list =
+        blocking(move || Ok(crate::capture::recordable_windows(&app, hidden.as_deref()))).await?;
     Ok(Some(
         list.into_iter()
             .map(|w| CssWindow {
