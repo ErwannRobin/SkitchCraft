@@ -31,6 +31,11 @@
       "bucket_name": "skitchcraft-releases"
     }
   ],
+  // Bug reports, crash reports and ideas from the feedback form become issues of this repository (src/github.js). The
+  // token is the Worker secret GITHUB_TOKEN: npx wrangler secret put GITHUB_TOKEN. Without it they stay in KV.
+  "vars": {
+    "GITHUB_REPO": "ErwannRobin/SkitchCraft"
+  },
   // Workers Logs: keeps console output and one log per request, viewable in the dashboard.
   "observability": {
     "logs": {

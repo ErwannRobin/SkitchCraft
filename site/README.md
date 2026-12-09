@@ -40,8 +40,9 @@ A one-page site for the public beta, with the download buttons, plus the small b
 - `src/worker.js` is a Cloudflare Worker. It serves `public/` and handles the API. It has no dependencies and no
   build step.
   - `POST /api/waitlist` stores the addresses of the e-mail form (one e-mail for 1.0) in Workers KV.
-  - `POST /api/feedback` (`src/feedback.js`) stores the messages sent from the app and from the feedback page, in the
-    same namespace under `feedback:` keys.
+  - `POST /api/feedback` (`src/feedback.js`) takes the messages sent from the app and from the feedback page. Bug
+    reports, crash reports and ideas become GitHub issues (`src/github.js`); praise and "other" are stored in the same
+    namespace under `feedback:` keys, and so are the screenshots, under `feedback-shot:` keys.
   - `GET /download/*` (`src/downloads.js`) serves the builds and the update manifest from the R2 bucket
     `skitchcraft-releases`, and counts each download in KV under `download:` keys. See [`docs/beta.md`](../docs/beta.md).
   - `src/agents.js` makes the page readable by AI agents (see [Agents](#agents)).
@@ -124,6 +125,9 @@ Because the Worker now runs for the pages, every page view is a Worker request (
 3. The KV namespace already exists (titled `SC_WAITLIST`) and its `id` is in `wrangler.jsonc`. To use another account,
    run `npx wrangler kv namespace create SC_WAITLIST` and replace the `id` by hand. Keep `"binding": "WAITLIST"`: it is
    the name the Worker and the export script use, whatever the namespace is called.
+4. For the feedback issues, make a fine-grained personal access token limited to the repository named by `GITHUB_REPO`
+   in `wrangler.jsonc`, with the "Issues: Read and write" permission, and store it:
+   `npx wrangler secret put GITHUB_TOKEN`. Without it, bug reports, crashes and ideas are stored in KV like the rest.
 
 ## Deploy
 
@@ -160,7 +164,8 @@ Keep that file private.
 ## Admin page
 
 `https://<site>/admin/` shows the waitlist (totals, sign-ups per day, platform, language, country and source, the
-whole list with a CSV download) and the feedback sent from the app (counts per kind, messages per week, each message
+whole list with a CSV download) and the feedback kept in KV (praise, "other", and any bug report, crash or idea that
+GitHub could not take; counts per kind, messages per week, each message
 with its diagnostics and screenshot), the downloads (installs and in-app updates per day, by source, platform,
 version and country, and the latest ones), and the releases (which versions the R2 bucket holds for which target, what
 each `/download/<target>` link serves now, which targets have a signed update bundle, and every file of each version, its release notes and the served `latest.json`, each a link that opens it without counting a download). English only: it is for the team, not for visitors.
@@ -213,9 +218,17 @@ npm test
   stored under `feedback-shot:<time>:<uuid>.<jpg|png>`, and the record's `screenshot` field names that key.
 - CORS: the app's origins (`tauri://localhost`, `http://tauri.localhost`), `http://localhost:1420` (development) and
   the site itself. Other origins get `403`.
+- `bug`, `crash` and `idea` become issues of `GITHUB_REPO` (a private repository), made with the secret
+  `GITHUB_TOKEN`. The title is `[Bug]` (`[Crash]`, `[Idea]`) and the message's first line; the body quotes the message
+  as typed (no Markdown, no @mention), then a table (source, version, system, language, country, e-mail, received)
+  and the diagnostics, folded. The screenshot stays in KV and the table links to it through
+  `/admin/api/screenshot` (it asks for the admin password). Labels: `feedback`, the kind's (`bug`; `bug` and `crash`;
+  `enhancement`), `os:<platform>` and `version:<version>` when known; GitHub creates a label on its first use, and if it
+  refuses the labels (`422`) the issue is made without them. If GitHub fails or no token is set, the message is stored
+  in KV instead, so none is lost.
 - At most 20 messages an hour per address (`429 {"error":"rate_limited"}`); the counter keys on a hash of the address
   and expires after an hour.
-- Records are stored under `feedback:<ISO time>:<uuid>` as JSON. `make feedback-export` writes them to
+- Records kept in KV are stored under `feedback:<ISO time>:<uuid>` as JSON. `make feedback-export` writes them to
   `site/feedback.csv` (git-ignored).
 
 `GET /download/latest.json`, `/download/macos|windows|linux|linux-deb|linux-rpm|linux-flatpak`, `/download/linux-arm64|linux-arm64-deb|linux-arm64-rpm|linux-arm64-flatpak` (redirect to the newest installer) and

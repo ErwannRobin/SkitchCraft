@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "./worker.js";
 import { cleanText, decodeScreenshot, sanitizeVersion } from "./feedback.js";
+import { issueBody, issueLabels, issueTitle, plain } from "./github.js";
 
 function makeEnv() {
   const store = new Map();
@@ -114,4 +115,92 @@ test("helpers", () => {
   assert.equal(cleanText(5, 10), "");
   assert.equal(cleanText("abcdef", 3), "abc");
   assert.equal(cleanText("a\tb\nc", 10), "a\tb\nc");
+});
+
+// GitHub issues
+
+function githubEnv() {
+  return { ...makeEnv(), GITHUB_TOKEN: "token", GITHUB_REPO: "owner/repo" };
+}
+
+/** Replaces fetch for the test; answers each call with the next of `statuses` (201 at the end). */
+function stubGitHub(t, statuses = []) {
+  const calls = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init, body: JSON.parse(init.body) });
+    const status = statuses.shift() ?? 201;
+    return new Response(JSON.stringify(status === 201 ? { html_url: "https://github.com/owner/repo/issues/7" } : { message: "no" }), { status });
+  };
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  return calls;
+}
+
+test("a bug report becomes a GitHub issue labelled with its system and version, not a KV record", async (t) => {
+  const env = githubEnv();
+  const calls = stubGitHub(t);
+  const body = { kind: "bug", message: "Arrow tool is slow\nwhen zoomed", email: "ada@example.com", version: "0.9.3", platform: "macos", locale: "fr", diagnostics: "SkitchCraft 0.9.3" };
+  const res = await worker.fetch(post(body), env);
+  assert.equal(res.status, 200);
+  assert.equal(feedbackKeys(env).length, 0);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "https://api.github.com/repos/owner/repo/issues");
+  assert.equal(calls[0].init.headers.Authorization, "Bearer token");
+  assert.equal(calls[0].body.title, "[Bug] Arrow tool is slow");
+  assert.deepEqual(calls[0].body.labels, ["feedback", "bug", "os:macos", "version:0.9.3"]);
+  assert.match(calls[0].body.body, /> Arrow tool is slow\n> when zoomed/);
+  assert.match(calls[0].body.body, /\| E-mail \| `ada@example\.com` \|/);
+  assert.match(calls[0].body.body, /<summary>Diagnostics<\/summary>/);
+});
+
+test("crashes and ideas go to GitHub too; praise and other stay in KV", async (t) => {
+  const env = githubEnv();
+  const calls = stubGitHub(t);
+  for (const kind of ["crash", "idea", "praise", "other"]) assert.equal((await worker.fetch(post({ kind, message: kind, platform: "windows" }), env)).status, 200);
+  assert.deepEqual(calls.map((c) => c.body.labels), [["feedback", "bug", "crash", "os:windows"], ["feedback", "enhancement", "os:windows"]]);
+  const kinds = feedbackKeys(env).map((k) => JSON.parse(env.store.get(k)).kind).sort();
+  assert.deepEqual(kinds, ["other", "praise"]);
+});
+
+test("the screenshot of an issue stays in KV and the issue links to it", async (t) => {
+  const env = githubEnv();
+  const calls = stubGitHub(t);
+  assert.equal((await worker.fetch(post({ kind: "bug", message: "look", screenshot: JPEG }), env)).status, 200);
+  const shot = [...env.store.keys()].find((k) => k.startsWith("feedback-shot:"));
+  assert.ok(shot);
+  assert.ok(calls[0].body.body.includes(`https://skitchcraft.example/admin/api/screenshot?key=${encodeURIComponent(shot)}`));
+});
+
+test("labels GitHub refuses are dropped; a failing GitHub keeps the message in KV", async (t) => {
+  const env = githubEnv();
+  const calls = stubGitHub(t, [422, 201, 500]);
+  assert.equal((await worker.fetch(post({ kind: "bug", message: "one", version: "1.0.0" }), env)).status, 200);
+  assert.deepEqual(calls[1].body.labels, []);
+  assert.equal(feedbackKeys(env).length, 0);
+  t.mock.method(console, "error", () => {});
+  assert.equal((await worker.fetch(post({ kind: "bug", message: "two" }), env)).status, 200);
+  assert.equal(JSON.parse(env.store.get(feedbackKeys(env)[0])).message, "two");
+});
+
+test("without a token, bug reports stay in KV", async (t) => {
+  const env = makeEnv();
+  const calls = stubGitHub(t);
+  assert.equal((await worker.fetch(post({ kind: "bug", message: "x" }), env)).status, 200);
+  assert.equal(calls.length, 0);
+  assert.equal(feedbackKeys(env).length, 1);
+});
+
+test("issue texts", () => {
+  const record = { kind: "idea", message: `\n  ${"a".repeat(100)}`, platform: "", version: "", source: "web", createdAt: "2026-12-09T00:00:00Z" };
+  assert.equal(issueTitle(record).length, 80);
+  assert.ok(issueTitle(record).startsWith("[Idea] aaa"));
+  assert.ok(issueTitle(record).endsWith("…"));
+  assert.deepEqual(issueLabels(record), ["feedback", "enhancement", "os:unknown"]);
+  assert.equal(plain("@ada <b>hi</b>"), "@\u200bada \\<b\\>hi\\</b\\>");
+  const body = issueBody({ ...record, message: "m", diagnostics: "log ```` end" }, "https://site");
+  assert.ok(body.includes("`````text\nlog ```` end\n`````"));
+  assert.ok(body.includes("| From | the feedback page of the site |"));
+  assert.ok(body.includes("| Screenshot | none |"));
 });

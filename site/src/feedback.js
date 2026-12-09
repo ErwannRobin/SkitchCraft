@@ -1,10 +1,13 @@
 // POST /api/feedback: messages sent from the app's "Send feedback" sheet, or from the site's feedback page
-// (public/feedback.html, `source: "web"`), stored in Workers KV.
+// (public/feedback.html, `source: "web"`). Bug reports, crash reports and ideas become GitHub issues (src/github.js);
+// praise and "other" are stored in Workers KV. When GitHub cannot take an issue (not set up, or an error), the message
+// is stored in KV like the others, so none is lost.
 //
 // The app's webview is another origin (tauri://localhost on macOS and Linux, http://tauri.localhost on Windows), so
 // this endpoint answers CORS for those origins. Nothing is stored about the sender except what they typed and the
 // diagnostics and screenshot they chose to attach; the rate limit keys on a hash of the address, kept for one hour.
-// A screenshot (base64 JPEG or PNG) is stored apart, under `feedback-shot:<same suffix>`, as raw bytes.
+// A screenshot (base64 JPEG or PNG) is stored in KV, whatever the kind, under `feedback-shot:<same suffix>`, as raw bytes.
+import { canFileIssue, fileIssue } from "./github.js";
 import { feedbackMeta, json, normalizeEmail, normalizePlatform, sanitizeTag } from "./shared.js";
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
@@ -139,6 +142,14 @@ export async function handleFeedback(request, env) {
     if (screenshot) {
       record.screenshot = `feedback-shot:${suffix}.${screenshot.type}`;
       await env.WAITLIST.put(record.screenshot, screenshot.bytes);
+    }
+    if (canFileIssue(record, env)) {
+      try {
+        await fileIssue(record, env, url.origin);
+        return json({ ok: true }, 200, headers);
+      } catch (error) {
+        console.error("feedback issue failed", error?.message); // the status only, no content
+      }
     }
     await env.WAITLIST.put(`feedback:${suffix}`, JSON.stringify(record), { metadata: feedbackMeta(record) });
   } catch (error) {
