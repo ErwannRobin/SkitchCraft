@@ -1,12 +1,13 @@
 // The ElevenLabs client against a local stand-in of the API, and the sound mix. Needs ffmpeg.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { ElevenLabs, SFX, modelFor } from '../eleven.mjs';
-import { duration, ffmpeg, mix } from '../media.mjs';
+import { duration, encode, ffmpeg, mix } from '../media.mjs';
 
 let dir, server, api, tone;
 const calls = [];
@@ -80,4 +81,18 @@ test('the mix lasts exactly the video, with voices, effects and ducked music', a
   const silent = join(dir, 'silent.wav');
   await mix({ length: 3, out: silent });
   assert.ok(Math.abs((await duration(silent)) - 3) < 0.05);
+});
+
+test('the encode can open on a silent cover', async () => {
+  const frames = join(dir, 'frames');
+  mkdirSync(frames);
+  // 2 s of frames at 10 fps: 1 s of cover, then 1 s of video with its 1 s soundtrack
+  await ffmpeg(['-f', 'lavfi', '-i', 'testsrc=s=64x64:r=10:d=2', join(frames, 'f%05d.jpg')]);
+  const sound = join(dir, 'beep.wav');
+  await ffmpeg(['-f', 'lavfi', '-i', 'sine=f=440:d=1', '-ar', '48000', '-ac', '2', sound]);
+  const out = join(dir, 'cover.mp4');
+  await encode({ frames: join(frames, 'f%05d.jpg'), fps: 10, audio: sound, delay: 1, container: 'mp4', quality: 'draft', out });
+  assert.ok(Math.abs((await duration(out)) - 2) < 0.1);
+  const { stderr } = spawnSync('ffmpeg', ['-hide_banner', '-i', out, '-t', '0.9', '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' });
+  assert.ok(+/max_volume: (-?[\d.]+) dB/.exec(stderr)[1] < -60, 'the cover is silent');
 });

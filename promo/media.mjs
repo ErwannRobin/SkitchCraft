@@ -79,7 +79,8 @@ export const CONTAINERS = {
   mov: (q) => ['-c:v', 'prores_ks', '-profile:v', String(q.prores), '-pix_fmt', 'yuv422p10le', '-c:a', 'pcm_s16le'],
 };
 
-/** Frames (JPEG sequence) + soundtrack -> the video. */
-export function encode({ frames, fps, audio, container, quality = 'high', out, signal }) {
-  return ffmpeg(['-framerate', String(fps), '-i', frames, '-i', audio, ...CONTAINERS[container](QUALITY[quality]), '-r', String(fps), '-shortest', out], { signal });
+/** Frames (JPEG sequence) + soundtrack -> the video. `delay`: seconds of silence before the soundtrack (the cover). */
+export function encode({ frames, fps, audio, delay = 0, container, quality = 'high', out, signal }) {
+  const late = delay > 0 ? ['-af', `adelay=${Math.round(delay * 1000)}:all=1`] : [];
+  return ffmpeg(['-framerate', String(fps), '-i', frames, '-i', audio, ...late, ...CONTAINERS[container](QUALITY[quality]), '-r', String(fps), '-shortest', out], { signal });
 }

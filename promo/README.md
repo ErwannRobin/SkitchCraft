@@ -24,14 +24,19 @@ A page to make one video at a time: watch it, change it, export it.
   length.
 - **Export panel**: the frame (16:9, 9:16, 1:1, 4:5), the resolution (720p to 4K), the frame rate, the quality, the
   file format (MP4, WebM, MOV ProRes), the language, the voice-over and its voice, subtitles burned into the picture,
-  sound effects, music, and the closing call to action. The summary shows the exact output.
+  sound effects, music, the closing call to action, and the cover. The summary shows the exact output.
+- **Cover** (on by default): the video opens on a still of one frame for 1 s, in silence, then plays. X shows a
+  video's first frame as its preview, and the real first frame is an empty background. The still is the last frame
+  (the call to action) by default; **Current frame** picks the frame on screen instead, **Show** jumps to it, and
+  the checkbox turns it off. Before the first play, the player shows the cover.
 - **Export video** queues the video: it renders on this computer (headless Chrome draws the frames, ffmpeg encodes),
   with its progress, a preview and a download link when it is done. Queue several and walk away. **Save frame**
   downloads the current frame as a PNG; **Soundtrack** the mixed sound as a WAV.
 - The options live in the URL: bookmark or share a setup.
 - Videos also land in `promo/out/` (git-ignored), named `skitchcraft-<lang>-<format>-<length>s-<theme>.<ext>`
-  (plus `-4k`, `-60fps`, `-subs` when they apply), with `skitchcraft-<lang>-<length>s.srt`, the voice-over's
-  subtitles. The sound is mixed to -14 LUFS, as the social platforms expect.
+  (plus `-4k`, `-60fps`, `-subs` when they apply), each with its subtitles in an `.srt` of the same name, in step
+  with the video and its cover (without voice-over, each line spans its scene); the studio links both. The sound is
+  mixed to -14 LUFS, as the social platforms expect.
 
 `node promo/studio.mjs --port 5000 --out <dir> --cache <dir> --software` changes its port, folders, or draws with
 Chrome's software renderer (slower) instead of the GPU. It listens on 127.0.0.1 only.
@@ -70,6 +75,7 @@ your voices. `make promo-studio`, `make promo` and `npm run studio|render` in `p
 ```sh
 make promo ARGS="--lang all --format 9:16 --length 30 --theme both"   # 40 videos
 make promo ARGS="--lang fr,de --res 4K --quality master --container mov"
+make promo ARGS="--cover 2.5"                                          # cover: the frame at 2.5 s (or end, none)
 node promo/render.mjs --help                                           # every option
 node promo/render.mjs --dry-run --lang de --length 15                  # the timeline and lines, nothing rendered
 ```

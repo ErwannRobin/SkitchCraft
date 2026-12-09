@@ -1,7 +1,7 @@
 // The render pipeline, shared by the command line (render.mjs) and the studio (studio.mjs):
 // lines -> voice-over -> timeline -> sound cues -> soundtrack -> frames -> video.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launch, sleep } from '../scripts/screenshots/cdp.mjs';
@@ -9,14 +9,14 @@ import { LANGUAGES } from '../site/public/locales/index.js';
 import { DEFAULT_VOICE, SFX, modelFor } from './eleven.mjs';
 import { MUSIC_VERSION } from './lib/music.js';
 import { QUALITY, encode, mix } from './media.mjs';
-import { CONTAINER_NAMES, CTAS, FORMATS, FPS, LENGTHS, QUALITIES, RESOLUTIONS, THEMES, estimateSpeech, fileName, fill, num, storyboard, timeline } from './plan.js';
+import { CONTAINER_NAMES, COVERS, CTAS, FORMATS, FPS, LENGTHS, QUALITIES, RESOLUTIONS, THEMES, coverFrame, coverFrames, estimateSpeech, fileName, fill, num, storyboard, subtitles, timeline } from './plan.js';
 
 export const defaultJobs = () => Math.max(1, Math.min(6, Math.floor(cpus().length / 2)));
 
 /** Every option of a video, with its default. */
 export const DEFAULTS = {
   lang: 'en', format: '16:9', length: 30, theme: 'light', cta: 'download', fps: 30, res: '1080p', quality: 'high', container: 'mp4',
-  voice: true, voiceId: process.env.ELEVENLABS_VOICE_ID || DEFAULT_VOICE, model: null, sfx: true, music: 'synth', subs: false,
+  voice: true, voiceId: process.env.ELEVENLABS_VOICE_ID || DEFAULT_VOICE, model: null, sfx: true, music: 'synth', subs: false, cover: 'end',
 };
 
 /** The options, checked and completed with the defaults; throws on a value it does not know. */
@@ -29,12 +29,16 @@ export function options(input = {}) {
   check('fps', FPS); check('res', Object.keys(RESOLUTIONS)); check('quality', QUALITIES); check('container', Object.keys(CONTAINER_NAMES));
   if (!/^[\w-]{1,64}$/.test(o.voiceId)) throw new Error('Unknown voice id');
   if (o.model !== null && !/^[\w.-]{1,64}$/.test(o.model)) throw new Error('Unknown model');
+  if (!COVERS.includes(String(o.cover))) {
+    const at = typeof o.cover === 'string' && o.cover.trim() !== '' ? +o.cover : typeof o.cover === 'number' ? o.cover : NaN;
+    if (!(at >= 0 && at <= Math.max(...LENGTHS))) throw new Error(`Unknown cover "${o.cover}": use ${COVERS.join(', ')} or a time in seconds`);
+    o.cover = at;
+  }
   return o;
 }
 
 let nextPort = 9400 + Math.floor(Math.random() * 400);
 const hash = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
-const stamp = (s) => { const t = Math.max(0, s), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60; return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${(t % 60).toFixed(3).padStart(6, '0').replace('.', ',')}`; };
 
 export class Pipeline {
   /** `base`: the URL that serves the page (ROOTS); `out`: where videos go; `eleven`: an ElevenLabs client. */
@@ -80,12 +84,6 @@ export class Pipeline {
     const speech = o.voice ? lines.map((l, i) => voices[i]?.dur ?? estimateSpeech(l, o.lang)) : [];
     const plan = timeline({ length: o.length, scenes, speech, fps: o.fps });
     return { plan, lines, voices, missing: o.voice ? lines.filter((_, i) => !voices[i]) : [] };
-  }
-
-  /** The subtitles of the voice-over (SRT). */
-  srt(plan, lines) {
-    return plan.scenes.flatMap((s, i) => (s.speech ? [`${stamp(s.speech.start)} --> ${stamp(s.speech.start + s.speech.dur)}\n${lines[i]}\n`] : []))
-      .map((block, i) => `${i + 1}\n${block}`).join('\n');
   }
 
   /** The page in a fresh headless Chrome, with the timeline injected, ready to seek. */
@@ -169,7 +167,9 @@ export class Pipeline {
 
   /**
    * One video. `onProgress({ phase: voice|sound|frames|encoding, done, total })`; `signal` cancels it.
-   * Returns { file, srt (or null), plan, problems (see soundtrack) }.
+   * With a cover, the video opens on that frame for COVER seconds, in silence, and the rest follows. Returns { file,
+   * srt (the subtitles, next to the video, in step with it), lead (seconds before the timeline starts: the cover),
+   * plan, problems (see soundtrack) }.
    */
   async video(o, { onProgress = () => {}, signal } = {}) {
     const { plan, lines, voices } = await this.prepare(o, { onProgress });
@@ -178,6 +178,9 @@ export class Pipeline {
     const { file: audio, problems } = await this.soundtrack(o, { plan, voices, cues: await this.cues(o, plan) });
     signal?.throwIfAborted();
     const dir = mkdtempSync(join(this.work, 'frames-'));
+    const name = (f) => join(dir, `f${String(f).padStart(5, '0')}.jpg`);
+    // the cover's frames come first: the timeline's frames are numbered after them
+    const cover = coverFrame(plan, o.cover), lead = cover === null ? 0 : coverFrames(plan.fps);
     try {
       let done = 0;
       const k = Math.max(1, Math.min(this.jobs, Math.ceil(plan.frames / 60))), chunk = Math.ceil(plan.frames / k), { jpeg } = QUALITY[o.quality];
@@ -189,19 +192,20 @@ export class Pipeline {
             signal?.throwIfAborted();
             await page.eval(`window.__promo.seek(${f / plan.fps})`);
             const r = await page.send('Page.captureScreenshot', { format: 'jpeg', quality: jpeg, optimizeForSpeed: true });
-            writeFileSync(join(dir, `f${String(f).padStart(5, '0')}.jpg`), Buffer.from(r.data, 'base64'));
+            writeFileSync(name(lead + f), Buffer.from(r.data, 'base64'));
             onProgress({ phase: 'frames', done: ++done, total: plan.frames });
           }
         } finally { await page.close(); }
       }));
       const failed = workers.find((w) => w.status === 'rejected');
       if (failed) throw failed.reason;
+      for (let f = 0; f < lead; f++) copyFileSync(name(lead + cover), name(f));
       onProgress({ phase: 'encoding' });
       const file = join(this.out, fileName(o));
-      await encode({ frames: join(dir, 'f%05d.jpg'), fps: plan.fps, audio, container: o.container, quality: o.quality, out: file, signal });
-      let srt = null;
-      if (voices.some(Boolean)) writeFileSync(srt = join(this.out, `skitchcraft-${o.lang}-${o.length}s.srt`), this.srt(plan, lines));
-      return { file, srt, plan, problems };
+      await encode({ frames: join(dir, 'f%05d.jpg'), fps: plan.fps, audio, delay: lead / plan.fps, container: o.container, quality: o.quality, out: file, signal });
+      const srt = file.replace(/\.\w+$/, '.srt');
+      writeFileSync(srt, subtitles(plan, lines, lead / plan.fps));
+      return { file, srt, lead: lead / plan.fps, plan, problems };
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -143,3 +143,38 @@ function transitionInto(scenes, i) {
 /** The output file's name, e.g. skitchcraft-fr-9x16-30s-dark.mp4 (with -4k, -60fps, -subs when they apply). */
 export const fileName = ({ lang, format, length, theme, container = 'mp4', res = '1080p', fps = 30, subs = false }) =>
   `skitchcraft-${lang}-${format.replace(':', 'x')}-${length}s-${theme}${res === '1080p' ? '' : `-${res.toLowerCase()}`}${+fps === 30 ? '' : `-${fps}fps`}${subs ? '-subs' : ''}.${container}`;
+
+/**
+ * The cover: a still shown for COVER seconds before the video starts, so the platforms that preview a video with its
+ * first frame (X) show a telling one. `cover` is 'end' (the last frame, the call to action: the default), 'none', or
+ * a time on the timeline (s).
+ */
+export const COVER = 1;
+export const COVERS = ['end', 'none'];
+
+/** The frame the cover shows (its index on the timeline), or null without a cover. */
+export function coverFrame(plan, cover = 'end') {
+  if (cover === 'none' || cover === null || cover === undefined) return null;
+  const last = Math.max(0, plan.frames - 1);
+  return cover === 'end' ? last : Math.max(0, Math.min(last, Math.round(+cover * plan.fps)));
+}
+
+/** How many frames the cover lasts. */
+export const coverFrames = (fps) => Math.round(COVER * fps);
+
+/** An SRT time stamp, e.g. 00:01:02,345. */
+const stamp = (s) => {
+  const ms = Math.round(Math.max(0, s) * 1000), h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, sec = Math.floor(ms / 1000) % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')},${String(ms % 1000).padStart(3, '0')}`;
+};
+
+/**
+ * The subtitles of a timeline (SRT): each line while it is spoken, or, without voice-over, while its scene is on.
+ * `offset`: seconds before the timeline starts in the video (the cover).
+ */
+export function subtitles(plan, lines, offset = 0) {
+  return plan.scenes.map((s, i) => {
+    const [from, to] = s.speech ? [s.speech.start, s.speech.start + s.speech.dur] : [s.start + LEAD, s.start + s.dur - (s.id === 'outro' ? OUTRO_TAIL : TAIL)];
+    return `${i + 1}\n${stamp(offset + from)} --> ${stamp(offset + Math.max(from + 0.5, to))}\n${lines[i]}\n`;
+  }).join('\n');
+}
