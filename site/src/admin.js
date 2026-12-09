@@ -12,6 +12,8 @@
 //                                   platform, kind, source, referrer, country }], pending }
 //   GET /admin/api/releases         what the R2 bucket holds (src/downloads.js readCatalog): { latest: { version,
 //                                   downloads, updates }, releases: [{ version, date, manifest, files, updates }] }
+//   GET /admin/api/releases/file    ?key=<version>/<file> | notes/<version>.json | latest.json  one file of the bucket,
+//                                   not counted as a download (JSON and signatures shown, the rest downloaded)
 //   POST /admin/api/feedback/delete { key: "feedback:…" }  deletes one message and its screenshot
 //   POST /admin/api/feedback/update { key: "feedback:…", done: boolean }  marks a message done (or not); answers
 //                                   { record } with the new metadata
@@ -19,7 +21,7 @@
 // Origin check is what stops another site from posting here).
 // The lists come from KV metadata (src/shared.js). Records stored before the metadata existed are read one by one and
 // stored again with it, at most BACKFILL_LIMIT per request; `pending` counts those left for the next load.
-import { readCatalog } from "./downloads.js";
+import { isCatalogKey, readCatalog } from "./downloads.js";
 import { downloadMeta, feedbackMeta, json, MAX_METADATA_BYTES, normalizeTags, waitlistMeta } from "./shared.js";
 
 const REALM = "SkitchCraft admin";
@@ -155,6 +157,24 @@ async function downloads(env) {
 async function releases(env) {
   if (!env.RELEASES) return json({ latest: null, releases: [] });
   return json(await readCatalog(env.RELEASES));
+}
+
+async function releaseFile(request, url, env) {
+  const key = url.searchParams.get("key") ?? "";
+  if (!isCatalogKey(key)) return json({ error: "bad_request" }, 400);
+  const object = env.RELEASES ? (request.method === "HEAD" ? await env.RELEASES.head(key) : await env.RELEASES.get(key)) : null;
+  if (object === null) return json({ error: "not_found" }, 404);
+  const name = key.slice(key.lastIndexOf("/") + 1);
+  const shown = /\.json$/.test(name) ? "application/json; charset=utf-8" : /\.sig$/.test(name) ? "text/plain; charset=utf-8" : null;
+  return new Response(request.method === "HEAD" ? null : object.body, {
+    headers: {
+      ...PAGE_HEADERS,
+      "Content-Type": shown ?? "application/octet-stream",
+      ...(object.size != null && { "Content-Length": String(object.size) }),
+      "Content-Disposition": `${shown ? "inline" : "attachment"}; filename="${name}"`,
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+    },
+  });
 }
 
 async function feedbackItem(url, env) {
@@ -297,6 +317,8 @@ export async function handleAdmin(request, env) {
         return await downloads(env);
       case "/admin/api/releases":
         return await releases(env);
+      case "/admin/api/releases/file":
+        return await releaseFile(request, url, env);
       case "/admin/app.js":
       case "/admin/admin.css": {
         const asset = await env.ASSETS.fetch(request);

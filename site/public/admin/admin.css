@@ -162,3 +162,4 @@ figure.spaced { margin-top: 24px; }
 .files { padding: 12px 16px; margin-bottom: 12px; }
 .files summary { cursor: pointer; font-weight: 600; }
 .files table { margin-top: 8px; }
+#rl-files a { color: var(--series); }

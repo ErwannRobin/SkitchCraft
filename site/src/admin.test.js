@@ -326,9 +326,37 @@ test("the releases list every version folder with its files and targets, and wha
   assert.deepEqual(current.updates, ["macos", "linux", "linux-arm64-deb"]);
   assert.deepEqual(
     Object.fromEntries(current.files.map((f) => [f.name, f.link])),
-    { "SkitchCraft.app.tar.gz": null, "SkitchCraft_0.2.0_amd64.AppImage": "linux", "SkitchCraft_0.2.0_arm64.deb": "linux-arm64-deb", "SkitchCraft_0.2.0_universal.dmg": "macos", "latest.json": null },
+    { "SkitchCraft.app.tar.gz": null, "SkitchCraft_0.2.0_amd64.AppImage": "linux", "SkitchCraft_0.2.0_arm64.deb": "linux-arm64-deb", "SkitchCraft_0.2.0_universal.dmg": "macos", "latest.json": null, "notes/0.2.0.json": null },
   );
-  assert.deepEqual(old.files.map((f) => [f.name, f.link, f.size]), [["SkitchCraft_0.1.0_x64-setup.exe", "windows", 3], ["SkitchCraft_0.1.0_x64-setup.exe.sig", null, 3]]);
+  assert.deepEqual(current.files.map((f) => f.path).slice(-2), ["0.2.0/SkitchCraft.app.tar.gz", "notes/0.2.0.json"]);
+  assert.deepEqual(old.files.map((f) => [f.name, f.path, f.link, f.size]), [
+    ["SkitchCraft_0.1.0_x64-setup.exe", "0.1.0/SkitchCraft_0.1.0_x64-setup.exe", "windows", 3],
+    ["SkitchCraft_0.1.0_x64-setup.exe.sig", "0.1.0/SkitchCraft_0.1.0_x64-setup.exe.sig", null, 3],
+  ]);
+});
+
+test("a release file opens from the admin page without being counted as a download", async () => {
+  const files = { "latest.json": "{}", "0.2.0/latest.json": "{\"version\":\"0.2.0\"}", "0.2.0/a.dmg": "dmg", "0.2.0/a.exe.sig": "sig", "notes/0.2.0.json": "{}", "other/x.bin": "x" };
+  const env = makeEnv();
+  env.RELEASES = { get: async (key) => (key in files ? { size: files[key].length, body: files[key] } : null), head: async (key) => (key in files ? { size: files[key].length } : null) };
+  const open = (key, headers = auth()) => get(`/admin/api/releases/file?key=${encodeURIComponent(key)}`, headers, env);
+
+  const manifest = await open("0.2.0/latest.json");
+  assert.equal(manifest.status, 200);
+  assert.match(manifest.headers.get("Content-Type"), /^application\/json/);
+  assert.match(manifest.headers.get("Content-Disposition"), /^inline/);
+  assert.equal(await manifest.text(), files["0.2.0/latest.json"]);
+  const dmg = await open("0.2.0/a.dmg");
+  assert.equal(dmg.headers.get("Content-Type"), "application/octet-stream");
+  assert.equal(dmg.headers.get("Content-Disposition"), 'attachment; filename="a.dmg"');
+  assert.match((await open("0.2.0/a.exe.sig")).headers.get("Content-Type"), /^text\/plain/);
+  assert.equal((await open("notes/0.2.0.json")).status, 200);
+  assert.equal((await open("latest.json")).status, 200);
+  assert.equal((await open("0.2.0/missing.dmg")).status, 404);
+  for (const key of ["other/x.bin", "../latest.json", "0.2.0/../latest.json", "notes/x.json", ""]) assert.equal((await open(key)).status, 400, key);
+  assert.equal((await open("0.2.0/a.dmg", {})).status, 401);
+  const { records } = await (await get("/admin/api/downloads", auth(), env)).json();
+  assert.equal(records.length, 0);
 });
 
 test("without a bucket, the releases are empty", async () => {

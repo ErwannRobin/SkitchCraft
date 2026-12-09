@@ -128,15 +128,19 @@ async function listFiles(bucket, version) {
 
 /**
  * What the bucket holds, for the admin page: the links /download/<link> serves now (from latest.json), and every
- * version folder, newest first, with its date, its files and the download link each installer is for, and the links
- * its own manifest offers to the in-app updater (`updates`).
+ * version folder, newest first, with its date, its files (with their bucket `path`, and the version's
+ * notes/<version>.json last) and the download link each installer is for, and the links its own manifest offers to
+ * the in-app updater (`updates`).
  */
 export async function readCatalog(bucket) {
   const current = await readManifest(bucket).catch(() => null);
   const versions = (await listVersions(bucket)).sort(compareVersionsDesc);
+  const notes = new Map((await listFiles(bucket, "notes")).map((f) => [f.name, f]));
   const releases = await Promise.all(versions.map(async (version) => {
     // the macOS update bundle is not an installer: only the .dmg is served as /download/macos
-    const files = (await listFiles(bucket, version)).map((f) => ({ ...f, link: /\.app\.tar\.gz$/.test(f.name) ? null : classifyFile(f.name) }));
+    const files = (await listFiles(bucket, version)).map((f) => ({ ...f, path: `${version}/${f.name}`, link: /\.app\.tar\.gz$/.test(f.name) ? null : classifyFile(f.name) }));
+    const note = notes.get(`${version}.json`);
+    if (note) files.push({ ...note, name: `notes/${note.name}`, path: `notes/${note.name}`, link: null });
     let manifest = null;
     try {
       const object = await bucket.get(`${version}/${MANIFEST}`);
@@ -151,6 +155,14 @@ export async function readCatalog(bucket) {
     latest: current ? { version: typeof current.version === "string" ? current.version : null, downloads: current.downloads ?? {}, updates: [...new Set(Object.keys(current.platforms ?? {}).map(updaterLink).filter(Boolean))] } : null,
     releases,
   };
+}
+
+/** Whether the admin page may open this bucket key: a file of a version folder, a version's notes, or latest.json. */
+export function isCatalogKey(key) {
+  if (key === MANIFEST) return true;
+  const notes = /^notes\/(.+)\.json$/.exec(key);
+  if (notes) return VERSION.test(notes[1]);
+  return FILE_PATH.test(key) && !key.includes("..") && VERSION.test(key.slice(0, key.indexOf("/")));
 }
 
 /** The installer or update bundle a file name is, or null for a file that is not counted (signatures). */
