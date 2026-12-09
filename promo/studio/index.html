@@ -76,6 +76,11 @@
         <p class="hint refused" id="sound-problems" role="alert" hidden></p>
       </fieldset>
       <fieldset class="field"><legend>Call to action</legend><div class="seg wide" id="cta"></div></fieldset>
+      <fieldset class="field"><legend>Cover</legend>
+        <label class="check"><input type="checkbox" id="cover-on"> Open on a 1 s still (the preview X shows)</label>
+        <div class="row" id="cover-pick"><button type="button" class="btn" id="cover-end" aria-pressed="false">Last frame</button><button type="button" class="btn" id="cover-here" aria-pressed="false">Current frame</button><button type="button" class="btn" id="cover-show">Show</button></div>
+        <p class="hint" id="cover-status"></p>
+      </fieldset>
 
       <div class="summary" id="summary" aria-live="polite">—</div>
       <button type="button" class="primary" id="export">Export video</button>

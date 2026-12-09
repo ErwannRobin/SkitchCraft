@@ -111,6 +111,9 @@ test('unknown options and paths are refused', async () => {
   assert.equal((await post('/api/plan', { lang: 'xx' })).status, 400);
   assert.equal((await post('/api/plan', { format: '2:1' })).status, 400);
   assert.equal((await post('/api/export', { voiceId: '../../x' })).status, 400);
+  assert.equal((await post('/api/plan', { cover: 'first' })).status, 400);
+  assert.equal((await post('/api/plan', { cover: -1 })).status, 400);
+  assert.equal((await post('/api/plan', { cover: '2.5' })).status, 200);
   for (const p of ['/files/%2e%2e%2fsecret.txt', '/files/..%2F..%2Fsecret.txt', '/api/sound/..%2Fsecret.txt']) assert.equal((await fetch(`${studio.base}${p}`)).status, 404, p);
   assert.equal((await fetch(`${studio.base}/`, { redirect: 'manual' })).status, 302);
   assert.match(await (await fetch(`${studio.base}/studio/`)).text(), /Promo studio/);

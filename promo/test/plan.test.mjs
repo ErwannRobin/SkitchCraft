@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { CTAS, FORMATS, HOLD, LEAD, LENGTHS, MAX_TEMPO, OUTRO_TAIL, RESOLUTIONS, SCENES, STORYBOARDS, TAIL, TRANSITION, estimateSpeech, fileName, num, pixels, storyboard, timeline } from '../plan.js';
+import { COVER, CTAS, FORMATS, HOLD, LEAD, LENGTHS, MAX_TEMPO, OUTRO_TAIL, RESOLUTIONS, SCENES, STORYBOARDS, TAIL, TRANSITION, coverFrame, coverFrames, estimateSpeech, fileName, num, pixels, storyboard, subtitles, timeline } from '../plan.js';
 
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 
@@ -86,4 +86,31 @@ test('names, numbers and estimates', () => {
   assert.equal(num(20, 'en'), '20');
   assert.equal(num(20, 'bn'), '২০');
   assert.ok(estimateSpeech('なぜコンバージョンが下がった？', 'ja') > estimateSpeech('Why did conversion drop?', 'en'));
+});
+
+test('the cover shows the last frame by default, a chosen one, or none', () => {
+  const plan = timeline({ length: 15, scenes: storyboard(15), fps: 30 });
+  assert.equal(coverFrame(plan), plan.frames - 1);
+  assert.equal(coverFrame(plan, 'end'), plan.frames - 1);
+  assert.equal(coverFrame(plan, 'none'), null);
+  assert.equal(coverFrame(plan, 2.5), 75);
+  assert.equal(coverFrame(plan, 999), plan.frames - 1, 'past the end: the last frame');
+  assert.equal(COVER, 1);
+  assert.equal(coverFrames(30), 30);
+  assert.equal(coverFrames(25), 25);
+});
+
+test('the subtitles follow the voice, shifted by the cover', () => {
+  const scenes = storyboard(15), lines = scenes.map((s) => s.line);
+  const plan = timeline({ length: 15, scenes, speech: lines.map((l) => estimateSpeech(l)), fps: 30 });
+  const blocks = subtitles(plan, lines).trim().split('\n\n');
+  assert.equal(blocks.length, scenes.length);
+  const first = plan.scenes[0].speech;
+  const stamp = (t) => new Date(Math.round(t * 1000)).toISOString().slice(11, 23).replace('.', ',');
+  assert.equal(blocks[0], `1\n${stamp(first.start)} --> ${stamp(first.start + first.dur)}\n${lines[0]}`);
+  assert.match(subtitles(plan, lines, 1), new RegExp(`^1\n${stamp(first.start + 1)} --> ${stamp(first.start + first.dur + 1)}\n`));
+  // without voice-over, each line spans its scene
+  const silent = timeline({ length: 15, scenes, fps: 30 });
+  const last = silent.scenes.at(-1);
+  assert.ok(subtitles(silent, lines).includes(`${stamp(last.start + LEAD)} --> ${stamp(last.start + last.dur - OUTRO_TAIL)}\n${lines.at(-1)}`));
 });

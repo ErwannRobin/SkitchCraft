@@ -1,6 +1,8 @@
 // The promo studio's page: the options, the player (the video's page in an iframe, driven frame by frame, with its
 // soundtrack), and the export queue. The server (studio.mjs) does the voice-over, the sound and the rendering.
 
+import { COVER, coverFrame, coverFrames } from '/plan.js';
+
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 async function api(path, body) {
@@ -30,7 +32,7 @@ const keepUrl = () => {
 const dims = () => ({ w: Math.round(cfg.formats[o.format].w * SCALE[o.res]), h: Math.round(cfg.formats[o.format].h * SCALE[o.res]) });
 
 /** What an option changes: the timeline (and all after it), the picture, the sound, or only the export. */
-const IMPACT = { lang: 3, length: 3, cta: 3, voice: 3, voiceId: 3, fps: 3, format: 2, theme: 2, subs: 2, sfx: 1, music: 1, res: 0, quality: 0, container: 0 };
+const IMPACT = { lang: 3, length: 3, cta: 3, voice: 3, voiceId: 3, fps: 3, format: 2, theme: 2, subs: 2, sfx: 1, music: 1, res: 0, quality: 0, container: 0, cover: 0 };
 
 function seg(el, key, values, label = (v) => v) {
   el.innerHTML = values.map((v) => `<label><input type="radio" name="${key}" value="${esc(v)}"${String(v) === String(o[key]) ? ' checked' : ''}><span>${esc(label(v))}</span></label>`).join('');
@@ -59,10 +61,20 @@ if (!cfg.key) {
 }
 $('#voice-id').addEventListener('change', (e) => set('voiceId', e.target.value));
 
+// the cover: a still of one frame before the video (what X shows before it plays); 'end', 'none' or a time (s)
+let coverPick = o.cover === 'none' ? 'end' : o.cover;
+/** The cover's time on the timeline (s), or null without one. */
+const coverTime = () => { const f = plan ? coverFrame(plan, o.cover) : null; return f === null ? null : f / plan.fps; };
+$('#cover-on').addEventListener('change', (e) => set('cover', e.target.checked ? coverPick : 'none'));
+$('#cover-end').addEventListener('click', () => set('cover', coverPick = 'end'));
+$('#cover-here').addEventListener('click', () => set('cover', coverPick = String(+(Math.round(time * o.fps) / o.fps).toFixed(3))));
+$('#cover-show').addEventListener('click', () => { const t = coverTime(); if (t !== null) { pause(); seek(t); } });
+
 function set(key, value) {
   o[key] = value;
   keepUrl();
   paintOptions();
+  if (key === 'cover' && poster) show(time);
   schedule(IMPACT[key]);
 }
 
@@ -72,9 +84,15 @@ function paintOptions() {
   for (const opt of $('#res').options) { const s = SCALE[opt.value]; opt.textContent = `${opt.value} — ${Math.round(cfg.formats[o.format].w * s)} × ${Math.round(cfg.formats[o.format].h * s)}`; }
   $('#voice-pick').hidden = !(o.voice && cfg.key);
   // the timeline may end before the nominal length: no scene lingers in silence (plan.js HOLD)
-  const len = plan?.length ?? o.length, frames = Math.round(len * o.fps);
+  const cover = o.cover !== 'none', len = plan?.length ?? o.length, frames = Math.round(len * o.fps) + (cover ? coverFrames(o.fps) : 0);
   const secs = Math.abs(len - o.length) < 0.05 ? `${o.length} s` : `${len.toFixed(1)} s <span title="No scene lingers in silence: this voice-over ends the video before ${o.length} s">(of ${o.length})</span>`;
-  $('#summary').innerHTML = `<b>${w} × ${h}</b> · ${o.fps} fps · ${secs} · ${frames} frames<br>${esc(cfg.containers[o.container])} · ${o.quality}<br>${esc(cfg.languages.find((l) => l.code === o.lang).name)} · ${o.theme}${o.subs ? ' · subtitles' : ''}`;
+  $('#summary').innerHTML = `<b>${w} × ${h}</b> · ${o.fps} fps · ${secs}${cover ? ` + ${COVER} s cover` : ''} · ${frames} frames<br>${esc(cfg.containers[o.container])} · ${o.quality}<br>${esc(cfg.languages.find((l) => l.code === o.lang).name)} · ${o.theme}${o.subs ? ' · subtitles' : ''}`;
+  $('#cover-on').checked = cover;
+  $('#cover-pick').hidden = !cover;
+  $('#cover-end').setAttribute('aria-pressed', String(o.cover === 'end'));
+  $('#cover-here').setAttribute('aria-pressed', String(cover && o.cover !== 'end'));
+  const at = coverTime();
+  $('#cover-status').textContent = !cover ? 'The video starts on its first frame.' : `The video opens on ${o.cover === 'end' ? 'its last frame' : `the frame at ${at === null ? `${(+o.cover).toFixed(2)} s` : fmt(at)}`} for ${COVER} s, in silence; the subtitles follow.`;
   const stage = $('#stage');
   stage.style.setProperty('--ar', String(cfg.formats[o.format].w / cfg.formats[o.format].h));
   stage.style.setProperty('--max-h', cfg.formats[o.format].h > cfg.formats[o.format].w ? '70vh' : '64vh');
@@ -209,7 +227,8 @@ const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${(s % 60).to
 
 function show(t) {
   time = Math.max(0, Math.min(plan ? plan.length : 30, t));
-  video?.draw(poster && time === 0 ? POSTER : time);
+  // with a cover, the poster is the cover: what X shows before the video plays
+  video?.draw(poster && time === 0 ? (coverTime() ?? POSTER) : time);
   const len = plan?.length ?? o.length;
   $('#tc').textContent = fmt(time);
   $('#tc-dur').textContent = fmt(len);

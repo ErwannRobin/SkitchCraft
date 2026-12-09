@@ -8,7 +8,7 @@ import { serve } from '../scripts/screenshots/cdp.mjs';
 import { LANGUAGES } from '../site/public/locales/index.js';
 import { DEFAULT_VOICE, ElevenLabs } from './eleven.mjs';
 import { Pipeline, defaultJobs, options } from './pipeline.mjs';
-import { CONTAINER_NAMES, FORMATS, FPS, LENGTHS, QUALITIES, RESOLUTIONS, THEMES, fileName } from './plan.js';
+import { CONTAINER_NAMES, COVER, FORMATS, FPS, LENGTHS, QUALITIES, RESOLUTIONS, THEMES, coverFrame, fileName } from './plan.js';
 import { ROOTS } from './studio.mjs';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
@@ -28,6 +28,8 @@ const HELP = `Renders SkitchCraft promo videos (for one at a time with a preview
   --container <c>           ${Object.entries(CONTAINER_NAMES).map(([k, v]) => `${k} ${v}`).join('; ')} (default mp4)
   --cta <beta|download>     closing call to action (default download)
   --subs                    burn the voice-over's subtitles into the picture
+  --cover <end|none|secs>   open on a 1 s still of this frame, the preview X shows: the last frame (default), none,
+                            or the frame at this time (s)
   --voice / --no-voice      ElevenLabs voice-over (default: on when ELEVENLABS_API_KEY is set)
   --voice-id <id>           ElevenLabs voice (default ELEVENLABS_VOICE_ID, else ${DEFAULT_VOICE})
   --model <id>              ElevenLabs model (default eleven_multilingual_v2; eleven_v3 for bn th vi)
@@ -44,7 +46,7 @@ const HELP = `Renders SkitchCraft promo videos (for one at a time with a preview
 const { values: a } = parseArgs({
   options: {
     lang: { type: 'string', default: 'en' }, format: { type: 'string', default: '16:9' }, length: { type: 'string', default: '30' }, theme: { type: 'string', default: 'light' },
-    res: { type: 'string' }, fps: { type: 'string' }, quality: { type: 'string' }, container: { type: 'string' }, cta: { type: 'string' }, subs: { type: 'boolean' },
+    res: { type: 'string' }, fps: { type: 'string' }, quality: { type: 'string' }, container: { type: 'string' }, cta: { type: 'string' }, subs: { type: 'boolean' }, cover: { type: 'string' },
     voice: { type: 'boolean' }, 'no-voice': { type: 'boolean' }, 'voice-id': { type: 'string' }, model: { type: 'string' },
     sfx: { type: 'boolean' }, 'no-sfx': { type: 'boolean' }, music: { type: 'string' },
     jobs: { type: 'string' }, software: { type: 'boolean' }, out: { type: 'string', default: here('./out') }, cache: { type: 'string', default: here('./.cache') },
@@ -57,7 +59,7 @@ const key = process.env.ELEVENLABS_API_KEY;
 const list = (v, all) => (v === 'all' || v === 'both' ? all : v.split(',').map((s) => s.trim()));
 const voice = a['no-voice'] ? false : a.voice ?? (!!key || !!a['dry-run']);
 if (!key && !a['no-voice'] && !a['dry-run']) console.warn(voice ? 'ELEVENLABS_API_KEY is not set: only lines already in the cache can be spoken.' : 'ELEVENLABS_API_KEY is not set: rendering without voice-over (see promo/README.md).');
-const base = { res: a.res, fps: a.fps, quality: a.quality, container: a.container, cta: a.cta, subs: !!a.subs, voice, voiceId: a['voice-id'], model: a.model, sfx: a['no-sfx'] ? false : a.sfx ?? !!key, music: a.music };
+const base = { res: a.res, fps: a.fps, quality: a.quality, container: a.container, cta: a.cta, subs: !!a.subs, cover: a.cover, voice, voiceId: a['voice-id'], model: a.model, sfx: a['no-sfx'] ? false : a.sfx ?? !!key, music: a.music };
 const combos = [];
 for (const lang of list(a.lang, LANGUAGES.map((l) => l.code))) for (const length of list(a.length, LENGTHS.map(String)))
   for (const format of list(a.format, Object.keys(FORMATS))) for (const theme of list(a.theme, THEMES)) combos.push(options({ ...base, lang, length, format, theme }));
@@ -74,6 +76,8 @@ try {
       seen.add(`${o.lang}${o.length}`);
       const { plan, lines } = await pipeline.prepare(o, { offline: true });
       console.log(`\n${o.lang} ${o.length}s${plan.tempo > 1 ? ` (lines at ${plan.tempo.toFixed(2)}x)` : ''}`);
+      const cover = coverFrame(plan, o.cover);
+      if (cover !== null) console.log(`  cover    ${COVER} s still of the frame at ${(cover / plan.fps).toFixed(2)}s, then:`);
       plan.scenes.forEach((s, i) => console.log(`  ${s.start.toFixed(2).padStart(6)}s  ${s.id.padEnd(9)} ${s.dur.toFixed(2).padStart(5)}s  "${lines[i]}"`));
     }
   } else {
@@ -82,13 +86,13 @@ try {
       if (a.still !== undefined) { console.log(`${label}  → ${relative(process.cwd(), await pipeline.still(o, +a.still))}`); continue; }
       const t0 = Date.now();
       let last = '';
-      const { file } = await pipeline.video(o, {
+      const { file, srt } = await pipeline.video(o, {
         onProgress: (p) => {
           const line = p.phase === 'frames' ? `frames ${Math.floor((100 * p.done) / p.total)}%` : p.phase === 'voice' ? `voice ${p.done + 1}/${p.total}` : p.phase;
           if (line !== last) { last = line; process.stdout.write(`\r${label}  ${line}   `); }
         },
       });
-      console.log(`\r${label}  done in ${((Date.now() - t0) / 1000).toFixed(0)}s → ${relative(process.cwd(), file)}`);
+      console.log(`\r${label}  done in ${((Date.now() - t0) / 1000).toFixed(0)}s → ${relative(process.cwd(), file)} (+ ${relative(process.cwd(), srt)})`);
     }
   }
 } catch (e) {

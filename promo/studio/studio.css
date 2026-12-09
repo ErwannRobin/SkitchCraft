@@ -63,6 +63,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; margin: 0 1px; bo
 .btn svg { width: 18px; height: 18px; }
 .btn.square { width: 42px; padding: 0; }
 .btn[aria-pressed="true"]#loop { border-color: var(--accent); color: var(--accent-hi); }
+#cover-pick .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-hi); }
 #sound .ico-mute, #sound[aria-pressed="true"] .ico-wave { display: inline; }
 #sound .ico-wave, #sound[aria-pressed="true"] .ico-mute { display: none; }
 .btn.ghost { width: 100%; margin-top: 10px; border-style: dashed; border-color: var(--accent); color: var(--accent-hi); }
