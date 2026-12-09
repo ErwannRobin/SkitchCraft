@@ -1,7 +1,7 @@
 // The promo studio's page: the options, the player (the video's page in an iframe, driven frame by frame, with its
 // soundtrack), and the export queue. The server (studio.mjs) does the voice-over, the sound and the rendering.
 
-import { COVER, coverFrame, coverFrames } from '/plan.js';
+import { CONTAINER_NOTES, COVER, coverFrame, coverFrames, estimateSize, formatSize } from '/plan.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -44,6 +44,16 @@ seg($('#format'), 'format', Object.keys(cfg.formats));
 seg($('#fps'), 'fps', cfg.fps);
 seg($('#quality'), 'quality', cfg.qualities, (v) => v[0].toUpperCase() + v.slice(1));
 seg($('#container'), 'container', Object.keys(cfg.containers), (v) => v.toUpperCase());
+// each format's pros and cons, shown while it is hovered or focused
+for (const input of $('#container').querySelectorAll('input')) {
+  const { pros, cons } = CONTAINER_NOTES[input.value], tip = document.createElement('span');
+  tip.className = 'tip';
+  tip.id = `tip-${input.value}`;
+  tip.setAttribute('role', 'tooltip');
+  tip.innerHTML = `<span class="name">${esc(cfg.containers[input.value])}</span>${pros.map((p) => `<span class="pro">${esc(p)}</span>`).join('')}${cons.map((c) => `<span class="con">${esc(c)}</span>`).join('')}`;
+  input.setAttribute('aria-describedby', tip.id);
+  input.closest('label').append(tip);
+}
 seg($('#music'), 'music', cfg.music, (v) => ({ none: 'No music', synth: 'Synth (free)', eleven: 'ElevenLabs' })[v]);
 seg($('#cta'), 'cta', cfg.ctas, (v) => (v === 'beta' ? 'Join the beta' : 'Free download'));
 $('#res').innerHTML = cfg.resolutions.map((r) => `<option value="${r}"${r === o.res ? ' selected' : ''}>${r}</option>`).join('');
@@ -86,6 +96,8 @@ function paintOptions() {
   // the timeline may end before the nominal length: no scene lingers in silence (plan.js HOLD)
   const cover = o.cover !== 'none', len = plan?.length ?? o.length, frames = Math.round(len * o.fps) + (cover ? coverFrames(o.fps) : 0);
   const secs = Math.abs(len - o.length) < 0.05 ? `${o.length} s` : `${len.toFixed(1)} s <span title="No scene lingers in silence: this voice-over ends the video before ${o.length} s">(of ${o.length})</span>`;
+  const size = estimateSize({ ...o, seconds: len + (cover ? COVER : 0) });
+  $('#container-size').innerHTML = `Estimated size: <b>≈ ${formatSize(size.bytes)}</b> (${formatSize(size.low)} to ${formatSize(size.high)}${o.container === 'mov' ? '' : ': it depends on the picture'})`;
   $('#summary').innerHTML = `<b>${w} × ${h}</b> · ${o.fps} fps · ${secs}${cover ? ` + ${COVER} s cover` : ''} · ${frames} frames<br>${esc(cfg.containers[o.container])} · ${o.quality}<br>${esc(cfg.languages.find((l) => l.code === o.lang).name)} · ${o.theme}${o.subs ? ' · subtitles' : ''}`;
   $('#cover-on').checked = cover;
   $('#cover-pick').hidden = !cover;
