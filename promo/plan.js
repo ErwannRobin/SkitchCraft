@@ -14,8 +14,63 @@ export const RESOLUTIONS = { '720p': 2 / 3, '1080p': 1, '1440p': 4 / 3, '4K': 2 
 export const FPS = [24, 25, 30, 50, 60];
 export const QUALITIES = ['draft', 'standard', 'high', 'master'];
 export const CONTAINER_NAMES = { mp4: 'MP4 (H.264, AAC)', webm: 'WebM (VP9, Opus)', mov: 'MOV (ProRes 422, for editing)' };
+/** What each container is good and bad at, for the studio's hint. */
+export const CONTAINER_NOTES = {
+  mp4: {
+    pros: ['Plays everywhere: every social platform, browser, phone and video editor', 'Small file, quick to upload'],
+    cons: ['Lossy: each new edit and export loses a little more detail'],
+  },
+  webm: {
+    pros: ['About half the size of an MP4 of the same quality', 'Open, royalty-free codecs: good for a website’s own player'],
+    cons: ['Refused by some platforms (Instagram, LinkedIn…) and older iPhones', 'Slower to encode'],
+  },
+  mov: {
+    pros: ['ProRes, nearly lossless: the best start for editing (Final Cut, Premiere, DaVinci Resolve)', 'Smooth to scrub and cut'],
+    cons: ['Huge: about 40 times an MP4', 'Not for uploading, and browsers do not play it'],
+  },
+};
+/**
+ * Quality presets: JPEG quality of the frames, and the encoder's settings per container (x264 CRF and preset, VP9
+ * CRF, ProRes profile: 1 LT, 2 standard, 3 HQ).
+ */
+export const QUALITY = {
+  draft: { jpeg: 80, crf: 28, preset: 'veryfast', vp9: 40, prores: 1 },
+  standard: { jpeg: 88, crf: 23, preset: 'medium', vp9: 34, prores: 2 },
+  high: { jpeg: 93, crf: 18, preset: 'slow', vp9: 30, prores: 3 },
+  master: { jpeg: 98, crf: 12, preset: 'slow', vp9: 22, prores: 3 },
+};
 /** A format's pixels at a resolution. */
 export const pixels = (format, res = '1080p') => ({ w: Math.round(FORMATS[format].w * RESOLUTIONS[res]), h: Math.round(FORMATS[format].h * RESOLUTIONS[res]) });
+
+/**
+ * The size of an export, estimated (bytes): `{ bytes, low, high }`, `low`–`high` being the likely range, as the size
+ * of H.264 and VP9 depends on the picture (the dark theme and the busier scenes weigh more). `seconds`: the video's
+ * length, cover included. Measured on 1080p exports at the high quality: H.264 4.4 to 8.8 Mb/s at 60 fps, VP9 about
+ * half of it, ProRes HQ 2.8 bits per pixel.
+ */
+export function estimateSize({ format, res = '1080p', fps = 30, quality = 'high', container = 'mp4', seconds }) {
+  const { w, h } = pixels(format, res), q = QUALITY[quality];
+  const ref = 1920 * 1080;
+  // the bigger the frame and the higher the frame rate, the less each pixel costs (the encoder finds more to reuse)
+  const scale = (w * h / ref) ** 0.85 * (fps / 30) ** 0.6;
+  const video = {
+    mp4: () => 4.4e6 * scale * 2 ** ((18 - q.crf) / 6),
+    webm: () => 2.4e6 * scale * 2 ** ((30 - q.vp9) / 8),
+    mov: () => ({ 1: 1.3, 2: 1.88, 3: 2.81 })[q.prores] * w * h * fps,
+  }[container]();
+  const audio = { mp4: 192e3, webm: 160e3, mov: 1536e3 }[container];
+  const bytes = ((video + audio) * seconds) / 8, spread = container === 'mov' ? 0.15 : 0.35;
+  return { bytes, low: bytes * (1 - spread), high: bytes * (1 + spread) };
+}
+
+/** A size for people: 850 KB, 12 MB, 1.4 GB. */
+export function formatSize(bytes) {
+  const units = ['KB', 'MB', 'GB'];
+  let v = bytes / 1000, i = 0;
+  while (v >= 1000 && i < units.length - 1) { v /= 1000; i++; }
+  return `${v < 10 ? +v.toFixed(1) : Math.round(v)} ${units[i]}`;
+}
+
 export const THEMES = ['light', 'dark'];
 /** The closing call to action: a free download (the public beta), or the old "join the beta" of the private beta. */
 export const CTAS = ['beta', 'download'];

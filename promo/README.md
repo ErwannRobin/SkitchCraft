@@ -23,7 +23,8 @@ A page to make one video at a time: watch it, change it, export it.
   lines are short the video ends early, e.g. a "90 s" English video lasts about 72 s. The summary shows the real
   length.
 - **Export panel**: the frame (16:9, 9:16, 1:1, 4:5), the resolution (720p to 4K), the frame rate, the quality, the
-  file format (MP4, WebM, MOV ProRes), the language, the voice-over and its voice, subtitles burned into the picture,
+  file format (MP4, WebM, MOV ProRes: hover one for its pros and cons; the estimated file size shows under it), the
+  language, the voice-over and its voice, subtitles burned into the picture,
   sound effects, music, the closing call to action, and the cover. The summary shows the exact output.
 - **Cover** (on by default): the video opens on a still of one frame for 1 s, in silence, then plays. X shows a
   video's first frame as its preview, and the real first frame is an empty background. The still is the last frame

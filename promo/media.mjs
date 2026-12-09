@@ -1,5 +1,8 @@
 // ffmpeg: the sound mix and the final encode.
 import { spawn } from 'node:child_process';
+import { QUALITY } from './plan.js';
+
+export { QUALITY };
 
 /** Runs ffmpeg; rejects with the end of its output on failure. */
 export function ffmpeg(args, { quiet = true, signal } = {}) {
@@ -63,14 +66,6 @@ export async function mix({ length, voices = [], tempo = 1, effects = [], music 
   chains.push(`${parts.join('')}amix=inputs=${parts.length}:normalize=0:duration=first,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,alimiter=limit=0.95,atrim=0:${length}[out]`);
   await ffmpeg([...inputs, '-filter_complex', chains.join(';'), '-map', '[out]', '-ac', '2', '-ar', '48000', out]);
 }
-
-/** Quality presets: JPEG quality of the frames, and the encoder's settings per container. */
-export const QUALITY = {
-  draft: { jpeg: 80, crf: 28, preset: 'veryfast', vp9: 40, prores: 1 },
-  standard: { jpeg: 88, crf: 23, preset: 'medium', vp9: 34, prores: 2 },
-  high: { jpeg: 93, crf: 18, preset: 'slow', vp9: 30, prores: 3 },
-  master: { jpeg: 98, crf: 12, preset: 'slow', vp9: 22, prores: 3 },
-};
 
 /** The video codecs per container: H.264 + AAC (mp4), VP9 + Opus (webm), ProRes 422 + PCM (mov, for editing). */
 export const CONTAINERS = {

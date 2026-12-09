@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { COVER, CTAS, FORMATS, HOLD, LEAD, LENGTHS, MAX_TEMPO, OUTRO_TAIL, RESOLUTIONS, SCENES, STORYBOARDS, TAIL, TRANSITION, coverFrame, coverFrames, estimateSpeech, fileName, num, pixels, storyboard, subtitles, timeline } from '../plan.js';
+import { CONTAINER_NAMES, CONTAINER_NOTES, COVER, CTAS, FORMATS, FPS, QUALITIES, HOLD, LEAD, LENGTHS, MAX_TEMPO, OUTRO_TAIL, RESOLUTIONS, SCENES, STORYBOARDS, TAIL, TRANSITION, coverFrame, coverFrames, estimateSpeech, estimateSize, fileName, formatSize, num, pixels, storyboard, subtitles, timeline } from '../plan.js';
 
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 
@@ -113,4 +113,43 @@ test('the subtitles follow the voice, shifted by the cover', () => {
   const silent = timeline({ length: 15, scenes, fps: 30 });
   const last = silent.scenes.at(-1);
   assert.ok(subtitles(silent, lines).includes(`${stamp(last.start + LEAD)} --> ${stamp(last.start + last.dur - OUTRO_TAIL)}\n${lines.at(-1)}`));
+});
+
+test('the size estimate brackets real exports', () => {
+  // 1080p, high quality, 31 s (with the cover): sizes of exports of the dark 30 s video
+  const at = (container) => estimateSize({ format: '16:9', res: '1080p', fps: 60, quality: 'high', container, seconds: 31 });
+  for (const [container, bytes] of [['mp4', 32584986], ['webm', 17002655], ['mov', 1359912196]]) {
+    const e = at(container);
+    assert.ok(e.low <= bytes && bytes <= e.high, `${container}: ${bytes} within ${Math.round(e.low)}–${Math.round(e.high)}`);
+  }
+  // the light 30 s video weighs less
+  const light = estimateSize({ format: '16:9', fps: 60, seconds: 30 });
+  assert.ok(light.low <= 17391490 && 17391490 <= light.high);
+});
+
+test('the size estimate grows with every setting', () => {
+  const base = { format: '16:9', res: '1080p', fps: 30, quality: 'standard', container: 'mp4', seconds: 30 };
+  const size = (o) => estimateSize({ ...base, ...o }).bytes;
+  assert.ok(Math.abs(size({ seconds: 60 }) / size({}) - 2) < 1e-9, 'twice as long, twice as big');
+  assert.ok(size({ res: '4K' }) > size({}) && size({}) > size({ res: '720p' }));
+  assert.ok(size({ fps: 60 }) > size({}));
+  assert.ok(size({ format: '9:16' }) === size({}) && size({ format: '1:1' }) < size({}));
+  for (const container of Object.keys(CONTAINER_NAMES)) {
+    const sizes = QUALITIES.map((quality) => size({ container, quality }));
+    for (let i = 1; i < sizes.length; i++) assert.ok(sizes[i] >= sizes[i - 1], `${container}: ${QUALITIES[i]} is not smaller`);
+    for (const fps of FPS) assert.ok(size({ container, fps }) > 0);
+  }
+  assert.ok(size({ container: 'mov' }) > 10 * size({ container: 'mp4' }) && size({ container: 'mp4' }) > size({ container: 'webm' }));
+});
+
+test('every container has pros and cons', () => {
+  assert.deepEqual(Object.keys(CONTAINER_NOTES), Object.keys(CONTAINER_NAMES));
+  for (const { pros, cons } of Object.values(CONTAINER_NOTES)) assert.ok(pros.length && cons.length);
+});
+
+test('sizes read like people write them', () => {
+  assert.equal(formatSize(850e3), '850 KB');
+  assert.equal(formatSize(3.46e6), '3.5 MB');
+  assert.equal(formatSize(32.6e6), '33 MB');
+  assert.equal(formatSize(1.36e9), '1.4 GB');
 });
