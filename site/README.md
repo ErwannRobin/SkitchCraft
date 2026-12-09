@@ -163,7 +163,7 @@ Keep that file private.
 whole list with a CSV download) and the feedback sent from the app (counts per kind, messages per week, each message
 with its diagnostics and screenshot), the downloads (installs and in-app updates per day, by source, platform,
 version and country, and the latest ones), and the releases (which versions the R2 bucket holds for which target, what
-each `/download/<target>` link serves now, which targets have a signed update bundle, and every file of each version). English only: it is for the team, not for visitors.
+each `/download/<target>` link serves now, which targets have a signed update bundle, and every file of each version, its release notes and the served `latest.json`, each a link that opens it without counting a download). English only: it is for the team, not for visitors.
 
 - It needs the Worker secret `ADMIN_PASSWORD`; without it `/admin` answers 404. Set it once:
   `npx wrangler secret put ADMIN_PASSWORD` (use a long random password). The browser asks for it; the user name is

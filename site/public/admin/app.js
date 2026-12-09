@@ -891,13 +891,15 @@ function renderReleases() {
   $("rl-table").parentElement.querySelector(".more")?.remove();
   if (!releases.length) $("rl-table").parentElement.append(el("div", { className: "more", textContent: "No release in the bucket." }));
 
+  const fileLink = (path, text) => el("a", { href: `/admin/api/releases/file?key=${encodeURIComponent(path)}`, textContent: text, target: "_blank", rel: "noopener" });
   $("rl-files").replaceChildren(
+    ...(latest ? [el("p", { className: "muted" }, "Served manifest: ", fileLink("latest.json", "latest.json"))] : []),
     ...releases.map((r, i) => {
       const rows = r.files.map((f) =>
         el(
           "tr",
           {},
-          el("td", { textContent: f.name }),
+          el("td", {}, fileLink(f.path, f.name)),
           el("td", { textContent: f.link ? DOWNLOAD_PLATFORMS[f.link] ?? f.link : "" }),
           el("td", { className: "num", textContent: size(f.size) }),
           el("td", { className: "num", textContent: f.uploaded ? stamp.format(Date.parse(f.uploaded)) : "" }),
