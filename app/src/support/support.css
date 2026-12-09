@@ -38,6 +38,13 @@
 .notes-release h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 8px; margin: 0 0 4px; font-size: 13.5px; }
 .notes-date { margin-inline-start: auto; color: var(--muted); font-size: 11.5px; font-weight: 400; }
 .notes-badge { padding: 1px 7px; border-radius: 99px; background: var(--accent); color: var(--accent-text); font-size: 10.5px; font-weight: 600; }
+/* one version per folding section: its heading opens and closes its notes */
+.notes-version > summary { cursor: pointer; list-style: none; margin: 0 -4px 4px; padding: 2px 4px; border-radius: var(--radius-s); }
+.notes-version > summary::-webkit-details-marker { display: none; }
+.notes-version > summary:hover { background: var(--hover); }
+.notes-version > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.notes-version > summary h3 { margin: 0; }
+.notes-version[open] > summary .notes-chevron { transform: rotate(45deg); }
 .notes-release p { margin: 0 0 4px; font-size: 12.5px; line-height: 1.45; }
 /* one row per change: the emoji, the title, and a chevron when it has details, which open below it */
 .notes-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
