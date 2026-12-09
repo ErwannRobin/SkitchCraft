@@ -1,5 +1,7 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { localNotes, noteBlocks, noteItem, parseReleases, publishedNotes, type Release } from './ReleaseNotesSheet';
+import { localNotes, ReleaseList, noteBlocks, noteItem, parseReleases, publishedNotes, type Release } from './ReleaseNotesSheet';
 
 const plain = (title: string) => ({ emoji: null, title, details: [] });
 
@@ -57,5 +59,15 @@ describe('release notes', () => {
     expect(noteItem('👩🏽‍💻 Dev')).toEqual({ emoji: '👩🏽‍💻', title: 'Dev', details: [] });
     expect(noteItem('🌍')).toEqual(plain('🌍'));
     expect(noteItem('2× faster')).toEqual(plain('2× faster'));
+  });
+
+  it('opens only the newest version, the older ones folded to their heading', () => {
+    const release = (version: string): Release => ({ version, date: null, notes: `- ✨ Change of ${version}`, notesI18n: {} });
+    const html = renderToStaticMarkup(createElement(ReleaseList, { releases: [release('0.1.5'), release('0.1.4'), release('0.1.3')], installed: '0.1.4' }));
+    const sections = html.split('<section').slice(1);
+    expect(sections).toHaveLength(3);
+    expect(sections.map((s) => /<details[^>]*\bopen\b/.test(s))).toEqual([true, false, false]);
+    expect(sections[1]).toContain('Change of 0.1.4');
+    expect(sections[1]).toContain('notes-badge');
   });
 });

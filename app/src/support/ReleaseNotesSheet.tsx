@@ -1,6 +1,6 @@
 // Release notes of every published version, newest first, from skitchcraft.com/download/releases.json (built by the
 // site from each version's update manifest, site/src/downloads.js). Opened from Help ▸ Release Notes, the update
-// window and About.
+// window and About. Only the newest version opens with its notes; a click on another version's heading shows them.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { currentLang, t } from '../i18n';
 import { useModal } from '../ui/useModal';
@@ -108,6 +108,29 @@ export async function fetchReleases(): Promise<Release[]> {
   return parseReleases(await r.json());
 }
 
+/** Every version, newest first: the newest opens with its notes, the older ones are folded to their heading. */
+export function ReleaseList({ releases, installed }: { releases: Release[]; installed: string }) {
+  return (<>
+    {releases.map((r, i) => (
+      <section key={r.version} className="notes-release" aria-labelledby={`notes-${r.version}`}>
+        <details className="notes-version" open={i === 0}>
+          <summary>
+            <h3 id={`notes-${r.version}`}>
+              <span className="notes-chevron" aria-hidden="true" />
+              <span>{t('Version {v}', { v: r.version })}</span>
+              {r.version === installed && <span className="notes-badge">{t('Installed')}</span>}
+              <span className="notes-date">{formatDate(r.date)}</span>
+            </h3>
+          </summary>
+          {r.notes
+            ? <ReleaseNotesBody notes={localNotes(r.notes, r.notesI18n)} />
+            : <p className="set-note">{t('No notes for this version.')}</p>}
+        </details>
+      </section>
+    ))}
+  </>);
+}
+
 type State = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; releases: Release[] };
 
 export function ReleaseNotesSheet({ version, onClose, load = fetchReleases }: { version: string; onClose(): void; load?: () => Promise<Release[]> }) {
@@ -135,18 +158,7 @@ export function ReleaseNotesSheet({ version, onClose, load = fetchReleases }: { 
         {state.kind === 'ready' && (
           <div className="notes-list">
             {state.releases.length === 0 && <p className="set-note">{t('No release notes yet.')}</p>}
-            {state.releases.map((r) => (
-              <section key={r.version} className="notes-release" aria-labelledby={`notes-${r.version}`}>
-                <h3 id={`notes-${r.version}`}>
-                  <span>{t('Version {v}', { v: r.version })}</span>
-                  {r.version === version && <span className="notes-badge">{t('Installed')}</span>}
-                  <span className="notes-date">{formatDate(r.date)}</span>
-                </h3>
-                {r.notes
-                  ? <ReleaseNotesBody notes={localNotes(r.notes, r.notesI18n)} />
-                  : <p className="set-note">{t('No notes for this version.')}</p>}
-              </section>
-            ))}
+            <ReleaseList releases={state.releases} installed={version} />
           </div>
         )}
         <div className="about-actions">
