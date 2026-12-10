@@ -4,9 +4,11 @@ The Mac App Store version is built on a Mac with `make release-mac-appstore` (`s
 from the direct download (`make release-mac`, [beta.md](beta.md)) in three ways:
 
 - **App Sandbox.** It is signed with [`app/src-tauri/appstore/Entitlements.plist`](../app/src-tauri/appstore/Entitlements.plist):
-  sandbox, network client (feedback form), files the user picks, camera and microphone (recordings).
-- **No updater.** It is built with `cargo --no-default-features`, which leaves out the `updater` feature of `sc-app`;
-  the Settings sheet hides the update section. The App Store updates the app.
+  sandbox, network client (feedback form), files the user picks, app-scoped bookmarks (recent files), camera and
+  microphone (recordings).
+- **No updater, no private WebKit call.** It is built with `cargo --no-default-features`, which leaves out two
+  features of `sc-app`: `updater` (the Settings sheet hides the update section; the App Store updates the app) and
+  `webkit-private` (see "Private APIs" below).
 - **Package.** It ends as a signed `.pkg` for Apple's Transporter app, not a `.dmg`.
 
 [`app/src-tauri/tauri.appstore.conf.json`](../app/src-tauri/tauri.appstore.conf.json) holds the rest of the App Store
@@ -37,17 +39,26 @@ Connect.
 
 ## Open points before the first submission
 
-Not yet tested in the sandbox. Check each one on a sandboxed build before submitting:
+Check each one on a sandboxed build before submitting. Status: **fixed in code** (still to confirm on a sandboxed
+build) or **to test** (nothing done yet: the result decides the fix).
 
-- **Private APIs.** Transparent windows (capture and recording overlays, the main window's drag tab) use Tauri's
-  macOS private API, and `windows.rs` calls WebKit's private `_setWindowOcclusionDetectionEnabled:`. App Review can
-  reject apps that use private APIs.
-- **Screenshots** run `/usr/sbin/screencapture`. A sandboxed app's child process is sandboxed too: check that capture
-  still works and writes its file.
-- **Folders and recent files.** The sandbox gives access to a file or folder the user picked only until the app quits.
-  Reopening recent files and folders after a restart needs security-scoped bookmarks (and the
-  `com.apple.security.files.bookmarks.app-scope` entitlement). The list of cloud folders (iCloud Drive, Dropbox...)
-  is empty: the app's home folder is its container.
-- **Set Desktop Picture** may be refused in the sandbox.
-- **Data folder.** The sandboxed app keeps its data in `~/Library/Containers/com.skitchcraft.mac/`, not in the
-  folder of the direct download: both versions do not share their workspace.
+- **Private APIs.**
+  - *WebKit's `_setWindowOcclusionDetectionEnabled:`* — **fixed in code.** `windows.rs` (`keep_painting`) calls it only
+    with the `webkit-private` feature, which the store build leaves out. Cost: in the store build a transparent
+    window moved to another screen may stop painting until it is moved again. Check this when testing.
+  - *Tauri's `macOSPrivateApi`* (transparent capture and recording overlays, the main window's drag tab) — **to
+    test.** If the overlays cannot work with public window APIs, submit and see whether App Review accepts it.
+- **Screenshots** run `/usr/sbin/screencapture` — **to test.** A sandboxed app's child process is sandboxed too: check
+  that capture still works and writes its file. If it does not, still capture moves to ScreenCaptureKit.
+- **Folders and recent files** — **fixed in code.** The sandbox gives access to a file or folder the user picked only
+  until the app quits. When a path enters the recents list, `bookmarks.rs` stores a security-scoped bookmark of it
+  (table `bookmarks` in `workspace.db`); at launch it resolves each one and starts access, before the recents are
+  read. A bookmark that no longer resolves is dropped; a stale one is made again. This runs only in the sandbox
+  (`APP_SANDBOX_CONTAINER_ID` set). Entitlement: `com.apple.security.files.bookmarks.app-scope`. To check: open a
+  file and a folder, quit, relaunch, reopen both from File ▸ Open Recent. Recents recorded before this change have no
+  bookmark: open them once from the Open panel. The list of cloud folders (iCloud Drive, Dropbox...) is still empty:
+  the app's home folder is its container.
+- **Set Desktop Picture** may be refused in the sandbox — **to test.** If refused, hide the command in the store build.
+- **Data folder** — **decision needed.** The sandboxed app keeps its data in
+  `~/Library/Containers/com.skitchcraft.mac/`, not in the folder of the direct download: both versions do not share
+  their workspace.
