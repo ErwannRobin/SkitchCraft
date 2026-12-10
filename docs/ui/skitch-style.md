@@ -99,6 +99,7 @@ The annotation workspace mirrors the layout and interaction model of the classic
 |---|---|---|
 | Mouse wheel | Zoom around the cursor (×1.2 per notch, smooth) | Same |
 | Trackpad two-finger scroll | Pan | Same |
+| Shift + wheel or two-finger scroll (scroll up = bigger) | Step the size of the current tool (S to XXL, one step per notch or per 60 px of scroll) | Step each selected element from its own size, live (mixed sizes keep their differences; an element at S or XXL stays there); steps less than 600 ms apart are one undo step |
 | Pinch (macOS gesture, ⌘/Ctrl + wheel, two-finger touch) | Zoom around the fingers | Scale the selection around its centre (one undo step per gesture) |
 | Rotate (macOS trackpad gesture, two-finger touch) | Rotate the view live; on release snap to the nearest quarter turn and apply a rotate edit (dead zone ±10°) | Rotate the selection around its centre (one undo step per gesture) |
 | Space + drag, middle-button drag | Pan | Pan |
@@ -106,6 +107,7 @@ The annotation workspace mirrors the layout and interaction model of the classic
 | Right-click | Context menu | Context menu (right-clicking an unselected element selects it first) |
 
 - Mouse wheel vs trackpad is detected per event: `deltaMode` lines/pages, or whole-number deltas of 50+ px with no horizontal component, or `wheelDeltaY` multiples of 120, mean a mouse wheel. The detection can be overridden in the command palette ("Wheel: zoom / pan / auto").
+- Shift + wheel changes the size only where the size control applies (a drawing tool other than crop, obscure or highlight box, or a selection with a sized element); elsewhere it pans as before. macOS turns Shift + mouse wheel into a horizontal scroll, so the larger axis counts.
 - WebView2 (Windows) exposes no trackpad rotation gesture; on Windows use the rotate handle, the context menu or ⌘R/⌘L (Ctrl+R/Ctrl+L).
 
 ## Image commands
