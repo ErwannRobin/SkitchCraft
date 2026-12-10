@@ -9,6 +9,11 @@ import { mockEditDims, type EditFailure } from '../edit/editDims';
 import { pendingNativeEmoji, resetNativeEmoji } from './nativeEmoji';
 import { insetQuad } from '../edit/geometry';
 import { isMacPlatform } from './shortcuts';
+import { t } from '../i18n';
+import { annotationsOnly, applyEdit, canvas, findContent, flatten, encode, regionCanvas, sizeOf, skitchcraftDocument, toBlob, type Picture } from './web/canvas';
+import { NO_METADATA, parseExif } from './web/exif';
+import { SAVED_FOLDER, mimeOf, pickOpenHandles, pickSavePath as pickWebSavePath, rememberHandle, writeFile, writtenFile } from './web/files';
+import { readZip } from './web/zip';
 
 /** A system sharing service for a picture: its title (what `shareFile` takes) and its icon as a PNG data URL. */
 /** "Record sized window": the window `id` made `width` x `height` pixels of video (`record_screen`'s `sized`). */
@@ -126,8 +131,8 @@ export interface Backend {
   fetchFrame(animationId: number, index: number): Promise<ArrayBuffer>;
   /** Native open dialog with multiple selection; [] when cancelled. */
   pickFiles(): Promise<string[]>;
-  /** Browser mock only: files dropped on the page, kept in memory; resolves to the paths that open them (pictures and
-   * PDFs; other files are left out). */
+  /** Browser mock only: files dropped on the page, kept in memory; resolves to the paths that open them, one per file
+   * (pictures, PDFs, videos and documents; an empty string for a file that cannot be opened here). */
   addBrowserFiles?(files: File[]): Promise<string[]>;
   /** Browser mock only: the pictures of a `paste` event, for the paste that follows (its clipboard image). */
   setBrowserClipboard?(files: File[]): void;
@@ -677,62 +682,78 @@ const DROPPED_LISTING = 3;
 const droppedFiles = new Map<string, { file: File; picture?: HTMLImageElement }>();
 /** A picture the browser can show: by its type, or by its name when the browser gives no type. */
 const PICTURE_NAME = /\.(png|jpe?g|webp|bmp|gif|avif|heic|heif|svg|ico)$/i;
-const isPicture = (file: File) => file.type ? file.type.startsWith('image/') : PICTURE_NAME.test(file.name);
+const isPicture = (file: File) => file.type ? file.type.startsWith('image/') && file.type !== 'image/openraster' : PICTURE_NAME.test(file.name);
+const VIDEO_NAME = /\.(mp4|m4v|mov|webm|ogv|mkv)$/i;
+const isVideo = (file: File) => file.type.startsWith('video/') || VIDEO_NAME.test(file.name);
+/** What the file chooser and the open dialog offer. */
+const OPEN_ACCEPT: Record<string, string[]> = {
+  'image/*': ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.avif', '.svg'], 'application/pdf': ['.pdf'],
+  'video/*': ['.mp4', '.m4v', '.mov', '.webm'], 'application/octet-stream': ['.skitchcraft', '.ora'],
+};
 /** The picture's pixels, decoded by the browser; null when it cannot show this format. */
 async function decodePicture(file: Blob): Promise<HTMLImageElement | null> {
   const picture = new Image();
   picture.src = URL.createObjectURL(file);
   try { await picture.decode(); return picture; } catch { URL.revokeObjectURL(picture.src); return null; }
 }
-function pictureLayer(picture: HTMLImageElement): ImageLayerData {
-  const c = document.createElement('canvas'); c.width = picture.naturalWidth; c.height = picture.naturalHeight;
-  c.getContext('2d')!.drawImage(picture, 0, 0);
+/** A canvas as a picture element (thumbnails and the file list show pictures by their address). */
+async function pictureOf(c: HTMLCanvasElement): Promise<{ file: Blob; picture: HTMLImageElement }> {
+  const file = await toBlob(c);
+  return { file, picture: (await decodePicture(file))! };
+}
+function pictureLayer(picture: Picture): ImageLayerData {
+  const { width, height } = sizeOf(picture);
+  const { c, g } = canvas(width, height);
+  g.drawImage(picture, 0, 0);
   return { dataUrl: c.toDataURL('image/png'), width: c.width, height: c.height };
 }
-/** Browser copy: the picture (cropped, or with its transparent margin) and, over it, the annotations as the page shows
- *  them (the annotation layer, without the selection and other overlays), written to the clipboard as a PNG. The
- *  clipboard item is made at once, while the click or key that asked for it still counts (Safari requires it). */
-async function copyInBrowser(picture: HTMLImageElement, crop: Rect | null, pad: Padding | null): Promise<CopyReport> {
+/** Browser copy: the annotated picture written to the clipboard as a PNG. The clipboard item is made at once, while
+ *  the click or key that asked for it still counts (Safari requires it). */
+async function copyInBrowser(picture: Picture, crop: Rect | null, pad: Padding | null, annotations: boolean): Promise<CopyReport> {
   const started = performance.now();
-  const p = pad ?? { left: 0, top: 0, right: 0, bottom: 0 };
-  const width = Math.max(1, Math.round(crop ? crop.width : picture.naturalWidth + p.left + p.right));
-  const height = Math.max(1, Math.round(crop ? crop.height : picture.naturalHeight + p.top + p.bottom));
-  const ox = crop ? -crop.x : p.left, oy = crop ? -crop.y : p.top;
-  const png = (async () => {
-    const c = document.createElement('canvas'); c.width = width; c.height = height;
-    const g = c.getContext('2d')!;
-    g.drawImage(picture, ox, oy);
-    const layer = document.querySelector<SVGSVGElement>('svg.annot-layer');
-    if (layer) g.drawImage(await annotationPicture(layer, width, height, ox, oy), 0, 0);
-    return new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('the picture could not be encoded'))), 'image/png'));
-  })();
+  const flat = flatten(picture, crop, pad, annotations);
+  const png = flat.then((c) => toBlob(c));
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
-  await png;
-  return { width, height, renderMs: Math.round(performance.now() - started), redactionsVerified: true, warnings: [] };
+  const c = await flat;
+  return { width: c.width, height: c.height, renderMs: Math.round(performance.now() - started), redactionsVerified: true, warnings: [] };
 }
-/** The annotation layer drawn in document pixels (offset by `ox`, `oy`), as a picture. */
-async function annotationPicture(layer: SVGSVGElement, width: number, height: number, ox: number, oy: number): Promise<HTMLImageElement> {
-  const svg = layer.cloneNode(true) as SVGSVGElement;
-  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-  svg.setAttribute('width', String(width)); svg.setAttribute('height', String(height));
-  svg.removeAttribute('style'); svg.removeAttribute('class');
-  const view = svg.querySelector(':scope > g');
-  if (view) {
-    view.setAttribute('transform', `translate(${ox} ${oy})`);
-    // the first group holds the annotations; the rest is the selection, guides and crop box
-    [...view.children].slice(1).forEach((n) => n.remove());
-  }
-  // a picture drawn from an SVG loads nothing: its images (emoji, pixelate previews) are put inside it
-  await Promise.all([...svg.querySelectorAll('image')].map(async (img) => {
-    const href = img.getAttribute('href');
-    if (!href || href.startsWith('data:')) return;
-    const blob = await (await fetch(href)).blob();
-    img.setAttribute('href', await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(r.result as string); r.readAsDataURL(blob); }));
-  }));
-  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
+const canWriteClipboard = () => typeof ClipboardItem !== 'undefined' && 'write' in (navigator.clipboard ?? {});
+/** Whether the page runs as the online demo (`?showcase=`): the browser stands in for the computer (files, screen,
+ *  sharing) instead of the development mock's stand-ins. Known at once, without loading the showcase. */
+const webHost = () => showcaseRequested();
+const unavailable = (message: string) => ({ code: 'unavailable', message });
+const hasDisplayMedia = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
+/** One frame of a screen, window or tab the visitor picks in the browser's dialog; null when they dismiss it. */
+async function grabScreen(constraints: DisplayMediaStreamOptions): Promise<HTMLCanvasElement | null> {
+  if (!hasDisplayMedia()) throw unavailable('This browser cannot capture the screen');
+  let stream: MediaStream;
+  try { stream = await navigator.mediaDevices.getDisplayMedia(constraints); }
+  catch (e) { if ((e as DOMException)?.name === 'NotAllowedError' || (e as DOMException)?.name === 'AbortError') return null; throw unavailable(String((e as Error)?.message ?? e)); }
   try {
-    const out = new Image(); out.src = url; await out.decode(); return out;
-  } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+    const video = document.createElement('video');
+    video.muted = true; video.srcObject = stream;
+    await video.play();
+    // the first frames can still show the browser's own sharing dialog
+    await sleep(350);
+    const { c, g } = canvas(video.videoWidth, video.videoHeight);
+    g.drawImage(video, 0, 0);
+    return c;
+  } finally { stream.getTracks().forEach((tr) => tr.stop()); }
+}
+/** Text lines found by the browser's text detector (Chrome with its experimental web features); none elsewhere. */
+async function detectText(p: Picture): Promise<TextLine[]> {
+  type Found = { rawValue: string; boundingBox: DOMRectReadOnly };
+  const Detector = (window as unknown as { TextDetector?: new () => { detect(s: CanvasImageSource): Promise<Found[]> } }).TextDetector;
+  if (!Detector) return [];
+  try {
+    return (await new Detector().detect(p)).filter((f) => f.rawValue.trim()).map(({ rawValue, boundingBox: b }) => {
+      // the detector gives lines: their words share the width by their length
+      const text = rawValue.trim().replace(/\s+/g, ' '), per = b.width / text.length;
+      let at = b.x;
+      const words = text.split(' ').map((w) => { const o = { text: w, x: at, y: b.y, w: w.length * per, h: b.height }; at += (w.length + 1) * per; return o; });
+      return { text, x: b.x, y: b.y, w: b.width, h: b.height, words };
+    });
+  } catch { return []; }
 }
 const droppedPdf = (path: string) => droppedFiles.get(path)
   ?? [...droppedFiles].find(([p]) => /\.pdf$/i.test(p) && path.startsWith(`${p.replace(/\.pdf$/i, '')} p`))?.[1];
@@ -745,7 +766,8 @@ const sleep = (ms: number, signal?: AbortSignal) =>
 
 class MockBackend implements Backend {
   readonly isMock = true;
-  private docs = new Map<number, { width: number; height: number; levels: LevelInfo[]; fileName: string; picture?: HTMLImageElement }>([[1, { width: MOCK_W, height: MOCK_H, levels: mockLevels(MOCK_W, MOCK_H), fileName: 'mock.jpg' }]]);
+  /** Each open picture; `picture` holds its real pixels (the online demo, dropped files, edits of them). */
+  private docs = new Map<number, { width: number; height: number; levels: LevelInfo[]; fileName: string; picture?: Picture }>([[1, { width: MOCK_W, height: MOCK_H, levels: mockLevels(MOCK_W, MOCK_H), fileName: 'mock.jpg' }]]);
   private nextDocId = 2;
   private running: { timer: ReturnType<typeof setInterval>; reject(e: unknown): void } | null = null;
   private progressListeners = new Set<(p: EditProgress) => void>();
@@ -758,14 +780,16 @@ class MockBackend implements Backend {
     await sleep(30);
     const name = path.split(/[\\/]/).pop() || 'mock.jpg';
     const show = this.showcase = await loadShowcase();
-    const picture = droppedFiles.get(path)?.picture ?? show?.pictures.get(name);
+    const own = droppedFiles.get(path);
+    const picture = own?.picture ?? show?.pictures.get(name);
     if (picture) {
       const d = this.docs.get(1)!;
       Object.assign(d, { fileName: name, picture, width: picture.naturalWidth, height: picture.naturalHeight, levels: mockLevels(picture.naturalWidth, picture.naturalHeight) });
+      const format = (own?.file.type.startsWith('image/') ? own.file.type.slice(6).replace('svg+xml', 'svg') : name.split('.').pop()?.toLowerCase()) || 'png';
       return {
-        docId: 1, path, fileName: name, format: name.split('.').pop() ?? 'png', fileSize: 2_400_000, width: d.width, height: d.height,
+        docId: 1, path, fileName: name, format: format === 'jpg' ? 'jpeg' : format, fileSize: own?.file.size ?? await this.showcaseSize(name), width: d.width, height: d.height,
         tileSize: T, levels: d.levels, exifOrientation: 1, iccProfile: 'sRGB IEC61966-2.1', colorConverted: false,
-        sourceBitDepth: 8, hasAlpha: false, timings: { decodeMs: 38.2, orientMs: 0, colorMs: 0, pyramidMs: 21.4, totalMs: 61.9 },
+        sourceBitDepth: 8, hasAlpha: /png|webp|gif|svg|avif/.test(format), timings: { decodeMs: 0, orientMs: 0, colorMs: 0, pyramidMs: 0, totalMs: 0 },
         memoryBytes: d.width * d.height * 4, fromCache: false,
       };
     }
@@ -785,6 +809,32 @@ class MockBackend implements Backend {
     };
   }
   async closeImage() {}
+  /** Sizes of the showcase's files (asked once from the server). */
+  private sizes = new Map<string, Promise<number>>();
+  private showcaseSize(name: string): Promise<number> {
+    const show = this.showcase, f = show?.manifest.files.find((x) => x.name === name);
+    if (!f) return Promise.resolve(0);
+    let s = this.sizes.get(name);
+    if (!s) {
+      s = this.showcaseBytes(name).then((b) => b?.length ?? 0, () => 0);
+      this.sizes.set(name, s);
+    }
+    return s;
+  }
+  /** The bytes of a showcase file (fetched again: the browser cache answers). */
+  private async showcaseBytes(name: string): Promise<Uint8Array | null> {
+    const url = new URLSearchParams(window.location.search).get('showcase');
+    const f = (await loadShowcase())?.manifest.files.find((x) => x.name === name);
+    if (!url || !f) return null;
+    return new Uint8Array(await (await fetch(new URL(f.url, new URL(url, window.location.href)))).arrayBuffer());
+  }
+  /** The bytes of a file the page can read (dropped, opened, or in the showcase); null for the mock's own. */
+  private async fileBytes(path: string): Promise<Uint8Array | null> {
+    const own = droppedFiles.get(path);
+    if (own) return new Uint8Array(await own.file.arrayBuffer());
+    const show = await loadShowcase();
+    return show && path.startsWith(`${show.folder}/`) ? this.showcaseBytes(baseName(path)) : null;
+  }
   async listFolder(path: string, sort: FolderSort = 'name'): Promise<FolderListing> {
     if (path === DROPPED_FOLDER || path.startsWith(`${DROPPED_FOLDER}/`)) {
       const entries: FolderEntry[] = [...droppedFiles].map(([p, { file }]) => ({ path: p, name: file.name, size: file.size, modifiedMs: file.lastModified }));
@@ -817,7 +867,10 @@ class MockBackend implements Backend {
   async imageMetadata(path: string): Promise<ImageMetadata> {
     await sleep(40);
     const none: ImageMetadata = { cameraMake: null, cameraModel: null, lens: null, exposureTime: null, fNumber: null, iso: null, focalLengthMm: null, focalLength35mm: null, exposureBiasEv: null, flash: null, whiteBalance: null, dateTaken: null, orientation: null, gps: null, software: null, artist: null, copyright: null, description: null, dpi: null, entries: [] };
-    if (!/IMG_\d+\.jpg$/.test(path)) return none;
+    if (!/^\/mock\/photos\/IMG_\d+\.jpg$/.test(path)) {
+      const bytes = await this.fileBytes(path).catch(() => null);
+      return bytes ? parseExif(bytes) : NO_METADATA;
+    }
     return {
       ...none, cameraMake: 'Mockon', cameraModel: 'M-1', lens: 'Mock 24-70mm f/2.8', exposureTime: '1/125 s', fNumber: 2.8, iso: 200,
       focalLengthMm: 50, focalLength35mm: 75, exposureBiasEv: -0.3, flash: 'Did not fire', whiteBalance: 'Auto', dateTaken: '2026-07-14T18:32:05+02:00',
@@ -826,17 +879,31 @@ class MockBackend implements Backend {
     };
   }
   async preloadImages() {}
-  copyFlattened(docId: number, _a: Annotation[], crop?: Rect | null, pad?: Padding | null): Promise<CopyReport> {
+  copyFlattened(docId: number, a: Annotation[], crop?: Rect | null, pad?: Padding | null): Promise<CopyReport> {
     // a real picture (the online demo): the picture and the annotations as shown, on the browser's clipboard
     const picture = this.docs.get(docId)?.picture;
-    if (picture && typeof ClipboardItem !== 'undefined' && 'write' in (navigator.clipboard ?? {})) return copyInBrowser(picture, crop ?? null, pad ?? null);
+    if (picture && canWriteClipboard()) return copyInBrowser(picture, crop ?? null, pad ?? null, a.length > 0);
     return this.copyStandIn(crop);
   }
   private async copyStandIn(crop?: Rect | null): Promise<CopyReport> {
     await sleep(80);
     return { width: crop ? Math.round(crop.width) : MOCK_W, height: crop ? Math.round(crop.height) : MOCK_H, renderMs: 40, redactionsVerified: true, warnings: ['mock copy: clipboard untouched'] };
   }
-  async estimateExport(_d: number, _a: Annotation[], crop: Rect | null, options: ExportOptions, pad?: Padding | null): Promise<number> {
+  async estimateExport(docId: number, a: Annotation[], crop: Rect | null, options: ExportOptions, pad?: Padding | null): Promise<number> {
+    const picture = this.docs.get(docId)?.picture;
+    if (picture) {
+      // a reduced copy encoded, its size scaled up (as the desktop app estimates); BMP and TIFF are exact
+      const flat = await flatten(picture, crop, pad ?? null, a.length > 0);
+      const area = flat.width * flat.height;
+      if (options.format === 'bmp') return 54 + Math.ceil(flat.width * 3 / 4) * 4 * flat.height;
+      if (options.format === 'tiff') return 154 + area * 4;
+      const k = Math.min(1, 1024 / Math.max(flat.width, flat.height));
+      const { c, g } = canvas(flat.width * k, flat.height * k);
+      g.drawImage(flat, 0, 0, c.width, c.height);
+      const { blob } = await encode(c, options.format === 'ora' ? { format: 'png' } : options).catch(() => ({ blob: new Blob() }));
+      const bytes = blob.size * area / (c.width * c.height);
+      return Math.round(options.format === 'ora' ? bytes * (a.length ? 2.2 : 2.1) : bytes);
+    }
     await sleep(60);
     const w = (crop ? crop.width : MOCK_W + (pad ? pad.left + pad.right : 0)), h = (crop ? crop.height : MOCK_H + (pad ? pad.top + pad.bottom : 0));
     const bpp: Record<string, number> = { png: options.compress ? 0.4 : 1.6, jpeg: 0.25 + (options.quality ?? 90) / 100, webp: options.lossless ? 1.2 : 0.4, tiff: 4, bmp: 3, ora: 1.8 };
@@ -857,13 +924,57 @@ class MockBackend implements Backend {
     if (own) return pictureLayer(own);
     return /\.(png|jpe?g|webp|gif|bmp|tiff?|svgz?|ora)$/i.test(path) ? mockLayer(480, 320) : null;
   }
-  async regionImage(_d: number, rect: Rect): Promise<ImageLayerData> { await sleep(30); return mockLayer(Math.max(1, Math.round(rect.width)), Math.max(1, Math.round(rect.height))); }
-  async copyRegion(): Promise<void> { await sleep(30); }
+  async regionImage(docId: number, rect: Rect, shape?: RegionShape): Promise<ImageLayerData> {
+    const picture = this.docs.get(docId)?.picture;
+    if (picture) return pictureLayer(regionCanvas(picture, rect, shape));
+    await sleep(30); return mockLayer(Math.max(1, Math.round(rect.width)), Math.max(1, Math.round(rect.height)));
+  }
+  async copyRegion(docId: number, rect: Rect, shape?: RegionShape): Promise<void> {
+    const picture = this.docs.get(docId)?.picture;
+    if (picture && canWriteClipboard()) {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': toBlob(regionCanvas(picture, rect, shape)) })]);
+      return;
+    }
+    await sleep(30);
+  }
   private clipText: string | null = null;
-  async writeClipboardText(text: string): Promise<void> { this.clipText = text; }
-  async readClipboardText(): Promise<string | null> { return this.clipText; }
-  async newBlankDocument(width: number, height: number): Promise<ImageSummary> { await sleep(30); return this.newDoc(`SkitchCraft-${this.stamp()}`, width, height); }
-  async exportFlattened(_d: number, a: Annotation[], outPath: string, crop?: Rect | null): Promise<ExportReport> {
+  async writeClipboardText(text: string): Promise<void> {
+    this.clipText = text;
+    await navigator.clipboard?.writeText(text).catch(() => {});
+  }
+  async readClipboardText(): Promise<string | null> {
+    try { const s = await navigator.clipboard?.readText(); if (s != null) return s || null; } catch { /* not allowed: the page's own */ }
+    return this.clipText;
+  }
+  async newBlankDocument(width: number, height: number, background: 'white' | 'transparent' = 'white'): Promise<ImageSummary> {
+    const { c, g } = canvas(width, height);
+    if (background === 'white') { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); }
+    return this.newDoc(`SkitchCraft-${this.stamp()}`, width, height, c, background === 'transparent');
+  }
+  /** The picture with its annotations (or without, when there are none), and its OpenRaster layers. */
+  private async rendered(picture: Picture, a: Annotation[], crop: Rect | null, pad: Padding | null) {
+    const flat = await flatten(picture, crop, pad, a.length > 0);
+    const m = pad ?? { left: 0, top: 0 };
+    const ox = crop ? -crop.x : m.left, oy = crop ? -crop.y : m.top;
+    const background = await flatten(picture, crop, pad, false);
+    const annotations = a.length ? await annotationsOnly(flat.width, flat.height, ox, oy) : null;
+    return { flat, layers: { background, annotations } };
+  }
+  async exportFlattened(docId: number, a: Annotation[], outPath: string, crop?: Rect | null, options?: ExportOptions, pad?: Padding | null): Promise<ExportReport> {
+    const picture = this.docs.get(docId)?.picture;
+    if (picture) {
+      const started = performance.now();
+      const ext = outPath.split('.').pop()?.toLowerCase() ?? 'png';
+      const opts: ExportOptions = options ?? { format: ext === 'jpg' || ext === 'jpeg' ? 'jpeg' : ext === 'tif' ? 'tiff' : (['png', 'webp', 'tiff', 'bmp', 'ora'].includes(ext) ? ext : 'png') as ExportOptions['format'], quality: 90 };
+      const { flat, layers } = await this.rendered(picture, a, crop ?? null, pad ?? null);
+      const rendered = performance.now();
+      const { blob, warnings } = await encode(flat, opts, layers);
+      const encoded = performance.now();
+      await writeFile(outPath, blob);
+      await this.replaced(outPath, blob);
+      return { outPath, width: flat.width, height: flat.height, renderMs: Math.round(rendered - started), encodeMs: Math.round(encoded - rendered), bytes: blob.size,
+        redactionsVerified: true, warnings };
+    }
     await sleep(120);
     return { outPath, width: crop ? Math.round(crop.width) : MOCK_W, height: crop ? Math.round(crop.height) : MOCK_H, renderMs: 84.2, encodeMs: 910.5, bytes: 31_000_000,
       redactionsVerified: a.every((x) => x.kind !== 'redaction') || true, warnings: ['mock export: nothing written'] };
@@ -937,18 +1048,27 @@ class MockBackend implements Backend {
   // the online demo (showcase) asks the browser for the visitor's own files; the development mock answers at once
   async pickFile() { return showcaseRequested() ? (await this.pickBrowserFiles(false))[0] ?? null : '/mock/photos/IMG_0001.jpg'; }
   async pickFiles() { return showcaseRequested() ? this.pickBrowserFiles(true) : ['/mock/photos/IMG_0001.jpg', '/mock/photos/IMG_0002.jpg', '/mock/photos/IMG_0003.jpg']; }
-  /** The browser's file chooser (opened at once, while the click still counts), then the chosen files kept as dropped. */
-  private pickBrowserFiles(multiple: boolean): Promise<string[]> {
+  /** The browser's open dialog (with File System Access, so Save writes the file back), else its file chooser (opened
+   *  at once, while the click still counts); the chosen files are then kept as dropped. */
+  private async pickBrowserFiles(multiple: boolean): Promise<string[]> {
+    const picked = await pickOpenHandles(multiple, OPEN_ACCEPT);
+    if (picked) {
+      const paths = await this.addBrowserFiles(picked.map((p) => p.file));
+      picked.forEach((p, i) => { if (paths[i]) rememberHandle(paths[i], p.handle); });
+      return paths.filter(Boolean);
+    }
     const input = document.createElement('input');
     input.type = 'file'; input.multiple = multiple;
-    input.accept = 'image/*,.pdf,application/pdf';
+    input.accept = [...Object.keys(OPEN_ACCEPT).filter((k) => k !== 'application/octet-stream'), ...Object.values(OPEN_ACCEPT).flat()].join(',');
     const chosen = new Promise<File[]>((res) => {
       input.addEventListener('change', () => res([...(input.files ?? [])]), { once: true });
       input.addEventListener('cancel', () => res([]), { once: true });
     });
     input.click();
-    return chosen.then((files) => this.addBrowserFiles(files));
+    return chosen.then((files) => this.addBrowserFiles(files)).then((paths) => paths.filter(Boolean));
   }
+  /** Keeps the files (pictures, PDFs, videos, `.skitchcraft` and OpenRaster files) in the page; resolves to the path
+   *  of each (an empty string for one that cannot be opened here, so the paths line up with the files). */
   async addBrowserFiles(files: File[]): Promise<string[]> {
     const paths: string[] = [];
     for (const file of files) {
@@ -957,14 +1077,24 @@ class MockBackend implements Backend {
         const pdf = path.replace(/(\.pdf)?$/i, '.pdf');
         droppedFiles.set(pdf, { file });
         paths.push(pdf);
+      } else if (/\.skitchcraft$/i.test(file.name) || isVideo(file)) {
+        droppedFiles.set(path, { file });
+        paths.push(path);
+      } else if (/\.ora$/i.test(file.name)) {
+        // an OpenRaster file shows its merged picture
+        const merged = await readZip(new Uint8Array(await file.arrayBuffer())).read('mergedimage.png').catch(() => null);
+        const picture = merged && await decodePicture(new Blob([merged as BlobPart], { type: 'image/png' }));
+        if (!picture) { paths.push(''); continue; }
+        droppedFiles.set(path, { file, picture });
+        paths.push(path);
       } else if (isPicture(file)) {
         const picture = await decodePicture(file);
-        if (!picture) continue;
+        if (!picture) { paths.push(''); continue; }
         const old = droppedFiles.get(path)?.picture;
         if (old) URL.revokeObjectURL(old.src);
         droppedFiles.set(path, { file, picture });
         paths.push(path);
-      }
+      } else paths.push('');
     }
     return paths;
   }
@@ -988,18 +1118,33 @@ class MockBackend implements Backend {
   }
   async pickFolder() { return '/mock/photos'; }
   async pickOpenPaths() { return showcaseRequested() ? this.pickBrowserFiles(true) : ['/mock/photos/IMG_0001.jpg']; }
-  async pickSavePath(n: string) { return `/mock/${n}`; }
-  async pickMediaSavePath(n: string) { return `/mock/${n}`; }
+  async pickSavePath(n: string, format: ExportFormatId = 'png') {
+    if (!webHost()) return `/mock/${n}`;
+    const f = saveFilters(format)[0];
+    return pickWebSavePath(n, f.name, f.extensions);
+  }
+  async pickMediaSavePath(n: string, ext: string) { return webHost() ? pickWebSavePath(n, ext.toUpperCase(), [ext]) : `/mock/${n}`; }
   async probeMedia(path: string): Promise<MediaProbe | null> {
-    if (droppedFiles.get(path)?.picture) return null; // a dropped picture shows its first frame, as a still
+    const own = droppedFiles.get(path);
+    if (own?.picture) return null; // a dropped picture shows its first frame, as a still
+    // a video the visitor opened: the browser plays it (saved as it is; turned or trimmed copies need the desktop app)
+    if (own && isVideo(own.file)) return { kind: 'video', format: path.split('.').pop()?.toLowerCase() ?? 'webm', save: null };
     const ext = path.split('.').pop()?.toLowerCase() ?? '';
     if (['mp4', 'm4v', 'mov', 'webm'].includes(ext)) return { kind: 'video', format: ext, save: ext === 'webm' ? null : 'matrix' };
     if (['gif', 'apng', 'avif'].includes(ext)) return { kind: 'animated', format: ext, save: ext === 'avif' ? null : 'frames' };
     return null;
   }
+  /** Addresses of the visitors' videos the page plays. */
+  private mediaUrls = new Map<string, string>();
   async openMedia(path: string): Promise<MediaInfo> {
     const p = await this.probeMedia(path);
     if (!p) throw { code: 'unsupported', message: 'not an animation or a video' };
+    const own = droppedFiles.get(path);
+    if (own) {
+      let url = this.mediaUrls.get(path);
+      if (!url) { url = URL.createObjectURL(own.file); this.mediaUrls.set(path, url); }
+      return { ...p, path, fileName: baseName(path), fileSize: own.file.size, url };
+    }
     // the browser mock plays the sample video for any .mp4 / .m4v / .mov
     if (p.kind === 'video' && p.format !== 'webm') return { ...p, path, fileName: path.split('/').pop() ?? 'media', fileSize: 180_000, url: `${import.meta.env.BASE_URL}mock/sample.mp4` };
     // a small animated picture stands in for the file (the browser mock cannot read local files)
@@ -1009,26 +1154,91 @@ class MockBackend implements Backend {
       + `<text x="20" y="250" fill="#fff" font-family="sans-serif" font-size="22">${p.kind} · ${p.format}</text></svg>`;
     return { ...p, path, fileName: path.split('/').pop() ?? 'media', fileSize: 1_234_567, url: `data:image/svg+xml,${encodeURIComponent(svg)}` };
   }
-  async saveMedia() { await sleep(50); }
-  async exportAnimated() { await sleep(50); }
-  async revealInFolder() { await sleep(10); }
+  async saveMedia(path: string, outPath: string, transform: MediaTransform) {
+    const own = droppedFiles.get(path);
+    if (own) {
+      if (transform.rotate % 360 !== 0 || transform.flip) throw unavailable('A turned or mirrored video can be saved in the desktop app only');
+      await writeFile(outPath, own.file);
+      return;
+    }
+    await sleep(50);
+  }
+  async exportAnimated(sourcePath: string) {
+    if (droppedFiles.has(sourcePath)) throw unavailable('Annotated animations and videos can be saved in the desktop app only');
+    await sleep(50);
+  }
+  async revealInFolder() {
+    if (webHost()) throw unavailable('The browser cannot show where its files are');
+    await sleep(10);
+  }
   /** Documents "saved" in this mock session. */
   private documents = new Map<string, OpenedDocument>();
-  async saveDocument(_docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, outPath: string) {
+  async saveDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, outPath: string) {
+    const picture = this.docs.get(docId)?.picture;
+    if (picture) {
+      // the picture's own file when the page has it, else the picture shown, as PNG
+      const own = sourcePath ? await this.fileBytes(sourcePath).catch(() => null) : null;
+      const doc = this.docs.get(docId)!;
+      const source = own && sourcePath
+        ? { name: baseName(sourcePath), bytes: own }
+        : { name: `${doc.fileName.replace(/\.[^.]+$/, '') || 'image'}.png`, bytes: new Uint8Array(await (await toBlob(await flatten(picture, null, null, false))).arrayBuffer()) };
+      const { flat, layers } = await this.rendered(picture, annotations, crop, null);
+      await writeFile(outPath, await skitchcraftDocument(flat, layers, source, annotations, crop, 'web'));
+      const kept = own && sourcePath ? sourcePath : await this.keepPicture(`${DROPPED_FOLDER}/${source.name}`, picture);
+      this.documents.set(outPath, { sourcePath: kept, annotations: structuredClone(annotations), crop });
+      return;
+    }
     await sleep(30);
     this.documents.set(outPath, { sourcePath: sourcePath ?? '/mock/photos/IMG_0001.png', annotations: structuredClone(annotations), crop });
+  }
+  /** A file of the page written over (Save on the picture's own file): opening it again shows what was saved. */
+  private async replaced(path: string, blob: Blob) {
+    const show = this.showcase;
+    if (!droppedFiles.has(path) && !(show && path.startsWith(`${show.folder}/`))) return;
+    const picture = await decodePicture(blob);
+    if (picture) droppedFiles.set(path, { file: new File([blob], baseName(path), { type: blob.type }), picture });
+  }
+  /** Keeps a picture as a file of the page (to open it again); resolves to its path. */
+  private async keepPicture(path: string, picture: Picture): Promise<string> {
+    const { file, picture: shown } = picture instanceof HTMLImageElement
+      ? { file: await toBlob(await flatten(picture, null, null, false)), picture }
+      : await pictureOf(picture);
+    droppedFiles.set(path, { file: new File([file], baseName(path), { type: 'image/png' }), picture: shown });
+    return path;
   }
   async openDocument(path: string): Promise<OpenedDocument> {
     await sleep(20);
     const d = this.documents.get(path);
     if (d) return d;
+    const own = droppedFiles.get(path);
+    if (own) return this.readDocument(path, own.file);
     const shown = (await loadShowcase())?.manifest.documents?.[baseName(path)];
     if (shown) return { sourcePath: `${(await loadShowcase())!.folder}/${shown.source}`, annotations: structuredClone(shown.annotations), crop: shown.crop ?? null };
     // a demo document: the mock picture with a few objects
     const { demoAnnotations } = await import('../annotate/geometry');
     return { sourcePath: path.replace(/\.skitchcraft$/i, '.png'), annotations: demoAnnotations(MOCK_W, MOCK_H), crop: null };
   }
-  async pickDocumentSavePath(name: string) { return `/mock/${name}`; }
+  /** A `.skitchcraft` file the visitor opened: its picture is kept as a file of the page, its annotations handed back. */
+  private async readDocument(path: string, file: File): Promise<OpenedDocument> {
+    const notOurs = { code: 'invalid', message: 'this file was not saved by SkitchCraft (no editable objects in it)' };
+    let zip;
+    try { zip = readZip(new Uint8Array(await file.arrayBuffer())); } catch { throw notOurs; }
+    const json = await zip.read('skitchcraft/document.json');
+    if (!json) throw notOurs;
+    const v = JSON.parse(new TextDecoder().decode(json)) as { format?: string; version?: number; source?: { entry?: string; name?: string }; annotations?: Annotation[]; crop?: Rect | null };
+    if (v.format !== 'skitchcraft') throw notOurs;
+    if ((v.version ?? 1) > 1) throw { code: 'invalid', message: 'this document was saved by a newer SkitchCraft; update to open it' };
+    const entry = v.source?.entry ?? '';
+    const ext = /^skitchcraft\/source\.([a-z0-9]{1,8})$/i.exec(entry)?.[1];
+    const bytes = ext ? await zip.read(entry) : null;
+    if (!ext || !bytes) throw notOurs;
+    const name = `${baseName(path).replace(/\.skitchcraft$/i, '')}.${ext.toLowerCase()}`;
+    const kept = new File([bytes as BlobPart], name, { type: mimeOf(name) });
+    const [source] = await this.addBrowserFiles([kept]);
+    if (!source) throw { code: 'unsupported', message: 'This browser cannot show the picture of this document' };
+    return { sourcePath: source, annotations: Array.isArray(v.annotations) ? v.annotations : [], crop: v.crop ?? null };
+  }
+  async pickDocumentSavePath(name: string) { return webHost() ? pickWebSavePath(name, 'SkitchCraft', ['skitchcraft']) : `/mock/${name}`; }
   /** A small two-page PDF written by hand (the browser mock cannot read files); a name with "scan" has no text of its own. */
   async readPdf(path = ''): Promise<ArrayBuffer> {
     await sleep(10);
@@ -1070,31 +1280,71 @@ class MockBackend implements Backend {
     if (picture) droppedFiles.set(path, { file: new File([png as BlobPart], baseName(path), { type: 'image/png' }), picture });
     return path;
   }
-  async exportPdf(): Promise<PdfSaveNotes> { await sleep(50); return { standardFont: 0, covered: 0, flattenedPages: 0, lostChars: 0 }; }
+  async exportPdf(sourcePath: string, pages: PdfPageSpec[], outPath: string): Promise<PdfSaveNotes> {
+    const own = droppedPdf(sourcePath);
+    if (own) {
+      // the page writes a PDF only as it is; annotated pages are saved by the desktop app (or exported as pictures here)
+      const changed = pages.some((p) => p.annotations.length || p.crop || p.docId != null || p.edits?.length || p.links);
+      if (changed) throw unavailable('An annotated PDF can be saved in the desktop app only. Export the page as a picture instead.');
+      await writeFile(outPath, own.file);
+    } else await sleep(50);
+    return { standardFont: 0, covered: 0, flattenedPages: 0, lostChars: 0 };
+  }
   async toggleFillScreen() { return false; }
   async centerWindow() {}
   async windowTransparent() { return true; }
-  async shareFile() { await sleep(20); }
+  /** Pictures made for sharing (`prepareDrag`), by path. */
+  private shared = new Map<string, File>();
+  /** The annotated picture as a file, for the browser's share sheet (the page cannot drag files out). */
+  async prepareDrag(docId: number, a: Annotation[], fileName: string, crop?: Rect | null, options?: ExportOptions, pad?: Padding | null): Promise<DragFile> {
+    const picture = this.docs.get(docId)?.picture;
+    if (!picture) throw unavailable('Only a real picture can be shared');
+    const { flat, layers } = await this.rendered(picture, a, crop ?? null, pad ?? null);
+    const { blob } = await encode(flat, options ?? { format: 'png' }, layers);
+    const path = `/Shared/${fileName}`;
+    this.shared.set(path, new File([blob], fileName, { type: blob.type || mimeOf(fileName) }));
+    return { path, icon: '' };
+  }
+  async shareFile(_title: string, path: string) {
+    const file = this.shared.get(path);
+    if (!file) { await sleep(20); return; }
+    try { await navigator.share({ files: [file], title: file.name }); }
+    catch (e) { if ((e as DOMException)?.name !== 'AbortError') throw unavailable(`The picture could not be shared: ${(e as Error)?.message ?? e}`); }
+  }
   async shareServices(): Promise<ShareService[]> {
+    // the online demo: the browser's own share sheet, where it takes pictures (phones, Safari, Edge…)
+    if (webHost()) {
+      const probe = new File([new Uint8Array(1)], 'picture.png', { type: 'image/png' });
+      return typeof navigator.canShare === 'function' && navigator.canShare({ files: [probe] }) ? [{ title: t('Share'), icon: null }] : [];
+    }
     return ['AirDrop', 'Mail', 'Messages', 'Notes', 'Photos'].map((title) => ({ title, icon: null }));
   }
   async cloudFolders(): Promise<CloudFolder[]> {
+    if (webHost()) return [];
     return [
       { id: 'icloud', name: 'iCloud Drive', path: '/mock/iCloud Drive', icon: null },
       { id: 'dropbox', name: 'Dropbox', path: '/mock/Dropbox', icon: null },
     ];
   }
-  async setDesktopPicture() { await sleep(20); }
+  async setDesktopPicture() {
+    if (webHost()) throw unavailable('A web page cannot change the desktop picture');
+    await sleep(20);
+  }
   async openUrl(url: string) { window.open(url, '_blank', 'noopener'); }
-  async forkDocument(_d: number, _s: string | null, annotations: Annotation[], crop: Rect | null, name: string) {
+  async forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string) {
     const out = `/mock/forks/${name.replace(/\.[^.]+$/, '')}.skitchcraft`;
-    this.documents.set(out, { sourcePath: '/mock/photos/IMG_0001.png', annotations: structuredClone(annotations), crop });
+    // the picture of that step: its file, else the edited picture kept as a file (a new window opens it by path)
+    const picture = this.docs.get(docId)?.picture;
+    const source = sourcePath ?? (picture ? await this.keepPicture(`${DROPPED_FOLDER}/${name.replace(/\.[^.]+$/, '')}.png`, picture) : '/mock/photos/IMG_0001.png');
+    this.documents.set(out, { sourcePath: source, annotations: structuredClone(annotations), crop });
     return out;
   }
   async menuStrings() { return []; }
   async setMenuLabels() {}
-  /** Two lines of "recognised" text on the mock picture. */
-  async recognizeText(): Promise<TextLine[]> {
+  /** A real picture: the browser's text detector where it has one (else no text); the mock's: two lines of "recognised" text. */
+  async recognizeText(docId: number): Promise<TextLine[]> {
+    const picture = this.docs.get(docId)?.picture;
+    if (picture) return detectText(picture);
     await sleep(40);
     const line = (text: string, x: number, y: number, h: number): TextLine => {
       let at = x;
@@ -1103,9 +1353,15 @@ class MockBackend implements Backend {
     };
     return [line('Recognised text on the mock picture', 1500, 1200, 700), line('Select words and copy them', 1500, 2200, 700)];
   }
-  async pickPdfSavePath(name: string) { return `/mock/${name}`; }
-  async editAnimation(path: string, op: EditOp) { await sleep(20); return path.replace(/(\.[^.]+)$/, `-${op.op}${this.nextDocId++}$1`); }
-  async trimVideo(path: string) { await sleep(20); return path.replace(/(\.[^.]+)$/, `-trim${this.nextDocId++}$1`); }
+  async pickPdfSavePath(name: string) { return webHost() ? pickWebSavePath(name, 'PDF', ['pdf']) : `/mock/${name}`; }
+  async editAnimation(path: string, op: EditOp) {
+    if (droppedFiles.has(path)) throw unavailable('Animations and videos can be edited in the desktop app only');
+    await sleep(20); return path.replace(/(\.[^.]+)$/, `-${op.op}${this.nextDocId++}$1`);
+  }
+  async trimVideo(path: string) {
+    if (droppedFiles.has(path)) throw unavailable('Videos can be trimmed in the desktop app only');
+    await sleep(20); return path.replace(/(\.[^.]+)$/, `-trim${this.nextDocId++}$1`);
+  }
   async loadAnimation(): Promise<AnimationInfo> {
     await sleep(20);
     return { id: 1, width: MOCK_W, height: MOCK_H, frameWidth: 400, frameHeight: 300, delays: Array.from({ length: 12 }, () => 120) };
@@ -1122,7 +1378,9 @@ class MockBackend implements Backend {
     }
     return px.buffer;
   }
-  async transformAnimation(path: string, t: MediaTransform) { await sleep(20); return path.replace(/(\.[^.]+)$/, `-${t.rotate}${t.flip ? 'f' : ''}$1`); }
+  async transformAnimation(path: string, t: MediaTransform) {
+    if (droppedFiles.has(path)) throw unavailable('A turned or mirrored video can be saved in the desktop app only');
+    await sleep(20); return path.replace(/(\.[^.]+)$/, `-${t.rotate}${t.flip ? 'f' : ''}$1`); }
   private selftest = new URLSearchParams(window.location.search).get('selftest') === '1';
   /** The `?open=<path>` params of a window opened by `newWindow(paths)`, else the selftest file. Idempotent here (React StrictMode runs effects twice); the app returns them once. */
   async takeInitialPaths(): Promise<string[]> {
@@ -1133,11 +1391,12 @@ class MockBackend implements Backend {
   // Above the synthetic 20000×15000 (300 MP) mock image, so size-preserving edits work in the demo; 2× upscale still exceeds it.
   private static readonly MAX_PIXELS = 400_000_000;
   private vision = new URLSearchParams(window.location.search).get('vision') === '1';
-  async editImage(docId: number, op: EditOp, _region?: Rect | null, _shape?: RegionShape): Promise<EditResult> {
+  async editImage(docId: number, op: EditOp, region?: Rect | null, shape?: RegionShape): Promise<EditResult> {
     if (this.running) throw { code: 'busy', message: 'Another edit is running' };
     const src = this.docs.get(docId);
     if (!src) throw { code: 'not_found', message: `No open image ${docId}` };
     if (op.op === 'removeBackground' && op.method === 'vision' && !this.vision) throw { code: 'unavailable', message: 'Apple Vision is not available' };
+    if (src.picture) return this.editPicture(src.picture, src.fileName, op, region ?? null, shape);
     const dims = this.editDims(op, src);
     const stages = ['Preparing', 'Processing', 'Finishing'];
     const total = 1000, step = 50;
@@ -1155,13 +1414,28 @@ class MockBackend implements Backend {
       this.running = { timer, reject };
     });
   }
-  /** Mock: the pixels come back unchanged after a short delay. */
-  async editLayer(src: string, _op: EditOp): Promise<LayerEditResult> {
+  /** A real picture's edit, done in the page; progress is reported at the start and the end (it cannot be cancelled). */
+  private async editPicture(picture: Picture, fileName: string, op: EditOp, region: Rect | null, shape?: RegionShape): Promise<EditResult> {
+    let cancelled = false;
+    this.running = { timer: setTimeout(() => {}, 0), reject: () => { cancelled = true; } };
+    try {
+      this.progressListeners.forEach((cb) => cb({ fraction: 0.1, stage: 'Processing' }));
+      await sleep(30); // the progress shows before the page is busy
+      const { picture: out, notes } = applyEdit(picture, op, MockBackend.MAX_PIXELS, region, shape);
+      if (cancelled) throw { code: 'cancelled', message: 'Edit cancelled' };
+      this.progressListeners.forEach((cb) => cb({ fraction: 1, stage: 'Finishing' }));
+      const hasAlpha = ['removeBackground', 'clear', 'makeTransparent', 'rotateAngle', 'extend'].includes(op.op);
+      const summary = this.newDoc(fileName, out.width, out.height, out, hasAlpha);
+      return { summary, notes };
+    } finally { this.running = null; }
+  }
+  /** A real layer: the edit done in the page. */
+  async editLayer(src: string, op: EditOp): Promise<LayerEditResult> {
     if (this.running) throw { code: 'busy', message: 'Another edit is running' };
-    await sleep(200);
     const img = new Image(); img.src = src;
-    await img.decode().catch(() => undefined);
-    return { layer: { dataUrl: src, width: img.naturalWidth, height: img.naturalHeight }, notes: [] };
+    await img.decode();
+    const { picture, notes } = applyEdit(img, op, MockBackend.MAX_PIXELS);
+    return { layer: { dataUrl: picture.toDataURL('image/png'), width: picture.width, height: picture.height }, notes };
   }
   private editDims(op: EditOp, src: { width: number; height: number }) {
     try { return mockEditDims(op, src.width, src.height, MockBackend.MAX_PIXELS); }
@@ -1193,15 +1467,18 @@ class MockBackend implements Backend {
   }
   async contentBounds(docId: number): Promise<Rect | null> {
     const d = this.docs.get(docId) ?? this.docs.get(1)!;
+    if (d.picture) return findContent(d.picture);
     return { x: Math.round(d.width * 0.08), y: Math.round(d.height * 0.08), width: Math.round(d.width * 0.84), height: Math.round(d.height * 0.84) };
   }
   async editCapabilities(): Promise<EditCapabilities> {
+    // a browser canvas holds at most about 268 MP (Chrome, Firefox) and less on Safari
+    if (webHost()) return { removeBackground: ['flat'], maxPixels: 100_000_000 };
     return { removeBackground: this.vision ? ['vision', 'flat'] : ['flat'], maxPixels: MockBackend.MAX_PIXELS };
   }
   async cancelEdit() {
     const r = this.running;
     if (!r) return;
-    clearInterval(r.timer); this.running = null;
+    clearInterval(r.timer); clearTimeout(r.timer); this.running = null;
     r.reject({ code: 'cancelled', message: 'Edit cancelled' });
   }
   async onEditProgress(cb: (p: EditProgress) => void) {
@@ -1210,7 +1487,10 @@ class MockBackend implements Backend {
   }
   async toggleFullscreen() {
     if (document.fullscreenElement) { await document.exitFullscreen(); return false; }
-    await document.documentElement.requestFullscreen(); return true;
+    await document.documentElement.requestFullscreen();
+    // in full screen the page may take ⌘W / Ctrl+W from the browser (Chrome, Edge): it then closes the picture, not the tab
+    await (navigator as Navigator & { keyboard?: { lock?(keys: string[]): Promise<void> } }).keyboard?.lock?.(['KeyW']).catch(() => {});
+    return true;
   }
   async onFullscreenChanged(cb: (on: boolean) => void) {
     const h = () => cb(!!document.fullscreenElement);
@@ -1241,17 +1521,22 @@ class MockBackend implements Backend {
   /** Identifies this tab's recovery sessions (they are "owned by a running process" for recoveryList). */
   private tab = Math.random().toString(36).slice(2);
   private stamp() { return new Date().toISOString().slice(0, 19).replace('T', ' at ').replace(/:/g, '.'); }
-  private newDoc(fileName: string, width: number, height: number): ImageSummary {
+  private newDoc(fileName: string, width: number, height: number, picture?: Picture, hasAlpha = false): ImageSummary {
     const levels = mockLevels(width, height);
     const id = this.nextDocId++;
-    this.docs.set(id, { width, height, levels, fileName });
-    return this.mockSummary(id, fileName, { width, height }, levels);
+    this.docs.set(id, { width, height, levels, fileName, picture });
+    const s = this.mockSummary(id, fileName, { width, height }, levels);
+    return picture ? { ...s, iccProfile: 'sRGB IEC61966-2.1', hasAlpha, fileSize: 0, memoryBytes: width * height * 4 } : s;
   }
   async listPaths(paths: string[], sort?: FolderSort): Promise<FolderListing> {
-    let entries: FolderEntry[] = paths.map((p, i) => ({
-      path: p, name: p.split(/[\\/]/).pop() || p, size: 3_000_000 + ((i * 7919) % 50) * 10_000, modifiedMs: 1_700_000_000_000 - ((i * 104_729) % 50) * 60_000,
-      ...(sort === 'dimensions' ? { width: 4000 + ((i * 37) % 9) * 500, height: 3000 + ((i * 53) % 7) * 400 } : {}),
-    }));
+    let entries: FolderEntry[] = paths.map((p, i) => {
+      const own = droppedFiles.get(p);
+      if (own) return { path: p, name: own.file.name, size: own.file.size, modifiedMs: own.file.lastModified, ...(sort === 'dimensions' ? { width: own.picture?.naturalWidth ?? 0, height: own.picture?.naturalHeight ?? 0 } : {}) };
+      return {
+        path: p, name: p.split(/[\\/]/).pop() || p, size: 3_000_000 + ((i * 7919) % 50) * 10_000, modifiedMs: 1_700_000_000_000 - ((i * 104_729) % 50) * 60_000,
+        ...(sort === 'dimensions' ? { width: 4000 + ((i * 37) % 9) * 500, height: 3000 + ((i * 53) % 7) * 400 } : {}),
+      };
+    });
     if (!entries.length) throw { code: 'invalid', message: 'No supported images' };
     const byName = (a: FolderEntry, b: FolderEntry) => a.name.localeCompare(b.name);
     if (sort === 'name') entries = [...entries].sort(byName);
@@ -1261,12 +1546,22 @@ class MockBackend implements Backend {
     return { listingId: 2, folder: '', entries, selectedIndex: 0 };
   }
   async fileStat(path: string): Promise<FileStat> {
+    const own = droppedFiles.get(path), saved = writtenFile(path);
+    if (saved) return { exists: true, isDir: false, size: saved.size, modifiedMs: saved.modifiedMs };
+    if (own) return { exists: true, isDir: false, size: own.file.size, modifiedMs: own.file.lastModified };
+    if (path === DROPPED_FOLDER) return { exists: true, isDir: true, size: 0, modifiedMs: null };
     const m = this.store.get<Record<string, number>>('mtimes', {});
     return { exists: !path.includes('missing'), isDir: !/\.[a-z0-9]+$/i.test(path), size: 3_000_000, modifiedMs: m[path] ?? 1_700_000_000_000 };
   }
   async watchPaths() {}
   onFsChange(cb: (c: FsChange) => void) { return this.on<FsChange>('fs-change', cb); }
   async captureCapabilities(): Promise<CaptureCapabilities> {
+    if (webHost()) {
+      // the browser's own dialog picks a screen, a window or a tab
+      const screen = hasDisplayMedia(), video = screen && typeof MediaRecorder !== 'undefined';
+      return { platform: 'other', modes: screen ? ['screen', 'window'] : [], systemPicker: true, notes: [], videoModes: video ? ['screen', 'window'] : [],
+        videoSystemPicker: true, videoAudio: video && !!navigator.mediaDevices?.getUserMedia, videoSystemAudio: video, videoHidePointer: false, sizedWindow: false };
+    }
     const none = this.store.get('noCapturer', false);
     return { platform: none ? 'linux' : 'other', modes: none ? [] : ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'], videoModes: this.store.get('noRecorder', false) ? [] : ['region', 'screen'], videoSystemPicker: false, videoAudio: true, videoSystemAudio: true, videoHidePointer: true, sizedWindow: true };
   }
@@ -1277,6 +1572,10 @@ class MockBackend implements Backend {
   private capturing: { reject(e: unknown): void; timer: ReturnType<typeof setTimeout> } | null = null;
   async captureScreen(mode: CaptureMode): Promise<ImageSummary | null> {
     if (this.capturing) throw { code: 'busy', message: 'A capture is already running' };
+    if (webHost()) {
+      const c = await grabScreen({ video: { displaySurface: mode === 'window' ? 'window' : 'monitor' } as MediaTrackConstraints, audio: false });
+      return c && this.newDoc(`Screenshot ${this.stamp()}`, c.width, c.height, c);
+    }
     if ((await this.capturePermission()) === 'denied') throw { code: 'permission_denied', message: 'screen recording permission is not granted' };
     const dims = mode === 'screen' ? { width: 2880, height: 1800 } : mode === 'window' ? { width: 1600, height: 1000 } : { width: 1200, height: 800 };
     return new Promise((resolve, reject) => {
@@ -1285,6 +1584,11 @@ class MockBackend implements Backend {
     });
   }
   async captureAppWindow(): Promise<ImageSummary | null> {
+    if (webHost()) {
+      // this tab, offered first where the browser can (Chrome)
+      const c = await grabScreen({ video: { displaySurface: 'browser' } as MediaTrackConstraints, audio: false, preferCurrentTab: true } as DisplayMediaStreamOptions);
+      return c && this.newDoc(`Bug report ${this.stamp()}`, c.width, c.height, c);
+    }
     if ((await this.capturePermission()) === 'denied') throw { code: 'permission_denied', message: 'screen recording permission is not granted' };
     return this.newDoc(`Bug report ${this.stamp()}`, window.innerWidth, window.innerHeight);
   }
@@ -1304,10 +1608,12 @@ class MockBackend implements Backend {
     const c = this.capturing; if (!c) return;
     clearTimeout(c.timer); this.capturing = null; c.reject({ code: 'cancelled', message: 'Capture cancelled' });
   }
-  private recording: { resolve(p: string | null): void; mode: CaptureMode } | null = null;
+  /** The running recording; `media`: a real one (the online demo), recorded by the browser. */
+  private recording: { resolve(p: string | null): void; mode: CaptureMode; media?: { recorder: MediaRecorder; tracks: MediaStreamTrack[]; chunks: Blob[]; audio?: AudioContext } } | null = null;
   /** Mock recording: resolves with a fake video path when stopped. */
   async recordScreen(mode: CaptureMode, _hideWindow?: boolean, options?: RecordOptions): Promise<string | null> {
     if (this.recording || this.capturing) throw { code: 'busy', message: 'A recording is already running' };
+    if (webHost()) return this.recordInBrowser(mode, options);
     if ((await this.capturePermission()) === 'denied') throw { code: 'permission_denied', message: 'screen recording permission is not granted' };
     // a recording starts paused
     this.recClock = { ms: 0, since: null };
@@ -1322,7 +1628,14 @@ class MockBackend implements Backend {
   async studioBlur() { return false; }
   async studioCameraFull() {}
   async studioAudio(on: boolean) { this.studio = { ...this.studio, audio: on }; }
-  async studioAudioInputs(): Promise<AudioInput[]> { return [{ id: 'built-in', name: 'Built-in Microphone' }, { id: 'usb', name: 'USB Microphone' }]; }
+  async studioAudioInputs(): Promise<AudioInput[]> {
+    if (webHost()) {
+      // names show only once the page may use a microphone
+      const all = await navigator.mediaDevices?.enumerateDevices().catch(() => []) ?? [];
+      return all.filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default' && d.label).map((d) => ({ id: d.deviceId, name: d.label }));
+    }
+    return [{ id: 'built-in', name: 'Built-in Microphone' }, { id: 'usb', name: 'USB Microphone' }];
+  }
   async studioAudioInput(id: string | null) { this.studio = { ...this.studio, micDevice: id }; }
   async studioSystemAudio(on: boolean) { this.studio = { ...this.studio, systemAudio: on }; }
   async studioPointer(pointer: PointerMode) { this.studio = { ...this.studio, pointer }; }
@@ -1340,8 +1653,64 @@ class MockBackend implements Backend {
     if (new URLSearchParams(location.search).get('pickWindow') !== '1') return null;
     return [{ rect: { x: 120, y: 80, w: 640, h: 420 }, title: 'Safari — Start' }, { rect: { x: 520, y: 300, w: 700, h: 380 }, title: 'Terminal' }];
   }
+  /** A real recording: the screen, window or tab picked in the browser's dialog, with the sounds asked for. */
+  private async recordInBrowser(mode: CaptureMode, options?: RecordOptions): Promise<string | null> {
+    if (!hasDisplayMedia() || typeof MediaRecorder === 'undefined') throw unavailable('This browser cannot record the screen');
+    let display: MediaStream;
+    try {
+      display = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: mode === 'window' ? 'window' : 'monitor' } as MediaTrackConstraints, audio: !!options?.systemAudio });
+    } catch (e) {
+      if ((e as DOMException)?.name === 'NotAllowedError' || (e as DOMException)?.name === 'AbortError') return null;
+      throw unavailable(String((e as Error)?.message ?? e));
+    }
+    const tracks = [...display.getTracks()];
+    const sounds = display.getAudioTracks();
+    if (options?.audio) {
+      try {
+        const mic = await navigator.mediaDevices.getUserMedia({ audio: options.micDevice ? { deviceId: { exact: options.micDevice } } : true });
+        tracks.push(...mic.getTracks()); sounds.push(...mic.getAudioTracks());
+      } catch { /* no microphone, or not allowed: the video goes without it */ }
+    }
+    // a recording takes one sound track: the computer's sound and the microphone are mixed
+    let audio: AudioContext | undefined, sound: MediaStreamTrack[] = sounds;
+    if (sounds.length > 1) {
+      audio = new AudioContext();
+      const out = audio.createMediaStreamDestination();
+      for (const tr of sounds) audio.createMediaStreamSource(new MediaStream([tr])).connect(out);
+      sound = out.stream.getAudioTracks();
+    }
+    const type = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
+    const recorder = new MediaRecorder(new MediaStream([...display.getVideoTracks(), ...sound]), type ? { mimeType: type } : undefined);
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    recorder.start(1000);
+    this.recClock = { ms: 0, since: Date.now() };
+    this.studio = { ...this.studio, audio: !!options?.audio, systemAudio: !!options?.systemAudio, camera: false };
+    // "Stop sharing" in the browser ends the recording like Stop
+    display.getVideoTracks()[0]?.addEventListener('ended', () => { void this.stopRecording(); });
+    return new Promise((resolve) => {
+      this.recording = { resolve, mode, media: { recorder, tracks, chunks, audio } };
+      this.emit('record-state', this.mockClock());
+    });
+  }
+  /** Ends a real recording; resolves to the video kept as a file of the page (null: discarded). */
+  private finishInBrowser(r: NonNullable<MockBackend['recording']>, keep: boolean) {
+    const m = r.media!;
+    const done = () => {
+      m.tracks.forEach((tr) => tr.stop());
+      void m.audio?.close();
+      if (!keep) { r.resolve(null); return; }
+      const type = m.recorder.mimeType || 'video/webm';
+      const path = `${DROPPED_FOLDER}/Screen Recording ${this.stamp()}.${type.includes('mp4') ? 'mp4' : 'webm'}`;
+      droppedFiles.set(path, { file: new File(m.chunks, baseName(path), { type: type.split(';')[0] }) });
+      r.resolve(path);
+    };
+    if (m.recorder.state === 'inactive') done();
+    else { m.recorder.addEventListener('stop', done, { once: true }); m.recorder.stop(); }
+  }
   async stopRecording() {
     const r = this.recording; this.recording = null;
+    if (r?.media) { this.emit('record-state', { ...this.mockClock(), phase: 'stopping' }); this.finishInBrowser(r, true); return; }
     if (r) this.emit('record-state', { ...this.mockClock(), phase: 'stopping' });
     r?.resolve(`/mock/Videos/SkitchCraft/Screen Recording ${this.stamp()}.mp4`);
   }
@@ -1353,6 +1722,8 @@ class MockBackend implements Backend {
   }
   async pauseRecording(paused: boolean) {
     if (!this.recording) return;
+    const rec = this.recording.media?.recorder;
+    if (rec) { if (paused && rec.state === 'recording') rec.pause(); else if (!paused && rec.state === 'paused') rec.resume(); }
     const c = this.recClock;
     if (paused && c.since != null) { c.ms += Date.now() - c.since; c.since = null; }
     if (!paused && c.since == null) c.since = Date.now();
@@ -1361,13 +1732,17 @@ class MockBackend implements Backend {
   /** (A studio window previewed alone, `?window=rec-bar`, sees a paused recording.) */
   async recordStatus() { return this.recording || new URLSearchParams(location.search).get('window')?.startsWith('rec-') ? this.mockClock() : null; }
   onRecordState(cb: (s: RecordState) => void) { return this.on<RecordState>('record-state', cb); }
-  async cancelRecording() { const r = this.recording; this.recording = null; r?.resolve(null); }
+  async cancelRecording() {
+    const r = this.recording; this.recording = null;
+    if (r?.media) this.finishInBrowser(r, false); else r?.resolve(null);
+  }
   async recordRegionPicked() {}
   async recordScreenPicked() {}
   onRecordHover(cb: (index: number) => void) { return this.on<number>('record-hover', cb); }
   onRecordPointer(cb: (at: PointerAt) => void) { return this.on<PointerAt>('record-pointer', cb); }
   /** Mock: set `localStorage['sc.mock.noRecorder'] = 'true'` to see the setup sheet. */
   async recordSetup(): Promise<RecordSetup> {
+    if (webHost()) return { missing: [], command: null, canInstall: false, downloadUrl: null, blocked: false };
     return this.store.get('noRecorder', false)
       ? { missing: ['ffmpeg'], command: 'winget install --id Gyan.FFmpeg -e', canInstall: true, downloadUrl: 'https://ffmpeg.org/download.html', blocked: false }
       : { missing: [], command: null, canInstall: false, downloadUrl: null, blocked: false };
@@ -1411,8 +1786,8 @@ class MockBackend implements Backend {
   }
   async recentList(limit = 20): Promise<RecentFile[]> { return (await this.recents()).slice(0, limit); }
   async recentAdd(path: string, info: { fileType?: string; width?: number; height?: number } = {}) {
-    // a dropped or pasted file lives in this page only: after a reload it could not be opened again
-    if (path.startsWith(`${DROPPED_FOLDER}/`)) return;
+    // a dropped, pasted or saved file lives in this page only: after a reload it could not be opened again
+    if (path.startsWith(`${DROPPED_FOLDER}/`) || path.startsWith(`${SAVED_FOLDER}/`) || path.startsWith('/mock/forks/')) return;
     const rest = (await this.recents()).filter((r) => r.path !== path);
     const entry: RecentFile = { path, fileName: path.split(/[\\/]/).pop() || path, lastOpenedMs: Date.now(), fileType: info.fileType ?? null, width: info.width ?? null, height: info.height ?? null, exists: true };
     this.store.set('recents', [entry, ...rest].slice(0, 50));
@@ -1464,13 +1839,22 @@ class MockBackend implements Backend {
   onOpenPaths(cb: (paths: string[]) => void) { return this.on<string[]>('open-paths', cb); }
   async uiReady(): Promise<string[]> { return []; }
   onMenuCommand(cb: (id: string) => void) { return this.on<string>('menu-command', cb); }
-  async diagnostics() { return `SkitchCraft (browser mock)\nSystem: ${navigator.userAgent}\nUpdates: off\n`; }
+  async diagnostics() { return `SkitchCraft (${webHost() ? 'browser demo' : 'browser mock'})\nSystem: ${navigator.userAgent}\nUpdates: off\n`; }
   /** `?crash=1` in the mock: pretend the last run crashed. */
   async takeCrashReport() { return new URLSearchParams(location.search).has('crash') ? 'thread \'main\' panicked at src/mock.rs:1:1:\nmock crash' : null; }
   async logPath() { return '/mock/logs/skitchcraft.log'; }
   async logUiError(message: string) { console.warn('[ui error]', message); }
-  /** A small stand-in picture (the mock has no renderer). */
-  async feedbackImage(): Promise<string> {
+  /** The annotated picture (at most 2000 px) for a real picture; a small stand-in for the mock's. */
+  async feedbackImage(docId: number, a: Annotation[], crop: Rect | null, pad: Padding | null): Promise<string> {
+    const picture = this.docs.get(docId)?.picture;
+    if (picture) {
+      const flat = await flatten(picture, crop, pad, a.length > 0);
+      const k = Math.min(1, 2000 / Math.max(flat.width, flat.height));
+      const { c, g } = canvas(flat.width * k, flat.height * k);
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      g.imageSmoothingQuality = 'high'; g.drawImage(flat, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+    }
     const c = document.createElement('canvas'); c.width = 320; c.height = 200;
     const g = c.getContext('2d')!;
     g.fillStyle = '#dfe6ee'; g.fillRect(0, 0, 320, 200);

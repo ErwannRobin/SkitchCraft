@@ -90,6 +90,10 @@ import { isAdvanced, useAdvanced } from './ui/advancedMode';
 
 const params = new URLSearchParams(window.location.search);
 const mac = isMacPlatform();
+/** The online demo (the browser mock fed with the showcase): the browser stands in for the computer. */
+const webDemo = !isTauri() && params.has('showcase');
+/** ⌘W and ⇧⌘W belong to the native menu in the macOS app; in a browser the page takes them (where the browser lets it). */
+const nativeMenu = mac && isTauri();
 /** Windows and Linux: the window has no system frame; the app draws its title bar with the menus (TitleBar). */
 const windows = isWindowsPlatform();
 const linux = isLinuxPlatform();
@@ -1771,9 +1775,10 @@ export default function App({ backend }: { backend: Backend }) {
     const drop = (e: DragEvent) => {
       if (!hasFiles(e)) return;
       e.preventDefault();
-      void add([...e.dataTransfer!.files]).then((paths) => {
+      void add([...e.dataTransfer!.files]).then((all) => {
+        const paths = all.filter(Boolean);
         if (paths.length) openPaths(paths);
-        else notify('app', 'This file cannot be opened here', 'The browser demo opens the pictures your browser can show, and PDFs.');
+        else notify('app', 'This file cannot be opened here', 'The browser demo opens the pictures your browser can show, PDFs, videos and SkitchCraft documents.');
       }).catch(fail);
     };
     // dragenter too: Safari and Firefox take the drop only when both are cancelled
@@ -1935,13 +1940,16 @@ export default function App({ backend }: { backend: Backend }) {
         e.preventDefault(); pdfKeysRef.current.page(e.key === 'PageDown' || e.key === 'ArrowDown' ? 1 : -1); return;
       }
       if (mod) {
-        if (e.altKey) return;
-        const act = sessionKeyAction(e, mac);
+        const act = sessionKeyAction(e, nativeMenu);
+        // ⌥ chords belong to the app's menus; a browser has none, so the page takes ⌥⌘S (save an editable document)
+        if (e.altKey && !(act === 'saveDocument' && !isTauri())) return;
+        // in a browser, ⌘W with nothing open is the browser's own (close the tab, or the installed app's window)
+        if (act === 'closeImage' && !isTauri() && !docRef.current && !mediaRef.current && !compareRef.current) return;
         if (act) { e.preventDefault(); if (keyAllowed(SESSION_KEY_CATEGORY[act], gate) && !(coveredRef.current && (act === 'save' || act === 'saveAs'))) runSessionAction(act); return; }
         if (!e.shiftKey && k === 'j') { e.preventDefault(); toggleGrid(); return; }
         if (!e.shiftKey && k === 'i') { e.preventDefault(); toggleInspector(); return; }
         // over the grid or a comparison other chords do nothing, but the native menu's own (⌘W…) still reach it
-        if (coveredRef.current && !(k === '/' || k === 'enter' || (k === 'h' && e.shiftKey))) { if (!isNativeMenuChord(e, mac)) e.preventDefault(); return; }
+        if (coveredRef.current && !(k === '/' || k === 'enter' || (k === 'h' && e.shiftKey))) { if (!isNativeMenuChord(e, nativeMenu)) e.preventDefault(); return; }
         if (k === 'c' && !e.shiftKey) { if (keyAllowed('copy', gate)) { e.preventDefault(); copyNow(); } }
         else if (k === 'x' && !e.shiftKey) {
           if (sel && hasSel && keyAllowed('copy', gate)) { e.preventDefault(); if (copyAnnotations()) a.deleteSelected(); }
@@ -2509,7 +2517,7 @@ export default function App({ backend }: { backend: Backend }) {
     <div className="app">
       {winChrome && <TitleBar commands={() => buildCommands(hostRef.current!)} run={(id) => platform.menuCommand?.(id)} recents={recentPaths}
         recordScreenAsks={platform.recordScreenAsks} maximized={winState.maximized} />}
-      <TopBar docName={pdfPage ? t('{name} — page {n} of {count}', { name: baseName(pdfPage.pdf), n: pdfPage.index + 1, count: pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? pdfPage.index + 1 }) : docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null} docPath={pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onFillScreen={winChrome ? undefined : fillScreen} onNotifications={host.showNotifications} notificationsOpen={stickers && panelTab === 'notifications'} unread={notif.unread} onHistory={host.showHistory} historyOpen={stickers && panelTab === 'history'} onReveal={() => { const p = pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock && !params.get('showcase')} busy={busy || edits.busy}
+      <TopBar docName={pdfPage ? t('{name} — page {n} of {count}', { name: baseName(pdfPage.pdf), n: pdfPage.index + 1, count: pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? pdfPage.index + 1 }) : docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null} docPath={pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onFillScreen={winChrome ? undefined : fillScreen} onNotifications={host.showNotifications} notificationsOpen={stickers && panelTab === 'notifications'} unread={notif.unread} onHistory={host.showHistory} historyOpen={stickers && panelTab === 'history'} onReveal={webDemo ? undefined : () => { const p = pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock && !webDemo} busy={busy || edits.busy}
         trafficInset={trafficInset} mac={mac}
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
         onExport={host.saveAs} onClose={host.closeImage} covered={covered}
