@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareVersions, hasSystem, readOnline, refusal } from "./check-version.mjs";
+import { compareVersions, hasSystem, isPublished, readOnline, refusal } from "./check-version.mjs";
 
 test("versions compare by number, not as text", () => {
   assert.ok(compareVersions("0.1.10", "0.1.9") > 0);
@@ -77,4 +77,11 @@ test("reads the release online and the version's own manifest", async () => {
 test("a server error is not taken for nothing published", async () => {
   const base = "https://example.test/download";
   await assert.rejects(readOnline("0.1.1", { base, fetchFn: fakeFetch({ [`${base}/latest.json`]: 503 }) }), /HTTP 503/);
+});
+
+test("a version is published when it has its own manifest or is the release online", () => {
+  assert.equal(isPublished("0.1.1", { online: "0.1.0", own: null }), false);
+  assert.equal(isPublished("0.1.1", { online: null, own: null }), false);
+  assert.equal(isPublished("0.1.1", { online: "0.1.1", own: null }), true);
+  assert.equal(isPublished("0.1.1", { online: "0.1.2", own: { version: "0.1.1" } }), true);
 });
