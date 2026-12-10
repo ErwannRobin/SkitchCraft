@@ -340,7 +340,8 @@ function renderWaitlist() {
   renderTable();
 }
 
-function breakdown(title, records, keyOf, empty = "No sign-ups in this range.") {
+/** Rows of a breakdown: [name, count], most first; past 7, the smallest are summed into one "Other" row. */
+function countRows(records, keyOf) {
   const counts = new Map();
   for (const r of records) counts.set(keyOf(r), (counts.get(keyOf(r)) ?? 0) + 1);
   let rows = [...counts].sort((a, b) => b[1] - a[1]);
@@ -348,12 +349,33 @@ function breakdown(title, records, keyOf, empty = "No sign-ups in this range.") 
     const rest = rows.slice(6).reduce((sum, [, n]) => sum + n, 0);
     rows = [...rows.slice(0, 6), [`Other (${rows.length - 6})`, rest]];
   }
+  return rows;
+}
+
+/** One row of a breakdown: its name, its count and share of `total`, and a meter. */
+function breakdownRow(tag, name, n, total) {
+  const share = total ? n / total : 0;
+  const meter = el("span", { className: "meter", attrs: { "aria-hidden": "true" } }, el("i"));
+  meter.firstChild.style.width = `${(share * 100).toFixed(1)}%`;
+  return el(tag, { className: "entry" }, el("span", { className: "name", textContent: name, title: name }), el("span", { className: "count", textContent: `${count.format(n)} · ${Math.round(share * 100)}%` }), meter);
+}
+
+/**
+ * A card of counts by `keyOf`. With `detailOf`, a row whose records have more than one detail opens on a list of
+ * them (the Linux row of the download platforms lists its bundles).
+ */
+function breakdown(title, records, keyOf, empty = "No sign-ups in this range.", detailOf = null) {
+  const rows = countRows(records, keyOf);
   const list = el("ol");
   for (const [name, n] of rows) {
-    const share = records.length ? n / records.length : 0;
-    const meter = el("span", { className: "meter", attrs: { "aria-hidden": "true" } }, el("i"));
-    meter.firstChild.style.width = `${(share * 100).toFixed(1)}%`;
-    list.append(el("li", {}, el("span", { className: "name", textContent: name, title: name }), el("span", { className: "count", textContent: `${count.format(n)} · ${Math.round(share * 100)}%` }), meter));
+    const inRow = detailOf ? records.filter((r) => keyOf(r) === name) : [];
+    const details = detailOf ? countRows(inRow, detailOf) : [];
+    if (details.length > 1 || (details.length === 1 && details[0][0] !== name)) {
+      const sub = el("ol", {}, ...details.map(([d, m]) => el("li", {}, breakdownRow("div", d, m, records.length))));
+      list.append(el("li", {}, el("details", {}, breakdownRow("summary", name, n, records.length), sub)));
+    } else {
+      list.append(el("li", {}, breakdownRow("div", name, n, records.length)));
+    }
   }
   return el("div", { className: "card breakdown" }, el("h3", { textContent: title }), rows.length ? list : el("p", { className: "muted", textContent: empty }));
 }
@@ -758,6 +780,9 @@ function deleteControls(key, before) {
 /** Where a download came from: the link's ?src= tag, else the referring site, else "Direct". */
 const downloadSource = (r) => (r.source ? `Link: ${r.source}` : r.referrer || "Direct or unknown");
 
+/** The system a download is for: every Linux bundle (AppImage, .deb, .rpm, Flatpak, x86_64 or ARM64) is "Linux". */
+const downloadSystem = (r) => (r.platform?.startsWith("linux") ? "Linux" : DOWNLOAD_PLATFORMS[r.platform] ?? r.platform ?? "Unknown");
+
 /** The Platform and Source menus of the Downloads tab; each lists the values of every download, most frequent first. */
 function downloadFilters() {
   const menu = (name, id, key, valueOf, labelOf) => {
@@ -817,7 +842,7 @@ function renderDownloads() {
   const empty = "No downloads in this range.";
   $("dl-breakdowns").replaceChildren(
     breakdown(`Source · ${rangeName}`, inRange, downloadSource, empty),
-    breakdown(`Platform · ${rangeName}`, inRange, (r) => DOWNLOAD_PLATFORMS[r.platform] ?? r.platform, empty),
+    breakdown(`Platform · ${rangeName}`, inRange, downloadSystem, empty, (r) => DOWNLOAD_PLATFORMS[r.platform] ?? r.platform ?? "Unknown"),
     breakdown(`Version · ${rangeName}`, inRange, (r) => r.version || "Unknown", empty),
     breakdown(`Country · ${rangeName}`, inRange, (r) => named(regionNames, r.country), empty),
   );
