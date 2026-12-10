@@ -190,7 +190,7 @@ export async function loadPdfLinks(doc: PdfDoc, index: number, scale: number): P
     // each link on its own: a broken one is skipped, it never fails the page
     try {
       if (a.subtype !== 'Link' || !a.rect) continue;
-      const [x1, y1, x2, y2] = viewport.convertToViewportRectangle(a.rect);
+      const [x1, y1] = viewport.convertToViewportPoint(a.rect[0], a.rect[1]), [x2, y2] = viewport.convertToViewportPoint(a.rect[2], a.rect[3]);
       const box = { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) };
       if (box.w < 1 || box.h < 1) continue;
       const id = typeof a.id === 'string' ? { id: a.id } : {};
