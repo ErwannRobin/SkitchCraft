@@ -16,7 +16,7 @@
 .sheet.settings .sheet-body { display: flex; padding: 0; gap: 0; overflow: hidden; flex: 1; min-height: 0; }
 .set-nav { flex: none; width: 168px; display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; border-right: 1px solid var(--border); overflow-y: auto; }
 .set-tab { justify-content: flex-start; height: 30px; padding: 0 10px; border-radius: var(--radius-s); text-align: left; color: var(--text); }
-.set-tab[aria-selected="true"] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.set-tab[aria-selected="true"] { background: var(--accent-fill); color: var(--accent-text); font-weight: 600; }
 .set-tab:hover:not([aria-selected="true"]) { background: var(--hover); }
 .set-pane { flex: 1; min-width: 0; overflow-y: auto; padding: 16px 22px 22px; display: grid; gap: 22px; align-content: start; outline: none; }
 .set-pane > section { min-width: 0; }
@@ -29,8 +29,8 @@
 .perm-steps { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 6px; }
 .perm-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
 .perm-actions button, .set-seg .seg-btn { height: 30px; padding: 0 14px; border: 1px solid var(--border); }
-.perm-actions .primary { background: var(--accent); border-color: transparent; color: var(--accent-text); font-weight: 600; }
-.perm-actions .primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); }
+.perm-actions .primary { background: var(--accent-fill); border-color: transparent; color: var(--accent-text); font-weight: 600; }
+.perm-actions .primary:hover:not(:disabled) { background: var(--accent-fill); filter: brightness(1.1); }
 
 /* settings rows */
 .set-row { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 4px 12px; padding: 5px 0; }
@@ -59,7 +59,7 @@
 .set-select.lang { width: 220px; }
 .set-seg .seg-btn:first-child { border-radius: var(--radius-s) 0 0 var(--radius-s); margin-left: 0; }
 .set-seg .seg-btn:last-child { border-radius: 0 var(--radius-s) var(--radius-s) 0; }
-.set-seg .seg-btn[aria-checked="true"] { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+.set-seg .seg-btn[aria-checked="true"] { background: var(--accent-fill); color: var(--accent-text); border-color: transparent; }
 
 /* top bar capture + app menu, empty state buttons */
 .capture-split .split-main { gap: 6px; }
@@ -68,8 +68,8 @@
 
 /* screen recording setup */
 .record-setup .setup-install { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.record-setup .setup-install > button { height: 30px; padding: 0 14px; background: var(--accent); color: var(--accent-text); font-weight: 600; }
-.record-setup .setup-install > button:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); }
+.record-setup .setup-install > button { height: 30px; padding: 0 14px; background: var(--accent-fill); color: var(--accent-text); font-weight: 600; }
+.record-setup .setup-install > button:hover:not(:disabled) { background: var(--accent-fill); filter: brightness(1.1); }
 .record-setup .setup-progress { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
 .record-setup .setup-command { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 6px 6px 6px 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--hover); }
 .record-setup .setup-command code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; -webkit-user-select: all; user-select: all; }

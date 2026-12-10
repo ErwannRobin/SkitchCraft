@@ -12,8 +12,8 @@
 .edit-bar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 24px);
   padding: 6px 10px; background: var(--pop); border: 1px solid var(--pop-border); border-radius: 8px; box-shadow: var(--shadow); color: var(--text); font-size: 12px; }
 .edit-bar button { padding: 4px 10px; border: 1px solid var(--pop-border); }
-.edit-bar .edit-apply { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-.edit-bar .edit-apply:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); }
+.edit-bar .edit-apply { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-text); }
+.edit-bar .edit-apply:hover:not(:disabled) { background: var(--accent-fill); filter: brightness(1.1); }
 .edit-group { display: inline-flex; gap: 6px; align-items: center; }
 .edit-field { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); }
 .edit-field input { width: 64px; padding: 3px 5px; font: inherit; color: var(--text); background: var(--window); border: 1px solid var(--pop-border); border-radius: 5px; }
@@ -32,7 +32,7 @@
 
 .edit-bar input[type=range] { width: 160px; accent-color: var(--accent); }
 .edit-bar .edit-angle { width: 64px; }
-.edit-bar button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.edit-bar button[aria-pressed=true] { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-text); }
 .edit-bar .edit-adjust-row { display: inline-flex; flex-direction: column; gap: 2px; align-items: stretch; min-width: 120px; }
 .edit-bar .edit-adjust-row span { display: flex; justify-content: space-between; color: var(--muted); }
 .edit-bar .edit-adjust-row input[type=range] { width: 120px; }
@@ -48,7 +48,7 @@
 .edit-sheet-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .edit-sheet-row.end { justify-content: flex-end; }
 .edit-sheet button { padding: 4px 10px; border: 1px solid var(--pop-border); }
-.edit-sheet button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-.edit-sheet .edit-apply { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.edit-sheet button[aria-pressed=true] { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-text); }
+.edit-sheet .edit-apply { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-text); }
 .edit-sheet-error { color: #ff7b73; min-height: 1.2em; }
 .edit-sheet-mp { color: var(--muted); }

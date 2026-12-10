@@ -14,12 +14,7 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const IMAGE = '?open=/mock/photos/IMG_0001.jpg';
 
 /** Known problems: an axe rule and a pattern of the failing element's selector. Fix them, then delete the entry. */
-const KNOWN = [
-  { rule: 'color-contrast', match: /\.adv-switch/, why: '"Advanced" switch label over the grey canvas: 2.9:1.' },
-  { rule: 'color-contrast', match: /\.empty-brand/, why: 'Pink "SkitchCraft" word in the empty state, on grey: 2.4:1.' },
-  { rule: 'color-contrast', match: /#set-tab-|\.seg-btn|\.policy-seg/, why: 'White text on the pink accent (selected items in Settings): 4.3:1, needs 4.5:1.' },
-  { rule: 'color-contrast', match: /\.palette-group/, why: 'Group name in the selected command palette row: 3.6:1.' },
-];
+const KNOWN = [];
 
 /** Screens to check. `ready` is a selector that shows the screen is drawn; `act` opens it. */
 const SCENES = [
@@ -28,8 +23,13 @@ const SCENES = [
   { name: 'empty window, Arabic', url: '', ready: '.empty-brand', context: { locale: 'ar' } },
   { name: 'picture open', url: IMAGE, ready: '.gl-canvas' },
   { name: 'command palette', url: IMAGE, ready: '.gl-canvas', act: async (p) => { await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0'); } },
+  { name: 'command palette, dark', url: IMAGE, ready: '.gl-canvas', context: { colorScheme: 'dark' }, act: async (p) => { await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0'); } },
   ...['general', 'capture', 'shortcuts', 'notifications'].map((tab) => ({
     name: `settings, ${tab}`, url: '', ready: '.empty-brand',
+    act: async (p) => { await p.keyboard.press('Control+,'); await p.click(`#set-tab-${tab}`); },
+  })),
+  ...['general', 'notifications'].map((tab) => ({
+    name: `settings, ${tab}, dark`, url: '', ready: '.empty-brand', context: { colorScheme: 'dark' },
     act: async (p) => { await p.keyboard.press('Control+,'); await p.click(`#set-tab-${tab}`); },
   })),
 ];

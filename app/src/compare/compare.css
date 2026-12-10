@@ -2,7 +2,7 @@
 .compare-toolbar { flex: none; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 10px; background: var(--bar-grad); border-bottom: 1px solid var(--sep); }
 .compare-btn { height: 28px; padding: 0 10px; font-size: 12.5px; }
 .compare-check { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--border); display: inline-grid; place-items: center; font-size: 10px; line-height: 1; }
-.compare-btn[aria-pressed="true"] .compare-check { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.compare-btn[aria-pressed="true"] .compare-check { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-text); }
 .compare-sep { width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
 .compare-spacer { flex: 1; }
 .compare-error { color: var(--danger-text); background: var(--danger-bg); border-radius: var(--radius-s); padding: 2px 8px; font-size: 12px; }
@@ -16,7 +16,7 @@
 .compare-toolbar.in-band::-webkit-scrollbar { display: none; }
 .compare-toolbar > :not(.compare-spacer) { flex: none; }
 .compare-modes { display: inline-flex; gap: 2px; }
-.compare-modes .compare-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.compare-modes .compare-btn[aria-pressed="true"] { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-text); }
 /* overlay: both pictures stacked, the right one on top with the chosen opacity; the bottom one follows the top one */
 .compare-fade { gap: 12px; }
 .compare-opacity { flex: 1 1 160px; min-width: 80px; max-width: 320px; }
