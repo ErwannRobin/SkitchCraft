@@ -251,7 +251,8 @@ pub enum Annotation {
         center: Point,
         /// Box side length in pixels.
         size: f64,
-        /// Emoji id (hex code points, e.g. `1f600`); see [`crate::emoji_ids`].
+        /// Emoji id (hex code points joined by `-`, without U+FE0F, e.g. `1f600`). Drawn from the platform
+        /// rendering set with [`crate::set_native_emoji`], else the bundled artwork ([`crate::emoji_ids`]).
         glyph: String,
         /// Rotation about `center`, degrees clockwise.
         #[serde(default)]

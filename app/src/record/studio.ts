@@ -5,7 +5,7 @@ import { isTauri } from '../lib/backend';
 import type { Annotation, Color, PointerMode, Rect, RecordOptions, RegionShape } from '../lib/types';
 import type { SnapGuide } from '../annotate/snap';
 import { loadJson, saveJson } from '../ui/storage';
-import { emojiUrl } from '../lib/emoji';
+import { emojiInfo } from '../lib/emoji';
 
 // ---- preferences
 
@@ -173,7 +173,7 @@ export function groupItem(g: ToolGroup, tool: LiveTool, style: ToolStyle): ToolI
 export const LIVE_EMOJI_START = '1f44d';
 /** Per-viewer: the emoji last picked in the bar. */
 export const LIVE_EMOJI_KEY = 'skitch.liveEmoji';
-export const loadLiveEmoji = (): string => loadJson(LIVE_EMOJI_KEY, LIVE_EMOJI_START, (v): v is string => typeof v === 'string' && emojiUrl(v) !== null);
+export const loadLiveEmoji = (): string => loadJson(LIVE_EMOJI_KEY, LIVE_EMOJI_START, (v): v is string => typeof v === 'string' && emojiInfo(v) !== null);
 
 /** Whether `item` is the picked tool (shape and pen tools also compare their variant). */
 export function itemActive(item: ToolItem, tool: LiveTool, style: ToolStyle): boolean {

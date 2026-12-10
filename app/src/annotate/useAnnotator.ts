@@ -27,7 +27,7 @@ import { movingBox, snapMove, snapResize, snapScale, snapTargets, SNAP_TOLERANCE
 import { sameColor } from '../ui/color';
 import { convertBoxShape, restyleAnnotation, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 import {
-  applyHandleDrag, hitSelectionHandle, marqueeIds, selectionCentre, selectionFrame, selectionHandles, snapBoxRatio, snapLineAngle, type HandleDrag, type HandleKind,
+  applyHandleDrag, hitSelectionHandle, marqueeIds, scaleAnchor, scaleFactor, selectionCentre, selectionFrame, selectionHandles, snapBoxRatio, snapLineAngle, type HandleDrag, type HandleKind,
 } from './selection';
 import { DEFAULT_STYLE, SIZE_FACTORS, STAMPS, emojiBoxSize, stepSizeId, type AnnotatorApi, type ImageEditExtra, type ArrangeWhere, type CropRatio, type PlaceItem, type PointMap, type SizeId, type ToolId, type ToolStyle } from './toolState';
 import { isAffineOn, mapAnnotation, mapRectBounds, rotateAnnotation, scaleAnnotation, withRotation } from './transform';
@@ -283,7 +283,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const sel = selected();
     const d: HandleDrag = {
       base: hR.current.list, ids: new Set(selR.current), frame: selectionFrame(sel, measureText),
-      centre: selectionCentre(sel, measureText), start: hd.at, shift: ctx.shift,
+      centre: selectionCentre(sel, measureText), start: hd.at, shift: ctx.shift, alt: ctx.alt,
     };
     drag.current = { t: 'handle', kind: hd.kind, d, ids: [...selR.current], base: d.base, moved: false };
   };
@@ -438,9 +438,9 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const sb = dg.snap ??= snapBasis(dg.base, dg.d.ids), tol = SNAP_TOLERANCE_PX / viewScale.current;
     if (kind.k === 'resize') { const r = snapResize(f.box, kind.h, p, sb.targets, tol); setSnapGuides(r.guides); return r.p; }
     if (kind.k !== 'scale' || !sb.box) { setSnapGuides([]); return p; }
-    const c = dg.d.centre, r0 = Math.hypot(dg.d.start.x - c.x, dg.d.start.y - c.y), dist = Math.hypot(p.x - c.x, p.y - c.y);
-    if (r0 < 1e-9 || dist < 1e-9) { setSnapGuides([]); return p; }
-    const k = dist / r0, r = snapScale(sb.box, c, k, sb.targets, tol);
+    const c = scaleAnchor(kind.h, { ...dg.d, alt: ctx?.alt ?? dg.d.alt }), k = scaleFactor(c, dg.d.start, p);
+    if (k == null || k < 1e-9) { setSnapGuides([]); return p; }
+    const r = snapScale(sb.box, c, k, sb.targets, tol);
     // applyHandleDrag keeps the scale within 0.02…50: a snap outside that would not land
     if (r.k < 0.02 || r.k > 50) { setSnapGuides([]); return p; }
     setSnapGuides(r.guides);
@@ -459,8 +459,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       case 'move': moveSelection(dg, p0, ctx); break;
       case 'handle': {
         if (!dg.moved) { dg.moved = true; setTransforming(true); }
-        const shift = ctx?.shift ?? false;
-        setLive(keepRedactionsInside(applyHandleDrag(dg.kind, { ...dg.d, shift }, snapHandle(dg, p0, shift, ctx)), docR.current, 'clip', dg.d.ids));
+        const shift = ctx?.shift ?? false, alt = ctx?.alt ?? dg.d.alt;
+        setLive(keepRedactionsInside(applyHandleDrag(dg.kind, { ...dg.d, shift, alt }, snapHandle(dg, p0, shift, ctx)), docR.current, 'clip', dg.d.ids));
         break;
       }
       case 'textSel': {

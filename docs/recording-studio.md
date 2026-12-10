@@ -169,7 +169,7 @@ and macOS puts system blur views (`NSVisualEffectView`, blending behind the wind
 page, one per box; the recorder captures them like any window. The annotation is a `method: 'solid'` redaction
 (chosen by `useAnnotator` for the `live` document) whose black box is hidden while the blur works
 (`data-blur` on `.live-draw`). Where `studio_blur` answers false (Windows, Linux), the black box stays. `stamp` is the **emoji** tool: `studio-style` carries
-`emoji` (an id of `assets/emoji`) and the overlay arms the stamp tool with it (`armStamp`); each click places it. The starting style is the main window's last tool style: the main window stores its `ToolStyle` in
+`emoji` (an emoji id from `assets/emoji/unicode.json`) and the overlay arms the stamp tool with it (`armStamp`); each click places it. The starting style is the main window's last tool style: the main window stores its `ToolStyle` in
 `skitch.toolStyle` whenever it changes; the bar reads it (falls back to `DEFAULT_STYLE`) and writes its own changes
 back to the same key. Starting tool: `pen`.
 

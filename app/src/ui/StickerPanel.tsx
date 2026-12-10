@@ -5,8 +5,8 @@ import { DROP_EMOJI_SIZE, STAMPS, type AnnotatorApi, type PlaceItem, type SizeId
 import type { Color } from '../lib/types';
 import { GlyphIcon } from './icons';
 import { STAMP_GLYPH } from './toolGlyphs';
-import { EMOJI, EMOJI_CATEGORIES, emojiInfo, emojiUrl, searchEmoji, type EmojiCategory } from '../lib/emoji';
-import { emojiImage, nativeEmoji } from '../lib/nativeEmoji';
+import { EMOJI, EMOJI_CATEGORIES, emojiInfo, searchEmoji, type EmojiCategory } from '../lib/emoji';
+import { emojiAvailable, emojiImage, hasColourEmoji } from '../lib/nativeEmoji';
 import type { CanvasHandle } from '../viewer/ImageCanvas';
 import { SearchIcon } from './icons';
 import { isStringList, loadJson, pushRecent, saveJson } from './storage';
@@ -32,16 +32,20 @@ interface Props {
 export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
   useKeysShown(); // the tooltips follow the "Show shortcuts" switch
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<EmojiCategory>(EMOJI_CATEGORIES[0].id);
-  const [recent, setRecent] = useState<string[]>(() => loadJson(RECENT_KEY, [], isStringList).filter((id) => emojiUrl(id)).slice(0, RECENT_MAX));
+  /** The categories with at least one emoji this system can show. */
+  const categories = useMemo(() => EMOJI_CATEGORIES.filter((c) => EMOJI.some((e) => e.category === c.id && emojiAvailable(e.id))), []);
+  const [category, setCategory] = useState<EmojiCategory>(() => categories[0]?.id ?? EMOJI_CATEGORIES[0].id);
+  const [recent, setRecent] = useState<string[]>(() => loadJson(RECENT_KEY, [], isStringList).filter(emojiAvailable).slice(0, RECENT_MAX));
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   const live = useRef({ annotator, canvas, hasDoc }); live.current = { annotator, canvas, hasDoc };
 
   // the item the stamp tool places (highlighted in the panel)
   const armed = annotator.tool === 'stamp' ? annotator.stampItem : null;
-  const results = useMemo(() => searchEmoji(query), [query]);
-  const shown = query.trim() ? results : results.filter((e) => e.category === category);
+  const shown = useMemo(() => {
+    const found = searchEmoji(query);
+    return (query.trim() ? found : found.filter((e) => e.category === category)).filter((e) => emojiAvailable(e.id));
+  }, [query, category]);
 
   /** Dropped at `at` (document px): placed there. Clicked (no `at`): becomes the stamp the next clicks on the image place. */
   const place = (item: Item, at?: { x: number; y: number }, size?: SizeId) => {
@@ -98,7 +102,7 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
     onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); place(item); } },
   });
   /** The platform draws colour emoji: show them as text (crisp at any size). */
-  const native = useMemo(() => EMOJI.length > 0 && nativeEmoji(EMOJI[0].id) != null, []);
+  const native = useMemo(hasColourEmoji, []);
   const emojiItem = (id: string) => {
     const info = emojiInfo(id); const src = emojiImage(id);
     if (!info || !src) return null;
@@ -126,7 +130,7 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
       )}
       {!query.trim() && (
         <div className="cat-tabs" role="tablist" aria-label={t('Categories')}>
-          {EMOJI_CATEGORIES.map((c) => (
+          {categories.map((c) => (
             <button key={c.id} type="button" role="tab" aria-selected={category === c.id} className="cat-tab" onClick={() => setCategory(c.id)}>{t(c.label)}</button>
           ))}
         </div>

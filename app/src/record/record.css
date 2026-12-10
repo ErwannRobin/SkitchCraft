@@ -72,9 +72,10 @@ html.rec-window.rec-dim { background: rgba(0, 0, 0, .28) !important; }
 .rec-emoji-picker input { height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg, transparent); color: var(--text); font: inherit; outline: none; }
 .rec-emoji-picker input:focus { border-color: var(--accent); }
 .rec-emoji-tabs { display: flex; justify-content: space-between; }
-.rec-emoji-tabs > button { width: 40px; height: 28px; display: inline-grid; place-items: center; border-radius: 8px !important; }
+.rec-emoji-tabs > button { flex: 1 1 0; min-width: 0; padding: 0; height: 28px; display: inline-grid; place-items: center; border-radius: 8px !important; }
 .rec-emoji-tabs > button[aria-selected="true"] { background: var(--sunken, rgba(127, 127, 127, .18)); }
 .rec-emoji-tabs img, .rec-emoji-cell img { width: 20px; height: 20px; pointer-events: none; }
+.rec-emoji-tabs .rec-emoji-char, .rec-emoji-cell .rec-emoji-char { font: 20px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; pointer-events: none; }
 .rec-emoji-scroll { height: 200px; overflow-y: auto; }
 .rec-emoji-head { padding: 4px 2px 3px; font-size: 11px; font-weight: 600; color: var(--muted); }
 .rec-emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; }
