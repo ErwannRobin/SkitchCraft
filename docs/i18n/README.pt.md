@@ -276,4 +276,4 @@ O SkitchCraft se apoia em [Tauri](https://tauri.app/), [pdf.js](https://mozilla.
 
 ## Licença
 
-A licença será anunciada com a primeira versão pública.
+O SkitchCraft é distribuído sob a [licença MIT](../../LICENSE). As artes incluídas mantêm a própria licença: os [Fluent Emoji](../../assets/emoji/LICENSE) (MIT) e a [fonte Gabarito](../../site/public/fonts/OFL.txt) do site (SIL Open Font License 1.1).

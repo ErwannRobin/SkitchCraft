@@ -759,7 +759,7 @@ const strings: Record<string, string> = {
   "Your e-mail (optional, so we can answer)": "আপনার ই-মেল (ঐচ্ছিক, যাতে আমরা উত্তর দিতে পারি)",
   "Attach diagnostics (version, system and recent log)": "ডায়াগনস্টিক তথ্য সংযুক্ত করুন (সংস্করণ, সিস্টেম ও সাম্প্রতিক লগ)",
   "See what is attached": "কী সংযুক্ত হচ্ছে দেখুন",
-  "Only what you see here is sent, to the SkitchCraft team.": "শুধু এখানে যা দেখছেন তা-ই SkitchCraft দলের কাছে পাঠানো হয়।",
+  "Only what you see here is sent. Bug reports and ideas become public GitHub issues; your e-mail stays private.": "শুধু এখানে যা দেখছেন তা-ই পাঠানো হয়। বাগ রিপোর্ট ও আইডিয়া পাবলিক GitHub ইস্যু হয়ে যায়; আপনার ই-মেইল গোপন থাকে।",
   "Continue in your browser": "ব্রাউজারে চালিয়ে যান",
   "Opens this form on skitchcraft.com, with your message and the diagnostics. The screenshot stays here.": "আপনার বার্তা ও ডায়াগনস্টিকসসহ এই ফর্মটি skitchcraft.com-এ খোলে। স্ক্রিনশট এখানেই থাকে।",
   "The feedback page could not be opened.": "মতামত পাতাটি খোলা যায়নি।",

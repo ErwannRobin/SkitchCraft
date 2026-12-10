@@ -63,6 +63,11 @@ export function screenshotKey(pathname) {
   return match ? { key: match[0], type: match[2] } : null;
 }
 
+// The admin page opens one feedback message from its address: /admin/#feedback/<key, URI-encoded> (public/admin/app.js).
+export function adminFeedbackUrl(key, siteOrigin) {
+  return `${siteOrigin}/admin/#feedback/${encodeURIComponent(key)}`;
+}
+
 // KV metadata (at most 1024 bytes) copied from each record when it is stored, so the admin page (src/admin.js) can
 // read the lists with one `list` call per 1000 keys instead of one `get` per record. The e-mail of a sign-up is in
 // its key; it is left out of the waitlist metadata.
@@ -105,6 +110,7 @@ export function feedbackMeta(record) {
     shot: Boolean(record.screenshot),
     diag: Boolean(record.diagnostics),
     doneAt: record.doneAt ?? null,
+    issue: record.issue ?? null,
     preview: "",
   };
   let preview = [...String(record.message ?? "").replace(/\s+/g, " ").trim()].slice(0, PREVIEW_LENGTH);

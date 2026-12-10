@@ -759,7 +759,7 @@ const strings: Record<string, string> = {
   "Your e-mail (optional, so we can answer)": "Je e-mailadres (optioneel, zodat we kunnen antwoorden)",
   "Attach diagnostics (version, system and recent log)": "Diagnose bijvoegen (versie, systeem en recent logboek)",
   "See what is attached": "Bekijk wat wordt bijgevoegd",
-  "Only what you see here is sent, to the SkitchCraft team.": "Alleen wat je hier ziet wordt verstuurd, naar het SkitchCraft-team.",
+  "Only what you see here is sent. Bug reports and ideas become public GitHub issues; your e-mail stays private.": "Alleen wat je hier ziet wordt verstuurd. Bugmeldingen en ideeën worden openbare GitHub-issues; je e-mailadres blijft privé.",
   "Continue in your browser": "Verdergaan in je browser",
   "Opens this form on skitchcraft.com, with your message and the diagnostics. The screenshot stays here.": "Opent dit formulier op skitchcraft.com, met je bericht en de diagnose. De schermafbeelding blijft hier.",
   "The feedback page could not be opened.": "De feedbackpagina kon niet worden geopend.",

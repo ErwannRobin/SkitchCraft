@@ -6,11 +6,16 @@ import { issueBody, issueLabels, issueTitle, plain } from "./github.js";
 
 function makeEnv() {
   const store = new Map();
+  const meta = new Map();
   return {
     store,
+    meta,
     WAITLIST: {
       get: async (key) => store.get(key) ?? null,
-      put: async (key, value) => void store.set(key, value),
+      put: async (key, value, options = {}) => {
+        store.set(key, value);
+        meta.set(key, options.metadata ?? null);
+      },
     },
     ASSETS: { fetch: async () => new Response("asset") },
   };
@@ -138,10 +143,10 @@ function stubGitHub(t, statuses = []) {
   return calls;
 }
 
-test("a bug report becomes a GitHub issue labelled with its system and version, not a KV record", async (t) => {
+test("a bug report without an e-mail becomes a GitHub issue labelled with its system and version, not a KV record", async (t) => {
   const env = githubEnv();
   const calls = stubGitHub(t);
-  const body = { kind: "bug", message: "Arrow tool is slow\nwhen zoomed", email: "ada@example.com", version: "0.9.3", platform: "macos", locale: "fr", diagnostics: "SkitchCraft 0.9.3" };
+  const body = { kind: "bug", message: "Arrow tool is slow\nwhen zoomed", version: "0.9.3", platform: "macos", locale: "fr", diagnostics: "SkitchCraft 0.9.3" };
   const res = await worker.fetch(post(body), env);
   assert.equal(res.status, 200);
   assert.equal(feedbackKeys(env).length, 0);
@@ -151,8 +156,37 @@ test("a bug report becomes a GitHub issue labelled with its system and version, 
   assert.equal(calls[0].body.title, "[Bug] Arrow tool is slow");
   assert.deepEqual(calls[0].body.labels, ["feedback", "bug", "os:macos", "version:0.9.3"]);
   assert.match(calls[0].body.body, /> Arrow tool is slow\n> when zoomed/);
-  assert.match(calls[0].body.body, /\| E-mail \| `ada@example\.com` \|/);
+  assert.match(calls[0].body.body, /\| Reply \| no e-mail given \|/);
   assert.match(calls[0].body.body, /<summary>Diagnostics<\/summary>/);
+});
+
+test("with an e-mail, the issue links to a private copy in KV, and the copy to the issue; the e-mail stays out of GitHub", async (t) => {
+  const env = githubEnv();
+  const calls = stubGitHub(t);
+  const res = await worker.fetch(post({ kind: "bug", message: "Arrow tool is slow", email: "Ada@Example.com", platform: "macos" }), env);
+  assert.equal(res.status, 200);
+  assert.equal(calls.length, 1);
+  assert.ok(!JSON.stringify(calls[0].body).toLowerCase().includes("ada@example.com"));
+  const [key] = feedbackKeys(env);
+  assert.ok(key);
+  const link = `https://skitchcraft.example/admin/#feedback/${encodeURIComponent(key)}`;
+  assert.ok(calls[0].body.body.includes(`| Reply | the sender left an e-mail, kept private: [admin page](${link}) |`));
+  const record = JSON.parse(env.store.get(key));
+  assert.equal(record.email, "ada@example.com");
+  assert.equal(record.issue, "https://github.com/owner/repo/issues/7");
+  assert.equal(env.meta.get(key).issue, "https://github.com/owner/repo/issues/7");
+});
+
+test("with an e-mail and a failing GitHub, the message is kept once in KV, without an issue", async (t) => {
+  const env = githubEnv();
+  stubGitHub(t, [500]);
+  t.mock.method(console, "error", () => {});
+  assert.equal((await worker.fetch(post({ kind: "idea", message: "dark mode", email: "ada@example.com" }), env)).status, 200);
+  const keys = feedbackKeys(env);
+  assert.equal(keys.length, 1);
+  const record = JSON.parse(env.store.get(keys[0]));
+  assert.equal(record.email, "ada@example.com");
+  assert.equal(record.issue, undefined);
 });
 
 test("crashes and ideas go to GitHub too; praise and other stay in KV", async (t) => {
@@ -230,4 +264,6 @@ test("issue texts", () => {
   assert.ok(body.includes("`````text\nlog ```` end\n`````"));
   assert.ok(body.includes("| From | the feedback page of the site |"));
   assert.ok(body.includes("| Screenshot | none |"));
+  assert.ok(body.includes("| Reply | no e-mail given |"));
+  assert.ok(!issueBody({ ...record, message: "m", email: "ada@example.com" }, "https://site").includes("ada@example.com"));
 });

@@ -488,7 +488,7 @@ export default {
   "Your e-mail (optional, so we can answer)": "आपका ई-मेल (वैकल्पिक, ताकि हम जवाब दे सकें)",
   "Attach diagnostics (version, system and recent log)": "निदान जानकारी संलग्न करें (संस्करण, सिस्टम और हाल का लॉग)",
   "See what is attached": "देखें क्या संलग्न है",
-  "Only what you see here is sent, to the SkitchCraft team.": "केवल वही भेजा जाता है जो आप यहाँ देखते हैं, SkitchCraft टीम को।",
+  "Only what you see here is sent. Bug reports and ideas become public GitHub issues; your e-mail stays private.": "केवल वही भेजा जाता है जो आप यहाँ देखते हैं। बग रिपोर्ट और सुझाव सार्वजनिक GitHub issue बन जाते हैं; आपका ई-मेल निजी रहता है।",
   "Thank you! Your message was sent.": "धन्यवाद! आपका संदेश भेज दिया गया।",
   "Send feedback · SkitchCraft": "प्रतिक्रिया भेजें · SkitchCraft",
   "This picture could not be added.": "यह तस्वीर जोड़ी नहीं जा सकी।",

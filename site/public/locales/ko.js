@@ -488,7 +488,7 @@ export default {
   "Your e-mail (optional, so we can answer)": "이메일(선택 사항, 답변을 드릴 수 있도록)",
   "Attach diagnostics (version, system and recent log)": "진단 정보 첨부(버전, 시스템 및 최근 로그)",
   "See what is attached": "첨부되는 내용 보기",
-  "Only what you see here is sent, to the SkitchCraft team.": "여기에 보이는 내용만 SkitchCraft 팀에 전송됩니다.",
+  "Only what you see here is sent. Bug reports and ideas become public GitHub issues; your e-mail stays private.": "여기에 보이는 내용만 전송됩니다. 버그 신고와 아이디어는 공개 GitHub 이슈로 등록되며, 이메일 주소는 공개되지 않습니다.",
   "Thank you! Your message was sent.": "감사합니다! 메시지를 보냈습니다.",
   "Send feedback · SkitchCraft": "피드백 보내기 · SkitchCraft",
   "This picture could not be added.": "이 이미지를 추가할 수 없습니다.",

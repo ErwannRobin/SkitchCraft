@@ -3,6 +3,8 @@ name = "sc-capture"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 publish.workspace = true
 description = "Screen capture and clipboard image input (contract: docs/p0-completion.md, section sc-capture)."
 

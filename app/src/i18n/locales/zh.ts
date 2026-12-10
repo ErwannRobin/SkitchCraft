@@ -759,7 +759,7 @@ const strings: Record<string, string> = {
   "Your e-mail (optional, so we can answer)": "你的电子邮件（可选，便于我们回复）",
   "Attach diagnostics (version, system and recent log)": "附加诊断信息（版本、系统和最近的日志）",
   "See what is attached": "查看附加的内容",
-  "Only what you see here is sent, to the SkitchCraft team.": "只会发送你在这里看到的内容，发送给 SkitchCraft 团队。",
+  "Only what you see here is sent. Bug reports and ideas become public GitHub issues; your e-mail stays private.": "只会发送你在这里看到的内容。错误报告和建议会成为公开的 GitHub issue；你的邮箱地址不会公开。",
   "Continue in your browser": "在浏览器中继续",
   "Opens this form on skitchcraft.com, with your message and the diagnostics. The screenshot stays here.": "在 skitchcraft.com 上打开此表单，带上你的消息和诊断信息。截图会留在这里。",
   "The feedback page could not be opened.": "无法打开反馈页面。",

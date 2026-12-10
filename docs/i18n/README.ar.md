@@ -279,6 +279,6 @@ app/src-tauri        Tauri 2 shell (commands + sc:// tile protocol)
 
 ## الترخيص
 
-سيُعلن عن الترخيص مع أول إصدار عام.
+يُنشَر SkitchCraft بموجب [رخصة MIT](../../LICENSE). تحتفظ الرسوم المضمّنة برخصتها الخاصة: [Fluent Emoji](../../assets/emoji/LICENSE) (MIT) و[خط Gabarito](../../site/public/fonts/OFL.txt) للموقع (SIL Open Font License 1.1).
 
 </div>

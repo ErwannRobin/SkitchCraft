@@ -488,7 +488,7 @@ export default {
   "Your e-mail (optional, so we can answer)": "อีเมลของคุณ (ไม่บังคับ เพื่อให้เราตอบกลับได้)",
   "Attach diagnostics (version, system and recent log)": "แนบข้อมูลการวินิจฉัย (เวอร์ชัน ระบบ และบันทึกล่าสุด)",
   "See what is attached": "ดูสิ่งที่แนบ",
-  "Only what you see here is sent, to the SkitchCraft team.": "จะส่งเฉพาะสิ่งที่คุณเห็นตรงนี้ไปยังทีม SkitchCraft เท่านั้น",
+  "Only what you see here is sent. Bug reports and ideas become public GitHub issues; your e-mail stays private.": "จะส่งเฉพาะสิ่งที่คุณเห็นที่นี่ รายงานข้อบกพร่องและไอเดียจะกลายเป็น issue สาธารณะบน GitHub ส่วนอีเมลของคุณจะเก็บเป็นความลับ",
   "Thank you! Your message was sent.": "ขอบคุณ! ส่งข้อความของคุณแล้ว",
   "Send feedback · SkitchCraft": "ส่งความคิดเห็น · SkitchCraft",
   "This picture could not be added.": "ไม่สามารถเพิ่มภาพนี้ได้",

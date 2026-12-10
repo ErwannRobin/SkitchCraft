@@ -3,6 +3,8 @@ name = "sc-edit"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 publish.workspace = true
 description = "Destructive image operations behind the advanced commands (on-device only)."
 

@@ -1,5 +1,7 @@
 // Bug reports, crash reports and ideas sent as feedback become issues of the project's GitHub repository
-// (`env.GITHUB_REPO`, "owner/name", a private repository), made with the Worker secret `env.GITHUB_TOKEN`. Each issue is
+// (`env.GITHUB_REPO`, "owner/name", a public repository), made with the Worker secret `env.GITHUB_TOKEN`. The issue
+// never shows the sender's e-mail: when they gave one, the message is also kept in Workers KV for the admin page, and
+// the issue and that copy link to each other (src/feedback.js). Each issue is
 // labelled with its kind, the system and the app version, so they can be filtered on GitHub. GitHub creates a label the
 // first time it is used. Screenshots stay in Workers KV: the issue shows them, folded, from their public address
 // (SCREENSHOT_PATH in src/shared.js), which GitHub fetches through its image proxy.
@@ -43,8 +45,12 @@ function fenced(text) {
   return `${fence}text\n${text}\n${fence}`;
 }
 
-/** The issue's Markdown: the message as typed, a table of what came with it, and the screenshot and diagnostics folded. */
-export function issueBody(record, siteOrigin) {
+/**
+ * The issue's Markdown: the message as typed, a table of what came with it, and the screenshot and diagnostics folded.
+ * `adminUrl` is the address of the private copy on the admin page, when the sender gave an e-mail; the e-mail itself is
+ * never in the issue.
+ */
+export function issueBody(record, siteOrigin, adminUrl = null) {
   const shotUrl = record.screenshot ? screenshotUrl(record.screenshot, siteOrigin) : null;
   const shot = shotUrl ? `[open](${shotUrl}) (below)` : "none";
   const rows = [
@@ -54,7 +60,7 @@ export function issueBody(record, siteOrigin) {
     ["System", record.platform || "unknown"],
     ["Language", record.locale || "unknown"],
     ["Country", record.country || "unknown"],
-    ["E-mail", record.email ? `\`${record.email}\`` : "none"],
+    ["Reply", adminUrl ? `the sender left an e-mail, kept private: [admin page](${adminUrl})` : "no e-mail given"],
     ["Screenshot", shot],
     ["Received", record.createdAt],
   ];
@@ -81,8 +87,8 @@ async function post(env, issue) {
 }
 
 /** Files the record as an issue; returns its address. Throws when GitHub refuses it. */
-export async function fileIssue(record, env, siteOrigin) {
-  const issue = { title: issueTitle(record), body: issueBody(record, siteOrigin), labels: issueLabels(record) };
+export async function fileIssue(record, env, siteOrigin, adminUrl = null) {
+  const issue = { title: issueTitle(record), body: issueBody(record, siteOrigin, adminUrl), labels: issueLabels(record) };
   let res = await post(env, issue);
   // 422: a label GitHub would not take (the token may not create labels); the table still names the system and version.
   if (res.status === 422) res = await post(env, { ...issue, labels: [] });

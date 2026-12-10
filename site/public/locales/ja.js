@@ -488,7 +488,7 @@ export default {
   "Your e-mail (optional, so we can answer)": "メールアドレス（任意、返信が必要な場合）",
   "Attach diagnostics (version, system and recent log)": "診断情報を添付（バージョン、システム、最近のログ）",
   "See what is attached": "添付される内容を見る",
-  "Only what you see here is sent, to the SkitchCraft team.": "ここに表示されている内容だけが SkitchCraft チームに送信されます。",
+  "Only what you see here is sent. Bug reports and ideas become public GitHub issues; your e-mail stays private.": "送信されるのはここに表示されている内容だけです。バグ報告とアイデアは公開の GitHub Issue になります。メールアドレスは公開されません。",
   "Thank you! Your message was sent.": "ありがとうございます！メッセージを送信しました。",
   "Send feedback · SkitchCraft": "フィードバックを送信 · SkitchCraft",
   "This picture could not be added.": "この画像を追加できませんでした。",

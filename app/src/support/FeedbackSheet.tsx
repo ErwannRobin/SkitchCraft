@@ -139,7 +139,7 @@ export function FeedbackSheet({ draft, onDraft, version, loadDiagnostics, onCapt
                 <pre>{diagnostics ?? '…'}</pre>
               </details>
             )}
-            <p className="set-note">{t('Only what you see here is sent, to the SkitchCraft team.')}</p>
+            <p className="set-note">{t('Only what you see here is sent. Bug reports and ideas become public GitHub issues; your e-mail stays private.')}</p>
             <button type="button" className="link-btn support-web" disabled={state !== 'edit'} onClick={() => void continueInBrowser()}
               title={t('Opens this form on skitchcraft.com, with your message and the diagnostics. The screenshot stays here.')}>
               {t('Continue in your browser')}

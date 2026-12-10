@@ -277,4 +277,4 @@ SkitchCraft đứng trên vai của [Tauri](https://tauri.app/), [pdf.js](https:
 
 ## Giấy phép
 
-Giấy phép sẽ được công bố cùng với bản phát hành công khai đầu tiên.
+SkitchCraft được phát hành theo [Giấy phép MIT](../../LICENSE). Đồ họa đi kèm giữ giấy phép riêng: [Fluent Emoji](../../assets/emoji/LICENSE) (MIT) và [phông chữ Gabarito](../../site/public/fonts/OFL.txt) của trang web (SIL Open Font License 1.1).

@@ -282,4 +282,4 @@ SkitchCraft stands on the shoulders of [Tauri](https://tauri.app/), [pdf.js](htt
 
 ## License
 
-The license will be announced with the first public release.
+SkitchCraft is released under the [MIT License](LICENSE). Bundled artwork keeps its own license: the [Fluent Emoji](assets/emoji/LICENSE) (MIT) and the website's [Gabarito font](site/public/fonts/OFL.txt) (SIL Open Font License 1.1).
