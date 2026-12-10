@@ -465,6 +465,7 @@ export default {
   "How do I get SkitchCraft?": "SkitchCraft’i nasıl edinirim?",
   "Download it from this page, for macOS, Windows or Linux. It is free, in public beta, and it updates itself.": "Bu sayfadan macOS, Windows veya Linux için indirin. Ücretsizdir, herkese açık betadadır ve kendini günceller.",
   "SkitchCraft on X": "X’te SkitchCraft",
+  "Source code on GitHub": "GitHub’daki kaynak kod",
   "Page not found · SkitchCraft": "Sayfa bulunamadı · SkitchCraft",
   "Nothing to capture here": "Burada yakalanacak bir şey yok",
   "This page fell off the canvas.": "Bu sayfa tuvalin dışına düştü.",

@@ -465,6 +465,7 @@ export default {
   "How do I get SkitchCraft?": "Как получить SkitchCraft?",
   "Download it from this page, for macOS, Windows or Linux. It is free, in public beta, and it updates itself.": "Скачайте его на этой странице, для macOS, Windows или Linux. Он бесплатный, в открытой бете и обновляется сам.",
   "SkitchCraft on X": "SkitchCraft в X",
+  "Source code on GitHub": "Исходный код на GitHub",
   "Page not found · SkitchCraft": "Страница не найдена · SkitchCraft",
   "Nothing to capture here": "Здесь нечего снимать",
   "This page fell off the canvas.": "Эта страница упала с холста.",

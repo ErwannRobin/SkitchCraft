@@ -465,6 +465,7 @@ export default {
   "How do I get SkitchCraft?": "Làm sao để có SkitchCraft?",
   "Download it from this page, for macOS, Windows or Linux. It is free, in public beta, and it updates itself.": "Tải từ trang này, cho macOS, Windows hoặc Linux. Ứng dụng miễn phí, đang beta công khai và tự cập nhật.",
   "SkitchCraft on X": "SkitchCraft trên X",
+  "Source code on GitHub": "Mã nguồn trên GitHub",
   "Page not found · SkitchCraft": "Không tìm thấy trang · SkitchCraft",
   "Nothing to capture here": "Ở đây chẳng có gì để chụp",
   "This page fell off the canvas.": "Trang này đã rơi khỏi khung vẽ.",
