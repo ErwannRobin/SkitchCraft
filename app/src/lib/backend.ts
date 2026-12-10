@@ -126,6 +126,9 @@ export interface Backend {
   fetchFrame(animationId: number, index: number): Promise<ArrayBuffer>;
   /** Native open dialog with multiple selection; [] when cancelled. */
   pickFiles(): Promise<string[]>;
+  /** Browser mock only: files dropped on the page, kept in memory; resolves to the paths that open them (pictures and
+   * PDFs; other files are left out). */
+  addBrowserFiles?(files: File[]): Promise<string[]>;
   /** One native Open panel for pictures and folders together (macOS only); [] when cancelled. */
   pickOpenPaths?(): Promise<string[]>;
   /** Existing files/folders passed on the command line at launch. Returned once; later calls get []. */
@@ -662,6 +665,13 @@ function loadShowcase(): Promise<Showcase | null> {
 }
 const baseName = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
+/** Files the visitor dropped on the page (browser mock, e.g. the online demo): read in the browser, never uploaded. */
+const DROPPED_FOLDER = '/Dropped files';
+const DROPPED_LISTING = 3;
+const droppedFiles = new Map<string, { file: File; picture?: HTMLImageElement }>();
+const droppedPdf = (path: string) => droppedFiles.get(path)
+  ?? [...droppedFiles].find(([p]) => /\.pdf$/i.test(p) && path.startsWith(`${p.replace(/\.pdf$/i, '')} p`))?.[1];
+
 const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((res, rej) => {
     const t = setTimeout(res, ms);
@@ -682,7 +692,8 @@ class MockBackend implements Backend {
   async openImage(path: string): Promise<ImageSummary> {
     await sleep(30);
     const name = path.split(/[\\/]/).pop() || 'mock.jpg';
-    const picture = (this.showcase = await loadShowcase())?.pictures.get(name);
+    const show = this.showcase = await loadShowcase();
+    const picture = droppedFiles.get(path)?.picture ?? show?.pictures.get(name);
     if (picture) {
       const d = this.docs.get(1)!;
       Object.assign(d, { fileName: name, picture, width: picture.naturalWidth, height: picture.naturalHeight, levels: mockLevels(picture.naturalWidth, picture.naturalHeight) });
@@ -710,6 +721,11 @@ class MockBackend implements Backend {
   }
   async closeImage() {}
   async listFolder(path: string, sort: FolderSort = 'name'): Promise<FolderListing> {
+    if (path === DROPPED_FOLDER || path.startsWith(`${DROPPED_FOLDER}/`)) {
+      const entries: FolderEntry[] = [...droppedFiles].map(([p, { file }]) => ({ path: p, name: file.name, size: file.size, modifiedMs: file.lastModified }));
+      const idx = entries.findIndex((e) => e.path === path);
+      return { listingId: DROPPED_LISTING, folder: DROPPED_FOLDER, entries, selectedIndex: idx >= 0 ? idx : null };
+    }
     const show = this.showcase = await loadShowcase();
     if (show) {
       const entries: FolderEntry[] = show.manifest.files.map((f, i) => ({ path: `${show.folder}/${f.name}`, name: f.name, size: 1_200_000 + i * 310_000, modifiedMs: 1_790_000_000_000 - i * 3_600_000 }));
@@ -813,10 +829,14 @@ class MockBackend implements Backend {
     return g.getImageData(0, 0, w, h).data.buffer.slice(0) as ArrayBuffer;
   }
   thumbUrl(listingId: number, index: number) {
-    if (this.showcase) {
+    if (listingId === DROPPED_LISTING) {
+      const own = [...droppedFiles.values()][index];
+      if (own?.picture) return own.picture.src;
+    }
+    if (this.showcase || listingId === DROPPED_LISTING) {
       // the folder's own pictures; any other listing (a PDF's pages) gets a plain page of text lines
-      const shown = listingId === 1 ? this.showcase.manifest.files[index] : null;
-      if (shown) return this.showcase.pictures.get(shown.name)?.src ?? '';
+      const shown = listingId === 1 && this.showcase ? this.showcase.manifest.files[index] : null;
+      if (shown) return this.showcase?.pictures.get(shown.name)?.src ?? '';
       const c = document.createElement('canvas'); c.width = 186; c.height = 240;
       const g = c.getContext('2d')!;
       g.fillStyle = '#fff'; g.fillRect(0, 0, 186, 240); g.fillStyle = '#c9ccd3';
@@ -840,6 +860,25 @@ class MockBackend implements Backend {
   }
   async pickFile() { return '/mock/photos/IMG_0001.jpg'; }
   async pickFiles() { return ['/mock/photos/IMG_0001.jpg', '/mock/photos/IMG_0002.jpg', '/mock/photos/IMG_0003.jpg']; }
+  async addBrowserFiles(files: File[]): Promise<string[]> {
+    const paths: string[] = [];
+    for (const file of files) {
+      const path = `${DROPPED_FOLDER}/${file.name}`;
+      if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
+        droppedFiles.set(path.replace(/(\.pdf)?$/i, '.pdf'), { file });
+        paths.push(path.replace(/(\.pdf)?$/i, '.pdf'));
+      } else if (/^image\/(png|jpeg|webp|bmp)$/.test(file.type)) {
+        const picture = new Image();
+        picture.src = URL.createObjectURL(file);
+        try { await picture.decode(); } catch { URL.revokeObjectURL(picture.src); continue; }
+        const old = droppedFiles.get(path)?.picture;
+        if (old) URL.revokeObjectURL(old.src);
+        droppedFiles.set(path, { file, picture });
+        paths.push(path);
+      }
+    }
+    return paths;
+  }
   async pickFolder() { return '/mock/photos'; }
   async pickOpenPaths() { return ['/mock/photos/IMG_0001.jpg']; }
   async pickSavePath(n: string) { return `/mock/${n}`; }
@@ -885,6 +924,8 @@ class MockBackend implements Backend {
   /** A small two-page PDF written by hand (the browser mock cannot read files); a name with "scan" has no text of its own. */
   async readPdf(path = ''): Promise<ArrayBuffer> {
     await sleep(10);
+    const own = droppedPdf(path);
+    if (own) return own.file.arrayBuffer();
     // `?pdf=<url>`: a real PDF, fetched (to try real documents and fonts in a browser)
     const real = new URLSearchParams(window.location.search).get('pdf');
     if (real) return (await fetch(real)).arrayBuffer();
