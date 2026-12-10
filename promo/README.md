@@ -20,7 +20,8 @@ A page to make one video at a time: watch it, change it, export it.
   <kbd>F</kbd> full screen.
 - **Top bar**: the length (15, 20, 30, 45, 60, 90 s) and the theme (light, dark: the app is shown in its dark mode).
   The length is a most: no scene lingers in silence after its line (`HOLD` in `plan.js`), so when a language's
-  lines are short the video ends early, e.g. a "90 s" English video lasts about 72 s. The summary shows the real
+  lines are short the video ends early. The 90 s video (all 13 scenes) is paced briskly (`PACE` in `plan.js`: shorter
+  holds and scene minimums) and lasts about 60 s in English; the others, e.g. a "60 s" one, fill their length. The summary shows the real
   length.
 - **Export panel**: the frame (16:9, 9:16, 1:1, 4:5), the resolution (720p to 4K), the frame rate, the quality, the
   file format (MP4, WebM, MOV ProRes: hover one for its pros and cons; the estimated file size shows under it), the

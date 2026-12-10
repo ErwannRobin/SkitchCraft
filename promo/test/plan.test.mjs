@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { CONTAINER_NAMES, CONTAINER_NOTES, COVER, CTAS, FORMATS, FPS, QUALITIES, HOLD, LEAD, LENGTHS, MAX_TEMPO, OUTRO_TAIL, RESOLUTIONS, SCENES, STORYBOARDS, TAIL, TRANSITION, coverFrame, coverFrames, estimateSpeech, estimateSize, fileName, formatSize, num, pixels, storyboard, subtitles, timeline, TYPING, typingLength, typingText } from '../plan.js';
+import { CONTAINER_NAMES, CONTAINER_NOTES, COVER, CTAS, FORMATS, FPS, QUALITIES, HOLD, LEAD, LENGTHS, MAX_TEMPO, OUTRO_TAIL, PACE, RESOLUTIONS, SCENES, STORYBOARDS, TAIL, TRANSITION, coverFrame, coverFrames, estimateSpeech, estimateSize, fileName, formatSize, num, pixels, storyboard, subtitles, timeline, TYPING, typingLength, typingText } from '../plan.js';
 
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 
@@ -28,11 +28,11 @@ test('the timeline fills at most the length, in order, with each line inside its
     const scenes = storyboard(length);
     const speech = scenes.map((s) => estimateSpeech(s.line));
     const plan = timeline({ length, scenes, speech, fps: 30 });
-    assert.ok(plan.length <= length + 1e-9 && plan.length > length * 0.7, `${length}s lasts ${plan.length.toFixed(1)}s`);
+    assert.ok(plan.length <= length + 1e-9 && plan.length > length * (PACE[length] ? 0.6 : 0.7), `${length}s lasts ${plan.length.toFixed(1)}s`);
     assert.equal(plan.frames, Math.round(plan.length * 30));
     assert.ok(Math.abs(sum(plan.scenes.map((s) => s.dur)) - plan.length) < 1e-9);
     plan.scenes.forEach((s, i) => {
-      assert.ok(s.dur >= SCENES[s.id].min - 1e-9, `${length}s ${s.id} lasts at least its minimum`);
+      assert.ok(s.dur >= SCENES[s.id].min * (PACE[length]?.min ?? 1) - 1e-9, `${length}s ${s.id} lasts at least its minimum`);
       if (i) assert.ok(Math.abs(s.start - (plan.scenes[i - 1].start + plan.scenes[i - 1].dur)) < 1e-9);
       assert.ok(s.speech.start >= s.start && s.speech.start + s.speech.dur <= s.start + s.dur, `${length}s ${s.id}: the line fits`);
       if (i) assert.ok(s.speech.start - TRANSITION >= plan.scenes[i - 1].speech.start + plan.scenes[i - 1].speech.dur - 1e-9, 'lines never overlap');
@@ -53,9 +53,12 @@ test('no scene lingers in silence: a long video with short lines ends early', ()
   const scenes = storyboard(90), speech = scenes.map(() => 2.5);
   const plan = timeline({ length: 90, scenes, speech });
   assert.ok(plan.length < 90, `ends at ${plan.length.toFixed(1)}s`);
+  // the 90 s video is brisk: all 13 scenes in about a minute
+  assert.equal(plan.scenes.length, 13);
+  assert.ok(plan.length < 65, `ends at ${plan.length.toFixed(1)}s`);
   for (const s of plan.scenes) {
-    const needed = Math.max(SCENES[s.id].min, LEAD + s.speech.dur + (s.id === 'outro' ? OUTRO_TAIL : TAIL));
-    assert.ok(s.dur - needed <= HOLD * SCENES[s.id].weight + 1e-9, `${s.id} lingers ${(s.dur - needed).toFixed(2)}s`);
+    const needed = Math.max(SCENES[s.id].min * PACE[90].min, LEAD + s.speech.dur + (s.id === 'outro' ? OUTRO_TAIL : TAIL));
+    assert.ok(s.dur - needed <= PACE[90].hold * SCENES[s.id].weight + 1e-9, `${s.id} lingers ${(s.dur - needed).toFixed(2)}s`);
   }
   // a short video is still filled
   const short = storyboard(30);
