@@ -17,11 +17,11 @@ natord = "1.0.9"
 notify = "8.2.1"
 quick-xml = "0.42"
 rayon = "1.12.0"
-sc-oscodec = { version = "0.1.5", path = "../sc-oscodec" } # size of HEIC and RAW files
+sc-oscodec = { version = "0.2.0", path = "../sc-oscodec" } # size of HEIC and RAW files
 serde = { version = "1.0.229", features = ["derive"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 serde_json = "1.0.154"
 tempfile = "3.27.0"
-sc-ora = { version = "0.1.5", path = "../sc-ora" }
+sc-ora = { version = "0.2.0", path = "../sc-ora" }
