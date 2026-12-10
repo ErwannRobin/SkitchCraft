@@ -130,6 +130,69 @@
         "mimeType": "video/webm"
       },
       {
+        "ext": ["heic", "heif", "hif"],
+        "name": "HEIF image",
+        "description": "HEIC / HEIF image",
+        "role": "Viewer",
+        "mimeType": "image/heif"
+      },
+      {
+        "ext": ["jxl"],
+        "name": "JPEG XL image",
+        "description": "JPEG XL image",
+        "role": "Viewer",
+        "mimeType": "image/jxl"
+      },
+      {
+        "ext": ["psd"],
+        "name": "Photoshop document",
+        "description": "Photoshop document (flattened image)",
+        "role": "Viewer",
+        "mimeType": "image/vnd.adobe.photoshop"
+      },
+      {
+        "ext": ["dng", "cr2", "cr3", "crw", "nef", "nrw", "arw", "srf", "sr2", "raf", "orf", "rw2", "rwl", "pef", "srw", "x3f", "erf", "3fr", "fff", "iiq", "mos", "mef", "mrw", "kdc", "dcr"],
+        "name": "Camera RAW image",
+        "description": "Camera RAW image",
+        "role": "Viewer",
+        "mimeType": "image/x-raw"
+      },
+      {
+        "ext": ["ico"],
+        "name": "Windows icon",
+        "description": "Windows icon",
+        "role": "Viewer",
+        "mimeType": "image/x-icon"
+      },
+      {
+        "ext": ["tga"],
+        "name": "TGA image",
+        "description": "Truevision TGA image",
+        "role": "Viewer",
+        "mimeType": "image/x-tga"
+      },
+      {
+        "ext": ["exr"],
+        "name": "OpenEXR image",
+        "description": "OpenEXR image",
+        "role": "Viewer",
+        "mimeType": "image/x-exr"
+      },
+      {
+        "ext": ["hdr"],
+        "name": "Radiance HDR image",
+        "description": "Radiance HDR image",
+        "role": "Viewer",
+        "mimeType": "image/vnd.radiance"
+      },
+      {
+        "ext": ["qoi"],
+        "name": "QOI image",
+        "description": "QOI image",
+        "role": "Viewer",
+        "mimeType": "image/qoi"
+      },
+      {
         "ext": ["ora"],
         "name": "OpenRaster image",
         "description": "OpenRaster image",

@@ -31,6 +31,11 @@ pub fn read_dimensions(path: &Path) -> Option<(u32, u32)> {
     let (w, h) = match ext.as_str() {
         "ora" => ora_size(path)?,
         "svg" | "svgz" => svg_size(path)?,
+        "psd" => psd_size(path)?,
+        "jxl" => jxl_size(path)?,
+        "heic" | "heif" | "hif" | "dng" | "cr2" | "cr3" | "crw" | "nef" | "nrw" | "arw" | "srf"
+        | "sr2" | "raf" | "orf" | "rw2" | "rwl" | "pef" | "srw" | "x3f" | "erf" | "3fr" | "fff"
+        | "iiq" | "mos" | "mef" | "mrw" | "kdc" | "dcr" => sc_oscodec::dimensions(path)?,
         _ => raster_size(path)?,
     };
     (w > 0 && h > 0).then_some((w, h))
@@ -47,6 +52,36 @@ fn raster_size(path: &Path) -> Option<(u32, u32)> {
     // EXIF orientations 5..=8 swap the axes.
     let swapped = decoder.orientation().is_ok_and(|o| o.to_exif() >= 5);
     Some(if swapped { (h, w) } else { (w, h) })
+}
+
+/// Width and height from a Photoshop header (big-endian height at 14, width at 18).
+fn psd_size(path: &Path) -> Option<(u32, u32)> {
+    let mut head = [0u8; 22];
+    File::open(path).ok()?.read_exact(&mut head).ok()?;
+    if &head[..4] != b"8BPS" {
+        return None;
+    }
+    let be = |i: usize| u32::from_be_bytes([head[i], head[i + 1], head[i + 2], head[i + 3]]);
+    Some((be(18), be(14)))
+}
+
+/// Most bytes of a JPEG XL file read for its header (it sits at the start, or after a few small boxes).
+const JXL_HEADER_BYTES: u64 = 1 << 20;
+
+/// Width and height of a JPEG XL file, orientation applied, from its header only.
+fn jxl_size(path: &Path) -> Option<(u32, u32)> {
+    let mut bytes = Vec::new();
+    File::open(path)
+        .ok()?
+        .take(JXL_HEADER_BYTES)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    let mut uninit = jxl_oxide::JxlImage::builder().build_uninit();
+    uninit.feed_bytes(&bytes).ok()?;
+    match uninit.try_init().ok()? {
+        jxl_oxide::InitializeResult::Initialized(img) => Some((img.width(), img.height())),
+        jxl_oxide::InitializeResult::NeedMoreData(_) => None,
+    }
 }
 
 fn ora_size(path: &Path) -> Option<(u32, u32)> {
