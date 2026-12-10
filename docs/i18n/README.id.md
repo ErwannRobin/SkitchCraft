@@ -277,4 +277,4 @@ SkitchCraft berdiri di atas pundak [Tauri](https://tauri.app/), [pdf.js](https:/
 
 ## Lisensi
 
-Lisensi akan diumumkan bersamaan dengan rilis publik pertama.
+SkitchCraft dirilis di bawah [Lisensi MIT](../../LICENSE). Karya grafis yang disertakan tetap memakai lisensinya sendiri: [Fluent Emoji](../../assets/emoji/LICENSE) (MIT) dan [font Gabarito](../../site/public/fonts/OFL.txt) situs web (SIL Open Font License 1.1).

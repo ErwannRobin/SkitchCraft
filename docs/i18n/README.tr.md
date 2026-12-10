@@ -276,4 +276,4 @@ SkitchCraft; [Tauri](https://tauri.app/), [pdf.js](https://mozilla.github.io/pdf
 
 ## Lisans
 
-Lisans, ilk herkese açık sürümle birlikte duyurulacak.
+SkitchCraft, [MIT Lisansı](../../LICENSE) ile yayımlanır. Birlikte gelen görseller kendi lisanslarını korur: [Fluent Emoji](../../assets/emoji/LICENSE) (MIT) ve web sitesinin [Gabarito yazı tipi](../../site/public/fonts/OFL.txt) (SIL Open Font License 1.1).

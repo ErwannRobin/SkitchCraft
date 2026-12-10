@@ -277,4 +277,4 @@ SkitchCraft দাঁড়িয়ে আছে [Tauri](https://tauri.app/), [
 
 ## লাইসেন্স
 
-প্রথম পাবলিক রিলিজের সঙ্গে লাইসেন্স ঘোষণা করা হবে।
+SkitchCraft [MIT লাইসেন্সের](../../LICENSE) অধীনে প্রকাশিত। সঙ্গে থাকা আর্টওয়ার্কের নিজস্ব লাইসেন্স রয়েছে: [Fluent Emoji](../../assets/emoji/LICENSE) (MIT) এবং ওয়েবসাইটের [Gabarito ফন্ট](../../site/public/fonts/OFL.txt) (SIL Open Font License 1.1)।

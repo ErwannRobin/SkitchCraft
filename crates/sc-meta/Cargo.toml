@@ -3,6 +3,8 @@ name = "sc-meta"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 publish.workspace = true
 description = "Read-only image metadata (EXIF) for the inspector."
 

@@ -276,4 +276,4 @@ SkitchCraft ต่อยอดจากผลงานของ [Tauri](https://
 
 ## สัญญาอนุญาต
 
-จะประกาศสัญญาอนุญาตพร้อมกับการเผยแพร่สู่สาธารณะครั้งแรก
+SkitchCraft เผยแพร่ภายใต้[สัญญาอนุญาต MIT](../../LICENSE) ส่วนงานกราฟิกที่รวมมาด้วยใช้สัญญาอนุญาตของตนเอง ได้แก่ [Fluent Emoji](../../assets/emoji/LICENSE) (MIT) และ[ฟอนต์ Gabarito](../../site/public/fonts/OFL.txt) ของเว็บไซต์ (SIL Open Font License 1.1)

@@ -6,6 +6,8 @@ members = ["crates/*", "app/src-tauri"]
 version = "0.1.5"
 edition = "2024"
 rust-version = "1.90"
+license = "MIT"
+repository = "https://github.com/ErwannRobin/SkitchCraft"
 publish = false
 
 # Image decoding is unusably slow without optimization; keep dependencies fast in dev/test builds.
