@@ -32,6 +32,24 @@ export function wheelNotches(e: WheelLike): number {
 }
 export const notchZoomFactor = (e: WheelLike) => Math.pow(NOTCH_ZOOM, -wheelNotches(e));
 
+/** Trackpad scroll (px) that makes one size step under Shift + wheel. */
+export const SIZE_STEP_PX = 60;
+
+/**
+ * Size steps of one Shift + wheel event (positive = bigger: scroll up), given the trackpad scroll carried over from the
+ * previous events (`acc`, px). A mouse wheel moves one step per notch; a trackpad one step per SIZE_STEP_PX of scroll.
+ * Shift turns a mouse wheel's vertical scroll into a horizontal one on macOS, so the larger axis counts.
+ */
+export function sizeWheelSteps(e: WheelLike, acc: number): { steps: number; acc: number } {
+  const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+  if (d === 0) return { steps: 0, acc };
+  if (isMouseWheel({ deltaMode: e.deltaMode, deltaX: 0, deltaY: d, wheelDeltaY: d === e.deltaY ? e.wheelDeltaY : undefined })) return { steps: -Math.sign(d), acc: 0 };
+  // a scroll the other way starts over
+  const a = (Math.sign(acc) === -Math.sign(d) ? 0 : acc) + d;
+  const n = Math.trunc(a / SIZE_STEP_PX);
+  return { steps: n === 0 ? 0 : -n, acc: a - n * SIZE_STEP_PX };
+}
+
 /** Zoom factor of a pinch delivered as ctrl+wheel (trackpad pinch on Chromium, ctrl + wheel on a mouse). */
 export function pinchWheelFactor(e: WheelLike): number {
   const dy = Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode === 1 ? 16 : 1)));

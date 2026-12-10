@@ -57,6 +57,12 @@ export const OUTLINE_CHOICES: { name: string; color: Color }[] = [
 /** The old S is gone: each step is the next bigger one (S was M, M was L, L was XL), with two new big steps. */
 export const SIZE_FACTORS: Record<SizeId, number> = { s: 1, m: 1.6, l: 2.4, xl: 3.4, xxl: 4.8 };
 
+/** The size steps, smallest first. */
+export const SIZE_STEPS = Object.keys(SIZE_FACTORS) as SizeId[];
+/** The size `delta` steps away from `size` (positive = bigger), kept within S..XXL. */
+export const stepSizeId = (size: SizeId, delta: number): SizeId =>
+  SIZE_STEPS[Math.max(0, Math.min(SIZE_STEPS.length - 1, SIZE_STEPS.indexOf(size) + Math.trunc(delta)))];
+
 /** Size an emoji gets when dragged from the side panel onto the picture (the tool default stays L). */
 export const DROP_EMOJI_SIZE: SizeId = 'm';
 /** Side (document px) of a placed emoji for a document whose base stroke width is `base`. */
@@ -117,6 +123,9 @@ export interface AnnotatorApi {
   style: ToolStyle;
   /** With a selection, colour / outline / size also restyle it (one undo step). */
   setStyle(patch: Partial<ToolStyle>): void;
+  /** Shift + wheel: moves the size `delta` steps (positive = bigger); with a selection, each selected element steps from its
+   * own size, live. Steps within 600 ms merge into one undo step. */
+  stepSize(delta: number): void;
   annotations: Annotation[];
   /** Changes the links of a PDF page: `fn` gets the list and returns it with link notes added, changed or removed, as one undoable step (the selection stays). */
   changeLinks(fn: (list: Annotation[]) => Annotation[]): void;

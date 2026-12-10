@@ -9,7 +9,7 @@ import { cancelEyedropper, useEyedropper } from '../ui/eyedropper';
 import { EyedropperOverlay } from './EyedropperOverlay';
 import { imagePixelAt } from './samplePoint';
 import { actualSizeScale, clampView, clipInset, fitView, imageToScreen, isFitNorm, normToView, pan, percentScale, revealView, screenToImage, viewToNorm, zoomAt, type Bounds, type NormView, type Size, type View } from './viewport';
-import { foldAngle, magnetRotation, notchZoomFactor, pinchWheelFactor, snapAngle, wheelAction, type WheelMode } from './wheel';
+import { foldAngle, magnetRotation, notchZoomFactor, pinchWheelFactor, sizeWheelSteps, snapAngle, wheelAction, type WheelMode } from './wheel';
 import { t } from '../i18n';
 
 export interface CanvasHandle {
@@ -79,6 +79,8 @@ interface Props {
   /** Draw only the backdrop: an animation plays above the canvas (annotating a GIF / APNG / WebP). */
   hideImage?: boolean;
   wheelMode?: WheelMode;
+  /** Shift + wheel steps the size by `steps` (positive = bigger) instead of panning; unset when no size applies. */
+  onSizeWheel?(steps: number): void;
   /** Rotation gesture without a selection, released past the dead zone: the snapped angle, clockwise degrees
    * in (-180, 180] (multiples of 30° or 45°). */
   onViewRotate?(degrees: number): void;
@@ -406,10 +408,19 @@ export const ImageCanvas = forwardRef<CanvasHandle, Props>(function ImageCanvas(
   useEffect(() => {
     const el = wrap.current!;
     const rel = (e: { clientX: number; clientY: number }) => { const r = el.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-    let pinch = 1;
+    let pinch = 1, sizeAcc = 0, sizeAt = 0;
     const onWheel = (e: WheelEvent) => {
       if (!docR.current) return;
-      e.preventDefault(); interact();
+      e.preventDefault();
+      const onSize = cb.current.onSizeWheel;
+      if (e.shiftKey && !e.ctrlKey && !e.metaKey && onSize) {
+        if (e.timeStamp - sizeAt > 300) sizeAcc = 0; // a new scroll starts from zero
+        sizeAt = e.timeStamp;
+        const r = sizeWheelSteps(e, sizeAcc); sizeAcc = r.acc;
+        if (r.steps) onSize(r.steps);
+        return;
+      }
+      interact();
       const k = e.deltaMode === 1 ? 16 : 1;
       if (e.ctrlKey || e.metaKey) {
         const f = pinchWheelFactor(e);

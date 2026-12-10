@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayedRotation, isMouseWheel, notchZoomFactor, pinchWheelFactor, snapQuarterTurns, wheelAction } from './wheel';
+import { displayedRotation, isMouseWheel, notchZoomFactor, pinchWheelFactor, SIZE_STEP_PX, sizeWheelSteps, snapQuarterTurns, wheelAction } from './wheel';
 
 const px = (deltaY: number, extra: Partial<{ deltaX: number; wheelDeltaY: number; deltaMode: number }> = {}) => ({ deltaMode: 0, deltaX: 0, deltaY, ...extra });
 
@@ -80,5 +80,29 @@ describe('rotation snapping', () => {
     expect(magnetRotation(43)).toBe(45);
     expect(magnetRotation(37.5)).toBe(37.5);
     expect(magnetRotation(-62)).toBe(-60);
+  });
+});
+
+describe('Shift + wheel size steps', () => {
+  it('a mouse notch is one step, scroll up = bigger', () => {
+    expect(sizeWheelSteps(px(-100), 0)).toEqual({ steps: 1, acc: 0 });
+    expect(sizeWheelSteps(px(300), 0)).toEqual({ steps: -1, acc: 0 });
+    expect(sizeWheelSteps(px(1, { deltaMode: 1 }), 0)).toEqual({ steps: -1, acc: 0 });
+  });
+  it('reads the horizontal axis that macOS turns a Shift + mouse wheel into', () => {
+    expect(sizeWheelSteps({ deltaMode: 0, deltaX: -100, deltaY: 0 }, 0).steps).toBe(1);
+    expect(sizeWheelSteps({ deltaMode: 0, deltaX: 4.5, deltaY: 0 }, 0)).toEqual({ steps: 0, acc: 4.5 });
+  });
+  it('a trackpad steps once per SIZE_STEP_PX, carrying the rest over', () => {
+    let acc = 0, steps = 0;
+    for (let i = 0; i < 10; i++) { const r = sizeWheelSteps(px(-15.5), acc); acc = r.acc; steps += r.steps; }
+    expect(steps).toBe(Math.trunc(155 / SIZE_STEP_PX));
+    expect(acc).toBeCloseTo(-(155 % SIZE_STEP_PX));
+  });
+  it('a trackpad scroll the other way starts over', () => {
+    expect(sizeWheelSteps(px(10.5), -50)).toEqual({ steps: 0, acc: 10.5 });
+  });
+  it('no movement changes nothing', () => {
+    expect(sizeWheelSteps(px(0), 12)).toEqual({ steps: 0, acc: 12 });
   });
 });

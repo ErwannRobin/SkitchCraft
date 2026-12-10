@@ -22,13 +22,14 @@ import { isMacPlatform } from '../lib/shortcuts';
 import { t } from '../i18n';
 import { markerCursor, toolCursor, toolGlyph } from '../ui/toolGlyphs';
 import { isAdvanced } from '../ui/advancedMode';
+import { sizeContext, sizeSubject } from '../ui/sizeGlyphs';
 import { movingBox, snapMove, snapResize, snapScale, snapTargets, SNAP_TOLERANCE_PX, type SnapGuide, type SnapTarget } from './snap';
 import { sameColor } from '../ui/color';
-import { convertBoxShape, restyleAnnotation, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
+import { convertBoxShape, restyleAnnotation, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 import {
   applyHandleDrag, hitSelectionHandle, marqueeIds, selectionCentre, selectionFrame, selectionHandles, snapBoxRatio, snapLineAngle, type HandleDrag, type HandleKind,
 } from './selection';
-import { DEFAULT_STYLE, SIZE_FACTORS, STAMPS, emojiBoxSize, type AnnotatorApi, type ImageEditExtra, type ArrangeWhere, type CropRatio, type PlaceItem, type PointMap, type SizeId, type ToolId, type ToolStyle } from './toolState';
+import { DEFAULT_STYLE, SIZE_FACTORS, STAMPS, emojiBoxSize, stepSizeId, type AnnotatorApi, type ImageEditExtra, type ArrangeWhere, type CropRatio, type PlaceItem, type PointMap, type SizeId, type ToolId, type ToolStyle } from './toolState';
 import { isAffineOn, mapAnnotation, mapRectBounds, rotateAnnotation, scaleAnnotation, withRotation } from './transform';
 
 export type Tool = ToolId;
@@ -168,6 +169,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const editorKey = useRef(0);
   const viewScale = useRef(1);
   const nudgeAt = useRef<{ t: number; list: Annotation[] } | null>(null);
+  const sizeStepAt = useRef<{ t: number; list: Annotation[] } | null>(null);
 
   /** Applies a history change at once (refs stay current within one event) and schedules the render. */
   /** Asked before a change that would drop the steps after this one (the user went back in the history). */
@@ -850,6 +852,25 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [push]);
 
+  const stepSize = useCallback((delta: number) => {
+    const cur = styleR.current, size = stepSizeId(cur.size, delta);
+    if (size !== cur.size) {
+      styleR.current = { ...cur, size }; // wheel events can come faster than renders
+      setStyleState((s) => ({ ...s, size }));
+    }
+    const ids = new Set(selR.current);
+    if (!ids.size) return;
+    // each selected element steps from its own size, live; steps close together are one undo step (like nudges)
+    const s = hR.current, now = performance.now(), base = baseWidth();
+    const next = s.list.map((a) => (ids.has(a.id) ? stepAnnotationSize(a, delta, base) : a));
+    if (next.every((a, i) => a === s.list[i])) return;
+    const last = sizeStepAt.current;
+    const merge = last && now - last.t < NUDGE_MERGE_MS && last.list === s.list && s.past.length > 0;
+    commit(() => (merge ? { ...s, list: next } : historyPush(s, next)));
+    sizeStepAt.current = { t: now, list: next };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [commit]);
+
   const escape = useCallback(() => {
     if (drag.current) { cancel(); return; }
     if (editorR.current) { cancelText(); return; }
@@ -893,7 +914,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     setDraft(null); setEditor(null); setCropDraft(null); setMarquee(null); setMarqueeShape('rect'); setTransforming(false);
     selR.current = []; setSelectedIds([]); pixelR.current = null; setPixelState(null); pixelShapeR.current = 'rect'; setPixelShapeState('rect');
     lastMoveR.current = null; hiddenR.current = false; setHiddenState(false);
-    drag.current = null; gesture.current = null; pen.current = []; pending.current = null; nudgeAt.current = null;
+    drag.current = null; gesture.current = null; pen.current = []; pending.current = null; nudgeAt.current = null; sizeStepAt.current = null;
   };
 
   /** Undo/redo; a crop draft belongs to one image, so it goes when the step shows another. */
@@ -954,6 +975,10 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     cursor: tool === 'select' ? undefined : tool === 'marker' ? markerCursor(nextStepNumber(h.list, stepStart), `rgb(${style.color.r}, ${style.color.g}, ${style.color.b})`) : toolCursor(tool === 'stamp' ? [] : toolGlyph(tool, style.shape, style.pen, style.redact),
       `rgb(${style.color.r}, ${style.color.g}, ${style.color.b})`, tool === 'text' ? 'beam' : 'cross'),
     hasSelection: selectedIds.length > 0,
+    // Shift + wheel steps the size where the size control applies (the tool's, or a selected element's)
+    onSizeWheel: (selectedIds.length
+      ? h.list.some((a) => selectedIds.includes(a.id) && sizeContext('select', undefined, sizeSubject(a)) !== null)
+      : sizeContext(tool, tool === 'pen' ? style.pen : style.shape) !== null) ? stepSize : undefined,
     onToolDown: down, onToolMove: move, onToolUp: up, onToolCancel: cancel,
     onToolDoubleClick: doubleClick, onToolHover: hover, onToolContextMenu: contextMenu,
     onGestureStart: gestureStart, onGestureUpdate: gestureUpdate, onGestureEnd: gestureEnd,
@@ -962,7 +987,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
 
   const api = {
     // AnnotatorApi
-    tool, setTool, style, setStyle,
+    tool, setTool, style, setStyle, stepSize,
     annotations: h.list, canUndo: h.past.length > 0, canRedo: h.future.length > 0,
     undo: () => { jumpedR.current = false; return stepHistory(historyUndo); },
     redo: () => { jumpedR.current = false; return stepHistory(historyRedo); },
