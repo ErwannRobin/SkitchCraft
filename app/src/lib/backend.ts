@@ -648,9 +648,13 @@ interface ShowcaseManifest {
   files: { name: string; url: string }[];
   /** `.skitchcraft` documents: the picture they hold (a name from `files`) and their objects. */
   documents?: Record<string, { source: string; annotations: Annotation[]; crop?: Rect | null }>;
+  /** Paths listed as recent files in a browser that has none yet (the online demo's welcome screen). */
+  recent?: string[];
 }
 interface Showcase { manifest: ShowcaseManifest; folder: string; pictures: Map<string, HTMLImageElement> }
 let showcaseLoad: Promise<Showcase | null> | null = null;
+/** Whether the page was opened with a showcase (the online demo): known at once, without loading it. */
+const showcaseRequested = () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('showcase');
 function loadShowcase(): Promise<Showcase | null> {
   showcaseLoad ??= (async () => {
     const url = new URLSearchParams(window.location.search).get('showcase');
@@ -684,6 +688,51 @@ function pictureLayer(picture: HTMLImageElement): ImageLayerData {
   const c = document.createElement('canvas'); c.width = picture.naturalWidth; c.height = picture.naturalHeight;
   c.getContext('2d')!.drawImage(picture, 0, 0);
   return { dataUrl: c.toDataURL('image/png'), width: c.width, height: c.height };
+}
+/** Browser copy: the picture (cropped, or with its transparent margin) and, over it, the annotations as the page shows
+ *  them (the annotation layer, without the selection and other overlays), written to the clipboard as a PNG. The
+ *  clipboard item is made at once, while the click or key that asked for it still counts (Safari requires it). */
+async function copyInBrowser(picture: HTMLImageElement, crop: Rect | null, pad: Padding | null): Promise<CopyReport> {
+  const started = performance.now();
+  const p = pad ?? { left: 0, top: 0, right: 0, bottom: 0 };
+  const width = Math.max(1, Math.round(crop ? crop.width : picture.naturalWidth + p.left + p.right));
+  const height = Math.max(1, Math.round(crop ? crop.height : picture.naturalHeight + p.top + p.bottom));
+  const ox = crop ? -crop.x : p.left, oy = crop ? -crop.y : p.top;
+  const png = (async () => {
+    const c = document.createElement('canvas'); c.width = width; c.height = height;
+    const g = c.getContext('2d')!;
+    g.drawImage(picture, ox, oy);
+    const layer = document.querySelector<SVGSVGElement>('svg.annot-layer');
+    if (layer) g.drawImage(await annotationPicture(layer, width, height, ox, oy), 0, 0);
+    return new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('the picture could not be encoded'))), 'image/png'));
+  })();
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+  await png;
+  return { width, height, renderMs: Math.round(performance.now() - started), redactionsVerified: true, warnings: [] };
+}
+/** The annotation layer drawn in document pixels (offset by `ox`, `oy`), as a picture. */
+async function annotationPicture(layer: SVGSVGElement, width: number, height: number, ox: number, oy: number): Promise<HTMLImageElement> {
+  const svg = layer.cloneNode(true) as SVGSVGElement;
+  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  svg.setAttribute('width', String(width)); svg.setAttribute('height', String(height));
+  svg.removeAttribute('style'); svg.removeAttribute('class');
+  const view = svg.querySelector(':scope > g');
+  if (view) {
+    view.setAttribute('transform', `translate(${ox} ${oy})`);
+    // the first group holds the annotations; the rest is the selection, guides and crop box
+    [...view.children].slice(1).forEach((n) => n.remove());
+  }
+  // a picture drawn from an SVG loads nothing: its images (emoji, pixelate previews) are put inside it
+  await Promise.all([...svg.querySelectorAll('image')].map(async (img) => {
+    const href = img.getAttribute('href');
+    if (!href || href.startsWith('data:')) return;
+    const blob = await (await fetch(href)).blob();
+    img.setAttribute('href', await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(r.result as string); r.readAsDataURL(blob); }));
+  }));
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
+  try {
+    const out = new Image(); out.src = url; await out.decode(); return out;
+  } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
 }
 const droppedPdf = (path: string) => droppedFiles.get(path)
   ?? [...droppedFiles].find(([p]) => /\.pdf$/i.test(p) && path.startsWith(`${p.replace(/\.pdf$/i, '')} p`))?.[1];
@@ -777,7 +826,13 @@ class MockBackend implements Backend {
     };
   }
   async preloadImages() {}
-  async copyFlattened(_d: number, _a: Annotation[], crop?: Rect | null): Promise<CopyReport> {
+  copyFlattened(docId: number, _a: Annotation[], crop?: Rect | null, pad?: Padding | null): Promise<CopyReport> {
+    // a real picture (the online demo): the picture and the annotations as shown, on the browser's clipboard
+    const picture = this.docs.get(docId)?.picture;
+    if (picture && typeof ClipboardItem !== 'undefined' && 'write' in (navigator.clipboard ?? {})) return copyInBrowser(picture, crop ?? null, pad ?? null);
+    return this.copyStandIn(crop);
+  }
+  private async copyStandIn(crop?: Rect | null): Promise<CopyReport> {
     await sleep(80);
     return { width: crop ? Math.round(crop.width) : MOCK_W, height: crop ? Math.round(crop.height) : MOCK_H, renderMs: 40, redactionsVerified: true, warnings: ['mock copy: clipboard untouched'] };
   }
@@ -879,8 +934,21 @@ class MockBackend implements Backend {
     }
     return u;
   }
-  async pickFile() { return '/mock/photos/IMG_0001.jpg'; }
-  async pickFiles() { return ['/mock/photos/IMG_0001.jpg', '/mock/photos/IMG_0002.jpg', '/mock/photos/IMG_0003.jpg']; }
+  // the online demo (showcase) asks the browser for the visitor's own files; the development mock answers at once
+  async pickFile() { return showcaseRequested() ? (await this.pickBrowserFiles(false))[0] ?? null : '/mock/photos/IMG_0001.jpg'; }
+  async pickFiles() { return showcaseRequested() ? this.pickBrowserFiles(true) : ['/mock/photos/IMG_0001.jpg', '/mock/photos/IMG_0002.jpg', '/mock/photos/IMG_0003.jpg']; }
+  /** The browser's file chooser (opened at once, while the click still counts), then the chosen files kept as dropped. */
+  private pickBrowserFiles(multiple: boolean): Promise<string[]> {
+    const input = document.createElement('input');
+    input.type = 'file'; input.multiple = multiple;
+    input.accept = 'image/*,.pdf,application/pdf';
+    const chosen = new Promise<File[]>((res) => {
+      input.addEventListener('change', () => res([...(input.files ?? [])]), { once: true });
+      input.addEventListener('cancel', () => res([]), { once: true });
+    });
+    input.click();
+    return chosen.then((files) => this.addBrowserFiles(files));
+  }
   async addBrowserFiles(files: File[]): Promise<string[]> {
     const paths: string[] = [];
     for (const file of files) {
@@ -919,7 +987,7 @@ class MockBackend implements Backend {
     return file && picture ? { file, picture } : null;
   }
   async pickFolder() { return '/mock/photos'; }
-  async pickOpenPaths() { return ['/mock/photos/IMG_0001.jpg']; }
+  async pickOpenPaths() { return showcaseRequested() ? this.pickBrowserFiles(true) : ['/mock/photos/IMG_0001.jpg']; }
   async pickSavePath(n: string) { return `/mock/${n}`; }
   async pickMediaSavePath(n: string) { return `/mock/${n}`; }
   async probeMedia(path: string): Promise<MediaProbe | null> {
@@ -994,7 +1062,14 @@ class MockBackend implements Backend {
     out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
     return new TextEncoder().encode(out).buffer as ArrayBuffer;
   }
-  async writePdfPage(pdfPath: string, index: number) { await sleep(5); return pdfPath.replace(/\.pdf$/i, ` p${String(index + 1).padStart(4, '0')}.png`); }
+  async writePdfPage(pdfPath: string, index: number, png?: Uint8Array) {
+    await sleep(5);
+    const path = pdfPath.replace(/\.pdf$/i, ` p${String(index + 1).padStart(4, '0')}.png`);
+    // the page as pdf.js drew it: opened (and copied) as the page's picture
+    const picture = png && await decodePicture(new Blob([png as BlobPart], { type: 'image/png' }));
+    if (picture) droppedFiles.set(path, { file: new File([png as BlobPart], baseName(path), { type: 'image/png' }), picture });
+    return path;
+  }
   async exportPdf(): Promise<PdfSaveNotes> { await sleep(50); return { standardFont: 0, covered: 0, flattenedPages: 0, lostChars: 0 }; }
   async toggleFillScreen() { return false; }
   async centerWindow() {}
@@ -1325,9 +1400,20 @@ class MockBackend implements Backend {
   async setCaptureShortcuts(shortcuts: CaptureShortcuts): Promise<ShortcutState> { this.store.set('shortcuts', shortcuts); return { shortcuts, errors: [] }; }
   onCaptureShortcut(cb: (mode: CaptureMode) => void) { return this.on<CaptureMode>('capture-shortcut', cb); }
   onRecordShortcut(cb: (mode: CaptureMode) => void) { return this.on<CaptureMode>('record-shortcut', cb); }
-  async recentList(limit = 20): Promise<RecentFile[]> { return this.store.get<RecentFile[]>('recents', []).slice(0, limit); }
+  /** The recent files kept in this browser; before any, the showcase's (`recent` in its manifest). */
+  private async recents(): Promise<RecentFile[]> {
+    const kept = this.store.get<RecentFile[] | null>('recents', null);
+    if (kept) return kept;
+    const show = await loadShowcase();
+    return (show?.manifest.recent ?? []).map((path, i) => ({
+      path, fileName: baseName(path), lastOpenedMs: Date.now() - (i + 1) * 3_600_000, fileType: path.split('.').pop() ?? null, width: null, height: null, exists: true,
+    }));
+  }
+  async recentList(limit = 20): Promise<RecentFile[]> { return (await this.recents()).slice(0, limit); }
   async recentAdd(path: string, info: { fileType?: string; width?: number; height?: number } = {}) {
-    const rest = this.store.get<RecentFile[]>('recents', []).filter((r) => r.path !== path);
+    // a dropped or pasted file lives in this page only: after a reload it could not be opened again
+    if (path.startsWith(`${DROPPED_FOLDER}/`)) return;
+    const rest = (await this.recents()).filter((r) => r.path !== path);
     const entry: RecentFile = { path, fileName: path.split(/[\\/]/).pop() || path, lastOpenedMs: Date.now(), fileType: info.fileType ?? null, width: info.width ?? null, height: info.height ?? null, exists: true };
     this.store.set('recents', [entry, ...rest].slice(0, 50));
     this.emit('recents-changed', null);

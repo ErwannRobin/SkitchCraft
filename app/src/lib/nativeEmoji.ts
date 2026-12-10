@@ -18,6 +18,8 @@ function canvas(w: number, h: number): CanvasRenderingContext2D | null {
 
 /** Small canvas used to test which emoji the system font draws. */
 const PROBE = 24;
+/** The probe's text colour: a colour emoji font ignores it, a plain font (or a missing-glyph box) draws in it. */
+const INK: readonly [number, number, number] = [255, 0, 254];
 let probe: { g: CanvasRenderingContext2D; missing: Uint8ClampedArray; width: number } | null | undefined;
 function probeDraw(g: CanvasRenderingContext2D, char: string): Uint8ClampedArray {
   g.clearRect(0, 0, g.canvas.width, g.canvas.height);
@@ -30,6 +32,7 @@ function getProbe() {
   if (g) {
     g.font = `${PROBE}px ${EMOJI_FONT}`;
     g.textBaseline = 'middle';
+    g.fillStyle = `rgb(${INK.join(', ')})`;
     // U+1FFFE is a noncharacter (never assigned): every font draws its "missing glyph" box for it.
     probe = { g, missing: probeDraw(g, '\u{1FFFE}'), width: g.measureText('\u{1F600}').width };
   } else probe = null;
@@ -46,13 +49,17 @@ export function systemDrawsEmoji(char: string): boolean {
   let ok = false;
   if (p && p.width > 0 && p.g.measureText(char).width <= p.width * 1.4) {
     const px = probeDraw(p.g, char);
-    let ink = false, missing = true;
+    // missing: the box U+1FFFE gets, or a glyph drawn in the text colour. Some systems draw a missing emoji as a box
+    // with its code inside ("01FAEB"), different for each code: only its colour gives it away.
+    let ink = 0, plain = 0, missing = true;
     for (let i = 3; i < px.length; i += 4) {
-      if (px[i] > 32) ink = true;
+      if (px[i] > 32) {
+        ink++;
+        if (Math.abs(px[i - 3] - INK[0]) < 8 && Math.abs(px[i - 2] - INK[1]) < 8 && Math.abs(px[i - 1] - INK[2]) < 8) plain++;
+      }
       if (px[i] !== p.missing[i]) missing = false;
-      if (ink && !missing) break;
     }
-    ok = ink && !missing;
+    ok = ink > 0 && !missing && plain < ink / 2;
   }
   drawn.set(char, ok);
   return ok;
