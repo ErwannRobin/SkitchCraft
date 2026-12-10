@@ -129,6 +129,8 @@ export interface Backend {
   /** Browser mock only: files dropped on the page, kept in memory; resolves to the paths that open them (pictures and
    * PDFs; other files are left out). */
   addBrowserFiles?(files: File[]): Promise<string[]>;
+  /** Browser mock only: the pictures of a `paste` event, for the paste that follows (its clipboard image). */
+  setBrowserClipboard?(files: File[]): void;
   /** One native Open panel for pictures and folders together (macOS only); [] when cancelled. */
   pickOpenPaths?(): Promise<string[]>;
   /** Existing files/folders passed on the command line at launch. Returned once; later calls get []. */
@@ -669,6 +671,20 @@ const baseName = (p: string) => p.split(/[\\/]/).pop() ?? p;
 const DROPPED_FOLDER = '/Dropped files';
 const DROPPED_LISTING = 3;
 const droppedFiles = new Map<string, { file: File; picture?: HTMLImageElement }>();
+/** A picture the browser can show: by its type, or by its name when the browser gives no type. */
+const PICTURE_NAME = /\.(png|jpe?g|webp|bmp|gif|avif|heic|heif|svg|ico)$/i;
+const isPicture = (file: File) => file.type ? file.type.startsWith('image/') : PICTURE_NAME.test(file.name);
+/** The picture's pixels, decoded by the browser; null when it cannot show this format. */
+async function decodePicture(file: Blob): Promise<HTMLImageElement | null> {
+  const picture = new Image();
+  picture.src = URL.createObjectURL(file);
+  try { await picture.decode(); return picture; } catch { URL.revokeObjectURL(picture.src); return null; }
+}
+function pictureLayer(picture: HTMLImageElement): ImageLayerData {
+  const c = document.createElement('canvas'); c.width = picture.naturalWidth; c.height = picture.naturalHeight;
+  c.getContext('2d')!.drawImage(picture, 0, 0);
+  return { dataUrl: c.toDataURL('image/png'), width: c.width, height: c.height };
+}
 const droppedPdf = (path: string) => droppedFiles.get(path)
   ?? [...droppedFiles].find(([p]) => /\.pdf$/i.test(p) && path.startsWith(`${p.replace(/\.pdf$/i, '')} p`))?.[1];
 
@@ -773,12 +789,17 @@ class MockBackend implements Backend {
   }
   async clipboardImageLayer(): Promise<ImageLayerData | null> {
     await sleep(40);
-    return this.store.get('clipboardEmpty', false) ? null : mockLayer(640, 400);
+    const real = await this.browserClipboardPicture();
+    if (real) return pictureLayer(real.picture);
+    // the online demo (showcase) pastes only what the visitor copied; the development mock has a stand-in
+    return this.store.get('clipboardEmpty', false) || await loadShowcase() ? null : mockLayer(640, 400);
   }
   /** Mock: set `localStorage['sc.mock.clipboardFiles'] = '["/a/b.png"]'` to paste copied files. */
   async clipboardFiles(): Promise<string[]> { return this.store.get<string[]>('clipboardFiles', []); }
   async imageFileLayer(path: string): Promise<ImageLayerData | null> {
     await sleep(40);
+    const own = droppedFiles.get(path)?.picture;
+    if (own) return pictureLayer(own);
     return /\.(png|jpe?g|webp|gif|bmp|tiff?|svgz?|ora)$/i.test(path) ? mockLayer(480, 320) : null;
   }
   async regionImage(_d: number, rect: Rect): Promise<ImageLayerData> { await sleep(30); return mockLayer(Math.max(1, Math.round(rect.width)), Math.max(1, Math.round(rect.height))); }
@@ -865,12 +886,12 @@ class MockBackend implements Backend {
     for (const file of files) {
       const path = `${DROPPED_FOLDER}/${file.name}`;
       if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
-        droppedFiles.set(path.replace(/(\.pdf)?$/i, '.pdf'), { file });
-        paths.push(path.replace(/(\.pdf)?$/i, '.pdf'));
-      } else if (/^image\/(png|jpeg|webp|bmp)$/.test(file.type)) {
-        const picture = new Image();
-        picture.src = URL.createObjectURL(file);
-        try { await picture.decode(); } catch { URL.revokeObjectURL(picture.src); continue; }
+        const pdf = path.replace(/(\.pdf)?$/i, '.pdf');
+        droppedFiles.set(pdf, { file });
+        paths.push(pdf);
+      } else if (isPicture(file)) {
+        const picture = await decodePicture(file);
+        if (!picture) continue;
         const old = droppedFiles.get(path)?.picture;
         if (old) URL.revokeObjectURL(old.src);
         droppedFiles.set(path, { file, picture });
@@ -879,11 +900,30 @@ class MockBackend implements Backend {
     }
     return paths;
   }
+  /** The pictures of the last `paste` event; read once by the paste that follows it. */
+  private pasted: File | null = null;
+  setBrowserClipboard(files: File[]) { this.pasted = files.find(isPicture) ?? null; }
+  /** The clipboard's picture: the one of the paste event, else the one the browser lets the page read (it may ask). */
+  private async browserClipboardPicture(): Promise<{ file: File; picture: HTMLImageElement } | null> {
+    let file = this.pasted;
+    this.pasted = null;
+    if (!file) {
+      try {
+        for (const item of await navigator.clipboard.read()) {
+          const type = item.types.find((t) => t.startsWith('image/'));
+          if (type) { file = new File([await item.getType(type)], `Pasted image.${type.slice(6).replace('jpeg', 'jpg')}`, { type }); break; }
+        }
+      } catch { /* not allowed, or nothing to read */ }
+    }
+    const picture = file && await decodePicture(file);
+    return file && picture ? { file, picture } : null;
+  }
   async pickFolder() { return '/mock/photos'; }
   async pickOpenPaths() { return ['/mock/photos/IMG_0001.jpg']; }
   async pickSavePath(n: string) { return `/mock/${n}`; }
   async pickMediaSavePath(n: string) { return `/mock/${n}`; }
   async probeMedia(path: string): Promise<MediaProbe | null> {
+    if (droppedFiles.get(path)?.picture) return null; // a dropped picture shows its first frame, as a still
     const ext = path.split('.').pop()?.toLowerCase() ?? '';
     if (['mp4', 'm4v', 'mov', 'webm'].includes(ext)) return { kind: 'video', format: ext, save: ext === 'webm' ? null : 'matrix' };
     if (['gif', 'apng', 'avif'].includes(ext)) return { kind: 'animated', format: ext, save: ext === 'avif' ? null : 'frames' };
@@ -1266,7 +1306,14 @@ class MockBackend implements Backend {
   }
   async pasteImage(): Promise<ImageSummary | null> {
     await sleep(80);
-    return this.store.get('clipboardEmpty', false) ? null : this.newDoc(`Pasted image ${this.stamp()}`, 1280, 800);
+    const real = await this.browserClipboardPicture();
+    if (real) {
+      const ext = real.file.name.match(/\.[a-z0-9]+$/i)?.[0] ?? '.png';
+      const path = `${DROPPED_FOLDER}/Pasted image ${this.stamp()}${ext}`;
+      droppedFiles.set(path, real);
+      return this.openImage(path);
+    }
+    return this.store.get('clipboardEmpty', false) || await loadShowcase() ? null : this.newDoc(`Pasted image ${this.stamp()}`, 1280, 800);
   }
   async captureShortcuts(): Promise<ShortcutState> {
     const defaults: CaptureShortcuts = {

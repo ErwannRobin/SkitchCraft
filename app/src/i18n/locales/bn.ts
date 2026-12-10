@@ -899,6 +899,6 @@ const strings: Record<string, string> = {
   "Deselect the image layer to edit the whole picture": "পুরো ছবিটি সম্পাদনা করতে ছবির স্তরটি অনির্বাচিত করুন",
   "Click on the selected image layer": "নির্বাচিত ছবির স্তরে ক্লিক করুন",
   "This file cannot be opened here": "এই ফাইলটি এখানে খোলা যায় না",
-  "The browser demo opens pictures (PNG, JPEG, WebP, BMP) and PDFs.": "ব্রাউজার ডেমো ছবি (PNG, JPEG, WebP, BMP) ও PDF খোলে।",
+  "The browser demo opens the pictures your browser can show, and PDFs.": "ব্রাউজার ডেমো আপনার ব্রাউজার যে ছবি দেখাতে পারে সেগুলো এবং PDF খোলে।",
 };
 export default strings;

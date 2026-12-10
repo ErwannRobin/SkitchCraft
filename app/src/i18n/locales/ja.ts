@@ -899,6 +899,6 @@ const strings: Record<string, string> = {
   "Deselect the image layer to edit the whole picture": "画像全体を編集するには画像レイヤーの選択を解除してください",
   "Click on the selected image layer": "選択した画像レイヤーをクリックしてください",
   "This file cannot be opened here": "このファイルはここでは開けません",
-  "The browser demo opens pictures (PNG, JPEG, WebP, BMP) and PDFs.": "ブラウザ版デモで開けるのは画像（PNG、JPEG、WebP、BMP）と PDF です。",
+  "The browser demo opens the pictures your browser can show, and PDFs.": "ブラウザ版デモで開けるのは、お使いのブラウザで表示できる画像と PDF です。",
 };
 export default strings;

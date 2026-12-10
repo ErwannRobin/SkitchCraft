@@ -417,6 +417,8 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     const onPaste = (e: ClipboardEvent) => {
       if (modalRef.current || hostRef.current.isModalOpen() || isTextField(document.activeElement as HTMLElement | null)) return;
       e.preventDefault();
+      // in a browser (the online demo) the copied picture comes with the event: the mock backend pastes it
+      backend.setBrowserClipboard?.([...(e.clipboardData?.files ?? [])]);
       pasteRef.current();
     };
     // Edit ▸ Cut: selected pixels are cut; anywhere else the native cut (text fields) is left alone
@@ -428,7 +430,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     document.addEventListener('paste', onPaste);
     document.addEventListener('cut', onCut);
     return () => { document.removeEventListener('copy', onCopy); document.removeEventListener('paste', onPaste); document.removeEventListener('cut', onCut); };
-  }, []);
+  }, [backend]);
 
   // ---- windows, recents
   const newWindow = useCallback((paths: string[] = []) => { void backend.newWindow(paths).catch((e) => fail('Could not open a new window', e)); }, [backend, fail]);
