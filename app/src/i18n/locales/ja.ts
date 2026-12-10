@@ -759,7 +759,7 @@ const strings: Record<string, string> = {
   "Your e-mail (optional, so we can answer)": "メールアドレス（任意、返信が必要な場合）",
   "Attach diagnostics (version, system and recent log)": "診断情報を添付（バージョン、システム、最近のログ）",
   "See what is attached": "添付される内容を見る",
-  "Only what you see here is sent, to the SkitchCraft team.": "ここに表示されている内容だけが SkitchCraft チームに送信されます。",
+  "Only what you see here is sent. Bug reports and ideas become public GitHub issues; your e-mail stays private.": "送信されるのはここに表示されている内容だけです。バグ報告とアイデアは公開の GitHub Issue になります。メールアドレスは公開されません。",
   "Continue in your browser": "ブラウザで続ける",
   "Opens this form on skitchcraft.com, with your message and the diagnostics. The screenshot stays here.": "このフォームを skitchcraft.com で開き、メッセージと診断情報を引き継ぎます。スクリーンショットはここに残ります。",
   "The feedback page could not be opened.": "フィードバックページを開けませんでした。",

@@ -759,7 +759,7 @@ const strings: Record<string, string> = {
   "Your e-mail (optional, so we can answer)": "E-postanız (isteğe bağlı, size yanıt verebilmemiz için)",
   "Attach diagnostics (version, system and recent log)": "Tanılama bilgilerini ekle (sürüm, sistem ve son günlük)",
   "See what is attached": "Nelerin eklendiğini gör",
-  "Only what you see here is sent, to the SkitchCraft team.": "Yalnızca burada gördükleriniz SkitchCraft ekibine gönderilir.",
+  "Only what you see here is sent. Bug reports and ideas become public GitHub issues; your e-mail stays private.": "Yalnızca burada gördükleriniz gönderilir. Hata bildirimleri ve fikirler herkese açık GitHub issue'larına dönüşür; e-posta adresiniz gizli kalır.",
   "Continue in your browser": "Tarayıcıda devam et",
   "Opens this form on skitchcraft.com, with your message and the diagnostics. The screenshot stays here.": "Bu formu mesajınız ve tanılama bilgileriyle skitchcraft.com’da açar. Ekran görüntüsü burada kalır.",
   "The feedback page could not be opened.": "Geri bildirim sayfası açılamadı.",

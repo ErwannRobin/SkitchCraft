@@ -759,7 +759,7 @@ const strings: Record<string, string> = {
   "Your e-mail (optional, so we can answer)": "La tua e-mail (facoltativa, per poterti rispondere)",
   "Attach diagnostics (version, system and recent log)": "Allega diagnostica (versione, sistema e registro recente)",
   "See what is attached": "Vedi cosa viene allegato",
-  "Only what you see here is sent, to the SkitchCraft team.": "Viene inviato solo ciò che vedi qui, al team di SkitchCraft.",
+  "Only what you see here is sent. Bug reports and ideas become public GitHub issues; your e-mail stays private.": "Viene inviato solo ciò che vedi qui. Le segnalazioni di bug e le idee diventano issue pubbliche su GitHub; la tua e-mail resta privata.",
   "Continue in your browser": "Continua nel browser",
   "Opens this form on skitchcraft.com, with your message and the diagnostics. The screenshot stays here.": "Apre questo modulo su skitchcraft.com, con il tuo messaggio e la diagnostica. Lo screenshot resta qui.",
   "The feedback page could not be opened.": "Non è stato possibile aprire la pagina di feedback.",

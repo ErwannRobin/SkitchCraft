@@ -488,7 +488,7 @@ export default {
   "Your e-mail (optional, so we can answer)": "আপনার ই-মেল (ঐচ্ছিক, যাতে আমরা উত্তর দিতে পারি)",
   "Attach diagnostics (version, system and recent log)": "ডায়াগনস্টিক তথ্য সংযুক্ত করুন (সংস্করণ, সিস্টেম ও সাম্প্রতিক লগ)",
   "See what is attached": "কী সংযুক্ত হচ্ছে দেখুন",
-  "Only what you see here is sent, to the SkitchCraft team.": "শুধু এখানে যা দেখছেন তা-ই SkitchCraft দলের কাছে পাঠানো হয়।",
+  "Only what you see here is sent. Bug reports and ideas become public GitHub issues; your e-mail stays private.": "শুধু এখানে যা দেখছেন তা-ই পাঠানো হয়। বাগ রিপোর্ট ও আইডিয়া পাবলিক GitHub ইস্যু হয়ে যায়; আপনার ই-মেইল গোপন থাকে।",
   "Thank you! Your message was sent.": "ধন্যবাদ! আপনার বার্তা পাঠানো হয়েছে।",
   "Send feedback · SkitchCraft": "মতামত পাঠান · SkitchCraft",
   "This picture could not be added.": "এই ছবিটি যোগ করা যায়নি।",

@@ -759,7 +759,7 @@ const strings: Record<string, string> = {
   "Your e-mail (optional, so we can answer)": "Email Anda (opsional, agar kami bisa membalas)",
   "Attach diagnostics (version, system and recent log)": "Lampirkan diagnostik (versi, sistem, dan log terbaru)",
   "See what is attached": "Lihat yang dilampirkan",
-  "Only what you see here is sent, to the SkitchCraft team.": "Hanya yang Anda lihat di sini yang dikirim, ke tim SkitchCraft.",
+  "Only what you see here is sent. Bug reports and ideas become public GitHub issues; your e-mail stays private.": "Hanya yang Anda lihat di sini yang dikirim. Laporan bug dan ide menjadi issue publik di GitHub; email Anda tetap privat.",
   "Continue in your browser": "Lanjutkan di browser",
   "Opens this form on skitchcraft.com, with your message and the diagnostics. The screenshot stays here.": "Membuka formulir ini di skitchcraft.com, dengan pesan dan diagnostik Anda. Tangkapan layar tetap di sini.",
   "The feedback page could not be opened.": "Halaman masukan tidak dapat dibuka.",

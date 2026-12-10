@@ -488,7 +488,7 @@ export default {
   "Your e-mail (optional, so we can answer)": "Email của bạn (không bắt buộc, để chúng tôi có thể trả lời)",
   "Attach diagnostics (version, system and recent log)": "Đính kèm thông tin chẩn đoán (phiên bản, hệ thống và nhật ký gần đây)",
   "See what is attached": "Xem nội dung đính kèm",
-  "Only what you see here is sent, to the SkitchCraft team.": "Chỉ những gì bạn thấy ở đây được gửi đến nhóm SkitchCraft.",
+  "Only what you see here is sent. Bug reports and ideas become public GitHub issues; your e-mail stays private.": "Chỉ những gì bạn thấy ở đây được gửi đi. Báo lỗi và ý tưởng sẽ trở thành issue công khai trên GitHub; email của bạn vẫn được giữ riêng tư.",
   "Thank you! Your message was sent.": "Cảm ơn bạn! Tin nhắn đã được gửi.",
   "Send feedback · SkitchCraft": "Gửi phản hồi · SkitchCraft",
   "This picture could not be added.": "Không thể thêm hình ảnh này.",

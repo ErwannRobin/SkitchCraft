@@ -488,7 +488,7 @@ export default {
   "Your e-mail (optional, so we can answer)": "你的电子邮件（可选，便于我们回复）",
   "Attach diagnostics (version, system and recent log)": "附加诊断信息（版本、系统和最近的日志）",
   "See what is attached": "查看附加的内容",
-  "Only what you see here is sent, to the SkitchCraft team.": "只会发送你在这里看到的内容，发送给 SkitchCraft 团队。",
+  "Only what you see here is sent. Bug reports and ideas become public GitHub issues; your e-mail stays private.": "只会发送你在这里看到的内容。错误报告和建议会成为公开的 GitHub issue；你的邮箱地址不会公开。",
   "Thank you! Your message was sent.": "谢谢！你的消息已发送。",
   "Send feedback · SkitchCraft": "发送反馈 · SkitchCraft",
   "This picture could not be added.": "无法添加这张图片。",
