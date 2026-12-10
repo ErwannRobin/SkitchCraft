@@ -170,6 +170,8 @@ pub fn setup(app: &mut tauri::App) -> tauri::Result<()> {
     };
     // File ▸ Open Recent is built right after this setup; hand it the stored list.
     if let Some(inner) = &inner {
+        // before anything reads a recent path: the sandbox only lets the app reach it through its bookmark
+        crate::bookmarks::restore(&inner.db);
         crate::menu::set_recents(app.handle(), &menu_recents(inner));
     }
     app.manage(SessionState(inner));
@@ -481,12 +483,13 @@ pub fn recent_add(
     inner
         .db
         .recent_add(&RecentEntry {
-            path,
+            path: path.clone(),
             file_type,
             width,
             height,
         })
         .map_err(db_err)?;
+    crate::bookmarks::remember(&inner.db, &path);
     notify_recents(&app, &inner);
     Ok(())
 }

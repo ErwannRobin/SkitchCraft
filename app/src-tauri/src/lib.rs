@@ -1,5 +1,6 @@
 //! SkitchCraft Phase 0 prototype: Tauri shell wiring sc-engine, sc-annotate, sc-folder.
 
+mod bookmarks;
 mod capture;
 mod cloud;
 mod commands;
