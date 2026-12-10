@@ -122,6 +122,16 @@ test("helpers", () => {
   assert.equal(cleanText("a\tb\nc", 10), "a\tb\nc");
 });
 
+test("the browser demo on GitHub Pages may send feedback; it is marked as coming from the demo", async () => {
+  const env = makeEnv();
+  const res = await worker.fetch(post({ kind: "praise", message: "nice demo", source: "web" }, { Origin: "https://erwannrobin.github.io" }), env);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("Access-Control-Allow-Origin"), "https://erwannrobin.github.io");
+  assert.equal(JSON.parse(env.store.get(feedbackKeys(env)[0])).source, "demo");
+  const other = await worker.fetch(post({ message: "x" }, { Origin: "https://someone.github.io" }), env);
+  assert.equal(other.status, 403);
+});
+
 // GitHub issues
 
 function githubEnv() {
@@ -265,5 +275,6 @@ test("issue texts", () => {
   assert.ok(body.includes("| From | the feedback page of the site |"));
   assert.ok(body.includes("| Screenshot | none |"));
   assert.ok(body.includes("| Reply | no e-mail given |"));
+  assert.ok(issueBody({ ...record, message: "m", source: "demo" }, "https://site").includes("| From | the browser demo |"));
   assert.ok(!issueBody({ ...record, message: "m", email: "ada@example.com" }, "https://site").includes("ada@example.com"));
 });
