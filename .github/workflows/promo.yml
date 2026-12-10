@@ -3,16 +3,7 @@ name: Promo
 # The promo video generator (promo/): its timelines, its translations, the ElevenLabs client (against a stand-in)
 # and the sound mix. It reads the site's languages and texts, so a change there runs it too.
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - "promo/**"
-      - "!promo/README.md"
-      - "site/public/locales/**"
-      - "site/public/window.js"
-      - "site/public/ink.js"
-      - "scripts/screenshots/manifest.mjs"
-      - ".github/workflows/promo.yml"
+  # Switched off: runs only when started by hand (Actions tab, "Run workflow").
   workflow_dispatch:
 
 permissions:

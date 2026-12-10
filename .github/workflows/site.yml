@@ -1,14 +1,8 @@
 name: Site
 
-# The landing page and its Worker (site/). A pull request only runs the tests;
-# a push to main that touches the site deploys it to Cloudflare.
+# The landing page and its Worker (site/). Runs only to deploy: a push to main that
+# touches the site (or a manual run) tests it, then deploys it to Cloudflare.
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - "site/**"
-      - "!site/README.md"
-      - ".github/workflows/site.yml"
   push:
     branches: [main]
     paths:
