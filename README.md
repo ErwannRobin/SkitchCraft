@@ -12,7 +12,7 @@ Grab your screen, drop an arrow, blur what's private, mark up a PDF, and move on
 ![macOS](https://img.shields.io/badge/macOS-supported-111?logo=apple&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
-[![Try it in your browser](https://img.shields.io/badge/try%20it-in%20your%20browser-f0326e)](https://erwannrobin.github.io/SkitchCraft/)
+[![Try it in your browser](https://img.shields.io/badge/try%20it-in%20your%20browser-f0326e)](https://skitchcraft.app/)
 ![Languages](https://img.shields.io/badge/languages-20-f0326e)
 ![Built with Tauri 2 and Rust](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-24C8DB?logo=tauri&logoColor=white)
 
