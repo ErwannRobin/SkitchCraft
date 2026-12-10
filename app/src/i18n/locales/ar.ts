@@ -461,6 +461,7 @@ const strings: Record<string, string> = {
   "Auto tells a mouse wheel (zoom) from a trackpad (pan).": "يميّز الوضع التلقائي بين عجلة الماوس (تكبير) ولوحة اللمس (تحريك).",
   "Bring forward / send backward": "إلى الأمام / الخلف بمستوى",
   "Cancel, then Select, then deselect": "إلغاء ثم تحديد ثم إلغاء التحديد",
+  "Change the size (tool or selection)": "تغيير الحجم (الأداة أو التحديد)",
   "Clear {name} shortcut": "مسح اختصار «{name}»",
   "Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.": "انقر على الحقل ثم اضغط مجموعة مفاتيح. Esc للإلغاء و⌫ للمسح. تعمل هذه الاختصارات من أي تطبيق.",
   "General": "عام",

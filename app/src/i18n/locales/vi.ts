@@ -461,6 +461,7 @@ const strings: Record<string, string> = {
   "Auto tells a mouse wheel (zoom) from a trackpad (pan).": "Tự động phân biệt con lăn chuột (thu phóng) với bàn di chuột (kéo).",
   "Bring forward / send backward": "Đưa lên / xuống một lớp",
   "Cancel, then Select, then deselect": "Hủy, rồi Chọn, rồi bỏ chọn",
+  "Change the size (tool or selection)": "Đổi kích thước (công cụ hoặc vùng chọn)",
   "Clear {name} shortcut": "Xóa phím tắt “{name}”",
   "Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.": "Nhấp vào một ô rồi nhấn tổ hợp phím. Esc để hủy, ⌫ để xóa. Các phím tắt này hoạt động từ mọi ứng dụng.",
   "General": "Chung",

@@ -461,6 +461,7 @@ const strings: Record<string, string> = {
   "Auto tells a mouse wheel (zoom) from a trackpad (pan).": "자동은 마우스 휠(확대/축소)과 트랙패드(이동)를 구분합니다.",
   "Bring forward / send backward": "한 단계 앞으로 / 뒤로",
   "Cancel, then Select, then deselect": "취소, 그다음 선택, 그다음 선택 해제",
+  "Change the size (tool or selection)": "크기 변경 (도구 또는 선택 항목)",
   "Clear {name} shortcut": "“{name}” 단축키 지우기",
   "Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.": "필드를 클릭한 다음 조합 키를 누르세요. Esc는 취소, ⌫는 지우기입니다. 이 단축키는 어떤 앱에서든 작동합니다.",
   "General": "일반",

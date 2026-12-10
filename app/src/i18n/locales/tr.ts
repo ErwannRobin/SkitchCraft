@@ -461,6 +461,7 @@ const strings: Record<string, string> = {
   "Auto tells a mouse wheel (zoom) from a trackpad (pan).": "Otomatik, fare tekerleğini (yakınlaştırma) dokunmatik yüzeyden (kaydırma) ayırır.",
   "Bring forward / send backward": "Bir öne / bir arkaya",
   "Cancel, then Select, then deselect": "İptal, sonra Seç, sonra seçimi kaldır",
+  "Change the size (tool or selection)": "Boyutu değiştir (araç veya seçim)",
   "Clear {name} shortcut": "“{name}” kısayolunu temizle",
   "Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.": "Bir alana tıklayıp bir tuş kombinasyonuna basın. Esc iptal eder, ⌫ temizler. Bu kısayollar her uygulamadan çalışır.",
   "General": "Genel",
