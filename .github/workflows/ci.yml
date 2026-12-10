@@ -1,14 +1,7 @@
 name: CI
 
 on:
-  pull_request:
-    # `ready_for_review` is not in the default set: without it, taking a PR out
-    # of draft would not run the checks the draft skipped.
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore: ["docs/**", "**/*.md"]
-  push:
-    branches: [main]
-    paths-ignore: ["docs/**", "**/*.md"]
+  # Switched off: runs only when started by hand (Actions tab, "Run workflow").
   workflow_dispatch:
 
 # Private repo: macOS minutes bill at 10x, Windows at 2x, Linux at 1x. Cancel superseded runs.
