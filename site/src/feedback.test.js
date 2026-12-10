@@ -164,13 +164,40 @@ test("crashes and ideas go to GitHub too; praise and other stay in KV", async (t
   assert.deepEqual(kinds, ["other", "praise"]);
 });
 
-test("the screenshot of an issue stays in KV and the issue links to it", async (t) => {
+test("the screenshot of an issue stays in KV and the issue shows it from its public address", async (t) => {
   const env = githubEnv();
   const calls = stubGitHub(t);
   assert.equal((await worker.fetch(post({ kind: "bug", message: "look", screenshot: JPEG }), env)).status, 200);
   const shot = [...env.store.keys()].find((k) => k.startsWith("feedback-shot:"));
   assert.ok(shot);
-  assert.ok(calls[0].body.body.includes(`https://skitchcraft.example/admin/api/screenshot?key=${encodeURIComponent(shot)}`));
+  const address = `https://skitchcraft.example/api/feedback/screenshot/${shot.slice("feedback-shot:".length)}`;
+  assert.ok(calls[0].body.body.includes(`| Screenshot | [open](${address}) (below) |`));
+  assert.ok(calls[0].body.body.includes(`![Screenshot](${address})`));
+  const res = await worker.fetch(new Request(address), env);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("Content-Type"), "image/jpeg");
+  assert.match(res.headers.get("Cache-Control"), /^public\b/);
+  assert.deepEqual([...new Uint8Array(await res.arrayBuffer())], [0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+  const head = await worker.fetch(new Request(address, { method: "HEAD" }), env);
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get("Content-Length"), "7");
+});
+
+test("the public screenshot route serves screenshots only", async () => {
+  const env = makeEnv();
+  const name = "2026-12-09T20:24:49.626Z:81fbb0bf-3a5a-4891-88d5-1b77a19ef2ad";
+  env.store.set(`feedback-shot:${name}.png`, new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
+  env.store.set(`feedback:${name}`, JSON.stringify({ email: "a@b.co" }));
+  const get = (path, init) => worker.fetch(new Request(`https://skitchcraft.example/api/feedback/screenshot/${path}`, init), env);
+  const png = await get(`${name}.png`);
+  assert.equal(png.status, 200);
+  assert.equal(png.headers.get("Content-Type"), "image/png");
+  assert.equal((await get(encodeURIComponent(`${name}.png`))).status, 200);
+  assert.equal((await get(`${name}.jpg`)).status, 404); // not stored
+  assert.equal((await get(name)).status, 404); // the record, not a screenshot
+  assert.equal((await get(`../${name}.png`)).status, 404);
+  assert.equal((await get("%E0%A4%A.png")).status, 404);
+  assert.equal((await get(`${name}.png`, { method: "POST" })).status, 405);
 });
 
 test("labels GitHub refuses are dropped; a failing GitHub keeps the message in KV", async (t) => {

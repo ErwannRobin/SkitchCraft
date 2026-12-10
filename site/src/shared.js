@@ -38,6 +38,31 @@ export function json(body, status = 200, headers = {}) {
   });
 }
 
+// Screenshots sent with feedback are public at SCREENSHOT_PATH + "<time>:<uuid>.<jpg|png>" (src/feedback.js), so that a
+// GitHub issue can show them inline: GitHub fetches images through its proxy, without any password. The random uuid is
+// what keeps the address unguessable.
+export const SCREENSHOT_PATH = "/api/feedback/screenshot/";
+const SCREENSHOT_KEY = /^feedback-shot:(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png))$/;
+
+/** The public address of the screenshot stored under `key` ("feedback-shot:…"), or null for any other key. */
+export function screenshotUrl(key, siteOrigin) {
+  const match = SCREENSHOT_KEY.exec(key);
+  return match ? `${siteOrigin}${SCREENSHOT_PATH}${match[1]}` : null;
+}
+
+/** The KV key and type of the screenshot a public path names, or null when it names nothing that can be shown. */
+export function screenshotKey(pathname) {
+  if (!pathname.startsWith(SCREENSHOT_PATH)) return null;
+  let name;
+  try {
+    name = decodeURIComponent(pathname.slice(SCREENSHOT_PATH.length));
+  } catch {
+    return null;
+  }
+  const match = SCREENSHOT_KEY.exec(`feedback-shot:${name}`);
+  return match ? { key: match[0], type: match[2] } : null;
+}
+
 // KV metadata (at most 1024 bytes) copied from each record when it is stored, so the admin page (src/admin.js) can
 // read the lists with one `list` call per 1000 keys instead of one `get` per record. The e-mail of a sign-up is in
 // its key; it is left out of the waitlist metadata.

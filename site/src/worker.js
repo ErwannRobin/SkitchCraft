@@ -4,8 +4,8 @@
 //   GET  /download/*     beta builds and the updater manifest (R2); each download is counted (Workers KV, `download:` keys)
 //   GET  /admin/*        the waitlist, the feedback and the downloads, behind a password (src/admin.js)
 // and makes the pages readable by AI agents (src/agents.js): Markdown on request, Link headers, the API catalog.
-import { isDisposableEmail, json, normalizeEmail, normalizePlatform, sanitizeTag, waitlistMeta } from "./shared.js";
-import { handleFeedback } from "./feedback.js";
+import { SCREENSHOT_PATH, isDisposableEmail, json, normalizeEmail, normalizePlatform, sanitizeTag, waitlistMeta } from "./shared.js";
+import { handleFeedback, handleScreenshot } from "./feedback.js";
 import { handleDownload } from "./downloads.js";
 import { handleAdmin, isAdmin } from "./admin.js";
 import { API_CATALOG, handleApiCatalog, handlePage, isPage } from "./agents.js";
@@ -76,6 +76,7 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname === "/api/waitlist") return handleWaitlist(request, env);
     if (pathname === "/api/feedback") return handleFeedback(request, env);
+    if (pathname.startsWith(SCREENSHOT_PATH)) return handleScreenshot(request, env);
     if (pathname.startsWith("/download/")) return handleDownload(request, env, ctx);
     if (isAdmin(pathname)) return handleAdmin(request, env);
     if (pathname.startsWith("/api/")) return json({ error: "not_found" }, 404);
