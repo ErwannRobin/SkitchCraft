@@ -65,7 +65,7 @@ matrix.
 - `registerAnimated`: no `createPlayer` for videos (the player decodes animation frames).
 - Underlay: new `annotate/VideoUnderlay.tsx` — a `<video>` (sound on, `playsInline`; it plays once unless **Loop** is on) placed
   exactly like `AnimatedUnderlay` (same style math, warp included), plus a small transport bar pinned to the bottom of
-  the stage (play/pause, scrubber, current / total time, Loop toggle — off at first —, mute). Paused on the first frame at open. The transport bar is
+  the stage (play/pause, scrubber, current / total time, playback speed 0.1×–10× — a `<select>`, kept across trims, playback only —, Loop toggle — off at first —, mute). Paused on the first frame at open. The transport bar is
   above the annotation layer and swallows its pointer events.
   **Trim**: a handle at each end of the scrubber; dragging one shows the frame there and shades the part cut away;
   letting go keeps that range (the range dragged is kept in a ref: the duration WebKit refines while seeking does not

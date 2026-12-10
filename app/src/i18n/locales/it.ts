@@ -745,6 +745,7 @@ const strings: Record<string, string> = {
   "Drag to cut the end of the video": "Trascina per tagliare la fine del video",
   "Trimming video…": "Taglio del video…",
   "Loop": "Ripeti",
+  "Playback speed": "Velocità di riproduzione",
   "Send feedback": "Invia feedback",
   "Thank you! Your message was sent.": "Grazie! Il tuo messaggio è stato inviato.",
   "What is it about?": "Di cosa si tratta?",

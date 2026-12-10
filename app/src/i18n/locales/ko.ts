@@ -745,6 +745,7 @@ const strings: Record<string, string> = {
   "Drag to cut the end of the video": "드래그하여 동영상 뒷부분 자르기",
   "Trimming video…": "동영상 자르는 중…",
   "Loop": "반복 재생",
+  "Playback speed": "재생 속도",
   "Send feedback": "피드백 보내기",
   "Thank you! Your message was sent.": "감사합니다! 메시지를 보냈습니다.",
   "What is it about?": "어떤 내용인가요?",
