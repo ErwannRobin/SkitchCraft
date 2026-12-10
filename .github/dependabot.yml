@@ -29,6 +29,13 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore(deps)"
+    # The npm packages must stay on the same minor as their Rust crates (`tauri dev` refuses to start otherwise), so
+    # only patch updates here: a minor bump comes with the Rust crates, by hand.
+    ignore:
+      - dependency-name: "@tauri-apps/api"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "@tauri-apps/plugin-*"
+        update-types: ["version-update:semver-minor"]
     groups:
       tauri:
         patterns: ["@tauri-apps/*"]
