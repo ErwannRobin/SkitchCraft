@@ -16,7 +16,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 lcms2 = { version = "6", features = ["static"] } # built in: a system copy (Homebrew) breaks the signed app
 png = "0.18"
 rayon = "1.12.0"
-resvg = { version = "0.49.0", default-features = false, features = ["svgz", "text", "system-fonts"] }
+resvg = { version = "0.50.0", default-features = false, features = ["svgz", "text", "system-fonts"] }
 serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2"
 sc-ora = { version = "0.1.5", path = "../sc-ora" }
