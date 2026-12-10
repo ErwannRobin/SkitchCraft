@@ -27,7 +27,7 @@ import { SESSION_KEY_CATEGORY, displayShortcut, isLinuxPlatform, isMacPlatform, 
 import { errorMessage, isTauri, type Backend } from './lib/backend';
 import { isPdfPagePicture } from './lib/pdfPagePath';
 import { holdEscape } from './lib/holdEscape';
-import type { AngleFill, Annotation, EditOp, PdfPageSpec, TextLine, MediaInfo, MediaProbe, MediaTransform, ExportFormatId, ExportOptions, FolderListing, ImageSummary, Rect, RecoverySession } from './lib/types';
+import type { AngleFill, Annotation, EditOp, PdfPageSpec, TextLine, MediaInfo, MediaProbe, MediaTransform, ExportFormatId, ExportOptions, FolderListing, ImageLayerData, ImageSummary, Point, Rect, RecoverySession } from './lib/types';
 import { usePlatform, type PlatformHost } from './platform/usePlatform';
 import { useDialogs } from './session/Dialogs';
 import { baselineFrom, dirtyKeys, shouldKeepHistory, type Baseline } from './session/dirty';
@@ -1608,6 +1608,42 @@ export default function App({ backend }: { backend: Backend }) {
   const showShortcuts = useCallback(() => setOverlay((o) => (o?.kind === 'shortcuts' ? null : { kind: 'shortcuts' })), []);
   const closeOverlay = useCallback(() => setOverlay(null), []);
 
+  // ---- image layers from the clipboard or from files (docs/layers-selection.md §3)
+  /** Whether the open picture can take image annotations now: true, 'blocked' (an edit runs: only a notice) or false. */
+  const layerGate = (): boolean | 'blocked' => {
+    if (!annot.current.displayDoc || !docRef.current || mediaRef.current) return false;
+    if (editsRef.current.mode != null || editsRef.current.busy || busyRef.current) { notify('app', 'Another edit is running'); return 'blocked'; }
+    // a crop draft, text editor or transform drag is open: finish it first
+    if (annot.current.isEditing) return 'blocked';
+    return !coveredRef.current;
+  };
+  /** False on a PDF page or an animation: a picture pasted there replaces it instead. */
+  const takesImageLayers = () => {
+    const open = annot.current.displayDoc;
+    return !!open && !(pdfPages.current.has(open.path) || isPdfPagePicture(open.path) || animated.current.has(open.path));
+  };
+  /** Adds `layers` as image annotations around `at` (document px; null: the centre of the view), each one a step lower. */
+  const insertImageLayers = (layers: ImageLayerData[], at: Point | null): boolean => {
+    const cur = annot.current.displayDoc;
+    if (!cur || !layers.length || annot.current.isEditing || busyRef.current) return false;
+    const step = 2 * defaultStrokeWidth(cur.width, cur.height);
+    const c = at ?? canvas.current?.viewCenter() ?? { x: cur.width / 2, y: cur.height / 2 };
+    annot.current.insertAnnotations(layers.map((l, i) => (
+      { kind: 'image', id: newId(), bounds: placeImageBounds(l, cur, { x: c.x + step * i, y: c.y + step * i }), src: l.dataUrl }
+    )));
+    return true;
+  };
+  /** The pictures in `paths` as image annotations at `at`. False when any file is not a picture or the open document
+   * cannot take them (the caller opens the files); 'blocked': an edit runs. */
+  const addFileLayers = async (paths: string[], at: Point | null): Promise<boolean | 'blocked'> => {
+    const gate = layerGate();
+    if (gate !== true || !takesImageLayers()) return gate === 'blocked' ? 'blocked' : false;
+    const layers = await Promise.all(paths.map((p) => backend.imageFileLayer(p)));
+    if (layers.some((l) => !l)) return false;
+    return insertImageLayers(layers as ImageLayerData[], at) || 'blocked';
+  };
+  const addFileLayersRef = useRef(addFileLayers); addFileLayersRef.current = addFileLayers;
+
   // ---- platform (capture, paste, settings, menus, recents)
   const hostRef = useRef<CommandHost | null>(null);
   const platformHost: PlatformHost = {
@@ -1623,12 +1659,8 @@ export default function App({ backend }: { backend: Backend }) {
     // ⌘V on an open picture: the clipboard image becomes an image annotation (docs/layers-selection.md §3)
     // Resolves true (done), 'blocked' (an edit is running or open: only a notice) or false (cannot be a layer: the picture is replaced).
     pasteLayer: async () => {
-      const open = annot.current.displayDoc;
-      if (!open || !docRef.current || mediaRef.current) return false;
-      if (editsRef.current.mode != null || editsRef.current.busy || busyRef.current) { notify('app', 'Another edit is running'); return 'blocked'; }
-      // a crop draft, text editor or transform drag is open: finish it first
-      if (annot.current.isEditing) return 'blocked';
-      if (coveredRef.current) return false;
+      const gate = layerGate();
+      if (gate !== true) return gate;
       // annotations copied as objects paste as objects (on any picture, PDF pages included)
       const clipText = await backend.readClipboardText().catch(() => null);
       const copied = decodeAnnotations(clipText);
@@ -1641,15 +1673,15 @@ export default function App({ backend }: { backend: Backend }) {
         annot.current.insertAnnotations(keepRedactionsInside(pasteCopies(copied, step * clip.pastes, cur, canvas.current?.viewCenter() ?? null), cur, 'move'));
         return true;
       }
-      if (pdfPages.current.has(open.path) || isPdfPagePicture(open.path) || animated.current.has(open.path)) return false;
+      if (!takesImageLayers()) return false;
       const layer = await backend.clipboardImageLayer();
-      const cur = annot.current.displayDoc;
       if (annot.current.isEditing || busyRef.current) return 'blocked';
-      if (!layer || !cur) return false;
-      const bounds = placeImageBounds(layer, cur, canvas.current?.viewCenter() ?? null);
-      annot.current.insertAnnotations([{ kind: 'image', id: newId(), bounds, src: layer.dataUrl }]);
-      return true;
+      if (!layer) return false;
+      return insertImageLayers([layer], null) || 'blocked';
     },
+    // ⌘V with files copied in the Finder: pictures become image annotations; false (no picture open, a PDF page, a file
+    // that is not a picture...) opens the files instead
+    pasteFileLayers: (paths) => addFileLayers(paths, null),
     // Edit ▸ Cut with pixels selected (no annotation selected): copy them and clear them; false lets the native cut happen
     cutSelection: () => {
       const a = annot.current;
@@ -1706,15 +1738,29 @@ export default function App({ backend }: { backend: Backend }) {
   // in full screen Escape stays with the tools (the window would otherwise leave full screen on it)
   useEffect(() => (fullscreen ? holdEscape(window) : undefined), [fullscreen]);
 
+  /** The document point under a drop at client (`x`, `y`) when it lands on the picture itself, else null. */
+  const dropPoint = useCallback((x: number, y: number): Point | null => {
+    const doc = annot.current.displayDoc;
+    if (!doc || !document.elementFromPoint(x, y)?.closest('.canvas-wrap')) return null;
+    const p = canvas.current?.clientToDoc(x, y);
+    return p && p.x >= 0 && p.y >= 0 && p.x <= doc.width && p.y <= doc.height ? p : null;
+  }, []);
   // drag and drop
   useEffect(() => {
     if (!isTauri()) return;
     let un: (() => void) | undefined; let dead = false;
     import('@tauri-apps/api/webview').then(({ getCurrentWebview }) =>
-      getCurrentWebview().onDragDropEvent((e) => { if (e.payload.type === 'drop' && e.payload.paths.length) openPaths(e.payload.paths); }),
+      getCurrentWebview().onDragDropEvent((e) => {
+        if (e.payload.type !== 'drop' || !e.payload.paths.length) return;
+        const paths = e.payload.paths;
+        // pictures dropped on the open picture become image annotations there; anything else (or elsewhere) is opened
+        const at = dropPoint(e.payload.position.x / window.devicePixelRatio, e.payload.position.y / window.devicePixelRatio);
+        if (!at) { openPaths(paths); return; }
+        void addFileLayersRef.current(paths, at).then((r) => { if (!r) openPaths(paths); }).catch(fail);
+      }),
     ).then((u) => { if (dead) u(); else un = u; }).catch(fail);
     return () => { dead = true; un?.(); };
-  }, [openPaths, fail]);
+  }, [openPaths, fail, dropPoint]);
 
   // paths passed on the command line (e.g. file associations); taken once, StrictMode-safe
   const launched = useRef(false);

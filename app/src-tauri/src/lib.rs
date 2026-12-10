@@ -192,6 +192,8 @@ pub fn run() {
             capture::cancel_capture,
             capture::paste_image,
             capture::clipboard_image_layer,
+            capture::clipboard_files,
+            commands::image_file_layer,
             record::record_screen,
             record::record_region_picked,
             record::record_screen_picked,

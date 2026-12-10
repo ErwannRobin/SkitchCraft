@@ -316,6 +316,12 @@ pub fn clipboard_image() -> Result<Option<RgbaImage>, CaptureError> {
     clipboard::image()
 }
 
+/// The files on the clipboard (copied in the Finder or Explorer), checked before its image: a copied file also puts
+/// its icon on the clipboard as a picture. Empty when the clipboard holds no file.
+pub fn clipboard_files() -> Result<Vec<std::path::PathBuf>, CaptureError> {
+    clipboard::files()
+}
+
 /// Local time as `YYYY-MM-DD at HH.MM.SS`, for naming captured documents.
 pub fn local_timestamp() -> String {
     chrono::Local::now()
