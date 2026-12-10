@@ -14,7 +14,7 @@ const ESC_TOOL = 'Back to Select';
 export function toolKeyRows(tool: ToolId, shape: ShapeVariant, selected: boolean, pen: PenVariant = 'pen'): [string, string][] {
   switch (tool) {
     case 'select': return selected
-      ? [['⇧ + click', 'Add to or remove from the selection'], ['⌥ + drag', 'Drag a copy'], ['Arrows', 'Nudge (⇧: 10 px)'],
+      ? [['⇧ + click', 'Add to or remove from the selection'], ['⌥ + drag', 'Drag a copy; on a corner handle, scale from the centre'], ['Arrows', 'Nudge (⇧: 10 px)'],
         ['⇧ + wheel', 'Change the stroke or text size of the selection'],
         ['⌘C / ⌘X / ⌘V', 'Copy, cut, paste the selected annotations (without the picture)'], ['⌘D', 'Duplicate'], ['⌫', 'Delete'], ['Esc', 'Deselect']]
       : [['⇧ + click', 'Add to or remove from the selection'], ['⌥ + drag', 'Select pixels'], ['⇧ + drag', 'Pixel selection: snap to 1:1, 4:3, 3:2, 16:9, 2:1'],

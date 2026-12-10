@@ -148,7 +148,24 @@ const angleOf = (c: Point, p: Point) => (Math.atan2(p.y - c.y, p.x - c.x) * 180)
 const OPPOSITE: Record<HandleId, HandleId> = { nw: 'se', n: 's', ne: 'sw', e: 'w', se: 'nw', s: 'n', sw: 'ne', w: 'e' };
 
 /** What a handle drag needs besides the pointer: the state when the drag began. */
-export interface HandleDrag { base: Annotation[]; ids: ReadonlySet<string>; frame: Frame | null; centre: Point; start: Point; shift: boolean }
+export interface HandleDrag {
+  base: Annotation[]; ids: ReadonlySet<string>; frame: Frame | null; centre: Point; start: Point; shift: boolean;
+  /** ⌥ held: a corner scales about the centre instead of the opposite corner. */
+  alt?: boolean;
+}
+
+/** The point a corner scale keeps fixed: the opposite corner of the frame, or the centre with ⌥ (or without a frame). */
+export function scaleAnchor(h: 'nw' | 'ne' | 'se' | 'sw', d: HandleDrag): Point {
+  return d.alt || !d.frame ? d.centre : framePoint(d.frame, handlePoint(d.frame.box, OPPOSITE[h]));
+}
+
+/** Scale factor of a corner dragged from `start` to `p` about `anchor`: the pointer projected on the anchor-to-corner
+ *  line, so the corner follows the pointer along the diagonal. Null when the corner sits on the anchor. */
+export function scaleFactor(anchor: Point, start: Point, p: Point): number | null {
+  const vx = start.x - anchor.x, vy = start.y - anchor.y, l2 = vx * vx + vy * vy;
+  if (l2 < 1e-18) return null;
+  return ((p.x - anchor.x) * vx + (p.y - anchor.y) * vy) / l2;
+}
 
 function resizeBox(a: Annotation, d: HandleDrag, h: HandleId, p: Point): Annotation {
   const f = d.frame;
@@ -177,10 +194,10 @@ export function applyHandleDrag(kind: HandleKind, d: HandleDrag, p: Point): Anno
   switch (kind.k) {
     case 'resize': return sel((a) => resizeBox(a, d, kind.h, p));
     case 'scale': {
-      const r0 = Math.hypot(d.start.x - d.centre.x, d.start.y - d.centre.y);
-      if (r0 < 1e-9) return d.base;
-      const k = Math.min(Math.max(Math.hypot(p.x - d.centre.x, p.y - d.centre.y) / r0, 0.02), 50);
-      return sel((a) => scaleAnnotation(a, k, d.centre));
+      const anchor = scaleAnchor(kind.h, d), f = scaleFactor(anchor, d.start, p);
+      if (f == null) return d.base;
+      const k = Math.min(Math.max(f, 0.02), 50);
+      return sel((a) => scaleAnnotation(a, k, anchor));
     }
     case 'rotate': {
       let delta = angleOf(d.centre, p) - angleOf(d.centre, d.start);

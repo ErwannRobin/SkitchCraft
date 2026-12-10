@@ -69,11 +69,30 @@ describe('handle drags', () => {
     expect(nw.x).toBeCloseTo(before.x); expect(nw.y).toBeCloseTo(before.y);
     expect(out[0]).toMatchObject({ rotation: 90 });
   });
-  it('scale handle scales sizes about the centre', () => {
-    const d = drag([text], ['t']); d.start = { x: d.centre.x + 10, y: d.centre.y };
+  it('scale handle with ⌥ scales sizes about the centre', () => {
+    const d = { ...drag([text], ['t']), alt: true }; d.start = { x: d.centre.x + 10, y: d.centre.y };
     const out = applyHandleDrag({ k: 'scale', h: 'se' }, d, { x: d.centre.x + 20, y: d.centre.y })[0];
     expect(out).toMatchObject({ kind: 'text' });
     expect((out as { size: number }).size).toBeCloseTo(20);
+  });
+  it('a corner scale keeps the opposite corner fixed', () => {
+    const e: Annotation = { kind: 'emoji', id: 'e', center: { x: 50, y: 50 }, size: 20, glyph: '1f600' };
+    const corner = (list: Annotation[], h: string) => selectionHandles(list, 1, measureText).find((x) => x.kind.k === 'scale' && x.kind.h === h)!.at;
+    const d = drag([e], ['e']); d.start = corner([e], 'se');
+    expect(d.start).toEqual({ x: 60, y: 60 });
+    const out = applyHandleDrag({ k: 'scale', h: 'se' }, d, { x: 80, y: 80 });
+    expect(out[0]).toMatchObject({ size: 40, center: { x: 60, y: 60 } });
+    expect(corner(out, 'nw')).toEqual({ x: 40, y: 40 });
+  });
+  it('a corner scale of a rotated emoji keeps the opposite corner fixed in the document', () => {
+    const e: Annotation = { kind: 'emoji', id: 'e', center: { x: 50, y: 50 }, size: 20, glyph: '1f600', rotation: 30 };
+    const corner = (list: Annotation[], h: string) => selectionHandles(list, 1, measureText).find((x) => x.kind.k === 'scale' && x.kind.h === h)!.at;
+    const nw = corner([e], 'nw'), se = corner([e], 'se');
+    const d = drag([e], ['e']); d.start = se;
+    const out = applyHandleDrag({ k: 'scale', h: 'se' }, d, { x: nw.x + (se.x - nw.x) * 1.5, y: nw.y + (se.y - nw.y) * 1.5 });
+    expect((out[0] as { size: number }).size).toBeCloseTo(30);
+    const after = corner(out, 'nw');
+    expect(after.x).toBeCloseTo(nw.x); expect(after.y).toBeCloseTo(nw.y);
   });
   it('rotate handle rotates around the centre; shift snaps to 15 degrees', () => {
     const r = rect('r', 0);
