@@ -121,7 +121,7 @@ test('the structured data repeats what the page shows', () => {
   const app = graph.find((n) => n['@type'] === 'SoftwareApplication');
   assert.equal(app.description, html.match(/<meta name="description" content="([^"]+)">/)[1]);
   const org = graph.find((n) => n['@type'] === 'Organization');
-  for (const link of org.sameAs) assert.match(html, new RegExp(`<a data-i18n href="${link}" rel="me">`));
+  for (const link of org.sameAs) assert.match(html, new RegExp(`<a href="${link}" rel="me" aria-label="[^"]+"`));
 });
 
 test('the home page names its og:locale and every other language as an alternate', () => {

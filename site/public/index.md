@@ -168,6 +168,7 @@ address for this only. Ask us to remove it at any time.
   `/it/`, `/tr/`, `/vi/`, `/id/`, `/pl/`, `/nl/`, `/th/`, `/uk/` (HTML only; this Markdown version is in English).
 - [Privacy policy](https://skitchcraft.com/privacy)
 - SkitchCraft on X: [@skitchcraft](https://x.com/skitchcraft)
+- Source code on GitHub: [ErwannRobin/SkitchCraft](https://github.com/ErwannRobin/SkitchCraft)
 
 SkitchCraft is an independent project. It is not affiliated with Evernote, Skitch or any other product named on this
 page. Skitch is a trademark of its owner. © 2026 SkitchCraft.
