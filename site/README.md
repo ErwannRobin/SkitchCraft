@@ -120,6 +120,10 @@ What lets AI agents read the site and use its API (checked by Cloudflare's Agent
   `GET /download/latest.json`. A test keeps its targets the same as the Worker's.
 - `public/llms.txt` is a short guide for agents.
 
+The browser demo (`https://skitchcraft.app`, on GitHub Pages) gets its own `robots.txt` (same rules), `sitemap.xml`,
+`llms.txt` and `index.md` from `scripts/demo/build.mjs`. GitHub Pages sets the headers itself, so the demo cannot send
+a `Link` header nor answer `Accept: text/markdown`; its page names `index.md` in a `<link rel="alternate">` instead.
+
 Because the Worker now runs for the pages, every page view is a Worker request (and is in Workers Logs).
 
 ## One-time setup
