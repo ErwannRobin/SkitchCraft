@@ -22,5 +22,7 @@ describe('shortcut hints', () => {
     expect(toolKeyRows('pen', 'rect', false, 'highlighter')[0]).toEqual(['⇧ + drag', expect.stringMatching(/angle/)]);
     expect(toolKeyRows('pen', 'rect', false, 'pen')[0][0]).toBe('Esc');
     expect(toolKeyRows('select', 'rect', true).some(([k]) => k === '⌫')).toBe(true);
+    expect(toolKeyRows('select', 'rect', true).some(([k]) => k === '⇧ + wheel')).toBe(true);
+    expect(toolKeyRows('select', 'rect', false).some(([k]) => k === '⇧ + wheel')).toBe(false);
   });
 });

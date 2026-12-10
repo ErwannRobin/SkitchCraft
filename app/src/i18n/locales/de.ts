@@ -462,6 +462,7 @@ const strings: Record<string, string> = {
   "Bring forward / send backward": "Eine Ebene nach vorn / hinten",
   "Cancel, then Select, then deselect": "Abbrechen, dann Auswahl, dann Auswahl aufheben",
   "Change the size (tool or selection)": "Größe ändern (Werkzeug oder Auswahl)",
+  "Change the stroke or text size of the selection": "Strich- oder Textgröße der Auswahl ändern",
   "Clear {name} shortcut": "Kurzbefehl „{name}“ löschen",
   "Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.": "Klicken Sie auf ein Feld und drücken Sie eine Tastenkombination. Esc bricht ab, ⌫ löscht. Diese Kurzbefehle gelten in jeder App.",
   "General": "Allgemein",

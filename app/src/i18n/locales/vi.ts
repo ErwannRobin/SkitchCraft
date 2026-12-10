@@ -462,6 +462,7 @@ const strings: Record<string, string> = {
   "Bring forward / send backward": "Đưa lên / xuống một lớp",
   "Cancel, then Select, then deselect": "Hủy, rồi Chọn, rồi bỏ chọn",
   "Change the size (tool or selection)": "Đổi kích thước (công cụ hoặc vùng chọn)",
+  "Change the stroke or text size of the selection": "Đổi độ dày nét hoặc cỡ chữ của vùng chọn",
   "Clear {name} shortcut": "Xóa phím tắt “{name}”",
   "Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.": "Nhấp vào một ô rồi nhấn tổ hợp phím. Esc để hủy, ⌫ để xóa. Các phím tắt này hoạt động từ mọi ứng dụng.",
   "General": "Chung",

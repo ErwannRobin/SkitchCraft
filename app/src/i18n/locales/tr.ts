@@ -462,6 +462,7 @@ const strings: Record<string, string> = {
   "Bring forward / send backward": "Bir öne / bir arkaya",
   "Cancel, then Select, then deselect": "İptal, sonra Seç, sonra seçimi kaldır",
   "Change the size (tool or selection)": "Boyutu değiştir (araç veya seçim)",
+  "Change the stroke or text size of the selection": "Seçimin çizgi kalınlığını veya metin boyutunu değiştir",
   "Clear {name} shortcut": "“{name}” kısayolunu temizle",
   "Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.": "Bir alana tıklayıp bir tuş kombinasyonuna basın. Esc iptal eder, ⌫ temizler. Bu kısayollar her uygulamadan çalışır.",
   "General": "Genel",

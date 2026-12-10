@@ -462,6 +462,7 @@ const strings: Record<string, string> = {
   "Bring forward / send backward": "एक परत आगे / पीछे",
   "Cancel, then Select, then deselect": "रद्द करें, फिर चुनें, फिर चयन हटाएँ",
   "Change the size (tool or selection)": "आकार बदलें (टूल या चयन)",
+  "Change the stroke or text size of the selection": "चयन की रेखा या टेक्स्ट का आकार बदलें",
   "Clear {name} shortcut": "“{name}” शॉर्टकट हटाएँ",
   "Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.": "किसी फ़ील्ड पर क्लिक करें, फिर कुंजी संयोजन दबाएँ। Esc रद्द करता है, ⌫ हटाता है। ये शॉर्टकट किसी भी ऐप से काम करते हैं।",
   "General": "सामान्य",

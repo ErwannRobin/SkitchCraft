@@ -462,6 +462,7 @@ const strings: Record<string, string> = {
   "Bring forward / send backward": "한 단계 앞으로 / 뒤로",
   "Cancel, then Select, then deselect": "취소, 그다음 선택, 그다음 선택 해제",
   "Change the size (tool or selection)": "크기 변경 (도구 또는 선택 항목)",
+  "Change the stroke or text size of the selection": "선택 항목의 선 굵기 또는 글자 크기 변경",
   "Clear {name} shortcut": "“{name}” 단축키 지우기",
   "Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.": "필드를 클릭한 다음 조합 키를 누르세요. Esc는 취소, ⌫는 지우기입니다. 이 단축키는 어떤 앱에서든 작동합니다.",
   "General": "일반",
