@@ -871,6 +871,7 @@ const strings: Record<string, string> = {
   "Colour made transparent": "Renk saydam yapıldı",
   "Making the colour transparent…": "Renk saydam yapılıyor…",
   "Release notes": "Sürüm notları",
+  "Source code": "Kaynak kodu",
   "Release Notes": "Sürüm Notları",
   "Loading release notes…": "Sürüm notları yükleniyor…",
   "The release notes could not be loaded. Check your connection.": "Sürüm notları yüklenemedi. Bağlantınızı kontrol edin.",

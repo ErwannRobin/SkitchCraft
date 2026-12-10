@@ -871,6 +871,7 @@ const strings: Record<string, string> = {
   "Colour made transparent": "色を透明にしました",
   "Making the colour transparent…": "色を透明にしています…",
   "Release notes": "リリースノート",
+  "Source code": "ソースコード",
   "Release Notes": "リリースノート",
   "Loading release notes…": "リリースノートを読み込み中…",
   "The release notes could not be loaded. Check your connection.": "リリースノートを読み込めませんでした。接続を確認してください。",

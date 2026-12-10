@@ -871,6 +871,7 @@ const strings: Record<string, string> = {
   "Colour made transparent": "颜色已设为透明",
   "Making the colour transparent…": "正在将颜色设为透明…",
   "Release notes": "发行说明",
+  "Source code": "源代码",
   "Release Notes": "发行说明",
   "Loading release notes…": "正在加载发行说明…",
   "The release notes could not be loaded. Check your connection.": "无法加载发行说明。请检查网络连接。",

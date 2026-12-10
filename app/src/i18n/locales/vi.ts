@@ -871,6 +871,7 @@ const strings: Record<string, string> = {
   "Colour made transparent": "Đã làm trong suốt màu",
   "Making the colour transparent…": "Đang làm trong suốt màu…",
   "Release notes": "Ghi chú phát hành",
+  "Source code": "Mã nguồn",
   "Release Notes": "Ghi chú phát hành",
   "Loading release notes…": "Đang tải ghi chú phát hành…",
   "The release notes could not be loaded. Check your connection.": "Không thể tải ghi chú phát hành. Hãy kiểm tra kết nối.",
