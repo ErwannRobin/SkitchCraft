@@ -25,6 +25,8 @@ TypeScript side already in place: `app/src/lib/types.ts`, `app/src/lib/backend.t
 | TS (`Backend`) | Rust command | Notes |
 |---|---|---|
 | `clipboardImageLayer()` | `clipboard_image_layer` | `Option<ImageLayerData>`; reuses `sc_capture::clipboard_image()` |
+| `clipboardFiles()` | `clipboard_files` | paths of files copied in the Finder / Explorer (`arboard` file list); empty when none |
+| `imageFileLayer(path)` | `image_file_layer` | `Option<ImageLayerData>` of a picture file; `None` for a PDF, a video, a folder or another kind of file |
 | `regionImage(docId, rect)` | `region_image` | base pixels only, rect snapped outward + clipped; error `invalid` if empty |
 | `copyRegion(docId, rect)` | `copy_region` | arboard, like `copy_flattened` |
 | `newBlankDocument(w, h, bg)` | `new_blank_document` | `bg`: `"white"` \| `"transparent"`; derived doc like `paste_image`, name `SkitchCraft-<date> at <time>` |
@@ -45,6 +47,12 @@ New `EditOp` variant: `{ op: 'clear' }` → `EditOp::Clear`: every pixel becomes
 - ⌘⇧V **replaces** the picture (today's paste behaviour) and shows a toast "Image replaced" with an **Undo** action
   (same undo as today's replaced-image restore) and the hint "⌘Z to undo".
 - Text-field focus: native paste stays untouched.
+- **Copied files** are read before the clipboard image (a file copied in the Finder also puts its icon there as a
+  picture). ⌘V with a picture open: each file that is a picture becomes an `image` annotation (placed like a pasted
+  image, each one a step lower than the previous). No picture open, a PDF page, an animation, or any file that is not a
+  picture → the files are **opened** (`openPaths`). ⌘⇧V always opens them.
+- **Drag and drop**: files dropped **on the picture** become `image` annotations centred where they were dropped (same
+  rules as above); dropped anywhere else, or when they cannot be layers, they are opened as before.
 
 ## 4. Growing canvas (non-destructive)
 
