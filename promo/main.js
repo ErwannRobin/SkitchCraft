@@ -22,8 +22,9 @@ import speed from './scenes/speed.js';
 import free from './scenes/free.js';
 import platforms from './scenes/platforms.js';
 import outro from './scenes/outro.js';
+import typing from './scenes/typing.js';
 
-const BUILDERS = { intro, capture, annotate, redact, share, pdf, record, viewer, keyboard, speed, free, platforms, outro };
+const BUILDERS = { intro, typing, capture, annotate, redact, share, pdf, record, viewer, keyboard, speed, free, platforms, outro };
 
 const q = new URLSearchParams(location.search);
 const format = FORMATS[q.get('format')] ? q.get('format') : '16:9';
@@ -34,14 +35,14 @@ const cta = CTAS.includes(q.get('cta')) ? q.get('cta') : 'download';
 const embed = q.has('embed');
 const subs = q.has('subs');
 const rtl = RTL.has(LANG);
-const lineOf = (s) => t(s.line, { count: num(LANGUAGES.length, LANG) });
+const lineOf = (s) => (s.line ? t(s.line, { count: num(LANGUAGES.length, LANG) }) : '');
 
 async function build() {
   // the pipeline and the studio pass the timeline (made with the voice-over's lengths); otherwise it is estimated
   const parentPlan = (() => { try { return window.parent !== window ? window.parent.__promoPlan : undefined; } catch { return undefined; } })();
   const plan = window.__PLAN__ ?? parentPlan ?? (() => {
-    const scenes = storyboard(length, { cta });
-    const speech = q.get('voice') === '0' ? [] : scenes.map((s) => estimateSpeech(lineOf(s), LANG));
+    const scenes = storyboard(length, { cta, typing: q.get('typing') ?? '' });
+    const speech = q.get('voice') === '0' ? [] : scenes.map((s) => (s.line ? estimateSpeech(lineOf(s), LANG) : 0));
     return timeline({ length, scenes, speech, fps: +q.get('fps') || 30 });
   })();
 

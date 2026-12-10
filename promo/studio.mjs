@@ -109,7 +109,7 @@ export async function startStudio({ port = 0, out = at('./out'), cache = at('./.
     },
     'GET /api/jobs': () => jobsList.map(publicJob),
     'POST /api/still': async (body) => {
-      const o = studioOptions(body.o), t = Math.max(0, Math.min(o.length, +body.t || 0));
+      const o = studioOptions(body.o), t = Math.max(0, Math.min(o.length + 20, +body.t || 0)); // the typing demo adds to the length
       return { url: `/files/${basename(await pipeline.still(o, t))}` };
     },
   };

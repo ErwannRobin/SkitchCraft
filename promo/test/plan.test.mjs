@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { CONTAINER_NAMES, CONTAINER_NOTES, COVER, CTAS, FORMATS, FPS, QUALITIES, HOLD, LEAD, LENGTHS, MAX_TEMPO, OUTRO_TAIL, RESOLUTIONS, SCENES, STORYBOARDS, TAIL, TRANSITION, coverFrame, coverFrames, estimateSpeech, estimateSize, fileName, formatSize, num, pixels, storyboard, subtitles, timeline } from '../plan.js';
+import { CONTAINER_NAMES, CONTAINER_NOTES, COVER, CTAS, FORMATS, FPS, QUALITIES, HOLD, LEAD, LENGTHS, MAX_TEMPO, OUTRO_TAIL, RESOLUTIONS, SCENES, STORYBOARDS, TAIL, TRANSITION, coverFrame, coverFrames, estimateSpeech, estimateSize, fileName, formatSize, num, pixels, storyboard, subtitles, timeline, TYPING, typingLength, typingText } from '../plan.js';
 
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 
@@ -152,4 +152,32 @@ test('sizes read like people write them', () => {
   assert.equal(formatSize(3.46e6), '3.5 MB');
   assert.equal(formatSize(32.6e6), '33 MB');
   assert.equal(formatSize(1.36e9), '1.4 GB');
+});
+
+test('the typing demo comes right after the intro, has no line, and adds its time to the length', () => {
+  const text = 'Hello! This was typed in SkitchCraft.';
+  for (const length of LENGTHS) {
+    const scenes = storyboard(length, { typing: text });
+    assert.equal(scenes[0].id, 'intro');
+    assert.deepEqual({ id: scenes[1].id, line: scenes[1].line, text: scenes[1].text }, { id: 'typing', line: '', text });
+    assert.equal(scenes.length, storyboard(length).length + 1);
+    const speech = scenes.map((s) => (s.line ? estimateSpeech(s.line) : 0));
+    const without = timeline({ length, scenes: storyboard(length), speech: speech.filter((_, i) => i !== 1) });
+    const plan = timeline({ length, scenes, speech });
+    assert.ok(Math.abs(plan.scenes[1].dur - typingLength(text)) < 1e-9, 'the demo lasts its own time');
+    assert.ok(Math.abs(plan.length - without.length - typingLength(text)) < 1e-6, `${length}s: the other scenes keep their time`);
+    assert.equal(plan.scenes[1].speech, null);
+    assert.equal(plan.scenes[1].enter, 'swipe');
+  }
+  assert.equal(storyboard(30, { typing: '  \n ' }).length, storyboard(30).length, 'no demo without a text');
+  assert.equal(typingText(`  a\tb\n${'x'.repeat(300)}`).length, TYPING.max);
+  assert.ok(fileName({ lang: 'en', format: '16:9', length: 30, theme: 'light', typing: 'hi' }).includes('-typing'));
+});
+
+test('a scene without a line has no subtitle', () => {
+  const scenes = storyboard(15, { typing: 'Hi' });
+  const plan = timeline({ length: 15, scenes });
+  const srt = subtitles(plan, scenes.map((s) => s.line));
+  assert.equal(srt.split('\n\n').length, scenes.length - 1);
+  assert.ok(srt.startsWith('1\n'));
 });

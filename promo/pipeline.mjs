@@ -9,7 +9,7 @@ import { LANGUAGES } from '../site/public/locales/index.js';
 import { DEFAULT_VOICE, SFX, modelFor } from './eleven.mjs';
 import { MUSIC_VERSION } from './lib/music.js';
 import { QUALITY, encode, mix } from './media.mjs';
-import { CONTAINER_NAMES, COVERS, CTAS, FORMATS, FPS, LENGTHS, QUALITIES, RESOLUTIONS, THEMES, coverFrame, coverFrames, estimateSpeech, fileName, fill, num, storyboard, subtitles, timeline } from './plan.js';
+import { CONTAINER_NAMES, COVERS, CTAS, FORMATS, FPS, LENGTHS, QUALITIES, RESOLUTIONS, THEMES, coverFrame, coverFrames, estimateSpeech, fileName, fill, num, storyboard, subtitles, timeline, typingText } from './plan.js';
 
 export const defaultJobs = () => Math.max(1, Math.min(6, Math.floor(cpus().length / 2)));
 
@@ -17,6 +17,8 @@ export const defaultJobs = () => Math.max(1, Math.min(6, Math.floor(cpus().lengt
 export const DEFAULTS = {
   lang: 'en', format: '16:9', length: 30, theme: 'light', cta: 'download', fps: 30, res: '1080p', quality: 'high', container: 'mp4',
   voice: true, voiceId: process.env.ELEVENLABS_VOICE_ID || DEFAULT_VOICE, model: null, sfx: true, music: 'synth', subs: false, cover: 'end',
+  // the typing demo's text, right after the intro: none when empty
+  typing: '',
 };
 
 /** The options, checked and completed with the defaults; throws on a value it does not know. */
@@ -27,6 +29,8 @@ export function options(input = {}) {
   const check = (k, list) => { if (!list.map(String).includes(String(o[k]))) throw new Error(`Unknown ${k} "${o[k]}": use ${list.join(', ')}`); };
   check('lang', LANGUAGES.map((l) => l.code)); check('format', Object.keys(FORMATS)); check('length', LENGTHS); check('theme', THEMES); check('cta', CTAS);
   check('fps', FPS); check('res', Object.keys(RESOLUTIONS)); check('quality', QUALITIES); check('container', Object.keys(CONTAINER_NAMES));
+  if (typeof o.typing !== 'string') throw new Error('Unknown typing text');
+  o.typing = typingText(o.typing);
   if (!/^[\w-]{1,64}$/.test(o.voiceId)) throw new Error('Unknown voice id');
   if (o.model !== null && !/^[\w.-]{1,64}$/.test(o.model)) throw new Error('Unknown model');
   if (!COVERS.includes(String(o.cover))) {
@@ -62,28 +66,30 @@ export class Pipeline {
   }
 
   /** The spoken line of each scene, translated. */
-  async lines({ lang, length, cta }) {
+  async lines({ lang, length, cta, typing }) {
     const t = await this.translator(lang);
-    return storyboard(length, { cta }).map((s) => t(s.line, { count: num(LANGUAGES.length, lang) }));
+    return storyboard(length, { cta, typing }).map((s) => (s.line ? t(s.line, { count: num(LANGUAGES.length, lang) }) : ''));
   }
 
   /**
    * The voice-over (spoken now, or only from the cache with `offline`) and the timeline it makes. Lines that are not
-   * spoken yet get an estimated length. Returns { plan, lines, voices (null where missing), missing (lines) }.
+   * spoken yet get an estimated length; a scene without a line (the typing demo) has none. Returns { plan, lines,
+   * voices (null where missing or silent), missing (lines) }.
    */
   async prepare(o, { offline = false, onProgress = () => {} } = {}) {
-    const scenes = storyboard(o.length, { cta: o.cta });
+    const scenes = storyboard(o.length, { cta: o.cta, typing: o.typing });
     const lines = await this.lines(o);
     const voices = [];
     if (o.voice) {
       for (const [i, text] of lines.entries()) {
         onProgress({ phase: 'voice', done: i, total: lines.length });
+        if (!text) { voices.push(null); continue; }
         voices.push(await this.eleven.speak(text, { lang: o.lang, voice: o.voiceId, model: o.model ?? modelFor(o.lang), offline }));
       }
     }
-    const speech = o.voice ? lines.map((l, i) => voices[i]?.dur ?? estimateSpeech(l, o.lang)) : [];
+    const speech = o.voice ? lines.map((l, i) => (l ? voices[i]?.dur ?? estimateSpeech(l, o.lang) : 0)) : [];
     const plan = timeline({ length: o.length, scenes, speech, fps: o.fps });
-    return { plan, lines, voices, missing: o.voice ? lines.filter((_, i) => !voices[i]) : [] };
+    return { plan, lines, voices, missing: o.voice ? lines.filter((l, i) => l && !voices[i]) : [] };
   }
 
   /** The page in a fresh headless Chrome, with the timeline injected, ready to seek. */
@@ -92,7 +98,7 @@ export class Pipeline {
     const page = await launch({ width: w, height: h, scale, port: nextPort++, gpu: this.gpu });
     try {
       await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__PLAN__ = ${JSON.stringify(plan)};` });
-      const q = new URLSearchParams({ lang: o.lang, format: o.format, length: o.length, theme: o.theme, cta: o.cta, fps: o.fps, ...(o.subs ? { subs: 1 } : {}) });
+      const q = new URLSearchParams({ lang: o.lang, format: o.format, length: o.length, theme: o.theme, cta: o.cta, fps: o.fps, ...(o.subs ? { subs: 1 } : {}), ...(o.typing ? { typing: o.typing } : {}) });
       await page.goto(`${this.base}/index.html?${q}`, 200);
       for (let i = 0; ; i++) {
         const state = await page.eval('window.__promo ? (window.__promo.error ?? "ready") : ""').catch(() => '');

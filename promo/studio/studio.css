@@ -104,6 +104,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; margin: 0 1px; bo
 .field { margin: 0 0 16px; padding: 0; border: 0; min-width: 0; }
 legend, .lab { display: block; margin-bottom: 7px; padding: 0; color: var(--muted); font: 600 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; }
 select { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel-2); }
+input[type="text"] { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel-2); }
 .hint { margin: 7px 0 0; color: var(--faint); font-size: 12.5px; line-height: 1.45; }
 #voice-status { color: var(--muted); }
 .row { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; }

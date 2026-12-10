@@ -25,11 +25,15 @@ A page to make one video at a time: watch it, change it, export it.
 - **Export panel**: the frame (16:9, 9:16, 1:1, 4:5), the resolution (720p to 4K), the frame rate, the quality, the
   file format (MP4, WebM, MOV ProRes: hover one for its pros and cons; the estimated file size shows under it), the
   language, the voice-over and its voice, subtitles burned into the picture,
-  sound effects, music, the closing call to action, and the cover. The summary shows the exact output.
+  sound effects, music, the typing demo, the closing call to action, and the cover. The summary shows the exact output.
 - **Cover** (on by default): the video opens on a still of one frame for 1 s, in silence, then plays. X shows a
   video's first frame as its preview, and the real first frame is an empty background. The still is the last frame
   (the call to action) by default; **Current frame** picks the frame on screen instead, **Show** jumps to it, and
   the checkbox turns it off. Before the first play, the player shows the cover.
+- **Typing demo** (off by default): right after the intro, the app's window alone fills the frame; the pointer picks
+  the Text tool, clicks the picture, and your text (one line, at most 140 letters, not translated) is typed letter by
+  letter, the caret blinking. It has no voice-over line, and its time (about 2.6 s plus 1 s per 11 letters) is added
+  to the length, so the other scenes keep theirs. The file name gets `-typing`.
 - **Export video** queues the video: it renders on this computer (headless Chrome draws the frames, ffmpeg encodes),
   with its progress, a preview and a download link when it is done. Queue several and walk away. **Save frame**
   downloads the current frame as a PNG; **Soundtrack** the mixed sound as a WAV.
@@ -77,6 +81,7 @@ your voices. `make promo-studio`, `make promo` and `npm run studio|render` in `p
 make promo ARGS="--lang all --format 9:16 --length 30 --theme both"   # 40 videos
 make promo ARGS="--lang fr,de --res 4K --quality master --container mov"
 make promo ARGS="--cover 2.5"                                          # cover: the frame at 2.5 s (or end, none)
+make promo ARGS='--typing "Hello! This was typed in SkitchCraft."'     # the typing demo after the intro
 node promo/render.mjs --help                                           # every option
 node promo/render.mjs --dry-run --lang de --length 15                  # the timeline and lines, nothing rendered
 ```
@@ -91,7 +96,7 @@ The same options as the studio; several values (comma-separated, or `all`) make 
   GPU) → ffmpeg (`media.mjs`). The studio (`studio.mjs`, `studio/`) and the command line (`render.mjs`) both use it.
 - `plan.js` holds the formats, resolutions and storyboards (which scenes each length shows, with short or long lines)
   and the timeline arithmetic. It runs both in the page and in Node.
-- `scenes/` has one file per scene: `intro`, `capture`, `annotate`, `redact`, `share`, `pdf`, `record`, `viewer`,
+- `scenes/` has one file per scene: `intro`, `typing` (the optional demo), `capture`, `annotate`, `redact`, `share`, `pdf`, `record`, `viewer`,
   `keyboard`, `speed`, `free`, `platforms`, `outro`. `lib/` has the motion kit (easing, the camera, the pointer,
   word-by-word titles), the app's window, the ink and the music.
 - The app's window, its icons and its annotations come from the site's hand-ported copies (`site/public/window.js`,
