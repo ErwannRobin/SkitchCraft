@@ -175,6 +175,7 @@ pub fn run() {
             commands::copy_flattened,
             commands::engine_stats,
             commands::edit_image,
+            commands::edit_layer,
             commands::detect_document,
             commands::content_bounds,
             commands::edit_capabilities,

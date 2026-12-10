@@ -102,8 +102,9 @@ function AngleField({ angle, onAngle }: { angle: number; onAngle(v: number): voi
   );
 }
 
+/** Without `fill` (image layers turn as they are), no fill choice and no size. */
 export function RotateAngleBar({ angle, fill, size, onAngle, onFill, onReset, ...common }: Common & {
-  angle: number; fill: AngleFill; size: Dims; onAngle(v: number): void; onFill(f: AngleFill): void; onReset(): void;
+  angle: number; fill?: AngleFill; size?: Dims; onAngle(v: number): void; onFill?(f: AngleFill): void; onReset(): void;
 }) {
   return (
     <div className="edit-bar" role="toolbar" aria-label={t('Rotate by angle')}>
@@ -111,11 +112,13 @@ export function RotateAngleBar({ angle, fill, size, onAngle, onFill, onReset, ..
       <input type="range" min={-ANGLE_LIMIT} max={ANGLE_LIMIT} step={0.1} value={angle} aria-label={t('Angle in degrees')}
         onChange={(e) => onAngle(e.currentTarget.valueAsNumber)} onDoubleClick={() => onAngle(0)} />
       <AngleField angle={angle} onAngle={onAngle} />
-      <span className="edit-group" role="group" aria-label={t('Fill')}>
-        <button type="button" aria-pressed={fill === 'crop'} onClick={() => onFill('crop')} title={t('Crop to the image content')}>{t('Crop')}</button>
-        <button type="button" aria-pressed={fill === 'expand'} onClick={() => onFill('expand')} title={t('Grow the canvas; corners are transparent')}>{t('Expand')}</button>
-      </span>
-      <span className="edit-note">{size.width} × {size.height} px</span>
+      {fill && onFill && (
+        <span className="edit-group" role="group" aria-label={t('Fill')}>
+          <button type="button" aria-pressed={fill === 'crop'} onClick={() => onFill('crop')} title={t('Crop to the image content')}>{t('Crop')}</button>
+          <button type="button" aria-pressed={fill === 'expand'} onClick={() => onFill('expand')} title={t('Grow the canvas; corners are transparent')}>{t('Expand')}</button>
+        </span>
+      )}
+      {size && <span className="edit-note">{size.width} × {size.height} px</span>}
       <button type="button" onClick={onReset} disabled={angle === 0}>{t('Reset')}</button>
       <Actions {...common} />
     </div>

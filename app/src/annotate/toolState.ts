@@ -193,6 +193,8 @@ export interface AnnotatorApi {
   cancelCrop(): void;
   /** Replaces each selected element by fn(element), one undo step (label of a stamp, shape of an obscured area...). */
   updateSelected(fn: (a: Annotation) => Annotation): void;
+  /** Replaces each annotation of `ids` (selected or not) by fn(element), one undo step; ids no longer there are skipped. */
+  updateAnnotations(ids: readonly string[], fn: (a: Annotation) => Annotation): void;
   /** Colour / border / size / fill of the first selected element; null without a selection. */
   selectionStyle: Partial<ToolStyle> | null;
   clearCrop(): void;

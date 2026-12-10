@@ -9,6 +9,7 @@ import { TextEditor } from './TextEditor';
 import type { Annotator } from './useAnnotator';
 import type { AnimationPlayer } from './animationPlayer';
 import { t } from '../i18n';
+import type { LayerPreview } from '../edit/useImageEdits';
 
 interface Props {
   view: View; vp: Size; annotator: Annotator; ctx: CanvasCtx; player?: AnimationPlayer | null;
@@ -16,10 +17,15 @@ interface Props {
   tilt?: number;
   /** false: no selection frame, handles, snap guides or marquee (the live drawing shows them in a window the video leaves out). */
   chrome?: boolean;
+  /** Image layers shown as an open edit mode previews them (by id: picture, rotation). */
+  layerPreview?: LayerPreview | null;
 }
 
-export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0, chrome = true }: Props) {
-  const { annotations, draft, editor, cropDraft, marquee } = an;
+export function AnnotationLayer({ view, vp, annotator: an, ctx, player, tilt = 0, chrome = true, layerPreview }: Props) {
+  const { draft, editor, cropDraft, marquee } = an;
+  const annotations = useMemo(() => (layerPreview
+    ? an.annotations.map((a) => (a.kind === 'image' && layerPreview[a.id] ? { ...a, ...layerPreview[a.id] } : a))
+    : an.annotations), [an.annotations, layerPreview]);
   const fetchRef = useRef<CanvasCtx['fetchTile'] | undefined>(undefined); fetchRef.current = ctx.fetchTile;
   const s = view.scale;
   const tx = vp.width / 2 - view.cx * s, ty = vp.height / 2 - view.cy * s;

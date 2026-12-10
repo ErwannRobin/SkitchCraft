@@ -896,5 +896,7 @@ const strings: Record<string, string> = {
   "To take screenshots, SkitchCraft needs {tools}. It is free, but it is not installed on this computer.": "Для знімків екрана SkitchCraft потрібен {tools}. Він безкоштовний, але не встановлений на цьому комп’ютері.",
   "This desktop does not let apps capture the screen.": "Ця стільниця не дозволяє застосункам захоплювати екран.",
   "SkitchCraft cannot take screenshots or record videos here. This depends on the desktop, not on SkitchCraft.": "Тут SkitchCraft не може робити знімки екрана чи записувати відео. Це залежить від стільниці, а не від SkitchCraft.",
+  "Deselect the image layer to edit the whole picture": "Зніміть виділення з шару зображення, щоб змінити все зображення",
+  "Click on the selected image layer": "Клацніть на вибраному шарі зображення",
 };
 export default strings;
