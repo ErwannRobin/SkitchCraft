@@ -2,28 +2,37 @@
 // the emoji of a category (tabs). Picking one closes the popup; the emoji tool then places it at each click.
 import { useMemo, useState } from 'react';
 import { t } from '../i18n';
-import { EMOJI_CATEGORIES, emojiInfo, emojiUrl, searchEmoji, type EmojiCategory } from '../lib/emoji';
-import { emojiImage } from '../lib/nativeEmoji';
+import { EMOJI, EMOJI_CATEGORIES, emojiInfo, searchEmoji, type EmojiCategory } from '../lib/emoji';
+import { emojiAvailable, emojiImage, hasColourEmoji, systemDrawsEmoji } from '../lib/nativeEmoji';
 import { isStringList, loadJson, pushRecent, saveJson } from '../ui/storage';
 
 /** The stickers panel's list of recent emoji: the two pickers share it. */
 const RECENT_KEY = 'skitch.recentEmoji';
 const RECENT_MAX = 16;
-/** The emoji shown on each category's tab. */
-const TAB_FACE: Record<EmojiCategory, string> = { smileys: '1f600', gestures: '1f44d', symbols: '2764', arrows: '27a1', objects: '1f4cc', nature: '2600' };
+/** The emoji shown on each category's tab (all have bundled artwork). */
+const TAB_FACE: Record<EmojiCategory, string> = {
+  smileys: '1f600', people: '1f44d', nature: '1f340', food: '1f355', travel: '1f680', activities: '1f389', objects: '1f4cc', symbols: '2705', flags: '1f3c1',
+};
 
+/** An emoji as text when the system font draws it (no bitmap per cell), else its bundled artwork. */
 const Face = ({ id }: { id: string }) => {
-  const src = emojiImage(id) ?? emojiUrl(id);
-  return src ? <img src={src} alt="" draggable={false} /> : <span>{emojiInfo(id)?.char}</span>;
+  const info = emojiInfo(id);
+  if (info && hasColourEmoji() && systemDrawsEmoji(info.char)) return <span className="rec-emoji-char" aria-hidden="true">{info.char}</span>;
+  const src = emojiImage(id);
+  return src ? <img src={src} alt="" draggable={false} /> : <span>{info?.char}</span>;
 };
 
 export function EmojiPicker({ current, onPick }: { current: string; onPick(id: string): void }) {
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<EmojiCategory>(() => emojiInfo(current)?.category ?? EMOJI_CATEGORIES[0].id);
-  const recent = useMemo(() => loadJson(RECENT_KEY, [], isStringList).filter((id) => emojiUrl(id)).slice(0, RECENT_MAX), []);
-  const found = useMemo(() => searchEmoji(query), [query]);
+  /** The categories with at least one emoji this system can show. */
+  const categories = useMemo(() => EMOJI_CATEGORIES.filter((c) => EMOJI.some((e) => e.category === c.id && emojiAvailable(e.id))), []);
+  const [category, setCategory] = useState<EmojiCategory>(() => emojiInfo(current)?.category ?? categories[0]?.id ?? EMOJI_CATEGORIES[0].id);
+  const recent = useMemo(() => loadJson(RECENT_KEY, [], isStringList).filter(emojiAvailable).slice(0, RECENT_MAX), []);
   const searching = query.trim() !== '';
-  const shown = searching ? found : found.filter((e) => e.category === category);
+  const shown = useMemo(() => {
+    const found = searchEmoji(query);
+    return (searching ? found : found.filter((e) => e.category === category)).filter((e) => emojiAvailable(e.id));
+  }, [query, searching, category]);
   const pick = (id: string) => { saveJson(RECENT_KEY, pushRecent(recent, id, RECENT_MAX)); onPick(id); };
   const cell = (id: string) => {
     const name = t(emojiInfo(id)?.name ?? 'Emoji');
@@ -40,7 +49,7 @@ export function EmojiPicker({ current, onPick }: { current: string; onPick(id: s
         spellCheck={false} autoFocus />
       {!searching && (
         <div className="rec-emoji-tabs" role="tablist">
-          {EMOJI_CATEGORIES.map((c) => (
+          {categories.map((c) => (
             <button key={c.id} type="button" role="tab" aria-selected={c.id === category} title={t(c.label)} aria-label={t(c.label)} onClick={() => setCategory(c.id)}>
               <Face id={TAB_FACE[c.id]} />
             </button>
