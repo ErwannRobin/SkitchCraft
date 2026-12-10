@@ -74,19 +74,21 @@ export interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shif
 
 /**
  * A chord the macOS native menu answers (Close Image, Close Window, Quit, Hide, Minimize). The page must not
- * preventDefault it: the web view then keeps the key and the menu never sees it.
+ * preventDefault it: the web view then keeps the key and the menu never sees it. `nativeMenu`: the macOS app (in a
+ * browser there is no such menu).
  */
-export function isNativeMenuChord(e: KeyLike, mac: boolean): boolean {
-  if (!mac || !e.metaKey || e.ctrlKey || e.altKey) return false;
+export function isNativeMenuChord(e: KeyLike, nativeMenu: boolean): boolean {
+  if (!nativeMenu || !e.metaKey || e.ctrlKey || e.altKey) return false;
   const k = e.key.toLowerCase();
   return k === 'w' || (!e.shiftKey && (k === 'q' || k === 'h' || k === 'm'));
 }
 
 /**
- * The action a ⌘/Ctrl chord stands for, or null. ⌘W (close image) and ⇧⌘W (close window) are left to the native menu on macOS. Callers still apply the usual gates
- * (text fields, dialogs, `keyAllowed(SESSION_KEY_CATEGORY[action], gate)`).
+ * The action a ⌘/Ctrl chord stands for, or null. ⌘W (close image) and ⇧⌘W (close window) are left to the native menu
+ * when there is one (`nativeMenu`: the macOS app; a browser on a Mac has none, so the page takes them). Callers still
+ * apply the usual gates (text fields, dialogs, `keyAllowed(SESSION_KEY_CATEGORY[action], gate)`).
  */
-export function sessionKeyAction(e: KeyLike, mac: boolean): SessionKeyAction | null {
+export function sessionKeyAction(e: KeyLike, nativeMenu: boolean): SessionKeyAction | null {
   if (!(e.metaKey || e.ctrlKey)) return null;
   // ⌥⌘S: save as an editable document; no other chord uses ⌥
   if (e.altKey) return (e.key.toLowerCase() === 's' || e.key === 'ß') && !e.shiftKey ? 'saveDocument' : null;
@@ -96,7 +98,7 @@ export function sessionKeyAction(e: KeyLike, mac: boolean): SessionKeyAction | n
     case 'v': return e.shiftKey ? 'pasteReplace' : 'paste';
     case ',': return e.shiftKey ? null : 'settings';
     case 'n': return e.shiftKey ? null : 'newWindow';
-    case 'w': return mac ? null : e.shiftKey ? 'closeWindow' : 'closeImage';
+    case 'w': return nativeMenu ? null : e.shiftKey ? 'closeWindow' : 'closeImage';
     default: return null;
   }
 }
