@@ -2,11 +2,14 @@
 
 Thank you for helping! Bug reports, ideas, translations and code are all welcome.
 
+Everyone who takes part must follow our [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Reporting a bug or asking for a feature
 
 - In the app, use **Help → Send feedback…**: it can attach the diagnostics and a screenshot. Bug reports and ideas
   become public [GitHub issues](https://github.com/ErwannRobin/SkitchCraft/issues); your e-mail is never published.
-- Or open an issue on GitHub directly. Say which version and system you use, and how to make the problem happen.
+- Or [open an issue](https://github.com/ErwannRobin/SkitchCraft/issues/new/choose) on GitHub directly and pick the bug
+  report or feature request form.
 - Security problems: please do not open a public issue, see [SECURITY.md](SECURITY.md).
 
 ## Working on the code
