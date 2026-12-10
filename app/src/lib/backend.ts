@@ -685,6 +685,51 @@ function pictureLayer(picture: HTMLImageElement): ImageLayerData {
   c.getContext('2d')!.drawImage(picture, 0, 0);
   return { dataUrl: c.toDataURL('image/png'), width: c.width, height: c.height };
 }
+/** Browser copy: the picture (cropped, or with its transparent margin) and, over it, the annotations as the page shows
+ *  them (the annotation layer, without the selection and other overlays), written to the clipboard as a PNG. The
+ *  clipboard item is made at once, while the click or key that asked for it still counts (Safari requires it). */
+async function copyInBrowser(picture: HTMLImageElement, crop: Rect | null, pad: Padding | null): Promise<CopyReport> {
+  const started = performance.now();
+  const p = pad ?? { left: 0, top: 0, right: 0, bottom: 0 };
+  const width = Math.max(1, Math.round(crop ? crop.width : picture.naturalWidth + p.left + p.right));
+  const height = Math.max(1, Math.round(crop ? crop.height : picture.naturalHeight + p.top + p.bottom));
+  const ox = crop ? -crop.x : p.left, oy = crop ? -crop.y : p.top;
+  const png = (async () => {
+    const c = document.createElement('canvas'); c.width = width; c.height = height;
+    const g = c.getContext('2d')!;
+    g.drawImage(picture, ox, oy);
+    const layer = document.querySelector<SVGSVGElement>('svg.annot-layer');
+    if (layer) g.drawImage(await annotationPicture(layer, width, height, ox, oy), 0, 0);
+    return new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('the picture could not be encoded'))), 'image/png'));
+  })();
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+  await png;
+  return { width, height, renderMs: Math.round(performance.now() - started), redactionsVerified: true, warnings: [] };
+}
+/** The annotation layer drawn in document pixels (offset by `ox`, `oy`), as a picture. */
+async function annotationPicture(layer: SVGSVGElement, width: number, height: number, ox: number, oy: number): Promise<HTMLImageElement> {
+  const svg = layer.cloneNode(true) as SVGSVGElement;
+  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  svg.setAttribute('width', String(width)); svg.setAttribute('height', String(height));
+  svg.removeAttribute('style'); svg.removeAttribute('class');
+  const view = svg.querySelector(':scope > g');
+  if (view) {
+    view.setAttribute('transform', `translate(${ox} ${oy})`);
+    // the first group holds the annotations; the rest is the selection, guides and crop box
+    [...view.children].slice(1).forEach((n) => n.remove());
+  }
+  // a picture drawn from an SVG loads nothing: its images (emoji, pixelate previews) are put inside it
+  await Promise.all([...svg.querySelectorAll('image')].map(async (img) => {
+    const href = img.getAttribute('href');
+    if (!href || href.startsWith('data:')) return;
+    const blob = await (await fetch(href)).blob();
+    img.setAttribute('href', await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(r.result as string); r.readAsDataURL(blob); }));
+  }));
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
+  try {
+    const out = new Image(); out.src = url; await out.decode(); return out;
+  } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+}
 const droppedPdf = (path: string) => droppedFiles.get(path)
   ?? [...droppedFiles].find(([p]) => /\.pdf$/i.test(p) && path.startsWith(`${p.replace(/\.pdf$/i, '')} p`))?.[1];
 
@@ -777,7 +822,13 @@ class MockBackend implements Backend {
     };
   }
   async preloadImages() {}
-  async copyFlattened(_d: number, _a: Annotation[], crop?: Rect | null): Promise<CopyReport> {
+  copyFlattened(docId: number, _a: Annotation[], crop?: Rect | null, pad?: Padding | null): Promise<CopyReport> {
+    // a real picture (the online demo): the picture and the annotations as shown, on the browser's clipboard
+    const picture = this.docs.get(docId)?.picture;
+    if (picture && typeof ClipboardItem !== 'undefined' && 'write' in (navigator.clipboard ?? {})) return copyInBrowser(picture, crop ?? null, pad ?? null);
+    return this.copyStandIn(crop);
+  }
+  private async copyStandIn(crop?: Rect | null): Promise<CopyReport> {
     await sleep(80);
     return { width: crop ? Math.round(crop.width) : MOCK_W, height: crop ? Math.round(crop.height) : MOCK_H, renderMs: 40, redactionsVerified: true, warnings: ['mock copy: clipboard untouched'] };
   }
@@ -994,7 +1045,14 @@ class MockBackend implements Backend {
     out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
     return new TextEncoder().encode(out).buffer as ArrayBuffer;
   }
-  async writePdfPage(pdfPath: string, index: number) { await sleep(5); return pdfPath.replace(/\.pdf$/i, ` p${String(index + 1).padStart(4, '0')}.png`); }
+  async writePdfPage(pdfPath: string, index: number, png?: Uint8Array) {
+    await sleep(5);
+    const path = pdfPath.replace(/\.pdf$/i, ` p${String(index + 1).padStart(4, '0')}.png`);
+    // the page as pdf.js drew it: opened (and copied) as the page's picture
+    const picture = png && await decodePicture(new Blob([png as BlobPart], { type: 'image/png' }));
+    if (picture) droppedFiles.set(path, { file: new File([png as BlobPart], baseName(path), { type: 'image/png' }), picture });
+    return path;
+  }
   async exportPdf(): Promise<PdfSaveNotes> { await sleep(50); return { standardFont: 0, covered: 0, flattenedPages: 0, lostChars: 0 }; }
   async toggleFillScreen() { return false; }
   async centerWindow() {}
