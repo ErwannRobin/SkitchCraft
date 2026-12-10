@@ -900,5 +900,6 @@ const strings: Record<string, string> = {
   "Click on the selected image layer": "Klik pada lapisan gambar yang dipilih",
   "This file cannot be opened here": "File ini tidak dapat dibuka di sini",
   "The browser demo opens the pictures your browser can show, and PDFs.": "Demo di browser membuka gambar yang dapat ditampilkan browser Anda, dan PDF.",
+  "No emoji match “{query}”.": "Tidak ada emoji yang cocok dengan “{query}”.",
 };
 export default strings;
