@@ -14,6 +14,11 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore(deps)"
+    # libwebp-sys is named in crates/sc-engine only to turn on a feature of the copy webp uses: it must stay on webp's
+    # version (0.9.x). A newer one is a second, unused libwebp that breaks the Windows build on a Mac. Patches still come.
+    ignore:
+      - dependency-name: "libwebp-sys"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       # Tauri's crates move together, majors included.
       tauri:
