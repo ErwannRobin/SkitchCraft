@@ -97,7 +97,7 @@ fi
 cat <<EOF
 
 SkitchCraft is now $new (was $current). Next:
-  1. Release notes, in a local tag (do not push it while you use make release-*, it starts the Release workflow):
+  1. Release notes, in a local tag (push it only after the make release-* uploads, or it starts the Release workflow):
        make release-notes            drafts them from the commits into target/release-notes/v$new.md; edit it, then
        TAG=1 make release-notes      tags v$new with them
   2. Build and publish, one system per command; each joins the release online and asks before uploading:

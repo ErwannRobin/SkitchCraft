@@ -250,8 +250,8 @@ Developer ID Application certificate of your keychain (step 4) and notarizes wit
 keychain, "SkitchCraft notarization" and "SkitchCraft updater key". The `APPLE_*` and
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` variables, when set, win over the keychain. Only macOS is built: the new `latest.json` keeps the previous Windows and Linux download links, but apps on
 those systems get no update until a release for them is published (`make release-windows` can add Windows to the same
-version). Do not push the `v<version>` tag while
-publishing this way: it starts the Release workflow, which would publish again over it.
+version). Push the `v<version>` tag only once every upload is done (for a GitHub release, for example): the Release
+workflow then sees the version online and does nothing. Pushed earlier, it would build and publish every system.
 
 `make release-mac-upload` uploads the last build of the current version, for example after answering no at the
 question or after a failed upload. It stops, uploading nothing, when the version cannot be published or when the
@@ -272,7 +272,8 @@ It needs the updater key (`~/.tauri/skitchcraft.key`, or `KEY=path`; its passwor
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) and `npx wrangler login`. The installer is not code-signed (step 5), so testers
 see "Windows protected your PC". The same rules as for macOS apply: only Windows is built, the new `latest.json` keeps
 the other systems' download links but gives them no update, a version is published only once per system (Windows can
-join the macOS release of the same version, and the reverse), and the `v<version>` tag must not be pushed.
+join the macOS release of the same version, and the reverse), and the `v<version>` tag is pushed only once every
+upload is done.
 
 #### On a Mac (experimental)
 

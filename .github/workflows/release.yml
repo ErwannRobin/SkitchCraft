@@ -5,7 +5,9 @@ name: Release
 # signs what the secrets allow, and uploads everything to the R2 bucket behind skitchcraft.com/download, with the
 # update manifest the app checks. See docs/beta.md for the one-time setup (secrets, variables, bucket).
 #
-#   - push a tag `v<version>` (the version of app/src-tauri/tauri.conf.json): build and publish;
+#   - push a tag `v<version>` (the version of app/src-tauri/tauri.conf.json): build and publish. When that version is
+#     already online (published from a computer with make release-mac, release-windows or release-linux), the workflow
+#     does nothing: the tag can then be pushed, for example to make a GitHub release of it;
 #   - run it by hand: build only, unless "publish" is ticked. The installers are kept as workflow artifacts.
 #
 # A version is published only once, and must be newer than the release online (scripts/release/check-version.mjs):
@@ -40,6 +42,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
+      published: ${{ steps.published.outputs.published }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -57,12 +60,25 @@ jobs:
       - name: Manifest script tests
         run: node --test scripts/release/*.test.mjs
       - name: The version was never published (a version is published only once)
+        id: published
         if: github.ref_type == 'tag' || inputs.publish
-        run: node scripts/release/check-version.mjs "${{ steps.version.outputs.version }}"
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          status=0
+          node scripts/release/check-version.mjs "$VERSION" || status=$?
+          # A tag pushed after a local release (make release-mac…): nothing to build or publish.
+          if [ "$status" = 3 ] && [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "::notice::$VERSION is already published: nothing to build or publish"
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          exit "$status"
 
   build:
     name: Build (${{ matrix.name }})
     needs: check
+    if: needs.check.outputs.published != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -182,7 +198,7 @@ jobs:
   publish:
     name: Publish to skitchcraft.com/download
     needs: [check, build]
-    if: github.ref_type == 'tag' || inputs.publish
+    if: (github.ref_type == 'tag' || inputs.publish) && needs.check.outputs.published != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

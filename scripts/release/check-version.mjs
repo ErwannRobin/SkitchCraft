@@ -8,7 +8,8 @@
 //
 //   node scripts/release/check-version.mjs <version> [macos|windows|linux|linux-arm64]
 //
-// Exit status: 0 the version can be published, 1 it cannot, 2 the site could not be read.
+// Exit status: 0 the version can be published, 1 it cannot, 2 the site could not be read, 3 it cannot because it is
+// already published (the Release workflow then does nothing for a tag pushed after a local release).
 // Used by `make version` (scripts/release/version.sh), `make release-mac`, `make release-windows` and their uploads
 // (scripts/release/mac.sh, scripts/release/windows.sh, scripts/release/upload.sh) and the Release workflow. SC_DOWNLOAD_URL replaces https://skitchcraft.com/download (tests).
 import { pathToFileURL } from "node:url";
@@ -64,6 +65,11 @@ export function refusal(version, { online, own }, system = null) {
   return null;
 }
 
+/** Whether `version` is already online: its own manifest exists, or it is the version of latest.json. */
+export function isPublished(version, { online, own }) {
+  return Boolean(own) || online === version;
+}
+
 /** The release online and the version's own manifest (null: never published). Throws when the site cannot be read. */
 export async function readOnline(version, { base = BASE_URL, fetchFn = fetch } = {}) {
   const get = async (path) => {
@@ -91,7 +97,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const why = refusal(version, state, system);
   if (why) {
     console.error(why);
-    process.exit(1);
+    process.exit(isPublished(version, state) ? 3 : 1);
   }
   if (state.own) console.log(`${version} is online without ${system}: ${system} joins it`);
   else console.log(`${version} can be published (online now: ${state.online ?? "nothing"})`);
