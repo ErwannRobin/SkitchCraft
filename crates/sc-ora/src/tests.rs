@@ -146,7 +146,7 @@ fn mimetype_is_first_stored_entry() {
     write(&sample_doc(), &path).unwrap();
     let mut zip = ZipArchive::new(File::open(&path).unwrap()).unwrap();
     let mut first = zip.by_index(0).unwrap();
-    assert_eq!(first.name(), "mimetype");
+    assert_eq!(first.name().unwrap(), "mimetype");
     assert_eq!(first.compression(), CompressionMethod::Stored);
     let mut content = String::new();
     first.read_to_string(&mut content).unwrap();
@@ -197,7 +197,7 @@ fn stack_xml_matches_golden_structure() {
 
     let mut zip = ZipArchive::new(File::open(&path).unwrap()).unwrap();
     let names: Vec<String> = (0..zip.len())
-        .map(|i| zip.by_index(i).unwrap().name().to_owned())
+        .map(|i| zip.by_index(i).unwrap().name().unwrap().into_owned())
         .collect();
     assert_eq!(
         names,
@@ -677,7 +677,7 @@ fn damaged_mergedimage_falls_back_to_composite() {
     let (start, len) = {
         let mut zip = ZipArchive::new(File::open(&path).unwrap()).unwrap();
         let f = zip.by_name("mergedimage.png").unwrap();
-        (f.data_start(), f.compressed_size())
+        (f.data_start().unwrap(), f.compressed_size())
     };
     let mut bytes = fs::read(&path).unwrap();
     for b in &mut bytes[(start + len / 2) as usize..][..4] {
