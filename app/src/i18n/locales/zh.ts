@@ -745,6 +745,7 @@ const strings: Record<string, string> = {
   "Drag to cut the end of the video": "拖动以剪掉视频结尾",
   "Trimming video…": "正在剪辑视频…",
   "Loop": "循环播放",
+  "Playback speed": "播放速度",
   "Send feedback": "发送反馈",
   "Thank you! Your message was sent.": "谢谢！你的消息已发送。",
   "What is it about?": "是关于什么的？",

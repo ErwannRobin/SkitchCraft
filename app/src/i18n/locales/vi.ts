@@ -745,6 +745,7 @@ const strings: Record<string, string> = {
   "Drag to cut the end of the video": "Kéo để cắt phần cuối video",
   "Trimming video…": "Đang cắt video…",
   "Loop": "Lặp lại",
+  "Playback speed": "Tốc độ phát",
   "Send feedback": "Gửi phản hồi",
   "Thank you! Your message was sent.": "Cảm ơn bạn! Tin nhắn đã được gửi.",
   "What is it about?": "Nội dung về điều gì?",
