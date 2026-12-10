@@ -465,6 +465,7 @@ export default {
   "How do I get SkitchCraft?": "怎样获得 SkitchCraft？",
   "Download it from this page, for macOS, Windows or Linux. It is free, in public beta, and it updates itself.": "在本页下载，支持 macOS、Windows 和 Linux。它免费，正在公测，并会自动更新。",
   "SkitchCraft on X": "SkitchCraft 的 X 账号",
+  "Source code on GitHub": "GitHub 上的源代码",
   "Page not found · SkitchCraft": "页面未找到 · SkitchCraft",
   "Nothing to capture here": "这里没什么可截图的",
   "This page fell off the canvas.": "这个页面掉出了画布。",

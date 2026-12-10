@@ -465,6 +465,7 @@ export default {
   "How do I get SkitchCraft?": "SkitchCraft는 어떻게 받을 수 있나요?",
   "Download it from this page, for macOS, Windows or Linux. It is free, in public beta, and it updates itself.": "이 페이지에서 macOS, Windows, Linux용으로 다운로드하세요. 무료이고 공개 베타 중이며 스스로 업데이트됩니다.",
   "SkitchCraft on X": "X의 SkitchCraft",
+  "Source code on GitHub": "GitHub의 소스 코드",
   "Page not found · SkitchCraft": "페이지를 찾을 수 없습니다 · SkitchCraft",
   "Nothing to capture here": "여기엔 캡처할 게 없어요",
   "This page fell off the canvas.": "이 페이지는 캔버스 밖으로 떨어졌어요.",

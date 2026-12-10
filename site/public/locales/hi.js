@@ -465,6 +465,7 @@ export default {
   "How do I get SkitchCraft?": "SkitchCraft कैसे पाएँ?",
   "Download it from this page, for macOS, Windows or Linux. It is free, in public beta, and it updates itself.": "इसे इसी पेज से डाउनलोड करें, macOS, Windows या Linux के लिए। यह मुफ़्त है, पब्लिक बीटा में है, और खुद अपडेट होता है।",
   "SkitchCraft on X": "X पर SkitchCraft",
+  "Source code on GitHub": "GitHub पर सोर्स कोड",
   "Page not found · SkitchCraft": "पेज नहीं मिला · SkitchCraft",
   "Nothing to capture here": "यहाँ कैप्चर करने को कुछ नहीं",
   "This page fell off the canvas.": "यह पेज कैनवास से बाहर गिर गया।",

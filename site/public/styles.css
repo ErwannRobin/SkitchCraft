@@ -337,6 +337,10 @@ kbd + kbd { margin-left: 2px; }
 .foot { text-align: start; display: flex; flex-wrap: wrap; gap: 8px 32px; margin-top: clamp(64px, 9vw, 120px); padding-top: 20px; border-top: 1px solid var(--line); font-size: .85rem; }
 .foot span:last-child { max-width: 70ch; }
 .foot a { color: inherit; }
+.foot-social { display: inline-flex; gap: 4px; margin-block: -6px; }
+.foot-social a { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--fg-2); transition: color .15s, background-color .15s; }
+.foot-social a:hover { color: var(--fg); background: var(--well); }
+.foot-social svg { width: 18px; height: 18px; fill: currentColor; }
 
 /* Privacy policy */
 .legal { max-width: 72ch; padding-block: clamp(40px, 6vw, 72px) 40px; }
