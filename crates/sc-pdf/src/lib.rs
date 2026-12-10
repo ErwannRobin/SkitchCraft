@@ -68,7 +68,7 @@ pub fn page_count(src: &Path) -> Result<usize, PdfError> {
 fn num(o: &Object) -> Option<f64> {
     match o {
         Object::Integer(i) => Some(*i as f64),
-        Object::Real(r) => Some(f64::from(*r)),
+        Object::Real(r) => Some(*r),
         _ => None,
     }
 }
@@ -140,7 +140,7 @@ fn apply(m: &[f64; 6], u: f64, v: f64) -> (f64, f64) {
 }
 
 fn real(v: f64) -> Object {
-    Object::Real(v as f32)
+    Object::Real(v)
 }
 
 fn zlib(data: &[u8]) -> Result<Vec<u8>, PdfError> {

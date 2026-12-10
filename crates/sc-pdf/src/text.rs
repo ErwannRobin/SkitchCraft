@@ -110,7 +110,7 @@ fn mul(a: &Matrix, b: &Matrix) -> Matrix {
 fn number(o: &Object) -> Option<f64> {
     match o {
         Object::Integer(i) => Some(*i as f64),
-        Object::Real(r) => Some(f64::from(*r)),
+        Object::Real(r) => Some(*r),
         _ => None,
     }
 }
@@ -492,7 +492,7 @@ pub(crate) struct Applied {
 
 fn rgb(c: [u8; 3]) -> Vec<Object> {
     c.iter()
-        .map(|v| Object::Real(f32::from(*v) / 255.0))
+        .map(|v| Object::Real(f64::from(*v) / 255.0))
         .collect()
 }
 
@@ -568,12 +568,12 @@ pub(crate) fn apply(
             ];
             o.push(Operation::new(
                 "m",
-                vec![Object::Real(q[0].0 as f32), Object::Real(q[0].1 as f32)],
+                vec![Object::Real(q[0].0), Object::Real(q[0].1)],
             ));
             for p in &q[1..] {
                 o.push(Operation::new(
                     "l",
-                    vec![Object::Real(p.0 as f32), Object::Real(p.1 as f32)],
+                    vec![Object::Real(p.0), Object::Real(p.1)],
                 ));
             }
             o.extend([Operation::new("f", vec![]), Operation::new("Q", vec![])]);
@@ -628,7 +628,7 @@ pub(crate) fn apply(
         let tc = if e.tracking.is_finite() && e.tracking.abs() > 1e-6 {
             Some(Operation::new(
                 "Tc",
-                vec![Object::Real((e.tracking * e.size * sc) as f32)],
+                vec![Object::Real(e.tracking * e.size * sc)],
             ))
         } else {
             None
@@ -637,14 +637,11 @@ pub(crate) fn apply(
             Operation::new("q", vec![]),
             Operation::new("rg", rgb(e.color)),
             Operation::new("BT", vec![]),
-            Operation::new(
-                "Tf",
-                vec![Object::Name(name), Object::Real((e.size * sc) as f32)],
-            ),
+            Operation::new("Tf", vec![Object::Name(name), Object::Real(e.size * sc)]),
         ]);
         extra.extend(tc);
         extra.extend([
-            Operation::new("Tm", tm.iter().map(|v| Object::Real(*v as f32)).collect()),
+            Operation::new("Tm", tm.iter().map(|v| Object::Real(*v)).collect()),
             Operation::new(
                 "Tj",
                 vec![Object::String(
