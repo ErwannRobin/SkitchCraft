@@ -7,8 +7,10 @@
 // this endpoint answers CORS for those origins. Nothing is stored about the sender except what they typed and the
 // diagnostics and screenshot they chose to attach; the rate limit keys on a hash of the address, kept for one hour.
 // A screenshot (base64 JPEG or PNG) is stored in KV, whatever the kind, under `feedback-shot:<same suffix>`, as raw bytes.
+// GET /api/feedback/screenshot/<same suffix>.<jpg|png> serves it to anyone who has the address (handleScreenshot):
+// people who send one agree to share it, and GitHub issues show it inline.
 import { canFileIssue, fileIssue } from "./github.js";
-import { feedbackMeta, json, normalizeEmail, normalizePlatform, sanitizeTag } from "./shared.js";
+import { feedbackMeta, json, normalizeEmail, normalizePlatform, sanitizeTag, screenshotKey } from "./shared.js";
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const MAX_SCREENSHOT_BYTES = 2_500_000;
@@ -157,4 +159,22 @@ export async function handleFeedback(request, env) {
     return json({ error: "unavailable" }, 500, headers);
   }
   return json({ ok: true }, 200, headers);
+}
+
+/** GET (or HEAD) SCREENSHOT_PATH + "<time>:<uuid>.<jpg|png>": the screenshot's bytes, public and cacheable. */
+export async function handleScreenshot(request, env) {
+  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405, { Allow: "GET, HEAD" });
+  const shot = screenshotKey(new URL(request.url).pathname);
+  if (!shot) return json({ error: "not_found" }, 404);
+  const bytes = await env.WAITLIST.get(shot.key, "arrayBuffer");
+  if (bytes === null) return json({ error: "not_found" }, 404);
+  return new Response(request.method === "HEAD" ? null : bytes, {
+    headers: {
+      "Content-Type": shot.type === "jpg" ? "image/jpeg" : "image/png",
+      "Content-Length": String(bytes.byteLength),
+      "Cache-Control": "public, max-age=86400",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+    },
+  });
 }

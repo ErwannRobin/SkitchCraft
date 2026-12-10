@@ -1,8 +1,10 @@
 // Bug reports, crash reports and ideas sent as feedback become issues of the project's GitHub repository
 // (`env.GITHUB_REPO`, "owner/name", a private repository), made with the Worker secret `env.GITHUB_TOKEN`. Each issue is
 // labelled with its kind, the system and the app version, so they can be filtered on GitHub. GitHub creates a label the
-// first time it is used. Screenshots stay in Workers KV: the issue links to them through the admin page.
+// first time it is used. Screenshots stay in Workers KV: the issue shows them inline from their public address
+// (SCREENSHOT_PATH in src/shared.js), which GitHub fetches through its image proxy.
 // Praise and "other" stay in KV only (src/feedback.js).
+import { screenshotUrl } from "./shared.js";
 
 export const ISSUE_KINDS = new Set(["bug", "crash", "idea"]);
 const KIND_LABELS = { bug: ["bug"], crash: ["bug", "crash"], idea: ["enhancement"] };
@@ -43,9 +45,8 @@ function fenced(text) {
 
 /** The issue's Markdown: the message as typed, a table of what came with it, and the diagnostics folded. */
 export function issueBody(record, siteOrigin) {
-  const shot = record.screenshot
-    ? `[open](${siteOrigin}/admin/api/screenshot?key=${encodeURIComponent(record.screenshot)}) (admin password)`
-    : "none";
+  const shotUrl = record.screenshot ? screenshotUrl(record.screenshot, siteOrigin) : null;
+  const shot = shotUrl ? `[open](${shotUrl}) (below)` : "none";
   const rows = [
     ["Kind", KIND_NAMES[record.kind]],
     ["From", record.source === "web" ? "the feedback page of the site" : "the app"],
@@ -59,6 +60,7 @@ export function issueBody(record, siteOrigin) {
   ];
   const quoted = plain(record.message).split("\n").map((line) => `> ${line}`).join("\n");
   const parts = [quoted, "", "| | |", "|---|---|", ...rows.map(([k, v]) => `| ${k} | ${v} |`)];
+  if (shotUrl) parts.push("", `![Screenshot](${shotUrl})`);
   if (record.diagnostics) parts.push("", "<details><summary>Diagnostics</summary>", "", fenced(record.diagnostics), "", "</details>");
   parts.push("", "_Sent with SkitchCraft's feedback form._");
   return parts.join("\n");

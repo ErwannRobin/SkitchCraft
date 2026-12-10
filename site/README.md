@@ -43,6 +43,8 @@ A one-page site for the public beta, with the download buttons, plus the small b
   - `POST /api/feedback` (`src/feedback.js`) takes the messages sent from the app and from the feedback page. Bug
     reports, crash reports and ideas become GitHub issues (`src/github.js`); praise and "other" are stored in the same
     namespace under `feedback:` keys, and so are the screenshots, under `feedback-shot:` keys.
+  - `GET /api/feedback/screenshot/<time>:<uuid>.<jpg|png>` (`src/feedback.js`) serves a screenshot publicly, so the
+    GitHub issue it belongs to can show it.
   - `GET /download/*` (`src/downloads.js`) serves the builds and the update manifest from the R2 bucket
     `skitchcraft-releases`, and counts each download in KV under `download:` keys. See [`docs/beta.md`](../docs/beta.md).
   - `src/agents.js` makes the page readable by AI agents (see [Agents](#agents)).
@@ -221,8 +223,10 @@ npm test
 - `bug`, `crash` and `idea` become issues of `GITHUB_REPO` (a private repository), made with the secret
   `GITHUB_TOKEN`. The title is `[Bug]` (`[Crash]`, `[Idea]`) and the message's first line; the body quotes the message
   as typed (no Markdown, no @mention), then a table (source, version, system, language, country, e-mail, received)
-  and the diagnostics, folded. The screenshot stays in KV and the table links to it through
-  `/admin/api/screenshot` (it asks for the admin password). Labels: `feedback`, the kind's (`bug`; `bug` and `crash`;
+  and the diagnostics, folded. The screenshot stays in KV; the issue shows it inline from its public address
+  `GET /api/feedback/screenshot/<time>:<uuid>.<jpg|png>` (no password: GitHub fetches images through its proxy,
+  `camo.githubusercontent.com`; the random uuid keeps the address unguessable; `Cache-Control: public, max-age=86400`,
+  so a deleted screenshot can stay in caches for a day). Labels: `feedback`, the kind's (`bug`; `bug` and `crash`;
   `enhancement`), `os:<platform>` and `version:<version>` when known; GitHub creates a label on its first use, and if it
   refuses the labels (`422`) the issue is made without them. If GitHub fails or no token is set, the message is stored
   in KV instead, so none is lost.
