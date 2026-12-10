@@ -1,7 +1,7 @@
 // Typing demo (optional, right after the intro): the app's window alone, filling the frame. The pointer picks the Text
 // tool and clicks the picture; your text is typed letter by letter, the caret blinking, as a text mark of the app.
 import { draw, measure } from '/site/ink.js';
-import { PINK, WIN, appWindow } from '../lib/appwin.js';
+import { PIC, PINK, WIN, appWindow } from '../lib/appwin.js';
 import { typedText } from '../lib/dashboard.js';
 import { TYPING } from '../plan.js';
 import { appear, camera, fit, h, keys, pointer } from '../lib/kit.js';
@@ -15,7 +15,7 @@ export default function typing(root, ctx) {
   const { W, H, lang, layout, scene } = ctx;
   // laid out once for the video (main.js): the text stays where it is typed in the scenes after this one
   const typed = ctx.typed ?? typedText(scene.text ?? '', lang, layout.mode);
-  const { rtl, size, lineH, top, left, right, rows, shown, count } = typed;
+  const { rtl, size, lineH, top, rows, shown, count } = typed;
   const win = appWindow();
   // no title: the window alone, as big as the frame allows
   const wrapEl = h('div', 'fill'), cam = h('div', 'cam');
@@ -43,16 +43,19 @@ export default function typing(root, ctx) {
     const before = rows.slice(0, i + 1).reduce((s, x) => s + x.length + 1, 0) - 1;
     if (i < rows.length - 1 && n > before) i++;
     const w = parts[i] ? measure(parts[i], size) : 0;
-    return { x: rtl ? right - w : left + w, y: top + i * lineH };
+    const x0 = typed.lineX(parts[i] ?? '');
+    return { x: rtl ? x0 : x0 + w, y: top + i * lineH };
   };
-  const startAt = [rtl ? right : left, top + size * 0.5];
+  const startAt = [PIC.w / 2, top + size * 0.5];
   const { centre } = typed;
 
   return {
     update(time, d) {
       appear(wrapEl, time, 0, { rise: 50, scale: 0.94 });
-      // on the text, but the window's bottom edge stays at the frame's bottom (no empty band under it)
-      const [cx, ty] = win.pic(...centre), cy = Math.min(ty, WIN.h - (H - margin - base.cy) / (base.s * lean));
+      // on the text, but the window's edges never come inside the frame (no empty band above or under it); a window
+      // shorter than the frame stays in its middle
+      const half = (H / 2 - margin) / (base.s * lean), [cx, ty] = win.pic(...centre);
+      const cy = WIN.h / 2 <= half ? WIN.h / 2 : Math.min(WIN.h - half, Math.max(half, ty));
       const z = keys(time, [[0, 1], [T.click, 1], [TYPING.start + 0.3, lean], [d - 0.6, lean], [d, lean * 0.97]]);
       camera(cam, base, { x: keys(time, [[T.click, WIN.w / 2], [TYPING.start + 0.3, cx]]), y: keys(time, [[T.click, WIN.h / 2], [TYPING.start + 0.3, cy]]), z });
       win.tool(time >= T.tool && time < d - 0.5 ? 'text' : null);

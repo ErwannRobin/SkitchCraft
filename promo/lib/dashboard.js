@@ -71,10 +71,10 @@ function wrap(text, size, width, lang) {
 }
 
 /**
- * The typing demo's text as a text mark of the app, laid out once for the whole video: up to 3 lines, in the empty
- * bottom of the dashboard (under the chart and the customers, clear of the other marks). `mode`: the frame's shape
- * (narrower lines in the tall frames, so they stay readable). Returns its lines (graphemes), box, and `marks(n)`: the
- * text marks once `n` letters are typed (a space between two lines counts as one).
+ * The typing demo's text as a text mark of the app, laid out once for the whole video: up to 3 lines, each centred, in
+ * the middle of the picture. `mode`: the frame's shape (narrower lines in the tall frames, so they stay readable).
+ * Returns its lines (graphemes), box, `lineX(s)`: where a line (or the part of it typed so far) starts, and `marks(n)`:
+ * the text marks once `n` letters are typed (a space between two lines counts as one).
  */
 export function typedText(text, lang, mode = 'land') {
   // its own direction (it is not translated): right to left when its first letter is Hebrew or Arabic
@@ -82,14 +82,14 @@ export function typedText(text, lang, mode = 'land') {
   const width = { land: 1870, square: 1800, tall: 1750, port: 1700 }[mode] ?? 1870;
   let size = 110, lines = wrap(text, size, width, lang);
   while ((lines.length > 3 || lines.some((l) => measure(l, size) > width)) && size > 44) { size *= 0.92; lines = wrap(text, size, width, lang); }
-  const lineH = size * 1.3, bottom = 1460, top = bottom - lines.length * lineH;
+  const lineH = size * 1.3, top = PIC.h / 2 - (lines.length * lineH) / 2;
   const left = PIC.w / 2 - width / 2, right = PIC.w / 2 + width / 2;
   const rows = lines.map((l) => graphemes(l, lang));
   /** The text of each line once `n` letters are typed. */
   const shown = (n) => rows.map((r, i) => { const before = rows.slice(0, i).reduce((s, x) => s + x.length + 1, 0); return r.slice(0, Math.max(0, n - before)).join(''); });
-  const x = (s) => (rtl ? right - measure(s, size) : left);
+  const x = (s) => PIC.w / 2 - measure(s, size) / 2;
   return {
-    rtl, size, lineH, top, left, right, rows, shown,
+    rtl, size, lineH, top, left, right, rows, shown, lineX: x,
     count: rows.reduce((n, r) => n + r.length, 0) + rows.length - 1,
     centre: [PIC.w / 2, top + (lines.length * lineH) / 2],
     marks: (n) => shown(n).flatMap((s, i) => (s ? [{ kind: 'text', x: x(s), y: top + i * lineH, size, text: s, color: PINK, outline: WHITE }] : [])),
@@ -98,3 +98,12 @@ export function typedText(text, lang, mode = 'land') {
 
 /** The typing demo's text, drawn (SVG markup), or nothing. */
 export const drawTyped = (typed) => (typed ? typed.marks(Infinity).map((it) => draw(it)).join('') : '');
+
+/**
+ * The plain dashboard as an <img>, or, with the typing demo's text, as an SVG of the picture and the text (`fit`:
+ * its preserveAspectRatio, e.g. 'xMidYMid slice' to fill a box like object-fit: cover).
+ */
+export function dashboardImage(typed, { src = dashboardSrc(), fit = 'xMidYMid meet', style = '' } = {}) {
+  if (!typed) return `<img src="${src}" alt="" draggable="false">`;
+  return `<svg viewBox="0 0 ${PIC.w} ${PIC.h}" preserveAspectRatio="${fit}" overflow="hidden"${style ? ` style="${style}"` : ''}><image href="${src}" width="${PIC.w}" height="${PIC.h}"/>${drawTyped(typed)}</svg>`;
+}
