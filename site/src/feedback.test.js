@@ -124,10 +124,12 @@ test("helpers", () => {
 
 test("the browser demo on GitHub Pages may send feedback; it is marked as coming from the demo", async () => {
   const env = makeEnv();
-  const res = await worker.fetch(post({ kind: "praise", message: "nice demo", source: "web" }, { Origin: "https://erwannrobin.github.io" }), env);
-  assert.equal(res.status, 200);
-  assert.equal(res.headers.get("Access-Control-Allow-Origin"), "https://erwannrobin.github.io");
-  assert.equal(JSON.parse(env.store.get(feedbackKeys(env)[0])).source, "demo");
+  for (const origin of ["https://skitchcraft.app", "https://erwannrobin.github.io"]) {
+    const res = await worker.fetch(post({ kind: "praise", message: "nice demo", source: "web" }, { Origin: origin }), env);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("Access-Control-Allow-Origin"), origin);
+  }
+  assert.deepEqual(feedbackKeys(env).map((k) => JSON.parse(env.store.get(k)).source), ["demo", "demo"]);
   const other = await worker.fetch(post({ message: "x" }, { Origin: "https://someone.github.io" }), env);
   assert.equal(other.status, 403);
 });
