@@ -896,5 +896,7 @@ const strings: Record<string, string> = {
   "To take screenshots, SkitchCraft needs {tools}. It is free, but it is not installed on this computer.": "Do robienia zrzutów ekranu SkitchCraft potrzebuje {tools}. Jest darmowy, ale nie jest zainstalowany na tym komputerze.",
   "This desktop does not let apps capture the screen.": "Ten pulpit nie pozwala aplikacjom przechwytywać ekranu.",
   "SkitchCraft cannot take screenshots or record videos here. This depends on the desktop, not on SkitchCraft.": "SkitchCraft nie może tutaj robić zrzutów ekranu ani nagrywać wideo. Zależy to od pulpitu, a nie od SkitchCraft.",
+  "Deselect the image layer to edit the whole picture": "Odznacz warstwę obrazu, aby edytować cały obraz",
+  "Click on the selected image layer": "Kliknij zaznaczoną warstwę obrazu",
 };
 export default strings;

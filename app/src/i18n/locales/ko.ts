@@ -896,5 +896,7 @@ const strings: Record<string, string> = {
   "To take screenshots, SkitchCraft needs {tools}. It is free, but it is not installed on this computer.": "스크린샷을 찍으려면 SkitchCraft에 {tools}이(가) 필요합니다. 무료이지만 이 컴퓨터에 설치되어 있지 않습니다.",
   "This desktop does not let apps capture the screen.": "이 데스크톱은 앱이 화면을 캡처하도록 허용하지 않습니다.",
   "SkitchCraft cannot take screenshots or record videos here. This depends on the desktop, not on SkitchCraft.": "여기서는 SkitchCraft가 스크린샷을 찍거나 비디오를 녹화할 수 없습니다. 이는 SkitchCraft가 아니라 데스크톱에 따라 달라집니다.",
+  "Deselect the image layer to edit the whole picture": "전체 그림을 편집하려면 이미지 레이어 선택을 해제하세요",
+  "Click on the selected image layer": "선택한 이미지 레이어를 클릭하세요",
 };
 export default strings;
