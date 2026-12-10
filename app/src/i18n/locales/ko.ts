@@ -871,6 +871,7 @@ const strings: Record<string, string> = {
   "Colour made transparent": "색을 투명하게 만들었습니다",
   "Making the colour transparent…": "색을 투명하게 만드는 중…",
   "Release notes": "릴리스 노트",
+  "Source code": "소스 코드",
   "Release Notes": "릴리스 노트",
   "Loading release notes…": "릴리스 노트를 불러오는 중…",
   "The release notes could not be loaded. Check your connection.": "릴리스 노트를 불러올 수 없습니다. 연결을 확인하세요.",

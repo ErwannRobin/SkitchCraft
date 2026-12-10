@@ -871,6 +871,7 @@ const strings: Record<string, string> = {
   "Colour made transparent": "Warna dijadikan transparan",
   "Making the colour transparent…": "Menjadikan warna transparan…",
   "Release notes": "Catatan rilis",
+  "Source code": "Kode sumber",
   "Release Notes": "Catatan Rilis",
   "Loading release notes…": "Memuat catatan rilis…",
   "The release notes could not be loaded. Check your connection.": "Catatan rilis tidak dapat dimuat. Periksa koneksi Anda.",

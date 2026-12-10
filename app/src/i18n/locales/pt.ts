@@ -871,6 +871,7 @@ const strings: Record<string, string> = {
   "Colour made transparent": "Cor tornada transparente",
   "Making the colour transparent…": "A tornar a cor transparente…",
   "Release notes": "Notas da versão",
+  "Source code": "Código-fonte",
   "Release Notes": "Notas da Versão",
   "Loading release notes…": "Carregando as notas da versão…",
   "The release notes could not be loaded. Check your connection.": "Não foi possível carregar as notas da versão. Verifique sua conexão.",

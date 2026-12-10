@@ -871,6 +871,7 @@ const strings: Record<string, string> = {
   "Colour made transparent": "ทำให้สีโปร่งใสแล้ว",
   "Making the colour transparent…": "กำลังทำให้สีโปร่งใส…",
   "Release notes": "บันทึกประจำรุ่น",
+  "Source code": "ซอร์สโค้ด",
   "Release Notes": "บันทึกประจำรุ่น",
   "Loading release notes…": "กำลังโหลดบันทึกประจำรุ่น…",
   "The release notes could not be loaded. Check your connection.": "โหลดบันทึกประจำรุ่นไม่ได้ ตรวจสอบการเชื่อมต่อของคุณ",
