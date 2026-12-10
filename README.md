@@ -151,6 +151,12 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 SkitchCraft is free, in public beta. Download it from [skitchcraft.com](https://skitchcraft.com), or
 [try it in your browser](https://skitchcraft.app/) first.
 
+The browser version works on your own files, and nothing is uploaded: open or drop pictures, PDFs, videos and
+`.skitchcraft` documents, annotate, edit, copy, save and export (PNG, JPEG, WebP, BMP, TIFF, OpenRaster), capture or
+record the screen, and share. Only the desktop app saves annotated PDFs and animations, edits videos, and recognises
+text in pictures (except in Chrome with its experimental features on). To let ⌘W / Ctrl+W close the picture instead
+of the browser tab, install the page as an app (Chrome or Edge: "Install app") or use full screen.
+
 | System | Installer |
 |---|---|
 | macOS (Apple silicon and Intel) | `.dmg` |
