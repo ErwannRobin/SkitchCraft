@@ -17,6 +17,7 @@ All of SkitchCraft's documentation, in one list. Start with the [README](../READ
 | [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) | How we treat each other |
 | [SECURITY.md](../SECURITY.md) | How to report a security problem |
 | [development.md](development.md) | Prerequisites, `make` targets, Linux builds, repository layout |
+| [improvement-plan.md](improvement-plan.md) | Backlog of quality and product work, with a ready-to-run prompt per task |
 | [scripts/screenshots](../scripts/screenshots/README.md) | How the README screenshots are made |
 
 ## Releases and the website
