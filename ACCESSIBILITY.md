@@ -17,6 +17,11 @@ Our target is [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA for the app's i
   messages (toasts, progress, capture status) are announced through live regions.
 - **System settings.** The app follows the system's light or dark theme, *reduce motion* and *increase contrast*
   settings.
+- **Contrast.** Text meets the 4.5:1 ratio of WCAG AA in the light and dark themes, including white text on the accent
+  colour.
+- **Windows high contrast** (`forced-colors`). Selected tabs, options, tools and menu rows are shown with the system's
+  highlight colour, the switch shows its state, and colour swatches and stamps keep their real colours. Checked with
+  Chromium's forced-colours emulation, not yet on Windows itself.
 - **Languages.** The interface is in 20 languages, and the page language is set for screen readers.
 - **No time limits.** Nothing in the app closes or expires while you are working.
 
@@ -28,15 +33,13 @@ These are real gaps. Help to fix them is very welcome.
 | --- | --- |
 | **Arabic is not shown right to left.** The text is translated, but the layout is not mirrored. | Arabic readers |
 | **Annotations are not visible to screen readers.** The picture is one image named "Image viewer"; its arrows, text and shapes are not listed. | Blind and low-vision users |
-| **Some text has too little contrast**: white text on the pink accent (4.3:1, needs 4.5:1), the "Advanced" switch label and the pink "SkitchCraft" word in the empty window, and the group name in the selected command palette row. | Low-vision users |
-| **No Windows high-contrast mode styles** (`forced-colors`). | Windows high-contrast users |
 | **No screen reader testing on real systems yet** (VoiceOver, NVDA, Narrator, Orca). | Screen reader users |
 
 ## How we check it
 
 - **Automatic check in CI.** [`app/e2e/a11y.mjs`](app/e2e/a11y.mjs) opens the interface in Chromium with the browser
   mock, runs [axe-core](https://github.com/dequelabs/axe-core) (WCAG 2.2 A and AA rules) on the main screens (empty
-  window in light, dark and Arabic, an open picture, the command palette, each tab of Settings), checks that the focus comes
+  window in light, dark and Arabic, an open picture, the command palette and Settings in light and dark), checks that the focus comes
   back when a dialog closes, and fails on any problem that is not already listed. The [Accessibility workflow](.github/workflows/a11y.yml) runs it on every pull
   request that changes `app/`.
 - **Run it yourself:**
