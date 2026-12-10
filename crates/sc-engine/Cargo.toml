@@ -9,7 +9,7 @@ publish.workspace = true
 
 [dependencies]
 bytemuck = "1.25.2"
-color_quant = "1.1" # NeuQuant: the colour palette of compressed PNG exports
+color_quant = "2.0" # NeuQuant: the colour palette of compressed PNG exports
 dunce = "1.0.5"
 flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff", "ico", "tga", "exr", "hdr", "qoi"] }
