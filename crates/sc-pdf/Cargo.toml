@@ -10,6 +10,6 @@ description = "Writes annotated PDFs: drawings layered over untouched pages, or 
 
 [dependencies]
 image = { version = "0.25", default-features = false }
-lopdf = "0.47"
+lopdf = "0.48"
 thiserror = "2"
 flate2 = "1"
