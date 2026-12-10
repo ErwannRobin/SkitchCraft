@@ -1,0 +1,68 @@
+# Dependabot: weekly pull requests for the Rust crates, the npm packages of the app and the site, the GitHub Actions
+# and the pinned Rust toolchain. Minor and patch updates come grouped, one pull request per ecosystem; a major update
+# gets its own. Security updates (repository settings) come at once, whatever this schedule says.
+# promo/ has no dependencies; packaging/linux/Dockerfile takes its base image from a build argument, which Dependabot
+# cannot follow.
+version: 2
+
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      # Tauri's crates move together, majors included.
+      tauri:
+        patterns: ["tauri", "tauri-*"]
+      rust-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /app
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      tauri:
+        patterns: ["@tauri-apps/*"]
+      app-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      site-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "ci"
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # rust-toolchain.toml pins the compiler ("bump deliberately"): a new version comes as a pull request to review, as
+  # new clippy lints can fail CI.
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "chore(deps)"
