@@ -6,7 +6,11 @@
 #   PROFILE=path              required: the "Mac App Store Connect" provisioning profile of the app's bundle ID
 #   APP_IDENTITY=name         certificate that signs the app (default "Apple Distribution")
 #   INSTALLER_IDENTITY=name   certificate that signs the package (default "3rd Party Mac Developer Installer")
-#   BUILD=n                   build number (CFBundleVersion); each upload of a version needs a higher one (default 1)
+#   BUILD=n                   build number (CFBundleVersion); each upload of a version needs a higher one
+#                             (default: one more than the last package built here for this version, else 1)
+#
+# APPLE_TEAM_ID, PROFILE, APP_IDENTITY and INSTALLER_IDENTITY are saved in .appstore.env (git-ignored) after the first
+# build that gets past the checks, so the next builds need no variables. Variables given on the command line win.
 #
 # The build has no in-app updater (cargo --no-default-features) and runs in the App Sandbox
 # (app/src-tauri/appstore/Entitlements.plist).
@@ -17,15 +21,35 @@ die() { echo "error: $*" >&2; exit 1; }
 warn() { echo "warning: $*" >&2; }
 
 [ "$(uname -s)" = Darwin ] || die "this builds the Mac App Store package: run it on a Mac"
-[ -n "${APPLE_TEAM_ID:-}" ] || die "set APPLE_TEAM_ID (docs/app-store.md)"
-[ -n "${PROFILE:-}" ] && [ -f "$PROFILE" ] || die "set PROFILE to the provisioning profile file (docs/app-store.md)"
-APP_IDENTITY=${APP_IDENTITY:-Apple Distribution}
-INSTALLER_IDENTITY=${INSTALLER_IDENTITY:-3rd Party Mac Developer Installer}
-BUILD=${BUILD:-1}
+
+# Saved settings (from an earlier build); variables given on the command line win
+settings=.appstore.env
+given_team=${APPLE_TEAM_ID:-} given_profile=${PROFILE:-}
+given_app=${APP_IDENTITY:-} given_installer=${INSTALLER_IDENTITY:-}
+if [ -f "$settings" ]; then
+  # shellcheck disable=SC1090
+  . "./$settings"
+fi
+APPLE_TEAM_ID=${given_team:-${APPLE_TEAM_ID:-}}
+PROFILE=${given_profile:-${PROFILE:-}}
+APP_IDENTITY=${given_app:-${APP_IDENTITY:-Apple Distribution}}
+INSTALLER_IDENTITY=${given_installer:-${INSTALLER_IDENTITY:-3rd Party Mac Developer Installer}}
+
+[ -n "$APPLE_TEAM_ID" ] || die "set APPLE_TEAM_ID (docs/app-store.md)"
+[ -n "$PROFILE" ] && [ -f "$PROFILE" ] || die "set PROFILE to the provisioning profile file (docs/app-store.md)"
+PROFILE="$(cd "$(dirname "$PROFILE")" && pwd)/$(basename "$PROFILE")"
 
 conf=app/src-tauri/tauri.conf.json
 version=$(node -p "require('./$conf').version")
 bundle_id=$(node -p "require('./$conf').identifier")
+
+# Build number: one more than the last package built here for this version
+if [ -z "${BUILD:-}" ]; then
+  last=$(find target/release-appstore -maxdepth 1 -name "$version-*" 2>/dev/null |
+    sed -n "s|.*/$version-\([0-9][0-9]*\)\$|\1|p" | sort -n | tail -1)
+  BUILD=$(( ${last:-0} + 1 ))
+fi
+[[ "$BUILD" =~ ^[0-9]+$ ]] || die "BUILD must be a whole number"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -42,6 +66,10 @@ profile_app_id=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.appli
 [ "$profile_app_id" = "$APPLE_TEAM_ID.$bundle_id" ] ||
   die "the profile is for $profile_app_id, expected $APPLE_TEAM_ID.$bundle_id"
 
+# Remember the settings for the next builds
+printf '%s=%q\n' APPLE_TEAM_ID "$APPLE_TEAM_ID" PROFILE "$PROFILE" \
+  APP_IDENTITY "$APP_IDENTITY" INSTALLER_IDENTITY "$INSTALLER_IDENTITY" > "$settings"
+
 # Entitlements with the team and bundle ID
 sed -e "s/__TEAM_ID__/$APPLE_TEAM_ID/g" -e "s/__BUNDLE_ID__/$bundle_id/g" \
   app/src-tauri/appstore/Entitlements.plist > "$work/Entitlements.plist"
@@ -53,7 +81,7 @@ node -e '
   c.bundle.macOS = { signingIdentity: identity, entitlements, bundleVersion: build,
                      files: { "embedded.provisionprofile": profile } };
   console.log(JSON.stringify(c, null, 2));
-' "$PWD/app/src-tauri/tauri.appstore.conf.json" "$work/Entitlements.plist" "$(cd "$(dirname "$PROFILE")" && pwd)/$(basename "$PROFILE")" \
+' "$PWD/app/src-tauri/tauri.appstore.conf.json" "$work/Entitlements.plist" "$PROFILE" \
   "$APP_IDENTITY" "$BUILD" > "$work/config.json"
 
 # Build (no updater: the App Store updates the app)

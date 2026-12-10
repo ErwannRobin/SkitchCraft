@@ -25,13 +25,19 @@ configuration (category, no updater settings).
 
 ## Build and upload
 
+The first time, give the team ID and the provisioning profile:
+
 ```bash
-APPLE_TEAM_ID=ABCDE12345 PROFILE=~/Downloads/SkitchCraft_Mac_App_Store.provisionprofile BUILD=1 make release-mac-appstore
+APPLE_TEAM_ID=ABCDE12345 PROFILE=~/Downloads/SkitchCraft_Mac_App_Store.provisionprofile make release-mac-appstore
 ```
 
-`BUILD` is the build number. Each upload of the same version needs a higher one. The package lands in
-`target/release-appstore/<version>-<build>/`. Open it in Transporter, upload it, then pick the build in App Store
-Connect.
+The script saves them in `.appstore.env` (git-ignored, at the root of the repository), so the next builds only need
+`make release-mac-appstore`. Variables given on the command line replace the saved ones (and are saved in their place).
+
+`BUILD` is the build number. Each upload of the same version needs a higher one. By default it is one more than the
+last package built here for this version (`target/release-appstore/<version>-<build>/`), else 1. After `make clean`,
+or when another Mac uploaded builds, give it yourself (`BUILD=5 make release-mac-appstore`). Open the package in
+Transporter, upload it, then pick the build in App Store Connect.
 
 `APP_IDENTITY` and `INSTALLER_IDENTITY` choose other certificates than the defaults.
 
