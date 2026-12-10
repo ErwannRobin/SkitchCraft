@@ -276,6 +276,8 @@ promo/               promo video studio: motion-design videos in every format, l
 
 Bug reports, ideas, translations and pull requests are welcome. Before opening a pull request, run `make check` (formatting, lints, type checks and every test). Interface strings live in `app/src/i18n/locales/`, one file per language, with the English text as the key.
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the details, and please follow our [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Credits
 
 SkitchCraft stands on the shoulders of [Tauri](https://tauri.app/), [pdf.js](https://mozilla.github.io/pdf.js/) (Apache-2.0), [lopdf](https://github.com/J-F-Liu/lopdf), [tiny-skia](https://github.com/RazrFalcon/tiny-skia), [resvg](https://github.com/linebender/resvg) and the [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) artwork (MIT). It is inspired by Skitch, the much-loved annotation app. SkitchCraft is an independent project, not affiliated with or endorsed by Evernote; Skitch is a trademark of its owner.

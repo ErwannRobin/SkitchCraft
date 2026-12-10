@@ -1,0 +1,32 @@
+name: Feature request
+description: Suggest an idea or an improvement.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! Please search the [existing issues](https://github.com/ErwannRobin/SkitchCraft/issues) first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: Describe the task or the problem, not only the solution.
+      placeholder: "When I annotate a long page, I want to…"
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: How could SkitchCraft help?
+      description: The change you would like to see.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Other ideas or workarounds
+  - type: textarea
+    id: extra
+    attributes:
+      label: Mock-ups or examples
+      description: Sketches, screenshots or other apps that do it well.
