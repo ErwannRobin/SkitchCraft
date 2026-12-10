@@ -33,8 +33,8 @@ A page to make one video at a time: watch it, change it, export it.
   the checkbox turns it off. Before the first play, the player shows the cover.
 - **Typing demo** (off by default): right after the intro, the app's window alone fills the frame; the pointer picks
   the Text tool, clicks the picture, and your text (one line, at most 140 letters, not translated) is typed letter by
-  letter, the caret blinking, centred at the bottom of the picture. The text then stays on the dashboard picture in
-  every later scene that shows it (capture, annotate, redact, share and its chat picture, record, viewer, keyboard). It has no voice-over line, and its time (about 2.6 s plus 1 s per 11 letters) is added
+  letter, the caret blinking twice at the end, centred at the bottom of the picture. The text then stays on the dashboard picture in
+  every later scene that shows it (capture, annotate, redact, share and its chat picture, record, viewer, keyboard). It has no voice-over line, and its time (about 1.6 s plus 1 s per 22 letters) is added
   to the length, so the other scenes keep theirs. The file name gets `-typing`.
 - **Export video** queues the video: it renders on this computer (headless Chrome draws the frames, ffmpeg encodes),
   with its progress, a preview and a download link when it is done. Queue several and walk away. **Save frame**

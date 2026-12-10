@@ -96,7 +96,7 @@ export const SCENES = {
   free: { min: 3.0, weight: 0.9, vo: { l: key('No account, no upload. Free and open source.') } },
   platforms: { min: 3.0, weight: 0.9, vo: { s: key('On macOS, Windows and Linux.'), l: key('On macOS, Windows and Linux, in {count} languages.') } },
   // the optional typing demo (storyboard's `typing`): no line, and its time is added to the video's length
-  typing: { min: 3.0, weight: 0, vo: {} },
+  typing: { min: 1.8, weight: 0, vo: {} },
   outro: { min: 3.6, weight: 1.0, vo: { beta: key('SkitchCraft. Join the beta at skitchcraft.com.'), download: key('SkitchCraft. Free, at skitchcraft.com.') } },
 };
 
@@ -134,7 +134,7 @@ export const PACE = { 90: { hold: 0.35, min: 0.8 } };
  * The typing demo: the app's window alone, where a text of yours is typed letter by letter. Seconds: when the first
  * letter is typed, and how long the text stays after the last one; `rate`: letters per second; `max`: the longest text.
  */
-export const TYPING = { start: 1.2, hold: 1.4, rate: 11, max: 140 };
+export const TYPING = { start: 0.8, hold: 0.8, rate: 22, max: 140 };
 /** A text's letters (graphemes: an emoji or an accented letter is one). */
 export const graphemes = (s, lang = 'en') => [...new Intl.Segmenter(lang, { granularity: 'grapheme' }).segment(s)].map((g) => g.segment);
 /** The typing demo's text, cleaned: one line, no control characters, at most TYPING.max letters. */
