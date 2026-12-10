@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>SkitchCraft</title>
+<!-- The link preview (og:image) of the browser demo at skitchcraft.app, 1200 x 630, in English only (the demo's page has
+     one address for every language). `npm run og-image demo` renders it to scripts/demo/og.jpg, which
+     scripts/demo/build.mjs publishes as og.jpg. Its styles are card.html's. -->
+<link rel="stylesheet" href="/styles.css">
+<style>
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+  body {
+    position: relative; font-family: var(--body); color: var(--fg);
+    background: radial-gradient(900px 520px at 78% 40%, #3a3a3d, transparent 70%), var(--canvas);
+  }
+  .copy { position: absolute; left: 60px; top: 52px; width: 510px; }
+  .brand { display: flex; align-items: center; gap: 12px; font: 800 28px/1 var(--display); color: var(--fg); }
+  .brand img { width: 44px; height: 44px; border-radius: 10px; }
+  h1.halo { margin: 30px 0 0; max-width: 460px; font-size: 72px; line-height: .98; text-wrap: balance; word-break: keep-all; }
+  /* the texts shrink when a language makes them longer than the English (see fit() below) */
+  .slogan { justify-content: flex-start; margin: 24px 0 0 -6px; font-size: 38px; gap: .3em .5em; }
+  .sl, .sl::before, .sl::after { animation: none !important; }
+  .feats { list-style: none; margin: 34px 0 0; padding: 0; display: grid; gap: 14px; width: 440px; }
+  .feats li { display: flex; align-items: center; gap: 14px; font: 600 23px/1.15 var(--display); color: var(--fg); }
+  .feats svg { flex: none; width: 42px; height: 42px; padding: 9px; box-sizing: border-box; border-radius: 10px;
+    background: var(--bezel); box-shadow: var(--bezel-hi), 0 0 0 1px rgba(0, 0, 0, .4); color: var(--pink); }
+  .shot { position: absolute; left: 576px; top: 92px; width: 584px; border-radius: 12px; box-shadow: var(--win-shadow); }
+  .where { position: absolute; left: 576px; top: 532px; margin: 0; display: flex; align-items: center; gap: 14px;
+    font: 700 20px/1 var(--display); color: var(--fg-2); }
+  .where b { font-size: 26px; color: var(--fg); }
+  .where i { width: 5px; height: 5px; border-radius: 50%; background: var(--fg-2); }
+</style>
+</head>
+<body>
+  <div class="copy">
+    <div class="brand"><img src="/img/icon.png" alt="">SkitchCraft</div>
+    <h1 class="halo">Try it in your browser.</h1>
+    <p class="slogan"><span class="sl sl-capture">Capture.</span> <span class="sl sl-annotate">Annotate.</span> <span class="sl sl-share">Share.</span></p>
+    <ul class="feats">
+      <li data-icon="i-capture"><span>Annotate screenshots and pictures</span></li>
+      <li data-icon="i-doc"><span>Quick text edits in PDFs</span></li>
+      <li data-icon="g-lock"><span>Nothing is uploaded</span></li>
+    </ul>
+  </div>
+  <img class="shot" src="/og/app.jpg" alt="">
+  <p class="where"><b>skitchcraft.app</b><i></i><span>No install</span><i></i><span>Free and open source</span></p>
+  <script type="module">
+    import { mountSprite } from '/icons.js';
+    mountSprite();
+    for (const li of document.querySelectorAll('[data-icon]')) li.insertAdjacentHTML('afterbegin', `<svg aria-hidden="true"><use href="#${li.dataset.icon}"/></svg>`);
+    await document.fonts.ready;
+    await Promise.all([...document.images].map((i) => i.decode()));
+    document.body.dataset.ready = '1';
+  </script>
+</body>
+</html>
