@@ -1544,6 +1544,8 @@ pub(crate) fn install_command(manager: &str, packages: &[&str]) -> Option<String
 }
 
 /// What to install so that screen recording works on this machine.
+// On macOS no branch returns early, so `none` is bound and returned at once.
+#[allow(clippy::let_and_return)]
 pub fn setup() -> Setup {
     let none = Setup {
         missing: Vec::new(),
