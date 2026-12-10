@@ -461,6 +461,7 @@ const strings: Record<string, string> = {
   "Auto tells a mouse wheel (zoom) from a trackpad (pan).": "Auto distingue una rueda de ratón (zoom) de un trackpad (desplazamiento).",
   "Bring forward / send backward": "Subir / bajar un nivel",
   "Cancel, then Select, then deselect": "Cancelar, luego Seleccionar, luego deseleccionar",
+  "Change the size (tool or selection)": "Cambiar el tamaño (herramienta o selección)",
   "Clear {name} shortcut": "Borrar el atajo «{name}»",
   "Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.": "Haz clic en un campo y pulsa una combinación. Esc cancela, ⌫ borra. Estos atajos funcionan desde cualquier app.",
   "General": "General",

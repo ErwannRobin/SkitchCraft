@@ -461,6 +461,7 @@ const strings: Record<string, string> = {
   "Auto tells a mouse wheel (zoom) from a trackpad (pan).": "Auto herkent een muiswiel (zoom) en een trackpad (verschuiven).",
   "Bring forward / send backward": "Een laag naar voren / achteren",
   "Cancel, then Select, then deselect": "Annuleren, dan Selecteren, dan deselecteren",
+  "Change the size (tool or selection)": "Grootte wijzigen (gereedschap of selectie)",
   "Clear {name} shortcut": "Sneltoets ‘{name}’ wissen",
   "Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.": "Klik op een veld en druk op een combinatie. Esc annuleert, ⌫ wist. Deze sneltoetsen werken in elke app.",
   "General": "Algemeen",

@@ -461,6 +461,7 @@ const strings: Record<string, string> = {
   "Auto tells a mouse wheel (zoom) from a trackpad (pan).": "“自动”会区分鼠标滚轮（缩放）和触控板（平移）。",
   "Bring forward / send backward": "上移一层 / 下移一层",
   "Cancel, then Select, then deselect": "取消，然后选择，然后取消选择",
+  "Change the size (tool or selection)": "更改大小（工具或所选内容）",
   "Clear {name} shortcut": "清除“{name}”快捷键",
   "Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.": "点按输入框，然后按下组合键。Esc 取消，⌫ 清除。这些快捷键在任何应用中都有效。",
   "General": "通用",

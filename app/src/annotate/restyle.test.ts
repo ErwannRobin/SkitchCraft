@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Annotation, Color } from '../lib/types';
 import { EMPTY_HISTORY, historyPush, historyUndo } from './history';
-import { boxShapeOf, convertBoxShape, fillAnnotation, restyleAnnotation, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
+import { stepSizeId } from './toolState';
+import { boxShapeOf, convertBoxShape, fillAnnotation, restyleAnnotation, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 
 const PINK: Color = { r: 240, g: 50, b: 110, a: 255 };
 const BLUE: Color = { r: 10, g: 132, b: 255, a: 255 };
@@ -118,5 +119,32 @@ describe('convertBoxShape', () => {
     const marker: Annotation = { kind: 'marker', id: 'm', position: { x: 0, y: 0 }, number: 1, color: C, radius: 5 };
     expect(convertBoxShape(marker, 'ellipse', 2)).toBe(marker);
     expect(convertBoxShape(rect, 'rect', 2)).toBe(rect);
+  });
+});
+
+describe('stepSizeId (Shift + wheel)', () => {
+  it('moves through S..XXL and stops at both ends', () => {
+    expect(stepSizeId('l', 1)).toBe('xl');
+    expect(stepSizeId('l', -2)).toBe('s');
+    expect(stepSizeId('xl', 5)).toBe('xxl');
+    expect(stepSizeId('s', -1)).toBe('s');
+    expect(stepSizeId('m', 0)).toBe('m');
+  });
+});
+
+describe('stepAnnotationSize (Shift + wheel on a selection)', () => {
+  const base = 2;
+  const penAt = (f: number): Annotation => ({ kind: 'pen', id: 'p', points: [{ x: 0, y: 0 }, { x: 1, y: 1 }], stroke: { color: PINK, width: base * f }, highlighter: false });
+  it('steps each element from its own size', () => {
+    expect(stepAnnotationSize(penAt(1), 1, base)).toMatchObject({ stroke: { width: base * 1.6 } }); // S -> M
+    expect(stepAnnotationSize(penAt(2.4), 1, base)).toMatchObject({ stroke: { width: base * 3.4 } }); // L -> XL
+    expect(stepAnnotationSize(penAt(3.4), -2, base)).toMatchObject({ stroke: { width: base * 1.6 } }); // XL -> M
+  });
+  it('leaves elements at the end of the range, and elements without a size, unchanged', () => {
+    const big = penAt(4.8), small = penAt(1);
+    expect(stepAnnotationSize(big, 1, base)).toBe(big);
+    expect(stepAnnotationSize(small, -1, base)).toBe(small);
+    const box: Annotation = { kind: 'redaction', id: 'x', bounds: { x: 0, y: 0, width: 4, height: 4 }, method: 'pixelate' };
+    expect(stepAnnotationSize(box, 1, base)).toBe(box);
   });
 });

@@ -461,6 +461,7 @@ const strings: Record<string, string> = {
   "Auto tells a mouse wheel (zoom) from a trackpad (pan).": "อัตโนมัติจะแยกล้อเมาส์ (ซูม) ออกจากแทร็กแพด (เลื่อน)",
   "Bring forward / send backward": "เลื่อนขึ้น / ลงหนึ่งชั้น",
   "Cancel, then Select, then deselect": "ยกเลิก จากนั้นเลือก แล้วเลิกเลือก",
+  "Change the size (tool or selection)": "เปลี่ยนขนาด (เครื่องมือหรือส่วนที่เลือก)",
   "Clear {name} shortcut": "ล้างทางลัด “{name}”",
   "Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.": "คลิกช่อง แล้วกดชุดปุ่ม Esc ยกเลิก ⌫ ล้าง ทางลัดเหล่านี้ใช้ได้จากทุกแอป",
   "General": "ทั่วไป",

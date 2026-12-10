@@ -461,6 +461,7 @@ const strings: Record<string, string> = {
   "Auto tells a mouse wheel (zoom) from a trackpad (pan).": "Авто отличает колесо мыши (масштаб) от трекпада (прокрутка).",
   "Bring forward / send backward": "Выше / ниже на один слой",
   "Cancel, then Select, then deselect": "Отмена, затем «Выбор», затем снять выделение",
+  "Change the size (tool or selection)": "Изменить размер (инструмента или выделения)",
   "Clear {name} shortcut": "Очистить сочетание «{name}»",
   "Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.": "Нажмите на поле, затем сочетание клавиш. Esc отменяет, ⌫ очищает. Эти сочетания работают в любом приложении.",
   "General": "Основные",

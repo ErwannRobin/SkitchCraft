@@ -1,6 +1,6 @@
 import type { Annotation, Color } from '../lib/types';
 import { ARROW_WIDTH, roundedCornerRadius } from './geometry';
-import { SIZE_FACTORS, STAMPS, type SizeId, type ToolStyle } from './toolState';
+import { SIZE_FACTORS, STAMPS, stepSizeId, type SizeId, type ToolStyle } from './toolState';
 import { t } from '../i18n';
 
 const sameRgb = (a: Color, b: Color) => a.r === b.r && a.g === b.g && a.b === b.b;
@@ -94,6 +94,17 @@ export function styleOfAnnotation(a: Annotation, base: number): Partial<ToolStyl
     out.size = best;
   }
   return out;
+}
+
+/**
+ * Moves one element `delta` size steps from its own size step (Shift + wheel), so selected elements of different sizes
+ * each keep their own size. Elements without a size, or already at the end of the range, are returned unchanged.
+ */
+export function stepAnnotationSize(a: Annotation, delta: number, base: number): Annotation {
+  const size = styleOfAnnotation(a, base).size;
+  if (!size) return a;
+  const next = stepSizeId(size, delta);
+  return next === size ? a : resizeAnnotation(a, base * SIZE_FACTORS[next]);
 }
 
 /** Everything a new element would take from `a`: its colour, border, size and fill, plus which shape, pen or obscure
