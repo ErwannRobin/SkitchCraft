@@ -7,6 +7,9 @@ import type { EditProgress, ImageSummary } from '../lib/types';
 import type { Size, View } from '../viewer/viewport';
 import '../media/media.css';
 
+/** The playback speeds offered by the transport bar (the video itself is not changed). */
+export const SPEEDS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 5, 10] as const;
+
 const fmt = (s: number) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00');
 
 /** The video itself, placed exactly where the canvas would draw the image (the annotations go above it). Paused on the first
@@ -32,12 +35,15 @@ export function dragTrim(range: { start: number; end: number }, which: 'start' |
 }
 
 /**
- * Play / pause, scrubber, time, loop (off at first) and mute of the video under the annotations. No keyboard shortcut of its own (Space pans the canvas).
+ * Play / pause, scrubber, time, playback speed (0.1× to 10×), loop (off at first) and mute of the video under the annotations. No keyboard shortcut of its own (Space pans the canvas).
  * With `onTrim`, a handle at each end of the scrubber: drag one to cut the start or the end (the video shows the frame there);
  * letting go keeps that part of the video (one undo step).
  */
 export function VideoTransport({ video, onTrim }: { video: HTMLVideoElement | null; onTrim?(start: number, end: number): void }) {
   const [st, setSt] = useState({ playing: false, time: 0, duration: 0, muted: false, loop: false });
+  /** The playback speed, kept when the video changes (a trim makes a new one). */
+  const [rate, setRate] = useState(1);
+  useEffect(() => { if (video) { video.defaultPlaybackRate = rate; video.playbackRate = rate; } }, [video, rate]);
   /** The kept range while a handle is dragged (or the trim runs); null: the whole video. */
   const [trim, setTrim] = useState<{ start: number; end: number } | null>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -106,6 +112,10 @@ export function VideoTransport({ video, onTrim }: { video: HTMLVideoElement | nu
         </>}
       </div>
       <span className="mc-time">{fmt(trim ? range.end - range.start : st.duration)}</span>
+      <select className="mc-speed" value={rate} aria-label={t('Playback speed')} title={t('Playback speed')}
+        onChange={(e) => { setRate(Number(e.target.value)); drop(e); }}>
+        {SPEEDS.map((s) => <option key={s} value={s}>{`${s}×`}</option>)}
+      </select>
       <button type="button" className={`mc-btn${st.loop ? ' on' : ''}`} aria-pressed={st.loop} aria-label={t('Loop')} title={t('Loop')}
         onClick={(e) => { if (video) { video.loop = !video.loop; setSt((s) => ({ ...s, loop: video.loop })); } drop(e); }}>
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
