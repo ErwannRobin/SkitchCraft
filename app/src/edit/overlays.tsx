@@ -84,7 +84,8 @@ interface Press { at: Point; screen: Point }
 const CLICK_SLOP_PX = 4;
 
 /** Make a colour transparent: a click (not a drag) inside the picture picks the colour under it. */
-export function PickOverlay({ view, vp, image, onPick }: Geo & { onPick(p: Point): void }) {
+/** `anywhere`: clicks past the picture's edges count too (on image layers that stick out). */
+export function PickOverlay({ view, vp, image, onPick, anywhere = false }: Geo & { onPick(p: Point): void; anywhere?: boolean }) {
   const g = { view, vp, image };
   const [press, setPress] = useState<Point | null>(null);
   return (
@@ -96,7 +97,7 @@ export function PickOverlay({ view, vp, image, onPick }: Geo & { onPick(p: Point
           setPress(null);
           if (Math.hypot(e.clientX - press.x, e.clientY - press.y) >= CLICK_SLOP_PX) return;
           const p = docPoint(e, g);
-          if (p.x >= 0 && p.y >= 0 && p.x < image.width && p.y < image.height) onPick(p);
+          if (anywhere || (p.x >= 0 && p.y >= 0 && p.x < image.width && p.y < image.height)) onPick(p);
         }} />
     </Layer>
   );

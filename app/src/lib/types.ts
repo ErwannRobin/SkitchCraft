@@ -127,6 +127,8 @@ export interface Adjustments { exposure: number; temperature: number; brightness
 
 /** PNG pixels for an image annotation (docs/layers-selection.md). */
 export interface ImageLayerData { dataUrl: string; width: number; height: number }
+/** An edit of an image annotation's pixels. */
+export interface LayerEditResult { layer: ImageLayerData; notes: string[] }
 /** Transparent pixels added around the base image before annotations are drawn (canvas grown by annotations). */
 export interface Padding { left: number; top: number; right: number; bottom: number }
 

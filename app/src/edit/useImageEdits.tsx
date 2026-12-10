@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { editPointMap } from '../annotate/transform';
+import { editPointMap, normDeg, withRotation } from '../annotate/transform';
+import { t } from '../i18n';
 import type { AnnotatorApi, ImageEditExtra, PointMap } from '../annotate/toolState';
 import { errorMessage, type Backend } from '../lib/backend';
 import type { Adjustments, Annotation, AngleFill, ColourScope, EditCapabilities, EditOp, EditProgress, ImageSummary, Point, Quad, Rect, RedEye, RegionShape } from '../lib/types';
@@ -13,6 +14,7 @@ import {
   clampMargins, clampPoint, extendPreset, extendProblem, insetQuad, isConvexQuad, type ExtendPreset, type Margins,
 } from './geometry';
 import { ANGLE_LIMIT, AdjustBar, ExtendBar, RedEyeBar, RotateAngleBar, StraightenBar, ToleranceBar } from './ModeBar';
+import { adjustPreview, layerHit, layerImage, selectedLayers, type ImageLayer } from './layerEdits';
 import { ExtendOverlay, PickOverlay, RedEyeOverlay, RotateAngleOverlay, StraightenOverlay } from './overlays';
 import { ProgressView } from './ProgressView';
 import { ResizeSheet } from './ResizeSheet';
@@ -56,7 +58,11 @@ export interface ImageEdits {
   cancel(): void;
   /** Live preview for the canvas while an adjust / rotate-by-angle mode is open (null / 0 otherwise). */
   preview: { adjust: Adjustments | null; rotation: number };
+  /** Live preview of the image layers a mode edits (by id: the picture or the rotation to show), or null. */
+  layerPreview: LayerPreview | null;
 }
+
+export type LayerPreview = Record<string, Partial<Pick<ImageLayer, 'src' | 'rotation'>>>;
 
 export interface RunOpts { region?: Rect | null; /** the pixels of the region that change (default its whole rectangle) */ shape?: RegionShape; add?: Annotation[]; done?(ok: boolean): void }
 
@@ -115,6 +121,13 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
   // make a colour transparent: kept between uses
   const [pickScope, setPickScope] = useState<ColourScope>('connected');
   const [tolerance, setTolerance] = useState(10);
+  // with image layers selected, the commands that can edit them do (not the picture): the open mode's layers, else null
+  const [layerIds, setLayerIds] = useState<string[] | null>(null);
+  const targets = useMemo(() => selectedLayers(opts.annotator.annotations, opts.annotator.selectedIds), [opts.annotator.annotations, opts.annotator.selectedIds]);
+  const targetKey = targets.map((l) => l.id).join(' ');
+  /** The selected layers when the open mode started: another selection closes it. */
+  const modeKey = useRef('');
+  const layersOf = (ids: readonly string[]) => latest.current.annotator.annotations.filter((a): a is ImageLayer => a.kind === 'image' && ids.includes(a.id));
 
   useEffect(() => {
     let live = true;
@@ -125,8 +138,8 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
   const docId = displayDoc?.docId ?? null;
 
   const disabledReason = useCallback(
-    (cmd: ImageCommand) => commandDisabledReason(cmd, { doc: displayDoc, busy: job !== null, capabilities }),
-    [displayDoc, job, capabilities],
+    (cmd: ImageCommand) => commandDisabledReason(cmd, { doc: displayDoc, busy: job !== null, capabilities, layers: targets.length }),
+    [displayDoc, job, capabilities, targets.length],
   );
 
   /** Runs one job with the busy gate held; `work` reports failures by throwing. */
@@ -158,6 +171,8 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
   // picking a tool on the left bar puts the transparency pick down
   const tool = opts.annotator.tool;
   useEffect(() => { setMode((m) => (m === 'makeTransparent' ? null : m)); }, [tool]);
+  // selecting image layers (or other ones, or none) closes a mode opened for the picture or for other layers
+  useEffect(() => { if (modeKey.current !== targetKey) setMode(null); }, [targetKey]);
 
   /** Shows `summary` as the new base image: annotations follow `map`, one undo step, toast with Undo. Discards a stale result. */
   const commit = useCallback((source: ImageSummary, startEpoch: number, summary: ImageSummary, map: PointMap | null, title: string | null, detail?: string, after?: (s: ImageSummary) => void, extra?: ImageEditExtra): boolean => {
@@ -200,6 +215,40 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
     }).then(() => opts?.done?.(ok));
   }, [backend, commit, guarded, reportFailure]);
 
+  /** Runs `op` on the pixels of the image layers `ids` (one after the other), then swaps their pictures in one undo step. */
+  const runLayers = useCallback((op: EditOp, ids: readonly string[], after?: () => void) => {
+    const { title, running } = opTitle(op);
+    const startEpoch = epoch.current;
+    void guarded(running, true, async () => {
+      const unsubscribe = await backend.onEditProgress(setProgress);
+      try {
+        const out = new Map<string, { from: string; to: string }>();
+        const notes = new Set<string>();
+        for (const l of layersOf(ids)) {
+          const r = await backend.editLayer(l.src, op);
+          out.set(l.id, { from: l.src, to: r.layer.dataUrl });
+          r.notes.forEach((n) => notes.add(n));
+        }
+        if (epoch.current !== startEpoch) { latest.current.notify('edit', 'Edit discarded: the image changed'); return; }
+        // a layer changed meanwhile (undo...) keeps its picture
+        latest.current.annotator.updateAnnotations([...out.keys()], (a) => {
+          const o = out.get(a.id);
+          return a.kind === 'image' && o && a.src === o.from ? { ...a, src: o.to } : a;
+        });
+        after?.();
+        const detail = [...notes].join(' · ') || undefined;
+        if (!OBVIOUS_EDITS.has(op.op) || detail) latest.current.notify('edit', title, detail);
+      } catch (e) { reportFailure(e, 'Edit failed'); }
+      finally { unsubscribe(); }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backend, guarded, reportFailure]);
+
+  /** Turns each image layer of `ids` about its own centre (clockwise degrees), one undo step. */
+  const rotateLayers = useCallback((ids: readonly string[], deg: number) => {
+    latest.current.annotator.updateAnnotations(ids, (a) => (a.kind === 'image' ? withRotation(a, normDeg((a.rotation ?? 0) + deg)) : a));
+  }, []);
+
   const replace = useCallback(() => {
     const doc = latest.current.displayDoc;
     if (!doc) return;
@@ -235,6 +284,9 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
   const startMode = useCallback((m: EditMode) => {
     const doc = latest.current.displayDoc;
     if (!doc) return;
+    const a = latest.current.annotator, layers = selectedLayers(a.annotations, a.selectedIds);
+    modeKey.current = layers.map((l) => l.id).join(' ');
+    setLayerIds(layers.length ? layers.map((l) => l.id) : null);
     setMode(m);
     if (m === 'extend') setMargins(ZERO_MARGINS);
     if (m === 'redEye') { setEyes([]); setSelectedEye(null); }
@@ -257,7 +309,20 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
   }, [runEdit]);
 
   const run = useCallback((cmd: ImageCommand) => {
-    if (commandDisabledReason(cmd, { doc: latest.current.displayDoc, busy: busyRef.current, capabilities }) !== null) return;
+    const a = latest.current.annotator, layers = selectedLayers(a.annotations, a.selectedIds), ids = layers.map((l) => l.id);
+    if (commandDisabledReason(cmd, { doc: latest.current.displayDoc, busy: busyRef.current, capabilities, layers: layers.length }) !== null) return;
+    if (layers.length) {
+      switch (cmd) {
+        case 'removeBackground': return runLayers({ op: 'removeBackground', method: 'auto' }, ids);
+        case 'upscale2': return runLayers({ op: 'upscale', factor: 2 }, ids);
+        case 'upscale4': return runLayers({ op: 'upscale', factor: 4 }, ids);
+        case 'rotateLeft': return rotateLayers(ids, -90);
+        case 'rotateRight': return rotateLayers(ids, 90);
+        case 'flipHorizontal': return runLayers({ op: 'flip', axis: 'horizontal' }, ids);
+        case 'flipVertical': return runLayers({ op: 'flip', axis: 'vertical' }, ids);
+        default: break; // the modes below open on the layers
+      }
+    }
     switch (cmd) {
       case 'removeBackground': return runEdit({ op: 'removeBackground', method: 'auto' });
       case 'upscale2': return runEdit({ op: 'upscale', factor: 2 });
@@ -282,7 +347,7 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
       case 'resize': return startMode('resize');
       case 'adjust': return startMode('adjust');
     }
-  }, [capabilities, replace, rotate, runEdit, startMode, mode, pickScope]);
+  }, [capabilities, replace, rotate, runEdit, runLayers, rotateLayers, startMode, mode, pickScope]);
 
   const cancelRunning = useCallback(() => { void backend.cancelEdit(); }, [backend]);
   const cancel = useCallback(() => {
@@ -296,18 +361,38 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
 
   const clampedAngle = Math.min(ANGLE_LIMIT, Math.max(-ANGLE_LIMIT, Math.round(angle * 10) / 10));
   const angleIssue = displayDoc && mode === 'rotateAngle'
-    ? clampedAngle === 0 ? 'Set an angle first'
+    ? clampedAngle === 0 ? 'Set an angle first' : layerIds ? null
       : capabilities && (() => { const d = rotateAngleDims(displayDoc.width, displayDoc.height, clampedAngle, fill); return d.width * d.height > capabilities.maxPixels ? 'The result would exceed the pixel limit' : null; })()
     : null;
   const adjustIssue = isIdentityAdjust(adj) ? 'Move a slider first' : null;
 
   const apply = useCallback(() => {
+    if (layerIds) {
+      if (mode === 'rotateAngle' && !angleIssue) { rotateLayers(layerIds, clampedAngle); setMode(null); }
+      else if (mode === 'adjust' && !adjustIssue) runLayers({ op: 'adjust', ...adj }, layerIds, () => setMode(null));
+      return;
+    }
     if (mode === 'extend' && !extendIssue) runEdit({ op: 'extend', ...extendMargins });
     else if (mode === 'straighten' && quad && !quadIssue) runEdit({ op: 'perspective', quad });
     else if (mode === 'redEye' && eyes.length > 0) runEdit({ op: 'redEye', eyes });
     else if (mode === 'rotateAngle' && !angleIssue) runEdit({ op: 'rotateAngle', degrees: clampedAngle, fill });
     else if (mode === 'adjust' && !adjustIssue) runEdit({ op: 'adjust', ...adj });
-  }, [mode, extendIssue, extendMargins, quad, quadIssue, eyes, angleIssue, clampedAngle, fill, adjustIssue, adj, runEdit]);
+  }, [mode, layerIds, extendIssue, extendMargins, quad, quadIssue, eyes, angleIssue, clampedAngle, fill, adjustIssue, adj, runEdit, runLayers, rotateLayers]);
+
+  /** A click in the transparency pick on layers: the colour under it goes in the topmost selected layer there. */
+  const pickInLayers = useCallback(async (p: Point) => {
+    if (!layerIds) return;
+    try {
+      const sized = await Promise.all(layersOf(layerIds).map(async (layer) => {
+        const img = await layerImage(layer.src);
+        return { layer, natural: { width: img.naturalWidth, height: img.naturalHeight } };
+      }));
+      const hit = layerHit(sized, p);
+      if (!hit) { latest.current.notify('edit', t('Click on the selected image layer')); return; }
+      runLayers({ op: 'makeTransparent', point: hit.point, tolerance, scope: pickScope }, [hit.layer.id]);
+    } catch (e) { reportFailure(e, 'Edit failed'); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layerIds, tolerance, pickScope, runLayers, reportFailure]);
 
   const removeSelectedEye = useCallback(() => {
     if (selectedEye === null) return;
@@ -337,6 +422,10 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
   const overlay = useCallback((view: View, vp: Size): ReactNode => {
     if (!displayDoc || job) return null;
     const g = { view, vp, image: displayDoc };
+    if (layerIds) {
+      // the picture's guides do not apply; a click may land on a layer past the picture's edges
+      return mode === 'makeTransparent' ? <PickOverlay {...g} anywhere onPick={(p) => void pickInLayers(p)} /> : null;
+    }
     if (mode === 'extend') return <ExtendOverlay {...g} margins={extendMargins} />;
     if (mode === 'straighten' && quad) {
       return <StraightenOverlay {...g} quad={quad} onMove={(i, p) => {
@@ -354,7 +443,7 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
       return <PickOverlay {...g} onPick={(point) => runEdit({ op: 'makeTransparent', point, tolerance, scope: pickScope }, () => setMode('makeTransparent'))} />;
     }
     return null;
-  }, [displayDoc, job, mode, extendMargins, quad, eyes, selectedEye, clampedAngle, fill, tolerance, pickScope, runEdit]);
+  }, [displayDoc, job, mode, layerIds, pickInLayers, extendMargins, quad, eyes, selectedEye, clampedAngle, fill, tolerance, pickScope, runEdit]);
 
   let modeBar: ReactNode = null;
   if (displayDoc && !job) {
@@ -369,8 +458,10 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
       modeBar = <RedEyeBar {...common} applyDisabled={eyes.length === 0 ? 'Draw at least one circle' : null} count={eyes.length}
         canRemove={selectedEye !== null} onRemove={removeSelectedEye} />;
     } else if (mode === 'rotateAngle') {
-      modeBar = <RotateAngleBar {...common} applyDisabled={angleIssue} angle={clampedAngle} fill={fill}
-        size={rotateAngleDims(displayDoc.width, displayDoc.height, clampedAngle, fill)} onAngle={(v) => setAngle(v)} onFill={setFill} onReset={() => setAngle(0)} />;
+      modeBar = layerIds
+        ? <RotateAngleBar {...common} applyDisabled={angleIssue} angle={clampedAngle} onAngle={(v) => setAngle(v)} onReset={() => setAngle(0)} />
+        : <RotateAngleBar {...common} applyDisabled={angleIssue} angle={clampedAngle} fill={fill}
+          size={rotateAngleDims(displayDoc.width, displayDoc.height, clampedAngle, fill)} onAngle={(v) => setAngle(v)} onFill={setFill} onReset={() => setAngle(0)} />;
     } else if (mode === 'adjust') {
       modeBar = <AdjustBar {...common} applyDisabled={adjustIssue} values={adj} onChange={(k, v) => setAdj((a) => ({ ...a, [k]: v }))} onResetAll={() => setAdj(ZERO_ADJUSTMENTS)} />;
     } else if (mode === 'resize') {
@@ -388,8 +479,52 @@ export function useImageEdits(opts: ImageEditsOptions): ImageEdits {
 
   const progressView = job ? <ProgressView label={job.label} progress={progress} onCancel={job.cancellable ? cancelRunning : null} /> : null;
 
-  const previewAdjust = mode === 'adjust' && !isIdentityAdjust(adj) ? adj : null;
-  const previewRotation = mode === 'rotateAngle' && !job ? clampedAngle : 0;
+  const previewAdjust = mode === 'adjust' && !layerIds && !isIdentityAdjust(adj) ? adj : null;
+  const previewRotation = mode === 'rotateAngle' && !layerIds && !job ? clampedAngle : 0;
   const preview = useMemo(() => ({ adjust: previewAdjust, rotation: previewRotation }), [previewAdjust, previewRotation]);
-  return { run, rotate, rotateBy, runOp: runEdit, mode, overlay, modeBar, options, progressView, busy: job !== null, capabilities, disabledReason, cancel, preview };
+
+  // colours of the layers being adjusted: drawn off screen while the sliders move (each new set replaces the last)
+  const [adjustSrcs, setAdjustSrcs] = useState<Record<string, string> | null>(null);
+  const shownUrls = useRef<string[]>([]);
+  const adjustLayers = mode === 'adjust' && layerIds && !isIdentityAdjust(adj) ? layerIds : null;
+  useEffect(() => {
+    const show = (next: Record<string, string> | null, urls: string[]) => {
+      const old = shownUrls.current;
+      shownUrls.current = urls;
+      setAdjustSrcs(next);
+      old.forEach((u) => URL.revokeObjectURL(u));
+    };
+    if (!adjustLayers) { show(null, []); return; }
+    let live = true;
+    const timer = setTimeout(() => {
+      void (async () => {
+        const next: Record<string, string> = {}, urls: string[] = [];
+        for (const l of layersOf(adjustLayers)) {
+          const url = await adjustPreview(l.src, adj).catch(() => null);
+          if (url) { urls.push(url); next[l.id] = url; }
+        }
+        if (live) show(next, urls); else urls.forEach((u) => URL.revokeObjectURL(u));
+      })();
+    }, 30);
+    return () => { live = false; clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adjustLayers, adj]);
+  useEffect(() => () => shownUrls.current.forEach((u) => URL.revokeObjectURL(u)), []);
+
+  const annotations = opts.annotator.annotations;
+  const layerPreview = useMemo((): LayerPreview | null => {
+    if (!layerIds || job) return null;
+    if (mode === 'rotateAngle' && clampedAngle !== 0) {
+      const out: LayerPreview = {};
+      for (const a of annotations) if (a.kind === 'image' && layerIds.includes(a.id)) out[a.id] = { rotation: normDeg((a.rotation ?? 0) + clampedAngle) };
+      return out;
+    }
+    if (mode === 'adjust' && adjustSrcs) {
+      const out: LayerPreview = {};
+      for (const [id, src] of Object.entries(adjustSrcs)) out[id] = { src };
+      return out;
+    }
+    return null;
+  }, [layerIds, job, mode, clampedAngle, adjustSrcs, annotations]);
+  return { run, rotate, rotateBy, runOp: runEdit, mode, overlay, modeBar, options, progressView, busy: job !== null, capabilities, disabledReason, cancel, preview, layerPreview };
 }

@@ -1,4 +1,5 @@
 import type { EditCapabilities } from '../lib/types';
+import { DESELECT_REASON, LAYER_COMMANDS } from './layerEdits';
 
 export type ImageCommand =
   | 'removeBackground' | 'transparentArea' | 'transparentColour' | 'upscale2' | 'upscale4' | 'replace' | 'crop' | 'extend' | 'straighten' | 'redEye'
@@ -28,12 +29,16 @@ export interface EnableState {
   doc: { width: number; height: number } | null;
   busy: boolean;
   capabilities: EditCapabilities | null;
+  /** Selected image layers: the commands that can apply to them do, the others wait for the selection to go. */
+  layers?: number;
 }
 
 /** Why a command cannot run right now, or null when it can. */
 export function commandDisabledReason(cmd: ImageCommand, s: EnableState): string | null {
   if (s.busy) return 'Another edit is running';
   if (!s.doc) return 'Open an image first';
+  const layers = (s.layers ?? 0) > 0;
+  if (layers && !LAYER_COMMANDS.has(cmd)) return DESELECT_REASON;
   if (cmd === 'removeBackground') {
     if (!s.capabilities) return 'Checking what this machine can do…';
     if (s.capabilities.removeBackground.length === 0) return 'Background removal is not available on this machine';
@@ -41,7 +46,7 @@ export function commandDisabledReason(cmd: ImageCommand, s: EnableState): string
   if (cmd === 'upscale2' || cmd === 'upscale4') {
     if (!s.capabilities) return 'Checking what this machine can do…';
     const f = cmd === 'upscale2' ? 2 : 4;
-    if (s.doc.width * s.doc.height * f * f > s.capabilities.maxPixels) {
+    if (!layers && s.doc.width * s.doc.height * f * f > s.capabilities.maxPixels) {
       return `The result would exceed the ${Math.round(s.capabilities.maxPixels / 1e6)} MP limit`;
     }
   }

@@ -1,7 +1,7 @@
 import type { TextLine, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect, RegionShape,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
-  ExportOptions, ExportFormatId, ImageLayerData, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, AudioInput, PointerAt, PointerMode, CapturePermission, SizableWindow, SizedCapture, PickedRect, PickWindow, RecordSetup, CaptureShortcuts, ShortcutState,
+  ExportOptions, ExportFormatId, ImageLayerData, LayerEditResult, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, AudioInput, PointerAt, PointerMode, CapturePermission, SizableWindow, SizedCapture, PickedRect, PickWindow, RecordSetup, CaptureShortcuts, ShortcutState,
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
   MediaInfo, MediaProbe, MediaTransform, UpdateInfo, UpdateProgress,
 } from './types';
@@ -140,6 +140,8 @@ export interface Backend {
    * `region` (document px): only those pixels change (the op runs on that part and is composited back; the size stays);
    * `shape` 'ellipse': only the pixels of the ellipse inscribed in the region. */
   editImage(docId: number, op: EditOp, region?: Rect | null, shape?: RegionShape): Promise<EditResult>;
+  /** Runs `op` on the pixels of an image annotation (`src`, its data URL); returns them as PNG data. Shares the edit gate and progress of `editImage`. */
+  editLayer(src: string, op: EditOp): Promise<LayerEditResult>;
   /** Best guess of a document/paper quad for the straighten tool (null when nothing convincing is found). */
   detectDocument(docId: number): Promise<DocumentQuad>;
   /** Crop to content: the box (document px) around what differs from the picture's plain background (transparency,
@@ -471,6 +473,7 @@ class TauriBackend implements Backend {
   }
   takeInitialPaths() { return this.inv!<string[]>('take_initial_paths', {}); }
   editImage(docId: number, op: EditOp, region?: Rect | null, shape: RegionShape = 'rect') { return this.inv!<EditResult>('edit_image', { docId, op, region: region ?? null, regionShape: region ? shape : null }); }
+  editLayer(src: string, op: EditOp) { return this.inv!<LayerEditResult>('edit_layer', { src, op }); }
   detectDocument(docId: number) { return this.inv!<DocumentQuad>('detect_document', { docId }); }
   contentBounds(docId: number) { return this.inv!<Rect | null>('content_bounds', { docId }); }
   editCapabilities() { return this.inv!<EditCapabilities>('edit_capabilities', {}); }
@@ -995,6 +998,14 @@ class MockBackend implements Backend {
       }, step);
       this.running = { timer, reject };
     });
+  }
+  /** Mock: the pixels come back unchanged after a short delay. */
+  async editLayer(src: string, _op: EditOp): Promise<LayerEditResult> {
+    if (this.running) throw { code: 'busy', message: 'Another edit is running' };
+    await sleep(200);
+    const img = new Image(); img.src = src;
+    await img.decode().catch(() => undefined);
+    return { layer: { dataUrl: src, width: img.naturalWidth, height: img.naturalHeight }, notes: [] };
   }
   private editDims(op: EditOp, src: { width: number; height: number }) {
     try { return mockEditDims(op, src.width, src.height, MockBackend.MAX_PIXELS); }

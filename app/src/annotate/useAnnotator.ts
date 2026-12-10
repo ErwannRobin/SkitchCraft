@@ -742,6 +742,16 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Replaces each annotation of `ids` by `fn(a)` as one undo step (ids no longer there are skipped; no step when nothing changes). */
+  const updateAnnotations = useCallback((ids: readonly string[], fn: (a: Annotation) => Annotation) => {
+    const set = new Set(ids); if (!set.size) return;
+    const list = hR.current.list;
+    let changed = false;
+    const next = list.map((a) => { if (!set.has(a.id)) return a; const b = fn(a); if (b !== a) changed = true; return b; });
+    if (changed) push(() => next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // ---- selection operations
   const select = useCallback((ids: string[]) => setSel(ids), [setSel]);
   const selectAll = useCallback(() => { setToolState('select'); setSel(hitList().filter((a) => !isLinkNote(a)).map((a) => a.id)); },
@@ -1015,7 +1025,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     setStepNumber: (id: string, v: number) => { const l = hR.current.list, next = renumberStep(l, id, v); if (next !== l) push(() => next); },
     selectedIds, select, selectAll, deleteSelected, duplicateSelected, arrange, nudge, rotateSelected, scaleSelected, resetRotation, editSelectedText, straightenSelected, place, stampItem, armStamp, emojiPlacedSize, insertAnnotations,
     crop: h.crop, clearCrop, restoreCrop, cropRatio, setCropRatio, cropDraft, setCropSize, setCropRect, setCrop, cancelCrop, applyCrop,
-    updateSelected, selectionStyle,
+    updateSelected, updateAnnotations, selectionStyle,
     setTextLayer: (t: TextLayerHooks | null) => { textLayerR.current = t; },
     /** Every state of the history, oldest first, and the index of the current one. */
     timeline: (): { states: HistoryState[]; cursor: number } => {

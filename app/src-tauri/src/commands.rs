@@ -803,22 +803,13 @@ fn to_rgba(raster: Raster) -> Result<sc_edit::RgbaImage, CmdError> {
         .ok_or_else(|| CmdError::new("io", "image buffer has inconsistent size"))
 }
 
-fn edit_impl(
+/// Runs `work` with the edit gate held (one edit at a time, cancellable), its progress sent to `window`.
+fn with_edit_progress<T>(
     state: &AppState,
     window: &tauri::WebviewWindow,
-    doc_id: u64,
-    op: &sc_edit::EditOp,
-    region: Option<&Rect>,
-    region_shape: sc_edit::RegionShape,
-) -> Result<EditResult, CmdError> {
-    let _guard = EditGuard::acquire(state)?;
-    let source = state
-        .store
-        .get(doc_id)
-        .ok_or_else(|| CmdError::new("not_found", "image is not open"))?;
-    let display_name = source.summary(true).file_name;
-    let input = to_rgba(state.store.full_image(doc_id)?)?;
-
+    work: impl FnOnce(&sc_edit::Progress) -> Result<T, CmdError>,
+) -> Result<T, CmdError> {
+    let guard = EditGuard::acquire(state)?;
     let last_emit = Mutex::new(None::<Instant>);
     let report = |fraction: f32, stage: &str| {
         let mut last = last_emit.lock().unwrap_or_else(|e| e.into_inner());
@@ -834,36 +825,55 @@ fn edit_impl(
     };
     let progress = sc_edit::Progress {
         report: &report,
-        cancel: &_guard.cancel,
+        cancel: &guard.cancel,
     };
-    let out = match region {
-        Some(r) => sc_edit::apply_region_shaped(
-            &input,
-            op,
-            sc_edit::Rect {
-                x: r.x,
-                y: r.y,
-                width: r.width,
-                height: r.height,
+    work(&progress)
+}
+
+fn edit_impl(
+    state: &AppState,
+    window: &tauri::WebviewWindow,
+    doc_id: u64,
+    op: &sc_edit::EditOp,
+    region: Option<&Rect>,
+    region_shape: sc_edit::RegionShape,
+) -> Result<EditResult, CmdError> {
+    with_edit_progress(state, window, |progress| {
+        let source = state
+            .store
+            .get(doc_id)
+            .ok_or_else(|| CmdError::new("not_found", "image is not open"))?;
+        let display_name = source.summary(true).file_name;
+        let input = to_rgba(state.store.full_image(doc_id)?)?;
+        let out = match region {
+            Some(r) => sc_edit::apply_region_shaped(
+                &input,
+                op,
+                sc_edit::Rect {
+                    x: r.x,
+                    y: r.y,
+                    width: r.width,
+                    height: r.height,
+                },
+                region_shape,
+                state.max_pixels,
+                progress,
+            )?,
+            None => sc_edit::apply(&input, op, state.max_pixels, progress)?,
+        };
+        let (width, height) = out.image.dimensions();
+        let summary = state.store.insert_derived(
+            Raster {
+                width,
+                height,
+                pixels: out.image.into_raw(),
             },
-            region_shape,
-            state.max_pixels,
-            &progress,
-        )?,
-        None => sc_edit::apply(&input, op, state.max_pixels, &progress)?,
-    };
-    let (width, height) = out.image.dimensions();
-    let summary = state.store.insert_derived(
-        Raster {
-            width,
-            height,
-            pixels: out.image.into_raw(),
-        },
-        &display_name,
-    )?;
-    Ok(EditResult {
-        summary,
-        notes: out.notes,
+            &display_name,
+        )?;
+        Ok(EditResult {
+            summary,
+            notes: out.notes,
+        })
     })
 }
 
@@ -888,6 +898,63 @@ pub async fn edit_image(
         )
     })
     .await
+}
+
+/// The result of an edit of an image annotation's pixels.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LayerEditResult {
+    pub layer: ImageLayerData,
+    pub notes: Vec<String>,
+}
+
+/// The picture of a `data:image/...;base64,...` URL (an image annotation's `src`).
+fn decode_layer_src(src: &str) -> Result<Raster, CmdError> {
+    use base64::Engine as _;
+    let invalid = || CmdError::invalid("the layer is not an embedded picture");
+    let (head, data) = src.split_once(',').ok_or_else(invalid)?;
+    if !head.starts_with("data:image/") || !head.ends_with(";base64") {
+        return Err(invalid());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|_| invalid())?;
+    let (raster, _, _) = sc_engine::decode_bytes(&bytes, &sc_engine::DecodeOptions::default())?;
+    Ok(raster)
+}
+
+fn edit_layer_impl(
+    state: &AppState,
+    window: &tauri::WebviewWindow,
+    src: &str,
+    op: &sc_edit::EditOp,
+) -> Result<LayerEditResult, CmdError> {
+    with_edit_progress(state, window, |progress| {
+        let input = to_rgba(decode_layer_src(src)?)?;
+        let out = sc_edit::apply(&input, op, state.max_pixels, progress)?;
+        let (width, height) = out.image.dimensions();
+        let layer = png_layer(&Raster {
+            width,
+            height,
+            pixels: out.image.into_raw(),
+        })?;
+        Ok(LayerEditResult {
+            layer,
+            notes: out.notes,
+        })
+    })
+}
+
+/// Runs an image edit on the pixels of an image annotation (`src`, a data URL) and returns them as PNG data.
+#[tauri::command]
+pub async fn edit_layer(
+    window: tauri::WebviewWindow,
+    state: Shared<'_>,
+    src: String,
+    op: sc_edit::EditOp,
+) -> Result<LayerEditResult, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || edit_layer_impl(&state, &window, &src, &op)).await
 }
 
 #[derive(Debug, Serialize)]
@@ -1632,6 +1699,39 @@ mod tests {
         let layer = png_layer(&r).unwrap();
         assert!(layer.data_url.starts_with("data:image/png;base64,"));
         assert_eq!((layer.width, layer.height), (3, 3));
+    }
+
+    #[test]
+    fn layer_sources_decode_back_to_their_pixels() {
+        let raster = Raster {
+            width: 2,
+            height: 1,
+            pixels: vec![255, 0, 0, 255, 0, 0, 255, 128],
+        };
+        let layer = png_layer(&raster).unwrap();
+        let back = decode_layer_src(&layer.data_url).unwrap();
+        assert_eq!((back.width, back.height), (2, 1));
+        assert_eq!(back.pixels, raster.pixels);
+        // the edit engine runs on it like on a picture
+        let img = to_rgba(back).unwrap();
+        let flip = sc_edit::EditOp::Flip {
+            axis: sc_edit::FlipAxis::Horizontal,
+        };
+        let cancel = AtomicBool::new(false);
+        let progress = sc_edit::Progress {
+            report: &|_, _| {},
+            cancel: &cancel,
+        };
+        let out = sc_edit::apply(&img, &flip, u64::MAX, &progress).unwrap();
+        assert_eq!(out.image.into_raw(), vec![0, 0, 255, 128, 255, 0, 0, 255]);
+        for bad in [
+            "",
+            "https://a.b/c.png",
+            "data:text/plain;base64,aGk=",
+            "data:image/png;base64,@@",
+        ] {
+            assert!(decode_layer_src(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]
