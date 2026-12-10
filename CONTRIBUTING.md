@@ -27,6 +27,7 @@ The rules in [CLAUDE.md](CLAUDE.md) apply to everyone, humans and agents:
   [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `i18n:`…).
 - Every text the user sees goes through `t('English text')`, with a real translation in **every** file of
   `app/src/i18n/locales/`, in its own `i18n:` commit.
+- When you change the interface: `make a11y` (see [ACCESSIBILITY.md](ACCESSIBILITY.md)).
 - When you change Rust code: `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` for the crates you touched.
 
 ## License
