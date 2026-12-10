@@ -1635,6 +1635,16 @@ mod tests {
     }
 
     #[test]
+    fn only_pictures_become_layers() {
+        assert!(is_layer_image(Path::new("/a/b.PNG")));
+        assert!(is_layer_image(Path::new("/a/b.svg")));
+        assert!(!is_layer_image(Path::new("/a/b.pdf")));
+        assert!(!is_layer_image(Path::new("/a/b.mp4")));
+        assert!(!is_layer_image(Path::new("/a/b.txt")));
+        assert!(!is_layer_image(Path::new("/a/folder")));
+    }
+
+    #[test]
     fn pipeline_crops_after_redaction() {
         let (_dir, state, id) = setup();
         let (r, rep) = copy_impl(
@@ -2286,6 +2296,30 @@ pub(crate) fn png_layer(raster: &Raster) -> Result<ImageLayerData, CmdError> {
         width: raster.width,
         height: raster.height,
     })
+}
+
+/// True when `path` is a picture that can become an image annotation: an image the app opens, not a PDF or a video.
+fn is_layer_image(path: &Path) -> bool {
+    let pdf = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+    sc_folder::is_supported(path) && !pdf && !sc_engine::is_annotatable_video(path)
+}
+
+/// The picture in the file at `path` as PNG data for an image annotation (a dropped or pasted file);
+/// `Ok(None)` when the file is not a picture (a PDF, a video, a folder, another kind of file).
+#[tauri::command]
+pub async fn image_file_layer(path: String) -> Result<Option<ImageLayerData>, CmdError> {
+    blocking(move || {
+        let path = Path::new(&path);
+        if !path.is_file() || !is_layer_image(path) {
+            return Ok(None);
+        }
+        let (raster, _, _) = sc_engine::decode_file(path, &sc_engine::DecodeOptions::default())?;
+        png_layer(&raster).map(Some)
+    })
+    .await
 }
 
 fn region_raster(

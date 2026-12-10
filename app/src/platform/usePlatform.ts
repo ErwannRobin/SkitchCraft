@@ -46,6 +46,12 @@ export interface PlatformHost {
    * replaces the open picture (with the Undo toast).
    */
   pasteLayer?(): Promise<boolean | 'blocked'>;
+  /**
+   * Paste of files copied in the Finder or Explorer: their pictures become image annotations on the open picture. Resolves
+   * true (done), 'blocked' (an edit is running: nothing more happens) or false (no picture open, a PDF page, a file that is
+   * not a picture...): the files are then opened.
+   */
+  pasteFileLayers?(paths: string[]): Promise<boolean | 'blocked'>;
   /** Edit ▸ Cut (DOM `cut` event outside text fields): cuts the selected pixels. Returns false when there is nothing to cut that way. */
   cutSelection?(): boolean;
   /** A picture is open in this window (a paste that replaces it can be undone). */
@@ -333,13 +339,29 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     }).catch((e) => fail('Paste failed', e));
   }, [backend, fail, notify, mac]);
   /** ⌘V: a layer on the open picture; else a new document (with a picture open, that replaces it, with the Undo toast). */
+  // A file copied in the Finder also puts its icon on the clipboard as a picture: the files are read first, so pasting
+  // one adds or opens the file itself, never its icon.
+  const clipboardFiles = useCallback(() => backend.clipboardFiles().catch(() => [] as string[]), [backend]);
   const paste = useCallback(() => {
     void (async () => {
-      try { if (await hostRef.current.pasteLayer?.()) return; } catch (e) { fail('Paste failed', e); return; }
+      try {
+        const files = await clipboardFiles();
+        if (files.length) {
+          if (!(await hostRef.current.pasteFileLayers?.(files))) hostRef.current.openPaths(files);
+          return;
+        }
+        if (await hostRef.current.pasteLayer?.()) return;
+      } catch (e) { fail('Paste failed', e); return; }
       pasteDocument(hostRef.current.hasPicture?.() ?? false);
     })();
-  }, [fail, pasteDocument]);
-  const pasteReplace = useCallback(() => { pasteDocument(hostRef.current.hasPicture?.() ?? false); }, [pasteDocument]);
+  }, [clipboardFiles, fail, pasteDocument]);
+  /** ⇧⌘V: copied files are opened; else the clipboard image replaces the open picture. */
+  const pasteReplace = useCallback(() => {
+    void clipboardFiles().then((files) => {
+      if (files.length) hostRef.current.openPaths(files);
+      else pasteDocument(hostRef.current.hasPicture?.() ?? false);
+    });
+  }, [clipboardFiles, pasteDocument]);
   const pasteRef = useRef(paste); pasteRef.current = paste;
 
   /** Runs a menu id (`menu-command` of the native menu, or the Windows title bar's menus). */

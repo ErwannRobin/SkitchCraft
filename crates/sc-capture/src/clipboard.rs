@@ -17,3 +17,16 @@ pub(crate) fn image() -> Result<Option<RgbaImage>, CaptureError> {
         Err(e) => Err(CaptureError::Failed(format!("clipboard read failed: {e}"))),
     }
 }
+
+/// The files on the clipboard (a file copied in the Finder or Explorer); empty when it holds none.
+pub(crate) fn files() -> Result<Vec<std::path::PathBuf>, CaptureError> {
+    let mut clipboard = arboard::Clipboard::new()
+        .map_err(|e| CaptureError::Failed(format!("clipboard unavailable: {e}")))?;
+    match clipboard.get().file_list() {
+        Ok(files) => Ok(files),
+        Err(arboard::Error::ContentNotAvailable | arboard::Error::ConversionFailure) => {
+            Ok(Vec::new())
+        }
+        Err(e) => Err(CaptureError::Failed(format!("clipboard read failed: {e}"))),
+    }
+}

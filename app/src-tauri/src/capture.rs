@@ -528,6 +528,19 @@ pub async fn clipboard_image_layer() -> Result<Option<ImageLayerData>, CmdError>
     .await
 }
 
+/// The files on the clipboard (a file copied in the Finder or Explorer), as paths; empty when it holds none.
+#[tauri::command]
+pub async fn clipboard_files() -> Result<Vec<String>, CmdError> {
+    blocking(move || {
+        Ok(sc_capture::clipboard_files()
+            .map_err(capture_error)?
+            .into_iter()
+            .filter_map(|p| p.to_str().map(str::to_owned))
+            .collect())
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

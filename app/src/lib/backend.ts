@@ -45,6 +45,10 @@ export interface Backend {
   estimateExport(docId: number, annotations: Annotation[], crop: Rect | null, options: ExportOptions, pad?: Padding | null): Promise<number>;
   /** The clipboard image as PNG data for an image annotation; null when the clipboard holds no image. */
   clipboardImageLayer(): Promise<ImageLayerData | null>;
+  /** The files on the clipboard (copied in the Finder or Explorer); empty when it holds none. */
+  clipboardFiles(): Promise<string[]>;
+  /** The picture in the file at `path` as PNG data for an image annotation; null when it is not a picture (PDF, video...). */
+  imageFileLayer(path: string): Promise<ImageLayerData | null>;
   /** The base-image pixels of `rect` (document px, snapped outward and clipped to the image) as PNG data; no annotations.
    * `shape` 'ellipse': only the inscribed ellipse, the corners are transparent. */
   regionImage(docId: number, rect: Rect, shape?: RegionShape): Promise<ImageLayerData>;
@@ -378,6 +382,8 @@ class TauriBackend implements Backend {
     return this.inv!<number>('estimate_export', { docId, annotations, crop, options, pad: pad ?? null });
   }
   clipboardImageLayer() { return this.inv!<ImageLayerData | null>('clipboard_image_layer', {}); }
+  clipboardFiles() { return this.inv!<string[]>('clipboard_files', {}); }
+  imageFileLayer(path: string) { return this.inv!<ImageLayerData | null>('image_file_layer', { path }); }
   regionImage(docId: number, rect: Rect, shape: RegionShape = 'rect') { return this.inv!<ImageLayerData>('region_image', { docId, rect, shape }); }
   async copyRegion(docId: number, rect: Rect, shape: RegionShape = 'rect') { await this.inv!('copy_region', { docId, rect, shape }); }
   async writeClipboardText(text: string) { await this.inv!('write_clipboard_text', { text }); }
@@ -749,6 +755,12 @@ class MockBackend implements Backend {
   async clipboardImageLayer(): Promise<ImageLayerData | null> {
     await sleep(40);
     return this.store.get('clipboardEmpty', false) ? null : mockLayer(640, 400);
+  }
+  /** Mock: set `localStorage['sc.mock.clipboardFiles'] = '["/a/b.png"]'` to paste copied files. */
+  async clipboardFiles(): Promise<string[]> { return this.store.get<string[]>('clipboardFiles', []); }
+  async imageFileLayer(path: string): Promise<ImageLayerData | null> {
+    await sleep(40);
+    return /\.(png|jpe?g|webp|gif|bmp|tiff?|svgz?|ora)$/i.test(path) ? mockLayer(480, 320) : null;
   }
   async regionImage(_d: number, rect: Rect): Promise<ImageLayerData> { await sleep(30); return mockLayer(Math.max(1, Math.round(rect.width)), Math.max(1, Math.round(rect.height))); }
   async copyRegion(): Promise<void> { await sleep(30); }
