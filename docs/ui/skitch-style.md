@@ -82,10 +82,10 @@ The annotation workspace mirrors the layout and interaction model of the classic
 ## Selection and transform handles
 
 - **Single element with a box** (rect, ellipse, highlight, redaction): 8 resize handles in the element's own (rotated) frame, plus a rotate handle (redactions: no rotate handle).
-- **Text, marker, stamp, emoji:** 4 corner handles that scale uniformly around the centre, plus a rotate handle.
+- **Text, marker, stamp, emoji:** 4 corner handles that scale uniformly, keeping the opposite corner in place (⌥: around the centre), plus a rotate handle.
 - **Arrow:** handles on both ends and a **bend handle** at the curve's midpoint (`via`). Dragging the bend handle curves the arrow; double-clicking it straightens the arrow. Dragging an end keeps the bend's relative position.
 - **Pen:** box with 4 corner handles (uniform scale) and a rotate handle.
-- **Multiple elements:** one axis-aligned box around them all, 4 corner handles (uniform scale around the centre) and a rotate handle.
+- **Multiple elements:** one axis-aligned box around them all, 4 corner handles (uniform scale, opposite corner fixed; ⌥: around the centre) and a rotate handle.
 - The rotate handle sits 24 screen px above the top edge. ⇧ snaps rotation to 15° steps and resize to the original aspect ratio.
 - Advanced mode: dragged or resized texts, rectangles, ellipses, step numbers, stamps and emoji snap to one another,
   whatever their kind: edges and centres line up within 6 screen px, and pink guide lines show what lined up. Rotated
