@@ -96,7 +96,7 @@ export const SCENES = {
   free: { min: 3.0, weight: 0.9, vo: { l: key('No account, no upload. Free and open source.') } },
   platforms: { min: 3.0, weight: 0.9, vo: { s: key('On macOS, Windows and Linux.'), l: key('On macOS, Windows and Linux, in {count} languages.') } },
   // the optional typing demo (storyboard's `typing`): no line, and its time is added to the video's length
-  typing: { min: 3.0, weight: 0, vo: {} },
+  typing: { min: 1.8, weight: 0, vo: {} },
   outro: { min: 3.6, weight: 1.0, vo: { beta: key('SkitchCraft. Join the beta at skitchcraft.com.'), download: key('SkitchCraft. Free, at skitchcraft.com.') } },
 };
 
@@ -123,12 +123,18 @@ export const MIN_PAUSE = 0.35;
  * more room than that, the video ends before its nominal length (a "90 s" video may last 75 s).
  */
 export const HOLD = 1.4;
+/**
+ * Lengths with a brisker pace: `hold` replaces HOLD, and `min` scales each scene's shortest time (the scenes stretch
+ * their animations to the time they get, so they only play faster). The 90 s video has all 13 scenes, so it is kept
+ * tight: about a minute instead of 73 s.
+ */
+export const PACE = { 90: { hold: 0.35, min: 0.8 } };
 
 /**
  * The typing demo: the app's window alone, where a text of yours is typed letter by letter. Seconds: when the first
  * letter is typed, and how long the text stays after the last one; `rate`: letters per second; `max`: the longest text.
  */
-export const TYPING = { start: 1.2, hold: 1.4, rate: 11, max: 140 };
+export const TYPING = { start: 0.8, hold: 0.8, rate: 22, max: 140 };
 /** A text's letters (graphemes: an emoji or an accented letter is one). */
 export const graphemes = (s, lang = 'en') => [...new Intl.Segmenter(lang, { granularity: 'grapheme' }).segment(s)].map((g) => g.segment);
 /** The typing demo's text, cleaned: one line, no control characters, at most TYPING.max letters. */
@@ -179,7 +185,8 @@ export function estimateSpeech(text, lang = 'en') {
  * The plan's `length` is the video's real length.
  */
 export function timeline({ length, scenes, speech = [], fps = 30 }) {
-  const minOf = (s) => s.min ?? SCENES[s.id].min;
+  const pace = PACE[length] ?? { hold: HOLD, min: 1 };
+  const minOf = (s) => s.min ?? SCENES[s.id].min * (s.extra ? 1 : pace.min);
   length += scenes.reduce((n, s) => n + (s.extra ? minOf(s) : 0), 0);
   const tails = scenes.map((s) => (s.id === 'outro' ? OUTRO_TAIL : TAIL));
   const need = (tempo, pause = 1) => scenes.map((s, i) => Math.max(minOf(s), speech[i] ? speech[i] / tempo + (LEAD + tails[i]) * pause : 0));
@@ -202,7 +209,7 @@ export function timeline({ length, scenes, speech = [], fps = 30 }) {
   const base = need(tempo, pause), spare = Math.max(0, length - sum(base));
   const weights = scenes.map((s) => SCENES[s.id].weight), wsum = sum(weights);
   // the spare time by weight, each scene's share capped at HOLD per unit of weight
-  const share = Math.min(spare / wsum, HOLD);
+  const share = Math.min(spare / wsum, pace.hold);
   const total = Math.min(length, sum(base) + share * wsum);
   let at = 0;
   const out = scenes.map((s, i) => {
