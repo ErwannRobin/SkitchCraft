@@ -37,12 +37,12 @@ jobs:
     outputs:
       rust: ${{ steps.filter.outputs.rust || github.event_name == 'workflow_dispatch' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Classify changed files
         id: filter
         if: github.event_name != 'workflow_dispatch'
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           filters: |
             rust:
@@ -62,8 +62,8 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: lts/*
           cache: npm
@@ -88,14 +88,14 @@ jobs:
       # Everything past the cheap checks: release build, benchmark, self-test.
       FULL: ${{ github.event_name != 'pull_request' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Linux system libraries (WebKitGTK, GTK, Xvfb)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
             librsvg2-dev libxdo-dev libssl-dev xvfb
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: lts/*
           cache: npm
@@ -157,7 +157,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           if [ -f "$SC_SELFTEST" ]; then cp "$SC_SELFTEST" "selftest-$RUNNER_OS.json"; fi
           exit "$rc"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: env.FULL == 'true' && always()
         with:
           name: bench-${{ runner.os }}
@@ -166,14 +166,14 @@ jobs:
             selftest-${{ runner.os }}.json
       - name: Upload Linux executable for manual smoke tests
         if: env.FULL == 'true' && runner.os == 'Linux'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: skitchcraft-linux-x64
           path: target/release/skitchcraft
           retention-days: 14
       - name: Upload Windows executable for manual smoke tests
         if: env.FULL == 'true' && runner.os == 'Windows'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: skitchcraft-windows-x64
           path: target/release/skitchcraft.exe
