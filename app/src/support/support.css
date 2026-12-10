@@ -37,7 +37,7 @@
   -webkit-user-select: text; user-select: text; }
 .notes-release h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 8px; margin: 0 0 4px; font-size: 13.5px; }
 .notes-date { margin-inline-start: auto; color: var(--muted); font-size: 11.5px; font-weight: 400; }
-.notes-badge { padding: 1px 7px; border-radius: 99px; background: var(--accent); color: var(--accent-text); font-size: 10.5px; font-weight: 600; }
+.notes-badge { padding: 1px 7px; border-radius: 99px; background: var(--accent-fill); color: var(--accent-text); font-size: 10.5px; font-weight: 600; }
 /* one version per folding section: its heading opens and closes its notes */
 .notes-version > summary { cursor: pointer; list-style: none; margin: 0 -4px 4px; padding: 2px 4px; border-radius: var(--radius-s); }
 .notes-version > summary::-webkit-details-marker { display: none; }
