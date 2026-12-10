@@ -27,10 +27,11 @@ webp = { version = "0.3.1", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_Threading"] }
-# Not used directly: turns on libwebp-sys's "sse41" feature for webp. libwebp builds its SSE4.1 files on any MSVC-like
-# compiler; Microsoft's cl.exe needs no flag for them, but clang-cl (the Windows build on a Mac, make release-windows)
-# needs the -msse4.1 that this feature adds. Only libwebp is built with it.
-libwebp-sys = { version = "0.14.5", default-features = false, features = ["sse41"] }
+# Not used directly: turns on the "sse41" feature of the libwebp-sys that webp uses. Keep webp's version here, or
+# cargo builds a second, unused libwebp (a newer one, whose AVX2 files clang-cl cannot build). libwebp builds its
+# SSE4.1 files on any MSVC-like compiler; Microsoft's cl.exe needs no flag for them, but clang-cl (the Windows build on
+# a Mac, make release-windows) needs the -msse4.1 that this feature adds. Only libwebp is built with it.
+libwebp-sys = { version = "0.9.6", default-features = false, features = ["sse41"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Video annotation backend (src/video_mac.rs): AVAssetReader / AVAssetWriter.
