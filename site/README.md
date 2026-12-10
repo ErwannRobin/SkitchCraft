@@ -218,8 +218,9 @@ npm test
 - Only `message` is required. The feedback page adds `"source": "web"`; the record keeps `source` (`app` or `web`). `kind` is `bug`, `idea`, `praise`, `other` or `crash` (anything else is `other`).
 - `screenshot` is a base64 JPEG or PNG of at most 2.5 MB (`400 {"error":"bad_screenshot"}` otherwise). Its bytes are
   stored under `feedback-shot:<time>:<uuid>.<jpg|png>`, and the record's `screenshot` field names that key.
-- CORS: the app's origins (`tauri://localhost`, `http://tauri.localhost`), `http://localhost:1420` (development) and
-  the site itself. Other origins get `403`.
+- CORS: the app's origins (`tauri://localhost`, `http://tauri.localhost`), `http://localhost:1420` (development), the
+  browser demo on GitHub Pages (`https://erwannrobin.github.io`, its messages get `source: "demo"`) and the site
+  itself. Other origins get `403`.
 - `bug`, `crash` and `idea` become issues of `GITHUB_REPO` (a public repository), made with the secret
   `GITHUB_TOKEN`. The title is `[Bug]` (`[Crash]`, `[Idea]`) and the message's first line; the body quotes the message
   as typed (no Markdown, no @mention), then a table (source, version, system, language, country, reply, received)

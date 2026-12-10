@@ -5,8 +5,8 @@
 // (`issue`) and the issue links to the copy on the admin page. When GitHub cannot take an issue (not set up, or an
 // error), the message is stored in KV like the others, so none is lost.
 //
-// The app's webview is another origin (tauri://localhost on macOS and Linux, http://tauri.localhost on Windows), so
-// this endpoint answers CORS for those origins. Nothing is stored about the sender except what they typed and the
+// The app's webview is another origin (tauri://localhost on macOS and Linux, http://tauri.localhost on Windows), and so
+// is the browser demo on GitHub Pages (DEMO_ORIGIN), so this endpoint answers CORS for those origins. Nothing is stored about the sender except what they typed and the
 // diagnostics and screenshot they chose to attach; the rate limit keys on a hash of the address, kept for one hour.
 // A screenshot (base64 JPEG or PNG) is stored in KV, whatever the kind, under `feedback-shot:<same suffix>`, as raw bytes.
 // GET /api/feedback/screenshot/<same suffix>.<jpg|png> serves it to anyone who has the address (handleScreenshot):
@@ -23,11 +23,13 @@ const RATE_LIMIT = 20; // per address and hour
 const RATE_WINDOW_SECONDS = 3600;
 // The app in a window, the app in a browser during development, and the site itself.
 const APP_ORIGINS = new Set(["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost", "http://localhost:1420"]);
+// The browser demo on GitHub Pages (scripts/demo/build.mjs): its messages are marked `source: "demo"`.
+export const DEMO_ORIGIN = "https://erwannrobin.github.io";
 
 export function allowedOrigin(request, url) {
   const origin = request.headers.get("Origin");
   if (origin === null) return null; // not a browser: no CORS headers needed
-  if (APP_ORIGINS.has(origin)) return origin;
+  if (APP_ORIGINS.has(origin) || origin === DEMO_ORIGIN) return origin;
   try {
     if (new URL(origin).host === url.host) return origin;
   } catch {
@@ -130,7 +132,7 @@ export async function handleFeedback(request, env) {
     const createdAt = new Date().toISOString();
     const record = {
       kind: KINDS.has(body.kind) ? body.kind : "other",
-      source: body.source === "web" ? "web" : "app",
+      source: request.headers.get("Origin") === DEMO_ORIGIN ? "demo" : body.source === "web" ? "web" : "app",
       message,
       email,
       version: sanitizeVersion(body.version),

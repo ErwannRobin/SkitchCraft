@@ -55,7 +55,7 @@ export function issueBody(record, siteOrigin, adminUrl = null) {
   const shot = shotUrl ? `[open](${shotUrl}) (below)` : "none";
   const rows = [
     ["Kind", KIND_NAMES[record.kind]],
-    ["From", record.source === "web" ? "the feedback page of the site" : "the app"],
+    ["From", { web: "the feedback page of the site", demo: "the browser demo" }[record.source] ?? "the app"],
     ["App version", record.version ? `\`${record.version}\`` : "unknown"],
     ["System", record.platform || "unknown"],
     ["Language", record.locale || "unknown"],

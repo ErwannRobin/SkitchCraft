@@ -1762,6 +1762,25 @@ export default function App({ backend }: { backend: Backend }) {
     return () => { dead = true; un?.(); };
   }, [openPaths, fail, dropPoint]);
 
+  // drag and drop in a browser (the online demo): the mock reads the files in the page, nothing is uploaded
+  useEffect(() => {
+    const add = backend.addBrowserFiles?.bind(backend);
+    if (isTauri() || !add) return;
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+    const over = (e: DragEvent) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer!.dropEffect = 'copy'; } };
+    const drop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      void add([...e.dataTransfer!.files]).then((paths) => {
+        if (paths.length) openPaths(paths);
+        else notify('app', 'This file cannot be opened here', 'The browser demo opens pictures (PNG, JPEG, WebP, BMP) and PDFs.');
+      }).catch(fail);
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('drop', drop);
+    return () => { window.removeEventListener('dragover', over); window.removeEventListener('drop', drop); };
+  }, [backend, openPaths, notify, fail]);
+
   // paths passed on the command line (e.g. file associations); taken once, StrictMode-safe
   const launched = useRef(false);
   const selftestArmed = useRef(false);

@@ -665,6 +665,7 @@ function renderInbox() {
         el("span", { textContent: [r.version && `v${r.version}`, PLATFORM_NAMES[r.platform]].filter(Boolean).join(" · ") }),
         r.shot && el("span", { textContent: "· screenshot" }),
         r.source === "web" && el("span", { textContent: "· website" }),
+        r.source === "demo" && el("span", { textContent: "· demo" }),
         r.issue && el("span", { textContent: "· GitHub issue" }),
         r.doneAt && el("span", { className: "done", textContent: "✓ done" }),
       );
@@ -694,7 +695,7 @@ async function pick(key) {
   const time = timeOf(record);
   const facts = [
     ["Sent", time === null ? "" : stamp.format(time)],
-    ["From", record.source === "web" ? "Website" : "App"],
+    ["From", { web: "Website", demo: "Browser demo" }[record.source] ?? "App"],
     ["E-mail", record.email],
     ["GitHub", record.issue],
     ["Version", record.version],
