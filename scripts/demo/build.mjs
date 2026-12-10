@@ -1,0 +1,63 @@
+// Builds the browser demo published on GitHub Pages (.github/workflows/pages.yml): the app's UI on its browser mock
+// backend, fed with the showcase samples of the README screenshots (scripts/screenshots), so visitors start on an
+// annotated picture and can try every tool. Nothing leaves the browser: the mock opens, saves and exports nothing.
+//
+// usage:
+//   (cd app && npx vite build --base ./)            # relative addresses: the demo works under any path
+//   node scripts/screenshots/render-samples.mjs     # the sample pictures and PDF
+//   node scripts/demo/build.mjs [outDir]            # -> scripts/demo/out (git-ignored)
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DASHBOARD_TEXT, manifestFor } from '../screenshots/manifest.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const repo = join(here, '..', '..');
+const dist = join(repo, 'app', 'dist');
+const samples = join(repo, 'scripts', 'screenshots', 'out', 'samples');
+const out = resolve(process.argv[2] ?? join(here, 'out'));
+
+if (!existsSync(join(dist, 'index.html'))) throw new Error('app/dist is missing: run (cd app && npx vite build --base ./)');
+if (!existsSync(samples)) throw new Error('the samples are missing: run node scripts/screenshots/render-samples.mjs');
+const html = readFileSync(join(dist, 'index.html'), 'utf8');
+if (/(src|href)="\/assets\//.test(html)) throw new Error('app/dist was built with absolute addresses: build it with --base ./');
+
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+cpSync(dist, out, { recursive: true });
+
+// The showcase: one manifest per interface language (the dashboard's callout is translated), and its pictures.
+const show = join(out, 'showcase');
+mkdirSync(join(show, 'samples'), { recursive: true });
+for (const name of readdirSync(samples)) copyFileSync(join(samples, name), join(show, 'samples', name));
+const langs = Object.keys(DASHBOARD_TEXT);
+for (const lang of langs) writeFileSync(join(show, `${lang}.json`), JSON.stringify(manifestFor(lang)));
+
+// Without parameters, the page reloads itself on the showcase, in the language the app will pick (its saved choice,
+// else the browser's), with the annotated dashboard open. A link with its own parameters is left as it is.
+const start = `${manifestFor().folder}/Dashboard.skitchcraft`;
+const redirect = `<script>
+      (() => {
+        const q = new URLSearchParams(location.search);
+        if (q.has('showcase')) return;
+        const langs = ${JSON.stringify(langs)};
+        let saved = null;
+        try { saved = localStorage.getItem('sc.lang'); } catch {}
+        const wanted = [saved, ...(navigator.languages || [navigator.language])].filter(Boolean).map((l) => l.slice(0, 2).toLowerCase());
+        const lang = wanted.find((l) => langs.includes(l)) || 'en';
+        q.set('showcase', 'showcase/' + lang + '.json');
+        if (!q.has('open')) q.set('open', ${JSON.stringify(start)});
+        location.replace('?' + q + location.hash);
+      })();
+    </script>`;
+const head = `<title>SkitchCraft: try it in your browser</title>
+    <meta name="description" content="Try SkitchCraft, the free and open-source screenshot and PDF annotation app, in your browser. Nothing is uploaded.">
+    <link rel="icon" type="image/png" href="favicon.png" />
+    ${redirect}`;
+const page = html.replace(/<title>[^<]*<\/title>\s*<link rel="icon" href="data:," \/>/, head);
+if (page === html) throw new Error('app/index.html changed: update scripts/demo/build.mjs');
+writeFileSync(join(out, 'index.html'), page);
+copyFileSync(join(repo, 'app', 'src', 'assets', 'app-icon.png'), join(out, 'favicon.png'));
+// GitHub Pages runs Jekyll on the files unless told not to; nothing here needs it.
+writeFileSync(join(out, '.nojekyll'), '');
+console.log('demo written to', out);
