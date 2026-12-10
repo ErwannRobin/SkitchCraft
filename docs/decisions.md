@@ -31,7 +31,7 @@ The first deliverable is therefore a **two-platform technical prototype**: open 
 
 - One decode entry point in `sc-engine`, backed by the `image` crate (zune-jpeg, png, image-webp, gif, bmp, tiff). ICC to sRGB conversion uses Little CMS (`lcms2`, MIT).
 - **libvips is deferred** because of native DLL distribution on Windows, LGPL relinking obligations and build complexity. It stays a candidate behind the same decode boundary if benchmarks show gaps, especially JPEG DCT-scaled decoding for thumbnails.
-- HEIC/AVIF are not in Phase 0. PRD §5 requires a codec and licensing audit first.
+- HEIC/AVIF were not in Phase 0. PRD §5 requires a codec and licensing audit first. Superseded by D19 for HEIC.
 
 ## D4 — Color: normalize to 8-bit sRGB in Phase 0
 
@@ -132,3 +132,19 @@ Brightness, contrast, saturation, exposure and temperature produce a derived doc
 ## D18 — One document session per window
 
 Each window (`main`, `w<N>`) has its own document, folder listing, undo history and recovery session. The image engine and the database are shared. Window-specific events go to the calling window only. File-open events from the OS go to the focused window.
+
+## D19 — More open formats: pure Rust where we can, the system's codecs for HEIC and RAW
+
+- **Pure Rust, every system:** ICO, TGA, OpenEXR, Radiance HDR and QOI through the `image` crate; JPEG XL through
+  `jxl-oxide` (MIT / Apache-2.0, rendered in sRGB with `lcms2`); Photoshop through `psd` (MIT / Apache-2.0).
+- **PSD is open-only and flattened:** the composite stored in the file ("Maximize compatibility"), 8-bit RGB or grey.
+  CMYK, Lab, 16/32-bit and `.psb` give a clear "unsupported" message. Layers are not imported.
+- **EXR and HDR are linear light:** values are clipped at 1.0, then the sRGB curve is applied. No tone mapping.
+- **HEIC / HEIF and camera RAW use the system decoder** (`crates/sc-oscodec`): ImageIO on macOS, WIC on Windows
+  (Microsoft's HEIF + HEVC and Raw Image extensions). We ship no HEVC decoder (patents) and no RAW decoder (the Rust
+  ones, `rawloader` and `rawler`, are LGPL-2.1).
+- **RAW fallback:** when the system cannot develop the file (Linux, Windows without the extension), the largest JPEG
+  preview the camera embedded is shown, turned by the RAW's orientation. Its size depends on the camera.
+- **Linux has no HEIC:** opening one says the system has no decoder.
+- **Revisit:** libheif (LGPL, plus an HEVC licence) if Linux HEIC is wanted; a RAW pipeline if developing RAW files
+  becomes a feature (PRD keeps "RAW photo development" out).

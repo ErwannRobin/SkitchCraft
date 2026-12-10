@@ -11,11 +11,13 @@ publish.workspace = true
 blake3 = "1.8.7"
 dunce = "1.0.5"
 flate2 = "1"
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff", "ico", "tga", "exr", "hdr", "qoi"] }
+jxl-oxide = { version = "0.12", default-features = false } # header-only size of JPEG XL files
 natord = "1.0.9"
 notify = "8.2.1"
 quick-xml = "0.42"
 rayon = "1.12.0"
+sc-oscodec = { version = "0.1.5", path = "../sc-oscodec" } # size of HEIC and RAW files
 serde = { version = "1.0.229", features = ["derive"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 

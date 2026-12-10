@@ -93,6 +93,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 
 ### 🖼️ View and browse
 - Opens **huge pictures instantly**: a tiled, GPU-rendered pyramid with colour management (embedded ICC profiles converted to sRGB).
+- Opens **JPEG, PNG, WebP, GIF, TIFF, BMP, SVG, HEIC, JPEG XL, camera RAW, PSD** (flattened), **ICO, TGA, QOI, OpenEXR, HDR** and **OpenRaster**. HEIC and RAW use the system's decoders (macOS, or Windows with Microsoft's HEIF and Raw Image extensions); elsewhere a RAW file shows its embedded preview.
 - **Folder filmstrip** and **grid view** with a thumbnail cache; PDFs show up in the strip with their pages.
 - **Animated GIF, APNG and WebP** play and can be annotated with every tool; **videos** (MP4, MOV, WebM) play and can be rotated or flipped.
 - **Inspector** with camera, lens, exposure, date and GPS metadata.

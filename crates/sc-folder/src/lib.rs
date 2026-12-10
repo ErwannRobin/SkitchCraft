@@ -18,8 +18,13 @@ pub use watch::{Change, ChangeKind, DEBOUNCE, Watcher};
 /// File extensions a folder listing shows (lowercase, without the dot): the images the engine can open,
 /// plus `pdf` (listed so a folder's documents sit beside its pictures; the engine does not decode them,
 /// the UI draws their first page and opens them as a document).
+/// HEIC / HEIF and camera RAW are listed on every system; where the system cannot decode them (Linux, Windows without
+/// Microsoft's extensions) the engine says so when they are opened (RAW still shows its embedded preview).
 pub const SUPPORTED_EXTENSIONS: &[&str] = &[
-    "jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "svg", "svgz", "ora", "pdf",
+    "jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "svg", "svgz", "ora", "pdf", "ico",
+    "tga", "exr", "hdr", "qoi", "jxl", "psd", "heic", "heif", "hif", "dng", "cr2", "cr3", "crw",
+    "nef", "nrw", "arw", "srf", "sr2", "raf", "orf", "rw2", "rwl", "pef", "srw", "x3f", "erf",
+    "3fr", "fff", "iiq", "mos", "mef", "mrw", "kdc", "dcr",
 ];
 
 /// Version of the thumbnail cache key scheme. Bump to invalidate every cached thumbnail.
@@ -397,6 +402,10 @@ mod tests {
         assert!(is_supported(Path::new("a.Tiff")));
         assert!(is_supported(Path::new("a.SVG")));
         assert!(is_supported(Path::new("a.svgz")));
+        assert!(is_supported(Path::new("IMG_1.HEIC")));
+        assert!(is_supported(Path::new("DSC_1.NEF")));
+        assert!(is_supported(Path::new("a.jxl")));
+        assert!(!is_supported(Path::new("a.psb")));
         assert!(is_supported(Path::new("a.ORA")));
         assert!(is_supported(Path::new("a.PDF")));
         assert!(is_supported(Path::new("/x/y.webp")));
@@ -755,6 +764,29 @@ mod tests {
         let p = dir.path().join("a.svgz");
         fs::write(&p, enc.finish().unwrap()).unwrap();
         assert_eq!(read_dimensions(&p), Some((12, 7)));
+    }
+
+    #[test]
+    fn sizes_of_the_new_formats_are_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("a.jxl");
+        fs::write(
+            &p,
+            include_bytes!("../../sc-engine/tests/fixtures/rgba.jxl"),
+        )
+        .unwrap();
+        assert_eq!(read_dimensions(&p), Some((6, 4)));
+        let p = dir.path().join("a.psd");
+        let mut psd = b"8BPS\0\x01\0\0\0\0\0\0\0\x03".to_vec();
+        psd.extend_from_slice(&[0, 0, 0, 7, 0, 0, 0, 9, 0, 8, 0, 3]);
+        fs::write(&p, &psd).unwrap();
+        assert_eq!(read_dimensions(&p), Some((9, 7)));
+        let p = dir.path().join("a.qoi");
+        image::RgbaImage::new(5, 2).save(&p).unwrap();
+        assert_eq!(read_dimensions(&p), Some((5, 2)));
+        let p = dir.path().join("not.heic");
+        fs::write(&p, b"nothing").unwrap();
+        assert_eq!(read_dimensions(&p), None);
     }
 
     #[test]

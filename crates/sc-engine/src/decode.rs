@@ -1,4 +1,5 @@
 use crate::error::EngineError;
+use crate::formats::{self, Pixels, Special};
 use crate::svg;
 use image::metadata::Orientation;
 use image::{DynamicImage, ExtendedColorType, ImageDecoder, ImageFormat, ImageReader};
@@ -40,7 +41,8 @@ pub struct Raster {
 /// Facts about the source file.
 #[derive(Debug, Clone)]
 pub struct SourceInfo {
-    /// "jpeg" | "png" | "webp" | "gif" | "bmp" | "tiff" | "svg" | "ora".
+    /// "jpeg" | "png" | "webp" | "gif" | "bmp" | "tiff" | "ico" | "tga" | "exr" | "hdr" | "qoi" | "jxl" | "psd" |
+    /// "heic" | "raw" | "svg" | "ora", or a video's extension.
     pub format: String,
     /// File size in bytes.
     pub file_size: u64,
@@ -81,6 +83,33 @@ pub fn decode_file(path: &Path, opts: &DecodeOptions) -> Result<Decoded, EngineE
     if crate::video::is_annotatable_video(path) {
         return decode_video(path, file_size, opts);
     }
+    match formats::special_of_path(path) {
+        Some(Special::Jxl) => {
+            let t = Instant::now();
+            let px = formats::decode_jxl(&std::fs::read(path)?, opts.max_pixels)?;
+            return Ok(finish(px, "jxl", file_size, ms(t), opts));
+        }
+        Some(Special::Psd) => {
+            let t = Instant::now();
+            let px = formats::decode_psd(&std::fs::read(path)?, opts.max_pixels)?;
+            return Ok(finish(px, "psd", file_size, ms(t), opts));
+        }
+        Some(Special::Heif) => {
+            let t = Instant::now();
+            let px = formats::decode_os(path, opts.max_pixels)?;
+            return Ok(finish(px, "heic", file_size, ms(t), opts));
+        }
+        Some(Special::Raw) => {
+            let t = Instant::now();
+            // The system's RAW development first; else the preview the camera embedded.
+            let px = match formats::decode_os(path, opts.max_pixels) {
+                Ok(px) => px,
+                Err(_) => formats::decode_raw_preview(&std::fs::read(path)?, opts.max_pixels)?,
+            };
+            return Ok(finish(px, "raw", file_size, ms(t), opts));
+        }
+        None => {}
+    }
     let reader = ImageReader::open(path)?.with_guessed_format()?;
     decode_reader(reader, file_size, opts)
 }
@@ -89,6 +118,25 @@ pub fn decode_file(path: &Path, opts: &DecodeOptions) -> Result<Decoded, EngineE
 pub fn decode_bytes(bytes: &[u8], opts: &DecodeOptions) -> Result<Decoded, EngineError> {
     if svg::looks_like_svg(bytes) {
         return decode_svg(bytes, bytes.len() as u64, opts);
+    }
+    let size = bytes.len() as u64;
+    match formats::special_of_bytes(bytes) {
+        Some(Special::Jxl) => {
+            let t = Instant::now();
+            let px = formats::decode_jxl(bytes, opts.max_pixels)?;
+            return Ok(finish(px, "jxl", size, ms(t), opts));
+        }
+        Some(Special::Psd) => {
+            let t = Instant::now();
+            let px = formats::decode_psd(bytes, opts.max_pixels)?;
+            return Ok(finish(px, "psd", size, ms(t), opts));
+        }
+        Some(Special::Heif | Special::Raw) => {
+            return Err(EngineError::Unsupported(
+                "HEIC pictures open from a file, not from memory".into(),
+            ));
+        }
+        None => {}
     }
     let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
     decode_reader(reader, bytes.len() as u64, opts)
@@ -216,6 +264,11 @@ fn format_name(f: ImageFormat) -> Option<&'static str> {
         ImageFormat::Gif => "gif",
         ImageFormat::Bmp => "bmp",
         ImageFormat::Tiff => "tiff",
+        ImageFormat::Ico => "ico",
+        ImageFormat::Tga => "tga",
+        ImageFormat::OpenExr => "exr",
+        ImageFormat::Hdr => "hdr",
+        ImageFormat::Qoi => "qoi",
         _ => return None,
     })
 }
@@ -262,7 +315,12 @@ fn decode_reader<R: BufRead + Seek>(
 
     let t = Instant::now();
     let dynimg = DynamicImage::from_decoder(decoder)?;
-    let rgba = dynimg.into_rgba8();
+    // OpenEXR and Radiance HDR hold scene-linear light: they need the sRGB curve, not a plain rescale.
+    let rgba = if matches!(format, ImageFormat::OpenExr | ImageFormat::Hdr) {
+        formats::linear_to_srgb8(dynimg)
+    } else {
+        dynimg.into_rgba8()
+    };
     let decode_ms = ms(t);
 
     let t = Instant::now();
@@ -314,6 +372,61 @@ fn decode_reader<R: BufRead + Seek>(
             color_ms,
         },
     ))
+}
+
+/// Orientation and colour management of pixels from [`formats`]; same steps as [`decode_reader`].
+fn finish(
+    px: Pixels,
+    format: &str,
+    file_size: u64,
+    decode_ms: f64,
+    opts: &DecodeOptions,
+) -> Decoded {
+    let t = Instant::now();
+    let oriented = apply_exif(DynamicImage::ImageRgba8(px.image), px.orientation).into_rgba8();
+    let orient_ms = ms(t);
+    let (width, height) = oriented.dimensions();
+    let mut pixels = oriented.into_raw();
+
+    let t = Instant::now();
+    let mut icc_name = None;
+    let mut color_converted = px.color_converted;
+    if let Some(data) = &px.icc {
+        icc_name = Some("embedded".to_string());
+        if let Ok(profile) = Profile::new_icc(data) {
+            if let Some(d) = profile.info(lcms2::InfoType::Description, lcms2::Locale::none()) {
+                icc_name = Some(d);
+            }
+            if opts.color_manage
+                && profile.color_space() == lcms2::ColorSpaceSignature::RgbData
+                && !is_identity_to_srgb(&profile)
+            {
+                color_converted |= convert_to_srgb(data, &mut pixels);
+            }
+        }
+    }
+    let color_ms = ms(t);
+    (
+        Raster {
+            width,
+            height,
+            pixels,
+        },
+        SourceInfo {
+            format: format.to_string(),
+            file_size,
+            exif_orientation: px.orientation,
+            icc_profile: icc_name,
+            color_converted,
+            source_bit_depth: px.bit_depth,
+            has_alpha: px.has_alpha,
+        },
+        DecodeTimings {
+            decode_ms,
+            orient_ms,
+            color_ms,
+        },
+    )
 }
 
 /// Apply an EXIF orientation value (1..=8; others are a no-op).

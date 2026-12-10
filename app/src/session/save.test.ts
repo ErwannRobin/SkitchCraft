@@ -50,6 +50,9 @@ describe('paths', () => {
     expect(suggestName('IMG_1.jpg', 'png')).toBe('IMG_1.png');
     expect(suggestName('photo.jpg', 'jpeg')).toBe('photo.jpg');
     expect(suggestName('IMG_2.HEIC', 'jpeg')).toBe('IMG_2.jpg');
+    expect(suggestName('DSC_0042.NEF', 'jpeg')).toBe('DSC_0042.jpg');
+    expect(suggestName('art.psd', 'png')).toBe('art.png');
+    expect(suggestName('photo.jxl', 'jpeg')).toBe('photo.jpg');
     expect(suggestName('Screenshot 2026-01-02 at 10.00.00', 'jpeg')).toBe('Screenshot 2026-01-02 at 10.00.00.jpg');
   });
   it('compares paths', () => {
@@ -122,8 +125,8 @@ describe('recommendedDestination', () => {
     expect(recommendedDestination({ kind: 'animation', sourceFormat: 'gif', hasAlpha: true })).toEqual({ kind: 'extra', id: 'animation' });
   });
   it('picks JPEG for photo sources and PNG for the rest', () => {
-    for (const f of ['jpeg', 'JPG', 'heic', 'heif', 'avif']) expect(recommendedDestination({ kind: 'picture', sourceFormat: f, hasAlpha: false })).toEqual({ kind: 'picture', format: 'jpeg' });
-    for (const f of ['png', 'webp', 'tiff', 'ora', null, undefined]) expect(recommendedDestination({ kind: 'picture', sourceFormat: f, hasAlpha: false })).toEqual({ kind: 'picture', format: 'png' });
+    for (const f of ['jpeg', 'JPG', 'heic', 'heif', 'avif', 'jxl', 'raw']) expect(recommendedDestination({ kind: 'picture', sourceFormat: f, hasAlpha: false })).toEqual({ kind: 'picture', format: 'jpeg' });
+    for (const f of ['png', 'webp', 'tiff', 'ora', 'psd', 'exr', 'qoi', null, undefined]) expect(recommendedDestination({ kind: 'picture', sourceFormat: f, hasAlpha: false })).toEqual({ kind: 'picture', format: 'png' });
   });
   it('keeps transparency: PNG even for a photo source', () => {
     expect(recommendedDestination({ kind: 'picture', sourceFormat: 'heic', hasAlpha: true })).toEqual({ kind: 'picture', format: 'png' });

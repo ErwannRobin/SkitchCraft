@@ -58,7 +58,7 @@ export function reconcilePath(path: string, opts: ExportOptions): { path: string
 }
 
 /** File name without an image extension (capture names such as "Screenshot 2026-01-02 at 10.00.00" keep their dots). */
-export const stemOf = (fileName: string): string => fileName.replace(/\.(png|jpe?g|webp|gif|bmp|tiff?|svgz?|ora|heic|heif|avif|pdf)$/i, '') || fileName;
+export const stemOf = (fileName: string): string => fileName.replace(/\.(png|jpe?g|webp|gif|bmp|tiff?|svgz?|ora|heic|heif|hif|avif|jxl|ico|tga|exr|hdr|qoi|psd|pdf|dng|cr[23w]|nef|nrw|arw|sr[f2]|raf|orf|rw[2l]|pef|srw|x3f|erf|3fr|fff|iiq|mos|mef|mrw|kdc|dcr)$/i, '') || fileName;
 /** Name proposed by Save As: the original stem with the chosen format's extension (`photo.jpg` → `photo.png`). */
 export const suggestName = (fileName: string, format: ExportFormatId): string => `${stemOf(fileName)}.${extFor(format)}`;
 
@@ -109,11 +109,11 @@ export function directSaveFormat(sourcePath: string | null | undefined, dest: { 
 /** The destination the simple export sheet recommends: a document extra, or a picture format. */
 export type Recommended = { kind: 'extra'; id: 'pdf' | 'animation' } | { kind: 'picture'; format: ExportFormatId };
 
-const PHOTO_SOURCES = new Set(['jpg', 'jpeg', 'heic', 'heif', 'avif']);
+const PHOTO_SOURCES = new Set(['jpg', 'jpeg', 'heic', 'heif', 'avif', 'jxl', 'raw']);
 
 /**
  * The one format the simple export sheet shows. A PDF page goes to its PDF and an animation to its own format; a photo
- * source (JPEG, HEIC, HEIF, AVIF) to JPEG, unless it has transparency; everything else (screenshots, PNG, captures,
+ * source (JPEG, HEIC, HEIF, AVIF, JPEG XL, camera RAW) to JPEG, unless it has transparency; everything else (screenshots, PNG, captures,
  * clipboard) to PNG.
  */
 export function recommendedDestination(o: { kind: string; sourceFormat?: string | null; hasAlpha: boolean }): Recommended {
