@@ -220,10 +220,13 @@ npm test
   stored under `feedback-shot:<time>:<uuid>.<jpg|png>`, and the record's `screenshot` field names that key.
 - CORS: the app's origins (`tauri://localhost`, `http://tauri.localhost`), `http://localhost:1420` (development) and
   the site itself. Other origins get `403`.
-- `bug`, `crash` and `idea` become issues of `GITHUB_REPO` (a private repository), made with the secret
+- `bug`, `crash` and `idea` become issues of `GITHUB_REPO` (a public repository), made with the secret
   `GITHUB_TOKEN`. The title is `[Bug]` (`[Crash]`, `[Idea]`) and the message's first line; the body quotes the message
-  as typed (no Markdown, no @mention), then a table (source, version, system, language, country, e-mail, received)
-  and the diagnostics, folded. The screenshot stays in KV; the issue shows it in a folded `Screenshot` section, from its public address
+  as typed (no Markdown, no @mention), then a table (source, version, system, language, country, reply, received)
+  and the diagnostics, folded. The sender's e-mail is never in the issue: when they gave one, the message is first
+  stored in KV too, the issue's `Reply` row links to it on the admin page (`/admin/#feedback/<key>`), and the KV copy
+  keeps the issue's address in `issue` (shown on the admin page). The feedback forms tell senders that reports become
+  public issues. The screenshot stays in KV; the issue shows it in a folded `Screenshot` section, from its public address
   `GET /api/feedback/screenshot/<time>:<uuid>.<jpg|png>` (no password: GitHub fetches images through its proxy,
   `camo.githubusercontent.com`; the random uuid keeps the address unguessable; `Cache-Control: public, max-age=86400`,
   so a deleted screenshot can stay in caches for a day). Labels: `feedback`, the kind's (`bug`; `bug` and `crash`;

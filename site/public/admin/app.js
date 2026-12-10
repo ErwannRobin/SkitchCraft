@@ -280,6 +280,15 @@ async function load() {
     const pending = waitlist.pending + feedback.pending + downloads.pending;
     setStatus(pending ? `${count.format(pending)} older records are not counted yet: they are being indexed. Reload to see them.` : "");
     render();
+    // A link to one message (/admin/#feedback/<key>, as in the GitHub issue of a report with an e-mail) opens it.
+    const linked = /^#feedback\/(.+)$/.exec(location.hash);
+    if (linked && state.tab === "feedback" && !state.picked) {
+      try {
+        void pick(decodeURIComponent(linked[1]));
+      } catch {
+        // a broken link opens the list only
+      }
+    }
   } catch (error) {
     setStatus(`Could not load the data (${error.message}).`);
   }
@@ -656,6 +665,7 @@ function renderInbox() {
         el("span", { textContent: [r.version && `v${r.version}`, PLATFORM_NAMES[r.platform]].filter(Boolean).join(" · ") }),
         r.shot && el("span", { textContent: "· screenshot" }),
         r.source === "web" && el("span", { textContent: "· website" }),
+        r.issue && el("span", { textContent: "· GitHub issue" }),
         r.doneAt && el("span", { className: "done", textContent: "✓ done" }),
       );
       const button = el("button", { type: "button", attrs: { "aria-current": String(state.picked === r.key) } }, meta, el("span", { className: "preview", textContent: r.preview || "(empty)" }));
@@ -668,6 +678,8 @@ function renderInbox() {
 
 async function pick(key) {
   state.picked = key;
+  const hash = `#feedback/${encodeURIComponent(key)}`;
+  if (location.hash !== hash) history.replaceState(null, "", hash);
   renderInbox();
   const detail = $("fb-detail");
   detail.replaceChildren(el("p", { className: "muted", textContent: "Loading…" }));
@@ -684,6 +696,7 @@ async function pick(key) {
     ["Sent", time === null ? "" : stamp.format(time)],
     ["From", record.source === "web" ? "Website" : "App"],
     ["E-mail", record.email],
+    ["GitHub", record.issue],
     ["Version", record.version],
     ["Platform", PLATFORM_NAMES[record.platform] ?? record.platform],
     ["Language", record.locale && named(languageNames, record.locale)],
@@ -696,6 +709,7 @@ async function pick(key) {
       dd.className = "email";
       dd.append(el("a", { href: `mailto:${value}`, textContent: value }), copyButton(value));
     }
+    else if (name === "GitHub") dd.append(el("a", { href: value, target: "_blank", rel: "noopener", textContent: value.replace(/^https:\/\/github\.com\//, "") }));
     else dd.textContent = value;
     dl.append(el("dt", { textContent: name }), dd);
   }
@@ -959,7 +973,9 @@ function showTab(tab, focus = false) {
     $(name).hidden = name !== tab;
     if (focus && name === tab) button.focus();
   }
-  if (location.hash !== `#${tab}`) history.replaceState(null, "", `#${tab}`);
+  // "#feedback/<key>" (one message open) stays while the feedback tab shows.
+  const kept = tab === "feedback" && location.hash.startsWith("#feedback/");
+  if (location.hash !== `#${tab}` && !kept) history.replaceState(null, "", `#${tab}`);
   render();
 }
 
@@ -987,7 +1003,7 @@ function init() {
     clearTimeout(resize);
     resize = setTimeout(render, 150);
   });
-  showTab(TABS.find((name) => location.hash === `#${name}`) ?? "waitlist");
+  showTab(TABS.find((name) => location.hash === `#${name}` || location.hash.startsWith(`#${name}/`)) ?? "waitlist");
   load();
 }
 

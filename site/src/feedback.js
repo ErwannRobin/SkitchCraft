@@ -1,7 +1,9 @@
 // POST /api/feedback: messages sent from the app's "Send feedback" sheet, or from the site's feedback page
-// (public/feedback.html, `source: "web"`). Bug reports, crash reports and ideas become GitHub issues (src/github.js);
-// praise and "other" are stored in Workers KV. When GitHub cannot take an issue (not set up, or an error), the message
-// is stored in KV like the others, so none is lost.
+// (public/feedback.html, `source: "web"`). Bug reports, crash reports and ideas become public GitHub issues
+// (src/github.js), without the sender's e-mail; praise and "other" are stored in Workers KV. A report with an e-mail is
+// also stored in KV, before the issue is filed, so the admin page can answer it: the copy keeps the issue's address
+// (`issue`) and the issue links to the copy on the admin page. When GitHub cannot take an issue (not set up, or an
+// error), the message is stored in KV like the others, so none is lost.
 //
 // The app's webview is another origin (tauri://localhost on macOS and Linux, http://tauri.localhost on Windows), so
 // this endpoint answers CORS for those origins. Nothing is stored about the sender except what they typed and the
@@ -10,7 +12,7 @@
 // GET /api/feedback/screenshot/<same suffix>.<jpg|png> serves it to anyone who has the address (handleScreenshot):
 // people who send one agree to share it, and GitHub issues show it inline.
 import { canFileIssue, fileIssue } from "./github.js";
-import { feedbackMeta, json, normalizeEmail, normalizePlatform, sanitizeTag, screenshotKey } from "./shared.js";
+import { adminFeedbackUrl, feedbackMeta, json, normalizeEmail, normalizePlatform, sanitizeTag, screenshotKey } from "./shared.js";
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const MAX_SCREENSHOT_BYTES = 2_500_000;
@@ -145,15 +147,21 @@ export async function handleFeedback(request, env) {
       record.screenshot = `feedback-shot:${suffix}.${screenshot.type}`;
       await env.WAITLIST.put(record.screenshot, screenshot.bytes);
     }
+    const key = `feedback:${suffix}`;
+    const store = () => env.WAITLIST.put(key, JSON.stringify(record), { metadata: feedbackMeta(record) });
     if (canFileIssue(record, env)) {
+      // With an e-mail, the private copy is stored first, so the message is kept whatever GitHub answers.
+      if (record.email) await store();
       try {
-        await fileIssue(record, env, url.origin);
+        record.issue = await fileIssue(record, env, url.origin, record.email ? adminFeedbackUrl(key, url.origin) : null);
+        if (record.email) await store();
         return json({ ok: true }, 200, headers);
       } catch (error) {
         console.error("feedback issue failed", error?.message); // the status only, no content
+        if (record.email) return json({ ok: true }, 200, headers);
       }
     }
-    await env.WAITLIST.put(`feedback:${suffix}`, JSON.stringify(record), { metadata: feedbackMeta(record) });
+    await store();
   } catch (error) {
     console.error("feedback storage failed", error?.name); // no content in logs
     return json({ error: "unavailable" }, 500, headers);
