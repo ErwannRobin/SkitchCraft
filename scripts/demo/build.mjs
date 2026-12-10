@@ -1,6 +1,7 @@
 // Builds the browser demo published on GitHub Pages (.github/workflows/pages.yml): the app's UI on its browser mock
 // backend, fed with the showcase samples of the README screenshots (scripts/screenshots): visitors start on the welcome
-// screen, with the annotated dashboard among the recent files, and can try every tool. Nothing leaves the browser: the mock opens, saves and exports nothing.
+// screen, with the annotated dashboard among the recent files, and can try every tool. Nothing leaves the browser: the
+// visitor's files are read, edited and saved in the page (app/src/lib/web).
 //
 // usage:
 //   (cd app && npx vite build --base ./)            # relative addresses: the demo works under any path
@@ -53,11 +54,20 @@ const redirect = `<script>
 const head = `<title>SkitchCraft: try it in your browser</title>
     <meta name="description" content="Try SkitchCraft, the free and open-source screenshot and PDF annotation app, in your browser. Nothing is uploaded.">
     <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
     ${redirect}`;
 const page = html.replace(/<title>[^<]*<\/title>\s*<link rel="icon" href="data:," \/>/, head);
 if (page === html) throw new Error('app/index.html changed: update scripts/demo/build.mjs');
 writeFileSync(join(out, 'index.html'), page);
 copyFileSync(join(repo, 'app', 'src', 'assets', 'app-icon.png'), join(out, 'favicon.png'));
+// Installable (Chrome, Edge: "Install app"): in its own window the page gets the keys a browser tab keeps for itself,
+// such as ⌘W / Ctrl+W, which then closes the open picture instead of the tab.
+copyFileSync(join(repo, 'app', 'src-tauri', 'icons', 'icon.png'), join(out, 'icon-512.png'));
+writeFileSync(join(out, 'manifest.webmanifest'), JSON.stringify({
+  name: 'SkitchCraft', short_name: 'SkitchCraft', description: 'Annotate screenshots, pictures and PDFs. Nothing is uploaded.',
+  start_url: './', scope: './', display: 'standalone', background_color: '#1c1c1e', theme_color: '#1c1c1e',
+  icons: [{ src: 'favicon.png', sizes: '256x256', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png' }],
+}, null, 2));
 // GitHub Pages runs Jekyll on the files unless told not to; nothing here needs it.
 writeFileSync(join(out, '.nojekyll'), '');
 console.log('demo written to', out);

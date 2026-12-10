@@ -89,10 +89,12 @@ describe('sessionKeyAction', () => {
     expect(sessionKeyAction(k(','), true)).toBe('settings');
     expect(sessionKeyAction(k('n'), true)).toBe('newWindow');
   });
-  it('closes the window with the keyboard on non-macOS only', () => {
+  it('leaves ⌘W to the native menu of the macOS app only', () => {
     expect(sessionKeyAction(k('w'), true)).toBeNull();
     expect(sessionKeyAction(k('w', { metaKey: false, ctrlKey: true }), false)).toBe('closeImage');
     expect(sessionKeyAction(k('w', { metaKey: false, ctrlKey: true, shiftKey: true }), false)).toBe('closeWindow');
+    // a browser on a Mac has no native menu: the page closes the image
+    expect(sessionKeyAction(k('w'), false)).toBe('closeImage');
   });
   it('needs a modifier; Alt only for ⌥⌘S (save an editable document)', () => {
     expect(sessionKeyAction(k('s', { metaKey: false }), true)).toBeNull();
