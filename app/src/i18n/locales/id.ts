@@ -641,7 +641,7 @@ const strings: Record<string, string> = {
   "Show keyboard shortcuts on buttons, in tooltips and beside the image": "Tampilkan pintasan keyboard di tombol, di tooltip, dan di samping gambar",
   "Open pictures or a folder": "Buka gambar atau folder",
   "Add to or remove from the selection": "Tambahkan ke pilihan atau hapus darinya",
-  "Drag a copy": "Seret salinan",
+  "Drag a copy; on a corner handle, scale from the centre": "Seret salinan; pada pegangan sudut, ubah skala dari tengah",
   "Copy, cut, paste the selected annotations (without the picture)": "Salin, potong, tempel anotasi yang dipilih (tanpa gambar)",
   "Deselect": "Batalkan pilihan",
   "Select pixels": "Pilih piksel",

@@ -641,7 +641,7 @@ const strings: Record<string, string> = {
   "Show keyboard shortcuts on buttons, in tooltips and beside the image": "Klavye kısayollarını düğmelerde, ipuçlarında ve görüntünün yanında göster",
   "Open pictures or a folder": "Resim veya klasör aç",
   "Add to or remove from the selection": "Seçime ekle veya seçimden çıkar",
-  "Drag a copy": "Bir kopya sürükle",
+  "Drag a copy; on a corner handle, scale from the centre": "Kopya sürükle; köşe tutamacında merkezden ölçekle",
   "Copy, cut, paste the selected annotations (without the picture)": "Seçili notları kopyala, kes, yapıştır (görüntü olmadan)",
   "Deselect": "Seçimi kaldır",
   "Select pixels": "Piksel seç",

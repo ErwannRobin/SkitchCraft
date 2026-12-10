@@ -641,7 +641,7 @@ const strings: Record<string, string> = {
   "Show keyboard shortcuts on buttons, in tooltips and beside the image": "বোতামে, টুলটিপে এবং ছবির পাশে কীবোর্ড শর্টকাট দেখান",
   "Open pictures or a folder": "ছবি বা ফোল্ডার খুলুন",
   "Add to or remove from the selection": "নির্বাচনে যোগ করুন বা সেখান থেকে সরান",
-  "Drag a copy": "একটি কপি টেনে আনুন",
+  "Drag a copy; on a corner handle, scale from the centre": "একটি অনুলিপি টানুন; কোণের হ্যান্ডেলে, কেন্দ্র থেকে আকার বদলান",
   "Copy, cut, paste the selected annotations (without the picture)": "নির্বাচিত টীকা কপি, কাট, পেস্ট করুন (ছবি ছাড়া)",
   "Deselect": "নির্বাচন বাতিল",
   "Select pixels": "পিক্সেল নির্বাচন",

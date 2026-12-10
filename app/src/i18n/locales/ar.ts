@@ -641,7 +641,7 @@ const strings: Record<string, string> = {
   "Show keyboard shortcuts on buttons, in tooltips and beside the image": "إظهار اختصارات لوحة المفاتيح على الأزرار وفي التلميحات وبجانب الصورة",
   "Open pictures or a folder": "فتح صور أو مجلد",
   "Add to or remove from the selection": "إضافة إلى التحديد أو إزالة منه",
-  "Drag a copy": "سحب نسخة",
+  "Drag a copy; on a corner handle, scale from the centre": "سحب نسخة؛ على مقبض الزاوية، تغيير الحجم من المركز",
   "Copy, cut, paste the selected annotations (without the picture)": "نسخ التعليقات المحددة وقصها ولصقها (بدون الصورة)",
   "Deselect": "إلغاء التحديد",
   "Select pixels": "تحديد وحدات البكسل",

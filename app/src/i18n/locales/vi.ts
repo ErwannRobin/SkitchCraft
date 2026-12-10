@@ -641,7 +641,7 @@ const strings: Record<string, string> = {
   "Show keyboard shortcuts on buttons, in tooltips and beside the image": "Hiện phím tắt trên nút, trong chú giải và bên cạnh ảnh",
   "Open pictures or a folder": "Mở ảnh hoặc thư mục",
   "Add to or remove from the selection": "Thêm vào hoặc bỏ khỏi vùng chọn",
-  "Drag a copy": "Kéo một bản sao",
+  "Drag a copy; on a corner handle, scale from the centre": "Kéo một bản sao; trên tay nắm góc, đổi tỉ lệ từ tâm",
   "Copy, cut, paste the selected annotations (without the picture)": "Sao chép, cắt, dán các chú thích đã chọn (không kèm ảnh)",
   "Deselect": "Bỏ chọn",
   "Select pixels": "Chọn điểm ảnh",

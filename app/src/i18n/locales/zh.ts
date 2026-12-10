@@ -641,7 +641,7 @@ const strings: Record<string, string> = {
   "Show keyboard shortcuts on buttons, in tooltips and beside the image": "在按钮、提示和图像旁显示键盘快捷键",
   "Open pictures or a folder": "打开图片或文件夹",
   "Add to or remove from the selection": "添加到所选内容或从中移除",
-  "Drag a copy": "拖出副本",
+  "Drag a copy; on a corner handle, scale from the centre": "拖动副本；在角控制点上则从中心缩放",
   "Copy, cut, paste the selected annotations (without the picture)": "拷贝、剪切、粘贴所选标注（不含图像）",
   "Deselect": "取消选择",
   "Select pixels": "选择像素",

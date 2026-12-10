@@ -641,7 +641,7 @@ const strings: Record<string, string> = {
   "Show keyboard shortcuts on buttons, in tooltips and beside the image": "Mostrar atalhos de teclado nos botões, nas dicas e ao lado da imagem",
   "Open pictures or a folder": "Abrir imagens ou uma pasta",
   "Add to or remove from the selection": "Adicionar à seleção ou remover dela",
-  "Drag a copy": "Arrastar uma cópia",
+  "Drag a copy; on a corner handle, scale from the centre": "Arrastar uma cópia; numa alça de canto, redimensionar a partir do centro",
   "Copy, cut, paste the selected annotations (without the picture)": "Copiar, recortar e colar as anotações selecionadas (sem a imagem)",
   "Deselect": "Desmarcar",
   "Select pixels": "Selecionar pixels",
