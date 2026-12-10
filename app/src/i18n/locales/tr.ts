@@ -899,7 +899,7 @@ const strings: Record<string, string> = {
   "Deselect the image layer to edit the whole picture": "Resmin tamamını düzenlemek için görüntü katmanının seçimini kaldırın",
   "Click on the selected image layer": "Seçili görüntü katmanına tıklayın",
   "This file cannot be opened here": "Bu dosya burada açılamaz",
-  "The browser demo opens the pictures your browser can show, and PDFs.": "Tarayıcı demosu, tarayıcınızın gösterebildiği resimleri ve PDF'leri açar.",
+  "The browser demo opens the pictures your browser can show, PDFs, videos and SkitchCraft documents.": "Tarayıcı demosu, tarayıcınızın gösterebildiği resimleri, PDF'leri, videoları ve SkitchCraft belgelerini açar.",
   "No emoji match “{query}”.": "“{query}” ile eşleşen emoji yok.",
 };
 export default strings;

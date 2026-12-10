@@ -899,7 +899,7 @@ const strings: Record<string, string> = {
   "Deselect the image layer to edit the whole picture": "取消选择图像图层以编辑整张图片",
   "Click on the selected image layer": "点击所选的图像图层",
   "This file cannot be opened here": "无法在此打开该文件",
-  "The browser demo opens the pictures your browser can show, and PDFs.": "浏览器演示版可打开你的浏览器能显示的图片，以及 PDF。",
+  "The browser demo opens the pictures your browser can show, PDFs, videos and SkitchCraft documents.": "浏览器演示版可以打开你的浏览器能显示的图片、PDF、视频和 SkitchCraft 文档。",
   "No emoji match “{query}”.": "没有与“{query}”匹配的表情。",
 };
 export default strings;
