@@ -462,6 +462,7 @@ const strings: Record<string, string> = {
   "Bring forward / send backward": "إلى الأمام / الخلف بمستوى",
   "Cancel, then Select, then deselect": "إلغاء ثم تحديد ثم إلغاء التحديد",
   "Change the size (tool or selection)": "تغيير الحجم (الأداة أو التحديد)",
+  "Change the stroke or text size of the selection": "تغيير حجم الخط أو النص للعناصر المحددة",
   "Clear {name} shortcut": "مسح اختصار «{name}»",
   "Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.": "انقر على الحقل ثم اضغط مجموعة مفاتيح. Esc للإلغاء و⌫ للمسح. تعمل هذه الاختصارات من أي تطبيق.",
   "General": "عام",

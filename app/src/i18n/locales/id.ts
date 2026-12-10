@@ -462,6 +462,7 @@ const strings: Record<string, string> = {
   "Bring forward / send backward": "Maju / mundur satu lapis",
   "Cancel, then Select, then deselect": "Batal, lalu Pilih, lalu batalkan pilihan",
   "Change the size (tool or selection)": "Ubah ukuran (alat atau pilihan)",
+  "Change the stroke or text size of the selection": "Ubah ukuran garis atau teks pada pilihan",
   "Clear {name} shortcut": "Hapus pintasan “{name}”",
   "Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.": "Klik sebuah kolom, lalu tekan kombinasi tombol. Esc membatalkan, ⌫ menghapus. Pintasan ini berfungsi dari aplikasi mana pun.",
   "General": "Umum",

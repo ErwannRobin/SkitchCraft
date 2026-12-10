@@ -462,6 +462,7 @@ const strings: Record<string, string> = {
   "Bring forward / send backward": "1 つ前面へ / 背面へ",
   "Cancel, then Select, then deselect": "キャンセル、次に選択、次に選択解除",
   "Change the size (tool or selection)": "サイズを変更（ツールまたは選択項目）",
+  "Change the stroke or text size of the selection": "選択項目の線の太さまたは文字サイズを変更",
   "Clear {name} shortcut": "「{name}」のショートカットを消去",
   "Click a field, then press a combination. Esc cancels, ⌫ clears. These shortcuts work from any app.": "フィールドをクリックしてキーの組み合わせを押します。Esc で取り消し、⌫ で消去します。これらのショートカットはどのアプリからでも使えます。",
   "General": "一般",
