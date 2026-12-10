@@ -25,6 +25,12 @@ CREATE TABLE recovery_sessions (id TEXT PRIMARY KEY, source_path TEXT, recovery_
   created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 ";
 
+/// Security-scoped bookmarks of recent files and folders (Mac App Store sandbox, docs/app-store.md). Added to schema
+/// v1 with `IF NOT EXISTS` and no version change: an older app still opens the database and ignores the table.
+const BOOKMARKS_TABLE: &str = "
+CREATE TABLE IF NOT EXISTS bookmarks (file_path TEXT PRIMARY KEY, data BLOB NOT NULL);
+";
+
 /// A file to record in the recents list.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RecentEntry {
@@ -158,6 +164,7 @@ impl Db {
                (SELECT id FROM recent_files ORDER BY last_opened_at DESC, id DESC LIMIT ?1)",
             params![MAX_RECENTS as i64],
         )?;
+        tx.execute(DROP_ORPHAN_BOOKMARKS, [])?;
         tx.commit()?;
         Ok(())
     }
@@ -183,7 +190,37 @@ impl Db {
 
     /// Removes every recent file.
     pub fn recent_clear(&self) -> Result<(), DbError> {
-        self.lock().execute("DELETE FROM recent_files", [])?;
+        self.lock()
+            .execute_batch("DELETE FROM recent_files; DELETE FROM bookmarks;")?;
+        Ok(())
+    }
+
+    // ---- bookmarks ----
+
+    /// Stores (or replaces) the security-scoped bookmark of a recent path. A path that is not a recent file is
+    /// ignored: bookmarks only live as long as their recent row.
+    pub fn bookmark_set(&self, path: &str, data: &[u8]) -> Result<(), DbError> {
+        self.lock().execute(
+            "INSERT INTO bookmarks (file_path, data)
+             SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM recent_files WHERE file_path = ?1)
+             ON CONFLICT(file_path) DO UPDATE SET data = excluded.data",
+            params![path, data],
+        )?;
+        Ok(())
+    }
+
+    /// Every stored bookmark, as (path, data).
+    pub fn bookmark_list(&self) -> Result<Vec<(String, Vec<u8>)>, DbError> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare("SELECT file_path, data FROM bookmarks")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Forgets the bookmark of a path (no error when absent).
+    pub fn bookmark_remove(&self, path: &str) -> Result<(), DbError> {
+        self.lock()
+            .execute("DELETE FROM bookmarks WHERE file_path = ?1", params![path])?;
         Ok(())
     }
 
@@ -313,8 +350,12 @@ fn migrate(conn: &mut Connection) -> Result<(), DbError> {
         tx.pragma_update(None, "user_version", 1)?;
         tx.commit()?;
     }
+    conn.execute_batch(BOOKMARKS_TABLE)?;
     Ok(())
 }
+
+const DROP_ORPHAN_BOOKMARKS: &str =
+    "DELETE FROM bookmarks WHERE file_path NOT IN (SELECT file_path FROM recent_files)";
 
 #[cfg(test)]
 mod tests {
@@ -352,6 +393,7 @@ mod tests {
             "thumbnails",
             "preferences",
             "recovery_sessions",
+            "bookmarks",
         ] {
             let n: i64 = conn
                 .query_row(
@@ -362,6 +404,55 @@ mod tests {
                 .unwrap();
             assert_eq!(n, 1, "{t}");
         }
+    }
+
+    #[test]
+    fn bookmarks_follow_their_recent_row() {
+        let db = Db::open_in_memory().unwrap();
+        // no recent row: ignored
+        db.bookmark_set("/a.png", b"x").unwrap();
+        assert!(db.bookmark_list().unwrap().is_empty());
+
+        db.recent_add(&entry("/a.png")).unwrap();
+        db.bookmark_set("/a.png", b"x").unwrap();
+        db.bookmark_set("/a.png", b"y").unwrap();
+        assert_eq!(
+            db.bookmark_list().unwrap(),
+            vec![("/a.png".to_string(), b"y".to_vec())]
+        );
+        db.bookmark_remove("/a.png").unwrap();
+        assert!(db.bookmark_list().unwrap().is_empty());
+
+        db.bookmark_set("/a.png", b"y").unwrap();
+        db.recent_clear().unwrap();
+        assert!(db.bookmark_list().unwrap().is_empty());
+    }
+
+    #[test]
+    fn bookmarks_leave_with_trimmed_recents() {
+        let db = Db::open_in_memory().unwrap();
+        db.recent_add(&entry("/old.png")).unwrap();
+        db.bookmark_set("/old.png", b"x").unwrap();
+        for i in 0..MAX_RECENTS {
+            db.recent_add(&entry(&format!("/{i}.png"))).unwrap();
+        }
+        assert!(db.bookmark_list().unwrap().is_empty());
+    }
+
+    #[test]
+    fn bookmarks_table_added_to_an_existing_v1_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("w.db");
+        {
+            let c = Connection::open(&path).unwrap();
+            c.execute_batch(SCHEMA_V1).unwrap();
+            c.pragma_update(None, "user_version", 1).unwrap();
+        }
+        let db = Db::open(&path).unwrap();
+        assert_eq!(db.schema_version().unwrap(), 1);
+        db.recent_add(&entry("/a.png")).unwrap();
+        db.bookmark_set("/a.png", b"x").unwrap();
+        assert_eq!(db.bookmark_list().unwrap().len(), 1);
     }
 
     #[test]

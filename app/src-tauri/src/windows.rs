@@ -267,8 +267,11 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
 /// WebKit stops painting a web view whose window macOS reports as hidden (occluded). A transparent window moved to
 /// another screen has nothing drawn there yet, so it can be reported hidden, never paints, and stays invisible (the
 /// window looks gone). The workspace's web view keeps painting whatever the window's occlusion state.
+///
+/// The setter is a private WebKit API: the Mac App Store build leaves out the `webkit-private` feature, so there this
+/// does nothing (docs/app-store.md).
 pub fn keep_painting(w: &WebviewWindow) {
-    #[cfg(target_os = "macos")]
+    #[cfg(all(target_os = "macos", feature = "webkit-private"))]
     let _ = w.with_webview(|wv| {
         use objc2::runtime::{AnyObject, Bool};
         use objc2::{msg_send, sel};
@@ -287,7 +290,7 @@ pub fn keep_painting(w: &WebviewWindow) {
             }
         }
     });
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(all(target_os = "macos", feature = "webkit-private")))]
     let _ = w;
 }
 
