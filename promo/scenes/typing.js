@@ -34,7 +34,7 @@ export default function typing(root, ctx) {
   const at = []; // at[k]: when the k-th key is pressed
   gaps.reduce((t, g, k) => (at[k] = t + g * scale, at[k]), -gaps[0] * scale);
   const typedEnd = TYPING.start + (at[count - 1] ?? 0);
-  const T = { tool: 0.55, click: 0.9 };
+  const T = { tool: 0.35, click: 0.6 };
   const caretAt = (n) => {
     const parts = shown(n);
     let i = parts.length - 1;
@@ -56,17 +56,18 @@ export default function typing(root, ctx) {
       // shorter than the frame stays in its middle
       const half = (H / 2 - margin) / (base.s * lean), [cx, ty] = win.pic(...centre);
       const cy = WIN.h / 2 <= half ? WIN.h / 2 : Math.min(WIN.h - half, Math.max(half, ty));
-      const z = keys(time, [[0, 1], [T.click, 1], [TYPING.start + 0.3, lean], [d - 0.6, lean], [d, lean * 0.97]]);
+      const z = keys(time, [[0, 1], [T.click, 1], [TYPING.start + 0.3, lean], [d - 0.4, lean], [d, lean * 0.98]]);
       camera(cam, base, { x: keys(time, [[T.click, WIN.w / 2], [TYPING.start + 0.3, cx]]), y: keys(time, [[T.click, WIN.h / 2], [TYPING.start + 0.3, cy]]), z });
-      win.tool(time >= T.tool && time < d - 0.5 ? 'text' : null);
+      win.tool(time >= T.tool && time < d - 0.3 ? 'text' : null);
 
       const local = time - TYPING.start;
       let n = 0;
       while (n < count && at[n] <= local) n++;
       const ink = typed.marks(n).map((it) => draw(it));
-      // the caret: steady while keys are pressed, then blinking (on for half a second, off for half)
-      const last = n ? TYPING.start + at[n - 1] : T.click;
-      const on = time >= T.click && time < d - 0.5 && (time - last < 0.45 || Math.floor((time - last - 0.45) * 2) % 2 === 1);
+      // the caret: steady while keys are pressed, then two slow blinks (off 0.25 s, on 0.25 s) and the scene ends
+      // (it already fades out over its last 0.4 s, so the blinks run into the fade)
+      const last = n ? TYPING.start + at[n - 1] : T.click, idle = time - last;
+      const on = time >= T.click && time < d && !(idle >= 0.05 && idle < 0.3) && !(idle >= 0.55 && idle < 0.8);
       if (on) {
         const c = caretAt(n);
         ink.push(`<rect x="${(c.x - size * 0.03).toFixed(1)}" y="${(c.y + size * 0.02).toFixed(1)}" width="${(size * 0.06).toFixed(1)}" height="${(size * 1.02).toFixed(1)}" rx="${(size * 0.02).toFixed(1)}" fill="${PINK}" stroke="${WHITE}" stroke-width="${(size * 0.03).toFixed(1)}" paint-order="stroke"/>`);
@@ -75,13 +76,13 @@ export default function typing(root, ctx) {
 
       // the pointer picks the tool, clicks where the text starts, then steps aside while the text is typed
       const tool = win.centre('[data-tool="text"]'), p0 = win.pic(...startAt), aside = win.pic(centre[0], top - 140);
-      ptr.update(time, [[0.25, WIN.w * 0.62, WIN.h * 0.72], [T.tool, ...tool], [T.click - 0.05, ...p0, 'text'], [TYPING.start + 0.25, ...aside, 'arrow'], [d, aside[0] + 40, aside[1] + 30]],
-        [T.tool, T.click], { show: [0.25, Math.min(d - 0.3, TYPING.start + 0.6)] });
+      ptr.update(time, [[0.1, WIN.w * 0.62, WIN.h * 0.72], [T.tool, ...tool], [T.click - 0.05, ...p0, 'text'], [TYPING.start + 0.25, ...aside, 'arrow'], [d, aside[0] + 40, aside[1] + 30]],
+        [T.tool, T.click], { show: [0.1, Math.min(d - 0.3, TYPING.start + 0.6)] });
     },
     cues(d) {
       const out = [[0.05, 'whoosh', 0.4], [T.tool, 'click', 0.6], [T.click, 'click', 0.6]];
       // the typing sound lasts about a second: one per second of typing
-      for (let t = TYPING.start; t < Math.min(typedEnd, d - 0.6); t += 1.05) out.push([t, 'type', 0.55]);
+      for (let t = TYPING.start; t < Math.min(typedEnd, d - 0.4); t += 1.05) out.push([t, 'type', 0.55]);
       return out;
     },
   };
