@@ -114,7 +114,7 @@ ci: check bench selftest ## Everything CI runs, locally
 version: ## New version, committed: next patch, or V=minor|major|1.2.3 (docs/beta.md)
 	@./scripts/release/version.sh
 
-release-notes: ## Draft this version's release notes, translate them (TRANSLATE=1) and tag them (TAG=1), docs/beta.md
+release-notes: ## Draft this version's release notes, translate them (TRANSLATE=1) and tag them (TAG=1), AI_CMD=cmd: another AI model than Claude, docs/beta.md
 	@./scripts/release/notes.sh
 
 release-notes-upload: $(SITE_DEPS) ## Publish the notes of a version in every language, apart from its release (V=0.1.3: an older one)

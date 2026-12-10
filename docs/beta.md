@@ -169,11 +169,15 @@ tokens, which does not fit a CI runner well.
    opens its details. The notes are about what users see and what it means for them, never about the code.
 
    `make release-notes` drafts the notes from the commits since the previous tag into
-   `target/release-notes/v<version>.md`, rewritten for users in that format by Claude Code (`claude`) when it is
+   `target/release-notes/v<version>.md`, rewritten for users in that format by an AI model when its command is
    installed, or as a plain list of the `feat`, `perf` and `fix` commits, titles only (`AI=0`). Edit the file, then
    `TAG=1 make release-notes` translates it and makes the local tag (`FORCE=1` replaces a local tag).
 
-   **Translations.** Claude translates the English notes into every interface language of the app (the files of
+   The model is Claude Code (`claude`) by default. `AI_CMD=<command> make release-notes` (or
+   `scripts/release/notes.sh --ai <command>`) uses another one: any command that reads the prompt on its standard
+   input and prints the answer, for example `AI_CMD="llm -m gpt-4o"` or `AI_CMD="ollama run llama3.1"`.
+
+   **Translations.** The same AI model translates the English notes into every interface language of the app (the files of
    `app/src/i18n/locales/`), with the app's own words for its menus and settings, and each translation is checked: the
    same lines with the same emojis (`scripts/release/notes-i18n.mjs`). `TRANSLATE=1 make release-notes` translates
    without tagging, to read them first in `target/release-notes/v<version>/<code>.md`; a translation is made again

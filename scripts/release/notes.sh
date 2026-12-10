@@ -3,7 +3,8 @@
 # `make release-notes`.
 #
 #   make release-notes            writes target/release-notes/v<version>.md and prints it
-#   AI=0 make release-notes       plain list of the feat/fix commits, without Claude
+#   AI=0 make release-notes       plain list of the feat/fix commits, without an AI model
+#   AI_CMD="llm -m gpt-4o" make release-notes  another AI model than Claude (same as --ai CMD, see below)
 #   TRANSLATE=1 make release-notes  translates the notes (the file is reused when it exists, so edit it first) into
 #                                 every interface language of the app, in target/release-notes/v<version>/<code>.md
 #   TAG=1 make release-notes      translates them when the English changed, then creates the local tag v<version> with
@@ -22,11 +23,15 @@
 #   - 🐛 Fixed: arrows were hard to see on dark pictures
 #
 # Emojis: ✨ new, ⚡ faster, 🎨 look and feel, 🧭 easier to use, 🌍 languages, ♿ accessibility, 🔒 privacy and
-# security, 🐛 fixed. With Claude Code installed (`claude`), the commits are rewritten that way; without it, or with
+# security, 🐛 fixed. With the AI model's command installed, the commits are rewritten that way; without it, or with
 # AI=0, the draft keeps the feat and fix commits that users can see, as titles only. Read and edit it before tagging.
 #
-# The English notes are translated into every interface language by Claude (scripts/release/notes-i18n.mjs), with the
-# app's own words for its menus and settings. The tag holds the English, then a "--- <code>" section per language. The
+# AI model: --ai CMD (or AI_CMD=CMD), default "claude" (Claude Code: claude -p --output-format text). Any other value is
+# a shell command that reads the prompt on its standard input and prints the answer on its standard output, for example
+# --ai "llm -m gpt-4o" or --ai "ollama run llama3.1". The same model drafts and translates the notes.
+#
+# The English notes are translated into every interface language by the AI model (scripts/release/notes-i18n.mjs),
+# with the app's own words for its menus and settings. The tag holds the English, then a "--- <code>" section per language. The
 # release uploads them as notes/<version>.json, apart from latest.json (which keeps the English): the app shows the notes
 # in its language, or the English when a translation is missing (AI=0, or one that failed). They can be translated or
 # fixed after the release: edit target/release-notes/v<version>.all.md, then make release-notes-upload.
@@ -35,6 +40,21 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 die() { echo "error: $*" >&2; exit 1; }
 warn() { echo "warning: $*" >&2; }
+
+ai_cmd=${AI_CMD:-claude}
+while [ $# -gt 0 ]; do
+  case $1 in
+    --ai) [ $# -ge 2 ] && [ -n "$2" ] || die "--ai needs a command"; ai_cmd=$2; shift 2 ;;
+    --ai=?*) ai_cmd=${1#--ai=}; shift ;;
+    -h | --help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+    *) die "unknown argument $1 (--ai CMD, --help)" ;;
+  esac
+done
+[ "$ai_cmd" != claude ] || ai_cmd="claude -p --output-format text"
+read -r ai_bin _ <<<"$ai_cmd"
+# Runs the AI model: the prompt on stdin, the answer on stdout.
+ai() { bash -c "$ai_cmd"; }
+has_ai() { command -v "$ai_bin" >/dev/null; }
 
 current=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
 version=${V:-$current}
@@ -81,7 +101,7 @@ ai_notes() {
   examples=$(for t in $(git tag -l 'v[0-9]*' --sort=-v:refname | grep -vx "$tag" | head -3); do
     echo "## $t"; git tag -l --format='%(contents:body)' "$t"; done)
   commits=$(git log --no-merges --reverse --format='### %s%n%b' "$from..HEAD")
-  claude -p --output-format text <<PROMPT
+  ai <<PROMPT
 Write the release notes of SkitchCraft $version, a desktop image viewer and annotation app. The app shows them to users
 in its update window.
 
@@ -112,14 +132,14 @@ $commits
 PROMPT
 }
 
-# Translations: target/release-notes/v<version>/<code>.md, one per interface language, made by Claude from the English
-# notes and checked (same lines, same emojis: scripts/release/notes-i18n.mjs). source.md is the English they come
-# from: once the English is edited, they are made again.
+# Translations: target/release-notes/v<version>/<code>.md, one per interface language, made by the AI model from the
+# English notes and checked (same lines, same emojis: scripts/release/notes-i18n.mjs). source.md is the English they
+# come from: once the English is edited, they are made again.
 translate_one() {
   local code=$1 file=$i18n_dir/$1.md tries=0 text
   while [ $tries -lt 2 ]; do
     tries=$((tries + 1))
-    text=$(node scripts/release/notes-i18n.mjs prompt "$code" "$out" | claude -p --output-format text 2>/dev/null) || continue
+    text=$(node scripts/release/notes-i18n.mjs prompt "$code" "$out" | ai 2>/dev/null) || continue
     sed -n '/^[-*•] /,$p' <<<"$text" > "$file.new"
     if node scripts/release/notes-i18n.mjs check "$out" "$file.new" 2>"$file.why"; then
       mv "$file.new" "$file"; rm -f "$file.why"; return 0
@@ -131,7 +151,7 @@ translate_one() {
 
 translate() {
   if [ "${AI:-1}" != 1 ]; then warn "AI=0: no translations, the app shows the English notes in every language"; return; fi
-  if ! command -v claude >/dev/null; then warn "claude (Claude Code) not found: no translations, the app shows the English notes"; return; fi
+  if ! has_ai; then warn "$ai_bin not found: no translations, the app shows the English notes"; return; fi
   mkdir -p "$i18n_dir"
   if [ "${TRANSLATE:-0}" != 1 ] && cmp -s "$out" "$i18n_dir/source.md"; then
     echo "Translations up to date in $i18n_dir/ (TRANSLATE=1 makes them again)"
@@ -140,7 +160,7 @@ translate() {
   rm -f "$i18n_dir"/*.md
   local codes code n=0
   codes=$(node scripts/release/notes-i18n.mjs languages)
-  echo "Translating the notes into $(wc -w <<<"$codes" | tr -d ' ') languages with Claude…" >&2
+  echo "Translating the notes into $(wc -w <<<"$codes" | tr -d ' ') languages with ${ai_bin}…" >&2
   # a few at a time (macOS bash 3.2 has no wait -n: in groups)
   for code in $codes; do
     translate_one "$code" &
@@ -164,12 +184,12 @@ else
   mkdir -p "$(dirname "$out")"
   notes=""
   if [ "${AI:-1}" = 1 ]; then
-    if command -v claude >/dev/null; then
-      echo "Drafting the notes of $version from $from..HEAD with Claude…" >&2
-      notes=$(ai_notes) || { warn "claude failed: plain list instead"; notes=""; }
+    if has_ai; then
+      echo "Drafting the notes of $version from $from..HEAD with ${ai_bin}…" >&2
+      notes=$(ai_notes) || { warn "$ai_bin failed: plain list instead"; notes=""; }
       notes=$(sed -n '/^- /,$p' <<<"$notes")
     else
-      warn "claude (Claude Code) not found: plain list of the commits instead (AI=0 hides this warning)"
+      warn "$ai_bin not found: plain list of the commits instead (AI=0 hides this warning)"
     fi
   fi
   [ -n "$notes" ] || notes=$(plain_notes)
