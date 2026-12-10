@@ -648,9 +648,13 @@ interface ShowcaseManifest {
   files: { name: string; url: string }[];
   /** `.skitchcraft` documents: the picture they hold (a name from `files`) and their objects. */
   documents?: Record<string, { source: string; annotations: Annotation[]; crop?: Rect | null }>;
+  /** Paths listed as recent files in a browser that has none yet (the online demo's welcome screen). */
+  recent?: string[];
 }
 interface Showcase { manifest: ShowcaseManifest; folder: string; pictures: Map<string, HTMLImageElement> }
 let showcaseLoad: Promise<Showcase | null> | null = null;
+/** Whether the page was opened with a showcase (the online demo): known at once, without loading it. */
+const showcaseRequested = () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('showcase');
 function loadShowcase(): Promise<Showcase | null> {
   showcaseLoad ??= (async () => {
     const url = new URLSearchParams(window.location.search).get('showcase');
@@ -930,8 +934,21 @@ class MockBackend implements Backend {
     }
     return u;
   }
-  async pickFile() { return '/mock/photos/IMG_0001.jpg'; }
-  async pickFiles() { return ['/mock/photos/IMG_0001.jpg', '/mock/photos/IMG_0002.jpg', '/mock/photos/IMG_0003.jpg']; }
+  // the online demo (showcase) asks the browser for the visitor's own files; the development mock answers at once
+  async pickFile() { return showcaseRequested() ? (await this.pickBrowserFiles(false))[0] ?? null : '/mock/photos/IMG_0001.jpg'; }
+  async pickFiles() { return showcaseRequested() ? this.pickBrowserFiles(true) : ['/mock/photos/IMG_0001.jpg', '/mock/photos/IMG_0002.jpg', '/mock/photos/IMG_0003.jpg']; }
+  /** The browser's file chooser (opened at once, while the click still counts), then the chosen files kept as dropped. */
+  private pickBrowserFiles(multiple: boolean): Promise<string[]> {
+    const input = document.createElement('input');
+    input.type = 'file'; input.multiple = multiple;
+    input.accept = 'image/*,.pdf,application/pdf';
+    const chosen = new Promise<File[]>((res) => {
+      input.addEventListener('change', () => res([...(input.files ?? [])]), { once: true });
+      input.addEventListener('cancel', () => res([]), { once: true });
+    });
+    input.click();
+    return chosen.then((files) => this.addBrowserFiles(files));
+  }
   async addBrowserFiles(files: File[]): Promise<string[]> {
     const paths: string[] = [];
     for (const file of files) {
@@ -970,7 +987,7 @@ class MockBackend implements Backend {
     return file && picture ? { file, picture } : null;
   }
   async pickFolder() { return '/mock/photos'; }
-  async pickOpenPaths() { return ['/mock/photos/IMG_0001.jpg']; }
+  async pickOpenPaths() { return showcaseRequested() ? this.pickBrowserFiles(true) : ['/mock/photos/IMG_0001.jpg']; }
   async pickSavePath(n: string) { return `/mock/${n}`; }
   async pickMediaSavePath(n: string) { return `/mock/${n}`; }
   async probeMedia(path: string): Promise<MediaProbe | null> {
@@ -1383,9 +1400,20 @@ class MockBackend implements Backend {
   async setCaptureShortcuts(shortcuts: CaptureShortcuts): Promise<ShortcutState> { this.store.set('shortcuts', shortcuts); return { shortcuts, errors: [] }; }
   onCaptureShortcut(cb: (mode: CaptureMode) => void) { return this.on<CaptureMode>('capture-shortcut', cb); }
   onRecordShortcut(cb: (mode: CaptureMode) => void) { return this.on<CaptureMode>('record-shortcut', cb); }
-  async recentList(limit = 20): Promise<RecentFile[]> { return this.store.get<RecentFile[]>('recents', []).slice(0, limit); }
+  /** The recent files kept in this browser; before any, the showcase's (`recent` in its manifest). */
+  private async recents(): Promise<RecentFile[]> {
+    const kept = this.store.get<RecentFile[] | null>('recents', null);
+    if (kept) return kept;
+    const show = await loadShowcase();
+    return (show?.manifest.recent ?? []).map((path, i) => ({
+      path, fileName: baseName(path), lastOpenedMs: Date.now() - (i + 1) * 3_600_000, fileType: path.split('.').pop() ?? null, width: null, height: null, exists: true,
+    }));
+  }
+  async recentList(limit = 20): Promise<RecentFile[]> { return (await this.recents()).slice(0, limit); }
   async recentAdd(path: string, info: { fileType?: string; width?: number; height?: number } = {}) {
-    const rest = this.store.get<RecentFile[]>('recents', []).filter((r) => r.path !== path);
+    // a dropped or pasted file lives in this page only: after a reload it could not be opened again
+    if (path.startsWith(`${DROPPED_FOLDER}/`)) return;
+    const rest = (await this.recents()).filter((r) => r.path !== path);
     const entry: RecentFile = { path, fileName: path.split(/[\\/]/).pop() || path, lastOpenedMs: Date.now(), fileType: info.fileType ?? null, width: info.width ?? null, height: info.height ?? null, exists: true };
     this.store.set('recents', [entry, ...rest].slice(0, 50));
     this.emit('recents-changed', null);

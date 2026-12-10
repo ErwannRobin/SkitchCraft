@@ -1,6 +1,6 @@
 // Builds the browser demo published on GitHub Pages (.github/workflows/pages.yml): the app's UI on its browser mock
-// backend, fed with the showcase samples of the README screenshots (scripts/screenshots), so visitors start on an
-// annotated picture and can try every tool. Nothing leaves the browser: the mock opens, saves and exports nothing.
+// backend, fed with the showcase samples of the README screenshots (scripts/screenshots): visitors start on the welcome
+// screen, with the annotated dashboard among the recent files, and can try every tool. Nothing leaves the browser: the mock opens, saves and exports nothing.
 //
 // usage:
 //   (cd app && npx vite build --base ./)            # relative addresses: the demo works under any path
@@ -31,11 +31,12 @@ const show = join(out, 'showcase');
 mkdirSync(join(show, 'samples'), { recursive: true });
 for (const name of readdirSync(samples)) copyFileSync(join(samples, name), join(show, 'samples', name));
 const langs = Object.keys(DASHBOARD_TEXT);
-for (const lang of langs) writeFileSync(join(show, `${lang}.json`), JSON.stringify(manifestFor(lang)));
+// The welcome screen lists the annotated dashboard as a recent file (opened with one click, not at start).
+const start = `${manifestFor().folder}/Dashboard.skitchcraft`;
+for (const lang of langs) writeFileSync(join(show, `${lang}.json`), JSON.stringify({ ...manifestFor(lang), recent: [start] }));
 
 // Without parameters, the page reloads itself on the showcase, in the language the app will pick (its saved choice,
-// else the browser's), with the annotated dashboard open. A link with its own parameters is left as it is.
-const start = `${manifestFor().folder}/Dashboard.skitchcraft`;
+// else the browser's), on the welcome screen. A link with its own parameters is left as it is.
 const redirect = `<script>
       (() => {
         const q = new URLSearchParams(location.search);
@@ -46,7 +47,6 @@ const redirect = `<script>
         const wanted = [saved, ...(navigator.languages || [navigator.language])].filter(Boolean).map((l) => l.slice(0, 2).toLowerCase());
         const lang = wanted.find((l) => langs.includes(l)) || 'en';
         q.set('showcase', 'showcase/' + lang + '.json');
-        if (!q.has('open')) q.set('open', ${JSON.stringify(start)});
         location.replace('?' + q + location.hash);
       })();
     </script>`;
