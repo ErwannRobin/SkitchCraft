@@ -7,6 +7,9 @@ app/src-tauri/gen/schemas/
 *.log
 .wrangler/
 
+# Mac App Store build settings (scripts/release/appstore.sh)
+.appstore.env
+
 # promo video renders and the ElevenLabs cache
 promo/out/
 promo/.cache/
