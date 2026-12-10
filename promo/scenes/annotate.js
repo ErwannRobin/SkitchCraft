@@ -13,7 +13,7 @@ export default function annotate(root, ctx) {
   const { wrap, cam, base } = mount(root, layout, win.el, WIN.w, WIN.h);
   win.measure();
   const ptr = pointer(win.el, { size: 30 });
-  const m = dashboardMarks(lang);
+  const m = dashboardMarks(lang, ctx.typed);
   const P = (x, y) => win.pic(x, y);
   const tool = (id) => win.centre(`[data-tool="${id}"]`);
   const lean = { land: 1.35, square: 1.45, tall: 1.5, port: 1.75 }[layout.mode];
@@ -50,6 +50,7 @@ export default function annotate(root, ctx) {
       win.tool(time >= T.textTool && time < T.markers[0] ? 'text' : time >= T.rectTool && time < T.textTool ? 'shape' : time >= T.arrowTool && time < T.rectTool ? 'arrow' : null);
       const ink = [
         swept(m.highlight, prog(time, T.highlight, 0.35, ease.inOut)),
+        ...m.typed.map((it) => draw(it)),
         // the arrow is drawn straight, then its middle handle bends it a little
         time < T.bend[0] ? draw(grow(ARROW, prog(time, T.arrow[0], T.arrow[1] - T.arrow[0], ease.inOut)) ?? {}) : draw(bent(ARROW, prog(time, T.bend[0], T.bend[1] - T.bend[0], ease.inOut))),
         handle(time, T),

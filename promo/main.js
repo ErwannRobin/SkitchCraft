@@ -9,6 +9,7 @@ import { LANG, t } from './i18n.js';
 import { clamp, css, ease, h, layout, lerp, prog } from './lib/kit.js';
 import { base64, renderMusic } from './lib/music.js';
 import { background } from './scenes/background.js';
+import { typedText } from './lib/dashboard.js';
 import intro from './scenes/intro.js';
 import capture from './scenes/capture.js';
 import annotate from './scenes/annotate.js';
@@ -56,6 +57,9 @@ async function build() {
   document.body.append(frame);
 
   const ctx = { W, H, lang: LANG, rtl, theme, cta, format, t, languages: LANGUAGES, layout: layout(W, H, rtl) };
+  // the typing demo's text: laid out once, it stays on the dashboard in every scene after the demo
+  const demo = plan.scenes.findIndex((s) => s.id === 'typing');
+  const typedAt = demo < 0 ? null : typedText(plan.scenes[demo].text, LANG, ctx.layout.mode);
   frame.classList.add(`mode-${ctx.layout.mode}`);
   if (rtl) frame.dir = 'rtl';
 
@@ -64,7 +68,7 @@ async function build() {
   for (const s of plan.scenes) {
     const layer = h('div', `scene scene-${s.id}`);
     frame.append(layer);
-    const api = await BUILDERS[s.id](layer, { ...ctx, scene: s, plan });
+    const api = await BUILDERS[s.id](layer, { ...ctx, scene: s, plan, typed: demo >= 0 && plan.scenes.indexOf(s) >= demo ? typedAt : null });
     layers.push({ s, layer, api });
   }
   // the voice-over's subtitles, burned in (?subs)

@@ -15,15 +15,15 @@ export default function share(root, ctx) {
   const win = appWindow();
   win.el.style.position = 'absolute';
   Object.assign(win.el.style, { left: '0', top: land ? '30px' : '0' });
-  const chat = h('div', 'chat promo-chat', `<p class="chat-head">${esc(t('Design team'))}</p><ul><li class="msg">${esc(t('Conversion looks off. Can you show me where?'))}</li><li class="msg mine">${annotatedPicture(lang, 'pic')}</li></ul><p class="chat-drop">${esc(t('Drop it here'))}</p>`);
+  const chat = h('div', 'chat promo-chat', `<p class="chat-head">${esc(t('Design team'))}</p><ul><li class="msg">${esc(t('Conversion looks off. Can you show me where?'))}</li><li class="msg mine">${annotatedPicture(lang, 'pic', ctx.typed)}</li></ul><p class="chat-drop">${esc(t('Drop it here'))}</p>`);
   const CH = land ? { x: 1180, y: 120, w: 520, h: 700 } : { x: 330, y: 600, w: 950, h: 700 };
   Object.assign(chat.style, { left: `${CH.x}px`, top: `${CH.y}px`, width: `${CH.w}px`, height: `${CH.h}px` });
   board.append(win.el, chat);
   const { wrap, cam, base } = mount(root, layout, board, BW, BH);
   win.measure();
-  const m = dashboardMarks(lang);
+  const m = dashboardMarks(lang, ctx.typed);
   win.ink(drawAll(allMarks(m)));
-  const ghost = h('div', 'ghost', annotatedPicture(lang, 'pic'));
+  const ghost = h('div', 'ghost', annotatedPicture(lang, 'pic', ctx.typed));
   board.append(ghost);
   const ptr = pointer(board, { size: 34 });
   const mine = chat.querySelector('.mine'), drop = chat.querySelector('.chat-drop');
