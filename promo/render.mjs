@@ -30,6 +30,8 @@ const HELP = `Renders SkitchCraft promo videos (for one at a time with a preview
   --subs                    burn the voice-over's subtitles into the picture
   --cover <end|none|secs>   open on a 1 s still of this frame, the preview X shows: the last frame (default), none,
                             or the frame at this time (s)
+  --typing <text>           open, right after the intro, on the app's window typing this text letter by letter (at
+                            most 140 letters); its time is added to the length
   --voice / --no-voice      ElevenLabs voice-over (default: on when ELEVENLABS_API_KEY is set)
   --voice-id <id>           ElevenLabs voice (default ELEVENLABS_VOICE_ID, else ${DEFAULT_VOICE})
   --model <id>              ElevenLabs model (default eleven_multilingual_v2; eleven_v3 for bn th vi)
@@ -46,7 +48,7 @@ const HELP = `Renders SkitchCraft promo videos (for one at a time with a preview
 const { values: a } = parseArgs({
   options: {
     lang: { type: 'string', default: 'en' }, format: { type: 'string', default: '16:9' }, length: { type: 'string', default: '30' }, theme: { type: 'string', default: 'light' },
-    res: { type: 'string' }, fps: { type: 'string' }, quality: { type: 'string' }, container: { type: 'string' }, cta: { type: 'string' }, subs: { type: 'boolean' }, cover: { type: 'string' },
+    res: { type: 'string' }, fps: { type: 'string' }, quality: { type: 'string' }, container: { type: 'string' }, cta: { type: 'string' }, subs: { type: 'boolean' }, cover: { type: 'string' }, typing: { type: 'string' },
     voice: { type: 'boolean' }, 'no-voice': { type: 'boolean' }, 'voice-id': { type: 'string' }, model: { type: 'string' },
     sfx: { type: 'boolean' }, 'no-sfx': { type: 'boolean' }, music: { type: 'string' },
     jobs: { type: 'string' }, software: { type: 'boolean' }, out: { type: 'string', default: here('./out') }, cache: { type: 'string', default: here('./.cache') },
@@ -59,7 +61,7 @@ const key = process.env.ELEVENLABS_API_KEY;
 const list = (v, all) => (v === 'all' || v === 'both' ? all : v.split(',').map((s) => s.trim()));
 const voice = a['no-voice'] ? false : a.voice ?? (!!key || !!a['dry-run']);
 if (!key && !a['no-voice'] && !a['dry-run']) console.warn(voice ? 'ELEVENLABS_API_KEY is not set: only lines already in the cache can be spoken.' : 'ELEVENLABS_API_KEY is not set: rendering without voice-over (see promo/README.md).');
-const base = { res: a.res, fps: a.fps, quality: a.quality, container: a.container, cta: a.cta, subs: !!a.subs, cover: a.cover, voice, voiceId: a['voice-id'], model: a.model, sfx: a['no-sfx'] ? false : a.sfx ?? !!key, music: a.music };
+const base = { res: a.res, fps: a.fps, quality: a.quality, container: a.container, cta: a.cta, subs: !!a.subs, cover: a.cover, typing: a.typing, voice, voiceId: a['voice-id'], model: a.model, sfx: a['no-sfx'] ? false : a.sfx ?? !!key, music: a.music };
 const combos = [];
 for (const lang of list(a.lang, LANGUAGES.map((l) => l.code))) for (const length of list(a.length, LENGTHS.map(String)))
   for (const format of list(a.format, Object.keys(FORMATS))) for (const theme of list(a.theme, THEMES)) combos.push(options({ ...base, lang, length, format, theme }));
@@ -78,7 +80,7 @@ try {
       console.log(`\n${o.lang} ${o.length}s${plan.tempo > 1 ? ` (lines at ${plan.tempo.toFixed(2)}x)` : ''}`);
       const cover = coverFrame(plan, o.cover);
       if (cover !== null) console.log(`  cover    ${COVER} s still of the frame at ${(cover / plan.fps).toFixed(2)}s, then:`);
-      plan.scenes.forEach((s, i) => console.log(`  ${s.start.toFixed(2).padStart(6)}s  ${s.id.padEnd(9)} ${s.dur.toFixed(2).padStart(5)}s  "${lines[i]}"`));
+      plan.scenes.forEach((s, i) => console.log(`  ${s.start.toFixed(2).padStart(6)}s  ${s.id.padEnd(9)} ${s.dur.toFixed(2).padStart(5)}s  ${s.text ? `types "${s.text}"` : `"${lines[i]}"`}`));
     }
   } else {
     for (const [i, o] of combos.entries()) {

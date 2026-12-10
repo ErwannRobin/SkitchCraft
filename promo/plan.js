@@ -95,6 +95,8 @@ export const SCENES = {
   speed: { min: 3.0, weight: 0.9, vo: { l: key('It opens in a blink, even on huge pictures.') } },
   free: { min: 3.0, weight: 0.9, vo: { l: key('No account, no upload. Free and open source.') } },
   platforms: { min: 3.0, weight: 0.9, vo: { s: key('On macOS, Windows and Linux.'), l: key('On macOS, Windows and Linux, in {count} languages.') } },
+  // the optional typing demo (storyboard's `typing`): no line, and its time is added to the video's length
+  typing: { min: 3.0, weight: 0, vo: {} },
   outro: { min: 3.6, weight: 1.0, vo: { beta: key('SkitchCraft. Join the beta at skitchcraft.com.'), download: key('SkitchCraft. Free, at skitchcraft.com.') } },
 };
 
@@ -122,17 +124,38 @@ export const MIN_PAUSE = 0.35;
  */
 export const HOLD = 1.4;
 
-/** The scenes of a storyboard, with the English text of their line (`{count}` filled in). */
-export function storyboard(length, { cta = 'download', languages = 20 } = {}) {
+/**
+ * The typing demo: the app's window alone, where a text of yours is typed letter by letter. Seconds: when the first
+ * letter is typed, and how long the text stays after the last one; `rate`: letters per second; `max`: the longest text.
+ */
+export const TYPING = { start: 1.2, hold: 1.4, rate: 11, max: 140 };
+/** A text's letters (graphemes: an emoji or an accented letter is one). */
+export const graphemes = (s, lang = 'en') => [...new Intl.Segmenter(lang, { granularity: 'grapheme' }).segment(s)].map((g) => g.segment);
+/** The typing demo's text, cleaned: one line, no control characters, at most TYPING.max letters. */
+export const typingText = (s) => graphemes(String(s ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, TYPING.max).join('');
+/** How long the typing demo lasts (s). */
+export const typingLength = (text) => Math.max(SCENES.typing.min, TYPING.start + graphemes(text).length / TYPING.rate + TYPING.hold);
+
+/**
+ * The scenes of a storyboard, with the English text of their line (`{count}` filled in). `typing`: a text to type in
+ * the app first (the typing demo, right after the intro); none without one.
+ */
+export function storyboard(length, { cta = 'download', languages = 20, typing = '' } = {}) {
   const board = STORYBOARDS[length];
   if (!board) throw new Error(`No storyboard for ${length}s: use one of ${LENGTHS.join(', ')}`);
-  return board.split(' ').map((entry) => {
+  const scenes = board.split(' ').map((entry) => {
     const [id, variant = cta] = entry.split(':');
     const scene = SCENES[id];
     const line = id === 'outro' ? scene.vo[cta] : scene.vo[variant];
     if (!line) throw new Error(`Scene ${id} has no "${variant}" line`);
     return { id, variant, line };
   });
+  const text = typingText(typing);
+  if (text) {
+    const at = scenes.findIndex((s) => s.id === 'intro') + 1;
+    scenes.splice(at, 0, { id: 'typing', variant: '', line: '', text, min: typingLength(text), extra: true });
+  }
+  return scenes;
 }
 
 /** Numbers as the language writes them: Bengali digits in Bengali, Western digits elsewhere (as on the site). */
@@ -148,15 +171,18 @@ export function estimateSpeech(text, lang = 'en') {
 }
 
 /**
- * Places the scenes on at most `length` seconds. `speech[i]` is the length of scene i's spoken line (s), or 0 without
+ * Places the scenes on at most `length` seconds, plus the time of the `extra` scenes (the typing demo), which have no
+ * line and last their `min`. `speech[i]` is the length of scene i's spoken line (s), or 0 without
  * voice. Every scene gets at least its `min` and room for its line; the spare time is shared by weight, up to HOLD per
  * unit of weight, so the video may end early. When the lines do not fit, they are all sped up by the same tempo (at
  * most MAX_TEMPO), then the pauses around them shrink (down to MIN_PAUSE of their length); beyond that this throws.
  * The plan's `length` is the video's real length.
  */
 export function timeline({ length, scenes, speech = [], fps = 30 }) {
+  const minOf = (s) => s.min ?? SCENES[s.id].min;
+  length += scenes.reduce((n, s) => n + (s.extra ? minOf(s) : 0), 0);
   const tails = scenes.map((s) => (s.id === 'outro' ? OUTRO_TAIL : TAIL));
-  const need = (tempo, pause = 1) => scenes.map((s, i) => Math.max(SCENES[s.id].min, speech[i] ? speech[i] / tempo + (LEAD + tails[i]) * pause : 0));
+  const need = (tempo, pause = 1) => scenes.map((s, i) => Math.max(minOf(s), speech[i] ? speech[i] / tempo + (LEAD + tails[i]) * pause : 0));
   const sum = (a) => a.reduce((x, y) => x + y, 0);
   const solve = (lo, hi, fits) => { for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; } return hi; };
 
@@ -196,8 +222,8 @@ function transitionInto(scenes, i) {
 }
 
 /** The output file's name, e.g. skitchcraft-fr-9x16-30s-dark.mp4 (with -4k, -60fps, -subs when they apply). */
-export const fileName = ({ lang, format, length, theme, container = 'mp4', res = '1080p', fps = 30, subs = false }) =>
-  `skitchcraft-${lang}-${format.replace(':', 'x')}-${length}s-${theme}${res === '1080p' ? '' : `-${res.toLowerCase()}`}${+fps === 30 ? '' : `-${fps}fps`}${subs ? '-subs' : ''}.${container}`;
+export const fileName = ({ lang, format, length, theme, container = 'mp4', res = '1080p', fps = 30, subs = false, typing = '' }) =>
+  `skitchcraft-${lang}-${format.replace(':', 'x')}-${length}s-${theme}${typing ? '-typing' : ''}${res === '1080p' ? '' : `-${res.toLowerCase()}`}${+fps === 30 ? '' : `-${fps}fps`}${subs ? '-subs' : ''}.${container}`;
 
 /**
  * The cover: a still shown for COVER seconds before the video starts, so the platforms that preview a video with its
@@ -228,8 +254,9 @@ const stamp = (s) => {
  * `offset`: seconds before the timeline starts in the video (the cover).
  */
 export function subtitles(plan, lines, offset = 0) {
-  return plan.scenes.map((s, i) => {
+  // scenes without a line (the typing demo) have no subtitle
+  return plan.scenes.flatMap((s, i) => (lines[i] ? [[s, lines[i]]] : [])).map(([s, line], k) => {
     const [from, to] = s.speech ? [s.speech.start, s.speech.start + s.speech.dur] : [s.start + LEAD, s.start + s.dur - (s.id === 'outro' ? OUTRO_TAIL : TAIL)];
-    return `${i + 1}\n${stamp(offset + from)} --> ${stamp(offset + Math.max(from + 0.5, to))}\n${lines[i]}\n`;
+    return `${k + 1}\n${stamp(offset + from)} --> ${stamp(offset + Math.max(from + 0.5, to))}\n${line}\n`;
   }).join('\n');
 }

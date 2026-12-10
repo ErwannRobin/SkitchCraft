@@ -13,7 +13,7 @@ async function api(path, body) {
 }
 
 const cfg = await api('/api/config');
-const NAMES = { intro: 'Intro', capture: 'Capture', annotate: 'Annotate', redact: 'Redact', share: 'Share', pdf: 'PDF', record: 'Record', viewer: 'Viewer', keyboard: 'Keyboard', speed: 'Speed', free: 'Free', platforms: 'Everywhere', outro: 'Call to action' };
+const NAMES = { intro: 'Intro', typing: 'Typing', capture: 'Capture', annotate: 'Annotate', redact: 'Redact', share: 'Share', pdf: 'PDF', record: 'Record', viewer: 'Viewer', keyboard: 'Keyboard', speed: 'Speed', free: 'Free', platforms: 'Everywhere', outro: 'Call to action' };
 const PHASES = { queued: 'Waiting', voice: 'Voice-over', sound: 'Soundtrack', frames: 'Frames', encoding: 'Encoding' };
 const SCALE = { '720p': 2 / 3, '1080p': 1, '1440p': 4 / 3, '4K': 2 };
 
@@ -32,7 +32,7 @@ const keepUrl = () => {
 const dims = () => ({ w: Math.round(cfg.formats[o.format].w * SCALE[o.res]), h: Math.round(cfg.formats[o.format].h * SCALE[o.res]) });
 
 /** What an option changes: the timeline (and all after it), the picture, the sound, or only the export. */
-const IMPACT = { lang: 3, length: 3, cta: 3, voice: 3, voiceId: 3, fps: 3, format: 2, theme: 2, subs: 2, sfx: 1, music: 1, res: 0, quality: 0, container: 0, cover: 0 };
+const IMPACT = { lang: 3, length: 3, cta: 3, typing: 3, voice: 3, voiceId: 3, fps: 3, format: 2, theme: 2, subs: 2, sfx: 1, music: 1, res: 0, quality: 0, container: 0, cover: 0 };
 
 function seg(el, key, values, label = (v) => v) {
   el.innerHTML = values.map((v) => `<label><input type="radio" name="${key}" value="${esc(v)}"${String(v) === String(o[key]) ? ' checked' : ''}><span>${esc(label(v))}</span></label>`).join('');
@@ -80,6 +80,16 @@ $('#cover-end').addEventListener('click', () => set('cover', coverPick = 'end'))
 $('#cover-here').addEventListener('click', () => set('cover', coverPick = String(+(Math.round(time * o.fps) / o.fps).toFixed(3))));
 $('#cover-show').addEventListener('click', () => { const t = coverTime(); if (t !== null) { pause(); seek(t); } });
 
+// the typing demo: on with a text, off when empty; the text is kept while it is off
+const TYPING_DEFAULT = 'Hello! This was typed in SkitchCraft.';
+let typingPick = o.typing || TYPING_DEFAULT;
+$('#typing-text').value = typingPick;
+$('#typing-on').addEventListener('change', (e) => set('typing', e.target.checked ? typingPick : ''));
+$('#typing-text').addEventListener('change', (e) => {
+  typingPick = e.target.value.trim() || TYPING_DEFAULT;
+  if (o.typing) set('typing', typingPick);
+});
+
 function set(key, value) {
   o[key] = value;
   keepUrl();
@@ -95,10 +105,14 @@ function paintOptions() {
   $('#voice-pick').hidden = !(o.voice && cfg.key);
   // the timeline may end before the nominal length: no scene lingers in silence (plan.js HOLD)
   const cover = o.cover !== 'none', len = plan?.length ?? o.length, frames = Math.round(len * o.fps) + (cover ? coverFrames(o.fps) : 0);
-  const secs = Math.abs(len - o.length) < 0.05 ? `${o.length} s` : `${len.toFixed(1)} s <span title="No scene lingers in silence: this voice-over ends the video before ${o.length} s">(of ${o.length})</span>`;
+  const secs = Math.abs(len - o.length) < 0.05 ? `${o.length} s`
+    : len > o.length ? `${len.toFixed(1)} s <span title="The typing demo adds its time to the ${o.length} s">(${o.length} + typing)</span>`
+    : `${len.toFixed(1)} s <span title="No scene lingers in silence: this voice-over ends the video before ${o.length} s">(of ${o.length})</span>`;
   const size = estimateSize({ ...o, seconds: len + (cover ? COVER : 0) });
   $('#container-size').innerHTML = `Estimated size: <b>≈ ${formatSize(size.bytes)}</b> (${formatSize(size.low)} to ${formatSize(size.high)}${o.container === 'mov' ? '' : ': it depends on the picture'})`;
-  $('#summary').innerHTML = `<b>${w} × ${h}</b> · ${o.fps} fps · ${secs}${cover ? ` + ${COVER} s cover` : ''} · ${frames} frames<br>${esc(cfg.containers[o.container])} · ${o.quality}<br>${esc(cfg.languages.find((l) => l.code === o.lang).name)} · ${o.theme}${o.subs ? ' · subtitles' : ''}`;
+  $('#summary').innerHTML = `<b>${w} × ${h}</b> · ${o.fps} fps · ${secs}${cover ? ` + ${COVER} s cover` : ''} · ${frames} frames<br>${esc(cfg.containers[o.container])} · ${o.quality}<br>${esc(cfg.languages.find((l) => l.code === o.lang).name)} · ${o.theme}${o.subs ? ' · subtitles' : ''}${o.typing ? ' · typing demo' : ''}`;
+  $('#typing-on').checked = !!o.typing;
+  $('#typing-pick').hidden = !o.typing;
   $('#cover-on').checked = cover;
   $('#cover-pick').hidden = !cover;
   $('#cover-end').setAttribute('aria-pressed', String(o.cover === 'end'));
@@ -163,6 +177,7 @@ function loadFrame() {
     video = null;
     const q = new URLSearchParams({ lang: o.lang, format: o.format, length: o.length, theme: o.theme, cta: o.cta, fps: o.fps, embed: 1, t: time });
     if (o.subs) q.set('subs', 1);
+    if (o.typing) q.set('typing', o.typing);
     frame.onload = async () => {
       for (let i = 0; i < 300; i++) {
         const p = frame.contentWindow?.__promo;

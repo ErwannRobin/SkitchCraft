@@ -22,7 +22,7 @@ export default function redact(root, ctx) {
   const { wrap, cam, base } = mount(root, layout, win.el, WIN.w, WIN.h);
   win.measure();
   const ptr = pointer(win.el, { size: 30 });
-  const m = dashboardMarks(lang);
+  const m = dashboardMarks(lang, ctx.typed);
   const marks = drawAll(allMarks(m));
   const LEVELS = [3, 5, 8, 11, 14];
   let blocks = null; // [row][level] -> data URL, made once the picture is decoded

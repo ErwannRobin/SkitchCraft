@@ -1,6 +1,7 @@
 // Keyboard: ⌘K pressed on big keycaps opens the command palette over the window; a few letters find the command,
 // Enter runs it.
 import { WIN, appWindow } from '../lib/appwin.js';
+import { drawTyped } from '../lib/dashboard.js';
 import { appear, camera, css, ease, esc, h, heading, key, keys, mount, prog } from '../lib/kit.js';
 import { icon } from '/site/icons.js';
 
@@ -10,6 +11,8 @@ export default function keyboard(root, ctx) {
   const win = appWindow();
   const { wrap, cam, base } = mount(root, layout, win.el, WIN.w, WIN.h);
   win.measure();
+  // the typing demo's text stays on the picture
+  win.ink(drawTyped(ctx.typed));
   const CMDS = [['removebg', key('Remove background')], ['upscale', key('Upscale')], ['straighten', key('Straighten')], ['adjust', key('Adjust colours…')], ['resize', key('Resize…')], ['rotl', key('Rotate image left')], ['redeye', key('Fix red eyes')]]
     .map(([id, label]) => [id, t(label)]);
   const query = [...new Intl.Segmenter(lang, { granularity: 'grapheme' }).segment(CMDS[0][1])].map((g) => g.segment).slice(0, 3);

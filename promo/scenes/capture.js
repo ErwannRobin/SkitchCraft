@@ -5,7 +5,7 @@ import { appear, camera, css, ease, h, heading, keys, lerp, mount, pointer, prog
 export default function capture(root, ctx) {
   const { t, layout } = ctx;
   const head = heading(root, ctx, { title: t('Capture.'), sub: t('Any region, window or screen.'), ink: true });
-  const desk = desktop();
+  const desk = desktop({ typed: ctx.typed });
   const { wrap, cam, base } = mount(root, layout, desk, DESK.w, DESK.h);
   const dim = h('div', 'desk-dim');
   const sel = h('div', 'sel', '<span class="sel-size"></span>');

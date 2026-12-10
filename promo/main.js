@@ -9,6 +9,7 @@ import { LANG, t } from './i18n.js';
 import { clamp, css, ease, h, layout, lerp, prog } from './lib/kit.js';
 import { base64, renderMusic } from './lib/music.js';
 import { background } from './scenes/background.js';
+import { typedText } from './lib/dashboard.js';
 import intro from './scenes/intro.js';
 import capture from './scenes/capture.js';
 import annotate from './scenes/annotate.js';
@@ -22,8 +23,9 @@ import speed from './scenes/speed.js';
 import free from './scenes/free.js';
 import platforms from './scenes/platforms.js';
 import outro from './scenes/outro.js';
+import typing from './scenes/typing.js';
 
-const BUILDERS = { intro, capture, annotate, redact, share, pdf, record, viewer, keyboard, speed, free, platforms, outro };
+const BUILDERS = { intro, typing, capture, annotate, redact, share, pdf, record, viewer, keyboard, speed, free, platforms, outro };
 
 const q = new URLSearchParams(location.search);
 const format = FORMATS[q.get('format')] ? q.get('format') : '16:9';
@@ -34,14 +36,14 @@ const cta = CTAS.includes(q.get('cta')) ? q.get('cta') : 'download';
 const embed = q.has('embed');
 const subs = q.has('subs');
 const rtl = RTL.has(LANG);
-const lineOf = (s) => t(s.line, { count: num(LANGUAGES.length, LANG) });
+const lineOf = (s) => (s.line ? t(s.line, { count: num(LANGUAGES.length, LANG) }) : '');
 
 async function build() {
   // the pipeline and the studio pass the timeline (made with the voice-over's lengths); otherwise it is estimated
   const parentPlan = (() => { try { return window.parent !== window ? window.parent.__promoPlan : undefined; } catch { return undefined; } })();
   const plan = window.__PLAN__ ?? parentPlan ?? (() => {
-    const scenes = storyboard(length, { cta });
-    const speech = q.get('voice') === '0' ? [] : scenes.map((s) => estimateSpeech(lineOf(s), LANG));
+    const scenes = storyboard(length, { cta, typing: q.get('typing') ?? '' });
+    const speech = q.get('voice') === '0' ? [] : scenes.map((s) => (s.line ? estimateSpeech(lineOf(s), LANG) : 0));
     return timeline({ length, scenes, speech, fps: +q.get('fps') || 30 });
   })();
 
@@ -55,6 +57,9 @@ async function build() {
   document.body.append(frame);
 
   const ctx = { W, H, lang: LANG, rtl, theme, cta, format, t, languages: LANGUAGES, layout: layout(W, H, rtl) };
+  // the typing demo's text: laid out once, it stays on the dashboard in every scene after the demo
+  const demo = plan.scenes.findIndex((s) => s.id === 'typing');
+  const typedAt = demo < 0 ? null : typedText(plan.scenes[demo].text, LANG, ctx.layout.mode);
   frame.classList.add(`mode-${ctx.layout.mode}`);
   if (rtl) frame.dir = 'rtl';
 
@@ -63,7 +68,7 @@ async function build() {
   for (const s of plan.scenes) {
     const layer = h('div', `scene scene-${s.id}`);
     frame.append(layer);
-    const api = await BUILDERS[s.id](layer, { ...ctx, scene: s, plan });
+    const api = await BUILDERS[s.id](layer, { ...ctx, scene: s, plan, typed: demo >= 0 && plan.scenes.indexOf(s) >= demo ? typedAt : null });
     layers.push({ s, layer, api });
   }
   // the voice-over's subtitles, burned in (?subs)

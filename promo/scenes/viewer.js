@@ -1,5 +1,6 @@
 // Viewer: a folder opens as a grid, the selection hops along, then two pictures go side by side and zoom together.
-import { WIN, appWindow, dashboardSrc } from '../lib/appwin.js';
+import { WIN, appWindow } from '../lib/appwin.js';
+import { dashboardImage } from '../lib/dashboard.js';
 import { landscape } from '../lib/desktop.js';
 import { appear, camera, css, ease, h, heading, keys, lerp, mount, pointer, prog } from '../lib/kit.js';
 
@@ -16,7 +17,7 @@ export default function viewer(root, ctx) {
   const { t, layout } = ctx;
   const head = heading(root, ctx, { title: t('Folders at a glance.'), sub: t('Grid, filmstrip and side-by-side compare.'), ink: true });
   const tiles = [
-    ['Dashboard.png', `<img src="${dashboardSrc()}" alt="">`],
+    ['Dashboard.png', dashboardImage(ctx.typed, { fit: 'xMidYMid slice' })],
     [PICS[0][0], landscape(400, 260, ...PICS[0].slice(1))],
     ['Proposal.pdf', `<div class="thumb-pdf">${'<i></i>'.repeat(9)}</div>`],
     ...PICS.slice(1).map((p) => [p[0], landscape(400, 260, ...p.slice(1))]),
