@@ -1773,12 +1773,14 @@ export default function App({ backend }: { backend: Backend }) {
       e.preventDefault();
       void add([...e.dataTransfer!.files]).then((paths) => {
         if (paths.length) openPaths(paths);
-        else notify('app', 'This file cannot be opened here', 'The browser demo opens pictures (PNG, JPEG, WebP, BMP) and PDFs.');
+        else notify('app', 'This file cannot be opened here', 'The browser demo opens the pictures your browser can show, and PDFs.');
       }).catch(fail);
     };
+    // dragenter too: Safari and Firefox take the drop only when both are cancelled
+    window.addEventListener('dragenter', over);
     window.addEventListener('dragover', over);
     window.addEventListener('drop', drop);
-    return () => { window.removeEventListener('dragover', over); window.removeEventListener('drop', drop); };
+    return () => { window.removeEventListener('dragenter', over); window.removeEventListener('dragover', over); window.removeEventListener('drop', drop); };
   }, [backend, openPaths, notify, fail]);
 
   // paths passed on the command line (e.g. file associations); taken once, StrictMode-safe
