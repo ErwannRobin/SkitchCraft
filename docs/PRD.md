@@ -279,15 +279,18 @@ Format support should be implemented through a controlled decoding and encoding 
 | PNG | Yes | Yes | P0 |
 | WebP | Yes | Yes | P0 |
 | GIF | Yes, animated | Yes, where practical | P1 |
-| HEIC / HEIF | Yes, where platform codec support permits | P1 | P1 |
+| HEIC / HEIF | Yes, with the system codec (macOS, Windows with Microsoft's extensions; not Linux) | P1 | P1 |
 | TIFF | Yes | Yes | P1 |
 | BMP | Yes | Yes | P1 |
 | SVG | Yes, rasterized for canvas display | No initial export | P1 |
 | AVIF | Yes, if decoder integration is reliable | P1 | P2 |
-| PSD | Basic compatibility only if feasible | No | P2 |
-| RAW formats | Deferred | No | Out for initial release |
+| PSD | Yes, flattened composite only (8-bit RGB / grey) | No | P2 |
+| RAW formats | Yes, with the system codec; else the embedded preview. No development controls | No | P2 |
 | PDF | Deferred | No | Out for initial release |
 | OpenRaster (.ora) | Yes | Yes | P1 |
+| JPEG XL | Yes | No | P2 |
+| ICO, TGA, QOI | Yes | No | P2 |
+| OpenEXR, Radiance HDR | Yes, clipped to sRGB (no tone mapping) | No | P2 |
 
 ### Format policy
 
