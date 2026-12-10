@@ -67,6 +67,10 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 - **Paste** any picture from the clipboard (⌘V) or **drop** a file on the window.
 - Linux: uses your desktop's own screenshot tool (Spectacle, GNOME Screenshot, grim + slurp, maim, scrot…).
 
+### 🎥 Record
+- **Record a region, a window or the screen**, then annotate the video like a picture.
+- Optional **microphone**, **computer sound**, **camera bubble** and **live drawing** while you record.
+
 ### ✏️ Annotate
 - **Arrows**, straight or curved, with Skitch-style tapered heads.
 - **Text** with an automatic halo, so it stays readable on busy pictures.
@@ -136,32 +140,24 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 
 ✅ yes · ◐ partly · — no
 
-¹ Skitch for Windows was discontinued. ² Free with an optional paid licence. ³ macOS only for now. ⁴ Screen and region, no sound yet; Windows and Linux need ffmpeg (Wayland: wf-recorder and slurp).
+¹ Skitch for Windows was discontinued. ² Free with an optional paid licence. ³ macOS only for now. ⁴ Windows and Linux need ffmpeg (Wayland: wf-recorder and slurp).
 
 *Based on each product's public documentation as of November 2026. Spotted a mistake? Please open an issue.*
 
-**Not on the list yet:** scrolling capture, window and audio recording, and cloud links are on the roadmap. SkitchCraft focuses first on doing the everyday picture jobs very well, offline.
+**Not there yet:** scrolling capture and cloud links are on the roadmap. SkitchCraft focuses first on doing the everyday picture jobs very well, offline.
 
 ## Get SkitchCraft
 
-SkitchCraft is in beta. Testers get the installers from [skitchcraft.com](https://skitchcraft.com):
+SkitchCraft is free, in public beta. Download it from [skitchcraft.com](https://skitchcraft.com), or
+[try it in your browser](https://skitchcraft.app/) first.
 
 | System | Installer |
 |---|---|
 | macOS (Apple silicon and Intel) | `.dmg` |
 | Windows | `.exe` |
-| Linux (x86_64, ARM64) | `.AppImage` (any distribution), `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) or Flatpak |
+| Linux (x86_64, ARM64) | `.AppImage`, `.deb`, `.rpm` or Flatpak, or `curl -fsSL https://skitchcraft.com/install.sh \| sh` |
 
-The app updates itself, except the Flatpak: install the new `.flatpak` file over the old one
-(`flatpak install --user SkitchCraft_<version>_<arch>.flatpak`).
-
-You can also build it from source in a few minutes (see [Development](#development)):
-
-```sh
-git clone https://github.com/ErwannRobin/SkitchCraft.git
-cd SkitchCraft
-make setup && make bundle   # installers for this system land in target/release/bundle/
-```
+The app updates itself (the Flatpak excepted). To build it from source, see the [documentation](docs/README.md).
 
 ## Keyboard shortcuts
 
@@ -179,105 +175,15 @@ make setup && make bundle   # installers for this system land in target/release/
 | Tools: select, arrow, text, shape, pen, redact, crop, step | V A T R P B C N | V A T R P B C N |
 | All shortcuts | ⌘/ | Ctrl+/ |
 
-<details>
-<summary><b>Tips and limits worth knowing</b></summary>
 
-- **Full screen** (⌃⌘F on macOS, ⌘↩ elsewhere, the green button, the Window menu): the window fills the whole screen with no rounded corners or transparent strip, and returns to its previous frame when left. The same on every path.
-- **Notifications** have a fixed list of types (save, capture, clipboard, edit, file change, PDF, share, text, app, error). **Settings ▸ Notifications** always lists all of them; each can be shown as a toast, muted (kept in the notification centre only) or hidden. Errors can be muted but never hidden. The centre (⌥⌘N) groups entries by type, newest first, with a Clear button per type.
-- **PDF text** is the page's real text: drag to select, double-click a word, triple-click a line, ⌘A selects the page's text, ⌘C copies it with its line breaks (the picture is copied when nothing is selected).
-- **Editing PDF text**: with the Text tool click a line, or press Enter on a selection, or right-click ▸ Edit text. The line is changed in place and saved as real text in the page's own font when it has the letters, otherwise in the nearest standard font. Limits: turned and right-to-left lines can be copied but not edited; text inside form XObjects or Type 3 fonts is covered rather than removed on save; saving a password-protected PDF is refused.
-- **PDF find and pages**: ⌘F opens the find bar over all pages (⌘G / ⇧⌘G next / previous match, Esc closes; highlights are not drawn on a page whose picture was edited). ⌥↑ / ⌥↓ or PageUp / PageDown change page; the status bar shows "Page n of m" and takes a page number. A password-protected PDF asks for its password.
-- **Grid** is ⌘J (⌘G finds the next match in a PDF).
+## Documentation
 
-</details>
-
----
-
-## Development
-
-SkitchCraft is a [Tauri 2](https://v2.tauri.app/) app: a Rust core (decoding, colour management, tile pyramid, annotation rasterizer, PDF writer) and a React + TypeScript UI with a WebGL2 tile renderer.
-
-Prerequisites: rustup (the pinned toolchain in `rust-toolchain.toml` installs itself), Node.js 22+, GNU make, and the [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/) (Xcode Command Line Tools on macOS; MSVC Build Tools and WebView2 on Windows, use Git Bash for `make`; WebKitGTK 4.1 and GTK 3 on Linux, see below).
-
-```sh
-make setup      # install UI dependencies, fetch crates
-make dev        # desktop app with hot reload
-make dev-ui     # UI only, in a browser, with the mock backend
-make check      # rustfmt + clippy + typecheck + all tests (pre-push gate)
-make bench      # engine benchmark (quick synthetic set)
-make selftest   # end-to-end self-test of the release app
-make help       # every target
-```
-
-The README screenshots are generated from the UI on the mock backend with sample pictures: see [scripts/screenshots](scripts/screenshots/README.md).
-
-### Linux
-
-On Debian or Ubuntu, install the system libraries first:
-
-```sh
-sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
-```
-
-On Fedora:
-
-```sh
-sudo dnf install -y webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-devel libxdo-devel openssl-devel
-```
-
-`make bundle` builds `.deb`, `.rpm` and `.AppImage` packages. To build all the Linux installers, the Flatpak included,
-on Linux or on a Mac (in Docker):
-
-```sh
-make release-linux-setup   # once: system libraries, flatpak-builder and the Flatpak runtime (on a Mac: a Docker image)
-make bundle-linux          # .AppImage, .deb, .rpm and .flatpak in target/release-linux/<version>/linux/
-make bundle-linux-arm64    # the same for ARM64 (aarch64): linux-arm64/ (on a Mac, make release-linux-arm64-setup first)
-```
-
-Notes:
-
-- **Screen capture** uses the desktop's own screenshot tool, found on `PATH`: `spectacle` (KDE), `gnome-screenshot` (GNOME), `grim` + `slurp` (Sway, Hyprland), or on X11 `maim`, `scrot` or ImageMagick `import`. Settings shows which one is used. With none installed, capture is turned off.
-- **Global capture shortcuts** are reliable on X11 only. On Wayland they may only fire while a SkitchCraft window is focused; use the capture buttons or a desktop shortcut instead.
-- **Blank window** on some GPU drivers (often NVIDIA on Wayland): start with `WEBKIT_DISABLE_DMABUF_RENDERER=1 skitchcraft`.
-- Emoji stamps use the *Noto Color Emoji* font when it is installed, else the bundled artwork.
-- **Flatpak**: capture uses the screenshot tool installed on the computer (through `flatpak-spawn --host`). Screen
-  recording and video editing use the GNOME runtime's own `ffmpeg`, which may lack some codecs; if they fail, use the
-  AppImage, `.deb` or `.rpm`.
-
-### Repository layout
-
-```text
-crates/sc-engine     decode, orientation, ICC→sRGB, tile pyramid, image store, thumbnails
-crates/sc-annotate   annotation model + CPU rasterizer for flattened export
-crates/sc-edit       image edits (crop, rotate, resize, colour, on-device smart commands)
-crates/sc-capture    screen capture and global shortcuts
-crates/sc-folder     folder scanning, sorting, thumbnail disk cache
-crates/sc-pdf        PDF saving: annotations, edited text, flattened pages
-crates/sc-ora        OpenRaster and .skitchcraft documents
-crates/sc-meta       EXIF / GPS metadata
-crates/sc-db         SQLite recents and crash-recovery snapshots
-crates/sc-bench      headless benchmark (synthetic and real images)
-app/                 React + TypeScript UI (WebGL2 tile renderer, annotation overlay)
-app/src-tauri        Tauri 2 shell (commands + sc:// tile protocol)
-site/                landing page and downloads for the public beta + the Cloudflare Worker behind it
-promo/               promo video studio: motion-design videos in every format, length, language and theme, ElevenLabs voice-over
-```
-
-### Documents
-
-| Document | Purpose |
-|---|---|
-| [docs/PRD.md](docs/PRD.md) | Product requirements and target architecture |
-| [docs/decisions.md](docs/decisions.md) | Engineering decisions and when to revisit them |
-| [docs/openraster-compatibility.md](docs/openraster-compatibility.md) | What survives an ORA round-trip |
-| [docs/phase0/prototype-architecture.md](docs/phase0/prototype-architecture.md) | Module contracts (Rust APIs, IPC, `sc://` protocol) |
-| [docs/phase0/validation-plan.md](docs/phase0/validation-plan.md) | Performance questions, exit criteria, benchmark procedure |
+Tips, how to build, test and release SkitchCraft, and how it works inside: see the [documentation index](docs/README.md).
 
 ## Contributing
 
-Bug reports, ideas, translations and pull requests are welcome. Before opening a pull request, run `make check` (formatting, lints, type checks and every test). Interface strings live in `app/src/i18n/locales/`, one file per language, with the English text as the key.
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the details, and please follow our [Code of Conduct](CODE_OF_CONDUCT.md).
+Bug reports, ideas, translations and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md), and please
+follow our [Code of Conduct](CODE_OF_CONDUCT.md). Security problems: [SECURITY.md](SECURITY.md).
 
 ## Credits
 

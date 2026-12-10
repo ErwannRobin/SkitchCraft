@@ -14,7 +14,7 @@ Everyone who takes part must follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Working on the code
 
-The [Development](README.md#development) section of the README lists the prerequisites and the `make` targets.
+[docs/development.md](docs/development.md) lists the prerequisites and the `make` targets.
 Before you open a pull request, run:
 
 ```bash
