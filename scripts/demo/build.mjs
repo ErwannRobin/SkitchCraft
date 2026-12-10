@@ -81,6 +81,7 @@ const head = `<title>${TITLE}</title>
     <link rel="icon" type="image/png" href="favicon.png" />
     <link rel="apple-touch-icon" href="favicon.png" />
     <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="alternate" type="text/markdown" href="${ORIGIN}/index.md" title="${TITLE} (Markdown)">
     ${redirect}`;
 const page = html.replace(/<title>[^<]*<\/title>\s*<link rel="icon" href="data:," \/>/, head);
 if (page === html) throw new Error('app/index.html changed: update scripts/demo/build.mjs');
@@ -95,6 +96,75 @@ writeFileSync(join(out, 'manifest.webmanifest'), JSON.stringify({
   start_url: './', scope: './', display: 'standalone', background_color: '#1c1c1e', theme_color: '#1c1c1e',
   icons: [{ src: 'favicon.png', sizes: '256x256', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png' }],
 }, null, 2));
+// For crawlers and AI agents (Cloudflare's Agent Readiness scan, isitagentready.com). GitHub Pages serves static files
+// only, with its own headers: no Link header and no Markdown answer to `Accept: text/markdown`, so the page names its
+// Markdown version in a <link rel="alternate"> instead. Keep the robots rules the same as site/public/robots.txt.
+const AI_BOTS = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot',
+  'Perplexity-User', 'Google-Extended', 'Applebot-Extended', 'Meta-ExternalAgent', 'MistralAI-User', 'CCBot'];
+const SIGNAL = 'Content-Signal: search=yes, ai-input=yes, ai-train=yes\nAllow: /';
+writeFileSync(join(out, 'robots.txt'), `# Content signals (https://contentsignals.org): what the content of this site may be used for.
+#   search:   building a search index and showing links and short excerpts in results
+#   ai-input: using the content as input to an AI answer (grounding, retrieval)
+#   ai-train: training or fine-tuning AI models
+# A guide for agents is at /llms.txt; the page in Markdown is at /index.md.
+
+User-agent: *
+${SIGNAL}
+
+# AI crawlers and assistants: welcome, with the same rules. A crawler named here reads only this group, so it repeats
+# the rules above.
+${AI_BOTS.map((bot) => `User-agent: ${bot}`).join('\n')}
+${SIGNAL}
+
+Sitemap: ${ORIGIN}/sitemap.xml
+`);
+writeFileSync(join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>${ORIGIN}/</loc></url>
+</urlset>
+`);
+const ABOUT = `SkitchCraft is a free and open-source screenshot app for macOS, Windows and Linux: capture, annotate, record and
+share, with no account and no upload. This site is its browser version: the app's own interface, running entirely in the
+page. It opens on sample pictures and documents, and works on the visitor's own files without uploading them.`;
+const CAN = `- Open or drop pictures, PDFs, videos and \`.skitchcraft\` documents
+- Annotate them: arrows, shapes, text, highlights, stickers, and the redact tools (pixelate or blend)
+- Edit, copy, save and export them (PNG, JPEG, WebP, BMP, TIFF, OpenRaster)
+- Capture or record the screen (through the browser's screen sharing), and share
+- Only the desktop app saves annotated PDFs and animations, edits videos, and recognises text in pictures`;
+writeFileSync(join(out, 'index.md'), `# ${TITLE}
+
+${ABOUT}
+
+## What the browser version does
+
+${CAN}
+
+The interface is in 20 languages; it follows the browser's language. Nothing the visitor opens leaves the browser.
+
+## Links
+
+- [Open the browser version](${ORIGIN}/)
+- [SkitchCraft's site](https://skitchcraft.com/): what the app does, and the downloads ([Markdown](https://skitchcraft.com/index.md))
+- [Source code](https://github.com/ErwannRobin/SkitchCraft) (open source)
+- [Send feedback](https://skitchcraft.com/feedback)
+`);
+writeFileSync(join(out, 'llms.txt'), `# SkitchCraft in the browser
+
+> ${ABOUT.replace(/\n/g, '\n> ')}
+
+The page is an interactive app, drawn by JavaScript: an agent reading the HTML sees almost no text. Read the Markdown
+version instead.
+
+## Pages
+
+- [This site in Markdown](${ORIGIN}/index.md): what the browser version does and does not do
+- [The browser version](${ORIGIN}/): the app itself (needs a browser with JavaScript)
+
+## SkitchCraft
+
+- [SkitchCraft's guide for agents](https://skitchcraft.com/llms.txt): the desktop app, its downloads and its API
+- [Source code](https://github.com/ErwannRobin/SkitchCraft)
+`);
 // GitHub Pages runs Jekyll on the files unless told not to; nothing here needs it.
 writeFileSync(join(out, '.nojekyll'), '');
 console.log('demo written to', out);
