@@ -12,7 +12,9 @@ bytemuck = "1.25.2"
 color_quant = "1.1" # NeuQuant: the colour palette of compressed PNG exports
 dunce = "1.0.5"
 flate2 = "1"
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff", "ico", "tga", "exr", "hdr", "qoi"] }
+jxl-oxide = { version = "0.12", default-features = false, features = ["lcms2", "rayon"] } # JPEG XL, colour converted to sRGB by lcms2
+psd = "0.3" # the flattened image of Photoshop documents
 lcms2 = { version = "6", features = ["static"] } # built in: a system copy (Homebrew) breaks the signed app
 png = "0.18"
 rayon = "1.12.0"
@@ -20,6 +22,7 @@ resvg = { version = "0.50.0", default-features = false, features = ["svgz", "tex
 serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2"
 sc-ora = { version = "0.1.5", path = "../sc-ora" }
+sc-oscodec = { version = "0.1.5", path = "../sc-oscodec" }
 webp = { version = "0.3.1", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
