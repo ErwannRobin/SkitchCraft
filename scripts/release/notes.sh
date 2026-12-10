@@ -4,6 +4,7 @@
 #
 #   make release-notes            writes target/release-notes/v<version>.md and prints it
 #   AI=0 make release-notes       plain list of the feat/fix commits, without an AI model
+#   CLAUDE_MODEL=opus make release-notes  another Claude model than Sonnet (see below)
 #   AI_CMD="llm -m gpt-4o" make release-notes  another AI model than Claude (same as --ai CMD, see below)
 #   TRANSLATE=1 make release-notes  translates the notes (the file is reused when it exists, so edit it first) into
 #                                 every interface language of the app, in target/release-notes/v<version>/<code>.md
@@ -26,7 +27,8 @@
 # security, 🐛 fixed. With the AI model's command installed, the commits are rewritten that way; without it, or with
 # AI=0, the draft keeps the feat and fix commits that users can see, as titles only. Read and edit it before tagging.
 #
-# AI model: --ai CMD (or AI_CMD=CMD), default "claude" (Claude Code: claude -p --output-format text). Any other value is
+# AI model: --ai CMD (or AI_CMD=CMD), default "claude" (Claude Code: claude -p --output-format text --model sonnet, where
+# CLAUDE_MODEL=opus or any other model name of Claude Code replaces sonnet). Any other value is
 # a shell command that reads the prompt on its standard input and prints the answer on its standard output, for example
 # --ai "llm -m gpt-4o" or --ai "ollama run llama3.1". The same model drafts and translates the notes.
 #
@@ -50,7 +52,7 @@ while [ $# -gt 0 ]; do
     *) die "unknown argument $1 (--ai CMD, --help)" ;;
   esac
 done
-[ "$ai_cmd" != claude ] || ai_cmd="claude -p --output-format text"
+[ "$ai_cmd" != claude ] || ai_cmd="claude -p --output-format text --model ${CLAUDE_MODEL:-sonnet}"
 read -r ai_bin _ <<<"$ai_cmd"
 # Runs the AI model: the prompt on stdin, the answer on stdout.
 ai() { bash -c "$ai_cmd"; }

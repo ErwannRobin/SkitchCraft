@@ -173,7 +173,8 @@ tokens, which does not fit a CI runner well.
    installed, or as a plain list of the `feat`, `perf` and `fix` commits, titles only (`AI=0`). Edit the file, then
    `TAG=1 make release-notes` translates it and makes the local tag (`FORCE=1` replaces a local tag).
 
-   The model is Claude Code (`claude`) by default. `AI_CMD=<command> make release-notes` (or
+   The model is Claude Code (`claude`) with Sonnet by default; `CLAUDE_MODEL=opus make release-notes` uses another
+   Claude model. `AI_CMD=<command> make release-notes` (or
    `scripts/release/notes.sh --ai <command>`) uses another one: any command that reads the prompt on its standard
    input and prints the answer, for example `AI_CMD="llm -m gpt-4o"` or `AI_CMD="ollama run llama3.1"`.
 
