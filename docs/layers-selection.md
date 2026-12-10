@@ -16,6 +16,11 @@ TypeScript side already in place: `app/src/lib/types.ts`, `app/src/lib/backend.t
 - Behaves like a `rect` for hit testing (inside the box = hit), moving, rotating; corner handles scale keeping the
   aspect ratio (Shift = free), edge handles stretch.
 - Part of the picture: painted first (array order among image layers), then the redactions, then every other annotation. A redaction therefore hides what an image layer shows under it, and hit testing mirrors it (image layers are tested last).
+- Image commands on selected image layers: with image layers selected, Adjust colours, Rotate left / right, Rotate by
+  angle, Flip, Make an area / a colour transparent, Remove background and Upscale edit those layers instead of the
+  picture (each layer turns about its own centre; pixel edits go through `editLayer`, one undo step; Adjust colours and
+  Rotate by angle preview on the layers). The other image commands (crop, extend, straighten, red eyes, resize,
+  replace) wait until nothing is selected. With nothing selected, every command edits the whole picture as before.
 - Rust (`sc-annotate`, `Annotation::Image { id, bounds, src, rotation, opacity }`, serde tag `kind` = `"image"`):
   decode the data URL (base64 → PNG via tiny-skia `Pixmap::decode_png`), draw it into `bounds` with bilinear/bicubic
   filtering, rotated, with opacity. Bad data → warning, skipped, never a panic.
@@ -33,6 +38,7 @@ TypeScript side already in place: `app/src/lib/types.ts`, `app/src/lib/backend.t
 | `estimateExport(docId, ann, crop, options, pad)` | `estimate_export` | `u64` bytes. BMP exact. Others: render flattened, downscale to ≤ 1 MP, encode with the same options, scale bytes by pixel ratio (PNG/WebP-lossless/ORA: multiply by ratio^0.9 — compressors gain on large images). |
 | `editImage(docId, op, region?)` | `edit_image` (+ `region: Option<Rect>`) | region: crop sub-image, run op, composite back at the same place (result must keep the sub-image size, else `invalid`). |
 | `exportFlattened/copyFlattened/prepareDrag(…, pad?)` | existing + `pad: Option<Padding>` | see §4 |
+| `editLayer(src, op)` | `edit_layer` | `LayerEditResult { layer: ImageLayerData, notes }`: runs `op` on the pixels of an image annotation's data URL (same gate, progress and cancel as `edit_image`) |
 
 `ImageLayerData { dataUrl, width, height }` (camelCase JSON). `Padding { left, top, right, bottom }` (u32 px).
 
