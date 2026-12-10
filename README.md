@@ -110,7 +110,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 ### 🧭 Comfort
 - 20 interface languages, following your system or chosen in Settings.
 - Light and dark themes, multiple windows, true full screen, a notification centre with per-type settings.
-- Built with accessibility in mind: keyboard navigation everywhere, labelled controls.
+- Built with accessibility in mind: keyboard navigation everywhere, labelled controls. See [ACCESSIBILITY.md](ACCESSIBILITY.md) for what works and what does not yet.
 
 ## How it compares
 

@@ -172,7 +172,7 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
                 className="set-tab" onClick={() => setPane(p.id)}>{t(p.label)}</button>
             ))}
           </div>
-          <div className="set-pane" id="set-pane" role="tabpanel" aria-labelledby={`set-tab-${pane}`} tabIndex={-1}>
+          <div className="set-pane" id="set-pane" role="tabpanel" aria-labelledby={`set-tab-${pane}`} tabIndex={0}>
             {pane === 'general' && (<>
           <section aria-labelledby="set-theme">
             <h3 id="set-theme">{t('Appearance')}</h3>
@@ -235,7 +235,7 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
               <div key={m} className="set-row">
                 <span className="set-label" id={`rec-${m}`}>{t(KEY_LABEL[m])}</span>
                 <div className="set-control rec-wrap">
-                  <button type="button" className={`recorder${recording === m ? ' recording' : ''}`} aria-labelledby={`rec-${m}`}
+                  <button type="button" id={`rec-${m}-key`} className={`recorder${recording === m ? ' recording' : ''}`} aria-labelledby={`rec-${m} rec-${m}-key`}
                     aria-pressed={recording === m} data-testid={`recorder-${m}`}
                     onClick={() => setRecording(recording === m ? null : m)} onBlur={() => { if (recRef.current === m) setRecording(null); }}>
                     {recording === m ? t('Press a shortcut…') : shortcuts[m] ? formatAccelerator(shortcuts[m], mac) : t('Not set')}

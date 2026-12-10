@@ -86,7 +86,7 @@ export function StatusBar(p: Props) {
     <footer className="statusbar">
       <div className="sb-left">
         <div className="sb-wrap" ref={zoom.root}>
-          <button type="button" data-trigger className="sb-btn" disabled={!p.hasDoc} aria-label={t('Zoom')} aria-haspopup="menu" aria-expanded={zoom.open} onClick={() => zoom.setOpen(!zoom.open)}>
+          <button type="button" data-trigger className="sb-btn" disabled={!p.hasDoc} aria-label={p.hasDoc ? `${t('Zoom')} ${p.pct}%` : t('Zoom')} aria-haspopup="menu" aria-expanded={zoom.open} onClick={() => zoom.setOpen(!zoom.open)}>
             {p.hasDoc ? `${p.pct}%` : '—'} <ChevronIcon />
           </button>
           {zoom.open && (

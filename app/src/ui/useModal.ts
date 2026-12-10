@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
 /**
  * Modal behaviour shared by the palette, sheets and menus: moves focus into `root`, traps Tab inside it, closes on Esc
@@ -8,9 +8,10 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 export function useModal(root: RefObject<HTMLElement | null>, onClose: () => void, onKey?: (e: KeyboardEvent) => boolean, active = true) {
   const close = useRef(onClose); close.current = onClose;
   const keys = useRef(onKey); keys.current = onKey;
-  // layout effect: runs before any child effect or autoFocus can move focus into the modal
-  const prev = useRef<HTMLElement | null>(null);
-  useLayoutEffect(() => { prev.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }, []);
+  // Read during the first render: React applies `autoFocus` while committing, before any effect (even a layout effect)
+  // of this component runs, so an effect would see the modal's own button instead of the control that opened it.
+  const prev = useRef<HTMLElement | null | undefined>(undefined);
+  if (prev.current === undefined) prev.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   useEffect(() => {
     if (!active) return;
     const handler = (e: KeyboardEvent) => {
@@ -29,6 +30,19 @@ export function useModal(root: RefObject<HTMLElement | null>, onClose: () => voi
       if (keys.current?.(e)) { e.preventDefault(); e.stopPropagation(); }
     };
     window.addEventListener('keydown', handler, true);
-    return () => { window.removeEventListener('keydown', handler, true); if (prev.current?.isConnected) prev.current.focus(); };
+    return () => { window.removeEventListener('keydown', handler, true); };
   }, [root, active]);
+  // Focus goes back when the modal is really gone, and only if nobody took it meanwhile (another modal, a click).
+  // The check waits a task: StrictMode's trial unmount and a re-render leave the modal in the page, so nothing moves.
+  useEffect(() => {
+    const el = root.current;
+    return () => {
+      setTimeout(() => {
+        const back = prev.current;
+        const lost = !document.activeElement || document.activeElement === document.body || !!el?.contains(document.activeElement);
+        if (el?.isConnected || !lost || !back?.isConnected) return;
+        back.focus();
+      }, 0);
+    };
+  }, [root]);
 }
