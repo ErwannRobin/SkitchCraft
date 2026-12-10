@@ -898,5 +898,7 @@ const strings: Record<string, string> = {
   "SkitchCraft cannot take screenshots or record videos here. This depends on the desktop, not on SkitchCraft.": "SkitchCraft non può catturare schermate né registrare video qui. Dipende dal desktop, non da SkitchCraft.",
   "Deselect the image layer to edit the whole picture": "Deseleziona il livello immagine per modificare l’intera immagine",
   "Click on the selected image layer": "Fai clic sul livello immagine selezionato",
+  "This file cannot be opened here": "Questo file non può essere aperto qui",
+  "The browser demo opens pictures (PNG, JPEG, WebP, BMP) and PDFs.": "La demo nel browser apre immagini (PNG, JPEG, WebP, BMP) e PDF.",
 };
 export default strings;
