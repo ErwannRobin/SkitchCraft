@@ -73,6 +73,9 @@ test-rust: ## Rust tests
 test-ui: $(APP_DEPS) ## UI unit tests (vitest)
 	cd app && npm test
 
+a11y: $(APP_DEPS) ## Accessibility check of the UI with axe-core (once: cd app && npx playwright install chromium)
+	cd app && npm run test:a11y
+
 fmt: ## Format Rust code
 	cargo fmt --all
 
