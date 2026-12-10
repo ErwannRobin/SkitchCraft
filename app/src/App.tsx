@@ -2644,7 +2644,7 @@ export default function App({ backend }: { backend: Backend }) {
         },
       })}
       {/* over the feedback sheet when both are open */}
-      {aboutOpen && <AboutSheet version={APP_VERSION} onFeedback={() => { setAboutOpen(false); support.sendFeedback('praise'); }}
+      {aboutOpen && <AboutSheet version={APP_VERSION} onOpenUrl={(url) => void backend.openUrl(url).catch(fail)} onFeedback={() => { setAboutOpen(false); support.sendFeedback('praise'); }}
         onReleaseNotes={() => { setAboutOpen(false); support.showReleaseNotes(); }} onClose={() => setAboutOpen(false)} />}
       {platform.ui}
       {dialogs.ui}

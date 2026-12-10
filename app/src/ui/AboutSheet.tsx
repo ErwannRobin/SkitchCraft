@@ -4,7 +4,9 @@ import { t } from '../i18n';
 import appIcon from '../assets/app-icon.png';
 import { buildParts } from '../lib/buildInfo';
 
-export function AboutSheet({ version, onFeedback, onReleaseNotes, onClose }: { version: string; onFeedback?(): void; onReleaseNotes?(): void; onClose(): void }) {
+export const REPO_URL = 'https://github.com/ErwannRobin/SkitchCraft';
+
+export function AboutSheet({ version, onOpenUrl, onFeedback, onReleaseNotes, onClose }: { version: string; onOpenUrl(url: string): void; onFeedback?(): void; onReleaseNotes?(): void; onClose(): void }) {
   const root = useRef<HTMLDivElement>(null);
   const [before, commit, after] = buildParts();
   const [copied, setCopied] = useState(false);
@@ -25,6 +27,7 @@ export function AboutSheet({ version, onFeedback, onReleaseNotes, onClose }: { v
         <p className="about-version">
           {t('Version {v}', { v: version })}
           {onReleaseNotes && <>{' · '}<button type="button" className="about-link" onClick={onReleaseNotes}>{t('Release notes')}</button></>}
+          {' · '}<button type="button" className="about-link" title={REPO_URL} onClick={() => onOpenUrl(REPO_URL)}>{t('Source code')}</button>
         </p>
         <p>{t('SkitchCraft brings back the simplicity of Skitch with a fast, native and modern macOS experience.')}</p>
         <p>{t('Capture the screen, annotate pictures, animated GIFs and PDFs, then drag the result anywhere.')}</p>
