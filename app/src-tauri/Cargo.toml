@@ -19,8 +19,11 @@ name = "sc_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
-default = ["updater"]
+default = ["updater", "webkit-private"]
 updater = ["dep:tauri-plugin-updater"]
+# WebKit's private `_setWindowOcclusionDetectionEnabled:` (windows.rs, keep_painting); left out of the Mac App Store
+# build (`--no-default-features`, docs/app-store.md), where App Review can reject private API calls
+webkit-private = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

@@ -8,7 +8,7 @@
 #   INSTALLER_IDENTITY=name   certificate that signs the package (default "3rd Party Mac Developer Installer")
 #   BUILD=n                   build number (CFBundleVersion); each upload of a version needs a higher one (default 1)
 #
-# The build has no in-app updater (cargo --no-default-features) and runs in the App Sandbox
+# The build has no in-app updater and no private WebKit call (cargo --no-default-features) and runs in the App Sandbox
 # (app/src-tauri/appstore/Entitlements.plist).
 set -euo pipefail
 
