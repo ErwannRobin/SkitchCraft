@@ -51,15 +51,42 @@ const redirect = `<script>
         location.replace('?' + q + location.hash);
       })();
     </script>`;
-const head = `<title>SkitchCraft: try it in your browser</title>
-    <meta name="description" content="Try SkitchCraft, the free and open-source screenshot and PDF annotation app, in your browser. Nothing is uploaded.">
+// The link preview (Open Graph, X): crawlers need absolute addresses, so they name the demo's own address.
+// The picture is og.jpg, made from site/og/demo.html (cd site && npm run og-image demo).
+const ORIGIN = 'https://skitchcraft.app';
+const TITLE = 'SkitchCraft: try it in your browser';
+const DESCRIPTION = 'Try SkitchCraft, the free and open-source screenshot and PDF annotation app, in your browser. Nothing is uploaded.';
+const SHORT = 'Annotate screenshots, pictures and PDFs in your browser. No install, nothing is uploaded. Free and open source.';
+const ALT = 'SkitchCraft in the browser: the app annotating a screenshot, beside its key features';
+const head = `<title>${TITLE}</title>
+    <meta name="description" content="${DESCRIPTION}">
+    <link rel="canonical" href="${ORIGIN}/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="SkitchCraft">
+    <meta property="og:url" content="${ORIGIN}/">
+    <meta property="og:title" content="${TITLE}">
+    <meta property="og:description" content="${SHORT}">
+    <meta property="og:image" content="${ORIGIN}/og.jpg">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="2400">
+    <meta property="og:image:height" content="1260">
+    <meta property="og:image:alt" content="${ALT}">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:site" content="@skitchcraft">
+    <meta name="twitter:title" content="${TITLE}">
+    <meta name="twitter:description" content="${SHORT}">
+    <meta name="twitter:image" content="${ORIGIN}/og.jpg">
+    <meta name="twitter:image:alt" content="${ALT}">
+    <meta name="theme-color" content="#1c1c1e">
     <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="apple-touch-icon" href="favicon.png" />
     <link rel="manifest" href="manifest.webmanifest" />
     ${redirect}`;
 const page = html.replace(/<title>[^<]*<\/title>\s*<link rel="icon" href="data:," \/>/, head);
 if (page === html) throw new Error('app/index.html changed: update scripts/demo/build.mjs');
 writeFileSync(join(out, 'index.html'), page);
 copyFileSync(join(repo, 'app', 'src', 'assets', 'app-icon.png'), join(out, 'favicon.png'));
+copyFileSync(join(here, 'og.jpg'), join(out, 'og.jpg'));
 // Installable (Chrome, Edge: "Install app"): in its own window the page gets the keys a browser tab keeps for itself,
 // such as ⌘W / Ctrl+W, which then closes the open picture instead of the tab.
 copyFileSync(join(repo, 'app', 'src-tauri', 'icons', 'icon.png'), join(out, 'icon-512.png'));

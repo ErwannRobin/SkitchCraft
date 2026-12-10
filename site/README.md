@@ -76,6 +76,9 @@ static server (after `npm run i18n` for the other languages), but the form then 
   of `public/locales/`, like the page's; a language longer than English shrinks them to fit.
   `npm run og-image [code…]` renders them again (needs Chrome; set `CHROME=/path/to/chrome` if it is not found). Run it
   after changing the card or one of its texts.
+- `og/demo.html` is the link preview of the browser demo (`https://skitchcraft.app`), in English only, with the same
+  styles and screenshot. `npm run og-image demo` renders it to `scripts/demo/og.jpg`, which `scripts/demo/build.mjs`
+  publishes as the demo's `og.jpg` (its `og:` and `twitter:` tags are in that script).
 
 ## Languages
 
