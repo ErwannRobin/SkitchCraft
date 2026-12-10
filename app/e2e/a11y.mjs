@@ -19,9 +19,6 @@ const KNOWN = [
   { rule: 'color-contrast', match: /\.empty-brand/, why: 'Pink "SkitchCraft" word in the empty state, on grey: 2.4:1.' },
   { rule: 'color-contrast', match: /#set-tab-|\.seg-btn|\.policy-seg/, why: 'White text on the pink accent (selected items in Settings): 4.3:1, needs 4.5:1.' },
   { rule: 'color-contrast', match: /\.palette-group/, why: 'Group name in the selected command palette row: 3.6:1.' },
-  { rule: 'scrollable-region-focusable', match: /\.sticker-scroll|#set-pane/, why: 'A scrolling area that the keyboard cannot reach.' },
-  { rule: 'label-content-name-mismatch', match: /\.sb-btn/, why: 'Zoom button: its name "Zoom" does not contain the percentage it shows.' },
-  { rule: 'label-content-name-mismatch', match: /aria-labelledby="rec-/, why: 'Shortcut recorders in Settings: named by the action, but they show the key combination.' },
 ];
 
 /** Screens to check. `ready` is a selector that shows the screen is drawn; `act` opens it. */
@@ -39,6 +36,13 @@ const SCENES = [
 
 /** The KNOWN entry that covers this failing element, if any. */
 const known = (rule, selector) => KNOWN.find((k) => k.rule === rule && k.match.test(selector));
+
+/** Dialogs must give the focus back to the control that opened them. Each entry opens one with a key, then closes it with Esc. */
+const FOCUS_RETURN = [
+  { name: 'command palette', open: 'Control+k', ready: '#cmd-0' },
+  { name: 'settings', open: 'Control+,', ready: '#set-tab-general' },
+  { name: 'keyboard shortcuts', open: 'Control+/', ready: '[role="dialog"][aria-label="Keyboard shortcuts"]' },
+];
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const server = await createServer({ root, logLevel: 'error', server: { port: 4174, strictPort: false } });
@@ -73,6 +77,23 @@ try {
     failures += fresh.length;
     await context.close();
   }
+  // Focus return: start on the zoom button of the status bar, open and close each dialog.
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  await page.goto(base + IMAGE);
+  await page.waitForSelector('.gl-canvas', { timeout: 30_000 });
+  for (const d of FOCUS_RETURN) {
+    await page.focus('.sb-btn');
+    await page.keyboard.press(d.open);
+    await page.waitForSelector(d.ready);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector(d.ready, { state: 'detached' });
+    await page.waitForTimeout(100);
+    const back = await page.evaluate(() => document.activeElement?.classList.contains('sb-btn') ?? false);
+    console.log(`${back ? '✓' : '✗'} focus returns after closing the ${d.name}`);
+    if (!back) failures++;
+  }
+  await context.close();
 } finally {
   await browser.close();
   await server.close();

@@ -135,7 +135,8 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
           ))}
         </div>
       )}
-      <div className="sticker-scroll">
+      {/* Without a picture the emoji are disabled, so the list itself takes the focus: the keyboard can still scroll it. */}
+      <div className="sticker-scroll" role="group" aria-label={t('Emoji')} tabIndex={hasDoc ? undefined : 0}>
         {shown.length ? <div className="sticker-grid">{shown.map((e) => emojiItem(e.id))}</div> : <p className="muted-note">No emoji match “{query}”.</p>}
       </div>
       <section className="stamps" aria-label={t('Stamps')}>
