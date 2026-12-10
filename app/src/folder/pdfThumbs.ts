@@ -77,7 +77,7 @@ async function renderFirstPage(backend: Pick<Backend, 'readPdf'>, e: FolderEntry
     const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 0.82));
     page.cleanup(); canvas.width = canvas.height = 0;
     return { url: blob ? URL.createObjectURL(blob) : null, pages: doc.numPages };
-  } finally { void doc.destroy(); }
+  } finally { void doc.loadingTask.destroy(); } // pdfjs 6: a document is freed through its loading task
 }
 
 let shared: { backend: unknown; loader: ThumbLoader } | null = null;
