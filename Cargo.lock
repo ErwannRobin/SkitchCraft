@@ -2739,6 +2739,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "libwebp-sys"
+version = "0.14.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e9f5fb44f18054c7f3ceaab5c75ee33077edc79a25de3420eb8d7efda7b3de0e"
+dependencies = [
+ "cc",
+ "glob",
+ "pkg-config",
+]
+
+[[package]]
 name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4364,7 +4375,7 @@ dependencies = [
  "flate2",
  "image",
  "lcms2",
- "libwebp-sys",
+ "libwebp-sys 0.14.5",
  "objc2",
  "objc2-av-foundation",
  "objc2-core-foundation",
@@ -6275,7 +6286,7 @@ version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c071456adef4aca59bf6a583c46b90ff5eb0b4f758fc347cea81290288f37ce1"
 dependencies = [
- "libwebp-sys",
+ "libwebp-sys 0.9.6",
 ]
 
 [[package]]
