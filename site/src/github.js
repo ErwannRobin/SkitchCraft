@@ -1,7 +1,7 @@
 // Bug reports, crash reports and ideas sent as feedback become issues of the project's GitHub repository
 // (`env.GITHUB_REPO`, "owner/name", a private repository), made with the Worker secret `env.GITHUB_TOKEN`. Each issue is
 // labelled with its kind, the system and the app version, so they can be filtered on GitHub. GitHub creates a label the
-// first time it is used. Screenshots stay in Workers KV: the issue shows them inline from their public address
+// first time it is used. Screenshots stay in Workers KV: the issue shows them, folded, from their public address
 // (SCREENSHOT_PATH in src/shared.js), which GitHub fetches through its image proxy.
 // Praise and "other" stay in KV only (src/feedback.js).
 import { screenshotUrl } from "./shared.js";
@@ -43,7 +43,7 @@ function fenced(text) {
   return `${fence}text\n${text}\n${fence}`;
 }
 
-/** The issue's Markdown: the message as typed, a table of what came with it, and the diagnostics folded. */
+/** The issue's Markdown: the message as typed, a table of what came with it, and the screenshot and diagnostics folded. */
 export function issueBody(record, siteOrigin) {
   const shotUrl = record.screenshot ? screenshotUrl(record.screenshot, siteOrigin) : null;
   const shot = shotUrl ? `[open](${shotUrl}) (below)` : "none";
@@ -60,7 +60,7 @@ export function issueBody(record, siteOrigin) {
   ];
   const quoted = plain(record.message).split("\n").map((line) => `> ${line}`).join("\n");
   const parts = [quoted, "", "| | |", "|---|---|", ...rows.map(([k, v]) => `| ${k} | ${v} |`)];
-  if (shotUrl) parts.push("", `![Screenshot](${shotUrl})`);
+  if (shotUrl) parts.push("", "<details><summary>Screenshot</summary>", "", `![Screenshot](${shotUrl})`, "", "</details>");
   if (record.diagnostics) parts.push("", "<details><summary>Diagnostics</summary>", "", fenced(record.diagnostics), "", "</details>");
   parts.push("", "_Sent with SkitchCraft's feedback form._");
   return parts.join("\n");

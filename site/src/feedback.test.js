@@ -172,7 +172,7 @@ test("the screenshot of an issue stays in KV and the issue shows it from its pub
   assert.ok(shot);
   const address = `https://skitchcraft.example/api/feedback/screenshot/${shot.slice("feedback-shot:".length)}`;
   assert.ok(calls[0].body.body.includes(`| Screenshot | [open](${address}) (below) |`));
-  assert.ok(calls[0].body.body.includes(`![Screenshot](${address})`));
+  assert.ok(calls[0].body.body.includes(`<details><summary>Screenshot</summary>\n\n![Screenshot](${address})\n\n</details>`));
   const res = await worker.fetch(new Request(address), env);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("Content-Type"), "image/jpeg");
