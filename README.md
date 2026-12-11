@@ -99,6 +99,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 - **Inspector** with camera, lens, exposure, date and GPS metadata.
 - **Compare** two pictures side by side with synchronized zoom and pan.
 - **Copy text from any picture** (on macOS, through on-device text recognition).
+- **QR codes, barcodes and web addresses act as links** in any picture: point at one and click to open or copy it (codes are read offline, on every platform).
 
 ### 🪄 Quick edits
 - **Crop** with aspect ratios, **straighten** and **perspective** correction.
