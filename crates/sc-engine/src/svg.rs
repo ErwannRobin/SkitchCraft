@@ -2,7 +2,7 @@
 
 use std::io::Read;
 use std::path::Path;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 use resvg::{tiny_skia, usvg};
 
@@ -106,9 +106,9 @@ fn layer_depth(group: &usvg::Group, depth: u32) -> u32 {
     subs.extend(group.clip_path().map(|c| c.root()));
     subs.extend(group.mask().map(|m| m.root()));
     for f in group.filters() {
-        for p in f.primitives() {
-            if let usvg::filter::Kind::Image(i) = p.kind() {
-                subs.push(i.root());
+        for n in f.nodes() {
+            if let usvg::filtra_types::Primitive::Image(g) = &n.primitive {
+                subs.push(g);
             }
         }
     }
@@ -122,15 +122,10 @@ fn layer_depth(group: &usvg::Group, depth: u32) -> u32 {
     max
 }
 
-/// System fonts, loaded once.
-fn fontdb() -> Arc<usvg::fontdb::Database> {
-    static DB: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
-    DB.get_or_init(|| {
-        let mut db = usvg::fontdb::Database::new();
-        db.load_system_fonts();
-        Arc::new(db)
-    })
-    .clone()
+/// System fonts, loaded once (when text first needs a font).
+fn fonts() -> &'static usvg::FontdbResolver {
+    static FONTS: OnceLock<usvg::FontdbResolver> = OnceLock::new();
+    FONTS.get_or_init(usvg::FontdbResolver::system)
 }
 
 /// Render scale for an intrinsic size: `max(1, 2048 / long side)`, capped so the long side stays <= 8192.
@@ -144,21 +139,20 @@ pub(crate) fn render(bytes: &[u8], opts: &DecodeOptions) -> Result<Raster, Engin
     let bytes = plain_svg(bytes)?;
     // No filesystem access from `<image href>`; embedded data URLs only (and never gzip inside them).
     let data_resolver = usvg::ImageHrefResolver::default_data_resolver();
-    let options = usvg::Options {
-        fontdb: fontdb(),
-        image_href_resolver: usvg::ImageHrefResolver {
-            resolve_data: Box::new(move |mime, data, opts| {
+    let resolvers = usvg::Resolvers {
+        image_href: usvg::ImageHrefResolver {
+            resolve_data: Box::new(move |mime, data, opts, res| {
                 if is_gzip(&data) {
                     None
                 } else {
-                    data_resolver(mime, data, opts)
+                    data_resolver(mime, data, opts, res)
                 }
             }),
-            resolve_string: Box::new(|_, _| None),
+            resolve_string: Box::new(|_, _, _| None),
         },
-        ..usvg::Options::default()
+        font: fonts(),
     };
-    let tree = usvg::Tree::from_data(&bytes, &options)
+    let tree = usvg::Tree::from_data(&bytes, &usvg::Options::default(), &resolvers)
         .map_err(|e| EngineError::Decode(format!("svg: {e}")))?;
     let size = tree.size();
     let scale = render_scale(size.width(), size.height());
@@ -312,6 +306,61 @@ mod tests {
             "file content was drawn"
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn base64(data: &[u8]) -> String {
+        const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::new();
+        for c in data.chunks(3) {
+            let n = c
+                .iter()
+                .enumerate()
+                .fold(0u32, |n, (i, b)| n | u32::from(*b) << (16 - 8 * i));
+            for i in 0..4 {
+                out.push(if i <= c.len() {
+                    A[(n >> (18 - 6 * i) & 63) as usize] as char
+                } else {
+                    '='
+                });
+            }
+        }
+        out
+    }
+
+    fn opaque(r: &Raster) -> usize {
+        r.pixels.chunks(4).filter(|p| p[3] > 0).count()
+    }
+
+    #[test]
+    fn embedded_svgs_are_drawn_but_not_gzipped_ones() {
+        let with = |mime: &str, data: &[u8]| {
+            format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="40" height="40">
+                <image xlink:href="data:{mime};base64,{}" width="40" height="40"/></svg>"#,
+                base64(data)
+            )
+        };
+        // an SVG inside a data URL is drawn, a gzipped one is not (pictures are not drawn: no raster-images feature)
+        let r = render(
+            with("image/svg+xml", SVG.as_bytes()).as_bytes(),
+            &DecodeOptions::default(),
+        )
+        .unwrap();
+        assert!(opaque(&r) > 0);
+        let r = render(
+            with("image/svg+xml", &gzip(SVG.as_bytes())).as_bytes(),
+            &DecodeOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(opaque(&r), 0, "gzipped content was drawn");
+    }
+
+    #[test]
+    fn text_is_drawn_with_system_fonts() {
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="60">
+            <text x="10" y="45" font-size="40" font-family="sans-serif" fill="black">Hello</text></svg>"#;
+        let r = render(svg.as_bytes(), &DecodeOptions::default()).unwrap();
+        assert!(opaque(&r) > 1000, "no text drawn");
     }
 
     #[test]
