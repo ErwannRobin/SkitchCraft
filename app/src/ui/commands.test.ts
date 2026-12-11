@@ -236,3 +236,23 @@ describe('beside (Save As opens in the folder of the open file)', () => {
     expect(beside('shot.png', 'x.png')).toBe('x.png');
   });
 });
+
+describe('Read QR codes and barcodes', () => {
+  const read = (over: Partial<CommandHost>) => buildCommands(host(over)).find((c) => c.id === 'edit.readCodes');
+  it('reads the picture shown, found by "qr" and "barcode"', () => {
+    let ran = 0;
+    const c = read({ readCodes: () => { ran++; } })!;
+    expect(c.disabled).toBeFalsy();
+    c.run();
+    expect(ran).toBe(1);
+    const cmds = buildCommands(host({ readCodes: noop }));
+    expect(rankCommands(cmds, 'qr')[0].id).toBe('edit.readCodes');
+    expect(rankCommands(cmds, 'barcode').map((x) => x.id)).toContain('edit.readCodes');
+  });
+  it('needs a picture, not an animation or a video, and nothing covering it', () => {
+    expect(read({ readCodes: noop, hasDoc: false })!.disabled).toBe('Open an image first');
+    expect(read({ readCodes: noop, hasMedia: true })!.disabled).toBe('Not available for animations and videos');
+    expect(read({ readCodes: noop, covered: COVERED_REASON })!.disabled).toBe(COVERED_REASON);
+    expect(read({})).toBeUndefined();
+  });
+});

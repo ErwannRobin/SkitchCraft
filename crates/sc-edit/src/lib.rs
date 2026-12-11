@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 mod adjust;
 mod angle;
 mod background;
+pub mod codes;
 mod content;
 mod detect;
 mod extend;
