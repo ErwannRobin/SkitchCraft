@@ -285,6 +285,7 @@ Format support should be implemented through a controlled decoding and encoding 
 | SVG | Yes, rasterized for canvas display | No initial export | P1 |
 | AVIF | Yes, if decoder integration is reliable | P1 | P2 |
 | PSD | Yes, flattened composite only (8-bit RGB / grey) | No | P2 |
+| GIMP XCF | Yes, layers stacked into one picture | No | P2 |
 | RAW formats | Yes, with the system codec; else the embedded preview. No development controls | No | P2 |
 | PDF | Deferred | No | Out for initial release |
 | OpenRaster (.ora) | Yes | Yes | P1 |
