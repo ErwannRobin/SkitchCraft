@@ -48,6 +48,12 @@ Transporter, upload it, then pick the build in App Store Connect.
 Check each one on a sandboxed build before submitting. Status: **fixed in code** (still to confirm on a sandboxed
 build) or **to test** (nothing done yet: the result decides the fix).
 
+`make appstore-local` gives such a build on your Mac without TestFlight: the store build, signed with the sandbox
+entitlements (less the two team ID keys, which need a provisioning profile), started from Terminal so its errors show
+there. `IDENTITY="Apple Development"` signs with your certificate, so the Screen Recording permission stays between
+builds; `RUN=0` only builds. To see what the sandbox blocks:
+`log stream --style compact --predicate 'sender == "Sandbox"'`. It does not test the `.pkg` or App Review.
+
 - **Private APIs.**
   - *WebKit's `_setWindowOcclusionDetectionEnabled:`* — **fixed in code.** `windows.rs` (`keep_painting`) calls it only
     with the `webkit-private` feature, which the store build leaves out. Cost: in the store build a transparent
