@@ -46,7 +46,7 @@ Transporter, upload it, then pick the build in App Store Connect.
 ## Open points before the first submission
 
 Check each one on a sandboxed build before submitting. Status: **fixed in code** (still to confirm on a sandboxed
-build) or **to test** (nothing done yet: the result decides the fix).
+build), **to test** (nothing done yet: the result decides the fix) or **tested** (checked with `make appstore-local`).
 
 `make appstore-local` gives such a build on your Mac without TestFlight: the store build, signed with the sandbox
 entitlements (less the two team ID keys, which need a provisioning profile), started from Terminal so its errors show
@@ -55,20 +55,20 @@ builds; `RUN=0` only builds. To see what the sandbox blocks:
 `log stream --style compact --predicate 'sender == "Sandbox"'`. It does not test the `.pkg` or App Review.
 
 - **Private APIs.**
-  - *WebKit's `_setWindowOcclusionDetectionEnabled:`* — **fixed in code.** `windows.rs` (`keep_painting`) calls it only
-    with the `webkit-private` feature, which the store build leaves out. Cost: in the store build a transparent
-    window moved to another screen may stop painting until it is moved again. Check this when testing.
-  - *Tauri's `macOSPrivateApi`* (transparent capture and recording overlays, the main window's drag tab) — **to
-    test.** If the overlays cannot work with public window APIs, submit and see whether App Review accepts it.
-- **Screenshots** run `/usr/sbin/screencapture` — **to test.** A sandboxed app's child process is sandboxed too: check
-  that capture still works and writes its file. If it does not, still capture moves to ScreenCaptureKit.
-- **Screen recordings** — **fixed in code, to test.** `screencapture -v` as a sandboxed child process does not record.
+  - *WebKit's `_setWindowOcclusionDetectionEnabled:`* — **tested.** `windows.rs` (`keep_painting`) calls it only
+    with the `webkit-private` feature, which the store build leaves out. A transparent window moved to another screen
+    behaves as in the direct download.
+  - *Tauri's `macOSPrivateApi`* (transparent capture and recording overlays, the main window's drag tab) — **tested:
+    works in the sandbox.** It is still a private API: App Review decides. If it is rejected, the overlays need public
+    window APIs.
+- **Screenshots** run `/usr/sbin/screencapture` — **tested: works** in the sandbox.
+- **Screen recordings** — **fixed in code, tested: records.** `screencapture -v` as a sandboxed child process does not record.
   In the sandbox (macOS 15+) every recording uses the in-process ScreenCaptureKit recorder (`sc-capture`,
   `screen_mac.rs`), with the pointer shown or not. Below macOS 15 it still runs `screencapture` and fails. The video
   is saved in the real `~/Movies/SkitchCraft`, not in the container (entitlement
   `com.apple.security.assets.movies.read-write`). To check: record with and without the pointer, with the
   microphone, with a pause, and a region; open the saved file.
-- **Folders and recent files** — **fixed in code.** The sandbox gives access to a file or folder the user picked only
+- **Folders and recent files** — **tested.** The sandbox gives access to a file or folder the user picked only
   until the app quits. When a path enters the recents list, `bookmarks.rs` stores a security-scoped bookmark of it
   (table `bookmarks` in `workspace.db`); at launch it resolves each one and starts access, before the recents are
   read. A bookmark that no longer resolves is dropped; a stale one is made again. This runs only in the sandbox
@@ -76,7 +76,7 @@ builds; `RUN=0` only builds. To see what the sandbox blocks:
   file and a folder, quit, relaunch, reopen both from File ▸ Open Recent. Recents recorded before this change have no
   bookmark: open them once from the Open panel. The list of cloud folders (iCloud Drive, Dropbox...) is still empty:
   the app's home folder is its container.
-- **Set Desktop Picture** may be refused in the sandbox — **to test.** If refused, hide the command in the store build.
+- **Set Desktop Picture** (Share menu) — **tested: works** in the sandbox.
 - **Data folder** — **decision needed.** The sandboxed app keeps its data in
   `~/Library/Containers/com.skitchcraft.mac/`, not in the folder of the direct download: both versions do not share
   their workspace.
