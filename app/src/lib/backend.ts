@@ -320,7 +320,7 @@ export interface Backend {
 const RAW_EXTENSIONS = ['dng', 'cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'raf', 'orf', 'rw2', 'rwl', 'pef', 'srw', 'x3f', 'erf', '3fr', 'fff', 'iiq', 'mos', 'mef', 'mrw', 'kdc', 'dcr'];
 const IMAGE_EXTENSIONS = [
   'skitchcraft', 'pdf', 'jpg', 'jpeg', 'png', 'apng', 'webp', 'gif', 'avif', 'heic', 'heif', 'hif', 'jxl', 'bmp', 'tif', 'tiff', 'ico', 'tga',
-  'exr', 'hdr', 'qoi', 'psd', 'svg', 'svgz', 'ora', ...RAW_EXTENSIONS, 'mp4', 'm4v', 'mov', 'webm', 'mkv',
+  'exr', 'hdr', 'qoi', 'psd', 'xcf', 'svg', 'svgz', 'ora', ...RAW_EXTENSIONS, 'mp4', 'm4v', 'mov', 'webm', 'mkv',
 ];
 /** Extensions the media viewer may open (animated images, videos, AVIF): checked with probeMedia before the engine. */
 export const MEDIA_EXTENSIONS = new Set(['gif', 'png', 'apng', 'webp', 'avif', 'avifs', 'mp4', 'm4v', 'mov', 'webm', 'mkv', 'ogv', 'avi', '3gp']);

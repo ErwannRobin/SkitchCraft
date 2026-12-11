@@ -1,4 +1,5 @@
-//! Formats that do not go through `image`'s reader alone: JPEG XL, PSD, HEIC / HEIF and camera RAW,
+//! Formats that do not go through `image`'s reader alone: JPEG XL, PSD, GIMP's XCF (in `xcf.rs`), HEIC / HEIF and
+//! camera RAW,
 //! plus the tone curve of the linear float formats (OpenEXR, Radiance HDR).
 
 use crate::error::EngineError;
@@ -20,6 +21,7 @@ pub const RAW_EXTENSIONS: &[&str] = &[
 pub(crate) enum Special {
     Jxl,
     Psd,
+    Xcf,
     Heif,
     Raw,
 }
@@ -33,7 +35,7 @@ pub(crate) fn has_ext(path: &Path, list: &[&str]) -> bool {
     ext_lower(path).is_some_and(|e| list.contains(&e.as_str()))
 }
 
-/// The special kind of a file: RAW and HEIF by extension (RAW files look like TIFF), JPEG XL and PSD by content.
+/// The special kind of a file: RAW and HEIF by extension (RAW files look like TIFF), JPEG XL, PSD and XCF by content.
 pub(crate) fn special_of_path(path: &Path) -> Option<Special> {
     if has_ext(path, RAW_EXTENSIONS) {
         return Some(Special::Raw);
@@ -57,7 +59,7 @@ pub(crate) fn special_of_path(path: &Path) -> Option<Special> {
     special_of_bytes(&head[..n])
 }
 
-/// JPEG XL, PSD or HEIF from the first bytes of a file.
+/// JPEG XL, PSD, XCF or HEIF from the first bytes of a file.
 pub(crate) fn special_of_bytes(b: &[u8]) -> Option<Special> {
     const JXL_BOX: &[u8] = &[
         0, 0, 0, 0x0C, b'J', b'X', b'L', b' ', 0x0D, 0x0A, 0x87, 0x0A,
@@ -67,6 +69,9 @@ pub(crate) fn special_of_bytes(b: &[u8]) -> Option<Special> {
     }
     if b.starts_with(b"8BPS") {
         return Some(Special::Psd);
+    }
+    if crate::xcf::is_xcf(b) {
+        return Some(Special::Xcf);
     }
     if b.len() >= 12 && &b[4..8] == b"ftyp" {
         let brand = &b[8..12];
@@ -93,7 +98,7 @@ pub(crate) struct Pixels {
     pub has_alpha: bool,
 }
 
-fn too_large(width: u32, height: u32, max_pixels: u64) -> Result<(), EngineError> {
+pub(crate) fn too_large(width: u32, height: u32, max_pixels: u64) -> Result<(), EngineError> {
     if width == 0 || height == 0 || u64::from(width) * u64::from(height) > max_pixels {
         return Err(EngineError::TooLarge {
             width,

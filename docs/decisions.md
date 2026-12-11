@@ -139,6 +139,10 @@ Each window (`main`, `w<N>`) has its own document, folder listing, undo history 
   `jxl-oxide` (MIT / Apache-2.0, rendered in sRGB with `lcms2`); Photoshop through `psd` (MIT / Apache-2.0).
 - **PSD is open-only and flattened:** the composite stored in the file ("Maximize compatibility"), 8-bit RGB or grey.
   CMYK, Lab, 16/32-bit and `.psb` give a clear "unsupported" message. Layers are not imported.
+- **GIMP's XCF is open-only and flattened, by our own reader** (`crates/sc-engine/src/xcf.rs`): the file keeps no
+  flattened copy, so the visible layers are stacked like GIMP does (masks, groups, pass-through, opacity, most modes;
+  GIMP 2.10's modes in linear light, the legacy ones in sRGB). Every version, colour model and precision is read. The
+  HSV / LCH modes are close, not exact; Erase, Color erase, Merge and Split give an "unsupported" message.
 - **EXR and HDR are linear light:** values are clipped at 1.0, then the sRGB curve is applied. No tone mapping.
 - **HEIC / HEIF and camera RAW use the system decoder** (`crates/sc-oscodec`): ImageIO on macOS, WIC on Windows
   (Microsoft's HEIF + HEVC and Raw Image extensions). We ship no HEVC decoder (patents) and no RAW decoder (the Rust

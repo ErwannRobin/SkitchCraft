@@ -12,6 +12,7 @@ mod svg;
 mod video;
 #[cfg(target_os = "macos")]
 mod video_mac;
+mod xcf;
 
 pub use decode::{DecodeOptions, DecodeTimings, Raster, SourceInfo, decode_bytes, decode_file};
 pub use encode::{EncodedImage, ExportFormat, encode, export_format_for_path, thumbnail};

@@ -224,3 +224,42 @@ fn extension_lists_are_lowercase_and_distinct() {
     }
     assert!(!RAW_EXTENSIONS.iter().any(|e| HEIF_EXTENSIONS.contains(e)));
 }
+
+/// GIMP files against the flattened PNG GIMP itself exported (`tests/fixtures/xcf/make.scm`).
+#[test]
+fn xcf_layers_are_stacked_like_gimp() {
+    // Linear-light files differ by a few levels in dark Multiply areas.
+    for (name, bits, tolerance) in [
+        ("rgb8", 8, 0),
+        ("grey8", 8, 0),
+        ("indexed", 8, 0),
+        ("rgbhalf", 16, 0),
+        ("rgbfloat", 32, 6),
+    ] {
+        let (r, info, _) = decode_file(
+            &fixture(&format!("xcf/{name}.xcf")),
+            &DecodeOptions::default(),
+        )
+        .unwrap();
+        let (gimp, _, _) = decode_file(
+            &fixture(&format!("xcf/{name}.png")),
+            &DecodeOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(info.format, "xcf", "{name}");
+        assert_eq!(info.source_bit_depth, bits, "{name}");
+        assert_eq!((r.width, r.height), (gimp.width, gimp.height), "{name}");
+        let worst = r
+            .pixels
+            .iter()
+            .zip(&gimp.pixels)
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap();
+        assert!(worst <= tolerance, "{name}: off by {worst}");
+    }
+    // From memory too.
+    let bytes = std::fs::read(fixture("xcf/rgb8.xcf")).unwrap();
+    let (r, info, _) = decode_bytes(&bytes, &DecodeOptions::default()).unwrap();
+    assert_eq!((info.format.as_str(), r.width, r.height), ("xcf", 150, 90));
+}

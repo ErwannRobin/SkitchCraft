@@ -22,9 +22,9 @@ pub use watch::{Change, ChangeKind, DEBOUNCE, Watcher};
 /// Microsoft's extensions) the engine says so when they are opened (RAW still shows its embedded preview).
 pub const SUPPORTED_EXTENSIONS: &[&str] = &[
     "jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "svg", "svgz", "ora", "pdf", "ico",
-    "tga", "exr", "hdr", "qoi", "jxl", "psd", "heic", "heif", "hif", "dng", "cr2", "cr3", "crw",
-    "nef", "nrw", "arw", "srf", "sr2", "raf", "orf", "rw2", "rwl", "pef", "srw", "x3f", "erf",
-    "3fr", "fff", "iiq", "mos", "mef", "mrw", "kdc", "dcr",
+    "tga", "exr", "hdr", "qoi", "jxl", "psd", "xcf", "heic", "heif", "hif", "dng", "cr2", "cr3",
+    "crw", "nef", "nrw", "arw", "srf", "sr2", "raf", "orf", "rw2", "rwl", "pef", "srw", "x3f",
+    "erf", "3fr", "fff", "iiq", "mos", "mef", "mrw", "kdc", "dcr",
 ];
 
 /// Version of the thumbnail cache key scheme. Bump to invalidate every cached thumbnail.
@@ -781,6 +781,13 @@ mod tests {
         psd.extend_from_slice(&[0, 0, 0, 7, 0, 0, 0, 9, 0, 8, 0, 3]);
         fs::write(&p, &psd).unwrap();
         assert_eq!(read_dimensions(&p), Some((9, 7)));
+        let p = dir.path().join("a.xcf");
+        fs::write(
+            &p,
+            include_bytes!("../../sc-engine/tests/fixtures/xcf/rgb8.xcf"),
+        )
+        .unwrap();
+        assert_eq!(read_dimensions(&p), Some((150, 90)));
         let p = dir.path().join("a.qoi");
         image::RgbaImage::new(5, 2).save(&p).unwrap();
         assert_eq!(read_dimensions(&p), Some((5, 2)));
