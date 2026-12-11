@@ -35,6 +35,8 @@ interface Deps {
   isBusy(): boolean;
   /** The item's own source file was overwritten: its annotations are now part of the file. */
   replacedOriginal(key: string): void | Promise<void>;
+  /** Saved to another file: the file the item came from stays a recent file too (nothing for a capture or paste). */
+  rememberSource?(key: string): void | Promise<void>;
   /** Kind of the item (default: a picture), and the writers of the destinations that are not a picture file. */
   destination?(key: string): SaveDestination;
   saveDocument?(): Promise<boolean>;
@@ -80,8 +82,11 @@ export function useSave(d: Deps) {
       wrote.current.set(path, Date.now());
       targets.current.set(item.key, { path: r.outPath, size: st?.size ?? r.bytes, modifiedMs: st?.modifiedMs ?? null, options });
       markSaved(item.key, item.history);
-      if (item.sourcePath && samePath(r.outPath, item.sourcePath, caseInsensitive || mac)) await deps.current.replacedOriginal(item.key);
-      void backend.recentAdd(r.outPath, { fileType: options.format, width: r.width, height: r.height }).catch(() => {});
+      const overSource = !!item.sourcePath && samePath(r.outPath, item.sourcePath, caseInsensitive || mac);
+      if (overSource) await deps.current.replacedOriginal(item.key);
+      // the source first, so the new file is the newest recent file
+      const source = overSource ? Promise.resolve() : Promise.resolve().then(() => deps.current.rememberSource?.(item.key)).catch(() => {});
+      void source.then(() => backend.recentAdd(r.outPath, { fileType: options.format, width: r.width, height: r.height })).catch(() => {});
       notify('save', `Saved ${r.width}×${r.height} · ${fmtBytes(r.bytes)}`, [r.outPath, ...r.warnings, r.redactionsVerified ? '' : 'Redactions NOT verified'].filter(Boolean).join('\n'));
       return true;
     } catch (e) { fail(e); return false; } finally { setBusy(false); }
