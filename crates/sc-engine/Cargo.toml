@@ -18,7 +18,7 @@ psd = "0.3" # the flattened image of Photoshop documents
 lcms2 = { version = "6", features = ["static"] } # built in: a system copy (Homebrew) breaks the signed app
 png = "0.18"
 rayon = "1.12.0"
-resvg = { version = "0.50.0", default-features = false, features = ["svgz", "text", "system-fonts"] }
+resvg = { version = "0.51.0", default-features = false, features = ["svgz", "text", "system-fonts"] }
 serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2"
 sc-ora = { version = "0.2.0", path = "../sc-ora" }
