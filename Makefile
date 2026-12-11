@@ -20,7 +20,7 @@ SELFTEST_REPORT ?= target/selftest.json
         typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export version release-notes release-notes-upload release-mac release-mac-upload release-mac-setup release-windows release-windows-upload release-windows-setup \
         bundle-linux release-linux release-linux-upload release-linux-setup \
         bundle-linux-arm64 release-linux-arm64 release-linux-arm64-upload release-linux-arm64-setup \
-        release-all release-mac-appstore appstore-local promo promo-studio promo-test \
+        release-all release-mac-appstore release-mac-appstore-upload appstore-local promo promo-studio promo-test \
         pull prune clean distclean
 
 help: ## List available targets
@@ -163,8 +163,11 @@ release-linux-arm64-upload: $(SITE_DEPS) ## Upload the ARM64 Linux release alrea
 release-linux-arm64-setup: ## What an ARM64 Linux build needs (on a Mac, its Docker image): release-linux-setup with ARCH=aarch64
 	@ARCH=aarch64 ./scripts/release/linux-setup.sh
 
-release-mac-appstore: $(APP_DEPS) ## Build the Mac App Store package (.pkg) here, for Transporter (docs/app-store.md)
+release-mac-appstore: $(APP_DEPS) ## Build the Mac App Store package (.pkg) here and upload it to App Store Connect (UPLOAD=0: build only; docs/app-store.md)
 	@./scripts/release/appstore.sh
+
+release-mac-appstore-upload: ## Upload the last Mac App Store package to App Store Connect, without building again (PKG=path)
+	@./scripts/release/appstore-upload.sh
 
 appstore-local: $(APP_DEPS) ## On a Mac: build the App Store version and run it in the App Sandbox, no TestFlight (IDENTITY=, RUN=0)
 	@./scripts/release/appstore-local.sh
