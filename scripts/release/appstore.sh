@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the Mac App Store package (.pkg) on this Mac, ready to upload with Apple's Transporter app.
-# Run it with `make release-mac-appstore`. Setup and limits: docs/app-store.md.
+# Builds the Mac App Store package (.pkg) on this Mac, then uploads it to App Store Connect (appstore-upload.sh, after
+# asking). Run it with `make release-mac-appstore`. Setup and limits: docs/app-store.md.
 #
 #   APPLE_TEAM_ID=ABCDE12345  required: the team ID (developer.apple.com, Account, Membership details)
 #   PROFILE=path              required: the "Mac App Store Connect" provisioning profile of the app's bundle ID
@@ -8,6 +8,8 @@
 #   INSTALLER_IDENTITY=name   certificate that signs the package (default "3rd Party Mac Developer Installer")
 #   BUILD=n                   build number (CFBundleVersion); each upload of a version needs a higher one
 #                             (default: one more than the last package built here for this version, else 1)
+#   UPLOAD=0                  build only, do not upload (later: make release-mac-appstore-upload)
+#   YES=1                     upload without asking
 #
 # APPLE_TEAM_ID, PROFILE, APP_IDENTITY and INSTALLER_IDENTITY are saved in .appstore.env (git-ignored) after the first
 # build that gets past the checks, so the next builds need no variables. Variables given on the command line win.
@@ -103,4 +105,8 @@ xcrun productbuild --sign "$INSTALLER_IDENTITY" --component "$app" /Applications
 
 echo
 echo "Built $pkg (version $version, build $BUILD)."
-echo "Upload it with Apple's Transporter app, then pick the build in App Store Connect."
+if [ "${UPLOAD:-1}" = 0 ]; then
+  echo "Upload it with make release-mac-appstore-upload (or Apple's Transporter app)."
+  exit 0
+fi
+exec ./scripts/release/appstore-upload.sh "$pkg"

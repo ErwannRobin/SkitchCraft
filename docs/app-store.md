@@ -9,7 +9,7 @@ from the direct download (`make release-mac`, [beta.md](beta.md)) in three ways:
 - **No updater, no private WebKit call.** It is built with `cargo --no-default-features`, which leaves out two
   features of `sc-app`: `updater` (the Settings sheet hides the update section; the App Store updates the app) and
   `webkit-private` (see "Private APIs" below).
-- **Package.** It ends as a signed `.pkg` for Apple's Transporter app, not a `.dmg`.
+- **Package.** It ends as a signed `.pkg`, uploaded to App Store Connect, not a `.dmg`.
 
 [`app/src-tauri/tauri.appstore.conf.json`](../app/src-tauri/tauri.appstore.conf.json) holds the rest of the App Store
 configuration (category, no updater settings).
@@ -38,8 +38,14 @@ The script saves them in `.appstore.env` (git-ignored, at the root of the reposi
 
 `BUILD` is the build number. Each upload of the same version needs a higher one. By default it is one more than the
 last package built here for this version (`target/release-appstore/<version>-<build>/`), else 1. After `make clean`,
-or when another Mac uploaded builds, give it yourself (`BUILD=5 make release-mac-appstore`). Open the package in
-Transporter, upload it, then pick the build in App Store Connect.
+or when another Mac uploaded builds, give it yourself (`BUILD=5 make release-mac-appstore`).
+
+After the build, the script asks to upload the package to App Store Connect (`xcrun altool --upload-app`, as
+Transporter does). It logs in with the Apple ID and app-specific password that `make release-mac-setup` saved in the
+keychain for notarization (`APPLE_ID` and `APPLE_PASSWORD` win when set). `YES=1` uploads without asking, `UPLOAD=0`
+only builds. `make release-mac-appstore-upload` uploads the last package built (`PKG=path`: another one) without
+building again. Apple then processes the build (often 10-30 minutes) and it shows in App Store Connect, TestFlight.
+Transporter still works for a manual upload.
 
 `APP_IDENTITY` and `INSTALLER_IDENTITY` choose other certificates than the defaults.
 
