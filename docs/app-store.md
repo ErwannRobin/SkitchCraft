@@ -6,9 +6,10 @@ from the direct download (`make release-mac`, [beta.md](beta.md)) in three ways:
 - **App Sandbox.** It is signed with [`app/src-tauri/appstore/Entitlements.plist`](../app/src-tauri/appstore/Entitlements.plist):
   sandbox, network client (feedback form), files the user picks, app-scoped bookmarks (recent files), the Movies
   folder (saved recordings), camera and microphone (recordings).
-- **No updater, no private WebKit call.** It is built with `cargo --no-default-features`, which leaves out two
-  features of `sc-app`: `updater` (the Settings sheet hides the update section; the App Store updates the app) and
-  `webkit-private` (see "Private APIs" below).
+- **No updater, no private WebKit call, no launch at login.** It is built with `cargo --no-default-features`, which
+  leaves out three features of `sc-app`: `updater` (the Settings sheet hides the update section; the App Store updates
+  the app), `webkit-private` (see "Private APIs" below) and `autostart` (a sandboxed app cannot install a launch
+  agent; the Settings sheet hides "Open at login").
 - **Package.** It ends as a signed `.pkg`, uploaded to App Store Connect, not a `.dmg`.
 
 [`app/src-tauri/tauri.appstore.conf.json`](../app/src-tauri/tauri.appstore.conf.json) holds the rest of the App Store

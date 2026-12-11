@@ -176,7 +176,8 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     } catch { return false; }
   }, [backend]);
 
-  const capture = useCallback((mode: CaptureMode) => {
+  /** `hideWindow`: the window is not on screen (a capture from the menu icon); it stays hidden whatever the setting. */
+  const capture = useCallback((mode: CaptureMode, hideWindow = false) => {
     if (capturingRef.current) return;
     // Linux without a screenshot tool: how to install one
     const caps = capsRef.current;
@@ -186,7 +187,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
       try {
         if ((await backend.capturePermission()) === 'denied') { showPermission(mode); return; }
         setCapturing(mode);
-        const hide = (await backend.prefGet<boolean>('capture.hideWindow')) ?? true;
+        const hide = hideWindow || ((await backend.prefGet<boolean>('capture.hideWindow')) ?? true);
         const summary = await backend.captureScreen(mode, hide);
         if (!summary) return;
         const copied = await copyCapture(summary);
@@ -392,7 +393,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     let live = true;
     const offs: (() => void)[] = [];
     const sub = (p: Promise<() => void>) => { void p.then((off) => { if (live) offs.push(off); else off(); }).catch(() => {}); };
-    sub(backend.onCaptureShortcut((m) => { if (!modalRef.current && !hostRef.current.isModalOpen()) captureRef.current(m); }));
+    sub(backend.onCaptureShortcut((m, away) => { if (!modalRef.current && !hostRef.current.isModalOpen()) captureRef.current(m, away); }));
     // a record shortcut starts the recording where the user is (a full-screen app too): this window stays hidden
     sub(backend.onRecordShortcut((m) => { if (!modalRef.current && !hostRef.current.isModalOpen()) recordRef.current(m); }));
     // Listen first, then tell the host we are ready: it hands over paths that arrived (second launch, Finder) before that.

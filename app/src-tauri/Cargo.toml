@@ -19,17 +19,19 @@ name = "sc_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
-default = ["updater", "webkit-private"]
+default = ["updater", "webkit-private", "autostart"]
 updater = ["dep:tauri-plugin-updater"]
 # WebKit's private `_setWindowOcclusionDetectionEnabled:` (windows.rs, keep_painting); left out of the Mac App Store
 # build (`--no-default-features`, docs/app-store.md), where App Review can reject private API calls
 webkit-private = []
+# launch at login (tray.rs); left out of the Mac App Store build, where a sandboxed app cannot install a launch agent
+autostart = ["dep:tauri-plugin-autostart"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["macos-private-api", "protocol-asset"] }
+tauri = { version = "2", features = ["macos-private-api", "protocol-asset", "tray-icon", "image-png"] }
 tauri-plugin-dialog = "2"
 # drag the flattened image out of the window (status-bar tab)
 tauri-plugin-drag = "2.1"
@@ -58,6 +60,8 @@ tauri-plugin-updater = { version = "2", optional = true }
 tauri-plugin-log = "2"
 log = "0.4"
 os_info = "3"
+# launch at login (tray.rs); left out of the Mac App Store build (`--no-default-features`, docs/app-store.md)
+tauri-plugin-autostart = { version = "2", optional = true }
 
 [dev-dependencies]
 tempfile = "3"

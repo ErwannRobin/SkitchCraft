@@ -18,6 +18,7 @@ mod share;
 mod shortcuts;
 mod state;
 mod support;
+mod tray;
 mod windows;
 
 use std::ffi::OsString;
@@ -80,6 +81,9 @@ pub fn run() {
     // The Mac App Store build has no updater (docs/app-store.md).
     #[cfg(feature = "updater")]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    // launch at login; not in the Mac App Store build (docs/app-store.md)
+    #[cfg(feature = "autostart")]
+    let builder = builder.plugin(tray::autostart_plugin());
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_drag::init())
@@ -128,6 +132,8 @@ pub fn run() {
             record::setup(app)?;
             files::setup(app)?;
             windows::setup(app)?;
+            // last: the menu icon lists the capture modes and shortcuts, then the first window shows
+            tray::setup(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -226,6 +232,8 @@ pub fn run() {
             commands::new_blank_document,
             shortcuts::capture_shortcuts,
             shortcuts::set_capture_shortcuts,
+            tray::tray_settings,
+            tray::set_tray_settings,
             session::recent_list,
             session::recent_add,
             session::recent_clear,

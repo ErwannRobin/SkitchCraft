@@ -907,5 +907,18 @@ const strings: Record<string, string> = {
   "QR code": "QR 코드",
   "Reading the picture…": "이미지를 읽는 중…",
   "No QR code or barcode found in this picture.": "이 이미지에서 QR 코드나 바코드를 찾지 못했습니다.",
+  "Icon and startup": "아이콘 및 시작",
+  "Show the icon in the menu bar": "메뉴 막대에 아이콘 표시",
+  "Show the icon in the notification area": "알림 영역에 아이콘 표시",
+  "Show the icon in the system tray": "시스템 트레이에 아이콘 표시",
+  "Its menu starts a capture or a recording from any app.": "메뉴에서 어떤 앱에서든 캡처나 녹화를 시작합니다.",
+  "On GNOME, the icon needs the AppIndicator extension.": "GNOME에서는 아이콘에 AppIndicator 확장 프로그램이 필요합니다.",
+  "Keep running in the menu bar when all windows are closed": "모든 창을 닫아도 메뉴 막대에서 계속 실행",
+  "Keep running in the background when all windows are closed": "모든 창을 닫아도 백그라운드에서 계속 실행",
+  "The Dock icon is hidden until a window opens.": "창이 열릴 때까지 Dock 아이콘이 숨겨집니다.",
+  "Open at login": "로그인할 때 열기",
+  "When it keeps running in the background, it starts without a window.": "백그라운드에서 계속 실행하는 경우 창 없이 시작합니다.",
+  "Could not change the launch at login: {reason}": "로그인 시 열기를 변경할 수 없습니다: {reason}",
+  "Open SkitchCraft": "SkitchCraft 열기",
 };
 export default strings;

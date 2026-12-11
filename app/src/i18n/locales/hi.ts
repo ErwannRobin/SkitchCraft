@@ -907,5 +907,18 @@ const strings: Record<string, string> = {
   "QR code": "QR कोड",
   "Reading the picture…": "चित्र पढ़ा जा रहा है…",
   "No QR code or barcode found in this picture.": "इस चित्र में कोई QR कोड या बारकोड नहीं मिला।",
+  "Icon and startup": "आइकन और स्टार्टअप",
+  "Show the icon in the menu bar": "मेन्यू बार में आइकन दिखाएँ",
+  "Show the icon in the notification area": "सूचना क्षेत्र में आइकन दिखाएँ",
+  "Show the icon in the system tray": "सिस्टम ट्रे में आइकन दिखाएँ",
+  "Its menu starts a capture or a recording from any app.": "इसका मेन्यू किसी भी ऐप से कैप्चर या रिकॉर्डिंग शुरू करता है।",
+  "On GNOME, the icon needs the AppIndicator extension.": "GNOME पर आइकन के लिए AppIndicator एक्सटेंशन चाहिए।",
+  "Keep running in the menu bar when all windows are closed": "सभी विंडो बंद होने पर मेन्यू बार में चलता रहे",
+  "Keep running in the background when all windows are closed": "सभी विंडो बंद होने पर बैकग्राउंड में चलता रहे",
+  "The Dock icon is hidden until a window opens.": "कोई विंडो खुलने तक Dock आइकन छिपा रहता है।",
+  "Open at login": "लॉग इन पर खोलें",
+  "When it keeps running in the background, it starts without a window.": "बैकग्राउंड में चलते रहने पर यह बिना विंडो के शुरू होता है।",
+  "Could not change the launch at login: {reason}": "लॉग इन पर खोलना नहीं बदला जा सका: {reason}",
+  "Open SkitchCraft": "SkitchCraft खोलें",
 };
 export default strings;

@@ -907,5 +907,18 @@ const strings: Record<string, string> = {
   "QR code": "QR kodu",
   "Reading the picture…": "Resim okunuyor…",
   "No QR code or barcode found in this picture.": "Bu resimde QR kodu veya barkod bulunamadı.",
+  "Icon and startup": "Simge ve başlangıç",
+  "Show the icon in the menu bar": "Simgeyi menü çubuğunda göster",
+  "Show the icon in the notification area": "Simgeyi bildirim alanında göster",
+  "Show the icon in the system tray": "Simgeyi sistem tepsisinde göster",
+  "Its menu starts a capture or a recording from any app.": "Menüsü herhangi bir uygulamadan ekran görüntüsü veya kayıt başlatır.",
+  "On GNOME, the icon needs the AppIndicator extension.": "GNOME’da simge için AppIndicator uzantısı gerekir.",
+  "Keep running in the menu bar when all windows are closed": "Tüm pencereler kapanınca menü çubuğunda çalışmaya devam et",
+  "Keep running in the background when all windows are closed": "Tüm pencereler kapanınca arka planda çalışmaya devam et",
+  "The Dock icon is hidden until a window opens.": "Bir pencere açılana kadar Dock simgesi gizlenir.",
+  "Open at login": "Oturum açıldığında aç",
+  "When it keeps running in the background, it starts without a window.": "Arka planda çalışmaya devam ediyorsa penceresiz başlar.",
+  "Could not change the launch at login: {reason}": "Oturum açılışında açma değiştirilemedi: {reason}",
+  "Open SkitchCraft": "SkitchCraft’ı aç",
 };
 export default strings;

@@ -30,7 +30,7 @@ pub struct CaptureShortcuts {
 }
 
 /// Which shortcut: a capture (picture) or a recording (video) of a mode. JSON: the [`CaptureShortcuts`] key.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ShortcutKey {
     Region,
@@ -186,6 +186,19 @@ fn key_for(state: &ShortcutState, pressed: &Shortcut) -> Option<ShortcutKey> {
         })
 }
 
+/// The accelerators that work now, by shortcut (for the menu icon's items).
+pub fn current(app: &AppHandle) -> std::collections::HashMap<ShortcutKey, String> {
+    let Some(rt) = app.try_state::<ShortcutRuntime>() else {
+        return Default::default();
+    };
+    let state = rt.get();
+    entries(&state.shortcuts)
+        .into_iter()
+        .filter(|(key, _)| !state.errors.iter().any(|e| e.key == *key))
+        .filter_map(|(key, acc)| Some((key, acc?.to_owned())))
+        .collect()
+}
+
 /// Unregisters everything and registers `wanted`; returns what is active plus the failures.
 fn apply(app: &AppHandle, wanted: CaptureShortcuts) -> ShortcutState {
     let gs = app.global_shortcut();
@@ -224,10 +237,12 @@ fn on_shortcut(app: &AppHandle, key: ShortcutKey) {
     if crate::record::stop_if_recording(app) {
         return;
     }
+    let (mode, record) = key.action();
+    // background mode with every window closed: as from the menu icon (a window opens for it)
     let Some(window) = crate::windows::focused_window(app) else {
+        crate::tray::shortcut_without_window(app, mode, record);
         return;
     };
-    let (mode, record) = key.action();
     let quiet = record
         && sc_capture::capabilities().video_modes.contains(&mode)
         && sc_capture::permission() != sc_capture::Permission::Denied;
@@ -298,6 +313,7 @@ pub fn set_capture_shortcuts(
     let state = apply(&app, shortcuts);
     crate::session::set_pref_value(&app, PREF_KEY, value);
     runtime.set(state.clone());
+    crate::tray::rebuild(&app);
     Ok(state)
 }
 

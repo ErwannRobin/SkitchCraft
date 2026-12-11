@@ -133,7 +133,7 @@ fn open_paths_in_focused(app: &AppHandle, mut paths: Vec<String>) {
             reveal(&w);
         }
         None if state.started.load(Ordering::SeqCst) => {
-            let _ = open_window(app, paths);
+            let _ = open_window(app, paths, true);
         }
         None => state.queue("main", paths),
     }
@@ -161,9 +161,8 @@ pub fn single_instance_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri_plugin_single_instance::init(|app, argv, cwd| {
         let paths = crate::initial_paths_from_args(resolve_args(argv, &cwd));
         if paths.is_empty() {
-            if let Some(w) = focused_window(app) {
-                reveal(&w);
-            }
+            // brings a window forward; opens one when every window was closed (background mode)
+            crate::tray::open(app);
         } else {
             open_paths_in_focused(app, paths);
         }
@@ -197,6 +196,10 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     match event {
         WindowEvent::Focused(true) if !crate::record::is_helper(window.label()) => {
             *lock(&state.last_focused) = Some(window.label().to_owned());
+            // the Dock icon comes back with a window (not during a recording: record_screen puts it back after)
+            if !crate::record::busy(window.app_handle()) {
+                crate::tray::sync_dock(window.app_handle());
+            }
             crate::menu::screens_changed(window.app_handle());
         }
         // a transparent web view moved to a screen of another scale can stay blank (the window looks gone) until
@@ -259,6 +262,11 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             state.forget(window.label());
             forget_full_screen(window.app_handle(), window.label());
             crate::files::drop_window(window.app_handle(), window.label());
+            if !crate::record::is_helper(window.label())
+                && !crate::record::busy(window.app_handle())
+            {
+                crate::tray::sync_dock(window.app_handle());
+            }
         }
         _ => {}
     }
@@ -398,6 +406,18 @@ pub fn on_run_event(app: &AppHandle, event: &RunEvent) {
             }
             open_paths_in_focused(app, paths);
         }
+        // the Dock icon clicked, or the app opened again from the Finder, with no window on screen
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen {
+            has_visible_windows: false,
+            ..
+        } => crate::tray::open(app),
+        // the last window closed: background mode keeps the app running (menu icon, global shortcuts)
+        RunEvent::ExitRequested {
+            api, code: None, ..
+        } if crate::tray::keep_running(app) => {
+            api.prevent_exit();
+        }
         RunEvent::ExitRequested { api, .. } => {
             let unsaved = state.total_dirty();
             if unsaved > 0 && !state.quit_confirmed.load(Ordering::SeqCst) {
@@ -424,11 +444,18 @@ pub fn take_initial_paths(
 /// The calling window now listens for `open-paths`; returns (and clears) the paths queued for it.
 #[tauri::command]
 pub fn ui_ready(window: WebviewWindow, state: tauri::State<'_, WindowsState>) -> Vec<String> {
-    state.mark_ready(window.label())
+    let paths = state.mark_ready(window.label());
+    crate::tray::window_ready(&window);
+    paths
 }
 
-/// Builds a workspace window `w<N>` that will open `paths`; returns its label.
-fn open_window(app: &AppHandle, paths: Vec<String>) -> Result<String, CmdError> {
+/// Builds a workspace window `w<N>` that will open `paths`; returns its label. `visible: false`: it stays hidden until
+/// something shows it (a capture started from the menu icon with no window open).
+pub(crate) fn open_window(
+    app: &AppHandle,
+    paths: Vec<String>,
+    visible: bool,
+) -> Result<String, CmdError> {
     let state = app.state::<WindowsState>();
     let label = loop {
         let n = state.counter.fetch_add(1, Ordering::SeqCst) + 1;
@@ -441,7 +468,8 @@ fn open_window(app: &AppHandle, paths: Vec<String>) -> Result<String, CmdError> 
     let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::default())
         .title("SkitchCraft")
         .inner_size(1280.0, 800.0)
-        .min_inner_size(800.0, 500.0);
+        .min_inner_size(800.0, 500.0)
+        .visible(visible);
     #[cfg(target_os = "macos")]
     let builder = builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
@@ -480,7 +508,7 @@ fn open_window(app: &AppHandle, paths: Vec<String>) -> Result<String, CmdError> 
 /// Opens a new workspace window that will open `paths`; returns its label.
 #[tauri::command]
 pub async fn new_window(app: AppHandle, paths: Vec<String>) -> Result<String, CmdError> {
-    open_window(&app, paths)
+    open_window(&app, paths, true)
 }
 
 /// The calling window's number of items with unsaved changes (drives the quit confirmation).
