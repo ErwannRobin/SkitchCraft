@@ -3201,14 +3201,19 @@ pub async fn edit_animation(
     .await
 }
 
-/// Keeps `start .. end` (seconds) of a video into a new file in a temporary folder (undo goes back to the previous
-/// file); returns its path. The annotations stay as they are (they cover the whole video).
+/// Keeps `start .. end` (seconds) of a video, played `speed` times as fast, into a new file in a temporary folder (the
+/// video saved or dragged out is made from it); returns its path.
 #[tauri::command]
-pub async fn trim_video(path: String, start: f64, end: f64) -> Result<String, CmdError> {
+pub async fn trim_video(
+    path: String,
+    start: f64,
+    end: f64,
+    speed: f64,
+) -> Result<String, CmdError> {
     blocking(move || {
         let src = PathBuf::from(&path);
         let out = animation_copy_path(&src)?;
-        sc_engine::trim_video(&src, &out, start, end)?;
+        sc_engine::trim_video(&src, &out, start, end, speed)?;
         let out = dunce::canonicalize(&out).unwrap_or(out);
         Ok(out.to_string_lossy().into_owned())
     })

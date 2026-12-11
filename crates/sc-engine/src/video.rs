@@ -96,10 +96,26 @@ fn concat_inner(parts: &[PathBuf], dst: &Path, tmp: &Path) -> Result<(), EngineE
     concat_ffmpeg(parts, dst, tmp)
 }
 
-/// Keeps only `start .. end` (seconds) of the video `src`, written to `dst` (same container as its extension, never
-/// half-written). Video and audio stay in sync; the range is clamped to the video.
-pub fn trim_video(src: &Path, dst: &Path, start: f64, end: f64) -> Result<(), EngineError> {
+/// The slowest and the fastest speed `trim_video` takes.
+pub const SPEED_RANGE: (f64, f64) = (0.1, 10.0);
+
+/// Keeps only `start .. end` (seconds) of the video `src`, played `speed` times as fast (1: unchanged), written to
+/// `dst` (same container as its extension, never half-written). Video and audio stay in sync (the sound keeps its
+/// pitch); the range is clamped to the video.
+pub fn trim_video(
+    src: &Path,
+    dst: &Path,
+    start: f64,
+    end: f64,
+    speed: f64,
+) -> Result<(), EngineError> {
     std::fs::metadata(src)?;
+    if !speed.is_finite() || speed < SPEED_RANGE.0 - 1e-9 || speed > SPEED_RANGE.1 + 1e-9 {
+        return Err(EngineError::Unsupported(format!(
+            "speed {speed} is outside {}..{}",
+            SPEED_RANGE.0, SPEED_RANGE.1
+        )));
+    }
     let start = if start.is_finite() {
         start.max(0.0)
     } else {
@@ -110,7 +126,7 @@ pub fn trim_video(src: &Path, dst: &Path, start: f64, end: f64) -> Result<(), En
     }
     let tmp = tmp_path(dst);
     let _ = std::fs::remove_file(&tmp);
-    let res = trim_inner(src, &tmp, start, end);
+    let res = trim_inner(src, &tmp, start, end, speed);
     match res {
         Ok(()) => std::fs::rename(&tmp, dst).map_err(|e| {
             let _ = std::fs::remove_file(&tmp);
@@ -189,10 +205,15 @@ fn crop_px(size: (u32, u32), part: (f64, f64, f64, f64)) -> (u32, u32, u32, u32)
     (x, y, w, h)
 }
 
-fn trim_inner(src: &Path, tmp: &Path, start: f64, end: f64) -> Result<(), EngineError> {
+fn trim_inner(src: &Path, tmp: &Path, start: f64, end: f64, speed: f64) -> Result<(), EngineError> {
     #[cfg(target_os = "macos")]
     if !force_ffmpeg() {
-        match crate::video_mac::trim(src, tmp, start, end) {
+        let res = if (speed - 1.0).abs() < 1e-9 {
+            crate::video_mac::trim(src, tmp, start, end)
+        } else {
+            crate::video_mac::trim_at_speed(src, tmp, start, end, speed)
+        };
+        match res {
             Ok(()) => return Ok(()),
             Err(Fail::Final(e)) => return Err(e),
             Err(Fail::Backend(msg)) => {
@@ -204,11 +225,34 @@ fn trim_inner(src: &Path, tmp: &Path, start: f64, end: f64) -> Result<(), Engine
         }
     }
     let _ = force_ffmpeg;
-    trim_ffmpeg(src, tmp, start, end)
+    trim_ffmpeg(src, tmp, start, end, speed)
 }
 
-/// ffmpeg: seeks to `start` and re-encodes `end - start` seconds (exact to the frame; audio to AAC).
-fn trim_ffmpeg(src: &Path, tmp: &Path, start: f64, end: f64) -> Result<(), EngineError> {
+/// ffmpeg's `atempo` filters for `speed`: a chain of factors each in 0.5 ..= 2 (older ffmpeg takes no other).
+fn atempo_chain(speed: f64) -> String {
+    let mut left = speed;
+    let mut parts = Vec::new();
+    while left > 2.0 {
+        parts.push("atempo=2".to_string());
+        left /= 2.0;
+    }
+    while left < 0.5 {
+        parts.push("atempo=0.5".to_string());
+        left /= 0.5;
+    }
+    parts.push(format!("atempo={left:.6}"));
+    parts.join(",")
+}
+
+/// ffmpeg: seeks to `start` and re-encodes `end - start` seconds (exact to the frame; audio to AAC), `speed` times
+/// as fast (the frame rate stays: frames are dropped or repeated).
+fn trim_ffmpeg(
+    src: &Path,
+    tmp: &Path,
+    start: f64,
+    end: f64,
+    speed: f64,
+) -> Result<(), EngineError> {
     let bin = find_ffmpeg().ok_or_else(|| {
         EngineError::Unsupported("trimming this video needs ffmpeg (not found)".into())
     })?;
@@ -216,11 +260,21 @@ fn trim_ffmpeg(src: &Path, tmp: &Path, start: f64, end: f64) -> Result<(), Engin
     c.arg("-y")
         .arg("-ss")
         .arg(format!("{start:.3}"))
-        .arg("-i")
-        .arg(src)
         .arg("-t")
         .arg(format!("{:.3}", end - start))
+        .arg("-i")
+        .arg(src)
         .args(["-map", "0:v:0", "-map", "0:a?"]);
+    if (speed - 1.0).abs() > 1e-9 {
+        // timestamps from 0 (the frames decoded before the seek point would stretch the start), and no longer than
+        // the range at its new speed
+        c.arg("-filter:v")
+            .arg(format!("setpts=(PTS-STARTPTS)/{speed:.6}"))
+            .arg("-filter:a")
+            .arg(format!("asetpts=PTS-STARTPTS,{}", atempo_chain(speed)))
+            .arg("-t")
+            .arg(format!("{:.3}", (end - start) / speed));
+    }
     if has_encoder(&bin, "libx264") {
         c.args(["-c:v", "libx264", "-crf", "18", "-preset", "veryfast"]);
     } else {
@@ -1137,14 +1191,51 @@ mod tests {
                 return;
             };
             let out = dir.path().join(format!("short.{ext}"));
-            trim_video(&v, &out, 0.3, 0.8).unwrap_or_else(|e| panic!("{ext}: {e}"));
+            trim_video(&v, &out, 0.3, 0.8, 1.0).unwrap_or_else(|e| panic!("{ext}: {e}"));
             assert!(!tmp_path(&out).exists(), "{ext}: temp file left");
             let d = duration_of(&out).expect("trimmed duration");
             assert!((d - 0.5).abs() < 0.15, "{ext}: {d}s is not about 0.5 s");
             assert_eq!(video_poster(&out).unwrap().dimensions(), (320, 240));
             // nothing left: refused
-            assert!(trim_video(&v, &out, 0.5, 0.5).is_err());
+            assert!(trim_video(&v, &out, 0.5, 0.5, 1.0).is_err());
         }
+    }
+
+    #[test]
+    fn trim_at_speed_changes_the_length() {
+        let dir = tempfile::tempdir().unwrap();
+        for ext in ["mov", "mp4"] {
+            let Some(v) = make_video(dir.path(), &format!("long.{ext}"), true) else {
+                eprintln!("skipped: no ffmpeg to make test videos");
+                return;
+            };
+            let fast = dir.path().join(format!("fast.{ext}"));
+            trim_video(&v, &fast, 0.2, 1.0, 2.0).unwrap_or_else(|e| panic!("{ext}: {e}"));
+            assert!(!tmp_path(&fast).exists(), "{ext}: temp file left");
+            let d = duration_of(&fast).expect("fast duration");
+            assert!((d - 0.4).abs() < 0.15, "{ext}: {d}s is not about 0.4 s");
+            let slow = dir.path().join(format!("slow.{ext}"));
+            trim_video(&v, &slow, 0.2, 0.6, 0.5).unwrap_or_else(|e| panic!("{ext}: {e}"));
+            let d = duration_of(&slow).expect("slow duration");
+            assert!((d - 0.8).abs() < 0.2, "{ext}: {d}s is not about 0.8 s");
+            assert_eq!(video_poster(&slow).unwrap().dimensions(), (320, 240));
+            // a speed out of range: refused
+            assert!(trim_video(&v, &slow, 0.2, 0.6, 0.0).is_err());
+            assert!(trim_video(&v, &slow, 0.2, 0.6, 50.0).is_err());
+        }
+    }
+
+    #[test]
+    fn atempo_chain_stays_in_range() {
+        assert_eq!(atempo_chain(1.5), "atempo=1.500000");
+        assert_eq!(
+            atempo_chain(10.0),
+            "atempo=2,atempo=2,atempo=2,atempo=1.250000"
+        );
+        assert_eq!(
+            atempo_chain(0.1),
+            "atempo=0.5,atempo=0.5,atempo=0.5,atempo=0.800000"
+        );
     }
 
     #[test]
