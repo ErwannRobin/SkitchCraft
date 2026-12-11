@@ -77,6 +77,6 @@ builds; `RUN=0` only builds. To see what the sandbox blocks:
   bookmark: open them once from the Open panel. The list of cloud folders (iCloud Drive, Dropbox...) is still empty:
   the app's home folder is its container.
 - **Set Desktop Picture** (Share menu) — **tested: works** in the sandbox.
-- **Data folder** — **decision needed.** The sandboxed app keeps its data in
+- **Data folder** — **decided: kept separate.** The sandboxed app keeps its data in
   `~/Library/Containers/com.skitchcraft.mac/`, not in the folder of the direct download: both versions do not share
-  their workspace.
+  their workspace, and the store app does not import the other one's.
