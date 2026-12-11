@@ -902,5 +902,10 @@ const strings: Record<string, string> = {
   "This file cannot be opened here": "Dit bestand kan hier niet worden geopend",
   "The browser demo opens the pictures your browser can show, PDFs, videos and SkitchCraft documents.": "De browserdemo opent de afbeeldingen die je browser kan tonen, pdf's, video's en SkitchCraft-documenten.",
   "No emoji match “{query}”.": "Geen emoji gevonden voor ‘{query}’.",
+  "Read QR codes and barcodes": "QR-codes en streepjescodes lezen",
+  "QR codes and barcodes": "QR-codes en streepjescodes",
+  "QR code": "QR-code",
+  "Reading the picture…": "Afbeelding wordt gelezen…",
+  "No QR code or barcode found in this picture.": "Geen QR-code of streepjescode gevonden in deze afbeelding.",
 };
 export default strings;
