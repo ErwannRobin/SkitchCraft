@@ -23,7 +23,7 @@ pub(crate) fn tree(glyph: &str) -> Option<Arc<usvg::Tree>> {
         .get_or_insert_with(HashMap::new)
         .entry(id)
         .or_insert_with(|| {
-            usvg::Tree::from_str(svg, &usvg::Options::default())
+            usvg::Tree::from_str(svg, &usvg::Options::default(), &usvg::Resolvers::default())
                 .ok()
                 .map(Arc::new)
         })
