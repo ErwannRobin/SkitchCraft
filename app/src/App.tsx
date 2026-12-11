@@ -70,7 +70,7 @@ import { canvasExtent, isGrown } from './annotate/extent';
 import { rotateAngleDims } from './edit/editDims';
 import { NO_CORRECTIONS, correctionMatrix, cssMatrix, isIdentity, keystoneQuad, shareOf, throughView, type CorrectionKind, type Corrections } from './edit/corrections';
 import { createPlayer, type AnimationPlayer } from './annotate/animationPlayer';
-import { VideoTransport, VideoUnderlay, useVideoJob } from './annotate/VideoUnderlay';
+import { cutsVideo, VideoTransport, VideoUnderlay, useVideoJob, type VideoCut } from './annotate/VideoUnderlay';
 import type { Size, View } from './viewer/viewport';
 import { applyMediaOp, IDENTITY, turnDelta, turnedSize, type MediaOp } from './media/transform';
 import { currentLang, t, useLang } from './i18n';
@@ -384,6 +384,9 @@ export default function App({ backend }: { backend: Backend }) {
   const [busy, setBusy] = useState(false);
   /** The video being annotated (the transport bar drives it) and the progress of its long jobs (save, drag-out, re-encode). */
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
+  /** Per video file: the marks and speed of the transport bar, applied only when the video is saved (or dragged out). */
+  const [videoCuts, setVideoCuts] = useState<Record<string, VideoCut>>({});
+  const videoCutsRef = useRef(videoCuts); videoCutsRef.current = videoCuts;
   const videoJob = useVideoJob(backend);
   /** Straighten and perspective corrections previewed in the crop tool, and the one the ruler moves. */
   const [corr, setCorr] = useState<Corrections>(NO_CORRECTIONS);
@@ -1009,6 +1012,15 @@ export default function App({ backend }: { backend: Backend }) {
   /** Runs `work` on the file at `path`; a video (slow: it is re-encoded) shows the progress view with Cancel meanwhile. */
   const withVideoProgress = useCallback(<T,>(path: string, label: string, work: () => Promise<T>): Promise<T> =>
     animated.current.get(path)?.kind === 'video' ? videoJob.run(t(label), work) : work(), [videoJob.run]);
+  /** The file to save for the animation or video at `path`: a video with marks or another speed is cut (in a
+   * temporary file) first; otherwise the file itself. */
+  const savedSource = useCallback(async (path: string): Promise<string> => {
+    const cut = videoCutsRef.current[path];
+    if (animated.current.get(path)?.kind !== 'video' || !cutsVideo(cut)) return path;
+    // no end mark: the end of the video (the engine stops there)
+    const { start, end } = cut.range ?? { start: 0, end: 1e6 };
+    return backend.trimVideo(path, start, end, cut.speed);
+  }, [backend]);
   const prepareDragOut = useCallback((options?: ExportOptions): Promise<DragFile | null> | null => {
     const m = mediaRef.current;
     if (m) return backend.prepareMediaDrag ? backend.prepareMediaDrag(m.path, mediaTxRef.current).catch((e) => { fail(e); return null; }) : null;
@@ -1016,7 +1028,7 @@ export default function App({ backend }: { backend: Backend }) {
     if (ad && animated.current.has(ad.path)) {
       const snap = exportSnap(ad);
       if (!snap || !backend.prepareAnimatedDrag) return null;
-      return withVideoProgress(ad.path, 'Saving video…', () => backend.prepareAnimatedDrag!(ad.path, snap.pictureAnnotations, snap.crop ?? null, ad.fileName))
+      return withVideoProgress(ad.path, 'Saving video…', async () => backend.prepareAnimatedDrag!(await savedSource(ad.path), snap.pictureAnnotations, snap.crop ?? null, ad.fileName))
         .catch((e) => { if (wasCancelled(e)) push('edit', 'Edit cancelled'); else fail(e); return null; });
     }
     if (!backend.prepareDrag || coveredRef.current || busyRef.current || annot.current.isEditing) return null;
@@ -1030,7 +1042,7 @@ export default function App({ backend }: { backend: Backend }) {
     const opts = options ?? { format: exportFormat };
     const name = `${stemOf(d.fileName)}.${extFor(opts.format)}`;
     return backend.prepareDrag(snap.docId, snap.annotations, name, snap.crop, opts, snap.pad ?? null).catch((e) => { fail(e); return null; });
-  }, [backend, exportFormat, fail, push, withVideoProgress]);
+  }, [backend, exportFormat, fail, push, withVideoProgress, savedSource]);
   const startDragOut = useCallback(async (pending: Promise<DragFile | null>) => {
     const f = await pending;
     if (f && backend.startDrag) await backend.startDrag(f).catch(fail);
@@ -1087,11 +1099,6 @@ export default function App({ backend }: { backend: Backend }) {
     if (animated.current.has(d.path)) void reworkAnimation((p) => backend.editAnimation(p, op), op, after, true);
     else editsRef.current.runOp(op, after && ((s) => window.setTimeout(() => after(s), 0)));
   }, [backend, reworkAnimation]);
-  /** Keeps `start .. end` (seconds) of the video being annotated: one undo step, the annotations stay. */
-  const trimVideo = useCallback((start: number, end: number) => {
-    if (coveredRef.current) return;
-    void reworkAnimation((p) => backend.trimVideo(p, start, end), null, undefined, true, 'Trimming video…');
-  }, [backend, reworkAnimation]);
   animatedEditRef.current = (op) => {
     const d = annot.current.displayDoc;
     if (!d || !animated.current.has(d.path)) return false;
@@ -1112,7 +1119,9 @@ export default function App({ backend }: { backend: Backend }) {
     const source = animated.current.has(d.path) || !annot.current.image ? d.path : null;
     setBusy(true); busyRef.current = true;
     try {
-      await backend.saveDocument(d.docId, source, snap.pictureAnnotations, snap.crop ?? null, target);
+      // a video keeps only the part between the marks, at the speed picked
+      const stored = source && cutsVideo(videoCutsRef.current[source]) ? await withVideoProgress(source, 'Saving video…', () => savedSource(source)) : source;
+      await backend.saveDocument(d.docId, stored, snap.pictureAnnotations, snap.crop ?? null, target);
       docFiles.current.set(nav.path, target);
       markSaved(nav.path, annot.current.snapshot());
       // the document is now the saved file: title and path (re-render), recent files, and the image restored at launch
@@ -1126,8 +1135,8 @@ export default function App({ backend }: { backend: Backend }) {
         const hidden = snap.pictureAnnotations.some((a) => a.kind === 'redaction');
         push('save', t('Saved as an editable document'), hidden ? t('Obscured areas stay editable, so anyone with this file can uncover them. To share, export an image instead.') : target);
       }
-    } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
-  }, [backend, markSaved, push, fail]);
+    } catch (e) { if (wasCancelled(e)) push('edit', 'Edit cancelled'); else fail(e); } finally { setBusy(false); busyRef.current = false; }
+  }, [backend, markSaved, push, fail, withVideoProgress, savedSource]);
   /** What each page of a PDF holds now (the page shown from the annotator, the others from their kept history). */
   const pdfSpecs = async (current: string, pages: string[]): Promise<{ histories: Map<string, History>; specs: PdfPageSpec[] }> => {
     const histories = new Map<string, History>();
@@ -1209,11 +1218,11 @@ export default function App({ backend }: { backend: Backend }) {
     if (!out) return;
     setBusy(true); busyRef.current = true;
     try {
-      await withVideoProgress(d.path, 'Saving video…', () => backend.exportAnimated(d.path, snap.pictureAnnotations, snap.crop ?? null, out));
+      await withVideoProgress(d.path, 'Saving video…', async () => backend.exportAnimated(await savedSource(d.path), snap.pictureAnnotations, snap.crop ?? null, out));
       markSaved(nav.path, annot.current.snapshot());
       push('save', t('Saved'), out);
     } catch (e) { if (wasCancelled(e)) push('edit', 'Edit cancelled'); else fail(e); } finally { setBusy(false); busyRef.current = false; }
-  }, [backend, markSaved, push, fail, withVideoProgress]);
+  }, [backend, markSaved, push, fail, withVideoProgress, savedSource]);
 
   // ---- media: save a rotated / flipped copy (same format)
   const saveMediaCopy = useCallback(async () => {
@@ -2570,7 +2579,7 @@ export default function App({ backend }: { backend: Backend }) {
           {doc && !covered && !media && !gridMode && !compareState && <ToolKeys tool={ann.tool} shape={ann.style.shape} pen={ann.style.pen} selected={ann.selectedIds.length > 0} mac={mac} />}
           {!gridMode && !compareState && <StageCorners />}
           {edits.progressView}{videoJob.view}
-          {isVideo && !covered && !!doc && <VideoTransport video={videoEl} onTrim={busy || edits.busy ? undefined : trimVideo} />}
+          {isVideo && !covered && !!doc && <VideoTransport video={videoEl} cut={videoCuts[doc.path] ?? { range: null, speed: 1 }} onCut={(c) => setVideoCuts((m) => ({ ...m, [doc.path]: c }))} />}
           {find.open && pdfPage && !covered && <PdfFindBar query={find.query} onQuery={find.setQuery} count={find.matches.length} cursor={find.cursor} busy={find.busy} onStep={find.step} onClose={() => { find.close(); }} inputRef={findInput} />}
           {media && <MediaView media={media} tx={mediaTx} angle={mediaAngle} onSize={onMediaSize} />}
           {!doc && !media && <EmptyState mac={mac} recent={recentPaths} unsaved={recoveryList.sessions ?? []} unsavedBusy={restoring}
