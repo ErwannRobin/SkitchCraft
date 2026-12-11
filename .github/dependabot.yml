@@ -1,6 +1,6 @@
 # Dependabot: weekly pull requests for the Rust crates, the npm packages of the app and the site, the GitHub Actions
 # and the pinned Rust toolchain. Minor and patch updates come grouped, one pull request per ecosystem; a major update
-# gets its own. Security updates (repository settings) come at once, whatever this schedule says.
+# gets its own, except for the Rust crates, whose major updates come grouped too. Security updates (repository settings) come at once, whatever this schedule says.
 # promo/ has no dependencies; packaging/linux/Dockerfile takes its base image from a build argument, which Dependabot
 # cannot follow.
 version: 2
@@ -25,6 +25,10 @@ updates:
         patterns: ["tauri", "tauri-*"]
       rust-minor:
         update-types: [minor, patch]
+      # Major updates (for a 0.x crate, a new second number: 0.50 -> 0.51) in one pull request too. If one breaks the
+      # build, fix it on that pull request or ignore that version.
+      rust-major:
+        update-types: [major]
 
   - package-ecosystem: npm
     directory: /app
