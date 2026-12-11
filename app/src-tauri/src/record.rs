@@ -1051,9 +1051,9 @@ fn close(app: &AppHandle, label: &str) {
 
 /// Where a new recording is saved: `<Videos>/SkitchCraft/Screen Recording <time>.<ext>`, never over a file.
 fn destination(app: &AppHandle) -> PathBuf {
-    let base = app
-        .path()
-        .video_dir()
+    let base = sandbox_movies()
+        .ok_or(())
+        .or_else(|_| app.path().video_dir())
         .or_else(|_| app.path().home_dir())
         .unwrap_or_else(|_| std::env::temp_dir())
         .join("SkitchCraft");
@@ -1066,6 +1066,24 @@ fn destination(app: &AppHandle) -> PathBuf {
         n += 1;
     }
     path
+}
+
+/// The user's real `~/Movies` in the App Sandbox (the entitlement `assets.movies.read-write` opens it), where the
+/// home folder the app sees is its container (`~/Library/Containers/<id>/Data`), hidden from the user. `None`
+/// outside the sandbox.
+fn sandbox_movies() -> Option<PathBuf> {
+    if !crate::bookmarks::sandboxed() {
+        return None;
+    }
+    let home = std::env::var_os("HOME")?;
+    real_home(std::path::Path::new(&home)).map(|h| h.join("Movies"))
+}
+
+/// The home folder that holds the sandbox container `home` (`None` when `home` is not a container).
+fn real_home(home: &std::path::Path) -> Option<PathBuf> {
+    let s = home.to_str()?;
+    let i = s.find("/Library/Containers/")?;
+    Some(PathBuf::from(&s[..i]))
 }
 
 /// The index in `screens` of the monitor under the pointer.
@@ -1862,6 +1880,18 @@ pub fn cancel_recording(state: tauri::State<'_, RecordState>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn real_home_of_a_sandbox_container() {
+        use std::path::Path;
+        assert_eq!(
+            super::real_home(Path::new(
+                "/Users/ann/Library/Containers/com.skitchcraft.app/Data"
+            )),
+            Some(Path::new("/Users/ann").to_path_buf())
+        );
+        assert_eq!(super::real_home(Path::new("/Users/ann")), None);
+    }
+
     use super::*;
 
     #[test]

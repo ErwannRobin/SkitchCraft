@@ -19,6 +19,9 @@
 	<!-- recent files and folders reopen after a restart (security-scoped bookmarks, src/bookmarks.rs) -->
 	<key>com.apple.security.files.bookmarks.app-scope</key>
 	<true/>
+	<!-- screen recordings are saved in ~/Movies/SkitchCraft (src/record.rs, sandbox_movies) -->
+	<key>com.apple.security.assets.movies.read-write</key>
+	<true/>
 	<!-- camera and voice in screen recordings (see Info.plist) -->
 	<key>com.apple.security.device.camera</key>
 	<true/>

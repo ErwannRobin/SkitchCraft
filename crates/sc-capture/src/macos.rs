@@ -48,6 +48,11 @@ unsafe extern "C" {
     fn CFRelease(cf: *const std::ffi::c_void);
 }
 
+/// Whether the app runs in the App Sandbox (macOS sets this variable for every sandboxed process).
+pub(crate) fn sandboxed() -> bool {
+    std::env::var_os("APP_SANDBOX_CONTAINER_ID").is_some()
+}
+
 pub(crate) fn permission() -> Permission {
     // SAFETY: plain C call without arguments.
     if unsafe { CGPreflightScreenCaptureAccess() } {
