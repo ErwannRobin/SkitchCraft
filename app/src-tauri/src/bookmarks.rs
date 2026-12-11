@@ -55,7 +55,7 @@ pub fn restore(db: &Db) {
 }
 
 /// Whether the app runs in the App Sandbox (macOS sets this variable for every sandboxed process).
-fn sandboxed() -> bool {
+pub fn sandboxed() -> bool {
     cfg!(target_os = "macos") && std::env::var_os("APP_SANDBOX_CONTAINER_ID").is_some()
 }
 

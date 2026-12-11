@@ -1,8 +1,9 @@
-//! A screen recorder without the pointer on macOS 15+: a ScreenCaptureKit stream of one display with `showsCursor`
-//! off, written to a `.mov` (H.264, HEVC above 4096 pixels) with the microphone as an AAC track.
+//! A screen recorder on macOS 15+: a ScreenCaptureKit stream of one display, written to a `.mov` (H.264, HEVC above
+//! 4096 pixels) with the microphone as an AAC track.
 //!
 //! `screencapture -v` always draws the pointer (`-C` changes nothing in video mode), so a recording that leaves it
-//! out uses this instead. The computer's sound is still captured by `sound_mac` and mixed in when the segment ends,
+//! out uses this instead (`showsCursor` off). So does every recording in the App Sandbox, where the `screencapture`
+//! child process does not record. The computer's sound is still captured by `sound_mac` and mixed in when the segment ends,
 //! as with screencapture. The studio bar (title [`crate::record::BAR_TITLE`]) is left out of the video.
 #![allow(deprecated)] // finishWriting (synchronous) keeps this code simple
 
@@ -142,16 +143,18 @@ fn video_settings(
     ])
 }
 
-/// Starts recording the display under `r` (points, global; the whole display is recorded) to `path` (a `.mov`),
-/// without the pointer; `mic`: with the microphone (`device`, a capture device's unique ID, else the default input).
+/// Starts recording the display under `r` (points, global; the whole display is recorded) to `path` (a `.mov`);
+/// `mic`: with the microphone (`device`, a capture device's unique ID, else the default input); `pointer`: with the
+/// pointer.
 pub(crate) fn start(
     r: Rect,
     mic: bool,
     device: Option<&str>,
+    pointer: bool,
     path: &Path,
 ) -> Result<Screen, String> {
     if !available() {
-        return Err("recording without the pointer needs macOS 15 or later".into());
+        return Err("this recorder needs macOS 15 or later".into());
     }
     autoreleasepool(|_| {
         let url = file_url(path)?;
@@ -233,7 +236,7 @@ pub(crate) fn start(
             let config = SCStreamConfiguration::new();
             config.setWidth(w);
             config.setHeight(h);
-            config.setShowsCursor(false);
+            config.setShowsCursor(pointer);
             config.setMinimumFrameInterval(CMTimeMake(1, FPS));
             config.setQueueDepth(6);
             config.setCaptureMicrophone(mic);

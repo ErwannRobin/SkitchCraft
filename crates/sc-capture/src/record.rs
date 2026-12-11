@@ -375,9 +375,9 @@ impl Recording {
             }
         }
         #[cfg(target_os = "macos")]
-        if let Some((r, mic, device)) = self.plan.native.clone() {
-            let screen =
-                crate::screen_mac::start(r, mic, device.as_deref(), &self.out).map_err(|e| {
+        if let Some((r, mic, device, pointer)) = self.plan.native.clone() {
+            let screen = crate::screen_mac::start(r, mic, device.as_deref(), pointer, &self.out)
+                .map_err(|e| {
                     self.drop_tap();
                     CaptureError::Failed(format!("{}: {e}", self.plan.name))
                 })?;
@@ -707,10 +707,10 @@ struct Plan {
     name: String,
     args: Vec<OsString>,
     stop: Stop,
-    /// macOS without the pointer: record this screen (points) in this process, with the microphone or not (that one,
-    /// else the default input).
+    /// macOS without the pointer, or in the App Sandbox: record this screen (points) in this process, with the
+    /// microphone or not (that one, else the default input), with the pointer or not.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    native: Option<(Rect, bool, Option<String>)>,
+    native: Option<(Rect, bool, Option<String>, bool)>,
 }
 
 /// macOS: a picked region is recorded as the whole screen under it (the region's centre), and cut down afterwards
@@ -771,13 +771,15 @@ fn plan(
         let Area::Rect(r) = area else {
             return Err(CaptureError::Unavailable("pick the area first".into()));
         };
-        if !pointer {
+        // in the App Sandbox the screencapture child process is sandboxed too and does not record: ScreenCaptureKit
+        // runs in this process instead (docs/app-store.md)
+        if !pointer || (crate::macos::sandboxed() && crate::screen_mac::available()) {
             return Ok(Some(Plan {
                 exe: PathBuf::new(),
                 name: "ScreenCaptureKit".into(),
                 args: vec![out.as_os_str().to_owned()],
                 stop: Stop::Interrupt,
-                native: Some((r, audio.mic, audio.mic_device.clone())),
+                native: Some((r, audio.mic, audio.mic_device.clone(), pointer)),
             }));
         }
         Ok(Some(Plan {

@@ -4,8 +4,8 @@ The Mac App Store version is built on a Mac with `make release-mac-appstore` (`s
 from the direct download (`make release-mac`, [beta.md](beta.md)) in three ways:
 
 - **App Sandbox.** It is signed with [`app/src-tauri/appstore/Entitlements.plist`](../app/src-tauri/appstore/Entitlements.plist):
-  sandbox, network client (feedback form), files the user picks, app-scoped bookmarks (recent files), camera and
-  microphone (recordings).
+  sandbox, network client (feedback form), files the user picks, app-scoped bookmarks (recent files), the Movies
+  folder (saved recordings), camera and microphone (recordings).
 - **No updater, no private WebKit call.** It is built with `cargo --no-default-features`, which leaves out two
   features of `sc-app`: `updater` (the Settings sheet hides the update section; the App Store updates the app) and
   `webkit-private` (see "Private APIs" below).
@@ -56,6 +56,12 @@ build) or **to test** (nothing done yet: the result decides the fix).
     test.** If the overlays cannot work with public window APIs, submit and see whether App Review accepts it.
 - **Screenshots** run `/usr/sbin/screencapture` — **to test.** A sandboxed app's child process is sandboxed too: check
   that capture still works and writes its file. If it does not, still capture moves to ScreenCaptureKit.
+- **Screen recordings** — **fixed in code, to test.** `screencapture -v` as a sandboxed child process does not record.
+  In the sandbox (macOS 15+) every recording uses the in-process ScreenCaptureKit recorder (`sc-capture`,
+  `screen_mac.rs`), with the pointer shown or not. Below macOS 15 it still runs `screencapture` and fails. The video
+  is saved in the real `~/Movies/SkitchCraft`, not in the container (entitlement
+  `com.apple.security.assets.movies.read-write`). To check: record with and without the pointer, with the
+  microphone, with a pause, and a region; open the saved file.
 - **Folders and recent files** — **fixed in code.** The sandbox gives access to a file or folder the user picked only
   until the app quits. When a path enters the recents list, `bookmarks.rs` stores a security-scoped bookmark of it
   (table `bookmarks` in `workspace.db`); at launch it resolves each one and starts access, before the recents are
