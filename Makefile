@@ -20,7 +20,7 @@ SELFTEST_REPORT ?= target/selftest.json
         typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export version release-notes release-notes-upload release-mac release-mac-upload release-mac-setup release-windows release-windows-upload release-windows-setup \
         bundle-linux release-linux release-linux-upload release-linux-setup \
         bundle-linux-arm64 release-linux-arm64 release-linux-arm64-upload release-linux-arm64-setup \
-        release-all release-mac-appstore promo promo-studio promo-test \
+        release-all release-mac-appstore appstore-local promo promo-studio promo-test \
         pull prune clean distclean
 
 help: ## List available targets
@@ -165,6 +165,9 @@ release-linux-arm64-setup: ## What an ARM64 Linux build needs (on a Mac, its Doc
 
 release-mac-appstore: $(APP_DEPS) ## Build the Mac App Store package (.pkg) here, for Transporter (docs/app-store.md)
 	@./scripts/release/appstore.sh
+
+appstore-local: $(APP_DEPS) ## On a Mac: build the App Store version and run it in the App Sandbox, no TestFlight (IDENTITY=, RUN=0)
+	@./scripts/release/appstore-local.sh
 
 ## Site
 
