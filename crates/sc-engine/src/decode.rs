@@ -41,7 +41,7 @@ pub struct Raster {
 /// Facts about the source file.
 #[derive(Debug, Clone)]
 pub struct SourceInfo {
-    /// "jpeg" | "png" | "webp" | "gif" | "bmp" | "tiff" | "ico" | "tga" | "exr" | "hdr" | "qoi" | "jxl" | "psd" |
+    /// "jpeg" | "png" | "webp" | "gif" | "bmp" | "tiff" | "ico" | "tga" | "exr" | "hdr" | "qoi" | "jxl" | "psd" | "xcf" |
     /// "heic" | "raw" | "svg" | "ora", or a video's extension.
     pub format: String,
     /// File size in bytes.
@@ -94,6 +94,11 @@ pub fn decode_file(path: &Path, opts: &DecodeOptions) -> Result<Decoded, EngineE
             let px = formats::decode_psd(&std::fs::read(path)?, opts.max_pixels)?;
             return Ok(finish(px, "psd", file_size, ms(t), opts));
         }
+        Some(Special::Xcf) => {
+            let t = Instant::now();
+            let px = crate::xcf::decode_xcf(&std::fs::read(path)?, opts.max_pixels)?;
+            return Ok(finish(px, "xcf", file_size, ms(t), opts));
+        }
         Some(Special::Heif) => {
             let t = Instant::now();
             let px = formats::decode_os(path, opts.max_pixels)?;
@@ -130,6 +135,11 @@ pub fn decode_bytes(bytes: &[u8], opts: &DecodeOptions) -> Result<Decoded, Engin
             let t = Instant::now();
             let px = formats::decode_psd(bytes, opts.max_pixels)?;
             return Ok(finish(px, "psd", size, ms(t), opts));
+        }
+        Some(Special::Xcf) => {
+            let t = Instant::now();
+            let px = crate::xcf::decode_xcf(bytes, opts.max_pixels)?;
+            return Ok(finish(px, "xcf", size, ms(t), opts));
         }
         Some(Special::Heif | Special::Raw) => {
             return Err(EngineError::Unsupported(

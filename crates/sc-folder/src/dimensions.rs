@@ -32,6 +32,7 @@ pub fn read_dimensions(path: &Path) -> Option<(u32, u32)> {
         "ora" => ora_size(path)?,
         "svg" | "svgz" => svg_size(path)?,
         "psd" => psd_size(path)?,
+        "xcf" => xcf_size(path)?,
         "jxl" => jxl_size(path)?,
         "heic" | "heif" | "hif" | "dng" | "cr2" | "cr3" | "crw" | "nef" | "nrw" | "arw" | "srf"
         | "sr2" | "raf" | "orf" | "rw2" | "rwl" | "pef" | "srw" | "x3f" | "erf" | "3fr" | "fff"
@@ -63,6 +64,17 @@ fn psd_size(path: &Path) -> Option<(u32, u32)> {
     }
     let be = |i: usize| u32::from_be_bytes([head[i], head[i + 1], head[i + 2], head[i + 3]]);
     Some((be(18), be(14)))
+}
+
+/// Width and height from a GIMP header ("gimp xcf " and a 4-byte version, a NUL, then big-endian width and height).
+fn xcf_size(path: &Path) -> Option<(u32, u32)> {
+    let mut head = [0u8; 22];
+    File::open(path).ok()?.read_exact(&mut head).ok()?;
+    if &head[..9] != b"gimp xcf " || head[13] != 0 {
+        return None;
+    }
+    let be = |i: usize| u32::from_be_bytes([head[i], head[i + 1], head[i + 2], head[i + 3]]);
+    Some((be(14), be(18)))
 }
 
 /// Most bytes of a JPEG XL file read for its header (it sits at the start, or after a few small boxes).

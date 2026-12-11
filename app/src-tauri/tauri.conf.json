@@ -151,6 +151,13 @@
         "mimeType": "image/vnd.adobe.photoshop"
       },
       {
+        "ext": ["xcf"],
+        "name": "GIMP image",
+        "description": "GIMP image (flattened)",
+        "role": "Viewer",
+        "mimeType": "image/x-xcf"
+      },
+      {
         "ext": ["dng", "cr2", "cr3", "crw", "nef", "nrw", "arw", "srf", "sr2", "raf", "orf", "rw2", "rwl", "pef", "srw", "x3f", "erf", "3fr", "fff", "iiq", "mos", "mef", "mrw", "kdc", "dcr"],
         "name": "Camera RAW image",
         "description": "Camera RAW image",

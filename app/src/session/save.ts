@@ -58,7 +58,7 @@ export function reconcilePath(path: string, opts: ExportOptions): { path: string
 }
 
 /** File name without an image extension (capture names such as "Screenshot 2026-01-02 at 10.00.00" keep their dots). */
-export const stemOf = (fileName: string): string => fileName.replace(/\.(png|jpe?g|webp|gif|bmp|tiff?|svgz?|ora|heic|heif|hif|avif|jxl|ico|tga|exr|hdr|qoi|psd|pdf|dng|cr[23w]|nef|nrw|arw|sr[f2]|raf|orf|rw[2l]|pef|srw|x3f|erf|3fr|fff|iiq|mos|mef|mrw|kdc|dcr)$/i, '') || fileName;
+export const stemOf = (fileName: string): string => fileName.replace(/\.(png|jpe?g|webp|gif|bmp|tiff?|svgz?|ora|heic|heif|hif|avif|jxl|ico|tga|exr|hdr|qoi|psd|xcf|pdf|dng|cr[23w]|nef|nrw|arw|sr[f2]|raf|orf|rw[2l]|pef|srw|x3f|erf|3fr|fff|iiq|mos|mef|mrw|kdc|dcr)$/i, '') || fileName;
 /** Name proposed by Save As: the original stem with the chosen format's extension (`photo.jpg` → `photo.png`). */
 export const suggestName = (fileName: string, format: ExportFormatId): string => `${stemOf(fileName)}.${extFor(format)}`;
 
