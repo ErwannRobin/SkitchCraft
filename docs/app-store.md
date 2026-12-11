@@ -58,9 +58,17 @@ builds; `RUN=0` only builds. To see what the sandbox blocks:
   - *WebKit's `_setWindowOcclusionDetectionEnabled:`* — **tested.** `windows.rs` (`keep_painting`) calls it only
     with the `webkit-private` feature, which the store build leaves out. A transparent window moved to another screen
     behaves as in the direct download.
-  - *Tauri's `macOSPrivateApi`* (transparent capture and recording overlays, the main window's drag tab) — **tested:
-    works in the sandbox.** It is still a private API: App Review decides. If it is rejected, the overlays need public
-    window APIs.
+  - *Transparent web views* (capture and recording overlays, camera bubble, the main window's drag tab) — **tested:
+    works in the sandbox; submitted as is, App Review decides.** wry makes a transparent WKWebView with the private
+    KVC key `drawsBackground` (set to false on its `WKWebViewConfiguration`). Since Tauri 2.12.1 the
+    `macOSPrivateApi` option and the `macos-private-api` feature are no-ops: the key is always set for a transparent
+    window, so turning them off removes nothing. The other key they once covered, `fullScreenEnabled`, uses the public
+    `setElementFullscreenEnabled` on macOS 12.3+. AppKit has no public way to make a WKWebView's background
+    transparent. It is a value set by name, not a call to a private method, so App Review's scan may not see it, and
+    other Mac App Store apps are believed to use it (not checked). If App Review rejects it, the ways out are large:
+    draw the overlays natively (AppKit views instead of web views), or, for the still-capture picker only, show a
+    screenshot taken first as an opaque full-screen picture (the recording overlays must show the live screen, so
+    this does not work for them).
 - **Screenshots** run `/usr/sbin/screencapture` — **tested: works** in the sandbox.
 - **Screen recordings** — **fixed in code, tested: records.** `screencapture -v` as a sandboxed child process does not record.
   In the sandbox (macOS 15+) every recording uses the in-process ScreenCaptureKit recorder (`sc-capture`,
