@@ -66,8 +66,10 @@ export type FutureGuard = (q: { dropped: number; proceed(): void; cancel(): void
 /** Text found in the picture (PDF text or recognised text), handled in control mode (no tool): presses on it select
  * or edit text instead of drawing a selection marquee. */
 export interface TextLayerHooks {
-  /** True when `p` (document px) is on text. */
+  /** True when `p` (document px) is on text (or on a link). */
   hit(p: Point): boolean;
+  /** The pointer over `p` when it is not the text one (a hand over a link), else null. */
+  cursor?(p: Point): string | null;
   down(p: Point): void;
   move(p: Point): void;
   /** `click`: the pointer did not travel (a click, not a drag). */
@@ -603,7 +605,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const hd = hitSelectionHandle(selectionHandles(selected(), ctx.scale, measureText), p0, ctx.scale);
     if (hd) return hd.cursor;
     if (hitTopmost(hitList(), p0, 6 / ctx.scale, measureText) || pointInSelection(pixelR.current, pixelShapeR.current, p0)) return 'move';
-    return textLayerR.current?.hit(p0) ? 'text' : null;
+    const tl = textLayerR.current;
+    return tl?.cursor?.(p0) ?? (tl?.hit(p0) ? 'text' : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

@@ -3612,6 +3612,26 @@ pub async fn recognize_text(
     blocking(move || recognize_text_impl(&state, doc_id)).await
 }
 
+/// The QR codes and barcodes of a picture, read on device (the same decoder on every platform).
+fn read_codes_impl(
+    state: &AppState,
+    doc_id: u64,
+) -> Result<Vec<sc_edit::codes::CodeHit>, CmdError> {
+    let r = state.store.full_image(doc_id)?;
+    let img = sc_edit::RgbaImage::from_raw(r.width, r.height, r.pixels)
+        .ok_or_else(|| CmdError::new("io", "image buffer has inconsistent size"))?;
+    Ok(sc_edit::codes::read_codes(&img))
+}
+
+#[tauri::command]
+pub async fn read_codes(
+    state: Shared<'_>,
+    doc_id: u64,
+) -> Result<Vec<sc_edit::codes::CodeHit>, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || read_codes_impl(&state, doc_id)).await
+}
+
 /// Whether `url` may be handed to the system: a web (http, https) or mail address with something after the
 /// scheme, and no whitespace, quote or control character (so it can never pass as an option or another scheme).
 fn openable_url(url: &str) -> bool {

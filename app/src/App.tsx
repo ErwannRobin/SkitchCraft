@@ -27,7 +27,7 @@ import { SESSION_KEY_CATEGORY, displayShortcut, isLinuxPlatform, isMacPlatform, 
 import { errorMessage, isTauri, type Backend } from './lib/backend';
 import { isPdfPagePicture } from './lib/pdfPagePath';
 import { holdEscape } from './lib/holdEscape';
-import type { AngleFill, Annotation, EditOp, PdfPageSpec, TextLine, MediaInfo, MediaProbe, MediaTransform, ExportFormatId, ExportOptions, FolderListing, ImageLayerData, ImageSummary, Point, Rect, RecoverySession } from './lib/types';
+import type { AngleFill, Annotation, EditOp, PdfPageSpec, TextLine, CodeHit, MediaInfo, MediaProbe, MediaTransform, ExportFormatId, ExportOptions, FolderListing, ImageLayerData, ImageSummary, Point, Rect, RecoverySession } from './lib/types';
 import { usePlatform, type PlatformHost } from './platform/usePlatform';
 import { useDialogs } from './session/Dialogs';
 import { baselineFrom, dirtyKeys, shouldKeepHistory, type Baseline } from './session/dirty';
@@ -80,6 +80,8 @@ import { StageCorners, useBackgroundControls, type LocalRect } from './ui/StageC
 import { NotificationCenter } from './ui/NotificationCenter';
 import { HistoryPanel } from './ui/HistoryPanel';
 import { AboutSheet } from './ui/AboutSheet';
+import { CodesSheet } from './ui/CodesSheet';
+import { linkAt, pictureLinks, shortLink, type PictureLink } from './viewer/pictureLinks';
 import { useSupport } from './support/useSupport';
 import { useNotifications } from './ui/notifications';
 import tauriConf from '../src-tauri/tauri.conf.json';
@@ -2276,19 +2278,86 @@ export default function App({ backend }: { backend: Backend }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [textSel]);
-  // the annotator hands presses on text (no tool picked) to these hooks
-  // (recognised text of plain pictures only: a PDF page's text is the browser's own selection, see PdfTextLayer)
-  const textHooks = useRef({ words });
-  textHooks.current = { words };
+  // ---- QR codes and barcodes of the picture shown: read once per picture, in the background like its text (they act
+  // as links, see below) or on demand (palette, context menu: all of them listed in a sheet)
+  const codesRead = useRef(new Map<number, Promise<CodeHit[]>>());
+  const codesFound = useRef(new Map<number, CodeHit[]>());
+  const [codesTick, setCodesTick] = useState(0);
+  const codesOf = useCallback((id: number): Promise<CodeHit[]> => {
+    let p = codesRead.current.get(id);
+    if (!p) {
+      p = backend.readCodes(id).then((codes) => { codesFound.current.set(id, codes); setCodesTick((n) => n + 1); return codes; });
+      p.catch(() => { codesRead.current.delete(id); }); // tried again next time
+      codesRead.current.set(id, p);
+    }
+    return p;
+  }, [backend]);
   useEffect(() => {
-    const anchor = { at: -1 };
+    if (!displayDoc || ann.tool !== 'select' || media) return;
+    if (pdfPage && !ann.image && pdfText.current.has(displayDoc.path)) return;
+    codesOf(displayDoc.docId).catch(() => {});
+  }, [codesOf, displayDoc, ann.tool, ann.image, media, pdfPage]);
+  /** The links of the picture shown: its codes and the web and mail addresses in its recognised text. */
+  const links = useMemo((): PictureLink[] => {
+    if (!displayDoc || (pdfPage && !ann.image && pdfText.current.has(displayDoc.path))) return [];
+    return pictureLinks(codesFound.current.get(displayDoc.docId) ?? null, pictureText);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [displayDoc?.docId, displayDoc?.path, ann.image, pdfPage, codesTick, pictureText]);
+  const [codesView, setCodesView] = useState<{ docId: number; codes: CodeHit[] | null } | null>(null);
+  const readCodes = useCallback(() => {
+    const d = annot.current.displayDoc; if (!d || mediaRef.current) return;
+    const id = d.docId;
+    setCodesView({ docId: id, codes: codesFound.current.get(id) ?? null });
+    codesOf(id).then((codes) => { setCodesView((v) => (v?.docId === id ? { docId: id, codes } : v)); },
+      (e) => { setCodesView((v) => (v?.docId === id ? null : v)); fail(e); });
+  }, [codesOf, fail]);
+  const readCodesRef = useRef(readCodes); readCodesRef.current = readCodes;
+  const openLink = useCallback((url: string) => { backend.openUrl(url).catch(fail); }, [backend, fail]);
+  const copyPlainText = useCallback((text: string) => {
+    void navigator.clipboard?.writeText(text).catch(() => {
+      const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove();
+    });
+  }, []);
+  /** What a link of the picture offers: what it holds (shortened, the whole of it in the tooltip), open, copy. */
+  const linkEntries = useCallback((l: PictureLink): MenuEntry[] => [
+    { label: shortLink(l.text), raw: true, disabled: l.text, run: () => {} },
+    ...(l.url ? [{ label: 'Open link', run: () => openLink(l.url!) }] : []),
+    { label: l.url ? 'Copy link address' : 'Copy text', run: () => copyPlainText(l.text) },
+  ], [openLink, copyPlainText]);
+  const linkEntriesRef = useRef(linkEntries); linkEntriesRef.current = linkEntries;
+  /** Where the last press was (client px): a click on a link opens its menu there. */
+  const pressAt = useRef({ x: 0, y: 0 });
+  useEffect(() => {
+    const f = (e: PointerEvent) => { pressAt.current = { x: e.clientX, y: e.clientY }; };
+    window.addEventListener('pointerdown', f, true);
+    return () => window.removeEventListener('pointerdown', f, true);
+  }, []);
+  /** The link under the pointer (no tool picked), for the context menu. */
+  const hoverLink = useRef<PictureLink | null>(null);
+
+  // the annotator hands presses on text and links (no tool picked) to these hooks: a click on a link offers to open or
+  // copy it, a drag selects text (recognised text of plain pictures only: a PDF page's text is the browser's own
+  // selection, see PdfTextLayer)
+  const textHooks = useRef({ words, links });
+  textHooks.current = { words, links };
+  useEffect(() => {
+    const anchor = { at: -1, link: null as PictureLink | null };
+    const linkOf = (p: Point) => linkAt(textHooks.current.links, p);
     ann.setTextLayer({
-      hit: (p) => wordAt(textHooks.current.words, p, true) >= 0,
-      down: (p) => { const i = wordAt(textHooks.current.words, p); anchor.at = i; setTextSel(i >= 0 ? { a: i, b: i } : null); },
+      hit: (p) => !!linkOf(p) || wordAt(textHooks.current.words, p, true) >= 0,
+      cursor: (p) => { const l = linkOf(p); hoverLink.current = l; return l ? 'pointer' : null; },
+      down: (p) => {
+        const i = wordAt(textHooks.current.words, p); anchor.at = i; anchor.link = linkOf(p);
+        setTextSel(i >= 0 && !anchor.link ? { a: i, b: i } : null);
+      },
       move: (p) => { const i = wordAt(textHooks.current.words, p); if (anchor.at >= 0 && i >= 0) setTextSel({ a: anchor.at, b: i }); },
-      up: () => {},
-      cancel: () => { anchor.at = -1; },
-      miss: () => { anchor.at = -1; setTextSel(null); },
+      up: (_p, click) => {
+        const l = anchor.link; anchor.link = null;
+        if (click && l) setOverlay({ kind: 'menu', x: pressAt.current.x, y: pressAt.current.y, entries: linkEntriesRef.current(l) });
+      },
+      cancel: () => { anchor.at = -1; anchor.link = null; },
+      miss: () => { anchor.at = -1; anchor.link = null; setTextSel(null); },
     });
     return () => ann.setTextLayer(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2432,7 +2501,9 @@ export default function App({ backend }: { backend: Backend }) {
     const selText = picked.length === 1 && picked[0].kind === 'text';
     const bentArrow = picked.some((x) => x.kind === 'arrow' && !!x.via);
     const link = pdfLayerRef.current ? pdfLinkAtPoint(info.clientX, info.clientY) : null;
+    const picLink = a.tool === 'select' ? hoverLink.current : null;
     const entries: MenuEntry[] = none ? [
+      ...(picLink ? [...linkEntriesRef.current(picLink), { separator: true } as const] : []),
       ...(link ? [
         { label: 'Open link', run: () => followPdfLinkRef.current(link) } as const,
         ...(link.url ? [{ label: 'Copy link address', run: () => { void navigator.clipboard?.writeText(link.url!).catch(() => {}); } } as const] : []),
@@ -2447,6 +2518,7 @@ export default function App({ backend }: { backend: Backend }) {
       { label: 'Paste and replace image', shortcut: displayShortcut('⇧⌘V', mac), run: () => (platformRef.current.pasteReplace ?? platformRef.current.paste)() },
       { separator: true },
       { label: 'Zoom to fit', shortcut: displayShortcut('⌘0', mac), run: () => canvas.current?.fit() },
+      { label: 'Read QR codes and barcodes', run: () => readCodesRef.current() },
       { separator: true },
       { label: 'Rotate image left', shortcut: displayShortcut('⌘L', mac), disabled: editsRef.current.disabledReason('rotateLeft'), run: () => runImage('rotateLeft') },
       { label: 'Rotate image right', shortcut: displayShortcut('⌘R', mac), disabled: editsRef.current.disabledReason('rotateRight'), run: () => runImage('rotateRight') },
@@ -2493,6 +2565,7 @@ export default function App({ backend }: { backend: Backend }) {
     covered: covered ? COVERED_REASON : null,
     hasDoc, hasMedia: !!media, hasSelection, hasAnnotations: ann.annotations.some((a) => !isLinkNote(a)), hasFolder: !!listing, canUndo: ann.canUndo, canRedo: ann.canRedo, wheelMode, recentFiles: recentPaths,
     inPdf: !!pdfPage, showFind, findCount: find.matches.length, findStep: find.step, stepPage: stepPdfPage, goToPage: askPdfPage,
+    readCodes,
     editPdfText: () => { editSelectedPdfLine(true); }, addPdfLink: () => { startAddLink(selectedPdfBoxes()); }, pdfTextEditable: !!pdfPage && !ann.image && !warp && !!pdfSelectionStart(),
     unsaved: recoveryList.sessions ?? [], unsavedBlocked, restoreUnsaved, discardUnsaved, lastOpenPath: lastOpen?.path ?? null, reopenLast,
     setTool: ann.setTool, openImage: pickFile, openFolder: pickFolder, copy: copyNow, closeImage, openPath,
@@ -2658,6 +2731,7 @@ export default function App({ backend }: { backend: Backend }) {
 
       {(overhang || (tabStrip && !winState.maximized)) && <WindowEdges native={windows || linux} />}
       {overlay?.kind === 'palette' && <CommandPalette commands={buildCommands(host)} mac={mac} onClose={closeOverlay} />}
+      {codesView && <CodesSheet codes={codesView.codes} onCopy={copyPlainText} onOpenLink={(url) => { setCodesView(null); openLink(url); }} onClose={() => setCodesView(null)} />}
       {overlay?.kind === 'shortcuts' && <ShortcutsSheet mac={mac} onClose={closeOverlay} captureShortcuts={platform.captureShortcuts} />}
       {overlay?.kind === 'menu' && <ContextMenu x={overlay.x} y={overlay.y} entries={overlay.entries} onClose={closeOverlay} />}
       {support.render({

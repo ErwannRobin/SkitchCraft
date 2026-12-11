@@ -1,4 +1,4 @@
-import type { TextLine, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
+import type { TextLine, CodeHit, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect, RegionShape,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
   ExportOptions, ExportFormatId, ImageLayerData, LayerEditResult, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, AudioInput, PointerAt, PointerMode, CapturePermission, SizableWindow, SizedCapture, PickedRect, PickWindow, RecordSetup, CaptureShortcuts, ShortcutState,
@@ -110,6 +110,8 @@ export interface Backend {
   preparePdfDrag?(sourcePath: string, pages: PdfPageSpec[], fileName: string): Promise<DragFile>;
   /** The text of a picture, recognised on the device (lines with their words, document px). */
   recognizeText(docId: number): Promise<TextLine[]>;
+  /** The QR codes and barcodes of a picture, read on the device (top to bottom; none found = empty). */
+  readCodes(docId: number): Promise<CodeHit[]>;
   /** Window: fill the screen (or back), real full screen (or back), centre. */
   toggleFillScreen(): Promise<boolean>;
   centerWindow(): Promise<void>;
@@ -446,6 +448,7 @@ class TauriBackend implements Backend {
   exportPdf(sourcePath: string, pages: PdfPageSpec[], outPath: string) { return this.inv!<PdfSaveNotes>('export_pdf', { sourcePath, pages, outPath }); }
   preparePdfDrag(sourcePath: string, pages: PdfPageSpec[], fileName: string) { return this.inv!<DragFile>('prepare_pdf_drag', { sourcePath, pages, fileName }); }
   recognizeText(docId: number) { return this.inv!<TextLine[]>('recognize_text', { docId }); }
+  readCodes(docId: number) { return this.inv!<CodeHit[]>('read_codes', { docId }); }
   toggleFillScreen() { return this.inv!<boolean>('toggle_fill_screen', {}); }
   centerWindow() { return this.inv!<void>('center_window', {}); }
   windowTransparent() { return this.inv!<boolean>('window_transparent', {}); }
@@ -759,6 +762,21 @@ async function detectText(p: Picture): Promise<TextLine[]> {
       const words = text.split(' ').map((w) => { const o = { text: w, x: at, y: b.y, w: w.length * per, h: b.height }; at += (w.length + 1) * per; return o; });
       return { text, x: b.x, y: b.y, w: b.width, h: b.height, words };
     });
+  } catch { return []; }
+}
+/** Codes found by the browser's barcode detector (Chrome, Edge, Safari 17+ on some systems); none elsewhere. */
+async function detectCodes(p: Picture): Promise<CodeHit[]> {
+  type Found = { rawValue: string; format: string; boundingBox: DOMRectReadOnly };
+  const Detector = (window as unknown as { BarcodeDetector?: new () => { detect(s: CanvasImageSource): Promise<Found[]> } }).BarcodeDetector;
+  if (!Detector) return [];
+  const names: Record<string, string> = {
+    qr_code: 'QR code', data_matrix: 'Data Matrix', aztec: 'Aztec', pdf417: 'PDF417', ean_13: 'EAN-13', ean_8: 'EAN-8',
+    upc_a: 'UPC-A', upc_e: 'UPC-E', code_128: 'Code 128', code_39: 'Code 39', code_93: 'Code 93', codabar: 'Codabar', itf: 'ITF',
+  };
+  try {
+    return (await new Detector().detect(p)).filter((f) => f.rawValue)
+      .map(({ rawValue, format, boundingBox: b }) => ({ text: rawValue, format: names[format] ?? format, x: b.x, y: b.y, w: b.width, h: b.height }))
+      .sort((a, b) => a.y - b.y || a.x - b.x);
   } catch { return []; }
 }
 const droppedPdf = (path: string) => droppedFiles.get(path)
@@ -1347,7 +1365,7 @@ class MockBackend implements Backend {
   }
   async menuStrings() { return []; }
   async setMenuLabels() {}
-  /** A real picture: the browser's text detector where it has one (else no text); the mock's: two lines of "recognised" text. */
+  /** A real picture: the browser's text detector where it has one (else no text); the mock's: three lines of "recognised" text, one with an address. */
   async recognizeText(docId: number): Promise<TextLine[]> {
     const picture = this.docs.get(docId)?.picture;
     if (picture) return detectText(picture);
@@ -1357,7 +1375,14 @@ class MockBackend implements Backend {
       const words = text.split(' ').map((w) => { const o = { text: w, x: at, y, w: w.length * h * 0.55, h }; at += o.w + h * 0.3; return o; });
       return { text, x, y, w: at - x, h, words };
     };
-    return [line('Recognised text on the mock picture', 1500, 1200, 700), line('Select words and copy them', 1500, 2200, 700)];
+    return [line('Recognised text on the mock picture', 1500, 1200, 700), line('Select words and copy them', 1500, 2200, 700), line('Links work too: example.com', 1500, 3200, 700)];
+  }
+  /** A real picture: the browser's barcode detector where it has one (else none); the mock's: a QR code with a link. */
+  async readCodes(docId: number): Promise<CodeHit[]> {
+    const picture = this.docs.get(docId)?.picture;
+    if (picture) return detectCodes(picture);
+    await sleep(40);
+    return [{ text: 'https://github.com/ErwannRobin/SkitchCraft', format: 'QR code', x: 13000, y: 8000, w: 4000, h: 4000 }];
   }
   async pickPdfSavePath(name: string) { return webHost() ? pickWebSavePath(name, 'PDF', ['pdf']) : `/mock/${name}`; }
   async editAnimation(path: string, op: EditOp) {

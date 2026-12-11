@@ -268,6 +268,8 @@ export interface MediaProbe {
 export interface TextWord { text: string; x: number; y: number; w: number; h: number }
 /** A line of text recognised on a picture. */
 export interface TextLine { text: string; x: number; y: number; w: number; h: number; words: TextWord[] }
+/** A QR code or barcode read in a picture: what it says, its kind ("QR code", "EAN-13"…) and where it is (document px). */
+export interface CodeHit { text: string; format: string; x: number; y: number; w: number; h: number }
 /**
  * A line of a PDF page's own text that an annotation edits in place (picture pixels of the page). The original line
  * stays where it was: on screen `box` is covered with `paper`, in the saved file the original text is removed and the
