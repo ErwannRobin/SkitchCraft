@@ -463,7 +463,7 @@ export default function App({ backend }: { backend: Backend }) {
   const dialogs = useDialogs();
   const dialogsRef = useRef(dialogs); dialogsRef.current = dialogs;
   /** Late-bound members (defined below): lets the callbacks above them stay stable. */
-  const later = useRef({} as { save(): Promise<boolean>; addRecent(s: ImageSummary): void; replacedOriginal(key: string): Promise<void> });
+  const later = useRef({} as { save(): Promise<boolean>; addRecent(s: ImageSummary): void; rememberSource(key: string): Promise<void>; replacedOriginal(key: string): Promise<void> });
 
   const liveDocIds = useCallback(() => {
     const live = new Set<number>(annot.current.referencedDocIds());
@@ -919,6 +919,7 @@ export default function App({ backend }: { backend: Backend }) {
     },
     markSaved, setBusy: (b) => { setBusy(b); busyRef.current = b; }, isBusy: () => busyRef.current || annot.current.isEditing,
     replacedOriginal: (k) => later.current.replacedOriginal(k),
+    rememberSource: (k) => later.current.rememberSource(k),
     // Save As offers what the document can become: a PDF page its PDF, an animation its own format, any picture an editable document
     destination: (k) => {
       const info = pdfPages.current.get(k);
@@ -1117,6 +1118,9 @@ export default function App({ backend }: { backend: Backend }) {
       markSaved(nav.path, annot.current.snapshot());
       // the document is now the saved file: title and path (re-render), recent files, and the image restored at launch
       if (!pdfPages.current.has(nav.path)) {
+        // saved under a new name: the file it came from stays a recent file too (docFiles already names `target`)
+        if (known && known !== target) await backend.recentAdd(known, { fileType: 'skitchcraft', width: d.width, height: d.height }).catch(() => {});
+        else if (!known) await later.current.rememberSource(nav.path);
         void backend.recentAdd(target, { fileType: 'skitchcraft', width: d.width, height: d.height }).catch(() => {});
         rememberLastImage({ path: target, annotations: [], crop: null });
       }
@@ -1708,6 +1712,16 @@ export default function App({ backend }: { backend: Backend }) {
     const docFile = docFiles.current.get(s.path);
     if (docFile) void backend.recentAdd(docFile, { fileType: 'skitchcraft', width: s.width, height: s.height }).catch(() => {});
     else platform.addRecent(s);
+  };
+  /** Saved to another file: the file the item came from stays a recent file too (a capture or paste has none). */
+  later.current.rememberSource = async (key) => {
+    const pg = pdfPages.current.get(key);
+    if (pg) { await backend.recentAdd(pg.pdf, { fileType: 'pdf' }).catch(() => {}); return; }
+    const d = docRef.current;
+    if (!d || d.path !== key || d.derived || origins.current.has(key)) return;
+    const docFile = docFiles.current.get(key);
+    if (docFile) await backend.recentAdd(docFile, { fileType: 'skitchcraft', width: d.width, height: d.height }).catch(() => {});
+    else await backend.recentAdd(d.path, { fileType: d.format, width: d.width, height: d.height }).catch(() => {});
   };
   // Browsing never makes recent files: a file becomes one once it is edited (once per file and session).
   const recentOnEdit = useRef(new Set<string>());
