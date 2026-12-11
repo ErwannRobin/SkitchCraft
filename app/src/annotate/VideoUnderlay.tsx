@@ -7,8 +7,19 @@ import type { EditProgress, ImageSummary } from '../lib/types';
 import type { Size, View } from '../viewer/viewport';
 import '../media/media.css';
 
-/** The playback speeds offered by the transport bar (the video itself is not changed). */
+/** The speeds offered by the transport bar: the preview plays at that speed, and the saved video is made that fast. */
 export const SPEEDS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 5, 10] as const;
+
+/** The part of a video kept when it is saved (seconds; null: all of it) and its speed: nothing changes in the file
+ * shown until then. */
+export interface VideoCut { range: { start: number; end: number } | null; speed: number }
+
+/** Whether saving with `cut` changes the video. */
+export const cutsVideo = (cut: VideoCut | undefined | null): cut is VideoCut => !!cut && (!!cut.range || cut.speed !== 1);
+
+/** The length in seconds of the video saved with `range` (null: the whole `duration`) at `speed`. */
+export const savedLength = (range: { start: number; end: number } | null, duration: number, speed: number) =>
+  (range ? range.end - range.start : duration) / (speed || 1);
 
 const fmt = (s: number) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00');
 
@@ -34,18 +45,23 @@ export function dragTrim(range: { start: number; end: number }, which: 'start' |
   return { start: range.start, end: Math.min(duration, Math.max(time, range.start + MIN_KEEP)) };
 }
 
+/** The range to keep after a drag: null when it is (about) the whole video. */
+export function keptRange(range: { start: number; end: number }, duration: number): { start: number; end: number } | null {
+  return range.start > 0.01 || range.end < duration - 0.01 ? range : null;
+}
+
 /**
- * Play / pause, scrubber, time, playback speed (0.1× to 10×), loop (off at first) and mute of the video under the annotations. No keyboard shortcut of its own (Space pans the canvas).
- * With `onTrim`, a handle at each end of the scrubber: drag one to cut the start or the end (the video shows the frame there);
- * letting go keeps that part of the video (one undo step).
+ * Play / pause, scrubber, time, speed (0.1× to 10×), loop (off at first) and mute of the video under the annotations. No keyboard shortcut of its own (Space pans the canvas).
+ * A handle at each end of the scrubber marks where the saved video starts and ends (the video shows the frame there);
+ * the video itself is not cut until it is saved. Playback stays between the marks. The time on the right is the
+ * length of the saved video (marks and speed).
  */
-export function VideoTransport({ video, onTrim }: { video: HTMLVideoElement | null; onTrim?(start: number, end: number): void }) {
+export function VideoTransport({ video, cut, onCut }: { video: HTMLVideoElement | null; cut: VideoCut; onCut?(cut: VideoCut): void }) {
   const [st, setSt] = useState({ playing: false, time: 0, duration: 0, muted: false, loop: false });
-  /** The playback speed, kept when the video changes (a trim makes a new one). */
-  const [rate, setRate] = useState(1);
+  const rate = cut.speed;
   useEffect(() => { if (video) { video.defaultPlaybackRate = rate; video.playbackRate = rate; } }, [video, rate]);
-  /** The kept range while a handle is dragged (or the trim runs); null: the whole video. */
-  const [trim, setTrim] = useState<{ start: number; end: number } | null>(null);
+  /** The range while a handle is dragged; null: the marks of `cut`. */
+  const [dragging, setDragging] = useState<{ start: number; end: number } | null>(null);
   const track = useRef<HTMLDivElement>(null);
   const drag = useRef<'start' | 'end' | null>(null);
   /** The range being dragged, read when the handle is let go (the state of the last render can be older). */
@@ -58,20 +74,37 @@ export function VideoTransport({ video, onTrim }: { video: HTMLVideoElement | nu
     for (const e of evs) video.addEventListener(e, sync);
     return () => { for (const e of evs) video.removeEventListener(e, sync); };
   }, [video]);
-  // another video (the trimmed one too): the handles go back to its ends. Not on a duration change: WebKit refines
-  // the duration of a video while it seeks, which put the handles back in the middle of a drag.
-  useEffect(() => { setTrim(null); drag.current = null; dragged.current = null; }, [video]);
-  // a trim that failed or was cancelled: the handles go back to the ends once the video can be edited again
-  const editable = !!onTrim;
-  useEffect(() => { if (editable && !drag.current) setTrim(null); }, [editable]);
-  const toggle = () => { if (!video) return; if (video.paused) void video.play().catch(() => {}); else video.pause(); };
+  // another video: no drag goes on
+  useEffect(() => { setDragging(null); drag.current = null; dragged.current = null; }, [video]);
+  const marks = cut.range;
+  // playback stays between the marks: at the end mark it stops there, or goes back to the start mark with Loop
+  useEffect(() => {
+    if (!video || !marks || !st.playing) return;
+    let id = 0;
+    const tick = () => {
+      if (drag.current) { id = requestAnimationFrame(tick); return; }
+      if (video.currentTime >= marks.end - 0.005 || video.ended) {
+        if (video.loop) { video.currentTime = marks.start; if (video.paused) void video.play().catch(() => {}); } else { video.pause(); video.currentTime = marks.end; return; }
+      } else if (video.currentTime < marks.start - 0.05) video.currentTime = marks.start;
+      id = requestAnimationFrame(tick);
+    };
+    id = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(id);
+  }, [video, marks, st.playing]);
+  const toggle = () => {
+    if (!video) return;
+    if (!video.paused) { video.pause(); return; }
+    // from the start mark when the playhead is outside the marks (or at the end one)
+    if (marks && (video.currentTime < marks.start || video.currentTime >= marks.end - 0.05)) video.currentTime = marks.start;
+    void video.play().catch(() => {});
+  };
   // a focused control would take Space (pan) and the arrow keys: hand the focus back after each use
   const drop = (e: { currentTarget: HTMLElement }) => e.currentTarget.blur();
-  const canTrim = !!onTrim && st.duration >= 2 * MIN_KEEP;
-  const range = trim ?? { start: 0, end: st.duration };
+  const canTrim = !!onCut && st.duration >= 2 * MIN_KEEP;
+  const range = dragging ?? marks ?? { start: 0, end: st.duration };
   const pct = (s: number) => `${st.duration ? (s / st.duration) * 100 : 0}%`;
   const handle = (which: 'start' | 'end') => {
-    const tip = t(which === 'start' ? 'Drag to cut the start of the video' : 'Drag to cut the end of the video');
+    const tip = t(which === 'start' ? 'Drag to set where the saved video starts' : 'Drag to set where the saved video ends');
     return (
       <span className={`mc-trim ${which}`} style={{ left: pct(which === 'start' ? range.start : range.end) }} title={tip} aria-hidden="true"
         onPointerDown={(e) => {
@@ -83,16 +116,16 @@ export function VideoTransport({ video, onTrim }: { video: HTMLVideoElement | nu
           const r = track.current?.getBoundingClientRect();
           if (drag.current !== which || !r || !r.width) return;
           const next = dragTrim(dragged.current ?? range, which, ((e.clientX - r.left) / r.width) * st.duration, st.duration);
-          dragged.current = next; setTrim(next);
+          dragged.current = next; setDragging(next);
           if (video) video.currentTime = which === 'start' ? next.start : next.end;
         }}
         onPointerUp={() => {
           if (drag.current !== which) return;
           drag.current = null;
-          const kept = dragged.current; dragged.current = null;
-          if (kept && (kept.start > 0.01 || kept.end < st.duration - 0.01)) onTrim?.(kept.start, kept.end); else setTrim(null);
+          const kept = dragged.current; dragged.current = null; setDragging(null);
+          if (kept) onCut?.({ ...cut, range: keptRange(kept, st.duration) });
         }}
-        onPointerCancel={() => { drag.current = null; dragged.current = null; setTrim(null); }} />
+        onPointerCancel={() => { drag.current = null; dragged.current = null; setDragging(null); }} />
     );
   };
   return (
@@ -111,9 +144,9 @@ export function VideoTransport({ video, onTrim }: { video: HTMLVideoElement | nu
           {handle('start')}{handle('end')}
         </>}
       </div>
-      <span className="mc-time">{fmt(trim ? range.end - range.start : st.duration)}</span>
-      <select className="mc-speed" value={rate} aria-label={t('Playback speed')} title={t('Playback speed')}
-        onChange={(e) => { setRate(Number(e.target.value)); drop(e); }}>
+      <span className="mc-time" title={t('Length of the saved video')}>{fmt(savedLength(dragging ?? marks, st.duration, rate))}</span>
+      <select className="mc-speed" value={rate} aria-label={t('Speed of the saved video')} title={t('Speed of the saved video')}
+        onChange={(e) => { onCut?.({ ...cut, speed: Number(e.target.value) }); drop(e); }}>
         {SPEEDS.map((s) => <option key={s} value={s}>{`${s}×`}</option>)}
       </select>
       <button type="button" className={`mc-btn${st.loop ? ' on' : ''}`} aria-pressed={st.loop} aria-label={t('Loop')} title={t('Loop')}

@@ -92,8 +92,9 @@ export interface Backend {
   loadAnimation(path: string): Promise<AnimationInfo>;
   /** Applies an image edit (any-angle rotation, perspective...) to every frame of an animation; returns the new file. */
   editAnimation(path: string, op: EditOp): Promise<string>;
-  /** Keeps `start .. end` (seconds) of a video in a temporary file; resolves to its path. */
-  trimVideo(path: string, start: number, end: number): Promise<string>;
+  /** Keeps `start .. end` (seconds) of a video, played `speed` times as fast (1: unchanged), in a temporary file;
+   * resolves to its path. */
+  trimVideo(path: string, start: number, end: number, speed: number): Promise<string>;
   /** Shows the file selected in Finder / Explorer. */
   revealInFolder(path: string): Promise<void>;
   /** Saves an editable `.skitchcraft` document: the picture (`sourcePath`, or the picture shown when null) and its annotations. */
@@ -432,7 +433,7 @@ class TauriBackend implements Backend {
   thumbUrl(listingId: number, index: number) { return `${this.base}/thumb/${listingId}/${index}`; }
   loadAnimation(path: string) { return this.inv!<AnimationInfo>('load_animation', { path }); }
   editAnimation(path: string, op: EditOp) { return this.inv!<string>('edit_animation', { path, op }); }
-  trimVideo(path: string, start: number, end: number) { return this.inv!<string>('trim_video', { path, start, end }); }
+  trimVideo(path: string, start: number, end: number, speed: number) { return this.inv!<string>('trim_video', { path, start, end, speed }); }
   revealInFolder(path: string) { return this.inv!<void>('reveal_in_folder', { path }); }
   saveDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, outPath: string) {
     return this.inv!<void>('save_document', { docId, sourcePath, annotations, crop, outPath });

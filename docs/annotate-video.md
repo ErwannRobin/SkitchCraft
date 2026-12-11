@@ -65,12 +65,16 @@ matrix.
 - `registerAnimated`: no `createPlayer` for videos (the player decodes animation frames).
 - Underlay: new `annotate/VideoUnderlay.tsx` — a `<video>` (sound on, `playsInline`; it plays once unless **Loop** is on) placed
   exactly like `AnimatedUnderlay` (same style math, warp included), plus a small transport bar pinned to the bottom of
-  the stage (play/pause, scrubber, current / total time, playback speed 0.1×–10× — a `<select>`, kept across trims, playback only —, Loop toggle — off at first —, mute). Paused on the first frame at open. The transport bar is
+  the stage (play/pause, scrubber, current time / length of the saved video, speed 0.1×–10× — a `<select>` —, Loop toggle — off at first —, mute). Paused on the first frame at open. The transport bar is
   above the annotation layer and swallows its pointer events.
-  **Trim**: a handle at each end of the scrubber; dragging one shows the frame there and shades the part cut away;
-  letting go keeps that range (the range dragged is kept in a ref: the duration WebKit refines while seeking does not
-  reset the handles; `trim_video`: AVFoundation passthrough export with a time range on macOS, else ffmpeg
-  re-encoding from `-ss`), a new temporary file opened like any animation edit (one undo step, annotations unchanged).
+  **Trim marks**: a handle at each end of the scrubber; dragging one shows the frame there and shades the part left
+  out (the range dragged is kept in a ref: the duration WebKit refines while seeking does not reset the handles).
+  Letting go only moves the mark: the file shown is not changed, and playback stays between the marks. The marks and
+  the speed (`VideoCut`, per video file in `App.tsx`) apply when the video is saved (`saveAnimated`, drag-out,
+  `.skitchcraft` document): `trim_video(path, start, end, speed)` first makes a temporary cut copy (AVFoundation
+  passthrough export with a time range on macOS, or a composition scaled to the new length — spectral time stretch for
+  the sound — when the speed is not 1; else ffmpeg re-encoding from `-ss`, `setpts` / `atempo`), then the annotations
+  are drawn on it.
 - `App.tsx` uses `VideoUnderlay` when `anim.kind === 'video'`, `AnimatedUnderlay` otherwise; `hideImage` stays on.
 - Saving (`saveAnimated`, ⌘S on an annotated video, the Save As sheet's 'animation' card, drag-out) already goes through
   `exportAnimated` / `prepareAnimatedDrag`. A drag-out without annotations or crop links (or copies) the file itself,

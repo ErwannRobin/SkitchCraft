@@ -14,13 +14,13 @@ use objc2_av_foundation::{
     AVAssetExportPresetHighestQuality, AVAssetExportPresetPassthrough, AVAssetExportSession,
     AVAssetExportSessionStatus, AVAssetReader, AVAssetReaderStatus, AVAssetReaderTrackOutput,
     AVAssetReaderVideoCompositionOutput, AVAssetTrack, AVAssetWriter, AVAssetWriterInput,
-    AVAssetWriterInputPixelBufferAdaptor, AVAssetWriterStatus, AVFileTypeAppleM4V, AVFileTypeMPEG4,
-    AVFileTypeQuickTimeMovie, AVMediaTypeAudio, AVMediaTypeVideo, AVMutableComposition,
-    AVMutableVideoComposition, AVMutableVideoCompositionInstruction,
-    AVMutableVideoCompositionLayerInstruction, AVURLAsset, AVVideoAverageBitRateKey,
-    AVVideoCodecKey, AVVideoCodecTypeH264, AVVideoCodecTypeHEVC, AVVideoColorPrimaries_ITU_R_709_2,
-    AVVideoColorPrimariesKey, AVVideoColorPropertiesKey, AVVideoComposition,
-    AVVideoCompositionInstructionProtocol, AVVideoCompositionLayerInstruction,
+    AVAssetWriterInputPixelBufferAdaptor, AVAssetWriterStatus, AVAudioTimePitchAlgorithmSpectral,
+    AVFileTypeAppleM4V, AVFileTypeMPEG4, AVFileTypeQuickTimeMovie, AVMediaTypeAudio,
+    AVMediaTypeVideo, AVMutableComposition, AVMutableVideoComposition,
+    AVMutableVideoCompositionInstruction, AVMutableVideoCompositionLayerInstruction, AVURLAsset,
+    AVVideoAverageBitRateKey, AVVideoCodecKey, AVVideoCodecTypeH264, AVVideoCodecTypeHEVC,
+    AVVideoColorPrimaries_ITU_R_709_2, AVVideoColorPrimariesKey, AVVideoColorPropertiesKey,
+    AVVideoComposition, AVVideoCompositionInstructionProtocol, AVVideoCompositionLayerInstruction,
     AVVideoCompressionPropertiesKey, AVVideoHeightKey, AVVideoTransferFunction_ITU_R_709_2,
     AVVideoTransferFunctionKey, AVVideoWidthKey, AVVideoYCbCrMatrix_ITU_R_709_2,
     AVVideoYCbCrMatrixKey,
@@ -779,6 +779,85 @@ pub(crate) fn trim(src: &Path, dst: &Path, start: f64, end: f64) -> Result<(), F
                 start: CMTime::with_seconds(start, 600),
                 duration: CMTime::with_seconds(end - start, 600),
             });
+            export(&session, dst)
+        }
+    })
+}
+
+/// Keeps `start .. end` (seconds) of `src` in `dst` (a path that does not exist yet), played `speed` times as fast:
+/// a composition of that range (video track turned as the source, every audio track) scaled to its new length, then
+/// exported at the highest quality. The sound keeps its pitch (spectral time stretch).
+pub(crate) fn trim_at_speed(
+    src: &Path,
+    dst: &Path,
+    start: f64,
+    end: f64,
+    speed: f64,
+) -> Result<(), Fail> {
+    autoreleasepool(|_| {
+        let source = open(src)?;
+        let end = end.min(source.duration.max(start));
+        if end - start < 0.05 {
+            return Err(Fail::Final(EngineError::Unsupported(
+                "nothing left to keep".into(),
+            )));
+        }
+        // SAFETY: plain AVFoundation calls on retained objects; statics are valid after the framework loads.
+        unsafe {
+            let media =
+                AVMediaTypeVideo.ok_or_else(|| Fail::Backend("AVMediaTypeVideo missing".into()))?;
+            let amedia =
+                AVMediaTypeAudio.ok_or_else(|| Fail::Backend("AVMediaTypeAudio missing".into()))?;
+            let comp = AVMutableComposition::composition();
+            let range = CMTimeRange {
+                start: CMTime::with_seconds(start, 600),
+                duration: CMTime::with_seconds(end - start, 600),
+            };
+            let track = comp
+                .addMutableTrackWithMediaType_preferredTrackID(media, 0)
+                .ok_or_else(|| Fail::Backend("cannot add a video track".into()))?;
+            track.setPreferredTransform(source.vtrack.preferredTransform());
+            track
+                .insertTimeRange_ofTrack_atTime_error(range, &source.vtrack, kCMTimeZero)
+                .map_err(|e| Fail::Backend(format!("video: {}", err_text(&e))))?;
+            for at in source.asset.tracksWithMediaType(amedia).to_vec() {
+                // only the part of the sound inside the range kept
+                let arange: CMTimeRange = at.timeRange();
+                let a0 = secs(arange.start).max(start);
+                let a1 = (secs(arange.start) + secs(arange.duration)).min(end);
+                if a1 - a0 < 0.01 {
+                    continue;
+                }
+                let atrack = comp
+                    .addMutableTrackWithMediaType_preferredTrackID(amedia, 0)
+                    .ok_or_else(|| Fail::Backend("cannot add an audio track".into()))?;
+                atrack
+                    .insertTimeRange_ofTrack_atTime_error(
+                        CMTimeRange {
+                            start: CMTime::with_seconds(a0, 48_000),
+                            duration: CMTime::with_seconds(a1 - a0, 48_000),
+                        },
+                        &at,
+                        CMTime::with_seconds(a0 - start, 48_000),
+                    )
+                    .map_err(|e| Fail::Backend(format!("audio: {}", err_text(&e))))?;
+            }
+            comp.scaleTimeRange_toDuration(
+                CMTimeRange {
+                    start: kCMTimeZero,
+                    duration: CMTime::with_seconds(end - start, 600),
+                },
+                CMTime::with_seconds((end - start) / speed, 600),
+            );
+            let session = AVAssetExportSession::initWithAsset_presetName(
+                AVAssetExportSession::alloc(),
+                &comp,
+                AVAssetExportPresetHighestQuality,
+            )
+            .ok_or_else(|| Fail::Backend("no export for this video".into()))?;
+            if let Some(algo) = AVAudioTimePitchAlgorithmSpectral {
+                session.setAudioTimePitchAlgorithm(algo);
+            }
             export(&session, dst)
         }
     })
