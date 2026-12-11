@@ -109,6 +109,9 @@ pub async fn capture_screen(
     capture.cancel.store(false, Ordering::SeqCst);
     let cancel = capture.cancel.clone();
     let state = state.inner().clone();
+    // a window that was not on screen (a capture from the menu icon) comes back only with a picture
+    let minimized = window.is_minimized().unwrap_or(false);
+    let was_shown = window.is_visible().unwrap_or(true) && !minimized;
     if hide_window {
         let _ = window.hide();
     }
@@ -123,9 +126,14 @@ pub async fn capture_screen(
     })
     .await;
     if hide_window {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        if was_shown || matches!(result, Ok(Some(_))) {
+            let _ = window.show();
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        } else if minimized {
+            let _ = window.show();
+            let _ = window.minimize();
+        }
     }
     result
 }

@@ -54,9 +54,9 @@ fn is_command_id(id: &str) -> bool {
 static LABELS: Mutex<Option<std::collections::HashMap<String, String>>> = Mutex::new(None);
 static USED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-/// The label `en` in the interface language (English until the UI sends translations).
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn tr(en: &str) -> String {
+/// The label `en` in the interface language (English until the UI sends translations). Also used by the menu icon
+/// (`tray.rs`) on every system.
+pub fn tr(en: &str) -> String {
     let mut used = USED.lock().unwrap_or_else(|e| e.into_inner());
     if !used.iter().any(|u| u == en) {
         used.push(en.to_owned());
@@ -81,8 +81,7 @@ pub fn set_menu_labels(app: tauri::AppHandle, labels: std::collections::HashMap<
     *LABELS.lock().unwrap_or_else(|e| e.into_inner()) = Some(labels);
     #[cfg(target_os = "macos")]
     mac::rebuild(&app);
-    #[cfg(not(target_os = "macos"))]
-    let _ = app;
+    crate::tray::rebuild(&app);
 }
 
 #[cfg(target_os = "macos")]

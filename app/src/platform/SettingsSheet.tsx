@@ -6,7 +6,7 @@ import { NotifyTypeIcon } from '../ui/NotifyTypeIcon';
 import { NOTIFY_TYPES, policyOf, resetPolicies, useNotifications } from '../ui/notifications';
 import type { Backend } from '../lib/backend';
 import { errorMessage } from '../lib/backend';
-import type { CaptureCapabilities, CaptureMode, CaptureShortcuts, ExportFormatId, ShortcutKey, ShortcutState } from '../lib/types';
+import type { CaptureCapabilities, CaptureMode, CaptureShortcuts, ExportFormatId, ShortcutKey, ShortcutState, TraySettings } from '../lib/types';
 import { CloseIcon } from '../ui/icons';
 import { loadJson, saveJson } from '../ui/storage';
 import { setThemePref, themePref, type ThemePref } from '../ui/theme';
@@ -64,6 +64,9 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
   const [lossless, setLossless] = useState(false);
   const [compress, setCompress] = useState(false);
   const [wheel, setWheel] = useState<WheelMode>(() => loadJson(WHEEL_KEY, 'auto', isWheelMode));
+  /** null: no menu icon here (the browser demo): the section is hidden. */
+  const [tray, setTray] = useState<TraySettings | null>(null);
+  const [trayError, setTrayError] = useState<string | null>(null);
   /** null: this build cannot update itself (development build, or no updater key): the section is hidden. */
   const [autoUpdate, setAutoUpdate] = useState<boolean | null>(null);
   const qTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -86,6 +89,7 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
     void backend.prefGet<number>('export.quality').then((v) => { if (live && typeof v === 'number') setQuality(Math.min(100, Math.max(1, Math.round(v)))); }).catch(() => {});
     void backend.prefGet<boolean>('export.webpLossless').then((v) => { if (live && typeof v === 'boolean') setLossless(v); }).catch(() => {});
     void backend.prefGet<boolean>('export.pngCompress').then((v) => { if (live && typeof v === 'boolean') setCompress(v); }).catch(() => {});
+    void backend.traySettings().then((s) => { if (live) setTray(s); }).catch(() => {});
     void backend.updateSupported().then(async (ok) => {
       if (!ok) return;
       const v = await backend.prefGet<boolean>(AUTO_UPDATE_PREF).catch(() => null);
@@ -141,6 +145,16 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
   const setLosslessPref = (v: boolean) => { setLossless(v); void backend.prefSet('export.webpLossless', v).catch(() => {}); };
   const setCompressPref = (v: boolean) => { setCompress(v); void backend.prefSet('export.pngCompress', v).catch(() => {}); };
   const setAutoUpdatePref = (v: boolean) => { setAutoUpdate(v); void backend.prefSet(AUTO_UPDATE_PREF, v).catch(() => {}); };
+  const setTrayPref = (change: Partial<TraySettings>) => {
+    if (!tray) return;
+    const next = { ...tray, ...change };
+    setTray(next); setTrayError(null);
+    backend.setTraySettings(next).then(setTray).catch((e) => {
+      setTrayError(t('Could not change the launch at login: {reason}', { reason: errorMessage(e).message }));
+      void backend.traySettings().then((s) => { if (s) setTray(s); }).catch(() => {});
+    });
+  };
+  const platform = capabilities?.platform;
   const setWheelPref = (m: WheelMode) => { setWheel(m); saveJson(WHEEL_KEY, m); onWheelMode?.(m); };
   const lossy = format === 'jpeg' || (format === 'webp' && !lossless);
   const [theme, setTheme] = useState<ThemePref>(themePref);
@@ -219,6 +233,22 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
             <label className="set-check"><input type="checkbox" checked={compress} onChange={(e) => setCompressPref(e.target.checked)} />{t('Compress PNG (at most 256 colours)')}</label>
             <p className="set-note">{t('Quality applies to JPEG and lossy WebP. The export sheet starts from these values.')}</p>
           </section>
+          {tray && (
+          <section aria-labelledby="set-background">
+            <h3 id="set-background">{t('Icon and startup')}</h3>
+            <label className="set-check"><input type="checkbox" checked={tray.tray} onChange={(e) => setTrayPref({ tray: e.target.checked })} />
+              {t(mac ? 'Show the icon in the menu bar' : platform === 'windows' ? 'Show the icon in the notification area' : 'Show the icon in the system tray')}</label>
+            <p className="set-note">{t('Its menu starts a capture or a recording from any app.')}{platform === 'linux' && <> {t('On GNOME, the icon needs the AppIndicator extension.')}</>}</p>
+            <label className="set-check"><input type="checkbox" checked={tray.background} onChange={(e) => setTrayPref({ background: e.target.checked })} />
+              {t(mac ? 'Keep running in the menu bar when all windows are closed' : 'Keep running in the background when all windows are closed')}</label>
+            {mac && <p className="set-note">{t('The Dock icon is hidden until a window opens.')}</p>}
+            {tray.loginSupported && (<>
+              <label className="set-check"><input type="checkbox" checked={tray.launchAtLogin} onChange={(e) => setTrayPref({ launchAtLogin: e.target.checked })} />{t('Open at login')}</label>
+              <p className="set-note">{t('When it keeps running in the background, it starts without a window.')}</p>
+            </>)}
+            {trayError && <p className="set-error" role="alert">{trayError}</p>}
+          </section>
+          )}
           {autoUpdate !== null && (
           <section aria-labelledby="set-updates">
             <h3 id="set-updates">{t('Updates')}</h3>

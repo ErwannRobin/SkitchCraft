@@ -197,6 +197,16 @@ export interface CaptureShortcuts {
   recordRegion?: string | null; recordWindow?: string | null; recordScreen?: string | null;
 }
 export type ShortcutKey = keyof CaptureShortcuts;
+/** The menu icon (menu bar / notification area / tray), background mode and launch at login. */
+export interface TraySettings {
+  tray: boolean;
+  /** Keep running when the last window closes (macOS: in the menu bar alone, out of the Dock). */
+  background: boolean;
+  launchAtLogin: boolean;
+  /** This build can launch at login (not the Mac App Store build). */
+  loginSupported: boolean;
+}
+
 export interface ShortcutState { shortcuts: CaptureShortcuts; errors: { key: ShortcutKey; accelerator: string; message: string }[] }
 
 export interface RecentFile {

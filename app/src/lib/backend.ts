@@ -1,7 +1,7 @@
 import type { TextLine, CodeHit, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect, RegionShape,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
-  ExportOptions, ExportFormatId, ImageLayerData, LayerEditResult, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, AudioInput, PointerAt, PointerMode, CapturePermission, SizableWindow, SizedCapture, PickedRect, PickWindow, RecordSetup, CaptureShortcuts, ShortcutState,
+  ExportOptions, ExportFormatId, ImageLayerData, LayerEditResult, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, AudioInput, PointerAt, PointerMode, CapturePermission, SizableWindow, SizedCapture, PickedRect, PickWindow, RecordSetup, CaptureShortcuts, ShortcutState, TraySettings,
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
   MediaInfo, MediaProbe, MediaTransform, UpdateInfo, UpdateProgress,
 } from './types';
@@ -257,8 +257,13 @@ export interface Backend {
   captureShortcuts(): Promise<ShortcutState>;
   /** Re-registers the global shortcuts and saves them; failures are listed in `errors`. */
   setCaptureShortcuts(s: CaptureShortcuts): Promise<ShortcutState>;
-  /** A global capture shortcut was pressed (delivered to the focused window only). */
-  onCaptureShortcut(cb: (mode: CaptureMode) => void): Promise<() => void>;
+  /** The menu icon, background mode and launch at login; null where there are none (browser). */
+  traySettings(): Promise<TraySettings | null>;
+  /** Saves and applies them; returns them as they are now. */
+  setTraySettings(s: TraySettings): Promise<TraySettings>;
+  /** A global capture shortcut was pressed, or a capture chosen from the menu icon (delivered to the focused window
+   *  only). `hideWindow`: the window is not on screen; the capture keeps it hidden whatever the setting. */
+  onCaptureShortcut(cb: (mode: CaptureMode, hideWindow: boolean) => void): Promise<() => void>;
   /** A global record shortcut was pressed (delivered to the focused window only, which may stay hidden). */
   onRecordShortcut(cb: (mode: CaptureMode) => void): Promise<() => void>;
 
@@ -586,7 +591,9 @@ class TauriBackend implements Backend {
   pasteImage() { return this.inv!<ImageSummary | null>('paste_image', {}); }
   captureShortcuts() { return this.inv!<ShortcutState>('capture_shortcuts', {}); }
   setCaptureShortcuts(shortcuts: CaptureShortcuts) { return this.inv!<ShortcutState>('set_capture_shortcuts', { shortcuts }); }
-  onCaptureShortcut(cb: (mode: CaptureMode) => void) { return this.listenHere<{ mode: CaptureMode }>('capture-shortcut', (p) => cb(p.mode)); }
+  traySettings() { return this.inv!<TraySettings>('tray_settings', {}); }
+  setTraySettings(settings: TraySettings) { return this.inv!<TraySettings>('set_tray_settings', { settings }); }
+  onCaptureShortcut(cb: (mode: CaptureMode, hideWindow: boolean) => void) { return this.listenHere<{ mode: CaptureMode; hideWindow?: boolean }>('capture-shortcut', (p) => cb(p.mode, !!p.hideWindow)); }
   onRecordShortcut(cb: (mode: CaptureMode) => void) { return this.listenHere<{ mode: CaptureMode }>('record-shortcut', (p) => cb(p.mode)); }
   recentList(limit = 20) { return this.inv!<RecentFile[]>('recent_list', { limit }); }
   async recentAdd(path: string, info: { fileType?: string; width?: number; height?: number } = {}) {
@@ -1804,7 +1811,9 @@ class MockBackend implements Backend {
     return { shortcuts: { ...defaults, ...this.store.get<CaptureShortcuts>('shortcuts', defaults) }, errors: [] };
   }
   async setCaptureShortcuts(shortcuts: CaptureShortcuts): Promise<ShortcutState> { this.store.set('shortcuts', shortcuts); return { shortcuts, errors: [] }; }
-  onCaptureShortcut(cb: (mode: CaptureMode) => void) { return this.on<CaptureMode>('capture-shortcut', cb); }
+  async traySettings(): Promise<TraySettings | null> { return null; }
+  async setTraySettings(s: TraySettings): Promise<TraySettings> { return s; }
+  onCaptureShortcut(cb: (mode: CaptureMode, hideWindow: boolean) => void) { return this.on<CaptureMode>('capture-shortcut', (m) => cb(m, false)); }
   onRecordShortcut(cb: (mode: CaptureMode) => void) { return this.on<CaptureMode>('record-shortcut', cb); }
   /** The recent files kept in this browser; before any, the showcase's (`recent` in its manifest). */
   private async recents(): Promise<RecentFile[]> {

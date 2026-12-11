@@ -401,6 +401,12 @@ pub fn setup(app: &mut tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
+/// A recording is being set up or runs (macOS: the app is an accessory app meanwhile, see `record_screen`).
+pub fn busy(app: &AppHandle) -> bool {
+    app.try_state::<RecordState>()
+        .is_some_and(|s| s.busy.load(Ordering::SeqCst))
+}
+
 /// Stops the running recording (it is saved); false when none runs. Used by the global capture shortcuts.
 pub fn stop_if_recording(app: &AppHandle) -> bool {
     let Some(state) = app.try_state::<RecordState>() else {
@@ -1189,8 +1195,8 @@ pub async fn record_screen(
     close_overlays(&app, SCREEN_PREFIX);
     close(&app, BAR_LABEL);
     close_studio(&app);
-    #[cfg(target_os = "macos")]
-    let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+    // the Dock icon comes back, unless the app lives in the menu bar alone now (tray.rs)
+    crate::tray::sync_dock(&app);
     sc_capture::record::big_pointer(false);
     if let Some(s) = sized.filter(|s| s.restore) {
         let _ = blocking(move || {
