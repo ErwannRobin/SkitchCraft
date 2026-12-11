@@ -907,5 +907,18 @@ const strings: Record<string, string> = {
   "QR code": "Mã QR",
   "Reading the picture…": "Đang đọc ảnh…",
   "No QR code or barcode found in this picture.": "Không tìm thấy mã QR hay mã vạch nào trong ảnh này.",
+  "Icon and startup": "Biểu tượng và khởi động",
+  "Show the icon in the menu bar": "Hiện biểu tượng trên thanh menu",
+  "Show the icon in the notification area": "Hiện biểu tượng trong vùng thông báo",
+  "Show the icon in the system tray": "Hiện biểu tượng trong khay hệ thống",
+  "Its menu starts a capture or a recording from any app.": "Menu của nó bắt đầu chụp hoặc quay màn hình từ bất kỳ ứng dụng nào.",
+  "On GNOME, the icon needs the AppIndicator extension.": "Trên GNOME, biểu tượng cần tiện ích mở rộng AppIndicator.",
+  "Keep running in the menu bar when all windows are closed": "Tiếp tục chạy trên thanh menu khi đóng mọi cửa sổ",
+  "Keep running in the background when all windows are closed": "Tiếp tục chạy nền khi đóng mọi cửa sổ",
+  "The Dock icon is hidden until a window opens.": "Biểu tượng Dock được ẩn cho đến khi một cửa sổ mở ra.",
+  "Open at login": "Mở khi đăng nhập",
+  "When it keeps running in the background, it starts without a window.": "Nếu tiếp tục chạy nền, ứng dụng khởi động không có cửa sổ.",
+  "Could not change the launch at login: {reason}": "Không thể thay đổi việc mở khi đăng nhập: {reason}",
+  "Open SkitchCraft": "Mở SkitchCraft",
 };
 export default strings;

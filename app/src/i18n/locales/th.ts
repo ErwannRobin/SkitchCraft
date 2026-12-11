@@ -907,5 +907,18 @@ const strings: Record<string, string> = {
   "QR code": "คิวอาร์โค้ด",
   "Reading the picture…": "กำลังอ่านภาพ…",
   "No QR code or barcode found in this picture.": "ไม่พบคิวอาร์โค้ดหรือบาร์โค้ดในภาพนี้",
+  "Icon and startup": "ไอคอนและการเริ่มต้น",
+  "Show the icon in the menu bar": "แสดงไอคอนในแถบเมนู",
+  "Show the icon in the notification area": "แสดงไอคอนในพื้นที่การแจ้งเตือน",
+  "Show the icon in the system tray": "แสดงไอคอนในถาดระบบ",
+  "Its menu starts a capture or a recording from any app.": "เมนูของไอคอนเริ่มการจับภาพหรือการบันทึกได้จากทุกแอป",
+  "On GNOME, the icon needs the AppIndicator extension.": "บน GNOME ไอคอนต้องใช้ส่วนขยาย AppIndicator",
+  "Keep running in the menu bar when all windows are closed": "ทำงานต่อในแถบเมนูเมื่อปิดหน้าต่างทั้งหมด",
+  "Keep running in the background when all windows are closed": "ทำงานต่อในเบื้องหลังเมื่อปิดหน้าต่างทั้งหมด",
+  "The Dock icon is hidden until a window opens.": "ไอคอนใน Dock จะถูกซ่อนจนกว่าจะเปิดหน้าต่าง",
+  "Open at login": "เปิดเมื่อเข้าสู่ระบบ",
+  "When it keeps running in the background, it starts without a window.": "หากทำงานต่อในเบื้องหลัง จะเริ่มโดยไม่เปิดหน้าต่าง",
+  "Could not change the launch at login: {reason}": "ไม่สามารถเปลี่ยนการเปิดเมื่อเข้าสู่ระบบ: {reason}",
+  "Open SkitchCraft": "เปิด SkitchCraft",
 };
 export default strings;

@@ -907,5 +907,18 @@ const strings: Record<string, string> = {
   "QR code": "二维码",
   "Reading the picture…": "正在读取图片…",
   "No QR code or barcode found in this picture.": "此图片中未找到二维码或条形码。",
+  "Icon and startup": "图标与启动",
+  "Show the icon in the menu bar": "在菜单栏中显示图标",
+  "Show the icon in the notification area": "在通知区域中显示图标",
+  "Show the icon in the system tray": "在系统托盘中显示图标",
+  "Its menu starts a capture or a recording from any app.": "其菜单可在任何应用中开始截图或录屏。",
+  "On GNOME, the icon needs the AppIndicator extension.": "在 GNOME 中，图标需要 AppIndicator 扩展。",
+  "Keep running in the menu bar when all windows are closed": "关闭所有窗口后继续在菜单栏中运行",
+  "Keep running in the background when all windows are closed": "关闭所有窗口后继续在后台运行",
+  "The Dock icon is hidden until a window opens.": "在打开窗口之前，程序坞图标会隐藏。",
+  "Open at login": "登录时打开",
+  "When it keeps running in the background, it starts without a window.": "如果设置为在后台继续运行，启动时不打开窗口。",
+  "Could not change the launch at login: {reason}": "无法更改登录时打开：{reason}",
+  "Open SkitchCraft": "打开 SkitchCraft",
 };
 export default strings;

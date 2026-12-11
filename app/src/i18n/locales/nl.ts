@@ -907,5 +907,18 @@ const strings: Record<string, string> = {
   "QR code": "QR-code",
   "Reading the picture…": "Afbeelding wordt gelezen…",
   "No QR code or barcode found in this picture.": "Geen QR-code of streepjescode gevonden in deze afbeelding.",
+  "Icon and startup": "Pictogram en opstarten",
+  "Show the icon in the menu bar": "Pictogram in de menubalk tonen",
+  "Show the icon in the notification area": "Pictogram in het systeemvak tonen",
+  "Show the icon in the system tray": "Pictogram in het systeemtray tonen",
+  "Its menu starts a capture or a recording from any app.": "Het menu start een schermafbeelding of opname vanuit elke app.",
+  "On GNOME, the icon needs the AppIndicator extension.": "Onder GNOME heeft het pictogram de extensie AppIndicator nodig.",
+  "Keep running in the menu bar when all windows are closed": "Blijven draaien in de menubalk als alle vensters gesloten zijn",
+  "Keep running in the background when all windows are closed": "Blijven draaien op de achtergrond als alle vensters gesloten zijn",
+  "The Dock icon is hidden until a window opens.": "Het Dock-pictogram is verborgen tot er een venster opent.",
+  "Open at login": "Openen bij inloggen",
+  "When it keeps running in the background, it starts without a window.": "Als het op de achtergrond blijft draaien, start het zonder venster.",
+  "Could not change the launch at login: {reason}": "Openen bij inloggen kon niet worden gewijzigd: {reason}",
+  "Open SkitchCraft": "SkitchCraft openen",
 };
 export default strings;

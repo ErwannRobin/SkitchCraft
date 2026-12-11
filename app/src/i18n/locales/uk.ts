@@ -907,5 +907,18 @@ const strings: Record<string, string> = {
   "QR code": "QR-код",
   "Reading the picture…": "Читання зображення…",
   "No QR code or barcode found in this picture.": "На цьому зображенні не знайдено ні QR-коду, ні штрихкоду.",
+  "Icon and startup": "Значок і запуск",
+  "Show the icon in the menu bar": "Показувати значок у рядку меню",
+  "Show the icon in the notification area": "Показувати значок в області сповіщень",
+  "Show the icon in the system tray": "Показувати значок у системному треї",
+  "Its menu starts a capture or a recording from any app.": "Його меню запускає знімок або запис з будь-якої програми.",
+  "On GNOME, the icon needs the AppIndicator extension.": "У GNOME для значка потрібне розширення AppIndicator.",
+  "Keep running in the menu bar when all windows are closed": "Залишатися в рядку меню, коли всі вікна закрито",
+  "Keep running in the background when all windows are closed": "Працювати у фоні, коли всі вікна закрито",
+  "The Dock icon is hidden until a window opens.": "Значок у Dock приховано, доки не відкриється вікно.",
+  "Open at login": "Відкривати під час входу",
+  "When it keeps running in the background, it starts without a window.": "Якщо програма працює у фоні, вона запускається без вікна.",
+  "Could not change the launch at login: {reason}": "Не вдалося змінити запуск під час входу: {reason}",
+  "Open SkitchCraft": "Відкрити SkitchCraft",
 };
 export default strings;
