@@ -99,9 +99,11 @@ export class AppPipeline extends Pipeline {
     const name = (p) => p.then((f) => (f ? basename(f) : null)).catch(() => null);
     const effects = await Promise.all(names.map((n) => name(this.eleven.effect(n, { offline: true }))));
     const music = o.music === 'eleven' ? await name(this.eleven.music(plan.length, { offline: true })) : o.music;
-    this._soundCode ??= hash(['../lib/music.js', './music.html', '../media.mjs', '../pipeline.mjs'].map((f) => hash(readFileSync(at(f)))));
-    return hash([cueList, effects, music, this._soundCode]);
+    return hash([cueList, effects, music, this.soundCode, hash(readFileSync(at('../pipeline.mjs')))]);
   }
+
+  /** The app demo's music is lib/music.js in its own page. */
+  musicSources() { return ['./lib/music.js', './app-demo/music.html']; }
 
   /** The scenes of a video and its timeline (nothing to speak: the timeline is known at once). */
   async prepare(o) {

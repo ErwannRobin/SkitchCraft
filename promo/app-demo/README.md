@@ -82,6 +82,8 @@ here). The UI sounds (clicks, keys, typing, a whoosh at a cut) are the promo's E
   starts like the 15 s) takes their frames from there and plays them off camera, several times faster, to reach the
   state the next scene starts from; a video whose scenes are all kept opens no Chrome. The studio's drafts are kept
   too (the newest 40), so a draft made once shows at once after a restart. Frames stay under 4 GB, the least recently
-  used going first (`APP_DEMO_CACHE_GB` to change it); delete the folder to empty it.
+  used going first (`APP_DEMO_CACHE_GB` to change it); delete the folder to empty it. The synthesised music and the
+  mixed soundtracks (for the promo too) are kept in `promo/.cache/sound/` (under 1 GB): the music of a 90 s video
+  takes over a minute to render.
 - Frames come one at a time from one Chrome (a scene depends on the one before): here, with Chrome's software renderer,
   the 90 s video took about 4 minutes at 1280 × 800 and 30 fps. Larger frames take longer.

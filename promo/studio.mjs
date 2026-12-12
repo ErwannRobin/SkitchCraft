@@ -170,7 +170,7 @@ export async function startStudio({ port = 0, out = at('./out'), cache = at('./.
         return;
       }
       if ((m = /^\/api\/sound\/(sound-\w+\.wav)$/.exec(url.pathname))) {
-        const file = inside(pipeline.work, m[1]);
+        const file = inside(pipeline.soundDir, m[1]);
         if (file && existsSync(file)) { sendFile(req, res, file, { download: url.searchParams.has('download') }); return; }
       }
       if ((m = /^\/api\/app\/drafts\/(draft-\w+\.mp4)$/.exec(url.pathname))) {
