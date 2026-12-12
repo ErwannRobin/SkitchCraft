@@ -2603,10 +2603,13 @@ export default function App({ backend }: { backend: Backend }) {
   // desktop windows are transparent below the status bar so the drag tab can hang out of the window; a maximized window
   // fills the screen, the tab stays inside
   const overhang = (mac || ((windows || (linux && seeThrough)) && !winState.maximized)) && isTauri() && !fullScreen;
-  // Linux when the tab cannot hang out of the window (no compositor, maximized): it hangs into a grey strip instead
-  const tabStrip = linux && winChrome && !overhang;
+  // Linux when the tab cannot hang out of the window (no compositor, maximized): it hangs into a grey strip instead.
+  // Web: the page cannot be see-through, so the tab hangs into a black strip, as if out of the window
+  const web = !isTauri();
+  const tabStrip = ((linux && winChrome) || web) && !overhang;
   useEffect(() => { document.documentElement.classList.toggle('overhang', overhang); }, [overhang]);
   useEffect(() => { document.documentElement.classList.toggle('tab-strip', tabStrip); }, [tabStrip]);
+  useEffect(() => { document.documentElement.classList.toggle('web', web); }, [web]);
   useEffect(() => { document.documentElement.classList.toggle('win-chrome', winChrome); }, [winChrome]);
 
   return (

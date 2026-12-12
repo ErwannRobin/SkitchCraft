@@ -537,6 +537,8 @@ html.overhang.win-chrome .topbar { border-radius: 0; }
 :root[data-theme="dark"] { --tab-strip: #1c1c1f; }
 html.tab-strip .app { position: relative; box-sizing: border-box; padding-bottom: var(--tab-drop);
   background: linear-gradient(to top, var(--tab-strip) var(--tab-drop), var(--window) var(--tab-drop)); }
+/* web: the page cannot be see-through, so the strip is black, like the desk under a desktop window */
+html.tab-strip.web { --tab-strip: #000; }
 html.tab-strip .statusbar { box-shadow: inset 0 1px 0 var(--hi-line), 0 1px 0 var(--sep); }
 html.tab-strip .drag-tab { height: calc(30px + var(--tab-drop)); bottom: calc(-1 * var(--tab-drop)); }
 .tb-icon { width: 16px; height: 16px; align-self: center; margin: 0 6px 0 12px; }
