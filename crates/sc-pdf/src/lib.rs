@@ -390,14 +390,13 @@ pub fn write_edited(src: &Path, edits: &[PageEdit], out: &Path) -> Result<EditRe
         }
     }
     doc.prune_objects();
-    let mut tmp = out.as_os_str().to_owned();
-    tmp.push(".skc-tmp");
-    let tmp = std::path::PathBuf::from(tmp);
+    let name = out.file_name().unwrap_or_default().to_string_lossy();
+    let tmp = sc_savefile::temp_path(out, &format!("{name}.skc-tmp"));
     let res = doc
         .save(&tmp)
         .map(|_| ())
         .map_err(PdfError::from)
-        .and_then(|()| std::fs::rename(&tmp, out).map_err(Into::into));
+        .and_then(|()| sc_savefile::replace(&tmp, out).map_err(Into::into));
     if res.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }

@@ -920,5 +920,10 @@ const strings: Record<string, string> = {
   "When it keeps running in the background, it starts without a window.": "如果设置为在后台继续运行，启动时不打开窗口。",
   "Could not change the launch at login: {reason}": "无法更改登录时打开：{reason}",
   "Open SkitchCraft": "打开 SkitchCraft",
+  "Only this picture can be shown.": "只能显示这张图片。",
+  "Allow access to the folder": "允许访问文件夹",
+  "Click Allow to let SkitchCraft show the pictures of this folder.": "点击“允许”，让 SkitchCraft 显示此文件夹中的图片。",
+  "Allow": "允许",
+  "Choose the folder that holds the picture.": "请选择包含这张图片的文件夹。",
 };
 export default strings;

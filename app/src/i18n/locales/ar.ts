@@ -920,5 +920,10 @@ const strings: Record<string, string> = {
   "When it keeps running in the background, it starts without a window.": "إذا كان يواصل العمل في الخلفية، فإنه يبدأ دون نافذة.",
   "Could not change the launch at login: {reason}": "تعذّر تغيير الفتح عند تسجيل الدخول: {reason}",
   "Open SkitchCraft": "فتح SkitchCraft",
+  "Only this picture can be shown.": "يمكن عرض هذه الصورة فقط.",
+  "Allow access to the folder": "السماح بالوصول إلى المجلد",
+  "Click Allow to let SkitchCraft show the pictures of this folder.": "انقر على «سماح» ليعرض SkitchCraft صور هذا المجلد.",
+  "Allow": "سماح",
+  "Choose the folder that holds the picture.": "اختر المجلد الذي يحتوي على الصورة.",
 };
 export default strings;

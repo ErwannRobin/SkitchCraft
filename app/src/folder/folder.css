@@ -49,6 +49,11 @@
 .filmstrip-bar .filmstrip { flex: 1; min-width: 0; border-top: 0; }
 .strip-grid { flex: none; width: 34px; height: 100%; border-radius: 0; color: var(--muted); border-right: 1px solid var(--sep); }
 .strip-grid:hover:not(:disabled) { color: var(--text); }
+/* a picture shown alone (its folder may not be read): the thumbnails take their width, the access offer follows */
+.filmstrip-bar.has-trail .filmstrip { flex: 0 1 auto; }
+.strip-locked { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 8px; padding: 0 16px;
+  color: var(--muted); font-size: 12px; }
+.strip-locked button { height: 26px; padding: 0 10px; color: var(--text); background: var(--hover); border: 1px solid var(--border); }
 
 /* PDF opened from a folder: the pages chip of the folder strip, and the folder strip kept under the pages sub-menu */
 .strip-chip.strip-chip-pages { align-items: center; justify-content: center; text-align: center; gap: 4px; font-size: 11px; font-variant-numeric: tabular-nums; }

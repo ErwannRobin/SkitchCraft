@@ -9,6 +9,7 @@ publish.workspace = true
 description = "Writes annotated PDFs: drawings layered over untouched pages, or pages replaced by a flattened picture."
 
 [dependencies]
+sc-savefile = { path = "../sc-savefile" }
 image = { version = "0.25", default-features = false }
 lopdf = "0.48"
 thiserror = "2"

@@ -44,7 +44,7 @@ import type { ExportChoice } from './session/ExportSheet';
 import { runSelftest } from './selftest';
 import { ImageCanvas, type CanvasHandle } from './viewer/ImageCanvas';
 import { clipInset } from './viewer/viewport';
-import { COVERED_REASON, baseName, beside, buildCommands, type CommandHost, type ImageCmdItem, type WheelMode } from './ui/commands';
+import { COVERED_REASON, baseName, beside, parentPath, buildCommands, type CommandHost, type ImageCmdItem, type WheelMode } from './ui/commands';
 import { CommandPalette } from './ui/CommandPalette';
 import { ContextMenu, type MenuEntry } from './ui/ContextMenu';
 import { EmptyState } from './ui/EmptyState';
@@ -380,6 +380,9 @@ export default function App({ backend }: { backend: Backend }) {
   const [strip, setStrip] = useState(false);
   const { toasts, push, dismiss, clear: clearToasts } = useToasts();
   const [error, setError] = useState<{ code: string; message: string } | null>(null);
+  /** A picture shown alone because the app may not list its folder (Mac App Store sandbox): the folder to ask access
+   * to, offered while that lone listing is shown. */
+  const [lockedFolder, setLockedFolder] = useState<{ folder: string; listing: FolderListing } | null>(null);
   const [openMs, setOpenMs] = useState<number | null>(null);
   const [zoom, setZoom] = useState({ scale: 1, dpr: 1, fit: true });
   const zoomRef = useRef(zoom); zoomRef.current = zoom;
@@ -701,6 +704,7 @@ export default function App({ backend }: { backend: Backend }) {
     const my = ++token.current; const t0 = performance.now(); setBusy(true); setError(null);
     try {
       const lstP = fetchListing(path).then((l) => ({ l }), (e: unknown) => ({ e }));
+      let shown = path;
       // animated images and videos open in the media viewer
       const probe = await backend.probeMedia(path).catch(() => null);
       // animated GIF / APNG / WebP: annotated like any image, the animation playing under the annotations
@@ -725,6 +729,7 @@ export default function App({ backend }: { backend: Backend }) {
         }
         if (!(await show(summary, t0))) { setBusy(false); return; }
         later.current.addRecent(summary);
+        shown = summary.path;
       }
       const r = await lstP;
       if (my !== token.current) return;
@@ -732,9 +737,40 @@ export default function App({ backend }: { backend: Backend }) {
         virtualListing.current = null;
         setListing(r.l); setIndex(r.l.selectedIndex);
         if (r.l.selectedIndex != null) preloadAround(r.l, r.l.selectedIndex);
-      } else fail(r.e);
+      } else {
+        // the folder cannot be listed (the Mac App Store sandbox only opens the file picked): the strip shows the file
+        // alone, as when several files are picked
+        const alone = await fetchVirtual([shown]).catch(() => null);
+        if (my !== token.current) return;
+        if (alone) {
+          setVirtual(alone); setListing(alone); setIndex(0);
+          // the user can let the app read the folder: the strip then offers it
+          if (errorMessage(r.e).code === 'permission_denied' && backend.pickFolderAccess) setLockedFolder({ folder: parentPath(shown), listing: alone });
+        } else fail(r.e);
+      }
     } catch (e) { if (my === token.current) fail(e); } finally { if (my === token.current) setBusy(false); }
-  }, [backend, show, preloadAround, fail, editBusy, discardStale, fetchListing, openMediaDoc, registerAnimated]);
+  }, [backend, show, preloadAround, fail, editBusy, discardStale, fetchListing, fetchVirtual, setVirtual, openMediaDoc, registerAnimated]);
+
+  /** The folder access panel for the picture shown alone; once allowed, the strip lists its whole folder. */
+  const allowFolder = useCallback(async () => {
+    const locked = lockedFolder, file = locked?.listing.entries[0]?.path;
+    if (!locked || !file || !backend.pickFolderAccess) return;
+    try {
+      const chosen = await backend.pickFolderAccess(locked.folder, t('Click Allow to let SkitchCraft show the pictures of this folder.'), t('Allow'));
+      if (!chosen) return;
+      let l: FolderListing;
+      try { l = await fetchListing(file); } catch (e) {
+        if (errorMessage(e).code === 'permission_denied') setError({ code: 'permission_denied', message: 'Choose the folder that holds the picture.' }); else fail(e);
+        return;
+      }
+      // the folder becomes a recent item: its bookmark keeps the access after a restart
+      void backend.recentAdd(chosen, { fileType: 'folder' }).catch(() => {});
+      if (listingRef.current !== locked.listing) return; // another picture or folder was opened meanwhile
+      setVirtual(null); setLockedFolder(null);
+      setListing(l); setIndex(l.selectedIndex);
+      if (l.selectedIndex != null) preloadAround(l, l.selectedIndex);
+    } catch (e) { fail(e); }
+  }, [lockedFolder, backend, fetchListing, setVirtual, preloadAround, fail]);
 
   /** Resolves false when the image did not open (declined prompt or error); a superseded open counts as fine. */
   const openIndex = useCallback(async (i: number, remember = false): Promise<boolean> => {
@@ -2071,6 +2107,8 @@ export default function App({ backend }: { backend: Backend }) {
   const hasDoc = !!displayDoc;
   /** The editable document the picture shown belongs to, if any. */
   const docFile = doc ? docFiles.current.get(doc.path) ?? null : null;
+  /** The picture file the image was last saved to (after Save As, another name than the image's own): shown as its name. */
+  const savedTo = doc && !docFile ? saveFlow.targetPath(doc.path) : null;
   /** The PDF page shown, if the picture is one. */
   const pdfPage = doc ? pdfPages.current.get(doc.path) ?? null : null;
 
@@ -2616,7 +2654,7 @@ export default function App({ backend }: { backend: Backend }) {
     <div className="app">
       {winChrome && <TitleBar commands={() => buildCommands(hostRef.current!)} run={(id) => platform.menuCommand?.(id)} recents={recentPaths}
         recordScreenAsks={platform.recordScreenAsks} maximized={winState.maximized} />}
-      <TopBar docName={pdfPage ? t('{name} — page {n} of {count}', { name: baseName(pdfPage.pdf), n: pdfPage.index + 1, count: pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? pdfPage.index + 1 }) : docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null} docPath={pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onFillScreen={winChrome ? undefined : fillScreen} onNotifications={host.showNotifications} notificationsOpen={stickers && panelTab === 'notifications'} unread={notif.unread} onHistory={host.showHistory} historyOpen={stickers && panelTab === 'history'} onReveal={webDemo ? undefined : () => { const p = pdfPage?.pdf ?? docFile ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock && !webDemo} busy={busy || edits.busy}
+      <TopBar docName={pdfPage ? t('{name} — page {n} of {count}', { name: baseName(pdfPage.pdf), n: pdfPage.index + 1, count: pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? pdfPage.index + 1 }) : docFile ? baseName(docFile) : savedTo ? baseName(savedTo) : doc?.fileName ?? media?.fileName ?? null} docPath={pdfPage?.pdf ?? docFile ?? savedTo ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onFillScreen={winChrome ? undefined : fillScreen} onNotifications={host.showNotifications} notificationsOpen={stickers && panelTab === 'notifications'} unread={notif.unread} onHistory={host.showHistory} historyOpen={stickers && panelTab === 'history'} onReveal={webDemo ? undefined : () => { const p = pdfPage?.pdf ?? docFile ?? savedTo ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock && !webDemo} busy={busy || edits.busy}
         trafficInset={trafficInset} mac={mac}
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
         onExport={host.saveAs} onClose={host.closeImage} covered={covered}
@@ -2721,9 +2759,15 @@ export default function App({ backend }: { backend: Backend }) {
         pagesOpen={pagesOpen} onPagesOpen={setPagesOpen}
         onFolderSelect={(i) => { if (i === parent.index && parentMode(parent) === 'sub') setPagesOpen((o) => !o); else void openFolderEntry(i); }} onPageSelect={(i) => { void openIndex(i); }}
         annotated={annotated} onPageMenu={openStripMenu} onGrid={toggleGrid} gridShortcut={displayShortcut('⌘G', mac)} />}
-      {strip && listing && !parent && <Filmstrip numbered={!!pdfPage} listing={listing} current={index} backend={thumbBackend} onGrid={toggleGrid} gridShortcut={displayShortcut('⌘G', mac)} onSelect={(i) => { void openIndex(i); }} annotated={annotated} onContextMenu={openStripMenu} />}
+      {strip && listing && !parent && <Filmstrip numbered={!!pdfPage} listing={listing} current={index} backend={thumbBackend} onGrid={toggleGrid} gridShortcut={displayShortcut('⌘G', mac)} onSelect={(i) => { void openIndex(i); }} annotated={annotated} onContextMenu={openStripMenu}
+        trail={lockedFolder && lockedFolder.listing === listing ? (
+          <div className="strip-locked">
+            <span>{t('Only this picture can be shown.')}</span>
+            <button type="button" onClick={() => { void allowFolder(); }}>{t('Allow access to the folder')}</button>
+          </div>
+        ) : undefined} />}
 
-      <StatusBar hasDoc={hasDoc || !!media} pct={pct} fileName={pdfPage ? baseName(pdfPage.pdf) : docFile ? baseName(docFile) : doc?.fileName ?? media?.fileName ?? null}
+      <StatusBar hasDoc={hasDoc || !!media} pct={pct} fileName={pdfPage ? baseName(pdfPage.pdf) : docFile ? baseName(docFile) : savedTo ? baseName(savedTo) : doc?.fileName ?? media?.fileName ?? null}
         dims={displayDoc ? `${displayDoc.width} × ${displayDoc.height}` : media && mediaSize ? turnedSize(mediaSize.w, mediaSize.h, mediaTx.rotate).join(' × ') : null}
         formatLabel={media ? (media.path.split('.').pop() ?? media.format).toUpperCase() : pdfPage ? 'PDF' : anim ? (anim.path.split('.').pop() ?? anim.format).toUpperCase() : undefined}
         page={pdfPage && pdfPageCount ? { n: pdfPage.index + 1, count: pdfPageCount, onGo: (n) => { void goToPdfPage(n - 1); }, inputRef: pageInput } : undefined}

@@ -169,6 +169,7 @@ pub fn run() {
             windows::window_transparent,
             share::share_file,
             open_panel::pick_open_paths,
+            open_panel::pick_folder_access,
             share::share_services,
             cloud::cloud_folders,
             share::set_desktop_picture,

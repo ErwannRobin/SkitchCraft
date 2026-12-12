@@ -4698,6 +4698,7 @@ dependencies = [
  "sc-meta",
  "sc-ora",
  "sc-pdf",
+ "sc-savefile",
  "serde",
  "serde_json",
  "tauri",
@@ -4804,6 +4805,7 @@ dependencies = [
  "resvg",
  "sc-ora",
  "sc-oscodec",
+ "sc-savefile",
  "serde",
  "serde_json",
  "tempfile",
@@ -4849,6 +4851,7 @@ version = "0.2.0"
 dependencies = [
  "image",
  "quick-xml",
+ "sc-savefile",
  "thiserror 2.0.21",
  "zip",
 ]
@@ -4871,7 +4874,15 @@ dependencies = [
  "flate2",
  "image",
  "lopdf",
+ "sc-savefile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sc-savefile"
+version = "0.2.0"
+dependencies = [
+ "tempfile",
 ]
 
 [[package]]

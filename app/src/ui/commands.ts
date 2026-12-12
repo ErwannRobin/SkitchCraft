@@ -117,6 +117,8 @@ export interface CommandHost {
 export const COVERED_REASON = 'Close the grid or comparison first';
 
 export const baseName = (p: string): string => p.slice(Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')) + 1);
+/** The folder of a file path ("/" for a file at the root). */
+export const parentPath = (p: string): string => p.slice(0, Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'))) || '/';
 /** `name` in the folder of `near` (a file path), so a save dialog opens where that file lives; just `name` when there is no such file. */
 export const beside = (near: string | null | undefined, name: string): string => {
   const cut = near ? Math.max(near.lastIndexOf('/'), near.lastIndexOf('\\')) : -1;

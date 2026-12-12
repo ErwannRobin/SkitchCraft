@@ -33,13 +33,46 @@ pub async fn pick_open_paths(
     }
 }
 
+/// Asks the user to allow access to `folder` (Mac App Store sandbox): an Open panel for folders only, showing that
+/// folder, with `message` above the list and `prompt` on the button. Returns the folder chosen (null when cancelled),
+/// which the app may then list until it quits; record it as a recent folder to keep the access after a restart.
+/// macOS only: elsewhere it fails with the code "unavailable".
+#[tauri::command]
+pub async fn pick_folder_access(
+    window: tauri::WebviewWindow,
+    folder: String,
+    message: String,
+    prompt: String,
+) -> Result<Option<String>, CmdError> {
+    #[cfg(target_os = "macos")]
+    {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let w = window.clone();
+        window
+            .run_on_main_thread(move || mac::grant(&w, &folder, &message, &prompt, tx))
+            .map_err(|e| CmdError::new("io", e.to_string()))?;
+        let paths =
+            blocking(move || rx.recv().map_err(|e| CmdError::new("io", e.to_string()))?).await?;
+        Ok(paths.into_iter().next())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (window, folder, message, prompt);
+        Err(CmdError::new(
+            "unavailable",
+            "the folder access panel needs macOS",
+        ))
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod mac {
     use std::sync::mpsc::Sender;
 
     use block2::RcBlock;
+    use objc2::rc::Retained;
     use objc2_app_kit::{NSModalResponse, NSModalResponseOK, NSOpenPanel, NSWindow};
-    use objc2_foundation::{MainThreadMarker, NSArray, NSString};
+    use objc2_foundation::{MainThreadMarker, NSArray, NSString, NSURL};
 
     use crate::error::CmdError;
 
@@ -67,7 +100,40 @@ mod mac {
             #[allow(deprecated)]
             panel.setAllowedFileTypes(Some(&NSArray::from_slice(&refs)));
         }
+        show(window, panel, tx);
+    }
 
+    /// The folder access panel (main thread): folders only, opened on `folder`, so its button picks that folder.
+    pub fn grant(
+        window: &tauri::WebviewWindow,
+        folder: &str,
+        message: &str,
+        prompt: &str,
+        tx: Sender<Result<Vec<String>, CmdError>>,
+    ) {
+        let Some(mtm) = MainThreadMarker::new() else {
+            let _ = tx.send(Err(CmdError::new("io", "not on the main thread")));
+            return;
+        };
+        let panel = NSOpenPanel::openPanel(mtm);
+        panel.setCanChooseFiles(false);
+        panel.setCanChooseDirectories(true);
+        panel.setAllowsMultipleSelection(false);
+        panel.setCanCreateDirectories(false);
+        panel.setResolvesAliases(true);
+        let url = NSURL::fileURLWithPath(&NSString::from_str(folder));
+        panel.setDirectoryURL(Some(&url));
+        panel.setMessage(Some(&NSString::from_str(message)));
+        panel.setPrompt(Some(&NSString::from_str(prompt)));
+        show(window, panel, tx);
+    }
+
+    /// Shows `panel` as a sheet of `window` (application-modal without one) and sends the chosen paths once.
+    fn show(
+        window: &tauri::WebviewWindow,
+        panel: Retained<NSOpenPanel>,
+        tx: Sender<Result<Vec<String>, CmdError>>,
+    ) {
         let sheet_panel = panel.clone();
         let handler = RcBlock::new(move |response: NSModalResponse| {
             let paths = if response == NSModalResponseOK {

@@ -231,6 +231,8 @@ export function useSave(d: Deps) {
     return false;
   }, []);
   const forget = useCallback((key?: string) => { if (key) targets.current.delete(key); else targets.current.clear(); }, []);
+  /** The file this item was last saved to (Save writes there again), or null. */
+  const targetPath = useCallback((key: string): string | null => targets.current.get(key)?.path ?? null, []);
 
-  return { save, saveAs, recentlyWritten, forget };
+  return { save, saveAs, recentlyWritten, forget, targetPath };
 }

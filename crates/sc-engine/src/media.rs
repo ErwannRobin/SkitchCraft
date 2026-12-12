@@ -236,10 +236,7 @@ pub fn save_media_transformed(
         }
     })();
     match res {
-        Ok(()) => std::fs::rename(&tmp, dst).map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            e.into()
-        }),
+        Ok(()) => sc_savefile::replace(&tmp, dst).map_err(Into::into),
         Err(e) => {
             let _ = std::fs::remove_file(&tmp);
             Err(e)
@@ -249,7 +246,7 @@ pub fn save_media_transformed(
 
 fn tmp_path(dst: &Path) -> PathBuf {
     let name = dst.file_name().and_then(|n| n.to_str()).unwrap_or("media");
-    dst.with_file_name(format!(".{name}.sc-tmp.{}", ext_of(dst)))
+    sc_savefile::temp_path(dst, &format!(".{name}.sc-tmp.{}", ext_of(dst)))
 }
 
 /// A per-frame rewrite: gets each composited, full-size frame (and its index), returns the new frame.
@@ -280,10 +277,7 @@ pub fn rewrite_animation(src: &Path, dst: &Path, f: &mut FrameFn) -> Result<(), 
         )),
     };
     match res {
-        Ok(()) => std::fs::rename(&tmp, dst).map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            e.into()
-        }),
+        Ok(()) => sc_savefile::replace(&tmp, dst).map_err(Into::into),
         Err(e) => {
             let _ = std::fs::remove_file(&tmp);
             Err(e)
