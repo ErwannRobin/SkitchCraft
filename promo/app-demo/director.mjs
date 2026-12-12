@@ -75,6 +75,7 @@ export class Director {
     this.ptr = { x: 0, y: 0, visible: false, press: 0 };
     this.buttons = 0;
     this.last = null; // the last frame taken (base64), for the cross-fade
+    this.pending = []; // mouse moves sent, not yet taken by the page (see input)
   }
 
   async setup() {
@@ -98,17 +99,24 @@ export class Director {
   }
 
   /**
-   * Sends an input event and waits until the page has taken it. Chrome hands a mouse move to the page only with its
-   * next frame, and with the clock stopped that frame may never come (seen with the GPU, on the Mac): then the clock
-   * moves a millisecond, so a frame comes, and the event goes through.
+   * Sends an input event and waits until the page has taken it. Chrome can hold a mouse move until it draws its next
+   * frame, and with the clock stopped that frame may never come (seen on the Mac, from some point of a video on, for
+   * nearly every move). So a mouse move is not waited for here: the frame's screenshot (tick) makes Chrome draw, which
+   * hands it over, and tick waits for it then (`flush`). Other events (presses, keys) are waited for at once.
    */
-  async input(method, params) {
+  async input(method, params, { defer = false } = {}) {
     const sent = this.page.send(method, params);
     sent.catch(() => {});
+    if (defer) this.pending.push({ sent, method, params });
+    else await this.settle({ sent, method, params });
+  }
+
+  /** Waits until a sent event is taken; when Chrome holds it, moves the clock a little and makes it draw a frame. */
+  async settle({ sent, method, params }) {
     const wait = (ms) => Promise.race([sent.then(() => true), new Promise((r) => setTimeout(() => r(false), ms))]);
     for (let attempt = 0; ; attempt++) {
-      if (await wait(attempt ? 500 : 1500)) return;
-      if (attempt >= 12) {
+      if (await wait(attempt ? 300 : 100)) return;
+      if (attempt >= 20) {
         console.warn(`frame ${this.frame}: ${method} ${JSON.stringify(params)} still not taken; the page: ${await this.state()}`);
         return sent; // fails with the page's time limit
       }
@@ -121,6 +129,11 @@ export class Director {
     }
   }
 
+  /** Waits for the mouse moves sent and not yet taken (after the frame that hands them over). */
+  async flush() {
+    while (this.pending.length) await this.settle(this.pending.shift());
+  }
+
   /** What the page shows at the pointer, for an error message. */
   async state() {
     const { x, y } = this.ptr;
@@ -129,7 +142,7 @@ export class Director {
   }
 
   async mouse(type, extra = {}) {
-    await this.input('Input.dispatchMouseEvent', { type, x: this.ptr.x, y: this.ptr.y, button: type === 'mouseMoved' && !this.buttons ? 'none' : 'left', buttons: this.buttons, modifiers: this.mods ?? 0, ...extra });
+    await this.input('Input.dispatchMouseEvent', { type, x: this.ptr.x, y: this.ptr.y, button: type === 'mouseMoved' && !this.buttons ? 'none' : 'left', buttons: this.buttons, modifiers: this.mods ?? 0, ...extra }, { defer: type === 'mouseMoved' });
   }
 
   /** A key like 'Escape', 'k', 'Mod+K', 'Shift+Mod+G', 'Alt+ArrowDown'; Mod is ⌘ on the Mac, Ctrl elsewhere. */
@@ -162,7 +175,7 @@ export class Director {
   async tick({ camera = true, fade } = {}) {
     this.signal?.throwIfAborted();
     await this.advance(1000 / this.fps);
-    if (!camera) { this.frame++; return; } // counted all the same: a key badge's age is in frames
+    if (!camera) { await this.flush(); this.frame++; return; } // counted all the same: a key badge's age is in frames
     const { x, y, visible, press, force } = this.ptr;
     let badge = '';
     if (this.badge) {
@@ -172,6 +185,7 @@ export class Director {
     }
     await this.page.eval(`(window.__pointer || (${install})(${JSON.stringify(this.platform)}), ${badge}${fade === undefined ? '' : `window.__pointer.fade(${fade ? (fade.src ? JSON.stringify(fade.src) : 'undefined') : 'null'}, ${fade?.opacity ?? 0}), `}window.__pointer.draw(${x}, ${y}, ${JSON.stringify({ visible, press, force })}))`);
     const r = await this.capture();
+    await this.flush();
     this.last = r.data;
     await this.onFrame(this.frame++, r.data);
   }

@@ -74,6 +74,7 @@ export async function record({ o, plan, base, gpu = true, quality = 90, scale, o
       const camera = i >= hits;
       let fadeFrom = null;
       if (scene.enter === 'cut') {
+        await director.flush(); // the last moves of the scene before go to that page, not the next one
         fadeFrom = camera ? director.last : null;
         const log = (m) => process.env.VERBOSE && console.warn(`cut to ${scene.id}: ${m}`);
         log('clock on');
