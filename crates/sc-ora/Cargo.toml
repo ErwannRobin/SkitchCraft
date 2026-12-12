@@ -9,6 +9,7 @@ publish.workspace = true
 description = "OpenRaster (.ora) reading, writing and compositing."
 
 [dependencies]
+sc-savefile = { path = "../sc-savefile" }
 image = { version = "0.25", default-features = false, features = ["png"] }
 quick-xml = "0.42"
 thiserror = "2"

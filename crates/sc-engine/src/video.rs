@@ -67,10 +67,7 @@ pub fn concat_videos(parts: &[PathBuf], dst: &Path) -> Result<(), EngineError> {
         concat_inner(parts, dst, &tmp)
     };
     match res {
-        Ok(()) => std::fs::rename(&tmp, dst).map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            e.into()
-        }),
+        Ok(()) => sc_savefile::replace(&tmp, dst).map_err(Into::into),
         Err(e) => {
             let _ = std::fs::remove_file(&tmp);
             Err(e)
@@ -128,10 +125,7 @@ pub fn trim_video(
     let _ = std::fs::remove_file(&tmp);
     let res = trim_inner(src, &tmp, start, end, speed);
     match res {
-        Ok(()) => std::fs::rename(&tmp, dst).map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            e.into()
-        }),
+        Ok(()) => sc_savefile::replace(&tmp, dst).map_err(Into::into),
         Err(e) => {
             let _ = std::fs::remove_file(&tmp);
             Err(e)
@@ -160,10 +154,7 @@ pub fn crop_video(src: &Path, dst: &Path, part: (f64, f64, f64, f64)) -> Result<
     let _ = std::fs::remove_file(&tmp);
     let res = crop_inner(src, dst, &tmp, part);
     match res {
-        Ok(()) => std::fs::rename(&tmp, dst).map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            e.into()
-        }),
+        Ok(()) => sc_savefile::replace(&tmp, dst).map_err(Into::into),
         Err(e) => {
             let _ = std::fs::remove_file(&tmp);
             Err(e)
@@ -460,10 +451,7 @@ pub fn rewrite_video(
     let _ = std::fs::remove_file(&tmp);
     let res = rewrite_inner(src, dst, &tmp, f, progress);
     match res {
-        Ok(()) => std::fs::rename(&tmp, dst).map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            e.into()
-        }),
+        Ok(()) => sc_savefile::replace(&tmp, dst).map_err(Into::into),
         Err(e) => {
             let _ = std::fs::remove_file(&tmp);
             Err(e)
@@ -498,7 +486,7 @@ fn rewrite_inner(
 fn tmp_path(dst: &Path) -> PathBuf {
     let name = dst.file_name().and_then(|n| n.to_str()).unwrap_or("video");
     let ext = dst.extension().and_then(|e| e.to_str()).unwrap_or("mp4");
-    dst.with_file_name(format!(".{name}.sc-tmp.{ext}"))
+    sc_savefile::temp_path(dst, &format!(".{name}.sc-tmp.{ext}"))
 }
 
 /// Container name ffmpeg's `-f` wants for `dst` (".m4v" would otherwise pick the raw MPEG-4 video muxer).
@@ -934,7 +922,7 @@ mod tests {
             |s, d, t, f, p| {
                 let r = crate::video_mac::rewrite(s, d, t, f, p).map_err(flat);
                 if r.is_ok() {
-                    std::fs::rename(t, d)?;
+                    sc_savefile::replace(t, d)?;
                 } else {
                     let _ = std::fs::remove_file(t);
                 }
@@ -948,7 +936,7 @@ mod tests {
         v.push(("ffmpeg", poster_ffmpeg, |s, d, t, f, p| {
             let r = rewrite_ffmpeg(s, d, t, f, p);
             if r.is_ok() {
-                std::fs::rename(t, d)?;
+                sc_savefile::replace(t, d)?;
             } else {
                 let _ = std::fs::remove_file(t);
             }

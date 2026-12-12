@@ -43,8 +43,8 @@ pub fn write_with_extras(
         )));
     }
     let tmp = temp_path(path);
-    let result =
-        write_to(doc, &tmp, extras).and_then(|()| fs::rename(&tmp, path).map_err(Into::into));
+    let result = write_to(doc, &tmp, extras)
+        .and_then(|()| sc_savefile::replace(&tmp, path).map_err(Into::into));
     if result.is_err() {
         let _ = fs::remove_file(&tmp);
     }
@@ -59,7 +59,7 @@ fn temp_path(path: &Path) -> PathBuf {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    path.with_file_name(format!(".{name}.{}-{nanos}.tmp", std::process::id()))
+    sc_savefile::temp_path(path, &format!(".{name}.{}-{nanos}.tmp", std::process::id()))
 }
 
 fn write_to(doc: &Document, tmp: &Path, extras: &[(String, Vec<u8>)]) -> Result<(), OraError> {

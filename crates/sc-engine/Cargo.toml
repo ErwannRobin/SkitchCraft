@@ -8,6 +8,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+sc-savefile = { path = "../sc-savefile" }
 bytemuck = "1.25.2"
 color_quant = "2.0" # NeuQuant: the colour palette of compressed PNG exports
 dunce = "1.0.5"

@@ -47,6 +47,7 @@ sc-folder = { path = "../../crates/sc-folder" }
 sc-edit = { path = "../../crates/sc-edit" }
 sc-meta = { path = "../../crates/sc-meta" }
 sc-ora = { path = "../../crates/sc-ora" }
+sc-savefile = { path = "../../crates/sc-savefile" }
 sc-pdf = { path = "../../crates/sc-pdf" }
 # capture.rs / shortcuts.rs (capture agent)
 tauri-plugin-global-shortcut = "2.4.1"

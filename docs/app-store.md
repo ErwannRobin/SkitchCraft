@@ -91,6 +91,12 @@ builds; `RUN=0` only builds. To see what the sandbox blocks:
   file and a folder, quit, relaunch, reopen both from File ▸ Open Recent. Recents recorded before this change have no
   bookmark: open them once from the Open panel. The list of cloud folders (iCloud Drive, Dropbox...) is still empty:
   the app's home folder is its container.
+- **Single files outside an opened folder** (e.g. a picture opened from Downloads) — **fixed in code.** The sandbox
+  lets the app read or write only the file picked, not its folder: listing the folder and writing a temporary file
+  next to the saved one failed with "Operation not permitted". Now the filmstrip shows the picked file alone, and
+  saves write their temporary file in the app's temporary folder when the destination folder refuses it, then copy
+  it over the file (`crates/sc-savefile`). To check: open a picture from Downloads, annotate it, Save, then Save As
+  under a new name in Downloads.
 - **Set Desktop Picture** (Share menu) — **tested: works** in the sandbox.
 - **Data folder** — **decided: kept separate.** The sandboxed app keeps its data in
   `~/Library/Containers/com.skitchcraft.mac/`, not in the folder of the direct download: both versions do not share

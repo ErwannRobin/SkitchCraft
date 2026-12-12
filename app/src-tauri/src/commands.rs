@@ -649,10 +649,9 @@ fn export_impl(
     let bytes = sc_engine::encode(&raster, format)?;
     let encode_ms = t.elapsed().as_secs_f64() * 1e3;
 
-    let mut tmp = out.as_os_str().to_owned();
-    tmp.push(".sc-tmp");
-    let tmp = PathBuf::from(tmp);
-    let written = std::fs::write(&tmp, &bytes).and_then(|()| std::fs::rename(&tmp, out));
+    let name = out.file_name().unwrap_or_default().to_string_lossy();
+    let tmp = sc_savefile::temp_path(out, &format!("{name}.sc-tmp"));
+    let written = std::fs::write(&tmp, &bytes).and_then(|()| sc_savefile::replace(&tmp, out));
     if let Err(e) = written {
         let _ = std::fs::remove_file(&tmp);
         return Err(e.into());

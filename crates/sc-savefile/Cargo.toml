@@ -1,0 +1,12 @@
+[package]
+name = "sc-savefile"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Writes a file through a temporary one, also where only the file itself may be written (App Sandbox)."
+
+[dev-dependencies]
+tempfile = "3"
