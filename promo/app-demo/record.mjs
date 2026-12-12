@@ -53,10 +53,17 @@ export async function record({ o, plan, base, gpu = true, quality = 90, scale, o
   const errors = [];
   page.on('Runtime.exceptionThrown', (p) => errors.push(p.exceptionDetails.exception?.description ?? p.exceptionDetails.text));
   let tmp = null, kept = 0; // the folder a scene's frames go to in the cache while it records, and their bytes
+  // VERBOSE: the recording's speed, every 120 frames recorded (frames from the cache come much faster)
+  let pace = { n: 0, t: performance.now() };
+  const sceneOf = (f) => plan.scenes.findLast((s) => span(plan, s)[0] <= f)?.id;
   try {
     const director = new Director(page, {
       fps: plan.fps, platform: o.platform, keys: !!o.keys, quality, signal,
       onFrame: async (f, data) => {
+        if (process.env.VERBOSE && ++pace.n === 120) {
+          console.warn(`frames ${f - 119}-${f} (${sceneOf(f)}): ${((performance.now() - pace.t) / 120).toFixed(0)} ms a frame`);
+          pace = { n: 0, t: performance.now() };
+        }
         await onFrame(f, data);
         onProgress(f + 1, plan.frames);
         if (tmp) { const buf = Buffer.from(data, 'base64'); writeFileSync(join(tmp.dir, frameName(f - tmp.from)), buf); kept += buf.length; }
@@ -88,6 +95,7 @@ export async function record({ o, plan, base, gpu = true, quality = 90, scale, o
         director.last = last;
         continue;
       }
+      if (i === hits) pace = { n: 0, t: performance.now() };
       if (cache) {
         tmp = { dir: `${dirOf(i)}.part-${process.pid}-${Date.now()}`, from: a };
         kept = 0;
