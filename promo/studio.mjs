@@ -174,8 +174,9 @@ export async function startStudio({ port = 0, out = at('./out'), cache = at('./.
         if (file && existsSync(file)) { sendFile(req, res, file, { download: url.searchParams.has('download') }); return; }
       }
       if ((m = /^\/api\/app\/drafts\/(draft-\w+\.mp4)$/.exec(url.pathname))) {
-        const file = inside(join(app.work, 'drafts'), m[1]);
-        if (file && existsSync(file)) { sendFile(req, res, file); return; }
+        // kept in the cache between runs, else (no cache) in the run's work folder
+        const file = [app.cacheDir && join(app.cacheDir, 'drafts'), join(app.work, 'drafts')].filter(Boolean).map((d) => inside(d, m[1])).find((f) => f && existsSync(f));
+        if (file) { sendFile(req, res, file); return; }
       }
       if (url.pathname.startsWith('/files/')) {
         const file = inside(out, decodeURIComponent(url.pathname.slice(7)));

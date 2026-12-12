@@ -162,7 +162,7 @@ export class Director {
   async tick({ camera = true, fade } = {}) {
     this.signal?.throwIfAborted();
     await this.advance(1000 / this.fps);
-    if (!camera) return;
+    if (!camera) { this.frame++; return; } // counted all the same: a key badge's age is in frames
     const { x, y, visible, press, force } = this.ptr;
     let badge = '';
     if (this.badge) {
