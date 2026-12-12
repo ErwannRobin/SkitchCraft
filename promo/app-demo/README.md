@@ -76,5 +76,12 @@ here). The UI sounds (clicks, keys, typing, a whoosh at a cut) are the promo's E
   Chrome's real mouse and key events, so the app reacts as to a person. `pointer.js` draws the pointer (its shape
   follows the app's cursor), the press ring, the key badge and the cross-fade over the page.
 - `record.mjs` records a timeline; `pipeline.mjs` adds the soundtrack and encodes, with the promo's `media.mjs`.
+- `cache.mjs`: frames and drafts are kept in `promo/.cache/app-demo/` between runs. Each scene's frames are kept under
+  a key made of the video's picture options, the code that draws them (the app's sources, the scenes, the director)
+  and every scene before it (what they left on the picture). A video that starts with scenes already kept (the 30 s
+  starts like the 15 s) takes their frames from there and plays them off camera, several times faster, to reach the
+  state the next scene starts from; a video whose scenes are all kept opens no Chrome. The studio's drafts are kept
+  too (the newest 40), so a draft made once shows at once after a restart. Frames stay under 4 GB, the least recently
+  used going first (`APP_DEMO_CACHE_GB` to change it); delete the folder to empty it.
 - Frames come one at a time from one Chrome (a scene depends on the one before): here, with Chrome's software renderer,
   the 90 s video took about 4 minutes at 1280 × 800 and 30 fps. Larger frames take longer.
