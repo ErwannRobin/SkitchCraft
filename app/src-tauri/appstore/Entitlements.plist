@@ -22,6 +22,9 @@
 	<!-- the whole Downloads folder: a picture opened from it shows its neighbours in the filmstrip -->
 	<key>com.apple.security.files.downloads.read-write</key>
 	<true/>
+	<!-- the whole Pictures folder, for the same reason -->
+	<key>com.apple.security.assets.pictures.read-write</key>
+	<true/>
 	<!-- screen recordings are saved in ~/Movies/SkitchCraft (src/record.rs, sandbox_movies) -->
 	<key>com.apple.security.assets.movies.read-write</key>
 	<true/>
