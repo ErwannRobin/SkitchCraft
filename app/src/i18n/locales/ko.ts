@@ -920,5 +920,10 @@ const strings: Record<string, string> = {
   "When it keeps running in the background, it starts without a window.": "백그라운드에서 계속 실행하는 경우 창 없이 시작합니다.",
   "Could not change the launch at login: {reason}": "로그인 시 열기를 변경할 수 없습니다: {reason}",
   "Open SkitchCraft": "SkitchCraft 열기",
+  "Only this picture can be shown.": "이 이미지만 표시할 수 있습니다.",
+  "Allow access to the folder": "폴더 접근 허용",
+  "Click Allow to let SkitchCraft show the pictures of this folder.": "SkitchCraft가 이 폴더의 이미지를 표시하도록 하려면 허용을 클릭하세요.",
+  "Allow": "허용",
+  "Choose the folder that holds the picture.": "이미지가 들어 있는 폴더를 선택하세요.",
 };
 export default strings;

@@ -920,5 +920,10 @@ const strings: Record<string, string> = {
   "When it keeps running in the background, it starts without a window.": "Als het op de achtergrond blijft draaien, start het zonder venster.",
   "Could not change the launch at login: {reason}": "Openen bij inloggen kon niet worden gewijzigd: {reason}",
   "Open SkitchCraft": "SkitchCraft openen",
+  "Only this picture can be shown.": "Alleen deze afbeelding kan worden getoond.",
+  "Allow access to the folder": "Toegang tot de map toestaan",
+  "Click Allow to let SkitchCraft show the pictures of this folder.": "Klik op Sta toe zodat SkitchCraft de afbeeldingen in deze map kan tonen.",
+  "Allow": "Sta toe",
+  "Choose the folder that holds the picture.": "Kies de map waarin de afbeelding staat.",
 };
 export default strings;

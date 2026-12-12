@@ -920,5 +920,10 @@ const strings: Record<string, string> = {
   "When it keeps running in the background, it starts without a window.": "Jika tetap berjalan di latar belakang, aplikasi dimulai tanpa jendela.",
   "Could not change the launch at login: {reason}": "Tidak dapat mengubah pembukaan saat masuk: {reason}",
   "Open SkitchCraft": "Buka SkitchCraft",
+  "Only this picture can be shown.": "Hanya gambar ini yang bisa ditampilkan.",
+  "Allow access to the folder": "Izinkan akses ke folder",
+  "Click Allow to let SkitchCraft show the pictures of this folder.": "Klik Izinkan agar SkitchCraft dapat menampilkan gambar di folder ini.",
+  "Allow": "Izinkan",
+  "Choose the folder that holds the picture.": "Pilih folder yang berisi gambar ini.",
 };
 export default strings;

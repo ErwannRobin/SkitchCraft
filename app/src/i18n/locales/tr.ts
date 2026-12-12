@@ -920,5 +920,10 @@ const strings: Record<string, string> = {
   "When it keeps running in the background, it starts without a window.": "Arka planda çalışmaya devam ediyorsa penceresiz başlar.",
   "Could not change the launch at login: {reason}": "Oturum açılışında açma değiştirilemedi: {reason}",
   "Open SkitchCraft": "SkitchCraft’ı aç",
+  "Only this picture can be shown.": "Yalnızca bu resim gösterilebilir.",
+  "Allow access to the folder": "Klasöre erişime izin ver",
+  "Click Allow to let SkitchCraft show the pictures of this folder.": "SkitchCraft’ın bu klasördeki resimleri göstermesi için İzin Ver’e tıklayın.",
+  "Allow": "İzin Ver",
+  "Choose the folder that holds the picture.": "Resmin bulunduğu klasörü seçin.",
 };
 export default strings;
