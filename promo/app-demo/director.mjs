@@ -90,15 +90,46 @@ export class Director {
   }
 
   /** Moves the page's clock by `ms` virtual milliseconds, and waits until it has. */
-  async advance(ms) {
+  async advance(ms, wait = 15000) {
     const done = new Promise((r) => { this.budgetDone = r; });
     await this.page.send('Emulation.setVirtualTimePolicy', { policy: 'advance', budget: ms });
-    const ok = await Promise.race([done.then(() => true), new Promise((r) => setTimeout(() => r(false), 15000))]);
+    const ok = await Promise.race([done.then(() => true), new Promise((r) => setTimeout(() => r(false), wait))]);
     if (!ok && process.env.VERBOSE) console.warn(`frame ${this.frame}: the clock did not move ${ms} ms`);
   }
 
+  /**
+   * Sends an input event and waits until the page has taken it. Chrome hands a mouse move to the page only with its
+   * next frame, and with the clock stopped that frame may never come (seen with the GPU, on the Mac): then the clock
+   * moves a millisecond, so a frame comes, and the event goes through.
+   */
+  async input(method, params) {
+    const sent = this.page.send(method, params);
+    sent.catch(() => {});
+    const wait = (ms) => Promise.race([sent.then(() => true), new Promise((r) => setTimeout(() => r(false), ms))]);
+    for (let attempt = 0; ; attempt++) {
+      if (await wait(attempt ? 500 : 1500)) return;
+      if (attempt >= 12) {
+        console.warn(`frame ${this.frame}: ${method} ${JSON.stringify(params)} still not taken; the page: ${await this.state()}`);
+        return sent; // fails with the page's time limit
+      }
+      if (process.env.VERBOSE) console.warn(`frame ${this.frame}: ${method} not taken yet, nudging the clock and drawing a frame`);
+      await this.advance(attempt < 4 ? 1 : 16, 2000);
+      // a screenshot makes Chrome draw a frame, which moving the clock alone may not do
+      const shot = this.page.send('Page.captureScreenshot', { format: 'jpeg', quality: 10, optimizeForSpeed: true, clip: { x: 0, y: 0, width: 8, height: 8, scale: 1 } });
+      shot.catch(() => {});
+      await Promise.race([shot, new Promise((r) => setTimeout(r, 1000))]);
+    }
+  }
+
+  /** What the page shows at the pointer, for an error message. */
+  async state() {
+    const { x, y } = this.ptr;
+    return this.page.eval(`(() => { const e = document.elementFromPoint(${x}, ${y}); const d = (n) => n ? n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (n.className && typeof n.className === 'string' ? '.' + n.className.trim().split(/\\s+/).join('.') : '') : 'none';
+      return JSON.stringify({ at: [${x}, ${y}], under: d(e), parent: d(e?.parentElement), focus: d(document.activeElement), hasFocus: document.hasFocus(), cursor: e ? getComputedStyle(e).cursor.slice(0, 60) : null, dialog: !!document.querySelector('[role=dialog]') }); })()`).catch((e) => `unknown (${e.message})`);
+  }
+
   async mouse(type, extra = {}) {
-    await this.page.send('Input.dispatchMouseEvent', { type, x: this.ptr.x, y: this.ptr.y, button: type === 'mouseMoved' && !this.buttons ? 'none' : 'left', buttons: this.buttons, modifiers: this.mods ?? 0, ...extra });
+    await this.input('Input.dispatchMouseEvent', { type, x: this.ptr.x, y: this.ptr.y, button: type === 'mouseMoved' && !this.buttons ? 'none' : 'left', buttons: this.buttons, modifiers: this.mods ?? 0, ...extra });
   }
 
   /** A key like 'Escape', 'k', 'Mod+K', 'Shift+Mod+G', 'Alt+ArrowDown'; Mod is ⌘ on the Mac, Ctrl elsewhere. */
@@ -110,16 +141,16 @@ export class Director {
     const printable = name.length === 1 && !(modifiers & (MODS.Meta | MODS.Ctrl | MODS.Alt));
     const key = name.length === 1 && modifiers & MODS.Shift ? name.toUpperCase() : name;
     const base = { key, code, modifiers, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk };
-    await this.page.send('Input.dispatchKeyEvent', { type: printable ? 'keyDown' : 'rawKeyDown', ...base, ...(printable ? { text: key, unmodifiedText: key } : {}) });
-    await this.page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+    await this.input('Input.dispatchKeyEvent', { type: printable ? 'keyDown' : 'rawKeyDown', ...base, ...(printable ? { text: key, unmodifiedText: key } : {}) });
+    await this.input('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
   }
 
   async letter(ch) {
     if ([...ch].length === 1 && ch.length === 1 && ch !== '\n') {
       const vk = ch.toUpperCase().charCodeAt(0);
-      await this.page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch, unmodifiedText: ch, windowsVirtualKeyCode: vk });
-      await this.page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch, windowsVirtualKeyCode: vk });
-    } else await this.page.send('Input.insertText', { text: ch });
+      await this.input('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch, unmodifiedText: ch, windowsVirtualKeyCode: vk });
+      await this.input('Input.dispatchKeyEvent', { type: 'keyUp', key: ch, windowsVirtualKeyCode: vk });
+    } else await this.input('Input.insertText', { text: ch });
   }
 
   async locate(target) {
