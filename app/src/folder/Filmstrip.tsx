@@ -10,13 +10,15 @@ import { keyTip, useKeysShown } from '../ui/shortcutHints';
 
 const ITEM_W = 96, GAP = 6, STEP = ITEM_W + GAP, BUFFER = 4;
 
-export function Filmstrip({ listing, current, backend, onSelect, annotated, onContextMenu, onGrid, gridShortcut, numbered, lead }: { listing: FolderListing; current: number | null; backend: Backend; onSelect(i: number): void; annotated?: ReadonlySet<string>; onContextMenu?(i: number, x: number, y: number): void;
+export function Filmstrip({ listing, current, backend, onSelect, annotated, onContextMenu, onGrid, gridShortcut, numbered, lead, trail }: { listing: FolderListing; current: number | null; backend: Backend; onSelect(i: number): void; annotated?: ReadonlySet<string>; onContextMenu?(i: number, x: number, y: number): void;
   /** Switches the stage to the grid view of this listing. */
   onGrid?(): void; gridShortcut?: string;
   /** The entries are the pages of a PDF: each shows its page number. */
   numbered?: boolean;
   /** Shown at the left of the strip (the chip of the folder a PDF was opened from). */
-  lead?: ReactNode }) {
+  lead?: ReactNode;
+  /** Shown right after the thumbnails (the folder access offer of a picture shown alone). */
+  trail?: ReactNode }) {
   useKeysShown(); // tooltips follow the "Show shortcuts" switch
   const box = useRef<HTMLDivElement>(null);
   const [range, setRange] = useState({ first: 0, last: 20 });
@@ -56,12 +58,13 @@ export function Filmstrip({ listing, current, backend, onSelect, annotated, onCo
       <div className="strip-inner" style={{ width: Math.max(0, n * STEP) }}>{items}</div>
     </div>
   );
-  if (!onGrid && !lead) return strip;
+  if (!onGrid && !lead && !trail) return strip;
   return (
-    <div className="filmstrip-bar">
+    <div className={trail ? 'filmstrip-bar has-trail' : 'filmstrip-bar'}>
       {onGrid && <button type="button" className="strip-grid" onClick={onGrid} aria-label={t('Show grid view')} title={keyTip(t('Grid view'), gridShortcut)}><GridIcon /></button>}
       {lead}
       {strip}
+      {trail}
     </div>
   );
 }

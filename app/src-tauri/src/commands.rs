@@ -59,10 +59,10 @@ fn list_folder_impl(
 ) -> Result<FolderListing, CmdError> {
     let p = dunce::canonicalize(path)?;
     let (folder, entries, selected_index): (PathBuf, _, _) = if p.is_dir() {
-        let entries = sc_folder::scan(&p, sort)?;
+        let entries = sc_folder::scan(&p, sort).map_err(listing_err)?;
         (p, entries, None)
     } else {
-        let (entries, idx) = sc_folder::siblings(&p, sort)?;
+        let (entries, idx) = sc_folder::siblings(&p, sort).map_err(listing_err)?;
         let folder = p.parent().map(Path::to_path_buf).unwrap_or_default();
         (folder, entries, idx)
     };
@@ -72,6 +72,16 @@ fn list_folder_impl(
         entries,
         selected_index,
     })
+}
+
+/// A folder the app may not read (Mac App Store sandbox: only the file picked is open) fails with the code
+/// "permission_denied", so the UI can ask for access to it.
+fn listing_err(e: std::io::Error) -> CmdError {
+    if e.kind() == std::io::ErrorKind::PermissionDenied {
+        CmdError::new("permission_denied", e.to_string())
+    } else {
+        e.into()
+    }
 }
 
 #[tauri::command]
@@ -1024,6 +1034,20 @@ mod tests {
     use super::*;
     use sc_annotate::RedactionMethod;
     use sc_engine::ExportFormat;
+
+    #[test]
+    fn a_folder_that_may_not_be_read_is_permission_denied() {
+        use std::io::{Error, ErrorKind};
+        assert_eq!(
+            listing_err(Error::from(ErrorKind::PermissionDenied)).code,
+            "permission_denied"
+        );
+        assert_eq!(
+            listing_err(Error::from(ErrorKind::NotFound)).code,
+            "not_found"
+        );
+        assert_eq!(listing_err(Error::from(ErrorKind::Other)).code, "io");
+    }
 
     #[test]
     fn openable_urls_are_web_or_mail_only() {

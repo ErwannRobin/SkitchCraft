@@ -141,6 +141,10 @@ export interface Backend {
   setBrowserClipboard?(files: File[]): void;
   /** One native Open panel for pictures and folders together (macOS only); [] when cancelled. */
   pickOpenPaths?(): Promise<string[]>;
+  /** Asks the user to allow access to a folder the app may not list (Mac App Store sandbox, macOS only): a folder
+   * panel opened on `folder`, `message` above it, `prompt` on its button. Resolves the folder chosen, null when
+   * cancelled. */
+  pickFolderAccess?(folder: string, message: string, prompt: string): Promise<string | null>;
   /** Existing files/folders passed on the command line at launch. Returned once; later calls get []. */
   takeInitialPaths(): Promise<string[]>;
   /** Self-test mode (env SC_SELFTEST in the app, ?selftest=1 in the mock). */
@@ -491,6 +495,9 @@ class TauriBackend implements Backend {
   }
   /** Defined on macOS only (the plugin's panels cannot take files and folders together). */
   pickOpenPaths = isMacPlatform() ? () => this.inv!<string[]>('pick_open_paths', { extensions: IMAGE_EXTENSIONS }) : undefined;
+  pickFolderAccess = isMacPlatform()
+    ? (folder: string, message: string, prompt: string) => this.inv!<string | null>('pick_folder_access', { folder, message, prompt })
+    : undefined;
   async pickFolder() {
     const r = await this.dialog!.open({ multiple: false, directory: true });
     return typeof r === 'string' ? r : null;

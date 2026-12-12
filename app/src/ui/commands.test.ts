@@ -237,6 +237,15 @@ describe('beside (Save As opens in the folder of the open file)', () => {
   });
 });
 
+describe('parentPath (the folder asked for when a picture is shown alone)', () => {
+  it('drops the file name', async () => {
+    const { parentPath } = await import('./commands');
+    expect(parentPath('/Users/a/Desktop/shot.png')).toBe('/Users/a/Desktop');
+    expect(parentPath('C:\\Users\\a\\shot.png')).toBe('C:\\Users\\a');
+    expect(parentPath('/shot.png')).toBe('/');
+  });
+});
+
 describe('Read QR codes and barcodes', () => {
   const read = (over: Partial<CommandHost>) => buildCommands(host(over)).find((c) => c.id === 'edit.readCodes');
   it('reads the picture shown, found by "qr" and "barcode"', () => {

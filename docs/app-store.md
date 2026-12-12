@@ -5,8 +5,8 @@ from the direct download (`make release-mac`, [beta.md](beta.md)) in three ways:
 
 - **App Sandbox.** It is signed with [`app/src-tauri/appstore/Entitlements.plist`](../app/src-tauri/appstore/Entitlements.plist):
   sandbox, network client (feedback form), files the user picks, app-scoped bookmarks (recent files), the Downloads
-  folder (filmstrip of a picture opened there), the Movies folder (saved recordings), camera and microphone
-  (recordings).
+  and Pictures folders (filmstrip of a picture opened there), the Movies folder (saved recordings), camera and
+  microphone (recordings).
 - **No updater, no private WebKit call, no launch at login.** It is built with `cargo --no-default-features`, which
   leaves out three features of `sc-app`: `updater` (the Settings sheet hides the update section; the App Store updates
   the app), `webkit-private` (see "Private APIs" below) and `autostart` (a sandboxed app cannot install a launch
@@ -96,11 +96,14 @@ builds; `RUN=0` only builds. To see what the sandbox blocks:
   lets the app read or write only the file picked, not its folder: listing the folder and writing a temporary file
   next to the saved one failed with "Operation not permitted". Now the filmstrip shows the picked file alone, and
   saves write their temporary file in the app's temporary folder when the destination folder refuses it, then copy
-  it over the file (`crates/sc-savefile`). The Downloads folder is also open to the app (entitlement
-  `com.apple.security.files.downloads.read-write`), so a picture opened there shows the whole folder in the
-  filmstrip; elsewhere (Desktop, Documents...) the filmstrip shows the file alone unless its folder is opened. To
-  check: open a picture from Downloads, check the filmstrip, annotate it, Save, then Save As under a new name in
-  Downloads; then do the same from the Desktop.
+  it over the file (`crates/sc-savefile`). The Downloads and Pictures folders are also open to the app
+  (entitlements `com.apple.security.files.downloads.read-write` and `com.apple.security.assets.pictures.read-write`),
+  so a picture opened there shows the whole folder in the filmstrip. Elsewhere (Desktop, Documents...) the filmstrip
+  shows the file alone with an "Allow access to the folder" button: it opens a folder panel on that folder
+  (`pick_folder_access`); once allowed, the strip lists the folder, which becomes a recent folder so its bookmark keeps
+  the access after a restart. To check: open a picture from Downloads, check the filmstrip, annotate it, Save, then
+  Save As under a new name in Downloads; open a picture from the Desktop, click "Allow access to the folder", Allow:
+  the strip shows the Desktop pictures; quit, relaunch, open a Desktop picture again: no button, the whole folder.
 - **Set Desktop Picture** (Share menu) — **tested: works** in the sandbox.
 - **Data folder** — **decided: kept separate.** The sandboxed app keeps its data in
   `~/Library/Containers/com.skitchcraft.mac/`, not in the folder of the direct download: both versions do not share
