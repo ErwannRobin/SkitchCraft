@@ -13,8 +13,13 @@ async function api(path, body) {
 }
 
 const cfg = await api('/api/config');
+/** Which video the studio makes: the promo (drawn live here), or the app demo (recorded; a draft plays). */
+const MODE = new URLSearchParams(location.search).get('video') === 'app' ? 'app' : 'promo';
+document.body.classList.toggle('mode-app', MODE === 'app');
+$(`#video input[value="${MODE}"]`).checked = true;
+$('#video').addEventListener('change', (e) => { location.search = e.target.value === 'app' ? '?video=app' : ''; });
 const NAMES = { intro: 'Intro', typing: 'Typing', capture: 'Capture', annotate: 'Annotate', redact: 'Redact', share: 'Share', pdf: 'PDF', record: 'Record', viewer: 'Viewer', keyboard: 'Keyboard', speed: 'Speed', free: 'Free', platforms: 'Everywhere', outro: 'Call to action' };
-const PHASES = { queued: 'Waiting', voice: 'Voice-over', sound: 'Soundtrack', frames: 'Frames', encoding: 'Encoding' };
+const PHASES = { queued: 'Waiting', setup: 'Building the app', voice: 'Voice-over', sound: 'Soundtrack', frames: 'Frames', encoding: 'Encoding' };
 const SCALE = { '720p': 2 / 3, '1080p': 1, '1440p': 4 / 3, '4K': 2 };
 
 // ---------------------------------------------------------------- options (kept in the URL, so a setup can be shared)
@@ -338,6 +343,7 @@ function paintChapters() {
 $('#chapters').addEventListener('click', (e) => { const b = e.target.closest('button[data-t]'); if (b) seek(+b.dataset.t + 0.001); });
 
 document.addEventListener('keydown', (e) => {
+  if (MODE === 'app') return;
   if (e.target.closest('input, select, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
   const step = e.shiftKey ? 1 : 1 / o.fps;
   if (e.key === ' ') { e.preventDefault(); toggle(); }
@@ -422,6 +428,6 @@ async function pollJobs() {
 function showError(msg) { const el = $('#error'); el.textContent = msg; el.hidden = false; }
 function hideError() { $('#error').hidden = true; }
 
-paintOptions();
-schedule(3);
+if (MODE === 'app') (await import('./app.js')).start({ cfg, api, esc, pollJobs });
+else { paintOptions(); schedule(3); }
 pollJobs();

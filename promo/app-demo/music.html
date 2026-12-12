@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>App demo music</title>
+<!-- The app demo's music: lib/music.js rendered for window.__PLAN__, fetched by the pipeline in base64 pieces. -->
+<script type="module">
+  import { base64, renderMusic } from '../lib/music.js';
+  let music = null;
+  window.__promo = {
+    ready: true,
+    async music() { music = await renderMusic(window.__PLAN__); return music.length; },
+    musicChunk: (at, size) => base64(music, at, size),
+  };
+</script>

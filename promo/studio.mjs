@@ -11,6 +11,9 @@ import { LANGUAGES } from '../site/public/locales/index.js';
 import { ElevenLabs, modelFor } from './eleven.mjs';
 import { DEFAULTS, Pipeline, defaultJobs, options } from './pipeline.mjs';
 import { CONTAINER_NAMES, CTAS, FORMATS, FPS, LENGTHS, QUALITIES, RESOLUTIONS, SCENES, THEMES, fileName } from './plan.js';
+import { APP_DEFAULTS, AppPipeline, DRAFT, appOptions } from './app-demo/pipeline.mjs';
+import { LENGTHS as APP_LENGTHS, PLATFORMS, RESOLUTIONS as APP_RESOLUTIONS, VIEWPORTS, fileName as appFileName, pixels } from './app-demo/plan.js';
+import { STORYBOARDS, scenes as appScenes } from './app-demo/scenes.js';
 
 const at = (p) => fileURLToPath(new URL(p, import.meta.url));
 /** The music the studio offers: none, synthesised in the page (free), or made by ElevenLabs (paid plans). */
@@ -51,11 +54,15 @@ const readBody = (req) => new Promise((resolve, reject) => {
 
 export async function startStudio({ port = 0, out = at('./out'), cache = at('./.cache'), key = process.env.ELEVENLABS_API_KEY, api = process.env.ELEVENLABS_API_URL, jobs = defaultJobs(), gpu = true } = {}) {
   const eleven = new ElevenLabs({ key, cache, ...(api ? { api } : {}) });
-  let pipeline = null, voices = null;
+  let pipeline = null, app = null, voices = null;
+  /** The app demo's draft (the studio's preview of it): one at a time, the latest setup wins. */
+  let draft = null;
   const jobsList = [];
   let running = false;
 
   /** The studio's options, with music limited to what the page offers (no files of this computer). */
+  /** The app demo's options from the page: its music limited in the same way. */
+  const appStudioOptions = (o = {}) => ({ ...o, music: o.music === undefined ? APP_DEFAULTS.music : MUSIC.includes(o.music) ? o.music : 'none' });
   const studioOptions = (o) => options({ ...o, music: o?.music === undefined ? DEFAULTS.music : MUSIC.includes(o.music) ? o.music : 'none' });
 
   async function pump() {
@@ -65,7 +72,7 @@ export async function startStudio({ port = 0, out = at('./out'), cache = at('./.
     running = true;
     Object.assign(job, { state: 'running', started: Date.now() });
     try {
-      const r = await pipeline.video(job.o, { signal: job.ctrl.signal, onProgress: (p) => Object.assign(job, { phase: p.phase, done: p.done ?? 0, total: p.total ?? 0 }) });
+      const r = await (job.kind === 'app' ? app : pipeline).video(job.o, { signal: job.ctrl.signal, onProgress: (p) => Object.assign(job, { phase: p.phase, done: p.done ?? 0, total: p.total ?? 0 }) });
       Object.assign(job, { state: 'done', file: basename(r.file), srt: r.srt ? basename(r.srt) : null, problems: r.problems });
     } catch (e) {
       Object.assign(job, job.ctrl.signal.aborted ? { state: 'cancelled' } : { state: 'failed', error: e.message });
@@ -81,6 +88,11 @@ export async function startStudio({ port = 0, out = at('./out'), cache = at('./.
     'GET /api/config': () => ({
       key: !!key, voiceId: DEFAULTS.voiceId, languages: LANGUAGES, formats: FORMATS, lengths: LENGTHS, resolutions: Object.keys(RESOLUTIONS), fps: FPS, qualities: QUALITIES,
       containers: CONTAINER_NAMES, themes: THEMES, ctas: CTAS, scenes: Object.keys(SCENES), music: MUSIC, defaults: DEFAULTS, jobs,
+      app: {
+        defaults: APP_DEFAULTS, draft: DRAFT, lengths: APP_LENGTHS, platforms: PLATFORMS, scenes: Object.keys(appScenes()), storyboards: STORYBOARDS,
+        formats: Object.fromEntries(Object.entries(VIEWPORTS).map(([k, v]) => [k, { ...v, sizes: Object.fromEntries(Object.keys(APP_RESOLUTIONS).map((r) => [r, pixels(k, r)])) }])),
+        resolutions: Object.keys(APP_RESOLUTIONS),
+      },
     }),
     'GET /api/voices': async () => {
       if (!voices) {
@@ -100,15 +112,38 @@ export async function startStudio({ port = 0, out = at('./out'), cache = at('./.
       const { file, problems, missing } = await pipeline.soundtrack(o, { plan: p, voices: v, cues, offline });
       return { url: `/api/sound/${basename(file)}`, problems, missing };
     },
+    /** The app demo's timeline (no Chrome: known from its scenes). */
+    'POST /api/app/plan': async (body) => ({ plan: (await app.prepare(appOptions(appStudioOptions(body)))).plan }),
+    /**
+     * The app demo's draft for a setup: started if needed (a draft of another setup still recording is stopped), then
+     * where it is: { state: running|done|failed, done, total, url, error }. The page asks again until it is done.
+     */
+    'POST /api/app/draft': async (body) => {
+      const o = appOptions(appStudioOptions(body)), key = JSON.stringify({ ...o, ...DRAFT }); // the export's settings do not change the draft
+      if (draft?.key !== key || (body.retry && draft.state === 'failed')) {
+        draft?.ctrl.abort();
+        const d = draft = { key, state: 'running', phase: 'setup', done: 0, total: 0, ctrl: new AbortController() };
+        app.video(o, { draft: true, signal: d.ctrl.signal, onProgress: (p) => Object.assign(d, { phase: p.phase, done: p.done ?? d.done, total: p.total ?? d.total }) })
+          .then((r) => Object.assign(d, { state: 'done', url: `/api/app/drafts/${basename(r.file)}`, problems: r.problems }))
+          .catch((e) => Object.assign(d, { state: d.ctrl.signal.aborted ? 'cancelled' : 'failed', error: e.message }));
+      }
+      const { ctrl, key: _, ...st } = draft;
+      return st;
+    },
     'POST /api/export': async (body) => {
-      const o = studioOptions(body);
-      const job = { id: Math.random().toString(36).slice(2, 10), o, name: fileName(o), state: 'queued', phase: 'queued', done: 0, total: 0, created: Date.now(), ctrl: new AbortController() };
+      const kind = body?.video === 'app' ? 'app' : 'promo';
+      const o = kind === 'app' ? appOptions(appStudioOptions(body)) : studioOptions(body);
+      const job = { id: Math.random().toString(36).slice(2, 10), kind, o, name: kind === 'app' ? appFileName(o) : fileName(o), state: 'queued', phase: 'queued', done: 0, total: 0, created: Date.now(), ctrl: new AbortController() };
       jobsList.push(job);
       pump();
       return publicJob(job);
     },
     'GET /api/jobs': () => jobsList.map(publicJob),
     'POST /api/still': async (body) => {
+      if (body.o?.video === 'app') {
+        const o = appOptions(appStudioOptions(body.o));
+        return { url: `/files/${basename(await app.still(o, Math.max(0, Math.min(o.length * 1.2, +body.t || 0))))}` };
+      }
       const o = studioOptions(body.o), t = Math.max(0, Math.min(o.length + 20, +body.t || 0)); // the typing demo adds to the length
       return { url: `/files/${basename(await pipeline.still(o, t))}` };
     },
@@ -138,6 +173,10 @@ export async function startStudio({ port = 0, out = at('./out'), cache = at('./.
         const file = inside(pipeline.work, m[1]);
         if (file && existsSync(file)) { sendFile(req, res, file, { download: url.searchParams.has('download') }); return; }
       }
+      if ((m = /^\/api\/app\/drafts\/(draft-\w+\.mp4)$/.exec(url.pathname))) {
+        const file = inside(join(app.work, 'drafts'), m[1]);
+        if (file && existsSync(file)) { sendFile(req, res, file); return; }
+      }
       if (url.pathname.startsWith('/files/')) {
         const file = inside(out, decodeURIComponent(url.pathname.slice(7)));
         if (file && existsSync(file) && statSync(file).isFile()) { sendFile(req, res, file, { download: url.searchParams.has('download') }); return; }
@@ -158,13 +197,16 @@ export async function startStudio({ port = 0, out = at('./out'), cache = at('./.
   await new Promise((r) => server.listen(port, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
   pipeline = new Pipeline({ eleven, base, out, jobs, gpu });
+  app = new AppPipeline({ eleven, base, out, jobs, gpu });
   return {
-    base, pipeline,
+    base, pipeline, app,
     async stop() {
       for (const j of jobsList) j.ctrl.abort();
+      draft?.ctrl.abort();
       server.closeAllConnections?.();
       await new Promise((r) => server.close(r));
       pipeline.dispose();
+      app.dispose();
     },
   };
 }

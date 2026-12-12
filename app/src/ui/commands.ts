@@ -302,9 +302,10 @@ export function rankCommands(cmds: Command[], query: string): Command[] {
   if (!query.trim()) return cmds;
   const scored: { c: Command; s: number; i: number }[] = [];
   cmds.forEach((c, i) => {
-    const title = fuzzyScore(query, c.title);
+    // the palette shows t(title): a query in the interface's language finds it too, the English title still works
+    const shown = tr(c.title), title = Math.max(fuzzyScore(query, c.title) ?? -Infinity, shown === c.title ? -Infinity : fuzzyScore(query, shown) ?? -Infinity);
     const kw = c.keywords.map((k) => fuzzyScore(query, k)).filter((s): s is number => s != null);
-    const best = Math.max(title ?? -Infinity, kw.length ? Math.max(...kw) - 3 : -Infinity);
+    const best = Math.max(title, kw.length ? Math.max(...kw) - 3 : -Infinity);
     if (best > -Infinity) scored.push({ c, s: best + (c.disabled ? -0.5 : 0), i });
   });
   return scored.sort((a, b) => b.s - a.s || a.i - b.i).map((x) => x.c);

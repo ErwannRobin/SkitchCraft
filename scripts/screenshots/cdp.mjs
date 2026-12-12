@@ -24,9 +24,10 @@ export async function launch({ width = 1280, height = 800, scale = 2, port = 934
   for (let i = 0; i < 100 && !targets; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch { await sleep(100); } }
   const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
   await new Promise((r) => ws.addEventListener('open', r));
-  let id = 0; const pending = new Map();
+  let id = 0; const pending = new Map(), listeners = new Map();
   ws.addEventListener('message', (m) => {
     const d = JSON.parse(m.data);
+    if (d.method) for (const cb of listeners.get(d.method) ?? []) cb(d.params);
     if (d.id && pending.has(d.id)) { const { res, rej } = pending.get(d.id); pending.delete(d.id); d.error ? rej(new Error(d.error.message)) : res(d.result); }
     if (d.method === 'Runtime.exceptionThrown' && process.env.VERBOSE) console.log('page exception:', d.params.exceptionDetails.exception?.description);
   });
@@ -34,6 +35,8 @@ export async function launch({ width = 1280, height = 800, scale = 2, port = 934
   await send('Runtime.enable'); await send('Page.enable');
   const page = {
     send,
+    /** Calls `cb(params)` on each `method` event of the page; returns a function that stops it. */
+    on(method, cb) { if (!listeners.has(method)) listeners.set(method, new Set()); listeners.get(method).add(cb); return () => listeners.get(method).delete(cb); },
     async size(w, h, s = scale) { await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: s, mobile: false }); },
     async locale(l) { await send('Emulation.setLocaleOverride', { locale: l }).catch(() => {}); },
     async goto(url, wait = 1500) { await send('Page.navigate', { url }); await sleep(wait); },
