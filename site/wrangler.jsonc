@@ -42,5 +42,11 @@
       "enabled": true,
       "invocation_logs": true
     }
+  },
+  // Pull request previews (.github/workflows/preview-site.yml): `wrangler preview` takes its bindings from this block
+  // only, never from the settings above. Test storage, and no secrets: /admin is a 404 and feedback opens no issue.
+  "previews": {
+    "kv_namespaces": [{ "binding": "WAITLIST", "id": "fbb2c736fd21428cbc38747cc8fac395" }],
+    "r2_buckets": [{ "binding": "RELEASES", "bucket_name": "skitchcraft-releases-preview" }]
   }
 }
