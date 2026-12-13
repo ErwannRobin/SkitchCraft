@@ -1,0 +1,8 @@
+{
+  // Only for pull request previews of the app on its browser mock (.github/workflows/preview-app.yml): static files,
+  // no code, no bindings. The public demo is on GitHub Pages (pages.yml).
+  "name": "skitchcraft-app-preview",
+  "compatibility_date": "2026-11-24",
+  "assets": { "directory": "./dist" },
+  "previews": {}
+}

@@ -160,6 +160,19 @@ workflow). It needs, in Settings, Secrets and variables, Actions:
 The deploy job runs in the `site` environment, where you can add a required reviewer if you want to approve each
 deploy.
 
+## Previews
+
+A pull request that touches `site/` gets its own preview on Cloudflare (`.github/workflows/preview-site.yml`,
+[Worker Previews](https://developers.cloudflare.com/workers/previews/)); one that touches the app gets the app on its
+browser mock (`preview-app.yml`, configured in `app/wrangler.jsonc`). The address is in a comment on the pull request and
+behind its "View deployment" button; the preview is deleted when the pull request closes. Forks and Dependabot get none.
+
+- Preview addresses are public.
+- The site's preview takes its bindings from `previews` in `wrangler.jsonc` only: its own KV namespace
+  (`SC_WAITLIST_PREVIEW`) and R2 bucket (`skitchcraft-releases-preview`, empty, so downloads answer 404). It has no
+  secrets: `/admin` answers 404 and feedback opens no GitHub issue. Add a binding there when you add one at the top.
+- Vercel deploys nothing (`git.deploymentEnabled` in the `vercel.json` files).
+
 ## Export the list
 
 ```sh
