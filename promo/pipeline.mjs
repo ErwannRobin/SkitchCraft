@@ -1,7 +1,7 @@
 // The render pipeline, shared by the command line (render.mjs) and the studio (studio.mjs):
 // lines -> voice-over -> timeline -> sound cues -> soundtrack -> frames -> video.
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { cpus, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launch, sleep } from '../scripts/screenshots/cdp.mjs';
@@ -52,8 +52,34 @@ export class Pipeline {
     mkdirSync(out, { recursive: true });
   }
 
-  /** Removes the temporary files (soundtracks, frames). */
+  /** Removes the temporary files (frames…). */
   dispose() { rmSync(this.work, { recursive: true, force: true }); }
+
+  /**
+   * Where the music and the soundtracks are kept between runs: promo/.cache/sound/ (next to the ElevenLabs files),
+   * else the run's work folder. The synthesised music takes a while to render (over a minute for 90 s here).
+   */
+  get soundDir() {
+    const dir = this.eleven?.cache ? join(this.eleven.cache, 'sound') : this.work;
+    mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+
+  /** The files the synthesised music is made by (a change of one makes it again). */
+  musicSources() { return ['./lib/music.js', './main.js']; }
+
+  /** The code that makes the music and mixes the soundtrack, as a key. */
+  get soundCode() {
+    return (this._soundCode ??= hash([MUSIC_VERSION, this.constructor.name, [...this.musicSources(), './media.mjs'].map((f) => hash(readFileSync(new URL(f, import.meta.url))))]));
+  }
+
+  /** A kept sound file, used now (the last to go when the folder is full). */
+  keep(file) {
+    const now = new Date();
+    utimesSync(file, now, now);
+    keepUnder(this.soundDir, SOUND_MAX);
+    return file;
+  }
 
   /** t() in Node: the promo's texts, then the site's, then English. */
   async translator(lang) {
@@ -128,15 +154,16 @@ export class Pipeline {
    * it is kept by its timeline for the session.
    */
   async synth(o, plan) {
-    const file = join(this.work, `synth-${hash([MUSIC_VERSION, plan.length, plan.scenes.map((s) => [s.id, s.start, s.dur])])}.wav`);
-    if (existsSync(file)) return file;
+    const file = join(this.soundDir, `synth-${hash([this.soundCode, plan.length, plan.scenes.map((s) => [s.id, s.start, s.dur])])}.wav`);
+    if (existsSync(file)) return this.keep(file);
     const page = await this.open({ ...o, format: '16:9', subs: false }, plan, { scale: 0.25 });
     try {
       const size = await page.eval('window.__promo.music()'), CHUNK = 1 << 21, parts = [];
       for (let at = 0; at < size; at += CHUNK) parts.push(Buffer.from(await page.eval(`window.__promo.musicChunk(${at}, ${CHUNK})`), 'base64'));
-      writeFileSync(file, Buffer.concat(parts));
+      writeFileSync(`${file}.part`, Buffer.concat(parts));
+      renameSync(`${file}.part`, file); // whole or not at all: a run stopped halfway leaves no broken file
     } finally { await page.close(); }
-    return file;
+    return this.keep(file);
   }
 
   /**
@@ -166,9 +193,12 @@ export class Pipeline {
       if (!music && offline) missing.music = true;
     } else if (o.music !== 'none') music = o.music;
     const parts = { length: plan.length, voices: voices.flatMap((v, i) => (v ? [{ file: v.file, start: plan.scenes[i].speech.start }] : [])), tempo: plan.tempo, effects, music };
-    const out = join(this.work, `sound-${hash(parts)}.wav`);
-    if (!existsSync(out)) await mix({ ...parts, out });
-    return { file: out, problems, missing };
+    const out = join(this.soundDir, `sound-${hash([this.soundCode, parts])}.wav`);
+    if (!existsSync(out)) {
+      await mix({ ...parts, out: `${out}.part.wav` });
+      renameSync(`${out}.part.wav`, out);
+    }
+    return { file: this.keep(out), problems, missing };
   }
 
   /**
@@ -227,5 +257,17 @@ export class Pipeline {
       await page.shot(file);
       return file;
     } finally { await page.close(); }
+  }
+}
+
+/** The size the kept sound files stay under (1 GB): the least recently used go first. */
+const SOUND_MAX = 2 ** 30;
+function keepUnder(dir, max) {
+  const files = readdirSync(dir).filter((n) => n.endsWith('.wav') && !n.includes('.part')).map((n) => { const s = statSync(join(dir, n)); return { n, bytes: s.size, used: s.mtimeMs }; });
+  let total = files.reduce((t, f) => t + f.bytes, 0);
+  for (const f of files.sort((a, b) => a.used - b.used)) {
+    if (total <= max) break;
+    rmSync(join(dir, f.n), { force: true });
+    total -= f.bytes;
   }
 }

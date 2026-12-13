@@ -29,7 +29,7 @@ All of SkitchCraft's documentation, in one list. Start with the [README](../READ
 | [beta-surveys.md](beta-surveys.md) | The two beta tester surveys (Tally) |
 | [site/README.md](../site/README.md) | The website, the downloads and the Cloudflare Worker behind them |
 | [promo/README.md](../promo/README.md) | The promo video studio |
-| [app-demo-video.md](app-demo-video.md) | Plan: a second demo video with only the app's UI |
+| [app-demo-video.md](app-demo-video.md) | The app demo video (only the app's UI): its plan and what was built |
 
 ## Architecture and decisions
 

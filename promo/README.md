@@ -10,6 +10,9 @@ make promo-studio                 # then open http://127.0.0.1:4747/studio/
 Needs Node.js 22+, Google Chrome (or Chromium; set `CHROME=/path/to/chrome` if it is elsewhere) and ffmpeg. No npm
 packages.
 
+The studio also makes the **app demo**: only the app's window, used by a pointer, recorded from the real app ("App
+demo" in its top bar; `make app-demo` from the command line). See [`app-demo/README.md`](app-demo/README.md).
+
 ## The studio
 
 A page to make one video at a time: watch it, change it, export it.

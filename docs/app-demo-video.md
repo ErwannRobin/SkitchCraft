@@ -1,6 +1,7 @@
 # App-only demo video: plan
 
-Status: **plan only**, nothing built yet. This file is the brief for the implementation PR(s).
+Status: **built** (`promo/app-demo/`, see its README). This file was the brief; §11 says what was built and where it
+differs from the plan.
 
 ## 1. Goal
 
@@ -226,3 +227,28 @@ be scrubbed live like the promo, so the studio plays a quick draft render, 720p/
 - **Features to confirm in the mock before scripting** (I have not checked each one): upscale 2×, straighten,
   compare, inspector EXIF on the samples (the samples may have no EXIF: add some in `render-samples.mjs`), PDF edit in
   place on the sample PDF.
+
+## 11. What was built (December 2026)
+
+- **Spike (§5.4): virtual time works** on the real UI, the WebGL canvas, the PDF viewer and the transitions included.
+  One catch, found at frame rates above 10 fps: once the mouse moves, Chrome sometimes stops drawing frames while an
+  old timer of the page is still pending. Letting the clock run free for a moment before each scene's first frame (all
+  pending timers fire, the page is idle on the welcome screen or a freshly opened file) makes it go away. **Not sure
+  why** inside Chrome; a frame that still does not come gets a few 1 ms nudges of the clock, then the render fails
+  with a clear error rather than hanging.
+- **No app change** (§5.2, §9 step 2 not needed): the prompts are silenced by the fresh profile the recorder seeds
+  (survey preference set to "never", shortcut tips off); picture coordinates come from the annotation layer's own
+  transform; mac or Windows is a user agent, as the app reads it.
+- One app fix found on the way: the command palette showed translated names but matched only the English ones, so
+  typing "操作履歴" found nothing. It now matches both (`app/src/ui/commands.ts`).
+- Scenes are data in one file (`scenes.js`), each step a fixed time, so the timeline and its sound cues are known before
+  recording; targets are found by the app's translated labels (`app/src/i18n/locales/`, read as data).
+- Dropped: **Compare** (the mock opens the same picture on both sides, see `CompareView.tsx`), the inspector's camera
+  data (the samples have none), PDF edit in place, straighten, ⌘D (kept to colour, ellipse and undo). History opens
+  from the command palette (⌘Y is a native menu item, not in the browser).
+- Storyboards: 15 s 1 2 6; 30 s adds 3 7; 45 s 5 12; 60 s 4 9 11; 90 s all 13 (about 88 s: the pace is calm).
+- Studio: "Promo / App demo" switch; the app demo's player plays a draft (720p, 24 fps) recorded on the server, again
+  when a setting that changes the picture or the sound changes. Sound: the promo's synthesised music and its
+  ElevenLabs effects (from the cache), no voice-over.
+- Tests: `promo/test/app-demo.test.mjs` (storyboards fit in every language, steps, labels exist in every app
+  language, options, key badge); a real render with `APP_DEMO_SMOKE=1`.
