@@ -13,6 +13,9 @@
 <div class="wrap">
   <header class="top">
     <a class="brand" href="https://skitchcraft.com" target="_blank" rel="noopener"><img src="/site/img/icon.png" alt="" width="32" height="32">SkitchCraft <span>Promo studio</span></a>
+    <div class="seg" id="video" role="radiogroup" aria-label="Video">
+      <label><input type="radio" name="video" value="promo"><span>Promo</span></label><label><input type="radio" name="video" value="app"><span>App demo</span></label>
+    </div>
     <div class="seg" id="length" role="radiogroup" aria-label="Length"></div>
     <div class="seg" id="theme" role="radiogroup" aria-label="Theme"></div>
     <nav><a href="https://skitchcraft.com" target="_blank" rel="noopener">skitchcraft.com ↗</a></nav>
@@ -20,6 +23,15 @@
 
   <main class="grid">
     <section class="player" aria-label="Preview">
+      <div class="app-only">
+        <div class="stage-box"><div class="stage" id="app-stage">
+          <video id="app-video" controls playsinline preload="auto" title="Draft of the app demo"></video>
+          <div class="loading" id="app-loading"><i></i><span id="app-loading-text">Recording a draft</span></div>
+        </div></div>
+        <p class="hint" id="app-draft-note"></p>
+        <ol class="chapters" id="app-chapters" aria-label="Scenes"></ol>
+      </div>
+      <div class="promo-only">
       <div class="stage-box"><div class="stage" id="stage">
         <iframe id="view" title="Preview of the promo video" tabindex="-1"></iframe>
         <div class="loading" id="loading"><i></i>Loading</div>
@@ -45,6 +57,7 @@
         </button>
       </div>
       <ol class="chapters" id="chapters" aria-label="Scenes"></ol>
+      </div>
 
       <section class="queue" id="queue" hidden aria-labelledby="queue-title">
         <h2 id="queue-title">Exports</h2>
@@ -52,7 +65,36 @@
       </section>
     </section>
 
-    <aside class="panel" aria-labelledby="export-title">
+    <aside class="panel app-only" aria-labelledby="app-export-title">
+      <h2 id="app-export-title">Export</h2>
+      <p class="lead">The real app, used by a pointer: recorded frame by frame on this computer. The player shows a quick draft (720p, 24 fps).</p>
+
+      <fieldset class="field"><legend>Frame</legend><div class="seg wide" id="app-format"></div><p class="hint" id="app-format-use"></p></fieldset>
+      <div class="field"><label class="lab" for="app-res">Resolution</label><select id="app-res"></select></div>
+      <fieldset class="field"><legend>Frame rate</legend><div class="seg wide" id="app-fps"></div></fieldset>
+      <fieldset class="field"><legend>Quality</legend><div class="seg wide" id="app-quality"></div></fieldset>
+      <fieldset class="field"><legend>Format</legend><div class="seg wide" id="app-container"></div><p class="hint" id="app-container-size" aria-live="polite"></p></fieldset>
+      <div class="field"><label class="lab" for="app-lang">Language of the app</label><select id="app-lang"></select></div>
+      <fieldset class="field"><legend>Pointer</legend><div class="seg wide" id="app-platform"></div>
+        <label class="check"><input type="checkbox" id="app-keys"> Show the shortcuts pressed in a badge</label></fieldset>
+      <fieldset class="field"><legend>Sound</legend>
+        <label class="check"><input type="checkbox" id="app-sfx"> UI sounds (clicks, keys, typing)</label>
+        <div class="seg wide" id="app-music" role="radiogroup" aria-label="Music"></div>
+        <p class="hint" id="app-sound-note"></p>
+      </fieldset>
+      <fieldset class="field"><legend>Scenes</legend>
+        <label class="check"><input type="checkbox" id="app-custom"> Choose the scenes (instead of the length's)</label>
+        <div class="scene-pick" id="app-scenes"></div>
+      </fieldset>
+
+      <div class="summary" id="app-summary" aria-live="polite">—</div>
+      <button type="button" class="primary" id="app-export">Export video</button>
+      <div class="row"><button type="button" class="btn" id="app-still">Save frame (JPEG)</button></div>
+      <p class="error" id="app-error" role="alert" hidden></p>
+      <p class="hint">Many videos at once: <code>make app-demo ARGS="--lang all"</code></p>
+    </aside>
+
+    <aside class="panel promo-only" aria-labelledby="export-title">
       <h2 id="export-title">Export</h2>
       <p class="lead">Rendered frame by frame on this computer. Only the voice-over's text goes to ElevenLabs.</p>
 
@@ -96,7 +138,7 @@
   </main>
 
   <footer class="foot">
-    <span>Keys: <kbd>Space</kbd> play · <kbd>←</kbd><kbd>→</kbd> one frame · <kbd>⇧</kbd> + arrows one second · <kbd>M</kbd> sound · <kbd>L</kbd> loop · <kbd>F</kbd> full screen</span>
+    <span class="promo-only">Keys: <kbd>Space</kbd> play · <kbd>←</kbd><kbd>→</kbd> one frame · <kbd>⇧</kbd> + arrows one second · <kbd>M</kbd> sound · <kbd>L</kbd> loop · <kbd>F</kbd> full screen</span>
     <span>Videos are saved in <code>promo/out/</code></span>
   </footer>
 </div>

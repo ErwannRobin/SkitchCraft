@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { applyLang, loadLang } from '../i18n';
 import { COVERED_REASON, buildCommands, fuzzyScore, rankCommands, type CommandHost } from './commands';
 import { pushRecent } from './storage';
 
@@ -32,6 +33,18 @@ describe('rankCommands', () => {
     expect(rankCommands(cmds, 'trim').map((c) => c.id)).toContain('image.crop');
   });
   it('returns nothing for gibberish', () => { expect(rankCommands(cmds, 'qqqqq')).toEqual([]); });
+  it('finds a command by the title it shows in the interface language, and still by its English one', async () => {
+    vi.stubGlobal('navigator', { languages: ['ja'] });
+    await loadLang('ja');
+    applyLang();
+    try {
+      expect(rankCommands(cmds, '操作履歴')[0].id).toBe('window.history');
+      expect(rankCommands(cmds, 'Action History')[0].id).toBe('window.history');
+    } finally {
+      vi.unstubAllGlobals();
+      applyLang();
+    }
+  });
 });
 
 describe('buildCommands', () => {
