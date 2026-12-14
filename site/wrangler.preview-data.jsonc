@@ -1,0 +1,22 @@
+{
+  // Only for local development (`make dev CLOUD=preview`, `npm run dev:preview-data`): the Worker runs on your machine
+  // and reads and writes the previews' storage (needs `npx wrangler login`). The ids are those of `previews` in
+  // wrangler.jsonc, never the production ones (a test checks it). Never deploy with this file.
+  "name": "skitchcraft-site",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-24",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*", "/download/*", "/admin", "/admin/*", "/.well-known/api-catalog", "/", "/*/", "/s/*", "/@*"]
+  },
+  "kv_namespaces": [{ "binding": "WAITLIST", "id": "fbb2c736fd21428cbc38747cc8fac395", "remote": true }],
+  "r2_buckets": [
+    { "binding": "RELEASES", "bucket_name": "skitchcraft-releases-preview", "remote": true },
+    { "binding": "SHARE", "bucket_name": "skitchcraft-share-preview", "remote": true }
+  ],
+  "d1_databases": [
+    { "binding": "SHARE_DB", "database_name": "skitchcraft-share-preview", "database_id": "1eef9524-e251-48dd-9176-68daf75859ea", "remote": true }
+  ]
+}
