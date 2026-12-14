@@ -1,7 +1,7 @@
 name: Site preview
 
 # A Cloudflare preview of the site for each pull request that touches it (`previews` in site/wrangler.jsonc: test
-# storage, no secrets). Deleted when the pull request closes.
+# storage, admin password only). Deleted when the pull request closes.
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
