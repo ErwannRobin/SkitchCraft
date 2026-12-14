@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { attention, daily, weeks } from "../public/admin/home.js";
+import { attention, daily, periodName, periods, span } from "../public/admin/home.js";
 
 const noon = (day) => new Date(2026, 11, day, 12).getTime();
 
@@ -9,9 +9,22 @@ test("daily counts the last days, oldest first, and leaves out the others", () =
   assert.deepEqual(series, [1, 0, 3]);
 });
 
-test("weeks compares the last 7 days with the 7 before", () => {
+test("periods compares the last days with the same number before, when the series is long enough", () => {
   const series = [9, ...Array(7).fill(1), ...Array(7).fill(2)];
-  assert.deepEqual(weeks(series), { last: 14, previous: 7 });
+  assert.deepEqual(periods(series, 7), { last: 14, previous: 7 });
+  assert.deepEqual(periods(series, 10), { last: 17, previous: null });
+});
+
+test("span is the period, or for all time the days since the first item", () => {
+  assert.equal(span(30, [[noon(1), 1]], noon(14)), 30);
+  assert.equal(span(0, [[noon(10), 1], [noon(12), 1]], noon(14)), 5);
+  assert.equal(span(0, [], noon(14)), 1);
+});
+
+test("periodName names the period in labels", () => {
+  assert.equal(periodName(7), "last 7 days");
+  assert.equal(periodName(365), "last year");
+  assert.equal(periodName(0), "all time");
 });
 
 test("attention is empty when all is well or nothing is loaded", () => {

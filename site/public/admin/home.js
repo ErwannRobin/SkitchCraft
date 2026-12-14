@@ -1,15 +1,14 @@
 // The Home tab of the admin page (app.js, which passes its helpers and the data it already loaded, so this tab asks
-// the server nothing more): the last 7 days, what needs attention, the latest release and where installs come from.
+// the server nothing more): the chosen period, what needs attention, the latest release and where installs come from.
 // The links to related pages are in the page itself (src/admin.js). User text only ever goes in textContent.
 const NS = "http://www.w3.org/2000/svg";
-const DAYS = 30; // of the sparklines
 const DAILY_CEILING_WARNING = 0.8;
 const LATEST_MESSAGES = 5;
 
 const startOfDay = (time) => new Date(time).setHours(0, 0, 0, 0);
 
 /** Counts per local day over the `days` days that end on `now`'s, oldest first. `items` are [time, count] pairs. */
-export function daily(items, days = DAYS, now = Date.now()) {
+export function daily(items, days, now = Date.now()) {
   const index = new Map();
   const day = new Date(startOfDay(now));
   for (let i = days - 1; i >= 0; i--) {
@@ -24,10 +23,23 @@ export function daily(items, days = DAYS, now = Date.now()) {
   return out;
 }
 
-/** The sums of the last 7 days of a daily series and of the 7 days before them. */
-export function weeks(series) {
+/** How many days a period covers: `days`, or for all time (0), from the first item's day to `now`'s. */
+export function span(days, items, now = Date.now()) {
+  if (days) return days;
+  const first = items.reduce((min, [time]) => Math.min(min, time), now);
+  return Math.round((startOfDay(now) - startOfDay(first)) / 86_400_000) + 1;
+}
+
+/** The sums of the last `days` of a daily series and of the `days` before them (null when the series is too short). */
+export function periods(series, days) {
   const sum = (values) => values.reduce((a, b) => a + b, 0);
-  return { last: sum(series.slice(-7)), previous: sum(series.slice(-14, -7)) };
+  return { last: sum(series.slice(-days)), previous: series.length >= 2 * days ? sum(series.slice(-2 * days, -days)) : null };
+}
+
+/** The period's name in labels: "last 7 days", "last year" or "all time". */
+export function periodName(days) {
+  if (!days) return "all time";
+  return days === 365 ? "last year" : `last ${days} days`;
 }
 
 /** What someone should look at, most serious first: [{ level: "critical" | "warning", text, href }]. */
@@ -51,6 +63,7 @@ export function attention({ feedback, cloud, releases }) {
 }
 
 function sparkline(series) {
+  if (series.length < 2) return null;
   const max = Math.max(1, ...series);
   const points = series.map((y, i) => `${((i / (series.length - 1)) * 100).toFixed(2)},${(28 - (y / max) * 26).toFixed(2)}`).join(" L");
   const root = document.createElementNS(NS, "svg");
@@ -84,43 +97,50 @@ export function createHome({ $, el, count, stamp, dayFormat, breakdown, download
     );
   const waiting = (href, label, failed) => kpi(href, label, failed ? "–" : "…", [failed ? "Could not load." : "Loading…"]);
 
-  const change = ({ last, previous }) => {
-    const diff = last - previous;
-    if (!diff) return `Same as the 7 days before (${fmt(previous)})`;
-    return `${diff > 0 ? "▲" : "▼"} ${fmt(Math.abs(diff))} ${diff < 0 ? "fewer" : "more"} than the 7 days before (${fmt(previous)})`;
-  };
   const times = (records) => records.filter((r) => r.time !== null).map((r) => [r.time, 1]);
 
-  function tiles({ waitlist, feedback, downloads, cloud, failed }) {
+  function tiles({ waitlist, feedback, downloads, cloud, failed, days }) {
     const out = [];
+    const name = periodName(days);
+    const before = days === 365 ? "the year before" : `the ${days} days before`;
+    // The series covers the period and, for a comparison, the one before it; the sparkline shows the period only.
+    const measure = (items) => {
+      const n = span(days, items);
+      const series = daily(items, days ? 2 * n : n);
+      return { ...periods(series, n), series: series.slice(-n) };
+    };
+    const change = ({ last, previous }) => {
+      if (previous === null) return null;
+      const diff = last - previous;
+      if (!diff) return `Same as ${before} (${fmt(previous)})`;
+      return `${diff > 0 ? "▲" : "▼"} ${fmt(Math.abs(diff))} ${diff < 0 ? "fewer" : "more"} than ${before} (${fmt(previous)})`;
+    };
+    const lines = (...texts) => texts.filter(Boolean);
 
     if (downloads) {
       const installs = downloads.records.filter((r) => r.kind === "install");
-      const series = daily(times(installs));
-      const w = weeks(series);
-      out.push(kpi("#downloads", "Installs · 7 days", fmt(w.last), [change(w), `${fmt(installs.length)} in all`], series));
-    } else out.push(waiting("#downloads", "Installs · 7 days", failed.has("downloads")));
+      const m = measure(times(installs));
+      out.push(kpi("#downloads", `Installs · ${name}`, fmt(m.last), lines(change(m), `${fmt(installs.length)} in all`), m.series));
+    } else out.push(waiting("#downloads", `Installs · ${name}`, failed.has("downloads")));
 
     if (waitlist) {
-      const series = daily(times(waitlist.records));
-      const w = weeks(series);
-      out.push(kpi("#waitlist", "Sign-ups · 7 days", fmt(w.last), [change(w), `${fmt(waitlist.records.length)} on the list`], series));
-    } else out.push(waiting("#waitlist", "Sign-ups · 7 days", failed.has("waitlist")));
+      const m = measure(times(waitlist.records));
+      out.push(kpi("#waitlist", `Sign-ups · ${name}`, fmt(m.last), lines(change(m), `${fmt(waitlist.records.length)} on the list`), m.series));
+    } else out.push(waiting("#waitlist", `Sign-ups · ${name}`, failed.has("waitlist")));
 
     if (feedback) {
-      const series = daily(times(feedback.records));
+      const m = measure(times(feedback.records));
       const open = feedback.records.filter((r) => !r.doneAt);
       const of = (kind) => open.filter((r) => r.kind === kind).length;
-      out.push(kpi("#feedback", "Open feedback", fmt(open.length), [`${fmt(of("bug"))} bugs · ${fmt(of("crash"))} crashes · ${fmt(of("idea"))} ideas`, `${fmt(weeks(series).last)} received in 7 days`], series));
+      out.push(kpi("#feedback", "Open feedback", fmt(open.length), [`${fmt(of("bug"))} bugs · ${fmt(of("crash"))} crashes · ${fmt(of("idea"))} ideas`, `${fmt(m.last)} received · ${name}`], m.series));
     } else out.push(waiting("#feedback", "Open feedback", failed.has("feedback")));
 
     if (cloud?.configured) {
       // The server counts per UTC day: noon of that day is the same date in every time zone near enough.
-      const series = daily(cloud.per_day.uploads.map((r) => [Date.parse(`${r.day}T12:00:00Z`), r.n]));
-      const w = weeks(series);
-      out.push(kpi("#cloud/overview", "Pictures shared · 7 days", fmt(w.last), [change(w), `${fmt(cloud.publications.active ?? 0)} active`], series));
-    } else if (cloud) out.push(kpi("#cloud/overview", "Pictures shared · 7 days", "–", ["No Cloud database here."]));
-    else out.push(waiting("#cloud/overview", "Pictures shared · 7 days", failed.has("cloud")));
+      const m = measure(cloud.per_day.uploads.map((r) => [Date.parse(`${r.day}T12:00:00Z`), r.n]));
+      out.push(kpi("#cloud/overview", `Pictures shared · ${name}`, fmt(m.last), lines(change(m), `${fmt(cloud.publications.active ?? 0)} active`), m.series));
+    } else if (cloud) out.push(kpi("#cloud/overview", `Pictures shared · ${name}`, "–", ["No Cloud database here."]));
+    else out.push(waiting("#cloud/overview", `Pictures shared · ${name}`, failed.has("cloud")));
 
     $("hm-tiles").replaceChildren(...out);
   }
@@ -177,20 +197,21 @@ export function createHome({ $, el, count, stamp, dayFormat, breakdown, download
     );
   }
 
-  function sources({ downloads, failed }) {
+  function sources({ downloads, failed, days }) {
     const box = $("hm-sources");
     if (!downloads) return box.replaceChildren(el("div", { className: "card breakdown" }, el("p", { className: "muted", textContent: failed.has("downloads") ? "Could not load the downloads." : "Loading…" })));
     const from = new Date(startOfDay(Date.now()));
-    from.setDate(from.getDate() - (DAYS - 1));
-    const recent = downloads.records.filter((r) => r.kind === "install" && r.time !== null && r.time >= from.getTime());
+    from.setDate(from.getDate() - (days - 1));
+    const recent = downloads.records.filter((r) => r.kind === "install" && r.time !== null && (!days || r.time >= from.getTime()));
     const empty = "No installs in this range.";
     box.replaceChildren(
-      breakdown(`Installs by system · ${DAYS} days`, recent, downloadSystem, empty),
-      breakdown(`Installs by source · ${DAYS} days`, recent, downloadSource, empty),
+      breakdown(`Installs by system · ${periodName(days)}`, recent, downloadSystem, empty),
+      breakdown(`Installs by source · ${periodName(days)}`, recent, downloadSource, empty),
     );
   }
 
-  /** `data`: { waitlist, feedback, downloads, releases, cloud (stats), failed: Set of names }; null while loading. */
+  /** `data`: { waitlist, feedback, downloads, releases, cloud (stats), failed: Set of names, days: the period (0: all
+   * time) }; a list is null while loading. */
   function render(data) {
     tiles(data);
     alerts(data);

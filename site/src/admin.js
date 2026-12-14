@@ -370,20 +370,25 @@ const PAGE_HTML = `<!doctype html>
 </head>
 <body>
 <header class="top">
-  <h1>SkitchCraft <span>admin</span></h1>
+  <h1><a href="#home" id="logo" title="Home and reload the data">SkitchCraft <span>admin</span></a></h1>
   <nav class="tabs" role="tablist" aria-label="Sections">
-    <button role="tab" id="tab-home" aria-controls="home" aria-selected="true">Home</button>
     <button role="tab" id="tab-waitlist" aria-controls="waitlist" aria-selected="false" tabindex="-1">Waitlist</button>
     <button role="tab" id="tab-feedback" aria-controls="feedback" aria-selected="false" tabindex="-1">Feedback</button>
     <button role="tab" id="tab-downloads" aria-controls="downloads" aria-selected="false" tabindex="-1">Downloads</button>
     <button role="tab" id="tab-releases" aria-controls="releases" aria-selected="false" tabindex="-1">Releases</button>
     <button role="tab" id="tab-cloud" aria-controls="cloud" aria-selected="false" tabindex="-1">Cloud<span class="badge" id="cl-badge" hidden></span></button>
   </nav>
-  <button class="btn" id="reload" type="button">Reload</button>
+  <select class="filter boxed" id="period" aria-label="Period">
+    <option value="7">Last 7 days</option>
+    <option value="30">Last 30 days</option>
+    <option value="90">Last 90 days</option>
+    <option value="365">Last year</option>
+    <option value="0">All time</option>
+  </select>
 </header>
 <main>
   <p class="note" id="status" role="status"></p>
-  <section id="home" role="tabpanel" aria-labelledby="tab-home">
+  <section id="home" aria-label="Home">
     <div class="tiles kpis" id="hm-tiles"></div>
     <div class="pair">
       <div><h2>Needs attention</h2><div class="card feed" id="hm-attention"></div></div>
@@ -412,14 +417,7 @@ const PAGE_HTML = `<!doctype html>
   </section>
   <section id="waitlist" role="tabpanel" aria-labelledby="tab-waitlist" hidden>
     <div class="tiles" id="wl-tiles"></div>
-    <div class="row">
-      <h2>Sign-ups</h2>
-      <div class="seg" id="wl-range" role="group" aria-label="Time range">
-        <button type="button" data-days="30" aria-pressed="true">30 days</button>
-        <button type="button" data-days="90" aria-pressed="false">90 days</button>
-        <button type="button" data-days="0" aria-pressed="false">All</button>
-      </div>
-    </div>
+    <h2>Sign-ups</h2>
     <div class="charts">
       <figure class="card"><figcaption>Total on the list</figcaption><div class="chart" id="wl-total"></div></figure>
       <figure class="card"><figcaption>New sign-ups per day</figcaption><div class="chart" id="wl-daily"></div></figure>
@@ -461,11 +459,6 @@ const PAGE_HTML = `<!doctype html>
           <button type="button" data-kind="install" aria-pressed="true">Installs</button>
           <button type="button" data-kind="update" aria-pressed="false">Updates</button>
         </div>
-        <div class="seg" id="dl-range" role="group" aria-label="Time range">
-          <button type="button" data-days="30" aria-pressed="true">30 days</button>
-          <button type="button" data-days="90" aria-pressed="false">90 days</button>
-          <button type="button" data-days="0" aria-pressed="false">All</button>
-        </div>
       </div>
     </div>
     <p class="muted">Counted once per address, file and day: a retry or a second click the same day is not counted again, but a click on a tagged link adds its source to an untagged download.</p>
@@ -497,14 +490,7 @@ const PAGE_HTML = `<!doctype html>
     <div id="cl-overview">
       <div id="cl-alerts"></div>
       <div class="tiles" id="cl-tiles"></div>
-      <div class="row">
-        <h2>Activity</h2>
-        <div class="seg" id="cl-range" role="group" aria-label="Time range">
-          <button type="button" data-days="30" aria-pressed="true">30 days</button>
-          <button type="button" data-days="90" aria-pressed="false">90 days</button>
-          <button type="button" data-days="0" aria-pressed="false">All</button>
-        </div>
-      </div>
+      <h2>Activity</h2>
       <div class="charts">
         <figure class="card"><figcaption>Pictures shared</figcaption><div class="chart" id="cl-uploads"></div></figure>
         <figure class="card"><figcaption>New devices</figcaption><div class="chart" id="cl-devices"></div></figure>
