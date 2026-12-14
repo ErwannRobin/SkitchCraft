@@ -2,7 +2,7 @@
 // the downloads, the releases and Cloud (cloud.js).
 // Data comes from /admin/api/*; everything is drawn here, with no library. User text only ever goes in textContent.
 import { createCloud } from "./cloud.js";
-import { createHome } from "./home.js";
+import { createHome, periodName } from "./home.js";
 
 const NS = "http://www.w3.org/2000/svg";
 const DAY = 86_400_000;
@@ -12,6 +12,9 @@ const KIND_PLURALS = { bug: "Bugs", idea: "Ideas", praise: "Praise", crash: "Cra
 const PLATFORM_NAMES = { macos: "macOS", windows: "Windows", linux: "Linux", unknown: "Unknown" };
 const DOWNLOAD_PLATFORMS = { macos: "macOS", windows: "Windows", linux: "Linux (AppImage)", "linux-deb": "Linux (.deb)", "linux-rpm": "Linux (.rpm)", "linux-flatpak": "Linux (Flatpak)", "linux-arm64": "Linux ARM64 (AppImage)", "linux-arm64-deb": "Linux ARM64 (.deb)", "linux-arm64-rpm": "Linux ARM64 (.rpm)", "linux-arm64-flatpak": "Linux ARM64 (Flatpak)" };
 const TABS = ["home", "waitlist", "feedback", "downloads", "releases", "cloud"];
+const TAB_BUTTONS = TABS.slice(1); // Home has no tab: the logo opens it
+const PERIODS = [7, 30, 90, 365, 0]; // days; 0 is all time
+const PERIOD_KEY = "admin-period";
 const TABLE_PAGE = 50;
 
 const $ = (id) => document.getElementById(id);
@@ -243,7 +246,18 @@ function tile(label, value, sub) {
 
 // ---- data ----
 
-const state = { tab: "home", failed: new Set(), waitlist: null, feedback: null, downloads: null, releases: null, days: 30, fbKind: "", fbDone: "open", picked: null, tableAll: false, wlPlatform: "", wlSent: "", dlKind: "install", dlDays: 30, dlPlatform: "", dlSource: "" };
+/** The period picked last time on this browser, or 30 days. */
+function storedPeriod() {
+  try {
+    const days = Number(localStorage.getItem(PERIOD_KEY));
+    if (localStorage.getItem(PERIOD_KEY) !== null && PERIODS.includes(days)) return days;
+  } catch {
+    // no storage: the default
+  }
+  return 30;
+}
+
+const state = { tab: "home", failed: new Set(), waitlist: null, feedback: null, downloads: null, releases: null, days: storedPeriod(), fbKind: "", fbDone: "open", picked: null, tableAll: false, wlPlatform: "", wlSent: "", dlKind: "install", dlPlatform: "", dlSource: "" };
 
 async function getJson(path) {
   const response = await fetch(path, { credentials: "same-origin", cache: "no-store" });
@@ -305,14 +319,14 @@ async function load() {
   );
   const pending = ["waitlist", "feedback", "downloads"].reduce((n, name) => n + (state[name]?.pending ?? 0), 0);
   if (errors.length) setStatus(`Could not load the data (${errors.join(", ")}).`);
-  else setStatus(pending ? `${count.format(pending)} older records are not counted yet: they are being indexed. Reload to see them.` : "");
+  else setStatus(pending ? `${count.format(pending)} older records are not counted yet: they are being indexed. Click the logo to reload.` : "");
 }
 
 function render() {
   if (state.tab === "cloud") return cloud.render();
   if (state.tab === "home") {
     const { waitlist, feedback, downloads, releases, failed } = state;
-    return home.render({ waitlist, feedback, downloads, releases, failed, cloud: cloud.stats() });
+    return home.render({ waitlist, feedback, downloads, releases, failed, cloud: cloud.stats(), days: state.days });
   }
   if (!state[state.tab]) return;
   if (state.tab === "waitlist") renderWaitlist();
@@ -358,7 +372,7 @@ function renderWaitlist() {
   });
 
   const inRange = records.filter((r) => r.time !== null && r.time >= from);
-  const rangeName = state.days ? `last ${state.days} days` : "all time";
+  const rangeName = periodName(state.days);
   $("wl-breakdowns").replaceChildren(
     breakdown(`Platform · ${rangeName}`, inRange, (r) => PLATFORM_NAMES[r.platform] ?? r.platform),
     breakdown(`Language · ${rangeName}`, inRange, (r) => named(languageNames, r.locale)),
@@ -859,7 +873,7 @@ function renderDownloads() {
   );
 
   const noun = state.dlKind === "update" ? "Updates" : "Downloads";
-  const from = rangeStart(records, state.dlDays);
+  const from = rangeStart(records);
   const unit = (today - from) / DAY > 120 ? "week" : "day";
   let total = times.filter((t) => t < from).length;
   const cumulative = buckets(times, from, "day").map((p) => ({ t: p.t, y: (total += p.y) }));
@@ -872,7 +886,7 @@ function renderDownloads() {
   });
 
   const inRange = records.filter((r) => r.time !== null && r.time >= from);
-  const rangeName = state.dlDays ? `last ${state.dlDays} days` : "all time";
+  const rangeName = periodName(state.days);
   const empty = "No downloads in this range.";
   $("dl-breakdowns").replaceChildren(
     breakdown(`Source · ${rangeName}`, inRange, downloadSource, empty),
@@ -986,11 +1000,14 @@ function segment(id, apply, draw) {
 
 function showTab(tab, focus = false) {
   state.tab = tab;
-  for (const name of TABS) {
+  for (const name of TABS) $(name).hidden = name !== tab;
+  // Feedback and Releases do not depend on the period: the picker keeps its place but is hidden there.
+  $("period").style.visibility = tab === "feedback" || tab === "releases" ? "hidden" : "";
+  for (const name of TAB_BUTTONS) {
     const button = $(`tab-${name}`);
     button.setAttribute("aria-selected", String(name === tab));
-    button.tabIndex = name === tab ? 0 : -1;
-    $(name).hidden = name !== tab;
+    // On Home no tab is picked: the first one takes the keyboard focus.
+    button.tabIndex = name === tab || (tab === "home" && name === TAB_BUTTONS[0]) ? 0 : -1;
     if (focus && name === tab) button.focus();
   }
   // "#feedback/<key>" (one message open) stays while the feedback tab shows.
@@ -1008,21 +1025,38 @@ function route() {
 }
 
 function init() {
-  cloud = createCloud({ $, el, tile, count, stamp, size, getJson, postJson, segment, lineChart, barChart, buckets, breakdownRow, startOfDay, startOfWeek, addDays, onStats: (ok) => {
+  cloud = createCloud({ period: () => state.days, $, el, tile, count, stamp, size, getJson, postJson, segment, lineChart, barChart, buckets, breakdownRow, startOfDay, startOfWeek, addDays, onStats: (ok) => {
     if (!ok) state.failed.add("cloud");
     if (state.tab === "home") render();
   } });
   home = createHome({ $, el, count, stamp, dayFormat, breakdown, downloadSource, downloadSystem, kindNames: KIND_NAMES, targets: Object.keys(DOWNLOAD_PLATFORMS).length });
-  TABS.forEach((name, i) => {
+  TAB_BUTTONS.forEach((name, i) => {
     const button = $(`tab-${name}`);
     button.addEventListener("click", () => showTab(name));
     button.addEventListener("keydown", (event) => {
       const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-      if (step) showTab(TABS[(i + step + TABS.length) % TABS.length], true);
+      if (step) showTab(TAB_BUTTONS[(i + step + TAB_BUTTONS.length) % TAB_BUTTONS.length], true);
     });
   });
-  segment("wl-range", (b) => (state.days = Number(b.dataset.days)), renderWaitlist);
-  segment("dl-range", (b) => (state.dlDays = Number(b.dataset.days)), renderDownloads);
+  // The logo opens Home and loads the data again.
+  $("logo").addEventListener("click", (event) => {
+    event.preventDefault();
+    if (location.hash !== "#home") history.replaceState(null, "", "#home");
+    showTab("home");
+    scrollTo(0, 0);
+    void load();
+  });
+  // One period for every tab, kept for the next visit.
+  $("period").value = String(state.days);
+  $("period").addEventListener("change", () => {
+    state.days = Number($("period").value);
+    try {
+      localStorage.setItem(PERIOD_KEY, String(state.days));
+    } catch {
+      // kept for this visit only
+    }
+    render();
+  });
   segment("dl-kind", (b) => (state.dlKind = b.dataset.kind), renderDownloads);
   $("wl-search").addEventListener("input", () => {
     state.tableAll = false;
@@ -1030,7 +1064,6 @@ function init() {
   });
   $("wl-csv").addEventListener("click", downloadCsv);
   $("fb-search").addEventListener("input", renderInbox);
-  $("reload").addEventListener("click", load);
   let resize;
   addEventListener("resize", () => {
     clearTimeout(resize);

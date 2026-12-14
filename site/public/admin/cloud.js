@@ -13,8 +13,8 @@ const CONFIRMS = {
   reactivate_owner: "Reactivate this device? Its remaining links work again.",
 };
 
-export function createCloud({ $, el, tile, count, stamp, size, getJson, postJson, segment, lineChart, barChart, buckets, breakdownRow, startOfDay, startOfWeek, addDays, onStats }) {
-  const state = { view: "overview", days: 30, stats: null, reports: null, log: null, list: null, offset: 0, owner: "", reportStatus: "open", shown: null };
+export function createCloud({ period, $, el, tile, count, stamp, size, getJson, postJson, segment, lineChart, barChart, buckets, breakdownRow, startOfDay, startOfWeek, addDays, onStats }) {
+  const state = { view: "overview", stats: null, reports: null, log: null, list: null, offset: 0, owner: "", reportStatus: "open", shown: null };
 
   const date = (value) => (value ? stamp.format(Date.parse(value)) : "");
   const status = (text) => ($("cl-status").textContent = text);
@@ -131,7 +131,8 @@ export function createCloud({ $, el, tile, count, stamp, size, getJson, postJson
     };
     const all = [...perDay.uploads, ...perDay.devices, ...perDay.reports].map((r) => local(r.day));
     const today = startOfDay(Date.now());
-    const from = state.days ? addDays(today, -(state.days - 1)) : Math.min(today, ...all);
+    const days = period();
+    const from = days ? addDays(today, -(days - 1)) : Math.min(today, ...all);
     const unit = (today - from) / 86_400_000 > 120 ? "week" : "day";
     const start = unit === "week" ? startOfWeek : startOfDay;
     for (const [id, series, label] of [["cl-uploads", perDay.uploads, "Pictures shared"], ["cl-devices", perDay.devices, "New devices"], ["cl-reported", perDay.reports, "Reports received"]]) {
@@ -368,7 +369,6 @@ export function createCloud({ $, el, tile, count, stamp, size, getJson, postJson
   }
 
   segment("cl-views", (b) => (state.view = b.dataset.view), render);
-  segment("cl-range", (b) => (state.days = Number(b.dataset.days)), () => state.stats?.configured && charts());
   const search = () => {
     state.offset = 0;
     void loadList();
