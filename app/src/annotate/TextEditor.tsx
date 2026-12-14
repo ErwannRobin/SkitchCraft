@@ -44,6 +44,8 @@ export function TextEditor({ ed, view, vp, onCommit, onCancel }: {
   const left = (ed.at.x - view.cx) * s + vp.width / 2;
   const top = (ed.at.y - view.cy) * s + vp.height / 2 - lead;
   const halo = ed.outline.a > 0 ? rgba(ed.outline) : 'transparent';
+  const ink = rgba({ ...ed.color, a: 255 });
+  const shadow = `0 ${shadowText(size) * s}px ${shadowText(size) * s}px rgba(0,0,0,.35)`;
   return (
     <textarea
       ref={ref} className="text-input" aria-label={t('Annotation text')} value={val} rows={lines.length} spellCheck={false}
@@ -57,8 +59,10 @@ export function TextEditor({ ed, view, vp, onCommit, onCancel }: {
         // a line of the page's own text keeps the page's font, weight, spacing, ink and size, with no halo or shadow: it is
         // the document's text
         ...(line ? lineStyle(line, size * s, 1.25) : { font: `bold ${size * s}px/1.25 ${FONT_STACK}` }),
-        color: rgba({ ...ed.color, a: 255 }), caretColor: rgba({ ...ed.color, a: 255 }),
-        ...(line ? {} : { WebkitTextStroke: `${2 * o}px ${halo}`, paintOrder: 'stroke fill', textShadow: `0 ${shadowText(size) * s}px ${shadowText(size) * s}px rgba(0,0,0,.35)` }),
+        color: ink, caretColor: ink,
+        ...(line ? {} : { WebkitTextStroke: `${2 * o}px ${halo}`, paintOrder: 'stroke fill', textShadow: shadow }),
+        // selected text keeps its ink, halo and shadow (see `.text-input::selection`): the browser default repaints it white
+        '--text-ink': ink, '--text-halo': line ? 'transparent' : halo, '--text-shadow': line ? 'none' : shadow,
       } as React.CSSProperties}
       onKeyDown={(e) => {
         e.stopPropagation();
