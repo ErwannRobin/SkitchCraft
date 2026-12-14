@@ -384,7 +384,10 @@ button.stamp-btn[aria-pressed="true"] { background: #1f1f21; box-shadow: 0 0 0 2
 .toast small { color: var(--muted); white-space: pre-line; word-break: break-all; }
 .toast-x { width: 20px; height: 20px; font-size: 16px; line-height: 1; margin-left: auto; flex: none; }
 .toast-action { height: 26px; padding: 0 10px; font-weight: 600; color: var(--accent); flex: none; margin-left: auto; }
-.toast-action + .toast-x { margin-left: 0; }
+.toast-actions { display: contents; }
+.toast.multi { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; }
+.toast.multi .toast-actions { display: flex; flex-wrap: wrap; gap: 4px; grid-column: 1 / -1; grid-row: 2; margin-left: -10px; }
+.toast.multi .toast-action { margin-left: 0; }
 
 /* filmstrip */
 .filmstrip { height: 116px; overflow-x: auto; overflow-y: hidden; background: var(--palette); border-top: 1px solid var(--sep); position: relative; flex: none; }

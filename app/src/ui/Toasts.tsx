@@ -41,12 +41,17 @@ function Item({ t, onDismiss, paused, depth }: { t: Toast; onDismiss(id: number)
     return () => clearTimeout(h);
   }, [t, onDismiss, hold]);
   const hidden = depth > 0; // a card behind the newest one: only its edge shows
+  const actions = [...(t.action ? [t.action] : []), ...(t.more ?? [])];
   return (
-    <div className={`toast ${t.kind}`} role={t.kind === 'error' ? 'alert' : 'status'} style={{ '--depth': depth } as React.CSSProperties}
+    <div className={`toast ${t.kind}${actions.length > 1 ? ' multi' : ''}`} role={t.kind === 'error' ? 'alert' : 'status'} style={{ '--depth': depth } as React.CSSProperties}
       aria-hidden={hidden || undefined} inert={hidden || undefined}>
       <div className="toast-body"><strong>{tr(t.text)}</strong>{t.detail && <small>{tr(t.detail)}</small>}</div>
-      {t.action && <button type="button" className="toast-action" onClick={() => { t.action?.run(); onDismiss(t.id); }}>{tr(t.action.label)}</button>}
-      {t.more?.map((a) => <button key={a.label} type="button" className="toast-action" onClick={() => { a.run(); onDismiss(t.id); }}>{tr(a.label)}</button>)}
+      {actions.length > 0 && (
+        // several buttons get their own row under the message: beside it they would squeeze it to one word a line
+        <span className="toast-actions">
+          {actions.map((a) => <button key={a.label} type="button" className="toast-action" onClick={() => { a.run(); onDismiss(t.id); }}>{tr(a.label)}</button>)}
+        </span>
+      )}
       <PolicyMenu type={t.type} open={menu} setOpen={setMenu} onChange={(p) => { if (p !== 'show') onDismiss(t.id); }} />
       <button type="button" className="toast-x" onClick={() => onDismiss(t.id)} aria-label={tr('Dismiss notification')}>×</button>
     </div>
