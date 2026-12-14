@@ -268,6 +268,19 @@ mod mac {
                 Some("CmdOrCtrl+Alt+S"),
             )?)
             .separator()
+            .item(&item(
+                app,
+                "file.shareLink",
+                "Share Link",
+                Some("CmdOrCtrl+Shift+U"),
+            )?)
+            .item(&item(
+                app,
+                "file.sharedLinks",
+                "Shared Links\u{2026}",
+                None,
+            )?)
+            .separator()
             .item(&item(app, "view.compare", "Compare With\u{2026}", None)?)
             .build()?;
 

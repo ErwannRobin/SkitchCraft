@@ -152,3 +152,38 @@ Each window (`main`, `w<N>`) has its own document, folder listing, undo history 
 - **Linux has no HEIC:** opening one says the system has no decoder.
 - **Revisit:** libheif (LGPL, plus an HEVC licence) if Linux HEIC is wanted; a RAW pipeline if developing RAW files
   becomes a feature (PRD keeps "RAW photo development" out).
+
+## D20 — SkitchCraft Cloud, stage 1: a public link with no account
+
+Issue #243, stage 1. Details and status: `docs/cloud-implementation-progress.md`.
+
+- **Explicit action only.** "Share link" publishes the current picture and copies its link. Nothing else uploads, and
+  the app works the same offline. Desktop only (the browser build has no upload path).
+- **What leaves the computer** is the flattened picture from the export pipeline (redactions burned in and verified),
+  encoded as lossless WebP (PNG past 16383 px), then decoded again and compared with the verified pixels before upload:
+  the check runs on the uploaded bytes. Encoded fresh from pixels, it has no EXIF, position or camera data; the server
+  also keeps only an allow-list of blocks in any PNG, JPEG or WebP it receives (image data, colour profile and colour
+  facts; nothing after the end of the image). Never the editable document. The optional sidecar (annotation kinds,
+  places, colours, texts) leaves out anything the crop removed, in the app and again on the server, and holds nothing
+  of a redaction but its place and method.
+- **No account:** a 256-bit device key in the Keychain (macOS), the Credential Manager (Windows) or a private `0600`
+  file in the app's data folder (Linux: no dependency on a Secret Service). The server stores only its SHA-256.
+  Publications belong to an owner (a device now, an account later), so an account can claim them without changing
+  any address.
+- **Addresses:** canonical `/@<namespace>/<slug>` (an anonymous `u-…` namespace per device; slug = title words plus 8
+  random characters, about 40 bits, so one link does not lead to the device's other slugs), permanent `/s/<id>` (10 random characters, ~58 bits). Raw file at
+  `<page>.<ext>`, `<page>/raw` redirects to it. Former namespaces and slugs redirect (301). All resolve to one record.
+- **Not private, not indexed:** anyone with a link sees the picture; pages and raw files send `noindex` (header and
+  meta), `robots.txt` does not block them so crawlers can read that. Unfurls (Open Graph, Twitter, oEmbed) still work.
+- **Storage:** Cloudflare D1 (records, rate limits, reports) and a private R2 bucket. Masters are content-addressed
+  (`m/<sha256>`, one object for identical bytes); the rendition is master + recipe, and recipe `none` serves the
+  master's own object. A watermark (stage 2) is a new recipe and rendition key: same address, new ETag.
+- **Retention:** a served GET of the page or the raw file is a view and pushes the expiry 12 months ahead. The daily
+  job marks unviewed ones `expired` (410), deletes their files 30 days later, and stops if a run would expire an
+  abnormal share at once. Delete, expiry, removal and suspension answer 410 at every address at once, because every
+  public request reads the status in D1 before serving.
+- **Protections:** per-device, per-address (IPv6 by /64) and global daily-volume limits count attempts, refused ones
+  included, before the body is read (a declared length is required); a per-picture daily ceiling covers the page and
+  the file; nothing is stored until every check has passed. Addresses are kept only as an HMAC with the secret
+  `SHARE_SALT` (the API does not run without it), events for 30 days. The limits are not atomic: Cloudflare rate
+  limiting rules bound bursts. Moderation: remove, suspend an owner, block a file's hash (every copy goes).

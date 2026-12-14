@@ -11,6 +11,7 @@ mod menu;
 mod open_panel;
 mod pdf_text;
 mod protocol;
+mod publish;
 mod record;
 mod selftest;
 mod session;
@@ -142,6 +143,9 @@ pub fn run() {
             commands::register_native_emoji,
             commands::prepare_drag,
             commands::feedback_image,
+            publish::cloud_publish,
+            publish::cloud_list,
+            publish::cloud_delete,
             commands::probe_media,
             commands::open_media,
             commands::save_media,

@@ -76,3 +76,14 @@
 .send-mono svg { display: block; }
 .export-send.share .send-mono svg { width: 22px; height: 22px; }
 .export-send.share .send-mono { font-size: 15px; }
+
+/* Shared links (SharedLinksSheet.tsx) */
+.dlg-links { width: min(640px, calc(100vw - 32px)); }
+.links-intro, .links-state, .links-note { margin: 0 0 12px; color: var(--fg-2, inherit); font-size: 13px; }
+.links-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 60vh; overflow: auto; }
+.links-item { display: grid; grid-template-columns: 64px 1fr auto; gap: 12px; align-items: center; }
+.links-thumb { width: 64px; height: 48px; object-fit: cover; border-radius: 4px; background: rgba(127, 127, 127, .15); }
+.links-text { display: grid; min-width: 0; }
+.links-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.links-meta { font-size: 12px; opacity: .75; }
+.links-actions { display: flex; gap: 6px; }

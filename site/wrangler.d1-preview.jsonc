@@ -1,0 +1,13 @@
+{
+  // Only for the migrations of the previews' database: `d1 migrations apply` does not read the `previews` block of
+  // wrangler.jsonc. Never deploy with this file. Keep the id the same as there.
+  // npx wrangler d1 migrations apply skitchcraft-share-preview --remote --config wrangler.d1-preview.jsonc
+  "d1_databases": [
+    {
+      "binding": "SHARE_DB",
+      "database_name": "skitchcraft-share-preview",
+      "database_id": "1eef9524-e251-48dd-9176-68daf75859ea",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

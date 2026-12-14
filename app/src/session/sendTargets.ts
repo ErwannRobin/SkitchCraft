@@ -5,7 +5,7 @@ import { SOCIAL_MARKS } from './socialMarks';
 
 export type SendGroup = 'copy' | 'system' | 'social' | 'cloud';
 export interface SendTarget {
-  /** 'copy' | `system:${title}` | `social:${id}` | `cloud:${path}` */
+  /** 'link' | 'copy' | `system:${title}` | `social:${id}` | `cloud:${path}` */
   id: string; group: SendGroup; label: string;
   /** data: URL of the service's own icon, or null. */
   icon: string | null;
@@ -43,8 +43,15 @@ const CLOUD_BADGE: Record<string, { tint: string; monogram: string }> = {
 const NEUTRAL = '#6b7280';
 const monogramOf = (s: string) => (s.trim().charAt(0) || '?').toUpperCase();
 
-export function buildSendTargets(o: { canCopy: boolean | string; services: ShareService[]; clouds: CloudFolder[] }): SendTarget[] {
+export function buildSendTargets(o: { canCopy: boolean | string; services: ShareService[]; clouds: CloudFolder[]; link?: boolean | string }): SendTarget[] {
   const out: SendTarget[] = [];
+  // SkitchCraft Cloud: publish and copy a skitchcraft.com link (desktop only, absent in the browser build)
+  if (o.link !== undefined && o.link !== false) {
+    out.push({
+      id: 'link', group: 'copy', label: t('Share link'), icon: null, hint: t('Publish on skitchcraft.com and copy the link'),
+      ...(o.link === true ? {} : { reason: o.link }),
+    });
+  }
   out.push({
     id: 'copy', group: 'copy', label: t('Copy'), icon: null,
     ...(o.canCopy === true ? {} : { reason: typeof o.canCopy === 'string' ? o.canCopy : t('This cannot be copied') }),
@@ -73,9 +80,10 @@ export function buildSendTargets(o: { canCopy: boolean | string; services: Share
   return out;
 }
 
-export type ParsedSendId = { kind: 'copy' } | { kind: 'system'; title: string } | { kind: 'social'; site: SocialSite } | { kind: 'cloud'; path: string };
+export type ParsedSendId = { kind: 'link' } | { kind: 'copy' } | { kind: 'system'; title: string } | { kind: 'social'; site: SocialSite } | { kind: 'cloud'; path: string };
 
 export function parseSendId(id: string): ParsedSendId | null {
+  if (id === 'link') return { kind: 'link' };
   if (id === 'copy') return { kind: 'copy' };
   if (id.startsWith('system:')) { const title = id.slice(7); return title ? { kind: 'system', title } : null; }
   if (id.startsWith('social:')) { const site = SOCIAL.find((s) => s.id === id.slice(7)); return site ? { kind: 'social', site } : null; }

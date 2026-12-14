@@ -12,6 +12,7 @@ import { InfoIcon } from '../inspector/icons';
 import { useAdvanced } from './advancedMode';
 import { keyTip, useKeysShown, useLabelsShown } from './shortcutHints';
 import { AdvancedSwitch } from './StageCorners';
+import { LinkGlyph } from '../session/ExportSheet';
 
 interface Props {
   docName: string | null; docPath: string | null;
@@ -49,6 +50,8 @@ interface Props {
   /** A capture is running (the button is disabled). */
   capturing?: boolean;
   onSave?(): void;
+  /** SkitchCraft Cloud: publish and copy a link (⇧⌘U), and this device's links (absent: not offered). */
+  onShareLink?(): void; onSharedLinks?(): void;
   /** The current document has unsaved changes (title dot). */
   dirty?: boolean;
   /** The grid or a comparison covers the document: export, clear and save are disabled. */
@@ -196,6 +199,7 @@ export function TopBar(p: Props) {
               {p.onReveal && <button type="button" data-item role="menuitem" className="pop-item" disabled={!p.docPath} onClick={() => { name.close(); p.onReveal?.(); }}>{t(p.mac ? 'Show in Finder' : 'Show in folder')}</button>}
               <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { name.close(); if (p.docPath) void navigator.clipboard?.writeText(p.docPath).catch(() => {}); }}>{t('Copy file path')}</button>
               {p.onSave && <button type="button" data-item role="menuitem" className="pop-item" disabled={p.covered} onClick={() => { name.close(); p.onSave?.(); }}>{t('Save')}<kbd>{displayShortcut('⌘S', p.mac)}</kbd></button>}
+              {p.onSharedLinks && <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { name.close(); p.onSharedLinks?.(); }}>{t('Shared links…')}</button>}
               {p.onSaveDocument && <button type="button" data-item role="menuitem" className="pop-item" disabled={p.covered} onClick={() => { name.close(); p.onSaveDocument?.(); }}>{t('Save editable document…')}<kbd>{displayShortcut('⌥⌘S', p.mac)}</kbd></button>}
               <button type="button" data-item role="menuitem" className="pop-item" onClick={() => { name.close(); p.onClose(); }}>{t('Close image')}</button>
             </PopList>
@@ -207,6 +211,8 @@ export function TopBar(p: Props) {
           <div className="split share-split">
             <button type="button" className="split-main" onClick={p.onExport} disabled={!has || p.busy || p.covered} aria-label={t('Share')}
               title={keyTip(t('Share, save as or export…'), displayShortcut('⇧⌘S', p.mac))}><ExportIcon /><span>{t('Share')}</span></button>
+            {p.onShareLink && <button type="button" className="split-main" onClick={p.onShareLink} disabled={!has || p.busy || p.covered} aria-label={t('Share link')}
+              title={keyTip(t('Publish on skitchcraft.com and copy the link'), displayShortcut('⇧⌘U', p.mac))}><LinkGlyph size={16} /></button>}
           </div>
         </div>
 

@@ -30,7 +30,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 
 - ⚡ **Instant.** Opens in a blink and stays fast on 200-megapixel pictures, thanks to a Rust engine and a GPU tile renderer.
 - 🎯 **Obvious.** One strip of tools, big friendly arrows, no layers panel to learn. If you have used Skitch, you already know it.
-- 🔒 **Private.** Everything happens on your computer. No account, no upload, no subscription. Redactions are burned into the pixels and checked on export.
+- 🔒 **Private by default.** Everything happens on your computer. No account, no subscription, and nothing is uploaded unless you choose **Share link**, which publishes one picture on skitchcraft.com for anyone with the link (you can delete it any time). Redactions are burned into the pixels and checked on export and before upload.
 - 📄 **More than screenshots.** Mark up PDFs, fix a typo in a PDF's own text, browse a whole folder, compare two pictures, make a quick edit.
 - 🌍 **Everywhere.** Native-feeling apps for macOS, Windows and Linux, in 20 languages.
 - 💸 **Free and open source.** Forever.
@@ -146,7 +146,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 
 *Based on each product's public documentation as of November 2026. Spotted a mistake? Please open an issue.*
 
-**Not there yet:** scrolling capture and cloud links are on the roadmap. SkitchCraft focuses first on doing the everyday picture jobs very well, offline.
+**Not there yet:** scrolling capture and a cloud library with accounts are on the roadmap. SkitchCraft focuses first on doing the everyday picture jobs very well, offline.
 
 ## Get SkitchCraft
 

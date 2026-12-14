@@ -40,6 +40,13 @@ Each link redirects to the newest installer:
   `{"ok":true}` for a valid address, even when it was already on the list. Addresses at a throwaway e-mail service
   are refused (`{"error":"disposable_email"}`).
 
+## Shared pictures
+
+- A picture shared from the app has a page at `https://skitchcraft.com/@<namespace>/<slug>` (also
+  `https://skitchcraft.com/s/<id>`). Its file is the same address plus its extension (`.png`, `.jpg`, `.webp`), or
+  `/raw`, which redirects to it: `curl -fsSLO https://skitchcraft.com/s/<id>.png` downloads the exact published bytes.
+  The page answers in Markdown with `Accept: text/markdown`. A deleted or expired picture answers 410.
+
 ## Optional
 
 - Skitch is a trademark of its owner; SkitchCraft is an independent project, not affiliated with Evernote or Skitch.

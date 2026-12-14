@@ -40,6 +40,8 @@ import { useFileWatch } from './session/useFileWatch';
 import { useRecoveryAutosave, useRecoveryList } from './session/useRecovery';
 import { useSave } from './session/useSave';
 import { buildSendTargets, parseSendId } from './session/sendTargets';
+import { SharedLinksSheet } from './session/SharedLinksSheet';
+import { buildSidecar, cloudErrorMessage, hasConsented, rememberConsent, titleFromName, type Publication } from './lib/cloud';
 import type { ExportChoice } from './session/ExportSheet';
 import { runSelftest } from './selftest';
 import { ImageCanvas, type CanvasHandle } from './viewer/ImageCanvas';
@@ -1959,6 +1961,7 @@ export default function App({ backend }: { backend: Backend }) {
       case 'save': hostRef.current?.save(); break;
       case 'saveAs': hostRef.current?.saveAs(); break;
       case 'saveDocument': hostRef.current?.saveDocument(); break;
+      case 'shareLink': void shareLinkRef.current(); break;
       case 'paste': p.paste(); break;
       case 'pasteReplace': (p.pasteReplace ?? p.paste)(); break;
       case 'settings': p.openSettings(); break;
@@ -2194,6 +2197,56 @@ export default function App({ backend }: { backend: Backend }) {
 
   // ---- window modes, Share menu, About, notification centre, action history
   const [aboutOpen, setAboutOpen] = useState(false);
+  // SkitchCraft Cloud (lib/cloud.ts): desktop only; the browser build has no upload path.
+  const cloud = isTauri() && !!backend.cloudPublish;
+  const [linksOpen, setLinksOpen] = useState(false);
+  const deleteLink = useCallback(async (p: Pick<Publication, 'id'>) => {
+    try { await backend.cloudDelete!(p.id); push('share', t('Deleted: the link no longer works.')); } catch (e) { push('error', cloudErrorMessage(e)); }
+  }, [backend, push]);
+  /** Publishes the current picture to skitchcraft.com and copies its link (one action; asks the first time only). */
+  const shareLink = useCallback(async (): Promise<boolean> => {
+    if (!cloud) return false;
+    if (mediaRef.current) { push('share', t('Share link is not available for animations and videos')); return false; }
+    if (coveredRef.current || busyRef.current || annot.current.isEditing) return false;
+    const d = annot.current.displayDoc;
+    if (d && animated.current.has(d.path)) { push('share', t('Share link is not available for animations and videos')); return false; }
+    const snap = exportSnap(d);
+    const nav = docRef.current;
+    if (!snap || !d || !nav) return false;
+    if (!hasConsented()) {
+      const r = await dialogsRef.current.confirm({
+        title: t('Share a link to this picture?'),
+        message: t('The picture is uploaded to skitchcraft.com and anyone with the link can see it. It is not private. Redactions are burned in first; the editable document is never uploaded. You can delete the link at any time from Shared links. See the privacy policy at skitchcraft.com/privacy.'),
+        buttons: [{ id: 'cancel', label: t('Cancel') }, { id: 'go', label: t('Share link') }], cancelId: 'cancel',
+      });
+      if (r !== 'go') return false;
+      rememberConsent();
+    }
+    const width = snap.size?.width ?? snap.crop?.width ?? d.width ?? 0, height = snap.size?.height ?? snap.crop?.height ?? d.height ?? 0;
+    try {
+      setBusy(true); busyRef.current = true;
+      push('share', t('Publishing…'));
+      const sidecar = buildSidecar(snap.annotations, snap.crop ?? null, width, height);
+      const r = await backend.cloudPublish!(snap.docId, snap.annotations, snap.crop ?? null, snap.pad ?? null, titleFromName(nav.fileName), sidecar);
+      const actions = [
+        { label: t('Copy raw file link'), run: () => { void backend.writeClipboardText(r.rawUrl).catch(fail); } },
+        { label: t('Open'), run: () => { void backend.openUrl(r.url).catch(fail); } },
+        { label: t('Delete'), run: () => { void deleteLink(r); } },
+      ];
+      try {
+        await backend.writeClipboardText(r.url);
+        push('share', r.reused ? t('Link copied (this picture was already shared)') : t('Link ready and copied'), r.url, actions[0], actions.slice(1));
+      } catch {
+        push('share', t('Link ready: the clipboard could not be used'), r.url, { label: t('Copy link'), run: () => { void backend.writeClipboardText(r.url).catch(fail); } }, actions);
+      }
+      return true;
+    } catch (e) {
+      push('error', cloudErrorMessage(e));
+      return false;
+    } finally { setBusy(false); busyRef.current = false; }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backend, cloud, push, fail, deleteLink]);
+  const shareLinkRef = useRef(shareLink); shareLinkRef.current = shareLink;
   const notif = useNotifications();
   const fillScreen = useCallback(() => { backend.toggleFillScreen().catch(fail); }, [backend, fail]);
   /** Share menu: the annotated picture goes to a system service (by its title), or becomes the desktop picture. */
@@ -2212,13 +2265,15 @@ export default function App({ backend }: { backend: Backend }) {
     const [services, clouds] = await Promise.all([shareServices.current, (backend.cloudFolders?.() ?? Promise.resolve([])).catch(() => [])]);
     const d = annot.current.displayDoc;
     const canCopy = mediaRef.current || (d && animated.current.has(d.path)) ? t('Copy is not available for animations and videos') : true;
-    return buildSendTargets({ canCopy, services, clouds });
+    const link = !isTauri() || !backend.cloudPublish ? undefined : canCopy === true ? true : t('Share link is not available for animations and videos');
+    return buildSendTargets({ canCopy, services, clouds, link });
   });
   const sendRef = useRef(async (_c: ExportChoice) => false);
   sendRef.current = async (c: ExportChoice) => {
     const target = c.send ? parseSendId(c.send) : null;
     if (!target) return false;
     if (target.kind === 'copy') return copyPicture();
+    if (target.kind === 'link') return shareLinkRef.current();
     if (target.kind === 'social') {
       if (!(await copyPicture(true))) return false;
       await backend.openUrl(target.site.url).catch(fail);
@@ -2600,6 +2655,7 @@ export default function App({ backend }: { backend: Backend }) {
     showNotifications: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'notifications' ? null : 'notifications'); },
     showHistory: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'history' ? null : 'history'); },
     share: (service: string) => { void share(service); },
+    ...(cloud ? { shareLink: () => { void shareLinkRef.current(); }, sharedLinks: () => setLinksOpen(true) } : {}),
     covered: covered ? COVERED_REASON : null,
     hasDoc, hasMedia: !!media, hasSelection, hasAnnotations: ann.annotations.some((a) => !isLinkNote(a)), hasFolder: !!listing, canUndo: ann.canUndo, canRedo: ann.canRedo, wheelMode, recentFiles: recentPaths,
     inPdf: !!pdfPage, showFind, findCount: find.matches.length, findStep: find.step, stepPage: stepPdfPage, goToPage: askPdfPage,
@@ -2661,7 +2717,7 @@ export default function App({ backend }: { backend: Backend }) {
         captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} capturing={platform.capturing} onCapture={platform.capture} videoModes={platform.videoModes} onRecord={platform.record} recordScreenAsks={platform.recordScreenAsks}
         onCaptureSized={platform.sizedWindow ? platform.captureSized : undefined}
         onRecordSized={platform.sizedWindow ? platform.recordSized : undefined}
-        onSave={host.save} dirty={currentDirty} onReportBug={support.reportBug} reporting={support.reporting} />
+        onSave={host.save} dirty={currentDirty} onShareLink={cloud ? host.shareLink : undefined} onSharedLinks={cloud ? host.sharedLinks : undefined} onReportBug={support.reportBug} reporting={support.reporting} />
 
       {error && (
         <div className="banner" role="alert">
@@ -2796,6 +2852,12 @@ export default function App({ backend }: { backend: Backend }) {
         },
       })}
       {/* over the feedback sheet when both are open */}
+      {linksOpen && cloud && <SharedLinksSheet list={() => backend.cloudList!()} remove={(id) => backend.cloudDelete!(id)} copy={(text) => backend.writeClipboardText(text)}
+        open={(url) => { void backend.openUrl(url).catch(fail); }} onClose={() => setLinksOpen(false)}
+        confirmDelete={async (p) => (await dialogsRef.current.confirm({
+          title: t('Delete this link?'), message: t('The picture is deleted from skitchcraft.com and the link stops working within minutes. This cannot be undone.'),
+          buttons: [{ id: 'cancel', label: t('Cancel') }, { id: 'delete', label: t('Delete'), kind: 'danger' }], cancelId: 'cancel',
+        })) === 'delete' && !!p} />}
       {aboutOpen && <AboutSheet version={APP_VERSION} onOpenUrl={(url) => void backend.openUrl(url).catch(fail)} onFeedback={() => { setAboutOpen(false); support.sendFeedback('praise'); }}
         onReleaseNotes={() => { setAboutOpen(false); support.showReleaseNotes(); }} onClose={() => setAboutOpen(false)} />}
       {platform.ui}

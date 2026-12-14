@@ -226,14 +226,14 @@ fn pad_raster(raster: Raster, pad: Option<&Padding>, max_pixels: u64) -> Result<
     })
 }
 
-struct Rendered {
-    raster: Raster,
-    render_ms: f64,
-    warnings: Vec<String>,
+pub(crate) struct Rendered {
+    pub(crate) raster: Raster,
+    pub(crate) render_ms: f64,
+    pub(crate) warnings: Vec<String>,
 }
 
 /// Pad, render, verify redactions, then crop. Shared by export and copy.
-fn render_pipeline(
+pub(crate) fn render_pipeline(
     state: &AppState,
     doc_id: u64,
     annotations: &[Annotation],

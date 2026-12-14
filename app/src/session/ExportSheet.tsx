@@ -91,12 +91,19 @@ function Card(p: { label: string; caption: string; size?: number | null; checked
 const groupCaption = (k: 'system' | 'social' | 'cloud'): string => (k === 'system' ? t('Copy & system') : k === 'social' ? t('Social networks') : t('Cloud'));
 const sectionOf = (g: SendGroup): 'system' | 'social' | 'cloud' => (g === 'copy' ? 'system' : g);
 
+/** A chain link (the Share link tile, the top bar button). */
+export function LinkGlyph({ size = 18 }: { size?: number }) {
+  return <Svg size={size}><path d="M10 14a4 4 0 005.66 0l3-3a4 4 0 00-5.66-5.66l-1 1" /><path d="M14 10a4 4 0 00-5.66 0l-3 3a4 4 0 005.66 5.66l1-1" /></Svg>;
+}
+
 function Tile({ target, off, onSend }: { target: SendTarget; off?: string; onSend(): void }) {
   const reason = target.reason ?? off;
   const badge = target.icon
     ? <img className="send-icon" src={target.icon} alt="" draggable={false} />
     : target.id === 'copy'
       ? <span className="send-icon send-mono copy" aria-hidden="true"><Svg size={18}><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 012-2h9" /></Svg></span>
+      : target.id === 'link'
+        ? <span className="send-icon send-mono copy" aria-hidden="true"><LinkGlyph /></span>
       : target.mark
         ? <span className="send-icon send-mono" style={{ background: target.tint }} aria-hidden="true"><svg width="18" height="18" viewBox={MARK_VIEWBOX} fill="#fff"><path d={target.mark} /></svg></span>
         : <span className="send-icon send-mono" style={{ background: target.tint }} aria-hidden="true">{target.monogram}</span>;
