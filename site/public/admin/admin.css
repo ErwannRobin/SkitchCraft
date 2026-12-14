@@ -153,6 +153,43 @@ figure.spaced { margin-top: 24px; }
 .detail summary { cursor: pointer; font-weight: 600; margin-top: 8px; }
 .detail img { display: block; max-width: 100%; border-radius: 8px; border: 1px solid var(--rule); margin-top: 8px; }
 .detail a { color: var(--series); }
+/* An address like /admin/#home names a section: opening it starts at the top of the page, not under the header. */
+main > section { scroll-margin-top: 200px; }
+a.kpi, .feed a { color: inherit; text-decoration: none; }
+.kpi { display: flex; flex-direction: column; min-width: 0; transition: border-color .12s; }
+.kpi:hover { border-color: var(--series); }
+.kpi .spark { display: block; width: 100%; height: 36px; margin-top: auto; padding-top: 8px; box-sizing: content-box; }
+.spark path { vector-effect: non-scaling-stroke; }
+.spark .line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; }
+.spark .area { fill: var(--series-soft); }
+.kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 900px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .kpis { grid-template-columns: minmax(0, 1fr); } }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); column-gap: 12px; }
+.pair > div { display: flex; flex-direction: column; min-width: 0; }
+.feed { flex: 1; padding: 4px 0; }
+.feed ul, .links ul { list-style: none; margin: 0; padding: 0; }
+.feed p { margin: 10px 14px; }
+.feed li + li { border-top: 1px solid var(--rule); }
+.feed a { display: flex; gap: 10px; align-items: baseline; padding: 9px 14px; }
+.feed a:hover { background: var(--hover); }
+.notice b { flex: none; font-size: 12px; white-space: nowrap; }
+.notice.critical b { color: var(--accent); }
+.message-row .preview-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.message-row .kind, .message-row .muted { flex: none; }
+.contents { display: contents; }
+.release .version { display: block; font-size: 28px; font-weight: 700; color: var(--series); text-decoration: none; }
+.release dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 8px 0 0; font-size: 13px; }
+.release dt { color: var(--fg-2); }
+.release dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.links a { display: block; padding: 5px 0; color: var(--series); text-decoration: none; }
+.links a:hover { text-decoration: underline; }
+/* Narrow screens: the tabs take their own line and scroll sideways. */
+@media (max-width: 720px) {
+  .top h1 { margin-right: auto; }
+  .tabs { order: 1; flex-basis: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .tabs button { white-space: nowrap; }
+}
 @media (max-width: 480px) {
   .top { gap: 8px; }
   .top h1 span { display: none; }

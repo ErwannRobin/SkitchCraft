@@ -196,7 +196,10 @@ Keep that file private.
 
 ## Admin page
 
-`https://<site>/admin/` shows the waitlist (totals, sign-ups per day, platform, language, country and source, the
+`https://<site>/admin/` opens on Home: installs, sign-ups, open feedback and shared pictures (7 days against the 7
+before, with 30-day sparklines), what needs attention, the latest open messages, the latest release, where installs come
+from, and links to the site, the repository and Cloudflare (`public/admin/home.js`; it uses the data the other tabs load,
+so it costs no extra request). The other tabs show the waitlist (totals, sign-ups per day, platform, language, country and source, the
 whole list with a CSV download) and the feedback kept in KV (praise, "other", and any bug report, crash or idea that
 GitHub could not take; counts per kind, messages per week, each message
 with its diagnostics and screenshot), the downloads (installs and in-app updates per day, by source, platform,
