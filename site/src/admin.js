@@ -1,4 +1,4 @@
-// The admin page: /admin/ shows the waitlist, the feedback sent from the app, the downloads and the releases. Everything under /admin needs the
+// The admin page: /admin/ shows the waitlist, the feedback sent from the app, the downloads, the releases and Cloud. Everything under /admin needs the
 // password in the Worker secret ADMIN_PASSWORD (HTTP Basic auth, any user name); without that secret /admin is a 404.
 //   GET /admin/                     the page (its script and styles are public/admin/app.js and public/admin/admin.css)
 //   GET /admin/api/waitlist         every sign-up: { records: [{ email, platform, locale, country, source, createdAt,
@@ -14,6 +14,9 @@
 //                                   downloads, updates }, releases: [{ version, date, manifest, files, updates }] }
 //   GET /admin/api/releases/file    ?key=<version>/<file> | notes/<version>.json | latest.json  one file of the bucket,
 //                                   not counted as a download (JSON and signatures shown, the rest downloaded)
+//   GET /admin/api/share/…          SkitchCraft Cloud (src/share-admin.js): stats, publications, publication?id=,
+//                                   file?id= (preview, not counted as a view), reports, log
+//   POST /admin/api/share/action    moderation: remove, block a file, suspend or reactivate an owner, dismiss a report
 //   POST /admin/api/feedback/delete { key: "feedback:…" }  deletes one message and its screenshot
 //   POST /admin/api/feedback/update { key: "feedback:…", done: boolean }  marks a message done (or not); answers
 //                                   { record } with the new metadata
@@ -23,7 +26,7 @@
 // stored again with it, at most BACKFILL_LIMIT per request; `pending` counts those left for the next load.
 import { isCatalogKey, readCatalog } from "./downloads.js";
 import { downloadMeta, feedbackMeta, json, MAX_METADATA_BYTES, normalizeTags, waitlistMeta } from "./shared.js";
-import { shareAction, shareReports } from "./share-admin.js";
+import { shareAction, shareFile, shareLog, sharePublication, sharePublications, shareReports, shareStats } from "./share-admin.js";
 
 const REALM = "SkitchCraft admin";
 const FAIL_LIMIT = 10; // wrong passwords per address and hour
@@ -319,11 +322,22 @@ export async function handleAdmin(request, env) {
         return await downloads(env);
       case "/admin/api/releases":
         return await releases(env);
+      case "/admin/api/share/stats":
+        return await shareStats(env);
+      case "/admin/api/share/publications":
+        return await sharePublications(request, env);
+      case "/admin/api/share/publication":
+        return await sharePublication(request, env);
+      case "/admin/api/share/file":
+        return await shareFile(request, env, PAGE_HEADERS);
       case "/admin/api/share/reports":
         return await shareReports(request, env);
+      case "/admin/api/share/log":
+        return await shareLog(env);
       case "/admin/api/releases/file":
         return await releaseFile(request, url, env);
       case "/admin/app.js":
+      case "/admin/cloud.js":
       case "/admin/admin.css": {
         const asset = await env.ASSETS.fetch(request);
         const response = new Response(asset.body, asset);
@@ -357,6 +371,7 @@ const PAGE_HTML = `<!doctype html>
     <button role="tab" id="tab-feedback" aria-controls="feedback" aria-selected="false" tabindex="-1">Feedback</button>
     <button role="tab" id="tab-downloads" aria-controls="downloads" aria-selected="false" tabindex="-1">Downloads</button>
     <button role="tab" id="tab-releases" aria-controls="releases" aria-selected="false" tabindex="-1">Releases</button>
+    <button role="tab" id="tab-cloud" aria-controls="cloud" aria-selected="false" tabindex="-1">Cloud<span class="badge" id="cl-badge" hidden></span></button>
   </nav>
   <button class="btn" id="reload" type="button">Reload</button>
 </header>
@@ -438,7 +453,77 @@ const PAGE_HTML = `<!doctype html>
     <h2>Files</h2>
     <div id="rl-files"></div>
   </section>
+  <section id="cloud" role="tabpanel" aria-labelledby="tab-cloud" hidden>
+    <div class="seg subnav" id="cl-views" role="group" aria-label="Cloud view">
+      <button type="button" data-view="overview" aria-pressed="true">Overview</button>
+      <button type="button" data-view="pictures" aria-pressed="false">Pictures</button>
+      <button type="button" data-view="reports" aria-pressed="false">Reports</button>
+      <button type="button" data-view="log" aria-pressed="false">Log</button>
+    </div>
+    <p class="note" id="cl-status" role="status"></p>
+    <div id="cl-overview">
+      <div id="cl-alerts"></div>
+      <div class="tiles" id="cl-tiles"></div>
+      <div class="row">
+        <h2>Activity</h2>
+        <div class="seg" id="cl-range" role="group" aria-label="Time range">
+          <button type="button" data-days="30" aria-pressed="true">30 days</button>
+          <button type="button" data-days="90" aria-pressed="false">90 days</button>
+          <button type="button" data-days="0" aria-pressed="false">All</button>
+        </div>
+      </div>
+      <div class="charts">
+        <figure class="card"><figcaption>Pictures shared</figcaption><div class="chart" id="cl-uploads"></div></figure>
+        <figure class="card"><figcaption>New devices</figcaption><div class="chart" id="cl-devices"></div></figure>
+        <figure class="card"><figcaption>Reports received</figcaption><div class="chart" id="cl-reported"></div></figure>
+      </div>
+      <h2>What is stored</h2>
+      <div class="breakdowns" id="cl-breakdowns"></div>
+      <h2>Limits in force</h2>
+      <div class="card table-wrap"><table id="cl-limits"></table></div>
+    </div>
+    <div id="cl-pictures" hidden>
+      <div class="row">
+        <h2>Shared pictures</h2>
+        <div class="tools">
+          <span class="chip" id="cl-owner" hidden></span>
+          <select class="filter boxed" id="cl-state" aria-label="Status">
+            <option value="">Status: all</option>
+            <option value="active">Active</option>
+            <option value="expired">Expired</option>
+            <option value="deleted">Deleted by owner</option>
+            <option value="removed">Removed</option>
+          </select>
+          <select class="filter boxed" id="cl-sort" aria-label="Sort by">
+            <option value="newest">Newest</option>
+            <option value="views">Most viewed</option>
+            <option value="today">Most viewed today</option>
+            <option value="viewed">Last viewed</option>
+            <option value="size">Largest</option>
+          </select>
+          <input type="search" id="cl-search" placeholder="Title, id or share link" aria-label="Search pictures">
+        </div>
+      </div>
+      <div class="card table-wrap"><table id="cl-table"></table></div>
+      <div class="pager"><button class="btn" id="cl-prev" type="button">Previous</button><span class="muted" id="cl-page"></span><button class="btn" id="cl-next" type="button">Next</button></div>
+    </div>
+    <div id="cl-reports" hidden>
+      <div class="row">
+        <h2>Reports</h2>
+        <div class="seg" id="cl-report-status" role="group" aria-label="Report status"></div>
+      </div>
+      <div class="card table-wrap"><table id="cl-report-table"></table></div>
+    </div>
+    <div id="cl-log" hidden>
+      <h2>Blocked files</h2>
+      <div class="card table-wrap"><table id="cl-blocked"></table></div>
+      <h2>Latest events</h2>
+      <p class="muted">Kept 30 days. Upload attempts are left out.</p>
+      <div class="card table-wrap"><table id="cl-events"></table></div>
+    </div>
+  </section>
 </main>
+<dialog class="card preview" id="cl-dialog" aria-label="Shared picture"></dialog>
 </body>
 </html>
 `;

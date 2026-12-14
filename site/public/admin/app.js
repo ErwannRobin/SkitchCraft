@@ -1,6 +1,8 @@
-// The admin page (src/admin.js serves it at /admin/, behind the password): the waitlist, the feedback, the downloads and
-// the releases.
+// The admin page (src/admin.js serves it at /admin/, behind the password): the waitlist, the feedback, the downloads,
+// the releases and Cloud (cloud.js).
 // Data comes from /admin/api/*; everything is drawn here, with no library. User text only ever goes in textContent.
+import { createCloud } from "./cloud.js";
+
 const NS = "http://www.w3.org/2000/svg";
 const DAY = 86_400_000;
 const KINDS = ["bug", "idea", "praise", "crash", "other"];
@@ -8,7 +10,7 @@ const KIND_NAMES = { bug: "Bug", idea: "Idea", praise: "Praise", crash: "Crash",
 const KIND_PLURALS = { bug: "Bugs", idea: "Ideas", praise: "Praise", crash: "Crashes", other: "Other" };
 const PLATFORM_NAMES = { macos: "macOS", windows: "Windows", linux: "Linux", unknown: "Unknown" };
 const DOWNLOAD_PLATFORMS = { macos: "macOS", windows: "Windows", linux: "Linux (AppImage)", "linux-deb": "Linux (.deb)", "linux-rpm": "Linux (.rpm)", "linux-flatpak": "Linux (Flatpak)", "linux-arm64": "Linux ARM64 (AppImage)", "linux-arm64-deb": "Linux ARM64 (.deb)", "linux-arm64-rpm": "Linux ARM64 (.rpm)", "linux-arm64-flatpak": "Linux ARM64 (Flatpak)" };
-const TABS = ["waitlist", "feedback", "downloads", "releases"];
+const TABS = ["waitlist", "feedback", "downloads", "releases", "cloud"];
 const TABLE_PAGE = 50;
 
 const $ = (id) => document.getElementById(id);
@@ -264,7 +266,10 @@ function setStatus(text) {
   $("status").textContent = text;
 }
 
+let cloud;
+
 async function load() {
+  void cloud.load(); // on its own: a Cloud failure leaves the other tabs
   setStatus("Loading…");
   try {
     const [waitlist, feedback, downloads, releases] = await Promise.all(
@@ -295,6 +300,7 @@ async function load() {
 }
 
 function render() {
+  if (state.tab === "cloud") return cloud.render();
   if (!state.waitlist) return;
   if (state.tab === "waitlist") renderWaitlist();
   else if (state.tab === "feedback") renderFeedback();
@@ -886,7 +892,7 @@ function renderDownloads() {
 
 // ---- releases ----
 
-const size = (bytes) => (bytes == null ? "" : bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${count.format(Math.ceil(bytes / 1024))} KB`);
+const size = (bytes) => (bytes == null ? "" : bytes >= 1073741824 ? `${(bytes / 1073741824).toFixed(1)} GB` : bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${count.format(Math.ceil(bytes / 1024))} KB`);
 
 function renderReleases() {
   const { latest, releases } = state.releases;
@@ -981,6 +987,7 @@ function showTab(tab, focus = false) {
 }
 
 function init() {
+  cloud = createCloud({ $, el, tile, count, stamp, size, getJson, postJson, segment, lineChart, barChart, buckets, breakdownRow, startOfDay, startOfWeek, addDays });
   TABS.forEach((name, i) => {
     const button = $(`tab-${name}`);
     button.addEventListener("click", () => showTab(name));
