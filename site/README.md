@@ -137,6 +137,15 @@ Because the Worker now runs for the pages, every page view is a Worker request (
 4. For the feedback issues, make a fine-grained personal access token limited to the repository named by `GITHUB_REPO`
    in `wrangler.jsonc`, with the "Issues: Read and write" permission, and store it:
    `npx wrangler secret put GITHUB_TOKEN`. Without it, bug reports, crashes and ideas are stored in KV like the rest.
+5. Shared pictures (SkitchCraft Cloud, `src/share*.js`): `npx wrangler r2 bucket create skitchcraft-share` (and
+   `skitchcraft-share-preview`), create the D1 databases the same way (`npx wrangler d1 create skitchcraft-share`, and
+   `skitchcraft-share-preview`) and put their ids in `wrangler.jsonc` (previews fail without one), then `npx wrangler d1 migrations apply skitchcraft-share --remote`. Set the salt of the hashed
+   addresses: `npx wrangler secret put SHARE_SALT` (any long random text; set it for previews too). Without it the share
+   API answers 503. For `wrangler dev`, put `SHARE_SALT=…` in `site/.dev.vars` (ignored by Git). Optional:
+   `SHARE_LIMITS` (a JSON object overriding the limits in `src/share.js`) and `SHARE_DISABLED=1` (refuses new uploads).
+   Add Cloudflare rate limiting rules in the dashboard (per address): on `/s/*` and `/@*` (unknown addresses are not
+   limited by the Worker), and on `/api/share/` (the Worker's own limits are not atomic, so a burst of parallel uploads
+   can pass them).
 
 ## Deploy
 
@@ -171,6 +180,8 @@ behind its "View deployment" button; the preview is deleted when the pull reques
 - The site's preview takes its bindings from `previews` in `wrangler.jsonc` only: its own KV namespace
   (`SC_WAITLIST_PREVIEW`) and R2 bucket (`skitchcraft-releases-preview`, empty, so downloads answer 404). It has no
   secrets: `/admin` answers 404 and feedback opens no GitHub issue. Add a binding there when you add one at the top.
+  Shared pictures use `skitchcraft-share-preview` (R2) and the D1 database `skitchcraft-share-preview`; apply the
+  migrations to it once: `npx wrangler d1 migrations apply skitchcraft-share-preview --remote --config wrangler.d1-preview.jsonc`.
 - Vercel deploys nothing (`git.deploymentEnabled` in the `vercel.json` files).
 
 ## Export the list
