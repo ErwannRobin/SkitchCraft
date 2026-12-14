@@ -201,8 +201,18 @@ whole list with a CSV download) and the feedback kept in KV (praise, "other", an
 GitHub could not take; counts per kind, messages per week, each message
 with its diagnostics and screenshot), the downloads (installs and in-app updates per day, by source, platform,
 version and country, and the latest ones), and the releases (which versions the R2 bucket holds for which target, what
-each `/download/<target>` link serves now, which targets have a signed update bundle, and every file of each version, its release notes and the served `latest.json`, each a link that opens it without counting a download). English only: it is for the team, not for visitors.
+each `/download/<target>` link serves now, which targets have a signed update bundle, and every file of each version, its release notes and the served `latest.json`, each a link that opens it without counting a download), and Cloud (shared pictures,
+below). English only: it is for the team, not for visitors.
 
+- The Cloud tab (`src/share-admin.js`, `public/admin/cloud.js`) has four views. **Overview**: pictures, stored bytes,
+  views, devices, reports, the last 24 hours against the daily ceiling, what expires soon, activity over time, refused
+  uploads, the limits in force, and alerts (`SHARE_SALT` missing, uploads turned off, the expiry job's guard).
+  **Pictures**: every publication, searched by title, id or pasted share link, filtered by status or device, sorted, and
+  previewed in one click. **Reports**: what visitors sent, by status. **Log**: blocked files (with unblock) and the
+  latest events. From a preview: remove the picture, block its file, suspend or reactivate its device, dismiss a report.
+  - The preview reads the file from R2 (`/admin/api/share/file`): it counts no view (so it does not move the expiry) and
+    also shows a suspended device's pictures and expired ones still in their grace period. Lists show no thumbnail: a
+    shared picture appears only when someone opens it.
 - It needs the Worker secret `ADMIN_PASSWORD`; without it `/admin` answers 404. Set it once:
   `npx wrangler secret put ADMIN_PASSWORD` (use a long random password). The browser asks for it; the user name is
   ignored. Ten wrong passwords lock an address out for an hour (`rate:admin:` keys, a hash of the address).

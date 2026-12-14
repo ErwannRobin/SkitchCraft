@@ -40,7 +40,7 @@ Branch: `claude/wonderful-curie-d20feq`. Decision record: `docs/decisions.md` D2
 | `site/src/share-image.js` | type sniffing, structure and size checks, metadata stripping (PNG, JPEG, WebP) |
 | `site/src/share-ids.js` | ids, namespaces, slugs, reserved names, key and address hashes |
 | `site/src/share-jobs.js` | daily cron: expiry (with a guard), file deletion after grace, event purge |
-| `site/src/share-admin.js` | `/admin/api/share/reports`, `/admin/api/share/action` (remove, suspend, block hash…) |
+| `site/src/share-admin.js` | `/admin/api/share/{stats,publications,publication,file,reports,log,action}`; the admin page's Cloud tab is `site/public/admin/cloud.js` |
 | `site/public/share.{css,js}` | share page style, copy buttons, translation of its texts |
 | `app/src-tauri/src/publish.rs` | render + encode lossless WebP + verify decoded file, device key store, HTTPS calls |
 | `app/src/lib/cloud.ts` | service types, sidecar builder, consent, error messages |
