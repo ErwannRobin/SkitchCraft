@@ -16,6 +16,7 @@ The site is one page, in 20 languages. The page also answers in Markdown (in Eng
   `/ja/`…), listed in the [sitemap](https://skitchcraft.com/sitemap.xml)
 - [Privacy policy](https://skitchcraft.com/privacy): what the site and the app's feedback form collect
 - [Send feedback](https://skitchcraft.com/feedback): a form to send the team a bug report, an idea or praise
+- [SkitchCraft Cloud](https://skitchcraft.com/cloud): sharing a picture by link: what is public, the limits and how to delete
 - [Linux downloads](https://skitchcraft.com/linux): the package for each processor and distribution, and the install
   command
 

@@ -41,7 +41,7 @@ import { useRecoveryAutosave, useRecoveryList } from './session/useRecovery';
 import { useSave } from './session/useSave';
 import { buildSendTargets, parseSendId } from './session/sendTargets';
 import { SharedLinksSheet } from './session/SharedLinksSheet';
-import { buildSidecar, cloudErrorMessage, hasConsented, rememberConsent, titleFromName, type Publication } from './lib/cloud';
+import { buildSidecar, CLOUD_URL, cloudErrorMessage, hasConsented, rememberConsent, titleFromName, type Publication } from './lib/cloud';
 import type { ExportChoice } from './session/ExportSheet';
 import { runSelftest } from './selftest';
 import { ImageCanvas, type CanvasHandle } from './viewer/ImageCanvas';
@@ -2203,6 +2203,15 @@ export default function App({ backend }: { backend: Backend }) {
   const deleteLink = useCallback(async (p: Pick<Publication, 'id'>) => {
     try { await backend.cloudDelete!(p.id); push('share', t('Deleted: the link no longer works.')); } catch (e) { push('error', cloudErrorMessage(e)); }
   }, [backend, push]);
+  /** What SkitchCraft Cloud is and its limits, with a way to the website's page. */
+  const aboutCloud = useCallback(async () => {
+    const r = await dialogsRef.current.confirm({
+      title: t('About SkitchCraft Cloud'),
+      message: t('SkitchCraft Cloud turns a picture into a link. Your picture and its title (the file name) are uploaded to skitchcraft.com and become public: anyone with the link can see them. Redactions are burned in first; the editable document is never uploaded.\n\nLimits: 25 MB and 100 megapixels per picture; 30 uploads per hour and 200 per day; no animations or videos. A link nobody views for a year expires.\n\nYou can delete the link at any time from Shared links.'),
+      buttons: [{ id: 'web', label: t('More on skitchcraft.com') }, { id: 'close', label: t('Close'), kind: 'primary' }], cancelId: 'close',
+    });
+    if (r === 'web') void backend.openUrl(CLOUD_URL).catch(fail);
+  }, [backend, fail]);
   /** Publishes the current picture to skitchcraft.com and copies its link (one action; asks the first time only). */
   const shareLink = useCallback(async (): Promise<boolean> => {
     if (!cloud) return false;
@@ -2214,12 +2223,16 @@ export default function App({ backend }: { backend: Backend }) {
     const nav = docRef.current;
     if (!snap || !d || !nav) return false;
     if (!hasConsented()) {
-      const r = await dialogsRef.current.confirm({
-        title: t('Share a link to this picture?'),
-        message: t('The picture is uploaded to skitchcraft.com and anyone with the link can see it. It is not private. Redactions are burned in first; the editable document is never uploaded. You can delete the link at any time from Shared links. See the privacy policy at skitchcraft.com/privacy.'),
-        buttons: [{ id: 'cancel', label: t('Cancel') }, { id: 'go', label: t('Share link') }], cancelId: 'cancel',
-      });
-      if (r !== 'go') return false;
+      for (;;) {
+        const r = await dialogsRef.current.confirm({
+          title: t('Share a link to this picture?'),
+          message: t('Your picture and its title (the file name) are uploaded to skitchcraft.com and become public: anyone with the link can see them.'),
+          buttons: [{ id: 'about', label: t('Learn more') }, { id: 'cancel', label: t('Cancel') }, { id: 'go', label: t('Share link') }], cancelId: 'cancel',
+        });
+        if (r === 'go') break;
+        if (r !== 'about') return false;
+        await aboutCloud(); // then ask again
+      }
       rememberConsent();
     }
     const width = snap.size?.width ?? snap.crop?.width ?? d.width ?? 0, height = snap.size?.height ?? snap.crop?.height ?? d.height ?? 0;
@@ -2245,7 +2258,7 @@ export default function App({ backend }: { backend: Backend }) {
       return false;
     } finally { setBusy(false); busyRef.current = false; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [backend, cloud, push, fail, deleteLink]);
+  }, [backend, cloud, push, fail, deleteLink, aboutCloud]);
   const shareLinkRef = useRef(shareLink); shareLinkRef.current = shareLink;
   const notif = useNotifications();
   const fillScreen = useCallback(() => { backend.toggleFillScreen().catch(fail); }, [backend, fail]);
@@ -2648,7 +2661,7 @@ export default function App({ backend }: { backend: Backend }) {
 
   const host: CommandHost = {
     // About sits over the support windows: it closes, so the update or release notes window shows
-    about: () => setAboutOpen(true), sendFeedback: () => support.sendFeedback('idea'),
+    about: () => setAboutOpen(true), ...(cloud ? { aboutCloud: () => { void aboutCloud(); } } : {}), sendFeedback: () => support.sendFeedback('idea'),
     checkUpdates: () => { setAboutOpen(false); support.checkUpdates(); },
     releaseNotes: () => { setAboutOpen(false); support.showReleaseNotes(); }, openSurvey: () => { void support.openSurvey(); },
     copyDiagnostics: () => { void support.copyDiagnostics(); }, showLog: () => { void support.showLog(); }, fillScreen, centerWindow: () => { backend.centerWindow().catch(fail); },
