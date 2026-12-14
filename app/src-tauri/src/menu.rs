@@ -189,6 +189,12 @@ mod mac {
             "About SkitchCraft",
             None,
         )?);
+        let app_menu = app_menu.item(&item(
+            app,
+            "app.aboutCloud",
+            "About SkitchCraft Cloud",
+            None,
+        )?);
         // The Mac App Store build has no updater (docs/app-store.md).
         #[cfg(feature = "updater")]
         let app_menu = app_menu.item(&item(
@@ -475,6 +481,12 @@ mod mac {
             )?)
             .separator()
             .item(&item(app, "app.about", "About SkitchCraft", None)?)
+            .item(&item(
+                app,
+                "app.aboutCloud",
+                "About SkitchCraft Cloud",
+                None,
+            )?)
             .build()?;
 
         let menu = Menu::with_items(

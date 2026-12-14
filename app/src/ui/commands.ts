@@ -75,6 +75,8 @@ export interface CommandHost {
   saveDocument(): void;
   /** About SkitchCraft. */
   about(): void;
+  /** About SkitchCraft Cloud (desktop only). */
+  aboutCloud?(): void;
   /** Beta support (src/support): feedback sheet, update check, diagnostics to the clipboard, the log file. */
   sendFeedback?(): void;
   checkUpdates?(): void;
@@ -196,6 +198,7 @@ export function buildCommands(h: CommandHost): Command[] {
     c('file.saveAs', 'Save As / Export…', 'File', h.saveAs, { shortcut: '⇧⌘S', keywords: ['export', 'png', 'jpg', 'jpeg', 'webp', 'tiff', 'bmp'], disabled: onDoc }),
     c('file.saveDocument', 'Save editable document…', 'File', h.saveDocument, { shortcut: '⌥⌘S', keywords: ['skitchcraft', 'project', 'layers', 'editable', 'keep objects', 'document'], disabled: onDoc }),
     c('app.about', 'About SkitchCraft', 'Help', h.about, { keywords: ['version', 'credits', 'repository', 'source', 'github'] }),
+    ...(h.aboutCloud ? [c('app.aboutCloud', 'About SkitchCraft Cloud', 'Help', h.aboutCloud, { keywords: ['share link', 'public', 'upload', 'limits', 'privacy', 'skitchcraft.com'] })] : []),
     c('window.fill', 'Zoom', 'Window', h.fillScreen, { keywords: ['fill screen', 'maximize', 'expand', 'whole screen'] }),
     c('window.center', 'Center', 'Window', h.centerWindow, { keywords: ['middle', 'window'] }),
     c('window.notifications', 'Notifications', 'Window', h.showNotifications, { shortcut: '⌥⌘N', keywords: ['messages', 'alerts', 'history', 'mute'] }),

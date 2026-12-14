@@ -16,6 +16,7 @@ const privacy = await readFile(`${PUBLIC}privacy.html`, 'utf8');
 const lost = await readFile(`${PUBLIC}404.html`, 'utf8');
 const feedback = await readFile(`${PUBLIC}feedback.html`, 'utf8');
 const linux = await readFile(`${PUBLIC}linux.html`, 'utf8');
+const cloud = await readFile(`${PUBLIC}cloud.html`, 'utf8');
 
 test('the pages have no text outside data-i18n', () => {
   assert.doesNotThrow(() => parsePage(html));
@@ -23,6 +24,7 @@ test('the pages have no text outside data-i18n', () => {
   assert.doesNotThrow(() => parsePage(lost));
   assert.doesNotThrow(() => parsePage(feedback));
   assert.doesNotThrow(() => parsePage(linux));
+  assert.doesNotThrow(() => parsePage(cloud));
 });
 
 test('the link preview has no text outside data-i18n, and a picture in every language', async () => {
@@ -97,6 +99,14 @@ for (const code of codes) {
     assert.equal(out.match(/ selected>/g).length, 1);
   });
 
+  test(`${code}: the Cloud page is written, and its links stay in the language`, async () => {
+    const out = renderPage(cloud, parsePage(cloud), code, await loadLocale(code), 'cloud');
+    assert.match(out, new RegExp(`<link rel="canonical" href="https://skitchcraft.com/${code}/cloud">`));
+    assert.doesNotMatch(out, /href="\/(privacy|feedback|cloud)?"/);
+    assert.match(out, new RegExp(`<a href="/${code}/privacy">`));
+    assert.equal(out.match(/ selected>/g).length, 1);
+  });
+
   test(`${code}: the page not found is written, and its links stay in the language`, async () => {
     const out = renderPage(lost, parsePage(lost), code, await loadLocale(code), '404');
     assert.match(out, new RegExp(`<html lang="${code}"${RTL.has(code) ? ' dir="rtl"' : ''}>`));
@@ -149,6 +159,12 @@ test('the Linux downloads have the privacy policy header, and are in the sitemap
   assert.doesNotMatch(linux, /<meta name="robots" content="noindex">/);
   assert.match(sitemap(), /<loc>https:\/\/skitchcraft\.com\/linux<\/loc>/);
   assert.match(sitemap(), /<loc>https:\/\/skitchcraft\.com\/fr\/linux<\/loc>/);
+});
+
+test('the Cloud page has the privacy policy header, and is in the sitemap', () => {
+  const header = (s) => s.match(/<header class="top">[\s\S]*?<\/header>/)[0];
+  assert.equal(header(cloud), header(privacy));
+  assert.match(sitemap(), /<loc>https:\/\/skitchcraft\.com\/cloud<\/loc>/);
 });
 
 test('the page not found has the privacy policy header, is kept out of search, and links only to absolute addresses', () => {

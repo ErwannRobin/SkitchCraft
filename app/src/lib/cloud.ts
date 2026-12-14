@@ -131,6 +131,9 @@ export function buildSidecar(annotations: Annotation[], crop: Rect | null, width
 
 // ---- consent, messages ----
 
+/** The website's page about SkitchCraft Cloud. */
+export const CLOUD_URL = 'https://skitchcraft.com/cloud';
+
 const CONSENT = 'sc-cloud-consent';
 /** The first publish shows what sharing means; afterwards it goes straight. */
 export const hasConsented = () => loadJson(CONSENT, false, (v): v is boolean => typeof v === 'boolean');
