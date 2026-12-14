@@ -173,8 +173,9 @@ deploy.
 
 A pull request that touches `site/` gets its own preview on Cloudflare (`.github/workflows/preview-site.yml`,
 [Worker Previews](https://developers.cloudflare.com/workers/previews/)); one that touches the app gets the app on its
-browser mock (`preview-app.yml`, configured in `app/wrangler.jsonc`). The address is in a comment on the pull request and
-behind its "View deployment" button; the preview is deleted when the pull request closes. Forks and Dependabot get none.
+browser mock (`preview-app.yml`, configured in `app/wrangler.jsonc`). A comment on the pull request lists its links in a table
+(for the site, also its admin page) and says when the deploy failed; the address is also behind the "View deployment"
+button; the preview is deleted when the pull request closes. Forks and Dependabot get none.
 
 - Preview addresses are public.
 - The site's preview takes its bindings from `previews` in `wrangler.jsonc` only: its own KV namespace
@@ -222,8 +223,12 @@ below). English only: it is for the team, not for visitors.
     also shows a suspended device's pictures and expired ones still in their grace period. Lists show no thumbnail: a
     shared picture appears only when someone opens it.
 - It needs the Worker secret `ADMIN_PASSWORD`; without it `/admin` answers 404. Set it once:
-  `npx wrangler secret put ADMIN_PASSWORD` (use a long random password). The browser asks for it; the user name is
-  ignored. Ten wrong passwords lock an address out for an hour (`rate:admin:` keys, a hash of the address).
+  `npx wrangler secret put ADMIN_PASSWORD` (use a long random password). `/admin/` sends to a login form
+  (`/admin/login`); the right password gives a session cookie for 30 days, signed with the password, so changing the
+  password logs everyone out. The form has a username (`admin`) for password managers: save the password once and Chrome
+  offers it on each preview too, as all previews are under the same `<account>.workers.dev`. Scripts may send the password
+  as HTTP Basic auth instead (any user name). Ten wrong passwords lock an address out for an hour (`rate:admin:` keys, a
+  hash of the address).
 - Locally, put `ADMIN_PASSWORD=…` in `site/.dev.vars` (git-ignored), then `npm run dev` and open `/admin/`.
 - The lists come from the KV metadata that each sign-up and message gets when it is stored (`src/shared.js`), so a load
   costs one `list` per 1000 records. Records stored before that are read and stored again with their metadata, 200 per

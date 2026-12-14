@@ -261,6 +261,7 @@ const state = { tab: "home", failed: new Set(), waitlist: null, feedback: null, 
 
 async function getJson(path) {
   const response = await fetch(path, { credentials: "same-origin", cache: "no-store" });
+  loginIfNeeded(response);
   if (!response.ok) throw new Error(`${path}: ${response.status}`);
   return response.json();
 }
@@ -272,9 +273,15 @@ async function postJson(path, body) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  loginIfNeeded(response);
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error ?? String(response.status));
   return data;
+}
+
+/** The session ended (expired, or the password changed): back to the form. */
+function loginIfNeeded(response) {
+  if (response.status === 401) location.assign("/admin/login");
 }
 
 function setStatus(text) {

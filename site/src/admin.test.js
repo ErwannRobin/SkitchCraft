@@ -58,11 +58,13 @@ test("without the ADMIN_PASSWORD secret, /admin does not exist", async () => {
   }
 });
 
-test("the page asks for the password and refuses a wrong one", async () => {
+test("the page sends to the login form and refuses a wrong password, without a browser dialog", async () => {
   const none = await get("/admin/", {});
-  assert.equal(none.status, 401);
-  assert.match(none.headers.get("WWW-Authenticate"), /^Basic realm="SkitchCraft admin"/);
+  assert.equal(none.status, 303);
+  assert.equal(none.headers.get("Location"), "/admin/login");
+  assert.equal(none.headers.get("WWW-Authenticate"), null);
   assert.equal((await get("/admin/", auth("wrong"))).status, 401);
+  assert.equal((await get("/admin/", auth("wrong"))).headers.get("WWW-Authenticate"), null);
   assert.equal((await get("/admin/api/waitlist", {})).status, 401);
   assert.equal((await get("/admin/app.js", {})).status, 401);
 });
@@ -363,4 +365,80 @@ test("a release file opens from the admin page without being counted as a downlo
 test("without a bucket, the releases are empty", async () => {
   const res = await get("/admin/api/releases");
   assert.deepEqual(await res.json(), { latest: null, releases: [] });
+});
+
+const login = (password, env, headers = {}) =>
+  worker.fetch(
+    new Request(`${BASE}/admin/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: BASE, ...headers },
+      body: new URLSearchParams({ username: "admin", password }).toString(),
+    }),
+    env,
+  );
+const cookieOf = (res) => res.headers.get("Set-Cookie").split(";")[0];
+
+test("the login form is open, made for password managers, and styled", async () => {
+  const res = await get("/admin/login", {});
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /autocomplete="username"/);
+  assert.match(html, /autocomplete="current-password"/);
+  assert.match(html, /action="\/admin\/login"/);
+  assert.match(res.headers.get("Content-Security-Policy"), /form-action 'self'/);
+  assert.equal(await (await get("/admin/admin.css", {})).text(), "asset:/admin/admin.css");
+  assert.equal((await get("/admin/app.js", {})).status, 401);
+});
+
+test("the right password gives a session cookie that opens the page and the API", async () => {
+  const env = makeEnv();
+  const res = await login(PASSWORD, env);
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get("Location"), "/admin/");
+  const set = res.headers.get("Set-Cookie");
+  assert.match(set, /^__Host-skitchcraft-admin=\d+\.[0-9a-f]{64}; Path=\/; Max-Age=\d+; Secure; HttpOnly; SameSite=Strict$/);
+  const cookie = { Cookie: `other=1; ${cookieOf(res)}` };
+  assert.equal((await get("/admin/", cookie, env)).status, 200);
+  assert.equal((await get("/admin/api/waitlist", cookie, env)).status, 200);
+  const again = await get("/admin/login", cookie, env);
+  assert.equal(again.status, 303);
+  assert.equal(again.headers.get("Location"), "/admin/");
+});
+
+test("a wrong password, another origin or a forged cookie gets no session", async () => {
+  const env = makeEnv();
+  const wrong = await login("nope", env);
+  assert.equal(wrong.status, 401);
+  assert.equal(wrong.headers.get("Set-Cookie"), null);
+  assert.match(await wrong.text(), /Wrong password/);
+  assert.equal((await login(PASSWORD, env, { Origin: "https://evil.example" })).status, 403);
+  const forged = `__Host-skitchcraft-admin=99999999999.${"0".repeat(64)}`;
+  assert.equal((await get("/admin/api/waitlist", { Cookie: forged }, env)).status, 401);
+  // A cookie signed with an older password stops working when the password changes.
+  const old = cookieOf(await login(PASSWORD, env));
+  assert.equal((await get("/admin/api/waitlist", { Cookie: old }, makeEnv({ password: "new one" }))).status, 401);
+});
+
+test("an expired session no longer opens the page", async () => {
+  const env = makeEnv();
+  const { sessionToken } = await import("./admin.js");
+  const token = await sessionToken(env, Date.now() - 31 * 24 * 3600 * 1000);
+  assert.equal((await get("/admin/api/waitlist", { Cookie: `__Host-skitchcraft-admin=${token}` }, env)).status, 401);
+});
+
+test("the login form counts wrong passwords too", async () => {
+  const env = makeEnv();
+  const ip = { "CF-Connecting-IP": "203.0.113.20" };
+  for (let i = 0; i < 10; i++) assert.equal((await login("guess", env, ip)).status, 401);
+  const locked = await login(PASSWORD, env, ip);
+  assert.equal(locked.status, 429);
+  assert.equal(locked.headers.get("Set-Cookie"), null);
+});
+
+test("logout clears the cookie", async () => {
+  const res = await worker.fetch(new Request(`${BASE}/admin/logout`, { method: "POST", headers: { Origin: BASE } }), makeEnv());
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get("Location"), "/admin/login");
+  assert.match(res.headers.get("Set-Cookie"), /^__Host-skitchcraft-admin=; .*Max-Age=0/);
+  assert.equal((await worker.fetch(new Request(`${BASE}/admin/logout`, { method: "POST" }), makeEnv())).status, 403);
 });
