@@ -1,5 +1,10 @@
 // The admin page: /admin/ shows a home summary with links to related pages, the waitlist, the feedback sent from the app, the downloads, the releases and Cloud. Everything under /admin needs the
-// password in the Worker secret ADMIN_PASSWORD (HTTP Basic auth, any user name); without that secret /admin is a 404.
+// password in the Worker secret ADMIN_PASSWORD; without that secret /admin is a 404. The password is typed in a form
+// (/admin/login), so password managers fill it on every preview host, and the Worker answers with a session cookie
+// signed with the password (changing the password ends every session). Scripts may send it as HTTP Basic auth instead
+// (any user name); the Worker never asks for that, so the browser shows no password dialog.
+//   GET /admin/login                the login form (POST it: password=…; answers 303 to /admin/ with the cookie)
+//   POST /admin/logout              ends the session
 //   GET /admin/                     the page (its scripts and styles are in public/admin/)
 //   GET /admin/api/waitlist         every sign-up: { records: [{ email, platform, locale, country, source, createdAt,
 //                                   sentAt, tags }], pending }
@@ -20,15 +25,16 @@
 //   POST /admin/api/feedback/delete { key: "feedback:…" }  deletes one message and its screenshot
 //   POST /admin/api/feedback/update { key: "feedback:…", done: boolean }  marks a message done (or not); answers
 //                                   { record } with the new metadata
-// The POST routes take JSON from this page's own origin only (the browser sends the Basic password on its own, so the
-// Origin check is what stops another site from posting here).
+// The POST routes take JSON from this page's own origin only (with the Origin check, another site cannot post here even
+// if a browser sent the cookie).
 // The lists come from KV metadata (src/shared.js). Records stored before the metadata existed are read one by one and
 // stored again with it, at most BACKFILL_LIMIT per request; `pending` counts those left for the next load.
 import { isCatalogKey, readCatalog } from "./downloads.js";
 import { downloadMeta, feedbackMeta, json, MAX_METADATA_BYTES, normalizeTags, waitlistMeta } from "./shared.js";
 import { shareAction, shareFile, shareLog, sharePublication, sharePublications, shareReports, shareStats } from "./share-admin.js";
 
-const REALM = "SkitchCraft admin";
+const COOKIE = "__Host-skitchcraft-admin";
+const SESSION_SECONDS = 30 * 24 * 3600;
 const FAIL_LIMIT = 10; // wrong passwords per address and hour
 const FAIL_WINDOW_SECONDS = 3600;
 const BACKFILL_LIMIT = 200;
@@ -37,12 +43,13 @@ const MAX_BODY_BYTES = 4096;
 const PAGE_HEADERS = {
   "Cache-Control": "no-store",
   "X-Robots-Tag": "noindex, nofollow",
-  "Referrer-Policy": "no-referrer",
+  // Not no-referrer: with it, Chrome sends "Origin: null" with a form, and the login and logout forms need the origin.
+  "Referrer-Policy": "same-origin",
   "X-Content-Type-Options": "nosniff",
 };
 const PAGE_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; " +
-  "frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+  "frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 export const isAdmin = (pathname) => pathname === "/admin" || pathname.startsWith("/admin/");
 
@@ -79,24 +86,88 @@ async function failKey(request) {
   return `rate:admin:${[...digest.slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
-function challenge(status = 401) {
-  const body = status === 429 ? "Too many wrong passwords. Try again in an hour." : "Password required.";
-  return new Response(body, {
+const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+async function sign(text, secret) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(text))));
+}
+
+/** A session token: its expiry (seconds) and a signature made with the password. */
+export async function sessionToken(env, now = Date.now()) {
+  const expires = Math.floor(now / 1000) + SESSION_SECONDS;
+  return `${expires}.${await sign(`admin-session:${expires}`, env.ADMIN_PASSWORD)}`;
+}
+
+function cookieValue(request, name) {
+  for (const part of (request.headers.get("Cookie") ?? "").split(";")) {
+    const at = part.indexOf("=");
+    if (at !== -1 && part.slice(0, at).trim() === name) return part.slice(at + 1).trim();
+  }
+  return null;
+}
+
+async function validSession(request, env) {
+  const match = /^(\d{1,12})\.([0-9a-f]{64})$/.exec(cookieValue(request, COOKIE) ?? "");
+  if (!match || Number(match[1]) * 1000 <= Date.now()) return false;
+  return samePassword(match[2], await sign(`admin-session:${match[1]}`, env.ADMIN_PASSWORD));
+}
+
+const sessionCookie = (token, maxAge) => `${COOKIE}=${token}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Strict`;
+
+/** "ok", "wrong" or "locked"; counts the wrong ones per address. */
+async function checkPassword(request, env, password) {
+  const key = await failKey(request);
+  const failures = key ? Number((await env.WAITLIST.get(key)) ?? 0) : 0;
+  if (failures >= FAIL_LIMIT) return "locked";
+  if (await samePassword(password, env.ADMIN_PASSWORD)) return "ok";
+  if (key) await env.WAITLIST.put(key, String(failures + 1), { expirationTtl: FAIL_WINDOW_SECONDS });
+  return "wrong";
+}
+
+/** null when the request may go on; otherwise the response to send: the page goes to the form, the rest gets 401. */
+async function authorize(request, env, url) {
+  if (await validSession(request, env)) return null;
+  const password = basicPassword(request.headers.get("Authorization"));
+  const result = password === null ? "wrong" : await checkPassword(request, env, password);
+  if (result === "ok") return null;
+  if (result === "locked") return json({ error: "too_many_attempts" }, 429, PAGE_HEADERS);
+  if (password === null && (url.pathname === "/admin" || url.pathname === "/admin/")) return redirect("/admin/login");
+  return json({ error: "unauthorized" }, 401, PAGE_HEADERS);
+}
+
+const redirect = (location, headers = {}) => new Response(null, { status: 303, headers: { ...PAGE_HEADERS, Location: location, ...headers } });
+
+const LOGIN_MESSAGES = {
+  wrong: "Wrong password.",
+  locked: "Too many wrong passwords. Try again in an hour.",
+  origin: "This form must be sent from its own page.",
+};
+
+function loginPage(error = null, status = 200) {
+  const message = error ? `<p class="login-error" role="alert">${LOGIN_MESSAGES[error]}</p>` : "";
+  return new Response(LOGIN_HTML.replace("<!--error-->", message), {
     status,
-    headers: { ...PAGE_HEADERS, "Content-Type": "text/plain; charset=utf-8", "WWW-Authenticate": `Basic realm="${REALM}", charset="UTF-8"` },
+    headers: { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": PAGE_CSP },
   });
 }
 
-/** null when the request may go on; otherwise the response to send. */
-async function authorize(request, env) {
-  const password = basicPassword(request.headers.get("Authorization"));
-  const key = await failKey(request);
-  const failures = key ? Number((await env.WAITLIST.get(key)) ?? 0) : 0;
-  if (failures >= FAIL_LIMIT) return challenge(429);
-  if (password === null) return challenge();
-  if (await samePassword(password, env.ADMIN_PASSWORD)) return null;
-  if (key) await env.WAITLIST.put(key, String(failures + 1), { expirationTtl: FAIL_WINDOW_SECONDS });
-  return challenge();
+async function login(request, env, url) {
+  if (request.method !== "POST") return (await validSession(request, env)) ? redirect("/admin/") : loginPage();
+  if (request.headers.get("Origin") !== url.origin) return loginPage("origin", 403);
+  if (!/^application\/x-www-form-urlencoded\b/i.test(request.headers.get("Content-Type") ?? "")) return loginPage("wrong", 415);
+  const text = await request.text();
+  if (text.length > MAX_BODY_BYTES) return loginPage("wrong", 413);
+  const password = new URLSearchParams(text).get("password") ?? "";
+  const result = await checkPassword(request, env, password);
+  if (result === "locked") return loginPage("locked", 429);
+  if (result === "wrong") return loginPage("wrong", 401);
+  return redirect("/admin/", { "Set-Cookie": sessionCookie(await sessionToken(env), SESSION_SECONDS) });
+}
+
+function logout(request, url) {
+  if (request.headers.get("Origin") !== url.origin) return json({ error: "forbidden" }, 403);
+  return redirect("/admin/login", { "Set-Cookie": sessionCookie("", 0) });
 }
 
 /** Every key under `prefix`, with its metadata. */
@@ -296,10 +367,15 @@ export async function handleAdmin(request, env) {
   const url = new URL(request.url);
   if (!env.ADMIN_PASSWORD) return json({ error: "not_found" }, 404);
   const post = POST_ROUTES[url.pathname];
-  const allowed = post ? "POST" : "GET, HEAD";
+  const allowed = post || url.pathname === "/admin/logout" ? "POST" : url.pathname === "/admin/login" ? "GET, HEAD, POST" : "GET, HEAD";
   if (!allowed.split(", ").includes(request.method)) return json({ error: "method_not_allowed" }, 405, { Allow: allowed });
   try {
-    const refused = await authorize(request, env);
+    // The form, its styles and the logout are open; everything else needs the session or the password.
+    if (url.pathname === "/admin/login") return await login(request, env, url);
+    if (url.pathname === "/admin/admin.css") return await asset(request, env);
+    if (url.pathname === "/admin/logout") return logout(request, url);
+    const refused = await authorize(request, env, url);
+    if (refused) return refused;
     if (refused) return refused;
     if (post) {
       const body = await postedJson(request, url);
@@ -339,12 +415,7 @@ export async function handleAdmin(request, env) {
       case "/admin/app.js":
       case "/admin/cloud.js":
       case "/admin/home.js":
-      case "/admin/admin.css": {
-        const asset = await env.ASSETS.fetch(request);
-        const response = new Response(asset.body, asset);
-        response.headers.set("Cache-Control", "no-store");
-        return response;
-      }
+        return await asset(request, env);
       default:
         return json({ error: "not_found" }, 404);
     }
@@ -352,6 +423,13 @@ export async function handleAdmin(request, env) {
     console.error("admin failed", error?.name); // no content in logs
     return json({ error: "unavailable" }, 500);
   }
+}
+
+async function asset(request, env) {
+  const file = await env.ASSETS.fetch(request);
+  const response = new Response(file.body, file);
+  response.headers.set("Cache-Control", "no-store");
+  return response;
 }
 
 const REPO = "https://github.com/ErwannRobin/SkitchCraft";
@@ -385,6 +463,7 @@ const PAGE_HTML = `<!doctype html>
     <option value="365">Last year</option>
     <option value="0">All time</option>
   </select>
+  <form method="post" action="/admin/logout"><button class="btn" type="submit">Log out</button></form>
 </header>
 <main>
   <p class="note" id="status" role="status"></p>
@@ -543,6 +622,31 @@ const PAGE_HTML = `<!doctype html>
   </section>
 </main>
 <dialog class="card preview" id="cl-dialog" aria-label="Shared picture"></dialog>
+</body>
+</html>
+`;
+
+// The username field is there for password managers, which save and fill a username with the password.
+const LOGIN_HTML = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>SkitchCraft admin</title>
+<link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body class="login">
+<main>
+  <form class="card login-card" method="post" action="/admin/login">
+    <h1>SkitchCraft <span>admin</span></h1>
+    <!--error-->
+    <input class="visually-hidden" type="text" name="username" autocomplete="username" value="admin" readonly tabindex="-1" aria-hidden="true">
+    <label for="password">Password</label>
+    <input id="password" type="password" name="password" autocomplete="current-password" required autofocus>
+    <button class="btn primary" type="submit">Log in</button>
+  </form>
+</main>
 </body>
 </html>
 `;

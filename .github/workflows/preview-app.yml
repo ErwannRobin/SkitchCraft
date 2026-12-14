@@ -68,11 +68,13 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: ../site/node_modules/.bin/wrangler preview delete --name "$NAME" --skip-confirmation
 
-  # One comment per pull request with the preview's address, kept up to date. It runs apart from the build, so no code
-  # of the pull request runs with write access.
+  # One comment per pull request with a table of the preview's links, kept up to date (like Vercel's). It runs apart
+  # from the build, so no code of the pull request runs with write access.
   comment:
     name: Comment
     needs: preview
+    # Also when the deploy failed, to say so; not when it was skipped (forks, Dependabot).
+    if: always() && needs.preview.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -83,19 +85,36 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
+          ACTION: ${{ github.event.action }}
+          RESULT: ${{ needs.preview.result }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           URL: ${{ needs.preview.outputs.url }}
         run: |
           marker='<!-- preview-app -->'
           id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
-          if [ -n "$URL" ]; then
-            text="**App preview:** $URL (commit ${SHA::7})"
-          elif [ -n "$id" ]; then
-            text="**App preview:** deleted."
+          url=${URL%/}
+          host=${url#https://}
+          if [ -n "$url" ]; then
+            status="✅ Ready"
+            rows=("App|[$host]($url/)")
+          elif [ "$RESULT" != success ]; then
+            status="❌ [Failed]($RUN)"
+            rows=("App|—")
+          elif [ "$ACTION" = closed ] && [ -n "$id" ]; then
+            status="🗑️ Deleted"
+            rows=("App|—")
           else
             exit 0
           fi
-          body=$(printf '%s\n%s' "$marker" "$text")
+          # GitHub shows <relative-time> as "5 minutes ago"; the text inside is for anything else.
+          updated="<relative-time datetime=\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\">$(date -u '+%b %-d, %Y %-I:%M%P UTC')</relative-time>"
+          body="$marker
+          **App preview** for commit ${SHA::7} · [workflow run]($RUN)
+
+          | Page | Link | Status | Updated |
+          | :--- | :--- | :----- | :------ |"
+          for row in "${rows[@]}"; do body+=$'\n'"| ${row%%|*} | ${row#*|} | $status | $updated |"; done
           if [ -n "$id" ]; then
             gh api --method PATCH "repos/$REPO/issues/comments/$id" -f body="$body" > /dev/null
           else
