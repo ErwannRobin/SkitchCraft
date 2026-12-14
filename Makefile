@@ -39,9 +39,9 @@ $(APP_DEPS): app/package.json app/package-lock.json
 
 ## Run
 
-dev: $(APP_DEPS) ## Desktop app with hot reload (tauri dev)
+dev: $(APP_DEPS) $(if $(CLOUD),$(SITE_DEPS)) ## Desktop app with hot reload; CLOUD=local|preview adds the share server
 	@./scripts/free-dev-port.sh 1420
-	cd app && npm run tauri dev
+	@./scripts/dev-app.sh $(CLOUD)
 
 dev-ui: $(APP_DEPS) ## UI only, in a browser, with the mock backend
 	cd app && npm run dev

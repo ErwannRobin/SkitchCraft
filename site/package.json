@@ -7,6 +7,7 @@
     "i18n": "node scripts/i18n.mjs",
     "predev": "npm run i18n",
     "dev": "wrangler dev",
+    "dev:preview-data": "wrangler dev -c wrangler.preview-data.jsonc",
     "predeploy": "npm run i18n",
     "deploy": "wrangler deploy",
     "app-css": "node scripts/app-css.mjs",

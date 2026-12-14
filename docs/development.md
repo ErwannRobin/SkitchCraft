@@ -17,6 +17,12 @@ make selftest   # end-to-end self-test of the release app
 make help       # every target
 ```
 
+To test Share link without touching the real service, `make dev CLOUD=local` also runs the share server on your machine
+(local storage) and points the app at it; `make dev CLOUD=preview` uses the storage of the pull request previews instead
+(needs `npx wrangler login` in `site/`; it is shared, so a removal there is real). The admin page is at
+`http://localhost:8787/admin/#cloud`, with the `ADMIN_PASSWORD` of `site/.dev.vars` (created with `dev` if the file is
+missing). `CLOUD_PORT` picks another port. To point any build at another server, set `SKITCHCRAFT_CLOUD_URL`.
+
 The branch rules (commits, translations, checks before a pull request) are in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Linux
