@@ -13,7 +13,7 @@ const CONFIRMS = {
   reactivate_owner: "Reactivate this device? Its remaining links work again.",
 };
 
-export function createCloud({ $, el, tile, count, stamp, size, getJson, postJson, segment, lineChart, barChart, buckets, breakdownRow, startOfDay, startOfWeek, addDays }) {
+export function createCloud({ $, el, tile, count, stamp, size, getJson, postJson, segment, lineChart, barChart, buckets, breakdownRow, startOfDay, startOfWeek, addDays, onStats }) {
   const state = { view: "overview", days: 30, stats: null, reports: null, log: null, list: null, offset: 0, owner: "", reportStatus: "open", shown: null };
 
   const date = (value) => (value ? stamp.format(Date.parse(value)) : "");
@@ -49,9 +49,11 @@ export function createCloud({ $, el, tile, count, stamp, size, getJson, postJson
       $("cl-badge").hidden = !openCount;
       $("cl-badge").textContent = count.format(openCount);
       render();
+      onStats(true);
       await loadList();
     } catch (error) {
       status(`Could not load Cloud (${error.message}).`);
+      onStats(false);
     }
   }
 
@@ -388,5 +390,9 @@ export function createCloud({ $, el, tile, count, stamp, size, getJson, postJson
   // A click on the backdrop closes the preview.
   $("cl-dialog").addEventListener("click", (event) => event.target === $("cl-dialog") && $("cl-dialog").close());
 
-  return { load, render };
+  const setView = (view) => {
+    if (VIEWS.includes(view)) state.view = view;
+  };
+
+  return { load, render, setView, stats: () => state.stats };
 }

@@ -1,7 +1,8 @@
-// The admin page (src/admin.js serves it at /admin/, behind the password): the waitlist, the feedback, the downloads,
-// the releases and Cloud (cloud.js).
+// The admin page (src/admin.js serves it at /admin/, behind the password): Home (home.js), the waitlist, the feedback,
+// the downloads, the releases and Cloud (cloud.js).
 // Data comes from /admin/api/*; everything is drawn here, with no library. User text only ever goes in textContent.
 import { createCloud } from "./cloud.js";
+import { createHome } from "./home.js";
 
 const NS = "http://www.w3.org/2000/svg";
 const DAY = 86_400_000;
@@ -10,7 +11,7 @@ const KIND_NAMES = { bug: "Bug", idea: "Idea", praise: "Praise", crash: "Crash",
 const KIND_PLURALS = { bug: "Bugs", idea: "Ideas", praise: "Praise", crash: "Crashes", other: "Other" };
 const PLATFORM_NAMES = { macos: "macOS", windows: "Windows", linux: "Linux", unknown: "Unknown" };
 const DOWNLOAD_PLATFORMS = { macos: "macOS", windows: "Windows", linux: "Linux (AppImage)", "linux-deb": "Linux (.deb)", "linux-rpm": "Linux (.rpm)", "linux-flatpak": "Linux (Flatpak)", "linux-arm64": "Linux ARM64 (AppImage)", "linux-arm64-deb": "Linux ARM64 (.deb)", "linux-arm64-rpm": "Linux ARM64 (.rpm)", "linux-arm64-flatpak": "Linux ARM64 (Flatpak)" };
-const TABS = ["waitlist", "feedback", "downloads", "releases", "cloud"];
+const TABS = ["home", "waitlist", "feedback", "downloads", "releases", "cloud"];
 const TABLE_PAGE = 50;
 
 const $ = (id) => document.getElementById(id);
@@ -242,7 +243,7 @@ function tile(label, value, sub) {
 
 // ---- data ----
 
-const state = { tab: "waitlist", waitlist: null, feedback: null, downloads: null, releases: null, days: 30, fbKind: "", fbDone: "open", picked: null, tableAll: false, wlPlatform: "", wlSent: "", dlKind: "install", dlDays: 30, dlPlatform: "", dlSource: "" };
+const state = { tab: "home", failed: new Set(), waitlist: null, feedback: null, downloads: null, releases: null, days: 30, fbKind: "", fbDone: "open", picked: null, tableAll: false, wlPlatform: "", wlSent: "", dlKind: "install", dlDays: 30, dlPlatform: "", dlSource: "" };
 
 async function getJson(path) {
   const response = await fetch(path, { credentials: "same-origin", cache: "no-store" });
@@ -267,41 +268,53 @@ function setStatus(text) {
 }
 
 let cloud;
+let home;
+
+/** A link to one message (/admin/#feedback/<key>, as in the GitHub issue of a report with an e-mail) opens it. */
+function openLinked() {
+  const linked = /^#feedback\/(.+)$/.exec(location.hash);
+  if (!linked || state.tab !== "feedback" || !state.feedback) return;
+  try {
+    const key = decodeURIComponent(linked[1]);
+    if (state.picked !== key) void pick(key);
+  } catch {
+    // a broken link opens the list only
+  }
+}
 
 async function load() {
+  state.failed.clear();
   void cloud.load(); // on its own: a Cloud failure leaves the other tabs
   setStatus("Loading…");
-  try {
-    const [waitlist, feedback, downloads, releases] = await Promise.all(
-      ["waitlist", "feedback", "downloads", "releases"].map((name) => getJson(`/admin/api/${name}`)),
-    );
-    for (const list of [waitlist, feedback, downloads]) {
-      list.records = list.records.map((r) => ({ ...r, time: timeOf(r) })).sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
-    }
-    state.waitlist = waitlist;
-    state.feedback = feedback;
-    state.downloads = downloads;
-    state.releases = releases;
-    const pending = waitlist.pending + feedback.pending + downloads.pending;
-    setStatus(pending ? `${count.format(pending)} older records are not counted yet: they are being indexed. Reload to see them.` : "");
-    render();
-    // A link to one message (/admin/#feedback/<key>, as in the GitHub issue of a report with an e-mail) opens it.
-    const linked = /^#feedback\/(.+)$/.exec(location.hash);
-    if (linked && state.tab === "feedback" && !state.picked) {
+  // Each list is shown as soon as it arrives, and one that fails leaves the others.
+  const errors = [];
+  await Promise.all(
+    ["waitlist", "feedback", "downloads", "releases"].map(async (name) => {
       try {
-        void pick(decodeURIComponent(linked[1]));
-      } catch {
-        // a broken link opens the list only
+        const data = await getJson(`/admin/api/${name}`);
+        data.records &&= data.records.map((r) => ({ ...r, time: timeOf(r) })).sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
+        state[name] = data;
+        if (state.tab === name || state.tab === "home") render();
+        if (name === "feedback") openLinked();
+      } catch (error) {
+        state.failed.add(name);
+        errors.push(error.message);
+        if (state.tab === "home") render();
       }
-    }
-  } catch (error) {
-    setStatus(`Could not load the data (${error.message}).`);
-  }
+    }),
+  );
+  const pending = ["waitlist", "feedback", "downloads"].reduce((n, name) => n + (state[name]?.pending ?? 0), 0);
+  if (errors.length) setStatus(`Could not load the data (${errors.join(", ")}).`);
+  else setStatus(pending ? `${count.format(pending)} older records are not counted yet: they are being indexed. Reload to see them.` : "");
 }
 
 function render() {
   if (state.tab === "cloud") return cloud.render();
-  if (!state.waitlist) return;
+  if (state.tab === "home") {
+    const { waitlist, feedback, downloads, releases, failed } = state;
+    return home.render({ waitlist, feedback, downloads, releases, failed, cloud: cloud.stats() });
+  }
+  if (!state[state.tab]) return;
   if (state.tab === "waitlist") renderWaitlist();
   else if (state.tab === "feedback") renderFeedback();
   else if (state.tab === "downloads") renderDownloads();
@@ -986,8 +999,20 @@ function showTab(tab, focus = false) {
   render();
 }
 
+/** Shows what the address names: "#<tab>", "#cloud/<view>" or "#feedback/<key>". */
+function route() {
+  const [tab, rest] = location.hash.slice(1).split("/");
+  if (tab === "cloud" && rest) cloud.setView(rest);
+  showTab(TABS.includes(tab) ? tab : "home");
+  openLinked();
+}
+
 function init() {
-  cloud = createCloud({ $, el, tile, count, stamp, size, getJson, postJson, segment, lineChart, barChart, buckets, breakdownRow, startOfDay, startOfWeek, addDays });
+  cloud = createCloud({ $, el, tile, count, stamp, size, getJson, postJson, segment, lineChart, barChart, buckets, breakdownRow, startOfDay, startOfWeek, addDays, onStats: (ok) => {
+    if (!ok) state.failed.add("cloud");
+    if (state.tab === "home") render();
+  } });
+  home = createHome({ $, el, count, stamp, dayFormat, breakdown, downloadSource, downloadSystem, kindNames: KIND_NAMES, targets: Object.keys(DOWNLOAD_PLATFORMS).length });
   TABS.forEach((name, i) => {
     const button = $(`tab-${name}`);
     button.addEventListener("click", () => showTab(name));
@@ -1011,7 +1036,11 @@ function init() {
     clearTimeout(resize);
     resize = setTimeout(render, 150);
   });
-  showTab(TABS.find((name) => location.hash === `#${name}` || location.hash.startsWith(`#${name}/`)) ?? "waitlist");
+  addEventListener("hashchange", () => {
+    route();
+    scrollTo(0, 0);
+  });
+  route();
   load();
 }
 

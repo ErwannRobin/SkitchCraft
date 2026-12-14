@@ -77,6 +77,7 @@ test("the right password opens the page, its files and no cache", async () => {
   const js = await get("/admin/app.js");
   assert.equal(await js.text(), "asset:/admin/app.js");
   assert.equal(js.headers.get("Cache-Control"), "no-store");
+  assert.equal(await (await get("/admin/home.js")).text(), "asset:/admin/home.js");
   const bare = await get("/admin");
   assert.equal(bare.status, 308);
   assert.equal(bare.headers.get("Location"), `${BASE}/admin/`);

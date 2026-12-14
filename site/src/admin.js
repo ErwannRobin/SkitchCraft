@@ -1,6 +1,6 @@
-// The admin page: /admin/ shows the waitlist, the feedback sent from the app, the downloads, the releases and Cloud. Everything under /admin needs the
+// The admin page: /admin/ shows a home summary with links to related pages, the waitlist, the feedback sent from the app, the downloads, the releases and Cloud. Everything under /admin needs the
 // password in the Worker secret ADMIN_PASSWORD (HTTP Basic auth, any user name); without that secret /admin is a 404.
-//   GET /admin/                     the page (its script and styles are public/admin/app.js and public/admin/admin.css)
+//   GET /admin/                     the page (its scripts and styles are in public/admin/)
 //   GET /admin/api/waitlist         every sign-up: { records: [{ email, platform, locale, country, source, createdAt,
 //                                   sentAt, tags }], pending }
 //   POST /admin/api/waitlist/update { email, sent?: boolean, tags?: [string] }  marks a sign-up sent (or not), sets its
@@ -338,6 +338,7 @@ export async function handleAdmin(request, env) {
         return await releaseFile(request, url, env);
       case "/admin/app.js":
       case "/admin/cloud.js":
+      case "/admin/home.js":
       case "/admin/admin.css": {
         const asset = await env.ASSETS.fetch(request);
         const response = new Response(asset.body, asset);
@@ -353,6 +354,10 @@ export async function handleAdmin(request, env) {
   }
 }
 
+const REPO = "https://github.com/ErwannRobin/SkitchCraft";
+/** A list of links that open in a new tab, so the admin page stays. */
+const links = (list) => `<ul>${list.map(([href, text]) => `<li><a href="${href}" target="_blank" rel="noopener">${text} <span aria-hidden="true">↗</span></a></li>`).join("")}</ul>`;
+
 const PAGE_HTML = `<!doctype html>
 <html lang="en">
 <head>
@@ -367,7 +372,8 @@ const PAGE_HTML = `<!doctype html>
 <header class="top">
   <h1>SkitchCraft <span>admin</span></h1>
   <nav class="tabs" role="tablist" aria-label="Sections">
-    <button role="tab" id="tab-waitlist" aria-controls="waitlist" aria-selected="true">Waitlist</button>
+    <button role="tab" id="tab-home" aria-controls="home" aria-selected="true">Home</button>
+    <button role="tab" id="tab-waitlist" aria-controls="waitlist" aria-selected="false" tabindex="-1">Waitlist</button>
     <button role="tab" id="tab-feedback" aria-controls="feedback" aria-selected="false" tabindex="-1">Feedback</button>
     <button role="tab" id="tab-downloads" aria-controls="downloads" aria-selected="false" tabindex="-1">Downloads</button>
     <button role="tab" id="tab-releases" aria-controls="releases" aria-selected="false" tabindex="-1">Releases</button>
@@ -377,7 +383,34 @@ const PAGE_HTML = `<!doctype html>
 </header>
 <main>
   <p class="note" id="status" role="status"></p>
-  <section id="waitlist" role="tabpanel" aria-labelledby="tab-waitlist">
+  <section id="home" role="tabpanel" aria-labelledby="tab-home">
+    <div class="tiles kpis" id="hm-tiles"></div>
+    <div class="pair">
+      <div><h2>Needs attention</h2><div class="card feed" id="hm-attention"></div></div>
+      <div><h2>Latest open messages</h2><div class="card feed" id="hm-messages"></div></div>
+    </div>
+    <h2>Releases and installs</h2>
+    <div class="breakdowns">
+      <div class="card breakdown release" id="hm-release"></div>
+      <div class="contents" id="hm-sources"></div>
+    </div>
+    <h2>Related pages</h2>
+    <nav class="breakdowns links" aria-label="Related pages">
+      <div class="card breakdown">
+        <h3>Website</h3>
+        ${links([["/", "Home page"], ["/feedback", "Feedback form"], ["/linux", "Linux downloads"], ["/privacy", "Privacy policy"], ["https://skitchcraft.app", "Browser demo"]])}
+      </div>
+      <div class="card breakdown">
+        <h3>Project</h3>
+        ${links([[REPO, "GitHub repository"], [`${REPO}/issues`, "Issues"], [`${REPO}/pulls`, "Pull requests"], [`${REPO}/actions`, "CI runs"], [`${REPO}/releases`, "GitHub releases"]])}
+      </div>
+      <div class="card breakdown">
+        <h3>Operations</h3>
+        ${links([["https://dash.cloudflare.com/?to=/:account/workers-and-pages", "Cloudflare: Workers and logs"], ["https://dash.cloudflare.com/?to=/:account/r2/overview", "Cloudflare: R2 buckets"], ["https://dash.cloudflare.com/?to=/:account/workers/d1", "Cloudflare: D1 databases"], ["/download/latest.json", "Update manifest"], ["/openapi.json", "API description"]])}
+      </div>
+    </nav>
+  </section>
+  <section id="waitlist" role="tabpanel" aria-labelledby="tab-waitlist" hidden>
     <div class="tiles" id="wl-tiles"></div>
     <div class="row">
       <h2>Sign-ups</h2>
