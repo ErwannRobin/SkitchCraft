@@ -67,7 +67,9 @@
     }
   },
   // Pull request previews (.github/workflows/preview-site.yml): `wrangler preview` takes its bindings from this block
-  // only, never from the settings above. Test storage, and no secrets: /admin is a 404 and feedback opens no issue.
+  // only, never from the settings above. Test storage. The one secret is ADMIN_PASSWORD, set on the Preview base config
+  // (npx wrangler preview base-config secret put ADMIN_PASSWORD), so /admin works on previews created afterwards; use another
+  // password than production's, as previews run the code of the pull request. Without GITHUB_TOKEN, feedback opens no issue.
   "previews": {
     "kv_namespaces": [{ "binding": "WAITLIST", "id": "fbb2c736fd21428cbc38747cc8fac395" }],
     "r2_buckets": [

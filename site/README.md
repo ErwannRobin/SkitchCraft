@@ -178,8 +178,13 @@ behind its "View deployment" button; the preview is deleted when the pull reques
 
 - Preview addresses are public.
 - The site's preview takes its bindings from `previews` in `wrangler.jsonc` only: its own KV namespace
-  (`SC_WAITLIST_PREVIEW`) and R2 bucket (`skitchcraft-releases-preview`, empty, so downloads answer 404). It has no
-  secrets: `/admin` answers 404 and feedback opens no GitHub issue. Add a binding there when you add one at the top.
+  (`SC_WAITLIST_PREVIEW`) and R2 bucket (`skitchcraft-releases-preview`, empty, so downloads answer 404). Add a
+  binding there when you add one at the top.
+- The one secret of the previews is `ADMIN_PASSWORD`, so `/admin` works on them. It is set once, on the Preview base
+  config: `npx wrangler preview base-config secret put ADMIN_PASSWORD`. Only previews created afterwards get it; for
+  one that already exists, `npx wrangler preview secret put ADMIN_PASSWORD --name pr-<number>`. Use another password
+  than production's: a preview is public and runs the code of its pull request. Without `GITHUB_TOKEN`, feedback opens
+  no GitHub issue.
   Shared pictures use `skitchcraft-share-preview` (R2) and the D1 database `skitchcraft-share-preview`; apply the
   migrations to it once: `npx wrangler d1 migrations apply skitchcraft-share-preview --remote --config wrangler.d1-preview.jsonc`.
 - Vercel deploys nothing (`git.deploymentEnabled` in the `vercel.json` files).
