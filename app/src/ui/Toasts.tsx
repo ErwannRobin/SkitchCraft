@@ -3,7 +3,7 @@ import { t as tr } from '../i18n';
 import { policiesFor, policyOf, record, setPolicy, useNotifications, type NotifyPolicy, type NotifyType } from './notifications';
 
 export interface ToastAction { label: string; run(): void }
-export interface Toast { id: number; type: NotifyType; kind: 'info' | 'error'; text: string; detail?: string; action?: ToastAction }
+export interface Toast { id: number; type: NotifyType; kind: 'info' | 'error'; text: string; detail?: string; action?: ToastAction; /** Further buttons after `action`. */ more?: ToastAction[] }
 
 /** Most notifications kept at once; older ones are dropped. */
 export const TOAST_MAX = 5;
@@ -18,11 +18,11 @@ export function useToasts() {
   const next = useRef(1);
   const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const clear = useCallback(() => setToasts([]), []);
-  const push = useCallback((type: NotifyType, text: string, detail?: string, action?: ToastAction) => {
+  const push = useCallback((type: NotifyType, text: string, detail?: string, action?: ToastAction, more?: ToastAction[]) => {
     const id = next.current++;
     // every notification goes to the centre; only the types set to "show" pop up
     if (record(type, text, detail) !== 'show') return id;
-    setToasts((t) => addToast(t, { id, type, kind: type === 'error' ? 'error' : 'info', text, detail, action }));
+    setToasts((t) => addToast(t, { id, type, kind: type === 'error' ? 'error' : 'info', text, detail, action, more }));
     return id;
   }, []);
   return { toasts, push, dismiss, clear };
@@ -46,6 +46,7 @@ function Item({ t, onDismiss, paused, depth }: { t: Toast; onDismiss(id: number)
       aria-hidden={hidden || undefined} inert={hidden || undefined}>
       <div className="toast-body"><strong>{tr(t.text)}</strong>{t.detail && <small>{tr(t.detail)}</small>}</div>
       {t.action && <button type="button" className="toast-action" onClick={() => { t.action?.run(); onDismiss(t.id); }}>{tr(t.action.label)}</button>}
+      {t.more?.map((a) => <button key={a.label} type="button" className="toast-action" onClick={() => { a.run(); onDismiss(t.id); }}>{tr(a.label)}</button>)}
       <PolicyMenu type={t.type} open={menu} setOpen={setMenu} onChange={(p) => { if (p !== 'show') onDismiss(t.id); }} />
       <button type="button" className="toast-x" onClick={() => onDismiss(t.id)} aria-label={tr('Dismiss notification')}>×</button>
     </div>

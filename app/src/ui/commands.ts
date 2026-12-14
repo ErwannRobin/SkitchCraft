@@ -90,6 +90,8 @@ export interface CommandHost {
   showHistory(): void;
   /** Share menu: a system service by its title, or "@desktop". */
   share(service: string): void;
+  /** SkitchCraft Cloud (desktop only): publish and copy a link; the list of this device's links. */
+  shareLink?(): void; sharedLinks?(): void;
   newWindow(): void;
   /** Closes this window, asking first when something is unsaved. */
   closeWindow(): void;
@@ -198,6 +200,8 @@ export function buildCommands(h: CommandHost): Command[] {
     c('window.center', 'Center', 'Window', h.centerWindow, { keywords: ['middle', 'window'] }),
     c('window.notifications', 'Notifications', 'Window', h.showNotifications, { shortcut: '⌥⌘N', keywords: ['messages', 'alerts', 'history', 'mute'] }),
     c('window.history', 'Action History', 'Edit', h.showHistory, { shortcut: '⌘Y', keywords: ['undo', 'steps', 'versions', 'fork', 'timeline'] }),
+    ...(h.shareLink ? [c('file.shareLink', 'Share link', 'Share', h.shareLink, { shortcut: '⇧⌘U', keywords: ['publish', 'upload', 'url', 'cloud', 'skitchcraft.com', 'public'], disabled: onDoc })] : []),
+    ...(h.sharedLinks ? [c('file.sharedLinks', 'Shared links…', 'Share', h.sharedLinks, { keywords: ['published', 'cloud', 'delete link', 'uploads'] })] : []),
     c('share.@desktop', 'Set Desktop Picture', 'Share', () => h.share('@desktop'), { keywords: ['wallpaper', 'background'], disabled: onDoc }),
     c('file.newWindow', 'New window', 'File', h.newWindow, { shortcut: '⌘N', keywords: ['another', 'workspace'] }),
     c('edit.paste', 'Paste', 'Edit', h.pasteImage, { shortcut: '⌘V', keywords: ['clipboard', 'image', 'layer'] }),

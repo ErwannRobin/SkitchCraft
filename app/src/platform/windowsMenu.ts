@@ -37,6 +37,7 @@ export function windowsMenus(recordScreenAsks: boolean): MenuDef[] {
       { recents: true, label: 'Open Recent' }, item('file.newFromClipboard', 'New from Clipboard'), sep,
       item('file.close', 'Close Image', '⌘W'), item('file.closeWindow', 'Close Window', '⇧⌘W'), item('file.save', 'Save', '⌘S'),
       item('file.saveAs', 'Save As / Export…', '⇧⌘S'), item('file.saveDocument', 'Save Editable Document…', '⌥⌘S'), sep,
+      item('file.shareLink', 'Share Link', '⇧⌘U'), item('file.sharedLinks', 'Shared Links…'), sep,
       item('view.compare', 'Compare With…'), sep,
       item('app.settings', 'Settings…', '⌘,'),
     ] },

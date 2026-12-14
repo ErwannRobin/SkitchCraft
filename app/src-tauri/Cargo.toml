@@ -40,7 +40,14 @@ serde_json = "1"
 dunce = "1"
 arboard = "3"
 base64 = "0.23"
-image = { version = "0.25", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png", "webp"] }
+# SkitchCraft Cloud (publish.rs): HTTPS to skitchcraft.com, the device key, lossless WebP. All already in the build
+# (reqwest through the updater, getrandom and webp through other crates): no new crate.
+# Same TLS setup as the updater: rustls with the ring provider (installed before the first request).
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+getrandom = "0.3"
+webp = { version = "0.3.1", default-features = false }
 sc-engine = { path = "../../crates/sc-engine" }
 sc-annotate = { path = "../../crates/sc-annotate" }
 sc-folder = { path = "../../crates/sc-folder" }
@@ -69,11 +76,17 @@ tempfile = "3"
 image = { version = "0.25", default-features = false, features = ["gif"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# the device key of SkitchCraft Cloud in the Keychain (publish.rs)
+security-framework = "3"
 # window full screen button, Share menu (NSSharingService), desktop picture (NSWorkspace)
 objc2 = "0.6"
 objc2-foundation = "0.3"
 objc2-app-kit = "0.3"
 block2 = "0.6"
+
+[target.'cfg(windows)'.dependencies]
+# the device key of SkitchCraft Cloud in the Credential Manager (publish.rs)
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Credentials"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # the window fades while a file is dragged out of it (windows.rs, set_drag_faded); the version Tauri uses

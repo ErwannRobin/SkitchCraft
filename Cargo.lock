@@ -4682,6 +4682,7 @@ dependencies = [
  "base64 0.23.1",
  "block2",
  "dunce",
+ "getrandom 0.3.4",
  "gtk",
  "image",
  "log",
@@ -4689,6 +4690,8 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "os_info",
+ "reqwest",
+ "rustls",
  "sc-annotate",
  "sc-capture",
  "sc-db",
@@ -4699,6 +4702,7 @@ dependencies = [
  "sc-ora",
  "sc-pdf",
  "sc-savefile",
+ "security-framework",
  "serde",
  "serde_json",
  "tauri",
@@ -4711,6 +4715,8 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tempfile",
+ "webp",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -14,6 +14,7 @@ import { annotationsOnly, applyEdit, canvas, findContent, flatten, encode, regio
 import { NO_METADATA, parseExif } from './web/exif';
 import { SAVED_FOLDER, mimeOf, pickOpenHandles, pickSavePath as pickWebSavePath, rememberHandle, writeFile, writtenFile } from './web/files';
 import { readZip } from './web/zip';
+import type { CloudBackend, Publication, Published, Sidecar } from './cloud';
 
 /** A system sharing service for a picture: its title (what `shareFile` takes) and its icon as a PNG data URL. */
 /** "Record sized window": the window `id` made `width` x `height` pixels of video (`record_screen`'s `sized`). */
@@ -124,6 +125,10 @@ export interface Backend {
   shareServices?(): Promise<ShareService[]>;
   /** Cloud provider folders found on this computer (iCloud Drive, Dropbox, Google Drive, OneDrive, Box). */
   cloudFolders?(): Promise<CloudFolder[]>;
+  /** SkitchCraft Cloud (lib/cloud.ts): publish to skitchcraft.com, list and delete this device's links. Desktop only. */
+  cloudPublish?: CloudBackend['cloudPublish'];
+  cloudList?: CloudBackend['cloudList'];
+  cloudDelete?: CloudBackend['cloudDelete'];
   openUrl(url: string): Promise<void>;
   /** An editable document of the picture with these annotations, in a temporary folder (to open a fork). */
   forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string): Promise<string>;
@@ -464,6 +469,12 @@ class TauriBackend implements Backend {
   shareFile(title: string, path: string) { return this.inv!<void>('share_file', { title, path }); }
   shareServices() { return this.inv!<ShareService[]>('share_services', {}); }
   cloudFolders() { return this.inv!<CloudFolder[]>('cloud_folders', {}); }
+  async cloudPublish(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null, title: string, sidecar: Sidecar | null) {
+    await this.syncEmoji(annotations);
+    return this.inv!<Published>('cloud_publish', { docId, annotations, crop, pad, title, sidecar });
+  }
+  cloudList() { return this.inv!<Publication[]>('cloud_list', {}); }
+  cloudDelete(id: string) { return this.inv!<void>('cloud_delete', { id }); }
   setDesktopPicture(path: string) { return this.inv!<void>('set_desktop_picture', { path }); }
   openUrl(url: string) { return this.inv!<void>('open_url', { url }); }
   forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string) {

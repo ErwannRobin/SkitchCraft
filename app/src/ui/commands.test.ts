@@ -278,3 +278,12 @@ describe('Read QR codes and barcodes', () => {
     expect(read({})).toBeUndefined();
   });
 });
+
+describe('SkitchCraft Cloud commands', () => {
+  it('are listed only where the app can publish', () => {
+    expect(buildCommands(host()).some((c) => c.id === 'file.shareLink')).toBe(false);
+    const cmds = buildCommands(host({ shareLink: () => {}, sharedLinks: () => {} }));
+    expect(cmds.find((c) => c.id === 'file.shareLink')).toMatchObject({ shortcut: '⇧⌘U', group: 'Share', disabled: null });
+    expect(cmds.some((c) => c.id === 'file.sharedLinks')).toBe(true);
+  });
+});

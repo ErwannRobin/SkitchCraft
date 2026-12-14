@@ -1,0 +1,713 @@
+//! SkitchCraft Cloud, stage 1 (issue #243): publish the current picture to skitchcraft.com and get a public link,
+//! with no account. Only on an explicit action of the user.
+//!
+//! What leaves the computer is the flattened picture, rendered by the same pipeline as a local export (redactions
+//! burned in and verified on the pixels), encoded fresh from those pixels (so no EXIF, position or camera data), then
+//! **decoded again and compared with the verified pixels**: the redactions are checked on the very bytes that are
+//! uploaded. The editable document is never uploaded. The device key (256 random bits) lives in the system keychain
+//! (macOS Keychain, Windows Credential Manager) or, on Linux, in a private file of the app's data folder; it is sent
+//! only in the `Authorization` header and never logged.
+
+use std::time::Duration;
+
+use base64::Engine as _;
+use sc_annotate::{Annotation, Rect};
+use sc_engine::Raster;
+use serde::{Deserialize, Serialize};
+use tauri::AppHandle;
+
+use crate::commands::{Padding, Shared, blocking, render_pipeline};
+use crate::error::CmdError;
+
+/// The service, overridable for development and previews with `SKITCHCRAFT_CLOUD_URL` (an origin, no trailing slash).
+const DEFAULT_ORIGIN: &str = "https://skitchcraft.com";
+/// Same limits as the server (site/src/share.js); checked here first to give a clear message without uploading.
+pub const MAX_BYTES: usize = 25 * 1024 * 1024;
+pub const MAX_PIXELS: u64 = 100_000_000;
+/// Largest side of a WebP picture; bigger ones are published as PNG.
+const WEBP_MAX_SIDE: u32 = 16383;
+
+fn origin() -> String {
+    std::env::var("SKITCHCRAFT_CLOUD_URL")
+        .ok()
+        .and_then(|s| allowed_origin(&s))
+        .unwrap_or_else(|| DEFAULT_ORIGIN.to_owned())
+}
+
+/// A service origin the device key may be sent to: https, or plain http to this computer only (for development).
+fn allowed_origin(value: &str) -> Option<String> {
+    let url = reqwest::Url::parse(value).ok()?;
+    let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    let ok = url.scheme() == "https" || (url.scheme() == "http" && local);
+    (ok && url.username().is_empty() && url.password().is_none())
+        .then(|| value.trim_end_matches('/').to_owned())
+}
+
+// ---- the picture ----
+
+/// The file to upload: its bytes, extension and MIME type.
+#[derive(Debug)]
+pub struct Encoded {
+    pub bytes: Vec<u8>,
+    pub mime: &'static str,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Encodes the verified raster for upload: lossless WebP (the smallest lossless format for screenshots), or PNG when
+/// a side is too long for WebP. Lossless, so the file can be compared with the pixels exactly.
+pub fn encode_for_upload(raster: &Raster) -> Result<Encoded, CmdError> {
+    let (bytes, mime) = if raster.width <= WEBP_MAX_SIDE && raster.height <= WEBP_MAX_SIDE {
+        let memory =
+            webp::Encoder::from_rgba(&raster.pixels, raster.width, raster.height).encode_lossless();
+        (memory.to_vec(), "image/webp")
+    } else {
+        (
+            sc_engine::encode(raster, sc_engine::ExportFormat::Png)?,
+            "image/png",
+        )
+    };
+    Ok(Encoded {
+        bytes,
+        mime,
+        width: raster.width,
+        height: raster.height,
+    })
+}
+
+/// Decodes the encoded file and checks that it holds exactly the verified pixels (the redactions included). Fully
+/// transparent pixels may differ in colour (the WebP encoder drops what cannot be seen); everything else must match.
+pub fn verify_upload(encoded: &Encoded, raster: &Raster) -> Result<(), CmdError> {
+    let format = if encoded.mime == "image/webp" {
+        image::ImageFormat::WebP
+    } else {
+        image::ImageFormat::Png
+    };
+    let decoded = image::load_from_memory_with_format(&encoded.bytes, format)
+        .map_err(|e| {
+            CmdError::new(
+                "redaction_failed",
+                format!("the file to upload could not be read back: {e}"),
+            )
+        })?
+        .to_rgba8();
+    if decoded.width() != raster.width || decoded.height() != raster.height {
+        return Err(CmdError::new(
+            "redaction_failed",
+            "the file to upload does not have the picture's size",
+        ));
+    }
+    let same = decoded
+        .as_raw()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(raster.pixels.as_chunks::<4>().0)
+        .all(|(a, b)| a == b || (a[3] == 0 && b[3] == 0));
+    if !same {
+        return Err(CmdError::new(
+            "redaction_failed",
+            "the file to upload differs from the verified picture; nothing was uploaded",
+        ));
+    }
+    Ok(())
+}
+
+/// Checks the limits of the service before uploading.
+pub fn check_limits(encoded: &Encoded) -> Result<(), CmdError> {
+    if u64::from(encoded.width) * u64::from(encoded.height) > MAX_PIXELS {
+        return Err(CmdError::new("too_large", "too_many_pixels"));
+    }
+    if encoded.bytes.len() > MAX_BYTES {
+        return Err(CmdError::new("too_large", "too_large"));
+    }
+    Ok(())
+}
+
+// ---- the device key ----
+
+/// 32 random bytes, base64url without padding (43 characters): what the server expects.
+fn new_device_key() -> Result<String, CmdError> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes)
+        .map_err(|e| CmdError::new("unavailable", format!("no random source: {e}")))?;
+    Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes))
+}
+
+fn valid_key(key: &str) -> bool {
+    key.len() == 43
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// The device key, created and stored the first time.
+fn device_key(app: &AppHandle) -> Result<String, CmdError> {
+    if let Some(key) = keystore::load(app)?.filter(|k| valid_key(k)) {
+        return Ok(key);
+    }
+    let key = new_device_key()?;
+    keystore::save(app, &key)?;
+    Ok(key)
+}
+
+/// The device key if one exists (listing and deleting never create one).
+fn existing_device_key(app: &AppHandle) -> Result<Option<String>, CmdError> {
+    Ok(keystore::load(app)?.filter(|k| valid_key(k)))
+}
+
+#[cfg(target_os = "macos")]
+mod keystore {
+    use super::CmdError;
+    use security_framework::passwords::{get_generic_password, set_generic_password};
+
+    const SERVICE: &str = "com.skitchcraft.cloud";
+    const ACCOUNT: &str = "device-key";
+    // errSecItemNotFound
+    const NOT_FOUND: i32 = -25300;
+
+    pub fn load(_app: &tauri::AppHandle) -> Result<Option<String>, CmdError> {
+        match get_generic_password(SERVICE, ACCOUNT) {
+            Ok(bytes) => Ok(String::from_utf8(bytes).ok()),
+            Err(e) if e.code() == NOT_FOUND => Ok(None),
+            Err(e) => Err(CmdError::new(
+                "unavailable",
+                format!("keychain: {}", e.code()),
+            )),
+        }
+    }
+
+    pub fn save(_app: &tauri::AppHandle, key: &str) -> Result<(), CmdError> {
+        set_generic_password(SERVICE, ACCOUNT, key.as_bytes())
+            .map_err(|e| CmdError::new("unavailable", format!("keychain: {}", e.code())))
+    }
+}
+
+#[cfg(windows)]
+mod keystore {
+    use super::CmdError;
+    use windows_sys::Win32::Foundation::{ERROR_NOT_FOUND, FILETIME, GetLastError};
+    use windows_sys::Win32::Security::Credentials::{
+        CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredFree, CredReadW, CredWriteW,
+    };
+
+    fn target() -> Vec<u16> {
+        "SkitchCraft Cloud device key"
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect()
+    }
+
+    pub fn load(_app: &tauri::AppHandle) -> Result<Option<String>, CmdError> {
+        let name = target();
+        let mut found: *mut CREDENTIALW = std::ptr::null_mut();
+        // SAFETY: `name` is NUL-terminated and outlives the call; `found` is freed with CredFree below.
+        let ok = unsafe { CredReadW(name.as_ptr(), CRED_TYPE_GENERIC, 0, &mut found) };
+        if ok == 0 || found.is_null() {
+            // Only a missing key may be replaced by a new one: any other failure would lose the shared pictures.
+            // SAFETY: reads the calling thread's last error, set by CredReadW.
+            let error = unsafe { GetLastError() };
+            if error == ERROR_NOT_FOUND {
+                return Ok(None);
+            }
+            return Err(CmdError::new(
+                "unavailable",
+                format!("credential manager: {error}"),
+            ));
+        }
+        // SAFETY: CredReadW succeeded, so `found` points to a credential whose blob has CredentialBlobSize bytes.
+        let key = unsafe {
+            let c = &*found;
+            let blob = std::slice::from_raw_parts(c.CredentialBlob, c.CredentialBlobSize as usize);
+            let key = String::from_utf8(blob.to_vec()).ok();
+            CredFree(found as *const _);
+            key
+        };
+        Ok(key)
+    }
+
+    pub fn save(_app: &tauri::AppHandle, key: &str) -> Result<(), CmdError> {
+        let mut name = target();
+        let mut blob = key.as_bytes().to_vec();
+        let credential = CREDENTIALW {
+            Flags: 0,
+            Type: CRED_TYPE_GENERIC,
+            TargetName: name.as_mut_ptr(),
+            Comment: std::ptr::null_mut(),
+            LastWritten: FILETIME {
+                dwLowDateTime: 0,
+                dwHighDateTime: 0,
+            },
+            CredentialBlobSize: blob.len() as u32,
+            CredentialBlob: blob.as_mut_ptr(),
+            Persist: CRED_PERSIST_LOCAL_MACHINE,
+            AttributeCount: 0,
+            Attributes: std::ptr::null_mut(),
+            TargetAlias: std::ptr::null_mut(),
+            UserName: std::ptr::null_mut(),
+        };
+        // SAFETY: every pointer in `credential` points into buffers that live until the call returns.
+        let ok = unsafe { CredWriteW(&credential, 0) };
+        if ok == 0 {
+            return Err(CmdError::new(
+                "unavailable",
+                "credential manager refused the key",
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Linux (and any other system): a file only the user can read, in the app's private data folder. Not every
+/// desktop has a running Secret Service, and the key only lists and deletes this device's shared pictures.
+#[cfg(not(any(target_os = "macos", windows)))]
+mod keystore {
+    use super::CmdError;
+    use std::path::PathBuf;
+    use tauri::Manager;
+
+    fn path(app: &tauri::AppHandle) -> Result<PathBuf, CmdError> {
+        let dir = app
+            .path()
+            .app_data_dir()
+            .map_err(|e| CmdError::new("unavailable", format!("no app data directory: {e}")))?;
+        Ok(dir.join("cloud-device-key"))
+    }
+
+    pub fn load(app: &tauri::AppHandle) -> Result<Option<String>, CmdError> {
+        match std::fs::read_to_string(path(app)?) {
+            Ok(s) => Ok(Some(s.trim().to_owned())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    pub fn save(app: &tauri::AppHandle, key: &str) -> Result<(), CmdError> {
+        let file = path(app)?;
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        write_private(&file, key)
+    }
+
+    #[cfg(unix)]
+    pub(super) fn write_private(file: &std::path::Path, key: &str) -> Result<(), CmdError> {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let tmp = file.with_extension("tmp");
+        // A leftover temporary file may have a wider mode: remove it, and create the new one exclusively.
+        match std::fs::remove_file(&tmp) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&tmp)?;
+        f.write_all(key.as_bytes())?;
+        f.sync_all()?;
+        std::fs::rename(&tmp, file)?;
+        Ok(())
+    }
+
+    #[cfg(not(unix))]
+    pub(super) fn write_private(file: &std::path::Path, key: &str) -> Result<(), CmdError> {
+        std::fs::write(file, key)?;
+        Ok(())
+    }
+}
+
+// ---- the service ----
+
+/// A publication as the service describes it (snake_case on the wire, camelCase for the UI).
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all(serialize = "camelCase"))]
+pub struct Publication {
+    pub id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub status: String,
+    pub url: String,
+    pub raw_url: String,
+    pub permanent_url: String,
+    pub permanent_raw_url: String,
+    pub format: String,
+    pub width: u32,
+    pub height: u32,
+    pub bytes: u64,
+    pub created_at: String,
+    #[serde(default)]
+    pub last_viewed_at: Option<String>,
+    #[serde(default)]
+    pub expires_at: Option<String>,
+    #[serde(default)]
+    pub views: u64,
+}
+
+#[derive(Debug, Deserialize)]
+struct ListAnswer {
+    exports: Vec<Publication>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ErrorAnswer {
+    error: String,
+}
+
+/// The error the UI shows for an answer of the service. `code` is `rejected` with the service's reason as message
+/// (too_large, too_many_pixels, unsupported_format, malformed, rate_limited, busy, suspended, refused…).
+fn service_error(status: u16, body: &[u8]) -> CmdError {
+    let reason = serde_json::from_slice::<ErrorAnswer>(body)
+        .map(|e| e.error)
+        .unwrap_or_else(|_| format!("http_{status}"));
+    let reason: String = reason
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .take(40)
+        .collect();
+    match status {
+        401 | 403 | 413 | 415 | 422 | 429 | 400 => CmdError::new("rejected", reason),
+        404 => CmdError::new("not_found", reason),
+        _ => CmdError::new("unavailable", reason),
+    }
+}
+
+fn network_error(e: reqwest::Error) -> CmdError {
+    if e.is_timeout() {
+        CmdError::new("offline", "timeout")
+    } else if e.is_connect() || e.is_request() {
+        CmdError::new("offline", "no_connection")
+    } else {
+        CmdError::new("unavailable", "network")
+    }
+}
+
+fn client() -> Result<reqwest::Client, CmdError> {
+    // reqwest is built without a TLS provider of its own (as for the updater): use ring.
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(180))
+        .user_agent(concat!("SkitchCraft/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|e| CmdError::new("unavailable", format!("http client: {e}")))
+}
+
+/// The multipart body of an upload: the picture, then its title and sidecar as JSON.
+pub fn multipart_body(boundary: &str, encoded: &Encoded, meta: &serde_json::Value) -> Vec<u8> {
+    let ext = if encoded.mime == "image/webp" {
+        "webp"
+    } else {
+        "png"
+    };
+    let mut body = Vec::with_capacity(encoded.bytes.len() + 4096);
+    body.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"picture.{ext}\"\r\nContent-Type: {}\r\n\r\n",
+            encoded.mime
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(&encoded.bytes);
+    body.extend_from_slice(
+        format!("\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"meta\"\r\nContent-Type: application/json\r\n\r\n").as_bytes(),
+    );
+    body.extend_from_slice(meta.to_string().as_bytes());
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    body
+}
+
+/// What the UI gets after publishing: the publication, and whether this same picture had been published before.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Published {
+    #[serde(flatten)]
+    pub publication: Publication,
+    pub reused: bool,
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn cloud_publish(
+    app: AppHandle,
+    state: Shared<'_>,
+    doc_id: u64,
+    annotations: Vec<Annotation>,
+    crop: Option<Rect>,
+    pad: Option<Padding>,
+    title: String,
+    sidecar: Option<serde_json::Value>,
+) -> Result<Published, CmdError> {
+    let state = state.inner().clone();
+    // Render, verify, encode and verify the file again, off the main thread.
+    let encoded = blocking(move || {
+        let rendered = render_pipeline(&state, doc_id, &annotations, crop.as_ref(), pad.as_ref())?;
+        if u64::from(rendered.raster.width) * u64::from(rendered.raster.height) > MAX_PIXELS {
+            return Err(CmdError::new("too_large", "too_many_pixels"));
+        }
+        let encoded = encode_for_upload(&rendered.raster)?;
+        verify_upload(&encoded, &rendered.raster)?;
+        check_limits(&encoded)?;
+        Ok(encoded)
+    })
+    .await?;
+    let key = {
+        let app = app.clone();
+        blocking(move || device_key(&app)).await?
+    };
+    let mut boundary = [0u8; 12];
+    getrandom::fill(&mut boundary)
+        .map_err(|e| CmdError::new("unavailable", format!("no random source: {e}")))?;
+    let boundary = format!(
+        "skitchcraft-{}",
+        boundary
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    );
+    let meta = serde_json::json!({
+        "title": title.chars().take(120).collect::<String>(),
+        "app_version": env!("CARGO_PKG_VERSION"),
+        "sidecar": sidecar,
+    });
+    let body = multipart_body(&boundary, &encoded, &meta);
+    let response = client()?
+        .post(format!("{}/api/share/exports", origin()))
+        .bearer_auth(&key)
+        .header(
+            "Content-Type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(body)
+        .send()
+        .await
+        .map_err(network_error)?;
+    let status = response.status().as_u16();
+    let bytes = response.bytes().await.map_err(network_error)?;
+    if !(200..300).contains(&status) {
+        log::warn!("cloud publish refused: {status}");
+        return Err(service_error(status, &bytes));
+    }
+    let publication: Publication =
+        serde_json::from_slice(&bytes).map_err(|_| CmdError::new("unavailable", "bad_answer"))?;
+    Ok(Published {
+        publication,
+        reused: status == 200,
+    })
+}
+
+#[tauri::command]
+pub async fn cloud_list(app: AppHandle) -> Result<Vec<Publication>, CmdError> {
+    let key = {
+        let app = app.clone();
+        blocking(move || existing_device_key(&app)).await?
+    };
+    let Some(key) = key else {
+        return Ok(Vec::new()); // nothing was ever published from this device
+    };
+    let response = client()?
+        .get(format!("{}/api/share/exports", origin()))
+        .bearer_auth(&key)
+        .send()
+        .await
+        .map_err(network_error)?;
+    let status = response.status().as_u16();
+    let bytes = response.bytes().await.map_err(network_error)?;
+    if status != 200 {
+        return Err(service_error(status, &bytes));
+    }
+    serde_json::from_slice::<ListAnswer>(&bytes)
+        .map(|a| a.exports)
+        .map_err(|_| CmdError::new("unavailable", "bad_answer"))
+}
+
+#[tauri::command]
+pub async fn cloud_delete(app: AppHandle, id: String) -> Result<(), CmdError> {
+    if id.is_empty() || id.len() > 32 || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Err(CmdError::invalid("bad id"));
+    }
+    let key = {
+        let app = app.clone();
+        blocking(move || existing_device_key(&app)).await?
+    };
+    let Some(key) = key else {
+        return Err(CmdError::new("not_found", "not_found"));
+    };
+    let response = client()?
+        .delete(format!("{}/api/share/exports/{id}", origin()))
+        .bearer_auth(&key)
+        .send()
+        .await
+        .map_err(network_error)?;
+    let status = response.status().as_u16();
+    if status == 204 || status == 404 {
+        return Ok(()); // already gone counts as deleted
+    }
+    let bytes = response.bytes().await.map_err(network_error)?;
+    Err(service_error(status, &bytes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn raster(w: u32, h: u32) -> Raster {
+        let mut pixels = Vec::with_capacity((w * h * 4) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                pixels.extend_from_slice(&[(x * 7) as u8, (y * 5) as u8, 200, 255]);
+            }
+        }
+        Raster {
+            width: w,
+            height: h,
+            pixels,
+        }
+    }
+
+    #[test]
+    fn upload_is_lossless_webp_and_verifies() {
+        let r = raster(64, 48);
+        let e = encode_for_upload(&r).unwrap();
+        assert_eq!(e.mime, "image/webp");
+        assert_eq!(&e.bytes[0..4], b"RIFF");
+        verify_upload(&e, &r).unwrap();
+        check_limits(&e).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_differs_from_the_redacted_pixels_is_refused() {
+        let mut redacted = raster(32, 32);
+        // A black redaction over a square: what the verified render holds.
+        for y in 8..16 {
+            for x in 8..16 {
+                let i = ((y * 32 + x) * 4) as usize;
+                redacted.pixels[i..i + 4].copy_from_slice(&[0, 0, 0, 255]);
+            }
+        }
+        // A file made from the picture before the redaction must not pass.
+        let leaked = encode_for_upload(&raster(32, 32)).unwrap();
+        let err = verify_upload(&leaked, &redacted).unwrap_err();
+        assert_eq!(err.code, "redaction_failed");
+        // The redacted file passes, and its redacted pixels are black in the file itself.
+        let ok = encode_for_upload(&redacted).unwrap();
+        verify_upload(&ok, &redacted).unwrap();
+        let back = image::load_from_memory(&ok.bytes).unwrap().to_rgba8();
+        assert_eq!(back.get_pixel(10, 10).0, [0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn the_file_holds_no_metadata() {
+        let e = encode_for_upload(&raster(16, 16)).unwrap();
+        for marker in [&b"EXIF"[..], b"XMP ", b"Exif", b"ICCP"] {
+            assert!(!e.bytes.windows(4).any(|w| w == marker), "{marker:?}");
+        }
+    }
+
+    #[test]
+    fn very_long_pictures_are_png() {
+        let r = Raster {
+            width: 16400,
+            height: 1,
+            pixels: vec![255; 16400 * 4],
+        };
+        let e = encode_for_upload(&r).unwrap();
+        assert_eq!(e.mime, "image/png");
+        verify_upload(&e, &r).unwrap();
+    }
+
+    #[test]
+    fn limits() {
+        let e = Encoded {
+            bytes: vec![0; MAX_BYTES + 1],
+            mime: "image/png",
+            width: 10,
+            height: 10,
+        };
+        assert_eq!(check_limits(&e).unwrap_err().message, "too_large");
+        let e = Encoded {
+            bytes: vec![],
+            mime: "image/png",
+            width: 20_000,
+            height: 6_000,
+        };
+        assert_eq!(check_limits(&e).unwrap_err().message, "too_many_pixels");
+    }
+
+    #[test]
+    fn only_https_or_this_computer_gets_the_key() {
+        assert!(allowed_origin("https://skitchcraft.com/").is_some());
+        assert!(allowed_origin("http://localhost:8787").is_some());
+        assert!(allowed_origin("http://127.0.0.1:8787").is_some());
+        assert!(allowed_origin("http://localhost.evil.example").is_none());
+        assert!(allowed_origin("http://127.0.0.1.evil.example").is_none());
+        assert!(allowed_origin("http://evil.example").is_none());
+        assert!(allowed_origin("https://user:pw@skitchcraft.com").is_none());
+    }
+
+    #[test]
+    fn device_keys_are_256_bits_base64url() {
+        let a = new_device_key().unwrap();
+        let b = new_device_key().unwrap();
+        assert_ne!(a, b);
+        assert!(valid_key(&a));
+        assert_eq!(
+            base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(&a)
+                .unwrap()
+                .len(),
+            32
+        );
+        assert!(!valid_key("short"));
+    }
+
+    #[test]
+    fn service_errors_name_the_reason_only() {
+        let e = service_error(413, br#"{"error":"too_large"}"#);
+        assert_eq!((e.code, e.message.as_str()), ("rejected", "too_large"));
+        let e = service_error(503, b"<html>oops</html>");
+        assert_eq!((e.code, e.message.as_str()), ("unavailable", "http_503"));
+        let e = service_error(429, br#"{"error":"rate_limited<script>"}"#);
+        assert_eq!(e.message, "rate_limitedscript");
+    }
+
+    #[test]
+    fn multipart_holds_the_file_and_the_meta() {
+        let e = Encoded {
+            bytes: b"RIFFxxxxWEBP".to_vec(),
+            mime: "image/webp",
+            width: 1,
+            height: 1,
+        };
+        let body = multipart_body("b0", &e, &serde_json::json!({"title": "t"}));
+        let text = String::from_utf8_lossy(&body);
+        assert!(text.starts_with(
+            "--b0\r\nContent-Disposition: form-data; name=\"image\"; filename=\"picture.webp\""
+        ));
+        assert!(text.contains("RIFFxxxxWEBP\r\n--b0\r\n"));
+        assert!(text.contains("{\"title\":\"t\"}"));
+        assert!(text.ends_with("--b0--\r\n"));
+    }
+
+    #[cfg(not(any(target_os = "macos", windows)))]
+    #[test]
+    fn the_linux_key_file_is_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("cloud-device-key");
+        // A leftover temporary file readable by others must not pass its mode on.
+        let tmp = file.with_extension("tmp");
+        std::fs::write(&tmp, "old").unwrap();
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644)).unwrap();
+        keystore::write_private(&file, "k").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "k");
+        assert_eq!(
+            std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+}
