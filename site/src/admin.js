@@ -23,6 +23,7 @@
 // stored again with it, at most BACKFILL_LIMIT per request; `pending` counts those left for the next load.
 import { isCatalogKey, readCatalog } from "./downloads.js";
 import { downloadMeta, feedbackMeta, json, MAX_METADATA_BYTES, normalizeTags, waitlistMeta } from "./shared.js";
+import { shareAction, shareReports } from "./share-admin.js";
 
 const REALM = "SkitchCraft admin";
 const FAIL_LIMIT = 10; // wrong passwords per address and hour
@@ -279,6 +280,7 @@ const POST_ROUTES = {
   "/admin/api/feedback/delete": deleteFeedback,
   "/admin/api/feedback/update": updateFeedback,
   "/admin/api/waitlist/update": updateSignUp,
+  "/admin/api/share/action": shareAction,
 };
 
 function page() {
@@ -317,6 +319,8 @@ export async function handleAdmin(request, env) {
         return await downloads(env);
       case "/admin/api/releases":
         return await releases(env);
+      case "/admin/api/share/reports":
+        return await shareReports(request, env);
       case "/admin/api/releases/file":
         return await releaseFile(request, url, env);
       case "/admin/app.js":

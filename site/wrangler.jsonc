@@ -12,7 +12,8 @@
     // public/admin/), the API catalog and the pages (/ and /<code>/, to answer in Markdown when asked: src/agents.js).
     // Everything else is served straight from ./public. public/_headers applies to every file of ./public, including
     // the pages the Worker passes on.
-    "run_worker_first": ["/api/*", "/download/*", "/admin", "/admin/*", "/.well-known/api-catalog", "/", "/*/"]
+    // /s/* and /@*: shared pictures (src/share-public.js).
+    "run_worker_first": ["/api/*", "/download/*", "/admin", "/admin/*", "/.well-known/api-catalog", "/", "/*/", "/s/*", "/@*"]
   },
   "kv_namespaces": [
     {
@@ -29,8 +30,30 @@
     {
       "binding": "RELEASES",
       "bucket_name": "skitchcraft-releases"
+    },
+    // SkitchCraft Cloud (src/share.js): masters, renditions and annotation sidecars of shared pictures. Private: the
+    // Worker serves them. Create once: npx wrangler r2 bucket create skitchcraft-share
+    {
+      "binding": "SHARE",
+      "bucket_name": "skitchcraft-share"
     }
   ],
+  // SkitchCraft Cloud: publications, owners, reports, blocked hashes, security events (migrations/). Create once:
+  // npx wrangler d1 create skitchcraft-share (and put its id here), then apply the migrations:
+  // npx wrangler d1 migrations apply skitchcraft-share --remote (previews' database: wrangler.d1-preview.jsonc)
+  // Secret: SHARE_SALT (npx wrangler secret put SHARE_SALT), the salt of the hashed addresses.
+  "d1_databases": [
+    {
+      "binding": "SHARE_DB",
+      "database_name": "skitchcraft-share",
+      "database_id": "c180c183-04d8-4b5c-ace4-579a05ce0f2d",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Daily retention job of shared pictures (src/share-jobs.js), at 03:17 UTC.
+  "triggers": {
+    "crons": ["17 3 * * *"]
+  },
   // Bug reports, crash reports and ideas from the feedback form become issues of this repository (src/github.js). The
   // token is the Worker secret GITHUB_TOKEN: npx wrangler secret put GITHUB_TOKEN. Without it they stay in KV.
   "vars": {
@@ -47,6 +70,17 @@
   // only, never from the settings above. Test storage, and no secrets: /admin is a 404 and feedback opens no issue.
   "previews": {
     "kv_namespaces": [{ "binding": "WAITLIST", "id": "fbb2c736fd21428cbc38747cc8fac395" }],
-    "r2_buckets": [{ "binding": "RELEASES", "bucket_name": "skitchcraft-releases-preview" }]
+    "r2_buckets": [
+      { "binding": "RELEASES", "bucket_name": "skitchcraft-releases-preview" },
+      { "binding": "SHARE", "bucket_name": "skitchcraft-share-preview" }
+    ],
+    "d1_databases": [
+      {
+        "binding": "SHARE_DB",
+        "database_name": "skitchcraft-share-preview",
+        "database_id": "1eef9524-e251-48dd-9176-68daf75859ea",
+        "migrations_dir": "migrations"
+      }
+    ]
   }
 }

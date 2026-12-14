@@ -3,12 +3,16 @@
 //   POST /api/feedback   messages from the app (Workers KV, same namespace, `feedback:` keys)
 //   GET  /download/*     beta builds and the updater manifest (R2); each download is counted (Workers KV, `download:` keys)
 //   GET  /admin/*        the waitlist, the feedback and the downloads, behind a password (src/admin.js)
+//   /api/share/*, /s/*, /@*  SkitchCraft Cloud: published pictures (src/share.js, src/share-public.js; D1 and R2)
 // and makes the pages readable by AI agents (src/agents.js): Markdown on request, Link headers, the API catalog.
 import { SCREENSHOT_PATH, isDisposableEmail, json, normalizeEmail, normalizePlatform, sanitizeTag, waitlistMeta } from "./shared.js";
 import { handleFeedback, handleScreenshot } from "./feedback.js";
 import { handleDownload } from "./downloads.js";
 import { handleAdmin, isAdmin } from "./admin.js";
 import { API_CATALOG, handleApiCatalog, handlePage, isPage } from "./agents.js";
+import { handleShareApi } from "./share.js";
+import { handleSharePublic, isSharePath } from "./share-public.js";
+import { runShareJobs } from "./share-jobs.js";
 
 export { json, normalizeEmail, normalizePlatform, sanitizeTag };
 
@@ -79,9 +83,15 @@ export default {
     if (pathname.startsWith(SCREENSHOT_PATH)) return handleScreenshot(request, env);
     if (pathname.startsWith("/download/")) return handleDownload(request, env, ctx);
     if (isAdmin(pathname)) return handleAdmin(request, env);
+    if (pathname.startsWith("/api/share/")) return handleShareApi(request, env, ctx);
     if (pathname.startsWith("/api/")) return json({ error: "not_found" }, 404);
     if (pathname === API_CATALOG) return handleApiCatalog(request);
     if (isPage(pathname)) return handlePage(request, env);
+    if (isSharePath(pathname)) return handleSharePublic(request, env, ctx);
     return env.ASSETS.fetch(request);
+  },
+  // Daily (wrangler.jsonc, triggers): retention of shared pictures (src/share-jobs.js).
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runShareJobs(env, event.scheduledTime).then((r) => console.log("share jobs", JSON.stringify(r))));
   },
 };

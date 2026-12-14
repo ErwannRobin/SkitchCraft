@@ -1,0 +1,488 @@
+// SkitchCraft Cloud, stage 1 (issue #243, docs/cloud-implementation-progress.md): the app publishes a flattened
+// picture and gets a public link, with no account. API, under /api/share (bearer device key except reports):
+//   POST   /api/share/exports        publish a picture (multipart: `image` file, `meta` JSON) → 201 (200: same picture)
+//   GET    /api/share/exports        the device's publications
+//   DELETE /api/share/exports/<id>   delete one → 204; its addresses answer 410
+//   POST   /api/share/reports        report a publication (public, from the share page)
+//   GET    /api/share/oembed?url=…   oEmbed for unfurls (public)
+// The public addresses (/s/…, /@…) are in src/share-public.js. Storage: D1 `SHARE_DB` (migrations/), R2 `SHARE`.
+import { json } from "./shared.js";
+import { bearerKey, ipHash, isPublicId, keyHash, newInternalId, newNamespace, newPublicId, newSlug, sha256Hex } from "./share-ids.js";
+import { FORMATS, ImageError, inspectImage } from "./share-image.js";
+
+const HOUR = 3600_000;
+const DAY = 24 * HOUR;
+
+// Starting values (issue #243, "Protections at launch"). A JSON object in the variable SHARE_LIMITS overrides any of
+// them without a code change.
+export const DEFAULT_LIMITS = {
+  maxBytes: 25 * 1024 * 1024,
+  maxPixels: 100_000_000,
+  deviceHour: 30,
+  deviceDay: 200,
+  ipHour: 60,
+  newDevicesPerIpDay: 10,
+  globalDailyBytes: 50 * 1024 ** 3,
+  publicationDailyHits: 100_000,
+  publicationDailyBytes: 20 * 1024 ** 3,
+  maxSidecarBytes: 256 * 1024,
+  maxTitle: 120,
+  retentionDays: 365,
+  graceDays: 30,
+  eventDays: 30,
+  listLimit: 500,
+  reportsIpHour: 10,
+};
+
+export function limits(env) {
+  if (!env.SHARE_LIMITS) return DEFAULT_LIMITS;
+  try {
+    const extra = typeof env.SHARE_LIMITS === "string" ? JSON.parse(env.SHARE_LIMITS) : env.SHARE_LIMITS;
+    return { ...DEFAULT_LIMITS, ...extra };
+  } catch {
+    return DEFAULT_LIMITS;
+  }
+}
+
+const now = (env) => (typeof env.NOW === "function" ? env.NOW() : Date.now());
+export const SIDECAR_SCHEMA_VERSION = 1;
+
+/** The public addresses of a publication. `row` has public_id, slug, rendition_format and the owner's namespace. */
+export function addresses(origin, row) {
+  const ext = FORMATS[row.rendition_format].ext;
+  const page = `${origin}/@${row.namespace}/${row.slug}`;
+  return {
+    url: page,
+    raw_url: `${page}.${ext}`,
+    permanent_url: `${origin}/s/${row.public_id}`,
+    permanent_raw_url: `${origin}/s/${row.public_id}.${ext}`,
+  };
+}
+
+function apiError(code, status, headers = {}) {
+  return json({ error: code }, status, headers);
+}
+
+/** Logs a security event (no key, no address: only its salted hash). */
+export function logEvent(env, kind, { ownerId = null, ip = null, bytes = 0, detail = "" } = {}) {
+  return env.SHARE_DB.prepare("INSERT INTO events (kind, owner_id, ip_hash, bytes, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(kind, ownerId, ip, bytes, String(detail).slice(0, 200), now(env));
+}
+
+async function count(env, sql, ...args) {
+  const row = await env.SHARE_DB.prepare(sql).bind(...args).first();
+  return Number(row?.n ?? 0);
+}
+
+/** The owner of a device key, or null. Updates the key's last use at most once an hour. */
+export async function ownerOfKey(env, key) {
+  const hash = await keyHash(key);
+  const row = await env.SHARE_DB.prepare(
+    "SELECT o.id, o.namespace, o.state, o.plan, k.last_used_at FROM device_keys k JOIN owners o ON o.id = k.owner_id WHERE k.key_hash = ? AND k.revoked_at IS NULL",
+  ).bind(hash).first();
+  if (row && now(env) - row.last_used_at > HOUR) {
+    await env.SHARE_DB.prepare("UPDATE device_keys SET last_used_at = ? WHERE key_hash = ?").bind(now(env), hash).run();
+  }
+  return row ? { id: row.id, namespace: row.namespace, state: row.state, plan: row.plan } : null;
+}
+
+/** Registers a new device key: a new owner with an anonymous namespace. */
+async function registerDevice(env, key, ip) {
+  const id = newInternalId();
+  const t = now(env);
+  const hash = await keyHash(key);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const namespace = newNamespace();
+    try {
+      await env.SHARE_DB.batch([
+        env.SHARE_DB.prepare("INSERT INTO owners (id, kind, namespace, created_at) VALUES (?, 'device', ?, ?)").bind(id, namespace, t),
+        env.SHARE_DB.prepare("INSERT INTO device_keys (key_hash, owner_id, created_at, last_used_at) VALUES (?, ?, ?, ?)").bind(hash, id, t, t),
+        logEvent(env, "register", { ownerId: id, ip }),
+      ]);
+      return { id, namespace, state: "active", plan: "free" };
+    } catch (error) {
+      if (!/UNIQUE/i.test(String(error?.message))) throw error;
+      const existing = await ownerOfKey(env, key); // the same key registered at the same moment
+      if (existing) return existing;
+    }
+  }
+  throw new Error("could not register the device");
+}
+
+/**
+ * Why an upload must wait, or null. Limits count attempts (an "attempt" event, with the declared size, is logged before
+ * the body is read), so refused uploads count too. The checks are not atomic: a few parallel requests can pass together;
+ * the Cloudflare rate-limiting rule on /api/share/ (site/README.md) bounds that.
+ */
+async function rateLimited(env, owner, ip, bytes) {
+  const L = limits(env);
+  const t = now(env);
+  const byOwner = "SELECT COUNT(*) AS n FROM events WHERE owner_id = ? AND kind = 'attempt' AND created_at > ?";
+  if ((await count(env, byOwner, owner.id, t - HOUR)) >= L.deviceHour) return "device_hour";
+  if ((await count(env, byOwner, owner.id, t - DAY)) >= L.deviceDay) return "device_day";
+  if ((await count(env, "SELECT COUNT(*) AS n FROM events WHERE ip_hash = ? AND kind = 'attempt' AND created_at > ?", ip, t - HOUR)) >= L.ipHour) return "ip_hour";
+  const total = await count(env, "SELECT COALESCE(SUM(bytes), 0) AS n FROM events WHERE kind = 'attempt' AND created_at > ?", t - DAY);
+  if (total + bytes > L.globalDailyBytes) return "global_bytes";
+  return null;
+}
+
+// The sidecar (issue #243, "Annotation sidecar"): what each annotation is, where, its colour and text, in order. Only
+// known fields are kept, and a redaction keeps nothing but its place: the server never stores what it hides.
+const SIDECAR_NUMBERS = ["x", "y", "width", "height", "rotation", "stroke_width", "font_size", "opacity"];
+const SIDECAR_STRINGS = { kind: 32, color: 32, fill: 32, style: 32, method: 32, shape: 32, text: 2000, label: 200 };
+const MAX_ANNOTATIONS = 2000;
+const MAX_POINTS = 1000;
+
+/**
+ * What of an annotation can show in a width × height picture, or null: the same rule as the app's keepVisible
+ * (app/src/lib/cloud.ts): an annotation wholly outside is dropped, pen points outside are cut. Bounds are generous.
+ */
+export function keepVisible(o, width, height) {
+  const m = o.stroke_width ?? 0;
+  if (o.points && (o.kind === "pen" || o.kind === "highlighter")) {
+    o.points = o.points.filter(([x, y]) => x >= -m && x <= width + m && y >= -m && y <= height + m);
+    if (!o.points.length) return null;
+  }
+  const xs = [], ys = [];
+  for (const [x, y] of o.points ?? []) {
+    xs.push(x - m, x + m);
+    ys.push(y - m, y + m);
+  }
+  if (o.x !== undefined && o.y !== undefined) {
+    let w = o.width ?? 0, h = o.height ?? 0;
+    if (o.text !== undefined && o.width === undefined) {
+      const lines = o.text.split("\n");
+      const size = o.font_size ?? 16;
+      w = Math.max(...lines.map((l) => [...l].length)) * size;
+      h = lines.length * size * 1.5;
+    }
+    const r = o.rotation ? Math.hypot(w, h) : 0;
+    xs.push(o.x - Math.max(w, r) - m, o.x + Math.max(w, r) + m);
+    ys.push(o.y - Math.max(h, r) - m, o.y + Math.max(h, r) + m);
+  }
+  if (!xs.length) return null;
+  return Math.max(...xs) >= 0 && Math.min(...xs) <= width && Math.max(...ys) >= 0 && Math.min(...ys) <= height ? o : null;
+}
+
+/** The cleaned sidecar, or null when it is missing; throws "bad_sidecar" when it is not a sidecar. */
+export function cleanSidecar(value, image) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "object" || Array.isArray(value) || value.schema_version !== SIDECAR_SCHEMA_VERSION || !Array.isArray(value.annotations)) throw new Error("bad_sidecar");
+  if (value.annotations.length > MAX_ANNOTATIONS) throw new Error("bad_sidecar");
+  const annotations = value.annotations.map((a, index) => {
+    if (a === null || typeof a !== "object" || Array.isArray(a)) throw new Error("bad_sidecar");
+    const out = { order: index };
+    for (const [k, max] of Object.entries(SIDECAR_STRINGS)) if (typeof a[k] === "string") out[k] = a[k].slice(0, max);
+    for (const k of SIDECAR_NUMBERS) if (Number.isFinite(a[k])) out[k] = Math.round(a[k] * 100) / 100;
+    if (Number.isInteger(a.number)) out.number = a.number;
+    if (Array.isArray(a.points)) {
+      out.points = a.points.slice(0, MAX_POINTS).filter((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)).map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]);
+    }
+    if (typeof out.kind !== "string") throw new Error("bad_sidecar");
+    if (out.kind === "redaction") {
+      for (const k of Object.keys(out)) if (!["order", "kind", "x", "y", "width", "height", "method", "shape"].includes(k)) delete out[k];
+    }
+    return out;
+  });
+  const visible = annotations.map((a) => keepVisible(a, image.width, image.height)).filter(Boolean);
+  return { schema_version: SIDECAR_SCHEMA_VERSION, image: { width: image.width, height: image.height }, annotations: visible };
+}
+
+/** A title: one line of at most maxTitle characters, without control characters. */
+export function cleanTitle(value, max) {
+  if (typeof value !== "string") return "";
+  return [...value.replace(/[\p{C}]/gu, " ").replace(/\s+/g, " ").trim()].slice(0, max).join("");
+}
+
+const PUBLIC_FIELDS = `p.public_id, p.slug, p.status, p.title, p.format, p.width, p.height, p.bytes, p.rendition_format,
+  p.rendition_width, p.rendition_height, p.rendition_bytes, p.created_at, p.last_viewed_at, p.expires_at, p.page_views,
+  p.raw_hits, o.namespace`;
+
+function describe(origin, row) {
+  return {
+    id: row.public_id,
+    title: row.title,
+    status: row.status,
+    ...addresses(origin, row),
+    format: row.rendition_format,
+    width: row.rendition_width,
+    height: row.rendition_height,
+    bytes: row.rendition_bytes,
+    created_at: new Date(row.created_at).toISOString(),
+    last_viewed_at: row.last_viewed_at ? new Date(row.last_viewed_at).toISOString() : null,
+    expires_at: row.expires_at ? new Date(row.expires_at).toISOString() : null,
+    views: row.page_views + row.raw_hits,
+  };
+}
+
+async function readUpload(request, L) {
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    throw new Error("bad_request");
+  }
+  const image = form.get("image");
+  if (!image || typeof image === "string") throw new Error("bad_request");
+  if (image.size > L.maxBytes) throw new Error("too_large");
+  let meta = {};
+  const rawMeta = form.get("meta");
+  if (typeof rawMeta === "string" && rawMeta) {
+    if (rawMeta.length > L.maxSidecarBytes + 4096) throw new Error("bad_sidecar");
+    try {
+      meta = JSON.parse(rawMeta);
+    } catch {
+      throw new Error("bad_request");
+    }
+    if (meta === null || typeof meta !== "object" || Array.isArray(meta)) throw new Error("bad_request");
+  }
+  return { bytes: new Uint8Array(await image.arrayBuffer()), meta };
+}
+
+const STATUS_OF = { bad_request: 400, bad_sidecar: 400, too_large: 413, too_many_pixels: 413, unsupported_format: 415, malformed: 422, animated: 415 };
+
+async function handleCreate(request, env, ctx, key) {
+  const L = limits(env);
+  // A length is required: the limits count it before the body is read, and the body is never buffered blindly.
+  const declared = Number(request.headers.get("Content-Length") ?? NaN);
+  if (!Number.isSafeInteger(declared) || declared <= 0) return apiError("length_required", 411);
+  if (declared > L.maxBytes + L.maxSidecarBytes + 64 * 1024) return apiError("too_large", 413);
+  if (env.SHARE_DISABLED === "1") return apiError("unavailable", 503, { "Retry-After": "3600" });
+  const ip = await ipHash(request, env);
+
+  let owner = await ownerOfKey(env, key);
+  if (!owner) {
+    const recent = await count(env, "SELECT COUNT(*) AS n FROM events WHERE ip_hash = ? AND kind = 'register' AND created_at > ?", ip, now(env) - DAY);
+    if (recent >= L.newDevicesPerIpDay) {
+      await logEvent(env, "refused", { ip, detail: "new_devices" }).run();
+      return apiError("rate_limited", 429, { "Retry-After": "3600" });
+    }
+    owner = await registerDevice(env, key, ip);
+  }
+  if (owner.state !== "active") {
+    await logEvent(env, "refused", { ownerId: owner.id, ip, detail: "suspended" }).run();
+    return apiError("suspended", 403);
+  }
+
+  // Limits first, before reading the body (the declared size stands for the file until it is read).
+  const limited = await rateLimited(env, owner, ip, declared);
+  if (limited) {
+    await logEvent(env, "refused", { ownerId: owner.id, ip, detail: limited }).run();
+    return apiError(limited === "global_bytes" ? "busy" : "rate_limited", 429, { "Retry-After": limited === "device_day" || limited === "global_bytes" ? "86400" : "3600" });
+  }
+  await logEvent(env, "attempt", { ownerId: owner.id, ip, bytes: declared }).run();
+
+  let upload;
+  try {
+    upload = await readUpload(request, L);
+  } catch (error) {
+    return apiError(error.message, STATUS_OF[error.message] ?? 400);
+  }
+  let image;
+  try {
+    image = inspectImage(upload.bytes);
+  } catch (error) {
+    if (error instanceof ImageError) {
+      await logEvent(env, "refused", { ownerId: owner.id, ip, detail: error.code }).run();
+      return apiError(error.code, STATUS_OF[error.code] ?? 422);
+    }
+    throw error;
+  }
+  if (image.width * image.height > L.maxPixels) return apiError("too_many_pixels", 413);
+  if (image.bytes.length > L.maxBytes) return apiError("too_large", 413);
+
+  const hash = await sha256Hex(image.bytes);
+  if (await env.SHARE_DB.prepare("SELECT 1 AS x FROM blocked_hashes WHERE content_hash = ?").bind(hash).first()) {
+    await logEvent(env, "refused", { ownerId: owner.id, ip, detail: "blocked_hash" }).run();
+    return apiError("refused", 403);
+  }
+
+  // Everything that can refuse the upload is checked before anything is stored.
+  let sidecar;
+  try {
+    sidecar = cleanSidecar(upload.meta.sidecar, image);
+  } catch {
+    return apiError("bad_sidecar", 400);
+  }
+  const sidecarText = sidecar ? JSON.stringify(sidecar) : null;
+  if (sidecarText && sidecarText.length > L.maxSidecarBytes) return apiError("bad_sidecar", 400);
+  const title = cleanTitle(upload.meta.title, L.maxTitle);
+  const appVersion = typeof upload.meta.app_version === "string" ? upload.meta.app_version.replace(/[^0-9A-Za-z.+-]/g, "").slice(0, 32) : "";
+  const origin = new URL(request.url).origin;
+
+  // The same picture published again by the same device gets the same link.
+  const same = await env.SHARE_DB.prepare(`SELECT ${PUBLIC_FIELDS} FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.owner_id = ? AND p.content_hash = ? AND p.title = ? AND p.status = 'active' LIMIT 1`)
+    .bind(owner.id, hash, title).first();
+  if (same) return json(describe(origin, same), 200);
+
+  // Master: content-addressed, shared by identical uploads. Recipe "none": the rendition is the master's object.
+  const masterKey = `m/${hash}`;
+  const id = newInternalId();
+  const t = now(env);
+  const sidecarKey = sidecarText ? `x/${id}.json` : null;
+  let row;
+  try {
+    if (!(await env.SHARE.head(masterKey))) {
+      await env.SHARE.put(masterKey, image.bytes, { httpMetadata: { contentType: FORMATS[image.format].mime }, sha256: hash });
+    }
+    if (sidecarKey) await env.SHARE.put(sidecarKey, sidecarText, { httpMetadata: { contentType: "application/json" } });
+    row = await insertPublication();
+  } finally {
+    // Nothing stored may stay without a publication: on any failure, drop what no other publication uses.
+    if (!row) await dropFiles(env, { id, master_key: masterKey, rendition_key: masterKey, sidecar_key: sidecarKey }).catch(() => {});
+  }
+  if (!row) return apiError("unavailable", 503);
+  return json(describe(origin, row), 201);
+
+  async function insertPublication() {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const publicId = newPublicId();
+      const slug = newSlug(title);
+      try {
+        await env.SHARE_DB.batch([
+          env.SHARE_DB.prepare(
+            `INSERT INTO publications (id, public_id, owner_id, slug, title, format, width, height, bytes, content_hash, master_key,
+              recipe, rendition_key, rendition_format, rendition_width, rendition_height, rendition_bytes, rendition_version,
+              sidecar_key, sidecar_version, app_version, created_at, expires_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'none', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ).bind(id, publicId, owner.id, slug, title, image.format, image.width, image.height, image.bytes.length, hash, masterKey,
+            masterKey, image.format, image.width, image.height, image.bytes.length, `${hash.slice(0, 16)}-none`,
+            sidecarKey, sidecar ? SIDECAR_SCHEMA_VERSION : null, appVersion, t, t + L.retentionDays * DAY),
+          logEvent(env, "upload", { ownerId: owner.id, ip, bytes: image.bytes.length }),
+        ]);
+        return { public_id: publicId, slug, status: "active", title, rendition_format: image.format, rendition_width: image.width,
+          rendition_height: image.height, rendition_bytes: image.bytes.length, created_at: t, last_viewed_at: null,
+          expires_at: t + L.retentionDays * DAY, page_views: 0, raw_hits: 0, namespace: owner.namespace };
+      } catch (error) {
+        if (!/UNIQUE/i.test(String(error?.message))) throw error; // a public id or slug already taken: draw again
+      }
+    }
+    return null; // four draws all taken: practically impossible
+  }
+}
+
+async function handleList(request, env, key) {
+  const owner = await ownerOfKey(env, key);
+  if (!owner) return json({ exports: [] });
+  const origin = new URL(request.url).origin;
+  const { results } = await env.SHARE_DB.prepare(
+    `SELECT ${PUBLIC_FIELDS} FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.owner_id = ? AND p.status != 'deleted' ORDER BY p.created_at DESC LIMIT ?`,
+  ).bind(owner.id, limits(env).listLimit).all();
+  return json({ exports: results.map((r) => describe(origin, r)) });
+}
+
+/** Removes a publication's stored files: its sidecar, and its master and rendition unless another publication uses them. */
+export async function dropFiles(env, row) {
+  if (row.sidecar_key) await env.SHARE.delete(row.sidecar_key);
+  for (const k of new Set([row.master_key, row.rendition_key])) {
+    const used = await env.SHARE_DB.prepare(
+      "SELECT 1 AS x FROM publications WHERE (master_key = ? OR rendition_key = ?) AND id != ? AND status IN ('active', 'expired') LIMIT 1",
+    ).bind(k, k, row.id).first();
+    if (!used) await env.SHARE.delete(k);
+  }
+}
+
+/** Ends a publication (deleted, expired or removed): its addresses answer 410 from now on. */
+export async function endPublication(env, ctx, row, status, reason = "") {
+  await env.SHARE_DB.prepare("UPDATE publications SET status = ?, ended_at = ?, end_reason = ? WHERE id = ?").bind(status, now(env), reason, row.id).run();
+  const work = (async () => {
+    if (status !== "expired") {
+      await dropFiles(env, row);
+      await env.SHARE_DB.prepare("UPDATE publications SET files_dropped = 1 WHERE id = ?").bind(row.id).run();
+    }
+    await purgeCache(row);
+  })();
+  if (ctx?.waitUntil) ctx.waitUntil(work.catch((e) => console.error("share cleanup failed", e?.name)));
+  else await work;
+}
+
+// Cache of rendition bytes (Cache API), keyed by the rendition's key and version: never shared between publications'
+// states, since every public request reads the status in D1 first. See src/share-public.js.
+export const cacheKey = (row) => `https://share-cache.skitchcraft.invalid/${row.rendition_key}/${row.rendition_version}`;
+
+export async function purgeCache(row) {
+  if (typeof caches === "undefined") return;
+  await caches.default.delete(cacheKey(row));
+}
+
+async function handleDelete(request, env, ctx, key, publicId) {
+  const owner = await ownerOfKey(env, key);
+  if (!owner || !isPublicId(publicId)) return apiError("not_found", 404);
+  const row = await env.SHARE_DB.prepare("SELECT id, status, master_key, rendition_key, rendition_version, sidecar_key FROM publications WHERE public_id = ? AND owner_id = ?")
+    .bind(publicId, owner.id).first();
+  if (!row) return apiError("not_found", 404); // also another device's: nothing tells them apart
+  // A moderator's removal keeps its status and reason (the audit trail); the owner sees it gone either way.
+  if (row.status === "active" || row.status === "expired") {
+    await endPublication(env, ctx, row, "deleted", "owner");
+    await logEvent(env, "delete", { ownerId: owner.id }).run();
+  }
+  return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+}
+
+const REPORT_REASONS = new Set(["illegal", "abuse", "privacy", "copyright", "spam", "other"]);
+
+/** POST /api/share/reports: JSON from a script, or the share page's plain form (answers a small page). */
+async function handleReport(request, env) {
+  const form = (request.headers.get("Content-Type") ?? "").startsWith("application/x-www-form-urlencoded");
+  let body;
+  try {
+    const text = await request.text();
+    if (text.length > 8192) return apiError("too_large", 413);
+    body = form ? Object.fromEntries(new URLSearchParams(text)) : JSON.parse(text);
+  } catch {
+    return apiError("bad_request", 400);
+  }
+  if (!body || typeof body !== "object") return apiError("bad_request", 400);
+  const publicId = String(body.id ?? "");
+  const reason = REPORT_REASONS.has(body.reason) ? body.reason : "other";
+  const ip = await ipHash(request, env);
+  const t = now(env);
+  if ((await count(env, "SELECT COUNT(*) AS n FROM reports WHERE ip_hash = ? AND created_at > ?", ip, t - HOUR)) >= limits(env).reportsIpHour) {
+    return apiError("rate_limited", 429, { "Retry-After": "3600" });
+  }
+  const row = isPublicId(publicId) ? await env.SHARE_DB.prepare("SELECT id FROM publications WHERE public_id = ?").bind(publicId).first() : null;
+  if (!row) return apiError("not_found", 404);
+  const message = cleanTitle(String(body.message ?? ""), 2000);
+  const email = cleanTitle(String(body.email ?? ""), 254);
+  await env.SHARE_DB.batch([
+    env.SHARE_DB.prepare("INSERT INTO reports (publication_id, reason, message, email, ip_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(row.id, reason, message, email, ip, t),
+    logEvent(env, "report", { ip, detail: reason }),
+  ]);
+  if (form) {
+    return new Response(
+      `<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width"><title>Thank you · SkitchCraft</title><body style="font:16px system-ui;max-width:32rem;margin:4rem auto;padding:0 1rem"><h1>Thank you</h1><p>Your report was received. We review every report.</p><p><a href="/">SkitchCraft</a></p>`,
+      { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'" } },
+    );
+  }
+  return json({ ok: true }, 201);
+}
+
+export async function handleShareApi(request, env, ctx) {
+  const { pathname } = new URL(request.url);
+  if (!env.SHARE_DB || !env.SHARE || !env.SHARE_SALT) return apiError("unavailable", 503);
+  if (pathname === "/api/share/reports") {
+    if (request.method !== "POST") return apiError("method_not_allowed", 405, { Allow: "POST" });
+    return handleReport(request, env);
+  }
+  if (pathname === "/api/share/oembed") {
+    const { handleOembed } = await import("./share-public.js");
+    return handleOembed(request, env);
+  }
+  const one = /^\/api\/share\/exports\/([^/]+)$/.exec(pathname);
+  if (pathname !== "/api/share/exports" && !one) return apiError("not_found", 404);
+  // The management API is for the app (a native client): no browser may call it from another site.
+  const key = bearerKey(request);
+  try {
+    if (one) {
+      if (request.method !== "DELETE") return apiError("method_not_allowed", 405, { Allow: "DELETE" });
+      if (!key) return apiError("unauthorized", 401, { "WWW-Authenticate": "Bearer" });
+      return await handleDelete(request, env, ctx, key, one[1]);
+    }
+    if (request.method !== "GET" && request.method !== "POST") return apiError("method_not_allowed", 405, { Allow: "GET, POST" });
+    if (!key) return apiError("unauthorized", 401, { "WWW-Authenticate": "Bearer" });
+    return request.method === "POST" ? await handleCreate(request, env, ctx, key) : await handleList(request, env, key);
+  } catch (error) {
+    console.error("share api failed", error?.name, error?.message?.slice(0, 120)); // never the key or the bytes
+    return apiError("unavailable", 503);
+  }
+}
