@@ -79,7 +79,7 @@ const head = `<title>${TITLE}</title>
     <meta name="twitter:image:alt" content="${ALT}">
     <meta name="theme-color" content="#1c1c1e">
     <link rel="icon" type="image/png" href="favicon.png" />
-    <link rel="apple-touch-icon" href="favicon.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="alternate" type="text/markdown" href="${ORIGIN}/index.md" title="${TITLE} (Markdown)">
     ${redirect}`;
@@ -90,11 +90,15 @@ copyFileSync(join(repo, 'app', 'src', 'assets', 'app-icon.png'), join(out, 'favi
 copyFileSync(join(here, 'og.jpg'), join(out, 'og.jpg'));
 // Installable (Chrome, Edge: "Install app"): in its own window the page gets the keys a browser tab keeps for itself,
 // such as ⌘W / Ctrl+W, which then closes the open picture instead of the tab.
-copyFileSync(join(repo, 'app', 'src-tauri', 'icons', 'icon.png'), join(out, 'icon-512.png'));
+// The installed app's icons: app/src/assets/app-icon-square-1024.png resized (`sips -z <size> <size>`). Full bleed, so
+// the system rounds or masks them itself ('maskable').
+const ICONS = ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
+for (const name of ICONS) copyFileSync(join(here, 'icons', name), join(out, name));
 writeFileSync(join(out, 'manifest.webmanifest'), JSON.stringify({
   name: 'SkitchCraft', short_name: 'SkitchCraft', description: 'Annotate screenshots, pictures and PDFs. Nothing is uploaded.',
   start_url: './', scope: './', display: 'standalone', background_color: '#1c1c1e', theme_color: '#1c1c1e',
-  icons: [{ src: 'favicon.png', sizes: '256x256', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png' }],
+  icons: [192, 512].flatMap((size) => ['any', 'maskable'].map((purpose) => (
+    { src: `icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose }))),
 }, null, 2));
 // For crawlers and AI agents (Cloudflare's Agent Readiness scan, isitagentready.com). GitHub Pages serves static files
 // only, with its own headers: no Link header and no Markdown answer to `Accept: text/markdown`, so the page names its
