@@ -436,6 +436,19 @@ const REPO = "https://github.com/ErwannRobin/SkitchCraft";
 /** A list of links that open in a new tab, so the admin page stays. */
 const links = (list) => `<ul>${list.map(([href, text]) => `<li><a href="${href}" target="_blank" rel="noopener">${text} <span aria-hidden="true">↗</span></a></li>`).join("")}</ul>`;
 
+/** Line icons (24×24, drawn with the text colour) for the header. */
+const ICONS = {
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+  tag: '<path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1"/>',
+  cloud: '<path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>',
+  calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+};
+const icon = (name) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+
 const PAGE_HTML = `<!doctype html>
 <html lang="en">
 <head>
@@ -449,21 +462,24 @@ const PAGE_HTML = `<!doctype html>
 <body>
 <header class="top">
   <h1><a href="#home" id="logo" title="Home and reload the data">SkitchCraft <span>admin</span></a></h1>
-  <nav class="tabs" role="tablist" aria-label="Sections">
-    <button role="tab" id="tab-waitlist" aria-controls="waitlist" aria-selected="false" tabindex="-1">Waitlist</button>
-    <button role="tab" id="tab-feedback" aria-controls="feedback" aria-selected="false" tabindex="-1">Feedback</button>
-    <button role="tab" id="tab-downloads" aria-controls="downloads" aria-selected="false" tabindex="-1">Downloads</button>
-    <button role="tab" id="tab-releases" aria-controls="releases" aria-selected="false" tabindex="-1">Releases</button>
-    <button role="tab" id="tab-cloud" aria-controls="cloud" aria-selected="false" tabindex="-1">Cloud<span class="badge" id="cl-badge" hidden></span></button>
-  </nav>
-  <select class="filter boxed" id="period" aria-label="Period">
+  <label class="period" id="period-box">${icon("calendar")}<select class="filter boxed" id="period" aria-label="Period">
     <option value="7">Last 7 days</option>
     <option value="30">Last 30 days</option>
     <option value="90">Last 90 days</option>
     <option value="365">Last year</option>
     <option value="0">All time</option>
-  </select>
-  <form method="post" action="/admin/logout"><button class="btn" type="submit">Log out</button></form>
+  </select></label>
+  <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-expanded="false" aria-controls="menu" aria-label="Menu">${icon("menu")}</button>
+  <div class="menu" id="menu">
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button role="tab" id="tab-waitlist" aria-controls="waitlist" aria-selected="false" tabindex="-1">${icon("users")}<span>Waitlist</span></button>
+      <button role="tab" id="tab-feedback" aria-controls="feedback" aria-selected="false" tabindex="-1">${icon("message")}<span>Feedback</span></button>
+      <button role="tab" id="tab-downloads" aria-controls="downloads" aria-selected="false" tabindex="-1">${icon("download")}<span>Downloads</span></button>
+      <button role="tab" id="tab-releases" aria-controls="releases" aria-selected="false" tabindex="-1">${icon("tag")}<span>Releases</span></button>
+      <button role="tab" id="tab-cloud" aria-controls="cloud" aria-selected="false" tabindex="-1">${icon("cloud")}<span>Cloud</span><span class="badge" id="cl-badge" hidden></span></button>
+    </nav>
+    <form method="post" action="/admin/logout"><button class="icon-btn logout" type="submit" title="Log out" aria-label="Log out">${icon("logout")}<span>Log out</span></button></form>
+  </div>
 </header>
 <main>
   <p class="note" id="status" role="status"></p>
