@@ -963,5 +963,12 @@ const strings: Record<string, string> = {
   "Shared links…": "Paylaşılan bağlantılar…",
   "Share Link": "Bağlantı Paylaş",
   "Shared Links…": "Paylaşılan Bağlantılar…",
+  "Timed capture…": "Zamanlı yakalama…",
+  "Timed capture": "Zamanlı yakalama",
+  "Region": "Alan",
+  "Delay": "Gecikme",
+  "{n} s": "{n} sn",
+  "Open the menu or hover the item during the countdown.": "Geri sayım sırasında menüyü açın veya öğenin üzerine gelin.",
+  "Capture in {n} s. Click or press Escape to cancel.": "{n} sn içinde yakalanacak. İptal etmek için tıklayın veya Esc tuşuna basın.",
 };
 export default strings;

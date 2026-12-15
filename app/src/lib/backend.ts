@@ -198,7 +198,8 @@ export interface Backend {
   /** Opens System Settings ▸ Privacy & Security ▸ Screen Recording (macOS). */
   openCaptureSettings(): Promise<void>;
   /** Captures and opens the pixels as a derived document; null when the user dismissed the picker. */
-  captureScreen(mode: CaptureMode, hideWindow: boolean): Promise<ImageSummary | null>;
+  /** `delay` (seconds): a timed capture, with a countdown first. */
+  captureScreen(mode: CaptureMode, hideWindow: boolean, delay?: number): Promise<ImageSummary | null>;
   /** This window as it is on screen (for a bug report), as a new document. */
   captureAppWindow(): Promise<ImageSummary | null>;
   /** Other apps' windows that "Capture sized window" can resize, front to back. */
@@ -574,7 +575,7 @@ class TauriBackend implements Backend {
   capturePermission() { return this.inv!<CapturePermission>('capture_permission', {}); }
   requestCapturePermission() { return this.inv!<CapturePermission>('request_capture_permission', {}); }
   async openCaptureSettings() { await this.inv!('open_capture_settings', {}); }
-  captureScreen(mode: CaptureMode, hideWindow: boolean) { return this.inv!<ImageSummary | null>('capture_screen', { mode, hideWindow }); }
+  captureScreen(mode: CaptureMode, hideWindow: boolean, delay?: number) { return this.inv!<ImageSummary | null>('capture_screen', { mode, hideWindow, delay }); }
   captureAppWindow() { return this.inv!<ImageSummary | null>('capture_app_window', {}); }
   sizableWindows() { return this.inv!<SizableWindow[]>('sizable_windows', {}); }
   captureWindowAtSize(id: number, width: number, height: number, restore: boolean, hideWindow: boolean) { return this.inv!<SizedCapture>('capture_window_at_size', { id, width, height, restore, hideWindow }); }
@@ -1626,7 +1627,7 @@ class MockBackend implements Backend {
   async requestCapturePermission() { return this.capturePermission(); }
   async openCaptureSettings() {}
   private capturing: { reject(e: unknown): void; timer: ReturnType<typeof setTimeout> } | null = null;
-  async captureScreen(mode: CaptureMode): Promise<ImageSummary | null> {
+  async captureScreen(mode: CaptureMode, _hideWindow?: boolean, delay = 0): Promise<ImageSummary | null> {
     if (this.capturing) throw { code: 'busy', message: 'A capture is already running' };
     if (webHost()) {
       const c = await grabScreen({ video: { displaySurface: mode === 'window' ? 'window' : 'monitor' } as MediaTrackConstraints, audio: false });
@@ -1635,7 +1636,7 @@ class MockBackend implements Backend {
     if ((await this.capturePermission()) === 'denied') throw { code: 'permission_denied', message: 'screen recording permission is not granted' };
     const dims = mode === 'screen' ? { width: 2880, height: 1800 } : mode === 'window' ? { width: 1600, height: 1000 } : { width: 1200, height: 800 };
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.capturing = null; resolve(this.newDoc(`Screenshot ${this.stamp()}`, dims.width, dims.height)); }, 600);
+      const timer = setTimeout(() => { this.capturing = null; resolve(this.newDoc(`Screenshot ${this.stamp()}`, dims.width, dims.height)); }, 600 + delay * 1000);
       this.capturing = { reject, timer };
     });
   }

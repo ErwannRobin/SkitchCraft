@@ -59,7 +59,7 @@ export function windowsMenus(recordScreenAsks: boolean): MenuDef[] {
     ] },
     { title: 'Image', items: IMAGE_ITEMS.map(([id, label, key]) => item(`image.${id}`, label, key)) },
     { title: 'Capture', items: [
-      item('capture.region', 'Region…'), item('capture.window', 'Window…'), item('capture.screen', 'Screen'), sep,
+      item('capture.region', 'Region…'), item('capture.window', 'Window…'), item('capture.screen', 'Screen'), item('capture.timed', 'Timed capture…'), sep,
       item('record.region', 'Record region…'), item('record.window', 'Record a window…'),
       item('record.screen', recordScreenAsks ? 'Record screen…' : 'Record screen'),
     ] },

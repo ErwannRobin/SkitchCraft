@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use sc_capture::{Capabilities, CaptureError, CaptureMode, Permission};
 use sc_engine::{ImageSummary, Raster};
@@ -15,6 +15,23 @@ use crate::error::CmdError;
 
 /// Time for the hidden window to leave the screen before capturing.
 const HIDE_DELAY: Duration = Duration::from_millis(250);
+
+/// Longest wait of a timed capture.
+const MAX_DELAY_SECS: u32 = 60;
+/// How often a timed capture's wait checks for a cancel.
+const DELAY_POLL: Duration = Duration::from_millis(50);
+
+/// Waits `delay` unless the capture is cancelled first; true when the time ran out.
+fn wait_unless_cancelled(delay: Duration, cancel: &AtomicBool) -> bool {
+    let end = Instant::now() + delay;
+    while Instant::now() < end {
+        if cancel.load(Ordering::SeqCst) {
+            return false;
+        }
+        std::thread::sleep(DELAY_POLL.min(end.saturating_duration_since(Instant::now())));
+    }
+    true
+}
 
 /// One capture at a time; `cancel` is shared with the capture thread.
 #[derive(Default)]
@@ -94,6 +111,8 @@ fn register(
 }
 
 /// Captures and registers the pixels as a derived document. `Ok(None)`: the user dismissed the picker.
+/// `delay` (seconds, timed capture): a countdown first, then the capture (the picker for a region or a window);
+/// Escape or `cancel_capture` stops it.
 #[tauri::command]
 pub async fn capture_screen(
     window: WebviewWindow,
@@ -101,6 +120,7 @@ pub async fn capture_screen(
     capture: tauri::State<'_, CaptureState>,
     mode: CaptureMode,
     hide_window: bool,
+    delay: Option<u32>,
 ) -> Result<Option<ImageSummary>, CmdError> {
     if capture.busy.swap(true, Ordering::SeqCst) {
         return Err(CmdError::new("busy", "a capture is already in progress"));
@@ -115,8 +135,28 @@ pub async fn capture_screen(
     if hide_window {
         let _ = window.hide();
     }
+    let delay = Duration::from_secs(delay.unwrap_or(0).min(MAX_DELAY_SECS).into());
+    let countdown = (!delay.is_zero()).then(|| {
+        let until = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            + delay;
+        crate::record::open_countdown(
+            window.app_handle(),
+            &window,
+            until.as_millis(),
+            cancel.clone(),
+        )
+    });
     let result = blocking(move || {
-        if hide_window {
+        if let Some(countdown) = countdown {
+            let elapsed = wait_unless_cancelled(delay, &cancel);
+            drop(countdown);
+            if !elapsed {
+                return Err(capture_error(CaptureError::Cancelled));
+            }
+        }
+        if hide_window || !delay.is_zero() {
             std::thread::sleep(HIDE_DELAY);
         }
         match sc_capture::capture(mode, &cancel).map_err(capture_error)? {

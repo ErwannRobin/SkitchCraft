@@ -19,6 +19,11 @@ export function PasteIcon() {
 export function WindowCaptureIcon() {
   return <Svg><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M3.5 9h17" /><circle cx="6.5" cy="7" r=".4" fill="currentColor" /></Svg>;
 }
+/** Timed capture: a stopwatch. */
+export function TimedCaptureIcon() {
+  return <Svg><circle cx="12" cy="13.5" r="7" /><path d="M12 13.5V10M10 3h4M18.5 6.5l1.5-1.5" /></Svg>;
+}
+
 export function ScreenCaptureIcon() {
   return <Svg><rect x="3" y="4.5" width="18" height="12" rx="2" /><path d="M8 20h8M12 16.5V20" /></Svg>;
 }

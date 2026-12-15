@@ -13,6 +13,7 @@ import { COPY_CAPTURE_PREF } from './SettingsSheet';
 import { migrateLegacyRecents } from './recents';
 import { loadRecordOptions } from '../record/studio';
 import type { SizedRequest } from './SizedCaptureSheet';
+import type { TimedChoice } from './timedCapture';
 
 export type Notify = (type: NotifyType, title: string, detail?: string, action?: { label: string; run(): void }) => void;
 
@@ -66,6 +67,8 @@ export interface Platform {
    *  then opens the install help. */
   captureModes: CaptureMode[];
   capture(mode: CaptureMode): void;
+  /** "Timed capture": a countdown, then the capture (opens the sheet). */
+  captureTimed(): void;
   /** Advanced mode: another app's window resized to an exact size, captured, and given its size back (opens the sheet). */
   captureSized?(): void;
   /** Advanced mode: another app's window resized to an exact size and recorded (opens the sheet). */
@@ -121,6 +124,10 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
    *  be cancelled). */
   const [sizedOpen, setSizedOpen] = useState<'capture' | 'record' | null>(null);
   const [sizedRunning, setSizedRunning] = useState(false);
+  /** The "Timed capture" sheet is open. */
+  const [timedOpen, setTimedOpen] = useState(false);
+  /** The delay of a timed capture held up by the permission or install help sheet: kept for its retry. */
+  const retryDelay = useRef(0);
   const [recording, setRecording] = useState<CaptureMode | null>(null);
   /** The recording asked for while the recording tools are missing: the setup sheet is open. */
   const [setup, setSetup] = useState<CaptureMode | null>(null);
@@ -130,7 +137,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const modalRef = useRef(false);
   const mac = useMemo(isMacPlatform, []);
-  const modalOpen = settingsOpen || permission != null || setup != null || captureSetup != null || sizedOpen != null;
+  const modalOpen = settingsOpen || permission != null || setup != null || captureSetup != null || sizedOpen != null || timedOpen;
   modalRef.current = modalOpen;
 
   const notify = useCallback<Notify>((...a) => hostRef.current.notify(...a), []);
@@ -176,11 +183,13 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     } catch { return false; }
   }, [backend]);
 
-  /** `hideWindow`: the window is not on screen (a capture from the menu icon); it stays hidden whatever the setting. */
-  const capture = useCallback((mode: CaptureMode, hideWindow = false) => {
+  /** `hideWindow`: the window is not on screen (a capture from the menu icon); it stays hidden whatever the setting.
+   *  `delay` (seconds): a timed capture. */
+  const capture = useCallback((mode: CaptureMode, hideWindow = false, delay = 0) => {
     if (capturingRef.current) return;
     // Linux without a screenshot tool: how to install one
     const caps = capsRef.current;
+    retryDelay.current = delay;
     if (caps?.platform === 'linux' && !caps.modes.includes(mode)) { setCaptureSetup(mode); return; }
     capturingRef.current = mode;
     void (async () => {
@@ -188,7 +197,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
         if ((await backend.capturePermission()) === 'denied') { showPermission(mode); return; }
         setCapturing(mode);
         const hide = hideWindow || ((await backend.prefGet<boolean>('capture.hideWindow')) ?? true);
-        const summary = await backend.captureScreen(mode, hide);
+        const summary = await backend.captureScreen(mode, hide, delay || undefined);
         if (!summary) return;
         const copied = await copyCapture(summary);
         if (await hostRef.current.showDocument(summary, 'capture')) notify('capture', 'Screenshot captured', copied ? t('Copied to the clipboard') : undefined);
@@ -229,6 +238,9 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
       setSizedOpen('capture');
     })();
   }, [backend, showPermission]);
+
+  /** "Timed capture": the sheet first. */
+  const captureTimed = useCallback(() => { if (!capturingRef.current) setTimedOpen(true); }, []);
 
   /** "Record sized window": the sheet first (after the recording tools and the Screen Recording checks). */
   const recordSized = useCallback(() => {
@@ -448,15 +460,23 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     if (p === 'denied') return false;
     setPermission(null);
     if (permission?.sized) setSizedOpen(permission.video ? 'record' : 'capture');
-    else if (mode) (permission?.video ? recordRef : captureRef).current(mode);
+    else if (mode && permission?.video) recordRef.current(mode);
+    else if (mode) captureRef.current(mode, false, retryDelay.current);
     return true;
   }, [backend, permission]);
 
+  // Linux without a screenshot tool: the capture button and commands stay, and open the install help
+  const captureModes = useMemo<CaptureMode[]>(() => {
+    const modes = capabilities?.modes ?? [];
+    return modes.length === 0 && capabilities?.platform === 'linux' ? LINUX_MODES : modes;
+  }, [capabilities]);
   const ui = createElement(PlatformUI, {
     backend, capabilities, mac, capturing, onCancelCapture: sizedRunning ? undefined : cancelCapture,
     sizedOpen, onSizedCapture: (r: SizedRequest) => {
       if (sizedOpen === 'record') { setSizedOpen(null); recordRef.current('window', r); } else runSized(r);
     }, onSizedClose: () => setSizedOpen(null),
+    timedOpen: timedOpen ? captureModes : null, onTimedClose: () => setTimedOpen(false),
+    onTimedCapture: (c: TimedChoice) => { setTimedOpen(false); captureRef.current(c.mode, false, c.delay); },
     setup: setup != null, onSetupCheckAgain: recheckRecording, onSetupClose: () => setSetup(null),
     onSetupStart: () => { const m = setup; setSetup(null); if (m) recordRef.current(m); },
     captureSetup: captureSetup != null, onCaptureSetupCheckAgain: recheckCapture, onCaptureSetupClose: () => setCaptureSetup(null),
@@ -464,7 +484,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
       const m = captureSetup, modes = capsRef.current?.modes ?? [];
       setCaptureSetup(null);
       const use = m && modes.includes(m) ? m : modes[0];
-      if (use) captureRef.current(use);
+      if (use) captureRef.current(use, false, retryDelay.current);
     },
     recording,
     permission, onOpenCaptureSettings: () => { void backend.openCaptureSettings().catch((e) => fail('Could not open System Settings', e)); },
@@ -472,14 +492,9 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     settingsOpen, onCloseSettings: () => setSettingsOpen(false), onShortcuts: setShortcuts, onWheelMode: (m: WheelMode) => hostRef.current.onWheelMode?.(m),
   });
 
-  // Linux without a screenshot tool: the capture button and commands stay, and open the install help
-  const captureModes = useMemo<CaptureMode[]>(() => {
-    const modes = capabilities?.modes ?? [];
-    return modes.length === 0 && capabilities?.platform === 'linux' ? LINUX_MODES : modes;
-  }, [capabilities]);
   const videoModes = useMemo<CaptureMode[]>(() => capabilities?.videoModes ?? [], [capabilities]);
   return {
-    capabilities, captureModes, capture, captureSized, recordSized, sizedWindow: !!capabilities?.sizedWindow, captureWindow, videoModes, record, recordScreenAsks: screens > 1 || !!capabilities?.videoSystemPicker, capturing: capturing != null || recording != null, paste, pasteReplace, openSettings, newWindow, recents, addRecent, clearRecents, menuCommand,
+    capabilities, captureModes, capture, captureTimed, captureSized, recordSized, sizedWindow: !!capabilities?.sizedWindow, captureWindow, videoModes, record, recordScreenAsks: screens > 1 || !!capabilities?.videoSystemPicker, capturing: capturing != null || recording != null, paste, pasteReplace, openSettings, newWindow, recents, addRecent, clearRecents, menuCommand,
     ui, modalOpen, captureShortcuts: shortcuts,
   };
 }

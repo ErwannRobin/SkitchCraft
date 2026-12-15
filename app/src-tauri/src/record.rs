@@ -829,6 +829,7 @@ fn studio_window(
     rect: PhysRect,
     focusable: bool,
     hidden_from_video: bool,
+    script: Option<&str>,
 ) -> Result<WebviewWindow, CmdError> {
     close(app, label);
     let w = WebviewWindowBuilder::new(app, label, WebviewUrl::default())
@@ -844,7 +845,7 @@ fn studio_window(
         // the first press after clicking the bar is not swallowed
         .accept_first_mouse(true)
         .content_protected(hidden_from_video)
-        .initialization_script(HELPER_SCRIPT)
+        .initialization_script(format!("{}{HELPER_SCRIPT}", script.unwrap_or_default()))
         .visible(false)
         .build()
         .map_err(window_error)?;
@@ -852,6 +853,65 @@ fn studio_window(
     place(&w, rect, true);
     let _ = w.show();
     Ok(w)
+}
+
+/// The countdown window of a timed capture.
+const COUNTDOWN_LABEL: &str = "rec-countdown";
+/// Side of the countdown window, in points.
+const COUNTDOWN_SIDE: f64 = 128.0;
+
+/// A timed capture's countdown window and its Escape (which cancels); dropping it takes both away, so neither is in
+/// the shot and the picker that follows gets Escape back.
+pub(crate) struct Countdown {
+    app: AppHandle,
+    escape: Option<EscapeKey>,
+}
+
+impl Drop for Countdown {
+    fn drop(&mut self) {
+        if let Some(escape) = self.escape.take() {
+            escape.release(&self.app);
+        }
+        close(&self.app, COUNTDOWN_LABEL);
+    }
+}
+
+/// Shows the countdown (until `until`, in ms since the Unix epoch) at the top centre of the screen under the mouse.
+/// Content-protected, so macOS and Windows leave it out of the shot; the window is closed before the capture anyway
+/// (Linux has no content protection). Without a window the wait still happens, Escape still cancels.
+pub(crate) fn open_countdown(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    until: u128,
+    cancel: Arc<AtomicBool>,
+) -> Countdown {
+    if let Some(monitor) = monitor_here(app, window) {
+        let screen = monitor_rect(&monitor);
+        let side = COUNTDOWN_SIDE * screen.scale;
+        let rect = PhysRect {
+            x: screen.x + (screen.w - side) / 2.0,
+            y: screen.y + side,
+            w: side,
+            h: side,
+            scale: screen.scale,
+        };
+        let script = format!("window.__scCountdownUntil = {until};");
+        if let Err(e) = studio_window(
+            app,
+            COUNTDOWN_LABEL,
+            "Countdown",
+            rect,
+            false,
+            true,
+            Some(&script),
+        ) {
+            log::warn!("timed capture: no countdown shown: {}", e.message);
+        }
+    }
+    Countdown {
+        app: app.clone(),
+        escape: Some(escape_cancels(app, cancel)),
+    }
 }
 
 /// The camera bubble's window at first: bottom left of `area`, the circle `BUBBLE_MARGIN` from the corner, the
@@ -875,7 +935,16 @@ fn bubble_rect(area: PhysRect) -> PhysRect {
 
 fn open_camera(app: &AppHandle, area: PhysRect) -> Result<(), CmdError> {
     // not focusable: the bubble never takes the keyboard (it is moved and resized with the pointer)
-    studio_window(app, CAMERA_LABEL, "Camera", bubble_rect(area), false, false).map(|_| ())
+    studio_window(
+        app,
+        CAMERA_LABEL,
+        "Camera",
+        bubble_rect(area),
+        false,
+        false,
+        None,
+    )
+    .map(|_| ())
 }
 
 /// Opens the studio windows over the recorded `area`: the drawing overlay (clicks go through it until drawing
@@ -910,10 +979,10 @@ fn open_studio(
             camera_full: false,
         });
     }
-    let draw = studio_window(app, DRAW_LABEL, "Drawing", area, false, false)?;
+    let draw = studio_window(app, DRAW_LABEL, "Drawing", area, false, false, None)?;
     let _ = draw.set_ignore_cursor_events(true);
     // the selection's handles and the drawing mode's frame: on screen, not in the video, never in the way of a click
-    let ui = studio_window(app, UI_LABEL, "Selection", area, false, true)?;
+    let ui = studio_window(app, UI_LABEL, "Selection", area, false, true, None)?;
     let _ = ui.set_ignore_cursor_events(true);
     // macOS draws the big pointer itself (the system pointer, scaled); elsewhere the overlay draws it
     if info.can_hide_pointer && !sc_capture::record::system_big_pointer() {

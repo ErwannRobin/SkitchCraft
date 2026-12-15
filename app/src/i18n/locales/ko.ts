@@ -963,5 +963,12 @@ const strings: Record<string, string> = {
   "Shared links…": "공유한 링크…",
   "Share Link": "링크 공유",
   "Shared Links…": "공유한 링크…",
+  "Timed capture…": "타이머 캡처…",
+  "Timed capture": "타이머 캡처",
+  "Region": "영역",
+  "Delay": "지연",
+  "{n} s": "{n}초",
+  "Open the menu or hover the item during the countdown.": "카운트다운 동안 메뉴를 열거나 항목 위에 포인터를 올리세요.",
+  "Capture in {n} s. Click or press Escape to cancel.": "{n}초 후 캡처합니다. 취소하려면 클릭하거나 Esc 키를 누르세요.",
 };
 export default strings;
