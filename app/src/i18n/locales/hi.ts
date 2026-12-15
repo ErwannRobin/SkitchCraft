@@ -963,5 +963,12 @@ const strings: Record<string, string> = {
   "Shared links…": "शेयर किए गए लिंक…",
   "Share Link": "लिंक शेयर करें",
   "Shared Links…": "शेयर किए गए लिंक…",
+  "Timed capture…": "समयबद्ध कैप्चर…",
+  "Timed capture": "समयबद्ध कैप्चर",
+  "Region": "क्षेत्र",
+  "Delay": "विलंब",
+  "{n} s": "{n} से",
+  "Open the menu or hover the item during the countdown.": "उलटी गिनती के दौरान मेनू खोलें या आइटम पर पॉइंटर रखें।",
+  "Capture in {n} s. Click or press Escape to cancel.": "{n} से में कैप्चर। रद्द करने के लिए क्लिक करें या Esc दबाएँ।",
 };
 export default strings;

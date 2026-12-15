@@ -963,5 +963,12 @@ const strings: Record<string, string> = {
   "Shared links…": "Gedeelde links…",
   "Share Link": "Deel link",
   "Shared Links…": "Gedeelde links…",
+  "Timed capture…": "Uitgestelde opname…",
+  "Timed capture": "Uitgestelde opname",
+  "Region": "Gebied",
+  "Delay": "Vertraging",
+  "{n} s": "{n} s",
+  "Open the menu or hover the item during the countdown.": "Open het menu of beweeg over het item tijdens het aftellen.",
+  "Capture in {n} s. Click or press Escape to cancel.": "Opname over {n} s. Klik of druk op Esc om te annuleren.",
 };
 export default strings;

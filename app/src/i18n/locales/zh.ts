@@ -963,5 +963,12 @@ const strings: Record<string, string> = {
   "Shared links…": "已分享的链接…",
   "Share Link": "分享链接",
   "Shared Links…": "已分享的链接…",
+  "Timed capture…": "定时截图…",
+  "Timed capture": "定时截图",
+  "Region": "区域",
+  "Delay": "延迟",
+  "{n} s": "{n} 秒",
+  "Open the menu or hover the item during the countdown.": "在倒计时期间打开菜单或将指针悬停在项目上。",
+  "Capture in {n} s. Click or press Escape to cancel.": "{n} 秒后截图。点击或按 Esc 取消。",
 };
 export default strings;

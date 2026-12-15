@@ -963,5 +963,12 @@ const strings: Record<string, string> = {
   "Shared links…": "Enlaces compartidos…",
   "Share Link": "Compartir enlace",
   "Shared Links…": "Enlaces compartidos…",
+  "Timed capture…": "Captura temporizada…",
+  "Timed capture": "Captura temporizada",
+  "Region": "Zona",
+  "Delay": "Retardo",
+  "{n} s": "{n} s",
+  "Open the menu or hover the item during the countdown.": "Abre el menú o pasa el puntero sobre el elemento durante la cuenta atrás.",
+  "Capture in {n} s. Click or press Escape to cancel.": "Captura en {n} s. Haz clic o pulsa Esc para cancelar.",
 };
 export default strings;

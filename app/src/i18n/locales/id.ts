@@ -963,5 +963,12 @@ const strings: Record<string, string> = {
   "Shared links…": "Tautan yang dibagikan…",
   "Share Link": "Bagikan Tautan",
   "Shared Links…": "Tautan yang Dibagikan…",
+  "Timed capture…": "Tangkapan berwaktu…",
+  "Timed capture": "Tangkapan berwaktu",
+  "Region": "Area",
+  "Delay": "Jeda",
+  "{n} s": "{n} dtk",
+  "Open the menu or hover the item during the countdown.": "Buka menu atau arahkan penunjuk ke item selama hitung mundur.",
+  "Capture in {n} s. Click or press Escape to cancel.": "Tangkapan dalam {n} dtk. Klik atau tekan Esc untuk membatalkan.",
 };
 export default strings;
