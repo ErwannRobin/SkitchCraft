@@ -1,8 +1,11 @@
-// The English page at / sends a first-time visitor to their own language when the page has it. A language picked in
-// the header is kept (sc-lang) and wins. It runs before the first paint; the list is the one of locales/index.js.
+// An English page (/, /privacy, /feedback, /linux, /cloud) sends a visitor to the same page in their own language when
+// the site has it. A language picked in the header is kept (sc-lang) and wins, English included. It runs before the
+// first paint; the list is the one of locales/index.js. The page not found is left out: it answers any address.
 (() => {
   const CODES = ['en', 'zh', 'es', 'hi', 'ar', 'pt', 'bn', 'ru', 'ja', 'de', 'fr', 'ko', 'it', 'tr', 'vi', 'id', 'pl', 'nl', 'th', 'uk'];
-  if (location.pathname !== '/' && location.pathname !== '/index.html') return;
+  const m = location.pathname.match(/^\/(?:(index|privacy|feedback|linux|cloud)(?:\.html)?)?$/);
+  if (!m) return;
+  const page = !m[1] || m[1] === 'index' ? '' : m[1];
   let want = null;
   try { want = localStorage.getItem('sc-lang'); } catch { /* storage can be blocked */ }
   if (!CODES.includes(want)) {
@@ -12,5 +15,5 @@
       if (CODES.includes(base)) { want = base; break; }
     }
   }
-  if (want !== 'en') location.replace(`/${want}/${location.search}${location.hash}`);
+  if (want !== 'en') location.replace(`/${want}/${page}${location.search}${location.hash}`);
 })();
