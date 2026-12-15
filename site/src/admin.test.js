@@ -396,7 +396,7 @@ test("the right password gives a session cookie that opens the page and the API"
   assert.equal(res.status, 303);
   assert.equal(res.headers.get("Location"), "/admin/");
   const set = res.headers.get("Set-Cookie");
-  assert.match(set, /^__Host-skitchcraft-admin=\d+\.[0-9a-f]{64}; Path=\/; Max-Age=\d+; Secure; HttpOnly; SameSite=Strict$/);
+  assert.match(set, /^__Host-skitchcraft-admin=\d+\.[0-9a-f]{64}; Path=\/; Max-Age=\d+; Secure; HttpOnly; SameSite=Lax$/);
   const cookie = { Cookie: `other=1; ${cookieOf(res)}` };
   assert.equal((await get("/admin/", cookie, env)).status, 200);
   assert.equal((await get("/admin/api/waitlist", cookie, env)).status, 200);
@@ -424,6 +424,18 @@ test("an expired session no longer opens the page", async () => {
   const { sessionToken } = await import("./admin.js");
   const token = await sessionToken(env, Date.now() - 31 * 24 * 3600 * 1000);
   assert.equal((await get("/admin/api/waitlist", { Cookie: `__Host-skitchcraft-admin=${token}` }, env)).status, 401);
+});
+
+test("opening the page renews the session; the API and Basic auth do not set a cookie", async () => {
+  const env = makeEnv();
+  const { sessionToken } = await import("./admin.js");
+  const token = await sessionToken(env, Date.now() - 20 * 24 * 3600 * 1000);
+  const cookie = { Cookie: `__Host-skitchcraft-admin=${token}` };
+  const res = await get("/admin/", cookie, env);
+  assert.equal(res.status, 200);
+  const expires = Number(/=(\d+)\./.exec(res.headers.get("Set-Cookie"))[1]);
+  assert.ok(expires * 1000 > Date.now() + 29 * 24 * 3600 * 1000);
+  assert.equal((await get("/admin/api/waitlist", cookie, env)).headers.get("Set-Cookie"), null);
 });
 
 test("the login form counts wrong passwords too", async () => {
