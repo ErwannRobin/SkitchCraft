@@ -8,6 +8,8 @@ import { RecordSetupSheet } from './RecordSetupSheet';
 import { RecordStatus } from './RecordStatus';
 import { SettingsSheet } from './SettingsSheet';
 import { SizedCaptureSheet, type SizedRequest } from './SizedCaptureSheet';
+import { TimedCaptureSheet } from './TimedCaptureSheet';
+import type { TimedChoice } from './timedCapture';
 
 export interface PlatformUIProps {
   backend: Backend; capabilities: CaptureCapabilities | null; mac: boolean;
@@ -15,6 +17,8 @@ export interface PlatformUIProps {
   capturing: CaptureMode | null; onCancelCapture?(): void;
   /** The "Capture sized window" or "Record sized window" sheet (advanced mode), null when closed. */
   sizedOpen: 'capture' | 'record' | null; onSizedCapture(r: SizedRequest): void; onSizedClose(): void;
+  /** The "Timed capture" sheet: the capture modes it offers, null when closed. */
+  timedOpen: CaptureMode[] | null; onTimedCapture(c: TimedChoice): void; onTimedClose(): void;
   /** A screen recording runs (in this window, unless the window is hidden while it records). */
   recording: CaptureMode | null;
   /** The recording tools are missing and a recording was asked for: the install help sheet. */
@@ -34,6 +38,7 @@ export function PlatformUI(p: PlatformUIProps) {
       {p.captureSetup && <RecordSetupSheet backend={p.backend} kind="capture" onCheckAgain={p.onCaptureSetupCheckAgain} onStart={p.onCaptureSetupStart} onClose={p.onCaptureSetupClose} />}
       {p.permission && <PermissionSheet onOpenSettings={p.onOpenCaptureSettings} onTryAgain={p.onPermissionRetry} onCancel={p.onPermissionCancel} />}
       {p.sizedOpen && <SizedCaptureSheet backend={p.backend} record={p.sizedOpen === 'record'} onCapture={p.onSizedCapture} onCancel={p.onSizedClose} />}
+      {p.timedOpen && <TimedCaptureSheet modes={p.timedOpen} onCapture={p.onTimedCapture} onCancel={p.onTimedClose} />}
       {p.settingsOpen && <SettingsSheet backend={p.backend} capabilities={p.capabilities} mac={p.mac} onClose={p.onCloseSettings} onShortcuts={p.onShortcuts} onWheelMode={p.onWheelMode} />}
     </>
   );

@@ -392,6 +392,7 @@ mod mac {
             .item(&item(app, "capture.region", "Region\u{2026}", None)?)
             .item(&item(app, "capture.window", "Window\u{2026}", None)?)
             .item(&item(app, "capture.screen", "Screen", None)?)
+            .item(&item(app, "capture.timed", "Timed capture\u{2026}", None)?)
             // the same choices as the capture button of the top bar
             .separator()
             .item(&item(app, "record.region", "Record region\u{2026}", None)?)

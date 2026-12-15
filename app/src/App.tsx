@@ -2686,7 +2686,7 @@ export default function App({ backend }: { backend: Backend }) {
     saveDocument: () => { if (!mediaRef.current) void saveDocument(true); },
     saveAs: () => { if (mediaRef.current) void saveMediaCopy(); else void saveFlow.saveAs(); }, // the sheet picks the format (PDF, picture, document…)
     newWindow: () => platform.newWindow(), closeWindow: () => { void closeWindow(); },
-    pasteImage: platform.paste, pasteReplace: platform.pasteReplace ?? platform.paste, capture: platform.capture, openSettings: platform.openSettings,
+    pasteImage: platform.paste, pasteReplace: platform.pasteReplace ?? platform.paste, capture: platform.capture, captureTimed: platform.captureTimed, openSettings: platform.openSettings,
     captureSized: advancedUi && platform.sizedWindow ? platform.captureSized : undefined,
     recordSized: advancedUi && platform.sizedWindow ? platform.recordSized : undefined, clearRecents: () => { void clearRecentHistory(); },
   };
@@ -2728,6 +2728,7 @@ export default function App({ backend }: { backend: Backend }) {
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
         onExport={host.saveAs} onClose={host.closeImage} covered={covered}
         captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} capturing={platform.capturing} onCapture={platform.capture} videoModes={platform.videoModes} onRecord={platform.record} recordScreenAsks={platform.recordScreenAsks}
+        onCaptureTimed={platform.captureTimed}
         onCaptureSized={platform.sizedWindow ? platform.captureSized : undefined}
         onRecordSized={platform.sizedWindow ? platform.recordSized : undefined}
         onSave={host.save} dirty={currentDirty} onShareLink={cloud ? host.shareLink : undefined} onSharedLinks={cloud ? host.sharedLinks : undefined} onReportBug={support.reportBug} reporting={support.reporting} />

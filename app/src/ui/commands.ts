@@ -102,6 +102,8 @@ export interface CommandHost {
   /** Paste and replace: the clipboard image becomes the picture (⌘Z undoes). */
   pasteReplace(): void;
   capture(mode: CaptureMode): void;
+  /** "Timed capture": a countdown, then the capture (opens the sheet). */
+  captureTimed?(): void;
   /** Advanced mode, where windows can be resized: another app's window captured at an exact size (absent: no command). */
   captureSized?(): void;
   /** Modes that can be recorded as a video ([] = unavailable), and the recorder. */
@@ -148,11 +150,19 @@ export function buildCommands(h: CommandHost): Command[] {
   const image = h.imageCommands.map((i) =>
     c(`image.${i.id}`, i.label, 'Image', () => h.runImage(i.id), { shortcut: i.shortcut, keywords: i.keywords, disabled: lock ?? i.reason }));
 
-  const noCapture = (m: CaptureMode) => (h.captureModes.includes(m) ? null : 'Screen capture is not available here');
+  const NO_CAPTURE = 'Screen capture is not available here';
+  const noCapture = (m: CaptureMode) => (h.captureModes.includes(m) ? null : NO_CAPTURE);
   const capture = ([['region', 'Capture region…'], ['window', 'Capture window…'], ['screen', 'Capture screen']] as const).map(([m, title]) =>
     c(`capture.${m}`, title, 'Capture', () => h.capture(m), {
       shortcut: acceleratorToCommandShortcut(h.captureShortcuts?.[m]), keywords: ['screenshot', 'screen', 'grab', 'snip', m], disabled: noCapture(m),
     }));
+
+  const timed = h.captureTimed;
+  if (timed) {
+    capture.push(c('capture.timed', 'Timed capture…', 'Capture', timed, {
+      keywords: ['screenshot', 'timer', 'delay', 'countdown', 'menu', 'tooltip', 'hover'], disabled: h.captureModes.length ? null : NO_CAPTURE,
+    }));
+  }
 
   const sized = h.captureSized;
   if (sized) {
