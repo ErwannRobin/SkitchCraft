@@ -113,7 +113,9 @@ async function validSession(request, env) {
   return samePassword(match[2], await sign(`admin-session:${match[1]}`, env.ADMIN_PASSWORD));
 }
 
-const sessionCookie = (token, maxAge) => `${COOKIE}=${token}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Strict`;
+// Lax, not Strict: with Strict, a link to /admin from another site (GitHub, a mail…) arrives without the cookie and shows
+// the form, as if the session had ended. Lax still keeps the cookie off cross-site POSTs, which also check the Origin.
+const sessionCookie = (token, maxAge) => `${COOKIE}=${token}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`;
 
 /** "ok", "wrong" or "locked"; counts the wrong ones per address. */
 async function checkPassword(request, env, password) {
@@ -357,10 +359,11 @@ const POST_ROUTES = {
   "/admin/api/share/action": shareAction,
 };
 
-function page() {
-  return new Response(PAGE_HTML, {
-    headers: { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": PAGE_CSP },
-  });
+/** The page; opened with a session, it renews the cookie, so the session lasts SESSION_SECONDS after the last visit. */
+async function page(request, env) {
+  const headers = { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": PAGE_CSP };
+  if (await validSession(request, env)) headers["Set-Cookie"] = sessionCookie(await sessionToken(env), SESSION_SECONDS);
+  return new Response(PAGE_HTML, { headers });
 }
 
 export async function handleAdmin(request, env) {
@@ -376,7 +379,6 @@ export async function handleAdmin(request, env) {
     if (url.pathname === "/admin/logout") return logout(request, url);
     const refused = await authorize(request, env, url);
     if (refused) return refused;
-    if (refused) return refused;
     if (post) {
       const body = await postedJson(request, url);
       return body instanceof Response ? body : await post(body, env);
@@ -385,7 +387,7 @@ export async function handleAdmin(request, env) {
       case "/admin":
         return Response.redirect(`${url.origin}/admin/`, 308);
       case "/admin/":
-        return page();
+        return await page(request, env);
       case "/admin/api/waitlist":
         return await waitlist(env);
       case "/admin/api/feedback":
