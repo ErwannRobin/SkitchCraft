@@ -35,7 +35,16 @@ h2 { margin: 28px 0 12px; font-size: 15px; }
   backdrop-filter: blur(12px); border-bottom: 1px solid var(--rule);
 }
 .tabs { display: flex; gap: 4px; }
-.tabs button { border: 0; background: none; padding: 6px 12px; border-radius: 8px; cursor: pointer; color: var(--fg-2); font-weight: 600; }
+.tabs button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 6px 12px; border-radius: 8px; cursor: pointer; color: var(--fg-2); font-weight: 600; }
+.icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.menu { display: contents; }
+/* Wide screens: the period sits after the tabs, then Log out (the HTML puts it first, for the phone row). */
+.period { display: inline-flex; align-items: center; gap: 6px; color: var(--fg-2); order: 1; }
+.menu form { order: 2; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--rule); background: var(--card); padding: 6px; border-radius: 8px; cursor: pointer; color: var(--fg-2); }
+.icon-btn:hover { background: var(--hover); color: var(--fg); }
+.logout span { display: none; }
+.menu-btn { display: none; }
 .tabs button[aria-selected="true"] { background: var(--seg-bg); color: var(--fg); }
 main { max-width: 1200px; margin: 0 auto; padding: 8px clamp(16px, 4vw, 40px) 48px; }
 
@@ -198,13 +207,36 @@ a.kpi, .feed a { color: inherit; text-decoration: none; }
 .release dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .links a { display: block; padding: 5px 0; color: var(--series); text-decoration: none; }
 .links a:hover { text-decoration: underline; }
-/* Narrow screens: the tabs take their own line under the logo and the period, and scroll sideways. */
-@media (max-width: 720px) {
-  .tabs { order: 1; flex-basis: 100%; justify-content: safe center; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* Medium screens (a phone on its side, a tablet): the logo, the period and Log out on the first row, the tabs on a second
+   row that hides while scrolling down and comes back when scrolling up (app.js sets .tabs-hidden). */
+@media (min-width: 721px) and (max-width: 1100px) {
+  .top { justify-content: flex-start; row-gap: 0; padding-block: 8px; }
+  .period { margin-left: auto; }
+  .tabs {
+    order: 3; flex-basis: 100%; justify-content: safe center; min-width: 0; overflow-x: auto; scrollbar-width: none;
+    max-height: 48px; margin-top: 6px; transition: max-height .2s, margin-top .2s, opacity .2s;
+  }
   .tabs button { white-space: nowrap; }
+  .top.tabs-hidden .tabs { max-height: 0; margin-top: 0; opacity: 0; overflow: hidden; pointer-events: none; }
 }
-@media (max-width: 480px) {
-  .tabs button, .btn { padding: 6px 9px; }
+
+/* Narrow screens: one short row (logo, period and a menu button); the button opens the tabs and Log out. */
+@media (max-width: 720px) {
+  .top { justify-content: flex-start; flex-wrap: nowrap; padding-block: 8px; gap: 8px; }
+  .menu-btn { display: inline-flex; }
+  .menu {
+    display: none; position: absolute; top: calc(100% + 1px); left: 0; right: 0; flex-direction: column; gap: 4px;
+    padding: 8px clamp(16px, 4vw, 40px) 12px; background: var(--page); border-bottom: 1px solid var(--rule);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, .18);
+  }
+  .top.open .menu { display: flex; }
+  .tabs { flex-direction: column; gap: 2px; }
+  .tabs button { gap: 12px; padding: 10px 12px; text-align: left; }
+  .period { margin-left: auto; order: 0; }
+  .period .icon { display: none; }
+  .menu form { padding-top: 6px; margin-top: 4px; border-top: 1px solid var(--rule); }
+  .logout { width: 100%; justify-content: flex-start; gap: 12px; border: 0; background: none; padding: 10px 12px; font-weight: 600; }
+  .logout span { display: inline; }
 }
 
 .matrix th, .matrix td { text-align: center; }

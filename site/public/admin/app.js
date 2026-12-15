@@ -1009,7 +1009,7 @@ function showTab(tab, focus = false) {
   state.tab = tab;
   for (const name of TABS) $(name).hidden = name !== tab;
   // Feedback and Releases do not depend on the period: the picker keeps its place but is hidden there.
-  $("period").style.visibility = tab === "feedback" || tab === "releases" ? "hidden" : "";
+  $("period-box").style.visibility = tab === "feedback" || tab === "releases" ? "hidden" : "";
   for (const name of TAB_BUTTONS) {
     const button = $(`tab-${name}`);
     button.setAttribute("aria-selected", String(name === tab));
@@ -1021,6 +1021,12 @@ function showTab(tab, focus = false) {
   const kept = tab === "feedback" && location.hash.startsWith("#feedback/");
   if (location.hash !== `#${tab}` && !kept) history.replaceState(null, "", `#${tab}`);
   render();
+}
+
+/** Opens or closes the header menu (only shown as a menu on narrow screens). */
+function setMenu(open) {
+  $("menu-btn").setAttribute("aria-expanded", String(open));
+  $("menu-btn").closest(".top").classList.toggle("open", open);
 }
 
 /** Shows what the address names: "#<tab>", "#cloud/<view>" or "#feedback/<key>". */
@@ -1039,17 +1045,47 @@ function init() {
   home = createHome({ $, el, count, stamp, dayFormat, breakdown, downloadSource, downloadSystem, kindNames: KIND_NAMES, targets: Object.keys(DOWNLOAD_PLATFORMS).length });
   TAB_BUTTONS.forEach((name, i) => {
     const button = $(`tab-${name}`);
-    button.addEventListener("click", () => showTab(name));
+    button.addEventListener("click", () => {
+      showTab(name);
+      setMenu(false);
+    });
     button.addEventListener("keydown", (event) => {
       const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
       if (step) showTab(TAB_BUTTONS[(i + step + TAB_BUTTONS.length) % TAB_BUTTONS.length], true);
     });
   });
+  // Narrow screens: the menu button shows the tabs and Log out; Escape or a click outside closes them.
+  $("menu-btn").addEventListener("click", () => setMenu($("menu-btn").getAttribute("aria-expanded") !== "true"));
+  addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && $("menu-btn").getAttribute("aria-expanded") === "true") {
+      setMenu(false);
+      $("menu-btn").focus();
+    }
+  });
+  addEventListener("click", (event) => {
+    if (!event.target.closest(".top")) setMenu(false);
+  });
+  // Medium screens: the tabs row hides while scrolling down and comes back when scrolling up (CSS uses .tabs-hidden).
+  // Showing or hiding the row moves the page under it: scroll events during the change are ignored, or it would flicker.
+  let lastY = scrollY;
+  let settling = 0;
+  addEventListener("scroll", () => {
+    const y = Math.max(0, scrollY);
+    if (performance.now() < settling) return void (lastY = y);
+    if (Math.abs(y - lastY) < 6) return;
+    const top = $("menu-btn").closest(".top");
+    const hide = y > lastY && y > 60;
+    lastY = y;
+    if (hide === top.classList.contains("tabs-hidden")) return;
+    top.classList.toggle("tabs-hidden", hide);
+    settling = performance.now() + 300;
+  }, { passive: true });
   // The logo opens Home and loads the data again.
   $("logo").addEventListener("click", (event) => {
     event.preventDefault();
     if (location.hash !== "#home") history.replaceState(null, "", "#home");
     showTab("home");
+    setMenu(false);
     scrollTo(0, 0);
     void load();
   });
