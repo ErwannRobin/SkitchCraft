@@ -198,3 +198,29 @@ test('the sitemap lists every language of every page, each with all of them as a
 test('robots.txt points to the sitemap', async () => {
   assert.match(await readFile(`${PUBLIC}robots.txt`, 'utf8'), /^Sitemap: https:\/\/skitchcraft\.com\/sitemap\.xml$/m);
 });
+
+test('every English page but the page not found sends a visitor to their language before the first paint', async () => {
+  for (const [name, page] of Object.entries({ index: html, privacy, feedback, linux, cloud })) {
+    assert.ok(page.indexOf('<script src="/lang.js"></script>') !== -1, name);
+    assert.ok(page.indexOf('<script src="/lang.js"></script>') < page.indexOf('<script src="/theme.js"></script>'), name);
+  }
+  assert.doesNotMatch(lost, /lang\.js/);
+  const src = await readFile(`${PUBLIC}lang.js`, 'utf8');
+  const run = (pathname, languages, picked = null, search = '', hash = '') => {
+    let to = null;
+    const location = { pathname, search, hash, replace: (url) => { to = url; } };
+    const localStorage = { getItem: () => picked };
+    new Function('location', 'navigator', 'localStorage', src)(location, { languages, language: languages[0] }, localStorage);
+    return to;
+  };
+  assert.equal(run('/', ['fr-FR', 'en']), '/fr/');
+  assert.equal(run('/privacy', ['pt-BR']), '/pt/privacy');
+  assert.equal(run('/linux', ['de'], null, '?arch=arm64', '#top'), '/de/linux?arch=arm64#top');
+  assert.equal(run('/feedback', ['nb-NO', 'ja']), '/ja/feedback');
+  assert.equal(run('/cloud.html', ['zh-Hans-CN']), '/zh/cloud');
+  assert.equal(run('/', ['nb-NO']), null);
+  assert.equal(run('/', ['fr'], 'en'), null);
+  assert.equal(run('/', ['en'], 'ko'), '/ko/');
+  assert.equal(run('/fr/', ['de']), null);
+  assert.equal(run('/s/abc', ['de']), null);
+});
