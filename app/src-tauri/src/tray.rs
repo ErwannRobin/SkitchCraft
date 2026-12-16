@@ -5,6 +5,9 @@
 //!   the shot; the editor shows after the capture as usual.
 //! - Background mode: when the last window closes, the app keeps running (icon, global shortcuts). On macOS it then
 //!   leaves the Dock: only the menu bar icon is left. A capture with no window open opens a hidden one for it.
+//! - macOS: the Dock icon can be hidden (issue #263); with the menu bar icon, that gives four choices: both, menu bar
+//!   only, Dock only, none. With none, the global shortcuts and opening the app again bring a window. A hidden Dock
+//!   icon still shows while a window is open: macOS gives no menu bar (About, Edit…) to an app out of the Dock.
 //! - Launch at login starts the app with [`BACKGROUND_ARG`]: in background mode it then opens no window.
 
 use std::sync::Mutex;
@@ -23,6 +26,8 @@ use crate::shortcuts::ShortcutKey;
 
 /// Pref: show the icon (absent: shown).
 const TRAY_PREF: &str = "app.trayIcon";
+/// Pref (macOS): show the Dock icon (absent: shown).
+const DOCK_PREF: &str = "app.dockIcon";
 /// Pref: keep running when the last window closes (absent: off).
 const BACKGROUND_PREF: &str = "app.runInBackground";
 /// Command-line flag of a launch at login: in background mode, no window opens.
@@ -48,10 +53,17 @@ static PENDING: Mutex<Option<(String, Action)>> = Mutex::new(None);
 #[serde(rename_all = "camelCase")]
 pub struct TraySettings {
     pub tray: bool,
+    /// macOS: show the Dock icon. Ignored elsewhere.
+    #[serde(default = "shown")]
+    pub dock: bool,
     pub background: bool,
     pub launch_at_login: bool,
     #[serde(default)]
     pub login_supported: bool,
+}
+
+fn shown() -> bool {
+    true
 }
 
 fn pref_bool(app: &AppHandle, key: &str, default: bool) -> bool {
@@ -369,8 +381,15 @@ pub fn window_ready(w: &WebviewWindow) {
     });
 }
 
-/// macOS: in background mode with no workspace window on screen, the app leaves the Dock (only the menu bar icon is
-/// left); it comes back with a window. No-op elsewhere.
+/// The app is in the Dock: the Dock icon is wanted, and a window is on screen or the app quits with its last window.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn in_dock(dock: bool, tray: bool, background: bool, window_shown: bool) -> bool {
+    window_shown || (dock && !(background && tray))
+}
+
+/// macOS: the app leaves the Dock when no workspace window is on screen and either its Dock icon is turned off or it
+/// is in background mode with the menu bar icon (with the Dock icon alone, background mode keeps it in the Dock); it
+/// comes back with a window, which needs the Dock for its menu bar. No-op elsewhere.
 pub fn sync_dock(app: &AppHandle) {
     #[cfg(target_os = "macos")]
     {
@@ -378,10 +397,15 @@ pub fn sync_dock(app: &AppHandle) {
             .webview_windows()
             .values()
             .any(|w| !crate::record::is_helper(w.label()) && w.is_visible().unwrap_or(false));
-        let policy = if background() && !shown {
-            tauri::ActivationPolicy::Accessory
-        } else {
+        let policy = if in_dock(
+            pref_bool(app, DOCK_PREF, true),
+            pref_bool(app, TRAY_PREF, true),
+            background(),
+            shown,
+        ) {
             tauri::ActivationPolicy::Regular
+        } else {
+            tauri::ActivationPolicy::Accessory
         };
         let _ = app.set_activation_policy(policy);
     }
@@ -467,6 +491,7 @@ pub fn tray_settings(app: AppHandle) -> TraySettings {
     let login = login_enabled(&app);
     TraySettings {
         tray: pref_bool(&app, TRAY_PREF, true),
+        dock: pref_bool(&app, DOCK_PREF, true),
         background: background(),
         launch_at_login: login.unwrap_or(false),
         login_supported: login.is_some(),
@@ -478,6 +503,7 @@ pub fn tray_settings(app: AppHandle) -> TraySettings {
 pub fn set_tray_settings(app: AppHandle, settings: TraySettings) -> Result<TraySettings, CmdError> {
     crate::session::set_pref_value(&app, TRAY_PREF, json!(settings.tray));
     crate::session::set_pref_value(&app, BACKGROUND_PREF, json!(settings.background));
+    crate::session::set_pref_value(&app, DOCK_PREF, json!(settings.dock));
     BACKGROUND.store(settings.background, Ordering::SeqCst);
     set_tray(&app, settings.tray);
     let login = if login_enabled(&app) != Some(settings.launch_at_login) {
@@ -523,10 +549,28 @@ mod tests {
             json!({"tray": true, "background": false, "launchAtLogin": true}),
         )
         .unwrap();
-        assert!(s.launch_at_login && !s.login_supported);
+        assert!(s.launch_at_login && !s.login_supported && s.dock);
         assert_eq!(
             serde_json::to_value(&s).unwrap()["loginSupported"],
             json!(false)
         );
+    }
+
+    #[test]
+    fn dock_icon_follows_pref_and_background_mode() {
+        // both icons: in the Dock, except in background mode with no window
+        assert!(in_dock(true, true, false, false));
+        assert!(in_dock(true, true, true, true));
+        assert!(!in_dock(true, true, true, false));
+        // Dock icon alone: background mode keeps it in the Dock
+        assert!(in_dock(true, false, true, false));
+        assert!(in_dock(true, false, false, false));
+        // Dock icon off: only while a window is open (macOS shows the app menu only for apps in the Dock)
+        for tray in [true, false] {
+            assert!(in_dock(false, tray, false, true));
+            assert!(in_dock(false, tray, true, true));
+            assert!(!in_dock(false, tray, false, false));
+            assert!(!in_dock(false, tray, true, false));
+        }
     }
 }

@@ -200,6 +200,8 @@ export type ShortcutKey = keyof CaptureShortcuts;
 /** The menu icon (menu bar / notification area / tray), background mode and launch at login. */
 export interface TraySettings {
   tray: boolean;
+  /** macOS: show the Dock icon (with `tray`: both, menu bar only, Dock only or none). Ignored elsewhere. */
+  dock: boolean;
   /** Keep running when the last window closes (macOS: in the menu bar alone, out of the Dock). */
   background: boolean;
   launchAtLogin: boolean;

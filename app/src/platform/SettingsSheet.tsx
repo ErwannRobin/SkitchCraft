@@ -6,6 +6,7 @@ import { NotifyTypeIcon } from '../ui/NotifyTypeIcon';
 import { NOTIFY_TYPES, policyOf, resetPolicies, useNotifications } from '../ui/notifications';
 import type { Backend } from '../lib/backend';
 import { errorMessage } from '../lib/backend';
+import { ICON_PLACES, iconPlace, type IconPlace } from './iconPlace';
 import type { CaptureCapabilities, CaptureMode, CaptureShortcuts, ExportFormatId, ShortcutKey, ShortcutState, TraySettings } from '../lib/types';
 import { CloseIcon } from '../ui/icons';
 import { loadJson, saveJson } from '../ui/storage';
@@ -236,12 +237,29 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
           {tray && (
           <section aria-labelledby="set-background">
             <h3 id="set-background">{t('Icon and startup')}</h3>
+            {mac ? (<>
+              <div className="set-row inline">
+                <label className="set-label" htmlFor="set-icons">{t('Show the icon in')}</label>
+                <select id="set-icons" className="set-select" value={iconPlace(tray)}
+                  onChange={(e) => setTrayPref(ICON_PLACES[e.target.value as IconPlace])}>
+                  <option value="both">{t('The menu bar and the Dock')}</option>
+                  <option value="menuBar">{t('The menu bar only')}</option>
+                  <option value="dock">{t('The Dock only')}</option>
+                  <option value="none">{t('Neither')}</option>
+                </select>
+              </div>
+              {!tray.dock && <p className="set-note">{t('The Dock icon still shows while a window is open, for the app menu.')}</p>}
+              {!tray.tray && !tray.dock && <p className="set-note">{t('Use the global shortcuts, or open SkitchCraft again from the Finder, to show a window.')}</p>}
+            </>) : (
             <label className="set-check"><input type="checkbox" checked={tray.tray} onChange={(e) => setTrayPref({ tray: e.target.checked })} />
-              {t(mac ? 'Show the icon in the menu bar' : platform === 'windows' ? 'Show the icon in the notification area' : 'Show the icon in the system tray')}</label>
+              {t(platform === 'windows' ? 'Show the icon in the notification area' : 'Show the icon in the system tray')}</label>
+            )}
             <p className="set-note">{t('Its menu starts a capture or a recording from any app.')}{platform === 'linux' && <> {t('On GNOME, the icon needs the AppIndicator extension.')}</>}</p>
             <label className="set-check"><input type="checkbox" checked={tray.background} onChange={(e) => setTrayPref({ background: e.target.checked })} />
-              {t(mac ? 'Keep running in the menu bar when all windows are closed' : 'Keep running in the background when all windows are closed')}</label>
-            {mac && <p className="set-note">{t('The Dock icon is hidden until a window opens.')}</p>}
+              {t(mac && tray.tray ? 'Keep running in the menu bar when all windows are closed'
+                : mac && tray.dock ? 'Keep running in the Dock when all windows are closed'
+                : 'Keep running in the background when all windows are closed')}</label>
+            {mac && tray.dock && tray.tray && <p className="set-note">{t('The Dock icon is hidden until a window opens.')}</p>}
             {tray.loginSupported && (<>
               <label className="set-check"><input type="checkbox" checked={tray.launchAtLogin} onChange={(e) => setTrayPref({ launchAtLogin: e.target.checked })} />{t('Open at login')}</label>
               <p className="set-note">{t('When it keeps running in the background, it starts without a window.')}</p>
