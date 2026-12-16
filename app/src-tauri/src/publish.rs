@@ -386,7 +386,10 @@ fn network_error(e: reqwest::Error) -> CmdError {
 
 fn client() -> Result<reqwest::Client, CmdError> {
     // reqwest is built without a TLS provider of its own (as for the updater): use ring.
+    // ring is deprecated for lacking post-quantum key exchange, but the updater installs it too and
+    // the replacement (aws-lc-rs) would add a second crypto library to the build.
     if rustls::crypto::CryptoProvider::get_default().is_none() {
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
     reqwest::Client::builder()
