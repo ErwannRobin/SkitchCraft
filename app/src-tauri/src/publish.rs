@@ -386,8 +386,8 @@ fn network_error(e: reqwest::Error) -> CmdError {
 
 fn client() -> Result<reqwest::Client, CmdError> {
     // reqwest is built without a TLS provider of its own (as for the updater): use ring.
-    // ring is deprecated for lacking post-quantum key exchange, but the updater installs it too and
-    // the replacement (aws-lc-rs) would add a second crypto library to the build.
+    // ring is deprecated for lacking post-quantum key exchange. The switch to aws-lc-rs is tracked in
+    // https://github.com/ErwannRobin/SkitchCraft/issues/266.
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
