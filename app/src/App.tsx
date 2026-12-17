@@ -41,7 +41,7 @@ import { useRecoveryAutosave, useRecoveryList } from './session/useRecovery';
 import { useSave } from './session/useSave';
 import { buildSendTargets, parseSendId } from './session/sendTargets';
 import { SharedLinksSheet } from './session/SharedLinksSheet';
-import { accountFromWire, buildSidecar, CLOUD_URL, cloudErrorMessage, hasConsented, isQuotaError, rememberConsent, titleFromName, type Publication } from './lib/cloud';
+import { accountFromWire, buildSidecar, CLOUD_URL, cloudErrorMessage, hasConsented, hasFullSyncConsent, isQuotaError, rememberConsent, rememberFullSyncConsent, shareModePref, titleFromName, type Publication, type ShareMode } from './lib/cloud';
 import type { ExportChoice } from './session/ExportSheet';
 import { runSelftest } from './selftest';
 import { ImageCanvas, type CanvasHandle } from './viewer/ImageCanvas';
@@ -1253,6 +1253,22 @@ export default function App({ backend }: { backend: Backend }) {
     } catch (e) { fail(e); }
   }, [backend, openFile, markSaved, fail, editBusy]);
   openDocRef.current = openDocumentFile;
+  /**
+   * Opens the editable document of a full-sync share (SkitchCraft Cloud): downloaded, then open as a `.skitchcraft`
+   * file would be, but tied to no file: Save asks where to keep it.
+   */
+  const openCloudDocument = useCallback(async (p: Pick<Publication, 'id' | 'title'>) => {
+    if (editBusy() || !backend.cloudOpenDocument) return;
+    setBusy(true); busyRef.current = true;
+    try {
+      push('share', t('Downloading the editable file…'));
+      const d = await backend.cloudOpenDocument(p.id, p.title || t('Untitled'));
+      const h: History = { ...EMPTY_HISTORY, list: d.annotations, crop: d.crop ?? null };
+      store.current.set(d.sourcePath, h);
+      markSaved(d.sourcePath, h);
+      await openFile(d.sourcePath);
+    } finally { setBusy(false); busyRef.current = false; }
+  }, [backend, openFile, markSaved, push, editBusy]);
   const saveAnimated = useCallback(async () => {
     const d = annot.current.displayDoc, nav = docRef.current; if (!d || !nav) return;
     const snap = exportSnap(d); if (!snap) return;
@@ -2209,13 +2225,16 @@ export default function App({ backend }: { backend: Backend }) {
   const aboutCloud = useCallback(async () => {
     const r = await dialogsRef.current.confirm({
       title: t('About SkitchCraft Cloud'),
-      message: t('SkitchCraft Cloud turns a picture into a link. Your picture and its title (the file name) are uploaded to skitchcraft.com and become public: anyone with the link can see them. Redactions are burned in first; the editable document is never uploaded.\n\nLimits: 25 MB and 100 megapixels per picture; 30 uploads per hour and 200 per day; no animations or videos. A link nobody views for a year expires.\n\nYou can delete the link at any time from Shared links.'),
+      message: t('SkitchCraft Cloud turns a picture into a link. Your picture and its title (the file name) are uploaded to skitchcraft.com and become public: anyone with the link can see them. Redactions are burned in first. The editable file is uploaded only with full sync, and only you can download it.\n\nLimits: 25 MB and 100 megapixels per picture; 30 uploads per hour and 200 per day; no animations or videos. A link nobody views for a year expires.\n\nYou can delete the link at any time from the full library on skitchcraft.com.'),
       buttons: [{ id: 'web', label: t('More on skitchcraft.com') }, { id: 'close', label: t('Close'), kind: 'primary' }], cancelId: 'close',
     });
     if (r === 'web') void backend.openUrl(CLOUD_URL).catch(fail);
   }, [backend, fail]);
-  /** Publishes the current picture to skitchcraft.com and copies its link (one action; asks the first time only). */
-  const shareLink = useCallback(async (): Promise<boolean> => {
+  /**
+   * Publishes the current picture to skitchcraft.com and copies its link (one action; asks the first time only).
+   * `mode`: the picture only, or also its editable document (full sync); the default share mode of Settings otherwise.
+   */
+  const shareLink = useCallback(async (mode: ShareMode = shareModePref()): Promise<boolean> => {
     if (!cloud) return false;
     if (mediaRef.current) { push('share', t('Share link is not available for animations and videos')); return false; }
     if (coveredRef.current || busyRef.current || annot.current.isEditing) return false;
@@ -2237,12 +2256,23 @@ export default function App({ backend }: { backend: Backend }) {
       }
       rememberConsent();
     }
+    const full = mode === 'full';
+    if (full && !hasFullSyncConsent()) {
+      const r = await dialogsRef.current.confirm({
+        title: t('Sync the editable file too?'),
+        message: t('Full sync also uploads the editable file (the picture and its annotations), so you can open and change it on any of your devices. Only you can download it: people with the link see the picture only.\n\nRedactions, and whatever lies under them, are burned into the editable file first: what they hide is never uploaded.'),
+        buttons: [{ id: 'cancel', label: t('Cancel') }, { id: 'picture', label: t('Picture only') }, { id: 'go', label: t('Full sync') }], cancelId: 'cancel',
+      });
+      if (r === 'cancel') return false;
+      if (r === 'picture') return shareLinkRef.current('picture');
+      rememberFullSyncConsent();
+    }
     const width = snap.size?.width ?? snap.crop?.width ?? d.width ?? 0, height = snap.size?.height ?? snap.crop?.height ?? d.height ?? 0;
     try {
       setBusy(true); busyRef.current = true;
       push('share', t('Publishing…'));
       const sidecar = buildSidecar(snap.annotations, snap.crop ?? null, width, height);
-      const r = await backend.cloudPublish!(snap.docId, snap.annotations, snap.crop ?? null, snap.pad ?? null, titleFromName(nav.fileName), sidecar);
+      const r = await backend.cloudPublish!(snap.docId, snap.annotations, snap.crop ?? null, snap.pad ?? null, titleFromName(nav.fileName), sidecar, full ? snap.pictureAnnotations : null);
       const actions = [
         { label: t('Copy raw file link'), run: () => { void backend.writeClipboardText(r.rawUrl).catch(fail); } },
         { label: t('Open'), run: () => { void backend.openUrl(r.url).catch(fail); } },
@@ -2255,7 +2285,9 @@ export default function App({ backend }: { backend: Backend }) {
       }
       try {
         await backend.writeClipboardText(r.url);
-        push('share', r.reused ? t('Link copied (this picture was already shared)') : t('Link ready and copied'), r.url, actions[0], actions.slice(1));
+        const said = full ? (r.reused ? t('Link copied, editable file synced (this picture was already shared)') : t('Link ready and copied, editable file synced'))
+          : r.reused ? t('Link copied (this picture was already shared)') : t('Link ready and copied');
+        push('share', said, r.url, actions[0], actions.slice(1));
       } catch {
         push('share', t('Link ready: the clipboard could not be used'), r.url, { label: t('Copy link'), run: () => { void backend.writeClipboardText(r.url).catch(fail); } }, actions);
       }
@@ -2295,7 +2327,7 @@ export default function App({ backend }: { backend: Backend }) {
     const target = c.send ? parseSendId(c.send) : null;
     if (!target) return false;
     if (target.kind === 'copy') return copyPicture();
-    if (target.kind === 'link') return shareLinkRef.current();
+    if (target.kind === 'link') return shareLinkRef.current(c.fullSync === undefined ? undefined : c.fullSync ? 'full' : 'picture');
     if (target.kind === 'social') {
       if (!(await copyPicture(true))) return false;
       await backend.openUrl(target.site.url).catch(fail);
@@ -2677,7 +2709,10 @@ export default function App({ backend }: { backend: Backend }) {
     showNotifications: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'notifications' ? null : 'notifications'); },
     showHistory: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'history' ? null : 'history'); },
     share: (service: string) => { void share(service); },
-    ...(cloud ? { shareLink: () => { void shareLinkRef.current(); }, sharedLinks: () => setLinksOpen(true) } : {}),
+    ...(cloud ? {
+      shareLink: () => { void shareLinkRef.current(); }, sharedLinks: () => setLinksOpen(true),
+      shareLinkPicture: () => { void shareLinkRef.current('picture'); }, shareLinkFull: () => { void shareLinkRef.current('full'); },
+    } : {}),
     covered: covered ? COVERED_REASON : null,
     hasDoc, hasMedia: !!media, hasSelection, hasAnnotations: ann.annotations.some((a) => !isLinkNote(a)), hasFolder: !!listing, canUndo: ann.canUndo, canRedo: ann.canRedo, wheelMode, recentFiles: recentPaths,
     inPdf: !!pdfPage, showFind, findCount: find.matches.length, findStep: find.step, stepPage: stepPdfPage, goToPage: askPdfPage,
@@ -2875,8 +2910,10 @@ export default function App({ backend }: { backend: Backend }) {
         },
       })}
       {/* over the feedback sheet when both are open */}
-      {linksOpen && cloud && <SharedLinksSheet list={cloudList} remove={(id) => backend.cloudDelete!(id)} copy={(text) => backend.writeClipboardText(text)}
+      {linksOpen && cloud && <SharedLinksSheet list={cloudList} copy={(text) => backend.writeClipboardText(text)}
         open={(url) => { void backend.openUrl(url).catch(fail); }} onClose={() => setLinksOpen(false)}
+        openWeb={async () => { await backend.openUrl(await backend.cloudWebLink!()); }}
+        openDocument={async (p) => { await openCloudDocument(p); setLinksOpen(false); }}
         account={cloudAccount}
         signIn={(email) => backend.cloudSignIn!(email, currentLang())}
         signInStatus={async (request) => (await backend.cloudSignInStatus!(request)).status}
@@ -2890,11 +2927,7 @@ export default function App({ backend }: { backend: Backend }) {
           await backend.cloudSignOut!();
           return true;
         }}
-        billing={async (interval) => { await backend.openUrl(await backend.cloudBillingPage!(interval)); }}
-        confirmDelete={async (p) => (await dialogsRef.current.confirm({
-          title: t('Delete this link?'), message: t('The picture is deleted from skitchcraft.com and the link stops working within minutes. This cannot be undone.'),
-          buttons: [{ id: 'cancel', label: t('Cancel') }, { id: 'delete', label: t('Delete'), kind: 'danger' }], cancelId: 'cancel',
-        })) === 'delete' && !!p} />}
+        billing={async (interval) => { await backend.openUrl(await backend.cloudBillingPage!(interval)); }} />}
       {aboutOpen && <AboutSheet version={APP_VERSION} onOpenUrl={(url) => void backend.openUrl(url).catch(fail)} onFeedback={() => { setAboutOpen(false); support.sendFeedback('praise'); }}
         onReleaseNotes={() => { setAboutOpen(false); support.showReleaseNotes(); }} onClose={() => setAboutOpen(false)} />}
       {platform.ui}

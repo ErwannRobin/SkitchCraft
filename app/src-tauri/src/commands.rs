@@ -410,12 +410,22 @@ fn ora_document(
     crop: Option<&Rect>,
     pad: Option<&Padding>,
 ) -> Result<(sc_ora::Document, Vec<String>, f64), CmdError> {
+    let base = pad_raster(state.store.full_image(doc_id)?, pad, state.max_pixels)?;
+    ora_layers(state, base, annotations, crop)
+}
+
+/// The OpenRaster layers of `base` with `annotations`: the background (redactions burned in) and the other annotations.
+fn ora_layers(
+    state: &AppState,
+    mut base: Raster,
+    annotations: &[Annotation],
+    crop: Option<&Rect>,
+) -> Result<(sc_ora::Document, Vec<String>, f64), CmdError> {
     let (redactions, others): (Vec<Annotation>, Vec<Annotation>) = annotations
         .iter()
         .cloned()
         .partition(|a| matches!(a, Annotation::Redaction { .. }));
 
-    let mut base = pad_raster(state.store.full_image(doc_id)?, pad, state.max_pixels)?;
     let (width, height) = (base.width, base.height);
     let t = Instant::now();
     let mut warnings = Vec::new();
@@ -551,7 +561,81 @@ fn save_document_impl(
         .map_err(ora_error)
 }
 
-fn open_document_impl(path: &Path) -> Result<OpenedDocument, CmdError> {
+/// The editable document of a full-sync share (SkitchCraft Cloud, docs/decisions.md D22), as the bytes of a
+/// `.skitchcraft` file. Nothing hidden by a redaction may leave the computer: every annotation up to the last redaction
+/// (the redactions and whatever lies under them) is burned into the picture, and that picture is checked on the
+/// pixels of the file itself; the annotations above stay editable. The picture is stored as PNG (never the original
+/// file, which could carry metadata).
+pub(crate) fn cloud_document_bytes(
+    state: &AppState,
+    doc_id: u64,
+    objects: &serde_json::Value,
+    crop: Option<&Rect>,
+) -> Result<Vec<u8>, CmdError> {
+    let list = objects
+        .as_array()
+        .ok_or_else(|| CmdError::invalid("the annotations are not a list"))?;
+    let annotations: Vec<Annotation> =
+        serde_json::from_value(objects.clone()).map_err(|e| CmdError::invalid(e.to_string()))?;
+    if annotations.len() != list.len() {
+        return Err(CmdError::invalid("the annotations could not all be read"));
+    }
+    let cut = annotations
+        .iter()
+        .rposition(|a| matches!(a, Annotation::Redaction { .. }))
+        .map_or(0, |i| i + 1);
+    let mut base = state.store.full_image(doc_id)?;
+    if cut > 0 {
+        let report = sc_annotate::render(
+            base.width,
+            base.height,
+            &mut base.pixels,
+            &annotations[..cut],
+            state.fonts(),
+        )
+        .map_err(|e| CmdError::invalid(e.to_string()))?;
+        if !report.redactions_verified {
+            return Err(CmdError::new(
+                "redaction_failed",
+                "a redaction could not be verified; nothing was uploaded",
+            ));
+        }
+    }
+    let png = sc_engine::encode(&base, sc_engine::ExportFormat::Png)?;
+    crate::publish::verify_upload(
+        &crate::publish::Encoded {
+            bytes: png.clone(),
+            mime: "image/png",
+            width: base.width,
+            height: base.height,
+        },
+        &base,
+    )?;
+    let (doc, _, _) = ora_layers(state, base, &annotations[cut..], crop)?;
+    let entry = "skitchcraft/source.png".to_owned();
+    let json = serde_json::json!({
+        "format": "skitchcraft",
+        "version": DOC_VERSION,
+        "app": format!("SkitchCraft {}", env!("CARGO_PKG_VERSION")),
+        "source": { "entry": entry, "name": "image.png" },
+        "annotations": serde_json::Value::Array(list[cut..].to_vec()),
+        "crop": crop,
+    });
+    let json = serde_json::to_vec_pretty(&json).map_err(|e| CmdError::invalid(e.to_string()))?;
+    let mut tag = [0u8; 8];
+    getrandom::fill(&mut tag)
+        .map_err(|e| CmdError::new("unavailable", format!("no random source: {e}")))?;
+    let tag: String = tag.iter().map(|b| format!("{b:02x}")).collect();
+    let out = std::env::temp_dir().join(format!("skitchcraft-cloud-{tag}.skitchcraft"));
+    let written =
+        sc_ora::write_with_extras(&doc, &out, &[(DOC_JSON.to_owned(), json), (entry, png)])
+            .map_err(ora_error)
+            .and_then(|()| Ok(std::fs::read(&out)?));
+    let _ = std::fs::remove_file(&out);
+    written
+}
+
+pub(crate) fn open_document_impl(path: &Path) -> Result<OpenedDocument, CmdError> {
     let not_ours =
         || CmdError::invalid("this file was not saved by SkitchCraft (no editable objects in it)");
     let json = sc_ora::read_extra(path, DOC_JSON, MAX_DOC_JSON)
@@ -1206,6 +1290,66 @@ mod tests {
         assert!(p.ends_with("Report p0003.png"));
         assert!(write_pdf_page_impl("/a/Report.pdf", 0, b"GIF89a").is_err());
         let _ = std::fs::remove_dir_all(pdf_pages_dir("/a/Report.pdf"));
+    }
+
+    #[test]
+    fn cloud_documents_burn_in_redactions_and_what_lies_under_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("secret.png");
+        let green = image::Rgba([10, 200, 30, 255]);
+        image::RgbaImage::from_pixel(20, 10, green)
+            .save(&src)
+            .unwrap();
+        let state = AppState::new(64 << 20);
+        let opened = state.store.open(&src).unwrap().0;
+        let objects = serde_json::json!([
+            {"kind": "rect", "id": "under", "bounds": {"x": 12, "y": 1, "width": 4, "height": 4},
+             "stroke": null, "fill": {"r": 255, "g": 0, "b": 0, "a": 255}, "cornerRadius": 0},
+            {"kind": "redaction", "id": "s", "bounds": {"x": 2, "y": 2, "width": 6, "height": 4}, "method": "solid"},
+            {"kind": "rect", "id": "above", "bounds": {"x": 1, "y": 7, "width": 3, "height": 2},
+             "stroke": null, "fill": {"r": 0, "g": 0, "b": 255, "a": 255}, "cornerRadius": 0, "extraField": "kept"}
+        ]);
+        let bytes =
+            cloud_document_bytes(&state, opened.id, &objects, Some(&rc(0.0, 0.0, 18.0, 10.0)))
+                .unwrap();
+        let out = dir.path().join("Cloud.skitchcraft");
+        std::fs::write(&out, &bytes).unwrap();
+        let back = open_document_impl(&out).unwrap();
+        // only what lies above the last redaction stays editable
+        assert_eq!(back.annotations, serde_json::json!([objects[2].clone()]));
+        assert_eq!(back.crop["width"], 18.0);
+        let picture = image::open(&back.source_path).unwrap().to_rgba8();
+        assert_eq!(
+            (picture.width(), picture.height()),
+            (20, 10),
+            "the whole picture, as in the editor"
+        );
+        assert_ne!(
+            *picture.get_pixel(4, 3),
+            green,
+            "the redaction is in the picture itself"
+        );
+        assert_eq!(
+            picture.get_pixel(13, 2).0,
+            [255, 0, 0, 255],
+            "what lay under it is flattened too"
+        );
+        assert_eq!(
+            *picture.get_pixel(1, 8),
+            green,
+            "what lies above stays an object"
+        );
+        // no annotation: the picture as it is, nothing burned in
+        let plain = cloud_document_bytes(&state, opened.id, &serde_json::json!([]), None).unwrap();
+        std::fs::write(&out, &plain).unwrap();
+        let back = open_document_impl(&out).unwrap();
+        assert_eq!(
+            *image::open(&back.source_path)
+                .unwrap()
+                .to_rgba8()
+                .get_pixel(4, 3),
+            green
+        );
     }
 
     #[test]

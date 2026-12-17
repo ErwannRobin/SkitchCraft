@@ -1,6 +1,15 @@
 // SkitchCraft Cloud in the app: the sidecar sent with a published picture, the messages, and where the action lives.
-import { describe, expect, it } from 'vitest';
-import { accountFromWire, buildSidecar, cloudErrorMessage, filterLibrary, FREE_STORAGE, isQuotaError, titleFromName, type Publication } from './cloud';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  accountFromWire, buildSidecar, cloudErrorMessage, FREE_STORAGE, hasFullSyncConsent, isQuotaError, libraryPreview, rememberFullSyncConsent,
+  setShareModePref, SHARE_MODE_PREF, shareModePref, titleFromName, type Publication,
+} from './cloud';
+
+const stored = new Map<string, string>();
+vi.stubGlobal('localStorage', {
+  getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => { stored.set(k, v); },
+  removeItem: (k: string) => { stored.delete(k); }, clear: () => stored.clear(),
+});
 import type { Annotation } from './types';
 import { buildSendTargets, parseSendId } from '../session/sendTargets';
 import { sessionKeyAction } from './shortcuts';
@@ -89,18 +98,32 @@ describe('account (stage 2)', () => {
     expect(accountFromWire({ plan: 'platinum' }).plan).toBe('free');
   });
 
-  it('searches and sorts the library', () => {
-    const item = (id: string, title: string, createdAt: string, views: number, bytes: number): Publication => ({
-      id, title, status: 'active', url: `https://skitchcraft.com/@u-x/${id}`, rawUrl: '', permanentUrl: '', permanentRawUrl: '',
-      format: 'webp', width: 1, height: 1, bytes, createdAt, lastViewedAt: null, expiresAt: null, views,
+  it('previews the newest live pictures only (the whole list is on the web)', () => {
+    const item = (id: string, createdAt: string, status = 'active'): Publication => ({
+      id, title: id, status, url: `https://skitchcraft.com/@u-x/${id}`, rawUrl: '', permanentUrl: '', permanentRawUrl: '',
+      format: 'webp', width: 1, height: 1, bytes: 1, createdAt, lastViewedAt: null, expiresAt: null, views: 0,
     });
-    const items = [item('a', 'Checkout', '2026-01-02', 5, 300), item('b', 'Login bug', '2026-01-03', 9, 100), item('c', 'checkout v2', '2026-01-01', 1, 200)];
-    expect(filterLibrary(items, '', 'newest').map((x) => x.id)).toEqual(['b', 'a', 'c']);
-    expect(filterLibrary(items, '', 'oldest').map((x) => x.id)).toEqual(['c', 'a', 'b']);
-    expect(filterLibrary(items, '', 'views').map((x) => x.id)).toEqual(['b', 'a', 'c']);
-    expect(filterLibrary(items, '', 'size').map((x) => x.id)).toEqual(['a', 'c', 'b']);
-    expect(filterLibrary(items, 'CHECKOUT', 'newest').map((x) => x.id)).toEqual(['a', 'c']);
-    expect(items.map((x) => x.id)).toEqual(['a', 'b', 'c']); // the list itself is untouched
+    const items = [item('a', '2026-01-02'), item('b', '2026-01-03'), item('c', '2026-01-04', 'expired'), item('d', '2026-01-01')];
+    expect(libraryPreview(items).map((x) => x.id)).toEqual(['b', 'a', 'd']);
+    expect(libraryPreview(items, 2).map((x) => x.id)).toEqual(['b', 'a']);
+    expect(items.map((x) => x.id)).toEqual(['a', 'b', 'c', 'd']); // the list itself is untouched
+  });
+
+  it('keeps the default share mode of Settings (picture only until changed)', () => {
+    stored.clear();
+    expect(shareModePref()).toBe('picture');
+    setShareModePref('full');
+    expect(shareModePref()).toBe('full');
+    stored.set(SHARE_MODE_PREF, '"everything"');
+    expect(shareModePref()).toBe('picture');
+    expect(hasFullSyncConsent()).toBe(false);
+    rememberFullSyncConsent();
+    expect(hasFullSyncConsent()).toBe(true);
+  });
+
+  it('says plainly why a full sync failed', () => {
+    expect(cloudErrorMessage({ code: 'too_large', message: 'document_too_large' })).toMatch(/editable file is too large/);
+    expect(cloudErrorMessage({ code: 'rejected', message: 'bad_document' })).toMatch(/editable file could not be synced/);
   });
 
   it('says plainly why an account action failed', () => {

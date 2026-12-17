@@ -4,7 +4,7 @@
 // feature is hidden there. Nothing is uploaded unless the user asks.
 import { t } from '../i18n';
 import { loadJson, saveJson } from '../ui/storage';
-import type { Annotation, Color, Padding, Rect } from './types';
+import type { Annotation, Color, OpenedDocument, Padding, Rect } from './types';
 
 export interface Publication {
   id: string; title: string; status: string;
@@ -14,6 +14,10 @@ export interface Publication {
   createdAt: string; lastViewedAt: string | null; expiresAt: string | null; views: number;
   /** Served with the "Made with SkitchCraft" strip under it (Free plan). */
   watermarked?: boolean;
+  /** Full sync: its owner can download the editable `.skitchcraft` document and open it in the app. */
+  editable?: boolean;
+  documentBytes?: number;
+  documentUpdatedAt?: string | null;
 }
 /** After publishing: `reused` when this same picture had already been published (same link). */
 export type Published = Publication & { reused: boolean };
@@ -27,7 +31,8 @@ export interface PublishInput {
 }
 
 export interface CloudBackend {
-  cloudPublish(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null, title: string, sidecar: Sidecar | null): Promise<Published>;
+  /** `document`: full sync, the annotations as the editor keeps them (picture coordinates); null for the picture only. */
+  cloudPublish(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null, title: string, sidecar: Sidecar | null, document: Annotation[] | null): Promise<Published>;
   cloudList(): Promise<Publication[]>;
   cloudDelete(id: string): Promise<void>;
   /** The account as the service describes it (snake_case), or null when this device never used the service. */
@@ -38,7 +43,29 @@ export interface CloudBackend {
   cloudSignOut(): Promise<void>;
   /** A Stripe page: checkout for `interval`, or the customer portal for null. Not in the Mac App Store build. */
   cloudBillingPage(interval: 'month' | 'year' | null): Promise<string>;
+  /** Downloads the editable document of a full-sync share and opens it (as `openDocument` does). */
+  cloudOpenDocument(id: string, title: string): Promise<OpenedDocument>;
+  /** A one-time link that signs the browser in to the web library (skitchcraft.com/library). */
+  cloudWebLink(): Promise<string>;
 }
+
+// ---- share modes (full sync) ----
+
+/**
+ * How Share link publishes: the flattened picture only, or also the editable document ("full sync": private to its
+ * owner, who can open it in the app on any of their devices; redactions are burned into it first).
+ */
+export type ShareMode = 'picture' | 'full';
+export const SHARE_MODE_PREF = 'sc-cloud-share-mode';
+const isShareMode = (v: unknown): v is ShareMode => v === 'picture' || v === 'full';
+/** The default share mode of Settings (picture only until changed). */
+export const shareModePref = (): ShareMode => loadJson(SHARE_MODE_PREF, 'picture', isShareMode);
+export const setShareModePref = (m: ShareMode) => saveJson(SHARE_MODE_PREF, m);
+
+const FULL_CONSENT = 'sc-cloud-full-consent';
+/** The first full sync says what is uploaded; afterwards it goes straight. */
+export const hasFullSyncConsent = () => loadJson(FULL_CONSENT, false, (v): v is boolean => typeof v === 'boolean');
+export const rememberFullSyncConsent = () => saveJson(FULL_CONSENT, true);
 
 // ---- the account (stage 2) ----
 
@@ -82,21 +109,12 @@ export function accountFromWire(w: WireAccount | null | undefined): CloudAccount
   };
 }
 
-/** The sort orders of the library. */
-export type LibrarySort = 'newest' | 'oldest' | 'views' | 'size' | 'title';
+/** How many pictures the app's preview shows; the whole list is in the web library. */
+export const PREVIEW_SIZE = 6;
 
-/** The library's pictures matching `query` (title or address), in `sort` order. */
-export function filterLibrary(items: Publication[], query: string, sort: LibrarySort): Publication[] {
-  const q = query.trim().toLocaleLowerCase();
-  const found = q ? items.filter((x) => `${x.title} ${x.url} ${x.id}`.toLocaleLowerCase().includes(q)) : items.slice();
-  const by: Record<LibrarySort, (a: Publication, b: Publication) => number> = {
-    newest: (a, b) => b.createdAt.localeCompare(a.createdAt),
-    oldest: (a, b) => a.createdAt.localeCompare(b.createdAt),
-    views: (a, b) => b.views - a.views || b.createdAt.localeCompare(a.createdAt),
-    size: (a, b) => b.bytes - a.bytes || b.createdAt.localeCompare(a.createdAt),
-    title: (a, b) => a.title.localeCompare(b.title) || b.createdAt.localeCompare(a.createdAt),
-  };
-  return found.sort(by[sort]);
+/** The app's preview of the library: the newest live pictures, at most `n`. */
+export function libraryPreview(items: Publication[], n = PREVIEW_SIZE): Publication[] {
+  return items.filter((x) => x.status === 'active').sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, n);
 }
 
 // ---- the annotation sidecar (schema_version 1, issue #243 "Annotation sidecar") ----
@@ -214,6 +232,7 @@ export function cloudErrorMessage(e: unknown): string {
   const reason = o.message ?? '';
   if (o.code === 'offline') return t('You are offline, or skitchcraft.com cannot be reached. Try again later.');
   if (o.code === 'redaction_failed') return t('A redaction could not be verified, so nothing was uploaded.');
+  if (reason === 'document_too_large') return t('The editable file is too large to sync (100 MB at most). Share the picture only.');
   if (o.code === 'too_large' || reason === 'too_large' || reason === 'too_many_pixels') return t('This picture is too large to share (25 MB and 100 megapixels at most).');
   if (o.code === 'rejected') {
     if (reason === 'quota_exceeded') return t('Your cloud storage is full. Delete pictures in Shared links, or move to Pro for more room.');
@@ -223,6 +242,7 @@ export function cloudErrorMessage(e: unknown): string {
     if (reason === 'already_pro') return t('This account already has Pro.');
     if (reason === 'rate_limited' || reason === 'busy') return t('Too many pictures shared for now. Try again later.');
     if (reason === 'unsupported_format' || reason === 'malformed' || reason === 'animated') return t('This picture cannot be shared.');
+    if (reason === 'bad_document') return t('The editable file could not be synced. Share the picture only.');
     if (reason === 'suspended' || reason === 'refused') return t('Sharing is not available for this picture or device.');
   }
   if (o.code === 'not_found') return t('This link no longer exists.');

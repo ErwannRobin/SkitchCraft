@@ -1,23 +1,26 @@
 // "Shared links": the SkitchCraft Cloud library (issue #243). Stage 1 listed this device's pictures; from stage 2 it is
-// the library of the account: sign-in by e-mail link (no password), every picture shared from any device signed in to
-// it, search and sort, the storage used against the plan's, and the plan (Free or Pro). The list comes from
-// skitchcraft.com; when it cannot be reached, the sheet says so and the rest of the app works as usual. In the Mac App
-// Store build (`purchases` false) it offers no purchase and no link to the payment pages.
+// the library of the account: sign-in by e-mail link (no password), the storage used against the plan's, and the plan
+// (Free or Pro). The app shows a small preview of the newest pictures (copy, open, and open a full-sync share's
+// editable file here); the whole list, with every detail and action, is the web library on skitchcraft.com, which the
+// app opens already signed in (docs/decisions.md D22). The list comes from skitchcraft.com; when it cannot be reached,
+// the sheet says so and the rest of the app works as usual. In the Mac App Store build (`purchases` false) it offers no
+// purchase and no link to the payment pages.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { t } from '../i18n';
 import { CloseIcon } from '../ui/icons';
 import { useModal } from '../ui/useModal';
-import { cloudErrorMessage, filterLibrary, type CloudAccount, type LibrarySort, type Publication } from '../lib/cloud';
+import { cloudErrorMessage, libraryPreview, type CloudAccount, type Publication } from '../lib/cloud';
 import { formatBytes } from './fileSize';
 import './session.css';
 
 export interface SharedLinksSheetProps {
   list(): Promise<Publication[]>;
-  remove(id: string): Promise<void>;
   copy(text: string): Promise<void>;
   open(url: string): void;
-  /** Asks before deleting; true to go on. */
-  confirmDelete(p: Publication): Promise<boolean>;
+  /** Opens the web library (every picture, every detail and action) in the browser, signed in. */
+  openWeb(): Promise<void>;
+  /** Downloads a full-sync share's editable document and opens it in the app. */
+  openDocument(p: Publication): Promise<void>;
   account(): Promise<CloudAccount>;
   signIn(email: string): Promise<{ request: string; code: string }>;
   /** pending | done | expired | cancelled */
@@ -47,8 +50,6 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
   const [account, setAccount] = useState<CloudAccount | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<LibrarySort>('newest');
   const [email, setEmail] = useState('');
   const [signIn, setSignIn] = useState<SignIn>({ state: 'idle' });
   const [paying, setPaying] = useState(false);
@@ -87,15 +88,13 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
   const copy = async (text: string) => {
     try { await p.copy(text); setNote(t('Link copied')); } catch { setNote(t('The link could not be copied: select it and copy it by hand.')); }
   };
-  const remove = async (item: Publication) => {
-    if (!(await p.confirmDelete(item))) return;
+  const openWeb = async () => {
+    setBusy('web');
+    try { await p.openWeb(); setNote(t('The full library opens in your browser.')); } catch (e) { setNote(cloudErrorMessage(e)); } finally { setBusy(null); }
+  };
+  const edit = async (item: Publication) => {
     setBusy(item.id);
-    try {
-      await p.remove(item.id);
-      setLoad((l) => (l.state === 'ready' ? { state: 'ready', items: l.items.filter((x) => x.id !== item.id) } : l));
-      setNote(t('Deleted: the link no longer works.'));
-      getAccount().then(setAccount, () => {});
-    } catch (e) { setNote(cloudErrorMessage(e)); } finally { setBusy(null); }
+    try { await p.openDocument(item); } catch (e) { setNote(cloudErrorMessage(e)); } finally { setBusy(null); }
   };
   const askLink = async (e: FormEvent) => {
     e.preventDefault();
@@ -122,7 +121,8 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
     } catch (e) { setNote(cloudErrorMessage(e)); }
   };
 
-  const items = load.state === 'ready' ? filterLibrary(load.items, query, sort) : [];
+  const items = load.state === 'ready' ? libraryPreview(load.items) : [];
+  const more = load.state === 'ready' ? load.items.length - items.length : 0;
   const a = account;
   const used = a ? Math.min(1, a.storage.used / Math.max(1, a.storage.limit)) : 0;
 
@@ -189,21 +189,15 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
           </section>
 
           <div className="links-row links-tools">
-            <input type="search" placeholder={t('Search')} aria-label={t('Search')} value={query} onChange={(e) => setQuery(e.target.value)} />
-            <select aria-label={t('Sort')} value={sort} onChange={(e) => setSort(e.target.value as LibrarySort)}>
-              <option value="newest">{t('Newest first')}</option>
-              <option value="oldest">{t('Oldest first')}</option>
-              <option value="views">{t('Most viewed')}</option>
-              <option value="size">{t('Largest')}</option>
-              <option value="title">{t('By title')}</option>
-            </select>
+            <h3 className="links-recent">{t('Recent links')}</h3>
+            <button type="button" className="dlg-btn primary" disabled={busy === 'web' || load.state !== 'ready' || load.items.length === 0} onClick={() => void openWeb()}>{t('Open the full library')}</button>
           </div>
           {load.state === 'loading' && <p className="links-state" role="status">{t('Loading…')}</p>}
           {load.state === 'error' && (
             <p className="links-state" role="alert">{load.message} <button type="button" className="dlg-btn" onClick={refresh}>{t('Try again')}</button></p>
           )}
           {load.state === 'ready' && load.items.length === 0 && <p className="links-state">{t('Nothing shared yet. Use Share link to publish a picture.')}</p>}
-          {load.state === 'ready' && load.items.length > 0 && items.length === 0 && <p className="links-state">{t('No picture matches.')}</p>}
+
           {items.length > 0 && (
             <ul className="links-grid">
               {items.map((x) => (
@@ -211,19 +205,22 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
                   <img className="links-thumb" src={x.rawUrl} alt="" loading="lazy" />
                   <span className="links-title" title={x.title}>{x.title || t('Untitled')}</span>
                   <span className="links-meta">
-                    {dateOf(x.createdAt)} · {t('{n} views', { n: x.views })} · {formatBytes(x.bytes)}
-                    {x.status !== 'active' && ` · ${t('No longer available')}`}
+                    {dateOf(x.createdAt)} · {t('{n} views', { n: x.views })}
+                    {x.editable && ` · ${t('Full sync')}`}
                   </span>
                   <div className="links-actions">
-                    <button type="button" className="dlg-btn" disabled={x.status !== 'active'} onClick={() => void copy(x.url)}>{t('Copy link')}</button>
-                    <button type="button" className="dlg-btn" disabled={x.status !== 'active'} onClick={() => p.open(x.url)}>{t('Open')}</button>
-                    <button type="button" className="dlg-btn danger" disabled={busy === x.id} onClick={() => void remove(x)}>{t('Delete')}</button>
+                    <button type="button" className="dlg-btn" onClick={() => void copy(x.url)}>{t('Copy link')}</button>
+                    <button type="button" className="dlg-btn" onClick={() => p.open(x.url)}>{t('Open')}</button>
+                    {x.editable && (
+                      <button type="button" className="dlg-btn" disabled={busy === x.id} title={t('Download the editable file and open it here')} onClick={() => void edit(x)}>{t('Edit')}</button>
+                    )}
                   </div>
                 </li>
               ))}
             </ul>
           )}
-          <p className="links-intro">{t('Anyone with a link can see its picture.')}</p>
+          {more > 0 && <p className="links-state">{t('{n} more in the full library on skitchcraft.com.', { n: more })}</p>}
+          <p className="links-intro">{t('Anyone with a link can see its picture. The full library lists every picture with its details, and lets you rename, delete and download them. Editable files of full-sync links are private to you.')}</p>
           {note && <p className="links-note" role="status">{note}</p>}
         </div>
       </div>

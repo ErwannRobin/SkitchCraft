@@ -10,6 +10,7 @@ import { ICON_PLACES, iconPlace, type IconPlace } from './iconPlace';
 import type { CaptureCapabilities, CaptureMode, CaptureShortcuts, ExportFormatId, ShortcutKey, ShortcutState, TraySettings } from '../lib/types';
 import { CloseIcon } from '../ui/icons';
 import { loadJson, saveJson } from '../ui/storage';
+import { setShareModePref, shareModePref, type ShareMode } from '../lib/cloud';
 import { setThemePref, themePref, type ThemePref } from '../ui/theme';
 import { ShortcutList } from '../ui/ShortcutsSheet';
 import { useModal } from '../ui/useModal';
@@ -65,6 +66,8 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
   const [lossless, setLossless] = useState(false);
   const [compress, setCompress] = useState(false);
   const [wheel, setWheel] = useState<WheelMode>(() => loadJson(WHEEL_KEY, 'auto', isWheelMode));
+  /** SkitchCraft Cloud: what Share link publishes by default (desktop only: the section is hidden in the browser). */
+  const [shareMode, setShareMode] = useState<ShareMode>(shareModePref);
   /** null: no menu icon here (the browser demo): the section is hidden. */
   const [tray, setTray] = useState<TraySettings | null>(null);
   const [trayError, setTrayError] = useState<string | null>(null);
@@ -234,6 +237,17 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
             <label className="set-check"><input type="checkbox" checked={compress} onChange={(e) => setCompressPref(e.target.checked)} />{t('Compress PNG (at most 256 colours)')}</label>
             <p className="set-note">{t('Quality applies to JPEG and lossy WebP. The export sheet starts from these values.')}</p>
           </section>
+          {backend.cloudPublish && (
+          <section aria-labelledby="set-share">
+            <h3 id="set-share">{t('Share link')}</h3>
+            <div className="set-seg" role="radiogroup" aria-label={t('Default share mode')}>
+              {(['picture', 'full'] as const).map((m) => (
+                <button key={m} type="button" role="radio" aria-checked={shareMode === m} className="seg-btn" onClick={() => { setShareMode(m); setShareModePref(m); }}>{t(m === 'picture' ? 'Picture only' : 'Full sync')}</button>
+              ))}
+            </div>
+            <p className="set-note">{t('Full sync also uploads the editable file, private to you, so you can open and change the drawing on any of your devices. Redactions are burned into it first. The export sheet can pick the other mode for one share.')}</p>
+          </section>
+          )}
           {tray && (
           <section aria-labelledby="set-background">
             <h3 id="set-background">{t('Icon and startup')}</h3>
