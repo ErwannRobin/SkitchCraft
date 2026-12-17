@@ -16,6 +16,7 @@ import { desiredRecipe, reconcileRenditions, storageLimit, storageUsed } from ".
 import { billingConfigured, handleCheckout, handlePortal, proPrices } from "./billing.js";
 import { escapeHtml, htmlResponse, pageLanguage, shell } from "./share-public.js";
 import { LANGUAGES } from "../public/locales/index.js";
+import { signInMail } from "./sign-in-mail.js";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -76,29 +77,16 @@ async function count(env, sql, ...args) {
   return Number((await env.SHARE_DB.prepare(sql).bind(...args).first())?.n ?? 0);
 }
 
-/** The sign-in e-mail, in the language the app runs in. */
+/** The sign-in e-mail (src/sign-in-mail.js), in the language the app runs in. */
 async function sendSignInMail(env, { email, link, code, device, locale }) {
   const t = await translator(locale);
-  const minutes = limits(env).signInMinutes;
-  const where = device ? t("Sign in to SkitchCraft on {device}", { device }) : t("Sign in to SkitchCraft");
-  const lines = [
-    t("Open this link to sign in to SkitchCraft:"),
-    link,
-    t("The app shows the code {code}: check that the page shows the same one.", { code }),
-    t("The link works once, for {minutes} minutes. If you did not ask to sign in, ignore this e-mail: nothing happens without the link.", { minutes }),
-  ];
-  const html = `<!doctype html><html><body style="font:16px/1.5 system-ui,sans-serif;color:#222;max-width:32rem;margin:0 auto;padding:1rem">
-<p>${escapeHtml(lines[0])}</p>
-<p><a href="${escapeHtml(link)}" style="display:inline-block;background:#e8590c;color:#fff;padding:.6rem 1.2rem;border-radius:.4rem;text-decoration:none">${escapeHtml(t("Sign in"))}</a></p>
-<p>${escapeHtml(lines[2])}</p>
-<p style="color:#666;font-size:14px">${escapeHtml(lines[3])}</p>
-<p style="color:#666;font-size:14px">SkitchCraft · <a href="https://skitchcraft.com/" style="color:#666">skitchcraft.com</a></p>
-</body></html>`;
+  const lang = LANGUAGES.some((l) => l.code === locale) ? locale : "en";
+  const { html, text } = signInMail({ t, lang, link, code, minutes: limits(env).signInMinutes });
   await env.EMAIL.send({
     from: { name: "SkitchCraft", email: env.MAIL_FROM ?? "account@skitchcraft.com" },
     to: email,
-    subject: where,
-    text: `${lines.join("\n\n")}\n\nSkitchCraft · https://skitchcraft.com\n`,
+    subject: device ? t("Sign in to SkitchCraft on {device}", { device }) : t("Sign in to SkitchCraft"),
+    text,
     html,
   });
 }
