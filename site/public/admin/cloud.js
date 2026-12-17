@@ -11,6 +11,8 @@ const CONFIRMS = {
   block_hash: "Block this file? Every copy of it is removed for good and it cannot be uploaded again.",
   suspend_owner: "Suspend this device? It cannot publish and all its links stop working.",
   reactivate_owner: "Reactivate this device? Its remaining links work again.",
+  set_pro: "Give this owner Pro? The strip goes from their pictures and they get the Pro storage. A Stripe event can set the plan again.",
+  set_free: "Put this owner back on Free? Nothing is deleted; the strip comes back on pictures made since stage 2.",
 };
 
 export function createCloud({ period, $, el, tile, count, stamp, size, getJson, postJson, segment, lineChart, barChart, buckets, breakdownRow, startOfDay, startOfWeek, addDays, onStats }) {
@@ -90,7 +92,7 @@ export function createCloud({ period, $, el, tile, count, stamp, size, getJson, 
       tile("Active pictures", count.format(of("active")), `${count.format(total)} shared in all`),
       tile("Stored", size(s.stored_bytes), `${count.format(s.in_grace)} expired, not yet deleted`),
       tile("Views", count.format(s.page_views + s.raw_hits), `${count.format(s.page_views)} pages · ${count.format(s.raw_hits)} files`),
-      tile("Devices", count.format(s.owners.total), `${count.format(s.owners.publishers)} shared in 30 days · ${count.format(s.owners.week)} new this week`),
+      tile("Owners", count.format(s.owners.total), `${count.format(s.owners.accounts)} accounts · ${count.format(s.owners.pro)} Pro · ${count.format(s.owners.publishers)} shared in 30 days · ${count.format(s.owners.week)} new this week`),
       tile("Open reports", count.format(s.reports.open ?? 0), `${count.format(s.reports.actioned ?? 0)} actioned · ${count.format(s.reports.dismissed ?? 0)} dismissed`),
       tile("Last 24 hours", size(s.last_24h.bytes), `${count.format(s.last_24h.attempts)} upload attempts · ${daily}% of the daily ceiling`),
       tile("Expiring", count.format(s.expiring_soon), "without a view, within 30 days"),
@@ -178,6 +180,8 @@ export function createCloud({ period, $, el, tile, count, stamp, size, getJson, 
   function statusLabel(p) {
     const parts = [STATUS_NAMES[p.status] ?? p.status];
     if (p.owner_state === "suspended") parts.push("device suspended");
+    if (p.owner_plan === "pro") parts.push("Pro");
+    if (p.recipe && p.recipe !== "none") parts.push("strip");
     if (p.open_reports) parts.push(`${count.format(p.open_reports)} open report${p.open_reports > 1 ? "s" : ""}`);
     return el("span", { className: parts.length > 1 ? "flag" : "", textContent: parts.join(" · ") });
   }
@@ -316,6 +320,7 @@ export function createCloud({ period, $, el, tile, count, stamp, size, getJson, 
       (p.status === "active" || p.status === "expired") && ["remove", "Remove"],
       !blocked && ["block_hash", "Block file"],
       p.owner_state === "suspended" ? ["reactivate_owner", "Reactivate device"] : ["suspend_owner", "Suspend device"],
+      p.owner_plan === "pro" ? ["set_free", "Back to Free"] : ["set_pro", "Give Pro"],
     ].filter(Boolean);
     const ask = () =>
       box.replaceChildren(

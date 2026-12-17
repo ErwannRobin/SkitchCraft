@@ -3,6 +3,7 @@
 // in the events table (the removal log).
 import { json } from "./shared.js";
 import { addresses, endPublication, limits, logEvent } from "./share.js";
+import { setPlan } from "./share-plans.js";
 import { isPublicId } from "./share-ids.js";
 import { FORMATS } from "./share-image.js";
 import { parseSharePath } from "./share-public.js";
@@ -31,7 +32,8 @@ export async function shareStats(env) {
       rows(env, "SELECT status, COUNT(*) AS n, SUM(page_views) AS page_views, SUM(raw_hits) AS raw_hits FROM publications GROUP BY status"),
       // Identical uploads share one file.
       one(env, "SELECT COALESCE(SUM(bytes), 0) AS n FROM (SELECT MAX(bytes) AS bytes FROM publications WHERE files_dropped = 0 GROUP BY content_hash)"),
-      one(env, "SELECT COUNT(*) AS total, COALESCE(SUM(state = 'suspended'), 0) AS suspended, COALESCE(SUM(created_at > ?), 0) AS week FROM owners", t - 7 * DAY),
+      one(env, `SELECT COUNT(*) AS total, COALESCE(SUM(state = 'suspended'), 0) AS suspended, COALESCE(SUM(created_at > ?), 0) AS week,
+        COALESCE(SUM(kind = 'account'), 0) AS accounts, COALESCE(SUM(plan = 'pro'), 0) AS pro FROM owners WHERE merged_into IS NULL`, t - 7 * DAY),
       one(env, "SELECT COUNT(DISTINCT owner_id) AS n FROM publications WHERE created_at > ?", t - 30 * DAY),
       rows(env, "SELECT status, COUNT(*) AS n FROM reports GROUP BY status"),
       one(env, "SELECT COUNT(*) AS n FROM blocked_hashes"),
@@ -73,7 +75,7 @@ export async function shareStats(env) {
 const ITEM_FIELDS = `p.id, p.public_id, p.slug, p.title, p.status, p.rendition_format, p.rendition_width, p.rendition_height,
   p.rendition_bytes, p.created_at, p.last_viewed_at, p.expires_at, p.ended_at, p.end_reason, p.files_dropped,
   p.page_views, p.raw_hits, p.traffic_day, p.hits_today, p.bytes_today, p.app_version, p.content_hash, o.namespace,
-  o.state AS owner_state, (SELECT COUNT(*) FROM reports r WHERE r.publication_id = p.id AND r.status = 'open') AS open_reports`;
+  o.state AS owner_state, o.kind AS owner_kind, o.plan AS owner_plan, p.recipe, (SELECT COUNT(*) FROM reports r WHERE r.publication_id = p.id AND r.status = 'open') AS open_reports`;
 
 function item(origin, t, row) {
   const { id, ...r } = row; // the internal id stays inside
@@ -221,7 +223,7 @@ export async function shareReports(request, env) {
   });
 }
 
-const ACTIONS = new Set(["remove", "suspend_owner", "reactivate_owner", "block_hash", "dismiss_report"]);
+const ACTIONS = new Set(["remove", "suspend_owner", "reactivate_owner", "block_hash", "dismiss_report", "set_pro", "set_free"]);
 
 /**
  * POST /admin/api/share/action { id: public id, action, reason?, report? }:
@@ -230,6 +232,7 @@ const ACTIONS = new Set(["remove", "suspend_owner", "reactivate_owner", "block_h
  *   reactivate_owner undoes a suspension
  *   block_hash       the same file cannot be uploaded again, and every publication of it is removed
  *   dismiss_report   closes a report with no action
+ *   set_pro, set_free the owner's plan, by hand (a gift, a refund); a Stripe subscription event sets it again
  * and { action: "unblock_hash", hash }: the file may be uploaded again (what was removed stays removed).
  */
 export async function shareAction(body, env, ctx) {
@@ -260,10 +263,12 @@ export async function shareAction(body, env, ctx) {
     }
   } else if (action === "suspend_owner" || action === "reactivate_owner") {
     await db.prepare("UPDATE owners SET state = ? WHERE id = ?").bind(action === "suspend_owner" ? "suspended" : "active", row.owner_id).run();
+  } else if (action === "set_pro" || action === "set_free") {
+    await setPlan(env, ctx, env.SITE_ORIGIN ?? "https://skitchcraft.com", row.owner_id, action === "set_pro" ? "pro" : "free", "admin");
   }
   const reportStatus = action === "dismiss_report" ? "dismissed" : "actioned";
   if (Number.isInteger(body.report)) await db.prepare("UPDATE reports SET status = ? WHERE id = ? AND publication_id = ?").bind(reportStatus, body.report, row.id).run();
-  else if (action !== "reactivate_owner") await db.prepare("UPDATE reports SET status = ? WHERE publication_id = ? AND status = 'open'").bind(reportStatus, row.id).run();
+  else if (!["reactivate_owner", "set_pro", "set_free"].includes(action)) await db.prepare("UPDATE reports SET status = ? WHERE publication_id = ? AND status = 'open'").bind(reportStatus, row.id).run();
   await logEvent(env, `admin_${action}`, { ownerId: row.owner_id, detail: `${id} ${reason}` }).run();
   return json({ ok: true });
 }

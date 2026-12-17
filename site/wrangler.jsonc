@@ -12,8 +12,8 @@
     // public/admin/), the API catalog and the pages (/ and /<code>/, to answer in Markdown when asked: src/agents.js).
     // Everything else is served straight from ./public. public/_headers applies to every file of ./public, including
     // the pages the Worker passes on.
-    // /s/* and /@*: shared pictures (src/share-public.js).
-    "run_worker_first": ["/api/*", "/download/*", "/admin", "/admin/*", "/.well-known/api-catalog", "/", "/*/", "/s/*", "/@*"]
+    // /s/* and /@*: shared pictures (src/share-public.js). /account/*: the sign-in link's page (src/account.js).
+    "run_worker_first": ["/api/*", "/download/*", "/admin", "/admin/*", "/.well-known/api-catalog", "/", "/*/", "/s/*", "/@*", "/account/*"]
   },
   "kv_namespaces": [
     {
@@ -50,6 +50,18 @@
       "migrations_dir": "migrations"
     }
   ],
+  // SkitchCraft Cloud, stage 2 (src/share-plans.js): Cloudflare Images draws the "Made with SkitchCraft" strip under the
+  // pictures of Free accounts. Without it (or when it fails) pictures are served without the strip.
+  "images": {
+    "binding": "IMAGES"
+  },
+  // Sign-in e-mails (src/account.js), sent with Cloudflare Email Service from MAIL_FROM (default
+  // account@skitchcraft.com; the domain must be set up for sending in the dashboard, Email, Email Sending).
+  "send_email": [
+    {
+      "name": "EMAIL"
+    }
+  ],
   // Daily retention job of shared pictures (src/share-jobs.js), at 03:17 UTC.
   "triggers": {
     "crons": ["17 3 * * *"]
@@ -57,7 +69,9 @@
   // Bug reports, crash reports and ideas from the feedback form become issues of this repository (src/github.js). The
   // token is the Worker secret GITHUB_TOKEN: npx wrangler secret put GITHUB_TOKEN. Without it they stay in KV.
   "vars": {
-    "GITHUB_REPO": "ErwannRobin/SkitchCraft"
+    "GITHUB_REPO": "ErwannRobin/SkitchCraft",
+    // The site's address, for the daily job (it renders strips, whose font it loads from here).
+    "SITE_ORIGIN": "https://skitchcraft.com"
   },
   // Workers Logs: keeps console output and one log per request, viewable in the dashboard.
   "observability": {
@@ -82,6 +96,12 @@
         "database_name": "skitchcraft-share-preview",
         "database_id": "1eef9524-e251-48dd-9176-68daf75859ea",
         "migrations_dir": "migrations"
+      }
+    ],
+    // Sign-in e-mails, so a preview can be tested with a real address (same sender as production).
+    "send_email": [
+      {
+        "name": "EMAIL"
       }
     ]
   }
