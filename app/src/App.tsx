@@ -41,7 +41,7 @@ import { useRecoveryAutosave, useRecoveryList } from './session/useRecovery';
 import { useSave } from './session/useSave';
 import { buildSendTargets, parseSendId } from './session/sendTargets';
 import { SharedLinksSheet } from './session/SharedLinksSheet';
-import { buildSidecar, CLOUD_URL, cloudErrorMessage, hasConsented, rememberConsent, titleFromName, type Publication } from './lib/cloud';
+import { accountFromWire, buildSidecar, CLOUD_URL, cloudErrorMessage, hasConsented, isQuotaError, rememberConsent, titleFromName, type Publication } from './lib/cloud';
 import type { ExportChoice } from './session/ExportSheet';
 import { runSelftest } from './selftest';
 import { ImageCanvas, type CanvasHandle } from './viewer/ImageCanvas';
@@ -2200,6 +2200,8 @@ export default function App({ backend }: { backend: Backend }) {
   // SkitchCraft Cloud (lib/cloud.ts): desktop only; the browser build has no upload path.
   const cloud = isTauri() && !!backend.cloudPublish;
   const [linksOpen, setLinksOpen] = useState(false);
+  const cloudList = useCallback(() => backend.cloudList!(), [backend]);
+  const cloudAccount = useCallback(async () => accountFromWire(await backend.cloudAccount!()), [backend]);
   const deleteLink = useCallback(async (p: Pick<Publication, 'id'>) => {
     try { await backend.cloudDelete!(p.id); push('share', t('Deleted: the link no longer works.')); } catch (e) { push('error', cloudErrorMessage(e)); }
   }, [backend, push]);
@@ -2246,6 +2248,11 @@ export default function App({ backend }: { backend: Backend }) {
         { label: t('Open'), run: () => { void backend.openUrl(r.url).catch(fail); } },
         { label: t('Delete'), run: () => { void deleteLink(r); } },
       ];
+      // Free plan: the picture has the strip under it. Where Pro can be bought from the app, say how to remove it.
+      if (r.watermarked && backend.cloudAccount) {
+        const account = accountFromWire(await backend.cloudAccount().catch(() => null));
+        if (account.purchases) actions.push({ label: t('Remove the strip with Pro'), run: () => setLinksOpen(true) });
+      }
       try {
         await backend.writeClipboardText(r.url);
         push('share', r.reused ? t('Link copied (this picture was already shared)') : t('Link ready and copied'), r.url, actions[0], actions.slice(1));
@@ -2254,7 +2261,9 @@ export default function App({ backend }: { backend: Backend }) {
       }
       return true;
     } catch (e) {
-      push('error', cloudErrorMessage(e));
+      // Storage full: the library shows the storage, what to delete, and Pro where it can be bought.
+      if (isQuotaError(e)) push('error', cloudErrorMessage(e), undefined, { label: t('Open Shared links'), run: () => setLinksOpen(true) });
+      else push('error', cloudErrorMessage(e));
       return false;
     } finally { setBusy(false); busyRef.current = false; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2866,8 +2875,22 @@ export default function App({ backend }: { backend: Backend }) {
         },
       })}
       {/* over the feedback sheet when both are open */}
-      {linksOpen && cloud && <SharedLinksSheet list={() => backend.cloudList!()} remove={(id) => backend.cloudDelete!(id)} copy={(text) => backend.writeClipboardText(text)}
+      {linksOpen && cloud && <SharedLinksSheet list={cloudList} remove={(id) => backend.cloudDelete!(id)} copy={(text) => backend.writeClipboardText(text)}
         open={(url) => { void backend.openUrl(url).catch(fail); }} onClose={() => setLinksOpen(false)}
+        account={cloudAccount}
+        signIn={(email) => backend.cloudSignIn!(email, currentLang())}
+        signInStatus={async (request) => (await backend.cloudSignInStatus!(request)).status}
+        cancelSignIn={(request) => backend.cloudSignInCancel!(request)}
+        signOut={async () => {
+          const r = await dialogsRef.current.confirm({
+            title: t('Sign out of SkitchCraft Cloud?'), message: t('This device stops showing the account’s pictures. They stay online, and you can sign in again at any time.'),
+            buttons: [{ id: 'cancel', label: t('Cancel') }, { id: 'out', label: t('Sign out') }], cancelId: 'cancel',
+          });
+          if (r !== 'out') return false;
+          await backend.cloudSignOut!();
+          return true;
+        }}
+        billing={async (interval) => { await backend.openUrl(await backend.cloudBillingPage!(interval)); }}
         confirmDelete={async (p) => (await dialogsRef.current.confirm({
           title: t('Delete this link?'), message: t('The picture is deleted from skitchcraft.com and the link stops working within minutes. This cannot be undone.'),
           buttons: [{ id: 'cancel', label: t('Cancel') }, { id: 'delete', label: t('Delete'), kind: 'danger' }], cancelId: 'cancel',

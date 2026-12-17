@@ -1,11 +1,13 @@
-// "Shared links" (SkitchCraft Cloud, stage 1): the pictures published from this device, newest first, with their
-// link, views and a delete button. It becomes the cloud library in stage 2. The list comes from skitchcraft.com;
-// when it cannot be reached, the sheet says so and the rest of the app works as usual.
-import { useCallback, useEffect, useRef, useState } from 'react';
+// "Shared links": the SkitchCraft Cloud library (issue #243). Stage 1 listed this device's pictures; from stage 2 it is
+// the library of the account: sign-in by e-mail link (no password), every picture shared from any device signed in to
+// it, search and sort, the storage used against the plan's, and the plan (Free or Pro). The list comes from
+// skitchcraft.com; when it cannot be reached, the sheet says so and the rest of the app works as usual. In the Mac App
+// Store build (`purchases` false) it offers no purchase and no link to the payment pages.
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { t } from '../i18n';
 import { CloseIcon } from '../ui/icons';
 import { useModal } from '../ui/useModal';
-import { cloudErrorMessage, type Publication } from '../lib/cloud';
+import { cloudErrorMessage, filterLibrary, type CloudAccount, type LibrarySort, type Publication } from '../lib/cloud';
 import { formatBytes } from './fileSize';
 import './session.css';
 
@@ -16,28 +18,71 @@ export interface SharedLinksSheetProps {
   open(url: string): void;
   /** Asks before deleting; true to go on. */
   confirmDelete(p: Publication): Promise<boolean>;
+  account(): Promise<CloudAccount>;
+  signIn(email: string): Promise<{ request: string; code: string }>;
+  /** pending | done | expired | cancelled */
+  signInStatus(request: string): Promise<string>;
+  cancelSignIn(request: string): Promise<void>;
+  /** Asks, then signs this device out; false when the person changed their mind. */
+  signOut(): Promise<boolean>;
+  /** Opens a Stripe page in the browser: checkout for an interval, or the customer portal (null). */
+  billing(interval: 'month' | 'year' | null): Promise<void>;
   onClose(): void;
 }
 
 type Load = { state: 'loading' } | { state: 'ready'; items: Publication[] } | { state: 'error'; message: string };
+type SignIn = { state: 'idle' } | { state: 'sending' } | { state: 'waiting'; request: string; code: string; email: string } | { state: 'expired' };
 
-const dateOf = (iso: string) => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+const POLL_MS = 3000;
+
+const dateOf = (iso: string | null) => {
+  const d = iso ? new Date(iso) : null;
+  return !d || Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 };
 
 export function SharedLinksSheet(p: SharedLinksSheetProps) {
   const root = useRef<HTMLDivElement>(null);
   useModal(root, p.onClose);
   const [load, setLoad] = useState<Load>({ state: 'loading' });
+  const [account, setAccount] = useState<CloudAccount | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const { list } = p;
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<LibrarySort>('newest');
+  const [email, setEmail] = useState('');
+  const [signIn, setSignIn] = useState<SignIn>({ state: 'idle' });
+  const [paying, setPaying] = useState(false);
+  const { list, account: getAccount } = p;
+
   const refresh = useCallback(() => {
     setLoad({ state: 'loading' });
     list().then((items) => setLoad({ state: 'ready', items }), (e) => setLoad({ state: 'error', message: cloudErrorMessage(e) }));
-  }, [list]);
+    getAccount().then(setAccount, () => setAccount(null));
+  }, [list, getAccount]);
   useEffect(refresh, [refresh]);
+
+  // Back from the browser (a payment, the customer portal): the plan may have changed.
+  useEffect(() => {
+    if (!paying) return;
+    const again = () => { getAccount().then(setAccount, () => {}); };
+    window.addEventListener('focus', again);
+    return () => window.removeEventListener('focus', again);
+  }, [paying, getAccount]);
+
+  // Waiting for the e-mail link: poll until the person confirmed it on the web page.
+  const { signInStatus } = p;
+  useEffect(() => {
+    if (signIn.state !== 'waiting') return;
+    let stop = false;
+    const timer = window.setInterval(() => {
+      signInStatus(signIn.request).then((status) => {
+        if (stop) return;
+        if (status === 'done') { setSignIn({ state: 'idle' }); setNote(t('Signed in.')); refresh(); }
+        else if (status === 'expired' || status === 'cancelled') setSignIn({ state: 'expired' });
+      }, () => {});
+    }, POLL_MS);
+    return () => { stop = true; window.clearInterval(timer); };
+  }, [signIn, signInStatus, refresh]);
 
   const copy = async (text: string) => {
     try { await p.copy(text); setNote(t('Link copied')); } catch { setNote(t('The link could not be copied: select it and copy it by hand.')); }
@@ -49,8 +94,37 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
       await p.remove(item.id);
       setLoad((l) => (l.state === 'ready' ? { state: 'ready', items: l.items.filter((x) => x.id !== item.id) } : l));
       setNote(t('Deleted: the link no longer works.'));
+      getAccount().then(setAccount, () => {});
     } catch (e) { setNote(cloudErrorMessage(e)); } finally { setBusy(null); }
   };
+  const askLink = async (e: FormEvent) => {
+    e.preventDefault();
+    const address = email.trim();
+    if (!address) return;
+    setSignIn({ state: 'sending' });
+    try {
+      const r = await p.signIn(address);
+      setSignIn({ state: 'waiting', request: r.request, code: r.code, email: address });
+    } catch (err) { setSignIn({ state: 'idle' }); setNote(cloudErrorMessage(err)); }
+  };
+  const cancelLink = () => {
+    if (signIn.state === 'waiting') void p.cancelSignIn(signIn.request).catch(() => {});
+    setSignIn({ state: 'idle' });
+  };
+  const signOut = async () => {
+    try { if (await p.signOut()) { setNote(t('Signed out. Pictures shared from now on start a new list on this device.')); refresh(); } } catch (e) { setNote(cloudErrorMessage(e)); }
+  };
+  const billing = async (interval: 'month' | 'year' | null) => {
+    try {
+      await p.billing(interval);
+      setPaying(true);
+      setNote(interval ? t('Finish the payment in your browser. Your plan changes here a moment later.') : t('Your subscription opens in your browser.'));
+    } catch (e) { setNote(cloudErrorMessage(e)); }
+  };
+
+  const items = load.state === 'ready' ? filterLibrary(load.items, query, sort) : [];
+  const a = account;
+  const used = a ? Math.min(1, a.storage.used / Math.max(1, a.storage.limit)) : 0;
 
   return (
     <div className="overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) p.onClose(); }}>
@@ -60,24 +134,86 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
           <button type="button" className="icon-btn small" onClick={p.onClose} aria-label={t('Close')}><CloseIcon /></button>
         </header>
         <div className="dlg-body">
-          <p className="links-intro">{t('Pictures shared from this device. Anyone with a link can see its picture. A picture not viewed for 12 months is deleted.')}</p>
+          <section className="links-account" aria-label={t('Account')}>
+            {a?.signedIn ? (
+              <p className="links-who">
+                <span>{t('Signed in as {email}', { email: a.email ?? '' })}{a.devices > 1 ? ` · ${t('{n} devices', { n: a.devices })}` : ''}</span>
+                <button type="button" className="dlg-btn" onClick={() => void signOut()}>{t('Sign out')}</button>
+              </p>
+            ) : signIn.state === 'waiting' ? (
+              <div className="links-signin" role="status">
+                <p>{t('We sent a sign-in link to {email}. Open it, check that the page shows the code {code}, and confirm.', { email: signIn.email, code: signIn.code })}</p>
+                <p className="links-code" aria-label={t('Code')}>{signIn.code}</p>
+                <p className="links-meta">{t('Waiting for you to confirm…')} <button type="button" className="dlg-btn" onClick={cancelLink}>{t('Cancel')}</button></p>
+              </div>
+            ) : (
+              <form className="links-signin" onSubmit={(e) => void askLink(e)}>
+                <p>{signIn.state === 'expired' ? t('The sign-in link expired. Ask for a new one.') : t('Sign in to see your pictures from every device, and to move to Pro.')}</p>
+                <div className="links-row">
+                  <input type="email" required autoComplete="email" placeholder={t('E-mail address')} aria-label={t('E-mail address')} value={email}
+                    onChange={(e) => setEmail(e.target.value)} disabled={signIn.state === 'sending'} />
+                  <button type="submit" className="dlg-btn primary" disabled={signIn.state === 'sending'}>{t('Send sign-in link')}</button>
+                </div>
+              </form>
+            )}
+            {a && (
+              <div className="links-plan">
+                <p className="links-row">
+                  <strong>{a.plan === 'pro' ? t('Pro plan') : t('Free plan')}</strong>
+                  <span className="links-meta">{t('{used} of {limit} used', { used: formatBytes(a.storage.used), limit: formatBytes(a.storage.limit) })}</span>
+                </p>
+                <progress className="links-storage" max={1} value={used} aria-label={t('Storage used')} />
+                {a.plan === 'pro' && a.subscription?.periodEnd && (
+                  <p className="links-meta">{a.subscription.cancelAtPeriodEnd
+                    ? t('Pro ends on {date}.', { date: dateOf(a.subscription.periodEnd) })
+                    : t('Renews on {date}.', { date: dateOf(a.subscription.periodEnd) })}</p>
+                )}
+                {a.plan === 'free' && a.watermark && <p className="links-meta">{t('Free: new pictures get a thin “Made with SkitchCraft” strip under them, and a picture not viewed for 12 months is deleted.')}</p>}
+                {a.storage.over && (
+                  <p className="links-warn" role="alert">{a.storage.graceUntil
+                    ? t('You use more than the Free storage. You can share until {date}; then delete pictures or move to Pro to share new ones. Nothing is deleted.', { date: dateOf(a.storage.graceUntil) })
+                    : t('You use more than the Free storage. Delete pictures or move to Pro to share new ones. Nothing is deleted.')}</p>
+                )}
+                {a.purchases && a.plan === 'free' && (a.signedIn ? (
+                  <div className="links-row links-upgrade">
+                    <span>{t('Pro: 50 GB, no strip, pictures kept while you subscribe.')}</span>
+                    <button type="button" className="dlg-btn primary" onClick={() => void billing('month')}>{t('Pro monthly · {price}', { price: a.prices.month })}</button>
+                    <button type="button" className="dlg-btn primary" onClick={() => void billing('year')}>{t('Pro yearly · {price}', { price: a.prices.year })}</button>
+                  </div>
+                ) : <p className="links-meta">{t('Pro: 50 GB, no strip, pictures kept while you subscribe. Sign in to move to Pro.')}</p>)}
+                {a.purchases && a.signedIn && a.subscription && (
+                  <p><button type="button" className="dlg-btn" onClick={() => void billing(null)}>{t('Manage subscription')}</button></p>
+                )}
+              </div>
+            )}
+          </section>
+
+          <div className="links-row links-tools">
+            <input type="search" placeholder={t('Search')} aria-label={t('Search')} value={query} onChange={(e) => setQuery(e.target.value)} />
+            <select aria-label={t('Sort')} value={sort} onChange={(e) => setSort(e.target.value as LibrarySort)}>
+              <option value="newest">{t('Newest first')}</option>
+              <option value="oldest">{t('Oldest first')}</option>
+              <option value="views">{t('Most viewed')}</option>
+              <option value="size">{t('Largest')}</option>
+              <option value="title">{t('By title')}</option>
+            </select>
+          </div>
           {load.state === 'loading' && <p className="links-state" role="status">{t('Loading…')}</p>}
           {load.state === 'error' && (
             <p className="links-state" role="alert">{load.message} <button type="button" className="dlg-btn" onClick={refresh}>{t('Try again')}</button></p>
           )}
-          {load.state === 'ready' && load.items.length === 0 && <p className="links-state">{t('Nothing shared from this device yet. Use Share link to publish a picture.')}</p>}
-          {load.state === 'ready' && load.items.length > 0 && (
-            <ul className="links-list">
-              {load.items.map((x) => (
-                <li key={x.id} className="links-item">
-                  <img className="links-thumb" src={x.rawUrl} alt="" loading="lazy" width={64} height={48} />
-                  <div className="links-text">
-                    <span className="links-title">{x.title || t('Untitled')}</span>
-                    <span className="links-meta">
-                      {dateOf(x.createdAt)} · {t('{n} views', { n: x.views })} · {x.width} × {x.height} · {formatBytes(x.bytes)}
-                      {x.status !== 'active' && ` · ${t('No longer available')}`}
-                    </span>
-                  </div>
+          {load.state === 'ready' && load.items.length === 0 && <p className="links-state">{t('Nothing shared yet. Use Share link to publish a picture.')}</p>}
+          {load.state === 'ready' && load.items.length > 0 && items.length === 0 && <p className="links-state">{t('No picture matches.')}</p>}
+          {items.length > 0 && (
+            <ul className="links-grid">
+              {items.map((x) => (
+                <li key={x.id} className="links-card">
+                  <img className="links-thumb" src={x.rawUrl} alt="" loading="lazy" />
+                  <span className="links-title" title={x.title}>{x.title || t('Untitled')}</span>
+                  <span className="links-meta">
+                    {dateOf(x.createdAt)} · {t('{n} views', { n: x.views })} · {formatBytes(x.bytes)}
+                    {x.status !== 'active' && ` · ${t('No longer available')}`}
+                  </span>
                   <div className="links-actions">
                     <button type="button" className="dlg-btn" disabled={x.status !== 'active'} onClick={() => void copy(x.url)}>{t('Copy link')}</button>
                     <button type="button" className="dlg-btn" disabled={x.status !== 'active'} onClick={() => p.open(x.url)}>{t('Open')}</button>
@@ -87,6 +223,7 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
               ))}
             </ul>
           )}
+          <p className="links-intro">{t('Anyone with a link can see its picture.')}</p>
           {note && <p className="links-note" role="status">{note}</p>}
         </div>
       </div>

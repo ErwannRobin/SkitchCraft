@@ -27,7 +27,7 @@ pub const MAX_PIXELS: u64 = 100_000_000;
 /// Largest side of a WebP picture; bigger ones are published as PNG.
 const WEBP_MAX_SIDE: u32 = 16383;
 
-fn origin() -> String {
+pub(crate) fn origin() -> String {
     std::env::var("SKITCHCRAFT_CLOUD_URL")
         .ok()
         .and_then(|s| allowed_origin(&s))
@@ -142,7 +142,7 @@ fn valid_key(key: &str) -> bool {
 }
 
 /// The device key, created and stored the first time.
-fn device_key(app: &AppHandle) -> Result<String, CmdError> {
+pub(crate) fn device_key(app: &AppHandle) -> Result<String, CmdError> {
     if let Some(key) = keystore::load(app)?.filter(|k| valid_key(k)) {
         return Ok(key);
     }
@@ -152,12 +152,12 @@ fn device_key(app: &AppHandle) -> Result<String, CmdError> {
 }
 
 /// The device key if one exists (listing and deleting never create one).
-fn existing_device_key(app: &AppHandle) -> Result<Option<String>, CmdError> {
+pub(crate) fn existing_device_key(app: &AppHandle) -> Result<Option<String>, CmdError> {
     Ok(keystore::load(app)?.filter(|k| valid_key(k)))
 }
 
 #[cfg(target_os = "macos")]
-mod keystore {
+pub(crate) mod keystore {
     use super::CmdError;
     use security_framework::passwords::{get_generic_password, set_generic_password};
 
@@ -181,14 +181,27 @@ mod keystore {
         set_generic_password(SERVICE, ACCOUNT, key.as_bytes())
             .map_err(|e| CmdError::new("unavailable", format!("keychain: {}", e.code())))
     }
+
+    /// Forgets the key (after signing out: the next publish makes a new one).
+    pub fn delete(_app: &tauri::AppHandle) -> Result<(), CmdError> {
+        match security_framework::passwords::delete_generic_password(SERVICE, ACCOUNT) {
+            Ok(()) => Ok(()),
+            Err(e) if e.code() == NOT_FOUND => Ok(()),
+            Err(e) => Err(CmdError::new(
+                "unavailable",
+                format!("keychain: {}", e.code()),
+            )),
+        }
+    }
 }
 
 #[cfg(windows)]
-mod keystore {
+pub(crate) mod keystore {
     use super::CmdError;
     use windows_sys::Win32::Foundation::{ERROR_NOT_FOUND, FILETIME, GetLastError};
     use windows_sys::Win32::Security::Credentials::{
-        CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredFree, CredReadW, CredWriteW,
+        CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredFree,
+        CredReadW, CredWriteW,
     };
 
     fn target() -> Vec<u16> {
@@ -256,12 +269,27 @@ mod keystore {
         }
         Ok(())
     }
+
+    /// Forgets the key (after signing out: the next publish makes a new one).
+    pub fn delete(_app: &tauri::AppHandle) -> Result<(), CmdError> {
+        let name = target();
+        // SAFETY: `name` is NUL-terminated and outlives the call.
+        let ok = unsafe { CredDeleteW(name.as_ptr(), CRED_TYPE_GENERIC, 0) };
+        // SAFETY: reads the calling thread's last error, set by CredDeleteW.
+        if ok == 0 && unsafe { GetLastError() } != ERROR_NOT_FOUND {
+            return Err(CmdError::new(
+                "unavailable",
+                "credential manager kept the key",
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// Linux (and any other system): a file only the user can read, in the app's private data folder. Not every
 /// desktop has a running Secret Service, and the key only lists and deletes this device's shared pictures.
 #[cfg(not(any(target_os = "macos", windows)))]
-mod keystore {
+pub(crate) mod keystore {
     use super::CmdError;
     use std::path::PathBuf;
     use tauri::Manager;
@@ -279,6 +307,14 @@ mod keystore {
             Ok(s) => Ok(Some(s.trim().to_owned())),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Forgets the key (after signing out: the next publish makes a new one).
+    pub fn delete(app: &tauri::AppHandle) -> Result<(), CmdError> {
+        match std::fs::remove_file(path(app)?) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+            _ => Ok(()),
         }
     }
 
@@ -344,6 +380,9 @@ pub struct Publication {
     pub expires_at: Option<String>,
     #[serde(default)]
     pub views: u64,
+    /// Served with the "Made with SkitchCraft" strip under it (Free plan, stage 2).
+    #[serde(default)]
+    pub watermarked: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -358,7 +397,7 @@ struct ErrorAnswer {
 
 /// The error the UI shows for an answer of the service. `code` is `rejected` with the service's reason as message
 /// (too_large, too_many_pixels, unsupported_format, malformed, rate_limited, busy, suspended, refused…).
-fn service_error(status: u16, body: &[u8]) -> CmdError {
+pub(crate) fn service_error(status: u16, body: &[u8]) -> CmdError {
     let reason = serde_json::from_slice::<ErrorAnswer>(body)
         .map(|e| e.error)
         .unwrap_or_else(|_| format!("http_{status}"));
@@ -368,13 +407,13 @@ fn service_error(status: u16, body: &[u8]) -> CmdError {
         .take(40)
         .collect();
     match status {
-        401 | 403 | 413 | 415 | 422 | 429 | 400 => CmdError::new("rejected", reason),
+        400 | 401 | 403 | 409 | 413 | 415 | 422 | 429 => CmdError::new("rejected", reason),
         404 => CmdError::new("not_found", reason),
         _ => CmdError::new("unavailable", reason),
     }
 }
 
-fn network_error(e: reqwest::Error) -> CmdError {
+pub(crate) fn network_error(e: reqwest::Error) -> CmdError {
     if e.is_timeout() {
         CmdError::new("offline", "timeout")
     } else if e.is_connect() || e.is_request() {
@@ -384,7 +423,7 @@ fn network_error(e: reqwest::Error) -> CmdError {
     }
 }
 
-fn client() -> Result<reqwest::Client, CmdError> {
+pub(crate) fn client() -> Result<reqwest::Client, CmdError> {
     // reqwest is built without a TLS provider of its own (as for the updater): use ring.
     // ring is deprecated for lacking post-quantum key exchange. The switch to aws-lc-rs is tracked in
     // https://github.com/ErwannRobin/SkitchCraft/issues/266.

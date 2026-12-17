@@ -78,12 +78,23 @@
 .export-send.share .send-mono { font-size: 15px; }
 
 /* Shared links (SharedLinksSheet.tsx) */
-.dlg-links { width: min(640px, calc(100vw - 32px)); }
+.dlg-links { width: min(760px, calc(100vw - 32px)); }
 .links-intro, .links-state, .links-note { margin: 0 0 12px; color: var(--fg-2, inherit); font-size: 13px; }
-.links-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 60vh; overflow: auto; }
-.links-item { display: grid; grid-template-columns: 64px 1fr auto; gap: 12px; align-items: center; }
-.links-thumb { width: 64px; height: 48px; object-fit: cover; border-radius: 4px; background: rgba(127, 127, 127, .15); }
-.links-text { display: grid; min-width: 0; }
+.links-account { display: grid; gap: 8px; margin: 0 0 14px; padding: 12px; border-radius: 8px; background: rgba(127, 127, 127, .08); }
+.links-account p { margin: 0; }
+.links-who, .links-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.links-signin { display: grid; gap: 8px; }
+.links-signin input { flex: 1 1 220px; min-width: 0; }
+.links-code { font: 600 24px/1.2 ui-monospace, monospace; letter-spacing: .2em; }
+.links-plan { display: grid; gap: 6px; }
+.links-storage { width: 100%; height: 6px; }
+.links-warn { color: var(--danger, #c92a2a); font-size: 13px; }
+.links-upgrade { justify-content: flex-start; }
+.links-tools { margin: 0 0 10px; justify-content: flex-start; }
+.links-tools input { flex: 1 1 200px; min-width: 0; }
+.links-grid { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); max-height: 50vh; overflow: auto; }
+.links-card { display: grid; gap: 4px; min-width: 0; }
+.links-thumb { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; background: rgba(127, 127, 127, .15); }
 .links-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .links-meta { font-size: 12px; opacity: .75; }
-.links-actions { display: flex; gap: 6px; }
+.links-actions { display: flex; flex-wrap: wrap; gap: 6px; }

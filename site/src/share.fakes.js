@@ -42,13 +42,13 @@ export function fakeR2() {
   const objects = new Map();
   const view = (key) => {
     const o = objects.get(key);
-    return o ? { key, size: o.bytes.length, httpMetadata: o.httpMetadata, arrayBuffer: async () => o.bytes.slice().buffer, text: async () => new TextDecoder().decode(o.bytes) } : null;
+    return o ? { key, size: o.bytes.length, httpMetadata: o.httpMetadata, customMetadata: o.customMetadata, arrayBuffer: async () => o.bytes.slice().buffer, text: async () => new TextDecoder().decode(o.bytes) } : null;
   };
   return {
     objects,
     put: async (key, value, options = {}) => {
       const bytes = typeof value === "string" ? new TextEncoder().encode(value) : new Uint8Array(value);
-      objects.set(key, { bytes: bytes.slice(), httpMetadata: options.httpMetadata ?? {} });
+      objects.set(key, { bytes: bytes.slice(), httpMetadata: options.httpMetadata ?? {}, customMetadata: options.customMetadata ?? {} });
     },
     get: async (key) => view(key),
     head: async (key) => view(key),
@@ -181,4 +181,40 @@ export function publishRequest(bytes, { key = DEVICE_KEY, meta = { title: "Check
   if (length) headers["Content-Length"] = String(body.length);
   if (key) headers.Authorization = `Bearer ${key}`;
   return new Request("https://skitchcraft.example/api/share/exports", { method: "POST", headers, body });
+}
+
+/**
+ * The Cloudflare Images binding, enough for the strip (src/share-plans.js): it reads the input's size, adds the bottom
+ * border and answers a picture of the asked format and the new size. `calls` keeps what was asked; `fail` makes it throw.
+ */
+export function fakeImages() {
+  const images = { calls: [], fail: false };
+  const read = async (stream) => new Uint8Array(await new Response(stream).arrayBuffer());
+  const transformer = (source) => {
+    const ops = [];
+    const self = {
+      transform: (t) => (ops.push(["transform", t]), self),
+      draw: (image, options) => (ops.push(["draw", options]), self),
+      output: async ({ format }) => {
+        if (images.fail) throw new Error("images failed");
+        images.calls.push({ ops, format });
+        const { inspectImage } = await import("./share-image.js");
+        const input = inspectImage(await read(source));
+        const extra = ops.filter(([k]) => k === "transform").reduce((n, [, t]) => n + (t.border?.bottom ?? 0), 0);
+        const make = { "image/png": makePng, "image/webp": makeWebp, "image/jpeg": makeJpeg }[format];
+        const bytes = make(input.width, input.height + extra);
+        return { contentType: () => format, image: () => new Blob([bytes]).stream(), response: () => new Response(bytes) };
+      },
+    };
+    return self;
+  };
+  images.input = (stream) => transformer(stream);
+  images.text = () => transformer(null);
+  return images;
+}
+
+/** Cloudflare Email Service: the messages sent. */
+export function fakeEmail() {
+  const sent = [];
+  return { sent, send: async (message) => void sent.push(message) };
 }

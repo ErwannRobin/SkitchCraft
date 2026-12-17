@@ -19,13 +19,16 @@ name = "sc_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
-default = ["updater", "webkit-private", "autostart"]
+default = ["updater", "webkit-private", "autostart", "web-purchase"]
 updater = ["dep:tauri-plugin-updater"]
 # WebKit's private `_setWindowOcclusionDetectionEnabled:` (windows.rs, keep_painting); left out of the Mac App Store
 # build (`--no-default-features`, docs/app-store.md), where App Review can reject private API calls
 webkit-private = []
 # launch at login (tray.rs); left out of the Mac App Store build, where a sandboxed app cannot install a launch agent
 autostart = ["dep:tauri-plugin-autostart"]
+# SkitchCraft Cloud Pro bought on the web (cloud_account.rs); left out of the Mac App Store build, where a feature
+# unlocked in the app must be bought in the App Store (issue #243, open question 6)
+web-purchase = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

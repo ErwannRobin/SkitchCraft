@@ -151,7 +151,7 @@ export const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&
 
 const PAGE_CSP = "default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
-function htmlResponse(status, body, request, extra = {}) {
+export function htmlResponse(status, body, request, extra = {}) {
   return new Response(request.method === "HEAD" ? null : body, {
     status,
     headers: {
@@ -167,7 +167,7 @@ function htmlResponse(status, body, request, extra = {}) {
   });
 }
 
-function shell(lang, head, body) {
+export function shell(lang, head, body) {
   return `<!doctype html>
 <html lang="${lang}"${RTL.has(lang) ? ' dir="rtl"' : ""}>
 <head>

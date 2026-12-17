@@ -1,5 +1,5 @@
-// SkitchCraft Cloud, stage 1 (issue #243): the one service interface the UI uses to publish a picture to
-// skitchcraft.com and manage this device's shared links (PRD §12.4). The work is done by Rust commands
+// SkitchCraft Cloud (issue #243): the one service interface the UI uses to publish a picture to skitchcraft.com, manage
+// the shared links and, from stage 2, the account behind them (sign-in by e-mail link, Free or Pro plan) (PRD §12.4). The work is done by Rust commands
 // (src-tauri/src/publish.rs: render, verify the uploaded file, keychain, HTTPS); the browser build has none, so the
 // feature is hidden there. Nothing is uploaded unless the user asks.
 import { t } from '../i18n';
@@ -12,6 +12,8 @@ export interface Publication {
   url: string; rawUrl: string; permanentUrl: string; permanentRawUrl: string;
   format: string; width: number; height: number; bytes: number;
   createdAt: string; lastViewedAt: string | null; expiresAt: string | null; views: number;
+  /** Served with the "Made with SkitchCraft" strip under it (Free plan). */
+  watermarked?: boolean;
 }
 /** After publishing: `reused` when this same picture had already been published (same link). */
 export type Published = Publication & { reused: boolean };
@@ -28,6 +30,73 @@ export interface CloudBackend {
   cloudPublish(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null, title: string, sidecar: Sidecar | null): Promise<Published>;
   cloudList(): Promise<Publication[]>;
   cloudDelete(id: string): Promise<void>;
+  /** The account as the service describes it (snake_case), or null when this device never used the service. */
+  cloudAccount(): Promise<WireAccount | null>;
+  cloudSignIn(email: string, locale: string): Promise<{ request: string; code: string; expires_at: string }>;
+  cloudSignInStatus(request: string): Promise<{ status: string; account?: WireAccount }>;
+  cloudSignInCancel(request: string): Promise<void>;
+  cloudSignOut(): Promise<void>;
+  /** A Stripe page: checkout for `interval`, or the customer portal for null. Not in the Mac App Store build. */
+  cloudBillingPage(interval: 'month' | 'year' | null): Promise<string>;
+}
+
+// ---- the account (stage 2) ----
+
+export type Plan = 'free' | 'pro';
+export interface CloudAccount {
+  signedIn: boolean; email: string | null; plan: Plan;
+  storage: { used: number; count: number; limit: number; freeLimit: number; graceUntil: string | null; over: boolean };
+  /** New pictures get the strip under them. */
+  watermark: boolean;
+  subscription: { status: string; interval: string; periodEnd: string | null; cancelAtPeriodEnd: boolean } | null;
+  /** Pro can be bought from here: the service sells it and this build may show it (not the Mac App Store build). */
+  purchases: boolean;
+  prices: { month: string; year: string };
+  devices: number;
+}
+/** The account as the service sends it. */
+export type WireAccount = Record<string, unknown>;
+
+/** The Free storage, for a device that never used the service (the service sends the real figure otherwise). */
+export const FREE_STORAGE = 250 * 1024 ** 2;
+
+const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const str = (v: unknown) => (typeof v === 'string' ? v : null);
+
+/** The account from the service's answer; null (a device that never used the service) gives a fresh Free one. */
+export function accountFromWire(w: WireAccount | null | undefined): CloudAccount {
+  const o = (w ?? {}) as Record<string, unknown>;
+  const s = (o.storage ?? {}) as Record<string, unknown>;
+  const sub = o.subscription as Record<string, unknown> | null | undefined;
+  const prices = (o.prices ?? {}) as Record<string, unknown>;
+  return {
+    signedIn: o.signed_in === true,
+    email: str(o.email),
+    plan: o.plan === 'pro' ? 'pro' : 'free',
+    storage: { used: num(s.used), count: num(s.count), limit: num(s.limit, FREE_STORAGE), freeLimit: num(s.free_limit, FREE_STORAGE), graceUntil: str(s.grace_until), over: s.over === true },
+    watermark: o.watermark !== false,
+    subscription: sub ? { status: str(sub.status) ?? '', interval: str(sub.interval) ?? '', periodEnd: str(sub.period_end), cancelAtPeriodEnd: sub.cancel_at_period_end === true } : null,
+    purchases: o.purchases === true,
+    prices: { month: str(prices.month) ?? '', year: str(prices.year) ?? '' },
+    devices: num(o.devices),
+  };
+}
+
+/** The sort orders of the library. */
+export type LibrarySort = 'newest' | 'oldest' | 'views' | 'size' | 'title';
+
+/** The library's pictures matching `query` (title or address), in `sort` order. */
+export function filterLibrary(items: Publication[], query: string, sort: LibrarySort): Publication[] {
+  const q = query.trim().toLocaleLowerCase();
+  const found = q ? items.filter((x) => `${x.title} ${x.url} ${x.id}`.toLocaleLowerCase().includes(q)) : items.slice();
+  const by: Record<LibrarySort, (a: Publication, b: Publication) => number> = {
+    newest: (a, b) => b.createdAt.localeCompare(a.createdAt),
+    oldest: (a, b) => a.createdAt.localeCompare(b.createdAt),
+    views: (a, b) => b.views - a.views || b.createdAt.localeCompare(a.createdAt),
+    size: (a, b) => b.bytes - a.bytes || b.createdAt.localeCompare(a.createdAt),
+    title: (a, b) => a.title.localeCompare(b.title) || b.createdAt.localeCompare(a.createdAt),
+  };
+  return found.sort(by[sort]);
 }
 
 // ---- the annotation sidecar (schema_version 1, issue #243 "Annotation sidecar") ----
@@ -147,13 +216,22 @@ export function cloudErrorMessage(e: unknown): string {
   if (o.code === 'redaction_failed') return t('A redaction could not be verified, so nothing was uploaded.');
   if (o.code === 'too_large' || reason === 'too_large' || reason === 'too_many_pixels') return t('This picture is too large to share (25 MB and 100 megapixels at most).');
   if (o.code === 'rejected') {
+    if (reason === 'quota_exceeded') return t('Your cloud storage is full. Delete pictures in Shared links, or move to Pro for more room.');
+    if (reason === 'invalid_email') return t('This e-mail address does not look right.');
+    if (reason === 'already_signed_in') return t('This device is already signed in.');
+    if (reason === 'sign_in_required') return t('Sign in first.');
+    if (reason === 'already_pro') return t('This account already has Pro.');
     if (reason === 'rate_limited' || reason === 'busy') return t('Too many pictures shared for now. Try again later.');
     if (reason === 'unsupported_format' || reason === 'malformed' || reason === 'animated') return t('This picture cannot be shared.');
     if (reason === 'suspended' || reason === 'refused') return t('Sharing is not available for this picture or device.');
   }
   if (o.code === 'not_found') return t('This link no longer exists.');
+  if (reason === 'mail_failed') return t('The sign-in e-mail could not be sent. Try again later.');
   return t('Sharing failed. Try again later.');
 }
+
+/** Whether a failed publish was refused for lack of storage (the app then offers the plans). */
+export const isQuotaError = (e: unknown) => (e as { message?: string } | null)?.message === 'quota_exceeded';
 
 /** The default title: the file name without its extension. */
 export const titleFromName = (name: string) => name.replace(/\.[^.]+$/, '').trim();

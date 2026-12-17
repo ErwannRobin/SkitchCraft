@@ -12,6 +12,15 @@ export const TEXTS = [
   key('Details (optional)'), key('Your e-mail (optional)'), key('Send report'), key('This picture is no longer available'),
   key('Its owner deleted it, or it expired after a year without views, or it was removed.'),
   key('Pictures shared from this device are only visible to people who have their link.'), key('Copied'),
+  // The sign-in page and e-mail of SkitchCraft Cloud accounts (src/account.js: the e-mail is translated on the server).
+  key('Sign in to SkitchCraft'), key('Sign in to SkitchCraft on {device}'), key('Open this link to sign in to SkitchCraft:'),
+  key('The app shows the code {code}: check that the page shows the same one.'),
+  key('The link works once, for {minutes} minutes. If you did not ask to sign in, ignore this e-mail: nothing happens without the link.'),
+  key('Sign in'), key('Account:'), key('Check that the app shows this code:'),
+  key('If the codes differ, or if you did not ask to sign in, close this page.'), key('You are signed in'),
+  key('You can go back to SkitchCraft.'), key('This link no longer works'),
+  key('It was already used, or it is older than 30 minutes. Ask for a new one in the app.'), key('All set'),
+  key('You can go back to SkitchCraft. Your plan shows in Shared links once the payment is confirmed.'),
 ];
 
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.textContent.trim());

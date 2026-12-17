@@ -1,5 +1,6 @@
-// SkitchCraft Cloud, stage 1 (issue #243, docs/cloud-implementation-progress.md): the app publishes a flattened
-// picture and gets a public link, with no account. API, under /api/share (bearer device key except reports):
+// SkitchCraft Cloud (issue #243, docs/cloud-implementation-progress.md): the app publishes a flattened picture and gets a
+// public link, with no account (stage 1); an account sees every device's pictures and has a plan (stage 2: src/account.js,
+// src/share-plans.js, src/billing.js). API, under /api/share (bearer device key except reports):
 //   POST   /api/share/exports        publish a picture (multipart: `image` file, `meta` JSON) → 201 (200: same picture)
 //   GET    /api/share/exports        the device's publications
 //   DELETE /api/share/exports/<id>   delete one → 204; its addresses answer 410
@@ -9,6 +10,7 @@
 import { json } from "./shared.js";
 import { bearerKey, ipHash, isPublicId, keyHash, newInternalId, newNamespace, newPublicId, newSlug, sha256Hex } from "./share-ids.js";
 import { FORMATS, ImageError, inspectImage } from "./share-image.js";
+import { desiredRecipe, makeRendition, storageLimit, storageUsed } from "./share-plans.js";
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -32,6 +34,17 @@ export const DEFAULT_LIMITS = {
   eventDays: 30,
   listLimit: 500,
   reportsIpHour: 10,
+  // Stage 2: storage per plan (the masters' bytes of live pictures), the grace period after going back to Free, and
+  // how many strips a plan change renders at once (the daily job renders the rest).
+  freeStorageBytes: 250 * 1024 ** 2,
+  proStorageBytes: 50 * 1024 ** 3,
+  quotaGraceDays: 14,
+  watermarkBatch: 20,
+  // Sign-in by e-mail link (src/account.js).
+  signInMinutes: 30,
+  signInsEmailHour: 5,
+  signInsIpHour: 20,
+  signInsDeviceHour: 10,
 };
 
 export function limits(env) {
@@ -78,16 +91,16 @@ async function count(env, sql, ...args) {
 export async function ownerOfKey(env, key) {
   const hash = await keyHash(key);
   const row = await env.SHARE_DB.prepare(
-    "SELECT o.id, o.namespace, o.state, o.plan, k.last_used_at FROM device_keys k JOIN owners o ON o.id = k.owner_id WHERE k.key_hash = ? AND k.revoked_at IS NULL",
+    "SELECT o.id, o.kind, o.namespace, o.state, o.plan, o.quota_grace_until, k.last_used_at FROM device_keys k JOIN owners o ON o.id = k.owner_id WHERE k.key_hash = ? AND k.revoked_at IS NULL",
   ).bind(hash).first();
   if (row && now(env) - row.last_used_at > HOUR) {
     await env.SHARE_DB.prepare("UPDATE device_keys SET last_used_at = ? WHERE key_hash = ?").bind(now(env), hash).run();
   }
-  return row ? { id: row.id, namespace: row.namespace, state: row.state, plan: row.plan } : null;
+  return row ? { id: row.id, kind: row.kind, namespace: row.namespace, state: row.state, plan: row.plan, quota_grace_until: row.quota_grace_until } : null;
 }
 
 /** Registers a new device key: a new owner with an anonymous namespace. */
-async function registerDevice(env, key, ip) {
+export async function registerDevice(env, key, ip) {
   const id = newInternalId();
   const t = now(env);
   const hash = await keyHash(key);
@@ -99,7 +112,7 @@ async function registerDevice(env, key, ip) {
         env.SHARE_DB.prepare("INSERT INTO device_keys (key_hash, owner_id, created_at, last_used_at) VALUES (?, ?, ?, ?)").bind(hash, id, t, t),
         logEvent(env, "register", { ownerId: id, ip }),
       ]);
-      return { id, namespace, state: "active", plan: "free" };
+      return { id, kind: "device", namespace, state: "active", plan: "free", quota_grace_until: null };
     } catch (error) {
       if (!/UNIQUE/i.test(String(error?.message))) throw error;
       const existing = await ownerOfKey(env, key); // the same key registered at the same moment
@@ -196,7 +209,7 @@ export function cleanTitle(value, max) {
 
 const PUBLIC_FIELDS = `p.public_id, p.slug, p.status, p.title, p.format, p.width, p.height, p.bytes, p.rendition_format,
   p.rendition_width, p.rendition_height, p.rendition_bytes, p.created_at, p.last_viewed_at, p.expires_at, p.page_views,
-  p.raw_hits, o.namespace`;
+  p.raw_hits, p.recipe, o.namespace, o.plan`;
 
 function describe(origin, row) {
   return {
@@ -210,8 +223,10 @@ function describe(origin, row) {
     bytes: row.rendition_bytes,
     created_at: new Date(row.created_at).toISOString(),
     last_viewed_at: row.last_viewed_at ? new Date(row.last_viewed_at).toISOString() : null,
-    expires_at: row.expires_at ? new Date(row.expires_at).toISOString() : null,
+    // A Pro owner's pictures do not expire while subscribed.
+    expires_at: row.expires_at && row.plan !== "pro" ? new Date(row.expires_at).toISOString() : null,
     views: row.page_views + row.raw_hits,
+    watermarked: row.recipe !== "none",
   };
 }
 
@@ -315,21 +330,32 @@ async function handleCreate(request, env, ctx, key) {
     .bind(owner.id, hash, title).first();
   if (same) return json(describe(origin, same), 200);
 
+  // Storage of the owner's plan (stage 2): the masters' bytes of their live pictures. Identical bytes count again.
+  const used = await storageUsed(env, owner.id);
+  if (used.bytes + image.bytes.length > storageLimit(L, owner, now(env))) {
+    await logEvent(env, "refused", { ownerId: owner.id, ip, detail: "quota" }).run();
+    return apiError("quota_exceeded", 403);
+  }
+
   // Master: content-addressed, shared by identical uploads. Recipe "none": the rendition is the master's object.
   const masterKey = `m/${hash}`;
   const id = newInternalId();
   const t = now(env);
   const sidecarKey = sidecarText ? `x/${id}.json` : null;
   let row;
+  let rendition;
   try {
     if (!(await env.SHARE.head(masterKey))) {
       await env.SHARE.put(masterKey, image.bytes, { httpMetadata: { contentType: FORMATS[image.format].mime }, sha256: hash });
     }
     if (sidecarKey) await env.SHARE.put(sidecarKey, sidecarText, { httpMetadata: { contentType: "application/json" } });
+    // The rendition the owner's plan asks for: the master itself, or (Free) the master with the strip under it.
+    rendition = await makeRendition(env, origin, { key: masterKey, hash, format: image.format, width: image.width, height: image.height, size: image.bytes.length, bytes: image.bytes },
+      desiredRecipe(env, owner.plan, false));
     row = await insertPublication();
   } finally {
     // Nothing stored may stay without a publication: on any failure, drop what no other publication uses.
-    if (!row) await dropFiles(env, { id, master_key: masterKey, rendition_key: masterKey, sidecar_key: sidecarKey }).catch(() => {});
+    if (!row) await dropFiles(env, { id, master_key: masterKey, rendition_key: rendition?.key ?? masterKey, sidecar_key: sidecarKey }).catch(() => {});
   }
   if (!row) return apiError("unavailable", 503);
   return json(describe(origin, row), 201);
@@ -344,15 +370,15 @@ async function handleCreate(request, env, ctx, key) {
             `INSERT INTO publications (id, public_id, owner_id, slug, title, format, width, height, bytes, content_hash, master_key,
               recipe, rendition_key, rendition_format, rendition_width, rendition_height, rendition_bytes, rendition_version,
               sidecar_key, sidecar_version, app_version, created_at, expires_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'none', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ).bind(id, publicId, owner.id, slug, title, image.format, image.width, image.height, image.bytes.length, hash, masterKey,
-            masterKey, image.format, image.width, image.height, image.bytes.length, `${hash.slice(0, 16)}-none`,
+            rendition.recipe, rendition.key, rendition.format, rendition.width, rendition.height, rendition.bytes, rendition.version,
             sidecarKey, sidecar ? SIDECAR_SCHEMA_VERSION : null, appVersion, t, t + L.retentionDays * DAY),
           logEvent(env, "upload", { ownerId: owner.id, ip, bytes: image.bytes.length }),
         ]);
-        return { public_id: publicId, slug, status: "active", title, rendition_format: image.format, rendition_width: image.width,
-          rendition_height: image.height, rendition_bytes: image.bytes.length, created_at: t, last_viewed_at: null,
-          expires_at: t + L.retentionDays * DAY, page_views: 0, raw_hits: 0, namespace: owner.namespace };
+        return { public_id: publicId, slug, status: "active", title, rendition_format: rendition.format, rendition_width: rendition.width,
+          rendition_height: rendition.height, rendition_bytes: rendition.bytes, created_at: t, last_viewed_at: null,
+          expires_at: t + L.retentionDays * DAY, page_views: 0, raw_hits: 0, recipe: rendition.recipe, namespace: owner.namespace, plan: owner.plan };
       } catch (error) {
         if (!/UNIQUE/i.test(String(error?.message))) throw error; // a public id or slug already taken: draw again
       }

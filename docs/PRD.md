@@ -972,7 +972,8 @@ The capture shortcut should be configurable and should avoid conflicts with syst
 Cloud functionality is deliberately excluded from the initial core architecture.
 
 > Update: issue #243 replaces this section's sketch where they differ. Stage 1 (public links with no account) is
-> built: `docs/decisions.md` D20.
+> built: `docs/decisions.md` D20. Stage 2 (accounts by e-mail link, the cloud library, Free and Pro plans, the
+> watermark strip, payment with Stripe) is built: D21.
 
 ## 12.1 Product model
 

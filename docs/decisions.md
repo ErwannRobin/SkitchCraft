@@ -187,3 +187,32 @@ Issue #243, stage 1. Details and status: `docs/cloud-implementation-progress.md`
   the file; nothing is stored until every check has passed. Addresses are kept only as an HMAC with the secret
   `SHARE_SALT` (the API does not run without it), events for 30 days. The limits are not atomic: Cloudflare rate
   limiting rules bound bursts. Moderation: remove, suspend an owner, block a file's hash (every copy goes).
+
+## D21 — SkitchCraft Cloud, stage 2: accounts, the library and Pro
+
+Issue #243, stage 2. Details and status: `docs/cloud-implementation-progress.md`.
+
+- **Sign-in by an e-mail link, no password.** The app asks for a link (`POST /api/account/sign-in`) and shows a short
+  code. The mail (Cloudflare Email Service) links to `/account/confirm`: a GET only shows the address, the device and
+  the code, with a button; the POST of that button confirms. So a mail scanner that opens the link signs nobody in.
+  The app polls `/api/account/sign-in/<id>` with its device key; only the device that asked can read or finish it. A
+  link works once, for 30 minutes; requests are limited per address, per IP address and per device each hour.
+- **The device key stays the credential.** Signing in does not add a token: the server points the device's key at the
+  account. The first device to sign in becomes the account (its owner, namespace and addresses stay); a later device
+  is merged into it (its publications move, its namespace becomes an alias, so no address changes). Signing out
+  revokes the key and deletes it from the device; the account's pictures stay online. A device that never signs in
+  stays a Free owner with its own quota.
+- **Plans.** Free: 250 MB, a thin strip under each new picture ("Made with SkitchCraft · skitchcraft.com"), expiry
+  after 12 months without a view. Pro: 50 GB, no strip, no expiry while subscribed. Storage counts active
+  publications' bytes. Over quota, publishing answers 403 `quota_exceeded`; after a downgrade a 14-day grace keeps
+  the Pro quota, and expiry dates are pushed at least 12 months ahead. Nothing is ever deleted because of a plan.
+- **The strip is a recipe** (`strip-1`): a rendition `r/<hash>/strip-1` made with Cloudflare Images (border below,
+  solid strip, text), same addresses, new ETag. A plan change re-renders the owner's pictures in the background and
+  the daily job reconciles the rest. If Images fails, the plain picture is served (fail-open) and the job tries again.
+  Stage 1 publications are exempt (`watermark_exempt`): pictures shared before stage 2 never get a strip.
+- **Payment with Stripe**, no SDK: Checkout (monthly or yearly subscription) and the customer portal open in the
+  browser; the plan follows webhooks only (signature checked, events deduplicated, the subscription re-read from
+  Stripe each time). Active, trialing and past_due count as Pro. Admins can also give or remove Pro.
+- **Mac App Store build:** sign-in and the library only. The `web-purchase` cargo feature (default on, off with
+  `--no-default-features`) hides the buy and manage buttons and refuses `cloud_billing_page`; Pro bought elsewhere
+  works.
