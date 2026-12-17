@@ -92,10 +92,17 @@ html.rec-window.rec-dim { background: rgba(0, 0, 0, .28) !important; }
 .rec-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .rec-region { position: fixed; inset: 0; cursor: crosshair; background: rgba(0, 0, 0, .28); user-select: none; -webkit-user-select: none; }
-.rec-region-box { position: absolute; outline: 2px solid #f0323c; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .28); background: transparent; }
+.rec-region-box { position: absolute; outline: 1px dashed rgba(255, 46, 110, .85); box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .28); background: rgba(255, 46, 110, .1); }
+/* thick corner brackets just outside the dashed edge, never longer than a third of a side */
+.rec-corner { position: absolute; width: min(24px, 33%); height: min(24px, 33%); border: 0 solid #ff2e6e; pointer-events: none; }
+.rec-corner.tl { left: -4px; top: -4px; border-left-width: 4px; border-top-width: 4px; }
+.rec-corner.tr { right: -4px; top: -4px; border-right-width: 4px; border-top-width: 4px; }
+.rec-corner.bl { left: -4px; bottom: -4px; border-left-width: 4px; border-bottom-width: 4px; }
+.rec-corner.br { right: -4px; bottom: -4px; border-right-width: 4px; border-bottom-width: 4px; }
 /* the box's shadow dims the rest; the root dim is dropped while dragging so the box stays clear */
 .rec-region:has(.rec-region-box) { background: transparent; }
-.rec-region-size { position: absolute; right: 0; bottom: -26px; padding: 3px 7px; border-radius: 6px; background: rgba(0, 0, 0, .7); color: #fff; font: 12px/1.2 system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rec-region-size { position: absolute; left: -4px; top: -34px; padding: 4px 9px; border-radius: 7px; background: #ececef; color: #1c1c1e; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); font: 700 13px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rec-region-size.below { top: calc(100% + 10px); }
 .rec-window-pick { cursor: pointer; }
 .rec-window-title { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 8px 14px; border-radius: 10px; background: rgba(0, 0, 0, .7); color: #fff; font: 600 14px/1.3 system-ui, sans-serif; pointer-events: none; }
 .rec-region-hint { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 10px 16px; border-radius: 10px; background: rgba(0, 0, 0, .7); color: #fff; font: 14px/1.3 system-ui, sans-serif; pointer-events: none; }

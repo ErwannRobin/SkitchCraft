@@ -26,6 +26,14 @@ export function windowAt(list: PickWindow[], p: Pt, w: number, h: number): PickW
   return x1 - x0 >= MIN_SIZE && y1 - y0 >= MIN_SIZE ? { title: hit.title, rect: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } } : null;
 }
 
+/** The four corner brackets of the picked area. */
+function Corners() {
+  return <>{(['tl', 'tr', 'bl', 'br'] as const).map((c) => <i key={c} className={`rec-corner ${c}`} aria-hidden="true" />)}</>;
+}
+
+/** No room above the box for the size label: it goes below. */
+const LABEL_ROOM = 34;
+
 export function RegionPicker({ backend }: { backend: Backend }) {
   // Record a window: the windows to pick from (null: drag a region)
   const [windows, setWindows] = useState<PickWindow[] | null>(null);
@@ -61,6 +69,7 @@ export function RegionPicker({ backend }: { backend: Backend }) {
         onPointerDown={(e) => { if (e.button !== 0) return; const w = at(e); if (w) finish(w.rect); }}>
         {hover ? (
           <div className="rec-region-box" style={{ left: hover.rect.x, top: hover.rect.y, width: hover.rect.w, height: hover.rect.h }}>
+            <Corners />
             {hover.title && <span className="rec-window-title">{hover.title}</span>}
           </div>
         ) : (
@@ -84,7 +93,8 @@ export function RegionPicker({ backend }: { backend: Backend }) {
       }}>
       {rect ? (
         <div className="rec-region-box" style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}>
-          <span className="rec-region-size">{Math.round(rect.w * devicePixelRatio)} × {Math.round(rect.h * devicePixelRatio)}</span>
+          <Corners />
+          <span className={`rec-region-size${rect.y < LABEL_ROOM ? ' below' : ''}`}>{Math.round(rect.w * devicePixelRatio)} × {Math.round(rect.h * devicePixelRatio)}</span>
         </div>
       ) : (
         <div className="rec-region-hint">{t('Drag to choose the area to record. Esc cancels.')}</div>
