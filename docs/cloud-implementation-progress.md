@@ -1,9 +1,13 @@
-# SkitchCraft Cloud, stage 1: implementation progress
+# SkitchCraft Cloud: implementation progress
+
+Stage 2 (accounts, library, Pro) is below, after stage 1.
+
+## Stage 1
 
 Checkpoint for resuming work. Spec: GitHub issue #243 (stage 1) plus the session brief (namespaces `/@…`).
 Branch: `claude/wonderful-curie-d20feq`. Decision record: `docs/decisions.md` D20.
 
-## Status
+### Status
 
 - Milestones 0–8 done (Worker, D1, R2, public pages, desktop UX, translations, security review and its fixes).
   Milestone 9 (final validation, pull request) remains.
@@ -23,14 +27,14 @@ Branch: `claude/wonderful-curie-d20feq`. Decision record: `docs/decisions.md` D2
   upload of the same bytes can drop the shared file (rare; the new publication then serves 404); public 404s are not
   rate limited by the Worker (Cloudflare rule).
 
-## Next
+### Next
 
 1. Final validation (site tests, `tsc`, full `vitest`, `cargo test`, `clippy`), then the pull request.
 2. Manual (needs Cloudflare access): R2 buckets, deploy, D1 migrations, `SHARE_SALT` (production and previews),
    rate-limit rules on `/s/*`, `/@*` and `/api/share/`; terms, acceptable-use policy and privacy policy update (legal
    review, issue #243 open question 5).
 
-## Files
+### Files
 
 | File | Role |
 | --- | --- |
@@ -46,7 +50,7 @@ Branch: `claude/wonderful-curie-d20feq`. Decision record: `docs/decisions.md` D2
 | `app/src/lib/cloud.ts` | service types, sidecar builder, consent, error messages |
 | `app/src/session/SharedLinksSheet.tsx` | Shared links list |
 
-## Contracts
+### Contracts
 
 - `POST /api/share/exports` (Bearer device key, multipart `image` + `meta` JSON `{title, app_version, sidecar}`)
   → 201 (200 when the same picture was already published) `{id, title, status, url, raw_url, permanent_url,
@@ -60,7 +64,7 @@ Branch: `claude/wonderful-curie-d20feq`. Decision record: `docs/decisions.md` D2
 - Tauri commands: `cloud_publish(docId, annotations, crop, pad, title, sidecar)`, `cloud_list()`, `cloud_delete(id)`.
   Errors: `offline`, `rejected` (message = server reason), `too_large`, `redaction_failed`, `not_found`, `unavailable`.
 
-## Decisions (short; full list in D20)
+### Decisions (short; full list in D20)
 
 1. Content-addressed masters `m/<sha256>`; recipe `none` → rendition is the master object; later `r/<sha256>/<recipe>`.
 2. Upload = lossless WebP (PNG past 16383 px), decoded and compared with the verified pixels before upload.
@@ -73,3 +77,54 @@ Branch: `claude/wonderful-curie-d20feq`. Decision record: `docs/decisions.md` D2
 9. Linux key: private `0600` file in the app data folder (no Secret Service dependency).
 10. D1 databases are created by hand and their `database_id` is in `wrangler.jsonc`: `wrangler preview` refuses a D1
     binding without one.
+
+## Stage 2: accounts, the library and Pro
+
+Spec: GitHub issue #243 (stage 2). Branch: `claude/beautiful-allen-sbm30y`. Decision record: `docs/decisions.md` D21.
+Choices made with the owner: Stripe for payment, Cloudflare Email Service for mail, Mac App Store build with sign-in
+only (no purchase), stage 1 pictures keep no strip.
+
+### Status
+
+- Built: e-mail link sign-in (confirm by POST, app polls), device claim and merge, sign-out; library in the app (grid,
+  search, sort, copy, delete, storage against quota, plan); Free and Pro limits, 14-day grace after a downgrade; strip
+  recipe with Cloudflare Images (fail-open, daily reconcile, stage 1 exempt); Stripe Checkout, portal and webhooks;
+  admin "Give Pro" / "Back to Free"; prompts to move to Pro after a Free publish and when storage is full; app and site
+  translations (19 languages, machine-written by the agent, not yet reviewed by native speakers).
+- Tests: site `node --test src/*.test.js` 322 pass (14 in `account.test.js`); app `tsc` clean, `vitest` 815 pass; Rust
+  `cargo test -p sc-app` pass, `clippy -D warnings` clean with default features and with `--no-default-features`.
+- Not checked on a real account: Cloudflare Images output (strip height, text size and place, very large pictures),
+  Email Service sending, Stripe in test mode. The fakes in `site/src/share.fakes.js` follow the documented APIs.
+- Not built: usernames, purchase inside the Mac App Store (StoreKit), video (stage 4), list paging past 500 pictures.
+
+### Next
+
+1. Manual (needs Cloudflare and Stripe access): migration `0002_accounts.sql`, Email Service sending domain, Images on
+   the account, Stripe product, prices, webhook and portal, secrets (site/README.md step 6).
+2. Try the whole path once in Stripe test mode and look at a few stripped pictures; adjust `stripHeight` and the text
+   placement in `share-plans.js` if needed.
+3. Legal: terms for the paid plan, refund and VAT wording.
+
+### Files
+
+| File | Role |
+| --- | --- |
+| `site/migrations/0002_accounts.sql` | accounts, sign_ins, subscriptions, stripe_events; plan and grace columns; `watermark_exempt` |
+| `site/src/account.js` | `/api/account*` (state, sign-in, poll, sign-out) and the `/account/*` pages |
+| `site/src/billing.js` | Stripe Checkout, portal, webhook signature and subscription sync |
+| `site/src/share-plans.js` | plan limits, storage, the `strip-1` recipe, renditions, `setPlan` |
+| `app/src-tauri/src/cloud_account.rs` | Tauri commands for the account; `web-purchase` feature |
+| `app/src/session/SharedLinksSheet.tsx` | the library: account box, plan, storage, grid |
+
+### Contracts
+
+- `GET /api/account` → `{signed_in, email, plan, state, storage: {used, count, limit, free_limit, grace_until, over},
+  watermark, subscription: {status, interval, period_end, cancel_at_period_end} | null, purchases, prices, devices}`.
+- `POST /api/account/sign-in` `{email, device, locale}` → 202 `{request, code, expires_at}`; errors 400 invalid_email,
+  403 suspended, 409 already_signed_in, 429 rate_limited, 503 unavailable/mail_failed.
+- `GET /api/account/sign-in/<id>` → `{status: pending | done | expired | cancelled, account?}`; `DELETE` cancels.
+- `POST /api/account/sign-out` → 204 (409 not_signed_in). `POST /api/account/checkout` `{interval}` and
+  `/api/account/portal` → `{url}` (403 sign_in_required, 409 already_pro, 404 no_subscription).
+- `POST /api/share/exports` may now answer 403 `quota_exceeded`; a publication has `watermarked`.
+- Tauri: `cloud_account()`, `cloud_sign_in(email, locale)`, `cloud_sign_in_status(request)`,
+  `cloud_sign_in_cancel(request)`, `cloud_sign_out()`, `cloud_billing_page(interval?)`.

@@ -147,6 +147,22 @@ Because the Worker now runs for the pages, every page view is a Worker request (
    Add Cloudflare rate limiting rules in the dashboard (per address): on `/s/*` and `/@*` (unknown addresses are not
    limited by the Worker), and on `/api/share/` (the Worker's own limits are not atomic, so a burst of parallel uploads
    can pass them).
+6. SkitchCraft Cloud accounts and Pro (stage 2: `src/account.js`, `src/share-plans.js`, `src/billing.js`; migration
+   `0002_accounts.sql`, applied like the first one):
+   - **Sign-in e-mails** use Cloudflare Email Service (binding `EMAIL` in `wrangler.jsonc`). Set up sending for the
+     domain in the dashboard (Email, Email Sending) and, if the sender is not `account@skitchcraft.com`, set the
+     variable `MAIL_FROM`. Without the binding, sign-in answers 503. For `wrangler dev`, `ACCOUNT_DEV_LINKS=1` in
+     `site/.dev.vars` answers the link to the app instead of mailing it (only on localhost).
+   - **The strip** under Free pictures is drawn by Cloudflare Images (binding `IMAGES`; Images must be enabled on the
+     account). Without it, or when it fails, pictures are served without the strip and the daily job tries again.
+     `SHARE_WATERMARK=off` turns the strip off (and the daily job removes it).
+   - **Stripe**: make a product "SkitchCraft Pro" with a monthly and a yearly price, then set the secrets
+     `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and the variables `STRIPE_PRICE_MONTH`, `STRIPE_PRICE_YEAR` (price
+     ids). Add a webhook endpoint `https://skitchcraft.com/api/stripe/webhook` for `checkout.session.completed` and
+     `customer.subscription.created`, `.updated`, `.deleted`. Turn on the customer portal (Settings, Billing, Customer
+     portal) with cancel and plan changes. Optional: `STRIPE_TAX=1` (Stripe Tax computes VAT at checkout; set up Stripe
+     Tax first) and `PRO_PRICES` (`{"month":"€3.99","year":"€39"}`: what the app shows on its buttons). Without the
+     four values, the app offers no purchase; Pro can still be given from the admin page.
 
 ## Deploy
 
@@ -182,6 +198,7 @@ button; the preview is deleted when the pull request closes. Forks and Dependabo
 - The site's preview takes its bindings from `previews` in `wrangler.jsonc` only: its own KV namespace
   (`SC_WAITLIST_PREVIEW`) and R2 bucket (`skitchcraft-releases-preview`, empty, so downloads answer 404). Add a
   binding there when you add one at the top.
+- Previews also send sign-in e-mails (`send_email` in `previews`, same sender as production).
 - The one secret of the previews is `ADMIN_PASSWORD`, so `/admin` works on them. It is set once, on the Preview base
   config: `npx wrangler preview base-config secret put ADMIN_PASSWORD`. Only previews created afterwards get it; for
   one that already exists, `npx wrangler preview secret put ADMIN_PASSWORD --name pr-<number>`. Use another password
@@ -215,11 +232,11 @@ each `/download/<target>` link serves now, which targets have a signed update bu
 below). English only: it is for the team, not for visitors.
 
 - The Cloud tab (`src/share-admin.js`, `public/admin/cloud.js`) has four views. **Overview**: pictures, stored bytes,
-  views, devices, reports, the last 24 hours against the daily ceiling, what expires soon, activity over time, refused
+  views, owners (devices, accounts, Pro), reports, the last 24 hours against the daily ceiling, what expires soon, activity over time, refused
   uploads, the limits in force, and alerts (`SHARE_SALT` missing, uploads turned off, the expiry job's guard).
   **Pictures**: every publication, searched by title, id or pasted share link, filtered by status or device, sorted, and
   previewed in one click. **Reports**: what visitors sent, by status. **Log**: blocked files (with unblock) and the
-  latest events. From a preview: remove the picture, block its file, suspend or reactivate its device, dismiss a report.
+  latest events. From a preview: remove the picture, block its file, suspend or reactivate its device, give its owner Pro or move it back to Free, dismiss a report.
   - The preview reads the file from R2 (`/admin/api/share/file`): it counts no view (so it does not move the expiry) and
     also shows a suspended device's pictures and expired ones still in their grace period. Lists show no thumbnail: a
     shared picture appears only when someone opens it.

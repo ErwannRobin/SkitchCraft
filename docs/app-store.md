@@ -7,10 +7,12 @@ from the direct download (`make release-mac`, [beta.md](beta.md)) in three ways:
   sandbox, network client (feedback form), files the user picks, app-scoped bookmarks (recent files), the Downloads
   and Pictures folders (filmstrip of a picture opened there), the Movies folder (saved recordings), camera and
   microphone (recordings).
-- **No updater, no private WebKit call, no launch at login.** It is built with `cargo --no-default-features`, which
-  leaves out three features of `sc-app`: `updater` (the Settings sheet hides the update section; the App Store updates
-  the app), `webkit-private` (see "Private APIs" below) and `autostart` (a sandboxed app cannot install a launch
-  agent; the Settings sheet hides "Open at login").
+- **No updater, no private WebKit call, no launch at login, no purchase.** It is built with `cargo
+  --no-default-features`, which leaves out four features of `sc-app`: `updater` (the Settings sheet hides the update
+  section; the App Store updates the app), `webkit-private` (see "Private APIs" below), `autostart` (a sandboxed app
+  cannot install a launch agent; the Settings sheet hides "Open at login") and `web-purchase` (SkitchCraft Cloud Pro
+  is sold on the web: Apple asks for in-app purchase for what the app unlocks, so this build shows no price, no
+  "move to Pro" button and no link to the payment pages; signing in works, and a Pro plan bought elsewhere applies).
 - **Package.** It ends as a signed `.pkg`, uploaded to App Store Connect, not a `.dmg`.
 
 [`app/src-tauri/tauri.appstore.conf.json`](../app/src-tauri/tauri.appstore.conf.json) holds the rest of the App Store

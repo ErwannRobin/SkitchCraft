@@ -146,7 +146,7 @@ Most of the time you don't need a photo editor. You need to **show someone somet
 
 *Based on each product's public documentation as of November 2026. Spotted a mistake? Please open an issue.*
 
-**Not there yet:** scrolling capture and a cloud library with accounts are on the roadmap. SkitchCraft focuses first on doing the everyday picture jobs very well, offline.
+**Not there yet:** scrolling capture is on the roadmap. SkitchCraft focuses first on doing the everyday picture jobs very well, offline.
 
 ## Get SkitchCraft
 
