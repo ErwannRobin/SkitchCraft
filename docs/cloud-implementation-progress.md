@@ -128,3 +128,45 @@ only (no purchase), stage 1 pictures keep no strip.
 - `POST /api/share/exports` may now answer 403 `quota_exceeded`; a publication has `watermarked`.
 - Tauri: `cloud_account()`, `cloud_sign_in(email, locale)`, `cloud_sign_in_status(request)`,
   `cloud_sign_in_cancel(request)`, `cloud_sign_out()`, `cloud_billing_page(interval?)`.
+
+## Full sync and the web library
+
+Decision record: `docs/decisions.md` D22. Choices made with the owner: redactions burned into the editable file, only
+the owner downloads it, web sign-in from the app and by e-mail, full sync on every plan.
+
+### Status
+
+- Built: share mode setting and per-share choice; editable file built with redactions burned in and verified, sent
+  with the picture, stored, counted in storage, updated when the same picture is shared again, erased with its link;
+  owner-only download (API and web); app preview of recent links with "Edit"; web library `/library` with details,
+  search, sort, rename, delete, downloads, account box and Pro actions; sign-in from the app (one-time link) and by
+  e-mail; cleanup of sign-in links and sessions; cloud and privacy pages; translations of app and site (19 languages,
+  machine-written by the agent, not yet reviewed by native speakers).
+- Not built: replacing the file behind an existing link after the drawing changes (a changed picture still makes a new
+  link); a deep link from the web page into the app (the editable file is downloaded and opened with the app).
+- Not checked on a real account: the library pages in a browser on the real domain, the sign-in mail.
+
+### Next
+
+1. Deploy: the site workflow applies migration `0003_library.sql` before the new Worker goes out.
+2. Look at `/library` in a browser (desktop and phone width) and on a long list.
+
+### Files
+
+| File | Role |
+| --- | --- |
+| `site/migrations/0003_library.sql` | `document_*` columns of publications; `web_sessions`, `web_links` |
+| `site/src/library.js` | `/library*` pages, web sessions, `POST /api/account/web-link` |
+| `site/src/share.js` | `document` part of an upload, `GET /api/share/exports/<id>/document` |
+| `app/src-tauri/src/commands.rs` | `cloud_document_bytes`: the editable file with redactions burned in |
+| `app/src-tauri/src/publish.rs` | upload with the document; `cloud_open_document` |
+| `app/src/session/SharedLinksSheet.tsx` | the preview of recent links |
+| `app/src/platform/SettingsSheet.tsx` | the default share mode |
+
+### Contracts
+
+- `POST /api/share/exports`: optional multipart part `document` (a `.skitchcraft` file, at most 100 MB; 400
+  `bad_document`, 413 `too_large`). A publication now has `editable`, `document_bytes`, `document_updated_at`.
+- `GET /api/share/exports/<id>/document` (device key, owner only) → the file as an attachment.
+- `POST /api/account/web-link` (device key) → 201 `{url, expires_at}`; 404 for an unknown device, 429 over 30 an hour.
+- Tauri: `cloud_publish(…, document)`, `cloud_open_document(id, title)`, `cloud_web_link()`.

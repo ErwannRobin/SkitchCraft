@@ -135,6 +135,8 @@ export interface Backend {
   cloudSignInCancel?: CloudBackend['cloudSignInCancel'];
   cloudSignOut?: CloudBackend['cloudSignOut'];
   cloudBillingPage?: CloudBackend['cloudBillingPage'];
+  cloudOpenDocument?: CloudBackend['cloudOpenDocument'];
+  cloudWebLink?: CloudBackend['cloudWebLink'];
   openUrl(url: string): Promise<void>;
   /** An editable document of the picture with these annotations, in a temporary folder (to open a fork). */
   forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string): Promise<string>;
@@ -476,9 +478,10 @@ class TauriBackend implements Backend {
   shareFile(title: string, path: string) { return this.inv!<void>('share_file', { title, path }); }
   shareServices() { return this.inv!<ShareService[]>('share_services', {}); }
   cloudFolders() { return this.inv!<CloudFolder[]>('cloud_folders', {}); }
-  async cloudPublish(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null, title: string, sidecar: Sidecar | null) {
+  async cloudPublish(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null, title: string, sidecar: Sidecar | null, document: Annotation[] | null) {
     await this.syncEmoji(annotations);
-    return this.inv!<Published>('cloud_publish', { docId, annotations, crop, pad, title, sidecar });
+    if (document) await this.syncEmoji(document);
+    return this.inv!<Published>('cloud_publish', { docId, annotations, crop, pad, title, sidecar, document });
   }
   cloudList() { return this.inv!<Publication[]>('cloud_list', {}); }
   cloudDelete(id: string) { return this.inv!<void>('cloud_delete', { id }); }
@@ -488,6 +491,8 @@ class TauriBackend implements Backend {
   cloudSignInCancel(request: string) { return this.inv!<void>('cloud_sign_in_cancel', { request }); }
   cloudSignOut() { return this.inv!<void>('cloud_sign_out', {}); }
   cloudBillingPage(interval: 'month' | 'year' | null) { return this.inv!<string>('cloud_billing_page', { interval }); }
+  cloudOpenDocument(id: string, title: string) { return this.inv!<OpenedDocument>('cloud_open_document', { id, title }); }
+  cloudWebLink() { return this.inv!<string>('cloud_web_link', {}); }
   setDesktopPicture(path: string) { return this.inv!<void>('set_desktop_picture', { path }); }
   openUrl(url: string) { return this.inv!<void>('open_url', { url }); }
   forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string) {

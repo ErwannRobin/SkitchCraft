@@ -216,3 +216,28 @@ Issue #243, stage 2. Details and status: `docs/cloud-implementation-progress.md`
 - **Mac App Store build:** sign-in and the library only. The `web-purchase` cargo feature (default on, off with
   `--no-default-features`) hides the buy and manage buttons and refuses `cloud_billing_page`; Pro bought elsewhere
   works.
+
+## D22 — SkitchCraft Cloud: full sync and the web library
+
+Details and status: `docs/cloud-implementation-progress.md` ("Full sync and the web library").
+
+- **Full sync is a share mode.** "Picture only" (the default) uploads the picture as before. "Full sync" also uploads
+  the editable file (`.skitchcraft`) as a `document` part of the same `POST /api/share/exports`. The default is a
+  setting (Settings, Share link); the export sheet can pick the other mode for one share. The first full sync asks
+  once for consent.
+- **Redactions are burned in, also in the editable file.** The app renders every annotation up to the last redaction
+  into the picture, checks that the redactions hold, and keeps only the later annotations editable. What a redaction
+  hides never leaves the computer. Pixels cropped out stay in the file (it is private).
+- **Only the owner gets the editable file back**: `GET /api/share/exports/<id>/document` with the device key, or from
+  the web library. Visitors of the link see the picture only. The file is stored at `d/<id>.skitchcraft` in R2,
+  counts toward the storage quota, and is erased with its link. Sharing the same picture again with full sync
+  replaces the file. Plans: Free and Pro alike, up to 100 MB per file.
+- **The full list lives on the web.** The app shows a short preview (6 most recent links, copy, open, and "Edit" for a
+  full sync, which downloads the file and opens it). "Open the full library" opens `/library` on skitchcraft.com: every
+  picture with its details (dates, views, size, expiry, strip, editable file), search, sort, rename, delete, downloads,
+  and the account box (plan, storage, Pro buttons, sign out).
+- **Web sign-in, two ways.** From the app: `POST /api/account/web-link` (device key) returns a one-time link valid 5
+  minutes. By e-mail: for accounts only; the page answers the same whether the address has an account or not; the
+  link works once for 30 minutes and signs in only on the POST of its page (as D21). The session is a cookie
+  `__Host-sc_library` (HttpOnly, Secure, SameSite=Lax, 30 days); the server keeps only its hash. Every change is a
+  POST checked against the page's own origin. The daily job deletes sign-in links after a day and ended sessions.

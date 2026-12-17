@@ -165,6 +165,9 @@ Because the Worker now runs for the pages, every page view is a Worker request (
      portal) with cancel and plan changes. Optional: `STRIPE_TAX=1` (Stripe Tax computes VAT at checkout; set up Stripe
      Tax first) and `PRO_PRICES` (`{"month":"€3.99","year":"€39"}`: what the app shows on its buttons). Without the
      four values, the app offers no purchase; Pro can still be given from the admin page.
+7. Full sync and the web library (`src/library.js`; migration `0003_library.sql`, applied by the deploy workflow). Nothing
+   else to set up: the library uses the `EMAIL` binding of step 6 for its sign-in mails, and `ACCOUNT_DEV_LINKS=1`
+   also shows its sign-in link on localhost.
 
 ## Deploy
 

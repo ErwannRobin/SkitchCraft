@@ -233,3 +233,19 @@ mod tests {
         assert!(!valid_request("short"));
     }
 }
+
+/// A one-time link (a few minutes) that signs the browser in to this device's library on skitchcraft.com: the whole
+/// list, with every detail and action (docs/decisions.md D22). The app opens it in the browser.
+#[tauri::command]
+pub async fn cloud_web_link(app: AppHandle) -> Result<String, CmdError> {
+    let Some(key) = existing_key(&app).await? else {
+        return Err(CmdError::new("not_found", "not_found")); // nothing was ever shared from this device
+    };
+    let answer = call(&key, reqwest::Method::POST, "/api/account/web-link", None).await?;
+    let url = answer["url"].as_str().unwrap_or_default();
+    // only a page of the service itself
+    if !url.starts_with(&format!("{}/library/open?t=", origin())) {
+        return Err(CmdError::new("unavailable", "bad_answer"));
+    }
+    Ok(url.to_owned())
+}

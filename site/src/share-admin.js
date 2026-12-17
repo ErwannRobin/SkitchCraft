@@ -248,7 +248,7 @@ export async function shareAction(body, env, ctx) {
   }
   if (!isPublicId(id) || !ACTIONS.has(action)) return json({ error: "bad_request" }, 400);
   const db = env.SHARE_DB;
-  const row = await db.prepare("SELECT id, owner_id, status, content_hash, master_key, rendition_key, rendition_version, sidecar_key FROM publications WHERE public_id = ?").bind(id).first();
+  const row = await db.prepare("SELECT id, owner_id, status, content_hash, master_key, rendition_key, rendition_version, sidecar_key, document_key FROM publications WHERE public_id = ?").bind(id).first();
   if (!row) return json({ error: "not_found" }, 404);
   const t = Date.now();
   if (action === "remove" || action === "block_hash") {
@@ -257,7 +257,7 @@ export async function shareAction(body, env, ctx) {
       await db.prepare("INSERT OR IGNORE INTO blocked_hashes (content_hash, reason, created_at) VALUES (?, ?, ?)").bind(row.content_hash, reason || "admin", t).run();
       // Every other copy of the same file (other devices, other titles) goes too; the last one ended drops the file.
       const { results } = await db.prepare(
-        "SELECT id, owner_id, status, content_hash, master_key, rendition_key, rendition_version, sidecar_key FROM publications WHERE content_hash = ? AND status IN ('active', 'expired') LIMIT 1000",
+        "SELECT id, owner_id, status, content_hash, master_key, rendition_key, rendition_version, sidecar_key, document_key FROM publications WHERE content_hash = ? AND status IN ('active', 'expired') LIMIT 1000",
       ).bind(row.content_hash).all();
       for (const other of results) await endPublication(env, ctx, other, "removed", reason || "admin");
     }

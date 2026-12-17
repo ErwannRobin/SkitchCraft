@@ -1,9 +1,11 @@
 // SkitchCraft Cloud (issue #243, docs/cloud-implementation-progress.md): the app publishes a flattened picture and gets a
 // public link, with no account (stage 1); an account sees every device's pictures and has a plan (stage 2: src/account.js,
 // src/share-plans.js, src/billing.js). API, under /api/share (bearer device key except reports):
-//   POST   /api/share/exports        publish a picture (multipart: `image` file, `meta` JSON) → 201 (200: same picture)
+//   POST   /api/share/exports        publish a picture (multipart: `image` file, `meta` JSON, optional `document`: the
+//                                    editable .skitchcraft of a full-sync share) → 201 (200: same picture)
 //   GET    /api/share/exports        the device's publications
 //   DELETE /api/share/exports/<id>   delete one → 204; its addresses answer 410
+//   GET    /api/share/exports/<id>/document  the editable document of a full-sync share (its owner only)
 //   POST   /api/share/reports        report a publication (public, from the share page)
 //   GET    /api/share/oembed?url=…   oEmbed for unfurls (public)
 // The public addresses (/s/…, /@…) are in src/share-public.js. Storage: D1 `SHARE_DB` (migrations/), R2 `SHARE`.
@@ -28,6 +30,8 @@ export const DEFAULT_LIMITS = {
   publicationDailyHits: 100_000,
   publicationDailyBytes: 20 * 1024 ** 3,
   maxSidecarBytes: 256 * 1024,
+  // Full sync: the editable document (an OpenRaster file holding the picture, its layers and the annotations).
+  maxDocumentBytes: 100 * 1024 * 1024,
   maxTitle: 120,
   retentionDays: 365,
   graceDays: 30,
@@ -207,11 +211,11 @@ export function cleanTitle(value, max) {
   return [...value.replace(/[\p{C}]/gu, " ").replace(/\s+/g, " ").trim()].slice(0, max).join("");
 }
 
-const PUBLIC_FIELDS = `p.public_id, p.slug, p.status, p.title, p.format, p.width, p.height, p.bytes, p.rendition_format,
+export const PUBLIC_FIELDS = `p.public_id, p.slug, p.status, p.title, p.format, p.width, p.height, p.bytes, p.rendition_format,
   p.rendition_width, p.rendition_height, p.rendition_bytes, p.created_at, p.last_viewed_at, p.expires_at, p.page_views,
-  p.raw_hits, p.recipe, o.namespace, o.plan`;
+  p.raw_hits, p.recipe, p.document_bytes, p.document_updated_at, o.namespace, o.plan`;
 
-function describe(origin, row) {
+export function describe(origin, row) {
   return {
     id: row.public_id,
     title: row.title,
@@ -227,8 +231,34 @@ function describe(origin, row) {
     expires_at: row.expires_at && row.plan !== "pro" ? new Date(row.expires_at).toISOString() : null,
     views: row.page_views + row.raw_hits,
     watermarked: row.recipe !== "none",
+    // Full sync: the owner can download the editable document (never public).
+    editable: Number(row.document_bytes ?? 0) > 0,
+    document_bytes: Number(row.document_bytes ?? 0),
+    document_updated_at: row.document_updated_at ? new Date(row.document_updated_at).toISOString() : null,
   };
 }
+
+/**
+ * Checks that `bytes` look like a `.skitchcraft` document: a ZIP whose first entry is the OpenRaster `mimetype`
+ * (stored, "image/openraster"), holding SkitchCraft's `skitchcraft/document.json`. Throws "bad_document" otherwise.
+ * The document is only ever given back to its owner, as a download: it is never served on a public address.
+ */
+export function checkDocument(bytes) {
+  const name = "mimetype";
+  const type = "image/openraster";
+  const text = (from, length) => new TextDecoder("latin1").decode(bytes.subarray(from, from + length));
+  if (bytes.length < 30 + name.length + type.length) throw new Error("bad_document");
+  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b || bytes[2] !== 0x03 || bytes[3] !== 0x04) throw new Error("bad_document");
+  const nameLength = bytes[26] | (bytes[27] << 8);
+  const extraLength = bytes[28] | (bytes[29] << 8);
+  if (nameLength !== name.length || text(30, nameLength) !== name) throw new Error("bad_document");
+  if (text(30 + nameLength + extraLength, type.length) !== type) throw new Error("bad_document");
+  // The entry's name is in the central directory, at the end: look there first.
+  const tail = text(Math.max(0, bytes.length - 1024 * 1024), 1024 * 1024);
+  if (!tail.includes("skitchcraft/document.json")) throw new Error("bad_document");
+}
+
+const documentKey = (id) => `d/${id}.skitchcraft`;
 
 async function readUpload(request, L) {
   let form;
@@ -251,17 +281,27 @@ async function readUpload(request, L) {
     }
     if (meta === null || typeof meta !== "object" || Array.isArray(meta)) throw new Error("bad_request");
   }
-  return { bytes: new Uint8Array(await image.arrayBuffer()), meta };
+  // Full sync: the editable document, checked here and stored only once the picture passed every check.
+  const doc = form.get("document");
+  let document = null;
+  if (doc && typeof doc !== "string") {
+    if (doc.size > L.maxDocumentBytes) throw new Error("too_large");
+    document = new Uint8Array(await doc.arrayBuffer());
+    checkDocument(document);
+  } else if (doc !== null) {
+    throw new Error("bad_request");
+  }
+  return { bytes: new Uint8Array(await image.arrayBuffer()), meta, document };
 }
 
-const STATUS_OF = { bad_request: 400, bad_sidecar: 400, too_large: 413, too_many_pixels: 413, unsupported_format: 415, malformed: 422, animated: 415 };
+const STATUS_OF = { bad_request: 400, bad_sidecar: 400, bad_document: 400, too_large: 413, too_many_pixels: 413, unsupported_format: 415, malformed: 422, animated: 415 };
 
 async function handleCreate(request, env, ctx, key) {
   const L = limits(env);
   // A length is required: the limits count it before the body is read, and the body is never buffered blindly.
   const declared = Number(request.headers.get("Content-Length") ?? NaN);
   if (!Number.isSafeInteger(declared) || declared <= 0) return apiError("length_required", 411);
-  if (declared > L.maxBytes + L.maxSidecarBytes + 64 * 1024) return apiError("too_large", 413);
+  if (declared > L.maxBytes + L.maxDocumentBytes + L.maxSidecarBytes + 64 * 1024) return apiError("too_large", 413);
   if (env.SHARE_DISABLED === "1") return apiError("unavailable", 503, { "Retry-After": "3600" });
   const ip = await ipHash(request, env);
 
@@ -325,14 +365,29 @@ async function handleCreate(request, env, ctx, key) {
   const appVersion = typeof upload.meta.app_version === "string" ? upload.meta.app_version.replace(/[^0-9A-Za-z.+-]/g, "").slice(0, 32) : "";
   const origin = new URL(request.url).origin;
 
-  // The same picture published again by the same device gets the same link.
-  const same = await env.SHARE_DB.prepare(`SELECT ${PUBLIC_FIELDS} FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.owner_id = ? AND p.content_hash = ? AND p.title = ? AND p.status = 'active' LIMIT 1`)
-    .bind(owner.id, hash, title).first();
-  if (same) return json(describe(origin, same), 200);
+  const document = upload.document;
 
-  // Storage of the owner's plan (stage 2): the masters' bytes of their live pictures. Identical bytes count again.
+  // The same picture published again by the same device gets the same link. A full sync brings its editable document
+  // up to date (the picture is the same, its objects may have moved).
+  const same = await env.SHARE_DB.prepare(`SELECT p.id, p.document_key, ${PUBLIC_FIELDS} FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.owner_id = ? AND p.content_hash = ? AND p.title = ? AND p.status = 'active' LIMIT 1`)
+    .bind(owner.id, hash, title).first();
+  if (same) {
+    if (!document) return json(describe(origin, same), 200);
+    const used = await storageUsed(env, owner.id);
+    if (used.bytes - Number(same.document_bytes ?? 0) + document.length > storageLimit(L, owner, now(env))) {
+      await logEvent(env, "refused", { ownerId: owner.id, ip, detail: "quota" }).run();
+      return apiError("quota_exceeded", 403);
+    }
+    const t = now(env);
+    await env.SHARE.put(documentKey(same.id), document, { httpMetadata: { contentType: "application/x-skitchcraft" } });
+    await env.SHARE_DB.prepare("UPDATE publications SET document_key = ?, document_bytes = ?, document_updated_at = ? WHERE id = ?").bind(documentKey(same.id), document.length, t, same.id).run();
+    return json(describe(origin, { ...same, document_bytes: document.length, document_updated_at: t }), 200);
+  }
+
+  // Storage of the owner's plan (stage 2): the masters' bytes of their live pictures, and their editable documents.
+  // Identical bytes count again.
   const used = await storageUsed(env, owner.id);
-  if (used.bytes + image.bytes.length > storageLimit(L, owner, now(env))) {
+  if (used.bytes + image.bytes.length + (document?.length ?? 0) > storageLimit(L, owner, now(env))) {
     await logEvent(env, "refused", { ownerId: owner.id, ip, detail: "quota" }).run();
     return apiError("quota_exceeded", 403);
   }
@@ -342,6 +397,7 @@ async function handleCreate(request, env, ctx, key) {
   const id = newInternalId();
   const t = now(env);
   const sidecarKey = sidecarText ? `x/${id}.json` : null;
+  const docKey = document ? documentKey(id) : null;
   let row;
   let rendition;
   try {
@@ -349,13 +405,14 @@ async function handleCreate(request, env, ctx, key) {
       await env.SHARE.put(masterKey, image.bytes, { httpMetadata: { contentType: FORMATS[image.format].mime }, sha256: hash });
     }
     if (sidecarKey) await env.SHARE.put(sidecarKey, sidecarText, { httpMetadata: { contentType: "application/json" } });
+    if (docKey) await env.SHARE.put(docKey, document, { httpMetadata: { contentType: "application/x-skitchcraft" } });
     // The rendition the owner's plan asks for: the master itself, or (Free) the master with the strip under it.
     rendition = await makeRendition(env, origin, { key: masterKey, hash, format: image.format, width: image.width, height: image.height, size: image.bytes.length, bytes: image.bytes },
       desiredRecipe(env, owner.plan, false));
     row = await insertPublication();
   } finally {
     // Nothing stored may stay without a publication: on any failure, drop what no other publication uses.
-    if (!row) await dropFiles(env, { id, master_key: masterKey, rendition_key: rendition?.key ?? masterKey, sidecar_key: sidecarKey }).catch(() => {});
+    if (!row) await dropFiles(env, { id, master_key: masterKey, rendition_key: rendition?.key ?? masterKey, sidecar_key: sidecarKey, document_key: docKey }).catch(() => {});
   }
   if (!row) return apiError("unavailable", 503);
   return json(describe(origin, row), 201);
@@ -369,16 +426,17 @@ async function handleCreate(request, env, ctx, key) {
           env.SHARE_DB.prepare(
             `INSERT INTO publications (id, public_id, owner_id, slug, title, format, width, height, bytes, content_hash, master_key,
               recipe, rendition_key, rendition_format, rendition_width, rendition_height, rendition_bytes, rendition_version,
-              sidecar_key, sidecar_version, app_version, created_at, expires_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              sidecar_key, sidecar_version, app_version, created_at, expires_at, document_key, document_bytes, document_updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ).bind(id, publicId, owner.id, slug, title, image.format, image.width, image.height, image.bytes.length, hash, masterKey,
             rendition.recipe, rendition.key, rendition.format, rendition.width, rendition.height, rendition.bytes, rendition.version,
-            sidecarKey, sidecar ? SIDECAR_SCHEMA_VERSION : null, appVersion, t, t + L.retentionDays * DAY),
+            sidecarKey, sidecar ? SIDECAR_SCHEMA_VERSION : null, appVersion, t, t + L.retentionDays * DAY, docKey, document?.length ?? 0, docKey ? t : null),
           logEvent(env, "upload", { ownerId: owner.id, ip, bytes: image.bytes.length }),
         ]);
         return { public_id: publicId, slug, status: "active", title, rendition_format: rendition.format, rendition_width: rendition.width,
           rendition_height: rendition.height, rendition_bytes: rendition.bytes, created_at: t, last_viewed_at: null,
-          expires_at: t + L.retentionDays * DAY, page_views: 0, raw_hits: 0, recipe: rendition.recipe, namespace: owner.namespace, plan: owner.plan };
+          expires_at: t + L.retentionDays * DAY, page_views: 0, raw_hits: 0, recipe: rendition.recipe, namespace: owner.namespace, plan: owner.plan,
+          document_bytes: document?.length ?? 0, document_updated_at: docKey ? t : null };
       } catch (error) {
         if (!/UNIQUE/i.test(String(error?.message))) throw error; // a public id or slug already taken: draw again
       }
@@ -400,6 +458,7 @@ async function handleList(request, env, key) {
 /** Removes a publication's stored files: its sidecar, and its master and rendition unless another publication uses them. */
 export async function dropFiles(env, row) {
   if (row.sidecar_key) await env.SHARE.delete(row.sidecar_key);
+  if (row.document_key) await env.SHARE.delete(row.document_key);
   for (const k of new Set([row.master_key, row.rendition_key])) {
     const used = await env.SHARE_DB.prepare(
       "SELECT 1 AS x FROM publications WHERE (master_key = ? OR rendition_key = ?) AND id != ? AND status IN ('active', 'expired') LIMIT 1",
@@ -434,7 +493,7 @@ export async function purgeCache(row) {
 async function handleDelete(request, env, ctx, key, publicId) {
   const owner = await ownerOfKey(env, key);
   if (!owner || !isPublicId(publicId)) return apiError("not_found", 404);
-  const row = await env.SHARE_DB.prepare("SELECT id, status, master_key, rendition_key, rendition_version, sidecar_key FROM publications WHERE public_id = ? AND owner_id = ?")
+  const row = await env.SHARE_DB.prepare("SELECT id, status, master_key, rendition_key, rendition_version, sidecar_key, document_key FROM publications WHERE public_id = ? AND owner_id = ?")
     .bind(publicId, owner.id).first();
   if (!row) return apiError("not_found", 404); // also another device's: nothing tells them apart
   // A moderator's removal keeps its status and reason (the audit trail); the owner sees it gone either way.
@@ -443,6 +502,31 @@ async function handleDelete(request, env, ctx, key, publicId) {
     await logEvent(env, "delete", { ownerId: owner.id }).run();
   }
   return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+}
+
+/**
+ * The editable document of `publicId` for its owner `ownerId` (the app's device key or a web session), as a download;
+ * 404 when it is another owner's, has none, or is no longer live. Never cached, never shown inline.
+ */
+export async function documentResponse(env, ownerId, publicId, request) {
+  if (!isPublicId(publicId)) return apiError("not_found", 404);
+  const row = await env.SHARE_DB.prepare("SELECT slug, title, document_key FROM publications WHERE public_id = ? AND owner_id = ? AND status = 'active'").bind(publicId, ownerId).first();
+  const object = row?.document_key ? await env.SHARE.get(row.document_key) : null;
+  if (!object) return apiError("not_found", 404);
+  const name = `${(row.title || row.slug).replace(/[^\p{L}\p{N} ._-]/gu, "").trim().slice(0, 80) || "document"}.skitchcraft`;
+  const bytes = await object.arrayBuffer();
+  return new Response(request?.method === "HEAD" ? null : bytes, {
+    status: 200,
+    headers: {
+      "Content-Type": "application/x-skitchcraft",
+      "Content-Length": String(bytes.byteLength),
+      "Content-Disposition": `attachment; filename="document.skitchcraft"; filename*=UTF-8''${encodeURIComponent(name)}`,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+      "X-Robots-Tag": "noindex",
+    },
+  });
 }
 
 const REPORT_REASONS = new Set(["illegal", "abuse", "privacy", "copyright", "spam", "other"]);
@@ -495,10 +579,17 @@ export async function handleShareApi(request, env, ctx) {
     return handleOembed(request, env);
   }
   const one = /^\/api\/share\/exports\/([^/]+)$/.exec(pathname);
-  if (pathname !== "/api/share/exports" && !one) return apiError("not_found", 404);
+  const doc = /^\/api\/share\/exports\/([^/]+)\/document$/.exec(pathname);
+  if (pathname !== "/api/share/exports" && !one && !doc) return apiError("not_found", 404);
   // The management API is for the app (a native client): no browser may call it from another site.
   const key = bearerKey(request);
   try {
+    if (doc) {
+      if (request.method !== "GET") return apiError("method_not_allowed", 405, { Allow: "GET" });
+      if (!key) return apiError("unauthorized", 401, { "WWW-Authenticate": "Bearer" });
+      const owner = await ownerOfKey(env, key);
+      return owner ? await documentResponse(env, owner.id, doc[1], request) : apiError("not_found", 404);
+    }
     if (one) {
       if (request.method !== "DELETE") return apiError("method_not_allowed", 405, { Allow: "DELETE" });
       if (!key) return apiError("unauthorized", 401, { "WWW-Authenticate": "Bearer" });

@@ -4,7 +4,9 @@
 //! What leaves the computer is the flattened picture, rendered by the same pipeline as a local export (redactions
 //! burned in and verified on the pixels), encoded fresh from those pixels (so no EXIF, position or camera data), then
 //! **decoded again and compared with the verified pixels**: the redactions are checked on the very bytes that are
-//! uploaded. The editable document is never uploaded. The device key (256 random bits) lives in the system keychain
+//! uploaded. The editable document is uploaded only for a full-sync share, asked for by the person: then everything
+//! up to the last redaction is burned into its picture first (commands.rs, `cloud_document_bytes`), and only its owner
+//! can download it (docs/decisions.md D22). The device key (256 random bits) lives in the system keychain
 //! (macOS Keychain, Windows Credential Manager) or, on Linux, in a private file of the app's data folder; it is sent
 //! only in the `Authorization` header and never logged.
 
@@ -24,6 +26,8 @@ const DEFAULT_ORIGIN: &str = "https://skitchcraft.com";
 /// Same limits as the server (site/src/share.js); checked here first to give a clear message without uploading.
 pub const MAX_BYTES: usize = 25 * 1024 * 1024;
 pub const MAX_PIXELS: u64 = 100_000_000;
+/// Largest editable document of a full-sync share (same as the server).
+pub const MAX_DOCUMENT_BYTES: usize = 100 * 1024 * 1024;
 /// Largest side of a WebP picture; bigger ones are published as PNG.
 const WEBP_MAX_SIDE: u32 = 16383;
 
@@ -383,6 +387,13 @@ pub struct Publication {
     /// Served with the "Made with SkitchCraft" strip under it (Free plan, stage 2).
     #[serde(default)]
     pub watermarked: bool,
+    /// Full sync: its owner can download the editable document.
+    #[serde(default)]
+    pub editable: bool,
+    #[serde(default)]
+    pub document_bytes: u64,
+    #[serde(default)]
+    pub document_updated_at: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -439,14 +450,20 @@ pub(crate) fn client() -> Result<reqwest::Client, CmdError> {
         .map_err(|e| CmdError::new("unavailable", format!("http client: {e}")))
 }
 
-/// The multipart body of an upload: the picture, then its title and sidecar as JSON.
-pub fn multipart_body(boundary: &str, encoded: &Encoded, meta: &serde_json::Value) -> Vec<u8> {
+/// The multipart body of an upload: the picture, then its title and sidecar as JSON, then (full sync) the editable
+/// document.
+pub fn multipart_body(
+    boundary: &str,
+    encoded: &Encoded,
+    meta: &serde_json::Value,
+    document: Option<&[u8]>,
+) -> Vec<u8> {
     let ext = if encoded.mime == "image/webp" {
         "webp"
     } else {
         "png"
     };
-    let mut body = Vec::with_capacity(encoded.bytes.len() + 4096);
+    let mut body = Vec::with_capacity(encoded.bytes.len() + document.map_or(0, <[u8]>::len) + 4096);
     body.extend_from_slice(
         format!(
             "--{boundary}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"picture.{ext}\"\r\nContent-Type: {}\r\n\r\n",
@@ -459,6 +476,12 @@ pub fn multipart_body(boundary: &str, encoded: &Encoded, meta: &serde_json::Valu
         format!("\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"meta\"\r\nContent-Type: application/json\r\n\r\n").as_bytes(),
     );
     body.extend_from_slice(meta.to_string().as_bytes());
+    if let Some(document) = document {
+        body.extend_from_slice(
+            format!("\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; filename=\"document.skitchcraft\"\r\nContent-Type: application/x-skitchcraft\r\n\r\n").as_bytes(),
+        );
+        body.extend_from_slice(document);
+    }
     body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
     body
 }
@@ -483,10 +506,12 @@ pub async fn cloud_publish(
     pad: Option<Padding>,
     title: String,
     sidecar: Option<serde_json::Value>,
+    document: Option<serde_json::Value>,
 ) -> Result<Published, CmdError> {
     let state = state.inner().clone();
-    // Render, verify, encode and verify the file again, off the main thread.
-    let encoded = blocking(move || {
+    // Render, verify, encode and verify the file again, off the main thread. Full sync (`document`: the annotations
+    // as the editor keeps them): the editable document too, its redactions burned in.
+    let (encoded, document) = blocking(move || {
         let rendered = render_pipeline(&state, doc_id, &annotations, crop.as_ref(), pad.as_ref())?;
         if u64::from(rendered.raster.width) * u64::from(rendered.raster.height) > MAX_PIXELS {
             return Err(CmdError::new("too_large", "too_many_pixels"));
@@ -494,7 +519,18 @@ pub async fn cloud_publish(
         let encoded = encode_for_upload(&rendered.raster)?;
         verify_upload(&encoded, &rendered.raster)?;
         check_limits(&encoded)?;
-        Ok(encoded)
+        let document = match document {
+            Some(objects) => {
+                let bytes =
+                    crate::commands::cloud_document_bytes(&state, doc_id, &objects, crop.as_ref())?;
+                if bytes.len() > MAX_DOCUMENT_BYTES {
+                    return Err(CmdError::new("too_large", "document_too_large"));
+                }
+                Some(bytes)
+            }
+            None => None,
+        };
+        Ok((encoded, document))
     })
     .await?;
     let key = {
@@ -516,7 +552,7 @@ pub async fn cloud_publish(
         "app_version": env!("CARGO_PKG_VERSION"),
         "sidecar": sidecar,
     });
-    let body = multipart_body(&boundary, &encoded, &meta);
+    let body = multipart_body(&boundary, &encoded, &meta, document.as_deref());
     let response = client()?
         .post(format!("{}/api/share/exports", origin()))
         .bearer_auth(&key)
@@ -591,6 +627,73 @@ pub async fn cloud_delete(app: AppHandle, id: String) -> Result<(), CmdError> {
     }
     let bytes = response.bytes().await.map_err(network_error)?;
     Err(service_error(status, &bytes))
+}
+
+/// A file name for a downloaded document: the title without the characters file systems refuse, never empty.
+pub fn document_file_name(title: &str) -> String {
+    let name: String = title
+        .chars()
+        .filter(|c| {
+            !c.is_control() && !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+        })
+        .take(80)
+        .collect();
+    let name = name.trim().trim_matches('.').trim();
+    format!(
+        "{}.skitchcraft",
+        if name.is_empty() { "document" } else { name }
+    )
+}
+
+/// Downloads the editable document of a full-sync share and opens it: the picture and its annotations, as
+/// `open_document` gives them. The downloaded file is removed once read; the person saves the drawing where they
+/// want.
+#[tauri::command]
+pub async fn cloud_open_document(
+    app: AppHandle,
+    id: String,
+    title: String,
+) -> Result<crate::commands::OpenedDocument, CmdError> {
+    if id.is_empty() || id.len() > 32 || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Err(CmdError::invalid("bad id"));
+    }
+    let key = {
+        let app = app.clone();
+        blocking(move || existing_device_key(&app)).await?
+    };
+    let Some(key) = key else {
+        return Err(CmdError::new("not_found", "not_found"));
+    };
+    let response = client()?
+        .get(format!("{}/api/share/exports/{id}/document", origin()))
+        .bearer_auth(&key)
+        .send()
+        .await
+        .map_err(network_error)?;
+    let status = response.status().as_u16();
+    let bytes = response.bytes().await.map_err(network_error)?;
+    if status != 200 {
+        return Err(service_error(status, &bytes));
+    }
+    if bytes.len() > MAX_DOCUMENT_BYTES {
+        return Err(CmdError::new("too_large", "document_too_large"));
+    }
+    blocking(move || {
+        let mut tag = [0u8; 8];
+        getrandom::fill(&mut tag)
+            .map_err(|e| CmdError::new("unavailable", format!("no random source: {e}")))?;
+        let tag: String = tag.iter().map(|b| format!("{b:02x}")).collect();
+        let dir = std::env::temp_dir().join(format!("skitchcraft-cloud-{tag}"));
+        std::fs::create_dir_all(&dir)?;
+        // named like the title, so the picture opens under that name
+        let path = dir.join(document_file_name(&title));
+        let opened = std::fs::write(&path, &bytes)
+            .map_err(CmdError::from)
+            .and_then(|()| crate::commands::open_document_impl(&path));
+        let _ = std::fs::remove_dir_all(&dir);
+        opened
+    })
+    .await
 }
 
 #[cfg(test)]
@@ -725,7 +828,7 @@ mod tests {
             width: 1,
             height: 1,
         };
-        let body = multipart_body("b0", &e, &serde_json::json!({"title": "t"}));
+        let body = multipart_body("b0", &e, &serde_json::json!({"title": "t"}), None);
         let text = String::from_utf8_lossy(&body);
         assert!(text.starts_with(
             "--b0\r\nContent-Disposition: form-data; name=\"image\"; filename=\"picture.webp\""
@@ -733,6 +836,24 @@ mod tests {
         assert!(text.contains("RIFFxxxxWEBP\r\n--b0\r\n"));
         assert!(text.contains("{\"title\":\"t\"}"));
         assert!(text.ends_with("--b0--\r\n"));
+        assert!(!text.contains("name=\"document\""));
+        let body = multipart_body("b0", &e, &serde_json::json!({}), Some(b"PK\x03\x04doc"));
+        let text = String::from_utf8_lossy(&body);
+        assert!(text.contains(
+            "--b0\r\nContent-Disposition: form-data; name=\"document\"; filename=\"document.skitchcraft\"\r\nContent-Type: application/x-skitchcraft\r\n\r\nPK\u{3}\u{4}doc\r\n--b0--\r\n"
+        ));
+    }
+
+    #[test]
+    fn downloaded_documents_get_a_safe_name() {
+        assert_eq!(
+            document_file_name("Checkout redesign"),
+            "Checkout redesign.skitchcraft"
+        );
+        assert_eq!(document_file_name("a/b:c*?"), "abc.skitchcraft");
+        assert_eq!(document_file_name(" .. "), "document.skitchcraft");
+        assert_eq!(document_file_name("../../etc"), "etc.skitchcraft");
+        assert_eq!(document_file_name(""), "document.skitchcraft");
     }
 
     #[cfg(not(any(target_os = "macos", windows)))]

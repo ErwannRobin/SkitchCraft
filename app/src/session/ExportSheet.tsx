@@ -7,6 +7,7 @@ import { FORMATS, ORA_MERGE_NOTE, buildExportOptions, dropsAlpha, usesQuality } 
 import { formatBytes } from './fileSize';
 import type { SendGroup, SendTarget } from './sendTargets';
 import { MARK_VIEWBOX } from './socialMarks';
+import { shareModePref } from '../lib/cloud';
 import './session.css';
 
 export interface ExportSheetProps {
@@ -48,8 +49,12 @@ export interface ExportExtra {
   /** Estimates the size of what this destination writes (when `bytes` is unknown; rejects: nothing is shown). */
   estimate?: () => Promise<number>;
 }
-/** The chosen picture options; `extra` is set when an extra destination was chosen instead (options are then the defaults); `send` is the id of a "Send to" tile. */
-export type ExportChoice = ExportOptions & { extra?: string; send?: string };
+/**
+ * The chosen picture options; `extra` is set when an extra destination was chosen instead (options are then the
+ * defaults); `send` is the id of a "Send to" tile; `fullSync`, for the Share link tile, whether the editable file is
+ * synced too.
+ */
+export type ExportChoice = ExportOptions & { extra?: string; send?: string; fullSync?: boolean };
 
 const ESTIMATE_DELAY_MS = 200;
 const pictureKey = (o: ExportOptions) => `p:${JSON.stringify(o)}`;
@@ -212,6 +217,9 @@ export function ExportSheet(p: ExportSheetProps) {
     next.click(); next.focus();
   };
 
+  // Share link: the picture only, or also its editable document (full sync); starts from the default of Settings.
+  const linkTile = targets.find((x) => x.id === 'link');
+  const [fullSync, setFullSync] = useState(() => shareModePref() === 'full');
   const shareBlock = sections.length > 0 && (
     <div className={`export-send${compact ? ' share' : ''}`}>
       <span className="dlg-label">{compact ? t('Share') : t('Send to')}</span>
@@ -219,10 +227,16 @@ export function ExportSheet(p: ExportSheetProps) {
         <div key={sec.key} className="send-group" role="group" aria-label={sections.length > 1 ? groupCaption(sec.key) : t('Send to')}>
           {sections.length > 1 && <span className="send-cap">{groupCaption(sec.key)}</span>}
           <div className="send-grid">
-            {sec.items.map((x) => <Tile key={x.id} target={x} off={offFor(x.group)} onSend={() => p.onSubmit({ ...currentChoice(), send: x.id })} />)}
+            {sec.items.map((x) => <Tile key={x.id} target={x} off={offFor(x.group)} onSend={() => p.onSubmit({ ...currentChoice(), send: x.id, ...(x.id === 'link' ? { fullSync } : {}) })} />)}
           </div>
         </div>
       ))}
+      {linkTile && (
+        <label className="send-option" title={t('Only you can download the editable file; redactions are burned into it first')}>
+          <input type="checkbox" checked={fullSync} disabled={!!linkTile.reason} onChange={(e) => setFullSync(e.target.checked)} />
+          {t('Share link: also sync the editable file (full sync)')}
+        </label>
+      )}
     </div>
   );
 
