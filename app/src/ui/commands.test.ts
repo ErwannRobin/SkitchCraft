@@ -284,6 +284,9 @@ describe('SkitchCraft Cloud commands', () => {
     expect(buildCommands(host()).some((c) => c.id === 'file.shareLink')).toBe(false);
     const cmds = buildCommands(host({ shareLink: () => {}, sharedLinks: () => {} }));
     expect(cmds.find((c) => c.id === 'file.shareLink')).toMatchObject({ shortcut: '⇧⌘U', group: 'Share', disabled: null });
+    const modes = buildCommands(host({ shareLinkPicture: () => {}, shareLinkFull: () => {} }));
+    expect(modes.find((c) => c.id === 'file.shareLinkPicture')?.shortcut).toBe('⌥⌘U');
+    expect(modes.find((c) => c.id === 'file.shareLinkFull')?.shortcut).toBe('⌥⇧⌘U');
     expect(cmds.some((c) => c.id === 'file.sharedLinks')).toBe(true);
   });
 });

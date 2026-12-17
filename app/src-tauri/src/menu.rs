@@ -282,6 +282,18 @@ mod mac {
             )?)
             .item(&item(
                 app,
+                "file.shareLinkPicture",
+                "Share Link (Picture Only)",
+                Some("CmdOrCtrl+Alt+U"),
+            )?)
+            .item(&item(
+                app,
+                "file.shareLinkFull",
+                "Share Link with Editable File",
+                Some("CmdOrCtrl+Alt+Shift+U"),
+            )?)
+            .item(&item(
+                app,
                 "file.sharedLinks",
                 "Shared Links\u{2026}",
                 None,
@@ -405,8 +417,30 @@ mod mac {
             .item(&item(app, "record.screen", record_screen, None)?)
             .build()?;
 
-        // Share: the system's services that take a picture (as in Skitch), then the desktop picture
-        let mut share = SubmenuBuilder::new(app, tr("Share"));
+        // Share: SkitchCraft Cloud (the File menu's share link items, under their own ids: `MENU_ALIASES` in
+        // `app/src/platform/menuRouting.ts`; the shortcuts stay on the File menu's), then the system's services that take
+        // a picture (as in Skitch), then the desktop picture
+        let mut share = SubmenuBuilder::new(app, tr("Share"))
+            .item(&item(app, "share.@link", "Share Link", None)?)
+            .item(&item(
+                app,
+                "share.@linkPicture",
+                "Share Link (Picture Only)",
+                None,
+            )?)
+            .item(&item(
+                app,
+                "share.@linkFull",
+                "Share Link with Editable File",
+                None,
+            )?)
+            .item(&item(
+                app,
+                "share.@sharedLinks",
+                "Shared Links\u{2026}",
+                None,
+            )?)
+            .separator();
         let services = crate::share::services();
         for s in &services {
             // Mail gets the usual shortcut

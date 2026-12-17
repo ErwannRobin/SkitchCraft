@@ -96,10 +96,17 @@ describe('sessionKeyAction', () => {
     // a browser on a Mac has no native menu: the page closes the image
     expect(sessionKeyAction(k('w'), false)).toBe('closeImage');
   });
-  it('needs a modifier; Alt only for ⌥⌘S (save an editable document)', () => {
+  it('needs a modifier; Alt only for ⌥⌘S (save an editable document) and ⌥⌘U / ⌥⇧⌘U (share link)', () => {
     expect(sessionKeyAction(k('s', { metaKey: false }), true)).toBeNull();
     expect(sessionKeyAction(k('s', { altKey: true }), true)).toBe('saveDocument');
     expect(sessionKeyAction(k('o', { altKey: true }), true)).toBeNull();
+    expect(sessionKeyAction(k('u', { altKey: true }), true)).toBe('shareLinkPicture');
+    expect(sessionKeyAction(k('U', { altKey: true, shiftKey: true }), true)).toBe('shareLinkFull');
+    // macOS: ⌥U is a dead key, the physical key tells
+    expect(sessionKeyAction({ ...k('Dead', { altKey: true }), code: 'KeyU' }, true)).toBe('shareLinkPicture');
+    // AltGr (Ctrl+Alt) typing another letter on that key is not a shortcut
+    expect(sessionKeyAction({ ...k('ű', { metaKey: false, ctrlKey: true, altKey: true }), code: 'KeyU' }, false)).toBeNull();
+    expect(sessionKeyAction(k('u', { shiftKey: true }), true)).toBe('shareLink');
     expect(sessionKeyAction(k('v', { shiftKey: true }), true)).toBe('pasteReplace');
   });
   it('save and paste do not fire while editing or busy; file chords always may', () => {

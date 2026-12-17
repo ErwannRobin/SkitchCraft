@@ -964,6 +964,8 @@ const strings: Record<string, string> = {
   "Link ready: the clipboard could not be used": "Ссылка готова: не удалось использовать буфер обмена",
   "Shared links…": "Общие ссылки…",
   "Share Link": "Поделиться ссылкой",
+  "Share Link (Picture Only)": "Поделиться ссылкой (только изображение)",
+  "Share Link with Editable File": "Поделиться ссылкой с редактируемым файлом",
   "Shared Links…": "Общие ссылки…",
   "Timed capture…": "Снимок с задержкой…",
   "Timed capture": "Снимок с задержкой",

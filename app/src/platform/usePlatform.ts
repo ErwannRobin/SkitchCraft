@@ -7,7 +7,7 @@ import { displayShortcut, isMacPlatform } from '../lib/shortcuts';
 import type { CaptureCapabilities, CaptureMode, CaptureShortcuts, ImageSummary, RecentFile } from '../lib/types';
 import type { Command, WheelMode } from '../ui/commands';
 import type { NotifyType } from '../ui/notifications';
-import { isTextField, routeMenuCommand } from './menuRouting';
+import { isTextField, menuCommandId, routeMenuCommand } from './menuRouting';
 import { PlatformUI } from './PlatformUI';
 import { COPY_CAPTURE_PREF } from './SettingsSheet';
 import { migrateLegacyRecents } from './recents';
@@ -378,8 +378,9 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const pasteRef = useRef(paste); pasteRef.current = paste;
 
   /** Runs a menu id (`menu-command` of the native menu, or the Windows title bar's menus). */
-  const menuCommand = useCallback((id: string) => {
+  const menuCommand = useCallback((menuId: string) => {
     const h = hostRef.current;
+    const id = menuCommandId(menuId);
     // Share menu: one item per system sharing service, named after it
     if (id.startsWith('share.') && id !== 'share.@desktop') { if (!h.isModalOpen()) h.share(id.slice(6)); return; }
     const textFocused = isTextField(document.activeElement as HTMLElement | null);

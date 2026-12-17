@@ -964,6 +964,8 @@ const strings: Record<string, string> = {
   "Link ready: the clipboard could not be used": "Liên kết đã sẵn sàng: không dùng được bảng nhớ tạm",
   "Shared links…": "Liên kết đã chia sẻ…",
   "Share Link": "Chia sẻ liên kết",
+  "Share Link (Picture Only)": "Chia sẻ liên kết (chỉ ảnh)",
+  "Share Link with Editable File": "Chia sẻ liên kết kèm tệp có thể chỉnh sửa",
   "Shared Links…": "Liên kết đã chia sẻ…",
   "Timed capture…": "Chụp hẹn giờ…",
   "Timed capture": "Chụp hẹn giờ",

@@ -964,6 +964,8 @@ const strings: Record<string, string> = {
   "Link ready: the clipboard could not be used": "লিংক তৈরি: ক্লিপবোর্ড ব্যবহার করা যায়নি",
   "Shared links…": "শেয়ার করা লিংক…",
   "Share Link": "লিংক শেয়ার করুন",
+  "Share Link (Picture Only)": "লিংক শেয়ার করুন (শুধু ছবি)",
+  "Share Link with Editable File": "সম্পাদনযোগ্য ফাইলসহ লিংক শেয়ার করুন",
   "Shared Links…": "শেয়ার করা লিংক…",
   "Timed capture…": "সময়ভিত্তিক ক্যাপচার…",
   "Timed capture": "সময়ভিত্তিক ক্যাপচার",

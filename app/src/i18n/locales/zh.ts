@@ -964,6 +964,8 @@ const strings: Record<string, string> = {
   "Link ready: the clipboard could not be used": "链接已就绪：无法使用剪贴板",
   "Shared links…": "已分享的链接…",
   "Share Link": "分享链接",
+  "Share Link (Picture Only)": "分享链接（仅图片）",
+  "Share Link with Editable File": "分享链接并附带可编辑文件",
   "Shared Links…": "已分享的链接…",
   "Timed capture…": "定时截图…",
   "Timed capture": "定时截图",
