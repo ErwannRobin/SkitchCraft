@@ -140,7 +140,9 @@ Because the Worker now runs for the pages, every page view is a Worker request (
    `npx wrangler secret put GITHUB_TOKEN`. Without it, bug reports, crashes and ideas are stored in KV like the rest.
 5. Shared pictures (SkitchCraft Cloud, `src/share*.js`): `npx wrangler r2 bucket create skitchcraft-share` (and
    `skitchcraft-share-preview`), create the D1 databases the same way (`npx wrangler d1 create skitchcraft-share`, and
-   `skitchcraft-share-preview`) and put their ids in `wrangler.jsonc` (previews fail without one), then `npx wrangler d1 migrations apply skitchcraft-share --remote`. Set the salt of the hashed
+   `skitchcraft-share-preview`) and put their ids in `wrangler.jsonc` (previews fail without one), then `npx wrangler d1 migrations apply skitchcraft-share --remote`. After that, the
+   deploy workflow (`.github/workflows/site.yml`) applies new migrations of `migrations/` to production before each
+   deploy: its `CLOUDFLARE_API_TOKEN` needs the D1 Edit permission. Set the salt of the hashed
    addresses: `npx wrangler secret put SHARE_SALT` (any long random text; set it for previews too). Without it the share
    API answers 503. For `wrangler dev`, put `SHARE_SALT=…` in `site/.dev.vars` (ignored by Git). Optional:
    `SHARE_LIMITS` (a JSON object overriding the limits in `src/share.js`) and `SHARE_DISABLED=1` (refuses new uploads).
@@ -148,7 +150,7 @@ Because the Worker now runs for the pages, every page view is a Worker request (
    limited by the Worker), and on `/api/share/` (the Worker's own limits are not atomic, so a burst of parallel uploads
    can pass them).
 6. SkitchCraft Cloud accounts and Pro (stage 2: `src/account.js`, `src/share-plans.js`, `src/billing.js`; migration
-   `0002_accounts.sql`, applied like the first one):
+   `0002_accounts.sql`, applied by the deploy workflow):
    - **Sign-in e-mails** use Cloudflare Email Service (binding `EMAIL` in `wrangler.jsonc`). Set up sending for the
      domain in the dashboard (Email, Email Sending) and, if the sender is not `account@skitchcraft.com`, set the
      variable `MAIL_FROM`. Without the binding, sign-in answers 503. For `wrangler dev`, `ACCOUNT_DEV_LINKS=1` in
