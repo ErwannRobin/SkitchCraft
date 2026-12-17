@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import type { Backend } from '../lib/backend';
 import type { PickedRect, PickWindow } from '../lib/types';
+import { Corners } from './Corners';
 import './record.css';
 
 interface Pt { x: number; y: number }
@@ -24,11 +25,6 @@ export function windowAt(list: PickWindow[], p: Pt, w: number, h: number): PickW
   const x0 = Math.max(0, hit.rect.x), y0 = Math.max(0, hit.rect.y);
   const x1 = Math.min(w, hit.rect.x + hit.rect.w), y1 = Math.min(h, hit.rect.y + hit.rect.h);
   return x1 - x0 >= MIN_SIZE && y1 - y0 >= MIN_SIZE ? { title: hit.title, rect: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } } : null;
-}
-
-/** The four corner brackets of the picked area. */
-function Corners() {
-  return <>{(['tl', 'tr', 'bl', 'br'] as const).map((c) => <i key={c} className={`rec-corner ${c}`} aria-hidden="true" />)}</>;
 }
 
 /** No room above the box for the size label: it goes below. */
