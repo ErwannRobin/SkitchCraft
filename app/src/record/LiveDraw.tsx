@@ -12,6 +12,7 @@ import { sizeContext, sizeSubject } from '../ui/sizeGlyphs';
 import {
   EV, listenStudio, liveToolForKey, sendTo, type DrawCmd, type StudioChrome, type StudioDraw, type StudioDrawCmd, type StudioKey, type StudioSelection, type StudioStyle,
 } from './studio';
+import { Corners } from './Corners';
 import './record.css';
 
 const CLEAR_FADE_MS = 250;
@@ -209,7 +210,7 @@ export function LiveDraw({ backend }: { backend: Backend }) {
         <AnnotationLayer annotator={ann} ctx={ctx} view={{ scale: 1, cx: size.width / 2, cy: size.height / 2 }} vp={size} chrome={false} />
       </div>
       {pointerShown && <BigPointer ref={pointerEl} x={lastPointer.current?.x ?? 0} y={lastPointer.current?.y ?? 0} />}
-      {framed && <div className="live-frame" aria-hidden="true"><span className="live-frame-label">{t('Paused')}</span></div>}
+      {framed && <div className="live-frame" aria-hidden="true"><Corners /><span className="live-frame-label">{t('Paused')}</span></div>}
     </div>
   );
 }

@@ -92,10 +92,17 @@ html.rec-window.rec-dim { background: rgba(0, 0, 0, .28) !important; }
 .rec-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .rec-region { position: fixed; inset: 0; cursor: crosshair; background: rgba(0, 0, 0, .28); user-select: none; -webkit-user-select: none; }
-.rec-region-box { position: absolute; outline: 2px solid #f0323c; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .28); background: transparent; }
+.rec-region-box { position: absolute; outline: 1px dashed rgba(255, 46, 110, .85); box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .28); background: rgba(255, 46, 110, .1); }
+/* thick corner brackets just outside the dashed edge, never longer than a third of a side */
+.rec-corner { position: absolute; width: min(24px, 33%); height: min(24px, 33%); border: 0 solid #ff2e6e; pointer-events: none; }
+.rec-corner.tl { left: -4px; top: -4px; border-left-width: 4px; border-top-width: 4px; }
+.rec-corner.tr { right: -4px; top: -4px; border-right-width: 4px; border-top-width: 4px; }
+.rec-corner.bl { left: -4px; bottom: -4px; border-left-width: 4px; border-bottom-width: 4px; }
+.rec-corner.br { right: -4px; bottom: -4px; border-right-width: 4px; border-bottom-width: 4px; }
 /* the box's shadow dims the rest; the root dim is dropped while dragging so the box stays clear */
 .rec-region:has(.rec-region-box) { background: transparent; }
-.rec-region-size { position: absolute; right: 0; bottom: -26px; padding: 3px 7px; border-radius: 6px; background: rgba(0, 0, 0, .7); color: #fff; font: 12px/1.2 system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rec-region-size { position: absolute; left: -4px; top: -34px; padding: 4px 9px; border-radius: 7px; background: #ececef; color: #1c1c1e; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); font: 700 13px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rec-region-size.below { top: calc(100% + 10px); }
 .rec-window-pick { cursor: pointer; }
 .rec-window-title { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 8px 14px; border-radius: 10px; background: rgba(0, 0, 0, .7); color: #fff; font: 600 14px/1.3 system-ui, sans-serif; pointer-events: none; }
 .rec-region-hint { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 10px 16px; border-radius: 10px; background: rgba(0, 0, 0, .7); color: #fff; font: 14px/1.3 system-ui, sans-serif; pointer-events: none; }
@@ -132,7 +139,12 @@ html.rec-window.rec-dim { background: rgba(0, 0, 0, .28) !important; }
 .cam-unavailable { padding: 0 14%; text-align: center; color: #c7c7cc; font: 600 11px/1.3 system-ui, sans-serif; pointer-events: none; }
 
 /* while paused (and before the first start) the recorded area shows as a frame; it is gone before the recorder runs */
-.live-frame { position: absolute; inset: 0; border: 2px dashed #f0323c; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6); pointer-events: none; }
+.live-frame { position: absolute; inset: 0; border: 1px dashed rgba(255, 46, 110, .85); background: rgba(255, 46, 110, .1); pointer-events: none; }
+/* the window ends at the recorded area: the corners sit inside the edge, not outside */
+.live-frame .rec-corner.tl { left: -1px; top: -1px; }
+.live-frame .rec-corner.tr { right: -1px; top: -1px; }
+.live-frame .rec-corner.bl { left: -1px; bottom: -1px; }
+.live-frame .rec-corner.br { right: -1px; bottom: -1px; }
 /* the big pointer (recording option): on top of the drawings, clicks go through */
 .live-pointer { position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); will-change: transform; }
-.live-frame-label { position: absolute; left: 8px; top: 8px; padding: 3px 8px; border-radius: 6px; background: #f0323c; color: #fff; font: 600 12px/1.2 system-ui, sans-serif; }
+.live-frame-label { position: absolute; left: 12px; top: 12px; padding: 4px 9px; border-radius: 7px; background: #ececef; color: #1c1c1e; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); font: 700 13px/1.2 system-ui, sans-serif; }
