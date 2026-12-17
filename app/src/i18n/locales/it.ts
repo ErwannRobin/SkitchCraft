@@ -964,6 +964,8 @@ const strings: Record<string, string> = {
   "Link ready: the clipboard could not be used": "Link pronto: impossibile usare gli appunti",
   "Shared links…": "Link condivisi…",
   "Share Link": "Condividi link",
+  "Share Link (Picture Only)": "Condividi link (solo immagine)",
+  "Share Link with Editable File": "Condividi link con file modificabile",
   "Shared Links…": "Link condivisi…",
   "Timed capture…": "Cattura ritardata…",
   "Timed capture": "Cattura ritardata",

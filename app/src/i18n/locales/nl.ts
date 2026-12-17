@@ -964,6 +964,8 @@ const strings: Record<string, string> = {
   "Link ready: the clipboard could not be used": "Link klaar: het klembord kon niet worden gebruikt",
   "Shared links…": "Gedeelde links…",
   "Share Link": "Deel link",
+  "Share Link (Picture Only)": "Deel link (alleen afbeelding)",
+  "Share Link with Editable File": "Deel link met bewerkbaar bestand",
   "Shared Links…": "Gedeelde links…",
   "Timed capture…": "Uitgestelde opname…",
   "Timed capture": "Uitgestelde opname",

@@ -964,6 +964,8 @@ const strings: Record<string, string> = {
   "Link ready: the clipboard could not be used": "Bağlantı hazır: pano kullanılamadı",
   "Shared links…": "Paylaşılan bağlantılar…",
   "Share Link": "Bağlantı Paylaş",
+  "Share Link (Picture Only)": "Bağlantı Paylaş (Yalnızca Resim)",
+  "Share Link with Editable File": "Düzenlenebilir Dosyayla Bağlantı Paylaş",
   "Shared Links…": "Paylaşılan Bağlantılar…",
   "Timed capture…": "Zamanlı yakalama…",
   "Timed capture": "Zamanlı yakalama",

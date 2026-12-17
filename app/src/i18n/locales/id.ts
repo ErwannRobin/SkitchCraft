@@ -964,6 +964,8 @@ const strings: Record<string, string> = {
   "Link ready: the clipboard could not be used": "Tautan siap: papan klip tidak dapat digunakan",
   "Shared links…": "Tautan yang dibagikan…",
   "Share Link": "Bagikan Tautan",
+  "Share Link (Picture Only)": "Bagikan Tautan (Gambar Saja)",
+  "Share Link with Editable File": "Bagikan Tautan dengan Berkas yang Dapat Diedit",
   "Shared Links…": "Tautan yang Dibagikan…",
   "Timed capture…": "Tangkapan berwaktu…",
   "Timed capture": "Tangkapan berwaktu",

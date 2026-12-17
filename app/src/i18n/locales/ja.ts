@@ -964,6 +964,8 @@ const strings: Record<string, string> = {
   "Link ready: the clipboard could not be used": "リンクを作成しました：クリップボードを使用できませんでした",
   "Shared links…": "共有リンク…",
   "Share Link": "リンクを共有",
+  "Share Link (Picture Only)": "リンクを共有（画像のみ）",
+  "Share Link with Editable File": "編集可能なファイル付きでリンクを共有",
   "Shared Links…": "共有リンク…",
   "Timed capture…": "タイマーキャプチャ…",
   "Timed capture": "タイマーキャプチャ",
