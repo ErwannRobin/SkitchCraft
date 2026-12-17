@@ -244,6 +244,7 @@ test("the web library: sign-in by e-mail for an account, with a click on the lin
   assert.equal((await unknown.text()).replace(/nobody@example\.com/g, "X"), (await known.text()).replace(/ada@example\.com/g, "X"));
   const [noLink, mail] = env.EMAIL.sent.slice(-2);
   assert.ok(!/\/library\/confirm/.test(noLink.text));
+  assert.ok(!/\/library\/confirm/.test(noLink.html) && mail.html.includes("https://skitchcraft.com/img/icon.png"), "the branded layout");
   const link = /https:\/\/\S+\/library\/confirm\?t=[A-Za-z0-9_-]{43}/.exec(mail.text)[0];
   const token = new URL(link).searchParams.get("t");
 

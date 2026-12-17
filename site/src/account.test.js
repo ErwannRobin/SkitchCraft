@@ -69,6 +69,8 @@ test("sign-in by e-mail link: the link's page confirms with a POST, the app's po
   assert.equal(mail.to, "ada@example.com");
   assert.equal(mail.subject, "Connectez-vous à SkitchCraft sur macOS", "in the app's language");
   assert.ok(mail.text.includes(code));
+  assert.ok(mail.html.includes(code) && mail.html.includes("https://skitchcraft.com/img/icon.png"), "the code and the logo");
+  assert.ok(mail.html.includes("Votre code de vérification"), "the mail's body in the app's language too");
   const link = /https:\/\/\S+\/account\/confirm\?t=\S+/.exec(mail.text)[0];
 
   assert.equal((await (await api(env, `/api/account/sign-in/${request}`)).json()).status, "pending");

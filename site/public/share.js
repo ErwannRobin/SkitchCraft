@@ -13,9 +13,14 @@ export const TEXTS = [
   key('Its owner deleted it, or it expired after a year without views, or it was removed.'),
   key('Pictures shared from this device are only visible to people who have their link.'), key('Copied'),
   // The sign-in page and e-mail of SkitchCraft Cloud accounts (src/account.js: the e-mail is translated on the server).
-  key('Sign in to SkitchCraft'), key('Sign in to SkitchCraft on {device}'), key('Open this link to sign in to SkitchCraft:'),
-  key('The app shows the code {code}: check that the page shows the same one.'),
-  key('The link works once, for {minutes} minutes. If you did not ask to sign in, ignore this e-mail: nothing happens without the link.'),
+  key('Sign in to SkitchCraft'), key('Sign in to SkitchCraft on {device}'),
+  // The sign-in e-mail itself (src/sign-in-mail.js).
+  key('Secure sign-in'), key('Hi,'), key('You requested to sign in to SkitchCraft.'),
+  key('Click the button below to securely access your account.'), key('Your verification code:'),
+  key('Before continuing, make sure the code displayed on the sign-in page matches this one.'), key('This link:'),
+  key('Can only be used once.'), key('Expires in {minutes} minutes.'), key('Didn’t request this sign-in?'),
+  key('You can safely ignore this email. Your account won’t be accessed unless someone uses the sign-in link.'),
+  key('If the button does not work, copy this link into your browser:'), key('Thanks,'), key('The SkitchCraft Team'),
   key('Sign in'), key('Account:'), key('Check that the app shows this code:'),
   key('If the codes differ, or if you did not ask to sign in, close this page.'), key('You are signed in'),
   key('You can go back to SkitchCraft.'), key('This link no longer works'),
