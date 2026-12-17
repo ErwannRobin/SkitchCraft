@@ -11,6 +11,17 @@ export type MenuAction =
   | { kind: 'unknown'; id: string };
 
 /**
+ * Items shown twice in the native menu (File and Share) carry a second id in the Share menu, so each menu item keeps its
+ * own id: the command of the registry each one stands for. See `share_items` in `app/src-tauri/src/menu.rs`.
+ */
+export const MENU_ALIASES: Readonly<Record<string, string>> = {
+  'share.@link': 'file.shareLink', 'share.@linkPicture': 'file.shareLinkPicture',
+  'share.@linkFull': 'file.shareLinkFull', 'share.@sharedLinks': 'file.sharedLinks',
+};
+/** The registry id of a menu id (the same id, but for an alias of `MENU_ALIASES`). */
+export const menuCommandId = (id: string): string => MENU_ALIASES[id] ?? id;
+
+/**
  * What a `menu-command` id does. `textFieldFocused`: a text field or contentEditable has focus, so Undo / Redo belong to it.
  * `recent.<path>` opens the path (it may not be among the ten recent commands of the registry).
  */

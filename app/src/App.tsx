@@ -1978,6 +1978,8 @@ export default function App({ backend }: { backend: Backend }) {
       case 'saveAs': hostRef.current?.saveAs(); break;
       case 'saveDocument': hostRef.current?.saveDocument(); break;
       case 'shareLink': void shareLinkRef.current(); break;
+      case 'shareLinkPicture': void shareLinkRef.current('picture'); break;
+      case 'shareLinkFull': void shareLinkRef.current('full'); break;
       case 'paste': p.paste(); break;
       case 'pasteReplace': (p.pasteReplace ?? p.paste)(); break;
       case 'settings': p.openSettings(); break;
@@ -2021,8 +2023,8 @@ export default function App({ backend }: { backend: Backend }) {
       }
       if (mod) {
         const act = sessionKeyAction(e, nativeMenu);
-        // ⌥ chords belong to the app's menus; a browser has none, so the page takes ⌥⌘S (save an editable document)
-        if (e.altKey && !(act === 'saveDocument' && !isTauri())) return;
+        // ⌥ chords belong to the native menu on a Mac; without it (browser, Windows, Linux) the page takes ⌥⌘S and ⌥⌘U / ⌥⇧⌘U
+        if (e.altKey && (nativeMenu || !act)) return;
         // in a browser, ⌘W with nothing open is the browser's own (close the tab, or the installed app's window)
         if (act === 'closeImage' && !isTauri() && !docRef.current && !mediaRef.current && !compareRef.current) return;
         if (act) { e.preventDefault(); if (keyAllowed(SESSION_KEY_CATEGORY[act], gate) && !(coveredRef.current && (act === 'save' || act === 'saveAs'))) runSessionAction(act); return; }
@@ -2664,6 +2666,11 @@ export default function App({ backend }: { backend: Backend }) {
       { label: 'Paste', shortcut: displayShortcut('⌘V', mac), run: () => platformRef.current.paste() },
       { label: 'Paste and replace image', shortcut: displayShortcut('⇧⌘V', mac), run: () => (platformRef.current.pasteReplace ?? platformRef.current.paste)() },
       { separator: true },
+      // export: the export sheet, and SkitchCraft Cloud's link (desktop only; not for animations and videos)
+      { label: 'Save As / Export…', shortcut: displayShortcut('⇧⌘S', mac), run: () => hostRef.current?.saveAs() },
+      ...(cloud ? [{ label: 'Share link', shortcut: displayShortcut('⇧⌘U', mac), run: () => { void shareLinkRef.current(); },
+        disabled: a.displayDoc && animated.current.has(a.displayDoc.path) ? 'Share link is not available for animations and videos' : null } as const] : []),
+      { separator: true },
       { label: 'Zoom to fit', shortcut: displayShortcut('⌘0', mac), run: () => canvas.current?.fit() },
       { label: 'Read QR codes and barcodes', run: () => readCodesRef.current() },
       { separator: true },
@@ -2683,7 +2690,7 @@ export default function App({ backend }: { backend: Backend }) {
       ...(bentArrow ? [{ label: 'Straighten arrow', run: () => a.straightenSelected() }] : []),
     ];
     setOverlay({ kind: 'menu', x: info.clientX, y: info.clientY, entries });
-  }, [startLineEdit, startEditLink, removePdfLink, startAddLink]);
+  }, [startLineEdit, startEditLink, removePdfLink, startAddLink, cloud]);
 
   const openStripMenu = useCallback((i: number, x: number, y: number) => {
     const es = listingRef.current?.entries; const e = es?.[i]; if (!es || !e) return;

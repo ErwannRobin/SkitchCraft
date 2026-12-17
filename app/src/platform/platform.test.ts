@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Backend } from '../lib/backend';
 import type { Command } from '../ui/commands';
 import { acceleratorToCommandShortcut, formatAccelerator, keyName, parseAccelerator, recordKey, type KeyLike } from './accelerator';
-import { isTextField, routeMenuCommand } from './menuRouting';
+import { isTextField, menuCommandId, routeMenuCommand } from './menuRouting';
 import { LEGACY_RECENTS_KEY, migrateLegacyRecents, readLegacyRecents } from './recents';
 
 const key = (over: Partial<KeyLike>): KeyLike => ({ key: '', code: '', metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...over });
@@ -57,6 +57,15 @@ describe('formatAccelerator', () => {
 });
 
 const cmd = (id: string, disabled: string | null = null): Command => ({ id, title: id, group: 'File', keywords: [], disabled, run() {} });
+
+describe('menuCommandId', () => {
+  it('maps the Share menu copies of the share link items to their File menu commands', () => {
+    expect(menuCommandId('share.@link')).toBe('file.shareLink');
+    expect(menuCommandId('share.@linkFull')).toBe('file.shareLinkFull');
+    expect(menuCommandId('share.@desktop')).toBe('share.@desktop');
+    expect(menuCommandId('file.save')).toBe('file.save');
+  });
+});
 
 describe('routeMenuCommand', () => {
   const cmds = [cmd('file.save'), cmd('file.saveAs', 'Open an image first'), cmd('capture.region'), cmd('edit.undo')];
