@@ -1,5 +1,5 @@
-// The sign-in e-mail of SkitchCraft Cloud (src/account.js): a short, branded message with one button and the code
-// the app shows. Built for e-mail clients: tables for layout, inline styles, a hosted logo (clients block data: images),
+// The e-mails of SkitchCraft Cloud: the sign-in mail (src/account.js), with one button and the code the app shows,
+// and the library mail (src/library.js). One branded layout. Built for e-mail clients: tables for layout, inline styles, a hosted logo (clients block data: images),
 // and a plain-text version with the same content.
 import { escapeHtml } from "./share-public.js";
 import { RTL } from "../public/locales/index.js";
@@ -14,16 +14,14 @@ const RULE = "#e5e5ea";
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace";
 
-/** The texts of the mail, translated with `t`. */
-export function signInTexts(t, minutes) {
+const e = escapeHtml;
+const p = (text, style = "") => `<p style="margin:0 0 16px;font:16px/1.6 ${FONT};color:${INK};${style}">${e(text)}</p>`;
+
+/** The texts every mail shares, translated with `t`. */
+function common(t, minutes) {
   return {
     label: t("Secure sign-in"),
     hello: t("Hi,"),
-    asked: t("You requested to sign in to SkitchCraft."),
-    click: t("Click the button below to securely access your account."),
-    button: t("Sign in to SkitchCraft"),
-    codeLabel: t("Your verification code:"),
-    codeCheck: t("Before continuing, make sure the code displayed on the sign-in page matches this one."),
     linkTitle: t("This link:"),
     once: t("Can only be used once."),
     expires: t("Expires in {minutes} minutes.", { minutes }),
@@ -35,13 +33,48 @@ export function signInTexts(t, minutes) {
   };
 }
 
-/** The mail's HTML and plain text, for `link`, `code` and a lifetime of `minutes`, in language `lang`. */
-export function signInMail({ t, lang = "en", link, code, minutes }) {
-  const x = signInTexts(t, minutes);
+/**
+ * A branded mail, as HTML and plain text. `heading` and `intro` open it; `button` ({ label, link }) is the call to
+ * action, `code` the verification code with its `codeCheck`; `minutes` adds what the link does and what to do when you
+ * did not ask; `notes` are plain paragraphs in place of that.
+ */
+function layout({ t, lang = "en", heading, intro, button, code, codeCheck, minutes, notes = [] }) {
+  const x = common(t, minutes);
   const dir = RTL.has(lang) ? "rtl" : "ltr";
   const align = dir === "rtl" ? "right" : "left";
-  const e = escapeHtml;
-  const p = (text, style = "") => `<p style="margin:0 0 16px;font:16px/1.6 ${FONT};color:${INK};${style}">${e(text)}</p>`;
+  const link = button?.link;
+  const parts = [p(x.hello), `<h1 style="margin:0 0 8px;font:600 22px/1.35 ${FONT};color:${INK};letter-spacing:-.3px">${e(heading)}</h1>`];
+  if (intro) parts.push(p(intro, `color:${MUTED};margin-bottom:28px`));
+  if (button) {
+    parts.push(`<table role="presentation" class="sc-btn" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 32px"><tr>
+      <td align="center" bgcolor="${BUTTON}" style="border-radius:8px">
+        <a href="${e(link)}" target="_blank" style="display:inline-block;padding:14px 28px;font:600 16px/1.2 ${FONT};color:#ffffff;text-decoration:none;border-radius:8px;background:${BUTTON}">${e(button.label)}</a>
+      </td>
+    </tr></table>`);
+  }
+  if (code) {
+    parts.push(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px"><tr>
+      <td style="background:#f4f4f6;border-radius:10px;padding:18px 20px" align="${align}">
+        <div style="font:500 13px/1.4 ${FONT};color:${MUTED};margin:0 0 6px">${e(t("Your verification code:"))}</div>
+        <div dir="ltr" style="font:700 28px/1.2 ${MONO};color:${INK};letter-spacing:6px">${e(code)}</div>
+      </td>
+    </tr></table>`, p(codeCheck, `font-size:14px;color:${MUTED};margin-bottom:28px`));
+  }
+  if (link) {
+    parts.push(`<p style="margin:0 0 6px;font:600 14px/1.6 ${FONT};color:${INK}">${e(x.linkTitle)}</p>
+    <ul style="margin:0 0 28px;padding:0 20px;font:14px/1.7 ${FONT};color:${MUTED}">
+      <li>${e(x.once)}</li>
+      <li>${e(x.expires)}</li>
+    </ul>`);
+  }
+  for (const note of notes) parts.push(p(note, `color:${MUTED}`));
+  parts.push(`<div style="border-top:1px solid ${RULE};padding-top:24px">
+      ${link ? `<p style="margin:0 0 4px;font:600 14px/1.6 ${FONT};color:${INK}">${e(x.notYou)}</p>
+      ${p(x.ignore, `font-size:14px;color:${MUTED};margin-bottom:24px`)}` : ""}
+      ${p(x.thanks, "margin-bottom:0")}
+      ${p(x.team, "margin-bottom:0;font-weight:600")}
+    </div>`);
+  const preheader = [intro ?? notes[0], code ? `${t("Your verification code:")} ${code}` : ""].filter(Boolean).join(" ");
   const html = `<!doctype html>
 <html lang="${e(lang)}" dir="${dir}" xmlns="http://www.w3.org/1999/xhtml">
 <head>
@@ -49,7 +82,7 @@ export function signInMail({ t, lang = "en", link, code, minutes }) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
 <meta name="supported-color-schemes" content="light">
-<title>${e(x.button)}</title>
+<title>${e(heading)}</title>
 <style>
   @media (max-width: 600px) {
     .sc-pad { padding: 28px 22px !important; }
@@ -59,7 +92,7 @@ export function signInMail({ t, lang = "en", link, code, minutes }) {
 </style>
 </head>
 <body style="margin:0;padding:0;background:#f4f4f6;-webkit-text-size-adjust:100%">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${e(x.click)} ${e(x.codeLabel)} ${e(code)}</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${e(preheader)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f4f6">
 <tr><td class="sc-outer" align="center" style="padding:40px 16px">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px">
@@ -77,35 +110,10 @@ export function signInMail({ t, lang = "en", link, code, minutes }) {
     </tr></table>
   </td></tr>
   <tr><td class="sc-pad" align="${align}" style="background:#ffffff;border:1px solid ${RULE};border-top:3px solid ${PINK};border-radius:12px;padding:40px 40px 32px">
-    ${p(x.hello)}
-    <h1 style="margin:0 0 8px;font:600 22px/1.35 ${FONT};color:${INK};letter-spacing:-.3px">${e(x.asked)}</h1>
-    ${p(x.click, `color:${MUTED};margin-bottom:28px`)}
-    <table role="presentation" class="sc-btn" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 32px"><tr>
-      <td align="center" bgcolor="${BUTTON}" style="border-radius:8px">
-        <a href="${e(link)}" target="_blank" style="display:inline-block;padding:14px 28px;font:600 16px/1.2 ${FONT};color:#ffffff;text-decoration:none;border-radius:8px;background:${BUTTON}">${e(x.button)}</a>
-      </td>
-    </tr></table>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px"><tr>
-      <td style="background:#f4f4f6;border-radius:10px;padding:18px 20px" align="${align}">
-        <div style="font:500 13px/1.4 ${FONT};color:${MUTED};margin:0 0 6px">${e(x.codeLabel)}</div>
-        <div dir="ltr" style="font:700 28px/1.2 ${MONO};color:${INK};letter-spacing:6px">${e(code)}</div>
-      </td>
-    </tr></table>
-    ${p(x.codeCheck, `font-size:14px;color:${MUTED};margin-bottom:28px`)}
-    <p style="margin:0 0 6px;font:600 14px/1.6 ${FONT};color:${INK}">${e(x.linkTitle)}</p>
-    <ul style="margin:0 0 28px;padding:0 20px;font:14px/1.7 ${FONT};color:${MUTED}">
-      <li>${e(x.once)}</li>
-      <li>${e(x.expires)}</li>
-    </ul>
-    <div style="border-top:1px solid ${RULE};padding-top:24px">
-      <p style="margin:0 0 4px;font:600 14px/1.6 ${FONT};color:${INK}">${e(x.notYou)}</p>
-      ${p(x.ignore, `font-size:14px;color:${MUTED};margin-bottom:24px`)}
-      ${p(x.thanks, "margin-bottom:0")}
-      ${p(x.team, "margin-bottom:0;font-weight:600")}
-    </div>
+    ${parts.join("\n    ")}
   </td></tr>
   <tr><td align="${align}" style="padding:20px 4px 0;font:12px/1.6 ${FONT};color:${MUTED}">
-    <p style="margin:0 0 8px">${e(x.fallback)}<br><a href="${e(link)}" style="color:${MUTED};word-break:break-all">${e(link)}</a></p>
+    ${link ? `<p style="margin:0 0 8px">${e(x.fallback)}<br><a href="${e(link)}" style="color:${MUTED};word-break:break-all">${e(link)}</a></p>` : ""}
     <p style="margin:0"><a href="${SITE}" style="color:${MUTED};text-decoration:none">skitchcraft.com</a></p>
   </td></tr>
   </table>
@@ -115,12 +123,44 @@ export function signInMail({ t, lang = "en", link, code, minutes }) {
 </html>`;
   const text = [
     x.hello,
-    `${x.asked}\n${x.click}`,
-    `${x.button}:\n${link}`,
-    `${x.codeLabel} ${code}\n${x.codeCheck}`,
-    `${x.linkTitle}\n- ${x.once}\n- ${x.expires}`,
-    `${x.notYou}\n${x.ignore}`,
+    intro ? `${heading}\n${intro}` : heading,
+    button && `${button.label}:\n${link}`,
+    code && `${t("Your verification code:")} ${code}\n${codeCheck}`,
+    link && `${x.linkTitle}\n- ${x.once}\n- ${x.expires}`,
+    ...notes,
+    link && `${x.notYou}\n${x.ignore}`,
     `${x.thanks}\n${x.team}\n${SITE}`,
-  ].join("\n\n");
+  ].filter(Boolean).join("\n\n");
   return { html, text: `${text}\n` };
+}
+
+/** The sign-in mail of the app (src/account.js), for `link`, `code` and a lifetime of `minutes`, in language `lang`. */
+export function signInMail({ t, lang, link, code, minutes }) {
+  return layout({
+    t, lang, minutes, code,
+    heading: t("You requested to sign in to SkitchCraft."),
+    intro: t("Click the button below to securely access your account."),
+    button: { label: t("Sign in to SkitchCraft"), link },
+    codeCheck: t("Before continuing, make sure the code displayed on the sign-in page matches this one."),
+  });
+}
+
+/** The library mail (src/library.js): a link that opens the library in this browser, or, with no `link`, the news that no account uses the address. */
+export function libraryMail({ t, lang, link, minutes }) {
+  if (!link) {
+    return layout({
+      t, lang,
+      heading: t("No SkitchCraft account uses this address"),
+      notes: [
+        t("Someone asked to sign in to the SkitchCraft library with this address, but no SkitchCraft account uses it."),
+        t("To make an account, open Shared links in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail."),
+      ],
+    });
+  }
+  return layout({
+    t, lang, minutes,
+    heading: t("You requested to open your SkitchCraft library."),
+    intro: t("Click the button below to see your library in this browser."),
+    button: { label: t("Open my library"), link },
+  });
 }

@@ -20,6 +20,7 @@ import { PUBLIC_FIELDS, cleanTitle, describe, documentResponse, endPublication, 
 import { accountState, translator } from "./account.js";
 import { handleCheckout, handlePortal } from "./billing.js";
 import { escapeHtml, htmlResponse, pageLanguage, shell } from "./share-public.js";
+import { libraryMail } from "./sign-in-mail.js";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -304,7 +305,7 @@ async function handleSignIn(request, env, lang, url) {
   const local = env.ACCOUNT_DEV_LINKS === "1" && (url.hostname === "localhost" || url.hostname === "127.0.0.1");
   if (env.EMAIL) {
     try {
-      await sendMail(env, t, email, account ? link : null, L.signInMinutes);
+      await sendMail(env, t, lang, email, account ? link : null, L.signInMinutes);
     } catch (error) {
       console.error("library mail failed", error?.name); // never the address
       return signInPage(request, env, lang, t("The sign-in e-mail could not be sent. Try again later."));
@@ -317,22 +318,13 @@ async function handleSignIn(request, env, lang, url) {
 ${!env.EMAIL && local && account ? `<p><a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p>` : ""}`);
 }
 
-async function sendMail(env, t, email, link, minutes) {
-  const footer = "SkitchCraft · https://skitchcraft.com";
-  const lines = link
-    ? [t("Open this link to see your SkitchCraft library in this browser:"), link, t("The link works once, for {minutes} minutes. If you did not ask to sign in, ignore this e-mail: nothing happens without the link.", { minutes })]
-    : [t("Someone asked to sign in to the SkitchCraft library with this address, but no SkitchCraft account uses it."), t("To make an account, open Shared links in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.")];
-  const html = `<!doctype html><html><body style="font:16px/1.5 system-ui,sans-serif;color:#222;max-width:32rem;margin:0 auto;padding:1rem">
-<p>${escapeHtml(lines[0])}</p>
-${link ? `<p><a href="${escapeHtml(link)}" style="display:inline-block;background:#e8590c;color:#fff;padding:.6rem 1.2rem;border-radius:.4rem;text-decoration:none">${escapeHtml(t("Open my library"))}</a></p>` : ""}
-<p style="color:#666;font-size:14px">${escapeHtml(lines[link ? 2 : 1])}</p>
-<p style="color:#666;font-size:14px">SkitchCraft · <a href="https://skitchcraft.com/" style="color:#666">skitchcraft.com</a></p>
-</body></html>`;
+async function sendMail(env, t, lang, email, link, minutes) {
+  const { html, text } = libraryMail({ t, lang, link, minutes });
   await env.EMAIL.send({
     from: { name: "SkitchCraft", email: env.MAIL_FROM ?? "account@skitchcraft.com" },
     to: email,
     subject: t("Your SkitchCraft library"),
-    text: `${lines.join("\n\n")}\n\n${footer}\n`,
+    text,
     html,
   });
 }

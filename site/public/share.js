@@ -21,7 +21,6 @@ export const TEXTS = [
   key('Can only be used once.'), key('Expires in {minutes} minutes.'), key('Didn’t request this sign-in?'),
   key('You can safely ignore this email. Your account won’t be accessed unless someone uses the sign-in link.'),
   key('If the button does not work, copy this link into your browser:'), key('Thanks,'), key('The SkitchCraft Team'),
-  key('The link works once, for {minutes} minutes. If you did not ask to sign in, ignore this e-mail: nothing happens without the link.'),
   key('Sign in'), key('Account:'), key('Check that the app shows this code:'),
   key('If the codes differ, or if you did not ask to sign in, close this page.'), key('You are signed in'),
   key('You can go back to SkitchCraft.'), key('This link no longer works'),
