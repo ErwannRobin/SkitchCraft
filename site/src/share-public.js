@@ -167,7 +167,7 @@ export function htmlResponse(status, body, request, extra = {}) {
   });
 }
 
-export function shell(lang, head, body) {
+export function shell(lang, head, body, scripts = ["/share.js"]) {
   return `<!doctype html>
 <html lang="${lang}"${RTL.has(lang) ? ' dir="rtl"' : ""}>
 <head>
@@ -183,7 +183,7 @@ ${head}
 <main class="sc-main">
 ${body}
 </main>
-<script type="module" src="/share.js"></script>
+${scripts.map((src) => `<script type="module" src="${src}"></script>`).join("\n")}
 </body>
 </html>
 `;

@@ -33,7 +33,7 @@ export function storageLimit(L, owner, t) {
 
 /** What an owner's live publications take (their masters' bytes). */
 export async function storageUsed(env, ownerId) {
-  const row = await env.SHARE_DB.prepare("SELECT COALESCE(SUM(bytes), 0) AS n, COUNT(*) AS c FROM publications WHERE owner_id = ? AND status = 'active'").bind(ownerId).first();
+  const row = await env.SHARE_DB.prepare("SELECT COALESCE(SUM(bytes + document_bytes), 0) AS n, COUNT(*) AS c FROM publications WHERE owner_id = ? AND status = 'active'").bind(ownerId).first();
   return { bytes: Number(row?.n ?? 0), count: Number(row?.c ?? 0) };
 }
 

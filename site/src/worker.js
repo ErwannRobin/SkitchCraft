@@ -6,6 +6,8 @@
 //   /api/share/*, /s/*, /@*  SkitchCraft Cloud: published pictures (src/share.js, src/share-public.js; D1 and R2)
 //   /api/account/*, /account/*, /api/stripe/webhook  SkitchCraft Cloud accounts and the Pro plan (src/account.js,
 //                            src/billing.js)
+//   /library, /library/*, /api/account/web-link  the web library: every shared picture with its details and actions
+//                            (src/library.js)
 // and makes the pages readable by AI agents (src/agents.js): Markdown on request, Link headers, the API catalog.
 import { SCREENSHOT_PATH, isDisposableEmail, json, normalizeEmail, normalizePlatform, sanitizeTag, waitlistMeta } from "./shared.js";
 import { handleFeedback, handleScreenshot } from "./feedback.js";
@@ -17,6 +19,7 @@ import { handleSharePublic, isSharePath } from "./share-public.js";
 import { runShareJobs } from "./share-jobs.js";
 import { handleAccountApi, handleAccountPage } from "./account.js";
 import { handleStripeWebhook } from "./billing.js";
+import { handleLibrary, handleWebLinkApi } from "./library.js";
 
 export { json, normalizeEmail, normalizePlatform, sanitizeTag };
 
@@ -88,10 +91,12 @@ export default {
     if (pathname.startsWith("/download/")) return handleDownload(request, env, ctx);
     if (isAdmin(pathname)) return handleAdmin(request, env);
     if (pathname.startsWith("/api/share/")) return handleShareApi(request, env, ctx);
+    if (pathname === "/api/account/web-link") return handleWebLinkApi(request, env);
     if (pathname === "/api/account" || pathname.startsWith("/api/account/")) return handleAccountApi(request, env, ctx);
     if (pathname === "/api/stripe/webhook") return handleStripeWebhook(request, env, ctx);
     if (pathname.startsWith("/api/")) return json({ error: "not_found" }, 404);
     if (pathname === API_CATALOG) return handleApiCatalog(request);
+    if (pathname === "/library" || pathname.startsWith("/library/")) return handleLibrary(request, env, ctx);
     if (isPage(pathname)) return handlePage(request, env);
     if (isSharePath(pathname)) return handleSharePublic(request, env, ctx);
     if (pathname.startsWith("/account/")) return handleAccountPage(request, env);

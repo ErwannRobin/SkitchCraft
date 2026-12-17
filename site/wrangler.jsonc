@@ -13,7 +13,8 @@
     // Everything else is served straight from ./public. public/_headers applies to every file of ./public, including
     // the pages the Worker passes on.
     // /s/* and /@*: shared pictures (src/share-public.js). /account/*: the sign-in link's page (src/account.js).
-    "run_worker_first": ["/api/*", "/download/*", "/admin", "/admin/*", "/.well-known/api-catalog", "/", "/*/", "/s/*", "/@*", "/account/*"]
+    // /library and /library/*: the web library (src/library.js).
+    "run_worker_first": ["/api/*", "/download/*", "/admin", "/admin/*", "/.well-known/api-catalog", "/", "/*/", "/s/*", "/@*", "/account/*", "/library", "/library/*"]
   },
   "kv_namespaces": [
     {

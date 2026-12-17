@@ -22,7 +22,7 @@ export async function runShareJobs(env, at = Date.now(), origin = env.SITE_ORIGI
   if (!env.SHARE_DB || !env.SHARE) return { skipped: true };
   const L = limits(env);
   const db = env.SHARE_DB;
-  const report = { expired: 0, dropped: 0, events: 0, guard: false, renditions: null, sign_ins: 0 };
+  const report = { expired: 0, dropped: 0, events: 0, guard: false, renditions: null, sign_ins: 0, web_links: 0, web_sessions: 0 };
 
   const active = Number((await db.prepare("SELECT COUNT(*) AS n FROM publications WHERE status = 'active'").first())?.n ?? 0);
   const due = Number((await db.prepare(`SELECT COUNT(*) AS n FROM publications WHERE ${EXPIRABLE}`).bind(at).first())?.n ?? 0);
@@ -40,7 +40,7 @@ export async function runShareJobs(env, at = Date.now(), origin = env.SITE_ORIGI
   }
 
   const { results: old } = await db.prepare(
-    "SELECT id, master_key, rendition_key, sidecar_key FROM publications WHERE status = 'expired' AND files_dropped = 0 AND ended_at < ? LIMIT ?",
+    "SELECT id, master_key, rendition_key, sidecar_key, document_key FROM publications WHERE status = 'expired' AND files_dropped = 0 AND ended_at < ? LIMIT ?",
   ).bind(at - L.graceDays * DAY, BATCH).all();
   for (const row of old) {
     await dropFiles(env, row);
@@ -53,6 +53,12 @@ export async function runShareJobs(env, at = Date.now(), origin = env.SITE_ORIGI
 
   const signIns = await db.prepare("DELETE FROM sign_ins WHERE created_at < ?").bind(at - DAY).run();
   report.sign_ins = signIns?.meta?.changes ?? 0;
+  // The library's sign-in links (they hold the e-mail address typed) only matter for an hour; its sessions, until they
+  // end.
+  const webLinks = await db.prepare("DELETE FROM web_links WHERE created_at < ?").bind(at - DAY).run();
+  report.web_links = webLinks?.meta?.changes ?? 0;
+  const webSessions = await db.prepare("DELETE FROM web_sessions WHERE expires_at < ? OR revoked_at IS NOT NULL").bind(at).run();
+  report.web_sessions = webSessions?.meta?.changes ?? 0;
   report.renditions = await reconcileRenditions(env, origin, { limit: 200 });
   return report;
 }
