@@ -1,6 +1,6 @@
 // SkitchCraft Cloud in the app: the sidecar sent with a published picture, the messages, and where the action lives.
 import { describe, expect, it } from 'vitest';
-import { buildSidecar, cloudErrorMessage, titleFromName } from './cloud';
+import { accountFromWire, buildSidecar, cloudErrorMessage, filterLibrary, FREE_STORAGE, isQuotaError, titleFromName, type Publication } from './cloud';
 import type { Annotation } from './types';
 import { buildSendTargets, parseSendId } from '../session/sendTargets';
 import { sessionKeyAction } from './shortcuts';
@@ -70,5 +70,46 @@ describe('where Share link lives', () => {
     const key = (k: string, shift: boolean) => ({ key: k, code: '', metaKey: true, ctrlKey: false, shiftKey: shift, altKey: false });
     expect(sessionKeyAction(key('u', true), false)).toBe('shareLink');
     expect(sessionKeyAction(key('u', false), false)).toBeNull();
+  });
+});
+
+describe('account (stage 2)', () => {
+  it('reads the service\'s account, and gives a fresh Free one for a device that never used it', () => {
+    const fresh = accountFromWire(null);
+    expect(fresh).toMatchObject({ signedIn: false, plan: 'free', purchases: false, subscription: null });
+    expect(fresh.storage.limit).toBe(FREE_STORAGE);
+    const pro = accountFromWire({
+      signed_in: true, email: 'ada@example.com', plan: 'pro', watermark: false, purchases: true, devices: 2,
+      storage: { used: 10, count: 1, limit: 50, free_limit: 5, grace_until: null, over: false },
+      subscription: { status: 'active', interval: 'year', period_end: '2027-01-01T00:00:00.000Z', cancel_at_period_end: true },
+      prices: { month: '€3.99', year: '€39' },
+    });
+    expect(pro).toMatchObject({ signedIn: true, email: 'ada@example.com', plan: 'pro', watermark: false, purchases: true, devices: 2 });
+    expect(pro.subscription).toEqual({ status: 'active', interval: 'year', periodEnd: '2027-01-01T00:00:00.000Z', cancelAtPeriodEnd: true });
+    expect(accountFromWire({ plan: 'platinum' }).plan).toBe('free');
+  });
+
+  it('searches and sorts the library', () => {
+    const item = (id: string, title: string, createdAt: string, views: number, bytes: number): Publication => ({
+      id, title, status: 'active', url: `https://skitchcraft.com/@u-x/${id}`, rawUrl: '', permanentUrl: '', permanentRawUrl: '',
+      format: 'webp', width: 1, height: 1, bytes, createdAt, lastViewedAt: null, expiresAt: null, views,
+    });
+    const items = [item('a', 'Checkout', '2026-01-02', 5, 300), item('b', 'Login bug', '2026-01-03', 9, 100), item('c', 'checkout v2', '2026-01-01', 1, 200)];
+    expect(filterLibrary(items, '', 'newest').map((x) => x.id)).toEqual(['b', 'a', 'c']);
+    expect(filterLibrary(items, '', 'oldest').map((x) => x.id)).toEqual(['c', 'a', 'b']);
+    expect(filterLibrary(items, '', 'views').map((x) => x.id)).toEqual(['b', 'a', 'c']);
+    expect(filterLibrary(items, '', 'size').map((x) => x.id)).toEqual(['a', 'c', 'b']);
+    expect(filterLibrary(items, 'CHECKOUT', 'newest').map((x) => x.id)).toEqual(['a', 'c']);
+    expect(items.map((x) => x.id)).toEqual(['a', 'b', 'c']); // the list itself is untouched
+  });
+
+  it('says plainly why an account action failed', () => {
+    const quota = { code: 'rejected', message: 'quota_exceeded' };
+    expect(isQuotaError(quota)).toBe(true);
+    expect(isQuotaError({ code: 'rejected', message: 'rate_limited' })).toBe(false);
+    for (const reason of ['quota_exceeded', 'invalid_email', 'already_signed_in', 'sign_in_required', 'already_pro']) {
+      expect(cloudErrorMessage({ code: 'rejected', message: reason })).not.toBe(cloudErrorMessage({}));
+    }
+    expect(cloudErrorMessage({ code: 'unavailable', message: 'mail_failed' })).toMatch(/e-mail/);
   });
 });

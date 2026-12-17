@@ -14,7 +14,7 @@ import { annotationsOnly, applyEdit, canvas, findContent, flatten, encode, regio
 import { NO_METADATA, parseExif } from './web/exif';
 import { SAVED_FOLDER, mimeOf, pickOpenHandles, pickSavePath as pickWebSavePath, rememberHandle, writeFile, writtenFile } from './web/files';
 import { readZip } from './web/zip';
-import type { CloudBackend, Publication, Published, Sidecar } from './cloud';
+import type { CloudBackend, Publication, Published, Sidecar, WireAccount } from './cloud';
 
 /** A system sharing service for a picture: its title (what `shareFile` takes) and its icon as a PNG data URL. */
 /** "Record sized window": the window `id` made `width` x `height` pixels of video (`record_screen`'s `sized`). */
@@ -129,6 +129,12 @@ export interface Backend {
   cloudPublish?: CloudBackend['cloudPublish'];
   cloudList?: CloudBackend['cloudList'];
   cloudDelete?: CloudBackend['cloudDelete'];
+  cloudAccount?: CloudBackend['cloudAccount'];
+  cloudSignIn?: CloudBackend['cloudSignIn'];
+  cloudSignInStatus?: CloudBackend['cloudSignInStatus'];
+  cloudSignInCancel?: CloudBackend['cloudSignInCancel'];
+  cloudSignOut?: CloudBackend['cloudSignOut'];
+  cloudBillingPage?: CloudBackend['cloudBillingPage'];
   openUrl(url: string): Promise<void>;
   /** An editable document of the picture with these annotations, in a temporary folder (to open a fork). */
   forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string): Promise<string>;
@@ -476,6 +482,12 @@ class TauriBackend implements Backend {
   }
   cloudList() { return this.inv!<Publication[]>('cloud_list', {}); }
   cloudDelete(id: string) { return this.inv!<void>('cloud_delete', { id }); }
+  cloudAccount() { return this.inv!<WireAccount | null>('cloud_account', {}); }
+  cloudSignIn(email: string, locale: string) { return this.inv!<{ request: string; code: string; expires_at: string }>('cloud_sign_in', { email, locale }); }
+  cloudSignInStatus(request: string) { return this.inv!<{ status: string; account?: WireAccount }>('cloud_sign_in_status', { request }); }
+  cloudSignInCancel(request: string) { return this.inv!<void>('cloud_sign_in_cancel', { request }); }
+  cloudSignOut() { return this.inv!<void>('cloud_sign_out', {}); }
+  cloudBillingPage(interval: 'month' | 'year' | null) { return this.inv!<string>('cloud_billing_page', { interval }); }
   setDesktopPicture(path: string) { return this.inv!<void>('set_desktop_picture', { path }); }
   openUrl(url: string) { return this.inv!<void>('open_url', { url }); }
   forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string) {

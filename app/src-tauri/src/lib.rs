@@ -3,6 +3,7 @@
 mod bookmarks;
 mod capture;
 mod cloud;
+mod cloud_account;
 mod commands;
 mod error;
 mod files;
@@ -146,6 +147,12 @@ pub fn run() {
             publish::cloud_publish,
             publish::cloud_list,
             publish::cloud_delete,
+            cloud_account::cloud_account,
+            cloud_account::cloud_sign_in,
+            cloud_account::cloud_sign_in_status,
+            cloud_account::cloud_sign_in_cancel,
+            cloud_account::cloud_sign_out,
+            cloud_account::cloud_billing_page,
             commands::probe_media,
             commands::open_media,
             commands::save_media,
