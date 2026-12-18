@@ -252,13 +252,15 @@ test("Pro pictures do not expire; back on Free they get a full year", async () =
 
 const STRIPE_ENV = { STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "whsec_test", STRIPE_PRICE_MONTH: "price_m", STRIPE_PRICE_YEAR: "price_y" };
 
-function fakeStripe(subscriptions = {}) {
+function fakeStripe(subscriptions = {}, customers = {}) {
   const calls = [];
   const fetch = async (url, init) => {
     const u = new URL(url);
     calls.push({ path: u.pathname, method: init.method, body: new URLSearchParams(init.body ?? "") });
     if (u.pathname === "/v1/checkout/sessions") return Response.json({ id: "cs_1", url: "https://checkout.stripe.example/cs_1" });
     if (u.pathname === "/v1/billing_portal/sessions") return Response.json({ url: "https://billing.stripe.example/p_1" });
+    const customer = /^\/v1\/customers\/(.+)$/.exec(u.pathname);
+    if (customer && customers[customer[1]]) return Response.json(customers[customer[1]]);
     const sub = /^\/v1\/subscriptions\/(.+)$/.exec(u.pathname);
     if (sub && subscriptions[sub[1]]) return Response.json(subscriptions[sub[1]]);
     return Response.json({ error: { code: "resource_missing" } }, { status: 404 });
@@ -293,10 +295,36 @@ test("checkout and portal need a signed-in account; checkout asks Stripe for the
   assert.equal(sent.get("client_reference_id"), owner);
   assert.equal(sent.get("subscription_data[metadata][owner_id]"), owner);
   assert.equal(sent.get("customer_email"), "ada@example.com");
+  assert.equal(sent.get("currency"), "eur");
   assert.equal((await api(env, "/api/account/checkout", { method: "POST", body: { interval: "week" } })).status, 400);
   assert.equal((await api(env, "/api/account/portal", { method: "POST" })).status, 404, "no customer yet");
   // Without Stripe configured, the app offers no purchase.
   assert.equal((await (await api(makeShareEnv(), "/api/account")).json()).purchases, false);
+});
+
+test("dollar prices: buyers in a dollar country see and pay dollars; a customer keeps their currency", async () => {
+  const prices = JSON.stringify({ eur: { month: "€3.99", year: "€39" }, usd: { month: "$4.99", year: "$49" } });
+  const stripe = fakeStripe({}, { cus_eur: { id: "cus_eur", currency: "eur" } });
+  const env = accountEnv({ ...STRIPE_ENV, PRO_PRICES: prices, STRIPE_FETCH: stripe.fetch });
+  await publish(env);
+  await signIn(env);
+  const us = { "CF-IPCountry": "US" };
+  assert.deepEqual((await (await api(env, "/api/account", { headers: us })).json()).prices, { month: "$4.99", year: "$49" });
+  assert.deepEqual((await (await api(env, "/api/account", { headers: { "CF-IPCountry": "FR" } })).json()).prices, { month: "€3.99", year: "€39" });
+  assert.deepEqual((await (await api(env, "/api/account")).json()).prices, { month: "€3.99", year: "€39" }, "no country: euros");
+  assert.equal((await api(env, "/api/account/checkout", { method: "POST", body: { interval: "month" }, headers: us })).status, 200);
+  assert.equal(stripe.calls.at(-1).body.get("currency"), "usd");
+  assert.equal((await api(env, "/api/account/checkout", { method: "POST", body: { interval: "month" }, headers: { "CF-IPCountry": "DE" } })).status, 200);
+  assert.equal(stripe.calls.at(-1).body.get("currency"), "eur");
+  // A customer who paid in euros before keeps euros, even from the United States.
+  env.SHARE_DB.sqlite.prepare("UPDATE accounts SET stripe_customer_id = 'cus_eur'").run();
+  assert.equal((await api(env, "/api/account/checkout", { method: "POST", body: { interval: "year" }, headers: us })).status, 200);
+  assert.equal(stripe.calls.at(-1).body.get("currency"), "eur");
+  // Without a "usd" entry (or with the older flat form), everyone pays euros.
+  const flat = accountEnv({ ...STRIPE_ENV, PRO_PRICES: JSON.stringify({ month: "€4", year: "€40" }), STRIPE_FETCH: fakeStripe().fetch });
+  await publish(flat);
+  await signIn(flat);
+  assert.deepEqual((await (await api(flat, "/api/account", { headers: us })).json()).prices, { month: "€4", year: "€40" });
 });
 
 test("Stripe webhooks: signed only, once each; the subscription's status sets the plan", async () => {

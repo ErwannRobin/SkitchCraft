@@ -13,7 +13,7 @@ import { json, normalizeEmail } from "./shared.js";
 import { bearerKey, ipHash, keyHash, randomString, sha256Hex, newSlug } from "./share-ids.js";
 import { limits, logEvent, ownerOfKey, registerDevice } from "./share.js";
 import { desiredRecipe, reconcileRenditions, storageLimit, storageUsed } from "./share-plans.js";
-import { billingConfigured, handleCheckout, handlePortal, proPrices } from "./billing.js";
+import { billingConfigured, countryOf, handleCheckout, handlePortal, proPrices } from "./billing.js";
 import { escapeHtml, htmlResponse, pageLanguage, shell } from "./share-public.js";
 import { LANGUAGES } from "../public/locales/index.js";
 import { signInMail } from "./sign-in-mail.js";
@@ -45,12 +45,12 @@ export async function translator(code) {
 }
 
 /** What the app shows of an owner: who is signed in, the plan, the storage and the subscription. */
-export async function accountState(env, owner) {
+export async function accountState(env, owner, country = null) {
   const L = limits(env);
   const t = now(env);
   const db = env.SHARE_DB;
   if (!owner) {
-    return { signed_in: false, email: null, plan: "free", state: "active", storage: { used: 0, count: 0, limit: L.freeStorageBytes, free_limit: L.freeStorageBytes, grace_until: null, over: false }, watermark: desiredRecipe(env, "free", false) !== "none", subscription: null, purchases: billingConfigured(env), prices: proPrices(env), devices: 0 };
+    return { signed_in: false, email: null, plan: "free", state: "active", storage: { used: 0, count: 0, limit: L.freeStorageBytes, free_limit: L.freeStorageBytes, grace_until: null, over: false }, watermark: desiredRecipe(env, "free", false) !== "none", subscription: null, purchases: billingConfigured(env), prices: proPrices(env, country), devices: 0 };
   }
   const [used, account, sub, devices] = await Promise.all([
     storageUsed(env, owner.id),
@@ -68,7 +68,7 @@ export async function accountState(env, owner) {
     watermark: desiredRecipe(env, owner.plan, false) !== "none",
     subscription: sub ? { status: sub.status, interval: sub.interval, period_end: iso(sub.current_period_end), cancel_at_period_end: Boolean(sub.cancel_at_period_end) } : null,
     purchases: billingConfigured(env),
-    prices: proPrices(env),
+    prices: proPrices(env, country),
     devices: Number(devices?.n ?? 0),
   };
 }
@@ -228,7 +228,7 @@ async function handleSignInStatus(request, env, ctx, key, id, origin) {
   const owner = await ownerOfKey(env, key);
   if (!owner || owner.state !== "active") return apiError("suspended", 403);
   if (owner.kind !== "account") await claimDevice(env, ctx, origin, owner, row.email, row.device_label);
-  return json({ status: "done", account: await accountState(env, await ownerOfKey(env, key)) });
+  return json({ status: "done", account: await accountState(env, await ownerOfKey(env, key), countryOf(request)) });
 }
 
 /** POST /api/account/sign-out: this device's key no longer works; its pictures stay with the account. */
@@ -252,7 +252,7 @@ export async function handleAccountApi(request, env, ctx) {
   try {
     if (path === "/api/account") {
       if (request.method !== "GET") return apiError("method_not_allowed", 405, { Allow: "GET" });
-      return json(await accountState(env, await ownerOfKey(env, key)), 200, { "Cache-Control": "no-store" });
+      return json(await accountState(env, await ownerOfKey(env, key), countryOf(request)), 200, { "Cache-Control": "no-store" });
     }
     if (path === "/api/account/sign-in") {
       if (request.method !== "POST") return apiError("method_not_allowed", 405, { Allow: "POST" });

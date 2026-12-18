@@ -6,6 +6,9 @@
 // Configuration (Worker secrets and variables): STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_MONTH,
 // STRIPE_PRICE_YEAR; optional STRIPE_TAX=1 (Stripe Tax computes VAT at checkout) and PRO_PRICES (the prices the app
 // shows, JSON). Without the first four, the app offers no purchase and the plan is set from the admin page only.
+// Currencies: euro by default. When PRO_PRICES has a "usd" entry (and both Stripe prices have a USD currency option),
+// buyers in a dollar country see and pay dollars; the currency comes from Cloudflare's country of the request, and a
+// Stripe customer who already pays in one currency keeps it.
 // The plan follows the subscription as Stripe describes it now (fetched again on each event: events can come late or
 // out of order): active, trialing or past_due is Pro; anything else is Free.
 import { json } from "./shared.js";
@@ -19,16 +22,49 @@ const now = (env) => (typeof env.NOW === "function" ? env.NOW() : Date.now());
 
 export const billingConfigured = (env) => Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET && env.STRIPE_PRICE_MONTH && env.STRIPE_PRICE_YEAR);
 
-/** The prices the app shows on its buttons (Stripe Checkout shows the real amount, with tax). */
-export function proPrices(env) {
-  const fallback = { month: "€3.99", year: "€39" };
-  if (!env.PRO_PRICES) return fallback;
+/** Countries whose buyers pay in dollars when dollar prices are set (the United States, its territories, and
+ * countries that use the dollar). */
+const USD_COUNTRIES = new Set(["US", "PR", "GU", "VI", "AS", "MP", "UM", "EC", "SV", "PA", "TL", "FM", "MH", "PW", "BQ", "TC", "VG"]);
+const CURRENCIES = ["eur", "usd"];
+const DEFAULT_PRICES = { eur: { month: "€3.99", year: "€39" } };
+
+/** The country Cloudflare gives for a request (two letters), or null. */
+export const countryOf = (request) => {
+  const country = request?.cf?.country ?? request?.headers?.get("CF-IPCountry");
+  return typeof country === "string" && /^[A-Z]{2}$/.test(country) ? country : null;
+};
+
+/** The shown prices of each currency: PRO_PRICES is { eur: { month, year }, usd: { month, year } }, or the older
+ * { month, year } (euros only). */
+function priceTable(env) {
+  if (!env.PRO_PRICES) return DEFAULT_PRICES;
   try {
     const value = typeof env.PRO_PRICES === "string" ? JSON.parse(env.PRO_PRICES) : env.PRO_PRICES;
-    return { month: String(value.month ?? fallback.month).slice(0, 20), year: String(value.year ?? fallback.year).slice(0, 20) };
+    const flat = typeof value?.month === "string" || typeof value?.year === "string";
+    const table = {};
+    for (const currency of CURRENCIES) {
+      const entry = flat ? (currency === "eur" ? value : null) : value?.[currency];
+      if (!entry || typeof entry !== "object") continue;
+      const fallback = DEFAULT_PRICES[currency];
+      const month = entry.month ?? fallback?.month;
+      const year = entry.year ?? fallback?.year;
+      if (month == null || year == null) continue;
+      table[currency] = { month: String(month).slice(0, 20), year: String(year).slice(0, 20) };
+    }
+    return table.eur ? table : { ...DEFAULT_PRICES, ...table };
   } catch {
-    return fallback;
+    return DEFAULT_PRICES;
   }
+}
+
+/** The currency a buyer from this country pays in: dollars only when dollar prices are set. */
+export function currencyFor(env, country) {
+  return USD_COUNTRIES.has(country) && priceTable(env).usd ? "usd" : "eur";
+}
+
+/** The prices the app shows on its buttons, in the buyer's currency (Stripe Checkout shows the real amount). */
+export function proPrices(env, country = null) {
+  return priceTable(env)[currencyFor(env, country)];
 }
 
 /** A form-encoded body for Stripe, nested keys written as Stripe expects (`a[b][0][c]`). */
@@ -58,7 +94,7 @@ async function accountOf(env, ownerId) {
 }
 
 /** POST /api/account/checkout: a Checkout page for the Pro subscription of the signed-in account. */
-export async function handleCheckout(request, env, owner, origin) {
+export async function handleCheckout(request, env, owner, origin, country = countryOf(request)) {
   if (!billingConfigured(env)) return json({ error: "unavailable" }, 503);
   let body = {};
   try {
@@ -72,8 +108,15 @@ export async function handleCheckout(request, env, owner, origin) {
   if (!account) return json({ error: "sign_in_required" }, 403);
   if (account.plan === "pro") return json({ error: "already_pro" }, 409);
   const tax = env.STRIPE_TAX === "1";
+  // A customer who already pays in one currency keeps it (Stripe refuses a second currency for one customer).
+  let currency = currencyFor(env, country);
+  if (account.stripe_customer_id) {
+    const customer = await stripe(env, "GET", `/customers/${encodeURIComponent(account.stripe_customer_id)}`);
+    if (CURRENCIES.includes(customer?.currency) && priceTable(env)[customer.currency]) currency = customer.currency;
+  }
   const session = await stripe(env, "POST", "/checkout/sessions", {
     mode: "subscription",
+    currency,
     line_items: [{ price: interval === "year" ? env.STRIPE_PRICE_YEAR : env.STRIPE_PRICE_MONTH, quantity: 1 }],
     client_reference_id: owner.id,
     metadata: { owner_id: owner.id },
