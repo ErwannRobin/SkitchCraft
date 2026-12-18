@@ -3,7 +3,7 @@
 .as-page [hidden] { display: none !important; }
 .as-page a.btn { text-decoration: none; }
 .as-page a.btn-ink { color: var(--solid-fg); }
-.as-seg { display: inline-flex; margin-top: 18px; border: 1.5px solid var(--line); border-radius: 19px; overflow: hidden; }
+.as-seg { display: inline-flex; flex-wrap: wrap; margin: 18px 12px 0 0; border: 1.5px solid var(--line); border-radius: 19px; overflow: hidden; }
 .as-seg button { height: 36px; padding: 0 18px; border: 0; background: transparent; color: var(--fg); font: 600 .95rem/1 var(--body); cursor: pointer; }
 .as-seg button + button { border-inline-start: 1.5px solid var(--line); }
 .as-seg button[aria-checked="true"] { background: var(--solid); color: var(--solid-fg); }

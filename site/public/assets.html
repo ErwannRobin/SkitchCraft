@@ -85,10 +85,12 @@
   <p data-i18n>Screenshots and icons of SkitchCraft, ready to download.</p>
 
   <div class="as-seg" role="radiogroup" aria-label="Theme">
-    <button data-i18n type="button" role="radio" aria-checked="true" data-theme-filter="all">All</button>
-    <button data-i18n type="button" role="radio" aria-checked="false" data-theme-filter="light">Light</button>
-    <button data-i18n type="button" role="radio" aria-checked="false" data-theme-filter="dark">Dark</button>
+    <button data-i18n type="button" role="radio" aria-checked="true" data-filter="theme" data-value="all">All</button>
+    <button data-i18n type="button" role="radio" aria-checked="false" data-filter="theme" data-value="light">Light</button>
+    <button data-i18n type="button" role="radio" aria-checked="false" data-filter="theme" data-value="dark">Dark</button>
   </div>
+
+  <div class="as-seg" role="radiogroup" aria-label="Language" data-lang-filter hidden></div>
 
   <section id="screenshots">
     <h2 data-i18n>Screenshots</h2>
