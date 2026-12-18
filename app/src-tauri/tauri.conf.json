@@ -37,7 +37,15 @@
     "license": "MIT",
     "shortDescription": "Capture, annotate and share pictures and PDFs",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
-    "macOS": { "entitlements": "./Entitlements.plist" },
+    "macOS": {
+      "entitlements": "./Entitlements.plist",
+      "dmg": {
+        "background": "./dmg/background.tiff",
+        "windowSize": { "width": 660, "height": 428 },
+        "appPosition": { "x": 170, "y": 190 },
+        "applicationFolderPosition": { "x": 490, "y": 190 }
+      }
+    },
     "fileAssociations": [
       {
         "ext": ["skitchcraft"],
