@@ -694,4 +694,5 @@ export default {
   "Your library": "내 보관함",
   "Your library on skitchcraft.com lists every picture you shared, with its views and details. There you can copy, rename, download or delete it, and download the editable file of a full sync. Open it from Shared links in the app, or sign in there with the e-mail address of your account.": "skitchcraft.com의 보관함에는 공유한 모든 그림이 조회수와 세부 정보와 함께 표시됩니다. 그곳에서 그림을 복사, 이름 변경, 다운로드, 삭제하고 전체 동기화의 편집 가능한 파일을 다운로드할 수 있습니다. 앱의 ‘공유한 링크’에서 열거나, 계정의 이메일 주소로 그곳에 로그인하세요.",
   "Delete a link at any time from your library on skitchcraft.com. The link stops working within minutes.": "skitchcraft.com의 보관함에서 언제든지 링크를 삭제할 수 있습니다. 링크는 몇 분 안에 작동을 멈춥니다.",
+  "Listed on MacNative": "MacNative에 등록됨",
 };

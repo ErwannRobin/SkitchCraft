@@ -694,4 +694,5 @@ export default {
   "Your library": "Pustaka Anda",
   "Your library on skitchcraft.com lists every picture you shared, with its views and details. There you can copy, rename, download or delete it, and download the editable file of a full sync. Open it from Shared links in the app, or sign in there with the e-mail address of your account.": "Pustaka Anda di skitchcraft.com menampilkan setiap gambar yang Anda bagikan, dengan tayangan dan detailnya. Di sana Anda dapat menyalin, mengganti nama, mengunduh, atau menghapusnya, serta mengunduh berkas yang dapat diedit dari sinkronisasi penuh. Buka dari Tautan yang dibagikan di aplikasi, atau masuk di sana dengan alamat email akun Anda.",
   "Delete a link at any time from your library on skitchcraft.com. The link stops working within minutes.": "Hapus tautan kapan saja dari pustaka Anda di skitchcraft.com. Tautan berhenti berfungsi dalam beberapa menit.",
+  "Listed on MacNative": "Terdaftar di MacNative",
 };

@@ -694,4 +694,5 @@ export default {
   "Your library": "你的资料库",
   "Your library on skitchcraft.com lists every picture you shared, with its views and details. There you can copy, rename, download or delete it, and download the editable file of a full sync. Open it from Shared links in the app, or sign in there with the e-mail address of your account.": "skitchcraft.com 上的资料库列出你分享过的每张图片，附带查看次数和详情。你可以在那里复制、重命名、下载或删除图片，并下载完整同步的可编辑文件。从应用中的“已分享的链接”打开它，或在那里用你账户的电子邮件地址登录。",
   "Delete a link at any time from your library on skitchcraft.com. The link stops working within minutes.": "可随时在 skitchcraft.com 上的资料库中删除链接。链接会在几分钟内失效。",
+  "Listed on MacNative": "已收录于 MacNative",
 };

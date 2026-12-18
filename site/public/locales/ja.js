@@ -694,4 +694,5 @@ export default {
   "Your library": "ライブラリ",
   "Your library on skitchcraft.com lists every picture you shared, with its views and details. There you can copy, rename, download or delete it, and download the editable file of a full sync. Open it from Shared links in the app, or sign in there with the e-mail address of your account.": "skitchcraft.com のライブラリには、共有したすべての画像が閲覧数と詳細つきで表示されます。そこで画像のコピー、名前の変更、ダウンロード、削除や、フル同期の編集可能なファイルのダウンロードができます。アプリの「共有したリンク」から開くか、アカウントのメールアドレスでそこにサインインしてください。",
   "Delete a link at any time from your library on skitchcraft.com. The link stops working within minutes.": "skitchcraft.com のライブラリから、いつでもリンクを削除できます。リンクは数分以内に無効になります。",
+  "Listed on MacNative": "MacNative に掲載",
 };
