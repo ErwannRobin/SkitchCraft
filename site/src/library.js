@@ -18,7 +18,7 @@ import { json, normalizeEmail } from "./shared.js";
 import { bearerKey, ipHash, isPublicId, randomString, sha256Hex } from "./share-ids.js";
 import { PUBLIC_FIELDS, cleanTitle, describe, documentResponse, endPublication, limits, logEvent, ownerOfKey } from "./share.js";
 import { accountState, translator } from "./account.js";
-import { handleCheckout, handlePortal } from "./billing.js";
+import { countryOf, handleCheckout, handlePortal } from "./billing.js";
 import { escapeHtml, htmlResponse, pageLanguage, shell } from "./share-public.js";
 import { libraryMail } from "./sign-in-mail.js";
 
@@ -177,7 +177,7 @@ async function libraryPage(request, env, session, lang) {
     return page(request, 403, lang, t("Your SkitchCraft library"), `<h1 class="sc-title">${escapeHtml(t("Your SkitchCraft library"))}</h1><p>${escapeHtml(t("Sharing is not available for this account."))}</p>`);
   }
   const [account, list] = await Promise.all([
-    accountState(env, owner),
+    accountState(env, owner, countryOf(request)),
     env.SHARE_DB.prepare(`SELECT ${PUBLIC_FIELDS} FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.owner_id = ? AND p.status != 'deleted' ORDER BY p.created_at DESC LIMIT ?`)
       .bind(owner.id, limits(env).listLimit).all(),
   ]);
@@ -363,7 +363,7 @@ async function handleAction(request, env, ctx, session, url) {
     if (owner.kind !== "account") return redirect("/library?done=pro");
     const answer = action === "portal"
       ? await handlePortal(env, owner, url.origin)
-      : await handleCheckout(new Request(url, { method: "POST", body: JSON.stringify({ interval: action === "checkout-year" ? "year" : "month" }) }), env, owner, url.origin);
+      : await handleCheckout(new Request(url, { method: "POST", body: JSON.stringify({ interval: action === "checkout-year" ? "year" : "month" }) }), env, owner, url.origin, countryOf(request));
     const target = answer.ok ? (await answer.json()).url : null;
     return typeof target === "string" && target.startsWith("https://") ? redirect(target) : redirect("/library?done=unavailable");
   }
