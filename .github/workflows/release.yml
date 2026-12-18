@@ -136,6 +136,9 @@ jobs:
         shell: bash
         working-directory: app
         env:
+          # On CI (CI=true) Tauri skips the Finder step that lays out the .dmg window (background, icon positions):
+          # run it anyway, so the installer shows bundle.macOS.dmg of tauri.conf.json.
+          TAURI_BUNDLER_DMG_IGNORE_CI: "true"
           SECRET_TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           SECRET_TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           SECRET_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
