@@ -1,6 +1,6 @@
 // Writes the pages in every language: public/<code>/index.html from public/index.html (the English page) and
 // public/locales/<code>.js, public/<code>/privacy.html, feedback.html and linux.html from public/privacy.html, feedback.html and
-// linux.html (and cloud.html from cloud.html), public/<code>/404.html from
+// linux.html (and cloud.html, assets.html likewise), public/<code>/404.html from
 // public/404.html (the page not found), and public/sitemap.xml. Run by `npm run i18n`, and before `npm run dev` and `npm run deploy`. The copies are
 // git-ignored.
 //
@@ -20,7 +20,7 @@ export const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
 export const CARD = fileURLToPath(new URL('../og/card.html', import.meta.url));
 const ORIGIN = 'https://skitchcraft.com';
 /** The pages that exist in every language; the English source of each is public/<name>.html. */
-export const PAGES = ['index', 'privacy', 'feedback', 'linux', 'cloud', '404'];
+export const PAGES = ['index', 'privacy', 'feedback', 'linux', 'cloud', 'assets', '404'];
 /** The pages listed in the sitemap: all but the page not found, which is marked noindex. */
 export const INDEXED = PAGES.filter((name) => name !== '404');
 const ATTRS = new Set(['alt', 'aria-label', 'title', 'placeholder', 'data-alt', 'data-cap']);
@@ -177,7 +177,7 @@ export function renderPage(html, page, code, dict, name = 'index') {
   // The other pages, in the language (swap above checked the home page has them).
   out = out.replaceAll('href="/privacy"', `href="/${code}/privacy"`).replaceAll('href="/feedback"', `href="/${code}/feedback"`)
     .replaceAll('href="/linux"', `href="/${code}/linux"`).replaceAll('href="/linux?', `href="/${code}/linux?`)
-    .replaceAll('href="/cloud"', `href="/${code}/cloud"`);
+    .replaceAll('href="/cloud"', `href="/${code}/cloud"`).replaceAll('href="/assets"', `href="/${code}/assets"`);
   swap('<label class="lang-pick" data-code="en">', `<label class="lang-pick" data-code="${code}">`);
   swap('<option value="en" lang="en" selected>', '<option value="en" lang="en">');
   swap(`<option value="${code}" lang="${code}">`, `<option value="${code}" lang="${code}" selected>`);
