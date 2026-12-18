@@ -158,8 +158,8 @@ Because the Worker now runs for the pages, every page view is a Worker request (
    - **The strip** under Free pictures is drawn by Cloudflare Images (binding `IMAGES`; Images must be enabled on the
      account). Without it, or when it fails, pictures are served without the strip and the daily job tries again.
      `SHARE_WATERMARK=off` turns the strip off (and the daily job removes it).
-   - **Stripe**: make a product "SkitchCraft Pro" with a monthly and a yearly price, then set the secrets
-     `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and the variables `STRIPE_PRICE_MONTH`, `STRIPE_PRICE_YEAR` (price
+   - **Stripe** (live mode; previews use test mode, see Previews): make a product "SkitchCraft Pro" with a monthly and a
+     yearly price, then set the secrets `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and the variables `STRIPE_PRICE_MONTH`, `STRIPE_PRICE_YEAR` (price
      ids). Add a webhook endpoint `https://skitchcraft.com/api/stripe/webhook` for `checkout.session.completed` and
      `customer.subscription.created`, `.updated`, `.deleted`. Turn on the customer portal (Settings, Billing, Customer
      portal) with cancel and plan changes. Optional: `STRIPE_TAX=1` (Stripe Tax computes VAT at checkout; set up Stripe
@@ -208,6 +208,12 @@ button; the preview is deleted when the pull request closes. Forks and Dependabo
   (`SC_WAITLIST_PREVIEW`) and R2 bucket (`skitchcraft-releases-preview`, empty, so downloads answer 404). Add a
   binding there when you add one at the top.
 - Previews also send sign-in e-mails (`send_email` in `previews`, same sender as production).
+- Previews use Stripe in test mode: the test price ids are in `previews.vars`, and the test secrets are set once on the
+  Preview base config: `npx wrangler preview base-config secret put STRIPE_SECRET_KEY` (an `sk_test_…` key), then
+  `STRIPE_WEBHOOK_SECRET`. Stripe's test webhook cannot know each preview's address: to have a test purchase turn the
+  account Pro on a preview, forward the events with the Stripe CLI
+  (`stripe listen --forward-to <preview address>/api/stripe/webhook`) and put the secret it prints as the preview's
+  `STRIPE_WEBHOOK_SECRET` (`npx wrangler preview secret put STRIPE_WEBHOOK_SECRET --name pr-<number>`).
 - The one secret of the previews is `ADMIN_PASSWORD`, so `/admin` works on them. It is set once, on the Preview base
   config: `npx wrangler preview base-config secret put ADMIN_PASSWORD`. Only previews created afterwards get it; for
   one that already exists, `npx wrangler preview secret put ADMIN_PASSWORD --name pr-<number>`. Use another password

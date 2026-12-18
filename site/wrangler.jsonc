@@ -74,8 +74,9 @@
     "PRO_PRICES": "{\"eur\":{\"month\":\"€3.99\",\"year\":\"€39\"},\"usd\":{\"month\":\"$4.99\",\"year\":\"$49\"}}",
     // The site's address, for the daily job (it renders strips, whose font it loads from here).
     "SITE_ORIGIN": "https://skitchcraft.com",
-    "STRIPE_PRICE_MONTH": "price_1UnpKtK2tgFAgNyAZ3yAaH83",
-    "STRIPE_PRICE_YEAR": "price_1UnpKuK2tgFAgNyAvIOniJKu"
+    // Stripe live mode (src/billing.js); the secrets STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET are live ones too.
+    "STRIPE_PRICE_MONTH": "price_1UnpwJGgyNnb8TyLqaVbNnsE",
+    "STRIPE_PRICE_YEAR": "price_1UnpwJGgyNnb8TyLLUMOiqxe"
   },
   // Workers Logs: keeps console output and one log per request, viewable in the dashboard.
   "observability": {
@@ -89,6 +90,13 @@
   // (npx wrangler preview base-config secret put ADMIN_PASSWORD), so /admin works on previews created afterwards; use another
   // password than production's, as previews run the code of the pull request. Without GITHUB_TOKEN, feedback opens no issue.
   "previews": {
+    // Stripe test mode: test prices here, and test secrets on the Preview base config
+    // (npx wrangler preview base-config secret put STRIPE_SECRET_KEY, then STRIPE_WEBHOOK_SECRET).
+    "vars": {
+      "PRO_PRICES": "{\"eur\":{\"month\":\"€3.99\",\"year\":\"€39\"},\"usd\":{\"month\":\"$4.99\",\"year\":\"$49\"}}",
+      "STRIPE_PRICE_MONTH": "price_1UnpKtK2tgFAgNyAZ3yAaH83",
+      "STRIPE_PRICE_YEAR": "price_1UnpKuK2tgFAgNyAvIOniJKu"
+    },
     "kv_namespaces": [{ "binding": "WAITLIST", "id": "fbb2c736fd21428cbc38747cc8fac395" }],
     "r2_buckets": [
       { "binding": "RELEASES", "bucket_name": "skitchcraft-releases-preview" },
