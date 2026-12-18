@@ -70,7 +70,7 @@ export async function sessionOf(request, env) {
 }
 
 /** A new session for `ownerId`: the Set-Cookie header value. */
-async function startSession(env, ownerId) {
+export async function startSession(env, ownerId) {
   const token = newToken();
   const t = now(env);
   await env.SHARE_DB.batch([

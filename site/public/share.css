@@ -61,3 +61,13 @@ textarea, input, select { width: 100%; font: .9rem/1.4 ui-monospace, Menlo, Cons
 .sc-rename form { display: grid; gap: 6px; max-width: 26rem; margin-top: 6px; }
 .sc-rename label { display: grid; gap: 4px; font-size: .85rem; color: var(--fg-2); }
 @media (max-width: 560px) { .sc-item { grid-template-columns: 1fr; } }
+/* The account pages (src/account.js): sign-in confirmation, signed in, payment done. */
+.sc-card { width: min(28rem, 100%); margin: 24px auto 0; padding: 28px 24px; display: grid; gap: 14px; text-align: center; border: 1px solid var(--rule); border-radius: 14px; background: var(--card); }
+.sc-card p { margin: 0; }
+.sc-card .sc-title { font-size: 1.6rem; }
+.sc-who { color: var(--fg-2); overflow-wrap: anywhere; }
+.sc-who strong { color: var(--fg); }
+.sc-code { justify-self: center; padding: 10px 22px; border: 2px dashed var(--rule); border-radius: 10px; background: var(--bg); font: 700 2.2rem/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .3em; padding-inline-start: calc(22px + .3em); }
+.sc-card form { margin: 4px 0 0; }
+.sc-wide { width: 100%; justify-content: center; min-height: 44px; border-radius: 22px; font: 600 1rem/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.sc-check { justify-self: center; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 1.6rem; font-weight: 800; }
