@@ -336,6 +336,9 @@ kbd + kbd { margin-left: 2px; }
 .closing .lede { margin-top: 28px; }
 .foot { text-align: start; display: flex; flex-wrap: wrap; gap: 8px 32px; margin-top: clamp(64px, 9vw, 120px); padding-top: 20px; border-top: 1px solid var(--line); font-size: .85rem; }
 .foot span:last-child { max-width: 70ch; }
+.foot-badge { display: flex; justify-content: center; margin-top: clamp(64px, 9vw, 120px); margin-bottom: 0; }
+.foot-badge + .foot { margin-top: 32px; }
+.foot-badge img { display: block; }
 .foot a { color: inherit; }
 .foot-social { display: inline-flex; gap: 4px; margin-block: -6px; }
 .foot-social a { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--fg-2); transition: color .15s, background-color .15s; }
