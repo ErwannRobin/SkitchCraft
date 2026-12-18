@@ -71,8 +71,11 @@
   // token is the Worker secret GITHUB_TOKEN: npx wrangler secret put GITHUB_TOKEN. Without it they stay in KV.
   "vars": {
     "GITHUB_REPO": "ErwannRobin/SkitchCraft",
+    "PRO_PRICES": "{\"eur\":{\"month\":\"€3.99\",\"year\":\"€39\"},\"usd\":{\"month\":\"$4.99\",\"year\":\"$49\"}}",
     // The site's address, for the daily job (it renders strips, whose font it loads from here).
-    "SITE_ORIGIN": "https://skitchcraft.com"
+    "SITE_ORIGIN": "https://skitchcraft.com",
+    "STRIPE_PRICE_MONTH": "price_1UnpKtK2tgFAgNyAZ3yAaH83",
+    "STRIPE_PRICE_YEAR": "price_1UnpKuK2tgFAgNyAvIOniJKu"
   },
   // Workers Logs: keeps console output and one log per request, viewable in the dashboard.
   "observability": {
