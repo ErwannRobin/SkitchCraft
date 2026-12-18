@@ -17,6 +17,7 @@ const lost = await readFile(`${PUBLIC}404.html`, 'utf8');
 const feedback = await readFile(`${PUBLIC}feedback.html`, 'utf8');
 const linux = await readFile(`${PUBLIC}linux.html`, 'utf8');
 const cloud = await readFile(`${PUBLIC}cloud.html`, 'utf8');
+const assets = await readFile(`${PUBLIC}assets.html`, 'utf8');
 
 test('the pages have no text outside data-i18n', () => {
   assert.doesNotThrow(() => parsePage(html));
@@ -25,6 +26,7 @@ test('the pages have no text outside data-i18n', () => {
   assert.doesNotThrow(() => parsePage(feedback));
   assert.doesNotThrow(() => parsePage(linux));
   assert.doesNotThrow(() => parsePage(cloud));
+  assert.doesNotThrow(() => parsePage(assets));
 });
 
 test('the link preview has no text outside data-i18n, and a picture in every language', async () => {
@@ -167,6 +169,13 @@ test('the Cloud page has the privacy policy header, and is in the sitemap', () =
   assert.match(sitemap(), /<loc>https:\/\/skitchcraft\.com\/cloud<\/loc>/);
 });
 
+test('the assets page has the privacy policy header, and is in the sitemap', () => {
+  const header = (s) => s.match(/<header class="top">[\s\S]*?<\/header>/)[0];
+  assert.equal(header(assets), header(privacy));
+  assert.match(sitemap(), /<loc>https:\/\/skitchcraft\.com\/assets<\/loc>/);
+  assert.match(sitemap(), /<loc>https:\/\/skitchcraft\.com\/fr\/assets<\/loc>/);
+});
+
 test('the page not found has the privacy policy header, is kept out of search, and links only to absolute addresses', () => {
   const header = (s) => s.match(/<header class="top">[\s\S]*?<\/header>/)[0];
   assert.equal(header(lost), header(privacy));
@@ -200,7 +209,7 @@ test('robots.txt points to the sitemap', async () => {
 });
 
 test('every English page but the page not found sends a visitor to their language before the first paint', async () => {
-  for (const [name, page] of Object.entries({ index: html, privacy, feedback, linux, cloud })) {
+  for (const [name, page] of Object.entries({ index: html, privacy, feedback, linux, cloud, assets })) {
     assert.ok(page.indexOf('<script src="/lang.js"></script>') !== -1, name);
     assert.ok(page.indexOf('<script src="/lang.js"></script>') < page.indexOf('<script src="/theme.js"></script>'), name);
   }
@@ -218,6 +227,7 @@ test('every English page but the page not found sends a visitor to their languag
   assert.equal(run('/linux', ['de'], null, '?arch=arm64', '#top'), '/de/linux?arch=arm64#top');
   assert.equal(run('/feedback', ['nb-NO', 'ja']), '/ja/feedback');
   assert.equal(run('/cloud.html', ['zh-Hans-CN']), '/zh/cloud');
+  assert.equal(run('/assets', ['es'], null, '?theme=dark'), '/es/assets?theme=dark');
   assert.equal(run('/', ['nb-NO']), null);
   assert.equal(run('/', ['fr'], 'en'), null);
   assert.equal(run('/', ['en'], 'ko'), '/ko/');

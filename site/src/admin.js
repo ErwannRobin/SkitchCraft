@@ -500,7 +500,7 @@ const PAGE_HTML = `<!doctype html>
     <nav class="breakdowns links" aria-label="Related pages">
       <div class="card breakdown">
         <h3>Website</h3>
-        ${links([["/", "Home page"], ["/feedback", "Feedback form"], ["/linux", "Linux downloads"], ["/privacy", "Privacy policy"], ["https://skitchcraft.app", "Browser demo"]])}
+        ${links([["/", "Home page"], ["/feedback", "Feedback form"], ["/linux", "Linux downloads"], ["/assets", "Assets"], ["/privacy", "Privacy policy"], ["https://skitchcraft.app", "Browser demo"]])}
       </div>
       <div class="card breakdown">
         <h3>Project</h3>

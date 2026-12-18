@@ -40,7 +40,7 @@ const select = $('[data-lang-pick]');
 select?.addEventListener('change', () => {
   try { localStorage.setItem('sc-lang', select.value); } catch { /* the home page then follows the browser */ }
   const { classList } = document.body;
-  const name = classList.contains('feedback-page') ? 'feedback' : classList.contains('linux-page') ? 'linux' : classList.contains('cloud-page') ? 'cloud' : 'privacy';
+  const name = classList.contains('feedback-page') ? 'feedback' : classList.contains('linux-page') ? 'linux' : classList.contains('cloud-page') ? 'cloud' : classList.contains('assets-page') ? 'assets' : 'privacy';
   const page = classList.contains('lost-page') ? '' : `${name}${location.search}${location.hash}`;
   location.href = `${select.value === 'en' ? '' : `/${select.value}`}/${page}`;
 });
