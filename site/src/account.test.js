@@ -307,6 +307,10 @@ test("checkout and portal need a signed-in account; checkout asks Stripe for the
   assert.equal(sent.get("subscription_data[metadata][owner_id]"), owner);
   assert.equal(sent.get("customer_email"), "ada@example.com");
   assert.equal(sent.get("currency"), "eur");
+  assert.equal(sent.get("success_url"), `${ORIGIN}/account/done`);
+  assert.equal(sent.get("cancel_url"), `${ORIGIN}/account/cancelled`, "a cancelled payment does not say all set");
+  const cancelled = await (await get(env, "/account/cancelled")).text();
+  assert.ok(cancelled.includes("Payment cancelled") && !cancelled.includes("All set") && cancelled.includes('href="/library"'));
   assert.equal((await api(env, "/api/account/checkout", { method: "POST", body: { interval: "week" } })).status, 400);
   assert.equal((await api(env, "/api/account/portal", { method: "POST" })).status, 404, "no customer yet");
   // Without Stripe configured, the app offers no purchase.

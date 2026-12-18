@@ -9,7 +9,7 @@
 //   POST   /api/account/checkout, /portal  Stripe (src/billing.js)
 // Pages: /account/confirm?t=… shows the code and a button (a POST, so that a mail scanner opening the link signs
 // nobody in); the POST also signs that browser in to the web library (src/library.js); /account/done after a payment
-// or the customer portal.
+// or the customer portal; /account/cancelled when the payment is left.
 import { json, normalizeEmail } from "./shared.js";
 import { bearerKey, ipHash, keyHash, randomString, sha256Hex, newSlug } from "./share-ids.js";
 import { limits, logEvent, ownerOfKey, registerDevice } from "./share.js";
@@ -315,7 +315,7 @@ async function libraryOwnerOf(env, row) {
   return device?.owner_id ?? null;
 }
 
-/** /account/confirm (GET: the code and a button; POST: confirms) and /account/done. */
+/** /account/confirm (GET: the code and a button; POST: confirms), /account/done and /account/cancelled (Stripe). */
 export async function handleAccountPage(request, env) {
   const url = new URL(request.url);
   const lang = pageLanguage(request);
@@ -324,6 +324,13 @@ export async function handleAccountPage(request, env) {
 <p class="sc-check" aria-hidden="true">✓</p>
 <h1 class="sc-title" data-t>All set</h1>
 <p data-t>You can go back to SkitchCraft. Your plan shows in Shared links once the payment is confirmed.</p>
+${libraryLink}
+</section>`);
+  }
+  if (url.pathname === "/account/cancelled") {
+    return page(request, 200, lang, "SkitchCraft", `<section class="sc-card">
+<h1 class="sc-title" data-t>Payment cancelled</h1>
+<p data-t>Nothing was charged. You can go back to SkitchCraft and try again at any time.</p>
 ${libraryLink}
 </section>`);
   }

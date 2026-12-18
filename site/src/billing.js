@@ -125,7 +125,7 @@ export async function handleCheckout(request, env, owner, origin, country = coun
     ...(tax ? { automatic_tax: { enabled: true } } : {}),
     allow_promotion_codes: true,
     success_url: `${origin}/account/done`,
-    cancel_url: `${origin}/account/done`,
+    cancel_url: `${origin}/account/cancelled`,
   });
   return json({ url: session.url });
 }
