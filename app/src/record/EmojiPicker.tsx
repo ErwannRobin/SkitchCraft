@@ -2,7 +2,7 @@
 // the emoji of a category (tabs). Picking one closes the popup; the emoji tool then places it at each click.
 import { useMemo, useState } from 'react';
 import { t } from '../i18n';
-import { EMOJI, EMOJI_CATEGORIES, emojiInfo, searchEmoji, type EmojiCategory } from '../lib/emoji';
+import { EMOJI, EMOJI_CATEGORIES, emojiInfo, emojiTitle, searchEmoji, useEmojiLang, type EmojiCategory } from '../lib/emoji';
 import { emojiAvailable, emojiImage, hasColourEmoji, systemDrawsEmoji } from '../lib/nativeEmoji';
 import { isStringList, loadJson, pushRecent, saveJson } from '../ui/storage';
 
@@ -29,15 +29,15 @@ export function EmojiPicker({ current, onPick }: { current: string; onPick(id: s
   const [category, setCategory] = useState<EmojiCategory>(() => emojiInfo(current)?.category ?? categories[0]?.id ?? EMOJI_CATEGORIES[0].id);
   const recent = useMemo(() => loadJson(RECENT_KEY, [], isStringList).filter(emojiAvailable).slice(0, RECENT_MAX), []);
   const searching = query.trim() !== '';
+  const emojiLang = useEmojiLang(); // the search also matches the interface language's emoji names
   const shown = useMemo(() => {
     const found = searchEmoji(query);
     return (searching ? found : found.filter((e) => e.category === category)).filter((e) => emojiAvailable(e.id));
-  }, [query, searching, category]);
+  }, [query, searching, category, emojiLang]);
   const pick = (id: string) => { saveJson(RECENT_KEY, pushRecent(recent, id, RECENT_MAX)); onPick(id); };
   const cell = (id: string) => {
-    const name = t(emojiInfo(id)?.name ?? 'Emoji');
     return (
-      <button key={id} type="button" className="rec-emoji-cell" aria-pressed={id === current} title={name} aria-label={name} onClick={() => pick(id)}>
+      <button key={id} type="button" className="rec-emoji-cell" aria-pressed={id === current} title={emojiTitle(id)} aria-label={emojiTitle(id, false)} onClick={() => pick(id)}>
         <Face id={id} />
       </button>
     );

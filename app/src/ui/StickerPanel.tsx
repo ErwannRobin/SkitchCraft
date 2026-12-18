@@ -5,7 +5,7 @@ import { DROP_EMOJI_SIZE, STAMPS, type AnnotatorApi, type PlaceItem, type SizeId
 import type { Color } from '../lib/types';
 import { GlyphIcon } from './icons';
 import { STAMP_GLYPH } from './toolGlyphs';
-import { EMOJI, EMOJI_CATEGORIES, emojiInfo, searchEmoji, type EmojiCategory } from '../lib/emoji';
+import { EMOJI, EMOJI_CATEGORIES, emojiInfo, emojiTitle, searchEmoji, useEmojiLang, type EmojiCategory } from '../lib/emoji';
 import { emojiAvailable, emojiImage, hasColourEmoji } from '../lib/nativeEmoji';
 import type { CanvasHandle } from '../viewer/ImageCanvas';
 import { SearchIcon } from './icons';
@@ -42,10 +42,11 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
 
   // the item the stamp tool places (highlighted in the panel)
   const armed = annotator.tool === 'stamp' ? annotator.stampItem : null;
+  const emojiLang = useEmojiLang(); // the search also matches the interface language's emoji names
   const shown = useMemo(() => {
     const found = searchEmoji(query);
     return (query.trim() ? found : found.filter((e) => e.category === category)).filter((e) => emojiAvailable(e.id));
-  }, [query, category]);
+  }, [query, category, emojiLang]);
 
   /** Dropped at `at` (document px): placed there. Clicked (no `at`): becomes the stamp the next clicks on the image place. */
   const place = (item: Item, at?: { x: number; y: number }, size?: SizeId) => {
@@ -107,7 +108,7 @@ export function StickerPanel({ annotator, canvas, hasDoc }: Props) {
     const info = emojiInfo(id); const src = emojiImage(id);
     if (!info || !src) return null;
     return (
-      <button key={id} type="button" className="sticker" aria-label={t(info.name)} title={t(info.name)} disabled={!hasDoc}
+      <button key={id} type="button" className="sticker" aria-label={emojiTitle(id, false)} title={emojiTitle(id)} disabled={!hasDoc}
         aria-pressed={armed?.type === 'emoji' && armed.glyph === id}
         {...handlers({ type: 'emoji', glyph: id }, info.name, src)}>
         {native ? <span className="emoji-char" aria-hidden="true">{info.char}</span> : <img src={src} alt="" draggable={false} />}
