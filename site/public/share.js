@@ -26,6 +26,8 @@ export const TEXTS = [
   key('You can go back to SkitchCraft.'), key('This link no longer works'),
   key('It was already used, or it is older than 30 minutes. Ask for a new one in the app.'), key('All set'),
   key('You can go back to SkitchCraft. Your plan shows in Shared links once the payment is confirmed.'),
+  key('Open my library'), key('Your shared pictures, from any browser.'), key('Payment cancelled'),
+  key('Nothing was charged. You can go back to SkitchCraft and try again at any time.'),
 ];
 
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.textContent.trim());

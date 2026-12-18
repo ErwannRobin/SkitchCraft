@@ -238,6 +238,8 @@ Details and status: `docs/cloud-implementation-progress.md` ("Full sync and the 
   and the account box (plan, storage, Pro buttons, sign out).
 - **Web sign-in, two ways.** From the app: `POST /api/account/web-link` (device key) returns a one-time link valid 5
   minutes. By e-mail: for accounts only; the page answers the same whether the address has an account or not; the
-  link works once for 30 minutes and signs in only on the POST of its page (as D21). The session is a cookie
+  link works once for 30 minutes and signs in only on the POST of its page (as D21). The click that confirms the
+  app's own sign-in (`/account/confirm`, D21) also signs that browser in: to the address's account, or, with none yet,
+  to the device that asked (it becomes the account when the app polls; the session follows a merge). The session is a cookie
   `__Host-sc_library` (HttpOnly, Secure, SameSite=Lax, 30 days); the server keeps only its hash. Every change is a
   POST checked against the page's own origin. The daily job deletes sign-in links after a day and ended sessions.

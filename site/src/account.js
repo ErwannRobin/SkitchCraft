@@ -8,7 +8,8 @@
 //   POST   /api/account/sign-out         this device leaves the account (its key is revoked; the app makes a new one)
 //   POST   /api/account/checkout, /portal  Stripe (src/billing.js)
 // Pages: /account/confirm?t=… shows the code and a button (a POST, so that a mail scanner opening the link signs
-// nobody in); /account/done after a payment or the customer portal.
+// nobody in); the POST also signs that browser in to the web library (src/library.js); /account/done after a payment
+// or the customer portal; /account/cancelled when the payment is left.
 import { json, normalizeEmail } from "./shared.js";
 import { bearerKey, ipHash, keyHash, randomString, sha256Hex, newSlug } from "./share-ids.js";
 import { limits, logEvent, ownerOfKey, registerDevice } from "./share.js";
@@ -17,6 +18,7 @@ import { billingConfigured, countryOf, handleCheckout, handlePortal, proPrices }
 import { escapeHtml, htmlResponse, pageLanguage, shell } from "./share-public.js";
 import { LANGUAGES } from "../public/locales/index.js";
 import { signInMail } from "./sign-in-mail.js";
+import { startSession } from "./library.js";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -282,20 +284,55 @@ export async function handleAccountApi(request, env, ctx) {
 
 const NO_STORE = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" };
 
-function page(request, status, lang, title, body) {
-  return htmlResponse(status, shell(lang, `<title>${escapeHtml(title)} · SkitchCraft</title>`, body), request, NO_STORE);
+function page(request, status, lang, title, body, headers = {}) {
+  return htmlResponse(status, shell(lang, `<title>${escapeHtml(title)} · SkitchCraft</title>`, body), request, { ...NO_STORE, ...headers });
 }
 
-const expiredBody = `<h1 class="sc-title" data-t>This link no longer works</h1>
-<p data-t>It was already used, or it is older than 30 minutes. Ask for a new one in the app.</p>`;
+const expiredBody = `<section class="sc-card">
+<h1 class="sc-title" data-t>This link no longer works</h1>
+<p data-t>It was already used, or it is older than 30 minutes. Ask for a new one in the app.</p>
+</section>`;
 
-/** /account/confirm (GET: the code and a button; POST: confirms) and /account/done. */
+/** After a sign-in or a payment: back to the app, or on to the web library (src/library.js). */
+const libraryLink = `<a class="sc-button sc-get sc-wide" href="/library" data-t>Open my library</a>
+<p class="sc-note" data-t>Your shared pictures, from any browser.</p>`;
+
+const signedInBody = `<section class="sc-card">
+<p class="sc-check" aria-hidden="true">✓</p>
+<h1 class="sc-title" data-t>You are signed in</h1>
+<p data-t>You can go back to SkitchCraft.</p>
+${libraryLink}
+</section>`;
+
+/**
+ * Whom the browser that confirms a sign-in sees in the web library: the account of the address, or, when it has none
+ * yet, the device that asked (it becomes the account once the app polls; a session follows a later merge).
+ */
+async function libraryOwnerOf(env, row) {
+  const account = await env.SHARE_DB.prepare("SELECT owner_id FROM accounts WHERE email = ?").bind(row.email).first();
+  if (account) return account.owner_id;
+  const device = await env.SHARE_DB.prepare("SELECT owner_id FROM device_keys WHERE key_hash = ? AND revoked_at IS NULL").bind(row.key_hash).first();
+  return device?.owner_id ?? null;
+}
+
+/** /account/confirm (GET: the code and a button; POST: confirms), /account/done and /account/cancelled (Stripe). */
 export async function handleAccountPage(request, env) {
   const url = new URL(request.url);
   const lang = pageLanguage(request);
   if (url.pathname === "/account/done") {
-    return page(request, 200, lang, "SkitchCraft", `<h1 class="sc-title" data-t>All set</h1>
-<p data-t>You can go back to SkitchCraft. Your plan shows in Shared links once the payment is confirmed.</p>`);
+    return page(request, 200, lang, "SkitchCraft", `<section class="sc-card">
+<p class="sc-check" aria-hidden="true">✓</p>
+<h1 class="sc-title" data-t>All set</h1>
+<p data-t>You can go back to SkitchCraft. Your plan shows in Shared links once the payment is confirmed.</p>
+${libraryLink}
+</section>`);
+  }
+  if (url.pathname === "/account/cancelled") {
+    return page(request, 200, lang, "SkitchCraft", `<section class="sc-card">
+<h1 class="sc-title" data-t>Payment cancelled</h1>
+<p data-t>Nothing was charged. You can go back to SkitchCraft and try again at any time.</p>
+${libraryLink}
+</section>`);
   }
   if (url.pathname !== "/account/confirm") return env.ASSETS.fetch(request);
   if (!env.SHARE_DB) return page(request, 503, lang, "SkitchCraft", "<p>Please try again in a minute.</p>");
@@ -307,22 +344,27 @@ export async function handleAccountPage(request, env) {
     token = new URLSearchParams(text).get("t") ?? "";
   }
   const row = TOKEN.test(token)
-    ? await env.SHARE_DB.prepare("SELECT id, email, code, device_label, status, expires_at FROM sign_ins WHERE token_hash = ?").bind(await tokenHash(token)).first()
+    ? await env.SHARE_DB.prepare("SELECT id, email, key_hash, code, device_label, status, expires_at FROM sign_ins WHERE token_hash = ?").bind(await tokenHash(token)).first()
     : null;
   if (!row || row.status !== "pending" || now(env) > row.expires_at) {
     if (row && (row.status === "confirmed" || row.status === "done")) {
-      return page(request, 200, lang, "SkitchCraft", `<h1 class="sc-title" data-t>You are signed in</h1><p data-t>You can go back to SkitchCraft.</p>`);
+      return page(request, 200, lang, "SkitchCraft", signedInBody);
     }
     return page(request, 410, lang, "SkitchCraft", expiredBody);
   }
   if (request.method === "POST") {
-    await env.SHARE_DB.prepare("UPDATE sign_ins SET status = 'confirmed', confirmed_at = ? WHERE id = ? AND status = 'pending'").bind(now(env), row.id).run();
-    return page(request, 200, lang, "SkitchCraft", `<h1 class="sc-title" data-t>You are signed in</h1><p data-t>You can go back to SkitchCraft.</p>`);
+    const confirmed = await env.SHARE_DB.prepare("UPDATE sign_ins SET status = 'confirmed', confirmed_at = ? WHERE id = ? AND status = 'pending'").bind(now(env), row.id).run();
+    const headers = {};
+    const ownerId = confirmed?.meta?.changes ? await libraryOwnerOf(env, row) : null;
+    if (ownerId) headers["Set-Cookie"] = await startSession(env, ownerId);
+    return page(request, 200, lang, "SkitchCraft", signedInBody, headers);
   }
-  return page(request, 200, lang, "SkitchCraft", `<h1 class="sc-title" data-t>Sign in to SkitchCraft</h1>
-<p><span data-t>Account:</span> <strong>${escapeHtml(row.email)}</strong>${row.device_label ? ` · <span>${escapeHtml(row.device_label)}</span>` : ""}</p>
+  return page(request, 200, lang, "SkitchCraft", `<section class="sc-card">
+<h1 class="sc-title" data-t>Sign in to SkitchCraft</h1>
+<p class="sc-who"><span data-t>Account:</span> <strong>${escapeHtml(row.email)}</strong>${row.device_label ? ` · <span>${escapeHtml(row.device_label)}</span>` : ""}</p>
 <p data-t>Check that the app shows this code:</p>
-<p class="sc-code">${escapeHtml(row.code)}</p>
-<form method="post" action="/account/confirm"><input type="hidden" name="t" value="${escapeHtml(token)}"><button type="submit" data-t>Sign in</button></form>
-<p class="sc-note" data-t>If the codes differ, or if you did not ask to sign in, close this page.</p>`);
+<p class="sc-code" translate="no">${escapeHtml(row.code)}</p>
+<form method="post" action="/account/confirm"><input type="hidden" name="t" value="${escapeHtml(token)}"><button class="sc-button sc-get sc-wide" type="submit" data-t>Sign in</button></form>
+<p class="sc-note" data-t>If the codes differ, or if you did not ask to sign in, close this page.</p>
+</section>`);
 }

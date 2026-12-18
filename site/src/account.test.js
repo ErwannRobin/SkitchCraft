@@ -49,6 +49,7 @@ async function signIn(env, key = DEVICE_KEY, email = "ada@example.com") {
   assert.ok((await page.text()).includes(code), "the page shows the app's code");
   const confirmed = await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${token}` }));
   assert.equal(confirmed.status, 200);
+  assert.ok((await confirmed.text()).includes('href="/library"'), "the signed-in page links to the web library");
   const polled = await api(env, `/api/account/sign-in/${request}`, { key });
   return { request, code, mail, link, token, polled: await polled.json() };
 }
@@ -83,7 +84,12 @@ test("sign-in by e-mail link: the link's page confirms with a POST, the app's po
 
   const token = new URL(link).searchParams.get("t");
   const post = (t) => call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${t}` }));
-  assert.equal((await post(token)).status, 200);
+  assert.equal(page.headers.get("Set-Cookie"), null, "the GET signs no browser in");
+  const confirmed = await post(token);
+  assert.equal(confirmed.status, 200);
+  // The click also signs this browser in to the web library.
+  const cookie = /^(__Host-sc_library=[^;]*)/.exec(confirmed.headers.get("Set-Cookie") ?? "")?.[1];
+  assert.ok(cookie, "a library session");
   const done = await (await api(env, `/api/account/sign-in/${request}`)).json();
   assert.equal(done.status, "done");
   assert.equal(done.account.signed_in, true);
@@ -94,6 +100,11 @@ test("sign-in by e-mail link: the link's page confirms with a POST, the app's po
   assert.deepEqual(list.exports.map((x) => x.url), [pic.url]);
   // The link works once.
   assert.equal((await get(env, path(link) + new URL(link).search)).status, 200, "used: says signed in");
+  const library = await get(env, "/library", { Cookie: cookie });
+  assert.equal(library.status, 200);
+  assert.ok((await library.text()).includes("ada@example.com"), "the library of the new account");
+  const again = await post(token);
+  assert.equal(again.headers.get("Set-Cookie"), null, "a used link starts no other session");
   assert.equal((await api(env, "/api/account/sign-in", { method: "POST", body: { email: "ada@example.com" } })).status, 409, "already signed in");
 });
 
@@ -296,6 +307,10 @@ test("checkout and portal need a signed-in account; checkout asks Stripe for the
   assert.equal(sent.get("subscription_data[metadata][owner_id]"), owner);
   assert.equal(sent.get("customer_email"), "ada@example.com");
   assert.equal(sent.get("currency"), "eur");
+  assert.equal(sent.get("success_url"), `${ORIGIN}/account/done`);
+  assert.equal(sent.get("cancel_url"), `${ORIGIN}/account/cancelled`, "a cancelled payment does not say all set");
+  const cancelled = await (await get(env, "/account/cancelled")).text();
+  assert.ok(cancelled.includes("Payment cancelled") && !cancelled.includes("All set") && cancelled.includes('href="/library"'));
   assert.equal((await api(env, "/api/account/checkout", { method: "POST", body: { interval: "week" } })).status, 400);
   assert.equal((await api(env, "/api/account/portal", { method: "POST" })).status, 404, "no customer yet");
   // Without Stripe configured, the app offers no purchase.

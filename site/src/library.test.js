@@ -268,7 +268,8 @@ test("the web library: sign-in by e-mail for an account, with a click on the lin
   assert.equal(report.web_sessions, 1);
   assert.ok(report.web_links >= 2);
   const left = await env.SHARE_DB.prepare("SELECT (SELECT COUNT(*) FROM web_links) AS links, (SELECT COUNT(*) FROM web_sessions) AS sessions").first();
-  assert.deepEqual({ ...left }, { links: 0, sessions: 0 });
+  // Left: the session that the click on the app's sign-in page opened (still valid).
+  assert.deepEqual({ ...left }, { links: 0, sessions: 1 });
 });
 
 test("the web library follows a device that later signed in to an account", async () => {
