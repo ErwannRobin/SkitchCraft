@@ -694,4 +694,5 @@ export default {
   "Your library": "Je bibliotheek",
   "Your library on skitchcraft.com lists every picture you shared, with its views and details. There you can copy, rename, download or delete it, and download the editable file of a full sync. Open it from Shared links in the app, or sign in there with the e-mail address of your account.": "Je bibliotheek op skitchcraft.com toont elke afbeelding die je hebt gedeeld, met weergaven en details. Daar kun je een afbeelding kopiëren, hernoemen, downloaden of verwijderen, en het bewerkbare bestand van een volledige synchronisatie downloaden. Open hem via Gedeelde links in de app, of log daar in met het e-mailadres van je account.",
   "Delete a link at any time from your library on skitchcraft.com. The link stops working within minutes.": "Verwijder een link op elk moment in je bibliotheek op skitchcraft.com. De link werkt binnen enkele minuten niet meer.",
+  "Listed on MacNative": "Vermeld op MacNative",
 };

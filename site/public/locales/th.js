@@ -694,4 +694,5 @@ export default {
   "Your library": "คลังของคุณ",
   "Your library on skitchcraft.com lists every picture you shared, with its views and details. There you can copy, rename, download or delete it, and download the editable file of a full sync. Open it from Shared links in the app, or sign in there with the e-mail address of your account.": "คลังของคุณบน skitchcraft.com แสดงทุกภาพที่คุณแชร์ พร้อมจำนวนการเปิดดูและรายละเอียด ที่นั่นคุณสามารถคัดลอก เปลี่ยนชื่อ ดาวน์โหลด หรือลบภาพ และดาวน์โหลดไฟล์ที่แก้ไขได้ของการซิงค์แบบเต็มได้ เปิดคลังจาก “ลิงก์ที่แชร์” ในแอป หรือลงชื่อเข้าใช้ที่นั่นด้วยอีเมลของบัญชีคุณ",
   "Delete a link at any time from your library on skitchcraft.com. The link stops working within minutes.": "ลบลิงก์ได้ทุกเมื่อจากคลังของคุณบน skitchcraft.com ลิงก์จะใช้ไม่ได้ภายในไม่กี่นาที",
+  "Listed on MacNative": "อยู่ในรายชื่อบน MacNative",
 };

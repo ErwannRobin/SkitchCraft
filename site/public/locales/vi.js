@@ -694,4 +694,5 @@ export default {
   "Your library": "Thư viện của bạn",
   "Your library on skitchcraft.com lists every picture you shared, with its views and details. There you can copy, rename, download or delete it, and download the editable file of a full sync. Open it from Shared links in the app, or sign in there with the e-mail address of your account.": "Thư viện của bạn trên skitchcraft.com liệt kê mọi ảnh bạn đã chia sẻ, kèm lượt xem và chi tiết. Ở đó bạn có thể sao chép, đổi tên, tải xuống hoặc xóa ảnh, và tải tệp có thể chỉnh sửa của một lần đồng bộ đầy đủ. Mở thư viện từ Liên kết đã chia sẻ trong ứng dụng, hoặc đăng nhập ở đó bằng địa chỉ email của tài khoản.",
   "Delete a link at any time from your library on skitchcraft.com. The link stops working within minutes.": "Xóa liên kết bất cứ lúc nào trong thư viện của bạn trên skitchcraft.com. Liên kết ngừng hoạt động trong vài phút.",
+  "Listed on MacNative": "Có mặt trên MacNative",
 };
