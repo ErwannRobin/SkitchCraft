@@ -87,13 +87,13 @@ export function notices(env, lang, plan = null) {
     .slice(0, 10);
 }
 
-/** Addresses of the site. `/pricing` and the terms do not exist yet: the pricing goes to /cloud, the terms are null. */
+/** Addresses of the site (C2: the apps never build them). */
 export function siteUrls(env, origin) {
   const status = typeof env.STATUS_URL === "string" && /^https:\/\//.test(env.STATUS_URL) ? env.STATUS_URL : null;
   return {
     cloud: `${origin}/cloud`,
-    pricing: `${origin}/cloud`, // TODO(#287 package 9): `${origin}/pricing` once the page exists
-    terms: null, // TODO(#287 package 9): the terms page
+    pricing: `${origin}/pricing`,
+    terms: `${origin}/terms`,
     privacy: `${origin}/privacy`,
     help: `${origin}/feedback`,
     status,

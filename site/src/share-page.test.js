@@ -161,7 +161,7 @@ test("410: deleted, expired or removed, never with the title", async () => {
   assert.match(html, /<html lang="de">/);
   assert.ok(!html.includes("Bad one"));
   assert.ok(!html.includes("This picture was removed"), "in German");
-  assert.ok(html.includes('href="/de/cloud"'), "the rules, in the language");
+  assert.ok(html.includes('href="/de/cloud#rules"'), "the rules, in the language");
 });
 
 test("404: a designed page with one next step", async () => {

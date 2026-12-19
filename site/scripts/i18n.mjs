@@ -1,6 +1,6 @@
 // Writes the pages in every language: public/<code>/index.html from public/index.html (the English page) and
 // public/locales/<code>.js, public/<code>/privacy.html, feedback.html and linux.html from public/privacy.html, feedback.html and
-// linux.html (and cloud.html, assets.html likewise), public/<code>/404.html from
+// linux.html (and cloud.html, pricing.html, terms.html, assets.html likewise), public/<code>/404.html from
 // public/404.html (the page not found), and public/sitemap.xml. Run by `npm run i18n`, and before `npm run dev` and `npm run deploy`. The copies are
 // git-ignored.
 //
@@ -20,7 +20,7 @@ export const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
 export const CARD = fileURLToPath(new URL('../og/card.html', import.meta.url));
 const ORIGIN = 'https://skitchcraft.com';
 /** The pages that exist in every language; the English source of each is public/<name>.html. */
-export const PAGES = ['index', 'privacy', 'feedback', 'linux', 'cloud', 'assets', '404'];
+export const PAGES = ['index', 'privacy', 'feedback', 'linux', 'cloud', 'pricing', 'terms', 'assets', '404'];
 /** The pages listed in the sitemap: all but the page not found, which is marked noindex. */
 export const INDEXED = PAGES.filter((name) => name !== '404');
 const ATTRS = new Set(['alt', 'aria-label', 'title', 'placeholder', 'data-alt', 'data-cap']);
@@ -30,6 +30,9 @@ const KEEP = new Set([
   'SkitchCraft', 'SkitchCraft Cloud', 'Skitch', 'CleanShot X', 'Shottr', 'Flameshot', 'ShareX', 'macOS', 'Windows', 'Linux', '© 2026 SkitchCraft',
   'skitchcraft.com', '⌘', 'K', 'Dashboard', 'lumen-production', 'sk_live_9fK2mQ7xTr4bZ1', 'Website', ...LANGUAGES.map((l) => l.name),
   'x86_64', 'ARM64', 'curl -fsSL https://skitchcraft.com/install.sh | sh',
+  // The plan names (as the service lists them) and the sample addresses of the Cloud page.
+  'Pro', 'Studio', 'skitchcraft.com/s/k7Qm2xTa4b', 'https://skitchcraft.com/s/k7Qm2xTa4b', 'https://skitchcraft.com/s/k7Qm2xTa4b.png',
+  'curl -H "Accept: text/markdown" https://skitchcraft.com/s/k7Qm2xTa4b',
 ]);
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const LETTER = /\p{L}/u;
@@ -177,7 +180,9 @@ export function renderPage(html, page, code, dict, name = 'index') {
   // The other pages, in the language (swap above checked the home page has them).
   out = out.replaceAll('href="/privacy"', `href="/${code}/privacy"`).replaceAll('href="/feedback"', `href="/${code}/feedback"`)
     .replaceAll('href="/linux"', `href="/${code}/linux"`).replaceAll('href="/linux?', `href="/${code}/linux?`)
-    .replaceAll('href="/cloud"', `href="/${code}/cloud"`).replaceAll('href="/assets"', `href="/${code}/assets"`);
+    .replaceAll('href="/cloud"', `href="/${code}/cloud"`).replaceAll('href="/cloud#', `href="/${code}/cloud#`)
+    .replaceAll('href="/pricing"', `href="/${code}/pricing"`).replaceAll('href="/terms"', `href="/${code}/terms"`)
+    .replaceAll('href="/assets"', `href="/${code}/assets"`);
   swap('<label class="lang-pick" data-code="en">', `<label class="lang-pick" data-code="${code}">`);
   swap('<option value="en" lang="en" selected>', '<option value="en" lang="en">');
   swap(`<option value="${code}" lang="${code}">`, `<option value="${code}" lang="${code}" selected>`);

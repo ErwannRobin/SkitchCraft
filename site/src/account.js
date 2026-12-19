@@ -31,11 +31,11 @@ import { clientLabel, clientOf } from "./client.js";
 import { desiredRecipe, isPaid, reconcileRenditions, storageLimit, storageUsed } from "./share-plans.js";
 import { billingConfigured, cancelSubscriptionNow, countryOf, handleCheckout, handlePortal, planOfPrice, proPrices } from "./billing.js";
 import { notices, planCatalog, planOf, upgradesFrom } from "./cloud-config.js";
-import { escapeHtml, htmlResponse, pageLanguage, shell } from "./share-public.js";
+import { escapeHtml, htmlResponse, localPath, pageLanguage, shell } from "./share-public.js";
 import { LANGUAGES } from "../public/locales/index.js";
 import { translator } from "./translate.js";
 import { signInMail } from "./sign-in-mail.js";
-import { startSession } from "./library.js";
+import { sessionOf, startSession } from "./library.js";
 import { observed } from "./health.js";
 import { handleMailPage, serviceNotices, welcomeMail } from "./messages.js";
 
@@ -514,23 +514,62 @@ async function libraryOwnerOf(env, row) {
   return device?.owner_id ?? null;
 }
 
+/** The way back to the app after a payment (the deep link of 5.3 P), and what to do when it does not open. */
+const backToApp = (t) => `<a class="sc-button sc-get sc-wide" href="skitchcraft://cloud/account">${escapeHtml(t("Back to SkitchCraft"))}</a>
+<p class="sc-note">${escapeHtml(t("SkitchCraft did not open? Switch to it yourself: it shows your plan by itself within a minute. You can close this tab."))}</p>`;
+
+/**
+ * /account/done, where Stripe sends the browser back after a payment and after the customer portal (issue #287 §3.8,
+ * docs/mockups/cloud/pricing.html). The page claims only what it knows: a browser signed in to the web library on a
+ * paid plan sees that plan and what it gives; any other browser (the app opened the payment page: no session there)
+ * is told that the plan shows in SkitchCraft once the payment is confirmed.
+ */
+async function donePage(request, env, lang) {
+  const t = await translator(lang);
+  const session = env.SHARE_DB ? await sessionOf(request, env).catch(() => null) : null;
+  const plan = session && isPaid(session.owner.plan) ? planOf(planCatalog(env), session.owner.plan) : null;
+  if (plan) {
+    const benefits = [
+      t("{storage} of storage", { storage: sizeText(plan.storage, lang) }),
+      t("No strip, also on pictures already shared"),
+      t("Links kept for as long as you subscribe"),
+    ];
+    return `<section class="sc-card">
+<p class="sc-check" aria-hidden="true">✓</p>
+<h1 class="sc-title">${escapeHtml(t("You are on {plan}", { plan: t(plan.label) }))}</h1>
+<p>${escapeHtml(t("Stripe sends the receipts by e-mail. Manage the subscription from your library or the app."))}</p>
+<ul class="sc-benefits">${benefits.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul>
+${backToApp(t)}
+${libraryLink}
+</section>`;
+  }
+  return `<section class="sc-card" role="status">
+<p class="sc-check" aria-hidden="true">✓</p>
+<h1 class="sc-title">${escapeHtml(t("Thank you"))}</h1>
+<p>${escapeHtml(t("If you paid, your plan is being updated. It usually takes a few seconds, and SkitchCraft shows it by itself."))}</p>
+${backToApp(t)}
+${libraryLink}
+</section>`;
+}
+
+/** A size in binary units, as the library writes it. */
+function sizeText(n, lang) {
+  const gb = n >= 1024 ** 3;
+  return `${new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(n / 1024 ** (gb ? 3 : 2))} ${gb ? "GB" : "MB"}`;
+}
+
 /** /account/confirm (GET: the code and a button; POST: confirms), /account/done and /account/cancelled (Stripe). */
 export async function handleAccountPage(request, env) {
   const url = new URL(request.url);
   const lang = pageLanguage(request);
-  if (url.pathname === "/account/done") {
-    return page(request, 200, lang, "SkitchCraft", `<section class="sc-card">
-<p class="sc-check" aria-hidden="true">✓</p>
-<h1 class="sc-title" data-t>All set</h1>
-<p data-t>You can go back to SkitchCraft. Your plan shows in Shared links once the payment is confirmed.</p>
-${libraryLink}
-</section>`);
-  }
+  if (url.pathname === "/account/done") return page(request, 200, lang, "SkitchCraft", await donePage(request, env, lang));
   if (url.pathname === "/account/cancelled") {
+    const t = await translator(lang);
     return page(request, 200, lang, "SkitchCraft", `<section class="sc-card">
-<h1 class="sc-title" data-t>Payment cancelled</h1>
-<p data-t>Nothing was charged. You can go back to SkitchCraft and try again at any time.</p>
-${libraryLink}
+<h1 class="sc-title">${escapeHtml(t("No payment was made"))}</h1>
+<p>${escapeHtml(t("You left the payment page. Nothing changed: you are still on the Free plan."))}</p>
+${backToApp(t)}
+<a class="sc-button sc-wide" href="${localPath(lang, "/pricing")}">${escapeHtml(t("See plans"))}</a>
 </section>`);
   }
   if (url.pathname === "/account/mail") return handleMailPage(request, env);

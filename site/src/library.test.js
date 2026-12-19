@@ -417,3 +417,19 @@ test("Cloudflare runs the Worker first for every library address (static files a
   // The library's script is a static file, served as such.
   assert.ok(!matches("/library.js"));
 });
+
+test("/account/done: a browser signed in on a paid plan sees that plan, any other one claims nothing", async () => {
+  const env = makeShareEnv();
+  assert.equal((await call(env, publishRequest(makePng(40, 30)))).status, 201);
+  const { cookie } = await openFromApp(env);
+  const free = await (await page(env, "/account/done", { cookie })).text();
+  assert.ok(free.includes("Thank you") && !free.includes("You are on"), "still on Free: no plan claimed");
+  const owner = await env.SHARE_DB.prepare("SELECT owner_id FROM web_sessions").first();
+  await env.SHARE_DB.prepare("UPDATE owners SET plan = ? WHERE id = ?").bind("pro", owner.owner_id).run();
+  const pro = await (await page(env, "/account/done", { cookie })).text();
+  assert.ok(pro.includes("You are on Pro"), "the plan of the session");
+  assert.ok(pro.includes("50 GB of storage"), "its storage, from the plan list");
+  assert.ok(pro.includes('href="skitchcraft://cloud/account"'), "back to the app");
+  const none = await (await page(env, "/account/done")).text();
+  assert.ok(!none.includes("You are on"));
+});

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SkitchCraft Cloud</title>
-<meta name="description" content="SkitchCraft Cloud turns a picture into a link: what becomes public, the limits, how long a link lasts and how to delete it.">
+<meta name="description" content="SkitchCraft Cloud turns a picture into a link in one click. See what it gives, how it keeps your pictures private, the plans and the rules.">
 <meta name="theme-color" content="#ffffff">
 <link rel="canonical" href="https://skitchcraft.com/cloud">
 <link rel="alternate" hreflang="x-default" href="https://skitchcraft.com/cloud">
@@ -32,9 +32,12 @@
 <script src="/lang.js"></script>
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/cloud-tokens.css">
+<link rel="stylesheet" href="/cloud-site.css">
 <script type="module" src="/legal.js"></script>
+<script type="module" src="/cloud-site.js"></script>
 </head>
-<body class="legal-page cloud-page">
+<body class="cs-page cloud-page">
 <header class="top">
   <a class="brand" href="/" aria-label="SkitchCraft, home">
     <img src="/img/icon.png" width="36" height="36" alt="">
@@ -77,63 +80,121 @@
   <a data-i18n class="btn btn-ink" href="/#download">Download</a>
 </header>
 
-<main class="wrap legal">
-  <h1>SkitchCraft Cloud</h1>
+<main class="cs" id="main">
+  <section class="wrap cs-hero" aria-labelledby="cs-title">
+    <div>
+      <p class="cs-eyebrow">SkitchCraft Cloud</p>
+      <h1 data-i18n class="cs-display" id="cs-title">A link for every picture, in one click.</h1>
+      <p data-i18n class="cs-lede">Capture your screen, point at what matters, and choose Share link. The link is copied: paste it anywhere and people see the picture at once.</p>
+      <div class="cs-row">
+        <a data-i18n class="btn btn-pink" href="/#download">Download SkitchCraft</a>
+        <a data-i18n class="btn btn-line" href="/pricing">See plans</a>
+      </div>
+      <p data-i18n class="cs-fine">Free to start. You can share your first links before you even sign in.</p>
+    </div>
+    <div class="cs-flow" role="img" aria-label="Three steps: a screenshot in SkitchCraft, its link copied, and the picture shown in a chat">
+      <div class="cs-step"><span class="cs-n">1</span><div><h3 data-i18n>Capture and annotate</h3><div class="cs-mini"><div class="cs-mini-bar"><i></i><i></i><i></i><b data-i18n>Share link</b></div><img src="/img/shot-simple-light.jpg" alt="" width="640" height="400" loading="lazy"></div></div></div>
+      <div class="cs-step"><span class="cs-n">2</span><div><h3 data-i18n>The link is copied</h3><div class="cs-pill"><span>skitchcraft.com/s/k7Qm2xTa4b</span><span data-i18n class="cs-ok">Copied</span></div></div></div>
+      <div class="cs-step"><span class="cs-n">3</span><div><h3 data-i18n>Everyone sees it in the chat</h3><div class="cs-chat"><div class="cs-bubble"><span class="cs-url">skitchcraft.com/s/k7Qm2xTa4b</span><span class="cs-unfurl"><img src="/img/shot-simple-light.jpg" alt="" width="640" height="400" loading="lazy"><b data-i18n>Login button misaligned</b><small>skitchcraft.com</small></span></div><p data-i18n class="cs-reply">Got it, fixing the margin now.</p></div></div></div>
+    </div>
+  </section>
 
-  <p data-i18n>SkitchCraft Cloud turns a picture into a link. In the desktop app, choose Share link: the picture is uploaded
-  to skitchcraft.com and its link is copied.</p>
+  <section class="cs-band cs-alt" aria-labelledby="cs-benefits">
+    <div class="wrap">
+      <h2 data-i18n class="cs-h2" id="cs-benefits">Made for showing, not for storing</h2>
+      <div class="cs-three">
+        <article class="cs-card"><h3 data-i18n>One click, one link</h3><p data-i18n>No upload page, no settings. The link is on your clipboard before you switch windows, and the preview shows in chats, tickets and mails.</p></article>
+        <article class="cs-card"><h3 data-i18n>What you hide stays hidden</h3><p data-i18n>Redactions are burned into the picture before it leaves your computer. Nobody can recover what is under them, not even us.</p></article>
+        <article class="cs-card"><h3 data-i18n>Change it later</h3><p data-i18n>Keep an editable copy, private to you, and open it again with its annotations on any device. Folders, tags and views keep your links in order.</p></article>
+      </div>
+    </div>
+  </section>
 
-  <h2 data-i18n>Your picture becomes public</h2>
-  <p data-i18n>Anyone with the link can see the picture and its title, which is the file name. There is no password. Search
-  engines are asked not to list shared pictures, but a link can be passed on, and a picture can be copied by whoever
-  sees it.</p>
+  <section class="cs-band cs-night" aria-labelledby="cs-ai">
+    <div class="wrap cs-split">
+      <div>
+        <h2 data-i18n class="cs-h2" id="cs-ai">Ready for AI tools and scripts</h2>
+        <p data-i18n class="cs-lede">Paste a link into an AI assistant or a bug tracker: the raw file is one address away, with the exact bytes you shared. Ask for Markdown and the page answers in Markdown, with the picture, its size and its addresses.</p>
+      </div>
+      <pre class="cs-code"><span class="cs-c"># <span data-i18n>the page people see</span></span>
+https://skitchcraft.com/s/k7Qm2xTa4b
+<span class="cs-c"># <span data-i18n>the picture itself, exact bytes</span></span>
+https://skitchcraft.com/s/k7Qm2xTa4b.png
+<span class="cs-c"># <span data-i18n>the same page, as Markdown</span></span>
+curl -H "Accept: text/markdown" https://skitchcraft.com/s/k7Qm2xTa4b</pre>
+    </div>
+  </section>
 
-  <h2 data-i18n>What is uploaded</h2>
-  <p data-i18n>The picture as you see it, without camera or location data. Redactions are burned in before the upload. A
-  description of your annotations (their shape, place and text) is stored with the picture.</p>
+  <section class="cs-band" aria-labelledby="cs-private">
+    <div class="wrap">
+      <h2 data-i18n class="cs-h2" id="cs-private">Private by design</h2>
+      <p data-i18n class="cs-lede">A link is public: anyone who has it can see the picture. Everything else stays yours.</p>
+      <ul class="cs-checks">
+        <li><b data-i18n>Nothing hidden leaves your computer</b><span data-i18n>Redactions are burned in, and camera and location data are removed before the upload.</span></li>
+        <li><b data-i18n>Not listed by search engines</b><span data-i18n>Shared pages ask search engines not to list them. Only people with the link find them.</span></li>
+        <li><b data-i18n>Your library is yours alone</b><span data-i18n>Folders, tags, views and editable copies are private. Visitors see the picture and its title, nothing more.</span></li>
+        <li><b data-i18n>Delete at any time</b><span data-i18n>A deleted link stops working within minutes, everywhere, and its editable copy goes with it.</span></li>
+      </ul>
+    </div>
+  </section>
 
-  <h2 data-i18n>Full sync</h2>
-  <p data-i18n>With full sync, the editable file (.skitchcraft) is uploaded too, so you can open and change the drawing on
-  any of your devices. Redactions, and whatever lies under them, are burned into it first. Only you can download it:
-  people with the link see the picture only. It counts toward your storage. Choose full sync when you share, or make it
-  the default in the app's Settings.</p>
+  <section class="cs-band cs-alt" id="plans" aria-labelledby="cs-plans">
+    <div class="wrap">
+      <h2 data-i18n class="cs-h2" id="cs-plans">Plans</h2>
+      <p data-i18n class="cs-lede">Start free. Move to Pro when the strip or the storage gets in your way.</p>
+      <ul class="cs-plans" data-plans aria-label="Plans">
+        <li class="cs-plan"><h3 data-i18n>Free</h3><ul><li data-i18n>The SkitchCraft strip under each new picture</li><li data-i18n>A picture nobody views for a long time expires</li><li data-i18n>Folders, tags and editable copies</li></ul></li>
+        <li class="cs-plan cs-hl"><h3>Pro</h3><ul><li data-i18n>More storage</li><li data-i18n>No strip, also on pictures already shared</li><li data-i18n>Links kept for as long as you subscribe</li></ul></li>
+      </ul>
+      <p class="cs-more"><a data-i18n href="/pricing">Compare the plans and the answers about payment</a></p>
+    </div>
+  </section>
 
-  <h2 data-i18n>Your library</h2>
-  <p data-i18n>Your library on skitchcraft.com lists every picture you shared, with its views and details. There you can
-  copy, rename, download or delete it, and download the editable file of a full sync. Open it from Shared links in the
-  app, or sign in there with the e-mail address of your account.</p>
+  <section class="cs-band" aria-labelledby="cs-faq">
+    <div class="wrap cs-faq">
+      <h2 data-i18n class="cs-h2" id="cs-faq">Questions and answers.</h2>
+      <div>
+        <details open><summary data-i18n>Do I need an account?</summary><p data-i18n>Not for your first links: they belong to your device. Sign in with your e-mail address to see them on all your devices and to choose a plan.</p></details>
+        <details><summary data-i18n>Who can see my picture?</summary><p data-i18n>Anyone with the link, and nobody else. There is no password, so share the link only with people you trust.</p></details>
+        <details><summary data-i18n>How long does a link last?</summary><p data-i18n>On Free, as long as people keep viewing it: a link nobody views for a long time expires, and the app shows its date. On Pro, for as long as you subscribe.</p></details>
+        <details><summary data-i18n>What is the strip?</summary><p data-i18n>A thin “Made with SkitchCraft” band under pictures shared on the Free plan. Pro removes it, also from pictures already shared.</p></details>
+      </div>
+    </div>
+  </section>
 
-  <h2 data-i18n>Limits</h2>
-  <ul>
-    <li data-i18n>25 MB and 100 megapixels per picture.</li>
-    <li data-i18n>30 uploads per hour and 200 per day.</li>
-    <li data-i18n>Pictures only: no animations or videos.</li>
-  </ul>
+  <section class="cs-band cs-alt" id="rules" aria-labelledby="cs-rules">
+    <div class="wrap">
+      <h2 data-i18n class="cs-h2" id="cs-rules">The rules</h2>
+      <p data-i18n class="cs-lede">What happens to a picture when you share it, in plain words.</p>
+      <div class="cs-rules">
+        <section><h3 data-i18n>Your picture becomes public</h3><p data-i18n>Anyone with the link can see the picture and its title, which is the file name. There is no password. Search engines are asked not to list shared pictures, but a link can be passed on, and a picture can be copied by whoever sees it.</p></section>
+        <section><h3 data-i18n>What is uploaded</h3><p data-i18n>The picture as you see it, without camera or location data. Redactions are burned in before the upload. A description of your annotations (their shape, place and text) is stored with the picture.</p></section>
+        <section><h3 data-i18n>Editable copy</h3><p data-i18n>If you keep an editable copy, the editable file (.skitchcraft) is uploaded too, so you can open and change the drawing on any of your devices. Redactions, and whatever lies under them, are burned into it first. Only you can download it: people with the link see the picture only. It counts toward your storage. Choose it when you share, or make it the default in the app’s Settings.</p></section>
+        <section><h3 data-i18n>Your library</h3><p data-i18n>Your library lists every picture you shared, with its views and details: in the app’s Cloud library, and on skitchcraft.com, where you sign in with the e-mail address of your account. There you can copy, rename, download or delete a picture, and download its editable copy.</p></section>
+        <section><h3 data-i18n>Limits</h3><ul><li data-i18n data-limit="size">A size and a resolution limit per picture.</li><li data-i18n data-limit="rate">A number of uploads per hour and per day.</li><li data-i18n>Pictures only: no animations or videos.</li></ul></section>
+        <section><h3 data-i18n>Free and Pro</h3><p data-i18n>Free comes with less storage and a thin “Made with SkitchCraft” strip under each new picture. Pro gives more storage, no strip (on pictures shared earlier too), and keeps pictures while you subscribe. Sign in and choose a plan from the Cloud library in the app. The figures are on the <a href="/pricing">pricing page</a>.</p></section>
+        <section><h3 data-i18n>How long a link lasts</h3><p data-i18n data-limit="expiry">On Free, a link works as long as someone views it from time to time; after a long time without views it expires. On Pro, it stays for as long as you subscribe.</p></section>
+        <section><h3 data-i18n>Deleting a link</h3><p data-i18n>Delete a link at any time from your library. The link stops working within minutes.</p></section>
+        <section><h3 data-i18n>Reporting a picture</h3><p data-i18n>Every shared picture's page has a report form. Pictures that are illegal or abusive are removed.</p></section>
+        <section><h3 data-i18n>Privacy and terms</h3><p data-i18n>Read our <a href="/privacy">privacy policy</a> and the <a href="/terms">terms of SkitchCraft Cloud</a>.</p></section>
+      </div>
+    </div>
+  </section>
 
-  <h2 data-i18n>Free and Pro</h2>
-  <p data-i18n>Free: 250 MB of pictures, and a thin “Made with SkitchCraft” strip under each new picture. Pro: 50 GB, no strip (on pictures shared earlier too), and pictures kept while you subscribe. Sign in and choose a plan from Shared links in the app.</p>
-
-  <h2 data-i18n>How long a link lasts</h2>
-  <p data-i18n>A link works as long as someone views it at least once a year. After a year without views it expires.</p>
-
-  <h2 data-i18n>Deleting a link</h2>
-  <p data-i18n>Delete a link at any time from your library on skitchcraft.com. The link stops working within minutes.</p>
-
-  <h2 data-i18n>Reporting a picture</h2>
-  <p data-i18n>Every shared picture's page has a report form. Pictures that are illegal or abusive are removed.</p>
-
-  <h2 data-i18n>Privacy</h2>
-  <p data-i18n>Read our <a href="/privacy">privacy policy</a>.</p>
-
+  <div class="wrap">
   <footer class="foot">
     <span>© 2026 SkitchCraft</span>
     <a data-i18n href="/">Back to the home page</a>
+    <a data-i18n href="/pricing">Pricing</a>
+    <a data-i18n href="/terms">Terms</a>
+    <a data-i18n href="/privacy">Privacy policy</a>
     <a data-i18n href="/feedback">Send feedback</a>
     <span class="foot-social">
       <a href="https://github.com/ErwannRobin/SkitchCraft" rel="me" aria-label="Source code on GitHub" title="Source code on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></a>
       <a href="https://x.com/skitchcraft" rel="me" aria-label="SkitchCraft on X" title="SkitchCraft on X"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/></svg></a>
     </span>
   </footer>
+  </div>
 </main>
 </body>
 </html>

@@ -73,4 +73,6 @@ textarea, input, select { width: 100%; font: .9rem/1.4 ui-monospace, Menlo, Cons
 .sc-code { justify-self: center; padding: 10px 22px; border: 2px dashed var(--rule); border-radius: 10px; background: var(--bg); font: 700 2.2rem/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .3em; padding-inline-start: calc(22px + .3em); }
 .sc-card form { margin: 4px 0 0; }
 .sc-wide { width: 100%; justify-content: center; min-height: 44px; border-radius: 22px; font: 600 1rem/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.sc-benefits { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; text-align: start; color: var(--fg-2); }
+.sc-benefits li::before { content: "✓ "; color: var(--accent); font-weight: 700; }
 .sc-check { justify-self: center; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 1.6rem; font-weight: 800; }

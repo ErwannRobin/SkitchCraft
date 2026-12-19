@@ -73,7 +73,7 @@ function sample(kind, many) {
     "grace-ended": { graceEnd: at, graceDays: 14, daysLeft: 0, used: 1200 * MB, freeStorage: 250 * MB, proStorage: 50 * 1024 * MB },
   }[kind];
 }
-const links = { site: ORIGIN, library: `${ORIGIN}/library`, largest: `${ORIGIN}/library?sort=size`, expiring: `${ORIGIN}/library?sort=oldest`, pricing: `${ORIGIN}/cloud`, portal: `${ORIGIN}/library/portal`, optOut: `${ORIGIN}/account/mail?u=x` };
+const links = { site: ORIGIN, library: `${ORIGIN}/library`, largest: `${ORIGIN}/library?sort=size`, expiring: `${ORIGIN}/library?sort=oldest`, pricing: `${ORIGIN}/pricing`, portal: `${ORIGIN}/library/portal`, optOut: `${ORIGIN}/account/mail?u=x` };
 const keys = new Set(await allKeys());
 
 for (const { code } of LANGUAGES) {

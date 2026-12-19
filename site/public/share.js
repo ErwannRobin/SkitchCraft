@@ -24,10 +24,13 @@ export const TEXTS = [
   key('Only confirm if you asked for this yourself, a moment ago. Nobody from SkitchCraft will ever ask you to.'),
   key('Yes, sign in'), key('No, this was not me'), key('Nobody was signed in'),
   key('The request was cancelled and the device stays signed out. Your account is safe: there is nothing else to do.'),
-  key('You are signed in'), key('You can go back to SkitchCraft.'), key('This link no longer works'), key('All set'),
-  key('You can go back to SkitchCraft. Your plan shows in Shared links once the payment is confirmed.'),
-  key('Open my library'), key('Your shared pictures, from any browser.'), key('Payment cancelled'),
-  key('Nothing was charged. You can go back to SkitchCraft and try again at any time.'),
+  key('You are signed in'), key('You can go back to SkitchCraft.'), key('This link no longer works'),
+  key('Open my library'), key('Your shared pictures, from any browser.'),
+  // The return from a payment (/account/done, /account/cancelled), written by the Worker.
+  key('No payment was made'), key('You left the payment page. Nothing changed: you are still on the Free plan.'),
+  key('Back to SkitchCraft'), key('SkitchCraft did not open? Switch to it yourself: it shows your plan by itself within a minute. You can close this tab.'),
+  key('{storage} of storage'), key('You are on {plan}'), key('Stripe sends the receipts by e-mail. Manage the subscription from your library or the app.'),
+  key('Thank you'), key('If you paid, your plan is being updated. It usually takes a few seconds, and SkitchCraft shows it by itself.'),
 ];
 
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.textContent.trim());

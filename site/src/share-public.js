@@ -299,7 +299,7 @@ function pageData(t, data = {}) {
   return JSON.stringify({ ...data, strings }).replace(/</g, "\\u003c");
 }
 
-const localPath = (lang, path) => (lang === "en" ? path : `/${lang}${path}`);
+export const localPath = (lang, path) => (lang === "en" ? path : `/${lang}${path}`);
 
 /** The page of a share address: the cloud tokens, a header, the body, a footer with the report link, the script. */
 function sharePageShell(lang, t, { head, body, data = {}, report = null, script = true }) {
@@ -571,7 +571,7 @@ async function gonePage(request, env, lang, why) {
   const pages = {
     deleted: { title: t("This picture was deleted"), icon: BIG_ICONS.trash, lines: [t("Its owner deleted it, so this link will not work again.")], strong: t("Ask the person who sent you the link for a new one."), made: true },
     expired: { title: t("This link expired"), icon: BIG_ICONS.clock, lines: [t("Nobody viewed it for {months} months, so the picture was deleted.", { months: new Intl.NumberFormat(lang).format(months) })], strong: t("Ask the person who sent you the link for a new one."), made: true },
-    removed: { title: t("This picture was removed"), icon: BIG_ICONS.alert, tone: "warn", lines: [t("It broke the rules of SkitchCraft Cloud and was taken down after a report.")], action: `<div class="sp-row sp-center"><a class="sp-btn sp-secondary" href="${localPath(lang, "/cloud")}">${escapeHtml(t("Read the rules"))}</a></div>` },
+    removed: { title: t("This picture was removed"), icon: BIG_ICONS.alert, tone: "warn", lines: [t("It broke the rules of SkitchCraft Cloud and was taken down after a report.")], action: `<div class="sp-row sp-center"><a class="sp-btn sp-secondary" href="${localPath(lang, "/cloud")}#rules">${escapeHtml(t("Read the rules"))}</a></div>` },
   };
   return htmlResponse(410, statusPage(lang, t, { ...pages[why], code: 410 }), request, { "Cache-Control": "public, max-age=60" });
 }
