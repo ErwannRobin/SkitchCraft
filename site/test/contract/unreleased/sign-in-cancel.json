@@ -1,0 +1,77 @@
+{
+  "about": "Stop waiting for a sign-in (cloud_sign_in_cancel), and sign out (cloud_sign_out): the key is revoked.",
+  "steps": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/account/sign-in",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "json": {
+          "email": "ada@example.com",
+          "device": "macOS",
+          "locale": "en"
+        }
+      },
+      "expect": {
+        "status": 202
+      },
+      "save": {
+        "request": "request"
+      }
+    },
+    {
+      "name": "cancel",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/account/sign-in/{{request}}",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/account/sign-in/{{request}}",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "status": "cancelled"
+        }
+      }
+    },
+    {
+      "name": "sign out a device that is not signed in",
+      "request": {
+        "method": "POST",
+        "path": "/api/account/sign-out",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 409,
+        "body": {
+          "error": "not_signed_in"
+        }
+      }
+    }
+  ]
+}

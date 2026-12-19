@@ -1,0 +1,326 @@
+{
+  "about": "The folder commands of cloud_library.rs: list, create (root and inside), rename, move, delete, delete with its pictures.",
+  "steps": [
+    {
+      "name": "a device never seen: no folder",
+      "request": {
+        "method": "GET",
+        "path": "/api/share/folders",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "folders": {
+            "$items": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "publish Filed",
+      "request": {
+        "method": "POST",
+        "path": "/api/share/exports",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "multipart": [
+          {
+            "name": "image",
+            "filename": "picture.png",
+            "type": "image/png",
+            "file": "png 40x30"
+          },
+          {
+            "name": "meta",
+            "type": "application/json",
+            "json": {
+              "title": "Filed",
+              "app_version": "0.3.0",
+              "sidecar": null,
+              "document_version": null
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "id": "~^[23456789A-HJ-NP-Za-km-z]{10}$",
+          "kind": "image",
+          "title": "Filed",
+          "status": "active",
+          "url": "~^https://skitchcraft\\.example/@",
+          "raw_url": "~^https://skitchcraft\\.example/@.+\\.png$",
+          "permanent_url": "~^https://skitchcraft\\.example/s/",
+          "permanent_raw_url": "~^https://skitchcraft\\.example/s/.+\\.png$",
+          "format": "png",
+          "width": "<integer>",
+          "height": "<integer>",
+          "bytes": "<integer>",
+          "created_at": "<string>",
+          "updated_at": "<string>",
+          "expires_at": "<string|null>",
+          "views": "<integer>",
+          "editable": "<boolean>",
+          "watermarked": "<boolean>",
+          "version": "<integer>",
+          "document_version": "<integer|null>",
+          "folder_id": "<string|null>",
+          "tags": "<array>",
+          "thumb_url": "~^https://skitchcraft\\.example/api/share/thumb/",
+          "open_url": "~^skitchcraft://cloud/open\\?id="
+        }
+      },
+      "save": {
+        "pic": "id"
+      }
+    },
+    {
+      "name": "create",
+      "request": {
+        "method": "POST",
+        "path": "/api/share/folders",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "json": {
+          "name": "Work",
+          "parent_id": null
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "id": "~^f_",
+          "name": "Work",
+          "parent_id": null,
+          "count": 0,
+          "updated_at": "<string|null>"
+        }
+      },
+      "save": {
+        "work": "id"
+      }
+    },
+    {
+      "name": "create inside",
+      "request": {
+        "method": "POST",
+        "path": "/api/share/folders",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "json": {
+          "name": "Drafts",
+          "parent_id": "{{work}}"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "name": "Drafts",
+          "parent_id": "{{work}}"
+        }
+      },
+      "save": {
+        "drafts": "id"
+      }
+    },
+    {
+      "name": "rename",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/share/folders/{{drafts}}",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "json": {
+          "name": "Ideas"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "id": "{{drafts}}",
+          "name": "Ideas",
+          "parent_id": "{{work}}"
+        }
+      }
+    },
+    {
+      "name": "move to the root",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/share/folders/{{drafts}}",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "json": {
+          "parent_id": null
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "id": "{{drafts}}",
+          "parent_id": null
+        }
+      }
+    },
+    {
+      "name": "file a picture",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/share/exports/{{pic}}",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "json": {
+          "folder_id": "{{work}}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "folder_id": "{{work}}"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/share/folders",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "folders": [
+            {
+              "id": "{{drafts}}",
+              "name": "Ideas",
+              "count": 0
+            },
+            {
+              "id": "{{work}}",
+              "name": "Work",
+              "count": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/share/exports?folder={{work}}",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "total": 1,
+          "exports": [
+            {
+              "id": "{{pic}}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "delete: its pictures move up",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/share/folders/{{drafts}}",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "name": "delete with its pictures",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/share/folders/{{work}}?with_pictures=1",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/share/exports",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "total": 0
+        }
+      }
+    },
+    {
+      "name": "rename an unknown folder",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/share/folders/f_unknown",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "json": {
+          "name": "X"
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "error": "folder_not_found"
+        }
+      }
+    }
+  ]
+}

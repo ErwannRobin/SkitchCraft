@@ -1,0 +1,93 @@
+{
+  "about": "PENDING (mission 1.6): a full sync sends the editable copy as a `document` part today; 1.6 moves it to PUT /api/share/exports/<id>/document and updates this fixture. Then the owner downloads it.",
+  "steps": [
+    {
+      "name": "publish with the editable copy",
+      "request": {
+        "method": "POST",
+        "path": "/api/share/exports",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "multipart": [
+          {
+            "name": "image",
+            "filename": "picture.png",
+            "type": "image/png",
+            "file": "png 40x30"
+          },
+          {
+            "name": "meta",
+            "type": "application/json",
+            "json": {
+              "title": "Editable",
+              "app_version": "0.3.0",
+              "sidecar": null,
+              "document_version": 2
+            }
+          },
+          {
+            "name": "document",
+            "filename": "document.skitchcraft",
+            "type": "application/x-skitchcraft",
+            "file": "skitchcraft-document"
+          }
+        ]
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "id": "~^[23456789A-HJ-NP-Za-km-z]{10}$",
+          "kind": "image",
+          "title": "<string>",
+          "status": "active",
+          "url": "~^https://skitchcraft\\.example/@",
+          "raw_url": "~^https://skitchcraft\\.example/@.+\\.png$",
+          "permanent_url": "~^https://skitchcraft\\.example/s/",
+          "permanent_raw_url": "~^https://skitchcraft\\.example/s/.+\\.png$",
+          "format": "png",
+          "width": "<integer>",
+          "height": "<integer>",
+          "bytes": "<integer>",
+          "created_at": "<string>",
+          "updated_at": "<string>",
+          "expires_at": "<string|null>",
+          "views": "<integer>",
+          "editable": true,
+          "watermarked": "<boolean>",
+          "version": "<integer>",
+          "document_version": 2,
+          "folder_id": "<string|null>",
+          "tags": "<array>",
+          "thumb_url": "~^https://skitchcraft\\.example/api/share/thumb/",
+          "open_url": "~^skitchcraft://cloud/open\\?id=",
+          "document_bytes": "<integer>"
+        }
+      },
+      "save": {
+        "id": "id"
+      }
+    },
+    {
+      "name": "download the editable copy",
+      "request": {
+        "method": "GET",
+        "path": "/api/share/exports/{{id}}/document",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/x-skitchcraft",
+          "Content-Disposition": "~^attachment"
+        }
+      }
+    }
+  ]
+}

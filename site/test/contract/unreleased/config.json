@@ -1,0 +1,79 @@
+{
+  "about": "GET /api/share/config: no key; the figures, plans, features and addresses the app reads (cloud_config, configFromWire).",
+  "steps": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/share/config",
+        "headers": {
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "public, max-age=300"
+        },
+        "body": {
+          "api": 1,
+          "min_app_version": "<string|null>",
+          "limits": {
+            "max_bytes": "<integer>",
+            "max_pixels": "<integer>",
+            "max_document_bytes": "<integer>",
+            "title_length": "<integer>",
+            "uploads_per_hour": "<integer>",
+            "uploads_per_day": "<integer>",
+            "page_max": "<integer>",
+            "batch_max": "<integer>",
+            "folders_max": "<integer>",
+            "folder_depth": "<integer>",
+            "folder_name_length": "<integer>",
+            "tags_per_picture": "<integer>",
+            "tag_name_length": "<integer>"
+          },
+          "plans": [
+            {
+              "id": "free",
+              "label": "<string>",
+              "rank": 0,
+              "storage": "<integer>",
+              "strip": "<boolean>",
+              "retention_days": "<integer|null>",
+              "features": "<array>",
+              "prices": "<null>",
+              "available": true
+            },
+            {
+              "id": "pro",
+              "label": "<string>",
+              "rank": 1,
+              "prices": {
+                "month": "<string>",
+                "year": "<string>"
+              },
+              "available": "<boolean>"
+            }
+          ],
+          "features": {
+            "publish": true,
+            "documents": true,
+            "purchases": "<boolean>",
+            "upload_sessions": "<boolean>",
+            "video": "<boolean>"
+          },
+          "urls": {
+            "cloud": "<string|null>",
+            "pricing": "<string|null>",
+            "privacy": "<string|null>",
+            "help": "<string|null>",
+            "status": "<string|null>",
+            "download": "<string|null>"
+          },
+          "notices": "<array>"
+        }
+      }
+    }
+  ]
+}

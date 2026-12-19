@@ -1,0 +1,94 @@
+{
+  "about": "cloud_checkout: Pro without a plan (S3), with a plan, the portal without a subscription.",
+  "env": {
+    "stripe": true
+  },
+  "include": [
+    "sign-in.json"
+  ],
+  "steps": [
+    {
+      "name": "without a plan: Pro",
+      "request": {
+        "method": "POST",
+        "path": "/api/account/checkout",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "json": {
+          "interval": "year"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "url": "~^https://checkout\\.stripe\\.com/"
+        }
+      }
+    },
+    {
+      "name": "with a plan",
+      "request": {
+        "method": "POST",
+        "path": "/api/account/checkout",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "json": {
+          "interval": "month",
+          "plan": "pro"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "url": "<string>"
+        }
+      }
+    },
+    {
+      "name": "a plan not on sale",
+      "request": {
+        "method": "POST",
+        "path": "/api/account/checkout",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "json": {
+          "interval": "month",
+          "plan": "studio"
+        }
+      },
+      "expect": {
+        "status": 409,
+        "body": {
+          "error": "plan_unavailable"
+        }
+      }
+    },
+    {
+      "name": "the portal without a subscription",
+      "request": {
+        "method": "POST",
+        "path": "/api/account/portal",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "error": "no_subscription"
+        }
+      }
+    }
+  ]
+}
