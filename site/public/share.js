@@ -2,16 +2,10 @@
 // written in English, with <html lang> set from Accept-Language), and the copy buttons, which need a script.
 import { key, t } from './i18n.js';
 
-// The texts of the page (src/share-public.js), so that scripts/i18n.mjs asks every language for them.
+// The texts of the pages written by the Worker (src/account.js, src/library.js), so that scripts/i18n.mjs asks every
+// language for them. The share page's own texts are in share-texts.js.
 export const TEXTS = [
-  key('Copy link'), key('Copy raw link'), key('Copy Markdown'), key('Copy HTML'), key('Download'), key('Raw file'),
-  key('Embed'), key('Markdown'), key('HTML'), key('Command line'),
-  key('Made with SkitchCraft, free screenshot annotation for macOS, Windows and Linux.'), key('Get SkitchCraft'),
-  key('Anyone with the link can see this picture.'), key('Report this picture'), key('Reason'), key('Illegal content'),
-  key('Harassment or abuse'), key('Personal information'), key('Copyright'), key('Spam or scam'), key('Other'),
-  key('Details (optional)'), key('Your e-mail (optional)'), key('Send report'), key('This picture is no longer available'),
-  key('Its owner deleted it, or it expired after a year without views, or it was removed.'),
-  key('Pictures shared from this device are only visible to people who have their link.'), key('Copied'),
+  key('Copied'),
   // The sign-in page and e-mail of SkitchCraft Cloud accounts (src/account.js: the e-mail is translated on the server).
   key('Sign in to SkitchCraft'), key('Sign in to SkitchCraft on {device}'),
   // The sign-in e-mail itself (src/sign-in-mail.js).

@@ -1180,6 +1180,27 @@ async function handleDocumentDelete(request, env, key, publicId) {
 
 const REPORT_REASONS = new Set(["illegal", "abuse", "privacy", "copyright", "spam", "other"]);
 
+/**
+ * Stores a report about a publication (`body`: id, reason, message, email): "ok", "rate_limited" (too many from this
+ * address in an hour) or "not_found". Used by POST /api/share/reports and the share page's form (/s/<id>/report).
+ */
+export async function saveReport(request, env, body) {
+  const publicId = String(body.id ?? "");
+  const reason = REPORT_REASONS.has(body.reason) ? body.reason : "other";
+  const ip = await ipHash(request, env);
+  const t = now(env);
+  if ((await count(env, "SELECT COUNT(*) AS n FROM reports WHERE ip_hash = ? AND created_at > ?", ip, t - HOUR)) >= limits(env).reportsIpHour) return "rate_limited";
+  const row = isPublicId(publicId) ? await env.SHARE_DB.prepare("SELECT id FROM publications WHERE public_id = ?").bind(publicId).first() : null;
+  if (!row) return "not_found";
+  const message = cleanTitle(String(body.message ?? ""), 2000);
+  const email = cleanTitle(String(body.email ?? ""), 254);
+  await env.SHARE_DB.batch([
+    env.SHARE_DB.prepare("INSERT INTO reports (publication_id, reason, message, email, ip_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(row.id, reason, message, email, ip, t),
+    logEvent(env, "report", { ip, detail: reason }),
+  ]);
+  return "ok";
+}
+
 /** POST /api/share/reports: JSON from a script, or the share page's plain form (answers a small page). */
 async function handleReport(request, env) {
   const form = (request.headers.get("Content-Type") ?? "").startsWith("application/x-www-form-urlencoded");
@@ -1192,21 +1213,9 @@ async function handleReport(request, env) {
     return apiError("bad_request", 400);
   }
   if (!body || typeof body !== "object") return apiError("bad_request", 400);
-  const publicId = String(body.id ?? "");
-  const reason = REPORT_REASONS.has(body.reason) ? body.reason : "other";
-  const ip = await ipHash(request, env);
-  const t = now(env);
-  if ((await count(env, "SELECT COUNT(*) AS n FROM reports WHERE ip_hash = ? AND created_at > ?", ip, t - HOUR)) >= limits(env).reportsIpHour) {
-    return apiError("rate_limited", 429, { "Retry-After": "3600" });
-  }
-  const row = isPublicId(publicId) ? await env.SHARE_DB.prepare("SELECT id FROM publications WHERE public_id = ?").bind(publicId).first() : null;
-  if (!row) return apiError("not_found", 404);
-  const message = cleanTitle(String(body.message ?? ""), 2000);
-  const email = cleanTitle(String(body.email ?? ""), 254);
-  await env.SHARE_DB.batch([
-    env.SHARE_DB.prepare("INSERT INTO reports (publication_id, reason, message, email, ip_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(row.id, reason, message, email, ip, t),
-    logEvent(env, "report", { ip, detail: reason }),
-  ]);
+  const saved = await saveReport(request, env, body);
+  if (saved === "rate_limited") return apiError("rate_limited", 429, { "Retry-After": "3600" });
+  if (saved === "not_found") return apiError("not_found", 404);
   if (form) {
     return new Response(
       `<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width"><title>Thank you · SkitchCraft</title><body style="font:16px system-ui;max-width:32rem;margin:4rem auto;padding:0 1rem"><h1>Thank you</h1><p>Your report was received. We review every report.</p><p><a href="/">SkitchCraft</a></p>`,

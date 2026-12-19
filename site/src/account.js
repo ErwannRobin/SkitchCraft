@@ -33,6 +33,7 @@ import { billingConfigured, cancelSubscriptionNow, countryOf, handleCheckout, ha
 import { notices, planCatalog, planOf, upgradesFrom } from "./cloud-config.js";
 import { escapeHtml, htmlResponse, pageLanguage, shell } from "./share-public.js";
 import { LANGUAGES } from "../public/locales/index.js";
+import { translator } from "./translate.js";
 import { signInMail } from "./sign-in-mail.js";
 import { startSession } from "./library.js";
 import { observed } from "./health.js";
@@ -91,19 +92,7 @@ export function timeText(t, lang = "en") {
   }
 }
 
-/** A translation function for a site language (the locale files of public/locales; keys are the English text). */
-export async function translator(code) {
-  const lang = LANGUAGES.some((l) => l.code === code) ? code : "en";
-  let dict = {};
-  if (lang !== "en") {
-    try {
-      dict = (await import(`../public/locales/${lang}.js`)).default;
-    } catch {
-      dict = {};
-    }
-  }
-  return (s, vars = {}) => Object.entries(vars).reduce((out, [k, v]) => out.split(`{${k}}`).join(String(v)), dict[s] ?? s);
-}
+export { translator };
 
 /**
  * What the app shows of an owner: who is signed in, the plan, the storage and the subscription. The app reads the

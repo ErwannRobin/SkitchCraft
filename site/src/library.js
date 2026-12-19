@@ -15,10 +15,13 @@
 //   POST /library/action             delete, rename, sign-out, checkout-month, checkout-year, portal
 //   GET  /library/delete-account     asks twice (what is erased, then the e-mail address), with no script; POST deletes
 //   GET  /library/document/<id>      the editable document of a full-sync share (a download)
+//   GET  /library/api/pictures/<id>  the share page's owner bar (issue #287 §3.4): `{owner: false}`, or what the owner
+//                                    sees (views, expiry, the app's link); POST `{title}` renames, DELETE deletes. JSON,
+//                                    never cached; changes only from a page of this site. Not part of the app's contract.
 import { json, normalizeEmail } from "./shared.js";
 import { apiError } from "./api-errors.js";
 import { bearerKey, ipHash, isPublicId, randomString, sha256Hex } from "./share-ids.js";
-import { PUBLIC_FIELDS, cleanTitle, describeOwned, documentResponse, endPublication, keyRevoked, limits, logEvent, ownerOfKey, revokedKey, setTitle } from "./share.js";
+import { PUBLIC_FIELDS, cleanTitle, describe, describeOwned, documentResponse, endPublication, keyRevoked, limits, logEvent, openUrl, ownerOfKey, revokedKey, setTitle } from "./share.js";
 import { accountState, deleteAccount, translator } from "./account.js";
 import { countryOf, handleCheckout, handlePortal } from "./billing.js";
 import { escapeHtml, htmlResponse, pageLanguage, shell } from "./share-public.js";
@@ -379,6 +382,52 @@ async function handleAction(request, env, ctx, session, url) {
 }
 
 /**
+ * /library/api/pictures/<id>: what the share page's owner bar needs, read by its script so that the page itself stays
+ * cacheable. Anyone else (no session, another owner, a picture that is gone) gets `{owner: false}`: the answer never
+ * says whether a picture exists.
+ */
+async function handleOwnerApi(request, env, ctx, url, publicId) {
+  const headers = { ...NO_STORE, Vary: "Cookie" };
+  const notOwner = () => json({ owner: false }, 200, headers);
+  const method = request.method;
+  if (!["GET", "HEAD", "POST", "DELETE"].includes(method)) return json({ error: "method_not_allowed" }, 405, { ...headers, Allow: "GET, POST, DELETE" });
+  if (method !== "GET" && method !== "HEAD" && !fromThisSite(request, url)) return json({ error: "forbidden" }, 403, headers);
+  if (!isPublicId(publicId)) return notOwner();
+  const session = await sessionOf(request, env);
+  if (!session || session.owner.state !== "active") return notOwner();
+  const { owner } = session;
+  const db = env.SHARE_DB;
+  const read = () => db.prepare(`SELECT p.id, p.owner_id, ${PUBLIC_FIELDS} FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.public_id = ? AND p.owner_id = ? AND p.status = 'active'`).bind(publicId, owner.id).first();
+  const row = await read();
+  if (!row) return notOwner();
+  if (method === "DELETE") {
+    const full = await db.prepare("SELECT id, status, master_key, rendition_key, rendition_version, sidecar_key, document_key FROM publications WHERE id = ?").bind(row.id).first();
+    await endPublication(env, ctx, full, "deleted", "owner");
+    await logEvent(env, "delete", { ownerId: owner.id, detail: "web" }).run();
+    return json({ owner: true, deleted: true }, 200, headers);
+  }
+  if (method === "POST") {
+    let body;
+    try {
+      const text = await request.text();
+      body = text.length <= 4096 ? JSON.parse(text) : null;
+    } catch {
+      body = null;
+    }
+    if (!body || typeof body.title !== "string") return json({ error: "bad_request" }, 400, headers);
+    // As PATCH /api/share/exports/<id>: the slug follows the title, the former address redirects to the new one.
+    await setTitle(env, row, cleanTitle(body.title, limits(env).maxTitle));
+  }
+  const now = method === "POST" ? await read() : row;
+  const d = describe(url.origin, now);
+  return json({
+    owner: true, id: d.id, title: d.title, url: d.url, raw_url: d.raw_url, page_views: d.page_views, raw_hits: d.raw_hits,
+    expires_at: d.expires_at, editable: d.editable, open_url: openUrl(d.id), document_url: d.editable ? `/library/document/${d.id}` : null,
+    library_url: "/library",
+  }, 200, headers);
+}
+
+/**
  * /library/delete-account (issue #287, 5.3 K): GET says what is erased; POST step=confirm asks for the e-mail address;
  * POST step=delete with the right address deletes the account (src/account.js, deleteAccount) and ends this session.
  * Only an account can be deleted: a device that never signed in has nothing to delete here.
@@ -479,6 +528,8 @@ export async function handleLibrary(request, env, ctx) {
       if (!session || session.owner.state !== "active") return redirect("/library");
       return await documentResponse(env, session.owner.id, doc[1], request);
     }
+    const own = /^\/library\/api\/pictures\/([^/]+)$/.exec(path);
+    if (own) return await handleOwnerApi(request, env, ctx, url, own[1]);
     return env.ASSETS.fetch(request);
   } catch (error) {
     console.error("library failed", error?.name, String(error?.message).slice(0, 120)); // never a token or an address
