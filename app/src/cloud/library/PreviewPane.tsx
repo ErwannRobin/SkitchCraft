@@ -1,0 +1,112 @@
+// The preview pane of the Cloud library (docs/ui/cloud.md §4.11): at the inline end, it can be hidden. One picture:
+// a large preview (the thumbnail, never the file), the link with Copy link, "Open to edit" when an editable copy is
+// kept, "Open the page", and the facts (views split into page and file, dates, expiry with a countdown, the strip,
+// size, folder, tags). Several: how many, their size and views, Copy links. None: the scope and how many it holds.
+import { type CSSProperties } from 'react';
+import { currentLang, t } from '../../i18n';
+import { sizeText, type CloudFolder, type Publication } from '../../lib/cloud';
+import { daysUntil, expiresSoon, fileViews, folderPath, pageViews, shortLink, titleOf } from './model';
+import { dateText, dimsText, TagDot, Thumb, type Item } from './Items';
+import { ClockIcon, CopyIcon, FolderIcon, ImageIcon, OpenIcon, PencilIcon } from './icons';
+
+export interface PreviewPaneProps {
+  selected: readonly Item[];
+  scopeName: string;
+  scopeCount: number;
+  scopeBytes: number;
+  isFolderScope: boolean;
+  folders: readonly CloudFolder[];
+  /** Free plans: the expiry note and its "See plans" (decision 14). */
+  freePlan: boolean;
+  /** The plans can be shown (not the Mac App Store build). */
+  canSeePlans: boolean;
+  /** Whether new pictures get the strip: a picture without it says "Removed with Pro" on a paid plan. */
+  paid: boolean;
+  busy: boolean;
+  tagColor(name: string): string | null;
+  onCopy(ps: Publication[]): void;
+  onEdit(p: Publication): void;
+  onPage(p: Publication): void;
+  onFolder(id: string): void;
+  onPlans(): void;
+}
+
+const relDays = (d: number) => new Intl.RelativeTimeFormat(currentLang(), { numeric: 'auto' }).format(d, 'day');
+
+export function PreviewPane(p: PreviewPaneProps) {
+  const pics = p.selected.flatMap((x) => (x.kind === 'pic' ? [x.p] : []));
+  const folders = p.selected.flatMap((x) => (x.kind === 'folder' ? [x] : []));
+  let body;
+  if (p.selected.length === 0) {
+    body = (
+      <div className="lw-pbody lw-pnone">
+        <span className="lw-eic">{p.isFolderScope ? <FolderIcon size={40} /> : <ImageIcon size={40} />}</span>
+        <h3>{p.scopeName}</h3>
+        <p className="lw-muted">{t('{n} pictures', { n: p.scopeCount })} · {sizeText(p.scopeBytes)}</p>
+        <p className="lw-muted">{t('Select a picture to see its details.')}</p>
+      </div>
+    );
+  } else if (folders.length === 1 && pics.length === 0) {
+    const f = folders[0];
+    body = (
+      <div className="lw-pbody lw-pnone">
+        <span className="lw-eic"><FolderIcon size={40} /></span>
+        <h3>{f.folder.name}</h3>
+        <p className="lw-muted">{t('Pictures: {n}', { n: f.count })}</p>
+        <div className="lw-actions"><button type="button" className="sc-btn secondary" onClick={() => p.onFolder(f.folder.id)}>{t('Open')}</button></div>
+      </div>
+    );
+  } else if (p.selected.length > 1) {
+    body = (
+      <div className="lw-pbody lw-pnone">
+        <div className="lw-stack" aria-hidden="true">{pics.slice(0, 3).map((x, i) => <span key={x.id} className="lw-stk" style={{ '--i': i } as CSSProperties}><Thumb p={x} /></span>)}</div>
+        <h3>{t('{n} selected', { n: p.selected.length })}</h3>
+        <p className="lw-muted">{sizeText(pics.reduce((s, x) => s + x.bytes, 0))} · {t('{n} page views', { n: pics.reduce((s, x) => s + pageViews(x), 0) })}</p>
+        {pics.length > 0 && <div className="lw-actions"><button type="button" className="sc-btn secondary" onClick={() => p.onCopy(pics)}><CopyIcon /><span>{t('Copy links')}</span></button></div>}
+      </div>
+    );
+  } else {
+    const x = pics[0];
+    const left = daysUntil(x.expiresAt);
+    const soon = expiresSoon(x);
+    const path = x.folderId ? folderPath(p.folders, x.folderId) : [];
+    body = (
+      <div className="lw-pbody">
+        <div className="lw-bigpic"><Thumb p={x} className="lw-bigimg" /></div>
+        <h3 className="lw-ptitle" title={titleOf(x)}>{titleOf(x)}</h3>
+        {p.freePlan && soon && x.expiresAt && (
+          <div className="lw-xnote">
+            <span className="sc-chip warning"><ClockIcon size={12} /><span>{t('Expires {date}', { date: dateText(x.expiresAt, 'short') })}</span></span>
+            <p>{t('Pro keeps links for as long as you subscribe.')}
+              {p.canSeePlans && <> <button type="button" className="sc-btn link lw-inline" onClick={p.onPlans}>{t('See plans')}</button></>}</p>
+          </div>
+        )}
+        <div className="sc-linkbox"><span dir="ltr">{shortLink(x.url)}</span>
+          <button type="button" className="sc-btn quiet small" onClick={() => p.onCopy([x])}><CopyIcon /><span>{t('Copy link')}</span></button>
+        </div>
+        <div className="lw-actions">
+          {x.editable && <button type="button" className="sc-btn primary" disabled={p.busy} aria-busy={p.busy || undefined} onClick={() => p.onEdit(x)}><PencilIcon size={14} /><span>{t('Open to edit')}</span></button>}
+          <button type="button" className="sc-btn secondary" onClick={() => p.onPage(x)}><OpenIcon /><span>{t('Open the page')}</span></button>
+        </div>
+        <dl className="lw-facts">
+          <dt>{t('Views')}</dt><dd>{t('{n} page views', { n: pageViews(x) })}<br /><span className="lw-muted">{t('{n} file views', { n: fileViews(x) })}</span></dd>
+          <dt>{t('Shared on')}</dt><dd>{dateText(x.createdAt)}</dd>
+          <dt>{t('Last viewed')}</dt><dd>{x.lastViewedAt ? dateText(x.lastViewedAt) : t('Not viewed yet')}</dd>
+          <dt>{t('Expiry')}</dt><dd>{x.expiresAt && left !== null
+            ? <><span className={soon ? 'lw-xsoon' : undefined}>{dateText(x.expiresAt)}</span><br /><span className="lw-muted">{relDays(left)}</span></>
+            : t('No expiry')}</dd>
+          <dt>{t('The SkitchCraft strip')}</dt><dd>{x.watermarked ? t('Under the picture') : p.paid ? t('Removed with Pro') : t('No strip')}</dd>
+          <dt>{t('Size')}</dt><dd>{sizeText(x.bytes)} · <bdi dir="ltr">{dimsText(x)}</bdi>{x.format ? ` · ${x.format.toUpperCase()}` : ''}</dd>
+          <dt>{t('Editable copy')}</dt><dd>{x.editable ? t('Kept, private to you') : t('Not kept')}</dd>
+          <dt>{t('Folder')}</dt><dd>{path.length
+            ? <button type="button" className="sc-btn quiet small lw-fbtn" onClick={() => p.onFolder(path[path.length - 1].id)}><FolderIcon size={14} /><span>{path.map((f) => f.name).join(' › ')}</span></button>
+            : t('No folder')}</dd>
+          <dt>{t('Tags')}</dt><dd className="lw-tagsdd">{(x.tags ?? []).length
+            ? (x.tags ?? []).map((n) => <span key={n} className="sc-chip tag"><TagDot color={p.tagColor(n)} /><span>{n}</span></span>)
+            : t('No tags')}</dd>
+        </dl>
+      </div>
+    );
+  }
+  return <aside className="lw-pane" aria-label={t('Preview pane')}>{body}</aside>;
+}
