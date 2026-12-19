@@ -45,9 +45,10 @@ conf=app/src-tauri/tauri.conf.json
 version=$(node -p "require('./$conf').version")
 bundle_id=$(node -p "require('./$conf').identifier")
 
-# Build number: one more than the last package built here for this version
+# Build number: one more than the last package built here for this version. No folder yet (first build, or after
+# make clean) means none: `|| true`, or pipefail would end the script without a word.
 if [ -z "${BUILD:-}" ]; then
-  last=$(find target/release-appstore -maxdepth 1 -name "$version-*" 2>/dev/null |
+  last=$({ find target/release-appstore -maxdepth 1 -name "$version-*" 2>/dev/null || true; } |
     sed -n "s|.*/$version-\([0-9][0-9]*\)\$|\1|p" | sort -n | tail -1)
   BUILD=$(( ${last:-0} + 1 ))
 fi

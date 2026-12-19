@@ -17,8 +17,8 @@ die() { echo "error: $*" >&2; exit 1; }
 
 pkg=${1:-${PKG:-}}
 if [ -z "$pkg" ]; then
-  # the last package built: highest version, then highest build number
-  pkg=$(find target/release-appstore -name 'SkitchCraft-*.pkg' 2>/dev/null |
+  # the last package built: highest version, then highest build number (no folder: none, and the message below)
+  pkg=$({ find target/release-appstore -name 'SkitchCraft-*.pkg' 2>/dev/null || true; } |
     sed -n 's|^\(.*/SkitchCraft-\([0-9.]*\)-\([0-9]*\)\.pkg\)$|\2.\3 \1|p' | sort -t. -k1,1n -k2,2n -k3,3n -k4,4n |
     tail -1 | cut -d' ' -f2-)
   [ -n "$pkg" ] || die "no package in target/release-appstore: run make release-mac-appstore first"
