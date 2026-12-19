@@ -1,14 +1,18 @@
 // Test harness for the Cloud library explorer (e2e/a11y.mjs and screenshots): the explorer over an empty page, with a
 // fake service, without the desktop backend. Served by the Vite dev server only; not part of the app's build.
-//   /e2e/library.html?state=free|pro|loading|empty|error|many&view=list|details|preview&scope=all|expiring|folder
-//     &theme=light|dark&lang=en|ar|de|ja…   (?closed: only the button that opens it)
+//   /e2e/library.html?state=free|pro|loading|empty|error|many|offline|more|renamefail&view=list|details|preview
+//     &scope=all|expiring|folder&theme=light|dark&lang=en|ar|de|ja…&page=<pictures per page>
+//     (?closed: only the button that opens it)
+// offline: the copy kept on this device, and a service that cannot be reached; more: 300 pictures, the second page never
+// comes; renamefail: the service refuses every new title.
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../src/styles.css';
 import { applyLang, loadLang, setLangPref } from '../src/i18n';
-import { accountFromWire, type CloudFolder, type CloudTag, type Publication } from '../src/lib/cloud';
+import { accountFromWire, type CloudFolder, type CloudTag, type ListPage, type ListPageQuery, type Publication } from '../src/lib/cloud';
 import { CloudLibrary } from '../src/cloud/library/CloudLibrary';
-import { fakeFolders, fakePictures, fakeTags } from '../src/cloud/library/fake';
+import { fakeFolders, fakePage, fakePictures, fakeTags } from '../src/cloud/library/fake';
+import { clearCopy, writeCopy } from '../src/cloud/library/paging';
 
 const q = new URLSearchParams(location.search);
 const state = q.get('state') ?? 'free';
@@ -20,7 +24,7 @@ const view = q.get('view');
 localStorage.removeItem('sc-library-prefs');
 if (view) localStorage.setItem('sc-library-prefs', JSON.stringify({ views: { all: view, expiring: view, 'folder:f2': view } }));
 
-const pictures: Publication[] = state === 'empty' ? [] : fakePictures(state === 'many' ? 1000 : 40, { free: !pro, now });
+let pictures: Publication[] = state === 'empty' ? [] : fakePictures(state === 'many' ? 1000 : state === 'more' ? 300 : 40, { free: !pro, now });
 const folders: CloudFolder[] = state === 'empty' ? [] : fakeFolders(pictures);
 const tags: CloudTag[] = state === 'empty' ? [] : fakeTags();
 const account = accountFromWire({
@@ -29,8 +33,32 @@ const account = accountFromWire({
   watermark: !pro, retention_days: pro ? null : 365, purchases: true, prices: { month: '€4.99', year: '€49' },
 });
 
+// The copy kept on this device: only the offline state starts with one.
+clearCopy();
+if (state === 'offline') writeCopy({ savedAt: now - 3 * 3600_000, owner: 'ana@example.com', items: pictures, total: pictures.length, folders, tags });
+
 const scope = q.get('scope');
 const never = () => new Promise<never>(() => {});
+const offline = () => Promise.reject(Object.assign(new Error('no_connection'), { code: 'offline', message: 'no_connection' }));
+const pageSize = Number(q.get('page')) || 0;
+const page = (query: ListPageQuery) => {
+  if (state === 'loading') return never();
+  if (state === 'error') return Promise.reject(new Error('timeout'));
+  if (state === 'offline') return offline();
+  if (state === 'more' && query.cursor) return never();
+  return new Promise<ListPage>((done) => setTimeout(() => done(fakePage(pictures, { ...query, limit: pageSize || query.limit })), 20));
+};
+const rename = (id: string, title: string) => {
+  if (state === 'renamefail') return Promise.reject(Object.assign(new Error('rejected'), { code: 'rejected', message: 'try_later', serviceMessage: 'SkitchCraft Cloud is busy. Try again in a minute.' }));
+  const x = pictures.find((p) => p.id === id)!;
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const url = `https://skitchcraft.com/s/${slug}-${id}`;
+  const next = { ...x, title, url, rawUrl: `${url}.png` };
+  pictures = pictures.map((p) => (p.id === id ? next : p));
+  return new Promise<Publication>((done) => setTimeout(() => done(next), 150));
+};
+const remove = (id: string) => { pictures = pictures.filter((p) => p.id !== id); return Promise.resolve(); };
+const removeMany = (ids: string[]) => { pictures = pictures.filter((p) => !ids.includes(p.id)); return Promise.resolve(ids.map((id) => ({ id, ok: true, error: null }))); };
 function Harness() {
   const [open, setOpen] = useState(!q.has('closed'));
   return (
@@ -38,10 +66,10 @@ function Harness() {
       <button id="opener" type="button" onClick={() => setOpen(true)}>Cloud library</button>
       {open && (
         <CloudLibrary
-          list={() => (state === 'loading' ? never() : state === 'error' ? Promise.reject(new Error('timeout')) : Promise.resolve(pictures))}
-          folders={() => (state === 'loading' ? never() : Promise.resolve(folders))}
-          tags={() => (state === 'loading' ? never() : Promise.resolve(tags))}
-          account={() => (state === 'loading' ? never() : Promise.resolve(account))}
+          page={page} rename={rename} remove={remove} removeMany={removeMany} batchMax={100}
+          folders={() => (state === 'loading' ? never() : state === 'offline' ? offline() : Promise.resolve(folders))}
+          tags={() => (state === 'loading' ? never() : state === 'offline' ? offline() : Promise.resolve(tags))}
+          account={() => (state === 'loading' ? never() : state === 'offline' ? offline() : Promise.resolve(account))}
           copy={() => Promise.resolve()} open={() => {}} openDocument={() => Promise.resolve()}
           onAccount={() => {}} onPlans={() => {}} onOpenPicture={() => {}} onHow={() => {}}
           scope={scope === 'folder' ? { type: 'folder', id: 'f2' } : scope === 'expiring' ? { type: 'expiring' } : undefined}

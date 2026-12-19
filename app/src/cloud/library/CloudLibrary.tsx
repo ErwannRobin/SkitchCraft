@@ -4,27 +4,35 @@
 // three views (List, Details, Preview) with a path bar, search and sort, and a preview pane that can be hidden.
 // Selection and keys work as in a file manager: click, Shift and Cmd/Ctrl click, a rectangle in Preview, select all,
 // arrows, Enter opens, Space shows or hides the preview pane, Cmd/Ctrl C copies the links (decision 13).
-// Rename, delete with Undo, paging and the offline copy come in mission 4a.2; editing folders and tags in 4b; the
-// account panel in 4c (until then the account button opens the account sheet).
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+// Rename in place (F2, the pane's title or its Rename button), delete with 5 s for Undo (the Delete key or button; Leaving
+// or closing sends it at once), loading by page as the list scrolls (paging.ts) and the copy kept on this device, drawn
+// first and shown read-only offline (mission 4a.2). Editing folders and tags comes in 4b; the account panel in 4c (until
+// then the account button opens the account sheet).
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { currentLang, t } from '../../i18n';
 import {
   cloudErrorFix, cloudErrorMessage, cloudFixLabel, daysText, isLive, sizeText,
-  type CloudAccount, type CloudFix, type CloudFolder, type CloudTag, type Publication,
+  type BatchResult, type CloudAccount, type CloudFix, type CloudFolder, type CloudTag, type ListPage, type ListPageQuery, type Publication,
 } from '../../lib/cloud';
 import { useModal } from '../../ui/useModal';
 import { textDirection } from '../FirstShareSheet';
 import {
-  COLUMNS, EMPTY_SELECTION, NAV_KEYS, TILE_MAX, TILE_MIN, clickSelect, columnLabel, expiresSoon, folderPath, keySelect, loadPrefs, matches,
-  moveColumn, moveIndex, nextSort, planChip, pruneSelection, rectSelect, savePrefs, scopePictures, selectAll, sidebarTags, sortPictures,
+  COLUMNS, EMPTY_SELECTION, NAV_KEYS, TILE_MAX, TILE_MIN, clickSelect, columnLabel, expiresSoon, folderPath, keySelect, loadPrefs,
+  moveColumn, moveIndex, nextSort, planChip, pruneSelection, rectSelect, savePrefs, selectAll, sidebarTags, titleOf,
   toggleColumn, viewOf, withView, type LibraryPrefs, type NavKey, type Scope, type Selection, type SmartScope, type SortKey, type View,
 } from './model';
 import { Items, numText, type Item } from './Items';
 import { PreviewPane } from './PreviewPane';
 import { Sidebar } from './Sidebar';
 import {
+  PAGE_SIZE, clearCopy, isOffline, patchCopy, planList, readCopy, shownPictures, startList, wantsMore, withPage, writeCopy,
+  type LibraryCopy, type ListState,
+} from './paging';
+import { DeleteQueue, UNDO_MS, checkTitle, runDelete, runRename, type PendingDelete } from './actions';
+import { RenameField } from './RenameField';
+import {
   ArrowDownIcon, ArrowUpIcon, BackIcon, ChevronIcon, ClockIcon, CloseIcon, CloudIcon, ColumnsIcon, ErrorIcon, GlobeIcon, GridIcon, ImageIcon, ListIcon,
-  PaneIcon, ProIcon, RedactIcon, RetryIcon, SearchIcon, TableIcon, TrashIcon, UserIcon,
+  OfflineIcon, PaneIcon, ProIcon, RedactIcon, RetryIcon, SearchIcon, TableIcon, TrashIcon, UserIcon,
 } from './icons';
 import '../cloud.css';
 import './library.css';
@@ -34,7 +42,17 @@ export interface CloudLibraryProps {
   scope?: Scope;
   /** Changed to read everything again (a skitchcraft://cloud/library link, back from a sign-in). */
   reload?: number;
-  list(): Promise<Publication[]>;
+  /** One page of the service's list (`cloudListPage`). */
+  page(q: ListPageQuery): Promise<ListPage>;
+  /** A new title (the address follows it on the service). Without it, nothing can be renamed. */
+  rename?(id: string, title: string): Promise<Publication>;
+  /** Deletes one picture. Without it, nothing can be deleted. */
+  remove?(id: string): Promise<void>;
+  /** Deletes many pictures at once (`cloudBatch` with delete), `batchMax` ids per call. */
+  removeMany?(ids: string[]): Promise<BatchResult[]>;
+  batchMax?: number;
+  /** Pictures deleted on the service: the documents paired with them forget their link (the shared chip). */
+  onDeleted?(ids: string[]): void;
   folders?(): Promise<CloudFolder[]>;
   tags?(): Promise<CloudTag[]>;
   account(): Promise<CloudAccount>;
@@ -56,7 +74,8 @@ export interface CloudLibraryProps {
   onClose(): void;
 }
 
-type Load = { state: 'loading' } | { state: 'ready'; items: Publication[] } | { state: 'error'; message: string; fix: CloudFix | null };
+type ListError = { message: string; fix: CloudFix | null; offline: boolean };
+type Renaming = { id: string; where: 'row' | 'pane'; busy: boolean; error: { message: string; fix: CloudFix | null } | null };
 type Menu = null | 'columns' | 'path';
 const SEARCH_DELAY = 200;
 const SKELETON_DELAY = 150;
@@ -69,10 +88,15 @@ export function CloudLibrary(p: CloudLibraryProps) {
   const dir = textDirection(lang);
   const rtl = dir === 'rtl';
 
-  const [load, setLoad] = useState<Load>({ state: 'loading' });
+  // The copy kept on this device is read first, so the library draws at once (and offline).
+  const [copy, setCopy] = useState<LibraryCopy | null>(() => readCopy());
+  const [list, setList] = useState<ListState | null>(null);
+  const [fetching, setFetching] = useState(false);
+  const [listError, setListError] = useState<ListError | null>(null);
+  const [drawnEnd, setDrawnEnd] = useState(0);
   const [skeleton, setSkeleton] = useState(false);
-  const [folders, setFolders] = useState<CloudFolder[]>([]);
-  const [tagList, setTagList] = useState<CloudTag[]>([]);
+  const [folders, setFolders] = useState<CloudFolder[]>(() => copy?.folders ?? []);
+  const [tagList, setTagList] = useState<CloudTag[]>(() => copy?.tags ?? []);
   const [account, setAccount] = useState<CloudAccount | null>(null);
   const [scope, setScope] = useState<Scope>(() => p.scope ?? { type: 'all' });
   const [query, setQuery] = useState('');
@@ -84,25 +108,93 @@ export function CloudLibrary(p: CloudLibraryProps) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [expiryClosed, setExpiryClosed] = useState(false);
+  const [renaming, setRenaming] = useState<Renaming | null>(null);
+  const [pending, setPending] = useState<PendingDelete | null>(null);
+  const [deleteError, setDeleteError] = useState<{ ids: string[]; message: string } | null>(null);
   const setPrefs = (f: (p: LibraryPrefs) => LibraryPrefs) => setPrefsState((cur) => { const next = f(cur); savePrefs(next); return next; });
 
   // ---------- loading ----------
-  const { list, folders: getFolders, tags: getTags, account: getAccount, reload } = p;
+  const { page: getPage, folders: getFolders, tags: getTags, account: getAccount, reload } = p;
+  const plan = useMemo(() => planList(scope, prefs.sort, q), [scope, prefs.sort, q]);
+  const listRef = useRef(list); listRef.current = list;
+  const fetchingRef = useRef(false);
+  const generation = useRef(0);
+  /** Asks the service for the next page of the list being shown. */
+  const fetchNext = useCallback(() => {
+    const s = listRef.current;
+    if (!s || s.done || fetchingRef.current) return;
+    const gen = generation.current;
+    fetchingRef.current = true;
+    setFetching(true);
+    getPage({ limit: PAGE_SIZE, cursor: s.cursor, ...plan.query }).then((pg) => {
+      if (gen !== generation.current) return;
+      fetchingRef.current = false;
+      setFetching(false);
+      setListError(null);
+      setList((cur) => (cur && cur.key === s.key ? withPage(cur, { ...pg, items: pg.items.filter(isLive) }) : cur));
+    }, (e) => {
+      if (gen !== generation.current) return;
+      fetchingRef.current = false;
+      setFetching(false);
+      setListError({ message: cloudErrorMessage(e), fix: cloudErrorFix(e), offline: isOffline(e) });
+    });
+  }, [getPage, plan]);
+  /** A new list: another scope, search or order, or everything read again. */
+  const restart = useCallback(() => {
+    generation.current++;
+    fetchingRef.current = false;
+    setFetching(false);
+    setListError(null);
+    const fresh = startList(plan.key);
+    listRef.current = fresh;
+    setList(fresh);
+    fetchNext();
+  }, [plan.key, fetchNext]);
+  useEffect(restart, [restart, reload]);
   const refresh = useCallback(() => {
-    setLoad({ state: 'loading' });
-    list().then((items) => setLoad({ state: 'ready', items: items.filter(isLive) }),
-      (e) => setLoad({ state: 'error', message: cloudErrorMessage(e), fix: cloudErrorFix(e) }));
-    getFolders?.().then(setFolders, () => setFolders([]));
-    getTags?.().then(setTagList, () => setTagList([]));
+    restart();
+    getFolders?.().then(setFolders, () => {});
+    getTags?.().then(setTagList, () => {});
     getAccount().then(setAccount, () => setAccount(null));
-  }, [list, getFolders, getTags, getAccount]);
-  useEffect(refresh, [refresh, reload]);
+  }, [restart, getFolders, getTags, getAccount]);
+  useEffect(() => {
+    getFolders?.().then(setFolders, () => {});
+    getTags?.().then(setTagList, () => {});
+    getAccount().then(setAccount, () => setAccount(null));
+  }, [getFolders, getTags, getAccount, reload]);
+  // More pages: all of them when the list needs them, else when the view nears the end of what is loaded.
+  const liveList = list && list.key === plan.key && list.pages > 0 ? list : null;
+  useEffect(() => {
+    if (!list || list.key !== plan.key || fetching || listError || list.pages === 0) return;
+    if (wantsMore(list, plan, drawnEnd, list.items.length)) fetchNext();
+  }, [list, plan, fetching, listError, drawnEnd, fetchNext]);
+  // Back online: read again.
+  useEffect(() => {
+    const on = () => { if (listRef.current && !listRef.current.done) refresh(); };
+    window.addEventListener('online', on);
+    return () => window.removeEventListener('online', on);
+  }, [refresh]);
+  // Another account's copy is never shown.
+  useEffect(() => {
+    if (account?.email && copy?.owner && copy.owner !== account.email) { clearCopy(); setCopy(null); }
+  }, [account, copy]);
+  // The whole library, as the service sent it, is kept on this device (with the folders and tags).
+  useEffect(() => {
+    if (!liveList || !plan.whole) return;
+    const next: LibraryCopy = { savedAt: Date.now(), owner: account?.email ?? copy?.owner ?? null, items: liveList.items, total: liveList.total, folders, tags: tagList };
+    writeCopy(next);
+    setCopy(next);
+  }, [liveList, plan.whole, folders, tagList, account]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fromCopy = !liveList && !!copy;
+  const offline = !liveList && !!listError?.offline;
+  const readOnly = !!listError?.offline;
+  const loading = !liveList && !copy && !listError;
   // The skeleton shows after 150 ms only: no flash for a fast answer.
   useEffect(() => {
-    if (load.state !== 'loading') { setSkeleton(false); return; }
+    if (!loading) { setSkeleton(false); return; }
     const timer = window.setTimeout(() => setSkeleton(true), SKELETON_DELAY);
     return () => window.clearTimeout(timer);
-  }, [load.state]);
+  }, [loading]);
   // Search as you type, a moment after the last key.
   useEffect(() => {
     const timer = window.setTimeout(() => setQ(query), SEARCH_DELAY);
@@ -115,20 +207,25 @@ export function CloudLibrary(p: CloudLibraryProps) {
   const say = (text: string) => { setMessage(''); window.setTimeout(() => setMessage(text), 30); };
 
   // ---------- what is shown ----------
-  const all = useMemo(() => (load.state === 'ready' ? load.items : []), [load]);
+  const source = useMemo(() => liveList?.items ?? copy?.items ?? [], [liveList, copy]);
+  /** The whole library when every picture of it is known (its counts are then exact). */
+  const whole = useMemo(() => {
+    if (liveList && plan.whole && liveList.done) return liveList.items;
+    if (copy && (copy.total === null || copy.items.length >= copy.total)) return copy.items;
+    return null;
+  }, [liveList, plan.whole, copy]);
   const view: View = viewOf(prefs, scope);
-  const tags = useMemo(() => sidebarTags(tagList, all, lang), [tagList, all, lang]);
+  const tags = useMemo(() => sidebarTags(tagList, whole ?? [], lang).map((x) => (whole ? x : { ...x, count: tagList.find((y) => y.name === x.name)?.count ?? 0 })), [tagList, whole, lang]);
   const tagColor = useCallback((name: string) => tags.find((x) => x.name === name)?.color ?? null, [tags]);
   const folderCounts = useMemo(() => {
     const m = new Map<string, number>();
-    for (const x of all) if (x.folderId) m.set(x.folderId, (m.get(x.folderId) ?? 0) + 1);
+    if (whole) { for (const x of whole) if (x.folderId) m.set(x.folderId, (m.get(x.folderId) ?? 0) + 1); } else for (const f of folders) m.set(f.id, f.count);
     return m;
-  }, [all]);
-  const expiring = account ? account.retentionDays !== null : all.some((x) => x.expiresAt);
+  }, [whole, folders]);
+  const expiring = account ? account.retentionDays !== null : source.some((x) => x.expiresAt);
   const free = !!account && account.planRank === 0;
-  const inScope = useMemo(() => scopePictures(all, scope), [all, scope]);
+  const pics = useMemo(() => shownPictures(source, plan, scope, prefs.sort, q, fromCopy, lang), [source, plan, scope, prefs.sort, q, fromCopy, lang]);
   const items: Item[] = useMemo(() => {
-    const pics = sortPictures(inScope.filter((x) => matches(x, q, lang)), prefs.sort, lang);
     const out: Item[] = [];
     if (scope.type === 'folder' && !q.trim()) {
       for (const f of folders.filter((x) => x.parentId === scope.id).sort((a, b) => a.name.localeCompare(b.name, lang)))
@@ -136,14 +233,17 @@ export function CloudLibrary(p: CloudLibraryProps) {
     }
     for (const x of pics) out.push({ kind: 'pic', id: x.id, p: x });
     return out;
-  }, [inScope, q, lang, prefs.sort, scope, folders, folderCounts]);
+  }, [pics, q, lang, scope, folders, folderCounts]);
   const order = useMemo(() => items.map((x) => x.id), [items]);
   useEffect(() => { setSel((s) => pruneSelection(s, order)); }, [order]);
   const selected = useMemo(() => items.filter((x) => sel.ids.has(x.id)), [items, sel]);
   const selectedPics = selected.flatMap((x) => (x.kind === 'pic' ? [x.p] : []));
+  const wholeTotal = (liveList && plan.whole ? liveList.total : null) ?? copy?.total ?? whole?.length ?? null;
   const counts: Record<SmartScope, number | null> = {
-    all: all.length, recent: null, editable: all.filter((x) => x.editable).length, expiring: all.filter((x) => expiresSoon(x)).length,
+    all: wholeTotal, recent: null, editable: whole ? whole.filter((x) => x.editable).length : null, expiring: whole ? whole.filter((x) => expiresSoon(x)).length : null,
   };
+  /** How many pictures the list holds: the service's count when it filtered alone, else what is shown once all is read. */
+  const shownTotal = liveList && !plan.clientScope && liveList.total !== null ? liveList.total : pics.length;
 
   const scopeName = (s: Scope = scope): string => {
     switch (s.type) {
@@ -183,6 +283,102 @@ export function CloudLibrary(p: CloudLibraryProps) {
     if (it.kind === 'folder') { go({ type: 'folder', id: it.folder.id }); return; }
     if (it.p.editable) void edit(it.p); else openPage(it.p);
   };
+  // ---------- rename ----------
+  /** A picture changed on the service (renamed): the list and the copy kept on this device follow. */
+  const replacePicture = (x: Publication) => {
+    setList((cur) => (cur ? { ...cur, items: cur.items.map((y) => (y.id === x.id ? x : y)) } : cur));
+    setCopy((c) => { if (!c) return c; const n = patchCopy(c, { replace: x }); writeCopy(n); return n; });
+  };
+  const canChange = (): boolean => {
+    if (readOnly) { say(t('Needs a connection')); return false; }
+    return true;
+  };
+  const startRename = (x: Publication, where: 'row' | 'pane') => {
+    if (!p.rename || pending?.ids.includes(x.id) || !canChange()) return;
+    if (where === 'pane' && !prefs.pane) setPrefs((y) => ({ ...y, pane: true }));
+    setRenaming({ id: x.id, where, busy: false, error: null });
+  };
+  const focusBack = (where: 'row' | 'pane') => window.setTimeout(() => {
+    const el = where === 'pane' ? root.current?.querySelector<HTMLElement>('.lw-ptbtn') : null;
+    (el ?? root.current?.querySelector<HTMLElement>('.lw-items'))?.focus({ preventScroll: true });
+  }, 0);
+  const cancelRename = () => { if (renaming) { setRenaming(null); focusBack(renaming.where); } };
+  const commitRename = async (typed: string) => {
+    const r = renaming;
+    const x = r && source.find((y) => y.id === r.id);
+    if (!r || !x || !p.rename || r.busy) return;
+    const c = checkTitle(typed, x.title);
+    if (c.kind !== 'ok') { setRenaming(null); focusBack(r.where); return; }
+    setRenaming({ ...r, busy: true, error: null });
+    const res = await runRename(p.rename, x.id, c.title);
+    if (!res.ok) { setRenaming((cur) => (cur && cur.id === r.id ? { ...cur, busy: false, error: { message: res.message, fix: res.fix } } : cur)); return; }
+    replacePicture(res.picture);
+    setRenaming(null);
+    say(t('Title saved.'));
+    focusBack(r.where);
+  };
+  const renameField = (where: 'row' | 'pane', style?: CSSProperties) => {
+    const x = renaming && renaming.where === where ? source.find((y) => y.id === renaming.id) : null;
+    if (!renaming || !x) return undefined;
+    return <RenameField key={x.id} initial={x.title} busy={renaming.busy} error={renaming.error} style={style} className={where === 'row' ? 'over' : undefined}
+      onCommit={(text) => void commitRename(text)} onCancel={cancelRename}
+      onFix={p.fix ? (f) => void p.fix!(f).catch((e) => say(cloudErrorMessage(e))) : undefined} />;
+  };
+
+  // ---------- delete, with Undo ----------
+  const { remove, removeMany, batchMax, onDeleted } = p;
+  /** Sends the delete to the service; what went is dropped from the list and the copy, what failed comes back. */
+  const sendDelete = useCallback((ids: string[]) => {
+    if (!remove) return;
+    void runDelete({ remove, batch: removeMany }, ids, batchMax ?? 500).then((out) => {
+      if (out.done.length) {
+        onDeleted?.(out.done);
+        const gone = new Set(out.done);
+        setList((cur) => (cur ? { ...cur, items: cur.items.filter((x) => !gone.has(x.id)), total: cur.total === null ? null : Math.max(0, cur.total - out.done.length) } : cur));
+        // Written at once, not through the state: the explorer may already be closed.
+        const kept = readCopy();
+        if (kept) writeCopy(patchCopy(kept, { remove: out.done }));
+        setCopy((c) => (c ? patchCopy(c, { remove: out.done }) : c));
+      }
+      setDeleteError(out.failed.length ? { ids: out.failed, message: out.message ?? t('Not done: {n}. The service did not answer.', { n: numText(out.failed.length) }) } : null);
+    });
+  }, [remove, removeMany, batchMax, onDeleted]);
+  const sendRef = useRef(sendDelete); sendRef.current = sendDelete;
+  const queue = useMemo(() => new DeleteQueue((ids) => sendRef.current(ids), setPending, UNDO_MS), []);
+  // Leaving or closing the explorer (or the window) sends the waiting delete at once.
+  useEffect(() => {
+    const leave = () => queue.flush();
+    window.addEventListener('pagehide', leave);
+    return () => { window.removeEventListener('pagehide', leave); queue.flush(); };
+  }, [queue]);
+  const pendingIds = useMemo(() => new Set(pending?.ids ?? []), [pending]);
+  const deletePictures = (ps: readonly Publication[]) => {
+    const ids = ps.map((x) => x.id).filter((id) => !pendingIds.has(id));
+    if (!remove || !ids.length || !canChange()) return;
+    // The focus moves to the next picture that stays (or the one before).
+    const gone = new Set([...ids, ...pendingIds]);
+    const last = order.indexOf(ids[ids.length - 1]);
+    const next = order.slice(last + 1).find((id) => !gone.has(id)) ?? order.slice(0, Math.max(0, last)).reverse().find((id) => !gone.has(id)) ?? null;
+    setSel(next ? { ids: new Set([next]), anchor: next, focus: next } : EMPTY_SELECTION);
+    setDeleteError(null);
+    if (renaming && ids.includes(renaming.id)) setRenaming(null);
+    // The Undo bar is a live region: it says what was deleted.
+    queue.start(ids);
+  };
+  const undoDelete = () => {
+    const ids = queue.undo();
+    if (!ids.length) return;
+    setSel({ ids: new Set(ids), anchor: ids[0], focus: ids[0] });
+    say(t('Restored'));
+    root.current?.querySelector<HTMLElement>('.lw-items')?.focus({ preventScroll: true });
+  };
+  const pendingText = (() => {
+    if (!pending) return '';
+    if (pending.ids.length > 1) return t('Deleted: {n}', { n: numText(pending.ids.length) });
+    const x = source.find((y) => y.id === pending.ids[0]);
+    return x ? t('“{title}” deleted.', { title: titleOf(x) }) : t('Deleted: {n}', { n: numText(1) });
+  })();
+
   const togglePane = () => setPrefs((x) => ({ ...x, pane: !x.pane }));
   const setView = (v: View) => setPrefs((x) => withView(x, scope, v));
   const sortBy = (k: SortKey) => setPrefs((x) => ({ ...x, sort: nextSort(x.sort, k) }));
@@ -197,7 +393,13 @@ export function CloudLibrary(p: CloudLibraryProps) {
       e.preventDefault();
       setSel(keySelect(sel, order, order[i], { shift: e.shiftKey, toggle: mod }));
       reveal.current?.reveal(i);
-    } else if (key === 'Enter') { e.preventDefault(); openItem(sel.focus); }
+    } else if (key === 'Enter') { e.preventDefault(); if (sel.focus && !pendingIds.has(sel.focus)) openItem(sel.focus); }
+    else if (key === 'F2') {
+      e.preventDefault();
+      const it = items.find((x) => x.id === sel.focus);
+      if (it?.kind === 'pic') startRename(it.p, 'row');
+    } else if (key === 'Delete' || (mod && key === 'Backspace')) { e.preventDefault(); deletePictures(selectedPics); }
+    else if (mod && key.toLowerCase() === 'z' && pending) { e.preventDefault(); undoDelete(); }
     else if (key === ' ') {
       e.preventDefault();
       if (mod && sel.focus) setSel(clickSelect(sel, order, sel.focus, { toggle: true }));
@@ -208,6 +410,7 @@ export function CloudLibrary(p: CloudLibraryProps) {
 
   /** Esc closes the open menu first, then empties the search being typed, then the library. */
   const escape = () => {
+    if (renaming) { cancelRename(); return; }
     if (menu) { setMenu(null); return; }
     if (document.activeElement === searchRef.current && query) { setQuery(''); setQ(''); return; }
     p.onClose();
@@ -216,9 +419,8 @@ export function CloudLibrary(p: CloudLibraryProps) {
 
   // ---------- regions ----------
   const chip = planChip(account);
-  const loading = load.state === 'loading';
-  const failed = load.state === 'error';
-  const empty = load.state === 'ready' && all.length === 0;
+  const failed = !liveList && !copy && !!listError;
+  const empty = !loading && !failed && source.length === 0 && (fromCopy || (plan.whole && !!liveList?.done));
 
   const pathParts: { label: string; scope: Scope }[] = scope.type === 'folder'
     ? [{ label: t('All pictures'), scope: { type: 'all' } }, ...folderPath(folders, scope.id).map((f) => ({ label: f.name, scope: { type: 'folder', id: f.id } as Scope }))]
@@ -234,17 +436,17 @@ export function CloudLibrary(p: CloudLibraryProps) {
         {skeleton && <Skeleton view={view} />}
       </div>
     );
-  } else if (failed) {
+  } else if (failed && listError) {
     content = (
       <div className="lw-scroll">
         <div className="lw-empty">
           <span className="lw-eic danger"><ErrorIcon size={40} /></span>
           <h3>{t('The Cloud library could not be loaded.')}</h3>
-          <p className="lw-svcmsg">{load.message}</p>
+          <p className="lw-svcmsg">{listError.message}</p>
           <p>{t('Your links still work. Nothing was changed.')}</p>
           <div className="lw-actions">
-            {load.fix && p.fix
-              ? <button type="button" className="sc-btn primary" onClick={() => void p.fix!(load.fix!).then(refresh, (e) => say(cloudErrorMessage(e)))}>{cloudFixLabel(load.fix)}</button>
+            {listError.fix && p.fix
+              ? <button type="button" className="sc-btn primary" onClick={() => void p.fix!(listError.fix!).then(refresh, (e) => say(cloudErrorMessage(e)))}>{cloudFixLabel(listError.fix)}</button>
               : <button type="button" className="sc-btn primary" onClick={refresh}><RetryIcon /><span>{t('Try again')}</span></button>}
             <button type="button" className="sc-btn secondary" onClick={p.onAccount}>{t('Account')}</button>
           </div>
@@ -287,13 +489,32 @@ export function CloudLibrary(p: CloudLibraryProps) {
         showExpiry={expiring} rtl={rtl} label={t('Pictures')} scrollRef={reveal} onSort={sortBy}
         onPick={(id, m) => setSel(clickSelect(sel, order, id, m))}
         onRect={(ids, add) => setSel((s) => rectSelect(add ? s : EMPTY_SELECTION, ids, add))}
-        onOpen={openItem} onKey={onKey} />
+        onOpen={openItem} onKey={onKey} pending={pendingIds} onRange={setDrawnEnd}
+        renaming={renaming?.where === 'row' ? renaming.id : null} editor={(style) => renameField('row', style)}
+        footer={liveList && !liveList.done && !plan.all ? <MoreRow loading={fetching} error={listError && !listError.offline ? listError.message : null} onRetry={fetchNext} /> : null} />
     );
   }
 
   const showPane = prefs.pane && !failed && !empty;
-  const bytesInScope = inScope.reduce((s, x) => s + x.bytes, 0);
-  const banner = scope.type === 'expiring' && free && !expiryClosed && account?.retentionDays != null ? (
+  const bytesInScope = pics.reduce((s, x) => s + x.bytes, 0);
+  const savedAt = copy ? new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(copy.savedAt) : '';
+  const banner = fromCopy && listError ? (
+    <div className={`sc-banner${offline ? '' : ' warning'} lw-banner`} role="status">
+      {offline ? <OfflineIcon /> : <ErrorIcon />}
+      <div className="sc-grow">
+        <p>{offline ? t('You are offline. This is what we knew last time.') : listError.message}</p>
+        <p>{offline ? <>{t('Changes need a connection.')} {t('Updated {time}.', { time: savedAt })}</> : t('Updated {time}.', { time: savedAt })}</p>
+      </div>
+      <button type="button" className="sc-btn quiet small" onClick={refresh}><RetryIcon /><span>{t('Try again')}</span></button>
+    </div>
+  ) : deleteError ? (
+    <div className="sc-banner warning lw-banner" role="alert">
+      <ErrorIcon />
+      <div className="sc-grow"><p>{deleteError.message}</p><p>{t('Not done: {n}. The service did not answer.', { n: numText(deleteError.ids.length) })}</p></div>
+      <button type="button" className="sc-btn quiet small" onClick={() => { const ids = deleteError.ids; setDeleteError(null); sendDelete(ids); }}><RetryIcon /><span>{t('Try again')}</span></button>
+      <button type="button" className="sc-close" aria-label={t('Close')} onClick={() => setDeleteError(null)}><CloseIcon /></button>
+    </div>
+  ) : scope.type === 'expiring' && free && !expiryClosed && account?.retentionDays != null ? (
     <div className="sc-banner warning lw-banner">
       <ClockIcon />
       <div className="sc-grow">
@@ -389,19 +610,28 @@ export function CloudLibrary(p: CloudLibraryProps) {
           <section className="lw-main" aria-label={t('Pictures')}>
             {banner}
             {content}
+            <div className={`lw-undo${pending ? ' on' : ''}`} role="status">
+              {pending && <div className="lw-undobar">
+                <span>{pendingText}</span>
+                <button type="button" className="sc-btn quiet small" onClick={undoDelete}>{t('Undo')}</button>
+                <i className="lw-utime" style={{ animationDuration: `${Math.max(0, pending.until - Date.now())}ms` }} aria-hidden="true" />
+              </div>}
+            </div>
           </section>
           {showPane && (loading
             ? <aside className="lw-pane" aria-label={t('Preview pane')}><div className="lw-pbody" aria-hidden="true">{skeleton && <>
               <span className="sc-skel" style={{ aspectRatio: '4 / 3' }} /><span className="sc-skel" style={{ height: 14, width: '70%' }} /><span className="sc-skel" style={{ height: 30 }} />
               {[0, 1, 2, 3, 4].map((i) => <span key={i} className="sc-skel" style={{ height: 10, width: '50%' }} />)}</>}</div></aside>
-            : <PreviewPane selected={selected} scopeName={scopeName()} scopeCount={inScope.length} scopeBytes={bytesInScope} isFolderScope={scope.type === 'folder'}
+            : <PreviewPane selected={selected} scopeName={scopeName()} scopeCount={shownTotal} scopeBytes={liveList && !liveList.done ? null : bytesInScope} isFolderScope={scope.type === 'folder'}
               folders={folders} freePlan={free && expiring} canSeePlans={!!account?.purchases} paid={!!account && account.planRank > 0} busy={busy !== null}
               tagColor={tagColor} onCopy={(ps) => void copyLinks(ps)} onEdit={(x) => void edit(x)} onPage={openPage}
-              onFolder={(id) => go({ type: 'folder', id })} onPlans={p.onPlans} />)}
+              onFolder={(id) => go({ type: 'folder', id })} onPlans={p.onPlans} readOnly={readOnly}
+              renameField={renameField('pane')} onRename={p.rename ? (x) => startRename(x, 'pane') : undefined}
+              onDelete={p.remove ? deletePictures : undefined} />)}
         </div>
         <footer className="lw-status">
           <span>{loading ? t('Loading…') : failed ? '' : <>
-            {t('Pictures: {n}', { n: numText(inScope.length) })}
+            {t('Pictures: {n}', { n: numText(shownTotal) })}
             {sel.ids.size > 0 && <> · {t('Selected: {n}', { n: numText(sel.ids.size) })}</>}
           </>}</span>
           <span className="lw-msg" role="status" aria-live="polite">{message}</span>
@@ -415,6 +645,18 @@ export function CloudLibrary(p: CloudLibraryProps) {
           )}
         </footer>
       </div>
+    </div>
+  );
+}
+
+/** Under the loaded pictures: the next page is on its way, or could not be loaded (with Try again). */
+function MoreRow({ loading, error, onRetry }: { loading: boolean; error: string | null; onRetry(): void }) {
+  return (
+    <div className="lw-more" role="status">
+      {error ? <>
+        <ErrorIcon size={14} /><span>{t('More pictures could not be loaded.')} {error}</span>
+        <button type="button" className="sc-btn quiet small" onClick={onRetry}><RetryIcon /><span>{t('Try again')}</span></button>
+      </> : <><span className={loading ? 'lw-spin' : 'lw-spin idle'} aria-hidden="true" /><span>{t('Loading more pictures…')}</span></>}
     </div>
   );
 }

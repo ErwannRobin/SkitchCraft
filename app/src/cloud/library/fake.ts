@@ -1,6 +1,6 @@
 // Fake library for the tests and the harness (e2e/library.tsx): the pictures of the mock-up docs/mockups/cloud/library.js,
 // with thumbnails drawn as small SVG addresses (standing for thumb_url). Never used by the app itself.
-import type { CloudFolder, CloudTag, Publication } from '../../lib/cloud';
+import { tagKey, type CloudFolder, type CloudTag, type ListPage, type ListPageQuery, type Publication } from '../../lib/cloud';
 
 const DAY = 86_400_000;
 const SEED: [string, string | null, string[], string][] = [
@@ -91,3 +91,23 @@ export const fakeTags = (): CloudTag[] => [
   { name: 'bug', color: '#e5484d', count: 0 }, { name: 'ui', color: '#3b82f6', count: 0 }, { name: 'customer', color: '#30a46c', count: 0 },
   { name: 'todo', color: '#f5a524', count: 0 }, { name: 'draft', color: '#8e4ec6', count: 0 }, { name: 'docs', color: '#12a594', count: 0 },
 ];
+
+/**
+ * One page of the fake library, as the service answers `GET /api/share/exports`: search over titles and tags, the
+ * service's orders, a folder ("root": no folder), tags; the cursor is the index of the next picture.
+ */
+export function fakePage(all: readonly Publication[], q: ListPageQuery): ListPage {
+  const needle = q.q.trim().toLowerCase();
+  let items = all.filter((p) => !needle || p.title.toLowerCase().includes(needle) || (p.tags ?? []).some((x) => tagKey(x).includes(tagKey(needle))));
+  if (q.folder) items = items.filter((p) => (q.folder === 'root' ? !p.folderId : p.folderId === q.folder));
+  for (const name of q.tags) items = items.filter((p) => (p.tags ?? []).some((x) => tagKey(x) === tagKey(name)));
+  const by: Record<ListPageQuery['sort'], (a: Publication, b: Publication) => number> = {
+    newest: (a, b) => b.createdAt.localeCompare(a.createdAt), oldest: (a, b) => a.createdAt.localeCompare(b.createdAt),
+    title: (a, b) => a.title.toLowerCase().localeCompare(b.title.toLowerCase()), views: (a, b) => b.views - a.views,
+    size: (a, b) => b.bytes - a.bytes, expiry: (a, b) => (a.expiresAt ?? '9').localeCompare(b.expiresAt ?? '9'),
+  };
+  items = [...items].sort((a, b) => by[q.sort](a, b) || (a.id < b.id ? -1 : 1));
+  const start = q.cursor ? Number(q.cursor) || 0 : 0;
+  const end = start + Math.max(1, q.limit);
+  return { items: items.slice(start, end), nextCursor: end < items.length ? String(end) : null, total: items.length };
+}

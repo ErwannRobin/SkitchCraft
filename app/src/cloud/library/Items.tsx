@@ -70,6 +70,15 @@ export interface ItemsProps {
   /** Called with the scroll box, so the explorer can bring the focused item into view. */
   scrollRef?: RefObject<{ reveal(index: number): void } | null>;
   children?: ReactNode;
+  /** Pictures whose delete waits for its Undo: struck out and disabled. */
+  pending?: ReadonlySet<string>;
+  /** The index after the last item drawn: the explorer loads the next page near the end. */
+  onRange?(end: number): void;
+  /** Under the items (the "loading more" row). */
+  footer?: ReactNode;
+  /** The item being renamed: its field is drawn over its title, outside the list (a list option holds no field). */
+  renaming?: string | null;
+  editor?(style: CSSProperties): ReactNode;
 }
 
 /** Tracks the scroll box: position and size, read on scroll and on resize. */
@@ -103,6 +112,9 @@ export function Items(p: ItemsProps) {
   const range = visibleRange(box.top - head - pad, box.height - head, rowH, rows);
   const page = Math.max(1, Math.floor((box.height - head) / rowH) - 1);
   const focusIndex = sel.focus === null ? -1 : items.findIndex((x) => x.id === sel.focus);
+  const drawnEnd = Math.min(n, range.end * cols);
+  const { onRange } = p;
+  useEffect(() => { onRange?.(drawnEnd); }, [onRange, drawnEnd]);
 
   // The explorer asks to show an item after a key moved the focus.
   useEffect(() => {
@@ -119,6 +131,19 @@ export function Items(p: ItemsProps) {
   });
   // A new view or scope starts at the top.
   useEffect(() => { if (ref.current) { ref.current.scrollTop = 0; read(); } }, [view, ref, read]);
+
+  // The rename field sits over the title of its item, measured once drawn.
+  const [editAt, setEditAt] = useState<CSSProperties | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const ttl = p.renaming ? el?.querySelector<HTMLElement>(`#${itemDomId(p.renaming)} .lw-ttl`) : null;
+    if (!el || !ttl) { setEditAt(null); return; }
+    const sr = el.getBoundingClientRect(), r = ttl.getBoundingClientRect();
+    const width = Math.min(Math.max(r.width + 24, 220), 420);
+    const left = (p.rtl ? r.right - width + 4 : r.left - 4) - sr.left + el.scrollLeft;
+    const next = { top: r.top - sr.top + el.scrollTop + r.height / 2 - 13, left: Math.max(0, left), width: Math.min(width, el.clientWidth) };
+    setEditAt((cur) => (cur && cur.top === next.top && cur.left === next.left && cur.width === next.width ? cur : next));
+  });
 
   // Which items to draw: the rows in sight, and the focused item wherever it is (it is the active descendant).
   const drawn: number[] = [];
@@ -180,15 +205,19 @@ export function Items(p: ItemsProps) {
     ref.current?.querySelector<HTMLElement>('.lw-items')?.focus({ preventScroll: true });
     e.preventDefault();
   };
-  const common = (it: Item, i: number) => ({
-    id: itemDomId(it.id),
-    'data-id': it.id,
-    'aria-selected': sel.ids.has(it.id),
-    onMouseDown: (e: RMouseEvent) => pick(e, it.id),
-    onDoubleClick: () => p.onOpen(it.id),
-    className: `${sel.ids.has(it.id) ? 'sel' : ''}${sel.focus === it.id ? ' focus' : ''}`,
-    'data-index': i,
-  });
+  const common = (it: Item, i: number) => {
+    const pending = !!p.pending?.has(it.id);
+    return {
+      id: itemDomId(it.id),
+      'data-id': it.id,
+      'aria-selected': sel.ids.has(it.id),
+      'aria-disabled': pending || undefined,
+      onMouseDown: (e: RMouseEvent) => pick(e, it.id),
+      onDoubleClick: () => { if (!pending) p.onOpen(it.id); },
+      className: `${sel.ids.has(it.id) ? 'sel' : ''}${sel.focus === it.id ? ' focus' : ''}${pending ? ' pending' : ''}`,
+      'data-index': i,
+    };
+  };
 
   const total = rows * rowH;
   const active = focusIndex >= 0 ? itemDomId(items[focusIndex].id) : undefined;
@@ -283,6 +312,8 @@ export function Items(p: ItemsProps) {
           {body}
         </div>
       )}
+      {p.footer}
+      {p.renaming && editAt && p.editor?.(editAt)}
       {rect && <div className="lw-marquee" style={{ insetInlineStart: Math.min(p.rtl ? box.width - rect.x0 : rect.x0, p.rtl ? box.width - rect.x1 : rect.x1), top: Math.min(rect.y0, rect.y1), width: Math.abs(rect.x1 - rect.x0), height: Math.abs(rect.y1 - rect.y0) }} />}
     </div>
   );

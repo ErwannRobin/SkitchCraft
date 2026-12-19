@@ -42,6 +42,7 @@ import { useSave } from './session/useSave';
 import { buildSendTargets, parseSendId } from './session/sendTargets';
 import { SharedLinksSheet } from './session/SharedLinksSheet';
 import { CloudLibrary } from './cloud/library/CloudLibrary';
+import { clearCopy } from './cloud/library/paging';
 import type { Scope as LibraryScope } from './cloud/library/model';
 import { FirstShareSheet, needsFirstShare } from './cloud/FirstShareSheet';
 import { ResultAnnouncer, ResultPopover } from './cloud/ResultPopover';
@@ -3163,7 +3164,11 @@ export default function App({ backend }: { backend: Backend }) {
         },
       })}
       {/* over the feedback sheet when both are open */}
-      {linksOpen && cloud && <CloudLibrary reload={linksReload} scope={libraryScope} list={cloudList}
+      {linksOpen && cloud && <CloudLibrary reload={linksReload} scope={libraryScope} page={(query) => backend.cloudListPage!(query)}
+        rename={backend.cloudRename ? (id, title) => backend.cloudRename!(id, title) : undefined}
+        remove={backend.cloudDelete ? (id) => backend.cloudDelete!(id) : undefined}
+        removeMany={backend.cloudBatch ? (ids) => backend.cloudBatch!(ids, { delete: true }) : undefined}
+        batchMax={currentConfig().limits.batchMax} onDeleted={(ids) => ids.forEach(chipForget)}
         folders={backend.cloudLibraryFolders ? () => backend.cloudLibraryFolders!() : undefined}
         tags={backend.cloudLibraryTags ? () => backend.cloudLibraryTags!() : undefined}
         account={cloudAccount} copy={(text) => backend.writeClipboardText(text)}
@@ -3182,7 +3187,7 @@ export default function App({ backend }: { backend: Backend }) {
         signInStatus={async (request) => signInStatusFromWire(await backend.cloudSignInStatus!(request))}
         signInCode={async (request, code) => codeResultFromWire(await backend.cloudSignInCode!(request, code))}
         cancelSignIn={(request) => backend.cloudSignInCancel!(request)}
-        deleteAccount={() => backend.cloudDeleteAccount!()}
+        deleteAccount={async () => { await backend.cloudDeleteAccount!(); clearCopy(); }}
         signOut={async () => {
           const r = await dialogsRef.current.confirm({
             title: t('Sign out of SkitchCraft Cloud?'), message: t('This device stops showing the account’s pictures. They stay online, and you can sign in again at any time.'),
@@ -3190,6 +3195,7 @@ export default function App({ backend }: { backend: Backend }) {
           });
           if (r !== 'out') return false;
           await backend.cloudSignOut!();
+          clearCopy();
           return true;
         }}
         billing={async (interval, plan) => { await backend.openUrl(await backend.cloudBillingPage!(interval, plan)); }}
