@@ -1070,5 +1070,8 @@ const strings: Record<string, string> = {
   "Send again in {time}": "Opnieuw sturen over {time}",
   "Send again": "Opnieuw sturen",
   "Signing in did not work. Try again.": "Aanmelden is niet gelukt. Probeer het opnieuw.",
+  "SkitchCraft Cloud could not do this.": "SkitchCraft Cloud kon dit niet uitvoeren.",
+  "This picture is not in your cloud library.": "Deze afbeelding staat niet in je Cloudbibliotheek.",
+  "This picture has no editable copy to open.": "Deze afbeelding heeft geen bewerkbare kopie om te openen.",
 };
 export default strings;

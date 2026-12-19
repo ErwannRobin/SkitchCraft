@@ -384,10 +384,17 @@ export async function thumbUrl(env, origin, publicId) {
   return `${origin}/api/share/thumb/${publicId}?e=${expires}&s=${await thumbSignature(env, `${publicId}.${expires}`)}`;
 }
 
-/** A publication as its owner sees it: `describe` and the thumbnail. */
+/**
+ * The app's link that opens a publication's editable copy (issue #287, 5.3 P). The service gives it, so that the web
+ * library never builds it and its form can evolve; a link holds the public id only.
+ */
+export const openUrl = (publicId) => `skitchcraft://cloud/open?id=${encodeURIComponent(publicId)}`;
+
+/** A publication as its owner sees it: `describe`, the thumbnail and the app's link. */
 export async function describeOwned(env, origin, row) {
   const out = describe(origin, row);
   out.thumb_url = await thumbUrl(env, origin, row.public_id);
+  out.open_url = openUrl(row.public_id);
   return out;
 }
 

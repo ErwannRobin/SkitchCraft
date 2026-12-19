@@ -152,6 +152,12 @@ export interface Backend {
   cloudUpdatePicture?: CloudBackend['cloudUpdatePicture'];
   cloudBatch?: CloudBackend['cloudBatch'];
   cloudSetLanguage?: CloudBackend['cloudSetLanguage'];
+  /** skitchcraft:// links for this window (deep_link.rs), as Rust sends them: read with `cloudLinkFromWire`. */
+  onCloudLink?(cb: (link: unknown) => void): Promise<() => void>;
+  /** Call once `onCloudLink` listens: the links that came before (the app was started by one). */
+  takeCloudLinks?(): Promise<unknown[]>;
+  /** Opens a picture's editable copy (a link's `open`) in a new window, so this window's picture stays. */
+  cloudOpenInNewWindow?(id: string): Promise<void>;
   openUrl(url: string): Promise<void>;
   /** An editable document of the picture with these annotations, in a temporary folder (to open a fork). */
   forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string): Promise<string>;
@@ -522,6 +528,9 @@ class TauriBackend implements Backend {
   cloudConfig() { return this.inv!<WireConfig | null>('cloud_config', {}); }
   cloudOpenDocument(id: string, title: string) { return this.inv!<OpenedDocument>('cloud_open_document', { id, title }); }
   cloudWebLink() { return this.inv!<string>('cloud_web_link', {}); }
+  onCloudLink(cb: (link: unknown) => void) { return this.listenHere<unknown>('cloud-link', cb); }
+  takeCloudLinks() { return this.inv!<unknown[]>('take_cloud_links', {}); }
+  async cloudOpenInNewWindow(id: string) { await this.inv!('cloud_open_in_new_window', { id }); }
   async cloudLibraryFolders() { return foldersFromWire(await this.inv!<unknown>('cloud_library_folders', {})); }
   async cloudFolderCreate(name: string, parentId: string | null) { return mustRead(folderFromWire(await this.inv!<unknown>('cloud_folder_create', { name, parentId }))); }
   async cloudFolderRename(id: string, name: string) { return mustRead(folderFromWire(await this.inv!<unknown>('cloud_folder_rename', { id, name }))); }

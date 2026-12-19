@@ -64,6 +64,8 @@ test("a publication tells its kind, views apart, versions, folder, tags and a th
   const created = await publish(env);
   assert.equal(created.kind, "image");
   assert.match(created.thumb_url, new RegExp(`^${ORIGIN}/api/share/thumb/${created.id}\\?e=\\d+&s=[A-Za-z0-9_-]{32}$`));
+  // the app's link (5.3 P): identifiers only, given by the service so the web library never builds it
+  assert.equal(created.open_url, `skitchcraft://cloud/open?id=${created.id}`);
   const body = await list(env);
   assert.deepEqual(Object.keys(body), ["exports", "next_cursor", "total"]);
   assert.equal(body.next_cursor, null);

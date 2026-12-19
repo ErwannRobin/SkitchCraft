@@ -1070,5 +1070,8 @@ const strings: Record<string, string> = {
   "Send again in {time}": "{time} পরে আবার পাঠান",
   "Send again": "আবার পাঠান",
   "Signing in did not work. Try again.": "সাইন ইন হয়নি। আবার চেষ্টা করুন।",
+  "SkitchCraft Cloud could not do this.": "SkitchCraft Cloud এটি করতে পারেনি।",
+  "This picture is not in your cloud library.": "এই ছবিটি আপনার ক্লাউড লাইব্রেরিতে নেই।",
+  "This picture has no editable copy to open.": "এই ছবির খোলার মতো কোনো সম্পাদনযোগ্য কপি নেই।",
 };
 export default strings;

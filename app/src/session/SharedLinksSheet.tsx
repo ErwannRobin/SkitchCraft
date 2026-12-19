@@ -20,6 +20,8 @@ import {
 import './session.css';
 
 export interface SharedLinksSheetProps {
+  /** Changed to read the list and the account again (a skitchcraft://cloud/account link: back from a sign-in or a payment). */
+  reload?: number;
   list(): Promise<Publication[]>;
   copy(text: string): Promise<void>;
   open(url: string): void;
@@ -88,7 +90,8 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
     getAccount().then(setAccount, () => setAccount(null));
     getConfig?.().then(setConfig, () => {});
   }, [list, getAccount, getConfig]);
-  useEffect(refresh, [refresh]);
+  const { reload } = p;
+  useEffect(refresh, [refresh, reload]);
 
   // Back from the browser (a payment, the customer portal): the plan may have changed.
   useEffect(() => {

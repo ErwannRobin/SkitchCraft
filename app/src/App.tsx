@@ -41,7 +41,7 @@ import { useRecoveryAutosave, useRecoveryList } from './session/useRecovery';
 import { useSave } from './session/useSave';
 import { buildSendTargets, parseSendId } from './session/sendTargets';
 import { SharedLinksSheet } from './session/SharedLinksSheet';
-import { accountFromWire, buildSidecar, codeResultFromWire, signInStartFromWire, signInStatusFromWire, cloudErrorFix, cloudErrorMessage, cloudFixLabel, currentConfig, expiryText, hasConsented, limitsText, loadCloudConfig, hasFullSyncConsent, isQuotaError, rememberConsent, rememberFullSyncConsent, shareModePref, titleFromName, type CloudFix, type Publication, type ShareMode } from './lib/cloud';
+import { accountFromWire, buildSidecar, cloudLinkFromWire, linkOpening, type CloudLink, codeResultFromWire, signInStartFromWire, signInStatusFromWire, cloudErrorFix, cloudErrorMessage, cloudFixLabel, currentConfig, expiryText, hasConsented, limitsText, loadCloudConfig, hasFullSyncConsent, isQuotaError, rememberConsent, rememberFullSyncConsent, shareModePref, titleFromName, type CloudFix, type Publication, type ShareMode } from './lib/cloud';
 import type { ExportChoice } from './session/ExportSheet';
 import { runSelftest } from './selftest';
 import { ImageCanvas, type CanvasHandle } from './viewer/ImageCanvas';
@@ -2244,6 +2244,38 @@ export default function App({ backend }: { backend: Backend }) {
     const fix = cloudErrorFix(e);
     push('error', cloudErrorMessage(e), undefined, fix ? { label: cloudFixLabel(fix), run: () => { void runCloudFix(fix).catch(fail); } } : undefined);
   }, [push, runCloudFix, fail]);
+  /**
+   * skitchcraft:// links (issue #287, 5.3 P; read and rate-limited in deep_link.rs, which also brings the window to the
+   * front). `open` opens the picture's editable copy: in a new window when this one holds a picture (opening never
+   * replaces a document), else here; without a copy, the Shared links sheet says why. `library` opens the sheet (its
+   * `folder` is for the library of package 4); `account` (back from a sign-in or a payment) opens it with the account
+   * read again.
+   */
+  const [linksReload, setLinksReload] = useState(0);
+  const occupiedRef = useRef(false); occupiedRef.current = hasDoc || !!media;
+  const followLink = useCallback(async (link: CloudLink) => {
+    if (link.action !== 'open') { setLinksOpen(true); setLinksReload((n) => n + 1); return; }
+    try {
+      if (occupiedRef.current && backend.cloudOpenInNewWindow) { await backend.cloudOpenInNewWindow(link.id); return; }
+      const opening = linkOpening(link.id, await cloudList());
+      if (opening.kind === 'open') { await openCloudDocument(opening.publication); return; }
+      push('share', opening.reason === 'missing' ? t('This picture is not in your cloud library.') : t('This picture has no editable copy to open.'));
+      setLinksOpen(true);
+    } catch (e) { cloudFail(e); }
+  }, [backend, cloudList, openCloudDocument, push, cloudFail]);
+  const followLinkRef = useRef(followLink); followLinkRef.current = followLink;
+  useEffect(() => {
+    if (!cloud || !backend.onCloudLink || !backend.takeCloudLinks) return;
+    let live = true, off: (() => void) | null = null;
+    const follow = (raw: unknown) => { const l = cloudLinkFromWire(raw); if (l && live) void followLinkRef.current(l); };
+    // listen first, then take the links that came before (the app started by a link)
+    void backend.onCloudLink(follow).then(async (o) => {
+      if (!live) { o(); return; }
+      off = o;
+      (await backend.takeCloudLinks!()).forEach(follow);
+    }).catch(() => {});
+    return () => { live = false; off?.(); };
+  }, [cloud, backend]);
   const deleteLink = useCallback(async (p: Pick<Publication, 'id'>) => {
     try { await backend.cloudDelete!(p.id); push('share', t('Deleted: the link no longer works.')); } catch (e) { cloudFail(e); }
   }, [backend, push, cloudFail]);
@@ -2946,7 +2978,7 @@ export default function App({ backend }: { backend: Backend }) {
         },
       })}
       {/* over the feedback sheet when both are open */}
-      {linksOpen && cloud && <SharedLinksSheet list={cloudList} copy={(text) => backend.writeClipboardText(text)}
+      {linksOpen && cloud && <SharedLinksSheet reload={linksReload} list={cloudList} copy={(text) => backend.writeClipboardText(text)}
         open={(url) => { void backend.openUrl(url).catch(fail); }} onClose={() => setLinksOpen(false)}
         openWeb={async () => { await backend.openUrl(await backend.cloudWebLink!()); }}
         openDocument={async (p) => { await openCloudDocument(p); setLinksOpen(false); }}

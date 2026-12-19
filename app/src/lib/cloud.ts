@@ -809,8 +809,10 @@ export function cloudErrorMessage(e: unknown): string {
   }
   if (o.code === 'not_found') return t('This link no longer exists.');
   if (reason === 'mail_failed') return t('The sign-in e-mail could not be sent. Try again later.');
-  // A code this version does not know: the service's own sentence (C4), else a text with no figure.
+  // A code this version does not know: the service's own sentence (C4), else the text of its kind: refused (4xx) or
+  // failed (5xx, network), with no figure.
   if (said) return said;
+  if (o.code === 'rejected') return t('SkitchCraft Cloud could not do this.');
   return t('Sharing failed. Try again later.');
 }
 
@@ -835,3 +837,36 @@ export const isQuotaError = (e: unknown) => (e as { message?: string } | null)?.
 
 /** The default title: the file name without its extension. */
 export const titleFromName = (name: string) => name.replace(/\.[^.]+$/, '').trim();
+
+// ---- skitchcraft:// links (issue #287, 5.3 P; parsed and rate-limited in src-tauri/src/deep_link.rs) ----
+
+/** What a link asks for. `folder` of `library` is kept for the library of package 4 (the sheet ignores it). */
+export type CloudLink = { action: 'open'; id: string } | { action: 'library'; folder: string | null } | { action: 'account' };
+
+/** A public id as the service makes them (site/src/share-ids.js): 10 symbols, no look-alikes. */
+const PUBLIC_ID = /^[2-9A-HJ-NP-Za-km-z]{10}$/;
+const FOLDER_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * A link as Rust sends it (`{action, id?, folder?}`), checked again; null for anything else (the window then does
+ * nothing more: Rust already brought it to the front).
+ */
+export function cloudLinkFromWire(v: unknown): CloudLink | null {
+  const o = obj(v);
+  if (o.action === 'open') return typeof o.id === 'string' && PUBLIC_ID.test(o.id) ? { action: 'open', id: o.id } : null;
+  if (o.action === 'library') return { action: 'library', folder: typeof o.folder === 'string' && FOLDER_ID.test(o.folder) ? o.folder : null };
+  if (o.action === 'account') return { action: 'account' };
+  return null;
+}
+
+/**
+ * What an `open` link does with the owner's publication of that id: open its editable copy, or show the Shared links
+ * sheet with why not (not in this account's list, no editable copy, a kind this version does not know).
+ */
+export type LinkOpening = { kind: 'open'; publication: Publication } | { kind: 'sheet'; reason: 'missing' | 'no_copy' };
+export function linkOpening(id: string, list: readonly Publication[]): LinkOpening {
+  const p = list.find((x) => x.id === id);
+  if (!p) return { kind: 'sheet', reason: 'missing' };
+  if ((p.kind ?? 'image') !== 'image' || !p.editable) return { kind: 'sheet', reason: 'no_copy' };
+  return { kind: 'open', publication: p };
+}

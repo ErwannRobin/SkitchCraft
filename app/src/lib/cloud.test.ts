@@ -4,6 +4,7 @@ import {
   accountFromWire, buildSidecar, sidecarFromWire, SIDECAR_SCHEMA_VERSION, closeNotice, cloudErrorFix, cloudErrorMessage, cloudFixLabel, configFromWire, currentConfig, DEFAULT_CONFIG, expiryText, hasFullSyncConsent, isQuotaError, libraryPreview, rememberFullSyncConsent,
   batchResultsFromWire, foldersFromWire, tagKey, tagsFromWire, withTag,
   codeDigits, codeResultFromWire, countdownText, pollSignIn, signInStartFromWire, signInStatusFromWire, type SignInStatus,
+  cloudLinkFromWire, linkOpening, noticeFromWire,
   limitsText, loadCloudConfig, planFacts, planOffers, publicationFromWire, publicationsFromWire, thumbnailOf, resetCloudConfig, setShareModePref, SHARE_MODE_PREF, shareModePref, titleFromName, visibleNotices, waitText, type Publication,
 } from './cloud';
 
@@ -97,12 +98,14 @@ describe('messages', () => {
     const unknown = { code: 'unavailable', message: 'region_blocked', serviceMessage: 'Sharing is not offered in your region.' };
     expect(cloudErrorMessage(unknown)).toBe('Sharing is not offered in your region.');
     expect(cloudErrorMessage({ code: 'rejected', message: 'brand_new_code', serviceMessage: 'A new reason.', extra: { deep: [1] } })).toBe('A new reason.');
+    // no sentence: the text of its kind, refused (4xx) or failed (5xx), with no figure
     const bare = cloudErrorMessage({ code: 'rejected', message: 'brand_new_code' });
-    expect(bare).toBe('Sharing failed. Try again later.');
+    expect(bare).toBe('SkitchCraft Cloud could not do this.');
     expect(bare).not.toMatch(/\d/);
+    expect(cloudErrorMessage({ code: 'unavailable', message: 'http_502' })).toBe('Sharing failed. Try again later.');
     // a blank or odd sentence is not shown
-    expect(cloudErrorMessage({ code: 'rejected', message: 'x', serviceMessage: '  ' })).toBe('Sharing failed. Try again later.');
-    expect(cloudErrorMessage({ code: 'rejected', message: 'x', serviceMessage: 42 })).toBe('Sharing failed. Try again later.');
+    expect(cloudErrorMessage({ code: 'rejected', message: 'x', serviceMessage: '  ' })).toBe('SkitchCraft Cloud could not do this.');
+    expect(cloudErrorMessage({ code: 'unavailable', message: 'x', serviceMessage: 42 })).toBe('Sharing failed. Try again later.');
     // known codes keep the app's own text
     expect(cloudErrorMessage({ code: 'rejected', message: 'invalid_email', serviceMessage: 'Bad.' })).toMatch(/e-mail address/);
     expect(cloudErrorFix({ code: 'rejected', message: 'brand_new_code' })).toBeNull();
@@ -470,5 +473,69 @@ describe('signing in (5.3 J)', () => {
       await vi.advanceTimersByTimeAsync(10_000);
       expect(read2).toHaveBeenCalledTimes(1);
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe('skitchcraft:// links (5.3 P)', () => {
+  it('reads the three actions as Rust sends them, and nothing else', () => {
+    expect(cloudLinkFromWire({ action: 'open', id: 'Ab3dEf7hJk' })).toEqual({ action: 'open', id: 'Ab3dEf7hJk' });
+    expect(cloudLinkFromWire({ action: 'library', folder: null })).toEqual({ action: 'library', folder: null });
+    expect(cloudLinkFromWire({ action: 'library', folder: 'f_Ab3dEf7hJkmnpq', later: 1 })).toEqual({ action: 'library', folder: 'f_Ab3dEf7hJkmnpq' });
+    expect(cloudLinkFromWire({ action: 'account', extra: true })).toEqual({ action: 'account' });
+    // a folder it cannot use is dropped, the library still opens
+    expect(cloudLinkFromWire({ action: 'library', folder: '../x' })).toEqual({ action: 'library', folder: null });
+    for (const odd of [
+      null, 'open', [], { action: 'settings' }, { action: 'open' }, { action: 'open', id: 'Ab3dEf7hJ0' }, { action: 'open', id: 'short' },
+      { action: 'open', id: 'https://evil.example/' }, { action: 'OPEN', id: 'Ab3dEf7hJk' },
+    ]) expect(cloudLinkFromWire(odd)).toBeNull();
+  });
+  it('opens the editable copy only of an image of this account that has one', () => {
+    const base = publicationFromWire({ id: 'Ab3dEf7hJk', kind: 'image', editable: true })!;
+    expect(linkOpening('Ab3dEf7hJk', [base])).toEqual({ kind: 'open', publication: base });
+    expect(linkOpening('Zx3dEf7hJk', [base])).toEqual({ kind: 'sheet', reason: 'missing' });
+    expect(linkOpening('Ab3dEf7hJk', [{ ...base, editable: false }])).toEqual({ kind: 'sheet', reason: 'no_copy' });
+    // a kind this version does not know is never opened
+    expect(linkOpening('Ab3dEf7hJk', [{ ...base, kind: 'video' }])).toEqual({ kind: 'sheet', reason: 'no_copy' });
+  });
+});
+
+describe('future answers (C1, C6)', () => {
+  it('a publication with odd, null or unknown values keeps its defaults', () => {
+    const p = publicationFromWire({
+      id: 'Ab3dEf7hJk', kind: null, status: 'archived', format: 'avif', width: null, height: '3', views: undefined, pageViews: 2, rawHits: 1,
+      editable: 'yes', tags: ['a', 3, null], folderId: '', thumbUrl: 7, version: 'two', documentVersion: '2', openUrl: 'skitchcraft://cloud/open?id=Ab3dEf7hJk',
+    })!;
+    expect(p.kind).toBe('image');
+    expect([p.width, p.height, p.views, p.version]).toEqual([0, 0, 3, 1]);
+    expect(p.editable).toBe(false);
+    expect(p.tags).toEqual(['a']);
+    expect([p.folderId, p.thumbUrl, p.documentVersion]).toEqual([null, null, null]);
+    // an unknown status is not live: left out of the preview
+    expect(libraryPreview([p])).toEqual([]);
+  });
+  it('an account of a later shape: unknown plan, subscription status and fields', () => {
+    const a = accountFromWire({
+      plan: 'team', plan_rank: 3, signed_in: true, subscription: { status: 'on_hold', interval: 'quarter', plan: 'team', later: {} },
+      storage: { used: 'lots', limit: null }, watermark: null, notices: [{ id: 'n', level: 'critical', text: 'Hi' }], brand_new: [1, 2],
+    });
+    expect(a.planLabel).toBe('Team');
+    expect(a.planRank).toBe(3);
+    expect(a.subscription).toEqual({ status: 'on_hold', interval: 'quarter', plan: 'team', periodEnd: null, cancelAtPeriodEnd: false });
+    expect(a.storage.used).toBe(0);
+    expect(a.watermark).toBe(true);
+    expect(a.notices.map((n) => n.level)).toEqual(['info']);
+    expect(noticeFromWire({ id: 'x', level: 7, text: 'T', action: { url: 'http://insecure.example' } })).toEqual({ id: 'x', level: 'info', text: 'T', action: null });
+  });
+  it('a configuration without a part (an older service) keeps the defaults for it', () => {
+    const c = configFromWire({ api: 2, limits: { max_bytes: 'big' }, features: { teleport: true }, urls: { cloud: 'http://x' }, plans: 'none', later: {} });
+    expect(c.limits.maxBytes).toBe(DEFAULT_CONFIG.limits.maxBytes);
+    expect(c.features).toEqual(DEFAULT_CONFIG.features);
+    expect(c.urls.cloud).toBe(DEFAULT_CONFIG.urls.cloud);
+    expect(c.plans).toEqual([]);
+    expect(c.api).toBe(2);
+  });
+  it('folders and tags of a later shape are read, and odd entries left out', () => {
+    expect(foldersFromWire([{ id: 'f_1', name: 'A', parentId: null, count: 2, updatedAt: null, color: 'red' }, { name: 'no id' }, 3]).map((f) => f.id)).toEqual(['f_1']);
+    expect(tagsFromWire([{ name: 'work', color: 'not-a-colour', count: 'x', icon: 'star' }, {}])).toEqual([{ name: 'work', color: null, count: 0 }]);
   });
 });
