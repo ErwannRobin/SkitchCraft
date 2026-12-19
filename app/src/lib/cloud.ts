@@ -81,6 +81,8 @@ export interface CloudBackend {
   /** Listens to the progress of uploads; answers the function that stops listening. */
   onCloudUploadProgress(cb: (p: UploadProgress) => void): Promise<() => void>;
   cloudList(): Promise<Publication[]>;
+  /** One page of the library (5.3 G): read with `listPageFromWire`. */
+  cloudListPage(query: ListPageQuery): Promise<ListPage>;
   cloudDelete(id: string): Promise<void>;
   /** A new title: the service gives the picture a new address and keeps the former one as a redirect. */
   cloudRename(id: string, title: string): Promise<Publication>;
@@ -137,6 +139,12 @@ export interface CloudFolder { id: string; name: string; parentId: string | null
 export interface CloudTag { name: string; color: string | null; count: number }
 export interface FactsChange { title?: string; folderId?: string | null; tags?: string[] }
 export interface BatchResult { id: string; ok: boolean; error: string | null }
+/** The service's orders of the list (`sort`). */
+export type ListSort = 'newest' | 'oldest' | 'title' | 'views' | 'size' | 'expiry';
+/** One page of `GET /api/share/exports`: `folder` is a folder id or "root"; every `tags` name is on the picture. */
+export interface ListPageQuery { limit: number; cursor: string | null; q: string; sort: ListSort; folder: string | null; tags: string[] }
+/** `total`: how many the whole query holds (null from an older service). */
+export interface ListPage { items: Publication[]; nextCursor: string | null; total: number | null }
 
 const record = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 const listOf = <T>(v: unknown, read: (x: unknown) => T | null): T[] => (Array.isArray(v) ? v.map(read).filter((x): x is T => x !== null) : []);
@@ -159,6 +167,13 @@ export function tagFromWire(v: unknown): CloudTag | null {
   return { name, color: /^#[0-9a-f]{6}$/i.test(color) ? color : null, count: num(w.count) };
 }
 export const tagsFromWire = (v: unknown): CloudTag[] => listOf(v, tagFromWire);
+
+/** A page from the Rust layer (`{exports, nextCursor, total}`), read tolerantly. */
+export function listPageFromWire(v: unknown): ListPage {
+  const w = record(v) ?? {};
+  const total = typeof w.total === 'number' && Number.isFinite(w.total) && w.total >= 0 ? Math.floor(w.total) : null;
+  return { items: publicationsFromWire(w.exports), nextCursor: strOrNull(w.nextCursor), total };
+}
 
 /** The results of a batch; an entry without an id is left out. */
 export function batchResultsFromWire(v: unknown): BatchResult[] {

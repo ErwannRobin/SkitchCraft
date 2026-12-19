@@ -15,7 +15,7 @@ import { annotationsOnly, applyEdit, canvas, findContent, flatten, encode, regio
 import { NO_METADATA, parseExif } from './web/exif';
 import { SAVED_FOLDER, mimeOf, pickOpenHandles, pickSavePath as pickWebSavePath, rememberHandle, writeFile, writtenFile } from './web/files';
 import { readZip } from './web/zip';
-import { batchResultsFromWire, folderFromWire, foldersFromWire, publicationFromWire, publicationsFromWire, tagFromWire, tagsFromWire, type CloudBackend, type FactsChange, type Published, type UploadProgress, uploadProgressFromWire, type Sidecar, type WireAccount, type WireConfig, type WireSignIn } from './cloud';
+import { batchResultsFromWire, folderFromWire, foldersFromWire, listPageFromWire, publicationFromWire, publicationsFromWire, tagFromWire, tagsFromWire, type CloudBackend, type FactsChange, type ListPageQuery, type Published, type UploadProgress, uploadProgressFromWire, type Sidecar, type WireAccount, type WireConfig, type WireSignIn } from './cloud';
 
 /** A system sharing service for a picture: its title (what `shareFile` takes) and its icon as a PNG data URL. */
 /** "Record sized window": the window `id` made `width` x `height` pixels of video (`record_screen`'s `sized`). */
@@ -132,6 +132,7 @@ export interface Backend {
   cloudCancelUpload?: CloudBackend['cloudCancelUpload'];
   onCloudUploadProgress?: CloudBackend['onCloudUploadProgress'];
   cloudList?: CloudBackend['cloudList'];
+  cloudListPage?: CloudBackend['cloudListPage'];
   cloudDelete?: CloudBackend['cloudDelete'];
   cloudRename?: CloudBackend['cloudRename'];
   cloudAccount?: CloudBackend['cloudAccount'];
@@ -527,6 +528,9 @@ class TauriBackend implements Backend {
     return this.listenAll<unknown>('cloud-upload-progress', (v) => { const p = uploadProgressFromWire(v); if (p) cb(p); });
   }
   async cloudList() { return publicationsFromWire(await this.inv!<unknown>('cloud_list', {})); }
+  async cloudListPage(x: ListPageQuery) {
+    return listPageFromWire(await this.inv!<unknown>('cloud_list_page', { limit: x.limit, cursor: x.cursor, q: x.q || null, sort: x.sort, folder: x.folder, tags: x.tags }));
+  }
   async cloudRename(id: string, title: string) {
     const p = publicationFromWire(await this.inv!<unknown>('cloud_rename', { id, title }));
     if (!p) throw new Error('bad_answer');

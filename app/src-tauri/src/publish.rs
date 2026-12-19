@@ -551,7 +551,26 @@ struct ListAnswer {
     exports: Vec<serde_json::Value>,
     #[serde(default)]
     next_cursor: Option<String>,
+    /// How many pictures the whole query holds (a newer service; None from an older one or an odd value).
+    #[serde(default, deserialize_with = "lenient_total")]
+    total: Option<u64>,
 }
+
+fn lenient_total<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
+    Ok(serde_json::Value::deserialize(d)?.as_u64())
+}
+
+/// One page of the library as the UI gets it (`cloud_list_page`): camelCase.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListPage {
+    exports: Vec<Publication>,
+    next_cursor: Option<String>,
+    total: Option<u64>,
+}
+
+/// The orders the service knows (`sort` of `GET /api/share/exports`).
+const LIST_SORTS: [&str; 6] = ["newest", "oldest", "title", "views", "size", "expiry"];
 
 impl ListAnswer {
     fn publications(&self) -> Vec<Publication> {
@@ -1054,6 +1073,94 @@ pub async fn cloud_upload_document(
     }
     forget_copy(&upload);
     serde_json::from_slice(&answer.body).map_err(|_| CmdError::new("unavailable", "bad_answer"))
+}
+
+/// One page of the library (5.3 G): `limit` pictures at most after `cursor`, found by `q`, in the order `sort`, in
+/// `folder` (or "root") and with every `tag`. Empty without a device key (nothing was ever published from here).
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn cloud_list_page(
+    app: AppHandle,
+    limit: u32,
+    cursor: Option<String>,
+    q: Option<String>,
+    sort: Option<String>,
+    folder: Option<String>,
+    tags: Option<Vec<String>>,
+) -> Result<ListPage, CmdError> {
+    let key = {
+        let app = app.clone();
+        blocking(move || existing_device_key(&app)).await?
+    };
+    let Some(key) = key else {
+        return Ok(ListPage {
+            exports: Vec::new(),
+            next_cursor: None,
+            total: Some(0),
+        });
+    };
+    let url = list_url(
+        &origin(),
+        limit,
+        cursor.as_deref(),
+        q.as_deref(),
+        sort.as_deref(),
+        folder.as_deref(),
+        tags.as_deref().unwrap_or(&[]),
+    )?;
+    let response = client()?
+        .get(url)
+        .bearer_auth(&key)
+        .send()
+        .await
+        .map_err(network_error)?;
+    let status = response.status().as_u16();
+    let retry_after = retry_after_header(&response);
+    let bytes = response.bytes().await.map_err(network_error)?;
+    if status != 200 {
+        return Err(service_error(status, retry_after.as_deref(), &bytes));
+    }
+    let page = serde_json::from_slice::<ListAnswer>(&bytes)
+        .map_err(|_| CmdError::new("unavailable", "bad_answer"))?;
+    Ok(ListPage {
+        exports: page.publications(),
+        next_cursor: page.next_cursor.filter(|c| !c.is_empty()),
+        total: page.total,
+    })
+}
+
+/// The address of one page of the list; a value the service would refuse is left out or bounded.
+fn list_url(
+    origin: &str,
+    limit: u32,
+    cursor: Option<&str>,
+    q: Option<&str>,
+    sort: Option<&str>,
+    folder: Option<&str>,
+    tags: &[String],
+) -> Result<reqwest::Url, CmdError> {
+    let mut url = reqwest::Url::parse(&format!("{origin}/api/share/exports"))
+        .map_err(|e| CmdError::new("unavailable", format!("bad origin: {e}")))?;
+    {
+        let mut pairs = url.query_pairs_mut();
+        pairs.append_pair("limit", &limit.clamp(1, 500).to_string());
+        if let Some(c) = cursor.filter(|c| !c.is_empty() && c.len() <= 600) {
+            pairs.append_pair("cursor", c);
+        }
+        if let Some(q) = q.map(str::trim).filter(|q| !q.is_empty()) {
+            pairs.append_pair("q", &q.chars().take(200).collect::<String>());
+        }
+        if let Some(s) = sort.filter(|s| LIST_SORTS.contains(s)) {
+            pairs.append_pair("sort", s);
+        }
+        if let Some(f) = folder.filter(|f| !f.is_empty()) {
+            pairs.append_pair("folder", &f.chars().take(64).collect::<String>());
+        }
+        for t in tags.iter().filter(|t| !t.trim().is_empty()).take(20) {
+            pairs.append_pair("tag", t);
+        }
+    }
+    Ok(url)
 }
 
 #[tauri::command]
@@ -1665,10 +1772,44 @@ mod tests {
         // an entry without a string id is left out; an odd field only falls back to its default (1.9)
         assert_eq!(ids, vec!["a".to_owned(), "b".to_owned(), "c".to_owned()]);
         assert_eq!(page.next_cursor.as_deref(), Some("xyz"));
+        assert_eq!(page.total, Some(4));
         // An older service: no cursor, no total.
         let old: ListAnswer = serde_json::from_slice(br#"{"exports": [{"id": "a"}]}"#).unwrap();
         assert_eq!(old.next_cursor, None);
+        assert_eq!(old.total, None);
+        let odd: ListAnswer =
+            serde_json::from_slice(br#"{"exports": [], "total": "many"}"#).unwrap();
+        assert_eq!(odd.total, None);
         assert_eq!(old.publications().len(), 1);
+    }
+
+    #[test]
+    fn a_page_address_holds_only_what_the_service_takes() {
+        let url = list_url(
+            "https://x.example",
+            9999,
+            Some("abc"),
+            Some("  login  "),
+            Some("title"),
+            Some("f1"),
+            &["bug".to_owned(), " ".to_owned(), "ui x".to_owned()],
+        )
+        .unwrap();
+        assert_eq!(
+            url.as_str(),
+            "https://x.example/api/share/exports?limit=500&cursor=abc&q=login&sort=title&folder=f1&tag=bug&tag=ui+x"
+        );
+        let bare = list_url(
+            "https://x.example",
+            0,
+            Some(""),
+            Some(" "),
+            Some("random"),
+            None,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(bare.as_str(), "https://x.example/api/share/exports?limit=1");
     }
 
     #[test]

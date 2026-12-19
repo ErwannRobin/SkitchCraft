@@ -187,6 +187,7 @@ pub fn run() {
             publish::cloud_upload_document,
             cloud_upload::cloud_cancel_upload,
             publish::cloud_list,
+            publish::cloud_list_page,
             publish::cloud_rename,
             publish::cloud_delete,
             publish::cloud_open_document,
