@@ -271,9 +271,27 @@ fn one<T>(value: Option<T>) -> Result<T, CmdError> {
 
 // ---- folders ----
 
+/// A list a service may not have (an older one, a rollback): its `404` or `405` reads as an empty list, so the feature
+/// is hidden rather than failing (C6).
+fn missing_is_empty(answer: Result<Option<Value>, CmdError>) -> Result<Option<Value>, CmdError> {
+    match answer {
+        Err(e) if missing_endpoint(&e) => Ok(None),
+        other => other,
+    }
+}
+
+/// An error that says the endpoint is not there: `404` (`not_found`, the reason this app gives a bare `404`
+/// `http_404`) or `405`.
+fn missing_endpoint(e: &CmdError) -> bool {
+    (e.code == "not_found" && matches!(e.message.as_str(), "not_found" | "http_404"))
+        || e.message == "method_not_allowed"
+        || e.message == "http_405"
+}
+
 #[tauri::command]
 pub async fn cloud_library_folders(app: AppHandle) -> Result<Vec<CloudFolder>, CmdError> {
-    let answer = call(&app, reqwest::Method::GET, api_url(&["folders"])?, None).await?;
+    let answer =
+        missing_is_empty(call(&app, reqwest::Method::GET, api_url(&["folders"])?, None).await)?;
     Ok(answer.map(|a| folders_from(&a)).unwrap_or_default())
 }
 
@@ -358,7 +376,8 @@ pub async fn cloud_folder_delete(
 
 #[tauri::command]
 pub async fn cloud_library_tags(app: AppHandle) -> Result<Vec<CloudTag>, CmdError> {
-    let answer = call(&app, reqwest::Method::GET, api_url(&["tags"])?, None).await?;
+    let answer =
+        missing_is_empty(call(&app, reqwest::Method::GET, api_url(&["tags"])?, None).await)?;
     Ok(answer.map(|a| tags_from(&a)).unwrap_or_default())
 }
 
@@ -545,5 +564,21 @@ mod tests {
                 "{url}"
             );
         }
+    }
+
+    #[test]
+    fn a_missing_list_endpoint_reads_as_empty() {
+        use crate::publish::service_error;
+        let older = service_error(404, None, br#"{"error":"not_found"}"#);
+        assert!(matches!(missing_is_empty(Err(older)), Ok(None)));
+        let bare = service_error(404, None, b"<html>Not found</html>");
+        assert!(matches!(missing_is_empty(Err(bare)), Ok(None)));
+        let method = service_error(405, None, br#"{"error":"method_not_allowed"}"#);
+        assert!(matches!(missing_is_empty(Err(method)), Ok(None)));
+        // other refusals stay errors
+        let limited = service_error(429, Some("30"), br#"{"error":"rate_limited"}"#);
+        assert!(missing_is_empty(Err(limited)).is_err());
+        let down = service_error(503, None, b"");
+        assert!(missing_is_empty(Err(down)).is_err());
     }
 }

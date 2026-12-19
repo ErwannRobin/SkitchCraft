@@ -66,6 +66,8 @@ sc-capture = { path = "../../crates/sc-capture" }
 sc-db = { path = "../../crates/sc-db" }
 # windows.rs / files.rs / menu.rs (platform agent)
 tauri-plugin-single-instance = "2.5.5"
+# skitchcraft:// links (deep_link.rs, issue #287 5.3 P): the scheme in each bundle, registered again by an AppImage
+tauri-plugin-deep-link = "2.6.3"
 # in-app updates; left out of the Mac App Store build (`--no-default-features`, docs/app-store.md)
 tauri-plugin-updater = { version = "2", optional = true }
 tauri-plugin-log = "2"

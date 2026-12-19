@@ -117,12 +117,56 @@ pub fn verify_upload(encoded: &Encoded, raster: &Raster) -> Result<(), CmdError>
     Ok(())
 }
 
-/// Checks the limits of the service before uploading.
+/// The picture limits of the service: bytes and pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    pub max_bytes: u64,
+    pub max_pixels: u64,
+}
+
+/// The limits built in (the service's at the time of this build), used until the service gives its own.
+const BUILT_IN_LIMITS: Limits = Limits {
+    max_bytes: MAX_BYTES as u64,
+    max_pixels: MAX_PIXELS,
+};
+
+/// The limits of the service's last configuration (`cloud_config`), so that a limit raised by the service is not
+/// refused here first (C3: limits come from the service).
+static SERVICE_LIMITS: std::sync::RwLock<Option<Limits>> = std::sync::RwLock::new(None);
+
+/// The picture limits of a configuration answer; a limit missing or not a positive whole number keeps the built-in one.
+pub(crate) fn limits_from_config(config: &serde_json::Value) -> Limits {
+    let limits = &config["limits"];
+    let read =
+        |key: &str, fallback: u64| limits[key].as_u64().filter(|n| *n > 0).unwrap_or(fallback);
+    Limits {
+        max_bytes: read("max_bytes", BUILT_IN_LIMITS.max_bytes),
+        max_pixels: read("max_pixels", BUILT_IN_LIMITS.max_pixels),
+    }
+}
+
+/// Keeps the limits of a configuration the service just gave.
+pub(crate) fn remember_limits(config: &serde_json::Value) {
+    if let Ok(mut limits) = SERVICE_LIMITS.write() {
+        *limits = Some(limits_from_config(config));
+    }
+}
+
+/// Checks the limits of the service before uploading: the last ones it gave, else the built-in ones.
 pub fn check_limits(encoded: &Encoded) -> Result<(), CmdError> {
-    if u64::from(encoded.width) * u64::from(encoded.height) > MAX_PIXELS {
+    let limits = SERVICE_LIMITS
+        .read()
+        .ok()
+        .and_then(|l| *l)
+        .unwrap_or(BUILT_IN_LIMITS);
+    check_limits_with(encoded, limits)
+}
+
+fn check_limits_with(encoded: &Encoded, limits: Limits) -> Result<(), CmdError> {
+    if u64::from(encoded.width) * u64::from(encoded.height) > limits.max_pixels {
         return Err(CmdError::new("too_large", "too_many_pixels"));
     }
-    if encoded.bytes.len() > MAX_BYTES {
+    if encoded.bytes.len() as u64 > limits.max_bytes {
         return Err(CmdError::new("too_large", "too_large"));
     }
     Ok(())
@@ -368,64 +412,64 @@ pub(crate) mod keystore {
 pub struct Publication {
     pub id: String,
     /// `image` today; a later kind (video…) is kept as a string.
-    #[serde(default = "default_kind")]
+    #[serde(default = "default_kind", deserialize_with = "lenient_kind")]
     pub kind: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub title: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub status: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub url: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub raw_url: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub permanent_url: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub permanent_raw_url: String,
     /// The owner's thumbnail: a signed address, not counted as a view (5.3 F). Older services send none.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub thumb_url: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub format: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub width: u32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub height: u32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub bytes: u64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub created_at: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub updated_at: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub last_viewed_at: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub expires_at: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub views: u64,
     /// Views of the share page and of the file, apart (`views` is their sum).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub page_views: u64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub raw_hits: u64,
     /// Served with the "Made with SkitchCraft" strip under it (Free plan, stage 2).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub watermarked: bool,
     /// The file's version (a replaced picture, later).
-    #[serde(default = "default_version")]
+    #[serde(default = "default_version", deserialize_with = "lenient_version")]
     pub version: u32,
     /// Full sync: its owner can download the editable document.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub editable: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub document_bytes: u64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub document_updated_at: Option<String>,
     /// The `.skitchcraft` version of the editable copy, or none.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub document_version: Option<u32>,
     /// Folders and tags (5.3 R): the folder's id, or none (the root).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub folder_id: Option<String>,
     /// Tag names; an entry that is not a string is dropped.
     #[serde(default, deserialize_with = "string_list")]
@@ -438,6 +482,35 @@ fn default_kind() -> String {
 
 const fn default_version() -> u32 {
     1
+}
+
+/// A field of an odd type or `null` (a later service may send `width: null` for a kind without a size) gives its
+/// default, never an error: one field never costs the whole publication (C1).
+fn lenient<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned + Default,
+{
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(T::deserialize(value).unwrap_or_default())
+}
+
+fn lenient_kind<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let kind: String = lenient(d)?;
+    Ok(if kind.is_empty() {
+        default_kind()
+    } else {
+        kind
+    })
+}
+
+fn lenient_version<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    let version: u32 = lenient(d)?;
+    Ok(if version == 0 {
+        default_version()
+    } else {
+        version
+    })
 }
 
 /// The strings of a list; anything else (a null, an object of a later shape) gives what it can, never an error.
@@ -1058,6 +1131,56 @@ mod tests {
     }
 
     #[test]
+    fn limits_come_from_the_service_when_it_gives_them() {
+        let big = Encoded {
+            bytes: vec![0; MAX_BYTES + 1],
+            mime: "image/png",
+            width: 20_000,
+            height: 6_000,
+        };
+        let raised = limits_from_config(&serde_json::json!({
+            "limits": { "max_bytes": 64 * 1024 * 1024, "max_pixels": 200_000_000, "later": 1 }
+        }));
+        assert!(check_limits_with(&big, raised).is_ok());
+        let lowered = limits_from_config(&serde_json::json!({ "limits": { "max_bytes": 10 } }));
+        assert_eq!(lowered.max_pixels, MAX_PIXELS);
+        assert_eq!(
+            check_limits_with(&big, lowered).unwrap_err().message,
+            "too_many_pixels"
+        );
+        // an older service (no limits), odd values: the built-in ones
+        for config in [
+            serde_json::json!({}),
+            serde_json::json!({ "limits": { "max_bytes": "big", "max_pixels": -1 } }),
+            serde_json::json!({ "limits": { "max_bytes": 0, "max_pixels": 1.5 } }),
+        ] {
+            assert_eq!(limits_from_config(&config), BUILT_IN_LIMITS);
+        }
+    }
+
+    #[test]
+    fn odd_or_null_fields_of_a_publication_give_their_default() {
+        let p: Publication = serde_json::from_value(serde_json::json!({
+            "id": "Ab3dEf7hJk", "kind": null, "title": 7, "width": null, "height": -3, "bytes": "12",
+            "views": 1.5, "editable": "yes", "expires_at": 0, "thumb_url": false, "version": null,
+            "document_version": "2", "folder_id": 12, "tags": "a", "status": ["active"],
+            "open_url": "skitchcraft://cloud/open?id=Ab3dEf7hJk"
+        }))
+        .unwrap();
+        assert_eq!(p.id, "Ab3dEf7hJk");
+        assert_eq!(p.kind, "image");
+        assert_eq!((p.title.as_str(), p.status.as_str()), ("", ""));
+        assert_eq!((p.width, p.height, p.bytes, p.views), (0, 0, 0, 0));
+        assert!(!p.editable);
+        assert_eq!(p.version, 1);
+        assert_eq!(p.expires_at, None);
+        assert_eq!(p.thumb_url, None);
+        assert_eq!(p.document_version, None);
+        assert_eq!(p.folder_id, None);
+        assert!(p.tags.is_empty());
+    }
+
+    #[test]
     fn only_https_or_this_computer_gets_the_key() {
         assert!(allowed_origin("https://skitchcraft.com/").is_some());
         assert!(allowed_origin("http://localhost:8787").is_some());
@@ -1284,12 +1407,13 @@ mod tests {
     #[test]
     fn one_odd_publication_never_empties_the_list() {
         let page: ListAnswer = serde_json::from_slice(
-            br#"{"exports": [{"id": "a"}, {"title": "no id"}, {"id": "b", "width": "wide"}, {"id": "c", "kind": "video"}],
+            br#"{"exports": [{"id": "a"}, {"title": "no id"}, {"id": 5}, {"id": "b", "width": "wide"}, {"id": "c", "kind": "video"}],
                  "next_cursor": "xyz", "total": 4, "more": true}"#,
         )
         .unwrap();
         let ids: Vec<String> = page.publications().into_iter().map(|p| p.id).collect();
-        assert_eq!(ids, vec!["a".to_owned(), "c".to_owned()]);
+        // an entry without a string id is left out; an odd field only falls back to its default (1.9)
+        assert_eq!(ids, vec!["a".to_owned(), "b".to_owned(), "c".to_owned()]);
         assert_eq!(page.next_cursor.as_deref(), Some("xyz"));
         // An older service: no cursor, no total.
         let old: ListAnswer = serde_json::from_slice(br#"{"exports": [{"id": "a"}]}"#).unwrap();

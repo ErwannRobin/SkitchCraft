@@ -111,6 +111,9 @@ pub async fn cloud_config() -> Result<Value, CmdError> {
     }
     let config: Value =
         serde_json::from_slice(&bytes).map_err(|_| CmdError::new("unavailable", "bad_answer"))?;
+    if config.is_object() {
+        crate::publish::remember_limits(&config);
+    }
     Ok(config_with_build(config))
 }
 
@@ -499,9 +502,54 @@ pub async fn cloud_web_link(app: AppHandle) -> Result<String, CmdError> {
     };
     let answer = call(&key, reqwest::Method::POST, "/api/account/web-link", None).await?;
     let url = answer["url"].as_str().unwrap_or_default();
-    // only a page of the service itself
-    if !url.starts_with(&format!("{}/library/open?t=", origin())) {
+    // only a page of the service itself; its path is the service's to choose (C2)
+    if !is_service_page(url, &origin()) {
         return Err(CmdError::new("unavailable", "bad_answer"));
     }
     Ok(url.to_owned())
+}
+
+/// Whether `url` is a page of the service at `origin` (same scheme, host and port; no user name).
+fn is_service_page(url: &str, origin: &str) -> bool {
+    match (reqwest::Url::parse(url), reqwest::Url::parse(origin)) {
+        (Ok(u), Ok(o)) => {
+            u.origin() == o.origin()
+                && u.username().is_empty()
+                && u.password().is_none()
+                && url.len() <= 2048
+        }
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod web_link_tests {
+    use super::is_service_page;
+
+    #[test]
+    fn the_web_link_may_be_any_page_of_the_service_only() {
+        let o = "https://skitchcraft.com";
+        assert!(is_service_page(
+            "https://skitchcraft.com/library/open?t=abc",
+            o
+        ));
+        assert!(is_service_page(
+            "https://skitchcraft.com/library/v2/enter?token=abc",
+            o
+        ));
+        for bad in [
+            "https://skitchcraft.com.evil.example/library/open?t=abc",
+            "https://evil.example/https://skitchcraft.com/",
+            "http://skitchcraft.com/library/open?t=abc",
+            "https://me@skitchcraft.com/library",
+            "javascript:alert(1)",
+            "",
+        ] {
+            assert!(!is_service_page(bad, o), "{bad}");
+        }
+        assert!(is_service_page(
+            "http://localhost:8787/library/open?t=a",
+            "http://localhost:8787"
+        ));
+    }
 }
