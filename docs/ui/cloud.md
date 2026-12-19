@@ -341,3 +341,12 @@ Every surface defines all six states, in the mock-ups (mission 0.4) and in code:
   focus moves to the next item; after a rename, it stays on the item. Skip link "Skip to content" on web pages.
 - **Figures.** Every figure (sizes, prices, counts, dates) comes from the service and is formatted with `Intl`; no
   figure is written in a string.
+
+## 7. Decisions (owner, 19 December 2026)
+
+- **Accent: pink everywhere.** The brand pink is the accent in light and dark, on cloud surfaces and in the whole app.
+  The app's dark-mode blue (`#0a84ff`, `--brand-ink` `#5aabff`) goes away. To do in package 3 (app), with the focus
+  ring checked again in dark.
+- **Buttons: 8 px corners everywhere.** The share page's pill buttons become `--sc-radius-m`. Chips and badges keep
+  the pill shape.
+- **Body text: 13 px in the app, 16 px on the web**, on the one shared type scale.
