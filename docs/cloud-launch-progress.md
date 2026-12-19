@@ -30,7 +30,23 @@ Status: ⬜ not started · 🟡 in progress · ✅ done · ⏸ waits for the own
 
 ## Packages 2 to 11
 
-Not started. Each will be split into missions when package 1 is done.
+| Mission | Status | Notes |
+| --- | --- | --- |
+| 2.1 Renditions: thumbnail, responsive widths, link-preview picture; views counted right | ⬜ | |
+| 3.1 App: first-share sheet, one shortcut, simpler commands, pink accent in dark | ⬜ | |
+| 3.2 App: result popover (progress, cancel, retry, copy actions, folder and tags) | ⬜ | |
+| 3.3 App: shared chip ("Changed since shared") | ⬜ | |
+| 4a.1 App: Cloud library explorer (sidebar, three views, preview pane, selection, keyboard) | ⬜ | |
+| 4a.2 App: rename, delete with undo, paging, offline copy | ⬜ | |
+| 4b App: folders and tags in the explorer | ⬜ | |
+| 4c App: account panel, sign-in sheet, deep links polish | ⬜ | |
+| 5 Share page: viewer, actions, owner bar, error pages | ⬜ | |
+| 6 Web library: explorer, Open in SkitchCraft, phone layout | ⬜ | |
+| 7 Pro: plan sheet, `/pricing`, moments, checkout return, leaving | ⬜ | |
+| 8 Messages: mails of 3.9, notices, preferences | ⬜ | |
+| 9 Site and documents: `/cloud`, home, FAQ, README, D23 | ⬜ | |
+| 10 Quality gate (agent part: accessibility, RTL, budgets, security review notes) | ⬜ | |
+| 11 Release | ⏸ | Owner |
 
 ## Open points found during review
 
