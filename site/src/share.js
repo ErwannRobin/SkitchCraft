@@ -367,8 +367,8 @@ export function describe(origin, row) {
 // The owner's lists show a thumbnail through an opaque signed address: it is not a view (it neither counts nor moves the
 // expiry) and it needs no key, so an <img> can load it. It is valid until the end of the next UTC day, so the address
 // stays the same for a day and the browser's cache works.
-// TODO(#287 package 2): serve a small rendition (a thumbnail recipe made with Cloudflare Images); today it is the
-// rendition the public addresses serve.
+// The picture is the "thumb" variant (src/share-plans.js: WebP, 320 px wide at most) made by Cloudflare Images from the
+// served rendition, or the rendition itself when Images is missing or fails.
 const THUMB_SIGNATURE = 32;
 let thumbKey = null;
 
@@ -411,17 +411,17 @@ async function handleThumb(request, env, ctx, publicId) {
     || signature !== (await thumbSignature(env, `${publicId}.${expires}`))) {
     return apiError("not_found", 404);
   }
-  const row = await env.SHARE_DB.prepare("SELECT p.public_id, p.slug, p.rendition_key, p.rendition_format, p.rendition_version, p.rendition_bytes FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.public_id = ? AND p.status = 'active' AND o.state = 'active'")
+  const row = await env.SHARE_DB.prepare("SELECT p.public_id, p.slug, p.rendition_key, p.rendition_format, p.rendition_version, p.rendition_bytes, p.rendition_width, p.rendition_height FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.public_id = ? AND p.status = 'active' AND o.state = 'active'")
     .bind(publicId).first();
   if (!row) return apiError("not_found", 404);
-  const { renditionBytes } = await import("./share-public.js");
-  const bytes = await renditionBytes(env, ctx, row);
-  if (!bytes) return apiError("not_found", 404);
-  return new Response(request.method === "HEAD" ? null : bytes, {
+  const { variantBytes } = await import("./share-public.js");
+  const out = await variantBytes(env, ctx, row, "thumb");
+  if (!out) return apiError("not_found", 404);
+  return new Response(request.method === "HEAD" ? null : out.bytes, {
     status: 200,
     headers: {
-      "Content-Type": FORMATS[row.rendition_format].mime,
-      "Content-Length": String(bytes.length),
+      "Content-Type": FORMATS[out.format].mime,
+      "Content-Length": String(out.bytes.length),
       "Cache-Control": "private, max-age=86400",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox",

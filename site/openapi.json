@@ -258,7 +258,7 @@
         "tags": ["publications"],
         "operationId": "thumbnail",
         "summary": "The owner's thumbnail, through the signed address of `thumb_url`",
-        "description": "Needs no key. Never counted as a view and never moves the expiry. The app uses `thumb_url` as it comes and never builds it (C2). A wrong, expired or unknown address answers 404.",
+        "description": "Needs no key. Never counted as a view and never moves the expiry. The picture is a small copy (WebP, at most 320 px wide, made by Cloudflare Images), or the full picture when that copy cannot be made: read its `Content-Type`. The app uses `thumb_url` as it comes and never builds it (C2). A wrong, expired or unknown address answers 404.",
         "responses": {
           "200": { "description": "The picture.", "headers": { "Cache-Control": { "schema": { "const": "private, max-age=86400" } } }, "content": { "image/*": { "schema": { "type": "string", "contentMediaType": "image/*" } } } },
           "404": { "$ref": "#/components/responses/Error" },

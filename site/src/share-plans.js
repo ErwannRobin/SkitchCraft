@@ -228,3 +228,45 @@ export async function setPlan(env, ctx, origin, ownerId, plan, reason = "") {
   else await work;
   return true;
 }
+
+// ---- smaller renditions (issue #287, package 2) ----
+// Made from the served rendition (so a Free picture keeps its strip, which is part of the picture) by the Cloudflare
+// Images binding, on the first request, and kept in the edge cache only: nothing is stored in R2, so a deleted picture
+// leaves nothing behind (its status is read in D1 before any cache). None of them is a view and none moves the expiry.
+// When Images is missing or fails, the caller serves the rendition itself (fail open, as the strip does).
+//   thumb    the owner's lists (`thumb_url`), WebP, 320 px wide at most
+//   w640, w1280, w1920   the share page's `srcset`, WebP
+//   preview  `og:image` and `twitter:image`, JPEG, 1200 px wide at most (and 2400 px high, to stay under 1 MB)
+export const VARIANTS = {
+  thumb: { format: "webp", maxWidth: 320, maxHeight: 960, quality: 80 },
+  w640: { format: "webp", maxWidth: 640, quality: 82 },
+  w1280: { format: "webp", maxWidth: 1280, quality: 82 },
+  w1920: { format: "webp", maxWidth: 1920, quality: 82 },
+  preview: { format: "jpeg", maxWidth: 1200, maxHeight: 2400, quality: 82 },
+};
+/** The widths of the share page's `srcset`, smallest first. */
+export const PAGE_WIDTHS = [640, 1280, 1920];
+
+/** The size of a variant of a `width` × `height` picture: scaled down to fit, never up. */
+export function variantSize(width, height, variant) {
+  const scale = Math.min(1, variant.maxWidth / width, (variant.maxHeight ?? Infinity) / height);
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+/**
+ * A variant of a picture (`source`: { format, width, height, bytes }) as checked bytes ({ format, width, height,
+ * bytes }). The result must have the variant's format and the expected size, or it is refused.
+ */
+export async function renderVariant(env, source, variant) {
+  if (!env.IMAGES) throw new Error("no_images_binding");
+  const size = variantSize(source.width, source.height, variant);
+  const draw = async () => {
+    const result = await env.IMAGES.input(streamOf(source.bytes))
+      .transform({ width: size.width, height: size.height, fit: "scale-down", ...(variant.format === "jpeg" ? { background: "#FFFFFF" } : {}) })
+      .output({ format: FORMATS[variant.format].mime, quality: variant.quality });
+    const out = inspectImage(new Uint8Array(await new Response(result.image()).arrayBuffer()));
+    if (out.format !== variant.format || Math.abs(out.width - size.width) > 1 || Math.abs(out.height - size.height) > 1) throw new Error("variant_size");
+    return out;
+  };
+  return observed(env, "images", draw, (e) => String(e?.message ?? e?.name).slice(0, 40));
+}

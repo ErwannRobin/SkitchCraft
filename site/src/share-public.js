@@ -4,6 +4,9 @@
 //   /s/<id>.<ext>            raw file (permanent)            /@<namespace>/<slug>.<ext>  raw file (canonical)
 //   /s/<id>/raw              302 to the raw file             /@<namespace>/<slug>/raw    302 to the raw file
 //   /@<namespace>            profile: lists nothing in stage 1
+//   /s/<id>.webp?w=640|1280|1920   a smaller copy for the page's srcset   /s/<id>.jpg?w=1200   the link preview picture
+// The smaller copies (issue #287, package 2) are never views. Without them (no Cloudflare Images), they answer the
+// rendition itself.
 // A former namespace or slug answers 301 to the current one. Raw files are always the bytes (or a short text error),
 // never HTML. Pages and raw files are `noindex`: sharing works without search engines (docs/decisions.md).
 import { LANGUAGES, RTL } from "../public/locales/index.js";
@@ -11,6 +14,7 @@ import { addresses, cacheKey, limits } from "./share.js";
 import { isNamespace, isPublicId, isSlug } from "./share-ids.js";
 import { FORMATS } from "./share-image.js";
 import { wantsMarkdown } from "./agents.js";
+import { PAGE_WIDTHS, VARIANTS, renderVariant, variantSize } from "./share-plans.js";
 
 const DAY = 24 * 3600_000;
 const now = (env) => (typeof env.NOW === "function" ? env.NOW() : Date.now());
@@ -30,7 +34,7 @@ export function parseSharePath(pathname) {
 export const isSharePath = (pathname) => pathname.startsWith("/s/") || pathname.startsWith("/@");
 
 const FIELDS = `p.id, p.owner_id, p.public_id, p.slug, p.status, p.title, p.rendition_key, p.rendition_format, p.rendition_width,
-  p.rendition_height, p.rendition_bytes, p.rendition_version, p.traffic_day, p.hits_today, p.bytes_today, p.created_at,
+  p.rendition_height, p.rendition_bytes, p.rendition_version, p.recipe, p.traffic_day, p.hits_today, p.bytes_today, p.created_at,
   o.namespace, o.state AS owner_state`;
 
 /** The publication a path names: `{ row }`, `{ redirect }` (a former name), or null. */
@@ -68,10 +72,18 @@ export function recordView(env, row, kind, bytes) {
 }
 
 /**
+ * Link-preview robots (chat and social unfurls): they fetch a page or a file once when a link is pasted, and nobody
+ * looks at it then. GitHub's image proxy (camo) is not one: it fetches when people read the page.
+ */
+const PREVIEW_BOTS = /slackbot|twitterbot|facebookexternalhit|facebookcatalog|discordbot|whatsapp|telegrambot|linkedinbot|skypeuripreview|microsoftpreview|redditbot|pinterest|embedly|iframely|vkshare|mastodon|bluesky|cardyb|applebot|googlebot|bingbot|bingpreview|yandex|duckduckbot|baiduspider|mattermost|rocket\.chat|zulip|snapchat|viber|kakaotalk|google-pagerenderer|quora link preview|tumblr|bitlybot|preview/i;
+export const isPreviewBot = (request) => PREVIEW_BOTS.test(request.headers.get("User-Agent") ?? "");
+
+/**
  * Counts a view unless it is the owner's own (5.3 F, "views people can trust"): a browser signed in to the owner's web
- * library (its session cookie) is not counted. The check runs after the answer, and only when that cookie is sent.
+ * library (its session cookie) is not counted, nor is a link-preview robot. The check runs after the answer, and only when that cookie is sent.
  */
 function countView(request, env, ctx, row, kind, bytes) {
+  if (isPreviewBot(request)) return;
   later(ctx, (async () => {
     if ((request.headers.get("Cookie") ?? "").includes("__Host-sc_library=")) {
       const { sessionOf } = await import("./library.js");
@@ -112,6 +124,46 @@ export async function renditionBytes(env, ctx, row) {
   return bytes;
 }
 
+/**
+ * A smaller copy of a publication's rendition (`VARIANTS` of src/share-plans.js; `row` has the rendition fields), from
+ * the edge cache or made by Cloudflare Images: `{ bytes, format, width, height, variant: true }`. Without Images, or
+ * when it fails, the rendition itself (`variant: false`). Null when the file is missing.
+ */
+export async function variantBytes(env, ctx, row, name) {
+  const variant = VARIANTS[name];
+  const plain = async () => {
+    const bytes = await renditionBytes(env, ctx, row);
+    return bytes && { bytes, format: row.rendition_format, width: row.rendition_width, height: row.rendition_height, variant: false };
+  };
+  if (!env.IMAGES || !variant) return plain();
+  const key = new Request(`${cacheKey(row)}/${name}`);
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  const hit = cache ? await cache.match(key) : null;
+  if (hit) return { bytes: new Uint8Array(await hit.arrayBuffer()), format: variant.format, ...variantSize(row.rendition_width, row.rendition_height, variant), variant: true };
+  const source = await renditionBytes(env, ctx, row);
+  if (!source) return null;
+  try {
+    const out = await renderVariant(env, { format: row.rendition_format, width: row.rendition_width, height: row.rendition_height, bytes: source }, variant);
+    if (cache) later(ctx, cache.put(key, new Response(out.bytes, { headers: { "Cache-Control": "public, max-age=2592000" } })));
+    return { ...out, variant: true };
+  } catch (error) {
+    console.error("share variant failed", name, error?.name, String(error?.message).slice(0, 80));
+    return { bytes: source, format: row.rendition_format, width: row.rendition_width, height: row.rendition_height, variant: false };
+  }
+}
+
+/** The variant a rendition address names (`/s/<id>.webp?w=640`, `/s/<id>.jpg?w=1200`), or null. */
+export function variantOf(ext, w) {
+  if (ext === "webp" && PAGE_WIDTHS.map(String).includes(w)) return `w${w}`;
+  if (ext === "jpg" && w === "1200") return "preview";
+  return null;
+}
+
+/** The address of a variant (the permanent form, so that a new title never moves it). */
+export function variantUrl(origin, row, name) {
+  return name === "preview" ? `${origin}/s/${row.public_id}.jpg?w=1200` : `${origin}/s/${row.public_id}.webp?w=${name.slice(1)}`;
+}
+
 /** A 429 when the publication has used its daily traffic (pages and file together), or null. */
 function overDailyCeiling(env, row) {
   const L = limits(env);
@@ -149,6 +201,30 @@ async function serveRaw(request, env, ctx, row, canonicalPage) {
   }
   countView(request, env, ctx, row, "raw", bytes.length);
   return new Response(bytes, { status: 200, headers: { ...headers, "Content-Length": String(bytes.length) } });
+}
+
+/** A smaller copy for the page or a link preview: never a view, never moves the expiry. */
+async function serveVariant(request, env, ctx, row, name, canonicalPage) {
+  const over = overDailyCeiling(env, row);
+  if (over) return over;
+  const etag = env.IMAGES ? `"${row.rendition_version}-${name}"` : `"${row.rendition_version}"`;
+  const headers = { ...RAW_HEADERS, "Cache-Control": "public, max-age=300", ETag: etag, Link: `<${canonicalPage}>; rel="canonical"` };
+  const matches = (request.headers.get("If-None-Match") ?? "").split(",").some((v) => v.trim() === etag || v.trim() === `W/${etag}`);
+  if (matches) return new Response(null, { status: 304, headers });
+  const out = await variantBytes(env, ctx, row, name);
+  if (!out) {
+    console.error("share rendition missing");
+    return text(404, "Not found\n");
+  }
+  const format = FORMATS[out.format];
+  Object.assign(headers, {
+    "Content-Type": format.mime,
+    "Content-Length": String(out.bytes.length),
+    "Content-Disposition": `inline; filename="${row.slug}-${name}.${format.ext}"`,
+  });
+  // Cloudflare Images failed: the rendition itself, for a short time and under its own ETag.
+  if (env.IMAGES && !out.variant) Object.assign(headers, { "Cache-Control": "public, max-age=60", ETag: `"${row.rendition_version}"` });
+  return new Response(request.method === "HEAD" ? null : out.bytes, { status: 200, headers });
 }
 
 /** The page's language: the first of Accept-Language that the site speaks. */
@@ -204,9 +280,23 @@ ${scripts.map((src) => `<script type="module" src="${src}"></script>`).join("\n"
 `;
 }
 
-/** The share page: the picture (no script needed), its title, links to copy, the download and a report form. */
-export function renderSharePage(row, origin, lang) {
+/** The width the share page's picture takes: its column (`.sc-main` in public/share.css). */
+const PAGE_SIZES = "(max-width: 1132px) calc(100vw - 32px), 1100px";
+
+/**
+ * The share page: the picture (no script needed), its title, links to copy, the download and a report form. With
+ * `renditions` (Cloudflare Images is bound), the picture comes in smaller copies (`srcset`; the default `src` is at most
+ * 1280 px wide, so no phone loads the full file) and the link preview is a JPEG of at most 1200 px.
+ */
+export function renderSharePage(row, origin, lang, { renditions = false } = {}) {
   const a = addresses(origin, row);
+  const widths = renditions ? PAGE_WIDTHS.filter((w) => w < row.rendition_width) : [];
+  const fallback = widths.filter((w) => w <= 1280).at(-1);
+  const src = fallback ? variantUrl(origin, row, `w${fallback}`) : a.raw_url;
+  const srcset = widths.length ? ` srcset="${[...widths.map((w) => `${variantUrl(origin, row, `w${w}`)} ${w}w`), `${a.raw_url} ${row.rendition_width}w`].join(", ")}" sizes="${PAGE_SIZES}"` : "";
+  const preview = renditions
+    ? { url: variantUrl(origin, row, "preview"), mime: "image/jpeg", ...variantSize(row.rendition_width, row.rendition_height, VARIANTS.preview) }
+    : { url: a.raw_url, mime: FORMATS[row.rendition_format].mime, width: row.rendition_width, height: row.rendition_height };
   const title = row.title || "";
   const alt = title || "Shared picture";
   const markdown = `[![${title.replace(/[[\]]/g, "")}](${a.raw_url})](${a.url})`;
@@ -223,17 +313,17 @@ export function renderSharePage(row, origin, lang) {
 <meta property="og:title" content="${escapeHtml(title || "Shared with SkitchCraft")}">
 <meta property="og:description" content="Annotated with SkitchCraft">
 <meta property="og:url" content="${a.url}">
-<meta property="og:image" content="${a.raw_url}">
-<meta property="og:image:type" content="${format.mime}">
-<meta property="og:image:width" content="${row.rendition_width}">
-<meta property="og:image:height" content="${row.rendition_height}">
+<meta property="og:image" content="${escapeHtml(preview.url)}">
+<meta property="og:image:type" content="${preview.mime}">
+<meta property="og:image:width" content="${preview.width}">
+<meta property="og:image:height" content="${preview.height}">
 <meta property="og:image:alt" content="${escapeHtml(alt)}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${escapeHtml(title || "Shared with SkitchCraft")}">
-<meta name="twitter:image" content="${a.raw_url}">`;
+<meta name="twitter:image" content="${escapeHtml(preview.url)}">`;
   const body = `<figure class="sc-figure">
 ${title ? `<h1 class="sc-title">${escapeHtml(title)}</h1>` : ""}
-<a href="${a.raw_url}"><img class="sc-picture" src="${a.raw_url}" alt="${escapeHtml(alt)}" width="${row.rendition_width}" height="${row.rendition_height}"></a>
+<a href="${a.raw_url}"><img class="sc-picture" src="${escapeHtml(src)}"${srcset} alt="${escapeHtml(alt)}" width="${row.rendition_width}" height="${row.rendition_height}"></a>
 <figcaption class="sc-facts">${row.rendition_width} × ${row.rendition_height} px · ${format.ext.toUpperCase()}</figcaption>
 </figure>
 <div class="sc-actions">
@@ -332,6 +422,8 @@ export async function handleSharePublic(request, env, ctx) {
   const a = addresses(url.origin, row);
   const prefix = path.kind === "id" ? `${url.origin}/s/${row.public_id}` : a.url;
   const ext = FORMATS[row.rendition_format].ext;
+  const variant = path.kind === "id" && path.ext !== null ? variantOf(path.ext, url.searchParams.get("w")) : null;
+  if (variant) return serveVariant(request, env, ctx, row, variant, a.url);
   if (path.raw) return new Response(null, { status: 302, headers: { Location: `${prefix}.${ext}`, "Cache-Control": "public, max-age=300", ...RAW_HEADERS } });
   if (path.ext !== null) {
     if (EXTS[path.ext] === undefined) return text(404, "Not found\n");
@@ -348,7 +440,7 @@ export async function handleSharePublic(request, env, ctx) {
       headers: { "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "public, max-age=60", "X-Robots-Tag": "noindex", "X-Content-Type-Options": "nosniff", Vary: "Accept, Accept-Language", Link: `<${a.url}>; rel="canonical"` },
     });
   }
-  return htmlResponse(200, renderSharePage(row, url.origin, lang), request, { Link: `<${a.url}>; rel="canonical"` });
+  return htmlResponse(200, renderSharePage(row, url.origin, lang, { renditions: Boolean(env.IMAGES) }), request, { Link: `<${a.url}>; rel="canonical"` });
 }
 
 /** GET /api/share/oembed?url=<share page>: a "photo" oEmbed answer, for unfurls. */

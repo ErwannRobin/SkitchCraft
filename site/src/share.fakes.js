@@ -200,8 +200,8 @@ export function publishRequest(bytes, { key = DEVICE_KEY, meta = { title: "Check
 }
 
 /**
- * The Cloudflare Images binding, enough for the strip (src/share-plans.js): it reads the input's size, adds the bottom
- * border and answers a picture of the asked format and the new size. `calls` keeps what was asked; `fail` makes it throw.
+ * The Cloudflare Images binding, enough for the strip and the smaller copies (src/share-plans.js): it reads the input's
+ * size, adds the bottom border, scales down to a `width`/`height` box and answers a picture of the asked format and size. `calls` keeps what was asked; `fail` makes it throw.
  */
 export function fakeImages() {
   const images = { calls: [], fail: false };
@@ -216,9 +216,17 @@ export function fakeImages() {
         images.calls.push({ ops, format });
         const { inspectImage } = await import("./share-image.js");
         const input = inspectImage(await read(source));
-        const extra = ops.filter(([k]) => k === "transform").reduce((n, [, t]) => n + (t.border?.bottom ?? 0), 0);
+        let [width, height] = [input.width, input.height];
+        for (const [kind, t] of ops) {
+          if (kind !== "transform") continue;
+          height += t.border?.bottom ?? 0;
+          if (t.width || t.height) {
+            const scale = Math.min(1, (t.width ?? Infinity) / width, (t.height ?? Infinity) / height);
+            [width, height] = [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];
+          }
+        }
         const make = { "image/png": makePng, "image/webp": makeWebp, "image/jpeg": makeJpeg }[format];
-        const bytes = make(input.width, input.height + extra);
+        const bytes = make(width, height);
         return { contentType: () => format, image: () => new Blob([bytes]).stream(), response: () => new Response(bytes) };
       },
     };

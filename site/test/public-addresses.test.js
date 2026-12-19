@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/worker.js";
 import { runShareJobs } from "../src/share-jobs.js";
-import { DEVICE_KEY, OTHER_KEY, fakeEmail, makePng, makeShareEnv, publishRequest } from "../src/share.fakes.js";
+import { DEVICE_KEY, OTHER_KEY, fakeEmail, fakeImages, makePng, makeShareEnv, publishRequest } from "../src/share.fakes.js";
 
 const ORIGIN = "https://skitchcraft.example";
 const DAY = 24 * 3600_000;
@@ -36,7 +36,7 @@ const path = (url) => new URL(url).pathname;
  * `expired` (a year without views), and the owner's signed thumbnail of `live`.
  */
 async function world() {
-  const env = makeShareEnv({ EMAIL: fakeEmail() });
+  const env = makeShareEnv({ EMAIL: fakeEmail(), IMAGES: fakeImages() });
   const expired = await publish(env, makePng(44, 30), "Old screenshot");
   env.advance(366 * DAY);
   await runShareJobs(env, env.NOW());
@@ -63,7 +63,8 @@ const enc = encodeURIComponent;
 /**
  * The table: an address (built from the world), the method, the status, and where a redirect goes. Kept forever.
  * Forms: /s/<id>, /s/<id>.<ext>, /s/<id>/raw, /@<namespace>, /@<namespace>/<slug>, /@<namespace>/<slug>.<ext>,
- * /@<namespace>/<slug>/raw, a former slug, a former namespace, /api/share/oembed?url=…, /api/share/thumb/<id>?e=&s=.
+ * /@<namespace>/<slug>/raw, a former slug, a former namespace, /api/share/oembed?url=…, /api/share/thumb/<id>?e=&s=,
+ * /s/<id>.webp?w=640|1280|1920 and /s/<id>.jpg?w=1200 (smaller copies, package 2).
  */
 const TABLE = [
   // A live picture: every form.
@@ -112,9 +113,21 @@ const TABLE = [
   { form: "oEmbed of another site", address: () => `/api/share/oembed?url=${enc("https://example.com/s/Ab3dEf7hJk")}`, status: 404 },
   { form: "oEmbed without a url", address: () => "/api/share/oembed", status: 400 },
   // The owner's signed thumbnail (no key; not a view).
-  { form: "thumb", address: (w) => path(w.live.thumb_url) + new URL(w.live.thumb_url).search, status: 200, type: /^image\/png/ },
+  { form: "thumb", address: (w) => path(w.live.thumb_url) + new URL(w.live.thumb_url).search, status: 200, type: /^image\/(png|webp)/ },
   { form: "thumb HEAD", method: "HEAD", address: (w) => path(w.live.thumb_url) + new URL(w.live.thumb_url).search, status: 200 },
   { form: "thumb with a wrong signature", address: (w) => `${path(w.live.thumb_url)}?e=${new URL(w.live.thumb_url).searchParams.get("e")}&s=${"A".repeat(32)}`, status: 404 },
+  // Smaller copies (issue #287, package 2): the page's srcset and the link preview. Never views.
+  { form: "/s/<id>.webp?w=640", address: (w) => `${id(w.live)}.webp?w=640`, status: 200, type: /^image\/webp/ },
+  { form: "/s/<id>.webp?w=1280", address: (w) => `${id(w.live)}.webp?w=1280`, status: 200, type: /^image\/webp/ },
+  { form: "/s/<id>.webp?w=1920", address: (w) => `${id(w.live)}.webp?w=1920`, status: 200, type: /^image\/webp/ },
+  { form: "/s/<id>.jpg?w=1200", address: (w) => `${id(w.live)}.jpg?w=1200`, status: 200, type: /^image\/jpeg/ },
+  { form: "/s/<id>.jpg?w=1200 HEAD", method: "HEAD", address: (w) => `${id(w.live)}.jpg?w=1200`, status: 200 },
+  { form: "/s/<id>.webp?w=<another width> (as before: the raw file)", address: (w) => `${id(w.live)}.webp?w=500`, status: 302, location: (w) => `${id(w.live)}.png` },
+  { form: "/s/<id>.<ext>?w= (the raw file keeps its bytes)", address: (w) => `${id(w.live)}.png?w=640`, status: 200, type: /^image\/png/ },
+  { form: "/@<namespace>/<slug>.webp?w=640 (no smaller copy on the slug form)", address: (w) => `${page(w.live)}.webp?w=640`, status: 302, location: (w) => `${page(w.live)}.png` },
+  { form: "deleted /s/<id>.webp?w=640", address: (w) => `${id(w.deleted)}.webp?w=640`, status: 410 },
+  { form: "expired /s/<id>.jpg?w=1200", address: (w) => `${id(w.expired)}.jpg?w=1200`, status: 410 },
+  { form: "unknown /s/<id>.jpg?w=1200", address: () => "/s/Ab3dEf7hJk.jpg?w=1200", status: 404 },
   { form: "thumb of a deleted picture", address: (w) => path(w.deleted.thumb_url) + new URL(w.deleted.thumb_url).search, status: 404 },
 ];
 
@@ -137,7 +150,7 @@ test("every public address form answers its status, forever", async () => {
 
 test("the table covers every public form of docs/cloud-compatibility.md", () => {
   const forms = TABLE.map((r) => r.form).join("\n");
-  for (const form of ["/s/<id>", "/s/<id>.<ext>", "/s/<id>/raw", "/@<namespace>/<slug>", "/@<namespace>/<slug>.<ext>", "/@<namespace>/<slug>/raw", "/@<namespace>", "former slug", "former namespace", "deleted", "expired", "oEmbed", "thumb"]) {
+  for (const form of ["/s/<id>", "/s/<id>.<ext>", "/s/<id>/raw", "/@<namespace>/<slug>", "/@<namespace>/<slug>.<ext>", "/@<namespace>/<slug>/raw", "/@<namespace>", "former slug", "former namespace", "deleted", "expired", "oEmbed", "thumb", ".webp?w=", ".jpg?w=1200"]) {
     assert.ok(forms.includes(form), form);
   }
 });
