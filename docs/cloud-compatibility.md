@@ -118,8 +118,8 @@ other value. Package 1 (mission 1.9) builds these in `app/src/lib/cloud.ts` and 
 | `subscription.status` | Stripe, via `billing.js` | `active`, `trialing`, `past_due` (count as Pro), then `canceled`, `unpaid`, `incomplete`, `incomplete_expired`, `paused` | show nothing about it; the plan and the capabilities decide what is shown |
 | `subscription.interval` | Stripe | `month`, `year` | no interval shown |
 | `subscription.plan` (new, 1.2) | `planOfPrice()` in `billing.js` | `pro`, `studio` | not shown; the account's `plan_label` is |
-| sign-in `status` | `GET /api/account/sign-in/<id>` | `pending`, `done`, `expired`, `cancelled` | keep polling until `expires_at`, then show "expired". Today an unknown value polls forever: to change |
-| error `code` (body `error`) | `share.js`, `account.js`, `billing.js` | `bad_request`, `bad_sidecar`, `bad_document`, `length_required`, `too_large`, `too_many_pixels`, `unsupported_format`, `malformed`, `animated`, `quota_exceeded`, `rate_limited`, `busy`, `refused`, `suspended`, `unauthorized`, `not_found`, `method_not_allowed`, `unavailable`, `invalid_email`, `already_signed_in`, `not_signed_in`, `sign_in_required`, `already_pro`, `no_subscription`, `mail_failed`, `plan_unavailable` (1.2), `unsupported_field` (1.3; no longer answered since 1.4, kept), `folder_not_found`, `folder_depth`, `folder_cycle`, `too_many_folders`, `tag_not_found`, `too_many_tags`, `invalid_name` (1.4) | show `message` if there is one (C4), else the text of the HTTP status class: 4xx "could not be done", 5xx "try again later"; honour `Retry-After` and `action` |
+| sign-in `status` | `GET /api/account/sign-in/<id>` | `pending`, `done`, `expired`, `cancelled` | stop polling and show a generic error ("Signing in did not work. Try again."). Done in 1.5 (`signInStatusFromWire`, `pollSignIn` in `cloud.ts`) |
+| error `code` (body `error`) | `share.js`, `account.js`, `billing.js` | `bad_request`, `bad_sidecar`, `bad_document`, `length_required`, `too_large`, `too_many_pixels`, `unsupported_format`, `malformed`, `animated`, `quota_exceeded`, `rate_limited`, `busy`, `refused`, `suspended`, `unauthorized`, `not_found`, `method_not_allowed`, `unavailable`, `invalid_email`, `already_signed_in`, `not_signed_in`, `sign_in_required`, `already_pro`, `no_subscription`, `mail_failed`, `plan_unavailable` (1.2), `unsupported_field` (1.3; no longer answered since 1.4, kept), `folder_not_found`, `folder_depth`, `folder_cycle`, `too_many_folders`, `tag_not_found`, `too_many_tags`, `invalid_name` (1.4), `wrong_code`, `expired` (1.5) | show `message` if there is one (C4), else the text of the HTTP status class: 4xx "could not be done", 5xx "try again later"; honour `Retry-After` and `action` |
 | error codes added by package 1 | 5.3 D, E, J | `upgrade_required`, `key_revoked`, `wrong_code`, `expired`, `rate_limited` | as above |
 | `notices[].level` (new, 5.3 I) | account and config | `info`, `warning`, `error` | `info` |
 | `features.*` (config) | `serviceConfig()` in `cloud-config.js` | `publish`, `documents`, `purchases`, `upload_sessions`, `video` | an unknown feature is ignored; a missing one is off (`publish` and `documents`: on) |
@@ -280,6 +280,59 @@ The account answer (`GET /api/account`, and `account` in the sign-in status) add
 `POST /api/account/checkout` takes `{interval, plan?}`. Without `plan`, it is Pro, forever (S3). A plan unknown or not on
 sale: `409 plan_unavailable`. An account already on a paid plan: `409 already_pro` (it changes plan in the customer
 portal).
+
+### Sign-in and account deletion (5.3 J and K)
+
+Built in `site/src/account.js` (1.5); storage in migration `0006_sign_in_code_account_deletion.sql` (additive).
+
+- `POST /api/account/sign-in` `{email, device, locale}` → `202 {request, expires_at, poll_after, resend_after}`.
+  The mail holds a link and a secret 6-digit code. The answer never holds a code: the `code` of stage 2 (a comparison
+  code the app displayed) is gone, before any release. `poll_after` and `resend_after` are seconds; `expires_at` is
+  when both the link and the code stop working (10 minutes).
+- `GET /api/account/sign-in/<id>` → `{status, account?, poll_after}`. The app polls every `poll_after` seconds (default
+  3, kept between 1 and 60). `status` values: see the fallback table (an unknown one stops the polling).
+- `POST /api/account/sign-in/<id>/code` `{code}` (6 digits; spaces and dashes are ignored) → `200` the poll's answer
+  once signed in (`{status: "done", account, poll_after}`); a request already confirmed by its link answers the same.
+  Refusals: `400 wrong_code` with `attempts_left` (the fifth wrong code answers `attempts_left: 0` and cancels the
+  request), `410 expired` (too old, cancelled, or no try left), `429 rate_limited` with `Retry-After`, `400
+  bad_request` (not 6 digits), `404 not_found` (unknown id, or a request of another device key).
+- `DELETE /api/account` (device key of a signed-in account) → `204`. `409 not_signed_in` for a device that never signed
+  in, `503 unavailable` when Stripe cannot cancel the subscription (then nothing is deleted). Afterwards every key of
+  the account answers `401 key_revoked`.
+- What a deletion erases, at once: the Stripe subscription (cancelled now, no refund), every picture (rows, files in R2,
+  cached copies, former slugs, tags on them, abuse reports about them), folders, tags, namespaces and their aliases,
+  web library sessions and links, sign-in requests, the subscription row and the account row. What stays: the device
+  keys as hashes, revoked (so they answer `key_revoked`); an empty owner row with `deleted_at`; security events (no
+  address, salted IP hash) until the daily job removes them after 30 days; the Stripe customer and its invoices
+  (bookkeeping law); D1 Time Travel copies, gone after 30 days ("Copies in our backups are erased within 30 days").
+- The web library deletes the same way at `/library/delete-account` (not part of the contract).
+
+App: `cloud_sign_in_code` and `cloud_delete_account` in `cloud_account.rs`; `signInStartFromWire`,
+`signInStatusFromWire`, `codeResultFromWire`, `pollSignIn` in `cloud.ts`.
+
+#### Security note: the typed code (for the security review of package 10)
+
+- **What it proves.** Only the mail holds the code; typing it in the app that asked proves the person reads that
+  mailbox, as clicking the link does. The app never receives it, so it cannot leak it; the link's page shows no code
+  either, only the device's system, the time of the request (UTC) and the account, with "Yes, sign in" and "No, this
+  was not me" (both POSTs: a mail scanner opening the link signs nobody in).
+- **Generation.** 6 digits, uniform, from `crypto.getRandomValues` (rejection sampling over 32 bits).
+- **Storage.** `code_hash` = HMAC-SHA-256 keyed with the Worker secret `SHARE_SALT` over `request id : code`. A copy of
+  the database alone does not give the code back (a plain or salted SHA-256 of 6 digits would, in a million tries). The
+  old `code` column stays empty.
+- **Comparison.** In constant time (`sameText`), after the request is checked to be pending and not expired.
+- **Binding.** Only the device key that started the request may type the code (another key gets `404`, as for the
+  status). A typed code confirms exactly that request, for that device.
+- **Guessing.** Five wrong codes cancel the request (counted by an atomic `UPDATE … RETURNING`, so parallel tries all
+  count). Wrong codes are also capped at 15 per device key per hour and 20 per address per day, across requests; past
+  those, `429 rate_limited` and only the link works. With 5 sign-in mails per address per hour, the best an attacker
+  can do is 20 guesses a day against one address: about 1 chance in 50,000 a day, and each try sends the owner a mail.
+- **Lifetime.** 10 minutes for the code and the link of the app's request (`signInCodeMinutes`); a new request cancels
+  the device's earlier one. The library's own mailed link keeps 30 minutes.
+- **The mail** says to type the code only in SkitchCraft on one's own device and never to give it to anyone; the code is
+  never in the subject or the preheader (decision 22).
+- **Not done here** (to weigh in package 10): no per-IP cap on wrong codes (the device-key and address caps bound it);
+  a "This was not me" press does not alert or block anything else.
 
 ### Health and status routes (5.3 S)
 
