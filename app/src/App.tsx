@@ -50,6 +50,7 @@ import { useSharedChip } from './cloud/useSharedChip';
 import { fingerprintOf } from './cloud/sharedChipModel';
 import { copyRetryable, copyText as resultCopyText, errorViewOf, newSession, rememberStripMoment, showStripMoment, UNDO_MS, withCopy, withDone, withError, withProgress, type CopyKind, type ResultSession } from './cloud/resultPopoverModel';
 import { accountFromWire, buildSidecar, cloudLinkFromWire, linkOpening, type CloudLink, codeResultFromWire, signInStartFromWire, signInStatusFromWire, cloudErrorFix, cloudErrorMessage, cloudFixLabel, currentConfig, isCancelled, isQuotaError, loadCloudConfig, newUploadId, planOffers, shareModePref, sizeText, titleFromName, type CloudFix, type CloudFolder, type CloudTag, type Publication, type ShareMode } from './lib/cloud';
+import { CLOUD_ENABLED } from './lib/cloudSwitch';
 import type { ExportChoice } from './session/ExportSheet';
 import { runSelftest } from './selftest';
 import { ImageCanvas, type CanvasHandle } from './viewer/ImageCanvas';
@@ -2223,8 +2224,9 @@ export default function App({ backend }: { backend: Backend }) {
 
   // ---- window modes, Share menu, About, notification centre, action history
   const [aboutOpen, setAboutOpen] = useState(false);
-  // SkitchCraft Cloud (lib/cloud.ts): desktop only; the browser build has no upload path.
-  const cloud = isTauri() && !!backend.cloudPublish;
+  // SkitchCraft Cloud (lib/cloud.ts): desktop only (the browser build has no upload path), and only in a build that
+  // offers it (lib/cloudSwitch.ts).
+  const cloud = CLOUD_ENABLED && isTauri() && !!backend.cloudPublish;
   // The Cloud library explorer (cloud/library, #287 §3.5) and, over it or alone, the account sheet (until package 4c).
   const [linksOpen, setLinksOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -2556,7 +2558,7 @@ export default function App({ backend }: { backend: Backend }) {
     const [services, clouds] = await Promise.all([shareServices.current, (backend.cloudFolders?.() ?? Promise.resolve([])).catch(() => [])]);
     const d = annot.current.displayDoc;
     const canCopy = mediaRef.current || (d && animated.current.has(d.path)) ? t('Copy is not available for animations and videos') : true;
-    const link = !isTauri() || !backend.cloudPublish ? undefined : canCopy === true ? true : t('Share link is not available for animations and videos');
+    const link = !cloud ? undefined : canCopy === true ? true : t('Share link is not available for animations and videos');
     return buildSendTargets({ canCopy, services, clouds, link });
   });
   const sendRef = useRef(async (_c: ExportChoice) => false);

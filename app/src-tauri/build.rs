@@ -4,5 +4,7 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rustc-link-arg=-Wl,-weak_framework,ScreenCaptureKit");
     }
+    // SkitchCraft Cloud is offered only when the build sets SKITCHCRAFT_CLOUD=1 (src/cloud_switch.rs)
+    println!("cargo:rerun-if-env-changed=SKITCHCRAFT_CLOUD");
     tauri_build::build()
 }

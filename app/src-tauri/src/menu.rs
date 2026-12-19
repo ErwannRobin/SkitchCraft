@@ -189,12 +189,16 @@ mod mac {
             "About SkitchCraft",
             None,
         )?);
-        let app_menu = app_menu.item(&item(
-            app,
-            "app.aboutCloud",
-            "About SkitchCraft Cloud",
-            None,
-        )?);
+        let app_menu = if crate::cloud_switch::ENABLED {
+            app_menu.item(&item(
+                app,
+                "app.aboutCloud",
+                "About SkitchCraft Cloud",
+                None,
+            )?)
+        } else {
+            app_menu
+        };
         // The Mac App Store build has no updater (docs/app-store.md).
         #[cfg(feature = "updater")]
         let app_menu = app_menu.item(&item(
@@ -272,32 +276,37 @@ mod mac {
                 "file.saveDocument",
                 "Save Editable Document\u{2026}",
                 Some("CmdOrCtrl+Alt+S"),
-            )?)
-            .separator()
-            .item(&item(
-                app,
-                "file.shareLink",
-                "Share Link",
-                Some("CmdOrCtrl+Shift+U"),
-            )?)
-            .item(&item(
-                app,
-                "file.shareLinkPicture",
-                "Share Link (Picture Only)",
-                None,
-            )?)
-            .item(&item(
-                app,
-                "file.shareLinkFull",
-                "Share Link with Editable Copy",
-                None,
-            )?)
-            .item(&item(
-                app,
-                "file.sharedLinks",
-                "Cloud Library\u{2026}",
-                None,
-            )?)
+            )?);
+        let file = if crate::cloud_switch::ENABLED {
+            file.separator()
+                .item(&item(
+                    app,
+                    "file.shareLink",
+                    "Share Link",
+                    Some("CmdOrCtrl+Shift+U"),
+                )?)
+                .item(&item(
+                    app,
+                    "file.shareLinkPicture",
+                    "Share Link (Picture Only)",
+                    None,
+                )?)
+                .item(&item(
+                    app,
+                    "file.shareLinkFull",
+                    "Share Link with Editable Copy",
+                    None,
+                )?)
+                .item(&item(
+                    app,
+                    "file.sharedLinks",
+                    "Cloud Library\u{2026}",
+                    None,
+                )?)
+        } else {
+            file
+        };
+        let file = file
             .separator()
             .item(&item(app, "view.compare", "Compare With\u{2026}", None)?)
             .build()?;
@@ -420,27 +429,30 @@ mod mac {
         // Share: SkitchCraft Cloud (the File menu's share link items, under their own ids: `MENU_ALIASES` in
         // `app/src/platform/menuRouting.ts`; the shortcuts stay on the File menu's), then the system's services that take
         // a picture (as in Skitch), then the desktop picture
-        let mut share = SubmenuBuilder::new(app, tr("Share"))
-            .item(&item(app, "share.@link", "Share Link", None)?)
-            .item(&item(
-                app,
-                "share.@linkPicture",
-                "Share Link (Picture Only)",
-                None,
-            )?)
-            .item(&item(
-                app,
-                "share.@linkFull",
-                "Share Link with Editable Copy",
-                None,
-            )?)
-            .item(&item(
-                app,
-                "share.@sharedLinks",
-                "Cloud Library\u{2026}",
-                None,
-            )?)
-            .separator();
+        let mut share = SubmenuBuilder::new(app, tr("Share"));
+        if crate::cloud_switch::ENABLED {
+            share = share
+                .item(&item(app, "share.@link", "Share Link", None)?)
+                .item(&item(
+                    app,
+                    "share.@linkPicture",
+                    "Share Link (Picture Only)",
+                    None,
+                )?)
+                .item(&item(
+                    app,
+                    "share.@linkFull",
+                    "Share Link with Editable Copy",
+                    None,
+                )?)
+                .item(&item(
+                    app,
+                    "share.@sharedLinks",
+                    "Cloud Library\u{2026}",
+                    None,
+                )?)
+                .separator();
+        }
         let services = crate::share::services();
         for s in &services {
             // Mail gets the usual shortcut
@@ -515,14 +527,18 @@ mod mac {
                 None,
             )?)
             .separator()
-            .item(&item(app, "app.about", "About SkitchCraft", None)?)
-            .item(&item(
+            .item(&item(app, "app.about", "About SkitchCraft", None)?);
+        let help = if crate::cloud_switch::ENABLED {
+            help.item(&item(
                 app,
                 "app.aboutCloud",
                 "About SkitchCraft Cloud",
                 None,
             )?)
-            .build()?;
+        } else {
+            help
+        };
+        let help = help.build()?;
 
         let menu = Menu::with_items(
             app,
