@@ -5,7 +5,7 @@ import worker from "./worker.js";
 import { DEVICE_KEY, OTHER_KEY, fakeEmail, fakeImages, makePng, makeShareEnv, makeWebp, publishRequest } from "./share.fakes.js";
 import { runShareJobs } from "./share-jobs.js";
 import { setPlan, solidPng, stripHeight, stripLabel } from "./share-plans.js";
-import { stripeForm, verifyStripeSignature } from "./billing.js";
+import { STRIPE_API_VERSION, stripeForm, verifyStripeSignature } from "./billing.js";
 import { inspectImage } from "./share-image.js";
 import { newSignInCode } from "./account.js";
 import { DatabaseSync } from "node:sqlite";
@@ -291,7 +291,7 @@ function fakeStripe(subscriptions = {}, customers = {}) {
   const calls = [];
   const fetch = async (url, init) => {
     const u = new URL(url);
-    calls.push({ path: u.pathname, method: init.method, body: new URLSearchParams(init.body ?? "") });
+    calls.push({ path: u.pathname, method: init.method, body: new URLSearchParams(init.body ?? ""), version: new Headers(init.headers).get("Stripe-Version") });
     if (u.pathname === "/v1/checkout/sessions") return Response.json({ id: "cs_1", url: "https://checkout.stripe.example/cs_1" });
     if (u.pathname === "/v1/billing_portal/sessions") return Response.json({ url: "https://billing.stripe.example/p_1" });
     const customer = /^\/v1\/customers\/(.+)$/.exec(u.pathname);
@@ -324,6 +324,7 @@ test("checkout and portal need a signed-in account; checkout asks Stripe for the
   assert.equal(res.status, 200);
   assert.equal((await res.json()).url, "https://checkout.stripe.example/cs_1");
   const sent = stripe.calls[0].body;
+  assert.equal(stripe.calls[0].version, STRIPE_API_VERSION);
   const owner = env.SHARE_DB.sqlite.prepare("SELECT owner_id FROM accounts").get().owner_id;
   assert.equal(sent.get("mode"), "subscription");
   assert.equal(sent.get("line_items[0][price]"), "price_y");
@@ -412,6 +413,32 @@ test("Stripe webhooks: signed only, once each; the subscription's status sets th
   assert.ok(state.storage.grace_until);
   assert.equal(inspectImage(new Uint8Array(await (await get(env, path(body.raw_url))).arrayBuffer())).height, 300 + stripHeight(400));
   assert.equal((await (await api(env, "/api/share/exports")).json()).exports.length, 1);
+  // Every request (subscriptions, portal) names the pinned API version (5.3 M).
+  assert.ok(stripe.calls.length >= 3);
+  assert.deepEqual([...new Set(stripe.calls.map((c) => c.version))], [STRIPE_API_VERSION]);
+});
+
+test("Stripe webhooks read only ids, whatever the endpoint's API version", async () => {
+  const subscriptions = {};
+  const stripe = fakeStripe(subscriptions);
+  const env = accountEnv({ ...STRIPE_ENV, STRIPE_FETCH: stripe.fetch, IMAGES: fakeImages() });
+  await publish(env, makePng(400, 300));
+  await signIn(env);
+  const owner = env.SHARE_DB.sqlite.prepare("SELECT owner_id FROM accounts").get().owner_id;
+  subscriptions.sub_9 = { id: "sub_9", customer: { id: "cus_9" }, status: "active", metadata: { owner_id: owner },
+    items: { data: [{ price: { id: "price_m", recurring: { interval: "month" } }, current_period_end: 1_800_000_000 }] } };
+  // Expanded objects, another version and unknown fields.
+  const completed = { id: "evt_9", api_version: "2099-01-01.zinnia", type: "checkout.session.completed",
+    data: { object: { mode: "subscription", client_reference_id: owner, customer: { id: "cus_9", object: "customer" }, subscription: { id: "sub_9" }, brand_new: [1] } } };
+  assert.equal((await signed(env, completed)).status, 200);
+  assert.equal((await (await api(env, "/api/account")).json()).plan, "pro");
+  assert.equal(env.SHARE_DB.sqlite.prepare("SELECT stripe_customer_id FROM accounts").get().stripe_customer_id, "cus_9");
+  assert.equal(stripe.calls.at(-1).version, STRIPE_API_VERSION, "the subscription is fetched again with the pinned version");
+  // Odd events are acknowledged, not retried forever.
+  for (const [i, event] of [{ type: "invoice.brand_new_event", data: { object: { id: "in_1" } } }, { type: 42 }, { type: "customer.subscription.updated", data: null }].entries()) {
+    assert.equal((await signed(env, { id: `evt_odd_${i}`, ...event })).status, 200, JSON.stringify(event));
+  }
+  assert.equal((await signed(env, null)).status, 400);
 });
 
 test("Stripe helpers: nested form fields, signatures with a tolerance", async () => {
@@ -661,6 +688,7 @@ test("DELETE /api/account cancels the subscription and erases the account; its k
   const res = await api(env, "/api/account", { method: "DELETE" });
   assert.equal(res.status, 204);
   assert.deepEqual(stripe.calls.filter((c) => c.method === "DELETE").map((c) => c.path), ["/v1/subscriptions/sub_d"]);
+  assert.equal(stripe.calls.find((c) => c.method === "DELETE").version, STRIPE_API_VERSION);
   const left = remaining(db, owner);
   assert.equal(left.publications, 1, "only the other device's picture");
   assert.deepEqual({ ...left, publications: 0 }, Object.fromEntries(Object.keys(left).map((k) => [k, 0])));

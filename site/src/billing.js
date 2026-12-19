@@ -22,6 +22,13 @@ import { isPaid, setPlan } from "./share-plans.js";
 import { observe } from "./health.js";
 
 const STRIPE = "https://api.stripe.com/v1";
+/**
+ * The Stripe API version of every request (issue #287, 5.3 M), sent as the `Stripe-Version` header so that an account
+ * upgrade in the Stripe dashboard never changes the shapes this file reads. The webhook endpoint is pinned to the same
+ * version when it is made (site/README.md, step 6). Change both together, after reading Stripe's changelog.
+ */
+export const STRIPE_API_VERSION = "2026-12-16.endive";
+const stripeHeaders = (env, extra = {}) => ({ Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "Stripe-Version": STRIPE_API_VERSION, ...extra });
 const PRO_STATUSES = new Set(["active", "trialing", "past_due"]);
 const TOLERANCE_SECONDS = 300;
 const now = (env) => (typeof env.NOW === "function" ? env.NOW() : Date.now());
@@ -115,7 +122,7 @@ export function stripeForm(params, prefix = "", out = new URLSearchParams()) {
 async function stripe(env, method, path, params) {
   const response = await (env.STRIPE_FETCH ?? fetch)(`${STRIPE}${path}`, {
     method,
-    headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "Content-Type": "application/x-www-form-urlencoded" },
+    headers: stripeHeaders(env, { "Content-Type": "application/x-www-form-urlencoded" }),
     body: params ? stripeForm(params).toString() : undefined,
   });
   const body = await response.json().catch(() => ({}));
@@ -131,7 +138,7 @@ export async function cancelSubscriptionNow(env, subscriptionId) {
   if (!env.STRIPE_SECRET_KEY) throw new Error("stripe not configured");
   const response = await (env.STRIPE_FETCH ?? fetch)(`${STRIPE}/subscriptions/${encodeURIComponent(subscriptionId)}`, {
     method: "DELETE",
-    headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}` },
+    headers: stripeHeaders(env),
   });
   if (response.ok || response.status === 404) return;
   throw new Error(`stripe ${response.status}`);
@@ -255,25 +262,32 @@ export async function handleStripeWebhook(request, env, ctx) {
   } catch {
     return apiError("bad_request", 400);
   }
+  if (!event || typeof event !== "object" || Array.isArray(event)) return apiError("bad_request", 400);
   const db = env.SHARE_DB;
   if (await db.prepare("SELECT 1 AS x FROM stripe_events WHERE id = ?").bind(String(event.id)).first()) return json({ ok: true, duplicate: true });
   const origin = new URL(request.url).origin;
-  const object = event.data?.object ?? {};
+  // Tolerant reading (5.3 M): the event's shape is the webhook endpoint's API version, which may differ from
+  // STRIPE_API_VERSION if the endpoint was made without it. Only ids are read from it (a string, or an expanded object);
+  // the subscription itself is fetched again with the pinned version. An unknown type is acknowledged and ignored.
+  const type = typeof event.type === "string" ? event.type : "";
+  const object = event.data?.object && typeof event.data.object === "object" ? event.data.object : {};
+  const idOf = (v) => (typeof v === "string" ? v : typeof v?.id === "string" ? v.id : null);
+  if (event.api_version && event.api_version !== STRIPE_API_VERSION) console.warn("stripe webhook version differs", String(event.api_version).slice(0, 40));
   try {
-    if (event.type === "checkout.session.completed" && object.mode === "subscription") {
+    if (type === "checkout.session.completed" && object.mode === "subscription") {
       const ownerId = object.client_reference_id ?? object.metadata?.owner_id;
-      const customer = typeof object.customer === "string" ? object.customer : object.customer?.id;
+      const customer = idOf(object.customer);
       if (ownerId && customer) {
         await db.prepare("UPDATE accounts SET stripe_customer_id = ? WHERE owner_id = ? AND stripe_customer_id IS NULL").bind(customer, ownerId).run();
       }
-      if (object.subscription) await syncSubscription(env, ctx, origin, typeof object.subscription === "string" ? object.subscription : object.subscription.id);
-    } else if (event.type?.startsWith("customer.subscription.")) {
-      await syncSubscription(env, ctx, origin, object.id);
+      if (idOf(object.subscription)) await syncSubscription(env, ctx, origin, idOf(object.subscription));
+    } else if (type.startsWith("customer.subscription.") && idOf(object)) {
+      await syncSubscription(env, ctx, origin, idOf(object));
     }
   } catch (error) {
     // Stripe sends the event again later.
-    console.error("stripe webhook failed", event.type, String(error?.message).slice(0, 120));
-    await observe(env, "payment", { ok: false, detail: String(event.type).slice(0, 80) });
+    console.error("stripe webhook failed", type, String(error?.message).slice(0, 120));
+    await observe(env, "payment", { ok: false, detail: type.slice(0, 80) });
     return apiError("unavailable", 500);
   }
   await db.batch([

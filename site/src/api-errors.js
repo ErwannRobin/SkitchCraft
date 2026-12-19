@@ -12,6 +12,7 @@ import { json } from "./shared.js";
 export const ERROR_MESSAGES = {
   bad_request: "The request could not be read.",
   bad_sidecar: "The annotations sent with the picture could not be read.",
+  sidecar_too_new: "The annotations sent with the picture come from a newer SkitchCraft than this service. Share the picture only.",
   bad_document: "The editable copy could not be read. Share the picture only.",
   length_required: "The request has no length.",
   too_large: "This file is too large.",

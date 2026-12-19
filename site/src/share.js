@@ -85,6 +85,11 @@ export function limits(env) {
 }
 
 const now = (env) => (typeof env.NOW === "function" ? env.NOW() : Date.now());
+/**
+ * The newest sidecar schema this service knows (issue #287, 5.3 O). An upload may carry any version from 1 up to this
+ * one: it is cleaned and stored with its own number (in the file and in `publications.sidecar_version`). A higher one is
+ * refused with `sidecar_too_new`. Readers go through readSidecar, which upgrades a stored file to this version.
+ */
 export const SIDECAR_SCHEMA_VERSION = 1;
 
 /** The public addresses of a publication. `row` has public_id, slug, rendition_format and the owner's namespace. */
@@ -212,10 +217,31 @@ export function keepVisible(o, width, height) {
   return Math.max(...xs) >= 0 && Math.min(...xs) <= width && Math.max(...ys) >= 0 && Math.min(...ys) <= height ? o : null;
 }
 
-/** The cleaned sidecar, or null when it is missing; throws "bad_sidecar" when it is not a sidecar. */
-export function cleanSidecar(value, image) {
+// The kinds the app draws today (docs/cloud-compatibility.md, section 4). Any other kind is stored as it came, and a
+// reader shows it as a generic annotation (readSidecar): a newer app's kind is never dropped and never breaks a reader.
+export const SIDECAR_KINDS = new Set(["arrow", "rect", "ellipse", "text", "marker", "stamp", "emoji", "highlight", "redaction", "pen", "highlighter", "image"]);
+
+// Steps from one schema version to the next, for readers: SIDECAR_UPGRADES[n] turns a version n sidecar into a version
+// n + 1 one. Empty while only version 1 exists; a version 2 adds its step here, and version 1 files stay readable.
+export const SIDECAR_UPGRADES = {};
+
+/** The schema version of a sidecar: a whole number from 1 to `current`; throws "sidecar_too_new" or "bad_sidecar". */
+export function sidecarVersion(value, current = SIDECAR_SCHEMA_VERSION) {
+  const v = value?.schema_version;
+  if (!Number.isInteger(v) || v < 1) throw new Error("bad_sidecar");
+  if (v > current) throw new Error("sidecar_too_new");
+  return v;
+}
+
+/**
+ * The cleaned sidecar, or null when it is missing. It keeps the version it came with (1 to SIDECAR_SCHEMA_VERSION).
+ * Throws "sidecar_too_new" for a newer version, "bad_sidecar" when it is not a sidecar.
+ */
+export function cleanSidecar(value, image, current = SIDECAR_SCHEMA_VERSION) {
   if (value === undefined || value === null) return null;
-  if (typeof value !== "object" || Array.isArray(value) || value.schema_version !== SIDECAR_SCHEMA_VERSION || !Array.isArray(value.annotations)) throw new Error("bad_sidecar");
+  if (typeof value !== "object" || Array.isArray(value)) throw new Error("bad_sidecar");
+  const version = sidecarVersion(value, current);
+  if (!Array.isArray(value.annotations)) throw new Error("bad_sidecar");
   if (value.annotations.length > MAX_ANNOTATIONS) throw new Error("bad_sidecar");
   const annotations = value.annotations.map((a, index) => {
     if (a === null || typeof a !== "object" || Array.isArray(a)) throw new Error("bad_sidecar");
@@ -233,7 +259,40 @@ export function cleanSidecar(value, image) {
     return out;
   });
   const visible = annotations.map((a) => keepVisible(a, image.width, image.height)).filter(Boolean);
-  return { schema_version: SIDECAR_SCHEMA_VERSION, image: { width: image.width, height: image.height }, annotations: visible };
+  return { schema_version: version, image: { width: image.width, height: image.height }, annotations: visible };
+}
+
+/**
+ * A stored sidecar (its JSON text or the parsed value) as the current schema, for every reader: upgraded step by step
+ * from its own version, with each annotation of an unknown kind kept as `{ kind: "generic", original_kind, …its place,
+ * colour and text }`. Tolerant (C1): a file it cannot read, or one from a newer schema (after a rollback), gives what
+ * can be read of it, or null; it never throws.
+ */
+export function readSidecar(stored, { current = SIDECAR_SCHEMA_VERSION, upgrades = SIDECAR_UPGRADES, kinds = SIDECAR_KINDS } = {}) {
+  let doc = stored;
+  if (typeof doc === "string") {
+    try {
+      doc = JSON.parse(doc);
+    } catch {
+      return null;
+    }
+  }
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return null;
+  // A file without a number predates versioning: version 1.
+  let version = doc.schema_version === undefined ? 1 : doc.schema_version;
+  if (!Number.isInteger(version) || version < 1) return null;
+  doc = { ...doc, schema_version: version };
+  while (version < current) {
+    const step = upgrades[version];
+    if (typeof step !== "function") return null;
+    doc = { ...step(doc), schema_version: ++version };
+  }
+  const annotations = (Array.isArray(doc.annotations) ? doc.annotations : []).filter((a) => a && typeof a === "object" && !Array.isArray(a)).map((a) => {
+    if (typeof a.kind === "string" && kinds.has(a.kind)) return a;
+    return { ...a, kind: "generic", original_kind: typeof a.kind === "string" ? a.kind : "" };
+  });
+  const width = Number(doc.image?.width), height = Number(doc.image?.height);
+  return { ...doc, image: { width: Number.isFinite(width) ? width : 0, height: Number.isFinite(height) ? height : 0 }, annotations };
 }
 
 /** A title: one line of at most maxTitle characters, without control characters. */
@@ -482,8 +541,8 @@ async function handleCreate(request, env, ctx, key) {
   let sidecar;
   try {
     sidecar = cleanSidecar(upload.meta.sidecar, image);
-  } catch {
-    return apiError("bad_sidecar", 400);
+  } catch (error) {
+    return apiError(error?.message === "sidecar_too_new" ? "sidecar_too_new" : "bad_sidecar", 400);
   }
   const sidecarText = sidecar ? JSON.stringify(sidecar) : null;
   if (sidecarText && sidecarText.length > L.maxSidecarBytes) return apiError("bad_sidecar", 400);
@@ -559,7 +618,7 @@ async function handleCreate(request, env, ctx, key) {
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ).bind(id, publicId, owner.id, slug, title, image.format, image.width, image.height, image.bytes.length, hash, masterKey,
             rendition.recipe, rendition.key, rendition.format, rendition.width, rendition.height, rendition.bytes, rendition.version,
-            sidecarKey, sidecar ? SIDECAR_SCHEMA_VERSION : null, appVersion, t, t + L.retentionDays * DAY, docKey, document?.length ?? 0, docKey ? t : null, documentVersion),
+            sidecarKey, sidecar ? sidecar.schema_version : null, appVersion, t, t + L.retentionDays * DAY, docKey, document?.length ?? 0, docKey ? t : null, documentVersion),
           logEvent(env, "upload", { ownerId: owner.id, ip, bytes: image.bytes.length }),
         ]);
         return { public_id: publicId, slug, status: "active", title, rendition_format: rendition.format, rendition_width: rendition.width,

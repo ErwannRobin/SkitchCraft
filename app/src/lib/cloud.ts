@@ -597,14 +597,70 @@ export function libraryPreview(items: Publication[], n = PREVIEW_SIZE): Publicat
   return items.filter((x) => x.status === 'active').sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, n);
 }
 
-// ---- the annotation sidecar (schema_version 1, issue #243 "Annotation sidecar") ----
+// ---- the annotation sidecar (issue #243 "Annotation sidecar"; versions: #287, 5.3 O) ----
+
+/**
+ * The sidecar schema this app writes. The service takes every version up to its own and stores each with its number;
+ * readers (sidecarFromWire here, readSidecar in site/src/share.js) upgrade an older one when they read it.
+ */
+export const SIDECAR_SCHEMA_VERSION = 1;
+/** The kinds this app writes. A reader shows any other kind as `generic` (docs/cloud-compatibility.md, section 4). */
+export const SIDECAR_KINDS: readonly string[] = ['arrow', 'rect', 'ellipse', 'text', 'marker', 'stamp', 'emoji', 'highlight', 'redaction', 'pen', 'highlighter', 'image'];
 
 export interface SidecarAnnotation {
   kind: string; x?: number; y?: number; width?: number; height?: number; rotation?: number;
   color?: string; fill?: string; stroke_width?: number; font_size?: number; opacity?: number;
   text?: string; label?: string; number?: number; method?: string; shape?: string; points?: [number, number][];
+  /** Set by a reader when `kind` is `generic`: the kind as it was written (by a newer app). */
+  original_kind?: string;
 }
-export interface Sidecar { schema_version: 1; image: { width: number; height: number }; annotations: SidecarAnnotation[] }
+export interface Sidecar { schema_version: number; image: { width: number; height: number }; annotations: SidecarAnnotation[] }
+
+type SidecarUpgrade = (doc: Record<string, unknown>) => Record<string, unknown>;
+/** SIDECAR_UPGRADES[n] turns a version n sidecar into a version n + 1 one. Empty while only version 1 exists. */
+export const SIDECAR_UPGRADES: Record<number, SidecarUpgrade> = {};
+
+const numberOr = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+const stringOr = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+
+/**
+ * A sidecar as the service or a file gives it, read as the current schema (C1): upgraded from its own version, unknown
+ * fields ignored, an annotation of an unknown kind kept as `{ kind: 'generic', original_kind }` with its place, colour
+ * and text. Null when it cannot be read; it never throws. A newer file (after a rollback) is read as far as it can be.
+ */
+export function sidecarFromWire(value: unknown, current = SIDECAR_SCHEMA_VERSION, upgrades: Record<number, SidecarUpgrade> = SIDECAR_UPGRADES): Sidecar | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  let doc = value as Record<string, unknown>;
+  let version = doc.schema_version === undefined ? 1 : doc.schema_version;
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) return null;
+  while (version < current) {
+    const step = upgrades[version];
+    if (typeof step !== 'function') return null;
+    doc = step(doc);
+    version += 1;
+  }
+  const image = (doc.image && typeof doc.image === 'object' ? doc.image : {}) as Record<string, unknown>;
+  const annotations: SidecarAnnotation[] = [];
+  for (const raw of Array.isArray(doc.annotations) ? doc.annotations : []) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const a = raw as Record<string, unknown>;
+    const kind = stringOr(a.kind) ?? '';
+    const o: SidecarAnnotation = SIDECAR_KINDS.includes(kind) ? { kind } : { kind: 'generic', original_kind: kind };
+    for (const k of ['x', 'y', 'width', 'height', 'rotation', 'stroke_width', 'font_size', 'opacity', 'number'] as const) {
+      const n = numberOr(a[k]);
+      if (n !== undefined) o[k] = n;
+    }
+    for (const k of ['color', 'fill', 'text', 'label', 'method', 'shape'] as const) {
+      const t = stringOr(a[k]);
+      if (t !== undefined) o[k] = t;
+    }
+    if (Array.isArray(a.points)) {
+      o.points = a.points.filter((p): p is [number, number] => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === 'number' && Number.isFinite(n)));
+    }
+    annotations.push(o);
+  }
+  return { schema_version: version, image: { width: numberOr(image.width) ?? 0, height: numberOr(image.height) ?? 0 }, annotations };
+}
 
 const hex = (c: Color | null | undefined): string | undefined => {
   if (!c) return undefined;
@@ -693,7 +749,7 @@ export function buildSidecar(annotations: Annotation[], crop: Rect | null, width
   }
   for (const o of out) for (const k of Object.keys(o) as (keyof SidecarAnnotation)[]) if (o[k] === undefined) delete o[k];
   const visible = out.map((o) => keepVisible(o, width, height)).filter((o): o is SidecarAnnotation => o !== null);
-  return { schema_version: 1, image: { width, height }, annotations: visible };
+  return { schema_version: SIDECAR_SCHEMA_VERSION, image: { width, height }, annotations: visible };
 }
 
 // ---- consent, messages ----

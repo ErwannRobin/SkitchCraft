@@ -1,7 +1,7 @@
 // SkitchCraft Cloud in the app: the sidecar sent with a published picture, the messages, and where the action lives.
 import { describe, expect, it, vi } from 'vitest';
 import {
-  accountFromWire, buildSidecar, closeNotice, cloudErrorFix, cloudErrorMessage, cloudFixLabel, configFromWire, currentConfig, DEFAULT_CONFIG, expiryText, hasFullSyncConsent, isQuotaError, libraryPreview, rememberFullSyncConsent,
+  accountFromWire, buildSidecar, sidecarFromWire, SIDECAR_SCHEMA_VERSION, closeNotice, cloudErrorFix, cloudErrorMessage, cloudFixLabel, configFromWire, currentConfig, DEFAULT_CONFIG, expiryText, hasFullSyncConsent, isQuotaError, libraryPreview, rememberFullSyncConsent,
   batchResultsFromWire, foldersFromWire, tagKey, tagsFromWire, withTag,
   codeDigits, codeResultFromWire, countdownText, pollSignIn, signInStartFromWire, signInStatusFromWire, type SignInStatus,
   limitsText, loadCloudConfig, planFacts, planOffers, publicationFromWire, publicationsFromWire, thumbnailOf, resetCloudConfig, setShareModePref, SHARE_MODE_PREF, shareModePref, titleFromName, visibleNotices, waitText, type Publication,
@@ -51,6 +51,35 @@ describe('sidecar', () => {
     expect(JSON.stringify(cropped)).not.toContain('cropped secret');
     expect(cropped.annotations).toHaveLength(1);
     expect(cropped.annotations[0].points).toEqual([[10, 10]]);
+  });
+});
+
+describe('reading a sidecar', () => {
+  it('reads the current version and keeps an unknown kind as a generic annotation', () => {
+    const s = sidecarFromWire({ schema_version: SIDECAR_SCHEMA_VERSION, image: { width: 10, height: 5 }, extra: true, annotations: [
+      { kind: 'callout', x: 1, y: 2, width: 3, height: 4, text: 'new kind', color: '#00ff00', future: { a: 1 } },
+      { kind: 'pen', points: [[1, 1], ['x', 2], [3, 3]], color: '#ff0000' },
+      'junk', null,
+    ] });
+    expect(s?.annotations).toEqual([
+      { kind: 'generic', original_kind: 'callout', x: 1, y: 2, width: 3, height: 4, text: 'new kind', color: '#00ff00' },
+      { kind: 'pen', color: '#ff0000', points: [[1, 1], [3, 3]] },
+    ]);
+    expect(s?.image).toEqual({ width: 10, height: 5 });
+  });
+
+  it('upgrades an older version step by step; a file without a number is version 1', () => {
+    const upgrades = { 1: (d: Record<string, unknown>) => ({ ...d, annotations: [{ kind: 'text', text: 'from v1' }] }) };
+    const s = sidecarFromWire({ schema_version: 1, image: { width: 1, height: 1 }, annotations: [] }, 2, upgrades);
+    expect(s?.schema_version).toBe(2);
+    expect(s?.annotations[0].text).toBe('from v1');
+    expect(sidecarFromWire({ annotations: [] })?.schema_version).toBe(1);
+    expect(sidecarFromWire({ schema_version: 1, annotations: [] }, 2, {})).toBeNull();
+  });
+
+  it('never throws on what it cannot read, and reads a newer file as far as it can', () => {
+    for (const junk of [null, 42, 'x', [], { schema_version: 0 }, { schema_version: '1' }, { schema_version: 1.5 }]) expect(sidecarFromWire(junk)).toBeNull();
+    expect(sidecarFromWire({ schema_version: 9, annotations: [{ kind: 'hologram' }] })?.annotations).toEqual([{ kind: 'generic', original_kind: 'hologram' }]);
   });
 });
 
