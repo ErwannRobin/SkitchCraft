@@ -239,7 +239,7 @@ make release-mac-setup                 # once: Apple ID, app-specific password, 
 make version                           # the next version, committed (see "Making a release")
 make release-mac                       # builds, signs, notarizes, shows the files, asks before uploading
 make release-notes                     # draft the notes from the commits; TAG=1 make release-notes translates and tags them
-make release-tag                       # once every upload is done: push the tag, open and merge the version pull request
+make release-tag                       # once every upload is done: push the tag, GitHub release, version pull request
 NOTES=notes.txt make release-mac       # release notes from a file instead of the local tag v<version>
 PUBLISH=0 make release-mac             # build only (target/release-mac/<version>/)
 make release-mac-upload                # upload that build later, without building or notarizing again
@@ -254,7 +254,8 @@ those systems get no update until a release for them is published (`make release
 version). Push the `v<version>` tag only once every upload is done (for a GitHub release, for example): the Release
 workflow then sees the version online and does nothing. Pushed earlier, it would build and publish every system.
 `make release-tag` does it, and refuses while the version is not online; `make release-all` runs it last. It pushes the
-tag only (never `main`), then opens a pull request `chore/release-<version>` when `main` does not have the version
+tag only (never `main`), makes its GitHub release (title and English notes from the tag, then the skitchcraft.com
+download links; no files attached), then opens a pull request `chore/release-<version>` when `main` does not have the version
 commit yet, and merges it with a merge commit (the tag stays on `main`'s history) when it changes only the files of
 `make version`. Any other change under the tag leaves the pull request open for a review; `MERGE=0` never merges.
 
