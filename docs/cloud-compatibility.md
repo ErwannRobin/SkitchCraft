@@ -330,6 +330,15 @@ The account answer (`GET /api/account`, and `account` in the sign-in status) add
 `can_upgrade_to` (ids of the plans above, on sale now), `retention_days`, `strip_pending`, `notices` and
 `subscription.plan`. `prices` keeps its meaning: Pro's.
 
+The account's `notices` also carry what the service states about that owner (package 8, `site/src/messages.js`), after
+those of `NOTICES`: `payment_failed` (`warning`, the subscription is `past_due`), `grace-<date>` (`warning`: Pro ended
+and the account holds more than the Free storage, until that day), `paused-<date>` (`error`: the grace period ended and
+new shares are refused until the account is under the Free storage) and `expiring-<date>` (`info`: a device with no
+account has pictures that expire within 30 days; accounts get a mail instead). The id carries the day, so a notice the
+person closed comes back for a new grace period or a new expiry. Nothing new in the shape: the app shows them as any
+notice. The 80 % storage line of the mails (`STORAGE_WARN`) is the same as the app's chip (§3.8), computed from
+`storage.used` and `storage.limit`.
+
 `POST /api/account/checkout` takes `{interval, plan?}`. Without `plan`, it is Pro, forever (S3). A plan unknown or not on
 sale: `409 plan_unavailable`. An account already on a paid plan: `409 already_pro` (it changes plan in the customer
 portal).
@@ -566,8 +575,11 @@ WhatsApp, Telegram, LinkedIn, Skype and Teams, search engines…) are not counte
   its own Worker with a session cookie (`__Host-sc_library`). Page and Worker ship together, so they change freely.
   The app gets its link from `POST /api/account/web-link` (part of the contract) and never builds it, so
   `/library/open` can change. `/library/confirm` is in mails: it keeps answering for as long as a mailed link works.
-- `/account/confirm`, `/account/done`, `/account/cancelled`: pages for a browser. Their addresses are in mails, so
-  they must keep answering, but their content is free.
+- `/account/confirm`, `/account/done`, `/account/cancelled`, `/account/mail?u=<token>` (the unsubscribe link of the
+  optional mails, also the `List-Unsubscribe` address, which takes the RFC 8058 one-click POST) and
+  `/library/portal` (the "Update your card" and "Manage subscription" link of the billing mails): pages for a browser.
+  Their addresses are in mails, so they must keep answering, but their content is free. An unsubscribe token never
+  expires.
 - `/admin` and `/api/stripe/webhook` (its shape follows the pinned Stripe version, see section 2).
 - Addresses the API returns (`url`, checkout and portal addresses, `urls.*` of the config): the app never stores
   their form.
