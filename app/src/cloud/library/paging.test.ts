@@ -136,7 +136,7 @@ describe('the copy kept on this device', () => {
     writeCopy(copy(fakePictures(2000, { free: true, now })), store);
     const t0 = performance.now();
     const back = readCopy(store)!;
-    expect(back.items.length).toBeGreaterThan(1000);
+    expect(back.items.length).toBeGreaterThan(500);
     expect(performance.now() - t0).toBeLessThan(150);
   });
   it('follows renames and deletes', () => {

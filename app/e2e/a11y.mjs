@@ -62,6 +62,22 @@ const SCENES = [
   { name: 'cloud library, Pro, folder', url: `${LIBRARY}?state=pro&scope=folder&view=list`, ready: '.lw-items' },
   { name: 'cloud library, expiring soon', url: `${LIBRARY}?state=free&scope=expiring&view=preview`, ready: '.lw-items' },
   { name: 'cloud library, columns', url: `${LIBRARY}?state=free&view=details`, ready: '.lw-items', act: async (p) => { await p.click('[aria-haspopup="dialog"]'); await p.waitForSelector('.lw-cols'); } },
+  // Mission 4a.2: renaming in place (in the list and in the pane, and a refusal), the Undo bar of a delete, the offline
+  // copy with its banner, and the row that loads the next page.
+  ...[['light', ''], ['dark', '&theme=dark'], ['Arabic', '&lang=ar']].flatMap(([how, q]) => [
+    { name: `cloud library, renaming, ${how}`, url: `${LIBRARY}?state=free&view=details${q}`, ready: '.lw-items',
+      act: async (p) => { await p.click('.lw-items [data-index="1"]'); await p.keyboard.press('F2'); await p.waitForSelector('.lw-rename input'); } },
+    { name: `cloud library, rename refused, ${how}`, url: `${LIBRARY}?state=renamefail&view=list${q}`, ready: '.lw-items',
+      act: async (p) => { await p.click('.lw-items [data-index="1"]'); await p.keyboard.press('F2'); await p.keyboard.type('New title'); await p.keyboard.press('Enter'); await p.waitForSelector('.lw-rename-error'); } },
+    { name: `cloud library, undo bar, ${how}`, url: `${LIBRARY}?state=free&view=list${q}`, ready: '.lw-items',
+      act: async (p) => { await p.click('.lw-items [data-index="1"]'); await p.keyboard.press('Shift+ArrowDown'); await p.keyboard.press('Delete'); await p.waitForSelector('.lw-undobar'); } },
+    { name: `cloud library, offline, ${how}`, url: `${LIBRARY}?state=offline&view=details${q}`, ready: '.lw-banner',
+      act: async (p) => { await p.click('.lw-items [data-index="1"]'); } },
+    { name: `cloud library, loading more, ${how}`, url: `${LIBRARY}?state=more&view=list${q}`, ready: '.lw-items',
+      act: async (p) => { await p.evaluate(() => { const s = document.querySelector('.lw-scroll'); s.scrollTop = s.scrollHeight; }); await p.waitForSelector('.lw-more'); } },
+  ]),
+  { name: 'cloud library, renaming in the pane', url: `${LIBRARY}?state=pro&view=preview`, ready: '.lw-items',
+    act: async (p) => { await p.click('.lw-items [data-index="2"]'); await p.click('.lw-ptbtn'); await p.waitForSelector('.lw-pane .lw-rename input'); } },
   ...[['empty', '.lw-empty'], ['loading', '.lw-skrow'], ['error', '.lw-empty'], ['many', '.lw-items']].flatMap(([state, ready]) => [['light', ''], ['dark', '&theme=dark']].map(([how, q]) => ({
     name: `cloud library, ${state}, ${how}`, url: `${LIBRARY}?state=${state}${q}`, ready,
   }))),
@@ -176,7 +192,7 @@ try {
   if (!moved || !backToChip) failures++;
   // The Cloud library with 1,000 pictures: only a window of rows is in the page; the keys select (Down, Shift+End,
   // Cmd/Ctrl+A), Space hides the preview pane, Tab stays inside, Esc closes and gives the focus back to its opener.
-  await page.goto(`${base}${LIBRARY}?state=many&view=list&closed`);
+  await page.goto(`${base}${LIBRARY}?state=many&view=list&page=1000&closed`);
   await page.waitForSelector('#opener');
   await page.focus('#opener');
   await page.keyboard.press('Enter');
@@ -204,6 +220,29 @@ try {
   const okLib = rows > 0 && rows < 120 && /Selected: 999/.test(extended) && scrolled && /Selected: 1,000/.test(all) && paneGone && inside && libBack;
   console.log(`${okLib ? '✓' : '✗'} cloud library: ${rows} of 1,000 rows drawn, keys select and scroll, Space hides the pane, focus stays inside and comes back`);
   if (!okLib) { console.log(`  rows ${rows}, after Shift+End "${extended}", scrolled ${scrolled}, all "${all}", pane hidden ${paneGone}, Tab inside ${inside}, focus back ${libBack}`); failures++; }
+  // Rename in place (F2, Enter): the title and the link follow, the focus comes back to the list. Delete waits for its
+  // Undo (Cmd/Ctrl+Z brings the picture back), then goes after 5 s.
+  await page.goto(`${base}${LIBRARY}?state=free&view=list`);
+  await page.waitForSelector('.lw-items [data-index="0"]');
+  await page.click('.lw-items [data-index="0"]');
+  await page.keyboard.press('F2');
+  await page.keyboard.type('Renamed picture');
+  await page.keyboard.press('Enter');
+  const renamed = await page.waitForFunction(() => document.querySelector('.lw-ptitle')?.textContent === 'Renamed picture', null, { timeout: 3000 }).then(() => true, () => false);
+  const newLink = await lib(() => document.querySelector('.lw-pane .sc-linkbox')?.textContent ?? '');
+  await page.waitForTimeout(50);
+  const backInList = await lib(() => document.activeElement?.classList.contains('lw-items') ?? false);
+  const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
+  await page.keyboard.press('Delete');
+  const struck = await lib(() => !!document.querySelector('.lw-items [data-index="0"].pending') && !!document.querySelector('.lw-undobar'));
+  await page.keyboard.press(`${mod}+z`);
+  const restored = await lib(() => !document.querySelector('.lw-items .pending') && !document.querySelector('.lw-undobar'));
+  await page.keyboard.press('Delete');
+  await page.waitForTimeout(5400);
+  const deleted = await lib(() => /Pictures: 39/.test(document.querySelector('.lw-status')?.textContent ?? '') && !document.querySelector('.lw-undobar'));
+  const okEdit = renamed && /renamed-picture/.test(newLink) && backInList && struck && restored && deleted;
+  console.log(`${okEdit ? '✓' : '✗'} cloud library: F2 renames (title and link follow, focus comes back), Delete waits for Undo, then goes`);
+  if (!okEdit) { console.log(`  renamed ${renamed}, link "${newLink}", focus back ${backInList}, struck ${struck}, restored ${restored}, deleted ${deleted}`); failures++; }
   await context.close();
 } finally {
   await browser.close();

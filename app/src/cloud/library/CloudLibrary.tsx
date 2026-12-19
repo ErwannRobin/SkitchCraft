@@ -117,6 +117,7 @@ export function CloudLibrary(p: CloudLibraryProps) {
   const { page: getPage, folders: getFolders, tags: getTags, account: getAccount, reload } = p;
   const plan = useMemo(() => planList(scope, prefs.sort, q), [scope, prefs.sort, q]);
   const listRef = useRef(list); listRef.current = list;
+  const planRef = useRef(plan); planRef.current = plan;
   const fetchingRef = useRef(false);
   const generation = useRef(0);
   /** Asks the service for the next page of the list being shown. */
@@ -126,7 +127,7 @@ export function CloudLibrary(p: CloudLibraryProps) {
     const gen = generation.current;
     fetchingRef.current = true;
     setFetching(true);
-    getPage({ limit: PAGE_SIZE, cursor: s.cursor, ...plan.query }).then((pg) => {
+    getPage({ limit: PAGE_SIZE, cursor: s.cursor, ...planRef.current.query }).then((pg) => {
       if (gen !== generation.current) return;
       fetchingRef.current = false;
       setFetching(false);
@@ -138,7 +139,7 @@ export function CloudLibrary(p: CloudLibraryProps) {
       setFetching(false);
       setListError({ message: cloudErrorMessage(e), fix: cloudErrorFix(e), offline: isOffline(e) });
     });
-  }, [getPage, plan]);
+  }, [getPage]);
   /** A new list: another scope, search or order, or everything read again. */
   const restart = useCallback(() => {
     generation.current++;
