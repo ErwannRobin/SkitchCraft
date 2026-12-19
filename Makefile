@@ -20,7 +20,7 @@ SELFTEST_REPORT ?= target/selftest.json
         typecheck lint check bench bench-full selftest ci site-preview site-test site-deploy site-export feedback-export version release-notes release-notes-upload release-mac release-mac-upload release-mac-setup release-windows release-windows-upload release-windows-setup \
         bundle-linux release-linux release-linux-upload release-linux-setup \
         bundle-linux-arm64 release-linux-arm64 release-linux-arm64-upload release-linux-arm64-setup \
-        release-all release-mac-appstore release-mac-appstore-upload appstore-local promo promo-studio promo-test app-demo \
+        release-all release-tag release-mac-appstore release-mac-appstore-upload appstore-local promo promo-studio promo-test app-demo \
         pull prune clean distclean
 
 help: ## List available targets
@@ -121,11 +121,15 @@ release-notes-upload: $(SITE_DEPS) ## Publish the notes of a version in every la
 	@./scripts/release/notes-upload.sh
 
 release-all: export YES ?= 1
-release-all: ## On a Mac: release-mac, release-windows, release-linux, then release-linux-arm64, one after the other, uploading without asking (YES=0: ask)
+release-all: ## On a Mac: release-mac, release-windows, release-linux, release-linux-arm64, one after the other, uploading without asking (YES=0: ask), then release-tag
 	$(MAKE) release-mac
 	$(MAKE) release-windows
 	$(MAKE) release-linux
 	$(MAKE) release-linux-arm64
+	$(MAKE) release-tag
+
+release-tag: ## Once the release is online: push its v<version> tag to GitHub, and open a pull request bringing its version commit to main
+	@./scripts/release/tag.sh
 
 release-mac: $(APP_DEPS) $(SITE_DEPS) ## Build the macOS release here and publish it (no GitHub Actions, docs/beta.md)
 	@./scripts/release/mac.sh
