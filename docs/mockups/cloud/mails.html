@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mails · SkitchCraft Cloud mock-ups</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="mockup.css">
+<style>
+/* Gallery chrome only. The mails themselves are in mails.js and render in sandboxed frames (no script runs there). */
+.ml-sum { width: 100%; border-collapse: collapse; margin: 8px 0 0; font-size: 13px; }
+.ml-sum th, .ml-sum td { text-align: start; padding: 6px 8px; border-top: 1px solid var(--sc-border); vertical-align: top; }
+.ml-sum th { color: var(--sc-text-2); font-weight: 600; }
+.ml-sum td.subj { unicode-bidi: plaintext; }
+.ml-sec { margin: 32px 0 0; padding-top: 16px; border-top: 1px solid var(--sc-border); }
+.ml-sec > h2 { font: 700 17px/24px var(--sc-font); margin: 0 0 2px; color: var(--sc-text); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ml-sec > p { margin: 0 0 12px; color: var(--mk-note); font-size: 12px; }
+.mk-tag.req { background: #3a3a3f; color: #fff; }
+.mk-tag.opt { background: #fff2d9; color: #7a4a00; }
+.ml-row { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.ml-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ml-col > b { font: 600 12px/16px var(--sc-font); color: var(--mk-note); }
+/* the mail client frame (fake, neutral, LTR chrome like a real client) */
+.client { background: #fff; color: #1d1d1f; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.18); border: 1px solid rgba(0,0,0,.12); }
+:root[data-theme="dark"] .client { background: #1c1c1e; color: #ececf0; border-color: rgba(255,255,255,.14); }
+.client .inbox { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; padding: 10px 14px; background: #f4f4f6; border-bottom: 1px solid rgba(0,0,0,.1); font-size: 13px; }
+:root[data-theme="dark"] .client .inbox { background: #2a2a2d; border-color: rgba(255,255,255,.12); }
+.client .inbox .dot { width: 8px; height: 8px; border-radius: 50%; background: #0a84ff; margin-top: 5px; grid-row: span 2; }
+.client .inbox .who { font-weight: 700; }
+.client .inbox .when { color: #6e6e73; font-size: 12px; }
+:root[data-theme="dark"] .client .inbox .when { color: #98989f; }
+.client .inbox .line { grid-column: 2 / 4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
+.client .inbox .line b { font-weight: 600; }
+.client .inbox .line span { color: #6e6e73; }
+:root[data-theme="dark"] .client .inbox .line span { color: #98989f; }
+.client .head { padding: 12px 16px; border-bottom: 1px solid rgba(0,0,0,.1); font-size: 13px; line-height: 20px; }
+:root[data-theme="dark"] .client .head { border-color: rgba(255,255,255,.12); }
+.client .head .subj { font: 700 17px/24px var(--sc-font); margin: 0 0 6px; unicode-bidi: plaintext; }
+.client .head dl { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; margin: 0; }
+.client .head dt { color: #6e6e73; }
+:root[data-theme="dark"] .client .head dt { color: #98989f; }
+.client .head dd { margin: 0; unicode-bidi: plaintext; text-align: start; }
+.client iframe { display: block; border: 0; width: 100%; height: 600px; background: #f4f4f6; }
+.client.desk { width: 680px; max-width: 100%; }
+.client.phone { width: 387px; border-radius: 28px; border-width: 6px; border-color: #1d1d1f; }
+.client.phone .head { padding: 10px 14px; }
+.client.phone .inbox { padding-top: 14px; }
+.ml-text { margin: 12px 0 0; max-width: 1075px; }
+.ml-text summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--sc-text); }
+.ml-text pre { margin: 8px 0 0; padding: 12px 14px; border-radius: 8px; background: var(--sc-bg); color: var(--sc-text); border: 1px solid var(--sc-border); font: 13px/1.55 var(--sc-font-mono); white-space: pre-wrap; word-break: break-word; unicode-bidi: plaintext; }
+.ml-nav { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 12px 0 0; font-size: 13px; }
+.ml-nav a { color: var(--sc-accent-text); }
+</style>
+<script src="strings.js" defer></script>
+<script src="mockup.js" defer></script>
+<script src="mails.js" defer></script>
+</head>
+<body data-home="1">
+<main class="mk-main">
+  <h1>Mails</h1>
+  <p class="mk-lede">Issue #287 §3.9 (and §3.7, §3.8): every transactional mail of SkitchCraft Cloud, in the layout of the sign-in mail of #272 (<code>site/src/sign-in-mail.js</code>), with the colours of <code>docs/ui/cloud.md</code>. Each one has a subject, a preheader, one main action and a footer that says why it was sent. Each mail is shown in a fake mail client at desktop width (680 px) and at phone width (375 px), with its plain-text version below.</p>
+  <p class="mk-lede">The mails are in the account's language (toolbar: EN, DE, AR, JA; Arabic is right to left in the mail too). Dark theme in the toolbar shows the mail's <code>prefers-color-scheme: dark</code> styles, as clients that support them draw them. Every figure (sizes, dates, prices, counts) comes from the fake service answer in <code>mockup.js</code>, formatted with Intl.</p>
+  <p class="mk-states"><b>Rules:</b> transactional only, no newsletter. <b>Required</b> mails (security, account, billing) have no opt-out. <b>Optional</b> mails (expiry and storage reminders) end with a link that turns off their category, and carry <code>List-Unsubscribe</code> and <code>List-Unsubscribe-Post: List-Unsubscribe=One-Click</code> headers. The same two switches will live in the account panel and the web account page. From: <code>SkitchCraft &lt;account@skitchcraft.com&gt;</code>. Package 8 lifts the templates from <code>mails.js</code> (one pure function per mail).</p>
+
+  <section class="mk-box">
+    <h2>The mails</h2>
+    <table class="ml-sum" id="sum"><thead><tr><th>Mail</th><th>Kind</th><th>Opt-out</th><th>Subject (current language)</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <nav class="ml-nav" id="nav" aria-label="Mails"></nav>
+  <div id="mails"></div>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  'use strict';
+  const M = window.mock;
+  const cfg = M.config, a = cfg.account, ml = cfg.mail;
+  const free = cfg.plans.find((p) => p.id === 'free'), pro = cfg.plans.find((p) => p.id === 'pro');
+  const OPT = { reminder: { 'expiry-30': 'Expiry reminders', 'expiry-7': 'Expiry reminders', 'storage-80': 'Storage reminders', 'storage-full': 'Storage reminders' } };
+  const KIND = { security: 'Security', account: 'Account', reminder: 'Reminder', billing: 'Billing' };
+
+  function addDays(iso, d) { const t = new Date(iso + 'T12:00:00'); t.setDate(t.getDate() + d); return t.toISOString().slice(0, 10); }
+
+  /** The context a mail is built from: what the service will pass in package 8. */
+  function context() {
+    const root = document.documentElement;
+    const dir = root.dir === 'rtl' ? 'rtl' : 'ltr';
+    const D = (iso) => M.date(iso, { day: 'numeric', month: 'long', year: 'numeric' });
+    const f = {
+      email: a.email, device: cfg.request.device, code: ml.code,
+      minutes: M.fig('codeMinutes'), reqDay: M.fig('req.date'), reqTime: M.fig('req.time'),
+      freeStorage: M.bytes(free.storage), proStorage: M.bytes(pro.storage), months: M.fig('free.months'),
+      exp30: ml.expiring30.map((p) => ({ title: p.title, date: D(p.expires) })),
+      exp7: ml.expiring7.map((p) => ({ title: p.title, date: D(p.expires) })),
+      notice: ml.expiryNotice.map((n) => M.num(n)),
+      warnUsed: M.bytes(a.usage.warn), warnRatio: a.usage.warn / free.storage, warnPct: M.pct(a.usage.warn / free.storage),
+      fullUsed: M.bytes(a.usage.full), graceUsed: M.bytes(a.usage.grace), over: M.bytes(a.usage.grace - free.storage), proUsed: M.bytes(a.usage.pro),
+      proYear: M.money(pro.prices.year), renew: D(a.dates.renew), retry: D(ml.paymentRetry),
+      proEnd: D(a.dates.proEnd), graceEnd: D(addDays(a.dates.proEnd, cfg.graceDays)), graceDays: M.num(cfg.graceDays),
+      graceLeft: M.num(ml.graceLeftDays), graceLeftRaw: ml.graceLeftDays,
+      stripPending: M.num(a.stripPending), stripPendingRaw: a.stripPending,
+    };
+    const t = (key, args, n) => {
+      const x = {};
+      Object.keys(args || {}).forEach((k) => { x[k] = { text: args[k], raw: k === 'n' ? n : undefined }; });
+      return M.tr(key, x);
+    };
+    const base = 'https://skitchcraft.com';
+    return {
+      t, f, lang: M.lang(), dir, align: dir === 'rtl' ? 'right' : 'left', num: M.num,
+      logo: '../../../site/public/img/icon.png', // production: the hosted https://skitchcraft.com/img/icon.png
+      links: {
+        site: base, signIn: base + '/account/confirm?t=Xq3…', library: base + '/library',
+        expiring: base + '/library?view=expiring', largest: base + '/library?sort=size', pricing: base + '/pricing',
+        portal: base + '/account/billing', optOutExpiry: base + '/account/mails?off=expiry&k=…', optOutStorage: base + '/account/mails?off=storage&k=…',
+      },
+    };
+  }
+
+  const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+
+  function fit(frame) {
+    try {
+      const doc = frame.contentDocument;
+      if (doc && doc.documentElement) frame.style.height = doc.documentElement.scrollHeight + 'px';
+    } catch (err) { /* opaque origin: keep the fixed height */ }
+  }
+
+  function client(kind, mail, built, sent) {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    const html = dark ? built.html.replace('@media (prefers-color-scheme: dark)', '@media all') : built.html;
+    return `<div class="client ${kind}">
+      <div class="inbox" aria-hidden="true"><span class="dot"></span><span class="who">SkitchCraft</span><span class="when">${esc(sent.short)}</span>
+        <span class="line"><b>${esc(built.subject)}</b> <span>— ${esc(built.preheader)}</span></span></div>
+      <div class="head"><p class="subj">${esc(built.subject)}</p>
+        <dl><dt>From</dt><dd>SkitchCraft &lt;${esc(ml.from)}&gt;</dd><dt>To</dt><dd>${esc(a.email)}</dd>${kind === 'desk' ? `<dt>Date</dt><dd>${esc(sent.long)}</dd>` : ''}</dl></div>
+      <iframe sandbox="allow-same-origin" title="${esc(mail.name)}, ${kind === 'desk' ? 'desktop' : 'phone'}" srcdoc="${esc(html)}"></iframe>
+    </div>`;
+  }
+
+  function render() {
+    const c = context();
+    const at = new Date(ml.sentAt);
+    const sent = {
+      short: new Intl.DateTimeFormat(c.lang, { hour: 'numeric', minute: '2-digit' }).format(at),
+      long: new Intl.DateTimeFormat(c.lang, { dateStyle: 'full', timeStyle: 'short' }).format(at),
+    };
+    const built = SC_MAILS.list.map((m) => ({ m, b: m.build(c) }));
+    document.querySelector('#sum tbody').innerHTML = built.map(({ m, b }) => `<tr><td><a href="#m-${m.id}">${esc(m.name)}</a></td><td>${KIND[m.group]}${m.required ? ' · required' : ''}</td><td>${m.required ? '—' : esc(OPT.reminder[m.id])}</td><td class="subj">${esc(b.subject)}</td></tr>`).join('');
+    document.getElementById('nav').innerHTML = built.map(({ m }) => `<a href="#m-${m.id}">${esc(m.name)}</a>`).join('');
+    document.getElementById('mails').innerHTML = built.map(({ m, b }) => `<section class="ml-sec" id="m-${m.id}" aria-labelledby="h-${m.id}">
+      <h2 id="h-${m.id}">${esc(m.name)} <span class="mk-tag ${m.required ? 'req' : 'opt'}">${m.required ? 'Required' : 'Optional · ' + esc(OPT.reminder[m.id])}</span></h2>
+      <p>${esc(m.trigger)}</p>
+      <div class="ml-row">
+        <div class="ml-col"><b>Desktop</b>${client('desk', m, b, sent)}</div>
+        <div class="ml-col"><b>Phone 375</b>${client('phone', m, b, sent)}</div>
+      </div>
+      <details class="ml-text" open><summary>Plain-text version</summary><pre dir="${c.dir}" lang="${esc(c.lang)}">${esc('Subject: ' + b.subject + '\n\n' + b.text)}</pre></details>
+    </section>`).join('');
+    document.querySelectorAll('#mails iframe').forEach((fr) => {
+      fr.addEventListener('load', () => { fit(fr); setTimeout(() => fit(fr), 150); });
+    });
+  }
+
+  M.onApply(render);
+  render();
+  window.addEventListener('resize', () => document.querySelectorAll('#mails iframe').forEach(fit));
+});
+</script>
+</body>
+</html>

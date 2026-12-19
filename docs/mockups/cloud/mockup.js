@@ -33,6 +33,16 @@
     page: { slug: 'k7Qm2x', bytes: 412e3, w: 1600, h: 960, sharedDaysAgo: 3, expires: '2027-12-16', lastViewed: '2026-12-16' },
     request: { device: 'MacBook Air (Ana)', system: 'macOS', at: '2026-12-19T09:42:00', ip: null },
     storage: { pictures: 86e6, editable: 34e6 },
+    // mails (mission 0.4d): what the service knows when it sends each mail
+    mail: {
+      from: 'account@skitchcraft.com', sentAt: '2026-12-19T09:42:00',
+      code: '482913',
+      expiryNotice: [30, 7], // days before the expiry date
+      expiring30: [{ title: 'bug-report.png', expires: '2027-01-18' }, { title: 'Onboarding step 3', expires: '2027-01-18' }, { title: 'Invoice layout v2', expires: '2027-01-18' }],
+      expiring7: [{ title: 'Sprint review notes', expires: '2026-12-26' }],
+      paymentRetry: '2026-12-22',
+      graceLeftDays: 3,
+    },
   };
   window.mockConfig = config;
 
