@@ -49,6 +49,7 @@
   const num = (n, o) => new Intl.NumberFormat(L(), o).format(n);
   const money = (n) => num(n, { style: 'currency', currency: config.currency, minimumFractionDigits: n % 1 ? 2 : 0 });
   function bytes(b) {
+    if (b < 1e6) return num(Math.max(1, Math.round(b / 1e3)), { style: 'unit', unit: 'kilobyte' });
     if (b >= 1e9) return num(b / 1e9, { style: 'unit', unit: 'gigabyte', maximumFractionDigits: 1 });
     return num(b / 1e6, { style: 'unit', unit: 'megabyte', maximumFractionDigits: 1 });
   }
@@ -164,8 +165,24 @@
     bug: '<ellipse cx="8" cy="9" rx="3.5" ry="4.5"/><path d="M8 4.5V13.5M4.5 9H2M14 9h-2.5M5 5.5L3.5 4M11 5.5L12.5 4"/>',
     cloud: '<path d="M4.5 12.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.6-.8 3.4 3.4 0 0 1 .2 6.8z"/>',
     pro: '<path d="M2.5 11.5L3.5 5l3 3L8 3.5 9.5 8l3-3 1 6.5z"/>',
+    // library (explorer)
+    list: '<path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><path d="M2.5 4h.5M2.5 8h.5M2.5 12h.5"/>',
+    table: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6.5h12M2 9.8h12M6.5 6.5V13"/>',
+    grid: '<rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/>',
+    search: '<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2L13.5 13.5"/>',
+    pencil: '<path d="M10.5 3l2.5 2.5L6 12.5 3 13l.5-3z"/>',
+    recent: '<circle cx="8" cy="8" r="6.2"/><path d="M8 4.8V8h2.8"/>',
+    stack: '<rect x="2.5" y="5" width="9" height="8.5" rx="1.2"/><path d="M5 2.5h7.5a1 1 0 0 1 1 1V11"/>',
+    pane: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M10 3v10"/>',
+    arrange: '<path d="M2.5 4h11M2.5 8h7M2.5 12h4"/>',
+    move: '<path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/><path d="M6.5 9h4M9 7.2L10.8 9 9 10.8"/>',
+    stripi: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 10.5h12"/>',
+    folderplus: '<path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/><path d="M8 7.3v3.4M6.3 9h3.4"/>',
+    columns: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M6 3v10M10 3v10"/>',
+    sortup: '<path d="M8 12.5V4M4.8 7L8 3.8 11.2 7"/>',
+    sortdown: '<path d="M8 3.5V12M4.8 9L8 12.2 11.2 9"/>',
   };
-  const MIRROR = new Set(['chevs', 'open', 'retry']);
+  const MIRROR = new Set(['chevs', 'open', 'retry', 'move']);
   function icon(name, size) {
     const s = size || 16;
     return `<svg width="${s}" height="${s}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"${name === 'spin' ? ' class="spin"' : ''}${MIRROR.has(name) ? ' data-mirror' : ''}>${P[name] || ''}</svg>`;
@@ -311,7 +328,17 @@
     document.querySelectorAll('.mk-bar button[data-set]').forEach((b) => b.setAttribute('aria-pressed', String(state[b.dataset.set] === b.dataset.val)));
     document.querySelectorAll('ul[data-plans]').forEach(renderPlans);
     applyText(document);
+    hooks.forEach((f) => f());
   }
+
+  // ---------- API for pages that render with JS (library.html) ----------
+  const hooks = [];
+  window.mock = {
+    tr, num, bytes, date, pct, icon, picture, fig,
+    lang: () => state.lang,
+    applyText,
+    onApply: (f) => { hooks.push(f); },
+  };
 
   // ---------- Init ----------
   function init() {
