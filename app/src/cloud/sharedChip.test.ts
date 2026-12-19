@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
   canonicalJson, checkLink, chipKind, chipLabel, fingerprintOf, hashText, linkOf, lookupIn, sharedLinkFromWire, storedViews, viewsCache, type SharedLink,
-} from './sharedChip';
+} from './sharedChipModel';
 import { SharedChipView, type SharedChipViewProps } from './SharedChip';
 import type { Annotation } from '../lib/types';
 import type { Publication, Published } from '../lib/cloud';

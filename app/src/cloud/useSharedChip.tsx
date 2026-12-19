@@ -4,9 +4,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { t } from '../i18n';
 import { cloudErrorMessage, type Publication, type Published } from '../lib/cloud';
-import type { SharedLink as Link } from './sharedChip';
-import { checkLink, chipKind, linkOf, storedViews, viewsCache, type ViewsState } from './sharedChip';
-import { copyText, UNDO_MS, type CopyKind } from './resultPopover';
+import type { SharedLink as Link } from './sharedChipModel';
+import { checkLink, chipKind, linkOf, storedViews, viewsCache, type ViewsState } from './sharedChipModel';
+import { copyText, UNDO_MS, type CopyKind } from './resultPopoverModel';
 import { SharedChip, SharedChipAnnouncer } from './SharedChip';
 import { useOnline } from './FirstShareSheet';
 import { record } from '../ui/notifications';

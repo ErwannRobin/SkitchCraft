@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client';
 import '../src/styles.css';
 import { applyLang, loadLang, setLangPref } from '../src/i18n';
 import { ResultAnnouncer, ResultPopover } from '../src/cloud/ResultPopover';
-import { newSession, withCopy, withDone, withError, type ResultSession } from '../src/cloud/resultPopover';
+import { newSession, withCopy, withDone, withError, type ResultSession } from '../src/cloud/resultPopoverModel';
 import type { Published } from '../src/lib/cloud';
 
 const q = new URLSearchParams(location.search);

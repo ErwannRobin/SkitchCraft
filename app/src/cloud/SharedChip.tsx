@@ -7,8 +7,8 @@ import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type React
 import { t } from '../i18n';
 import { textDirection } from './FirstShareSheet';
 import { CheckIcon, CopyIcon, FolderIcon, ImageIcon, MarkdownIcon, OfflineIcon, OpenIcon, TrashIcon } from './ResultPopover';
-import { shownLink, type CopyKind } from './resultPopover';
-import { chipLabel, dateText, fileViewsText, pageViewsText, viewsText, type ChipKind, type SharedLink, type ViewsState } from './sharedChip';
+import { shownLink, type CopyKind } from './resultPopoverModel';
+import { chipLabel, dateText, fileViewsText, pageViewsText, viewsText, type ChipKind, type SharedLink, type ViewsState } from './sharedChipModel';
 import './cloud.css';
 
 const Icon = ({ children, size = 16 }: { children: ReactNode; size?: number }) => (

@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { t } from '../i18n';
 import { countdownText, sizeText, withTag, tagKey, type CloudFix, type CloudFolder, type CloudTag } from '../lib/cloud';
 import { PreviewPicture, textDirection } from './FirstShareSheet';
-import { announcement, shownLink, type CopyKind, type ResultSession } from './resultPopover';
+import { announcement, shownLink, type CopyKind, type ResultSession } from './resultPopoverModel';
 import './cloud.css';
 
 // Icons (16 px, from the mock-up kit). "Try again" points, so it is mirrored in right-to-left languages.
