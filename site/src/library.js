@@ -12,7 +12,9 @@
 //   POST /library/sign-in            mails a link
 //   GET  /library/confirm?t=…, POST  the mailed link's page, then signs in
 //   GET  /library/open?t=…           the app's link: signs in
-//   POST /library/action             delete, rename, sign-out, checkout-month, checkout-year, portal
+//   POST /library/action             delete, rename, sign-out, checkout-month, checkout-year, portal, mails (the optional
+//                                    mails: expiry and storage reminders, issue #287 §3.9)
+//   GET  /library/portal             the Stripe customer portal of the signed-in account (the mails' "Update your card")
 //   GET  /library/delete-account     asks twice (what is erased, then the e-mail address), with no script; POST deletes
 //   GET  /library/document/<id>      the editable document of a full-sync share (a download)
 //   GET  /library/api/pictures/<id>  the share page's owner bar (issue #287 §3.4): `{owner: false}`, or what the owner
@@ -27,6 +29,7 @@ import { countryOf, handleCheckout, handlePortal } from "./billing.js";
 import { escapeHtml, htmlResponse, pageLanguage, shell } from "./share-public.js";
 import { libraryMail } from "./sign-in-mail.js";
 import { observed } from "./health.js";
+import { EXPIRY_NOTICE, mailPreferences, setMailPreference } from "./messages.js";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -183,10 +186,11 @@ async function libraryPage(request, env, session, lang) {
   if (owner.state !== "active") {
     return page(request, 403, lang, t("Your SkitchCraft library"), `<h1 class="sc-title">${escapeHtml(t("Your SkitchCraft library"))}</h1><p>${escapeHtml(t("Sharing is not available for this account."))}</p>`);
   }
-  const [account, list] = await Promise.all([
+  const [account, list, mails] = await Promise.all([
     accountState(env, owner, countryOf(request), lang),
     env.SHARE_DB.prepare(`SELECT ${PUBLIC_FIELDS} FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.owner_id = ? AND p.status != 'deleted' ORDER BY p.created_at DESC LIMIT ?`)
       .bind(owner.id, limits(env).listLimit).all(),
+    owner.kind === "account" ? mailPreferences(env, owner.id) : null,
   ]);
   // TODO(#287 package 6): page with listPublications (src/share.js) instead of the first listLimit pictures.
   const all = await Promise.all(list.results.map((r) => describeOwned(env, url.origin, r)));
@@ -196,6 +200,7 @@ async function libraryPage(request, env, session, lang) {
   const done = {
     deleted: t("Deleted: the link no longer works."), renamed: t("Title saved."), unavailable: t("This did not work. Try again later."),
     pro: t("Pro needs an account: sign in from the app with your e-mail address first."),
+    mails: t("E-mail preferences saved."),
   }[url.searchParams.get("done")] ?? "";
 
   const s = account.storage;
@@ -222,6 +227,7 @@ ${account.plan === "pro" && account.subscription?.period_end ? `<p class="sc-not
 ${s.over ? `<p class="sc-warn" role="alert">${escapeHtml(t("You use more than the Free storage. Delete pictures or move to Pro to share new ones. Nothing is deleted."))}</p>` : ""}
 <div class="sc-actions sc-left">${buttons.join("")}</div>
 </section>
+${mails ? mailsForm(t, mails, lang) : ""}
 <form class="sc-tools" method="get" action="/library" role="search">
 <input type="search" name="q" value="${escapeHtml(q)}" placeholder="${escapeHtml(t("Search"))}" aria-label="${escapeHtml(t("Search"))}">
 <select name="sort" aria-label="${escapeHtml(t("Sort"))}">${option("newest", t("Newest first"))}${option("oldest", t("Oldest first"))}${option("views", t("Most viewed"))}${option("size", t("Largest"))}${option("title", t("By title"))}</select>
@@ -233,6 +239,20 @@ ${items.map((x) => itemHtml(x, t, lang)).join("\n")}
 </ul>
 <p class="sc-note">${escapeHtml(t("Anyone with a link can see its picture. Editable files are private: only you can download them."))}</p>`;
   return page(request, 200, lang, t("Your SkitchCraft library"), body);
+}
+
+/** The optional mails of the account (decision 21); the others cannot be turned off. */
+function mailsForm(t, prefs, lang) {
+  const num = (n) => new Intl.NumberFormat(lang).format(n);
+  const box = (name, on, label) => `<label class="sc-check-row"><input type="checkbox" name="${name}" value="1"${on ? " checked" : ""}> ${escapeHtml(label)}</label>`;
+  return `<form class="sc-account sc-form" method="post" action="/library/action" aria-labelledby="sc-mails">
+<input type="hidden" name="do" value="mails">
+<h2 id="sc-mails" class="sc-subtitle">${escapeHtml(t("E-mail preferences"))}</h2>
+${box("expiry", prefs.expiry, t("Expiry reminders: {days} days and {days2} days before a picture expires", { days: num(EXPIRY_NOTICE[0]), days2: num(EXPIRY_NOTICE[1]) }))}
+${box("storage", prefs.storage, t("Storage reminders: when your storage is almost full, and when it is full"))}
+<p class="sc-note-left">${escapeHtml(t("Mails about your account, sign-in and billing are always sent."))}</p>
+<button class="sc-button" type="submit">${escapeHtml(t("Save"))}</button>
+</form>`;
 }
 
 function actionForm(action, id, label, extraClass = "", attrs = "") {
@@ -369,6 +389,12 @@ async function handleAction(request, env, ctx, session, url) {
     const row = await env.SHARE_DB.prepare("SELECT id, owner_id, slug, title FROM publications WHERE public_id = ? AND owner_id = ? AND status = 'active'").bind(id, owner.id).first();
     if (row) await setTitle(env, row, title);
     return redirect("/library?done=renamed");
+  }
+  if (action === "mails") {
+    if (owner.kind !== "account") return redirect("/library");
+    await setMailPreference(env, owner.id, "expiry", form.get("expiry") === "1");
+    await setMailPreference(env, owner.id, "storage", form.get("storage") === "1");
+    return redirect("/library?done=mails");
   }
   if (action === "checkout-month" || action === "checkout-year" || action === "portal") {
     if (owner.kind !== "account") return redirect("/library?done=pro");
@@ -515,6 +541,15 @@ export async function handleLibrary(request, env, ctx) {
 <p>${escapeHtml(t("It was already used, or it is too old. Open the library again from the app."))}</p>`);
       }
       return redirect("/library", { "Set-Cookie": await startSession(env, row.owner_id) });
+    }
+    if (path === "/library/portal") {
+      // The link of the billing mails: the customer portal once signed in (a GET only reads: Stripe makes a session).
+      if (!get) return new Response(null, { status: 405, headers: { Allow: "GET" } });
+      const session = await sessionOf(request, env);
+      if (!session || session.owner.kind !== "account" || session.owner.state !== "active") return redirect("/library");
+      const answer = await handlePortal(env, session.owner, url.origin);
+      const target = answer.ok ? (await answer.json()).url : null;
+      return typeof target === "string" && target.startsWith("https://") ? redirect(target) : redirect("/library?done=unavailable");
     }
     if (path === "/library/delete-account") return await handleDeleteAccountPage(request, env, ctx, await sessionOf(request, env), lang, url);
     if (path === "/library/action") {

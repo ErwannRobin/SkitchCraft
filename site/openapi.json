@@ -1075,7 +1075,7 @@
           "purchases": { "type": "boolean" },
           "prices": { "oneOf": [{ "$ref": "#/components/schemas/Prices" }, { "type": "null" }], "description": "Pro's (kept: S1); every plan's are in the configuration." },
           "devices": { "type": "integer" },
-          "notices": { "type": "array", "items": { "$ref": "#/components/schemas/Notice" } }
+          "notices": { "type": "array", "items": { "$ref": "#/components/schemas/Notice" }, "description": "Those of NOTICES for this plan, then what the service states about this owner: payment_failed (warning), grace-<date> (warning), paused-<date> (error), expiring-<date> (info, a device with no account). Ids are opaque: the app remembers the closed ones." }
         }
       },
       "SignInRequest": {

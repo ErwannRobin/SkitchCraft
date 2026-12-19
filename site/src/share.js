@@ -23,6 +23,7 @@ import { bearerKey, ipHash, isPublicId, keyHash, newInternalId, newNamespace, ne
 import { FORMATS, ImageError, inspectImage } from "./share-image.js";
 import { existingFolder, handleFolders, handleTags, readFolderId, readTags, tagKey, tagStatements } from "./share-folders.js";
 import { desiredRecipe, isPaid, makeRendition, storageLimit, storageUsed } from "./share-plans.js";
+import { checkStorage, later } from "./messages.js";
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -622,6 +623,7 @@ async function handleCreate(request, env, ctx, key) {
   const used = await storageUsed(env, owner.id);
   if (used.bytes + image.bytes.length > storageLimit(L, owner, now(env))) {
     await logEvent(env, "refused", { ownerId: owner.id, ip, detail: "quota" }).run();
+    await later(ctx, () => checkStorage(env, owner, origin, { refused: true }));
     return apiError("quota_exceeded", 403);
   }
 
@@ -646,6 +648,8 @@ async function handleCreate(request, env, ctx, key) {
     if (!row) await dropFiles(env, { id, master_key: masterKey, rendition_key: rendition?.key ?? masterKey, sidecar_key: sidecarKey }).catch(() => {});
   }
   if (!row) return apiError("unavailable", 503);
+  // The storage reminders (issue #287 §3.9): 80 %, then full.
+  await later(ctx, () => checkStorage(env, owner, origin));
   return json(await describeOwned(env, origin, row), 201);
 
   async function insertPublication() {
@@ -1096,7 +1100,7 @@ export function documentVersionOf(header) {
  * place. Once stored, the copy's first and last bytes are read back to recognise the file; anything else is erased.
  * Sending the same file again gives the same result: the method is idempotent by nature.
  */
-async function handleDocumentPut(request, env, key, publicId) {
+async function handleDocumentPut(request, env, ctx, key, publicId) {
   const L = limits(env);
   const owner = await ownerOfKey(env, key);
   if (!owner || !isPublicId(publicId)) return apiError("not_found", 404);
@@ -1115,6 +1119,7 @@ async function handleDocumentPut(request, env, key, publicId) {
   const used = await storageUsed(env, owner.id);
   if (used.bytes - Number(row.document_bytes ?? 0) + declared > storageLimit(L, owner, now(env))) {
     await logEvent(env, "refused", { ownerId: owner.id, ip, detail: "quota" }).run();
+    await later(ctx, () => checkStorage(env, owner, new URL(request.url).origin, { refused: true }));
     return apiError("quota_exceeded", 403);
   }
   const t = now(env);
@@ -1160,6 +1165,7 @@ async function handleDocumentPut(request, env, key, publicId) {
     return apiError("not_found", 404);
   }
   if (row.document_key && row.document_key !== newKey) await env.SHARE.delete(row.document_key).catch(() => {});
+  await later(ctx, () => checkStorage(env, owner, new URL(request.url).origin));
   const fresh = await env.SHARE_DB.prepare(`SELECT p.id, ${PUBLIC_FIELDS} FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.id = ?`).bind(row.id).first();
   return json(await describeOwned(env, new URL(request.url).origin, fresh), 200);
 }
@@ -1254,7 +1260,7 @@ export async function handleShareApi(request, env, ctx) {
     if (doc) {
       if (!["GET", "PUT", "DELETE"].includes(request.method)) return apiError("method_not_allowed", 405, { Allow: "GET, PUT, DELETE" });
       if (!key) return apiError("unauthorized", 401, { "WWW-Authenticate": "Bearer" });
-      if (request.method === "PUT") return await handleDocumentPut(request, env, key, doc[1]);
+      if (request.method === "PUT") return await handleDocumentPut(request, env, ctx, key, doc[1]);
       if (request.method === "DELETE") return await handleDocumentDelete(request, env, key, doc[1]);
       const owner = await ownerOfKey(env, key);
       return owner ? await documentResponse(env, owner.id, doc[1], request) : apiError("not_found", 404);

@@ -9,7 +9,7 @@ export const TEXTS = [
   // The sign-in page and e-mail of SkitchCraft Cloud accounts (src/account.js: the e-mail is translated on the server).
   key('Sign in to SkitchCraft'), key('Sign in to SkitchCraft on {device}'),
   // The sign-in e-mail itself (src/sign-in-mail.js).
-  key('Secure sign-in'), key('Hi,'), key('Your verification code:'), key('This link:'),
+  key('Secure sign-in'), key('Hi,'), key('Your verification code:'),
   key('Your sign-in code works for {minutes} minutes. Never give it to anyone.'), key('Your sign-in code'),
   key('Type this code in SkitchCraft, on the device that asked:'), key('Asked by SkitchCraft on {device}, {date}.'),
   key('Type this code only in SkitchCraft on your own device. Never give it to anyone, not even someone who says they work for SkitchCraft.'),

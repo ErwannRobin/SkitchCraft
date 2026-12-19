@@ -20,6 +20,7 @@ import { apiError } from "./api-errors.js";
 import { logEvent } from "./share.js";
 import { isPaid, setPlan } from "./share-plans.js";
 import { observe } from "./health.js";
+import { subscriptionMails } from "./messages.js";
 
 const STRIPE = "https://api.stripe.com/v1";
 /**
@@ -233,7 +234,7 @@ async function syncSubscription(env, ctx, origin, subscriptionId) {
   }
   // An account has one subscription here: a newer one (a second checkout) replaces the row; an old one ending does not
   // take Pro away from a newer active one.
-  const current = await db.prepare("SELECT stripe_subscription_id, status FROM subscriptions WHERE owner_id = ?").bind(ownerId).first();
+  const current = await db.prepare("SELECT stripe_subscription_id, status, cancel_at_period_end FROM subscriptions WHERE owner_id = ?").bind(ownerId).first();
   if (current && current.stripe_subscription_id !== sub.id && PRO_STATUSES.has(current.status) && !PRO_STATUSES.has(sub.status)) return;
   const item = sub.items?.data?.[0];
   await db.batch([
@@ -244,7 +245,50 @@ async function syncSubscription(env, ctx, origin, subscriptionId) {
       current_period_end = excluded.current_period_end, cancel_at_period_end = excluded.cancel_at_period_end, updated_at = excluded.updated_at`)
       .bind(ownerId, sub.id, customer, String(sub.status), item?.price?.id ?? "", item?.price?.recurring?.interval ?? "", periodEnd(sub), sub.cancel_at_period_end ? 1 : 0, now(env)),
   ]);
-  await setPlan(env, ctx, origin, ownerId, PRO_STATUSES.has(sub.status) ? planOfPrice(env, item?.price?.id) : "free", `stripe ${sub.status}`);
+  const paid = PRO_STATUSES.has(sub.status);
+  const planChanged = await setPlan(env, ctx, origin, ownerId, paid ? planOfPrice(env, item?.price?.id) : "free", `stripe ${sub.status}`);
+  // The mails of the change (issue #287 §3.9): welcome to Pro, payment failed, cancelled, grace started. A failed mail
+  // never fails the event (Stripe would send it again for nothing: the mail is not repeated).
+  const before = current && current.stripe_subscription_id === sub.id ? current : null;
+  await subscriptionMails(env, origin, ownerId, {
+    before, planChanged, paid,
+    sub: {
+      id: String(sub.id), status: String(sub.status), cancel_at_period_end: Boolean(sub.cancel_at_period_end), period_end: periodEnd(sub),
+      price: priceText(env, item, await accountLanguage(env, ownerId)),
+      retry: sub.status === "past_due" && (!before || before.status !== "past_due") ? await nextAttempt(env, sub) : null,
+    },
+  }).catch((e) => console.error("subscription mails failed", e?.name));
+}
+
+async function accountLanguage(env, ownerId) {
+  return (await env.SHARE_DB.prepare("SELECT locale FROM accounts WHERE owner_id = ?").bind(ownerId).first())?.locale ?? "en";
+}
+
+/** The price of a subscription item in the account's language ("€39.00"), or the shown price of its interval. */
+function priceText(env, item, lang) {
+  const amount = item?.price?.unit_amount;
+  const currency = item?.price?.currency;
+  if (Number.isSafeInteger(amount) && typeof currency === "string" && /^[a-z]{3}$/i.test(currency)) {
+    try {
+      return new Intl.NumberFormat(lang, { style: "currency", currency: currency.toUpperCase() }).format(amount / 100);
+    } catch {
+      // an unknown currency: the shown price below
+    }
+  }
+  const prices = proPrices(env);
+  return item?.price?.recurring?.interval === "month" ? prices.month : prices.year;
+}
+
+/** When Stripe tries a failed renewal again (ms), from the subscription's latest invoice; null when unknown. */
+async function nextAttempt(env, sub) {
+  const invoice = typeof sub.latest_invoice === "string" ? sub.latest_invoice : sub.latest_invoice?.id;
+  if (!invoice) return null;
+  try {
+    const body = await stripe(env, "GET", `/invoices/${encodeURIComponent(invoice)}`);
+    return Number.isSafeInteger(body?.next_payment_attempt) ? body.next_payment_attempt * 1000 : null;
+  } catch {
+    return null;
+  }
 }
 
 /** POST /api/stripe/webhook. */

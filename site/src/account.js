@@ -37,6 +37,7 @@ import { translator } from "./translate.js";
 import { signInMail } from "./sign-in-mail.js";
 import { startSession } from "./library.js";
 import { observed } from "./health.js";
+import { handleMailPage, serviceNotices, welcomeMail } from "./messages.js";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -130,6 +131,8 @@ export async function accountState(env, owner, country = null, lang = "en") {
   const paid = isPaid(owner.plan);
   const grace = !paid && owner.quota_grace_until > t ? owner.quota_grace_until : null;
   const list = notices(env, lang, owner.plan);
+  // What the service states about this owner (issue #287 §3.9): the grace period, paused shares, pictures that expire.
+  list.push(...(await serviceNotices(env, owner, used.bytes, tr, lang)));
   if (sub?.status === "past_due") list.unshift({ id: "payment_failed", level: "warning", text: tr("The last payment failed. Update your card in Manage subscription to keep your plan.") });
   return {
     signed_in: owner.kind === "account",
@@ -151,6 +154,9 @@ export async function accountState(env, owner, country = null, lang = "en") {
 async function count(env, sql, ...args) {
   return Number((await env.SHARE_DB.prepare(sql).bind(...args).first())?.n ?? 0);
 }
+
+/** The language of an account's mails: the app's, when the site has it (else the one kept, else English). */
+const mailLanguage = (locale, kept = "en") => (LANGUAGES.some((l) => l.code === locale) ? locale : kept ?? "en");
 
 /** The sign-in e-mail (src/sign-in-mail.js), in the language the app runs in. */
 async function sendSignInMail(env, { email, link, code, device, locale, at }) {
@@ -243,22 +249,26 @@ function isLocalDev(origin, env) {
  * stay; /@<device namespace>/… redirects to the account's namespace), and its key now acts for the account.
  * Returns the account's owner id.
  */
-export async function claimDevice(env, ctx, origin, device, email, label = "") {
+export async function claimDevice(env, ctx, origin, device, email, label = "", locale = null) {
   const db = env.SHARE_DB;
   const t = now(env);
-  const account = await db.prepare("SELECT owner_id FROM accounts WHERE email = ?").bind(email).first();
+  const account = await db.prepare("SELECT owner_id, locale FROM accounts WHERE email = ?").bind(email).first();
   if (!account) {
     await db.batch([
       db.prepare("UPDATE owners SET kind = 'account' WHERE id = ?").bind(device.id),
-      db.prepare("INSERT INTO accounts (owner_id, email, created_at, last_sign_in_at) VALUES (?, ?, ?, ?)").bind(device.id, email, t, t),
+      db.prepare("INSERT INTO accounts (owner_id, email, created_at, last_sign_in_at, locale) VALUES (?, ?, ?, ?, ?)").bind(device.id, email, t, t, mailLanguage(locale)),
       db.prepare("UPDATE device_keys SET label = ? WHERE owner_id = ? AND revoked_at IS NULL").bind(label, device.id),
       logEvent(env, "account_created", { ownerId: device.id }),
     ]);
+    // The welcome mail (issue #287 §3.9), after the answer when it can.
+    const welcome = welcomeMail(env, device.id, origin);
+    if (ctx?.waitUntil) ctx.waitUntil(welcome);
+    else await welcome;
     return device.id;
   }
   const target = account.owner_id;
   if (target === device.id) {
-    await db.prepare("UPDATE accounts SET last_sign_in_at = ? WHERE owner_id = ?").bind(t, target).run();
+    await db.prepare("UPDATE accounts SET last_sign_in_at = ?, locale = ? WHERE owner_id = ?").bind(t, mailLanguage(locale, account.locale), target).run();
     return target;
   }
   // A slug the account already uses gets a new one (two random 8-character suffixes meeting: practically never).
@@ -277,7 +287,7 @@ export async function claimDevice(env, ctx, origin, device, email, label = "") {
     db.prepare("UPDATE owners SET namespace = ?, merged_into = ? WHERE id = ?").bind(`x-${device.id}`, target, device.id),
     db.prepare("INSERT OR REPLACE INTO namespace_aliases (namespace, owner_id, created_at) VALUES (?, ?, ?)").bind(device.namespace, target, t),
     db.prepare("UPDATE device_keys SET owner_id = ?, label = ? WHERE owner_id = ? AND revoked_at IS NULL").bind(target, label, device.id),
-    db.prepare("UPDATE accounts SET last_sign_in_at = ? WHERE owner_id = ?").bind(t, target),
+    db.prepare("UPDATE accounts SET last_sign_in_at = ?, locale = ? WHERE owner_id = ?").bind(t, mailLanguage(locale, account.locale), target),
     logEvent(env, "account_claim", { ownerId: target, detail: device.id }),
   );
   await db.batch(statements);
@@ -295,7 +305,7 @@ export async function claimDevice(env, ctx, origin, device, email, label = "") {
 async function handleSignInStatus(request, env, ctx, key, id, origin, typed = false) {
   if (!REQUEST_ID.test(id)) return apiError("not_found", 404);
   const hash = await keyHash(key);
-  const row = await env.SHARE_DB.prepare("SELECT id, email, status, expires_at, device_label, code_hash, code_attempts FROM sign_ins WHERE id = ? AND key_hash = ?").bind(id, hash).first();
+  const row = await env.SHARE_DB.prepare("SELECT id, email, status, expires_at, device_label, locale, code_hash, code_attempts FROM sign_ins WHERE id = ? AND key_hash = ?").bind(id, hash).first();
   if (!row) return apiError("not_found", 404);
   if (request.method === "DELETE") {
     await env.SHARE_DB.prepare("UPDATE sign_ins SET status = 'cancelled' WHERE id = ? AND status IN ('pending', 'confirmed')").bind(id).run();
@@ -313,7 +323,7 @@ async function handleSignInStatus(request, env, ctx, key, id, origin, typed = fa
   if (!taken?.meta?.changes) return json({ status: "done", poll_after: POLL_AFTER });
   const owner = await ownerOfKey(env, key);
   if (!owner || owner.state !== "active") return apiError("suspended", 403);
-  if (owner.kind !== "account") await claimDevice(env, ctx, origin, owner, row.email, row.device_label);
+  if (owner.kind !== "account") await claimDevice(env, ctx, origin, owner, row.email, row.device_label, row.locale);
   return json({ status: "done", account: await accountState(env, await ownerOfKey(env, key), countryOf(request), pageLanguage(request)), poll_after: POLL_AFTER });
 }
 
@@ -398,6 +408,7 @@ export async function deleteAccount(env, ctx, ownerId) {
     db.prepare("DELETE FROM web_links WHERE owner_id = ? OR email = ?").bind(ownerId, account.email),
     db.prepare(`DELETE FROM sign_ins WHERE email = ? OR key_hash IN (${keys})`).bind(account.email, ownerId),
     db.prepare("DELETE FROM subscriptions WHERE owner_id = ?").bind(ownerId),
+    db.prepare("DELETE FROM mails_sent WHERE owner_id = ?").bind(ownerId),
     db.prepare("DELETE FROM accounts WHERE owner_id = ?").bind(ownerId),
     db.prepare("UPDATE device_keys SET revoked_at = ?, label = '' WHERE owner_id = ? AND revoked_at IS NULL").bind(t, ownerId),
     db.prepare("UPDATE owners SET kind = 'device', plan = 'free', namespace = ?, merged_into = NULL, quota_grace_until = NULL, deleted_at = ? WHERE id = ?").bind(`x-${ownerId}`, t, ownerId),
@@ -522,6 +533,7 @@ ${libraryLink}
 ${libraryLink}
 </section>`);
   }
+  if (url.pathname === "/account/mail") return handleMailPage(request, env);
   if (url.pathname !== "/account/confirm") return env.ASSETS.fetch(request);
   if (!env.SHARE_DB) return page(request, 503, lang, "SkitchCraft", "<p>Please try again in a minute.</p>");
   if (request.method !== "GET" && request.method !== "HEAD" && request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "GET, POST" } });

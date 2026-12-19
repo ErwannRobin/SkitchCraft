@@ -204,6 +204,12 @@ Because the Worker now runs for the pages, every page view is a Worker request (
    with `Authorization: Bearer <token>`. Both routes allow 60 calls a minute per address (`HEALTH_LIMIT` in
    `wrangler.jsonc`). Put the status page's address in `STATUS_URL` (step 5) so the apps link to it. The admin page's
    Cloud tab shows the same health with each part's last failure.
+9. Mails of SkitchCraft Cloud (`src/messages.js`, `src/mails.js`; migration `0008_messages.sql`, applied by the deploy
+   workflow). Nothing else to set up: they use the `EMAIL` binding and `MAIL_FROM` of step 6, and the daily job (03:17
+   UTC) sends the expiry and grace reminders. The welcome, storage and billing mails follow the sign-in, the shares
+   and the Stripe webhook. Each is sent once (`mails_sent`), in the language of the account's last sign-in. The expiry
+   and storage reminders carry a one-click unsubscribe (`List-Unsubscribe`, signed with `SHARE_SALT`); the account
+   page of the web library turns them off or on. Without `EMAIL`, no mail is sent and nothing fails.
 
 ## Deploy
 
