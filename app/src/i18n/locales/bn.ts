@@ -1004,8 +1004,6 @@ const strings: Record<string, string> = {
   "Full sync also uploads the editable file (the picture and its annotations), so you can open and change it on any of your devices. Only you can download it: people with the link see the picture only.\n\nRedactions, and whatever lies under them, are burned into the editable file first: what they hide is never uploaded.": "পূর্ণ সিঙ্ক সম্পাদনযোগ্য ফাইলও (ছবি ও তার টীকা) আপলোড করে, যাতে আপনি আপনার যেকোনো ডিভাইসে সেটি খুলে বদলাতে পারেন। শুধু আপনিই সেটি ডাউনলোড করতে পারেন: লিংক যাদের কাছে আছে তারা শুধু ছবিটি দেখে।\n\nরিড্যাকশন, এবং তার নিচে যা কিছু আছে, আগে সম্পাদনযোগ্য ফাইলে স্থায়ীভাবে বসিয়ে দেওয়া হয়: সেগুলো যা লুকায় তা কখনো আপলোড হয় না।",
   "Picture only": "শুধু ছবি",
   "Full sync": "পূর্ণ সিঙ্ক",
-  "Link copied, editable file synced (this picture was already shared)": "লিংক কপি হয়েছে, সম্পাদনযোগ্য ফাইল সিঙ্ক হয়েছে (এই ছবিটি আগেই শেয়ার করা হয়েছিল)",
-  "Link ready and copied, editable file synced": "লিংক তৈরি এবং কপি হয়েছে, সম্পাদনযোগ্য ফাইল সিঙ্ক হয়েছে",
   "The editable file could not be synced. Share the picture only.": "সম্পাদনযোগ্য ফাইলটি সিঙ্ক করা যায়নি। শুধু ছবিটি শেয়ার করুন।",
   "Default share mode": "ডিফল্ট শেয়ার মোড",
   "Full sync also uploads the editable file, private to you, so you can open and change the drawing on any of your devices. Redactions are burned into it first. The export sheet can pick the other mode for one share.": "পূর্ণ সিঙ্ক সম্পাদনযোগ্য ফাইলটিও আপলোড করে, যা শুধু আপনার জন্য, যাতে আপনি যেকোনো ডিভাইসে আঁকাটি খুলে বদলাতে পারেন। রিড্যাকশন আগে তাতে স্থায়ীভাবে বসানো হয়। এক্সপোর্ট শিটে একবারের শেয়ারের জন্য অন্য মোডটি বেছে নেওয়া যায়।",
@@ -1073,5 +1071,8 @@ const strings: Record<string, string> = {
   "SkitchCraft Cloud could not do this.": "SkitchCraft Cloud এটি করতে পারেনি।",
   "This picture is not in your cloud library.": "এই ছবিটি আপনার ক্লাউড লাইব্রেরিতে নেই।",
   "This picture has no editable copy to open.": "এই ছবির খোলার মতো কোনো সম্পাদনযোগ্য কপি নেই।",
+  "Sending the editable copy…": "সম্পাদনযোগ্য কপি পাঠানো হচ্ছে…",
+  "Editable copy uploaded": "সম্পাদনযোগ্য কপি আপলোড হয়েছে",
+  "Editable copy not uploaded": "সম্পাদনযোগ্য কপি আপলোড হয়নি",
 };
 export default strings;

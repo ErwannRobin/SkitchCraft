@@ -1004,8 +1004,6 @@ const strings: Record<string, string> = {
   "Full sync also uploads the editable file (the picture and its annotations), so you can open and change it on any of your devices. Only you can download it: people with the link see the picture only.\n\nRedactions, and whatever lies under them, are burned into the editable file first: what they hide is never uploaded.": "Полная синхронизация загружает и редактируемый файл (изображение и его пометки), чтобы вы могли открыть и изменить его на любом своём устройстве. Скачать его можете только вы: у кого есть ссылка, видят только изображение.\n\nЗакрашивания и всё, что под ними, сначала впечатываются в редактируемый файл: то, что они скрывают, никогда не загружается.",
   "Picture only": "Только изображение",
   "Full sync": "Полная синхронизация",
-  "Link copied, editable file synced (this picture was already shared)": "Ссылка скопирована, редактируемый файл синхронизирован (это изображение уже было опубликовано)",
-  "Link ready and copied, editable file synced": "Ссылка готова и скопирована, редактируемый файл синхронизирован",
   "The editable file could not be synced. Share the picture only.": "Не удалось синхронизировать редактируемый файл. Поделитесь только изображением.",
   "Default share mode": "Режим публикации по умолчанию",
   "Full sync also uploads the editable file, private to you, so you can open and change the drawing on any of your devices. Redactions are burned into it first. The export sheet can pick the other mode for one share.": "Полная синхронизация загружает и редактируемый файл, доступный только вам, чтобы открывать и менять рисунок на любом своём устройстве. Закрашивания сначала впечатываются в него. В окне экспорта можно выбрать другой режим для одной публикации.",
@@ -1073,5 +1071,8 @@ const strings: Record<string, string> = {
   "SkitchCraft Cloud could not do this.": "SkitchCraft Cloud не удалось это выполнить.",
   "This picture is not in your cloud library.": "Этой картинки нет в вашей облачной библиотеке.",
   "This picture has no editable copy to open.": "У этой картинки нет редактируемой копии, которую можно открыть.",
+  "Sending the editable copy…": "Отправка редактируемой копии…",
+  "Editable copy uploaded": "Редактируемая копия загружена",
+  "Editable copy not uploaded": "Редактируемая копия не загружена",
 };
 export default strings;

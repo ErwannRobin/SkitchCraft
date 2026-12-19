@@ -1004,8 +1004,6 @@ const strings: Record<string, string> = {
   "Full sync also uploads the editable file (the picture and its annotations), so you can open and change it on any of your devices. Only you can download it: people with the link see the picture only.\n\nRedactions, and whatever lies under them, are burned into the editable file first: what they hide is never uploaded.": "ซิงค์แบบเต็มจะอัปโหลดไฟล์ที่แก้ไขได้ด้วย (ภาพและคำอธิบายประกอบ) เพื่อให้คุณเปิดและแก้ไขได้บนทุกอุปกรณ์ของคุณ มีเพียงคุณที่ดาวน์โหลดได้ ผู้ที่มีลิงก์จะเห็นเพียงภาพ\n\nส่วนที่ปิดบัง และทุกอย่างที่อยู่ข้างใต้ จะถูกฝังลงในไฟล์ที่แก้ไขได้ก่อน สิ่งที่ถูกปิดบังจะไม่ถูกอัปโหลดเลย",
   "Picture only": "เฉพาะภาพ",
   "Full sync": "ซิงค์แบบเต็ม",
-  "Link copied, editable file synced (this picture was already shared)": "คัดลอกลิงก์และซิงค์ไฟล์ที่แก้ไขได้แล้ว (ภาพนี้เคยแชร์แล้ว)",
-  "Link ready and copied, editable file synced": "ลิงก์พร้อมและคัดลอกแล้ว ซิงค์ไฟล์ที่แก้ไขได้แล้ว",
   "The editable file could not be synced. Share the picture only.": "ซิงค์ไฟล์ที่แก้ไขได้ไม่สำเร็จ โปรดแชร์เฉพาะภาพ",
   "Default share mode": "โหมดการแชร์เริ่มต้น",
   "Full sync also uploads the editable file, private to you, so you can open and change the drawing on any of your devices. Redactions are burned into it first. The export sheet can pick the other mode for one share.": "ซิงค์แบบเต็มจะอัปโหลดไฟล์ที่แก้ไขได้ซึ่งเป็นส่วนตัวของคุณด้วย เพื่อให้เปิดและแก้ไขภาพวาดได้บนทุกอุปกรณ์ ส่วนที่ปิดบังจะถูกฝังลงในไฟล์ก่อน หน้าต่างส่งออกสามารถเลือกอีกโหมดหนึ่งสำหรับการแชร์ครั้งเดียวได้",
@@ -1073,5 +1071,8 @@ const strings: Record<string, string> = {
   "SkitchCraft Cloud could not do this.": "SkitchCraft Cloud ทำสิ่งนี้ไม่ได้",
   "This picture is not in your cloud library.": "ภาพนี้ไม่อยู่ในคลังบนคลาวด์ของคุณ",
   "This picture has no editable copy to open.": "ภาพนี้ไม่มีสำเนาที่แก้ไขได้ให้เปิด",
+  "Sending the editable copy…": "กำลังส่งสำเนาที่แก้ไขได้…",
+  "Editable copy uploaded": "อัปโหลดสำเนาที่แก้ไขได้แล้ว",
+  "Editable copy not uploaded": "อัปโหลดสำเนาที่แก้ไขได้ไม่สำเร็จ",
 };
 export default strings;

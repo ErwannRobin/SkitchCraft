@@ -1004,8 +1004,6 @@ const strings: Record<string, string> = {
   "Full sync also uploads the editable file (the picture and its annotations), so you can open and change it on any of your devices. Only you can download it: people with the link see the picture only.\n\nRedactions, and whatever lies under them, are burned into the editable file first: what they hide is never uploaded.": "A sincronização completa também envia o arquivo editável (a imagem e suas anotações), para que você possa abri-lo e alterá-lo em qualquer um dos seus dispositivos. Só você pode baixá-lo: quem tem o link vê apenas a imagem.\n\nAs ocultações, e tudo o que estiver por baixo delas, são primeiro gravadas no arquivo editável: o que elas escondem nunca é enviado.",
   "Picture only": "Só a imagem",
   "Full sync": "Sincronização completa",
-  "Link copied, editable file synced (this picture was already shared)": "Link copiado, arquivo editável sincronizado (esta imagem já tinha sido compartilhada)",
-  "Link ready and copied, editable file synced": "Link pronto e copiado, arquivo editável sincronizado",
   "The editable file could not be synced. Share the picture only.": "Não foi possível sincronizar o arquivo editável. Compartilhe só a imagem.",
   "Default share mode": "Modo de compartilhamento padrão",
   "Full sync also uploads the editable file, private to you, so you can open and change the drawing on any of your devices. Redactions are burned into it first. The export sheet can pick the other mode for one share.": "A sincronização completa também envia o arquivo editável, privado, para abrir e alterar o desenho em qualquer um dos seus dispositivos. As ocultações são gravadas nele antes. A folha de exportação permite escolher o outro modo para um compartilhamento.",
@@ -1073,5 +1071,8 @@ const strings: Record<string, string> = {
   "SkitchCraft Cloud could not do this.": "O SkitchCraft Cloud não conseguiu fazer isso.",
   "This picture is not in your cloud library.": "Esta imagem não está na sua Biblioteca na nuvem.",
   "This picture has no editable copy to open.": "Esta imagem não tem uma cópia editável para abrir.",
+  "Sending the editable copy…": "Enviando a cópia editável…",
+  "Editable copy uploaded": "Cópia editável enviada",
+  "Editable copy not uploaded": "A cópia editável não foi enviada",
 };
 export default strings;

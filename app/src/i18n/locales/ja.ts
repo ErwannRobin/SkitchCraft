@@ -1004,8 +1004,6 @@ const strings: Record<string, string> = {
   "Full sync also uploads the editable file (the picture and its annotations), so you can open and change it on any of your devices. Only you can download it: people with the link see the picture only.\n\nRedactions, and whatever lies under them, are burned into the editable file first: what they hide is never uploaded.": "フル同期では編集可能なファイル（画像と注釈）もアップロードされるため、どのデバイスでも開いて変更できます。ダウンロードできるのはあなただけです。リンクを知っている人には画像だけが表示されます。\n\n墨消しとその下にあるものは、先に編集可能なファイルに焼き付けられます。隠された内容がアップロードされることはありません。",
   "Picture only": "画像のみ",
   "Full sync": "フル同期",
-  "Link copied, editable file synced (this picture was already shared)": "リンクをコピーし、編集可能なファイルを同期しました（この画像は共有済みです）",
-  "Link ready and copied, editable file synced": "リンクを作成してコピーし、編集可能なファイルを同期しました",
   "The editable file could not be synced. Share the picture only.": "編集可能なファイルを同期できませんでした。画像のみを共有してください。",
   "Default share mode": "既定の共有モード",
   "Full sync also uploads the editable file, private to you, so you can open and change the drawing on any of your devices. Redactions are burned into it first. The export sheet can pick the other mode for one share.": "フル同期では、あなた専用の編集可能なファイルもアップロードされ、どのデバイスでも図を開いて変更できます。墨消しは先にファイルに焼き付けられます。書き出しシートでは、1 回の共有だけ別のモードを選べます。",
@@ -1073,5 +1071,8 @@ const strings: Record<string, string> = {
   "SkitchCraft Cloud could not do this.": "SkitchCraft Cloud でこの操作を実行できませんでした。",
   "This picture is not in your cloud library.": "この画像はクラウドライブラリにありません。",
   "This picture has no editable copy to open.": "この画像には開ける編集可能なコピーがありません。",
+  "Sending the editable copy…": "編集可能なコピーを送信中…",
+  "Editable copy uploaded": "編集可能なコピーをアップロードしました",
+  "Editable copy not uploaded": "編集可能なコピーをアップロードできませんでした",
 };
 export default strings;

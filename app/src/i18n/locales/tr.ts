@@ -1004,8 +1004,6 @@ const strings: Record<string, string> = {
   "Full sync also uploads the editable file (the picture and its annotations), so you can open and change it on any of your devices. Only you can download it: people with the link see the picture only.\n\nRedactions, and whatever lies under them, are burned into the editable file first: what they hide is never uploaded.": "Tam eşitleme düzenlenebilir dosyayı da (resim ve ek açıklamaları) yükler; böylece onu tüm cihazlarınızda açıp değiştirebilirsiniz. Onu yalnızca siz indirebilirsiniz: bağlantıya sahip olanlar yalnızca resmi görür.\n\nKarartmalar ve altlarında kalan her şey önce düzenlenebilir dosyaya kalıcı olarak işlenir: gizledikleri hiçbir zaman yüklenmez.",
   "Picture only": "Yalnızca resim",
   "Full sync": "Tam eşitleme",
-  "Link copied, editable file synced (this picture was already shared)": "Bağlantı kopyalandı, düzenlenebilir dosya eşitlendi (bu resim zaten paylaşılmıştı)",
-  "Link ready and copied, editable file synced": "Bağlantı hazır ve kopyalandı, düzenlenebilir dosya eşitlendi",
   "The editable file could not be synced. Share the picture only.": "Düzenlenebilir dosya eşitlenemedi. Yalnızca resmi paylaşın.",
   "Default share mode": "Varsayılan paylaşım modu",
   "Full sync also uploads the editable file, private to you, so you can open and change the drawing on any of your devices. Redactions are burned into it first. The export sheet can pick the other mode for one share.": "Tam eşitleme, çizimi tüm cihazlarınızda açıp değiştirebilmeniz için yalnızca size özel düzenlenebilir dosyayı da yükler. Karartmalar önce dosyaya kalıcı olarak işlenir. Dışa aktarma penceresinde tek bir paylaşım için diğer mod seçilebilir.",
@@ -1073,5 +1071,8 @@ const strings: Record<string, string> = {
   "SkitchCraft Cloud could not do this.": "SkitchCraft Cloud bunu yapamadı.",
   "This picture is not in your cloud library.": "Bu resim Bulut kitaplığınızda değil.",
   "This picture has no editable copy to open.": "Bu resmin açılacak düzenlenebilir kopyası yok.",
+  "Sending the editable copy…": "Düzenlenebilir kopya gönderiliyor…",
+  "Editable copy uploaded": "Düzenlenebilir kopya yüklendi",
+  "Editable copy not uploaded": "Düzenlenebilir kopya yüklenmedi",
 };
 export default strings;

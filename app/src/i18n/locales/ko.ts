@@ -1004,8 +1004,6 @@ const strings: Record<string, string> = {
   "Full sync also uploads the editable file (the picture and its annotations), so you can open and change it on any of your devices. Only you can download it: people with the link see the picture only.\n\nRedactions, and whatever lies under them, are burned into the editable file first: what they hide is never uploaded.": "전체 동기화는 편집 가능한 파일(그림과 주석)도 업로드하므로 모든 기기에서 열고 수정할 수 있습니다. 다운로드는 본인만 할 수 있으며, 링크를 가진 사람은 그림만 봅니다.\n\n가림 처리와 그 아래에 있는 모든 것은 먼저 편집 가능한 파일에 고정됩니다. 가려진 내용은 절대 업로드되지 않습니다.",
   "Picture only": "그림만",
   "Full sync": "전체 동기화",
-  "Link copied, editable file synced (this picture was already shared)": "링크가 복사되고 편집 가능한 파일이 동기화됨(이미 공유한 그림)",
-  "Link ready and copied, editable file synced": "링크가 준비되어 복사되고 편집 가능한 파일이 동기화됨",
   "The editable file could not be synced. Share the picture only.": "편집 가능한 파일을 동기화할 수 없습니다. 그림만 공유하세요.",
   "Default share mode": "기본 공유 모드",
   "Full sync also uploads the editable file, private to you, so you can open and change the drawing on any of your devices. Redactions are burned into it first. The export sheet can pick the other mode for one share.": "전체 동기화는 본인만 볼 수 있는 편집 가능한 파일도 업로드하여 모든 기기에서 그림을 열고 수정할 수 있게 합니다. 가림 처리는 먼저 파일에 고정됩니다. 내보내기 시트에서 한 번의 공유에 다른 모드를 고를 수 있습니다.",
@@ -1073,5 +1071,8 @@ const strings: Record<string, string> = {
   "SkitchCraft Cloud could not do this.": "SkitchCraft Cloud에서 이 작업을 할 수 없습니다.",
   "This picture is not in your cloud library.": "이 사진은 클라우드 보관함에 없습니다.",
   "This picture has no editable copy to open.": "이 사진에는 열 수 있는 편집 가능한 사본이 없습니다.",
+  "Sending the editable copy…": "편집 가능한 사본을 보내는 중…",
+  "Editable copy uploaded": "편집 가능한 사본을 업로드했습니다",
+  "Editable copy not uploaded": "편집 가능한 사본을 업로드하지 못했습니다",
 };
 export default strings;

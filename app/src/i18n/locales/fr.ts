@@ -1004,8 +1004,6 @@ const strings: Record<string, string> = {
   "Full sync also uploads the editable file (the picture and its annotations), so you can open and change it on any of your devices. Only you can download it: people with the link see the picture only.\n\nRedactions, and whatever lies under them, are burned into the editable file first: what they hide is never uploaded.": "La synchro complète envoie aussi le fichier modifiable (l’image et ses annotations), pour l’ouvrir et le modifier sur tous vos appareils. Vous seul pouvez le télécharger : les personnes qui ont le lien ne voient que l’image.\n\nLes masquages, et tout ce qui se trouve dessous, sont d’abord incrustés dans le fichier modifiable : ce qu’ils cachent n’est jamais envoyé.",
   "Picture only": "Image seule",
   "Full sync": "Synchro complète",
-  "Link copied, editable file synced (this picture was already shared)": "Lien copié, fichier modifiable synchronisé (cette image était déjà partagée)",
-  "Link ready and copied, editable file synced": "Lien prêt et copié, fichier modifiable synchronisé",
   "The editable file could not be synced. Share the picture only.": "Le fichier modifiable n’a pas pu être synchronisé. Partagez l’image seule.",
   "Default share mode": "Mode de partage par défaut",
   "Full sync also uploads the editable file, private to you, so you can open and change the drawing on any of your devices. Redactions are burned into it first. The export sheet can pick the other mode for one share.": "La synchro complète envoie aussi le fichier modifiable, privé, pour ouvrir et modifier le dessin sur tous vos appareils. Les masquages y sont d’abord incrustés. La fenêtre d’export permet de choisir l’autre mode pour un partage.",
@@ -1073,5 +1071,8 @@ const strings: Record<string, string> = {
   "SkitchCraft Cloud could not do this.": "SkitchCraft Cloud n’a pas pu le faire.",
   "This picture is not in your cloud library.": "Cette image n’est pas dans votre Bibliothèque cloud.",
   "This picture has no editable copy to open.": "Cette image n’a pas de copie modifiable à ouvrir.",
+  "Sending the editable copy…": "Envoi de la copie modifiable…",
+  "Editable copy uploaded": "Copie modifiable envoyée",
+  "Editable copy not uploaded": "Copie modifiable non envoyée",
 };
 export default strings;

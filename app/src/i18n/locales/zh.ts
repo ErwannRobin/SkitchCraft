@@ -1004,8 +1004,6 @@ const strings: Record<string, string> = {
   "Full sync also uploads the editable file (the picture and its annotations), so you can open and change it on any of your devices. Only you can download it: people with the link see the picture only.\n\nRedactions, and whatever lies under them, are burned into the editable file first: what they hide is never uploaded.": "完整同步还会上传可编辑文件（图片及其标注），以便你在任何设备上打开和修改。只有你能下载它：拥有链接的人只能看到图片。\n\n遮盖及其下方的所有内容会先固化到可编辑文件中：被遮盖的内容永远不会上传。",
   "Picture only": "仅图片",
   "Full sync": "完整同步",
-  "Link copied, editable file synced (this picture was already shared)": "链接已拷贝，可编辑文件已同步（此图片之前已分享）",
-  "Link ready and copied, editable file synced": "链接已就绪并已拷贝，可编辑文件已同步",
   "The editable file could not be synced. Share the picture only.": "无法同步可编辑文件。请仅分享图片。",
   "Default share mode": "默认分享方式",
   "Full sync also uploads the editable file, private to you, so you can open and change the drawing on any of your devices. Redactions are burned into it first. The export sheet can pick the other mode for one share.": "完整同步还会上传仅你可见的可编辑文件，以便在任何设备上打开和修改绘图。遮盖会先固化到文件中。导出面板可为单次分享选择另一种方式。",
@@ -1073,5 +1071,8 @@ const strings: Record<string, string> = {
   "SkitchCraft Cloud could not do this.": "SkitchCraft Cloud 无法完成此操作。",
   "This picture is not in your cloud library.": "此图片不在你的云端资料库中。",
   "This picture has no editable copy to open.": "此图片没有可打开的可编辑副本。",
+  "Sending the editable copy…": "正在发送可编辑副本…",
+  "Editable copy uploaded": "可编辑副本已上传",
+  "Editable copy not uploaded": "可编辑副本未上传",
 };
 export default strings;

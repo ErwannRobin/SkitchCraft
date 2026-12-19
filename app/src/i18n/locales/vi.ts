@@ -1004,8 +1004,6 @@ const strings: Record<string, string> = {
   "Full sync also uploads the editable file (the picture and its annotations), so you can open and change it on any of your devices. Only you can download it: people with the link see the picture only.\n\nRedactions, and whatever lies under them, are burned into the editable file first: what they hide is never uploaded.": "Đồng bộ đầy đủ cũng tải lên tệp có thể chỉnh sửa (ảnh và các chú thích), để bạn mở và sửa trên mọi thiết bị của mình. Chỉ bạn mới tải được tệp này: người có liên kết chỉ thấy ảnh.\n\nCác vùng che, cùng mọi thứ nằm bên dưới, được in cố định vào tệp có thể chỉnh sửa trước: những gì chúng che không bao giờ được tải lên.",
   "Picture only": "Chỉ ảnh",
   "Full sync": "Đồng bộ đầy đủ",
-  "Link copied, editable file synced (this picture was already shared)": "Đã sao chép liên kết, đã đồng bộ tệp có thể chỉnh sửa (ảnh này đã được chia sẻ trước đó)",
-  "Link ready and copied, editable file synced": "Liên kết đã sẵn sàng và được sao chép, đã đồng bộ tệp có thể chỉnh sửa",
   "The editable file could not be synced. Share the picture only.": "Không thể đồng bộ tệp có thể chỉnh sửa. Hãy chỉ chia sẻ ảnh.",
   "Default share mode": "Chế độ chia sẻ mặc định",
   "Full sync also uploads the editable file, private to you, so you can open and change the drawing on any of your devices. Redactions are burned into it first. The export sheet can pick the other mode for one share.": "Đồng bộ đầy đủ cũng tải lên tệp có thể chỉnh sửa, chỉ riêng bạn, để mở và sửa bản vẽ trên mọi thiết bị. Các vùng che được in cố định vào tệp trước. Bảng xuất cho phép chọn chế độ kia cho một lần chia sẻ.",
@@ -1073,5 +1071,8 @@ const strings: Record<string, string> = {
   "SkitchCraft Cloud could not do this.": "SkitchCraft Cloud không thể thực hiện việc này.",
   "This picture is not in your cloud library.": "Hình ảnh này không có trong thư viện đám mây của bạn.",
   "This picture has no editable copy to open.": "Hình ảnh này không có bản sao có thể chỉnh sửa để mở.",
+  "Sending the editable copy…": "Đang gửi bản sao có thể chỉnh sửa…",
+  "Editable copy uploaded": "Đã tải lên bản sao có thể chỉnh sửa",
+  "Editable copy not uploaded": "Chưa tải lên được bản sao có thể chỉnh sửa",
 };
 export default strings;

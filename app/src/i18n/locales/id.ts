@@ -1004,8 +1004,6 @@ const strings: Record<string, string> = {
   "Full sync also uploads the editable file (the picture and its annotations), so you can open and change it on any of your devices. Only you can download it: people with the link see the picture only.\n\nRedactions, and whatever lies under them, are burned into the editable file first: what they hide is never uploaded.": "Sinkronisasi penuh juga mengunggah berkas yang dapat diedit (gambar dan anotasinya), sehingga Anda dapat membuka dan mengubahnya di perangkat mana pun. Hanya Anda yang dapat mengunduhnya: orang yang memiliki tautan hanya melihat gambarnya.\n\nSensor, dan apa pun yang ada di bawahnya, lebih dulu ditanamkan ke berkas yang dapat diedit: apa yang disembunyikannya tidak pernah diunggah.",
   "Picture only": "Gambar saja",
   "Full sync": "Sinkronisasi penuh",
-  "Link copied, editable file synced (this picture was already shared)": "Tautan disalin, berkas yang dapat diedit disinkronkan (gambar ini sudah pernah dibagikan)",
-  "Link ready and copied, editable file synced": "Tautan siap dan disalin, berkas yang dapat diedit disinkronkan",
   "The editable file could not be synced. Share the picture only.": "Berkas yang dapat diedit tidak dapat disinkronkan. Bagikan gambarnya saja.",
   "Default share mode": "Mode berbagi bawaan",
   "Full sync also uploads the editable file, private to you, so you can open and change the drawing on any of your devices. Redactions are burned into it first. The export sheet can pick the other mode for one share.": "Sinkronisasi penuh juga mengunggah berkas yang dapat diedit, khusus untuk Anda, agar gambar dapat dibuka dan diubah di perangkat mana pun. Sensor lebih dulu ditanamkan ke dalamnya. Lembar ekspor dapat memilih mode lainnya untuk satu kali berbagi.",
@@ -1073,5 +1071,8 @@ const strings: Record<string, string> = {
   "SkitchCraft Cloud could not do this.": "SkitchCraft Cloud tidak dapat melakukannya.",
   "This picture is not in your cloud library.": "Gambar ini tidak ada di Pustaka cloud Anda.",
   "This picture has no editable copy to open.": "Gambar ini tidak memiliki salinan yang dapat diedit untuk dibuka.",
+  "Sending the editable copy…": "Mengirim salinan yang dapat diedit…",
+  "Editable copy uploaded": "Salinan yang dapat diedit telah diunggah",
+  "Editable copy not uploaded": "Salinan yang dapat diedit tidak terunggah",
 };
 export default strings;

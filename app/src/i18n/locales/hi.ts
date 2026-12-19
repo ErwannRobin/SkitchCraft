@@ -1004,8 +1004,6 @@ const strings: Record<string, string> = {
   "Full sync also uploads the editable file (the picture and its annotations), so you can open and change it on any of your devices. Only you can download it: people with the link see the picture only.\n\nRedactions, and whatever lies under them, are burned into the editable file first: what they hide is never uploaded.": "पूर्ण सिंक संपादन योग्य फ़ाइल (चित्र और उसके एनोटेशन) भी अपलोड करता है, ताकि आप उसे अपने किसी भी डिवाइस पर खोलकर बदल सकें। उसे केवल आप डाउनलोड कर सकते हैं: लिंक वाले लोग केवल चित्र देखते हैं।\n\nरिडैक्शन, और उनके नीचे जो कुछ भी है, पहले संपादन योग्य फ़ाइल में स्थायी रूप से जोड़ दिए जाते हैं: जो वे छिपाते हैं, वह कभी अपलोड नहीं होता।",
   "Picture only": "केवल चित्र",
   "Full sync": "पूर्ण सिंक",
-  "Link copied, editable file synced (this picture was already shared)": "लिंक कॉपी हुआ, संपादन योग्य फ़ाइल सिंक हुई (यह चित्र पहले ही शेयर किया जा चुका था)",
-  "Link ready and copied, editable file synced": "लिंक तैयार है और कॉपी हो गया, संपादन योग्य फ़ाइल सिंक हुई",
   "The editable file could not be synced. Share the picture only.": "संपादन योग्य फ़ाइल सिंक नहीं हो सकी। केवल चित्र शेयर करें।",
   "Default share mode": "डिफ़ॉल्ट शेयर मोड",
   "Full sync also uploads the editable file, private to you, so you can open and change the drawing on any of your devices. Redactions are burned into it first. The export sheet can pick the other mode for one share.": "पूर्ण सिंक संपादन योग्य फ़ाइल भी अपलोड करता है, जो केवल आपके लिए निजी है, ताकि आप ड्रॉइंग को अपने किसी भी डिवाइस पर खोलकर बदल सकें। रिडैक्शन पहले उसमें स्थायी रूप से जोड़ दिए जाते हैं। एक्सपोर्ट शीट में एक बार के शेयर के लिए दूसरा मोड चुना जा सकता है।",
@@ -1073,5 +1071,8 @@ const strings: Record<string, string> = {
   "SkitchCraft Cloud could not do this.": "SkitchCraft Cloud यह नहीं कर सका।",
   "This picture is not in your cloud library.": "यह तस्वीर आपकी क्लाउड लाइब्रेरी में नहीं है।",
   "This picture has no editable copy to open.": "इस तस्वीर की कोई संपादन योग्य कॉपी नहीं है जिसे खोला जा सके।",
+  "Sending the editable copy…": "संपादन योग्य कॉपी भेजी जा रही है…",
+  "Editable copy uploaded": "संपादन योग्य कॉपी अपलोड हो गई",
+  "Editable copy not uploaded": "संपादन योग्य कॉपी अपलोड नहीं हुई",
 };
 export default strings;

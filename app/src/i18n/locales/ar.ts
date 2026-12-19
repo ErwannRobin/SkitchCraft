@@ -1004,8 +1004,6 @@ const strings: Record<string, string> = {
   "Full sync also uploads the editable file (the picture and its annotations), so you can open and change it on any of your devices. Only you can download it: people with the link see the picture only.\n\nRedactions, and whatever lies under them, are burned into the editable file first: what they hide is never uploaded.": "ترفع المزامنة الكاملة أيضًا الملف القابل للتعديل (الصورة وتعليقاتها التوضيحية)، لتتمكن من فتحه وتغييره على أي من أجهزتك. أنت وحدك تستطيع تنزيله: من لديه الرابط يرى الصورة فقط.\n\nتُدمج عمليات الإخفاء، وكل ما يقع تحتها، في الملف القابل للتعديل أولًا: ما تخفيه لا يُرفع أبدًا.",
   "Picture only": "الصورة فقط",
   "Full sync": "مزامنة كاملة",
-  "Link copied, editable file synced (this picture was already shared)": "نُسخ الرابط وتمت مزامنة الملف القابل للتعديل (هذه الصورة مُشارَكة من قبل)",
-  "Link ready and copied, editable file synced": "الرابط جاهز ومنسوخ، وتمت مزامنة الملف القابل للتعديل",
   "The editable file could not be synced. Share the picture only.": "تعذّرت مزامنة الملف القابل للتعديل. شارك الصورة فقط.",
   "Default share mode": "وضع المشاركة الافتراضي",
   "Full sync also uploads the editable file, private to you, so you can open and change the drawing on any of your devices. Redactions are burned into it first. The export sheet can pick the other mode for one share.": "ترفع المزامنة الكاملة أيضًا الملف القابل للتعديل، وهو خاص بك، لتتمكن من فتح الرسم وتغييره على أي من أجهزتك. تُدمج عمليات الإخفاء فيه أولًا. يمكن اختيار الوضع الآخر لمشاركة واحدة من نافذة التصدير.",
@@ -1073,5 +1071,8 @@ const strings: Record<string, string> = {
   "SkitchCraft Cloud could not do this.": "تعذّر على SkitchCraft Cloud تنفيذ هذا.",
   "This picture is not in your cloud library.": "هذه الصورة ليست في مكتبتك السحابية.",
   "This picture has no editable copy to open.": "لا توجد لهذه الصورة نسخة قابلة للتعديل لفتحها.",
+  "Sending the editable copy…": "جارٍ إرسال النسخة القابلة للتعديل…",
+  "Editable copy uploaded": "تم رفع النسخة القابلة للتعديل",
+  "Editable copy not uploaded": "لم تُرفع النسخة القابلة للتعديل",
 };
 export default strings;

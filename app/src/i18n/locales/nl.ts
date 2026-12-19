@@ -1004,8 +1004,6 @@ const strings: Record<string, string> = {
   "Full sync also uploads the editable file (the picture and its annotations), so you can open and change it on any of your devices. Only you can download it: people with the link see the picture only.\n\nRedactions, and whatever lies under them, are burned into the editable file first: what they hide is never uploaded.": "Volledige synchronisatie uploadt ook het bewerkbare bestand (de afbeelding en de aantekeningen), zodat je het op al je apparaten kunt openen en wijzigen. Alleen jij kunt het downloaden: wie de link heeft, ziet alleen de afbeelding.\n\nAfschermingen, en alles wat eronder ligt, worden eerst in het bewerkbare bestand ingebrand: wat ze verbergen wordt nooit geüpload.",
   "Picture only": "Alleen de afbeelding",
   "Full sync": "Volledige synchronisatie",
-  "Link copied, editable file synced (this picture was already shared)": "Link gekopieerd, bewerkbaar bestand gesynchroniseerd (deze afbeelding was al gedeeld)",
-  "Link ready and copied, editable file synced": "Link klaar en gekopieerd, bewerkbaar bestand gesynchroniseerd",
   "The editable file could not be synced. Share the picture only.": "Het bewerkbare bestand kon niet worden gesynchroniseerd. Deel alleen de afbeelding.",
   "Default share mode": "Standaard deelmodus",
   "Full sync also uploads the editable file, private to you, so you can open and change the drawing on any of your devices. Redactions are burned into it first. The export sheet can pick the other mode for one share.": "Volledige synchronisatie uploadt ook het bewerkbare bestand, alleen voor jou, zodat je de tekening op al je apparaten kunt openen en wijzigen. Afschermingen worden er eerst in ingebrand. In het exportvenster kun je voor één keer de andere modus kiezen.",
@@ -1073,5 +1071,8 @@ const strings: Record<string, string> = {
   "SkitchCraft Cloud could not do this.": "SkitchCraft Cloud kon dit niet uitvoeren.",
   "This picture is not in your cloud library.": "Deze afbeelding staat niet in je Cloudbibliotheek.",
   "This picture has no editable copy to open.": "Deze afbeelding heeft geen bewerkbare kopie om te openen.",
+  "Sending the editable copy…": "Bewerkbare kopie wordt verzonden…",
+  "Editable copy uploaded": "Bewerkbare kopie geüpload",
+  "Editable copy not uploaded": "Bewerkbare kopie niet geüpload",
 };
 export default strings;

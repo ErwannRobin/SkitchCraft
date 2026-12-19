@@ -1004,8 +1004,6 @@ const strings: Record<string, string> = {
   "Full sync also uploads the editable file (the picture and its annotations), so you can open and change it on any of your devices. Only you can download it: people with the link see the picture only.\n\nRedactions, and whatever lies under them, are burned into the editable file first: what they hide is never uploaded.": "Die vollständige Synchronisierung lädt auch die bearbeitbare Datei hoch (das Bild und seine Anmerkungen), damit du sie auf jedem deiner Geräte öffnen und ändern kannst. Nur du kannst sie herunterladen: Wer den Link hat, sieht nur das Bild.\n\nVerpixelungen und alles darunter werden zuerst fest in die bearbeitbare Datei eingebrannt: Was sie verbergen, wird nie hochgeladen.",
   "Picture only": "Nur das Bild",
   "Full sync": "Vollständige Synchronisierung",
-  "Link copied, editable file synced (this picture was already shared)": "Link kopiert, bearbeitbare Datei synchronisiert (dieses Bild war schon geteilt)",
-  "Link ready and copied, editable file synced": "Link bereit und kopiert, bearbeitbare Datei synchronisiert",
   "The editable file could not be synced. Share the picture only.": "Die bearbeitbare Datei konnte nicht synchronisiert werden. Teile nur das Bild.",
   "Default share mode": "Standard-Freigabemodus",
   "Full sync also uploads the editable file, private to you, so you can open and change the drawing on any of your devices. Redactions are burned into it first. The export sheet can pick the other mode for one share.": "Die vollständige Synchronisierung lädt auch die bearbeitbare Datei hoch, nur für dich sichtbar, damit du die Zeichnung auf jedem deiner Geräte öffnen und ändern kannst. Verpixelungen werden zuerst eingebrannt. Im Export-Fenster kannst du für eine Freigabe den anderen Modus wählen.",
@@ -1073,5 +1071,8 @@ const strings: Record<string, string> = {
   "SkitchCraft Cloud could not do this.": "SkitchCraft Cloud konnte das nicht ausführen.",
   "This picture is not in your cloud library.": "Dieses Bild ist nicht in deiner Cloud-Bibliothek.",
   "This picture has no editable copy to open.": "Dieses Bild hat keine bearbeitbare Kopie zum Öffnen.",
+  "Sending the editable copy…": "Bearbeitbare Kopie wird gesendet …",
+  "Editable copy uploaded": "Bearbeitbare Kopie hochgeladen",
+  "Editable copy not uploaded": "Bearbeitbare Kopie nicht hochgeladen",
 };
 export default strings;

@@ -1004,8 +1004,6 @@ const strings: Record<string, string> = {
   "Full sync also uploads the editable file (the picture and its annotations), so you can open and change it on any of your devices. Only you can download it: people with the link see the picture only.\n\nRedactions, and whatever lies under them, are burned into the editable file first: what they hide is never uploaded.": "Pełna synchronizacja przesyła też edytowalny plik (obraz i jego adnotacje), aby można go było otwierać i zmieniać na każdym urządzeniu. Tylko Ty możesz go pobrać: osoby z linkiem widzą wyłącznie obraz.\n\nZaczernienia i wszystko, co jest pod nimi, są najpierw wtapiane w edytowalny plik: to, co ukrywają, nigdy nie jest przesyłane.",
   "Picture only": "Tylko obraz",
   "Full sync": "Pełna synchronizacja",
-  "Link copied, editable file synced (this picture was already shared)": "Link skopiowany, edytowalny plik zsynchronizowany (ten obraz był już udostępniony)",
-  "Link ready and copied, editable file synced": "Link gotowy i skopiowany, edytowalny plik zsynchronizowany",
   "The editable file could not be synced. Share the picture only.": "Nie udało się zsynchronizować edytowalnego pliku. Udostępnij tylko obraz.",
   "Default share mode": "Domyślny tryb udostępniania",
   "Full sync also uploads the editable file, private to you, so you can open and change the drawing on any of your devices. Redactions are burned into it first. The export sheet can pick the other mode for one share.": "Pełna synchronizacja przesyła też edytowalny plik, prywatny, aby otwierać i zmieniać rysunek na każdym urządzeniu. Zaczernienia są w nim najpierw utrwalane. W oknie eksportu można wybrać drugi tryb dla jednego udostępnienia.",
@@ -1073,5 +1071,8 @@ const strings: Record<string, string> = {
   "SkitchCraft Cloud could not do this.": "SkitchCraft Cloud nie mógł tego wykonać.",
   "This picture is not in your cloud library.": "Tego obrazu nie ma w Twojej Bibliotece w chmurze.",
   "This picture has no editable copy to open.": "Ten obraz nie ma kopii edytowalnej do otwarcia.",
+  "Sending the editable copy…": "Wysyłanie kopii edytowalnej…",
+  "Editable copy uploaded": "Kopia edytowalna przesłana",
+  "Editable copy not uploaded": "Nie przesłano kopii edytowalnej",
 };
 export default strings;

@@ -1004,8 +1004,6 @@ const strings: Record<string, string> = {
   "Full sync also uploads the editable file (the picture and its annotations), so you can open and change it on any of your devices. Only you can download it: people with the link see the picture only.\n\nRedactions, and whatever lies under them, are burned into the editable file first: what they hide is never uploaded.": "Повна синхронізація завантажує й файл для редагування (зображення та його позначки), щоб ви могли відкрити й змінити його на будь-якому своєму пристрої. Завантажити його можете лише ви: ті, хто має посилання, бачать тільки зображення.\n\nПриховування та все, що під ними, спершу вбудовуються у файл для редагування: те, що вони приховують, ніколи не завантажується.",
   "Picture only": "Лише зображення",
   "Full sync": "Повна синхронізація",
-  "Link copied, editable file synced (this picture was already shared)": "Посилання скопійовано, файл для редагування синхронізовано (цим зображенням уже ділилися)",
-  "Link ready and copied, editable file synced": "Посилання готове й скопійоване, файл для редагування синхронізовано",
   "The editable file could not be synced. Share the picture only.": "Не вдалося синхронізувати файл для редагування. Поділіться лише зображенням.",
   "Default share mode": "Типовий режим поширення",
   "Full sync also uploads the editable file, private to you, so you can open and change the drawing on any of your devices. Redactions are burned into it first. The export sheet can pick the other mode for one share.": "Повна синхронізація завантажує й файл для редагування, доступний лише вам, щоб відкривати й змінювати малюнок на будь-якому своєму пристрої. Приховування спершу вбудовуються в нього. У вікні експорту можна вибрати інший режим для одного поширення.",
@@ -1073,5 +1071,8 @@ const strings: Record<string, string> = {
   "SkitchCraft Cloud could not do this.": "SkitchCraft Cloud не вдалося це виконати.",
   "This picture is not in your cloud library.": "Цієї картинки немає у вашій хмарній бібліотеці.",
   "This picture has no editable copy to open.": "Ця картинка не має копії для редагування, яку можна відкрити.",
+  "Sending the editable copy…": "Надсилання копії для редагування…",
+  "Editable copy uploaded": "Копію для редагування вивантажено",
+  "Editable copy not uploaded": "Копію для редагування не вивантажено",
 };
 export default strings;
