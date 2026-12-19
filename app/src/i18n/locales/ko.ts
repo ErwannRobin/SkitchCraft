@@ -1181,5 +1181,17 @@ const strings: Record<string, string> = {
   "Yes": "예",
   "Your links still work. Nothing was changed.": "링크는 계속 작동합니다. 아무것도 변경되지 않았습니다.",
   "Your plan": "내 요금제",
+  "Title saved.": "제목을 저장했습니다.",
+  "The title could not be saved.": "제목을 저장할 수 없습니다.",
+  "Rename": "이름 바꾸기",
+  "Restored": "복원됨",
+  "“{title}” deleted.": "“{title}” 항목을 삭제했습니다.",
+  "Deleted: {n}": "삭제됨: {n}",
+  "Not done: {n}. The service did not answer.": "완료되지 않음: {n}. 서비스가 응답하지 않았습니다.",
+  "You are offline. This is what we knew last time.": "오프라인 상태입니다. 마지막으로 확인한 내용을 표시합니다.",
+  "Changes need a connection.": "변경하려면 연결이 필요합니다.",
+  "More pictures could not be loaded.": "사진을 더 불러올 수 없습니다.",
+  "Updated {time}.": "업데이트: {time}.",
+  "Loading more pictures…": "사진을 더 불러오는 중…",
 };
 export default strings;

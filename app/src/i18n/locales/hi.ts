@@ -1181,5 +1181,17 @@ const strings: Record<string, string> = {
   "Yes": "हाँ",
   "Your links still work. Nothing was changed.": "आपके लिंक अब भी काम करते हैं। कुछ नहीं बदला।",
   "Your plan": "आपका प्लान",
+  "Title saved.": "शीर्षक सहेजा गया।",
+  "The title could not be saved.": "शीर्षक सेव नहीं हो सका।",
+  "Rename": "नाम बदलें",
+  "Restored": "वापस लाया गया",
+  "“{title}” deleted.": "“{title}” हटाई गई।",
+  "Deleted: {n}": "हटाई गईं: {n}",
+  "Not done: {n}. The service did not answer.": "नहीं हो पाया: {n}। सेवा ने जवाब नहीं दिया।",
+  "You are offline. This is what we knew last time.": "आप ऑफ़लाइन हैं। यह पिछली बार की जानकारी है।",
+  "Changes need a connection.": "बदलावों के लिए कनेक्शन ज़रूरी है।",
+  "More pictures could not be loaded.": "और तस्वीरें लोड नहीं हो सकीं।",
+  "Updated {time}.": "अपडेट किया गया: {time}।",
+  "Loading more pictures…": "और तस्वीरें लोड हो रही हैं…",
 };
 export default strings;

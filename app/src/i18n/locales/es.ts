@@ -1181,5 +1181,17 @@ const strings: Record<string, string> = {
   "Yes": "Sí",
   "Your links still work. Nothing was changed.": "Tus enlaces siguen funcionando. No se cambió nada.",
   "Your plan": "Tu plan",
+  "Title saved.": "Título guardado.",
+  "The title could not be saved.": "No se pudo guardar el título.",
+  "Rename": "Cambiar nombre",
+  "Restored": "Restaurado",
+  "“{title}” deleted.": "Imagen «{title}» eliminada.",
+  "Deleted: {n}": "Eliminadas: {n}",
+  "Not done: {n}. The service did not answer.": "Sin hacer: {n}. El servicio no respondió.",
+  "You are offline. This is what we knew last time.": "No tienes conexión. Esto es lo que sabíamos la última vez.",
+  "Changes need a connection.": "Los cambios necesitan conexión.",
+  "More pictures could not be loaded.": "No se pudieron cargar más imágenes.",
+  "Updated {time}.": "Actualizado: {time}.",
+  "Loading more pictures…": "Cargando más imágenes…",
 };
 export default strings;

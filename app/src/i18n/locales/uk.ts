@@ -1181,5 +1181,17 @@ const strings: Record<string, string> = {
   "Yes": "Так",
   "Your links still work. Nothing was changed.": "Ваші посилання й далі працюють. Нічого не змінено.",
   "Your plan": "Ваш тариф",
+  "Title saved.": "Назву збережено.",
+  "The title could not be saved.": "Не вдалося зберегти назву.",
+  "Rename": "Перейменувати",
+  "Restored": "Відновлено",
+  "“{title}” deleted.": "Видалено: «{title}».",
+  "Deleted: {n}": "Видалено: {n}",
+  "Not done: {n}. The service did not answer.": "Не виконано: {n}. Сервіс не відповів.",
+  "You are offline. This is what we knew last time.": "Немає з’єднання з мережею. Показано дані з минулого разу.",
+  "Changes need a connection.": "Для змін потрібне з’єднання з мережею.",
+  "More pictures could not be loaded.": "Не вдалося завантажити решту картинок.",
+  "Updated {time}.": "Оновлено: {time}.",
+  "Loading more pictures…": "Завантаження інших картинок…",
 };
 export default strings;

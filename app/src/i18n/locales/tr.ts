@@ -1181,5 +1181,17 @@ const strings: Record<string, string> = {
   "Yes": "Evet",
   "Your links still work. Nothing was changed.": "Bağlantılarınız hâlâ çalışıyor. Hiçbir şey değiştirilmedi.",
   "Your plan": "Planınız",
+  "Title saved.": "Başlık kaydedildi.",
+  "The title could not be saved.": "Başlık kaydedilemedi.",
+  "Rename": "Yeniden adlandır",
+  "Restored": "Geri yüklendi",
+  "“{title}” deleted.": "“{title}” silindi.",
+  "Deleted: {n}": "Silinen: {n}",
+  "Not done: {n}. The service did not answer.": "Yapılamayan: {n}. Hizmet yanıt vermedi.",
+  "You are offline. This is what we knew last time.": "Çevrimdışısınız. Son bilinen durum gösteriliyor.",
+  "Changes need a connection.": "Değişiklikler için bağlantı gerekir.",
+  "More pictures could not be loaded.": "Daha fazla resim yüklenemedi.",
+  "Updated {time}.": "Güncellenme: {time}.",
+  "Loading more pictures…": "Daha fazla resim yükleniyor…",
 };
 export default strings;

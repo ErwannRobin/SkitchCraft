@@ -1181,5 +1181,17 @@ const strings: Record<string, string> = {
   "Yes": "Có",
   "Your links still work. Nothing was changed.": "Liên kết của bạn vẫn hoạt động. Không có gì thay đổi.",
   "Your plan": "Gói của bạn",
+  "Title saved.": "Đã lưu tiêu đề.",
+  "The title could not be saved.": "Không thể lưu tiêu đề.",
+  "Rename": "Đổi tên",
+  "Restored": "Đã khôi phục",
+  "“{title}” deleted.": "Đã xóa “{title}”.",
+  "Deleted: {n}": "Đã xóa: {n}",
+  "Not done: {n}. The service did not answer.": "Chưa thực hiện: {n}. Dịch vụ không phản hồi.",
+  "You are offline. This is what we knew last time.": "Bạn đang ngoại tuyến. Đây là dữ liệu từ lần gần nhất.",
+  "Changes need a connection.": "Cần có kết nối để thay đổi.",
+  "More pictures could not be loaded.": "Không thể tải thêm ảnh.",
+  "Updated {time}.": "Cập nhật: {time}.",
+  "Loading more pictures…": "Đang tải thêm hình ảnh…",
 };
 export default strings;

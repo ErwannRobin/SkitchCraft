@@ -1181,5 +1181,17 @@ const strings: Record<string, string> = {
   "Yes": "是",
   "Your links still work. Nothing was changed.": "你的链接仍然有效。没有做任何更改。",
   "Your plan": "你的方案",
+  "Title saved.": "标题已保存。",
+  "The title could not be saved.": "无法保存标题。",
+  "Rename": "重命名",
+  "Restored": "已恢复",
+  "“{title}” deleted.": "已删除“{title}”。",
+  "Deleted: {n}": "已删除：{n}",
+  "Not done: {n}. The service did not answer.": "未完成：{n}。服务没有响应。",
+  "You are offline. This is what we knew last time.": "你已离线。以下是上次获取的内容。",
+  "Changes need a connection.": "更改需要网络连接。",
+  "More pictures could not be loaded.": "无法加载更多图片。",
+  "Updated {time}.": "更新于 {time}。",
+  "Loading more pictures…": "正在加载更多图片…",
 };
 export default strings;

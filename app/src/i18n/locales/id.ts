@@ -1181,5 +1181,17 @@ const strings: Record<string, string> = {
   "Yes": "Ya",
   "Your links still work. Nothing was changed.": "Tautan Anda tetap berfungsi. Tidak ada yang diubah.",
   "Your plan": "Paket Anda",
+  "Title saved.": "Judul disimpan.",
+  "The title could not be saved.": "Judul tidak dapat disimpan.",
+  "Rename": "Ganti nama",
+  "Restored": "Dipulihkan",
+  "“{title}” deleted.": "“{title}” dihapus.",
+  "Deleted: {n}": "Dihapus: {n}",
+  "Not done: {n}. The service did not answer.": "Tidak selesai: {n}. Layanan tidak menjawab.",
+  "You are offline. This is what we knew last time.": "Anda sedang offline. Ini data terakhir yang kami ketahui.",
+  "Changes need a connection.": "Perubahan memerlukan koneksi.",
+  "More pictures could not be loaded.": "Gambar lainnya tidak dapat dimuat.",
+  "Updated {time}.": "Diperbarui: {time}.",
+  "Loading more pictures…": "Memuat gambar lainnya…",
 };
 export default strings;

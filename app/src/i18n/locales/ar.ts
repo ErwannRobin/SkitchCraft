@@ -1181,5 +1181,17 @@ const strings: Record<string, string> = {
   "Yes": "نعم",
   "Your links still work. Nothing was changed.": "روابطك ما زالت تعمل. لم يتغيّر شيء.",
   "Your plan": "خطتك",
+  "Title saved.": "حُفظ العنوان.",
+  "The title could not be saved.": "تعذّر حفظ العنوان.",
+  "Rename": "إعادة التسمية",
+  "Restored": "تمت الاستعادة",
+  "“{title}” deleted.": "تم حذف «{title}».",
+  "Deleted: {n}": "المحذوف: {n}",
+  "Not done: {n}. The service did not answer.": "لم يُنفَّذ: {n}. لم تستجب الخدمة.",
+  "You are offline. This is what we knew last time.": "أنت غير متصل. هذه آخر معلومات معروفة.",
+  "Changes need a connection.": "التغييرات تحتاج إلى اتصال.",
+  "More pictures could not be loaded.": "تعذّر تحميل مزيد من الصور.",
+  "Updated {time}.": "آخر تحديث: {time}.",
+  "Loading more pictures…": "جارٍ تحميل مزيد من الصور…",
 };
 export default strings;

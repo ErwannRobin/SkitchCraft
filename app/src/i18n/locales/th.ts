@@ -1181,5 +1181,17 @@ const strings: Record<string, string> = {
   "Yes": "ใช่",
   "Your links still work. Nothing was changed.": "ลิงก์ของคุณยังใช้งานได้ ไม่มีการเปลี่ยนแปลงใดๆ",
   "Your plan": "แผนของคุณ",
+  "Title saved.": "บันทึกชื่อแล้ว",
+  "The title could not be saved.": "บันทึกชื่อไม่ได้",
+  "Rename": "เปลี่ยนชื่อ",
+  "Restored": "กู้คืนแล้ว",
+  "“{title}” deleted.": "ลบ “{title}” แล้ว",
+  "Deleted: {n}": "ลบแล้ว: {n}",
+  "Not done: {n}. The service did not answer.": "ไม่สำเร็จ: {n} บริการไม่ตอบสนอง",
+  "You are offline. This is what we knew last time.": "คุณออฟไลน์อยู่ นี่คือข้อมูลล่าสุดที่เรามี",
+  "Changes need a connection.": "การเปลี่ยนแปลงต้องใช้การเชื่อมต่อ",
+  "More pictures could not be loaded.": "โหลดภาพเพิ่มเติมไม่ได้",
+  "Updated {time}.": "อัปเดตเมื่อ {time}",
+  "Loading more pictures…": "กำลังโหลดภาพเพิ่ม…",
 };
 export default strings;
