@@ -171,7 +171,13 @@ Because the Worker now runs for the pages, every page view is a Worker request (
    - **Stripe** (live mode; previews use test mode, see Previews): make a product "SkitchCraft Pro" with a monthly and a
      yearly price, then set the secrets `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and the variables `STRIPE_PRICE_MONTH`, `STRIPE_PRICE_YEAR` (price
      ids). Add a webhook endpoint `https://skitchcraft.com/api/stripe/webhook` for `checkout.session.completed` and
-     `customer.subscription.created`, `.updated`, `.deleted`. Turn on the customer portal (Settings, Billing, Customer
+     `customer.subscription.created`, `.updated`, `.deleted`, with its **API version set to the one in
+     `STRIPE_API_VERSION` (`src/billing.js`, today `2026-12-16.endive`)**: in the dashboard (Developers, Webhooks, Add
+     destination) pick that version in the "API version" list, or create it with
+     `stripe webhook_endpoints create --url … --api-version 2026-12-16.endive --enabled-events …`. An endpoint's version
+     cannot be changed afterwards: to move to a newer version, add a second endpoint with it, switch the secret, then
+     delete the old one. Every API request already sends `Stripe-Version`, so the account's default version does not
+     matter. Turn on the customer portal (Settings, Billing, Customer
      portal) with cancel and plan changes. Optional: `STRIPE_TAX=1` (Stripe Tax computes VAT at checkout; set up Stripe
      Tax first) and `PRO_PRICES` (what the app shows on its buttons: `{"month":"€3.99","year":"€39"}`, or per
      currency `{"eur":{"month":"€3.99","year":"€39"},"usd":{"month":"$4.99","year":"$49"}}`). With a `usd` entry,

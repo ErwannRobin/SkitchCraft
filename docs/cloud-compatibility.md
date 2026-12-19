@@ -23,12 +23,12 @@ This is why the contract work (#287, package 1) comes before any interface work.
 | `/api/share/*`, `/api/account/*` (`site/src/share.js`, `site/src/account.js`, `site/src/billing.js`) | every released app | additive changes only |
 | Public addresses: `/s/<id>`, `/@<namespace>/<slug>`, `<page>.<ext>`, `<page>/raw`, `/api/share/oembed` | links already shared | forever |
 | Site addresses written in the app: `/cloud` (`CLOUD_URL`) and `/` (`DOWNLOAD_URL`, where a build without its own updater gets a newer version when a `426` names no address), in `app/src/lib/cloud.ts` | every released app | forever. Addresses returned by the API stay free |
-| Sidecar `schema_version: 1` (`buildSidecar`, `SIDECAR_SCHEMA_VERSION`) | stored files | readable forever |
+| Sidecar `schema_version` (`buildSidecar`, `SIDECAR_SCHEMA_VERSION` in `share.js` and `cloud.ts`; section 6) | stored files, released apps | every version up to the service's is accepted and stays readable forever |
 | `.skitchcraft` `version` | devices with different app versions | the gate exists; raise it only when an older app would misread the file |
 | Device key place: Keychain `com.skitchcraft.cloud` / `device-key` (macOS), credential `SkitchCraft Cloud device key` (Windows), file `cloud-device-key` in the app data folder (Linux) | the identity of an install | never moves without a migration |
 | Local preferences `sc-cloud-consent`, `sc-cloud-full-consent`, `sc-cloud-share-mode` (`picture`, `full`), `sc-cloud-config` (the last good configuration, as the service sent it), `sc-cloud-notices-closed` (ids of closed notices) | upgrades and downgrades | keys and values stay |
 | Deep link scheme `skitchcraft://`, once added | released apps and web pages | forever (section 6) |
-| Stripe price ids, webhook shapes, customer metadata | billing | pinned Stripe API version |
+| Stripe price ids, webhook shapes, customer metadata | billing | pinned Stripe API version: `STRIPE_API_VERSION` in `billing.js` (`2026-12-16.endive`), sent as `Stripe-Version` on every request; the webhook endpoint is made with the same version (`site/README.md`, step 6) |
 | D1 schema (`site/migrations/`) against Worker versions | rollback | each migration works with the previous Worker |
 
 ## 3. Rules for the service
@@ -114,12 +114,12 @@ other value. Package 1 (mission 1.9) builds these in `app/src/lib/cloud.ts` and 
 | `format` | `FORMATS` in `share-image.js` | `png`, `jpeg`, `webp` | show the file through its `url` only; never guess an extension |
 | `kind` (new, 5.3 F) | publications | `image` | a generic card; the file is never put in an `<img>`, not even its `thumb_url`. Done in 1.3 (`thumbnailOf` in `cloud.ts`) |
 | list `sort` (new, 5.3 G) | `GET /api/share/exports?sort=` | `newest`, `oldest`, `title`, `views`, `size`, `expiry` | a request: the service answers `400 bad_request` to a value it does not know, so the app only sends values it got from this list |
-| sidecar annotation `kind` | `buildSidecar` | `arrow`, `rect`, `ellipse`, `text`, `marker`, `stamp`, `emoji`, `highlight`, `redaction`, `pen`, `highlighter`, `image` | kept as a generic annotation (5.3 O) |
+| sidecar annotation `kind` | `buildSidecar` | `arrow`, `rect`, `ellipse`, `text`, `marker`, `stamp`, `emoji`, `highlight`, `redaction`, `pen`, `highlighter`, `image` | stored as it came; readers give `{kind: "generic", original_kind}` with its place, colour and text (5.3 O). Done in 1.7 (`readSidecar` in `share.js`, `sidecarFromWire` in `cloud.ts`) |
 | `subscription.status` | Stripe, via `billing.js` | `active`, `trialing`, `past_due` (count as Pro), then `canceled`, `unpaid`, `incomplete`, `incomplete_expired`, `paused` | show nothing about it; the plan and the capabilities decide what is shown |
 | `subscription.interval` | Stripe | `month`, `year` | no interval shown |
 | `subscription.plan` (new, 1.2) | `planOfPrice()` in `billing.js` | `pro`, `studio` | not shown; the account's `plan_label` is |
 | sign-in `status` | `GET /api/account/sign-in/<id>` | `pending`, `done`, `expired`, `cancelled` | stop polling and show a generic error ("Signing in did not work. Try again."). Done in 1.5 (`signInStatusFromWire`, `pollSignIn` in `cloud.ts`) |
-| error `code` (body `error`) | `share.js`, `account.js`, `billing.js` | `bad_request`, `bad_sidecar`, `bad_document`, `length_required`, `too_large`, `too_many_pixels`, `unsupported_format`, `malformed`, `animated`, `quota_exceeded`, `rate_limited`, `busy`, `refused`, `suspended`, `unauthorized`, `not_found`, `method_not_allowed`, `unavailable`, `invalid_email`, `already_signed_in`, `not_signed_in`, `sign_in_required`, `already_pro`, `no_subscription`, `mail_failed`, `plan_unavailable` (1.2), `unsupported_field` (1.3; no longer answered since 1.4, kept), `folder_not_found`, `folder_depth`, `folder_cycle`, `too_many_folders`, `tag_not_found`, `too_many_tags`, `invalid_name` (1.4), `wrong_code`, `expired` (1.5) | show `message` if there is one (C4), else the text of the HTTP status class: 4xx "could not be done", 5xx "try again later"; honour `Retry-After` and `action` |
+| error `code` (body `error`) | `share.js`, `account.js`, `billing.js` | `bad_request`, `bad_sidecar`, `bad_document`, `length_required`, `too_large`, `too_many_pixels`, `unsupported_format`, `malformed`, `animated`, `quota_exceeded`, `rate_limited`, `busy`, `refused`, `suspended`, `unauthorized`, `not_found`, `method_not_allowed`, `unavailable`, `invalid_email`, `already_signed_in`, `not_signed_in`, `sign_in_required`, `already_pro`, `no_subscription`, `mail_failed`, `plan_unavailable` (1.2), `unsupported_field` (1.3; no longer answered since 1.4, kept), `folder_not_found`, `folder_depth`, `folder_cycle`, `too_many_folders`, `tag_not_found`, `too_many_tags`, `invalid_name` (1.4), `wrong_code`, `expired` (1.5), `sidecar_too_new` (1.7) | show `message` if there is one (C4), else the text of the HTTP status class: 4xx "could not be done", 5xx "try again later"; honour `Retry-After` and `action` |
 | error codes added by package 1 | 5.3 D, E, J | `upgrade_required`, `key_revoked`, `wrong_code`, `expired`, `rate_limited` | as above |
 | `notices[].level` (new, 5.3 I) | account and config | `info`, `warning`, `error` | `info` |
 | `features.*` (config) | `serviceConfig()` in `cloud-config.js` | `publish`, `documents`, `purchases`, `upload_sessions`, `video` | an unknown feature is ignored; a missing one is off (`publish` and `documents`: on) |
@@ -379,6 +379,42 @@ Built in 1.8 (`site/src/health.js`):
   migration `0007`).
 - Not done here: the canary itself (5.4, a later package) only has to call `observe(env, "canary", …)`; its owner is
   to be left out of the indicators then.
+
+### Sidecar versions (5.3 O)
+
+The sidecar is the JSON of the annotations sent with a picture (`meta.sidecar` of `POST /api/share/exports`), stored
+in R2 at `x/<id>.json`. No route serves it yet; every reader to come uses the readers below.
+
+- `schema_version` is a whole number. The service accepts every version from `1` to its own
+  `SIDECAR_SCHEMA_VERSION` (today `1`). A higher one is refused with `400 sidecar_too_new` (its `message` says to
+  share the picture only); anything else that is not a whole number from 1 (missing, `0`, `"1"`, `1.5`) is
+  `400 bad_sidecar`. Under S4 the service always knows the app's version first, so `sidecar_too_new` only happens
+  after a rollback.
+- The file is stored with its own number, in the file and in `publications.sidecar_version`. It is cleaned (known
+  fields only, a redaction keeps only its place), never upgraded on write.
+- Readers upgrade when they read: `readSidecar` (`site/src/share.js`) and `sidecarFromWire` (`app/src/lib/cloud.ts`)
+  apply the steps of `SIDECAR_UPGRADES` (`n` → `n + 1`) up to the current version. A file without a number is version
+  1. A missing step gives nothing rather than a guess. A file newer than the reader (after a rollback) is read as far
+  as it can be. Neither reader ever throws.
+- An annotation kind the reader does not know is kept: stored as it came, read as `{kind: "generic", original_kind,
+  …}` with its place, colour and text. A new kind is a new value of an enumeration (S2): this fallback is what makes
+  it safe.
+- A new version: raise `SIDECAR_SCHEMA_VERSION` on the service first (S4), add its upgrade step to both readers, then
+  let the app write it.
+
+### Stripe API version (5.3 M)
+
+- `STRIPE_API_VERSION` in `site/src/billing.js` (`2026-12-16.endive`) is sent as `Stripe-Version` on every request
+  to `api.stripe.com` (checkout, portal, customer, subscription, cancel). The account's default version in the
+  dashboard has no effect on them.
+- The webhook endpoint is created with the same API version (`site/README.md`, step 6). Its version cannot change:
+  moving to a new one means a second endpoint, then the switch of `STRIPE_WEBHOOK_SECRET`, then deleting the old one.
+- The webhook reads only ids from an event (`id`, `type`, `data.object.mode`, `client_reference_id`,
+  `metadata.owner_id`, `customer`, `subscription`, `id`), each as a string or an expanded object, and fetches the
+  subscription again with the pinned version. An unknown type, an odd or missing `data.object` is acknowledged
+  (`200`) and ignored, so Stripe does not resend it forever; a version other than the pinned one is logged.
+- Moving to a newer version: read Stripe's changelog for the fields above, change the constant and the endpoint
+  together, run `account.test.js`.
 
 ### Not part of the contract
 
