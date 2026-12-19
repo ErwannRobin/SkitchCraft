@@ -9,7 +9,7 @@ Status: ⬜ not started · 🟡 in progress · ✅ done · ⏸ waits for the own
 | Mission | Status | Notes |
 | --- | --- | --- |
 | 0.1 `docs/cloud-compatibility.md` (rules S1–S8, C1–C6, permanent surfaces) | ✅ | Rules, fallback table from today's code, checklist; two open points proposed (section 8) |
-| 0.2 Glossary of 3.1 for the 20 languages | ⬜ | |
+| 0.2 Glossary of 3.1 for the 20 languages | ✅ | `docs/i18n/cloud-glossary.md`: 25 concepts × 20 languages, existing words kept, conflicts listed per language |
 | 0.3 `docs/ui/cloud.md` (design tokens and components) | ⬜ | |
 | 0.4 HTML mock-ups of every surface | ⬜ | Owner approval needed ⏸ |
 
