@@ -32,7 +32,7 @@ Status: ⬜ not started · 🟡 in progress · ✅ done · ⏸ waits for the own
 
 | Mission | Status | Notes |
 | --- | --- | --- |
-| 2.1 Renditions: thumbnail, responsive widths, link-preview picture; views counted right | ⬜ | |
+| 2.1 Renditions: thumbnail, responsive widths, link-preview picture; views counted right | ✅ | Copies by Cloudflare Images from the served rendition (strip kept), edge-cached: thumb WebP ≤ 320 px, page `srcset` `/s/<id>.webp?w=640\|1280\|1920` (default `src` ≤ 1280), preview `/s/<id>.jpg?w=1200` for `og:image`/`twitter:image`; none is a view, nor are link-preview robots. Tested with the fake binding only (real-picture output still to check). Tests: site 449 ✓ (no app or Rust change) |
 | 3.1 App: first-share sheet, one shortcut, simpler commands, pink accent in dark | ⬜ | |
 | 3.2 App: result popover (progress, cancel, retry, copy actions, folder and tags) | ⬜ | |
 | 3.3 App: shared chip ("Changed since shared") | ⬜ | |

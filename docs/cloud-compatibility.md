@@ -27,7 +27,7 @@ This is why the contract work (#287, package 1) comes before any interface work.
 | Surface | Who depends on it | Rule |
 | --- | --- | --- |
 | `/api/share/*`, `/api/account/*` (`site/src/share.js`, `site/src/account.js`, `site/src/billing.js`) | every released app | additive changes only |
-| Public addresses: `/s/<id>`, `/@<namespace>/<slug>`, `<page>.<ext>`, `<page>/raw`, `/api/share/oembed` (every form and its status: section 6, "Public addresses") | links already shared | forever |
+| Public addresses: `/s/<id>`, `/@<namespace>/<slug>`, `<page>.<ext>`, `<page>/raw`, `/s/<id>.webp?w=`, `/s/<id>.jpg?w=1200`, `/api/share/oembed` (every form and its status: section 6, "Public addresses") | links already shared | forever |
 | Site addresses written in the app: `/cloud` (`CLOUD_URL`) and `/` (`DOWNLOAD_URL`, where a build without its own updater gets a newer version when a `426` names no address), in `app/src/lib/cloud.ts` | every released app | forever. Addresses returned by the API stay free |
 | Sidecar `schema_version` (`buildSidecar`, `SIDECAR_SCHEMA_VERSION` in `share.js` and `cloud.ts`; section 6) | stored files, released apps | every version up to the service's is accepted and stays readable forever |
 | `.skitchcraft` `version` | devices with different app versions | the gate exists; raise it only when an older app would misread the file |
@@ -546,10 +546,18 @@ table and checks it on every change; a form is only ever added to it (S7).
 | `/@<namespace>/<slug>/raw` | `302` to the file | `301` | `410` | `404` |
 | `/@<namespace>` (profile) | `200` (lists nothing) | `301` | — | `404` |
 | `/api/share/oembed?url=<page or file>` | `200` (`photo`) | — | `404` | `404`; no `url`: `400` |
-| `/api/share/thumb/<id>?e=&s=` (owner's signed address) | `200` | — | `404` | `404`; wrong signature or expired: `404` |
+| `/api/share/thumb/<id>?e=&s=` (owner's signed address) | `200` (a small WebP, or the file when it cannot be made) | — | `404` | `404`; wrong signature or expired: `404` |
+| `/s/<id>.webp?w=640`, `?w=1280`, `?w=1920` (smaller copies for the page's `srcset`, since package 2) | `200` WebP, at most that wide (the file itself when Cloudflare Images cannot make it); another `w` is the plain file form | (never changes) | `410` | `404` |
+| `/s/<id>.jpg?w=1200` (link preview for `og:image` and `twitter:image`, since package 2) | `200` JPEG, at most 1200 × 2400 (the file itself when it cannot be made) | (never changes) | `410` | `404` |
 
 Pages and files answer `GET` and `HEAD`; another method `405`. Every public request reads the publication's status
 first, so a deletion is `410` everywhere at once.
+
+The smaller copies are one family under the permanent file form, reviewed as permanent (S7): only the `w` values above
+mean a copy, and only with `.webp` (page widths) or `.jpg` (preview) on `/s/<id>`. The raw address keeps serving the
+exact bytes, with or without a query; the slug form takes no `w`. The copies are made from the served rendition (a Free
+picture keeps its strip), are never views and never move the expiry. Link-preview robots (Slack, X, Facebook, Discord,
+WhatsApp, Telegram, LinkedIn, Skype and Teams, search engines…) are not counted on the page or the file either.
 
 ### Not part of the contract
 
