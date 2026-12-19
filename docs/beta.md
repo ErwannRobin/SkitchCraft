@@ -239,6 +239,7 @@ make release-mac-setup                 # once: Apple ID, app-specific password, 
 make version                           # the next version, committed (see "Making a release")
 make release-mac                       # builds, signs, notarizes, shows the files, asks before uploading
 make release-notes                     # draft the notes from the commits; TAG=1 make release-notes translates and tags them
+make release-tag                       # once every upload is done: push the tag, open the version pull request
 NOTES=notes.txt make release-mac       # release notes from a file instead of the local tag v<version>
 PUBLISH=0 make release-mac             # build only (target/release-mac/<version>/)
 make release-mac-upload                # upload that build later, without building or notarizing again
@@ -252,6 +253,9 @@ keychain, "SkitchCraft notarization" and "SkitchCraft updater key". The `APPLE_*
 those systems get no update until a release for them is published (`make release-windows` can add Windows to the same
 version). Push the `v<version>` tag only once every upload is done (for a GitHub release, for example): the Release
 workflow then sees the version online and does nothing. Pushed earlier, it would build and publish every system.
+`make release-tag` does it, and refuses while the version is not online; `make release-all` runs it last. It pushes the
+tag only (never `main`), then opens a pull request `chore/release-<version>` when `main` does not have the version
+commit yet: merge it with a merge commit, so the tag stays on `main`'s history.
 
 `make release-mac-upload` uploads the last build of the current version, for example after answering no at the
 question or after a failed upload. It stops, uploading nothing, when the version cannot be published or when the
