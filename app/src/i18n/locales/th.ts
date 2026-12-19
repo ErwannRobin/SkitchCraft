@@ -1034,5 +1034,10 @@ const strings: Record<string, string> = {
   "Anyone with a link can see its picture. The full library lists every picture with its details, and lets you rename, delete and download them. Editable files of full-sync links are private to you.": "ทุกคนที่มีลิงก์จะเห็นภาพนั้นได้ คลังทั้งหมดแสดงทุกภาพพร้อมรายละเอียด และให้คุณเปลี่ยนชื่อ ลบ และดาวน์โหลดได้ ไฟล์ที่แก้ไขได้ของลิงก์แบบซิงค์เต็มเป็นของคุณเท่านั้น",
   "Share link (picture only)": "แชร์ลิงก์ (เฉพาะภาพ)",
   "Share link with the editable file (full sync)": "แชร์ลิงก์พร้อมไฟล์ที่แก้ไขได้ (ซิงค์แบบเต็ม)",
+  "Update SkitchCraft to keep sharing.": "อัปเดต SkitchCraft เพื่อแชร์ต่อ",
+  "This device is no longer connected to your account. Reconnect it to keep sharing.": "อุปกรณ์นี้ไม่ได้เชื่อมต่อกับบัญชีของคุณแล้ว เชื่อมต่ออีกครั้งเพื่อแชร์ต่อ",
+  "Too many requests for now. Try again in {time}.": "ตอนนี้มีคำขอมากเกินไป ลองอีกครั้งในอีก {time}",
+  "Update SkitchCraft": "อัปเดต SkitchCraft",
+  "Reconnect this device": "เชื่อมต่ออุปกรณ์นี้อีกครั้ง",
 };
 export default strings;

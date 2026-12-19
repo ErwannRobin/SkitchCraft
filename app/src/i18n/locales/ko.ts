@@ -1034,5 +1034,10 @@ const strings: Record<string, string> = {
   "Anyone with a link can see its picture. The full library lists every picture with its details, and lets you rename, delete and download them. Editable files of full-sync links are private to you.": "링크가 있는 사람은 누구나 그 그림을 볼 수 있습니다. 전체 보관함에서는 모든 그림을 세부 정보와 함께 보고 이름 변경, 삭제, 다운로드를 할 수 있습니다. 전체 동기화 링크의 편집 가능한 파일은 본인만 볼 수 있습니다.",
   "Share link (picture only)": "링크 공유(그림만)",
   "Share link with the editable file (full sync)": "편집 가능한 파일과 함께 링크 공유(전체 동기화)",
+  "Update SkitchCraft to keep sharing.": "계속 공유하려면 SkitchCraft를 업데이트하세요.",
+  "This device is no longer connected to your account. Reconnect it to keep sharing.": "이 기기는 더 이상 계정에 연결되어 있지 않습니다. 계속 공유하려면 다시 연결하세요.",
+  "Too many requests for now. Try again in {time}.": "지금은 요청이 너무 많습니다. {time} 후에 다시 시도하세요.",
+  "Update SkitchCraft": "SkitchCraft 업데이트",
+  "Reconnect this device": "이 기기 다시 연결",
 };
 export default strings;
