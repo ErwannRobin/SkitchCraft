@@ -4,6 +4,12 @@ The permanent rules of the contract between released apps and the service (skitc
 #287, section 5. Every pull request that touches `/api/share/*`, `/api/account/*`, a public address, the sidecar or
 the deep link scheme is checked against this page.
 
+The reference of every route, field, status and error code is the OpenAPI description **`site/openapi.json`** (5.3 L,
+OpenAPI 3.1). This page holds the rules and the reasons; the OpenAPI file holds the shapes. Where they differ, the code
+and `site/openapi.json` win, and this page is fixed. `site/test/openapi.test.js` checks that the file names exactly the
+routes the Worker answers, and the contract replay checks every answer against it (section 7). Each enumeration of an
+answer carries its fallback (`x-fallback`, the table of section 4); every object allows more fields (C1).
+
 ## 1. Why this page exists
 
 The released app (v0.2.0) holds no cloud code. So today no installed app talks to the service.
@@ -21,7 +27,7 @@ This is why the contract work (#287, package 1) comes before any interface work.
 | Surface | Who depends on it | Rule |
 | --- | --- | --- |
 | `/api/share/*`, `/api/account/*` (`site/src/share.js`, `site/src/account.js`, `site/src/billing.js`) | every released app | additive changes only |
-| Public addresses: `/s/<id>`, `/@<namespace>/<slug>`, `<page>.<ext>`, `<page>/raw`, `/api/share/oembed` | links already shared | forever |
+| Public addresses: `/s/<id>`, `/@<namespace>/<slug>`, `<page>.<ext>`, `<page>/raw`, `/api/share/oembed` (every form and its status: section 6, "Public addresses") | links already shared | forever |
 | Site addresses written in the app: `/cloud` (`CLOUD_URL`) and `/` (`DOWNLOAD_URL`, where a build without its own updater gets a newer version when a `426` names no address), in `app/src/lib/cloud.ts` | every released app | forever. Addresses returned by the API stay free |
 | Sidecar `schema_version` (`buildSidecar`, `SIDECAR_SCHEMA_VERSION` in `share.js` and `cloud.ts`; section 6) | stored files, released apps | every version up to the service's is accepted and stays readable forever |
 | `.skitchcraft` `version` | devices with different app versions | the gate exists; raise it only when an older app would misread the file |
@@ -113,7 +119,10 @@ Known values are read from the code of `main` today. The fallback is what the fi
 other value. Mission 1.9 checked each one in `app/src/lib/cloud.ts` and the Rust layer (`publish.rs`,
 `cloud_account.rs`, `cloud_library.rs`); the future-answer tests are in `cloud.test.ts` ("future answers") and the Rust
 modules' tests. The Rust layer passes the account, the configuration and sign-in answers through as JSON, so their
-enumerations are read only in `cloud.ts`.
+enumerations are read only in `cloud.ts`. Since 1.10 both readers also read the same samples of a later service
+(`site/test/contract/future/*.json`: extra fields, unknown values, missing optional fields, odd types), the Rust tests
+with `future_sample!`, the TypeScript ones with `import.meta.glob`. The same fallbacks are written as `x-fallback` in
+`site/openapi.json`.
 
 | Enumeration | Where | Known values today | Fallback for an unknown value |
 | --- | --- | --- | --- |
@@ -341,7 +350,7 @@ Built in `site/src/account.js` (1.5); storage in migration `0006_sign_in_code_ac
   request), `410 expired` (too old, cancelled, or no try left), `429 rate_limited` with `Retry-After`, `400
   bad_request` (not 6 digits), `404 not_found` (unknown id, or a request of another device key).
 - `DELETE /api/account` (device key of a signed-in account) → `204`. `409 not_signed_in` for a device that never signed
-  in, `503 unavailable` when Stripe cannot cancel the subscription (then nothing is deleted). Afterwards every key of
+  in (`404 not_found` for a key the service has never seen, as `POST /api/account/sign-out`), `503 unavailable` when Stripe cannot cancel the subscription (then nothing is deleted). Afterwards every key of
   the account answers `401 key_revoked`.
 - What a deletion erases, at once: the Stripe subscription (cancelled now, no refund), every picture (rows, files in R2,
   cached copies, former slugs, tags on them, abuse reports about them), folders, tags, namespaces and their aliases,
@@ -412,6 +421,8 @@ Built in 1.8 (`site/src/health.js`):
   Rates are numbers from 0 to 1 (4 decimals), times whole milliseconds; each is null when nothing was measured.
   With `Authorization: Bearer <STATUS_TOKEN>` the answer is not cached and adds `counts` (requests by window, kind and
   outcome) and `volumes` (`pictures`, `accounts`, `payments`); a wrong token answers `401`.
+- Their refusals (`401`, `405`, `429`) are `{error}` with no `message`: these routes are read by machines, outside the
+  localized cloud API (seen in 1.10; described as is in `site/openapi.json`).
 - **Measuring**: every request of the cloud writes one data point to Workers Analytics Engine (dataset
   `skitchcraft_requests`: kind, outcome, time to the answer's headers, HTTP status). Kinds: `publish` (`POST
   /api/share/exports`), `share_page`, `raw`, `api`; outcomes: `ok` (2xx, 3xx), `refused` (4xx), `error` (5xx), so a
@@ -458,6 +469,26 @@ in R2 at `x/<id>.json`. No route serves it yet; every reader to come uses the re
 - Moving to a newer version: read Stripe's changelog for the fields above, change the constant and the endpoint
   together, run `account.test.js`.
 
+### Public addresses (5.4)
+
+Every form since stage 1, with the status it must answer forever. `site/test/public-addresses.test.js` holds the same
+table and checks it on every change; a form is only ever added to it (S7).
+
+| Address | Live picture | Former name | Deleted or expired | Never existed |
+| --- | --- | --- | --- | --- |
+| `/s/<id>` (page) | `200` | (never changes) | `410` | `404` |
+| `/s/<id>.<ext>` (file) | `200`; another known extension `302` to the right one; an unknown one `404` | — | `410` | `404` |
+| `/s/<id>/raw` | `302` to the file | — | `410` | `404` |
+| `/@<namespace>/<slug>` (page) | `200` | `301` to the current address (former slug after a rename, former namespace after a sign-in merge) | `410` | `404` |
+| `/@<namespace>/<slug>.<ext>` | `200` | `301` | `410` | `404` |
+| `/@<namespace>/<slug>/raw` | `302` to the file | `301` | `410` | `404` |
+| `/@<namespace>` (profile) | `200` (lists nothing) | `301` | — | `404` |
+| `/api/share/oembed?url=<page or file>` | `200` (`photo`) | — | `404` | `404`; no `url`: `400` |
+| `/api/share/thumb/<id>?e=&s=` (owner's signed address) | `200` | — | `404` | `404`; wrong signature or expired: `404` |
+
+Pages and files answer `GET` and `HEAD`; another method `405`. Every public request reads the publication's status
+first, so a deletion is `410` everywhere at once.
+
 ### Not part of the contract
 
 - `/library` and its routes (`/library/sign-in`, `/library/confirm`, `/library/action`, `/library/document`,
@@ -482,19 +513,22 @@ or `site/migrations/`:
 - [ ] The service change can ship before any app uses it; the app finds it by capability (S4).
 - [ ] A breaking change is a new endpoint; the old one stays (S5).
 - [ ] A new public address form is written in this page (S7).
-- [ ] The migration works with the previous Worker (S8).
+- [ ] The migration works with the previous Worker (S8): `cd site && npm run rollback-check -- origin/main` runs the
+      Worker of `main` on this branch's migrations.
 - [ ] App side: unknown fields ignored, defaults for every non-identity field, no address built, no figure in a
       string, `message` and `Retry-After` honoured (C1–C6).
-- [ ] The OpenAPI description is updated (5.3 L).
-- [ ] The fixtures of every released version still pass.
+- [ ] `site/openapi.json` is updated (5.3 L): a new route, field, status or error code is in it (`npm test` in `site/`
+      fails on a route missing on either side, and on an answer that does not match it).
+- [ ] A new request of the app, or a field it starts reading, is recorded in `site/test/contract/unreleased/`.
+- [ ] The fixtures of every released version still pass (`site/test/contract/<version>/`, never edited).
+- [ ] A new public address form has its rows in `site/test/public-addresses.test.js` and in section 6.
 
 ### Release step: freeze the fixtures
 
-At each release with cloud code, record the requests that version sends and the answers it needs, in
-`site/test/contract/<version>/`. The Worker tests replay every recorded version on every change. A frozen folder is
-never edited. This step is in the release checklist (#287, section 8) from 0.3.0.
-
-Note: the Worker tests live in `site/src/*.test.js` today; `site/test/` does not exist yet. Mission 1.10 creates it.
+At each release with cloud code, the requests that version sends and the answers it needs are frozen: copy
+`site/test/contract/unreleased/` to `site/test/contract/<version>/`. The Worker tests (`npm test` in `site/`) replay
+every recorded version on every change. A frozen folder is never edited. The step is in `docs/release-checklist.md`
+(section 2) with the other release steps; how fixtures are written and replayed: `site/test/contract/README.md`.
 
 ## 8. Open points (proposed, to confirm by the owner)
 
