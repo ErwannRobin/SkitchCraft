@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Pushes this version's tag to GitHub once its release is online, and opens a pull request that brings its version
-# commit to main when main does not have it yet, merged at once when it changes only the version. Run it with
-# `make release-tag`; `make release-all` runs it last.
+# Pushes this version's tag to GitHub once its release is online, makes its GitHub release, and opens a pull request
+# that brings its version commit to main when main does not have it yet, merged at once when it changes only the
+# version. Run it with `make release-tag`; `make release-all` runs it last.
 #
 # Only the tag is pushed, never main: main changes through the pull request. The tag is the local one made by
 # `TAG=1 make release-notes`. Pushed before the release is online, it would make the Release workflow build and publish
@@ -47,6 +47,32 @@ else
   die "$remote has another $tag: left as it is"
 fi
 
+if ! command -v gh >/dev/null; then
+  echo "gh is not installed: make the GitHub release of $tag, and a pull request bringing $version to main, by hand."
+  exit 0
+fi
+
+# The GitHub release of the tag: its title, its English notes (the tag message holds them before the first
+# `--- <code>` translation, scripts/release/notes.sh) and the download links of skitchcraft.com (no files: the
+# installers are served from there)
+if gh release view "$tag" >/dev/null 2>&1; then
+  echo "The GitHub release $tag exists."
+else
+  title=$(git tag -l --format='%(contents:subject)' "$tag")
+  notes=$(git tag -l --format='%(contents:body)' "$tag" | sed '/^--- [A-Za-z-]*$/,$d')
+  d=https://skitchcraft.com/download
+  downloads="## Download
+- macOS: [SkitchCraft.dmg]($d/macos?src=github)
+- Windows: [SkitchCraft-setup.exe]($d/windows?src=github)
+- Linux:
+  - x86_64: [AppImage]($d/linux?src=github) · [.deb]($d/linux-deb?src=github) · [.rpm]($d/linux-rpm?src=github) · [Flatpak]($d/linux-flatpak?src=github)
+  - ARM64: [AppImage]($d/linux-arm64?src=github) · [.deb]($d/linux-arm64-deb?src=github) · [.rpm]($d/linux-arm64-rpm?src=github) · [Flatpak]($d/linux-arm64-flatpak?src=github)
+  * not sure which one to choose? Find out [here](https://skitchcraft.com/linux?src=github)"
+  act gh release create "$tag" --verify-tag --title "${title:-SkitchCraft $version}" --notes "${notes:+$notes
+
+}$downloads" || die "could not make the GitHub release of $tag"
+fi
+
 # main may hold the version through another commit (a rebased or squashed pull request): compare versions, not commits
 git fetch --quiet "$remote" main
 on_main=$(git show "$remote/main:$conf" | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).version)')
@@ -58,10 +84,6 @@ if node -e 'const [a, b] = process.argv.slice(1).map((v) => v.split(".").map(Num
 fi
 
 branch=chore/release-$version
-if ! command -v gh >/dev/null; then
-  echo "main does not have the $version commit yet: open a pull request for $tag (gh not installed)."
-  exit 0
-fi
 url=$(gh pr list --head "$branch" --state open --json url --jq '.[0].url // ""')
 if [ -z "$url" ]; then
   act git push --quiet "$remote" "$commit:refs/heads/$branch" || die "could not push $branch"
