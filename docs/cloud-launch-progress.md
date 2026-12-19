@@ -1,0 +1,40 @@
+# Cloud launch: progress
+
+Tracks the work of issue #287 (plan). One mission per sub-agent session; each mission ends with a commit.
+
+Status: ⬜ not started · 🟡 in progress · ✅ done · ⏸ waits for the owner
+
+## Package 0: decisions and mock-ups
+
+| Mission | Status | Notes |
+| --- | --- | --- |
+| 0.1 `docs/cloud-compatibility.md` (rules S1–S8, C1–C6, permanent surfaces) | ⬜ | |
+| 0.2 Glossary of 3.1 for the 20 languages | ⬜ | |
+| 0.3 `docs/ui/cloud.md` (design tokens and components) | ⬜ | |
+| 0.4 HTML mock-ups of every surface | ⬜ | Owner approval needed ⏸ |
+
+## Package 1: contract freeze (service and app service layer)
+
+| Mission | Status | Notes |
+| --- | --- | --- |
+| 1.1 Client identity (A) and richer errors (C, D, E) | ⬜ | |
+| 1.2 Config endpoint (B) and account answer (I) | ⬜ | |
+| 1.3 Publications fields (F), paging (G), PATCH and batch (H) | ⬜ | |
+| 1.4 Folders and tags (R), migration 0004 | ⬜ | |
+| 1.5 Sign-in typed code (J), delete account (K) | ⬜ | |
+| 1.6 Upload shape (N): separate streamed editable copy | ⬜ | |
+| 1.7 Sidecar versions (O), Stripe pin (M) | ⬜ | |
+| 1.8 Health and status routes (S) | ⬜ | |
+| 1.9 App service layer: tolerant reading, fallbacks, deep link scheme (P) | ⬜ | |
+| 1.10 OpenAPI (L), contract fixtures and future-answer tests (5.4) | ⬜ | |
+
+## Packages 2 to 11
+
+Not started. Each will be split into missions when package 1 is done.
+
+## Open points found during review
+
+- Tags known by name in URLs (`/tags/<name>`): proposal to give tags an opaque id before the freeze.
+- `POST /exports/batch` needs a maximum size from the config.
+- EU VAT (Stripe Tax / OSS) not covered by the plan.
+- GDPR data export not covered by the plan.
