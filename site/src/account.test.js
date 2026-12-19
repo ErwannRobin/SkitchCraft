@@ -138,9 +138,14 @@ test("signing out revokes this device's key; the pictures stay with the account"
   await publish(env);
   await signIn(env);
   assert.equal((await api(env, "/api/account/sign-out", { method: "POST" })).status, 204);
-  const after = await (await api(env, "/api/account")).json();
-  assert.equal(after.signed_in, false, "the old key is no one");
-  assert.deepEqual((await (await api(env, "/api/share/exports")).json()).exports, []);
+  // The old key gets a distinct answer everywhere, so the app can offer to sign in again (#287, 5.3 E).
+  for (const [p, method] of [["/api/account", "GET"], ["/api/share/exports", "GET"], ["/api/share/exports", "POST"], ["/api/account/sign-in", "POST"], ["/api/account/web-link", "POST"]]) {
+    const res = await api(env, p, { method, body: method === "POST" ? { email: "ada@example.com" } : undefined });
+    assert.equal(res.status, 401, `${method} ${p}`);
+    const body = await res.json();
+    assert.equal(body.error, "key_revoked");
+    assert.equal(typeof body.message, "string");
+  }
   // A new key signs in again and sees the picture.
   await signIn(env, THIRD_KEY);
   assert.equal((await (await api(env, "/api/share/exports", { key: THIRD_KEY })).json()).exports.length, 1);

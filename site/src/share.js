@@ -10,6 +10,8 @@
 //   GET    /api/share/oembed?url=…   oEmbed for unfurls (public)
 // The public addresses (/s/…, /@…) are in src/share-public.js. Storage: D1 `SHARE_DB` (migrations/), R2 `SHARE`.
 import { json } from "./shared.js";
+import { apiError } from "./api-errors.js";
+import { clientLabel, clientOf } from "./client.js";
 import { bearerKey, ipHash, isPublicId, keyHash, newInternalId, newNamespace, newPublicId, newSlug, sha256Hex } from "./share-ids.js";
 import { FORMATS, ImageError, inspectImage } from "./share-image.js";
 import { desiredRecipe, makeRendition, storageLimit, storageUsed } from "./share-plans.js";
@@ -76,10 +78,6 @@ export function addresses(origin, row) {
   };
 }
 
-function apiError(code, status, headers = {}) {
-  return json({ error: code }, status, headers);
-}
-
 /** Logs a security event (no key, no address: only its salted hash). */
 export function logEvent(env, kind, { ownerId = null, ip = null, bytes = 0, detail = "" } = {}) {
   return env.SHARE_DB.prepare("INSERT INTO events (kind, owner_id, ip_hash, bytes, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)")
@@ -103,8 +101,20 @@ export async function ownerOfKey(env, key) {
   return row ? { id: row.id, kind: row.kind, namespace: row.namespace, state: row.state, plan: row.plan, quota_grace_until: row.quota_grace_until } : null;
 }
 
-/** Registers a new device key: a new owner with an anonymous namespace. */
-export async function registerDevice(env, key, ip) {
+/**
+ * Whether a device key was revoked (its device signed out, or was removed from the account): such a key never works
+ * again, and the app must sign in again with a new one (401 key_revoked). A key never seen is not revoked.
+ */
+export async function keyRevoked(env, key) {
+  const row = await env.SHARE_DB.prepare("SELECT 1 AS x FROM device_keys WHERE key_hash = ? AND revoked_at IS NOT NULL").bind(await keyHash(key)).first();
+  return Boolean(row);
+}
+
+/** The answer to a request made with a revoked device key. */
+export const revokedKey = () => apiError("key_revoked", 401, { "WWW-Authenticate": "Bearer" });
+
+/** Registers a new device key: a new owner with an anonymous namespace. `client`: the app's label, for the event. */
+export async function registerDevice(env, key, ip, client = "") {
   const id = newInternalId();
   const t = now(env);
   const hash = await keyHash(key);
@@ -114,7 +124,7 @@ export async function registerDevice(env, key, ip) {
       await env.SHARE_DB.batch([
         env.SHARE_DB.prepare("INSERT INTO owners (id, kind, namespace, created_at) VALUES (?, 'device', ?, ?)").bind(id, namespace, t),
         env.SHARE_DB.prepare("INSERT INTO device_keys (key_hash, owner_id, created_at, last_used_at) VALUES (?, ?, ?, ?)").bind(hash, id, t, t),
-        logEvent(env, "register", { ownerId: id, ip }),
+        logEvent(env, "register", { ownerId: id, ip, detail: client }),
       ]);
       return { id, kind: "device", namespace, state: "active", plan: "free", quota_grace_until: null };
     } catch (error) {
@@ -312,7 +322,7 @@ async function handleCreate(request, env, ctx, key) {
       await logEvent(env, "refused", { ip, detail: "new_devices" }).run();
       return apiError("rate_limited", 429, { "Retry-After": "3600" });
     }
-    owner = await registerDevice(env, key, ip);
+    owner = await registerDevice(env, key, ip, clientLabel(clientOf(request)));
   }
   if (owner.state !== "active") {
     await logEvent(env, "refused", { ownerId: owner.id, ip, detail: "suspended" }).run();
@@ -325,7 +335,8 @@ async function handleCreate(request, env, ctx, key) {
     await logEvent(env, "refused", { ownerId: owner.id, ip, detail: limited }).run();
     return apiError(limited === "global_bytes" ? "busy" : "rate_limited", 429, { "Retry-After": limited === "device_day" || limited === "global_bytes" ? "86400" : "3600" });
   }
-  await logEvent(env, "attempt", { ownerId: owner.id, ip, bytes: declared }).run();
+  // The app's version, system, architecture and channel (src/client.js): the numbers of the support window (S6).
+  await logEvent(env, "attempt", { ownerId: owner.id, ip, bytes: declared, detail: clientLabel(clientOf(request)) }).run();
 
   let upload;
   try {
@@ -362,7 +373,8 @@ async function handleCreate(request, env, ctx, key) {
   const sidecarText = sidecar ? JSON.stringify(sidecar) : null;
   if (sidecarText && sidecarText.length > L.maxSidecarBytes) return apiError("bad_sidecar", 400);
   const title = cleanTitle(upload.meta.title, L.maxTitle);
-  const appVersion = typeof upload.meta.app_version === "string" ? upload.meta.app_version.replace(/[^0-9A-Za-z.+-]/g, "").slice(0, 32) : "";
+  const declaredVersion = typeof upload.meta.app_version === "string" ? upload.meta.app_version : clientOf(request)?.version ?? "";
+  const appVersion = declaredVersion.replace(/[^0-9A-Za-z.+-]/g, "").slice(0, 32);
   const origin = new URL(request.url).origin;
 
   const document = upload.document;
@@ -584,6 +596,7 @@ export async function handleShareApi(request, env, ctx) {
   // The management API is for the app (a native client): no browser may call it from another site.
   const key = bearerKey(request);
   try {
+    if (key && (await keyRevoked(env, key))) return revokedKey();
     if (doc) {
       if (request.method !== "GET") return apiError("method_not_allowed", 405, { Allow: "GET" });
       if (!key) return apiError("unauthorized", 401, { "WWW-Authenticate": "Bearer" });

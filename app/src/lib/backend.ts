@@ -137,6 +137,7 @@ export interface Backend {
   cloudBillingPage?: CloudBackend['cloudBillingPage'];
   cloudOpenDocument?: CloudBackend['cloudOpenDocument'];
   cloudWebLink?: CloudBackend['cloudWebLink'];
+  cloudSetLanguage?: CloudBackend['cloudSetLanguage'];
   openUrl(url: string): Promise<void>;
   /** An editable document of the picture with these annotations, in a temporary folder (to open a fork). */
   forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string): Promise<string>;
@@ -493,6 +494,7 @@ class TauriBackend implements Backend {
   cloudBillingPage(interval: 'month' | 'year' | null) { return this.inv!<string>('cloud_billing_page', { interval }); }
   cloudOpenDocument(id: string, title: string) { return this.inv!<OpenedDocument>('cloud_open_document', { id, title }); }
   cloudWebLink() { return this.inv!<string>('cloud_web_link', {}); }
+  cloudSetLanguage(language: string) { return this.inv!<void>('cloud_set_language', { language }); }
   setDesktopPicture(path: string) { return this.inv!<void>('set_desktop_picture', { path }); }
   openUrl(url: string) { return this.inv!<void>('open_url', { url }); }
   forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string) {

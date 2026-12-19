@@ -12,7 +12,8 @@ use tauri::AppHandle;
 use crate::commands::blocking;
 use crate::error::CmdError;
 use crate::publish::{
-    client, device_key, existing_device_key, keystore, network_error, origin, service_error,
+    client, device_key, existing_device_key, keystore, network_error, origin, retry_after_header,
+    service_error,
 };
 
 /// What this build may sell: the payment pages are left out of the Mac App Store build.
@@ -50,9 +51,10 @@ async fn call(
     }
     let response = request.send().await.map_err(network_error)?;
     let status = response.status().as_u16();
+    let retry_after = retry_after_header(&response);
     let bytes = response.bytes().await.map_err(network_error)?;
     if !(200..300).contains(&status) {
-        return Err(service_error(status, &bytes));
+        return Err(service_error(status, retry_after.as_deref(), &bytes));
     }
     if bytes.is_empty() {
         return Ok(Value::Null);
@@ -163,9 +165,10 @@ pub async fn cloud_sign_out(app: AppHandle) -> Result<(), CmdError> {
         return Ok(());
     };
     match call(&key, reqwest::Method::POST, "/api/account/sign-out", None).await {
-        // Already revoked or unknown: forget it all the same.
+        // Already revoked or unknown: forget it all the same. This is also how the app reconnects a device whose key
+        // was revoked (key_revoked): the next sign-in or publish makes a new key.
         Ok(_) => {}
-        Err(e) if e.code == "not_found" => {}
+        Err(e) if e.code == "not_found" || e.message == "key_revoked" => {}
         Err(e) => return Err(e),
     }
     blocking(move || keystore::delete(&app)).await

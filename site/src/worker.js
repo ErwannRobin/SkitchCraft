@@ -20,6 +20,10 @@ import { runShareJobs } from "./share-jobs.js";
 import { handleAccountApi, handleAccountPage } from "./account.js";
 import { handleStripeWebhook } from "./billing.js";
 import { handleLibrary, handleWebLinkApi } from "./library.js";
+import { localizeError } from "./api-errors.js";
+import { upgradeGate } from "./client.js";
+import { pageLanguage } from "./share-public.js";
+import { translator } from "./account.js";
 
 export { json, normalizeEmail, normalizePlatform, sanitizeTag };
 
@@ -82,6 +86,16 @@ export async function handleWaitlist(request, env) {
   return json({ ok: true });
 }
 
+/**
+ * The cloud API (/api/share/*, /api/account*): an app older than MIN_APP_VERSION gets 426 (src/client.js), and every
+ * error answer carries its sentences in the request's language when the site has them (src/api-errors.js).
+ */
+async function cloudApi(request, env, handle) {
+  const response = upgradeGate(request, env) ?? (await handle());
+  if (response.status < 400) return response;
+  return localizeError(response, await translator(pageLanguage(request)));
+}
+
 export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
@@ -90,9 +104,9 @@ export default {
     if (pathname.startsWith(SCREENSHOT_PATH)) return handleScreenshot(request, env);
     if (pathname.startsWith("/download/")) return handleDownload(request, env, ctx);
     if (isAdmin(pathname)) return handleAdmin(request, env);
-    if (pathname.startsWith("/api/share/")) return handleShareApi(request, env, ctx);
-    if (pathname === "/api/account/web-link") return handleWebLinkApi(request, env);
-    if (pathname === "/api/account" || pathname.startsWith("/api/account/")) return handleAccountApi(request, env, ctx);
+    if (pathname.startsWith("/api/share/")) return cloudApi(request, env, () => handleShareApi(request, env, ctx));
+    if (pathname === "/api/account/web-link") return cloudApi(request, env, () => handleWebLinkApi(request, env));
+    if (pathname === "/api/account" || pathname.startsWith("/api/account/")) return cloudApi(request, env, () => handleAccountApi(request, env, ctx));
     if (pathname === "/api/stripe/webhook") return handleStripeWebhook(request, env, ctx);
     if (pathname.startsWith("/api/")) return json({ error: "not_found" }, 404);
     if (pathname === API_CATALOG) return handleApiCatalog(request);

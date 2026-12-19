@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
 use crate::commands::{Padding, Shared, blocking, render_pipeline};
-use crate::error::CmdError;
+use crate::error::{CmdError, ServiceAction, ServiceDetail};
 
 /// The service, overridable for development and previews with `SKITCHCRAFT_CLOUD_URL` (an origin, no trailing slash).
 const DEFAULT_ORIGIN: &str = "https://skitchcraft.com";
@@ -401,27 +401,102 @@ struct ListAnswer {
     exports: Vec<Publication>,
 }
 
-#[derive(Debug, Deserialize)]
+/// An error answer of the service (issue #287, 5.3 C): `{error, message?, action?: {label, url}, retry_after?,
+/// docs_url?}`. Every field but `error` is optional, any other field is ignored, and a field of an unexpected type is
+/// dropped alone (C1, C4).
+#[derive(Debug, Default, Deserialize)]
 struct ErrorAnswer {
-    error: String,
+    #[serde(default)]
+    error: Option<serde_json::Value>,
+    #[serde(default)]
+    message: Option<serde_json::Value>,
+    #[serde(default)]
+    action: Option<serde_json::Value>,
+    #[serde(default)]
+    retry_after: Option<serde_json::Value>,
+    #[serde(default)]
+    docs_url: Option<serde_json::Value>,
+}
+
+/// The longest wait the app tells (a week): anything longer is a mistake of the answer.
+const MAX_RETRY_AFTER: u64 = 7 * 24 * 3600;
+
+/// A sentence of the service fit to show: no control characters, at most `max` characters, never empty.
+fn clean_text(value: Option<&serde_json::Value>, max: usize) -> Option<String> {
+    let text: String = value?
+        .as_str()?
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .take(max)
+        .collect();
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
+/// An https address of the answer (C2: the app opens the addresses the service gives, never one it builds).
+fn clean_url(value: Option<&serde_json::Value>) -> Option<String> {
+    let text = value?.as_str()?;
+    let url = reqwest::Url::parse(text).ok()?;
+    (url.scheme() == "https" && text.len() <= 2048 && url.username().is_empty())
+        .then(|| text.to_owned())
+}
+
+/// Seconds from a `Retry-After` header (the HTTP-date form is ignored).
+pub(crate) fn retry_after_header(response: &reqwest::Response) -> Option<String> {
+    response
+        .headers()
+        .get(reqwest::header::RETRY_AFTER)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned)
 }
 
 /// The error the UI shows for an answer of the service. `code` is `rejected` with the service's reason as message
-/// (too_large, too_many_pixels, unsupported_format, malformed, rate_limited, busy, suspended, refused…).
-pub(crate) fn service_error(status: u16, body: &[u8]) -> CmdError {
-    let reason = serde_json::from_slice::<ErrorAnswer>(body)
-        .map(|e| e.error)
-        .unwrap_or_else(|_| format!("http_{status}"));
+/// (too_large, too_many_pixels, unsupported_format, malformed, rate_limited, busy, suspended, refused, key_revoked,
+/// upgrade_required…); what the service said beside it (a sentence, an action, a delay) goes in `detail`.
+pub(crate) fn service_error(status: u16, retry_after: Option<&str>, body: &[u8]) -> CmdError {
+    let answer = serde_json::from_slice::<ErrorAnswer>(body).unwrap_or_default();
+    let reason = answer
+        .error
+        .as_ref()
+        .and_then(serde_json::Value::as_str)
+        .map_or_else(|| format!("http_{status}"), str::to_owned);
     let reason: String = reason
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
         .take(40)
         .collect();
-    match status {
-        400 | 401 | 403 | 409 | 413 | 415 | 422 | 429 => CmdError::new("rejected", reason),
+    let mut error = match status {
+        400 | 401 | 403 | 409 | 413 | 415 | 422 | 426 | 429 => CmdError::new("rejected", reason),
         404 => CmdError::new("not_found", reason),
         _ => CmdError::new("unavailable", reason),
+    };
+    let action = answer.action.as_ref().and_then(|a| {
+        Some(ServiceAction {
+            url: clean_url(a.get("url"))?,
+            label: clean_text(a.get("label"), 80).unwrap_or_default(),
+        })
+    });
+    let seconds = |v: &serde_json::Value| {
+        v.as_u64()
+            .or_else(|| v.as_f64().filter(|f| *f > 0.0).map(|f| f.ceil() as u64))
+    };
+    let retry_after = answer
+        .retry_after
+        .as_ref()
+        .and_then(seconds)
+        .or_else(|| retry_after?.trim().parse::<u64>().ok())
+        .filter(|s| *s > 0)
+        .map(|s| s.min(MAX_RETRY_AFTER));
+    let detail = ServiceDetail {
+        service_message: clean_text(answer.message.as_ref(), 400),
+        action,
+        retry_after,
+        docs_url: clean_url(answer.docs_url.as_ref()),
+    };
+    if detail != ServiceDetail::default() {
+        error.detail = Some(Box::new(detail));
     }
+    error
 }
 
 pub(crate) fn network_error(e: reqwest::Error) -> CmdError {
@@ -431,6 +506,69 @@ pub(crate) fn network_error(e: reqwest::Error) -> CmdError {
         CmdError::new("offline", "no_connection")
     } else {
         CmdError::new("unavailable", "network")
+    }
+}
+
+/// How this build is distributed, for the service's counts (issue #287, 5.3 A): `appstore` (the Mac App Store build,
+/// built without `web-purchase`, docs/app-store.md), `flatpak`, `appimage`, else `direct`.
+fn channel() -> &'static str {
+    if cfg!(target_os = "macos") && !cfg!(feature = "web-purchase") {
+        "appstore"
+    } else if crate::support::in_flatpak() {
+        "flatpak"
+    } else if cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_some() {
+        "appimage"
+    } else {
+        "direct"
+    }
+}
+
+/// `SkitchCraft/<version> (<system>; <arch>; <channel>)`, on every request to the service. It counts versions (the
+/// support window, docs/cloud-compatibility.md section 5) and tells the service the app understands `426`.
+pub(crate) fn user_agent() -> String {
+    let system = if cfg!(target_os = "macos") {
+        "macos"
+    } else if cfg!(windows) {
+        "windows"
+    } else {
+        "linux"
+    };
+    format!(
+        "SkitchCraft/{} ({system}; {}; {})",
+        env!("CARGO_PKG_VERSION"),
+        std::env::consts::ARCH,
+        channel()
+    )
+}
+
+/// The interface language (set by the UI with `cloud_set_language`): the service writes its messages in it.
+static UI_LANGUAGE: std::sync::RwLock<String> = std::sync::RwLock::new(String::new());
+
+/// A language tag fit for `Accept-Language` ("fr", "pt-BR"), or None.
+fn clean_language(tag: &str) -> Option<String> {
+    let tag = tag.trim();
+    let ok = (2..=16).contains(&tag.len())
+        && tag.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        && tag.as_bytes()[0].is_ascii_alphabetic();
+    ok.then(|| tag.to_owned())
+}
+
+fn language_headers() -> reqwest::header::HeaderMap {
+    let mut headers = reqwest::header::HeaderMap::new();
+    let language = UI_LANGUAGE.read().map(|l| l.clone()).unwrap_or_default();
+    if let Ok(value) =
+        reqwest::header::HeaderValue::from_str(if language.is_empty() { "en" } else { &language })
+    {
+        headers.insert(reqwest::header::ACCEPT_LANGUAGE, value);
+    }
+    headers
+}
+
+/// The UI tells the interface language, at start and when it changes.
+#[tauri::command]
+pub fn cloud_set_language(language: String) {
+    if let (Some(tag), Ok(mut current)) = (clean_language(&language), UI_LANGUAGE.write()) {
+        *current = tag;
     }
 }
 
@@ -445,7 +583,8 @@ pub(crate) fn client() -> Result<reqwest::Client, CmdError> {
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(180))
-        .user_agent(concat!("SkitchCraft/", env!("CARGO_PKG_VERSION")))
+        .user_agent(user_agent())
+        .default_headers(language_headers())
         .build()
         .map_err(|e| CmdError::new("unavailable", format!("http client: {e}")))
 }
@@ -565,10 +704,11 @@ pub async fn cloud_publish(
         .await
         .map_err(network_error)?;
     let status = response.status().as_u16();
+    let retry_after = retry_after_header(&response);
     let bytes = response.bytes().await.map_err(network_error)?;
     if !(200..300).contains(&status) {
         log::warn!("cloud publish refused: {status}");
-        return Err(service_error(status, &bytes));
+        return Err(service_error(status, retry_after.as_deref(), &bytes));
     }
     let publication: Publication =
         serde_json::from_slice(&bytes).map_err(|_| CmdError::new("unavailable", "bad_answer"))?;
@@ -594,9 +734,10 @@ pub async fn cloud_list(app: AppHandle) -> Result<Vec<Publication>, CmdError> {
         .await
         .map_err(network_error)?;
     let status = response.status().as_u16();
+    let retry_after = retry_after_header(&response);
     let bytes = response.bytes().await.map_err(network_error)?;
     if status != 200 {
-        return Err(service_error(status, &bytes));
+        return Err(service_error(status, retry_after.as_deref(), &bytes));
     }
     serde_json::from_slice::<ListAnswer>(&bytes)
         .map(|a| a.exports)
@@ -625,8 +766,9 @@ pub async fn cloud_delete(app: AppHandle, id: String) -> Result<(), CmdError> {
     if status == 204 || status == 404 {
         return Ok(()); // already gone counts as deleted
     }
+    let retry_after = retry_after_header(&response);
     let bytes = response.bytes().await.map_err(network_error)?;
-    Err(service_error(status, &bytes))
+    Err(service_error(status, retry_after.as_deref(), &bytes))
 }
 
 /// A file name for a downloaded document: the title without the characters file systems refuse, never empty.
@@ -671,9 +813,10 @@ pub async fn cloud_open_document(
         .await
         .map_err(network_error)?;
     let status = response.status().as_u16();
+    let retry_after = retry_after_header(&response);
     let bytes = response.bytes().await.map_err(network_error)?;
     if status != 200 {
-        return Err(service_error(status, &bytes));
+        return Err(service_error(status, retry_after.as_deref(), &bytes));
     }
     if bytes.len() > MAX_DOCUMENT_BYTES {
         return Err(CmdError::new("too_large", "document_too_large"));
@@ -812,12 +955,105 @@ mod tests {
 
     #[test]
     fn service_errors_name_the_reason_only() {
-        let e = service_error(413, br#"{"error":"too_large"}"#);
+        let e = service_error(413, None, br#"{"error":"too_large"}"#);
         assert_eq!((e.code, e.message.as_str()), ("rejected", "too_large"));
-        let e = service_error(503, b"<html>oops</html>");
+        assert_eq!(e.detail, None);
+        let e = service_error(503, None, b"<html>oops</html>");
         assert_eq!((e.code, e.message.as_str()), ("unavailable", "http_503"));
-        let e = service_error(429, br#"{"error":"rate_limited<script>"}"#);
+        let e = service_error(429, None, br#"{"error":"rate_limited<script>"}"#);
         assert_eq!(e.message, "rate_limitedscript");
+    }
+
+    #[test]
+    fn service_errors_keep_the_message_action_and_delay() {
+        let body = br#"{"error":"rate_limited","message":"Too many\nrequests.","retry_after":3600,
+            "action":{"label":"Plans","url":"https://skitchcraft.com/pricing","extra":1},
+            "docs_url":"https://skitchcraft.com/help","future_field":{"a":[1,2]}}"#;
+        let e = service_error(429, Some("60"), body);
+        assert_eq!((e.code, e.message.as_str()), ("rejected", "rate_limited"));
+        let d = e.detail.expect("detail");
+        assert_eq!(d.service_message.as_deref(), Some("Too many requests."));
+        assert_eq!(d.retry_after, Some(3600), "the body wins over the header");
+        assert_eq!(
+            d.action,
+            Some(ServiceAction {
+                label: "Plans".into(),
+                url: "https://skitchcraft.com/pricing".into()
+            })
+        );
+        assert_eq!(d.docs_url.as_deref(), Some("https://skitchcraft.com/help"));
+    }
+
+    #[test]
+    fn service_errors_tolerate_unknown_and_odd_fields() {
+        // an unknown code with a sentence: the sentence is kept for the UI
+        let e = service_error(
+            451,
+            None,
+            br#"{"error":"region_blocked","message":"Not here."}"#,
+        );
+        assert_eq!(
+            (e.code, e.message.as_str()),
+            ("unavailable", "region_blocked")
+        );
+        assert_eq!(
+            e.detail.unwrap().service_message.as_deref(),
+            Some("Not here.")
+        );
+        // fields of the wrong type are dropped one by one, never the whole answer
+        let e = service_error(
+            429,
+            Some("120"),
+            br#"{"error":"busy","message":42,"retry_after":"soon","action":{"url":"javascript:alert(1)"},"docs_url":"http://x"}"#,
+        );
+        assert_eq!(e.message, "busy");
+        assert_eq!(e.detail.unwrap().retry_after, Some(120), "the header");
+        // no `error`, or not a string: the status names it
+        let e = service_error(400, None, br#"{"error":{"code":"x"}}"#);
+        assert_eq!(e.message, "http_400");
+        // 426 and 401 are refusals the UI explains
+        let e = service_error(426, None, br#"{"error":"upgrade_required","action":{"label":"Update","url":"https://skitchcraft.com/"}}"#);
+        assert_eq!(
+            (e.code, e.message.as_str()),
+            ("rejected", "upgrade_required")
+        );
+        assert_eq!(
+            e.detail.unwrap().action.unwrap().url,
+            "https://skitchcraft.com/"
+        );
+        let e = service_error(401, None, br#"{"error":"key_revoked"}"#);
+        assert_eq!((e.code, e.message.as_str()), ("rejected", "key_revoked"));
+        // a silly delay is capped, a date is ignored
+        let e = service_error(429, None, br#"{"error":"busy","retry_after":1e12}"#);
+        assert_eq!(e.detail.unwrap().retry_after, Some(MAX_RETRY_AFTER));
+        let e = service_error(
+            429,
+            Some("Wed, 21 Oct 2026 07:28:00 GMT"),
+            br#"{"error":"busy"}"#,
+        );
+        assert_eq!(e.detail, None);
+    }
+
+    #[test]
+    fn the_user_agent_names_version_system_arch_and_channel() {
+        let ua = user_agent();
+        let rest = ua
+            .strip_prefix(concat!("SkitchCraft/", env!("CARGO_PKG_VERSION"), " ("))
+            .expect("prefix");
+        let parts: Vec<&str> = rest.trim_end_matches(')').split("; ").collect();
+        assert_eq!(parts.len(), 3, "{ua}");
+        assert!(["macos", "windows", "linux"].contains(&parts[0]));
+        assert_eq!(parts[1], std::env::consts::ARCH);
+        assert!(["direct", "appstore", "flatpak", "appimage"].contains(&parts[2]));
+    }
+
+    #[test]
+    fn only_language_tags_go_in_accept_language() {
+        assert_eq!(clean_language("fr").as_deref(), Some("fr"));
+        assert_eq!(clean_language("pt-BR").as_deref(), Some("pt-BR"));
+        assert_eq!(clean_language("x"), None);
+        assert_eq!(clean_language("fr\r\nX-Evil: 1"), None);
+        assert_eq!(clean_language("1a"), None);
     }
 
     #[test]

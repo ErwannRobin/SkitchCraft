@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { t } from '../i18n';
 import { CloseIcon } from '../ui/icons';
 import { useModal } from '../ui/useModal';
-import { cloudErrorMessage, libraryPreview, type CloudAccount, type Publication } from '../lib/cloud';
+import { cloudErrorFix, cloudErrorMessage, cloudFixLabel, libraryPreview, type CloudAccount, type CloudFix, type Publication } from '../lib/cloud';
 import { formatBytes } from './fileSize';
 import './session.css';
 
@@ -30,10 +30,12 @@ export interface SharedLinksSheetProps {
   signOut(): Promise<boolean>;
   /** Opens a Stripe page in the browser: checkout for an interval, or the customer portal (null). */
   billing(interval: 'month' | 'year' | null): Promise<void>;
+  /** The next step of a refusal: update the app, reconnect this device (revoked key), or open the service's address. */
+  fix?(f: CloudFix): Promise<void>;
   onClose(): void;
 }
 
-type Load = { state: 'loading' } | { state: 'ready'; items: Publication[] } | { state: 'error'; message: string };
+type Load = { state: 'loading' } | { state: 'ready'; items: Publication[] } | { state: 'error'; message: string; fix: CloudFix | null };
 type SignIn = { state: 'idle' } | { state: 'sending' } | { state: 'waiting'; request: string; code: string; email: string } | { state: 'expired' };
 
 const POLL_MS = 3000;
@@ -49,6 +51,9 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [account, setAccount] = useState<CloudAccount | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  /** The next step offered with the note (update, reconnect…). */
+  const [noteFix, setNoteFix] = useState<CloudFix | null>(null);
+  const say = (text: string) => { setNote(text); setNoteFix(null); };
   const [busy, setBusy] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [signIn, setSignIn] = useState<SignIn>({ state: 'idle' });
@@ -57,7 +62,7 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
 
   const refresh = useCallback(() => {
     setLoad({ state: 'loading' });
-    list().then((items) => setLoad({ state: 'ready', items }), (e) => setLoad({ state: 'error', message: cloudErrorMessage(e) }));
+    list().then((items) => setLoad({ state: 'ready', items }), (e) => setLoad({ state: 'error', message: cloudErrorMessage(e), fix: cloudErrorFix(e) }));
     getAccount().then(setAccount, () => setAccount(null));
   }, [list, getAccount]);
   useEffect(refresh, [refresh]);
@@ -78,23 +83,35 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
     const timer = window.setInterval(() => {
       signInStatus(signIn.request).then((status) => {
         if (stop) return;
-        if (status === 'done') { setSignIn({ state: 'idle' }); setNote(t('Signed in.')); refresh(); }
+        if (status === 'done') { setSignIn({ state: 'idle' }); setNote(t('Signed in.')); setNoteFix(null); refresh(); }
         else if (status === 'expired' || status === 'cancelled') setSignIn({ state: 'expired' });
       }, () => {});
     }, POLL_MS);
     return () => { stop = true; window.clearInterval(timer); };
   }, [signIn, signInStatus, refresh]);
 
+  const failed = (e: unknown) => { setNote(cloudErrorMessage(e)); setNoteFix(cloudErrorFix(e)); };
+  const { fix: runFix } = p;
+  const applyFix = async (f: CloudFix) => {
+    if (!runFix) return;
+    try {
+      await runFix(f);
+      setNote(null); setNoteFix(null);
+      if (f.kind === 'reconnect') { setSignIn({ state: 'idle' }); refresh(); }
+    } catch (e) { failed(e); }
+  };
+  const fixButton = (f: CloudFix | null) => f && runFix
+    ? <button type="button" className="dlg-btn" onClick={() => void applyFix(f)}>{cloudFixLabel(f)}</button> : null;
   const copy = async (text: string) => {
-    try { await p.copy(text); setNote(t('Link copied')); } catch { setNote(t('The link could not be copied: select it and copy it by hand.')); }
+    try { await p.copy(text); say(t('Link copied')); } catch { say(t('The link could not be copied: select it and copy it by hand.')); }
   };
   const openWeb = async () => {
     setBusy('web');
-    try { await p.openWeb(); setNote(t('The full library opens in your browser.')); } catch (e) { setNote(cloudErrorMessage(e)); } finally { setBusy(null); }
+    try { await p.openWeb(); say(t('The full library opens in your browser.')); } catch (e) { failed(e); } finally { setBusy(null); }
   };
   const edit = async (item: Publication) => {
     setBusy(item.id);
-    try { await p.openDocument(item); } catch (e) { setNote(cloudErrorMessage(e)); } finally { setBusy(null); }
+    try { await p.openDocument(item); } catch (e) { failed(e); } finally { setBusy(null); }
   };
   const askLink = async (e: FormEvent) => {
     e.preventDefault();
@@ -104,21 +121,21 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
     try {
       const r = await p.signIn(address);
       setSignIn({ state: 'waiting', request: r.request, code: r.code, email: address });
-    } catch (err) { setSignIn({ state: 'idle' }); setNote(cloudErrorMessage(err)); }
+    } catch (err) { setSignIn({ state: 'idle' }); failed(err); }
   };
   const cancelLink = () => {
     if (signIn.state === 'waiting') void p.cancelSignIn(signIn.request).catch(() => {});
     setSignIn({ state: 'idle' });
   };
   const signOut = async () => {
-    try { if (await p.signOut()) { setNote(t('Signed out. Pictures shared from now on start a new list on this device.')); refresh(); } } catch (e) { setNote(cloudErrorMessage(e)); }
+    try { if (await p.signOut()) { say(t('Signed out. Pictures shared from now on start a new list on this device.')); refresh(); } } catch (e) { failed(e); }
   };
   const billing = async (interval: 'month' | 'year' | null) => {
     try {
       await p.billing(interval);
       setPaying(true);
-      setNote(interval ? t('Finish the payment in your browser. Your plan changes here a moment later.') : t('Your subscription opens in your browser.'));
-    } catch (e) { setNote(cloudErrorMessage(e)); }
+      say(interval ? t('Finish the payment in your browser. Your plan changes here a moment later.') : t('Your subscription opens in your browser.'));
+    } catch (e) { failed(e); }
   };
 
   const items = load.state === 'ready' ? libraryPreview(load.items) : [];
@@ -194,7 +211,7 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
           </div>
           {load.state === 'loading' && <p className="links-state" role="status">{t('Loading…')}</p>}
           {load.state === 'error' && (
-            <p className="links-state" role="alert">{load.message} <button type="button" className="dlg-btn" onClick={refresh}>{t('Try again')}</button></p>
+            <p className="links-state" role="alert">{load.message} {fixButton(load.fix) ?? <button type="button" className="dlg-btn" onClick={refresh}>{t('Try again')}</button>}</p>
           )}
           {load.state === 'ready' && load.items.length === 0 && <p className="links-state">{t('Nothing shared yet. Use Share link to publish a picture.')}</p>}
 
@@ -221,7 +238,7 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
           )}
           {more > 0 && <p className="links-state">{t('{n} more in the full library on skitchcraft.com.', { n: more })}</p>}
           <p className="links-intro">{t('Anyone with a link can see its picture. The full library lists every picture with its details, and lets you rename, delete and download them. Editable files of full-sync links are private to you.')}</p>
-          {note && <p className="links-note" role="status">{note}</p>}
+          {note && <p className="links-note" role="status">{note}{noteFix && runFix && <> {fixButton(noteFix)}</>}</p>}
         </div>
       </div>
     </div>

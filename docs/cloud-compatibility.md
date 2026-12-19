@@ -22,7 +22,7 @@ This is why the contract work (#287, package 1) comes before any interface work.
 | --- | --- | --- |
 | `/api/share/*`, `/api/account/*` (`site/src/share.js`, `site/src/account.js`, `site/src/billing.js`) | every released app | additive changes only |
 | Public addresses: `/s/<id>`, `/@<namespace>/<slug>`, `<page>.<ext>`, `<page>/raw`, `/api/share/oembed` | links already shared | forever |
-| Site addresses written in the app: `/cloud` (`CLOUD_URL` in `app/src/lib/cloud.ts`) | every released app | forever. Addresses returned by the API stay free |
+| Site addresses written in the app: `/cloud` (`CLOUD_URL`) and `/` (`DOWNLOAD_URL`, where a build without its own updater gets a newer version when a `426` names no address), in `app/src/lib/cloud.ts` | every released app | forever. Addresses returned by the API stay free |
 | Sidecar `schema_version: 1` (`buildSidecar`, `SIDECAR_SCHEMA_VERSION`) | stored files | readable forever |
 | `.skitchcraft` `version` | devices with different app versions | the gate exists; raise it only when an older app would misread the file |
 | Device key place: Keychain `com.skitchcraft.cloud` / `device-key` (macOS), credential `SkitchCraft Cloud device key` (Windows), file `cloud-device-key` in the app data folder (Linux) | the identity of an install | never moves without a migration |
@@ -131,12 +131,14 @@ A version is supported while either is true:
 - more than **2 %** of the devices that publish in a week still use it.
 
 How it is measured: every request sends `User-Agent: SkitchCraft/<version> (<system>; <arch>; <channel>)` (5.3 A).
-The service counts versions in its events. Today `publish.rs` sends only `SkitchCraft/<version>`: mission 1.1 adds
-the rest.
+The service counts versions in its events (`detail` of the `register` and `attempt` events, `site/src/client.js`).
+Channels: `direct`, `appstore` (the Mac App Store build, built without `web-purchase`), `flatpak`, `appimage`. The app
+also sends `Accept-Language` with its interface language.
 
 How it is enforced:
 
-1. `GET /api/share/config` gives `min_app_version`.
+1. `GET /api/share/config` gives `min_app_version` (the Worker variable `MIN_APP_VERSION`; unset: no gate). Only apps
+   that send the full User-Agent are gated: browsers, the web library and builds before 0.3.0 are not.
 2. A request from an older version gets `426` with `{"error": "upgrade_required", "message": "…", "action": {…}}`.
 3. The app shows "Update SkitchCraft to keep sharing" with the right action for its build: the updater, the Mac App
    Store, or the package.

@@ -11,8 +11,10 @@
 // nobody in); the POST also signs that browser in to the web library (src/library.js); /account/done after a payment
 // or the customer portal; /account/cancelled when the payment is left.
 import { json, normalizeEmail } from "./shared.js";
+import { apiError } from "./api-errors.js";
 import { bearerKey, ipHash, keyHash, randomString, sha256Hex, newSlug } from "./share-ids.js";
-import { limits, logEvent, ownerOfKey, registerDevice } from "./share.js";
+import { keyRevoked, limits, logEvent, ownerOfKey, registerDevice, revokedKey } from "./share.js";
+import { clientLabel, clientOf } from "./client.js";
 import { desiredRecipe, reconcileRenditions, storageLimit, storageUsed } from "./share-plans.js";
 import { billingConfigured, countryOf, handleCheckout, handlePortal, proPrices } from "./billing.js";
 import { escapeHtml, htmlResponse, pageLanguage, shell } from "./share-public.js";
@@ -28,7 +30,6 @@ const REQUEST_ID = /^[23456789A-HJ-NP-Za-km-z]{24}$/;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const DEVICES = new Set(["macOS", "Windows", "Linux"]);
 
-const apiError = (code, status, headers = {}) => json({ error: code }, status, headers);
 const tokenHash = (token) => sha256Hex(`skitchcraft-sign-in:${token}`);
 const iso = (t) => (t ? new Date(t).toISOString() : null);
 
@@ -117,7 +118,7 @@ async function handleSignIn(request, env, key, origin) {
     if ((await count(env, "SELECT COUNT(*) AS n FROM events WHERE ip_hash = ? AND kind = 'register' AND created_at > ?", ip, t - 24 * HOUR)) >= L.newDevicesPerIpDay) {
       return apiError("rate_limited", 429, { "Retry-After": "3600" });
     }
-    owner = await registerDevice(env, key, ip);
+    owner = await registerDevice(env, key, ip, clientLabel(clientOf(request)));
   }
   if (owner.state !== "active") return apiError("suspended", 403);
   if (owner.kind === "account") return apiError("already_signed_in", 409);
@@ -252,6 +253,7 @@ export async function handleAccountApi(request, env, ctx) {
   if (!key) return apiError("unauthorized", 401, { "WWW-Authenticate": "Bearer" });
   const path = url.pathname;
   try {
+    if (await keyRevoked(env, key)) return revokedKey();
     if (path === "/api/account") {
       if (request.method !== "GET") return apiError("method_not_allowed", 405, { Allow: "GET" });
       return json(await accountState(env, await ownerOfKey(env, key), countryOf(request)), 200, { "Cache-Control": "no-store" });

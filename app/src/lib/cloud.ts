@@ -2,7 +2,7 @@
 // the shared links and, from stage 2, the account behind them (sign-in by e-mail link, Free or Pro plan) (PRD §12.4). The work is done by Rust commands
 // (src-tauri/src/publish.rs: render, verify the uploaded file, keychain, HTTPS); the browser build has none, so the
 // feature is hidden there. Nothing is uploaded unless the user asks.
-import { t } from '../i18n';
+import { currentLang, t } from '../i18n';
 import { loadJson, saveJson } from '../ui/storage';
 import type { Annotation, Color, OpenedDocument, Padding, Rect } from './types';
 
@@ -47,6 +47,8 @@ export interface CloudBackend {
   cloudOpenDocument(id: string, title: string): Promise<OpenedDocument>;
   /** A one-time link that signs the browser in to the web library (skitchcraft.com/library). */
   cloudWebLink(): Promise<string>;
+  /** The interface language: the service writes its messages in it (`Accept-Language`). */
+  cloudSetLanguage(language: string): Promise<void>;
 }
 
 // ---- share modes (full sync) ----
@@ -226,12 +228,35 @@ const CONSENT = 'sc-cloud-consent';
 export const hasConsented = () => loadJson(CONSENT, false, (v): v is boolean => typeof v === 'boolean');
 export const rememberConsent = () => saveJson(CONSENT, true);
 
+/** Where a build without its own updater gets a newer SkitchCraft, when the service names no address. */
+export const DOWNLOAD_URL = 'https://skitchcraft.com/';
+
+/**
+ * A refusal of the service as the Rust commands give it (publish.rs, `service_error`): the reason in `message`, and
+ * what the service said beside it (issue #287, 5.3 C). Every field may be missing.
+ */
+interface CloudFailure {
+  code?: string; message?: string;
+  serviceMessage?: string; action?: { label?: string; url?: string }; retryAfter?: number;
+}
+const failure = (e: unknown): CloudFailure => (e && typeof e === 'object' ? e as CloudFailure : {});
+
+/** "3 minutes", "1 hour", "2 days" in the interface language: a delay of the service, rounded up. */
+export function waitText(seconds: number, lang = currentLang()): string {
+  const [n, unit] = seconds >= 86400 ? [Math.ceil(seconds / 86400), 'day'] : seconds >= 3600 ? [Math.ceil(seconds / 3600), 'hour'] : [Math.max(1, Math.ceil(seconds / 60)), 'minute'];
+  try { return new Intl.NumberFormat(lang, { style: 'unit', unit, unitDisplay: 'long' }).format(n); } catch { return `${n} ${unit}${n > 1 ? 's' : ''}`; }
+}
+
 /** A plain message for a failed publish, list or delete (the service's protections are never detailed). */
 export function cloudErrorMessage(e: unknown): string {
-  const o = (e ?? {}) as { code?: string; message?: string };
-  const reason = o.message ?? '';
+  const o = failure(e);
+  const reason = typeof o.message === 'string' ? o.message : '';
+  const said = typeof o.serviceMessage === 'string' && o.serviceMessage.trim() ? o.serviceMessage : null;
+  const wait = typeof o.retryAfter === 'number' && o.retryAfter > 0 ? o.retryAfter : null;
   if (o.code === 'offline') return t('You are offline, or skitchcraft.com cannot be reached. Try again later.');
   if (o.code === 'redaction_failed') return t('A redaction could not be verified, so nothing was uploaded.');
+  if (reason === 'upgrade_required') return t('Update SkitchCraft to keep sharing.');
+  if (reason === 'key_revoked') return t('This device is no longer connected to your account. Reconnect it to keep sharing.');
   if (reason === 'document_too_large') return t('The editable file is too large to sync (100 MB at most). Share the picture only.');
   if (o.code === 'too_large' || reason === 'too_large' || reason === 'too_many_pixels') return t('This picture is too large to share (25 MB and 100 megapixels at most).');
   if (o.code === 'rejected') {
@@ -240,15 +265,36 @@ export function cloudErrorMessage(e: unknown): string {
     if (reason === 'already_signed_in') return t('This device is already signed in.');
     if (reason === 'sign_in_required') return t('Sign in first.');
     if (reason === 'already_pro') return t('This account already has Pro.');
-    if (reason === 'rate_limited' || reason === 'busy') return t('Too many pictures shared for now. Try again later.');
+    if (reason === 'rate_limited' || reason === 'busy') {
+      return wait ? t('Too many requests for now. Try again in {time}.', { time: waitText(wait) }) : t('Too many pictures shared for now. Try again later.');
+    }
     if (reason === 'unsupported_format' || reason === 'malformed' || reason === 'animated') return t('This picture cannot be shared.');
     if (reason === 'bad_document') return t('The editable file could not be synced. Share the picture only.');
     if (reason === 'suspended' || reason === 'refused') return t('Sharing is not available for this picture or device.');
   }
   if (o.code === 'not_found') return t('This link no longer exists.');
   if (reason === 'mail_failed') return t('The sign-in e-mail could not be sent. Try again later.');
+  // A code this version does not know: the service's own sentence (C4), else a text with no figure.
+  if (said) return said;
   return t('Sharing failed. Try again later.');
 }
+
+/**
+ * The next step a refusal offers: update the app (426 upgrade_required), reconnect this device (its key was revoked),
+ * or an address the service gave. Null when there is none.
+ */
+export type CloudFix = { kind: 'upgrade'; url: string | null } | { kind: 'reconnect' } | { kind: 'open'; label: string; url: string };
+const httpsUrl = (u: unknown): string | null => (typeof u === 'string' && /^https:\/\//.test(u) ? u : null);
+export function cloudErrorFix(e: unknown): CloudFix | null {
+  const o = failure(e);
+  const url = httpsUrl(o.action?.url);
+  if (o.message === 'upgrade_required') return { kind: 'upgrade', url };
+  if (o.message === 'key_revoked') return { kind: 'reconnect' };
+  if (url) return { kind: 'open', label: typeof o.action?.label === 'string' && o.action.label.trim() ? o.action.label : t('Learn more'), url };
+  return null;
+}
+/** The button of a next step. */
+export const cloudFixLabel = (f: CloudFix) => (f.kind === 'upgrade' ? t('Update SkitchCraft') : f.kind === 'reconnect' ? t('Reconnect this device') : f.label);
 
 /** Whether a failed publish was refused for lack of storage (the app then offers the plans). */
 export const isQuotaError = (e: unknown) => (e as { message?: string } | null)?.message === 'quota_exceeded';

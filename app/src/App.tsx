@@ -41,7 +41,7 @@ import { useRecoveryAutosave, useRecoveryList } from './session/useRecovery';
 import { useSave } from './session/useSave';
 import { buildSendTargets, parseSendId } from './session/sendTargets';
 import { SharedLinksSheet } from './session/SharedLinksSheet';
-import { accountFromWire, buildSidecar, CLOUD_URL, cloudErrorMessage, hasConsented, hasFullSyncConsent, isQuotaError, rememberConsent, rememberFullSyncConsent, shareModePref, titleFromName, type Publication, type ShareMode } from './lib/cloud';
+import { accountFromWire, buildSidecar, CLOUD_URL, cloudErrorFix, cloudErrorMessage, cloudFixLabel, DOWNLOAD_URL, hasConsented, hasFullSyncConsent, isQuotaError, rememberConsent, rememberFullSyncConsent, shareModePref, titleFromName, type CloudFix, type Publication, type ShareMode } from './lib/cloud';
 import type { ExportChoice } from './session/ExportSheet';
 import { runSelftest } from './selftest';
 import { ImageCanvas, type CanvasHandle } from './viewer/ImageCanvas';
@@ -355,7 +355,9 @@ const ANIM_EDITS = new Set<ImageCommand>(['resize']);
 const PARKED_MAX = 6;
 
 export default function App({ backend }: { backend: Backend }) {
-  useLang(); // re-render everything in the new language
+  const uiLang = useLang(); // re-render everything in the new language
+  // SkitchCraft Cloud writes its messages in the interface language (Accept-Language, publish.rs)
+  useEffect(() => { void backend.cloudSetLanguage?.(uiLang).catch(() => {}); }, [backend, uiLang]);
   const [doc, setDoc] = useState<ImageSummary | null>(null);
   // the media viewer: an animated image or a video, with its rotate / flip and their undo history
   const [media, setMedia] = useState<MediaInfo | null>(null);
@@ -2220,9 +2222,24 @@ export default function App({ backend }: { backend: Backend }) {
   const [linksOpen, setLinksOpen] = useState(false);
   const cloudList = useCallback(() => backend.cloudList!(), [backend]);
   const cloudAccount = useCallback(async () => accountFromWire(await backend.cloudAccount!()), [backend]);
+  /**
+   * The next step of a refusal: reconnect this device (its key was revoked: forget it, then sign in again in Shared
+   * links), update the app (the updater where this build has one, else the address the service gave or the site), or
+   * open the service's address.
+   */
+  const runCloudFix = useCallback(async (fix: CloudFix) => {
+    if (fix.kind === 'reconnect') { await backend.cloudSignOut!(); setLinksOpen(true); return; }
+    if (fix.kind === 'upgrade' && await backend.updateSupported().catch(() => false)) { setLinksOpen(false); support.checkUpdates(); return; }
+    await backend.openUrl(fix.kind === 'upgrade' ? fix.url ?? DOWNLOAD_URL : fix.url);
+  }, [backend, support]);
+  /** A failed cloud action, with its next step when the service offers one. */
+  const cloudFail = useCallback((e: unknown) => {
+    const fix = cloudErrorFix(e);
+    push('error', cloudErrorMessage(e), undefined, fix ? { label: cloudFixLabel(fix), run: () => { void runCloudFix(fix).catch(fail); } } : undefined);
+  }, [push, runCloudFix, fail]);
   const deleteLink = useCallback(async (p: Pick<Publication, 'id'>) => {
-    try { await backend.cloudDelete!(p.id); push('share', t('Deleted: the link no longer works.')); } catch (e) { push('error', cloudErrorMessage(e)); }
-  }, [backend, push]);
+    try { await backend.cloudDelete!(p.id); push('share', t('Deleted: the link no longer works.')); } catch (e) { cloudFail(e); }
+  }, [backend, push, cloudFail]);
   /** What SkitchCraft Cloud is and its limits, with a way to the website's page. */
   const aboutCloud = useCallback(async () => {
     const r = await dialogsRef.current.confirm({
@@ -2297,11 +2314,11 @@ export default function App({ backend }: { backend: Backend }) {
     } catch (e) {
       // Storage full: the library shows the storage, what to delete, and Pro where it can be bought.
       if (isQuotaError(e)) push('error', cloudErrorMessage(e), undefined, { label: t('Open Shared links'), run: () => setLinksOpen(true) });
-      else push('error', cloudErrorMessage(e));
+      else cloudFail(e);
       return false;
     } finally { setBusy(false); busyRef.current = false; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [backend, cloud, push, fail, deleteLink, aboutCloud]);
+  }, [backend, cloud, push, fail, deleteLink, aboutCloud, cloudFail]);
   const shareLinkRef = useRef(shareLink); shareLinkRef.current = shareLink;
   const notif = useNotifications();
   const fillScreen = useCallback(() => { backend.toggleFillScreen().catch(fail); }, [backend, fail]);
@@ -2934,7 +2951,8 @@ export default function App({ backend }: { backend: Backend }) {
           await backend.cloudSignOut!();
           return true;
         }}
-        billing={async (interval) => { await backend.openUrl(await backend.cloudBillingPage!(interval)); }} />}
+        billing={async (interval) => { await backend.openUrl(await backend.cloudBillingPage!(interval)); }}
+        fix={runCloudFix} />}
       {aboutOpen && <AboutSheet version={APP_VERSION} onOpenUrl={(url) => void backend.openUrl(url).catch(fail)} onFeedback={() => { setAboutOpen(false); support.sendFeedback('praise'); }}
         onReleaseNotes={() => { setAboutOpen(false); support.showReleaseNotes(); }} onClose={() => setAboutOpen(false)} />}
       {platform.ui}

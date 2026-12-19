@@ -145,7 +145,9 @@ Because the Worker now runs for the pages, every page view is a Worker request (
    deploy: its `CLOUDFLARE_API_TOKEN` needs the D1 Edit permission. Set the salt of the hashed
    addresses: `npx wrangler secret put SHARE_SALT` (any long random text; set it for previews too). Without it the share
    API answers 503. For `wrangler dev`, put `SHARE_SALT=…` in `site/.dev.vars` (ignored by Git). Optional:
-   `SHARE_LIMITS` (a JSON object overriding the limits in `src/share.js`) and `SHARE_DISABLED=1` (refuses new uploads).
+   `SHARE_LIMITS` (a JSON object overriding the limits in `src/share.js`), `SHARE_DISABLED=1` (refuses new uploads),
+   `MIN_APP_VERSION` (e.g. `0.3.0`: older apps get `426 upgrade_required`, `src/client.js`; unset: no gate) and
+   `APP_STORE_URL` (where that answer sends the Mac App Store build; else the site).
    Add Cloudflare rate limiting rules in the dashboard (per address): on `/s/*` and `/@*` (unknown addresses are not
    limited by the Worker), and on `/api/share/` (the Worker's own limits are not atomic, so a burst of parallel uploads
    can pass them).

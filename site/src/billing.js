@@ -12,6 +12,7 @@
 // The plan follows the subscription as Stripe describes it now (fetched again on each event: events can come late or
 // out of order): active, trialing or past_due is Pro; anything else is Free.
 import { json } from "./shared.js";
+import { apiError } from "./api-errors.js";
 import { logEvent } from "./share.js";
 import { setPlan } from "./share-plans.js";
 
@@ -95,18 +96,18 @@ async function accountOf(env, ownerId) {
 
 /** POST /api/account/checkout: a Checkout page for the Pro subscription of the signed-in account. */
 export async function handleCheckout(request, env, owner, origin, country = countryOf(request)) {
-  if (!billingConfigured(env)) return json({ error: "unavailable" }, 503);
+  if (!billingConfigured(env)) return apiError("unavailable", 503);
   let body = {};
   try {
     body = JSON.parse((await request.text()) || "{}");
   } catch {
-    return json({ error: "bad_request" }, 400);
+    return apiError("bad_request", 400);
   }
   const interval = body?.interval === "year" ? "year" : body?.interval === "month" ? "month" : null;
-  if (!interval) return json({ error: "bad_request" }, 400);
+  if (!interval) return apiError("bad_request", 400);
   const account = await accountOf(env, owner.id);
-  if (!account) return json({ error: "sign_in_required" }, 403);
-  if (account.plan === "pro") return json({ error: "already_pro" }, 409);
+  if (!account) return apiError("sign_in_required", 403);
+  if (account.plan === "pro") return apiError("already_pro", 409);
   const tax = env.STRIPE_TAX === "1";
   // A customer who already pays in one currency keeps it (Stripe refuses a second currency for one customer).
   let currency = currencyFor(env, country);
@@ -132,9 +133,9 @@ export async function handleCheckout(request, env, owner, origin, country = coun
 
 /** POST /api/account/portal: the customer portal (change, cancel, invoices) of an account that has paid once. */
 export async function handlePortal(env, owner, origin) {
-  if (!billingConfigured(env)) return json({ error: "unavailable" }, 503);
+  if (!billingConfigured(env)) return apiError("unavailable", 503);
   const account = await accountOf(env, owner.id);
-  if (!account?.stripe_customer_id) return json({ error: "no_subscription" }, 404);
+  if (!account?.stripe_customer_id) return apiError("no_subscription", 404);
   const session = await stripe(env, "POST", "/billing_portal/sessions", { customer: account.stripe_customer_id, return_url: `${origin}/account/done` });
   return json({ url: session.url });
 }
@@ -189,18 +190,18 @@ async function syncSubscription(env, ctx, origin, subscriptionId) {
 
 /** POST /api/stripe/webhook. */
 export async function handleStripeWebhook(request, env, ctx) {
-  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, { Allow: "POST" });
-  if (!billingConfigured(env) || !env.SHARE_DB) return json({ error: "unavailable" }, 503);
+  if (request.method !== "POST") return apiError("method_not_allowed", 405, { Allow: "POST" });
+  if (!billingConfigured(env) || !env.SHARE_DB) return apiError("unavailable", 503);
   const payload = await request.text();
-  if (payload.length > 512 * 1024) return json({ error: "too_large" }, 413);
+  if (payload.length > 512 * 1024) return apiError("too_large", 413);
   if (!(await verifyStripeSignature(env.STRIPE_WEBHOOK_SECRET, request.headers.get("Stripe-Signature"), payload, Math.floor(now(env) / 1000)))) {
-    return json({ error: "bad_signature" }, 400);
+    return apiError("bad_signature", 400);
   }
   let event;
   try {
     event = JSON.parse(payload);
   } catch {
-    return json({ error: "bad_request" }, 400);
+    return apiError("bad_request", 400);
   }
   const db = env.SHARE_DB;
   if (await db.prepare("SELECT 1 AS x FROM stripe_events WHERE id = ?").bind(String(event.id)).first()) return json({ ok: true, duplicate: true });
@@ -220,7 +221,7 @@ export async function handleStripeWebhook(request, env, ctx) {
   } catch (error) {
     // Stripe sends the event again later.
     console.error("stripe webhook failed", event.type, String(error?.message).slice(0, 120));
-    return json({ error: "unavailable" }, 500);
+    return apiError("unavailable", 500);
   }
   await db.batch([
     db.prepare("INSERT OR IGNORE INTO stripe_events (id, type, created_at) VALUES (?, ?, ?)").bind(String(event.id), String(event.type).slice(0, 80), now(env)),

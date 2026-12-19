@@ -148,6 +148,7 @@ pub fn run() {
             publish::cloud_list,
             publish::cloud_delete,
             publish::cloud_open_document,
+            publish::cloud_set_language,
             cloud_account::cloud_account,
             cloud_account::cloud_sign_in,
             cloud_account::cloud_sign_in_status,

@@ -1,8 +1,8 @@
 // SkitchCraft Cloud in the app: the sidecar sent with a published picture, the messages, and where the action lives.
 import { describe, expect, it, vi } from 'vitest';
 import {
-  accountFromWire, buildSidecar, cloudErrorMessage, FREE_STORAGE, hasFullSyncConsent, isQuotaError, libraryPreview, rememberFullSyncConsent,
-  setShareModePref, SHARE_MODE_PREF, shareModePref, titleFromName, type Publication,
+  accountFromWire, buildSidecar, cloudErrorFix, cloudErrorMessage, cloudFixLabel, FREE_STORAGE, hasFullSyncConsent, isQuotaError, libraryPreview, rememberFullSyncConsent,
+  setShareModePref, SHARE_MODE_PREF, shareModePref, titleFromName, waitText, type Publication,
 } from './cloud';
 
 const stored = new Map<string, string>();
@@ -61,6 +61,52 @@ describe('messages', () => {
     expect(cloudErrorMessage({ code: 'redaction_failed', message: 'x' })).toMatch(/nothing was uploaded/);
     expect(cloudErrorMessage({ code: 'unavailable', message: 'http_503' })).toBe('Sharing failed. Try again later.');
     expect(cloudErrorMessage(null)).toBe('Sharing failed. Try again later.');
+  });
+  it('show the service\'s sentence for a code this version does not know, else a text with no figure', () => {
+    const unknown = { code: 'unavailable', message: 'region_blocked', serviceMessage: 'Sharing is not offered in your region.' };
+    expect(cloudErrorMessage(unknown)).toBe('Sharing is not offered in your region.');
+    expect(cloudErrorMessage({ code: 'rejected', message: 'brand_new_code', serviceMessage: 'A new reason.', extra: { deep: [1] } })).toBe('A new reason.');
+    const bare = cloudErrorMessage({ code: 'rejected', message: 'brand_new_code' });
+    expect(bare).toBe('Sharing failed. Try again later.');
+    expect(bare).not.toMatch(/\d/);
+    // a blank or odd sentence is not shown
+    expect(cloudErrorMessage({ code: 'rejected', message: 'x', serviceMessage: '  ' })).toBe('Sharing failed. Try again later.');
+    expect(cloudErrorMessage({ code: 'rejected', message: 'x', serviceMessage: 42 })).toBe('Sharing failed. Try again later.');
+    // known codes keep the app's own text
+    expect(cloudErrorMessage({ code: 'rejected', message: 'invalid_email', serviceMessage: 'Bad.' })).toMatch(/e-mail address/);
+    expect(cloudErrorFix({ code: 'rejected', message: 'brand_new_code' })).toBeNull();
+    expect(cloudErrorFix('nonsense')).toBeNull();
+    expect(cloudErrorFix(undefined)).toBeNull();
+  });
+  it('ask to update the app on 426 upgrade_required', () => {
+    const e = { code: 'rejected', message: 'upgrade_required', serviceMessage: 'Update.', action: { label: 'Update SkitchCraft', url: 'https://apps.apple.com/app/x' } };
+    expect(cloudErrorMessage(e)).toBe('Update SkitchCraft to keep sharing.');
+    const fix = cloudErrorFix(e);
+    expect(fix).toEqual({ kind: 'upgrade', url: 'https://apps.apple.com/app/x' });
+    expect(cloudFixLabel(fix!)).toBe('Update SkitchCraft');
+    // no address, or not https: the app picks (its updater or the site)
+    expect(cloudErrorFix({ code: 'rejected', message: 'upgrade_required' })).toEqual({ kind: 'upgrade', url: null });
+    expect(cloudErrorFix({ code: 'rejected', message: 'upgrade_required', action: { url: 'javascript:x' } })).toEqual({ kind: 'upgrade', url: null });
+  });
+  it('offer to reconnect a device whose key was revoked', () => {
+    const e = { code: 'rejected', message: 'key_revoked', serviceMessage: 'Sign in again.' };
+    expect(cloudErrorMessage(e)).toMatch(/Reconnect it/);
+    const fix = cloudErrorFix(e)!;
+    expect(fix).toEqual({ kind: 'reconnect' });
+    expect(cloudFixLabel(fix)).toBe('Reconnect this device');
+  });
+  it('say when to try again after a rate limit', () => {
+    expect(cloudErrorMessage({ code: 'rejected', message: 'rate_limited', retryAfter: 3600 })).toBe('Too many requests for now. Try again in 1 hour.');
+    expect(cloudErrorMessage({ code: 'rejected', message: 'busy', retryAfter: 86400 })).toBe('Too many requests for now. Try again in 1 day.');
+    expect(cloudErrorMessage({ code: 'rejected', message: 'rate_limited', retryAfter: 90 })).toBe('Too many requests for now. Try again in 2 minutes.');
+    expect(cloudErrorMessage({ code: 'rejected', message: 'rate_limited', retryAfter: 'soon' })).toMatch(/Try again later/);
+    expect(waitText(5, 'en')).toBe('1 minute');
+    expect(waitText(7200, 'fr')).toMatch(/^2\s+heures$/);
+  });
+  it('offer an address the service gives with a refusal', () => {
+    const fix = cloudErrorFix({ code: 'rejected', message: 'new_limit', action: { label: 'See plans', url: 'https://skitchcraft.com/pricing' } });
+    expect(fix).toEqual({ kind: 'open', label: 'See plans', url: 'https://skitchcraft.com/pricing' });
+    expect(cloudErrorFix({ code: 'rejected', message: 'new_limit', action: { url: 'http://skitchcraft.com/' } })).toBeNull();
   });
   it('the title is the file name without its extension', () => {
     expect(titleFromName('Checkout redesign.png')).toBe('Checkout redesign');

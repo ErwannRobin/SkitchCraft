@@ -15,8 +15,9 @@
 //   POST /library/action             delete, rename, sign-out, checkout-month, checkout-year, portal
 //   GET  /library/document/<id>      the editable document of a full-sync share (a download)
 import { json, normalizeEmail } from "./shared.js";
+import { apiError } from "./api-errors.js";
 import { bearerKey, ipHash, isPublicId, randomString, sha256Hex } from "./share-ids.js";
-import { PUBLIC_FIELDS, cleanTitle, describe, documentResponse, endPublication, limits, logEvent, ownerOfKey } from "./share.js";
+import { PUBLIC_FIELDS, cleanTitle, describe, documentResponse, endPublication, keyRevoked, limits, logEvent, ownerOfKey, revokedKey } from "./share.js";
 import { accountState, translator } from "./account.js";
 import { countryOf, handleCheckout, handlePortal } from "./billing.js";
 import { escapeHtml, htmlResponse, pageLanguage, shell } from "./share-public.js";
@@ -101,17 +102,18 @@ const count = async (env, sql, ...args) => Number((await env.SHARE_DB.prepare(sq
 
 /** POST /api/account/web-link (bearer device key): a one-time link that signs a browser in to this device's owner. */
 export async function handleWebLinkApi(request, env) {
-  if (!env.SHARE_DB || !env.SHARE || !env.SHARE_SALT) return json({ error: "unavailable" }, 503);
-  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, { Allow: "POST" });
+  if (!env.SHARE_DB || !env.SHARE || !env.SHARE_SALT) return apiError("unavailable", 503);
+  if (request.method !== "POST") return apiError("method_not_allowed", 405, { Allow: "POST" });
   const key = bearerKey(request);
-  if (!key) return json({ error: "unauthorized" }, 401, { "WWW-Authenticate": "Bearer" });
+  if (!key) return apiError("unauthorized", 401, { "WWW-Authenticate": "Bearer" });
   try {
+    if (await keyRevoked(env, key)) return revokedKey();
     const owner = await ownerOfKey(env, key);
-    if (!owner) return json({ error: "not_found" }, 404); // nothing was ever shared from this device
-    if (owner.state !== "active") return json({ error: "suspended" }, 403);
+    if (!owner) return apiError("not_found", 404); // nothing was ever shared from this device
+    if (owner.state !== "active") return apiError("suspended", 403);
     const t = now(env);
     if ((await count(env, "SELECT COUNT(*) AS n FROM web_links WHERE owner_id = ? AND kind = 'app' AND created_at > ?", owner.id, t - HOUR)) >= 30) {
-      return json({ error: "rate_limited" }, 429, { "Retry-After": "3600" });
+      return apiError("rate_limited", 429, { "Retry-After": "3600" });
     }
     const token = newToken();
     const expires = t + APP_LINK_MINUTES * MINUTE;
@@ -120,7 +122,7 @@ export async function handleWebLinkApi(request, env) {
     return json({ url: `${new URL(request.url).origin}/library/open?t=${token}`, expires_at: new Date(expires).toISOString() }, 201, { "Cache-Control": "no-store" });
   } catch (error) {
     console.error("web link failed", error?.name);
-    return json({ error: "unavailable" }, 503);
+    return apiError("unavailable", 503);
   }
 }
 
