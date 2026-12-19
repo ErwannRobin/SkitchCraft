@@ -22,7 +22,10 @@ Our target is [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA for the app's i
 - **Windows high contrast** (`forced-colors`). Selected tabs, options, tools and menu rows are shown with the system's
   highlight colour, the switch shows its state, and colour swatches and stamps keep their real colours. Checked with
   Chromium's forced-colours emulation, not yet on Windows itself.
-- **Languages.** The interface is in 20 languages, and the page language is set for screen readers.
+- **Languages.** The interface is in 20 languages, and the page language is set for screen readers. Arabic is shown right
+  to left.
+- **SkitchCraft Cloud and the website.** The share page, the web library, the account and sign-in pages and the public
+  pages pass the same automatic rules, down to a screen 320 px wide.
 - **No time limits.** Nothing in the app closes or expires while you are working.
 
 ## Known problems
@@ -31,7 +34,6 @@ These are real gaps. Help to fix them is very welcome.
 
 | Problem | Who it affects |
 | --- | --- |
-| **Arabic is not shown right to left.** The text is translated, but the layout is not mirrored. | Arabic readers |
 | **Annotations are not visible to screen readers.** The picture is one image named "Image viewer"; its arrows, text and shapes are not listed. | Blind and low-vision users |
 | **No screen reader testing on real systems yet** (VoiceOver, NVDA, Narrator, Orca). | Screen reader users |
 
@@ -42,6 +44,8 @@ These are real gaps. Help to fix them is very welcome.
   window in light, dark and Arabic, an open picture, the command palette and Settings in light and dark), checks that the focus comes
   back when a dialog closes, and fails on any problem that is not already listed. The [Accessibility workflow](.github/workflows/a11y.yml) runs it on every pull
   request that changes `app/`.
+- **The same for the site.** [`app/e2e/site-a11y.mjs`](app/e2e/site-a11y.mjs) runs the site with made-up data and checks
+  its pages in light, dark, Arabic and at 320 px, on every pull request that changes `app/` or `site/`.
 - **Run it yourself:**
 
   ```bash
@@ -63,7 +67,7 @@ These are real gaps. Help to fix them is very welcome.
 - Keep the visible focus ring; do not remove `:focus-visible` outlines.
 - Check new colours for a 4.5:1 contrast ratio (3:1 for large text and icons).
 - Run `make a11y` before you open a pull request that changes the interface. If you fix a known problem, remove its
-  entry from `KNOWN` in `app/e2e/a11y.mjs` and from the table above.
+  entry from `KNOWN` in `app/e2e/a11y.mjs` (or `app/e2e/site-a11y.mjs`) and from the table above.
 
 ## Report a problem
 

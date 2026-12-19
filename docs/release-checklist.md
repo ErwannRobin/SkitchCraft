@@ -36,6 +36,7 @@ and goes through every step below.
 ## 4. Before the public release
 
 - [ ] Legal texts reviewed (terms, privacy).
+- [ ] The owner part of `docs/cloud-quality-gate.md` is ticked and signed.
 - [ ] Mail delivery checked (SPF, DKIM, DMARC; a sign-in mail reaches Gmail, Outlook and iCloud).
 - [ ] Link previews checked in Slack, Discord, X, LinkedIn, iMessage, WhatsApp and Teams.
 - [ ] Abuse rules in place (reports read, the admin's remove action tried).
@@ -52,6 +53,10 @@ and goes through every step below.
 ## 6. Pro, from the service
 
 - [ ] A full real payment and a refund, end to end.
+- [ ] Stripe allows one subscription per customer (a setting of Checkout in the Stripe dashboard: find it there, the name
+      may differ). Two payment pages open at once could otherwise make two.
+- [ ] Someone reads the `refund_due` events (admin page, Cloud log): a payment made after its account was deleted. The
+      subscription is cancelled by the service; the money is given back by hand in Stripe.
 - [ ] Pro switched on from the service (Stripe prices set, `features.purchases` true), with no new app release.
 
 ## 7. Announcement
