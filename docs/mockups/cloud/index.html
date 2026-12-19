@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkitchCraft Cloud mock-ups</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="mockup.css">
+<script src="strings.js" defer></script>
+<script src="mockup.js" defer></script>
+</head>
+<body>
+<main class="mk-main">
+  <h1>SkitchCraft Cloud: the app's sharing surfaces</h1>
+  <p class="mk-lede">Mission 0.4a of issue #287: static mock-ups for review, before any code. Each page shows every state of one surface inside a fake SkitchCraft window. Tokens and components come from <code>docs/ui/cloud.md</code>; the words from <code>docs/i18n/cloud-glossary.md</code>.</p>
+  <p class="mk-lede">Use the toolbar above on any page: theme, direction, a language sample and reduced motion. The choice is remembered across pages.</p>
+
+  <nav class="gal" aria-label="Mock-ups" style="margin-top:20px">
+    <a href="first-share.html"><b data-i18n>Share a link to this picture</b><span>First-share sheet (§3.2): preview with redactions burned in, three facts, "Keep an editable copy", "How it works".</span><small>Default, switch on, loading, offline, error, Pro, empty</small></a>
+    <a href="result-popover.html"><b>Result popover</b><span>Under the Share link button (§3.3): progress, link copied, copy actions, folder and tags, the strip on Free.</span><small>Uploading, done, editable copy following, partial, Free ×2, error, 426, key_revoked, 429, storage full, offline</small></a>
+    <a href="shared-chip.html"><b>Shared chip</b><span>In the top bar when the picture has a link (§3.3): views, copy, open, delete, "Changed since shared".</span><small>None, closed, menu, loading, changed, offline, link deleted, Undo</small></a>
+    <a href="sign-in.html"><b data-i18n>Sign in to SkitchCraft Cloud</b><span>E-mail link or the 6-digit code from the mail (§3.7), and the signed-in moment.</span><small>Address, sending, bad address, waiting, send again, checking, wrong code, expired, offline, signed in ×2</small></a>
+    <a href="account-panel.html"><b data-i18n>Account</b><span>The account's own panel (§3.5): e-mail, plan, storage meter, devices, sign out, delete account (asks twice).</span><small>Free, Pro, loading, error, offline, meter ×4, sign out, delete ×2, deleted</small></a>
+    <a href="plan-sheet.html"><b data-i18n>SkitchCraft Cloud plans</b><span>Plans drawn from the service list (§3.8), checkout, celebration, failed payment, leaving, Mac App Store.</span><small>Free, loading, error, waiting, celebration ×2, Pro, past_due, leaving, App Store</small></a>
+  </nav>
+
+  <section class="mk-box">
+    <h2>How these mock-ups are built</h2>
+    <ul>
+      <li><code>tokens.css</code>: a mock-up copy of the <code>--sc-*</code> tokens (light, and dark through <code>[data-theme=dark]</code>). The production file will be <code>site/public/cloud-tokens.css</code>.</li>
+      <li><code>mockup.css</code>: the components of <code>docs/ui/cloud.md</code> §4 and the fake window (its editor chrome copies <code>app/src/styles.css</code>).</li>
+      <li><code>mockup.js</code>: the toolbar, the fake service answer (<code>config</code>: prices, quotas, counts, dates) and its Intl formatting. No figure is written in a text (principle 6).</li>
+      <li><code>strings.js</code>: the language samples (German, Arabic, Japanese) of the main labels, with the glossary's words. Strings without a sample stay in English.</li>
+      <li>Grey italics under an error title stand for the service's own <code>message</code>.</li>
+      <li>Plain HTML, CSS and JS: open the files straight from disk, no server, no network.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

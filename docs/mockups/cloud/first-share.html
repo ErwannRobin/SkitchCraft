@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First-share sheet · SkitchCraft Cloud mock-ups</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="mockup.css">
+<style>.fs .preview .picwrap { max-width: 280px; }</style>
+<script src="strings.js" defer></script>
+<script src="mockup.js" defer></script>
+</head>
+<body data-home="1">
+<main class="mk-main fs">
+  <h1>First-share sheet</h1>
+  <p class="mk-lede">Issue #287 §3.2. Shown the first time a picture is shared, with no account. It replaces today's two dialogs. The preview is the exact picture that will be uploaded: redactions burned in and, on Free, the SkitchCraft strip. Limits are not listed here; they are explained when one is met.</p>
+  <p class="mk-states"><b>States:</b> loading (preview skeleton) · empty (no picture: Share link disabled) · error (preview failed, with Try again) · offline (banner, Share link disabled with the reason) · partial: n/a · success (the sheet closes and the result popover opens, see <a href="result-popover.html">result popover</a>).</p>
+
+  <div class="mk-grid">
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Default</span>Free, no account, switch off<small>One primary action. "How it works" opens the /cloud page. Esc and Cancel close; focus returns to the Share link button.</small></figcaption>
+      <div class="win tall" data-pressed>
+        <div class="scrim">
+          <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fs1">
+            <div class="sheet-head"><h2 id="fs1" data-i18n>Share a link to this picture</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body">
+              <div class="preview"><span data-picture="strip"></span><p class="preview-cap" data-i18n>This is exactly what people with the link will see.</p></div>
+              <ul class="facts">
+                <li><i data-icon="globe"></i><span data-i18n>Anyone with the link can see this picture.</span></li>
+                <li><i data-icon="redact"></i><span data-i18n>Hidden parts are burned in. Nobody can recover them.</span></li>
+                <li><i data-icon="trash"></i><span data-i18n>You can delete the link at any time.</span></li>
+              </ul>
+              <label class="sc-switch"><input type="checkbox" role="switch"><span class="txt"><b data-i18n>Keep an editable copy (private to you)</b><span data-i18n>Open it again later with its annotations, on any device.</span></span></label>
+            </div>
+            <div class="sheet-foot"><a class="sc-btn quiet link" href="#" data-i18n>How it works</a><span class="grow"></span><button type="button" class="sc-btn quiet" data-i18n>Cancel</button><button type="button" class="sc-btn primary"><i data-icon="link"></i><span data-i18n>Share link</span></button></div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Default</span>Switch on<small>The switch decides the mode for this share and becomes the default (same local preference keys as today). ⇧⌘U then shares in this mode.</small></figcaption>
+      <div class="win tall" data-pressed>
+        <div class="scrim">
+          <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fs2">
+            <div class="sheet-head"><h2 id="fs2" data-i18n>Share a link to this picture</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body">
+              <div class="preview"><span data-picture="strip"></span><p class="preview-cap" data-i18n>This is exactly what people with the link will see.</p></div>
+              <ul class="facts">
+                <li><i data-icon="globe"></i><span data-i18n>Anyone with the link can see this picture.</span></li>
+                <li><i data-icon="redact"></i><span data-i18n>Hidden parts are burned in. Nobody can recover them.</span></li>
+                <li><i data-icon="trash"></i><span data-i18n>You can delete the link at any time.</span></li>
+              </ul>
+              <label class="sc-switch"><input type="checkbox" role="switch" checked><span class="txt"><b data-i18n>Keep an editable copy (private to you)</b><span data-i18n>Open it again later with its annotations, on any device.</span></span></label>
+            </div>
+            <div class="sheet-foot"><a class="sc-btn quiet link" href="#" data-i18n>How it works</a><span class="grow"></span><button type="button" class="sc-btn quiet" data-i18n>Cancel</button><button type="button" class="sc-btn primary"><i data-icon="link"></i><span data-i18n>Share link</span></button></div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Loading</span>Preview being prepared<small>Skeleton of the picture's size, shown after 150 ms only. Share link stays available: the preview is a courtesy, not a gate.</small></figcaption>
+      <div class="win tall" data-pressed>
+        <div class="scrim">
+          <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fs3" aria-busy="true">
+            <div class="sheet-head"><h2 id="fs3" data-i18n>Share a link to this picture</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body">
+              <div class="preview"><div class="skel" style="width:280px;max-width:100%;aspect-ratio:400/262"></div><p class="preview-cap" data-i18n>Preparing the preview…</p></div>
+              <ul class="facts">
+                <li><i data-icon="globe"></i><span data-i18n>Anyone with the link can see this picture.</span></li>
+                <li><i data-icon="redact"></i><span data-i18n>Hidden parts are burned in. Nobody can recover them.</span></li>
+                <li><i data-icon="trash"></i><span data-i18n>You can delete the link at any time.</span></li>
+              </ul>
+              <label class="sc-switch"><input type="checkbox" role="switch"><span class="txt"><b data-i18n>Keep an editable copy (private to you)</b><span data-i18n>Open it again later with its annotations, on any device.</span></span></label>
+            </div>
+            <div class="sheet-foot"><a class="sc-btn quiet link" href="#" data-i18n>How it works</a><span class="grow"></span><button type="button" class="sc-btn quiet" data-i18n>Cancel</button><button type="button" class="sc-btn primary"><i data-icon="link"></i><span data-i18n>Share link</span></button></div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Offline</span>No connection<small>The facts and the switch stay readable. Share link is disabled with the reason next to it (aria-describedby). It turns back on by itself when the connection returns.</small></figcaption>
+      <div class="win tall" data-pressed>
+        <div class="scrim">
+          <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fs4">
+            <div class="sheet-head"><h2 id="fs4" data-i18n>Share a link to this picture</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body">
+              <div class="sc-banner warning" role="status"><i data-icon="offline"></i><div class="grow"><p id="fs4r" data-i18n>You are offline. Share link needs a connection.</p></div></div>
+              <div class="preview"><span data-picture="strip"></span></div>
+              <ul class="facts">
+                <li><i data-icon="globe"></i><span data-i18n>Anyone with the link can see this picture.</span></li>
+                <li><i data-icon="redact"></i><span data-i18n>Hidden parts are burned in. Nobody can recover them.</span></li>
+                <li><i data-icon="trash"></i><span data-i18n>You can delete the link at any time.</span></li>
+              </ul>
+              <label class="sc-switch"><input type="checkbox" role="switch"><span class="txt"><b data-i18n>Keep an editable copy (private to you)</b><span data-i18n>Open it again later with its annotations, on any device.</span></span></label>
+            </div>
+            <div class="sheet-foot"><a class="sc-btn quiet link" href="#" data-i18n>How it works</a><span class="grow"></span><button type="button" class="sc-btn quiet" data-i18n>Cancel</button><button type="button" class="sc-btn primary" aria-disabled="true" aria-describedby="fs4r"><i data-icon="link"></i><span data-i18n>Share link</span></button></div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Error</span>The preview could not be made<small>Never share a picture the user has not seen: Share link waits for the preview. Way out: Try again, or Cancel.</small></figcaption>
+      <div class="win tall" data-pressed>
+        <div class="scrim">
+          <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fs5">
+            <div class="sheet-head"><h2 id="fs5" data-i18n>Share a link to this picture</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body">
+              <div class="preview" style="min-height:190px">
+                <div class="sc-banner danger" role="alert" style="width:100%"><i data-icon="erroc"></i><div class="grow"><p data-i18n>The preview could not be made.</p><p data-i18n>Nothing was uploaded.</p></div><button type="button" class="sc-btn quiet small"><i data-icon="retry"></i><span data-i18n>Try again</span></button></div>
+              </div>
+              <ul class="facts">
+                <li><i data-icon="globe"></i><span data-i18n>Anyone with the link can see this picture.</span></li>
+                <li><i data-icon="redact"></i><span data-i18n>Hidden parts are burned in. Nobody can recover them.</span></li>
+                <li><i data-icon="trash"></i><span data-i18n>You can delete the link at any time.</span></li>
+              </ul>
+            </div>
+            <div class="sheet-foot"><a class="sc-btn quiet link" href="#" data-i18n>How it works</a><span class="grow"></span><button type="button" class="sc-btn quiet" data-i18n>Cancel</button><button type="button" class="sc-btn primary" aria-disabled="true"><i data-icon="link"></i><span data-i18n>Share link</span></button></div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Variant</span>Signed in on Pro<small>Same sheet, no strip in the preview: the preview always matches the plan the service reports.</small></figcaption>
+      <div class="win tall" data-pressed>
+        <div class="scrim">
+          <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fs6">
+            <div class="sheet-head"><h2 id="fs6" data-i18n>Share a link to this picture</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body">
+              <div class="preview"><span data-picture=""></span><p class="preview-cap" data-i18n>This is exactly what people with the link will see.</p></div>
+              <ul class="facts">
+                <li><i data-icon="globe"></i><span data-i18n>Anyone with the link can see this picture.</span></li>
+                <li><i data-icon="redact"></i><span data-i18n>Hidden parts are burned in. Nobody can recover them.</span></li>
+                <li><i data-icon="trash"></i><span data-i18n>You can delete the link at any time.</span></li>
+              </ul>
+              <label class="sc-switch"><input type="checkbox" role="switch" checked><span class="txt"><b data-i18n>Keep an editable copy (private to you)</b><span data-i18n>Open it again later with its annotations, on any device.</span></span></label>
+            </div>
+            <div class="sheet-foot"><a class="sc-btn quiet link" href="#" data-i18n>How it works</a><span class="grow"></span><button type="button" class="sc-btn quiet" data-i18n>Cancel</button><button type="button" class="sc-btn primary"><i data-icon="link"></i><span data-i18n>Share link</span></button></div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Empty</span>No picture open<small>No sheet: the Share link button is disabled until a picture is open (as today).</small></figcaption>
+      <div class="win short" data-empty></div>
+    </figure>
+  </div>
+</main>
+</body>
+</html>
