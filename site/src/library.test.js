@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import worker from "./worker.js";
 import { DEVICE_KEY, OTHER_KEY, fakeEmail, makePng, makeShareEnv } from "./share.fakes.js";
 import { checkDocument } from "./share.js";
-import { filterItems } from "./library.js";
 import { runShareJobs } from "./share-jobs.js";
 
 const ORIGIN = "https://skitchcraft.example";
@@ -269,7 +268,7 @@ test("the web library: the app's one-time link signs the browser in, and the pag
   assert.ok(html.includes(`/library/document/${pub.id}`), "the editable file of the full-sync share");
   assert.equal(html.match(/\/library\/document\//g).length, 1, "only the full-sync share has one");
   assert.ok(html.includes(pub.permanent_url));
-  assert.ok(html.includes("Full sync"));
+  assert.ok(html.includes("Editable copy"));
   assert.ok(html.includes('<script type="module" src="/library.js">'));
 
   const search = await (await page(env, "/library?q=second&sort=oldest", { cookie })).text();
@@ -322,7 +321,7 @@ test("the web library: changes need a page of this site, and act on the owner's 
 
   // Pro needs an account: a device's session is sent back with a note.
   const pro = await page(env, "/library/action", { cookie, method: "POST", form: { do: "checkout-month" } });
-  assert.equal(pro.headers.get("Location"), "/library?done=pro");
+  assert.equal(pro.headers.get("Location"), "/library/account?done=pro");
 
   const out = await page(env, "/library/action", { cookie, method: "POST", form: { do: "sign-out" } });
   assert.match(out.headers.get("Set-Cookie"), /Max-Age=0/);
@@ -391,18 +390,6 @@ test("the web library follows a device that later signed in to an account", asyn
   const html = await (await page(env, "/library", { cookie })).text();
   assert.ok(html.includes("Signed in as ada@example.com"));
   assert.ok(html.includes("Mine") && html.includes("Checkout redesign"));
-});
-
-test("the library's search and sort follow the app's", () => {
-  const items = [
-    { id: "a", title: "Beta", url: "u/a", created_at: "2026-01-02", views: 1, bytes: 10, document_bytes: 0 },
-    { id: "b", title: "Alpha", url: "u/b", created_at: "2026-01-01", views: 5, bytes: 5, document_bytes: 50 },
-  ];
-  assert.deepEqual(filterItems(items, "", "newest").map((x) => x.id), ["a", "b"]);
-  assert.deepEqual(filterItems(items, "", "views").map((x) => x.id), ["b", "a"]);
-  assert.deepEqual(filterItems(items, "", "size").map((x) => x.id), ["b", "a"]);
-  assert.deepEqual(filterItems(items, "", "title").map((x) => x.id), ["b", "a"]);
-  assert.deepEqual(filterItems(items, "ALP", "newest").map((x) => x.id), ["b"]);
 });
 
 test("Cloudflare runs the Worker first for every library address (static files are served first otherwise)", async () => {

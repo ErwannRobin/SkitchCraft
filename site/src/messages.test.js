@@ -262,10 +262,11 @@ test("storage reminders: at 80 % once, then full when a share is refused; re-arm
     const { url } = await res.json();
     return call(env, new Request(url));
   })()).headers.get("Set-Cookie"))[1];
-  const library = await (await call(env, new Request(`${ORIGIN}/library`, { headers: { Cookie: cookie } }))).text();
+  // The preferences are on the account page (decision 18).
+  const library = await (await call(env, new Request(`${ORIGIN}/library/account`, { headers: { Cookie: cookie } }))).text();
   assert.match(library, /name="storage" value="1" checked/);
   const saved = await form(env, "/library/action", "do=mails&expiry=1", { Cookie: cookie });
-  assert.equal(saved.headers.get("Location"), "/library?done=mails");
+  assert.equal(saved.headers.get("Location"), "/library/account?done=mails");
   assert.deepEqual({ ...env.SHARE_DB.sqlite.prepare("SELECT mail_expiry, mail_storage FROM accounts").get() }, { mail_expiry: 1, mail_storage: 0 });
   size(9_990);
   from = env.EMAIL.sent.length;

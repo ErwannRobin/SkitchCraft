@@ -724,7 +724,7 @@ test("the web library deletes the account after asking twice, with no script", a
   const linked = await (await api(env, "/api/account/web-link", { method: "POST" })).json();
   const opened = await get(env, path(linked.url) + new URL(linked.url).search);
   const cookie = /^(__Host-sc_library=[^;]*)/.exec(opened.headers.get("Set-Cookie"))[1];
-  const library = await (await get(env, "/library", { Cookie: cookie })).text();
+  const library = await (await get(env, "/library/account", { Cookie: cookie })).text();
   assert.ok(library.includes('href="/library/delete-account"'));
   const first = await (await get(env, "/library/delete-account", { Cookie: cookie })).text();
   assert.ok(first.includes("Your 2 pictures, their links and editable copies") && first.includes("Your subscription, which ends today"));

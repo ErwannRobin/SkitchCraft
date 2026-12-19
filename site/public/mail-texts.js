@@ -45,7 +45,7 @@ export const MAIL_TEXTS = [
   key('Turn off storage reminders'),
   key('Welcome to Pro'),
   key('No strip, {storage} of storage, and links kept for as long as you subscribe.'),
-  key('Renews on {date} for {price}'),
+  key('Renews on {date} for {price}'), key('Renews on {date}.'),
   key('You are on Pro'),
   key('Thank you. Pro is active on every device where you are signed in.'),
   key('No strip, also on pictures already shared'),

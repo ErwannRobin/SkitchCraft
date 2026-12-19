@@ -720,7 +720,7 @@ const likePattern = (q) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
  * One page of an owner's publications. `params`: URLSearchParams of the request. Throws "bad_request" on a value it
  * cannot read. With no parameter: the first `listLimit` publications, newest first (S3).
  */
-export async function listPublications(env, owner, params) {
+export async function listPublications(env, owner, params, { expiringWithin = 0 } = {}) {
   const L = limits(env);
   const sort = params.get("sort") || "newest";
   if (!LIST_SORTS[sort]) throw new Error("bad_request");
@@ -755,6 +755,15 @@ export async function listPublications(env, owner, params) {
     where.push("EXISTS (SELECT 1 FROM publication_tags pt JOIN tags t ON t.id = pt.tag_id WHERE pt.publication_id = p.id AND t.name_key = ?)");
     args.push(key);
   }
+  // The web library's "Expiring soon" (not a parameter of the app's API): live pictures of a plan that expires, whose
+  // expiry is within `expiringWithin` ms. A paid plan's pictures never expire: none.
+  if (expiringWithin > 0) {
+    if (isPaid(owner.plan)) where.push("0");
+    else {
+      where.push("p.status = 'active' AND p.expires_at IS NOT NULL AND p.expires_at <= ?");
+      args.push(now(env) + expiringWithin);
+    }
+  }
   const total = await count(env, `SELECT COUNT(*) AS n FROM publications p WHERE ${where.join(" AND ")}`, ...args);
 
   const order = LIST_SORTS[sort];
@@ -783,15 +792,24 @@ async function handleList(request, env, key) {
   const owner = await ownerOfKey(env, key);
   if (!owner) return json({ exports: [], next_cursor: null, total: 0 });
   const url = new URL(request.url);
+  const page = await ownedPage(env, owner, url.searchParams, url.origin);
+  return page ? json({ exports: page.items, next_cursor: page.next_cursor, total: page.total }) : apiError("bad_request", 400);
+}
+
+/**
+ * One page of an owner's publications as the owner sees them (describeOwned): `{items, next_cursor, total}`, or null
+ * when a parameter cannot be read. Shared by the app's API and the web library (src/library.js).
+ */
+export async function ownedPage(env, owner, params, origin, options = {}) {
   let page;
   try {
-    page = await listPublications(env, owner, url.searchParams);
+    page = await listPublications(env, owner, params, options);
   } catch (error) {
-    if (error.message === "bad_request") return apiError("bad_request", 400);
+    if (error.message === "bad_request") return null;
     throw error;
   }
-  const exports = await Promise.all(page.rows.map((r) => describeOwned(env, url.origin, r)));
-  return json({ exports, next_cursor: page.next_cursor, total: page.total });
+  const items = await Promise.all(page.rows.map((r) => describeOwned(env, origin, r)));
+  return { items, next_cursor: page.next_cursor, total: page.total };
 }
 
 // ---- changing a picture's facts (5.3 H, R) ----
@@ -921,7 +939,11 @@ const CHANGE_STATUS = { bad_request: 400, invalid_name: 400, too_many_tags: 400,
 
 /** PATCH /api/share/exports/<id>: changes the facts given, answers the publication. */
 async function handlePatch(request, env, key, publicId) {
-  const owner = await ownerOfKey(env, key);
+  return patchPicture(request, env, await ownerOfKey(env, key), publicId);
+}
+
+/** PATCH of one publication for `owner` (the app's key or a web library session): the change, then the publication. */
+export async function patchPicture(request, env, owner, publicId) {
   if (!owner || !isPublicId(publicId)) return apiError("not_found", 404);
   let change;
   try {
@@ -943,7 +965,11 @@ async function handlePatch(request, env, key, publicId) {
  * Whatever the number of ids, it makes a bounded number of calls (Workers limit subrequests per request).
  */
 async function handleBatch(request, env, ctx, key) {
-  const owner = await ownerOfKey(env, key);
+  return batchPictures(request, env, ctx, await ownerOfKey(env, key));
+}
+
+/** POST …/batch for `owner` (the app's key or a web library session; null: an owner never seen). */
+export async function batchPictures(request, env, ctx, owner) {
   const L = limits(env);
   let ids, change;
   try {
@@ -1172,7 +1198,11 @@ async function handleDocumentPut(request, env, ctx, key, publicId) {
 
 /** DELETE /api/share/exports/<id>/document: removes the editable copy only; the picture and its link stay. */
 async function handleDocumentDelete(request, env, key, publicId) {
-  const owner = await ownerOfKey(env, key);
+  return deleteDocument(env, await ownerOfKey(env, key), publicId);
+}
+
+/** Removes the editable copy of `publicId` for `owner` (the app's key or a web library session): 204, or 404. */
+export async function deleteDocument(env, owner, publicId) {
   if (!owner || !isPublicId(publicId)) return apiError("not_found", 404);
   const row = await env.SHARE_DB.prepare("SELECT id, document_key FROM publications WHERE public_id = ? AND owner_id = ? AND status = 'active'").bind(publicId, owner.id).first();
   if (!row) return apiError("not_found", 404);
