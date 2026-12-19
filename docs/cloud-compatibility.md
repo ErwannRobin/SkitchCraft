@@ -79,7 +79,8 @@ enumeration values use the fallback of the table below.
 - Good: `accountFromWire` reads every field with a default (`num`, `str`).
 - Bad: a `struct` that requires `url`, `format`, `width`, `height`, `bytes`, `created_at`: one publication without
   `width` makes the whole list fail. (`struct Publication` in `publish.rs` did until 1.3; it now requires only `id`,
-  and the list skips an entry it cannot read.)
+  and the list skips an entry it cannot read. Since 1.9 a field of an odd type or `null`, such as `width: null` for a
+  later kind, gives its default instead of costing the whole entry: `lenient` in `publish.rs`.)
 
 **C2 No address is built by the app** beyond the API paths. It uses the addresses the service returns.
 - Good: the app copies `url` and `permanent_url` from the answer.
@@ -87,7 +88,10 @@ enumeration values use the fallback of the table below.
 
 **C3 No service fact in an app string.** Figures come from the service; the fallback text has no figure.
 - Good: "This picture is too large to share." followed by the limit read from `limits.max_bytes`.
-- Bad: today's "25 MB and 100 megapixels at most" and "100 MB at most" in `cloudErrorMessage`.
+- Bad: "25 MB and 100 megapixels at most" and "100 MB at most" written in `cloudErrorMessage` (until 1.2).
+- Since 1.9 the check before an upload (`check_limits` in `publish.rs`) also uses the limits of the last
+  configuration the service gave, so a limit the service raises is not refused by the app first. The built-in
+  values are only used until the service answers.
 
 **C4 An unknown error** shows the service's `message` when there is one, and respects `Retry-After`.
 - Good: a new `error` `"region_blocked"` with a `message` in the user's language is shown as is.
@@ -98,34 +102,40 @@ enumeration values use the fallback of the table below.
 - Bad: today a `426` falls into `unavailable`: "Sharing failed. Try again later."
 
 **C6 A missing endpoint or field hides the feature.** It never crashes. Causes: an older service, a preview, a rollback.
-- Good: `/api/share/folders` answers 404, so the sidebar shows no folders.
+- Good: `/api/share/folders` answers 404, so the sidebar shows no folders. (Built in 1.9: `cloud_library_folders` and
+  `cloud_library_tags` read a `404` or `405` as an empty list. The configuration, the account and the notices already
+  fall back to the last good copy, the defaults or nothing.)
 - Bad: an error dialog on every start because `config` is missing.
 
 ### Fallbacks for enumerations (S2, C1)
 
 Known values are read from the code of `main` today. The fallback is what the first released client must do with any
-other value. Package 1 (mission 1.9) builds these in `app/src/lib/cloud.ts` and `publish.rs`.
+other value. Mission 1.9 checked each one in `app/src/lib/cloud.ts` and the Rust layer (`publish.rs`,
+`cloud_account.rs`, `cloud_library.rs`); the future-answer tests are in `cloud.test.ts` ("future answers") and the Rust
+modules' tests. The Rust layer passes the account, the configuration and sign-in answers through as JSON, so their
+enumerations are read only in `cloud.ts`.
 
 | Enumeration | Where | Known values today | Fallback for an unknown value |
 | --- | --- | --- | --- |
-| publication `status` | `describe()` in `share.js` | `active`, `expired`, `deleted`, `removed` | not live: hidden from the preview (`libraryPreview` keeps only `active`), no copy or open action |
+| publication `status` | `describe()` in `share.js` | `active`, `expired`, `deleted`, `removed` | not live: hidden from the preview (`libraryPreview` keeps only `active`), no copy or open action. A missing or odd one reads as `""` (not live) in both readers |
 | `plan` | `accountState()` in `account.js` | `free`, `pro`, `studio` | show `plan_label` from the service (else the id); read capabilities (`watermark`, `storage.limit`, `retention_days`, `plan_rank`, `can_upgrade_to`), never `plan === "pro"`. Done in 1.2 (`accountFromWire`) |
 | `plans[].id` (config) | `planCatalog()` in `cloud-config.js` | `free`, `pro`, `studio` | drawn like any other, in the list's order, from its `label`, `rank` and capabilities; offered only when `available` |
-| `format` | `FORMATS` in `share-image.js` | `png`, `jpeg`, `webp` | show the file through its `url` only; never guess an extension |
+| `format` | `FORMATS` in `share-image.js` | `png`, `jpeg`, `webp` | show the file through its `url` only; never guess an extension. The app reads it as a string and never acts on it |
 | `kind` (new, 5.3 F) | publications | `image` | a generic card; the file is never put in an `<img>`, not even its `thumb_url`. Done in 1.3 (`thumbnailOf` in `cloud.ts`) |
 | list `sort` (new, 5.3 G) | `GET /api/share/exports?sort=` | `newest`, `oldest`, `title`, `views`, `size`, `expiry` | a request: the service answers `400 bad_request` to a value it does not know, so the app only sends values it got from this list |
 | sidecar annotation `kind` | `buildSidecar` | `arrow`, `rect`, `ellipse`, `text`, `marker`, `stamp`, `emoji`, `highlight`, `redaction`, `pen`, `highlighter`, `image` | stored as it came; readers give `{kind: "generic", original_kind}` with its place, colour and text (5.3 O). Done in 1.7 (`readSidecar` in `share.js`, `sidecarFromWire` in `cloud.ts`) |
-| `subscription.status` | Stripe, via `billing.js` | `active`, `trialing`, `past_due` (count as Pro), then `canceled`, `unpaid`, `incomplete`, `incomplete_expired`, `paused` | show nothing about it; the plan and the capabilities decide what is shown |
+| `subscription.status` | Stripe, via `billing.js` | `active`, `trialing`, `past_due` (count as Pro), then `canceled`, `unpaid`, `incomplete`, `incomplete_expired`, `paused` | show nothing about it; the plan and the capabilities decide what is shown (the app only tests `!== 'canceled'` to list the subscription among what a deletion erases) |
 | `subscription.interval` | Stripe | `month`, `year` | no interval shown |
 | `subscription.plan` (new, 1.2) | `planOfPrice()` in `billing.js` | `pro`, `studio` | not shown; the account's `plan_label` is |
 | sign-in `status` | `GET /api/account/sign-in/<id>` | `pending`, `done`, `expired`, `cancelled` | stop polling and show a generic error ("Signing in did not work. Try again."). Done in 1.5 (`signInStatusFromWire`, `pollSignIn` in `cloud.ts`) |
-| error `code` (body `error`) | `share.js`, `account.js`, `billing.js` | `bad_request`, `bad_sidecar`, `bad_document`, `length_required`, `too_large`, `too_many_pixels`, `unsupported_format`, `malformed`, `animated`, `quota_exceeded`, `rate_limited`, `busy`, `refused`, `suspended`, `unauthorized`, `not_found`, `method_not_allowed`, `unavailable`, `invalid_email`, `already_signed_in`, `not_signed_in`, `sign_in_required`, `already_pro`, `no_subscription`, `mail_failed`, `plan_unavailable` (1.2), `unsupported_field` (1.3; no longer answered since 1.4, kept), `folder_not_found`, `folder_depth`, `folder_cycle`, `too_many_folders`, `tag_not_found`, `too_many_tags`, `invalid_name` (1.4), `wrong_code`, `expired` (1.5), `sidecar_too_new` (1.7) | show `message` if there is one (C4), else the text of the HTTP status class: 4xx "could not be done", 5xx "try again later"; honour `Retry-After` and `action` |
+| error `code` (body `error`) | `share.js`, `account.js`, `billing.js` | `bad_request`, `bad_sidecar`, `bad_document`, `length_required`, `too_large`, `too_many_pixels`, `unsupported_format`, `malformed`, `animated`, `quota_exceeded`, `rate_limited`, `busy`, `refused`, `suspended`, `unauthorized`, `not_found`, `method_not_allowed`, `unavailable`, `invalid_email`, `already_signed_in`, `not_signed_in`, `sign_in_required`, `already_pro`, `no_subscription`, `mail_failed`, `plan_unavailable` (1.2), `unsupported_field` (1.3; no longer answered since 1.4, kept), `folder_not_found`, `folder_depth`, `folder_cycle`, `too_many_folders`, `tag_not_found`, `too_many_tags`, `invalid_name` (1.4), `wrong_code`, `expired` (1.5), `sidecar_too_new` (1.7) | show `message` if there is one (C4), else the text of the HTTP status class: 4xx "SkitchCraft Cloud could not do this." (since 1.9), 5xx "Sharing failed. Try again later."; honour `Retry-After` and `action` |
 | error codes added by package 1 | 5.3 D, E, J | `upgrade_required`, `key_revoked`, `wrong_code`, `expired`, `rate_limited` | as above |
 | `notices[].level` (new, 5.3 I) | account and config | `info`, `warning`, `error` | `info` |
 | `features.*` (config) | `serviceConfig()` in `cloud-config.js` | `publish`, `documents`, `purchases`, `upload_sessions`, `video` | an unknown feature is ignored; a missing one is off (`publish` and `documents`: on) |
 | health `status` (new, 5.3 S) | `/api/health` | `ok`, `degraded`, `down` | `degraded` |
 | health check `status` (1.8) | `/api/health` `checks.*` | `ok`, `degraded`, `down` | `degraded` |
 | observed part `status` (1.8) | `/api/health` `observed.*` | `ok`, `failed`, `stale`, `unknown` | `unknown` |
+| deep link path (1.9) | `skitchcraft://cloud/<path>` | `open`, `library`, `account` | the app comes to the front and does nothing more |
 
 The app's own codes (`offline`, `redaction_failed`, `rejected`, `not_found`, `too_large`, `unavailable` in
 `CmdError`) are internal to the app. They are not part of the contract.
@@ -175,6 +185,36 @@ Rules, permanent once released:
 - The service gives the link in its answers (`open_url` on a publication). The web page never builds it, so its form
   can evolve.
 
+What is built (mission 1.9):
+
+- **Parser and rate limit**: `app/src-tauri/src/deep_link.rs`. `parse` gives `open` (with a public id of the service's
+  form: 10 symbols of the alphabet of `site/src/share-ids.js`), `library` (with an optional folder id: letters,
+  digits, `_` and `-`, at most 64), `account`, or `Unknown`. `Unknown` covers another host or path, a missing or
+  malformed id, a known parameter given twice, a user name or a port, and a link over 2048 characters. A parameter
+  this version does not know is ignored (decision 72). Rate limits: 5 `open` a minute, 20 other links a minute
+  (decision 71); over the limit the app only comes to the front.
+- **Where links come in**: macOS `RunEvent::Opened` (`windows.rs`); Windows and Linux a first launch's arguments
+  (`lib.rs` setup) and a second launch's through the single-instance plugin (`windows.rs`). The link goes to the
+  focused window (else the last one, else a new one), which comes to the front. A window that does not listen yet
+  gets it when it calls `take_cloud_links`; the UI listens to the `cloud-link` event and reads it again with
+  `cloudLinkFromWire` (`cloud.ts`).
+- **Routing** (`followLink` in `App.tsx`): `open` opens the editable copy in a new window when the window holds a
+  picture or a video (`cloud_open_in_new_window`), else in this window. It looks the id up in the owner's list first
+  (`linkOpening`): an id not in the list, a picture without an editable copy or a kind this version does not know
+  shows a message and the Shared links sheet. The download is the existing `cloud_open_document`: the service's own
+  origin, this device's key. `library` opens the Shared links sheet (`folder` is kept for the library of package 4);
+  `account` opens it and reads the list and the account again (back from a sign-in or a payment).
+- **Registration in each build**: `plugins.deep-link.desktop.schemes` in `tauri.conf.json` (also in the Mac App Store
+  build, whose config only overrides the updater). The Tauri bundler writes `CFBundleURLTypes` in the app's
+  Info.plist (direct and Mac App Store builds), the `URL Protocol` registry keys in the NSIS installer (Windows), and
+  `x-scheme-handler/skitchcraft` with `Exec=… %U` in the desktop file of the .deb, .rpm and AppImage. The Flatpak
+  reuses the .deb's desktop file and sets `Exec=skitchcraft %U`
+  (`packaging/flatpak/com.skitchcraft.SkitchCraft.yml`). An AppImage also registers the scheme at each start
+  (`register_all` of `tauri-plugin-deep-link`), since no package installs its desktop file. With `%U` a file manager
+  may pass `file:` URLs: the app reads them as paths (`initial_paths_from_args`).
+- **Service**: `open_url` on every publication of the owner's answers (`describeOwned` in `site/src/share.js`: list,
+  publish, change, web library). It is never on a public page.
+
 ### Publications, the list and changes (5.3 F, G, H)
 
 A publication (`GET /api/share/exports`, `POST /api/share/exports`, `PATCH`) keeps every field of before and adds:
@@ -189,7 +229,9 @@ A publication (`GET /api/share/exports`, `POST /api/share/exports`, `PATCH`) kee
 - `thumb_url`, for the owner only: `/api/share/thumb/<id>?e=<expiry>&s=<signature>`, an HMAC-signed address valid until
   the end of the next UTC day (the same address all day). It needs no key, is never counted as a view and never moves
   the expiry. The app uses it as it comes and never builds it (C2); a missing one falls back to `raw_url`. It serves the
-  public rendition today (a small one: package 2).
+  public rendition today (a small one: package 2);
+- `open_url` (1.9), for the owner only: the app's link that opens the editable copy,
+  `skitchcraft://cloud/open?id=<public id>` today. The web library uses it as it comes (see "Deep link scheme").
 
 `GET /api/share/exports?limit=&cursor=&q=&sort=&folder=&tag=` answers `{exports, next_cursor, total}`:
 
