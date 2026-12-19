@@ -34,7 +34,7 @@ Not started. Each will be split into missions when package 1 is done.
 
 ## Open points found during review
 
-- Tags known by name in URLs (`/tags/<name>`): proposal to give tags an opaque id before the freeze.
+- ✅ Decided (19 Dec 2026): tags stay known by their name in URLs. Rules in `docs/cloud-compatibility.md` §8.
 - `POST /exports/batch` needs a maximum size from the config.
 - EU VAT (Stripe Tax / OSS) not covered by the plan.
 - GDPR data export not covered by the plan.
