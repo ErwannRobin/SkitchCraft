@@ -22,7 +22,7 @@ const ROUTES = [
   { path: "/api/share/exports", probe: "/api/share/exports", methods: ["GET", "POST"] },
   { path: "/api/share/exports/batch", probe: "/api/share/exports/batch", methods: ["POST"] },
   { path: "/api/share/exports/{id}", probe: "/api/share/exports/Ab3dEf7hJk", methods: ["PATCH", "DELETE"] },
-  { path: "/api/share/exports/{id}/document", probe: "/api/share/exports/Ab3dEf7hJk/document", methods: ["GET"] },
+  { path: "/api/share/exports/{id}/document", probe: "/api/share/exports/Ab3dEf7hJk/document", methods: ["GET", "PUT", "DELETE"] },
   { path: "/api/share/thumb/{id}", probe: "/api/share/thumb/Ab3dEf7hJk", methods: ["GET", "HEAD"] },
   { path: "/api/share/folders", probe: "/api/share/folders", methods: ["GET", "POST"] },
   { path: "/api/share/folders/{id}", probe: "/api/share/folders/f_abc", methods: ["PATCH", "DELETE"] },

@@ -33,14 +33,15 @@ function makeDocument(fill = "x", size = 64) {
   return out;
 }
 
-function publishWithDocument(bytes, document, { key = DEVICE_KEY, title = "Checkout redesign" } = {}) {
+/** The picture as the app sends it (multipart); `legacyDocument` adds the form part that was removed in 5.3 N. */
+function publishRequest(bytes, { key = DEVICE_KEY, title = "Checkout redesign", legacyDocument = null } = {}) {
   const boundary = "skitchcraft-test-boundary";
   const text = (s) => new TextEncoder().encode(s);
   const parts = [
     text(`--${boundary}\r\nContent-Disposition: form-data; name="image"; filename="picture.png"\r\nContent-Type: image/png\r\n\r\n`), bytes,
     text(`\r\n--${boundary}\r\nContent-Disposition: form-data; name="meta"\r\n\r\n${JSON.stringify({ title, app_version: "1.0.0" })}`),
   ];
-  if (document) parts.push(text(`\r\n--${boundary}\r\nContent-Disposition: form-data; name="document"; filename="document.skitchcraft"\r\nContent-Type: application/x-skitchcraft\r\n\r\n`), document);
+  if (legacyDocument) parts.push(text(`\r\n--${boundary}\r\nContent-Disposition: form-data; name="document"; filename="document.skitchcraft"\r\nContent-Type: application/x-skitchcraft\r\n\r\n`), legacyDocument);
   parts.push(text(`\r\n--${boundary}--\r\n`));
   const body = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   parts.reduce((at, p) => (body.set(p, at), at + p.length), 0);
@@ -49,6 +50,23 @@ function publishWithDocument(bytes, document, { key = DEVICE_KEY, title = "Check
     headers: { "CF-Connecting-IP": "198.51.100.7", "Content-Type": `multipart/form-data; boundary=${boundary}`, "Content-Length": String(body.length), Authorization: `Bearer ${key}` },
     body,
   });
+}
+
+/** PUT of an editable copy: `body` bytes (or a stream), with its length unless `length` is false or a number. */
+function putDocument(id, body, { key = DEVICE_KEY, length = true, version } = {}) {
+  const headers = { "CF-Connecting-IP": "198.51.100.7", "Content-Type": "application/x-skitchcraft" };
+  if (key) headers.Authorization = `Bearer ${key}`;
+  if (length !== false) headers["Content-Length"] = String(length === true ? body.length : length);
+  if (version !== undefined) headers["X-SkitchCraft-Document-Version"] = version;
+  return new Request(`${ORIGIN}/api/share/exports/${id}/document`, { method: "PUT", headers, body, duplex: "half" });
+}
+
+/** Shares the picture, then (when given) sends its editable copy apart, as the app does: the last answer. */
+async function shareWithCopy(env, bytes, document, options = {}) {
+  const res = await call(env, publishRequest(bytes, options));
+  if (!document || res.status >= 300) return res;
+  const pub = await res.json();
+  return call(env, putDocument(pub.id, document, options));
 }
 
 const api = (env, path, { key = DEVICE_KEY, method = "GET" } = {}) =>
@@ -92,20 +110,27 @@ test("a document must look like a .skitchcraft file", () => {
   assert.throws(() => checkDocument(zip), /bad_document/);
 });
 
-test("full sync: the editable document is stored with the picture, counted, and only its owner gets it back", async () => {
+test("editable copy: sent apart, stored, counted, and only its owner gets it back", async () => {
   const env = makeShareEnv();
   const doc = makeDocument("a", 1000);
-  const res = await call(env, publishWithDocument(makePng(40, 30), doc));
-  assert.equal(res.status, 201);
+  const shared = await call(env, publishRequest(makePng(40, 30)));
+  assert.equal(shared.status, 201);
+  const first = await shared.json();
+  assert.equal(first.editable, false, "the picture comes first, alone");
+  const res = await call(env, putDocument(first.id, doc, { version: "2" }));
+  assert.equal(res.status, 200);
   const pub = await res.json();
+  assert.equal(pub.id, first.id);
   assert.equal(pub.editable, true);
   assert.equal(pub.document_bytes, doc.length);
+  assert.equal(pub.document_version, 2);
   const account = await (await api(env, "/api/account")).json();
-  assert.equal(account.storage.used, makePng(40, 30).length + doc.length, "the document counts in the storage");
+  assert.equal(account.storage.used, makePng(40, 30).length + doc.length, "the copy counts in the storage");
 
   const got = await api(env, `/api/share/exports/${pub.id}/document`);
   assert.equal(got.status, 200);
   assert.equal(got.headers.get("Content-Type"), "application/x-skitchcraft");
+  assert.equal(got.headers.get("Content-Length"), String(doc.length));
   assert.match(got.headers.get("Content-Disposition"), /^attachment; .*Checkout%20redesign\.skitchcraft/);
   assert.match(got.headers.get("Cache-Control"), /no-store/);
   assert.deepEqual(new Uint8Array(await got.arrayBuffer()), doc);
@@ -114,41 +139,116 @@ test("full sync: the editable document is stored with the picture, counted, and 
   // No public address serves it.
   for (const p of [`/s/${pub.id}.skitchcraft`, `/s/${pub.id}/document`]) assert.notEqual((await page(env, p)).status, 200, p);
 
-  // The same picture shared again with a newer document: same link, document brought up to date.
+  // Sent again: the same result (idempotent), and a newer copy replaces the former one, which is erased.
+  assert.equal((await call(env, putDocument(pub.id, doc, { version: "2" }))).status, 200);
   const newer = makeDocument("b", 500);
-  const again = await call(env, publishWithDocument(makePng(40, 30), newer));
-  assert.equal(again.status, 200);
-  assert.equal((await again.json()).id, pub.id);
+  assert.equal((await call(env, putDocument(pub.id, newer))).status, 200);
   assert.deepEqual(new Uint8Array(await (await api(env, `/api/share/exports/${pub.id}/document`)).arrayBuffer()), newer);
-  // Shared again as a picture only: the document stays.
-  assert.equal((await (await call(env, publishWithDocument(makePng(40, 30), null))).json()).editable, true);
+  assert.equal([...env.SHARE.objects.keys()].filter((k) => k.startsWith("d/")).length, 1, "one copy stored");
+  assert.equal((await (await api(env, "/api/account")).json()).storage.used, makePng(40, 30).length + newer.length);
+  const listed = (await (await api(env, "/api/share/exports")).json()).exports[0];
+  assert.deepEqual([listed.editable, listed.document_bytes, listed.document_version], [true, newer.length, 1], "no version header: version 1");
+  // Shared again as a picture: same link, the copy stays.
+  const again = await call(env, publishRequest(makePng(40, 30)));
+  assert.equal(again.status, 200);
+  assert.equal((await again.json()).editable, true);
 
-  // Deleting drops the document too.
+  // Deleting the picture drops the copy too.
   assert.equal((await api(env, `/api/share/exports/${pub.id}`, { method: "DELETE" })).status, 204);
   assert.equal([...env.SHARE.objects.keys()].filter((k) => k.startsWith("d/")).length, 0);
   assert.equal((await api(env, `/api/share/exports/${pub.id}/document`)).status, 404);
+  assert.equal((await call(env, putDocument(pub.id, doc))).status, 404, "no copy for a deleted picture");
 });
 
-test("full sync: a file that is not a document is refused, and nothing is stored", async () => {
+test("editable copy: the form's document part is refused with a clear code", async () => {
   const env = makeShareEnv();
-  const res = await call(env, publishWithDocument(makePng(40, 30), makePng(8, 8)));
+  const res = await call(env, publishRequest(makePng(40, 30), { legacyDocument: makeDocument() }));
   assert.equal(res.status, 400);
-  assert.equal((await res.json()).error, "bad_document");
-  assert.equal(env.SHARE.objects.size, 0);
+  const body = await res.json();
+  assert.equal(body.error, "document_separate");
+  assert.match(body.message, /Update SkitchCraft/);
+  assert.equal(env.SHARE.objects.size, 0, "nothing stored");
 });
 
-test("full sync: the document counts against the plan's storage", async () => {
+test("editable copy: limits are checked on the declared length, before the body is read", async () => {
+  const env = makeShareEnv({ SHARE_LIMITS: JSON.stringify({ maxDocumentBytes: 5000 }) });
+  const pub = await (await call(env, publishRequest(makePng(40, 30)))).json();
+  let pulled = 0;
+  const stream = () => new ReadableStream({ pull(c) {
+    pulled++;
+    c.enqueue(makeDocument("z", 100));
+    c.close();
+  } }, { highWaterMark: 0 });
+  const over = await call(env, putDocument(pub.id, stream(), { length: 5001 }));
+  assert.deepEqual([over.status, (await over.json()).error], [413, "too_large"]);
+  const none = await call(env, putDocument(pub.id, stream(), { length: false }));
+  assert.deepEqual([none.status, (await none.json()).error], [411, "length_required"]);
+  assert.equal(pulled, 0, "the body was never read");
+  assert.equal((await call(env, putDocument(pub.id, makeDocument(), { version: "abc" }))).status, 400, "a malformed version");
+  assert.equal((await call(env, putDocument(pub.id, makeDocument(), { version: "0" }))).status, 400);
+  // Owner only: another device, no key.
+  assert.equal((await call(env, putDocument(pub.id, makeDocument(), { key: OTHER_KEY }))).status, 404);
+  assert.equal((await call(env, putDocument(pub.id, makeDocument(), { key: null }))).status, 401);
+  assert.equal([...env.SHARE.objects.keys()].filter((k) => k.startsWith("d/")).length, 0);
+});
+
+test("editable copy: a large copy is streamed to storage and checked from its ends only", async () => {
+  const env = makeShareEnv();
+  const pub = await (await call(env, publishRequest(makePng(40, 30)))).json();
+  const doc = makeDocument("q", 8 * 1024 * 1024);
+  const chunks = Math.ceil(doc.length / (1024 * 1024));
+  let sent = 0;
+  const body = new ReadableStream({ pull(c) {
+    if (sent >= chunks) return c.close();
+    c.enqueue(doc.subarray(sent * 1024 * 1024, (sent + 1) * 1024 * 1024));
+    sent++;
+  } });
+  const before = env.SHARE.reads;
+  const res = await call(env, putDocument(pub.id, body, { length: doc.length }));
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).document_bytes, doc.length);
+  assert.ok(env.SHARE.reads - before < 2 * 1024 * 1024, `the check read ${env.SHARE.reads - before} bytes back`);
+});
+
+test("editable copy: a file that is not a .skitchcraft is erased, and the former copy stays", async () => {
+  const env = makeShareEnv();
+  const pub = await (await call(env, publishRequest(makePng(40, 30)))).json();
+  const good = makeDocument("g", 100);
+  assert.equal((await call(env, putDocument(pub.id, good))).status, 200);
+  const res = await call(env, putDocument(pub.id, makePng(8, 8)));
+  assert.deepEqual([res.status, (await res.json()).error], [400, "bad_document"]);
+  assert.equal([...env.SHARE.objects.keys()].filter((k) => k.startsWith("d/")).length, 1, "the refused file is erased");
+  assert.deepEqual(new Uint8Array(await (await api(env, `/api/share/exports/${pub.id}/document`)).arrayBuffer()), good);
+});
+
+test("editable copy: it counts against the plan's storage, checked before streaming", async () => {
   const env = makeShareEnv({ SHARE_LIMITS: JSON.stringify({ freeStorageBytes: 3000 }) });
-  const res = await call(env, publishWithDocument(makePng(40, 30), makeDocument("c", 4000)));
+  const pub = await (await call(env, publishRequest(makePng(40, 30)))).json();
+  const res = await call(env, putDocument(pub.id, makeDocument("c", 4000)));
   assert.equal(res.status, 403);
   assert.equal((await res.json()).error, "quota_exceeded");
+  assert.equal([...env.SHARE.objects.keys()].filter((k) => k.startsWith("d/")).length, 0);
+});
+
+test("editable copy: DELETE removes the copy only", async () => {
+  const env = makeShareEnv();
+  const pub = await (await shareWithCopy(env, makePng(40, 30), makeDocument())).json();
+  assert.equal(pub.editable, true);
+  assert.equal((await api(env, `/api/share/exports/${pub.id}/document`, { method: "DELETE", key: OTHER_KEY })).status, 404, "owner only");
+  assert.equal((await api(env, `/api/share/exports/${pub.id}/document`, { method: "DELETE" })).status, 204);
+  assert.equal((await api(env, `/api/share/exports/${pub.id}/document`, { method: "DELETE" })).status, 204, "again: nothing to do");
+  assert.equal([...env.SHARE.objects.keys()].filter((k) => k.startsWith("d/")).length, 0);
+  const listed = (await (await api(env, "/api/share/exports")).json()).exports[0];
+  assert.deepEqual([listed.id, listed.status, listed.editable, listed.document_bytes, listed.document_version], [pub.id, "active", false, 0, null]);
+  assert.equal((await api(env, `/api/share/exports/${pub.id}/document`)).status, 404);
+  assert.equal((await api(env, `/api/share/exports/${pub.id}/document`, { method: "POST" })).status, 405);
 });
 
 test("the web library: the app's one-time link signs the browser in, and the page lists every detail", async () => {
   const env = makeShareEnv();
   assert.equal((await api(env, "/api/account/web-link", { method: "POST" })).status, 404, "nothing shared yet");
-  const pub = await (await call(env, publishWithDocument(makePng(40, 30), makeDocument()))).json();
-  await call(env, publishWithDocument(makePng(20, 20), null, { title: "Second <b>picture</b>" }));
+  const pub = await (await shareWithCopy(env, makePng(40, 30), makeDocument())).json();
+  await shareWithCopy(env, makePng(20, 20), null, { title: "Second <b>picture</b>" });
 
   const signedOut = await page(env, "/library");
   assert.equal(signedOut.status, 200);
@@ -184,8 +284,8 @@ test("the web library: the app's one-time link signs the browser in, and the pag
 
 test("the web library: changes need a page of this site, and act on the owner's pictures only", async () => {
   const env = makeShareEnv();
-  const mine = await (await call(env, publishWithDocument(makePng(40, 30), makeDocument()))).json();
-  const theirs = await (await call(env, publishWithDocument(makePng(30, 30), null, { key: OTHER_KEY }))).json();
+  const mine = await (await shareWithCopy(env, makePng(40, 30), makeDocument())).json();
+  const theirs = await (await shareWithCopy(env, makePng(30, 30), null, { key: OTHER_KEY })).json();
   const { cookie } = await openFromApp(env);
 
   const forged = await page(env, "/library/action", { cookie, method: "POST", form: { do: "delete", id: mine.id }, origin: "https://evil.example" });
@@ -231,7 +331,7 @@ test("the web library: changes need a page of this site, and act on the owner's 
 
 test("the web library: sign-in by e-mail for an account, with a click on the link's page", async () => {
   const env = makeShareEnv({ EMAIL: fakeEmail() });
-  await call(env, publishWithDocument(makePng(40, 30), null));
+  await shareWithCopy(env, makePng(40, 30), null);
   // Make the device an account (the app's sign-in, D21).
   const asked = await call(env, new Request(`${ORIGIN}/api/account/sign-in`, { method: "POST", headers: { Authorization: `Bearer ${DEVICE_KEY}`, "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.7" }, body: JSON.stringify({ email: "ada@example.com", device: "macOS" }) }));
   const { request } = await asked.json();
@@ -277,11 +377,11 @@ test("the web library: sign-in by e-mail for an account, with a click on the lin
 
 test("the web library follows a device that later signed in to an account", async () => {
   const env = makeShareEnv({ EMAIL: fakeEmail() });
-  await call(env, publishWithDocument(makePng(40, 30), null, { key: OTHER_KEY }));
+  await shareWithCopy(env, makePng(40, 30), null, { key: OTHER_KEY });
   const { cookie } = await openFromApp(env, OTHER_KEY);
   // The account is made by DEVICE_KEY, then OTHER_KEY signs in to it: its pictures move.
   for (const key of [DEVICE_KEY, OTHER_KEY]) {
-    if (key === DEVICE_KEY) await call(env, publishWithDocument(makePng(20, 20), null, { key, title: "Mine" }));
+    if (key === DEVICE_KEY) await shareWithCopy(env, makePng(20, 20), null, { key, title: "Mine" });
     const asked = await call(env, new Request(`${ORIGIN}/api/account/sign-in`, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.7" }, body: JSON.stringify({ email: "ada@example.com" }) }));
     const { request } = await asked.json();
     const token = /t=([A-Za-z0-9_-]{43})/.exec(env.EMAIL.sent.at(-1).text)[1];

@@ -72,7 +72,7 @@
         "tags": ["publications"],
         "operationId": "publish",
         "summary": "Publish a picture",
-        "description": "A multipart form: `image` (the picture), `meta` (JSON), and, today, an optional `document` (the editable .skitchcraft copy of a full sync). A first use of a device key registers the device. The same picture with the same title published again by the same owner gets the same publication (200).\n\nPENDING (mission 1.6, 5.3 N): the `document` part is to be removed before the release and the editable copy sent alone, streamed, with `PUT /api/share/exports/{id}/document`. Mission 1.6 updates this operation, the document path below and the fixtures.",
+        "description": "A multipart form: `image` (the picture) and `meta` (JSON): the picture and its facts only. The editable copy travels apart, streamed, with `PUT /api/share/exports/{id}/document` (5.3 N); a form that still holds a `document` part answers 400 document_separate. The whole form is at most `limits.max_bytes` plus 320 KiB (else 413 too_large before it is read). A first use of a device key registers the device. The same picture with the same title published again by the same owner gets the same publication (200), which keeps its editable copy.",
         "security": [{ "deviceKey": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/UserAgent" },
@@ -88,8 +88,7 @@
                 "required": ["image"],
                 "properties": {
                   "image": { "type": "string", "contentMediaType": "application/octet-stream", "description": "PNG, JPEG or WebP, at most `limits.max_bytes` and `limits.max_pixels`." },
-                  "meta": { "$ref": "#/components/schemas/UploadMeta" },
-                  "document": { "type": "string", "contentMediaType": "application/x-skitchcraft", "description": "PENDING (mission 1.6): removed before the release. The editable copy, at most `limits.max_document_bytes`.", "x-pending-change": "1.6" }
+                  "meta": { "$ref": "#/components/schemas/UploadMeta" }
                 }
               },
               "encoding": { "meta": { "contentType": "application/json" } }
@@ -98,7 +97,7 @@
         },
         "responses": {
           "201": { "description": "Published.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Publication" } } } },
-          "200": { "description": "The same picture was published before by this owner: its publication (a full sync brings its editable copy up to date).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Publication" } } } },
+          "200": { "description": "The same picture was published before by this owner: its publication, as it is (its editable copy stays).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Publication" } } } },
           "400": { "$ref": "#/components/responses/Error" },
           "401": { "$ref": "#/components/responses/Error" },
           "403": { "$ref": "#/components/responses/Error" },
@@ -112,7 +111,7 @@
           "503": { "$ref": "#/components/responses/Error" }
         },
         "x-error-codes": {
-          "bad_request": 400, "bad_sidecar": 400, "sidecar_too_new": 400, "bad_document": 400, "unauthorized": 401, "key_revoked": 401,
+          "bad_request": 400, "bad_sidecar": 400, "sidecar_too_new": 400, "document_separate": 400, "unauthorized": 401, "key_revoked": 401,
           "suspended": 403, "refused": 403, "quota_exceeded": 403, "method_not_allowed": 405, "length_required": 411, "too_large": 413,
           "too_many_pixels": 413, "unsupported_format": 415, "animated": 415, "malformed": 422, "upgrade_required": 426,
           "rate_limited": 429, "busy": 429, "unavailable": 503
@@ -185,13 +184,61 @@
       "get": {
         "tags": ["publications"],
         "operationId": "downloadDocument",
-        "summary": "The editable copy of a full-sync publication (its owner only)",
-        "description": "A download (`Content-Disposition: attachment`), never cached. 404 when it is another owner's, has none, or is no longer live.\n\nPENDING (mission 1.6, 5.3 N): this path also gets `PUT` (the streamed upload of the editable copy).",
-        "x-pending-change": "1.6",
+        "summary": "The editable copy of a publication (its owner only)",
+        "description": "A download (`Content-Disposition: attachment`, with `Content-Length`), streamed from storage, never cached. 404 when it is another owner's, has none, or is no longer live.",
         "security": [{ "deviceKey": [] }],
         "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
         "responses": {
           "200": { "description": "The .skitchcraft file.", "content": { "application/x-skitchcraft": { "schema": { "type": "string", "contentMediaType": "application/x-skitchcraft" } } } },
+          "401": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "unauthorized": 401, "key_revoked": 401, "not_found": 404, "method_not_allowed": 405, "upgrade_required": 426, "unavailable": 503 }
+      },
+      "put": {
+        "tags": ["publications"],
+        "operationId": "uploadDocument",
+        "summary": "Send or replace the editable copy (its owner only)",
+        "description": "The `.skitchcraft` file as the raw body, streamed straight to storage (5.3 N). Every limit is checked on `Content-Length` before a byte is read: required (411), at most `limits.max_document_bytes` (413 too_large), and the owner's storage, counting the copy it replaces (403 quota_exceeded). Once stored, the file's first and last bytes are checked; a file that is not a .skitchcraft is erased (400 bad_document) and the former copy stays. Idempotent: sending the same file again gives the same result. The picture keeps its link whatever happens to the copy.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/UserAgent" },
+          { "$ref": "#/components/parameters/AcceptLanguage" },
+          { "name": "Content-Length", "in": "header", "required": true, "description": "The file's size (411 length_required without it).", "schema": { "type": "integer", "minimum": 1 } },
+          { "name": "X-SkitchCraft-Document-Version", "in": "header", "required": false, "description": "The .skitchcraft version the app wrote, 1 to 999; without it, 1. Answered as `document_version`.", "schema": { "type": "integer", "minimum": 1, "maximum": 999 } }
+        ],
+        "requestBody": { "required": true, "content": { "application/x-skitchcraft": { "schema": { "type": "string", "contentMediaType": "application/x-skitchcraft" } } } },
+        "responses": {
+          "200": { "description": "The publication, with its new copy.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Publication" } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "411": { "$ref": "#/components/responses/Error" },
+          "413": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "429": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": {
+          "bad_request": 400, "bad_document": 400, "unauthorized": 401, "key_revoked": 401, "suspended": 403, "quota_exceeded": 403,
+          "not_found": 404, "method_not_allowed": 405, "length_required": 411, "too_large": 413, "upgrade_required": 426,
+          "rate_limited": 429, "busy": 429, "unavailable": 503
+        }
+      },
+      "delete": {
+        "tags": ["publications"],
+        "operationId": "deleteDocument",
+        "summary": "Remove the editable copy only",
+        "description": "The picture and its link stay. Removing a copy that is not there answers 204 again.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "responses": {
+          "204": { "description": "Removed." },
           "401": { "$ref": "#/components/responses/Error" },
           "404": { "$ref": "#/components/responses/Error" },
           "405": { "$ref": "#/components/responses/Error" },
@@ -712,7 +759,7 @@
             "type": "string",
             "description": "The code the apps test; it keeps its meaning forever (S1).",
             "enum": [
-              "bad_request", "bad_sidecar", "sidecar_too_new", "bad_document", "length_required", "too_large", "too_many_pixels", "unsupported_format",
+              "bad_request", "bad_sidecar", "sidecar_too_new", "bad_document", "document_separate", "length_required", "too_large", "too_many_pixels", "unsupported_format",
               "malformed", "animated", "quota_exceeded", "rate_limited", "busy", "refused", "suspended", "unauthorized", "key_revoked", "upgrade_required",
               "not_found", "unsupported_field", "folder_not_found", "folder_depth", "folder_cycle", "too_many_folders", "tag_not_found", "too_many_tags",
               "invalid_name", "method_not_allowed", "unavailable", "invalid_email", "already_signed_in", "not_signed_in", "sign_in_required", "already_pro",
@@ -791,8 +838,7 @@
         "properties": {
           "title": { "type": "string", "description": "Cut to `limits.title_length`." },
           "app_version": { "type": "string" },
-          "sidecar": { "$ref": "#/components/schemas/Sidecar" },
-          "document_version": { "type": ["integer", "null"], "minimum": 1, "description": "The .skitchcraft version of the `document` part; without it, 1." }
+          "sidecar": { "$ref": "#/components/schemas/Sidecar" }
         }
       },
       "Sidecar": {

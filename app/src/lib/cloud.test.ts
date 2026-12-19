@@ -588,3 +588,21 @@ describe('future answers from the shared samples (5.4)', () => {
     expect(signInStatusFromWire(futureAnswer('sign-in-status'))).toEqual({ status: 'unknown', pollAfterMs: 5000 });
   });
 });
+
+describe('upload progress (5.3 N)', () => {
+  it('reads the events of the Rust side tolerantly', async () => {
+    const { uploadProgressFromWire, uploadPercent, newUploadId, isCancelled } = await import('./cloud');
+    expect(uploadProgressFromWire({ upload: 'u-1', part: 'copy', sent: 50, total: 200, later: true })).toEqual({ upload: 'u-1', part: 'copy', sent: 50, total: 200 });
+    expect(uploadProgressFromWire({ upload: 'u-1', part: 'picture', sent: 300, total: 200 })?.sent).toBe(200);
+    for (const odd of [null, 'x', { upload: 'u', part: 'video', sent: 1, total: 2 }, { upload: 'u', part: 'copy', sent: -1, total: 2 }, { part: 'copy', sent: 1, total: 2 }]) {
+      expect(uploadProgressFromWire(odd)).toBeNull();
+    }
+    expect(uploadPercent({ upload: 'u', part: 'copy', sent: 1, total: 3 })).toBe(33);
+    expect(uploadPercent({ upload: 'u', part: 'copy', sent: 0, total: 0 })).toBe(100);
+    expect(newUploadId()).toMatch(/^[A-Za-z0-9-]{1,64}$/);
+    expect(newUploadId()).not.toBe(newUploadId());
+    expect(isCancelled({ code: 'cancelled', message: 'cancelled' })).toBe(true);
+    expect(isCancelled({ code: 'offline' })).toBe(false);
+    expect(isCancelled(null)).toBe(false);
+  });
+});

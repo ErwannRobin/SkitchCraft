@@ -19,7 +19,7 @@ One JSON file is one scenario on a fresh service. `about` says what it records; 
 the same folder first (`sign-in.json`). Each step:
 
 - `request`: `method`, `path`, `headers` (those the app sends: `Authorization`, `User-Agent`, `Accept-Language`), and a
-  body: `json`, `multipart` (parts with `json`, `text` or `file`: `png 40x30` makes a real PNG of that size, another
+  body: `json`, `file` (a raw body with its length, named as below), `multipart` (parts with `json`, `text` or `file`: `png 40x30` makes a real PNG of that size, another
   size is another picture; `skitchcraft-document` the smallest editable copy the service takes) or `text`.
 - `expect`: `status`, `headers` and `body`, holding only what the app reads. A value is matched as it is; `"<string>"`,
   `"<integer|null>"`… match a type; `"~regex"` a string; an object matches the keys it names (others may be there); a
@@ -38,8 +38,8 @@ Fixtures are written from the app's code, request by request: `app/src-tauri/src
 `cloud_library.rs` (paths, methods, headers, bodies) and the fields `app/src/lib/cloud.ts` and the Rust readers use.
 When the app starts sending a new request or reading a new field, add it to `unreleased/` in the same pull request.
 
-`publish.json` and `publish-full-sync.json` describe the upload as it is on the branch today. Mission 1.6 (5.3 N) moves
-the editable copy out of the form (`PUT /api/share/exports/<id>/document`) and updates them, before any release.
+`publish-full-sync.json` records the upload shape of 5.3 N (mission 1.6): the picture alone in the form, then the
+editable copy as the raw body of `PUT /api/share/exports/<id>/document`.
 
 ## Freezing a version (release checklist)
 

@@ -40,23 +40,38 @@ export function fakeD1() {
 
 export function fakeR2() {
   const objects = new Map();
-  const view = (key) => {
+  // `reads`: the bytes given back by get (whole objects or ranges), to check that a large file is not read whole.
+  const r2 = { objects, reads: 0 };
+  const view = (key, range) => {
     const o = objects.get(key);
-    return o ? { key, size: o.bytes.length, httpMetadata: o.httpMetadata, customMetadata: o.customMetadata, arrayBuffer: async () => o.bytes.slice().buffer, text: async () => new TextDecoder().decode(o.bytes) } : null;
+    if (!o) return null;
+    let bytes = o.bytes;
+    if (range?.suffix !== undefined) bytes = bytes.subarray(Math.max(0, bytes.length - range.suffix));
+    else if (range) bytes = bytes.subarray(range.offset ?? 0, (range.offset ?? 0) + (range.length ?? bytes.length));
+    const read = () => ((r2.reads += bytes.length), bytes.slice());
+    return {
+      key, size: o.bytes.length, httpMetadata: o.httpMetadata, customMetadata: o.customMetadata,
+      arrayBuffer: async () => read().buffer,
+      text: async () => new TextDecoder().decode(read()),
+      get body() {
+        return new Blob([read()]).stream();
+      },
+    };
   };
-  return {
-    objects,
+  return Object.assign(r2, {
     put: async (key, value, options = {}) => {
-      const bytes = typeof value === "string" ? new TextEncoder().encode(value) : new Uint8Array(value);
+      // A stream is read to its end, as R2 does (a body of known length).
+      const bytes = typeof value === "string" ? new TextEncoder().encode(value)
+        : value instanceof ReadableStream ? new Uint8Array(await new Response(value).arrayBuffer()) : new Uint8Array(value);
       objects.set(key, { bytes: bytes.slice(), httpMetadata: options.httpMetadata ?? {}, customMetadata: options.customMetadata ?? {} });
     },
-    get: async (key) => view(key),
+    get: async (key, options = {}) => view(key, options.range),
     head: async (key) => view(key),
     // One key or a list of keys (R2 takes up to 1000 a call).
     delete: async (keys) => {
       for (const key of Array.isArray(keys) ? keys : [keys]) objects.delete(key);
     },
-  };
+  });
 }
 
 export function makeShareEnv(extra = {}) {

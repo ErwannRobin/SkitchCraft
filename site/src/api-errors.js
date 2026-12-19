@@ -14,6 +14,7 @@ export const ERROR_MESSAGES = {
   bad_sidecar: "The annotations sent with the picture could not be read.",
   sidecar_too_new: "The annotations sent with the picture come from a newer SkitchCraft than this service. Share the picture only.",
   bad_document: "The editable copy could not be read. Share the picture only.",
+  document_separate: "This version of SkitchCraft sends the editable copy in a way the service no longer takes. Update SkitchCraft, or share the picture only.",
   length_required: "The request has no length.",
   too_large: "This file is too large.",
   too_many_pixels: "This picture has too many pixels.",

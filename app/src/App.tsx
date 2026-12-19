@@ -41,7 +41,7 @@ import { useRecoveryAutosave, useRecoveryList } from './session/useRecovery';
 import { useSave } from './session/useSave';
 import { buildSendTargets, parseSendId } from './session/sendTargets';
 import { SharedLinksSheet } from './session/SharedLinksSheet';
-import { accountFromWire, buildSidecar, cloudLinkFromWire, linkOpening, type CloudLink, codeResultFromWire, signInStartFromWire, signInStatusFromWire, cloudErrorFix, cloudErrorMessage, cloudFixLabel, currentConfig, expiryText, hasConsented, limitsText, loadCloudConfig, hasFullSyncConsent, isQuotaError, rememberConsent, rememberFullSyncConsent, shareModePref, titleFromName, type CloudFix, type Publication, type ShareMode } from './lib/cloud';
+import { accountFromWire, buildSidecar, cloudLinkFromWire, linkOpening, type CloudLink, codeResultFromWire, signInStartFromWire, signInStatusFromWire, cloudErrorFix, cloudErrorMessage, cloudFixLabel, currentConfig, expiryText, hasConsented, limitsText, loadCloudConfig, hasFullSyncConsent, isCancelled, isQuotaError, newUploadId, rememberConsent, rememberFullSyncConsent, shareModePref, titleFromName, type CloudFix, type Publication, type ShareMode } from './lib/cloud';
 import type { ExportChoice } from './session/ExportSheet';
 import { runSelftest } from './selftest';
 import { ImageCanvas, type CanvasHandle } from './viewer/ImageCanvas';
@@ -2333,9 +2333,13 @@ export default function App({ backend }: { backend: Backend }) {
     const width = snap.size?.width ?? snap.crop?.width ?? d.width ?? 0, height = snap.size?.height ?? snap.crop?.height ?? d.height ?? 0;
     try {
       setBusy(true); busyRef.current = true;
-      push('share', t('Publishing…'));
+      // The picture goes first, alone (5.3 N): the link is ready as soon as it is up; the editable copy follows.
+      const upload = newUploadId();
+      const cancel = backend.cloudCancelUpload ? { label: t('Cancel'), run: () => { void backend.cloudCancelUpload!(upload).catch(() => {}); } } : undefined;
+      const publishing = push('share', t('Publishing…'), undefined, cancel);
       const sidecar = buildSidecar(snap.annotations, snap.crop ?? null, width, height);
-      const r = await backend.cloudPublish!(snap.docId, snap.annotations, snap.crop ?? null, snap.pad ?? null, titleFromName(nav.fileName), sidecar, full ? snap.pictureAnnotations : null);
+      const r = await backend.cloudPublish!(snap.docId, snap.annotations, snap.crop ?? null, snap.pad ?? null, titleFromName(nav.fileName), sidecar, full ? snap.pictureAnnotations : null, upload)
+        .finally(() => dismiss(publishing));
       const actions = [
         { label: t('Copy raw file link'), run: () => { void backend.writeClipboardText(r.rawUrl).catch(fail); } },
         { label: t('Open'), run: () => { void backend.openUrl(r.url).catch(fail); } },
@@ -2348,22 +2352,42 @@ export default function App({ backend }: { backend: Backend }) {
       }
       try {
         await backend.writeClipboardText(r.url);
-        const said = full ? (r.reused ? t('Link copied, editable file synced (this picture was already shared)') : t('Link ready and copied, editable file synced'))
-          : r.reused ? t('Link copied (this picture was already shared)') : t('Link ready and copied');
+        const said = r.reused ? t('Link copied (this picture was already shared)') : t('Link ready and copied');
         push('share', said, r.url, actions[0], actions.slice(1));
       } catch {
         push('share', t('Link ready: the clipboard could not be used'), r.url, { label: t('Copy link'), run: () => { void backend.writeClipboardText(r.url).catch(fail); } }, actions);
       }
+      // The editable copy, in the background: the editor is free again, and a copy that fails never undoes the link.
+      if (r.copyPending && backend.cloudUploadDocument) void sendCopyRef.current(upload, r.id);
       return true;
     } catch (e) {
+      if (isCancelled(e)) return false;
       // Storage full: the library shows the storage, what to delete, and Pro where it can be bought.
       if (isQuotaError(e)) push('error', cloudErrorMessage(e), undefined, { label: t('Open Shared links'), run: () => setLinksOpen(true) });
       else cloudFail(e);
       return false;
     } finally { setBusy(false); busyRef.current = false; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [backend, cloud, push, fail, deleteLink, aboutCloud, cloudFail]);
+  }, [backend, cloud, push, dismiss, fail, deleteLink, aboutCloud, cloudFail]);
   const shareLinkRef = useRef(shareLink); shareLinkRef.current = shareLink;
+  /** Sends the editable copy of a share apart (5.3 N), with Cancel; when it fails, says so with Try again. */
+  const sendCopy = useCallback(async (upload: string, id: string) => {
+    const sending = push('share', t('Sending the editable copy…'), undefined, { label: t('Cancel'), run: () => { void backend.cloudCancelUpload?.(upload).catch(() => {}); } });
+    try {
+      await backend.cloudUploadDocument!(upload, id);
+      dismiss(sending);
+      push('share', t('Editable copy uploaded'));
+    } catch (e) {
+      dismiss(sending);
+      if (isCancelled(e)) return;
+      const again = (e as { code?: string; message?: string } | null);
+      // Trying again helps only when the copy was not refused for good (too large, not readable, picture gone).
+      const retry = again?.code !== 'too_large' && again?.code !== 'not_found' && again?.message !== 'bad_document' && again?.message !== 'too_large'
+        ? { label: t('Try again'), run: () => { void sendCopyRef.current(upload, id); } } : undefined;
+      push('error', t('Editable copy not uploaded'), cloudErrorMessage(e), retry);
+    }
+  }, [backend, push, dismiss]);
+  const sendCopyRef = useRef(sendCopy); sendCopyRef.current = sendCopy;
   const notif = useNotifications();
   const fillScreen = useCallback(() => { backend.toggleFillScreen().catch(fail); }, [backend, fail]);
   /** Share menu: the annotated picture goes to a system service (by its title), or becomes the desktop picture. */

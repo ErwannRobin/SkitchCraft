@@ -48,6 +48,11 @@ image = { version = "0.25", default-features = false, features = ["png", "webp"]
 # (reqwest through the updater, getrandom and webp through other crates): no new crate.
 # Same TLS setup as the updater: rustls with the ring provider (installed before the first request).
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+# Uploads with progress, cancel and a time limit that follows the progress (cloud_upload.rs): a body of our own and a
+# timer. All three are already in the build through reqwest: no new crate.
+http-body = "1"
+bytes = "1"
+tokio = { version = "1", default-features = false, features = ["time"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 getrandom = "0.4"
 webp = { version = "0.3.1", default-features = false }

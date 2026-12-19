@@ -110,6 +110,10 @@ export function buildRequest(step, vars) {
     body = m.body;
     headers["Content-Type"] = m.type;
     headers["Content-Length"] = String(m.body.length);
+  } else if (r.file !== undefined) {
+    // A raw body, as the app streams the editable copy (PUT …/document): with its length.
+    body = fileBytes(r.file);
+    headers["Content-Length"] = String(body.length);
   } else if (r.text !== undefined) {
     body = r.text;
   }

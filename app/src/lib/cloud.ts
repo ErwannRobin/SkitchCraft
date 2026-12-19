@@ -33,7 +33,30 @@ export interface Publication {
   tags?: string[];
 }
 /** After publishing: `reused` when this same picture had already been published (same link). */
-export type Published = Publication & { reused: boolean };
+/** `copyPending`: an editable copy was asked for and waits for `cloudUploadDocument` (5.3 N). */
+export type Published = Publication & { reused: boolean; copyPending?: boolean };
+
+/** Progress of an upload (`cloud-upload-progress`): the picture, then its editable copy, each sent apart (5.3 N). */
+export interface UploadProgress { upload: string; part: 'picture' | 'copy'; sent: number; total: number }
+
+/** An upload's progress as the Rust side sends it, or null when it cannot be read. */
+export function uploadProgressFromWire(v: unknown): UploadProgress | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.floor(x) : null);
+  const sent = n(o.sent), total = n(o.total);
+  if (typeof o.upload !== 'string' || (o.part !== 'picture' && o.part !== 'copy') || sent === null || total === null) return null;
+  return { upload: o.upload, part: o.part, sent: Math.min(sent, total), total };
+}
+
+/** Whole percent of an upload, 0 to 100 (an empty body is done). */
+export const uploadPercent = (p: UploadProgress) => (p.total > 0 ? Math.min(100, Math.floor((p.sent * 100) / p.total)) : 100);
+
+/** A new upload id, for the progress events and `cloudCancelUpload`. */
+export const newUploadId = () => `u-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+/** Whether an error is the person's own cancel (shown as nothing). */
+export const isCancelled = (e: unknown) => (e as { code?: string } | null)?.code === 'cancelled';
 
 export interface PublishInput {
   docId: number; annotations: Annotation[]; crop: Rect | null; pad: Padding | null;
@@ -44,8 +67,19 @@ export interface PublishInput {
 }
 
 export interface CloudBackend {
-  /** `document`: full sync, the annotations as the editor keeps them (picture coordinates); null for the picture only. */
-  cloudPublish(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null, title: string, sidecar: Sidecar | null, document: Annotation[] | null): Promise<Published>;
+  /**
+   * Publishes the picture alone and answers once its link is ready. `document`: an editable copy is asked for, the
+   * annotations as the editor keeps them (picture coordinates); null for the picture only. The copy is built from the
+   * same state and sent next with `cloudUploadDocument(upload, id)`. `upload` names this share for the progress events
+   * and `cloudCancelUpload`.
+   */
+  cloudPublish(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null, title: string, sidecar: Sidecar | null, document: Annotation[] | null, upload: string): Promise<Published>;
+  /** Sends the editable copy kept by `cloudPublish` for `upload` (again after a failure): the publication with its copy. */
+  cloudUploadDocument(upload: string, id: string): Promise<Publication>;
+  /** Stops the picture or copy upload `upload` (it fails with the code `cancelled`). */
+  cloudCancelUpload(upload: string): Promise<void>;
+  /** Listens to the progress of uploads; answers the function that stops listening. */
+  onCloudUploadProgress(cb: (p: UploadProgress) => void): Promise<() => void>;
   cloudList(): Promise<Publication[]>;
   cloudDelete(id: string): Promise<void>;
   /** A new title: the service gives the picture a new address and keeps the former one as a redirect. */

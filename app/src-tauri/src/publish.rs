@@ -4,9 +4,9 @@
 //! What leaves the computer is the flattened picture, rendered by the same pipeline as a local export (redactions
 //! burned in and verified on the pixels), encoded fresh from those pixels (so no EXIF, position or camera data), then
 //! **decoded again and compared with the verified pixels**: the redactions are checked on the very bytes that are
-//! uploaded. The editable document is uploaded only for a full-sync share, asked for by the person: then everything
-//! up to the last redaction is burned into its picture first (commands.rs, `cloud_document_bytes`), and only its owner
-//! can download it (docs/decisions.md D22). The device key (256 random bits) lives in the system keychain
+//! uploaded. The editable copy is uploaded only when the person asks for it: then everything up to the last redaction is
+//! burned into its picture first (commands.rs, `cloud_document_bytes`), it is sent apart once the picture's link is
+//! ready (`PUT …/document`, 5.3 N; cloud_upload.rs), and only its owner can download it (docs/decisions.md D22). The device key (256 random bits) lives in the system keychain
 //! (macOS Keychain, Windows Credential Manager) or, on Linux, in a private file of the app's data folder; it is sent
 //! only in the `Authorization` header and never logged.
 
@@ -26,8 +26,8 @@ const DEFAULT_ORIGIN: &str = "https://skitchcraft.com";
 /// Same limits as the server (site/src/share.js); checked here first to give a clear message without uploading.
 pub const MAX_BYTES: usize = 25 * 1024 * 1024;
 pub const MAX_PIXELS: u64 = 100_000_000;
-/// Largest editable document of a full-sync share (same as the server).
-pub const MAX_DOCUMENT_BYTES: usize = 100 * 1024 * 1024;
+/// Largest editable copy (same as the server: 90 MB, under the 100 MB a request may carry through its edge, 5.3 N).
+pub const MAX_DOCUMENT_BYTES: usize = 90 * 1024 * 1024;
 /// Largest side of a WebP picture; bigger ones are published as PNG.
 const WEBP_MAX_SIDE: u32 = 16383;
 
@@ -117,24 +117,26 @@ pub fn verify_upload(encoded: &Encoded, raster: &Raster) -> Result<(), CmdError>
     Ok(())
 }
 
-/// The picture limits of the service: bytes and pixels.
+/// The upload limits of the service: the picture's bytes and pixels, the editable copy's bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
     pub max_bytes: u64,
     pub max_pixels: u64,
+    pub max_document_bytes: u64,
 }
 
 /// The limits built in (the service's at the time of this build), used until the service gives its own.
 const BUILT_IN_LIMITS: Limits = Limits {
     max_bytes: MAX_BYTES as u64,
     max_pixels: MAX_PIXELS,
+    max_document_bytes: MAX_DOCUMENT_BYTES as u64,
 };
 
 /// The limits of the service's last configuration (`cloud_config`), so that a limit raised by the service is not
 /// refused here first (C3: limits come from the service).
 static SERVICE_LIMITS: std::sync::RwLock<Option<Limits>> = std::sync::RwLock::new(None);
 
-/// The picture limits of a configuration answer; a limit missing or not a positive whole number keeps the built-in one.
+/// The upload limits of a configuration answer; a limit missing or not a positive whole number keeps the built-in one.
 pub(crate) fn limits_from_config(config: &serde_json::Value) -> Limits {
     let limits = &config["limits"];
     let read =
@@ -142,6 +144,7 @@ pub(crate) fn limits_from_config(config: &serde_json::Value) -> Limits {
     Limits {
         max_bytes: read("max_bytes", BUILT_IN_LIMITS.max_bytes),
         max_pixels: read("max_pixels", BUILT_IN_LIMITS.max_pixels),
+        max_document_bytes: read("max_document_bytes", BUILT_IN_LIMITS.max_document_bytes),
     }
 }
 
@@ -152,14 +155,27 @@ pub(crate) fn remember_limits(config: &serde_json::Value) {
     }
 }
 
-/// Checks the limits of the service before uploading: the last ones it gave, else the built-in ones.
-pub fn check_limits(encoded: &Encoded) -> Result<(), CmdError> {
-    let limits = SERVICE_LIMITS
+/// The service's last limits, else the built-in ones.
+pub(crate) fn current_limits() -> Limits {
+    SERVICE_LIMITS
         .read()
         .ok()
         .and_then(|l| *l)
-        .unwrap_or(BUILT_IN_LIMITS);
-    check_limits_with(encoded, limits)
+        .unwrap_or(BUILT_IN_LIMITS)
+}
+
+/// Checks the limits of the service before uploading: the last ones it gave, else the built-in ones.
+#[cfg(test)]
+pub fn check_limits(encoded: &Encoded) -> Result<(), CmdError> {
+    check_limits_with(encoded, current_limits())
+}
+
+/// Checks the size of an editable copy before it is sent.
+fn check_document_with(bytes: usize, limits: Limits) -> Result<(), CmdError> {
+    if bytes as u64 > limits.max_document_bytes {
+        return Err(CmdError::new("too_large", "document_too_large"));
+    }
+    Ok(())
 }
 
 fn check_limits_with(encoded: &Encoded, limits: Limits) -> Result<(), CmdError> {
@@ -721,6 +737,13 @@ pub fn cloud_set_language(language: String) {
 }
 
 pub(crate) fn client() -> Result<reqwest::Client, CmdError> {
+    client_builder()
+        .timeout(Duration::from_secs(180))
+        .build()
+        .map_err(|e| CmdError::new("unavailable", format!("http client: {e}")))
+}
+
+fn client_builder() -> reqwest::ClientBuilder {
     // reqwest is built without a TLS provider of its own (as for the updater): use ring.
     // ring is deprecated for lacking post-quantum key exchange. The switch to aws-lc-rs is tracked in
     // https://github.com/ErwannRobin/SkitchCraft/issues/266.
@@ -730,27 +753,26 @@ pub(crate) fn client() -> Result<reqwest::Client, CmdError> {
     }
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
-        .timeout(Duration::from_secs(180))
         .user_agent(user_agent())
         .default_headers(language_headers())
+}
+
+/// The client of uploads: no time limit of its own, since theirs follows the progress (cloud_upload.rs).
+fn upload_client() -> Result<reqwest::Client, CmdError> {
+    client_builder()
         .build()
         .map_err(|e| CmdError::new("unavailable", format!("http client: {e}")))
 }
 
-/// The multipart body of an upload: the picture, then its title and sidecar as JSON, then (full sync) the editable
-/// document.
-pub fn multipart_body(
-    boundary: &str,
-    encoded: &Encoded,
-    meta: &serde_json::Value,
-    document: Option<&[u8]>,
-) -> Vec<u8> {
+/// The multipart body of an upload: the picture, then its title and sidecar as JSON. The editable copy is not in it: it
+/// travels apart (5.3 N, `cloud_upload_document`).
+pub fn multipart_body(boundary: &str, encoded: &Encoded, meta: &serde_json::Value) -> Vec<u8> {
     let ext = if encoded.mime == "image/webp" {
         "webp"
     } else {
         "png"
     };
-    let mut body = Vec::with_capacity(encoded.bytes.len() + document.map_or(0, <[u8]>::len) + 4096);
+    let mut body = Vec::with_capacity(encoded.bytes.len() + 4096);
     body.extend_from_slice(
         format!(
             "--{boundary}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"picture.{ext}\"\r\nContent-Type: {}\r\n\r\n",
@@ -763,25 +785,63 @@ pub fn multipart_body(
         format!("\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"meta\"\r\nContent-Type: application/json\r\n\r\n").as_bytes(),
     );
     body.extend_from_slice(meta.to_string().as_bytes());
-    if let Some(document) = document {
-        body.extend_from_slice(
-            format!("\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; filename=\"document.skitchcraft\"\r\nContent-Type: application/x-skitchcraft\r\n\r\n").as_bytes(),
-        );
-        body.extend_from_slice(document);
-    }
     body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
     body
 }
 
-/// What the UI gets after publishing: the publication, and whether this same picture had been published before.
+/// What the UI gets after publishing: the publication, whether this same picture had been published before, and
+/// whether an editable copy waits to be sent (`cloud_upload_document`).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Published {
     #[serde(flatten)]
     pub publication: Publication,
     pub reused: bool,
+    pub copy_pending: bool,
 }
 
+/// Editable copies built with their picture and not sent yet, by upload id: kept for a retry until sent, cancelled
+/// or pushed out by newer ones. A copy that could not be built keeps its error, given by `cloud_upload_document`.
+static PENDING_COPIES: std::sync::Mutex<Vec<(String, Result<bytes::Bytes, CmdError>)>> =
+    std::sync::Mutex::new(Vec::new());
+/// Copies kept at most (each up to `max_document_bytes`).
+const PENDING_MAX: usize = 3;
+
+fn keep_copy(upload: &str, copy: Result<bytes::Bytes, CmdError>) {
+    if let Ok(mut pending) = PENDING_COPIES.lock() {
+        pending.retain(|(id, _)| id != upload);
+        pending.push((upload.to_owned(), copy));
+        let extra = pending.len().saturating_sub(PENDING_MAX);
+        pending.drain(..extra);
+    }
+}
+
+fn pending_copy(upload: &str) -> Option<Result<bytes::Bytes, CmdError>> {
+    let pending = PENDING_COPIES.lock().ok()?;
+    pending
+        .iter()
+        .find(|(id, _)| id == upload)
+        .map(|(_, c)| c.clone())
+}
+
+fn forget_copy(upload: &str) {
+    if let Ok(mut pending) = PENDING_COPIES.lock() {
+        pending.retain(|(id, _)| id != upload);
+    }
+}
+
+fn check_upload_id(upload: &str) -> Result<(), CmdError> {
+    if crate::cloud_upload::valid_upload_id(upload) {
+        Ok(())
+    } else {
+        Err(CmdError::invalid("bad upload id"))
+    }
+}
+
+/// Publishes the picture (5.3 N: the picture and its facts only, one request) and answers as soon as its link is
+/// ready. `document` (the annotations as the editor keeps them) asks for an editable copy: it is built now, from the
+/// same state as the picture, and kept for `cloud_upload_document`. `upload` names this share for the progress events
+/// and `cloud_cancel_upload`.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn cloud_publish(
@@ -794,32 +854,34 @@ pub async fn cloud_publish(
     title: String,
     sidecar: Option<serde_json::Value>,
     document: Option<serde_json::Value>,
+    upload: String,
 ) -> Result<Published, CmdError> {
+    check_upload_id(&upload)?;
+    let cancel = crate::cloud_upload::CancelGuard::register(&upload);
     let state = state.inner().clone();
-    // Render, verify, encode and verify the file again, off the main thread. Full sync (`document`: the annotations
-    // as the editor keeps them): the editable document too, its redactions burned in.
-    let (encoded, document) = blocking(move || {
+    let limits = current_limits();
+    // Render, verify, encode and verify the file again, off the main thread; the editable copy too, its redactions
+    // burned in. A copy that cannot be built (too large) does not stop the picture: its error waits for the upload.
+    let (encoded, copy) = blocking(move || {
         let rendered = render_pipeline(&state, doc_id, &annotations, crop.as_ref(), pad.as_ref())?;
-        if u64::from(rendered.raster.width) * u64::from(rendered.raster.height) > MAX_PIXELS {
+        if u64::from(rendered.raster.width) * u64::from(rendered.raster.height) > limits.max_pixels
+        {
             return Err(CmdError::new("too_large", "too_many_pixels"));
         }
         let encoded = encode_for_upload(&rendered.raster)?;
         verify_upload(&encoded, &rendered.raster)?;
-        check_limits(&encoded)?;
-        let document = match document {
-            Some(objects) => {
-                let bytes =
-                    crate::commands::cloud_document_bytes(&state, doc_id, &objects, crop.as_ref())?;
-                if bytes.len() > MAX_DOCUMENT_BYTES {
-                    return Err(CmdError::new("too_large", "document_too_large"));
-                }
-                Some(bytes)
-            }
-            None => None,
-        };
-        Ok((encoded, document))
+        check_limits_with(&encoded, limits)?;
+        let copy = document.map(|objects| {
+            crate::commands::cloud_document_bytes(&state, doc_id, &objects, crop.as_ref())
+                .and_then(|bytes| check_document_with(bytes.len(), limits).map(|()| bytes))
+                .map(bytes::Bytes::from)
+        });
+        Ok((encoded, copy))
     })
     .await?;
+    if cancel.cancelled() {
+        return Err(CmdError::new("cancelled", "cancelled"));
+    }
     let key = {
         let app = app.clone();
         blocking(move || device_key(&app)).await?
@@ -838,34 +900,120 @@ pub async fn cloud_publish(
         "title": title.chars().take(120).collect::<String>(),
         "app_version": env!("CARGO_PKG_VERSION"),
         "sidecar": sidecar,
-        // The `.skitchcraft` version of the editable copy, so an older app can tell it needs a newer one (5.3 F).
-        "document_version": document.as_ref().map(|_| crate::commands::DOC_VERSION),
     });
-    let body = multipart_body(&boundary, &encoded, &meta, document.as_deref());
-    let response = client()?
-        .post(format!("{}/api/share/exports", origin()))
-        .bearer_auth(&key)
-        .header(
-            "Content-Type",
-            format!("multipart/form-data; boundary={boundary}"),
-        )
-        .body(body)
-        .send()
-        .await
-        .map_err(network_error)?;
-    let status = response.status().as_u16();
-    let retry_after = retry_after_header(&response);
-    let bytes = response.bytes().await.map_err(network_error)?;
-    if !(200..300).contains(&status) {
-        log::warn!("cloud publish refused: {status}");
-        return Err(service_error(status, retry_after.as_deref(), &bytes));
+    let body = bytes::Bytes::from(multipart_body(&boundary, &encoded, &meta));
+    drop(encoded);
+    let client = upload_client()?;
+    let url = format!("{}/api/share/exports", origin());
+    let content_type = format!("multipart/form-data; boundary={boundary}");
+    let answer = crate::cloud_upload::Upload {
+        app: &app,
+        id: &upload,
+        part: crate::cloud_upload::Part::Picture,
+        data: body,
+        cancel: &cancel,
     }
-    let publication: Publication =
-        serde_json::from_slice(&bytes).map_err(|_| CmdError::new("unavailable", "bad_answer"))?;
+    .send(|body| {
+        client
+            .post(&url)
+            .bearer_auth(&key)
+            .header(reqwest::header::CONTENT_TYPE, &content_type)
+            .body(body)
+    })
+    .await?;
+    if !(200..300).contains(&answer.status) {
+        log::warn!("cloud publish refused: {}", answer.status);
+        return Err(service_error(
+            answer.status,
+            answer.retry_after.as_deref(),
+            &answer.body,
+        ));
+    }
+    let publication: Publication = serde_json::from_slice(&answer.body)
+        .map_err(|_| CmdError::new("unavailable", "bad_answer"))?;
+    let copy_pending = copy.is_some();
+    if let Some(copy) = copy {
+        keep_copy(&upload, copy);
+    }
     Ok(Published {
         publication,
-        reused: status == 200,
+        // A try that had sent everything may have published it: the 200 of the next one is then this share's own.
+        reused: answer.status == 200 && !answer.retried_after_full_send,
+        copy_pending,
     })
+}
+
+/// The request of an editable copy: `PUT /api/share/exports/<id>/document`, the file as the raw body, with its
+/// `.skitchcraft` version.
+fn document_request(
+    client: &reqwest::Client,
+    origin: &str,
+    key: &str,
+    id: &str,
+    body: reqwest::Body,
+) -> reqwest::RequestBuilder {
+    client
+        .put(format!("{origin}/api/share/exports/{id}/document"))
+        .bearer_auth(key)
+        .header(reqwest::header::CONTENT_TYPE, "application/x-skitchcraft")
+        .header(
+            "X-SkitchCraft-Document-Version",
+            crate::commands::DOC_VERSION.to_string(),
+        )
+        .body(body)
+}
+
+/// Sends the editable copy kept by `cloud_publish` for `upload` to the publication `id` (5.3 N), with progress,
+/// cancel and retries; again after a failure (Retry). Answers the publication with its copy. A copy that fails never
+/// touches the picture's link.
+#[tauri::command]
+pub async fn cloud_upload_document(
+    app: AppHandle,
+    upload: String,
+    id: String,
+) -> Result<Publication, CmdError> {
+    check_upload_id(&upload)?;
+    if id.is_empty() || id.len() > 32 || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Err(CmdError::invalid("bad id"));
+    }
+    let data = pending_copy(&upload).ok_or_else(|| CmdError::new("not_found", "no_copy"))??;
+    let cancel = crate::cloud_upload::CancelGuard::register(&upload);
+    let key = {
+        let app = app.clone();
+        blocking(move || existing_device_key(&app)).await?
+    };
+    let Some(key) = key else {
+        return Err(CmdError::new("not_found", "not_found"));
+    };
+    let client = upload_client()?;
+    let origin = origin();
+    let result = crate::cloud_upload::Upload {
+        app: &app,
+        id: &upload,
+        part: crate::cloud_upload::Part::Copy,
+        data,
+        cancel: &cancel,
+    }
+    .send(|body| document_request(&client, &origin, &key, &id, body))
+    .await;
+    let answer = match result {
+        Err(e) if e.code == "cancelled" => {
+            forget_copy(&upload);
+            return Err(e);
+        }
+        other => other?,
+    };
+    if answer.status != 200 {
+        log::warn!("cloud copy refused: {}", answer.status);
+        let error = service_error(answer.status, answer.retry_after.as_deref(), &answer.body);
+        // Kept for Retry only when trying again can help.
+        if matches!(answer.status, 400 | 404 | 413) {
+            forget_copy(&upload);
+        }
+        return Err(error);
+    }
+    forget_copy(&upload);
+    serde_json::from_slice(&answer.body).map_err(|_| CmdError::new("unavailable", "bad_answer"))
 }
 
 #[tauri::command]
@@ -1022,7 +1170,12 @@ pub async fn cloud_open_document(
     if status != 200 {
         return Err(service_error(status, retry_after.as_deref(), &bytes));
     }
-    if bytes.len() > MAX_DOCUMENT_BYTES {
+    // A copy sent under a higher limit of the past still opens.
+    if bytes.len() as u64
+        > current_limits()
+            .max_document_bytes
+            .max(MAX_DOCUMENT_BYTES as u64)
+    {
         return Err(CmdError::new("too_large", "document_too_large"));
     }
     blocking(move || {
@@ -1318,7 +1471,7 @@ mod tests {
             width: 1,
             height: 1,
         };
-        let body = multipart_body("b0", &e, &serde_json::json!({"title": "t"}), None);
+        let body = multipart_body("b0", &e, &serde_json::json!({"title": "t"}));
         let text = String::from_utf8_lossy(&body);
         assert!(text.starts_with(
             "--b0\r\nContent-Disposition: form-data; name=\"image\"; filename=\"picture.webp\""
@@ -1326,12 +1479,69 @@ mod tests {
         assert!(text.contains("RIFFxxxxWEBP\r\n--b0\r\n"));
         assert!(text.contains("{\"title\":\"t\"}"));
         assert!(text.ends_with("--b0--\r\n"));
-        assert!(!text.contains("name=\"document\""));
-        let body = multipart_body("b0", &e, &serde_json::json!({}), Some(b"PK\x03\x04doc"));
-        let text = String::from_utf8_lossy(&body);
-        assert!(text.contains(
-            "--b0\r\nContent-Disposition: form-data; name=\"document\"; filename=\"document.skitchcraft\"\r\nContent-Type: application/x-skitchcraft\r\n\r\nPK\u{3}\u{4}doc\r\n--b0--\r\n"
-        ));
+        assert!(
+            !text.contains("name=\"document\""),
+            "the copy travels apart (5.3 N)"
+        );
+    }
+
+    #[test]
+    fn the_copy_is_put_alone_with_its_version() {
+        let client = upload_client().unwrap();
+        let request = document_request(
+            &client,
+            "https://skitchcraft.example",
+            "k",
+            "Ab3dEf7hJk",
+            reqwest::Body::from(b"PK\x03\x04doc".to_vec()),
+        )
+        .build()
+        .unwrap();
+        assert_eq!(request.method(), reqwest::Method::PUT);
+        assert_eq!(
+            request.url().as_str(),
+            "https://skitchcraft.example/api/share/exports/Ab3dEf7hJk/document"
+        );
+        let header = |name: &str| request.headers()[name].to_str().unwrap().to_owned();
+        assert_eq!(header("content-type"), "application/x-skitchcraft");
+        assert_eq!(header("authorization"), "Bearer k");
+        assert_eq!(
+            header("x-skitchcraft-document-version"),
+            crate::commands::DOC_VERSION.to_string()
+        );
+        assert_eq!(
+            request.body().unwrap().as_bytes(),
+            Some(&b"PK\x03\x04doc"[..])
+        );
+    }
+
+    #[test]
+    fn copies_wait_for_their_upload_and_only_a_few_are_kept() {
+        keep_copy("t-a", Ok(bytes::Bytes::from_static(b"a")));
+        keep_copy("t-b", Err(CmdError::new("too_large", "document_too_large")));
+        assert_eq!(pending_copy("t-a").unwrap().unwrap(), &b"a"[..]);
+        assert_eq!(
+            pending_copy("t-b").unwrap().unwrap_err().message,
+            "document_too_large"
+        );
+        for i in 0..PENDING_MAX {
+            keep_copy(&format!("t-x{i}"), Ok(bytes::Bytes::new()));
+        }
+        assert!(
+            pending_copy("t-a").is_none(),
+            "the oldest copies are let go"
+        );
+        forget_copy("t-x0");
+        assert!(pending_copy("t-x0").is_none());
+        let limits = Limits {
+            max_document_bytes: 10,
+            ..BUILT_IN_LIMITS
+        };
+        assert!(check_document_with(10, limits).is_ok());
+        assert_eq!(
+            check_document_with(11, limits).unwrap_err().message,
+            "document_too_large"
+        );
     }
 
     #[test]

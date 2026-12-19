@@ -565,3 +565,30 @@ test("an IPv6 address counts by its /64", () => {
   assert.equal(networkOf("203.0.113.9"), "203.0.113.9");
   assert.equal(networkOf("::ffff:203.0.113.9"), "::ffff:203.0.113.9");
 });
+
+test("the upload form is read without copying the picture (5.3 N)", async () => {
+  const { parseMultipart } = await import("./share.js");
+  const enc = new TextEncoder();
+  const body = enc.encode('--b\r\nContent-Disposition: form-data; name="image"; filename="p.png"\r\nContent-Type: image/png\r\n\r\nPIC\r\n-b\r\n--b\r\nContent-Disposition: form-data; name="meta"\r\n\r\n{"title":"é"}\r\n--b--\r\n');
+  for (const type of ["multipart/form-data; boundary=b", 'multipart/form-data; boundary="b"']) {
+    const parts = parseMultipart(body, type);
+    const image = parts.get("image");
+    assert.equal(new TextDecoder().decode(image.data), "PIC\r\n-b");
+    assert.equal(image.file, true);
+    assert.equal(image.data.buffer, body.buffer, "a view, not a copy");
+    assert.equal(new TextDecoder().decode(parts.get("meta").data), '{"title":"é"}');
+    assert.equal(parts.get("meta").file, false);
+  }
+  for (const [bytes, type] of [[body, "text/plain"], [body, "multipart/form-data"], [enc.encode("--b\r\nno head"), "multipart/form-data; boundary=b"], [enc.encode('--b\r\nContent-Disposition: form-data; name="x"\r\n\r\nnever closed'), "multipart/form-data; boundary=b"]]) {
+    assert.throws(() => parseMultipart(bytes, type), /bad_request/);
+  }
+});
+
+test("a form above the picture's limit is refused before it is read (the copy travels apart)", async () => {
+  const env = makeShareEnv({ SHARE_LIMITS: JSON.stringify({ maxBytes: 1000 }) });
+  const request = publishRequest(makePng());
+  const headers = Object.fromEntries(request.headers);
+  headers["content-length"] = String(1000 + 256 * 1024 + 64 * 1024 + 1);
+  const res = await call(env, new Request(request.url, { method: "POST", headers, body: await request.arrayBuffer() }));
+  assert.deepEqual([res.status, (await res.json()).error], [413, "too_large"]);
+});

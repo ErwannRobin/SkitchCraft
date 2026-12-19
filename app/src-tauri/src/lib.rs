@@ -21,6 +21,7 @@ mod capture;
 mod cloud;
 mod cloud_account;
 mod cloud_library;
+mod cloud_upload;
 mod commands;
 mod deep_link;
 mod error;
@@ -182,6 +183,8 @@ pub fn run() {
             commands::prepare_drag,
             commands::feedback_image,
             publish::cloud_publish,
+            publish::cloud_upload_document,
+            cloud_upload::cloud_cancel_upload,
             publish::cloud_list,
             publish::cloud_rename,
             publish::cloud_delete,
