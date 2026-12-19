@@ -19,6 +19,7 @@ import { json } from "./shared.js";
 import { apiError } from "./api-errors.js";
 import { logEvent } from "./share.js";
 import { isPaid, setPlan } from "./share-plans.js";
+import { observe } from "./health.js";
 
 const STRIPE = "https://api.stripe.com/v1";
 const PRO_STATUSES = new Set(["active", "trialing", "past_due"]);
@@ -272,11 +273,14 @@ export async function handleStripeWebhook(request, env, ctx) {
   } catch (error) {
     // Stripe sends the event again later.
     console.error("stripe webhook failed", event.type, String(error?.message).slice(0, 120));
+    await observe(env, "payment", { ok: false, detail: String(event.type).slice(0, 80) });
     return apiError("unavailable", 500);
   }
   await db.batch([
     db.prepare("INSERT OR IGNORE INTO stripe_events (id, type, created_at) VALUES (?, ?, ?)").bind(String(event.id), String(event.type).slice(0, 80), now(env)),
     logEvent(env, "stripe", { detail: String(event.type).slice(0, 80) }),
   ]);
+  // Only a signed event counts as a received webhook (/api/health, payment).
+  await observe(env, "payment", { ok: true, detail: String(event.type).slice(0, 80) });
   return json({ ok: true });
 }

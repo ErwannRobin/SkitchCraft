@@ -19,7 +19,7 @@ const views = (env) => ({ ...env.SHARE_DB.sqlite.prepare("SELECT page_views, raw
 test("every Cloud route asks for the password", async () => {
   const env = makeEnv();
   const { id } = await publish(env);
-  for (const path of ["stats", "publications", `publication?id=${id}`, `file?id=${id}`, "reports", "log"]) {
+  for (const path of ["stats", "publications", `publication?id=${id}`, `file?id=${id}`, "reports", "log", "health"]) {
     assert.equal((await admin(env, path, {})).status, 401, path);
     assert.equal((await admin(env, path)).status, 200, path);
   }

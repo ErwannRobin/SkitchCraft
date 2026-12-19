@@ -381,6 +381,11 @@ test("Stripe webhooks: signed only, once each; the subscription's status sets th
   const forged = await call(env, new Request(`${ORIGIN}/api/stripe/webhook`, { method: "POST", headers: { "Stripe-Signature": "t=1,v1=00" }, body: "{}" }));
   assert.equal(forged.status, 400);
   assert.equal((await signed(env, { id: "evt_0", type: "customer.subscription.created", data: { object: { id: "sub_1" } } }, "whsec_other")).status, 400);
+  // A forged webhook is not a received one (/api/health); the strip drawn and the sign-in mail are observed.
+  const mark = (part) => env.SHARE_DB.sqlite.prepare("SELECT ok FROM service_marks WHERE part = ?").get(part)?.ok;
+  assert.equal(mark("payment"), undefined);
+  assert.equal(mark("images"), 1);
+  assert.equal(mark("mail"), 1);
 
   const completed = { id: "evt_1", type: "checkout.session.completed", data: { object: { mode: "subscription", client_reference_id: owner, customer: "cus_1", subscription: "sub_1" } } };
   assert.equal((await signed(env, completed)).status, 200);
@@ -391,6 +396,7 @@ test("Stripe webhooks: signed only, once each; the subscription's status sets th
   assert.equal(state.strip_pending, 0, "every strip removed");
   assert.equal(state.retention_days, null);
   assert.equal(inspectImage(new Uint8Array(await (await get(env, path(body.raw_url))).arrayBuffer())).height, 300, "the strip went");
+  assert.equal(mark("payment"), 1);
   assert.equal((await (await signed(env, completed)).json()).duplicate, true);
 
   const portal = await api(env, "/api/account/portal", { method: "POST" });

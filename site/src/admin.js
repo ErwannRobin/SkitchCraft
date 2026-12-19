@@ -20,7 +20,8 @@
 //   GET /admin/api/releases/file    ?key=<version>/<file> | notes/<version>.json | latest.json  one file of the bucket,
 //                                   not counted as a download (JSON and signatures shown, the rest downloaded)
 //   GET /admin/api/share/…          SkitchCraft Cloud (src/share-admin.js): stats, publications, publication?id=,
-//                                   file?id= (preview, not counted as a view), reports, log
+//                                   file?id= (preview, not counted as a view), reports, log, health (src/health.js:
+//                                   /api/health with each part's detail, the indicators with counts, the volumes)
 //   POST /admin/api/share/action    moderation: remove, block a file, suspend or reactivate an owner, dismiss a report
 //   POST /admin/api/feedback/delete { key: "feedback:…" }  deletes one message and its screenshot
 //   POST /admin/api/feedback/update { key: "feedback:…", done: boolean }  marks a message done (or not); answers
@@ -32,6 +33,7 @@
 import { isCatalogKey, readCatalog } from "./downloads.js";
 import { downloadMeta, feedbackMeta, json, MAX_METADATA_BYTES, normalizeTags, waitlistMeta } from "./shared.js";
 import { shareAction, shareFile, shareLog, sharePublication, sharePublications, shareReports, shareStats } from "./share-admin.js";
+import { adminHealth } from "./health.js";
 
 const COOKIE = "__Host-skitchcraft-admin";
 const SESSION_SECONDS = 30 * 24 * 3600;
@@ -412,6 +414,8 @@ export async function handleAdmin(request, env) {
         return await shareReports(request, env);
       case "/admin/api/share/log":
         return await shareLog(env);
+      case "/admin/api/share/health":
+        return await adminHealth(env);
       case "/admin/api/releases/file":
         return await releaseFile(request, url, env);
       case "/admin/app.js":
@@ -587,6 +591,10 @@ const PAGE_HTML = `<!doctype html>
     <div id="cl-overview">
       <div id="cl-alerts"></div>
       <div class="tiles" id="cl-tiles"></div>
+      <h2>Service health</h2>
+      <p class="note" id="cl-health-note"></p>
+      <div class="card table-wrap"><table id="cl-health"></table></div>
+      <div class="card table-wrap"><table id="cl-indicators"></table></div>
       <h2>Activity</h2>
       <div class="charts">
         <figure class="card"><figcaption>Pictures shared</figcaption><div class="chart" id="cl-uploads"></div></figure>

@@ -23,6 +23,7 @@ import { accountState, deleteAccount, translator } from "./account.js";
 import { countryOf, handleCheckout, handlePortal } from "./billing.js";
 import { escapeHtml, htmlResponse, pageLanguage, shell } from "./share-public.js";
 import { libraryMail } from "./sign-in-mail.js";
+import { observed } from "./health.js";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -310,7 +311,7 @@ async function handleSignIn(request, env, lang, url) {
   const local = env.ACCOUNT_DEV_LINKS === "1" && (url.hostname === "localhost" || url.hostname === "127.0.0.1");
   if (env.EMAIL) {
     try {
-      await sendMail(env, t, lang, email, account ? link : null, L.signInMinutes);
+      await observed(env, "mail", () => sendMail(env, t, lang, email, account ? link : null, L.signInMinutes));
     } catch (error) {
       console.error("library mail failed", error?.name); // never the address
       return signInPage(request, env, lang, t("The sign-in e-mail could not be sent. Try again later."));

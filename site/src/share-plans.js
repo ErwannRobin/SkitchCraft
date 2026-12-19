@@ -10,6 +10,7 @@
 // publication is served without the strip and the daily job tries again (fail open: a link never breaks for it).
 import { FORMATS, inspectImage } from "./share-image.js";
 import { cacheKey, limits } from "./share.js";
+import { observed } from "./health.js";
 
 const DAY = 24 * 3600_000;
 export const NO_RECIPE = "none";
@@ -140,7 +141,9 @@ export async function makeRendition(env, origin, master, recipe) {
       facts = { width: Number(stored.customMetadata.width), height: Number(stored.customMetadata.height), bytes: stored.size };
     } else {
       const bytes = master.bytes ?? new Uint8Array(await (await env.SHARE.get(master.key)).arrayBuffer());
-      const out = await renderWatermark(env, origin, { format: master.format, width: master.width, height: master.height, bytes });
+      const draw = () => renderWatermark(env, origin, { format: master.format, width: master.width, height: master.height, bytes });
+      // Observed for /api/health (images), only where Cloudflare Images is bound.
+      const out = env.IMAGES ? await observed(env, "images", draw, (e) => String(e?.message ?? e?.name).slice(0, 40)) : await draw();
       await env.SHARE.put(key, out.bytes, { httpMetadata: { contentType: FORMATS[out.format].mime }, customMetadata: { width: String(out.width), height: String(out.height) } });
       facts = { width: out.width, height: out.height, bytes: out.bytes.length };
     }

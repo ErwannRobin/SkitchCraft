@@ -35,6 +35,7 @@ import { escapeHtml, htmlResponse, pageLanguage, shell } from "./share-public.js
 import { LANGUAGES } from "../public/locales/index.js";
 import { signInMail } from "./sign-in-mail.js";
 import { startSession } from "./library.js";
+import { observed } from "./health.js";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -228,7 +229,7 @@ async function handleSignIn(request, env, key, origin) {
   const answer = { request: id, expires_at: iso(expires), poll_after: POLL_AFTER, resend_after: RESEND_AFTER };
   if (env.EMAIL) {
     try {
-      await sendSignInMail(env, { email, link, code, device, locale, at: t });
+      await observed(env, "mail", () => sendSignInMail(env, { email, link, code, device, locale, at: t }));
     } catch (error) {
       console.error("sign-in mail failed", error?.name, String(error?.message).slice(0, 80)); // never the address
       await env.SHARE_DB.prepare("UPDATE sign_ins SET status = 'cancelled' WHERE id = ?").bind(id).run();
