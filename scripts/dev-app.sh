@@ -3,6 +3,7 @@
 # the app at it:
 #   local    storage on this machine (no Cloudflare account needed)
 #   preview  the storage of the pull request previews (needs `npx wrangler login`); shared, so what you delete is gone
+# Either one also turns SkitchCraft Cloud on in the app (SKITCHCRAFT_CLOUD=1; off by default, docs/development.md).
 set -eu
 
 MODE="${1:-}"
@@ -46,4 +47,4 @@ done
 curl -s -o /dev/null "$URL" || { echo "The share server did not answer." >&2; exit 1; }
 
 echo "Share server: $URL (admin: $URL/admin/#cloud), storage: $MODE"
-(SKITCHCRAFT_CLOUD_URL="$URL" app)
+(SKITCHCRAFT_CLOUD=1 SKITCHCRAFT_CLOUD_URL="$URL" app)

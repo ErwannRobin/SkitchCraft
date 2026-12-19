@@ -11,6 +11,7 @@ import type { CaptureCapabilities, CaptureMode, CaptureShortcuts, ExportFormatId
 import { CloseIcon } from '../ui/icons';
 import { loadJson, saveJson } from '../ui/storage';
 import { setShareModePref, shareModePref, type ShareMode } from '../lib/cloud';
+import { CLOUD_ENABLED } from '../lib/cloudSwitch';
 import { setThemePref, themePref, type ThemePref } from '../ui/theme';
 import { ShortcutList } from '../ui/ShortcutsSheet';
 import { useModal } from '../ui/useModal';
@@ -237,7 +238,7 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
             <label className="set-check"><input type="checkbox" checked={compress} onChange={(e) => setCompressPref(e.target.checked)} />{t('Compress PNG (at most 256 colours)')}</label>
             <p className="set-note">{t('Quality applies to JPEG and lossy WebP. The export sheet starts from these values.')}</p>
           </section>
-          {backend.cloudPublish && (
+          {CLOUD_ENABLED && backend.cloudPublish && (
           <section aria-labelledby="set-share">
             <h3 id="set-share">{t('Share link')}</h3>
             <div className="set-seg" role="radiogroup" aria-label={t('Default share mode')}>

@@ -21,6 +21,7 @@ mod capture;
 mod cloud;
 mod cloud_account;
 mod cloud_library;
+mod cloud_switch;
 mod cloud_upload;
 mod commands;
 mod deep_link;

@@ -216,13 +216,15 @@ fn send(app: &AppHandle, state: &DeepLinkState, w: &WebviewWindow, link: CloudLi
 }
 
 /// Acts on a link that came from the system: the focused window (else the last one, else a new one) comes to the
-/// front, and gets the link when this version understands it and it is within the rate limit.
+/// front, and gets the link when this version understands it and it is within the rate limit. A build without the
+/// cloud (`cloud_switch`) only comes to the front.
 pub fn handle(app: &AppHandle, text: &str) {
     let Some(state) = app.try_state::<DeepLinkState>() else {
         return;
     };
     let link = match parse(text) {
         None => return,
+        Some(_) if !crate::cloud_switch::ENABLED => None,
         Some(Parsed::Cloud(link)) if state.allow(&link, Instant::now()) => Some(link),
         Some(Parsed::Cloud(_)) => {
             log::info!("skitchcraft link over the rate limit: the app only comes to the front");
@@ -272,7 +274,7 @@ pub fn handle_args<S: AsRef<str>>(app: &AppHandle, args: impl IntoIterator<Item 
 /// user's data folder, through `xdg-mime`). Other builds declare it in their bundle.
 pub fn register_appimage(app: &tauri::App) {
     #[cfg(target_os = "linux")]
-    if app.env().appimage.is_some() {
+    if crate::cloud_switch::ENABLED && app.env().appimage.is_some() {
         use tauri_plugin_deep_link::DeepLinkExt;
         if let Err(e) = app.deep_link().register_all() {
             log::warn!("could not register skitchcraft links: {e}");
