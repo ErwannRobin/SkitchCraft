@@ -69,6 +69,72 @@ export interface CloudBackend {
   cloudWebLink(): Promise<string>;
   /** The interface language: the service writes its messages in it (`Accept-Language`). */
   cloudSetLanguage(language: string): Promise<void>;
+  // Folders and tags (5.3 R), and a picture's facts (5.3 H). Answers are read with the *FromWire functions below.
+  cloudLibraryFolders(): Promise<CloudFolder[]>;
+  /** A new folder in `parentId` (null: the root). */
+  cloudFolderCreate(name: string, parentId: string | null): Promise<CloudFolder>;
+  cloudFolderRename(id: string, name: string): Promise<CloudFolder>;
+  /** Moves a folder into `parentId` (null: the root). */
+  cloudFolderMove(id: string, parentId: string | null): Promise<CloudFolder>;
+  /** What it holds moves to its parent, unless `withPictures` (its folders and pictures are deleted too). */
+  cloudFolderDelete(id: string, withPictures: boolean): Promise<void>;
+  cloudLibraryTags(): Promise<CloudTag[]>;
+  /** Renames (onto an existing name: the two become one) or recolours a tag on every picture. */
+  cloudTagUpdate(name: string, change: { name?: string; color?: string }): Promise<CloudTag>;
+  cloudTagDelete(name: string): Promise<void>;
+  /** A picture's title, folder (null: the root) or tags (the full list); a field left out is not touched. */
+  cloudUpdatePicture(id: string, change: FactsChange): Promise<Publication>;
+  /** One change, or `{delete: true}`, for many pictures; each id's result, in order. */
+  cloudBatch(ids: string[], change: FactsChange | { delete: true }): Promise<BatchResult[]>;
+}
+
+// ---- folders and tags (5.3 R) ----
+
+export interface CloudFolder { id: string; name: string; parentId: string | null; count: number; updatedAt: string | null }
+/** `color` is `#rrggbb`, or null when the service gave none this app can use. */
+export interface CloudTag { name: string; color: string | null; count: number }
+export interface FactsChange { title?: string; folderId?: string | null; tags?: string[] }
+export interface BatchResult { id: string; ok: boolean; error: string | null }
+
+const record = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+const listOf = <T>(v: unknown, read: (x: unknown) => T | null): T[] => (Array.isArray(v) ? v.map(read).filter((x): x is T => x !== null) : []);
+
+/** A folder from the Rust layer (camelCase), read tolerantly (C1); null without an id. */
+export function folderFromWire(v: unknown): CloudFolder | null {
+  const w = record(v);
+  const id = text(w?.id);
+  if (!w || !id) return null;
+  return { id, name: text(w.name), parentId: strOrNull(w.parentId), count: num(w.count), updatedAt: strOrNull(w.updatedAt) };
+}
+export const foldersFromWire = (v: unknown): CloudFolder[] => listOf(v, folderFromWire);
+
+/** A tag from the Rust layer, read tolerantly; null without a name. */
+export function tagFromWire(v: unknown): CloudTag | null {
+  const w = record(v);
+  const name = text(w?.name);
+  if (!w || !name) return null;
+  const color = text(w.color);
+  return { name, color: /^#[0-9a-f]{6}$/i.test(color) ? color : null, count: num(w.count) };
+}
+export const tagsFromWire = (v: unknown): CloudTag[] => listOf(v, tagFromWire);
+
+/** The results of a batch; an entry without an id is left out. */
+export function batchResultsFromWire(v: unknown): BatchResult[] {
+  return listOf(v, (x) => {
+    const w = record(x);
+    const id = text(w?.id);
+    if (!w || !id) return null;
+    return { id, ok: w.ok === true, error: w.ok === true ? null : text(w.error) || 'unavailable' };
+  });
+}
+
+/** How tag names compare (as the service does): Unicode NFC, trimmed, without case. */
+export const tagKey = (name: string): string => name.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase().normalize('NFC');
+
+/** The tags of a picture with `name` added, unless it has it already (compared as the service does). */
+export function withTag(tags: string[], name: string): string[] {
+  const clean = name.normalize('NFC').trim().replace(/\s+/g, ' ');
+  return !clean || tags.some((t) => tagKey(t) === tagKey(clean)) ? tags : [...tags, clean];
 }
 
 // ---- share modes (full sync) ----
@@ -115,7 +181,7 @@ export interface CloudNotice { id: string; level: NoticeLevel; text: string; act
 export interface CloudLimits {
   maxBytes: number; maxPixels: number; maxDocumentBytes: number; titleLength: number;
   uploadsPerHour: number | null; uploadsPerDay: number | null;
-  batchMax: number; foldersMax: number; folderDepth: number; tagsPerPicture: number; tagNameLength: number;
+  batchMax: number; foldersMax: number; folderDepth: number; tagsPerPicture: number; tagNameLength: number; folderNameLength: number;
 }
 export interface CloudConfig {
   api: number;
@@ -147,7 +213,7 @@ export const DEFAULT_CONFIG: CloudConfig = {
   limits: {
     maxBytes: 25 * 1024 * 1024, maxPixels: 100_000_000, maxDocumentBytes: 100 * 1024 * 1024, titleLength: 120,
     uploadsPerHour: null, uploadsPerDay: null,
-    batchMax: 500, foldersMax: 1000, folderDepth: 5, tagsPerPicture: 20, tagNameLength: 40,
+    batchMax: 500, foldersMax: 1000, folderDepth: 5, tagsPerPicture: 20, tagNameLength: 40, folderNameLength: 120,
   },
   plans: [],
   features: { publish: true, documents: true, purchases: false, uploadSessions: false, video: false },
@@ -204,6 +270,7 @@ export function configFromWire(w: WireConfig | null | undefined, source: CloudCo
       uploadsPerHour: numOrNull(l.uploads_per_hour), uploadsPerDay: numOrNull(l.uploads_per_day),
       batchMax: num(l.batch_max, d.limits.batchMax), foldersMax: num(l.folders_max, d.limits.foldersMax), folderDepth: num(l.folder_depth, d.limits.folderDepth),
       tagsPerPicture: num(l.tags_per_picture, d.limits.tagsPerPicture), tagNameLength: num(l.tag_name_length, d.limits.tagNameLength),
+      folderNameLength: num(l.folder_name_length, d.limits.folderNameLength),
     },
     plans: plans.sort((a, b) => a.rank - b.rank),
     features: {

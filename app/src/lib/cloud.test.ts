@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   accountFromWire, buildSidecar, closeNotice, cloudErrorFix, cloudErrorMessage, cloudFixLabel, configFromWire, currentConfig, DEFAULT_CONFIG, expiryText, hasFullSyncConsent, isQuotaError, libraryPreview, rememberFullSyncConsent,
+  batchResultsFromWire, foldersFromWire, tagKey, tagsFromWire, withTag,
   limitsText, loadCloudConfig, planFacts, planOffers, publicationFromWire, publicationsFromWire, thumbnailOf, resetCloudConfig, setShareModePref, SHARE_MODE_PREF, shareModePref, titleFromName, visibleNotices, waitText, type Publication,
 } from './cloud';
 
@@ -325,5 +326,39 @@ describe('publications from the service layer (5.3 F)', () => {
     expect(thumbnailOf({ ...base, thumbUrl: 'https://s.example/api/share/thumb/a?e=1&s=2' })).toBe('https://s.example/api/share/thumb/a?e=1&s=2');
     expect(thumbnailOf({ ...base, kind: 'video', thumbUrl: 'https://s.example/t' })).toBeNull();
     expect(thumbnailOf({ ...base, rawUrl: '' })).toBeNull();
+  });
+});
+
+describe('folders and tags from the service layer (5.3 R)', () => {
+  it('reads folders and tags tolerantly, leaving out an entry it cannot read', () => {
+    expect(foldersFromWire([
+      { id: 'f_1', name: 'Work', parentId: null, count: 3, updatedAt: '2026-12-19T00:00:00.000Z', later: true },
+      { id: 'f_2', name: 4, parentId: 'f_1', count: 'many' }, { name: 'no id' }, 'odd',
+    ])).toEqual([
+      { id: 'f_1', name: 'Work', parentId: null, count: 3, updatedAt: '2026-12-19T00:00:00.000Z' },
+      { id: 'f_2', name: '', parentId: 'f_1', count: 0, updatedAt: null },
+    ]);
+    expect(foldersFromWire({ folders: [] })).toEqual([]);
+    expect(tagsFromWire([{ name: 'Café', color: '#d42a62', count: 2 }, { name: 'x', color: 'red' }, { color: '#000000' }])).toEqual([
+      { name: 'Café', color: '#d42a62', count: 2 }, { name: 'x', color: null, count: 0 },
+    ]);
+  });
+
+  it('reads batch results', () => {
+    expect(batchResultsFromWire([{ id: 'a', ok: true }, { id: 'b', ok: false, error: 'not_found' }, { id: 'c' }, { ok: true }])).toEqual([
+      { id: 'a', ok: true, error: null }, { id: 'b', ok: false, error: 'not_found' }, { id: 'c', ok: false, error: 'unavailable' },
+    ]);
+  });
+
+  it('compares tag names as the service does: NFC, trimmed, without case', () => {
+    expect(tagKey(' Cafe\u0301 ')).toBe(tagKey('CAFÉ'));
+    expect(withTag(['Café'], 'cafe\u0301')).toEqual(['Café']);
+    expect(withTag(['Café'], '  To   do ')).toEqual(['Café', 'To do']);
+    expect(withTag(['Café'], '   ')).toEqual(['Café']);
+  });
+
+  it('reads the folder name limit from the configuration, with a default', () => {
+    expect(configFromWire({ limits: { folder_name_length: 80 } }).limits.folderNameLength).toBe(80);
+    expect(configFromWire({}).limits.folderNameLength).toBe(120);
   });
 });

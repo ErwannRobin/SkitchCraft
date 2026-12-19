@@ -14,7 +14,7 @@ import { annotationsOnly, applyEdit, canvas, findContent, flatten, encode, regio
 import { NO_METADATA, parseExif } from './web/exif';
 import { SAVED_FOLDER, mimeOf, pickOpenHandles, pickSavePath as pickWebSavePath, rememberHandle, writeFile, writtenFile } from './web/files';
 import { readZip } from './web/zip';
-import { publicationFromWire, publicationsFromWire, type CloudBackend, type Published, type Sidecar, type WireAccount, type WireConfig } from './cloud';
+import { batchResultsFromWire, folderFromWire, foldersFromWire, publicationFromWire, publicationsFromWire, tagFromWire, tagsFromWire, type CloudBackend, type FactsChange, type Published, type Sidecar, type WireAccount, type WireConfig } from './cloud';
 
 /** A system sharing service for a picture: its title (what `shareFile` takes) and its icon as a PNG data URL. */
 /** "Record sized window": the window `id` made `width` x `height` pixels of video (`record_screen`'s `sized`). */
@@ -139,6 +139,16 @@ export interface Backend {
   cloudBillingPage?: CloudBackend['cloudBillingPage'];
   cloudOpenDocument?: CloudBackend['cloudOpenDocument'];
   cloudWebLink?: CloudBackend['cloudWebLink'];
+  cloudLibraryFolders?: CloudBackend['cloudLibraryFolders'];
+  cloudFolderCreate?: CloudBackend['cloudFolderCreate'];
+  cloudFolderRename?: CloudBackend['cloudFolderRename'];
+  cloudFolderMove?: CloudBackend['cloudFolderMove'];
+  cloudFolderDelete?: CloudBackend['cloudFolderDelete'];
+  cloudLibraryTags?: CloudBackend['cloudLibraryTags'];
+  cloudTagUpdate?: CloudBackend['cloudTagUpdate'];
+  cloudTagDelete?: CloudBackend['cloudTagDelete'];
+  cloudUpdatePicture?: CloudBackend['cloudUpdatePicture'];
+  cloudBatch?: CloudBackend['cloudBatch'];
   cloudSetLanguage?: CloudBackend['cloudSetLanguage'];
   openUrl(url: string): Promise<void>;
   /** An editable document of the picture with these annotations, in a temporary folder (to open a fork). */
@@ -382,6 +392,12 @@ export function errorMessage(e: unknown): { code: string; message: string } {
 export interface DragFile { path: string; icon: string }
 
 /** After this long, a window faded for a drag out comes back even if the end of the drag was never reported. */
+/** A service answer the Rust layer could not give in full: an error, as for any unreadable answer. */
+function mustRead<T>(value: T | null): T {
+  if (value === null) throw new Error('bad_answer');
+  return value;
+}
+
 const DRAG_FADE_LIMIT_MS = 60_000;
 /** Unsaved sessions the mock offers at startup (like the host); older orphans are deleted. */
 const RECOVERY_LISTED = 10;
@@ -502,6 +518,18 @@ class TauriBackend implements Backend {
   cloudConfig() { return this.inv!<WireConfig | null>('cloud_config', {}); }
   cloudOpenDocument(id: string, title: string) { return this.inv!<OpenedDocument>('cloud_open_document', { id, title }); }
   cloudWebLink() { return this.inv!<string>('cloud_web_link', {}); }
+  async cloudLibraryFolders() { return foldersFromWire(await this.inv!<unknown>('cloud_library_folders', {})); }
+  async cloudFolderCreate(name: string, parentId: string | null) { return mustRead(folderFromWire(await this.inv!<unknown>('cloud_folder_create', { name, parentId }))); }
+  async cloudFolderRename(id: string, name: string) { return mustRead(folderFromWire(await this.inv!<unknown>('cloud_folder_rename', { id, name }))); }
+  async cloudFolderMove(id: string, parentId: string | null) { return mustRead(folderFromWire(await this.inv!<unknown>('cloud_folder_move', { id, parentId }))); }
+  cloudFolderDelete(id: string, withPictures: boolean) { return this.inv!<void>('cloud_folder_delete', { id, withPictures }); }
+  async cloudLibraryTags() { return tagsFromWire(await this.inv!<unknown>('cloud_library_tags', {})); }
+  async cloudTagUpdate(name: string, change: { name?: string; color?: string }) {
+    return mustRead(tagFromWire(await this.inv!<unknown>('cloud_tag_update', { name, newName: change.name ?? null, color: change.color ?? null })));
+  }
+  cloudTagDelete(name: string) { return this.inv!<void>('cloud_tag_delete', { name }); }
+  async cloudUpdatePicture(id: string, change: FactsChange) { return mustRead(publicationFromWire(await this.inv!<unknown>('cloud_update_picture', { id, change }))); }
+  async cloudBatch(ids: string[], change: FactsChange | { delete: true }) { return batchResultsFromWire(await this.inv!<unknown>('cloud_batch', { ids, change })); }
   cloudSetLanguage(language: string) { return this.inv!<void>('cloud_set_language', { language }); }
   setDesktopPicture(path: string) { return this.inv!<void>('set_desktop_picture', { path }); }
   openUrl(url: string) { return this.inv!<void>('open_url', { url }); }

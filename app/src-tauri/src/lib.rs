@@ -4,6 +4,7 @@ mod bookmarks;
 mod capture;
 mod cloud;
 mod cloud_account;
+mod cloud_library;
 mod commands;
 mod error;
 mod files;
@@ -150,6 +151,16 @@ pub fn run() {
             publish::cloud_delete,
             publish::cloud_open_document,
             publish::cloud_set_language,
+            cloud_library::cloud_library_folders,
+            cloud_library::cloud_folder_create,
+            cloud_library::cloud_folder_rename,
+            cloud_library::cloud_folder_move,
+            cloud_library::cloud_folder_delete,
+            cloud_library::cloud_library_tags,
+            cloud_library::cloud_tag_update,
+            cloud_library::cloud_tag_delete,
+            cloud_library::cloud_update_picture,
+            cloud_library::cloud_batch,
             cloud_account::cloud_account,
             cloud_account::cloud_config,
             cloud_account::cloud_sign_in,
