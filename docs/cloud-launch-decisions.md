@@ -26,3 +26,7 @@ points to.
 | 18 | 19 Dec 2026 | Web library: 15–16 px text, 44 px rows; storage lists pictures and editable copies apart so a copy alone can be deleted; account page at `/library/account`. | Guess (0.4c) | `docs/mockups/cloud/web-library.html` |
 | 19 | 19 Dec 2026 | Studio's third benefit: "Links kept for as long as you subscribe". The mock-ups show Studio on `/pricing` and `/cloud`; in production it shows only once its Stripe prices exist (decision 6). | Guess (0.4c) | `docs/mockups/cloud/pricing.html` |
 | 20 | 19 Dec 2026 | Copy written by agents, to proofread: VAT line, Mac App Store FAQ answer, `/cloud` AI section. | Guess (0.4c) | `docs/mockups/cloud/cloud-product.html` |
+| 21 | 19 Dec 2026 | Optional mails (opt-out, one-click unsubscribe): expiry reminders and storage reminders only. Sign-in, welcome, Pro, billing and grace mails are required. | Guess (0.4d) | `docs/mockups/cloud/mails.js` |
+| 22 | 19 Dec 2026 | Sign-in mail: code never in subject or preheader; subject "Sign in to SkitchCraft on {device}"; button as second way. | Guess (0.4d) | `docs/mockups/cloud/mails.js` |
+| 23 | 19 Dec 2026 | Expiry reminders batch all pictures expiring the same day into one mail; payment-failed mail names the retry date; grace end pauses new shares, deletes nothing. | Guess (0.4d) | `docs/mockups/cloud/mails.js` |
+| 24 | 19 Dec 2026 | Mails: token pink `#d42a62`, dark mode supported, German uses "du" (current site mails use "Sie"), no postal address in the footer. | Guess (0.4d) | `docs/mockups/cloud/mails.js` |
