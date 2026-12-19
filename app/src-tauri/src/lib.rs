@@ -1,5 +1,21 @@
 //! SkitchCraft Phase 0 prototype: Tauri shell wiring sc-engine, sc-annotate, sc-folder.
 
+/// A sample answer of a later SkitchCraft Cloud (issue #287, 5.4): `site/test/contract/future/<name>.json`, read by these
+/// tests and by the TypeScript ones (`cloud.test.ts`), so both readers of the app read the same samples. Gives the
+/// whole file (`about`, `answer`, and what the sample needs besides).
+#[cfg(test)]
+macro_rules! future_sample {
+    ($name:literal) => {
+        serde_json::from_str::<serde_json::Value>(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../site/test/contract/future/",
+            $name,
+            ".json"
+        )))
+        .expect("a future sample is JSON")
+    };
+}
+
 mod bookmarks;
 mod capture;
 mod cloud;

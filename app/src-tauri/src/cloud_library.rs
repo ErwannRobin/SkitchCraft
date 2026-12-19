@@ -581,4 +581,32 @@ mod tests {
         let down = service_error(503, None, b"");
         assert!(missing_is_empty(Err(down)).is_err());
     }
+
+    #[test]
+    fn future_samples_folders_tags_and_batch_results_are_read() {
+        let folders = folders_from(&future_sample!("folders")["answer"]);
+        assert_eq!(folders.len(), 2);
+        assert_eq!((folders[0].id.as_str(), folders[0].count), ("f_1", 3));
+        assert_eq!((folders[1].name.as_str(), folders[1].count), ("", 0));
+        assert_eq!(folders[1].parent_id.as_deref(), Some("f_1"));
+
+        let tags = tags_from(&future_sample!("tags")["answer"]);
+        assert_eq!(tags.len(), 2);
+        assert_eq!(tags[0].color.as_deref(), Some("#D42A62"));
+        assert_eq!(tags[1].color, None, "a colour of another form is not used");
+
+        let sample = future_sample!("batch");
+        let ids: Vec<String> = serde_json::from_value(sample["ids"].clone()).unwrap();
+        let r = batch_results_from(&ids, &sample["answer"]);
+        assert_eq!(r.len(), 3, "one result per id asked, in order");
+        assert!(r[0].ok);
+        assert_eq!(
+            (r[1].ok, r[1].error.as_deref()),
+            (false, Some("locked_by_team"))
+        );
+        assert_eq!(
+            (r[2].ok, r[2].error.as_deref()),
+            (false, Some("unavailable"))
+        );
+    }
 }

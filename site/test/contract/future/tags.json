@@ -1,0 +1,23 @@
+{
+  "about": "GET /api/share/tags from a later service: new fields, a colour of another form, an entry without a name. Readers: tags_from (cloud_library.rs).",
+  "answer": {
+    "tags": [
+      {
+        "name": "Café",
+        "color": "#D42A62",
+        "count": 2,
+        "icon": "star"
+      },
+      {
+        "name": "later",
+        "color": "oklch(0.7 0.1 200)"
+      },
+      {
+        "name": ""
+      },
+      {
+        "color": "#000000"
+      }
+    ]
+  }
+}

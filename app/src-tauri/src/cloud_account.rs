@@ -491,6 +491,39 @@ mod tests {
         assert!(!valid_request("../../api/share/exports/1"));
         assert!(!valid_request("short"));
     }
+    #[test]
+    fn future_samples_pass_through_with_what_this_build_allows() {
+        // The configuration and the account go to the UI as the service wrote them (cloud.ts reads them): every
+        // unknown field and value stays, only `purchases` follows the build.
+        let config = config_with_build(future_sample!("config")["answer"].clone());
+        assert_eq!(config["api"], 2);
+        assert_eq!(config["plans"][2]["id"], "team");
+        assert_eq!(config["features"]["teleport"], true);
+        assert_eq!(
+            config["features"]["purchases"],
+            Value::Bool(PURCHASES_IN_THIS_BUILD)
+        );
+        let account = with_build(future_sample!("account")["answer"].clone());
+        assert_eq!(account["plan"], "team");
+        assert_eq!(account["subscription"]["status"], "on_hold");
+        assert_eq!(account["team"]["name"], "Studio Ada");
+        assert_eq!(account["purchases"], Value::Bool(PURCHASES_IN_THIS_BUILD));
+    }
+
+    #[test]
+    fn future_samples_a_wrong_code_with_new_fields_is_read() {
+        let sample = future_sample!("wrong-code");
+        let status = u16::try_from(sample["status"].as_u64().unwrap()).unwrap();
+        let wrong = code_answer(&answer(status, &sample["answer"].to_string())).unwrap();
+        assert_eq!(
+            wrong,
+            serde_json::json!({ "status": "wrong_code", "attempts_left": 2 })
+        );
+        // a sign-in status this version does not know is passed on as it is (the UI stops waiting)
+        let status = future_sample!("sign-in-status");
+        let read = code_answer(&answer(200, &status["answer"].to_string())).unwrap();
+        assert_eq!(read["status"], "needs_approval");
+    }
 }
 
 /// A one-time link (a few minutes) that signs the browser in to this device's library on skitchcraft.com: the whole

@@ -539,3 +539,52 @@ describe('future answers (C1, C6)', () => {
     expect(tagsFromWire([{ name: 'work', color: 'not-a-colour', count: 'x', icon: 'star' }, {}])).toEqual([{ name: 'work', color: null, count: 0 }]);
   });
 });
+
+// Answers of a later service, shared with the Rust tests (site/test/contract/future/, issue #287 5.4): the service and
+// both readers of the app read the same samples.
+const future = import.meta.glob('../../../site/test/contract/future/*.json', { eager: true, import: 'default' }) as Record<string, { answer: unknown }>;
+const futureAnswer = (name: string) => {
+  const sample = future[`../../../site/test/contract/future/${name}.json`];
+  if (!sample) throw new Error(`no future sample ${name}`);
+  return sample.answer;
+};
+
+describe('future answers from the shared samples (5.4)', () => {
+  it('finds the samples', () => {
+    expect(Object.keys(future).length).toBeGreaterThanOrEqual(10);
+  });
+  it('an account of a later plan keeps its label and rank, and defaults what is left out', () => {
+    const a = accountFromWire(futureAnswer('account') as Parameters<typeof accountFromWire>[0], DEFAULT_CONFIG);
+    expect(a.plan).toBe('team');
+    expect(a.planLabel).toBe('Team');
+    expect(a.planRank).toBe(3);
+    expect(a.canUpgradeTo).toEqual(['enterprise']);
+    expect(a.storage.limit).toBe(1099511627776);
+    expect(a.watermark).toBe(false);
+    expect(a.retentionDays).toBeNull();
+    expect(a.subscription).toEqual({ status: 'on_hold', interval: 'quarter', plan: 'team', periodEnd: '2027-09-01T00:00:00.000Z', cancelAtPeriodEnd: false });
+    // left out by the later service: defaults
+    expect([a.stripPending, a.devices]).toEqual([0, 0]);
+    expect(a.prices).toEqual({ month: '', year: '' });
+    // an unknown level reads as information; a notice without an id is dropped
+    expect(a.notices).toEqual([{ id: 'maintenance', level: 'info', text: 'Maintenance on Sunday.', action: { label: 'Details', url: 'https://status.skitchcraft.com' } }]);
+  });
+  it('a configuration of a later service: an unknown plan is drawn by its rank, missing limits keep their defaults', () => {
+    const c = configFromWire(futureAnswer('config') as Parameters<typeof configFromWire>[0]);
+    expect(c.api).toBe(2);
+    expect(c.limits.maxBytes).toBe(52428800);
+    expect(c.limits.titleLength).toBe(DEFAULT_CONFIG.limits.titleLength);
+    expect(c.limits.folderNameLength).toBe(DEFAULT_CONFIG.limits.folderNameLength);
+    expect(c.plans.map((p) => [p.id, p.rank, p.available])).toEqual([['free', 0, true], ['pro', 1, true], ['team', 3, true]]);
+    expect(c.features).toEqual({ publish: true, documents: true, purchases: true, uploadSessions: true, video: true });
+    expect(c.urls.cloud).toBe('https://skitchcraft.com/cloud');
+    expect(c.notices.map((n) => n.level)).toEqual(['info']);
+  });
+  it('a sign-in of a later service: new fields ignored, a missing pace defaulted, an unknown status stops the wait', () => {
+    const start = signInStartFromWire(futureAnswer('sign-in-start'));
+    expect(start.request).toBe('ABCDEFGHJKMNPQRSTUVWXYZ2');
+    expect(start.pollAfterMs).toBe(2000);
+    expect(start.resendAfterMs).toBe(30_000);
+    expect(signInStatusFromWire(futureAnswer('sign-in-status'))).toEqual({ status: 'unknown', pollAfterMs: 5000 });
+  });
+});

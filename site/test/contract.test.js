@@ -2,6 +2,7 @@
 // change, so a released app keeps getting the answers it needs. Fixtures and how to record them: test/contract/.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { fixtures, match, replay, versions } from "./contract/harness.js";
 
 for (const version of versions()) {
@@ -27,4 +28,16 @@ test("contract: the matcher takes additive answers and refuses missing or retype
   assert.throws(() => match({ width: "40" }, { width: "<integer>" }), /is not <integer>/);
   assert.throws(() => match({ list: [] }, { list: [1] }), /at least 1/);
   assert.throws(() => match({ url: "http://x" }, { url: "~^https://" }));
+});
+
+test("contract: the future samples (answers of a later service, read by the app's tests) say what they test", () => {
+  const dir = new URL("./contract/future/", import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith(".json"));
+  assert.ok(files.length >= 10);
+  for (const file of files) {
+    const sample = JSON.parse(readFileSync(new URL(file, dir), "utf8"));
+    assert.equal(typeof sample.about, "string", `${file} has an about`);
+    assert.ok(sample.answer && typeof sample.answer === "object", `${file} has an answer`);
+    assert.match(sample.about, /Readers: /, `${file} names the readers that test it`);
+  }
 });

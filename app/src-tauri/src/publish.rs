@@ -1420,4 +1420,66 @@ mod tests {
         assert_eq!(old.next_cursor, None);
         assert_eq!(old.publications().len(), 1);
     }
+
+    #[test]
+    fn future_samples_a_later_publication_and_page_are_read() {
+        let sample = future_sample!("publication");
+        let p: Publication = serde_json::from_value(sample["answer"].clone()).unwrap();
+        assert_eq!(p.id, "Fu7urePc5k");
+        assert_eq!(
+            (p.kind.as_str(), p.status.as_str(), p.format.as_str()),
+            ("video", "archived", "avif")
+        );
+        assert_eq!(
+            (p.width, p.height, p.bytes),
+            (0, 0, 0),
+            "null or missing: the default"
+        );
+        assert_eq!(
+            (p.views, p.page_views, p.raw_hits, p.version),
+            (11, 5, 6, 3)
+        );
+        assert_eq!(p.document_version, Some(4));
+        assert_eq!(p.folder_id.as_deref(), Some("f_later"));
+        assert_eq!(p.tags, vec!["work".to_owned(), "Ünïcode".to_owned()]);
+        assert!(!p.watermarked && !p.editable);
+        assert_eq!(p.expires_at, None);
+        assert!(p.permanent_url.is_empty());
+        assert_eq!(
+            p.thumb_url.as_deref(),
+            Some("https://skitchcraft.com/api/share/thumb/Fu7urePc5k?e=1&s=sig")
+        );
+
+        let page: ListAnswer =
+            serde_json::from_value(future_sample!("exports-page")["answer"].clone()).unwrap();
+        let ids: Vec<String> = page.publications().into_iter().map(|p| p.id).collect();
+        assert_eq!(ids, vec!["Ab3dEf7hJk".to_owned(), "Bc4eFg8jKm".to_owned()]);
+        assert_eq!(page.next_cursor, None);
+    }
+
+    #[test]
+    fn future_samples_an_unknown_refusal_keeps_its_sentence_action_and_delay() {
+        let sample = future_sample!("error");
+        let status = u16::try_from(sample["status"].as_u64().unwrap()).unwrap();
+        let body = serde_json::to_vec(&sample["answer"]).unwrap();
+        let e = service_error(status, sample["retry_after"].as_str(), &body);
+        assert_eq!(
+            (e.code, e.message.as_str()),
+            ("unavailable", "region_blocked")
+        );
+        let d = e.detail.expect("detail");
+        assert_eq!(
+            d.service_message.as_deref(),
+            Some("SkitchCraft Cloud is not available in this region.")
+        );
+        assert_eq!(d.retry_after, Some(3600));
+        assert_eq!(
+            d.action.map(|a| a.url),
+            Some("https://skitchcraft.com/help/regions".to_owned())
+        );
+        assert_eq!(
+            d.docs_url.as_deref(),
+            Some("https://skitchcraft.com/help/regions")
+        );
+    }
 }

@@ -1,0 +1,30 @@
+{
+  "about": "A page of GET /api/share/exports from a later service: an entry with only its id, one without an id, one with odd types, new fields on the page. Readers: ListAnswer (publish.rs).",
+  "answer": {
+    "exports": [
+      {
+        "id": "Ab3dEf7hJk"
+      },
+      {
+        "title": "an entry without an id"
+      },
+      {
+        "id": 42
+      },
+      {
+        "id": "Bc4eFg8jKm",
+        "width": "wide",
+        "status": "held",
+        "tags": "work"
+      }
+    ],
+    "next_cursor": null,
+    "total": 4,
+    "facets": {
+      "kinds": [
+        "image",
+        "video"
+      ]
+    }
+  }
+}
