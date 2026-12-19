@@ -1,0 +1,165 @@
+{
+  "about": "PATCH /api/share/exports/<id> as cloud_rename and cloud_update_picture send it.",
+  "steps": [
+    {
+      "name": "publish Old title",
+      "request": {
+        "method": "POST",
+        "path": "/api/share/exports",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "multipart": [
+          {
+            "name": "image",
+            "filename": "picture.png",
+            "type": "image/png",
+            "file": "png 40x30"
+          },
+          {
+            "name": "meta",
+            "type": "application/json",
+            "json": {
+              "title": "Old title",
+              "app_version": "0.3.0",
+              "sidecar": null,
+              "document_version": null
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "id": "~^[23456789A-HJ-NP-Za-km-z]{10}$",
+          "kind": "image",
+          "title": "Old title",
+          "status": "active",
+          "url": "~^https://skitchcraft\\.example/@",
+          "raw_url": "~^https://skitchcraft\\.example/@.+\\.png$",
+          "permanent_url": "~^https://skitchcraft\\.example/s/",
+          "permanent_raw_url": "~^https://skitchcraft\\.example/s/.+\\.png$",
+          "format": "png",
+          "width": "<integer>",
+          "height": "<integer>",
+          "bytes": "<integer>",
+          "created_at": "<string>",
+          "updated_at": "<string>",
+          "expires_at": "<string|null>",
+          "views": "<integer>",
+          "editable": "<boolean>",
+          "watermarked": "<boolean>",
+          "version": "<integer>",
+          "document_version": "<integer|null>",
+          "folder_id": "<string|null>",
+          "tags": "<array>",
+          "thumb_url": "~^https://skitchcraft\\.example/api/share/thumb/",
+          "open_url": "~^skitchcraft://cloud/open\\?id="
+        }
+      },
+      "save": {
+        "id": "id",
+        "url": "url"
+      }
+    },
+    {
+      "name": "rename",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/share/exports/{{id}}",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en",
+          "Content-Type": "application/json"
+        },
+        "json": {
+          "title": "New title"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "id": "{{id}}",
+          "kind": "image",
+          "title": "New title",
+          "status": "active",
+          "url": "~/new-title",
+          "raw_url": "~^https://skitchcraft\\.example/@.+\\.png$",
+          "permanent_url": "~^https://skitchcraft\\.example/s/",
+          "permanent_raw_url": "~^https://skitchcraft\\.example/s/.+\\.png$",
+          "format": "png",
+          "width": "<integer>",
+          "height": "<integer>",
+          "bytes": "<integer>",
+          "created_at": "<string>",
+          "updated_at": "<string>",
+          "expires_at": "<string|null>",
+          "views": "<integer>",
+          "editable": "<boolean>",
+          "watermarked": "<boolean>",
+          "version": "<integer>",
+          "document_version": "<integer|null>",
+          "folder_id": "<string|null>",
+          "tags": "<array>",
+          "thumb_url": "~^https://skitchcraft\\.example/api/share/thumb/",
+          "open_url": "~^skitchcraft://cloud/open\\?id="
+        }
+      }
+    },
+    {
+      "name": "folder and tags",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/share/exports/{{id}}",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "json": {
+          "folder_id": null,
+          "tags": [
+            "Work",
+            "Client A"
+          ]
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "id": "{{id}}",
+          "folder_id": null,
+          "tags": [
+            "Client A",
+            "Work"
+          ]
+        }
+      }
+    },
+    {
+      "name": "another device's or an unknown picture",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/share/exports/Ab3dEf7hJk",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "json": {
+          "title": "x"
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "error": "not_found",
+          "message": "<string>"
+        }
+      }
+    }
+  ]
+}

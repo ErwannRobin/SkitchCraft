@@ -1,0 +1,150 @@
+{
+  "about": "GET /api/account as cloud_account sends it: a device never seen gets a fresh Free answer; then after a publish.",
+  "steps": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/account",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "signed_in": false,
+          "email": "<string|null>",
+          "plan": "free",
+          "plan_label": "Free",
+          "plan_rank": "<integer>",
+          "can_upgrade_to": "<array>",
+          "retention_days": "<integer|null>",
+          "storage": {
+            "used": "<integer>",
+            "count": "<integer>",
+            "limit": "<integer>"
+          },
+          "watermark": "<boolean>",
+          "subscription": "<object|null>",
+          "purchases": "<boolean>",
+          "prices": "<object|null>",
+          "notices": "<array>"
+        }
+      }
+    },
+    {
+      "name": "publish Counted",
+      "request": {
+        "method": "POST",
+        "path": "/api/share/exports",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "multipart": [
+          {
+            "name": "image",
+            "filename": "picture.png",
+            "type": "image/png",
+            "file": "png 40x30"
+          },
+          {
+            "name": "meta",
+            "type": "application/json",
+            "json": {
+              "title": "Counted",
+              "app_version": "0.3.0",
+              "sidecar": null,
+              "document_version": null
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "id": "~^[23456789A-HJ-NP-Za-km-z]{10}$",
+          "kind": "image",
+          "title": "Counted",
+          "status": "active",
+          "url": "~^https://skitchcraft\\.example/@",
+          "raw_url": "~^https://skitchcraft\\.example/@.+\\.png$",
+          "permanent_url": "~^https://skitchcraft\\.example/s/",
+          "permanent_raw_url": "~^https://skitchcraft\\.example/s/.+\\.png$",
+          "format": "png",
+          "width": "<integer>",
+          "height": "<integer>",
+          "bytes": "<integer>",
+          "created_at": "<string>",
+          "updated_at": "<string>",
+          "expires_at": "<string|null>",
+          "views": "<integer>",
+          "editable": "<boolean>",
+          "watermarked": "<boolean>",
+          "version": "<integer>",
+          "document_version": "<integer|null>",
+          "folder_id": "<string|null>",
+          "tags": "<array>",
+          "thumb_url": "~^https://skitchcraft\\.example/api/share/thumb/",
+          "open_url": "~^skitchcraft://cloud/open\\?id="
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/account",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "signed_in": "<boolean>",
+          "email": "<string|null>",
+          "plan": "<string>",
+          "plan_label": "<string>",
+          "plan_rank": "<integer>",
+          "can_upgrade_to": "<array>",
+          "retention_days": "<integer|null>",
+          "storage": {
+            "count": 1
+          },
+          "watermark": "<boolean>",
+          "subscription": "<object|null>",
+          "purchases": "<boolean>",
+          "prices": "<object|null>",
+          "notices": "<array>"
+        }
+      }
+    },
+    {
+      "name": "the web library link",
+      "request": {
+        "method": "POST",
+        "path": "/api/account/web-link",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "url": "~^https://skitchcraft\\.example/",
+          "expires_at": "<string>"
+        }
+      }
+    }
+  ]
+}

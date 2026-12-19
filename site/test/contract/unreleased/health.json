@@ -1,0 +1,76 @@
+{
+  "about": "GET and HEAD /api/health, GET /api/status (the outside status page; schema 1).",
+  "steps": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      "expect": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "schema": 1,
+          "status": "~^(ok|degraded)$",
+          "time": "<string>",
+          "checks": {
+            "database": {
+              "status": "ok",
+              "ms": "<integer>"
+            },
+            "storage": {
+              "status": "ok",
+              "ms": "<integer>"
+            }
+          },
+          "observed": {
+            "mail": {
+              "status": "<string>"
+            },
+            "images": {
+              "status": "<string>"
+            },
+            "payment": {
+              "status": "<string>"
+            },
+            "daily_job": {
+              "status": "<string>"
+            },
+            "canary": {
+              "status": "<string>"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "HEAD",
+        "path": "/api/health"
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/status"
+      },
+      "expect": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "public, max-age=60"
+        },
+        "body": {
+          "schema": 1,
+          "time": "<string|null>",
+          "measured": "<boolean>",
+          "windows": "<object>"
+        }
+      }
+    }
+  ]
+}

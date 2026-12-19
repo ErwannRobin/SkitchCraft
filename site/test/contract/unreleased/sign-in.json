@@ -1,0 +1,135 @@
+{
+  "about": "Sign-in as the app does it (5.3 J): start, poll, a wrong code, the right code (signs in), poll again.",
+  "steps": [
+    {
+      "name": "start",
+      "request": {
+        "method": "POST",
+        "path": "/api/account/sign-in",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "json": {
+          "email": "ada@example.com",
+          "device": "macOS",
+          "locale": "en"
+        }
+      },
+      "expect": {
+        "status": 202,
+        "body": {
+          "request": "~^[23456789A-HJ-NP-Za-km-z]{24}$",
+          "expires_at": "<string>",
+          "poll_after": "<integer>",
+          "resend_after": "<integer>"
+        }
+      },
+      "save": {
+        "request": "request"
+      }
+    },
+    {
+      "name": "poll",
+      "request": {
+        "method": "GET",
+        "path": "/api/account/sign-in/{{request}}",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "status": "pending",
+          "poll_after": "<integer>"
+        }
+      }
+    },
+    {
+      "name": "a wrong code",
+      "request": {
+        "method": "POST",
+        "path": "/api/account/sign-in/{{request}}/code",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "json": {
+          "code": "{{mail.wrong_code}}"
+        }
+      },
+      "expect": {
+        "status": 400,
+        "body": {
+          "error": "wrong_code",
+          "attempts_left": 4,
+          "message": "<string>"
+        }
+      }
+    },
+    {
+      "name": "the code of the mail",
+      "request": {
+        "method": "POST",
+        "path": "/api/account/sign-in/{{request}}/code",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "json": {
+          "code": "{{mail.code}}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "status": "done",
+          "account": {
+            "signed_in": true,
+            "email": "ada@example.com",
+            "plan": "<string>",
+            "plan_label": "<string>",
+            "plan_rank": "<integer>",
+            "can_upgrade_to": "<array>",
+            "retention_days": "<integer|null>",
+            "storage": {
+              "used": "<integer>",
+              "count": "<integer>",
+              "limit": "<integer>"
+            },
+            "watermark": "<boolean>",
+            "subscription": "<object|null>",
+            "purchases": "<boolean>",
+            "prices": "<object|null>",
+            "notices": "<array>"
+          },
+          "poll_after": "<integer>"
+        }
+      }
+    },
+    {
+      "name": "poll once done",
+      "request": {
+        "method": "GET",
+        "path": "/api/account/sign-in/{{request}}",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "status": "done"
+        }
+      }
+    }
+  ]
+}

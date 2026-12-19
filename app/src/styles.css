@@ -20,7 +20,8 @@
   --ease: cubic-bezier(.2,.7,.2,1); --dur: 150ms;
 }
 /* --canvas-ink: text drawn straight on the grey canvas; --brand-ink: the brand word; --accent-fill: accent behind
-   --accent-text (the dark blue accent is too light for white text). All keep 4.5:1 (WCAG AA). */
+   --accent-text (in dark, --accent is the light pink of text and focus rings, too light for white text). All keep 4.5:1
+   (WCAG AA). The brand pink is the accent in both themes (docs/ui/cloud.md §7). */
 :root {
   --chrome-text: #2c2c2e; --chrome-muted: #4a4a4e; --canvas-ink: #1f1f21; --canvas-ink-hot: #000; --brand-ink: #8f1444; --emboss: rgba(255,255,255,.7); --hi-line: rgba(255,255,255,.75); --field: #fff;
   --empty-bg: rgba(255,255,255,.42); --empty-border: rgba(0,0,0,.28); --empty-h: #1f1f21; --empty-hint: #48484c; --kbd-bg: rgba(255,255,255,.7);
@@ -40,11 +41,11 @@
   --raised: #38383c; --border: rgba(255,255,255,.12);
   --bezel: linear-gradient(#4a4a4f, #3c3c40); --bezel-down: linear-gradient(#2b2b2e, #353538); --bezel-border: #18181a;
   --bezel-shadow: 0 1px 0 rgba(255,255,255,.06), 0 1px 1px rgba(0,0,0,.3);
-  --pop: rgba(48,48,52,.95); --pop-border: rgba(255,255,255,.14); --accent: #0a84ff; --accent-fill: #0a6fdb; --accent-text: #fff; --menu-hi: #0a6fdb;
+  --pop: rgba(48,48,52,.95); --pop-border: rgba(255,255,255,.14); --accent: #ff7aa3; --accent-fill: #d42a62; --accent-text: #fff; --menu-hi: #0a6fdb;
   --danger: #ff6b6b; --danger-bg: #4a1c1c; --danger-text: #ffb4b4;
   --shadow-1: 0 1px 3px rgba(0,0,0,.35); --shadow: 0 8px 28px rgba(0,0,0,.5), 0 0 0 1px rgba(0,0,0,.25);
   --shadow-3: 0 24px 64px rgba(0,0,0,.6), 0 0 0 1px rgba(0,0,0,.3); --scrim: rgba(0,0,0,.35);
-  --chrome-text: #e4e4e8; --chrome-muted: #a1a1a7; --canvas-ink: #a1a1a7; --canvas-ink-hot: #e4e4e8; --brand-ink: #5aabff; --emboss: rgba(0,0,0,.45); --hi-line: rgba(255,255,255,.06); --field: #1f1f22;
+  --chrome-text: #e4e4e8; --chrome-muted: #a1a1a7; --canvas-ink: #a1a1a7; --canvas-ink-hot: #e4e4e8; --brand-ink: #ff7aa3; --emboss: rgba(0,0,0,.45); --hi-line: rgba(255,255,255,.06); --field: #1f1f22;
   --empty-bg: rgba(255,255,255,.03); --empty-border: rgba(255,255,255,.22); --empty-h: #f2f2f5; --empty-hint: #9a9aa2; --kbd-bg: rgba(255,255,255,.06);
   --strip-text: #b4b4ba; --strip-hot: #fff; --flyout: #262628; --strip-hover: rgba(255,255,255,.08); --strip-press: rgba(0,0,0,.25);
   --well: linear-gradient(#1c1c1e, #262628); --well-shadow: inset 0 1px 3px rgba(0,0,0,.75), 0 1px 0 rgba(255,255,255,.08);
@@ -243,7 +244,7 @@ html[data-labels="off"] .lbl { display: none; }
 /* empty state */
 .empty-state { position: absolute; inset: 0; box-sizing: border-box; padding: 16px; display: flex; align-items: center; justify-content: center; color: var(--chrome-text); text-align: center; pointer-events: none; }
 .empty-card { pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 40px; max-width: 720px; max-height: 100%; min-height: 0; box-sizing: border-box; border: 2px dashed var(--empty-border); border-radius: var(--radius-l); background: var(--empty-bg); }
-.empty-mark { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; margin-bottom: 6px; box-shadow: 0 2px 6px rgba(160,20,70,.35), inset 0 1px 0 rgba(255,255,255,.35); }
+.empty-mark { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-fill); color: #fff; margin-bottom: 6px; box-shadow: 0 2px 6px rgba(160,20,70,.35), inset 0 1px 0 rgba(255,255,255,.35); }
 .empty-mark svg { width: 30px; height: 30px; stroke-width: 2.2; }
 .empty-logo { width: 76px; height: 76px; margin-bottom: 2px; filter: drop-shadow(0 4px 8px rgba(150,10,60,.28)); -webkit-user-drag: none; }
 .empty-brand { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--brand-ink); }

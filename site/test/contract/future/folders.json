@@ -1,0 +1,27 @@
+{
+  "about": "GET /api/share/folders from a later service: new fields, an entry without an id, odd types. Readers: folders_from (cloud_library.rs).",
+  "answer": {
+    "folders": [
+      {
+        "id": "f_1",
+        "name": "Work",
+        "parent_id": null,
+        "count": 3,
+        "updated_at": "2027-01-01T00:00:00.000Z",
+        "color": "#d42a62",
+        "shared": true
+      },
+      {
+        "id": "f_2",
+        "name": 7,
+        "parent_id": "f_1",
+        "count": "many"
+      },
+      {
+        "name": "no id"
+      },
+      "odd"
+    ],
+    "next_cursor": null
+  }
+}

@@ -971,14 +971,38 @@ The capture shortcut should be configurable and should avoid conflicts with syst
 
 Cloud functionality is deliberately excluded from the initial core architecture.
 
-> Update: issue #243 replaces this section's sketch where they differ. Stage 1 (public links with no account) is
-> built: `docs/decisions.md` D20. Stage 2 (accounts by e-mail link, the cloud library, Free and Pro plans, the
-> watermark strip, payment with Stripe) is built: D21.
+> Update: issue #243 replaces this section's sketch where they differ. Stage 1 (public links shared before any sign-in)
+> is built: `docs/decisions.md` D20. Stage 2 (accounts by e-mail link, the cloud library, Free and Pro plans, the
+> watermark strip, payment with Stripe) is built: D21. The launch (issue #287) is decided in D23: what follows
+> describes the product as it ships, and 12.3 and 12.4 below are kept as the first sketch.
+
+## 12.0 SkitchCraft Cloud as it ships (issue #287)
+
+- **The app stays free, local and offline-first.** Nothing is uploaded unless the user chooses Share link. Using the
+  app needs no sign-up; a device can share its first links before any sign-in (they belong to the device).
+- **SkitchCraft Cloud** turns one picture into a link in one click: a share page with the picture first, its raw file
+  one address away (for AI tools and scripts), Markdown on request, link previews in chats. Redactions are burned in
+  before the upload; camera and location data never leave the computer.
+- **An account** (sign-in by mail link or typed code, no password) gathers the links of every device in the Cloud
+  library (app) and the Library (web): folders, tags, views, rename, delete, the editable copy. It can be deleted at
+  any time.
+- **Plans**, listed by the service (`GET /api/share/config`), never written in the app or the site:
+  - **Free**: 250 MB, the SkitchCraft strip under new pictures, links expire after 12 months without a view.
+  - **Pro**: €3.99 a month or €39 a year, 50 GB, no strip (also on pictures already shared), links kept while
+    subscribed. Cancel at any time; nothing is deleted when leaving.
+  - **Studio** (later): €9.99 a month or €99 a year, 500 GB, everything in Pro; shown once its Stripe prices exist.
+  - No trial: Free is the trial. Payment by Stripe Checkout in the browser; no purchase inside the Mac App Store build
+    (D21), where Pro bought elsewhere works.
+- **On the site**: `/cloud` (the product and its rules), `/pricing` (the plans, from the service), `/terms`,
+  `/privacy`. The mails of the service are transactional only, in the account's language, with an opt-out for the
+  reminders.
+- **Not in the launch**: AI features, video, passwords, statistics beyond views, custom addresses, versions, teams.
+
 
 ## 12.1 Product model
 
 - Free desktop application.
-- No account required.
+- No sign-up needed to use the app; an account only for the cloud library and paid plans.
 - Local viewing, annotation and editing remain available offline.
 - Optional cloud service for sharing and hosting.
 - Subscription monetization only when the cloud service delivers clear recurring value.

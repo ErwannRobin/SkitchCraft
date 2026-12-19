@@ -24,6 +24,11 @@ A one-page site for the public beta, with the download buttons, plus the small b
     yum) with sudo, or else the AppImage in `~/.local/bin` with a menu entry. `--appimage`, `--deb`, `--rpm`,
     `--flatpak` force a package; `--dry-run` only says what it would do. Its downloads are tagged `install-script`.
     `src/linux-pick.test.js` runs it with stand-in commands. `_headers` serves it as plain text.
+  - `cloud.html` is `/cloud`, the product page of SkitchCraft Cloud (its address is permanent: the app holds it as
+    `CLOUD_URL`), with the rules of sharing at `/cloud#rules`; `pricing.html` is `/pricing`; `terms.html` is `/terms`,
+    the terms of the service and its paid plans. `cloud-site.js` draws the plans and the figures of `/cloud` and
+    `/pricing` from `GET /api/share/config` with `plans.js` (no DOM, tested in `src/pricing.test.js`); without a script
+    the pages keep plain cards that name no figure. Their look is `cloud-site.css`.
   - `404.html` is the page not found. Cloudflare serves the nearest `404.html` for any missing address
     (`not_found_handling` in `wrangler.jsonc`), so `/fr/nothing` gets `/fr/404.html`. Every link and file in it is
     absolute, and it is marked `noindex` and left out of the sitemap.
@@ -95,7 +100,7 @@ the feedback page and the Linux downloads follow the same pattern (`/privacy`, `
   (`RTL` holds the right-to-left ones: the page turns, the app's window does not).
 - `npm run i18n` writes `public/<code>/index.html`, `privacy.html`, `feedback.html`, `linux.html` and `404.html` (git-ignored). `npm run dev` and `npm run deploy` run it first. It
   stops on any text that is not marked, or not translated in every language.
-- `public/lang.js` sends a visitor of an English page (`/`, `/privacy`, `/feedback`, `/linux`, `/cloud`) to the same
+- `public/lang.js` sends a visitor of an English page (`/`, `/privacy`, `/feedback`, `/linux`, `/cloud`, `/pricing`, `/terms`, `/assets`) to the same
   page in the browser's language when the site has it (`/fr/privacy`…), keeping the query and the fragment. A language
   picked in the header (the globe) is kept and wins, English included. The page not found does not redirect. `npm run i18n` marks the page's own language there and writes `public/sitemap.xml`.
 - `npm test` checks that every locale file has exactly the page's keys, with the same `{placeholders}` and markup.
@@ -145,7 +150,17 @@ Because the Worker now runs for the pages, every page view is a Worker request (
    deploy: its `CLOUDFLARE_API_TOKEN` needs the D1 Edit permission. Set the salt of the hashed
    addresses: `npx wrangler secret put SHARE_SALT` (any long random text; set it for previews too). Without it the share
    API answers 503. For `wrangler dev`, put `SHARE_SALT=…` in `site/.dev.vars` (ignored by Git). Optional:
-   `SHARE_LIMITS` (a JSON object overriding the limits in `src/share.js`) and `SHARE_DISABLED=1` (refuses new uploads).
+   `SHARE_LIMITS` (a JSON object overriding the limits in `src/share.js`), `SHARE_DISABLED=1` (refuses new uploads),
+   `MIN_APP_VERSION` (e.g. `0.3.0`: older apps get `426 upgrade_required`, `src/client.js`; unset: no gate) and
+   `APP_STORE_URL` (where that answer sends the Mac App Store build; else the site).
+   The apps read every limit, plan, price and address from `GET /api/share/config` (`src/cloud-config.js`; public,
+   cached 5 minutes), so changing one of these variables reaches released apps with no update. Optional there:
+   `STATUS_URL` (the outside status page, `urls.status`; unset: null) and `NOTICES`, a JSON list of messages shown in
+   every app (and in the account answer):
+   `[{"id":"maint-0412","level":"warning","text":{"en":"Maintenance tonight.","fr":"Maintenance ce soir."},"action":{"label":"Details","url":"https://…"},"plans":["free"]}]`.
+   `level` is `info`, `warning` or `error` (an app shows any other value as `info`); `text` and the action's `label` are
+   a string or a map by language (else English); `action.url` must be `https://`; `plans` (optional) limits a notice to
+   accounts on those plans (such notices are not in the configuration). Change the `id` to show a notice again.
    Add Cloudflare rate limiting rules in the dashboard (per address): on `/s/*` and `/@*` (unknown addresses are not
    limited by the Worker), and on `/api/share/` (the Worker's own limits are not atomic, so a burst of parallel uploads
    can pass them).
@@ -161,7 +176,13 @@ Because the Worker now runs for the pages, every page view is a Worker request (
    - **Stripe** (live mode; previews use test mode, see Previews): make a product "SkitchCraft Pro" with a monthly and a
      yearly price, then set the secrets `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and the variables `STRIPE_PRICE_MONTH`, `STRIPE_PRICE_YEAR` (price
      ids). Add a webhook endpoint `https://skitchcraft.com/api/stripe/webhook` for `checkout.session.completed` and
-     `customer.subscription.created`, `.updated`, `.deleted`. Turn on the customer portal (Settings, Billing, Customer
+     `customer.subscription.created`, `.updated`, `.deleted`, with its **API version set to the one in
+     `STRIPE_API_VERSION` (`src/billing.js`, today `2026-12-16.endive`)**: in the dashboard (Developers, Webhooks, Add
+     destination) pick that version in the "API version" list, or create it with
+     `stripe webhook_endpoints create --url … --api-version 2026-12-16.endive --enabled-events …`. An endpoint's version
+     cannot be changed afterwards: to move to a newer version, add a second endpoint with it, switch the secret, then
+     delete the old one. Every API request already sends `Stripe-Version`, so the account's default version does not
+     matter. Turn on the customer portal (Settings, Billing, Customer
      portal) with cancel and plan changes. Optional: `STRIPE_TAX=1` (Stripe Tax computes VAT at checkout; set up Stripe
      Tax first) and `PRO_PRICES` (what the app shows on its buttons: `{"month":"€3.99","year":"€39"}`, or per
      currency `{"eur":{"month":"€3.99","year":"€39"},"usd":{"month":"$4.99","year":"$49"}}`). With a `usd` entry,
@@ -169,9 +190,31 @@ Because the Worker now runs for the pages, every page view is a Worker request (
      Checkout charges dollars: both Stripe prices need a USD currency option first. A customer who already paid in one
      currency keeps it. The product needs a tax code when Stripe's Managed Payments is on. Without the four values, the
      app offers no purchase; Pro can still be given from the admin page.
+   - **Studio** (a third plan: everything in Pro with 500 GB): listed in the configuration but not offered until it can
+     be bought. Add a monthly and a yearly price to a "SkitchCraft Studio" product, then set `STRIPE_PRICE_STUDIO_MONTH`
+     and `STRIPE_PRICE_STUDIO_YEAR`; `STUDIO_PRICES` is what the app shows (same shape as `PRO_PRICES`; default
+     `{"month":"€9.99","year":"€99"}`). Checkout takes `{"interval":"year","plan":"studio"}`; without `plan` it is Pro.
+     A paid account changes plan in the customer portal (add the Studio prices to its plan changes).
 7. Full sync and the web library (`src/library.js`; migration `0003_library.sql`, applied by the deploy workflow). Nothing
    else to set up: the library uses the `EMAIL` binding of step 6 for its sign-in mails, and `ACCOUNT_DEV_LINKS=1`
    also shows its sign-in link on localhost.
+8. Health and indicators for the outside status page (`src/health.js`; migration `0007_health.sql`, applied by the deploy
+   workflow). `GET /api/health` (and `HEAD`) works with no set-up: `200` when the database and the storage answer,
+   `503` when one does not; point the monitor at it. `GET /api/status` serves indicators over 1 hour, 24 hours and 30
+   days once measuring is set up: the Worker writes one data point per cloud request to the Analytics Engine dataset
+   `skitchcraft_requests` (binding `METRICS`, created on the first write), and a cron every five minutes reads it back.
+   Make an API token with **Account Analytics: Read**, then `npx wrangler secret put CF_ANALYTICS_TOKEN` and
+   `npx wrangler secret put CF_ACCOUNT_ID` (the account id of the dashboard). Without them `/api/status` answers
+   `measured: false`. `STATUS_TOKEN` (a secret, any long random text) lets the status page read the counts and volumes
+   with `Authorization: Bearer <token>`. Both routes allow 60 calls a minute per address (`HEALTH_LIMIT` in
+   `wrangler.jsonc`). Put the status page's address in `STATUS_URL` (step 5) so the apps link to it. The admin page's
+   Cloud tab shows the same health with each part's last failure.
+9. Mails of SkitchCraft Cloud (`src/messages.js`, `src/mails.js`; migration `0008_messages.sql`, applied by the deploy
+   workflow). Nothing else to set up: they use the `EMAIL` binding and `MAIL_FROM` of step 6, and the daily job (03:17
+   UTC) sends the expiry and grace reminders. The welcome, storage and billing mails follow the sign-in, the shares
+   and the Stripe webhook. Each is sent once (`mails_sent`), in the language of the account's last sign-in. The expiry
+   and storage reminders carry a one-click unsubscribe (`List-Unsubscribe`, signed with `SHARE_SALT`); the account
+   page of the web library turns them off or on. Without `EMAIL`, no mail is sent and nothing fails.
 
 ## Deploy
 
@@ -247,8 +290,9 @@ each `/download/<target>` link serves now, which targets have a signed update bu
 below). English only: it is for the team, not for visitors.
 
 - The Cloud tab (`src/share-admin.js`, `public/admin/cloud.js`) has four views. **Overview**: pictures, stored bytes,
-  views, owners (devices, accounts, Pro), reports, the last 24 hours against the daily ceiling, what expires soon, activity over time, refused
-  uploads, the limits in force, and alerts (`SHARE_SALT` missing, uploads turned off, the expiry job's guard).
+  views, owners (devices, accounts, Pro), reports, the last 24 hours against the daily ceiling, service health (each
+  part of `/api/health` with its last failure, the indicators of `/api/status` with their counts, and the volumes;
+  `src/health.js`), what expires soon, activity over time, refused uploads, the limits in force, and alerts (`SHARE_SALT` missing, uploads turned off, the expiry job's guard).
   **Pictures**: every publication, searched by title, id or pasted share link, filtered by status or device, sorted, and
   previewed in one click. **Reports**: what visitors sent, by status. **Log**: blocked files (with unblock) and the
   latest events. From a preview: remove the picture, block its file, suspend or reactivate its device, give its owner Pro or move it back to Free, dismiss a report.
@@ -271,8 +315,13 @@ below). English only: it is for the team, not for visitors.
 ## Tests
 
 ```sh
-npm test
+npm test                              # src/*.test.js and test/*.test.js
+npm run rollback-check -- origin/main # the Worker of main on this checkout's migrations (S8)
 ```
+
+`test/` holds the cloud contract: `openapi.test.js` (the routes of `openapi.json`, the reference of the cloud API, match
+the Worker), `contract.test.js` (replays the recorded requests of every app version, `test/contract/README.md`) and
+`public-addresses.test.js` (every public address form and its status, kept forever).
 
 ## API
 

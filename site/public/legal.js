@@ -1,4 +1,4 @@
-// The header of the privacy policy, the feedback page, the Linux downloads and the page not found, as on the home page: the hairline once the page has scrolled, the light/dark switch and
+// The header of the privacy policy, the terms, the feedback page, the Linux downloads, the Cloud and pricing pages and the page not found, as on the home page: the hairline once the page has scrolled, the light/dark switch and
 // the language list. The same choices are kept (sc-theme, sc-lang); see app.js for the home page's own copy.
 import { LANG, t } from './i18n.js';
 
@@ -40,7 +40,7 @@ const select = $('[data-lang-pick]');
 select?.addEventListener('change', () => {
   try { localStorage.setItem('sc-lang', select.value); } catch { /* the home page then follows the browser */ }
   const { classList } = document.body;
-  const name = classList.contains('feedback-page') ? 'feedback' : classList.contains('linux-page') ? 'linux' : classList.contains('cloud-page') ? 'cloud' : classList.contains('assets-page') ? 'assets' : 'privacy';
+  const name = ['feedback', 'linux', 'cloud', 'pricing', 'terms', 'assets'].find((n) => classList.contains(`${n}-page`)) ?? 'privacy';
   const page = classList.contains('lost-page') ? '' : `${name}${location.search}${location.hash}`;
   location.href = `${select.value === 'en' ? '' : `/${select.value}`}/${page}`;
 });

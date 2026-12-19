@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Account panel · SkitchCraft Cloud mock-ups</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="mockup.css">
+<script src="strings.js" defer></script>
+<script src="mockup.js" defer></script>
+</head>
+<body data-home="1">
+<main class="mk-main">
+  <h1>Account panel</h1>
+  <p class="mk-lede">Issue #287 §3.5 (end) and §3.7. The account leaves the "Shared links" sheet for its own panel: e-mail, plan, storage meter, devices, sign out, delete account. Every figure (sizes, counts, dates) comes from the account answer.</p>
+  <p class="mk-states"><b>States:</b> loading (skeleton) · error (Try again) · offline (read-only) · success (Free, Pro) · storage meter normal / 80 % / full / grace · empty: n/a (no account: the sign-in sheet) · partial: n/a.</p>
+  <div class="mk-grid">
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Success</span>Free account<small>Four blocks, in reading order: account, plan with storage, devices, then the account deletion at the end, away from the rest.</small></figcaption>
+      <div class="win xtall">
+        <div class="scrim"><div class="sheet w-520" role="dialog" aria-modal="true" aria-labelledby="a1">
+            <div class="sheet-head"><h2 id="a1" data-i18n>Account</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><section class="sc-card" aria-labelledby="ha"><h3 id="ha" data-i18n>Account</h3>
+              <div class="row"><span class="grow" style="font-weight:600" data-fig="email"></span><button type="button" class="sc-btn secondary small" data-i18n>Sign out</button></div></section><section class="sc-card" aria-labelledby="hp"><h3 id="hp" data-i18n>Plan</h3>
+              <div class="row"><span class="sc-chip" data-i18n>Free</span><span class="grow"></span><button type="button" class="sc-btn quiet link small" data-i18n>See plans</button></div>
+              <div class="meter"><div class="meter-top"><b data-i18n>Storage</b></div>
+              <div class="meter-bar" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="48" aria-label="Storage" data-i18n-aria="Storage"><i style="--v:48%"></i></div>
+              <span class="figs" data-i18n data-args="used:use.normal;limit:free.storage">{used} of {limit} used</span></div></section><section class="sc-card" aria-labelledby="hd"><h3 id="hd" data-i18n>Devices</h3>
+              <ul class="list">
+                <li><i data-icon="laptop" data-size="20"></i><div class="grow"><div style="font-weight:600">MacBook Air</div><div class="cap muted" data-i18n>This device</div></div></li>
+                <li><i data-icon="pc" data-size="20"></i><div class="grow"><div style="font-weight:600">DESKTOP-4F2K</div><div class="cap muted" data-i18n data-args="date:date.seenPc">Last used {date}</div></div><button type="button" class="sc-btn quiet small" data-i18n>Disconnect</button></li>
+              </ul></section><div class="row"><span class="grow"></span><button type="button" class="sc-btn quiet danger small"><i data-icon="trash"></i><span data-i18n>Delete account</span></button></div></div>
+            
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Success · Pro</span>Pro account<small>Renewal date and "Manage subscription" (Stripe customer portal). In the Mac App Store build it opens the App Store subscription settings instead.</small></figcaption>
+      <div class="win xtall">
+        <div class="scrim"><div class="sheet w-520" role="dialog" aria-modal="true" aria-labelledby="a2">
+            <div class="sheet-head"><h2 id="a2" data-i18n>Account</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><section class="sc-card" aria-labelledby="ha"><h3 id="ha" data-i18n>Account</h3>
+              <div class="row"><span class="grow" style="font-weight:600" data-fig="email"></span><button type="button" class="sc-btn secondary small" data-i18n>Sign out</button></div></section><section class="sc-card" aria-labelledby="hp2"><h3 id="hp2" data-i18n>Plan</h3>
+              <div class="row"><span class="sc-chip accent"><i data-icon="pro" data-size="14"></i>Pro</span><span class="grow muted cap" data-i18n data-args="date:date.renew">Renews on {date}</span><button type="button" class="sc-btn secondary small" data-i18n>Manage subscription</button></div>
+              <div class="meter"><div class="meter-top"><b data-i18n>Storage</b></div>
+              <div class="meter-bar" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="6" aria-label="Storage" data-i18n-aria="Storage"><i style="--v:6%"></i></div>
+              <span class="figs" data-i18n data-args="used:use.pro;limit:pro.storage">{used} of {limit} used</span></div></section><section class="sc-card" aria-labelledby="hd"><h3 id="hd" data-i18n>Devices</h3>
+              <ul class="list">
+                <li><i data-icon="laptop" data-size="20"></i><div class="grow"><div style="font-weight:600">MacBook Air</div><div class="cap muted" data-i18n>This device</div></div></li>
+                <li><i data-icon="pc" data-size="20"></i><div class="grow"><div style="font-weight:600">DESKTOP-4F2K</div><div class="cap muted" data-i18n data-args="date:date.seenPc">Last used {date}</div></div><button type="button" class="sc-btn quiet small" data-i18n>Disconnect</button></li>
+              </ul></section><div class="row"><span class="grow"></span><button type="button" class="sc-btn quiet danger small"><i data-icon="trash"></i><span data-i18n>Delete account</span></button></div></div>
+            
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Loading</span>Skeleton of the real layout<small>Blocks the size of the content, after 150 ms; one polite "Loading…" for screen readers.</small></figcaption>
+      <div class="win tall">
+        <div class="scrim"><div class="sheet w-520" role="dialog" aria-modal="true" aria-labelledby="a3" aria-busy="true">
+            <div class="sheet-head"><h2 id="a3" data-i18n>Account</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><section class="sc-card"><span class="skel" style="display:block;width:30%;height:14px"></span><span class="skel" style="display:block;width:60%;height:18px"></span></section><section class="sc-card"><span class="skel" style="display:block;width:20%;height:14px"></span><span class="skel" style="display:block;width:100%;height:8px"></span><span class="skel" style="display:block;width:40%;height:14px"></span></section><section class="sc-card"><span class="skel" style="display:block;width:25%;height:14px"></span><span class="skel" style="display:block;width:70%;height:32px"></span><span class="skel" style="display:block;width:70%;height:32px"></span></section><span class="vh" role="status">Loading…</span></div>
+            
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Error</span>The account could not be loaded<small>What happened and a way out. Sign out still works: it is local.</small></figcaption>
+      <div class="win tall">
+        <div class="scrim"><div class="sheet w-520" role="dialog" aria-modal="true" aria-labelledby="a4">
+            <div class="sheet-head"><h2 id="a4" data-i18n>Account</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><div class="sc-banner danger" role="alert"><i data-icon="erroc"></i><div class="grow"><p data-i18n>Your account could not be loaded.</p><p><i data-i18n>The service did not answer in time.</i></p></div><button type="button" class="sc-btn quiet small"><i data-icon="retry"></i><span data-i18n>Try again</span></button></div><section class="sc-card" aria-labelledby="ha"><h3 id="ha" data-i18n>Account</h3>
+              <div class="row"><span class="grow" style="font-weight:600" data-fig="email"></span><button type="button" class="sc-btn secondary small" data-i18n>Sign out</button></div></section></div>
+            
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Offline</span>Last known data, read-only<small>Actions that need the service are disabled; the banner gives the reason once.</small></figcaption>
+      <div class="win xtall">
+        <div class="scrim"><div class="sheet w-520" role="dialog" aria-modal="true" aria-labelledby="a5">
+            <div class="sheet-head"><h2 id="a5" data-i18n>Account</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><div class="sc-banner warning" role="status"><i data-icon="offline"></i><div class="grow"><p data-i18n>You are offline. This is what we knew last time.</p></div></div><section class="sc-card" aria-labelledby="ha"><h3 id="ha" data-i18n>Account</h3>
+              <div class="row"><span class="grow" style="font-weight:600" data-fig="email"></span><button type="button" class="sc-btn secondary small" data-i18n>Sign out</button></div></section><section class="sc-card" aria-labelledby="hp"><h3 id="hp" data-i18n>Plan</h3>
+              <div class="row"><span class="sc-chip" data-i18n>Free</span><span class="grow"></span><button type="button" class="sc-btn quiet link small" aria-disabled="true" data-i18n>See plans</button></div>
+              <div class="meter"><div class="meter-top"><b data-i18n>Storage</b></div>
+              <div class="meter-bar" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="48" aria-label="Storage" data-i18n-aria="Storage"><i style="--v:48%"></i></div>
+              <span class="figs" data-i18n data-args="used:use.normal;limit:free.storage">{used} of {limit} used</span></div></section><section class="sc-card" aria-labelledby="hd"><h3 id="hd" data-i18n>Devices</h3>
+              <ul class="list">
+                <li><i data-icon="laptop" data-size="20"></i><div class="grow"><div style="font-weight:600">MacBook Air</div><div class="cap muted" data-i18n>This device</div></div></li>
+                <li><i data-icon="pc" data-size="20"></i><div class="grow"><div style="font-weight:600">DESKTOP-4F2K</div><div class="cap muted" data-i18n data-args="date:date.seenPc">Last used {date}</div></div><button type="button" class="sc-btn quiet small" aria-disabled="true" data-i18n>Disconnect</button></li>
+              </ul></section><div class="row"><span class="grow"></span><button type="button" class="sc-btn quiet danger small" aria-disabled="true"><i data-icon="trash"></i><span data-i18n>Delete account</span></button></div></div>
+            
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state wide">
+      <figcaption><span class="mk-tag">States</span>The storage meter<small>Fill and words change together (never colour alone): accent, then warning from 80 %, then danger at 100 % and during the grace period after leaving Pro. role="meter" with aria-valuetext equal to the visible figures.</small></figcaption>
+      <div>
+        <div class="mk-grid" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px">
+  <div class="sc-card" style="background:var(--sc-bg)"><span class="mk-tag" style="align-self:flex-start">Normal</span><div class="meter"><div class="meter-top"><b data-i18n>Storage</b></div>
+              <div class="meter-bar" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="48" aria-label="Storage" data-i18n-aria="Storage"><i style="--v:48%"></i></div>
+              <span class="figs" data-i18n data-args="used:use.normal;limit:free.storage">{used} of {limit} used</span></div></div>
+  <div class="sc-card" style="background:var(--sc-bg)"><span class="mk-tag" style="align-self:flex-start">80 %</span><div class="meter warn"><div class="meter-top"><b data-i18n>Storage</b><span class="meter-state"><i data-icon="alert" data-size="14"></i><span data-i18n>Almost full</span></span></div>
+              <div class="meter-bar" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="82" aria-label="Storage" data-i18n-aria="Storage"><i style="--v:82%"></i></div>
+              <span class="figs" data-i18n data-args="used:use.warn;limit:free.storage">{used} of {limit} used</span><p class="sc-hint"><span data-i18n>Free up space, or move to Pro for more.</span></p></div></div>
+  <div class="sc-card" style="background:var(--sc-bg)"><span class="mk-tag" style="align-self:flex-start">Full</span><div class="meter full"><div class="meter-top"><b data-i18n>Storage</b><span class="meter-state"><i data-icon="erroc" data-size="14"></i><span data-i18n>Full</span></span></div>
+              <div class="meter-bar" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Storage" data-i18n-aria="Storage"><i style="--v:100%"></i></div>
+              <span class="figs" data-i18n data-args="used:use.full;limit:free.storage">{used} of {limit} used</span><div class="actions"><button type="button" class="sc-btn secondary small" data-i18n>Free up space</button><button type="button" class="sc-btn secondary small" data-i18n>See plans</button></div></div></div>
+  <div class="sc-card" style="background:var(--sc-bg)"><span class="mk-tag" style="align-self:flex-start">Grace</span><div class="meter full"><div class="meter-top"><b data-i18n>Storage</b><span class="meter-state"><i data-icon="erroc" data-size="14"></i><span data-i18n>Over the limit</span></span></div>
+              <div class="meter-bar" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Storage" data-i18n-aria="Storage"><i style="--v:100%"></i></div>
+              <span class="figs" data-i18n data-args="used:use.grace;limit:free.storage">{used} of {limit} used</span><p class="sc-hint"><span data-i18n data-args="over:use.over;date:date.graceEnd">Remove {over} by {date} to share again. Nothing is deleted.</span></p></div></div>
+</div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Default</span>Sign out: clearer words<small>Says what stays and what stops.</small></figcaption>
+      <div class="win">
+        <div class="scrim"><div class="sheet " role="dialog" aria-modal="true" aria-labelledby="a6">
+            <div class="sheet-head"><h2 id="a6" data-i18n>Sign out of this device?</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><p style="margin:0" data-i18n>Your pictures and links stay in your account. This device stops showing them until you sign in again.</p></div>
+            <div class="sheet-foot"><span class="grow"></span><button type="button" class="sc-btn quiet" data-i18n>Cancel</button><button type="button" class="sc-btn primary" data-i18n>Sign out</button></div>
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Default</span>Delete account, first ask<small>What is erased, when, and that the subscription ends. Counts from the service.</small></figcaption>
+      <div class="win">
+        <div class="scrim"><div class="sheet " role="dialog" aria-modal="true" aria-labelledby="a7">
+            <div class="sheet-head"><h2 id="a7" data-i18n>Delete your account?</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><p style="margin:0" data-i18n>This erases, for good:</p>
+            <ul class="facts"><li><i data-icon="image"></i><span data-i18n data-args="n:pictures">Your {n} pictures, their links and editable copies</span></li><li><i data-icon="folder"></i><span data-i18n>Your folders and tags</span></li><li><i data-icon="card"></i><span data-i18n>Your Pro subscription, which ends today</span></li></ul>
+            <p class="sc-hint" data-i18n data-args="date:date.erase">Links stop working at once. Copies in our backups are erased by {date}.</p></div>
+            <div class="sheet-foot"><span class="grow"></span><button type="button" class="sc-btn quiet" data-i18n>Cancel</button><button type="button" class="sc-btn danger" data-i18n>Continue</button></div>
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Default</span>Delete account, second ask<small>The only filled danger button of the app. It turns on when the typed address matches.</small></figcaption>
+      <div class="win">
+        <div class="scrim"><div class="sheet " role="dialog" aria-modal="true" aria-labelledby="a8">
+            <div class="sheet-head"><h2 id="a8" data-i18n>Delete your account?</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><div class="sc-field"><label for="dl" data-i18n>Type your e-mail address to confirm</label><input class="sc-input" id="dl" type="email" value="ana@example.com"></div></div>
+            <div class="sheet-foot"><span class="grow"></span><button type="button" class="sc-btn quiet" data-i18n>Cancel</button><button type="button" class="sc-btn danger-fill"><i data-icon="trash"></i><span data-i18n>Delete my account</span></button></div>
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Success</span>Account deleted<small>A plain confirmation, then the app is back to no account.</small></figcaption>
+      <div class="win">
+        <div class="scrim"><div class="sheet " role="dialog" aria-modal="true" aria-labelledby="a9">
+            <div class="sheet-head"><h2 id="a9" data-i18n>Account deleted</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><div class="sc-banner success" role="status"><i data-icon="checkc"></i><div class="grow"><p data-i18n>Your account is deleted.</p><p data-i18n data-args="date:date.erase">Copies in our backups are erased by {date}.</p></div></div></div>
+            <div class="sheet-foot"><span class="grow"></span><button type="button" class="sc-btn primary" data-i18n>Done</button></div>
+          </div></div>
+      </div>
+    </figure>
+  </div>
+</main>
+</body>
+</html>

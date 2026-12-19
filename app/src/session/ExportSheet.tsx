@@ -232,9 +232,9 @@ export function ExportSheet(p: ExportSheetProps) {
         </div>
       ))}
       {linkTile && (
-        <label className="send-option" title={t('Only you can download the editable file; redactions are burned into it first')}>
+        <label className="send-option" title={t('Only you can open the editable copy; redactions are burned into it first')}>
           <input type="checkbox" checked={fullSync} disabled={!!linkTile.reason} onChange={(e) => setFullSync(e.target.checked)} />
-          {t('Share link: also sync the editable file (full sync)')}
+          {t('Share link: keep an editable copy (private to you)')}
         </label>
       )}
     </div>

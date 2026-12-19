@@ -1,0 +1,150 @@
+{
+  "about": "A share with an editable copy (5.3 N): the picture alone in the form, then the copy sent apart as the raw body of PUT /api/share/exports/<id>/document, with its .skitchcraft version in a header; the owner downloads it, then removes the copy only.",
+  "steps": [
+    {
+      "name": "publish the picture",
+      "request": {
+        "method": "POST",
+        "path": "/api/share/exports",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "multipart": [
+          {
+            "name": "image",
+            "filename": "picture.png",
+            "type": "image/png",
+            "file": "png 40x30"
+          },
+          {
+            "name": "meta",
+            "type": "application/json",
+            "json": {
+              "title": "Editable",
+              "app_version": "0.3.0",
+              "sidecar": null
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "id": "~^[23456789A-HJ-NP-Za-km-z]{10}$",
+          "kind": "image",
+          "title": "<string>",
+          "status": "active",
+          "url": "~^https://skitchcraft\\.example/@",
+          "raw_url": "~^https://skitchcraft\\.example/@.+\\.png$",
+          "permanent_url": "~^https://skitchcraft\\.example/s/",
+          "permanent_raw_url": "~^https://skitchcraft\\.example/s/.+\\.png$",
+          "format": "png",
+          "width": "<integer>",
+          "height": "<integer>",
+          "bytes": "<integer>",
+          "created_at": "<string>",
+          "updated_at": "<string>",
+          "expires_at": "<string|null>",
+          "views": "<integer>",
+          "editable": false,
+          "watermarked": "<boolean>",
+          "version": "<integer>",
+          "document_version": null,
+          "folder_id": "<string|null>",
+          "tags": "<array>",
+          "thumb_url": "~^https://skitchcraft\\.example/api/share/thumb/",
+          "open_url": "~^skitchcraft://cloud/open\\?id="
+        }
+      },
+      "save": {
+        "id": "id"
+      }
+    },
+    {
+      "name": "send the editable copy apart",
+      "request": {
+        "method": "PUT",
+        "path": "/api/share/exports/{{id}}/document",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en",
+          "Content-Type": "application/x-skitchcraft",
+          "X-SkitchCraft-Document-Version": "2"
+        },
+        "file": "skitchcraft-document"
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "id": "{{id}}",
+          "editable": true,
+          "document_bytes": "<integer>",
+          "document_version": 2,
+          "document_updated_at": "<string>"
+        }
+      }
+    },
+    {
+      "name": "download the editable copy",
+      "request": {
+        "method": "GET",
+        "path": "/api/share/exports/{{id}}/document",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/x-skitchcraft",
+          "Content-Disposition": "~^attachment"
+        }
+      }
+    },
+    {
+      "name": "remove the editable copy only",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/share/exports/{{id}}/document",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "name": "the picture stays, without a copy",
+      "request": {
+        "method": "GET",
+        "path": "/api/share/exports",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "exports": [
+            {
+              "id": "{{id}}",
+              "status": "active",
+              "editable": false,
+              "document_version": null
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

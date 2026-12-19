@@ -96,14 +96,15 @@ describe('sessionKeyAction', () => {
     // a browser on a Mac has no native menu: the page closes the image
     expect(sessionKeyAction(k('w'), false)).toBe('closeImage');
   });
-  it('needs a modifier; Alt only for ⌥⌘S (save an editable document) and ⌥⌘U / ⌥⇧⌘U (share link)', () => {
+  it('needs a modifier; Alt only for ⌥⌘S (save an editable document); one share link shortcut (⇧⌘U)', () => {
     expect(sessionKeyAction(k('s', { metaKey: false }), true)).toBeNull();
     expect(sessionKeyAction(k('s', { altKey: true }), true)).toBe('saveDocument');
     expect(sessionKeyAction(k('o', { altKey: true }), true)).toBeNull();
-    expect(sessionKeyAction(k('u', { altKey: true }), true)).toBe('shareLinkPicture');
-    expect(sessionKeyAction(k('U', { altKey: true, shiftKey: true }), true)).toBe('shareLinkFull');
-    // macOS: ⌥U is a dead key, the physical key tells
-    expect(sessionKeyAction({ ...k('Dead', { altKey: true }), code: 'KeyU' }, true)).toBe('shareLinkPicture');
+    // the other share modes have no default shortcut (issue #287 §3.3): ⌥⌘U and ⌥⇧⌘U do nothing
+    expect(sessionKeyAction(k('u', { altKey: true }), true)).toBeNull();
+    expect(sessionKeyAction(k('U', { altKey: true, shiftKey: true }), true)).toBeNull();
+    expect(sessionKeyAction({ ...k('Dead', { altKey: true }), code: 'KeyU' }, true)).toBeNull();
+    expect(sessionKeyAction(k('U', { metaKey: false, ctrlKey: true, shiftKey: true }), false)).toBe('shareLink');
     // AltGr (Ctrl+Alt) typing another letter on that key is not a shortcut
     expect(sessionKeyAction({ ...k('ű', { metaKey: false, ctrlKey: true, altKey: true }), code: 'KeyU' }, false)).toBeNull();
     expect(sessionKeyAction(k('u', { shiftKey: true }), true)).toBe('shareLink');

@@ -1,0 +1,13 @@
+{
+  "about": "POST /api/account/sign-in from a later service: new fields, resend_after left out. Readers: signInStartFromWire (cloud.ts).",
+  "answer": {
+    "request": "ABCDEFGHJKMNPQRSTUVWXYZ2",
+    "expires_at": "2027-01-01T00:10:00.000Z",
+    "poll_after": 2,
+    "methods": [
+      "link",
+      "code",
+      "passkey"
+    ]
+  }
+}

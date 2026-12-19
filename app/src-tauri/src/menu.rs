@@ -284,18 +284,18 @@ mod mac {
                 app,
                 "file.shareLinkPicture",
                 "Share Link (Picture Only)",
-                Some("CmdOrCtrl+Alt+U"),
+                None,
             )?)
             .item(&item(
                 app,
                 "file.shareLinkFull",
-                "Share Link with Editable File",
-                Some("CmdOrCtrl+Alt+Shift+U"),
+                "Share Link with Editable Copy",
+                None,
             )?)
             .item(&item(
                 app,
                 "file.sharedLinks",
-                "Shared Links\u{2026}",
+                "Cloud Library\u{2026}",
                 None,
             )?)
             .separator()
@@ -431,13 +431,13 @@ mod mac {
             .item(&item(
                 app,
                 "share.@linkFull",
-                "Share Link with Editable File",
+                "Share Link with Editable Copy",
                 None,
             )?)
             .item(&item(
                 app,
                 "share.@sharedLinks",
-                "Shared Links\u{2026}",
+                "Cloud Library\u{2026}",
                 None,
             )?)
             .separator();

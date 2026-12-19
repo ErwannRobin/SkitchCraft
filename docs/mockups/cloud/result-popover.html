@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Result popover · SkitchCraft Cloud mock-ups</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="mockup.css">
+<style>
+  .popover { --arrow-shift: 38px; }
+  .pop-big { border-radius: var(--sc-radius-m); background: var(--sc-surface); border: 1px solid var(--sc-border); padding: 10px; display: grid; place-items: center; }
+  .pop-big .picwrap { width: 100%; max-width: 260px; box-shadow: var(--sc-shadow-1); }
+  .err-icon { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--sc-danger-bg); color: var(--sc-danger); }
+  .err-icon.warn { background: var(--sc-warning-bg); color: var(--sc-warning); }
+  .err-icon.info { background: var(--sc-surface-raised); color: var(--sc-text-2); }
+  .svc { font: var(--sc-type-caption); color: var(--sc-text-2); margin: 2px 0 0; }
+  .file-row { display: grid; grid-template-columns: auto 1fr; gap: 8px 10px; align-items: center; }
+  .file-row > span:nth-child(odd) { display: inline-flex; gap: 6px; align-items: center; color: var(--sc-text-2); font: var(--sc-type-caption); }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+</style>
+<script src="strings.js" defer></script>
+<script src="mockup.js" defer></script>
+</head>
+<body data-home="1">
+<main class="mk-main">
+  <h1>Result popover</h1>
+  <p class="mk-lede">Issue #287 §3.3 and docs/ui/cloud.md §4.8. Anchored to the Share link button (the link icon of the Share split button). It replaces today's toasts. The notification centre keeps its entry as today. Messages in grey italics below the titles stand for the text the service sends (<code>message</code>, <code>action</code>, <code>retry_after</code>): the app shows them, it does not write them.</p>
+  <p class="mk-states"><b>States:</b> loading (uploading, with progress and Cancel) · success (done, link copied) · partial (link made, editable copy failed) · error (service message + action; 426; key_revoked; 429; storage full) · offline · empty: n/a (opens only after Share link).</p>
+
+  <div class="mk-grid">
+    <h2 class="mk-h2">Upload and result</h2>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Loading</span>Uploading<small>Determinate progress (role="progressbar"), figures through Intl. Cancel stops the upload; nothing is kept on the service. The time limit follows progress, not a fixed 180 s.</small></figcaption>
+      <div class="win" data-pressed data-busy>
+        <div class="popover" role="dialog" aria-labelledby="u1" data-slot="center">
+          <div class="pop-body">
+            <div class="pop-row"><span class="thumb" data-picture="strip"></span>
+              <div class="grow"><p class="pop-title" id="u1" data-i18n>Uploading…</p><p class="figs" data-i18n data-args="done:up.done;total:up.total">{done} of {total}</p></div>
+              <button type="button" class="sc-btn quiet small" data-i18n>Cancel</button></div>
+            <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="63" aria-label="Uploading" data-i18n-aria="Uploading…"><i style="--v:63%"></i></div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Success</span>Done: link copied<small>The link is already on the clipboard; "Copied" with its check mark is announced politely ("Link copied"). Folder and tags are optional. Esc closes and gives focus back to the button.</small></figcaption>
+      <div class="win tall" data-pressed>
+        <div class="popover" role="dialog" aria-labelledby="d1" data-slot="center">
+          <div class="pop-body">
+            <div class="pop-row"><span class="thumb" data-picture=""></span>
+              <div class="grow"><p class="pop-title" id="d1" data-i18n>Your link is ready</p><p class="pop-sub" data-i18n>Anyone with the link can see this picture.</p></div>
+              <button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="linkbox"><span>skitchcraft.com/s/k7Qm2xTb</span><span class="copied" role="status"><i data-icon="check"></i><span data-i18n>Copied</span></span></div>
+            <div class="actions">
+              <button type="button" class="sc-btn primary small"><i data-icon="copy"></i><span data-i18n>Copy link</span></button>
+              <button type="button" class="sc-btn secondary small"><i data-icon="image"></i><span data-i18n>Copy image link</span></button>
+              <button type="button" class="sc-btn secondary small"><i data-icon="md"></i><span data-i18n>Copy Markdown</span></button>
+            </div>
+            <div class="actions">
+              <button type="button" class="sc-btn quiet small"><i data-icon="open"></i><span data-i18n>Open</span></button>
+              <button type="button" class="sc-btn quiet danger small"><i data-icon="trash"></i><span data-i18n>Delete</span></button>
+            </div>
+            <div class="pop-sep"></div>
+            <div class="file-row">
+              <span><i data-icon="folder"></i><span data-i18n>Folder</span></span>
+              <select class="sc-input" aria-label="Folder" data-i18n-aria="Folder"><option data-i18n>No folder</option><option>Bugs</option></select>
+              <span><i data-icon="tag"></i><span data-i18n>Tags</span></span>
+              <span class="tags"><span class="sc-chip tag" style="--c:#e0245e"><span class="dot"></span>client-x<button type="button" class="x" aria-label="Remove tag client-x"><i data-icon="x" data-size="10"></i></button></span><button type="button" class="sc-btn quiet small link"><i data-icon="plus"></i><span data-i18n>Add tag</span></button></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Loading + success</span>Link ready, editable copy still uploading<small>The picture goes first, so the link is on the clipboard at once. The editable copy follows with its own progress and its own stop button; closing the popover does not stop it.</small></figcaption>
+      <div class="win tall" data-pressed>
+        <div class="popover" role="dialog" aria-labelledby="e1" data-slot="center">
+          <div class="pop-body">
+            <div class="pop-row"><span class="thumb" data-picture=""></span>
+              <div class="grow"><p class="pop-title" id="e1" data-i18n>Your link is ready</p><p class="pop-sub" data-i18n>Anyone with the link can see this picture.</p></div>
+              <button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="linkbox"><span>skitchcraft.com/s/k7Qm2xTb</span><span class="copied" role="status"><i data-icon="check"></i><span data-i18n>Copied</span></span></div>
+            <div class="actions">
+              <button type="button" class="sc-btn primary small"><i data-icon="copy"></i><span data-i18n>Copy link</span></button>
+              <button type="button" class="sc-btn secondary small"><i data-icon="image"></i><span data-i18n>Copy image link</span></button>
+              <button type="button" class="sc-btn secondary small"><i data-icon="md"></i><span data-i18n>Copy Markdown</span></button>
+            </div>
+            <div class="pop-sep"></div>
+            <div class="pop-row"><i data-icon="cloud"></i>
+              <div class="grow"><p class="pop-title" data-i18n>Editable copy</p><p class="figs" data-i18n data-args="done:ed.done;total:ed.total">{done} of {total}</p></div>
+              <button type="button" class="sc-close" aria-label="Stop uploading the editable copy" data-i18n-aria="Stop uploading the editable copy"><i data-icon="x"></i></button></div>
+            <div class="progress" role="progressbar" aria-valuenow="39" aria-valuemin="0" aria-valuemax="100" aria-label="Editable copy" data-i18n-aria="Editable copy"><i style="--v:39%"></i></div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Partial</span>Link made, editable copy failed<small>Say what worked and what did not. The link stays valid; only the editable copy is retried.</small></figcaption>
+      <div class="win tall" data-pressed>
+        <div class="popover" role="dialog" aria-labelledby="p1" data-slot="center">
+          <div class="pop-body">
+            <div class="pop-row"><span class="thumb" data-picture=""></span>
+              <div class="grow"><p class="pop-title" id="p1" data-i18n>Your link is ready</p><p class="pop-sub" data-i18n>Anyone with the link can see this picture.</p></div>
+              <button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="linkbox"><span>skitchcraft.com/s/k7Qm2xTb</span><span class="copied" role="status"><i data-icon="check"></i><span data-i18n>Copied</span></span></div>
+            <div class="sc-banner warning stack" role="alert"><i data-icon="alert"></i><div class="grow"><p data-i18n>The editable copy could not be uploaded.</p><p data-i18n>The link works. Only the editable copy is missing.</p></div><button type="button" class="sc-btn quiet small"><i data-icon="retry"></i><span data-i18n>Try again</span></button></div>
+            <div class="actions">
+              <button type="button" class="sc-btn primary small"><i data-icon="copy"></i><span data-i18n>Copy link</span></button>
+              <button type="button" class="sc-btn quiet small"><i data-icon="open"></i><span data-i18n>Open</span></button>
+              <button type="button" class="sc-btn quiet danger small"><i data-icon="trash"></i><span data-i18n>Delete</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <h2 class="mk-h2">Free plan: the strip, and the way to Pro (not in the Mac App Store build)</h2>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Success · Free</span>The picture with its strip<small>The switch previews the Pro result locally (nothing is uploaded again). Try it: it is live.</small></figcaption>
+      <div class="win tall" data-pressed>
+        <div class="popover" role="dialog" aria-labelledby="f1" data-slot="center">
+          <div class="pop-body">
+            <div class="pop-row"><div class="grow"><p class="pop-title" id="f1" data-i18n>Your link is ready</p></div><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="pop-big" id="free1" data-picture="strip"></div>
+            <div class="linkbox"><span>skitchcraft.com/s/k7Qm2xTb</span><span class="copied" role="status"><i data-icon="check"></i><span data-i18n>Copied</span></span></div>
+            <label class="sc-switch"><input type="checkbox" role="switch" data-strip-toggle="free1"><span class="txt"><b data-i18n>Without the strip</b><span data-i18n>See this picture as it would be on Pro.</span></span></label>
+            <div class="actions">
+              <button type="button" class="sc-btn primary small"><i data-icon="copy"></i><span data-i18n>Copy link</span></button>
+              <button type="button" class="sc-btn secondary small"><i data-icon="image"></i><span data-i18n>Copy image link</span></button>
+              <button type="button" class="sc-btn quiet small"><i data-icon="dots"></i><span data-i18n>More</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Success · Free</span>"Without the strip" on<small>Preview only. One quiet way to Pro, with the price from the service. Shown at most once per period, never before the first successful share.</small></figcaption>
+      <div class="win tall" data-pressed>
+        <div class="popover" role="dialog" aria-labelledby="f2" data-slot="center">
+          <div class="pop-body">
+            <div class="pop-row"><div class="grow"><p class="pop-title" id="f2" data-i18n>Your link is ready</p></div><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="pop-big" id="free2" data-picture=""></div>
+            <div class="linkbox"><span>skitchcraft.com/s/k7Qm2xTb</span><span class="copied" role="status"><i data-icon="check"></i><span data-i18n>Copied</span></span></div>
+            <label class="sc-switch"><input type="checkbox" role="switch" checked data-strip-toggle="free2"><span class="txt"><b data-i18n>Without the strip</b><span data-i18n>See this picture as it would be on Pro.</span></span></label>
+            <div class="sc-banner"><i data-icon="pro"></i><div class="grow"><p data-i18n data-args="price:pro.month">Pro removes the strip, also from pictures already shared. From {price} a month.</p></div><button type="button" class="sc-btn quiet small link" data-i18n>See plans</button></div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <h2 class="mk-h2">Errors, each with a way out</h2>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Error</span>The service refused or failed<small>Title written by the app; the line under it is the service's <code>message</code>. "Copy without uploading" puts the picture itself on the clipboard.</small></figcaption>
+      <div class="win" data-pressed>
+        <div class="popover" role="alertdialog" aria-labelledby="x1" aria-describedby="x1d" data-slot="center">
+          <div class="pop-body">
+            <div class="pop-row top"><span class="err-icon"><i data-icon="erroc"></i></span><div class="grow"><p class="pop-title" id="x1" data-i18n>The link could not be made</p><p class="svc" id="x1d"><i data-i18n>The service is busy right now. Try again in a moment.</i></p></div></div>
+            <div class="actions end"><button type="button" class="sc-btn quiet small" data-i18n>Copy without uploading</button><button type="button" class="sc-btn primary small"><i data-icon="retry"></i><span data-i18n>Try again</span></button></div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Error · 426</span>Update required<small>From <code>MIN_APP_VERSION</code>. The button is the service's <code>action</code> (update). Sharing as a file still works.</small></figcaption>
+      <div class="win" data-pressed>
+        <div class="popover" role="alertdialog" aria-labelledby="x2" data-slot="center">
+          <div class="pop-body">
+            <div class="pop-row top"><span class="err-icon warn"><i data-icon="upd"></i></span><div class="grow"><p class="pop-title" id="x2" data-i18n>Update SkitchCraft to share links</p><p class="svc"><i data-i18n>This version of SkitchCraft no longer works with SkitchCraft Cloud.</i></p></div></div>
+            <div class="actions end"><button type="button" class="sc-btn quiet small" data-i18n>Copy without uploading</button><button type="button" class="sc-btn primary small"><i data-icon="upd"></i><span data-i18n>Update SkitchCraft</span></button></div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Error · 401 key_revoked</span>This device was disconnected<small>The device key was revoked (from another device or the web library). "Reconnect this device" opens sign-in; the picture is shared once it succeeds.</small></figcaption>
+      <div class="win" data-pressed>
+        <div class="popover" role="alertdialog" aria-labelledby="x3" data-slot="center">
+          <div class="pop-body">
+            <div class="pop-row top"><span class="err-icon warn"><i data-icon="key"></i></span><div class="grow"><p class="pop-title" id="x3" data-i18n>This device is no longer connected to your account</p><p class="svc"><i data-i18n>It was removed from the list of devices.</i></p></div></div>
+            <div class="actions end"><button type="button" class="sc-btn quiet small" data-i18n>Copy without uploading</button><button type="button" class="sc-btn primary small"><i data-icon="key"></i><span data-i18n>Reconnect this device</span></button></div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Error · 429</span>Too many links, with the wait time<small>The wait comes from <code>Retry-After</code> and counts down; the button turns on by itself at zero.</small></figcaption>
+      <div class="win" data-pressed>
+        <div class="popover" role="alertdialog" aria-labelledby="x4" data-slot="center">
+          <div class="pop-body">
+            <div class="pop-row top"><span class="err-icon info"><i data-icon="clock"></i></span><div class="grow"><p class="pop-title" id="x4" data-i18n>Too many links in a short time</p><p class="svc" role="timer" aria-live="off"><span data-i18n data-args="wait:wait">You can try again in {wait}.</span></p></div></div>
+            <div class="actions end"><button type="button" class="sc-btn quiet small" data-i18n>Copy without uploading</button><button type="button" class="sc-btn primary small" aria-disabled="true"><i data-icon="clock"></i><span data-i18n data-args="wait:wait">Try again in {wait}</span></button></div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Error · storage full</span>The share is refused for lack of space<small>Two equal choices (two secondary buttons), as in §3.8 moment 2. Figures from the account answer.</small></figcaption>
+      <div class="win" data-pressed>
+        <div class="popover" role="alertdialog" aria-labelledby="x5" data-slot="center">
+          <div class="pop-body">
+            <div class="pop-row top"><span class="err-icon"><i data-icon="erroc"></i></span><div class="grow"><p class="pop-title" id="x5" data-i18n>Your storage is full</p><p class="pop-sub" data-i18n data-args="used:use.full;limit:free.storage">{used} of {limit} used.</p></div></div>
+            <div class="actions end"><button type="button" class="sc-btn secondary small" data-i18n>Free up space</button><button type="button" class="sc-btn secondary small" data-i18n>See plans</button></div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Offline</span>No connection<small>The share is not queued silently: the user decides. Try again works as soon as the connection is back.</small></figcaption>
+      <div class="win" data-pressed>
+        <div class="popover" role="alertdialog" aria-labelledby="x6" data-slot="center">
+          <div class="pop-body">
+            <div class="pop-row top"><span class="err-icon info"><i data-icon="offline"></i></span><div class="grow"><p class="pop-title" id="x6" data-i18n>You are offline</p><p class="pop-sub" data-i18n>Connect to the internet to make a link.</p></div></div>
+            <div class="actions end"><button type="button" class="sc-btn quiet small" data-i18n>Copy without uploading</button><button type="button" class="sc-btn primary small"><i data-icon="retry"></i><span data-i18n>Try again</span></button></div>
+          </div>
+        </div>
+      </div>
+    </figure>
+  </div>
+</main>
+</body>
+</html>

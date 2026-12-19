@@ -5,6 +5,7 @@ import type { TextLine, CodeHit, PdfPageSpec, PdfSaveNotes, OpenedDocument, Anim
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
   MediaInfo, MediaProbe, MediaTransform, UpdateInfo, UpdateProgress,
 } from './types';
+import { sharedLinkFromWire, type SharedLink } from '../cloud/sharedChipModel';
 import { mockEditDims, type EditFailure } from '../edit/editDims';
 import { pendingNativeEmoji, resetNativeEmoji } from './nativeEmoji';
 import { insetQuad } from '../edit/geometry';
@@ -14,7 +15,7 @@ import { annotationsOnly, applyEdit, canvas, findContent, flatten, encode, regio
 import { NO_METADATA, parseExif } from './web/exif';
 import { SAVED_FOLDER, mimeOf, pickOpenHandles, pickSavePath as pickWebSavePath, rememberHandle, writeFile, writtenFile } from './web/files';
 import { readZip } from './web/zip';
-import type { CloudBackend, Publication, Published, Sidecar, WireAccount } from './cloud';
+import { batchResultsFromWire, folderFromWire, foldersFromWire, listPageFromWire, publicationFromWire, publicationsFromWire, tagFromWire, tagsFromWire, type CloudBackend, type FactsChange, type ListPageQuery, type Published, type UploadProgress, uploadProgressFromWire, type Sidecar, type WireAccount, type WireConfig, type WireSignIn } from './cloud';
 
 /** A system sharing service for a picture: its title (what `shareFile` takes) and its icon as a PNG data URL. */
 /** "Record sized window": the window `id` made `width` x `height` pixels of video (`record_screen`'s `sized`). */
@@ -127,16 +128,48 @@ export interface Backend {
   cloudFolders?(): Promise<CloudFolder[]>;
   /** SkitchCraft Cloud (lib/cloud.ts): publish to skitchcraft.com, list and delete this device's links. Desktop only. */
   cloudPublish?: CloudBackend['cloudPublish'];
+  cloudUploadDocument?: CloudBackend['cloudUploadDocument'];
+  cloudCancelUpload?: CloudBackend['cloudCancelUpload'];
+  onCloudUploadProgress?: CloudBackend['onCloudUploadProgress'];
   cloudList?: CloudBackend['cloudList'];
+  cloudListPage?: CloudBackend['cloudListPage'];
   cloudDelete?: CloudBackend['cloudDelete'];
+  cloudRename?: CloudBackend['cloudRename'];
   cloudAccount?: CloudBackend['cloudAccount'];
+  cloudPreview?: CloudBackend['cloudPreview'];
+  cloudConfig?: CloudBackend['cloudConfig'];
   cloudSignIn?: CloudBackend['cloudSignIn'];
   cloudSignInStatus?: CloudBackend['cloudSignInStatus'];
   cloudSignInCancel?: CloudBackend['cloudSignInCancel'];
+  cloudSignInCode?: CloudBackend['cloudSignInCode'];
   cloudSignOut?: CloudBackend['cloudSignOut'];
+  cloudDeleteAccount?: CloudBackend['cloudDeleteAccount'];
   cloudBillingPage?: CloudBackend['cloudBillingPage'];
   cloudOpenDocument?: CloudBackend['cloudOpenDocument'];
   cloudWebLink?: CloudBackend['cloudWebLink'];
+  cloudLibraryFolders?: CloudBackend['cloudLibraryFolders'];
+  cloudFolderCreate?: CloudBackend['cloudFolderCreate'];
+  cloudFolderRename?: CloudBackend['cloudFolderRename'];
+  cloudFolderMove?: CloudBackend['cloudFolderMove'];
+  cloudFolderDelete?: CloudBackend['cloudFolderDelete'];
+  cloudLibraryTags?: CloudBackend['cloudLibraryTags'];
+  cloudTagUpdate?: CloudBackend['cloudTagUpdate'];
+  cloudTagDelete?: CloudBackend['cloudTagDelete'];
+  cloudUpdatePicture?: CloudBackend['cloudUpdatePicture'];
+  cloudBatch?: CloudBackend['cloudBatch'];
+  cloudSetLanguage?: CloudBackend['cloudSetLanguage'];
+  /** The shared chip (#287 §3.3): the link a document was shared as, kept in the app's database (local only). */
+  sharedLinkGet?(docKey: string): Promise<SharedLink | null>;
+  sharedLinkSet?(link: SharedLink): Promise<void>;
+  sharedLinkViews?(publicationId: string, pageViews: number, rawHits: number): Promise<void>;
+  /** Forgets every document paired with this publication (deleted, or gone from the service). */
+  sharedLinkForget?(publicationId: string): Promise<void>;
+  /** skitchcraft:// links for this window (deep_link.rs), as Rust sends them: read with `cloudLinkFromWire`. */
+  onCloudLink?(cb: (link: unknown) => void): Promise<() => void>;
+  /** Call once `onCloudLink` listens: the links that came before (the app was started by one). */
+  takeCloudLinks?(): Promise<unknown[]>;
+  /** Opens a picture's editable copy (a link's `open`) in a new window, so this window's picture stays. */
+  cloudOpenInNewWindow?(id: string): Promise<void>;
   openUrl(url: string): Promise<void>;
   /** An editable document of the picture with these annotations, in a temporary folder (to open a fork). */
   forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string): Promise<string>;
@@ -379,6 +412,12 @@ export function errorMessage(e: unknown): { code: string; message: string } {
 export interface DragFile { path: string; icon: string }
 
 /** After this long, a window faded for a drag out comes back even if the end of the drag was never reported. */
+/** A service answer the Rust layer could not give in full: an error, as for any unreadable answer. */
+function mustRead<T>(value: T | null): T {
+  if (value === null) throw new Error('bad_answer');
+  return value;
+}
+
 const DRAG_FADE_LIMIT_MS = 60_000;
 /** Unsaved sessions the mock offers at startup (like the host); older orphans are deleted. */
 const RECOVERY_LISTED = 10;
@@ -478,21 +517,63 @@ class TauriBackend implements Backend {
   shareFile(title: string, path: string) { return this.inv!<void>('share_file', { title, path }); }
   shareServices() { return this.inv!<ShareService[]>('share_services', {}); }
   cloudFolders() { return this.inv!<CloudFolder[]>('cloud_folders', {}); }
-  async cloudPublish(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null, title: string, sidecar: Sidecar | null, document: Annotation[] | null) {
+  async cloudPublish(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null, title: string, sidecar: Sidecar | null, document: Annotation[] | null, upload: string) {
     await this.syncEmoji(annotations);
     if (document) await this.syncEmoji(document);
-    return this.inv!<Published>('cloud_publish', { docId, annotations, crop, pad, title, sidecar, document });
+    return this.inv!<Published>('cloud_publish', { docId, annotations, crop, pad, title, sidecar, document, upload });
   }
-  cloudList() { return this.inv!<Publication[]>('cloud_list', {}); }
+  async cloudUploadDocument(upload: string, id: string) { return mustRead(publicationFromWire(await this.inv!<unknown>('cloud_upload_document', { upload, id }))); }
+  async cloudCancelUpload(upload: string) { await this.inv!('cloud_cancel_upload', { upload }); }
+  onCloudUploadProgress(cb: (p: UploadProgress) => void) {
+    return this.listenAll<unknown>('cloud-upload-progress', (v) => { const p = uploadProgressFromWire(v); if (p) cb(p); });
+  }
+  async cloudList() { return publicationsFromWire(await this.inv!<unknown>('cloud_list', {})); }
+  async cloudListPage(x: ListPageQuery) {
+    return listPageFromWire(await this.inv!<unknown>('cloud_list_page', { limit: x.limit, cursor: x.cursor, q: x.q || null, sort: x.sort, folder: x.folder, tags: x.tags }));
+  }
+  async cloudRename(id: string, title: string) {
+    const p = publicationFromWire(await this.inv!<unknown>('cloud_rename', { id, title }));
+    if (!p) throw new Error('bad_answer');
+    return p;
+  }
   cloudDelete(id: string) { return this.inv!<void>('cloud_delete', { id }); }
   cloudAccount() { return this.inv!<WireAccount | null>('cloud_account', {}); }
-  cloudSignIn(email: string, locale: string) { return this.inv!<{ request: string; code: string; expires_at: string }>('cloud_sign_in', { email, locale }); }
-  cloudSignInStatus(request: string) { return this.inv!<{ status: string; account?: WireAccount }>('cloud_sign_in_status', { request }); }
+  async cloudPreview(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null) {
+    await this.syncEmoji(annotations);
+    return this.inv!<{ url: string; width: number; height: number }>('cloud_preview', { docId, annotations, crop, pad });
+  }
+  cloudSignIn(email: string, locale: string) { return this.inv!<WireSignIn>('cloud_sign_in', { email, locale }); }
+  cloudSignInStatus(request: string) { return this.inv!<WireSignIn>('cloud_sign_in_status', { request }); }
+  cloudSignInCode(request: string, code: string) { return this.inv!<WireSignIn>('cloud_sign_in_code', { request, code }); }
   cloudSignInCancel(request: string) { return this.inv!<void>('cloud_sign_in_cancel', { request }); }
   cloudSignOut() { return this.inv!<void>('cloud_sign_out', {}); }
-  cloudBillingPage(interval: 'month' | 'year' | null) { return this.inv!<string>('cloud_billing_page', { interval }); }
+  cloudDeleteAccount() { return this.inv!<void>('cloud_delete_account', {}); }
+  cloudBillingPage(interval: 'month' | 'year' | null, plan?: string | null) { return this.inv!<string>('cloud_billing_page', { interval, plan: plan ?? null }); }
+  cloudConfig() { return this.inv!<WireConfig | null>('cloud_config', {}); }
   cloudOpenDocument(id: string, title: string) { return this.inv!<OpenedDocument>('cloud_open_document', { id, title }); }
   cloudWebLink() { return this.inv!<string>('cloud_web_link', {}); }
+  onCloudLink(cb: (link: unknown) => void) { return this.listenHere<unknown>('cloud-link', cb); }
+  takeCloudLinks() { return this.inv!<unknown[]>('take_cloud_links', {}); }
+  async cloudOpenInNewWindow(id: string) { await this.inv!('cloud_open_in_new_window', { id }); }
+  async cloudLibraryFolders() { return foldersFromWire(await this.inv!<unknown>('cloud_library_folders', {})); }
+  async cloudFolderCreate(name: string, parentId: string | null) { return mustRead(folderFromWire(await this.inv!<unknown>('cloud_folder_create', { name, parentId }))); }
+  async cloudFolderRename(id: string, name: string) { return mustRead(folderFromWire(await this.inv!<unknown>('cloud_folder_rename', { id, name }))); }
+  async cloudFolderMove(id: string, parentId: string | null) { return mustRead(folderFromWire(await this.inv!<unknown>('cloud_folder_move', { id, parentId }))); }
+  cloudFolderDelete(id: string, withPictures: boolean) { return this.inv!<void>('cloud_folder_delete', { id, withPictures }); }
+  async cloudLibraryTags() { return tagsFromWire(await this.inv!<unknown>('cloud_library_tags', {})); }
+  async cloudTagUpdate(name: string, change: { name?: string; color?: string }) {
+    return mustRead(tagFromWire(await this.inv!<unknown>('cloud_tag_update', { name, newName: change.name ?? null, color: change.color ?? null })));
+  }
+  cloudTagDelete(name: string) { return this.inv!<void>('cloud_tag_delete', { name }); }
+  async cloudUpdatePicture(id: string, change: FactsChange) { return mustRead(publicationFromWire(await this.inv!<unknown>('cloud_update_picture', { id, change }))); }
+  async cloudBatch(ids: string[], change: FactsChange | { delete: true }) { return batchResultsFromWire(await this.inv!<unknown>('cloud_batch', { ids, change })); }
+  cloudSetLanguage(language: string) { return this.inv!<void>('cloud_set_language', { language }); }
+  async sharedLinkGet(docKey: string) { return sharedLinkFromWire(await this.inv!<unknown>('shared_link_get', { docKey })); }
+  sharedLinkSet(link: SharedLink) { return this.inv!<void>('shared_link_set', { link }); }
+  sharedLinkViews(publicationId: string, pageViews: number, rawHits: number) {
+    return this.inv!<void>('shared_link_views', { publicationId, pageViews: Math.max(0, Math.floor(pageViews)), rawHits: Math.max(0, Math.floor(rawHits)) });
+  }
+  sharedLinkForget(publicationId: string) { return this.inv!<void>('shared_link_forget', { publicationId }); }
   setDesktopPicture(path: string) { return this.inv!<void>('set_desktop_picture', { path }); }
   openUrl(url: string) { return this.inv!<void>('open_url', { url }); }
   forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string) {

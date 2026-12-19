@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import worker from "./worker.js";
 import { DEVICE_KEY, OTHER_KEY, makeJpeg, makePng, makeShareEnv, makeWebp, publishRequest } from "./share.fakes.js";
 import { inspectImage } from "./share-image.js";
-import { cleanSidecar } from "./share.js";
+import { cleanSidecar, readSidecar, SIDECAR_SCHEMA_VERSION } from "./share.js";
 import { runShareJobs } from "./share-jobs.js";
 import { isAllowedUsername, isNamespace, networkOf, newNamespace, newPublicId, newSlug, slugBase } from "./share-ids.js";
 import { parseSharePath } from "./share-public.js";
@@ -369,6 +369,52 @@ test("the sidecar is stored with the picture", async () => {
   assert.equal(stored.annotations[0].text, "hi");
 });
 
+test("sidecar versions: every one up to the service's is accepted and stored with its number; a newer one is refused", async () => {
+  const image = { width: 100, height: 50 };
+  // A service that knows version 3 still takes versions 1 and 2, and keeps their number.
+  for (const v of [1, 2, 3]) assert.equal(cleanSidecar({ schema_version: v, annotations: [] }, image, 3).schema_version, v);
+  assert.throws(() => cleanSidecar({ schema_version: 4, annotations: [] }, image, 3), /sidecar_too_new/);
+  for (const v of [0, -1, 1.5, "1", null, undefined]) assert.throws(() => cleanSidecar({ schema_version: v, annotations: [] }, image), /bad_sidecar/, String(v));
+
+  const env = makeShareEnv();
+  const ok = await publish(env, makePng(), { meta: { title: "x", sidecar: { schema_version: SIDECAR_SCHEMA_VERSION, annotations: [{ kind: "text", x: 1, y: 1, text: "hi" }] } } });
+  assert.equal(ok.res.status, 201);
+  assert.equal(env.SHARE_DB.sqlite.prepare("SELECT sidecar_version FROM publications").get().sidecar_version, SIDECAR_SCHEMA_VERSION);
+  const newer = await publish(env, makePng(), { meta: { sidecar: { schema_version: SIDECAR_SCHEMA_VERSION + 1, annotations: [] } } });
+  assert.deepEqual([newer.res.status, newer.body.error], [400, "sidecar_too_new"]);
+  assert.match(newer.body.message, /newer SkitchCraft/);
+  const bad = await publish(env, makePng(), { meta: { sidecar: { schema_version: "1", annotations: [] } } });
+  assert.deepEqual([bad.res.status, bad.body.error], [400, "bad_sidecar"]);
+});
+
+test("an annotation of a kind the service does not know is stored, and read back as a generic one", async () => {
+  const env = makeShareEnv();
+  const sidecar = { schema_version: 1, annotations: [{ kind: "callout", x: 2, y: 3, width: 10, height: 5, text: "new kind", color: "#00ff00" }, { kind: "arrow", x: 1, y: 1, points: [[1, 1], [5, 5]] }] };
+  await publish(env, makePng(), { meta: { title: "x", sidecar } });
+  const key = [...env.SHARE.objects.keys()].find((k) => k.startsWith("x/"));
+  const text = new TextDecoder().decode(env.SHARE.objects.get(key).bytes);
+  assert.equal(JSON.parse(text).annotations[0].kind, "callout", "stored as it came");
+  const read = readSidecar(text);
+  assert.deepEqual(read.annotations[0], { order: 0, kind: "generic", original_kind: "callout", x: 2, y: 3, width: 10, height: 5, text: "new kind", color: "#00ff00" });
+  assert.equal(read.annotations[1].kind, "arrow");
+});
+
+test("readers upgrade an old sidecar step by step and never throw", () => {
+  const upgrades = { 1: (d) => ({ ...d, annotations: d.annotations.map((a) => ({ ...a, colour_space: "srgb" })) }), 2: (d) => ({ ...d, note: "v3" }) };
+  const read = readSidecar({ schema_version: 1, image: { width: 4, height: 3 }, annotations: [{ kind: "rect", x: 0, y: 0 }] }, { current: 3, upgrades });
+  assert.equal(read.schema_version, 3);
+  assert.equal(read.note, "v3");
+  assert.equal(read.annotations[0].colour_space, "srgb");
+  // No number: a file from before versioning, read as version 1.
+  assert.equal(readSidecar({ image: { width: 1, height: 1 }, annotations: [] }).schema_version, 1);
+  // A newer file (after a rollback) is read as far as it can be; its unknown kinds become generic.
+  const newer = readSidecar({ schema_version: 9, image: { width: 1, height: 1 }, annotations: [{ kind: "hologram" }, "junk", null] });
+  assert.deepEqual(newer.annotations, [{ kind: "generic", original_kind: "hologram" }]);
+  for (const junk of ["{not json", "null", "[]", 42, { schema_version: 0 }, { schema_version: "x" }]) assert.equal(readSidecar(junk), null, String(junk));
+  // A missing upgrade step is not guessed.
+  assert.equal(readSidecar({ schema_version: 1, annotations: [] }, { current: 2, upgrades: {} }), null);
+});
+
 test("oEmbed and Markdown answers", async () => {
   const env = makeShareEnv();
   const { body } = await publish(env);
@@ -518,4 +564,31 @@ test("an IPv6 address counts by its /64", () => {
   assert.equal(networkOf("2001:db8::1"), "2001:db8:0:0::/64");
   assert.equal(networkOf("203.0.113.9"), "203.0.113.9");
   assert.equal(networkOf("::ffff:203.0.113.9"), "::ffff:203.0.113.9");
+});
+
+test("the upload form is read without copying the picture (5.3 N)", async () => {
+  const { parseMultipart } = await import("./share.js");
+  const enc = new TextEncoder();
+  const body = enc.encode('--b\r\nContent-Disposition: form-data; name="image"; filename="p.png"\r\nContent-Type: image/png\r\n\r\nPIC\r\n-b\r\n--b\r\nContent-Disposition: form-data; name="meta"\r\n\r\n{"title":"é"}\r\n--b--\r\n');
+  for (const type of ["multipart/form-data; boundary=b", 'multipart/form-data; boundary="b"']) {
+    const parts = parseMultipart(body, type);
+    const image = parts.get("image");
+    assert.equal(new TextDecoder().decode(image.data), "PIC\r\n-b");
+    assert.equal(image.file, true);
+    assert.equal(image.data.buffer, body.buffer, "a view, not a copy");
+    assert.equal(new TextDecoder().decode(parts.get("meta").data), '{"title":"é"}');
+    assert.equal(parts.get("meta").file, false);
+  }
+  for (const [bytes, type] of [[body, "text/plain"], [body, "multipart/form-data"], [enc.encode("--b\r\nno head"), "multipart/form-data; boundary=b"], [enc.encode('--b\r\nContent-Disposition: form-data; name="x"\r\n\r\nnever closed'), "multipart/form-data; boundary=b"]]) {
+    assert.throws(() => parseMultipart(bytes, type), /bad_request/);
+  }
+});
+
+test("a form above the picture's limit is refused before it is read (the copy travels apart)", async () => {
+  const env = makeShareEnv({ SHARE_LIMITS: JSON.stringify({ maxBytes: 1000 }) });
+  const request = publishRequest(makePng());
+  const headers = Object.fromEntries(request.headers);
+  headers["content-length"] = String(1000 + 256 * 1024 + 64 * 1024 + 1);
+  const res = await call(env, new Request(request.url, { method: "POST", headers, body: await request.arrayBuffer() }));
+  assert.deepEqual([res.status, (await res.json()).error], [413, "too_large"]);
 });

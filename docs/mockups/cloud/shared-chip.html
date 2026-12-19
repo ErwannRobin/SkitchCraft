@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shared chip · SkitchCraft Cloud mock-ups</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="mockup.css">
+<style>
+  .chip-menu { top: 32px; inset-inline-start: 0; width: 300px; }
+  .views { display: flex; gap: 14px; color: var(--sc-text-2); font: var(--sc-type-caption); font-variant-numeric: tabular-nums; }
+  .views span { display: inline-flex; gap: 5px; align-items: center; }
+  .menu-head p { margin: 0; }
+  .undo { display: inline-flex; align-items: center; gap: 8px; height: 26px; padding: 0 4px 0 10px; border-radius: var(--sc-radius-pill); background: var(--sc-text); color: var(--sc-bg); font: 600 12px/1 var(--sc-font); }
+  .undo button { border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; padding: 4px 8px; border-radius: var(--sc-radius-pill); }
+</style>
+<script src="strings.js" defer></script>
+<script src="mockup.js" defer></script>
+</head>
+<body data-home="1">
+<main class="mk-main">
+  <h1>Shared chip</h1>
+  <p class="mk-lede">Issue #287 §3.3. A chip in the top bar, next to the picture's name, when the open picture has a link. The pairing of a picture with its link is local (SQLite), so the chip shows without a request; views are fetched when the menu opens.</p>
+  <p class="mk-states"><b>States:</b> empty (no link: no chip) · success (chip, menu) · loading (views skeleton) · offline (last known views, network actions disabled with the reason) · error (link no longer exists) · partial: "Changed since shared" (the link shows an older version) · delete with Undo.</p>
+
+  <div class="mk-grid">
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Empty</span>The picture has no link<small>No chip. The top bar is unchanged.</small></figcaption>
+      <div class="win short"></div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Success</span>Shared, menu closed<small>A button with aria-haspopup="menu". Its label reads "Shared, 24 views".</small></figcaption>
+      <div class="win short" data-chip="shared"></div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Success</span>Menu open<small>Views of the page and of the file, then the same actions as the result popover. Arrow keys move, Esc closes.</small></figcaption>
+      <div class="win" data-chip="shared" data-chip-open>
+        <div class="menu chip-menu" role="menu" aria-label="Link" data-slot="chip">
+          <div class="menu-head">
+            <div class="linkbox"><span>skitchcraft.com/s/k7Qm2xTb</span></div>
+            <div class="views"><span><i data-icon="eye"></i><span data-i18n data-args="n:views.page">{n} page views</span></span><span><i data-icon="image"></i><span data-i18n data-args="n:views.file">{n} file views</span></span></div>
+          </div>
+          <div class="menu-sep"></div>
+          <button type="button" class="menu-item hot" role="menuitem"><i data-icon="copy"></i><span data-i18n>Copy link</span></button>
+          <button type="button" class="menu-item" role="menuitem"><i data-icon="image"></i><span data-i18n>Copy image link</span></button>
+          <button type="button" class="menu-item" role="menuitem"><i data-icon="md"></i><span data-i18n>Copy Markdown</span></button>
+          <button type="button" class="menu-item" role="menuitem"><i data-icon="open"></i><span data-i18n>Open</span></button>
+          <button type="button" class="menu-item" role="menuitem"><i data-icon="folder"></i><span data-i18n>Show in the Cloud library</span></button>
+          <div class="menu-sep"></div>
+          <button type="button" class="menu-item danger" role="menuitem"><i data-icon="trash"></i><span data-i18n>Delete link</span></button>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Loading</span>Views being fetched<small>Skeletons of the two figures; the actions work at once (they need no answer).</small></figcaption>
+      <div class="win" data-chip="shared" data-chip-open>
+        <div class="menu chip-menu" role="menu" aria-label="Link" data-slot="chip">
+          <div class="menu-head" aria-busy="true">
+            <div class="linkbox"><span>skitchcraft.com/s/k7Qm2xTb</span></div>
+            <div class="views"><span class="skel" style="width:90px;height:14px"></span><span class="skel" style="width:76px;height:14px"></span></div>
+          </div>
+          <div class="menu-sep"></div>
+          <button type="button" class="menu-item" role="menuitem"><i data-icon="copy"></i><span data-i18n>Copy link</span></button>
+          <button type="button" class="menu-item" role="menuitem"><i data-icon="image"></i><span data-i18n>Copy image link</span></button>
+          <button type="button" class="menu-item" role="menuitem"><i data-icon="md"></i><span data-i18n>Copy Markdown</span></button>
+          <button type="button" class="menu-item" role="menuitem"><i data-icon="open"></i><span data-i18n>Open</span></button>
+          <button type="button" class="menu-item" role="menuitem"><i data-icon="folder"></i><span data-i18n>Show in the Cloud library</span></button>
+          <div class="menu-sep"></div>
+          <button type="button" class="menu-item danger" role="menuitem"><i data-icon="trash"></i><span data-i18n>Delete link</span></button>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Partial</span>Changed since shared<small>The picture was edited after the share: the link still shows the old version. One primary action, "Share a new link". The old link stays until it is deleted.</small></figcaption>
+      <div class="win" data-chip="changed" data-chip-open data-raw>
+        <div class="menu chip-menu" role="menu" aria-label="Link" data-slot="chip">
+          <div class="menu-head">
+            <p data-i18n data-args="date:date.shared">You changed this picture after sharing it on {date}. The link still shows the old version.</p>
+            <button type="button" class="sc-btn primary small block"><i data-icon="link"></i><span data-i18n>Share a new link</span></button>
+          </div>
+          <div class="menu-sep"></div>
+          <button type="button" class="menu-item" role="menuitem"><i data-icon="copy"></i><span data-i18n>Copy the old link</span></button>
+          <button type="button" class="menu-item" role="menuitem"><i data-icon="open"></i><span data-i18n>Open</span></button>
+          <div class="menu-sep"></div>
+          <button type="button" class="menu-item danger" role="menuitem"><i data-icon="trash"></i><span data-i18n>Delete the old link</span></button>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Offline</span>No connection<small>Neutral chip. Last known views with their date. Copying works (the link is local); Open and Delete need the network and say so.</small></figcaption>
+      <div class="win" data-chip="offline" data-chip-open>
+        <div class="menu chip-menu" role="menu" aria-label="Link" data-slot="chip">
+          <div class="menu-head">
+            <div class="sc-banner warning"><i data-icon="offline"></i><div class="grow"><p data-i18n>You are offline. Views may be out of date.</p></div></div>
+            <div class="views"><span><i data-icon="eye"></i><span data-i18n data-args="n:views.page">{n} page views</span></span><span><i data-icon="image"></i><span data-i18n data-args="n:views.file">{n} file views</span></span></div>
+          </div>
+          <div class="menu-sep"></div>
+          <button type="button" class="menu-item" role="menuitem"><i data-icon="copy"></i><span data-i18n>Copy link</span></button>
+          <button type="button" class="menu-item" role="menuitem"><i data-icon="md"></i><span data-i18n>Copy Markdown</span></button>
+          <button type="button" class="menu-item" role="menuitem" aria-disabled="true"><i data-icon="open"></i><span data-i18n>Open</span><span class="why" data-i18n>Needs a connection</span></button>
+          <div class="menu-sep"></div>
+          <button type="button" class="menu-item danger" role="menuitem" aria-disabled="true"><i data-icon="trash"></i><span data-i18n>Delete link</span><span class="why" data-i18n>Needs a connection</span></button>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Error</span>The link no longer exists<small>Deleted from another device or the web library, or expired (410). Said once, with a way out; then the chip goes away.</small></figcaption>
+      <div class="win" data-chip-open>
+        <div data-slot="chip">
+          <button type="button" class="sc-chip" aria-haspopup="menu" aria-expanded="true"><i data-icon="link" data-size="14"></i><span data-i18n>Link deleted</span></button>
+          <div class="menu chip-menu" role="menu" aria-label="Link">
+            <div class="menu-head">
+              <p data-i18n>This link was deleted from another device. People who open it see that the picture is gone.</p>
+              <button type="button" class="sc-btn secondary small block"><i data-icon="link"></i><span data-i18n>Share a new link</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Success</span>Deleted, with Undo<small>Delete waits five seconds with Undo before it calls the service (same rule as the Cloud library). The live region says "Link deleted".</small></figcaption>
+      <div class="win short">
+        <div data-slot="chip"><span class="undo" role="status"><span data-i18n>Link deleted</span><button type="button" data-i18n>Undo</button></span></div>
+      </div>
+    </figure>
+  </div>
+</main>
+</body>
+</html>

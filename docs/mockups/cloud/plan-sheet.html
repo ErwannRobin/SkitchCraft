@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan sheet · SkitchCraft Cloud mock-ups</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="mockup.css">
+<script src="strings.js" defer></script>
+<script src="mockup.js" defer></script>
+</head>
+<body data-home="1">
+<main class="mk-main">
+  <h1>Plan sheet</h1>
+  <p class="mk-lede">Issue #287 §3.8 and docs/ui/cloud.md §4.9. Every price, size and date is read from the fake service answer in <code>mockup.js</code> (<code>config.plans</code>) and formatted with Intl in the page language: change it there and every page follows (principle 6).</p>
+  <p class="mk-lede"><button type="button" class="sc-btn secondary small" data-extra-plan aria-pressed="false">Add a fake higher plan (mock-up control)</button></p>
+  <p class="mk-states"><b>States:</b> loading (skeleton cards) · error / offline (Try again) · success (Free, Pro, celebration) · waiting for payment · past_due · leaving timeline (partial) · Mac App Store variant · empty: n/a (the service always lists Free).</p>
+  <div class="mk-grid">
+    <figure class="mk-state wide">
+      <figcaption><span class="mk-tag">Success</span>Plan sheet: Free, yearly preselected<small>Cards drawn from the service list, in its order. Press "Add a fake higher plan" above: a third card appears with no change to the page. The period switch is a radio group (arrow keys); try it. The current plan has a "Your plan" chip, not a disabled button.</small></figcaption>
+      <div class="win" style="--win-h:700px">
+        <div class="scrim"><div class="sheet w-760" role="dialog" aria-modal="true" aria-labelledby="p1">
+            <div class="sheet-head"><h2 id="p1" data-i18n>SkitchCraft Cloud plans</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><div class="row"><div class="period" role="radiogroup" aria-label="Billing period" data-i18n-aria="Billing period" data-for="plans1">
+              <button type="button" role="radio" aria-checked="false" tabindex="-1" data-period="month"><span data-i18n>Monthly</span></button>
+              <button type="button" role="radio" aria-checked="true" tabindex="0" data-period="year"><span data-i18n>Yearly</span> <span class="save" data-i18n data-args="pct:pro.saving">Save {pct}</span></button></div></div><ul class="plans" id="plans1" data-plans data-current="free" data-period="year"></ul><p class="row" style="margin:0;gap:8px;color:var(--sc-text-2)"><i data-icon="checkc"></i><span data-i18n>Cancel at any time. Nothing is deleted if you leave.</span></p><div><details class="faq" open><summary data-i18n>What happens to my pictures if I leave Pro?</summary><p data-i18n data-args="days:graceDays;limit:free.storage">Nothing is deleted. The strip comes back on new pictures, and you have {days} days to go under {limit}.</p></details>
+              <details class="faq"><summary data-i18n>Can I pay monthly?</summary><p data-i18n data-args="month:pro.month;year:pro.year">Yes: {month} a month, or {year} a year.</p></details>
+              <details class="faq"><summary data-i18n>Is there a trial?</summary><p data-i18n>Free is the trial. It does everything, with the strip and less storage.</p></details>
+              <details class="faq"><summary data-i18n>Who handles the payment?</summary><p data-i18n>Stripe. We never see your card number.</p></details></div></div>
+            
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Loading</span>Plans being fetched<small>Skeleton cards of the real size. Without an answer, the app never shows a price of its own.</small></figcaption>
+      <div class="win tall">
+        <div class="scrim"><div class="sheet w-520" role="dialog" aria-modal="true" aria-labelledby="p2" aria-busy="true">
+            <div class="sheet-head"><h2 id="p2" data-i18n>SkitchCraft Cloud plans</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><div class="plans" aria-hidden="true"><div class="plan"><span class="skel" style="height:20px;width:40%"></span><span class="skel" style="height:28px;width:60%"></span><span class="skel" style="height:12px"></span><span class="skel" style="height:12px;width:80%"></span><span class="skel" style="height:40px"></span></div><div class="plan"><span class="skel" style="height:20px;width:40%"></span><span class="skel" style="height:28px;width:60%"></span><span class="skel" style="height:12px"></span><span class="skel" style="height:12px;width:80%"></span><span class="skel" style="height:40px"></span></div></div><span class="vh" role="status">Loading…</span></div>
+            
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Error / Offline</span>Plans could not be loaded<small>Same sheet for both, with the reason. Try again (turns on when back online).</small></figcaption>
+      <div class="win">
+        <div class="scrim"><div class="sheet w-520" role="dialog" aria-modal="true" aria-labelledby="p3">
+            <div class="sheet-head"><h2 id="p3" data-i18n>SkitchCraft Cloud plans</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><div class="sc-banner danger" role="alert"><i data-icon="erroc"></i><div class="grow"><p data-i18n>The plans could not be loaded.</p><p data-i18n>Check your connection, then try again.</p></div><button type="button" class="sc-btn quiet small"><i data-icon="retry"></i><span data-i18n>Try again</span></button></div></div>
+            
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Loading</span>Waiting for the payment<small>The browser opened Stripe Checkout. The app asks for the account until the plan changes; /account/done brings the user back through the deep link.</small></figcaption>
+      <div class="win">
+        <div class="scrim"><div class="sheet w-520" role="dialog" aria-modal="true" aria-labelledby="p4">
+            <div class="sheet-head"><h2 id="p4" data-i18n>Waiting for the payment</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><div class="celebrate" style="padding:8px 0" role="status"><i data-icon="spin" data-size="28"></i><p style="margin:0;font:var(--sc-type-label)" data-i18n>Finish the payment in your browser.</p><p class="muted" style="margin:0" data-i18n>This window updates by itself when it is done.</p></div></div>
+            <div class="sheet-foot"><button type="button" class="sc-btn quiet link" data-i18n>Open the payment page again</button><span class="grow"></span><button type="button" class="sc-btn secondary" data-i18n>Cancel</button></div>
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Success</span>Celebration<small>A short burst (250 ms pop, one round of sparkles), then the count of strip_pending goes down. Reload the page to replay it.</small></figcaption>
+      <div class="win">
+        <div class="scrim"><div class="sheet w-520" role="dialog" aria-modal="true" aria-labelledby="p5">
+            <div class="sheet-head"><h2 id="p5" data-i18n>SkitchCraft Cloud</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><div class="celebrate" role="status">
+              <span class="sparkles" aria-hidden="true"><i style="--x:-70px;--y:-40px"></i><i style="--x:60px;--y:-50px"></i><i style="--x:-50px;--y:30px"></i><i style="--x:70px;--y:20px"></i><i style="--x:0;--y:-70px"></i></span>
+              <span class="badge-big"><i data-icon="pro" data-size="32"></i></span>
+              <h3 style="margin:0;font:var(--sc-type-heading)" data-i18n>You are on Pro.</h3>
+              <p style="margin:0" data-i18n data-args="n:stripLeft">Removing the strip from {n} pictures…</p>
+              <div class="progress" style="width:220px" role="progressbar" aria-valuenow="42" aria-valuemin="0" aria-valuemax="100" aria-label="Removing the strip" data-i18n-aria="Removing the strip"><i style="--v:42%"></i></div></div></div>
+            <div class="sheet-foot"><span class="grow"></span><button type="button" class="sc-btn primary" data-i18n>Done</button></div>
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Success · reduced motion</span>Celebration without motion<small>No pop, no sparkles; the count and the bar still change. (The Motion switch of the toolbar does this for the whole page.)</small></figcaption>
+      <div class="win">
+        <div class="scrim"><div class="sheet w-520" role="dialog" aria-modal="true" aria-labelledby="p6">
+            <div class="sheet-head"><h2 id="p6" data-i18n>SkitchCraft Cloud</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><div class="celebrate static" role="status">
+              <span class="sparkles" aria-hidden="true"><i style="--x:-70px;--y:-40px"></i><i style="--x:60px;--y:-50px"></i><i style="--x:-50px;--y:30px"></i><i style="--x:70px;--y:20px"></i><i style="--x:0;--y:-70px"></i></span>
+              <span class="badge-big"><i data-icon="pro" data-size="32"></i></span>
+              <h3 style="margin:0;font:var(--sc-type-heading)" data-i18n>You are on Pro.</h3>
+              <p style="margin:0" data-i18n data-args="n:stripLeft">Removing the strip from {n} pictures…</p>
+              <div class="progress" style="width:220px" role="progressbar" aria-valuenow="42" aria-valuemin="0" aria-valuemax="100" aria-label="Removing the strip" data-i18n-aria="Removing the strip"><i style="--v:42%"></i></div></div></div>
+            <div class="sheet-foot"><span class="grow"></span><button type="button" class="sc-btn primary" data-i18n>Done</button></div>
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state wide">
+      <figcaption><span class="mk-tag">Success · Pro</span>Living with Pro<small>The plan sheet for a Pro user: "Your plan" chip, renewal date, "Manage subscription".</small></figcaption>
+      <div class="win" style="--win-h:500px">
+        <div class="scrim"><div class="sheet w-760" role="dialog" aria-modal="true" aria-labelledby="p7">
+            <div class="sheet-head"><h2 id="p7" data-i18n>SkitchCraft Cloud plans</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><div class="row"><span class="sc-chip accent"><i data-icon="pro" data-size="14"></i>Pro</span><span class="muted" data-i18n data-args="date:date.renew">Renews on {date}</span><span class="grow"></span><button type="button" class="sc-btn secondary small" data-i18n>Manage subscription</button></div><ul class="plans" data-plans data-current="pro" data-period="year"></ul><p class="row" style="margin:0;gap:8px;color:var(--sc-text-2)"><i data-icon="checkc"></i><span data-i18n>Cancel at any time. Nothing is deleted if you leave.</span></p></div>
+            
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Error · past_due</span>A failed payment<small>Banner at the top of the plan sheet and of the account panel, role="alert". The action opens the Stripe customer portal. A mail is sent too.</small></figcaption>
+      <div class="win">
+        <div class="scrim"><div class="sheet w-520" role="dialog" aria-modal="true" aria-labelledby="p8">
+            <div class="sheet-head"><h2 id="p8" data-i18n>SkitchCraft Cloud plans</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><div class="sc-banner danger" role="alert"><i data-icon="card"></i><div class="grow"><p data-i18n>Your last payment did not go through.</p><p data-i18n>Update your card to keep Pro.</p></div><button type="button" class="sc-btn quiet small" data-i18n>Update your card</button></div><div class="row"><span class="sc-chip accent"><i data-icon="pro" data-size="14"></i>Pro</span><span class="grow"></span><button type="button" class="sc-btn secondary small" data-i18n>Manage subscription</button></div></div>
+            
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Partial</span>Leaving: one timeline<small>After cancelling: the same timeline in the app and in the mail. Dates and figures from the service.</small></figcaption>
+      <div class="win tall">
+        <div class="scrim"><div class="sheet w-520" role="dialog" aria-modal="true" aria-labelledby="p9">
+            <div class="sheet-head"><h2 id="p9" data-i18n>Your Pro plan ends</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><ol class="timeline">
+              <li class="now"><b data-i18n data-args="date:date.proEnd">Pro until {date}</b><span data-i18n>Everything stays as it is until then.</span></li>
+              <li><b data-i18n data-args="date:date.proEnd">From {date}</b><span data-i18n>The strip comes back on new pictures.</span></li>
+              <li><b data-i18n data-args="date:date.graceEnd">Until {date}</b><span data-i18n data-args="days:graceDays;limit:free.storage">You have {days} days to go under {limit}.</span></li>
+              <li class="ok"><b data-i18n>Nothing is deleted.</b></li></ol></div>
+            <div class="sheet-foot"><button type="button" class="sc-btn quiet" data-i18n>Close</button><span class="grow"></span><button type="button" class="sc-btn primary" data-i18n>Keep Pro</button></div>
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state wide">
+      <figcaption><span class="mk-tag">Variant</span>Mac App Store build<small>The plan and its state only: no price, no purchase button, no mention of buying elsewhere (D21). Driven by <code>purchases</code> in the config.</small></figcaption>
+      <div class="win" style="--win-h:400px">
+        <div class="scrim"><div class="sheet w-760" role="dialog" aria-modal="true" aria-labelledby="p10">
+            <div class="sheet-head"><h2 id="p10" data-i18n>SkitchCraft Cloud plans</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><ul class="plans" data-plans data-current="free" data-store></ul></div>
+            
+          </div></div>
+      </div>
+    </figure>
+  </div>
+</main>
+</body>
+</html>

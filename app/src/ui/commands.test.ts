@@ -285,8 +285,11 @@ describe('SkitchCraft Cloud commands', () => {
     const cmds = buildCommands(host({ shareLink: () => {}, sharedLinks: () => {} }));
     expect(cmds.find((c) => c.id === 'file.shareLink')).toMatchObject({ shortcut: '⇧⌘U', group: 'Share', disabled: null });
     const modes = buildCommands(host({ shareLinkPicture: () => {}, shareLinkFull: () => {} }));
-    expect(modes.find((c) => c.id === 'file.shareLinkPicture')?.shortcut).toBe('⌥⌘U');
-    expect(modes.find((c) => c.id === 'file.shareLinkFull')?.shortcut).toBe('⌥⇧⌘U');
+    // one shortcut, for the default mode; the other modes stay in the palette without one
+    expect(modes.find((c) => c.id === 'file.shareLinkPicture')).toMatchObject({ title: 'Share link (picture only)' });
+    expect(modes.find((c) => c.id === 'file.shareLinkFull')).toMatchObject({ title: 'Share link with an editable copy' });
+    expect(modes.filter((c) => c.id.startsWith('file.shareLink')).map((c) => c.shortcut)).toEqual([undefined, undefined]);
+    expect(cmds.find((c) => c.id === 'file.sharedLinks')?.title).toBe('Cloud library…');
     expect(cmds.some((c) => c.id === 'file.sharedLinks')).toBe(true);
   });
 });

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign-in · SkitchCraft Cloud mock-ups</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="mockup.css">
+<script src="strings.js" defer></script>
+<script src="mockup.js" defer></script>
+</head>
+<body data-home="1">
+<main class="mk-main">
+  <h1>Sign-in</h1>
+  <p class="mk-lede">Issue #287 §3.7 and docs/ui/cloud.md §4.10. The e-mail link stays; the second way is the 6-digit code from the mail, typed in the app. The app never shows a code (unlike today's comparison code). Durations and tries come from the service.</p>
+  <p class="mk-states"><b>States:</b> empty (address field) · loading (sending, waiting, checking) · error (bad address, wrong code, expired / too many tries) · offline · success (signed-in moment, second device) · partial: n/a.</p>
+  <div class="mk-grid">
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Default</span>Enter the e-mail address<small>One field, one primary action. The address is checked for shape only; the service says the rest.</small></figcaption>
+      <div class="win tall">
+        <div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="s1">
+            <div class="sheet-head"><h2 id="s1" data-i18n>Sign in to SkitchCraft Cloud</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><p class="muted" data-i18n>We send you a link and a code. There is no password.</p><div class="sc-field"><label for="em00" data-i18n>E-mail address</label><input class="sc-input" id="em00" type="email" autocomplete="email" value="" data-i18n-ph="name@example.com"></div><p class="sc-hint" data-i18n>The pictures you shared from this device move into your account.</p></div>
+            <div class="sheet-foot"><span class="grow"></span><button type="button" class="sc-btn quiet" data-i18n>Cancel</button><button type="button" class="sc-btn primary" data-i18n>Send sign-in link</button></div>
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Loading</span>Sending<small>The button keeps its label and width; a spinner replaces its icon (aria-busy).</small></figcaption>
+      <div class="win tall">
+        <div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="s2" aria-busy="true">
+            <div class="sheet-head"><h2 id="s2" data-i18n>Sign in to SkitchCraft Cloud</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><p class="muted" data-i18n>We send you a link and a code. There is no password.</p><div class="sc-field"><label for="em150" data-i18n>E-mail address</label><input class="sc-input" id="em150" type="email" autocomplete="email" value="ana@example.com" data-i18n-ph="name@example.com"></div><p class="sc-hint" data-i18n>The pictures you shared from this device move into your account.</p></div>
+            <div class="sheet-foot"><span class="grow"></span><button type="button" class="sc-btn quiet" data-i18n>Cancel</button><button type="button" class="sc-btn primary busy" aria-busy="true"><i data-icon="spin"></i><span data-i18n>Send sign-in link</span></button></div>
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Error</span>The address is not valid<small>The error sits under the field, linked by aria-describedby; focus goes back to the field.</small></figcaption>
+      <div class="win tall">
+        <div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="s3">
+            <div class="sheet-head"><h2 id="s3" data-i18n>Sign in to SkitchCraft Cloud</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><p class="muted" data-i18n>We send you a link and a code. There is no password.</p><div class="sc-field"><label for="em111" data-i18n>E-mail address</label><input class="sc-input invalid" id="em111" type="email" autocomplete="email" value="ana@example" data-i18n-ph="name@example.com" aria-invalid="true" aria-describedby="eme"><p class="sc-err" id="eme"><i data-icon="erroc"></i><span data-i18n>This does not look like an e-mail address.</span></p></div><p class="sc-hint" data-i18n>The pictures you shared from this device move into your account.</p></div>
+            <div class="sheet-foot"><span class="grow"></span><button type="button" class="sc-btn quiet" data-i18n>Cancel</button><button type="button" class="sc-btn primary" data-i18n>Send sign-in link</button></div>
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Loading</span>Waiting: link or code<small>Two ways in: the link in the mail (the app checks at the pace the service asks, poll_after) or the 6-digit code typed here. The code is one input drawn as six boxes, digits always left to right. "Send again" waits 30 s (figure from the service).</small></figcaption>
+      <div class="win tall">
+        <div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="s4">
+            <div class="sheet-head"><h2 id="s4" data-i18n>Check your mail</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><div class="pop-row top"><i data-icon="mail" data-size="20"></i><div class="grow"><p style="margin:0" data-i18n data-args="email:email">We sent a link and a code to {email}.</p><p class="sc-hint" data-i18n>Click the link in the mail, or type the code here.</p></div></div><div class="sc-field"><label for="c0" data-i18n>Code from the mail</label>
+                <div class="code "><input id="c0" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" dir="ltr" value=""><div class="code-boxes" aria-hidden="true"><span class="cur"></span><span></span><span></span><span></span><span></span><span></span></div></div></div><p class="sc-hint" role="timer"><span data-i18n data-args="time:countdown">The code works for {time} more.</span></p><p class="sc-hint" role="status" style="display:flex;gap:6px;align-items:center"><i data-icon="spin"></i><span data-i18n>Waiting for you to confirm…</span></p></div>
+            <div class="sheet-foot"><button type="button" class="sc-btn quiet" data-i18n>Use another address</button><span class="grow"></span><button type="button" class="sc-btn quiet link" aria-disabled="true"><span data-i18n data-args="wait:resendIn">Send again in {wait}</span></button></div>
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Default</span>After 30 seconds<small>"Send again" turns on. Sending again cancels the previous code.</small></figcaption>
+      <div class="win tall">
+        <div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="s5">
+            <div class="sheet-head"><h2 id="s5" data-i18n>Check your mail</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><div class="pop-row top"><i data-icon="mail" data-size="20"></i><div class="grow"><p style="margin:0" data-i18n data-args="email:email">We sent a link and a code to {email}.</p><p class="sc-hint" data-i18n>Click the link in the mail, or type the code here.</p></div></div><div class="sc-field"><label for="c0" data-i18n>Code from the mail</label>
+                <div class="code "><input id="c0" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" dir="ltr" value=""><div class="code-boxes" aria-hidden="true"><span class="cur"></span><span></span><span></span><span></span><span></span><span></span></div></div></div><p class="sc-hint" role="timer"><span data-i18n data-args="time:countdown">The code works for {time} more.</span></p><p class="sc-hint" role="status" style="display:flex;gap:6px;align-items:center"><i data-icon="spin"></i><span data-i18n>Waiting for you to confirm…</span></p></div>
+            <div class="sheet-foot"><button type="button" class="sc-btn quiet" data-i18n>Use another address</button><span class="grow"></span><button type="button" class="sc-btn quiet link" data-i18n>Send again</button></div>
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Loading</span>Checking the code<small>Sent as soon as the sixth digit is in (or pasted). The field is read-only while it checks.</small></figcaption>
+      <div class="win tall">
+        <div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="s6">
+            <div class="sheet-head"><h2 id="s6" data-i18n>Check your mail</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><div class="pop-row top"><i data-icon="mail" data-size="20"></i><div class="grow"><p style="margin:0" data-i18n data-args="email:email">We sent a link and a code to {email}.</p><p class="sc-hint" data-i18n>Click the link in the mail, or type the code here.</p></div></div><div class="sc-field"><label for="c7064" data-i18n>Code from the mail</label>
+                <div class="code checking"><input id="c7064" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" dir="ltr" value="481902" readonly><div class="code-boxes" aria-hidden="true"><span>4</span><span>8</span><span>1</span><span>9</span><span>0</span><span>2</span></div></div></div><p class="sc-hint" role="status" style="display:flex;gap:6px;align-items:center"><i data-icon="spin"></i><span data-i18n>Checking the code…</span></p></div>
+            <div class="sheet-foot"><button type="button" class="sc-btn quiet" data-i18n>Use another address</button><span class="grow"></span><button type="button" class="sc-btn quiet link" data-i18n>Send again</button></div>
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Error</span>Wrong code, tries left<small>Tries left come from the service (five wrong tries cancel the request). The digits stay selected so a new code replaces them.</small></figcaption>
+      <div class="win tall">
+        <div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="s7">
+            <div class="sheet-head"><h2 id="s7" data-i18n>Check your mail</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><div class="pop-row top"><i data-icon="mail" data-size="20"></i><div class="grow"><p style="margin:0" data-i18n data-args="email:email">We sent a link and a code to {email}.</p><p class="sc-hint" data-i18n>Click the link in the mail, or type the code here.</p></div></div><div class="sc-field"><label for="c8787" data-i18n>Code from the mail</label>
+                <div class="code wrong"><input id="c8787" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" dir="ltr" value="481903" aria-describedby="cw" aria-invalid="true"><div class="code-boxes" aria-hidden="true"><span>4</span><span>8</span><span>1</span><span>9</span><span>0</span><span>3</span></div></div></div><p class="sc-err" id="cw"><i data-icon="erroc"></i><span data-i18n data-args="n:triesLeft">This code is not right. {n} tries left.</span></p><p class="sc-hint" role="timer"><span data-i18n data-args="time:countdown">The code works for {time} more.</span></p></div>
+            <div class="sheet-foot"><button type="button" class="sc-btn quiet" data-i18n>Use another address</button><span class="grow"></span><button type="button" class="sc-btn quiet link" data-i18n>Send again</button></div>
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Error</span>Code expired (or too many tries)<small>After 10 minutes, or after the fifth wrong try. One way out: send a new code to the same address.</small></figcaption>
+      <div class="win tall">
+        <div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="s8">
+            <div class="sheet-head"><h2 id="s8" data-i18n>Check your mail</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><div class="sc-banner danger" role="alert"><i data-icon="clock"></i><div class="grow"><p data-i18n>This code has expired.</p><p data-i18n data-args="email:email">Send a new code to {email}.</p></div></div><div class="sc-field"><label for="c0" data-i18n>Code from the mail</label>
+                <div class="code "><input id="c0" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" dir="ltr" value=""><div class="code-boxes" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div></div></div></div>
+            <div class="sheet-foot"><button type="button" class="sc-btn quiet" data-i18n>Use another address</button><span class="grow"></span><button type="button" class="sc-btn primary" data-i18n>Send a new code</button></div>
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Offline</span>No connection<small>The address stays typed; the button says why it waits.</small></figcaption>
+      <div class="win tall">
+        <div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="s9">
+            <div class="sheet-head"><h2 id="s9" data-i18n>Sign in to SkitchCraft Cloud</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><div class="sc-banner warning" role="status"><i data-icon="offline"></i><div class="grow"><p id="soff" data-i18n>You are offline. Signing in needs a connection.</p></div></div><div class="sc-field"><label for="em150" data-i18n>E-mail address</label><input class="sc-input" id="em150" type="email" autocomplete="email" value="ana@example.com" data-i18n-ph="name@example.com"></div></div>
+            <div class="sheet-foot"><span class="grow"></span><button type="button" class="sc-btn quiet" data-i18n>Cancel</button><button type="button" class="sc-btn primary" aria-disabled="true" aria-describedby="soff" data-i18n>Send sign-in link</button></div>
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Success</span>The signed-in moment<small>Says what happened, with the count from the service (plural rules per language). Focus goes to "Done".</small></figcaption>
+      <div class="win tall">
+        <div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="s10">
+            <div class="sheet-head"><h2 id="s10" data-i18n>SkitchCraft Cloud</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><div class="celebrate static" role="status"><span class="badge-big" style="background:var(--sc-success)"><i data-icon="check" data-size="32"></i></span>
+              <h3 style="margin:0;font:var(--sc-type-title)" data-i18n data-args="email:email">You are signed in as {email}</h3>
+              <p style="margin:0" data-i18n data-args="n:merged">{n} pictures from this Mac are now in your account.</p></div></div>
+            <div class="sheet-foot"><button type="button" class="sc-btn secondary" data-i18n>Open the Cloud library</button><span class="grow"></span><button type="button" class="sc-btn primary" data-i18n>Done</button></div>
+          </div></div>
+      </div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Success</span>Second device: the merge in one sentence<small>This device already had pictures; the account had more.</small></figcaption>
+      <div class="win tall">
+        <div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="s11">
+            <div class="sheet-head"><h2 id="s11" data-i18n>SkitchCraft Cloud</h2><button type="button" class="sc-close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button></div>
+            <div class="sheet-body"><div class="celebrate static" role="status"><span class="badge-big" style="background:var(--sc-success)"><i data-icon="check" data-size="32"></i></span>
+              <h3 style="margin:0;font:var(--sc-type-title)" data-i18n data-args="email:email">You are signed in as {email}</h3>
+              <p style="margin:0" data-i18n data-args="n:mergedHere;total:merged">{n} pictures from this Mac joined the {total} already in your account.</p></div></div>
+            <div class="sheet-foot"><button type="button" class="sc-btn secondary" data-i18n>Open the Cloud library</button><span class="grow"></span><button type="button" class="sc-btn primary" data-i18n>Done</button></div>
+          </div></div>
+      </div>
+    </figure>
+  </div>
+</main>
+</body>
+</html>

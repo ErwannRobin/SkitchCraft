@@ -112,7 +112,7 @@ pub fn setup(app: &mut tauri::App) -> tauri::Result<()> {
 }
 
 /// Brings `w` to the front.
-fn reveal(w: &WebviewWindow) {
+pub(crate) fn reveal(w: &WebviewWindow) {
     let _ = w.unminimize();
     let _ = w.show();
     let _ = w.set_focus();
@@ -139,6 +139,12 @@ fn open_paths_in_focused(app: &AppHandle, mut paths: Vec<String>) {
     }
 }
 
+/// Whether a window has called `ui_ready` already (false while the app starts).
+pub(crate) fn started(app: &AppHandle) -> bool {
+    app.try_state::<WindowsState>()
+        .is_some_and(|s| s.started.load(Ordering::SeqCst))
+}
+
 /// argv with relative paths made absolute against the second launch's working directory.
 #[cfg(desktop)]
 fn resolve_args(argv: Vec<String>, cwd: &str) -> Vec<std::ffi::OsString> {
@@ -146,7 +152,9 @@ fn resolve_args(argv: Vec<String>, cwd: &str) -> Vec<std::ffi::OsString> {
         .enumerate()
         .map(|(i, a)| {
             let p = std::path::Path::new(&a);
-            if i > 0 && p.is_relative() {
+            // a `skitchcraft:` link or a `file:` URL (desktop files pass `%U`) is not a relative path
+            if i > 0 && p.is_relative() && !crate::deep_link::is_link(&a) && !a.starts_with("file:")
+            {
                 std::path::Path::new(cwd).join(p).into_os_string()
             } else {
                 a.into()
@@ -155,16 +163,20 @@ fn resolve_args(argv: Vec<String>, cwd: &str) -> Vec<std::ffi::OsString> {
         .collect()
 }
 
-/// Single-instance plugin (registered first in `lib.rs`): forwards a second launch's paths as `open-paths`.
+/// Single-instance plugin (registered first in `lib.rs`): forwards a second launch's paths as `open-paths`, and its
+/// `skitchcraft:` links (Windows and Linux start the app again with the link as an argument) to `deep_link`.
 #[cfg(desktop)]
 pub fn single_instance_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri_plugin_single_instance::init(|app, argv, cwd| {
+        let links = argv.iter().skip(1).any(|a| crate::deep_link::is_link(a));
+        // a link brings the app to the front itself
+        crate::deep_link::handle_args(app, &argv);
         let paths = crate::initial_paths_from_args(resolve_args(argv, &cwd));
-        if paths.is_empty() {
+        if !paths.is_empty() {
+            open_paths_in_focused(app, paths);
+        } else if !links {
             // brings a window forward; opens one when every window was closed (background mode)
             crate::tray::open(app);
-        } else {
-            open_paths_in_focused(app, paths);
         }
     })
 }
@@ -400,6 +412,12 @@ pub fn on_run_event(app: &AppHandle, event: &RunEvent) {
     match event {
         #[cfg(target_os = "macos")]
         RunEvent::Opened { urls } => {
+            for url in urls
+                .iter()
+                .filter(|u| u.scheme() == crate::deep_link::SCHEME)
+            {
+                crate::deep_link::handle(app, url.as_str());
+            }
             let paths = paths_from_urls(urls);
             if paths.is_empty() {
                 return;

@@ -1,0 +1,37 @@
+{
+  "about": "A publication of a later service: an unknown kind, status and format, new fields, odd types, and optional fields left out (height, bytes, permanent_url, editable, expires_at…). Readers: Publication (publish.rs).",
+  "answer": {
+    "id": "Fu7urePc5k",
+    "kind": "video",
+    "status": "archived",
+    "format": "avif",
+    "title": "A later kind",
+    "url": "https://skitchcraft.com/@u-later/a-later-kind",
+    "raw_url": "https://skitchcraft.com/@u-later/a-later-kind.avif",
+    "thumb_url": "https://skitchcraft.com/api/share/thumb/Fu7urePc5k?e=1&s=sig",
+    "open_url": "skitchcraft://cloud/open?id=Fu7urePc5k",
+    "width": null,
+    "duration_ms": 12000,
+    "views": 11,
+    "page_views": 5,
+    "raw_hits": 6,
+    "version": 3,
+    "document_version": 4,
+    "folder_id": "f_later",
+    "tags": [
+      "work",
+      {
+        "name": "a tag of tomorrow"
+      },
+      null,
+      "Ünïcode"
+    ],
+    "watermarked": "sometimes",
+    "created_at": "2027-06-01T10:00:00.000Z",
+    "updated_at": "2027-06-02T10:00:00.000Z",
+    "renditions": {
+      "small": "https://skitchcraft.com/r/small",
+      "large": "https://skitchcraft.com/r/large"
+    }
+  }
+}

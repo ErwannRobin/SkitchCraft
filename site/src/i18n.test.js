@@ -18,6 +18,8 @@ const feedback = await readFile(`${PUBLIC}feedback.html`, 'utf8');
 const linux = await readFile(`${PUBLIC}linux.html`, 'utf8');
 const cloud = await readFile(`${PUBLIC}cloud.html`, 'utf8');
 const assets = await readFile(`${PUBLIC}assets.html`, 'utf8');
+const pricing = await readFile(`${PUBLIC}pricing.html`, 'utf8');
+const terms = await readFile(`${PUBLIC}terms.html`, 'utf8');
 
 test('the pages have no text outside data-i18n', () => {
   assert.doesNotThrow(() => parsePage(html));
@@ -27,6 +29,8 @@ test('the pages have no text outside data-i18n', () => {
   assert.doesNotThrow(() => parsePage(linux));
   assert.doesNotThrow(() => parsePage(cloud));
   assert.doesNotThrow(() => parsePage(assets));
+  assert.doesNotThrow(() => parsePage(pricing));
+  assert.doesNotThrow(() => parsePage(terms));
 });
 
 test('the link preview has no text outside data-i18n, and a picture in every language', async () => {
@@ -106,6 +110,29 @@ for (const code of codes) {
     assert.match(out, new RegExp(`<link rel="canonical" href="https://skitchcraft.com/${code}/cloud">`));
     assert.doesNotMatch(out, /href="\/(privacy|feedback|cloud)?"/);
     assert.match(out, new RegExp(`<a href="/${code}/privacy">`));
+    assert.match(out, new RegExp(`<a data-i18n class="btn btn-line" href="/${code}/pricing">`));
+    assert.match(out, new RegExp(`<a href="/${code}/terms">`));
+    assert.match(out, new RegExp(`<link rel="modulepreload" href="/locales/${code}.js">`));
+    assert.equal(out.match(/ selected>/g).length, 1);
+  });
+
+  test(`${code}: the pricing page is written, and its links stay in the language`, async () => {
+    const out = renderPage(pricing, parsePage(pricing), code, await loadLocale(code), 'pricing');
+    assert.match(out, new RegExp(`<html lang="${code}"${RTL.has(code) ? ' dir="rtl"' : ''}>`));
+    assert.match(out, new RegExp(`<link rel="canonical" href="https://skitchcraft.com/${code}/pricing">`));
+    assert.doesNotMatch(out, /href="\/(privacy|feedback|cloud|pricing|terms)?"/);
+    assert.match(out, new RegExp(`<a href="/${code}/terms">`));
+    assert.match(out, /<script type="module" src="\/cloud-site\.js">/);
+    assert.equal(out.match(/ selected>/g).length, 1);
+  });
+
+  test(`${code}: the terms are written, and their links stay in the language`, async () => {
+    const out = renderPage(terms, parsePage(terms), code, await loadLocale(code), 'terms');
+    assert.match(out, new RegExp(`<html lang="${code}"${RTL.has(code) ? ' dir="rtl"' : ''}>`));
+    assert.match(out, new RegExp(`<link rel="canonical" href="https://skitchcraft.com/${code}/terms">`));
+    assert.doesNotMatch(out, /href="\/(privacy|feedback|cloud|pricing|terms)?"/);
+    assert.match(out, new RegExp(`<a href="/${code}/cloud#rules">`));
+    assert.match(out, new RegExp(`<a href="/${code}/pricing">`));
     assert.equal(out.match(/ selected>/g).length, 1);
   });
 
@@ -169,6 +196,17 @@ test('the Cloud page has the privacy policy header, and is in the sitemap', () =
   assert.match(sitemap(), /<loc>https:\/\/skitchcraft\.com\/cloud<\/loc>/);
 });
 
+test('the pricing page and the terms have the privacy policy header, and are in the sitemap', () => {
+  const header = (s) => s.match(/<header class="top">[\s\S]*?<\/header>/)[0];
+  for (const [name, page] of Object.entries({ pricing, terms })) {
+    assert.equal(header(page), header(privacy), name);
+    assert.match(sitemap(), new RegExp(`<loc>https://skitchcraft\\.com/${name}</loc>`));
+    assert.match(sitemap(), new RegExp(`<loc>https://skitchcraft\\.com/ja/${name}</loc>`));
+    assert.deepEqual([...page.matchAll(/<link rel="alternate" hreflang="([a-z]{2})" href="([^"]+)"/g)].map((m) => [m[1], m[2]]),
+      LANGUAGES.map((l) => [l.code, `https://skitchcraft.com/${l.code === 'en' ? '' : `${l.code}/`}${name}`]), name);
+  }
+});
+
 test('the assets page has the privacy policy header, and is in the sitemap', () => {
   const header = (s) => s.match(/<header class="top">[\s\S]*?<\/header>/)[0];
   assert.equal(header(assets), header(privacy));
@@ -209,7 +247,7 @@ test('robots.txt points to the sitemap', async () => {
 });
 
 test('every English page but the page not found sends a visitor to their language before the first paint', async () => {
-  for (const [name, page] of Object.entries({ index: html, privacy, feedback, linux, cloud, assets })) {
+  for (const [name, page] of Object.entries({ index: html, privacy, feedback, linux, cloud, pricing, terms, assets })) {
     assert.ok(page.indexOf('<script src="/lang.js"></script>') !== -1, name);
     assert.ok(page.indexOf('<script src="/lang.js"></script>') < page.indexOf('<script src="/theme.js"></script>'), name);
   }
@@ -228,6 +266,8 @@ test('every English page but the page not found sends a visitor to their languag
   assert.equal(run('/feedback', ['nb-NO', 'ja']), '/ja/feedback');
   assert.equal(run('/cloud.html', ['zh-Hans-CN']), '/zh/cloud');
   assert.equal(run('/assets', ['es'], null, '?theme=dark'), '/es/assets?theme=dark');
+  assert.equal(run('/pricing', ['de-DE']), '/de/pricing');
+  assert.equal(run('/terms', ['ar']), '/ar/terms');
   assert.equal(run('/', ['nb-NO']), null);
   assert.equal(run('/', ['fr'], 'en'), null);
   assert.equal(run('/', ['en'], 'ko'), '/ko/');

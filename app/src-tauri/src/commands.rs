@@ -496,7 +496,7 @@ fn ora_layers(
 // animations, quality and metadata kept; or a PNG of an edited picture) and every annotation as editable data.
 
 const DOC_JSON: &str = "skitchcraft/document.json";
-const DOC_VERSION: u32 = 1;
+pub(crate) const DOC_VERSION: u32 = 1;
 const MAX_DOC_JSON: u64 = 256 << 20;
 const MAX_DOC_SOURCE: u64 = 4 << 30;
 
@@ -2425,7 +2425,7 @@ fn drag_folder() -> Result<PathBuf, CmdError> {
 }
 
 /// Box-filtered preview no larger than `max` px on its longer side.
-fn preview(r: &Raster, max: u32) -> Raster {
+pub(crate) fn preview(r: &Raster, max: u32) -> Raster {
     let step = r.width.max(r.height).div_ceil(max).max(1);
     let (w, h) = (
         r.width.div_ceil(step).max(1),

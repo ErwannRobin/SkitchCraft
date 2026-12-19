@@ -1,0 +1,102 @@
+{
+  "about": "Refusals every version must read (C4, C5): no key, a malformed request, an app older than min_app_version (426, but never on the configuration).",
+  "env": {
+    "MIN_APP_VERSION": "0.4.0"
+  },
+  "steps": [
+    {
+      "name": "the configuration is never gated",
+      "request": {
+        "method": "GET",
+        "path": "/api/share/config",
+        "headers": {
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "min_app_version": "0.4.0"
+        }
+      }
+    },
+    {
+      "name": "an app older than min_app_version",
+      "request": {
+        "method": "GET",
+        "path": "/api/share/exports",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 426,
+        "body": {
+          "error": "upgrade_required",
+          "message": "<string>",
+          "action": {
+            "label": "<string>",
+            "url": "<string>"
+          }
+        }
+      }
+    },
+    {
+      "name": "an app before 0.3.0 is not gated",
+      "request": {
+        "method": "GET",
+        "path": "/api/share/exports",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.2.0",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "no key",
+      "request": {
+        "method": "GET",
+        "path": "/api/share/exports",
+        "headers": {
+          "User-Agent": "SkitchCraft/0.4.0 (macos; aarch64; direct)"
+        }
+      },
+      "expect": {
+        "status": 401,
+        "headers": {
+          "WWW-Authenticate": "Bearer"
+        },
+        "body": {
+          "error": "unauthorized",
+          "message": "<string>"
+        }
+      }
+    },
+    {
+      "name": "an upload without its length",
+      "request": {
+        "method": "POST",
+        "path": "/api/share/exports",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.4.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "text": ""
+      },
+      "expect": {
+        "status": 411,
+        "body": {
+          "error": "length_required"
+        }
+      }
+    }
+  ]
+}
