@@ -17,7 +17,7 @@ Status: ⬜ not started · 🟡 in progress · ✅ done · ⏸ waits for the own
 
 | Mission | Status | Notes |
 | --- | --- | --- |
-| 1.1 Client identity (A) and richer errors (C, D, E) | ⬜ | |
+| 1.1 Client identity (A) and richer errors (C, D, E) | ✅ | Full User-Agent + `Accept-Language`; one `apiError` with `message`/`action`/`retry_after`; `MIN_APP_VERSION` → 426; `401 key_revoked`; app keeps message, action, Retry-After and offers Update / Reconnect |
 | 1.2 Config endpoint (B) and account answer (I) | ⬜ | |
 | 1.3 Publications fields (F), paging (G), PATCH and batch (H) | ⬜ | |
 | 1.4 Folders and tags (R), migration 0004 | ⬜ | |
