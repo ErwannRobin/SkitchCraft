@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { currentLang, t } from '../../i18n';
 import {
-  cloudErrorFix, cloudErrorMessage, cloudFixLabel, daysText, sizeText,
+  cloudErrorFix, cloudErrorMessage, cloudFixLabel, daysText, isLive, sizeText,
   type CloudAccount, type CloudFix, type CloudFolder, type CloudTag, type Publication,
 } from '../../lib/cloud';
 import { useModal } from '../../ui/useModal';
@@ -90,7 +90,7 @@ export function CloudLibrary(p: CloudLibraryProps) {
   const { list, folders: getFolders, tags: getTags, account: getAccount, reload } = p;
   const refresh = useCallback(() => {
     setLoad({ state: 'loading' });
-    list().then((items) => setLoad({ state: 'ready', items: items.filter((x) => x.status !== 'deleted') }),
+    list().then((items) => setLoad({ state: 'ready', items: items.filter(isLive) }),
       (e) => setLoad({ state: 'error', message: cloudErrorMessage(e), fix: cloudErrorFix(e) }));
     getFolders?.().then(setFolders, () => setFolders([]));
     getTags?.().then(setTagList, () => setTagList([]));

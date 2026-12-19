@@ -1,7 +1,7 @@
 // SkitchCraft Cloud in the app: the sidecar sent with a published picture, the messages, and where the action lives.
 import { describe, expect, it, vi } from 'vitest';
 import {
-  accountFromWire, buildSidecar, sidecarFromWire, SIDECAR_SCHEMA_VERSION, closeNotice, cloudErrorFix, cloudErrorMessage, cloudFixLabel, configFromWire, currentConfig, DEFAULT_CONFIG, expiryText, hasFullSyncConsent, isQuotaError, libraryPreview, rememberFullSyncConsent,
+  accountFromWire, buildSidecar, sidecarFromWire, SIDECAR_SCHEMA_VERSION, closeNotice, cloudErrorFix, cloudErrorMessage, cloudFixLabel, configFromWire, currentConfig, DEFAULT_CONFIG, expiryText, hasFullSyncConsent, isLive, isQuotaError, rememberFullSyncConsent,
   batchResultsFromWire, foldersFromWire, tagKey, tagsFromWire, withTag,
   codeDigits, codeResultFromWire, countdownText, pollSignIn, signInStartFromWire, signInStatusFromWire, type SignInStatus,
   cloudLinkFromWire, linkOpening, noticeFromWire,
@@ -179,15 +179,12 @@ describe('account (stage 2)', () => {
     expect(pro.planRank).toBe(1);
   });
 
-  it('previews the newest live pictures only (the whole list is on the web)', () => {
-    const item = (id: string, createdAt: string, status = 'active'): Publication => ({
+  it('shows live pictures only in the library', () => {
+    const item = (id: string, status = 'active'): Publication => ({
       id, title: id, status, url: `https://skitchcraft.com/@u-x/${id}`, rawUrl: '', permanentUrl: '', permanentRawUrl: '',
-      format: 'webp', width: 1, height: 1, bytes: 1, createdAt, lastViewedAt: null, expiresAt: null, views: 0,
+      format: 'webp', width: 1, height: 1, bytes: 1, createdAt: '2026-01-01', lastViewedAt: null, expiresAt: null, views: 0,
     });
-    const items = [item('a', '2026-01-02'), item('b', '2026-01-03'), item('c', '2026-01-04', 'expired'), item('d', '2026-01-01')];
-    expect(libraryPreview(items).map((x) => x.id)).toEqual(['b', 'a', 'd']);
-    expect(libraryPreview(items, 2).map((x) => x.id)).toEqual(['b', 'a']);
-    expect(items.map((x) => x.id)).toEqual(['a', 'b', 'c', 'd']); // the list itself is untouched
+    expect([item('a'), item('c', 'expired'), item('d', 'deleted')].filter(isLive).map((x) => x.id)).toEqual(['a']);
   });
 
   it('keeps the default share mode of Settings (picture only until changed)', () => {
@@ -353,12 +350,12 @@ describe('publications from the service layer (5.3 F)', () => {
     expect(publicationsFromWire({ exports: [] })).toEqual([]);
   });
 
-  it('shows the thumbnail, else the file, and never the file of an unknown kind', () => {
+  it('shows the thumbnail, never the file (and nothing for an unknown kind)', () => {
     const base = publicationFromWire({ id: 'a', rawUrl: 'https://s.example/a.png' })!;
-    expect(thumbnailOf(base)).toBe('https://s.example/a.png');
+    expect(thumbnailOf(base)).toBeNull();
     expect(thumbnailOf({ ...base, thumbUrl: 'https://s.example/api/share/thumb/a?e=1&s=2' })).toBe('https://s.example/api/share/thumb/a?e=1&s=2');
     expect(thumbnailOf({ ...base, kind: 'video', thumbUrl: 'https://s.example/t' })).toBeNull();
-    expect(thumbnailOf({ ...base, rawUrl: '' })).toBeNull();
+    expect(thumbnailOf({ ...base, rawUrl: '', thumbUrl: 'https://s.example/t2' })).toBe('https://s.example/t2');
   });
 });
 
@@ -510,8 +507,8 @@ describe('future answers (C1, C6)', () => {
     expect(p.editable).toBe(false);
     expect(p.tags).toEqual(['a']);
     expect([p.folderId, p.thumbUrl, p.documentVersion]).toEqual([null, null, null]);
-    // an unknown status is not live: left out of the preview
-    expect(libraryPreview([p])).toEqual([]);
+    // an unknown status is not live: left out of the library
+    expect(isLive(p)).toBe(false);
   });
   it('an account of a later shape: unknown plan, subscription status and fields', () => {
     const a = accountFromWire({

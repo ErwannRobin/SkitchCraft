@@ -617,21 +617,16 @@ export function publicationsFromWire(v: unknown): Publication[] {
 }
 
 /**
- * The address of a publication's thumbnail: `thumbUrl` (not counted as a view), else the file. Null for a kind this app
- * does not know: its file is never put in an `<img>`.
+ * The address of a publication's thumbnail: `thumbUrl` only (small, and not counted as a view; 5.3 F). Never the file
+ * itself, and null for a kind this app does not know.
  */
 export function thumbnailOf(p: Publication): string | null {
   if ((p.kind ?? 'image') !== 'image') return null;
-  return p.thumbUrl || p.rawUrl || null;
+  return p.thumbUrl || null;
 }
 
-/** How many pictures the app's preview shows; the whole list is in the web library. */
-export const PREVIEW_SIZE = 6;
-
-/** The app's preview of the library: the newest live pictures, at most `n`. */
-export function libraryPreview(items: Publication[], n = PREVIEW_SIZE): Publication[] {
-  return items.filter((x) => x.status === 'active').sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, n);
-}
+/** A picture the library shows: live ones only (a status this version does not know is not live). */
+export const isLive = (p: Pick<Publication, 'status'>) => p.status === 'active';
 
 // ---- the annotation sidecar (issue #243 "Annotation sidecar"; versions: #287, 5.3 O) ----
 

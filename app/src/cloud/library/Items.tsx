@@ -4,7 +4,7 @@
 // focus stays on the view itself; the current item is its aria-activedescendant and is always drawn.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as RMouseEvent, type ReactNode, type RefObject } from 'react';
 import { currentLang, t } from '../../i18n';
-import { sizeText, type CloudFolder, type Publication } from '../../lib/cloud';
+import { sizeText, thumbnailOf, type CloudFolder, type Publication } from '../../lib/cloud';
 import {
   COLUMN_WIDTH, NUMERIC_COLUMNS, columnLabel, expiresSoon, pageViews, fileViews, scrollToRow, tilesPerRow, titleOf, visibleRange,
   type Selection, type Sort, type SortKey, type View,
@@ -23,7 +23,6 @@ const TILE_GAP = 6;
 
 /** A DOM id for an item (ids of folders carry a colon). */
 export const itemDomId = (id: string) => `lib-it-${id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
-export const thumbOf = (p: Publication) => ((p.kind ?? 'image') === 'image' && p.thumbUrl) || null;
 
 const dateFmt = new Map<string, Intl.DateTimeFormat>();
 export function dateText(iso: string | null | undefined, style: 'short' | 'medium' = 'medium'): string {
@@ -43,7 +42,7 @@ export const dimsText = (p: Publication) => {
 /** The small picture of a row: the thumbnail (never the file), or a generic picture. */
 export function Thumb({ p, className }: { p: Publication; className?: string }) {
   const [broken, setBroken] = useState(false);
-  const src = thumbOf(p);
+  const src = thumbnailOf(p);
   return src && !broken
     ? <img className={className} src={src} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setBroken(true)} />
     : <span className={`${className ?? ''} lw-generic`} aria-hidden="true"><ImageIcon size={14} /></span>;

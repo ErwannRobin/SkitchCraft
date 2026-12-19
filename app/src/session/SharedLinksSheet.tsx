@@ -1,34 +1,30 @@
-// "Shared links": the SkitchCraft Cloud library (issue #243). Stage 1 listed this device's pictures; from stage 2 it is
-// the library of the account: sign-in by e-mail link or by the code of the same mail typed here (no password; issue
-// #287, 5.3 J), the account's deletion (5.3 K), the storage used against the plan's, and the plan
-// (Free or Pro). The app shows a small preview of the newest pictures (copy, open, and open a full-sync share's
-// editable file here); the whole list, with every detail and action, is the web library on skitchcraft.com, which the
-// app opens already signed in (docs/decisions.md D22). The list comes from skitchcraft.com; when it cannot be reached,
-// the sheet says so and the rest of the app works as usual. In the Mac App Store build (`purchases` false) it offers no
-// purchase and no link to the payment pages. Every figure (storage, retention, prices) and every plan offered comes from
-// the service (issue #287, C3): the sheet draws the plans it lists, and reads capabilities, never a plan's name. The
-// service's notices show as banners on top (a level this version does not know shows as information).
+// The account sheet of SkitchCraft Cloud (issue #243, #287): sign-in by e-mail link or by the code of the same mail
+// typed here (no password; 5.3 J), the account's deletion (5.3 K), the storage used against the plan's, and the plan
+// (Free or Pro). It was the "Shared links" sheet; its list of pictures became the Cloud library explorer
+// (app/src/cloud/library/, mission 4a.1), which opens this sheet from its Account button and its "Get Pro" chip until
+// the account panel of package 4c replaces it. In the Mac App Store build (`purchases` false) it offers no purchase and
+// no link to the payment pages. Every figure (storage, retention, prices) and every plan offered comes from the service
+// (issue #287, C3): the sheet draws the plans it lists, and reads capabilities, never a plan's name. The service's
+// notices show as banners on top (a level this version does not know shows as information).
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { t } from '../i18n';
 import { CloseIcon } from '../ui/icons';
 import { useModal } from '../ui/useModal';
 import {
-  closeNotice, cloudErrorFix, cloudErrorMessage, cloudFixLabel, codeDigits, countdownText, currentConfig, daysText, libraryPreview, planFacts, planOffers, pollSignIn,
-  sizeText, thumbnailOf, visibleNotices,
-  type CloudAccount, type CloudConfig, type CloudFix, type CodeResult, type Publication, type SignInStart, type SignInStatus,
+  closeNotice, cloudErrorFix, cloudErrorMessage, cloudFixLabel, codeDigits, countdownText, currentConfig, daysText, planFacts, planOffers, pollSignIn,
+  sizeText, visibleNotices,
+  type CloudAccount, type CloudConfig, type CloudFix, type CodeResult, type SignInStart, type SignInStatus,
 } from '../lib/cloud';
 import './session.css';
 
 export interface SharedLinksSheetProps {
-  /** Changed to read the list and the account again (a skitchcraft://cloud/account link: back from a sign-in or a payment). */
+  /** Changed to read the account again (a skitchcraft://cloud/account link: back from a sign-in or a payment). */
   reload?: number;
-  list(): Promise<Publication[]>;
-  copy(text: string): Promise<void>;
   open(url: string): void;
   /** Opens the web library (every picture, every detail and action) in the browser, signed in. */
   openWeb(): Promise<void>;
-  /** Downloads a full-sync share's editable document and opens it in the app. */
-  openDocument(p: Publication): Promise<void>;
+  /** Another sheet is open over this one: it gets the keys. */
+  covered?: boolean;
   account(): Promise<CloudAccount>;
   /** The service configuration (never fails: the last good copy or the defaults). */
   config?(): Promise<CloudConfig>;
@@ -49,7 +45,6 @@ export interface SharedLinksSheetProps {
   onClose(): void;
 }
 
-type Load = { state: 'loading' } | { state: 'ready'; items: Publication[] } | { state: 'error'; message: string; fix: CloudFix | null };
 type SignIn = { state: 'idle' } | { state: 'sending' } | { state: 'waiting'; start: SignInStart; email: string; sentAt: number };
 /** The typed code: being typed, checked, wrong (tries left, when the service says), or expired (time or tries). */
 type Code = { state: 'typing' } | { state: 'checking' } | { state: 'wrong'; left: number | null } | { state: 'expired' };
@@ -63,8 +58,7 @@ const dateOf = (iso: string | null) => {
 
 export function SharedLinksSheet(p: SharedLinksSheetProps) {
   const root = useRef<HTMLDivElement>(null);
-  useModal(root, p.onClose);
-  const [load, setLoad] = useState<Load>({ state: 'loading' });
+  useModal(root, p.onClose, undefined, !p.covered);
   const [account, setAccount] = useState<CloudAccount | null>(null);
   const [note, setNote] = useState<string | null>(null);
   /** The next step offered with the note (update, reconnect…). */
@@ -82,14 +76,12 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
   const [paying, setPaying] = useState(false);
   const [config, setConfig] = useState<CloudConfig>(currentConfig);
   const [closed, setClosed] = useState(0);
-  const { list, account: getAccount, config: getConfig } = p;
+  const { account: getAccount, config: getConfig } = p;
 
   const refresh = useCallback(() => {
-    setLoad({ state: 'loading' });
-    list().then((items) => setLoad({ state: 'ready', items }), (e) => setLoad({ state: 'error', message: cloudErrorMessage(e), fix: cloudErrorFix(e) }));
     getAccount().then(setAccount, () => setAccount(null));
     getConfig?.().then(setConfig, () => {});
-  }, [list, getAccount, getConfig]);
+  }, [getAccount, getConfig]);
   const { reload } = p;
   useEffect(refresh, [refresh, reload]);
 
@@ -137,16 +129,9 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
   };
   const fixButton = (f: CloudFix | null) => f && runFix
     ? <button type="button" className="dlg-btn" onClick={() => void applyFix(f)}>{cloudFixLabel(f)}</button> : null;
-  const copy = async (text: string) => {
-    try { await p.copy(text); say(t('Link copied')); } catch { say(t('The link could not be copied: select it and copy it by hand.')); }
-  };
   const openWeb = async () => {
     setBusy('web');
     try { await p.openWeb(); say(t('Your library opens in your browser.')); } catch (e) { failed(e); } finally { setBusy(null); }
-  };
-  const edit = async (item: Publication) => {
-    setBusy(item.id);
-    try { await p.openDocument(item); } catch (e) { failed(e); } finally { setBusy(null); }
   };
   const send = async (address: string) => {
     setSignIn({ state: 'sending' });
@@ -203,8 +188,6 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
     } catch (e) { failed(e); }
   };
 
-  const items = load.state === 'ready' ? libraryPreview(load.items) : [];
-  const more = load.state === 'ready' ? load.items.length - items.length : 0;
   const a = account;
   const used = a ? Math.min(1, a.storage.used / Math.max(1, a.storage.limit)) : 0;
   const offers = a ? planOffers(a, config) : [];
@@ -217,7 +200,7 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
     <div className="overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) p.onClose(); }}>
       <div ref={root} tabIndex={-1} className="sheet dlg dlg-links" role="dialog" aria-modal="true" aria-labelledby="links-title">
         <header className="sheet-head">
-          <h2 id="links-title">{t('Cloud library')}</h2>
+          <h2 id="links-title">{t('Account')}</h2>
           <button type="button" className="icon-btn small" onClick={p.onClose} aria-label={t('Close')}><CloseIcon /></button>
         </header>
         <div className="dlg-body">
@@ -349,39 +332,9 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
             )}
           </section>
 
-          <div className="links-row links-tools">
-            <h3 className="links-recent">{t('Recent links')}</h3>
-            <button type="button" className="dlg-btn primary" disabled={busy === 'web' || load.state !== 'ready' || load.items.length === 0} onClick={() => void openWeb()}>{t('Open the library on the web')}</button>
-          </div>
-          {load.state === 'loading' && <p className="links-state" role="status">{t('Loading…')}</p>}
-          {load.state === 'error' && (
-            <p className="links-state" role="alert">{load.message} {fixButton(load.fix) ?? <button type="button" className="dlg-btn" onClick={refresh}>{t('Try again')}</button>}</p>
-          )}
-          {load.state === 'ready' && load.items.length === 0 && <p className="links-state">{t('Nothing shared yet. Use Share link to publish a picture.')}</p>}
-
-          {items.length > 0 && (
-            <ul className="links-grid">
-              {items.map((x) => (
-                <li key={x.id} className="links-card">
-                  {thumbnailOf(x) ? <img className="links-thumb" src={thumbnailOf(x)!} alt="" loading="lazy" /> : <span className="links-thumb links-thumb-generic" aria-hidden="true" />}
-                  <span className="links-title" title={x.title}>{x.title || t('Untitled')}</span>
-                  <span className="links-meta">
-                    {dateOf(x.createdAt)} · {t('{n} views', { n: x.views })}
-                    {x.editable && ` · ${t('Editable copy')}`}
-                  </span>
-                  <div className="links-actions">
-                    <button type="button" className="dlg-btn" onClick={() => void copy(x.url)}>{t('Copy link')}</button>
-                    <button type="button" className="dlg-btn" onClick={() => p.open(x.url)}>{t('Open')}</button>
-                    {x.editable && (
-                      <button type="button" className="dlg-btn" disabled={busy === x.id} title={t('Download the editable copy and open it here')} onClick={() => void edit(x)}>{t('Edit')}</button>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-          {more > 0 && <p className="links-state">{t('{n} more in your library on skitchcraft.com.', { n: more })}</p>}
-          <p className="links-intro">{t('Anyone with a link can see its picture. Your library on skitchcraft.com lists every picture with its details, and lets you rename, delete and download them. Editable copies are private to you.')}</p>
+          <p className="links-row links-tools">
+            <button type="button" className="dlg-btn" disabled={busy === 'web'} onClick={() => void openWeb()}>{t('Open the library on the web')}</button>
+          </p>
           {note && <p className="links-note" role="status">{note}{noteFix && runFix && <> {fixButton(noteFix)}</>}</p>}
         </div>
       </div>

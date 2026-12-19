@@ -41,6 +41,8 @@ import { useRecoveryAutosave, useRecoveryList } from './session/useRecovery';
 import { useSave } from './session/useSave';
 import { buildSendTargets, parseSendId } from './session/sendTargets';
 import { SharedLinksSheet } from './session/SharedLinksSheet';
+import { CloudLibrary } from './cloud/library/CloudLibrary';
+import type { Scope as LibraryScope } from './cloud/library/model';
 import { FirstShareSheet, needsFirstShare } from './cloud/FirstShareSheet';
 import { ResultAnnouncer, ResultPopover } from './cloud/ResultPopover';
 import { useSharedChip } from './cloud/useSharedChip';
@@ -2222,12 +2224,16 @@ export default function App({ backend }: { backend: Backend }) {
   const [aboutOpen, setAboutOpen] = useState(false);
   // SkitchCraft Cloud (lib/cloud.ts): desktop only; the browser build has no upload path.
   const cloud = isTauri() && !!backend.cloudPublish;
+  // The Cloud library explorer (cloud/library, #287 §3.5) and, over it or alone, the account sheet (until package 4c).
   const [linksOpen, setLinksOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [libraryScope, setLibraryScope] = useState<LibraryScope | undefined>(undefined);
+  const openLibrary = useCallback((scope?: LibraryScope) => { setLibraryScope(scope); setLinksOpen(true); }, []);
   // The shared chip of the top bar (#287 §3.3): the open document's link, from the local pairing.
   const chipFingerprint = useMemo(() => (doc ? fingerprintOf(hist) : null), [doc, hist.list, hist.crop, hist.image]); // eslint-disable-line react-hooks/exhaustive-deps
   const chip = useSharedChip({
     backend, enabled: cloud, docKey: doc?.path ?? null, fingerprint: chipFingerprint,
-    shareLink: () => { void shareLinkRef.current(); }, openLibrary: () => setLinksOpen(true),
+    shareLink: () => { void shareLinkRef.current(); }, openLibrary: () => openLibrary(),
   });
   const chipForget = chip.forget, chipPaired = chip.paired;
   const cloudList = useCallback(() => backend.cloudList!(), [backend]);
@@ -2245,8 +2251,8 @@ export default function App({ backend }: { backend: Backend }) {
    * open the service's address.
    */
   const runCloudFix = useCallback(async (fix: CloudFix) => {
-    if (fix.kind === 'reconnect') { await backend.cloudSignOut!(); setLinksOpen(true); return; }
-    if (fix.kind === 'upgrade' && await backend.updateSupported().catch(() => false)) { setLinksOpen(false); support.checkUpdates(); return; }
+    if (fix.kind === 'reconnect') { await backend.cloudSignOut!(); setAccountOpen(true); return; }
+    if (fix.kind === 'upgrade' && await backend.updateSupported().catch(() => false)) { setLinksOpen(false); setAccountOpen(false); support.checkUpdates(); return; }
     await backend.openUrl(fix.kind === 'upgrade' ? fix.url ?? currentConfig().urls.download : fix.url);
   }, [backend, support]);
   /** A failed cloud action, with its next step when the service offers one. */
@@ -2257,22 +2263,23 @@ export default function App({ backend }: { backend: Backend }) {
   /**
    * skitchcraft:// links (issue #287, 5.3 P; read and rate-limited in deep_link.rs, which also brings the window to the
    * front). `open` opens the picture's editable copy: in a new window when this one holds a picture (opening never
-   * replaces a document), else here; without a copy, the Shared links sheet says why. `library` opens the sheet (its
-   * `folder` is for the library of package 4); `account` (back from a sign-in or a payment) opens it with the account
-   * read again.
+   * replaces a document), else here; without a copy, the Cloud library opens after a message. `library` opens the
+   * Cloud library (in its `folder` when the link names one); `account` (back from a sign-in or a payment) opens the
+   * account sheet with the account read again.
    */
   const [linksReload, setLinksReload] = useState(0);
   const occupiedRef = useRef(false); occupiedRef.current = hasDoc || !!media;
   const followLink = useCallback(async (link: CloudLink) => {
-    if (link.action !== 'open') { setLinksOpen(true); setLinksReload((n) => n + 1); return; }
+    if (link.action === 'account') { setAccountOpen(true); setLinksReload((n) => n + 1); return; }
+    if (link.action === 'library') { openLibrary(link.folder ? { type: 'folder', id: link.folder } : undefined); setLinksReload((n) => n + 1); return; }
     try {
       if (occupiedRef.current && backend.cloudOpenInNewWindow) { await backend.cloudOpenInNewWindow(link.id); return; }
       const opening = linkOpening(link.id, await cloudList());
       if (opening.kind === 'open') { await openCloudDocument(opening.publication); return; }
       push('share', opening.reason === 'missing' ? t('This picture is not in your cloud library.') : t('This picture has no editable copy to open.'));
-      setLinksOpen(true);
+      openLibrary();
     } catch (e) { cloudFail(e); }
-  }, [backend, cloudList, openCloudDocument, push, cloudFail]);
+  }, [backend, cloudList, openCloudDocument, push, cloudFail, openLibrary]);
   const followLinkRef = useRef(followLink); followLinkRef.current = followLink;
   useEffect(() => {
     if (!cloud || !backend.onCloudLink || !backend.takeCloudLinks) return;
@@ -2525,8 +2532,8 @@ export default function App({ backend }: { backend: Backend }) {
       onRetry: () => { const c = shareCtx.current; void shareLinkRef.current(c?.mode); },
       onFix: (fix: CloudFix) => leave(() => { void runCloudFix(fix).catch(fail); }),
       onCopyPicture: () => leave(() => { void copyPicture(); }),
-      onFreeUp: () => leave(() => setLinksOpen(true)),
-      onPlans: () => leave(() => setLinksOpen(true)),
+      onFreeUp: () => leave(() => openLibrary()),
+      onPlans: () => leave(() => setAccountOpen(true)),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backend, closeResult, commitDelete, updateResult, runCloudFix, fail]);
@@ -2944,7 +2951,7 @@ export default function App({ backend }: { backend: Backend }) {
     showHistory: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'history' ? null : 'history'); },
     share: (service: string) => { void share(service); },
     ...(cloud ? {
-      shareLink: () => { void shareLinkRef.current(); }, sharedLinks: () => setLinksOpen(true),
+      shareLink: () => { void shareLinkRef.current(); }, sharedLinks: () => openLibrary(),
       shareLinkPicture: () => { void shareLinkRef.current('picture'); }, shareLinkFull: () => { void shareLinkRef.current('full'); },
     } : {}),
     covered: covered ? COVERED_REASON : null,
@@ -3156,10 +3163,19 @@ export default function App({ backend }: { backend: Backend }) {
         },
       })}
       {/* over the feedback sheet when both are open */}
-      {linksOpen && cloud && <SharedLinksSheet reload={linksReload} list={cloudList} copy={(text) => backend.writeClipboardText(text)}
-        open={(url) => { void backend.openUrl(url).catch(fail); }} onClose={() => setLinksOpen(false)}
-        openWeb={async () => { await backend.openUrl(await backend.cloudWebLink!()); }}
+      {linksOpen && cloud && <CloudLibrary reload={linksReload} scope={libraryScope} list={cloudList}
+        folders={backend.cloudLibraryFolders ? () => backend.cloudLibraryFolders!() : undefined}
+        tags={backend.cloudLibraryTags ? () => backend.cloudLibraryTags!() : undefined}
+        account={cloudAccount} copy={(text) => backend.writeClipboardText(text)}
+        open={(url) => { void backend.openUrl(url).catch(fail); }}
         openDocument={async (p) => { await openCloudDocument(p); setLinksOpen(false); }}
+        onAccount={() => setAccountOpen(true)} onPlans={() => setAccountOpen(true)}
+        onOpenPicture={() => { setLinksOpen(false); void pickFile(); }}
+        onHow={() => { void backend.openUrl(currentConfig().urls.cloud).catch(fail); }}
+        fix={runCloudFix} covered={accountOpen} onClose={() => setLinksOpen(false)} />}
+      {accountOpen && cloud && <SharedLinksSheet reload={linksReload}
+        open={(url) => { void backend.openUrl(url).catch(fail); }} onClose={() => setAccountOpen(false)}
+        openWeb={async () => { await backend.openUrl(await backend.cloudWebLink!()); }}
         account={cloudAccount}
         config={cloudConfig}
         signIn={async (email) => signInStartFromWire(await backend.cloudSignIn!(email, currentLang()))}
