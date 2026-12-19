@@ -17,7 +17,12 @@ export function buildInfo(now = new Date()) {
   return { __BUILD_DATE__: JSON.stringify(now.toISOString()), __BUILD_COMMIT__: JSON.stringify(commit + dirty) };
 }
 
-/** SkitchCraft Cloud is offered only when the build sets SKITCHCRAFT_CLOUD=1 (the Rust side reads it too). */
-export function cloudSwitch(env = process.env) {
-  return { __CLOUD__: JSON.stringify(env.SKITCHCRAFT_CLOUD === '1') };
+/** Whether a build offers SkitchCraft Cloud when SKITCHCRAFT_CLOUD is neither 1 nor 0 (same as CLOUD_DEFAULT in
+ * src-tauri/src/cloud_switch.rs). */
+export const CLOUD_DEFAULT = false;
+
+/** SkitchCraft Cloud: SKITCHCRAFT_CLOUD=1 turns it on, 0 off, else CLOUD_DEFAULT (the Rust side reads it too). */
+export function cloudSwitch(env = process.env, fallback = CLOUD_DEFAULT) {
+  const v = env.SKITCHCRAFT_CLOUD;
+  return { __CLOUD__: JSON.stringify(v === '1' ? true : v === '0' ? false : fallback) };
 }
