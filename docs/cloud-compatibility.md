@@ -68,7 +68,7 @@ app uses it.
 - Bad: a quick `/f/<id>` added for a test and dropped a month later.
 
 **S8 Database changes go expand, migrate, contract**, and never break the previous Worker.
-- Good: migration `0004` adds `publications.folder_id` (nullable). A later migration drops an old column only once
+- Good: migration `0005` adds `publications.folder_id` (nullable). A later migration drops an old column only once
   no Worker reads it.
 - Bad: rename `publications.page_views` in one migration: a Worker rollback then fails on every list.
 
@@ -119,7 +119,7 @@ other value. Package 1 (mission 1.9) builds these in `app/src/lib/cloud.ts` and 
 | `subscription.interval` | Stripe | `month`, `year` | no interval shown |
 | `subscription.plan` (new, 1.2) | `planOfPrice()` in `billing.js` | `pro`, `studio` | not shown; the account's `plan_label` is |
 | sign-in `status` | `GET /api/account/sign-in/<id>` | `pending`, `done`, `expired`, `cancelled` | keep polling until `expires_at`, then show "expired". Today an unknown value polls forever: to change |
-| error `code` (body `error`) | `share.js`, `account.js`, `billing.js` | `bad_request`, `bad_sidecar`, `bad_document`, `length_required`, `too_large`, `too_many_pixels`, `unsupported_format`, `malformed`, `animated`, `quota_exceeded`, `rate_limited`, `busy`, `refused`, `suspended`, `unauthorized`, `not_found`, `method_not_allowed`, `unavailable`, `invalid_email`, `already_signed_in`, `not_signed_in`, `sign_in_required`, `already_pro`, `no_subscription`, `mail_failed`, `plan_unavailable` (1.2), `unsupported_field` (1.3; `501` until folders and tags are stored, mission 1.4) | show `message` if there is one (C4), else the text of the HTTP status class: 4xx "could not be done", 5xx "try again later"; honour `Retry-After` and `action` |
+| error `code` (body `error`) | `share.js`, `account.js`, `billing.js` | `bad_request`, `bad_sidecar`, `bad_document`, `length_required`, `too_large`, `too_many_pixels`, `unsupported_format`, `malformed`, `animated`, `quota_exceeded`, `rate_limited`, `busy`, `refused`, `suspended`, `unauthorized`, `not_found`, `method_not_allowed`, `unavailable`, `invalid_email`, `already_signed_in`, `not_signed_in`, `sign_in_required`, `already_pro`, `no_subscription`, `mail_failed`, `plan_unavailable` (1.2), `unsupported_field` (1.3; no longer answered since 1.4, kept), `folder_not_found`, `folder_depth`, `folder_cycle`, `too_many_folders`, `tag_not_found`, `too_many_tags`, `invalid_name` (1.4) | show `message` if there is one (C4), else the text of the HTTP status class: 4xx "could not be done", 5xx "try again later"; honour `Retry-After` and `action` |
 | error codes added by package 1 | 5.3 D, E, J | `upgrade_required`, `key_revoked`, `wrong_code`, `expired`, `rate_limited` | as above |
 | `notices[].level` (new, 5.3 I) | account and config | `info`, `warning`, `error` | `info` |
 | `features.*` (config) | `serviceConfig()` in `cloud-config.js` | `publish`, `documents`, `purchases`, `upload_sessions`, `video` | an unknown feature is ignored; a missing one is off (`publish` and `documents`: on) |
@@ -182,7 +182,8 @@ A publication (`GET /api/share/exports`, `POST /api/share/exports`, `PATCH`) kee
 - `page_views` and `raw_hits` (views of the page and of the file; `views` stays their sum);
 - `document_version` (the `.skitchcraft` version of the editable copy, or null; copies sent before 1.3 are `1`). The app
   sends it as `document_version` in the upload's `meta`;
-- `folder_id` (null) and `tags` (`[]`): reserved, stored from mission 1.4;
+- `folder_id` (the folder's id, or null: the root; an id whose folder no longer exists reads as null) and `tags` (the
+  tag names, by their key's order);
 - `thumb_url`, for the owner only: `/api/share/thumb/<id>?e=<expiry>&s=<signature>`, an HMAC-signed address valid until
   the end of the next UTC day (the same address all day). It needs no key, is never counted as a view and never moves
   the expiry. The app uses it as it comes and never builds it (C2); a missing one falls back to `raw_url`. It serves the
@@ -195,20 +196,59 @@ A publication (`GET /api/share/exports`, `POST /api/share/exports`, `PATCH`) kee
 - `cursor` is opaque (it holds the order, the last key and id); `next_cursor` is null on the last page. A cursor stays
   right while pictures are added or deleted;
 - `sort`: see the table of section 4; ties are broken by the public id;
-- `q` searches titles (tags from 1.4), the address's slug and the exact id, without case for ASCII letters; `%` and `_`
+- `q` searches titles, tag names (without case, after NFC), the address's slug and the exact id, without case for ASCII letters; `%` and `_`
   are plain characters;
-- `folder=root` or `none`: every picture (none is in a folder yet); another folder or any `tag` matches nothing until
-  mission 1.4;
+- `folder=root` or `none`: the pictures in no folder (or in one that no longer exists); `folder=<id>`: the pictures
+  directly in it (not in its subfolders); an unknown id: none. With no `folder`, every picture (S3);
+- `tag=<name>` (percent-encoded; may be repeated): the pictures with every tag given, names compared as tags are;
 - a value that cannot be read: `400 bad_request`.
 
 `PATCH /api/share/exports/<id>` takes any of `{title, folder_id, tags}`; a field left out is untouched, an unknown one
 ignored. A new title moves the slug (when its words change) and the former slug stays an alias: the old page and file
-addresses answer `301` to the new ones; `/s/<id>` never changes. Answers the publication (200). `folder_id` and `tags`
-answer `501 unsupported_field` until mission 1.4, and nothing changes.
+addresses answer `301` to the new ones; `/s/<id>` never changes. Answers the publication (200). `folder_id`: an id or
+null (the root); an id that is not one of the owner's folders (deleted on another device) puts the picture at the root.
+`tags`: the full list of the picture's tags (at most `limits.tags_per_picture`, else `400 too_many_tags`; a name that is
+empty or too long: `400 invalid_name`); a name not used yet creates the tag with a default colour; names that compare
+equal count once and an existing tag keeps its name. A change of folder or tags moves `updated_at`; the last write wins
+on each field.
 
 `POST /api/share/exports/batch` takes `{ids, change}`, where `change` is what `PATCH` takes or `{delete: true}`. At most
 `limits.batch_max` ids (500), else `413 too_large`. Answers `{results: [{id, ok, error?}]}` in the order of `ids`: an
 id that is not the device's is `not_found`; deleting a picture already deleted is `ok`, as `DELETE` answers 204.
+
+### Folders and tags (5.3 R)
+
+Private to the owner (the device, or the account once the device signed in; signing in moves the device's folders and
+tags into the account, and a tag both have becomes one). They never change a public address and never show on a share
+page. Built in `site/src/share-folders.js`; storage in migration `0005_folders_tags.sql` (additive).
+
+- `GET /api/share/folders` → `{folders: [{id, name, parent_id, count, updated_at}]}`. `id` is opaque and stable
+  (`f_…`); `parent_id` null is the root (a parent that no longer exists reads as null); `count` is the pictures directly
+  in it.
+- `POST /api/share/folders` `{name, parent_id?}` → `201` the folder. `PATCH /api/share/folders/<id>` `{name?,
+  parent_id?}` → the folder. A name is trimmed, at most `limits.folder_name_length` characters (`400 invalid_name`).
+  A parent that is not one of the owner's folders is the root. `409 folder_cycle` (into itself or a folder inside it),
+  `409 folder_depth` (deeper than `limits.folder_depth`), `409 too_many_folders` (more than `limits.folders_max`),
+  `404 folder_not_found` (PATCH of an unknown id).
+- `DELETE /api/share/folders/<id>` → `204`: its pictures and folders move to its parent. `?with_pictures=1`: the folders
+  inside it are deleted too, and every picture in any of them (as `DELETE /exports/<id>`). An unknown id answers `204`.
+- `GET /api/share/tags` → `{tags: [{name, color, count}]}`, sorted by key. `color` is `#rrggbb`; `count` counts
+  pictures that are not deleted. A tag stays listed with `count` 0 until it is deleted.
+- `PATCH /api/share/tags/<name>` `{name?, color?}` → the tag. A new name renames it on every picture (the old name is
+  not kept); onto a name that exists, the two become one (it keeps that tag's colour unless `color` is given). A new
+  case only changes how it is written. `404 tag_not_found`; `400 invalid_name`; `400 bad_request` for a colour that is
+  not `#rrggbb`. `DELETE /api/share/tags/<name>` → `204` (also when it no longer exists): removed from every picture.
+- A tag in a path or query: percent-encoded (spaces, `/`, `%`, any script), decoded, NFC, trimmed (inner spaces
+  collapsed), compared by its key (NFC, then lower case). A path that cannot be decoded: `400 bad_request`.
+- Changes from two devices: the last write wins on each field. A picture or folder moved into a folder deleted
+  meanwhile lands in the root.
+- Bulk work is bounded: a batch of 500 ids, or a folder deleted with its pictures, makes a fixed number of database
+  calls (`json_each`, `batch()`) and deletes files with R2 lists of up to 1000 keys.
+
+In the app: `app/src-tauri/src/cloud_library.rs` (commands `cloud_library_folders`, `cloud_folder_create`,
+`cloud_folder_rename`, `cloud_folder_move`, `cloud_folder_delete`, `cloud_library_tags`, `cloud_tag_update`,
+`cloud_tag_delete`, `cloud_update_picture`, `cloud_batch`) and `app/src/lib/cloud.ts` (`foldersFromWire`,
+`tagsFromWire`, `batchResultsFromWire`, `tagKey`, `withTag`).
 
 Views people can trust (section 6 of the plan): `thumb_url` is never counted, nor a page or file view from a browser
 signed in to the owner's web library (its session cookie).
@@ -220,7 +260,7 @@ Accept-Language`, never gated by `min_app_version` (it is what tells an old app 
 
 - `api` (`1`), `min_app_version` (string or null);
 - `limits`: `max_bytes`, `max_pixels`, `max_document_bytes`, `title_length`, `uploads_per_hour`, `uploads_per_day`,
-  `page_max` (1.3), `batch_max`, `folders_max`, `folder_depth`, `tags_per_picture`, `tag_name_length` (numbers; bytes are binary: 25 MB
+  `page_max` (1.3), `batch_max`, `folders_max`, `folder_depth`, `folder_name_length` (1.4), `tags_per_picture`, `tag_name_length` (numbers; bytes are binary: 25 MB
   is 25 × 1024²);
 - `plans`: an ordered list (by `rank`), each `{id, label, rank, storage, strip, retention_days, features, prices,
   available}`. `storage` in bytes; `retention_days` null means no expiry; `features` a list of ids; `prices` is
