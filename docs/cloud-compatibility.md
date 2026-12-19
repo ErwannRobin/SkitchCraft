@@ -216,10 +216,11 @@ Note: the Worker tests live in `site/src/*.test.js` today; `site/test/` does not
 
 ## 8. Open points (proposed, to confirm by the owner)
 
-- **Tags get an opaque id.** The plan addresses a tag by its name: `PATCH /api/share/tags/<name>`,
-  `DELETE /api/share/tags/<name>`, `?tag=<name>`. A name in a URL is hard to keep stable: renames, case, spaces,
-  slashes and non-Latin letters. Proposal: each tag has an opaque, stable `id` (like folders), URLs use the id, and the
-  name is only a field. Must be decided before 0.3.0, since it cannot be changed after.
+- **Tags are known by their name** (decided by the owner, 19 December 2026). URLs use the name:
+  `PATCH /api/share/tags/<name>`, `DELETE /api/share/tags/<name>`, `?tag=<name>`. Permanent rules: the name is
+  percent-encoded in a path or query (the app and the service never build it by hand); names are compared without
+  case after Unicode NFC normalisation; leading and trailing spaces are trimmed; a name has a maximum length from
+  `GET /api/share/config`. A rename is `PATCH` on the old name, and the old name is not kept as an alias.
 - **`POST /api/share/exports/batch` has a maximum size.** The plan gives no limit. Proposal: a `limits.batch_max`
   value in `GET /api/share/config` (for example 500 ids), and `413 too_large` above it. The app splits a larger
   selection into several requests.
