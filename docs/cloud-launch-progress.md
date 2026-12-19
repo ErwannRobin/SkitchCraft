@@ -19,7 +19,7 @@ Status: ⬜ not started · 🟡 in progress · ✅ done · ⏸ waits for the own
 | --- | --- | --- |
 | 1.1 Client identity (A) and richer errors (C, D, E) | ✅ | Full User-Agent + `Accept-Language`; one `apiError` with `message`/`action`/`retry_after`; `MIN_APP_VERSION` → 426; `401 key_revoked`; app keeps message, action, Retry-After and offers Update / Reconnect |
 | 1.2 Config endpoint (B) and account answer (I) | ✅ | `GET /api/share/config` (`site/src/cloud-config.js`: limits, ordered plans Free/Pro/Studio with `available`, features, urls, `NOTICES`); account gains `plan_label`, `plan_rank`, `can_upgrade_to`, `retention_days`, `strip_pending`, `notices`, `subscription.plan`; checkout takes `plan` (`409 plan_unavailable`); Studio hidden until `STRIPE_PRICE_STUDIO_*`. App: `cloud_config` command, last good copy + defaults, capabilities instead of `plan === 'pro'`, no figure in strings (C3), plan offers from the config, notices banner in Shared links |
-| 1.3 Publications fields (F), paging (G), PATCH and batch (H) | ⬜ | |
+| 1.3 Publications fields (F), paging (G), PATCH and batch (H) | ✅ | Publications gain `kind`, `thumb_url` (signed `/api/share/thumb/<id>`, not a view), `page_views`/`raw_hits`, `updated_at`, `version`, `document_version`, `folder_id`/`tags` (reserved); `GET /exports` pages (`limit`, `cursor`, `q`, `sort`, `folder`, `tag` → `{exports, next_cursor, total}`; no parameter = newest 500); `PATCH /exports/<id>` (title; slug follows, former one redirects); `POST /exports/batch` (per-id results, `413` above `batch_max`); owner's library session not counted; migration `0004_publication_facts.sql`. App: tolerant `Publication` (only `id` required, odd entries skipped), cursor-following list, `cloud_rename`, `thumbnailOf` (generic card for unknown kinds). Rename button and small thumbnail recipe left to later packages |
 | 1.4 Folders and tags (R), migration 0004 | ⬜ | |
 | 1.5 Sign-in typed code (J), delete account (K) | ⬜ | |
 | 1.6 Upload shape (N): separate streamed editable copy | ⬜ | |
@@ -35,7 +35,7 @@ Not started. Each will be split into missions when package 1 is done.
 ## Open points found during review
 
 - ✅ Decided (19 Dec 2026): tags stay known by their name in URLs. Rules in `docs/cloud-compatibility.md` §8.
-- `POST /exports/batch` needs a maximum size from the config.
+- ✅ `POST /exports/batch` takes at most `limits.batch_max` ids (built in 1.3).
 - EU VAT (Stripe Tax / OSS) not covered by the plan.
 - GDPR data export not covered by the plan.
 - ✅ Glossary choices confirmed by the owner (19 Dec 2026).

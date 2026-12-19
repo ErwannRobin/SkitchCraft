@@ -77,8 +77,9 @@ app uses it.
 **C1 Tolerant reading.** Unknown fields are ignored. Every field that is not an identity has a default. Unknown
 enumeration values use the fallback of the table below.
 - Good: `accountFromWire` reads every field with a default (`num`, `str`).
-- Bad: `struct Publication` in `publish.rs` requires `url`, `format`, `width`, `height`, `bytes`, `created_at`: one
-  publication without `width` makes the whole list fail.
+- Bad: a `struct` that requires `url`, `format`, `width`, `height`, `bytes`, `created_at`: one publication without
+  `width` makes the whole list fail. (`struct Publication` in `publish.rs` did until 1.3; it now requires only `id`,
+  and the list skips an entry it cannot read.)
 
 **C2 No address is built by the app** beyond the API paths. It uses the addresses the service returns.
 - Good: the app copies `url` and `permanent_url` from the answer.
@@ -111,13 +112,14 @@ other value. Package 1 (mission 1.9) builds these in `app/src/lib/cloud.ts` and 
 | `plan` | `accountState()` in `account.js` | `free`, `pro`, `studio` | show `plan_label` from the service (else the id); read capabilities (`watermark`, `storage.limit`, `retention_days`, `plan_rank`, `can_upgrade_to`), never `plan === "pro"`. Done in 1.2 (`accountFromWire`) |
 | `plans[].id` (config) | `planCatalog()` in `cloud-config.js` | `free`, `pro`, `studio` | drawn like any other, in the list's order, from its `label`, `rank` and capabilities; offered only when `available` |
 | `format` | `FORMATS` in `share-image.js` | `png`, `jpeg`, `webp` | show the file through its `url` only; never guess an extension |
-| `kind` (new, 5.3 F) | publications | `image` | a generic card; the file is never put in an `<img>` |
+| `kind` (new, 5.3 F) | publications | `image` | a generic card; the file is never put in an `<img>`, not even its `thumb_url`. Done in 1.3 (`thumbnailOf` in `cloud.ts`) |
+| list `sort` (new, 5.3 G) | `GET /api/share/exports?sort=` | `newest`, `oldest`, `title`, `views`, `size`, `expiry` | a request: the service answers `400 bad_request` to a value it does not know, so the app only sends values it got from this list |
 | sidecar annotation `kind` | `buildSidecar` | `arrow`, `rect`, `ellipse`, `text`, `marker`, `stamp`, `emoji`, `highlight`, `redaction`, `pen`, `highlighter`, `image` | kept as a generic annotation (5.3 O) |
 | `subscription.status` | Stripe, via `billing.js` | `active`, `trialing`, `past_due` (count as Pro), then `canceled`, `unpaid`, `incomplete`, `incomplete_expired`, `paused` | show nothing about it; the plan and the capabilities decide what is shown |
 | `subscription.interval` | Stripe | `month`, `year` | no interval shown |
 | `subscription.plan` (new, 1.2) | `planOfPrice()` in `billing.js` | `pro`, `studio` | not shown; the account's `plan_label` is |
 | sign-in `status` | `GET /api/account/sign-in/<id>` | `pending`, `done`, `expired`, `cancelled` | keep polling until `expires_at`, then show "expired". Today an unknown value polls forever: to change |
-| error `code` (body `error`) | `share.js`, `account.js`, `billing.js` | `bad_request`, `bad_sidecar`, `bad_document`, `length_required`, `too_large`, `too_many_pixels`, `unsupported_format`, `malformed`, `animated`, `quota_exceeded`, `rate_limited`, `busy`, `refused`, `suspended`, `unauthorized`, `not_found`, `method_not_allowed`, `unavailable`, `invalid_email`, `already_signed_in`, `not_signed_in`, `sign_in_required`, `already_pro`, `no_subscription`, `mail_failed`, `plan_unavailable` (1.2) | show `message` if there is one (C4), else the text of the HTTP status class: 4xx "could not be done", 5xx "try again later"; honour `Retry-After` and `action` |
+| error `code` (body `error`) | `share.js`, `account.js`, `billing.js` | `bad_request`, `bad_sidecar`, `bad_document`, `length_required`, `too_large`, `too_many_pixels`, `unsupported_format`, `malformed`, `animated`, `quota_exceeded`, `rate_limited`, `busy`, `refused`, `suspended`, `unauthorized`, `not_found`, `method_not_allowed`, `unavailable`, `invalid_email`, `already_signed_in`, `not_signed_in`, `sign_in_required`, `already_pro`, `no_subscription`, `mail_failed`, `plan_unavailable` (1.2), `unsupported_field` (1.3; `501` until folders and tags are stored, mission 1.4) | show `message` if there is one (C4), else the text of the HTTP status class: 4xx "could not be done", 5xx "try again later"; honour `Retry-After` and `action` |
 | error codes added by package 1 | 5.3 D, E, J | `upgrade_required`, `key_revoked`, `wrong_code`, `expired`, `rate_limited` | as above |
 | `notices[].level` (new, 5.3 I) | account and config | `info`, `warning`, `error` | `info` |
 | `features.*` (config) | `serviceConfig()` in `cloud-config.js` | `publish`, `documents`, `purchases`, `upload_sessions`, `video` | an unknown feature is ignored; a missing one is off (`publish` and `documents`: on) |
@@ -171,6 +173,46 @@ Rules, permanent once released:
 - The service gives the link in its answers (`open_url` on a publication). The web page never builds it, so its form
   can evolve.
 
+### Publications, the list and changes (5.3 F, G, H)
+
+A publication (`GET /api/share/exports`, `POST /api/share/exports`, `PATCH`) keeps every field of before and adds:
+
+- `kind` (`"image"`); `version` (`1`, the file's version); `updated_at` (the latest of: published, title changed, new
+  editable copy);
+- `page_views` and `raw_hits` (views of the page and of the file; `views` stays their sum);
+- `document_version` (the `.skitchcraft` version of the editable copy, or null; copies sent before 1.3 are `1`). The app
+  sends it as `document_version` in the upload's `meta`;
+- `folder_id` (null) and `tags` (`[]`): reserved, stored from mission 1.4;
+- `thumb_url`, for the owner only: `/api/share/thumb/<id>?e=<expiry>&s=<signature>`, an HMAC-signed address valid until
+  the end of the next UTC day (the same address all day). It needs no key, is never counted as a view and never moves
+  the expiry. The app uses it as it comes and never builds it (C2); a missing one falls back to `raw_url`. It serves the
+  public rendition today (a small one: package 2).
+
+`GET /api/share/exports?limit=&cursor=&q=&sort=&folder=&tag=` answers `{exports, next_cursor, total}`:
+
+- no parameter: the newest first, `limit` = 500 (the old list, S3). A larger `limit` is cut to `limits.page_max` of the
+  configuration (500);
+- `cursor` is opaque (it holds the order, the last key and id); `next_cursor` is null on the last page. A cursor stays
+  right while pictures are added or deleted;
+- `sort`: see the table of section 4; ties are broken by the public id;
+- `q` searches titles (tags from 1.4), the address's slug and the exact id, without case for ASCII letters; `%` and `_`
+  are plain characters;
+- `folder=root` or `none`: every picture (none is in a folder yet); another folder or any `tag` matches nothing until
+  mission 1.4;
+- a value that cannot be read: `400 bad_request`.
+
+`PATCH /api/share/exports/<id>` takes any of `{title, folder_id, tags}`; a field left out is untouched, an unknown one
+ignored. A new title moves the slug (when its words change) and the former slug stays an alias: the old page and file
+addresses answer `301` to the new ones; `/s/<id>` never changes. Answers the publication (200). `folder_id` and `tags`
+answer `501 unsupported_field` until mission 1.4, and nothing changes.
+
+`POST /api/share/exports/batch` takes `{ids, change}`, where `change` is what `PATCH` takes or `{delete: true}`. At most
+`limits.batch_max` ids (500), else `413 too_large`. Answers `{results: [{id, ok, error?}]}` in the order of `ids`: an
+id that is not the device's is `not_found`; deleting a picture already deleted is `ok`, as `DELETE` answers 204.
+
+Views people can trust (section 6 of the plan): `thumb_url` is never counted, nor a page or file view from a browser
+signed in to the owner's web library (its session cookie).
+
 ### Configuration and account answer (5.3 B and I)
 
 `GET /api/share/config` (`site/src/cloud-config.js`): public, no key, `Cache-Control: public, max-age=300`, `Vary:
@@ -178,7 +220,7 @@ Accept-Language`, never gated by `min_app_version` (it is what tells an old app 
 
 - `api` (`1`), `min_app_version` (string or null);
 - `limits`: `max_bytes`, `max_pixels`, `max_document_bytes`, `title_length`, `uploads_per_hour`, `uploads_per_day`,
-  `batch_max`, `folders_max`, `folder_depth`, `tags_per_picture`, `tag_name_length` (numbers; bytes are binary: 25 MB
+  `page_max` (1.3), `batch_max`, `folders_max`, `folder_depth`, `tags_per_picture`, `tag_name_length` (numbers; bytes are binary: 25 MB
   is 25 × 1024²);
 - `plans`: an ordered list (by `rank`), each `{id, label, rank, storage, strip, retention_days, features, prices,
   available}`. `storage` in bytes; `retention_days` null means no expiry; `features` a list of ids; `prices` is
@@ -254,6 +296,6 @@ Note: the Worker tests live in `site/src/*.test.js` today; `site/test/` does not
   percent-encoded in a path or query (the app and the service never build it by hand); names are compared without
   case after Unicode NFC normalisation; leading and trailing spaces are trimmed; a name has a maximum length from
   `GET /api/share/config`. A rename is `PATCH` on the old name, and the old name is not kept as an alias.
-- **`POST /api/share/exports/batch` has a maximum size.** The plan gives no limit. Proposal: a `limits.batch_max`
-  value in `GET /api/share/config` (500 ids, given since 1.2), and `413 too_large` above it. The app splits a larger
-  selection into several requests.
+- **`POST /api/share/exports/batch` has a maximum size** (built in 1.3): `limits.batch_max` in
+  `GET /api/share/config` (500 ids), and `413 too_large` above it. The app splits a larger selection into several
+  requests.
