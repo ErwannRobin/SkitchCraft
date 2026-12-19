@@ -7,7 +7,7 @@ mod db;
 mod proc;
 mod recovery;
 
-pub use db::{Db, Favorite, MAX_RECENTS, RecentEntry, RecentRow, RecoveryRow};
+pub use db::{Db, Favorite, MAX_RECENTS, RecentEntry, RecentRow, RecoveryRow, SharedLink};
 pub use proc::process_alive;
 pub use recovery::{
     MANIFEST_VERSION, Manifest, ManifestItem, RecoveryStore, StoredImage, image_file_name, now_ms,

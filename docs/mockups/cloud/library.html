@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud library · SkitchCraft Cloud mock-ups</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="mockup.css">
+<link rel="stylesheet" href="library.css">
+<script src="strings.js" defer></script>
+<script src="mockup.js" defer></script>
+<script src="library.js" defer></script>
+</head>
+<body data-home="1">
+<main class="mk-main">
+  <h1>Cloud library</h1>
+  <p class="mk-lede">Issue #287 §3.5 and docs/ui/cloud.md §4.11: the full library in the app, working like a file explorer. A sidebar (smart lists, folder tree, tags), the content in three views (List, Details, Preview) with a path bar, search and "Arrange by", and a preview pane that can be hidden. 40 fake pictures, drawn from the fields of §5.3 F/G/H/R (thumb_url, page_views, raw_hits, folder_id, tags, expiry, editable copy, the strip). Everything below works: try it.</p>
+  <p class="mk-states"><b>States:</b> pick one in the selector. Normal Free (Pro chip, expiring badge, preview pane open on an expiring picture) · Pro · loading (skeletons) · empty (first share and the three facts) · offline (last list, read-only, banner) · error (with Try again) · partial ("38 of 40 moved") · storage 80 % (chip) · storage full (banner, two equal choices) · 1,000 pictures (pages of 100 loaded as you scroll).</p>
+
+  <div class="mk-controls" role="group" aria-label="Mock-up state">
+    <label for="mk-state">State</label>
+    <select id="mk-state">
+      <option value="free">Normal (Free plan)</option>
+      <option value="pro">Pro plan</option>
+      <option value="loading">Loading</option>
+      <option value="empty">Empty (no picture yet)</option>
+      <option value="offline">Offline</option>
+      <option value="error">Error</option>
+      <option value="partial">Partial (38 of 40 moved)</option>
+      <option value="storage80">Storage at 80 %</option>
+      <option value="full">Storage full</option>
+      <option value="many">1,000 pictures</option>
+    </select>
+    <span class="keys">Try: click, <kbd>Shift</kbd>/<kbd>⌘</kbd> click, <kbd>⌘A</kbd>, arrows, <kbd>Enter</kbd> opens, <kbd>Space</kbd> shows the pane, <kbd>F2</kbd> renames, <kbd>⌫</kbd> deletes (5 s Undo), <kbd>⌘C</kbd> copies the link, right click for the menu, drag pictures onto a folder or a tag, drag a rectangle in Preview.</span>
+  </div>
+
+  <div class="win libwin" id="libwin" data-built="1">
+    <div class="topbar">
+      <span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span>
+      <h2 class="lw-titletext" id="lw-title">Cloud library</h2>
+      <div id="lw-chips"></div>
+    </div>
+    <div class="lw-tools" id="lw-tools" role="toolbar">
+      <nav id="lw-path" aria-label="Path"></nav>
+      <div class="lw-tgrp">
+        <div id="lw-view" role="radiogroup" aria-label="View"></div>
+        <span id="lw-arrange"></span>
+        <span id="lw-extra"></span>
+        <label class="lw-search"><i data-icon="search" data-size="14"></i><input id="lw-q" type="search" autocomplete="off"></label>
+        <button type="button" id="lw-panebtn"><i data-icon="pane"></i></button>
+      </div>
+    </div>
+    <div id="lw-body">
+      <nav class="lw-side" id="lw-side" aria-label="Cloud library"></nav>
+      <section class="lw-main" aria-label="Pictures">
+        <div id="lw-banner"></div>
+        <div id="lw-scroll"><div id="lw-items" tabindex="0"></div></div>
+        <div id="lw-undo" role="status" aria-live="polite"></div>
+        <div id="lw-bulk" role="toolbar" hidden></div>
+      </section>
+      <aside class="lw-pane" id="lw-pane"></aside>
+    </div>
+    <div class="lw-status" id="lw-status"></div>
+    <div id="lw-live" class="vh" aria-live="polite"></div>
+    <div id="lw-menus"></div>
+    <div id="lw-dialog" hidden></div>
+  </div>
+
+  <div class="mk-grid" id="static-frames" style="margin-top:32px">
+    <h2 class="mk-h2">Delete a folder</h2>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Default</span>Moves what it holds to the parent<small>The safe choice is preselected and the primary button does it. The folder can be brought back with Undo for 5 s (same bar as pictures). Nothing on a public page changes.</small></figcaption>
+      <div class="sframe" id="sf-d1"></div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Danger</span>"Delete the folder and its pictures"<small>Choosing it turns the button into a secondary danger button that leads to a confirmation. It counts pictures in the folders inside too.</small></figcaption>
+      <div class="sframe" id="sf-d2"></div>
+    </figure>
+    <figure class="mk-state">
+      <figcaption><span class="mk-tag">Confirm</span>Second step, no Undo<small>An alert dialog with the count, what the people with the links will see, and a filled danger button named with the count. Focus starts on "Go back"; Esc goes back too.</small></figcaption>
+      <div class="sframe" id="sf-d3"></div>
+    </figure>
+    <h2 class="mk-h2">Context menus</h2>
+    <figure class="mk-state wide">
+      <figcaption><span class="mk-tag">Menus</span>A picture (Move to open) and a folder<small>Right click, the context menu key or Shift F10. The same actions are in the preview pane, the bulk bar and on the keyboard. With several pictures selected the menu acts on all of them ("Delete 3 pictures"). Offline, the actions that change something are disabled with "Needs a connection".</small></figcaption>
+      <div class="sframe menus"><div><span class="mcap">Picture</span><div id="sf-m1"></div></div><div><span class="mcap">Folder</span><div id="sf-m2"></div></div></div>
+    </figure>
+  </div>
+</main>
+</body>
+</html>

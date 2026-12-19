@@ -1,0 +1,11 @@
+{
+  "about": "A refused typed code from a later service (400 wrong_code) with new fields. Readers: code_answer (cloud_account.rs), codeResultFromWire (cloud.ts).",
+  "status": 400,
+  "answer": {
+    "error": "wrong_code",
+    "message": "This code is not right.",
+    "attempts_left": 2,
+    "lock_until": null,
+    "docs_url": "https://skitchcraft.com/help/sign-in"
+  }
+}

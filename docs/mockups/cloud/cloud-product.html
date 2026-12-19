@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>/cloud product page · SkitchCraft Cloud mock-ups</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="mockup.css">
+<link rel="stylesheet" href="web.css">
+<style>
+.cp-hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 48px; align-items: center; padding: 64px 0 56px; }
+.eyebrow { display: inline-flex; align-items: center; gap: 8px; font: 700 14px/20px var(--sc-font); color: var(--sc-accent-text); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 12px; }
+:lang(ar) .eyebrow, :lang(ja) .eyebrow { text-transform: none; letter-spacing: 0; }
+.cp-hero .lede { margin-top: 16px; }
+.cp-hero .btnrow { margin-top: 28px; }
+.cp-hero .fine { margin: 12px 0 0; color: var(--sc-text-3); font-size: 14px; }
+/* hero visual: capture → link → preview in a chat */
+.flow { display: grid; grid-template-columns: 1fr; gap: 14px; position: relative; }
+.step { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; align-items: start; }
+.step .n { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--sc-accent); color: var(--sc-on-accent); font: 800 15px/1 var(--sc-display); }
+.step h3 { margin: 4px 0 8px; font: 700 15px/20px var(--sc-font); }
+.mini-app { border-radius: 10px; overflow: hidden; border: 1px solid rgba(0,0,0,.25); background: #939396; box-shadow: var(--sc-shadow-1); direction: ltr; }
+.mini-app .mt { height: 30px; background: linear-gradient(#f3f3f3, #d5d5d5); display: flex; align-items: center; gap: 6px; padding-inline: 10px; border-bottom: 1px solid #a5a5a8; }
+.mini-app .mt i { width: 9px; height: 9px; border-radius: 50%; background: #ff5f57; } .mini-app .mt i:nth-child(2) { background: #febc2e; } .mini-app .mt i:nth-child(3) { background: #28c840; }
+.mini-app .mt b { margin-inline-start: auto; margin-inline-end: auto; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 5px; background: linear-gradient(#d6d6d6, #e4e4e4); border: 1px solid #a3a3a6; color: #d42a62; font: 600 11px/1 var(--sc-font); }
+.mini-app .mc { padding: 12px 40px; }
+.linkpill { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--sc-radius-m); background: var(--sc-bg); border: 1px solid var(--sc-border); box-shadow: var(--sc-shadow-1); font: 14px/1 var(--sc-font-mono); direction: ltr; }
+.linkpill > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.linkpill .copied { flex: none; margin-inline-start: auto; font-family: var(--sc-font); }
+.chat { border-radius: 14px; background: var(--sc-surface); border: 1px solid var(--sc-border); padding: 12px; display: grid; gap: 8px; }
+.bubble { justify-self: end; max-width: 88%; background: #2f7cf6; color: #fff; border-radius: 14px 14px 4px 14px; padding: 8px 10px; display: grid; gap: 8px; }
+[dir="rtl"] .bubble { justify-self: start; border-radius: 14px 14px 14px 4px; }
+.bubble .u { font: 13px/1.3 var(--sc-font-mono); direction: ltr; text-align: start; text-decoration: underline; }
+.unfurl { background: #fff; color: #1d1d1f; border-radius: 10px; overflow: hidden; direction: ltr; text-align: left; }
+.unfurl b { display: block; font: 600 13px/18px var(--sc-font); padding: 6px 10px 0; }
+.unfurl small { display: block; font: 12px/16px var(--sc-font); color: #6e6e73; padding: 0 10px 8px; }
+.reply { justify-self: start; background: var(--sc-bg); border: 1px solid var(--sc-border); border-radius: 14px 14px 14px 4px; padding: 8px 12px; font-size: 14px; }
+[dir="rtl"] .reply { justify-self: end; border-radius: 14px 14px 4px 14px; }
+.band { padding: 64px 0; }
+.band.alt { background: var(--sc-surface); border-block: 1px solid var(--sc-border); }
+.band.night { background: #1d1d1f; color: #ececf0; }
+.band.night .lede { color: #b0b0b8; }
+.band.night a { color: #ff7aa3; }
+.band .head { max-width: 720px; margin-bottom: 32px; }
+.band .head .lede { margin-top: 12px; }
+.benefits3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.benefit { background: var(--sc-bg); border: 1px solid var(--sc-border); border-radius: var(--sc-radius-l); padding: 24px; display: grid; gap: 10px; align-content: start; }
+.benefit .bi { width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; color: var(--sc-accent-text); background: color-mix(in srgb, var(--sc-accent) 10%, var(--sc-bg)); }
+.benefit h3 { margin: 0; font: 800 21px/26px var(--sc-display); }
+.benefit p { margin: 0; color: var(--sc-text-2); }
+.ai { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 40px; align-items: center; }
+.addr { background: #111113; border: 1px solid #333338; border-radius: var(--sc-radius-l); padding: 18px 20px; font: 14px/1.6 var(--sc-font-mono); color: #ececf0; direction: ltr; text-align: left; overflow-x: auto; }
+.addr .c { color: #98989f; }
+.addr .k { color: #ff7aa3; }
+.privacy { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 32px; list-style: none; margin: 0; padding: 0; }
+.privacy li { display: grid; grid-template-columns: 24px 1fr; gap: 12px; }
+.privacy li svg { color: var(--sc-success); margin-top: 4px; }
+.privacy b { display: block; font: var(--sc-type-label); font-size: 17px; margin-bottom: 2px; }
+.privacy span { color: var(--sc-text-2); }
+.more-link { margin-top: 20px; text-align: center; }
+.cp-faq { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 32px; }
+.rules { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 32px; }
+.rules section h3 { margin: 0 0 6px; font: 700 17px/24px var(--sc-font); }
+.rules section p, .rules section li { margin: 0; color: var(--sc-text-2); font-size: 15px; line-height: 22px; }
+.rules ul { margin: 0; padding-inline-start: 18px; }
+.pl-skel { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+.pl-skel .plan { min-height: 300px; }
+/* home section */
+.home-cloud { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: center; padding: 64px 0; }
+.home-cloud .points { list-style: none; margin: 20px 0 0; padding: 0; display: grid; gap: 10px; }
+.home-cloud .points li { display: flex; gap: 10px; align-items: flex-start; color: var(--sc-text-2); }
+.home-cloud .points svg { flex: none; margin-top: 4px; color: var(--sc-accent-text); }
+@container page (max-width: 900px) {
+  .cp-hero, .ai, .home-cloud { grid-template-columns: 1fr; gap: 32px; padding-block: 40px; }
+  .benefits3, .rules { grid-template-columns: 1fr; }
+  .privacy { grid-template-columns: 1fr; }
+  .cp-faq { grid-template-columns: 1fr; gap: 8px; }
+  .band { padding: 44px 0; }
+}
+@container page (max-width: 640px) {
+  .cp-hero .btnrow .sc-btn { flex: 1 1 100%; }
+  .mini-app .mc { padding: 10px 16px; }
+}
+</style>
+<script src="strings.js" defer></script>
+<script src="mockup.js" defer></script>
+<script src="web.js" defer></script>
+</head>
+<body data-home="1" data-web>
+<main class="mk-main">
+  <h1>/cloud product page and the home page's Cloud section</h1>
+  <p class="mk-lede">Issue #287 §3.10. <code>/cloud</code> becomes the product page (its address cannot move: the app links to it as <code>CLOUD_URL</code>). A hero that shows capture, link and preview in a chat; three benefits; the angle for AI tools; the privacy stance; the plans (from the service list); a FAQ; and today's rules, lower down, with every figure from the service. Display titles in Gabarito, as on the site.</p>
+  <p class="mk-states"><b>States:</b> the page is static: only the plans section has states (loaded · loading · could not load, where it links to <code>/pricing</code> instead of showing a price from memory).</p>
+  <div class="mk-controls" role="group" aria-label="Mock-up state">
+    <label for="st">State</label>
+    <select id="st" data-for="f-cloud">
+      <option value="ok">Plans loaded</option>
+      <option value="loading">Plans loading</option>
+      <option value="error">Plans could not be loaded</option>
+    </select>
+    <button type="button" class="sc-btn secondary small" data-extra-plan aria-pressed="true">Show the Studio plan (from the service list)</button>
+  </div>
+
+  <div class="bframe" id="f-cloud" data-url="skitchcraft.com/cloud">
+    <a class="skip" href="#cp-main" data-i18n>Skip to content</a>
+    <header class="wtop">
+      <a class="wbrand" href="#"><img src="../../../site/public/img/icon.png" alt="">SkitchCraft</a>
+      <nav class="wnav" aria-label="Sections" data-i18n-aria="Sections"><a href="#" data-i18n>Capture</a><a href="#" data-i18n>Annotate</a><a href="#" aria-current="page" data-i18n>Cloud</a><a href="pricing.html" data-i18n>Pricing</a></nav>
+      <div class="end"><a class="sc-btn quiet hide-phone" href="web-library.html" data-i18n>Library</a><a class="sc-btn primary" href="#"><span data-i18n>Download</span></a></div>
+    </header>
+    <main id="cp-main" tabindex="-1">
+      <section class="wrap cp-hero" aria-labelledby="cp-t">
+        <div>
+          <p class="eyebrow"><i data-icon="cloud"></i>SkitchCraft Cloud</p>
+          <h1 class="display" id="cp-t" data-i18n>A link for every picture, in one click.</h1>
+          <p class="lede" data-i18n>Capture your screen, point at what matters, and choose Share link. The link is copied: paste it anywhere and people see the picture at once.</p>
+          <div class="btnrow"><a class="sc-btn primary large" href="#"><i data-icon="upd"></i><span data-i18n>Download SkitchCraft</span></a><a class="sc-btn secondary large" href="pricing.html" data-i18n>See plans</a></div>
+          <p class="fine" data-i18n data-args="storage:free.storage">Free up to {storage}. Your first link needs no account.</p>
+        </div>
+        <div class="flow" role="img" aria-label="Three steps: a screenshot in SkitchCraft, its link copied, and the picture shown in a chat" data-i18n-aria="Three steps: a screenshot in SkitchCraft, its link copied, and the picture shown in a chat">
+          <div class="step"><span class="n">1</span><div><h3 data-i18n>Capture and annotate</h3><div class="mini-app"><div class="mt"><i></i><i></i><i></i><b><i data-icon="link" data-size="12"></i><span data-i18n>Share link</span></b></div><div class="mc" data-pic="app"></div></div></div></div>
+          <div class="step"><span class="n">2</span><div><h3 data-i18n>The link is copied</h3><div class="linkpill"><span>skitchcraft.com/s/k7Qm2x</span><span class="copied"><i data-icon="check"></i><span data-i18n>Copied</span></span></div></div></div>
+          <div class="step"><span class="n">3</span><div><h3 data-i18n>Everyone sees it in the chat</h3><div class="chat"><div class="bubble"><span class="u">skitchcraft.com/s/k7Qm2x</span><span class="unfurl"><span data-pic="unfurl"></span><b>Login button misaligned</b><small>skitchcraft.com</small></span></div><div class="reply" data-i18n>Got it, fixing the margin now.</div></div></div></div>
+        </div>
+      </section>
+
+      <section class="band alt" aria-labelledby="b-t">
+        <div class="wrap">
+          <div class="head"><h2 class="wh2" id="b-t" data-i18n>Made for showing, not for storing</h2></div>
+          <div class="benefits3">
+            <article class="benefit"><span class="bi"><i data-icon="link" data-size="24"></i></span><h3 data-i18n>One click, one link</h3><p data-i18n>No upload page, no settings. The link is on your clipboard before you switch windows, and the preview shows in chats, tickets and mails.</p></article>
+            <article class="benefit"><span class="bi"><i data-icon="redact" data-size="24"></i></span><h3 data-i18n>What you hide stays hidden</h3><p data-i18n>Redactions are burned into the picture before it leaves your computer. Nobody can recover what is under them, not even us.</p></article>
+            <article class="benefit"><span class="bi"><i data-icon="pencil" data-size="24"></i></span><h3 data-i18n>Change it later</h3><p data-i18n>Keep an editable copy, private to you, and open it again with its annotations on any device. Folders, tags and views keep your links in order.</p></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="band night" aria-labelledby="ai-t">
+        <div class="wrap ai">
+          <div>
+            <h2 class="wh2" id="ai-t" data-i18n>Ready for AI tools and scripts</h2>
+            <p class="lede" style="margin-top:12px" data-i18n>Paste a link into an AI assistant or a bug tracker: the raw file is one address away, with the exact bytes you shared. Ask for Markdown and the page answers in Markdown, with the picture, its size and its addresses.</p>
+          </div>
+          <pre class="addr"><span class="c"># the page people see</span>
+https://skitchcraft.com/s/k7Qm2x
+<span class="c"># the picture itself, exact bytes</span>
+https://skitchcraft.com/s/k7Qm2x<span class="k">.png</span>
+<span class="c"># the same page, as Markdown</span>
+curl -H "<span class="k">Accept: text/markdown</span>" https://skitchcraft.com/s/k7Qm2x</pre>
+        </div>
+      </section>
+
+      <section class="band" aria-labelledby="pv-t">
+        <div class="wrap">
+          <div class="head"><h2 class="wh2" id="pv-t" data-i18n>Private by design</h2><p class="lede" data-i18n>A link is public: anyone who has it can see the picture. Everything else stays yours.</p></div>
+          <ul class="privacy">
+            <li><i data-icon="checkc"></i><div><b data-i18n>Nothing hidden leaves your computer</b><span data-i18n>Redactions are burned in, and camera and location data are removed before the upload.</span></div></li>
+            <li><i data-icon="checkc"></i><div><b data-i18n>Not listed by search engines</b><span data-i18n>Shared pages ask search engines not to list them. Only people with the link find them.</span></div></li>
+            <li><i data-icon="checkc"></i><div><b data-i18n>Your library is yours alone</b><span data-i18n>Folders, tags, views and editable copies are private. Visitors see the picture and its title, nothing more.</span></div></li>
+            <li><i data-icon="checkc"></i><div><b data-i18n>Delete at any time</b><span data-i18n>A deleted link stops working within minutes, everywhere, and its editable copy goes with it.</span></div></li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="band alt" aria-labelledby="pl-t">
+        <div class="wrap">
+          <div class="head"><h2 class="wh2" id="pl-t" data-i18n>Plans</h2><p class="lede" data-i18n>Start free. Move to Pro when the strip or the storage gets in your way.</p></div>
+          <ul class="plans" data-plans data-current="none" data-period="year" data-hide="loading error" aria-label="Plans" data-i18n-aria="Plans"></ul>
+          <div class="pl-skel" data-show="loading" aria-hidden="true">
+            <div class="plan"><span class="wskel" style="height:24px;width:40%"></span><span class="wskel" style="height:36px;width:60%"></span><span class="wskel" style="height:14px"></span><span class="wskel" style="height:14px;width:80%"></span><span class="wskel" style="height:44px;margin-top:auto"></span></div>
+            <div class="plan"><span class="wskel" style="height:24px;width:40%"></span><span class="wskel" style="height:36px;width:60%"></span><span class="wskel" style="height:14px"></span><span class="wskel" style="height:14px;width:80%"></span><span class="wskel" style="height:44px;margin-top:auto"></span></div>
+          </div>
+          <div class="sc-banner" data-show="error"><i data-icon="info"></i><div class="grow"><p data-i18n>The plans could not be loaded here.</p></div><a class="sc-btn secondary" href="pricing.html" data-i18n>See plans</a></div>
+          <p class="more-link" data-hide="loading error"><a href="pricing.html" data-i18n>Compare the plans and the answers about payment</a></p>
+        </div>
+      </section>
+
+      <section class="band" aria-labelledby="fq-t">
+        <div class="wrap cp-faq">
+          <h2 class="wh2" id="fq-t" data-i18n>Questions and answers</h2>
+          <div>
+            <details class="faq" open><summary data-i18n>Do I need an account?</summary><p data-i18n>Not for your first links: they belong to your device. Sign in with your e-mail address to see them on all your devices and to choose a plan.</p></details>
+            <details class="faq"><summary data-i18n>Who can see my picture?</summary><p data-i18n>Anyone with the link, and nobody else. There is no password, so share the link only with people you trust.</p></details>
+            <details class="faq"><summary data-i18n>How long does a link last?</summary><p data-i18n data-args="months:free.months">On Free, as long as someone views it at least once in {months} months. On Pro, for as long as you subscribe.</p></details>
+            <details class="faq"><summary data-i18n>What is the strip?</summary><p data-i18n>A thin "Made with SkitchCraft" band under pictures shared on the Free plan. Pro removes it, also from pictures already shared.</p></details>
+          </div>
+        </div>
+      </section>
+
+      <section class="band alt" id="rules" aria-labelledby="ru-t">
+        <div class="wrap">
+          <div class="head"><h2 class="wh2" id="ru-t" data-i18n>The rules</h2><p class="lede" data-i18n>What happens to a picture when you share it, in plain words.</p></div>
+          <div class="rules">
+            <section><h3 data-i18n>Your picture becomes public</h3><p data-i18n>Anyone with the link can see the picture and its title. A link can be passed on, and a picture can be copied by whoever sees it.</p></section>
+            <section><h3 data-i18n>What is uploaded</h3><p data-i18n>The picture as you see it, without camera or location data, and a description of your annotations (shape, place and text) for alternative text.</p></section>
+            <section><h3 data-i18n>Editable copy</h3><p data-i18n>If you keep one, the editable file is uploaded too, with redactions burned in. Only you can download it, and it counts toward your storage.</p></section>
+            <section><h3 data-i18n>Limits</h3><ul><li data-i18n data-args="size:limit.bytes;mp:limit.mp">{size} and {mp} megapixels per picture.</li><li data-i18n data-args="hour:limit.hour;day:limit.day">{hour} uploads per hour and {day} per day.</li><li data-i18n>Pictures only: no animations or videos.</li></ul></section>
+            <section><h3 data-i18n>How long a link lasts</h3><p data-i18n data-args="months:free.months">On Free, a link expires after {months} months without a view. On Pro, it stays for as long as you subscribe.</p></section>
+            <section><h3 data-i18n>Deleting and reporting</h3><p data-i18n>Delete a link at any time from your library: it stops working within minutes. Every page has a Report link; illegal or abusive pictures are removed.</p></section>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="wfoot"><div class="wrap"><span class="grow"></span><a href="#" data-i18n>Terms</a><a href="#" data-i18n>Privacy</a><a href="#" data-i18n>Send feedback</a><span>© 2026 SkitchCraft</span></div></footer>
+  </div>
+
+  <h2 class="mk-section">Home page: the Cloud section</h2>
+  <p class="mk-lede">A band on <code>/</code> (§3.10) that leads to <code>/cloud</code>. It sits after "Share." in the page; the FAQ answers about links are corrected with the words of the glossary.</p>
+  <div class="bframe" id="f-home" data-url="skitchcraft.com/#cloud">
+    <main>
+      <section class="wrap home-cloud" aria-labelledby="hc-t">
+        <div>
+          <p class="eyebrow"><i data-icon="cloud"></i>SkitchCraft Cloud</p>
+          <h2 class="wh2" id="hc-t" data-i18n>A link for every picture, in one click.</h2>
+          <ul class="points">
+            <li><i data-icon="link"></i><span data-i18n>Share link copies the link: paste it in any chat and the picture shows at once.</span></li>
+            <li><i data-icon="redact"></i><span data-i18n>What you hide is burned in before the upload.</span></li>
+            <li><i data-icon="folder"></i><span data-i18n>Your links in a library on all your devices, with folders and tags.</span></li>
+          </ul>
+          <div class="btnrow" style="margin-top:24px"><a class="sc-btn secondary large" href="cloud-product.html" data-i18n>About SkitchCraft Cloud</a><a class="sc-btn quiet large link" href="pricing.html" data-i18n>See plans</a></div>
+        </div>
+        <div class="chat"><div class="bubble"><span class="u">skitchcraft.com/s/k7Qm2x</span><span class="unfurl"><span data-pic="unfurl2"></span><b>Login button misaligned</b><small>skitchcraft.com</small></span></div><div class="reply" data-i18n>Got it, fixing the margin now.</div></div>
+      </section>
+    </main>
+  </div>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const M = window.mock;
+  document.documentElement.dataset.extraPlan = 'on';
+  function pics() {
+    document.querySelectorAll('[data-pic]').forEach((el) => { el.innerHTML = M.picture({ strip: false, alt: M.tr('Screenshot with 2 annotations: the note “{a}” and an arrow.', { a: { text: 'Bug here!' } }) }); });
+    document.querySelectorAll('[data-plans]').forEach((ul) => M.renderPlans(ul));
+  }
+  M.onApply(pics);
+  pics();
+});
+</script>
+</body>
+</html>

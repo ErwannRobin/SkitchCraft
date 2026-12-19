@@ -1,0 +1,85 @@
+{
+  "about": "GET /api/share/config from a later service: api 2, a new limit and feature, a plan it does not know, a notice level it does not know, new addresses; some limits left out. Readers: configFromWire (cloud.ts), config_with_build (cloud_account.rs).",
+  "answer": {
+    "api": 2,
+    "min_app_version": "0.3.0",
+    "limits": {
+      "max_bytes": 52428800,
+      "max_pixels": 100000000,
+      "page_max": 1000,
+      "batch_max": 1000,
+      "video_seconds": 60
+    },
+    "plans": [
+      {
+        "id": "free",
+        "label": "Free",
+        "rank": 0,
+        "storage": 262144000,
+        "strip": true,
+        "retention_days": 365,
+        "features": [
+          "links"
+        ],
+        "prices": null,
+        "available": true
+      },
+      {
+        "id": "pro",
+        "label": "Pro",
+        "rank": 1,
+        "storage": 53687091200,
+        "strip": false,
+        "retention_days": null,
+        "features": [
+          "links",
+          "no_strip"
+        ],
+        "prices": {
+          "month": "€3.99",
+          "year": "€39"
+        },
+        "available": true
+      },
+      {
+        "id": "team",
+        "label": "Team",
+        "rank": 3,
+        "storage": 1099511627776,
+        "strip": false,
+        "retention_days": null,
+        "features": [
+          "links",
+          "shared_folders"
+        ],
+        "prices": {
+          "month": "€19",
+          "year": "€190"
+        },
+        "available": true,
+        "seats": 5
+      }
+    ],
+    "features": {
+      "publish": true,
+      "documents": true,
+      "purchases": true,
+      "upload_sessions": true,
+      "video": true,
+      "teleport": true
+    },
+    "urls": {
+      "cloud": "https://skitchcraft.com/cloud",
+      "pricing": "https://skitchcraft.com/pricing",
+      "status": "https://status.skitchcraft.com",
+      "community": "https://skitchcraft.com/community"
+    },
+    "notices": [
+      {
+        "id": "new",
+        "level": "celebration",
+        "text": "Video is here."
+      }
+    ]
+  }
+}

@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Share page · SkitchCraft Cloud mock-ups</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="mockup.css">
+<link rel="stylesheet" href="web.css">
+<style>
+/* ---------- Share page (issue #287 §3.4) ---------- */
+.ownerbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 24px; background: var(--sc-surface); border-bottom: 1px solid var(--sc-border); position: relative; }
+.ownerbar .facts-o { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--sc-text-2); font-size: 14px; line-height: 20px; }
+.ownerbar .facts-o span { display: inline-flex; align-items: center; gap: 6px; }
+.ownerbar .grow { flex: 1; }
+.ownerbar .btnrow .sc-btn { min-height: 36px; }
+.ownerbar .noapp { flex-basis: 100%; }
+.noapp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; border-radius: var(--sc-radius-m); background: var(--sc-bg); border: 1px solid var(--sc-border); font-size: 14px; line-height: 20px; }
+.noapp b { font-weight: 600; }
+.ostat { font-size: 14px; color: var(--sc-text-2); }
+.confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; width: 100%; }
+.confirm p { margin: 0; }
+.confirm .grow p + p { color: var(--sc-text-2); font-size: 14px; line-height: 20px; }
+.stage { background: var(--sc-surface); border-bottom: 1px solid var(--sc-border); padding: 40px 24px; display: grid; place-items: center; }
+.picbtn { text-decoration: none; color: inherit; display: block; max-width: min(100%, 1000px); width: 100%; border-radius: 4px; box-shadow: 0 0 0 1px var(--sc-border), 0 12px 40px rgba(0,0,0,.16); cursor: zoom-in; position: relative; }
+.picbtn .picwrap { border-radius: 4px; }
+.picbtn .zoom { position: absolute; inset-inline-end: 10px; top: 10px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(0,0,0,.55); color: #fff; opacity: 0; transition: opacity var(--sc-dur-fast); }
+.picbtn:hover .zoom, .picbtn:focus-visible .zoom { opacity: 1; }
+.stage .wskel { width: min(100%, 1000px); aspect-ratio: 1600 / 982; border-radius: 4px; }
+.info { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; padding: 24px 0 8px; }
+.info h1 { margin: 0; font: 700 26px/32px var(--sc-font); overflow-wrap: anywhere; unicode-bidi: plaintext; }
+.info .facts-p { margin: 4px 0 0; color: var(--sc-text-2); font-size: 15px; }
+.info .facts-p .sep { margin-inline: 8px; }
+.info .titleblock { min-width: 0; flex: 1 1 320px; }
+.info .rename { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.info .rename .sc-input { height: 44px; font: 700 22px/1 var(--sc-font); min-width: 0; flex: 1 1 260px; }
+.acts { position: relative; }
+.acts .wmenu-pop { top: calc(100% + 6px); inset-inline-end: 0; }
+.sp-made { padding: 32px 0 40px; }
+.fallback { display: grid; gap: 12px; }
+.fallback details { border: 1px solid var(--sc-border); border-radius: var(--sc-radius-l); padding: 12px 16px; }
+.fallback summary { font: var(--sc-type-label); cursor: pointer; }
+.fallback label { display: grid; gap: 4px; margin-top: 12px; font-size: 14px; color: var(--sc-text-2); }
+.fallback textarea { font: 13px/1.4 var(--sc-font-mono); direction: ltr; padding: 8px; border-radius: var(--sc-radius-s); border: 1px solid var(--sc-border-strong); background: var(--sc-bg); color: var(--sc-text); resize: vertical; }
+.nojs-pic { text-decoration: none; color: inherit; display: block; max-width: min(100%, 1000px); width: 100%; }
+.report { width: min(560px, 100% - 32px); margin: 40px auto 56px; display: grid; gap: 16px; }
+.report h1 { margin: 0; font: 800 30px/1.15 var(--sc-display); }
+.report p { margin: 0; color: var(--sc-text-2); }
+.report fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
+.report legend { font: var(--sc-type-label); margin-bottom: 4px; }
+.report .opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--sc-border); border-radius: var(--sc-radius-m); }
+.report .opt input { margin-top: 4px; accent-color: var(--sc-accent); }
+.report .sc-field label { font: var(--sc-type-label); }
+.report textarea, .report .sc-input { font: var(--sc-type-body); padding: 10px 12px; border-radius: var(--sc-radius-s); border: 1px solid var(--sc-border-strong); background: var(--sc-bg); color: var(--sc-text); }
+.report .sc-input { height: 44px; }
+.report .thumbline { display: flex; gap: 12px; align-items: center; padding: 10px; border-radius: var(--sc-radius-m); background: var(--sc-surface); }
+.report .thumbline .t { width: 72px; flex: none; border-radius: 4px; overflow: hidden; box-shadow: 0 0 0 1px var(--sc-border); }
+/* viewer */
+.wpage:has(.viewer:not([hidden])) { height: 820px; }
+:root[data-width="phone"] .wpage:has(.viewer:not([hidden])) { height: 720px; }
+.viewer { position: absolute; inset: 0; z-index: 60; background: #0c0c0e; color: #f2f2f5; display: flex; flex-direction: column; }
+.vbar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; }
+.vbar h2 { margin: 0; flex: 1; min-width: 0; font: 600 15px/20px var(--sc-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; }
+.vbtn { min-width: 40px; height: 40px; padding: 0 10px; display: inline-grid; place-items: center; border-radius: var(--sc-radius-m); border: 0; background: rgba(255,255,255,.1); color: #fff; font: 600 14px/1 var(--sc-font); }
+.vbtn:hover { background: rgba(255,255,255,.2); }
+.vbtn:focus-visible { outline: 2px solid #ff7aa3; outline-offset: 2px; }
+.vzoom { min-width: 64px; font-variant-numeric: tabular-nums; }
+.vstage { flex: 1; position: relative; overflow: hidden; cursor: grab; touch-action: none; }
+.vstage.drag { cursor: grabbing; }
+.vimg { position: absolute; left: 50%; top: 50%; width: min(90%, 1000px); transform-origin: center; direction: ltr; transition: transform var(--sc-dur-move) var(--sc-ease-out); }
+.vstage.drag .vimg { transition: none; }
+.vhint { text-align: center; font-size: 13px; color: #b0b0b8; padding: 8px 12px 14px; }
+@container page (max-width: 640px) {
+  .ownerbar { padding: 10px 16px; }
+  .stage { padding: 16px 0; background: var(--sc-surface); }
+  .picbtn { border-radius: 0; box-shadow: none; }
+  .info { padding-top: 16px; }
+  .info h1 { font-size: 22px; line-height: 28px; }
+  .acts { width: 100%; }
+  .acts .btnrow > .sc-btn { flex: 1 1 140px; }
+  .acts .btnrow > .more { flex-basis: 100%; }
+  .acts .wmenu-pop { inset-inline: 0; max-width: none; }
+  .vbar .vz-only { display: none; }
+  .vhint { display: none; }
+}
+</style>
+<script src="strings.js" defer></script>
+<script src="mockup.js" defer></script>
+<script src="web.js" defer></script>
+</head>
+<body data-home="1" data-web>
+<main class="mk-main">
+  <h1>Share page</h1>
+  <p class="mk-lede">Issue #287 §3.4: the public page of a link, the most seen surface and the acquisition channel. The picture comes first on a neutral canvas; a click opens a full-screen viewer. Two main actions, the others in a menu. "Made with SkitchCraft" stays on every page, a Pro owner's included; Pro only removes the strip from the picture. Tokens of <code>docs/ui/cloud.md</code> at web size (16 px body, 8 px button corners, pink accent).</p>
+  <p class="mk-states"><b>States:</b> Free owner (strip) · Pro owner (no strip, block stays) · loading (the picture's place is kept, no jump) · copied (success) · menu open · viewer · owner bar (signed-in owner: views, expiry, rename, delete, Open in SkitchCraft) · owner bar loading · owner bar failed (partial: the page stays) · owner offline · rename · delete (asks once, then a confirmation) · deleted · report form · report sent · no JavaScript. Empty: n/a (a link always has a picture). Errors: see <a href="error-pages.html">error pages</a>.</p>
+  <div class="mk-controls" role="group" aria-label="Mock-up state">
+    <label for="st">State</label>
+    <select id="st" data-for="f-share">
+      <option value="free">Visitor, Free owner (strip)</option>
+      <option value="pro">Visitor, Pro owner (no strip)</option>
+      <option value="loading">Loading the picture</option>
+      <option value="copied">Link copied</option>
+      <option value="menu">"More ways to use it" open</option>
+      <option value="viewer">Full-screen viewer</option>
+      <option value="owner">Owner bar (signed in, owns it)</option>
+      <option value="owner-loading">Owner bar loading</option>
+      <option value="owner-error">Owner bar could not load</option>
+      <option value="owner-offline">Owner offline</option>
+      <option value="owner-rename">Owner: rename</option>
+      <option value="owner-delete">Owner: delete</option>
+      <option value="deleted" data-url="skitchcraft.com/s/k7Qm2x">Owner: deleted</option>
+      <option value="report" data-url="skitchcraft.com/s/k7Qm2x/report">Report form</option>
+      <option value="report-sent" data-url="skitchcraft.com/s/k7Qm2x/report">Report sent</option>
+      <option value="nojs">No JavaScript</option>
+    </select>
+    <span class="note">Try: click the picture (viewer: <kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd>, arrows, drag, wheel, <kbd>Esc</kbd>), "Copy link", "More ways to use it", and in the owner bar "Open in SkitchCraft" (the fallback shows when nothing answers).</span>
+  </div>
+
+  <div class="bframe" id="f-share" data-url="skitchcraft.com/s/k7Qm2x">
+    <a class="skip" href="#sp-main" data-i18n>Skip to content</a>
+    <header class="wtop">
+      <a class="wbrand" href="#"><img src="../../../site/public/img/icon.png" alt="">SkitchCraft</a>
+      <div class="end">
+        <a class="sc-btn quiet hide-phone" href="#" data-show="owner owner-loading owner-error owner-offline owner-rename owner-delete deleted"><i data-icon="folder"></i><span data-i18n>Library</span></a>
+        <button type="button" class="avatar-w" aria-label="Account" data-i18n-aria="Account" data-show="owner owner-loading owner-error owner-offline owner-rename owner-delete deleted">A</button>
+        <a class="sc-btn quiet" href="#made" data-hide="owner owner-loading owner-error owner-offline owner-rename owner-delete deleted nojs"><span data-i18n>Get SkitchCraft</span></a>
+      </div>
+    </header>
+
+    <!-- Owner bar: loaded by script, so the page itself stays cacheable -->
+    <section class="ownerbar" aria-label="Your picture" data-i18n-aria="Your picture" data-show="owner owner-error owner-offline owner-rename owner-delete owner-loading">
+      <span class="sc-chip accent" data-hide="owner-loading"><i data-icon="eye" data-size="14"></i><span data-i18n>Your picture</span></span>
+      <span data-show="owner-loading" class="row" aria-hidden="true"><span class="wskel" style="width:110px;height:28px;border-radius:999px"></span><span class="wskel" style="width:220px;height:14px"></span><span class="wskel" style="width:160px;height:14px"></span></span>
+      <span class="vh" data-show="owner-loading" role="status" data-i18n>Loading…</span>
+      <div class="facts-o" data-show="owner owner-offline owner-rename owner-delete">
+        <span><i data-icon="eye" data-size="14"></i><span data-i18n data-args="n:views.page">{n} page views</span><span aria-hidden="true">·</span><span data-i18n data-args="n:views.file">{n} file views</span></span>
+        <span><i data-icon="clock" data-size="14"></i><span data-i18n data-args="date:pic.expires">Expires {date}</span></span>
+      </div>
+      <div class="sc-banner warning" data-show="owner-error" style="padding:6px 10px"><i data-icon="alert"></i><div class="grow"><p data-i18n>Your views and actions could not be loaded. The page works as usual.</p></div><button type="button" class="sc-btn quiet small"><i data-icon="retry" data-size="14"></i><span data-i18n>Try again</span></button></div>
+      <span class="grow"></span>
+      <div class="btnrow" data-show="owner owner-offline owner-rename" data-deeplink-scope>
+        <button type="button" class="sc-btn quiet" data-show="owner owner-rename"><i data-icon="pencil"></i><span data-i18n>Rename</span></button>
+        <button type="button" class="sc-btn quiet danger" data-show="owner owner-rename"><i data-icon="trash"></i><span data-i18n>Delete</span></button>
+        <button type="button" class="sc-btn quiet" aria-disabled="true" data-show="owner-offline" title="Needs a connection" data-i18n-aria="Rename"><i data-icon="pencil"></i><span data-i18n>Rename</span></button>
+        <button type="button" class="sc-btn quiet danger" aria-disabled="true" data-show="owner-offline" data-i18n-aria="Delete"><i data-icon="trash"></i><span data-i18n>Delete</span></button>
+        <a class="sc-btn secondary" href="#" data-deeplink><i data-icon="open"></i><span data-i18n>Open in SkitchCraft</span></a>
+        <span class="ostat" data-deeplink-status hidden></span>
+        <div class="noapp" data-noapp hidden role="status"><b data-i18n>SkitchCraft did not open?</b><a class="sc-btn quiet link small" href="#" data-i18n>Download the editable file</a><a class="sc-btn quiet link small" href="#made" data-i18n>Get SkitchCraft</a></div>
+      </div>
+      <p class="ostat" data-show="owner-offline" style="flex-basis:100%;margin:0"><i data-icon="offline" data-size="14"></i> <span data-i18n>You are offline. Rename and Delete need a connection.</span></p>
+      <div class="confirm" role="alertdialog" aria-labelledby="dl-t" aria-describedby="dl-d" data-show="owner-delete">
+        <span class="eicw danger" style="width:40px;height:40px"><i data-icon="trash" data-size="20"></i></span>
+        <div class="grow"><p id="dl-t"><b data-i18n>Delete this picture?</b></p><p id="dl-d" data-i18n>The link stops working for everyone within minutes. Its editable copy is deleted too. This cannot be undone.</p></div>
+        <div class="btnrow"><button type="button" class="sc-btn secondary" data-i18n>Cancel</button><button type="button" class="sc-btn danger-fill"><i data-icon="trash"></i><span data-i18n>Delete picture</span></button></div>
+      </div>
+    </section>
+
+    <main id="sp-main" tabindex="-1">
+      <!-- deleted -->
+      <div class="wstatus" data-show="deleted" role="status">
+        <span class="eicw ok"><i data-icon="checkc" data-size="40"></i></span>
+        <h1 data-i18n>Picture deleted</h1>
+        <p data-i18n>The link stops working within minutes. People who open it will see that the picture is gone.</p>
+        <div class="btnrow"><a class="sc-btn primary large" href="web-library.html"><i data-icon="folder"></i><span data-i18n>Go to your library</span></a></div>
+      </div>
+
+      <!-- report form (works without JavaScript: a plain form post) -->
+      <form class="report" data-show="report" action="#" method="post">
+        <h1 data-i18n>Report this picture</h1>
+        <div class="thumbline"><span class="t" data-pic="thumb"></span><div><b>Login button misaligned</b><br><span class="ltr muted" style="font-size:14px">skitchcraft.com/s/k7Qm2x</span></div></div>
+        <fieldset>
+          <legend data-i18n>What is wrong with it?</legend>
+          <label class="opt"><input type="radio" name="why" checked><span data-i18n>It shows private information about me</span></label>
+          <label class="opt"><input type="radio" name="why"><span data-i18n>It is illegal or abusive</span></label>
+          <label class="opt"><input type="radio" name="why"><span data-i18n>It infringes my rights (copyright, trademark)</span></label>
+          <label class="opt"><input type="radio" name="why"><span data-i18n>Something else</span></label>
+        </fieldset>
+        <div class="sc-field"><label for="rp-d" data-i18n>Tell us more (optional)</label><textarea id="rp-d" rows="3"></textarea></div>
+        <div class="sc-field"><label for="rp-e" data-i18n>Your e-mail address (optional, for our answer)</label><input id="rp-e" class="sc-input" type="email" autocomplete="email"></div>
+        <div class="btnrow"><button type="submit" class="sc-btn primary large" data-i18n>Send the report</button><a class="sc-btn quiet large" href="#" data-i18n>Back to the picture</a></div>
+      </form>
+      <div class="wstatus" data-show="report-sent" role="status">
+        <span class="eicw ok"><i data-icon="checkc" data-size="40"></i></span>
+        <h1 data-i18n>Thank you, we got your report</h1>
+        <p data-i18n>We look at every report. Pictures that are illegal or abusive are removed.</p>
+        <div class="btnrow"><a class="sc-btn secondary large" href="#" data-i18n>Back to the picture</a></div>
+      </div>
+
+      <div data-hide="deleted report report-sent">
+        <div class="stage">
+          <span class="wskel" data-show="loading" aria-hidden="true"></span>
+          <a class="picbtn" href="#viewer" data-hide="loading nojs" aria-describedby="zoom-d" id="picbtn"><span data-pic="main"></span><span class="zoom" aria-hidden="true"><i data-icon="search" data-size="18"></i></span></a>
+          <span class="vh" id="zoom-d" data-i18n>Opens the picture full screen</span>
+          <a class="nojs-pic" href="#" data-show="nojs"><span data-pic="nojs"></span></a>
+        </div>
+        <div class="wrap info">
+          <div class="titleblock">
+            <h1 data-hide="owner-rename">Login button misaligned</h1>
+            <div class="rename" data-show="owner-rename"><label class="vh" for="rn" data-i18n>Title</label><input id="rn" class="sc-input" value="Login button misaligned"><button type="button" class="sc-btn primary large" data-i18n>Save</button><button type="button" class="sc-btn quiet large" data-i18n>Cancel</button></div>
+            <p class="facts-p"><span data-i18n data-args="ago:pic.ago">Shared {ago}</span><span class="sep" aria-hidden="true">·</span><bdi dir="ltr" data-fig="pic.dims"></bdi><span class="sep" aria-hidden="true">·</span><span data-fig="pic.size"></span></p>
+          </div>
+          <div class="acts" data-hide="nojs">
+            <div class="btnrow">
+              <button type="button" class="sc-btn primary large" data-copy id="copybtn"><i data-icon="link"></i><span data-i18n>Copy link</span></button>
+              <a class="sc-btn secondary large" href="#" download><i data-icon="upd"></i><span data-i18n>Download</span></a>
+              <button type="button" class="sc-btn quiet large more" aria-haspopup="menu" aria-expanded="false" aria-controls="moremenu" id="morebtn"><span data-i18n>More ways to use it</span><i data-icon="chev" data-size="14"></i></button>
+            </div>
+            <div class="wmenu-pop" role="menu" id="moremenu" aria-labelledby="morebtn" hidden>
+              <button type="button" role="menuitem" data-copy-item><i data-icon="image"></i><span data-i18n>Copy image link</span><code>https://skitchcraft.com/s/k7Qm2x.png</code></button>
+              <button type="button" role="menuitem" data-copy-item><i data-icon="md"></i><span data-i18n>Copy Markdown</span><code>[![Login button misaligned](https://skitchcraft.com/s/k7Qm2x.png)](https://skitchcraft.com/s/k7Qm2x)</code></button>
+              <button type="button" role="menuitem" data-copy-item><i data-icon="copy"></i><span data-i18n>Copy HTML</span><code>&lt;a href="https://skitchcraft.com/s/k7Qm2x"&gt;&lt;img src="…k7Qm2x.png" alt="…"&gt;&lt;/a&gt;</code></button>
+              <button type="button" role="menuitem" data-copy-item><i data-icon="arrange"></i><span data-i18n>Copy command line</span><code>curl -fsSLO https://skitchcraft.com/s/k7Qm2x.png</code></button>
+            </div>
+          </div>
+          <!-- no JavaScript: links and selectable text, as today -->
+          <div class="fallback" data-show="nojs" style="flex-basis:100%">
+            <div class="btnrow"><a class="sc-btn primary large" href="#" download><i data-icon="upd"></i><span data-i18n>Download</span></a><a class="sc-btn secondary large" href="#"><i data-icon="image"></i><span data-i18n>Image link</span></a></div>
+            <details><summary data-i18n>More ways to use it</summary>
+              <label><span data-i18n>Image link</span><textarea readonly rows="1">https://skitchcraft.com/s/k7Qm2x.png</textarea></label>
+              <label><span>Markdown</span><textarea readonly rows="2">[![Login button misaligned](https://skitchcraft.com/s/k7Qm2x.png)](https://skitchcraft.com/s/k7Qm2x)</textarea></label>
+              <label><span data-i18n>Command line</span><textarea readonly rows="1">curl -fsSLO https://skitchcraft.com/s/k7Qm2x.png</textarea></label>
+            </details>
+          </div>
+        </div>
+
+        <div class="wrap sp-made" id="made">
+          <section class="made" aria-labelledby="made-t">
+            <div>
+              <h2 id="made-t"><img src="../../../site/public/img/icon.png" alt=""><span data-i18n>Made with SkitchCraft</span></h2>
+              <p data-i18n>Free screenshot annotation for macOS, Windows and Linux. Capture, point at what matters, hide what is private, and share a link in one click.</p>
+              <div class="btnrow">
+                <a class="sc-btn secondary large" href="#" data-hide="nojs"><i data-icon="upd"></i><span data-i18n data-args="system:req.system">Download for {system}</span></a>
+                <a class="sc-btn secondary large" href="#" data-show="nojs"><i data-icon="upd"></i><span data-i18n>Get SkitchCraft</span></a>
+                <a class="other" href="#" data-hide="nojs" data-i18n>Other systems</a>
+              </div>
+            </div>
+            <div class="demo" role="img" aria-label="A 12-second demo: capture, draw an arrow, share a link" data-i18n-aria="A 12-second demo: capture, draw an arrow, share a link">
+              <span class="dwin"></span><span class="darrow"></span>
+              <button type="button" class="play" aria-label="Play the demo" data-i18n-aria="Play the demo"><i data-icon="chevs" data-size="22"></i></button>
+              <span class="dcap ltr">0:12</span>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <footer class="wfoot"><div class="wrap">
+      <span data-i18n>Anyone with the link can see this picture.</span><span class="grow"></span>
+      <a href="#" data-i18n>Report</a><a href="#" data-i18n>Privacy</a><span>© 2026 SkitchCraft</span>
+    </div></footer>
+
+    <!-- Full-screen viewer -->
+    <div class="viewer" role="dialog" aria-modal="true" aria-labelledby="v-t" id="viewer" hidden>
+      <div class="vbar">
+        <h2 id="v-t">Login button misaligned</h2>
+        <button type="button" class="vbtn vz-only" data-z="out" aria-label="Zoom out" data-i18n-aria="Zoom out">−</button>
+        <output class="vbtn vzoom vz-only" id="vz" aria-live="polite"></output>
+        <button type="button" class="vbtn vz-only" data-z="in" aria-label="Zoom in" data-i18n-aria="Zoom in">+</button>
+        <button type="button" class="vbtn" data-z="fit"><span data-i18n>Fit</span></button>
+        <button type="button" class="vbtn" data-z="close" aria-label="Close" data-i18n-aria="Close"><i data-icon="x"></i></button>
+      </div>
+      <div class="vstage" id="vstage"><div class="vimg" id="vimg"></div></div>
+      <p class="vhint" data-i18n>Scroll or pinch to zoom, drag to move, Esc to close.</p>
+    </div>
+  </div>
+
+  <p class="mk-note"><b>Alternative text</b> is built from the annotation sidecar and says only what the picture shows: <q id="alt-sample"></q>. <b>Download for {system}</b> uses <code>site/public/targets.js</code> to pick the visitor's system (macOS shown). The demo is a placeholder for a short silent clip (no autoplay with reduced motion). The owner bar, the copy buttons and the viewer are added by script; without it the page is what it is today (state "No JavaScript").</p>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const M = window.mock, f = document.getElementById('f-share');
+  const altText = () => M.tr('Screenshot with 2 annotations: the note “{a}” and an arrow.', { a: { text: 'Bug here!' } });
+  function pics() {
+    const st = f.dataset.state;
+    const strip = !['pro'].includes(st);
+    f.querySelectorAll('[data-pic]').forEach((el) => {
+      el.innerHTML = M.picture({ strip: el.dataset.pic === 'thumb' ? false : strip, alt: altText() });
+    });
+    document.getElementById('vimg').innerHTML = M.picture({ strip, alt: altText() });
+    document.getElementById('alt-sample').textContent = altText();
+  }
+  // viewer: zoom and pan with the mouse, the wheel, touch and the keyboard
+  const V = { z: 1, x: 0, y: 0 }, viewer = document.getElementById('viewer'), img = document.getElementById('vimg'), stage = document.getElementById('vstage');
+  function draw() { img.style.transform = `translate(calc(-50% + ${V.x}px), calc(-50% + ${V.y}px)) scale(${V.z})`; document.getElementById('vz').textContent = M.pct(V.z); }
+  function zoom(k) { V.z = Math.min(8, Math.max(.5, k === 'in' ? V.z * 1.25 : k === 'out' ? V.z / 1.25 : 1)); if (k === 'fit') { V.x = 0; V.y = 0; } draw(); }
+  let opener = null;
+  function openViewer(z) { opener = document.activeElement; viewer.hidden = false; V.z = z || 1; V.x = 0; V.y = 0; draw(); viewer.querySelector('[data-z="close"]').focus(); }
+  function closeViewer() { viewer.hidden = true; if (opener && opener.focus) opener.focus(); }
+  document.getElementById('picbtn').addEventListener('click', (e) => { e.preventDefault(); openViewer(1); });
+  viewer.addEventListener('click', (e) => { const b = e.target.closest('[data-z]'); if (!b) return; b.dataset.z === 'close' ? closeViewer() : zoom(b.dataset.z); });
+  viewer.addEventListener('keydown', (e) => {
+    const k = e.key, step = 40;
+    if (k === 'Escape') closeViewer();
+    else if (k === '+' || k === '=') zoom('in');
+    else if (k === '-') zoom('out');
+    else if (k === '0') zoom('fit');
+    else if (k.startsWith('Arrow')) { const rtl = document.documentElement.dir === 'rtl' ? -1 : 1; if (k === 'ArrowLeft') V.x += step; if (k === 'ArrowRight') V.x -= step; if (k === 'ArrowUp') V.y += step; if (k === 'ArrowDown') V.y -= step; void rtl; draw(); }
+    else if (k === 'Tab') { const fs = Array.from(viewer.querySelectorAll('button')).filter((b) => b.offsetParent); const i = fs.indexOf(document.activeElement); if (e.shiftKey && i <= 0) { fs[fs.length - 1].focus(); e.preventDefault(); } else if (!e.shiftKey && i === fs.length - 1) { fs[0].focus(); e.preventDefault(); } return; }
+    else return;
+    e.preventDefault();
+  });
+  stage.addEventListener('wheel', (e) => { e.preventDefault(); zoom(e.deltaY < 0 ? 'in' : 'out'); }, { passive: false });
+  let drag = null;
+  stage.addEventListener('pointerdown', (e) => { drag = { x: e.clientX - V.x, y: e.clientY - V.y }; stage.classList.add('drag'); stage.setPointerCapture(e.pointerId); });
+  stage.addEventListener('pointermove', (e) => { if (!drag) return; V.x = e.clientX - drag.x; V.y = e.clientY - drag.y; draw(); });
+  stage.addEventListener('pointerup', () => { drag = null; stage.classList.remove('drag'); });
+  // menu items copy and close the menu
+  document.getElementById('moremenu').addEventListener('click', (e) => {
+    const it = e.target.closest('[data-copy-item]'); if (!it) return;
+    const label = it.querySelector('span[data-i18n]').textContent;
+    window.webSay(it, M.tr('Copied') + ': ' + label);
+    const btn = document.getElementById('morebtn'); btn.click(); btn.focus();
+    const c = document.getElementById('copybtn'); void c;
+  });
+  function onState() {
+    const st = f.dataset.state;
+    pics();
+    viewer.hidden = st !== 'viewer';
+    if (st === 'viewer') { V.z = 1.5; V.x = -60; V.y = 20; draw(); }
+    const mb = document.getElementById('morebtn'), mm = document.getElementById('moremenu');
+    mb.setAttribute('aria-expanded', String(st === 'menu')); mm.hidden = st !== 'menu';
+    const c = document.getElementById('copybtn');
+    if (st === 'copied') { c._html = c._html || c.innerHTML; c.innerHTML = `<span class="copied">${M.icon('check', 16)}<span>${M.tr('Copied')}</span></span>`; }
+    else if (c._html && !c._t) { c.innerHTML = c._html; c._html = null; M.applyText(c); }
+    f.querySelectorAll('[data-noapp]').forEach((x) => { x.hidden = true; });
+  }
+  f.addEventListener('web:state', onState);
+  M.onApply(onState);
+  onState();
+});
+</script>
+</body>
+</html>

@@ -31,6 +31,17 @@ const BOOKMARKS_TABLE: &str = "
 CREATE TABLE IF NOT EXISTS bookmarks (file_path TEXT PRIMARY KEY, data BLOB NOT NULL);
 ";
 
+/// The link of a picture shared to SkitchCraft Cloud (issue #287 §3.3, the shared chip): which publication a document
+/// was shared as, a fingerprint of what was shared (to tell "Changed since shared") and the last views read. Local
+/// only. Added to schema v1 like `bookmarks`: `IF NOT EXISTS` and no version change, so an older app still opens the
+/// database and ignores the table.
+const SHARED_LINKS_TABLE: &str = "
+CREATE TABLE IF NOT EXISTS shared_links (doc_key TEXT PRIMARY KEY, publication_id TEXT NOT NULL, url TEXT NOT NULL,
+  raw_url TEXT NOT NULL, title TEXT NOT NULL, fingerprint TEXT NOT NULL, shared_at INTEGER NOT NULL,
+  page_views INTEGER, raw_hits INTEGER, views_at INTEGER);
+CREATE INDEX IF NOT EXISTS shared_links_publication ON shared_links (publication_id);
+";
+
 /// A file to record in the recents list.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RecentEntry {
@@ -81,6 +92,32 @@ pub struct RecoveryRow {
     pub created_ms: u64,
     /// Unix milliseconds.
     pub updated_ms: u64,
+}
+
+/// A document paired with its shared link (`shared_links`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedLink {
+    /// The document's key in the app (the path of the open picture).
+    pub doc_key: String,
+    /// The publication's id on the service.
+    pub publication_id: String,
+    /// The share page.
+    pub url: String,
+    /// The picture's file.
+    pub raw_url: String,
+    /// The publication's title.
+    pub title: String,
+    /// What was shared, as the app fingerprints it (opaque here).
+    pub fingerprint: String,
+    /// Unix milliseconds of the share.
+    pub shared_at: u64,
+    /// Last known views of the page, of the file, and when they were read (Unix ms); `None` until read once.
+    pub page_views: Option<u64>,
+    /// Last known views of the file.
+    pub raw_hits: Option<u64>,
+    /// When the views were read.
+    pub views_at: Option<u64>,
 }
 
 /// Handle to the application database (`workspace.db` in the app data directory).
@@ -224,6 +261,89 @@ impl Db {
         Ok(())
     }
 
+    // ---- shared links ----
+
+    /// Pairs a document with its link, replacing any earlier pairing of that document.
+    pub fn shared_link_set(&self, l: &SharedLink) -> Result<(), DbError> {
+        self.lock().execute(
+            "INSERT INTO shared_links (doc_key, publication_id, url, raw_url, title, fingerprint, shared_at,
+               page_views, raw_hits, views_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             ON CONFLICT(doc_key) DO UPDATE SET publication_id = excluded.publication_id, url = excluded.url,
+               raw_url = excluded.raw_url, title = excluded.title, fingerprint = excluded.fingerprint,
+               shared_at = excluded.shared_at, page_views = excluded.page_views, raw_hits = excluded.raw_hits,
+               views_at = excluded.views_at",
+            params![
+                l.doc_key,
+                l.publication_id,
+                l.url,
+                l.raw_url,
+                l.title,
+                l.fingerprint,
+                to_i64(l.shared_at),
+                l.page_views.map(to_i64),
+                l.raw_hits.map(to_i64),
+                l.views_at.map(to_i64),
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// The link a document was shared as, if any.
+    pub fn shared_link_get(&self, doc_key: &str) -> Result<Option<SharedLink>, DbError> {
+        Ok(self
+            .lock()
+            .query_row(
+                "SELECT doc_key, publication_id, url, raw_url, title, fingerprint, shared_at, page_views, raw_hits,
+                   views_at FROM shared_links WHERE doc_key = ?1",
+                params![doc_key],
+                |r| {
+                    let opt = |i: usize| r.get::<_, Option<i64>>(i).map(|v| v.map(to_u64));
+                    Ok(SharedLink {
+                        doc_key: r.get(0)?,
+                        publication_id: r.get(1)?,
+                        url: r.get(2)?,
+                        raw_url: r.get(3)?,
+                        title: r.get(4)?,
+                        fingerprint: r.get(5)?,
+                        shared_at: to_u64(r.get(6)?),
+                        page_views: opt(7)?,
+                        raw_hits: opt(8)?,
+                        views_at: opt(9)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    /// Records the views read for a publication, on every document paired with it.
+    pub fn shared_link_views(
+        &self,
+        publication_id: &str,
+        page_views: u64,
+        raw_hits: u64,
+        at_ms: u64,
+    ) -> Result<(), DbError> {
+        self.lock().execute(
+            "UPDATE shared_links SET page_views = ?2, raw_hits = ?3, views_at = ?4 WHERE publication_id = ?1",
+            params![
+                publication_id,
+                to_i64(page_views),
+                to_i64(raw_hits),
+                to_i64(at_ms)
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Forgets every pairing with a publication (deleted, or gone from the service). No error when absent.
+    pub fn shared_link_forget(&self, publication_id: &str) -> Result<(), DbError> {
+        self.lock().execute(
+            "DELETE FROM shared_links WHERE publication_id = ?1",
+            params![publication_id],
+        )?;
+        Ok(())
+    }
+
     // ---- preferences ----
 
     /// A stored JSON value; `None` when unset.
@@ -351,6 +471,7 @@ fn migrate(conn: &mut Connection) -> Result<(), DbError> {
         tx.commit()?;
     }
     conn.execute_batch(BOOKMARKS_TABLE)?;
+    conn.execute_batch(SHARED_LINKS_TABLE)?;
     Ok(())
 }
 
@@ -394,6 +515,7 @@ mod tests {
             "preferences",
             "recovery_sessions",
             "bookmarks",
+            "shared_links",
         ] {
             let n: i64 = conn
                 .query_row(
@@ -453,6 +575,73 @@ mod tests {
         db.recent_add(&entry("/a.png")).unwrap();
         db.bookmark_set("/a.png", b"x").unwrap();
         assert_eq!(db.bookmark_list().unwrap().len(), 1);
+    }
+
+    fn link(doc: &str, id: &str) -> SharedLink {
+        SharedLink {
+            doc_key: doc.into(),
+            publication_id: id.into(),
+            url: format!("https://skitchcraft.com/s/{id}"),
+            raw_url: format!("https://skitchcraft.com/s/{id}.png"),
+            title: "Shot".into(),
+            fingerprint: "f1".into(),
+            shared_at: 1000,
+            page_views: None,
+            raw_hits: None,
+            views_at: None,
+        }
+    }
+
+    #[test]
+    fn shared_links_set_replace_views_forget() {
+        let db = Db::open_in_memory().unwrap();
+        assert_eq!(db.shared_link_get("/a.png").unwrap(), None);
+        db.shared_link_set(&link("/a.png", "abc")).unwrap();
+        db.shared_link_set(&link("/b.png", "abc")).unwrap();
+        assert_eq!(
+            db.shared_link_get("/a.png").unwrap(),
+            Some(link("/a.png", "abc"))
+        );
+
+        db.shared_link_views("abc", 24, 3, 2000).unwrap();
+        let a = db.shared_link_get("/a.png").unwrap().unwrap();
+        assert_eq!(
+            (a.page_views, a.raw_hits, a.views_at),
+            (Some(24), Some(3), Some(2000))
+        );
+        assert_eq!(
+            db.shared_link_get("/b.png").unwrap().unwrap().page_views,
+            Some(24)
+        );
+
+        // a new link replaces the pairing of that document only
+        let mut newer = link("/a.png", "def");
+        newer.fingerprint = "f2".into();
+        db.shared_link_set(&newer).unwrap();
+        assert_eq!(db.shared_link_get("/a.png").unwrap(), Some(newer));
+
+        db.shared_link_forget("abc").unwrap();
+        assert_eq!(db.shared_link_get("/b.png").unwrap(), None);
+        assert!(db.shared_link_get("/a.png").unwrap().is_some());
+        db.shared_link_forget("nothing").unwrap();
+    }
+
+    #[test]
+    fn shared_links_table_added_to_an_existing_v1_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("w.db");
+        {
+            let c = Connection::open(&path).unwrap();
+            c.execute_batch(SCHEMA_V1).unwrap();
+            c.execute_batch(BOOKMARKS_TABLE).unwrap();
+            c.pragma_update(None, "user_version", 1).unwrap();
+        }
+        let db = Db::open(&path).unwrap();
+        assert_eq!(db.schema_version().unwrap(), 1);
+        db.shared_link_set(&link("/a.png", "abc")).unwrap();
+        drop(db);
+        let db = Db::open(&path).unwrap();
+        assert!(db.shared_link_get("/a.png").unwrap().is_some());
     }
 
     #[test]

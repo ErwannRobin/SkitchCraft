@@ -1,0 +1,17 @@
+{
+  "about": "A refusal with a code this version does not know (C4): its sentence, action and delay are kept. Readers: service_error (publish.rs), cloudErrorMessage (cloud.ts).",
+  "status": 451,
+  "retry_after": "120",
+  "answer": {
+    "error": "region_blocked",
+    "message": "SkitchCraft Cloud is not available in this region.",
+    "action": {
+      "label": "Learn more",
+      "url": "https://skitchcraft.com/help/regions",
+      "icon": "info"
+    },
+    "retry_after": 3600,
+    "docs_url": "https://skitchcraft.com/help/regions",
+    "trace_id": "abc"
+  }
+}

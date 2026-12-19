@@ -1,0 +1,1208 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SkitchCraft Cloud API",
+    "version": "1",
+    "summary": "The contract between released SkitchCraft apps and the service (skitchcraft.com).",
+    "description": "The reference of the cloud contract (issue #287, 5.3 L). The prose rules are in docs/cloud-compatibility.md; this file describes every route of /api/share, /api/account, /api/health and /api/status as site/src implements it. site/test/openapi.test.js checks that it parses, that every route the Worker answers is here and nothing more, and that the answers of the service match the schemas below.\n\nRules for every client (C1 to C6):\n- Tolerant reading: an answer may carry fields that are not described here (every object allows additional properties). A client ignores them.\n- Every `enum` of an answer is open: a later service may send another value. The client uses the value's `x-fallback` (the fallback table of docs/cloud-compatibility.md, section 4). An `enum` of a request is closed: the service answers 400 bad_request to another value.\n- Only `id` of a publication is an identity; every other field of an answer has a default in the app.\n- Errors are `{error, message?, action?, retry_after?, docs_url?}` (schema Error). Show `message` when there is one, honour `Retry-After` and `action`.\n- The app builds no address beyond the paths of this file: it uses the addresses the service returns.\n\nRules for the service (S1 to S8): additive changes only. No field removed, renamed or retyped; no new required request field; a request without the newer fields behaves as it did (S3). A change that cannot be additive is a new path next to the old one (S5).\n\nEvery request of the app carries `User-Agent: SkitchCraft/<version> (<system>; <arch>; <channel>)` and `Accept-Language` (the interface language). An app at least as new as 0.3.0 that is older than `min_app_version` gets `426 upgrade_required` on every route of /api/share and /api/account except the configuration.",
+    "license": { "name": "MIT" }
+  },
+  "servers": [{ "url": "https://skitchcraft.com" }],
+  "tags": [
+    { "name": "configuration" },
+    { "name": "publications" },
+    { "name": "folders and tags" },
+    { "name": "account" },
+    { "name": "public" },
+    { "name": "health" }
+  ],
+  "paths": {
+    "/api/share/config": {
+      "get": {
+        "tags": ["configuration"],
+        "operationId": "getConfig",
+        "summary": "The service configuration: limits, plans, features, addresses and notices",
+        "description": "Public, no key. Never gated by min_app_version: it is what tells an old app to update. HEAD answers the same headers.",
+        "parameters": [{ "$ref": "#/components/parameters/AcceptLanguage" }],
+        "responses": {
+          "200": {
+            "description": "The configuration, in the language asked for.",
+            "headers": { "Cache-Control": { "schema": { "const": "public, max-age=300" } }, "Vary": { "schema": { "const": "Accept-Language" } } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Config" } } }
+          },
+          "405": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "method_not_allowed": 405 }
+      },
+      "head": {
+        "tags": ["configuration"],
+        "operationId": "headConfig",
+        "summary": "The headers of the configuration",
+        "responses": { "200": { "description": "No body." } }
+      }
+    },
+    "/api/share/exports": {
+      "get": {
+        "tags": ["publications"],
+        "operationId": "listPublications",
+        "summary": "The owner's publications, by page",
+        "description": "With no parameter: the newest first, at most 500 (the list of before paging, S3). A larger `limit` is cut to `limits.page_max`. A device never seen answers an empty page.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/UserAgent" },
+          { "$ref": "#/components/parameters/AcceptLanguage" },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1 } },
+          { "name": "cursor", "in": "query", "description": "Opaque: the `next_cursor` of the page before.", "schema": { "type": "string" } },
+          { "name": "q", "in": "query", "description": "Searches titles, tag names, the slug and the exact id (at most 200 characters are read).", "schema": { "type": "string" } },
+          { "name": "sort", "in": "query", "description": "A closed request enumeration: another value answers 400 bad_request. Ties are broken by the public id.", "schema": { "type": "string", "enum": ["newest", "oldest", "title", "views", "size", "expiry"], "default": "newest" } },
+          { "name": "folder", "in": "query", "description": "`root` or `none`: the pictures in no folder; a folder id: the pictures directly in it; an unknown id: none. Absent: every picture.", "schema": { "type": "string" } },
+          { "name": "tag", "in": "query", "description": "Repeatable: the pictures with every tag given (names compared as tags are).", "schema": { "type": "array", "items": { "type": "string" } }, "style": "form", "explode": true }
+        ],
+        "responses": {
+          "200": { "description": "One page.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PublicationPage" } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "bad_request": 400, "unauthorized": 401, "key_revoked": 401, "method_not_allowed": 405, "upgrade_required": 426, "unavailable": 503 }
+      },
+      "post": {
+        "tags": ["publications"],
+        "operationId": "publish",
+        "summary": "Publish a picture",
+        "description": "A multipart form: `image` (the picture) and `meta` (JSON): the picture and its facts only. The editable copy travels apart, streamed, with `PUT /api/share/exports/{id}/document` (5.3 N); a form that still holds a `document` part answers 400 document_separate. The whole form is at most `limits.max_bytes` plus 320 KiB (else 413 too_large before it is read). A first use of a device key registers the device. The same picture with the same title published again by the same owner gets the same publication (200), which keeps its editable copy.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/UserAgent" },
+          { "$ref": "#/components/parameters/AcceptLanguage" },
+          { "name": "Content-Length", "in": "header", "required": true, "description": "Required: the limits count it before the body is read (411 length_required without it).", "schema": { "type": "integer", "minimum": 1 } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["image"],
+                "properties": {
+                  "image": { "type": "string", "contentMediaType": "application/octet-stream", "description": "PNG, JPEG or WebP, at most `limits.max_bytes` and `limits.max_pixels`." },
+                  "meta": { "$ref": "#/components/schemas/UploadMeta" }
+                }
+              },
+              "encoding": { "meta": { "contentType": "application/json" } }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Published.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Publication" } } } },
+          "200": { "description": "The same picture was published before by this owner: its publication, as it is (its editable copy stays).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Publication" } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "411": { "$ref": "#/components/responses/Error" },
+          "413": { "$ref": "#/components/responses/Error" },
+          "415": { "$ref": "#/components/responses/Error" },
+          "422": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "429": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": {
+          "bad_request": 400, "bad_sidecar": 400, "sidecar_too_new": 400, "document_separate": 400, "unauthorized": 401, "key_revoked": 401,
+          "suspended": 403, "refused": 403, "quota_exceeded": 403, "method_not_allowed": 405, "length_required": 411, "too_large": 413,
+          "too_many_pixels": 413, "unsupported_format": 415, "animated": 415, "malformed": 422, "upgrade_required": 426,
+          "rate_limited": 429, "busy": 429, "unavailable": 503
+        }
+      }
+    },
+    "/api/share/exports/batch": {
+      "post": {
+        "tags": ["publications"],
+        "operationId": "batchChange",
+        "summary": "One change for many publications",
+        "description": "At most `limits.batch_max` ids (else 413 too_large); the app splits a larger selection. Answers each id's result in the order of `ids`: an id that is not the owner's is `not_found`; deleting a picture already deleted is `ok`.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BatchRequest" } } } },
+        "responses": {
+          "200": { "description": "Each id's result.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BatchResults" } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "413": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "bad_request": 400, "invalid_name": 400, "too_many_tags": 400, "unauthorized": 401, "key_revoked": 401, "method_not_allowed": 405, "too_large": 413, "upgrade_required": 426, "unavailable": 503 }
+      }
+    },
+    "/api/share/exports/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/PublicId" }],
+      "patch": {
+        "tags": ["publications"],
+        "operationId": "changePublication",
+        "summary": "Change a publication's title, folder or tags",
+        "description": "A field left out is untouched; an unknown one is ignored. A new title moves the slug when its words change; the former slug answers 301 to the new one. `/s/<id>` never changes.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Change" } } } },
+        "responses": {
+          "200": { "description": "The publication as it is now.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Publication" } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "413": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "bad_request": 400, "invalid_name": 400, "too_many_tags": 400, "unauthorized": 401, "key_revoked": 401, "not_found": 404, "method_not_allowed": 405, "too_large": 413, "upgrade_required": 426, "unavailable": 503 }
+      },
+      "delete": {
+        "tags": ["publications"],
+        "operationId": "deletePublication",
+        "summary": "Delete a publication",
+        "description": "Its addresses answer 410 from then on. Deleting one already deleted answers 204 again.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "responses": {
+          "204": { "description": "Deleted." },
+          "401": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "unauthorized": 401, "key_revoked": 401, "not_found": 404, "method_not_allowed": 405, "upgrade_required": 426, "unavailable": 503 }
+      }
+    },
+    "/api/share/exports/{id}/document": {
+      "parameters": [{ "$ref": "#/components/parameters/PublicId" }],
+      "get": {
+        "tags": ["publications"],
+        "operationId": "downloadDocument",
+        "summary": "The editable copy of a publication (its owner only)",
+        "description": "A download (`Content-Disposition: attachment`, with `Content-Length`), streamed from storage, never cached. 404 when it is another owner's, has none, or is no longer live.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "responses": {
+          "200": { "description": "The .skitchcraft file.", "content": { "application/x-skitchcraft": { "schema": { "type": "string", "contentMediaType": "application/x-skitchcraft" } } } },
+          "401": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "unauthorized": 401, "key_revoked": 401, "not_found": 404, "method_not_allowed": 405, "upgrade_required": 426, "unavailable": 503 }
+      },
+      "put": {
+        "tags": ["publications"],
+        "operationId": "uploadDocument",
+        "summary": "Send or replace the editable copy (its owner only)",
+        "description": "The `.skitchcraft` file as the raw body, streamed straight to storage (5.3 N). Every limit is checked on `Content-Length` before a byte is read: required (411), at most `limits.max_document_bytes` (413 too_large), and the owner's storage, counting the copy it replaces (403 quota_exceeded). Once stored, the file's first and last bytes are checked; a file that is not a .skitchcraft is erased (400 bad_document) and the former copy stays. Idempotent: sending the same file again gives the same result. The picture keeps its link whatever happens to the copy.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/UserAgent" },
+          { "$ref": "#/components/parameters/AcceptLanguage" },
+          { "name": "Content-Length", "in": "header", "required": true, "description": "The file's size (411 length_required without it).", "schema": { "type": "integer", "minimum": 1 } },
+          { "name": "X-SkitchCraft-Document-Version", "in": "header", "required": false, "description": "The .skitchcraft version the app wrote, 1 to 999; without it, 1. Answered as `document_version`.", "schema": { "type": "integer", "minimum": 1, "maximum": 999 } }
+        ],
+        "requestBody": { "required": true, "content": { "application/x-skitchcraft": { "schema": { "type": "string", "contentMediaType": "application/x-skitchcraft" } } } },
+        "responses": {
+          "200": { "description": "The publication, with its new copy.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Publication" } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "411": { "$ref": "#/components/responses/Error" },
+          "413": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "429": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": {
+          "bad_request": 400, "bad_document": 400, "unauthorized": 401, "key_revoked": 401, "suspended": 403, "quota_exceeded": 403,
+          "not_found": 404, "method_not_allowed": 405, "length_required": 411, "too_large": 413, "upgrade_required": 426,
+          "rate_limited": 429, "busy": 429, "unavailable": 503
+        }
+      },
+      "delete": {
+        "tags": ["publications"],
+        "operationId": "deleteDocument",
+        "summary": "Remove the editable copy only",
+        "description": "The picture and its link stay. Removing a copy that is not there answers 204 again.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "responses": {
+          "204": { "description": "Removed." },
+          "401": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "unauthorized": 401, "key_revoked": 401, "not_found": 404, "method_not_allowed": 405, "upgrade_required": 426, "unavailable": 503 }
+      }
+    },
+    "/api/share/thumb/{id}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/PublicId" },
+        { "name": "e", "in": "query", "required": true, "description": "Expiry (Unix seconds).", "schema": { "type": "integer" } },
+        { "name": "s", "in": "query", "required": true, "description": "Signature.", "schema": { "type": "string" } }
+      ],
+      "get": {
+        "tags": ["publications"],
+        "operationId": "thumbnail",
+        "summary": "The owner's thumbnail, through the signed address of `thumb_url`",
+        "description": "Needs no key. Never counted as a view and never moves the expiry. The picture is a small copy (WebP, at most 320 px wide, made by Cloudflare Images), or the full picture when that copy cannot be made: read its `Content-Type`. The app uses `thumb_url` as it comes and never builds it (C2). A wrong, expired or unknown address answers 404.",
+        "responses": {
+          "200": { "description": "The picture.", "headers": { "Cache-Control": { "schema": { "const": "private, max-age=86400" } } }, "content": { "image/*": { "schema": { "type": "string", "contentMediaType": "image/*" } } } },
+          "404": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "not_found": 404, "method_not_allowed": 405, "upgrade_required": 426, "unavailable": 503 }
+      },
+      "head": {
+        "tags": ["publications"],
+        "operationId": "thumbnailHead",
+        "summary": "The headers of the thumbnail",
+        "responses": { "200": { "description": "No body." }, "404": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/api/share/folders": {
+      "get": {
+        "tags": ["folders and tags"],
+        "operationId": "listFolders",
+        "summary": "Every folder of the owner",
+        "description": "A device never seen gets an empty list. An older service answers 404 or 405: the app then shows no folders (C6).",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "responses": {
+          "200": { "description": "The folders.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FolderList" } } } },
+          "401": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "unauthorized": 401, "key_revoked": 401, "method_not_allowed": 405, "upgrade_required": 426, "unavailable": 503 }
+      },
+      "post": {
+        "tags": ["folders and tags"],
+        "operationId": "createFolder",
+        "summary": "Create a folder",
+        "description": "A parent that is not one of the owner's folders is the root.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FolderChange", "required": ["name"] } } } },
+        "responses": {
+          "201": { "description": "The folder.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Folder" } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "409": { "$ref": "#/components/responses/Error" },
+          "413": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "bad_request": 400, "invalid_name": 400, "unauthorized": 401, "key_revoked": 401, "not_found": 404, "method_not_allowed": 405, "folder_depth": 409, "too_many_folders": 409, "too_large": 413, "upgrade_required": 426, "unavailable": 503 }
+      }
+    },
+    "/api/share/folders/{id}": {
+      "parameters": [{ "name": "id", "in": "path", "required": true, "description": "Opaque and stable (`f_…`).", "schema": { "type": "string" } }],
+      "patch": {
+        "tags": ["folders and tags"],
+        "operationId": "changeFolder",
+        "summary": "Rename or move a folder",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FolderChange" } } } },
+        "responses": {
+          "200": { "description": "The folder.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Folder" } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "409": { "$ref": "#/components/responses/Error" },
+          "413": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "bad_request": 400, "invalid_name": 400, "unauthorized": 401, "key_revoked": 401, "folder_not_found": 404, "method_not_allowed": 405, "folder_cycle": 409, "folder_depth": 409, "too_large": 413, "upgrade_required": 426, "unavailable": 503 }
+      },
+      "delete": {
+        "tags": ["folders and tags"],
+        "operationId": "deleteFolder",
+        "summary": "Delete a folder",
+        "description": "Its pictures and folders move to its parent. An unknown id answers 204.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/UserAgent" },
+          { "$ref": "#/components/parameters/AcceptLanguage" },
+          { "name": "with_pictures", "in": "query", "description": "`1`: the folders inside it are deleted too, and every picture in any of them.", "schema": { "type": "string", "enum": ["1"] } }
+        ],
+        "responses": {
+          "204": { "description": "Deleted." },
+          "401": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "unauthorized": 401, "key_revoked": 401, "method_not_allowed": 405, "upgrade_required": 426, "unavailable": 503 }
+      }
+    },
+    "/api/share/tags": {
+      "get": {
+        "tags": ["folders and tags"],
+        "operationId": "listTags",
+        "summary": "Every tag of the owner",
+        "description": "Sorted by key. A tag stays listed with count 0 until it is deleted. An older service answers 404 or 405: the app then shows no tags (C6).",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "responses": {
+          "200": { "description": "The tags.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TagList" } } } },
+          "401": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "unauthorized": 401, "key_revoked": 401, "method_not_allowed": 405, "upgrade_required": 426, "unavailable": 503 }
+      }
+    },
+    "/api/share/tags/{name}": {
+      "parameters": [{ "name": "name", "in": "path", "required": true, "description": "The tag's name, percent-encoded (spaces, `/`, `%`, any script). Decoded, NFC, trimmed; compared without case.", "schema": { "type": "string" } }],
+      "patch": {
+        "tags": ["folders and tags"],
+        "operationId": "changeTag",
+        "summary": "Rename (onto an existing name: merge) or recolour a tag on every picture",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TagChange" } } } },
+        "responses": {
+          "200": { "description": "The tag.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Tag" } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "413": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "bad_request": 400, "invalid_name": 400, "unauthorized": 401, "key_revoked": 401, "tag_not_found": 404, "method_not_allowed": 405, "too_large": 413, "upgrade_required": 426, "unavailable": 503 }
+      },
+      "delete": {
+        "tags": ["folders and tags"],
+        "operationId": "deleteTag",
+        "summary": "Remove a tag from every picture",
+        "description": "Also 204 when it no longer exists.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "responses": {
+          "204": { "description": "Removed." },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "bad_request": 400, "invalid_name": 400, "unauthorized": 401, "key_revoked": 401, "method_not_allowed": 405, "upgrade_required": 426, "unavailable": 503 }
+      }
+    },
+    "/api/share/reports": {
+      "post": {
+        "tags": ["public"],
+        "operationId": "report",
+        "summary": "Report a publication (public, from the share page)",
+        "description": "JSON from a script, or the share page's plain form (`application/x-www-form-urlencoded`, which answers a small HTML page). No key.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/Report" } },
+            "application/x-www-form-urlencoded": { "schema": { "$ref": "#/components/schemas/Report" } }
+          }
+        },
+        "responses": {
+          "201": { "description": "Received (JSON).", "content": { "application/json": { "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "const": true } } } } } },
+          "200": { "description": "Received (the form): a thank-you page.", "content": { "text/html": { "schema": { "type": "string" } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "413": { "$ref": "#/components/responses/Error" },
+          "429": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "bad_request": 400, "not_found": 404, "method_not_allowed": 405, "too_large": 413, "rate_limited": 429, "unavailable": 503 }
+      }
+    },
+    "/api/share/oembed": {
+      "get": {
+        "tags": ["public"],
+        "operationId": "oembed",
+        "summary": "oEmbed for unfurls (public, permanent)",
+        "description": "A `photo` answer for a share page or raw address of this host. Any method is answered as GET.",
+        "parameters": [{ "name": "url", "in": "query", "required": true, "schema": { "type": "string", "format": "uri" } }],
+        "responses": {
+          "200": { "description": "The oEmbed answer.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Oembed" } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "bad_request": 400, "not_found": 404, "unavailable": 503 }
+      }
+    },
+    "/api/account": {
+      "get": {
+        "tags": ["account"],
+        "operationId": "getAccount",
+        "summary": "The account (or the device, when signed out)",
+        "description": "The app reads the capabilities (`watermark`, `storage.limit`, `retention_days`, `plan_rank`, `can_upgrade_to`), never the plan's name; it shows `plan_label`. A device never seen gets a fresh Free answer.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "responses": {
+          "200": { "description": "The account.", "headers": { "Cache-Control": { "schema": { "const": "no-store" } } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Account" } } } },
+          "401": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "unauthorized": 401, "key_revoked": 401, "method_not_allowed": 405, "upgrade_required": 426, "unavailable": 503 }
+      },
+      "delete": {
+        "tags": ["account"],
+        "operationId": "deleteAccount",
+        "summary": "Delete the account and everything in it",
+        "description": "The subscription is cancelled first (if Stripe fails, nothing is deleted: 503). Afterwards every key of the account answers 401 key_revoked.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "responses": {
+          "204": { "description": "Deleted." },
+          "401": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "409": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "unauthorized": 401, "key_revoked": 401, "not_found": 404, "not_signed_in": 409, "upgrade_required": 426, "unavailable": 503 }
+      }
+    },
+    "/api/account/sign-in": {
+      "post": {
+        "tags": ["account"],
+        "operationId": "startSignIn",
+        "summary": "Ask for a sign-in: a mail with a link and a secret 6-digit code",
+        "description": "Never tells whether the address has an account. The answer never holds the code.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SignInRequest" } } } },
+        "responses": {
+          "202": { "description": "Mailed.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SignInStart" } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "409": { "$ref": "#/components/responses/Error" },
+          "413": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "429": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "bad_request": 400, "invalid_email": 400, "unauthorized": 401, "key_revoked": 401, "suspended": 403, "method_not_allowed": 405, "already_signed_in": 409, "too_large": 413, "upgrade_required": 426, "rate_limited": 429, "mail_failed": 503, "unavailable": 503 }
+      }
+    },
+    "/api/account/sign-in/{request}": {
+      "parameters": [{ "$ref": "#/components/parameters/SignInId" }],
+      "get": {
+        "tags": ["account"],
+        "operationId": "signInStatus",
+        "summary": "The state of a sign-in (the app polls every `poll_after` seconds)",
+        "description": "Once the link is confirmed, this signs the device in and answers the account. Only the device key that asked may read it (another key: 404).",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "responses": {
+          "200": { "description": "The state.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SignInStatus" } } } },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "unauthorized": 401, "key_revoked": 401, "suspended": 403, "not_found": 404, "method_not_allowed": 405, "upgrade_required": 426, "unavailable": 503 }
+      },
+      "delete": {
+        "tags": ["account"],
+        "operationId": "cancelSignIn",
+        "summary": "Stop waiting for a sign-in: its link and code no longer work",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "responses": {
+          "204": { "description": "Cancelled." },
+          "401": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "unauthorized": 401, "key_revoked": 401, "not_found": 404, "upgrade_required": 426, "unavailable": 503 }
+      }
+    },
+    "/api/account/sign-in/{request}/code": {
+      "parameters": [{ "$ref": "#/components/parameters/SignInId" }],
+      "post": {
+        "tags": ["account"],
+        "operationId": "signInCode",
+        "summary": "The code of the mail, typed in the app that asked",
+        "description": "Right: the poll's answer once signed in. A request already confirmed by its link answers the same. The fifth wrong code answers `attempts_left: 0` and cancels the request.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CodeRequest" } } } },
+        "responses": {
+          "200": { "description": "Signed in.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SignInStatus" } } } },
+          "400": { "description": "`wrong_code` (with `attempts_left`) or `bad_request` (not 6 digits).", "headers": { "Retry-After": { "$ref": "#/components/headers/RetryAfter" } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WrongCode" } } } },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "410": { "$ref": "#/components/responses/Error" },
+          "413": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "429": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "bad_request": 400, "wrong_code": 400, "unauthorized": 401, "key_revoked": 401, "suspended": 403, "not_found": 404, "method_not_allowed": 405, "expired": 410, "too_large": 413, "upgrade_required": 426, "rate_limited": 429, "unavailable": 503 }
+      }
+    },
+    "/api/account/sign-out": {
+      "post": {
+        "tags": ["account"],
+        "operationId": "signOut",
+        "summary": "This device leaves the account",
+        "description": "Its key is revoked (401 key_revoked from then on); the app makes a new one. The pictures stay with the account.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "responses": {
+          "204": { "description": "Signed out." },
+          "401": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "409": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "unauthorized": 401, "key_revoked": 401, "not_found": 404, "method_not_allowed": 405, "not_signed_in": 409, "upgrade_required": 426, "unavailable": 503 }
+      }
+    },
+    "/api/account/checkout": {
+      "post": {
+        "tags": ["account"],
+        "operationId": "checkout",
+        "summary": "Start a Stripe checkout for a plan",
+        "description": "Without `plan`, it is Pro, forever (S3). The app opens `url` only when it is a Stripe page.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CheckoutRequest" } } } },
+        "responses": {
+          "200": { "description": "The checkout page.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UrlAnswer" } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "409": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "bad_request": 400, "unauthorized": 401, "key_revoked": 401, "sign_in_required": 403, "suspended": 403, "method_not_allowed": 405, "already_pro": 409, "plan_unavailable": 409, "upgrade_required": 426, "unavailable": 503 }
+      }
+    },
+    "/api/account/portal": {
+      "post": {
+        "tags": ["account"],
+        "operationId": "portal",
+        "summary": "Open the Stripe customer portal (change plan, card, cancel)",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "responses": {
+          "200": { "description": "The portal page.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UrlAnswer" } } } },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "unauthorized": 401, "key_revoked": 401, "sign_in_required": 403, "suspended": 403, "no_subscription": 404, "method_not_allowed": 405, "upgrade_required": 426, "unavailable": 503 }
+      }
+    },
+    "/api/account/web-link": {
+      "post": {
+        "tags": ["account"],
+        "operationId": "webLink",
+        "summary": "A short-lived link that opens the web library signed in",
+        "description": "The app opens `url` as it comes (any page of the service's origin) and never builds it.",
+        "security": [{ "deviceKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserAgent" }, { "$ref": "#/components/parameters/AcceptLanguage" }],
+        "responses": {
+          "201": { "description": "The link.", "headers": { "Cache-Control": { "schema": { "const": "no-store" } } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WebLink" } } } },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "426": { "$ref": "#/components/responses/Error" },
+          "429": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "unauthorized": 401, "key_revoked": 401, "suspended": 403, "not_found": 404, "method_not_allowed": 405, "upgrade_required": 426, "rate_limited": 429, "unavailable": 503 }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "tags": ["health"],
+        "operationId": "health",
+        "summary": "Whether the service works (for the outside status page and monitors)",
+        "description": "A contract of its own (`schema`, additive changes only). A monitor needs only the status code: 200 works, 503 does not. Never cached; 60 calls a minute per address.",
+        "responses": {
+          "200": { "description": "`ok` or `degraded`.", "headers": { "Cache-Control": { "schema": { "const": "no-store" } } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Health" } } } },
+          "503": { "description": "`down`: a live check failed.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Health" } } } },
+          "405": { "$ref": "#/components/responses/Error" },
+          "429": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "method_not_allowed": 405, "rate_limited": 429 }
+      },
+      "head": {
+        "tags": ["health"],
+        "operationId": "healthHead",
+        "summary": "The status code of the health check, without a body",
+        "responses": { "200": { "description": "Works." }, "503": { "description": "Down." } }
+      }
+    },
+    "/api/status": {
+      "get": {
+        "tags": ["health"],
+        "operationId": "status",
+        "summary": "Indicators over the last hour, 24 hours and 30 days",
+        "description": "Public: rates and times only, cached a minute. With `Authorization: Bearer <STATUS_TOKEN>`: not cached, adds `counts` and `volumes`; a wrong token answers 401.",
+        "security": [{}, { "statusToken": [] }],
+        "responses": {
+          "200": { "description": "The last snapshot.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Status" } } } },
+          "401": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/Error" },
+          "429": { "$ref": "#/components/responses/Error" }
+        },
+        "x-error-codes": { "unauthorized": 401, "method_not_allowed": 405, "rate_limited": 429 }
+      },
+      "head": {
+        "tags": ["health"],
+        "operationId": "statusHead",
+        "summary": "The headers of the indicators",
+        "responses": { "200": { "description": "No body." } }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "deviceKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "`Authorization: Bearer <device key>`: 43 characters of base64url (`[A-Za-z0-9_-]{43}`), made by the app and kept in the system's key store. The first upload or sign-in with a new key registers the device. A revoked key answers 401 key_revoked; a missing or malformed one 401 unauthorized (`WWW-Authenticate: Bearer`)."
+      },
+      "statusToken": { "type": "http", "scheme": "bearer", "description": "The Worker secret STATUS_TOKEN (the owner's status page and admin only)." }
+    },
+    "parameters": {
+      "UserAgent": {
+        "name": "User-Agent",
+        "in": "header",
+        "description": "`SkitchCraft/<version> (<system>; <arch>; <channel>)`, e.g. `SkitchCraft/0.3.0 (macos; aarch64; direct)`. system: macos, windows, linux; channel: direct, appstore, flatpak, appimage. Only this full form is gated by min_app_version (426); builds before 0.3.0 sent `SkitchCraft/<version>`.",
+        "schema": { "type": "string", "pattern": "^SkitchCraft/\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}(-[0-9A-Za-z.-]{1,32})?( \\([^()]{0,120}\\))?" }
+      },
+      "AcceptLanguage": {
+        "name": "Accept-Language",
+        "in": "header",
+        "description": "The app's interface language (`fr`, `pt-BR`). `message`, action labels, plan labels and notices come in it when the site has a translation, else in English.",
+        "schema": { "type": "string" }
+      },
+      "PublicId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "The public id of a publication (as in `/s/<id>`).",
+        "schema": { "type": "string", "pattern": "^[23456789A-HJ-NP-Za-km-z]{10}$" }
+      },
+      "SignInId": {
+        "name": "request",
+        "in": "path",
+        "required": true,
+        "description": "The `request` of the sign-in's start.",
+        "schema": { "type": "string", "pattern": "^[23456789A-HJ-NP-Za-km-z]{24}$" }
+      }
+    },
+    "headers": {
+      "RetryAfter": { "description": "Seconds to wait; repeated as `retry_after` in the body.", "schema": { "type": "integer", "minimum": 1 } }
+    },
+    "responses": {
+      "Error": {
+        "description": "An error answer. See `x-error-codes` of each operation for the codes it may answer, and their status.",
+        "headers": { "Retry-After": { "$ref": "#/components/headers/RetryAfter" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "The code the apps test; it keeps its meaning forever (S1).",
+            "enum": [
+              "bad_request", "bad_sidecar", "sidecar_too_new", "bad_document", "document_separate", "length_required", "too_large", "too_many_pixels", "unsupported_format",
+              "malformed", "animated", "quota_exceeded", "rate_limited", "busy", "refused", "suspended", "unauthorized", "key_revoked", "upgrade_required",
+              "not_found", "unsupported_field", "folder_not_found", "folder_depth", "folder_cycle", "too_many_folders", "tag_not_found", "too_many_tags",
+              "invalid_name", "method_not_allowed", "unavailable", "invalid_email", "already_signed_in", "not_signed_in", "sign_in_required", "already_pro",
+              "no_subscription", "plan_unavailable", "mail_failed", "wrong_code", "expired"
+            ],
+            "x-fallback": "show `message` when there is one, else the text of the status class (4xx: \"SkitchCraft Cloud could not do this.\", 5xx: \"Sharing failed. Try again later.\"); honour Retry-After and action"
+          },
+          "message": { "type": "string", "description": "A sentence a person can read, in the language asked for when the site has it." },
+          "action": { "$ref": "#/components/schemas/Action" },
+          "retry_after": { "type": "integer", "minimum": 1, "description": "Seconds; repeats the Retry-After header." },
+          "docs_url": { "type": "string", "format": "uri" }
+        }
+      },
+      "WrongCode": {
+        "allOf": [{ "$ref": "#/components/schemas/Error" }],
+        "type": "object",
+        "properties": { "attempts_left": { "type": "integer", "minimum": 0, "description": "With `wrong_code` only." } }
+      },
+      "Action": {
+        "type": "object",
+        "required": ["label", "url"],
+        "properties": { "label": { "type": "string" }, "url": { "type": "string", "format": "uri" } }
+      },
+      "Publication": {
+        "type": "object",
+        "description": "A publication as its owner sees it. A client may rely on `id` only; every other field has a default (C1).",
+        "required": [
+          "id", "kind", "title", "status", "url", "raw_url", "permanent_url", "permanent_raw_url", "format", "width", "height", "bytes", "created_at",
+          "updated_at", "last_viewed_at", "expires_at", "views", "page_views", "raw_hits", "watermarked", "version", "editable", "document_bytes",
+          "document_updated_at", "document_version", "folder_id", "tags", "thumb_url", "open_url"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[23456789A-HJ-NP-Za-km-z]{10}$" },
+          "kind": { "type": "string", "enum": ["image"], "x-fallback": "a generic card; the file is never put in an <img>, not even its thumb_url" },
+          "title": { "type": "string" },
+          "status": { "type": "string", "enum": ["active", "expired", "deleted", "removed"], "x-fallback": "not live: hidden from the preview, no copy or open action" },
+          "url": { "type": "string", "format": "uri", "description": "The share page (`/@<namespace>/<slug>`)." },
+          "raw_url": { "type": "string", "format": "uri" },
+          "permanent_url": { "type": "string", "format": "uri", "description": "`/s/<id>`: never changes." },
+          "permanent_raw_url": { "type": "string", "format": "uri" },
+          "format": { "type": "string", "enum": ["png", "jpeg", "webp"], "x-fallback": "show the file through its url only; never guess an extension" },
+          "width": { "type": "integer" },
+          "height": { "type": "integer" },
+          "bytes": { "type": "integer" },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" },
+          "last_viewed_at": { "type": ["string", "null"], "format": "date-time" },
+          "expires_at": { "type": ["string", "null"], "format": "date-time", "description": "Null on a paid plan." },
+          "views": { "type": "integer", "description": "page_views + raw_hits (kept: S1)." },
+          "page_views": { "type": "integer" },
+          "raw_hits": { "type": "integer" },
+          "watermarked": { "type": "boolean" },
+          "version": { "type": "integer", "description": "The file's version: 1 until a picture can be replaced." },
+          "editable": { "type": "boolean" },
+          "document_bytes": { "type": "integer" },
+          "document_updated_at": { "type": ["string", "null"], "format": "date-time" },
+          "document_version": { "type": ["integer", "null"], "description": "The .skitchcraft version of the editable copy, or null." },
+          "folder_id": { "type": ["string", "null"], "description": "Null: the root (also for a folder that no longer exists)." },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "thumb_url": { "type": "string", "format": "uri", "description": "Signed, valid until the end of the next UTC day. A missing one falls back to raw_url." },
+          "open_url": { "type": "string", "description": "The app's link that opens the editable copy (`skitchcraft://cloud/open?id=<id>`)." }
+        }
+      },
+      "PublicationPage": {
+        "type": "object",
+        "required": ["exports", "next_cursor", "total"],
+        "properties": {
+          "exports": { "type": "array", "items": { "$ref": "#/components/schemas/Publication" }, "description": "An entry the app cannot read (no string id) is skipped alone." },
+          "next_cursor": { "type": ["string", "null"], "description": "Null on the last page." },
+          "total": { "type": "integer" }
+        }
+      },
+      "UploadMeta": {
+        "type": "object",
+        "description": "The `meta` part of an upload, as JSON. Unknown fields are ignored.",
+        "properties": {
+          "title": { "type": "string", "description": "Cut to `limits.title_length`." },
+          "app_version": { "type": "string" },
+          "sidecar": { "$ref": "#/components/schemas/Sidecar" }
+        }
+      },
+      "Sidecar": {
+        "type": ["object", "null"],
+        "description": "The annotations of the picture (5.3 O). `schema_version` 1 to the service's SIDECAR_SCHEMA_VERSION; higher: 400 sidecar_too_new; not a whole number ≥ 1: 400 bad_sidecar. Stored cleaned, never served yet.",
+        "required": ["schema_version"],
+        "properties": {
+          "schema_version": { "type": "integer", "minimum": 1 },
+          "width": { "type": "number" },
+          "height": { "type": "number" },
+          "annotations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": { "type": "string", "enum": ["arrow", "rect", "ellipse", "text", "marker", "stamp", "emoji", "highlight", "redaction", "pen", "highlighter", "image"], "x-fallback": "read as {kind: \"generic\", original_kind} with its place, colour and text" }
+              }
+            }
+          }
+        }
+      },
+      "Change": {
+        "type": "object",
+        "description": "Any of the fields; a field left out is untouched, an unknown one ignored.",
+        "properties": {
+          "title": { "type": "string" },
+          "folder_id": { "type": ["string", "null"], "description": "A folder id, or null: the root. Not one of the owner's folders: the root." },
+          "tags": { "type": "array", "items": { "type": "string" }, "description": "The full list of the picture's tags (at most `limits.tags_per_picture`)." }
+        }
+      },
+      "BatchRequest": {
+        "type": "object",
+        "required": ["ids", "change"],
+        "properties": {
+          "ids": { "type": "array", "items": { "type": "string" }, "description": "At most `limits.batch_max`." },
+          "change": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/Change" },
+              { "type": "object", "required": ["delete"], "properties": { "delete": { "const": true } } }
+            ]
+          }
+        }
+      },
+      "BatchResults": {
+        "type": "object",
+        "required": ["results"],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "ok"],
+              "properties": {
+                "id": { "type": "string" },
+                "ok": { "type": "boolean" },
+                "error": { "type": "string", "enum": ["not_found"], "x-fallback": "the picture was not changed" }
+              }
+            }
+          }
+        }
+      },
+      "Folder": {
+        "type": "object",
+        "required": ["id", "name", "parent_id", "count", "updated_at"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "parent_id": { "type": ["string", "null"], "description": "Null: the root." },
+          "count": { "type": "integer", "description": "The pictures directly in it." },
+          "updated_at": { "type": ["string", "null"], "format": "date-time" }
+        }
+      },
+      "FolderList": {
+        "type": "object",
+        "required": ["folders"],
+        "properties": { "folders": { "type": "array", "items": { "$ref": "#/components/schemas/Folder" } } }
+      },
+      "FolderChange": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "description": "Trimmed, inner spaces collapsed, 1 to `limits.folder_name_length` characters." },
+          "parent_id": { "type": ["string", "null"] }
+        }
+      },
+      "Tag": {
+        "type": "object",
+        "required": ["name", "color", "count"],
+        "properties": {
+          "name": { "type": "string" },
+          "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+          "count": { "type": "integer" }
+        }
+      },
+      "TagList": {
+        "type": "object",
+        "required": ["tags"],
+        "properties": { "tags": { "type": "array", "items": { "$ref": "#/components/schemas/Tag" } } }
+      },
+      "TagChange": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "description": "A new name renames it on every picture; onto an existing name the two become one." },
+          "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
+        }
+      },
+      "Report": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string" },
+          "reason": { "type": "string", "enum": ["illegal", "abuse", "privacy", "copyright", "spam", "other"], "description": "Another value is read as `other`." },
+          "message": { "type": "string" },
+          "email": { "type": "string" }
+        }
+      },
+      "Oembed": {
+        "type": "object",
+        "required": ["version", "type", "url", "width", "height", "title", "provider_name", "provider_url"],
+        "properties": {
+          "version": { "const": "1.0" },
+          "type": { "const": "photo" },
+          "url": { "type": "string", "format": "uri" },
+          "width": { "type": "integer" },
+          "height": { "type": "integer" },
+          "title": { "type": "string" },
+          "provider_name": { "type": "string" },
+          "provider_url": { "type": "string", "format": "uri" }
+        }
+      },
+      "Prices": {
+        "type": "object",
+        "description": "Display strings in the buyer's currency.",
+        "properties": { "month": { "type": "string" }, "year": { "type": "string" } }
+      },
+      "Notice": {
+        "type": "object",
+        "required": ["id", "level", "text"],
+        "properties": {
+          "id": { "type": "string" },
+          "level": { "type": "string", "enum": ["info", "warning", "error"], "x-fallback": "info" },
+          "text": { "type": "string" },
+          "action": { "$ref": "#/components/schemas/Action" }
+        }
+      },
+      "Plan": {
+        "type": "object",
+        "required": ["id", "label", "rank", "storage", "strip", "retention_days", "features", "prices", "available"],
+        "properties": {
+          "id": { "type": "string", "enum": ["free", "pro", "studio"], "x-fallback": "drawn like any other, in the list's order, from its label, rank and capabilities" },
+          "label": { "type": "string" },
+          "rank": { "type": "integer" },
+          "storage": { "type": "integer", "description": "Bytes." },
+          "strip": { "type": "boolean" },
+          "retention_days": { "type": ["integer", "null"], "description": "Null: no expiry." },
+          "features": { "type": "array", "items": { "type": "string" } },
+          "prices": { "oneOf": [{ "$ref": "#/components/schemas/Prices" }, { "type": "null" }] },
+          "available": { "type": "boolean", "description": "False: listed but never offered for sale." }
+        }
+      },
+      "Config": {
+        "type": "object",
+        "required": ["api", "min_app_version", "limits", "plans", "features", "urls", "notices"],
+        "properties": {
+          "api": { "type": "integer", "const": 1 },
+          "min_app_version": { "type": ["string", "null"] },
+          "limits": {
+            "type": "object",
+            "description": "Numbers; bytes are binary (25 MB is 25 × 1024²). A missing one: the app's built-in value.",
+            "required": ["max_bytes", "max_pixels", "max_document_bytes", "title_length", "uploads_per_hour", "uploads_per_day", "page_max", "batch_max", "folders_max", "folder_depth", "folder_name_length", "tags_per_picture", "tag_name_length"],
+            "properties": {
+              "max_bytes": { "type": "integer" }, "max_pixels": { "type": "integer" }, "max_document_bytes": { "type": "integer" },
+              "title_length": { "type": "integer" }, "uploads_per_hour": { "type": "integer" }, "uploads_per_day": { "type": "integer" },
+              "page_max": { "type": "integer" }, "batch_max": { "type": "integer" }, "folders_max": { "type": "integer" },
+              "folder_depth": { "type": "integer" }, "folder_name_length": { "type": "integer" }, "tags_per_picture": { "type": "integer" },
+              "tag_name_length": { "type": "integer" }
+            }
+          },
+          "plans": { "type": "array", "items": { "$ref": "#/components/schemas/Plan" }, "description": "Ordered by rank." },
+          "features": {
+            "type": "object",
+            "description": "An unknown feature is ignored; a missing one is off (`publish` and `documents`: on).",
+            "required": ["publish", "documents", "purchases", "upload_sessions", "video"],
+            "properties": {
+              "publish": { "type": "boolean" }, "documents": { "type": "boolean" }, "purchases": { "type": "boolean" },
+              "upload_sessions": { "type": "boolean" }, "video": { "type": "boolean" }
+            }
+          },
+          "urls": {
+            "type": "object",
+            "required": ["cloud", "pricing", "terms", "privacy", "help", "status", "download"],
+            "properties": {
+              "cloud": { "type": ["string", "null"] }, "pricing": { "type": ["string", "null"] }, "terms": { "type": ["string", "null"] },
+              "privacy": { "type": ["string", "null"] }, "help": { "type": ["string", "null"] }, "status": { "type": ["string", "null"] },
+              "download": { "type": ["string", "null"] }
+            }
+          },
+          "notices": { "type": "array", "items": { "$ref": "#/components/schemas/Notice" } }
+        }
+      },
+      "Subscription": {
+        "type": "object",
+        "required": ["status", "interval", "plan", "period_end", "cancel_at_period_end"],
+        "properties": {
+          "status": { "type": "string", "enum": ["active", "trialing", "past_due", "canceled", "unpaid", "incomplete", "incomplete_expired", "paused"], "x-fallback": "show nothing about it; the plan and the capabilities decide" },
+          "interval": { "type": ["string", "null"], "enum": ["month", "year", null], "x-fallback": "no interval shown" },
+          "plan": { "type": "string", "enum": ["pro", "studio"], "x-fallback": "not shown; the account's plan_label is" },
+          "period_end": { "type": ["string", "null"], "format": "date-time" },
+          "cancel_at_period_end": { "type": "boolean" }
+        }
+      },
+      "Account": {
+        "type": "object",
+        "required": ["signed_in", "email", "plan", "plan_label", "plan_rank", "can_upgrade_to", "retention_days", "state", "storage", "watermark", "strip_pending", "subscription", "purchases", "prices", "devices", "notices"],
+        "properties": {
+          "signed_in": { "type": "boolean" },
+          "email": { "type": ["string", "null"] },
+          "plan": { "type": "string", "enum": ["free", "pro", "studio"], "x-fallback": "show plan_label (else the id); read the capabilities, never plan === \"pro\"" },
+          "plan_label": { "type": "string" },
+          "plan_rank": { "type": "integer" },
+          "can_upgrade_to": { "type": "array", "items": { "type": "string" }, "description": "Ids of the plans above, on sale now." },
+          "retention_days": { "type": ["integer", "null"] },
+          "state": { "type": "string", "description": "The owner's state (`active` when it can publish)." },
+          "storage": {
+            "type": "object",
+            "required": ["used", "count", "limit", "free_limit", "grace_until", "over"],
+            "properties": {
+              "used": { "type": "integer" }, "count": { "type": "integer" }, "limit": { "type": "integer" }, "free_limit": { "type": "integer" },
+              "grace_until": { "type": ["string", "null"], "format": "date-time" }, "over": { "type": "boolean" }
+            }
+          },
+          "watermark": { "type": "boolean" },
+          "strip_pending": { "type": "integer" },
+          "subscription": { "oneOf": [{ "$ref": "#/components/schemas/Subscription" }, { "type": "null" }] },
+          "purchases": { "type": "boolean" },
+          "prices": { "oneOf": [{ "$ref": "#/components/schemas/Prices" }, { "type": "null" }], "description": "Pro's (kept: S1); every plan's are in the configuration." },
+          "devices": { "type": "integer" },
+          "notices": { "type": "array", "items": { "$ref": "#/components/schemas/Notice" }, "description": "Those of NOTICES for this plan, then what the service states about this owner: payment_failed (warning), grace-<date> (warning), paused-<date> (error), expiring-<date> (info, a device with no account). Ids are opaque: the app remembers the closed ones." }
+        }
+      },
+      "SignInRequest": {
+        "type": "object",
+        "required": ["email"],
+        "properties": {
+          "email": { "type": "string" },
+          "device": { "type": "string", "enum": ["macOS", "Windows", "Linux"], "description": "Shown on the link's page; another value is left out." },
+          "locale": { "type": "string", "description": "The mail's language (two letters)." }
+        }
+      },
+      "SignInStart": {
+        "type": "object",
+        "required": ["request", "expires_at", "poll_after", "resend_after"],
+        "properties": {
+          "request": { "type": "string", "pattern": "^[23456789A-HJ-NP-Za-km-z]{24}$" },
+          "expires_at": { "type": "string", "format": "date-time", "description": "When both the link and the code stop working." },
+          "poll_after": { "type": "integer", "description": "Seconds (the app keeps it between 1 and 60)." },
+          "resend_after": { "type": "integer", "description": "Seconds." },
+          "dev_link": { "type": "string", "description": "wrangler dev on this computer only." },
+          "dev_code": { "type": "string", "description": "wrangler dev on this computer only." }
+        }
+      },
+      "SignInStatus": {
+        "type": "object",
+        "required": ["status", "poll_after"],
+        "properties": {
+          "status": { "type": "string", "enum": ["pending", "done", "expired", "cancelled"], "x-fallback": "stop polling and show a generic error" },
+          "account": { "$ref": "#/components/schemas/Account" },
+          "poll_after": { "type": "integer" }
+        }
+      },
+      "CodeRequest": {
+        "type": "object",
+        "required": ["code"],
+        "properties": { "code": { "type": "string", "description": "6 digits; spaces and dashes are ignored." } }
+      },
+      "CheckoutRequest": {
+        "type": "object",
+        "required": ["interval"],
+        "properties": {
+          "interval": { "type": "string", "enum": ["month", "year"] },
+          "plan": { "type": "string", "description": "A plan id of the configuration; absent or null: pro. Unknown or not on sale: 409 plan_unavailable." }
+        }
+      },
+      "UrlAnswer": {
+        "type": "object",
+        "required": ["url"],
+        "properties": { "url": { "type": "string", "format": "uri" } }
+      },
+      "WebLink": {
+        "type": "object",
+        "required": ["url", "expires_at"],
+        "properties": { "url": { "type": "string", "format": "uri" }, "expires_at": { "type": "string", "format": "date-time" } }
+      },
+      "Check": {
+        "type": "object",
+        "required": ["status", "ms"],
+        "properties": {
+          "status": { "type": "string", "enum": ["ok", "degraded", "down"], "x-fallback": "degraded" },
+          "ms": { "type": "integer" }
+        }
+      },
+      "ObservedPart": {
+        "type": "object",
+        "required": ["status", "at", "ms"],
+        "properties": {
+          "status": { "type": "string", "enum": ["ok", "failed", "stale", "unknown"], "x-fallback": "unknown" },
+          "at": { "type": ["string", "null"], "format": "date-time" },
+          "ms": { "type": ["integer", "null"] }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "required": ["schema", "status", "time", "checks", "observed"],
+        "properties": {
+          "schema": { "type": "integer", "const": 1 },
+          "status": { "type": "string", "enum": ["ok", "degraded", "down"], "x-fallback": "degraded" },
+          "time": { "type": "string", "format": "date-time" },
+          "checks": {
+            "type": "object",
+            "required": ["database", "storage"],
+            "properties": { "database": { "$ref": "#/components/schemas/Check" }, "storage": { "$ref": "#/components/schemas/Check" } }
+          },
+          "observed": {
+            "type": "object",
+            "required": ["mail", "images", "payment", "daily_job", "canary"],
+            "properties": {
+              "mail": { "$ref": "#/components/schemas/ObservedPart" }, "images": { "$ref": "#/components/schemas/ObservedPart" },
+              "payment": { "$ref": "#/components/schemas/ObservedPart" }, "daily_job": { "$ref": "#/components/schemas/ObservedPart" },
+              "canary": { "$ref": "#/components/schemas/ObservedPart" }
+            }
+          }
+        }
+      },
+      "Window": {
+        "type": "object",
+        "description": "Rates from 0 to 1 (4 decimals), times in whole milliseconds; each null when nothing was measured.",
+        "properties": {
+          "publish": { "type": "object", "properties": { "success_rate": { "type": ["number", "null"] }, "p50_ms": { "type": ["integer", "null"] }, "p95_ms": { "type": ["integer", "null"] } } },
+          "share_page": { "$ref": "#/components/schemas/Timing" },
+          "raw": { "$ref": "#/components/schemas/Timing" },
+          "api": { "$ref": "#/components/schemas/Timing" },
+          "sign_in_mail": { "type": "object", "properties": { "success_rate": { "type": ["number", "null"] } } },
+          "availability": { "type": "object", "properties": { "rate": { "type": ["number", "null"] } } }
+        }
+      },
+      "Timing": {
+        "type": "object",
+        "properties": { "p95_ms": { "type": ["integer", "null"] }, "error_rate": { "type": ["number", "null"] } }
+      },
+      "Status": {
+        "type": "object",
+        "required": ["schema", "time", "measured", "windows"],
+        "properties": {
+          "schema": { "type": "integer", "const": 1 },
+          "time": { "type": ["string", "null"], "format": "date-time", "description": "When the snapshot was taken; null before the first." },
+          "measured": { "type": "boolean" },
+          "windows": {
+            "type": "object",
+            "description": "Empty until measured.",
+            "properties": { "1h": { "$ref": "#/components/schemas/Window" }, "24h": { "$ref": "#/components/schemas/Window" }, "30d": { "$ref": "#/components/schemas/Window" } }
+          },
+          "counts": { "type": "object", "description": "With the token only: requests by window, kind and outcome." },
+          "volumes": { "type": ["object", "null"], "description": "With the token only: pictures, accounts, payments." }
+        }
+      }
+    }
+  }
+}

@@ -50,8 +50,17 @@ the line and retype it. It is saved back as text, in the page’s own font, not 
 The Share button lists what you already use: copy, AirDrop, Mail, Messages, your social networks, or a folder in iCloud
 Drive or Dropbox. You see the file size before you send.
 
-Your picture goes straight from your computer to where you send it. No account, and no SkitchCraft server in between.
-Drag the tab at the bottom of the window into a chat, and the picture goes with its marks.
+Your picture goes straight from your computer to where you send it. Want a link instead? Share link puts the picture
+on SkitchCraft Cloud and copies its link. Drag the tab at the bottom of the window into a chat, and the picture goes with
+its marks.
+
+## SkitchCraft Cloud: a link for every picture, in one click.
+
+- Share link copies the link: paste it in any chat and the picture shows at once.
+- What you hide is burned in before the upload.
+- Your links in a library on all your devices, with folders and tags.
+
+[About SkitchCraft Cloud](https://skitchcraft.com/cloud) · [See plans](https://skitchcraft.com/pricing)
 
 ## What changed since Skitch.
 
@@ -65,8 +74,8 @@ If you used Skitch, you already know your way around. Here is what is new.
 - Undo is a history you can jump around in, or fork into a new window
 - Saved documents stay editable, and other apps can still open them
 - PDFs have real text you can search and edit
-- Sharing goes through your own apps and folders
-- No account to create: open the app and start
+- Share through your own apps and folders, or as a link
+- Nothing to sign up for: open the app and start
 
 ### Added
 
@@ -120,8 +129,8 @@ Linux. Based on each product’s public documentation in November 2026.
 **What is SkitchCraft?** A screenshot app that also records your screen, for macOS, Windows and Linux. You capture,
 annotate and share pictures, videos and PDFs. It is what Skitch would look like today.
 
-**Is SkitchCraft free?** Yes. SkitchCraft is free and open source. Later we may offer paid extras for those who want
-them, like advanced AI editing or cloud hosting.
+**Is SkitchCraft free?** Yes. The app is free and open source. Sharing a picture as a link with SkitchCraft Cloud is
+free too; its Pro plan removes the strip, gives more storage and keeps your links for as long as you subscribe.
 
 **Can SkitchCraft replace Skitch?** Yes. It keeps the quick capture, arrows and sharing of Skitch, and adds screen
 recording, PDF editing, Linux and Windows. It is an independent project, not made by Evernote.
@@ -132,8 +141,12 @@ must be installed. Removing a background and copying text from a picture work on
 **Can SkitchCraft record my screen?** Yes. Record a region, a window or the whole screen, with your microphone and your
 camera in a bubble, and draw on the screen while it records. Then trim the video and annotate it.
 
-**Does SkitchCraft upload my screenshots?** No. There is no account and no SkitchCraft server. You share through your
-own apps and folders, such as Mail, Messages, AirDrop, iCloud Drive or Dropbox.
+**Does SkitchCraft upload my screenshots?** Only when you choose Share link: that picture goes to SkitchCraft Cloud and
+gets a link. Everything else stays on your computer, and you can also share through your own apps and folders, such as
+Mail, Messages, AirDrop, iCloud Drive or Dropbox.
+
+**Do I need an account?** Not to use the app. An account is only for SkitchCraft Cloud: it gathers your links from all
+your devices, and Pro needs one. Your first links work before you sign in.
 
 **How do I hide private details?** Use the redact tool, as a rectangle or a circle. Pixelate turns the area into blocks:
 good for a name or a face. Blend fills it with the colours around it, so nothing of the original is left: use it for

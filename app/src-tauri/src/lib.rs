@@ -1,10 +1,29 @@
 //! SkitchCraft Phase 0 prototype: Tauri shell wiring sc-engine, sc-annotate, sc-folder.
 
+/// A sample answer of a later SkitchCraft Cloud (issue #287, 5.4): `site/test/contract/future/<name>.json`, read by these
+/// tests and by the TypeScript ones (`cloud.test.ts`), so both readers of the app read the same samples. Gives the
+/// whole file (`about`, `answer`, and what the sample needs besides).
+#[cfg(test)]
+macro_rules! future_sample {
+    ($name:literal) => {
+        serde_json::from_str::<serde_json::Value>(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../site/test/contract/future/",
+            $name,
+            ".json"
+        )))
+        .expect("a future sample is JSON")
+    };
+}
+
 mod bookmarks;
 mod capture;
 mod cloud;
 mod cloud_account;
+mod cloud_library;
+mod cloud_upload;
 mod commands;
+mod deep_link;
 mod error;
 mod files;
 mod library;
@@ -45,13 +64,26 @@ fn into_response(r: Reply) -> Response<Vec<u8>> {
         .unwrap_or_else(|_| Response::new(Vec::new()))
 }
 
+/// A `file:` URL as a path (desktop files that also take links pass `%U`, so a file manager may give URLs); any other
+/// argument as it is.
+fn local_path(arg: OsString) -> OsString {
+    match arg.to_str() {
+        Some(text) if text.starts_with("file:") => reqwest::Url::parse(text)
+            .ok()
+            .and_then(|u| u.to_file_path().ok())
+            .map_or(arg, std::path::PathBuf::into_os_string),
+        _ => arg,
+    }
+}
+
 /// Paths from the command line that name an existing file or folder, as absolute UTF-8 strings.
 ///
-/// The first item is argv[0] and is skipped. Missing paths, paths that cannot be
+/// The first item is argv[0] and is skipped. `file:` URLs are read as paths. Missing paths, paths that cannot be
 /// canonicalized, and non-UTF-8 values are dropped.
 pub fn initial_paths_from_args(args: impl IntoIterator<Item = OsString>) -> Vec<String> {
     args.into_iter()
         .skip(1)
+        .map(local_path)
         .filter(|arg| {
             let p = Path::new(arg);
             p.is_file() || p.is_dir()
@@ -80,6 +112,8 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder.plugin(windows::single_instance_plugin());
     let builder = builder.plugin(support::log_plugin());
+    // skitchcraft:// links (deep_link.rs): the scheme comes from `plugins.deep-link` of tauri.conf.json
+    let builder = builder.plugin(tauri_plugin_deep_link::init());
     // The Mac App Store build has no updater (docs/app-store.md).
     #[cfg(feature = "updater")]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
@@ -91,6 +125,7 @@ pub fn run() {
         .plugin(tauri_plugin_drag::init())
         .manage(state.clone())
         .manage(windows::WindowsState::default())
+        .manage(deep_link::DeepLinkState::default())
         .manage(support::PendingUpdate::default())
         .on_window_event(windows::on_window_event)
         .register_asynchronous_uri_scheme_protocol("sc", move |_ctx, request, responder| {
@@ -136,6 +171,9 @@ pub fn run() {
             windows::setup(app)?;
             // last: the menu icon lists the capture modes and shortcuts, then the first window shows
             tray::setup(app)?;
+            // a skitchcraft:// link that started the app (Windows, Linux; macOS gives it as an `Opened` event)
+            deep_link::register_appimage(app);
+            deep_link::handle_args(app.handle(), std::env::args());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -145,13 +183,34 @@ pub fn run() {
             commands::prepare_drag,
             commands::feedback_image,
             publish::cloud_publish,
+            publish::cloud_preview,
+            publish::cloud_upload_document,
+            cloud_upload::cloud_cancel_upload,
             publish::cloud_list,
+            publish::cloud_list_page,
+            publish::cloud_rename,
             publish::cloud_delete,
             publish::cloud_open_document,
+            publish::cloud_set_language,
+            deep_link::take_cloud_links,
+            deep_link::cloud_open_in_new_window,
+            cloud_library::cloud_library_folders,
+            cloud_library::cloud_folder_create,
+            cloud_library::cloud_folder_rename,
+            cloud_library::cloud_folder_move,
+            cloud_library::cloud_folder_delete,
+            cloud_library::cloud_library_tags,
+            cloud_library::cloud_tag_update,
+            cloud_library::cloud_tag_delete,
+            cloud_library::cloud_update_picture,
+            cloud_library::cloud_batch,
             cloud_account::cloud_account,
+            cloud_account::cloud_config,
             cloud_account::cloud_sign_in,
             cloud_account::cloud_sign_in_status,
             cloud_account::cloud_sign_in_cancel,
+            cloud_account::cloud_sign_in_code,
+            cloud_account::cloud_delete_account,
             cloud_account::cloud_sign_out,
             cloud_account::cloud_billing_page,
             cloud_account::cloud_web_link,
@@ -253,6 +312,10 @@ pub fn run() {
             session::recent_clear,
             session::pref_get,
             session::pref_set,
+            session::shared_link_get,
+            session::shared_link_set,
+            session::shared_link_views,
+            session::shared_link_forget,
             session::recovery_begin,
             session::recovery_save,
             session::recovery_list,
@@ -324,6 +387,25 @@ mod tests {
         std::fs::write(&file, b"x").unwrap();
         let got = initial_paths_from_args([file.clone().into_os_string()]);
         assert!(got.is_empty());
+    }
+
+    #[test]
+    fn file_urls_are_read_as_paths_and_links_are_not_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("with space.png");
+        std::fs::write(&file, b"x").unwrap();
+        let url = reqwest::Url::from_file_path(&file).unwrap();
+        let got = initial_paths_from_args([
+            OsString::from("app"),
+            OsString::from(url.as_str()),
+            OsString::from("skitchcraft://cloud/account"),
+            OsString::from("file:///no/such/file.png"),
+        ]);
+        let want = dunce::canonicalize(&file)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        assert_eq!(got, vec![want]);
     }
 
     #[cfg(unix)]

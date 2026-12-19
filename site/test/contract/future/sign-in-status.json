@@ -1,0 +1,10 @@
+{
+  "about": "GET /api/account/sign-in/<id> from a later service: a status it does not know (stop polling), new fields. Readers: signInStatusFromWire (cloud.ts), cloud_sign_in_status (cloud_account.rs).",
+  "answer": {
+    "status": "needs_approval",
+    "poll_after": 5,
+    "approval": {
+      "by": "admin"
+    }
+  }
+}

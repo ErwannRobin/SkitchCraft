@@ -1,0 +1,226 @@
+{
+  "about": "POST /api/share/exports/batch as cloud_batch sends it: a change, then a delete; results in the order of ids.",
+  "steps": [
+    {
+      "name": "publish One",
+      "request": {
+        "method": "POST",
+        "path": "/api/share/exports",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "multipart": [
+          {
+            "name": "image",
+            "filename": "picture.png",
+            "type": "image/png",
+            "file": "png 40x30"
+          },
+          {
+            "name": "meta",
+            "type": "application/json",
+            "json": {
+              "title": "One",
+              "app_version": "0.3.0",
+              "sidecar": null,
+              "document_version": null
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "id": "~^[23456789A-HJ-NP-Za-km-z]{10}$",
+          "kind": "image",
+          "title": "One",
+          "status": "active",
+          "url": "~^https://skitchcraft\\.example/@",
+          "raw_url": "~^https://skitchcraft\\.example/@.+\\.png$",
+          "permanent_url": "~^https://skitchcraft\\.example/s/",
+          "permanent_raw_url": "~^https://skitchcraft\\.example/s/.+\\.png$",
+          "format": "png",
+          "width": "<integer>",
+          "height": "<integer>",
+          "bytes": "<integer>",
+          "created_at": "<string>",
+          "updated_at": "<string>",
+          "expires_at": "<string|null>",
+          "views": "<integer>",
+          "editable": "<boolean>",
+          "watermarked": "<boolean>",
+          "version": "<integer>",
+          "document_version": "<integer|null>",
+          "folder_id": "<string|null>",
+          "tags": "<array>",
+          "thumb_url": "~^https://skitchcraft\\.example/api/share/thumb/",
+          "open_url": "~^skitchcraft://cloud/open\\?id="
+        }
+      },
+      "save": {
+        "a": "id"
+      }
+    },
+    {
+      "name": "publish Two",
+      "request": {
+        "method": "POST",
+        "path": "/api/share/exports",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "multipart": [
+          {
+            "name": "image",
+            "filename": "picture.png",
+            "type": "image/png",
+            "file": "png 41x30"
+          },
+          {
+            "name": "meta",
+            "type": "application/json",
+            "json": {
+              "title": "Two",
+              "app_version": "0.3.0",
+              "sidecar": null,
+              "document_version": null
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "id": "~^[23456789A-HJ-NP-Za-km-z]{10}$",
+          "kind": "image",
+          "title": "Two",
+          "status": "active",
+          "url": "~^https://skitchcraft\\.example/@",
+          "raw_url": "~^https://skitchcraft\\.example/@.+\\.png$",
+          "permanent_url": "~^https://skitchcraft\\.example/s/",
+          "permanent_raw_url": "~^https://skitchcraft\\.example/s/.+\\.png$",
+          "format": "png",
+          "width": "<integer>",
+          "height": "<integer>",
+          "bytes": "<integer>",
+          "created_at": "<string>",
+          "updated_at": "<string>",
+          "expires_at": "<string|null>",
+          "views": "<integer>",
+          "editable": "<boolean>",
+          "watermarked": "<boolean>",
+          "version": "<integer>",
+          "document_version": "<integer|null>",
+          "folder_id": "<string|null>",
+          "tags": "<array>",
+          "thumb_url": "~^https://skitchcraft\\.example/api/share/thumb/",
+          "open_url": "~^skitchcraft://cloud/open\\?id="
+        }
+      },
+      "save": {
+        "b": "id"
+      }
+    },
+    {
+      "name": "tag both",
+      "request": {
+        "method": "POST",
+        "path": "/api/share/exports/batch",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "json": {
+          "ids": [
+            "{{a}}",
+            "{{b}}",
+            "Ab3dEf7hJk"
+          ],
+          "change": {
+            "tags": [
+              "Batch"
+            ]
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "{{a}}",
+              "ok": true
+            },
+            {
+              "id": "{{b}}",
+              "ok": true
+            },
+            {
+              "id": "Ab3dEf7hJk",
+              "ok": false,
+              "error": "not_found"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "delete both",
+      "request": {
+        "method": "POST",
+        "path": "/api/share/exports/batch",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "json": {
+          "ids": [
+            "{{a}}",
+            "{{b}}"
+          ],
+          "change": {
+            "delete": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "{{a}}",
+              "ok": true
+            },
+            {
+              "id": "{{b}}",
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/share/exports",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "total": 0
+        }
+      }
+    }
+  ]
+}

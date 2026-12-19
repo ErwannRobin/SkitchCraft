@@ -12,7 +12,8 @@
     "deploy": "wrangler deploy",
     "app-css": "node scripts/app-css.mjs",
     "og-image": "node scripts/og-image.mjs",
-    "test": "node --test --test-reporter=dot src/*.test.js",
+    "test": "node --test --test-reporter=dot src/*.test.js test/*.test.js",
+    "rollback-check": "node scripts/rollback-check.mjs",
     "export": "node scripts/export-waitlist.mjs",
     "export-feedback": "node scripts/export-feedback.mjs",
     "disposable": "node scripts/disposable-domains.mjs"

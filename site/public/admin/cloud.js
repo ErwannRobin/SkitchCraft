@@ -16,7 +16,7 @@ const CONFIRMS = {
 };
 
 export function createCloud({ period, $, el, tile, count, stamp, size, getJson, postJson, segment, lineChart, barChart, buckets, breakdownRow, startOfDay, startOfWeek, addDays, onStats }) {
-  const state = { view: "overview", stats: null, reports: null, log: null, list: null, offset: 0, owner: "", reportStatus: "open", shown: null };
+  const state = { view: "overview", stats: null, health: null, reports: null, log: null, list: null, offset: 0, owner: "", reportStatus: "open", shown: null };
 
   const date = (value) => (value ? stamp.format(Date.parse(value)) : "");
   const status = (text) => ($("cl-status").textContent = text);
@@ -52,11 +52,64 @@ export function createCloud({ period, $, el, tile, count, stamp, size, getJson, 
       $("cl-badge").textContent = count.format(openCount);
       render();
       onStats(true);
+      void loadHealth(); // on its own: health failing leaves the rest
       await loadList();
     } catch (error) {
       status(`Could not load Cloud (${error.message}).`);
       onStats(false);
     }
+  }
+
+  async function loadHealth() {
+    try {
+      state.health = await getJson("/admin/api/share/health");
+    } catch (error) {
+      state.health = { error: error.message };
+    }
+    renderHealth();
+  }
+
+  /** /api/health with each part's detail and last failure, then the indicators of /api/status with their counts. */
+  function renderHealth() {
+    const h = state.health;
+    if (!h) return;
+    if (h.error) {
+      $("cl-health-note").textContent = `Could not load the health (${h.error}).`;
+      return;
+    }
+    const ms = (v) => (v === null || v === undefined ? "" : `${count.format(v)} ms`);
+    const pct = (v) => (v === null || v === undefined ? "–" : `${(v * 100).toFixed(v >= 0.999 && v < 1 ? 2 : 1)}%`);
+    const { health, details, status: s } = h;
+    $("cl-health-note").textContent = [
+      `Overall: ${health.status} (${health.time ? date(health.time) : ""}).`,
+      !h.metrics && "No METRICS binding: requests are not measured.",
+      !h.measuring && "CF_ACCOUNT_ID or CF_ANALYTICS_TOKEN is not set: /api/status has no indicators.",
+      s.time && `Indicators of ${date(s.time)}.`,
+    ].filter(Boolean).join(" ");
+    const rows = [
+      ...Object.entries(health.checks).map(([name, c]) => el("tr", {}, ...cells(name, c.status, "live", ms(c.ms), "", ""))),
+      ...Object.entries(health.observed).map(([name, p]) =>
+        el("tr", {}, ...cells(name, p.status, p.at ? date(p.at) : "never", ms(p.ms), details[name]?.detail ?? "", details[name]?.failed_at ? date(details[name].failed_at) : ""))),
+    ];
+    fill("cl-health", ["Part", "Status", "Last seen", "Time", "Detail", "Last failure"], rows, "");
+    const windows = ["1h", "24h", "30d"];
+    const w = (name) => s.windows?.[name] ?? {};
+    const n = (name, kind) => {
+      const c = s.counts?.[name]?.[kind];
+      return c ? ` · ${count.format(c.ok + c.refused + c.error)}` : "";
+    };
+    const line = (label, kind, show, measured = kind) => el("tr", {}, ...cells(label, ...windows.map((name) => `${show(w(name)[kind] ?? {})}${n(name, measured)}`)));
+    const served = (i) => `${pct(i.error_rate)} errors · p95 ${ms(i.p95_ms) || "–"}`;
+    const v = s.volumes;
+    fill("cl-indicators", ["Indicator (· requests)", "Last hour", "24 hours", "30 days"], [
+      line("Publishing", "publish", (i) => `${pct(i.success_rate)} · p50 ${ms(i.p50_ms) || "–"} · p95 ${ms(i.p95_ms) || "–"}`),
+      line("Share page", "share_page", served),
+      line("Raw file", "raw", served),
+      line("API outside uploads", "api", served),
+      line("Sign-in mail", "sign_in_mail", (i) => pct(i.success_rate), "mail"),
+      line("Availability (canary)", "availability", (i) => pct(i.rate), "canary"),
+      ...(v ? [el("tr", {}, ...cells("Volumes", `${count.format(v.pictures.published_24h)} pictures in 24 h`, `${count.format(v.pictures.published_30d)} pictures in 30 days · ${count.format(v.payments.webhook_events_30d)} payment events`, `${count.format(v.accounts.total)} accounts · ${count.format(v.accounts.paying)} paying`))] : []),
+    ], "");
   }
 
   let listRequest = 0;

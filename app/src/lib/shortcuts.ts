@@ -65,10 +65,10 @@ export const isWindowsPlatform = (): boolean => typeof navigator !== 'undefined'
 export const isLinuxPlatform = (): boolean => typeof navigator !== 'undefined' && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
 
 /** File and window shortcuts handled by App (docs/p0-completion.md "Keyboard"). */
-export type SessionKeyAction = 'open' | 'openFolder' | 'save' | 'saveAs' | 'saveDocument' | 'shareLink' | 'shareLinkPicture' | 'shareLinkFull' | 'paste' | 'pasteReplace' | 'settings' | 'newWindow' | 'closeImage' | 'closeWindow';
+export type SessionKeyAction = 'open' | 'openFolder' | 'save' | 'saveAs' | 'saveDocument' | 'shareLink' | 'paste' | 'pasteReplace' | 'settings' | 'newWindow' | 'closeImage' | 'closeWindow';
 export const SESSION_KEY_CATEGORY: Record<SessionKeyAction, KeyCategory> = {
   open: 'global', openFolder: 'global', settings: 'global', newWindow: 'global', closeImage: 'global', closeWindow: 'global',
-  save: 'export', saveAs: 'export', saveDocument: 'export', shareLink: 'export', shareLinkPicture: 'export', shareLinkFull: 'export', paste: 'export', pasteReplace: 'export',
+  save: 'export', saveAs: 'export', saveDocument: 'export', shareLink: 'export', paste: 'export', pasteReplace: 'export',
 };
 export interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; /** Physical key ("KeyU"): ⌥ changes `key` on a Mac (⌥U is a dead key). */ code?: string }
 
@@ -90,13 +90,8 @@ export function isNativeMenuChord(e: KeyLike, nativeMenu: boolean): boolean {
  */
 export function sessionKeyAction(e: KeyLike, nativeMenu: boolean): SessionKeyAction | null {
   if (!(e.metaKey || e.ctrlKey)) return null;
-  // ⌥⌘S: save as an editable document; ⌥⌘U / ⌥⇧⌘U: share link with the picture only / with the editable file
-  if (e.altKey) {
-    if ((e.key.toLowerCase() === 's' || e.key === 'ß') && !e.shiftKey) return 'saveDocument';
-    // a Mac gives ⌥U as a dead key; AltGr (Ctrl+Alt on Windows) gives another letter, which is not taken
-    if (e.key.toLowerCase() === 'u' || (e.key === 'Dead' && e.code === 'KeyU')) return e.shiftKey ? 'shareLinkFull' : 'shareLinkPicture';
-    return null;
-  }
+  // ⌥⌘S: save as an editable document
+  if (e.altKey) return (e.key.toLowerCase() === 's' || e.key === 'ß') && !e.shiftKey ? 'saveDocument' : null;
   switch (e.key.toLowerCase()) {
     case 'o': return e.shiftKey ? 'openFolder' : 'open';
     case 's': return e.shiftKey ? 'saveAs' : 'save';

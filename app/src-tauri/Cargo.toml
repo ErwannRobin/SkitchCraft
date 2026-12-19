@@ -48,6 +48,11 @@ image = { version = "0.25", default-features = false, features = ["png", "webp"]
 # (reqwest through the updater, getrandom and webp through other crates): no new crate.
 # Same TLS setup as the updater: rustls with the ring provider (installed before the first request).
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+# Uploads with progress, cancel and a time limit that follows the progress (cloud_upload.rs): a body of our own and a
+# timer. All three are already in the build through reqwest: no new crate.
+http-body = "1"
+bytes = "1"
+tokio = { version = "1", default-features = false, features = ["time"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 getrandom = "0.4"
 webp = { version = "0.3.1", default-features = false }
@@ -66,6 +71,8 @@ sc-capture = { path = "../../crates/sc-capture" }
 sc-db = { path = "../../crates/sc-db" }
 # windows.rs / files.rs / menu.rs (platform agent)
 tauri-plugin-single-instance = "2.5.5"
+# skitchcraft:// links (deep_link.rs, issue #287 5.3 P): the scheme in each bundle, registered again by an AppImage
+tauri-plugin-deep-link = "2.6.3"
 # in-app updates; left out of the Mac App Store build (`--no-default-features`, docs/app-store.md)
 tauri-plugin-updater = { version = "2", optional = true }
 tauri-plugin-log = "2"

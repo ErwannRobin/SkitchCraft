@@ -519,6 +519,57 @@ pub fn pref_set(
     session.require()?.db.pref_set(&key, &value).map_err(db_err)
 }
 
+// ---- shared links (issue #287 §3.3: the shared chip) ----
+
+/// The link the document `docKey` was shared as, if any (`None` too when the database is unavailable).
+#[tauri::command]
+pub fn shared_link_get(
+    session: State<'_, SessionState>,
+    doc_key: String,
+) -> Result<Option<sc_db::SharedLink>, CmdError> {
+    match &session.0 {
+        Some(inner) => inner.db.shared_link_get(&doc_key).map_err(db_err),
+        None => Ok(None),
+    }
+}
+
+/// Pairs a document with the link it was just shared as (replacing an earlier pairing of that document).
+#[tauri::command]
+pub fn shared_link_set(
+    session: State<'_, SessionState>,
+    link: sc_db::SharedLink,
+) -> Result<(), CmdError> {
+    session.require()?.db.shared_link_set(&link).map_err(db_err)
+}
+
+/// Records the views just read for a publication (shown offline as the last known ones).
+#[tauri::command]
+pub fn shared_link_views(
+    session: State<'_, SessionState>,
+    publication_id: String,
+    page_views: u64,
+    raw_hits: u64,
+) -> Result<(), CmdError> {
+    session
+        .require()?
+        .db
+        .shared_link_views(&publication_id, page_views, raw_hits, now_ms())
+        .map_err(db_err)
+}
+
+/// Forgets every pairing with a publication (deleted, or gone from the service).
+#[tauri::command]
+pub fn shared_link_forget(
+    session: State<'_, SessionState>,
+    publication_id: String,
+) -> Result<(), CmdError> {
+    session
+        .require()?
+        .db
+        .shared_link_forget(&publication_id)
+        .map_err(db_err)
+}
+
 #[tauri::command]
 pub fn recovery_begin(
     session: State<'_, SessionState>,

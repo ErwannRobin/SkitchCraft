@@ -1,0 +1,54 @@
+{
+  "about": "GET /api/account from a later service: an unknown plan, subscription status and interval, a notice level it does not know, new fields; prices, devices and strip_pending left out. Readers: accountFromWire (cloud.ts), with_build (cloud_account.rs).",
+  "answer": {
+    "signed_in": true,
+    "email": "ada@example.com",
+    "plan": "team",
+    "plan_label": "Team",
+    "plan_rank": 3,
+    "can_upgrade_to": [
+      "enterprise"
+    ],
+    "retention_days": null,
+    "state": "active",
+    "storage": {
+      "used": 1024,
+      "count": 2,
+      "limit": 1099511627776,
+      "free_limit": 262144000,
+      "grace_until": null,
+      "over": false,
+      "by_kind": {
+        "image": 1024
+      }
+    },
+    "watermark": false,
+    "purchases": true,
+    "subscription": {
+      "status": "on_hold",
+      "interval": "quarter",
+      "plan": "team",
+      "period_end": "2027-09-01T00:00:00.000Z",
+      "cancel_at_period_end": false,
+      "seats": 5
+    },
+    "notices": [
+      {
+        "id": "maintenance",
+        "level": "critical",
+        "text": "Maintenance on Sunday.",
+        "action": {
+          "label": "Details",
+          "url": "https://status.skitchcraft.com"
+        }
+      },
+      {
+        "id": "",
+        "text": "no id"
+      }
+    ],
+    "team": {
+      "name": "Studio Ada"
+    }
+  }
+}

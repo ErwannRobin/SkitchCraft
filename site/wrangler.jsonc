@@ -63,10 +63,29 @@
       "name": "EMAIL"
     }
   ],
-  // Daily retention job of shared pictures (src/share-jobs.js), at 03:17 UTC.
+  // Daily retention job of shared pictures (src/share-jobs.js), at 03:17 UTC (DAILY_CRON in src/worker.js), and the
+  // snapshot of /api/status every five minutes (src/health.js).
   "triggers": {
-    "crons": ["17 3 * * *"]
+    "crons": ["17 3 * * *", "*/5 * * * *"]
   },
+  // Health and indicators (src/health.js): every request of the cloud writes one data point here (kind, outcome, time).
+  // The five-minute job reads them back with the Analytics Engine SQL API: set CF_ACCOUNT_ID and CF_ANALYTICS_TOKEN
+  // (a token with Account Analytics Read) as secrets. The dataset is created on the first write.
+  "analytics_engine_datasets": [
+    {
+      "binding": "METRICS",
+      "dataset": "skitchcraft_requests"
+    }
+  ],
+  // /api/health and /api/status: at most 60 calls a minute per address (a Workers rate limiting binding; the counter
+  // is per Cloudflare location, which is enough for a monitor). namespace_id is any number unique in the account.
+  "ratelimits": [
+    {
+      "name": "HEALTH_LIMIT",
+      "namespace_id": "2871",
+      "simple": { "limit": 60, "period": 60 }
+    }
+  ],
   // Bug reports, crash reports and ideas from the feedback form become issues of this repository (src/github.js). The
   // token is the Worker secret GITHUB_TOKEN: npx wrangler secret put GITHUB_TOKEN. Without it they stay in KV.
   "vars": {

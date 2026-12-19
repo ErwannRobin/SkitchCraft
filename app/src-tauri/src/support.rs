@@ -227,7 +227,7 @@ pub fn update_supported(app: AppHandle) -> bool {
 }
 
 /// Whether the app runs in a Flatpak sandbox (packaging/flatpak).
-fn in_flatpak() -> bool {
+pub(crate) fn in_flatpak() -> bool {
     cfg!(target_os = "linux") && std::path::Path::new("/.flatpak-info").exists()
 }
 

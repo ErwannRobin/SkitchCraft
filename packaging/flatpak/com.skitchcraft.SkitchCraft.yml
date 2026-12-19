@@ -47,5 +47,7 @@ modules:
           install -Dm644 "$icon" "/app/share/icons/hicolor/$size/apps/${FLATPAK_ID}.png"
         done
       - install -Dm644 deb/usr/share/applications/SkitchCraft.desktop "/app/share/applications/${FLATPAK_ID}.desktop"
-      - desktop-file-edit --set-icon="${FLATPAK_ID}" --set-key=Exec --set-value="skitchcraft %F" "/app/share/applications/${FLATPAK_ID}.desktop"
+      # %U: files and skitchcraft:// links (the .deb's desktop file declares x-scheme-handler/skitchcraft, issue #287 5.3 P);
+      # the app reads file: URLs as paths
+      - desktop-file-edit --set-icon="${FLATPAK_ID}" --set-key=Exec --set-value="skitchcraft %U" "/app/share/applications/${FLATPAK_ID}.desktop"
       - install -Dm644 "${FLATPAK_ID}.metainfo.xml" "/app/share/metainfo/${FLATPAK_ID}.metainfo.xml"

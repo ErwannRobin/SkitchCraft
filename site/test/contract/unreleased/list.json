@@ -1,0 +1,335 @@
+{
+  "about": "GET /api/share/exports as cloud_list sends it: no parameter first, then the cursor the service gave, until next_cursor is null. Pages of 2 here (SHARE_LIMITS) to see the cursor.",
+  "env": {
+    "SHARE_LIMITS": {
+      "listLimit": 2
+    }
+  },
+  "steps": [
+    {
+      "name": "publish One",
+      "request": {
+        "method": "POST",
+        "path": "/api/share/exports",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "multipart": [
+          {
+            "name": "image",
+            "filename": "picture.png",
+            "type": "image/png",
+            "file": "png 40x30"
+          },
+          {
+            "name": "meta",
+            "type": "application/json",
+            "json": {
+              "title": "One",
+              "app_version": "0.3.0",
+              "sidecar": null,
+              "document_version": null
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "id": "~^[23456789A-HJ-NP-Za-km-z]{10}$",
+          "kind": "image",
+          "title": "One",
+          "status": "active",
+          "url": "~^https://skitchcraft\\.example/@",
+          "raw_url": "~^https://skitchcraft\\.example/@.+\\.png$",
+          "permanent_url": "~^https://skitchcraft\\.example/s/",
+          "permanent_raw_url": "~^https://skitchcraft\\.example/s/.+\\.png$",
+          "format": "png",
+          "width": "<integer>",
+          "height": "<integer>",
+          "bytes": "<integer>",
+          "created_at": "<string>",
+          "updated_at": "<string>",
+          "expires_at": "<string|null>",
+          "views": "<integer>",
+          "editable": "<boolean>",
+          "watermarked": "<boolean>",
+          "version": "<integer>",
+          "document_version": "<integer|null>",
+          "folder_id": "<string|null>",
+          "tags": "<array>",
+          "thumb_url": "~^https://skitchcraft\\.example/api/share/thumb/",
+          "open_url": "~^skitchcraft://cloud/open\\?id="
+        }
+      },
+      "advance": 60
+    },
+    {
+      "name": "publish Two",
+      "request": {
+        "method": "POST",
+        "path": "/api/share/exports",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "multipart": [
+          {
+            "name": "image",
+            "filename": "picture.png",
+            "type": "image/png",
+            "file": "png 41x30"
+          },
+          {
+            "name": "meta",
+            "type": "application/json",
+            "json": {
+              "title": "Two",
+              "app_version": "0.3.0",
+              "sidecar": null,
+              "document_version": null
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "id": "~^[23456789A-HJ-NP-Za-km-z]{10}$",
+          "kind": "image",
+          "title": "Two",
+          "status": "active",
+          "url": "~^https://skitchcraft\\.example/@",
+          "raw_url": "~^https://skitchcraft\\.example/@.+\\.png$",
+          "permanent_url": "~^https://skitchcraft\\.example/s/",
+          "permanent_raw_url": "~^https://skitchcraft\\.example/s/.+\\.png$",
+          "format": "png",
+          "width": "<integer>",
+          "height": "<integer>",
+          "bytes": "<integer>",
+          "created_at": "<string>",
+          "updated_at": "<string>",
+          "expires_at": "<string|null>",
+          "views": "<integer>",
+          "editable": "<boolean>",
+          "watermarked": "<boolean>",
+          "version": "<integer>",
+          "document_version": "<integer|null>",
+          "folder_id": "<string|null>",
+          "tags": "<array>",
+          "thumb_url": "~^https://skitchcraft\\.example/api/share/thumb/",
+          "open_url": "~^skitchcraft://cloud/open\\?id="
+        }
+      },
+      "advance": 60
+    },
+    {
+      "name": "publish Three",
+      "request": {
+        "method": "POST",
+        "path": "/api/share/exports",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        },
+        "multipart": [
+          {
+            "name": "image",
+            "filename": "picture.png",
+            "type": "image/png",
+            "file": "png 42x30"
+          },
+          {
+            "name": "meta",
+            "type": "application/json",
+            "json": {
+              "title": "Three",
+              "app_version": "0.3.0",
+              "sidecar": null,
+              "document_version": null
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "id": "~^[23456789A-HJ-NP-Za-km-z]{10}$",
+          "kind": "image",
+          "title": "Three",
+          "status": "active",
+          "url": "~^https://skitchcraft\\.example/@",
+          "raw_url": "~^https://skitchcraft\\.example/@.+\\.png$",
+          "permanent_url": "~^https://skitchcraft\\.example/s/",
+          "permanent_raw_url": "~^https://skitchcraft\\.example/s/.+\\.png$",
+          "format": "png",
+          "width": "<integer>",
+          "height": "<integer>",
+          "bytes": "<integer>",
+          "created_at": "<string>",
+          "updated_at": "<string>",
+          "expires_at": "<string|null>",
+          "views": "<integer>",
+          "editable": "<boolean>",
+          "watermarked": "<boolean>",
+          "version": "<integer>",
+          "document_version": "<integer|null>",
+          "folder_id": "<string|null>",
+          "tags": "<array>",
+          "thumb_url": "~^https://skitchcraft\\.example/api/share/thumb/",
+          "open_url": "~^skitchcraft://cloud/open\\?id="
+        }
+      },
+      "advance": 60
+    },
+    {
+      "name": "first page, no parameter",
+      "request": {
+        "method": "GET",
+        "path": "/api/share/exports",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "exports": [
+            {
+              "id": "~^[23456789A-HJ-NP-Za-km-z]{10}$",
+              "kind": "image",
+              "title": "Three",
+              "status": "active",
+              "url": "~^https://skitchcraft\\.example/@",
+              "raw_url": "~^https://skitchcraft\\.example/@.+\\.png$",
+              "permanent_url": "~^https://skitchcraft\\.example/s/",
+              "permanent_raw_url": "~^https://skitchcraft\\.example/s/.+\\.png$",
+              "format": "png",
+              "width": "<integer>",
+              "height": "<integer>",
+              "bytes": "<integer>",
+              "created_at": "<string>",
+              "updated_at": "<string>",
+              "expires_at": "<string|null>",
+              "views": "<integer>",
+              "editable": "<boolean>",
+              "watermarked": "<boolean>",
+              "version": "<integer>",
+              "document_version": "<integer|null>",
+              "folder_id": "<string|null>",
+              "tags": "<array>",
+              "thumb_url": "~^https://skitchcraft\\.example/api/share/thumb/",
+              "open_url": "~^skitchcraft://cloud/open\\?id="
+            },
+            {
+              "id": "~^[23456789A-HJ-NP-Za-km-z]{10}$",
+              "kind": "image",
+              "title": "Two",
+              "status": "active",
+              "url": "~^https://skitchcraft\\.example/@",
+              "raw_url": "~^https://skitchcraft\\.example/@.+\\.png$",
+              "permanent_url": "~^https://skitchcraft\\.example/s/",
+              "permanent_raw_url": "~^https://skitchcraft\\.example/s/.+\\.png$",
+              "format": "png",
+              "width": "<integer>",
+              "height": "<integer>",
+              "bytes": "<integer>",
+              "created_at": "<string>",
+              "updated_at": "<string>",
+              "expires_at": "<string|null>",
+              "views": "<integer>",
+              "editable": "<boolean>",
+              "watermarked": "<boolean>",
+              "version": "<integer>",
+              "document_version": "<integer|null>",
+              "folder_id": "<string|null>",
+              "tags": "<array>",
+              "thumb_url": "~^https://skitchcraft\\.example/api/share/thumb/",
+              "open_url": "~^skitchcraft://cloud/open\\?id="
+            }
+          ],
+          "total": 3,
+          "next_cursor": "<string>"
+        }
+      },
+      "save": {
+        "cursor": "next_cursor"
+      }
+    },
+    {
+      "name": "next page",
+      "request": {
+        "method": "GET",
+        "path": "/api/share/exports?cursor={{cursor}}",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "exports": [
+            {
+              "id": "~^[23456789A-HJ-NP-Za-km-z]{10}$",
+              "kind": "image",
+              "title": "One",
+              "status": "active",
+              "url": "~^https://skitchcraft\\.example/@",
+              "raw_url": "~^https://skitchcraft\\.example/@.+\\.png$",
+              "permanent_url": "~^https://skitchcraft\\.example/s/",
+              "permanent_raw_url": "~^https://skitchcraft\\.example/s/.+\\.png$",
+              "format": "png",
+              "width": "<integer>",
+              "height": "<integer>",
+              "bytes": "<integer>",
+              "created_at": "<string>",
+              "updated_at": "<string>",
+              "expires_at": "<string|null>",
+              "views": "<integer>",
+              "editable": "<boolean>",
+              "watermarked": "<boolean>",
+              "version": "<integer>",
+              "document_version": "<integer|null>",
+              "folder_id": "<string|null>",
+              "tags": "<array>",
+              "thumb_url": "~^https://skitchcraft\\.example/api/share/thumb/",
+              "open_url": "~^skitchcraft://cloud/open\\?id="
+            }
+          ],
+          "total": 3,
+          "next_cursor": null
+        }
+      }
+    },
+    {
+      "name": "a device that never published",
+      "request": {
+        "method": "GET",
+        "path": "/api/share/exports",
+        "headers": {
+          "Authorization": "Bearer {{other_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "exports": {
+            "$items": 0
+          },
+          "next_cursor": null,
+          "total": 0
+        }
+      }
+    }
+  ]
+}

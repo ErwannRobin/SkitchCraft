@@ -1,0 +1,3 @@
+/* The cloud design tokens, one file shared with the site (docs/ui/cloud.md §3): Vite inlines it; vite.config.ts
+   allows the repository root (server.fs.allow), so the dev server can read the site folder. */
+@import "../../../site/public/cloud-tokens.css";

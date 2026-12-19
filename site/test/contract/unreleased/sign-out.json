@@ -1,0 +1,40 @@
+{
+  "about": "Sign out (cloud_sign_out): the key is revoked; the next call with it answers key_revoked.",
+  "include": [
+    "sign-in.json"
+  ],
+  "steps": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/account/sign-out",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/account",
+        "headers": {
+          "Authorization": "Bearer {{device_key}}",
+          "User-Agent": "SkitchCraft/0.3.0 (macos; aarch64; direct)",
+          "Accept-Language": "en"
+        }
+      },
+      "expect": {
+        "status": 401,
+        "body": {
+          "error": "key_revoked",
+          "message": "<string>"
+        }
+      }
+    }
+  ]
+}

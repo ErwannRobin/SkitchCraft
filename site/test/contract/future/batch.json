@@ -1,0 +1,28 @@
+{
+  "about": "POST /api/share/exports/batch from a later service: an error code it does not know, a result for an id not asked, one id left out, new fields. Readers: batch_results_from (cloud_library.rs).",
+  "ids": [
+    "Ab3dEf7hJk",
+    "Bc4eFg8jKm",
+    "Cd5fGh9kLm"
+  ],
+  "answer": {
+    "results": [
+      {
+        "id": "Bc4eFg8jKm",
+        "ok": false,
+        "error": "locked_by_team",
+        "message": "A teammate is editing it."
+      },
+      {
+        "id": "Ab3dEf7hJk",
+        "ok": true,
+        "version": 2
+      },
+      {
+        "id": "Zz9zZz9zZz",
+        "ok": true
+      }
+    ],
+    "took_ms": 12
+  }
+}
