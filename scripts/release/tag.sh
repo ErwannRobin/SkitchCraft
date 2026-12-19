@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Pushes this version's tag to GitHub once its release is online, and opens a pull request that brings its version
-# commit to main when main does not have it yet. Run it with `make release-tag`; `make release-all` runs it last.
+# commit to main when main does not have it yet, merged at once when it changes only the version. Run it with
+# `make release-tag`; `make release-all` runs it last.
 #
 # Only the tag is pushed, never main: main changes through the pull request. The tag is the local one made by
 # `TAG=1 make release-notes`. Pushed before the release is online, it would make the Release workflow build and publish
 # every system (docs/beta.md), so it is refused then.
 #
 #   REMOTE=upstream make release-tag    another remote than origin
-#   DRY=1 make release-tag              say what it would push and open, change nothing
+#   DRY=1 make release-tag              say what it would push, open and merge, change nothing
+#   MERGE=0 make release-tag            open the version pull request, do not merge it
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -60,12 +62,31 @@ if ! command -v gh >/dev/null; then
   echo "main does not have the $version commit yet: open a pull request for $tag (gh not installed)."
   exit 0
 fi
-open=$(gh pr list --head "$branch" --state open --json url --jq '.[0].url // ""')
-if [ -n "$open" ]; then
-  echo "Pull request for the $version commit: $open"
-  exit 0
-fi
-act git push --quiet "$remote" "$commit:refs/heads/$branch" || die "could not push $branch"
-act gh pr create --base main --head "$branch" --title "chore(release): $version" --body "Brings the version commit of \`$tag\` (released and tagged) to \`main\`, so the next \`make version\` starts from $version.
+url=$(gh pr list --head "$branch" --state open --json url --jq '.[0].url // ""')
+if [ -z "$url" ]; then
+  act git push --quiet "$remote" "$commit:refs/heads/$branch" || die "could not push $branch"
+  body="Brings the version commit of \`$tag\` (released and tagged) to \`main\`, so the next \`make version\` starts from $version.
 
-Merge it with a merge commit, so that \`$tag\` stays on \`main\`'s history."
+Merged with a merge commit by \`make release-tag\` when it changes only the files of \`make version\`, so that \`$tag\` stays on \`main\`'s history."
+  if [ "${DRY:-0}" = 1 ]; then
+    act gh pr create --base main --head "$branch" --title "chore(release): $version" --body "$body"
+    url="(the new pull request)"
+  else
+    url=$(gh pr create --base main --head "$branch" --title "chore(release): $version" --body "$body")
+  fi
+fi
+echo "Pull request for the $version commit: $url"
+
+# Merged without a review only when it holds nothing but the version (the files of make version): anything else under
+# the tag waits for one. MERGE=0: never merge.
+others=$(git diff --name-only "$(git merge-base "$commit" "$remote/main")" "$commit" |
+  grep -vE '^(Cargo\.(toml|lock)|app/package(-lock)?\.json|app/src-tauri/(tauri\.conf\.json|Cargo\.toml)|crates/[^/]+/Cargo\.toml)$' || true)
+if [ "${MERGE:-1}" = 0 ]; then
+  echo "Left open (MERGE=0): merge it with a merge commit."
+elif [ -n "$others" ]; then
+  echo "Left open for a review: besides the version, it changes:"
+  echo "$others" | sed 's/^/  /'
+else
+  act gh pr merge "$url" --merge --subject "chore(release): $version" || die "could not merge $url: merge it with a merge commit"
+  echo "Merged: main is at $version (make pull brings it here)."
+fi
