@@ -222,7 +222,8 @@ Issue #243, stage 2. Details and status: `docs/cloud-implementation-progress.md`
 Details and status: `docs/cloud-implementation-progress.md` ("Full sync and the web library").
 
 - **Full sync is a share mode.** "Picture only" (the default) uploads the picture as before. "Full sync" also uploads
-  the editable file (`.skitchcraft`) as a `document` part of the same `POST /api/share/exports`. The default is a
+  the editable file (`.skitchcraft`), since #287 (5.3 N) sent apart once the picture's link is ready, streamed as the
+  raw body of `PUT /api/share/exports/<id>/document` (it was a `document` part of the same POST). The default is a
   setting (Settings, Share link); the export sheet can pick the other mode for one share. The first full sync asks
   once for consent.
 - **Redactions are burned in, also in the editable file.** The app renders every annotation up to the last redaction

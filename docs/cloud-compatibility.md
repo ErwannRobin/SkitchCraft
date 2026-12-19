@@ -137,7 +137,7 @@ with `future_sample!`, the TypeScript ones with `import.meta.glob`. The same fal
 | `subscription.interval` | Stripe | `month`, `year` | no interval shown |
 | `subscription.plan` (new, 1.2) | `planOfPrice()` in `billing.js` | `pro`, `studio` | not shown; the account's `plan_label` is |
 | sign-in `status` | `GET /api/account/sign-in/<id>` | `pending`, `done`, `expired`, `cancelled` | stop polling and show a generic error ("Signing in did not work. Try again."). Done in 1.5 (`signInStatusFromWire`, `pollSignIn` in `cloud.ts`) |
-| error `code` (body `error`) | `share.js`, `account.js`, `billing.js` | `bad_request`, `bad_sidecar`, `bad_document`, `length_required`, `too_large`, `too_many_pixels`, `unsupported_format`, `malformed`, `animated`, `quota_exceeded`, `rate_limited`, `busy`, `refused`, `suspended`, `unauthorized`, `not_found`, `method_not_allowed`, `unavailable`, `invalid_email`, `already_signed_in`, `not_signed_in`, `sign_in_required`, `already_pro`, `no_subscription`, `mail_failed`, `plan_unavailable` (1.2), `unsupported_field` (1.3; no longer answered since 1.4, kept), `folder_not_found`, `folder_depth`, `folder_cycle`, `too_many_folders`, `tag_not_found`, `too_many_tags`, `invalid_name` (1.4), `wrong_code`, `expired` (1.5), `sidecar_too_new` (1.7) | show `message` if there is one (C4), else the text of the HTTP status class: 4xx "SkitchCraft Cloud could not do this." (since 1.9), 5xx "Sharing failed. Try again later."; honour `Retry-After` and `action` |
+| error `code` (body `error`) | `share.js`, `account.js`, `billing.js` | `bad_request`, `bad_sidecar`, `bad_document`, `length_required`, `too_large`, `too_many_pixels`, `unsupported_format`, `malformed`, `animated`, `quota_exceeded`, `rate_limited`, `busy`, `refused`, `suspended`, `unauthorized`, `not_found`, `method_not_allowed`, `unavailable`, `invalid_email`, `already_signed_in`, `not_signed_in`, `sign_in_required`, `already_pro`, `no_subscription`, `mail_failed`, `plan_unavailable` (1.2), `unsupported_field` (1.3; no longer answered since 1.4, kept), `folder_not_found`, `folder_depth`, `folder_cycle`, `too_many_folders`, `tag_not_found`, `too_many_tags`, `invalid_name` (1.4), `wrong_code`, `expired` (1.5), `sidecar_too_new` (1.7), `document_separate` (1.6) | show `message` if there is one (C4), else the text of the HTTP status class: 4xx "SkitchCraft Cloud could not do this." (since 1.9), 5xx "Sharing failed. Try again later."; honour `Retry-After` and `action` |
 | error codes added by package 1 | 5.3 D, E, J | `upgrade_required`, `key_revoked`, `wrong_code`, `expired`, `rate_limited` | as above |
 | `notices[].level` (new, 5.3 I) | account and config | `info`, `warning`, `error` | `info` |
 | `features.*` (config) | `serviceConfig()` in `cloud-config.js` | `publish`, `documents`, `purchases`, `upload_sessions`, `video` | an unknown feature is ignored; a missing one is off (`publish` and `documents`: on) |
@@ -231,8 +231,8 @@ A publication (`GET /api/share/exports`, `POST /api/share/exports`, `PATCH`) kee
 - `kind` (`"image"`); `version` (`1`, the file's version); `updated_at` (the latest of: published, title changed, new
   editable copy);
 - `page_views` and `raw_hits` (views of the page and of the file; `views` stays their sum);
-- `document_version` (the `.skitchcraft` version of the editable copy, or null; copies sent before 1.3 are `1`). The app
-  sends it as `document_version` in the upload's `meta`;
+- `document_version` (the `.skitchcraft` version of the editable copy, or null; copies sent before 1.3 are `1`). Since
+  1.6 the app sends it in the `X-SkitchCraft-Document-Version` header of `PUT …/document` (5.3 N);
 - `folder_id` (the folder's id, or null: the root; an id whose folder no longer exists reads as null) and `tags` (the
   tag names, by their key's order);
 - `thumb_url`, for the owner only: `/api/share/thumb/<id>?e=<expiry>&s=<signature>`, an HMAC-signed address valid until
@@ -432,6 +432,68 @@ Built in 1.8 (`site/src/health.js`):
   migration `0007`).
 - Not done here: the canary itself (5.4, a later package) only has to call `observe(env, "canary", …)`; its owner is
   to be left out of the indicators then.
+
+### Upload shape (5.3 N)
+
+Owner decision 11, built in mission 1.6.
+
+- **The picture keeps one request**: `POST /api/share/exports`, a multipart form with `image` and `meta` only. The form
+  may be at most `limits.max_bytes` + 320 KiB (`413 too_large` on its `Content-Length`, before it is read). A form that
+  still holds a `document` part (main-branch builds before 1.6; never released) answers **`400 document_separate`**,
+  whose message tells to update: refusing was chosen over dropping the part in silence, which would let such a build
+  believe its copy was kept.
+- **The editable copy travels apart**: `PUT /api/share/exports/<id>/document`, owner only (device key; another
+  owner's id is `404`), the `.skitchcraft` file as the raw body, `Content-Length` required (`411`), at most
+  `limits.max_document_bytes` (90 MiB; `413 too_large`), and the owner's storage, counting the copy it replaces
+  (`403 quota_exceeded`, the code the apps already know). All of these are checked **before a byte is read**. The body
+  then goes straight to R2 (`FixedLengthStream` of the declared length), under a new key each time. Once stored, the
+  service reads back only its first 64 KiB and last 1 MiB to recognise the file (`checkDocumentEnds`: the stored
+  OpenRaster `mimetype` entry first, `skitchcraft/document.json` in the central directory); anything else is erased
+  (`400 bad_document`) and the former copy stays. Then the row points to the new key and the former object is
+  deleted. The `.skitchcraft` version comes from the optional `X-SkitchCraft-Document-Version` header (1 to 999,
+  else `400 bad_request`; without it, 1): reading it from the file would mean inflating a zip entry. Sending the same
+  file again gives the same result (idempotent). Copies count in `globalDailyBytes` and up to `deviceHour` copies an
+  hour per owner (`429`).
+- `DELETE /api/share/exports/<id>/document` removes the copy only (`204`, also when there was none).
+- `GET …/document` and `/library/document/<id>` now stream the copy from R2 with its `Content-Length`.
+- **The app** (`publish.rs`, `cloud_upload.rs`): `cloud_publish` sends the picture alone and answers once the link is
+  ready; the copy, built from the same state, waits in memory (3 at most) for `cloud_upload_document`, which the UI
+  calls right after (and again from "Try again"). Both bodies are sent in 64 KiB slices with
+  `cloud-upload-progress` events, `cloud_cancel_upload` stops either, the time limit follows the progress (no byte
+  moved for 30 s, or no answer 120 s after the last byte) instead of a fixed 180 s, and a network failure, a stall or
+  a 502/503/504 is tried again up to 3 times (2 s, 4 s). A copy that fails never fails the share. The size checks use
+  the service's last limits (`remember_limits`, now with `max_document_bytes`).
+
+**5.3 N memory note.** A Worker has 128 MB; real Worker memory cannot be measured from this repository (the tests run
+on Node with fakes), so this is reasoning, not a measurement.
+
+- Before 1.6, a 25 MB picture with a 100 MB copy was one ~125 MB body: `request.formData()` holds the body, then each
+  part's `arrayBuffer()` copied it again. The copy alone did not fit.
+- Now the copy never enters memory: `PUT` streams it to R2, and the check reads ~1.1 MB back. Downloading it streams
+  too.
+- The largest picture path (`limits.max_bytes` = 25 MB): the form is read once with `request.arrayBuffer()` and split by
+  a small multipart parser into views (`parseMultipart`, no copy), where `formData()` plus `arrayBuffer()` kept up to
+  three copies. Then `inspectImage` may build a cleaned copy (metadata removed: at most the picture's size again), the
+  SHA-256 reads it without copying, R2 `put` sends it, and on Free `makeRendition` sends it through the Images binding,
+  whose output is another file of about the same size. Peak: about 2 to 3 × 25 MB = 50 to 75 MB, under 128 MB for one
+  request. A Worker isolate may serve several requests at once, so two large uploads in the same isolate could come
+  close to the limit: if errors show it in production, `limits.max_bytes` is lowered from the service with no app
+  release (C3), and the next step is to stream the master to R2 before the strip is made.
+
+**Stage 4 design: upload sessions** (design only; `features.upload_sessions` stays `false`). For video or copies over
+the 100 MB a request may carry through Cloudflare's edge, as new endpoints, never by changing these ones:
+
+- `POST /api/share/uploads` `{kind, bytes, content_type, target: {publication_id?, part: "master" | "document"}}` →
+  `{upload_id, part_bytes, parts, expires_at}`: checks the limits and the storage on the whole size first; backed by an
+  R2 multipart upload.
+- `PUT /api/share/uploads/<upload_id>/parts/<n>` with a raw body under 100 MB (`part_bytes`, e.g. 50 MB; every part but
+  the last the same size, as R2 requires) → `{n, etag}`. A part sent again replaces itself (idempotent, resumable after
+  a cut).
+- `POST /api/share/uploads/<upload_id>/complete` `{parts: [{n, etag}]}` → the publication: R2 completes, the service
+  checks the file as for a copy today, then links it. `DELETE /api/share/uploads/<upload_id>` aborts; a daily job
+  aborts sessions past `expires_at`.
+- The app uses them only when `features.upload_sessions` is true and the file is over `max_document_bytes` (or is a
+  video); otherwise the single requests above stay.
 
 ### Sidecar versions (5.3 O)
 
