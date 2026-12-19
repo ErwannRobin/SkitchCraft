@@ -23,6 +23,11 @@ To test Share link without touching the real service, `make dev CLOUD=local` als
 `http://localhost:8787/admin/#cloud`, with the `ADMIN_PASSWORD` of `site/.dev.vars` (created with `dev` if the file is
 missing). `CLOUD_PORT` picks another port. To point any build at another server, set `SKITCHCRAFT_CLOUD_URL`.
 
+SkitchCraft Cloud is off unless the build sets `SKITCHCRAFT_CLOUD=1`: without it, no menu item, command, shortcut,
+setting or `skitchcraft://` link leads to it (`app/src/lib/cloudSwitch.ts`, `app/src-tauri/src/cloud_switch.rs`).
+`make dev CLOUD=local|preview` sets it; for any other build, run for example `SKITCHCRAFT_CLOUD=1 make dev` or
+`SKITCHCRAFT_CLOUD=1 make bundle`. The release workflow leaves it unset until the cloud launches.
+
 The branch rules (commits, translations, checks before a pull request) are in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Linux
