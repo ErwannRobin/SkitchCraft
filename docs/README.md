@@ -39,6 +39,7 @@ All of SkitchCraft's documentation, in one list. Start with the [README](../READ
 | [cloud-compatibility.md](cloud-compatibility.md) | SkitchCraft Cloud: the permanent rules of the contract between released apps and the service |
 | [openraster-compatibility.md](openraster-compatibility.md) | What survives an OpenRaster (`.ora`, `.skitchcraft`) round-trip |
 | [ui/skitch-style.md](ui/skitch-style.md) | The annotation workspace: layout and interaction model |
+| [ui/cloud.md](ui/cloud.md) | SkitchCraft Cloud surfaces: design tokens, components and states |
 | [video-capture.md](video-capture.md) | Screen recording |
 | [recording-studio.md](recording-studio.md) | Microphone, computer sound, camera bubble and live drawing in recordings |
 | [annotate-video.md](annotate-video.md) | Annotating videos |
