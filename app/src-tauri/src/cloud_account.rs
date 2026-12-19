@@ -1,5 +1,7 @@
-//! SkitchCraft Cloud, stage 2 (issue #243): the account behind the shared links. Sign-in is by e-mail link, with no
-//! password: the server mails a link, the person confirms it on the web page, and the app (which polls) is signed in.
+//! SkitchCraft Cloud, stage 2 (issue #243): the account behind the shared links. Sign-in is by e-mail, with no
+//! password: the server mails a link and a secret 6-digit code (issue #287, 5.3 J). Either the person confirms the
+//! link on the web page, and the app (which polls at the pace the service asks) is signed in, or they type the code
+//! here. The app never receives nor shows a code: it only sends the one the person typed.
 //! The device key (publish.rs) stays the only credential: once signed in, it acts for the account. Signing out revokes
 //! it on the server and forgets it here; the next publish makes a new one.
 //!
@@ -34,13 +36,20 @@ async fn existing_key(app: &AppHandle) -> Result<Option<String>, CmdError> {
     blocking(move || existing_device_key(&app)).await
 }
 
-/// A JSON call to the account API with the device key; the answer's JSON (null for an empty answer).
-async fn call(
+/// An answer of the account API, not read yet: its status, `Retry-After` header and body.
+struct Answer {
+    status: u16,
+    retry_after: Option<String>,
+    bytes: Vec<u8>,
+}
+
+/// A JSON request to the account API with the device key.
+async fn send(
     key: &str,
     method: reqwest::Method,
     path: &str,
     body: Option<Value>,
-) -> Result<Value, CmdError> {
+) -> Result<Answer, CmdError> {
     let mut request = client()?
         .request(method, format!("{}{path}", origin()))
         .bearer_auth(key);
@@ -52,14 +61,37 @@ async fn call(
     let response = request.send().await.map_err(network_error)?;
     let status = response.status().as_u16();
     let retry_after = retry_after_header(&response);
-    let bytes = response.bytes().await.map_err(network_error)?;
-    if !(200..300).contains(&status) {
-        return Err(service_error(status, retry_after.as_deref(), &bytes));
+    let bytes = response.bytes().await.map_err(network_error)?.to_vec();
+    Ok(Answer {
+        status,
+        retry_after,
+        bytes,
+    })
+}
+
+/// The JSON of a successful answer (null for an empty one), or the service's refusal.
+fn read(answer: &Answer) -> Result<Value, CmdError> {
+    if !(200..300).contains(&answer.status) {
+        return Err(service_error(
+            answer.status,
+            answer.retry_after.as_deref(),
+            &answer.bytes,
+        ));
     }
-    if bytes.is_empty() {
+    if answer.bytes.is_empty() {
         return Ok(Value::Null);
     }
-    serde_json::from_slice(&bytes).map_err(|_| CmdError::new("unavailable", "bad_answer"))
+    serde_json::from_slice(&answer.bytes).map_err(|_| CmdError::new("unavailable", "bad_answer"))
+}
+
+/// A JSON call to the account API with the device key; the answer's JSON (null for an empty answer).
+async fn call(
+    key: &str,
+    method: reqwest::Method,
+    path: &str,
+    body: Option<Value>,
+) -> Result<Value, CmdError> {
+    read(&send(key, method, path, body).await?)
 }
 
 /// The service configuration (issue #287, 5.3 B: limits, plans, features, addresses, notices), with what this build
@@ -132,7 +164,8 @@ pub async fn cloud_account(app: AppHandle) -> Result<Value, CmdError> {
     ))
 }
 
-/// Mails a sign-in link to `email`. Answers `{ request, code, expires_at }`: the app shows the code and polls.
+/// Mails a sign-in link and code to `email`. Answers `{ request, expires_at, poll_after?, resend_after? }`: the app
+/// polls, and the person may type the mailed code (`cloud_sign_in_code`).
 #[tauri::command]
 pub async fn cloud_sign_in(
     app: AppHandle,
@@ -164,7 +197,8 @@ fn valid_request(id: &str) -> bool {
     id.len() == 24 && id.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
-/// The state of a sign-in: `{ status: pending | done | expired | cancelled, account? }`.
+/// The state of a sign-in: `{ status: pending | done | expired | cancelled, account?, poll_after? }` (an unknown status
+/// is passed on: the UI stops waiting).
 #[tauri::command]
 pub async fn cloud_sign_in_status(app: AppHandle, request: String) -> Result<Value, CmdError> {
     if !valid_request(&request) {
@@ -184,6 +218,79 @@ pub async fn cloud_sign_in_status(app: AppHandle, request: String) -> Result<Val
         *account = with_build(account.take());
     }
     Ok(answer)
+}
+
+/// The code the person typed, as the service reads it: 6 digits, spaces and dashes left out (a pasted code). None when
+/// it cannot be one.
+fn typed_code(code: &str) -> Option<String> {
+    let digits: String = code
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '-')
+        .collect();
+    (digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_digit())).then_some(digits)
+}
+
+/// The answer to a typed code, for the UI: the poll's answer once signed in (`{ status: done, account }`), or
+/// `{ status: wrong_code, attempts_left }`, or `{ status: expired }` (too old, cancelled, or no tries left). Any other
+/// refusal (rate_limited…) is an error, as elsewhere.
+fn code_answer(answer: &Answer) -> Result<Value, CmdError> {
+    if answer.status == 400 || answer.status == 410 {
+        let body: Value = serde_json::from_slice(&answer.bytes).unwrap_or(Value::Null);
+        match body.get("error").and_then(Value::as_str) {
+            Some("wrong_code") => {
+                let left = body
+                    .get("attempts_left")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0)
+                    .min(99);
+                return Ok(serde_json::json!({ "status": "wrong_code", "attempts_left": left }));
+            }
+            Some("expired") => return Ok(serde_json::json!({ "status": "expired" })),
+            _ => {}
+        }
+    }
+    let mut value = read(answer)?;
+    if let Some(account) = value.get_mut("account") {
+        *account = with_build(account.take());
+    }
+    Ok(value)
+}
+
+/// Signs in with the code of the sign-in mail, typed by the person: see `code_answer`.
+#[tauri::command]
+pub async fn cloud_sign_in_code(
+    app: AppHandle,
+    request: String,
+    code: String,
+) -> Result<Value, CmdError> {
+    if !valid_request(&request) {
+        return Err(CmdError::invalid("bad request id"));
+    }
+    let Some(code) = typed_code(&code) else {
+        return Ok(serde_json::json!({ "status": "wrong_code", "attempts_left": Value::Null }));
+    };
+    let Some(key) = existing_key(&app).await? else {
+        return Err(CmdError::new("not_found", "not_found"));
+    };
+    let answer = send(
+        &key,
+        reqwest::Method::POST,
+        &format!("/api/account/sign-in/{request}/code"),
+        Some(serde_json::json!({ "code": code })),
+    )
+    .await?;
+    code_answer(&answer)
+}
+
+/// Deletes the account this device is signed in to (issue #287, 5.3 K): the service cancels the subscription and erases
+/// the pictures, folders, tags and devices; then the key, revoked by the deletion, is forgotten here.
+#[tauri::command]
+pub async fn cloud_delete_account(app: AppHandle) -> Result<(), CmdError> {
+    let Some(key) = existing_key(&app).await? else {
+        return Err(CmdError::new("rejected", "not_signed_in"));
+    };
+    call(&key, reqwest::Method::DELETE, "/api/account", None).await?;
+    blocking(move || keystore::delete(&app)).await
 }
 
 /// Stops waiting for a sign-in: its link no longer works.
@@ -321,6 +428,58 @@ mod tests {
         assert_eq!(account["purchases"], Value::Bool(PURCHASES_IN_THIS_BUILD));
         let off = with_build(serde_json::json!({ "purchases": false }));
         assert_eq!(off["purchases"], Value::Bool(false));
+    }
+
+    fn answer(status: u16, body: &str) -> Answer {
+        Answer {
+            status,
+            retry_after: None,
+            bytes: body.as_bytes().to_vec(),
+        }
+    }
+
+    #[test]
+    fn typed_codes_are_six_digits_pasted_or_typed() {
+        assert_eq!(typed_code("042917").as_deref(), Some("042917"));
+        assert_eq!(typed_code(" 042 917\n").as_deref(), Some("042917"));
+        assert_eq!(typed_code("042-917").as_deref(), Some("042917"));
+        assert_eq!(typed_code("04291"), None);
+        assert_eq!(typed_code("0429177"), None);
+        assert_eq!(typed_code("04291a"), None);
+        assert_eq!(
+            typed_code("０４２９１７"),
+            None,
+            "full-width digits are not sent"
+        );
+    }
+
+    #[test]
+    fn code_answers_name_the_outcome() {
+        let wrong = code_answer(&answer(
+            400,
+            r#"{"error":"wrong_code","message":"x","attempts_left":3}"#,
+        ))
+        .unwrap();
+        assert_eq!(
+            wrong,
+            serde_json::json!({ "status": "wrong_code", "attempts_left": 3 })
+        );
+        let expired = code_answer(&answer(410, r#"{"error":"expired"}"#)).unwrap();
+        assert_eq!(expired, serde_json::json!({ "status": "expired" }));
+        let done = code_answer(&answer(
+            200,
+            r#"{"status":"done","account":{"purchases":true},"poll_after":3}"#,
+        ))
+        .unwrap();
+        assert_eq!(done["status"], "done");
+        assert_eq!(
+            done["account"]["purchases"],
+            Value::Bool(PURCHASES_IN_THIS_BUILD)
+        );
+        let limited = code_answer(&answer(429, r#"{"error":"rate_limited"}"#)).unwrap_err();
+        assert_eq!(limited.message, "rate_limited");
+        let bad = code_answer(&answer(400, r#"{"error":"bad_request"}"#)).unwrap_err();
+        assert_eq!(bad.message, "bad_request");
     }
 
     #[test]

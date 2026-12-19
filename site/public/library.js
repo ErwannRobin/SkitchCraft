@@ -90,6 +90,20 @@ export const TEXTS = [
   key('Sign in'),
   key('If you did not ask to sign in, close this page.'),
   key('It was already used, or it is too old. Open the library again from the app.'),
+  // Deleting the account (src/library.js, /library/delete-account).
+  key('Delete account'),
+  key('Delete your account?'),
+  key('This erases, for good:'),
+  key('Your {n} pictures, their links and editable copies'),
+  key('Your folders and tags'),
+  key('Your subscription, which ends today'),
+  key('Links stop working at once. Copies in our backups are erased within 30 days.'),
+  key('Continue'),
+  key('Type your e-mail address to confirm'),
+  key('Delete my account'),
+  key('The address does not match. Nothing was deleted.'),
+  key('Account deleted'),
+  key('Your account is deleted. Copies in our backups are erased within 30 days.'),
 ];
 
 for (const button of document.querySelectorAll('[data-confirm]')) {

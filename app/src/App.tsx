@@ -41,7 +41,7 @@ import { useRecoveryAutosave, useRecoveryList } from './session/useRecovery';
 import { useSave } from './session/useSave';
 import { buildSendTargets, parseSendId } from './session/sendTargets';
 import { SharedLinksSheet } from './session/SharedLinksSheet';
-import { accountFromWire, buildSidecar, cloudErrorFix, cloudErrorMessage, cloudFixLabel, currentConfig, expiryText, hasConsented, limitsText, loadCloudConfig, hasFullSyncConsent, isQuotaError, rememberConsent, rememberFullSyncConsent, shareModePref, titleFromName, type CloudFix, type Publication, type ShareMode } from './lib/cloud';
+import { accountFromWire, buildSidecar, codeResultFromWire, signInStartFromWire, signInStatusFromWire, cloudErrorFix, cloudErrorMessage, cloudFixLabel, currentConfig, expiryText, hasConsented, limitsText, loadCloudConfig, hasFullSyncConsent, isQuotaError, rememberConsent, rememberFullSyncConsent, shareModePref, titleFromName, type CloudFix, type Publication, type ShareMode } from './lib/cloud';
 import type { ExportChoice } from './session/ExportSheet';
 import { runSelftest } from './selftest';
 import { ImageCanvas, type CanvasHandle } from './viewer/ImageCanvas';
@@ -2952,9 +2952,11 @@ export default function App({ backend }: { backend: Backend }) {
         openDocument={async (p) => { await openCloudDocument(p); setLinksOpen(false); }}
         account={cloudAccount}
         config={cloudConfig}
-        signIn={(email) => backend.cloudSignIn!(email, currentLang())}
-        signInStatus={async (request) => (await backend.cloudSignInStatus!(request)).status}
+        signIn={async (email) => signInStartFromWire(await backend.cloudSignIn!(email, currentLang()))}
+        signInStatus={async (request) => signInStatusFromWire(await backend.cloudSignInStatus!(request))}
+        signInCode={async (request, code) => codeResultFromWire(await backend.cloudSignInCode!(request, code))}
         cancelSignIn={(request) => backend.cloudSignInCancel!(request)}
+        deleteAccount={() => backend.cloudDeleteAccount!()}
         signOut={async () => {
           const r = await dialogsRef.current.confirm({
             title: t('Sign out of SkitchCraft Cloud?'), message: t('This device stops showing the account’s pictures. They stay online, and you can sign in again at any time.'),

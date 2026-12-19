@@ -14,7 +14,7 @@ import { annotationsOnly, applyEdit, canvas, findContent, flatten, encode, regio
 import { NO_METADATA, parseExif } from './web/exif';
 import { SAVED_FOLDER, mimeOf, pickOpenHandles, pickSavePath as pickWebSavePath, rememberHandle, writeFile, writtenFile } from './web/files';
 import { readZip } from './web/zip';
-import { batchResultsFromWire, folderFromWire, foldersFromWire, publicationFromWire, publicationsFromWire, tagFromWire, tagsFromWire, type CloudBackend, type FactsChange, type Published, type Sidecar, type WireAccount, type WireConfig } from './cloud';
+import { batchResultsFromWire, folderFromWire, foldersFromWire, publicationFromWire, publicationsFromWire, tagFromWire, tagsFromWire, type CloudBackend, type FactsChange, type Published, type Sidecar, type WireAccount, type WireConfig, type WireSignIn } from './cloud';
 
 /** A system sharing service for a picture: its title (what `shareFile` takes) and its icon as a PNG data URL. */
 /** "Record sized window": the window `id` made `width` x `height` pixels of video (`record_screen`'s `sized`). */
@@ -135,7 +135,9 @@ export interface Backend {
   cloudSignIn?: CloudBackend['cloudSignIn'];
   cloudSignInStatus?: CloudBackend['cloudSignInStatus'];
   cloudSignInCancel?: CloudBackend['cloudSignInCancel'];
+  cloudSignInCode?: CloudBackend['cloudSignInCode'];
   cloudSignOut?: CloudBackend['cloudSignOut'];
+  cloudDeleteAccount?: CloudBackend['cloudDeleteAccount'];
   cloudBillingPage?: CloudBackend['cloudBillingPage'];
   cloudOpenDocument?: CloudBackend['cloudOpenDocument'];
   cloudWebLink?: CloudBackend['cloudWebLink'];
@@ -510,10 +512,12 @@ class TauriBackend implements Backend {
   }
   cloudDelete(id: string) { return this.inv!<void>('cloud_delete', { id }); }
   cloudAccount() { return this.inv!<WireAccount | null>('cloud_account', {}); }
-  cloudSignIn(email: string, locale: string) { return this.inv!<{ request: string; code: string; expires_at: string }>('cloud_sign_in', { email, locale }); }
-  cloudSignInStatus(request: string) { return this.inv!<{ status: string; account?: WireAccount }>('cloud_sign_in_status', { request }); }
+  cloudSignIn(email: string, locale: string) { return this.inv!<WireSignIn>('cloud_sign_in', { email, locale }); }
+  cloudSignInStatus(request: string) { return this.inv!<WireSignIn>('cloud_sign_in_status', { request }); }
+  cloudSignInCode(request: string, code: string) { return this.inv!<WireSignIn>('cloud_sign_in_code', { request, code }); }
   cloudSignInCancel(request: string) { return this.inv!<void>('cloud_sign_in_cancel', { request }); }
   cloudSignOut() { return this.inv!<void>('cloud_sign_out', {}); }
+  cloudDeleteAccount() { return this.inv!<void>('cloud_delete_account', {}); }
   cloudBillingPage(interval: 'month' | 'year' | null, plan?: string | null) { return this.inv!<string>('cloud_billing_page', { interval, plan: plan ?? null }); }
   cloudConfig() { return this.inv!<WireConfig | null>('cloud_config', {}); }
   cloudOpenDocument(id: string, title: string) { return this.inv!<OpenedDocument>('cloud_open_document', { id, title }); }

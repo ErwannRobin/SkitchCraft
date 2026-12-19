@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   accountFromWire, buildSidecar, closeNotice, cloudErrorFix, cloudErrorMessage, cloudFixLabel, configFromWire, currentConfig, DEFAULT_CONFIG, expiryText, hasFullSyncConsent, isQuotaError, libraryPreview, rememberFullSyncConsent,
   batchResultsFromWire, foldersFromWire, tagKey, tagsFromWire, withTag,
+  codeDigits, codeResultFromWire, countdownText, pollSignIn, signInStartFromWire, signInStatusFromWire, type SignInStatus,
   limitsText, loadCloudConfig, planFacts, planOffers, publicationFromWire, publicationsFromWire, thumbnailOf, resetCloudConfig, setShareModePref, SHARE_MODE_PREF, shareModePref, titleFromName, visibleNotices, waitText, type Publication,
 } from './cloud';
 
@@ -360,5 +361,85 @@ describe('folders and tags from the service layer (5.3 R)', () => {
   it('reads the folder name limit from the configuration, with a default', () => {
     expect(configFromWire({ limits: { folder_name_length: 80 } }).limits.folderNameLength).toBe(80);
     expect(configFromWire({}).limits.folderNameLength).toBe(120);
+  });
+});
+
+describe('signing in (5.3 J)', () => {
+  it('reads the start of a sign-in, with the paces the service asks and sane bounds', () => {
+    expect(signInStartFromWire({ request: 'R', expires_at: '2026-12-01T12:10:00Z', poll_after: 5, resend_after: 30, later: 1 })).toEqual({
+      request: 'R', expiresAt: Date.parse('2026-12-01T12:10:00Z'), pollAfterMs: 5000, resendAfterMs: 30_000,
+    });
+    // An older answer (with the comparison code, no pace) still works; the code is not kept.
+    const old = signInStartFromWire({ request: 'R', code: 'ABCD', expires_at: 'soon' });
+    expect(old).toEqual({ request: 'R', expiresAt: null, pollAfterMs: 3000, resendAfterMs: 30_000 });
+    expect(signInStartFromWire({ request: 'R', poll_after: 0.01 }).pollAfterMs).toBe(1000);
+    expect(signInStartFromWire({ request: 'R', poll_after: 9999 }).pollAfterMs).toBe(60_000);
+    expect(() => signInStartFromWire({ code: 'x' })).toThrow();
+  });
+
+  it('reads the status; one it does not know is unknown', () => {
+    expect(signInStatusFromWire({ status: 'pending', poll_after: 2 })).toEqual({ status: 'pending', pollAfterMs: 2000 });
+    expect(signInStatusFromWire({ status: 'done', account: {} }).status).toBe('done');
+    expect(signInStatusFromWire({ status: 'approved_elsewhere' }).status).toBe('unknown');
+    expect(signInStatusFromWire(null)).toEqual({ status: 'unknown', pollAfterMs: 3000 });
+  });
+
+  it('reads the answer to a typed code', () => {
+    expect(codeResultFromWire({ status: 'done', account: {} })).toEqual({ state: 'done' });
+    expect(codeResultFromWire({ status: 'wrong_code', attempts_left: 3 })).toEqual({ state: 'wrong', attemptsLeft: 3 });
+    expect(codeResultFromWire({ status: 'wrong_code', attempts_left: null })).toEqual({ state: 'wrong', attemptsLeft: null });
+    expect(codeResultFromWire({ status: 'wrong_code', attempts_left: 0 })).toEqual({ state: 'expired' });
+    expect(codeResultFromWire({ status: 'expired' })).toEqual({ state: 'expired' });
+    expect(codeResultFromWire({ status: 'something_new' })).toEqual({ state: 'unknown' });
+  });
+
+  it('keeps the digits of a typed or pasted code, and counts down as m:ss', () => {
+    expect(codeDigits(' 042 917 ')).toBe('042917');
+    expect(codeDigits('Code: 042-917.')).toBe('042917');
+    expect(codeDigits('1234567')).toBe('123456');
+    expect(countdownText(600_000)).toBe('10:00');
+    expect(countdownText(61_500)).toBe('1:02');
+    expect(countdownText(-5)).toBe('0:00');
+  });
+
+  it('polls at the pace the service asks and stops on an unknown status (no endless wait)', async () => {
+    vi.useFakeTimers();
+    try {
+      const answers = [{ status: 'pending', poll_after: 5 }, { status: 'pending', poll_after: 5 }, { status: 'something_new', poll_after: 1 }];
+      const read = vi.fn(async () => signInStatusFromWire(answers.shift() ?? { status: 'pending' }));
+      const ended = vi.fn();
+      pollSignIn(read, 3000, ended);
+      await vi.advanceTimersByTimeAsync(2999);
+      expect(read).toHaveBeenCalledTimes(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(read).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(read).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(read).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(ended).toHaveBeenCalledWith('unknown');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(read).toHaveBeenCalledTimes(3);
+      expect(ended).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('stops when told, and retries a failed poll', async () => {
+    vi.useFakeTimers();
+    try {
+      let fail = true;
+      const read = vi.fn(async () => { if (fail) { fail = false; throw new Error('offline'); } return { status: 'done' as SignInStatus, pollAfterMs: 3000 }; });
+      const ended = vi.fn();
+      pollSignIn(read, 1000, ended);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(ended).toHaveBeenCalledWith('done');
+      const read2 = vi.fn(async () => ({ status: 'pending' as SignInStatus, pollAfterMs: 1000 }));
+      const stop = pollSignIn(read2, 1000, ended);
+      await vi.advanceTimersByTimeAsync(1000);
+      stop();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(read2).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
   });
 });

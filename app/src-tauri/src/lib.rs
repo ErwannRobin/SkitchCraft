@@ -166,6 +166,8 @@ pub fn run() {
             cloud_account::cloud_sign_in,
             cloud_account::cloud_sign_in_status,
             cloud_account::cloud_sign_in_cancel,
+            cloud_account::cloud_sign_in_code,
+            cloud_account::cloud_delete_account,
             cloud_account::cloud_sign_out,
             cloud_account::cloud_billing_page,
             cloud_account::cloud_web_link,

@@ -1,5 +1,5 @@
-// The e-mails of SkitchCraft Cloud: the sign-in mail (src/account.js), with one button and the code the app shows,
-// and the library mail (src/library.js). One branded layout. Built for e-mail clients: tables for layout, inline styles, a hosted logo (clients block data: images),
+// The e-mails of SkitchCraft Cloud: the sign-in mail (src/account.js), with the secret code to type in the app and one
+// button (issue #287, 3.7 and decision 22: the code is never in the subject nor in the preheader), and the library mail (src/library.js). One branded layout. Built for e-mail clients: tables for layout, inline styles, a hosted logo (clients block data: images),
 // and a plain-text version with the same content.
 import { escapeHtml } from "./share-public.js";
 import { RTL } from "../public/locales/index.js";
@@ -34,17 +34,32 @@ function common(t, minutes) {
 }
 
 /**
- * A branded mail, as HTML and plain text. `heading` and `intro` open it; `button` ({ label, link }) is the call to
- * action, `code` the verification code with its `codeCheck`; `minutes` adds what the link does and what to do when you
- * did not ask; `notes` are plain paragraphs in place of that.
+ * A branded mail, as HTML and plain text. `heading` and `intro` open it; `button` ({ label, link, intro? }) is the call
+ * to action; `code` ({ label, value, caption, warning }) a code to type, before the button; `minutes` adds what the link
+ * does and what to do when you did not ask, unless `reason` says it in one paragraph; `notes` are plain paragraphs in
+ * place of that. `preheader`: the line mail clients show after the subject (never a code).
  */
-function layout({ t, lang = "en", heading, intro, button, code, codeCheck, minutes, notes = [] }) {
+function layout({ t, lang = "en", heading, intro, button, code, minutes, reason, preheader: pre, notes = [] }) {
   const x = common(t, minutes);
   const dir = RTL.has(lang) ? "rtl" : "ltr";
   const align = dir === "rtl" ? "right" : "left";
   const link = button?.link;
   const parts = [p(x.hello), `<h1 style="margin:0 0 8px;font:600 22px/1.35 ${FONT};color:${INK};letter-spacing:-.3px">${e(heading)}</h1>`];
-  if (intro) parts.push(p(intro, `color:${MUTED};margin-bottom:28px`));
+  if (intro) parts.push(p(intro, `color:${MUTED};margin-bottom:${code ? 12 : 28}px`));
+  if (code) {
+    parts.push(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px"><tr>
+      <td style="background:#f4f4f6;border-radius:10px;padding:18px 20px" align="${align}">
+        <div style="font:500 13px/1.4 ${FONT};color:${MUTED};margin:0 0 6px">${e(code.label)}</div>
+        <div dir="ltr" style="font:700 32px/1.2 ${MONO};color:${INK};letter-spacing:8px">${e(code.value)}</div>
+      </td>
+    </tr></table>`, p(code.caption, `font-size:14px;color:${MUTED};margin-bottom:16px`),
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 28px"><tr>
+      <td style="border-${align}:3px solid ${BUTTON};background:#fff4f7;border-radius:6px;padding:12px 16px" align="${align}">
+        <p style="margin:0;font:600 14px/1.6 ${FONT};color:${INK}">${e(code.warning)}</p>
+      </td>
+    </tr></table>`);
+  }
+  if (button?.intro) parts.push(p(button.intro, `color:${MUTED};margin-bottom:8px`));
   if (button) {
     parts.push(`<table role="presentation" class="sc-btn" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 32px"><tr>
       <td align="center" bgcolor="${BUTTON}" style="border-radius:8px">
@@ -52,15 +67,8 @@ function layout({ t, lang = "en", heading, intro, button, code, codeCheck, minut
       </td>
     </tr></table>`);
   }
-  if (code) {
-    parts.push(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px"><tr>
-      <td style="background:#f4f4f6;border-radius:10px;padding:18px 20px" align="${align}">
-        <div style="font:500 13px/1.4 ${FONT};color:${MUTED};margin:0 0 6px">${e(t("Your verification code:"))}</div>
-        <div dir="ltr" style="font:700 28px/1.2 ${MONO};color:${INK};letter-spacing:6px">${e(code)}</div>
-      </td>
-    </tr></table>`, p(codeCheck, `font-size:14px;color:${MUTED};margin-bottom:28px`));
-  }
-  if (link) {
+  if (reason) parts.push(p(reason, `font-size:14px;color:${MUTED};margin-bottom:24px`));
+  else if (link) {
     parts.push(`<p style="margin:0 0 6px;font:600 14px/1.6 ${FONT};color:${INK}">${e(x.linkTitle)}</p>
     <ul style="margin:0 0 28px;padding:0 20px;font:14px/1.7 ${FONT};color:${MUTED}">
       <li>${e(x.once)}</li>
@@ -69,12 +77,12 @@ function layout({ t, lang = "en", heading, intro, button, code, codeCheck, minut
   }
   for (const note of notes) parts.push(p(note, `color:${MUTED}`));
   parts.push(`<div style="border-top:1px solid ${RULE};padding-top:24px">
-      ${link ? `<p style="margin:0 0 4px;font:600 14px/1.6 ${FONT};color:${INK}">${e(x.notYou)}</p>
+      ${link && !reason ? `<p style="margin:0 0 4px;font:600 14px/1.6 ${FONT};color:${INK}">${e(x.notYou)}</p>
       ${p(x.ignore, `font-size:14px;color:${MUTED};margin-bottom:24px`)}` : ""}
       ${p(x.thanks, "margin-bottom:0")}
       ${p(x.team, "margin-bottom:0;font-weight:600")}
     </div>`);
-  const preheader = [intro ?? notes[0], code ? `${t("Your verification code:")} ${code}` : ""].filter(Boolean).join(" ");
+  const preheader = pre ?? intro ?? notes[0] ?? "";
   const html = `<!doctype html>
 <html lang="${e(lang)}" dir="${dir}" xmlns="http://www.w3.org/1999/xhtml">
 <head>
@@ -124,24 +132,35 @@ function layout({ t, lang = "en", heading, intro, button, code, codeCheck, minut
   const text = [
     x.hello,
     intro ? `${heading}\n${intro}` : heading,
-    button && `${button.label}:\n${link}`,
-    code && `${t("Your verification code:")} ${code}\n${codeCheck}`,
-    link && `${x.linkTitle}\n- ${x.once}\n- ${x.expires}`,
+    code && `${code.label} ${code.value}\n${code.caption}\n\n${code.warning}`,
+    button && `${button.intro ? `${button.intro}\n` : ""}${button.label}:\n${link}`,
+    reason,
+    link && !reason && `${x.linkTitle}\n- ${x.once}\n- ${x.expires}`,
     ...notes,
-    link && `${x.notYou}\n${x.ignore}`,
+    link && !reason && `${x.notYou}\n${x.ignore}`,
     `${x.thanks}\n${x.team}\n${SITE}`,
   ].filter(Boolean).join("\n\n");
   return { html, text: `${text}\n` };
 }
 
-/** The sign-in mail of the app (src/account.js), for `link`, `code` and a lifetime of `minutes`, in language `lang`. */
-export function signInMail({ t, lang, link, code, minutes }) {
+/**
+ * The sign-in mail of the app (src/account.js): the secret `code` to type in the app, then `link` as the second way,
+ * both for `minutes`; `device` (the system that asked) and `when` (the time of the request, as text) say who asked.
+ */
+export function signInMail({ t, lang, link, code, device, when, minutes }) {
   return layout({
-    t, lang, minutes, code,
-    heading: t("You requested to sign in to SkitchCraft."),
-    intro: t("Click the button below to securely access your account."),
-    button: { label: t("Sign in to SkitchCraft"), link },
-    codeCheck: t("Before continuing, make sure the code displayed on the sign-in page matches this one."),
+    t, lang, minutes,
+    preheader: t("Your sign-in code works for {minutes} minutes. Never give it to anyone.", { minutes }),
+    heading: t("Your sign-in code"),
+    intro: t("Type this code in SkitchCraft, on the device that asked:"),
+    code: {
+      label: t("Your verification code:"),
+      value: code,
+      caption: t("Asked by SkitchCraft on {device}, {date}.", { device: device || "—", date: when }),
+      warning: t("Type this code only in SkitchCraft on your own device. Never give it to anyone, not even someone who says they work for SkitchCraft."),
+    },
+    button: { label: t("Sign in to SkitchCraft"), link, intro: t("Or sign in with this button, on the same device:") },
+    reason: t("The code and the button work once, for {minutes} minutes. Didn’t ask to sign in? Ignore this mail: nobody can sign in without them.", { minutes }),
   });
 }
 

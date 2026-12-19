@@ -7,6 +7,9 @@ import { runShareJobs } from "./share-jobs.js";
 import { setPlan, solidPng, stripHeight, stripLabel } from "./share-plans.js";
 import { stripeForm, verifyStripeSignature } from "./billing.js";
 import { inspectImage } from "./share-image.js";
+import { newSignInCode } from "./account.js";
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync, readdirSync } from "node:fs";
 
 const DAY = 24 * 3600_000;
 const ORIGIN = "https://skitchcraft.example";
@@ -36,17 +39,21 @@ async function publish(env, bytes = makePng(40, 30), options = {}) {
 const path = (url) => new URL(url).pathname;
 const accountEnv = (extra = {}) => makeShareEnv({ EMAIL: fakeEmail(), ...extra });
 
+/** The 6-digit code of a sign-in mail (its plain-text version). */
+const mailedCode = (mail) => /\b(\d{6})\b/.exec(mail.text)[1];
+
 /** Asks for a sign-in, confirms the mailed link on its page, and polls once: the device is signed in. */
 async function signIn(env, key = DEVICE_KEY, email = "ada@example.com") {
   const asked = await api(env, "/api/account/sign-in", { key, method: "POST", body: { email, device: "macOS", locale: "fr" } });
   assert.equal(asked.status, 202);
-  const { request, code } = await asked.json();
+  const { request } = await asked.json();
   const mail = env.EMAIL.sent.at(-1);
+  const code = mailedCode(mail);
   const link = /https:\/\/\S+\/account\/confirm\?t=[A-Za-z0-9_-]{43}/.exec(mail.text)[0];
   const token = new URL(link).searchParams.get("t");
   const page = await get(env, path(link) + new URL(link).search);
   assert.equal(page.status, 200);
-  assert.ok((await page.text()).includes(code), "the page shows the app's code");
+  assert.ok(!(await page.text()).includes(code), "the page never shows the code");
   const confirmed = await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${token}` }));
   assert.equal(confirmed.status, 200);
   assert.ok((await confirmed.text()).includes('href="/library"'), "the signed-in page links to the web library");
@@ -64,17 +71,29 @@ test("sign-in by e-mail link: the link's page confirms with a POST, the app's po
 
   const asked = await api(env, "/api/account/sign-in", { method: "POST", body: { email: " Ada@Example.com ", device: "macOS", locale: "fr" } });
   assert.equal(asked.status, 202);
-  const { request, code } = await asked.json();
-  assert.match(code, /^[A-HJ-NP-Z2-9]{4}$/);
+  const answer = await asked.json();
+  const { request } = answer;
+  assert.deepEqual(Object.keys(answer).sort(), ["expires_at", "poll_after", "request", "resend_after"], "no code in the answer");
+  assert.equal(answer.poll_after, 3);
+  assert.equal(answer.resend_after, 30);
   const mail = env.EMAIL.sent[0];
+  const code = mailedCode(mail);
+  assert.match(code, /^\d{6}$/);
   assert.equal(mail.to, "ada@example.com");
   assert.equal(mail.subject, "Connectez-vous à SkitchCraft sur macOS", "in the app's language");
-  assert.ok(mail.text.includes(code));
+  assert.ok(!mail.subject.includes(code), "never in the subject");
+  const preheader = /<div style="display:none[^>]*>([^<]*)<\/div>/.exec(mail.html)[1];
+  assert.ok(preheader && !preheader.includes(code), "never in the preheader");
   assert.ok(mail.html.includes(code) && mail.html.includes("https://skitchcraft.com/img/icon.png"), "the code and the logo");
   assert.ok(mail.html.includes("Votre code de vérification"), "the mail's body in the app's language too");
+  // Only a keyed hash of the code is stored.
+  const stored = env.SHARE_DB.sqlite.prepare("SELECT * FROM sign_ins WHERE id = ?").get(request);
+  assert.ok(!Object.values(stored).some((v) => String(v).includes(code)), "the code is nowhere in the row");
+  assert.match(stored.code_hash, /^[0-9a-f]{64}$/);
   const link = /https:\/\/\S+\/account\/confirm\?t=\S+/.exec(mail.text)[0];
 
-  assert.equal((await (await api(env, `/api/account/sign-in/${request}`)).json()).status, "pending");
+  const pending = await (await api(env, `/api/account/sign-in/${request}`)).json();
+  assert.deepEqual(pending, { status: "pending", poll_after: 3 });
   // A mail scanner opens the link (GET): nobody is signed in.
   const page = await get(env, path(link) + new URL(link).search);
   assert.equal(page.headers.get("Cache-Control"), "no-store");
@@ -512,4 +531,199 @@ test("notices: from NOTICES, in the request's language, for everybody or for som
   assert.deepEqual(config.notices.map((n) => n.id), ["maint", "bad-url"], "plan notices are for accounts only");
   assert.equal(config.notices[0].text, "Maintenance tonight.");
   assert.deepEqual((await (await get(accountEnv({ NOTICES: "not json" }), "/api/share/config")).json()).notices, []);
+});
+
+// ---- the typed code (issue #287, 5.3 J) ----
+
+async function askCode(env, key = DEVICE_KEY, email = "ada@example.com") {
+  const asked = await api(env, "/api/account/sign-in", { key, method: "POST", body: { email, device: "macOS", locale: "en" } });
+  assert.equal(asked.status, 202);
+  const { request } = await asked.json();
+  return { request, code: mailedCode(env.EMAIL.sent.at(-1)) };
+}
+const typeCode = (env, request, code, key = DEVICE_KEY) => api(env, `/api/account/sign-in/${request}/code`, { key, method: "POST", body: { code } });
+const otherCode = (code) => String((Number(code) + 1) % 1_000_000).padStart(6, "0");
+
+test("typed code: the mailed code signs in the device that asked, as a poll would", async () => {
+  const env = accountEnv();
+  await publish(env);
+  const { request, code } = await askCode(env);
+  // Another device's key cannot use it, even with the right code.
+  assert.equal((await typeCode(env, request, code, OTHER_KEY)).status, 404);
+  const res = await typeCode(env, request, ` ${code.slice(0, 3)} ${code.slice(3)} `);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.status, "done");
+  assert.equal(body.account.signed_in, true);
+  assert.equal(body.account.email, "ada@example.com");
+  assert.equal(body.poll_after, 3);
+  assert.ok(!JSON.stringify(body).includes(code), "never in an answer");
+  // The link of the same mail now says signed in; the poll says done.
+  assert.equal((await (await api(env, `/api/account/sign-in/${request}`)).json()).status, "done");
+  assert.equal((await typeCode(env, request, "12a456")).status, 400, "a malformed code");
+});
+
+test("typed code: wrong codes count down, the fifth cancels the request", async () => {
+  const env = accountEnv();
+  const { request, code } = await askCode(env);
+  const wrong = otherCode(code);
+  for (let left = 4; left >= 0; left--) {
+    const res = await typeCode(env, request, wrong);
+    assert.equal(res.status, 400);
+    const body = await res.json();
+    assert.equal(body.error, "wrong_code");
+    assert.equal(body.attempts_left, left);
+    assert.equal(typeof body.message, "string");
+  }
+  const after = await typeCode(env, request, code);
+  assert.equal(after.status, 410, "even the right code: the request is cancelled");
+  assert.equal((await after.json()).error, "expired");
+  assert.equal((await (await api(env, `/api/account/sign-in/${request}`)).json()).status, "cancelled");
+  const link = /https:\/\/\S+\/account\/confirm\?t=\S+/.exec(env.EMAIL.sent[0].text)[0];
+  assert.equal((await get(env, path(link) + new URL(link).search)).status, 410, "the link of the cancelled request too");
+});
+
+test("typed code: works for 10 minutes; too many wrong codes are limited across requests", async () => {
+  const env = accountEnv();
+  const { request, code } = await askCode(env);
+  env.advance(10 * 60_000 + 1000);
+  const late = await typeCode(env, request, code);
+  assert.equal(late.status, 410);
+  assert.equal((await late.json()).error, "expired");
+
+  // 15 wrong codes from one device in an hour: then rate_limited, even for a new request.
+  for (let i = 0; i < 3; i++) {
+    const r = await askCode(env);
+    for (let j = 0; j < 5; j++) assert.equal((await typeCode(env, r.request, otherCode(r.code))).status, 400);
+  }
+  const r = await askCode(env);
+  const limited = await typeCode(env, r.request, r.code);
+  assert.equal(limited.status, 429);
+  assert.equal((await limited.json()).error, "rate_limited");
+  assert.ok(limited.headers.get("Retry-After"));
+  // The link still works.
+  const link = /https:\/\/\S+\/account\/confirm\?t=\S+/.exec(env.EMAIL.sent.at(-1).text)[0];
+  assert.equal((await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${new URL(link).searchParams.get("t")}` }))).status, 200);
+  assert.equal((await (await api(env, `/api/account/sign-in/${r.request}`)).json()).status, "done");
+});
+
+test("the link's page shows the device, the time and the account, and can refuse the request", async () => {
+  const env = accountEnv();
+  const { request } = await askCode(env);
+  const link = /https:\/\/\S+\/account\/confirm\?t=\S+/.exec(env.EMAIL.sent[0].text)[0];
+  const html = await (await get(env, path(link) + new URL(link).search)).text();
+  assert.ok(html.includes("SkitchCraft on macOS") && html.includes("ada@example.com") && html.includes('datetime="2026-12-01T12:00:00.000Z"'));
+  assert.ok(!html.includes("198.51.100"), "no address");
+  const refused = await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${new URL(link).searchParams.get("t")}&do=refuse` }));
+  assert.equal(refused.status, 200);
+  assert.equal(refused.headers.get("Set-Cookie"), null);
+  assert.equal((await (await api(env, `/api/account/sign-in/${request}`)).json()).status, "cancelled");
+});
+
+// ---- deleting the account (issue #287, 5.3 K) ----
+
+async function fullAccount(env) {
+  const { body: one } = await publish(env, makePng(40, 30));
+  await publish(env, makePng(41, 30));
+  await signIn(env);
+  const db = env.SHARE_DB.sqlite;
+  const owner = db.prepare("SELECT owner_id FROM accounts").get().owner_id;
+  const pub = db.prepare("SELECT id FROM publications WHERE public_id = ?").get(one.id).id;
+  db.prepare("INSERT INTO folders (id, owner_id, name, created_at, updated_at) VALUES ('f_1', ?, 'Work', 1, 1)").run(owner);
+  db.prepare("INSERT INTO tags (id, owner_id, name, name_key, color, created_at, updated_at) VALUES ('t_1', ?, 'Bug', 'bug', '#ff0000', 1, 1)").run(owner);
+  db.prepare("INSERT INTO publication_tags (publication_id, tag_id, created_at) VALUES (?, 't_1', 1)").run(pub);
+  db.prepare("INSERT INTO reports (publication_id, reason, ip_hash, created_at) VALUES (?, 'spam', 'x', 1)").run(pub);
+  db.prepare("INSERT INTO subscriptions (owner_id, stripe_subscription_id, stripe_customer_id, status, price_id, interval, updated_at) VALUES (?, 'sub_d', 'cus_d', 'active', 'price_y', 'year', 1)").run(owner);
+  db.prepare("UPDATE owners SET plan = 'pro' WHERE id = ?").run(owner);
+  return owner;
+}
+
+const remaining = (db, owner) => Object.fromEntries(["publications", "folders", "tags", "publication_tags", "reports", "slug_aliases", "namespace_aliases", "web_sessions", "web_links", "sign_ins", "subscriptions", "accounts"]
+  .map((table) => [table, db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n]));
+
+test("DELETE /api/account cancels the subscription and erases the account; its key is revoked", async () => {
+  const stripe = fakeStripe();
+  const env = accountEnv({ ...STRIPE_ENV, STRIPE_FETCH: stripe.fetch });
+  const owner = await fullAccount(env);
+  assert.ok(env.SHARE.objects.size > 0);
+  const db = env.SHARE_DB.sqlite;
+  db.exec("PRAGMA foreign_keys = ON"); // as D1 does
+  // A device that never signed in has no account to delete.
+  await publish(env, makePng(5, 5), { key: OTHER_KEY });
+  assert.equal((await api(env, "/api/account", { key: OTHER_KEY, method: "DELETE" })).status, 409);
+
+  const res = await api(env, "/api/account", { method: "DELETE" });
+  assert.equal(res.status, 204);
+  assert.deepEqual(stripe.calls.filter((c) => c.method === "DELETE").map((c) => c.path), ["/v1/subscriptions/sub_d"]);
+  const left = remaining(db, owner);
+  assert.equal(left.publications, 1, "only the other device's picture");
+  assert.deepEqual({ ...left, publications: 0 }, Object.fromEntries(Object.keys(left).map((k) => [k, 0])));
+  const row = db.prepare("SELECT kind, plan, deleted_at FROM owners WHERE id = ?").get(owner);
+  assert.equal(row.kind, "device");
+  assert.ok(row.deleted_at);
+  assert.equal(env.SHARE.objects.size > 0, true, "the other device's files stay");
+  assert.ok([...env.SHARE.objects.keys()].every((k) => !k.includes(owner)), "the account's files are gone");
+  const after = await api(env, "/api/account");
+  assert.equal(after.status, 401);
+  assert.equal((await after.json()).error, "key_revoked");
+});
+
+test("deleting an account: Stripe down deletes nothing; a subscription Stripe no longer knows is no obstacle", async () => {
+  const down = accountEnv({ ...STRIPE_ENV, STRIPE_FETCH: async () => new Response("{}", { status: 500 }) });
+  const owner = await fullAccount(down);
+  assert.equal((await api(down, "/api/account", { method: "DELETE" })).status, 503);
+  assert.equal(remaining(down.SHARE_DB.sqlite, owner).accounts, 1);
+  assert.equal((await api(down, "/api/account")).status, 200);
+
+  const gone = accountEnv({ ...STRIPE_ENV, STRIPE_FETCH: fakeStripe().fetch }); // answers 404 resource_missing
+  await fullAccount(gone);
+  assert.equal((await api(gone, "/api/account", { method: "DELETE" })).status, 204);
+});
+
+test("the web library deletes the account after asking twice, with no script", async () => {
+  const stripe = fakeStripe();
+  const env = accountEnv({ ...STRIPE_ENV, STRIPE_FETCH: stripe.fetch });
+  const owner = await fullAccount(env);
+  const linked = await (await api(env, "/api/account/web-link", { method: "POST" })).json();
+  const opened = await get(env, path(linked.url) + new URL(linked.url).search);
+  const cookie = /^(__Host-sc_library=[^;]*)/.exec(opened.headers.get("Set-Cookie"))[1];
+  const library = await (await get(env, "/library", { Cookie: cookie })).text();
+  assert.ok(library.includes('href="/library/delete-account"'));
+  const first = await (await get(env, "/library/delete-account", { Cookie: cookie })).text();
+  assert.ok(first.includes("Your 2 pictures, their links and editable copies") && first.includes("Your subscription, which ends today"));
+  const post = (form, origin = ORIGIN) => call(env, new Request(`${ORIGIN}/library/delete-account`, {
+    method: "POST", headers: { Cookie: cookie, Origin: origin, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(form).toString(),
+  }));
+  assert.ok((await (await post({ step: "confirm" })).text()).includes('name="email"'));
+  assert.equal((await post({ step: "delete", email: "ada@example.com" }, "https://evil.example")).status, 403);
+  assert.ok((await (await post({ step: "delete", email: "bob@example.com" })).text()).includes("Nothing was deleted"));
+  assert.equal(remaining(env.SHARE_DB.sqlite, owner).accounts, 1);
+  const done = await post({ step: "delete", email: " Ada@Example.com " });
+  assert.equal(done.status, 200);
+  assert.match(done.headers.get("Set-Cookie"), /Max-Age=0/);
+  assert.equal(remaining(env.SHARE_DB.sqlite, owner).accounts, 0);
+  assert.equal(stripe.calls.filter((c) => c.method === "DELETE").length, 1);
+  assert.ok(!(await (await get(env, "/library", { Cookie: cookie })).text()).includes("ada@example.com"), "signed out");
+});
+
+test("sign-in codes: 6 digits, spread over all of them", () => {
+  const seen = new Set();
+  for (let i = 0; i < 2000; i++) {
+    const code = newSignInCode();
+    assert.match(code, /^\d{6}$/);
+    seen.add(code[0]);
+  }
+  assert.equal(seen.size, 10, "every first digit, 0 included");
+});
+
+test("migration 0006 is additive: the previous Worker's sign-in insert still works", () => {
+  const dir = new URL("../migrations/", import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+  const at = files.indexOf("0006_sign_in_code_account_deletion.sql");
+  const db = new DatabaseSync(":memory:");
+  for (const f of files.slice(0, at + 1)) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  db.prepare("INSERT INTO sign_ins (id, token_hash, email, key_hash, code, device_label, locale, ip_hash, created_at, expires_at) VALUES ('r', 't', 'e', 'k', 'ABCD', '', 'en', 'i', 1, 2)").run();
+  assert.deepEqual({ ...db.prepare("SELECT code_hash, code_attempts FROM sign_ins").get() }, { code_hash: null, code_attempts: 0 });
+  db.prepare("INSERT INTO owners (id, namespace, created_at) VALUES ('o', 'u-x', 1)").run();
+  assert.equal(db.prepare("SELECT deleted_at FROM owners").get().deleted_at, null);
 });

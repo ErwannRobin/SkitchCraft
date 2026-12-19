@@ -65,8 +65,10 @@ export const DEFAULT_LIMITS = {
   studioStorageBytes: 500 * 1024 ** 3,
   quotaGraceDays: 14,
   watermarkBatch: 20,
-  // Sign-in by e-mail link (src/account.js).
+  // Sign-in by e-mail link: the library's mail (src/library.js), and the app's request with its typed code
+  // (src/account.js; the link and the code of one request last as long).
   signInMinutes: 30,
+  signInCodeMinutes: 10,
   signInsEmailHour: 5,
   signInsIpHour: 20,
   signInsDeviceHour: 10,

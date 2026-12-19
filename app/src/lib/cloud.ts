@@ -52,10 +52,16 @@ export interface CloudBackend {
   cloudRename(id: string, title: string): Promise<Publication>;
   /** The account as the service describes it (snake_case), or null when this device never used the service. */
   cloudAccount(): Promise<WireAccount | null>;
-  cloudSignIn(email: string, locale: string): Promise<{ request: string; code: string; expires_at: string }>;
-  cloudSignInStatus(request: string): Promise<{ status: string; account?: WireAccount }>;
+  /** Mails a link and a code; read the answer with `signInStartFromWire`. The app never gets the code. */
+  cloudSignIn(email: string, locale: string): Promise<WireSignIn>;
+  /** Read with `signInStatusFromWire`. */
+  cloudSignInStatus(request: string): Promise<WireSignIn>;
+  /** The code of the mail, typed by the person; read with `codeResultFromWire`. */
+  cloudSignInCode(request: string, code: string): Promise<WireSignIn>;
   cloudSignInCancel(request: string): Promise<void>;
   cloudSignOut(): Promise<void>;
+  /** Deletes the account (subscription, pictures, folders, tags, devices); the device key is forgotten. */
+  cloudDeleteAccount(): Promise<void>;
   /**
    * A Stripe page: checkout of `plan` (an id of the configuration; none: Pro) for `interval`, or the customer portal for
    * null. Not in the Mac App Store build.
@@ -316,6 +322,97 @@ export async function loadCloudConfig(fetch: (() => Promise<WireConfig | null>) 
 }
 /** Forgets the configuration held in memory (tests). */
 export const resetCloudConfig = () => { lastConfig = null; };
+
+// ---- signing in (5.3 J) ----
+
+/** A sign-in answer as the service sends it (snake_case). */
+export type WireSignIn = Record<string, unknown>;
+export interface SignInStart {
+  request: string;
+  /** When the code and the link stop working (ms since 1970); null when not said. */
+  expiresAt: number | null;
+  /** How long to wait between two polls, and before "Send again" (ms). */
+  pollAfterMs: number;
+  resendAfterMs: number;
+}
+/** The states a sign-in can be in; `unknown`: a status this version does not know, so it stops waiting. */
+export type SignInStatus = 'pending' | 'done' | 'expired' | 'cancelled' | 'unknown';
+export type CodeResult =
+  | { state: 'done' }
+  | { state: 'wrong'; attemptsLeft: number | null }
+  | { state: 'expired' }
+  | { state: 'unknown' };
+
+const DEFAULT_POLL_MS = 3000;
+/** Seconds from the service, as milliseconds within [min, max]; `fallback` when missing or not a number. */
+const secondsMs = (v: unknown, fallback: number, min: number, max: number) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v * 1000)) : fallback;
+export const pollAfterMs = (v: unknown) => secondsMs(v, DEFAULT_POLL_MS, 1000, 60_000);
+
+export function signInStartFromWire(w: unknown): SignInStart {
+  const o = obj(w);
+  if (typeof o.request !== 'string' || !o.request) throw new Error('bad_answer');
+  const expires = typeof o.expires_at === 'string' ? Date.parse(o.expires_at) : NaN;
+  return {
+    request: o.request,
+    expiresAt: Number.isNaN(expires) ? null : expires,
+    pollAfterMs: pollAfterMs(o.poll_after),
+    resendAfterMs: secondsMs(o.resend_after, 30_000, 0, 600_000),
+  };
+}
+
+const SIGN_IN_STATUSES: readonly SignInStatus[] = ['pending', 'done', 'expired', 'cancelled'];
+export function signInStatusFromWire(w: unknown): { status: SignInStatus; pollAfterMs: number } {
+  const o = obj(w);
+  const status = SIGN_IN_STATUSES.find((s) => s === o.status) ?? 'unknown';
+  return { status, pollAfterMs: pollAfterMs(o.poll_after) };
+}
+
+export function codeResultFromWire(w: unknown): CodeResult {
+  const o = obj(w);
+  if (o.status === 'done') return { state: 'done' };
+  if (o.status === 'expired' || o.status === 'cancelled') return { state: 'expired' };
+  if (o.status === 'wrong_code') {
+    const left = typeof o.attempts_left === 'number' && Number.isFinite(o.attempts_left) ? Math.max(0, Math.floor(o.attempts_left)) : null;
+    return left === 0 ? { state: 'expired' } : { state: 'wrong', attemptsLeft: left };
+  }
+  return { state: 'unknown' };
+}
+
+/**
+ * Polls a sign-in at the pace the service asks (`poll_after`) until it is no longer pending, then calls `ended` once
+ * with its status: done, expired, cancelled, or unknown (a status this version does not know: polling stops, so the
+ * app never waits forever). A failed poll is tried again at the last pace. Returns a function that stops polling.
+ */
+export function pollSignIn(
+  read: () => Promise<{ status: SignInStatus; pollAfterMs: number }>,
+  firstMs: number,
+  ended: (status: Exclude<SignInStatus, 'pending'>) => void,
+): () => void {
+  let stop = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let pace = firstMs;
+  const next = () => { if (!stop) timer = setTimeout(poll, pace); };
+  const poll = () => {
+    read().then(({ status, pollAfterMs }) => {
+      if (stop) return;
+      pace = pollAfterMs;
+      if (status === 'pending') next();
+      else { stop = true; ended(status); }
+    }, next);
+  };
+  next();
+  return () => { stop = true; clearTimeout(timer); };
+}
+
+/** What the person typed or pasted, as digits only (at most 6). */
+export const codeDigits = (text: string) => text.replace(/\D/g, '').slice(0, 6);
+
+/** A duration as m:ss (a countdown). */
+export function countdownText(ms: number): string {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
 
 // ---- the account (stage 2) ----
 

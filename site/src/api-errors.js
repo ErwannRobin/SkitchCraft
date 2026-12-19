@@ -46,12 +46,14 @@ export const ERROR_MESSAGES = {
   no_subscription: "This account has no subscription.",
   plan_unavailable: "This plan cannot be bought right now.",
   mail_failed: "The sign-in e-mail could not be sent. Try again later.",
+  wrong_code: "This code is not right.",
+  expired: "This sign-in request has expired. Ask for a new code.",
 };
 
 /**
  * Every error answer of the API. `extra`: `action` ({ label, url }), `retryAfter` (seconds; also sent as the
- * Retry-After header), `docsUrl`, `message` (else the sentence of the code). A Retry-After header given in `headers`
- * is repeated in the body.
+ * Retry-After header), `docsUrl`, `message` (else the sentence of the code), `fields` (more fields of this code, such as
+ * `attempts_left` of `wrong_code`). A Retry-After header given in `headers` is repeated in the body.
  */
 export function apiError(code, status, headers = {}, extra = {}) {
   const body = { error: code };
@@ -65,6 +67,7 @@ export function apiError(code, status, headers = {}, extra = {}) {
     out["Retry-After"] = String(body.retry_after);
   }
   if (extra.docsUrl) body.docs_url = extra.docsUrl;
+  if (extra.fields) Object.assign(body, extra.fields);
   return json(body, status, out);
 }
 

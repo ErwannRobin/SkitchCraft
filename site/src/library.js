@@ -13,12 +13,13 @@
 //   GET  /library/confirm?t=…, POST  the mailed link's page, then signs in
 //   GET  /library/open?t=…           the app's link: signs in
 //   POST /library/action             delete, rename, sign-out, checkout-month, checkout-year, portal
+//   GET  /library/delete-account     asks twice (what is erased, then the e-mail address), with no script; POST deletes
 //   GET  /library/document/<id>      the editable document of a full-sync share (a download)
 import { json, normalizeEmail } from "./shared.js";
 import { apiError } from "./api-errors.js";
 import { bearerKey, ipHash, isPublicId, randomString, sha256Hex } from "./share-ids.js";
 import { PUBLIC_FIELDS, cleanTitle, describeOwned, documentResponse, endPublication, keyRevoked, limits, logEvent, ownerOfKey, revokedKey, setTitle } from "./share.js";
-import { accountState, translator } from "./account.js";
+import { accountState, deleteAccount, translator } from "./account.js";
 import { countryOf, handleCheckout, handlePortal } from "./billing.js";
 import { escapeHtml, htmlResponse, pageLanguage, shell } from "./share-public.js";
 import { libraryMail } from "./sign-in-mail.js";
@@ -204,6 +205,7 @@ async function libraryPage(request, env, session, lang) {
   }
   if (account.purchases && account.signed_in && account.subscription) buttons.push(actionForm("portal", "", t("Manage subscription")));
   buttons.push(actionForm("sign-out", "", t("Sign out")));
+  if (account.signed_in) buttons.push(`<a class="sc-button sc-danger" href="/library/delete-account">${escapeHtml(t("Delete account"))}</a>`);
 
   const option = (v, label) => `<option value="${v}"${v === sort ? " selected" : ""}>${escapeHtml(label)}</option>`;
   const body = `<h1 class="sc-title">${escapeHtml(t("Your SkitchCraft library"))}</h1>
@@ -375,6 +377,50 @@ async function handleAction(request, env, ctx, session, url) {
   return redirect("/library");
 }
 
+/**
+ * /library/delete-account (issue #287, 5.3 K): GET says what is erased; POST step=confirm asks for the e-mail address;
+ * POST step=delete with the right address deletes the account (src/account.js, deleteAccount) and ends this session.
+ * Only an account can be deleted: a device that never signed in has nothing to delete here.
+ */
+async function handleDeleteAccountPage(request, env, ctx, session, lang, url) {
+  const t = await translator(lang);
+  const title = t("Delete account");
+  if (!session || session.owner.kind !== "account") return redirect("/library");
+  const account = await accountState(env, session.owner, null, lang);
+  const ask = (body) => page(request, 200, lang, title, `<section class="sc-card">
+<h1 class="sc-title">${escapeHtml(t("Delete your account?"))}</h1>
+${body}
+<p><a class="sc-button" href="/library">${escapeHtml(t("Cancel"))}</a></p>
+</section>`);
+  const erased = `<p>${escapeHtml(t("This erases, for good:"))}</p>
+<ul>
+<li>${escapeHtml(t("Your {n} pictures, their links and editable copies", { n: account.storage.count }))}</li>
+<li>${escapeHtml(t("Your folders and tags"))}</li>
+${account.subscription && account.subscription.status !== "canceled" ? `<li>${escapeHtml(t("Your subscription, which ends today"))}</li>` : ""}
+</ul>
+<p class="sc-note-left">${escapeHtml(t("Links stop working at once. Copies in our backups are erased within 30 days."))}</p>`;
+  const form = (step, inner, label, cls = "") => `<form class="sc-form" method="post" action="/library/delete-account"><input type="hidden" name="step" value="${step}">${inner}<button class="sc-button ${cls}" type="submit">${escapeHtml(label)}</button></form>`;
+  const typeForm = (note = "") => ask(`${note ? `<p class="sc-warn" role="alert">${escapeHtml(note)}</p>` : ""}${form("delete", `<label><span>${escapeHtml(t("Type your e-mail address to confirm"))}</span><input type="email" name="email" required maxlength="254" autocomplete="off"></label>`, t("Delete my account"), "sc-danger")}`);
+  if (request.method === "GET" || request.method === "HEAD") return ask(`${erased}${form("confirm", "", t("Continue"))}`);
+  if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "GET, POST" } });
+  if (!fromThisSite(request, url)) return new Response("Forbidden\n", { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8", ...NO_STORE } });
+  const data = await readForm(request);
+  if (!data) return new Response(null, { status: 413 });
+  if (data.get("step") !== "delete") return typeForm();
+  if (normalizeEmail(data.get("email")) !== account.email) return typeForm(t("The address does not match. Nothing was deleted."));
+  try {
+    await deleteAccount(env, ctx, session.owner.id);
+  } catch (error) {
+    console.error("account deletion failed", error?.name, String(error?.message).slice(0, 80));
+    return typeForm(t("This did not work. Try again later."));
+  }
+  return page(request, 200, lang, title, `<section class="sc-card">
+<p class="sc-check" aria-hidden="true">✓</p>
+<h1 class="sc-title">${escapeHtml(t("Account deleted"))}</h1>
+<p>${escapeHtml(t("Your account is deleted. Copies in our backups are erased within 30 days."))}</p>
+</section>`, { "Set-Cookie": setCookie("", 0) });
+}
+
 export async function handleLibrary(request, env, ctx) {
   const url = new URL(request.url);
   const lang = pageLanguage(request);
@@ -420,6 +466,7 @@ export async function handleLibrary(request, env, ctx) {
       }
       return redirect("/library", { "Set-Cookie": await startSession(env, row.owner_id) });
     }
+    if (path === "/library/delete-account") return await handleDeleteAccountPage(request, env, ctx, await sessionOf(request, env), lang, url);
     if (path === "/library/action") {
       if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
       return await handleAction(request, env, ctx, await sessionOf(request, env), url);

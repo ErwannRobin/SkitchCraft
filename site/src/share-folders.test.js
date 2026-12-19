@@ -45,7 +45,8 @@ const tagPath = (name) => `/api/share/tags/${encodeURIComponent(name)}`;
 
 test("the migration adds folders and tags on top of 0004, and the previous Worker's writes still work", () => {
   const dir = new URL("../migrations/", import.meta.url);
-  const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+  const all = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+  const files = all.slice(0, all.indexOf("0005_folders_tags.sql") + 1);
   assert.equal(files.at(-1), "0005_folders_tags.sql");
   const db = new DatabaseSync(":memory:");
   for (const f of files.slice(0, -1)) db.exec(readFileSync(new URL(f, dir), "utf8"));

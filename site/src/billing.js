@@ -122,6 +122,20 @@ async function stripe(env, method, path, params) {
   return body;
 }
 
+/**
+ * Cancels a subscription at once, with no refund (issue #287, 5.3 K: the account is being deleted). A subscription
+ * Stripe no longer knows counts as cancelled; any other failure throws, so that the caller deletes nothing.
+ */
+export async function cancelSubscriptionNow(env, subscriptionId) {
+  if (!env.STRIPE_SECRET_KEY) throw new Error("stripe not configured");
+  const response = await (env.STRIPE_FETCH ?? fetch)(`${STRIPE}/subscriptions/${encodeURIComponent(subscriptionId)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}` },
+  });
+  if (response.ok || response.status === 404) return;
+  throw new Error(`stripe ${response.status}`);
+}
+
 async function accountOf(env, ownerId) {
   return env.SHARE_DB.prepare("SELECT a.email, a.stripe_customer_id, o.plan FROM accounts a JOIN owners o ON o.id = a.owner_id WHERE a.owner_id = ?").bind(ownerId).first();
 }
