@@ -12,7 +12,7 @@ import { t } from '../i18n';
 import { CloseIcon } from '../ui/icons';
 import { useModal } from '../ui/useModal';
 import {
-  closeNotice, cloudErrorFix, cloudErrorMessage, cloudFixLabel, currentConfig, daysText, libraryPreview, planFacts, planOffers, sizeText, visibleNotices,
+  closeNotice, cloudErrorFix, cloudErrorMessage, cloudFixLabel, currentConfig, daysText, libraryPreview, planFacts, planOffers, sizeText, thumbnailOf, visibleNotices,
   type CloudAccount, type CloudConfig, type CloudFix, type Publication,
 } from '../lib/cloud';
 import './session.css';
@@ -250,7 +250,7 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
             <ul className="links-grid">
               {items.map((x) => (
                 <li key={x.id} className="links-card">
-                  <img className="links-thumb" src={x.rawUrl} alt="" loading="lazy" />
+                  {thumbnailOf(x) ? <img className="links-thumb" src={thumbnailOf(x)!} alt="" loading="lazy" /> : <span className="links-thumb links-thumb-generic" aria-hidden="true" />}
                   <span className="links-title" title={x.title}>{x.title || t('Untitled')}</span>
                   <span className="links-meta">
                     {dateOf(x.createdAt)} · {t('{n} views', { n: x.views })}

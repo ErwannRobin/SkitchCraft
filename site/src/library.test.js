@@ -206,7 +206,10 @@ test("the web library: changes need a page of this site, and act on the owner's 
   assert.equal(renamed.status, 303);
   const [after] = (await (await api(env, "/api/share/exports")).json()).exports;
   assert.equal(after.title, "New title");
-  assert.equal(after.url, mine.url, "the address stays");
+  assert.notEqual(after.url, mine.url, "the slug follows the title");
+  assert.equal(after.permanent_url, mine.permanent_url, "the permanent address stays");
+  const former = await page(env, new URL(mine.url).pathname);
+  assert.deepEqual([former.status, former.headers.get("Location")], [301, after.url], "the former address redirects");
 
   // Another owner's picture: nothing happens.
   await page(env, "/library/action", { cookie, method: "POST", form: { do: "delete", id: theirs.id } });

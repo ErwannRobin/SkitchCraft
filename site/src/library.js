@@ -17,7 +17,7 @@
 import { json, normalizeEmail } from "./shared.js";
 import { apiError } from "./api-errors.js";
 import { bearerKey, ipHash, isPublicId, randomString, sha256Hex } from "./share-ids.js";
-import { PUBLIC_FIELDS, cleanTitle, describe, documentResponse, endPublication, keyRevoked, limits, logEvent, ownerOfKey, revokedKey } from "./share.js";
+import { PUBLIC_FIELDS, cleanTitle, describeOwned, documentResponse, endPublication, keyRevoked, limits, logEvent, ownerOfKey, revokedKey, setTitle } from "./share.js";
 import { accountState, translator } from "./account.js";
 import { countryOf, handleCheckout, handlePortal } from "./billing.js";
 import { escapeHtml, htmlResponse, pageLanguage, shell } from "./share-public.js";
@@ -183,7 +183,8 @@ async function libraryPage(request, env, session, lang) {
     env.SHARE_DB.prepare(`SELECT ${PUBLIC_FIELDS} FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.owner_id = ? AND p.status != 'deleted' ORDER BY p.created_at DESC LIMIT ?`)
       .bind(owner.id, limits(env).listLimit).all(),
   ]);
-  const all = list.results.map((r) => ({ ...describe(url.origin, r), page_views: r.page_views, raw_hits: r.raw_hits }));
+  // TODO(#287 package 6): page with listPublications (src/share.js) instead of the first listLimit pictures.
+  const all = await Promise.all(list.results.map((r) => describeOwned(env, url.origin, r)));
   const q = (url.searchParams.get("q") ?? "").slice(0, 200);
   const sort = SORTS.includes(url.searchParams.get("sort")) ? url.searchParams.get("sort") : "newest";
   const items = filterItems(all, q, sort);
@@ -247,7 +248,7 @@ function itemHtml(x, t, lang) {
   ];
   const title = x.title || t("Untitled");
   return `<li class="sc-item${live ? "" : " sc-ended"}">
-${live ? `<a class="sc-thumb" href="${escapeHtml(x.url)}"><img src="${escapeHtml(x.raw_url)}" alt="" loading="lazy" width="${x.width}" height="${x.height}"></a>` : `<span class="sc-thumb"></span>`}
+${live ? `<a class="sc-thumb" href="${escapeHtml(x.url)}"><img src="${escapeHtml(x.thumb_url)}" alt="" loading="lazy" width="${x.width}" height="${x.height}"></a>` : `<span class="sc-thumb"></span>`}
 <div class="sc-item-body">
 <h2 class="sc-item-title">${escapeHtml(title)}${status ? ` <span class="sc-badge">${escapeHtml(status)}</span>` : ""}${x.editable ? ` <span class="sc-badge sc-badge-sync">${escapeHtml(t("Full sync"))}</span>` : ""}</h2>
 ${live ? `<p class="sc-link"><a href="${escapeHtml(x.url)}">${escapeHtml(x.url)}</a></p>` : ""}
@@ -358,7 +359,9 @@ async function handleAction(request, env, ctx, session, url) {
   if (action === "rename") {
     if (!isPublicId(id)) return redirect("/library");
     const title = cleanTitle(form.get("title") ?? "", limits(env).maxTitle);
-    await env.SHARE_DB.prepare("UPDATE publications SET title = ? WHERE public_id = ? AND owner_id = ? AND status = 'active'").bind(title, id, owner.id).run();
+    // As PATCH /api/share/exports/<id>: the slug follows the title, the former address redirects to the new one.
+    const row = await env.SHARE_DB.prepare("SELECT id, owner_id, slug, title FROM publications WHERE public_id = ? AND owner_id = ? AND status = 'active'").bind(id, owner.id).first();
+    if (row) await setTitle(env, row, title);
     return redirect("/library?done=renamed");
   }
   if (action === "checkout-month" || action === "checkout-year" || action === "portal") {

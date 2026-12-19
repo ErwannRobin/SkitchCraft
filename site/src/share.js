@@ -3,8 +3,12 @@
 // src/share-plans.js, src/billing.js). API, under /api/share (bearer device key except reports):
 //   POST   /api/share/exports        publish a picture (multipart: `image` file, `meta` JSON, optional `document`: the
 //                                    editable .skitchcraft of a full-sync share) → 201 (200: same picture)
-//   GET    /api/share/exports        the device's publications
+//   GET    /api/share/exports        the device's publications, by page: ?limit=&cursor=&q=&sort=&folder=&tag= →
+//                                    {exports, next_cursor, total} (no parameter: the newest first, as before)
+//   PATCH  /api/share/exports/<id>   change its facts: {title?, folder_id?, tags?} → the publication
+//   POST   /api/share/exports/batch  one change for many: {ids, change} → {results: [{id, ok, error?}]}
 //   DELETE /api/share/exports/<id>   delete one → 204; its addresses answer 410
+//   GET    /api/share/thumb/<id>?e=…&s=…  the owner's thumbnail (a signed address from the list; not a view)
 //   GET    /api/share/exports/<id>/document  the editable document of a full-sync share (its owner only)
 //   POST   /api/share/reports        report a publication (public, from the share page)
 //   GET    /api/share/oembed?url=…   oEmbed for unfurls (public)
@@ -12,9 +16,9 @@
 import { json } from "./shared.js";
 import { apiError } from "./api-errors.js";
 import { clientLabel, clientOf } from "./client.js";
-import { bearerKey, ipHash, isPublicId, keyHash, newInternalId, newNamespace, newPublicId, newSlug, sha256Hex } from "./share-ids.js";
+import { bearerKey, ipHash, isPublicId, keyHash, newInternalId, newNamespace, newPublicId, newSlug, sha256Hex, slugBase } from "./share-ids.js";
 import { FORMATS, ImageError, inspectImage } from "./share-image.js";
-import { desiredRecipe, makeRendition, storageLimit, storageUsed } from "./share-plans.js";
+import { desiredRecipe, isPaid, makeRendition, storageLimit, storageUsed } from "./share-plans.js";
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -38,7 +42,11 @@ export const DEFAULT_LIMITS = {
   retentionDays: 365,
   graceDays: 30,
   eventDays: 30,
+  // GET /exports (5.3 G): the page size when the request names none (today's whole list: S3), and the largest page.
   listLimit: 500,
+  listMax: 500,
+  // POST /exports/batch: ids at most (decision 9).
+  batchMax: 500,
   reportsIpHour: 10,
   // Stage 2: storage per plan (the masters' bytes of live pictures), the grace period after going back to Free, and
   // how many strips a plan change renders at once (the daily job renders the rest).
@@ -224,11 +232,17 @@ export function cleanTitle(value, max) {
 
 export const PUBLIC_FIELDS = `p.public_id, p.slug, p.status, p.title, p.format, p.width, p.height, p.bytes, p.rendition_format,
   p.rendition_width, p.rendition_height, p.rendition_bytes, p.created_at, p.last_viewed_at, p.expires_at, p.page_views,
-  p.raw_hits, p.recipe, p.document_bytes, p.document_updated_at, o.namespace, o.plan`;
+  p.raw_hits, p.recipe, p.document_bytes, p.document_updated_at, p.updated_at, p.document_version, o.namespace, o.plan`;
+
+/** What a publication is. Only pictures today; a later kind (video…) is shown by older apps as a generic card. */
+export const KIND_IMAGE = "image";
+const iso = (t) => (t ? new Date(t).toISOString() : null);
 
 export function describe(origin, row) {
+  const editable = Number(row.document_bytes ?? 0) > 0;
   return {
     id: row.public_id,
+    kind: KIND_IMAGE,
     title: row.title,
     status: row.status,
     ...addresses(origin, row),
@@ -236,17 +250,92 @@ export function describe(origin, row) {
     width: row.rendition_width,
     height: row.rendition_height,
     bytes: row.rendition_bytes,
-    created_at: new Date(row.created_at).toISOString(),
-    last_viewed_at: row.last_viewed_at ? new Date(row.last_viewed_at).toISOString() : null,
+    created_at: iso(row.created_at),
+    // The last change of its facts or of its editable copy (5.3 F).
+    updated_at: iso(Math.max(row.created_at, row.updated_at ?? 0, row.document_updated_at ?? 0)),
+    last_viewed_at: iso(row.last_viewed_at),
     // A Pro owner's pictures do not expire while subscribed.
-    expires_at: row.expires_at && row.plan === "free" ? new Date(row.expires_at).toISOString() : null,
-    views: row.page_views + row.raw_hits,
+    expires_at: row.expires_at && row.plan === "free" ? iso(row.expires_at) : null,
+    // Views of the share page and of the file, apart; `views` is their sum (kept: S1).
+    views: Number(row.page_views ?? 0) + Number(row.raw_hits ?? 0),
+    page_views: Number(row.page_views ?? 0),
+    raw_hits: Number(row.raw_hits ?? 0),
     watermarked: row.recipe !== "none",
+    // The file's version: 1 until a picture can be replaced (S5: a new endpoint then).
+    version: 1,
     // Full sync: the owner can download the editable document (never public).
-    editable: Number(row.document_bytes ?? 0) > 0,
+    editable,
     document_bytes: Number(row.document_bytes ?? 0),
-    document_updated_at: row.document_updated_at ? new Date(row.document_updated_at).toISOString() : null,
+    document_updated_at: iso(row.document_updated_at),
+    // The `.skitchcraft` version of the editable copy, so an older app can say it needs a newer one before it
+    // downloads. Copies sent before the version was recorded are all version 1.
+    document_version: editable ? Number(row.document_version ?? 1) : null,
+    // Folders and tags (5.3 R): reserved here, stored from mission 1.4.
+    folder_id: null,
+    tags: [],
   };
+}
+
+// ---- thumbnails (5.3 F) ----
+// The owner's lists show a thumbnail through an opaque signed address: it is not a view (it neither counts nor moves the
+// expiry) and it needs no key, so an <img> can load it. It is valid until the end of the next UTC day, so the address
+// stays the same for a day and the browser's cache works.
+// TODO(#287 package 2): serve a small rendition (a thumbnail recipe made with Cloudflare Images); today it is the
+// rendition the public addresses serve.
+const THUMB_SIGNATURE = 32;
+let thumbKey = null;
+
+async function thumbSignature(env, text) {
+  if (!thumbKey || thumbKey.salt !== env.SHARE_SALT) {
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(`skitchcraft-thumb:${env.SHARE_SALT}`), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    thumbKey = { salt: env.SHARE_SALT, key };
+  }
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", thumbKey.key, new TextEncoder().encode(text)));
+  return btoa(String.fromCharCode(...mac)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "").slice(0, THUMB_SIGNATURE);
+}
+
+/** The signed thumbnail address of a publication, for its owner. */
+export async function thumbUrl(env, origin, publicId) {
+  const expires = (Math.floor(now(env) / DAY) + 2) * (DAY / 1000);
+  return `${origin}/api/share/thumb/${publicId}?e=${expires}&s=${await thumbSignature(env, `${publicId}.${expires}`)}`;
+}
+
+/** A publication as its owner sees it: `describe` and the thumbnail. */
+export async function describeOwned(env, origin, row) {
+  const out = describe(origin, row);
+  out.thumb_url = await thumbUrl(env, origin, row.public_id);
+  return out;
+}
+
+/** GET /api/share/thumb/<id>?e=&s=: the picture for an owner's list. Never counted as a view. */
+async function handleThumb(request, env, ctx, publicId) {
+  if (request.method !== "GET" && request.method !== "HEAD") return apiError("method_not_allowed", 405, { Allow: "GET, HEAD" });
+  const url = new URL(request.url);
+  const expires = Number(url.searchParams.get("e"));
+  const signature = url.searchParams.get("s") ?? "";
+  if (!isPublicId(publicId) || !Number.isSafeInteger(expires) || expires * 1000 < now(env) || signature.length !== THUMB_SIGNATURE
+    || signature !== (await thumbSignature(env, `${publicId}.${expires}`))) {
+    return apiError("not_found", 404);
+  }
+  const row = await env.SHARE_DB.prepare("SELECT p.public_id, p.slug, p.rendition_key, p.rendition_format, p.rendition_version, p.rendition_bytes FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.public_id = ? AND p.status = 'active' AND o.state = 'active'")
+    .bind(publicId).first();
+  if (!row) return apiError("not_found", 404);
+  const { renditionBytes } = await import("./share-public.js");
+  const bytes = await renditionBytes(env, ctx, row);
+  if (!bytes) return apiError("not_found", 404);
+  return new Response(request.method === "HEAD" ? null : bytes, {
+    status: 200,
+    headers: {
+      "Content-Type": FORMATS[row.rendition_format].mime,
+      "Content-Length": String(bytes.length),
+      "Cache-Control": "private, max-age=86400",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+      "Cross-Origin-Resource-Policy": "cross-origin",
+      "Referrer-Policy": "no-referrer",
+      "X-Robots-Tag": "noindex",
+    },
+  });
 }
 
 /**
@@ -379,13 +468,15 @@ async function handleCreate(request, env, ctx, key) {
   const origin = new URL(request.url).origin;
 
   const document = upload.document;
+  // The `.skitchcraft` version the app wrote (5.3 F); an app that does not say wrote version 1.
+  const documentVersion = document ? (Number.isSafeInteger(upload.meta.document_version) && upload.meta.document_version > 0 && upload.meta.document_version < 1000 ? upload.meta.document_version : 1) : null;
 
   // The same picture published again by the same device gets the same link. A full sync brings its editable document
   // up to date (the picture is the same, its objects may have moved).
   const same = await env.SHARE_DB.prepare(`SELECT p.id, p.document_key, ${PUBLIC_FIELDS} FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.owner_id = ? AND p.content_hash = ? AND p.title = ? AND p.status = 'active' LIMIT 1`)
     .bind(owner.id, hash, title).first();
   if (same) {
-    if (!document) return json(describe(origin, same), 200);
+    if (!document) return json(await describeOwned(env, origin, same), 200);
     const used = await storageUsed(env, owner.id);
     if (used.bytes - Number(same.document_bytes ?? 0) + document.length > storageLimit(L, owner, now(env))) {
       await logEvent(env, "refused", { ownerId: owner.id, ip, detail: "quota" }).run();
@@ -393,8 +484,8 @@ async function handleCreate(request, env, ctx, key) {
     }
     const t = now(env);
     await env.SHARE.put(documentKey(same.id), document, { httpMetadata: { contentType: "application/x-skitchcraft" } });
-    await env.SHARE_DB.prepare("UPDATE publications SET document_key = ?, document_bytes = ?, document_updated_at = ? WHERE id = ?").bind(documentKey(same.id), document.length, t, same.id).run();
-    return json(describe(origin, { ...same, document_bytes: document.length, document_updated_at: t }), 200);
+    await env.SHARE_DB.prepare("UPDATE publications SET document_key = ?, document_bytes = ?, document_updated_at = ?, document_version = ? WHERE id = ?").bind(documentKey(same.id), document.length, t, documentVersion, same.id).run();
+    return json(await describeOwned(env, origin, { ...same, document_bytes: document.length, document_updated_at: t, document_version: documentVersion }), 200);
   }
 
   // Storage of the owner's plan (stage 2): the masters' bytes of their live pictures, and their editable documents.
@@ -428,7 +519,7 @@ async function handleCreate(request, env, ctx, key) {
     if (!row) await dropFiles(env, { id, master_key: masterKey, rendition_key: rendition?.key ?? masterKey, sidecar_key: sidecarKey, document_key: docKey }).catch(() => {});
   }
   if (!row) return apiError("unavailable", 503);
-  return json(describe(origin, row), 201);
+  return json(await describeOwned(env, origin, row), 201);
 
   async function insertPublication() {
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -439,17 +530,17 @@ async function handleCreate(request, env, ctx, key) {
           env.SHARE_DB.prepare(
             `INSERT INTO publications (id, public_id, owner_id, slug, title, format, width, height, bytes, content_hash, master_key,
               recipe, rendition_key, rendition_format, rendition_width, rendition_height, rendition_bytes, rendition_version,
-              sidecar_key, sidecar_version, app_version, created_at, expires_at, document_key, document_bytes, document_updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              sidecar_key, sidecar_version, app_version, created_at, expires_at, document_key, document_bytes, document_updated_at, document_version)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ).bind(id, publicId, owner.id, slug, title, image.format, image.width, image.height, image.bytes.length, hash, masterKey,
             rendition.recipe, rendition.key, rendition.format, rendition.width, rendition.height, rendition.bytes, rendition.version,
-            sidecarKey, sidecar ? SIDECAR_SCHEMA_VERSION : null, appVersion, t, t + L.retentionDays * DAY, docKey, document?.length ?? 0, docKey ? t : null),
+            sidecarKey, sidecar ? SIDECAR_SCHEMA_VERSION : null, appVersion, t, t + L.retentionDays * DAY, docKey, document?.length ?? 0, docKey ? t : null, documentVersion),
           logEvent(env, "upload", { ownerId: owner.id, ip, bytes: image.bytes.length }),
         ]);
         return { public_id: publicId, slug, status: "active", title, rendition_format: rendition.format, rendition_width: rendition.width,
           rendition_height: rendition.height, rendition_bytes: rendition.bytes, created_at: t, last_viewed_at: null,
           expires_at: t + L.retentionDays * DAY, page_views: 0, raw_hits: 0, recipe: rendition.recipe, namespace: owner.namespace, plan: owner.plan,
-          document_bytes: document?.length ?? 0, document_updated_at: docKey ? t : null };
+          document_bytes: document?.length ?? 0, document_updated_at: docKey ? t : null, updated_at: null, document_version: documentVersion };
       } catch (error) {
         if (!/UNIQUE/i.test(String(error?.message))) throw error; // a public id or slug already taken: draw again
       }
@@ -458,14 +549,255 @@ async function handleCreate(request, env, ctx, key) {
   }
 }
 
+// ---- the list, by page (5.3 G) ----
+
+// Each order is one key and the public id to break ties, both in the same direction, so a cursor ("after this key and
+// this id") is stable while pictures are added or removed.
+const LIST_SORTS = {
+  newest: { key: () => "p.created_at", desc: true },
+  oldest: { key: () => "p.created_at", desc: false },
+  title: { key: () => "p.title COLLATE NOCASE", desc: false },
+  views: { key: () => "(p.page_views + p.raw_hits)", desc: true },
+  size: { key: () => "(p.rendition_bytes + p.document_bytes)", desc: true },
+  // The soonest to expire first; a paid plan's pictures do not expire (the order is then the public id).
+  expiry: { key: (owner) => (isPaid(owner.plan) ? "0" : "COALESCE(p.expires_at, 9000000000000000)"), desc: false },
+};
+export const LIST_SORT_NAMES = Object.keys(LIST_SORTS);
+
+const toBase64Url = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+function fromBase64Url(text) {
+  const bin = atob(text.replace(/-/g, "+").replace(/_/g, "/"));
+  return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+}
+
+/** An opaque cursor: the order, then the last key and id of the page. */
+const encodeCursor = (sort, key, id) => toBase64Url(JSON.stringify([sort, key, id]));
+function decodeCursor(text, sort) {
+  try {
+    if (text.length > 600) return null;
+    const [s, key, id] = JSON.parse(fromBase64Url(text));
+    return s === sort && (typeof key === "number" || typeof key === "string") && isPublicId(id) ? { key, id } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A search for LIKE: its wildcards are taken literally. */
+const likePattern = (q) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+/**
+ * One page of an owner's publications. `params`: URLSearchParams of the request. Throws "bad_request" on a value it
+ * cannot read. With no parameter: the first `listLimit` publications, newest first (S3).
+ */
+export async function listPublications(env, owner, params) {
+  const L = limits(env);
+  const sort = params.get("sort") || "newest";
+  if (!LIST_SORTS[sort]) throw new Error("bad_request");
+  let limit = L.listLimit;
+  if (params.get("limit")) {
+    limit = Number(params.get("limit"));
+    if (!Number.isSafeInteger(limit) || limit < 1) throw new Error("bad_request");
+  }
+  limit = Math.min(limit, L.listMax);
+  const where = ["p.owner_id = ?", "p.status != 'deleted'"];
+  const args = [owner.id];
+  const q = (params.get("q") ?? "").normalize("NFC").trim().slice(0, 200);
+  if (q) {
+    // Titles (and tags from mission 1.4), and the address, as the web library does.
+    where.push("(p.title LIKE ? ESCAPE '\\' OR p.slug LIKE ? ESCAPE '\\' OR p.public_id = ?)");
+    args.push(likePattern(q), likePattern(q), q);
+  }
+  // Folders and tags (5.3 R) are stored from mission 1.4: today every picture is at the root and has no tag.
+  // TODO(#287 1.4): filter on publications.folder_id and the tags table.
+  const folder = params.get("folder");
+  if (folder && folder !== "root" && folder !== "none") where.push("0");
+  if ((params.get("tag") ?? "").trim()) where.push("0");
+  const total = await count(env, `SELECT COUNT(*) AS n FROM publications p WHERE ${where.join(" AND ")}`, ...args);
+
+  const order = LIST_SORTS[sort];
+  const key = order.key(owner);
+  const dir = order.desc ? "DESC" : "ASC";
+  const cmp = order.desc ? "<" : ">";
+  const page = [...where];
+  const pageArgs = [...args];
+  const cursorText = params.get("cursor");
+  if (cursorText) {
+    const cursor = decodeCursor(cursorText, sort);
+    if (!cursor) throw new Error("bad_request");
+    page.push(`(${key} ${cmp} ? OR (${key} = ? AND p.public_id ${cmp} ?))`);
+    pageArgs.push(cursor.key, cursor.key, cursor.id);
+  }
+  const { results } = await env.SHARE_DB.prepare(
+    `SELECT ${PUBLIC_FIELDS}, ${key} AS sort_key FROM publications p JOIN owners o ON o.id = p.owner_id WHERE ${page.join(" AND ")}
+     ORDER BY ${key} ${dir}, p.public_id ${dir} LIMIT ?`,
+  ).bind(...pageArgs, limit + 1).all();
+  const rows = results.slice(0, limit);
+  const last = rows.at(-1);
+  return { rows, total, next_cursor: results.length > limit ? encodeCursor(sort, last.sort_key, last.public_id) : null };
+}
+
 async function handleList(request, env, key) {
   const owner = await ownerOfKey(env, key);
-  if (!owner) return json({ exports: [] });
-  const origin = new URL(request.url).origin;
-  const { results } = await env.SHARE_DB.prepare(
-    `SELECT ${PUBLIC_FIELDS} FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.owner_id = ? AND p.status != 'deleted' ORDER BY p.created_at DESC LIMIT ?`,
-  ).bind(owner.id, limits(env).listLimit).all();
-  return json({ exports: results.map((r) => describe(origin, r)) });
+  if (!owner) return json({ exports: [], next_cursor: null, total: 0 });
+  const url = new URL(request.url);
+  let page;
+  try {
+    page = await listPublications(env, owner, url.searchParams);
+  } catch (error) {
+    if (error.message === "bad_request") return apiError("bad_request", 400);
+    throw error;
+  }
+  const exports = await Promise.all(page.rows.map((r) => describeOwned(env, url.origin, r)));
+  return json({ exports, next_cursor: page.next_cursor, total: page.total });
+}
+
+// ---- changing a picture's facts (5.3 H) ----
+
+/** Fields of a change that mission 1.4 stores. TODO(#287 1.4): accept them. */
+const LATER_FIELDS = ["folder_id", "tags"];
+
+/**
+ * The change a request body asks for: `{title?}`, or `{delete: true}` when `allowDelete`. A field left out is not
+ * touched; unknown fields are ignored. Throws an error code.
+ */
+export function readChange(body, L, allowDelete = false) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("bad_request");
+  if (allowDelete && body.delete !== undefined) {
+    if (body.delete !== true || "title" in body || LATER_FIELDS.some((f) => f in body)) throw new Error("bad_request");
+    return { delete: true };
+  }
+  if (LATER_FIELDS.some((f) => f in body)) throw new Error("unsupported_field");
+  const change = {};
+  if ("title" in body) {
+    if (typeof body.title !== "string") throw new Error("bad_request");
+    change.title = cleanTitle(body.title, L.maxTitle);
+  }
+  return change;
+}
+
+/**
+ * Gives a publication a new title. The slug follows the title, and the former slug stays an alias that redirects to
+ * the new one (src/share-public.js); the permanent /s/<id> address never changes.
+ */
+export async function setTitle(env, row, title) {
+  if (title === row.title) return row;
+  const db = env.SHARE_DB;
+  const t = now(env);
+  if (slugBase(title) === slugBase(row.title)) {
+    await db.prepare("UPDATE publications SET title = ?, updated_at = ? WHERE id = ?").bind(title, t, row.id).run();
+    return { ...row, title, updated_at: t };
+  }
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const slug = newSlug(title);
+    try {
+      await db.batch([
+        db.prepare("INSERT OR REPLACE INTO slug_aliases (owner_id, slug, publication_id, created_at) VALUES (?, ?, ?, ?)").bind(row.owner_id, row.slug, row.id, t),
+        db.prepare("DELETE FROM slug_aliases WHERE owner_id = ? AND slug = ?").bind(row.owner_id, slug),
+        db.prepare("UPDATE publications SET title = ?, slug = ?, updated_at = ? WHERE id = ?").bind(title, slug, t, row.id),
+      ]);
+      return { ...row, title, slug, updated_at: t };
+    } catch (error) {
+      if (!/UNIQUE/i.test(String(error?.message))) throw error; // the new slug is taken: draw again
+    }
+  }
+  throw new Error("could not draw a slug");
+}
+
+const CHANGE_FIELDS = `p.id, p.owner_id, p.master_key, p.rendition_key, p.rendition_version, p.sidecar_key, p.document_key, ${PUBLIC_FIELDS}`;
+
+/** The rows of `ids` that belong to `ownerId` (D1 binds at most 100 values a statement). */
+async function ownedRows(env, ownerId, ids) {
+  const rows = new Map();
+  for (let i = 0; i < ids.length; i += 90) {
+    const chunk = ids.slice(i, i + 90);
+    const { results } = await env.SHARE_DB.prepare(
+      `SELECT ${CHANGE_FIELDS} FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.owner_id = ? AND p.public_id IN (${chunk.map(() => "?").join(", ")})`,
+    ).bind(ownerId, ...chunk).all();
+    for (const r of results) rows.set(r.public_id, r);
+  }
+  return rows;
+}
+
+/** Applies a change to one of the owner's rows: the row after it, or an error code. */
+async function applyChange(env, row, change) {
+  // A deleted picture, or one a moderator removed, has no facts to change any more.
+  if (!row || (row.status !== "active" && row.status !== "expired")) return { error: "not_found" };
+  let next = row;
+  if (change.title !== undefined) next = await setTitle(env, next, change.title);
+  return { row: next };
+}
+
+async function readJson(request, max) {
+  const text = await request.text();
+  if (text.length > max) throw new Error("too_large");
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error("bad_request");
+  }
+}
+
+const CHANGE_STATUS = { bad_request: 400, too_large: 413, unsupported_field: 501 };
+
+/** PATCH /api/share/exports/<id>: changes the facts given, answers the publication. */
+async function handlePatch(request, env, key, publicId) {
+  const owner = await ownerOfKey(env, key);
+  if (!owner || !isPublicId(publicId)) return apiError("not_found", 404);
+  let change;
+  try {
+    change = readChange(await readJson(request, 16 * 1024), limits(env));
+  } catch (error) {
+    return apiError(error.message, CHANGE_STATUS[error.message] ?? 400);
+  }
+  const row = (await ownedRows(env, owner.id, [publicId])).get(publicId);
+  const result = await applyChange(env, row, change);
+  if (result.error) return apiError(result.error, 404);
+  if (result.row !== row) await logEvent(env, "change", { ownerId: owner.id, detail: Object.keys(change).join(",") }).run();
+  return json(await describeOwned(env, new URL(request.url).origin, result.row));
+}
+
+/**
+ * POST /api/share/exports/batch: `{ids, change}`, the change of PATCH or `{delete: true}`, for at most `batchMax` ids
+ * (more: 413 too_large; the app splits a larger selection). Answers each id's result, so a partial success shows.
+ */
+async function handleBatch(request, env, ctx, key) {
+  const owner = await ownerOfKey(env, key);
+  const L = limits(env);
+  let ids, change;
+  try {
+    const body = await readJson(request, 256 * 1024);
+    if (!body || typeof body !== "object" || !Array.isArray(body.ids) || body.ids.some((id) => typeof id !== "string")) throw new Error("bad_request");
+    if (body.ids.length > L.batchMax) throw new Error("too_large");
+    change = readChange(body.change, L, true);
+    ids = body.ids;
+  } catch (error) {
+    return apiError(error.message, CHANGE_STATUS[error.message] ?? 400);
+  }
+  if (!owner) return json({ results: ids.map((id) => ({ id, ok: false, error: "not_found" })) });
+  const unique = [...new Set(ids.filter(isPublicId))];
+  const rows = await ownedRows(env, owner.id, unique);
+  const outcome = new Map();
+  if (change.delete) {
+    const live = [...rows.values()].filter((r) => r.status === "active" || r.status === "expired");
+    await endPublications(env, ctx, live, "deleted", "owner");
+    if (live.length) await logEvent(env, "delete", { ownerId: owner.id, detail: `batch:${live.length}` }).run();
+    // Already deleted, or removed by a moderator: gone either way, as DELETE answers 204.
+    for (const id of rows.keys()) outcome.set(id, {});
+  } else {
+    let changed = 0;
+    for (const id of unique) {
+      const result = await applyChange(env, rows.get(id), change);
+      outcome.set(id, result);
+      if (result.row && result.row !== rows.get(id)) changed++;
+    }
+    if (changed) await logEvent(env, "change", { ownerId: owner.id, detail: `batch:${changed}:${Object.keys(change).join(",")}` }).run();
+  }
+  return json({
+    results: ids.map((id) => {
+      const r = outcome.get(id);
+      return !r || r.error ? { id, ok: false, error: r?.error ?? "not_found" } : { id, ok: true };
+    }),
+  });
 }
 
 /** Removes a publication's stored files: its sidecar, and its master and rendition unless another publication uses them. */
@@ -482,13 +814,24 @@ export async function dropFiles(env, row) {
 
 /** Ends a publication (deleted, expired or removed): its addresses answer 410 from now on. */
 export async function endPublication(env, ctx, row, status, reason = "") {
-  await env.SHARE_DB.prepare("UPDATE publications SET status = ?, ended_at = ?, end_reason = ? WHERE id = ?").bind(status, now(env), reason, row.id).run();
+  await endPublications(env, ctx, [row], status, reason);
+}
+
+/** Ends several publications at once (one database round trip); their files go after the answer. */
+export async function endPublications(env, ctx, rows, status, reason = "") {
+  if (!rows.length) return;
+  const t = now(env);
+  const statement = (row) => env.SHARE_DB.prepare("UPDATE publications SET status = ?, ended_at = ?, end_reason = ? WHERE id = ?").bind(status, t, reason, row.id);
+  if (rows.length === 1) await statement(rows[0]).run();
+  else await env.SHARE_DB.batch(rows.map(statement));
   const work = (async () => {
-    if (status !== "expired") {
-      await dropFiles(env, row);
-      await env.SHARE_DB.prepare("UPDATE publications SET files_dropped = 1 WHERE id = ?").bind(row.id).run();
+    for (const row of rows) {
+      if (status !== "expired") {
+        await dropFiles(env, row);
+        await env.SHARE_DB.prepare("UPDATE publications SET files_dropped = 1 WHERE id = ?").bind(row.id).run();
+      }
+      await purgeCache(row);
     }
-    await purgeCache(row);
   })();
   if (ctx?.waitUntil) ctx.waitUntil(work.catch((e) => console.error("share cleanup failed", e?.name)));
   else await work;
@@ -591,9 +934,15 @@ export async function handleShareApi(request, env, ctx) {
     const { handleOembed } = await import("./share-public.js");
     return handleOembed(request, env);
   }
-  const one = /^\/api\/share\/exports\/([^/]+)$/.exec(pathname);
+  const thumb = /^\/api\/share\/thumb\/([^/]+)$/.exec(pathname);
+  if (thumb) return handleThumb(request, env, ctx, thumb[1]).catch((error) => {
+    console.error("share thumb failed", error?.name);
+    return apiError("unavailable", 503);
+  });
+  const batch = pathname === "/api/share/exports/batch";
+  const one = batch ? null : /^\/api\/share\/exports\/([^/]+)$/.exec(pathname);
   const doc = /^\/api\/share\/exports\/([^/]+)\/document$/.exec(pathname);
-  if (pathname !== "/api/share/exports" && !one && !doc) return apiError("not_found", 404);
+  if (pathname !== "/api/share/exports" && !one && !doc && !batch) return apiError("not_found", 404);
   // The management API is for the app (a native client): no browser may call it from another site.
   const key = bearerKey(request);
   try {
@@ -604,10 +953,15 @@ export async function handleShareApi(request, env, ctx) {
       const owner = await ownerOfKey(env, key);
       return owner ? await documentResponse(env, owner.id, doc[1], request) : apiError("not_found", 404);
     }
-    if (one) {
-      if (request.method !== "DELETE") return apiError("method_not_allowed", 405, { Allow: "DELETE" });
+    if (batch) {
+      if (request.method !== "POST") return apiError("method_not_allowed", 405, { Allow: "POST" });
       if (!key) return apiError("unauthorized", 401, { "WWW-Authenticate": "Bearer" });
-      return await handleDelete(request, env, ctx, key, one[1]);
+      return await handleBatch(request, env, ctx, key);
+    }
+    if (one) {
+      if (request.method !== "DELETE" && request.method !== "PATCH") return apiError("method_not_allowed", 405, { Allow: "DELETE, PATCH" });
+      if (!key) return apiError("unauthorized", 401, { "WWW-Authenticate": "Bearer" });
+      return request.method === "PATCH" ? await handlePatch(request, env, key, one[1]) : await handleDelete(request, env, ctx, key, one[1]);
     }
     if (request.method !== "GET" && request.method !== "POST") return apiError("method_not_allowed", 405, { Allow: "GET, POST" });
     if (!key) return apiError("unauthorized", 401, { "WWW-Authenticate": "Bearer" });

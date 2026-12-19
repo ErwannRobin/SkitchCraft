@@ -28,6 +28,7 @@ export const ERROR_MESSAGES = {
   key_revoked: "This device is no longer connected. Sign in again to keep sharing.",
   upgrade_required: "Update SkitchCraft to keep sharing.",
   not_found: "This could not be found.",
+  unsupported_field: "This change is not available yet.",
   method_not_allowed: "This action is not allowed here.",
   unavailable: "SkitchCraft Cloud is not available right now. Try again later.",
   invalid_email: "This e-mail address does not look right.",

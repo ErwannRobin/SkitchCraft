@@ -19,6 +19,18 @@ export interface Publication {
   editable?: boolean;
   documentBytes?: number;
   documentUpdatedAt?: string | null;
+  /** `image`, or a later kind this app does not know: shown as a generic card, its file never in an `<img>`. */
+  kind?: string;
+  /** The owner's thumbnail (a signed address, not counted as a view); older services send none. */
+  thumbUrl?: string | null;
+  /** Views of the share page and of the file, apart (`views` is their sum). */
+  pageViews?: number; rawHits?: number;
+  updatedAt?: string | null;
+  version?: number;
+  /** The `.skitchcraft` version of the editable copy, or null. */
+  documentVersion?: number | null;
+  folderId?: string | null;
+  tags?: string[];
 }
 /** After publishing: `reused` when this same picture had already been published (same link). */
 export type Published = Publication & { reused: boolean };
@@ -36,6 +48,8 @@ export interface CloudBackend {
   cloudPublish(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null, title: string, sidecar: Sidecar | null, document: Annotation[] | null): Promise<Published>;
   cloudList(): Promise<Publication[]>;
   cloudDelete(id: string): Promise<void>;
+  /** A new title: the service gives the picture a new address and keeps the former one as a redirect. */
+  cloudRename(id: string, title: string): Promise<Publication>;
   /** The account as the service describes it (snake_case), or null when this device never used the service. */
   cloudAccount(): Promise<WireAccount | null>;
   cloudSignIn(email: string, locale: string): Promise<{ request: string; code: string; expires_at: string }>;
@@ -363,6 +377,52 @@ export function limitsText(c: CloudConfig = currentConfig()): string {
 export function expiryText(c: CloudConfig = currentConfig()): string {
   const days = figuresKnown(c) ? c.plans.find((p) => p.rank === 0)?.retentionDays : null;
   return days ? t('A link nobody views for {time} expires.', { time: daysText(days) }) : '';
+}
+
+// ---- publications as the service layer gives them (5.3 F) ----
+
+const text = (v: unknown, d = ''): string => (typeof v === 'string' ? v : d);
+const strOrNull = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+
+/**
+ * A publication from the Rust layer (camelCase), read tolerantly (C1): only `id` is required, every other field has a
+ * default, and a value of an odd type falls back to it. Null when it has no id.
+ */
+export function publicationFromWire(v: unknown): Publication | null {
+  if (!v || typeof v !== 'object') return null;
+  const w = v as Record<string, unknown>;
+  const id = text(w.id);
+  if (!id) return null;
+  const pageViews = num(w.pageViews);
+  const rawHits = num(w.rawHits);
+  return {
+    id, title: text(w.title), status: text(w.status),
+    url: text(w.url), rawUrl: text(w.rawUrl), permanentUrl: text(w.permanentUrl), permanentRawUrl: text(w.permanentRawUrl),
+    format: text(w.format), width: num(w.width), height: num(w.height), bytes: num(w.bytes),
+    createdAt: text(w.createdAt), lastViewedAt: strOrNull(w.lastViewedAt), expiresAt: strOrNull(w.expiresAt),
+    views: num(w.views, pageViews + rawHits),
+    watermarked: w.watermarked === true, editable: w.editable === true,
+    documentBytes: num(w.documentBytes), documentUpdatedAt: strOrNull(w.documentUpdatedAt),
+    kind: text(w.kind, 'image') || 'image', thumbUrl: strOrNull(w.thumbUrl), pageViews, rawHits,
+    updatedAt: strOrNull(w.updatedAt), version: num(w.version, 1),
+    documentVersion: typeof w.documentVersion === 'number' ? w.documentVersion : null,
+    folderId: strOrNull(w.folderId),
+    tags: Array.isArray(w.tags) ? w.tags.filter((x): x is string => typeof x === 'string') : [],
+  };
+}
+
+/** The publications of a list; an entry that cannot be read is left out alone. */
+export function publicationsFromWire(v: unknown): Publication[] {
+  return Array.isArray(v) ? v.map(publicationFromWire).filter((x): x is Publication => x !== null) : [];
+}
+
+/**
+ * The address of a publication's thumbnail: `thumbUrl` (not counted as a view), else the file. Null for a kind this app
+ * does not know: its file is never put in an `<img>`.
+ */
+export function thumbnailOf(p: Publication): string | null {
+  if ((p.kind ?? 'image') !== 'image') return null;
+  return p.thumbUrl || p.rawUrl || null;
 }
 
 /** How many pictures the app's preview shows; the whole list is in the web library. */

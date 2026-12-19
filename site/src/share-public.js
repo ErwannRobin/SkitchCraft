@@ -29,7 +29,7 @@ export function parseSharePath(pathname) {
 
 export const isSharePath = (pathname) => pathname.startsWith("/s/") || pathname.startsWith("/@");
 
-const FIELDS = `p.id, p.public_id, p.slug, p.status, p.title, p.rendition_key, p.rendition_format, p.rendition_width,
+const FIELDS = `p.id, p.owner_id, p.public_id, p.slug, p.status, p.title, p.rendition_key, p.rendition_format, p.rendition_width,
   p.rendition_height, p.rendition_bytes, p.rendition_version, p.traffic_day, p.hits_today, p.bytes_today, p.created_at,
   o.namespace, o.state AS owner_state`;
 
@@ -67,6 +67,20 @@ export function recordView(env, row, kind, bytes) {
   ).bind(kind === "page" ? 1 : 0, kind === "raw" ? 1 : 0, t, t + limits(env).retentionDays * DAY, day, day, bytes, bytes, day, row.id).run();
 }
 
+/**
+ * Counts a view unless it is the owner's own (5.3 F, "views people can trust"): a browser signed in to the owner's web
+ * library (its session cookie) is not counted. The check runs after the answer, and only when that cookie is sent.
+ */
+function countView(request, env, ctx, row, kind, bytes) {
+  later(ctx, (async () => {
+    if ((request.headers.get("Cookie") ?? "").includes("__Host-sc_library=")) {
+      const { sessionOf } = await import("./library.js");
+      if ((await sessionOf(request, env))?.owner.id === row.owner_id) return;
+    }
+    await recordView(env, row, kind, bytes);
+  })());
+}
+
 function later(ctx, promise) {
   const safe = promise.catch((e) => console.error("share view count failed", e?.name));
   if (ctx?.waitUntil) ctx.waitUntil(safe);
@@ -85,7 +99,8 @@ function text(status, body, headers = {}) {
   return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", ...RAW_HEADERS, ...headers } });
 }
 
-async function rendition(env, ctx, row) {
+/** The bytes of a publication's rendition (from the cache, else R2), or null. */
+export async function renditionBytes(env, ctx, row) {
   const key = new Request(cacheKey(row));
   const cache = typeof caches !== "undefined" ? caches.default : null;
   const hit = cache ? await cache.match(key) : null;
@@ -123,16 +138,16 @@ async function serveRaw(request, env, ctx, row, canonicalPage) {
   };
   const matches = (request.headers.get("If-None-Match") ?? "").split(",").some((v) => v.trim() === etag || v.trim() === `W/${etag}`);
   if (matches) {
-    if (request.method === "GET") later(ctx, recordView(env, row, "raw", 0));
+    if (request.method === "GET") countView(request, env, ctx, row, "raw", 0);
     return new Response(null, { status: 304, headers });
   }
   if (request.method === "HEAD") return new Response(null, { status: 200, headers: { ...headers, "Content-Length": String(row.rendition_bytes) } });
-  const bytes = await rendition(env, ctx, row);
+  const bytes = await renditionBytes(env, ctx, row);
   if (!bytes) {
     console.error("share rendition missing");
     return text(404, "Not found\n");
   }
-  later(ctx, recordView(env, row, "raw", bytes.length));
+  countView(request, env, ctx, row, "raw", bytes.length);
   return new Response(bytes, { status: 200, headers: { ...headers, "Content-Length": String(bytes.length) } });
 }
 
@@ -327,7 +342,7 @@ export async function handleSharePublic(request, env, ctx) {
   }
   const over = overDailyCeiling(env, row);
   if (over) return over;
-  if (request.method === "GET") later(ctx, recordView(env, row, "page", 0));
+  if (request.method === "GET") countView(request, env, ctx, row, "page", 0);
   if (wantsMarkdown(request)) {
     return new Response(request.method === "HEAD" ? null : markdownPage(row, url.origin), {
       headers: { "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "public, max-age=60", "X-Robots-Tag": "noindex", "X-Content-Type-Options": "nosniff", Vary: "Accept, Accept-Language", Link: `<${a.url}>; rel="canonical"` },

@@ -25,9 +25,8 @@ export const API_VERSION = 1;
 export const NOTICE_LEVELS = new Set(["info", "warning", "error"]);
 
 // Library sizes that later missions build (5.3 G, H, R). Guesses until those missions fix them (decisions log).
-// TODO(#287 1.3, 1.4): confirm when PATCH/batch, folders and tags are built.
+// TODO(#287 1.4): confirm when folders and tags are built.
 const LIBRARY_LIMITS = {
-  batch_max: 500, // POST /exports/batch ids at most (decision 9)
   folders_max: 1000, // guess
   folder_depth: 5,
   tags_per_picture: 20, // guess
@@ -125,6 +124,8 @@ export function serviceConfig(env, { origin, lang = "en", t = (s) => s, country 
       title_length: L.maxTitle,
       uploads_per_hour: L.deviceHour,
       uploads_per_day: L.deviceDay,
+      page_max: L.listMax, // GET /exports?limit= at most (5.3 G)
+      batch_max: L.batchMax, // POST /exports/batch ids at most (decision 9)
       ...LIBRARY_LIMITS,
     },
     plans: planCatalog(env, country).map((p) => ({ ...p, label: t(p.label) })),

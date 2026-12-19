@@ -360,33 +360,60 @@ pub(crate) mod keystore {
 
 // ---- the service ----
 
-/// A publication as the service describes it (snake_case on the wire, camelCase for the UI).
+/// A publication as the service describes it (snake_case on the wire, camelCase for the UI). Read tolerantly (C1):
+/// only `id` is required; every other field has a default, unknown fields are ignored, and an unknown `kind` is kept
+/// as it is (the UI shows it as a generic card).
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all(serialize = "camelCase"))]
 pub struct Publication {
     pub id: String,
+    /// `image` today; a later kind (video…) is kept as a string.
+    #[serde(default = "default_kind")]
+    pub kind: String,
     #[serde(default)]
     pub title: String,
     #[serde(default)]
     pub status: String,
+    #[serde(default)]
     pub url: String,
+    #[serde(default)]
     pub raw_url: String,
+    #[serde(default)]
     pub permanent_url: String,
+    #[serde(default)]
     pub permanent_raw_url: String,
+    /// The owner's thumbnail: a signed address, not counted as a view (5.3 F). Older services send none.
+    #[serde(default)]
+    pub thumb_url: Option<String>,
+    #[serde(default)]
     pub format: String,
+    #[serde(default)]
     pub width: u32,
+    #[serde(default)]
     pub height: u32,
+    #[serde(default)]
     pub bytes: u64,
+    #[serde(default)]
     pub created_at: String,
+    #[serde(default)]
+    pub updated_at: Option<String>,
     #[serde(default)]
     pub last_viewed_at: Option<String>,
     #[serde(default)]
     pub expires_at: Option<String>,
     #[serde(default)]
     pub views: u64,
+    /// Views of the share page and of the file, apart (`views` is their sum).
+    #[serde(default)]
+    pub page_views: u64,
+    #[serde(default)]
+    pub raw_hits: u64,
     /// Served with the "Made with SkitchCraft" strip under it (Free plan, stage 2).
     #[serde(default)]
     pub watermarked: bool,
+    /// The file's version (a replaced picture, later).
+    #[serde(default = "default_version")]
+    pub version: u32,
     /// Full sync: its owner can download the editable document.
     #[serde(default)]
     pub editable: bool,
@@ -394,12 +421,60 @@ pub struct Publication {
     pub document_bytes: u64,
     #[serde(default)]
     pub document_updated_at: Option<String>,
+    /// The `.skitchcraft` version of the editable copy, or none.
+    #[serde(default)]
+    pub document_version: Option<u32>,
+    /// Folders and tags (5.3 R): the folder's id, or none (the root).
+    #[serde(default)]
+    pub folder_id: Option<String>,
+    /// Tag names; an entry that is not a string is dropped.
+    #[serde(default, deserialize_with = "string_list")]
+    pub tags: Vec<String>,
 }
 
+fn default_kind() -> String {
+    "image".to_owned()
+}
+
+const fn default_version() -> u32 {
+    1
+}
+
+/// The strings of a list; anything else (a null, an object of a later shape) gives what it can, never an error.
+fn string_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(value
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+/// One page of `GET /api/share/exports` (5.3 G). A publication that cannot be read is skipped alone, so one odd entry
+/// never empties the list (C1).
 #[derive(Debug, Deserialize)]
 struct ListAnswer {
-    exports: Vec<Publication>,
+    #[serde(default)]
+    exports: Vec<serde_json::Value>,
+    #[serde(default)]
+    next_cursor: Option<String>,
 }
+
+impl ListAnswer {
+    fn publications(&self) -> Vec<Publication> {
+        self.exports
+            .iter()
+            .filter_map(|v| Publication::deserialize(v).ok())
+            .collect()
+    }
+}
+
+/// Pages read at most by `cloud_list` (500 each): a guard against a service that never ends its cursor.
+const MAX_LIST_PAGES: usize = 100;
 
 /// An error answer of the service (issue #287, 5.3 C): `{error, message?, action?: {label, url}, retry_after?,
 /// docs_url?}`. Every field but `error` is optional, any other field is ignored, and a field of an unexpected type is
@@ -690,6 +765,8 @@ pub async fn cloud_publish(
         "title": title.chars().take(120).collect::<String>(),
         "app_version": env!("CARGO_PKG_VERSION"),
         "sidecar": sidecar,
+        // The `.skitchcraft` version of the editable copy, so an older app can tell it needs a newer one (5.3 F).
+        "document_version": document.as_ref().map(|_| crate::commands::DOC_VERSION),
     });
     let body = multipart_body(&boundary, &encoded, &meta, document.as_deref());
     let response = client()?
@@ -727,9 +804,65 @@ pub async fn cloud_list(app: AppHandle) -> Result<Vec<Publication>, CmdError> {
     let Some(key) = key else {
         return Ok(Vec::new()); // nothing was ever published from this device
     };
+    // The whole list, page after page: the first request has no parameter (the newest first, as every service
+    // answers), then each follows the cursor the service gave.
+    let client = client()?;
+    let mut all = Vec::new();
+    let mut cursor: Option<String> = None;
+    for _ in 0..MAX_LIST_PAGES {
+        let mut url = reqwest::Url::parse(&format!("{}/api/share/exports", origin()))
+            .map_err(|e| CmdError::new("unavailable", format!("bad origin: {e}")))?;
+        if let Some(c) = &cursor {
+            url.query_pairs_mut().append_pair("cursor", c);
+        }
+        let response = client
+            .get(url)
+            .bearer_auth(&key)
+            .send()
+            .await
+            .map_err(network_error)?;
+        let status = response.status().as_u16();
+        let retry_after = retry_after_header(&response);
+        let bytes = response.bytes().await.map_err(network_error)?;
+        if status != 200 {
+            return Err(service_error(status, retry_after.as_deref(), &bytes));
+        }
+        let page = serde_json::from_slice::<ListAnswer>(&bytes)
+            .map_err(|_| CmdError::new("unavailable", "bad_answer"))?;
+        all.extend(page.publications());
+        match page.next_cursor {
+            Some(next) if !next.is_empty() && cursor.as_ref() != Some(&next) => cursor = Some(next),
+            _ => break,
+        }
+    }
+    Ok(all)
+}
+
+/// Changes a picture's title (`PATCH /api/share/exports/<id>`): the service gives it a new address and keeps the
+/// former one as a redirect. Answers the publication as it is now.
+#[tauri::command]
+pub async fn cloud_rename(
+    app: AppHandle,
+    id: String,
+    title: String,
+) -> Result<Publication, CmdError> {
+    if id.is_empty() || id.len() > 32 || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Err(CmdError::invalid("bad id"));
+    }
+    let key = {
+        let app = app.clone();
+        blocking(move || existing_device_key(&app)).await?
+    };
+    let Some(key) = key else {
+        return Err(CmdError::new("not_found", "not_found"));
+    };
     let response = client()?
-        .get(format!("{}/api/share/exports", origin()))
+        .patch(format!("{}/api/share/exports/{id}", origin()))
         .bearer_auth(&key)
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .body(
+            serde_json::json!({ "title": title.chars().take(120).collect::<String>() }).to_string(),
+        )
         .send()
         .await
         .map_err(network_error)?;
@@ -739,9 +872,7 @@ pub async fn cloud_list(app: AppHandle) -> Result<Vec<Publication>, CmdError> {
     if status != 200 {
         return Err(service_error(status, retry_after.as_deref(), &bytes));
     }
-    serde_json::from_slice::<ListAnswer>(&bytes)
-        .map(|a| a.exports)
-        .map_err(|_| CmdError::new("unavailable", "bad_answer"))
+    serde_json::from_slice(&bytes).map_err(|_| CmdError::new("unavailable", "bad_answer"))
 }
 
 #[tauri::command]
@@ -1108,5 +1239,61 @@ mod tests {
             std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
             0o600
         );
+    }
+
+    #[test]
+    fn a_publication_is_read_with_defaults_for_missing_fields() {
+        let p: Publication = serde_json::from_value(serde_json::json!({ "id": "abc" })).unwrap();
+        assert_eq!(p.id, "abc");
+        assert_eq!(p.kind, "image");
+        assert_eq!((p.width, p.height, p.bytes, p.views), (0, 0, 0, 0));
+        assert_eq!(p.version, 1);
+        assert!(p.url.is_empty() && p.raw_url.is_empty() && p.created_at.is_empty());
+        assert_eq!(p.thumb_url, None);
+        assert!(p.tags.is_empty());
+        assert!(
+            serde_json::from_value::<Publication>(serde_json::json!({ "title": "no id" })).is_err()
+        );
+    }
+
+    #[test]
+    fn a_publication_keeps_new_fields_an_unknown_kind_and_ignores_extra_ones() {
+        let p: Publication = serde_json::from_value(serde_json::json!({
+            "id": "abc", "kind": "video", "thumb_url": "https://x.example/t", "page_views": 3, "raw_hits": 4,
+            "updated_at": "2026-12-19T00:00:00.000Z", "version": 2, "document_version": 1, "folder_id": "f1",
+            "tags": ["work", 3, null, { "name": "later" }, "Ünïcode"], "a_field_of_tomorrow": { "x": 1 }
+        }))
+        .unwrap();
+        assert_eq!(p.kind, "video");
+        assert_eq!(p.thumb_url.as_deref(), Some("https://x.example/t"));
+        assert_eq!((p.page_views, p.raw_hits, p.version), (3, 4, 2));
+        assert_eq!(p.document_version, Some(1));
+        assert_eq!(p.folder_id.as_deref(), Some("f1"));
+        assert_eq!(p.tags, vec!["work".to_owned(), "Ünïcode".to_owned()]);
+        let tags: Publication =
+            serde_json::from_value(serde_json::json!({ "id": "a", "tags": { "later": true } }))
+                .unwrap();
+        assert!(tags.tags.is_empty());
+        // The UI gets camelCase.
+        let ui = serde_json::to_value(&p).unwrap();
+        assert_eq!(ui["thumbUrl"], "https://x.example/t");
+        assert_eq!(ui["pageViews"], 3);
+        assert_eq!(ui["documentVersion"], 1);
+    }
+
+    #[test]
+    fn one_odd_publication_never_empties_the_list() {
+        let page: ListAnswer = serde_json::from_slice(
+            br#"{"exports": [{"id": "a"}, {"title": "no id"}, {"id": "b", "width": "wide"}, {"id": "c", "kind": "video"}],
+                 "next_cursor": "xyz", "total": 4, "more": true}"#,
+        )
+        .unwrap();
+        let ids: Vec<String> = page.publications().into_iter().map(|p| p.id).collect();
+        assert_eq!(ids, vec!["a".to_owned(), "c".to_owned()]);
+        assert_eq!(page.next_cursor.as_deref(), Some("xyz"));
+        // An older service: no cursor, no total.
+        let old: ListAnswer = serde_json::from_slice(br#"{"exports": [{"id": "a"}]}"#).unwrap();
+        assert_eq!(old.next_cursor, None);
+        assert_eq!(old.publications().len(), 1);
     }
 }

@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   accountFromWire, buildSidecar, closeNotice, cloudErrorFix, cloudErrorMessage, cloudFixLabel, configFromWire, currentConfig, DEFAULT_CONFIG, expiryText, hasFullSyncConsent, isQuotaError, libraryPreview, rememberFullSyncConsent,
-  limitsText, loadCloudConfig, planFacts, planOffers, resetCloudConfig, setShareModePref, SHARE_MODE_PREF, shareModePref, titleFromName, visibleNotices, waitText, type Publication,
+  limitsText, loadCloudConfig, planFacts, planOffers, publicationFromWire, publicationsFromWire, thumbnailOf, resetCloudConfig, setShareModePref, SHARE_MODE_PREF, shareModePref, titleFromName, visibleNotices, waitText, type Publication,
 } from './cloud';
 
 const stored = new Map<string, string>();
@@ -298,5 +298,32 @@ describe('figures come from the service (C3)', () => {
     expect(planFacts(c.plans[1])).toEqual(['50 GB of storage.', 'No strip under your pictures.', 'Pictures kept for as long as you subscribe.']);
     expect(planFacts({ storage: null, strip: false, retentionDays: null }).join(' ')).not.toMatch(digits);
     stored.clear(); resetCloudConfig();
+  });
+});
+
+describe('publications from the service layer (5.3 F)', () => {
+  it('reads the new fields and gives every missing one a default', () => {
+    const p = publicationFromWire({ id: 'abc' })!;
+    expect(p).toMatchObject({ id: 'abc', kind: 'image', title: '', url: '', rawUrl: '', width: 0, views: 0, thumbUrl: null, version: 1, documentVersion: null, folderId: null, tags: [] });
+    const q = publicationFromWire({
+      id: 'x', kind: 'image', title: 'T', rawUrl: 'https://s.example/a.png', thumbUrl: 'https://s.example/api/share/thumb/x?e=1&s=2',
+      pageViews: 2, rawHits: 3, views: 5, documentVersion: 1, folderId: 'f', tags: ['a', 1, null, 'b'], width: 'wide', future: { x: 1 },
+    })!;
+    expect(q).toMatchObject({ pageViews: 2, rawHits: 3, views: 5, documentVersion: 1, folderId: 'f', tags: ['a', 'b'], width: 0 });
+    expect(publicationFromWire({ title: 'no id' })).toBeNull();
+    expect(publicationFromWire(null)).toBeNull();
+  });
+
+  it('leaves out an entry it cannot read, never the whole list', () => {
+    expect(publicationsFromWire([{ id: 'a' }, 'odd', { title: 'no id' }, { id: 'b' }]).map((p) => p.id)).toEqual(['a', 'b']);
+    expect(publicationsFromWire({ exports: [] })).toEqual([]);
+  });
+
+  it('shows the thumbnail, else the file, and never the file of an unknown kind', () => {
+    const base = publicationFromWire({ id: 'a', rawUrl: 'https://s.example/a.png' })!;
+    expect(thumbnailOf(base)).toBe('https://s.example/a.png');
+    expect(thumbnailOf({ ...base, thumbUrl: 'https://s.example/api/share/thumb/a?e=1&s=2' })).toBe('https://s.example/api/share/thumb/a?e=1&s=2');
+    expect(thumbnailOf({ ...base, kind: 'video', thumbUrl: 'https://s.example/t' })).toBeNull();
+    expect(thumbnailOf({ ...base, rawUrl: '' })).toBeNull();
   });
 });

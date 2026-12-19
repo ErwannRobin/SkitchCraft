@@ -123,7 +123,7 @@ test("the Mac App Store build is sent to the App Store to update", async () => {
 test("a revoked key gets 401 key_revoked; a key never seen keeps today's answers", async () => {
   const env = makeShareEnv();
   // never seen: an empty list, and the first upload registers it
-  assert.deepEqual(await (await api(env, "/api/share/exports")).json(), { exports: [] });
+  assert.deepEqual(await (await api(env, "/api/share/exports")).json(), { exports: [], next_cursor: null, total: 0 });
   assert.equal((await publishAs(env, APP)).status, 201);
   env.SHARE_DB.sqlite.prepare("UPDATE device_keys SET revoked_at = 1").run();
   for (const [path, method] of [["/api/share/exports", "GET"], ["/api/share/exports/AAAAAAAAAA", "DELETE"], ["/api/account", "GET"]]) {

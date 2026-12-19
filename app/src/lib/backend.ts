@@ -14,7 +14,7 @@ import { annotationsOnly, applyEdit, canvas, findContent, flatten, encode, regio
 import { NO_METADATA, parseExif } from './web/exif';
 import { SAVED_FOLDER, mimeOf, pickOpenHandles, pickSavePath as pickWebSavePath, rememberHandle, writeFile, writtenFile } from './web/files';
 import { readZip } from './web/zip';
-import type { CloudBackend, Publication, Published, Sidecar, WireAccount, WireConfig } from './cloud';
+import { publicationFromWire, publicationsFromWire, type CloudBackend, type Published, type Sidecar, type WireAccount, type WireConfig } from './cloud';
 
 /** A system sharing service for a picture: its title (what `shareFile` takes) and its icon as a PNG data URL. */
 /** "Record sized window": the window `id` made `width` x `height` pixels of video (`record_screen`'s `sized`). */
@@ -129,6 +129,7 @@ export interface Backend {
   cloudPublish?: CloudBackend['cloudPublish'];
   cloudList?: CloudBackend['cloudList'];
   cloudDelete?: CloudBackend['cloudDelete'];
+  cloudRename?: CloudBackend['cloudRename'];
   cloudAccount?: CloudBackend['cloudAccount'];
   cloudConfig?: CloudBackend['cloudConfig'];
   cloudSignIn?: CloudBackend['cloudSignIn'];
@@ -485,7 +486,12 @@ class TauriBackend implements Backend {
     if (document) await this.syncEmoji(document);
     return this.inv!<Published>('cloud_publish', { docId, annotations, crop, pad, title, sidecar, document });
   }
-  cloudList() { return this.inv!<Publication[]>('cloud_list', {}); }
+  async cloudList() { return publicationsFromWire(await this.inv!<unknown>('cloud_list', {})); }
+  async cloudRename(id: string, title: string) {
+    const p = publicationFromWire(await this.inv!<unknown>('cloud_rename', { id, title }));
+    if (!p) throw new Error('bad_answer');
+    return p;
+  }
   cloudDelete(id: string) { return this.inv!<void>('cloud_delete', { id }); }
   cloudAccount() { return this.inv!<WireAccount | null>('cloud_account', {}); }
   cloudSignIn(email: string, locale: string) { return this.inv!<{ request: string; code: string; expires_at: string }>('cloud_sign_in', { email, locale }); }

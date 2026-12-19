@@ -102,6 +102,7 @@
 .links-grid { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); max-height: 50vh; overflow: auto; }
 .links-card { display: grid; gap: 4px; min-width: 0; }
 .links-thumb { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; background: rgba(127, 127, 127, .15); }
+.links-thumb-generic { display: block; }
 .links-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .links-meta { font-size: 12px; opacity: .75; }
 .links-actions { display: flex; flex-wrap: wrap; gap: 6px; }

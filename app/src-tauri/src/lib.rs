@@ -146,6 +146,7 @@ pub fn run() {
             commands::feedback_image,
             publish::cloud_publish,
             publish::cloud_list,
+            publish::cloud_rename,
             publish::cloud_delete,
             publish::cloud_open_document,
             publish::cloud_set_language,
