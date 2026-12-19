@@ -28,6 +28,11 @@
     views: { page: 24, file: 3 },
     retryAfterSec: 42,
     countdown: 581, resendIn: 24,
+    // web pages (mission 0.4c)
+    limits: { bytes: 25e6, megapixels: 100, perHour: 30, perDay: 200 },
+    page: { slug: 'k7Qm2x', bytes: 412e3, w: 1600, h: 960, sharedDaysAgo: 3, expires: '2027-12-16', lastViewed: '2026-12-16' },
+    request: { device: 'MacBook Air (Ana)', system: 'macOS', at: '2026-12-19T09:42:00', ip: null },
+    storage: { pictures: 86e6, editable: 34e6 },
   };
   window.mockConfig = config;
 
@@ -40,6 +45,7 @@
     lang: q.get('lang') || saved.lang || 'en',
     dir: q.get('dir') || saved.dir || null,
     motion: q.get('motion') || saved.motion || 'normal',
+    width: q.get('width') || saved.width || 'desktop',
   };
   if (!state.dir) state.dir = state.lang === 'ar' ? 'rtl' : 'ltr';
   function save() { localStorage.setItem('sc-mockup', JSON.stringify(state)); }
@@ -86,6 +92,19 @@
       'up.done': () => bytes(config.upload.done), 'up.total': () => bytes(config.upload.total),
       'ed.done': () => bytes(config.upload.editableDone), 'ed.total': () => bytes(config.upload.editableTotal),
       'views.page': () => config.views.page, 'views.file': () => config.views.file,
+      'pic.size': () => bytes(config.page.bytes),
+      'pic.dims': () => num(config.page.w, { useGrouping: false }) + ' × ' + num(config.page.h, { useGrouping: false }),
+      'pic.ago': () => new Intl.RelativeTimeFormat(L(), { numeric: 'auto' }).format(-config.page.sharedDaysAgo, 'day'),
+      'pic.expires': () => date(config.page.expires, { day: 'numeric', month: 'long', year: 'numeric' }),
+      'pic.lastViewed': () => date(config.page.lastViewed, { day: 'numeric', month: 'long', year: 'numeric' }),
+      'limit.bytes': () => bytes(config.limits.bytes), 'limit.mp': () => num(config.limits.megapixels),
+      'limit.hour': () => num(config.limits.perHour), 'limit.day': () => num(config.limits.perDay),
+      'req.device': () => config.request.device, 'req.system': () => config.request.system,
+      'req.time': () => new Intl.DateTimeFormat(L(), { hour: 'numeric', minute: '2-digit' }).format(new Date(config.request.at)),
+      'req.date': () => new Intl.DateTimeFormat(L(), { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(config.request.at)),
+      'st.pictures': () => bytes(config.storage.pictures), 'st.editable': () => bytes(config.storage.editable),
+      'studio.month': () => money(config.extraPlan.prices.month), 'studio.year': () => money(config.extraPlan.prices.year),
+      'studio.storage': () => bytes(config.extraPlan.storage),
       'wait': () => secs(config.retryAfterSec), 'countdown': () => clock(config.countdown), 'resendIn': () => secs(config.resendIn),
     };
     const v = map[key] ? map[key]() : key;
@@ -257,7 +276,7 @@
   const BENEFITS = {
     free: [['{storage} of storage', 'storage'], ['The SkitchCraft strip under each picture', null], ['A picture not viewed for {months} months is deleted', 'months']],
     pro: [['{storage} of storage', 'storage'], ['No strip, also on pictures already shared', null], ['Links kept for as long as you subscribe', null]],
-    studio: [['{storage} of storage', 'storage'], ['Everything in Pro', null], ['A plan the service adds later (fake)', null]],
+    studio: [['{storage} of storage', 'storage'], ['Everything in Pro', null], ['Links kept for as long as you subscribe', null]],
   };
   function renderPlans(ul) {
     const period = ul.dataset.period || 'year';
@@ -267,7 +286,7 @@
     if (root.dataset.extraPlan === 'on') list.push(config.extraPlan);
     ul.innerHTML = list.map((p) => {
       const isCur = p.id === current;
-      const hl = !store && p.id === 'pro' && current === 'free';
+      const hl = !store && p.id === 'pro' && (current === 'free' || current === 'none');
       const b = (BENEFITS[p.id] || []).map(([k, a]) => {
         const args = a === 'storage' ? `storage:__${p.id}.storage` : a === 'months' ? 'months:free.months' : '';
         return `<li>${icon('check')}<span data-i18n data-args="${args}">${k}</span></li>`;
@@ -278,7 +297,8 @@
         else if (period === 'year') price = `<div class="price">${money(p.prices.year)} <small data-i18n>a year</small></div><div class="cap muted"><span data-i18n data-args="price:__${p.id}.ypm">{price} a month, billed yearly</span> · <span class="save" data-i18n data-args="pct:__${p.id}.saving">Save {pct}</span></div>`;
         else price = `<div class="price">${money(p.prices.month)} <small data-i18n>a month</small></div><div class="cap muted" data-i18n>Billed monthly</div>`;
       }
-      const btn = store ? '' : isCur ? '' : p.prices ? `<button type="button" class="sc-btn ${hl ? 'primary' : 'secondary'} block large"><span data-i18n data-args="plan:__${p.id}.name">Upgrade to {plan}</span></button>` : '';
+      let btn = store ? '' : isCur ? '' : p.prices ? `<button type="button" class="sc-btn ${hl ? 'primary' : 'secondary'} block large"><span data-i18n data-args="plan:__${p.id}.name">Upgrade to {plan}</span></button>` : '';
+      if (!p.prices && current === 'none') btn = `<a class="sc-btn secondary block large" href="#download"><span data-i18n>Get SkitchCraft</span></a>`;
       return `<li class="plan${hl ? ' hl' : ''}"><h3><span data-i18n>${p.name}</span>${isCur ? ' <span class="sc-chip success" data-i18n>Your plan</span>' : ''}${p.fake ? ' <span class="sc-chip warning">mock-up only</span>' : ''}</h3>${price}<ul class="benefits">${b}</ul>${btn}</li>`;
     }).join('');
   }
@@ -308,7 +328,8 @@
       ${grp('Theme', 'theme', [['light', 'Light'], ['dark', 'Dark']])}
       ${grp('Direction', 'dir', [['ltr', 'LTR'], ['rtl', 'RTL']])}
       ${grp('Language', 'lang', [['en', 'EN'], ['de', 'DE'], ['ar', 'AR'], ['ja', 'JA']])}
-      ${grp('Motion', 'motion', [['normal', 'Normal'], ['reduce', 'Reduced']])}`;
+      ${grp('Motion', 'motion', [['normal', 'Normal'], ['reduce', 'Reduced']])}
+      ${document.body.dataset.web != null ? grp('Width', 'width', [['desktop', 'Desktop 1280'], ['phone', 'Phone 375']]) : ''}`;
     bar.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-set]');
       if (!b) return;
@@ -325,6 +346,7 @@
     root.dir = state.dir;
     root.lang = state.lang;
     root.dataset.motion = state.motion;
+    if (document.body.dataset.web != null) root.dataset.width = state.width;
     document.querySelectorAll('.mk-bar button[data-set]').forEach((b) => b.setAttribute('aria-pressed', String(state[b.dataset.set] === b.dataset.val)));
     document.querySelectorAll('ul[data-plans]').forEach(renderPlans);
     applyText(document);
@@ -336,6 +358,9 @@
   window.mock = {
     tr, num, bytes, date, pct, icon, picture, fig,
     lang: () => state.lang,
+    width: () => state.width,
+    money, config,
+    renderPlans: (ul) => { renderPlans(ul); applyText(ul); },
     applyText,
     onApply: (f) => { hooks.push(f); },
   };

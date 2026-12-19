@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign-in link page · SkitchCraft Cloud mock-ups</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="mockup.css">
+<link rel="stylesheet" href="web.css">
+<style>
+.wstatus .warnline { display: flex; gap: 8px; align-items: flex-start; text-align: start; font-size: 14px; line-height: 20px; color: var(--sc-text-2); max-width: 46ch; }
+.wstatus .warnline svg { flex: none; margin-top: 2px; color: var(--sc-warning); }
+.wstatus .kv dd b { font-weight: 600; }
+.wstatus .noapp { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: var(--sc-radius-m); background: var(--sc-surface); border: 1px solid var(--sc-border); text-align: start; font-size: 15px; width: 100%; }
+.wstatus .noapp p { color: var(--sc-text-2); font-size: 14px; max-width: none; }
+.ostat { color: var(--sc-text-2); font-size: 14px; }
+</style>
+<script src="strings.js" defer></script>
+<script src="mockup.js" defer></script>
+<script src="web.js" defer></script>
+</head>
+<body data-home="1" data-web>
+<main class="mk-main">
+  <h1>Sign-in link page</h1>
+  <p class="mk-lede">Issue #287 §3.7: the page the mail's button opens. The app no longer shows a comparison code, so this page shows <b>which device asked and when</b> (a guess to confirm in the security review): the device name the app sent, its system, the time of the request in the reader's time zone, and the account. Confirming is a button (a POST), never the mere opening of the link, so mail scanners that follow links sign nobody in. After it, "Back to SkitchCraft" follows <code>skitchcraft://cloud/account</code>; the app also finds out by itself at the pace the service asks (<code>poll_after</code>).</p>
+  <p class="mk-states"><b>States:</b> confirm · confirming (loading) · signed in (success, Back to SkitchCraft, fallback when the app does not answer) · "This was not me" (cancelled) · expired · already used · error (Try again). Empty and offline: n/a (the page comes from the server; the button needs the network and says so if it fails).</p>
+  <div class="mk-controls" role="group" aria-label="Mock-up state">
+    <label for="st">State</label>
+    <select id="st" data-for="f-sign">
+      <option value="ask">Confirm the sign-in</option>
+      <option value="busy">Confirming</option>
+      <option value="done">Signed in</option>
+      <option value="notme">This was not me</option>
+      <option value="expired">Link expired</option>
+      <option value="used">Link already used</option>
+      <option value="error">Error</option>
+    </select>
+    <span class="note">In "Signed in", press "Back to SkitchCraft": when nothing answers, the fallback appears.</span>
+  </div>
+
+  <div class="bframe" id="f-sign" data-url="skitchcraft.com/account/confirm?t=…">
+    <a class="skip" href="#si-main" data-i18n>Skip to content</a>
+    <header class="wtop"><a class="wbrand" href="#"><img src="../../../site/public/img/icon.png" alt="">SkitchCraft<small>Cloud</small></a></header>
+    <main id="si-main" tabindex="-1">
+      <form class="wstatus" data-show="ask busy" action="#" method="post" onsubmit="return false">
+        <span class="eicw"><i data-icon="key" data-size="40"></i></span>
+        <h1 data-i18n>Sign in on this device?</h1>
+        <p data-i18n>A device asked to sign in to your SkitchCraft account. Check that it is yours.</p>
+        <dl class="kv">
+          <dt data-i18n>Device</dt><dd><b data-fig="req.device" class="ltr"></b></dd>
+          <dt data-i18n>System</dt><dd data-fig="req.system"></dd>
+          <dt data-i18n>Asked</dt><dd><span data-i18n data-args="day:req.date;time:req.time">{day}, {time}</span></dd>
+          <dt data-i18n>Account</dt><dd class="ltr" data-fig="email"></dd>
+        </dl>
+        <p class="warnline"><i data-icon="alert"></i><span data-i18n>Only confirm if you asked for this yourself, a moment ago. Nobody from SkitchCraft will ever ask you to.</span></p>
+        <div class="btnrow">
+          <button type="submit" class="sc-btn primary large" data-hide="busy"><span data-i18n>Yes, sign in</span></button>
+          <button type="button" class="sc-btn primary large busy" aria-busy="true" aria-disabled="true" data-show="busy"><i data-icon="spin"></i><span data-i18n>Yes, sign in</span></button>
+          <button type="button" class="sc-btn quiet large" data-i18n>No, this was not me</button>
+        </div>
+      </form>
+
+      <div class="wstatus" data-show="done" role="status" data-deeplink-scope>
+        <span class="eicw ok"><i data-icon="checkc" data-size="40"></i></span>
+        <h1 data-i18n>You are signed in</h1>
+        <p data-i18n data-args="device:req.device;email:email">SkitchCraft on {device} is now signed in as {email}.</p>
+        <div class="btnrow"><a class="sc-btn primary large" href="#" data-deeplink><i data-icon="open"></i><span data-i18n>Back to SkitchCraft</span></a></div>
+        <span class="ostat" data-deeplink-status hidden></span>
+        <div class="noapp" data-noapp hidden><b data-i18n>SkitchCraft did not open?</b><p data-i18n>Switch to it yourself: it finishes signing in by itself within a few seconds. You can close this tab.</p></div>
+        <p class="cap" data-i18n>You can close this tab.</p>
+      </div>
+
+      <div class="wstatus" data-show="notme" role="status">
+        <span class="eicw"><i data-icon="checkc" data-size="40"></i></span>
+        <h1 data-i18n>Nobody was signed in</h1>
+        <p data-i18n>The request was cancelled and the device stays signed out. Your account is safe: there is nothing else to do.</p>
+        <p class="cap" data-i18n>If this happens again, someone may be typing your address by mistake. You can ignore those mails.</p>
+      </div>
+
+      <div class="wstatus" data-show="expired" data-deeplink-scope>
+        <span class="eicw warn"><i data-icon="clock" data-size="40"></i></span>
+        <h1 data-i18n>This link expired</h1>
+        <p data-i18n data-args="minutes:codeMinutes">Sign-in links work for {minutes} minutes. Ask for a new one in SkitchCraft: it takes a few seconds.</p>
+        <div class="btnrow"><a class="sc-btn primary large" href="#" data-deeplink><i data-icon="open"></i><span data-i18n>Back to SkitchCraft</span></a></div>
+        <span class="ostat" data-deeplink-status hidden></span>
+      </div>
+
+      <div class="wstatus" data-show="used" data-deeplink-scope>
+        <span class="eicw"><i data-icon="key" data-size="40"></i></span>
+        <h1 data-i18n>This link was already used</h1>
+        <p data-i18n>Each sign-in link works once. If SkitchCraft is not signed in, ask for a new link in the app.</p>
+        <div class="btnrow"><a class="sc-btn primary large" href="#" data-deeplink><i data-icon="open"></i><span data-i18n>Back to SkitchCraft</span></a></div>
+        <span class="ostat" data-deeplink-status hidden></span>
+      </div>
+
+      <div class="wstatus" data-show="error" role="alert">
+        <span class="eicw danger"><i data-icon="erroc" data-size="40"></i></span>
+        <h1 data-i18n>The sign-in could not be confirmed</h1>
+        <p class="svcmsg" style="font-style:italic" data-i18n>The service did not answer in time.</p>
+        <p data-i18n>Nothing was changed. The link still works for a few minutes.</p>
+        <div class="btnrow"><button type="button" class="sc-btn primary large"><i data-icon="retry"></i><span data-i18n>Try again</span></button></div>
+      </div>
+    </main>
+    <footer class="wfoot"><div class="wrap"><span class="grow"></span><a href="#" data-i18n>Privacy</a><span>© 2026 SkitchCraft</span></div></footer>
+  </div>
+  <p class="mk-note"><b>To review (guess):</b> the page shows the device name and system sent by the app with the request, and the time of the request. It does not show a place or an IP address (data the user cannot check and the service does not need to keep). The mail tells to type the code only in SkitchCraft; this page tells to confirm only a request made a moment ago.</p>
+</main>
+</body>
+</html>

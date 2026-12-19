@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Error pages · SkitchCraft Cloud mock-ups</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="mockup.css">
+<link rel="stylesheet" href="web.css">
+<style>
+.err-made { padding-bottom: 40px; }
+.err-made .made { grid-template-columns: 1fr; text-align: start; }
+.err-made .made h2 { font-size: 20px; line-height: 26px; }
+.wstatus .when { font-size: 14px; color: var(--sc-text-3); }
+.waitbar { width: min(280px, 100%); }
+</style>
+<script src="strings.js" defer></script>
+<script src="mockup.js" defer></script>
+<script src="web.js" defer></script>
+</head>
+<body data-home="1" data-web>
+<main class="mk-main">
+  <h1>Error pages</h1>
+  <p class="mk-lede">Issue #287 §3.4: designed 410, 404, 429 and 503 pages for share links, each with one clear next step. Server-rendered and complete without JavaScript (script only runs the 429 countdown). The picture's title is never shown on a 410: the owner deleted it, so its title is gone too. Visitors who reach a dead link still see where links come from ("Made with SkitchCraft", smaller than on a live page).</p>
+  <p class="mk-states"><b>States:</b> 410 deleted by its owner · 410 expired (not viewed for 12 months) · 410 removed after a report · 404 (wrong address) · 429 (too many requests, with the wait from <code>Retry-After</code>) · 429 when the wait is over · 503 (service down, the next step is to try again later).</p>
+  <div class="mk-controls" role="group" aria-label="Mock-up state">
+    <label for="st">State</label>
+    <select id="st" data-for="f-err">
+      <option value="gone">410: deleted by its owner</option>
+      <option value="expired">410: expired</option>
+      <option value="removed">410: removed after a report</option>
+      <option value="notfound" data-url="skitchcraft.com/s/k7Qm2">404: no such link</option>
+      <option value="slow">429: too many requests</option>
+      <option value="slow-ok">429: wait over</option>
+      <option value="down">503: service unavailable</option>
+    </select>
+    <span class="note">The status code is shown small, for people who report a problem; the words never depend on it.</span>
+  </div>
+
+  <div class="bframe" id="f-err" data-url="skitchcraft.com/s/k7Qm2x">
+    <a class="skip" href="#err-main" data-i18n>Skip to content</a>
+    <header class="wtop"><a class="wbrand" href="#"><img src="../../../site/public/img/icon.png" alt="">SkitchCraft</a></header>
+    <main id="err-main" tabindex="-1">
+      <div class="wstatus" data-show="gone">
+        <span class="eicw"><i data-icon="trash" data-size="40"></i></span>
+        <h1 data-i18n>This picture was deleted</h1>
+        <p data-i18n>Its owner deleted it, so this link will not work again.</p>
+        <p><b data-i18n>Ask the person who sent you the link for a new one.</b></p>
+        <span class="code-hint">410</span>
+      </div>
+      <div class="wstatus" data-show="expired">
+        <span class="eicw"><i data-icon="clock" data-size="40"></i></span>
+        <h1 data-i18n>This link expired</h1>
+        <p data-i18n data-args="months:free.months">Nobody viewed it for {months} months, so the picture was deleted.</p>
+        <p><b data-i18n>Ask the person who sent you the link for a new one.</b></p>
+        <span class="code-hint">410</span>
+      </div>
+      <div class="wstatus" data-show="removed">
+        <span class="eicw warn"><i data-icon="alert" data-size="40"></i></span>
+        <h1 data-i18n>This picture was removed</h1>
+        <p data-i18n>It broke the rules of SkitchCraft Cloud and was taken down after a report.</p>
+        <div class="btnrow"><a class="sc-btn secondary large" href="cloud-product.html#rules" data-i18n>Read the rules</a></div>
+        <span class="code-hint">410</span>
+      </div>
+      <div class="wstatus" data-show="notfound">
+        <span class="eicw"><i data-icon="search" data-size="40"></i></span>
+        <h1 data-i18n>There is no picture at this address</h1>
+        <p data-i18n>Check the link: a letter may be missing or wrong. Links look like skitchcraft.com/s/ followed by six letters and digits.</p>
+        <div class="btnrow"><a class="sc-btn primary large" href="#" data-i18n>Go to the home page</a></div>
+        <span class="code-hint">404</span>
+      </div>
+      <div class="wstatus" data-show="slow" role="status">
+        <span class="eicw warn"><i data-icon="clock" data-size="40"></i></span>
+        <h1 data-i18n>Too many requests</h1>
+        <p data-i18n>This picture was opened very often in a short time. Wait a moment, then try again.</p>
+        <div class="progress waitbar" role="progressbar" aria-valuemin="0" aria-valuemax="60" aria-valuenow="18" aria-label="Time left"><i style="--v:30%"></i></div>
+        <div class="btnrow"><button type="button" class="sc-btn primary large" aria-disabled="true"><i data-icon="retry"></i><span data-i18n data-args="wait:wait">Try again in {wait}</span></button></div>
+        <span class="code-hint">429</span>
+      </div>
+      <div class="wstatus" data-show="slow-ok" role="status">
+        <span class="eicw ok"><i data-icon="checkc" data-size="40"></i></span>
+        <h1 data-i18n>You can try again now</h1>
+        <p data-i18n>This picture was opened very often in a short time. Wait a moment, then try again.</p>
+        <div class="btnrow"><button type="button" class="sc-btn primary large"><i data-icon="retry"></i><span data-i18n>Try again</span></button></div>
+        <span class="code-hint">429</span>
+      </div>
+      <div class="wstatus" data-show="down">
+        <span class="eicw danger"><i data-icon="cloud" data-size="40"></i></span>
+        <h1 data-i18n>SkitchCraft Cloud is unavailable for a moment</h1>
+        <p data-i18n>The picture is safe and its link still works. We are on it: try again in a few minutes.</p>
+        <div class="btnrow"><button type="button" class="sc-btn primary large"><i data-icon="retry"></i><span data-i18n>Try again</span></button></div>
+        <span class="code-hint">503</span>
+      </div>
+
+      <div class="wrap err-made" data-show="gone expired notfound">
+        <section class="made" aria-labelledby="em-t" style="max-width:560px;margin-inline:auto">
+          <div>
+            <h2 id="em-t"><img src="../../../site/public/img/icon.png" alt=""><span data-i18n>Made with SkitchCraft</span></h2>
+            <p data-i18n>Free screenshot annotation for macOS, Windows and Linux. Capture, point at what matters, hide what is private, and share a link in one click.</p>
+            <div class="btnrow"><a class="sc-btn secondary large" href="#"><i data-icon="upd"></i><span data-i18n data-args="system:req.system">Download for {system}</span></a></div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer class="wfoot"><div class="wrap"><span class="grow"></span><a href="#" data-i18n>Privacy</a><span>© 2026 SkitchCraft</span></div></footer>
+  </div>
+  <p class="mk-note">Caching: 404 and 410 for a minute (as today), 429 and 503 never. The 429 page's button counts down from the service's <code>Retry-After</code> and becomes "Try again" at zero; without script it is a plain link.</p>
+</main>
+</body>
+</html>

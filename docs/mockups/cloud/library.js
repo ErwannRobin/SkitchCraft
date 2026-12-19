@@ -13,6 +13,10 @@
   const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const rtl = () => root.dir === 'rtl';
+  /** The web library (web-library.html, mission 0.4c): same explorer, plus "Open in SkitchCraft", a drawer and a
+      full-page preview at phone width. */
+  const WEB = document.body.dataset.web != null;
+  const phone = () => WEB && M.width && M.width() === 'phone';
 
   /** Text with figures: numbers are formatted with Intl and drive the plural form. */
   function t(key, a) {
@@ -174,9 +178,10 @@
       S.scope = { type: 'folder', id: 'f5' };
       S.banner = 'partial';
     }
-    if (S.mode === 'free' || S.mode === 'storage80') {
+    if (S.mode === 'free' || S.mode === 'storage80' || S.mode === 'noapp') {
       const p = PICS.find((x) => x.id === 'p2');
       if (p) { S.sel.add(p.id); S.focus = p.id; S.anchor = p.id; }
+      if (p && S.mode === 'noapp') { S.banner = 'noapp'; S.noapp = p; }
     }
     if (S.mode === 'pro') { const p = PICS.find((x) => x.id === 'p3'); if (p) { S.sel.add(p.id); S.focus = p.id; S.anchor = p.id; } }
     const qi = $('#lw-q'); if (qi) qi.value = '';
@@ -193,7 +198,7 @@
   const expSoon = (p) => p.expires && daysUntil(p.expires) <= 30;
   const pic = (id) => PICS.find((p) => p.id === id);
   const viewKey = () => S.scope.type + ':' + (S.scope.id || S.scope.name || '');
-  const view = () => S.views[viewKey()] || S.defView;
+  const view = () => { const v = S.views[viewKey()] || S.defView; return phone() && v === 'details' ? 'list' : v; };
   const usage = () => {
     const u = cfg.account.usage;
     const lim = cfg.plans.find((p) => p.id === plan()).storage;
@@ -293,6 +298,11 @@
     const v = it.kind === 'folder' ? it.f.name : it.p.title;
     return `<span class="ttl" title="${esc(v)}">${esc(v)}</span>`;
   }
+  function oapp(p, iconOnly) {
+    if (!WEB || p.pending) return '';
+    const l = esc(t('Open in SkitchCraft'));
+    return `<button type="button" class="sc-btn quiet small oapp" data-act="openapp" tabindex="-1" title="${l}"${iconOnly ? ` aria-label="${l}"` : ''}>${I('open', 14)}${iconOnly ? '' : `<span>${l}</span>`}</button>`;
+  }
   function attrs(it, role, extra) {
     const sel = S.sel.has(it.id);
     const cls = [extra || '', sel ? 'sel' : '', S.focus === it.id ? 'focus' : '', it.p && it.p.pending ? 'pending' : '', it.kind === 'folder' ? 'isfolder' : ''].join(' ');
@@ -313,7 +323,7 @@
         return;
       }
       const p = it.p;
-      h += `<div ${attrs(it, 'option')}><span class="lic">${thumb(p)}</span>${titleCell(it)}<span class="lbad">${p.editable ? `<span class="ibad" title="${esc(t('Editable copy'))}">${I('pencil', 12)}</span>` : ''}${expiryBadge(p, true)}</span><span class="ldate">${esc(shortDate(p.shared))}</span></div>`;
+      h += `<div ${attrs(it, 'option')}><span class="lic">${thumb(p)}</span>${titleCell(it)}<span class="lbad">${p.editable ? `<span class="ibad" title="${esc(t('Editable copy'))}">${I('pencil', 12)}</span>` : ''}${expiryBadge(p, true)}</span>${oapp(p, phone())}<span class="ldate">${esc(shortDate(p.shared))}</span></div>`;
     });
     if (open) h += '</div>';
     if (R.more) h += skelRows(3, 'list', true);
@@ -341,7 +351,7 @@
     }
     const p = it.p;
     switch (k) {
-      case 'title': return `<span class="lic">${thumb(p)}</span>${titleCell(it)}`;
+      case 'title': return `<span class="lic">${thumb(p)}</span>${titleCell(it)}${oapp(p, false)}`;
       case 'shared': return esc(fmtDate(p.shared));
       case 'viewed': return p.viewed ? esc(fmtDate(p.viewed)) : `<span class="muted">${esc(t('Not viewed yet'))}</span>`;
       case 'views': return `<span title="${esc(t('{n} page views', { n: p.page }) + ' · ' + t('{n} file views', { n: p.raw }))}">${M.num(p.page)}</span>`;
@@ -389,7 +399,7 @@
         return;
       }
       const p = it.p;
-      h += `<div ${attrs(it, 'option', 'tile')}><span class="tthumb"><span class="tpic ${p.w / p.h > 4 / 3 ? 'wide' : 'tall'}" style="aspect-ratio:${p.w}/${p.h}">${thumb(p)}</span>${check}<span class="tbad">${p.strip ? `<span class="ibad" title="${esc(t('The SkitchCraft strip'))}">${I('stripi', 12)}</span>` : ''}${p.editable ? `<span class="ibad" title="${esc(t('Editable copy'))}">${I('pencil', 12)}</span>` : ''}${expiryBadge(p, S.tile < 200)}</span></span><span class="tcap">${titleCell(it)}</span></div>`;
+      h += `<div ${attrs(it, 'option', 'tile')}><span class="tthumb"><span class="tpic ${p.w / p.h > 4 / 3 ? 'wide' : 'tall'}" style="aspect-ratio:${p.w}/${p.h}">${thumb(p)}</span>${check}<span class="tbad">${p.strip ? `<span class="ibad" title="${esc(t('The SkitchCraft strip'))}">${I('stripi', 12)}</span>` : ''}${p.editable ? `<span class="ibad" title="${esc(t('Editable copy'))}">${I('pencil', 12)}</span>` : ''}${expiryBadge(p, S.tile < 200)}</span></span>${WEB && !p.pending ? `<span class="toapp">${oapp(p, true)}</span>` : ''}<span class="tcap">${titleCell(it)}</span></div>`;
     });
     h += (open ? '</div></div>' : '</div>');
     if (R.more) h += skelRows(6, 'preview', true);
@@ -440,7 +450,7 @@
 
   function renderTools() {
     const v = view();
-    $('#lw-view').innerHTML = [['list', 'List', 'list'], ['details', 'Details', 'table'], ['preview', 'Preview', 'grid']].map(([k, label, ic]) =>
+    $('#lw-view').innerHTML = [['list', 'List', 'list'], ['details', 'Details', 'table'], ['preview', 'Preview', 'grid']].filter(([k]) => !(phone() && k === 'details')).map(([k, label, ic]) =>
       `<button type="button" role="radio" aria-checked="${v === k}" tabindex="${v === k ? 0 : -1}" data-view="${k}" aria-label="${esc(t(label))}" title="${esc(t(label))}">${I(ic)}</button>`).join('');
     $('#lw-arrange').innerHTML = `<button type="button" class="sc-btn quiet small" data-act="arrange" aria-haspopup="menu" aria-expanded="false">${I('arrange')}<span>${esc(t('Arrange by'))}</span>${I('chev', 12)}</button>`;
     let extra = '';
@@ -453,7 +463,9 @@
     pb.title = t('Preview pane');
     $('#lw-q').placeholder = t('Search titles and tags');
     $('#lw-q').setAttribute('aria-label', t('Search'));
-    $('#lw-tools').setAttribute('aria-label', t('Cloud library'));
+    $('#lw-tools').setAttribute('aria-label', t(WEB ? 'Library' : 'Cloud library'));
+    const db = $('#lw-drawerbtn');
+    if (db) { db.setAttribute('aria-label', t('Folders and tags')); db.title = t('Folders and tags'); db.setAttribute('aria-expanded', String(!!S.drawer)); }
   }
 
   function treeHtml(parent, level) {
@@ -492,7 +504,9 @@
       const n = live().filter((p) => p.tags.includes(x.name)).length;
       return `<li><button type="button" class="srow${cur ? ' cur' : ''}" data-go='${JSON.stringify({ type: 'tag', name: x.name })}' data-drop-tag="${esc(x.name)}" ${cur ? 'aria-current="page"' : ''}><i class="gdot" style="--c:${x.color}"></i><span class="sname">${esc(x.name)}</span><span class="scount">${n ? M.num(n) : ''}</span></button></li>`;
     }).join('') + '</ul>';
+    if (WEB) h += `<div class="sacct"><a class="srow" href="#f-acct">${I('cloud')}<span class="sname">${esc(t('Storage and account'))}</span></a></div>`;
     side.innerHTML = h;
+    side.setAttribute('aria-label', t(WEB ? 'Library' : 'Cloud library'));
     // roving tabindex in the tree
     const items = $$('[role="treeitem"]', side);
     const cur = items.find((x) => x.getAttribute('aria-selected') === 'true') || items[0];
@@ -503,7 +517,8 @@
     const b = $('#lw-banner');
     let h = '';
     const u = usage();
-    if (offline()) h = `<div class="sc-banner"><span>${I('offline')}</span><div class="grow"><p>${esc(t('You are offline. This is what we knew last time.'))}</p><p>${esc(t('Changes need a connection. Updated {time}.', { time: new Intl.DateTimeFormat(M.lang(), { hour: 'numeric', minute: '2-digit' }).format(new Date(TODAY + 'T09:42:00')) }))}</p></div><button type="button" class="sc-btn quiet small" data-act="retry">${I('retry', 14)}<span>${esc(t('Try again'))}</span></button></div>`;
+    if (S.banner === 'noapp' && S.noapp) h = `<div class="sc-banner" role="status"><span>${I('info')}</span><div class="grow"><p><b>${esc(t('SkitchCraft did not open?'))}</b></p><p>${esc(t('It may not be installed on this computer, or it is an older version.'))}</p></div><span class="bacts"><button type="button" class="sc-btn secondary small" data-act="dlfile">${I('upd', 14)}<span>${esc(S.noapp.editable ? t('Download the editable file') : t('Download the picture'))}</span></button><button type="button" class="sc-btn quiet small" data-act="getapp">${esc(t('Get SkitchCraft'))}</button><button type="button" class="sc-close" data-act="closebanner" aria-label="${esc(t('Close'))}">${I('x', 14)}</button></span></div>`;
+    else if (offline()) h = `<div class="sc-banner"><span>${I('offline')}</span><div class="grow"><p>${esc(t('You are offline. This is what we knew last time.'))}</p><p>${esc(t('Changes need a connection. Updated {time}.', { time: new Intl.DateTimeFormat(M.lang(), { hour: 'numeric', minute: '2-digit' }).format(new Date(TODAY + 'T09:42:00')) }))}</p></div><button type="button" class="sc-btn quiet small" data-act="retry">${I('retry', 14)}<span>${esc(t('Try again'))}</span></button></div>`;
     else if (S.banner === 'partial') h = `<div class="sc-banner warning" role="alert"><span>${I('alert')}</span><div class="grow"><p><b>${esc(t('{done} of {total} moved to {folder}.', { done: 38, total: 40, folder: folder('f5').name }))}</b></p><p>${esc(t('{n} could not be moved: the service did not answer.', { n: 2 }))}</p></div><span class="bacts"><button type="button" class="sc-btn quiet small" data-act="showfailed">${esc(t('Show them'))}</button><button type="button" class="sc-btn secondary small" data-act="retrymove">${I('retry', 14)}<span>${esc(t('Try again'))}</span></button></span></div>`;
     else if (S.banner === 'moved') h = `<div class="sc-banner success" role="status"><span>${I('checkc')}</span><div class="grow"><p>${esc(t('All {n} moved to {folder}.', { n: 40, folder: folder('f5').name }))}</p></div><button type="button" class="sc-close" data-act="closebanner" aria-label="${esc(t('Close'))}">${I('x', 14)}</button></div>`;
     else if (plan() === 'free' && u.ratio >= 1 && S.mode === 'full') h = `<div class="sc-banner danger stackable"><span>${I('erroc')}</span><div class="grow"><p><b>${esc(t('Your storage is full'))}</b></p><p>${esc(t('{used} of {limit} used.', { used: M.bytes(u.used), limit: M.bytes(u.lim) }))} ${esc(t('New links are refused until you free up space or move to Pro.'))}</p></div><span class="bacts"><button type="button" class="sc-btn secondary small" data-act="freeup">${esc(t('Free up space'))}</button><button type="button" class="sc-btn secondary small" data-act="plans">${esc(t('See plans'))}</button></span></div>`;
@@ -585,11 +600,12 @@
     const left = p.expires ? daysUntil(p.expires) : null;
     const ro = offline() ? ' aria-disabled="true" title="' + esc(t('Needs a connection')) + '"' : '';
     pane.innerHTML = `<div class="pbody">
+      ${WEB ? `<button type="button" class="sc-btn quiet pback" data-act="paneback">${I('chevs', 14).replace('<svg', '<svg style="transform:scaleX(-1)"')}<span>${esc(t('Back'))}</span></button>` : ''}
       <div class="bigpic"><span class="picwrap"><span class="pic tpic">${thumb(p)}</span>${p.strip ? '<span class="strip"><span class="strip-dot"></span><span>Made with <b>SkitchCraft</b></span></span>' : ''}</span></div>
       <h3 class="ptitle" title="${esc(p.title)}">${esc(p.title)}</h3>
       ${expSoon(p) ? `<div class="xnote"><span class="sc-chip warning">${I('clock', 12)}<span>${esc(t('Expires {date}', { date: shortDate(p.expires) }))}</span></span><p>${esc(t('Pro keeps links for as long as you subscribe.'))} <a href="#" class="sc-btn quiet link" data-act="plans">${esc(t('See plans'))}</a></p></div>` : ''}
       <div class="linkbox"><span>${link(p)}</span><button type="button" class="sc-btn quiet small" data-act="copy">${I('copy', 14)}<span>${esc(t('Copy link'))}</span></button></div>
-      <div class="actions">${p.editable ? `<button type="button" class="sc-btn primary" data-act="open">${I('pencil', 14)}<span>${esc(t('Open to edit'))}</span></button>` : ''}<button type="button" class="sc-btn secondary" data-act="openpage">${I('open', 14)}<span>${esc(t('Open the page'))}</span></button></div>
+      <div class="actions">${WEB ? `<button type="button" class="sc-btn primary" data-act="openapp">${I('open', 14)}<span>${esc(t('Open in SkitchCraft'))}</span></button><a class="sc-btn secondary" href="share-page.html" data-act="openpage">${I('globe', 14)}<span>${esc(t('Open the page'))}</span></a>` : `${p.editable ? `<button type="button" class="sc-btn primary" data-act="open">${I('pencil', 14)}<span>${esc(t('Open to edit'))}</span></button>` : ''}<button type="button" class="sc-btn secondary" data-act="openpage">${I('open', 14)}<span>${esc(t('Open the page'))}</span></button>`}</div>
       <dl class="facts-dl">
         <dt>${esc(t('Views'))}</dt><dd>${esc(t('{n} page views', { n: p.page }))}<br><span class="muted">${esc(t('{n} file views', { n: p.raw }))}</span></dd>
         <dt>${esc(t('Shared on'))}</dt><dd>${esc(fmtDate(p.shared))}</dd>
@@ -649,8 +665,20 @@
     if (first) first.focus();
   }
 
+  function drawer() {
+    const w = $('#libwin');
+    w.classList.toggle('drawer-open', !!S.drawer);
+    const db = $('#lw-drawerbtn'); if (db) db.setAttribute('aria-expanded', String(!!S.drawer));
+    if (S.drawer) { const f = $('#lw-side .srow'); if (f) f.focus(); }
+  }
+  function pagePane() {
+    const w = $('#libwin');
+    w.classList.toggle('pagepane', !!S.pagePane && phone());
+    if (S.pagePane && phone()) { const b = $('#lw-pane .pback'); if (b) b.focus(); }
+  }
   function renderAll() {
-    $('#lw-title').textContent = t('Cloud library');
+    $('#lw-title').textContent = t(WEB ? 'Library' : 'Cloud library');
+    if (WEB) { $('#libwin').classList.toggle('phone', phone()); if (!phone()) { S.drawer = false; S.pagePane = false; } drawer(); pagePane(); }
     renderChips(); renderPath(); renderTools(); renderSide(); renderBanner(); renderItems(); renderPane(); renderBulk(); renderUndo(); renderStatus(); renderDialog();
   }
   const refresh = () => { renderSide(); renderPath(); renderTools(); renderBanner(); renderItems(); renderPane(); renderBulk(); renderStatus(); };
@@ -755,8 +783,9 @@
     const one = ps.length === 1;
     const items = [];
     if (one) {
-      if (p.editable) items.push({ label: t('Open to edit'), icon: 'pencil', kbd: '↩', act: () => openItem(p.id) });
-      items.push({ label: t('Open the page'), icon: 'open', kbd: p.editable ? '' : '↩', act: () => say(t('Opening the page in your browser…')) });
+      if (WEB) items.push({ label: t('Open in SkitchCraft'), icon: 'open', kbd: '↩', act: () => openApp(p) });
+      else if (p.editable) items.push({ label: t('Open to edit'), icon: 'pencil', kbd: '↩', act: () => openItem(p.id) });
+      items.push({ label: t('Open the page'), icon: WEB ? 'globe' : 'open', kbd: p.editable || WEB ? '' : '↩', act: () => say(t('Opening the page in your browser…')) });
       items.push('-');
       items.push({ label: t('Copy link'), icon: 'link', kbd: '⌘C', act: () => copyLinks(ps) });
       items.push({ label: t('Copy image link'), icon: 'image', act: () => say(t('Link copied')) });
@@ -809,6 +838,8 @@
   function go(sc) {
     if (S.renaming) commitRename();
     S.scope = sc; S.loaded = 100; S.sel.clear(); S.focus = null; S.anchor = null;
+    if (S.drawer) { S.drawer = false; drawer(); }
+    S.pagePane = false; pagePane();
     if (sc.type === 'folder') ancestors(sc.id).slice(0, -1).forEach((f) => S.expanded.add(f.id));
     refresh();
   }
@@ -817,7 +848,15 @@
     if (id.startsWith('F:')) { go({ type: 'folder', id: id.slice(2) }); return; }
     const p = pic(id);
     if (!p || p.pending) return;
+    if (WEB) { openApp(p); return; }
     say(p.editable ? t('Opening the editable copy of “{title}”…', { title: p.title }) : t('Opening the page in your browser…'));
+  }
+  /** Follows skitchcraft://cloud/open?id=…; when nothing answers, the fallback banner shows after a moment (§3.6). */
+  function openApp(p) {
+    if (!p) return;
+    say(t('Opening “{title}” in SkitchCraft…', { title: p.title }));
+    clearTimeout(openApp.t);
+    openApp.t = setTimeout(() => { S.banner = 'noapp'; S.noapp = p; renderBanner(); }, 1600);
   }
   function copyLinks(ps) { say(ps.length > 1 ? t('{n} links copied', { n: ps.length }) : t('Link copied')); }
   function movePics(ps, fid) {
@@ -963,7 +1002,12 @@
         case 'clearsel': S.sel.clear(); afterSelect(); break;
         case 'undo': if (undo) { clearTimeout(undo.timer); undo.restore(); undo = null; renderUndo(); refresh(); say(t('Restored')); items.focus(); } break;
         case 'open': if (ps[0]) openItem(ps[0].id); break;
-        case 'openpage': say(t('Opening the page in your browser…')); break;
+        case 'openapp': openApp(ps[0]); break;
+        case 'paneback': S.pagePane = false; pagePane(); break;
+        case 'drawer': S.drawer = !S.drawer; drawer(); break;
+        case 'dlfile': say(t('Downloading…')); break;
+        case 'getapp': e.preventDefault(); say(t('Opening the download page…')); break;
+        case 'openpage': if (WEB) { e.preventDefault(); } say(t('Opening the page in your browser…')); break;
         case 'openfolder': go({ type: 'folder', id: a.dataset.id }); break;
         case 'newfolder': newFolder(S.scope.type === 'folder' ? S.scope.id : null); break;
         case 'plans': e.preventDefault(); say(t('Opening the plans…')); break;
@@ -1012,6 +1056,7 @@
     items.addEventListener('mousedown', (e) => {
       if (e.target.closest('input')) return;
       const el = e.target.closest('[data-id]');
+      if (el && e.target.closest('[data-act="openapp"]')) { e.preventDefault(); selectOnly(el.dataset.id); afterSelect(); openApp(pic(el.dataset.id)); S._oapp = true; return; }
       if (!el) { if (e.button === 0 && !e.target.closest('.dt-head')) startMarquee(e); return; }
       const id = el.dataset.id;
       if (pic(id) && pic(id).pending) return;
@@ -1024,6 +1069,8 @@
     });
     items.addEventListener('mouseup', (e) => {
       const el = e.target.closest('[data-id]');
+      if (S._oapp) { S._oapp = false; return; }
+      if (phone() && el && pic(el.dataset.id) && !e.shiftKey && !e.metaKey && !e.ctrlKey) { S.pagePane = true; setTimeout(pagePane, 0); }
       if (S._clickOnly && el && el.dataset.id === S._clickOnly && !S._dragging) { selectOnly(S._clickOnly); afterSelect(); }
       S._clickOnly = null;
     });

@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web library · SkitchCraft Cloud mock-ups</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="mockup.css">
+<link rel="stylesheet" href="library.css">
+<link rel="stylesheet" href="web.css">
+<style>
+/* ---------- The explorer on the web: library.css, at web size ---------- */
+.weblib { position: relative; display: flex; flex-direction: column; height: 820px; background: var(--sc-bg); color: var(--sc-text); --chrome-text: var(--sc-text); --emboss: transparent; }
+:root[data-width="phone"] .weblib { height: 760px; }
+.weblib .wtop { flex: none; }
+.weblib .wbrand .bt { display: inline; }
+.weblib .lw-titletext { font: 700 17px/1 var(--sc-font); color: var(--sc-text); padding-inline-start: 14px; border-inline-start: 1px solid var(--sc-border); }
+.weblib #lw-chips .sc-chip { height: 28px; }
+.weblib .avatar { width: 34px; height: 34px; font-size: 14px; }
+.weblib .lw-tools { padding: 8px 16px; gap: 8px; }
+.weblib #lw-view button { width: 36px; height: 30px; }
+.weblib .lw-search { height: 36px; flex-basis: 260px; }
+.weblib #lw-panebtn { width: 36px; height: 36px; }
+.weblib .sc-btn.small { min-height: 36px; }
+.weblib #lw-body { position: relative; grid-template-columns: 248px minmax(0, 1fr) 330px; }
+.weblib #lw-body.nopane { grid-template-columns: 248px minmax(0, 1fr); }
+.weblib .srow { min-height: 36px; font-size: 15px; }
+.weblib .shead h3 { font-size: 12px; }
+.weblib .v-list [role="option"] { height: 44px; }
+.weblib .v-details [role="row"][data-id] { min-height: 44px; }
+.weblib .v-details [role="gridcell"] { font-size: 14px; }
+.weblib .v-details .c-title { font-size: 15px; }
+.weblib .dt-head button { font-size: 13px; height: 34px; }
+.weblib .ldate { font-size: 14px; }
+.weblib .lic { width: 28px; height: 21px; } .weblib .lic svg { width: 28px; height: 21px; }
+.weblib .lw-status { height: 32px; font-size: 13px; }
+.weblib .facts-dl { font-size: 14px; line-height: 20px; }
+.weblib .ptitle { font-size: 19px; line-height: 24px; }
+.weblib .menu-item { min-height: 36px; font-size: 15px; }
+.weblib .sacct { margin-top: 16px; padding-top: 8px; border-top: 1px solid var(--sc-border); }
+.weblib .sacct .srow { text-decoration: none; color: var(--sc-text); }
+/* "Open in SkitchCraft" in the rows: shown on hover, selection and keyboard focus; always shown on touch widths */
+.oapp { flex: none; opacity: 0; transition: opacity var(--sc-dur-fast); color: var(--sc-accent-text); min-height: 30px !important; padding-inline: 8px; }
+[data-id]:hover .oapp, [data-id].sel .oapp, [data-id].focus .oapp { opacity: 1; }
+.c-title .oapp { margin-inline-start: auto; }
+.tile { position: relative; }
+.toapp { position: absolute; inset-inline-end: 14px; top: calc(14px + var(--tile) * .75 - 40px); opacity: 0; }
+.toapp .oapp { opacity: 1; background: var(--sc-bg); box-shadow: var(--sc-shadow-1); }
+.tile:hover .toapp, .tile.sel .toapp { opacity: 1; }
+.pback { display: none; align-self: flex-start; margin-inline-start: -8px; }
+.drawerbtn { display: none !important; }
+/* phone: one column, the sidebar is a drawer, the preview pane a full page with Back, Details falls back to List */
+.weblib.phone .drawerbtn { display: inline-flex !important; }
+.weblib.phone .wbrand .bt, .weblib.phone #lw-panebtn, .weblib.phone #lw-arrange span, .weblib.phone .minimeter > span:last-child { display: none; }
+.weblib.phone .lw-titletext { border: 0; padding: 0; }
+.weblib.phone .lw-tools { flex-wrap: wrap; }
+.weblib.phone #lw-path { flex: 1 1 0; }
+.weblib.phone .lw-tgrp { flex: 1 1 100%; margin: 0; }
+.weblib.phone .lw-search { flex: 1 1 auto; min-width: 0; }
+.weblib.phone #lw-body, .weblib.phone #lw-body.nopane { grid-template-columns: minmax(0, 1fr); }
+.weblib.phone .lw-side { position: absolute; z-index: 22; inset-block: 0; inset-inline-start: 0; width: min(300px, 86%); box-shadow: var(--sc-shadow-3); transform: translateX(-105%); transition: transform var(--sc-dur-slow) var(--sc-ease-out); visibility: hidden; }
+[dir="rtl"] .weblib.phone .lw-side { transform: translateX(105%); }
+.weblib.phone.drawer-open .lw-side { transform: none; visibility: visible; }
+.weblib.phone.drawer-open #lw-body::after { content: ""; position: absolute; inset: 0; z-index: 21; background: var(--sc-scrim); }
+.weblib.phone .lw-pane { display: none; }
+.weblib.phone.pagepane .lw-pane { display: block !important; position: absolute; inset: 0; z-index: 23; border: 0; }
+.weblib.phone .pback { display: inline-flex; }
+.weblib.phone .oapp { opacity: 1; }
+.weblib.phone .v-list .ldate { min-width: 0; }
+.weblib.phone #lw-bulk { inset-inline: 8px; }
+/* ---------- Account page: storage breakdown, plan, devices ---------- */
+.acct { padding: 24px 0 48px; }
+.acct .crumbs { margin: 0 0 6px; font-size: 14px; color: var(--sc-text-2); }
+.acct h1 { margin: 0 0 20px; font: 800 30px/36px var(--sc-display); }
+.acct-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }
+.acct-grid .col { display: grid; gap: 20px; }
+.acct h2 { margin: 0 0 14px; font: 700 19px/24px var(--sc-font); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.acct .cardw { background: var(--sc-bg); }
+.stbar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: var(--sc-surface-raised); margin: 12px 0 10px; }
+.stbar i { display: block; height: 100%; }
+.stbar .a { background: var(--sc-accent); } .stbar .b { background: #7c5cff; }
+:root[data-theme="dark"] .stbar .a { background: var(--sc-accent-text); } :root[data-theme="dark"] .stbar .b { background: #a593ff; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 20px; list-style: none; margin: 0; padding: 0; font-size: 14px; color: var(--sc-text-2); }
+.legend li { display: inline-flex; align-items: center; gap: 8px; }
+.legend b { color: var(--sc-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.sw.a { background: var(--sc-accent); } .sw.b { background: #7c5cff; } .sw.c { background: var(--sc-surface-raised); box-shadow: inset 0 0 0 1px var(--sc-border-strong); }
+:root[data-theme="dark"] .sw.a { background: var(--sc-accent-text); } :root[data-theme="dark"] .sw.b { background: #a593ff; }
+.biglist { list-style: none; margin: 16px 0 0; padding: 0; }
+.biglist li { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--sc-border); }
+.biglist .th { width: 48px; height: 36px; border-radius: 4px; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px var(--sc-border); direction: ltr; }
+.biglist .th svg { width: 48px; height: 36px; display: block; }
+.biglist .tt { min-width: 0; }
+.biglist .tt b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; }
+.biglist .tt span { font-size: 13px; color: var(--sc-text-2); }
+.biglist .sz { font-variant-numeric: tabular-nums; color: var(--sc-text-2); font-size: 14px; }
+.acct h3 { margin: 18px 0 0; font: 600 15px/20px var(--sc-font); color: var(--sc-text-2); }
+.devs { list-style: none; margin: 0; padding: 0; }
+.devs li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--sc-border); }
+.devs li:first-child { border-top: 0; }
+.devs b { display: block; font-weight: 600; }
+.devs span { font-size: 14px; color: var(--sc-text-2); }
+.acct .benefits { font-size: 15px; }
+.acct .price-line { font-size: 15px; color: var(--sc-text-2); margin: 0 0 12px; }
+@container page (max-width: 760px) {
+  .acct-grid { grid-template-columns: minmax(0, 1fr); }
+  .biglist li { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .biglist .sz { grid-column: 2; grid-row: 2; margin-top: -6px; }
+  .biglist li > .sc-btn { grid-row: 1 / 3; grid-column: 3; }
+  .acct h1 { font-size: 26px; }
+}
+</style>
+<script src="strings.js" defer></script>
+<script src="mockup.js" defer></script>
+<script src="web.js" defer></script>
+<script src="library.js" defer></script>
+</head>
+<body data-home="1" data-web>
+<main class="mk-main">
+  <h1>Web library</h1>
+  <p class="mk-lede">Issue #287 §3.6: the same explorer as the app (<code>library.js</code> runs here with a web flag), at web size. Each picture has <b>Open in SkitchCraft</b>, in the three views (shown on hover and selection, always on touch widths), in the preview pane and in the context menu. It follows <code>skitchcraft://cloud/open?id=…</code>; when nothing answers, "SkitchCraft did not open?" offers the editable file and the download. At phone width the sidebar is a drawer, the preview pane a full page with Back, and Details falls back to List. Below: the account page with the storage breakdown (largest first), the plan and the devices. Without JavaScript the library keeps today's forms (not drawn again).</p>
+  <p class="mk-states"><b>States:</b> the explorer's (Free, Pro, loading, empty, offline, error, partial, storage 80 %, storage full, 1,000 pictures) and "SkitchCraft did not open?". Account page: Free, Pro, loading, error.</p>
+  <div class="mk-controls" role="group" aria-label="Mock-up state">
+    <label for="mk-state">State</label>
+    <select id="mk-state">
+      <option value="free">Normal (Free plan)</option>
+      <option value="noapp">SkitchCraft did not open?</option>
+      <option value="pro">Pro plan</option>
+      <option value="loading">Loading</option>
+      <option value="empty">Empty (no picture yet)</option>
+      <option value="offline">Offline</option>
+      <option value="error">Error</option>
+      <option value="partial">Partial (38 of 40 moved)</option>
+      <option value="storage80">Storage at 80 %</option>
+      <option value="full">Storage full</option>
+      <option value="many">1,000 pictures</option>
+    </select>
+    <span class="note">Try "Open in SkitchCraft" on a row (wait a moment for the fallback), and at Phone width the folder button (drawer) and a tap on a picture (full-page preview, Back).</span>
+  </div>
+
+  <div class="bframe" id="f-lib" data-url="skitchcraft.com/library">
+    <a class="skip" href="#lw-items" data-i18n>Skip to content</a>
+    <div class="libwin weblib" id="libwin" data-built="1">
+      <header class="wtop">
+        <a class="wbrand" href="cloud-product.html"><img src="../../../site/public/img/icon.png" alt="SkitchCraft"><span class="bt">SkitchCraft</span></a>
+        <h1 class="lw-titletext" id="lw-title">Library</h1>
+        <div id="lw-chips" style="margin-inline-start:auto"></div>
+      </header>
+      <div class="lw-tools" id="lw-tools" role="toolbar">
+        <button type="button" class="sc-btn quiet small icon drawerbtn" id="lw-drawerbtn" data-act="drawer" aria-controls="lw-side" aria-expanded="false"><i data-icon="folder"></i></button>
+        <nav id="lw-path" aria-label="Path"></nav>
+        <div class="lw-tgrp">
+          <div id="lw-view" role="radiogroup" aria-label="View"></div>
+          <span id="lw-arrange"></span>
+          <span id="lw-extra"></span>
+          <label class="lw-search"><i data-icon="search" data-size="14"></i><input id="lw-q" type="search" autocomplete="off"></label>
+          <button type="button" id="lw-panebtn"><i data-icon="pane"></i></button>
+        </div>
+      </div>
+      <div id="lw-body">
+        <nav class="lw-side" id="lw-side" aria-label="Library"></nav>
+        <section class="lw-main" aria-label="Pictures">
+          <div id="lw-banner"></div>
+          <div id="lw-scroll"><div id="lw-items" tabindex="0"></div></div>
+          <div id="lw-undo" role="status" aria-live="polite"></div>
+          <div id="lw-bulk" role="toolbar" hidden></div>
+        </section>
+        <aside class="lw-pane" id="lw-pane"></aside>
+      </div>
+      <div class="lw-status" id="lw-status"></div>
+      <div id="lw-live" class="vh" aria-live="polite"></div>
+      <div id="lw-menus"></div>
+      <div id="lw-dialog" hidden></div>
+    </div>
+  </div>
+
+  <h2 class="mk-section">Storage and account (<code>/library/account</code>)</h2>
+  <div class="mk-controls" role="group" aria-label="Mock-up state">
+    <label for="st2">State</label>
+    <select id="st2" data-for="f-acct">
+      <option value="free">Free plan</option>
+      <option value="pro">Pro plan</option>
+      <option value="loading">Loading</option>
+      <option value="error">Error</option>
+    </select>
+    <span class="note">Largest first: pictures and editable copies are listed separately, so deleting only the editable copy is possible.</span>
+  </div>
+  <div class="bframe" id="f-acct" data-url="skitchcraft.com/library/account">
+    <a class="skip" href="#ac-main" data-i18n>Skip to content</a>
+    <header class="wtop">
+      <a class="wbrand" href="cloud-product.html"><img src="../../../site/public/img/icon.png" alt="">SkitchCraft</a>
+      <div class="end"><a class="sc-btn quiet" href="#f-lib"><i data-icon="folder"></i><span data-i18n>Library</span></a><button type="button" class="avatar-w" aria-label="Account" data-i18n-aria="Account">A</button></div>
+    </header>
+    <main class="wrap acct" id="ac-main" tabindex="-1">
+      <p class="crumbs"><a href="#f-lib" data-i18n>Library</a> <span aria-hidden="true">›</span></p>
+      <h1 data-i18n>Storage and account</h1>
+      <div class="sc-banner danger" role="alert" data-show="error" style="margin-bottom:20px"><i data-icon="erroc"></i><div class="grow"><p><b data-i18n>Your account could not be loaded.</b></p><p class="svcmsg" data-i18n>The service did not answer in time.</p></div><button type="button" class="sc-btn secondary"><i data-icon="retry" data-size="14"></i><span data-i18n>Try again</span></button></div>
+      <div class="acct-grid" data-hide="error">
+        <div class="col">
+          <section class="cardw" aria-labelledby="sg-t" id="storage-card">
+            <h2 id="sg-t" data-i18n>Storage</h2>
+            <div data-show="loading" aria-hidden="true"><span class="wskel" style="height:14px;width:50%"></span><span class="wskel" style="height:14px;margin:14px 0"></span><span class="wskel" style="height:12px;width:80%"></span></div>
+            <span class="vh" role="status" data-show="loading" data-i18n>Loading…</span>
+            <div data-hide="loading" id="st-body"></div>
+          </section>
+        </div>
+        <div class="col">
+          <section class="cardw" aria-labelledby="pl-t">
+            <h2 id="pl-t"><span data-i18n>Plan</span><span class="sc-chip" data-show="free" data-i18n>Free plan</span><span class="sc-chip success" data-show="pro"><i data-icon="pro" data-size="12"></i>Pro</span></h2>
+            <div data-show="loading" aria-hidden="true"><span class="wskel" style="height:14px;width:70%"></span><span class="wskel" style="height:44px;margin-top:14px"></span></div>
+            <div data-show="free">
+              <ul class="benefits"><li><i data-icon="check"></i><span data-i18n data-args="storage:free.storage">{storage} of storage</span></li><li><i data-icon="check"></i><span data-i18n>The SkitchCraft strip under each picture</span></li><li><i data-icon="check"></i><span data-i18n data-args="months:free.months">A picture not viewed for {months} months is deleted</span></li></ul>
+              <p class="price-line" style="margin-top:14px"><span data-i18n data-args="price:pro.year">Pro: {price} a year</span> · <span class="save" data-i18n data-args="pct:pro.saving">Save {pct}</span></p>
+              <a class="sc-btn primary large block" href="pricing.html"><span data-i18n data-args="plan:__pro.name">Upgrade to {plan}</span></a>
+            </div>
+            <div data-show="pro">
+              <p class="price-line" data-i18n data-args="date:date.renew">You are on Pro. It renews on {date}.</p>
+              <div class="btnrow"><a class="sc-btn secondary" href="#" data-i18n>Manage subscription</a><a class="sc-btn quiet link" href="pricing.html" data-i18n>See plans</a></div>
+            </div>
+          </section>
+          <section class="cardw" aria-labelledby="dv-t">
+            <h2 id="dv-t" data-i18n>Devices</h2>
+            <div data-show="loading" aria-hidden="true"><span class="wskel" style="height:14px;width:60%"></span><span class="wskel" style="height:14px;width:50%;margin-top:14px"></span></div>
+            <ul class="devs" data-hide="loading">
+              <li><i data-icon="laptop" data-size="20"></i><div><b class="ltr">MacBook Air (Ana)</b><span data-i18n data-args="system:req.system">{system} · Last seen today</span></div><button type="button" class="sc-btn quiet small" data-i18n>Sign out</button></li>
+              <li><i data-icon="pc" data-size="20"></i><div><b class="ltr">PC-ANA-HOME</b><span data-i18n data-args="date:date.seenPc">Windows · Last seen {date}</span></div><button type="button" class="sc-btn quiet small" data-i18n>Sign out</button></li>
+            </ul>
+          </section>
+          <section class="cardw" aria-labelledby="ac-t">
+            <h2 id="ac-t" data-i18n>Account</h2>
+            <p class="ltr" style="margin:0 0 12px" data-fig="email"></p>
+            <div class="btnrow"><button type="button" class="sc-btn secondary" data-i18n>Sign out</button><button type="button" class="sc-btn quiet danger" data-i18n>Delete account</button></div>
+          </section>
+        </div>
+      </div>
+    </main>
+    <footer class="wfoot"><div class="wrap"><span class="grow"></span><a href="#" data-i18n>Terms</a><a href="#" data-i18n>Privacy</a><span>© 2026 SkitchCraft</span></div></footer>
+  </div>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const M = window.mock, f = document.getElementById('f-acct');
+  const BIG = [
+    ['Onboarding walkthrough, step 4', 'picture', 9.8e6], ['Dashboard redesign v3', 'editable', 7.4e6], ['Dashboard redesign v3', 'picture', 6.1e6],
+    ['Checkout error 500', 'editable', 4.9e6], ['Release notes banner', 'picture', 4.2e6],
+  ];
+  function render() {
+    const pro = f.dataset.state === 'pro';
+    const pics = pro ? 2.2e9 : 86e6, ed = pro ? 0.9e9 : 34e6, lim = pro ? 50e9 : 250e6, used = pics + ed;
+    const pc = (v) => (v / lim * 100).toFixed(2) + '%';
+    const t = (k, a) => { const o = {}; Object.keys(a || {}).forEach((x) => { o[x] = { text: a[x] }; }); return M.tr(k, o); };
+    const meterText = t('{used} of {limit} used', { used: M.bytes(used), limit: M.bytes(lim) });
+    let h = `<p style="margin:0;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><b>${meterText}</b><span class="muted" style="font-size:14px">${t('{free} free', { free: M.bytes(lim - used) })}</span></p>
+      <div class="stbar" role="meter" aria-valuemin="0" aria-valuemax="${lim}" aria-valuenow="${used}" aria-valuetext="${meterText}" aria-label="${M.tr('Storage')}"><i class="a" style="width:${pc(pics)}"></i><i class="b" style="width:${pc(ed)}"></i></div>
+      <ul class="legend"><li><span class="sw a"></span>${M.tr('Pictures')} <b>${M.bytes(pics)}</b></li><li><span class="sw b"></span>${M.tr('Editable copies')} <b>${M.bytes(ed)}</b></li><li><span class="sw c"></span>${M.tr('Free space')} <b>${M.bytes(lim - used)}</b></li></ul>
+      <h3>${M.tr('Largest first')}</h3><ul class="biglist">`;
+    BIG.forEach(([title, kind, b]) => {
+      h += `<li><span class="th">${M.picture({ marks: false }).replace('class="picwrap"', 'class="picwrap" aria-hidden="true"')}</span><span class="tt"><b>${title}</b><span>${kind === 'editable' ? M.tr('Editable copy') : M.tr('Picture and its link')}</span></span><span class="sz">${M.bytes(pro ? b * 25 : b)}</span><button type="button" class="sc-btn quiet danger small" aria-label="${M.tr('Delete')}: ${title}">${M.icon('trash', 14)}<span>${kind === 'editable' ? M.tr('Delete the copy') : M.tr('Delete')}</span></button></li>`;
+    });
+    h += `</ul><p style="margin:14px 0 0"><a href="#f-lib">${M.tr('See all, largest first, in the library')}</a></p>`;
+    document.getElementById('st-body').innerHTML = h;
+  }
+  f.addEventListener('web:state', render);
+  M.onApply(render);
+  render();
+});
+</script>
+</body>
+</html>

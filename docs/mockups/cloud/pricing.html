@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pricing and payment return · SkitchCraft Cloud mock-ups</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="mockup.css">
+<link rel="stylesheet" href="web.css">
+<style>
+.pr-hero { padding: 56px 0 28px; display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; }
+.pr-plans { padding-bottom: 16px; }
+.pr-plans .plans { max-width: 1040px; margin-inline: auto; }
+.reassure { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; padding: 20px 0 8px; color: var(--sc-text-2); }
+.reassure span { display: inline-flex; gap: 8px; align-items: center; }
+.reassure svg { color: var(--sc-success); flex: none; }
+.vat { text-align: center; color: var(--sc-text-3); font-size: 14px; margin: 4px 0 0; }
+.pr-faq { padding: 48px 0 56px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 32px; }
+.pr-faq h2 { position: sticky; top: 0; }
+.pr-skel { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; max-width: 1040px; margin-inline: auto; }
+.pr-skel .plan { min-height: 330px; }
+.pr-err { max-width: 640px; margin: 0 auto; }
+.youare { max-width: 1040px; margin: 16px auto 0; }
+@container page (max-width: 640px) {
+  .pr-hero { padding: 32px 0 20px; }
+  .pr-faq { grid-template-columns: 1fr; gap: 8px; padding-top: 32px; }
+  .reassure { justify-content: flex-start; }
+}
+.celebrate-w { position: relative; }
+.done-steps { list-style: none; margin: 0; padding: 0; text-align: start; display: grid; gap: 8px; width: 100%; }
+.done-steps li { display: flex; gap: 10px; align-items: flex-start; color: var(--sc-text-2); }
+.done-steps svg { flex: none; margin-top: 4px; color: var(--sc-success); }
+.wstatus .noapp { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: var(--sc-radius-m); background: var(--sc-surface); border: 1px solid var(--sc-border); text-align: start; font-size: 15px; width: 100%; }
+.wstatus .noapp p { color: var(--sc-text-2); font-size: 14px; max-width: none; }
+.ostat { color: var(--sc-text-2); font-size: 14px; }
+</style>
+<script src="strings.js" defer></script>
+<script src="mockup.js" defer></script>
+<script src="web.js" defer></script>
+</head>
+<body data-home="1" data-web>
+<main class="mk-main">
+  <h1>/pricing and /account/done</h1>
+  <p class="mk-lede">Issue #287 §3.8 and §3.10. <code>/pricing</code> draws the plans from the service list (<code>GET /config</code>), in its order, with every figure formatted by Intl: the yearly price is preselected with its saving worked out. A plan the service adds later shows with no change to the page: the third card is the "Studio" plan the owner liked (€9.99 a month, €99 a year, 500 GB), not yet in the service. The page never writes a price of its own: while the list loads it shows skeletons, and if it fails it says so.</p>
+  <p class="mk-states"><b>States of /pricing:</b> visitor · signed in on Free · signed in on Pro · loading · error. Empty: n/a (the service always lists Free).</p>
+  <div class="mk-controls" role="group" aria-label="Mock-up state">
+    <label for="st">State</label>
+    <select id="st" data-for="f-pr">
+      <option value="visitor">Visitor (not signed in)</option>
+      <option value="free">Signed in, Free</option>
+      <option value="pro">Signed in, Pro</option>
+      <option value="loading">Loading the plans</option>
+      <option value="error">Plans could not be loaded</option>
+    </select>
+    <button type="button" class="sc-btn secondary small" data-extra-plan aria-pressed="true">Show the Studio plan (from the service list)</button>
+    <span class="note">The period switch is a radio group: try the arrow keys.</span>
+  </div>
+
+  <div class="bframe" id="f-pr" data-url="skitchcraft.com/pricing">
+    <a class="skip" href="#pr-main" data-i18n>Skip to content</a>
+    <header class="wtop">
+      <a class="wbrand" href="#"><img src="../../../site/public/img/icon.png" alt="">SkitchCraft</a>
+      <nav class="wnav" aria-label="Sections" data-i18n-aria="Sections"><a href="#" data-i18n>Capture</a><a href="#" data-i18n>Annotate</a><a href="cloud-product.html" data-i18n>Cloud</a><a href="#" aria-current="page" data-i18n>Pricing</a></nav>
+      <div class="end">
+        <a class="sc-btn quiet hide-phone" href="web-library.html" data-show="free pro"><i data-icon="folder"></i><span data-i18n>Library</span></a>
+        <button type="button" class="avatar-w" aria-label="Account" data-i18n-aria="Account" data-show="free pro">A</button>
+        <a class="sc-btn quiet hide-phone" href="#" data-hide="free pro" data-i18n>Sign in</a>
+        <a class="sc-btn primary" href="#" data-hide="free pro"><span data-i18n>Download</span></a>
+      </div>
+    </header>
+    <main id="pr-main" tabindex="-1">
+      <div class="wrap pr-hero">
+        <h1 class="display" data-i18n>Simple plans for your links</h1>
+        <p class="lede" data-i18n data-args="storage:free.storage">SkitchCraft is free, and so are its links, up to {storage}. Pro removes the strip and keeps your links for as long as you subscribe.</p>
+        <div class="period" role="radiogroup" aria-label="Billing period" data-i18n-aria="Billing period" data-for="prplans" data-hide="loading error">
+          <button type="button" role="radio" aria-checked="false" tabindex="-1" data-period="month"><span data-i18n>Monthly</span></button>
+          <button type="button" role="radio" aria-checked="true" tabindex="0" data-period="year"><span data-i18n>Yearly</span> <span class="save" data-i18n data-args="pct:pro.saving">Save {pct}</span></button>
+        </div>
+      </div>
+      <div class="wrap pr-plans">
+        <ul class="plans" id="prplans" data-plans data-current="none" data-period="year" data-hide="loading error" aria-label="Plans" data-i18n-aria="Plans"></ul>
+        <div class="pr-skel" data-show="loading" aria-hidden="true">
+          <div class="plan"><span class="wskel" style="height:24px;width:40%"></span><span class="wskel" style="height:36px;width:60%"></span><span class="wskel" style="height:14px"></span><span class="wskel" style="height:14px;width:85%"></span><span class="wskel" style="height:14px;width:70%"></span><span class="wskel" style="height:44px;margin-top:auto"></span></div>
+          <div class="plan"><span class="wskel" style="height:24px;width:40%"></span><span class="wskel" style="height:36px;width:60%"></span><span class="wskel" style="height:14px"></span><span class="wskel" style="height:14px;width:85%"></span><span class="wskel" style="height:14px;width:70%"></span><span class="wskel" style="height:44px;margin-top:auto"></span></div>
+        </div>
+        <span class="vh" role="status" data-show="loading" data-i18n>Loading…</span>
+        <div class="pr-err" data-show="error">
+          <div class="sc-banner danger" role="alert"><i data-icon="erroc"></i><div class="grow"><p><b data-i18n>The plans could not be loaded.</b></p><p data-i18n>Check your connection, then try again. Prices are never shown from memory.</p></div><button type="button" class="sc-btn secondary"><i data-icon="retry" data-size="14"></i><span data-i18n>Try again</span></button></div>
+        </div>
+        <div class="sc-banner success youare" data-show="pro"><i data-icon="pro"></i><div class="grow"><p data-i18n data-args="date:date.renew">You are on Pro. It renews on {date}.</p></div><a class="sc-btn quiet" href="#" data-i18n>Manage subscription</a></div>
+        <div class="reassure" data-hide="loading error">
+          <span><i data-icon="checkc"></i><span data-i18n>Cancel at any time. Nothing is deleted if you leave.</span></span>
+          <span><i data-icon="checkc"></i><span data-i18n>Payment by Stripe. We never see your card number.</span></span>
+        </div>
+        <p class="vat" data-hide="loading error" data-i18n>Prices include VAT where it applies.</p>
+      </div>
+      <section class="wrap pr-faq" aria-labelledby="pf-t">
+        <h2 class="wh2" id="pf-t" data-i18n>Questions and answers</h2>
+        <div>
+          <details class="faq" open><summary data-i18n>What happens to my pictures if I leave Pro?</summary><p data-i18n data-args="days:graceDays;limit:free.storage">Nothing is deleted. The strip comes back on new pictures, and you have {days} days to go under {limit}.</p></details>
+          <details class="faq"><summary data-i18n>Is there a trial?</summary><p data-i18n>Free is the trial. It does everything, with the strip and less storage.</p></details>
+          <details class="faq"><summary data-i18n>Does Pro remove the strip from pictures I already shared?</summary><p data-i18n>Yes. Within minutes of subscribing, every picture you shared loses the strip, at the same address.</p></details>
+          <details class="faq"><summary data-i18n>Can I pay monthly?</summary><p data-i18n data-args="month:pro.month;year:pro.year">Yes: {month} a month, or {year} a year.</p></details>
+          <details class="faq"><summary data-i18n>Who handles the payment?</summary><p data-i18n>Stripe. We never see your card number.</p></details>
+          <details class="faq"><summary data-i18n>I bought SkitchCraft on the Mac App Store. Can I use Pro?</summary><p data-i18n>Yes: Pro belongs to your account, so it works in every copy of SkitchCraft where you sign in.</p></details>
+        </div>
+      </section>
+    </main>
+    <footer class="wfoot"><div class="wrap"><span class="grow"></span><a href="#" data-i18n>Terms</a><a href="#" data-i18n>Privacy</a><span>© 2026 SkitchCraft</span></div></footer>
+  </div>
+
+  <h2 class="mk-section">/account/done: back from Stripe Checkout</h2>
+  <p class="mk-lede">Stripe sends the browser here after the payment. The page sends the person back to the app with <code>skitchcraft://cloud/account</code>; the app then asks for the account until the plan changes, and celebrates there (see <a href="plan-sheet.html">plan sheet</a>). The page itself never claims more than it knows.</p>
+  <p class="mk-states"><b>States:</b> paid and confirmed · paid, plan still updating (loading) · checkout left without paying · error (the payment could not be checked).</p>
+  <div class="mk-controls" role="group" aria-label="Mock-up state">
+    <label for="st2">State</label>
+    <select id="st2" data-for="f-done">
+      <option value="paid">Paid, plan confirmed</option>
+      <option value="pending">Paid, plan updating</option>
+      <option value="cancel" data-url="skitchcraft.com/account/done?checkout=cancelled">Checkout left</option>
+      <option value="error">Error</option>
+    </select>
+    <span class="note">Press "Back to SkitchCraft": when nothing answers, the fallback appears.</span>
+  </div>
+  <div class="bframe" id="f-done" data-url="skitchcraft.com/account/done?checkout=success">
+    <a class="skip" href="#dn-main" data-i18n>Skip to content</a>
+    <header class="wtop"><a class="wbrand" href="#"><img src="../../../site/public/img/icon.png" alt="">SkitchCraft<small>Cloud</small></a></header>
+    <main id="dn-main" tabindex="-1">
+      <div class="wstatus" data-show="paid" role="status" data-deeplink-scope>
+        <span class="eicw ok"><i data-icon="pro" data-size="40"></i></span>
+        <h1 data-i18n>Welcome to Pro</h1>
+        <p data-i18n data-args="email:email">Your payment went through. Stripe sends the receipt to {email}.</p>
+        <ul class="done-steps">
+          <li><i data-icon="check"></i><span data-i18n data-args="storage:pro.storage">{storage} of storage</span></li>
+          <li><i data-icon="check"></i><span data-i18n>No strip, also on pictures already shared</span></li>
+          <li><i data-icon="check"></i><span data-i18n>Links kept for as long as you subscribe</span></li>
+        </ul>
+        <div class="btnrow"><a class="sc-btn primary large" href="#" data-deeplink><i data-icon="open"></i><span data-i18n>Back to SkitchCraft</span></a></div>
+        <span class="ostat" data-deeplink-status hidden></span>
+        <div class="noapp" data-noapp hidden><b data-i18n>SkitchCraft did not open?</b><p data-i18n>Switch to it yourself: it shows Pro by itself within a minute. You can close this tab.</p></div>
+      </div>
+      <div class="wstatus" data-show="pending" role="status" aria-busy="true" data-deeplink-scope>
+        <span class="eicw"><i data-icon="spin" data-size="40"></i></span>
+        <h1 data-i18n>Payment received</h1>
+        <p data-i18n>Your plan is being updated. It usually takes a few seconds; you can go back to SkitchCraft now.</p>
+        <div class="btnrow"><a class="sc-btn primary large" href="#" data-deeplink><i data-icon="open"></i><span data-i18n>Back to SkitchCraft</span></a></div>
+        <span class="ostat" data-deeplink-status hidden></span>
+      </div>
+      <div class="wstatus" data-show="cancel" data-deeplink-scope>
+        <span class="eicw"><i data-icon="card" data-size="40"></i></span>
+        <h1 data-i18n>No payment was made</h1>
+        <p data-i18n>You left the payment page. Nothing changed: you are still on the Free plan.</p>
+        <div class="btnrow"><a class="sc-btn primary large" href="#" data-deeplink><i data-icon="open"></i><span data-i18n>Back to SkitchCraft</span></a><a class="sc-btn secondary large" href="#" data-i18n>See plans</a></div>
+        <span class="ostat" data-deeplink-status hidden></span>
+      </div>
+      <div class="wstatus" data-show="error" role="alert">
+        <span class="eicw danger"><i data-icon="erroc" data-size="40"></i></span>
+        <h1 data-i18n>We could not check your payment</h1>
+        <p data-i18n>If you paid, nothing is lost: Pro starts as soon as the payment is confirmed, and SkitchCraft shows it by itself.</p>
+        <div class="btnrow"><button type="button" class="sc-btn primary large"><i data-icon="retry"></i><span data-i18n>Try again</span></button></div>
+      </div>
+    </main>
+    <footer class="wfoot"><div class="wrap"><span class="grow"></span><a href="#" data-i18n>Terms</a><a href="#" data-i18n>Privacy</a><span>© 2026 SkitchCraft</span></div></footer>
+  </div>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const M = window.mock, f = document.getElementById('f-pr'), ul = document.getElementById('prplans');
+  document.documentElement.dataset.extraPlan = 'on';
+  function onState() {
+    const st = f.dataset.state;
+    ul.dataset.current = st === 'free' ? 'free' : st === 'pro' ? 'pro' : 'none';
+    M.renderPlans(ul);
+  }
+  f.addEventListener('web:state', onState);
+  M.onApply(onState);
+  onState();
+});
+</script>
+</body>
+</html>

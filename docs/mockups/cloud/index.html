@@ -11,8 +11,8 @@
 </head>
 <body>
 <main class="mk-main">
-  <h1>SkitchCraft Cloud: the app's sharing surfaces</h1>
-  <p class="mk-lede">Missions 0.4a and 0.4b of issue #287: static mock-ups for review, before any code. Each page shows every state of one surface inside a fake SkitchCraft window. Tokens and components come from <code>docs/ui/cloud.md</code>; the words from <code>docs/i18n/cloud-glossary.md</code>.</p>
+  <h1>SkitchCraft Cloud: mock-ups of the app and web surfaces</h1>
+  <p class="mk-lede">Missions 0.4a, 0.4b and 0.4c of issue #287: static mock-ups for review, before any code. App surfaces are drawn inside a fake SkitchCraft window; web pages inside a browser frame whose width the toolbar switches (desktop 1280 / phone 375), with a State selector outside the page. Tokens and components come from <code>docs/ui/cloud.md</code>; the words from <code>docs/i18n/cloud-glossary.md</code>.</p>
   <p class="mk-lede">Use the toolbar above on any page: theme, direction, a language sample and reduced motion. The choice is remembered across pages.</p>
 
   <nav class="gal" aria-label="Mock-ups" style="margin-top:20px">
@@ -22,6 +22,12 @@
     <a href="sign-in.html"><b data-i18n>Sign in to SkitchCraft Cloud</b><span>E-mail link or the 6-digit code from the mail (§3.7), and the signed-in moment.</span><small>Address, sending, bad address, waiting, send again, checking, wrong code, expired, offline, signed in ×2</small></a>
     <a href="account-panel.html"><b data-i18n>Account</b><span>The account's own panel (§3.5): e-mail, plan, storage meter, devices, sign out, delete account (asks twice).</span><small>Free, Pro, loading, error, offline, meter ×4, sign out, delete ×2, deleted</small></a>
     <a href="library.html"><b data-i18n>Cloud library</b><span>The explorer in the app (§3.5): sidebar with folders and tags, List / Details / Preview, path bar, search, "Arrange by", preview pane, selection, drag and drop, rename, delete with Undo, bulk actions. Works with 40 fake pictures.</span><small>Free, Pro, loading, empty, offline, error, partial, storage 80 %, storage full, 1,000 pictures; delete-folder dialog, context menus</small></a>
+    <a href="share-page.html"><b>Share page</b><span>The public page of a link (§3.4): picture first, full-screen viewer, Copy link / Download, "More ways to use it", "Made with SkitchCraft", owner bar, report form.</span><small>Free, Pro, loading, copied, menu, viewer, owner ×7, report ×2, no JavaScript</small></a>
+    <a href="error-pages.html"><b>Error pages</b><span>410, 404, 429 and 503 for share links (§3.4), each with one clear next step.</span><small>Deleted, expired, removed, 404, 429 ×2, 503</small></a>
+    <a href="web-library.html"><b>Web library</b><span>The same explorer on the web (§3.6) with "Open in SkitchCraft" and its fallback, a phone layout (drawer, full-page preview), and the storage and account page.</span><small>Explorer states + "did not open?"; account: Free, Pro, loading, error</small></a>
+    <a href="sign-in-web.html"><b>Sign-in link page</b><span>The mail link's confirmation page (§3.7): device name and request time, then "Back to SkitchCraft".</span><small>Confirm, confirming, signed in, not me, expired, used, error</small></a>
+    <a href="pricing.html"><b>/pricing and /account/done</b><span>Plans from the service list, yearly preselected, the Studio plan, FAQ (§3.8); the return page from Stripe.</span><small>Visitor, Free, Pro, loading, error; paid, updating, left, error</small></a>
+    <a href="cloud-product.html"><b>/cloud product page</b><span>Hero (capture → link → chat), three benefits, AI tools, privacy, plans, FAQ, the rules (§3.10); the home page's Cloud section.</span><small>Plans loaded, loading, error</small></a>
     <a href="plan-sheet.html"><b data-i18n>SkitchCraft Cloud plans</b><span>Plans drawn from the service list (§3.8), checkout, celebration, failed payment, leaving, Mac App Store.</span><small>Free, loading, error, waiting, celebration ×2, Pro, past_due, leaving, App Store</small></a>
   </nav>
 
@@ -32,6 +38,7 @@
       <li><code>mockup.css</code>: the components of <code>docs/ui/cloud.md</code> §4 and the fake window (its editor chrome copies <code>app/src/styles.css</code>).</li>
       <li><code>mockup.js</code>: the toolbar, the fake service answer (<code>config</code>: prices, quotas, counts, dates) and its Intl formatting. No figure is written in a text (principle 6).</li>
       <li><code>strings.js</code>: the language samples (German, Arabic, Japanese) of the main labels, with the glossary's words. Strings without a sample stay in English.</li>
+      <li><code>web.css</code> and <code>web.js</code>: the browser frame, the site's header and footer at web size (16 px body), state selectors, copy feedback, menus and the deep-link fallback. <code>library.css</code> is shared by the app and web libraries.</li>
       <li>Grey italics under an error title stand for the service's own <code>message</code>.</li>
       <li>Plain HTML, CSS and JS: open the files straight from disk, no server, no network.</li>
     </ul>
