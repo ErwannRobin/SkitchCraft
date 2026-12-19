@@ -43,6 +43,8 @@ import { buildSendTargets, parseSendId } from './session/sendTargets';
 import { SharedLinksSheet } from './session/SharedLinksSheet';
 import { FirstShareSheet, needsFirstShare } from './cloud/FirstShareSheet';
 import { ResultAnnouncer, ResultPopover } from './cloud/ResultPopover';
+import { useSharedChip } from './cloud/useSharedChip';
+import { fingerprintOf } from './cloud/sharedChip';
 import { copyRetryable, copyText as resultCopyText, errorViewOf, newSession, rememberStripMoment, showStripMoment, UNDO_MS, withCopy, withDone, withError, withProgress, type CopyKind, type ResultSession } from './cloud/resultPopover';
 import { accountFromWire, buildSidecar, cloudLinkFromWire, linkOpening, type CloudLink, codeResultFromWire, signInStartFromWire, signInStatusFromWire, cloudErrorFix, cloudErrorMessage, cloudFixLabel, currentConfig, isCancelled, isQuotaError, loadCloudConfig, newUploadId, planOffers, shareModePref, sizeText, titleFromName, type CloudFix, type CloudFolder, type CloudTag, type Publication, type ShareMode } from './lib/cloud';
 import type { ExportChoice } from './session/ExportSheet';
@@ -2221,6 +2223,13 @@ export default function App({ backend }: { backend: Backend }) {
   // SkitchCraft Cloud (lib/cloud.ts): desktop only; the browser build has no upload path.
   const cloud = isTauri() && !!backend.cloudPublish;
   const [linksOpen, setLinksOpen] = useState(false);
+  // The shared chip of the top bar (#287 §3.3): the open document's link, from the local pairing.
+  const chipFingerprint = useMemo(() => (doc ? fingerprintOf(hist) : null), [doc, hist.list, hist.crop, hist.image]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chip = useSharedChip({
+    backend, enabled: cloud, docKey: doc?.path ?? null, fingerprint: chipFingerprint,
+    shareLink: () => { void shareLinkRef.current(); }, openLibrary: () => setLinksOpen(true),
+  });
+  const chipForget = chip.forget, chipPaired = chip.paired;
   const cloudList = useCallback(() => backend.cloudList!(), [backend]);
   /** The service configuration (limits, plans, notices): the last good copy or the defaults when it cannot be had. */
   const cloudConfig = useCallback(() => loadCloudConfig(backend.cloudConfig ? () => backend.cloudConfig!() : undefined), [backend]);
@@ -2356,6 +2365,7 @@ export default function App({ backend }: { backend: Backend }) {
     try {
       await backend.cloudCancelUpload?.(d.upload).catch(() => {});
       await backend.cloudDelete!(d.id);
+      chipForget(d.id);
       updateResult(d.upload, (s) => ({ ...s, state: { kind: 'deleted' } }));
       record('share', t('Deleted: the link no longer works.'));
     } catch (e) {
@@ -2364,7 +2374,7 @@ export default function App({ backend }: { backend: Backend }) {
       record('error', message);
       if (resultRef.current?.upload === d.upload) setResultOpen(true);
     }
-  }, [backend, updateResult]);
+  }, [backend, updateResult, chipForget]);
   const closeResult = useCallback(() => { setResultOpen(false); void commitDelete(); }, [commitDelete]);
   /** Where the picture is filed: the account's folders and tags, read once the link is ready (none: no fields). */
   const loadFiling = useCallback(async (upload: string, r: Publication) => {
@@ -2430,6 +2440,8 @@ export default function App({ backend }: { backend: Backend }) {
     void commitDelete();
     // The picture goes first, alone (5.3 N): the link is ready as soon as it is up; the editable copy follows.
     const upload = newUploadId();
+    // what is shared, for the shared chip ("Changed since shared" once the picture differs)
+    const fingerprint = fingerprintOf(annot.current.snapshot()), docKey = nav.path;
     sharingRef.current = true;
     shareCtx.current = { upload, mode };
     snapRef.current = { upload, snap };
@@ -2444,6 +2456,7 @@ export default function App({ backend }: { backend: Backend }) {
       const r = await backend.cloudPublish!(snap.docId, snap.annotations, snap.crop ?? null, snap.pad ?? null, titleFromName(nav.fileName), sidecar, full ? snap.pictureAnnotations : null, upload);
       releaseShare(upload);
       startPreview(upload, snap);
+      chipPaired(docKey, r, fingerprint);
       let clipboard = true;
       await backend.writeClipboardText(r.url).catch(() => { clipboard = false; });
       record('share', !clipboard ? t('Link ready: the clipboard could not be used') : r.reused ? t('Link copied (this picture was already shared)') : t('Link ready and copied'), r.url);
@@ -2482,7 +2495,7 @@ export default function App({ backend }: { backend: Backend }) {
       return false;
     } finally { sharingRef.current = false; releaseShare(upload); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [backend, cloud, push, askFirstShare, commitDelete, releaseShare, startPreview, updateResult, loadFiling, cloudConfig]);
+  }, [backend, cloud, push, askFirstShare, commitDelete, releaseShare, startPreview, updateResult, loadFiling, cloudConfig, chipPaired]);
   const shareLinkRef = useRef(shareLink); shareLinkRef.current = shareLink;
   /** The popover's buttons. */
   const resultActions = useMemo(() => {
@@ -2996,7 +3009,7 @@ export default function App({ backend }: { backend: Backend }) {
         onCaptureTimed={platform.captureTimed}
         onCaptureSized={platform.sizedWindow ? platform.captureSized : undefined}
         onRecordSized={platform.sizedWindow ? platform.recordSized : undefined}
-        onSave={host.save} dirty={currentDirty} onShareLink={cloud ? host.shareLink : undefined} onSharedLinks={cloud ? host.sharedLinks : undefined} onReportBug={support.reportBug} reporting={support.reporting} />
+        onSave={host.save} dirty={currentDirty} onShareLink={cloud ? host.shareLink : undefined} onSharedLinks={cloud ? host.sharedLinks : undefined} sharedChip={chip.element} onReportBug={support.reportBug} reporting={support.reporting} />
 
       {error && (
         <div className="banner" role="alert">
@@ -3069,6 +3082,7 @@ export default function App({ backend }: { backend: Backend }) {
           {busy && <div className="busy" role="status">{t('Working…')}</div>}
           <Toasts toasts={toasts} dismiss={dismiss} clear={clearToasts} />
           <ResultAnnouncer session={result} />
+          {chip.announcer}
           {result && resultOpen && (
             <ResultPopover session={result} keyboard={resultKeyboard} copied={resultCopied} anchor={() => document.querySelector<HTMLElement>('[data-share-link]')}
               purchases={currentConfig().features.purchases} canCopyPicture={!!snapRef.current}

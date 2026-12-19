@@ -14,6 +14,8 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const IMAGE = '?open=/mock/photos/IMG_0001.jpg';
 const FIRST_SHARE = 'e2e/first-share.html';
 const RESULT = 'e2e/result-popover.html';
+const CHIP = 'e2e/shared-chip.html';
+const CHIP_STATES = ['shared', 'open', 'loading', 'changed', 'offline', 'offline-changed', 'deleting'];
 const RESULT_STATES = ['uploading', 'copy', 'done', 'partial', 'deleting', 'error', 'upgrade', 'revoked', 'rate', 'offline', 'quota', 'free', 'free-off'];
 
 /** Known problems: an axe rule and a pattern of the failing element's selector. Fix them, then delete the entry. */
@@ -45,6 +47,11 @@ const SCENES = [
     name: `result popover, ${state}, ${theme}`, url: `${RESULT}?state=${state}&theme=${theme}`, ready: '.sc-popover',
   }))),
   ...['done', 'error', 'free'].map((state) => ({ name: `result popover, ${state}, Arabic`, url: `${RESULT}?state=${state}&lang=ar`, ready: '.sc-popover' })),
+  // The shared chip of the top bar (cloud), drawn by its harness, in each state.
+  ...CHIP_STATES.flatMap((state) => ['light', 'dark'].map((theme) => ({
+    name: `shared chip, ${state}, ${theme}`, url: `${CHIP}?state=${state}&theme=${theme}`, ready: '.sc-chip-wrap',
+  }))),
+  ...['open', 'changed', 'offline'].map((state) => ({ name: `shared chip, ${state}, Arabic`, url: `${CHIP}?state=${state}&lang=ar`, ready: '.sc-chip-wrap' })),
 ];
 
 /** The KNOWN entry that covers this failing element, if any. */
@@ -138,6 +145,22 @@ try {
   const backFromPopover = await page.evaluate(() => document.activeElement?.id === 'opener');
   console.log(`${backFromPopover ? '✓' : '✗'} focus returns after closing the result popover`);
   if (!backFromPopover) failures++;
+  // The shared chip: Enter opens its menu with the focus on the first item, arrows move, Esc closes and the focus
+  // goes back to the chip.
+  await page.goto(`${base}${CHIP}?state=shared&closed`);
+  await page.waitForSelector('[data-shared-chip]');
+  await page.focus('[data-shared-chip]');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.sc-chip-menu');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
+  const moved = await page.evaluate(() => document.activeElement?.getAttribute('role') === 'menuitem');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.sc-chip-menu', { state: 'detached' });
+  const backToChip = await page.evaluate(() => document.activeElement?.hasAttribute('data-shared-chip') ?? false);
+  console.log(`${moved && backToChip ? '✓' : '✗'} shared chip menu: arrows move, Esc gives the focus back to the chip`);
+  if (!moved || !backToChip) failures++;
   await context.close();
 } finally {
   await browser.close();

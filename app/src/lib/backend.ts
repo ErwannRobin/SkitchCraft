@@ -5,6 +5,7 @@ import type { TextLine, CodeHit, PdfPageSpec, PdfSaveNotes, OpenedDocument, Anim
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
   MediaInfo, MediaProbe, MediaTransform, UpdateInfo, UpdateProgress,
 } from './types';
+import { sharedLinkFromWire, type SharedLink } from '../cloud/sharedChip';
 import { mockEditDims, type EditFailure } from '../edit/editDims';
 import { pendingNativeEmoji, resetNativeEmoji } from './nativeEmoji';
 import { insetQuad } from '../edit/geometry';
@@ -156,6 +157,12 @@ export interface Backend {
   cloudUpdatePicture?: CloudBackend['cloudUpdatePicture'];
   cloudBatch?: CloudBackend['cloudBatch'];
   cloudSetLanguage?: CloudBackend['cloudSetLanguage'];
+  /** The shared chip (#287 §3.3): the link a document was shared as, kept in the app's database (local only). */
+  sharedLinkGet?(docKey: string): Promise<SharedLink | null>;
+  sharedLinkSet?(link: SharedLink): Promise<void>;
+  sharedLinkViews?(publicationId: string, pageViews: number, rawHits: number): Promise<void>;
+  /** Forgets every document paired with this publication (deleted, or gone from the service). */
+  sharedLinkForget?(publicationId: string): Promise<void>;
   /** skitchcraft:// links for this window (deep_link.rs), as Rust sends them: read with `cloudLinkFromWire`. */
   onCloudLink?(cb: (link: unknown) => void): Promise<() => void>;
   /** Call once `onCloudLink` listens: the links that came before (the app was started by one). */
@@ -557,6 +564,12 @@ class TauriBackend implements Backend {
   async cloudUpdatePicture(id: string, change: FactsChange) { return mustRead(publicationFromWire(await this.inv!<unknown>('cloud_update_picture', { id, change }))); }
   async cloudBatch(ids: string[], change: FactsChange | { delete: true }) { return batchResultsFromWire(await this.inv!<unknown>('cloud_batch', { ids, change })); }
   cloudSetLanguage(language: string) { return this.inv!<void>('cloud_set_language', { language }); }
+  async sharedLinkGet(docKey: string) { return sharedLinkFromWire(await this.inv!<unknown>('shared_link_get', { docKey })); }
+  sharedLinkSet(link: SharedLink) { return this.inv!<void>('shared_link_set', { link }); }
+  sharedLinkViews(publicationId: string, pageViews: number, rawHits: number) {
+    return this.inv!<void>('shared_link_views', { publicationId, pageViews: Math.max(0, Math.floor(pageViews)), rawHits: Math.max(0, Math.floor(rawHits)) });
+  }
+  sharedLinkForget(publicationId: string) { return this.inv!<void>('shared_link_forget', { publicationId }); }
   setDesktopPicture(path: string) { return this.inv!<void>('set_desktop_picture', { path }); }
   openUrl(url: string) { return this.inv!<void>('open_url', { url }); }
   forkDocument(docId: number, sourcePath: string | null, annotations: Annotation[], crop: Rect | null, name: string) {

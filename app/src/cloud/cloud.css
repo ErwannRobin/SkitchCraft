@@ -150,3 +150,35 @@ select.sc-input { padding-inline-end: 24px; }
 .sc-chip .x { display: inline-grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--sc-text-2); }
 .sc-err { grid-column: 1 / -1; margin: 0; font: var(--sc-type-caption); color: var(--sc-danger); }
 @media (forced-colors: active) { .sc-popover { border: 1px solid CanvasText; } .sc-progress > i { background: Highlight; } }
+
+/* Shared chip (docs/ui/cloud.md §4.3, mock-up shared-chip.html): next to the picture's name; its menu hangs under it
+   (the top bar is not mirrored yet, so the menu is placed in physical terms and mirrors its own content) */
+.sc-chip-wrap { position: relative; display: inline-flex; align-items: center; flex: none; margin-inline-start: 4px; }
+button.sc-chip { cursor: pointer; }
+.sc-chip.accent { background: color-mix(in srgb, var(--sc-bg) 85%, transparent); color: var(--sc-accent-text); border-color: var(--sc-accent-text); }
+.sc-chip.warning { background: var(--sc-warning-bg); color: var(--sc-warning-text); border-color: transparent; }
+.sc-chip:focus-visible { outline: 2px solid var(--sc-focus); outline-offset: 2px; }
+.sc-shared-chip svg { flex: none; }
+.sc-chip-undo { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding-inline: 9px 2px; border-radius: var(--sc-radius-pill);
+  background: var(--sc-surface); color: var(--sc-text); border: 1px solid var(--sc-border); font: 600 12px/1 var(--sc-font); }
+.sc-chip-undo .sc-btn { min-height: 24px; padding-block: 0; }
+.sc-chip-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 45; inline-size: min(300px, calc(100vw - 16px)); padding: 6px;
+  background: var(--sc-bg); color: var(--sc-text); font: var(--sc-type-body); text-align: start; border-radius: var(--sc-radius-m); box-shadow: var(--sc-shadow-2);
+  animation: sc-fade var(--sc-dur-fast) var(--sc-ease-out); }
+.sc-chip-menu :focus-visible { outline: 2px solid var(--sc-focus); outline-offset: -2px; }
+.sc-menu-head { display: flex; flex-direction: column; gap: 6px; padding: 6px 10px 8px; }
+.sc-menu-head p { margin: 0; }
+.sc-menu-sep { height: 1px; background: var(--sc-border); margin: 6px -6px; }
+.sc-menu-item { display: flex; align-items: center; justify-content: flex-start; gap: 10px; inline-size: 100%; min-height: 30px; padding: 4px 10px; border: 0; background: none;
+  border-radius: var(--sc-radius-s); text-align: start; color: var(--sc-text); font: inherit; cursor: pointer; }
+.sc-menu-item > svg { flex: none; color: var(--sc-text-2); }
+.sc-menu-item:hover:not([aria-disabled="true"]), .sc-menu-item:focus-visible { background: color-mix(in srgb, var(--sc-accent) 14%, var(--sc-bg)); }
+.sc-menu-item.danger, .sc-menu-item.danger > svg { color: var(--sc-danger); }
+.sc-menu-item[aria-disabled="true"] { cursor: default; color: var(--sc-text-2); }
+.sc-menu-item[aria-disabled="true"] > svg { color: var(--sc-text-3); }
+.sc-why { margin-inline-start: auto; font: var(--sc-type-caption); color: var(--sc-text-2); }
+.sc-views { display: flex; flex-wrap: wrap; gap: 4px 14px; font: var(--sc-type-caption); color: var(--sc-text-2); font-variant-numeric: tabular-nums; }
+.sc-views > span { display: inline-flex; align-items: center; gap: 5px; }
+.sc-btn.block { inline-size: 100%; }
+@media (prefers-reduced-motion: reduce) { .sc-chip-menu { animation: none; } }
+@media (forced-colors: active) { .sc-chip-menu { border: 1px solid CanvasText; } .sc-chip { border-color: ButtonText; } }

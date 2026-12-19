@@ -54,6 +54,8 @@ interface Props {
   onSave?(): void;
   /** SkitchCraft Cloud: publish and copy a link (⇧⌘U), and this device's links (absent: not offered). */
   onShareLink?(): void; onSharedLinks?(): void;
+  /** The shared chip (#287 §3.3), next to the picture's name when the open picture has a link. */
+  sharedChip?: ReactNode;
   /** The current document has unsaved changes (title dot). */
   dirty?: boolean;
   /** The grid or a comparison covers the document: export, clear and save are disabled. */
@@ -201,6 +203,7 @@ export function TopBar(p: Props) {
           {has && <button type="button" data-trigger className="doc-name" aria-haspopup="menu" aria-expanded={name.open} onClick={() => name.setOpen(!name.open)} title={t('Document menu')}>
             <DocIcon /><span className="doc-title">{p.docName}</span>{p.dirty && has && <span className="dirty-dot" role="img" aria-label={t('Unsaved changes')} title={t('Unsaved changes')} />}{has && <ChevronIcon />}
           </button>}
+          {has && p.sharedChip}
           {name.open && (
             <PopList label={t('Document')}>
               {p.onReveal && <button type="button" data-item role="menuitem" className="pop-item" disabled={!p.docPath} onClick={() => { name.close(); p.onReveal?.(); }}>{t(p.mac ? 'Show in Finder' : 'Show in folder')}</button>}

@@ -170,7 +170,7 @@ export function FirstShareView(p: FirstShareViewProps) {
 }
 
 /** Whether the computer is online, kept up to date (it turns Share link back on by itself). */
-function useOnline(): boolean {
+export function useOnline(): boolean {
   const read = () => typeof navigator === 'undefined' || navigator.onLine !== false;
   const [online, setOnline] = useState(read);
   useEffect(() => {
