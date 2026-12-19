@@ -10,6 +10,7 @@ import {
   type Selection, type Sort, type SortKey, type View,
 } from './model';
 import { ArrowDownIcon, ArrowUpIcon, CheckIcon, ClockIcon, FolderIcon, ImageIcon, PencilIcon, StripIcon } from './icons';
+import { fileViewsText, pageViewsText } from '../sharedChipModel';
 
 export type Item = { kind: 'folder'; id: string; folder: CloudFolder; count: number } | { kind: 'pic'; id: string; p: Publication };
 
@@ -299,7 +300,7 @@ function cell(k: SortKey, it: Item, p: ItemsProps): ReactNode {
     case 'title': return <><Thumb p={q} className="lw-lic" /><span className="lw-ttl" title={titleOf(q)}>{titleOf(q)}</span></>;
     case 'shared': return dateText(q.createdAt);
     case 'viewed': return q.lastViewedAt ? dateText(q.lastViewedAt) : <span className="lw-muted">{t('Not viewed yet')}</span>;
-    case 'views': return <span title={`${t('{n} page views', { n: numText(pageViews(q)) })} · ${t('{n} file views', { n: numText(fileViews(q)) })}`}>{numText(pageViews(q))}</span>;
+    case 'views': return <span title={`${pageViewsText(pageViews(q))} · ${fileViewsText(fileViews(q))}`}>{numText(pageViews(q))}</span>;
     case 'size': return sizeText(q.bytes);
     case 'dims': return <bdi dir="ltr">{dimsText(q)}</bdi>;
     case 'expires':

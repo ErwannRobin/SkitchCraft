@@ -61,7 +61,8 @@
 .lw-scroll:focus-visible { outline: none; }
 .lw-scroll { flex: 1; overflow: auto; position: relative; min-height: 0; }
 .lw-items { position: relative; outline: none; }
-.lw-items:focus-visible { outline: none; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--sc-focus) 35%, transparent); }
+.lw-items:focus-visible { outline: none; }
+.lw-items:focus-visible:not(:has(.focus)) { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--sc-focus) 35%, transparent); }
 
 /* sidebar */
 .lw-side { background: var(--sc-surface); border-inline-end: 1px solid var(--sc-border); overflow: auto; padding: var(--sc-space-2) var(--sc-space-2) var(--sc-space-4); }

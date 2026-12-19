@@ -201,7 +201,7 @@ try {
   await page.waitForSelector('.lw-win', { state: 'detached' });
   await page.waitForTimeout(100);
   const libBack = await lib(() => document.activeElement?.id === 'opener');
-  const okLib = rows > 0 && rows < 120 && /999 selected/.test(extended) && scrolled && /1,000 selected/.test(all) && paneGone && inside && libBack;
+  const okLib = rows > 0 && rows < 120 && /Selected: 999/.test(extended) && scrolled && /Selected: 1,000/.test(all) && paneGone && inside && libBack;
   console.log(`${okLib ? '✓' : '✗'} cloud library: ${rows} of 1,000 rows drawn, keys select and scroll, Space hides the pane, focus stays inside and comes back`);
   if (!okLib) { console.log(`  rows ${rows}, after Shift+End "${extended}", scrolled ${scrolled}, all "${all}", pane hidden ${paneGone}, Tab inside ${inside}, focus back ${libBack}`); failures++; }
   await context.close();
