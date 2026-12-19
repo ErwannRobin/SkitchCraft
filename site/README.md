@@ -304,8 +304,13 @@ below). English only: it is for the team, not for visitors.
 ## Tests
 
 ```sh
-npm test
+npm test                              # src/*.test.js and test/*.test.js
+npm run rollback-check -- origin/main # the Worker of main on this checkout's migrations (S8)
 ```
+
+`test/` holds the cloud contract: `openapi.test.js` (the routes of `openapi.json`, the reference of the cloud API, match
+the Worker), `contract.test.js` (replays the recorded requests of every app version, `test/contract/README.md`) and
+`public-addresses.test.js` (every public address form and its status, kept forever).
 
 ## API
 
