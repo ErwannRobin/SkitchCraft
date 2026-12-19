@@ -13,7 +13,7 @@ import { folderLabels, ResultAnnouncer, ResultPopoverView, type Filing, type Res
 import {
   announcement, copyRetryable, copyText, errorViewOf, markdownOf, MOMENT_PERIOD_MS, newSession, rememberStripMoment, showStripMoment, shownLink,
   stripMomentDue, withCopy, withDone, withError, withProgress, type ResultSession,
-} from './resultPopover';
+} from './resultPopoverModel';
 import type { Published } from '../lib/cloud';
 
 const noop = () => {};

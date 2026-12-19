@@ -244,3 +244,39 @@ Details and status: `docs/cloud-implementation-progress.md` ("Full sync and the 
   to the device that asked (it becomes the account when the app polls; the session follows a merge). The session is a cookie
   `__Host-sc_library` (HttpOnly, Secure, SameSite=Lax, 30 days); the server keeps only its hash. Every change is a
   POST checked against the page's own origin. The daily job deletes sign-in links after a day and ended sessions.
+
+## D23 — SkitchCraft Cloud: the launch (issue #287)
+
+Issue #287 turns the cloud of D20–D22 into a product to release. Plan and status: `docs/cloud-launch-progress.md`;
+every decision and guess, in order: `docs/cloud-launch-decisions.md`; the contract: `docs/cloud-compatibility.md`.
+Decided by the owner on 18 and 19 December 2026:
+
+- **The contract freezes at the release.** The next release is the first app that talks to the service, so every
+  field, error code, address and file format it uses must keep working for every version released in the last 24
+  months, and any version still used by more than 2 % of the devices that publish in a week. Until the release,
+  changing the contract is free. The service sends every figure, plan, feature switch and site address
+  (`GET /api/share/config`); the app writes none of them. `/cloud` is permanent: the app holds it as `CLOUD_URL`.
+- **Vocabulary.** "Share link", "Cloud library" (app) and "Library" (web), "editable copy" (replaces "full sync"),
+  "the SkitchCraft strip", plans Free and Pro; one glossary per language (`docs/i18n/cloud-glossary.md`). No outside
+  review of the translations: we write and check them ourselves.
+- **The full library comes back to the app** (changes D22's "the full list lives on the web"): a file explorer with
+  List, Details and Preview views, nested folders (depth from the service, 5 to start) and tags, the same on Free
+  and Pro, and the same in the web library. Tags are known by their name in URLs.
+- **Signing in** also accepts the mail's 6-digit code typed in the app, next to the link. Accounts can be deleted
+  (GDPR, App Store guideline 5.1.1).
+- **A `skitchcraft://` deep link** opens a chosen picture in the app ("Open in SkitchCraft" on the web), the account
+  and the library.
+- **Upload shape.** The picture keeps its single request; the editable copy is sent apart, streamed, 90 MB at most.
+  Upload sessions wait for video.
+- **Plans.** Free: 250 MB, the strip under new pictures, expiry after 12 months without a view. Pro: €3.99 a month or
+  €39 a year, 50 GB, no strip, no expiry while subscribed. No trial: Free is the trial. Pro launches with these three
+  benefits; nothing of the later stages is brought forward. A higher plan, **Studio** (€9.99 a month, €99 a year,
+  500 GB), is listed by the service but shown and sold only once its Stripe prices exist. Plans are an open list:
+  an app draws as many as the service lists, in its order.
+- **A Pro owner's share page keeps the "Made with SkitchCraft" block**: never in the picture, always on the page.
+- **The site.** `/cloud` is the product page (the rules of D20–D22 stay on it, under "The rules"); `/pricing` draws
+  the plans from the service; `/terms` holds the terms of the service and the paid plans, refunds, VAT and the
+  Digital Services Act contact point. No page says that SkitchCraft has no account or no server any more.
+- **Status.** The owner keeps the status page elsewhere; the service gives it `GET /api/health` and `GET /api/status`.
+- **Release order.** The service's contract first, a beta build with free sharing only, a week of watching, the
+  public release, then Pro switched on from the service (no app release) after a real payment and refund.

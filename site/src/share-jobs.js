@@ -6,8 +6,10 @@
 //   3. Security events older than eventDays are deleted (hashed addresses are not kept longer).
 //   4. Stage 2: a paid plan's (Pro, Studio) pictures never expire; renditions are brought to what each owner's plan asks for (the
 //      strip that a plan change or a failed render left to do), and sign-in requests older than a day are deleted.
+//   5. Issue #287 §3.9: the expiry and grace reminders are mailed, the storage reminders re-armed (src/messages.js).
 import { dropFiles, limits, logEvent, purgeCache } from "./share.js";
 import { reconcileRenditions } from "./share-plans.js";
+import { runMailJobs } from "./messages.js";
 
 // Publications that can expire: those of owners who are not Pro.
 const EXPIRABLE = "status = 'active' AND expires_at < ? AND owner_id NOT IN (SELECT id FROM owners WHERE plan != 'free')";
@@ -60,5 +62,6 @@ export async function runShareJobs(env, at = Date.now(), origin = env.SITE_ORIGI
   const webSessions = await db.prepare("DELETE FROM web_sessions WHERE expires_at < ? OR revoked_at IS NOT NULL").bind(at).run();
   report.web_sessions = webSessions?.meta?.changes ?? 0;
   report.renditions = await reconcileRenditions(env, origin, { limit: 200 });
+  report.mails = await runMailJobs(env, at, origin);
   return report;
 }

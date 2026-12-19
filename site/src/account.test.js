@@ -335,7 +335,10 @@ test("checkout and portal need a signed-in account; checkout asks Stripe for the
   assert.equal(sent.get("success_url"), `${ORIGIN}/account/done`);
   assert.equal(sent.get("cancel_url"), `${ORIGIN}/account/cancelled`, "a cancelled payment does not say all set");
   const cancelled = await (await get(env, "/account/cancelled")).text();
-  assert.ok(cancelled.includes("Payment cancelled") && !cancelled.includes("All set") && cancelled.includes('href="/library"'));
+  assert.ok(cancelled.includes("No payment was made") && !cancelled.includes("Thank you") && cancelled.includes('href="/pricing"'));
+  assert.ok(cancelled.includes('href="skitchcraft://cloud/account"'), "back to the app by the deep link");
+  const done = await (await get(env, "/account/done")).text();
+  assert.ok(done.includes("Thank you") && done.includes('href="skitchcraft://cloud/account"') && !done.includes("You are on"), "no session: the page claims no plan");
   assert.equal((await api(env, "/api/account/checkout", { method: "POST", body: { interval: "week" } })).status, 400);
   assert.equal((await api(env, "/api/account/portal", { method: "POST" })).status, 404, "no customer yet");
   // Without Stripe configured, the app offers no purchase.
@@ -721,7 +724,7 @@ test("the web library deletes the account after asking twice, with no script", a
   const linked = await (await api(env, "/api/account/web-link", { method: "POST" })).json();
   const opened = await get(env, path(linked.url) + new URL(linked.url).search);
   const cookie = /^(__Host-sc_library=[^;]*)/.exec(opened.headers.get("Set-Cookie"))[1];
-  const library = await (await get(env, "/library", { Cookie: cookie })).text();
+  const library = await (await get(env, "/library/account", { Cookie: cookie })).text();
   assert.ok(library.includes('href="/library/delete-account"'));
   const first = await (await get(env, "/library/delete-account", { Cookie: cookie })).text();
   assert.ok(first.includes("Your 2 pictures, their links and editable copies") && first.includes("Your subscription, which ends today"));

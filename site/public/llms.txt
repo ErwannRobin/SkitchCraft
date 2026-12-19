@@ -1,9 +1,10 @@
 # SkitchCraft
 
 > SkitchCraft is the app Skitch could have become: a fast screenshot app that also records your screen, for macOS,
-> Windows and Linux. Capture, annotate and share, with no account and no upload. Free and open source; paid extras
-> (such as advanced AI editing or cloud hosting) may come later. It is in public beta: anyone can download it, and it
-> updates itself.
+> Windows and Linux. Capture, annotate and share. Everything stays on your computer unless you choose Share link, which
+> puts one picture on SkitchCraft Cloud and copies its link. The app is free and open source; SkitchCraft Cloud is free,
+> with a paid Pro plan (no strip, more storage, links kept while subscribed). It is in public beta: anyone can download
+> it, and it updates itself.
 
 The site is one page, in 20 languages. The page also answers in Markdown (in English) when asked: send
 `Accept: text/markdown`.
@@ -16,7 +17,12 @@ The site is one page, in 20 languages. The page also answers in Markdown (in Eng
   `/ja/`…), listed in the [sitemap](https://skitchcraft.com/sitemap.xml)
 - [Privacy policy](https://skitchcraft.com/privacy): what the site, the app's feedback form and link sharing collect
 - [Send feedback](https://skitchcraft.com/feedback): a form to send the team a bug report, an idea or praise
-- [SkitchCraft Cloud](https://skitchcraft.com/cloud): sharing a picture by link: what is public, the limits and how to delete
+- [SkitchCraft Cloud](https://skitchcraft.com/cloud): sharing a picture by link: what it gives, the privacy stance, the
+  plans and the rules (what is public, the limits, how long a link lasts, how to delete or report)
+- [Pricing](https://skitchcraft.com/pricing): the Free and Pro plans, monthly or yearly, drawn from the service's
+  configuration (`GET https://skitchcraft.com/api/share/config`: plans, prices, storage, limits)
+- [Terms of SkitchCraft Cloud](https://skitchcraft.com/terms): using the service, the paid plans, cancelling, refunds
+  and the contact point for reports
 - [Assets](https://skitchcraft.com/assets): screenshots (light and dark) and app icons to download
 - [Linux downloads](https://skitchcraft.com/linux): the package for each processor and distribution, and the install
   command
@@ -48,6 +54,10 @@ Each link redirects to the newest installer:
   `https://skitchcraft.com/s/<id>`). Its file is the same address plus its extension (`.png`, `.jpg`, `.webp`), or
   `/raw`, which redirects to it: `curl -fsSLO https://skitchcraft.com/s/<id>.png` downloads the exact published bytes.
   The page answers in Markdown with `Accept: text/markdown`. A deleted or expired picture answers 410.
+- For an AI tool, the raw file is the address to read: given a link `https://skitchcraft.com/s/<id>`, fetch
+  `https://skitchcraft.com/s/<id>/raw` (or the page with `Accept: text/markdown`, which lists the picture, its size and
+  its addresses). Pictures are public to anyone with the link; search engines are asked not to list
+  them.
 
 ## Optional
 

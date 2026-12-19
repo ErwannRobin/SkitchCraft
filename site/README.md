@@ -24,6 +24,11 @@ A one-page site for the public beta, with the download buttons, plus the small b
     yum) with sudo, or else the AppImage in `~/.local/bin` with a menu entry. `--appimage`, `--deb`, `--rpm`,
     `--flatpak` force a package; `--dry-run` only says what it would do. Its downloads are tagged `install-script`.
     `src/linux-pick.test.js` runs it with stand-in commands. `_headers` serves it as plain text.
+  - `cloud.html` is `/cloud`, the product page of SkitchCraft Cloud (its address is permanent: the app holds it as
+    `CLOUD_URL`), with the rules of sharing at `/cloud#rules`; `pricing.html` is `/pricing`; `terms.html` is `/terms`,
+    the terms of the service and its paid plans. `cloud-site.js` draws the plans and the figures of `/cloud` and
+    `/pricing` from `GET /api/share/config` with `plans.js` (no DOM, tested in `src/pricing.test.js`); without a script
+    the pages keep plain cards that name no figure. Their look is `cloud-site.css`.
   - `404.html` is the page not found. Cloudflare serves the nearest `404.html` for any missing address
     (`not_found_handling` in `wrangler.jsonc`), so `/fr/nothing` gets `/fr/404.html`. Every link and file in it is
     absolute, and it is marked `noindex` and left out of the sitemap.
@@ -95,7 +100,7 @@ the feedback page and the Linux downloads follow the same pattern (`/privacy`, `
   (`RTL` holds the right-to-left ones: the page turns, the app's window does not).
 - `npm run i18n` writes `public/<code>/index.html`, `privacy.html`, `feedback.html`, `linux.html` and `404.html` (git-ignored). `npm run dev` and `npm run deploy` run it first. It
   stops on any text that is not marked, or not translated in every language.
-- `public/lang.js` sends a visitor of an English page (`/`, `/privacy`, `/feedback`, `/linux`, `/cloud`) to the same
+- `public/lang.js` sends a visitor of an English page (`/`, `/privacy`, `/feedback`, `/linux`, `/cloud`, `/pricing`, `/terms`, `/assets`) to the same
   page in the browser's language when the site has it (`/fr/privacy`…), keeping the query and the fragment. A language
   picked in the header (the globe) is kept and wins, English included. The page not found does not redirect. `npm run i18n` marks the page's own language there and writes `public/sitemap.xml`.
 - `npm test` checks that every locale file has exactly the page's keys, with the same `{placeholders}` and markup.
@@ -204,6 +209,12 @@ Because the Worker now runs for the pages, every page view is a Worker request (
    with `Authorization: Bearer <token>`. Both routes allow 60 calls a minute per address (`HEALTH_LIMIT` in
    `wrangler.jsonc`). Put the status page's address in `STATUS_URL` (step 5) so the apps link to it. The admin page's
    Cloud tab shows the same health with each part's last failure.
+9. Mails of SkitchCraft Cloud (`src/messages.js`, `src/mails.js`; migration `0008_messages.sql`, applied by the deploy
+   workflow). Nothing else to set up: they use the `EMAIL` binding and `MAIL_FROM` of step 6, and the daily job (03:17
+   UTC) sends the expiry and grace reminders. The welcome, storage and billing mails follow the sign-in, the shares
+   and the Stripe webhook. Each is sent once (`mails_sent`), in the language of the account's last sign-in. The expiry
+   and storage reminders carry a one-click unsubscribe (`List-Unsubscribe`, signed with `SHARE_SALT`); the account
+   page of the web library turns them off or on. Without `EMAIL`, no mail is sent and nothing fails.
 
 ## Deploy
 

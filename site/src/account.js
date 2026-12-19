@@ -31,11 +31,13 @@ import { clientLabel, clientOf } from "./client.js";
 import { desiredRecipe, isPaid, reconcileRenditions, storageLimit, storageUsed } from "./share-plans.js";
 import { billingConfigured, cancelSubscriptionNow, countryOf, handleCheckout, handlePortal, planOfPrice, proPrices } from "./billing.js";
 import { notices, planCatalog, planOf, upgradesFrom } from "./cloud-config.js";
-import { escapeHtml, htmlResponse, pageLanguage, shell } from "./share-public.js";
+import { escapeHtml, htmlResponse, localPath, pageLanguage, shell } from "./share-public.js";
 import { LANGUAGES } from "../public/locales/index.js";
+import { translator } from "./translate.js";
 import { signInMail } from "./sign-in-mail.js";
-import { startSession } from "./library.js";
+import { sessionOf, startSession } from "./library.js";
 import { observed } from "./health.js";
+import { handleMailPage, serviceNotices, welcomeMail } from "./messages.js";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -91,19 +93,7 @@ export function timeText(t, lang = "en") {
   }
 }
 
-/** A translation function for a site language (the locale files of public/locales; keys are the English text). */
-export async function translator(code) {
-  const lang = LANGUAGES.some((l) => l.code === code) ? code : "en";
-  let dict = {};
-  if (lang !== "en") {
-    try {
-      dict = (await import(`../public/locales/${lang}.js`)).default;
-    } catch {
-      dict = {};
-    }
-  }
-  return (s, vars = {}) => Object.entries(vars).reduce((out, [k, v]) => out.split(`{${k}}`).join(String(v)), dict[s] ?? s);
-}
+export { translator };
 
 /**
  * What the app shows of an owner: who is signed in, the plan, the storage and the subscription. The app reads the
@@ -141,6 +131,8 @@ export async function accountState(env, owner, country = null, lang = "en") {
   const paid = isPaid(owner.plan);
   const grace = !paid && owner.quota_grace_until > t ? owner.quota_grace_until : null;
   const list = notices(env, lang, owner.plan);
+  // What the service states about this owner (issue #287 §3.9): the grace period, paused shares, pictures that expire.
+  list.push(...(await serviceNotices(env, owner, used.bytes, tr, lang)));
   if (sub?.status === "past_due") list.unshift({ id: "payment_failed", level: "warning", text: tr("The last payment failed. Update your card in Manage subscription to keep your plan.") });
   return {
     signed_in: owner.kind === "account",
@@ -162,6 +154,9 @@ export async function accountState(env, owner, country = null, lang = "en") {
 async function count(env, sql, ...args) {
   return Number((await env.SHARE_DB.prepare(sql).bind(...args).first())?.n ?? 0);
 }
+
+/** The language of an account's mails: the app's, when the site has it (else the one kept, else English). */
+const mailLanguage = (locale, kept = "en") => (LANGUAGES.some((l) => l.code === locale) ? locale : kept ?? "en");
 
 /** The sign-in e-mail (src/sign-in-mail.js), in the language the app runs in. */
 async function sendSignInMail(env, { email, link, code, device, locale, at }) {
@@ -254,22 +249,26 @@ function isLocalDev(origin, env) {
  * stay; /@<device namespace>/… redirects to the account's namespace), and its key now acts for the account.
  * Returns the account's owner id.
  */
-export async function claimDevice(env, ctx, origin, device, email, label = "") {
+export async function claimDevice(env, ctx, origin, device, email, label = "", locale = null) {
   const db = env.SHARE_DB;
   const t = now(env);
-  const account = await db.prepare("SELECT owner_id FROM accounts WHERE email = ?").bind(email).first();
+  const account = await db.prepare("SELECT owner_id, locale FROM accounts WHERE email = ?").bind(email).first();
   if (!account) {
     await db.batch([
       db.prepare("UPDATE owners SET kind = 'account' WHERE id = ?").bind(device.id),
-      db.prepare("INSERT INTO accounts (owner_id, email, created_at, last_sign_in_at) VALUES (?, ?, ?, ?)").bind(device.id, email, t, t),
+      db.prepare("INSERT INTO accounts (owner_id, email, created_at, last_sign_in_at, locale) VALUES (?, ?, ?, ?, ?)").bind(device.id, email, t, t, mailLanguage(locale)),
       db.prepare("UPDATE device_keys SET label = ? WHERE owner_id = ? AND revoked_at IS NULL").bind(label, device.id),
       logEvent(env, "account_created", { ownerId: device.id }),
     ]);
+    // The welcome mail (issue #287 §3.9), after the answer when it can.
+    const welcome = welcomeMail(env, device.id, origin);
+    if (ctx?.waitUntil) ctx.waitUntil(welcome);
+    else await welcome;
     return device.id;
   }
   const target = account.owner_id;
   if (target === device.id) {
-    await db.prepare("UPDATE accounts SET last_sign_in_at = ? WHERE owner_id = ?").bind(t, target).run();
+    await db.prepare("UPDATE accounts SET last_sign_in_at = ?, locale = ? WHERE owner_id = ?").bind(t, mailLanguage(locale, account.locale), target).run();
     return target;
   }
   // A slug the account already uses gets a new one (two random 8-character suffixes meeting: practically never).
@@ -288,7 +287,7 @@ export async function claimDevice(env, ctx, origin, device, email, label = "") {
     db.prepare("UPDATE owners SET namespace = ?, merged_into = ? WHERE id = ?").bind(`x-${device.id}`, target, device.id),
     db.prepare("INSERT OR REPLACE INTO namespace_aliases (namespace, owner_id, created_at) VALUES (?, ?, ?)").bind(device.namespace, target, t),
     db.prepare("UPDATE device_keys SET owner_id = ?, label = ? WHERE owner_id = ? AND revoked_at IS NULL").bind(target, label, device.id),
-    db.prepare("UPDATE accounts SET last_sign_in_at = ? WHERE owner_id = ?").bind(t, target),
+    db.prepare("UPDATE accounts SET last_sign_in_at = ?, locale = ? WHERE owner_id = ?").bind(t, mailLanguage(locale, account.locale), target),
     logEvent(env, "account_claim", { ownerId: target, detail: device.id }),
   );
   await db.batch(statements);
@@ -306,7 +305,7 @@ export async function claimDevice(env, ctx, origin, device, email, label = "") {
 async function handleSignInStatus(request, env, ctx, key, id, origin, typed = false) {
   if (!REQUEST_ID.test(id)) return apiError("not_found", 404);
   const hash = await keyHash(key);
-  const row = await env.SHARE_DB.prepare("SELECT id, email, status, expires_at, device_label, code_hash, code_attempts FROM sign_ins WHERE id = ? AND key_hash = ?").bind(id, hash).first();
+  const row = await env.SHARE_DB.prepare("SELECT id, email, status, expires_at, device_label, locale, code_hash, code_attempts FROM sign_ins WHERE id = ? AND key_hash = ?").bind(id, hash).first();
   if (!row) return apiError("not_found", 404);
   if (request.method === "DELETE") {
     await env.SHARE_DB.prepare("UPDATE sign_ins SET status = 'cancelled' WHERE id = ? AND status IN ('pending', 'confirmed')").bind(id).run();
@@ -324,7 +323,7 @@ async function handleSignInStatus(request, env, ctx, key, id, origin, typed = fa
   if (!taken?.meta?.changes) return json({ status: "done", poll_after: POLL_AFTER });
   const owner = await ownerOfKey(env, key);
   if (!owner || owner.state !== "active") return apiError("suspended", 403);
-  if (owner.kind !== "account") await claimDevice(env, ctx, origin, owner, row.email, row.device_label);
+  if (owner.kind !== "account") await claimDevice(env, ctx, origin, owner, row.email, row.device_label, row.locale);
   return json({ status: "done", account: await accountState(env, await ownerOfKey(env, key), countryOf(request), pageLanguage(request)), poll_after: POLL_AFTER });
 }
 
@@ -409,6 +408,7 @@ export async function deleteAccount(env, ctx, ownerId) {
     db.prepare("DELETE FROM web_links WHERE owner_id = ? OR email = ?").bind(ownerId, account.email),
     db.prepare(`DELETE FROM sign_ins WHERE email = ? OR key_hash IN (${keys})`).bind(account.email, ownerId),
     db.prepare("DELETE FROM subscriptions WHERE owner_id = ?").bind(ownerId),
+    db.prepare("DELETE FROM mails_sent WHERE owner_id = ?").bind(ownerId),
     db.prepare("DELETE FROM accounts WHERE owner_id = ?").bind(ownerId),
     db.prepare("UPDATE device_keys SET revoked_at = ?, label = '' WHERE owner_id = ? AND revoked_at IS NULL").bind(t, ownerId),
     db.prepare("UPDATE owners SET kind = 'device', plan = 'free', namespace = ?, merged_into = NULL, quota_grace_until = NULL, deleted_at = ? WHERE id = ?").bind(`x-${ownerId}`, t, ownerId),
@@ -514,25 +514,65 @@ async function libraryOwnerOf(env, row) {
   return device?.owner_id ?? null;
 }
 
+/** The way back to the app after a payment (the deep link of 5.3 P), and what to do when it does not open. */
+const backToApp = (t) => `<a class="sc-button sc-get sc-wide" href="skitchcraft://cloud/account">${escapeHtml(t("Back to SkitchCraft"))}</a>
+<p class="sc-note">${escapeHtml(t("SkitchCraft did not open? Switch to it yourself: it shows your plan by itself within a minute. You can close this tab."))}</p>`;
+
+/**
+ * /account/done, where Stripe sends the browser back after a payment and after the customer portal (issue #287 §3.8,
+ * docs/mockups/cloud/pricing.html). The page claims only what it knows: a browser signed in to the web library on a
+ * paid plan sees that plan and what it gives; any other browser (the app opened the payment page: no session there)
+ * is told that the plan shows in SkitchCraft once the payment is confirmed.
+ */
+async function donePage(request, env, lang) {
+  const t = await translator(lang);
+  const session = env.SHARE_DB ? await sessionOf(request, env).catch(() => null) : null;
+  const plan = session && isPaid(session.owner.plan) ? planOf(planCatalog(env), session.owner.plan) : null;
+  if (plan) {
+    const benefits = [
+      t("{storage} of storage", { storage: sizeText(plan.storage, lang) }),
+      t("No strip, also on pictures already shared"),
+      t("Links kept for as long as you subscribe"),
+    ];
+    return `<section class="sc-card">
+<p class="sc-check" aria-hidden="true">✓</p>
+<h1 class="sc-title">${escapeHtml(t("You are on {plan}", { plan: t(plan.label) }))}</h1>
+<p>${escapeHtml(t("Stripe sends the receipts by e-mail. Manage the subscription from your library or the app."))}</p>
+<ul class="sc-benefits">${benefits.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul>
+${backToApp(t)}
+${libraryLink}
+</section>`;
+  }
+  return `<section class="sc-card" role="status">
+<p class="sc-check" aria-hidden="true">✓</p>
+<h1 class="sc-title">${escapeHtml(t("Thank you"))}</h1>
+<p>${escapeHtml(t("If you paid, your plan is being updated. It usually takes a few seconds, and SkitchCraft shows it by itself."))}</p>
+${backToApp(t)}
+${libraryLink}
+</section>`;
+}
+
+/** A size in binary units, as the library writes it. */
+function sizeText(n, lang) {
+  const gb = n >= 1024 ** 3;
+  return `${new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(n / 1024 ** (gb ? 3 : 2))} ${gb ? "GB" : "MB"}`;
+}
+
 /** /account/confirm (GET: the code and a button; POST: confirms), /account/done and /account/cancelled (Stripe). */
 export async function handleAccountPage(request, env) {
   const url = new URL(request.url);
   const lang = pageLanguage(request);
-  if (url.pathname === "/account/done") {
-    return page(request, 200, lang, "SkitchCraft", `<section class="sc-card">
-<p class="sc-check" aria-hidden="true">✓</p>
-<h1 class="sc-title" data-t>All set</h1>
-<p data-t>You can go back to SkitchCraft. Your plan shows in Shared links once the payment is confirmed.</p>
-${libraryLink}
-</section>`);
-  }
+  if (url.pathname === "/account/done") return page(request, 200, lang, "SkitchCraft", await donePage(request, env, lang));
   if (url.pathname === "/account/cancelled") {
+    const t = await translator(lang);
     return page(request, 200, lang, "SkitchCraft", `<section class="sc-card">
-<h1 class="sc-title" data-t>Payment cancelled</h1>
-<p data-t>Nothing was charged. You can go back to SkitchCraft and try again at any time.</p>
-${libraryLink}
+<h1 class="sc-title">${escapeHtml(t("No payment was made"))}</h1>
+<p>${escapeHtml(t("You left the payment page. Nothing changed: you are still on the Free plan."))}</p>
+${backToApp(t)}
+<a class="sc-button sc-wide" href="${localPath(lang, "/pricing")}">${escapeHtml(t("See plans"))}</a>
 </section>`);
   }
+  if (url.pathname === "/account/mail") return handleMailPage(request, env);
   if (url.pathname !== "/account/confirm") return env.ASSETS.fetch(request);
   if (!env.SHARE_DB) return page(request, 503, lang, "SkitchCraft", "<p>Please try again in a minute.</p>");
   if (request.method !== "GET" && request.method !== "HEAD" && request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "GET, POST" } });

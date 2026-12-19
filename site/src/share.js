@@ -23,6 +23,7 @@ import { bearerKey, ipHash, isPublicId, keyHash, newInternalId, newNamespace, ne
 import { FORMATS, ImageError, inspectImage } from "./share-image.js";
 import { existingFolder, handleFolders, handleTags, readFolderId, readTags, tagKey, tagStatements } from "./share-folders.js";
 import { desiredRecipe, isPaid, makeRendition, storageLimit, storageUsed } from "./share-plans.js";
+import { checkStorage, later } from "./messages.js";
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -622,6 +623,7 @@ async function handleCreate(request, env, ctx, key) {
   const used = await storageUsed(env, owner.id);
   if (used.bytes + image.bytes.length > storageLimit(L, owner, now(env))) {
     await logEvent(env, "refused", { ownerId: owner.id, ip, detail: "quota" }).run();
+    await later(ctx, () => checkStorage(env, owner, origin, { refused: true }));
     return apiError("quota_exceeded", 403);
   }
 
@@ -646,6 +648,8 @@ async function handleCreate(request, env, ctx, key) {
     if (!row) await dropFiles(env, { id, master_key: masterKey, rendition_key: rendition?.key ?? masterKey, sidecar_key: sidecarKey }).catch(() => {});
   }
   if (!row) return apiError("unavailable", 503);
+  // The storage reminders (issue #287 §3.9): 80 %, then full.
+  await later(ctx, () => checkStorage(env, owner, origin));
   return json(await describeOwned(env, origin, row), 201);
 
   async function insertPublication() {
@@ -716,7 +720,7 @@ const likePattern = (q) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
  * One page of an owner's publications. `params`: URLSearchParams of the request. Throws "bad_request" on a value it
  * cannot read. With no parameter: the first `listLimit` publications, newest first (S3).
  */
-export async function listPublications(env, owner, params) {
+export async function listPublications(env, owner, params, { expiringWithin = 0 } = {}) {
   const L = limits(env);
   const sort = params.get("sort") || "newest";
   if (!LIST_SORTS[sort]) throw new Error("bad_request");
@@ -751,6 +755,15 @@ export async function listPublications(env, owner, params) {
     where.push("EXISTS (SELECT 1 FROM publication_tags pt JOIN tags t ON t.id = pt.tag_id WHERE pt.publication_id = p.id AND t.name_key = ?)");
     args.push(key);
   }
+  // The web library's "Expiring soon" (not a parameter of the app's API): live pictures of a plan that expires, whose
+  // expiry is within `expiringWithin` ms. A paid plan's pictures never expire: none.
+  if (expiringWithin > 0) {
+    if (isPaid(owner.plan)) where.push("0");
+    else {
+      where.push("p.status = 'active' AND p.expires_at IS NOT NULL AND p.expires_at <= ?");
+      args.push(now(env) + expiringWithin);
+    }
+  }
   const total = await count(env, `SELECT COUNT(*) AS n FROM publications p WHERE ${where.join(" AND ")}`, ...args);
 
   const order = LIST_SORTS[sort];
@@ -779,15 +792,24 @@ async function handleList(request, env, key) {
   const owner = await ownerOfKey(env, key);
   if (!owner) return json({ exports: [], next_cursor: null, total: 0 });
   const url = new URL(request.url);
+  const page = await ownedPage(env, owner, url.searchParams, url.origin);
+  return page ? json({ exports: page.items, next_cursor: page.next_cursor, total: page.total }) : apiError("bad_request", 400);
+}
+
+/**
+ * One page of an owner's publications as the owner sees them (describeOwned): `{items, next_cursor, total}`, or null
+ * when a parameter cannot be read. Shared by the app's API and the web library (src/library.js).
+ */
+export async function ownedPage(env, owner, params, origin, options = {}) {
   let page;
   try {
-    page = await listPublications(env, owner, url.searchParams);
+    page = await listPublications(env, owner, params, options);
   } catch (error) {
-    if (error.message === "bad_request") return apiError("bad_request", 400);
+    if (error.message === "bad_request") return null;
     throw error;
   }
-  const exports = await Promise.all(page.rows.map((r) => describeOwned(env, url.origin, r)));
-  return json({ exports, next_cursor: page.next_cursor, total: page.total });
+  const items = await Promise.all(page.rows.map((r) => describeOwned(env, origin, r)));
+  return { items, next_cursor: page.next_cursor, total: page.total };
 }
 
 // ---- changing a picture's facts (5.3 H, R) ----
@@ -917,7 +939,11 @@ const CHANGE_STATUS = { bad_request: 400, invalid_name: 400, too_many_tags: 400,
 
 /** PATCH /api/share/exports/<id>: changes the facts given, answers the publication. */
 async function handlePatch(request, env, key, publicId) {
-  const owner = await ownerOfKey(env, key);
+  return patchPicture(request, env, await ownerOfKey(env, key), publicId);
+}
+
+/** PATCH of one publication for `owner` (the app's key or a web library session): the change, then the publication. */
+export async function patchPicture(request, env, owner, publicId) {
   if (!owner || !isPublicId(publicId)) return apiError("not_found", 404);
   let change;
   try {
@@ -939,7 +965,11 @@ async function handlePatch(request, env, key, publicId) {
  * Whatever the number of ids, it makes a bounded number of calls (Workers limit subrequests per request).
  */
 async function handleBatch(request, env, ctx, key) {
-  const owner = await ownerOfKey(env, key);
+  return batchPictures(request, env, ctx, await ownerOfKey(env, key));
+}
+
+/** POST …/batch for `owner` (the app's key or a web library session; null: an owner never seen). */
+export async function batchPictures(request, env, ctx, owner) {
   const L = limits(env);
   let ids, change;
   try {
@@ -1096,7 +1126,7 @@ export function documentVersionOf(header) {
  * place. Once stored, the copy's first and last bytes are read back to recognise the file; anything else is erased.
  * Sending the same file again gives the same result: the method is idempotent by nature.
  */
-async function handleDocumentPut(request, env, key, publicId) {
+async function handleDocumentPut(request, env, ctx, key, publicId) {
   const L = limits(env);
   const owner = await ownerOfKey(env, key);
   if (!owner || !isPublicId(publicId)) return apiError("not_found", 404);
@@ -1115,6 +1145,7 @@ async function handleDocumentPut(request, env, key, publicId) {
   const used = await storageUsed(env, owner.id);
   if (used.bytes - Number(row.document_bytes ?? 0) + declared > storageLimit(L, owner, now(env))) {
     await logEvent(env, "refused", { ownerId: owner.id, ip, detail: "quota" }).run();
+    await later(ctx, () => checkStorage(env, owner, new URL(request.url).origin, { refused: true }));
     return apiError("quota_exceeded", 403);
   }
   const t = now(env);
@@ -1160,13 +1191,18 @@ async function handleDocumentPut(request, env, key, publicId) {
     return apiError("not_found", 404);
   }
   if (row.document_key && row.document_key !== newKey) await env.SHARE.delete(row.document_key).catch(() => {});
+  await later(ctx, () => checkStorage(env, owner, new URL(request.url).origin));
   const fresh = await env.SHARE_DB.prepare(`SELECT p.id, ${PUBLIC_FIELDS} FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.id = ?`).bind(row.id).first();
   return json(await describeOwned(env, new URL(request.url).origin, fresh), 200);
 }
 
 /** DELETE /api/share/exports/<id>/document: removes the editable copy only; the picture and its link stay. */
 async function handleDocumentDelete(request, env, key, publicId) {
-  const owner = await ownerOfKey(env, key);
+  return deleteDocument(env, await ownerOfKey(env, key), publicId);
+}
+
+/** Removes the editable copy of `publicId` for `owner` (the app's key or a web library session): 204, or 404. */
+export async function deleteDocument(env, owner, publicId) {
   if (!owner || !isPublicId(publicId)) return apiError("not_found", 404);
   const row = await env.SHARE_DB.prepare("SELECT id, document_key FROM publications WHERE public_id = ? AND owner_id = ? AND status = 'active'").bind(publicId, owner.id).first();
   if (!row) return apiError("not_found", 404);
@@ -1180,6 +1216,27 @@ async function handleDocumentDelete(request, env, key, publicId) {
 
 const REPORT_REASONS = new Set(["illegal", "abuse", "privacy", "copyright", "spam", "other"]);
 
+/**
+ * Stores a report about a publication (`body`: id, reason, message, email): "ok", "rate_limited" (too many from this
+ * address in an hour) or "not_found". Used by POST /api/share/reports and the share page's form (/s/<id>/report).
+ */
+export async function saveReport(request, env, body) {
+  const publicId = String(body.id ?? "");
+  const reason = REPORT_REASONS.has(body.reason) ? body.reason : "other";
+  const ip = await ipHash(request, env);
+  const t = now(env);
+  if ((await count(env, "SELECT COUNT(*) AS n FROM reports WHERE ip_hash = ? AND created_at > ?", ip, t - HOUR)) >= limits(env).reportsIpHour) return "rate_limited";
+  const row = isPublicId(publicId) ? await env.SHARE_DB.prepare("SELECT id FROM publications WHERE public_id = ?").bind(publicId).first() : null;
+  if (!row) return "not_found";
+  const message = cleanTitle(String(body.message ?? ""), 2000);
+  const email = cleanTitle(String(body.email ?? ""), 254);
+  await env.SHARE_DB.batch([
+    env.SHARE_DB.prepare("INSERT INTO reports (publication_id, reason, message, email, ip_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(row.id, reason, message, email, ip, t),
+    logEvent(env, "report", { ip, detail: reason }),
+  ]);
+  return "ok";
+}
+
 /** POST /api/share/reports: JSON from a script, or the share page's plain form (answers a small page). */
 async function handleReport(request, env) {
   const form = (request.headers.get("Content-Type") ?? "").startsWith("application/x-www-form-urlencoded");
@@ -1192,21 +1249,9 @@ async function handleReport(request, env) {
     return apiError("bad_request", 400);
   }
   if (!body || typeof body !== "object") return apiError("bad_request", 400);
-  const publicId = String(body.id ?? "");
-  const reason = REPORT_REASONS.has(body.reason) ? body.reason : "other";
-  const ip = await ipHash(request, env);
-  const t = now(env);
-  if ((await count(env, "SELECT COUNT(*) AS n FROM reports WHERE ip_hash = ? AND created_at > ?", ip, t - HOUR)) >= limits(env).reportsIpHour) {
-    return apiError("rate_limited", 429, { "Retry-After": "3600" });
-  }
-  const row = isPublicId(publicId) ? await env.SHARE_DB.prepare("SELECT id FROM publications WHERE public_id = ?").bind(publicId).first() : null;
-  if (!row) return apiError("not_found", 404);
-  const message = cleanTitle(String(body.message ?? ""), 2000);
-  const email = cleanTitle(String(body.email ?? ""), 254);
-  await env.SHARE_DB.batch([
-    env.SHARE_DB.prepare("INSERT INTO reports (publication_id, reason, message, email, ip_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(row.id, reason, message, email, ip, t),
-    logEvent(env, "report", { ip, detail: reason }),
-  ]);
+  const saved = await saveReport(request, env, body);
+  if (saved === "rate_limited") return apiError("rate_limited", 429, { "Retry-After": "3600" });
+  if (saved === "not_found") return apiError("not_found", 404);
   if (form) {
     return new Response(
       `<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width"><title>Thank you · SkitchCraft</title><body style="font:16px system-ui;max-width:32rem;margin:4rem auto;padding:0 1rem"><h1>Thank you</h1><p>Your report was received. We review every report.</p><p><a href="/">SkitchCraft</a></p>`,
@@ -1245,7 +1290,7 @@ export async function handleShareApi(request, env, ctx) {
     if (doc) {
       if (!["GET", "PUT", "DELETE"].includes(request.method)) return apiError("method_not_allowed", 405, { Allow: "GET, PUT, DELETE" });
       if (!key) return apiError("unauthorized", 401, { "WWW-Authenticate": "Bearer" });
-      if (request.method === "PUT") return await handleDocumentPut(request, env, key, doc[1]);
+      if (request.method === "PUT") return await handleDocumentPut(request, env, ctx, key, doc[1]);
       if (request.method === "DELETE") return await handleDocumentDelete(request, env, key, doc[1]);
       const owner = await ownerOfKey(env, key);
       return owner ? await documentResponse(env, owner.id, doc[1], request) : apiError("not_found", 404);

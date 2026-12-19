@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import worker from "./worker.js";
 import { DEVICE_KEY, OTHER_KEY, fakeEmail, makePng, makeShareEnv } from "./share.fakes.js";
 import { checkDocument } from "./share.js";
-import { filterItems } from "./library.js";
 import { runShareJobs } from "./share-jobs.js";
 
 const ORIGIN = "https://skitchcraft.example";
@@ -269,7 +268,7 @@ test("the web library: the app's one-time link signs the browser in, and the pag
   assert.ok(html.includes(`/library/document/${pub.id}`), "the editable file of the full-sync share");
   assert.equal(html.match(/\/library\/document\//g).length, 1, "only the full-sync share has one");
   assert.ok(html.includes(pub.permanent_url));
-  assert.ok(html.includes("Full sync"));
+  assert.ok(html.includes("Editable copy"));
   assert.ok(html.includes('<script type="module" src="/library.js">'));
 
   const search = await (await page(env, "/library?q=second&sort=oldest", { cookie })).text();
@@ -322,7 +321,7 @@ test("the web library: changes need a page of this site, and act on the owner's 
 
   // Pro needs an account: a device's session is sent back with a note.
   const pro = await page(env, "/library/action", { cookie, method: "POST", form: { do: "checkout-month" } });
-  assert.equal(pro.headers.get("Location"), "/library?done=pro");
+  assert.equal(pro.headers.get("Location"), "/library/account?done=pro");
 
   const out = await page(env, "/library/action", { cookie, method: "POST", form: { do: "sign-out" } });
   assert.match(out.headers.get("Set-Cookie"), /Max-Age=0/);
@@ -393,18 +392,6 @@ test("the web library follows a device that later signed in to an account", asyn
   assert.ok(html.includes("Mine") && html.includes("Checkout redesign"));
 });
 
-test("the library's search and sort follow the app's", () => {
-  const items = [
-    { id: "a", title: "Beta", url: "u/a", created_at: "2026-01-02", views: 1, bytes: 10, document_bytes: 0 },
-    { id: "b", title: "Alpha", url: "u/b", created_at: "2026-01-01", views: 5, bytes: 5, document_bytes: 50 },
-  ];
-  assert.deepEqual(filterItems(items, "", "newest").map((x) => x.id), ["a", "b"]);
-  assert.deepEqual(filterItems(items, "", "views").map((x) => x.id), ["b", "a"]);
-  assert.deepEqual(filterItems(items, "", "size").map((x) => x.id), ["b", "a"]);
-  assert.deepEqual(filterItems(items, "", "title").map((x) => x.id), ["b", "a"]);
-  assert.deepEqual(filterItems(items, "ALP", "newest").map((x) => x.id), ["b"]);
-});
-
 test("Cloudflare runs the Worker first for every library address (static files are served first otherwise)", async () => {
   const { readFile } = await import("node:fs/promises");
   const text = await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8");
@@ -416,4 +403,20 @@ test("Cloudflare runs the Worker first for every library address (static files a
   }
   // The library's script is a static file, served as such.
   assert.ok(!matches("/library.js"));
+});
+
+test("/account/done: a browser signed in on a paid plan sees that plan, any other one claims nothing", async () => {
+  const env = makeShareEnv();
+  assert.equal((await call(env, publishRequest(makePng(40, 30)))).status, 201);
+  const { cookie } = await openFromApp(env);
+  const free = await (await page(env, "/account/done", { cookie })).text();
+  assert.ok(free.includes("Thank you") && !free.includes("You are on"), "still on Free: no plan claimed");
+  const owner = await env.SHARE_DB.prepare("SELECT owner_id FROM web_sessions").first();
+  await env.SHARE_DB.prepare("UPDATE owners SET plan = ? WHERE id = ?").bind("pro", owner.owner_id).run();
+  const pro = await (await page(env, "/account/done", { cookie })).text();
+  assert.ok(pro.includes("You are on Pro"), "the plan of the session");
+  assert.ok(pro.includes("50 GB of storage"), "its storage, from the plan list");
+  assert.ok(pro.includes('href="skitchcraft://cloud/account"'), "back to the app");
+  const none = await (await page(env, "/account/done")).text();
+  assert.ok(!none.includes("You are on"));
 });

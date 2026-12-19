@@ -55,7 +55,7 @@ export function requestKind(method, pathname) {
   if (pathname.startsWith("/api/share/") || pathname === "/api/account" || pathname.startsWith("/api/account/")) return "api";
   if (method !== "GET" && method !== "HEAD") return null;
   const path = parseSharePath(pathname);
-  if (!path || path.kind === "profile") return null;
+  if (!path || path.kind === "profile" || path.report) return null;
   return path.raw || path.ext ? "raw" : "share_page";
 }
 

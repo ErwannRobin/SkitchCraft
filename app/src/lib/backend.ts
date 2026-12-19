@@ -5,7 +5,7 @@ import type { TextLine, CodeHit, PdfPageSpec, PdfSaveNotes, OpenedDocument, Anim
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
   MediaInfo, MediaProbe, MediaTransform, UpdateInfo, UpdateProgress,
 } from './types';
-import { sharedLinkFromWire, type SharedLink } from '../cloud/sharedChip';
+import { sharedLinkFromWire, type SharedLink } from '../cloud/sharedChipModel';
 import { mockEditDims, type EditFailure } from '../edit/editDims';
 import { pendingNativeEmoji, resetNativeEmoji } from './nativeEmoji';
 import { insetQuad } from '../edit/geometry';

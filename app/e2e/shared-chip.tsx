@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client';
 import '../src/styles.css';
 import { applyLang, loadLang, setLangPref } from '../src/i18n';
 import { SharedChip, SharedChipAnnouncer } from '../src/cloud/SharedChip';
-import { storedViews, type SharedLink, type ViewsState } from '../src/cloud/sharedChip';
+import { storedViews, type SharedLink, type ViewsState } from '../src/cloud/sharedChipModel';
 
 const q = new URLSearchParams(location.search);
 const state = q.get('state') ?? 'open';
