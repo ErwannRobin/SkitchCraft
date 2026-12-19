@@ -187,6 +187,17 @@ Because the Worker now runs for the pages, every page view is a Worker request (
 7. Full sync and the web library (`src/library.js`; migration `0003_library.sql`, applied by the deploy workflow). Nothing
    else to set up: the library uses the `EMAIL` binding of step 6 for its sign-in mails, and `ACCOUNT_DEV_LINKS=1`
    also shows its sign-in link on localhost.
+8. Health and indicators for the outside status page (`src/health.js`; migration `0007_health.sql`, applied by the deploy
+   workflow). `GET /api/health` (and `HEAD`) works with no set-up: `200` when the database and the storage answer,
+   `503` when one does not; point the monitor at it. `GET /api/status` serves indicators over 1 hour, 24 hours and 30
+   days once measuring is set up: the Worker writes one data point per cloud request to the Analytics Engine dataset
+   `skitchcraft_requests` (binding `METRICS`, created on the first write), and a cron every five minutes reads it back.
+   Make an API token with **Account Analytics: Read**, then `npx wrangler secret put CF_ANALYTICS_TOKEN` and
+   `npx wrangler secret put CF_ACCOUNT_ID` (the account id of the dashboard). Without them `/api/status` answers
+   `measured: false`. `STATUS_TOKEN` (a secret, any long random text) lets the status page read the counts and volumes
+   with `Authorization: Bearer <token>`. Both routes allow 60 calls a minute per address (`HEALTH_LIMIT` in
+   `wrangler.jsonc`). Put the status page's address in `STATUS_URL` (step 5) so the apps link to it. The admin page's
+   Cloud tab shows the same health with each part's last failure.
 
 ## Deploy
 
@@ -262,8 +273,9 @@ each `/download/<target>` link serves now, which targets have a signed update bu
 below). English only: it is for the team, not for visitors.
 
 - The Cloud tab (`src/share-admin.js`, `public/admin/cloud.js`) has four views. **Overview**: pictures, stored bytes,
-  views, owners (devices, accounts, Pro), reports, the last 24 hours against the daily ceiling, what expires soon, activity over time, refused
-  uploads, the limits in force, and alerts (`SHARE_SALT` missing, uploads turned off, the expiry job's guard).
+  views, owners (devices, accounts, Pro), reports, the last 24 hours against the daily ceiling, service health (each
+  part of `/api/health` with its last failure, the indicators of `/api/status` with their counts, and the volumes;
+  `src/health.js`), what expires soon, activity over time, refused uploads, the limits in force, and alerts (`SHARE_SALT` missing, uploads turned off, the expiry job's guard).
   **Pictures**: every publication, searched by title, id or pasted share link, filtered by status or device, sorted, and
   previewed in one click. **Reports**: what visitors sent, by status. **Log**: blocked files (with unblock) and the
   latest events. From a preview: remove the picture, block its file, suspend or reactivate its device, give its owner Pro or move it back to Free, dismiss a report.

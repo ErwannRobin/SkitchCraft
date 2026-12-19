@@ -124,6 +124,8 @@ other value. Package 1 (mission 1.9) builds these in `app/src/lib/cloud.ts` and 
 | `notices[].level` (new, 5.3 I) | account and config | `info`, `warning`, `error` | `info` |
 | `features.*` (config) | `serviceConfig()` in `cloud-config.js` | `publish`, `documents`, `purchases`, `upload_sessions`, `video` | an unknown feature is ignored; a missing one is off (`publish` and `documents`: on) |
 | health `status` (new, 5.3 S) | `/api/health` | `ok`, `degraded`, `down` | `degraded` |
+| health check `status` (1.8) | `/api/health` `checks.*` | `ok`, `degraded`, `down` | `degraded` |
+| observed part `status` (1.8) | `/api/health` `observed.*` | `ok`, `failed`, `stale`, `unknown` | `unknown` |
 
 The app's own codes (`offline`, `redaction_failed`, `rejected`, `not_found`, `too_large`, `unavailable` in
 `CmdError`) are internal to the app. They are not part of the contract.
@@ -343,6 +345,40 @@ of their own:
 - changes are additive only, as S1;
 - a monitor needs only the status code of `/api/health`: `200` works, `503` does not;
 - `status` is `ok`, `degraded` or `down`.
+
+Built in 1.8 (`site/src/health.js`):
+
+- **`GET|HEAD /api/health`**: never cached (`no-store`), 60 calls a minute per address (`HEALTH_LIMIT`, then `429`
+  with `Retry-After: 60`). Body `{schema: 1, status, time, checks, observed}`:
+  - `checks.database` and `checks.storage`: live, `{status, ms}`. The database runs `SELECT 1`; the storage reads the
+    fixed object `health/probe` of the `SHARE` bucket (written once when missing). A check that fails is `down`; one
+    slower than 1.5 s is `degraded`;
+  - `observed.mail`, `.images`, `.payment`, `.daily_job`, `.canary`: what the service last saw, `{status, at, ms}`
+    (`at` ISO time or null). `failed` when the last one failed, `stale` when the daily job is older than 26 hours or
+    the canary older than 2 hours, `unknown` when never seen. Mail is any sign-in mail (app or web library); images is
+    a strip drawn by Cloudflare Images; payment is a signed Stripe webhook (a forged one is not counted). No outside
+    service is called to answer;
+  - top `status`: `down` (and `503`) when a live check is down; `degraded` when a check is slow or a part is `failed`
+    or `stale`; else `ok`.
+- **`GET /api/status`**: `Cache-Control: public, max-age=60`, same rate limit. Body `{schema: 1, time, measured,
+  windows}`; `time` is when the snapshot was taken (null before the first), `measured` false until then. `windows`
+  has `1h`, `24h` and `30d`, each with:
+  - `publish`: `success_rate`, `p50_ms`, `p95_ms`;
+  - `share_page`, `raw`, `api` (the API outside uploads): `p95_ms`, `error_rate`;
+  - `sign_in_mail`: `success_rate`; `availability`: `rate` (share of canary runs that passed).
+
+  Rates are numbers from 0 to 1 (4 decimals), times whole milliseconds; each is null when nothing was measured.
+  With `Authorization: Bearer <STATUS_TOKEN>` the answer is not cached and adds `counts` (requests by window, kind and
+  outcome) and `volumes` (`pictures`, `accounts`, `payments`); a wrong token answers `401`.
+- **Measuring**: every request of the cloud writes one data point to Workers Analytics Engine (dataset
+  `skitchcraft_requests`: kind, outcome, time to the answer's headers, HTTP status). Kinds: `publish` (`POST
+  /api/share/exports`), `share_page`, `raw`, `api`; outcomes: `ok` (2xx, 3xx), `refused` (4xx), `error` (5xx), so a
+  refused upload is not a failed one: publishing's success rate is `ok / (ok + error)`, the error rates `error / all`,
+  and times are taken over the requests that did not fail. Mails and canary runs are measured too. A cron every five
+  minutes reads the three windows with the Analytics Engine SQL API and stores the snapshot (`status_snapshot`,
+  migration `0007`).
+- Not done here: the canary itself (5.4, a later package) only has to call `observe(env, "canary", …)`; its owner is
+  to be left out of the indicators then.
 
 ### Not part of the contract
 
