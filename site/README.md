@@ -148,6 +148,14 @@ Because the Worker now runs for the pages, every page view is a Worker request (
    `SHARE_LIMITS` (a JSON object overriding the limits in `src/share.js`), `SHARE_DISABLED=1` (refuses new uploads),
    `MIN_APP_VERSION` (e.g. `0.3.0`: older apps get `426 upgrade_required`, `src/client.js`; unset: no gate) and
    `APP_STORE_URL` (where that answer sends the Mac App Store build; else the site).
+   The apps read every limit, plan, price and address from `GET /api/share/config` (`src/cloud-config.js`; public,
+   cached 5 minutes), so changing one of these variables reaches released apps with no update. Optional there:
+   `STATUS_URL` (the outside status page, `urls.status`; unset: null) and `NOTICES`, a JSON list of messages shown in
+   every app (and in the account answer):
+   `[{"id":"maint-0412","level":"warning","text":{"en":"Maintenance tonight.","fr":"Maintenance ce soir."},"action":{"label":"Details","url":"https://…"},"plans":["free"]}]`.
+   `level` is `info`, `warning` or `error` (an app shows any other value as `info`); `text` and the action's `label` are
+   a string or a map by language (else English); `action.url` must be `https://`; `plans` (optional) limits a notice to
+   accounts on those plans (such notices are not in the configuration). Change the `id` to show a notice again.
    Add Cloudflare rate limiting rules in the dashboard (per address): on `/s/*` and `/@*` (unknown addresses are not
    limited by the Worker), and on `/api/share/` (the Worker's own limits are not atomic, so a burst of parallel uploads
    can pass them).
@@ -171,6 +179,11 @@ Because the Worker now runs for the pages, every page view is a Worker request (
      Checkout charges dollars: both Stripe prices need a USD currency option first. A customer who already paid in one
      currency keeps it. The product needs a tax code when Stripe's Managed Payments is on. Without the four values, the
      app offers no purchase; Pro can still be given from the admin page.
+   - **Studio** (a third plan: everything in Pro with 500 GB): listed in the configuration but not offered until it can
+     be bought. Add a monthly and a yearly price to a "SkitchCraft Studio" product, then set `STRIPE_PRICE_STUDIO_MONTH`
+     and `STRIPE_PRICE_STUDIO_YEAR`; `STUDIO_PRICES` is what the app shows (same shape as `PRO_PRICES`; default
+     `{"month":"€9.99","year":"€99"}`). Checkout takes `{"interval":"year","plan":"studio"}`; without `plan` it is Pro.
+     A paid account changes plan in the customer portal (add the Studio prices to its plan changes).
 7. Full sync and the web library (`src/library.js`; migration `0003_library.sql`, applied by the deploy workflow). Nothing
    else to set up: the library uses the `EMAIL` binding of step 6 for its sign-in mails, and `ACCOUNT_DEV_LINKS=1`
    also shows its sign-in link on localhost.

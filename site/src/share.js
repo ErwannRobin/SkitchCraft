@@ -44,6 +44,7 @@ export const DEFAULT_LIMITS = {
   // how many strips a plan change renders at once (the daily job renders the rest).
   freeStorageBytes: 250 * 1024 ** 2,
   proStorageBytes: 50 * 1024 ** 3,
+  studioStorageBytes: 500 * 1024 ** 3,
   quotaGraceDays: 14,
   watermarkBatch: 20,
   // Sign-in by e-mail link (src/account.js).
@@ -238,7 +239,7 @@ export function describe(origin, row) {
     created_at: new Date(row.created_at).toISOString(),
     last_viewed_at: row.last_viewed_at ? new Date(row.last_viewed_at).toISOString() : null,
     // A Pro owner's pictures do not expire while subscribed.
-    expires_at: row.expires_at && row.plan !== "pro" ? new Date(row.expires_at).toISOString() : null,
+    expires_at: row.expires_at && row.plan === "free" ? new Date(row.expires_at).toISOString() : null,
     views: row.page_views + row.raw_hits,
     watermarked: row.recipe !== "none",
     // Full sync: the owner can download the editable document (never public).

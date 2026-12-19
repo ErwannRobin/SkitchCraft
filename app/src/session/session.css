@@ -91,6 +91,12 @@
 .links-storage { width: 100%; height: 6px; }
 .links-warn { color: var(--danger, #c92a2a); font-size: 13px; }
 .links-upgrade { justify-content: flex-start; }
+/* Notices of the service (issue #287, 5.3 I): a minimal banner; the polished one comes with the account panel. */
+.links-notice { display: flex; gap: 8px; align-items: center; margin: 0 0 10px; padding: 8px 10px; border-radius: var(--radius-m); font-size: 13px;
+  border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--raised)); }
+.links-notice > span { flex: 1 1 auto; min-width: 0; }
+.links-notice-warning { border-color: #d9a400; background: color-mix(in srgb, #d9a400 14%, var(--raised)); }
+.links-notice-error { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--raised)); }
 .links-tools { margin: 0 0 10px; justify-content: flex-start; }
 .links-recent { flex: 1 1 auto; margin: 0; font-size: 13px; font-weight: 600; }
 .links-grid { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); max-height: 50vh; overflow: auto; }

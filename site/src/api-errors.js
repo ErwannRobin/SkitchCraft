@@ -36,6 +36,7 @@ export const ERROR_MESSAGES = {
   sign_in_required: "Sign in first.",
   already_pro: "This account already has Pro.",
   no_subscription: "This account has no subscription.",
+  plan_unavailable: "This plan cannot be bought right now.",
   mail_failed: "The sign-in e-mail could not be sent. Try again later.",
 };
 

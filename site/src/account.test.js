@@ -367,8 +367,10 @@ test("Stripe webhooks: signed only, once each; the subscription's status sets th
   assert.equal((await signed(env, completed)).status, 200);
   let state = await (await api(env, "/api/account")).json();
   assert.equal(state.plan, "pro");
-  assert.deepEqual(state.subscription, { status: "active", interval: "year", period_end: new Date(1_800_000_000_000).toISOString(), cancel_at_period_end: false });
+  assert.deepEqual(state.subscription, { status: "active", interval: "year", plan: "pro", period_end: new Date(1_800_000_000_000).toISOString(), cancel_at_period_end: false });
   assert.equal(state.watermark, false);
+  assert.equal(state.strip_pending, 0, "every strip removed");
+  assert.equal(state.retention_days, null);
   assert.equal(inspectImage(new Uint8Array(await (await get(env, path(body.raw_url))).arrayBuffer())).height, 300, "the strip went");
   assert.equal((await (await signed(env, completed)).json()).duplicate, true);
 
@@ -419,4 +421,95 @@ test("the admin page gives Pro by hand, and takes it back", async () => {
   assert.equal(await act("set_free"), 200);
   assert.equal((await (await api(env, "/api/account")).json()).plan, "free");
   assert.ok(env.SHARE_DB.sqlite.prepare("SELECT COUNT(*) AS n FROM events WHERE kind = 'admin_set_free'").get().n);
+});
+
+test("Studio: hidden until its prices are set; checkout with a plan, without one (Pro), or an unknown one", async () => {
+  const stripe = fakeStripe();
+  const env = accountEnv({ ...STRIPE_ENV, STRIPE_FETCH: stripe.fetch });
+  await publish(env);
+  await signIn(env);
+  let state = await (await api(env, "/api/account")).json();
+  assert.equal(state.plan_label, "Free");
+  assert.equal(state.plan_rank, 0);
+  assert.deepEqual(state.can_upgrade_to, ["pro"], "Studio is not on sale");
+  assert.equal(state.retention_days, 365);
+  assert.deepEqual(state.notices, []);
+  assert.equal(state.strip_pending, 0);
+  const refused = await api(env, "/api/account/checkout", { method: "POST", body: { interval: "year", plan: "studio" } });
+  assert.equal(refused.status, 409);
+  assert.equal((await refused.json()).error, "plan_unavailable");
+  for (const plan of ["free", "platinum", 7]) {
+    assert.equal((await (await api(env, "/api/account/checkout", { method: "POST", body: { interval: "month", plan } })).json()).error, "plan_unavailable");
+  }
+  assert.equal(stripe.calls.length, 0);
+  assert.equal((await api(env, "/api/account/checkout", { method: "POST", body: { interval: "month", plan: "pro" } })).status, 200);
+  assert.equal(stripe.calls.at(-1).body.get("line_items[0][price]"), "price_m");
+
+  const studio = accountEnv({ ...STRIPE_ENV, STRIPE_PRICE_STUDIO_MONTH: "price_sm", STRIPE_PRICE_STUDIO_YEAR: "price_sy", STRIPE_FETCH: stripe.fetch });
+  await publish(studio);
+  await signIn(studio);
+  state = await (await api(studio, "/api/account")).json();
+  assert.deepEqual(state.can_upgrade_to, ["pro", "studio"]);
+  assert.deepEqual(state.prices, { month: "€3.99", year: "€39" }, "prices stay Pro's");
+  assert.equal((await api(studio, "/api/account/checkout", { method: "POST", body: { interval: "year", plan: "studio" } })).status, 200);
+  assert.equal(stripe.calls.at(-1).body.get("line_items[0][price]"), "price_sy");
+  assert.equal((await api(studio, "/api/account/checkout", { method: "POST", body: { interval: "year" } })).status, 200);
+  assert.equal(stripe.calls.at(-1).body.get("line_items[0][price]"), "price_y", "no plan: Pro, forever");
+});
+
+test("a Studio subscription sets the Studio plan: its label, rank, storage and no strip", async () => {
+  const subscriptions = {};
+  const stripe = fakeStripe(subscriptions);
+  const env = accountEnv({ ...STRIPE_ENV, STRIPE_PRICE_STUDIO_MONTH: "price_sm", STRIPE_PRICE_STUDIO_YEAR: "price_sy", STRIPE_FETCH: stripe.fetch, IMAGES: fakeImages() });
+  await publish(env, makePng(400, 300));
+  await signIn(env);
+  const owner = env.SHARE_DB.sqlite.prepare("SELECT owner_id FROM accounts").get().owner_id;
+  subscriptions.sub_s = { id: "sub_s", customer: "cus_s", status: "past_due", cancel_at_period_end: false, metadata: { owner_id: owner },
+    items: { data: [{ price: { id: "price_sm", recurring: { interval: "month" } }, current_period_end: 1_800_000_000 }] } };
+  assert.equal((await signed(env, { id: "evt_s", type: "customer.subscription.created", data: { object: { id: "sub_s" } } })).status, 200);
+  const state = await (await api(env, "/api/account", { headers: { "Accept-Language": "fr" } })).json();
+  assert.equal(state.plan, "studio");
+  assert.equal(state.plan_label, "Studio");
+  assert.equal(state.plan_rank, 2);
+  assert.deepEqual(state.can_upgrade_to, []);
+  assert.equal(state.subscription.plan, "studio");
+  assert.equal(state.storage.limit, 500 * 1024 ** 3);
+  assert.equal(state.watermark, false);
+  assert.equal(state.retention_days, null);
+  assert.deepEqual(state.notices.map((n) => [n.id, n.level]), [["payment_failed", "warning"]], "a failed payment is a notice");
+});
+
+test("strip_pending counts the pictures that still carry the strip on a plan without it", async () => {
+  const env = accountEnv({ IMAGES: fakeImages() });
+  await publish(env, makePng(400, 300));
+  const owner = env.SHARE_DB.sqlite.prepare("SELECT owner_id FROM publications").get().owner_id;
+  assert.equal(env.SHARE_DB.sqlite.prepare("SELECT recipe FROM publications").get().recipe, "strip-1");
+  // As if Pro had just been given and the strip were not removed yet.
+  env.SHARE_DB.sqlite.prepare("UPDATE owners SET plan = 'pro' WHERE id = ?").run(owner);
+  const state = await (await api(env, "/api/account")).json();
+  assert.equal(state.strip_pending, 1);
+  assert.equal(state.plan_label, "Pro");
+  assert.equal(state.plan_rank, 1);
+});
+
+test("notices: from NOTICES, in the request's language, for everybody or for some plans", async () => {
+  const NOTICES = JSON.stringify([
+    { id: "maint", level: "warning", text: { en: "Maintenance tonight.", fr: "Maintenance ce soir." }, action: { label: { en: "Details" }, url: "https://status.example/1" } },
+    { id: "free-only", level: "brand_new_level", text: "Hello Free.", plans: ["free"] },
+    { id: "", text: "no id" },
+    { id: "no-text" },
+    { id: "bad-url", text: "x", action: { label: "y", url: "javascript:alert(1)" } },
+  ]);
+  const env = accountEnv({ NOTICES });
+  await publish(env);
+  const state = await (await api(env, "/api/account", { headers: { "Accept-Language": "fr-FR,fr;q=0.9" } })).json();
+  assert.deepEqual(state.notices, [
+    { id: "maint", level: "warning", text: "Maintenance ce soir.", action: { label: "Details", url: "https://status.example/1" } },
+    { id: "free-only", level: "brand_new_level", text: "Hello Free." },
+    { id: "bad-url", level: "info", text: "x" },
+  ]);
+  const config = await (await get(env, "/api/share/config")).json();
+  assert.deepEqual(config.notices.map((n) => n.id), ["maint", "bad-url"], "plan notices are for accounts only");
+  assert.equal(config.notices[0].text, "Maintenance tonight.");
+  assert.deepEqual((await (await get(accountEnv({ NOTICES: "not json" }), "/api/share/config")).json()).notices, []);
 });

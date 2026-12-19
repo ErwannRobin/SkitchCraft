@@ -4,13 +4,17 @@
 // editable file here); the whole list, with every detail and action, is the web library on skitchcraft.com, which the
 // app opens already signed in (docs/decisions.md D22). The list comes from skitchcraft.com; when it cannot be reached,
 // the sheet says so and the rest of the app works as usual. In the Mac App Store build (`purchases` false) it offers no
-// purchase and no link to the payment pages.
+// purchase and no link to the payment pages. Every figure (storage, retention, prices) and every plan offered comes from
+// the service (issue #287, C3): the sheet draws the plans it lists, and reads capabilities, never a plan's name. The
+// service's notices show as banners on top (a level this version does not know shows as information).
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { t } from '../i18n';
 import { CloseIcon } from '../ui/icons';
 import { useModal } from '../ui/useModal';
-import { cloudErrorFix, cloudErrorMessage, cloudFixLabel, libraryPreview, type CloudAccount, type CloudFix, type Publication } from '../lib/cloud';
-import { formatBytes } from './fileSize';
+import {
+  closeNotice, cloudErrorFix, cloudErrorMessage, cloudFixLabel, currentConfig, daysText, libraryPreview, planFacts, planOffers, sizeText, visibleNotices,
+  type CloudAccount, type CloudConfig, type CloudFix, type Publication,
+} from '../lib/cloud';
 import './session.css';
 
 export interface SharedLinksSheetProps {
@@ -22,14 +26,16 @@ export interface SharedLinksSheetProps {
   /** Downloads a full-sync share's editable document and opens it in the app. */
   openDocument(p: Publication): Promise<void>;
   account(): Promise<CloudAccount>;
+  /** The service configuration (never fails: the last good copy or the defaults). */
+  config?(): Promise<CloudConfig>;
   signIn(email: string): Promise<{ request: string; code: string }>;
   /** pending | done | expired | cancelled */
   signInStatus(request: string): Promise<string>;
   cancelSignIn(request: string): Promise<void>;
   /** Asks, then signs this device out; false when the person changed their mind. */
   signOut(): Promise<boolean>;
-  /** Opens a Stripe page in the browser: checkout for an interval, or the customer portal (null). */
-  billing(interval: 'month' | 'year' | null): Promise<void>;
+  /** Opens a Stripe page in the browser: checkout of a plan (null: Pro) for an interval, or the customer portal (null). */
+  billing(interval: 'month' | 'year' | null, plan?: string | null): Promise<void>;
   /** The next step of a refusal: update the app, reconnect this device (revoked key), or open the service's address. */
   fix?(f: CloudFix): Promise<void>;
   onClose(): void;
@@ -58,13 +64,16 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
   const [email, setEmail] = useState('');
   const [signIn, setSignIn] = useState<SignIn>({ state: 'idle' });
   const [paying, setPaying] = useState(false);
-  const { list, account: getAccount } = p;
+  const [config, setConfig] = useState<CloudConfig>(currentConfig);
+  const [closed, setClosed] = useState(0);
+  const { list, account: getAccount, config: getConfig } = p;
 
   const refresh = useCallback(() => {
     setLoad({ state: 'loading' });
     list().then((items) => setLoad({ state: 'ready', items }), (e) => setLoad({ state: 'error', message: cloudErrorMessage(e), fix: cloudErrorFix(e) }));
     getAccount().then(setAccount, () => setAccount(null));
-  }, [list, getAccount]);
+    getConfig?.().then(setConfig, () => {});
+  }, [list, getAccount, getConfig]);
   useEffect(refresh, [refresh]);
 
   // Back from the browser (a payment, the customer portal): the plan may have changed.
@@ -130,9 +139,9 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
   const signOut = async () => {
     try { if (await p.signOut()) { say(t('Signed out. Pictures shared from now on start a new list on this device.')); refresh(); } } catch (e) { failed(e); }
   };
-  const billing = async (interval: 'month' | 'year' | null) => {
+  const billing = async (interval: 'month' | 'year' | null, plan: string | null = null) => {
     try {
-      await p.billing(interval);
+      await p.billing(interval, plan);
       setPaying(true);
       say(interval ? t('Finish the payment in your browser. Your plan changes here a moment later.') : t('Your subscription opens in your browser.'));
     } catch (e) { failed(e); }
@@ -142,6 +151,9 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
   const more = load.state === 'ready' ? load.items.length - items.length : 0;
   const a = account;
   const used = a ? Math.min(1, a.storage.used / Math.max(1, a.storage.limit)) : 0;
+  const offers = a ? planOffers(a, config) : [];
+  void closed; // re-read the closed notices after one is closed
+  const notices = visibleNotices(config, a);
 
   return (
     <div className="overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) p.onClose(); }}>
@@ -151,6 +163,13 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
           <button type="button" className="icon-btn small" onClick={p.onClose} aria-label={t('Close')}><CloseIcon /></button>
         </header>
         <div className="dlg-body">
+          {notices.map((n) => (
+            <p key={n.id} className={`links-notice links-notice-${n.level}`} role={n.level === 'info' ? 'status' : 'alert'}>
+              <span>{n.text}</span>
+              {n.action && <button type="button" className="dlg-btn" onClick={() => p.open(n.action!.url)}>{n.action.label}</button>}
+              <button type="button" className="icon-btn small" aria-label={t('Close')} onClick={() => { closeNotice(n.id); setClosed((x) => x + 1); }}><CloseIcon /></button>
+            </p>
+          ))}
           <section className="links-account" aria-label={t('Account')}>
             {a?.signedIn ? (
               <p className="links-who">
@@ -176,28 +195,40 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
             {a && (
               <div className="links-plan">
                 <p className="links-row">
-                  <strong>{a.plan === 'pro' ? t('Pro plan') : t('Free plan')}</strong>
-                  <span className="links-meta">{t('{used} of {limit} used', { used: formatBytes(a.storage.used), limit: formatBytes(a.storage.limit) })}</span>
+                  <strong>{a.planLabel}</strong>
+                  <span className="links-meta">{a.storage.limit > 0
+                    ? t('{used} of {limit} used', { used: sizeText(a.storage.used), limit: sizeText(a.storage.limit) })
+                    : t('{used} used', { used: sizeText(a.storage.used) })}</span>
                 </p>
-                <progress className="links-storage" max={1} value={used} aria-label={t('Storage used')} />
-                {a.plan === 'pro' && a.subscription?.periodEnd && (
+                {a.storage.limit > 0 && <progress className="links-storage" max={1} value={used} aria-label={t('Storage used')} />}
+                {a.planRank > 0 && a.subscription?.periodEnd && (
                   <p className="links-meta">{a.subscription.cancelAtPeriodEnd
-                    ? t('Pro ends on {date}.', { date: dateOf(a.subscription.periodEnd) })
+                    ? t('{plan} ends on {date}.', { plan: a.planLabel, date: dateOf(a.subscription.periodEnd) })
                     : t('Renews on {date}.', { date: dateOf(a.subscription.periodEnd) })}</p>
                 )}
-                {a.plan === 'free' && a.watermark && <p className="links-meta">{t('Free: new pictures get a thin “Made with SkitchCraft” strip under them, and a picture not viewed for 12 months is deleted.')}</p>}
+                {a.stripPending > 0 && !a.watermark && <p className="links-meta" role="status">{t('Removing the strip from {n} pictures…', { n: a.stripPending })}</p>}
+                {(a.watermark || a.retentionDays !== null) && (
+                  <p className="links-meta">
+                    {a.watermark ? t('New pictures get a thin “Made with SkitchCraft” strip under them.') : ''}
+                    {a.watermark && a.retentionDays !== null ? ' ' : ''}
+                    {a.retentionDays !== null ? t('A picture not viewed for {time} is deleted.', { time: daysText(a.retentionDays) }) : ''}
+                  </p>
+                )}
                 {a.storage.over && (
                   <p className="links-warn" role="alert">{a.storage.graceUntil
                     ? t('You use more than the Free storage. You can share until {date}; then delete pictures or move to Pro to share new ones. Nothing is deleted.', { date: dateOf(a.storage.graceUntil) })
                     : t('You use more than the Free storage. Delete pictures or move to Pro to share new ones. Nothing is deleted.')}</p>
                 )}
-                {a.purchases && a.plan === 'free' && (a.signedIn ? (
-                  <div className="links-row links-upgrade">
-                    <span>{t('Pro: 50 GB, no strip, pictures kept while you subscribe.')}</span>
-                    <button type="button" className="dlg-btn primary" onClick={() => void billing('month')}>{t('Pro monthly · {price}', { price: a.prices.month })}</button>
-                    <button type="button" className="dlg-btn primary" onClick={() => void billing('year')}>{t('Pro yearly · {price}', { price: a.prices.year })}</button>
+                {offers.map((o) => (
+                  <div key={o.id ?? 'default'} className="links-row links-upgrade">
+                    <span><strong>{o.label}</strong>{planFacts(o).map((f) => ` ${f}`).join('')}</span>
+                    {a.signedIn && <>
+                      <button type="button" className="dlg-btn primary" onClick={() => void billing('month', o.id)}>{t('{plan} monthly · {price}', { plan: o.label, price: o.prices.month })}</button>
+                      <button type="button" className="dlg-btn primary" onClick={() => void billing('year', o.id)}>{t('{plan} yearly · {price}', { plan: o.label, price: o.prices.year })}</button>
+                    </>}
                   </div>
-                ) : <p className="links-meta">{t('Pro: 50 GB, no strip, pictures kept while you subscribe. Sign in to move to Pro.')}</p>)}
+                ))}
+                {offers.length > 0 && !a.signedIn && <p className="links-meta">{t('Sign in to choose a plan.')}</p>}
                 {a.purchases && a.signedIn && a.subscription && (
                   <p><button type="button" className="dlg-btn" onClick={() => void billing(null)}>{t('Manage subscription')}</button></p>
                 )}

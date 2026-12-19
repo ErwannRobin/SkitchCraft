@@ -3,6 +3,7 @@
 //   POST /api/feedback   messages from the app (Workers KV, same namespace, `feedback:` keys)
 //   GET  /download/*     beta builds and the updater manifest (R2); each download is counted (Workers KV, `download:` keys)
 //   GET  /admin/*        the waitlist, the feedback and the downloads, behind a password (src/admin.js)
+//   GET /api/share/config  the service configuration: limits, plans, features, addresses, notices (src/cloud-config.js)
 //   /api/share/*, /s/*, /@*  SkitchCraft Cloud: published pictures (src/share.js, src/share-public.js; D1 and R2)
 //   /api/account/*, /account/*, /api/stripe/webhook  SkitchCraft Cloud accounts and the Pro plan (src/account.js,
 //                            src/billing.js)
@@ -24,6 +25,8 @@ import { localizeError } from "./api-errors.js";
 import { upgradeGate } from "./client.js";
 import { pageLanguage } from "./share-public.js";
 import { translator } from "./account.js";
+import { handleConfig } from "./cloud-config.js";
+import { countryOf } from "./billing.js";
 
 export { json, normalizeEmail, normalizePlatform, sanitizeTag };
 
@@ -104,6 +107,11 @@ export default {
     if (pathname.startsWith(SCREENSHOT_PATH)) return handleScreenshot(request, env);
     if (pathname.startsWith("/download/")) return handleDownload(request, env, ctx);
     if (isAdmin(pathname)) return handleAdmin(request, env);
+    // The configuration is never gated: it is what tells an old app to update (min_app_version).
+    if (pathname === "/api/share/config") {
+      const lang = pageLanguage(request);
+      return handleConfig(request, env, { lang, t: await translator(lang), country: countryOf(request) });
+    }
     if (pathname.startsWith("/api/share/")) return cloudApi(request, env, () => handleShareApi(request, env, ctx));
     if (pathname === "/api/account/web-link") return cloudApi(request, env, () => handleWebLinkApi(request, env));
     if (pathname === "/api/account" || pathname.startsWith("/api/account/")) return cloudApi(request, env, () => handleAccountApi(request, env, ctx));

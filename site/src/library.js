@@ -179,7 +179,7 @@ async function libraryPage(request, env, session, lang) {
     return page(request, 403, lang, t("Your SkitchCraft library"), `<h1 class="sc-title">${escapeHtml(t("Your SkitchCraft library"))}</h1><p>${escapeHtml(t("Sharing is not available for this account."))}</p>`);
   }
   const [account, list] = await Promise.all([
-    accountState(env, owner, countryOf(request)),
+    accountState(env, owner, countryOf(request), lang),
     env.SHARE_DB.prepare(`SELECT ${PUBLIC_FIELDS} FROM publications p JOIN owners o ON o.id = p.owner_id WHERE p.owner_id = ? AND p.status != 'deleted' ORDER BY p.created_at DESC LIMIT ?`)
       .bind(owner.id, limits(env).listLimit).all(),
   ]);
@@ -195,7 +195,7 @@ async function libraryPage(request, env, session, lang) {
   const s = account.storage;
   const share = Math.min(1, s.used / Math.max(1, s.limit));
   const who = account.signed_in ? t("Signed in as {email}", { email: account.email ?? "" }) : t("Pictures shared from one device (not signed in)");
-  const plan = account.plan === "pro" ? t("Pro plan") : t("Free plan");
+  const plan = account.plan === "pro" ? t("Pro plan") : account.plan === "free" ? t("Free plan") : account.plan_label;
   const buttons = [];
   if (account.purchases && account.signed_in && account.plan === "free") {
     buttons.push(actionForm("checkout-month", "", t("Pro monthly · {price}", { price: account.prices.month }), "sc-get"));

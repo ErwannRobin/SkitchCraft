@@ -14,7 +14,7 @@ import { annotationsOnly, applyEdit, canvas, findContent, flatten, encode, regio
 import { NO_METADATA, parseExif } from './web/exif';
 import { SAVED_FOLDER, mimeOf, pickOpenHandles, pickSavePath as pickWebSavePath, rememberHandle, writeFile, writtenFile } from './web/files';
 import { readZip } from './web/zip';
-import type { CloudBackend, Publication, Published, Sidecar, WireAccount } from './cloud';
+import type { CloudBackend, Publication, Published, Sidecar, WireAccount, WireConfig } from './cloud';
 
 /** A system sharing service for a picture: its title (what `shareFile` takes) and its icon as a PNG data URL. */
 /** "Record sized window": the window `id` made `width` x `height` pixels of video (`record_screen`'s `sized`). */
@@ -130,6 +130,7 @@ export interface Backend {
   cloudList?: CloudBackend['cloudList'];
   cloudDelete?: CloudBackend['cloudDelete'];
   cloudAccount?: CloudBackend['cloudAccount'];
+  cloudConfig?: CloudBackend['cloudConfig'];
   cloudSignIn?: CloudBackend['cloudSignIn'];
   cloudSignInStatus?: CloudBackend['cloudSignInStatus'];
   cloudSignInCancel?: CloudBackend['cloudSignInCancel'];
@@ -491,7 +492,8 @@ class TauriBackend implements Backend {
   cloudSignInStatus(request: string) { return this.inv!<{ status: string; account?: WireAccount }>('cloud_sign_in_status', { request }); }
   cloudSignInCancel(request: string) { return this.inv!<void>('cloud_sign_in_cancel', { request }); }
   cloudSignOut() { return this.inv!<void>('cloud_sign_out', {}); }
-  cloudBillingPage(interval: 'month' | 'year' | null) { return this.inv!<string>('cloud_billing_page', { interval }); }
+  cloudBillingPage(interval: 'month' | 'year' | null, plan?: string | null) { return this.inv!<string>('cloud_billing_page', { interval, plan: plan ?? null }); }
+  cloudConfig() { return this.inv!<WireConfig | null>('cloud_config', {}); }
   cloudOpenDocument(id: string, title: string) { return this.inv!<OpenedDocument>('cloud_open_document', { id, title }); }
   cloudWebLink() { return this.inv!<string>('cloud_web_link', {}); }
   cloudSetLanguage(language: string) { return this.inv!<void>('cloud_set_language', { language }); }

@@ -3,7 +3,8 @@
 // (src-tauri/src/publish.rs: render, verify the uploaded file, keychain, HTTPS); the browser build has none, so the
 // feature is hidden there. Nothing is uploaded unless the user asks.
 import { currentLang, t } from '../i18n';
-import { loadJson, saveJson } from '../ui/storage';
+import { isStringList, loadJson, saveJson } from '../ui/storage';
+import { formatBytes } from '../session/fileSize';
 import type { Annotation, Color, OpenedDocument, Padding, Rect } from './types';
 
 export interface Publication {
@@ -41,8 +42,13 @@ export interface CloudBackend {
   cloudSignInStatus(request: string): Promise<{ status: string; account?: WireAccount }>;
   cloudSignInCancel(request: string): Promise<void>;
   cloudSignOut(): Promise<void>;
-  /** A Stripe page: checkout for `interval`, or the customer portal for null. Not in the Mac App Store build. */
-  cloudBillingPage(interval: 'month' | 'year' | null): Promise<string>;
+  /**
+   * A Stripe page: checkout of `plan` (an id of the configuration; none: Pro) for `interval`, or the customer portal for
+   * null. Not in the Mac App Store build.
+   */
+  cloudBillingPage(interval: 'month' | 'year' | null, plan?: string | null): Promise<string>;
+  /** The service configuration as the service sends it (snake_case; `features.purchases` follows this build). */
+  cloudConfig(): Promise<WireConfig | null>;
   /** Downloads the editable document of a full-sync share and opens it (as `openDocument` does). */
   cloudOpenDocument(id: string, title: string): Promise<OpenedDocument>;
   /** A one-time link that signs the browser in to the web library (skitchcraft.com/library). */
@@ -69,46 +75,294 @@ const FULL_CONSENT = 'sc-cloud-full-consent';
 export const hasFullSyncConsent = () => loadJson(FULL_CONSENT, false, (v): v is boolean => typeof v === 'boolean');
 export const rememberFullSyncConsent = () => saveJson(FULL_CONSENT, true);
 
+// ---- the service configuration (issue #287, 5.3 B) ----
+
+/**
+ * What the service says of itself: limits, plans, features, addresses and notices. The app keeps the last good copy
+ * and has built-in defaults. Principle C3: a figure shown to the person comes from here (or from the account), never
+ * from a string; with the built-in defaults (`source` "defaults"), texts carry no figure at all.
+ */
+export interface CloudPlan {
+  id: string; label: string; rank: number;
+  /** Bytes of storage; null when the service does not say. */
+  storage: number | null;
+  /** New pictures get the strip under them. */
+  strip: boolean;
+  /** Days a picture without a view is kept; null: kept for as long as the plan lasts. */
+  retentionDays: number | null;
+  features: string[];
+  /** Display strings in the buyer's currency; null for a free plan. */
+  prices: { month: string; year: string } | null;
+  /** Can be bought now. A plan that cannot is never offered. */
+  available: boolean;
+}
+export type NoticeLevel = 'info' | 'warning' | 'error';
+export interface CloudNotice { id: string; level: NoticeLevel; text: string; action: { label: string; url: string } | null }
+export interface CloudLimits {
+  maxBytes: number; maxPixels: number; maxDocumentBytes: number; titleLength: number;
+  uploadsPerHour: number | null; uploadsPerDay: number | null;
+  batchMax: number; foldersMax: number; folderDepth: number; tagsPerPicture: number; tagNameLength: number;
+}
+export interface CloudConfig {
+  api: number;
+  minAppVersion: string | null;
+  limits: CloudLimits;
+  /** In the service's order (by rank). Empty when the service sent none (an older service). */
+  plans: CloudPlan[];
+  features: { publish: boolean; documents: boolean; purchases: boolean; uploadSessions: boolean; video: boolean };
+  urls: { cloud: string; pricing: string | null; terms: string | null; privacy: string | null; help: string | null; status: string | null; download: string };
+  notices: CloudNotice[];
+  /** Where it comes from: the service now, the last good copy, or the built-in defaults (no figure is shown then). */
+  source: 'service' | 'cache' | 'defaults';
+}
+/** The configuration as the service sends it. */
+export type WireConfig = Record<string, unknown>;
+
+/** The website's page about SkitchCraft Cloud. */
+export const CLOUD_URL = 'https://skitchcraft.com/cloud';
+/** Where a build without its own updater gets a newer SkitchCraft, when the service names no address. */
+export const DOWNLOAD_URL = 'https://skitchcraft.com/';
+
+/**
+ * Built-in defaults, for logic only (the service's values at the time of this build): no text shows them, since a
+ * figure the service no longer applies would be wrong (C3).
+ */
+export const DEFAULT_CONFIG: CloudConfig = {
+  api: 1,
+  minAppVersion: null,
+  limits: {
+    maxBytes: 25 * 1024 * 1024, maxPixels: 100_000_000, maxDocumentBytes: 100 * 1024 * 1024, titleLength: 120,
+    uploadsPerHour: null, uploadsPerDay: null,
+    batchMax: 500, foldersMax: 1000, folderDepth: 5, tagsPerPicture: 20, tagNameLength: 40,
+  },
+  plans: [],
+  features: { publish: true, documents: true, purchases: false, uploadSessions: false, video: false },
+  urls: { cloud: CLOUD_URL, pricing: null, terms: null, privacy: null, help: null, status: null, download: DOWNLOAD_URL },
+  notices: [],
+  source: 'defaults',
+};
+
+const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const numOrNull = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
+const str = (v: unknown) => (typeof v === 'string' ? v : null);
+const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
+const httpsUrl = (u: unknown): string | null => (typeof u === 'string' && /^https:\/\//.test(u) ? u : null);
+
+/** A notice; an unknown level shows as info (S2). Null when it has no id or no text. */
+export function noticeFromWire(v: unknown): CloudNotice | null {
+  const o = obj(v);
+  const id = str(o.id), text = str(o.text);
+  if (!id || !text?.trim()) return null;
+  const level: NoticeLevel = o.level === 'warning' || o.level === 'error' ? o.level : 'info';
+  const a = obj(o.action);
+  const url = httpsUrl(a.url);
+  return { id, level, text, action: url ? { label: str(a.label)?.trim() || t('Learn more'), url } : null };
+}
+const noticesFromWire = (v: unknown) => (Array.isArray(v) ? v.map(noticeFromWire).filter((n): n is CloudNotice => n !== null) : []);
+
+function planFromWire(v: unknown): CloudPlan | null {
+  const o = obj(v);
+  const id = str(o.id);
+  if (!id) return null;
+  const prices = obj(o.prices);
+  const month = str(prices.month), year = str(prices.year);
+  return {
+    id, label: str(o.label) || id, rank: num(o.rank),
+    storage: numOrNull(o.storage), strip: o.strip === true, retentionDays: numOrNull(o.retention_days),
+    features: Array.isArray(o.features) ? o.features.filter((f): f is string => typeof f === 'string') : [],
+    prices: month && year ? { month, year } : null,
+    available: o.available === true,
+  };
+}
+
+/** The configuration from the service's answer (C1: every field has a default, unknown ones are ignored). */
+export function configFromWire(w: WireConfig | null | undefined, source: CloudConfig['source'] = 'service'): CloudConfig {
+  if (!w || typeof w !== 'object' || Array.isArray(w)) return DEFAULT_CONFIG;
+  const d = DEFAULT_CONFIG;
+  const l = obj(w.limits), f = obj(w.features), u = obj(w.urls);
+  const plans = Array.isArray(w.plans) ? w.plans.map(planFromWire).filter((p): p is CloudPlan => p !== null) : [];
+  return {
+    api: num(w.api, 1),
+    minAppVersion: str(w.min_app_version),
+    limits: {
+      maxBytes: num(l.max_bytes, d.limits.maxBytes), maxPixels: num(l.max_pixels, d.limits.maxPixels),
+      maxDocumentBytes: num(l.max_document_bytes, d.limits.maxDocumentBytes), titleLength: num(l.title_length, d.limits.titleLength),
+      uploadsPerHour: numOrNull(l.uploads_per_hour), uploadsPerDay: numOrNull(l.uploads_per_day),
+      batchMax: num(l.batch_max, d.limits.batchMax), foldersMax: num(l.folders_max, d.limits.foldersMax), folderDepth: num(l.folder_depth, d.limits.folderDepth),
+      tagsPerPicture: num(l.tags_per_picture, d.limits.tagsPerPicture), tagNameLength: num(l.tag_name_length, d.limits.tagNameLength),
+    },
+    plans: plans.sort((a, b) => a.rank - b.rank),
+    features: {
+      publish: f.publish !== false, documents: f.documents !== false, purchases: f.purchases === true,
+      uploadSessions: f.upload_sessions === true, video: f.video === true,
+    },
+    urls: {
+      cloud: httpsUrl(u.cloud) ?? d.urls.cloud, pricing: httpsUrl(u.pricing), terms: httpsUrl(u.terms), privacy: httpsUrl(u.privacy),
+      help: httpsUrl(u.help), status: httpsUrl(u.status), download: httpsUrl(u.download) ?? d.urls.download,
+    },
+    notices: noticesFromWire(w.notices),
+    source,
+  };
+}
+
+const CONFIG_CACHE = 'sc-cloud-config';
+const CONFIG_TTL_MS = 5 * 60_000;
+let lastConfig: { config: CloudConfig; at: number } | null = null;
+
+/** The configuration known now, without asking: the last answer, the last good copy kept, or the defaults. */
+export function currentConfig(): CloudConfig {
+  if (lastConfig) return lastConfig.config;
+  const cached = loadJson<WireConfig | null>(CONFIG_CACHE, null, (v): v is WireConfig => !!v && typeof v === 'object' && !Array.isArray(v));
+  return cached ? configFromWire(cached, 'cache') : DEFAULT_CONFIG;
+}
+
+/**
+ * Asks the service for its configuration (at most every 5 minutes) and keeps the good answer. When the service cannot
+ * be reached, or answers something unreadable, the last good copy is used, else the built-in defaults: never an error.
+ */
+export async function loadCloudConfig(fetch: (() => Promise<WireConfig | null>) | undefined, now = Date.now()): Promise<CloudConfig> {
+  if (lastConfig && lastConfig.config.source === 'service' && now - lastConfig.at < CONFIG_TTL_MS) return lastConfig.config;
+  if (!fetch) return currentConfig();
+  try {
+    const wire = await fetch();
+    if (wire && typeof wire === 'object' && !Array.isArray(wire)) {
+      saveJson(CONFIG_CACHE, wire);
+      lastConfig = { config: configFromWire(wire, 'service'), at: now };
+      return lastConfig.config;
+    }
+  } catch { /* offline, an older service: the copy kept */ }
+  return currentConfig();
+}
+/** Forgets the configuration held in memory (tests). */
+export const resetCloudConfig = () => { lastConfig = null; };
+
 // ---- the account (stage 2) ----
 
-export type Plan = 'free' | 'pro';
+/** A plan id as the service gives it ("free", "pro", or one this version does not know). */
+export type Plan = string;
 export interface CloudAccount {
-  signedIn: boolean; email: string | null; plan: Plan;
+  signedIn: boolean; email: string | null;
+  /** The plan's id: shown through `planLabel`, never tested for behaviour (the capabilities below decide). */
+  plan: Plan;
+  /** The plan's name as the service gives it, in the interface language. */
+  planLabel: string;
+  /** 0 for the free plan; higher plans have a higher rank. */
+  planRank: number;
+  /** The plans above this one that can be bought now; null when the service does not say (an older service). */
+  canUpgradeTo: string[] | null;
+  /** Bytes; `limit` 0 when unknown. */
   storage: { used: number; count: number; limit: number; freeLimit: number; graceUntil: string | null; over: boolean };
   /** New pictures get the strip under them. */
   watermark: boolean;
-  subscription: { status: string; interval: string; periodEnd: string | null; cancelAtPeriodEnd: boolean } | null;
-  /** Pro can be bought from here: the service sells it and this build may show it (not the Mac App Store build). */
+  /** Pictures that still carry the strip after a move to a plan without it (the count goes down). */
+  stripPending: number;
+  /** Days a picture without a view is kept; null: no expiry (or not said). */
+  retentionDays: number | null;
+  subscription: { status: string; interval: string; plan: string | null; periodEnd: string | null; cancelAtPeriodEnd: boolean } | null;
+  /** Plans can be bought from here: the service sells them and this build may show it (not the Mac App Store build). */
   purchases: boolean;
+  /** Pro's prices (kept for services without a configuration). */
   prices: { month: string; year: string };
   devices: number;
+  notices: CloudNotice[];
 }
 /** The account as the service sends it. */
 export type WireAccount = Record<string, unknown>;
 
-/** The Free storage, for a device that never used the service (the service sends the real figure otherwise). */
-export const FREE_STORAGE = 250 * 1024 ** 2;
+/** The name of a plan when the service gives none (an older service): its id, with a capital. */
+const planName = (id: string) => (id === 'free' || !id ? t('Free plan') : id[0].toUpperCase() + id.slice(1));
 
-const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
-const str = (v: unknown) => (typeof v === 'string' ? v : null);
-
-/** The account from the service's answer; null (a device that never used the service) gives a fresh Free one. */
-export function accountFromWire(w: WireAccount | null | undefined): CloudAccount {
-  const o = (w ?? {}) as Record<string, unknown>;
-  const s = (o.storage ?? {}) as Record<string, unknown>;
-  const sub = o.subscription as Record<string, unknown> | null | undefined;
-  const prices = (o.prices ?? {}) as Record<string, unknown>;
+/**
+ * The account from the service's answer; null (a device that never used the service) gives a fresh free one. An
+ * unknown plan keeps its id and the service's label: it is never shown as Free (5.3 I). `config` gives the free
+ * storage of a device that never used the service (0, unknown, without one).
+ */
+export function accountFromWire(w: WireAccount | null | undefined, config: CloudConfig = currentConfig()): CloudAccount {
+  const o = obj(w);
+  const s = obj(o.storage);
+  const sub = o.subscription && typeof o.subscription === 'object' ? obj(o.subscription) : null;
+  const prices = obj(o.prices);
+  const plan = str(o.plan) || 'free';
+  const freeStorage = config.source === 'defaults' ? 0 : config.plans.find((p) => p.rank === 0)?.storage ?? 0;
   return {
     signedIn: o.signed_in === true,
     email: str(o.email),
-    plan: o.plan === 'pro' ? 'pro' : 'free',
-    storage: { used: num(s.used), count: num(s.count), limit: num(s.limit, FREE_STORAGE), freeLimit: num(s.free_limit, FREE_STORAGE), graceUntil: str(s.grace_until), over: s.over === true },
+    plan,
+    planLabel: str(o.plan_label)?.trim() || planName(plan),
+    planRank: num(o.plan_rank, plan === 'free' ? 0 : 1),
+    canUpgradeTo: Array.isArray(o.can_upgrade_to) ? o.can_upgrade_to.filter((x): x is string => typeof x === 'string') : null,
+    storage: { used: num(s.used), count: num(s.count), limit: num(s.limit, freeStorage), freeLimit: num(s.free_limit, freeStorage), graceUntil: str(s.grace_until), over: s.over === true },
     watermark: o.watermark !== false,
-    subscription: sub ? { status: str(sub.status) ?? '', interval: str(sub.interval) ?? '', periodEnd: str(sub.period_end), cancelAtPeriodEnd: sub.cancel_at_period_end === true } : null,
+    stripPending: num(o.strip_pending),
+    retentionDays: numOrNull(o.retention_days),
+    subscription: sub ? { status: str(sub.status) ?? '', interval: str(sub.interval) ?? '', plan: str(sub.plan), periodEnd: str(sub.period_end), cancelAtPeriodEnd: sub.cancel_at_period_end === true } : null,
     purchases: o.purchases === true,
     prices: { month: str(prices.month) ?? '', year: str(prices.year) ?? '' },
     devices: num(o.devices),
+    notices: noticesFromWire(o.notices),
   };
+}
+
+/**
+ * The plans this account may buy now, in order: those the service lists as available, with prices, above the account's
+ * plan (`can_upgrade_to` when the service gives it). A service without a configuration: Pro at the account's prices
+ * (`id` null: the checkout then names no plan, which means Pro). Nothing where purchases are off.
+ */
+export type PlanOffer = Omit<CloudPlan, 'id' | 'prices'> & { id: string | null; prices: { month: string; year: string } };
+export function planOffers(account: CloudAccount, config: CloudConfig): PlanOffer[] {
+  if (!account.purchases) return [];
+  if (config.source !== 'defaults' && config.plans.length) {
+    return config.plans
+      .filter((p): p is CloudPlan & { prices: { month: string; year: string } } => p.available && p.prices !== null && p.rank > account.planRank
+        && (account.canUpgradeTo === null || account.canUpgradeTo.includes(p.id)));
+  }
+  if (account.planRank > 0 || !account.prices.month || !account.prices.year) return [];
+  return [{ id: null, label: 'Pro', rank: 1, storage: null, strip: false, retentionDays: null, features: [], prices: account.prices, available: true }];
+}
+
+/** The notices of the configuration and of the account, once each, without those the person closed. */
+export const NOTICES_CLOSED = 'sc-cloud-notices-closed';
+export function visibleNotices(config: CloudConfig, account: CloudAccount | null, closed: readonly string[] = loadJson(NOTICES_CLOSED, [], isStringList)): CloudNotice[] {
+  const seen = new Set<string>();
+  return [...config.notices, ...(account?.notices ?? [])].filter((n) => !closed.includes(n.id) && !seen.has(n.id) && (seen.add(n.id), true));
+}
+export const closeNotice = (id: string) => saveJson(NOTICES_CLOSED, [id, ...loadJson(NOTICES_CLOSED, [], isStringList).filter((x) => x !== id)].slice(0, 50));
+
+// ---- figures in texts (C3) ----
+
+/** "25 MB", "50 GB": a size of the service (binary units, as the service counts them). */
+export const sizeText = (bytes: number, lang = currentLang()) => formatBytes(bytes, lang, 1024);
+/** "100 megapixels". */
+export const pixelsText = (pixels: number, lang = currentLang()) =>
+  t('{n} megapixels', { n: new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(pixels / 1_000_000) });
+/** "1 year", "6 months", "45 days": a retention of the service. */
+export function daysText(days: number, lang = currentLang()): string {
+  const [n, unit] = days >= 365 && days % 365 === 0 ? [days / 365, 'year'] : days >= 30 && days % 30 === 0 ? [days / 30, 'month'] : [days, 'day'];
+  try { return new Intl.NumberFormat(lang, { style: 'unit', unit, unitDisplay: 'long' }).format(n); } catch { return `${n} ${unit}${n > 1 ? 's' : ''}`; }
+}
+/** Whether texts may show the configuration's figures: only figures the service gave (now or in the copy kept). */
+const figuresKnown = (c: CloudConfig) => c.source !== 'defaults';
+
+/** What a plan gives, in short sentences with the service's figures. */
+export function planFacts(p: Pick<CloudPlan, 'storage' | 'strip' | 'retentionDays'>): string[] {
+  const out: string[] = [];
+  if (p.storage) out.push(t('{size} of storage.', { size: sizeText(p.storage) }));
+  if (!p.strip) out.push(t('No strip under your pictures.'));
+  if (p.retentionDays === null) out.push(t('Pictures kept for as long as you subscribe.'));
+  return out;
+}
+
+/** The limits of the service in a sentence, or a sentence with no figure when they are not known. */
+export function limitsText(c: CloudConfig = currentConfig()): string {
+  if (!figuresKnown(c)) return t('Each picture has a maximum size, and the number of uploads is limited; animations and videos cannot be shared.');
+  const { maxBytes, maxPixels, uploadsPerHour, uploadsPerDay } = c.limits;
+  const picture = t('Limits: {size} and {pixels} per picture; no animations or videos.', { size: sizeText(maxBytes), pixels: pixelsText(maxPixels) });
+  return uploadsPerHour && uploadsPerDay ? `${picture} ${t('At most {hour} uploads per hour and {day} per day.', { hour: uploadsPerHour, day: uploadsPerDay })}` : picture;
+}
+/** How long a link nobody views lasts on the free plan, in a sentence; empty when not known. */
+export function expiryText(c: CloudConfig = currentConfig()): string {
+  const days = figuresKnown(c) ? c.plans.find((p) => p.rank === 0)?.retentionDays : null;
+  return days ? t('A link nobody views for {time} expires.', { time: daysText(days) }) : '';
 }
 
 /** How many pictures the app's preview shows; the whole list is in the web library. */
@@ -220,16 +474,10 @@ export function buildSidecar(annotations: Annotation[], crop: Rect | null, width
 
 // ---- consent, messages ----
 
-/** The website's page about SkitchCraft Cloud. */
-export const CLOUD_URL = 'https://skitchcraft.com/cloud';
-
 const CONSENT = 'sc-cloud-consent';
 /** The first publish shows what sharing means; afterwards it goes straight. */
 export const hasConsented = () => loadJson(CONSENT, false, (v): v is boolean => typeof v === 'boolean');
 export const rememberConsent = () => saveJson(CONSENT, true);
-
-/** Where a build without its own updater gets a newer SkitchCraft, when the service names no address. */
-export const DOWNLOAD_URL = 'https://skitchcraft.com/';
 
 /**
  * A refusal of the service as the Rust commands give it (publish.rs, `service_error`): the reason in `message`, and
@@ -257,10 +505,17 @@ export function cloudErrorMessage(e: unknown): string {
   if (o.code === 'redaction_failed') return t('A redaction could not be verified, so nothing was uploaded.');
   if (reason === 'upgrade_required') return t('Update SkitchCraft to keep sharing.');
   if (reason === 'key_revoked') return t('This device is no longer connected to your account. Reconnect it to keep sharing.');
-  if (reason === 'document_too_large') return t('The editable file is too large to sync (100 MB at most). Share the picture only.');
-  if (o.code === 'too_large' || reason === 'too_large' || reason === 'too_many_pixels') return t('This picture is too large to share (25 MB and 100 megapixels at most).');
+  const c = currentConfig();
+  if (reason === 'document_too_large') {
+    return figuresKnown(c) ? t('The editable file is too large to sync ({size} at most). Share the picture only.', { size: sizeText(c.limits.maxDocumentBytes) })
+      : t('The editable file is too large to sync. Share the picture only.');
+  }
+  if (o.code === 'too_large' || reason === 'too_large' || reason === 'too_many_pixels') {
+    return figuresKnown(c) ? t('This picture is too large to share ({size} and {pixels} at most).', { size: sizeText(c.limits.maxBytes), pixels: pixelsText(c.limits.maxPixels) })
+      : t('This picture is too large to share.');
+  }
   if (o.code === 'rejected') {
-    if (reason === 'quota_exceeded') return t('Your cloud storage is full. Delete pictures in Shared links, or move to Pro for more room.');
+    if (reason === 'quota_exceeded') return t('Your cloud storage is full. Delete pictures in Shared links, or choose a plan with more room.');
     if (reason === 'invalid_email') return t('This e-mail address does not look right.');
     if (reason === 'already_signed_in') return t('This device is already signed in.');
     if (reason === 'sign_in_required') return t('Sign in first.');
@@ -284,7 +539,6 @@ export function cloudErrorMessage(e: unknown): string {
  * or an address the service gave. Null when there is none.
  */
 export type CloudFix = { kind: 'upgrade'; url: string | null } | { kind: 'reconnect' } | { kind: 'open'; label: string; url: string };
-const httpsUrl = (u: unknown): string | null => (typeof u === 'string' && /^https:\/\//.test(u) ? u : null);
 export function cloudErrorFix(e: unknown): CloudFix | null {
   const o = failure(e);
   const url = httpsUrl(o.action?.url);

@@ -3,12 +3,15 @@ import { currentLang } from '../i18n';
 
 const UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const;
 
-/** "523 KB", "1.4 MB", "2 GB"; French gets "1,4 Mo". Bytes are whole, KB whole, MB and GB keep one decimal. */
-export function formatBytes(n: number, locale: string = currentLang()): string {
+/**
+ * "523 KB", "1.4 MB", "2 GB"; French gets "1,4 Mo". Bytes are whole, KB whole, MB and GB keep one decimal. `base` 1024
+ * counts as the cloud service does (its 25 MB is 25 × 1024² bytes), with the same unit names.
+ */
+export function formatBytes(n: number, locale: string = currentLang(), base: 1000 | 1024 = 1000): string {
   const bytes = Number.isFinite(n) && n > 0 ? n : 0;
   let i = 0;
   let v = bytes;
-  while (i < UNITS.length - 1 && round(v, i) >= 1000) { v /= 1000; i++; }
+  while (i < UNITS.length - 1 && round(v, i) >= base) { v /= base; i++; }
   v = round(v, i);
   const digits = i >= 2 ? 1 : 0;
   try {

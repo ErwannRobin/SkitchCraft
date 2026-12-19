@@ -1,8 +1,8 @@
 // SkitchCraft Cloud in the app: the sidecar sent with a published picture, the messages, and where the action lives.
 import { describe, expect, it, vi } from 'vitest';
 import {
-  accountFromWire, buildSidecar, cloudErrorFix, cloudErrorMessage, cloudFixLabel, FREE_STORAGE, hasFullSyncConsent, isQuotaError, libraryPreview, rememberFullSyncConsent,
-  setShareModePref, SHARE_MODE_PREF, shareModePref, titleFromName, waitText, type Publication,
+  accountFromWire, buildSidecar, closeNotice, cloudErrorFix, cloudErrorMessage, cloudFixLabel, configFromWire, currentConfig, DEFAULT_CONFIG, expiryText, hasFullSyncConsent, isQuotaError, libraryPreview, rememberFullSyncConsent,
+  limitsText, loadCloudConfig, planFacts, planOffers, resetCloudConfig, setShareModePref, SHARE_MODE_PREF, shareModePref, titleFromName, visibleNotices, waitText, type Publication,
 } from './cloud';
 
 const stored = new Map<string, string>();
@@ -132,7 +132,7 @@ describe('account (stage 2)', () => {
   it('reads the service\'s account, and gives a fresh Free one for a device that never used it', () => {
     const fresh = accountFromWire(null);
     expect(fresh).toMatchObject({ signedIn: false, plan: 'free', purchases: false, subscription: null });
-    expect(fresh.storage.limit).toBe(FREE_STORAGE);
+    expect(fresh.storage.limit).toBe(0); // unknown: no figure of this build is shown
     const pro = accountFromWire({
       signed_in: true, email: 'ada@example.com', plan: 'pro', watermark: false, purchases: true, devices: 2,
       storage: { used: 10, count: 1, limit: 50, free_limit: 5, grace_until: null, over: false },
@@ -140,8 +140,9 @@ describe('account (stage 2)', () => {
       prices: { month: '€3.99', year: '€39' },
     });
     expect(pro).toMatchObject({ signedIn: true, email: 'ada@example.com', plan: 'pro', watermark: false, purchases: true, devices: 2 });
-    expect(pro.subscription).toEqual({ status: 'active', interval: 'year', periodEnd: '2027-01-01T00:00:00.000Z', cancelAtPeriodEnd: true });
-    expect(accountFromWire({ plan: 'platinum' }).plan).toBe('free');
+    expect(pro.subscription).toEqual({ status: 'active', interval: 'year', plan: null, periodEnd: '2027-01-01T00:00:00.000Z', cancelAtPeriodEnd: true });
+    expect(pro.planLabel).toBe('Pro');
+    expect(pro.planRank).toBe(1);
   });
 
   it('previews the newest live pictures only (the whole list is on the web)', () => {
@@ -180,5 +181,122 @@ describe('account (stage 2)', () => {
       expect(cloudErrorMessage({ code: 'rejected', message: reason })).not.toBe(cloudErrorMessage({}));
     }
     expect(cloudErrorMessage({ code: 'unavailable', message: 'mail_failed' })).toMatch(/e-mail/);
+  });
+});
+
+const WIRE_CONFIG = {
+  api: 1, min_app_version: null,
+  limits: { max_bytes: 30 * 1024 ** 2, max_pixels: 120_000_000, max_document_bytes: 90 * 1024 ** 2, title_length: 120, uploads_per_hour: 30, uploads_per_day: 200, batch_max: 500 },
+  plans: [
+    { id: 'pro', label: 'Pro', rank: 1, storage: 50 * 1024 ** 3, strip: false, retention_days: null, features: [], prices: { month: '€3.99', year: '€39' }, available: true },
+    { id: 'free', label: 'Free', rank: 0, storage: 250 * 1024 ** 2, strip: true, retention_days: 365, features: [], prices: null, available: true },
+    { id: 'studio', label: 'Studio', rank: 2, storage: 500 * 1024 ** 3, strip: false, retention_days: null, features: [], prices: { month: '€9.99', year: '€99' }, available: false },
+  ],
+  features: { publish: true, documents: true, purchases: true, upload_sessions: false, video: false, teleport: true },
+  urls: { cloud: 'https://skitchcraft.com/cloud', status: null, terms: 'javascript:alert(1)' },
+  notices: [{ id: 'n1', level: 'warning', text: 'Maintenance tonight.' }, { id: 'n2', level: 'shout', text: 'New.' }, { id: 'n3' }],
+  surprise: { deep: [1] },
+};
+
+describe('account: any plan, by its capabilities (5.3 I)', () => {
+  it('shows an unknown plan with the service\'s label, never as Free', () => {
+    const a = accountFromWire({ plan: 'team', plan_label: 'Team', plan_rank: 3, can_upgrade_to: [], watermark: false, retention_days: null, strip_pending: 4, extra: { x: 1 } });
+    expect(a).toMatchObject({ plan: 'team', planLabel: 'Team', planRank: 3, canUpgradeTo: [], watermark: false, retentionDays: null, stripPending: 4 });
+    expect(accountFromWire({ plan: 'platinum' })).toMatchObject({ plan: 'platinum', planLabel: 'Platinum', planRank: 1, canUpgradeTo: null });
+    expect(accountFromWire({ plan: 42 }).plan).toBe('free');
+  });
+  it('reads notices with an unknown level as information, and drops unusable ones', () => {
+    const a = accountFromWire({ notices: [{ id: 'a', level: 'critical', text: 'Hi', action: { label: 'Go', url: 'https://x.example' } }, { id: 'b', level: 'error', text: '' }, 'junk'] });
+    expect(a.notices).toEqual([{ id: 'a', level: 'info', text: 'Hi', action: { label: 'Go', url: 'https://x.example' } }]);
+  });
+  it('offers only the plans on sale, above the account\'s, and none where purchases are off', () => {
+    const config = configFromWire(WIRE_CONFIG);
+    const free = accountFromWire({ plan: 'free', plan_rank: 0, can_upgrade_to: ['pro'], purchases: true }, config);
+    expect(planOffers(free, config).map((o) => o.id)).toEqual(['pro']);
+    expect(planOffers({ ...free, purchases: false }, config)).toEqual([]);
+    const pro = accountFromWire({ plan: 'pro', plan_rank: 1, can_upgrade_to: [], purchases: true }, config);
+    expect(planOffers(pro, config)).toEqual([]);
+    const studioOn = configFromWire({ ...WIRE_CONFIG, plans: WIRE_CONFIG.plans.map((p) => ({ ...p, available: true })) });
+    expect(planOffers({ ...free, canUpgradeTo: ['pro', 'studio'] }, studioOn).map((o) => o.id)).toEqual(['pro', 'studio']);
+    // An older service without a configuration: Pro at the account's prices, checkout naming no plan.
+    const legacy = planOffers(accountFromWire({ plan: 'free', purchases: true, prices: { month: '€4', year: '€40' } }, DEFAULT_CONFIG), DEFAULT_CONFIG);
+    expect(legacy).toMatchObject([{ id: null, prices: { month: '€4', year: '€40' } }]);
+  });
+});
+
+describe('configuration (5.3 B)', () => {
+  it('reads the service\'s answer tolerantly, in rank order', () => {
+    const c = configFromWire(WIRE_CONFIG);
+    expect(c.source).toBe('service');
+    expect(c.plans.map((p) => p.id)).toEqual(['free', 'pro', 'studio']);
+    expect(c.plans[2]).toMatchObject({ available: false, prices: { month: '€9.99', year: '€99' } });
+    expect(c.limits.maxBytes).toBe(30 * 1024 ** 2);
+    expect(c.limits.foldersMax).toBe(DEFAULT_CONFIG.limits.foldersMax);
+    expect(c.features).toEqual({ publish: true, documents: true, purchases: true, uploadSessions: false, video: false });
+    expect(c.urls.terms).toBeNull();
+    expect(c.urls.download).toBe(DEFAULT_CONFIG.urls.download);
+    expect(c.notices.map((n) => [n.id, n.level])).toEqual([['n1', 'warning'], ['n2', 'info']]);
+    expect(configFromWire(null)).toBe(DEFAULT_CONFIG);
+    expect(configFromWire([] as unknown as Record<string, unknown>)).toBe(DEFAULT_CONFIG);
+  });
+  it('falls back to the copy kept, then to the defaults, and never fails', async () => {
+    stored.clear(); resetCloudConfig();
+    expect(currentConfig()).toBe(DEFAULT_CONFIG);
+    expect((await loadCloudConfig(() => Promise.reject(new Error('offline')), 0)).source).toBe('defaults');
+    expect((await loadCloudConfig(undefined, 0)).source).toBe('defaults');
+    const fresh = await loadCloudConfig(() => Promise.resolve(WIRE_CONFIG), 0);
+    expect(fresh.source).toBe('service');
+    resetCloudConfig(); // as after a restart
+    const kept = await loadCloudConfig(() => Promise.reject(new Error('offline')), 1);
+    expect(kept.source).toBe('cache');
+    expect(kept.limits.maxBytes).toBe(30 * 1024 ** 2);
+    resetCloudConfig();
+    expect((await loadCloudConfig(() => Promise.resolve(null), 2)).source).toBe('cache');
+    stored.clear(); resetCloudConfig();
+  });
+  it('asks the service again only after a while', async () => {
+    stored.clear(); resetCloudConfig();
+    const fetch = vi.fn(() => Promise.resolve(WIRE_CONFIG));
+    await loadCloudConfig(fetch, 0);
+    await loadCloudConfig(fetch, 60_000);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await loadCloudConfig(fetch, 10 * 60_000);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    stored.clear(); resetCloudConfig();
+  });
+  it('closes a notice for good', () => {
+    stored.clear();
+    const c = configFromWire(WIRE_CONFIG);
+    const a = accountFromWire({ notices: [{ id: 'n1', level: 'warning', text: 'Maintenance tonight.' }, { id: 'acc', text: 'Yours.' }] }, c);
+    expect(visibleNotices(c, a).map((n) => n.id)).toEqual(['n1', 'n2', 'acc']);
+    closeNotice('n2');
+    expect(visibleNotices(c, a).map((n) => n.id)).toEqual(['n1', 'acc']);
+    stored.clear();
+  });
+});
+
+describe('figures come from the service (C3)', () => {
+  const digits = /\d/;
+  it('texts have no figure when only the built-in defaults are known', () => {
+    stored.clear(); resetCloudConfig();
+    expect(cloudErrorMessage({ code: 'too_large', message: 'too_large' })).toBe('This picture is too large to share.');
+    expect(cloudErrorMessage({ code: 'too_large', message: 'document_too_large' })).not.toMatch(digits);
+    expect(limitsText(DEFAULT_CONFIG)).not.toMatch(digits);
+    expect(expiryText(DEFAULT_CONFIG)).toBe('');
+    for (const reason of ['quota_exceeded', 'too_many_pixels', 'unsupported_format']) {
+      expect(cloudErrorMessage({ code: 'rejected', message: reason })).not.toMatch(digits);
+    }
+  });
+  it('texts show the service\'s figures once it gave them', async () => {
+    stored.clear(); resetCloudConfig();
+    await loadCloudConfig(() => Promise.resolve(WIRE_CONFIG), 0);
+    expect(cloudErrorMessage({ code: 'too_large', message: 'too_large' })).toBe('This picture is too large to share (30 MB and 120 megapixels at most).');
+    expect(cloudErrorMessage({ code: 'too_large', message: 'document_too_large' })).toMatch(/90 MB at most/);
+    const c = configFromWire(WIRE_CONFIG);
+    expect(limitsText(c)).toBe('Limits: 30 MB and 120 megapixels per picture; no animations or videos. At most 30 uploads per hour and 200 per day.');
+    expect(expiryText(c)).toBe('A link nobody views for 1 year expires.');
+    expect(planFacts(c.plans[1])).toEqual(['50 GB of storage.', 'No strip under your pictures.', 'Pictures kept for as long as you subscribe.']);
+    expect(planFacts({ storage: null, strip: false, retentionDays: null }).join(' ')).not.toMatch(digits);
+    stored.clear(); resetCloudConfig();
   });
 });

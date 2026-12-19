@@ -1,6 +1,7 @@
 // SkitchCraft Cloud, stage 2 (issue #243, docs/decisions.md D21): the Pro subscription, with Stripe. No Stripe library:
 // the Worker calls the REST API with fetch.
-//   POST /api/account/checkout { interval: "month" | "year" }  → { url } of a Stripe Checkout page (the app opens it)
+//   POST /api/account/checkout { interval: "month" | "year", plan?: "pro" | "studio" }  → { url } of a Stripe Checkout
+//                                                              page (the app opens it). No `plan` means Pro, forever (S3).
 //   POST /api/account/portal                                  → { url } of the Stripe customer portal
 //   POST /api/stripe/webhook                                   Stripe's events, signed; they set the plan
 // Configuration (Worker secrets and variables): STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_MONTH,
@@ -10,11 +11,14 @@
 // buyers in a dollar country see and pay dollars; the currency comes from Cloudflare's country of the request, and a
 // Stripe customer who already pays in one currency keeps it.
 // The plan follows the subscription as Stripe describes it now (fetched again on each event: events can come late or
-// out of order): active, trialing or past_due is Pro; anything else is Free.
+// out of order): active, trialing or past_due is the subscription's plan (Pro, or Studio for a Studio price); anything
+// else is Free.
+// Studio (issue #287, decision 6) is sold only when STRIPE_PRICE_STUDIO_MONTH and STRIPE_PRICE_STUDIO_YEAR are set too;
+// STUDIO_PRICES is what the app shows for it (same shape as PRO_PRICES).
 import { json } from "./shared.js";
 import { apiError } from "./api-errors.js";
 import { logEvent } from "./share.js";
-import { setPlan } from "./share-plans.js";
+import { isPaid, setPlan } from "./share-plans.js";
 
 const STRIPE = "https://api.stripe.com/v1";
 const PRO_STATUSES = new Set(["active", "trialing", "past_due"]);
@@ -27,7 +31,25 @@ export const billingConfigured = (env) => Boolean(env.STRIPE_SECRET_KEY && env.S
  * countries that use the dollar). */
 const USD_COUNTRIES = new Set(["US", "PR", "GU", "VI", "AS", "MP", "UM", "EC", "SV", "PA", "TL", "FM", "MH", "PW", "BQ", "TC", "VG"]);
 const CURRENCIES = ["eur", "usd"];
-const DEFAULT_PRICES = { eur: { month: "€3.99", year: "€39" } };
+const DEFAULT_PRO_PRICES = { eur: { month: "€3.99", year: "€39" } };
+const DEFAULT_STUDIO_PRICES = { eur: { month: "€9.99", year: "€99" } };
+
+/** Whether Studio can be bought: billing works and both Studio prices are set. */
+export const studioConfigured = (env) => billingConfigured(env) && Boolean(env.STRIPE_PRICE_STUDIO_MONTH && env.STRIPE_PRICE_STUDIO_YEAR);
+
+/** Whether a plan can be bought now (Free never is). */
+export function planOnSale(env, plan) {
+  if (plan === "pro") return billingConfigured(env);
+  if (plan === "studio") return studioConfigured(env);
+  return false;
+}
+
+/** The Stripe price of a plan and interval. */
+const priceId = (env, plan, interval) =>
+  plan === "studio" ? (interval === "year" ? env.STRIPE_PRICE_STUDIO_YEAR : env.STRIPE_PRICE_STUDIO_MONTH) : interval === "year" ? env.STRIPE_PRICE_YEAR : env.STRIPE_PRICE_MONTH;
+
+/** The plan a Stripe price sells: Studio for a Studio price, else Pro. */
+export const planOfPrice = (env, price) => (price && (price === env.STRIPE_PRICE_STUDIO_MONTH || price === env.STRIPE_PRICE_STUDIO_YEAR) ? "studio" : "pro");
 
 /** The country Cloudflare gives for a request (two letters), or null. */
 export const countryOf = (request) => {
@@ -36,11 +58,13 @@ export const countryOf = (request) => {
 };
 
 /** The shown prices of each currency: PRO_PRICES is { eur: { month, year }, usd: { month, year } }, or the older
- * { month, year } (euros only). */
-function priceTable(env) {
-  if (!env.PRO_PRICES) return DEFAULT_PRICES;
+ * { month, year } (euros only). `plan` "studio" reads STUDIO_PRICES instead. */
+function priceTable(env, plan = "pro") {
+  const raw = plan === "studio" ? env.STUDIO_PRICES : env.PRO_PRICES;
+  const DEFAULT_PRICES = plan === "studio" ? DEFAULT_STUDIO_PRICES : DEFAULT_PRO_PRICES;
+  if (!raw) return DEFAULT_PRICES;
   try {
-    const value = typeof env.PRO_PRICES === "string" ? JSON.parse(env.PRO_PRICES) : env.PRO_PRICES;
+    const value = typeof raw === "string" ? JSON.parse(raw) : raw;
     const flat = typeof value?.month === "string" || typeof value?.year === "string";
     const table = {};
     for (const currency of CURRENCIES) {
@@ -66,6 +90,14 @@ export function currencyFor(env, country) {
 /** The prices the app shows on its buttons, in the buyer's currency (Stripe Checkout shows the real amount). */
 export function proPrices(env, country = null) {
   return priceTable(env)[currencyFor(env, country)];
+}
+
+/** The shown prices of any plan, in the buyer's currency (that of Pro); null for Free. */
+export function planPrices(env, plan, country = null) {
+  if (plan === "pro") return proPrices(env, country);
+  if (plan !== "studio") return null;
+  const table = priceTable(env, "studio");
+  return table[currencyFor(env, country)] ?? table.eur;
 }
 
 /** A form-encoded body for Stripe, nested keys written as Stripe expects (`a[b][0][c]`). */
@@ -105,20 +137,25 @@ export async function handleCheckout(request, env, owner, origin, country = coun
   }
   const interval = body?.interval === "year" ? "year" : body?.interval === "month" ? "month" : null;
   if (!interval) return apiError("bad_request", 400);
+  // No `plan`: Pro, as the first apps mean it (S3). A plan that is unknown or not on sale is refused.
+  const plan = body?.plan === undefined || body?.plan === null ? "pro" : body.plan;
+  if (typeof plan !== "string" || !planOnSale(env, plan)) return apiError("plan_unavailable", 409);
   const account = await accountOf(env, owner.id);
   if (!account) return apiError("sign_in_required", 403);
-  if (account.plan === "pro") return apiError("already_pro", 409);
+  // An account on a paid plan changes plan in the customer portal (a second checkout would bill twice).
+  if (isPaid(account.plan)) return apiError("already_pro", 409);
   const tax = env.STRIPE_TAX === "1";
   // A customer who already pays in one currency keeps it (Stripe refuses a second currency for one customer).
   let currency = currencyFor(env, country);
+  if (!priceTable(env, plan)[currency]) currency = "eur";
   if (account.stripe_customer_id) {
     const customer = await stripe(env, "GET", `/customers/${encodeURIComponent(account.stripe_customer_id)}`);
-    if (CURRENCIES.includes(customer?.currency) && priceTable(env)[customer.currency]) currency = customer.currency;
+    if (CURRENCIES.includes(customer?.currency) && priceTable(env, plan)[customer.currency]) currency = customer.currency;
   }
   const session = await stripe(env, "POST", "/checkout/sessions", {
     mode: "subscription",
     currency,
-    line_items: [{ price: interval === "year" ? env.STRIPE_PRICE_YEAR : env.STRIPE_PRICE_MONTH, quantity: 1 }],
+    line_items: [{ price: priceId(env, plan, interval), quantity: 1 }],
     client_reference_id: owner.id,
     metadata: { owner_id: owner.id },
     subscription_data: { metadata: { owner_id: owner.id } },
@@ -185,7 +222,7 @@ async function syncSubscription(env, ctx, origin, subscriptionId) {
       current_period_end = excluded.current_period_end, cancel_at_period_end = excluded.cancel_at_period_end, updated_at = excluded.updated_at`)
       .bind(ownerId, sub.id, customer, String(sub.status), item?.price?.id ?? "", item?.price?.recurring?.interval ?? "", periodEnd(sub), sub.cancel_at_period_end ? 1 : 0, now(env)),
   ]);
-  await setPlan(env, ctx, origin, ownerId, PRO_STATUSES.has(sub.status) ? "pro" : "free", `stripe ${sub.status}`);
+  await setPlan(env, ctx, origin, ownerId, PRO_STATUSES.has(sub.status) ? planOfPrice(env, item?.price?.id) : "free", `stripe ${sub.status}`);
 }
 
 /** POST /api/stripe/webhook. */

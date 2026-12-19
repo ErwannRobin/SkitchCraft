@@ -1,7 +1,8 @@
 // SkitchCraft Cloud, stage 2 (issue #243, docs/decisions.md D21): accounts, signed in by an e-mail link, with no
 // password. The app's device key stays the credential: signing in points the key at the account, so the same key lists
 // every picture of the account, from any device. API (bearer device key):
-//   GET    /api/account                  the account (or the device, when signed out): plan, storage, subscription
+//   GET    /api/account                  the account (or the device, when signed out): plan (with its label, rank and the
+//                                        plans above it), capabilities, storage, subscription, notices
 //   POST   /api/account/sign-in          { email, device, locale } → 202 { request, code, expires_at }; mails a link
 //   GET    /api/account/sign-in/<id>     the app polls: { status: pending | done | expired | cancelled, account? }
 //   DELETE /api/account/sign-in/<id>     cancels it
@@ -15,8 +16,9 @@ import { apiError } from "./api-errors.js";
 import { bearerKey, ipHash, keyHash, randomString, sha256Hex, newSlug } from "./share-ids.js";
 import { keyRevoked, limits, logEvent, ownerOfKey, registerDevice, revokedKey } from "./share.js";
 import { clientLabel, clientOf } from "./client.js";
-import { desiredRecipe, reconcileRenditions, storageLimit, storageUsed } from "./share-plans.js";
-import { billingConfigured, countryOf, handleCheckout, handlePortal, proPrices } from "./billing.js";
+import { desiredRecipe, isPaid, reconcileRenditions, storageLimit, storageUsed } from "./share-plans.js";
+import { billingConfigured, countryOf, handleCheckout, handlePortal, planOfPrice, proPrices } from "./billing.js";
+import { notices, planCatalog, planOf, upgradesFrom } from "./cloud-config.js";
 import { escapeHtml, htmlResponse, pageLanguage, shell } from "./share-public.js";
 import { LANGUAGES } from "../public/locales/index.js";
 import { signInMail } from "./sign-in-mail.js";
@@ -47,32 +49,57 @@ export async function translator(code) {
   return (s, vars = {}) => Object.entries(vars).reduce((out, [k, v]) => out.split(`{${k}}`).join(String(v)), dict[s] ?? s);
 }
 
-/** What the app shows of an owner: who is signed in, the plan, the storage and the subscription. */
-export async function accountState(env, owner, country = null) {
+/**
+ * What the app shows of an owner: who is signed in, the plan, the storage and the subscription. The app reads the
+ * capabilities (`watermark`, `storage.limit`, `retention_days`, `plan_rank`, `can_upgrade_to`) and never the plan's
+ * name (issue #287, 5.3 I): `plan_label` is what it shows. `prices` stays the Pro prices (S1); each plan's are in the
+ * configuration (src/cloud-config.js). `lang`: the language of the labels and notices.
+ */
+export async function accountState(env, owner, country = null, lang = "en") {
   const L = limits(env);
   const t = now(env);
   const db = env.SHARE_DB;
+  const tr = await translator(lang);
+  const catalog = planCatalog(env, country);
+  const planFacts = (plan) => {
+    const p = planOf(catalog, plan);
+    return { plan_label: tr(p.label), plan_rank: p.rank, can_upgrade_to: upgradesFrom(catalog, plan), retention_days: p.retention_days };
+  };
   if (!owner) {
-    return { signed_in: false, email: null, plan: "free", state: "active", storage: { used: 0, count: 0, limit: L.freeStorageBytes, free_limit: L.freeStorageBytes, grace_until: null, over: false }, watermark: desiredRecipe(env, "free", false) !== "none", subscription: null, purchases: billingConfigured(env), prices: proPrices(env, country), devices: 0 };
+    return {
+      signed_in: false, email: null, plan: "free", ...planFacts("free"), state: "active",
+      storage: { used: 0, count: 0, limit: L.freeStorageBytes, free_limit: L.freeStorageBytes, grace_until: null, over: false },
+      watermark: desiredRecipe(env, "free", false) !== "none", strip_pending: 0, subscription: null, purchases: billingConfigured(env),
+      prices: proPrices(env, country), devices: 0, notices: notices(env, lang, "free"),
+    };
   }
-  const [used, account, sub, devices] = await Promise.all([
+  const watermark = desiredRecipe(env, owner.plan, false) !== "none";
+  const [used, account, sub, devices, striped] = await Promise.all([
     storageUsed(env, owner.id),
     db.prepare("SELECT email FROM accounts WHERE owner_id = ?").bind(owner.id).first(),
-    db.prepare("SELECT status, interval, current_period_end, cancel_at_period_end FROM subscriptions WHERE owner_id = ?").bind(owner.id).first(),
+    db.prepare("SELECT status, interval, price_id, current_period_end, cancel_at_period_end FROM subscriptions WHERE owner_id = ?").bind(owner.id).first(),
     db.prepare("SELECT COUNT(*) AS n FROM device_keys WHERE owner_id = ? AND revoked_at IS NULL").bind(owner.id).first(),
+    // Pictures that still carry the strip on a plan without it: the strip is being removed (the count goes down).
+    watermark ? null : db.prepare("SELECT COUNT(*) AS n FROM publications WHERE owner_id = ? AND status = 'active' AND recipe != 'none'").bind(owner.id).first(),
   ]);
-  const grace = owner.plan !== "pro" && owner.quota_grace_until > t ? owner.quota_grace_until : null;
+  const paid = isPaid(owner.plan);
+  const grace = !paid && owner.quota_grace_until > t ? owner.quota_grace_until : null;
+  const list = notices(env, lang, owner.plan);
+  if (sub?.status === "past_due") list.unshift({ id: "payment_failed", level: "warning", text: tr("The last payment failed. Update your card in Manage subscription to keep your plan.") });
   return {
     signed_in: owner.kind === "account",
     email: account?.email ?? null,
     plan: owner.plan,
+    ...planFacts(owner.plan),
     state: owner.state,
-    storage: { used: used.bytes, count: used.count, limit: storageLimit(L, owner, t), free_limit: L.freeStorageBytes, grace_until: iso(grace), over: owner.plan !== "pro" && used.bytes > L.freeStorageBytes },
-    watermark: desiredRecipe(env, owner.plan, false) !== "none",
-    subscription: sub ? { status: sub.status, interval: sub.interval, period_end: iso(sub.current_period_end), cancel_at_period_end: Boolean(sub.cancel_at_period_end) } : null,
+    storage: { used: used.bytes, count: used.count, limit: storageLimit(L, owner, t), free_limit: L.freeStorageBytes, grace_until: iso(grace), over: !paid && used.bytes > L.freeStorageBytes },
+    watermark,
+    strip_pending: Number(striped?.n ?? 0),
+    subscription: sub ? { status: sub.status, interval: sub.interval, plan: planOfPrice(env, sub.price_id), period_end: iso(sub.current_period_end), cancel_at_period_end: Boolean(sub.cancel_at_period_end) } : null,
     purchases: billingConfigured(env),
     prices: proPrices(env, country),
     devices: Number(devices?.n ?? 0),
+    notices: list,
   };
 }
 
@@ -231,7 +258,7 @@ async function handleSignInStatus(request, env, ctx, key, id, origin) {
   const owner = await ownerOfKey(env, key);
   if (!owner || owner.state !== "active") return apiError("suspended", 403);
   if (owner.kind !== "account") await claimDevice(env, ctx, origin, owner, row.email, row.device_label);
-  return json({ status: "done", account: await accountState(env, await ownerOfKey(env, key), countryOf(request)) });
+  return json({ status: "done", account: await accountState(env, await ownerOfKey(env, key), countryOf(request), pageLanguage(request)) });
 }
 
 /** POST /api/account/sign-out: this device's key no longer works; its pictures stay with the account. */
@@ -256,7 +283,7 @@ export async function handleAccountApi(request, env, ctx) {
     if (await keyRevoked(env, key)) return revokedKey();
     if (path === "/api/account") {
       if (request.method !== "GET") return apiError("method_not_allowed", 405, { Allow: "GET" });
-      return json(await accountState(env, await ownerOfKey(env, key), countryOf(request)), 200, { "Cache-Control": "no-store" });
+      return json(await accountState(env, await ownerOfKey(env, key), countryOf(request), pageLanguage(request)), 200, { "Cache-Control": "no-store" });
     }
     if (path === "/api/account/sign-in") {
       if (request.method !== "POST") return apiError("method_not_allowed", 405, { Allow: "POST" });

@@ -2,6 +2,8 @@
 //   Free: 250 MB of pictures, a thin strip under each new picture ("Made with SkitchCraft · skitchcraft.com"), and a
 //         picture expires after 12 months without a view.
 //   Pro:  50 GB, no strip, pictures kept while subscribed.
+//   Studio (issue #287, decision 6): everything in Pro with 500 GB; sold only once its Stripe prices are set.
+// Every paid plan (any plan but Free) has no strip and no expiry; the storage of each plan is in `planStorage`.
 // The strip is a rendition recipe (src/share.js, "Masters and renditions"): the master is never changed, the address
 // never changes; only the served rendition and its ETag do. Stage 1 publications are exempt (`watermark_exempt`).
 // Renditions with the strip are made by the Cloudflare Images binding (`IMAGES`). When it is missing or fails, the
@@ -13,7 +15,14 @@ const DAY = 24 * 3600_000;
 export const NO_RECIPE = "none";
 /** The recipe of the strip. A new look of the strip gets a new recipe name, and the daily job makes the renditions again. */
 export const WATERMARK_RECIPE = "strip-1";
-export const PLANS = new Set(["free", "pro"]);
+export const PLANS = new Set(["free", "pro", "studio"]);
+/** Whether a plan is a paid one: no strip, no expiry. */
+export const isPaid = (plan) => plan !== "free" && PLANS.has(plan);
+/** The storage a plan gives, in bytes. */
+export function planStorage(L, plan) {
+  if (plan === "studio") return L.studioStorageBytes;
+  return isPaid(plan) ? L.proStorageBytes : L.freeStorageBytes;
+}
 
 const now = (env) => (typeof env.NOW === "function" ? env.NOW() : Date.now());
 
@@ -22,12 +31,13 @@ export const watermarkEnabled = (env) => env.SHARE_WATERMARK !== "off";
 
 /** The recipe a publication should have, from its owner's plan. */
 export function desiredRecipe(env, plan, exempt) {
-  return plan === "pro" || exempt || !watermarkEnabled(env) ? NO_RECIPE : WATERMARK_RECIPE;
+  return isPaid(plan) || exempt || !watermarkEnabled(env) ? NO_RECIPE : WATERMARK_RECIPE;
 }
 
 /** The storage an owner may use, in bytes. Back on Free, the Pro amount stays during the grace period. */
 export function storageLimit(L, owner, t) {
-  if (owner.plan === "pro" || (owner.quota_grace_until && owner.quota_grace_until > t)) return L.proStorageBytes;
+  if (isPaid(owner.plan)) return planStorage(L, owner.plan);
+  if (owner.quota_grace_until && owner.quota_grace_until > t) return L.proStorageBytes;
   return L.freeStorageBytes;
 }
 
@@ -163,7 +173,7 @@ export async function reconcileRenditions(env, origin, { ownerId = null, limit =
   const report = { cleared: 0, marked: 0, failed: 0, left: 0 };
   const owner = ownerId ? "AND p.owner_id = ?" : "";
   const args = ownerId ? [ownerId] : [];
-  const marked = watermarkEnabled(env) ? `(o.plan = 'pro' OR p.watermark_exempt = 1)` : "1";
+  const marked = watermarkEnabled(env) ? `(o.plan != 'free' OR p.watermark_exempt = 1)` : "1";
   // Pictures that should have no strip and have one: the master becomes the rendition again.
   const { results: clear } = await db.prepare(
     `SELECT p.id, p.master_key, p.content_hash, p.format, p.width, p.height, p.bytes, p.rendition_key, p.rendition_version
@@ -177,7 +187,7 @@ export async function reconcileRenditions(env, origin, { ownerId = null, limit =
   const { results: mark } = await db.prepare(
     `SELECT p.id, p.master_key, p.content_hash, p.format, p.width, p.height, p.bytes, p.rendition_key, p.rendition_version
      FROM publications p JOIN owners o ON o.id = p.owner_id
-     WHERE p.status = 'active' AND p.recipe != ? AND o.plan != 'pro' AND p.watermark_exempt = 0 ${owner} ORDER BY p.last_viewed_at DESC LIMIT ?`,
+     WHERE p.status = 'active' AND p.recipe != ? AND o.plan = 'free' AND p.watermark_exempt = 0 ${owner} ORDER BY p.last_viewed_at DESC LIMIT ?`,
   ).bind(WATERMARK_RECIPE, ...args, limit + 1).all();
   for (const row of mark.slice(0, limit)) {
     const r = await makeRendition(env, origin, { key: row.master_key, hash: row.content_hash, format: row.format, width: row.width, height: row.height, size: row.bytes }, WATERMARK_RECIPE);

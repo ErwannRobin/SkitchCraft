@@ -62,6 +62,52 @@ async fn call(
     serde_json::from_slice(&bytes).map_err(|_| CmdError::new("unavailable", "bad_answer"))
 }
 
+/// The service configuration (issue #287, 5.3 B: limits, plans, features, addresses, notices), with what this build
+/// allows: `features.purchases` is false in the Mac App Store build. Public: no device key is sent.
+#[tauri::command]
+pub async fn cloud_config() -> Result<Value, CmdError> {
+    let response = client()?
+        .get(format!("{}/api/share/config", origin()))
+        .send()
+        .await
+        .map_err(network_error)?;
+    let status = response.status().as_u16();
+    let retry_after = retry_after_header(&response);
+    let bytes = response.bytes().await.map_err(network_error)?;
+    if !(200..300).contains(&status) {
+        return Err(service_error(status, retry_after.as_deref(), &bytes));
+    }
+    let config: Value =
+        serde_json::from_slice(&bytes).map_err(|_| CmdError::new("unavailable", "bad_answer"))?;
+    Ok(config_with_build(config))
+}
+
+/// Turns off the purchases this build may not offer (the UI reads the rest tolerantly).
+fn config_with_build(mut config: Value) -> Value {
+    if !config.is_object() {
+        return Value::Null;
+    }
+    if let Some(features) = config.get_mut("features").and_then(Value::as_object_mut) {
+        let offered = features
+            .get("purchases")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        features.insert(
+            "purchases".into(),
+            Value::Bool(offered && PURCHASES_IN_THIS_BUILD),
+        );
+    }
+    config
+}
+
+/// A plan id as the service writes them (`pro`, `studio`): sent back only in that form.
+fn valid_plan(id: &str) -> bool {
+    (1..=32).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
+}
+
 /// Adds what this build allows to the account the server describes.
 fn with_build(mut account: Value) -> Value {
     if let Some(o) = account.as_object_mut() {
@@ -174,12 +220,13 @@ pub async fn cloud_sign_out(app: AppHandle) -> Result<(), CmdError> {
     blocking(move || keystore::delete(&app)).await
 }
 
-/// The address of a page to pay for Pro (`interval`: month or year), or of the customer portal (`interval`: none).
-/// Not in the Mac App Store build.
+/// The address of a page to pay for a plan (`interval`: month or year; `plan`: an id of the configuration, none for
+/// Pro), or of the customer portal (`interval`: none). Not in the Mac App Store build.
 #[tauri::command]
 pub async fn cloud_billing_page(
     app: AppHandle,
     interval: Option<String>,
+    plan: Option<String>,
 ) -> Result<String, CmdError> {
     if !PURCHASES_IN_THIS_BUILD {
         return Err(CmdError::new("unavailable", "no purchase in this build"));
@@ -193,7 +240,7 @@ pub async fn cloud_billing_page(
                 &key,
                 reqwest::Method::POST,
                 "/api/account/checkout",
-                Some(serde_json::json!({ "interval": i })),
+                Some(checkout_body(i, plan.as_deref())?),
             )
             .await?
         }
@@ -217,9 +264,56 @@ pub async fn cloud_billing_page(
     }
 }
 
+/// The checkout request: no `plan` means Pro (what the service assumes for the first apps).
+fn checkout_body(interval: &str, plan: Option<&str>) -> Result<Value, CmdError> {
+    match plan {
+        None => Ok(serde_json::json!({ "interval": interval })),
+        Some(p) if valid_plan(p) => Ok(serde_json::json!({ "interval": interval, "plan": p })),
+        Some(_) => Err(CmdError::invalid("bad plan")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn config_purchases_follow_the_build() {
+        let config = config_with_build(serde_json::json!({
+            "api": 1, "features": { "purchases": true, "publish": true }, "future": [1]
+        }));
+        assert_eq!(
+            config["features"]["purchases"],
+            Value::Bool(PURCHASES_IN_THIS_BUILD)
+        );
+        assert_eq!(config["features"]["publish"], Value::Bool(true));
+        assert_eq!(
+            config["future"],
+            serde_json::json!([1]),
+            "unknown fields kept"
+        );
+        assert_eq!(config_with_build(serde_json::json!([1, 2])), Value::Null);
+        assert_eq!(
+            config_with_build(serde_json::json!({ "api": 1 }))["api"],
+            1,
+            "no features: left as is"
+        );
+    }
+
+    #[test]
+    fn checkout_names_a_plan_only_when_asked() {
+        assert_eq!(
+            checkout_body("year", None).unwrap(),
+            serde_json::json!({ "interval": "year" })
+        );
+        assert_eq!(
+            checkout_body("month", Some("studio")).unwrap(),
+            serde_json::json!({ "interval": "month", "plan": "studio" })
+        );
+        assert!(checkout_body("month", Some("../x")).is_err());
+        assert!(checkout_body("month", Some("")).is_err());
+        assert!(checkout_body("month", Some("Pro")).is_err());
+    }
 
     #[test]
     fn purchases_follow_the_build() {

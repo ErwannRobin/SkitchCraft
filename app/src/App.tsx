@@ -41,7 +41,7 @@ import { useRecoveryAutosave, useRecoveryList } from './session/useRecovery';
 import { useSave } from './session/useSave';
 import { buildSendTargets, parseSendId } from './session/sendTargets';
 import { SharedLinksSheet } from './session/SharedLinksSheet';
-import { accountFromWire, buildSidecar, CLOUD_URL, cloudErrorFix, cloudErrorMessage, cloudFixLabel, DOWNLOAD_URL, hasConsented, hasFullSyncConsent, isQuotaError, rememberConsent, rememberFullSyncConsent, shareModePref, titleFromName, type CloudFix, type Publication, type ShareMode } from './lib/cloud';
+import { accountFromWire, buildSidecar, cloudErrorFix, cloudErrorMessage, cloudFixLabel, currentConfig, expiryText, hasConsented, limitsText, loadCloudConfig, hasFullSyncConsent, isQuotaError, rememberConsent, rememberFullSyncConsent, shareModePref, titleFromName, type CloudFix, type Publication, type ShareMode } from './lib/cloud';
 import type { ExportChoice } from './session/ExportSheet';
 import { runSelftest } from './selftest';
 import { ImageCanvas, type CanvasHandle } from './viewer/ImageCanvas';
@@ -2221,7 +2221,14 @@ export default function App({ backend }: { backend: Backend }) {
   const cloud = isTauri() && !!backend.cloudPublish;
   const [linksOpen, setLinksOpen] = useState(false);
   const cloudList = useCallback(() => backend.cloudList!(), [backend]);
-  const cloudAccount = useCallback(async () => accountFromWire(await backend.cloudAccount!()), [backend]);
+  /** The service configuration (limits, plans, notices): the last good copy or the defaults when it cannot be had. */
+  const cloudConfig = useCallback(() => loadCloudConfig(backend.cloudConfig ? () => backend.cloudConfig!() : undefined), [backend]);
+  const cloudAccount = useCallback(async () => {
+    const [wire, config] = await Promise.all([backend.cloudAccount!(), cloudConfig()]);
+    return accountFromWire(wire, config);
+  }, [backend, cloudConfig]);
+  // The figures of the messages come from the service: ask for them once the cloud is there (no error if it fails).
+  useEffect(() => { if (cloud) void cloudConfig(); }, [cloud, cloudConfig]);
   /**
    * The next step of a refusal: reconnect this device (its key was revoked: forget it, then sign in again in Shared
    * links), update the app (the updater where this build has one, else the address the service gave or the site), or
@@ -2230,7 +2237,7 @@ export default function App({ backend }: { backend: Backend }) {
   const runCloudFix = useCallback(async (fix: CloudFix) => {
     if (fix.kind === 'reconnect') { await backend.cloudSignOut!(); setLinksOpen(true); return; }
     if (fix.kind === 'upgrade' && await backend.updateSupported().catch(() => false)) { setLinksOpen(false); support.checkUpdates(); return; }
-    await backend.openUrl(fix.kind === 'upgrade' ? fix.url ?? DOWNLOAD_URL : fix.url);
+    await backend.openUrl(fix.kind === 'upgrade' ? fix.url ?? currentConfig().urls.download : fix.url);
   }, [backend, support]);
   /** A failed cloud action, with its next step when the service offers one. */
   const cloudFail = useCallback((e: unknown) => {
@@ -2240,15 +2247,20 @@ export default function App({ backend }: { backend: Backend }) {
   const deleteLink = useCallback(async (p: Pick<Publication, 'id'>) => {
     try { await backend.cloudDelete!(p.id); push('share', t('Deleted: the link no longer works.')); } catch (e) { cloudFail(e); }
   }, [backend, push, cloudFail]);
-  /** What SkitchCraft Cloud is and its limits, with a way to the website's page. */
+  /** What SkitchCraft Cloud is and its limits (figures from the service), with a way to the website's page. */
   const aboutCloud = useCallback(async () => {
+    const config = await cloudConfig();
     const r = await dialogsRef.current.confirm({
       title: t('About SkitchCraft Cloud'),
-      message: t('SkitchCraft Cloud turns a picture into a link. Your picture and its title (the file name) are uploaded to skitchcraft.com and become public: anyone with the link can see them. Redactions are burned in first. The editable file is uploaded only with full sync, and only you can download it.\n\nLimits: 25 MB and 100 megapixels per picture; 30 uploads per hour and 200 per day; no animations or videos. A link nobody views for a year expires.\n\nYou can delete the link at any time from the full library on skitchcraft.com.'),
+      message: [
+        t('SkitchCraft Cloud turns a picture into a link. Your picture and its title (the file name) are uploaded to skitchcraft.com and become public: anyone with the link can see them. Redactions are burned in first. The editable file is uploaded only with full sync, and only you can download it.'),
+        [limitsText(config), expiryText(config)].filter(Boolean).join(' '),
+        t('You can delete the link at any time from the full library on skitchcraft.com.'),
+      ].join('\n\n'),
       buttons: [{ id: 'web', label: t('More on skitchcraft.com') }, { id: 'close', label: t('Close'), kind: 'primary' }], cancelId: 'close',
     });
-    if (r === 'web') void backend.openUrl(CLOUD_URL).catch(fail);
-  }, [backend, fail]);
+    if (r === 'web') void backend.openUrl(config.urls.cloud).catch(fail);
+  }, [backend, fail, cloudConfig]);
   /**
    * Publishes the current picture to skitchcraft.com and copies its link (one action; asks the first time only).
    * `mode`: the picture only, or also its editable document (full sync); the default share mode of Settings otherwise.
@@ -2300,7 +2312,7 @@ export default function App({ backend }: { backend: Backend }) {
       // Free plan: the picture has the strip under it. Where Pro can be bought from the app, say how to remove it.
       if (r.watermarked && backend.cloudAccount) {
         const account = accountFromWire(await backend.cloudAccount().catch(() => null));
-        if (account.purchases) actions.push({ label: t('Remove the strip with Pro'), run: () => setLinksOpen(true) });
+        if (account.purchases && (account.canUpgradeTo === null || account.canUpgradeTo.length > 0)) actions.push({ label: t('Remove the strip with a paid plan'), run: () => setLinksOpen(true) });
       }
       try {
         await backend.writeClipboardText(r.url);
@@ -2939,6 +2951,7 @@ export default function App({ backend }: { backend: Backend }) {
         openWeb={async () => { await backend.openUrl(await backend.cloudWebLink!()); }}
         openDocument={async (p) => { await openCloudDocument(p); setLinksOpen(false); }}
         account={cloudAccount}
+        config={cloudConfig}
         signIn={(email) => backend.cloudSignIn!(email, currentLang())}
         signInStatus={async (request) => (await backend.cloudSignInStatus!(request)).status}
         cancelSignIn={(request) => backend.cloudSignInCancel!(request)}
@@ -2951,7 +2964,7 @@ export default function App({ backend }: { backend: Backend }) {
           await backend.cloudSignOut!();
           return true;
         }}
-        billing={async (interval) => { await backend.openUrl(await backend.cloudBillingPage!(interval)); }}
+        billing={async (interval, plan) => { await backend.openUrl(await backend.cloudBillingPage!(interval, plan)); }}
         fix={runCloudFix} />}
       {aboutOpen && <AboutSheet version={APP_VERSION} onOpenUrl={(url) => void backend.openUrl(url).catch(fail)} onFeedback={() => { setAboutOpen(false); support.sendFeedback('praise'); }}
         onReleaseNotes={() => { setAboutOpen(false); support.showReleaseNotes(); }} onClose={() => setAboutOpen(false)} />}
