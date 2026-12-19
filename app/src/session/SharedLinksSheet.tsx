@@ -142,7 +142,7 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
   };
   const openWeb = async () => {
     setBusy('web');
-    try { await p.openWeb(); say(t('The full library opens in your browser.')); } catch (e) { failed(e); } finally { setBusy(null); }
+    try { await p.openWeb(); say(t('Your library opens in your browser.')); } catch (e) { failed(e); } finally { setBusy(null); }
   };
   const edit = async (item: Publication) => {
     setBusy(item.id);
@@ -217,7 +217,7 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
     <div className="overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) p.onClose(); }}>
       <div ref={root} tabIndex={-1} className="sheet dlg dlg-links" role="dialog" aria-modal="true" aria-labelledby="links-title">
         <header className="sheet-head">
-          <h2 id="links-title">{t('Shared links')}</h2>
+          <h2 id="links-title">{t('Cloud library')}</h2>
           <button type="button" className="icon-btn small" onClick={p.onClose} aria-label={t('Close')}><CloseIcon /></button>
         </header>
         <div className="dlg-body">
@@ -351,7 +351,7 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
 
           <div className="links-row links-tools">
             <h3 className="links-recent">{t('Recent links')}</h3>
-            <button type="button" className="dlg-btn primary" disabled={busy === 'web' || load.state !== 'ready' || load.items.length === 0} onClick={() => void openWeb()}>{t('Open the full library')}</button>
+            <button type="button" className="dlg-btn primary" disabled={busy === 'web' || load.state !== 'ready' || load.items.length === 0} onClick={() => void openWeb()}>{t('Open the library on the web')}</button>
           </div>
           {load.state === 'loading' && <p className="links-state" role="status">{t('Loading…')}</p>}
           {load.state === 'error' && (
@@ -367,21 +367,21 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
                   <span className="links-title" title={x.title}>{x.title || t('Untitled')}</span>
                   <span className="links-meta">
                     {dateOf(x.createdAt)} · {t('{n} views', { n: x.views })}
-                    {x.editable && ` · ${t('Full sync')}`}
+                    {x.editable && ` · ${t('Editable copy')}`}
                   </span>
                   <div className="links-actions">
                     <button type="button" className="dlg-btn" onClick={() => void copy(x.url)}>{t('Copy link')}</button>
                     <button type="button" className="dlg-btn" onClick={() => p.open(x.url)}>{t('Open')}</button>
                     {x.editable && (
-                      <button type="button" className="dlg-btn" disabled={busy === x.id} title={t('Download the editable file and open it here')} onClick={() => void edit(x)}>{t('Edit')}</button>
+                      <button type="button" className="dlg-btn" disabled={busy === x.id} title={t('Download the editable copy and open it here')} onClick={() => void edit(x)}>{t('Edit')}</button>
                     )}
                   </div>
                 </li>
               ))}
             </ul>
           )}
-          {more > 0 && <p className="links-state">{t('{n} more in the full library on skitchcraft.com.', { n: more })}</p>}
-          <p className="links-intro">{t('Anyone with a link can see its picture. The full library lists every picture with its details, and lets you rename, delete and download them. Editable files of full-sync links are private to you.')}</p>
+          {more > 0 && <p className="links-state">{t('{n} more in your library on skitchcraft.com.', { n: more })}</p>}
+          <p className="links-intro">{t('Anyone with a link can see its picture. Your library on skitchcraft.com lists every picture with its details, and lets you rename, delete and download them. Editable copies are private to you.')}</p>
           {note && <p className="links-note" role="status">{note}{noteFix && runFix && <> {fixButton(noteFix)}</>}</p>}
         </div>
       </div>

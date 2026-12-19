@@ -134,6 +134,7 @@ export interface Backend {
   cloudDelete?: CloudBackend['cloudDelete'];
   cloudRename?: CloudBackend['cloudRename'];
   cloudAccount?: CloudBackend['cloudAccount'];
+  cloudPreview?: CloudBackend['cloudPreview'];
   cloudConfig?: CloudBackend['cloudConfig'];
   cloudSignIn?: CloudBackend['cloudSignIn'];
   cloudSignInStatus?: CloudBackend['cloudSignInStatus'];
@@ -526,6 +527,10 @@ class TauriBackend implements Backend {
   }
   cloudDelete(id: string) { return this.inv!<void>('cloud_delete', { id }); }
   cloudAccount() { return this.inv!<WireAccount | null>('cloud_account', {}); }
+  async cloudPreview(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null) {
+    await this.syncEmoji(annotations);
+    return this.inv!<{ url: string; width: number; height: number }>('cloud_preview', { docId, annotations, crop, pad });
+  }
   cloudSignIn(email: string, locale: string) { return this.inv!<WireSignIn>('cloud_sign_in', { email, locale }); }
   cloudSignInStatus(request: string) { return this.inv!<WireSignIn>('cloud_sign_in_status', { request }); }
   cloudSignInCode(request: string, code: string) { return this.inv!<WireSignIn>('cloud_sign_in_code', { request, code }); }

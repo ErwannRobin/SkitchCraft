@@ -800,6 +800,46 @@ pub struct Published {
     pub copy_pending: bool,
 }
 
+/// The picture a share would upload, for the first-share sheet: a small PNG (data URL) of the same render as
+/// `cloud_publish` (redactions burned in), and the size of the real picture. The strip is the service's: the sheet
+/// draws it from that size.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharePreview {
+    pub url: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Longest side of the first-share preview: sharp on a 2× screen at the sheet's size.
+const SHARE_PREVIEW_MAX: u32 = 800;
+
+/// Renders the picture of a share as `cloud_publish` would, without uploading anything.
+#[tauri::command]
+pub async fn cloud_preview(
+    state: Shared<'_>,
+    doc_id: u64,
+    annotations: Vec<Annotation>,
+    crop: Option<Rect>,
+    pad: Option<Padding>,
+) -> Result<SharePreview, CmdError> {
+    let state = state.inner().clone();
+    blocking(move || {
+        let rendered = render_pipeline(&state, doc_id, &annotations, crop.as_ref(), pad.as_ref())?;
+        let small = crate::commands::preview(&rendered.raster, SHARE_PREVIEW_MAX);
+        let png = sc_engine::encode(&small, sc_engine::ExportFormat::Png)?;
+        Ok(SharePreview {
+            url: format!(
+                "data:image/png;base64,{}",
+                base64::engine::general_purpose::STANDARD.encode(png)
+            ),
+            width: rendered.raster.width,
+            height: rendered.raster.height,
+        })
+    })
+    .await
+}
+
 /// Editable copies built with their picture and not sent yet, by upload id: kept for a retry until sent, cancelled
 /// or pushed out by newer ones. A copy that could not be built keeps its error, given by `cloud_upload_document`.
 static PENDING_COPIES: std::sync::Mutex<Vec<(String, Result<bytes::Bytes, CmdError>)>> =

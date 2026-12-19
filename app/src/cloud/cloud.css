@@ -1,0 +1,94 @@
+/* Cloud surfaces of the app (docs/ui/cloud.md §4): they read only the --sc-* tokens of tokens.css and sit over the
+   editor chrome like a sheet. Logical properties only, so right-to-left languages need no extra rule. */
+@import "./tokens.css";
+
+/* Sheet frame */
+.sc-scrim { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: center; align-items: flex-start; padding: 10vh 16px 16px;
+  background: var(--sc-scrim); animation: sc-fade var(--sc-dur-slow) var(--sc-ease-out); }
+.sc-sheet { width: min(440px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; background: var(--sc-bg); color: var(--sc-text);
+  font: var(--sc-type-body); border-radius: var(--sc-radius-l); box-shadow: var(--sc-shadow-3); -webkit-user-select: text; user-select: text;
+  animation: sc-rise var(--sc-dur-slow) var(--sc-ease-out); }
+.sc-sheet :focus-visible { outline: 2px solid var(--sc-focus); outline-offset: 2px; }
+.sc-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sc-space-3); padding: 14px 18px; border-block-end: 1px solid var(--sc-border); }
+.sc-sheet-head h2 { margin: 0; font: var(--sc-type-title); }
+.sc-sheet-body { display: flex; flex-direction: column; gap: var(--sc-space-4); min-height: 0; overflow: auto; padding: var(--sc-space-4) 18px; }
+.sc-sheet-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sc-space-2); padding: 12px 18px; border-block-start: 1px solid var(--sc-border); }
+.sc-sheet-foot .sc-grow { flex: 1; }
+.sc-close { width: 28px; height: 28px; flex: none; display: inline-grid; place-items: center; border-radius: var(--sc-radius-s); color: var(--sc-text-2); }
+.sc-close:hover:not(:disabled) { background: color-mix(in srgb, var(--sc-text) 8%, transparent); }
+@keyframes sc-fade { from { opacity: 0; } }
+@keyframes sc-rise { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .sc-sheet { animation-name: sc-fade; animation-duration: var(--sc-dur-fast); } }
+
+/* Buttons: primary, quiet (and quiet as a link) */
+.sc-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 6px var(--sc-space-3); border: 1px solid transparent;
+  border-radius: var(--sc-radius-m); background: none; color: var(--sc-text); font: var(--sc-type-label); text-align: center; text-decoration: none;
+  transition: background-color var(--sc-dur-fast) var(--sc-ease-out); }
+.sc-btn svg { flex: none; }
+.sc-btn.small { min-height: 28px; padding-block: 4px; }
+.sc-btn.primary { background: var(--sc-accent); color: var(--sc-on-accent); }
+.sc-btn.primary:hover:not([aria-disabled="true"]) { background: var(--sc-accent-hover); }
+.sc-btn.primary:active:not([aria-disabled="true"]) { background: var(--sc-accent-active); }
+.sc-btn.quiet:hover:not([aria-disabled="true"]) { background: color-mix(in srgb, var(--sc-text) 8%, transparent); }
+.sc-btn.quiet:active:not([aria-disabled="true"]) { background: color-mix(in srgb, var(--sc-text) 14%, transparent); }
+.sc-btn.link { padding-inline: var(--sc-space-1); color: var(--sc-accent-text); }
+.sc-btn.link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.sc-btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+.sc-btn.primary[aria-disabled="true"]:is(:hover, :active) { background: var(--sc-accent); }
+.sc-btn.quiet[aria-disabled="true"]:is(:hover, :active) { background: none; }
+
+/* Switch: a checkbox with role="switch"; the label is the whole row */
+.sc-switch { display: flex; align-items: flex-start; gap: var(--sc-space-3); cursor: pointer; }
+.sc-switch input { appearance: none; position: relative; flex: none; width: 34px; height: 20px; margin: 0; border: 1px solid var(--sc-border-strong);
+  border-radius: var(--sc-radius-pill); background: var(--sc-surface-raised); cursor: pointer; transition: background-color var(--sc-dur-fast); }
+.sc-switch input::after { content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--sc-border-strong);
+  transition: inset-inline-start var(--sc-dur-move) var(--sc-ease-in-out), background-color var(--sc-dur-fast); }
+.sc-switch input:checked { border-color: var(--sc-accent); background: var(--sc-accent); }
+.sc-switch input:checked::after { inset-inline-start: 16px; background: var(--sc-on-accent); }
+.sc-switch .sc-switch-text { display: flex; flex-direction: column; gap: 2px; }
+.sc-switch .sc-switch-text b { font: var(--sc-type-label); }
+.sc-switch .sc-switch-text span { font: var(--sc-type-caption); color: var(--sc-text-2); }
+
+/* Inline banner */
+.sc-banner { display: flex; align-items: flex-start; gap: var(--sc-space-2); padding: 10px 12px; border-radius: var(--sc-radius-m); background: var(--sc-surface); color: var(--sc-text); }
+.sc-banner > svg { flex: none; margin-block-start: 1px; }
+.sc-banner .sc-grow { flex: 1; min-width: 0; }
+.sc-banner p { margin: 0; }
+.sc-banner p + p { margin-block-start: 2px; font: var(--sc-type-caption); }
+.sc-banner .sc-btn { flex: none; margin-inline-start: auto; color: inherit; }
+.sc-banner.warning { background: var(--sc-warning-bg); color: var(--sc-warning-text); }
+.sc-banner.danger { background: var(--sc-danger-bg); color: var(--sc-danger-text); }
+
+/* Facts with icons */
+.sc-facts { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.sc-facts li { display: flex; align-items: flex-start; gap: 10px; color: var(--sc-text-2); }
+.sc-facts li svg { flex: none; margin-block-start: 1px; color: var(--sc-accent-text); }
+
+/* The preview of a picture: never mirrored, the strip drawn under it as the service will */
+.sc-preview { display: grid; place-items: center; padding: var(--sc-space-3); border: 1px solid var(--sc-border); border-radius: var(--sc-radius-m); background: var(--sc-surface); }
+.sc-preview.error { min-height: 190px; }
+.sc-preview-pic { display: block; width: fit-content; max-width: 100%; direction: ltr; box-shadow: var(--sc-shadow-1); }
+.sc-preview-pic img { display: block; max-width: 100%; width: auto; height: auto;
+  background: repeating-conic-gradient(#e6e6e6 0 25%, #fff 0 50%) 0 0 / 12px 12px; }
+.sc-strip { display: flex; align-items: center; overflow: hidden; background: var(--sc-strip-bg); color: var(--sc-strip-text); font-family: var(--sc-font); font-weight: 500;
+  white-space: nowrap; line-height: 1; }
+.sc-preview-cap { margin: 6px 0 0; font: var(--sc-type-caption); color: var(--sc-text-2); text-align: center; }
+
+/* Skeleton: blocks of the real size; a soft shimmer unless reduced motion */
+.sc-skel { position: relative; overflow: hidden; border-radius: var(--sc-radius-s); background: var(--sc-surface-raised); }
+.sc-skel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--sc-bg) 45%, transparent), transparent);
+  animation: sc-shimmer 1.2s linear infinite; }
+@keyframes sc-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .sc-skel::after { display: none; } }
+
+.sc-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (forced-colors: active) {
+  .sc-sheet { border: 1px solid CanvasText; }
+  .sc-btn { border-color: ButtonText; }
+  .sc-switch input:checked { background: Highlight; border-color: Highlight; }
+  .sc-banner { border: 1px solid CanvasText; }
+}
+
+/* Icons that point are mirrored in right-to-left languages; the picture, the strip and the logo never are. */
+[dir="rtl"] .sc-mirror { transform: scaleX(-1); }

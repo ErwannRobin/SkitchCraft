@@ -1,0 +1,130 @@
+/* SkitchCraft Cloud design tokens (docs/ui/cloud.md §2 and §3). One file for the app's cloud surfaces and the site's
+   cloud pages: the site links it as it is (no build step); the app imports it through app/src/cloud/tokens.css.
+   Light in :root, dark in :root[data-theme="dark"] (the app and the site set data-theme), and the same dark values for
+   pages without a theme attribute (the share page has no script). No cloud surface writes a raw colour, size or
+   duration: it reads these. */
+:root {
+  /* 2.1 colour */
+  --sc-bg: #ffffff;
+  --sc-surface: #f4f4f6;
+  --sc-surface-raised: #e9e9ec;
+  --sc-text: #1d1d1f;
+  --sc-text-2: #5a5a60;
+  --sc-text-3: #6e6e73;
+  --sc-border: rgba(0,0,0,.12);
+  --sc-border-strong: #8a8a8f;
+  --sc-accent: #d42a62;
+  --sc-accent-hover: #b81f53;
+  --sc-accent-active: #9c1a47;
+  --sc-on-accent: #ffffff;
+  --sc-accent-text: #c4184f;
+  --sc-focus: #d42a62;
+  --sc-success: #17693c;
+  --sc-success-bg: #e4f3ea;
+  --sc-warning: #8a5300;
+  --sc-warning-fill: #b26a00;
+  --sc-warning-bg: #fff2d9;
+  --sc-warning-text: #7a4a00;
+  --sc-danger: #c62828;
+  --sc-on-danger: #ffffff;
+  --sc-danger-bg: #fde3e3;
+  --sc-danger-text: #8f1a1a;
+  --sc-scrim: rgba(0,0,0,.22);
+  /* The SkitchCraft strip is part of the picture: it never follows the theme (recipe strip-1, site/src/share-plans.js). */
+  --sc-strip-bg: #f6f6f4;
+  --sc-strip-text: #55565a;
+  --sc-meter-fill: var(--sc-accent);
+
+  /* 2.4 type (the app is dense: 13 px body; web pages set --sc-type-body and --sc-type-label to their own step) */
+  --sc-font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --sc-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sc-type-caption: 400 12px/16px var(--sc-font);
+  --sc-type-body: 400 13px/18px var(--sc-font);
+  --sc-type-label: 600 13px/16px var(--sc-font);
+  --sc-type-body-web: 400 16px/24px var(--sc-font);
+  --sc-type-label-web: 600 15px/20px var(--sc-font);
+  --sc-type-title: 600 17px/22px var(--sc-font);
+  --sc-type-heading: 700 24px/30px var(--sc-font);
+  --sc-type-display: 800 clamp(32px, 6vw, 48px)/1.1 var(--sc-font);
+  --sc-type-code: 700 28px/1 var(--sc-font-mono);
+
+  /* 2.5 spacing, radius, elevation */
+  --sc-space-1: 4px; --sc-space-2: 8px; --sc-space-3: 12px; --sc-space-4: 16px;
+  --sc-space-5: 24px; --sc-space-6: 32px; --sc-space-7: 48px;
+  --sc-radius-s: 6px; --sc-radius-m: 8px; --sc-radius-l: 12px; --sc-radius-pill: 999px;
+  --sc-shadow-0: none;
+  --sc-shadow-1: 0 1px 2px rgba(0,0,0,.2);
+  --sc-shadow-2: 0 8px 26px rgba(0,0,0,.22), 0 0 0 1px rgba(0,0,0,.08);
+  --sc-shadow-3: 0 24px 64px rgba(0,0,0,.3), 0 0 0 1px rgba(0,0,0,.1);
+
+  /* 2.6 motion: movement is timed with --sc-dur-move (0 s with reduced motion), opacity with --sc-dur-fast */
+  --sc-dur-fast: 150ms; --sc-dur: 200ms; --sc-dur-slow: 250ms; --sc-dur-move: 200ms;
+  --sc-ease-out: cubic-bezier(.2,.7,.2,1); --sc-ease-in-out: cubic-bezier(.4,0,.2,1);
+}
+
+:root[data-theme="dark"] {
+  --sc-bg: #1c1c1e;
+  --sc-surface: #2a2a2d;
+  --sc-surface-raised: #38383c;
+  --sc-text: #ececf0;
+  --sc-text-2: #b0b0b8;
+  --sc-text-3: #98989f;
+  --sc-border: rgba(255,255,255,.14);
+  --sc-border-strong: #7c7c84;
+  --sc-accent-text: #ff7aa3;
+  --sc-focus: #ff7aa3;
+  --sc-success: #5fd28c;
+  --sc-success-bg: #173a26;
+  --sc-warning: #f5b544;
+  --sc-warning-fill: #f5b544;
+  --sc-warning-bg: #3d2c0c;
+  --sc-warning-text: #ffd58a;
+  --sc-danger: #ff8a80;
+  --sc-on-danger: #1c1c1e;
+  --sc-danger-bg: #4a1c1c;
+  --sc-danger-text: #ffb4b4;
+  --sc-scrim: rgba(0,0,0,.35);
+  --sc-meter-fill: var(--sc-accent-text);
+  --sc-shadow-1: 0 1px 3px rgba(0,0,0,.35);
+  --sc-shadow-2: 0 8px 28px rgba(0,0,0,.5), 0 0 0 1px rgba(0,0,0,.25);
+  --sc-shadow-3: 0 24px 64px rgba(0,0,0,.6), 0 0 0 1px rgba(0,0,0,.3);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --sc-bg: #1c1c1e;
+    --sc-surface: #2a2a2d;
+    --sc-surface-raised: #38383c;
+    --sc-text: #ececf0;
+    --sc-text-2: #b0b0b8;
+    --sc-text-3: #98989f;
+    --sc-border: rgba(255,255,255,.14);
+    --sc-border-strong: #7c7c84;
+    --sc-accent-text: #ff7aa3;
+    --sc-focus: #ff7aa3;
+    --sc-success: #5fd28c;
+    --sc-success-bg: #173a26;
+    --sc-warning: #f5b544;
+    --sc-warning-fill: #f5b544;
+    --sc-warning-bg: #3d2c0c;
+    --sc-warning-text: #ffd58a;
+    --sc-danger: #ff8a80;
+    --sc-on-danger: #1c1c1e;
+    --sc-danger-bg: #4a1c1c;
+    --sc-danger-text: #ffb4b4;
+    --sc-scrim: rgba(0,0,0,.35);
+    --sc-meter-fill: var(--sc-accent-text);
+    --sc-shadow-1: 0 1px 3px rgba(0,0,0,.35);
+    --sc-shadow-2: 0 8px 28px rgba(0,0,0,.5), 0 0 0 1px rgba(0,0,0,.25);
+    --sc-shadow-3: 0 24px 64px rgba(0,0,0,.6), 0 0 0 1px rgba(0,0,0,.3);
+  }
+}
+
+/* Reduced motion: no movement, opacity stays (cloud.md §2.6). */
+@media (prefers-reduced-motion: reduce) { :root { --sc-dur-move: 0s; } }
+
+/* Increased contrast: darker secondary text and stronger dividers (as the app does). */
+@media (prefers-contrast: more) {
+  :root { --sc-text-2: #3f3f45; --sc-border: rgba(0,0,0,.3); }
+  :root[data-theme="dark"] { --sc-text-2: #d0d0d8; --sc-border: rgba(255,255,255,.3); }
+}

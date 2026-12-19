@@ -2425,7 +2425,7 @@ fn drag_folder() -> Result<PathBuf, CmdError> {
 }
 
 /// Box-filtered preview no larger than `max` px on its longer side.
-fn preview(r: &Raster, max: u32) -> Raster {
+pub(crate) fn preview(r: &Raster, max: u32) -> Raster {
     let step = r.width.max(r.height).div_ceil(max).max(1);
     let (w, h) = (
         r.width.div_ceil(step).max(1),

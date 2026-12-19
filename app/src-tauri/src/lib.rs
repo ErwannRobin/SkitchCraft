@@ -183,6 +183,7 @@ pub fn run() {
             commands::prepare_drag,
             commands::feedback_image,
             publish::cloud_publish,
+            publish::cloud_preview,
             publish::cloud_upload_document,
             cloud_upload::cloud_cancel_upload,
             publish::cloud_list,

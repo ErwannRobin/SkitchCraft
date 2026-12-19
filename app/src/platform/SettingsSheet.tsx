@@ -242,10 +242,10 @@ export function SettingsSheet({ backend, capabilities, mac, onClose, onShortcuts
             <h3 id="set-share">{t('Share link')}</h3>
             <div className="set-seg" role="radiogroup" aria-label={t('Default share mode')}>
               {(['picture', 'full'] as const).map((m) => (
-                <button key={m} type="button" role="radio" aria-checked={shareMode === m} className="seg-btn" onClick={() => { setShareMode(m); setShareModePref(m); }}>{t(m === 'picture' ? 'Picture only' : 'Full sync')}</button>
+                <button key={m} type="button" role="radio" aria-checked={shareMode === m} className="seg-btn" onClick={() => { setShareMode(m); setShareModePref(m); }}>{t(m === 'picture' ? 'Picture only' : 'Editable copy')}</button>
               ))}
             </div>
-            <p className="set-note">{t('Full sync also uploads the editable file, private to you, so you can open and change the drawing on any of your devices. Redactions are burned into it first. The export sheet can pick the other mode for one share.')}</p>
+            <p className="set-note">{t('The editable copy is private to you: open the drawing again with its annotations, on any device. Redactions are burned into it first. The export sheet can pick the other mode for one share.')}</p>
           </section>
           )}
           {tray && (

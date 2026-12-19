@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const IMAGE = '?open=/mock/photos/IMG_0001.jpg';
+const FIRST_SHARE = 'e2e/first-share.html';
 
 /** Known problems: an axe rule and a pattern of the failing element's selector. Fix them, then delete the entry. */
 const KNOWN = [];
@@ -32,6 +33,11 @@ const SCENES = [
     name: `settings, ${tab}, dark`, url: '', ready: '.empty-brand', context: { colorScheme: 'dark' },
     act: async (p) => { await p.keyboard.press('Control+,'); await p.click(`#set-tab-${tab}`); },
   })),
+  // The first-share sheet (cloud), drawn by its harness: the share flow needs the desktop backend.
+  ...['ready', 'loading', 'error', 'offline', 'pro'].flatMap((state) => ['light', 'dark'].map((theme) => ({
+    name: `first-share sheet, ${state}, ${theme}`, url: `${FIRST_SHARE}?state=${state}&theme=${theme}`, ready: '.sc-sheet',
+  }))),
+  { name: 'first-share sheet, Arabic', url: `${FIRST_SHARE}?state=ready&lang=ar`, ready: '.sc-sheet' },
 ];
 
 /** The KNOWN entry that covers this failing element, if any. */
@@ -93,6 +99,25 @@ try {
     console.log(`${back ? '✓' : '✗'} focus returns after closing the ${d.name}`);
     if (!back) failures++;
   }
+  // The first-share sheet: Tab stays inside it, Esc closes it and the focus goes back to the Share link button.
+  await page.goto(`${base}${FIRST_SHARE}?closed`);
+  await page.waitForSelector('#opener');
+  await page.focus('#opener');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.sc-sheet');
+  let trapped = true;
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Tab');
+    trapped &&= await page.evaluate(() => !!document.activeElement?.closest('.sc-sheet'));
+  }
+  console.log(`${trapped ? '✓' : '✗'} focus stays in the first-share sheet`);
+  if (!trapped) failures++;
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.sc-sheet', { state: 'detached' });
+  await page.waitForTimeout(100);
+  const back = await page.evaluate(() => document.activeElement?.id === 'opener');
+  console.log(`${back ? '✓' : '✗'} focus returns after closing the first-share sheet`);
+  if (!back) failures++;
   await context.close();
 } finally {
   await browser.close();

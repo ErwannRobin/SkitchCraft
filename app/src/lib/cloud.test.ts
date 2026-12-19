@@ -202,9 +202,9 @@ describe('account (stage 2)', () => {
     expect(hasFullSyncConsent()).toBe(true);
   });
 
-  it('says plainly why a full sync failed', () => {
-    expect(cloudErrorMessage({ code: 'too_large', message: 'document_too_large' })).toMatch(/editable file is too large/);
-    expect(cloudErrorMessage({ code: 'rejected', message: 'bad_document' })).toMatch(/editable file could not be synced/);
+  it('says plainly why an editable copy failed', () => {
+    expect(cloudErrorMessage({ code: 'too_large', message: 'document_too_large' })).toMatch(/editable copy is too large/);
+    expect(cloudErrorMessage({ code: 'rejected', message: 'bad_document' })).toMatch(/editable copy could not be uploaded/);
   });
 
   it('says plainly why an account action failed', () => {

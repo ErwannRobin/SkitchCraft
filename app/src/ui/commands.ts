@@ -94,7 +94,7 @@ export interface CommandHost {
   share(service: string): void;
   /** SkitchCraft Cloud (desktop only): publish and copy a link; the list of this device's links. */
   shareLink?(): void; sharedLinks?(): void;
-  /** Share link in a given mode, whatever the default of Settings: the picture only, or with its editable file. */
+  /** Share link in a given mode, whatever the default of Settings: the picture only, or with its editable copy. */
   shareLinkPicture?(): void; shareLinkFull?(): void;
   newWindow(): void;
   /** Closes this window, asking first when something is unsaved. */
@@ -216,9 +216,11 @@ export function buildCommands(h: CommandHost): Command[] {
     c('window.notifications', 'Notifications', 'Window', h.showNotifications, { shortcut: '⌥⌘N', keywords: ['messages', 'alerts', 'history', 'mute'] }),
     c('window.history', 'Action History', 'Edit', h.showHistory, { shortcut: '⌘Y', keywords: ['undo', 'steps', 'versions', 'fork', 'timeline'] }),
     ...(h.shareLink ? [c('file.shareLink', 'Share link', 'Share', h.shareLink, { shortcut: '⇧⌘U', keywords: ['publish', 'upload', 'url', 'cloud', 'skitchcraft.com', 'public'], disabled: onDoc })] : []),
-    ...(h.shareLinkPicture ? [c('file.shareLinkPicture', 'Share link (picture only)', 'Share', h.shareLinkPicture, { shortcut: '⌥⌘U', keywords: ['publish', 'upload', 'url', 'cloud', 'flat'], disabled: onDoc })] : []),
-    ...(h.shareLinkFull ? [c('file.shareLinkFull', 'Share link with the editable file (full sync)', 'Share', h.shareLinkFull, { shortcut: '⌥⇧⌘U', keywords: ['publish', 'upload', 'cloud', 'sync', 'editable', 'skitchcraft'], disabled: onDoc })] : []),
-    ...(h.sharedLinks ? [c('file.sharedLinks', 'Shared links…', 'Share', h.sharedLinks, { keywords: ['published', 'cloud', 'delete link', 'uploads'] })] : []),
+    // One shortcut (⇧⌘U) shares in the default mode; the other modes are here only (issue #287 §3.3): the mode is chosen
+    // in the first-share sheet and in Settings.
+    ...(h.shareLinkPicture ? [c('file.shareLinkPicture', 'Share link (picture only)', 'Share', h.shareLinkPicture, { keywords: ['publish', 'upload', 'url', 'cloud', 'flat'], disabled: onDoc })] : []),
+    ...(h.shareLinkFull ? [c('file.shareLinkFull', 'Share link with an editable copy', 'Share', h.shareLinkFull, { keywords: ['publish', 'upload', 'cloud', 'editable copy', 'editable', 'skitchcraft'], disabled: onDoc })] : []),
+    ...(h.sharedLinks ? [c('file.sharedLinks', 'Cloud library…', 'Share', h.sharedLinks, { keywords: ['shared links', 'library', 'published', 'cloud', 'delete link', 'uploads'] })] : []),
     c('share.@desktop', 'Set Desktop Picture', 'Share', () => h.share('@desktop'), { keywords: ['wallpaper', 'background'], disabled: onDoc }),
     c('file.newWindow', 'New window', 'File', h.newWindow, { shortcut: '⌘N', keywords: ['another', 'workspace'] }),
     c('edit.paste', 'Paste', 'Edit', h.pasteImage, { shortcut: '⌘V', keywords: ['clipboard', 'image', 'layer'] }),

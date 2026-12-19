@@ -85,6 +85,8 @@ export interface CloudBackend {
   /** A new title: the service gives the picture a new address and keeps the former one as a redirect. */
   cloudRename(id: string, title: string): Promise<Publication>;
   /** The account as the service describes it (snake_case), or null when this device never used the service. */
+  /** The picture a share would upload (the same render, redactions burned in), small, with the real picture's size. */
+  cloudPreview(docId: number, annotations: Annotation[], crop: Rect | null, pad: Padding | null): Promise<{ url: string; width: number; height: number }>;
   cloudAccount(): Promise<WireAccount | null>;
   /** Mails a link and a code; read the answer with `signInStartFromWire`. The app never gets the code. */
   cloudSignIn(email: string, locale: string): Promise<WireSignIn>;
@@ -821,15 +823,15 @@ export function cloudErrorMessage(e: unknown): string {
   if (reason === 'key_revoked') return t('This device is no longer connected to your account. Reconnect it to keep sharing.');
   const c = currentConfig();
   if (reason === 'document_too_large') {
-    return figuresKnown(c) ? t('The editable file is too large to sync ({size} at most). Share the picture only.', { size: sizeText(c.limits.maxDocumentBytes) })
-      : t('The editable file is too large to sync. Share the picture only.');
+    return figuresKnown(c) ? t('The editable copy is too large ({size} at most). Share the picture only.', { size: sizeText(c.limits.maxDocumentBytes) })
+      : t('The editable copy is too large. Share the picture only.');
   }
   if (o.code === 'too_large' || reason === 'too_large' || reason === 'too_many_pixels') {
     return figuresKnown(c) ? t('This picture is too large to share ({size} and {pixels} at most).', { size: sizeText(c.limits.maxBytes), pixels: pixelsText(c.limits.maxPixels) })
       : t('This picture is too large to share.');
   }
   if (o.code === 'rejected') {
-    if (reason === 'quota_exceeded') return t('Your cloud storage is full. Delete pictures in Shared links, or choose a plan with more room.');
+    if (reason === 'quota_exceeded') return t('Your cloud storage is full. Delete pictures in the Cloud library, or choose a plan with more room.');
     if (reason === 'invalid_email') return t('This e-mail address does not look right.');
     if (reason === 'already_signed_in') return t('This device is already signed in.');
     if (reason === 'sign_in_required') return t('Sign in first.');
@@ -838,7 +840,7 @@ export function cloudErrorMessage(e: unknown): string {
       return wait ? t('Too many requests for now. Try again in {time}.', { time: waitText(wait) }) : t('Too many pictures shared for now. Try again later.');
     }
     if (reason === 'unsupported_format' || reason === 'malformed' || reason === 'animated') return t('This picture cannot be shared.');
-    if (reason === 'bad_document') return t('The editable file could not be synced. Share the picture only.');
+    if (reason === 'bad_document') return t('The editable copy could not be uploaded. Share the picture only.');
     if (reason === 'suspended' || reason === 'refused') return t('Sharing is not available for this picture or device.');
   }
   if (o.code === 'not_found') return t('This link no longer exists.');

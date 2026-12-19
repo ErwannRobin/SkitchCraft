@@ -30,11 +30,11 @@ describe('Windows menu bar', () => {
     expect(empty && !('separator' in empty) && empty.submenu).toEqual([expect.objectContaining({ label: 'Clear Menu', disabled: 'No recent files' })]);
   });
 
-  it('offers every SkitchCraft Cloud share link in File, with its shortcut', () => {
+  it('offers every SkitchCraft Cloud share link in File, with one shortcut for the default mode', () => {
     const ids = ['file.shareLink', 'file.shareLinkPicture', 'file.shareLinkFull', 'file.sharedLinks'];
     const lines = menuLines(menu('File'), ids.map((id) => cmd(id)), []).filter((l) => !('separator' in l) && ids.includes(l.key));
     expect(lines.map((l) => !('separator' in l) && [l.label, l.shortcut])).toEqual([
-      ['Share Link', 'Ctrl+Shift+U'], ['Share Link (Picture Only)', 'Alt+Ctrl+U'], ['Share Link with Editable File', 'Alt+Ctrl+Shift+U'], ['Shared Links…', undefined],
+      ['Share Link', 'Ctrl+Shift+U'], ['Share Link (Picture Only)', undefined], ['Share Link with Editable Copy', undefined], ['Cloud Library…', undefined],
     ]);
   });
 
