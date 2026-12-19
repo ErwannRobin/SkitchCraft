@@ -39,4 +39,5 @@ Not started. Each will be split into missions when package 1 is done.
 - EU VAT (Stripe Tax / OSS) not covered by the plan.
 - GDPR data export not covered by the plan.
 - ✅ Glossary choices confirmed by the owner (19 Dec 2026).
+- ✅ Mock-ups 0.4a approved by the owner (19 Dec 2026). All decisions: `docs/cloud-launch-decisions.md`.
 - To confirm (from 0.3): pink accent in both themes on cloud surfaces; 8 px button corners on the web (replaces pills); body text 13 px in the app, 16 px on the web.
