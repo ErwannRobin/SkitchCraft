@@ -219,7 +219,7 @@ export function TopBar(p: Props) {
           <div className="split share-split">
             <button type="button" className="split-main" onClick={p.onExport} disabled={!has || p.busy || p.covered} aria-label={t('Share')}
               title={keyTip(t('Share, save as or export…'), displayShortcut('⇧⌘S', p.mac))}><ExportIcon /><span>{t('Share')}</span></button>
-            {p.onShareLink && <button type="button" className="split-main" onClick={p.onShareLink} disabled={!has || p.busy || p.covered} aria-label={t('Share link')}
+            {p.onShareLink && <button type="button" className="split-main" data-share-link onClick={p.onShareLink} disabled={!has || p.busy || p.covered} aria-label={t('Share link')}
               title={keyTip(t('Publish on skitchcraft.com and copy the link'), displayShortcut('⇧⌘U', p.mac))}><LinkGlyph size={16} /></button>}
           </div>
         </div>

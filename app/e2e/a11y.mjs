@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url';
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const IMAGE = '?open=/mock/photos/IMG_0001.jpg';
 const FIRST_SHARE = 'e2e/first-share.html';
+const RESULT = 'e2e/result-popover.html';
+const RESULT_STATES = ['uploading', 'copy', 'done', 'partial', 'deleting', 'error', 'upgrade', 'revoked', 'rate', 'offline', 'quota', 'free', 'free-off'];
 
 /** Known problems: an axe rule and a pattern of the failing element's selector. Fix them, then delete the entry. */
 const KNOWN = [];
@@ -38,6 +40,11 @@ const SCENES = [
     name: `first-share sheet, ${state}, ${theme}`, url: `${FIRST_SHARE}?state=${state}&theme=${theme}`, ready: '.sc-sheet',
   }))),
   { name: 'first-share sheet, Arabic', url: `${FIRST_SHARE}?state=ready&lang=ar`, ready: '.sc-sheet' },
+  // The result popover (cloud), drawn by its harness, in each state.
+  ...RESULT_STATES.flatMap((state) => ['light', 'dark'].map((theme) => ({
+    name: `result popover, ${state}, ${theme}`, url: `${RESULT}?state=${state}&theme=${theme}`, ready: '.sc-popover',
+  }))),
+  ...['done', 'error', 'free'].map((state) => ({ name: `result popover, ${state}, Arabic`, url: `${RESULT}?state=${state}&lang=ar`, ready: '.sc-popover' })),
 ];
 
 /** The KNOWN entry that covers this failing element, if any. */
@@ -118,6 +125,19 @@ try {
   const back = await page.evaluate(() => document.activeElement?.id === 'opener');
   console.log(`${back ? '✓' : '✗'} focus returns after closing the first-share sheet`);
   if (!back) failures++;
+  // The result popover: Esc closes it and the focus goes back to the Share link button.
+  await page.goto(`${base}${RESULT}?closed`);
+  await page.waitForSelector('#opener');
+  await page.focus('#opener');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.sc-popover');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.sc-popover', { state: 'detached' });
+  await page.waitForTimeout(100);
+  const backFromPopover = await page.evaluate(() => document.activeElement?.id === 'opener');
+  console.log(`${backFromPopover ? '✓' : '✗'} focus returns after closing the result popover`);
+  if (!backFromPopover) failures++;
   await context.close();
 } finally {
   await browser.close();

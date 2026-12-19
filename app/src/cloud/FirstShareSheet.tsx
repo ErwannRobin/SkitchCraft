@@ -84,7 +84,7 @@ export interface FirstShareViewProps {
 }
 
 /** The picture with the strip drawn under it exactly as the service will (proportions of recipe strip-1). */
-function PreviewPicture({ preview, strip }: { preview: CloudPreview; strip: boolean }) {
+export function PreviewPicture({ preview, strip }: { preview: CloudPreview; strip: boolean }) {
   const box = previewBox(preview.width, preview.height);
   const look = stripLook(preview.width);
   const px = (f: number) => `${Math.max(1, f * box.width)}px`;

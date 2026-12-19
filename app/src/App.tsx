@@ -42,7 +42,9 @@ import { useSave } from './session/useSave';
 import { buildSendTargets, parseSendId } from './session/sendTargets';
 import { SharedLinksSheet } from './session/SharedLinksSheet';
 import { FirstShareSheet, needsFirstShare } from './cloud/FirstShareSheet';
-import { accountFromWire, buildSidecar, cloudLinkFromWire, linkOpening, type CloudLink, codeResultFromWire, signInStartFromWire, signInStatusFromWire, cloudErrorFix, cloudErrorMessage, cloudFixLabel, currentConfig, isCancelled, isQuotaError, loadCloudConfig, newUploadId, shareModePref, titleFromName, type CloudFix, type Publication, type ShareMode } from './lib/cloud';
+import { ResultAnnouncer, ResultPopover } from './cloud/ResultPopover';
+import { copyRetryable, copyText as resultCopyText, errorViewOf, newSession, rememberStripMoment, showStripMoment, UNDO_MS, withCopy, withDone, withError, withProgress, type CopyKind, type ResultSession } from './cloud/resultPopover';
+import { accountFromWire, buildSidecar, cloudLinkFromWire, linkOpening, type CloudLink, codeResultFromWire, signInStartFromWire, signInStatusFromWire, cloudErrorFix, cloudErrorMessage, cloudFixLabel, currentConfig, isCancelled, isQuotaError, loadCloudConfig, newUploadId, planOffers, shareModePref, sizeText, titleFromName, type CloudFix, type CloudFolder, type CloudTag, type Publication, type ShareMode } from './lib/cloud';
 import type { ExportChoice } from './session/ExportSheet';
 import { runSelftest } from './selftest';
 import { ImageCanvas, type CanvasHandle } from './viewer/ImageCanvas';
@@ -86,7 +88,7 @@ import { AboutSheet } from './ui/AboutSheet';
 import { CodesSheet } from './ui/CodesSheet';
 import { linkAt, pictureLinks, shortLink, type PictureLink } from './viewer/pictureLinks';
 import { useSupport } from './support/useSupport';
-import { useNotifications } from './ui/notifications';
+import { record, useNotifications } from './ui/notifications';
 import tauriConf from '../src-tauri/tauri.conf.json';
 import { StageBand, TopBar } from './ui/TopBar';
 import { StampPreview } from './ui/StampPreview';
@@ -2275,9 +2277,6 @@ export default function App({ backend }: { backend: Backend }) {
     }).catch(() => {});
     return () => { live = false; off?.(); };
   }, [cloud, backend]);
-  const deleteLink = useCallback(async (p: Pick<Publication, 'id'>) => {
-    try { await backend.cloudDelete!(p.id); push('share', t('Deleted: the link no longer works.')); } catch (e) { cloudFail(e); }
-  }, [backend, push, cloudFail]);
   /** What SkitchCraft Cloud is: its page on the website (the address comes from the service's configuration). */
   const aboutCloud = useCallback(async () => {
     const config = await cloudConfig();
@@ -2295,11 +2294,121 @@ export default function App({ backend }: { backend: Backend }) {
       setFirstShare({ mode, snap, size, done: (m) => { firstShareOpen.current = false; setFirstShare(null); resolve(m); } });
     }), []);
   /**
+   * The result popover (issue #287 §3.3): one share at a time, its progress, its link and its editable copy. It
+   * replaces the "Publishing…" toast and the toast of the link; the notification centre still gets an entry.
+   */
+  const [result, setResult] = useState<ResultSession | null>(null);
+  const resultRef = useRef(result); resultRef.current = result;
+  const [resultOpen, setResultOpen] = useState(false);
+  const [resultKeyboard, setResultKeyboard] = useState(false);
+  const [resultCopied, setResultCopied] = useState<CopyKind | null>(null);
+  const [filing, setFiling] = useState<{ upload: string; id: string; folders: CloudFolder[]; known: CloudTag[]; folderId: string | null; tags: string[]; error: string | null } | null>(null);
+  /** The share being made (its picture), for "Try again" and "Copy without uploading". */
+  const shareCtx = useRef<{ upload: string; mode: ShareMode } | null>(null);
+  /** The picture of a share is on its way: another Share link only shows the popover again. */
+  const sharingRef = useRef(false);
+  /** The upload that holds the editor (busy) while the picture is rendered; released at its first progress event. */
+  const shareHold = useRef<string | null>(null);
+  const previewed = useRef<string | null>(null);
+  const pendingDelete = useRef<{ upload: string; id: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  /** How the last action came: the popover takes the focus only when the share was started from the keyboard. */
+  const lastInput = useRef<'keyboard' | 'pointer'>('pointer');
+  useEffect(() => {
+    const key = () => { lastInput.current = 'keyboard'; };
+    const pointer = () => { lastInput.current = 'pointer'; };
+    window.addEventListener('keydown', key, true);
+    window.addEventListener('pointerdown', pointer, true);
+    return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('pointerdown', pointer, true); };
+  }, []);
+  const updateResult = useCallback((upload: string, f: (s: ResultSession) => ResultSession) => setResult((s) => (s && s.upload === upload ? f(s) : s)), []);
+  const releaseShare = useCallback((upload: string) => {
+    if (shareHold.current !== upload) return;
+    shareHold.current = null; setBusy(false); busyRef.current = false;
+  }, []);
+  /** The thumbnail and the Free preview: the render of the first-share sheet, made once the upload's own render is done. */
+  const startPreview = useCallback((upload: string, snap: NonNullable<ReturnType<typeof exportSnap>>) => {
+    if (previewed.current === upload || !backend.cloudPreview) return;
+    previewed.current = upload;
+    backend.cloudPreview(snap.docId, snap.annotations, snap.crop ?? null, snap.pad ?? null)
+      .then((preview) => updateResult(upload, (s) => ({ ...s, preview })), () => {});
+  }, [backend, updateResult]);
+  const snapRef = useRef<{ upload: string; snap: NonNullable<ReturnType<typeof exportSnap>> } | null>(null);
+  // Progress of the picture and of the editable copy. The picture's first event means its render is done: the editor
+  // is free again from then on (the upload sends bytes already made, so later changes cannot reach it).
+  useEffect(() => {
+    if (!cloud || !backend.onCloudUploadProgress) return;
+    let live = true, off: (() => void) | null = null;
+    void backend.onCloudUploadProgress((p) => {
+      setResult((s) => (s ? withProgress(s, p) : s));
+      if (p.part === 'picture') {
+        releaseShare(p.upload);
+        const sn = snapRef.current;
+        if (sn && sn.upload === p.upload) startPreview(p.upload, sn.snap);
+      }
+    }).then((o) => { if (live) off = o; else o(); }).catch(() => {});
+    return () => { live = false; off?.(); };
+  }, [cloud, backend, releaseShare, startPreview]);
+  /** Deletes the link now (its 5 s for Undo are over, or the popover closed). */
+  const commitDelete = useCallback(async () => {
+    const d = pendingDelete.current;
+    if (!d) return;
+    pendingDelete.current = null; clearTimeout(d.timer);
+    try {
+      await backend.cloudCancelUpload?.(d.upload).catch(() => {});
+      await backend.cloudDelete!(d.id);
+      updateResult(d.upload, (s) => ({ ...s, state: { kind: 'deleted' } }));
+      record('share', t('Deleted: the link no longer works.'));
+    } catch (e) {
+      const message = cloudErrorMessage(e);
+      updateResult(d.upload, (s) => (s.state.kind === 'done' ? { ...s, state: { ...s.state, deleteAt: null, deleteError: message } } : s));
+      record('error', message);
+      if (resultRef.current?.upload === d.upload) setResultOpen(true);
+    }
+  }, [backend, updateResult]);
+  const closeResult = useCallback(() => { setResultOpen(false); void commitDelete(); }, [commitDelete]);
+  /** Where the picture is filed: the account's folders and tags, read once the link is ready (none: no fields). */
+  const loadFiling = useCallback(async (upload: string, r: Publication) => {
+    if (!backend.cloudLibraryFolders || !backend.cloudLibraryTags || !backend.cloudUpdatePicture) return;
+    try {
+      const [folders, known] = await Promise.all([backend.cloudLibraryFolders(), backend.cloudLibraryTags()]);
+      setFiling({ upload, id: r.id, folders, known, folderId: r.folderId ?? null, tags: r.tags ?? [], error: null });
+    } catch { /* the folder and tags stay hidden: they can be set in the library */ }
+  }, [backend]);
+  const fileTo = useCallback((change: { folderId?: string | null; tags?: string[] }) => {
+    const f = filing;
+    if (!f || !backend.cloudUpdatePicture) return;
+    const before = { folderId: f.folderId, tags: f.tags };
+    setFiling({ ...f, ...change, error: null });
+    backend.cloudUpdatePicture(f.id, change).then(
+      (pub) => setFiling((x) => (x && x.id === f.id ? { ...x, folderId: pub.folderId ?? change.folderId ?? x.folderId, tags: pub.tags ?? change.tags ?? x.tags } : x)),
+      (e) => setFiling((x) => (x && x.id === f.id ? { ...x, ...before, error: cloudErrorMessage(e) } : x)),
+    );
+  }, [backend, filing]);
+  /** Sends the editable copy of a share apart (5.3 N): its own progress and stop in the popover; Try again when it fails. */
+  const sendCopy = useCallback(async (upload: string, id: string) => {
+    updateResult(upload, (s) => withCopy(s, { kind: 'sending', sent: 0, total: 0 }));
+    try {
+      await backend.cloudUploadDocument!(upload, id);
+      updateResult(upload, (s) => withCopy(s, { kind: 'done' }));
+      record('share', t('Editable copy uploaded'));
+    } catch (e) {
+      if (isCancelled(e)) { updateResult(upload, (s) => withCopy(s, { kind: 'stopped' })); return; }
+      const message = cloudErrorMessage(e);
+      updateResult(upload, (s) => withCopy(s, { kind: 'failed', message, retry: copyRetryable(e) }));
+      record('error', t('Editable copy not uploaded'), message);
+      // the link works, but the copy needs a decision: show the popover again (it is this share's)
+      if (resultRef.current?.upload === upload) setResultOpen(true);
+    }
+  }, [backend, updateResult]);
+  const sendCopyRef = useRef(sendCopy); sendCopyRef.current = sendCopy;
+  /**
    * Publishes the current picture to skitchcraft.com and copies its link (one action; the first-share sheet the first
    * time only). `mode`: the picture only, or also its editable copy; the default share mode of Settings otherwise.
+   * The result popover shows the progress, then the link or what went wrong.
    */
   const shareLink = useCallback(async (mode: ShareMode = shareModePref()): Promise<boolean> => {
     if (!cloud) return false;
+    if (sharingRef.current) { setResultOpen(true); return false; }
     if (mediaRef.current) { push('share', t('Share link is not available for animations and videos')); return false; }
     if (coveredRef.current || busyRef.current || firstShareOpen.current || annot.current.isEditing) return false;
     const d = annot.current.displayDoc;
@@ -2307,71 +2416,107 @@ export default function App({ backend }: { backend: Backend }) {
     const snap = exportSnap(d);
     const nav = docRef.current;
     if (!snap || !d || !nav) return false;
+    const keyboard = lastInput.current === 'keyboard';
     const width = snap.size?.width ?? snap.crop?.width ?? d.width ?? 0, height = snap.size?.height ?? snap.crop?.height ?? d.height ?? 0;
     // The first time (or the first time with an editable copy) the sheet shows what is shared; afterwards it goes straight.
+    let viaSheet = false;
     if (needsFirstShare(mode)) {
       const chosen = await askFirstShare(mode, snap, { width, height });
       if (!chosen) return false;
-      mode = chosen;
+      mode = chosen; viaSheet = true;
     }
+    if (sharingRef.current || busyRef.current) return false;
     const full = mode === 'full';
+    void commitDelete();
+    // The picture goes first, alone (5.3 N): the link is ready as soon as it is up; the editable copy follows.
+    const upload = newUploadId();
+    sharingRef.current = true;
+    shareCtx.current = { upload, mode };
+    snapRef.current = { upload, snap };
+    setResult(newSession(upload)); setResultOpen(true); setResultKeyboard(keyboard); setResultCopied(null); setFiling(null);
+    // The account (strip moment, storage figures), asked while the picture uploads.
+    const accountP = backend.cloudAccount
+      ? Promise.all([backend.cloudAccount(), cloudConfig()]).then(([w, c]) => ({ account: accountFromWire(w, c), config: c })).catch(() => null)
+      : Promise.resolve(null);
+    setBusy(true); busyRef.current = true; shareHold.current = upload;
     try {
-      setBusy(true); busyRef.current = true;
-      // The picture goes first, alone (5.3 N): the link is ready as soon as it is up; the editable copy follows.
-      const upload = newUploadId();
-      const cancel = backend.cloudCancelUpload ? { label: t('Cancel'), run: () => { void backend.cloudCancelUpload!(upload).catch(() => {}); } } : undefined;
-      const publishing = push('share', t('Publishing…'), undefined, cancel);
       const sidecar = buildSidecar(snap.annotations, snap.crop ?? null, width, height);
-      const r = await backend.cloudPublish!(snap.docId, snap.annotations, snap.crop ?? null, snap.pad ?? null, titleFromName(nav.fileName), sidecar, full ? snap.pictureAnnotations : null, upload)
-        .finally(() => dismiss(publishing));
-      const actions = [
-        { label: t('Copy raw file link'), run: () => { void backend.writeClipboardText(r.rawUrl).catch(fail); } },
-        { label: t('Open'), run: () => { void backend.openUrl(r.url).catch(fail); } },
-        { label: t('Delete'), run: () => { void deleteLink(r); } },
-      ];
-      // Free plan: the picture has the strip under it. Where Pro can be bought from the app, say how to remove it.
-      if (r.watermarked && backend.cloudAccount) {
-        const account = accountFromWire(await backend.cloudAccount().catch(() => null));
-        if (account.purchases && (account.canUpgradeTo === null || account.canUpgradeTo.length > 0)) actions.push({ label: t('Remove the strip with a paid plan'), run: () => setLinksOpen(true) });
-      }
-      try {
-        await backend.writeClipboardText(r.url);
-        const said = r.reused ? t('Link copied (this picture was already shared)') : t('Link ready and copied');
-        push('share', said, r.url, actions[0], actions.slice(1));
-      } catch {
-        push('share', t('Link ready: the clipboard could not be used'), r.url, { label: t('Copy link'), run: () => { void backend.writeClipboardText(r.url).catch(fail); } }, actions);
-      }
-      // The editable copy, in the background: the editor is free again, and a copy that fails never undoes the link.
+      const r = await backend.cloudPublish!(snap.docId, snap.annotations, snap.crop ?? null, snap.pad ?? null, titleFromName(nav.fileName), sidecar, full ? snap.pictureAnnotations : null, upload);
+      releaseShare(upload);
+      startPreview(upload, snap);
+      let clipboard = true;
+      await backend.writeClipboardText(r.url).catch(() => { clipboard = false; });
+      record('share', !clipboard ? t('Link ready: the clipboard could not be used') : r.reused ? t('Link copied (this picture was already shared)') : t('Link ready and copied'), r.url);
+      updateResult(upload, (s) => withDone(s, r, clipboard));
+      setResultCopied(clipboard ? 'link' : null);
+      void loadFiling(upload, r);
+      // The editable copy, in the background: the editor is free, and a copy that fails never undoes the link.
       if (r.copyPending && backend.cloudUploadDocument) void sendCopyRef.current(upload, r.id);
+      // Free (§3.8 moment 1): the picture with its strip and "Without the strip", at most once per period.
+      if (r.watermarked) {
+        void accountP.then((a) => {
+          if (!a) return;
+          const offers = planOffers(a.account, a.config);
+          if (!showStripMoment({ watermarked: true, purchases: a.account.purchases, offers: offers.length, firstShare: viaSheet })) return;
+          rememberStripMoment();
+          updateResult(upload, (s) => ({ ...s, free: { price: offers[0]?.prices.month || null } }));
+        });
+      }
       return true;
     } catch (e) {
-      if (isCancelled(e)) return false;
-      // Storage full: the library shows the storage, what to delete, and Pro where it can be bought.
-      if (isQuotaError(e)) push('error', cloudErrorMessage(e), undefined, { label: t('Open the Cloud library'), run: () => setLinksOpen(true) });
-      else cloudFail(e);
+      if (isCancelled(e)) {
+        if (resultRef.current?.upload === upload) setResultOpen(false);
+        setResult((s) => (s?.upload === upload ? null : s));
+        return false;
+      }
+      const v = errorViewOf(e);
+      record('error', v.title, v.detail ?? undefined);
+      updateResult(upload, (s) => withError(s, e) ?? s);
+      setResultOpen(true);
+      // Storage full: the figures come from the account.
+      if (isQuotaError(e)) {
+        void accountP.then((a) => {
+          if (a && a.account.storage.limit > 0) updateResult(upload, (s) => ({ ...s, storage: { used: sizeText(a.account.storage.used), limit: sizeText(a.account.storage.limit) } }));
+        });
+      }
       return false;
-    } finally { setBusy(false); busyRef.current = false; }
+    } finally { sharingRef.current = false; releaseShare(upload); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [backend, cloud, push, dismiss, fail, deleteLink, askFirstShare, cloudFail]);
+  }, [backend, cloud, push, askFirstShare, commitDelete, releaseShare, startPreview, updateResult, loadFiling, cloudConfig]);
   const shareLinkRef = useRef(shareLink); shareLinkRef.current = shareLink;
-  /** Sends the editable copy of a share apart (5.3 N), with Cancel; when it fails, says so with Try again. */
-  const sendCopy = useCallback(async (upload: string, id: string) => {
-    const sending = push('share', t('Sending the editable copy…'), undefined, { label: t('Cancel'), run: () => { void backend.cloudCancelUpload?.(upload).catch(() => {}); } });
-    try {
-      await backend.cloudUploadDocument!(upload, id);
-      dismiss(sending);
-      push('share', t('Editable copy uploaded'));
-    } catch (e) {
-      dismiss(sending);
-      if (isCancelled(e)) return;
-      const again = (e as { code?: string; message?: string } | null);
-      // Trying again helps only when the copy was not refused for good (too large, not readable, picture gone).
-      const retry = again?.code !== 'too_large' && again?.code !== 'not_found' && again?.message !== 'bad_document' && again?.message !== 'too_large'
-        ? { label: t('Try again'), run: () => { void sendCopyRef.current(upload, id); } } : undefined;
-      push('error', t('Editable copy not uploaded'), cloudErrorMessage(e), retry);
-    }
-  }, [backend, push, dismiss]);
-  const sendCopyRef = useRef(sendCopy); sendCopyRef.current = sendCopy;
+  /** The popover's buttons. */
+  const resultActions = useMemo(() => {
+    const current = () => { const s = resultRef.current; return s?.state.kind === 'done' ? { upload: s.upload, pub: s.state.pub } : null; };
+    const leave = (then: () => void) => { closeResult(); then(); };
+    return {
+      onCancel: () => { const c = shareCtx.current; if (c) void backend.cloudCancelUpload?.(c.upload).catch(() => {}); },
+      onClose: closeResult,
+      onCopy: (kind: CopyKind) => {
+        const c = current(); if (!c) return;
+        backend.writeClipboardText(resultCopyText(c.pub, kind)).then(() => setResultCopied(kind), fail);
+      },
+      onOpen: () => { const c = current(); if (c) backend.openUrl(c.pub.url).catch(fail); },
+      onDelete: () => {
+        const c = current(); if (!c) return;
+        void commitDelete();
+        pendingDelete.current = { upload: c.upload, id: c.pub.id, timer: setTimeout(() => { void commitDelete(); }, UNDO_MS) };
+        updateResult(c.upload, (s) => (s.state.kind === 'done' ? { ...s, state: { ...s.state, deleteAt: Date.now() + UNDO_MS, deleteError: null } } : s));
+      },
+      onUndo: () => {
+        const d = pendingDelete.current; if (!d) return;
+        clearTimeout(d.timer); pendingDelete.current = null;
+        updateResult(d.upload, (s) => (s.state.kind === 'done' ? { ...s, state: { ...s.state, deleteAt: null } } : s));
+      },
+      onStopCopy: () => { const s = resultRef.current; if (s) void backend.cloudCancelUpload?.(s.upload).catch(() => {}); },
+      onRetryCopy: () => { const c = current(); if (c) void sendCopyRef.current(c.upload, c.pub.id); },
+      onRetry: () => { const c = shareCtx.current; void shareLinkRef.current(c?.mode); },
+      onFix: (fix: CloudFix) => leave(() => { void runCloudFix(fix).catch(fail); }),
+      onCopyPicture: () => leave(() => { void copyPicture(); }),
+      onFreeUp: () => leave(() => setLinksOpen(true)),
+      onPlans: () => leave(() => setLinksOpen(true)),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backend, closeResult, commitDelete, updateResult, runCloudFix, fail]);
   const notif = useNotifications();
   const fillScreen = useCallback(() => { backend.toggleFillScreen().catch(fail); }, [backend, fail]);
   /** Share menu: the annotated picture goes to a system service (by its title), or becomes the desktop picture. */
@@ -2923,6 +3068,17 @@ export default function App({ backend }: { backend: Backend }) {
           )}
           {busy && <div className="busy" role="status">{t('Working…')}</div>}
           <Toasts toasts={toasts} dismiss={dismiss} clear={clearToasts} />
+          <ResultAnnouncer session={result} />
+          {result && resultOpen && (
+            <ResultPopover session={result} keyboard={resultKeyboard} copied={resultCopied} anchor={() => document.querySelector<HTMLElement>('[data-share-link]')}
+              purchases={currentConfig().features.purchases} canCopyPicture={!!snapRef.current}
+              filing={filing && filing.upload === result.upload ? {
+                folders: filing.folders, known: filing.known, folderId: filing.folderId, tags: filing.tags, error: filing.error,
+                maxTags: currentConfig().limits.tagsPerPicture, tagLength: currentConfig().limits.tagNameLength,
+                onFolder: (folderId) => fileTo({ folderId }), onTags: (tags) => fileTo({ tags }),
+              } : null}
+              {...resultActions} />
+          )}
         </div>
         </main>
         <div className={`panel-wrap${stickers ? ' open' : ''}`} inert={!stickers}>
