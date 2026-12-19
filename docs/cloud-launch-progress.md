@@ -38,3 +38,5 @@ Not started. Each will be split into missions when package 1 is done.
 - `POST /exports/batch` needs a maximum size from the config.
 - EU VAT (Stripe Tax / OSS) not covered by the plan.
 - GDPR data export not covered by the plan.
+- ✅ Glossary choices confirmed by the owner (19 Dec 2026).
+- To confirm (from 0.3): pink accent in both themes on cloud surfaces; 8 px button corners on the web (replaces pills); body text 13 px in the app, 16 px on the web.
