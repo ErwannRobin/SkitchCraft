@@ -15,6 +15,7 @@ const IMAGE = '?open=/mock/photos/IMG_0001.jpg';
 const FIRST_SHARE = 'e2e/first-share.html';
 const RESULT = 'e2e/result-popover.html';
 const CHIP = 'e2e/shared-chip.html';
+const LIBRARY = 'e2e/library.html';
 const CHIP_STATES = ['shared', 'open', 'loading', 'changed', 'offline', 'offline-changed', 'deleting'];
 const RESULT_STATES = ['uploading', 'copy', 'done', 'partial', 'deleting', 'error', 'upgrade', 'revoked', 'rate', 'offline', 'quota', 'free', 'free-off'];
 
@@ -52,6 +53,18 @@ const SCENES = [
     name: `shared chip, ${state}, ${theme}`, url: `${CHIP}?state=${state}&theme=${theme}`, ready: '.sc-chip-wrap',
   }))),
   ...['open', 'changed', 'offline'].map((state) => ({ name: `shared chip, ${state}, Arabic`, url: `${CHIP}?state=${state}&lang=ar`, ready: '.sc-chip-wrap' })),
+  // The Cloud library explorer, drawn by its harness: each view in light, dark and Arabic (with a picture selected, so
+  // the preview pane shows its facts), then the empty, loading, error and 1,000-picture states.
+  ...['list', 'details', 'preview'].flatMap((view) => [['light', ''], ['dark', '&theme=dark'], ['Arabic', '&lang=ar']].map(([how, q]) => ({
+    name: `cloud library, ${view}, ${how}`, url: `${LIBRARY}?state=free&view=${view}${q}`, ready: '.lw-items',
+    act: async (p) => { await p.click('.lw-items [data-index="1"]'); },
+  }))),
+  { name: 'cloud library, Pro, folder', url: `${LIBRARY}?state=pro&scope=folder&view=list`, ready: '.lw-items' },
+  { name: 'cloud library, expiring soon', url: `${LIBRARY}?state=free&scope=expiring&view=preview`, ready: '.lw-items' },
+  { name: 'cloud library, columns', url: `${LIBRARY}?state=free&view=details`, ready: '.lw-items', act: async (p) => { await p.click('[aria-haspopup="dialog"]'); await p.waitForSelector('.lw-cols'); } },
+  ...[['empty', '.lw-empty'], ['loading', '.lw-skrow'], ['error', '.lw-empty'], ['many', '.lw-items']].flatMap(([state, ready]) => [['light', ''], ['dark', '&theme=dark']].map(([how, q]) => ({
+    name: `cloud library, ${state}, ${how}`, url: `${LIBRARY}?state=${state}${q}`, ready,
+  }))),
 ];
 
 /** The KNOWN entry that covers this failing element, if any. */
@@ -161,6 +174,36 @@ try {
   const backToChip = await page.evaluate(() => document.activeElement?.hasAttribute('data-shared-chip') ?? false);
   console.log(`${moved && backToChip ? '✓' : '✗'} shared chip menu: arrows move, Esc gives the focus back to the chip`);
   if (!moved || !backToChip) failures++;
+  // The Cloud library with 1,000 pictures: only a window of rows is in the page; the keys select (Down, Shift+End,
+  // Cmd/Ctrl+A), Space hides the preview pane, Tab stays inside, Esc closes and gives the focus back to its opener.
+  await page.goto(`${base}${LIBRARY}?state=many&view=list&closed`);
+  await page.waitForSelector('#opener');
+  await page.focus('#opener');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.lw-items');
+  const lib = async (fn) => page.evaluate(fn);
+  const rows = await lib(() => document.querySelectorAll('.lw-items [data-id]').length);
+  await page.focus('.lw-items');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Shift+End');
+  const extended = await lib(() => document.querySelector('.lw-status')?.textContent ?? '');
+  const scrolled = await lib(() => document.querySelector('.lw-scroll').scrollTop > 20000);
+  await page.keyboard.press('Home');
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+a' : 'Control+a');
+  const all = await lib(() => document.querySelector('.lw-status')?.textContent ?? '');
+  await page.keyboard.press('Space');
+  const paneGone = await lib(() => !document.querySelector('.lw-pane'));
+  await page.keyboard.press('Space');
+  let inside = true;
+  for (let i = 0; i < 25; i++) { await page.keyboard.press('Tab'); inside &&= await lib(() => !!document.activeElement?.closest('.lw-win')); }
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.lw-win', { state: 'detached' });
+  await page.waitForTimeout(100);
+  const libBack = await lib(() => document.activeElement?.id === 'opener');
+  const okLib = rows > 0 && rows < 120 && /999 selected/.test(extended) && scrolled && /1,000 selected/.test(all) && paneGone && inside && libBack;
+  console.log(`${okLib ? '✓' : '✗'} cloud library: ${rows} of 1,000 rows drawn, keys select and scroll, Space hides the pane, focus stays inside and comes back`);
+  if (!okLib) { console.log(`  rows ${rows}, after Shift+End "${extended}", scrolled ${scrolled}, all "${all}", pane hidden ${paneGone}, Tab inside ${inside}, focus back ${libBack}`); failures++; }
   await context.close();
 } finally {
   await browser.close();

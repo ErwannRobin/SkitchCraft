@@ -204,7 +204,7 @@ export function Items(p: ItemsProps) {
           {it.kind === 'folder' ? <>
             <span className="lw-lic fold"><FolderIcon /></span>
             <span className="lw-ttl" title={it.folder.name}>{it.folder.name}</span>
-            <span className="lw-ldate">{t('Pictures: {n}', { n: it.count })}</span>
+            <span className="lw-ldate">{t('Pictures: {n}', { n: numText(it.count) })}</span>
           </> : <>
             <Thumb p={it.p} className="lw-lic" />
             <span className="lw-ttl" title={titleOf(it.p)}>{titleOf(it.p)}</span>
@@ -299,7 +299,7 @@ function cell(k: SortKey, it: Item, p: ItemsProps): ReactNode {
     case 'title': return <><Thumb p={q} className="lw-lic" /><span className="lw-ttl" title={titleOf(q)}>{titleOf(q)}</span></>;
     case 'shared': return dateText(q.createdAt);
     case 'viewed': return q.lastViewedAt ? dateText(q.lastViewedAt) : <span className="lw-muted">{t('Not viewed yet')}</span>;
-    case 'views': return <span title={`${t('{n} page views', { n: pageViews(q) })} · ${t('{n} file views', { n: fileViews(q) })}`}>{numText(pageViews(q))}</span>;
+    case 'views': return <span title={`${t('{n} page views', { n: numText(pageViews(q)) })} · ${t('{n} file views', { n: numText(fileViews(q)) })}`}>{numText(pageViews(q))}</span>;
     case 'size': return sizeText(q.bytes);
     case 'dims': return <bdi dir="ltr">{dimsText(q)}</bdi>;
     case 'expires':

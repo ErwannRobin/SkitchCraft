@@ -19,7 +19,7 @@ import {
   moveColumn, moveIndex, nextSort, planChip, pruneSelection, rectSelect, savePrefs, scopePictures, selectAll, sidebarTags, sortPictures,
   toggleColumn, viewOf, withView, type LibraryPrefs, type NavKey, type Scope, type Selection, type SmartScope, type SortKey, type View,
 } from './model';
-import { Items, type Item } from './Items';
+import { Items, numText, type Item } from './Items';
 import { PreviewPane } from './PreviewPane';
 import { Sidebar } from './Sidebar';
 import {
@@ -167,7 +167,7 @@ export function CloudLibrary(p: CloudLibraryProps) {
     if (!ps.length) return;
     try {
       await p.copy(ps.map((x) => x.url).join('\n'));
-      say(ps.length > 1 ? t('{n} links copied', { n: ps.length }) : t('Link copied'));
+      say(ps.length > 1 ? t('{n} links copied', { n: numText(ps.length) }) : t('Link copied'));
     } catch { say(t('The link could not be copied: select it and copy it by hand.')); }
   };
   const edit = async (x: Publication) => {
@@ -401,8 +401,8 @@ export function CloudLibrary(p: CloudLibraryProps) {
         </div>
         <footer className="lw-status">
           <span>{loading ? t('Loading…') : failed ? '' : <>
-            {t('{n} pictures', { n: inScope.length })}
-            {sel.ids.size > 0 && <> · {t('{n} selected', { n: sel.ids.size })}</>}
+            {t('{n} pictures', { n: numText(inScope.length) })}
+            {sel.ids.size > 0 && <> · {t('{n} selected', { n: numText(sel.ids.size) })}</>}
           </>}</span>
           <span className="lw-msg" role="status" aria-live="polite">{message}</span>
           {storage && (

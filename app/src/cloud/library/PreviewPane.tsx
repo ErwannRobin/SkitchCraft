@@ -6,7 +6,7 @@ import { type CSSProperties } from 'react';
 import { currentLang, t } from '../../i18n';
 import { sizeText, type CloudFolder, type Publication } from '../../lib/cloud';
 import { daysUntil, expiresSoon, fileViews, folderPath, pageViews, shortLink, titleOf } from './model';
-import { dateText, dimsText, TagDot, Thumb, type Item } from './Items';
+import { dateText, dimsText, numText, TagDot, Thumb, type Item } from './Items';
 import { ClockIcon, CopyIcon, FolderIcon, ImageIcon, OpenIcon, PencilIcon } from './icons';
 
 export interface PreviewPaneProps {
@@ -42,7 +42,7 @@ export function PreviewPane(p: PreviewPaneProps) {
       <div className="lw-pbody lw-pnone">
         <span className="lw-eic">{p.isFolderScope ? <FolderIcon size={40} /> : <ImageIcon size={40} />}</span>
         <h3>{p.scopeName}</h3>
-        <p className="lw-muted">{t('{n} pictures', { n: p.scopeCount })} · {sizeText(p.scopeBytes)}</p>
+        <p className="lw-muted">{t('{n} pictures', { n: numText(p.scopeCount) })} · {sizeText(p.scopeBytes)}</p>
         <p className="lw-muted">{t('Select a picture to see its details.')}</p>
       </div>
     );
@@ -52,7 +52,7 @@ export function PreviewPane(p: PreviewPaneProps) {
       <div className="lw-pbody lw-pnone">
         <span className="lw-eic"><FolderIcon size={40} /></span>
         <h3>{f.folder.name}</h3>
-        <p className="lw-muted">{t('Pictures: {n}', { n: f.count })}</p>
+        <p className="lw-muted">{t('Pictures: {n}', { n: numText(f.count) })}</p>
         <div className="lw-actions"><button type="button" className="sc-btn secondary" onClick={() => p.onFolder(f.folder.id)}>{t('Open')}</button></div>
       </div>
     );
@@ -60,8 +60,8 @@ export function PreviewPane(p: PreviewPaneProps) {
     body = (
       <div className="lw-pbody lw-pnone">
         <div className="lw-stack" aria-hidden="true">{pics.slice(0, 3).map((x, i) => <span key={x.id} className="lw-stk" style={{ '--i': i } as CSSProperties}><Thumb p={x} /></span>)}</div>
-        <h3>{t('{n} selected', { n: p.selected.length })}</h3>
-        <p className="lw-muted">{sizeText(pics.reduce((s, x) => s + x.bytes, 0))} · {t('{n} page views', { n: pics.reduce((s, x) => s + pageViews(x), 0) })}</p>
+        <h3>{t('{n} selected', { n: numText(p.selected.length) })}</h3>
+        <p className="lw-muted">{sizeText(pics.reduce((s, x) => s + x.bytes, 0))} · {t('{n} page views', { n: numText(pics.reduce((s, x) => s + pageViews(x), 0)) })}</p>
         {pics.length > 0 && <div className="lw-actions"><button type="button" className="sc-btn secondary" onClick={() => p.onCopy(pics)}><CopyIcon /><span>{t('Copy links')}</span></button></div>}
       </div>
     );
@@ -89,7 +89,7 @@ export function PreviewPane(p: PreviewPaneProps) {
           <button type="button" className="sc-btn secondary" onClick={() => p.onPage(x)}><OpenIcon /><span>{t('Open the page')}</span></button>
         </div>
         <dl className="lw-facts">
-          <dt>{t('Views')}</dt><dd>{t('{n} page views', { n: pageViews(x) })}<br /><span className="lw-muted">{t('{n} file views', { n: fileViews(x) })}</span></dd>
+          <dt>{t('Views')}</dt><dd>{t('{n} page views', { n: numText(pageViews(x)) })}<br /><span className="lw-muted">{t('{n} file views', { n: numText(fileViews(x)) })}</span></dd>
           <dt>{t('Shared on')}</dt><dd>{dateText(x.createdAt)}</dd>
           <dt>{t('Last viewed')}</dt><dd>{x.lastViewedAt ? dateText(x.lastViewedAt) : t('Not viewed yet')}</dd>
           <dt>{t('Expiry')}</dt><dd>{x.expiresAt && left !== null
