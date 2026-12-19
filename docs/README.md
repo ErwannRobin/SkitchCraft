@@ -36,6 +36,7 @@ All of SkitchCraft's documentation, in one list. Start with the [README](../READ
 | Document | What it covers |
 |---|---|
 | [decisions.md](decisions.md) | Engineering decisions and when to revisit them |
+| [cloud-compatibility.md](cloud-compatibility.md) | SkitchCraft Cloud: the permanent rules of the contract between released apps and the service |
 | [openraster-compatibility.md](openraster-compatibility.md) | What survives an OpenRaster (`.ora`, `.skitchcraft`) round-trip |
 | [ui/skitch-style.md](ui/skitch-style.md) | The annotation workspace: layout and interaction model |
 | [video-capture.md](video-capture.md) | Screen recording |
