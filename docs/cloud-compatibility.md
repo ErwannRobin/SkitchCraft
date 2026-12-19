@@ -26,7 +26,7 @@ This is why the contract work (#287, package 1) comes before any interface work.
 | Sidecar `schema_version: 1` (`buildSidecar`, `SIDECAR_SCHEMA_VERSION`) | stored files | readable forever |
 | `.skitchcraft` `version` | devices with different app versions | the gate exists; raise it only when an older app would misread the file |
 | Device key place: Keychain `com.skitchcraft.cloud` / `device-key` (macOS), credential `SkitchCraft Cloud device key` (Windows), file `cloud-device-key` in the app data folder (Linux) | the identity of an install | never moves without a migration |
-| Local preferences `sc-cloud-consent`, `sc-cloud-full-consent`, `sc-cloud-share-mode` (`picture`, `full`) | upgrades and downgrades | keys and values stay |
+| Local preferences `sc-cloud-consent`, `sc-cloud-full-consent`, `sc-cloud-share-mode` (`picture`, `full`), `sc-cloud-config` (the last good configuration, as the service sent it), `sc-cloud-notices-closed` (ids of closed notices) | upgrades and downgrades | keys and values stay |
 | Deep link scheme `skitchcraft://`, once added | released apps and web pages | forever (section 6) |
 | Stripe price ids, webhook shapes, customer metadata | billing | pinned Stripe API version |
 | D1 schema (`site/migrations/`) against Worker versions | rollback | each migration works with the previous Worker |
@@ -108,16 +108,19 @@ other value. Package 1 (mission 1.9) builds these in `app/src/lib/cloud.ts` and 
 | Enumeration | Where | Known values today | Fallback for an unknown value |
 | --- | --- | --- | --- |
 | publication `status` | `describe()` in `share.js` | `active`, `expired`, `deleted`, `removed` | not live: hidden from the preview (`libraryPreview` keeps only `active`), no copy or open action |
-| `plan` | `accountState()` in `account.js` | `free`, `pro` | show `plan_label` from the service; read capabilities (`watermark`, `storage.limit`), never `plan === "pro"`. Today `accountFromWire` turns it into `free`: to change |
+| `plan` | `accountState()` in `account.js` | `free`, `pro`, `studio` | show `plan_label` from the service (else the id); read capabilities (`watermark`, `storage.limit`, `retention_days`, `plan_rank`, `can_upgrade_to`), never `plan === "pro"`. Done in 1.2 (`accountFromWire`) |
+| `plans[].id` (config) | `planCatalog()` in `cloud-config.js` | `free`, `pro`, `studio` | drawn like any other, in the list's order, from its `label`, `rank` and capabilities; offered only when `available` |
 | `format` | `FORMATS` in `share-image.js` | `png`, `jpeg`, `webp` | show the file through its `url` only; never guess an extension |
 | `kind` (new, 5.3 F) | publications | `image` | a generic card; the file is never put in an `<img>` |
 | sidecar annotation `kind` | `buildSidecar` | `arrow`, `rect`, `ellipse`, `text`, `marker`, `stamp`, `emoji`, `highlight`, `redaction`, `pen`, `highlighter`, `image` | kept as a generic annotation (5.3 O) |
 | `subscription.status` | Stripe, via `billing.js` | `active`, `trialing`, `past_due` (count as Pro), then `canceled`, `unpaid`, `incomplete`, `incomplete_expired`, `paused` | show nothing about it; the plan and the capabilities decide what is shown |
 | `subscription.interval` | Stripe | `month`, `year` | no interval shown |
+| `subscription.plan` (new, 1.2) | `planOfPrice()` in `billing.js` | `pro`, `studio` | not shown; the account's `plan_label` is |
 | sign-in `status` | `GET /api/account/sign-in/<id>` | `pending`, `done`, `expired`, `cancelled` | keep polling until `expires_at`, then show "expired". Today an unknown value polls forever: to change |
-| error `code` (body `error`) | `share.js`, `account.js`, `billing.js` | `bad_request`, `bad_sidecar`, `bad_document`, `length_required`, `too_large`, `too_many_pixels`, `unsupported_format`, `malformed`, `animated`, `quota_exceeded`, `rate_limited`, `busy`, `refused`, `suspended`, `unauthorized`, `not_found`, `method_not_allowed`, `unavailable`, `invalid_email`, `already_signed_in`, `not_signed_in`, `sign_in_required`, `already_pro`, `no_subscription`, `mail_failed` | show `message` if there is one (C4), else the text of the HTTP status class: 4xx "could not be done", 5xx "try again later"; honour `Retry-After` and `action` |
+| error `code` (body `error`) | `share.js`, `account.js`, `billing.js` | `bad_request`, `bad_sidecar`, `bad_document`, `length_required`, `too_large`, `too_many_pixels`, `unsupported_format`, `malformed`, `animated`, `quota_exceeded`, `rate_limited`, `busy`, `refused`, `suspended`, `unauthorized`, `not_found`, `method_not_allowed`, `unavailable`, `invalid_email`, `already_signed_in`, `not_signed_in`, `sign_in_required`, `already_pro`, `no_subscription`, `mail_failed`, `plan_unavailable` (1.2) | show `message` if there is one (C4), else the text of the HTTP status class: 4xx "could not be done", 5xx "try again later"; honour `Retry-After` and `action` |
 | error codes added by package 1 | 5.3 D, E, J | `upgrade_required`, `key_revoked`, `wrong_code`, `expired`, `rate_limited` | as above |
-| `notices[].level` (new, 5.3 I) | account and config | `info`, `warning`, `error` (to fix in 1.2) | `info` |
+| `notices[].level` (new, 5.3 I) | account and config | `info`, `warning`, `error` | `info` |
+| `features.*` (config) | `serviceConfig()` in `cloud-config.js` | `publish`, `documents`, `purchases`, `upload_sessions`, `video` | an unknown feature is ignored; a missing one is off (`publish` and `documents`: on) |
 | health `status` (new, 5.3 S) | `/api/health` | `ok`, `degraded`, `down` | `degraded` |
 
 The app's own codes (`offline`, `redaction_failed`, `rejected`, `not_found`, `too_large`, `unavailable` in
@@ -167,6 +170,34 @@ Rules, permanent once released:
 - Opening never replaces or closes a document, and is limited in rate.
 - The service gives the link in its answers (`open_url` on a publication). The web page never builds it, so its form
   can evolve.
+
+### Configuration and account answer (5.3 B and I)
+
+`GET /api/share/config` (`site/src/cloud-config.js`): public, no key, `Cache-Control: public, max-age=300`, `Vary:
+Accept-Language`, never gated by `min_app_version` (it is what tells an old app to update). Body:
+
+- `api` (`1`), `min_app_version` (string or null);
+- `limits`: `max_bytes`, `max_pixels`, `max_document_bytes`, `title_length`, `uploads_per_hour`, `uploads_per_day`,
+  `batch_max`, `folders_max`, `folder_depth`, `tags_per_picture`, `tag_name_length` (numbers; bytes are binary: 25 MB
+  is 25 × 1024²);
+- `plans`: an ordered list (by `rank`), each `{id, label, rank, storage, strip, retention_days, features, prices,
+  available}`. `storage` in bytes; `retention_days` null means no expiry; `features` a list of ids; `prices` is
+  `{month, year}` as display strings in the buyer's currency (the same form as the account's `prices`), or null for a
+  free plan; `available` false means listed but never offered for sale (Studio until its Stripe prices are set);
+- `features`: `publish`, `documents`, `purchases`, `upload_sessions`, `video` (booleans);
+- `urls`: `cloud`, `pricing`, `terms`, `privacy`, `help`, `status`, `download` (an address or null);
+- `notices`: `[{id, level, text, action?: {label, url}}]`, in the language asked for.
+
+The app keeps the last good copy (`sc-cloud-config`) and has built-in defaults for logic only: with the defaults, its
+texts carry no figure (C3).
+
+The account answer (`GET /api/account`, and `account` in the sign-in status) adds `plan_label`, `plan_rank`,
+`can_upgrade_to` (ids of the plans above, on sale now), `retention_days`, `strip_pending`, `notices` and
+`subscription.plan`. `prices` keeps its meaning: Pro's.
+
+`POST /api/account/checkout` takes `{interval, plan?}`. Without `plan`, it is Pro, forever (S3). A plan unknown or not on
+sale: `409 plan_unavailable`. An account already on a paid plan: `409 already_pro` (it changes plan in the customer
+portal).
 
 ### Health and status routes (5.3 S)
 
@@ -224,5 +255,5 @@ Note: the Worker tests live in `site/src/*.test.js` today; `site/test/` does not
   case after Unicode NFC normalisation; leading and trailing spaces are trimmed; a name has a maximum length from
   `GET /api/share/config`. A rename is `PATCH` on the old name, and the old name is not kept as an alias.
 - **`POST /api/share/exports/batch` has a maximum size.** The plan gives no limit. Proposal: a `limits.batch_max`
-  value in `GET /api/share/config` (for example 500 ids), and `413 too_large` above it. The app splits a larger
+  value in `GET /api/share/config` (500 ids, given since 1.2), and `413 too_large` above it. The app splits a larger
   selection into several requests.

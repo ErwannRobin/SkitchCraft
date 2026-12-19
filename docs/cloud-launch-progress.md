@@ -18,7 +18,7 @@ Status: ⬜ not started · 🟡 in progress · ✅ done · ⏸ waits for the own
 | Mission | Status | Notes |
 | --- | --- | --- |
 | 1.1 Client identity (A) and richer errors (C, D, E) | ✅ | Full User-Agent + `Accept-Language`; one `apiError` with `message`/`action`/`retry_after`; `MIN_APP_VERSION` → 426; `401 key_revoked`; app keeps message, action, Retry-After and offers Update / Reconnect |
-| 1.2 Config endpoint (B) and account answer (I) | ⬜ | |
+| 1.2 Config endpoint (B) and account answer (I) | ✅ | `GET /api/share/config` (`site/src/cloud-config.js`: limits, ordered plans Free/Pro/Studio with `available`, features, urls, `NOTICES`); account gains `plan_label`, `plan_rank`, `can_upgrade_to`, `retention_days`, `strip_pending`, `notices`, `subscription.plan`; checkout takes `plan` (`409 plan_unavailable`); Studio hidden until `STRIPE_PRICE_STUDIO_*`. App: `cloud_config` command, last good copy + defaults, capabilities instead of `plan === 'pro'`, no figure in strings (C3), plan offers from the config, notices banner in Shared links |
 | 1.3 Publications fields (F), paging (G), PATCH and batch (H) | ⬜ | |
 | 1.4 Folders and tags (R), migration 0004 | ⬜ | |
 | 1.5 Sign-in typed code (J), delete account (K) | ⬜ | |
