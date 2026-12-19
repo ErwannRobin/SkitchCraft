@@ -52,8 +52,9 @@ export function fakeR2() {
     },
     get: async (key) => view(key),
     head: async (key) => view(key),
-    delete: async (key) => {
-      objects.delete(key);
+    // One key or a list of keys (R2 takes up to 1000 a call).
+    delete: async (keys) => {
+      for (const key of Array.isArray(keys) ? keys : [keys]) objects.delete(key);
     },
   };
 }

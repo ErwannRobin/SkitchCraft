@@ -11,6 +11,7 @@
 // Pages: /account/confirm?t=… shows the code and a button (a POST, so that a mail scanner opening the link signs
 // nobody in); the POST also signs that browser in to the web library (src/library.js); /account/done after a payment
 // or the customer portal; /account/cancelled when the payment is left.
+import { mergeLibraryStatements } from "./share-folders.js";
 import { json, normalizeEmail } from "./shared.js";
 import { apiError } from "./api-errors.js";
 import { bearerKey, ipHash, keyHash, randomString, sha256Hex, newSlug } from "./share-ids.js";
@@ -222,6 +223,8 @@ export async function claimDevice(env, ctx, origin, device, email, label = "") {
   const statements = clashes.map((c) => db.prepare("UPDATE publications SET slug = ? WHERE id = ?").bind(newSlug(c.title), c.id));
   statements.push(
     db.prepare("UPDATE publications SET owner_id = ? WHERE owner_id = ?").bind(target, device.id),
+    // Its folders and tags too (5.3 R); a tag both have becomes the account's.
+    ...mergeLibraryStatements(db, device.id, target),
     db.prepare("UPDATE OR IGNORE slug_aliases SET owner_id = ? WHERE owner_id = ?").bind(target, device.id),
     db.prepare("DELETE FROM slug_aliases WHERE owner_id = ?").bind(device.id),
     db.prepare("UPDATE namespace_aliases SET owner_id = ? WHERE owner_id = ?").bind(target, device.id),

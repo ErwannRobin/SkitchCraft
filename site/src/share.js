@@ -8,6 +8,7 @@
 //   PATCH  /api/share/exports/<id>   change its facts: {title?, folder_id?, tags?} → the publication
 //   POST   /api/share/exports/batch  one change for many: {ids, change} → {results: [{id, ok, error?}]}
 //   DELETE /api/share/exports/<id>   delete one → 204; its addresses answer 410
+//   /api/share/folders[/<id>], /api/share/tags[/<name>]  the owner's folders and tags (src/share-folders.js)
 //   GET    /api/share/thumb/<id>?e=…&s=…  the owner's thumbnail (a signed address from the list; not a view)
 //   GET    /api/share/exports/<id>/document  the editable document of a full-sync share (its owner only)
 //   POST   /api/share/reports        report a publication (public, from the share page)
@@ -18,6 +19,7 @@ import { apiError } from "./api-errors.js";
 import { clientLabel, clientOf } from "./client.js";
 import { bearerKey, ipHash, isPublicId, keyHash, newInternalId, newNamespace, newPublicId, newSlug, sha256Hex, slugBase } from "./share-ids.js";
 import { FORMATS, ImageError, inspectImage } from "./share-image.js";
+import { existingFolder, handleFolders, handleTags, readFolderId, readTags, tagKey, tagStatements } from "./share-folders.js";
 import { desiredRecipe, isPaid, makeRendition, storageLimit, storageUsed } from "./share-plans.js";
 
 const HOUR = 3600_000;
@@ -47,6 +49,14 @@ export const DEFAULT_LIMITS = {
   listMax: 500,
   // POST /exports/batch: ids at most (decision 9).
   batchMax: 500,
+  // Folders and tags (5.3 R): folders an owner may have, how deep, a folder's name, tags on a picture, a tag's name
+  // (characters). In the configuration as folders_max, folder_depth, folder_name_length, tags_per_picture,
+  // tag_name_length.
+  foldersMax: 1000,
+  folderDepth: 5,
+  folderNameLength: 120,
+  tagsPerPicture: 20,
+  tagNameLength: 40,
   reportsIpHour: 10,
   // Stage 2: storage per plan (the masters' bytes of live pictures), the grace period after going back to Free, and
   // how many strips a plan change renders at once (the daily job renders the rest).
@@ -232,11 +242,24 @@ export function cleanTitle(value, max) {
 
 export const PUBLIC_FIELDS = `p.public_id, p.slug, p.status, p.title, p.format, p.width, p.height, p.bytes, p.rendition_format,
   p.rendition_width, p.rendition_height, p.rendition_bytes, p.created_at, p.last_viewed_at, p.expires_at, p.page_views,
-  p.raw_hits, p.recipe, p.document_bytes, p.document_updated_at, p.updated_at, p.document_version, o.namespace, o.plan`;
+  p.raw_hits, p.recipe, p.document_bytes, p.document_updated_at, p.updated_at, p.document_version, o.namespace, o.plan,
+  (SELECT f.id FROM folders f WHERE f.id = p.folder_id AND f.owner_id = p.owner_id) AS folder_id,
+  (SELECT json_group_array(name) FROM (SELECT t.name FROM publication_tags pt JOIN tags t ON t.id = pt.tag_id WHERE pt.publication_id = p.id ORDER BY t.name_key)) AS tag_names`;
 
 /** What a publication is. Only pictures today; a later kind (video…) is shown by older apps as a generic card. */
 export const KIND_IMAGE = "image";
 const iso = (t) => (t ? new Date(t).toISOString() : null);
+
+/** The tag names of a row (a JSON list from PUBLIC_FIELDS), or none. */
+function tagNames(value) {
+  if (Array.isArray(value)) return value;
+  try {
+    const list = JSON.parse(value ?? "[]");
+    return Array.isArray(list) ? list.filter((n) => typeof n === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 export function describe(origin, row) {
   const editable = Number(row.document_bytes ?? 0) > 0;
@@ -270,9 +293,9 @@ export function describe(origin, row) {
     // The `.skitchcraft` version of the editable copy, so an older app can say it needs a newer one before it
     // downloads. Copies sent before the version was recorded are all version 1.
     document_version: editable ? Number(row.document_version ?? 1) : null,
-    // Folders and tags (5.3 R): reserved here, stored from mission 1.4.
-    folder_id: null,
-    tags: [],
+    // Folders and tags (5.3 R), private to the owner. A folder that no longer exists reads as the root (null).
+    folder_id: row.folder_id ?? null,
+    tags: tagNames(row.tag_names),
   };
 }
 
@@ -603,15 +626,27 @@ export async function listPublications(env, owner, params) {
   const args = [owner.id];
   const q = (params.get("q") ?? "").normalize("NFC").trim().slice(0, 200);
   if (q) {
-    // Titles (and tags from mission 1.4), and the address, as the web library does.
-    where.push("(p.title LIKE ? ESCAPE '\\' OR p.slug LIKE ? ESCAPE '\\' OR p.public_id = ?)");
-    args.push(likePattern(q), likePattern(q), q);
+    // Titles, tag names (compared as tags are: without case) and the address, as the web library does.
+    where.push(`(p.title LIKE ? ESCAPE '\\' OR p.slug LIKE ? ESCAPE '\\' OR p.public_id = ?
+      OR EXISTS (SELECT 1 FROM publication_tags pt JOIN tags t ON t.id = pt.tag_id WHERE pt.publication_id = p.id AND t.name_key LIKE ? ESCAPE '\\'))`);
+    args.push(likePattern(q), likePattern(q), q, likePattern(tagKey(q)));
   }
-  // Folders and tags (5.3 R) are stored from mission 1.4: today every picture is at the root and has no tag.
-  // TODO(#287 1.4): filter on publications.folder_id and the tags table.
+  // Folders (5.3 R): what is directly in a folder, or at the root (no folder, or one that no longer exists). With no
+  // `folder`, every picture: folders never hide a picture from an app that does not know them (S3).
   const folder = params.get("folder");
-  if (folder && folder !== "root" && folder !== "none") where.push("0");
-  if ((params.get("tag") ?? "").trim()) where.push("0");
+  if (folder === "root" || folder === "none") {
+    where.push("(p.folder_id IS NULL OR NOT EXISTS (SELECT 1 FROM folders f WHERE f.id = p.folder_id AND f.owner_id = p.owner_id))");
+  } else if (folder) {
+    where.push("p.folder_id = ? AND EXISTS (SELECT 1 FROM folders f WHERE f.id = p.folder_id AND f.owner_id = p.owner_id)");
+    args.push(folder.slice(0, 64));
+  }
+  // Tags: every `tag` given is on the picture (names compared as tags are).
+  for (const name of params.getAll("tag").slice(0, 20)) {
+    const key = tagKey(name.normalize("NFC").replace(/\s+/g, " ").trim());
+    if (!key) continue;
+    where.push("EXISTS (SELECT 1 FROM publication_tags pt JOIN tags t ON t.id = pt.tag_id WHERE pt.publication_id = p.id AND t.name_key = ?)");
+    args.push(key);
+  }
   const total = await count(env, `SELECT COUNT(*) AS n FROM publications p WHERE ${where.join(" AND ")}`, ...args);
 
   const order = LIST_SORTS[sort];
@@ -651,28 +686,47 @@ async function handleList(request, env, key) {
   return json({ exports, next_cursor: page.next_cursor, total: page.total });
 }
 
-// ---- changing a picture's facts (5.3 H) ----
+// ---- changing a picture's facts (5.3 H, R) ----
 
-/** Fields of a change that mission 1.4 stores. TODO(#287 1.4): accept them. */
-const LATER_FIELDS = ["folder_id", "tags"];
+const CHANGE_KEYS = ["title", "folder_id", "tags"];
 
 /**
- * The change a request body asks for: `{title?}`, or `{delete: true}` when `allowDelete`. A field left out is not
- * touched; unknown fields are ignored. Throws an error code.
+ * The change a request body asks for: any of `{title, folder_id, tags}`, or `{delete: true}` when `allowDelete`. A
+ * field left out is not touched; unknown fields are ignored. `folder_id`: an id or null (the root); `tags`: the full
+ * list of the picture's tags. Throws an error code.
  */
 export function readChange(body, L, allowDelete = false) {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("bad_request");
   if (allowDelete && body.delete !== undefined) {
-    if (body.delete !== true || "title" in body || LATER_FIELDS.some((f) => f in body)) throw new Error("bad_request");
+    if (body.delete !== true || CHANGE_KEYS.some((f) => f in body)) throw new Error("bad_request");
     return { delete: true };
   }
-  if (LATER_FIELDS.some((f) => f in body)) throw new Error("unsupported_field");
   const change = {};
   if ("title" in body) {
     if (typeof body.title !== "string") throw new Error("bad_request");
     change.title = cleanTitle(body.title, L.maxTitle);
   }
+  if ("folder_id" in body) change.folder_id = readFolderId(body.folder_id);
+  if ("tags" in body) change.tags = readTags(body.tags, L);
   return change;
+}
+
+/** The statements that give `row` the title `title` at `t`, and the row after them; null when it is the same title. */
+function titleChange(env, row, title, t) {
+  if (title === row.title) return null;
+  const db = env.SHARE_DB;
+  if (slugBase(title) === slugBase(row.title)) {
+    return { statements: [db.prepare("UPDATE publications SET title = ?, updated_at = ? WHERE id = ?").bind(title, t, row.id)], row: { ...row, title, updated_at: t } };
+  }
+  const slug = newSlug(title);
+  return {
+    statements: [
+      db.prepare("INSERT OR REPLACE INTO slug_aliases (owner_id, slug, publication_id, created_at) VALUES (?, ?, ?, ?)").bind(row.owner_id, row.slug, row.id, t),
+      db.prepare("DELETE FROM slug_aliases WHERE owner_id = ? AND slug = ?").bind(row.owner_id, slug),
+      db.prepare("UPDATE publications SET title = ?, slug = ?, updated_at = ? WHERE id = ?").bind(title, slug, t, row.id),
+    ],
+    row: { ...row, title, slug, updated_at: t },
+  };
 }
 
 /**
@@ -680,22 +734,12 @@ export function readChange(body, L, allowDelete = false) {
  * the new one (src/share-public.js); the permanent /s/<id> address never changes.
  */
 export async function setTitle(env, row, title) {
-  if (title === row.title) return row;
-  const db = env.SHARE_DB;
-  const t = now(env);
-  if (slugBase(title) === slugBase(row.title)) {
-    await db.prepare("UPDATE publications SET title = ?, updated_at = ? WHERE id = ?").bind(title, t, row.id).run();
-    return { ...row, title, updated_at: t };
-  }
   for (let attempt = 0; attempt < 4; attempt++) {
-    const slug = newSlug(title);
+    const change = titleChange(env, row, title, now(env));
+    if (!change) return row;
     try {
-      await db.batch([
-        db.prepare("INSERT OR REPLACE INTO slug_aliases (owner_id, slug, publication_id, created_at) VALUES (?, ?, ?, ?)").bind(row.owner_id, row.slug, row.id, t),
-        db.prepare("DELETE FROM slug_aliases WHERE owner_id = ? AND slug = ?").bind(row.owner_id, slug),
-        db.prepare("UPDATE publications SET title = ?, slug = ?, updated_at = ? WHERE id = ?").bind(title, slug, t, row.id),
-      ]);
-      return { ...row, title, slug, updated_at: t };
+      await env.SHARE_DB.batch(change.statements);
+      return change.row;
     } catch (error) {
       if (!/UNIQUE/i.test(String(error?.message))) throw error; // the new slug is taken: draw again
     }
@@ -718,13 +762,41 @@ async function ownedRows(env, ownerId, ids) {
   return rows;
 }
 
-/** Applies a change to one of the owner's rows: the row after it, or an error code. */
-async function applyChange(env, row, change) {
-  // A deleted picture, or one a moderator removed, has no facts to change any more.
-  if (!row || (row.status !== "active" && row.status !== "expired")) return { error: "not_found" };
-  let next = row;
-  if (change.title !== undefined) next = await setTitle(env, next, change.title);
-  return { row: next };
+/** Whether a row's facts can change: a deleted picture, or one a moderator removed, has none any more. */
+const changeable = (row) => Boolean(row) && (row.status === "active" || row.status === "expired");
+
+/**
+ * Applies one change to some of the owner's rows, in a bounded number of database calls (one batch, whatever the
+ * number of pictures). Rows that cannot change are skipped. The last write wins on each field. Returns the rows changed.
+ */
+async function applyChanges(env, ownerId, rows, change) {
+  const live = rows.filter(changeable);
+  if (!live.length) return live;
+  const db = env.SHARE_DB;
+  const t = now(env);
+  const ids = live.map((r) => r.id);
+  const statements = [];
+  if (change.folder_id !== undefined) {
+    // A folder that no longer exists (deleted on another device): the pictures land in the root.
+    const folder = await existingFolder(env, ownerId, change.folder_id);
+    statements.push(db.prepare("UPDATE publications SET folder_id = ?, updated_at = ? WHERE id IN (SELECT value FROM json_each(?))").bind(folder, t, JSON.stringify(ids)));
+  }
+  if (change.tags !== undefined) {
+    statements.push(...tagStatements(env, ownerId, ids, change.tags, t));
+    statements.push(db.prepare("UPDATE publications SET updated_at = ? WHERE id IN (SELECT value FROM json_each(?))").bind(t, JSON.stringify(ids)));
+  }
+  const titles = change.title === undefined ? [] : live.map((r) => titleChange(env, r, change.title, t)).filter(Boolean);
+  const all = [...statements, ...titles.flatMap((c) => c.statements)];
+  if (!all.length) return live;
+  try {
+    await db.batch(all);
+  } catch (error) {
+    // A new slug already taken (practically never): the other fields first, then each title with fresh draws.
+    if (!titles.length || !/UNIQUE/i.test(String(error?.message))) throw error;
+    if (statements.length) await db.batch(statements);
+    for (const r of live) await setTitle(env, r, change.title);
+  }
+  return live;
 }
 
 async function readJson(request, max) {
@@ -737,7 +809,7 @@ async function readJson(request, max) {
   }
 }
 
-const CHANGE_STATUS = { bad_request: 400, too_large: 413, unsupported_field: 501 };
+const CHANGE_STATUS = { bad_request: 400, invalid_name: 400, too_many_tags: 400, too_large: 413 };
 
 /** PATCH /api/share/exports/<id>: changes the facts given, answers the publication. */
 async function handlePatch(request, env, key, publicId) {
@@ -750,15 +822,17 @@ async function handlePatch(request, env, key, publicId) {
     return apiError(error.message, CHANGE_STATUS[error.message] ?? 400);
   }
   const row = (await ownedRows(env, owner.id, [publicId])).get(publicId);
-  const result = await applyChange(env, row, change);
-  if (result.error) return apiError(result.error, 404);
-  if (result.row !== row) await logEvent(env, "change", { ownerId: owner.id, detail: Object.keys(change).join(",") }).run();
-  return json(await describeOwned(env, new URL(request.url).origin, result.row));
+  if (!changeable(row)) return apiError("not_found", 404);
+  await applyChanges(env, owner.id, [row], change);
+  if (Object.keys(change).length) await logEvent(env, "change", { ownerId: owner.id, detail: Object.keys(change).join(",") }).run();
+  const after = (await ownedRows(env, owner.id, [publicId])).get(publicId);
+  return json(await describeOwned(env, new URL(request.url).origin, after));
 }
 
 /**
  * POST /api/share/exports/batch: `{ids, change}`, the change of PATCH or `{delete: true}`, for at most `batchMax` ids
  * (more: 413 too_large; the app splits a larger selection). Answers each id's result, so a partial success shows.
+ * Whatever the number of ids, it makes a bounded number of calls (Workers limit subrequests per request).
  */
 async function handleBatch(request, env, ctx, key) {
   const owner = await ownerOfKey(env, key);
@@ -776,40 +850,51 @@ async function handleBatch(request, env, ctx, key) {
   if (!owner) return json({ results: ids.map((id) => ({ id, ok: false, error: "not_found" })) });
   const unique = [...new Set(ids.filter(isPublicId))];
   const rows = await ownedRows(env, owner.id, unique);
-  const outcome = new Map();
+  const ok = new Set();
   if (change.delete) {
-    const live = [...rows.values()].filter((r) => r.status === "active" || r.status === "expired");
+    const live = [...rows.values()].filter(changeable);
     await endPublications(env, ctx, live, "deleted", "owner");
     if (live.length) await logEvent(env, "delete", { ownerId: owner.id, detail: `batch:${live.length}` }).run();
     // Already deleted, or removed by a moderator: gone either way, as DELETE answers 204.
-    for (const id of rows.keys()) outcome.set(id, {});
+    for (const id of rows.keys()) ok.add(id);
   } else {
-    let changed = 0;
-    for (const id of unique) {
-      const result = await applyChange(env, rows.get(id), change);
-      outcome.set(id, result);
-      if (result.row && result.row !== rows.get(id)) changed++;
-    }
-    if (changed) await logEvent(env, "change", { ownerId: owner.id, detail: `batch:${changed}:${Object.keys(change).join(",")}` }).run();
+    const changed = await applyChanges(env, owner.id, [...rows.values()], change);
+    for (const r of changed) ok.add(r.public_id);
+    if (changed.length && Object.keys(change).length) await logEvent(env, "change", { ownerId: owner.id, detail: `batch:${changed.length}:${Object.keys(change).join(",")}` }).run();
   }
-  return json({
-    results: ids.map((id) => {
-      const r = outcome.get(id);
-      return !r || r.error ? { id, ok: false, error: r?.error ?? "not_found" } : { id, ok: true };
-    }),
-  });
+  return json({ results: ids.map((id) => (ok.has(id) ? { id, ok: true } : { id, ok: false, error: "not_found" })) });
 }
 
 /** Removes a publication's stored files: its sidecar, and its master and rendition unless another publication uses them. */
 export async function dropFiles(env, row) {
-  if (row.sidecar_key) await env.SHARE.delete(row.sidecar_key);
-  if (row.document_key) await env.SHARE.delete(row.document_key);
-  for (const k of new Set([row.master_key, row.rendition_key])) {
-    const used = await env.SHARE_DB.prepare(
-      "SELECT 1 AS x FROM publications WHERE (master_key = ? OR rendition_key = ?) AND id != ? AND status IN ('active', 'expired') LIMIT 1",
-    ).bind(k, k, row.id).first();
-    if (!used) await env.SHARE.delete(k);
+  await dropFilesMany(env, [row]);
+}
+
+/** R2 deletes at most this many keys a call. */
+const R2_DELETE_MAX = 1000;
+
+/**
+ * Removes the stored files of several publications in a bounded number of calls: one query for the masters and
+ * renditions still used by another live publication, then R2 deletes of up to 1000 keys each.
+ */
+export async function dropFilesMany(env, rows) {
+  if (!rows.length) return;
+  const own = new Set();
+  const shared = new Set();
+  for (const row of rows) {
+    for (const k of [row.sidecar_key, row.document_key]) if (k) own.add(k);
+    for (const k of [row.master_key, row.rendition_key]) if (k) shared.add(k);
   }
+  if (shared.size) {
+    const { results } = await env.SHARE_DB.prepare(
+      `SELECT k.value AS k FROM json_each(?) k WHERE EXISTS (SELECT 1 FROM publications p WHERE (p.master_key = k.value OR p.rendition_key = k.value)
+        AND p.status IN ('active', 'expired') AND p.id NOT IN (SELECT e.value FROM json_each(?) e))`,
+    ).bind(JSON.stringify([...shared]), JSON.stringify(rows.map((r) => r.id))).all();
+    const used = new Set(results.map((r) => r.k));
+    for (const k of shared) if (!used.has(k)) own.add(k);
+  }
+  const keys = [...own];
+  for (let i = 0; i < keys.length; i += R2_DELETE_MAX) await env.SHARE.delete(keys.slice(i, i + R2_DELETE_MAX));
 }
 
 /** Ends a publication (deleted, expired or removed): its addresses answer 410 from now on. */
@@ -817,21 +902,26 @@ export async function endPublication(env, ctx, row, status, reason = "") {
   await endPublications(env, ctx, [row], status, reason);
 }
 
-/** Ends several publications at once (one database round trip); their files go after the answer. */
+// Cached renditions purged at most per request: purging is tidiness only (every public request reads the status in
+// D1 first, so a deleted picture is never served from the cache), and each purge is a subrequest.
+const PURGE_MAX = 50;
+
+/**
+ * Ends several publications at once, in a bounded number of calls whatever their number: one update, then (after the
+ * answer) their files in bulk (dropFilesMany).
+ */
 export async function endPublications(env, ctx, rows, status, reason = "") {
   if (!rows.length) return;
   const t = now(env);
-  const statement = (row) => env.SHARE_DB.prepare("UPDATE publications SET status = ?, ended_at = ?, end_reason = ? WHERE id = ?").bind(status, t, reason, row.id);
-  if (rows.length === 1) await statement(rows[0]).run();
-  else await env.SHARE_DB.batch(rows.map(statement));
+  const db = env.SHARE_DB;
+  const ids = JSON.stringify(rows.map((r) => r.id));
+  await db.prepare("UPDATE publications SET status = ?, ended_at = ?, end_reason = ? WHERE id IN (SELECT value FROM json_each(?))").bind(status, t, reason, ids).run();
   const work = (async () => {
-    for (const row of rows) {
-      if (status !== "expired") {
-        await dropFiles(env, row);
-        await env.SHARE_DB.prepare("UPDATE publications SET files_dropped = 1 WHERE id = ?").bind(row.id).run();
-      }
-      await purgeCache(row);
+    if (status !== "expired") {
+      await dropFilesMany(env, rows);
+      await db.prepare("UPDATE publications SET files_dropped = 1 WHERE id IN (SELECT value FROM json_each(?))").bind(ids).run();
     }
+    for (const row of rows.slice(0, PURGE_MAX)) await purgeCache(row);
   })();
   if (ctx?.waitUntil) ctx.waitUntil(work.catch((e) => console.error("share cleanup failed", e?.name)));
   else await work;
@@ -939,10 +1029,12 @@ export async function handleShareApi(request, env, ctx) {
     console.error("share thumb failed", error?.name);
     return apiError("unavailable", 503);
   });
+  const folders = /^\/api\/share\/folders(?:\/([^/]+))?$/.exec(pathname);
+  const tags = /^\/api\/share\/tags(?:\/([^/]+))?$/.exec(pathname);
   const batch = pathname === "/api/share/exports/batch";
   const one = batch ? null : /^\/api\/share\/exports\/([^/]+)$/.exec(pathname);
   const doc = /^\/api\/share\/exports\/([^/]+)\/document$/.exec(pathname);
-  if (pathname !== "/api/share/exports" && !one && !doc && !batch) return apiError("not_found", 404);
+  if (pathname !== "/api/share/exports" && !one && !doc && !batch && !folders && !tags) return apiError("not_found", 404);
   // The management API is for the app (a native client): no browser may call it from another site.
   const key = bearerKey(request);
   try {
@@ -952,6 +1044,12 @@ export async function handleShareApi(request, env, ctx) {
       if (!key) return apiError("unauthorized", 401, { "WWW-Authenticate": "Bearer" });
       const owner = await ownerOfKey(env, key);
       return owner ? await documentResponse(env, owner.id, doc[1], request) : apiError("not_found", 404);
+    }
+    if (folders || tags) {
+      if (!key) return apiError("unauthorized", 401, { "WWW-Authenticate": "Bearer" });
+      const owner = await ownerOfKey(env, key);
+      const deps = { L: limits(env), endPublications, ctx };
+      return folders ? await handleFolders(request, env, owner, folders[1] ?? null, deps) : await handleTags(request, env, owner, tags[1] ?? null, deps);
     }
     if (batch) {
       if (request.method !== "POST") return apiError("method_not_allowed", 405, { Allow: "POST" });

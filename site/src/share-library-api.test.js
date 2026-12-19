@@ -149,7 +149,7 @@ test("sort orders, search and filters", async () => {
   assert.deepEqual(await order("?q=1%25"), []);
   assert.deepEqual(await order(`?q=${ids.banana}`), ["banana"], "by its id");
   assert.equal((await list(env, "?q=an")).total, 1);
-  // Folders and tags (mission 1.4): the root holds every picture; any other folder or tag holds none yet.
+  // Folders and tags (share-folders.test.js has the rest): nothing filed yet, so the root holds every picture.
   assert.equal((await list(env, "?folder=root")).total, 3);
   assert.equal((await list(env, "?folder=none")).total, 3);
   assert.equal((await list(env, "?folder=f123")).total, 0);
@@ -190,10 +190,10 @@ test("PATCH changes the title: the slug follows, the former address redirects, t
   assert.equal((await api(env, new URL(back.url).pathname, { key: null })).status, 200);
   assert.equal((await api(env, new URL(after.url).pathname, { key: null })).headers.get("Location"), back.url);
 
-  // Folders and tags come with mission 1.4: refused, and nothing changes.
-  for (const body of [{ title: "x", tags: ["a"] }, { folder_id: null }]) {
+  // A wrong folder or tag list refuses the whole change.
+  for (const body of [{ title: "x", tags: "a" }, { folder_id: 3 }, { title: "x", tags: [" "] }]) {
     const r = await api(env, `/api/share/exports/${p.id}`, { method: "PATCH", body });
-    assert.deepEqual([r.status, (await r.json()).error], [501, "unsupported_field"]);
+    assert.equal(r.status, 400, JSON.stringify(body));
   }
   assert.equal((await list(env)).exports[0].title, "Checkout redesign");
   for (const body of ["{nope", JSON.stringify({ title: 3 }), "[]"]) {
@@ -223,7 +223,7 @@ test("the batch form: one change for many, each id's result, and a maximum", asy
 
   const tooMany = await batch({ ids: [a.id, b.id, a.id, b.id, a.id], change: { delete: true } });
   assert.deepEqual([tooMany.status, (await tooMany.json()).error], [413, "too_large"]);
-  assert.equal((await batch({ ids: [a.id], change: { tags: [] } })).status, 501);
+  assert.deepEqual((await (await batch({ ids: [a.id], change: { tags: [] } })).json()).results, [{ id: a.id, ok: true }]);
   for (const body of [{ ids: a.id, change: { delete: true } }, { ids: [a.id] }, { ids: [a.id], change: { delete: true, title: "x" } }, { ids: [a.id], change: { delete: "yes" } }]) {
     assert.equal((await batch(body)).status, 400, JSON.stringify(body));
   }
