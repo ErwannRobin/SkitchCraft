@@ -6,6 +6,10 @@ contract rules are in `docs/cloud-compatibility.md`.
 
 Copy the list into the release's issue or pull request and tick it there.
 
+Until the cloud launches, releases are built without `SKITCHCRAFT_CLOUD` (cloud hidden, `docs/development.md`) and
+this list does not apply. The release that launches it sets `SKITCHCRAFT_CLOUD=1` in `.github/workflows/release.yml`
+and goes through every step below.
+
 ## 1. The service first (S4)
 
 - [ ] The contract this version uses is in production: `site/` of the release commit is deployed (Site workflow on
