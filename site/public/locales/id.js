@@ -593,7 +593,7 @@ export default {
   "Check your e-mail": "Periksa email Anda",
   "If {email} belongs to a SkitchCraft account, a sign-in link is on its way. It works once, for {minutes} minutes.": "Jika {email} milik akun SkitchCraft, tautan masuk sedang dikirim. Tautan berfungsi sekali, selama {minutes} menit.",
   "Someone asked to sign in to the SkitchCraft library with this address, but no SkitchCraft account uses it.": "Seseorang meminta masuk ke pustaka SkitchCraft dengan alamat ini, tetapi tidak ada akun SkitchCraft yang memakainya.",
-  "To make an account, open Shared links in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.": "Untuk membuat akun, buka Tautan yang dibagikan di aplikasi SkitchCraft dan masuk di sana. Jika Anda tidak memintanya, abaikan email ini.",
+  "To make an account, open the Cloud library in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.": "Untuk membuat akun, buka Pustaka cloud di aplikasi SkitchCraft dan masuk di sana. Jika Anda tidak memintanya, abaikan email ini.",
   "You requested to open your SkitchCraft library.": "Anda meminta untuk membuka pustaka SkitchCraft Anda.",
   "Click the button below to see your library in this browser.": "Klik tombol di bawah untuk melihat pustaka Anda di browser ini.",
   "No SkitchCraft account uses this address": "Tidak ada akun SkitchCraft yang menggunakan alamat ini",

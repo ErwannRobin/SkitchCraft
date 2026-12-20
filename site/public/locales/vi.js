@@ -593,7 +593,7 @@ export default {
   "Check your e-mail": "Hãy kiểm tra email",
   "If {email} belongs to a SkitchCraft account, a sign-in link is on its way. It works once, for {minutes} minutes.": "Nếu {email} thuộc về một tài khoản SkitchCraft, liên kết đăng nhập đang được gửi đến. Liên kết dùng được một lần, trong {minutes} phút.",
   "Someone asked to sign in to the SkitchCraft library with this address, but no SkitchCraft account uses it.": "Có người yêu cầu đăng nhập vào thư viện SkitchCraft bằng địa chỉ này, nhưng không có tài khoản SkitchCraft nào dùng địa chỉ này.",
-  "To make an account, open Shared links in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.": "Để tạo tài khoản, hãy mở Liên kết đã chia sẻ trong ứng dụng SkitchCraft và đăng nhập ở đó. Nếu bạn không yêu cầu, hãy bỏ qua email này.",
+  "To make an account, open the Cloud library in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.": "Để tạo tài khoản, hãy mở Thư viện đám mây trong ứng dụng SkitchCraft và đăng nhập ở đó. Nếu bạn không yêu cầu, hãy bỏ qua email này.",
   "You requested to open your SkitchCraft library.": "Bạn đã yêu cầu mở thư viện SkitchCraft của mình.",
   "Click the button below to see your library in this browser.": "Nhấn vào nút bên dưới để xem thư viện của bạn trong trình duyệt này.",
   "No SkitchCraft account uses this address": "Không có tài khoản SkitchCraft nào dùng địa chỉ này",

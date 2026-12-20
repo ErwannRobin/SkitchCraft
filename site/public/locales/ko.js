@@ -593,7 +593,7 @@ export default {
   "Check your e-mail": "이메일을 확인하세요",
   "If {email} belongs to a SkitchCraft account, a sign-in link is on its way. It works once, for {minutes} minutes.": "{email}이(가) SkitchCraft 계정의 주소라면 로그인 링크를 보냈습니다. 한 번, {minutes}분 동안 사용할 수 있습니다.",
   "Someone asked to sign in to the SkitchCraft library with this address, but no SkitchCraft account uses it.": "누군가 이 주소로 SkitchCraft 보관함에 로그인하려 했지만, 이 주소를 쓰는 SkitchCraft 계정이 없습니다.",
-  "To make an account, open Shared links in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.": "계정을 만들려면 SkitchCraft 앱에서 ‘공유한 링크’를 열고 그곳에서 로그인하세요. 요청한 적이 없다면 이 이메일을 무시하세요.",
+  "To make an account, open the Cloud library in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.": "계정을 만들려면 SkitchCraft 앱에서 ‘클라우드 보관함’을 열고 그곳에서 로그인하세요. 요청한 적이 없다면 이 이메일을 무시하세요.",
   "You requested to open your SkitchCraft library.": "SkitchCraft 라이브러리 열기를 요청하셨습니다.",
   "Click the button below to see your library in this browser.": "아래 버튼을 클릭하면 이 브라우저에서 라이브러리를 볼 수 있습니다.",
   "No SkitchCraft account uses this address": "이 주소를 사용하는 SkitchCraft 계정이 없습니다",

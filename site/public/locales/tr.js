@@ -593,7 +593,7 @@ export default {
   "Check your e-mail": "E-postanızı kontrol edin",
   "If {email} belongs to a SkitchCraft account, a sign-in link is on its way. It works once, for {minutes} minutes.": "{email} bir SkitchCraft hesabına aitse bir oturum açma bağlantısı yolda. Bir kez, {minutes} dakika boyunca çalışır.",
   "Someone asked to sign in to the SkitchCraft library with this address, but no SkitchCraft account uses it.": "Biri bu adresle SkitchCraft kitaplığında oturum açmak istedi, ancak hiçbir SkitchCraft hesabı bu adresi kullanmıyor.",
-  "To make an account, open Shared links in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.": "Hesap oluşturmak için SkitchCraft uygulamasında Paylaşılan bağlantılar'ı açıp orada oturum açın. Bunu siz istemediyseniz bu e-postayı yok sayın.",
+  "To make an account, open the Cloud library in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.": "Hesap oluşturmak için SkitchCraft uygulamasında Bulut kitaplığını açıp orada oturum açın. Bunu siz istemediyseniz bu e-postayı yok sayın.",
   "You requested to open your SkitchCraft library.": "SkitchCraft kitaplığınızı açmak istediniz.",
   "Click the button below to see your library in this browser.": "Kitaplığınızı bu tarayıcıda görmek için aşağıdaki düğmeye tıklayın.",
   "No SkitchCraft account uses this address": "Bu adresi kullanan bir SkitchCraft hesabı yok",

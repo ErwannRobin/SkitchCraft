@@ -593,7 +593,7 @@ export default {
   "Check your e-mail": "تحقق من بريدك الإلكتروني",
   "If {email} belongs to a SkitchCraft account, a sign-in link is on its way. It works once, for {minutes} minutes.": "إذا كان {email} يخص حسابًا في SkitchCraft، فإن رابط تسجيل الدخول في الطريق. يعمل مرة واحدة، لمدة {minutes} دقيقة.",
   "Someone asked to sign in to the SkitchCraft library with this address, but no SkitchCraft account uses it.": "طلب أحدهم تسجيل الدخول إلى مكتبة SkitchCraft بهذا العنوان، لكن لا يستخدمه أي حساب في SkitchCraft.",
-  "To make an account, open Shared links in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.": "لإنشاء حساب، افتح «الروابط المشتركة» في تطبيق SkitchCraft وسجّل الدخول هناك. إذا لم تطلب ذلك، فتجاهل هذه الرسالة.",
+  "To make an account, open the Cloud library in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.": "لإنشاء حساب، افتح «المكتبة السحابية» في تطبيق SkitchCraft وسجّل الدخول هناك. إذا لم تطلب ذلك، فتجاهل هذه الرسالة.",
   "You requested to open your SkitchCraft library.": "لقد طلبت فتح مكتبتك في SkitchCraft.",
   "Click the button below to see your library in this browser.": "انقر على الزر أدناه لعرض مكتبتك في هذا المتصفح.",
   "No SkitchCraft account uses this address": "لا يوجد حساب SkitchCraft يستخدم هذا العنوان",
