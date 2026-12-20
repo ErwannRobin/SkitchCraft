@@ -1013,7 +1013,8 @@
               "title_length": { "type": "integer" }, "uploads_per_hour": { "type": "integer" }, "uploads_per_day": { "type": "integer" },
               "page_max": { "type": "integer" }, "batch_max": { "type": "integer" }, "folders_max": { "type": "integer" },
               "folder_depth": { "type": "integer" }, "folder_name_length": { "type": "integer" }, "tags_per_picture": { "type": "integer" },
-              "tag_name_length": { "type": "integer" }
+              "tag_name_length": { "type": "integer" },
+              "quota_grace_days": { "type": "integer", "description": "Days to go under the storage of the plan below after leaving a paid plan, nothing deleted (§3.8). Missing: an older service; the app names no figure." }
             }
           },
           "plans": { "type": "array", "items": { "$ref": "#/components/schemas/Plan" }, "description": "Ordered by rank." },

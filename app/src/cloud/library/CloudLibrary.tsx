@@ -19,7 +19,7 @@ import { textDirection } from '../FirstShareSheet';
 import {
   COLUMNS, EMPTY_SELECTION, NAV_KEYS, TILE_MAX, TILE_MIN, clickSelect, columnLabel, expiresSoon, folderPath, keySelect, loadPrefs,
   moveColumn, moveIndex, nextSort, planChip, pruneSelection, rectSelect, savePrefs, selectAll, sidebarTags, titleOf,
-  toggleColumn, viewOf, withView, type LibraryPrefs, type NavKey, type Scope, type Selection, type SmartScope, type SortKey, type View,
+  toggleColumn, viewOf, withView, type LibraryPrefs, type NavKey, type Scope, type Selection, type SmartScope, type Sort, type SortKey, type View,
 } from './model';
 import { Items, numText, type Item } from './Items';
 import { PreviewPane } from './PreviewPane';
@@ -29,6 +29,7 @@ import {
   type LibraryCopy, type ListState,
 } from './paging';
 import { DeleteQueue, UNDO_MS, checkTitle, runDelete, runRename, type PendingDelete } from './actions';
+import { rememberStorageMoment, storageMoment } from '../plans/planModel';
 import { RenameField } from './RenameField';
 import {
   ArrowDownIcon, ArrowUpIcon, BackIcon, ChevronIcon, ClockIcon, CloseIcon, CloudIcon, ColumnsIcon, ErrorIcon, GlobeIcon, GridIcon, ImageIcon, ListIcon,
@@ -63,8 +64,10 @@ export interface CloudLibraryProps {
   openDocument(p: Publication): Promise<void>;
   /** The account: sign in, plan, storage (the account sheet until the account panel of package 4c). */
   onAccount(): void;
-  /** The plans ("Get Pro", "See plans"). */
+  /** The plans ("Get Pro", "See plans", the storage chip). */
   onPlans(): void;
+  /** The order it opens in, not saved ("Free up space": largest first). */
+  sort?: Sort;
   /** The empty state's main action: open a picture to share. */
   onOpenPicture?(): void;
   onHow?(): void;
@@ -101,7 +104,9 @@ export function CloudLibrary(p: CloudLibraryProps) {
   const [scope, setScope] = useState<Scope>(() => p.scope ?? { type: 'all' });
   const [query, setQuery] = useState('');
   const [q, setQ] = useState('');
-  const [prefs, setPrefsState] = useState<LibraryPrefs>(loadPrefs);
+  const [prefs, setPrefsState] = useState<LibraryPrefs>(() => (p.sort ? { ...loadPrefs(), sort: p.sort } : loadPrefs()));
+  useEffect(() => { if (p.sort) { const sort = p.sort; setPrefsState((x) => ({ ...x, sort })); } }, [p.sort]);
+  const [storageClosed, setStorageClosed] = useState(false);
   const [sel, setSel] = useState<Selection>(EMPTY_SELECTION);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [menu, setMenu] = useState<Menu>(null);
@@ -420,6 +425,8 @@ export function CloudLibrary(p: CloudLibraryProps) {
 
   // ---------- regions ----------
   const chip = planChip(account);
+  const storagePct = storageClosed ? null : storageMoment(account);
+  const closeStorage = () => { rememberStorageMoment(); setStorageClosed(true); };
   const failed = !liveList && !copy && !!listError;
   const empty = !loading && !failed && source.length === 0 && (fromCopy || (plan.whole && !!liveList?.done));
 
@@ -537,6 +544,12 @@ export function CloudLibrary(p: CloudLibraryProps) {
           <div className="lw-chips">
             {chip?.kind === 'get' && <button type="button" className="sc-chip accent" onClick={p.onPlans}><ProIcon /><span>{chip.label}</span></button>}
             {chip?.kind === 'plan' && <span className="sc-chip accent" title={t('Your plan')}><ProIcon /><span>{chip.label}</span></span>}
+            {storagePct !== null && (
+              <span className="sc-chip warning lw-storage-chip">
+                <button type="button" className="lw-chip-go" onClick={() => { closeStorage(); p.onPlans(); }}>{t('Storage {pct} full', { pct: new Intl.NumberFormat(lang, { style: 'percent' }).format(storagePct / 100) })} · {t('See plans')}</button>
+                <button type="button" className="x" aria-label={t('Close')} onClick={closeStorage}><CloseIcon size={10} /></button>
+              </span>
+            )}
             <button type="button" className="sc-btn quiet small" onClick={p.onAccount} title={account?.email ?? undefined}><UserIcon /><span>{t('Account')}</span></button>
             <button type="button" className="sc-close" onClick={p.onClose} aria-label={t('Close')}><CloseIcon /></button>
           </div>

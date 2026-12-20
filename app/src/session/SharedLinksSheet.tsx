@@ -11,7 +11,7 @@ import { t } from '../i18n';
 import { CloseIcon } from '../ui/icons';
 import { useModal } from '../ui/useModal';
 import {
-  closeNotice, cloudErrorFix, cloudErrorMessage, cloudFixLabel, codeDigits, countdownText, currentConfig, daysText, planFacts, planOffers, pollSignIn,
+  closeNotice, cloudErrorFix, cloudErrorMessage, cloudFixLabel, codeDigits, countdownText, currentConfig, daysText, planOffers, pollSignIn,
   sizeText, visibleNotices,
   type CloudAccount, type CloudConfig, type CloudFix, type CodeResult, type SignInStart, type SignInStatus,
 } from '../lib/cloud';
@@ -40,6 +40,8 @@ export interface SharedLinksSheetProps {
   deleteAccount(): Promise<void>;
   /** Opens a Stripe page in the browser: checkout of a plan (null: Pro) for an interval, or the customer portal (null). */
   billing(interval: 'month' | 'year' | null, plan?: string | null): Promise<void>;
+  /** The plan sheet (§3.8), where plans are compared and bought. */
+  onPlans(): void;
   /** The next step of a refusal: update the app, reconnect this device (revoked key), or open the service's address. */
   fix?(f: CloudFix): Promise<void>;
   onClose(): void;
@@ -180,11 +182,12 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
   const signOut = async () => {
     try { if (await p.signOut()) { say(t('Signed out. Pictures shared from now on start a new list on this device.')); refresh(); } } catch (e) { failed(e); }
   };
-  const billing = async (interval: 'month' | 'year' | null, plan: string | null = null) => {
+  /** The Stripe customer portal; plans are bought from the plan sheet. */
+  const billing = async () => {
     try {
-      await p.billing(interval, plan);
+      await p.billing(null);
       setPaying(true);
-      say(interval ? t('Finish the payment in your browser. Your plan changes here a moment later.') : t('Your subscription opens in your browser.'));
+      say(t('Your subscription opens in your browser.'));
     } catch (e) { failed(e); }
   };
 
@@ -315,19 +318,10 @@ export function SharedLinksSheet(p: SharedLinksSheetProps) {
                     ? t('You use more than the Free storage. You can share until {date}; then delete pictures or move to Pro to share new ones. Nothing is deleted.', { date: dateOf(a.storage.graceUntil) })
                     : t('You use more than the Free storage. Delete pictures or move to Pro to share new ones. Nothing is deleted.')}</p>
                 )}
-                {offers.map((o) => (
-                  <div key={o.id ?? 'default'} className="links-row links-upgrade">
-                    <span><strong>{o.label}</strong>{planFacts(o).map((f) => ` ${f}`).join('')}</span>
-                    {a.signedIn && <>
-                      <button type="button" className="dlg-btn primary" onClick={() => void billing('month', o.id)}>{t('{plan} monthly · {price}', { plan: o.label, price: o.prices.month })}</button>
-                      <button type="button" className="dlg-btn primary" onClick={() => void billing('year', o.id)}>{t('{plan} yearly · {price}', { plan: o.label, price: o.prices.year })}</button>
-                    </>}
-                  </div>
-                ))}
-                {offers.length > 0 && !a.signedIn && <p className="links-meta">{t('Sign in to choose a plan.')}</p>}
-                {a.purchases && a.signedIn && a.subscription && (
-                  <p><button type="button" className="dlg-btn" onClick={() => void billing(null)}>{t('Manage subscription')}</button></p>
-                )}
+                <p className="links-row">
+                  <button type="button" className={`dlg-btn${offers.length ? ' primary' : ''}`} onClick={p.onPlans}>{t('See plans')}</button>
+                  {a.purchases && a.signedIn && a.subscription && <button type="button" className="dlg-btn" onClick={() => void billing()}>{t('Manage subscription')}</button>}
+                </p>
               </div>
             )}
           </section>

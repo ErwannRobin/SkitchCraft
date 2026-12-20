@@ -43,7 +43,8 @@ import { buildSendTargets, parseSendId } from './session/sendTargets';
 import { SharedLinksSheet } from './session/SharedLinksSheet';
 import { CloudLibrary } from './cloud/library/CloudLibrary';
 import { clearCopy } from './cloud/library/paging';
-import type { Scope as LibraryScope } from './cloud/library/model';
+import type { Scope as LibraryScope, Sort as LibrarySort } from './cloud/library/model';
+import { PlanSheet } from './cloud/plans/PlanSheet';
 import { FirstShareSheet, needsFirstShare } from './cloud/FirstShareSheet';
 import { ResultAnnouncer, ResultPopover } from './cloud/ResultPopover';
 import { useSharedChip } from './cloud/useSharedChip';
@@ -2232,7 +2233,11 @@ export default function App({ backend }: { backend: Backend }) {
   const [linksOpen, setLinksOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [libraryScope, setLibraryScope] = useState<LibraryScope | undefined>(undefined);
-  const openLibrary = useCallback((scope?: LibraryScope) => { setLibraryScope(scope); setLinksOpen(true); }, []);
+  const [librarySort, setLibrarySort] = useState<LibrarySort | undefined>(undefined);
+  const openLibrary = useCallback((scope?: LibraryScope, sort?: LibrarySort) => { setLibraryScope(scope); setLibrarySort(sort); setLinksOpen(true); }, []);
+  /** The plan sheet (§3.8): from "Get Pro", "See plans" and the moments. */
+  const [plansOpen, setPlansOpen] = useState(false);
+  const plansOpenRef = useRef(false); plansOpenRef.current = plansOpen;
   // The shared chip of the top bar (#287 §3.3): the open document's link, from the local pairing.
   const chipFingerprint = useMemo(() => (doc ? fingerprintOf(hist) : null), [doc, hist.list, hist.crop, hist.image]); // eslint-disable-line react-hooks/exhaustive-deps
   const chip = useSharedChip({
@@ -2256,7 +2261,7 @@ export default function App({ backend }: { backend: Backend }) {
    */
   const runCloudFix = useCallback(async (fix: CloudFix) => {
     if (fix.kind === 'reconnect') { await backend.cloudSignOut!(); setAccountOpen(true); return; }
-    if (fix.kind === 'upgrade' && await backend.updateSupported().catch(() => false)) { setLinksOpen(false); setAccountOpen(false); support.checkUpdates(); return; }
+    if (fix.kind === 'upgrade' && await backend.updateSupported().catch(() => false)) { setLinksOpen(false); setAccountOpen(false); setPlansOpen(false); support.checkUpdates(); return; }
     await backend.openUrl(fix.kind === 'upgrade' ? fix.url ?? currentConfig().urls.download : fix.url);
   }, [backend, support]);
   /** A failed cloud action, with its next step when the service offers one. */
@@ -2274,7 +2279,8 @@ export default function App({ backend }: { backend: Backend }) {
   const [linksReload, setLinksReload] = useState(0);
   const occupiedRef = useRef(false); occupiedRef.current = hasDoc || !!media;
   const followLink = useCallback(async (link: CloudLink) => {
-    if (link.action === 'account') { setAccountOpen(true); setLinksReload((n) => n + 1); return; }
+    // Back from a payment while the plan sheet waits for it: the sheet reads the account again, nothing opens over it.
+    if (link.action === 'account') { if (!plansOpenRef.current) setAccountOpen(true); setLinksReload((n) => n + 1); return; }
     if (link.action === 'library') { openLibrary(link.folder ? { type: 'folder', id: link.folder } : undefined); setLinksReload((n) => n + 1); return; }
     try {
       if (occupiedRef.current && backend.cloudOpenInNewWindow) { await backend.cloudOpenInNewWindow(link.id); return; }
@@ -2536,8 +2542,8 @@ export default function App({ backend }: { backend: Backend }) {
       onRetry: () => { const c = shareCtx.current; void shareLinkRef.current(c?.mode); },
       onFix: (fix: CloudFix) => leave(() => { void runCloudFix(fix).catch(fail); }),
       onCopyPicture: () => leave(() => { void copyPicture(); }),
-      onFreeUp: () => leave(() => openLibrary()),
-      onPlans: () => leave(() => setAccountOpen(true)),
+      onFreeUp: () => leave(() => openLibrary(undefined, { key: 'size', dir: -1 })),
+      onPlans: () => leave(() => setPlansOpen(true)),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backend, closeResult, commitDelete, updateResult, runCloudFix, fail]);
@@ -3179,10 +3185,13 @@ export default function App({ backend }: { backend: Backend }) {
         account={cloudAccount} copy={(text) => backend.writeClipboardText(text)}
         open={(url) => { void backend.openUrl(url).catch(fail); }}
         openDocument={async (p) => { await openCloudDocument(p); setLinksOpen(false); }}
-        onAccount={() => setAccountOpen(true)} onPlans={() => setAccountOpen(true)}
+        onAccount={() => setAccountOpen(true)} onPlans={() => setPlansOpen(true)} sort={librarySort}
         onOpenPicture={() => { setLinksOpen(false); void pickFile(); }}
         onHow={() => { void backend.openUrl(currentConfig().urls.cloud).catch(fail); }}
-        fix={runCloudFix} covered={accountOpen} onClose={() => setLinksOpen(false)} />}
+        fix={runCloudFix} covered={accountOpen || plansOpen} onClose={() => setLinksOpen(false)} />}
+      {plansOpen && cloud && <PlanSheet account={cloudAccount} config={cloudConfig} reload={linksReload} covered={accountOpen}
+        billing={async (period, plan) => { await backend.openUrl(await backend.cloudBillingPage!(period, plan)); }}
+        onSignIn={() => setAccountOpen(true)} onClose={() => setPlansOpen(false)} />}
       {accountOpen && cloud && <SharedLinksSheet reload={linksReload}
         open={(url) => { void backend.openUrl(url).catch(fail); }} onClose={() => setAccountOpen(false)}
         openWeb={async () => { await backend.openUrl(await backend.cloudWebLink!()); }}
@@ -3204,6 +3213,7 @@ export default function App({ backend }: { backend: Backend }) {
           return true;
         }}
         billing={async (interval, plan) => { await backend.openUrl(await backend.cloudBillingPage!(interval, plan)); }}
+        onPlans={() => { setAccountOpen(false); setPlansOpen(true); }}
         fix={runCloudFix} />}
       {firstShare && (
         <FirstShareSheet mode={firstShare.mode} size={firstShare.size} howUrl={currentConfig().urls.cloud}

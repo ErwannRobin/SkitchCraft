@@ -239,6 +239,8 @@ export interface CloudLimits {
   maxBytes: number; maxPixels: number; maxDocumentBytes: number; titleLength: number;
   uploadsPerHour: number | null; uploadsPerDay: number | null;
   batchMax: number; foldersMax: number; folderDepth: number; tagsPerPicture: number; tagNameLength: number; folderNameLength: number;
+  /** Days to go under the lower plan's storage after leaving a paid plan; null when the service does not say. */
+  quotaGraceDays: number | null;
 }
 export interface CloudConfig {
   api: number;
@@ -271,6 +273,7 @@ export const DEFAULT_CONFIG: CloudConfig = {
     maxBytes: 25 * 1024 * 1024, maxPixels: 100_000_000, maxDocumentBytes: 100 * 1024 * 1024, titleLength: 120,
     uploadsPerHour: null, uploadsPerDay: null,
     batchMax: 500, foldersMax: 1000, folderDepth: 5, tagsPerPicture: 20, tagNameLength: 40, folderNameLength: 120,
+    quotaGraceDays: null,
   },
   plans: [],
   features: { publish: true, documents: true, purchases: false, uploadSessions: false, video: false },
@@ -327,7 +330,7 @@ export function configFromWire(w: WireConfig | null | undefined, source: CloudCo
       uploadsPerHour: numOrNull(l.uploads_per_hour), uploadsPerDay: numOrNull(l.uploads_per_day),
       batchMax: num(l.batch_max, d.limits.batchMax), foldersMax: num(l.folders_max, d.limits.foldersMax), folderDepth: num(l.folder_depth, d.limits.folderDepth),
       tagsPerPicture: num(l.tags_per_picture, d.limits.tagsPerPicture), tagNameLength: num(l.tag_name_length, d.limits.tagNameLength),
-      folderNameLength: num(l.folder_name_length, d.limits.folderNameLength),
+      folderNameLength: num(l.folder_name_length, d.limits.folderNameLength), quotaGraceDays: numOrNull(l.quota_grace_days),
     },
     plans: plans.sort((a, b) => a.rank - b.rank),
     features: {

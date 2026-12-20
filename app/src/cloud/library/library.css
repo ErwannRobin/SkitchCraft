@@ -13,6 +13,9 @@
 .lw-top { flex: none; display: flex; align-items: center; gap: var(--sc-space-3); height: 44px; padding-inline: 16px 10px; background: var(--sc-surface); border-block-end: 1px solid var(--sc-border); }
 .lw-top h2 { margin: 0; font: var(--sc-type-title); font-size: 15px; white-space: nowrap; }
 .lw-chips { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; }
+.lw-storage-chip { padding-inline-end: 4px; }
+.lw-chip-go { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.lw-chip-go:hover { text-decoration: underline; text-underline-offset: 2px; }
 
 /* toolbar */
 .lw-tools { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--sc-space-2); padding: 6px var(--sc-space-3); border-block-end: 1px solid var(--sc-border); }

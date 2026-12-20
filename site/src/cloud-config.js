@@ -123,6 +123,8 @@ export function serviceConfig(env, { origin, lang = "en", t = (s) => s, country 
       folder_name_length: L.folderNameLength,
       tags_per_picture: L.tagsPerPicture,
       tag_name_length: L.tagNameLength,
+      // Days to go under the storage of the plan below after leaving a paid one (the leaving timeline of §3.8)
+      quota_grace_days: L.quotaGraceDays,
     },
     plans: planCatalog(env, country).map((p) => ({ ...p, label: t(p.label) })),
     features: {

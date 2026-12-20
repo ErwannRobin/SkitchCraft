@@ -31,7 +31,8 @@
             "folder_depth": "<integer>",
             "folder_name_length": "<integer>",
             "tags_per_picture": "<integer>",
-            "tag_name_length": "<integer>"
+            "tag_name_length": "<integer>",
+            "quota_grace_days": "<integer>"
           },
           "plans": [
             {
