@@ -1,9 +1,10 @@
-// An English page (/, /privacy, /feedback, /linux, /cloud, /pricing, /terms, /assets) sends a visitor to the same page in their own language when
+// An English page (/, /privacy, /feedback, /linux, /cloud, /cloud/pricing, /terms, /assets, /compare,
+// /changelog, /faq) sends a visitor to the same page in their own language when
 // the site has it. A language picked in the header is kept (sc-lang) and wins, English included. It runs before the
 // first paint; the list is the one of locales/index.js. The page not found is left out: it answers any address.
 (() => {
   const CODES = ['en', 'zh', 'es', 'hi', 'ar', 'pt', 'bn', 'ru', 'ja', 'de', 'fr', 'ko', 'it', 'tr', 'vi', 'id', 'pl', 'nl', 'th', 'uk'];
-  const m = location.pathname.match(/^\/(?:(index|privacy|feedback|linux|cloud|pricing|terms|assets)(?:\.html)?)?$/);
+  const m = location.pathname.match(/^\/(?:(index|privacy|feedback|linux|cloud\/pricing|cloud|terms|assets|compare|changelog|faq)(?:\.html)?)?$/);
   if (!m) return;
   const page = !m[1] || m[1] === 'index' ? '' : m[1];
   let want = null;

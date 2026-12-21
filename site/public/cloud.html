@@ -6,6 +6,7 @@
 <title>SkitchCraft Cloud</title>
 <meta name="description" content="SkitchCraft Cloud turns a picture into a link in one click. See what it gives, how it keeps your pictures private, the plans and the rules.">
 <meta name="theme-color" content="#ffffff">
+<meta name="robots" content="noindex">
 <link rel="canonical" href="https://skitchcraft.com/cloud">
 <link rel="alternate" hreflang="x-default" href="https://skitchcraft.com/cloud">
 <link rel="alternate" hreflang="en" href="https://skitchcraft.com/cloud">
@@ -43,12 +44,13 @@
     <img src="/img/icon.png" width="36" height="36" alt="">
     <span>SkitchCraft</span>
   </a>
-  <nav class="top-nav" aria-label="Sections">
-    <a data-i18n href="/#capture">Capture</a>
-    <a data-i18n href="/#annotate">Annotate</a>
-    <a data-i18n href="/#share">Share</a>
-    <a data-i18n href="/#changes">Since Skitch</a>
-    <a data-i18n href="/#compare">Compare</a>
+  <nav class="top-nav" id="top-nav" aria-label="Sections">
+    <a data-i18n href="/#capture">Features</a>
+    <a data-i18n href="/compare">Compare</a>
+    <a data-i18n href="/changelog">Changelog</a>
+    <a data-i18n href="/faq">FAQ</a>
+    <a class="admin-only" href="/cloud">Cloud</a>
+    <a data-i18n class="admin-only" href="/cloud/pricing">Pricing</a>
   </nav>
   <label class="lang-pick" data-code="en">
     <svg class="lp-globe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>
@@ -78,6 +80,7 @@
   </label>
   <button class="theme-btn" type="button" role="switch" aria-checked="false" aria-label="Dark mode" data-theme-toggle><svg class="th-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg><svg class="th-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z"/></svg></button>
   <a data-i18n class="btn btn-ink" href="/#download">Download</a>
+  <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="top-nav" data-menu><svg viewBox="0 0 24 24" aria-hidden="true"><path class="mb-open" d="M4 7h16M4 12h16M4 17h16"/><path class="mb-close" d="M6 6l12 12M18 6L6 18"/></svg></button>
 </header>
 
 <main class="cs" id="main">
@@ -88,7 +91,7 @@
       <p data-i18n class="cs-lede">Capture your screen, point at what matters, and choose Share link. The link is copied: paste it anywhere and people see the picture at once.</p>
       <div class="cs-row">
         <a data-i18n class="btn btn-pink" href="/#download">Download SkitchCraft</a>
-        <a data-i18n class="btn btn-line" href="/pricing">See plans</a>
+        <a data-i18n class="btn btn-line" href="/cloud/pricing">See plans</a>
       </div>
       <p data-i18n class="cs-fine">Free to start. You can share your first links before you even sign in.</p>
     </div>
@@ -146,7 +149,7 @@ curl -H "Accept: text/markdown" https://skitchcraft.com/s/k7Qm2xTa4b</pre>
         <li class="cs-plan"><h3 data-i18n>Free</h3><ul><li data-i18n>The SkitchCraft strip under each new picture</li><li data-i18n>A picture nobody views for a long time expires</li><li data-i18n>Folders, tags and editable copies</li></ul></li>
         <li class="cs-plan cs-hl"><h3>Pro</h3><ul><li data-i18n>More storage</li><li data-i18n>No strip, also on pictures already shared</li><li data-i18n>Links kept for as long as you subscribe</li></ul></li>
       </ul>
-      <p class="cs-more"><a data-i18n href="/pricing">Compare the plans and the answers about payment</a></p>
+      <p class="cs-more"><a data-i18n href="/cloud/pricing">Compare the plans and the answers about payment</a></p>
     </div>
   </section>
 
@@ -172,7 +175,7 @@ curl -H "Accept: text/markdown" https://skitchcraft.com/s/k7Qm2xTa4b</pre>
         <section><h3 data-i18n>Editable copy</h3><p data-i18n>If you keep an editable copy, the editable file (.skitchcraft) is uploaded too, so you can open and change the drawing on any of your devices. Redactions, and whatever lies under them, are burned into it first. Only you can download it: people with the link see the picture only. It counts toward your storage. Choose it when you share, or make it the default in the app’s Settings.</p></section>
         <section><h3 data-i18n>Your library</h3><p data-i18n>Your library lists every picture you shared, with its views and details: in the app’s Cloud library, and on skitchcraft.com, where you sign in with the e-mail address of your account. There you can copy, rename, download or delete a picture, and download its editable copy.</p></section>
         <section><h3 data-i18n>Limits</h3><ul><li data-i18n data-limit="size">A size and a resolution limit per picture.</li><li data-i18n data-limit="rate">A number of uploads per hour and per day.</li><li data-i18n>Pictures only: no animations or videos.</li></ul></section>
-        <section><h3 data-i18n>Free and Pro</h3><p data-i18n>Free comes with less storage and a thin “Made with SkitchCraft” strip under each new picture. Pro gives more storage, no strip (on pictures shared earlier too), and keeps pictures while you subscribe. Sign in and choose a plan from the Cloud library in the app. The figures are on the <a href="/pricing">pricing page</a>.</p></section>
+        <section><h3 data-i18n>Free and Pro</h3><p data-i18n>Free comes with less storage and a thin “Made with SkitchCraft” strip under each new picture. Pro gives more storage, no strip (on pictures shared earlier too), and keeps pictures while you subscribe. Sign in and choose a plan from the Cloud library in the app. The figures are on the <a href="/cloud/pricing">pricing page</a>.</p></section>
         <section><h3 data-i18n>How long a link lasts</h3><p data-i18n data-limit="expiry">On Free, a link works as long as someone views it from time to time; after a long time without views it expires. On Pro, it stays for as long as you subscribe.</p></section>
         <section><h3 data-i18n>Deleting a link</h3><p data-i18n>Delete a link at any time from your library. The link stops working within minutes.</p></section>
         <section><h3 data-i18n>Reporting a picture</h3><p data-i18n>Every shared picture's page has a report form. Pictures that are illegal or abusive are removed.</p></section>
@@ -185,7 +188,7 @@ curl -H "Accept: text/markdown" https://skitchcraft.com/s/k7Qm2xTa4b</pre>
   <footer class="foot">
     <span>© 2026 SkitchCraft</span>
     <a data-i18n href="/">Back to the home page</a>
-    <a data-i18n href="/pricing">Pricing</a>
+    <a data-i18n class="admin-only" href="/cloud/pricing">Pricing</a>
     <a data-i18n href="/terms">Terms</a>
     <a data-i18n href="/privacy">Privacy policy</a>
     <a data-i18n href="/feedback">Send feedback</a>

@@ -14,8 +14,9 @@
     // the pages the Worker passes on.
     // /s/* and /@*: shared pictures (src/share-public.js). /account/*: the sign-in link's page (src/account.js).
     // /library and /library/*: the web library (src/library.js).
+    // /changelog: the releases and the open ideas, written into public/changelog.html (src/changelog.js).
     // /github: the "Star on GitHub" link, counted, then redirected (src/clicks.js).
-    "run_worker_first": ["/api/*", "/download/*", "/github", "/admin", "/admin/*", "/.well-known/api-catalog", "/", "/*/", "/s/*", "/@*", "/account/*", "/library", "/library/*"]
+    "run_worker_first": ["/api/*", "/download/*", "/github", "/changelog", "/*/changelog", "/admin", "/admin/*", "/.well-known/api-catalog", "/", "/*/", "/s/*", "/@*", "/account/*", "/library", "/library/*"]
   },
   "kv_namespaces": [
     {

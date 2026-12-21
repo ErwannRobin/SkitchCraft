@@ -25,10 +25,31 @@ A one-page site for the public beta, with the download buttons, plus the small b
     `--flatpak` force a package; `--dry-run` only says what it would do. Its downloads are tagged `install-script`.
     `src/linux-pick.test.js` runs it with stand-in commands. `_headers` serves it as plain text.
   - `cloud.html` is `/cloud`, the product page of SkitchCraft Cloud (its address is permanent: the app holds it as
-    `CLOUD_URL`), with the rules of sharing at `/cloud#rules`; `pricing.html` is `/pricing`; `terms.html` is `/terms`,
+    `CLOUD_URL`), with the rules of sharing at `/cloud#rules`; `cloud/pricing.html` is `/cloud/pricing` (`/pricing`, written in released apps,
+    redirects there: `_redirects`); `terms.html` is `/terms`,
     the terms of the service and its paid plans. `cloud-site.js` draws the plans and the figures of `/cloud` and
-    `/pricing` from `GET /api/share/config` with `plans.js` (no DOM, tested in `src/pricing.test.js`); without a script
+    `/cloud/pricing` from `GET /api/share/config` with `plans.js` (no DOM, tested in `src/pricing.test.js`); without a script
     the pages keep plain cards that name no figure. Their look is `cloud-site.css`.
+    **Not announced yet**: both pages are `noindex`, out of the sitemap, and answer at their address (the app opens
+    them), but every link to them, and the home page's Cloud section, has the class `admin-only`. It shows only after
+    a visit to `/admin/` signed in: the Worker then sets the cookie `sc-admin`, a hint that opens nothing, which
+    `theme.js` reads. To announce them: remove `admin-only` and the `noindex` tags, take them out of `UNLISTED` in
+    `scripts/i18n.mjs`, and put them back in `llms.txt`.
+  - `compare.html`, `changelog.html` and `faq.html` (with `pages.css`) are written in every language like the others.
+    On `/<code>/changelog` the Worker takes the release notes of that language and its own words from the page's
+    `<template id="cl-words">`; issue titles stay as written on GitHub. `/compare` names other
+    apps but never links to them (a test checks it); check its claims against their public pages, and update its date,
+    when they change. The structured data of `/faq` repeats
+    its questions (a test checks it).
+  - `/changelog` is filled by the Worker (`src/changelog.js`), with no deploy: the releases from the bucket's notes, and
+    the open issues of the repository by number of 👍, both kept ten minutes in KV. An issue shows when it has the label
+    `enhancement` or `bug` and a maintainer wrote it; one from the feedback form or from somebody else also needs
+    `user-suggestion`. The label `internal` keeps an issue out.
+    Pull request previews have an empty bucket: their workflow writes both lists to
+    `public/changelog-preview.json` (`scripts/changelog-file.mjs`, git-ignored).
+  - The home page's "On this page" pill lists its sections (`data-toc` in `index.html` and `app.js`): add a new
+    section there too.
+  - `nav.js` opens the header's menu on narrow screens and marks the current page.
   - `404.html` is the page not found. Cloudflare serves the nearest `404.html` for any missing address
     (`not_found_handling` in `wrangler.jsonc`), so `/fr/nothing` gets `/fr/404.html`. Every link and file in it is
     absolute, and it is marked `noindex` and left out of the sitemap.
@@ -103,7 +124,7 @@ the feedback page and the Linux downloads follow the same pattern (`/privacy`, `
   (`RTL` holds the right-to-left ones: the page turns, the app's window does not).
 - `npm run i18n` writes `public/<code>/index.html`, `privacy.html`, `feedback.html`, `linux.html` and `404.html` (git-ignored). `npm run dev` and `npm run deploy` run it first. It
   stops on any text that is not marked, or not translated in every language.
-- `public/lang.js` sends a visitor of an English page (`/`, `/privacy`, `/feedback`, `/linux`, `/cloud`, `/pricing`, `/terms`, `/assets`) to the same
+- `public/lang.js` sends a visitor of an English page (`/`, `/privacy`, `/feedback`, `/linux`, `/cloud`, `/cloud/pricing`, `/terms`, `/assets`) to the same
   page in the browser's language when the site has it (`/fr/privacy`…), keeping the query and the fragment. A language
   picked in the header (the globe) is kept and wins, English included. The page not found does not redirect. `npm run i18n` marks the page's own language there and writes `public/sitemap.xml`.
 - `npm test` checks that every locale file has exactly the page's keys, with the same `{placeholders}` and markup.

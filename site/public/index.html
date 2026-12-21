@@ -98,85 +98,6 @@
       "publisher": {
         "@id": "https://skitchcraft.com/#organization"
       }
-    },
-    {
-      "@type": "FAQPage",
-      "url": "https://skitchcraft.com/",
-      "inLanguage": "en",
-      "mainEntity": [
-        {
-          "@type": "Question",
-          "name": "What is SkitchCraft?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "A screenshot app that also records your screen, for macOS, Windows and Linux. You capture, annotate and share pictures, videos and PDFs. It is what Skitch would look like today."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "Is SkitchCraft free?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Yes. The app is free and open source. Sharing a picture as a link with SkitchCraft Cloud is free too; its Pro plan removes the strip, gives more storage and keeps your links for as long as you subscribe."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "Can SkitchCraft replace Skitch?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Yes. It keeps the quick capture, arrows and sharing of Skitch, and adds screen recording, PDF editing, Linux and Windows. It is an independent project, not made by Evernote."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "Which systems does SkitchCraft run on?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "macOS, Windows and Linux. To record the screen on Windows and Linux, ffmpeg must be installed. Removing a background and copying text from a picture work on macOS only for now."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "Can SkitchCraft record my screen?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Yes. Record a region, a window or the whole screen, with your microphone and your camera in a bubble, and draw on the screen while it records. Then trim the video and annotate it."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "Does SkitchCraft upload my screenshots?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Only when you choose Share link: that picture goes to SkitchCraft Cloud and gets a link. Everything else stays on your computer, and you can also share through your own apps and folders, such as Mail, Messages, AirDrop, iCloud Drive or Dropbox."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "Do I need an account?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Not to use the app. An account is only for SkitchCraft Cloud: it gathers your links from all your devices, and Pro needs one. Your first links work before you sign in."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "How do I hide private details?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Use the redact tool, as a rectangle or a circle. Pixelate turns the area into blocks: good for a name or a face. Blend fills it with the colours around it, so nothing of the original is left: use it for passwords and keys."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "How do I get SkitchCraft?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Download it from this page, for macOS, Windows or Linux. It is free, in public beta, and it updates itself."
-          }
-        }
-      ]
     }
   ]
 }
@@ -198,14 +119,15 @@
     <img src="/img/icon.png" width="36" height="36" alt="">
     <span>SkitchCraft</span>
   </a>
-  <nav class="top-nav" aria-label="Sections">
-    <a data-i18n href="#capture">Capture</a>
-    <a data-i18n href="#annotate">Annotate</a>
-    <a data-i18n href="#share">Share</a>
-    <a data-i18n href="#changes">Since Skitch</a>
-    <a data-i18n href="#compare">Compare</a>
-  </nav>
   <button class="kbd-btn" type="button" data-open-palette aria-label="Open the command palette"><kbd data-mod>⌘</kbd><kbd>K</kbd></button>
+  <nav class="top-nav" id="top-nav" aria-label="Sections">
+    <a data-i18n href="#capture">Features</a>
+    <a data-i18n href="/compare">Compare</a>
+    <a data-i18n href="/changelog">Changelog</a>
+    <a data-i18n href="/faq">FAQ</a>
+    <a class="admin-only" href="/cloud">Cloud</a>
+    <a data-i18n class="admin-only" href="/cloud/pricing">Pricing</a>
+  </nav>
   <label class="lang-pick" data-code="en">
     <svg class="lp-globe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>
     <svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
@@ -234,6 +156,7 @@
   </label>
   <button class="theme-btn" type="button" role="switch" aria-checked="false" aria-label="Dark mode" data-theme-toggle><svg class="th-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg><svg class="th-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z"/></svg></button>
   <a data-i18n class="btn btn-ink" href="#download">Download</a>
+  <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="top-nav" data-menu><svg viewBox="0 0 24 24" aria-hidden="true"><path class="mb-open" d="M4 7h16M4 12h16M4 17h16"/><path class="mb-close" d="M6 6l12 12M18 6L6 18"/></svg></button>
 </header>
 
 <main id="main">
@@ -382,7 +305,7 @@
   </div>
 </section>
 
-<section class="band band-light" id="cloud" aria-labelledby="cloud-title">
+<section class="band band-light admin-only" id="cloud" aria-labelledby="cloud-title">
   <div class="wrap duo">
     <div class="split-text">
       <p class="cloud-eyebrow">SkitchCraft Cloud</p>
@@ -394,7 +317,7 @@
       </ul>
       <div class="cloud-row">
         <a data-i18n class="btn btn-ink" href="/cloud">About SkitchCraft Cloud</a>
-        <a data-i18n class="btn btn-line" href="/pricing">See plans</a>
+        <a data-i18n class="btn btn-line" href="/cloud/pricing">See plans</a>
       </div>
     </div>
     <div class="cloud-chat" aria-hidden="true">
@@ -404,44 +327,6 @@
   </div>
 </section>
 
-<section class="band band-night" id="changes" aria-labelledby="changes-title">
-  <div class="wrap">
-    <div class="chapter">
-      <h2 data-i18n id="changes-title">What changed since Skitch.</h2>
-      <p data-i18n>If you used Skitch, you already know your way around. Here is what is new.</p>
-    </div>
-    <div class="diff">
-      <section class="diff-col" aria-labelledby="d-changed">
-        <h3 data-i18n id="d-changed"><span class="diff-mark" aria-hidden="true">~</span>Changed</h3>
-        <ul>
-          <li data-i18n>One window became two modes: simple, and advanced on a switch</li>
-          <li data-i18n>Hide details by pixelating them or blending them away, as a rectangle or a circle</li>
-          <li data-i18n>Arrows bend into a curve</li>
-          <li data-i18n>Undo is a history you can jump around in, or fork into a new window</li>
-          <li data-i18n>Saved documents stay editable, and other apps can still open them</li>
-          <li data-i18n>PDFs have real text you can search and edit</li>
-          <li data-i18n>Share through your own apps and folders, or as a link</li>
-          <li data-i18n>Nothing to sign up for: open the app and start</li>
-        </ul>
-      </section>
-      <section class="diff-col diff-add" aria-labelledby="d-added">
-        <h3 data-i18n id="d-added"><span class="diff-mark" aria-hidden="true">+</span>Added</h3>
-        <ul>
-          <li data-i18n>Screen recording with microphone and a camera bubble</li>
-          <li data-i18n>Drawing on the screen while it records</li>
-          <li data-i18n>Trim and annotate videos; annotate GIF, APNG and WebP animations</li>
-          <li data-i18n>Linux, and Windows again</li>
-          <li data-i18n>Step numbers and emoji stickers</li>
-          <li data-i18n>Straighten, perspective, colour adjustments, upscale 2× and 4×</li>
-          <li data-i18n>Remove a background and copy text from a picture, on macOS</li>
-          <li data-i18n>Folder filmstrip and grid, side-by-side compare, EXIF inspector</li>
-          <li data-i18n>A command palette and single-letter tool keys</li>
-        </ul>
-      </section>
-    </div>
-    <p data-i18n class="keys-line">Every action is one <span class="keycap"><kbd data-mod>⌘</kbd><kbd>K</kbd></span> away. The app has a command palette and so does this page: press it now, or <button class="linkish" type="button" data-open-palette>open it with a click</button>.</p>
-  </div>
-</section>
 
 <section class="band band-light" id="tour" aria-labelledby="tour-title">
   <div class="wrap">
@@ -464,73 +349,9 @@
   </div>
 </section>
 
-<section class="band band-light band-tight" id="compare" aria-labelledby="compare-title">
-  <div class="wrap">
-    <div class="chapter">
-      <h2 data-i18n id="compare-title">How it compares.</h2>
-    </div>
-    <div class="vs" role="group" aria-label="Compare SkitchCraft with">
-      <button data-i18n type="button" data-vs="all" aria-pressed="true">All five</button>
-      <button type="button" data-vs="1" aria-pressed="false">Skitch</button>
-      <button type="button" data-vs="2" aria-pressed="false">CleanShot X</button>
-      <button type="button" data-vs="3" aria-pressed="false">Shottr</button>
-      <button type="button" data-vs="4" aria-pressed="false">Flameshot</button>
-      <button type="button" data-vs="5" aria-pressed="false">ShareX</button>
-    </div>
-    <div class="table-scroll">
-      <table class="cmp" data-cmp>
-        <caption data-i18n class="sr">Feature comparison between SkitchCraft and five other screenshot apps</caption>
-      </table>
-    </div>
-    <p data-i18n class="cmp-notes"><span class="mk mk-yes" aria-hidden="true"></span> yes <span class="mk mk-part" aria-hidden="true"></span> partly <span class="mk mk-no" aria-hidden="true"></span> no. Skitch for Windows was discontinued and the Mac app is no longer updated. Shottr is free with an optional paid licence. Copying text from a picture works on macOS only for now. SkitchCraft needs ffmpeg installed to record on Windows and Linux. Based on each product’s public documentation in November 2026.</p>
-  </div>
-</section>
-
-<section class="band band-light band-tight" id="faq" aria-labelledby="faq-title">
-  <div class="wrap">
-    <div class="chapter">
-      <h2 data-i18n id="faq-title">Questions and answers.</h2>
-    </div>
-    <div class="faq">
-      <details>
-        <summary data-i18n>What is SkitchCraft?</summary>
-        <p data-i18n>A screenshot app that also records your screen, for macOS, Windows and Linux. You capture, annotate and share pictures, videos and PDFs. It is what Skitch would look like today.</p>
-      </details>
-      <details>
-        <summary data-i18n>Is SkitchCraft free?</summary>
-        <p data-i18n>Yes. The app is free and open source. Sharing a picture as a link with SkitchCraft Cloud is free too; its Pro plan removes the strip, gives more storage and keeps your links for as long as you subscribe.</p>
-      </details>
-      <details>
-        <summary data-i18n>Can SkitchCraft replace Skitch?</summary>
-        <p data-i18n>Yes. It keeps the quick capture, arrows and sharing of Skitch, and adds screen recording, PDF editing, Linux and Windows. It is an independent project, not made by Evernote.</p>
-      </details>
-      <details>
-        <summary data-i18n>Which systems does SkitchCraft run on?</summary>
-        <p data-i18n>macOS, Windows and Linux. To record the screen on Windows and Linux, ffmpeg must be installed. Removing a background and copying text from a picture work on macOS only for now.</p>
-      </details>
-      <details>
-        <summary data-i18n>Can SkitchCraft record my screen?</summary>
-        <p data-i18n>Yes. Record a region, a window or the whole screen, with your microphone and your camera in a bubble, and draw on the screen while it records. Then trim the video and annotate it.</p>
-      </details>
-      <details>
-        <summary data-i18n>Does SkitchCraft upload my screenshots?</summary>
-        <p data-i18n>Only when you choose Share link: that picture goes to SkitchCraft Cloud and gets a link. Everything else stays on your computer, and you can also share through your own apps and folders, such as Mail, Messages, AirDrop, iCloud Drive or Dropbox.</p>
-      </details>
-      <details>
-        <summary data-i18n>Do I need an account?</summary>
-        <p data-i18n>Not to use the app. An account is only for SkitchCraft Cloud: it gathers your links from all your devices, and Pro needs one. Your first links work before you sign in.</p>
-      </details>
-      <details>
-        <summary data-i18n>How do I hide private details?</summary>
-        <p data-i18n>Use the redact tool, as a rectangle or a circle. Pixelate turns the area into blocks: good for a name or a face. Blend fills it with the colours around it, so nothing of the original is left: use it for passwords and keys.</p>
-      </details>
-      <details>
-        <summary data-i18n>How do I get SkitchCraft?</summary>
-        <p data-i18n>Download it from this page, for macOS, Windows or Linux. It is free, in public beta, and it updates itself.</p>
-      </details>
-    </div>
-  </div>
-</section>
+<div class="band band-light more-links">
+  <p class="wrap" data-i18n>Coming from Skitch? <a href="/compare">See the comparison</a>. Questions? <a href="/faq">Read the FAQ</a>.</p>
+</div>
 
 <section class="band band-canvas closing" id="join">
   <div class="wrap closing-in">
@@ -564,6 +385,9 @@
   <p class="wrap foot-badge"><a href="https://macnative.io/apps/skitchcraft?utm_source=macnative-badge&amp;utm_medium=referral" target="_blank" rel="noopener"><img src="https://macnative.io/badge?kind=listed&amp;theme=default&amp;slug=skitchcraft" alt="Listed on MacNative" width="212" height="58" /></a><a href="https://builtbyindies.com/products/skitchcraft?utm_source=badge&utm_medium=embed&utm_campaign=live" target="_blank"><img src="https://builtbyindies.com/badge/3bb34c6d-c651-4120-bfe2-025850712a99.svg?count=0" alt="BuiltByIndies" height="60" /></a></p>
   <footer class="wrap foot">
     <span>© 2026 SkitchCraft</span>
+    <a data-i18n href="/compare">Compare</a>
+    <a data-i18n href="/changelog">Changelog</a>
+    <a data-i18n href="/faq">FAQ</a>
     <a data-i18n href="/privacy">Privacy policy</a>
     <a data-i18n href="/assets">Assets</a>
     <span class="foot-social">
@@ -575,6 +399,19 @@
 </section>
 
 </main>
+
+<nav class="toc" aria-label="On this page" data-toc>
+  <button type="button" aria-expanded="false" aria-controls="toc-list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg><span data-i18n>On this page</span><b data-toc-now></b></button>
+  <ul id="toc-list">
+    <li><a data-i18n href="#modes">Modes</a></li>
+    <li><a data-i18n href="#capture">Capture</a></li>
+    <li><a data-i18n href="#annotate">Annotate</a></li>
+    <li><a data-i18n href="#pdf">PDFs</a></li>
+    <li><a data-i18n href="#share">Share</a></li>
+    <li><a class="admin-only" href="#cloud">Cloud</a></li>
+    <li><a data-i18n href="#tour">Interface</a></li>
+  </ul>
+</nav>
 
 <dialog class="cmdk" id="cmdk" aria-label="Command palette">
   <input type="text" placeholder="Type a command" data-palette-input autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list">

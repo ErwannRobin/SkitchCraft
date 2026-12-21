@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  issues: read
 
 concurrency:
   group: preview-site-${{ github.event.pull_request.number }}
@@ -43,6 +44,12 @@ jobs:
       - run: npm ci
       - if: github.event.action != 'closed'
         run: npm run i18n
+      # The changelog page's lists: a preview has no releases and no GitHub token of its own.
+      - if: github.event.action != 'closed'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/changelog-file.mjs
       - name: Deploy the preview
         id: deploy
         if: github.event.action != 'closed'

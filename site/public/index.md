@@ -54,14 +54,6 @@ Your picture goes straight from your computer to where you send it. Want a link 
 on SkitchCraft Cloud and copies its link. Drag the tab at the bottom of the window into a chat, and the picture goes with
 its marks.
 
-## SkitchCraft Cloud: a link for every picture, in one click.
-
-- Share link copies the link: paste it in any chat and the picture shows at once.
-- What you hide is burned in before the upload.
-- Your links in a library on all your devices, with folders and tags.
-
-[About SkitchCraft Cloud](https://skitchcraft.com/cloud) · [See plans](https://skitchcraft.com/pricing)
-
 ## What changed since Skitch.
 
 If you used Skitch, you already know your way around. Here is what is new.
@@ -101,28 +93,6 @@ If you used Skitch, you already know your way around. Here is what is new.
   date, size or dimensions.
 - **Command palette:** every action in the app is in this list, with its shortcut next to it.
 - **Start screen:** open, paste or start blank. The camera and microphone switches are for the next recording.
-
-## How it compares.
-
-| | SkitchCraft | Skitch | CleanShot X | Shottr | Flameshot | ShareX |
-|---|---|---|---|---|---|---|
-| macOS | yes | yes | yes | yes | yes | no |
-| Windows | yes | yes | no | no | yes | yes |
-| Linux | yes | no | no | no | yes | no |
-| Free | yes | yes | no | partly | yes | yes |
-| Open source | yes | no | no | no | yes | yes |
-| Still being updated | yes | no | yes | yes | yes | yes |
-| Screen recording | yes | no | yes | no | no | yes |
-| Microphone and camera bubble | yes | no | yes | no | no | partly |
-| Open and annotate GIFs and videos | yes | no | no | no | no | no |
-| Edit the text of a PDF | yes | no | no | no | no | no |
-| Folder viewer with filmstrip and grid | yes | no | no | no | no | no |
-| Copy text from a picture | partly | no | yes | yes | no | yes |
-| Scrolling capture | no | no | yes | yes | no | yes |
-
-Skitch for Windows was discontinued and the Mac app is no longer updated. Shottr is free with an optional paid licence.
-Copying text from a picture works on macOS only for now. SkitchCraft needs ffmpeg installed to record on Windows and
-Linux. Based on each product’s public documentation in November 2026.
 
 ## Questions and answers.
 
@@ -185,3 +155,6 @@ address for this only. Ask us to remove it at any time.
 
 SkitchCraft is an independent project. It is not affiliated with Evernote, Skitch or any other product named on this
 page. Skitch is a trademark of its owner. © 2026 SkitchCraft.
+
+More: [compare with other apps](https://skitchcraft.com/compare) · [changelog](https://skitchcraft.com/changelog) ·
+[questions and answers](https://skitchcraft.com/faq)

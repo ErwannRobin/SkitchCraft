@@ -6,21 +6,21 @@
 > with a paid Pro plan (no strip, more storage, links kept while subscribed). It is in public beta: anyone can download
 > it, and it updates itself.
 
-The site is one page, in 20 languages. The page also answers in Markdown (in English) when asked: send
+The home page is in 20 languages. It also answers in Markdown (in English) when asked: send
 `Accept: text/markdown`.
 
 ## Pages
 
-- [Home page (Markdown)](https://skitchcraft.com/index.md): what the app does, what changed since Skitch, and how it
-  compares with Skitch, CleanShot X, Shottr, Flameshot and ShareX
+- [Home page (Markdown)](https://skitchcraft.com/index.md): what the app does and what changed since Skitch
 - [Home page (HTML)](https://skitchcraft.com/): the same, with live demos; other languages at `/<code>/` (`/fr/`,
   `/ja/`…), listed in the [sitemap](https://skitchcraft.com/sitemap.xml)
 - [Privacy policy](https://skitchcraft.com/privacy): what the site, the app's feedback form and link sharing collect
 - [Send feedback](https://skitchcraft.com/feedback): a form to send the team a bug report, an idea or praise
-- [SkitchCraft Cloud](https://skitchcraft.com/cloud): sharing a picture by link: what it gives, the privacy stance, the
-  plans and the rules (what is public, the limits, how long a link lasts, how to delete or report)
-- [Pricing](https://skitchcraft.com/pricing): the Free and Pro plans, monthly or yearly, drawn from the service's
-  configuration (`GET https://skitchcraft.com/api/share/config`: plans, prices, storage, limits)
+- [Compare](https://skitchcraft.com/compare): SkitchCraft beside Skitch, CleanShot X, Shottr, Flameshot and ShareX
+  (English)
+- [Changelog](https://skitchcraft.com/changelog): what each release brought, and the open ideas to vote for (English).
+  The releases as JSON: `https://skitchcraft.com/download/releases.json`
+- [Questions and answers](https://skitchcraft.com/faq): systems, privacy, files, updates (English)
 - [Terms of SkitchCraft Cloud](https://skitchcraft.com/terms): using the service, the paid plans, cancelling, refunds
   and the contact point for reports
 - [Assets](https://skitchcraft.com/assets): screenshots (light and dark) and app icons to download

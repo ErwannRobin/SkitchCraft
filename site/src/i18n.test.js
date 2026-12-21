@@ -18,7 +18,7 @@ const feedback = await readFile(`${PUBLIC}feedback.html`, 'utf8');
 const linux = await readFile(`${PUBLIC}linux.html`, 'utf8');
 const cloud = await readFile(`${PUBLIC}cloud.html`, 'utf8');
 const assets = await readFile(`${PUBLIC}assets.html`, 'utf8');
-const pricing = await readFile(`${PUBLIC}pricing.html`, 'utf8');
+const pricing = await readFile(`${PUBLIC}cloud/pricing.html`, 'utf8');
 const terms = await readFile(`${PUBLIC}terms.html`, 'utf8');
 
 test('the pages have no text outside data-i18n', () => {
@@ -65,10 +65,6 @@ for (const code of codes) {
     assert.match(out, new RegExp(`<a [^>]*href="/${code}/privacy"`));
     assert.ok(out.includes(ogLocales(code)), `${code}: og:locale`);
     for (const tag of ['property="og:image"', 'name="twitter:image"']) assert.ok(out.includes(`<meta ${tag} content="${ogImage(code)}">`), `${code}: ${tag}`);
-    const faq = structuredData(out)['@graph'].find((n) => n['@type'] === 'FAQPage');
-    assert.equal(faq.inLanguage, code);
-    assert.equal(faq.url, `https://skitchcraft.com/${code}/`);
-    assert.deepEqual(faq.mainEntity.map((q) => [q.name, q.acceptedAnswer.text]), visibleFaq(out));
   });
 
   test(`${code}: the privacy policy is written, and its links stay in the language`, async () => {
@@ -110,16 +106,16 @@ for (const code of codes) {
     assert.match(out, new RegExp(`<link rel="canonical" href="https://skitchcraft.com/${code}/cloud">`));
     assert.doesNotMatch(out, /href="\/(privacy|feedback|cloud)?"/);
     assert.match(out, new RegExp(`<a href="/${code}/privacy">`));
-    assert.match(out, new RegExp(`<a data-i18n class="btn btn-line" href="/${code}/pricing">`));
+    assert.match(out, new RegExp(`<a data-i18n class="btn btn-line" href="/${code}/cloud/pricing">`));
     assert.match(out, new RegExp(`<a href="/${code}/terms">`));
     assert.match(out, new RegExp(`<link rel="modulepreload" href="/locales/${code}.js">`));
     assert.equal(out.match(/ selected>/g).length, 1);
   });
 
   test(`${code}: the pricing page is written, and its links stay in the language`, async () => {
-    const out = renderPage(pricing, parsePage(pricing), code, await loadLocale(code), 'pricing');
+    const out = renderPage(pricing, parsePage(pricing), code, await loadLocale(code), 'cloud/pricing');
     assert.match(out, new RegExp(`<html lang="${code}"${RTL.has(code) ? ' dir="rtl"' : ''}>`));
-    assert.match(out, new RegExp(`<link rel="canonical" href="https://skitchcraft.com/${code}/pricing">`));
+    assert.match(out, new RegExp(`<link rel="canonical" href="https://skitchcraft.com/${code}/cloud/pricing">`));
     assert.doesNotMatch(out, /href="\/(privacy|feedback|cloud|pricing|terms)?"/);
     assert.match(out, new RegExp(`<a href="/${code}/terms">`));
     assert.match(out, /<script type="module" src="\/cloud-site\.js">/);
@@ -132,7 +128,7 @@ for (const code of codes) {
     assert.match(out, new RegExp(`<link rel="canonical" href="https://skitchcraft.com/${code}/terms">`));
     assert.doesNotMatch(out, /href="\/(privacy|feedback|cloud|pricing|terms)?"/);
     assert.match(out, new RegExp(`<a href="/${code}/cloud#rules">`));
-    assert.match(out, new RegExp(`<a href="/${code}/pricing">`));
+    assert.match(out, new RegExp(`<a href="/${code}/cloud/pricing">`));
     assert.equal(out.match(/ selected>/g).length, 1);
   });
 
@@ -147,16 +143,8 @@ for (const code of codes) {
   });
 }
 
-// The questions and answers of the FAQ section, as the page shows them.
-function visibleFaq(page) {
-  return [...page.matchAll(/<summary data-i18n>([\s\S]*?)<\/summary>\s*<p data-i18n>([\s\S]*?)<\/p>/g)].map((m) => [normalize(m[1]), normalize(m[2])]);
-}
-
 test('the structured data repeats what the page shows', () => {
   const graph = structuredData(html)['@graph'];
-  const faq = graph.find((n) => n['@type'] === 'FAQPage');
-  assert.ok(visibleFaq(html).length >= 5);
-  assert.deepEqual(faq.mainEntity.map((q) => [q.name, q.acceptedAnswer.text]), visibleFaq(html));
   const app = graph.find((n) => n['@type'] === 'SoftwareApplication');
   assert.equal(app.description, html.match(/<meta name="description" content="([^"]+)">/)[1]);
   const org = graph.find((n) => n['@type'] === 'Organization');
@@ -190,15 +178,20 @@ test('the Linux downloads have the privacy policy header, and are in the sitemap
   assert.match(sitemap(), /<loc>https:\/\/skitchcraft\.com\/fr\/linux<\/loc>/);
 });
 
-test('the Cloud page has the privacy policy header, and is in the sitemap', () => {
+test('the Cloud and pricing pages have the privacy policy header, and stay out of search and of the sitemap', () => {
   const header = (s) => s.match(/<header class="top">[\s\S]*?<\/header>/)[0];
-  assert.equal(header(cloud), header(privacy));
-  assert.match(sitemap(), /<loc>https:\/\/skitchcraft\.com\/cloud<\/loc>/);
+  for (const [name, page] of Object.entries({ cloud, 'cloud/pricing': pricing })) {
+    assert.equal(header(page), header(privacy), name);
+    assert.match(page, /<meta name="robots" content="noindex">/, name);
+    assert.deepEqual([...page.matchAll(/<link rel="alternate" hreflang="([a-z]{2})" href="([^"]+)"/g)].map((m) => [m[1], m[2]]),
+      LANGUAGES.map((l) => [l.code, `https://skitchcraft.com/${l.code === 'en' ? '' : `${l.code}/`}${name}`]), name);
+  }
+  assert.doesNotMatch(sitemap(), /\/cloud/);
 });
 
-test('the pricing page and the terms have the privacy policy header, and are in the sitemap', () => {
+test('the terms have the privacy policy header, and are in the sitemap', () => {
   const header = (s) => s.match(/<header class="top">[\s\S]*?<\/header>/)[0];
-  for (const [name, page] of Object.entries({ pricing, terms })) {
+  for (const [name, page] of Object.entries({ terms })) {
     assert.equal(header(page), header(privacy), name);
     assert.match(sitemap(), new RegExp(`<loc>https://skitchcraft\\.com/${name}</loc>`));
     assert.match(sitemap(), new RegExp(`<loc>https://skitchcraft\\.com/ja/${name}</loc>`));
@@ -266,11 +259,42 @@ test('every English page but the page not found sends a visitor to their languag
   assert.equal(run('/feedback', ['nb-NO', 'ja']), '/ja/feedback');
   assert.equal(run('/cloud.html', ['zh-Hans-CN']), '/zh/cloud');
   assert.equal(run('/assets', ['es'], null, '?theme=dark'), '/es/assets?theme=dark');
-  assert.equal(run('/pricing', ['de-DE']), '/de/pricing');
+  assert.equal(run('/cloud/pricing', ['de-DE']), '/de/cloud/pricing');
   assert.equal(run('/terms', ['ar']), '/ar/terms');
   assert.equal(run('/', ['nb-NO']), null);
   assert.equal(run('/', ['fr'], 'en'), null);
   assert.equal(run('/', ['en'], 'ko'), '/ko/');
   assert.equal(run('/fr/', ['de']), null);
   assert.equal(run('/s/abc', ['de']), null);
+});
+
+test('/pricing, written in released apps, leads to the new address in every language', async () => {
+  const lines = (await readFile(`${PUBLIC}_redirects`, 'utf8')).split('\n').filter((l) => l.startsWith('/'));
+  assert.deepEqual(lines.sort(), LANGUAGES.map(({ code }) => (code === 'en' ? '' : `/${code}`)).map((p) => `${p}/pricing ${p}/cloud/pricing 302`).sort());
+});
+
+test('every link to a page not announced yet, outside those pages and the rules the privacy policy cites, is for a signed-in admin', async () => {
+  for (const name of ['index', 'privacy', 'feedback', 'linux', 'assets', '404']) {
+    const page = (await readFile(`${PUBLIC}${name}.html`, 'utf8')).replace(/<section [^>]*admin-only[\s\S]*?<\/section>/, '');
+    for (const [tag] of page.matchAll(/<a [^>]*href="\/(?:cloud|pricing)(?!#rules)[^>]*>/g)) assert.match(tag, /class="[^"]*admin-only/, `${name}: ${tag}`);
+  }
+});
+
+test('the comparison, the changelog and the FAQ are written in every language, their links and structured data with them', async () => {
+  for (const name of ['compare', 'changelog', 'faq']) {
+    const source = await readFile(`${PUBLIC}${name}.html`, 'utf8');
+    const page = parsePage(source);
+    for (const code of codes) {
+      const out = renderPage(source, page, code, await loadLocale(code), name);
+      assert.ok(out.includes(`<link rel="canonical" href="https://skitchcraft.com/${code}/${name}">`), `${code}/${name}`);
+      assert.doesNotMatch(out, /<a [^>]*href="\/(compare|changelog|faq)["#?]/, `${code}/${name}`);
+      const graph = structuredData(out)['@graph'];
+      assert.equal(graph[0].itemListElement[1].item, `https://skitchcraft.com/${code}/${name}`);
+      const faq = graph.find((n) => n['@type'] === 'FAQPage');
+      if (!faq) continue;
+      const text = (s) => normalize(s.replace(/<[^>]+>/g, ''));
+      const shown = [...out.matchAll(/<summary[^>]*>([\s\S]*?)<\/summary>\s*<p[^>]*>([\s\S]*?)<\/p>/g)].map((m) => [text(m[1]), text(m[2])]);
+      assert.deepEqual(faq.mainEntity.map((q) => [q.name, q.acceptedAnswer.text]), shown, code);
+    }
+  }
 });

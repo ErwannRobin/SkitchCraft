@@ -12,6 +12,11 @@ public/*/feedback.html
 public/*/linux.html
 public/*/cloud.html
 public/*/assets.html
-public/*/pricing.html
+public/*/cloud/pricing.html
 public/*/terms.html
+public/*/compare.html
+public/*/changelog.html
+public/*/faq.html
 public/sitemap.xml
+# the changelog of a pull request preview, written by scripts/changelog-file.mjs
+public/changelog-preview.json
