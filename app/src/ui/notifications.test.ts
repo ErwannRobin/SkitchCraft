@@ -62,6 +62,14 @@ describe('notification centre sections', () => {
     clearType('save');
     expect(notificationsNow().entries.map((x) => x.type)).toEqual(['capture', 'capture']);
   });
+  it('collapses consecutive identical entries, counting a muted one once until read', () => {
+    setPolicy('clipboard', 'mute');
+    record('clipboard', 'Copied'); record('clipboard', 'Copied');
+    expect(notificationsNow().entries).toHaveLength(1);
+    expect(notificationsNow().unread).toBe(1);
+    record('clipboard', 'Copied', 'other');
+    expect(notificationsNow().entries).toHaveLength(2);
+  });
   it('draws only the error type as an error, and drops hidden types', () => {
     record('error', 'Boom'); record('edit', 'Done');
     expect(notificationsNow().entries.map((x) => x.kind)).toEqual(['error', 'info']);
