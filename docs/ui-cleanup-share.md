@@ -12,6 +12,9 @@ User requests (2026-11-22):
 8. The export sheet shows (or estimates) the size of what will be written, for every choice.
 9. The export sheet can send the picture: system services (AirDrop, Mail, Messages, Notes, Photos… — macOS), common social networks, cloud providers.
 
+> Changed by issue #306: the sheet below is now two sheets, Save As (formats) and Export (share tiles). See
+> "Save semantics" in [p0-completion.md](p0-completion.md).
+
 ## Ownership
 
 | Owner | Files |

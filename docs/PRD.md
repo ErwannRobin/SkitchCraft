@@ -950,7 +950,8 @@ The interface should reveal advanced controls only when relevant.
 |---|---|
 | Open | Cmd/Ctrl + O |
 | Save | Cmd/Ctrl + S |
-| Save As / Export | Cmd/Ctrl + Shift + S |
+| Save As | Cmd/Ctrl + Shift + S |
+| Export (share) | Cmd/Ctrl + Shift + E |
 | Undo | Cmd/Ctrl + Z |
 | Redo | Cmd/Ctrl + Shift + Z |
 | Copy | Cmd/Ctrl + C |
