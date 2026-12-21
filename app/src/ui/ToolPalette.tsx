@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import { t } from '../i18n';
 import {
   OUTLINE_CHOICES, PALETTE, PALETTE_TOOLS, TOOL_KEYS, TOOLS_WITH_VARIANTS,
@@ -28,6 +28,27 @@ const DISABLED_STYLE = { opacity: 0.38, cursor: 'default' } as const;
 const rgb = (c: Color) => `rgb(${c.r}, ${c.g}, ${c.b})`;
 const sameColor = (a: Color, b: Color) => a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
 type StylePatch = Parameters<AnnotatorApi['setStyle']>[0];
+
+/** Places a flyout next to its button, in window coordinates: the strip scrolls, so a flyout positioned inside it would be
+ *  cut off. It stays inside the window and follows the strip while it scrolls. */
+function Flyout({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const host = ref.current, pop = host?.firstElementChild as HTMLElement | null, wrap = host?.parentElement;
+    if (!pop || !wrap) return;
+    const place = () => {
+      const r = wrap.getBoundingClientRect();
+      pop.style.left = `${r.right + 7}px`;
+      pop.style.top = `${Math.max(4, Math.min(r.top, window.innerHeight - pop.offsetHeight - 4))}px`;
+    };
+    place();
+    const strip = wrap.closest('.palette');
+    strip?.addEventListener('scroll', place);
+    window.addEventListener('resize', place);
+    return () => { strip?.removeEventListener('scroll', place); window.removeEventListener('resize', place); };
+  });
+  return <div ref={ref} className="flyout-host">{children}</div>;
+}
 
 function ToolButton({ tool, annot, disabled }: { tool: ToolId; annot: AnnotatorApi; disabled?: boolean }) {
   useKeysShown(); // tooltips follow the "Show shortcuts" switch
@@ -82,6 +103,7 @@ function ToolButton({ tool, annot, disabled }: { tool: ToolId; annot: AnnotatorA
         <ToolIcon tool={tool} shape={st.shape} pen={st.pen} redact={st.redact} />
       </button>
       {open && variants && !disabled && (
+        <Flyout>
         <PopList label={`${TOOL_LABEL[tool]} variants`} cols={list.length + (tool === 'shape' ? 2 : 0)} className="side flyout">
           {list.map((v) => (
             <button key={v.id} type="button" data-item role="menuitemradio" aria-checked={v.checked} aria-label={t(v.label)} title={t(v.label)} className="pop-item icon-item" onClick={() => choose(v.patch)}>
@@ -95,6 +117,7 @@ function ToolButton({ tool, annot, disabled }: { tool: ToolId; annot: AnnotatorA
             </button>
           ))}
         </PopList>
+        </Flyout>
       )}
     </div>
   );
@@ -127,6 +150,7 @@ function ColorWell({ label, choices, value, onPick, ring, disabled }: {
         {ring ? <RingSwatch color={value} /> : <Swatch color={value} />}
       </button>
       {pop.open && !disabled && !custom && (
+        <Flyout>
         <PopList label={label} cols={Math.min(choices.length + 2, 6)} className="side flyout swatches">
           {choices.map((p) => (
             <button key={p.name} type="button" data-item role="menuitemradio" aria-checked={sameColor(p.color, value)} aria-label={t(p.name)} title={t(p.name)} className="pop-item swatch-item"
@@ -142,11 +166,14 @@ function ColorWell({ label, choices, value, onPick, ring, disabled }: {
             <PipetteIcon />
           </button>
         </PopList>
+        </Flyout>
       )}
       {pop.open && !disabled && custom && (
+        <Flyout>
         <div className="pop side flyout cp-flyout" role="dialog" aria-label={t('Custom colour')}>
           <ColorPicker value={value} onPick={onPick} onDone={() => pop.close()} onPipette={pipette} />
         </div>
+        </Flyout>
       )}
     </div>
   );
@@ -166,6 +193,7 @@ function SizeWell({ annot, size: current, ctx, glyph, disabled }: { annot: Annot
         <LineWeightIcon />
       </button>
       {size.open && ctx && !off && (
+        <Flyout>
         <PopList label={t(ctx.label)} cols={SIZE_IDS.length} className="side flyout">
           {SIZE_IDS.map((id) => (
             <button key={id} type="button" data-item role="menuitemradio" aria-checked={current === id} aria-label={t(SIZE_NAMES[id])} title={`${t(ctx.label)}: ${t(SIZE_NAMES[id])}`} className="pop-item size-item"
@@ -174,6 +202,7 @@ function SizeWell({ annot, size: current, ctx, glyph, disabled }: { annot: Annot
             </button>
           ))}
         </PopList>
+        </Flyout>
       )}
     </div>
   );

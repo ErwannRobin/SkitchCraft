@@ -132,7 +132,7 @@ interface CompareState { left: ImageSummary; right: ImageSummary }
 type Overlay = { kind: 'palette' } | { kind: 'shortcuts' } | { kind: 'menu'; x: number; y: number; entries: MenuEntry[] } | null;
 
 const EDGES: Edge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
-const MIN_W = 800, MIN_H = 500;
+const MIN_W = 800, MIN_H = 600;
 const RESIZE_DIRECTION: Record<Edge, string> = { n: 'North', s: 'South', e: 'East', w: 'West', ne: 'NorthEast', nw: 'NorthWest', se: 'SouthEast', sw: 'SouthWest' };
 /**
  * macOS and Windows: the window is transparent below the status bar (the drag tab hangs there) and has no native resizing, whose

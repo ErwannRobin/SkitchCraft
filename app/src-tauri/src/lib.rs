@@ -41,6 +41,7 @@ mod shortcuts;
 mod state;
 mod support;
 mod tray;
+mod window_size;
 mod windows;
 
 use std::ffi::OsString;
@@ -126,6 +127,7 @@ pub fn run() {
         .plugin(tauri_plugin_drag::init())
         .manage(state.clone())
         .manage(windows::WindowsState::default())
+        .manage(window_size::WindowSize::default())
         .manage(deep_link::DeepLinkState::default())
         .manage(support::PendingUpdate::default())
         .on_window_event(windows::on_window_event)

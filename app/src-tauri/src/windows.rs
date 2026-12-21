@@ -12,6 +12,7 @@ use tauri::{
 };
 
 use crate::error::CmdError;
+use crate::window_size;
 
 /// Per-window bookkeeping, managed in `lib.rs` before any window exists.
 #[derive(Default)]
@@ -104,6 +105,13 @@ pub fn setup(app: &mut tauri::App) -> tauri::Result<()> {
             .initial_paths,
     ));
     state.queue("main", launch);
+    // the main window is built from the configuration, still hidden here
+    window_size::load(app.handle());
+    if let Some(w) = app.get_webview_window("main") {
+        let (width, height) = window_size::opening(app.handle(), "main");
+        let _ = w.set_size(tauri::LogicalSize::new(width, height));
+        let _ = w.center();
+    }
     for w in app.webview_windows().values() {
         enable_full_screen(w);
         keep_painting(w);
@@ -268,7 +276,13 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
                 }
             });
         }
+        WindowEvent::Resized(size) if !crate::record::is_helper(window.label()) => {
+            window_size::resized(window, *size);
+        }
         WindowEvent::Destroyed => {
+            if !crate::record::is_helper(window.label()) {
+                window_size::save(window.app_handle());
+            }
             lock(&state.screens).remove(window.label());
             lock(&state.moves).remove(window.label());
             state.forget(window.label());
@@ -436,6 +450,7 @@ pub fn on_run_event(app: &AppHandle, event: &RunEvent) {
         } if crate::tray::keep_running(app) => {
             api.prevent_exit();
         }
+        RunEvent::Exit => window_size::save(app),
         RunEvent::ExitRequested { api, .. } => {
             let unsaved = state.total_dirty();
             if unsaved > 0 && !state.quit_confirmed.load(Ordering::SeqCst) {
@@ -483,10 +498,11 @@ pub(crate) fn open_window(
         }
     };
     state.queue(&label, paths);
+    let (width, height) = window_size::opening(app, &label);
     let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::default())
         .title("SkitchCraft")
-        .inner_size(1280.0, 800.0)
-        .min_inner_size(800.0, 500.0)
+        .inner_size(width, height)
+        .min_inner_size(window_size::MIN.0, window_size::MIN.1)
         .visible(visible);
     #[cfg(target_os = "macos")]
     let builder = builder
