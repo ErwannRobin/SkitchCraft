@@ -257,7 +257,7 @@ function storedPeriod() {
   return 30;
 }
 
-const state = { tab: "home", failed: new Set(), waitlist: null, feedback: null, downloads: null, clicks: null, releases: null, days: storedPeriod(), fbKind: "", fbDone: "open", picked: null, tableAll: false, wlPlatform: "", wlSent: "", dlKind: "install", dlPlatform: "", dlSource: "" };
+const state = { tab: "home", failed: new Set(), waitlist: null, feedback: null, downloads: null, clicks: null, releases: null, days: storedPeriod(), fbKind: "", fbDone: "open", picked: null, tableAll: false, wlPlatform: "", wlSent: "", dlKind: "install", dlPlatform: "", dlCountry: "", dlSource: "" };
 
 async function getJson(path) {
   const response = await fetch(path, { credentials: "same-origin", cache: "no-store" });
@@ -838,7 +838,10 @@ const downloadSource = (r) => (r.source ? `Link: ${r.source}` : r.referrer || "D
 /** The system a download is for: every Linux bundle (AppImage, .deb, .rpm, Flatpak, x86_64 or ARM64) is "Linux". */
 const downloadSystem = (r) => (r.platform?.startsWith("linux") ? "Linux" : DOWNLOAD_PLATFORMS[r.platform] ?? r.platform ?? "Unknown");
 
-/** The Platform and Source menus of the Downloads tab; each lists the values of every download, most frequent first. */
+/** The country code of a download; "unknown" when Cloudflare gave none (an empty value would mean "all" in the menu). */
+const downloadCountry = (r) => r.country || "unknown";
+
+/** The Platform, Country and Source menus of the Downloads tab; each lists the values of every download, most frequent first. */
 function downloadFilters() {
   const menu = (name, id, key, valueOf, labelOf) => {
     const counts = new Map();
@@ -856,6 +859,7 @@ function downloadFilters() {
   };
   $("dl-filters").replaceChildren(
     menu("Platform", "dl-filter-platform", "dlPlatform", (r) => r.platform ?? "", (p) => DOWNLOAD_PLATFORMS[p] ?? (p || "Unknown")),
+    menu("Country", "dl-filter-country", "dlCountry", downloadCountry, (c) => (c === "unknown" ? "Unknown" : named(regionNames, c))),
     menu("Source", "dl-filter-source", "dlSource", downloadSource, (s) => s),
   );
 }
@@ -863,7 +867,10 @@ function downloadFilters() {
 function renderDownloads() {
   downloadFilters();
   const all = state.downloads.records.filter(
-    (r) => (!state.dlPlatform || (r.platform ?? "") === state.dlPlatform) && (!state.dlSource || downloadSource(r) === state.dlSource),
+    (r) =>
+      (!state.dlPlatform || (r.platform ?? "") === state.dlPlatform) &&
+      (!state.dlCountry || downloadCountry(r) === state.dlCountry) &&
+      (!state.dlSource || downloadSource(r) === state.dlSource),
   );
   const records = all.filter((r) => r.kind === state.dlKind);
   const times = records.map((r) => r.time).filter((t) => t !== null);
@@ -920,7 +927,7 @@ function renderDownloads() {
   const table = $("dl-table");
   table.replaceChildren(el("thead", {}, head), body);
   table.parentElement.querySelector(".more")?.remove();
-  const filtered = state.dlPlatform || state.dlSource;
+  const filtered = state.dlPlatform || state.dlCountry || state.dlSource;
   if (records.length === 0) table.parentElement.append(el("div", { className: "more", textContent: filtered ? "No downloads match the filters." : "No downloads yet." }));
 }
 
