@@ -443,6 +443,7 @@ export default {
   "How do I hide private details?": "ব্যক্তিগত তথ্য কীভাবে লুকাব?",
   "Use the redact tool, as a rectangle or a circle. Pixelate turns the area into blocks: good for a name or a face. Blend fills it with the colours around it, so nothing of the original is left: use it for passwords and keys.": "লুকানোর টুল ব্যবহার করুন, আয়তক্ষেত্র বা বৃত্তে। পিক্সেলেট অংশটাকে ব্লকে বদলে দেয়: নাম বা মুখের জন্য ভালো। ব্লেন্ড সেটাকে চারপাশের রং দিয়ে ভরে দেয়, তাই মূলটার কিছুই থাকে না: পাসওয়ার্ড আর কী-এর জন্য এটা ব্যবহার করুন।",
   "SkitchCraft on X": "X-এ SkitchCraft",
+  "SkitchCraft on YouTube": "YouTube-এ SkitchCraft",
   "Source code on GitHub": "GitHub-এ সোর্স কোড",
   "Page not found · SkitchCraft": "পেজটি পাওয়া যায়নি · SkitchCraft",
   "Nothing to capture here": "এখানে ক্যাপচার করার কিছু নেই",

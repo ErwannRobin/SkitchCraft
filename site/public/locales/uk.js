@@ -443,6 +443,7 @@ export default {
   "How do I hide private details?": "Як сховати особисті дані?",
   "Use the redact tool, as a rectangle or a circle. Pixelate turns the area into blocks: good for a name or a face. Blend fills it with the colours around it, so nothing of the original is left: use it for passwords and keys.": "Скористайтеся інструментом приховування, прямокутником або колом. Пікселізація перетворює ділянку на блоки: підходить для імені чи обличчя. Розмиття заповнює її кольорами довкола, тож від оригіналу нічого не лишається: використовуйте його для паролів і ключів.",
   "SkitchCraft on X": "SkitchCraft в X",
+  "SkitchCraft on YouTube": "SkitchCraft на YouTube",
   "Source code on GitHub": "Вихідний код на GitHub",
   "Page not found · SkitchCraft": "Сторінку не знайдено · SkitchCraft",
   "Nothing to capture here": "Тут нічого знімати",

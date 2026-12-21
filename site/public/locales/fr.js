@@ -443,6 +443,7 @@ export default {
   "How do I hide private details?": "Comment masquer des informations privées ?",
   "Use the redact tool, as a rectangle or a circle. Pixelate turns the area into blocks: good for a name or a face. Blend fills it with the colours around it, so nothing of the original is left: use it for passwords and keys.": "Utilisez l’outil de masquage, en rectangle ou en cercle. Pixeliser transforme la zone en blocs : bien pour un nom ou un visage. Fondre la remplit avec les couleurs autour, si bien qu’il ne reste rien de l’original : à utiliser pour les mots de passe et les clés.",
   "SkitchCraft on X": "SkitchCraft sur X",
+  "SkitchCraft on YouTube": "SkitchCraft sur YouTube",
   "Source code on GitHub": "Code source sur GitHub",
   "Page not found · SkitchCraft": "Page introuvable · SkitchCraft",
   "Nothing to capture here": "Rien à capturer ici",

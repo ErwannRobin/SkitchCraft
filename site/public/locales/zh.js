@@ -443,6 +443,7 @@ export default {
   "How do I hide private details?": "怎样遮住隐私信息？",
   "Use the redact tool, as a rectangle or a circle. Pixelate turns the area into blocks: good for a name or a face. Blend fills it with the colours around it, so nothing of the original is left: use it for passwords and keys.": "使用遮挡工具，可画成矩形或圆形。像素化把区域变成色块：适合名字或人脸。融合用周围的颜色把它填满，原内容一点不剩：密码和密钥请用它。",
   "SkitchCraft on X": "SkitchCraft 的 X 账号",
+  "SkitchCraft on YouTube": "YouTube 上的 SkitchCraft",
   "Source code on GitHub": "GitHub 上的源代码",
   "Page not found · SkitchCraft": "页面未找到 · SkitchCraft",
   "Nothing to capture here": "这里没什么可截图的",
