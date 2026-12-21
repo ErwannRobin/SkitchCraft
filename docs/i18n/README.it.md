@@ -9,6 +9,9 @@
 **Il modo veloce, gratuito e open source per spiegare qualsiasi cosa con un'immagine.**<br>
 Cattura lo schermo, aggiungi una freccia, sfoca ciò che è privato, annota un PDF e vai avanti, su macOS, Windows e Linux.
 
+[![GitHub stars](https://img.shields.io/github/stars/ErwannRobin/SkitchCraft?style=flat&logo=github&color=f0326e)](https://github.com/ErwannRobin/SkitchCraft/stargazers)
+[![Latest release](https://img.shields.io/github/v/release/ErwannRobin/SkitchCraft?color=f0326e)](https://github.com/ErwannRobin/SkitchCraft/releases/latest)
+[![MIT license](https://img.shields.io/github/license/ErwannRobin/SkitchCraft?color=111)](../../LICENSE)
 ![macOS](https://img.shields.io/badge/macOS-supported-111?logo=apple&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
