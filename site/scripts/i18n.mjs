@@ -28,7 +28,7 @@ const META = new Set(['description', 'og:title', 'og:description', 'og:image:alt
 /** Text that stays as it is in every language: names, keys of the keyboard, sample data and the hidden honeypot. */
 const KEEP = new Set([
   'SkitchCraft', 'SkitchCraft Cloud', 'Skitch', 'CleanShot X', 'Shottr', 'Flameshot', 'ShareX', 'macOS', 'Windows', 'Linux', '© 2026 SkitchCraft',
-  'skitchcraft.com', '⌘', 'K', 'Dashboard', 'lumen-production', 'sk_live_9fK2mQ7xTr4bZ1', 'Website', ...LANGUAGES.map((l) => l.name),
+  'skitchcraft.com', 'BuiltByIndies', '⌘', 'K', 'Dashboard', 'lumen-production', 'sk_live_9fK2mQ7xTr4bZ1', 'Website', ...LANGUAGES.map((l) => l.name),
   'x86_64', 'ARM64', 'curl -fsSL https://skitchcraft.com/install.sh | sh',
   // The plan names (as the service lists them) and the sample addresses of the Cloud page.
   'Pro', 'Studio', 'skitchcraft.com/s/k7Qm2xTa4b', 'https://skitchcraft.com/s/k7Qm2xTa4b', 'https://skitchcraft.com/s/k7Qm2xTa4b.png',
