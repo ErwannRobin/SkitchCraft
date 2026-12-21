@@ -32,7 +32,7 @@ interface Props {
   stickersOpen: boolean; onToggleStickers(): void;
   /** Info (inspector) tab of the right panel is showing. */
   inspectorOpen?: boolean; onToggleInspector?(): void;
-  /** Share: the save as / export / send sheet. */
+  /** Share: the Export sheet. */
   onExport(): void; onClose(): void;
   // P0 completion (docs/p0-completion.md "Workspace chrome"); optional until wired
   /** Capture modes available here ([] or absent = no capture button). */
@@ -221,7 +221,7 @@ export function TopBar(p: Props) {
           {captureModes.length > 0 && p.onCapture && <CaptureSplit modes={captureModes} shortcuts={p.captureShortcuts} mac={p.mac} busy={!!p.capturing} onCapture={p.onCapture} videoModes={p.videoModes} onRecord={p.onRecord} recordScreenAsks={p.recordScreenAsks} onCaptureTimed={p.onCaptureTimed} onCaptureSized={advanced ? p.onCaptureSized : undefined} onRecordSized={advanced ? p.onRecordSized : undefined} />}
           <div className="split share-split">
             <button type="button" className="split-main" onClick={p.onExport} disabled={!has || p.busy || p.covered} aria-label={t('Share')}
-              title={keyTip(t('Share, save as or export…'), displayShortcut('⇧⌘S', p.mac))}><ExportIcon /><span>{t('Share')}</span></button>
+              title={keyTip(t('Share or export…'), displayShortcut('⇧⌘E', p.mac))}><ExportIcon /><span>{t('Share')}</span></button>
             {p.onShareLink && <button type="button" className="split-main" data-share-link onClick={p.onShareLink} disabled={!has || p.busy || p.covered} aria-label={t('Share link')}
               title={keyTip(t('Publish on skitchcraft.com and copy the link'), displayShortcut('⇧⌘U', p.mac))}><LinkGlyph size={16} /></button>}
           </div>

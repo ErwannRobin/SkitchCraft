@@ -42,8 +42,6 @@ export interface CommandHost {
   covered?: string | null;
   setTool(t: ToolId): void;
   openImage(): void; openFolder(): void; copy(): void; closeImage(): void; openPath(path: string): void;
-  /** @deprecated replaced by saveAs (file.export is now file.saveAs); no longer called. */
-  exportImage?(): void;
   undo(): void; redo(): void; clearAnnotations(): void;
   /** Edits the line of PDF text the selection starts in; `pdfTextEditable` is true when a PDF page has such a selection. */
   editPdfText(): void; pdfTextEditable: boolean;
@@ -69,8 +67,10 @@ export interface CommandHost {
   captureModes: CaptureMode[];
   /** Save (⌘S): writes to this document's save target, else opens the native save dialog. */
   save(): void;
-  /** Save As / Export… (⇧⌘S): export sheet, then the native save dialog. */
+  /** Save As… (⇧⌘S): the format, then the native save dialog. */
   saveAs(): void;
+  /** Export… (⇧⌘E, the Share button): the share tiles, or a file. */
+  exportImage(): void;
   /** Save as an editable `.skitchcraft` document (the picture and every object). */
   saveDocument(): void;
   /** About SkitchCraft. */
@@ -207,7 +207,8 @@ export function buildCommands(h: CommandHost): Command[] {
     c('file.openFolder', 'Open folder…', 'File', h.openFolder, { shortcut: '⇧⌘O', keywords: ['directory', 'browse'] }),
     c('file.copy', 'Copy flattened image', 'File', h.copy, { shortcut: '⌘C', keywords: ['clipboard'], disabled: onDoc }),
     c('file.save', 'Save', 'File', h.save, { shortcut: '⌘S', keywords: ['write', 'store'], disabled: onDoc }),
-    c('file.saveAs', 'Save As / Export…', 'File', h.saveAs, { shortcut: '⇧⌘S', keywords: ['export', 'png', 'jpg', 'jpeg', 'webp', 'tiff', 'bmp'], disabled: onDoc }),
+    c('file.saveAs', 'Save As…', 'File', h.saveAs, { shortcut: '⇧⌘S', keywords: ['format', 'png', 'jpg', 'jpeg', 'webp', 'tiff', 'bmp'], disabled: onDoc }),
+    c('file.export', 'Export…', 'File', h.exportImage, { shortcut: '⇧⌘E', keywords: ['share', 'send', 'airdrop', 'mail', 'photos', 'social', 'png', 'jpg'], disabled: onDoc }),
     c('file.saveDocument', 'Save editable document…', 'File', h.saveDocument, { shortcut: '⌥⌘S', keywords: ['skitchcraft', 'project', 'layers', 'editable', 'keep objects', 'document'], disabled: onDoc }),
     c('app.about', 'About SkitchCraft', 'Help', h.about, { keywords: ['version', 'credits', 'repository', 'source', 'github'] }),
     ...(h.aboutCloud ? [c('app.aboutCloud', 'About SkitchCraft Cloud', 'Help', h.aboutCloud, { keywords: ['share link', 'public', 'upload', 'limits', 'privacy', 'skitchcraft.com'] })] : []),

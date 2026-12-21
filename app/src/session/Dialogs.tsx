@@ -1,7 +1,9 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { t } from '../i18n';
 import { useModal } from '../ui/useModal';
-import { ExportSheet, type ExportChoice, type ExportSheetProps } from './ExportSheet';
+import { ExportSheet } from './ExportSheet';
+import { SaveAsSheet } from './SaveAsSheet';
+import type { ExportChoice, ExportSheetProps } from './exportChoice';
 import { PasswordDialog } from './PasswordDialog';
 import './session.css';
 
@@ -45,7 +47,7 @@ type Req =
 export interface Dialogs {
   /** Resolves with the id of the chosen button. */
   confirm(spec: ConfirmSpec): Promise<string>;
-  /** Resolves with the chosen options, or null when cancelled. */
+  /** The Save As or the Export sheet (`spec.mode`). Resolves with the chosen options, or null when cancelled. */
   exportSheet(spec: Omit<ExportSheetProps, 'onSubmit' | 'onCancel'>): Promise<ExportChoice | null>;
   /** Asks for a PDF's password; resolves with it, or null when cancelled. */
   askPassword(name: string, wrong: boolean): Promise<string | null>;
@@ -69,6 +71,9 @@ export function useDialogs(): Dialogs {
   let ui: ReactNode = null;
   if (head?.kind === 'confirm') ui = <ConfirmDialog key={head.id} spec={head.spec} onChoose={(v) => { head.resolve(v); settle(head.id); }} />;
   else if (head?.kind === 'password') ui = <PasswordDialog key={head.id} name={head.name} wrong={head.wrong} onSubmit={(v) => { head.resolve(v); settle(head.id); }} onCancel={() => { head.resolve(null); settle(head.id); }} />;
-  else if (head?.kind === 'export') ui = <ExportSheet key={head.id} {...head.spec} onSubmit={(o) => { head.resolve(o); settle(head.id); }} onCancel={() => { head.resolve(null); settle(head.id); }} />;
+  else if (head?.kind === 'export') {
+    const Sheet = head.spec.mode === 'save' ? SaveAsSheet : ExportSheet;
+    ui = <Sheet key={head.id} {...head.spec} onSubmit={(o) => { head.resolve(o); settle(head.id); }} onCancel={() => { head.resolve(null); settle(head.id); }} />;
+  }
   return { confirm, exportSheet, askPassword, ui, open: queue.length > 0 };
 }

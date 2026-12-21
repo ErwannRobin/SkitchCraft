@@ -106,13 +106,13 @@ export function directSaveFormat(sourcePath: string | null | undefined, dest: { 
   return f && DIRECT_FORMATS.includes(f) ? f : null;
 }
 
-/** The destination the simple export sheet recommends: a document extra, or a picture format. */
+/** The destination the sheets pre-select in simple mode: a document extra, or a picture format. */
 export type Recommended = { kind: 'extra'; id: 'pdf' | 'animation' } | { kind: 'picture'; format: ExportFormatId };
 
 const PHOTO_SOURCES = new Set(['jpg', 'jpeg', 'heic', 'heif', 'avif', 'jxl', 'raw']);
 
 /**
- * The one format the simple export sheet shows. A PDF page goes to its PDF and an animation to its own format; a photo
+ * The format pre-selected in simple mode. A PDF page goes to its PDF and an animation to its own format; a photo
  * source (JPEG, HEIC, HEIF, AVIF, JPEG XL, camera RAW) to JPEG, unless it has transparency; everything else (screenshots, PNG, captures,
  * clipboard) to PNG.
  */

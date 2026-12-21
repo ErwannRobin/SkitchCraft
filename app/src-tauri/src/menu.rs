@@ -268,8 +268,14 @@ mod mac {
             .item(&item(
                 app,
                 "file.saveAs",
-                "Save As / Export\u{2026}",
+                "Save As\u{2026}",
                 Some("CmdOrCtrl+Shift+S"),
+            )?)
+            .item(&item(
+                app,
+                "file.export",
+                "Export\u{2026}",
+                Some("CmdOrCtrl+Shift+E"),
             )?)
             .item(&item(
                 app,

@@ -1,4 +1,4 @@
-// "Send to" targets of the export sheet: copy, system share services, social sites, cloud folders.
+// Share targets of the Export sheet: copy, system share services, social sites, cloud folders.
 import type { CloudFolder, ShareService } from '../lib/backend';
 import { t } from '../i18n';
 import { SOCIAL_MARKS } from './socialMarks';
@@ -34,7 +34,7 @@ export const SOCIAL: SocialSite[] = [
 ];
 
 const CLOUD_BADGE: Record<string, { tint: string; monogram: string }> = {
-  icloud: { tint: '#3b82f6', monogram: 'iC' },
+  icloud: { tint: '#2563eb', monogram: 'iC' },
   dropbox: { tint: '#0061ff', monogram: 'Db' },
   gdrive: { tint: '#1fa463', monogram: 'GD' },
   onedrive: { tint: '#0f6cbd', monogram: 'OD' },
