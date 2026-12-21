@@ -443,6 +443,7 @@ export default {
   "How do I hide private details?": "Làm sao để che thông tin riêng tư?",
   "Use the redact tool, as a rectangle or a circle. Pixelate turns the area into blocks: good for a name or a face. Blend fills it with the colours around it, so nothing of the original is left: use it for passwords and keys.": "Dùng công cụ che, theo hình chữ nhật hoặc hình tròn. Làm mờ điểm ảnh biến vùng đó thành các ô vuông: hợp với tên hoặc khuôn mặt. Hòa màu lấp nó bằng màu xung quanh, nên không còn gì của bản gốc: hãy dùng cho mật khẩu và khóa.",
   "SkitchCraft on X": "SkitchCraft trên X",
+  "SkitchCraft on YouTube": "SkitchCraft trên YouTube",
   "Source code on GitHub": "Mã nguồn trên GitHub",
   "Page not found · SkitchCraft": "Không tìm thấy trang · SkitchCraft",
   "Nothing to capture here": "Ở đây chẳng có gì để chụp",

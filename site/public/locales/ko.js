@@ -443,6 +443,7 @@ export default {
   "How do I hide private details?": "개인 정보는 어떻게 가리나요?",
   "Use the redact tool, as a rectangle or a circle. Pixelate turns the area into blocks: good for a name or a face. Blend fills it with the colours around it, so nothing of the original is left: use it for passwords and keys.": "가리기 도구를 사각형이나 원으로 쓰세요. 모자이크는 영역을 블록으로 바꿉니다. 이름이나 얼굴에 알맞습니다. 블렌드는 주변 색으로 채워서 원본이 하나도 남지 않습니다. 비밀번호와 키에는 이것을 쓰세요.",
   "SkitchCraft on X": "X의 SkitchCraft",
+  "SkitchCraft on YouTube": "YouTube의 SkitchCraft",
   "Source code on GitHub": "GitHub의 소스 코드",
   "Page not found · SkitchCraft": "페이지를 찾을 수 없습니다 · SkitchCraft",
   "Nothing to capture here": "여기엔 캡처할 게 없어요",
