@@ -257,7 +257,7 @@ function storedPeriod() {
   return 30;
 }
 
-const state = { tab: "home", failed: new Set(), waitlist: null, feedback: null, downloads: null, clicks: null, releases: null, days: storedPeriod(), fbKind: "", fbDone: "open", picked: null, tableAll: false, wlPlatform: "", wlSent: "", dlKind: "install", dlPlatform: "", dlSource: "" };
+const state = { tab: "home", failed: new Set(), waitlist: null, feedback: null, downloads: null, clicks: null, releases: null, days: storedPeriod(), fbKind: "", fbDone: "open", picked: null, tableAll: false, wlPlatform: "", wlSent: "", dlKind: "install", dlPlatform: "", dlCountry: "", dlSource: "" };
 
 async function getJson(path) {
   const response = await fetch(path, { credentials: "same-origin", cache: "no-store" });
@@ -389,14 +389,14 @@ function renderWaitlist() {
   renderTable();
 }
 
-/** Rows of a breakdown: [name, count], most first; past 7, the smallest are summed into one "Other" row. */
+/** Rows of a breakdown: [name, count], most first; past 7, the smallest are summed into one "Other" row: [name, count, its rows]. */
 function countRows(records, keyOf) {
   const counts = new Map();
   for (const r of records) counts.set(keyOf(r), (counts.get(keyOf(r)) ?? 0) + 1);
   let rows = [...counts].sort((a, b) => b[1] - a[1]);
   if (rows.length > 7) {
-    const rest = rows.slice(6).reduce((sum, [, n]) => sum + n, 0);
-    rows = [...rows.slice(0, 6), [`Other (${rows.length - 6})`, rest]];
+    const rest = rows.slice(6);
+    rows = [...rows.slice(0, 6), [`Other (${rest.length})`, rest.reduce((sum, [, n]) => sum + n, 0), rest]];
   }
   return rows;
 }
@@ -409,21 +409,41 @@ function breakdownRow(tag, name, n, total) {
   return el(tag, { className: "entry" }, el("span", { className: "name", textContent: name, title: name }), el("span", { className: "count", textContent: `${count.format(n)} · ${Math.round(share * 100)}%` }), meter);
 }
 
+/** The breakdown rows opened by hand: each filter, period or window size draws the cards again, and they stay open. */
+const openRows = new Set();
+
+/** A breakdown row that opens on `items`; `id` names it in `openRows`. */
+function openableRow(id, summary, items) {
+  const details = el("details", { open: openRows.has(id) }, summary, el("ol", {}, ...items));
+  details.addEventListener("toggle", () => (details.open ? openRows.add(id) : openRows.delete(id)));
+  return el("li", {}, details);
+}
+
 /**
  * A card of counts by `keyOf`. With `detailOf`, a row whose records have more than one detail opens on a list of
- * them (the Linux row of the download platforms lists its bundles).
+ * them (the Linux row of the download platforms lists its bundles). The "Other" row opens on the
+ * rows it sums. With `pickOf`, a plain row is the button it makes from one of the row's records.
  */
-function breakdown(title, records, keyOf, empty = "No sign-ups in this range.", detailOf = null) {
+function breakdown(title, records, keyOf, empty = "No sign-ups in this range.", detailOf = null, pickOf = null) {
   const rows = countRows(records, keyOf);
   const list = el("ol");
-  for (const [name, n] of rows) {
+  const plain = (name, n) => {
+    const sample = pickOf && records.find((r) => keyOf(r) === name);
+    const row = breakdownRow(sample ? "button" : "div", name, n, records.length);
+    return el("li", {}, sample ? pickOf(row, sample) : row);
+  };
+  for (const [name, n, rest] of rows) {
+    if (rest) {
+      list.append(openableRow(`${title}|Other`, breakdownRow("summary", name, n, records.length), rest.map(([d, m]) => plain(d, m))));
+      continue;
+    }
     const inRow = detailOf ? records.filter((r) => keyOf(r) === name) : [];
     const details = detailOf ? countRows(inRow, detailOf) : [];
     if (details.length > 1 || (details.length === 1 && details[0][0] !== name)) {
-      const sub = el("ol", {}, ...details.map(([d, m]) => el("li", {}, breakdownRow("div", d, m, records.length))));
-      list.append(el("li", {}, el("details", {}, breakdownRow("summary", name, n, records.length), sub)));
+      const sub = details.map(([d, m]) => el("li", {}, breakdownRow("div", d, m, records.length)));
+      list.append(openableRow(`${title}|${name}`, breakdownRow("summary", name, n, records.length), sub));
     } else {
-      list.append(el("li", {}, breakdownRow("div", name, n, records.length)));
+      list.append(plain(name, n));
     }
   }
   return el("div", { className: "card breakdown" }, el("h3", { textContent: title }), rows.length ? list : el("p", { className: "muted", textContent: empty }));
@@ -838,7 +858,10 @@ const downloadSource = (r) => (r.source ? `Link: ${r.source}` : r.referrer || "D
 /** The system a download is for: every Linux bundle (AppImage, .deb, .rpm, Flatpak, x86_64 or ARM64) is "Linux". */
 const downloadSystem = (r) => (r.platform?.startsWith("linux") ? "Linux" : DOWNLOAD_PLATFORMS[r.platform] ?? r.platform ?? "Unknown");
 
-/** The Platform and Source menus of the Downloads tab; each lists the values of every download, most frequent first. */
+/** The country code of a download; "unknown" when Cloudflare gave none (an empty value would mean "all" in the menu). */
+const downloadCountry = (r) => r.country || "unknown";
+
+/** The Platform, Country and Source menus of the Downloads tab; each lists the values of every download, most frequent first. */
 function downloadFilters() {
   const menu = (name, id, key, valueOf, labelOf) => {
     const counts = new Map();
@@ -856,14 +879,37 @@ function downloadFilters() {
   };
   $("dl-filters").replaceChildren(
     menu("Platform", "dl-filter-platform", "dlPlatform", (r) => r.platform ?? "", (p) => DOWNLOAD_PLATFORMS[p] ?? (p || "Unknown")),
+    menu("Country", "dl-filter-country", "dlCountry", downloadCountry, (c) => (c === "unknown" ? "Unknown" : named(regionNames, c))),
     menu("Source", "dl-filter-source", "dlSource", downloadSource, (s) => s),
   );
+}
+
+/** Makes `button` filter the Downloads tab by its value; a click on the value already picked shows all again. */
+function filterButton(button, key, value) {
+  const on = state[key] === value;
+  button.type = "button";
+  button.classList.add("pick");
+  button.title = on ? "Show all again" : `Show only ${button.title || (button.querySelector(".name") ?? button).textContent}`;
+  button.setAttribute("aria-pressed", String(on));
+  button.addEventListener("click", () => {
+    const area = button.closest("#dl-breakdowns, #dl-table");
+    state[key] = on ? "" : value;
+    renderDownloads();
+    // The rows were drawn again: the focus goes to the same value, without moving the page.
+    [...area.querySelectorAll("button.pick")].find((b) => b.dataset.key === key && b.dataset.value === value)?.focus({ preventScroll: true });
+  });
+  button.dataset.key = key;
+  button.dataset.value = value;
+  return button;
 }
 
 function renderDownloads() {
   downloadFilters();
   const all = state.downloads.records.filter(
-    (r) => (!state.dlPlatform || (r.platform ?? "") === state.dlPlatform) && (!state.dlSource || downloadSource(r) === state.dlSource),
+    (r) =>
+      (!state.dlPlatform || (r.platform ?? "") === state.dlPlatform) &&
+      (!state.dlCountry || downloadCountry(r) === state.dlCountry) &&
+      (!state.dlSource || downloadSource(r) === state.dlSource),
   );
   const records = all.filter((r) => r.kind === state.dlKind);
   const times = records.map((r) => r.time).filter((t) => t !== null);
@@ -896,10 +942,10 @@ function renderDownloads() {
   const rangeName = periodName(state.days);
   const empty = "No downloads in this range.";
   $("dl-breakdowns").replaceChildren(
-    breakdown(`Source · ${rangeName}`, inRange, downloadSource, empty),
+    breakdown(`Source · ${rangeName}`, inRange, downloadSource, empty, null, (row, r) => filterButton(row, "dlSource", downloadSource(r))),
     breakdown(`Platform · ${rangeName}`, inRange, downloadSystem, empty, (r) => DOWNLOAD_PLATFORMS[r.platform] ?? r.platform ?? "Unknown"),
     breakdown(`Version · ${rangeName}`, inRange, (r) => r.version || "Unknown", empty),
-    breakdown(`Country · ${rangeName}`, inRange, (r) => named(regionNames, r.country), empty),
+    breakdown(`Country · ${rangeName}`, inRange, (r) => named(regionNames, r.country), empty, null, (row, r) => filterButton(row, "dlCountry", downloadCountry(r))),
   );
 
   const head = el("tr", {}, ...["Time", "File", "Platform", "Source", "Country"].map((name) => el("th", { textContent: name, attrs: { scope: "col" } })));
@@ -912,15 +958,15 @@ function renderDownloads() {
         el("td", { className: "num", textContent: r.time === null ? "" : stamp.format(r.time) }),
         el("td", { textContent: r.file ?? "" }),
         el("td", { textContent: DOWNLOAD_PLATFORMS[r.platform] ?? r.platform ?? "" }),
-        el("td", { textContent: downloadSource(r) }),
-        el("td", { textContent: r.country ?? "" }),
+        el("td", {}, filterButton(el("button", { textContent: downloadSource(r) }), "dlSource", downloadSource(r))),
+        el("td", {}, r.country && filterButton(el("button", { textContent: r.country, title: named(regionNames, r.country) }), "dlCountry", r.country)),
       ),
     );
   }
   const table = $("dl-table");
   table.replaceChildren(el("thead", {}, head), body);
   table.parentElement.querySelector(".more")?.remove();
-  const filtered = state.dlPlatform || state.dlSource;
+  const filtered = state.dlPlatform || state.dlCountry || state.dlSource;
   if (records.length === 0) table.parentElement.append(el("div", { className: "more", textContent: filtered ? "No downloads match the filters." : "No downloads yet." }));
 }
 

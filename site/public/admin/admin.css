@@ -110,6 +110,10 @@ figcaption { font-weight: 600; margin-bottom: 4px; }
 .breakdown details[open] > summary.entry .name::before { content: "▾ "; }
 .breakdown details > ol { margin: 6px 0 2px 14px; }
 .breakdown details > ol .meter i { opacity: 0.6; }
+button.pick { border: 0; padding: 0; background: none; text-align: left; cursor: pointer; }
+button.pick.entry { width: 100%; }
+button.pick:hover, button.pick:hover .name { text-decoration: underline; }
+button.pick[aria-pressed="true"], button.pick[aria-pressed="true"] .name { color: var(--series); font-weight: 600; }
 .breakdown .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .breakdown .count { font-variant-numeric: tabular-nums; color: var(--fg-2); }
 .breakdown .meter { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--seg-bg); overflow: hidden; }
