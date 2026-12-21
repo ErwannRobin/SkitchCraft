@@ -99,7 +99,7 @@ export function createHome({ $, el, count, stamp, dayFormat, breakdown, download
 
   const times = (records) => records.filter((r) => r.time !== null).map((r) => [r.time, 1]);
 
-  function tiles({ waitlist, feedback, downloads, cloud, failed, days }) {
+  function tiles({ waitlist, feedback, downloads, clicks, cloud, failed, days }) {
     const out = [];
     const name = periodName(days);
     const before = days === 365 ? "the year before" : `the ${days} days before`;
@@ -134,6 +134,13 @@ export function createHome({ $, el, count, stamp, dayFormat, breakdown, download
       const of = (kind) => open.filter((r) => r.kind === kind).length;
       out.push(kpi("#feedback", "Open feedback", fmt(open.length), [`${fmt(of("bug"))} bugs · ${fmt(of("crash"))} crashes · ${fmt(of("idea"))} ideas`, `${fmt(m.last)} received · ${name}`], m.series));
     } else out.push(waiting("#feedback", "Open feedback", failed.has("feedback")));
+
+    // Clicks on the home page's "Star on GitHub" link (src/clicks.js); the tile opens the stargazers.
+    const stars = "https://github.com/ErwannRobin/SkitchCraft/stargazers";
+    if (clicks) {
+      const m = measure(times(clicks.records));
+      out.push(kpi(stars, `GitHub clicks · ${name}`, fmt(m.last), lines(change(m), `${fmt(clicks.records.length)} in all`), m.series));
+    } else out.push(waiting(stars, `GitHub clicks · ${name}`, failed.has("clicks")));
 
     if (cloud?.configured) {
       // The server counts per UTC day: noon of that day is the same date in every time zone near enough.
@@ -210,7 +217,7 @@ export function createHome({ $, el, count, stamp, dayFormat, breakdown, download
     );
   }
 
-  /** `data`: { waitlist, feedback, downloads, releases, cloud (stats), failed: Set of names, days: the period (0: all
+  /** `data`: { waitlist, feedback, downloads, clicks, releases, cloud (stats), failed: Set of names, days: the period (0: all
    * time) }; a list is null while loading. */
   function render(data) {
     tiles(data);

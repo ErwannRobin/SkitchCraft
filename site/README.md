@@ -36,6 +36,9 @@ A one-page site for the public beta, with the download buttons, plus the small b
     `app.js` guesses the visitor's system from the browser and puts its button first, in pink (on a phone, the order
     stays). Linux leads to `/linux`. Below the bottom buttons, an e-mail form asks for one e-mail when version 1.0 is out
     (`POST /api/waitlist`).
+  - Below the hero's download buttons, a "Star on GitHub" link goes through `/github?src=hero` (`src/clicks.js`): the
+    Worker counts the click like a download (Workers KV, `click:` keys, once per address and day, the address hashed)
+    and redirects to the repository. The admin home page shows the count.
   - `demo.js` is the annotation demo (simple and advanced mode), `studio.js` the recording demo, `hide.js` the redact
     tools demo (pixelate or blend, rectangle or circle), `app.js` the rest.
   - Under the annotation demo, the replay button draws the first marks again, and "Screenshot" saves the whole window

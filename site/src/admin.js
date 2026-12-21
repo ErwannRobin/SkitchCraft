@@ -15,6 +15,8 @@
 //   GET /admin/api/screenshot       ?key=feedback-shot:…  its screenshot
 //   GET /admin/api/downloads        every counted download (src/downloads.js): { records: [{ createdAt, version, file,
 //                                   platform, kind, source, referrer, country }], pending }
+//   GET /admin/api/clicks           every counted click on the "Star on GitHub" link (src/clicks.js): { records:
+//                                   [{ createdAt, target, source, referrer, country }], pending }
 //   GET /admin/api/releases         what the R2 bucket holds (src/downloads.js readCatalog): { latest: { version,
 //                                   downloads, updates }, releases: [{ version, date, manifest, files, updates }] }
 //   GET /admin/api/releases/file    ?key=<version>/<file> | notes/<version>.json | latest.json  one file of the bucket,
@@ -31,7 +33,7 @@
 // The lists come from KV metadata (src/shared.js). Records stored before the metadata existed are read one by one and
 // stored again with it, at most BACKFILL_LIMIT per request; `pending` counts those left for the next load.
 import { isCatalogKey, readCatalog } from "./downloads.js";
-import { downloadMeta, feedbackMeta, json, MAX_METADATA_BYTES, normalizeTags, waitlistMeta } from "./shared.js";
+import { clickMeta, downloadMeta, feedbackMeta, json, MAX_METADATA_BYTES, normalizeTags, waitlistMeta } from "./shared.js";
 import { shareAction, shareFile, shareLog, sharePublication, sharePublications, shareReports, shareStats } from "./share-admin.js";
 import { adminHealth } from "./health.js";
 
@@ -233,6 +235,11 @@ async function downloads(env) {
   return json({ records: entries.map(({ meta }) => meta), pending });
 }
 
+async function clicks(env) {
+  const { entries, pending } = await indexed(env.WAITLIST, "click:", clickMeta);
+  return json({ records: entries.map(({ meta }) => meta), pending });
+}
+
 async function releases(env) {
   if (!env.RELEASES) return json({ latest: null, releases: [] });
   return json(await readCatalog(env.RELEASES));
@@ -400,6 +407,8 @@ export async function handleAdmin(request, env) {
         return await screenshot(url, env);
       case "/admin/api/downloads":
         return await downloads(env);
+      case "/admin/api/clicks":
+        return await clicks(env);
       case "/admin/api/releases":
         return await releases(env);
       case "/admin/api/share/stats":

@@ -288,6 +288,18 @@ test("the downloads list comes from the counted downloads", async () => {
   assert.equal((await get("/admin/api/downloads", {}, env)).status, 401);
 });
 
+test("the clicks on the GitHub link are listed from their metadata", async () => {
+  const env = makeEnv();
+  const record = { createdAt: "2026-12-21T10:00:00.000Z", target: "github", source: "hero", referrer: "skitchcraft.com", country: "FR" };
+  await env.WAITLIST.put("click:2026-12-21:abc", JSON.stringify(record), { metadata: record });
+  await env.WAITLIST.put("click:2026-12-20:old", JSON.stringify({ ...record, createdAt: "2026-12-20T10:00:00.000Z" }));
+  const { records, pending } = await (await get("/admin/api/clicks", auth(), env)).json();
+  assert.equal(pending, 0);
+  assert.equal(records.length, 2);
+  assert.deepEqual(records[1], record);
+  assert.equal((await get("/admin/api/clicks", {}, env)).status, 401);
+});
+
 test("the releases list every version folder with its files and targets, and what /download/ serves now", async () => {
   const files = {
     "latest.json": JSON.stringify({

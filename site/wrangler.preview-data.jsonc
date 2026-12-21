@@ -9,7 +9,7 @@
     "directory": "./public",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/api/*", "/download/*", "/admin", "/admin/*", "/.well-known/api-catalog", "/", "/*/", "/s/*", "/@*", "/account/*", "/library", "/library/*"]
+    "run_worker_first": ["/api/*", "/download/*", "/github", "/admin", "/admin/*", "/.well-known/api-catalog", "/", "/*/", "/s/*", "/@*", "/account/*", "/library", "/library/*"]
   },
   "kv_namespaces": [{ "binding": "WAITLIST", "id": "fbb2c736fd21428cbc38747cc8fac395", "remote": true }],
   "r2_buckets": [

@@ -191,7 +191,7 @@ export function addressKey(address) {
 }
 
 /** The host of the Referer header, without "www.", or "". */
-function referrerHost(request) {
+export function referrerHost(request) {
   try {
     return new URL(request.headers.get("Referer") ?? "").hostname.replace(/^www\./, "").slice(0, 64);
   } catch {
@@ -199,9 +199,9 @@ function referrerHost(request) {
   }
 }
 
-const linkSource = (url) => sanitizeTag(url.searchParams.get("src") ?? url.searchParams.get("utm_source") ?? url.searchParams.get("ref") ?? "");
+export const linkSource = (url) => sanitizeTag(url.searchParams.get("src") ?? url.searchParams.get("utm_source") ?? url.searchParams.get("ref") ?? "");
 
-async function hashHex(text, bytes) {
+export async function hashHex(text, bytes) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
   return [...digest.slice(0, bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
