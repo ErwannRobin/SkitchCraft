@@ -102,12 +102,34 @@ pub struct RecordState {
     pointer: Arc<Mutex<Pointer>>,
     /// The region overlays pick a window (a click) instead of a dragged region.
     window_pick: AtomicBool,
+    /// The region overlays pick the area of a screenshot, not of a recording ([`RegionPicking`]).
+    region: Mutex<Option<RegionOffer>>,
     /// The label of the window that started the recording, when it is hidden for it (not offered as a window).
     hidden: Mutex<Option<String>>,
     /// Where the running recording is, `None` when none runs.
     clock: Arc<Mutex<Option<Clock>>>,
     /// The studio of the running recording (`None` when none runs).
     studio: Mutex<Option<Studio>>,
+}
+
+/// The area of a region screenshot, and the screen it was picked on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RegionPick {
+    screen: PhysRect,
+    rect: PhysRect,
+}
+
+impl RegionPick {
+    /// In the units of [`sc_capture::capture_rect`].
+    pub fn units(&self) -> Rect {
+        self.rect.units()
+    }
+}
+
+/// What the region overlays offer for a screenshot: the last area, with the index of its monitor.
+#[derive(Debug, Clone, Copy)]
+struct RegionOffer {
+    last: Option<(usize, PhysRect)>,
 }
 
 /// What the studio windows need to know about the recording (`studio_info`).
@@ -387,6 +409,9 @@ impl Drop for Reset<'_> {
             *s = None;
         }
         self.0.window_pick.store(false, Ordering::SeqCst);
+        if let Ok(mut r) = self.0.region.lock() {
+            *r = None;
+        }
         if let Ok(mut h) = self.0.hidden.lock() {
             *h = None;
         }
@@ -630,7 +655,7 @@ async fn pick<T: Send + 'static>(
 ) -> Result<Option<T>, CmdError> {
     // the screen picker highlights the screen under the pointer; a region drag must keep its window focused
     let follow_pointer = prefix == SCREEN_PREFIX;
-    let esc = (!FOCUS_PICKERS).then(|| escape_cancels(app, cancel.clone()));
+    let keys = (!FOCUS_PICKERS).then(|| PickerKeys::register(app, cancel.clone()));
     let (tx, rx) = channel();
     *slot
         .lock()
@@ -700,37 +725,52 @@ async fn pick<T: Send + 'static>(
         Err(e) => Err(e),
     };
     close_overlays(app, prefix);
-    if let Some(esc) = esc {
-        esc.release(app);
+    if let Some(keys) = keys {
+        keys.release(app);
     }
     picked
 }
 
-/// Esc as a global shortcut while the unfocused pickers are open: it cancels, as Esc in a picker does.
-struct EscapeKey(bool);
+/// The pickers' keys as global shortcuts while the unfocused pickers are open: Esc cancels, as Esc in a picker does,
+/// and Enter captures the last area again when one is offered.
+struct PickerKeys(Vec<&'static str>);
 
-impl EscapeKey {
+impl PickerKeys {
+    fn register(app: &AppHandle, cancel: Arc<AtomicBool>) -> Self {
+        let mut keys = Vec::new();
+        if on_key(app, "Escape", move |_| cancel.store(true, Ordering::SeqCst)) {
+            keys.push("Escape");
+        }
+        if offered_region(app).is_some() && on_key(app, "Enter", pick_last_region) {
+            keys.push("Enter");
+        }
+        Self(keys)
+    }
+
     fn release(self, app: &AppHandle) {
         use tauri_plugin_global_shortcut::GlobalShortcutExt;
-        if self.0 {
-            let _ = app.global_shortcut().unregister("Escape");
+        for key in self.0 {
+            let _ = app.global_shortcut().unregister(key);
         }
     }
 }
 
-fn escape_cancels(app: &AppHandle, cancel: Arc<AtomicBool>) -> EscapeKey {
+/// Runs `f` when `key` is pressed, whatever app has the focus; false when the key cannot be taken.
+fn on_key(
+    app: &AppHandle,
+    key: &'static str,
+    f: impl Fn(&AppHandle) + Send + Sync + 'static,
+) -> bool {
     use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
     let gs = app.global_shortcut();
-    let _ = gs.unregister("Escape");
-    let ok = gs
-        .on_shortcut("Escape", move |_, _, e| {
-            if e.state == ShortcutState::Pressed {
-                cancel.store(true, Ordering::SeqCst);
-            }
-        })
-        .map_err(|e| log::warn!("Esc while picking: {e}"))
-        .is_ok();
-    EscapeKey(ok)
+    let _ = gs.unregister(key);
+    gs.on_shortcut(key, move |app, _, e| {
+        if e.state == ShortcutState::Pressed {
+            f(app);
+        }
+    })
+    .map_err(|e| log::warn!("{key} while picking: {e}"))
+    .is_ok()
 }
 
 /// What `cursor_position` is divided by to get desktop points (macOS: tao scales the pointer by the *main* screen's
@@ -864,7 +904,7 @@ const COUNTDOWN_SIDE: f64 = 128.0;
 /// the shot and the picker that follows gets Escape back.
 pub(crate) struct Countdown {
     app: AppHandle,
-    escape: Option<EscapeKey>,
+    escape: Option<PickerKeys>,
 }
 
 impl Drop for Countdown {
@@ -910,7 +950,7 @@ pub(crate) fn open_countdown(
     }
     Countdown {
         app: app.clone(),
-        escape: Some(escape_cancels(app, cancel)),
+        escape: Some(PickerKeys::register(app, cancel)),
     }
 }
 
@@ -1548,6 +1588,141 @@ async fn pause(d: Duration) {
     let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(d)).await;
 }
 
+/// The region overlays open for a screenshot. They share the recording's: neither starts while the other is on.
+/// Dropped, it closes them and frees them for the next one.
+pub struct RegionPicking(AppHandle);
+
+impl RegionPicking {
+    /// `None` while a recording is set up or runs.
+    pub fn begin(app: &AppHandle) -> Option<Self> {
+        let state = app.try_state::<RecordState>()?;
+        if state.busy.swap(true, Ordering::SeqCst) {
+            return None;
+        }
+        // over another app's full-screen Space: see `record_screen`
+        #[cfg(target_os = "macos")]
+        let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+        Some(Self(app.clone()))
+    }
+
+    /// Lets the user drag an area, or take `last` again when its screen is still there; `None` when dismissed. The
+    /// overlays have left the screen when it returns.
+    pub async fn pick(
+        &self,
+        window: &WebviewWindow,
+        last: Option<RegionPick>,
+        cancel: &Arc<AtomicBool>,
+    ) -> Result<Option<RegionPick>, CmdError> {
+        let app = &self.0;
+        let state = app.state::<RecordState>();
+        let here = monitor_here(app, window)
+            .ok_or_else(|| CmdError::new("unavailable", "no screen found"))?;
+        let mut monitors = app.available_monitors().unwrap_or_default();
+        if monitors.is_empty() {
+            monitors.push(here.clone());
+        }
+        let screens: Vec<PhysRect> = monitors.iter().map(monitor_rect).collect();
+        if let Ok(mut r) = state.region.lock() {
+            *r = Some(RegionOffer {
+                last: last.and_then(|l| still_on_screen(&l, &screens)),
+            });
+        }
+        let picked = pick(
+            app,
+            &state.picked,
+            REGION_PREFIX,
+            "Capture a region",
+            &monitors,
+            &here,
+            cancel,
+        )
+        .await?;
+        let picked = picked
+            .filter(|(_, r)| r.w >= 2.0 && r.h >= 2.0)
+            .and_then(|(i, rect)| {
+                Some(RegionPick {
+                    screen: *screens.get(i)?,
+                    rect,
+                })
+            });
+        if picked.is_some() {
+            pause(HIDE_DELAY).await;
+        }
+        Ok(picked)
+    }
+}
+
+impl Drop for RegionPicking {
+    fn drop(&mut self) {
+        close_overlays(&self.0, REGION_PREFIX);
+        drop(Reset(&self.0.state::<RecordState>()));
+        crate::tray::sync_dock(&self.0);
+    }
+}
+
+/// The last area and the index of its screen in `screens`; `None` when that screen is gone, moved or changed size.
+fn still_on_screen(last: &RegionPick, screens: &[PhysRect]) -> Option<(usize, PhysRect)> {
+    let i = screens.iter().position(|s| *s == last.screen)?;
+    Some((i, last.rect))
+}
+
+/// The last area the open region overlays offer to capture again.
+fn offered_region(app: &AppHandle) -> Option<(usize, PhysRect)> {
+    let state = app.try_state::<RecordState>()?;
+    let offer = *state.region.lock().ok()?;
+    offer?.last
+}
+
+/// Answers the region overlays with the last area, exactly as it was picked.
+fn pick_last_region(app: &AppHandle) {
+    let Some(last) = offered_region(app) else {
+        return;
+    };
+    let state = app.state::<RecordState>();
+    if let Some(tx) = state.picked.lock().ok().and_then(|mut p| p.take()) {
+        let _ = tx.send(Some(last));
+    }
+    hide_overlays(app, REGION_PREFIX);
+}
+
+/// A region overlay's answer: capture the last area again.
+#[tauri::command]
+pub fn capture_region_again(app: AppHandle) {
+    pick_last_region(&app);
+}
+
+/// What a region overlay picks an area for (`region_offer`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct RegionOfferView {
+    /// For a screenshot (false: a recording).
+    capture: bool,
+    /// The last area can be captured again (Enter does it, on every overlay).
+    again: bool,
+    /// Where the last area is on this overlay (`None`: on another screen), in its CSS pixels.
+    last: Option<CssOut>,
+}
+
+#[tauri::command]
+pub fn region_offer(
+    window: WebviewWindow,
+    state: tauri::State<'_, RecordState>,
+) -> RegionOfferView {
+    let offer = state.region.lock().ok().and_then(|r| *r);
+    let last = offer.and_then(|o| o.last);
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let origin = window
+        .inner_position()
+        .map(|p| (p.x as f64, p.y as f64))
+        .unwrap_or((0.0, 0.0));
+    RegionOfferView {
+        capture: offer.is_some(),
+        again: last.is_some(),
+        last: last
+            .filter(|(i, _)| overlay_index(window.label(), REGION_PREFIX) == Some(*i))
+            .map(|(_, r)| units_to_css(r.units(), origin, scale)),
+    }
+}
+
 /// A region overlay's answer: the dragged rectangle (CSS pixels of that overlay), or `None` when dismissed.
 #[tauri::command]
 pub fn record_region_picked(
@@ -1955,6 +2130,43 @@ pub fn cancel_recording(state: tauri::State<'_, RecordState>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_last_region_is_offered_on_its_own_screen_only() {
+        let screen = |x, w, scale| PhysRect {
+            x,
+            y: 0.0,
+            w,
+            h: 900.0,
+            scale,
+        };
+        let rect = PhysRect {
+            x: 1500.0,
+            y: 20.0,
+            w: 300.0,
+            h: 200.0,
+            scale: 1.0,
+        };
+        let last = RegionPick {
+            screen: screen(1440.0, 1920.0, 1.0),
+            rect,
+        };
+        let main = screen(0.0, 1440.0, 1.0);
+        assert_eq!(
+            still_on_screen(&last, &[main, last.screen]),
+            Some((1, rect))
+        );
+        // unplugged, moved, or at another scale
+        assert_eq!(still_on_screen(&last, &[main]), None);
+        assert_eq!(
+            still_on_screen(&last, &[main, screen(-1920.0, 1920.0, 1.0)]),
+            None
+        );
+        assert_eq!(
+            still_on_screen(&last, &[main, screen(1440.0, 1920.0, 1.25)]),
+            None
+        );
+    }
+
     #[test]
     fn real_home_of_a_sandbox_container() {
         use std::path::Path;

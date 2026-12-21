@@ -1,10 +1,11 @@
 // One transparent full-screen window per monitor (label `rec-region-<n>`) where the area of a screen recording is
-// dragged, or (Record a window) where a window is clicked: the window under the pointer is outlined.
+// or a region screenshot is dragged (a screenshot also offers the last area: a click on it or Enter captures it
+// again), or (Record a window) where a window is clicked: the window under the pointer is outlined.
 // Esc or a right click cancels; releasing the mouse after a drag picks the area.
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import type { Backend } from '../lib/backend';
-import type { PickedRect, PickWindow } from '../lib/types';
+import type { PickedRect, PickWindow, RegionOffer } from '../lib/types';
 import { Corners } from './Corners';
 import './record.css';
 
@@ -27,14 +28,40 @@ export function windowAt(list: PickWindow[], p: Pt, w: number, h: number): PickW
   return x1 - x0 >= MIN_SIZE && y1 - y0 >= MIN_SIZE ? { title: hit.title, rect: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } } : null;
 }
 
+/** The point is inside the rectangle. */
+export function inRect(p: Pt, r: PickedRect): boolean {
+  return p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
+}
+
 /** No room above the box for the size label: it goes below. */
 const LABEL_ROOM = 34;
+
+/** Room for the hint of the last area, and half its widest. */
+const HINT_ROOM = 80, HINT_HALF = 220;
+
+/** Where the hint of the last area `r` goes on an overlay (`w` x `h`): the middle of its top edge, below the area, else
+ *  above it, else inside it; never cut by the sides of the screen. */
+export function hintPlace(r: PickedRect, w: number, h: number): Pt {
+  const half = Math.min(HINT_HALF, w / 2);
+  const x = Math.min(Math.max(r.x + r.w / 2, half), w - half);
+  // near the top of the screen, the size label is below the area too
+  const under = r.y + r.h + 16 + (r.y < LABEL_ROOM ? LABEL_ROOM : 0);
+  if (under + HINT_ROOM <= h) return { x, y: under };
+  // the size label is just above the area
+  if (r.y >= HINT_ROOM + LABEL_ROOM) return { x, y: r.y - LABEL_ROOM - HINT_ROOM + 10 };
+  return { x, y: Math.max(16, r.y + r.h / 2 - HINT_ROOM / 2) };
+}
 
 export function RegionPicker({ backend }: { backend: Backend }) {
   // Record a window: the windows to pick from (null: drag a region)
   const [windows, setWindows] = useState<PickWindow[] | null>(null);
   const [hover, setHover] = useState<PickWindow | null>(null);
   useEffect(() => { void backend.recordWindows().then(setWindows).catch(() => setWindows(null)); }, [backend]);
+  // what the area is for (null while unknown: no hint yet)
+  const [offer, setOffer] = useState<RegionOffer | null>(null);
+  useEffect(() => {
+    void backend.regionOffer().then(setOffer).catch(() => setOffer({ capture: false, again: false, last: null }));
+  }, [backend]);
   // macOS keeps this window unfocused (so a full-screen app stays on screen): the webview then sees no pointer moves,
   // and the backend says where the pointer is
   useEffect(() => {
@@ -50,8 +77,16 @@ export function RegionPicker({ backend }: { backend: Backend }) {
     done.current = true;
     void backend.recordRegionPicked(rect);
   };
+  const again = () => {
+    if (done.current) return;
+    done.current = true;
+    void backend.captureRegionAgain();
+  };
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') finish(null); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') finish(null);
+      else if (e.key === 'Enter' && offer?.again) again();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
@@ -74,6 +109,11 @@ export function RegionPicker({ backend }: { backend: Backend }) {
       </div>
     );
   }
+  const last = offer?.last ?? null;
+  const big = rect != null && rect.w >= MIN_SIZE && rect.h >= MIN_SIZE;
+  // the last area stays until a drag is a real one, so a click on it does not flicker
+  const box = last && !big ? last : rect;
+  const hint = last && !big ? hintPlace(last, window.innerWidth, window.innerHeight) : null;
   return (
     <div className="rec-region"
       onContextMenu={(e) => { e.preventDefault(); finish(null); }}
@@ -84,16 +124,23 @@ export function RegionPicker({ backend }: { backend: Backend }) {
       }}
       onPointerMove={(e) => { if (start) setEnd({ x: e.clientX, y: e.clientY }); }}
       onPointerUp={() => {
-        if (rect && rect.w >= MIN_SIZE && rect.h >= MIN_SIZE) finish(rect);
+        if (rect && big) finish(rect);
+        else if (start && last && inRect(start, last)) again();
         else { setStart(null); setEnd(null); }
       }}>
-      {rect ? (
-        <div className="rec-region-box" style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}>
+      {box ? (
+        <div className={`rec-region-box${hint ? ' last' : ''}`} style={{ left: box.x, top: box.y, width: box.w, height: box.h }}>
           <Corners />
-          <span className={`rec-region-size${rect.y < LABEL_ROOM ? ' below' : ''}`}>{Math.round(rect.w * devicePixelRatio)} × {Math.round(rect.h * devicePixelRatio)}</span>
+          <span className={`rec-region-size${box.y < LABEL_ROOM ? ' below' : ''}`}>{Math.round(box.w * devicePixelRatio)} × {Math.round(box.h * devicePixelRatio)}</span>
         </div>
-      ) : (
-        <div className="rec-region-hint">{t('Drag to choose the area to record. Esc cancels.')}</div>
+      ) : offer && (
+        <div className="rec-region-hint">{offer.capture ? t('Drag to choose the area to capture. Esc cancels.') : t('Drag to choose the area to record. Esc cancels.')}</div>
+      )}
+      {hint && (
+        <div className="rec-region-hint last" style={{ left: hint.x, top: hint.y }}>
+          <strong>{t('Click the area or press Enter to capture it again.')}</strong>
+          <span>{t('Drag to choose another area. Esc cancels.')}</span>
+        </div>
       )}
     </div>
   );

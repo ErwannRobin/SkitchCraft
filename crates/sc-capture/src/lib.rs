@@ -10,6 +10,8 @@
 //! - Linux: the desktop's screenshot tool found on `PATH` (spectacle, gnome-screenshot, grim + slurp,
 //!   maim, scrot or ImageMagick `import`); see `linux.rs`.
 //! - Elsewhere: [`CaptureError::Unavailable`].
+//!
+//! A region picked by the app itself (so that it can be captured again) is captured with [`capture_rect`].
 
 use std::sync::atomic::AtomicBool;
 
@@ -154,7 +156,7 @@ fn image_capabilities() -> Capabilities {
             ],
             system_picker: true,
             notes: vec![
-                "Window and region capture use the macOS picker.".into(),
+                "Window capture and timed region capture use the macOS picker.".into(),
                 "Screen Recording permission is required to see other apps' windows.".into(),
             ],
             video_modes: Vec::new(),
@@ -172,7 +174,7 @@ fn image_capabilities() -> Capabilities {
             modes: vec![CaptureMode::Screen, CaptureMode::Window, CaptureMode::Region],
             system_picker: true,
             notes: vec![
-                "Window and region capture open the Windows snipping overlay, which offers its own modes."
+                "Window capture and timed region capture open the Windows snipping overlay, which offers its own modes."
                     .into(),
                 "Those captures pass through the clipboard and replace its content.".into(),
             ],
@@ -292,6 +294,45 @@ pub fn capture(mode: CaptureMode, cancel: &AtomicBool) -> Result<Option<RgbaImag
     #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     {
         let _ = (mode, cancel);
+        Err(CaptureError::Unavailable(
+            "screen capture is not available on this platform".into(),
+        ))
+    }
+}
+
+/// True when the app picks a region on its own overlays and captures it with [`capture_rect`], so the same area can be
+/// captured again. False where only the system's picker works (Wayland, X11 without a
+/// compositor): [`capture`] then asks for the region.
+pub fn region_from_app() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        linux::whole_desktop_tool().is_some() && linux::composited()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        cfg!(any(target_os = "macos", windows))
+    }
+}
+
+/// Captures a rectangle of the desktop as it is on screen now, without the mouse pointer. Blocks until done; polls
+/// `cancel`.
+pub fn capture_rect(rect: record::Rect, cancel: &AtomicBool) -> Result<RgbaImage, CaptureError> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::capture_rect(rect, cancel)
+    }
+    #[cfg(windows)]
+    {
+        let _ = cancel;
+        windows::capture_rect(rect)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        linux::capture_rect(rect, cancel)
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+    {
+        let _ = (rect, cancel);
         Err(CaptureError::Unavailable(
             "screen capture is not available on this platform".into(),
         ))

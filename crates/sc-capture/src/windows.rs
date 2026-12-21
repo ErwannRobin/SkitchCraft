@@ -18,9 +18,10 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, SW_SHOWNORMAL};
 
+use crate::record::Rect;
 use crate::util::{
     OVERLAY_HARD_TIMEOUT, OverlayDecision, OverlayWatch, Step, bgra_to_rgba_opaque, poll_until,
-    rgba_image,
+    rgba_image, whole_rect,
 };
 use crate::{CaptureError, CaptureMode};
 
@@ -134,6 +135,17 @@ fn screen() -> Result<RgbaImage, CaptureError> {
         info.rcMonitor
     };
     grab_rect(&rect)
+}
+
+/// GDI capture of a rectangle picked on the app's own overlays (physical pixels).
+pub(crate) fn capture_rect(rect: Rect) -> Result<RgbaImage, CaptureError> {
+    let (x, y, w, h) = whole_rect(rect);
+    grab_rect(&RECT {
+        left: x,
+        top: y,
+        right: x + w as i32,
+        bottom: y + h as i32,
+    })
 }
 
 /// GDI capture of a rectangle of the desktop (physical pixels), as it shows on screen now.

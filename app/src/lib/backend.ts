@@ -1,7 +1,7 @@
 import type { TextLine, CodeHit, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect, RegionShape,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
-  ExportOptions, ExportFormatId, ImageLayerData, LayerEditResult, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, AudioInput, PointerAt, PointerMode, CapturePermission, SizableWindow, SizedCapture, PickedRect, PickWindow, RecordSetup, CaptureShortcuts, ShortcutState, TraySettings,
+  ExportOptions, ExportFormatId, ImageLayerData, LayerEditResult, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, AudioInput, PointerAt, PointerMode, CapturePermission, SizableWindow, SizedCapture, PickedRect, PickWindow, RegionOffer, RecordSetup, CaptureShortcuts, ShortcutState, TraySettings,
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
   MediaInfo, MediaProbe, MediaTransform, UpdateInfo, UpdateProgress,
 } from './types';
@@ -280,6 +280,10 @@ export interface Backend {
   onStudioPointer(cb: (at: PointerAt) => void): Promise<() => void>;
   /** In a region overlay: the windows to pick from, front to back (null: a region is dragged instead). */
   recordWindows(): Promise<PickWindow[] | null>;
+  /** In a region overlay: what the area is for, and the last captured one. */
+  regionOffer(): Promise<RegionOffer>;
+  /** A region overlay's answer: the last captured area, again. */
+  captureRegionAgain(): Promise<void>;
   stopRecording(): Promise<void>;
   /** Pauses (true) or resumes (false) the recording; the state follows through `onRecordState`. */
   pauseRecording(paused: boolean): Promise<void>;
@@ -693,6 +697,8 @@ class TauriBackend implements Backend {
   async studioPointer(pointer: PointerMode) { await this.inv!('studio_pointer', { pointer }); }
   onStudioPointer(cb: (at: PointerAt) => void) { return this.listenHere<PointerAt>('studio-pointer', cb); }
   recordWindows() { return this.inv!<PickWindow[] | null>('record_windows', {}); }
+  regionOffer() { return this.inv!<RegionOffer>('region_offer', {}); }
+  async captureRegionAgain() { await this.inv!('capture_region_again', {}); }
   async stopRecording() { await this.inv!('stop_recording', {}); }
   async pauseRecording(paused: boolean) { await this.inv!('pause_recording', { paused }); }
   recordStatus() { return this.inv!<RecordState | null>('record_status', {}); }
@@ -1808,6 +1814,14 @@ class MockBackend implements Backend {
     if (new URLSearchParams(location.search).get('pickWindow') !== '1') return null;
     return [{ rect: { x: 120, y: 80, w: 640, h: 420 }, title: 'Safari — Start' }, { rect: { x: 520, y: 300, w: 700, h: 380 }, title: 'Terminal' }];
   }
+  /** Mock: `?window=rec-region-0&capture=1` previews the area of a screenshot, `&last=x,y,w,h` with the last one offered. */
+  async regionOffer(): Promise<RegionOffer> {
+    const q = new URLSearchParams(location.search);
+    const [x, y, w, h] = (q.get('last') ?? '').split(',').map(Number);
+    const last = h > 0 ? { x, y, w, h } : null;
+    return { capture: q.get('capture') === '1', again: !!last, last };
+  }
+  async captureRegionAgain() {}
   /** A real recording: the screen, window or tab picked in the browser's dialog, with the sounds asked for. */
   private async recordInBrowser(mode: CaptureMode, options?: RecordOptions): Promise<string | null> {
     if (!hasDisplayMedia() || typeof MediaRecorder === 'undefined') throw unavailable('This browser cannot record the screen');

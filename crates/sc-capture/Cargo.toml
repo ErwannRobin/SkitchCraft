@@ -57,3 +57,6 @@ objc2-screen-capture-kit = { version = "0.3.2", default-features = false, featur
     "objc2-core-foundation", "libc",
 ] }
 
+# whether a compositor runs on X11 (already in the tree through arboard)
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = "0.13"

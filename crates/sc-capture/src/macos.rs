@@ -1,5 +1,6 @@
 //! macOS: `/usr/sbin/screencapture` plus CoreGraphics for permission and the display under the mouse.
 
+use std::ffi::OsString;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::atomic::AtomicBool;
@@ -7,7 +8,10 @@ use std::time::Duration;
 
 use image::RgbaImage;
 
-use crate::util::{DisplayRect, display_index_at, screencapture_args, wait_child};
+use crate::record::Rect;
+use crate::util::{
+    DisplayRect, display_index_at, screencapture_args, screencapture_rect_args, wait_child,
+};
 use crate::{CaptureError, CaptureMode, Permission};
 
 const TOOL: &str = "/usr/sbin/screencapture";
@@ -136,6 +140,27 @@ pub(crate) fn capture(
     } else {
         None
     };
+    run_tool(mode, cancel, |out| screencapture_args(mode, display, out))
+}
+
+/// `screencapture -R`: a rectangle in global points, as it is on screen now.
+pub(crate) fn capture_rect(rect: Rect, cancel: &AtomicBool) -> Result<RgbaImage, CaptureError> {
+    if permission() != Permission::Granted {
+        return Err(CaptureError::PermissionDenied);
+    }
+    // nothing is picked, as for a screen: no image is an error, not a dismissed picker
+    run_tool(CaptureMode::Screen, cancel, |out| {
+        screencapture_rect_args(rect, out)
+    })?
+    .ok_or_else(|| CaptureError::Failed("screencapture produced no image".into()))
+}
+
+/// Runs `screencapture` with the arguments `args` gives for its output file, and reads that file.
+fn run_tool(
+    mode: CaptureMode,
+    cancel: &AtomicBool,
+    args: impl FnOnce(&Path) -> Vec<OsString>,
+) -> Result<Option<RgbaImage>, CaptureError> {
     // Private directory (0700); the PNG inside is created by the tool and removed with the directory.
     let dir = tempfile::Builder::new()
         .prefix("sc-capture-")
@@ -143,7 +168,7 @@ pub(crate) fn capture(
         .map_err(|e| CaptureError::Failed(format!("cannot create a temporary folder: {e}")))?;
     let out = dir.path().join("capture.png");
     let mut child = Command::new(TOOL)
-        .args(screencapture_args(mode, display, &out))
+        .args(args(&out))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

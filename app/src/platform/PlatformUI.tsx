@@ -33,7 +33,7 @@ export function PlatformUI(p: PlatformUIProps) {
   return (
     <>
       {p.recording && <RecordStatus backend={p.backend} mode={p.recording} />}
-      {p.capturing && <CaptureStatus mode={p.capturing} snippingHint={p.capabilities?.platform === 'windows' && p.capturing !== 'screen' && !!p.onCancelCapture /* not a capture at a size */} onCancel={p.onCancelCapture} />}
+      {p.capturing && <CaptureStatus mode={p.capturing} snippingHint={p.capabilities?.platform === 'windows' && p.capturing === 'window' && !!p.onCancelCapture /* not a capture at a size */} onCancel={p.onCancelCapture} />}
       {p.setup && <RecordSetupSheet backend={p.backend} onCheckAgain={p.onSetupCheckAgain} onStart={p.onSetupStart} onClose={p.onSetupClose} />}
       {p.captureSetup && <RecordSetupSheet backend={p.backend} kind="capture" onCheckAgain={p.onCaptureSetupCheckAgain} onStart={p.onCaptureSetupStart} onClose={p.onCaptureSetupClose} />}
       {p.permission && <PermissionSheet onOpenSettings={p.onOpenCaptureSettings} onTryAgain={p.onPermissionRetry} onCancel={p.onPermissionCancel} />}
