@@ -411,9 +411,10 @@ function breakdownRow(tag, name, n, total) {
 
 /**
  * A card of counts by `keyOf`. With `detailOf`, a row whose records have more than one detail opens on a list of
- * them (the Linux row of the download platforms lists its bundles).
+ * them (the Linux row of the download platforms lists its bundles). With `pickOf`, a plain row is the button it makes
+ * from one of the row's records (the "Other" row, which has none, stays text).
  */
-function breakdown(title, records, keyOf, empty = "No sign-ups in this range.", detailOf = null) {
+function breakdown(title, records, keyOf, empty = "No sign-ups in this range.", detailOf = null, pickOf = null) {
   const rows = countRows(records, keyOf);
   const list = el("ol");
   for (const [name, n] of rows) {
@@ -423,7 +424,9 @@ function breakdown(title, records, keyOf, empty = "No sign-ups in this range.", 
       const sub = el("ol", {}, ...details.map(([d, m]) => el("li", {}, breakdownRow("div", d, m, records.length))));
       list.append(el("li", {}, el("details", {}, breakdownRow("summary", name, n, records.length), sub)));
     } else {
-      list.append(el("li", {}, breakdownRow("div", name, n, records.length)));
+      const sample = pickOf && records.find((r) => keyOf(r) === name);
+      const row = breakdownRow(sample ? "button" : "div", name, n, records.length);
+      list.append(el("li", {}, sample ? pickOf(row, sample) : row));
     }
   }
   return el("div", { className: "card breakdown" }, el("h3", { textContent: title }), rows.length ? list : el("p", { className: "muted", textContent: empty }));
@@ -864,6 +867,25 @@ function downloadFilters() {
   );
 }
 
+/** Makes `button` filter the Downloads tab by its value; a click on the value already picked shows all again. */
+function filterButton(button, key, value) {
+  const on = state[key] === value;
+  button.type = "button";
+  button.classList.add("pick");
+  button.title = on ? "Show all again" : `Show only ${button.title || (button.querySelector(".name") ?? button).textContent}`;
+  button.setAttribute("aria-pressed", String(on));
+  button.addEventListener("click", () => {
+    const area = button.closest("#dl-breakdowns, #dl-table");
+    state[key] = on ? "" : value;
+    renderDownloads();
+    // The rows were drawn again: the focus goes to the same value, without moving the page.
+    [...area.querySelectorAll("button.pick")].find((b) => b.dataset.key === key && b.dataset.value === value)?.focus({ preventScroll: true });
+  });
+  button.dataset.key = key;
+  button.dataset.value = value;
+  return button;
+}
+
 function renderDownloads() {
   downloadFilters();
   const all = state.downloads.records.filter(
@@ -903,10 +925,10 @@ function renderDownloads() {
   const rangeName = periodName(state.days);
   const empty = "No downloads in this range.";
   $("dl-breakdowns").replaceChildren(
-    breakdown(`Source · ${rangeName}`, inRange, downloadSource, empty),
+    breakdown(`Source · ${rangeName}`, inRange, downloadSource, empty, null, (row, r) => filterButton(row, "dlSource", downloadSource(r))),
     breakdown(`Platform · ${rangeName}`, inRange, downloadSystem, empty, (r) => DOWNLOAD_PLATFORMS[r.platform] ?? r.platform ?? "Unknown"),
     breakdown(`Version · ${rangeName}`, inRange, (r) => r.version || "Unknown", empty),
-    breakdown(`Country · ${rangeName}`, inRange, (r) => named(regionNames, r.country), empty),
+    breakdown(`Country · ${rangeName}`, inRange, (r) => named(regionNames, r.country), empty, null, (row, r) => filterButton(row, "dlCountry", downloadCountry(r))),
   );
 
   const head = el("tr", {}, ...["Time", "File", "Platform", "Source", "Country"].map((name) => el("th", { textContent: name, attrs: { scope: "col" } })));
@@ -919,8 +941,8 @@ function renderDownloads() {
         el("td", { className: "num", textContent: r.time === null ? "" : stamp.format(r.time) }),
         el("td", { textContent: r.file ?? "" }),
         el("td", { textContent: DOWNLOAD_PLATFORMS[r.platform] ?? r.platform ?? "" }),
-        el("td", { textContent: downloadSource(r) }),
-        el("td", { textContent: r.country ?? "" }),
+        el("td", {}, filterButton(el("button", { textContent: downloadSource(r) }), "dlSource", downloadSource(r))),
+        el("td", {}, r.country && filterButton(el("button", { textContent: r.country, title: named(regionNames, r.country) }), "dlCountry", r.country)),
       ),
     );
   }
