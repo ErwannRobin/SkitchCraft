@@ -389,14 +389,14 @@ function renderWaitlist() {
   renderTable();
 }
 
-/** Rows of a breakdown: [name, count], most first; past 7, the smallest are summed into one "Other" row. */
+/** Rows of a breakdown: [name, count], most first; past 7, the smallest are summed into one "Other" row: [name, count, its rows]. */
 function countRows(records, keyOf) {
   const counts = new Map();
   for (const r of records) counts.set(keyOf(r), (counts.get(keyOf(r)) ?? 0) + 1);
   let rows = [...counts].sort((a, b) => b[1] - a[1]);
   if (rows.length > 7) {
-    const rest = rows.slice(6).reduce((sum, [, n]) => sum + n, 0);
-    rows = [...rows.slice(0, 6), [`Other (${rows.length - 6})`, rest]];
+    const rest = rows.slice(6);
+    rows = [...rows.slice(0, 6), [`Other (${rest.length})`, rest.reduce((sum, [, n]) => sum + n, 0), rest]];
   }
   return rows;
 }
@@ -409,24 +409,41 @@ function breakdownRow(tag, name, n, total) {
   return el(tag, { className: "entry" }, el("span", { className: "name", textContent: name, title: name }), el("span", { className: "count", textContent: `${count.format(n)} · ${Math.round(share * 100)}%` }), meter);
 }
 
+/** The breakdown rows opened by hand: each filter, period or window size draws the cards again, and they stay open. */
+const openRows = new Set();
+
+/** A breakdown row that opens on `items`; `id` names it in `openRows`. */
+function openableRow(id, summary, items) {
+  const details = el("details", { open: openRows.has(id) }, summary, el("ol", {}, ...items));
+  details.addEventListener("toggle", () => (details.open ? openRows.add(id) : openRows.delete(id)));
+  return el("li", {}, details);
+}
+
 /**
  * A card of counts by `keyOf`. With `detailOf`, a row whose records have more than one detail opens on a list of
- * them (the Linux row of the download platforms lists its bundles). With `pickOf`, a plain row is the button it makes
- * from one of the row's records (the "Other" row, which has none, stays text).
+ * them (the Linux row of the download platforms lists its bundles). The "Other" row opens on the
+ * rows it sums. With `pickOf`, a plain row is the button it makes from one of the row's records.
  */
 function breakdown(title, records, keyOf, empty = "No sign-ups in this range.", detailOf = null, pickOf = null) {
   const rows = countRows(records, keyOf);
   const list = el("ol");
-  for (const [name, n] of rows) {
+  const plain = (name, n) => {
+    const sample = pickOf && records.find((r) => keyOf(r) === name);
+    const row = breakdownRow(sample ? "button" : "div", name, n, records.length);
+    return el("li", {}, sample ? pickOf(row, sample) : row);
+  };
+  for (const [name, n, rest] of rows) {
+    if (rest) {
+      list.append(openableRow(`${title}|Other`, breakdownRow("summary", name, n, records.length), rest.map(([d, m]) => plain(d, m))));
+      continue;
+    }
     const inRow = detailOf ? records.filter((r) => keyOf(r) === name) : [];
     const details = detailOf ? countRows(inRow, detailOf) : [];
     if (details.length > 1 || (details.length === 1 && details[0][0] !== name)) {
-      const sub = el("ol", {}, ...details.map(([d, m]) => el("li", {}, breakdownRow("div", d, m, records.length))));
-      list.append(el("li", {}, el("details", {}, breakdownRow("summary", name, n, records.length), sub)));
+      const sub = details.map(([d, m]) => el("li", {}, breakdownRow("div", d, m, records.length)));
+      list.append(openableRow(`${title}|${name}`, breakdownRow("summary", name, n, records.length), sub));
     } else {
-      const sample = pickOf && records.find((r) => keyOf(r) === name);
-      const row = breakdownRow(sample ? "button" : "div", name, n, records.length);
-      list.append(el("li", {}, sample ? pickOf(row, sample) : row));
+      list.append(plain(name, n));
     }
   }
   return el("div", { className: "card breakdown" }, el("h3", { textContent: title }), rows.length ? list : el("p", { className: "muted", textContent: empty }));
