@@ -103,6 +103,8 @@ the built-in `mpeg4`.
 - `app/src/record/`: the bar, the region picker and the screen picker views, `useRecording` (state shared by the bar
   and `platform/RecordStatus.tsx`) (`main.tsx` picks the view from the window label);
   `platform/usePlatform.ts` `record()`; `platform/RecordStatus.tsx`.
+- Region screenshots use the same region overlays (`RegionPicking` in `record.rs`, `region_offer`,
+  `region_moved`, `region_escape`, `capture_region_again`): neither starts while the other is on.
 
 ## Not verified on real hardware yet
 
