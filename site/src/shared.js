@@ -125,3 +125,9 @@ export function downloadMeta(record) {
   const { createdAt, version, file, platform, kind, source, referrer, country } = record;
   return { createdAt, version, file, platform, kind, source: source ?? "", referrer: referrer ?? "", country: country ?? null };
 }
+
+/** A counted click on an outbound link (src/clicks.js): the whole record, which is short. */
+export function clickMeta(record) {
+  const { createdAt, target, source, referrer, country } = record;
+  return { createdAt, target, source: source ?? "", referrer: referrer ?? "", country: country ?? null };
+}

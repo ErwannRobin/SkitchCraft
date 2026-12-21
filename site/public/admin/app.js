@@ -257,7 +257,7 @@ function storedPeriod() {
   return 30;
 }
 
-const state = { tab: "home", failed: new Set(), waitlist: null, feedback: null, downloads: null, releases: null, days: storedPeriod(), fbKind: "", fbDone: "open", picked: null, tableAll: false, wlPlatform: "", wlSent: "", dlKind: "install", dlPlatform: "", dlSource: "" };
+const state = { tab: "home", failed: new Set(), waitlist: null, feedback: null, downloads: null, clicks: null, releases: null, days: storedPeriod(), fbKind: "", fbDone: "open", picked: null, tableAll: false, wlPlatform: "", wlSent: "", dlKind: "install", dlPlatform: "", dlSource: "" };
 
 async function getJson(path) {
   const response = await fetch(path, { credentials: "same-origin", cache: "no-store" });
@@ -310,7 +310,7 @@ async function load() {
   // Each list is shown as soon as it arrives, and one that fails leaves the others.
   const errors = [];
   await Promise.all(
-    ["waitlist", "feedback", "downloads", "releases"].map(async (name) => {
+    ["waitlist", "feedback", "downloads", "clicks", "releases"].map(async (name) => {
       try {
         const data = await getJson(`/admin/api/${name}`);
         data.records &&= data.records.map((r) => ({ ...r, time: timeOf(r) })).sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
@@ -324,7 +324,7 @@ async function load() {
       }
     }),
   );
-  const pending = ["waitlist", "feedback", "downloads"].reduce((n, name) => n + (state[name]?.pending ?? 0), 0);
+  const pending = ["waitlist", "feedback", "downloads", "clicks"].reduce((n, name) => n + (state[name]?.pending ?? 0), 0);
   if (errors.length) setStatus(`Could not load the data (${errors.join(", ")}).`);
   else setStatus(pending ? `${count.format(pending)} older records are not counted yet: they are being indexed. Click the logo to reload.` : "");
 }
@@ -332,8 +332,8 @@ async function load() {
 function render() {
   if (state.tab === "cloud") return cloud.render();
   if (state.tab === "home") {
-    const { waitlist, feedback, downloads, releases, failed } = state;
-    return home.render({ waitlist, feedback, downloads, releases, failed, cloud: cloud.stats(), days: state.days });
+    const { waitlist, feedback, downloads, clicks, releases, failed } = state;
+    return home.render({ waitlist, feedback, downloads, clicks, releases, failed, cloud: cloud.stats(), days: state.days });
   }
   if (!state[state.tab]) return;
   if (state.tab === "waitlist") renderWaitlist();
