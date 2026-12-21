@@ -71,7 +71,7 @@ test("the rules' figures come from the configuration", async () => {
 });
 
 test("the Cloud and pricing pages write no price, size or duration of their own", async () => {
-  for (const name of ["cloud", "pricing"]) {
+  for (const name of ["cloud", "cloud/pricing"]) {
     const html = await readFile(`${PUBLIC}${name}.html`, "utf8");
     const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
     assert.doesNotMatch(main, /[€$£]\s?\d|\d\s?(MB|GB|megapixels|months)\b/, name);

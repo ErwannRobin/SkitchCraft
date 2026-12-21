@@ -104,10 +104,33 @@ kbd + kbd { margin-left: 2px; }
 .top-nav a { color: var(--fg); font-weight: 600; font-size: .95rem; text-decoration: none; }
 .top-nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .kbd-btn { background: none; border: 0; padding: 6px; border-radius: 8px; }
-@media (max-width: 860px) { .top-nav { display: none; } }
+/* The shortcut sits beside the logo, so that the links stay put on the pages that do not have it. */
+@media (hover: hover) and (min-width: 521px) {
+  .brand:has(+ .kbd-btn:not([hidden])) { margin-inline-end: 0; }
+  .kbd-btn { margin-inline-end: auto; }
+}
+.top-nav a[aria-current="page"] { color: var(--pink-text); }
+/* Links to the pages not announced yet: for a signed-in admin only (theme.js) */
+:root:not([data-admin]) .admin-only { display: none; }
+.menu-btn { display: none; place-items: center; width: 40px; height: 40px; margin-inline-end: -8px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--fg); flex: none; }
+.menu-btn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.menu-btn .mb-close, [data-menu-open] .mb-open { display: none; }
+[data-menu-open] .mb-close { display: inline; }
+/* Wide enough for the longest language with the admin's two links */
+@media (max-width: 1110px) {
+  .menu-btn { display: grid; }
+  .top-nav {
+    position: absolute; inset: 100% 0 auto; display: none; flex-direction: column; gap: 0; padding: 4px var(--gutter) 14px;
+    background: var(--page); border-bottom: 1px solid var(--rule); box-shadow: 0 14px 24px rgba(0, 0, 0, .1);
+  }
+  .top-nav a { padding: 13px 0; font-size: 1.05rem; }
+  .top-nav a + a { border-top: 1px solid var(--rule); }
+  .top[data-menu-open] { background: var(--page); }
+  .top[data-menu-open] .top-nav { display: flex; }
+}
 @media (hover: none), (max-width: 520px) { .kbd-btn { display: none; } }
 @media (max-width: 520px) { :root { --top-h: 64px; } .top { gap: 12px; } .brand span { display: none; } }
-@media (max-width: 360px) { .top .btn { padding: 0 12px; } }
+@media (max-width: 360px) { .top { gap: 6px; } .top .btn { padding: 0 12px; } }
 /* Language picker: a globe and the current code; the native list opens from the select laid over them */
 .lang-pick { position: relative; display: flex; align-items: center; gap: 5px; height: 32px; padding: 0 8px 0 10px; border: 1px solid var(--line); border-radius: 16px; color: var(--fg); font: 700 .8rem/1 var(--body); letter-spacing: .04em; flex: none; }
 .lang-pick::after { content: attr(data-code); order: 1; text-transform: uppercase; }
@@ -237,6 +260,9 @@ kbd + kbd { margin-left: 2px; }
 .band-canvas { background: var(--page); }
 .band-night { background: var(--night); color: #ececf0; }
 .band-tight { padding-top: 0; }
+.more-links { padding: 40px 0; text-align: center; font-size: 1.0625rem; }
+.more-links p { margin-block: 0; }
+.more-links a { color: inherit; font-weight: 600; text-underline-offset: 3px; }
 .band h2:not(.slogan) { font: 800 clamp(2rem, 4.6vw, 3.4rem)/1.08 var(--display); letter-spacing: -.015em; text-wrap: balance; }
 
 .duo { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 6vw, 80px); align-items: center; }
@@ -409,6 +435,18 @@ kbd + kbd { margin-left: 2px; }
 .lost-actions .btn { height: 52px; padding: 0 24px; font-size: 1.05rem; border-radius: 12px; }
 .lost .foot { justify-content: center; }
 
+/* "On this page" (home page): a pill at the foot of the window once the hero has passed; its list opens upwards */
+.toc { position: fixed; z-index: 14; top: calc(var(--top-h) + 12px); inset-inline-start: var(--gutter); max-width: calc(100vw - 2 * var(--gutter)); visibility: hidden; opacity: 0; transform: translateY(-10px); transition: opacity .18s, transform .18s var(--ease), visibility .18s; }
+.toc[data-show] { visibility: visible; opacity: 1; transform: none; }
+.toc button { display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 18px 0 14px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); color: var(--fg); box-shadow: var(--lift); font: 600 .92rem/1 var(--body); white-space: nowrap; }
+.toc svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.toc b { color: var(--pink-text); }
+.toc ul { position: absolute; top: calc(100% + 8px); inset-inline-start: 0; display: none; min-width: 220px; max-height: calc(100vh - var(--top-h) - 100px); overflow: auto; margin: 0; padding: 6px; list-style: none; border: 1px solid var(--rule); border-radius: 14px; background: var(--card); box-shadow: var(--lift); }
+.toc[data-open] ul { display: block; }
+.toc a { display: block; padding: 9px 12px; border-radius: 8px; color: var(--fg); font-weight: 600; font-size: .95rem; text-decoration: none; }
+.toc a:hover { background: var(--page-alt); }
+.toc a[aria-current] { color: var(--pink-text); }
+
 /* Command palette */
 .cmdk {
   width: min(560px, 100vw - 32px); margin: 14vh auto 0; padding: 0; border: 0; border-radius: 14px; color: var(--fg);
@@ -434,7 +472,7 @@ kbd + kbd { margin-left: 2px; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .ink-pop, .sl, .sl::before, .sl::after, .lost-art, .lost-art * { animation: none !important; }
-  .toast { transition: none; }
+  .toast, .toc { transition: none; }
 }
 
 

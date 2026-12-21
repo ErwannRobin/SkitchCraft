@@ -1,0 +1,21 @@
+# /pricing is written in released apps and in the service configuration: it leads to the page's new address.
+/pricing /cloud/pricing 302
+/zh/pricing /zh/cloud/pricing 302
+/es/pricing /es/cloud/pricing 302
+/hi/pricing /hi/cloud/pricing 302
+/ar/pricing /ar/cloud/pricing 302
+/pt/pricing /pt/cloud/pricing 302
+/bn/pricing /bn/cloud/pricing 302
+/ru/pricing /ru/cloud/pricing 302
+/ja/pricing /ja/cloud/pricing 302
+/de/pricing /de/cloud/pricing 302
+/fr/pricing /fr/cloud/pricing 302
+/ko/pricing /ko/cloud/pricing 302
+/it/pricing /it/cloud/pricing 302
+/tr/pricing /tr/cloud/pricing 302
+/vi/pricing /vi/cloud/pricing 302
+/id/pricing /id/cloud/pricing 302
+/pl/pricing /pl/cloud/pricing 302
+/nl/pricing /nl/cloud/pricing 302
+/th/pricing /th/cloud/pricing 302
+/uk/pricing /uk/cloud/pricing 302

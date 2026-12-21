@@ -1,6 +1,6 @@
 // Writes the pages in every language: public/<code>/index.html from public/index.html (the English page) and
 // public/locales/<code>.js, public/<code>/privacy.html, feedback.html and linux.html from public/privacy.html, feedback.html and
-// linux.html (and cloud.html, pricing.html, terms.html, assets.html likewise), public/<code>/404.html from
+// linux.html (and cloud.html, cloud/pricing.html, terms.html, assets.html likewise), public/<code>/404.html from
 // public/404.html (the page not found), and public/sitemap.xml. Run by `npm run i18n`, and before `npm run dev` and `npm run deploy`. The copies are
 // git-ignored.
 //
@@ -12,6 +12,7 @@
 //   link preview's picture: public/img/og-<code>.jpg, made from og/card.html, whose texts are keys too (npm run og-image).
 // Any other text with a letter in it is an error, unless it is in KEEP: a new string cannot go out untranslated.
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LANGUAGES, RTL } from '../public/locales/index.js';
 
@@ -20,14 +21,16 @@ export const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
 export const CARD = fileURLToPath(new URL('../og/card.html', import.meta.url));
 const ORIGIN = 'https://skitchcraft.com';
 /** The pages that exist in every language; the English source of each is public/<name>.html. */
-export const PAGES = ['index', 'privacy', 'feedback', 'linux', 'cloud', 'pricing', 'terms', 'assets', '404'];
-/** The pages listed in the sitemap: all but the page not found, which is marked noindex. */
-export const INDEXED = PAGES.filter((name) => name !== '404');
+export const PAGES = ['index', 'privacy', 'feedback', 'linux', 'cloud', 'cloud/pricing', 'terms', 'assets', 'compare', 'changelog', 'faq', '404'];
+/** Kept out of search engines (noindex) and of the sitemap; the header links to the Cloud pages for a signed-in admin only. */
+export const UNLISTED = ['404', 'cloud', 'cloud/pricing'];
+/** The pages listed in the sitemap in every language. */
+export const INDEXED = PAGES.filter((name) => !UNLISTED.includes(name));
 const ATTRS = new Set(['alt', 'aria-label', 'title', 'placeholder', 'data-alt', 'data-cap']);
 const META = new Set(['description', 'og:title', 'og:description', 'og:image:alt', 'twitter:title', 'twitter:description', 'twitter:image:alt']);
 /** Text that stays as it is in every language: names, keys of the keyboard, sample data and the hidden honeypot. */
 const KEEP = new Set([
-  'SkitchCraft', 'SkitchCraft Cloud', 'Skitch', 'CleanShot X', 'Shottr', 'Flameshot', 'ShareX', 'macOS', 'Windows', 'Linux', '© 2026 SkitchCraft',
+  'SkitchCraft', 'SkitchCraft Cloud', 'Cloud', 'Skitch', 'CleanShot X', 'Shottr', 'Flameshot', 'ShareX', 'macOS', 'Windows', 'Linux', '© 2026 SkitchCraft',
   'skitchcraft.com', 'BuiltByIndies', '⌘', 'K', 'Dashboard', 'lumen-production', 'sk_live_9fK2mQ7xTr4bZ1', 'Website', ...LANGUAGES.map((l) => l.name),
   'x86_64', 'ARM64', 'curl -fsSL https://skitchcraft.com/install.sh | sh',
   // The plan names (as the service lists them) and the sample addresses of the Cloud page.
@@ -120,16 +123,27 @@ const LD_JSON = /(<script type="application\/ld\+json">\n)([\s\S]*?)(\n<\/script
 /** The page's structured data (JSON-LD), parsed. */
 export const structuredData = (html) => JSON.parse(html.match(LD_JSON)[2]);
 
+const plain = (s) => normalize(s.replace(/<[^>]+>/g, ''));
+
 /**
  * The structured data in `code`: the app's description and the questions and answers translated (they are keys of the
  * page, as its meta description and its FAQ section show them), and the language and address of the page.
  */
-function translateData(data, code, dict, url) {
-  const tr = (s) => {
+function translateData(data, code, dict, url, keys) {
+  // A text shown with links or emphasis is a key with its markup; the structured data holds it without.
+  const marked = new Map(keys.map((k) => [plain(k), k]));
+  const tr = (text) => {
+    const s = text in dict ? text : marked.get(text) ?? text;
     if (!(s in dict)) throw new Error(`${code}: no translation for the structured data text\n  ${s}`);
-    return dict[s];
+    return s === text ? dict[s] : plain(dict[s]);
   };
   for (const node of data['@graph']) {
+    if (node['@type'] === 'BreadcrumbList') {
+      for (const item of node.itemListElement) {
+        if (item.name !== 'SkitchCraft') item.name = tr(`${item.name} · SkitchCraft`).split(' · ')[0]; // the page's title
+        item.item = item.item.replace(`${ORIGIN}/`, `${ORIGIN}/${code}/`);
+      }
+    }
     if (node['@type'] === 'SoftwareApplication') node.description = tr(node.description);
     if (node['@type'] === 'FAQPage') {
       node.url = url;
@@ -165,6 +179,8 @@ export function renderPage(html, page, code, dict, name = 'index') {
     if (name !== '404') swap(`<link rel="canonical" href="${ORIGIN}/${name}">`, `<link rel="canonical" href="${url}">`);
     // Links stay in the language: the header's brand and section links and the way back lead to the home page in `code`.
     out = out.replaceAll('href="/"', `href="/${code}/"`).replaceAll('href="/#', `href="/${code}/#`);
+    if (out.includes('property="og:url"')) swap(`<meta property="og:url" content="${ORIGIN}/${name}">`, `<meta property="og:url" content="${url}">`);
+    out = out.replace(LD_JSON, (all, open, json, close) => open + translateData(JSON.parse(json), code, dict, url, page.keys) + close);
     swap('<script type="module" src="/legal.js">', `<link rel="modulepreload" href="/locales/${code}.js">\n<script type="module" src="/legal.js">`);
   } else {
     swap(`<link rel="canonical" href="${ORIGIN}/">`, `<link rel="canonical" href="${url}">`);
@@ -173,7 +189,7 @@ export function renderPage(html, page, code, dict, name = 'index') {
     for (const tag of ['property="og:image"', 'name="twitter:image"']) swap(`<meta ${tag} content="${ORIGIN}/img/og.jpg">`, `<meta ${tag} content="${ogImage(code)}">`);
     const ld = out.match(LD_JSON);
     if (!ld) throw new Error(`${code}: ${name}.html has no structured data`);
-    out = out.replace(LD_JSON, () => ld[1] + translateData(JSON.parse(ld[2]), code, dict, url) + ld[3]);
+    out = out.replace(LD_JSON, () => ld[1] + translateData(JSON.parse(ld[2]), code, dict, url, page.keys) + ld[3]);
     swap('href="/privacy"', `href="/${code}/privacy"`);
     swap('<script type="module" src="/app.js">', `<link rel="modulepreload" href="/locales/${code}.js">\n<script type="module" src="/app.js">`);
   }
@@ -181,8 +197,9 @@ export function renderPage(html, page, code, dict, name = 'index') {
   out = out.replaceAll('href="/privacy"', `href="/${code}/privacy"`).replaceAll('href="/feedback"', `href="/${code}/feedback"`)
     .replaceAll('href="/linux"', `href="/${code}/linux"`).replaceAll('href="/linux?', `href="/${code}/linux?`)
     .replaceAll('href="/cloud"', `href="/${code}/cloud"`).replaceAll('href="/cloud#', `href="/${code}/cloud#`)
-    .replaceAll('href="/pricing"', `href="/${code}/pricing"`).replaceAll('href="/terms"', `href="/${code}/terms"`)
-    .replaceAll('href="/assets"', `href="/${code}/assets"`);
+    .replaceAll('href="/cloud/pricing"', `href="/${code}/cloud/pricing"`).replaceAll('href="/terms"', `href="/${code}/terms"`)
+    .replaceAll('href="/assets"', `href="/${code}/assets"`)
+    .replace(/href="\/(compare|changelog|faq)(?=["#?])/g, `href="/${code}/$1`);
   swap('<label class="lang-pick" data-code="en">', `<label class="lang-pick" data-code="${code}">`);
   swap('<option value="en" lang="en" selected>', '<option value="en" lang="en">');
   swap(`<option value="${code}" lang="${code}">`, `<option value="${code}" lang="${code}" selected>`);
@@ -238,8 +255,9 @@ export async function build(only = []) {
     const page = parsePage(html);
     for (const code of codes) {
       const out = renderPage(html, page, code, await loadLocale(code), name);
-      await mkdir(`${PUBLIC}${code}`, { recursive: true });
-      await writeFile(`${PUBLIC}${code}/${name}.html`, out);
+      const file = `${PUBLIC}${code}/${name}.html`;
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, out);
     }
   }
   await writeFile(`${PUBLIC}sitemap.xml`, sitemap());

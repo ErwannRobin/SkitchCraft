@@ -42,12 +42,13 @@
     <img src="/img/icon.png" width="36" height="36" alt="">
     <span>SkitchCraft</span>
   </a>
-  <nav class="top-nav" aria-label="Sections">
-    <a data-i18n href="/#capture">Capture</a>
-    <a data-i18n href="/#annotate">Annotate</a>
-    <a data-i18n href="/#share">Share</a>
-    <a data-i18n href="/#changes">Since Skitch</a>
-    <a data-i18n href="/#compare">Compare</a>
+  <nav class="top-nav" id="top-nav" aria-label="Sections">
+    <a data-i18n href="/#capture">Features</a>
+    <a data-i18n href="/compare">Compare</a>
+    <a data-i18n href="/changelog">Changelog</a>
+    <a data-i18n href="/faq">FAQ</a>
+    <a class="admin-only" href="/cloud">Cloud</a>
+    <a data-i18n class="admin-only" href="/cloud/pricing">Pricing</a>
   </nav>
   <label class="lang-pick" data-code="en">
     <svg class="lp-globe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>
@@ -77,6 +78,7 @@
   </label>
   <button class="theme-btn" type="button" role="switch" aria-checked="false" aria-label="Dark mode" data-theme-toggle><svg class="th-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg><svg class="th-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z"/></svg></button>
   <a data-i18n class="btn btn-ink" href="/#download">Download</a>
+  <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="top-nav" data-menu><svg viewBox="0 0 24 24" aria-hidden="true"><path class="mb-open" d="M4 7h16M4 12h16M4 17h16"/><path class="mb-close" d="M6 6l12 12M18 6L6 18"/></svg></button>
 </header>
 
 <!-- The Linux downloads (linux.js): the processor, guessed from the browser, picks the files; the

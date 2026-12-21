@@ -3,6 +3,7 @@
 //   POST /api/feedback   messages from the app (Workers KV, same namespace, `feedback:` keys)
 //   GET  /download/*     beta builds and the updater manifest (R2); each download is counted (Workers KV, `download:` keys)
 //   GET  /github         a redirect to the repository; each click is counted (Workers KV, `click:` keys, src/clicks.js)
+//   GET  /changelog      the releases and the open ideas, written into the page (src/changelog.js)
 //   GET  /admin/*        the waitlist, the feedback and the downloads, behind a password (src/admin.js)
 //   GET /api/share/config  the service configuration: limits, plans, features, addresses, notices (src/cloud-config.js)
 //   /api/share/*, /s/*, /@*  SkitchCraft Cloud: published pictures (src/share.js, src/share-public.js; D1 and R2)
@@ -17,6 +18,7 @@ import { SCREENSHOT_PATH, isDisposableEmail, json, normalizeEmail, normalizePlat
 import { handleFeedback, handleScreenshot } from "./feedback.js";
 import { handleDownload } from "./downloads.js";
 import { CLICK_LINKS, handleClick } from "./clicks.js";
+import { handleChangelog } from "./changelog.js";
 import { handleAdmin, isAdmin } from "./admin.js";
 import { API_CATALOG, handleApiCatalog, handlePage, isPage } from "./agents.js";
 import { handleShareApi } from "./share.js";
@@ -114,6 +116,7 @@ async function route(request, env, ctx) {
   if (pathname.startsWith(SCREENSHOT_PATH)) return handleScreenshot(request, env);
   if (pathname.startsWith("/download/")) return handleDownload(request, env, ctx);
   if (Object.hasOwn(CLICK_LINKS, pathname)) return handleClick(request, env, ctx);
+  if (/^(\/[a-z]{2})?\/changelog$/.test(pathname)) return handleChangelog(request, env, ctx);
   if (isAdmin(pathname)) return handleAdmin(request, env);
   // The configuration is never gated: it is what tells an old app to update (min_app_version).
   if (pathname === "/api/share/config") {

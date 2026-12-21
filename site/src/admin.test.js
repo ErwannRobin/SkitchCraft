@@ -466,3 +466,16 @@ test("logout clears the cookie", async () => {
   assert.match(res.headers.get("Set-Cookie"), /^__Host-skitchcraft-admin=; .*Max-Age=0/);
   assert.equal((await worker.fetch(new Request(`${BASE}/admin/logout`, { method: "POST" }), makeEnv())).status, 403);
 });
+
+test("the admin page leaves a hint that shows the links not announced yet, and signing out removes it", async () => {
+  const env = makeEnv();
+  const session = cookieOf(await login(PASSWORD, env));
+  const page = await get("/admin/", { Cookie: session }, env);
+  assert.match(page.headers.getSetCookie().at(-1), /^sc-admin=1; Path=\/; Max-Age=\d+; Secure; SameSite=Lax$/);
+  // The hint alone opens nothing.
+  const refused = await get("/admin/", { Cookie: "sc-admin=1" }, env);
+  assert.equal(refused.headers.get("Location"), "/admin/login");
+  assert.match(refused.headers.get("Set-Cookie"), /^sc-admin=; Path=\/; Max-Age=0;/);
+  const out = await worker.fetch(new Request(`${BASE}/admin/logout`, { method: "POST", headers: { Origin: BASE, Cookie: session } }), env);
+  assert.deepEqual(out.headers.getSetCookie().map((c) => c.split(";")[0]), ["__Host-skitchcraft-admin=", "sc-admin="]);
+});

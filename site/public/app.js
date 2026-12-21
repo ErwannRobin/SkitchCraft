@@ -1,6 +1,7 @@
 // SkitchCraft landing page: the theme, the demos, the redact tools, the PDF line editor, the drag-out test, the screen
-// tabs, the comparison table, the command palette and the sign-up forms. No dependencies, no build step.
+// tabs, the "On this page" menu, the command palette and the sign-up forms. No dependencies, no build step.
 import { LANG, t } from './i18n.js';
+import './nav.js';
 import { mountSprite, tabArt } from './icons.js';
 import { statusbar, topbar } from './window.js';
 import { createDemo } from './demo.js';
@@ -239,37 +240,34 @@ createHide({ root: $('#hidedemo') });
   });
 })();
 
-// ---------------------------------------------------------------- comparison table
+// ---------------------------------------------------------------- "On this page": the sections, and the one being read
 
 (() => {
-  const table = $('[data-cmp]');
-  if (!table) return;
-  const APPS = ['SkitchCraft', 'Skitch', 'CleanShot X', 'Shottr', 'Flameshot', 'ShareX'];
-  // y yes, p partly, n no; one letter per app, in the order above.
-  const ROWS = [
-    ['macOS', 'yyyyyn'], ['Windows', 'ynnnyy'], ['Linux', 'ynnnyn'],
-    [t('Free'), 'yynpyy'], [t('Open source'), 'ynnnyy'], [t('Still being updated'), 'ynyyyy'],
-    [t('Screen recording'), 'ynynny'], [t('Microphone and camera bubble'), 'ynynnp'],
-    [t('Open and annotate GIFs and videos'), 'ynnnnn'],
-    [t('Edit the text of a PDF'), 'ynnnnn'],
-    [t('Folder viewer with filmstrip and grid'), 'ynnnnn'],
-    [t('Copy text from a picture'), 'pnyyny'],
-    [t('Scrolling capture'), 'nnyyny'],
-  ];
-  const WORD = { y: t('yes'), p: t('partly'), n: t('no') }, MARK = { y: 'mk-yes', p: 'mk-part', n: 'mk-no' };
-  const col = (i) => (i === 0 ? ' class="us"' : ` data-c="${i}"`);
-  table.insertAdjacentHTML('beforeend',
-    `<thead><tr><td></td>${APPS.map((a, i) => `<th scope="col"${col(i)}>${a}</th>`).join('')}</tr></thead><tbody>`
-    + ROWS.map(([label, marks]) => `<tr><th scope="row">${label}</th>${[...marks].map((m, i) =>
-      `<td${col(i)}><span class="mk ${MARK[m]}" aria-hidden="true"></span><span class="sr">${WORD[m]}</span></td>`).join('')}</tr>`).join('')
-    + '</tbody>');
-  const buttons = $$('.vs [data-vs]');
-  function pick(vs) {
-    table.dataset.vs = vs;
-    buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.vs === vs)));
+  const toc = $('[data-toc]');
+  if (!toc) return;
+  const button = $('button', toc), now = $('[data-toc-now]', toc), last = $('#tour');
+  const links = $$('a', toc).map((a) => [a, $(a.getAttribute('href'))]);
+  const set = (open) => { toc.toggleAttribute('data-open', open); button.setAttribute('aria-expanded', String(open)); };
+  let queued = false;
+  function paint() {
+    queued = false;
+    // The Cloud section is hidden for most visitors: it has no box then.
+    const seen = links.filter(([, section]) => section.offsetParent);
+    const current = seen.filter(([, section]) => section.getBoundingClientRect().top < innerHeight * 0.4).at(-1);
+    const shown = !!current && last.getBoundingClientRect().bottom > innerHeight * 0.4;
+    toc.toggleAttribute('data-show', shown);
+    if (!shown) set(false);
+    for (const [a] of links) { if (a === current?.[0]) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }
+    now.textContent = current?.[0].textContent ?? '';
   }
-  buttons.forEach((b) => b.addEventListener('click', () => pick(b.dataset.vs)));
-  pick(matchMedia('(max-width: 720px)').matches ? '1' : 'all');
+  const queue = () => { if (!queued) { queued = true; requestAnimationFrame(paint); } };
+  addEventListener('scroll', queue, { passive: true });
+  addEventListener('resize', queue);
+  button.addEventListener('click', () => set(!toc.hasAttribute('data-open')));
+  toc.addEventListener('click', (e) => { if (e.target.closest('a')) set(false); });
+  document.addEventListener('click', (e) => { if (!toc.contains(e.target)) set(false); });
+  toc.addEventListener('keydown', (e) => { if (e.key === 'Escape' && toc.hasAttribute('data-open')) { set(false); button.focus(); } });
+  paint();
 })();
 
 // ---------------------------------------------------------------- command palette
@@ -298,9 +296,9 @@ createHide({ root: $('#hidedemo') });
     [t('Try the redact tools'), t('Annotate'), () => goTo('#annotate')],
     [t('Fix a typo in a PDF'), t('Annotate'), () => goTo('#pdf')],
     [t('Drag a picture into a chat'), t('Share'), () => goTo('#share')],
-    [t('See what changed since Skitch'), t('Changes'), () => goTo('#changes')],
+    [t('See what changed since Skitch'), t('Changes'), () => { location.href = `${LANG === 'en' ? '' : `/${LANG}`}/compare`; }],
     [t('Look at the interface'), t('Interface'), () => goTo('#tour')],
-    [t('Compare with other apps'), t('Compare'), () => goTo('#compare')],
+    [t('Compare with other apps'), t('Compare'), () => { location.href = `${LANG === 'en' ? '' : `/${LANG}`}/compare`; }],
     [t('Change the language'), t('Language'), openLangPicker],
   ];
   let shown = COMMANDS, active = 0;

@@ -119,6 +119,15 @@ async function validSession(request, env) {
 
 // Lax, not Strict: with Strict, a link to /admin from another site (GitHub, a mail…) arrives without the cookie and shows
 // the form, as if the session had ended. Lax still keeps the cookie off cross-site POSTs, which also check the Origin.
+// The site's pages (public/theme.js) read this hint and show the links to the pages not announced yet (Cloud, Pricing).
+// It gives no access to anything: the session cookie, which scripts cannot read, is the only one checked.
+const hintCookie = (maxAge) => `sc-admin=${maxAge ? 1 : ""}; Path=/; Max-Age=${maxAge}; Secure; SameSite=Lax`;
+const withHint = (response, maxAge) => {
+  const out = new Response(response.body, response);
+  out.headers.append("Set-Cookie", hintCookie(maxAge));
+  return out;
+};
+
 const sessionCookie = (token, maxAge) => `${COOKIE}=${token}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`;
 
 /** "ok", "wrong" or "locked"; counts the wrong ones per address. */
@@ -138,7 +147,7 @@ async function authorize(request, env, url) {
   const result = password === null ? "wrong" : await checkPassword(request, env, password);
   if (result === "ok") return null;
   if (result === "locked") return json({ error: "too_many_attempts" }, 429, PAGE_HEADERS);
-  if (password === null && (url.pathname === "/admin" || url.pathname === "/admin/")) return redirect("/admin/login");
+  if (password === null && (url.pathname === "/admin" || url.pathname === "/admin/")) return withHint(redirect("/admin/login"), 0);
   return json({ error: "unauthorized" }, 401, PAGE_HEADERS);
 }
 
@@ -173,7 +182,7 @@ async function login(request, env, url) {
 
 function logout(request, url) {
   if (request.headers.get("Origin") !== url.origin) return json({ error: "forbidden" }, 403);
-  return redirect("/admin/login", { "Set-Cookie": sessionCookie("", 0) });
+  return withHint(redirect("/admin/login", { "Set-Cookie": sessionCookie("", 0) }), 0);
 }
 
 /** Every key under `prefix`, with its metadata. */
@@ -396,7 +405,7 @@ export async function handleAdmin(request, env) {
       case "/admin":
         return Response.redirect(`${url.origin}/admin/`, 308);
       case "/admin/":
-        return await page(request, env);
+        return withHint(await page(request, env), SESSION_SECONDS);
       case "/admin/api/waitlist":
         return await waitlist(env);
       case "/admin/api/feedback":
