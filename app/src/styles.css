@@ -386,7 +386,7 @@ button.stamp-btn[aria-pressed="true"] { background: #1f1f21; box-shadow: 0 0 0 2
 .toasts.open .toasts-list { display: flex; flex-direction: column-reverse; gap: 8px; max-height: min(60vh, 460px); overflow-y: auto; pointer-events: auto;
   /* a scrolling box clips what overflows it, the cards' shadows too: room for the shadow, taken back by the margin */
   padding: 24px 32px 40px; margin: -24px -32px -40px; }
-.toasts.open .toasts-list > .toast { transform: none; opacity: 1; animation: none; }
+.toasts.open .toasts-list > .toast { align-self: stretch; transform: none; opacity: 1; animation: none; }
 .toasts-head { pointer-events: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 2px 6px; font-size: 12px; }
 /* the head sits over the canvas, whose colour is unknown: the count gets the same opaque pill as "Clear all" */
 .toasts-head > span { height: 24px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 99px; background: var(--pop); border: 1px solid var(--pop-border); box-shadow: var(--shadow-1); color: var(--text); }
