@@ -9,6 +9,9 @@
 **วิธีที่เร็ว ฟรี และโอเพนซอร์ส ในการอธิบายทุกเรื่องด้วยภาพเพียงภาพเดียว**<br>
 จับภาพหน้าจอ ใส่ลูกศร ปิดบังข้อมูลส่วนตัว ใส่หมายเหตุลงใน PDF แล้วไปทำงานต่อได้เลย ใช้ได้บน macOS, Windows และ Linux
 
+[![GitHub stars](https://img.shields.io/github/stars/ErwannRobin/SkitchCraft?style=flat&logo=github&color=f0326e)](https://github.com/ErwannRobin/SkitchCraft/stargazers)
+[![Latest release](https://img.shields.io/github/v/release/ErwannRobin/SkitchCraft?color=f0326e)](https://github.com/ErwannRobin/SkitchCraft/releases/latest)
+[![MIT license](https://img.shields.io/github/license/ErwannRobin/SkitchCraft?color=111)](../../LICENSE)
 ![macOS](https://img.shields.io/badge/macOS-supported-111?logo=apple&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black)
