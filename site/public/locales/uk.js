@@ -30,6 +30,7 @@ export default {
   "Download for macOS": "Завантажити для macOS",
   "Download for Windows": "Завантажити для Windows",
   "Download for Linux": "Завантажити для Linux",
+  "Star on GitHub": "Поставити зірку на GitHub",
   "Free public beta. It updates itself, and your feedback shapes it.": "Безплатна відкрита бета. Оновлюється сама, а ваші відгуки її формують.",
   "you@example.com": "vy@pryklad.ua",
   "Keep me posted": "Повідомте мене",

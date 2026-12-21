@@ -30,6 +30,7 @@ export default {
   "Download for macOS": "ดาวน์โหลดสำหรับ macOS",
   "Download for Windows": "ดาวน์โหลดสำหรับ Windows",
   "Download for Linux": "ดาวน์โหลดสำหรับ Linux",
+  "Star on GitHub": "กดดาวบน GitHub",
   "Free public beta. It updates itself, and your feedback shapes it.": "เบต้าสาธารณะ ใช้ฟรี อัปเดตตัวเองได้ และความคิดเห็นของคุณช่วยกำหนดทิศทางของแอป",
   "you@example.com": "you@example.com",
   "Keep me posted": "แจ้งฉันด้วย",

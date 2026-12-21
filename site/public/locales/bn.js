@@ -30,6 +30,7 @@ export default {
   "Download for macOS": "macOS-এর জন্য ডাউনলোড করুন",
   "Download for Windows": "Windows-এর জন্য ডাউনলোড করুন",
   "Download for Linux": "Linux-এর জন্য ডাউনলোড করুন",
+  "Star on GitHub": "GitHub-এ স্টার দিন",
   "Free public beta. It updates itself, and your feedback shapes it.": "ফ্রি পাবলিক বেটা। এটি নিজে নিজে আপডেট হয়, আর আপনার মতামত একে গড়ে তোলে।",
   "you@example.com": "apni@udahoron.com",
   "Keep me posted": "আমাকে জানাবেন",

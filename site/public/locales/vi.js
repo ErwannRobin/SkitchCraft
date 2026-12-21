@@ -30,6 +30,7 @@ export default {
   "Download for macOS": "Tải cho macOS",
   "Download for Windows": "Tải cho Windows",
   "Download for Linux": "Tải cho Linux",
+  "Star on GitHub": "Gắn sao trên GitHub",
   "Free public beta. It updates itself, and your feedback shapes it.": "Beta công khai, miễn phí. Ứng dụng tự cập nhật, và góp ý của bạn định hình nó.",
   "you@example.com": "ban@vidu.com",
   "Keep me posted": "Báo cho tôi",

@@ -30,6 +30,7 @@ export default {
   "Download for macOS": "macOS için indir",
   "Download for Windows": "Windows için indir",
   "Download for Linux": "Linux için indir",
+  "Star on GitHub": "GitHub’da yıldız verin",
   "Free public beta. It updates itself, and your feedback shapes it.": "Ücretsiz, herkese açık beta. Kendini günceller ve geri bildirimleriniz ona yön verir.",
   "you@example.com": "siz@ornek.com",
   "Keep me posted": "Bana haber verin",

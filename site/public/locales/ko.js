@@ -30,6 +30,7 @@ export default {
   "Download for macOS": "macOS용 다운로드",
   "Download for Windows": "Windows용 다운로드",
   "Download for Linux": "Linux용 다운로드",
+  "Star on GitHub": "GitHub에서 별표 주기",
   "Free public beta. It updates itself, and your feedback shapes it.": "무료 공개 베타. 스스로 업데이트되며, 여러분의 피드백이 앱을 만들어 갑니다.",
   "you@example.com": "you@example.com",
   "Keep me posted": "알려 주세요",

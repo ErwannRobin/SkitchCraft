@@ -30,6 +30,7 @@ export default {
   "Download for macOS": "Transferir para macOS",
   "Download for Windows": "Transferir para Windows",
   "Download for Linux": "Transferir para Linux",
+  "Star on GitHub": "Dar uma estrela no GitHub",
   "Free public beta. It updates itself, and your feedback shapes it.": "Beta público e gratuito. Atualiza-se sozinho, e o seu feedback dá-lhe forma.",
   "you@example.com": "voce@exemplo.com",
   "Keep me posted": "Quero ser avisado",

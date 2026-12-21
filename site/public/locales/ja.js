@@ -30,6 +30,7 @@ export default {
   "Download for macOS": "macOS 版をダウンロード",
   "Download for Windows": "Windows 版をダウンロード",
   "Download for Linux": "Linux 版をダウンロード",
+  "Star on GitHub": "GitHub でスターを付ける",
   "Free public beta. It updates itself, and your feedback shapes it.": "無料のパブリックベータ。自動でアップデートされ、みなさんのフィードバックで形になります。",
   "you@example.com": "you@example.jp",
   "Keep me posted": "知らせてほしい",

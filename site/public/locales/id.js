@@ -30,6 +30,7 @@ export default {
   "Download for macOS": "Unduh untuk macOS",
   "Download for Windows": "Unduh untuk Windows",
   "Download for Linux": "Unduh untuk Linux",
+  "Star on GitHub": "Beri bintang di GitHub",
   "Free public beta. It updates itself, and your feedback shapes it.": "Beta publik gratis. Aplikasi ini memperbarui dirinya sendiri, dan masukan Anda membentuknya.",
   "you@example.com": "anda@contoh.com",
   "Keep me posted": "Kabari saya",

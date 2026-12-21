@@ -30,6 +30,7 @@ export default {
   "Download for macOS": "下载 macOS 版",
   "Download for Windows": "下载 Windows 版",
   "Download for Linux": "下载 Linux 版",
+  "Star on GitHub": "在 GitHub 上点星",
   "Free public beta. It updates itself, and your feedback shapes it.": "免费公测。它会自动更新，你的反馈决定它的方向。",
   "you@example.com": "you@example.com",
   "Keep me posted": "通知我",
