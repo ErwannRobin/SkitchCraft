@@ -302,6 +302,8 @@ pub fn run() {
             record::record_windows,
             record::region_offer,
             record::capture_region_again,
+            record::region_moved,
+            record::region_escape,
             commands::estimate_export,
             commands::region_image,
             commands::copy_region,

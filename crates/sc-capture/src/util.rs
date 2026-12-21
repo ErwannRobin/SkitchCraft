@@ -178,8 +178,10 @@ pub(crate) fn display_index_at(displays: &[DisplayRect], x: f64, y: f64) -> Opti
 /// A rectangle on whole units: x, y, width and height, at least 1 x 1. The edges are rounded, so the same rectangle
 /// always gives the same pixels.
 pub(crate) fn whole_rect(r: Rect) -> (i32, i32, u32, u32) {
-    let (x0, y0) = (r.x.round(), r.y.round());
-    let (x1, y1) = ((r.x + r.w).round(), (r.y + r.h).round());
+    // halves always go up (`f64::round` sends them away from 0), so a move by whole units never changes the size
+    let round = |v: f64| (v + 0.5).floor();
+    let (x0, y0) = (round(r.x), round(r.y));
+    let (x1, y1) = (round(r.x + r.w), round(r.y + r.h));
     (
         x0 as i32,
         y0 as i32,
@@ -278,6 +280,14 @@ mod tests {
             screencapture_rect_args(r, Path::new("/tmp/x.png")),
             ["-x", "-R", "-200,11,300,200", "/tmp/x.png"].map(OsString::from)
         );
+        let half = |x| Rect {
+            x,
+            y: 0.0,
+            w: 10.0,
+            h: 5.0,
+        };
+        assert_eq!(whole_rect(half(-3.5)), (-3, 0, 10, 5));
+        assert_eq!(whole_rect(half(3.5)), (4, 0, 10, 5));
         let empty = Rect {
             w: 0.0,
             h: 0.0,
