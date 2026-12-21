@@ -3182,6 +3182,13 @@ export default function App({ backend }: { backend: Backend }) {
         batchMax={currentConfig().limits.batchMax} onDeleted={(ids) => ids.forEach(chipForget)}
         folders={backend.cloudLibraryFolders ? () => backend.cloudLibraryFolders!() : undefined}
         tags={backend.cloudLibraryTags ? () => backend.cloudLibraryTags!() : undefined}
+        filing={backend.cloudBatch && backend.cloudFolderCreate && backend.cloudTagUpdate ? {
+          change: (ids, change) => backend.cloudBatch!(ids, change),
+          createFolder: (name, parent) => backend.cloudFolderCreate!(name, parent), renameFolder: (id, name) => backend.cloudFolderRename!(id, name),
+          moveFolder: (id, parent) => backend.cloudFolderMove!(id, parent), deleteFolder: (id, withPictures) => backend.cloudFolderDelete!(id, withPictures),
+          updateTag: (name, change) => backend.cloudTagUpdate!(name, change), deleteTag: (name) => backend.cloudTagDelete!(name),
+          limits: currentConfig().limits,
+        } : undefined}
         account={cloudAccount} copy={(text) => backend.writeClipboardText(text)}
         open={(url) => { void backend.openUrl(url).catch(fail); }}
         openDocument={async (p) => { await openCloudDocument(p); setLinksOpen(false); }}

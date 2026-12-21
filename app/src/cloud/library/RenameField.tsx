@@ -1,5 +1,5 @@
-// The field that renames a picture in place (docs/ui/cloud.md §4.11): over its title in the list, or in the preview
-// pane. Enter saves, Esc cancels, leaving the field saves. A refusal keeps the field open with the typed title, the
+// The field that renames a picture, a folder or a tag in place (docs/ui/cloud.md §4.11): over its title in the list, in
+// the preview pane or in the sidebar. Enter saves, Esc cancels, leaving the field saves. A refusal keeps the field open with the typed title, the
 // service's sentence and its next step, and "Cancel" to get out.
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { t } from '../../i18n';
@@ -8,8 +8,13 @@ import { TITLE_MAX } from './actions';
 
 export interface RenameFieldProps {
   initial: string;
+  /** The field's name and its longest text (a picture's title by default). */
+  label?: string;
+  maxLength?: number;
+  /** What could not be done, before the reason. */
+  failed?: string;
   busy: boolean;
-  error: { message: string; fix: CloudFix | null } | null;
+  error: { message: string | null; fix: CloudFix | null } | null;
   className?: string;
   style?: CSSProperties;
   onCommit(text: string): void;
@@ -25,12 +30,12 @@ export function RenameField(p: RenameFieldProps) {
   useEffect(() => { if (p.error) input.current?.focus({ preventScroll: true }); }, [p.error]);
   return (
     <div ref={box} className={`lw-rename${p.className ? ` ${p.className}` : ''}`} style={p.style}
-      onMouseDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
       onBlur={(e) => {
         if (p.busy || p.error || box.current?.contains(e.relatedTarget as Node | null)) return;
         p.onCommit(text);
       }}>
-      <input ref={input} className="sc-input" type="text" value={text} maxLength={TITLE_MAX} aria-label={t('Title')} spellCheck={false}
+      <input ref={input} className="sc-input" type="text" value={text} maxLength={p.maxLength ?? TITLE_MAX} aria-label={p.label ?? t('Title')} spellCheck={false}
         aria-invalid={p.error ? true : undefined} aria-describedby={p.error ? 'lw-rename-error' : undefined} aria-busy={p.busy || undefined} readOnly={p.busy}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
@@ -39,7 +44,7 @@ export function RenameField(p: RenameFieldProps) {
         }} />
       {p.error && (
         <div className="lw-rename-error">
-          <p id="lw-rename-error" role="alert">{t('The title could not be saved.')} {p.error.message}</p>
+          <p id="lw-rename-error" role="alert">{p.failed ?? t('The title could not be saved.')} {p.error.message}</p>
           <div className="lw-actions">
             {p.error.fix && p.onFix && <button type="button" className="sc-btn secondary small" onClick={() => p.onFix!(p.error!.fix!)}>{cloudFixLabel(p.error.fix)}</button>}
             <button type="button" className="sc-btn secondary small" onClick={() => p.onCommit(text)}>{t('Try again')}</button>

@@ -6,9 +6,10 @@
 // arrows, Enter opens, Space shows or hides the preview pane, Cmd/Ctrl C copies the links (decision 13).
 // Rename in place (F2, the pane's title or its Rename button), delete with 5 s for Undo (the Delete key or button; Leaving
 // or closing sends it at once), loading by page as the list scrolls (paging.ts) and the copy kept on this device, drawn
-// first and shown read-only offline (mission 4a.2). Editing folders and tags comes in 4b; the account panel in 4c (until
-// then the account button opens the account sheet).
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+// first and shown read-only offline (mission 4a.2). Folders and tags (mission 4b, useFiling.tsx): context menus, drag and
+// drop, "Arrange by", and the bar of a selection. The account panel comes in 4c (until then the account button opens the
+// account sheet).
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as RMouseEvent, type ReactNode } from 'react';
 import { currentLang, t } from '../../i18n';
 import {
   cloudErrorFix, cloudErrorMessage, cloudFixLabel, daysText, isLive, sizeText,
@@ -17,23 +18,26 @@ import {
 import { useModal } from '../../ui/useModal';
 import { textDirection } from '../FirstShareSheet';
 import {
-  COLUMNS, EMPTY_SELECTION, NAV_KEYS, TILE_MAX, TILE_MIN, clickSelect, columnLabel, expiresSoon, folderPath, keySelect, loadPrefs,
-  moveColumn, moveIndex, nextSort, planChip, pruneSelection, rectSelect, savePrefs, selectAll, sidebarTags, titleOf,
-  toggleColumn, viewOf, withView, type LibraryPrefs, type NavKey, type Scope, type Selection, type SmartScope, type Sort, type SortKey, type View,
+  ARRANGES, COLUMNS, EMPTY_SELECTION, NAV_KEYS, TILE_MAX, TILE_MIN, clickSelect, columnLabel, expiresSoon, folderPath, keySelect, loadPrefs,
+  moveColumn, nextSort, planChip, pruneSelection, rectSelect, savePrefs, selectAll, sidebarTags, titleOf,
+  toggleColumn, viewOf, withView, type Arrange, type LibraryPrefs, type NavKey, type Scope, type Selection, type SmartScope, type Sort, type SortKey, type View,
 } from './model';
 import { Items, numText, type Item } from './Items';
-import { PreviewPane } from './PreviewPane';
-import { Sidebar } from './Sidebar';
+import { NeedsService, PreviewPane, type PreviewPaneProps } from './PreviewPane';
+import { Sidebar, type SidebarProps } from './Sidebar';
 import {
-  PAGE_SIZE, clearCopy, isOffline, patchCopy, planList, readCopy, shownPictures, startList, wantsMore, withPage, writeCopy,
+  PAGE_SIZE, clearCopy, isOffline, patchCopy, planList, readCopy, shownPictures, startList, wantsMore, withPage, withPatches, writeCopy,
   type LibraryCopy, type ListState,
 } from './paging';
 import { DeleteQueue, UNDO_MS, checkTitle, runDelete, runRename, type PendingDelete } from './actions';
 import { rememberStorageMoment, storageMoment } from '../plans/planModel';
 import { RenameField } from './RenameField';
+import { arrangeLabel, canDrop, folderItemId, groupPictures, itemFolder, type GroupHead, type Patch } from './filing';
+import { useDrag } from './useDrag';
+import { useFiling, type FilingService } from './useFiling';
 import {
-  ArrowDownIcon, ArrowUpIcon, BackIcon, ChevronIcon, ClockIcon, CloseIcon, CloudIcon, ColumnsIcon, ErrorIcon, GlobeIcon, GridIcon, ImageIcon, ListIcon,
-  OfflineIcon, PaneIcon, ProIcon, RedactIcon, RetryIcon, SearchIcon, TableIcon, TrashIcon, UserIcon,
+  ArrowDownIcon, ArrowUpIcon, BackIcon, ChevronIcon, ClockIcon, CloseIcon, CloudIcon, ColumnsIcon, CopyIcon, ErrorIcon, GlobeIcon, GridIcon, ImageIcon, ListIcon, MoveIcon,
+  OfflineIcon, PaneIcon, ProIcon, RedactIcon, RetryIcon, SearchIcon, TableIcon, TagIcon, TrashIcon, UserIcon,
 } from './icons';
 import '../cloud.css';
 import './library.css';
@@ -56,6 +60,8 @@ export interface CloudLibraryProps {
   onDeleted?(ids: string[]): void;
   folders?(): Promise<CloudFolder[]>;
   tags?(): Promise<CloudTag[]>;
+  /** Changes folders and tags. Without it, they are read-only. */
+  filing?: FilingService;
   account(): Promise<CloudAccount>;
   copy(text: string): Promise<void>;
   /** Opens an address in the browser (a picture's page). */
@@ -82,6 +88,15 @@ type Renaming = { id: string; where: 'row' | 'pane'; busy: boolean; error: { mes
 type Menu = null | 'columns' | 'path';
 const SEARCH_DELAY = 200;
 const SKELETON_DELAY = 150;
+
+/** The same function for the whole life of the explorer, calling the latest one given: drawing the app again never reads
+ *  the list again. */
+function useSteady<A extends unknown[], R>(fn: (...a: A) => R): (...a: A) => R {
+  const ref = useRef(fn); ref.current = fn;
+  return useCallback((...a: A) => ref.current(...a), []);
+}
+const noFolders = () => Promise.resolve<CloudFolder[]>([]);
+const noTags = () => Promise.resolve<CloudTag[]>([]);
 
 export function CloudLibrary(p: CloudLibraryProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -119,9 +134,12 @@ export function CloudLibrary(p: CloudLibraryProps) {
   const setPrefs = (f: (p: LibraryPrefs) => LibraryPrefs) => setPrefsState((cur) => { const next = f(cur); savePrefs(next); return next; });
 
   // ---------- loading ----------
-  const { page: getPage, folders: getFolders, tags: getTags, account: getAccount, reload } = p;
-  const plan = useMemo(() => planList(scope, prefs.sort, q), [scope, prefs.sort, q]);
+  const { reload } = p;
+  const getPage = useSteady(p.page), getFolders = useSteady(p.folders ?? noFolders), getTags = useSteady(p.tags ?? noTags), getAccount = useSteady(p.account);
+  const grouped = prefs.arrange !== 'none';
+  const plan = useMemo(() => planList(scope, prefs.sort, q, grouped), [scope, prefs.sort, q, grouped]);
   const listRef = useRef(list); listRef.current = list;
+  const copyRef = useRef(copy); copyRef.current = copy;
   const planRef = useRef(plan); planRef.current = plan;
   const fetchingRef = useRef(false);
   const generation = useRef(0);
@@ -157,17 +175,19 @@ export function CloudLibrary(p: CloudLibraryProps) {
     fetchNext();
   }, [plan.key, fetchNext]);
   useEffect(restart, [restart, reload]);
+  const readMeta = useCallback(() => {
+    getFolders().then(setFolders, () => {});
+    getTags().then(setTagList, () => {});
+  }, [getFolders, getTags]);
   const refresh = useCallback(() => {
     restart();
-    getFolders?.().then(setFolders, () => {});
-    getTags?.().then(setTagList, () => {});
+    readMeta();
     getAccount().then(setAccount, () => setAccount(null));
-  }, [restart, getFolders, getTags, getAccount]);
+  }, [restart, readMeta, getAccount]);
   useEffect(() => {
-    getFolders?.().then(setFolders, () => {});
-    getTags?.().then(setTagList, () => {});
+    readMeta();
     getAccount().then(setAccount, () => setAccount(null));
-  }, [getFolders, getTags, getAccount, reload]);
+  }, [readMeta, getAccount, reload]);
   // More pages: all of them when the list needs them, else when the view nears the end of what is loaded.
   const liveList = list && list.key === plan.key && list.pages > 0 ? list : null;
   useEffect(() => {
@@ -231,15 +251,19 @@ export function CloudLibrary(p: CloudLibraryProps) {
   const expiring = account ? account.retentionDays !== null : source.some((x) => x.expiresAt);
   const free = !!account && account.planRank === 0;
   const pics = useMemo(() => shownPictures(source, plan, scope, prefs.sort, q, fromCopy, lang), [source, plan, scope, prefs.sort, q, fromCopy, lang]);
-  const items: Item[] = useMemo(() => {
+  const groups = useMemo(() => (prefs.arrange === 'none' ? null : groupPictures(pics, prefs.arrange, folders, tagList, lang)), [pics, prefs.arrange, folders, tagList, lang]);
+  const { items, heads } = useMemo(() => {
     const out: Item[] = [];
+    const heads: GroupHead[] = [];
     if (scope.type === 'folder' && !q.trim()) {
       for (const f of folders.filter((x) => x.parentId === scope.id).sort((a, b) => a.name.localeCompare(b.name, lang)))
-        out.push({ kind: 'folder', id: `F:${f.id}`, folder: f, count: folderCounts.get(f.id) ?? 0 });
+        out.push({ kind: 'folder', id: folderItemId(f.id), folder: f, count: folderCounts.get(f.id) ?? 0 });
     }
-    for (const x of pics) out.push({ kind: 'pic', id: x.id, p: x });
-    return out;
-  }, [pics, q, lang, scope, folders, folderCounts]);
+    const add = (ps: readonly Publication[]) => { for (const x of ps) out.push({ kind: 'pic', id: x.id, p: x }); };
+    if (groups) for (const g of groups) { heads.push({ key: g.key, label: g.label, color: g.color, start: out.length, count: g.pictures.length }); add(g.pictures); }
+    else add(pics);
+    return { items: out, heads };
+  }, [pics, groups, q, lang, scope, folders, folderCounts]);
   const order = useMemo(() => items.map((x) => x.id), [items]);
   useEffect(() => { setSel((s) => pruneSelection(s, order)); }, [order]);
   const selected = useMemo(() => items.filter((x) => sel.ids.has(x.id)), [items, sel]);
@@ -249,7 +273,7 @@ export function CloudLibrary(p: CloudLibraryProps) {
     all: wholeTotal, recent: null, editable: whole ? whole.filter((x) => x.editable).length : null, expiring: whole ? whole.filter((x) => expiresSoon(x)).length : null,
   };
   /** How many pictures the list holds: the service's count when it filtered alone, else what is shown once all is read. */
-  const shownTotal = liveList && !plan.clientScope && liveList.total !== null ? liveList.total : pics.length;
+  const shownTotal = liveList && !plan.clientScope && liveList.total !== null ? Math.max(0, liveList.total - (liveList.items.length - pics.length)) : pics.length;
 
   const scopeName = (s: Scope = scope): string => {
     switch (s.type) {
@@ -295,6 +319,20 @@ export function CloudLibrary(p: CloudLibraryProps) {
     setList((cur) => (cur ? { ...cur, items: cur.items.map((y) => (y.id === x.id ? x : y)) } : cur));
     setCopy((c) => { if (!c) return c; const n = patchCopy(c, { replace: x }); writeCopy(n); return n; });
   };
+  /** New folders or tags of some pictures: the list and the copy kept on this device follow at once. */
+  const patchPictures = (m: ReadonlyMap<string, Patch>) => {
+    if (!m.size) return;
+    const next = (cur: ListState | null) => (cur ? { ...cur, items: withPatches(cur.items, m) } : cur);
+    listRef.current = next(listRef.current);
+    setList(next);
+    if (copyRef.current) {
+      const kept = { ...copyRef.current, items: withPatches(copyRef.current.items, m) };
+      copyRef.current = kept;
+      writeCopy(kept);
+      setCopy(kept);
+    }
+  };
+  const findPicture = (id: string) => listRef.current?.items.find((x) => x.id === id) ?? copyRef.current?.items.find((x) => x.id === id);
   const canChange = (): boolean => {
     if (readOnly) { say(t('Needs a connection')); return false; }
     return true;
@@ -332,23 +370,32 @@ export function CloudLibrary(p: CloudLibraryProps) {
   };
 
   // ---------- delete, with Undo ----------
-  const { remove, removeMany, batchMax, onDeleted } = p;
+  const { batchMax } = p;
+  const remove = useSteady(async (id: string) => { await p.remove?.(id); });
+  const removeMany = useSteady((ids: string[]) => p.removeMany!(ids));
+  const onDeleted = useSteady((ids: string[]) => p.onDeleted?.(ids));
+  const hasMany = !!p.removeMany;
+  /** Pictures gone from the service leave the list and the copy. */
+  const dropPictures = useCallback((ids: string[]) => {
+    onDeleted(ids);
+    const gone = new Set(ids);
+    setList((cur) => (cur ? { ...cur, items: cur.items.filter((x) => !gone.has(x.id)), total: cur.total === null ? null : Math.max(0, cur.total - ids.length) } : cur));
+    // Written at once, not through the state: the explorer may already be closed.
+    const kept = readCopy();
+    if (kept) writeCopy(patchCopy(kept, { remove: ids }));
+    setCopy((c) => (c ? patchCopy(c, { remove: ids }) : c));
+  }, [onDeleted]);
+  const deleteFolderRef = useRef<(id: string) => void>(() => {});
   /** Sends the delete to the service; what went is dropped from the list and the copy, what failed comes back. */
-  const sendDelete = useCallback((ids: string[]) => {
-    if (!remove) return;
-    void runDelete({ remove, batch: removeMany }, ids, batchMax ?? 500).then((out) => {
-      if (out.done.length) {
-        onDeleted?.(out.done);
-        const gone = new Set(out.done);
-        setList((cur) => (cur ? { ...cur, items: cur.items.filter((x) => !gone.has(x.id)), total: cur.total === null ? null : Math.max(0, cur.total - out.done.length) } : cur));
-        // Written at once, not through the state: the explorer may already be closed.
-        const kept = readCopy();
-        if (kept) writeCopy(patchCopy(kept, { remove: out.done }));
-        setCopy((c) => (c ? patchCopy(c, { remove: out.done }) : c));
-      }
+  const sendDelete = useCallback((all: string[]) => {
+    for (const x of all) { const f = itemFolder(x); if (f) deleteFolderRef.current(f); }
+    const ids = all.filter((x) => itemFolder(x) === null);
+    if (!ids.length) return;
+    void runDelete({ remove, batch: hasMany ? removeMany : undefined }, ids, batchMax ?? 500).then((out) => {
+      if (out.done.length) { dropPictures(out.done); readMeta(); }
       setDeleteError(out.failed.length ? { ids: out.failed, message: out.message ?? t('Not done: {n}. The service did not answer.', { n: numText(out.failed.length) }) } : null);
     });
-  }, [remove, removeMany, batchMax, onDeleted]);
+  }, [remove, removeMany, hasMany, batchMax, dropPictures, readMeta]);
   const sendRef = useRef(sendDelete); sendRef.current = sendDelete;
   const queue = useMemo(() => new DeleteQueue((ids) => sendRef.current(ids), setPending, UNDO_MS), []);
   // Leaving or closing the explorer (or the window) sends the waiting delete at once.
@@ -360,7 +407,7 @@ export function CloudLibrary(p: CloudLibraryProps) {
   const pendingIds = useMemo(() => new Set(pending?.ids ?? []), [pending]);
   const deletePictures = (ps: readonly Publication[]) => {
     const ids = ps.map((x) => x.id).filter((id) => !pendingIds.has(id));
-    if (!remove || !ids.length || !canChange()) return;
+    if (!p.remove || !ids.length || !canChange()) return;
     // The focus moves to the next picture that stays (or the one before).
     const gone = new Set([...ids, ...pendingIds]);
     const last = order.indexOf(ids[ids.length - 1]);
@@ -380,21 +427,71 @@ export function CloudLibrary(p: CloudLibraryProps) {
   };
   const pendingText = (() => {
     if (!pending) return '';
+    const folder = itemFolder(pending.ids[0]);
+    if (folder) return t('Folder “{name}” deleted. What it held moved up.', { name: folders.find((f) => f.id === folder)?.name ?? '' });
     if (pending.ids.length > 1) return t('Deleted: {n}', { n: numText(pending.ids.length) });
     const x = source.find((y) => y.id === pending.ids[0]);
     return x ? t('“{title}” deleted.', { title: titleOf(x) }) : t('Deleted: {n}', { n: numText(1) });
   })();
 
+  // ---------- folders and tags ----------
+  const pendingFolders = useMemo(() => new Set([...pendingIds].flatMap((x) => itemFolder(x) ?? [])), [pendingIds]);
+  const focusList = () => root.current?.querySelector<HTMLElement>('.lw-items')?.focus({ preventScroll: true });
+  const expand = (id: string) => setExpanded((e) => new Set([...e, ...folderPath(folders, id).map((f) => f.id), id]));
+  const filing = useFiling({
+    service: p.filing, folders, setFolders, tags, setTags: setTagList, folderCount: (id) => folderCounts.get(id) ?? 0, scope, go, expand,
+    find: findPicture, known: () => [...new Map([...(copyRef.current?.items ?? []), ...(listRef.current?.items ?? [])].map((x) => [x.id, x])).values()],
+    patch: patchPictures, reload: readMeta, refresh, listToken: () => generation.current, readOnly, canChange, say, lang, rtl,
+    onFix: p.fix ? (f) => void p.fix!(f).catch((e) => say(cloudErrorMessage(e))) : undefined,
+    queueFolderDelete: (id) => {
+      const f = folders.find((x) => x.id === id);
+      if (scope.type === 'folder' && scope.id === id) go(f?.parentId ? { type: 'folder', id: f.parentId } : { type: 'all' });
+      queue.start([folderItemId(id)]);
+    },
+    onDeleted: dropPictures, focusList,
+    actions: {
+      open: (id) => openItem(id), openPage, copyLinks: (ps) => void copyLinks(ps),
+      copyImageLink: (x) => { void p.copy(x.rawUrl).then(() => say(t('Link copied')), () => say(t('The link could not be copied: select it and copy it by hand.'))); },
+      rename: p.rename ? (x) => startRename(x, 'row') : undefined, remove: p.remove ? deletePictures : undefined,
+    },
+  });
+  deleteFolderRef.current = (id) => filing.deleteFolder(id, false);
+  const { drag, start: startDrag, cancel: cancelDrag } = useDrag({
+    allowed: (ids, d) => canDrop(ids, d, findPicture, folders), onDrop: filing.drop, onRest: (id) => setExpanded((e) => new Set([...e, id])),
+  });
+  const canDrag = !!p.filing && !readOnly;
+  const itemName = (id: string) => { const f = itemFolder(id); if (f) return folders.find((x) => x.id === f)?.name ?? ''; const x = findPicture(id); return x ? titleOf(x) : ''; };
+  const grab = (e: RMouseEvent, id: string, kept: boolean) => {
+    const ids = kept ? [...sel.ids].filter((x) => !pendingIds.has(x)) : [id];
+    const onClick = kept ? () => setSel(clickSelect(sel, order, id)) : undefined;
+    if (canDrag) startDrag(e, { items: ids, label: ids.length > 1 ? t('Selected: {n}', { n: numText(ids.length) }) : itemName(id), onClick });
+    else onClick?.();
+  };
+  const menuAt = (id: string, at: { x: number; y: number }) => {
+    const ids = sel.ids.has(id) ? selected.map((x) => x.id) : [id];
+    if (!sel.ids.has(id)) setSel(clickSelect(sel, order, id));
+    focusList();
+    filing.itemMenu(ids, at);
+  };
+  /** The context menu from the keyboard, under the current item. */
+  const menuFromKey = () => {
+    const el = root.current?.querySelector<HTMLElement>('.lw-items [data-id].focus .lw-ttl');
+    if (!el || !sel.focus) return;
+    const box = el.getBoundingClientRect();
+    menuAt(sel.focus, { x: rtl ? box.right : box.left, y: box.bottom + 2 });
+  };
+  const selectedIds = selected.map((x) => x.id);
+
   const togglePane = () => setPrefs((x) => ({ ...x, pane: !x.pane }));
   const setView = (v: View) => setPrefs((x) => withView(x, scope, v));
   const sortBy = (k: SortKey) => setPrefs((x) => ({ ...x, sort: nextSort(x.sort, k) }));
 
-  const onKey = (e: KeyboardEvent<HTMLDivElement>, cols: number, page: number) => {
+  const onKey = (e: KeyboardEvent<HTMLDivElement>, move: (from: number, key: NavKey) => number) => {
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key;
     if (NAV_KEYS.includes(key)) {
       const cur = sel.focus === null ? -1 : order.indexOf(sel.focus);
-      const i = moveIndex(cur, order.length, key as NavKey, cols, page, rtl);
+      const i = move(cur, key as NavKey);
       if (i < 0) return;
       e.preventDefault();
       setSel(keySelect(sel, order, order[i], { shift: e.shiftKey, toggle: mod }));
@@ -404,8 +501,13 @@ export function CloudLibrary(p: CloudLibraryProps) {
       e.preventDefault();
       const it = items.find((x) => x.id === sel.focus);
       if (it?.kind === 'pic') startRename(it.p, 'row');
-    } else if (key === 'Delete' || (mod && key === 'Backspace')) { e.preventDefault(); deletePictures(selectedPics); }
-    else if (mod && key.toLowerCase() === 'z' && pending) { e.preventDefault(); undoDelete(); }
+      else if (it && !pendingIds.has(it.id)) filing.startNaming({ type: 'folder', id: it.folder.id }, 'row');
+    } else if (key === 'Delete' || (mod && key === 'Backspace')) {
+      e.preventDefault();
+      const folder = selected.find((x) => x.kind === 'folder' && !pendingIds.has(x.id));
+      if (selectedPics.length) deletePictures(selectedPics);
+      else if (folder?.kind === 'folder' && p.filing) filing.askDelete({ type: 'folder', id: folder.folder.id });
+    } else if (key === 'ContextMenu' || (key === 'F10' && e.shiftKey)) { e.preventDefault(); menuFromKey(); }
     else if (key === ' ') {
       e.preventDefault();
       if (mod && sel.focus) setSel(clickSelect(sel, order, sel.focus, { toggle: true }));
@@ -414,14 +516,24 @@ export function CloudLibrary(p: CloudLibraryProps) {
     else if (mod && key.toLowerCase() === 'c') { e.preventDefault(); void copyLinks(selectedPics); }
   };
 
+  /** Undo works from anywhere in the library (a folder is deleted from the sidebar), except in a text field, which has its own. */
+  const onWinKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.key.toLowerCase() !== 'z' || !pending || (e.target as HTMLElement).matches('input[type="text"], input[type="search"]')) return;
+    e.preventDefault();
+    undoDelete();
+  };
+
   /** Esc closes the open menu first, then empties the search being typed, then the library. */
   const escape = () => {
+    if (drag) { cancelDrag(); return; }
     if (renaming) { cancelRename(); return; }
+    if (filing.naming) { filing.cancelNaming(); return; }
+    if (filing.menuOpen) { filing.closeMenu(); return; }
     if (menu) { setMenu(null); return; }
     if (document.activeElement === searchRef.current && query) { setQuery(''); setQ(''); return; }
     p.onClose();
   };
-  useModal(root, escape, undefined, !p.covered);
+  useModal(root, escape, undefined, !p.covered && !filing.dialogOpen);
 
   // ---------- regions ----------
   const chip = planChip(account);
@@ -498,7 +610,9 @@ export function CloudLibrary(p: CloudLibraryProps) {
         onPick={(id, m) => setSel(clickSelect(sel, order, id, m))}
         onRect={(ids, add) => setSel((s) => rectSelect(add ? s : EMPTY_SELECTION, ids, add))}
         onOpen={openItem} onKey={onKey} pending={pendingIds} onRange={setDrawnEnd}
-        renaming={renaming?.where === 'row' ? renaming.id : null} editor={(style) => renameField('row', style)}
+        heads={heads} onGrab={grab} onMenu={menuAt} dropItem={drag?.over?.type === 'folder' && drag.over.id ? folderItemId(drag.over.id) : null}
+        renaming={renaming?.where === 'row' ? renaming.id : filing.naming?.where === 'row' && filing.naming.what.type === 'folder' ? folderItemId(filing.naming.what.id) : null}
+        editor={(style) => (renaming ? renameField('row', style) : filing.field('row', 'over', style))}
         footer={liveList && !liveList.done && !plan.all ? <MoreRow loading={fetching} error={listError && !listError.offline ? listError.message : null} onRetry={fetchNext} /> : null} />
     );
   }
@@ -522,6 +636,14 @@ export function CloudLibrary(p: CloudLibraryProps) {
       <button type="button" className="sc-btn quiet small" onClick={() => { const ids = deleteError.ids; setDeleteError(null); sendDelete(ids); }}><RetryIcon /><span>{t('Try again')}</span></button>
       <button type="button" className="sc-close" aria-label={t('Close')} onClick={() => setDeleteError(null)}><CloseIcon /></button>
     </div>
+  ) : filing.notice ? (
+    <div className="sc-banner warning lw-banner" role="alert">
+      <ErrorIcon />
+      <div className="sc-grow"><p>{filing.notice.title}</p>{filing.notice.detail && <p>{filing.notice.detail}</p>}</div>
+      {filing.notice.fix && p.fix ? <button type="button" className="sc-btn quiet small" onClick={() => void p.fix!(filing.notice!.fix!).then(filing.clearNotice, (e) => say(cloudErrorMessage(e)))}>{cloudFixLabel(filing.notice.fix)}</button>
+        : filing.notice.retry && <button type="button" className="sc-btn quiet small" onClick={() => { const again = filing.notice!.retry!; filing.clearNotice(); again(); }}><RetryIcon /><span>{t('Try again')}</span></button>}
+      <button type="button" className="sc-close" aria-label={t('Close')} onClick={filing.clearNotice}><CloseIcon /></button>
+    </div>
   ) : scope.type === 'expiring' && free && !expiryClosed && account?.retentionDays != null ? (
     <div className="sc-banner warning lw-banner">
       <ClockIcon />
@@ -538,7 +660,7 @@ export function CloudLibrary(p: CloudLibraryProps) {
 
   return (
     <div className="sc-scrim lw-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) p.onClose(); }}>
-      <div ref={root} tabIndex={-1} className="lw-win" dir={dir} role="dialog" aria-modal="true" aria-labelledby="lw-title">
+      <div ref={root} tabIndex={-1} onKeyDown={onWinKey} className={`lw-win${drag ? ' dragging' : ''}`} dir={dir} role="dialog" aria-modal="true" aria-labelledby="lw-title">
         <header className="lw-top">
           <h2 id="lw-title">{t('Cloud library')}</h2>
           <div className="lw-chips">
@@ -573,7 +695,8 @@ export function CloudLibrary(p: CloudLibraryProps) {
                 return (
                   <li key={i}>{sep}
                     {last ? <span className="lw-pcur" aria-current="page">{x.label}</span>
-                      : <button type="button" className="lw-pbtn" onClick={() => go(x.scope)}>{x.label}</button>}
+                      : <button type="button" className={`lw-pbtn${drag?.over?.type === 'folder' && drag.over.id === (x.scope.type === 'folder' ? x.scope.id : null) ? ' drop' : ''}`}
+                          data-drop-folder={x.scope.type === 'folder' ? x.scope.id : 'root'} onClick={() => go(x.scope)}>{x.label}</button>}
                   </li>
                 );
               })}
@@ -591,6 +714,12 @@ export function CloudLibrary(p: CloudLibraryProps) {
               onClick={() => setPrefs((x) => ({ ...x, sort: { ...x.sort, dir: x.sort.dir > 0 ? -1 : 1 } }))}>
               {prefs.sort.dir > 0 ? <ArrowUpIcon size={14} /> : <ArrowDownIcon size={14} />}
             </button>
+            <label className="lw-sort">
+              <span>{t('Arrange by')}</span>
+              <select value={prefs.arrange} onChange={(e) => setPrefs((x) => ({ ...x, arrange: e.target.value as Arrange }))}>
+                {ARRANGES.map((k) => <option key={k} value={k}>{arrangeLabel(k)}</option>)}
+              </select>
+            </label>
             {view === 'details' && (
               <span className="lw-menuwrap">
                 <button type="button" className="sc-btn quiet small lw-icon" aria-haspopup="dialog" aria-expanded={menu === 'columns'} aria-label={t('Columns')} title={t('Columns')}
@@ -620,9 +749,25 @@ export function CloudLibrary(p: CloudLibraryProps) {
         <div className={`lw-body${showPane ? '' : ' nopane'}`}>
           <Sidebar scope={scope} loading={loading} failed={failed} counts={counts} expiring={expiring} folders={folders} folderCounts={folderCounts}
             tags={tags} expanded={expanded} rtl={rtl} lang={lang} onScope={go}
-            onToggle={(id, open) => setExpanded((e) => { const n = new Set(e); if (open ?? !n.has(id)) n.add(id); else n.delete(id); return n; })} />
+            onToggle={(id, open) => setExpanded((e) => { const n = new Set(e); if (open ?? !n.has(id)) n.add(id); else n.delete(id); return n; })}
+            readOnly={readOnly} over={drag?.over} pending={pendingFolders} renaming={filing.naming?.where === 'side' ? filing.naming.what : null} editor={filing.field('side')}
+            {...(p.filing ? {
+              onNewFolder: () => filing.newFolder(scope.type === 'folder' ? scope.id : null), onMenu: filing.filedMenu, onDelete: filing.askDelete,
+              onRename: (what) => filing.startNaming(what, 'side'),
+              onGrab: (e, id) => { if (canDrag && !pendingFolders.has(id)) startDrag(e, { items: [folderItemId(id)], label: itemName(folderItemId(id)) }); },
+            } satisfies Partial<SidebarProps> : {})} />
           <section className="lw-main" aria-label={t('Pictures')}>
             {banner}
+            {selected.length > 1 && (
+              <div className="lw-bulk" role="toolbar" aria-label={t('Selection')}>
+                <span className="lw-bcount">{t('Selected: {n}', { n: numText(selected.length) })}</span>
+                {p.filing && <NeedsService readOnly={readOnly} menu className="sc-btn quiet small" onClick={(b) => filing.picker('move', selectedIds, b)}><MoveIcon /><span>{t('Move to…')}</span></NeedsService>}
+                {p.filing && selectedPics.length > 0 && <NeedsService readOnly={readOnly} menu className="sc-btn quiet small" onClick={(b) => filing.picker('tags', selectedIds, b)}><TagIcon /><span>{t('Tag…')}</span></NeedsService>}
+                {selectedPics.length > 0 && <button type="button" className="sc-btn quiet small" onClick={() => void copyLinks(selectedPics)}><CopyIcon /><span>{t('Copy links')}</span></button>}
+                {selectedPics.length > 0 && p.remove && <NeedsService readOnly={readOnly} className="sc-btn quiet small danger" onClick={() => deletePictures(selectedPics)}><TrashIcon size={14} /><span>{t('Delete')}</span></NeedsService>}
+                <button type="button" className="sc-close" aria-label={t('Clear selection')} title={t('Clear selection')} onClick={() => { setSel(EMPTY_SELECTION); focusList(); }}><CloseIcon /></button>
+              </div>
+            )}
             {content}
             <div className={`lw-undo${pending ? ' on' : ''}`} role="status">
               {pending && <div className="lw-undobar">
@@ -641,7 +786,12 @@ export function CloudLibrary(p: CloudLibraryProps) {
               tagColor={tagColor} onCopy={(ps) => void copyLinks(ps)} onEdit={(x) => void edit(x)} onPage={openPage}
               onFolder={(id) => go({ type: 'folder', id })} onPlans={p.onPlans} readOnly={readOnly}
               renameField={renameField('pane')} onRename={p.rename ? (x) => startRename(x, 'pane') : undefined}
-              onDelete={p.remove ? deletePictures : undefined} />)}
+              onDelete={p.remove ? deletePictures : undefined}
+              {...(p.filing ? {
+                onMove: (b) => filing.picker('move', selectedIds, b), onTag: (b) => filing.picker('tags', selectedIds, b),
+                onUntag: (x, name) => filing.tagPictures([x.id], name, false),
+                onRenameFolder: (id) => filing.startNaming({ type: 'folder', id }, 'row'), onDeleteFolder: (id) => filing.askDelete({ type: 'folder', id }),
+              } satisfies Partial<PreviewPaneProps> : {})} />)}
         </div>
         <footer className="lw-status">
           <span>{loading ? t('Loading…') : failed ? '' : <>
@@ -658,6 +808,8 @@ export function CloudLibrary(p: CloudLibraryProps) {
             </span>
           )}
         </footer>
+        {filing.layers}
+        {drag && <div className="lw-ghost" aria-hidden="true" style={{ left: drag.x + 12, top: drag.y + 10 }}>{drag.label}</div>}
       </div>
     </div>
   );

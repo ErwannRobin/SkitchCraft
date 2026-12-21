@@ -1,7 +1,6 @@
 // The Cloud library explorer's model (issue #287 §3.5, docs/ui/cloud.md §4.11, mock-up docs/mockups/cloud/library.html):
 // what the sidebar shows, which pictures a scope and a search keep, how they sort, the Details columns, what this device
-// remembers (view per folder, columns, preview pane, thumbnail size), the selection of a file manager and the window
-// of rows a virtualized view draws. Pure functions, no React, so they are tested alone.
+// remembers (view per folder, columns, preview pane, thumbnail size, "Arrange by") and the selection of a file manager. Pure functions, no React, so they are tested alone.
 import { t } from '../../i18n';
 import { tagKey, type CloudFolder, type CloudTag, type Publication } from '../../lib/cloud';
 import { loadJson, saveJson } from '../../ui/storage';
@@ -162,9 +161,12 @@ export type View = 'list' | 'details' | 'preview';
 export const VIEWS: readonly View[] = ['list', 'details', 'preview'];
 export const DEFAULT_VIEW: View = 'details';
 export const TILE_MIN = 96, TILE_MAX = 256, TILE_DEFAULT = 150;
+/** "Arrange by": the pictures in groups, each with a header. */
+export type Arrange = 'none' | 'folder' | 'tag' | 'month' | 'kind';
+export const ARRANGES: readonly Arrange[] = ['none', 'folder', 'tag', 'month', 'kind'];
 const PREFS = 'sc-library-prefs';
-export interface LibraryPrefs { views: Record<string, View>; columns: SortKey[]; pane: boolean; tile: number; sort: Sort }
-export const DEFAULT_PREFS: LibraryPrefs = { views: {}, columns: DEFAULT_COLUMNS, pane: true, tile: TILE_DEFAULT, sort: DEFAULT_SORT };
+export interface LibraryPrefs { views: Record<string, View>; columns: SortKey[]; pane: boolean; tile: number; sort: Sort; arrange: Arrange }
+export const DEFAULT_PREFS: LibraryPrefs = { views: {}, columns: DEFAULT_COLUMNS, pane: true, tile: TILE_DEFAULT, sort: DEFAULT_SORT, arrange: 'none' };
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 /** Read tolerantly: anything unknown falls back to the default, so an old or damaged copy never breaks the library. */
 export function loadPrefs(): LibraryPrefs {
@@ -175,7 +177,8 @@ export function loadPrefs(): LibraryPrefs {
   const tile = typeof raw.tile === 'number' && Number.isFinite(raw.tile) ? Math.min(TILE_MAX, Math.max(TILE_MIN, Math.round(raw.tile))) : TILE_DEFAULT;
   const s = isObj(raw.sort) ? raw.sort : {};
   const sort: Sort = (COLUMNS as readonly unknown[]).includes(s.key) && (s.dir === 1 || s.dir === -1) ? { key: s.key as SortKey, dir: s.dir } : DEFAULT_SORT;
-  return { views, columns, pane: raw.pane !== false, tile, sort };
+  const arrange = (ARRANGES as readonly unknown[]).includes(raw.arrange) ? raw.arrange as Arrange : 'none';
+  return { views, columns, pane: raw.pane !== false, tile, sort, arrange };
 }
 export const savePrefs = (p: LibraryPrefs) => saveJson(PREFS, p);
 export const viewOf = (p: LibraryPrefs, s: Scope): View => p.views[scopeKey(s)] ?? DEFAULT_VIEW;
@@ -267,25 +270,13 @@ export function keySelect(sel: Selection, order: readonly string[], to: string, 
 
 // ---------- Virtualization ----------
 
-/**
- * The rows to draw for a scroll position: those in view plus `overscan` on each side. `rowHeight` in pixels; returns
- * the first row and the row after the last (end excluded).
- */
-export function visibleRange(scrollTop: number, viewport: number, rowHeight: number, rows: number, overscan = 6): { start: number; end: number } {
-  if (rows <= 0 || rowHeight <= 0) return { start: 0, end: 0 };
-  const first = Math.floor(Math.max(0, scrollTop) / rowHeight);
-  const last = Math.ceil((Math.max(0, scrollTop) + Math.max(0, viewport)) / rowHeight);
-  return { start: Math.max(0, first - overscan), end: Math.min(rows, last + overscan) };
-}
 /** Tiles per row in Preview: each tile is `tile + 16` wide, with `gap` between them. */
 export const tilesPerRow = (width: number, tile: number, gap = 6) => Math.max(1, Math.floor((width + gap) / (tile + 16 + gap)));
-/** The scroll position that shows row `row` whole (unchanged when it already is). */
-export function scrollToRow(scrollTop: number, viewport: number, rowHeight: number, row: number, header = 0): number {
-  const top = row * rowHeight;
-  const bottom = top + rowHeight;
-  if (top < scrollTop) return top;
-  if (bottom > scrollTop + viewport - header) return Math.max(0, bottom - viewport + header);
-  return scrollTop;
+/** The scroll position that shows a row whole (unchanged when it already is). */
+export function scrollToRow(scrollTop: number, viewport: number, row: { top: number; height: number }): number {
+  if (row.top < scrollTop) return row.top;
+  const bottom = row.top + row.height;
+  return bottom > scrollTop + viewport ? Math.max(0, bottom - viewport) : scrollTop;
 }
 
 // ---------- Presentation helpers ----------

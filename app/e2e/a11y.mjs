@@ -80,6 +80,28 @@ const SCENES = [
     { name: `cloud library, loading more, ${how}`, url: `${LIBRARY}?state=more&view=list${q}`, ready: '.lw-items',
       act: async (p) => { await p.evaluate(() => { const s = document.querySelector('.lw-scroll'); s.scrollTop = s.scrollHeight; }); await p.waitForSelector('.lw-more'); } },
   ]),
+  // Mission 4b: groups, the bar of a selection, the menus and pickers, the dialogs, and naming a folder.
+  ...[['light', ''], ['dark', '&theme=dark'], ['Arabic', '&lang=ar']].flatMap(([how, q]) => {
+    const on = (act) => async (p) => { await p.waitForSelector('.lw-items [data-index="1"]'); await act(p); };
+    const url = (view, more = '') => `${LIBRARY}?state=pro&view=${view}${more}${q}`;
+    return [
+      ...[['list', 'folder'], ['details', 'tag'], ['preview', 'month']].map(([view, by]) => ({
+        name: `cloud library, ${view} by ${by}, selection bar, ${how}`, url: url(view, `&arrange=${by}`), ready: '.lw-ghead',
+        act: on(async (p) => { await p.click('.lw-items [data-index="0"]'); await p.keyboard.press('Shift+End'); await p.waitForSelector('.lw-bulk'); }),
+      })),
+      { name: `cloud library, picture menu, ${how}`, url: url('details'), ready: '.lw-items', act: on(async (p) => { await p.click('.lw-items [data-index="1"]', { button: 'right' }); await p.waitForSelector('.lw-pop'); }) },
+      { name: `cloud library, move to, ${how}`, url: url('details'), ready: '.lw-items', act: on(async (p) => { await p.click('.lw-items [data-index="1"]'); await p.click('.lw-folderdd .lw-factbtn'); await p.waitForSelector('.lw-pop [role="menuitemradio"]'); }) },
+      { name: `cloud library, tag picker, ${how}`, url: url('list'), ready: '.lw-items', act: on(async (p) => { await p.click('.lw-items [data-index="1"]'); await p.click('.lw-tagsdd .lw-factbtn'); await p.waitForSelector('.lw-pop [role="menuitemcheckbox"]'); }) },
+      { name: `cloud library, new tag, ${how}`, url: url('list'), ready: '.lw-items', act: on(async (p) => { await p.click('.lw-items [data-index="1"]'); await p.click('.lw-tagsdd .lw-factbtn'); await p.keyboard.press('End'); await p.keyboard.press('Enter'); await p.waitForSelector('.lw-dialog input'); }) },
+      { name: `cloud library, tag colours, ${how}`, url: url('list'), ready: '.lw-items', act: on(async (p) => { await p.click('[data-tag="bug"]', { button: 'right' }); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForSelector('.lw-pop [role="menuitemradio"]'); }) },
+      { name: `cloud library, delete a tag, ${how}`, url: url('list'), ready: '.lw-items', act: on(async (p) => { await p.focus('[data-tag="bug"]'); await p.keyboard.press('Delete'); await p.waitForSelector('.lw-dialog'); }) },
+      { name: `cloud library, delete a folder, ${how}`, url: url('list'), ready: '.lw-items', act: on(async (p) => { await p.focus('[data-fid="f1"]'); await p.keyboard.press('Delete'); await p.waitForSelector('.lw-dialog'); }) },
+      { name: `cloud library, delete a folder and its pictures, ${how}`, url: url('list'), ready: '.lw-items', act: on(async (p) => { await p.focus('[data-fid="f1"]'); await p.keyboard.press('Delete'); await p.click('.lw-choice:nth-child(2)'); await p.click('.lw-dialog .sc-btn.danger'); await p.waitForSelector('[role="alertdialog"]'); }) },
+      { name: `cloud library, naming a folder, ${how}`, url: url('list'), ready: '.lw-items', act: on(async (p) => { await p.click('.lw-plus'); await p.waitForSelector('.lw-side .lw-rename input'); }) },
+      { name: `cloud library, partly moved, ${how}`, url: `${LIBRARY}?state=partial&view=list${q}`, ready: '.lw-items', act: on(async (p) => {
+        await p.click('.lw-items [data-id="p3"]'); await p.click('.lw-folderdd .lw-factbtn'); await p.keyboard.press('End'); await p.keyboard.press('Enter'); await p.waitForSelector('.lw-banner'); }) },
+    ];
+  }),
   { name: 'cloud library, renaming in the pane', url: `${LIBRARY}?state=pro&view=preview`, ready: '.lw-items',
     act: async (p) => { await p.click('.lw-items [data-index="2"]'); await p.click('.lw-ptbtn'); await p.waitForSelector('.lw-pane .lw-rename input'); } },
   ...[['empty', '.lw-empty'], ['loading', '.lw-skrow'], ['error', '.lw-empty'], ['many', '.lw-items']].flatMap(([state, ready]) => [['light', ''], ['dark', '&theme=dark']].map(([how, q]) => ({
@@ -247,6 +269,95 @@ try {
   const okEdit = renamed && /renamed-picture/.test(newLink) && backInList && struck && restored && deleted;
   console.log(`${okEdit ? '✓' : '✗'} cloud library: F2 renames (title and link follow, focus comes back), Delete waits for Undo, then goes`);
   if (!okEdit) { console.log(`  renamed ${renamed}, link "${newLink}", focus back ${backInList}, struck ${struck}, restored ${restored}, deleted ${deleted}`); failures++; }
+  // Folders and tags (mission 4b), with the keys alone, then with the mouse. `count` reads a number of the sidebar.
+  const count = (sel) => page.evaluate((x) => Number(document.querySelector(`${x} .lw-scount`)?.textContent || 0), sel);
+  const until = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 3000 }).then(() => true, () => false);
+  const steps = [];
+  const step = (name, ok) => { steps.push([name, ok]); };
+  const start = async (q) => { await page.goto(`${base}${LIBRARY}?${q}`); await page.waitForSelector('.lw-items [data-index="1"]'); await page.waitForSelector('[data-fid="f7"]'); };
+  const countIs = (sel, n) => until(([x, y]) => Number(document.querySelector(`${x} .lw-scount`)?.textContent || 0) === y, [sel, n]);
+  const report = (name) => {
+    const bad = steps.filter((x) => !x[1]).map((x) => x[0]);
+    console.log(`${bad.length ? '✗' : '✓'} ${name}`);
+    if (bad.length) { console.log(`  not so: ${bad.join('; ')}`); failures++; }
+    steps.length = 0;
+  };
+  await start('state=pro&view=list');
+  await page.focus('.lw-items');
+  await page.click('.lw-items [data-id="p1"]');
+  const personal = await count('[data-fid="f7"]');
+  await page.keyboard.press('Shift+F10');
+  await page.waitForSelector('.lw-pop');
+  await page.keyboard.type('mov');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForSelector('.lw-pop [role="menuitemradio"]');
+  step('the picture is under its folder', await lib(() => document.activeElement?.getAttribute('aria-checked') === 'true'));
+  await page.keyboard.press('ArrowLeft');
+  step('Left goes back to the menu', await lib(() => !document.querySelector('.lw-pop [role="menuitemradio"]') && !!document.querySelector('.lw-pop')));
+  await page.keyboard.type('mov');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.lw-pop [role="menuitemradio"]');
+  await page.keyboard.type('pers');
+  await page.keyboard.press('Enter');
+  step('Move to… moves the picture', await countIs('[data-fid="f7"]', personal + 1));
+  step('the focus is back in the list', await lib(() => document.activeElement?.classList.contains('lw-items') ?? false));
+  await page.keyboard.press('Shift+F10');
+  await page.waitForSelector('.lw-pop');
+  await page.keyboard.press('Escape');
+  step('Esc closes the menu, not the library', await lib(() => !document.querySelector('.lw-pop') && !!document.querySelector('.lw-win')));
+  await page.focus('[data-fid="f6"]');
+  await page.keyboard.press('F2');
+  await page.waitForSelector('.lw-side .lw-rename input');
+  await page.keyboard.type('Home');
+  await page.keyboard.press('Enter');
+  step('F2 renames a folder', await until(() => document.querySelector('[data-fid="f6"] .lw-sname')?.textContent === 'Home'));
+  step('the focus is back on the folder', await until(() => document.activeElement?.dataset.fid === 'f6'));
+  await page.keyboard.press('Delete');
+  await page.waitForSelector('.lw-dialog');
+  await page.click('.lw-dialog .sc-btn.primary');
+  step('deleting a folder waits for its Undo', await until(() => !!document.querySelector('.lw-undobar') && !!document.querySelector('[data-fid="f6"]')));
+  await page.keyboard.press(`${mod}+z`);
+  step('Undo keeps the folder', await until(() => !document.querySelector('.lw-undobar') && !!document.querySelector('[data-fid="f6"]')));
+  await page.focus('[data-tag="ui"]');
+  await page.keyboard.press('F2');
+  await page.waitForSelector('.lw-side .lw-rename input');
+  await page.keyboard.type('Bug');
+  await page.keyboard.press('Enter');
+  step('a tag renamed onto another becomes one', await until(() => !document.querySelector('[data-tag="ui"]') && document.querySelectorAll('[data-tag="bug"]').length === 1));
+  report('cloud library, keys: move a picture, rename a folder and a tag, delete a folder with Undo');
+
+  await start('state=pro&view=details');
+  const center = async (sel) => { const b = await page.locator(sel).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const drag = async (from, to, rest = 0) => {
+    await page.mouse.move(...await center(from));
+    await page.mouse.down();
+    await page.mouse.move(...(await center(from)).map((v) => v + 8));
+    await page.mouse.move(...await center(to), { steps: 6 });
+    if (rest) await page.waitForTimeout(rest);
+  };
+  const tutorials = await count('[data-fid="f7"]');
+  const before = await lib(() => [...document.querySelectorAll('.lw-items [data-id]')].slice(1, 3).map((x) => x.dataset.id));
+  await page.click(`.lw-items [data-id="${before[0]}"]`);
+  await page.click(`.lw-items [data-id="${before[1]}"]`, { modifiers: ['Shift'] });
+  await drag(`.lw-items [data-id="${before[1]}"]`, '[data-fid="f7"]');
+  step('the target is marked, with a ghost', await lib(() => !!document.querySelector('.lw-side .drop') && !!document.querySelector('.lw-ghost')));
+  await page.mouse.up();
+  step('two pictures dropped on a folder move', await countIs('[data-fid="f7"]', tutorials + 2));
+  step('the drop does not open the folder', await lib(() => !!document.querySelector('.lw-srow.cur[aria-current]') && !document.querySelector('[data-fid="f7"][aria-current]')));
+  await drag(`.lw-items [data-id="${before[0]}"]`, '[data-tag="draft"]');
+  await page.mouse.up();
+  await page.click(`.lw-items [data-id="${before[0]}"]`);
+  step('a picture dropped on a tag gets it', await until(() => [...document.querySelectorAll('.lw-tagsdd .sc-chip')].some((x) => x.textContent.includes('draft'))));
+  await drag('[data-fid="f7"]', '[data-fid="f1"]', 900);
+  step('a closed folder opens when the drag rests on it', await lib(() => document.querySelector('[data-fid="f1"]')?.getAttribute('aria-expanded') === 'true'));
+  await page.mouse.up();
+  step('a folder dropped on a folder goes inside', await until(() => document.querySelector('[data-fid="f7"]')?.getAttribute('aria-level') === '2'));
+  await drag('[data-fid="f1"]', '[data-fid="f7"]');
+  step('a folder cannot go inside itself', await lib(() => !document.querySelector('.lw-side .drop')));
+  await page.keyboard.press('Escape');
+  step('Esc stops the drag, not the library', await lib(() => !document.querySelector('.lw-ghost') && !!document.querySelector('.lw-win')));
+  await page.mouse.up();
+  report('cloud library, mouse: pictures and folders dragged to folders and tags');
   await context.close();
 } finally {
   await browser.close();
