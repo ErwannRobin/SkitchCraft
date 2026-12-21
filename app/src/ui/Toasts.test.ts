@@ -9,4 +9,11 @@ describe('notifications', () => {
     expect(list).toHaveLength(TOAST_MAX);
     expect(list.map((t) => t.id)).toEqual([5, 6, 7, 8, 9]);
   });
+  it('replace an identical toast instead of stacking a copy, under its new id', () => {
+    const copied = (id: number, detail?: string): Toast => ({ id, type: 'clipboard', kind: 'info', text: 'Copied', detail });
+    let list = [copied(1), toast(2)];
+    list = addToast(list, copied(3));
+    expect(list.map((t) => t.id)).toEqual([2, 3]);
+    expect(addToast(list, copied(4, 'other')).map((t) => t.id)).toEqual([2, 3, 4]);
+  });
 });

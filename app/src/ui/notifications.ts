@@ -91,7 +91,12 @@ export function record(type: NotifyType, text: string, detail?: string): NotifyP
   const p = policyOf(type);
   if (p === 'hide') return p;
   const e: NotifyEntry = { id: nextId++, kind: type === 'error' ? 'error' : 'info', text, detail, at: Date.now(), type };
-  set({ ...state, entries: [...state.entries, e].slice(-MAX_ENTRIES), unread: state.unread + (p === 'mute' ? 1 : 0) });
+  // a repeat of the last entry replaces it, so the centre keeps one line with the latest time
+  const last = state.entries[state.entries.length - 1];
+  const repeat = !!last && last.type === type && last.text === text && last.detail === detail;
+  const kept = repeat ? state.entries.slice(0, -1) : state.entries;
+  const counts = p === 'mute' && !(repeat && state.unread);
+  set({ ...state, entries: [...kept, e].slice(-MAX_ENTRIES), unread: state.unread + (counts ? 1 : 0) });
   return p;
 }
 

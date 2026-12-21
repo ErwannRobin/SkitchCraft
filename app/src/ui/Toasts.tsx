@@ -10,8 +10,9 @@ export const TOAST_MAX = 5;
 /** Older notifications drawn behind the newest one while the stack is collapsed. */
 export const STACK_DEPTH = 2;
 
-/** The list after adding `t`: newest last, at most TOAST_MAX. */
-export const addToast = (list: Toast[], t: Toast): Toast[] => [...list, t].slice(-TOAST_MAX);
+/** The list after adding `t`: newest last, at most TOAST_MAX. A toast saying the same thing is replaced, not stacked. */
+export const addToast = (list: Toast[], t: Toast): Toast[] =>
+  [...list.filter((x) => x.type !== t.type || x.text !== t.text || x.detail !== t.detail), t].slice(-TOAST_MAX);
 
 export function useToasts() {
   const [toasts, setToasts] = useState<Toast[]>([]);
