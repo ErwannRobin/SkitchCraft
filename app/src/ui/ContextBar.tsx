@@ -496,12 +496,13 @@ function StyleBar({ annot }: { annot: AnnotatorApi }) {
   const st = annot.style, tool = annot.tool;
   const colour = tool !== 'redact' && tool !== 'crop';
   const sizeCtx = sizeContext(tool, tool === 'pen' ? st.pen : st.shape);
+  const size = annot.selectionStyle?.size ?? st.size; // the text being typed may have its own
   return (
     <div className="ctxbar" role="toolbar" aria-label={t('Options')}>
       {tool === 'marker' && <StepNumber label="Next step" value={annot.nextStep} onSet={annot.setNextStep} />}
       {colour && <Swatches label={t('Colour')} choices={PALETTE} value={st.color} onPick={(c) => c && annot.setStyle({ color: c })} />}
       {tool === 'shape' && <ShapeToolChoices annot={annot} />}
-      {sizeCtx && <SizeChips ctx={sizeCtx} value={st.size} onPick={(size) => annot.setStyle({ size })} />}
+      {sizeCtx && <SizeChips ctx={sizeCtx} value={size} onPick={(size) => annot.setStyle({ size })} />}
       {colour && <Swatches label={t('Border')} choices={OUTLINE_CHOICES.slice(0, 3)} value={st.outline} onPick={(c) => c && annot.setStyle({ outline: c })} />}
       {tool === 'text' && <Swatches label={t('Background')} caption={t('Background:')} choices={TEXT_BACKGROUNDS} value={annot.textBackground} onPick={(c) => annot.setTextBackground(c)} />}
     </div>

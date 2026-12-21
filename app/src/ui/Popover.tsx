@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 
+/** A text is being typed on the picture: losing the focus would end it, so its options must leave the focus there. */
+export const typingOnPicture = () => !!document.activeElement?.classList.contains('text-input');
+/** `onMouseDown` of a control that applies to the text being typed: a click on it does not end the typing. */
+export const keepTyping = (e: { preventDefault(): void }) => { if (typingOnPicture()) e.preventDefault(); };
+
 /** Open/close state plus outside-click, Esc, Tab and focus-out dismissal. Every keyboard close returns focus to the trigger.
  * `keepTab`: Tab moves between the controls inside (a panel with fields) instead of closing; focus leaving still closes. */
 export function usePopover(keepTab = false) {
@@ -8,13 +13,14 @@ export function usePopover(keepTab = false) {
   const tabInside = useRef(keepTab); tabInside.current = keepTab;
   const close = useCallback((refocus = true) => {
     setOpen(false);
-    if (refocus) requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[data-trigger]')?.focus());
+    if (refocus && !typingOnPicture()) requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[data-trigger]')?.focus());
   }, []);
   useEffect(() => {
     if (!open) return;
     const down = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
     const key = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Escape') { e.stopPropagation(); close(); }
+      else if (typingOnPicture()) setOpen(false); // the typing goes on
       else if (e.key === 'Tab' && !tabInside.current) {
         // hand focus back to the trigger first so the Tab continues from it
         setOpen(false);
@@ -38,7 +44,7 @@ export function usePopover(keepTab = false) {
 export function PopList({ children, cols = 1, className = '', label, up = false, align = 'start', style }: { children: ReactNode; cols?: number; className?: string; label: string; up?: boolean; align?: 'start' | 'end' | 'center'; style?: CSSProperties }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = ref.current; if (!el) return;
+    const el = ref.current; if (!el || typingOnPicture()) return;
     const items = [...el.querySelectorAll<HTMLElement>('[data-item]')];
     (items.find((i) => i.getAttribute('aria-checked') === 'true') ?? items[0])?.focus();
   }, []);
