@@ -30,6 +30,10 @@ const SCENES = [
   { name: 'picture open', url: IMAGE, ready: '.gl-canvas' },
   { name: 'command palette', url: IMAGE, ready: '.gl-canvas', act: async (p) => { await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0'); } },
   { name: 'command palette, dark', url: IMAGE, ready: '.gl-canvas', context: { colorScheme: 'dark' }, act: async (p) => { await p.keyboard.press('Control+k'); await p.waitForSelector('#cmd-0'); } },
+  ...[['Save As', 's', '.fmt-card'], ['Export', 'e', '.send-tile']].flatMap(([name, key, ready]) => ['light', 'dark'].map((colorScheme) => ({
+    name: `${name} sheet, ${colorScheme}`, url: IMAGE, ready: '.gl-canvas', context: { colorScheme },
+    act: async (p) => { await p.keyboard.press(`Control+Shift+${key}`); await p.waitForSelector(ready); },
+  }))),
   ...['general', 'capture', 'shortcuts', 'notifications'].map((tab) => ({
     name: `settings, ${tab}`, url: '', ready: '.empty-brand',
     act: async (p) => { await p.keyboard.press('Control+,'); await p.click(`#set-tab-${tab}`); },

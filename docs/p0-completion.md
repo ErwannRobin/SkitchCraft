@@ -199,7 +199,7 @@ Built in `menu::setup`. Windows and Linux draw the same menus in the app's own t
   - New Window `file.newWindow` (⌘N); Open… `file.open` (⌘O); Open Folder… `file.openFolder` (⇧⌘O).
   - Open Recent ▸ items `recent.<path>` plus "Clear Menu" `file.clearRecents` (rebuilt by `set_recents`).
   - New from Clipboard `file.newFromClipboard`.
-  - Close Window `file.closeWindow` (⌘W); Save `file.save` (⌘S); Save As / Export… `file.saveAs` (⇧⌘S).
+  - Close Window `file.closeWindow` (⌘W); Save `file.save` (⌘S); Save As… `file.saveAs` (⇧⌘S); Export… `file.export` (⇧⌘E).
 - **Edit:**
   - Undo `edit.undo` (⌘Z), Redo `edit.redo` (⇧⌘Z). Custom items: the UI decides between text-field undo and annotation undo.
   - Cut, Copy, Paste, Select All: predefined, so text fields behave natively.
@@ -234,7 +234,8 @@ New registry entries (platform UI agent, `commands.ts`; the host members exist i
 | Id | Title | Shortcut |
 |---|---|---|
 | `file.save` | Save | ⌘S |
-| `file.saveAs` | Save As / Export… | ⇧⌘S |
+| `file.saveAs` | Save As… | ⇧⌘S |
+| `file.export` | Export… | ⇧⌘E |
 | `file.newWindow` | New window | ⌘N |
 | `file.closeWindow` | Close window | ⌘W |
 | `file.newFromClipboard` | New from clipboard | (⌘V outside text fields with no selection) |
@@ -242,7 +243,7 @@ New registry entries (platform UI agent, `commands.ts`; the host members exist i
 | `capture.region` / `capture.window` / `capture.screen` | Capture region… / window… / screen | configured global shortcut shown as a hint |
 | `app.settings` | Settings… | ⌘, |
 
-`file.export` is replaced by `file.saveAs`. Image commands keep `image.<id>`, including the new `rotateAngle`, `resize` and `adjust`.
+`file.saveAs` opens the Save As sheet, `file.export` the Export sheet (share tiles). Image commands keep `image.<id>`, including the new `rotateAngle`, `resize` and `adjust`.
 
 **Menu routing** (`usePlatform`):
 - `menu-command` ids run the registry command with that id, if it is enabled; a disabled command shows its reason as an info toast.
@@ -287,11 +288,15 @@ Preferences live in the DB through `prefGet` / `prefSet` (keys above). UI-only c
   - Else, any other picture (capture, paste, new picture, HEIC…): straight to `pickSavePath` (no export sheet), in the
     format the sheet would pre-select. New pictures are named `SkitchCraft-<date> at <time>`.
   - Else (PDF page, animation): Save As.
-- **Save As / Export… (⇧⌘S, top bar, status bar):**
-  1. An export sheet: format, quality (jpeg, lossy webp), WebP lossless, output size (crop applied).
+- **Save As… (⇧⌘S):**
+  1. The Save As sheet: format, quality (jpeg, lossy webp), WebP lossless, output size (crop applied).
   2. A note when annotations exist: "Annotations are flattened into the exported image" (PRD §9.4).
   3. Then `pickSavePath(stem-annotated.<ext>, format)`.
   - If the chosen path equals the item's **source file**, confirm "Replace the original image? The original pixels cannot be recovered." (PRD §9.5). The OS dialog's own replace prompt does not count as this confirmation.
+- **Export… (⇧⌘E, the Share button, a click on the drag tab):** the Export sheet. Share tiles come first, the format is a
+  menu in the title bar, and Save… does the same as Save As.
+- In simple mode both sheets pre-select the recommended format and hide the picture options; Save As shows PNG, JPEG and
+  the documents, and "More formats…" shows everything.
 - **After a successful export:** the item's save target = that path, with `{size, mtime}` from `fileStat`. The item becomes clean. Add the target to recents.
 - Copy (⌘C) does not change saved state.
 

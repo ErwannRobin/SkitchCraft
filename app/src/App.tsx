@@ -51,7 +51,7 @@ import { fingerprintOf } from './cloud/sharedChipModel';
 import { copyRetryable, copyText as resultCopyText, errorViewOf, newSession, rememberStripMoment, showStripMoment, UNDO_MS, withCopy, withDone, withError, withProgress, type CopyKind, type ResultSession } from './cloud/resultPopoverModel';
 import { accountFromWire, buildSidecar, cloudLinkFromWire, linkOpening, type CloudLink, codeResultFromWire, signInStartFromWire, signInStatusFromWire, cloudErrorFix, cloudErrorMessage, cloudFixLabel, currentConfig, isCancelled, isQuotaError, loadCloudConfig, newUploadId, planOffers, shareModePref, sizeText, titleFromName, type CloudFix, type CloudFolder, type CloudTag, type Publication, type ShareMode } from './lib/cloud';
 import { CLOUD_ENABLED } from './lib/cloudSwitch';
-import type { ExportChoice } from './session/ExportSheet';
+import type { ExportChoice } from './session/exportChoice';
 import { runSelftest } from './selftest';
 import { ImageCanvas, type CanvasHandle } from './viewer/ImageCanvas';
 import { clipInset } from './viewer/viewport';
@@ -1987,6 +1987,7 @@ export default function App({ backend }: { backend: Backend }) {
       case 'openFolder': void pickFolder(); break;
       case 'save': hostRef.current?.save(); break;
       case 'saveAs': hostRef.current?.saveAs(); break;
+      case 'export': hostRef.current?.exportImage(); break;
       case 'saveDocument': hostRef.current?.saveDocument(); break;
       case 'shareLink': void shareLinkRef.current(); break;
       case 'paste': p.paste(); break;
@@ -2036,7 +2037,7 @@ export default function App({ backend }: { backend: Backend }) {
         if (e.altKey && (nativeMenu || !act)) return;
         // in a browser, ⌘W with nothing open is the browser's own (close the tab, or the installed app's window)
         if (act === 'closeImage' && !isTauri() && !docRef.current && !mediaRef.current && !compareRef.current) return;
-        if (act) { e.preventDefault(); if (keyAllowed(SESSION_KEY_CATEGORY[act], gate) && !(coveredRef.current && (act === 'save' || act === 'saveAs'))) runSessionAction(act); return; }
+        if (act) { e.preventDefault(); if (keyAllowed(SESSION_KEY_CATEGORY[act], gate) && !(coveredRef.current && (act === 'save' || act === 'saveAs' || act === 'export'))) runSessionAction(act); return; }
         if (!e.shiftKey && k === 'j') { e.preventDefault(); toggleGrid(); return; }
         if (!e.shiftKey && k === 'i') { e.preventDefault(); toggleInspector(); return; }
         // over the grid or a comparison other chords do nothing, but the native menu's own (⌘W…) still reach it
@@ -2551,7 +2552,7 @@ export default function App({ backend }: { backend: Backend }) {
       else await backend.shareFile(service, f.path);
     } catch (e) { fail(e); }
   }, [prepareDragOut, backend, push, fail]);
-  /** Export sheet "Send to": copy, system services (macOS), social sites (copy + open the site), cloud folders (handled by useSave). */
+  /** Share tiles of the Export sheet: copy, system services (macOS), social sites (copy + open the site), cloud folders (handled by useSave). */
   const shareServices = useRef<Promise<ShareService[]> | null>(null);
   const sendTargetsRef = useRef(async () => {
     shareServices.current ??= (backend.shareServices?.() ?? Promise.resolve([])).catch(() => []);
@@ -2903,8 +2904,9 @@ export default function App({ backend }: { backend: Backend }) {
       { label: 'Paste', shortcut: displayShortcut('⌘V', mac), run: () => platformRef.current.paste() },
       { label: 'Paste and replace image', shortcut: displayShortcut('⇧⌘V', mac), run: () => (platformRef.current.pasteReplace ?? platformRef.current.paste)() },
       { separator: true },
-      // export: the export sheet, and SkitchCraft Cloud's link (desktop only; not for animations and videos)
-      { label: 'Save As / Export…', shortcut: displayShortcut('⇧⌘S', mac), run: () => hostRef.current?.saveAs() },
+      // export: the Save As and Export sheets, and SkitchCraft Cloud's link (desktop only; not for animations and videos)
+      { label: 'Save As…', shortcut: displayShortcut('⇧⌘S', mac), run: () => hostRef.current?.saveAs() },
+      { label: 'Export…', shortcut: displayShortcut('⇧⌘E', mac), run: () => hostRef.current?.exportImage() },
       ...(cloud ? [{ label: 'Share link', shortcut: displayShortcut('⇧⌘U', mac), run: () => { void shareLinkRef.current(); },
         disabled: a.displayDoc && animated.current.has(a.displayDoc.path) ? 'Share link is not available for animations and videos' : null } as const] : []),
       { separator: true },
@@ -2973,6 +2975,7 @@ export default function App({ backend }: { backend: Backend }) {
     save: () => { const nav = docRef.current; if (mediaRef.current) void saveMediaCopy(); else if (nav && pdfPages.current.has(nav.path)) void savePdf(false); else if (nav && docFiles.current.has(nav.path)) void saveDocument(false); else if (isAnimatedDoc()) void saveAnimated(); else void saveFlow.save(); },
     saveDocument: () => { if (!mediaRef.current) void saveDocument(true); },
     saveAs: () => { if (mediaRef.current) void saveMediaCopy(); else void saveFlow.saveAs(); }, // the sheet picks the format (PDF, picture, document…)
+    exportImage: () => { if (mediaRef.current) void saveMediaCopy(); else void saveFlow.exportItem(); },
     newWindow: () => platform.newWindow(), closeWindow: () => { void closeWindow(); },
     pasteImage: platform.paste, pasteReplace: platform.pasteReplace ?? platform.paste, capture: platform.capture, captureTimed: platform.captureTimed, openSettings: platform.openSettings,
     captureSized: advancedUi && platform.sizedWindow ? platform.captureSized : undefined,
@@ -3014,7 +3017,7 @@ export default function App({ backend }: { backend: Backend }) {
       <TopBar docName={pdfPage ? t('{name} — page {n} of {count}', { name: baseName(pdfPage.pdf), n: pdfPage.index + 1, count: pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? pdfPage.index + 1 }) : docFile ? baseName(docFile) : savedTo ? baseName(savedTo) : doc?.fileName ?? media?.fileName ?? null} docPath={pdfPage?.pdf ?? docFile ?? savedTo ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onFillScreen={winChrome ? undefined : fillScreen} onNotifications={host.showNotifications} notificationsOpen={stickers && panelTab === 'notifications'} unread={notif.unread} onHistory={host.showHistory} historyOpen={stickers && panelTab === 'history'} onReveal={webDemo ? undefined : () => { const p = pdfPage?.pdf ?? docFile ?? savedTo ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock && !webDemo} busy={busy || edits.busy}
         trafficInset={trafficInset} mac={mac}
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
-        onExport={host.saveAs} onClose={host.closeImage} covered={covered}
+        onExport={host.exportImage} onClose={host.closeImage} covered={covered}
         captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} capturing={platform.capturing} onCapture={platform.capture} videoModes={platform.videoModes} onRecord={platform.record} recordScreenAsks={platform.recordScreenAsks}
         onCaptureTimed={platform.captureTimed}
         onCaptureSized={platform.sizedWindow ? platform.captureSized : undefined}
@@ -3142,7 +3145,7 @@ export default function App({ backend }: { backend: Backend }) {
         formatLabel={media ? (media.path.split('.').pop() ?? media.format).toUpperCase() : pdfPage ? 'PDF' : anim ? (anim.path.split('.').pop() ?? anim.format).toUpperCase() : undefined}
         page={pdfPage && pdfPageCount ? { n: pdfPage.index + 1, count: pdfPageCount, onGo: (n) => { void goToPdfPage(n - 1); }, inputRef: pageInput } : undefined}
         crop={ann.crop} onClearCrop={ann.clearCrop} edited={ann.image != null} onShortcuts={showShortcuts}
-        format={exportFormat} onZoom={setZoomChoice} onExport={host.saveAs}
+        format={exportFormat} onZoom={setZoomChoice} onExport={host.exportImage}
         onDragPrepare={(media ? canDragMedia : canDragOut) ? () => prepareDragOut() : undefined} onDragStart={startDragOut}
         hasFolder={!!listing} filmstrip={strip} onFilmstrip={() => setStrip((s) => !s)} />
 

@@ -1,5 +1,5 @@
 // The Advanced switch of the top bar: shows the advanced image tools, the info / history / notification panels
-// and the full export sheet. Kept in localStorage; every hook user re-renders when it changes.
+// and every option of the Save As and Export sheets. Kept in localStorage; every hook user re-renders when it changes.
 import { useSyncExternalStore } from 'react';
 
 const KEY = 'sc.advancedBar';

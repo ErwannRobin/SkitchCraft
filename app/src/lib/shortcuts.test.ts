@@ -83,6 +83,8 @@ describe('sessionKeyAction', () => {
   it('maps the file and window chords', () => {
     expect(sessionKeyAction(k('s'), true)).toBe('save');
     expect(sessionKeyAction(k('S', { shiftKey: true }), true)).toBe('saveAs');
+    expect(sessionKeyAction(k('E', { shiftKey: true }), true)).toBe('export');
+    expect(sessionKeyAction(k('e'), true)).toBeNull();
     expect(sessionKeyAction(k('o'), true)).toBe('open');
     expect(sessionKeyAction(k('O', { shiftKey: true }), true)).toBe('openFolder');
     expect(sessionKeyAction(k('v'), true)).toBe('paste');
@@ -113,7 +115,7 @@ describe('sessionKeyAction', () => {
   it('save and paste do not fire while editing or busy; file chords always may', () => {
     const editing = { isEditing: true, busy: false, hasTextSelection: false };
     const busy = { isEditing: false, busy: true, hasTextSelection: false };
-    for (const a of ['save', 'saveAs', 'paste'] as const) {
+    for (const a of ['save', 'saveAs', 'export', 'paste'] as const) {
       expect(keyAllowed(SESSION_KEY_CATEGORY[a], editing)).toBe(false);
       expect(keyAllowed(SESSION_KEY_CATEGORY[a], busy)).toBe(false);
     }

@@ -10,7 +10,7 @@ const host = (over: Partial<CommandHost> = {}): CommandHost => ({
   undo: noop, redo: noop, clearAnnotations: noop, selectAll: noop, duplicate: noop, deleteSelected: noop, arrange: noop, rotateSelected: noop, resetRotation: noop,
   fit: noop, actual: noop, zoomIn: noop, zoomOut: noop, imageCommands: [{ id: 'crop', label: 'Crop', keywords: ['trim'], reason: null }], runImage: noop,
   toggleStickers: noop, toggleFilmstrip: noop, toggleGrid: noop, toggleInspector: noop, compareWith: noop, toggleFullscreen: noop, showShortcuts: noop, setWheelMode: noop,
-  captureModes: [], save: noop, saveAs: noop, saveDocument: noop, about: noop, fillScreen: noop, centerWindow: noop, showNotifications: noop, showHistory: noop, share: noop, newWindow: noop, closeWindow: noop, pasteImage: noop, pasteReplace: noop, capture: noop, openSettings: noop, clearRecents: noop, ...over,
+  captureModes: [], save: noop, saveAs: noop, exportImage: noop, saveDocument: noop, about: noop, fillScreen: noop, centerWindow: noop, showNotifications: noop, showHistory: noop, share: noop, newWindow: noop, closeWindow: noop, pasteImage: noop, pasteReplace: noop, capture: noop, openSettings: noop, clearRecents: noop, ...over,
 });
 
 describe('fuzzyScore', () => {
@@ -65,18 +65,17 @@ describe('buildCommands', () => {
 
 describe('P0 command ids', () => {
   const ids = (h: CommandHost) => buildCommands(h).map((c) => c.id);
-  it('has every id of the contract, and file.export is gone', () => {
+  it('has every id of the contract, once', () => {
     const all = ids(host());
-    for (const id of ['file.save', 'file.saveAs', 'file.newWindow', 'file.closeWindow', 'file.newFromClipboard', 'file.clearRecents',
+    for (const id of ['file.save', 'file.saveAs', 'file.export', 'file.newWindow', 'file.closeWindow', 'file.newFromClipboard', 'file.clearRecents',
       'capture.region', 'capture.window', 'capture.screen', 'app.settings', 'file.open', 'file.openFolder', 'edit.undo', 'edit.redo', 'edit.clear',
       'arrange.duplicate', 'view.zoomIn', 'view.zoomOut', 'view.actual', 'view.fit', 'panel.filmstrip', 'panel.stickers', 'help.shortcuts']) expect(all).toContain(id);
-    expect(all).not.toContain('file.export');
     expect(new Set(all).size).toBe(all.length);
   });
   it('uses the contract shortcuts', () => {
     const c = buildCommands(host());
     const sc = (id: string) => c.find((x) => x.id === id)!.shortcut;
-    expect([sc('file.save'), sc('file.saveAs'), sc('file.newWindow'), sc('file.closeWindow'), sc('app.settings')]).toEqual(['⌘S', '⇧⌘S', '⌘N', '⇧⌘W', '⌘,']);
+    expect([sc('file.save'), sc('file.saveAs'), sc('file.export'), sc('file.newWindow'), sc('file.closeWindow'), sc('app.settings')]).toEqual(['⌘S', '⇧⌘S', '⇧⌘E', '⌘N', '⇧⌘W', '⌘,']);
   });
   it('puts capture commands in the Capture group, disabled when the mode is unavailable', () => {
     const none = buildCommands(host()).filter((c) => c.group === 'Capture');
@@ -161,7 +160,7 @@ describe('covered stage', () => {
   it('disables the commands that act on the hidden document, but not the view toggles', () => {
     const c = buildCommands(host({ covered: COVERED_REASON, hasFolder: true, hasSelection: true, hasAnnotations: true, canUndo: true, captureModes: ['region'] }));
     const dis = (id: string) => c.find((x) => x.id === id)!.disabled;
-    for (const id of ['tool.arrow', 'file.copy', 'file.save', 'file.saveAs', 'edit.undo', 'edit.redo', 'edit.clear', 'view.fit', 'view.zoomIn', 'image.crop', 'arrange.duplicate', 'arrange.selectAll']) expect(dis(id), id).toBe(COVERED_REASON);
+    for (const id of ['tool.arrow', 'file.copy', 'file.save', 'file.saveAs', 'file.export', 'edit.undo', 'edit.redo', 'edit.clear', 'view.fit', 'view.zoomIn', 'image.crop', 'arrange.duplicate', 'arrange.selectAll']) expect(dis(id), id).toBe(COVERED_REASON);
     for (const id of ['view.grid', 'view.inspector', 'file.open', 'capture.region', 'help.shortcuts']) expect(dis(id), id).toBeFalsy();
   });
 });

@@ -1,4 +1,4 @@
-// Save and Save As / Export flows (docs/p0-completion.md "Save semantics").
+// Save, Save As and Export flows (docs/p0-completion.md "Save semantics").
 import { useCallback, useRef } from 'react';
 import type { History } from '../annotate/history';
 import type { Backend } from '../lib/backend';
@@ -8,7 +8,7 @@ import type { NotifyType } from '../ui/notifications';
 import { t } from '../i18n';
 import { beside } from '../ui/commands';
 import type { Dialogs } from './Dialogs';
-import type { ExportChoice, ExportExtra } from './ExportSheet';
+import type { ExportChoice, ExportExtra } from './exportChoice';
 import { parseSendId, type SendTarget } from './sendTargets';
 import {
   buildExportOptions, directSaveFormat, normalizeExportPrefs, outputSize, overwriteDecision, recommendedDestination, reconcilePath, replaceMessage, samePath, suggestName, type SaveTarget,
@@ -42,11 +42,11 @@ interface Deps {
   saveDocument?(): Promise<boolean>;
   savePdf?(): Promise<boolean>;
   saveAnimated?(): Promise<boolean>;
-  /** The "Send to" tiles (built by App from the backend's share services and cloud folders). */
+  /** The share tiles of the Export sheet (built by App from the backend's share services and cloud folders). */
   sendTargets?(): Promise<SendTarget[]>;
   /** Performs a send chosen in the export sheet (copy, system service, social site): `choice.send` is the target id. Cloud folders are handled here. */
   send?(choice: ExportChoice): Promise<boolean>;
-  /** Advanced mode is on (default: yes, the full export sheet). Off: the sheet shows one recommended format. */
+  /** Advanced mode is on (default: yes, the sheets show every option). Off: they pre-select the recommended format and hide the options. */
   advanced?(): boolean;
 }
 
@@ -109,7 +109,8 @@ export function useSave(d: Deps) {
     return await write(item, path, options);
   }, [write, caseInsensitive]);
 
-  const saveAsItem = useCallback(async (item: SaveItem): Promise<boolean> => {
+  /** `save`: the Save As sheet (formats). `export`: the Export sheet (share tiles). */
+  const saveAsItem = useCallback(async (item: SaveItem, mode: 'save' | 'export' = 'save'): Promise<boolean> => {
     const { backend, dialogs, fail, mac } = deps.current;
     try {
       const dest = deps.current.destination?.(item.key) ?? { kind: 'picture' as const };
@@ -128,7 +129,7 @@ export function useSave(d: Deps) {
       ]);
       // The tiles load while the sheet is already open (it fills them in when ready); a failure means no tiles.
       let send: Promise<SendTarget[]> | undefined;
-      try { send = deps.current.sendTargets ? deps.current.sendTargets().catch(() => []) : undefined; } catch { send = undefined; }
+      try { send = mode === 'export' && deps.current.sendTargets ? deps.current.sendTargets().catch(() => []) : undefined; } catch { send = undefined; }
       const size = item.snapshot.size ?? outputSize(item.displayDoc, item.snapshot.crop);
       const hasAlpha = item.displayDoc.hasAlpha || !!item.snapshot.pad;
       const simple = deps.current.advanced ? !deps.current.advanced() : false;
@@ -136,7 +137,7 @@ export function useSave(d: Deps) {
       // Simple mode: the one recommended destination is pre-selected (an extra via `initial`, a picture via `defaults.format`)
       const rec = simple ? recommendedDestination({ kind: dest.kind, sourceFormat: item.sourceFormat, hasAlpha }) : null;
       const chosen = await dialogs.exportSheet({
-        simple,
+        mode, simple,
         ...size, cropped: !!item.snapshot.crop, annotated: item.snapshot.annotations.length > 0, hasAlpha, sourceOra: item.sourceFormat?.toLowerCase() === 'ora',
         defaults: rec?.kind === 'picture' ? { ...prefs, format: rec.format } : prefs,
         extras, pictures: dest.kind !== 'animation',
@@ -178,11 +179,18 @@ export function useSave(d: Deps) {
     } catch (e) { fail(e); return false; }
   }, [pickAndWrite]);
 
-  /** Save As / Export…: sheet, then the native dialog. Resolves true once the file is written. */
+  /** Save As…: sheet, then the native dialog. Resolves true once the file is written. */
   const saveAs = useCallback(async (o: SaveOpts = {}): Promise<boolean> => {
     if (!o.force && deps.current.isBusy()) return false;
     const item = deps.current.current(); if (!item) return false;
     return saveAsItem(item);
+  }, [saveAsItem]);
+
+  /** Export…: the share tiles, or a file. Resolves true once the picture is sent or the file is written. */
+  const exportItem = useCallback(async (): Promise<boolean> => {
+    if (deps.current.isBusy()) return false;
+    const item = deps.current.current(); if (!item) return false;
+    return saveAsItem(item, 'export');
   }, [saveAsItem]);
 
   /** Save: straight to this item's earlier target (asking when another app changed it), else its own file, else the native save dialog. */
@@ -204,7 +212,7 @@ export function useSave(d: Deps) {
         ]);
         const prefs = normalizeExportPrefs(direct ?? format, quality, lossless, compress);
         if (direct && item.sourcePath) return await write(item, item.sourcePath, buildExportOptions({ ...prefs, format: direct }));
-        // the format the export sheet would pre-select
+        // the format the Save As sheet would pre-select
         const simple = deps.current.advanced ? !deps.current.advanced() : false;
         const rec = recommendedDestination({ kind: dest.kind, sourceFormat: item.sourceFormat, hasAlpha: item.displayDoc.hasAlpha || !!item.snapshot.pad });
         const pick = simple && rec.kind === 'picture' ? rec.format : prefs.format;
@@ -234,5 +242,5 @@ export function useSave(d: Deps) {
   /** The file this item was last saved to (Save writes there again), or null. */
   const targetPath = useCallback((key: string): string | null => targets.current.get(key)?.path ?? null, []);
 
-  return { save, saveAs, recentlyWritten, forget, targetPath };
+  return { save, saveAs, exportItem, recentlyWritten, forget, targetPath };
 }

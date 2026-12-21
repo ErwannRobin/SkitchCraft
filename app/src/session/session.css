@@ -45,6 +45,7 @@
 /* Sizes on the cards */
 .fmt-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; width: 100%; min-width: 0; }
 .fmt-size { flex: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fmt-card .fmt-size, .fmt-card .fmt-cap { color: color-mix(in srgb, var(--text) 35%, var(--muted)); }
 
 /* Send to: compact tiles, grouped; the sheet body scrolls (not the page) at small window sizes */
 .dlg-export > .dlg-body { min-height: 0; }
@@ -62,7 +63,16 @@
 .send-mono.copy { background: var(--raised); color: var(--text); border: 1px solid var(--border); }
 .send-label { max-width: 100%; font-size: 11px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Simple mode: one recommended format and a prominent Share block */
+/* Export: opens right under the top bar, so the tiles are close to the Share button (.overlay pads 14vh) */
+.sheet.dlg.dlg-share { margin-top: min(0px, calc(60px - 14vh)); }
+.dlg-share .sheet-head { display: grid; grid-template-columns: 1fr auto 1fr; padding-block: 10px; }
+.dlg-share .sheet-head .icon-btn { justify-self: end; }
+.dlg-share .export-send { padding-top: 0; border-top: 0; }
+.fmt-menu { position: relative; display: inline-flex; align-items: center; }
+.fmt-menu select { appearance: none; -webkit-appearance: none; height: 28px; padding-block: 0; padding-inline: 12px 28px; font: inherit; font-size: 13px; font-weight: 600; color: var(--text); background: color-mix(in srgb, var(--accent) 12%, var(--raised)); border: 1px solid var(--accent); border-radius: var(--radius-m); }
+.fmt-menu svg { position: absolute; inset-inline-end: 9px; pointer-events: none; color: var(--muted); }
+
+/* The prominent share block (.rec-card is only used by the demo of the website, which copies these rules) */
 .rec-card { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; min-height: 52px; padding: 8px 12px; border: 1px solid var(--accent); border-radius: var(--radius-m); background: color-mix(in srgb, var(--accent) 12%, var(--raised)); box-shadow: 0 0 0 1px var(--accent); }
 .rec-card .fmt-name { font-size: 14px; }
 .rec-card .fmt-size.pending { opacity: .5; }
