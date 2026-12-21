@@ -8,7 +8,7 @@ import type { Color } from '../lib/types';
 import { TOOL_LABEL } from './commands';
 import { GlyphIcon, PenIcon, RedactIcon, ShapeIcon, ToolIcon } from './icons';
 import { FILL_GLYPH, type Glyph } from './toolGlyphs';
-import { PopList, usePopover } from './Popover';
+import { PopList, keepTyping, usePopover } from './Popover';
 import { ColorPicker, PipetteIcon } from './ColorPicker';
 import { formatHex } from './color';
 import { startEyedropper } from './eyedropper';
@@ -187,7 +187,7 @@ function SizeWell({ annot, size: current, ctx, glyph, disabled }: { annot: Annot
   useEffect(() => { if (off) size.setOpen(false); }, [off, size.setOpen]);
   const title = ctx && !disabled ? sizeTitle(ctx, current) : t('Size: not for this tool');
   return (
-    <div className="tool-wrap" ref={size.root}>
+    <div className="tool-wrap" ref={size.root} onMouseDown={keepTyping}>
       <button type="button" data-trigger className={`tool size-well${off ? '' : ' has-variants'}`} aria-label={title} title={title} disabled={off} aria-haspopup="menu" aria-expanded={!off && size.open}
         onClick={() => { if (!off) size.setOpen(!size.open); }}>
         <LineWeightIcon />

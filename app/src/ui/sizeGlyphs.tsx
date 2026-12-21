@@ -1,6 +1,7 @@
 // The size control, drawn for what it changes: arrow/line thickness, pen stroke, border width, letter size, disc size.
 // `sizeContext` decides whether a size applies (and what it is called); `SizeGlyph` draws one step of it (24x24, currentColor).
 import { t } from '../i18n';
+import { keepTyping } from './Popover';
 import type { PenVariant, ShapeVariant, SizeId, ToolId } from '../annotate/toolState';
 import type { Annotation } from '../lib/types';
 import { GLYPH, PEN_GLYPH, REDACT_GLYPH, SHAPE_GLYPH, type Glyph } from './toolGlyphs';
@@ -174,7 +175,7 @@ export function SizeChips({ ctx, value, onPick }: { ctx: SizeContext; value: Siz
     <div className="ctx-group" role="radiogroup" aria-label={t(ctx.label)}>
       {SIZE_IDS.map((id) => {
         const title = sizeTitle(ctx, id);
-        return <button key={id} type="button" role="radio" aria-checked={value === id} className="ctx-chip" title={title} aria-label={title} onClick={() => onPick(id)}><SizeGlyph glyph={ctx.glyph} size={id} px={16} /></button>;
+        return <button key={id} type="button" role="radio" aria-checked={value === id} className="ctx-chip" title={title} aria-label={title} onMouseDown={keepTyping} onClick={() => onPick(id)}><SizeGlyph glyph={ctx.glyph} size={id} px={16} /></button>;
       })}
     </div>
   );

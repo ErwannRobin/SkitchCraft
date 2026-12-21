@@ -25,7 +25,7 @@ import { isAdvanced } from '../ui/advancedMode';
 import { sizeContext, sizeSubject } from '../ui/sizeGlyphs';
 import { movingBox, snapMove, snapResize, snapScale, snapTargets, SNAP_TOLERANCE_PX, type SnapGuide, type SnapTarget } from './snap';
 import { sameColor } from '../ui/color';
-import { convertBoxShape, restyleAnnotation, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
+import { convertBoxShape, resizeAnnotation, restyleAnnotation, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 import {
   applyHandleDrag, hitSelectionHandle, marqueeIds, scaleAnchor, scaleFactor, selectionCentre, selectionFrame, selectionHandles, snapBoxRatio, snapLineAngle, type HandleDrag, type HandleKind,
 } from './selection';
@@ -56,6 +56,11 @@ export interface TextEditorState {
   /** The characters selected as the editor opens (start, end), instead of a bare caret. */
   select?: [number, number];
 }
+
+const canResizeEditor = (ed: TextEditorState) => !ed.line || ed.id !== null;
+/** The text being typed as an annotation, for the size functions of restyle.ts. */
+const editorText = (ed: TextEditorState): Annotation =>
+  ({ kind: 'text', id: ed.id ?? '', position: ed.at, content: ed.content, color: ed.color, size: ed.size, background: null });
 
 /** One state of the history: the annotations, the crop and the edited image (null: the file's own picture). */
 export interface HistoryState { list: Annotation[]; crop: Rect | null; image: ImageSummary | null }
@@ -271,6 +276,15 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const next = { ...ed, key: ++editorKey.current };
     if (editorR.current) { pending.current = next; return; }
     setEditor(next);
+  };
+  /** Changes the size of the text being typed (`fn`: as for an annotation); saved with the text, in the same undo step.
+   * False when none is open, or when it is a line of the page's own text not edited yet: that one keeps the page's size. */
+  const resizeEditor = (fn: (a: Annotation) => Annotation): boolean => {
+    const ed = editorR.current;
+    if (!ed || !canResizeEditor(ed)) return false;
+    const a = fn(editorText(ed));
+    if (a.kind === 'text' && a.size !== ed.size) { const n = { ...ed, size: a.size }; editorR.current = n; setEditor(n); }
+    return true;
   };
   const closeEditor = () => { const n = pending.current; pending.current = null; setEditor(n); };
   const editExisting = (a: Extract<Annotation, { kind: 'text' }>) =>
@@ -670,7 +684,12 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       const original = ed.line.text;
       if (ed.id) {
         if (content === original) push((l) => l.filter((a) => a.id !== ed.id));
-        else if (content !== ed.content) push((l) => l.map((a) => (a.id === ed.id && a.kind === 'text' ? { ...a, content } : a)));
+        else {
+          const cur = hR.current.list.find((a) => a.id === ed.id);
+          if (cur?.kind === 'text' && (cur.content !== content || cur.size !== ed.size)) {
+            push((l) => l.map((a) => (a.id === ed.id && a.kind === 'text' ? { ...a, content, size: ed.size } : a)));
+          }
+        }
       } else if (content !== original) {
         push((l) => [...l, { kind: 'text', id: newId(), position: ed.at, content, color: ed.color, size: ed.size, background: null, outline: ed.outline, line: ed.line }]);
       }
@@ -679,8 +698,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       if (content.trim() === '') push((l) => l.filter((a) => a.id !== ed.id));
       else {
         const cur = hR.current.list.find((a) => a.id === ed.id);
-        if (cur?.kind === 'text' && (cur.content !== content || !sameBg(cur.background, background))) {
-          push((l) => l.map((a) => (a.id === ed.id && a.kind === 'text' ? { ...a, content, background } : a)));
+        if (cur?.kind === 'text' && (cur.content !== content || cur.size !== ed.size || !sameBg(cur.background, background))) {
+          push((l) => l.map((a) => (a.id === ed.id && a.kind === 'text' ? { ...a, content, background, size: ed.size } : a)));
         }
       }
     } else if (content.trim() !== '') {
@@ -849,12 +868,14 @@ export function useAnnotator(navDoc: ImageSummary | null) {
 
   const setStyle = useCallback((patch: Partial<ToolStyle>) => {
     setStyleState((s) => ({ ...s, ...patch }));
+    // the text being typed takes the size at once
+    const newW = patch.size === undefined ? undefined : baseWidth() * SIZE_FACTORS[patch.size];
+    const w = newW !== undefined && resizeEditor((a) => resizeAnnotation(a, newW)) ? undefined : newW;
     // With a selection, colour / border / size also restyle it: one undo step, and only when something changes.
     const ids = new Set(selR.current);
     // a box shape (not the line) also switches the selected boxes to it
     const shape = patch.shape && patch.shape !== 'line' ? patch.shape : undefined;
-    if (!ids.size || (patch.color === undefined && patch.outline === undefined && patch.size === undefined && patch.shapeFill === undefined && !shape)) return;
-    const w = patch.size === undefined ? undefined : baseWidth() * SIZE_FACTORS[patch.size];
+    if (!ids.size || (patch.color === undefined && patch.outline === undefined && w === undefined && patch.shapeFill === undefined && !shape)) return;
     const list = hR.current.list, lineW = wOf(styleR.current);
     const next = list.map((a) => {
       if (!ids.has(a.id)) return a;
@@ -871,6 +892,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       styleR.current = { ...cur, size }; // wheel events can come faster than renders
       setStyleState((s) => ({ ...s, size }));
     }
+    if (resizeEditor((a) => stepAnnotationSize(a, delta, baseWidth()))) return;
     const ids = new Set(selR.current);
     if (!ids.size) return;
     // each selected element steps from its own size, live; steps close together are one undo step (like nudges)
@@ -974,12 +996,14 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     if (a) setStyleState((s) => ({ ...s, ...toolStyleFromAnnotation(a, baseWidth()) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selKey]);
-  /** Style read back from the first selected element, so the chrome shows the selection's settings. */
+  /** Style read back from the first selected element, so the chrome shows the selection's settings; the size is that of the
+   * text being typed, when there is one. */
   const selectionStyle = useMemo((): Partial<ToolStyle> | null => {
     const a = h.list.find((x) => selectedIds.includes(x.id));
-    return a ? styleOfAnnotation(a, baseWidth()) : null;
+    const st = a ? styleOfAnnotation(a, baseWidth()) : null;
+    return editor && canResizeEditor(editor) ? { ...st, size: styleOfAnnotation(editorText(editor), baseWidth()).size } : st;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [h.list, selectedIds, displayDoc]);
+  }, [h.list, selectedIds, displayDoc, editor]);
 
   const canvasBindings = {
     annotating: tool !== 'select',

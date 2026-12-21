@@ -121,7 +121,7 @@ export interface AnnotatorApi {
   tool: ToolId;
   setTool(tool: ToolId): void;
   style: ToolStyle;
-  /** With a selection, colour / outline / size also restyle it (one undo step). */
+  /** With a selection, colour / outline / size also restyle it (one undo step). While a text is typed, the size goes to it alone. */
   setStyle(patch: Partial<ToolStyle>): void;
   /** Shift + wheel: moves the size `delta` steps (positive = bigger); with a selection, each selected element steps from its
    * own size, live. Steps within 600 ms merge into one undo step. */
@@ -195,7 +195,7 @@ export interface AnnotatorApi {
   updateSelected(fn: (a: Annotation) => Annotation): void;
   /** Replaces each annotation of `ids` (selected or not) by fn(element), one undo step; ids no longer there are skipped. */
   updateAnnotations(ids: readonly string[], fn: (a: Annotation) => Annotation): void;
-  /** Colour / border / size / fill of the first selected element; null without a selection. */
+  /** Colour / border / size / fill of the first selected element (while a text is typed, `size` is its size); null without either. */
   selectionStyle: Partial<ToolStyle> | null;
   clearCrop(): void;
   /** Removes the applied crop (one undo step); an open crop box then covers the whole picture. */
