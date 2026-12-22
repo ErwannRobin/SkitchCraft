@@ -37,7 +37,7 @@ import { apiError } from "./api-errors.js";
 import { bearerKey, ipHash, isPublicId, randomString, sha256Hex } from "./share-ids.js";
 import { LIST_SORT_NAMES, PUBLIC_FIELDS, batchPictures, cleanTitle, deleteDocument, describe, documentResponse, endPublication, endPublications, keyRevoked, limits, logEvent, openUrl, ownedPage, ownerOfKey, patchPicture, revokedKey, setTitle } from "./share.js";
 import { handleFolders, handleTags } from "./share-folders.js";
-import { accountState, deleteAccount, translator } from "./account.js";
+import { accountState, deleteAccount, translator, devicesOf, signOutDevice } from "./account.js";
 import { countryOf, handleCheckout, handlePortal } from "./billing.js";
 import { escapeHtml, htmlResponse, localPath, pageLanguage, shell, sizeText } from "./share-public.js";
 import { RTL } from "../public/locales/index.js";
@@ -495,13 +495,6 @@ async function storageParts(env, ownerId) {
   return { pictures: Number(row?.pictures ?? 0), copies: Number(row?.copies ?? 0) };
 }
 
-async function devicesOf(env, ownerId) {
-  const { results } = await env.SHARE_DB.prepare("SELECT key_hash, label, created_at, last_used_at FROM device_keys WHERE owner_id = ? AND revoked_at IS NULL ORDER BY last_used_at DESC LIMIT 50").bind(ownerId).all();
-  return results.map((r) => ({ id: String(r.key_hash).slice(0, DEVICE_ID), label: r.label, last_used_at: r.last_used_at }));
-}
-/** A device in a form: the start of its key's hash (the key itself is never stored). */
-const DEVICE_ID = 16;
-
 async function accountPage(request, env, session, lang) {
   const t = await translator(lang);
   const url = new URL(request.url);
@@ -726,14 +719,8 @@ async function handleAction(request, env, ctx, session, url) {
   }
   if (action === "sign-out-device") {
     // As POST /api/account/sign-out from that device: its key stops working, its pictures stay with the account.
-    if (owner.kind !== "account" || !/^[0-9a-f]{16}$/.test(id)) return redirect(back);
-    const row = await env.SHARE_DB.prepare("SELECT key_hash FROM device_keys WHERE owner_id = ? AND revoked_at IS NULL AND substr(key_hash, 1, 16) = ?").bind(owner.id, id).first();
-    if (row) {
-      await env.SHARE_DB.batch([
-        env.SHARE_DB.prepare("UPDATE device_keys SET revoked_at = ? WHERE key_hash = ? AND owner_id = ?").bind(now(env), row.key_hash, owner.id),
-        logEvent(env, "sign_out", { ownerId: owner.id, detail: "web" }),
-      ]);
-    }
+    if (owner.kind !== "account") return redirect(back);
+    await signOutDevice(env, owner.id, id, "web");
     return done("device");
   }
   if (action === "mails") {

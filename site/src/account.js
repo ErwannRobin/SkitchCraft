@@ -10,6 +10,8 @@
 //   POST   /api/account/sign-in/<id>/code  { code } typed in the app → the account, as a poll once done; or wrong_code
 //                                        (attempts_left), expired, rate_limited
 //   DELETE /api/account/sign-in/<id>     cancels it
+//   GET    /api/account/devices          the devices signed in to the account: { devices: [{ id, label, last_used_at, current }] }
+//   DELETE /api/account/devices/<id>     signs one of them out (as sign-out from that device)
 //   POST   /api/account/sign-out         this device leaves the account (its key is revoked; the app makes a new one)
 //   POST   /api/account/checkout, /portal  Stripe (src/billing.js)
 // Pages: /account/confirm?t=… shows which device asked, when, for which account, and a button (a POST, so that a mail
@@ -377,6 +379,41 @@ async function handleSignOut(env, key) {
   return new Response(null, { status: 204 });
 }
 
+/** A device outside the service: the start of its key's hash (the key itself is never stored). */
+const DEVICE_ID = 16;
+
+/** The devices signed in to an account, the last used first. */
+export async function devicesOf(env, ownerId) {
+  const { results } = await env.SHARE_DB.prepare("SELECT key_hash, label, last_used_at FROM device_keys WHERE owner_id = ? AND revoked_at IS NULL ORDER BY last_used_at DESC LIMIT 50").bind(ownerId).all();
+  return results.map((r) => ({ id: String(r.key_hash).slice(0, DEVICE_ID), label: r.label, last_used_at: r.last_used_at }));
+}
+
+/**
+ * Signs a device of the account out from elsewhere, as POST /api/account/sign-out from that device: its key stops
+ * working, its pictures stay with the account. False when the account has no such device.
+ */
+export async function signOutDevice(env, ownerId, id, detail) {
+  if (!/^[0-9a-f]{16}$/.test(id)) return false;
+  const row = await env.SHARE_DB.prepare("SELECT key_hash FROM device_keys WHERE owner_id = ? AND revoked_at IS NULL AND substr(key_hash, 1, 16) = ?").bind(ownerId, id).first();
+  if (!row) return false;
+  await env.SHARE_DB.batch([
+    env.SHARE_DB.prepare("UPDATE device_keys SET revoked_at = ? WHERE key_hash = ? AND owner_id = ?").bind(now(env), row.key_hash, ownerId),
+    logEvent(env, "sign_out", { ownerId, detail }),
+  ]);
+  return true;
+}
+
+/** GET /api/account/devices, DELETE /api/account/devices/<id> (issue #287 §3.7): the account's devices, for the app. */
+async function handleDevices(env, key, id) {
+  const owner = await ownerOfKey(env, key);
+  if (!owner) return apiError("not_found", 404);
+  if (owner.kind !== "account") return apiError("not_signed_in", 409);
+  if (id !== null) return (await signOutDevice(env, owner.id, id, "app")) ? new Response(null, { status: 204 }) : apiError("not_found", 404);
+  const mine = (await keyHash(key)).slice(0, DEVICE_ID);
+  const devices = (await devicesOf(env, owner.id)).map((d) => ({ ...d, last_used_at: iso(d.last_used_at), current: d.id === mine }));
+  return json({ devices }, 200, { "Cache-Control": "no-store" });
+}
+
 /**
  * Deletes an account at once (issue #287, 5.3 K), in a bounded number of calls whatever its size: the Stripe
  * subscription is cancelled first (if Stripe cannot be reached, nothing is deleted and this throws); then one D1 batch
@@ -458,6 +495,12 @@ export async function handleAccountApi(request, env, ctx) {
     if (one) {
       if (request.method !== "GET" && request.method !== "DELETE") return apiError("method_not_allowed", 405, { Allow: "GET, DELETE" });
       return await handleSignInStatus(request, env, ctx, key, one[1], url.origin);
+    }
+    const device = /^\/api\/account\/devices(?:\/([^/]+))?$/.exec(path);
+    if (device) {
+      const allowed = device[1] === undefined ? "GET" : "DELETE";
+      if (request.method !== allowed) return apiError("method_not_allowed", 405, { Allow: allowed });
+      return await handleDevices(env, key, device[1] ?? null);
     }
     if (request.method !== "POST") return apiError("method_not_allowed", 405, { Allow: "POST" });
     if (path === "/api/account/sign-out") return await handleSignOut(env, key);

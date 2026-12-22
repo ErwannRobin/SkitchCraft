@@ -16,6 +16,7 @@ const FIRST_SHARE = 'e2e/first-share.html';
 const RESULT = 'e2e/result-popover.html';
 const CHIP = 'e2e/shared-chip.html';
 const LIBRARY = 'e2e/library.html';
+const ACCOUNT = 'e2e/account.html';
 const CHIP_STATES = ['shared', 'open', 'loading', 'changed', 'offline', 'offline-changed', 'deleting'];
 const RESULT_STATES = ['uploading', 'copy', 'done', 'partial', 'deleting', 'error', 'upgrade', 'revoked', 'rate', 'offline', 'quota', 'free', 'free-off'];
 
@@ -57,6 +58,27 @@ const SCENES = [
     name: `shared chip, ${state}, ${theme}`, url: `${CHIP}?state=${state}&theme=${theme}`, ready: '.sc-chip-wrap',
   }))),
   ...['open', 'changed', 'offline'].map((state) => ({ name: `shared chip, ${state}, Arabic`, url: `${CHIP}?state=${state}&lang=ar`, ready: '.sc-chip-wrap' })),
+  // The account panel and the sign-in sheet (mission 4c), drawn by their harness: each state, the questions and the steps
+  // of a sign-in.
+  ...[['light', ''], ['dark', '&theme=dark'], ['Arabic', '&lang=ar']].flatMap(([how, q]) => {
+    const at = (state) => `${ACCOUNT}?state=${state}${q}`;
+    const mail = async (p) => { await p.fill('#ac-email', 'ana@example.com'); await p.keyboard.press('Enter'); await p.waitForSelector('.sc-sheet-foot .link, .sc-banner'); };
+    return [
+      ...['free', 'pro', 'almost', 'full', 'grace', 'pastdue', 'store', 'old', 'offline'].map((state) => ({ name: `account, ${state}, ${how}`, url: at(state), ready: '.ac-bar' })),
+      { name: `account, loading, ${how}`, url: at('loading'), ready: '.sc-skel' },
+      ...['error', 'revoked'].map((state) => ({ name: `account, ${state}, ${how}`, url: at(state), ready: '.sc-banner' })),
+      { name: `account, sign out?, ${how}`, url: at('free'), ready: '.ac-bar', act: async (p) => { await p.click('[data-act="signout"]'); await p.waitForSelector('.ac-text'); } },
+      { name: `account, disconnect?, ${how}`, url: at('free'), ready: '.ac-bar', act: async (p) => { await p.click('[data-act^="device-"]'); await p.waitForSelector('.ac-text'); } },
+      { name: `account, delete?, ${how}`, url: at('pro'), ready: '.ac-bar', act: async (p) => { await p.click('[data-act="delete"]'); await p.waitForSelector('.ac-facts'); } },
+      { name: `account, delete, address typed, ${how}`, url: at('pro'), ready: '.ac-bar',
+        act: async (p) => { await p.click('[data-act="delete"]'); await p.click('.sc-btn.secondary'); await p.fill('#ac-delete-email', 'ana@example.com'); } },
+      ...['signin', 'signin-offline'].map((state) => ({ name: `account, ${state}, ${how}`, url: at(state), ready: '#ac-email' })),
+      { name: `account, sign-in, bad address, ${how}`, url: at('merge'), ready: '#ac-email', act: async (p) => { await p.fill('#ac-email', 'ana@'); await p.keyboard.press('Enter'); await p.waitForSelector('.sc-err'); } },
+      ...['signin', 'expired', 'limited'].map((state) => ({ name: `account, mail asked, ${state}, ${how}`, url: at(state), ready: '#ac-email', act: mail })),
+      { name: `account, wrong code, ${how}`, url: at('wrong'), ready: '#ac-email', act: async (p) => { await mail(p); await p.fill('#ac-code', '111111'); await p.waitForSelector('.sc-err'); } },
+      { name: `account, signed in, ${how}`, url: at('merge'), ready: '#ac-email', act: async (p) => { await mail(p); await p.fill('#ac-code', '042917'); await p.waitForSelector('.ac-badge'); } },
+    ];
+  }),
   // The Cloud library explorer, drawn by its harness: each view in light, dark and Arabic (with a picture selected, so
   // the preview pane shows its facts), then the empty, loading, error and 1,000-picture states.
   ...['list', 'details', 'preview'].flatMap((view) => [['light', ''], ['dark', '&theme=dark'], ['Arabic', '&lang=ar']].map(([how, q]) => ({
@@ -358,6 +380,65 @@ try {
   step('Esc stops the drag, not the library', await lib(() => !document.querySelector('.lw-ghost') && !!document.querySelector('.lw-win')));
   await page.mouse.up();
   report('cloud library, mouse: pictures and folders dragged to folders and tags');
+
+  // The account panel and the sign-in sheet, with the keyboard only.
+  const account = async (state) => { await page.goto(`${base}${ACCOUNT}?state=${state}`); await page.waitForSelector('.ac-sheet'); };
+  const focused = (sel) => until((x) => !!document.activeElement?.matches(x), sel);
+  const logged = (text) => until((x) => (document.body.dataset.log ?? '').split(' ').includes(x), text);
+  await account('merge');
+  step('the address has the focus', await focused('#ac-email'));
+  await page.keyboard.type('ana@');
+  await page.keyboard.press('Enter');
+  step('a bad address is said, and sends nothing', await until(() => !!document.querySelector('#ac-email-error') && !document.body.dataset.log));
+  await page.keyboard.type('example.com');
+  await page.keyboard.press('Enter');
+  step('the code has the focus', await focused('#ac-code'));
+  await page.keyboard.type('111111');
+  step('a wrong code says the tries left', await until(() => document.querySelector('#ac-code-state')?.textContent.includes('4')));
+  await page.keyboard.type('042917');
+  step('typing again starts over, and signs in', await until(() => document.querySelector('.ac-done')?.textContent.includes('12')));
+  step('Done has the focus', await focused('.sc-sheet-foot .primary'));
+  step('the pictures are read again', await logged('changed'));
+  await page.keyboard.press('Enter');
+  step('Done closes the sheet', await until(() => !document.querySelector('.ac-sheet')));
+  report('sign-in sheet, keys: address, wrong code, right code, done');
+
+  await account('free');
+  await page.focus('[data-act="delete"]');
+  await page.keyboard.press('Enter');
+  step('the safe button has the focus', await focused('.sc-sheet-foot .quiet'));
+  await page.keyboard.press('Escape');
+  step('Esc goes back to the panel, on Delete account', await focused('[data-act="delete"]'));
+  await page.keyboard.press('Enter');
+  await focused('.sc-sheet-foot .quiet');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  step('the address to type has the focus', await focused('#ac-delete-email'));
+  await page.keyboard.type('someone@example.com');
+  await page.keyboard.press('Enter');
+  step('another address deletes nothing', await until(() => !document.body.dataset.log && !!document.querySelector('#ac-delete-email')));
+  await page.fill('#ac-delete-email', 'ANA@example.com');
+  await page.keyboard.press('Enter');
+  step('the address deletes the account', await logged('delete'));
+  step('then Done has the focus', await focused('.sc-sheet-foot .primary'));
+  await account('free');
+  await page.focus('[data-act^="device-"]');
+  await page.keyboard.press('Enter');
+  await focused('.sc-sheet-foot .quiet');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  step('the device is disconnected and leaves the list', await until(() => document.querySelectorAll('.ac-list li').length === 1));
+  await page.focus('[data-act="signout"]');
+  await page.keyboard.press('Enter');
+  await focused('.sc-sheet-foot .quiet');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  step('signing out shows the sign-in sheet', await focused('#ac-email'));
+  await account('offline');
+  await page.focus('[data-act="delete"]');
+  await page.keyboard.press('Enter');
+  step('offline: the last known account, read-only', await until(() => !!document.querySelector('.ac-bar') && !document.querySelector('.ac-facts')));
+  report('account panel, keys: delete, disconnect, sign out, offline');
   await context.close();
 } finally {
   await browser.close();

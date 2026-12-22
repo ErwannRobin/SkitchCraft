@@ -144,6 +144,8 @@ export interface Backend {
   cloudSignInCancel?: CloudBackend['cloudSignInCancel'];
   cloudSignInCode?: CloudBackend['cloudSignInCode'];
   cloudSignOut?: CloudBackend['cloudSignOut'];
+  cloudDevices?: CloudBackend['cloudDevices'];
+  cloudDeviceSignOut?: CloudBackend['cloudDeviceSignOut'];
   cloudDeleteAccount?: CloudBackend['cloudDeleteAccount'];
   cloudBillingPage?: CloudBackend['cloudBillingPage'];
   cloudOpenDocument?: CloudBackend['cloudOpenDocument'];
@@ -572,7 +574,9 @@ class TauriBackend implements Backend {
   cloudSignInStatus(request: string) { return this.inv!<WireSignIn>('cloud_sign_in_status', { request }); }
   cloudSignInCode(request: string, code: string) { return this.inv!<WireSignIn>('cloud_sign_in_code', { request, code }); }
   cloudSignInCancel(request: string) { return this.inv!<void>('cloud_sign_in_cancel', { request }); }
-  cloudSignOut() { return this.inv!<void>('cloud_sign_out', {}); }
+  cloudSignOut(forget = false) { return this.inv!<void>('cloud_sign_out', { forget }); }
+  cloudDevices() { return this.inv!<unknown>('cloud_devices', {}); }
+  cloudDeviceSignOut(id: string) { return this.inv!<void>('cloud_device_sign_out', { id }); }
   cloudDeleteAccount() { return this.inv!<void>('cloud_delete_account', {}); }
   cloudBillingPage(interval: 'month' | 'year' | null, plan?: string | null) { return this.inv!<string>('cloud_billing_page', { interval, plan: plan ?? null }); }
   cloudConfig() { return this.inv!<WireConfig | null>('cloud_config', {}); }

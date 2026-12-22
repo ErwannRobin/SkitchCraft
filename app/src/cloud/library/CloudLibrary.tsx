@@ -8,7 +8,7 @@
 // or closing sends it at once), loading by page as the list scrolls (paging.ts) and the copy kept on this device, drawn
 // first and shown read-only offline (mission 4a.2). Folders and tags (mission 4b, useFiling.tsx): context menus, drag and
 // drop, "Arrange by", and the bar of a selection. The account panel comes in 4c (until then the account button opens the
-// account sheet).
+// account panel).
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as RMouseEvent, type ReactNode } from 'react';
 import { currentLang, t } from '../../i18n';
 import {
@@ -68,7 +68,7 @@ export interface CloudLibraryProps {
   open(url: string): void;
   /** Downloads a picture's editable copy and opens it in the editor (D22). */
   openDocument(p: Publication): Promise<void>;
-  /** The account: sign in, plan, storage (the account sheet until the account panel of package 4c). */
+  /** The account: sign in, plan, storage (cloud/account). */
   onAccount(): void;
   /** The plans ("Get Pro", "See plans", the storage chip). */
   onPlans(): void;
@@ -117,6 +117,8 @@ export function CloudLibrary(p: CloudLibraryProps) {
   const [tagList, setTagList] = useState<CloudTag[]>(() => copy?.tags ?? []);
   const [account, setAccount] = useState<CloudAccount | null>(null);
   const [scope, setScope] = useState<Scope>(() => p.scope ?? { type: 'all' });
+  // A link to a folder while the library is open: it goes there.
+  useEffect(() => { if (p.scope) { setScope(p.scope); setSel(EMPTY_SELECTION); setQuery(''); } }, [p.scope]);
   const [query, setQuery] = useState('');
   const [q, setQ] = useState('');
   const [prefs, setPrefsState] = useState<LibraryPrefs>(() => (p.sort ? { ...loadPrefs(), sort: p.sort } : loadPrefs()));
@@ -200,14 +202,14 @@ export function CloudLibrary(p: CloudLibraryProps) {
     window.addEventListener('online', on);
     return () => window.removeEventListener('online', on);
   }, [refresh]);
-  // Another account's copy is never shown.
+  // Another account's copy is never shown (nor the account's, once signed out).
   useEffect(() => {
-    if (account?.email && copy?.owner && copy.owner !== account.email) { clearCopy(); setCopy(null); }
+    if (account && copy?.owner && copy.owner !== account.email) { clearCopy(); setCopy(null); }
   }, [account, copy]);
   // The whole library, as the service sent it, is kept on this device (with the folders and tags).
   useEffect(() => {
     if (!liveList || !plan.whole) return;
-    const next: LibraryCopy = { savedAt: Date.now(), owner: account?.email ?? copy?.owner ?? null, items: liveList.items, total: liveList.total, folders, tags: tagList };
+    const next: LibraryCopy = { savedAt: Date.now(), owner: account ? account.email : copy?.owner ?? null, items: liveList.items, total: liveList.total, folders, tags: tagList };
     writeCopy(next);
     setCopy(next);
   }, [liveList, plan.whole, folders, tagList, account]); // eslint-disable-line react-hooks/exhaustive-deps

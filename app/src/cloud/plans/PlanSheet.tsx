@@ -202,7 +202,7 @@ export interface PlanSheetProps {
   billing(period: Period | null, plan: string | null): Promise<void>;
   /** Changed when the browser comes back through skitchcraft://cloud/account (/account/done): ask the account again. */
   reload?: number;
-  /** The account must sign in first (the account sheet). */
+  /** The account must sign in first (the sign-in sheet). */
   onSignIn(): void;
   /** Another sheet is open over this one: it gets the keys. */
   covered?: boolean;

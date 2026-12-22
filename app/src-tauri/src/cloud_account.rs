@@ -314,9 +314,60 @@ pub async fn cloud_sign_in_cancel(app: AppHandle, request: String) -> Result<(),
     Ok(())
 }
 
-/// Signs this device out: its key is revoked on the server, then forgotten here. The pictures stay with the account.
+/// The devices signed in to the account: `{ devices: [{ id, label, last_used_at, current }] }`. Null when this device
+/// never used the service, or when the service does not list them (an older one).
 #[tauri::command]
-pub async fn cloud_sign_out(app: AppHandle) -> Result<(), CmdError> {
+pub async fn cloud_devices(app: AppHandle) -> Result<Value, CmdError> {
+    let Some(key) = existing_key(&app).await? else {
+        return Ok(Value::Null);
+    };
+    devices_answer(&send(&key, reqwest::Method::GET, "/api/account/devices", None).await?)
+}
+
+fn devices_answer(answer: &Answer) -> Result<Value, CmdError> {
+    if matches!(answer.status, 404 | 405) {
+        return Ok(Value::Null);
+    }
+    read(answer)
+}
+
+/// A device id as the service gives it: opaque, but only what fits in a path.
+fn valid_device(id: &str) -> bool {
+    (1..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// Signs another device of the account out. Its pictures stay with the account.
+#[tauri::command]
+pub async fn cloud_device_sign_out(app: AppHandle, id: String) -> Result<(), CmdError> {
+    if !valid_device(&id) {
+        return Err(CmdError::invalid("bad device id"));
+    }
+    let Some(key) = existing_key(&app).await? else {
+        return Err(CmdError::new("rejected", "not_signed_in"));
+    };
+    let path = format!("/api/account/devices/{id}");
+    match call(&key, reqwest::Method::DELETE, &path, None).await {
+        // already signed out, from there or elsewhere
+        Err(e) if e.code == "not_found" => Ok(()),
+        answer => answer.map(|_| ()),
+    }
+}
+
+/// Whether a sign-out that failed with `e` still forgets the key here.
+fn key_is_done(e: &CmdError, forget: bool) -> bool {
+    e.code == "not_found"
+        || e.message == "key_revoked"
+        || (forget && matches!(e.code, "offline" | "unavailable"))
+}
+
+/// Signs this device out: its key is revoked on the server, then forgotten here. The pictures stay with the account.
+/// `forget`: the app knows this device is signed in, so the key goes even when the service does not answer (only this
+/// device ever held it). Without it the key stays: the key of a device with no account is all that owns its pictures.
+#[tauri::command]
+pub async fn cloud_sign_out(app: AppHandle, forget: Option<bool>) -> Result<(), CmdError> {
     let Some(key) = existing_key(&app).await? else {
         return Ok(());
     };
@@ -324,7 +375,7 @@ pub async fn cloud_sign_out(app: AppHandle) -> Result<(), CmdError> {
         // Already revoked or unknown: forget it all the same. This is also how the app reconnects a device whose key
         // was revoked (key_revoked): the next sign-in or publish makes a new key.
         Ok(_) => {}
-        Err(e) if e.code == "not_found" || e.message == "key_revoked" => {}
+        Err(e) if key_is_done(&e, forget.unwrap_or(false)) => {}
         Err(e) => return Err(e),
     }
     blocking(move || keystore::delete(&app)).await
@@ -386,6 +437,44 @@ fn checkout_body(interval: &str, plan: Option<&str>) -> Result<Value, CmdError> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sign_out_keeps_a_key_the_service_did_not_answer_for() {
+        let offline = CmdError::new("offline", "timeout");
+        assert!(!key_is_done(&offline, false), "it may own pictures");
+        assert!(key_is_done(&offline, true));
+        assert!(key_is_done(&CmdError::new("unavailable", "x"), true));
+        assert!(!key_is_done(&CmdError::new("rejected", "x"), true));
+        assert!(key_is_done(
+            &CmdError::new("rejected", "key_revoked"),
+            false
+        ));
+    }
+
+    #[test]
+    fn devices_of_an_older_service_are_null() {
+        let answer = |status, body: &str| Answer {
+            status,
+            retry_after: None,
+            bytes: body.as_bytes().to_vec(),
+        };
+        for status in [404, 405] {
+            assert_eq!(devices_answer(&answer(status, "{}")).unwrap(), Value::Null);
+        }
+        assert_eq!(
+            devices_answer(&answer(200, r#"{"devices":[]}"#)).unwrap(),
+            serde_json::json!({ "devices": [] })
+        );
+        assert!(devices_answer(&answer(503, "{}")).is_err());
+    }
+
+    #[test]
+    fn device_ids_fit_in_a_path() {
+        assert!(valid_device("0123456789abcdef"));
+        for bad in ["", "a/b", "..", "a?b", "é", &"a".repeat(65)] {
+            assert!(!valid_device(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn config_purchases_follow_the_build() {

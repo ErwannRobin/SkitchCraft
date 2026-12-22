@@ -426,6 +426,9 @@ describe('signing in (5.3 J)', () => {
     expect(codeDigits(' 042 917 ')).toBe('042917');
     expect(codeDigits('Code: 042-917.')).toBe('042917');
     expect(codeDigits('1234567')).toBe('123456');
+    expect(codeDigits('٠٤٢٩١٧')).toBe('042917');
+    expect(codeDigits('０４２ ９１７')).toBe('042917');
+    expect(codeDigits('۰۴۲۹۱۷')).toBe('042917');
     expect(countdownText(600_000)).toBe('10:00');
     expect(countdownText(61_500)).toBe('1:02');
     expect(countdownText(-5)).toBe('0:00');

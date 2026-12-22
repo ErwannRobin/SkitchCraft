@@ -217,6 +217,8 @@ pub fn run() {
             cloud_account::cloud_sign_in_code,
             cloud_account::cloud_delete_account,
             cloud_account::cloud_sign_out,
+            cloud_account::cloud_devices,
+            cloud_account::cloud_device_sign_out,
             cloud_account::cloud_billing_page,
             cloud_account::cloud_web_link,
             commands::probe_media,

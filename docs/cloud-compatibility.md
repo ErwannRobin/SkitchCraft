@@ -210,9 +210,11 @@ What is built (mission 1.9):
 - **Routing** (`followLink` in `App.tsx`): `open` opens the editable copy in a new window when the window holds a
   picture or a video (`cloud_open_in_new_window`), else in this window. It looks the id up in the owner's list first
   (`linkOpening`): an id not in the list, a picture without an editable copy or a kind this version does not know
-  shows a message and the Shared links sheet. The download is the existing `cloud_open_document`: the service's own
-  origin, this device's key. `library` opens the Shared links sheet (`folder` is kept for the library of package 4);
-  `account` opens it and reads the list and the account again (back from a sign-in or a payment).
+  shows a message and the Cloud library. The download is the existing `cloud_open_document`: the service's own
+  origin, this device's key. `library` opens the
+  Cloud library in its `folder`, also when it is already open; `account` opens the account panel (the sign-in sheet
+  without an account) and reads the list and the account again (back from a sign-in or a payment), unless the plan sheet
+  waits for a payment: it reads the account itself. `open` and `library` close the sheets that would hide what they show.
 - **Registration in each build**: `plugins.deep-link.desktop.schemes` in `tauri.conf.json` (also in the Mac App Store
   build, whose config only overrides the updater). The Tauri bundler writes `CFBundleURLTypes` in the app's
   Info.plist (direct and Mac App Store builds), the `URL Protocol` registry keys in the NSIS installer (Windows), and
@@ -358,6 +360,12 @@ Built in `site/src/account.js` (1.5); storage in migration `0006_sign_in_code_ac
   Refusals: `400 wrong_code` with `attempts_left` (the fifth wrong code answers `attempts_left: 0` and cancels the
   request), `410 expired` (too old, cancelled, or no try left), `429 rate_limited` with `Retry-After`, `400
   bad_request` (not 6 digits), `404 not_found` (unknown id, or a request of another device key).
+- `GET /api/account/devices` → `200 {devices: [{id, label, last_used_at, current}]}`, the last used first, at most 50.
+  `label` is the system the app named when it signed in (may be empty), `id` an opaque text that names the device in the
+  next route. `409 not_signed_in` without an account, `404 not_found` for a key never seen. An older service answers
+  `404` or `405`: the app then shows the number of devices only.
+- `DELETE /api/account/devices/<id>` → `204`: that device is signed out (its key answers `key_revoked`), its pictures
+  stay. `404 not_found` for a device that is not (or no longer) one of the account's: the app takes it as done.
 - `DELETE /api/account` (device key of a signed-in account) → `204`. `409 not_signed_in` for a device that never signed
   in (`404 not_found` for a key the service has never seen, as `POST /api/account/sign-out`), `503 unavailable` when Stripe cannot cancel the subscription (then nothing is deleted). Afterwards every key of
   the account answers `401 key_revoked`.

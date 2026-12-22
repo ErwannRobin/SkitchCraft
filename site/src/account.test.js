@@ -171,6 +171,30 @@ test("signing out revokes this device's key; the pictures stay with the account"
   assert.equal((await api(env, "/api/account/sign-out", { method: "POST", key: OTHER_KEY })).status, 404);
 });
 
+test("the account's devices are listed, and one signs another out", async () => {
+  const env = accountEnv();
+  await publish(env);
+  assert.equal((await api(env, "/api/account/devices")).status, 409, "not signed in");
+  assert.equal((await api(env, "/api/account/devices", { key: THIRD_KEY })).status, 404, "never seen");
+  await signIn(env);
+  await signIn(env, OTHER_KEY);
+  const res = await api(env, "/api/account/devices");
+  assert.equal(res.headers.get("Cache-Control"), "no-store");
+  const { devices } = await res.json();
+  assert.equal(devices.length, 2);
+  assert.equal(devices.filter((d) => d.current).length, 1);
+  for (const d of devices) assert.deepEqual(Object.keys(d).sort(), ["current", "id", "label", "last_used_at"]);
+  const other = devices.find((d) => !d.current);
+  assert.equal((await api(env, "/api/account/devices/0000000000000000", { method: "DELETE" })).status, 404);
+  assert.equal((await api(env, "/api/account/devices", { method: "POST" })).status, 405);
+  // A device of nobody's account cannot sign it out.
+  await publish(env, makePng(4, 3), { key: THIRD_KEY });
+  assert.equal((await api(env, `/api/account/devices/${other.id}`, { key: THIRD_KEY, method: "DELETE" })).status, 409);
+  assert.equal((await api(env, `/api/account/devices/${other.id}`, { method: "DELETE" })).status, 204);
+  assert.equal((await (await api(env, "/api/account", { key: OTHER_KEY })).json()).error, "key_revoked");
+  assert.equal((await (await api(env, "/api/account/devices")).json()).devices.length, 1);
+});
+
 test("sign-in links expire, are limited per address, and need the mail service", async () => {
   const env = accountEnv();
   const asked = await (await api(env, "/api/account/sign-in", { method: "POST", body: { email: "ada@example.com" } })).json();

@@ -1,0 +1,72 @@
+/* The account panel and the sign-in sheet (docs/ui/cloud.md §4.10; mock-ups docs/mockups/cloud/account-panel.html and
+   sign-in.html, styles of mockup.css). */
+.ac-sheet:focus { outline: none; }
+.ac-sheet.wide { width: min(520px, 100%); }
+.ac-card { display: flex; flex-direction: column; gap: var(--sc-space-3); padding: var(--sc-space-4); border: 1px solid var(--sc-border); border-radius: var(--sc-radius-l); background: var(--sc-surface); }
+.ac-card h3 { margin: 0; font: var(--sc-type-label); color: var(--sc-text-2); }
+.ac-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sc-space-2); }
+.ac-row .sc-grow { flex: 1; min-width: 0; }
+.ac-strong { font-weight: 600; }
+.ac-email { overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start; }
+[dir="rtl"] .ac-email { text-align: right; }
+.ac-text, .ac-muted, .ac-caption { margin: 0; }
+.ac-muted { color: var(--sc-text-2); }
+.ac-caption { font: var(--sc-type-caption); color: var(--sc-text-2); }
+.ac-facts { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 4px; }
+.ac-loading { display: flex; flex-direction: column; gap: var(--sc-space-4); }
+.ac-loading .sc-skel { border-radius: var(--sc-radius-l); }
+.ac-sheet .sc-banner .sc-close { margin: -4px; margin-inline-start: 0; border: 0; background: none; color: inherit; }
+.sc-btn.danger-fill { background: var(--sc-danger); color: var(--sc-on-danger); }
+.sc-btn.danger-fill:hover:not([aria-disabled="true"]) { background: color-mix(in srgb, var(--sc-danger) 88%, var(--sc-text)); }
+
+/* the storage meter: the fill and the words change together */
+.ac-meter { display: flex; flex-direction: column; gap: 6px; }
+.ac-meter-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ac-meter-top b { font: var(--sc-type-label); }
+.ac-meter-state { display: inline-flex; align-items: center; gap: 4px; font: 600 12px/16px var(--sc-font); }
+.ac-bar { height: 8px; overflow: hidden; border-radius: var(--sc-radius-pill); background: var(--sc-surface-raised); }
+.ac-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--sc-meter-fill); }
+.ac-meter.warn .ac-bar > i { background: var(--sc-warning-fill); }
+.ac-meter.full .ac-bar > i { background: var(--sc-danger); }
+.ac-meter.warn .ac-meter-state { color: var(--sc-warning); }
+.ac-meter.full .ac-meter-state { color: var(--sc-danger); }
+.ac-figures { font: var(--sc-type-caption); color: var(--sc-text-2); font-variant-numeric: tabular-nums; }
+
+.ac-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ac-list li { display: flex; align-items: center; gap: var(--sc-space-3); padding: 8px 0; border-block-start: 1px solid var(--sc-border); }
+.ac-list li:first-child { border-block-start: 0; padding-block-start: 0; }
+.ac-list li:last-child { padding-block-end: 0; }
+.ac-list li > svg { flex: none; color: var(--sc-text-2); }
+.ac-list .sc-grow { flex: 1; min-width: 0; }
+
+/* the fields */
+.ac-field { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.ac-field label { font: var(--sc-type-label); }
+.ac-field .sc-input { min-height: 36px; width: 100%; box-sizing: border-box; }
+.ac-field .sc-input[aria-invalid="true"] { border-color: var(--sc-danger); box-shadow: 0 0 0 1px var(--sc-danger); }
+.ac-mail { display: flex; align-items: flex-start; gap: var(--sc-space-3); }
+.ac-mail svg { flex: none; color: var(--sc-text-2); }
+.ac-mail p { margin: 0; overflow-wrap: anywhere; }
+.ac-live { display: flex; align-items: center; gap: 6px; }
+
+/* the code: one input over six boxes, digits always left to right */
+.ac-code { position: relative; align-self: flex-start; width: max-content; max-width: 100%; }
+.ac-code input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; font: var(--sc-type-code); cursor: text; }
+.ac-boxes { display: flex; gap: 8px; }
+.ac-boxes span { width: 40px; height: 50px; display: grid; place-items: center; border: 1px solid var(--sc-border-strong); border-radius: var(--sc-radius-s); background: var(--sc-bg); color: var(--sc-text);
+  font: var(--sc-type-code); font-size: 24px; font-variant-numeric: tabular-nums; }
+.ac-code input:focus + .ac-boxes .cur { border-color: var(--sc-focus); box-shadow: 0 0 0 1px var(--sc-focus); }
+.ac-code.wrong .ac-boxes span { border-color: var(--sc-danger); }
+.ac-code.checking .ac-boxes span { opacity: .6; }
+@media (max-width: 400px) { .ac-boxes { gap: 4px; } .ac-boxes span { width: 34px; } }
+
+.ac-spin { flex: none; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 35%, transparent); border-block-start-color: currentColor; animation: ac-spin .8s linear infinite; }
+@keyframes ac-spin { to { transform: rotate(360deg); } }
+
+.ac-done { display: flex; flex-direction: column; align-items: center; gap: var(--sc-space-3); padding: var(--sc-space-5) var(--sc-space-4); text-align: center; }
+.ac-done h3 { margin: 0; font: var(--sc-type-title); overflow-wrap: anywhere; }
+.ac-done p { margin: 0; }
+.ac-badge { width: 64px; height: 64px; display: grid; place-items: center; border-radius: 50%; background: var(--sc-success); color: var(--sc-bg); animation: ac-pop 250ms var(--sc-ease-out); }
+@keyframes ac-pop { 0% { transform: scale(.6); } 70% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .ac-badge { animation: none; } .ac-spin { animation-duration: 2.4s; } }
+@media (forced-colors: active) { .ac-card, .ac-bar, .ac-boxes span { border: 1px solid CanvasText; } .ac-bar > i { background: Highlight !important; } .ac-code input:focus + .ac-boxes .cur { border-color: Highlight; } }
