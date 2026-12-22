@@ -339,10 +339,13 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
         setRecording(mode);
         const hide = (await backend.prefGet<boolean>('capture.hideWindow')) ?? true;
         const caps = capsRef.current;
-        const path = await backend.recordScreen(mode, hide, loadRecordOptions(!!caps?.videoAudio, !!caps?.videoSystemAudio, !!caps?.videoHidePointer), sized);
+        let windowClosed = false;
+        const off = await backend.onRecordState((s) => { if (s.windowClosed) windowClosed = true; });
+        const path = await backend.recordScreen(mode, hide, loadRecordOptions(!!caps?.videoAudio, !!caps?.videoSystemAudio, !!caps?.videoHidePointer), sized).finally(off);
         if (path) {
           hostRef.current.openPaths([path]);
-          notify('capture', 'Screen recording saved', path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1));
+          if (windowClosed) notify('capture', 'Screen recording saved', t('The recorded window was closed: the video was saved.'));
+          else notify('capture', 'Screen recording saved', path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1));
         }
       } catch (e) {
         const { code } = errorMessage(e);

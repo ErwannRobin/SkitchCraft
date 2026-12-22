@@ -89,6 +89,9 @@ export function RecordBar({ backend }: { backend: Backend }) {
   const [canSysAudio, setCanSysAudio] = useState(false);
   const [pointer, setPointerState] = useState<PointerMode>('normal');
   const [canPointer, setCanPointer] = useState(false);
+  /** False: the recorder follows a window and sees it alone, so the camera, the drawings and the big pointer are not offered. */
+  const [extras, setExtras] = useState(true);
+  const extrasR = useRef(true);
   /** The recorded area (logical points, global): the bar sits centred above it. */
   const area = useRef<Box | null>(null);
   const [cameraFs, setCameraFs] = useState(false);
@@ -120,6 +123,7 @@ export function RecordBar({ backend }: { backend: Backend }) {
       setSysAudio(!!i.systemAudio); setCanSysAudio(!!i.canSystemAudio || !!i.systemAudio);
       setPointerState(i.pointer ?? 'normal'); setCanPointer(!!i.canHidePointer);
       area.current = i.area;
+      extrasR.current = i.extras ?? true; setExtras(extrasR.current);
     }).catch(() => {});
     void (async () => {
       const list = await Promise.all([
@@ -147,7 +151,8 @@ export function RecordBar({ backend }: { backend: Backend }) {
       for (const l of ['rec-draw', 'rec-camera'] as const) void sendTo(l, EV.style, stylePayload(live.current));
       for (const l of ['rec-draw', 'rec-ui'] as const) void sendTo(l, EV.draw, { on: live.current.drawOn });
     })();
-    return () => { alive = false; offs.forEach((f) => f()); };
+    const offArea = backend.onStudioArea((a) => { area.current = a; });
+    return () => { alive = false; offs.forEach((f) => f()); void offArea.then((f) => f()); };
   }, [backend]);
 
   const pushStyle = useCallback((nextTool: LiveTool, nextStyle: ToolStyle, nextEmoji = live.current.emoji) => {
@@ -271,6 +276,10 @@ export function RecordBar({ backend }: { backend: Backend }) {
 
   // keys while the bar has focus, or forwarded by the drawing overlay: tool keys, D = Draw, ⌘Z / ⇧⌘Z, Space = record / pause
   const onKey = (k: StudioKey): boolean => {
+    if (!extrasR.current) {
+      if (k.mod || k.alt || k.key !== ' ') return false;
+      r.togglePause(); return true;
+    }
     if (k.mod && !k.alt && k.key === 'z') { void sendTo('rec-draw', EV.cmd, { cmd: k.shift ? 'redo' : 'undo' }); return true; }
     if (k.mod || k.alt) return false;
     if (k.key === 'd') { if (!live.current.drawOn) setCamSel(false); setDraw(!live.current.drawOn); return true; }
@@ -348,6 +357,18 @@ export function RecordBar({ backend }: { backend: Backend }) {
   const recLabel = r.seconds > 0 ? t('Resume') : t('Record');
   const playTitle = paused ? keyTip(recLabel, t('Space')) : keyTip(t('Pause'), t('Space'));
 
+  // how the video shows the mouse pointer: one of the modes, a segmented control (not a switch like the sound and camera)
+  const pointerChoice = (modes: readonly PointerMode[]) => (
+    <div className="rec-pointer" role="radiogroup" aria-label={t('Pointer in the video')} title={t('Pointer in the video')}>
+      {modes.map((m) => (
+        <button key={m} type="button" role="radio" aria-checked={pointer === m} title={`${t('Pointer in the video')}: ${t(POINTER_LABELS[m])}`}
+          aria-label={t(POINTER_LABELS[m])} onClick={() => setPointer(m)}>
+          {m === 'hidden' ? <PointerHiddenIcon size={15} /> : <PointerIcon size={m === 'big' ? 20 : 13} />}
+        </button>
+      ))}
+    </div>
+  );
+
   const popGroup = pop && TOOL_GROUPS.find((g) => g.id === pop.group);
   const popTop = popUp ? 0 : null;
   return (
@@ -361,11 +382,11 @@ export function RecordBar({ backend }: { backend: Backend }) {
         {canAudio && split(toggle(audio, t('Microphone'), <MicIcon />, () => setMic(!audio)), t('Choose the microphone'), micMenu)}
         {canSysAudio && toggle(sysAudio, t('Sounds'), <SpeakerIcon />, () => setSys(!sysAudio), undefined, '',
           t('Sounds: what this computer plays'))}
-        {split(toggle(camera, t('Camera'), <CameraIcon />, toggleCamera, undefined, '',
+        {extras && split(toggle(camera, t('Camera'), <CameraIcon />, toggleCamera, undefined, '',
           camSel ? t('Camera selected: the colours and the size change its border') : t('Camera')), t('Choose the camera'), cameraMenu)}
         {/* always there and never greyed out: with the camera off it turns the camera on, full */}
-        <button type="button" className="rec-icon" aria-pressed={camera && cameraFs} title={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')} aria-label={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')}
-          onClick={fullscreen}><FullscreenIcon /></button>
+        {extras && <button type="button" className="rec-icon" aria-pressed={camera && cameraFs} title={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')} aria-label={t(cameraFs ? 'Exit fullscreen' : 'Fullscreen')}
+          onClick={fullscreen}><FullscreenIcon /></button>}
         {/* the time, Record and Stop sit at the right end of the bar */}
         <span className="rec-spacer" aria-hidden="true" data-tauri-drag-region />
         <span className="record-dot" aria-hidden="true" data-tauri-drag-region />
@@ -382,8 +403,15 @@ export function RecordBar({ backend }: { backend: Backend }) {
           <span className="rec-stop-square" aria-hidden="true" />{t('Stop')}
         </button>
       </div>
+      {!extras && (
+        <div className="rec-row rec-tools" data-tauri-drag-region>
+          <span className="rec-hint" data-tauri-drag-region>{t('Camera, drawing and blur are not available while following a window on this system.')}</span>
+          <span className="rec-spacer" aria-hidden="true" data-tauri-drag-region />
+          {canPointer && pointerChoice(POINTER_MODES.filter((m) => m !== 'big'))}
+        </div>
+      )}
       {/* the drawing tools are always there (picking one draws with it, picking it again stops drawing) */}
-      <div className="rec-row rec-tools" role="group" aria-label={t('Draw')} data-tauri-drag-region>
+      {extras && <div className="rec-row rec-tools" role="group" aria-label={t('Draw')} data-tauri-drag-region>
         {/* the mode, plain to see: drawing on the screen, or using the apps under the drawings */}
         <div className="rec-mode" role="radiogroup" aria-label={t('Draw')}>
           {/* the tooltips always give the global shortcut: it is how to come back from another app */}
@@ -414,18 +442,10 @@ export function RecordBar({ backend }: { backend: Backend }) {
         {canPointer && (
           <>
             <span className="rec-sep" aria-hidden="true" />
-            {/* how the video shows the mouse pointer: one of three, a segmented control (not a switch like the sound and camera) */}
-            <div className="rec-pointer" role="radiogroup" aria-label={t('Pointer in the video')} title={t('Pointer in the video')}>
-              {POINTER_MODES.map((m) => (
-                <button key={m} type="button" role="radio" aria-checked={pointer === m} title={`${t('Pointer in the video')}: ${t(POINTER_LABELS[m])}`}
-                  aria-label={t(POINTER_LABELS[m])} onClick={() => setPointer(m)}>
-                  {m === 'hidden' ? <PointerHiddenIcon size={15} /> : <PointerIcon size={m === 'big' ? 20 : 13} />}
-                </button>
-              ))}
-            </div>
+            {pointerChoice(POINTER_MODES)}
           </>
         )}
-      </div>
+      </div>}
     </div>
     {popGroup && (
       <div ref={popEl} className="rec-pop" role="dialog" aria-label={t('More choices')}

@@ -288,6 +288,8 @@ export interface Backend {
   studioPointer(pointer: PointerMode): Promise<void>;
   /** In the drawing overlay with a big pointer: where to draw it (sent while the mouse moves). */
   onStudioPointer(cb: (at: PointerAt) => void): Promise<() => void>;
+  /** The recorded window moved: the recorded area is there now (as `StudioInfo.area`). */
+  onStudioArea(cb: (area: StudioInfo['area']) => void): Promise<() => void>;
   /** In a region overlay: the windows to pick from, front to back (null: a region is dragged instead). */
   recordWindows(): Promise<PickWindow[] | null>;
   /** In a region overlay: what the area is for, and the last captured one. */
@@ -722,6 +724,7 @@ class TauriBackend implements Backend {
   async studioSystemAudio(on: boolean) { await this.inv!('studio_system_audio', { on }); }
   async studioPointer(pointer: PointerMode) { await this.inv!('studio_pointer', { pointer }); }
   onStudioPointer(cb: (at: PointerAt) => void) { return this.listenHere<PointerAt>('studio-pointer', cb); }
+  onStudioArea(cb: (area: StudioInfo['area']) => void) { return this.listenAll<StudioInfo['area']>('studio-area', cb); }
   recordWindows() { return this.inv!<PickWindow[] | null>('record_windows', {}); }
   regionOffer() { return this.inv!<RegionOffer>('region_offer', {}); }
   async captureRegionAgain() { await this.inv!('capture_region_again', {}); }
@@ -1830,7 +1833,8 @@ class MockBackend implements Backend {
   }
   /** Mock studio: a fixed 1440 x 900 desktop; without a running recording it still answers, so `?window=rec-camera` previews in a browser. */
   private studio: StudioInfo = { area: { x: 0, y: 0, w: 1440, h: 900 }, scale: 2, audio: false, canAudio: true, systemAudio: false, canSystemAudio: true, camera: false, pointer: 'normal', canHidePointer: true };
-  async studioInfo() { return this.studio; }
+  /** Mock: `?window=rec-bar&extras=0` previews the bar of a recording that sees one window alone. */
+  async studioInfo() { return { ...this.studio, extras: new URLSearchParams(location.search).get('extras') !== '0' }; }
   async studioCamera(show: boolean) { this.studio = { ...this.studio, camera: show }; }
   async studioDraw() {}
   async studioBlur() { return false; }
@@ -1847,6 +1851,7 @@ class MockBackend implements Backend {
   async studioAudioInput(id: string | null) { this.studio = { ...this.studio, micDevice: id }; }
   async studioSystemAudio(on: boolean) { this.studio = { ...this.studio, systemAudio: on }; }
   async studioPointer(pointer: PointerMode) { this.studio = { ...this.studio, pointer }; }
+  onStudioArea() { return Promise.resolve(() => {}); }
   /** Mock: `?window=rec-draw&bigPointer=1` previews the big pointer, following the mouse over the page. */
   onStudioPointer(cb: (at: PointerAt) => void) {
     if (new URLSearchParams(location.search).get('bigPointer') !== '1') return Promise.resolve(() => {});

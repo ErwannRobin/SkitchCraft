@@ -148,6 +148,17 @@ export function CameraBubble({ backend }: { backend: Backend }) {
     return () => { live = false; offs.forEach((f) => f()); };
   }, [backend, move, run, tellBox, toggleFullscreen]);
 
+  // the recorded window moved and the app moved the bubble along: its place is read again, the bubble saved while full moves too
+  useEffect(() => {
+    const off = backend.onStudioArea((a) => {
+      const old = area.current;
+      area.current = a; stale.current = true;
+      if (old && saved.current) saved.current = { ...saved.current, x: saved.current.x + a.x - old.x, y: saved.current.y + a.y - old.y };
+      if (selR.current) run(async () => { box.current = await currentBox(); stale.current = false; tellBox(box.current); });
+    });
+    return () => { void off.then((f) => f()); };
+  }, [backend, run, tellBox]);
+
   // scale: wheel, trackpad pinch (a wheel with ctrlKey, or WebKit's gesture events). Esc also leaves fullscreen, though this window
   // is not focusable (no keyboard), so in the app it never fires.
   useEffect(() => {
