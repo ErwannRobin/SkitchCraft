@@ -67,7 +67,7 @@
 
     <aside class="panel app-only" aria-labelledby="app-export-title">
       <h2 id="app-export-title">Export</h2>
-      <p class="lead">The real app, used by a pointer: recorded frame by frame on this computer. The player shows a quick draft (720p, 24 fps).</p>
+      <p class="lead">The real app, used by a pointer: recorded frame by frame on this computer. The player shows a quick draft (720p, 30 fps).</p>
 
       <fieldset class="field"><legend>Frame</legend><div class="seg wide" id="app-format"></div><p class="hint" id="app-format-use"></p></fieldset>
       <div class="field"><label class="lab" for="app-res">Resolution</label><select id="app-res"></select></div>
@@ -76,6 +76,7 @@
       <fieldset class="field"><legend>Format</legend><div class="seg wide" id="app-container"></div><p class="hint" id="app-container-size" aria-live="polite"></p></fieldset>
       <div class="field"><label class="lab" for="app-lang">Language of the app</label><select id="app-lang"></select></div>
       <fieldset class="field"><legend>Pointer</legend><div class="seg wide" id="app-platform"></div>
+        <label class="check"><input type="checkbox" id="app-zoom"> Camera: go closer to the action</label>
         <label class="check"><input type="checkbox" id="app-keys"> Show the shortcuts pressed in a badge</label></fieldset>
       <fieldset class="field"><legend>Sound</legend>
         <label class="check"><input type="checkbox" id="app-sfx"> UI sounds (clicks, keys, typing)</label>

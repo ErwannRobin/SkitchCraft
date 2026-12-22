@@ -60,8 +60,6 @@ export async function serveSite(dir) {
   return serve({ '': dir });
 }
 
-let nextPort = 9800 + Math.floor(Math.random() * 150);
-
 /**
  * The app in a fresh headless Chrome: `o` the video's options (format, res, lang, theme, platform), `base` the
  * site's URL, `open` a file of the sample folder to open (else the welcome screen). The page is ready and its clock
@@ -69,7 +67,7 @@ let nextPort = 9800 + Math.floor(Math.random() * 150);
  */
 export async function openApp(o, base, { open = null, gpu = true, scale } = {}) {
   const v = VIEWPORTS[o.format];
-  const page = await launch({ width: v.w, height: v.h, scale: scale ?? pixels(o.format, o.res).scale, port: nextPort++, gpu });
+  const page = await launch({ width: v.w, height: v.h, scale: scale ?? pixels(o.format, o.res).scale, port: 0, gpu });
   try {
     const [ua, platform] = UA[o.platform] ?? UA.mac;
     await page.send('Emulation.setUserAgentOverride', { userAgent: ua, platform, acceptLanguage: o.lang });

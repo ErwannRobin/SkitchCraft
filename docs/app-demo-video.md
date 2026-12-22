@@ -247,8 +247,11 @@ be scrubbed live like the promo, so the studio plays a quick draft render, 720p/
   data (the samples have none), PDF edit in place, straighten, ⌘D (kept to colour, ellipse and undo). History opens
   from the command palette (⌘Y is a native menu item, not in the browser).
 - Storyboards: 15 s 1 2 6; 30 s adds 3 7; 45 s 5 12; 60 s 4 9 11; 90 s all 13 (about 88 s: the pace is calm).
-- Studio: "Promo / App demo" switch; the app demo's player plays a draft (720p, 24 fps) recorded on the server, again
+- Studio: "Promo / App demo" switch; the app demo's player plays a draft (720p, 30 fps) recorded on the server, again
   when a setting that changes the picture or the sound changes. Sound: the promo's synthesised music and its
   ElevenLabs effects (from the cache), no voice-over.
+- Since then: the optional camera of §3 (gentle zooms, on by default, `--no-zoom` for a plain recording), 60 fps
+  exports, frames shared between several Chromes, and a scene the app no longer matches is left out with a warning
+  instead of failing the video (`--check` finds them).
 - Tests: `promo/test/app-demo.test.mjs` (storyboards fit in every language, steps, labels exist in every app
   language, options, key badge); a real render with `APP_DEMO_SMOKE=1`.

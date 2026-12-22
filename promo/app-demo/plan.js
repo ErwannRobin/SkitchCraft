@@ -28,6 +28,11 @@ export function pixels(format, res = '1080p') {
 /** Seconds. A pointer move, the pause on a control before pressing it, a press, a key, the hold after a scene. */
 export const T = { move: 0.55, aim: 0.2, press: 0.1, after: 0.2, key: 0.35, hold: 0.7, fade: 0.35, rate: 15 };
 
+/** The shape of a hand's movement, 0 to 1 (minimum jerk): it starts and stops with no jolt. */
+export const ease = (p) => p * p * p * (10 + p * (6 * p - 15));
+/** How long the pointer takes for a way of `px` pixels when the step gives it `max` s: a short one is quicker, then it rests. */
+export const travel = (px, max) => Math.min(max, 0.28 + px / 1100);
+
 /** A number in [0, 1) that is always the same for `k`: the irregular rhythm of the keys (as in the promo). */
 export const jitter = (k) => { const x = Math.sin(k * 12.9898 + 4.1414) * 43758.5453; return x - Math.floor(x); };
 
@@ -101,5 +106,5 @@ export function cues(plan) {
  * The output file's name, e.g. skitchcraft-app-fr-16x10-30s-dark.mp4 (with -4k, -60fps, -windows when they apply; a
  * custom cut has its scenes instead of the length: skitchcraft-app-fr-16x10-open+pdf-dark.mp4).
  */
-export const fileName = ({ lang, format, length, theme, container = 'mp4', res = '1080p', fps = 30, platform = 'mac', scenes = '' }) =>
-  `skitchcraft-app-${lang}-${format.replace(':', 'x')}-${scenes ? scenes.split(',').join('+') : `${length}s`}-${theme}${platform === 'mac' ? '' : `-${platform}`}${res === '1080p' ? '' : `-${res.toLowerCase()}`}${+fps === 30 ? '' : `-${fps}fps`}.${container}`;
+export const fileName = ({ lang, format, length, theme, container = 'mp4', res = '1080p', fps = 30, platform = 'mac', scenes = '', zoom = true }) =>
+  `skitchcraft-app-${lang}-${format.replace(':', 'x')}-${scenes ? scenes.split(',').join('+') : `${length}s`}-${theme}${platform === 'mac' ? '' : `-${platform}`}${res === '1080p' ? '' : `-${res.toLowerCase()}`}${+fps === 30 ? '' : `-${fps}fps`}${zoom ? '' : '-nozoom'}.${container}`;
