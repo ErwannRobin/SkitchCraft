@@ -8,6 +8,7 @@ import type { Backend } from '../lib/backend';
 import type { ScrollInfo } from '../lib/types';
 import './record.css';
 
+/** Also the outline of the picked area while a timed capture counts down (`rec-countdown-frame`). */
 export function ScrollFrame() {
   return <div className="scroll-frame" />;
 }

@@ -22,25 +22,32 @@ const MAX_DELAY_SECS: u32 = 60;
 /// How often a timed capture's wait checks for a cancel.
 const DELAY_POLL: Duration = Duration::from_millis(50);
 
-/// Waits `delay` unless the capture is cancelled first; true when the time ran out.
-fn wait_unless_cancelled(delay: Duration, cancel: &AtomicBool) -> bool {
+/// Waits `delay` unless the capture is cancelled first, calling `tick` meanwhile; true when the time ran out.
+fn wait_unless_cancelled(delay: Duration, cancel: &AtomicBool, mut tick: impl FnMut()) -> bool {
     let end = Instant::now() + delay;
     while Instant::now() < end {
         if cancel.load(Ordering::SeqCst) {
             return false;
         }
+        tick();
         std::thread::sleep(DELAY_POLL.min(end.saturating_duration_since(Instant::now())));
     }
     true
 }
 
 /// Waits for the end of a timed capture's countdown and takes it off the screen; an error when it was cancelled.
+/// `area`: where the picked area is now, for its outline (`None`: it stays where it is).
 fn run_countdown(
-    countdown: Countdown,
+    mut countdown: Countdown,
     delay: Duration,
     cancel: &AtomicBool,
+    area: impl Fn() -> Option<sc_capture::record::Rect>,
 ) -> Result<(), CmdError> {
-    let elapsed = wait_unless_cancelled(delay, cancel);
+    let elapsed = wait_unless_cancelled(delay, cancel, || {
+        if let Some(area) = area() {
+            countdown.follow(area);
+        }
+    });
     drop(countdown);
     if !elapsed {
         return Err(capture_error(CaptureError::Cancelled));
@@ -162,7 +169,10 @@ async fn capture_picked(
     let summary = blocking(move || {
         let timed = countdown.is_some();
         if let Some(countdown) = countdown {
-            run_countdown(countdown, delay, &cancel)?;
+            run_countdown(countdown, delay, &cancel, || match picked {
+                Picked::Window { id, rect } => Some(window_rect_now(&app, id, rect)),
+                _ => None,
+            })?;
         }
         let img = match picked {
             Picked::Region(r) => sc_capture::capture_rect(r.units(), &cancel),
@@ -185,7 +195,7 @@ async fn capture_picked(
     Ok(Some(summary))
 }
 
-/// Where the picked window `id` is after a countdown (it can move meanwhile), cut to its screen; where it was picked
+/// Where the picked window `id` is during or after a countdown (it can move meanwhile), cut to its screen; where it was picked
 /// (`picked`) when it is not listed any more. Not on the main thread.
 fn window_rect_now(
     app: &tauri::AppHandle,
@@ -252,7 +262,7 @@ pub async fn capture_screen(
             .then(|| crate::record::open_countdown(&window, None, delay, cancel.clone()));
         blocking(move || {
             if let Some(countdown) = countdown {
-                run_countdown(countdown, delay, &cancel)?;
+                run_countdown(countdown, delay, &cancel, || None)?;
             } else if hide_window {
                 std::thread::sleep(HIDE_DELAY);
             }
