@@ -14,7 +14,7 @@ import { LANGUAGES, RTL } from "../public/locales/index.js";
 import { addresses, cacheKey, limits, readSidecar, saveReport, thumbUrl } from "./share.js";
 import { translator } from "./translate.js";
 import { SCRIPT_TEXTS } from "../public/share-texts.js";
-import { isNamespace, isPublicId, isSlug } from "./share-ids.js";
+import { isNamespace, isPublicId, isSlug, networkOf } from "./share-ids.js";
 import { FORMATS } from "./share-image.js";
 import { wantsMarkdown } from "./agents.js";
 import { PAGE_WIDTHS, VARIANTS, renderVariant, variantSize } from "./share-plans.js";
@@ -671,7 +671,47 @@ function markdownPage(row, origin) {
   return `# ${title}\n\n![${title}](${a.raw_url})\n\n- Picture: ${a.raw_url} (${row.rendition_width} × ${row.rendition_height} px, ${FORMATS[row.rendition_format].mime})\n- Page: ${a.url}\n- Permanent address: ${a.permanent_url}\n- Download: \`curl -fsSLO ${a.raw_url}\`\n\nShared with SkitchCraft (https://skitchcraft.com).\n`;
 }
 
+// Unknown addresses: a client that asks for too many of them in a minute (MISS_LIMIT, a Workers rate limiting
+// binding; without it, no limit) waits, and is answered without reading the database. Kept in the memory of this
+// instance only, never stored: it bounds the cost of a scan; the ids themselves cannot be guessed (~58 bits).
+const MISS_WAIT = 60;
+const MISS_MAX = 10_000;
+const missing = new Map(); // client address → until when (ms)
+
+async function missedTooOften(request, env) {
+  if (!env.MISS_LIMIT) return;
+  const client = networkOf(request.headers.get("CF-Connecting-IP") ?? "unknown");
+  const { success } = await env.MISS_LIMIT.limit({ key: client }).catch(() => ({ success: true }));
+  if (success) return;
+  if (missing.size >= MISS_MAX) missing.clear();
+  missing.set(client, now(env) + MISS_WAIT * 1000);
+}
+
+/** Seconds this client must wait after too many unknown addresses, or 0. */
+function missWait(request, env) {
+  if (!missing.size) return 0;
+  const client = networkOf(request.headers.get("CF-Connecting-IP") ?? "unknown");
+  const left = (missing.get(client) ?? 0) - now(env);
+  if (left > 0) return Math.ceil(left / 1000);
+  missing.delete(client);
+  return 0;
+}
+
+/** GET /s/…, /@…: the public addresses; a client that asked for too many unknown ones gets 429 for a minute. */
 export async function handleSharePublic(request, env, ctx) {
+  const wait = missWait(request, env);
+  if (wait > 0) {
+    const url = new URL(request.url);
+    return parseSharePath(url.pathname)?.ext || url.pathname.endsWith("/raw")
+      ? text(429, "Too many requests\n", { "Retry-After": String(wait) })
+      : slowPage(request, pageLanguage(request), wait, url.pathname, []);
+  }
+  const response = await servePublic(request, env, ctx);
+  if (response.status === 404) await missedTooOften(request, env);
+  return response;
+}
+
+async function servePublic(request, env, ctx) {
   const url = new URL(request.url);
   const path = parseSharePath(url.pathname);
   const isRawish = path ? path.ext !== null || path.raw : /\.[A-Za-z]+$|\/raw$/.test(url.pathname);

@@ -335,7 +335,7 @@ test("the web library: sign-in by e-mail for an account, with a click on the lin
   const asked = await call(env, new Request(`${ORIGIN}/api/account/sign-in`, { method: "POST", headers: { Authorization: `Bearer ${DEVICE_KEY}`, "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.7" }, body: JSON.stringify({ email: "ada@example.com", device: "macOS" }) }));
   const { request } = await asked.json();
   const appToken = /t=([A-Za-z0-9_-]{43})/.exec(env.EMAIL.sent.at(-1).text)[1];
-  await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${appToken}` }));
+  await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { Origin: ORIGIN, "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${appToken}` }));
   await api(env, `/api/account/sign-in/${request}`);
 
   // An address with no account gets a mail with no link; the page says the same thing either way.
@@ -384,7 +384,7 @@ test("the web library follows a device that later signed in to an account", asyn
     const asked = await call(env, new Request(`${ORIGIN}/api/account/sign-in`, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.7" }, body: JSON.stringify({ email: "ada@example.com" }) }));
     const { request } = await asked.json();
     const token = /t=([A-Za-z0-9_-]{43})/.exec(env.EMAIL.sent.at(-1).text)[1];
-    await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${token}` }));
+    await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { Origin: ORIGIN, "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${token}` }));
     await api(env, `/api/account/sign-in/${request}`, { key });
   }
   const html = await (await page(env, "/library", { cookie })).text();

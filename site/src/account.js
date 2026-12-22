@@ -27,7 +27,7 @@
 import { mergeLibraryStatements } from "./share-folders.js";
 import { json, normalizeEmail } from "./shared.js";
 import { apiError } from "./api-errors.js";
-import { bearerKey, ipHash, keyHash, randomString, sha256Hex, newSlug } from "./share-ids.js";
+import { bearerKey, ipHash, keyHash, randomString, sameText, sha256Hex, newSlug } from "./share-ids.js";
 import { dropFilesMany, keyRevoked, limits, logEvent, ownerOfKey, purgeCache, registerDevice, revokedKey } from "./share.js";
 import { clientLabel, clientOf } from "./client.js";
 import { desiredRecipe, isPaid, reconcileRenditions, storageLimit, storageUsed } from "./share-plans.js";
@@ -37,7 +37,7 @@ import { escapeHtml, htmlResponse, localPath, pageLanguage, shell } from "./shar
 import { LANGUAGES } from "../public/locales/index.js";
 import { translator } from "./translate.js";
 import { signInMail } from "./sign-in-mail.js";
-import { sessionOf, startSession } from "./library.js";
+import { fromThisSite, sessionOf, startSession } from "./library.js";
 import { observed } from "./health.js";
 import { handleMailPage, serviceNotices, welcomeMail } from "./messages.js";
 
@@ -77,13 +77,6 @@ export async function signInCodeHash(env, id, code) {
   return [...mac].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Compares two strings in a time that does not depend on where they differ. */
-function sameText(a, b) {
-  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
 const iso = (t) => (t ? new Date(t).toISOString() : null);
 
 /** A moment for a person, in their language; the service does not know their time zone, so it says UTC. */
@@ -216,10 +209,17 @@ async function handleSignIn(request, env, key, origin) {
   const code = newSignInCode();
   const expires = t + L.signInCodeMinutes * MINUTE;
   // Only one sign-in of a device waits at a time. The code is in the mail only: never in the answer, never stored.
+  // The insert counts again, in the same statement: requests sent at the same moment cannot mail more than the limits.
+  const kept = await env.SHARE_DB.prepare(
+    `INSERT INTO sign_ins (id, token_hash, email, key_hash, code, code_hash, device_label, locale, ip_hash, created_at, expires_at)
+      SELECT ?1, ?2, ?3, ?4, '', ?5, ?6, ?7, ?8, ?9, ?10
+      WHERE (SELECT COUNT(*) FROM sign_ins WHERE email = ?3 AND created_at > ?11) < ?12
+        AND (SELECT COUNT(*) FROM sign_ins WHERE ip_hash = ?8 AND created_at > ?11) < ?13
+        AND (SELECT COUNT(*) FROM sign_ins WHERE key_hash = ?4 AND created_at > ?11) < ?14`,
+  ).bind(id, await tokenHash(token), email, hash, await signInCodeHash(env, id, code), device, locale, ip, t, expires, t - HOUR, L.signInsEmailHour, L.signInsIpHour, L.signInsDeviceHour).run();
+  if (!kept?.meta?.changes) return apiError("rate_limited", 429, { "Retry-After": "3600" });
   await env.SHARE_DB.batch([
-    env.SHARE_DB.prepare("UPDATE sign_ins SET status = 'cancelled' WHERE key_hash = ? AND status IN ('pending', 'confirmed')").bind(hash),
-    env.SHARE_DB.prepare("INSERT INTO sign_ins (id, token_hash, email, key_hash, code, code_hash, device_label, locale, ip_hash, created_at, expires_at) VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?)")
-      .bind(id, await tokenHash(token), email, hash, await signInCodeHash(env, id, code), device, locale, ip, t, expires),
+    env.SHARE_DB.prepare("UPDATE sign_ins SET status = 'cancelled' WHERE key_hash = ? AND id != ? AND status IN ('pending', 'confirmed')").bind(hash, id),
     logEvent(env, "sign_in", { ownerId: owner.id, ip }),
   ]);
   const link = `${origin}/account/confirm?t=${token}`;
@@ -388,16 +388,23 @@ export async function devicesOf(env, ownerId) {
   return results.map((r) => ({ id: String(r.key_hash).slice(0, DEVICE_ID), label: r.label, last_used_at: r.last_used_at }));
 }
 
+/** The owners whose web sessions and links open this account: itself, and the devices merged into it. */
+const OWNERS_OF = "(SELECT id FROM owners WHERE id = ?1 OR merged_into = ?1)";
+
 /**
  * Signs a device of the account out from elsewhere, as POST /api/account/sign-out from that device: its key stops
- * working, its pictures stay with the account. False when the account has no such device.
+ * working, its pictures stay with the account. The browsers signed in to the web library are signed out too, except the
+ * one that asks (`session`, its hash): the lost computer's browser may be one of them, and nothing tells them apart.
+ * False when the account has no such device.
  */
-export async function signOutDevice(env, ownerId, id, detail) {
+export async function signOutDevice(env, ownerId, id, detail, session = "") {
   if (!/^[0-9a-f]{16}$/.test(id)) return false;
   const row = await env.SHARE_DB.prepare("SELECT key_hash FROM device_keys WHERE owner_id = ? AND revoked_at IS NULL AND substr(key_hash, 1, 16) = ?").bind(ownerId, id).first();
   if (!row) return false;
   await env.SHARE_DB.batch([
     env.SHARE_DB.prepare("UPDATE device_keys SET revoked_at = ? WHERE key_hash = ? AND owner_id = ?").bind(now(env), row.key_hash, ownerId),
+    env.SHARE_DB.prepare(`DELETE FROM web_sessions WHERE owner_id IN ${OWNERS_OF} AND id_hash != ?2`).bind(ownerId, session),
+    env.SHARE_DB.prepare(`DELETE FROM web_links WHERE owner_id IN ${OWNERS_OF} AND kind = 'app'`).bind(ownerId),
     logEvent(env, "sign_out", { ownerId, detail }),
   ]);
   return true;
@@ -420,7 +427,8 @@ async function handleDevices(env, key, id) {
  * erases its pictures (rows, tags, former slugs, reports on them), folders, tags, namespaces, library sessions and
  * links, sign-ins, subscription and the account row; its device keys are revoked (only their hashes stay, so that they
  * answer key_revoked); the owner row stays, emptied (deleted_at). Then the files go in bulk R2 deletes
- * (dropFilesMany), after the answer when `ctx` allows. The Stripe customer and its invoices stay at Stripe (bookkeeping
+ * (dropFilesMany), after the answer when `ctx` allows; the list of those files is kept in storage (`trash/…`) from
+ * before the batch until they are gone, so that the daily job finishes what an interruption left (emptyTrash). The Stripe customer and its invoices stay at Stripe (bookkeeping
  * law); security events keep the owner id for their 30 days. Returns false when `ownerId` is not an account.
  */
 export async function deleteAccount(env, ctx, ownerId) {
@@ -430,7 +438,49 @@ export async function deleteAccount(env, ctx, ownerId) {
   const sub = await db.prepare("SELECT stripe_subscription_id, status FROM subscriptions WHERE owner_id = ?").bind(ownerId).first();
   if (sub && sub.status !== "canceled" && sub.status !== "incomplete_expired") await cancelSubscriptionNow(env, sub.stripe_subscription_id);
   const t = now(env);
+  // Nothing is added from here on (uploads and editable copies need a standing owner), so the list is complete.
+  await db.prepare("UPDATE owners SET deleted_at = ? WHERE id = ?").bind(t, ownerId).run();
   const { results: files } = await db.prepare("SELECT id, status, master_key, rendition_key, rendition_version, sidecar_key, document_key FROM publications WHERE owner_id = ? AND files_dropped = 0").bind(ownerId).all();
+  const trash = `trash/${ownerId}.json`;
+  try {
+    if (files.length) await env.SHARE.put(trash, JSON.stringify(files), { httpMetadata: { contentType: "application/json" } });
+    await eraseRows(env, ownerId, account.email, t);
+  } catch (error) {
+    // Nothing was erased (the batch is all or nothing): the account stands again, and the caller says so.
+    await db.prepare("UPDATE owners SET deleted_at = NULL WHERE id = ?").bind(ownerId).run();
+    await env.SHARE.delete(trash).catch(() => {});
+    throw error;
+  }
+  const work = (async () => {
+    await dropFilesMany(env, files);
+    if (files.length) await env.SHARE.delete(trash);
+    for (const row of files.slice(0, 50)) await purgeCache(row);
+  })();
+  if (ctx?.waitUntil) ctx.waitUntil(work.catch((e) => console.error("account files cleanup failed", e?.name)));
+  else await work;
+  return true;
+}
+
+/** The files of deleted accounts that an interruption left (the daily job, src/share-jobs.js): how many accounts. */
+export async function emptyTrash(env, max = 20) {
+  const { objects } = await env.SHARE.list({ prefix: "trash/", limit: max });
+  let done = 0;
+  for (const { key } of objects) {
+    // The account must be gone: a deletion that is under way, or that failed, is not finished here.
+    const id = key.slice("trash/".length, -".json".length);
+    if (await env.SHARE_DB.prepare("SELECT 1 AS x FROM accounts WHERE owner_id = ?").bind(id).first()) continue;
+    const list = await env.SHARE.get(key);
+    if (!list) continue;
+    await dropFilesMany(env, JSON.parse(await list.text()));
+    await env.SHARE.delete(key);
+    done++;
+  }
+  return done;
+}
+
+/** The rows of an account, in one batch (deleteAccount). */
+async function eraseRows(env, ownerId, email, t) {
+  const db = env.SHARE_DB;
   const mine = "SELECT id FROM publications WHERE owner_id = ?";
   const keys = "SELECT key_hash FROM device_keys WHERE owner_id = ?";
   await db.batch([
@@ -441,9 +491,9 @@ export async function deleteAccount(env, ctx, ownerId) {
     db.prepare("DELETE FROM tags WHERE owner_id = ?").bind(ownerId),
     db.prepare("DELETE FROM folders WHERE owner_id = ?").bind(ownerId),
     db.prepare("DELETE FROM namespace_aliases WHERE owner_id = ?").bind(ownerId),
-    db.prepare("DELETE FROM web_sessions WHERE owner_id = ?").bind(ownerId),
-    db.prepare("DELETE FROM web_links WHERE owner_id = ? OR email = ?").bind(ownerId, account.email),
-    db.prepare(`DELETE FROM sign_ins WHERE email = ? OR key_hash IN (${keys})`).bind(account.email, ownerId),
+    db.prepare(`DELETE FROM web_sessions WHERE owner_id IN ${OWNERS_OF}`).bind(ownerId),
+    db.prepare(`DELETE FROM web_links WHERE owner_id IN ${OWNERS_OF} OR email = ?2`).bind(ownerId, email),
+    db.prepare(`DELETE FROM sign_ins WHERE email = ? OR key_hash IN (${keys})`).bind(email, ownerId),
     db.prepare("DELETE FROM subscriptions WHERE owner_id = ?").bind(ownerId),
     db.prepare("DELETE FROM mails_sent WHERE owner_id = ?").bind(ownerId),
     db.prepare("DELETE FROM accounts WHERE owner_id = ?").bind(ownerId),
@@ -451,13 +501,6 @@ export async function deleteAccount(env, ctx, ownerId) {
     db.prepare("UPDATE owners SET kind = 'device', plan = 'free', namespace = ?, merged_into = NULL, quota_grace_until = NULL, deleted_at = ? WHERE id = ?").bind(`x-${ownerId}`, t, ownerId),
     logEvent(env, "account_deleted", { ownerId }),
   ]);
-  const work = (async () => {
-    await dropFilesMany(env, files);
-    for (const row of files.slice(0, 50)) await purgeCache(row);
-  })();
-  if (ctx?.waitUntil) ctx.waitUntil(work.catch((e) => console.error("account files cleanup failed", e?.name)));
-  else await work;
-  return true;
 }
 
 /** DELETE /api/account: the signed-in account of this device key, and everything in it. */
@@ -519,7 +562,9 @@ export async function handleAccountApi(request, env, ctx) {
 
 // ---- pages ----
 
-const NO_STORE = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" };
+// same-origin, not no-referrer: with no-referrer, browsers send `Origin: null` on the page's own forms (as in
+// src/library.js), and the check of /account/confirm needs it. The link's token never leaves the site either way.
+const NO_STORE = { "Cache-Control": "no-store", "Referrer-Policy": "same-origin" };
 
 function page(request, status, lang, title, body, headers = {}) {
   return htmlResponse(status, shell(lang, `<title>${escapeHtml(title)} · SkitchCraft</title>`, body), request, { ...NO_STORE, ...headers });
@@ -622,6 +667,8 @@ ${backToApp(t)}
   let token = url.searchParams.get("t") ?? "";
   let refuse = false;
   if (request.method === "POST") {
+    // Only from this site's own page: another site could otherwise sign a visitor in to an account that is not theirs.
+    if (!fromThisSite(request, url)) return new Response("Forbidden\n", { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8", ...NO_STORE } });
     const text = await request.text();
     if (text.length > 512) return new Response(null, { status: 413 });
     const form = new URLSearchParams(text);

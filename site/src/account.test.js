@@ -54,7 +54,7 @@ async function signIn(env, key = DEVICE_KEY, email = "ada@example.com") {
   const page = await get(env, path(link) + new URL(link).search);
   assert.equal(page.status, 200);
   assert.ok(!(await page.text()).includes(code), "the page never shows the code");
-  const confirmed = await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${token}` }));
+  const confirmed = await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { Origin: ORIGIN, "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${token}` }));
   assert.equal(confirmed.status, 200);
   assert.ok((await confirmed.text()).includes('href="/library"'), "the signed-in page links to the web library");
   const polled = await api(env, `/api/account/sign-in/${request}`, { key });
@@ -102,7 +102,7 @@ test("sign-in by e-mail link: the link's page confirms with a POST, the app's po
   assert.equal((await api(env, `/api/account/sign-in/${request}`, { key: OTHER_KEY })).status, 404);
 
   const token = new URL(link).searchParams.get("t");
-  const post = (t) => call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${t}` }));
+  const post = (t) => call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { Origin: ORIGIN, "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${t}` }));
   assert.equal(page.headers.get("Set-Cookie"), null, "the GET signs no browser in");
   const confirmed = await post(token);
   assert.equal(confirmed.status, 200);
@@ -663,7 +663,7 @@ test("typed code: works for 10 minutes; too many wrong codes are limited across 
   assert.ok(limited.headers.get("Retry-After"));
   // The link still works.
   const link = /https:\/\/\S+\/account\/confirm\?t=\S+/.exec(env.EMAIL.sent.at(-1).text)[0];
-  assert.equal((await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${new URL(link).searchParams.get("t")}` }))).status, 200);
+  assert.equal((await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { Origin: ORIGIN, "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${new URL(link).searchParams.get("t")}` }))).status, 200);
   assert.equal((await (await api(env, `/api/account/sign-in/${r.request}`)).json()).status, "done");
 });
 
@@ -674,7 +674,7 @@ test("the link's page shows the device, the time and the account, and can refuse
   const html = await (await get(env, path(link) + new URL(link).search)).text();
   assert.ok(html.includes("SkitchCraft on macOS") && html.includes("ada@example.com") && html.includes('datetime="2026-12-01T12:00:00.000Z"'));
   assert.ok(!html.includes("198.51.100"), "no address");
-  const refused = await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${new URL(link).searchParams.get("t")}&do=refuse` }));
+  const refused = await call(env, new Request(`${ORIGIN}/account/confirm`, { method: "POST", headers: { Origin: ORIGIN, "Content-Type": "application/x-www-form-urlencoded" }, body: `t=${new URL(link).searchParams.get("t")}&do=refuse` }));
   assert.equal(refused.status, 200);
   assert.equal(refused.headers.get("Set-Cookie"), null);
   assert.equal((await (await api(env, `/api/account/sign-in/${request}`)).json()).status, "cancelled");

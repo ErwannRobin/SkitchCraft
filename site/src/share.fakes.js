@@ -67,6 +67,7 @@ export function fakeR2() {
     },
     get: async (key, options = {}) => view(key, options.range),
     head: async (key) => view(key),
+    list: async ({ prefix = "", limit = 1000 } = {}) => ({ objects: [...objects.keys()].filter((k) => k.startsWith(prefix)).sort().slice(0, limit).map((key) => ({ key })), truncated: false }),
     // One key or a list of keys (R2 takes up to 1000 a call).
     delete: async (keys) => {
       for (const key of Array.isArray(keys) ? keys : [keys]) objects.delete(key);

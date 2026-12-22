@@ -82,12 +82,12 @@ export async function sessionOf(request, env) {
   const row = await db.prepare("SELECT owner_id, last_used_at, expires_at FROM web_sessions WHERE id_hash = ? AND revoked_at IS NULL").bind(hash).first();
   const t = now(env);
   if (!row || row.expires_at < t) return null;
-  let owner = await db.prepare("SELECT id, kind, namespace, state, plan, quota_grace_until, merged_into FROM owners WHERE id = ?").bind(row.owner_id).first();
+  let owner = await db.prepare("SELECT id, kind, namespace, state, plan, quota_grace_until, merged_into, deleted_at FROM owners WHERE id = ?").bind(row.owner_id).first();
   // A device signed in to an account later: its pictures moved to the account.
   for (let i = 0; owner?.merged_into && i < 3; i++) {
-    owner = await db.prepare("SELECT id, kind, namespace, state, plan, quota_grace_until, merged_into FROM owners WHERE id = ?").bind(owner.merged_into).first();
+    owner = await db.prepare("SELECT id, kind, namespace, state, plan, quota_grace_until, merged_into, deleted_at FROM owners WHERE id = ?").bind(owner.merged_into).first();
   }
-  if (!owner) return null;
+  if (!owner || owner.deleted_at) return null;
   if (t - row.last_used_at > HOUR) await db.prepare("UPDATE web_sessions SET last_used_at = ? WHERE id_hash = ?").bind(t, hash).run();
   return { hash, owner };
 }
@@ -621,7 +621,7 @@ function icon(name, size = 16, wrap = "") {
  * A change must come from a page of this site: the browser's Origin says so, or, when it sends no Origin or `null`
  * (a page with a strict referrer policy), its Sec-Fetch-Site.
  */
-function fromThisSite(request, url) {
+export function fromThisSite(request, url) {
   const origin = request.headers.get("Origin");
   if (origin && origin !== "null") return origin === url.origin;
   return request.headers.get("Sec-Fetch-Site") === "same-origin";
@@ -648,8 +648,13 @@ async function handleSignIn(request, env, lang, url) {
   }
   const account = await env.SHARE_DB.prepare("SELECT owner_id FROM accounts WHERE email = ?").bind(email).first();
   const token = newToken();
-  await env.SHARE_DB.prepare("INSERT INTO web_links (token_hash, kind, owner_id, email, ip_hash, created_at, expires_at) VALUES (?, 'mail', ?, ?, ?, ?, ?)")
-    .bind(await linkHash(token), account?.owner_id ?? null, email, ip, tNow, tNow + L.signInMinutes * MINUTE).run();
+  // Counted again in the same statement: requests sent at the same moment cannot mail more than the limits.
+  const kept = await env.SHARE_DB.prepare(
+    `INSERT INTO web_links (token_hash, kind, owner_id, email, ip_hash, created_at, expires_at) SELECT ?1, 'mail', ?2, ?3, ?4, ?5, ?6
+      WHERE (SELECT COUNT(*) FROM web_links WHERE kind = 'mail' AND email = ?3 AND created_at > ?7) < ?8
+        AND (SELECT COUNT(*) FROM web_links WHERE kind = 'mail' AND ip_hash = ?4 AND created_at > ?7) < ?9`,
+  ).bind(await linkHash(token), account?.owner_id ?? null, email, ip, tNow, tNow + L.signInMinutes * MINUTE, tNow - HOUR, L.signInsEmailHour, L.signInsIpHour).run();
+  if (!kept?.meta?.changes) return signInPage(request, env, lang, t("Too many sign-in e-mails for now. Try again in an hour."));
   const link = `${url.origin}/library/confirm?t=${token}`;
   const local = env.ACCOUNT_DEV_LINKS === "1" && (url.hostname === "localhost" || url.hostname === "127.0.0.1");
   if (env.EMAIL) {
@@ -720,7 +725,7 @@ async function handleAction(request, env, ctx, session, url) {
   if (action === "sign-out-device") {
     // As POST /api/account/sign-out from that device: its key stops working, its pictures stay with the account.
     if (owner.kind !== "account") return redirect(back);
-    await signOutDevice(env, owner.id, id, "web");
+    await signOutDevice(env, owner.id, id, "web", session.hash);
     return done("device");
   }
   if (action === "mails") {
@@ -911,6 +916,8 @@ export async function handleLibrary(request, env, ctx) {
       const gone = () => page(request, 410, lang, t, t("Your SkitchCraft library"), card(`${h1(t("This link no longer works"))}
 <p>${escapeHtml(t("It was already used, or it is too old. Ask for a new one."))}</p><p><a class="sc-btn secondary" href="/library">${escapeHtml(t("Your SkitchCraft library"))}</a></p>`));
       if (request.method === "POST") {
+        // Only from this site's own page: another site could otherwise sign a visitor in to a library not theirs.
+        if (!fromThisSite(request, url)) return new Response("Forbidden\n", { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8", ...NO_STORE } });
         const form = await readForm(request, 512);
         const row = await takeLink(env, form?.get("t"), "mail");
         return row ? redirect("/library", { "Set-Cookie": await startSession(env, row.owner_id) }) : gone();
