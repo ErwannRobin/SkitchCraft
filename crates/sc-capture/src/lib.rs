@@ -72,8 +72,10 @@ pub struct Capabilities {
     pub platform: &'static str,
     /// Supported modes (empty = capture unavailable).
     pub modes: Vec<CaptureMode>,
-    /// True when `Window`/`Region` use the operating system's own picker UI.
+    /// True when [`capture`] asks with the operating system's own picker UI (timed captures, or by choice).
     pub system_picker: bool,
+    /// True when the app can pick what to capture on its own overlays ([`picks_in_app`]).
+    pub app_picker: bool,
     /// Human-readable caveats shown in Settings.
     pub notes: Vec<String>,
     /// Modes that can be recorded as a video (empty = screen recording unavailable).
@@ -117,6 +119,7 @@ pub fn capabilities() -> Capabilities {
     let (video_modes, note) = record::modes();
     c.notes.extend(note);
     c.video_modes = video_modes;
+    c.app_picker = !c.modes.is_empty() && picks_in_app();
     c.video_system_picker = !record::rect_from_app();
     c.video_audio = !c.video_modes.is_empty() && record::audio_available();
     c.video_system_audio = !c.video_modes.is_empty() && record::system_audio_available();
@@ -155,8 +158,9 @@ fn image_capabilities() -> Capabilities {
                 CaptureMode::Region,
             ],
             system_picker: true,
+            app_picker: false,
             notes: vec![
-                "Window capture and timed region capture use the macOS picker.".into(),
+                "Timed captures of a window or a region use the macOS picker.".into(),
                 "Screen Recording permission is required to see other apps' windows.".into(),
             ],
             video_modes: Vec::new(),
@@ -173,8 +177,9 @@ fn image_capabilities() -> Capabilities {
             platform: "windows",
             modes: vec![CaptureMode::Screen, CaptureMode::Window, CaptureMode::Region],
             system_picker: true,
+            app_picker: false,
             notes: vec![
-                "Window capture and timed region capture open the Windows snipping overlay, which offers its own modes."
+                "Timed captures of a window or a region open the Windows snipping overlay, which offers its own modes."
                     .into(),
                 "Those captures pass through the clipboard and replace its content.".into(),
             ],
@@ -213,6 +218,7 @@ fn image_capabilities() -> Capabilities {
             platform: "linux",
             modes: found.into_iter().map(|(m, _)| m).collect(),
             system_picker: true,
+            app_picker: false,
             notes,
             video_modes: Vec::new(),
             video_system_picker: false,
@@ -228,6 +234,7 @@ fn image_capabilities() -> Capabilities {
             platform: "other",
             modes: Vec::new(),
             system_picker: false,
+            app_picker: false,
             notes: vec!["Screen capture is not available on this platform.".into()],
             video_modes: Vec::new(),
             video_system_picker: false,
@@ -300,10 +307,10 @@ pub fn capture(mode: CaptureMode, cancel: &AtomicBool) -> Result<Option<RgbaImag
     }
 }
 
-/// True when the app picks a region on its own overlays and captures it with [`capture_rect`], so the same area can be
-/// captured again. False where only the system's picker works (Wayland, X11 without a
-/// compositor): [`capture`] then asks for the region.
-pub fn region_from_app() -> bool {
+/// True when the app picks a region, a window or a screen on its own overlays, and captures it with [`capture_rect`] or
+/// [`capture_window`]. False where only the system's picker works (Wayland, X11 without a compositor): [`capture`] then
+/// asks for it.
+pub fn picks_in_app() -> bool {
     #[cfg(target_os = "linux")]
     {
         linux::whole_desktop_tool().is_some() && linux::composited()
@@ -311,6 +318,28 @@ pub fn region_from_app() -> bool {
     #[cfg(not(target_os = "linux"))]
     {
         cfg!(any(target_os = "macos", windows))
+    }
+}
+
+/// Captures a window picked by the app: `id` (as [`window_list`] gives it) and `rect`, where it is on screen. macOS: the
+/// window alone, without its shadow, even behind other windows. Elsewhere: that part of the screen, as it is now.
+pub fn capture_window(
+    id: u64,
+    rect: record::Rect,
+    cancel: &AtomicBool,
+) -> Result<RgbaImage, CaptureError> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (rect, cancel);
+        if permission() != Permission::Granted {
+            return Err(CaptureError::PermissionDenied);
+        }
+        sized::grab_window(id)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = id;
+        capture_rect(rect, cancel)
     }
 }
 

@@ -146,8 +146,10 @@ export interface CaptureCapabilities {
   platform: 'macos' | 'windows' | 'linux' | 'other';
   /** Empty = capture unavailable on this machine. */
   modes: CaptureMode[];
-  /** True when window and timed region captures use the operating system's own picker (macOS screencapture, Windows Snipping, the Linux desktop's screenshot tool). */
+  /** True when timed captures use the operating system's own picker (macOS screencapture, Windows Snipping, the Linux desktop's screenshot tool). */
   systemPicker: boolean;
+  /** True when the app picks what to capture on its own overlays, unless the `capture.systemPicker` pref asks for the system's tool. */
+  appPicker?: boolean;
   notes: string[];
   /** Modes that can be recorded as a video ([] = screen recording unavailable). */
   videoModes: CaptureMode[];
@@ -181,10 +183,11 @@ export interface StudioInfo { area: { x: number; y: number; w: number; h: number
 /** Where the drawing overlay draws the big pointer, in its CSS pixels (null: outside the recorded area). */
 export type PointerAt = { x: number; y: number } | null;
 /** A window a region overlay offers when a window is recorded: its rectangle in that overlay's CSS pixels. */
-export interface PickWindow { rect: { x: number; y: number; w: number; h: number }; title: string }
-/** What a region overlay picks an area for: a screenshot (`capture`) or a recording. `again`: the last captured area can be
+export interface PickWindow { id: number; rect: { x: number; y: number; w: number; h: number }; title: string }
+/** What an overlay picks for: a screenshot (`capture`) or a recording. `window`: a window is clicked, not a region dragged;
+ *  `switch`: Space goes from one to the other. `again`: the last captured area can be
  *  captured again; `last`: where it is on this overlay, in its CSS pixels (null: on another screen). */
-export interface RegionOffer { capture: boolean; again: boolean; last: PickedRect | null }
+export interface RegionOffer { capture: boolean; window: boolean; switch: boolean; again: boolean; last: PickedRect | null }
 /** What is missing for screen recording, and how to install it (`missing` empty: nothing to install). */
 export interface RecordSetup {
   missing: string[]; command: string | null; canInstall: boolean; downloadUrl: string | null;

@@ -519,6 +519,10 @@ pub(crate) fn fit(image: RgbaImage, width: u32, height: u32, slack: u32) -> Size
 
 #[cfg(target_os = "macos")]
 use mac as platform;
+#[cfg(target_os = "macos")]
+pub(crate) fn grab_window(id: u64) -> Result<RgbaImage, CaptureError> {
+    mac::grab_window(id)
+}
 #[cfg(windows)]
 use win32 as platform;
 #[cfg(target_os = "linux")]
@@ -887,15 +891,19 @@ mod mac {
         crate::window_list::mac_window(win.id).map(|w| w.rect)
     }
 
-    /// `screencapture -l`: the window alone, without its shadow, even behind other windows.
     pub(super) fn grab(win: &WindowInfo) -> Result<RgbaImage, CaptureError> {
+        grab_window(win.id)
+    }
+
+    /// `screencapture -l`: the window alone, without its shadow, even behind other windows.
+    pub(super) fn grab_window(id: u64) -> Result<RgbaImage, CaptureError> {
         let dir = tempfile::Builder::new()
             .prefix("sc-capture-")
             .tempdir()
             .map_err(|e| CaptureError::Failed(format!("cannot create a temporary folder: {e}")))?;
         let out = dir.path().join("window.png");
         let status = Command::new("/usr/sbin/screencapture")
-            .args(["-x", "-o", "-l", &win.id.to_string()])
+            .args(["-x", "-o", "-l", &id.to_string()])
             .arg(&out)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -903,7 +911,7 @@ mod mac {
             .status()
             .map_err(|e| CaptureError::Failed(format!("cannot start screencapture: {e}")))?;
         if !status.success() || !std::fs::metadata(&out).is_ok_and(|m| m.len() > 0) {
-            return Err(if rect(win).is_some() {
+            return Err(if crate::window_list::mac_window(id).is_some() {
                 CaptureError::Failed("macOS could not capture the window".into())
             } else {
                 closed()

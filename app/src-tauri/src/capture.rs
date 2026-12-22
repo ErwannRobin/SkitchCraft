@@ -12,7 +12,7 @@ use tauri::{Manager, WebviewWindow};
 
 use crate::commands::{ImageLayerData, Shared, blocking, png_layer};
 use crate::error::CmdError;
-use crate::record::{RegionPick, RegionPicking};
+use crate::record::{Picked, Picking, RegionPick};
 
 /// Time for the hidden window to leave the screen before capturing.
 const HIDE_DELAY: Duration = Duration::from_millis(250);
@@ -113,9 +113,10 @@ fn register(
     )?)
 }
 
-/// A region picked on the app's own overlays, which offer the last one again; `Ok(None)`: dismissed.
-async fn capture_region(
-    picking: RegionPicking,
+/// What `mode` asks for, picked on the app's own overlays; `Ok(None)`: dismissed. A region offers the last one again.
+async fn capture_picked(
+    picking: Picking,
+    mode: CaptureMode,
     window: &WebviewWindow,
     state: &Arc<crate::state::AppState>,
     capture: &CaptureState,
@@ -125,7 +126,7 @@ async fn capture_region(
     }
     let cancel = capture.cancel.clone();
     let last = capture.last_region.lock().ok().and_then(|l| *l);
-    let picked = picking.pick(window, last, &cancel).await?;
+    let picked = picking.pick(window, mode, last, &cancel).await?;
     if cancel.load(Ordering::SeqCst) {
         return Err(capture_error(CaptureError::Cancelled));
     }
@@ -134,20 +135,40 @@ async fn capture_region(
     };
     let state = state.clone();
     let summary = blocking(move || {
-        let img = sc_capture::capture_rect(picked.units(), &cancel).map_err(capture_error)?;
+        let img = match picked {
+            Picked::Region(r) => sc_capture::capture_rect(r.units(), &cancel),
+            Picked::Screen(r) => sc_capture::capture_rect(r, &cancel),
+            Picked::Window { id, rect } => sc_capture::capture_window(id, rect, &cancel),
+        }
+        .map_err(capture_error)?;
         register(&state, img, "Screenshot")
     })
     .await?;
-    if let Ok(mut l) = capture.last_region.lock() {
-        *l = Some(picked);
+    if let Picked::Region(r) = picked
+        && let Ok(mut l) = capture.last_region.lock()
+    {
+        *l = Some(r);
     }
     Ok(Some(summary))
 }
 
+/// Whether `mode` is picked on the app's own overlays. Not when the user prefers the system's tool (`system`), nor for a
+/// `timed` capture: our overlay would close the menu that the timer is there for. A single screen needs no pick.
+fn picks_in_app(mode: CaptureMode, timed: bool, system: bool, screens: usize) -> bool {
+    !timed
+        && !system
+        && match mode {
+            CaptureMode::Region => true,
+            CaptureMode::Window => sc_capture::window_list::available(),
+            CaptureMode::Screen => screens > 1,
+        }
+        && sc_capture::picks_in_app()
+}
+
 /// Captures and registers the pixels as a derived document. `Ok(None)`: the user dismissed the picker.
 /// `delay` (seconds, timed capture): a countdown first, then the capture (the picker for a region or a window);
-/// Escape or `cancel_capture` stops it. A region is picked on the app's own overlays where they can be used
-/// ([`sc_capture::region_from_app`]); a timed one keeps the system's picker, which leaves an open menu open.
+/// Escape or `cancel_capture` stops it. A region, a window or one of several screens is picked on the app's own
+/// overlays where they can be used ([`picks_in_app`]), unless `system_picker` asks for the system's tool.
 #[tauri::command]
 pub async fn capture_screen(
     window: WebviewWindow,
@@ -156,6 +177,7 @@ pub async fn capture_screen(
     mode: CaptureMode,
     hide_window: bool,
     delay: Option<u32>,
+    system_picker: Option<bool>,
 ) -> Result<Option<ImageSummary>, CmdError> {
     if capture.busy.swap(true, Ordering::SeqCst) {
         return Err(CmdError::new("busy", "a capture is already in progress"));
@@ -183,11 +205,18 @@ pub async fn capture_screen(
             cancel.clone(),
         )
     });
-    let picking = (mode == CaptureMode::Region && delay.is_zero() && sc_capture::region_from_app())
-        .then(|| RegionPicking::begin(window.app_handle()))
-        .flatten();
+    let screens = window.available_monitors().map_or(1, |m| m.len());
+    let hidden = hide_window.then(|| window.label());
+    let picking = picks_in_app(
+        mode,
+        !delay.is_zero(),
+        system_picker.unwrap_or(false),
+        screens,
+    )
+    .then(|| Picking::begin(window.app_handle(), hidden))
+    .flatten();
     let result = if let Some(picking) = picking {
-        capture_region(picking, &window, &state, &capture).await
+        capture_picked(picking, mode, &window, &state, &capture).await
     } else {
         blocking(move || {
             if let Some(countdown) = countdown {
@@ -633,6 +662,17 @@ pub async fn clipboard_files() -> Result<Vec<String>, CmdError> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn timed_captures_and_the_setting_keep_the_systems_picker() {
+        use sc_capture::CaptureMode::{Region, Screen, Window};
+        for mode in [Region, Window, Screen] {
+            assert!(!super::picks_in_app(mode, true, false, 2));
+            assert!(!super::picks_in_app(mode, false, true, 2));
+        }
+        // the only screen needs no pick
+        assert!(!super::picks_in_app(Screen, false, false, 1));
+    }
+
     #[test]
     fn own_windows_are_offered_when_kept() {
         use sc_capture::record::Rect;
