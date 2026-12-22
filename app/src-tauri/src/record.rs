@@ -963,7 +963,8 @@ fn studio_window(
         .shadow(false)
         .always_on_top(true)
         .skip_taskbar(true)
-        .resizable(false)
+        // GTK gives a window that is not resizable a size of its own; without borders, nobody can resize it anyway
+        .resizable(cfg!(target_os = "linux"))
         .focused(false)
         .focusable(focusable)
         // the first press after clicking the bar is not swallowed
