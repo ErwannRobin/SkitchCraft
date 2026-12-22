@@ -98,8 +98,9 @@ kbd + kbd { margin-left: 2px; }
   border-bottom: 1px solid transparent; transition: border-color .2s, box-shadow .2s;
 }
 .top[data-stuck] { border-bottom-color: var(--rule); box-shadow: 0 6px 18px rgba(0, 0, 0, .08); }
-.brand { display: flex; align-items: center; gap: 10px; color: var(--fg); text-decoration: none; font: 800 1.3rem/1 var(--display); margin-inline-end: auto; }
-.brand img { border-radius: 9px; }
+h1, h2 { overflow-wrap: break-word; }
+.brand { display: flex; flex: none; align-items: center; gap: 10px; color: var(--fg); text-decoration: none; font: 800 1.3rem/1 var(--display); margin-inline-end: auto; }
+.brand img { border-radius: 9px; flex: none; }
 .top-nav { display: flex; gap: 22px; }
 .top-nav a { color: var(--fg); font-weight: 600; font-size: .95rem; text-decoration: none; }
 .top-nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
@@ -130,7 +131,8 @@ kbd + kbd { margin-left: 2px; }
 }
 @media (hover: none), (max-width: 520px) { .kbd-btn { display: none; } }
 @media (max-width: 520px) { :root { --top-h: 64px; } .top { gap: 12px; } .brand span { display: none; } }
-@media (max-width: 360px) { .top { gap: 6px; } .top .btn { padding: 0 12px; } }
+/* a phone cannot run the app: the logo and the menu matter more than Download, which is long in some languages */
+@media (max-width: 480px) { .top .btn { display: none; } }
 /* Language picker: a globe and the current code; the native list opens from the select laid over them */
 .lang-pick { position: relative; display: flex; align-items: center; gap: 5px; height: 32px; padding: 0 8px 0 10px; border: 1px solid var(--line); border-radius: 16px; color: var(--fg); font: 700 .8rem/1 var(--body); letter-spacing: .04em; flex: none; }
 .lang-pick::after { content: attr(data-code); order: 1; text-transform: uppercase; }
@@ -497,8 +499,8 @@ kbd + kbd { margin-left: 2px; }
 .cloud-points li::before { content: "✓"; position: absolute; inset-inline-start: 0; color: var(--pink-text); font-weight: 700; }
 .cloud-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
 .cloud-chat { display: grid; gap: 10px; max-width: 520px; padding: 16px; border-radius: 16px; background: var(--page); border: 1px solid var(--rule); box-shadow: var(--lift); }
-.cloud-bubble { justify-self: end; max-width: 88%; display: grid; gap: 8px; padding: 8px 10px; border-radius: 14px 14px 4px 14px; background: #2f7cf6; color: #fff; }
-.cloud-url { font: 13px/1.3 var(--mono); text-decoration: underline; direction: ltr; }
+.cloud-bubble { justify-self: end; max-width: 88%; display: grid; gap: 8px; padding: 8px 10px; border-radius: 14px 14px 4px 14px; background: #1f69dc; color: #fff; }
+.cloud-url { min-width: 0; overflow-wrap: anywhere; font: 13px/1.3 var(--mono); text-decoration: underline; direction: ltr; }
 .cloud-unfurl { overflow: hidden; border-radius: 10px; background: #fff; color: #1d1d1f; }
 .cloud-unfurl img { width: 100%; aspect-ratio: 16 / 8; object-fit: cover; object-position: top; }
 .cloud-unfurl b { display: block; padding: 6px 10px 0; font: 600 13px/18px var(--body); }

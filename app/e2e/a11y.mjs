@@ -145,7 +145,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const server = await createServer({ root, logLevel: 'error', server: { port: 4174, strictPort: false } });
 await server.listen();
 const base = server.resolvedUrls.local[0];
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const seen = new Set();
 let failures = 0;
 try {
@@ -158,7 +158,7 @@ try {
     await page.waitForSelector(scene.ready, { timeout: 30_000 });
     if (scene.act) await scene.act(page);
     await page.waitForTimeout(300);
-    const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+    const { violations } = await new AxeBuilder({ page }).options({ runOnly: { type: 'tag', values: TAGS }, rules: { 'target-size': { enabled: true } } }).analyze();
     const fresh = [];
     for (const v of violations) {
       for (const n of v.nodes) {
@@ -340,6 +340,15 @@ try {
   step('deleting a folder waits for its Undo', await until(() => !!document.querySelector('.lw-undobar') && !!document.querySelector('[data-fid="f6"]')));
   await page.keyboard.press(`${mod}+z`);
   step('Undo keeps the folder', await until(() => !document.querySelector('.lw-undobar') && !!document.querySelector('[data-fid="f6"]')));
+  // The same while nothing has the focus, as for a moment after a dialog closes.
+  await page.focus('[data-fid="f6"]');
+  await page.keyboard.press('Delete');
+  await page.waitForSelector('.lw-dialog');
+  await page.click('.lw-dialog .sc-btn.primary');
+  await until(() => !!document.querySelector('.lw-undobar') && document.activeElement?.dataset.fid === 'f6');
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press(`${mod}+z`);
+  step('Undo works with no focus', await until(() => !document.querySelector('.lw-undobar') && !!document.querySelector('[data-fid="f6"]')));
   await page.focus('[data-tag="ui"]');
   await page.keyboard.press('F2');
   await page.waitForSelector('.lw-side .lw-rename input');

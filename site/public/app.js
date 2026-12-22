@@ -17,6 +17,7 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 mountSprite();
 if (!isMac) $$('[data-mod]').forEach((k) => { k.textContent = 'Ctrl'; });
+$$('.kbd-btn').forEach((b) => b.setAttribute('aria-label', `${b.getAttribute('aria-label')}, ${b.textContent}`)); // the keys shown are part of its name
 
 let toastTimer;
 function toast(message) {
@@ -183,6 +184,7 @@ createHide({ root: $('#hidedemo') });
   const root = $('#dragdemo');
   const tab = $('[data-drag-tab]', root), chat = $('[data-chat]', root), log = $('[data-chat-log]', root);
   tab.innerHTML = tabArt('PNG', 'tab-drag');
+  tab.setAttribute('aria-label', `${tab.getAttribute('aria-label')}, PNG`); // what the tab shows is part of its name
   let ghost = null, start = null;
   async function send() {
     try {

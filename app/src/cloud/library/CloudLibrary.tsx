@@ -524,6 +524,20 @@ export function CloudLibrary(p: CloudLibraryProps) {
     e.preventDefault();
     undoDelete();
   };
+  // The same while nothing has the focus (for a moment after a dialog closes, or after a click beside a control): the key
+  // then goes to the page, not to the library, and must not reach the picture behind it.
+  const undoRef = useRef(undoDelete); undoRef.current = undoDelete;
+  const waiting = !!pending;
+  useEffect(() => {
+    if (!waiting) return;
+    const key = (e: globalThis.KeyboardEvent) => {
+      if (e.target !== document.body || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return;
+      e.preventDefault(); e.stopPropagation();
+      undoRef.current();
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, [waiting]);
 
   /** Esc closes the open menu first, then empties the search being typed, then the library. */
   const escape = () => {

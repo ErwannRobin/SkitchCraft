@@ -406,7 +406,7 @@ function staticList(t, lang, query, list, folders, account) {
     }
     return `<div class="empty">${icon("search", 40, "eic")}<h2>${escapeHtml(query.q ? t("Nothing matches") : t("Nothing here yet"))}</h2>${query.q ? `<p>${escapeHtml(t("No title or tag contains “{q}”.", { q: query.q }))}</p>` : ""}<p><a class="sc-btn secondary" href="/library">${escapeHtml(t("Clear filters"))}</a></p></div>`;
   }
-  const folderItems = subfolders.map((f) => `<li class="lib-item lib-folder"><a class="lib-thumb fold" href="${escapeHtml(libraryHref(query, { folder: f.id, q: "" }))}">${icon("folder", 32)}</a><div class="lib-body"><h2 class="lib-title"><a href="${escapeHtml(libraryHref(query, { folder: f.id, q: "" }))}">${escapeHtml(f.name)}</a></h2><p class="muted cap">${escapeHtml(t("Pictures: {n}", { n: numText(f.count, lang) }))}</p></div></li>`);
+  const folderItems = subfolders.map((f) => `<li class="lib-item lib-folder"><a class="lib-thumb fold" href="${escapeHtml(libraryHref(query, { folder: f.id, q: "" }))}" tabindex="-1" aria-hidden="true">${icon("folder", 32)}</a><div class="lib-body"><h2 class="lib-title"><a href="${escapeHtml(libraryHref(query, { folder: f.id, q: "" }))}">${escapeHtml(f.name)}</a></h2><p class="muted cap">${escapeHtml(t("Pictures: {n}", { n: numText(f.count, lang) }))}</p></div></li>`);
   const more = list.next_cursor ? `<p class="lib-more"><a class="sc-btn secondary" href="${escapeHtml(libraryHref(query, { cursor: list.next_cursor }))}">${escapeHtml(t("More pictures"))}</a></p>` : "";
   return `<p class="muted cap lib-count">${escapeHtml(t("Pictures: {n}", { n: numText(list.total, lang) }))}</p>
 <ul class="lib-list">
@@ -452,7 +452,7 @@ function itemHtml(x, t, lang, folders, account) {
   const title = x.title || t("Untitled");
   const download = x.editable ? `/library/document/${x.id}` : x.raw_url;
   return `<li class="lib-item${live ? "" : " sc-ended"}" id="p-${escapeHtml(x.id)}">
-${live ? `<a class="lib-thumb" href="${escapeHtml(x.url)}"><img src="${escapeHtml(x.thumb_url)}" alt="" loading="lazy" width="${x.width}" height="${x.height}"></a>` : `<span class="lib-thumb"></span>`}
+${live ? `<a class="lib-thumb" href="${escapeHtml(x.url)}" tabindex="-1" aria-hidden="true"><img src="${escapeHtml(x.thumb_url)}" alt="" loading="lazy" width="${x.width}" height="${x.height}"></a>` : `<span class="lib-thumb"></span>`}
 <div class="lib-body">
 <h2 class="lib-title">${escapeHtml(title)}${status ? ` <span class="sc-chip">${escapeHtml(status)}</span>` : ""}${x.editable ? ` <span class="sc-chip">${icon("pencil", 12)}<span>${escapeHtml(t("Editable copy"))}</span></span>` : ""}${soon ? ` <span class="sc-chip warning">${icon("clock", 12)}<span>${escapeHtml(t("Expires {date}", { date: dateText(x.expires_at, lang) }))}</span></span>` : ""}</h2>
 ${live ? `<p class="lib-link"><a href="${escapeHtml(x.url)}">${escapeHtml(x.url)}</a></p>` : ""}
@@ -544,7 +544,7 @@ ${big.length ? `<ul class="biglist">${big.map((b) => {
       : account.purchases ? `<p class="muted cap">${escapeHtml(t("Pro needs an account: sign in from the app with your e-mail address first."))}</p>` : "";
     planBody = `<ul class="benefits">${benefits.map((b) => `<li>${icon("check")}<span>${escapeHtml(b)}</span></li>`).join("")}</ul>
 ${buy}
-<p><a href="${escapeHtml(localPath(lang, "/pricing"))}">${escapeHtml(t("See plans"))}</a></p>`;
+<p class="see-plans"><a href="${escapeHtml(localPath(lang, "/pricing"))}">${escapeHtml(t("See plans"))}</a></p>`;
   }
   const plan = `<section class="cardw" aria-labelledby="pl-t" id="plan">
 <h2 id="pl-t"><span>${escapeHtml(t("Plan"))}</span><span class="sc-chip${account.plan_rank > 0 ? " success" : ""}">${escapeHtml(account.plan_label)}</span></h2>

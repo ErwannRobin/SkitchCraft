@@ -370,7 +370,9 @@ svg.gdot { background: none; box-shadow: none; }
 .libwin.phone #lw-bulk { inset-inline: 8px; }
 @media (max-width: 760px) {
   .wtop { min-height: 56px; padding-inline: 16px; gap: 8px; }
-  .wbrand .bt, .lib-acct span:not(.vh), .lib-end .sc-chip > span:not(:first-of-type) { display: none; }
+  .lib-end .sc-chip > span:not(:first-of-type) { display: none; }
+  /* Not shown, still read out: the names of the two links. */
+  .wbrand .bt, .lib-acct span:not(.vh) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .lw-titletext { border: 0; padding: 0; }
 }
 
@@ -387,7 +389,7 @@ svg.gdot { background: none; box-shadow: none; }
 .lib-count { margin: 0 0 8px; }
 .lib-list { list-style: none; margin: 0; padding: 0; }
 .lib-item { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 16px; padding: 16px 0; border-top: 1px solid var(--sc-border); }
-.lib-item.sc-ended { opacity: .75; }
+.lib-item.sc-ended .lib-thumb { opacity: .6; }
 .lib-thumb { display: grid; place-items: center; width: 160px; height: 120px; border-radius: var(--sc-radius-s); background: repeating-conic-gradient(var(--sc-surface-raised) 0 25%, var(--sc-surface) 0 50%) 0 0 / 12px 12px; overflow: hidden; direction: ltr; }
 .lib-thumb img { max-width: 100%; max-height: 100%; width: auto; height: auto; display: block; }
 .lib-thumb.fold { background: none; color: var(--sc-accent-text); }
@@ -455,6 +457,7 @@ svg.gdot { background: none; box-shadow: none; }
 .devs li:first-child { border-top: 0; }
 .devs b { display: block; font-weight: 600; }
 .devs span { font-size: 14px; color: var(--sc-text-2); }
+.see-plans a { display: inline-block; padding-block: 4px; } /* 24 px to touch, whatever the font */
 .acct .price-line { font-size: 15px; color: var(--sc-text-2); margin: 0 0 12px; }
 .acct .cardw p { margin: 0 0 12px; }
 .acct .cardw p:last-child { margin-bottom: 0; }
