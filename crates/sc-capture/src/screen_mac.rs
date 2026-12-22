@@ -359,6 +359,7 @@ mod tests {
             },
             false,
             None,
+            false,
             &path,
         )
         .unwrap();
