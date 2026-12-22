@@ -20,9 +20,9 @@ const MAX_DISPLAYS: usize = 16;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
-struct CGPoint {
-    x: f64,
-    y: f64,
+pub(crate) struct CGPoint {
+    pub(crate) x: f64,
+    pub(crate) y: f64,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -87,7 +87,7 @@ pub(crate) fn open_permission_settings() -> Result<(), CaptureError> {
 }
 
 /// Mouse position in global points (origin top-left), or `None` when unavailable.
-fn cursor_location() -> Option<CGPoint> {
+pub(crate) fn cursor_location() -> Option<CGPoint> {
     // SAFETY: CGEventCreate(NULL) returns an owned event (or null), released below.
     unsafe {
         let ev = CGEventCreate(std::ptr::null());

@@ -1,11 +1,14 @@
 //! macOS side of the scrolling capture ([`crate::scroll`]): a ScreenCaptureKit stream of the area (macOS 12.3+), up to
-//! 60 frames a second, while the user scrolls it.
+//! 60 frames a second, and CoreGraphics wheel events that scroll it.
+//!
+//! The pointer is put over the area, as a wheel event goes to the window under it, and given its place back at the
+//! end. When the user moves it, they took over: it stays where they put it.
 //!
 //! A fast source matters: the grabs must overlap, so the content may not move more than the area's height between
 //! two of them. `screencapture -R` takes a few tenths of a second per grab, too slow for a hand scroll.
 
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -23,20 +26,25 @@ use objc2_screen_capture_kit::{
     SCContentFilter, SCStream, SCStreamConfiguration, SCStreamOutput, SCStreamOutputType, SCWindow,
 };
 
-use crate::macos::permission;
+use crate::macos::{cursor_location as pointer_at, permission};
 use crate::record::Rect;
-use crate::scroll::{MAX_HEIGHT, ScrollShot, Step, Stitcher};
+use crate::scroll::{Mode, Progress, ScrollShot, Surface};
 use crate::sound_mac::{shareable_content, wait};
 use crate::{CaptureError, Permission};
 
 /// Frames per second at most (the stream only sends a frame when the area changes).
 const FPS: i32 = 60;
-/// Longest wait for the first frame.
-const FIRST: Duration = Duration::from_secs(3);
-/// Wait between two looks for a new frame.
-const POLL: Duration = Duration::from_millis(4);
-/// Frames in a row that do not line up before the user is told the capture lost track.
-const LOST_AFTER: u32 = 6;
+/// Largest wheel event, in points: a longer scroll is sent in pieces, as a trackpad does.
+const WHEEL_PIECE: f64 = 40.0;
+const PIECE_GAP: Duration = Duration::from_millis(4);
+/// Time for the window under the pointer to take it, before the first wheel event.
+const POINTER_SETTLE: Duration = Duration::from_millis(150);
+/// How far the pointer may be from where the capture put it, in points: farther, the user took over.
+const TAKE_OVER: f64 = 12.0;
+/// `kCGScrollEventUnitPixel`.
+const UNIT_PIXEL: u32 = 0;
+/// `kCGHIDEventTap`.
+const HID_TAP: u32 = 0;
 /// Width on the right left out of the matching, in points (an overlay scroll bar shows there while scrolling).
 const SCROLL_BAR: f64 = 16.0;
 /// `kCVPixelFormatType_32BGRA`.
@@ -65,6 +73,64 @@ unsafe extern "C" {
     fn CGDisplayModeGetWidth(mode: *mut c_void) -> usize;
     fn CGDisplayModeGetPixelWidth(mode: *mut c_void) -> usize;
     fn CGDisplayModeRelease(mode: *mut c_void);
+    fn CGEventCreateScrollWheelEvent2(
+        source: *const c_void,
+        units: u32,
+        wheel_count: u32,
+        wheel1: i32,
+        wheel2: i32,
+        wheel3: i32,
+    ) -> *mut c_void;
+    fn CGEventSetLocation(event: *mut c_void, location: CGPoint);
+    fn CGEventPost(tap: u32, event: *mut c_void);
+    fn CGWarpMouseCursorPosition(point: CGPoint) -> i32;
+    fn CGAssociateMouseAndMouseCursorPosition(connected: u32) -> i32;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    fn CFRelease(cf: *const c_void);
+}
+
+/// Where the pointer is (global points).
+fn cursor_location() -> Option<CGPoint> {
+    pointer_at().map(|p| CGPoint::new(p.x, p.y))
+}
+
+/// Puts the pointer at `p` (global points).
+fn warp(p: CGPoint) {
+    // SAFETY: plain C calls with values; re-associating the mouse ends the short freeze that follows a warp.
+    unsafe {
+        CGWarpMouseCursorPosition(p);
+        CGAssociateMouseAndMouseCursorPosition(1);
+    }
+}
+
+/// Turns the wheel over the window under `at` by `points` (positive: towards the end of the content).
+fn wheel(at: CGPoint, points: f64) {
+    let mut left = points.abs().round();
+    while left > 0.0 {
+        let piece = left.min(WHEEL_PIECE);
+        left -= piece;
+        // SAFETY: a new event (or null) that is posted, then released.
+        unsafe {
+            let ev = CGEventCreateScrollWheelEvent2(
+                std::ptr::null(),
+                UNIT_PIXEL,
+                1,
+                (-points.signum() * piece) as i32,
+                0,
+                0,
+            );
+            if ev.is_null() {
+                return;
+            }
+            CGEventSetLocation(ev, at);
+            CGEventPost(HID_TAP, ev);
+            CFRelease(ev);
+        }
+        std::thread::sleep(PIECE_GAP);
+    }
 }
 
 /// True on macOS 12.3 and later (ScreenCaptureKit).
@@ -281,11 +347,58 @@ impl Drop for Grabber {
     }
 }
 
+/// The area while it is captured: its frames, the wheel and the pointer over it.
+struct Area {
+    grabber: Grabber,
+    start: Instant,
+    /// Where the pointer was put, and where it was before; `None` while the user holds it.
+    pointer: Option<(CGPoint, Option<CGPoint>)>,
+}
+
+impl Surface for Area {
+    fn frame(&mut self) -> Option<RgbaImage> {
+        self.grabber.take()
+    }
+
+    fn wheel(&mut self, points: f64) {
+        if let Some((at, _)) = self.pointer {
+            wheel(at, points);
+        }
+    }
+
+    fn taken_over(&mut self) -> bool {
+        if let Some((at, _)) = self.pointer
+            && cursor_location().is_some_and(|p| (p.x - at.x).hypot(p.y - at.y) > TAKE_OVER)
+        {
+            self.pointer = None;
+        }
+        self.pointer.is_none()
+    }
+
+    fn now(&self) -> Duration {
+        self.start.elapsed()
+    }
+
+    fn pause(&mut self, d: Duration) {
+        std::thread::sleep(d);
+    }
+}
+
+impl Drop for Area {
+    fn drop(&mut self) {
+        if !self.taken_over()
+            && let Some((_, Some(before))) = self.pointer
+        {
+            warp(before);
+        }
+    }
+}
+
 pub(crate) fn capture(
     area: Rect,
     done: &AtomicBool,
     cancel: &AtomicBool,
-    progress: &mut dyn FnMut(&Stitcher, bool),
+    progress: Progress<'_>,
 ) -> Result<Option<ScrollShot>, CaptureError> {
     if permission() != Permission::Granted {
         return Err(CaptureError::PermissionDenied);
@@ -298,62 +411,32 @@ pub(crate) fn capture(
     if area.w < 8.0 || area.h < 8.0 {
         return Err(CaptureError::Failed("the area is too small".into()));
     }
-    let grabber = Grabber::start(area).map_err(CaptureError::Failed)?;
-    let start = Instant::now();
-    let first = loop {
-        if cancel.load(Ordering::SeqCst) {
-            return Ok(None);
-        }
-        if let Some(frame) = grabber.take() {
-            break frame;
-        }
-        if start.elapsed() > FIRST {
-            return Err(CaptureError::Failed(
-                "no picture of the area arrived".into(),
-            ));
-        }
-        std::thread::sleep(POLL);
-    };
-    let mut stitcher = Stitcher::new(first, (SCROLL_BAR * grabber.scale).round() as u32);
-    progress(&stitcher, false);
-    let (mut misses, mut complete) = (0u32, true);
-    loop {
-        if cancel.load(Ordering::SeqCst) {
-            return Ok(None);
-        }
-        if done.load(Ordering::SeqCst) {
-            break;
-        }
-        let Some(frame) = grabber.take() else {
-            std::thread::sleep(POLL);
-            continue;
+    let allowed = crate::sized::allowed();
+    // before the first frame: what the pointer lights up is then the same in all of them
+    let pointer = allowed.then(|| {
+        let before = cursor_location();
+        let at = CGPoint {
+            x: (area.x + area.w / 2.0).round(),
+            y: (area.y + area.h / 2.0).round(),
         };
-        match stitcher.push(frame, None) {
-            Step::Moved(_) => {
-                // the new picture also clears the panel's lost hint
-                misses = 0;
-                progress(&stitcher, false);
-            }
-            // scrolled back up, or nothing moved: wait for the content to come back where the picture ends
-            Step::Still | Step::Backwards(_) => {}
-            Step::Lost => {
-                misses += 1;
-                if misses == LOST_AFTER {
-                    progress(&stitcher, true);
-                }
-            }
-        }
-        if stitcher.height() >= MAX_HEIGHT {
-            complete = false;
-            break;
-        }
-    }
-    drop(grabber);
-    if cancel.load(Ordering::SeqCst) {
-        return Ok(None);
-    }
-    Ok(Some(ScrollShot {
-        image: stitcher.finish(MAX_HEIGHT),
-        complete,
-    }))
+        warp(at);
+        std::thread::sleep(POINTER_SETTLE);
+        (at, before)
+    });
+    let grabber = Grabber::start(area).map_err(CaptureError::Failed)?;
+    let scale = grabber.scale;
+    let mut area = Area {
+        grabber,
+        start: Instant::now(),
+        pointer,
+    };
+    crate::scroll::run(
+        &mut area,
+        if allowed { Mode::Auto } else { Mode::Denied },
+        scale,
+        (SCROLL_BAR * scale).round() as u32,
+        done,
+        cancel,
+        progress,
+    )
 }
