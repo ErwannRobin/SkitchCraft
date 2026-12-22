@@ -1,12 +1,14 @@
-// One transparent full-screen window per monitor (label `rec-region-<n>`) where the area of a screen recording is
-// or a region screenshot is dragged (a screenshot also offers the last area: a click on it or Enter captures it
-// again, a drag moves it, Esc takes it away), or (Record a window) where a window is clicked: the window under the pointer is outlined.
+// One transparent full-screen window per monitor (label `rec-region-<n>`) where the area of a screen recording or of a
+// screenshot is dragged, or where a window is clicked (the window under the pointer is outlined). A screenshot also
+// offers the last area: a click on it or Enter captures it again, a drag moves it, Esc takes it away; and Space goes
+// from an area to a window and back. During a drag, Shift gives the area a common shape and Space held moves it.
 // Esc or a right click cancels; releasing the mouse after a drag picks the area.
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import type { Backend } from '../lib/backend';
 import type { PickedRect, PickWindow, RegionOffer } from '../lib/types';
-import { moveInside } from './region';
+import { isMacPlatform } from '../lib/shortcuts';
+import { moveInside, shapedRect } from './region';
 import { Corners } from './Corners';
 import './record.css';
 
@@ -29,7 +31,7 @@ export function windowAt(list: PickWindow[], p: Pt, w: number, h: number): PickW
   if (!hit) return null;
   const x0 = Math.max(0, hit.rect.x), y0 = Math.max(0, hit.rect.y);
   const x1 = Math.min(w, hit.rect.x + hit.rect.w), y1 = Math.min(h, hit.rect.y + hit.rect.h);
-  return x1 - x0 >= MIN_SIZE && y1 - y0 >= MIN_SIZE ? { title: hit.title, rect: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } } : null;
+  return x1 - x0 >= MIN_SIZE && y1 - y0 >= MIN_SIZE ? { id: hit.id, title: hit.title, rect: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } } : null;
 }
 
 /** The point is inside the rectangle. */
@@ -57,35 +59,62 @@ export function hintPlace(r: PickedRect, w: number, h: number): Pt {
 }
 
 export function RegionPicker({ backend }: { backend: Backend }) {
-  // Record a window: the windows to pick from (null: drag a region)
+  // a window is clicked: the windows to pick from (null: a region is dragged, or the list is on its way)
   const [windows, setWindows] = useState<PickWindow[] | null>(null);
   const [hover, setHover] = useState<PickWindow | null>(null);
-  useEffect(() => { void backend.recordWindows().then(setWindows).catch(() => setWindows(null)); }, [backend]);
+  /** Where the pointer is, to outline the window under it as soon as the list comes. */
+  const pointer = useRef<Pt | null>(null);
   // what the area is for (null while unknown: no hint yet)
   const [offer, setOffer] = useState<RegionOffer | null>(null);
   useEffect(() => {
-    const load = () => { void backend.regionOffer().then(setOffer).catch(() => setOffer({ capture: false, again: false, last: null })); };
+    let asked = 0;
+    const load = () => {
+      const n = ++asked;
+      void backend.regionOffer().catch(() => ({ capture: false, window: false, switch: false, again: false, last: null })).then((o) => {
+        if (n !== asked) return;
+        setOffer(o);
+        if (o.window) { setStart(null); setEnd(null); }
+      });
+      void backend.recordWindows().catch(() => null).then((list) => {
+        if (n !== asked) return;
+        setWindows(list);
+        setHover(list && pointer.current ? windowAt(list, pointer.current, window.innerWidth, window.innerHeight) : null);
+      });
+    };
     load();
-    // Esc on any overlay took the last area away: a drag of it ends too
-    const off = backend.onRegionOffer(() => { setStart(null); setEnd(null); setMoving(false); load(); });
-    return () => { void off.then((f) => f()); };
+    // Esc on any overlay took the last area away, or Space changed what is picked: a drag ends too
+    const off = backend.onRegionOffer(() => { setStart(null); setEnd(null); setMoving(false); setWindows(null); setHover(null); load(); });
+    return () => { asked = -1; void off.then((f) => f()); };
   }, [backend]);
   // macOS keeps this window unfocused (so a full-screen app stays on screen): the webview then sees no pointer moves,
   // and the backend says where the pointer is
   useEffect(() => {
-    if (!windows) return;
-    const off = backend.onRecordPointer((p) => setHover(p ? windowAt(windows, p, window.innerWidth, window.innerHeight) : null));
+    const off = backend.onRecordPointer((p) => {
+      pointer.current = p;
+      if (windows) setHover(p ? windowAt(windows, p, window.innerWidth, window.innerHeight) : null);
+    });
     return () => { void off.then((f) => f()); };
   }, [backend, windows]);
   const [start, setStart] = useState<Pt | null>(null);
   const [end, setEnd] = useState<Pt | null>(null);
   /** The drag started on the last area: it moves it. */
   const [moving, setMoving] = useState(false);
+  /** Shift is down: the dragged area takes a common shape. */
+  const [snap, setSnap] = useState(false);
+  /** Space is held during a drag: the pointer moves the area. */
+  const [carry, setCarry] = useState(false);
+  const dragging = start !== null && !moving;
+  const pressed = start !== null;
+  useEffect(() => { void backend.regionDragging(pressed).catch(() => {}); if (!pressed) setCarry(false); }, [backend, pressed]);
+  useEffect(() => {
+    const off = backend.onRegionSpace((down) => { if (dragging) setCarry(down); });
+    return () => { void off.then((f) => f()); };
+  }, [backend, dragging]);
   const done = useRef(false);
-  const finish = (rect: PickedRect | null) => {
+  const finish = (rect: PickedRect | null, windowId?: number) => {
     if (done.current) return;
     done.current = true;
-    void backend.recordRegionPicked(rect);
+    void backend.recordRegionPicked(rect, windowId);
   };
   const again = () => {
     if (done.current) return;
@@ -94,28 +123,46 @@ export function RegionPicker({ backend }: { backend: Backend }) {
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat) return;
+      if (e.key === 'Shift') { setSnap(e.type === 'keydown'); return; }
+      if (e.key === ' ') {
+        e.preventDefault();
+        if (e.type === 'keyup') setCarry(false);
+        else if (dragging) setCarry(true);
+        else if (!e.repeat && !start && offer?.switch) void backend.regionSwitch();
+        return;
+      }
+      if (e.repeat || e.type !== 'keydown') return;
       if (e.key === 'Escape') { if (offer?.again) void backend.regionEscape(); else finish(null); }
       else if (e.key === 'Enter' && offer?.again && !start) again();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); };
   });
-  const rect = start && end && !moving ? normalizeRect(start, end) : null;
-  if (windows) {
-    const at = (e: { clientX: number; clientY: number }) => windowAt(windows, { x: e.clientX, y: e.clientY }, window.innerWidth, window.innerHeight);
+  // a capture counts in points on macOS, in pixels elsewhere
+  const shaped = start && end && !moving && snap ? shapedRect(start, end, window.innerWidth, window.innerHeight, isMacPlatform() ? 1 : 1 / devicePixelRatio) : null;
+  const rect = shaped?.rect ?? (start && end && !moving ? normalizeRect(start, end) : null);
+  if (offer?.window) {
+    const at = (e: { clientX: number; clientY: number }) => {
+      pointer.current = { x: e.clientX, y: e.clientY };
+      return windows && windowAt(windows, pointer.current, window.innerWidth, window.innerHeight);
+    };
     return (
       <div className="rec-region rec-window-pick"
         onContextMenu={(e) => { e.preventDefault(); finish(null); }}
         onPointerMove={(e) => setHover(at(e))}
-        onPointerDown={(e) => { if (e.button !== 0) return; const w = at(e); if (w) finish(w.rect); }}>
-        {hover ? (
+        onPointerDown={(e) => { if (e.button !== 0) return; const w = at(e); if (w) finish(w.rect, w.id); }}>
+        {hover && (
           <div className="rec-region-box" style={{ left: hover.rect.x, top: hover.rect.y, width: hover.rect.w, height: hover.rect.h }}>
             <Corners />
             {hover.title && <span className="rec-window-title">{hover.title}</span>}
           </div>
-        ) : (
-          <div className="rec-region-hint">{t('Click a window to record it. Esc cancels.')}</div>
+        )}
+        {(!hover || offer.switch) && (
+          <div className={`rec-region-hint keys${hover ? ' low' : ''}`}>
+            {offer.capture ? t('Click a window to capture it. Esc cancels.') : t('Click a window to record it. Esc cancels.')}
+            {offer.switch && <span>{t('Press Space to choose an area.')}</span>}
+          </div>
         )}
       </div>
     );
@@ -134,9 +181,21 @@ export function RegionPicker({ backend }: { backend: Backend }) {
         if (e.button !== 0) return;
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
         const p = { x: e.clientX, y: e.clientY };
-        setStart(p); setEnd(p); setMoving(!!last && inRect(p, last));
+        pointer.current = p;
+        setSnap(e.shiftKey); setStart(p); setEnd(p); setMoving(!!last && inRect(p, last));
       }}
-      onPointerMove={(e) => { if (start) setEnd({ x: e.clientX, y: e.clientY }); }}
+      onPointerMove={(e) => {
+        const p = { x: e.clientX, y: e.clientY }, from = pointer.current;
+        pointer.current = p;
+        // macOS: these windows get no key events, but the pointer's say that Shift is down
+        setSnap(e.shiftKey);
+        if (!start || !end) return;
+        if (carry && from) {
+          const r = normalizeRect(start, end), to = moveInside(r, p.x - from.x, p.y - from.y, window.innerWidth, window.innerHeight);
+          const by = { x: to.x - r.x, y: to.y - r.y };
+          setStart({ x: start.x + by.x, y: start.y + by.y }); setEnd({ x: end.x + by.x, y: end.y + by.y });
+        } else setEnd(p);
+      }}
       onPointerUp={() => {
         if (rect && big) { finish(rect); return; }
         if (moving && !shift) { again(); return; }
@@ -150,10 +209,14 @@ export function RegionPicker({ backend }: { backend: Backend }) {
       {box ? (
         <div className={`rec-region-box${last && !big ? ' last' : ''}`} style={{ left: box.x, top: box.y, width: box.w, height: box.h }}>
           <Corners />
-          <span className={`rec-region-size${box.y < LABEL_ROOM ? ' below' : ''}`}>{Math.round(box.w * devicePixelRatio)} × {Math.round(box.h * devicePixelRatio)}</span>
+          <span className={`rec-region-size${box.y < LABEL_ROOM ? ' below' : ''}`}>{Math.round(box.w * devicePixelRatio)} × {Math.round(box.h * devicePixelRatio)}{shaped && box === rect && ` · ${shaped.shape}`}</span>
         </div>
       ) : offer && (
-        <div className="rec-region-hint">{offer.capture ? t('Drag to choose the area to capture. Esc cancels.') : t('Drag to choose the area to record. Esc cancels.')}</div>
+        <div className="rec-region-hint keys">
+          {offer.capture ? t('Drag to choose the area to capture. Esc cancels.') : t('Drag to choose the area to record. Esc cancels.')}
+          <span>{t('Hold Shift while dragging for a common shape, such as 16:9.')}</span>
+          {offer.switch && <span>{t('Press Space to choose a window.')}</span>}
+        </div>
       )}
       {hint && (
         <div className="rec-region-hint last" style={{ left: hint.x, top: hint.y }}>

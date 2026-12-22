@@ -240,8 +240,8 @@ export interface Backend {
   /** Opens System Settings ▸ Privacy & Security ▸ Screen Recording (macOS). */
   openCaptureSettings(): Promise<void>;
   /** Captures and opens the pixels as a derived document; null when the user dismissed the picker. */
-  /** `delay` (seconds): a timed capture, with a countdown first. */
-  captureScreen(mode: CaptureMode, hideWindow: boolean, delay?: number): Promise<ImageSummary | null>;
+  /** `delay` (seconds): a timed capture, with a countdown first. `systemPicker`: pick with the system's tool, not on the app's overlays. */
+  captureScreen(mode: CaptureMode, hideWindow: boolean, delay?: number, systemPicker?: boolean): Promise<ImageSummary | null>;
   /** This window as it is on screen (for a bug report), as a new document. */
   captureAppWindow(): Promise<ImageSummary | null>;
   /** Other apps' windows that "Capture sized window" can resize, front to back. */
@@ -289,7 +289,13 @@ export interface Backend {
   regionMoved(dx: number, dy: number): Promise<RegionOffer>;
   /** In a region overlay, Esc: takes the offered area away, or dismisses the picker when there is none. */
   regionEscape(): Promise<void>;
-  /** The offered area was taken away (all region overlays). */
+  /** In a region overlay, Space: from a region to a window and back (`onRegionOffer` follows). */
+  regionSwitch(): Promise<void>;
+  /** In a region overlay: a region is being dragged (macOS: Space then comes through `onRegionSpace`). */
+  regionDragging(on: boolean): Promise<void>;
+  /** Space pressed or released during a drag, where the overlays are not focused (macOS). */
+  onRegionSpace(cb: (down: boolean) => void): Promise<() => void>;
+  /** The offered area was taken away, or the overlays now pick something else (all region overlays). */
   onRegionOffer(cb: () => void): Promise<() => void>;
   stopRecording(): Promise<void>;
   /** Pauses (true) or resumes (false) the recording; the state follows through `onRecordState`. */
@@ -300,8 +306,8 @@ export interface Backend {
   onRecordState(cb: (s: RecordState) => void): Promise<() => void>;
   /** Ends the recording (or its area picker) without saving. */
   cancelRecording(): Promise<void>;
-  /** The region picker window's answer (CSS pixels of that window), null when dismissed. */
-  recordRegionPicked(rect: PickedRect | null): Promise<void>;
+  /** The region picker window's answer (CSS pixels of that window), null when dismissed. `windowId`: the clicked window. */
+  recordRegionPicked(rect: PickedRect | null, windowId?: number): Promise<void>;
   /** A screen picker window's answer: true records that window's monitor, false dismisses the picker. */
   recordScreenPicked(chosen: boolean): Promise<void>;
   /** While the screen picker is open: the index of the monitor under the pointer (all windows). */
@@ -684,7 +690,7 @@ class TauriBackend implements Backend {
   capturePermission() { return this.inv!<CapturePermission>('capture_permission', {}); }
   requestCapturePermission() { return this.inv!<CapturePermission>('request_capture_permission', {}); }
   async openCaptureSettings() { await this.inv!('open_capture_settings', {}); }
-  captureScreen(mode: CaptureMode, hideWindow: boolean, delay?: number) { return this.inv!<ImageSummary | null>('capture_screen', { mode, hideWindow, delay }); }
+  captureScreen(mode: CaptureMode, hideWindow: boolean, delay?: number, systemPicker?: boolean) { return this.inv!<ImageSummary | null>('capture_screen', { mode, hideWindow, delay, systemPicker }); }
   captureAppWindow() { return this.inv!<ImageSummary | null>('capture_app_window', {}); }
   sizableWindows() { return this.inv!<SizableWindow[]>('sizable_windows', {}); }
   captureWindowAtSize(id: number, width: number, height: number, restore: boolean, hideWindow: boolean) { return this.inv!<SizedCapture>('capture_window_at_size', { id, width, height, restore, hideWindow }); }
@@ -709,12 +715,15 @@ class TauriBackend implements Backend {
   regionMoved(dx: number, dy: number) { return this.inv!<RegionOffer>('region_moved', { dx, dy }); }
   async regionEscape() { await this.inv!('region_escape', {}); }
   onRegionOffer(cb: () => void) { return this.listenAll<null>('region-offer', () => cb()); }
+  async regionSwitch() { await this.inv!('region_switch', {}); }
+  async regionDragging(on: boolean) { await this.inv!('region_dragging', { on }); }
+  onRegionSpace(cb: (down: boolean) => void) { return this.listenAll<boolean>('region-space', cb); }
   async stopRecording() { await this.inv!('stop_recording', {}); }
   async pauseRecording(paused: boolean) { await this.inv!('pause_recording', { paused }); }
   recordStatus() { return this.inv!<RecordState | null>('record_status', {}); }
   onRecordState(cb: (s: RecordState) => void) { return this.listenAll<RecordState>('record-state', cb); }
   async cancelRecording() { await this.inv!('cancel_recording', {}); }
-  async recordRegionPicked(rect: PickedRect | null) { await this.inv!('record_region_picked', { rect }); }
+  async recordRegionPicked(rect: PickedRect | null, windowId?: number) { await this.inv!('record_region_picked', { rect, windowId: windowId ?? null }); }
   async recordScreenPicked(chosen: boolean) { await this.inv!('record_screen_picked', { chosen }); }
   onRecordHover(cb: (index: number) => void) { return this.listenAll<number>('record-hover', cb); }
   onRecordPointer(cb: (at: PointerAt) => void) { return this.listenHere<PointerAt>('record-pointer', cb); }
@@ -1734,7 +1743,7 @@ class MockBackend implements Backend {
         videoSystemPicker: true, videoAudio: video && !!navigator.mediaDevices?.getUserMedia, videoSystemAudio: video, videoHidePointer: false, sizedWindow: false };
     }
     const none = this.store.get('noCapturer', false);
-    return { platform: none ? 'linux' : 'other', modes: none ? [] : ['region', 'window', 'screen'], systemPicker: false, notes: ['Browser mock: captures are synthetic'], videoModes: this.store.get('noRecorder', false) ? [] : ['region', 'screen'], videoSystemPicker: false, videoAudio: true, videoSystemAudio: true, videoHidePointer: true, sizedWindow: true };
+    return { platform: none ? 'linux' : 'other', modes: none ? [] : ['region', 'window', 'screen'], systemPicker: false, appPicker: !none, notes: ['Browser mock: captures are synthetic'], videoModes: this.store.get('noRecorder', false) ? [] : ['region', 'screen'], videoSystemPicker: false, videoAudio: true, videoSystemAudio: true, videoHidePointer: true, sizedWindow: true };
   }
   async capturePermission(): Promise<CapturePermission> { return this.store.get<CapturePermission>('permission', 'granted'); }
   async screenCount() { return this.store.get('screens', 1); }
@@ -1821,18 +1830,21 @@ class MockBackend implements Backend {
   }
   /** Mock: `?window=rec-region-0&pickWindow=1` previews the window picker with two fake windows. */
   async recordWindows(): Promise<PickWindow[] | null> {
-    if (new URLSearchParams(location.search).get('pickWindow') !== '1') return null;
-    return [{ rect: { x: 120, y: 80, w: 640, h: 420 }, title: 'Safari — Start' }, { rect: { x: 520, y: 300, w: 700, h: 380 }, title: 'Terminal' }];
+    if (!this.mockPicksWindow()) return null;
+    return [{ id: 1, rect: { x: 120, y: 80, w: 640, h: 420 }, title: 'Safari — Start' }, { id: 2, rect: { x: 520, y: 300, w: 700, h: 380 }, title: 'Terminal' }];
   }
   /** Mock: `?window=rec-region-0&capture=1` previews the area of a screenshot, `&last=x,y,w,h` with the last one offered. */
   private mockRegion: PickedRect | null | undefined;
+  private mockWindow: boolean | undefined;
+  private mockPicksWindow() { return (this.mockWindow ??= new URLSearchParams(location.search).get('pickWindow') === '1'); }
   async regionOffer(): Promise<RegionOffer> {
     const q = new URLSearchParams(location.search);
     if (this.mockRegion === undefined) {
       const [x, y, w, h] = (q.get('last') ?? '').split(',').map(Number);
       this.mockRegion = h > 0 ? { x, y, w, h } : null;
     }
-    return { capture: q.get('capture') === '1', again: !!this.mockRegion, last: this.mockRegion };
+    const capture = q.get('capture') === '1', window = this.mockPicksWindow(), last = window ? null : this.mockRegion;
+    return { capture, window, switch: capture, again: !!last, last };
   }
   async regionMoved(dx: number, dy: number) {
     const r = this.mockRegion;
@@ -1841,6 +1853,9 @@ class MockBackend implements Backend {
   }
   async regionEscape() { this.mockRegion = null; this.emit('region-offer', null); }
   onRegionOffer(cb: () => void) { return this.on<null>('region-offer', () => cb()); }
+  async regionSwitch() { this.mockWindow = !this.mockPicksWindow(); this.emit('region-offer', null); }
+  async regionDragging() {}
+  onRegionSpace() { return Promise.resolve(() => {}); }
   async captureRegionAgain() {}
   /** A real recording: the screen, window or tab picked in the browser's dialog, with the sounds asked for. */
   private async recordInBrowser(mode: CaptureMode, options?: RecordOptions): Promise<string | null> {

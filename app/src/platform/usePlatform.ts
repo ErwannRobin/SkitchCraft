@@ -9,7 +9,7 @@ import type { Command, WheelMode } from '../ui/commands';
 import type { NotifyType } from '../ui/notifications';
 import { isTextField, menuCommandId, routeMenuCommand } from './menuRouting';
 import { PlatformUI } from './PlatformUI';
-import { COPY_CAPTURE_PREF } from './SettingsSheet';
+import { COPY_CAPTURE_PREF, SYSTEM_PICKER_PREF } from './SettingsSheet';
 import { migrateLegacyRecents } from './recents';
 import { loadRecordOptions } from '../record/studio';
 import type { SizedRequest } from './SizedCaptureSheet';
@@ -197,7 +197,8 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
         if ((await backend.capturePermission()) === 'denied') { showPermission(mode); return; }
         setCapturing(mode);
         const hide = hideWindow || ((await backend.prefGet<boolean>('capture.hideWindow')) ?? true);
-        const summary = await backend.captureScreen(mode, hide, delay || undefined);
+        const system = (await backend.prefGet<boolean>(SYSTEM_PICKER_PREF)) ?? false;
+        const summary = await backend.captureScreen(mode, hide, delay || undefined, system);
         if (!summary) return;
         const copied = await copyCapture(summary);
         if (await hostRef.current.showDocument(summary, 'capture')) notify('capture', 'Screenshot captured', copied ? t('Copied to the clipboard') : undefined);

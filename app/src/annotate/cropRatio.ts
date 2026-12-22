@@ -107,8 +107,9 @@ export function cropCursor(press: ReturnType<typeof cropPress>): string | null {
   return press.t === 'resize' ? RESIZE_CURSORS[press.handle] : press.t === 'move' ? 'move' : null;
 }
 
-/** Ratios ⇧ snaps a free crop to (like a rectangle's): 1:1, 4:3, 3:2, 16:9, 2:1, each way round. */
-const SNAP_RATIOS = [1, 4 / 3, 3 / 2, 16 / 9, 2].flatMap((r) => (r === 1 ? [1] : [r, 1 / r]));
+/** The shapes ⇧ snaps to (a free crop, the area of a capture), each way round. */
+export const SNAP_SHAPES: readonly (readonly [number, number])[] = [[1, 1], [4, 3], [3, 2], [16, 9], [2, 1]];
+const SNAP_RATIOS = SNAP_SHAPES.flatMap(([w, h]) => (w === h ? [1] : [w / h, h / w]));
 
 /** The snap ratio nearest to a `width` x `height` box (compared on a log scale, so 2:1 and 1:2 are as far from 1:1). */
 export function nearestSnapRatio(width: number, height: number): number {

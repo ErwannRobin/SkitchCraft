@@ -85,9 +85,8 @@ pub struct RecordState {
     active: AtomicBool,
     stop: Arc<AtomicBool>,
     cancel: Arc<AtomicBool>,
-    /// Where a region overlay sends its monitor index and the dragged region (physical pixels), `None` when
-    /// dismissed.
-    picked: Answer<(usize, PhysRect)>,
+    /// Where a region overlay sends the dragged region or the clicked window, `None` when dismissed.
+    picked: Answer<OverlayPick>,
     /// Where a screen overlay sends the index of the clicked monitor, `None` when dismissed.
     screen_picked: Answer<usize>,
     /// Asked for by the bar or the main window: pause (true) or record (false). A recording starts paused.
@@ -102,7 +101,9 @@ pub struct RecordState {
     pointer: Arc<Mutex<Pointer>>,
     /// The region overlays pick a window (a click) instead of a dragged region.
     window_pick: AtomicBool,
-    /// The region overlays pick the area of a screenshot, not of a recording ([`RegionPicking`]).
+    /// A region is being dragged on an overlay: Space then moves it, instead of picking a window.
+    dragging: AtomicBool,
+    /// The overlays pick what a screenshot takes, not a recording ([`Picking`]).
     region: Mutex<Option<RegionOffer>>,
     /// The label of the window that started the recording, when it is hidden for it (not offered as a window).
     hidden: Mutex<Option<String>>,
@@ -110,6 +111,24 @@ pub struct RecordState {
     clock: Arc<Mutex<Option<Clock>>>,
     /// The studio of the running recording (`None` when none runs).
     studio: Mutex<Option<Studio>>,
+}
+
+/// A region overlay's answer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct OverlayPick {
+    /// The index of its monitor.
+    screen: usize,
+    rect: PhysRect,
+    /// The clicked window's id (`None`: a dragged region).
+    window: Option<u64>,
+}
+
+/// What was picked for a screenshot (rectangles in the units of [`sc_capture::capture_rect`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Picked {
+    Region(RegionPick),
+    Window { id: u64, rect: Rect },
+    Screen(Rect),
 }
 
 /// The area of a region screenshot, and the screen it was picked on.
@@ -412,6 +431,7 @@ impl Drop for Reset<'_> {
             *s = None;
         }
         self.0.window_pick.store(false, Ordering::SeqCst);
+        self.0.dragging.store(false, Ordering::SeqCst);
         if let Ok(mut r) = self.0.region.lock() {
             *r = None;
         }
@@ -658,7 +678,7 @@ async fn pick<T: Send + 'static>(
 ) -> Result<Option<T>, CmdError> {
     // the screen picker highlights the screen under the pointer; a region drag must keep its window focused
     let follow_pointer = prefix == SCREEN_PREFIX;
-    let keys = (!FOCUS_PICKERS).then(|| PickerKeys::register(app, cancel.clone()));
+    let keys = (!FOCUS_PICKERS).then(|| PickerKeys::register(app, prefix, cancel.clone()));
     let (tx, rx) = channel();
     *slot
         .lock()
@@ -734,12 +754,13 @@ async fn pick<T: Send + 'static>(
     picked
 }
 
-/// The pickers' keys as global shortcuts while the unfocused pickers are open: Esc does what it does in a picker (it cancels, or takes the offered area away first),
-/// and Enter captures the last area again when one is offered.
+/// The pickers' keys as global shortcuts while the unfocused pickers are open: Esc does what it does in a picker (it
+/// cancels, or takes the offered area away first), Enter captures the last area again when one is offered, and Space
+/// switches between a region and a window ([`space`]).
 struct PickerKeys(Vec<&'static str>);
 
 impl PickerKeys {
-    fn register(app: &AppHandle, cancel: Arc<AtomicBool>) -> Self {
+    fn register(app: &AppHandle, prefix: &str, cancel: Arc<AtomicBool>) -> Self {
         let mut keys = Vec::new();
         if on_key(app, "Escape", move |app| {
             if !clear_offered_region(app) {
@@ -748,8 +769,13 @@ impl PickerKeys {
         }) {
             keys.push("Escape");
         }
-        if offered_region(app).is_some() && on_key(app, "Enter", pick_last_region) {
-            keys.push("Enter");
+        if prefix == REGION_PREFIX {
+            if last_region(app).is_some() && on_key(app, "Enter", pick_last_region) {
+                keys.push("Enter");
+            }
+            if on_key_change(app, "Space", space) {
+                keys.push("Space");
+            }
         }
         Self(keys)
     }
@@ -768,13 +794,25 @@ fn on_key(
     key: &'static str,
     f: impl Fn(&AppHandle) + Send + Sync + 'static,
 ) -> bool {
+    on_key_change(app, key, move |app, down| {
+        if down {
+            f(app);
+        }
+    })
+}
+
+/// Runs `f` when `key` is pressed (true) and released (false), whatever app has the focus; false when the key cannot be
+/// taken.
+fn on_key_change(
+    app: &AppHandle,
+    key: &'static str,
+    f: impl Fn(&AppHandle, bool) + Send + Sync + 'static,
+) -> bool {
     use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
     let gs = app.global_shortcut();
     let _ = gs.unregister(key);
     gs.on_shortcut(key, move |app, _, e| {
-        if e.state == ShortcutState::Pressed {
-            f(app);
-        }
+        f(app, e.state == ShortcutState::Pressed);
     })
     .map_err(|e| log::warn!("{key} while picking: {e}"))
     .is_ok()
@@ -957,7 +995,7 @@ pub(crate) fn open_countdown(
     }
     Countdown {
         app: app.clone(),
-        escape: Some(PickerKeys::register(app, cancel)),
+        escape: Some(PickerKeys::register(app, COUNTDOWN_LABEL, cancel)),
     }
 }
 
@@ -1410,8 +1448,8 @@ async fn run(
         )
         .await?;
         let Some((m, r)) = picked
-            .filter(|(_, r)| r.w >= 2.0 && r.h >= 2.0)
-            .and_then(|(i, r)| Some((monitors.get(i)?, r)))
+            .filter(OverlayPick::is_real)
+            .and_then(|p| Some((monitors.get(p.screen)?, p.rect)))
         else {
             return Ok(None);
         };
@@ -1595,16 +1633,27 @@ async fn pause(d: Duration) {
     let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(d)).await;
 }
 
-/// The region overlays open for a screenshot. They share the recording's: neither starts while the other is on.
-/// Dropped, it closes them and frees them for the next one.
-pub struct RegionPicking(AppHandle);
+impl OverlayPick {
+    /// Big enough to be one.
+    fn is_real(&self) -> bool {
+        self.rect.w >= 2.0 && self.rect.h >= 2.0
+    }
+}
 
-impl RegionPicking {
-    /// `None` while a recording is set up or runs.
-    pub fn begin(app: &AppHandle) -> Option<Self> {
+/// The picker overlays open for a screenshot. They share the recording's: neither starts while the other is on.
+/// Dropped, it closes them and frees them for the next one.
+pub struct Picking(AppHandle);
+
+impl Picking {
+    /// `None` while a recording is set up or runs. `hidden`: the label of the window that hides for the capture (not
+    /// offered as a window).
+    pub fn begin(app: &AppHandle, hidden: Option<&str>) -> Option<Self> {
         let state = app.try_state::<RecordState>()?;
         if state.busy.swap(true, Ordering::SeqCst) {
             return None;
+        }
+        if let Ok(mut h) = state.hidden.lock() {
+            *h = hidden.map(str::to_owned);
         }
         // over another app's full-screen Space: see `record_screen`
         #[cfg(target_os = "macos")]
@@ -1612,14 +1661,16 @@ impl RegionPicking {
         Some(Self(app.clone()))
     }
 
-    /// Lets the user drag an area, or take `last` again when its screen is still there; `None` when dismissed. The
-    /// overlays have left the screen when it returns.
+    /// Lets the user pick what `mode` says: click a screen, or drag an area (or take `last` again when its screen is
+    /// still there) or click a window, Space going from one to the other. `None` when dismissed. The overlays have left
+    /// the screen when it returns.
     pub async fn pick(
         &self,
         window: &WebviewWindow,
+        mode: CaptureMode,
         last: Option<RegionPick>,
         cancel: &Arc<AtomicBool>,
-    ) -> Result<Option<RegionPick>, CmdError> {
+    ) -> Result<Option<Picked>, CmdError> {
         let app = &self.0;
         let state = app.state::<RecordState>();
         let here = monitor_here(app, window)
@@ -1635,24 +1686,50 @@ impl RegionPicking {
                 screen: last.map(|l| l.screen),
             });
         }
-        let picked = pick(
-            app,
-            &state.picked,
-            REGION_PREFIX,
-            "Capture a region",
-            &monitors,
-            &here,
-            cancel,
-        )
-        .await?;
-        let picked = picked
-            .filter(|(_, r)| r.w >= 2.0 && r.h >= 2.0)
-            .and_then(|(i, rect)| {
-                Some(RegionPick {
-                    screen: *screens.get(i)?,
-                    rect,
+        state
+            .window_pick
+            .store(mode == CaptureMode::Window, Ordering::SeqCst);
+        let picked = if mode == CaptureMode::Screen {
+            pick(
+                app,
+                &state.screen_picked,
+                SCREEN_PREFIX,
+                "Capture a screen",
+                &monitors,
+                &here,
+                cancel,
+            )
+            .await?
+            .and_then(|i| Some(Picked::Screen(screens.get(i)?.units())))
+        } else {
+            pick(
+                app,
+                &state.picked,
+                REGION_PREFIX,
+                if mode == CaptureMode::Window {
+                    "Capture a window"
+                } else {
+                    "Capture a region"
+                },
+                &monitors,
+                &here,
+                cancel,
+            )
+            .await?
+            .filter(OverlayPick::is_real)
+            .and_then(|p| {
+                Some(match p.window {
+                    Some(id) => Picked::Window {
+                        id,
+                        rect: p.rect.units(),
+                    },
+                    None => Picked::Region(RegionPick {
+                        screen: *screens.get(p.screen)?,
+                        rect: p.rect,
+                    }),
                 })
-            });
+            })
+        };
         if picked.is_some() {
             pause(HIDE_DELAY).await;
         }
@@ -1660,12 +1737,44 @@ impl RegionPicking {
     }
 }
 
-impl Drop for RegionPicking {
+impl Drop for Picking {
     fn drop(&mut self) {
         close_overlays(&self.0, REGION_PREFIX);
+        close_overlays(&self.0, SCREEN_PREFIX);
         drop(Reset(&self.0.state::<RecordState>()));
         crate::tray::sync_dock(&self.0);
     }
+}
+
+/// A screenshot's overlays go from a region to a window and back. Not a recording's, nor where windows cannot be listed.
+fn switch_pick(app: &AppHandle) {
+    let state = app.state::<RecordState>();
+    if state.region.lock().is_ok_and(|r| r.is_some()) && sc_capture::window_list::available() {
+        state.window_pick.fetch_xor(true, Ordering::SeqCst);
+        let _ = app.emit("region-offer", ());
+    }
+}
+
+/// Space while the unfocused region overlays are open: moves the region while it is dragged (the overlay does it), else
+/// switches between a region and a window.
+fn space(app: &AppHandle, down: bool) {
+    if app.state::<RecordState>().dragging.load(Ordering::SeqCst) {
+        let _ = app.emit("region-space", down);
+    } else if down {
+        switch_pick(app);
+    }
+}
+
+/// A focused region overlay's Space, when no region is being dragged.
+#[tauri::command]
+pub fn region_switch(app: AppHandle) {
+    switch_pick(&app);
+}
+
+/// A region overlay says when a region is being dragged on it.
+#[tauri::command]
+pub fn region_dragging(state: tauri::State<'_, RecordState>, on: bool) {
+    state.dragging.store(on, Ordering::SeqCst);
 }
 
 /// The last area and the index of its screen in `screens`; `None` when that screen is gone, moved or changed size.
@@ -1674,11 +1783,20 @@ fn still_on_screen(last: &RegionPick, screens: &[PhysRect]) -> Option<(usize, Ph
     Some((i, last.rect))
 }
 
-/// The last area the open region overlays offer to capture again.
-fn offered_region(app: &AppHandle) -> Option<(usize, PhysRect)> {
+/// The last area, while it is still there to be offered.
+fn last_region(app: &AppHandle) -> Option<(usize, PhysRect)> {
     let state = app.try_state::<RecordState>()?;
     let offer = *state.region.lock().ok()?;
     offer?.last
+}
+
+/// The last area the open region overlays offer to capture again (not while they pick a window).
+fn offered_region(app: &AppHandle) -> Option<(usize, PhysRect)> {
+    let state = app.try_state::<RecordState>()?;
+    if state.window_pick.load(Ordering::SeqCst) {
+        return None;
+    }
+    last_region(app)
 }
 
 /// Esc while the last area is offered: takes it away and tells the overlays. False when none was offered (Esc then
@@ -1687,6 +1805,9 @@ fn clear_offered_region(app: &AppHandle) -> bool {
     let Some(state) = app.try_state::<RecordState>() else {
         return false;
     };
+    if state.window_pick.load(Ordering::SeqCst) {
+        return false;
+    }
     let cleared = state
         .region
         .lock()
@@ -1753,12 +1874,16 @@ pub fn region_escape(app: AppHandle, state: tauri::State<'_, RecordState>) {
 
 /// Answers the region overlays with the offered area, where it is now.
 fn pick_last_region(app: &AppHandle) {
-    let Some(last) = offered_region(app) else {
+    let Some((screen, rect)) = offered_region(app) else {
         return;
     };
     let state = app.state::<RecordState>();
     if let Some(tx) = state.picked.lock().ok().and_then(|mut p| p.take()) {
-        let _ = tx.send(Some(last));
+        let _ = tx.send(Some(OverlayPick {
+            screen,
+            rect,
+            window: None,
+        }));
     }
     hide_overlays(app, REGION_PREFIX);
 }
@@ -1774,6 +1899,10 @@ pub fn capture_region_again(app: AppHandle) {
 pub struct RegionOfferView {
     /// For a screenshot (false: a recording).
     capture: bool,
+    /// A window is clicked (`record_windows`), not a region dragged.
+    window: bool,
+    /// Space goes from a region to a window and back.
+    switch: bool,
     /// The last area can be captured again (Enter does it, on every overlay).
     again: bool,
     /// Where the last area is on this overlay (`None`: on another screen), in its CSS pixels.
@@ -1786,7 +1915,8 @@ pub fn region_offer(
     state: tauri::State<'_, RecordState>,
 ) -> RegionOfferView {
     let offer = state.region.lock().ok().and_then(|r| *r);
-    let last = offer.and_then(|o| o.last);
+    let window_pick = state.window_pick.load(Ordering::SeqCst);
+    let last = offer.and_then(|o| o.last).filter(|_| !window_pick);
     let scale = window.scale_factor().unwrap_or(1.0);
     let origin = window
         .inner_position()
@@ -1794,6 +1924,8 @@ pub fn region_offer(
         .unwrap_or((0.0, 0.0));
     RegionOfferView {
         capture: offer.is_some(),
+        window: window_pick,
+        switch: offer.is_some() && sc_capture::window_list::available(),
         again: last.is_some(),
         last: last
             .filter(|(i, _)| overlay_index(window.label(), REGION_PREFIX) == Some(*i))
@@ -1801,13 +1933,15 @@ pub fn region_offer(
     }
 }
 
-/// A region overlay's answer: the dragged rectangle (CSS pixels of that overlay), or `None` when dismissed.
+/// A region overlay's answer: the dragged rectangle (CSS pixels of that overlay), or that of the clicked window
+/// `window_id`; `None` when dismissed.
 #[tauri::command]
 pub fn record_region_picked(
     app: AppHandle,
     window: WebviewWindow,
     state: tauri::State<'_, RecordState>,
     rect: Option<CssRect>,
+    window_id: Option<u64>,
 ) {
     let scale = window.scale_factor().unwrap_or(1.0);
     let origin = window
@@ -1816,7 +1950,11 @@ pub fn record_region_picked(
         .unwrap_or((0.0, 0.0));
     let picked = rect.and_then(|r| {
         let i = overlay_index(window.label(), REGION_PREFIX)?;
-        Some((i, css_to_phys(r, origin, scale)))
+        Some(OverlayPick {
+            screen: i,
+            rect: css_to_phys(r, origin, scale),
+            window: window_id,
+        })
     });
     if let Some(tx) = state.picked.lock().ok().and_then(|mut p| p.take()) {
         let _ = tx.send(picked);
@@ -1866,6 +2004,7 @@ pub async fn record_windows(
     Ok(Some(
         list.into_iter()
             .map(|w| CssWindow {
+                id: w.id,
                 rect: units_to_css(w.rect, origin, scale),
                 title: crate::capture::window_title(&w.app, &w.title),
             })
@@ -1876,6 +2015,7 @@ pub async fn record_windows(
 /// A window as a region overlay draws it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct CssWindow {
+    id: u64,
     rect: CssOut,
     title: String,
 }
