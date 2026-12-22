@@ -404,62 +404,103 @@ pub struct SizedCapture {
     exact: bool,
 }
 
-/// Resizes the window `id` so its capture is `width` x `height` pixels, captures it and registers the pixels as a
-/// derived document. `restore`: the window gets its size back after. This window steps aside while it runs where
-/// the capture is taken from the screen (Windows, Linux), or when `hide_window` asks for it.
+/// "Capture sized window": the window `id` of [`sizable_windows`], or without one the window the user clicks on the
+/// region overlays, is resized so its capture is `width` x `height` pixels, captured, and the pixels become a derived
+/// document. `Ok(None)`: the picker was dismissed. `restore`: the window gets its size back after. This window steps aside while it runs where the capture is taken from the
+/// screen (Windows, Linux), or when `hide_window` asks for it.
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn capture_window_at_size(
     window: WebviewWindow,
     state: Shared<'_>,
     capture: tauri::State<'_, CaptureState>,
-    id: u64,
+    id: Option<u64>,
     width: u32,
     height: u32,
     restore: bool,
     hide_window: bool,
-) -> Result<SizedCapture, CmdError> {
+) -> Result<Option<SizedCapture>, CmdError> {
+    if !sc_capture::sized::available() {
+        return Err(CmdError::new(
+            "unavailable",
+            "windows cannot be resized here",
+        ));
+    }
+    if sc_capture::permission() == Permission::Denied {
+        return Err(capture_error(CaptureError::PermissionDenied));
+    }
     if capture.busy.swap(true, Ordering::SeqCst) {
         return Err(CmdError::new("busy", "a capture is already in progress"));
     }
     let _busy = BusyGuard(&capture.busy);
-    let me = window.clone();
-    let (target, own) = blocking(move || {
-        let target = offered_windows(&me)
-            .into_iter()
-            .find(|w| w.id == id)
-            .ok_or_else(|| CmdError::new("not_found", "the window is no longer on screen"))?;
-        let own = own_resizer(&me, &target);
-        Ok((target, own))
-    })
-    .await?;
-    if own.is_none() && !sc_capture::sized::allowed() {
-        return Err(capture_error(CaptureError::ResizeDenied));
-    }
-    // while this app is in front: Windows lets only the app in front give the focus away
-    sc_capture::sized::bring_to_front(&target);
+    capture.cancel.store(false, Ordering::SeqCst);
+    let cancel = capture.cancel.clone();
+    let state = state.inner().clone();
+    let app = window.app_handle().clone();
+    // a window chosen by name is looked up while this app is still in front: Linux knows the asking window by that,
+    // and Windows lets only the app in front give the focus away
+    let listed = match id {
+        Some(id) => {
+            let target = listed_window(&window, id).await?;
+            if target.pid != std::process::id() && !sc_capture::sized::allowed() {
+                return Err(capture_error(CaptureError::ResizeDenied));
+            }
+            sc_capture::sized::bring_to_front(&target);
+            Some(target)
+        }
+        None => None,
+    };
     let hide = hide_window || !cfg!(target_os = "macos");
     if hide {
         let _ = window.hide();
     }
-    let state = state.inner().clone();
-    let result = blocking(move || {
-        if hide {
-            std::thread::sleep(HIDE_DELAY);
-        }
-        let shot = match own {
-            Some(w) => {
-                sc_capture::sized::capture_with(&target, width, height, restore, &OwnResizer(w))
+    let result = async {
+        let hidden = hide.then(|| window.label().to_owned());
+        // held until the end: no recording starts meanwhile
+        let picking = Picking::begin(&app, hidden.as_deref())
+            .ok_or_else(|| CmdError::new("busy", "a recording is in progress"))?;
+        let target = match listed {
+            Some(target) => {
+                if hide {
+                    blocking(|| {
+                        std::thread::sleep(HIDE_DELAY);
+                        Ok(())
+                    })
+                    .await?;
+                }
+                target
             }
-            None => sc_capture::sized::capture(&target, width, height, restore),
-        }
-        .map_err(capture_error)?;
-        let summary = register(&state, shot.image, "Screenshot")?;
-        Ok(SizedCapture {
-            summary,
-            exact: shot.exact,
+            None => {
+                let size = (width, height);
+                let Some(id) = picking.pick_sized(&window, size, &cancel).await? else {
+                    return Ok(None);
+                };
+                let target = window_on_screen(&app, hidden, id).await?;
+                // right after the click on the overlay, for the same reason
+                sc_capture::sized::bring_to_front(&target);
+                target
+            }
+        };
+        blocking(move || {
+            let own = own_resizer(&app, &target);
+            if own.is_none() && !sc_capture::sized::allowed() {
+                return Err(capture_error(CaptureError::ResizeDenied));
+            }
+            let shot = match own {
+                Some(w) => {
+                    sc_capture::sized::capture_with(&target, width, height, restore, &OwnResizer(w))
+                }
+                None => sc_capture::sized::capture(&target, width, height, restore),
+            }
+            .map_err(capture_error)?;
+            let summary = register(&state, shot.image, "Screenshot")?;
+            Ok(Some(SizedCapture {
+                summary,
+                exact: shot.exact,
+            }))
         })
-    })
+        .await
+    }
     .await;
     if hide {
         let _ = window.show();
@@ -469,9 +510,37 @@ pub async fn capture_window_at_size(
     result
 }
 
-/// The windows "Capture sized window" offers: the other apps' windows, and this app's workspace windows but
+/// The window `id` of [`recordable_windows`], as it is now.
+pub(crate) async fn window_on_screen(
+    app: &tauri::AppHandle,
+    hidden: Option<String>,
+    id: u64,
+) -> Result<sc_capture::window_list::WindowInfo, CmdError> {
+    let app = app.clone();
+    blocking(move || with_id(recordable_windows(&app, hidden.as_deref()), id)).await
+}
+
+/// The window `id` of [`sizable_windows`], as it is now. `me`: the window asking, still on screen.
+pub(crate) async fn listed_window(
+    me: &WebviewWindow,
+    id: u64,
+) -> Result<sc_capture::window_list::WindowInfo, CmdError> {
+    let me = me.clone();
+    blocking(move || with_id(offered_windows(&me), id)).await
+}
+
+fn with_id(
+    list: Vec<sc_capture::window_list::WindowInfo>,
+    id: u64,
+) -> Result<sc_capture::window_list::WindowInfo, CmdError> {
+    list.into_iter()
+        .find(|w| w.id == id)
+        .ok_or_else(|| CmdError::new("not_found", "the window is no longer on screen"))
+}
+
+/// The windows the list of a sized capture or recording offers: the other apps' windows, and this app's workspace windows but
 /// `me` (the one asking) and the recording overlays and bars. Not on the main thread (it waits for it on macOS).
-pub(crate) fn offered_windows(me: &WebviewWindow) -> Vec<sc_capture::window_list::WindowInfo> {
+fn offered_windows(me: &WebviewWindow) -> Vec<sc_capture::window_list::WindowInfo> {
     let all = sc_capture::window_list::list_with_own();
     #[cfg(any(target_os = "macos", windows))]
     let keep_own = {
@@ -488,10 +557,11 @@ pub(crate) fn offered_windows(me: &WebviewWindow) -> Vec<sc_capture::window_list
     keep_offered(all, std::process::id(), keep_own)
 }
 
-/// The windows "Record a window" offers: the other apps' windows (another SkitchCraft running included) and this
+/// The windows the window picker offers: the other apps' windows (another SkitchCraft running included) and this
 /// app's workspace windows on screen, not the recording overlays and bars, nor `hidden` (the label of the window
-/// that started the recording, when "Hide this window while capturing" hides it: it may still be on screen while
-/// it hides). Linux: this app's windows are left out (their X11 ids are not known here). Not on the main thread.
+/// that started the capture or the recording, when "Hide this window while capturing" hides it: it may still be on
+/// screen while it hides). Linux: this app's windows are left out (their X11 ids are not known here). Not on the main
+/// thread.
 pub(crate) fn recordable_windows(
     app: &tauri::AppHandle,
     hidden: Option<&str>,
@@ -579,7 +649,7 @@ fn native_id(w: &WebviewWindow) -> Option<u64> {
 /// cannot resize it: it is not natively resizable). `None` for another app's window, and elsewhere, where the
 /// system resizes this app's windows like any other.
 pub(crate) fn own_resizer(
-    me: &WebviewWindow,
+    app: &tauri::AppHandle,
     target: &sc_capture::window_list::WindowInfo,
 ) -> Option<WebviewWindow> {
     #[cfg(target_os = "macos")]
@@ -587,11 +657,11 @@ pub(crate) fn own_resizer(
         if target.pid != std::process::id() {
             return None;
         }
-        other_workspaces(me).find(|w| native_id(w) == Some(target.id))
+        workspaces(app).find(|w| native_id(w) == Some(target.id))
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (me, target);
+        let _ = (app, target);
         None
     }
 }

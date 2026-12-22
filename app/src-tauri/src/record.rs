@@ -3,9 +3,9 @@
 //! `record_screen` runs the whole recording and resolves with the saved video's path when it ends:
 //! 1. the area: a whole screen (with several monitors, clicked on one `rec-screen-<n>` overlay per monitor,
 //!    `record_screen_picked`), or a region dragged on any screen's `rec-region-<n>` overlay (`record_region_picked`); on
-//!    Wayland the system picker (`slurp`) instead; or, for "Record sized window" (`sized`), a window that is first
-//!    made the asked size (out of full screen, moved onto its screen, in front: `sc_capture::sized::resize`), and
-//!    gets its size back at the end when asked;
+//!    Wayland the system picker (`slurp`) instead; or, for "Record sized window" (`sized`), a window chosen by
+//!    name or clicked on the region overlays that is first made the asked size (out of full screen, moved onto its screen, in front:
+//!    `sc_capture::sized::resize`), and gets its size back at the end when asked;
 //! 2. the recorder process (`sc_capture::record`), with a small always-on-top `rec-bar` window (Stop, Discard) that
 //!    is kept out of the recording where the OS allows it; every helper window also shows over full-screen apps
 //!    (macOS: on every Space, `join_all_spaces`), so an app in full screen can be recorded;
@@ -105,6 +105,9 @@ pub struct RecordState {
     dragging: AtomicBool,
     /// The overlays pick what a screenshot takes, not a recording ([`Picking`]).
     region: Mutex<Option<RegionOffer>>,
+    /// The clicked window is made this size (pixels) before it is captured or recorded: only the windows that can be
+    /// resized are offered, and Space does not go to a region.
+    sized: Mutex<Option<(u32, u32)>>,
     /// The label of the window that started the recording, when it is hidden for it (not offered as a window).
     hidden: Mutex<Option<String>>,
     /// Where the running recording is, `None` when none runs.
@@ -208,11 +211,12 @@ pub struct RecordOptions {
     pub pointer: Pointer,
 }
 
-/// "Record sized window" (`record_screen`'s `sized`): the window `id`, made `width` x `height` pixels of video.
+/// "Record sized window" (`record_screen`'s `sized`): the window `id` of `sizable_windows`, or without one the window
+/// the user clicks, made `width` x `height` pixels of video.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SizedRecord {
-    pub id: u64,
+    pub id: Option<u64>,
     pub width: u32,
     pub height: u32,
     /// Give the window its size (and full screen) back when the recording ends.
@@ -230,21 +234,17 @@ struct SizedWindow {
     restore: bool,
 }
 
-/// Makes the window of `sized` its size for the recording, on its screen, and puts it in front.
+/// Makes the window `target` the size `sized` asks for, on its screen, and puts it in front.
 async fn size_window(
     app: &AppHandle,
-    window: &WebviewWindow,
+    target: sc_capture::window_list::WindowInfo,
     sized: SizedRecord,
 ) -> Result<SizedWindow, CmdError> {
-    let me = window.clone();
+    let app = app.clone();
     let monitors = app.available_monitors().unwrap_or_default();
     blocking(move || {
-        let target = crate::capture::offered_windows(&me)
-            .into_iter()
-            .find(|w| w.id == sized.id)
-            .ok_or_else(|| CmdError::new("not_found", "the window is no longer on screen"))?;
         let resizer: Box<dyn sc_capture::sized::Resizer + Send> =
-            match crate::capture::own_resizer(&me, &target) {
+            match crate::capture::own_resizer(&app, &target) {
                 Some(w) => Box::new(crate::capture::OwnResizer(w)),
                 None if sc_capture::sized::allowed() => Box::new(sc_capture::sized::System),
                 None => return Err(capture_error(sc_capture::CaptureError::ResizeDenied)),
@@ -454,6 +454,9 @@ impl Drop for Reset<'_> {
         self.0.dragging.store(false, Ordering::SeqCst);
         if let Ok(mut r) = self.0.region.lock() {
             *r = None;
+        }
+        if let Ok(mut s) = self.0.sized.lock() {
+            *s = None;
         }
         if let Ok(mut h) = self.0.hidden.lock() {
             *h = None;
@@ -1413,6 +1416,11 @@ pub async fn record_screen(
     let monitor = monitor_here(&app, &window)
         .ok_or_else(|| CmdError::new("unavailable", "no screen found"))?;
     let screen = monitor_rect(&monitor);
+    // a window chosen by name is looked up while this one is still in front (Linux knows the asking window by that)
+    let listed = match sized.and_then(|s| s.id) {
+        Some(id) => Some(crate::capture::listed_window(&window, id).await?),
+        None => None,
+    };
     // started from another app by a record shortcut: the window stayed hidden, and shows the saved video
     let was_hidden = !window.is_visible().unwrap_or(true) || window.is_minimized().unwrap_or(false);
     if let Ok(mut h) = state.hidden.lock() {
@@ -1422,28 +1430,39 @@ pub async fn record_screen(
         let _ = window.hide();
         // the pickers open at once, over the window while it finishes hiding (they wait for it after the pick); a
         // recording that starts without a pick waits now, so the window is not in it
-        if sized.is_some() || !picks_on_overlays(&app, mode) {
+        if listed.is_some() || !picks_on_overlays(&app, mode) {
             pause(HIDE_DELAY).await;
         }
     }
-    let sized = match sized {
-        Some(s) => match size_window(&app, &window, s).await {
-            Ok(w) => Some(w),
-            Err(e) => {
-                restore(&window, hide_window);
-                return Err(e);
-            }
-        },
-        None => None,
-    };
-    let preset = sized.as_ref().map(|s| (s.rect, s.screen));
     // macOS: a regular app's windows cannot show over another app's full-screen Space (activating the app switches
     // back to the desktop); an accessory app's all-Spaces windows can. The Dock icon comes back at the end.
     #[cfg(target_os = "macos")]
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-    let result = run(
-        &app, &state, mode, options, &monitor, screen, preset, cancel, stop,
-    )
+    // the window made its size, to give it back at the end whatever happens
+    let mut resized: Option<SizedWindow> = None;
+    let result = async {
+        if let Some(s) = sized {
+            let target = match listed {
+                Some(target) => target,
+                None => {
+                    let size = (s.width, s.height);
+                    let title = "Record a window";
+                    let Some(id) = pick_sized_window(&app, &monitor, title, size, &cancel).await?
+                    else {
+                        return Ok(None);
+                    };
+                    let hidden = hide_window.then(|| window.label().to_owned());
+                    crate::capture::window_on_screen(&app, hidden, id).await?
+                }
+            };
+            resized = Some(size_window(&app, target, s).await?);
+        }
+        let preset = resized.as_ref().map(|s| (s.rect, s.screen));
+        run(
+            &app, &state, mode, options, &monitor, screen, preset, cancel, stop,
+        )
+        .await
+    }
     .await;
     close_overlays(&app, REGION_PREFIX);
     close_overlays(&app, SCREEN_PREFIX);
@@ -1452,7 +1471,7 @@ pub async fn record_screen(
     // the Dock icon comes back, unless the app lives in the menu bar alone now (tray.rs)
     crate::tray::sync_dock(&app);
     sc_capture::record::big_pointer(false);
-    if let Some(s) = sized.filter(|s| s.restore) {
+    if let Some(s) = resized.filter(|s| s.restore) {
         let _ = blocking(move || {
             s.resized.restore(&*s.resizer);
             Ok(())
@@ -1464,6 +1483,41 @@ pub async fn record_screen(
         hide_window || (was_hidden && matches!(result, Ok(Some(_)))),
     );
     result
+}
+
+/// Lets the user click, on the region overlays, the window that is then made `size` pixels. Its id; `None` when
+/// dismissed. The overlays have left the screen when it returns.
+async fn pick_sized_window(
+    app: &AppHandle,
+    here: &tauri::Monitor,
+    title: &str,
+    size: (u32, u32),
+    cancel: &Arc<AtomicBool>,
+) -> Result<Option<u64>, CmdError> {
+    let state = app.state::<RecordState>();
+    if let Ok(mut s) = state.sized.lock() {
+        *s = Some(size);
+    }
+    state.window_pick.store(true, Ordering::SeqCst);
+    let mut monitors = app.available_monitors().unwrap_or_default();
+    if monitors.is_empty() {
+        monitors.push(here.clone());
+    }
+    let picked = pick(
+        app,
+        &state.picked,
+        REGION_PREFIX,
+        title,
+        &monitors,
+        here,
+        cancel,
+    )
+    .await?
+    .and_then(|p| p.window);
+    if picked.is_some() {
+        pause(HIDE_DELAY).await;
+    }
+    Ok(picked)
 }
 
 /// Whether the area is picked on this app's overlays before recording (a region, a window, or one of several screens).
@@ -1903,6 +1957,26 @@ impl Picking {
         }
         Ok(picked)
     }
+
+    /// Lets the user click the window that is then made `size` pixels (see [`pick_sized_window`]).
+    pub async fn pick_sized(
+        &self,
+        window: &WebviewWindow,
+        size: (u32, u32),
+        cancel: &Arc<AtomicBool>,
+    ) -> Result<Option<u64>, CmdError> {
+        let here = monitor_here(&self.0, window)
+            .ok_or_else(|| CmdError::new("unavailable", "no screen found"))?;
+        // for a screenshot, without a last area
+        if let Ok(mut r) = self.0.state::<RecordState>().region.lock() {
+            *r = Some(RegionOffer {
+                last: None,
+                screen: None,
+                scroll: false,
+            });
+        }
+        pick_sized_window(&self.0, &here, "Capture a window", size, cancel).await
+    }
 }
 
 impl Drop for Picking {
@@ -1914,15 +1988,22 @@ impl Drop for Picking {
     }
 }
 
-/// A screenshot's overlays go from a region to a window and back. Not a recording's, nor where windows cannot be listed.
+/// Whether a screenshot's overlays go from a region to a window and back. Not a recording's, nor for a scrolling area or
+/// a window made a size, nor where windows cannot be listed.
+fn can_switch(offer: Option<RegionOffer>, sized: Option<(u32, u32)>) -> bool {
+    offer.is_some_and(|o| !o.scroll) && sized.is_none() && sc_capture::window_list::available()
+}
+
+/// The size the clicked window is made, when it is.
+fn asked_size(state: &RecordState) -> Option<(u32, u32)> {
+    state.sized.lock().ok().and_then(|s| *s)
+}
+
+/// Goes from a region to a window and back, when [`can_switch`].
 fn switch_pick(app: &AppHandle) {
     let state = app.state::<RecordState>();
-    if state
-        .region
-        .lock()
-        .is_ok_and(|r| r.is_some_and(|o| !o.scroll))
-        && sc_capture::window_list::available()
-    {
+    let offer = state.region.lock().ok().and_then(|r| *r);
+    if can_switch(offer, asked_size(&state)) {
         state.window_pick.fetch_xor(true, Ordering::SeqCst);
         let _ = app.emit("region-offer", ());
     }
@@ -2078,6 +2159,8 @@ pub struct RegionOfferView {
     switch: bool,
     /// For a scrolling capture.
     scroll: bool,
+    /// The clicked window is made this size first (pixels).
+    sized: Option<(u32, u32)>,
     /// The last area can be captured again (Enter does it, on every overlay).
     again: bool,
     /// Where the last area is on this overlay (`None`: on another screen), in its CSS pixels.
@@ -2101,7 +2184,8 @@ pub fn region_offer(
         capture: offer.is_some(),
         window: window_pick,
         scroll: offer.is_some_and(|o| o.scroll),
-        switch: offer.is_some_and(|o| !o.scroll) && sc_capture::window_list::available(),
+        switch: can_switch(offer, asked_size(&state)),
+        sized: asked_size(&state),
         again: last.is_some(),
         last: last
             .filter(|(i, _)| overlay_index(window.label(), REGION_PREFIX) == Some(*i))
@@ -2159,7 +2243,8 @@ pub fn record_screen_picked(
 
 /// The windows a region overlay offers when a window is picked (`None`: a region is dragged), in the overlay's CSS
 /// pixels, front to back: the other apps' windows and this app's workspace windows (the one that started the
-/// recording too, unless it is hidden for it), not the overlays and bars.
+/// recording too, unless it is hidden for it), not the overlays and bars. For a window made a size, only the ones that
+/// can be resized (macOS: not the title bar of an app in full screen).
 #[tauri::command]
 pub async fn record_windows(
     window: WebviewWindow,
@@ -2175,8 +2260,15 @@ pub async fn record_windows(
         .unwrap_or((0.0, 0.0));
     let hidden = state.hidden.lock().ok().and_then(|h| h.clone());
     let app = window.app_handle().clone();
-    let list =
-        blocking(move || Ok(crate::capture::recordable_windows(&app, hidden.as_deref()))).await?;
+    let sized = asked_size(&state).is_some();
+    let list = blocking(move || {
+        let mut list = crate::capture::recordable_windows(&app, hidden.as_deref());
+        if sized {
+            sc_capture::sized::retain_resizable(&mut list);
+        }
+        Ok(list)
+    })
+    .await?;
     Ok(Some(
         list.into_iter()
             .map(|w| CssWindow {
@@ -2571,6 +2663,24 @@ mod tests {
         );
         // the whole screen has nowhere to go
         assert_eq!(moved_inside(screen, screen, 50.0, 50.0), screen);
+    }
+
+    #[test]
+    fn only_a_plain_screenshot_switches_to_a_window() {
+        let offer = |scroll| {
+            Some(RegionOffer {
+                last: None,
+                screen: None,
+                scroll,
+            })
+        };
+        assert_eq!(
+            can_switch(offer(false), None),
+            sc_capture::window_list::available()
+        );
+        assert!(!can_switch(offer(false), Some((1280, 800))));
+        assert!(!can_switch(offer(true), None));
+        assert!(!can_switch(None, None));
     }
 
     #[test]
