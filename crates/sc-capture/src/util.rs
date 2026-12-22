@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use image::RgbaImage;
 
+use crate::record::Rect;
 use crate::{CaptureError, CaptureMode};
 
 /// Converts BGRA to RGBA in place and forces alpha to 255 (GDI leaves alpha undefined).
@@ -174,6 +175,32 @@ pub(crate) fn display_index_at(displays: &[DisplayRect], x: f64, y: f64) -> Opti
         .map(|i| i as u32 + 1)
 }
 
+/// A rectangle on whole units: x, y, width and height, at least 1 x 1. The edges are rounded, so the same rectangle
+/// always gives the same pixels.
+pub(crate) fn whole_rect(r: Rect) -> (i32, i32, u32, u32) {
+    // halves always go up (`f64::round` sends them away from 0), so a move by whole units never changes the size
+    let round = |v: f64| (v + 0.5).floor();
+    let (x0, y0) = (round(r.x), round(r.y));
+    let (x1, y1) = (round(r.x + r.w), round(r.y + r.h));
+    (
+        x0 as i32,
+        y0 as i32,
+        (x1 - x0).max(1.0) as u32,
+        (y1 - y0).max(1.0) as u32,
+    )
+}
+
+/// Arguments for `/usr/sbin/screencapture` of a rectangle in global points (silent, PNG to `out`).
+pub(crate) fn screencapture_rect_args(r: Rect, out: &Path) -> Vec<OsString> {
+    let (x, y, w, h) = whole_rect(r);
+    vec![
+        "-x".into(),
+        "-R".into(),
+        format!("{x},{y},{w},{h}").into(),
+        out.as_os_str().to_owned(),
+    ]
+}
+
 /// Arguments for `/usr/sbin/screencapture` (silent, PNG to `out`).
 pub(crate) fn screencapture_args(
     mode: CaptureMode,
@@ -238,6 +265,35 @@ mod tests {
             s(screencapture_args(CaptureMode::Region, None, out)),
             ["-x", "-i", "-s", "/tmp/x.png"]
         );
+    }
+
+    #[test]
+    fn rect_args_keep_whole_points() {
+        let r = Rect {
+            x: -200.4,
+            y: 10.6,
+            w: 300.0,
+            h: 200.2,
+        };
+        assert_eq!(whole_rect(r), (-200, 11, 300, 200));
+        assert_eq!(
+            screencapture_rect_args(r, Path::new("/tmp/x.png")),
+            ["-x", "-R", "-200,11,300,200", "/tmp/x.png"].map(OsString::from)
+        );
+        let half = |x| Rect {
+            x,
+            y: 0.0,
+            w: 10.0,
+            h: 5.0,
+        };
+        assert_eq!(whole_rect(half(-3.5)), (-3, 0, 10, 5));
+        assert_eq!(whole_rect(half(3.5)), (4, 0, 10, 5));
+        let empty = Rect {
+            w: 0.0,
+            h: 0.0,
+            ..r
+        };
+        assert_eq!(whole_rect(empty), (-200, 11, 1, 1));
     }
 
     #[test]

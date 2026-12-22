@@ -1,8 +1,8 @@
 //! Screen capture and clipboard paste commands. Owner: capture agent.
 //! Contract: `docs/p0-completion.md`, sections "sc-capture" and "Commands: capture".
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use sc_capture::{Capabilities, CaptureError, CaptureMode, Permission};
@@ -12,6 +12,7 @@ use tauri::{Manager, WebviewWindow};
 
 use crate::commands::{ImageLayerData, Shared, blocking, png_layer};
 use crate::error::CmdError;
+use crate::record::{RegionPick, RegionPicking};
 
 /// Time for the hidden window to leave the screen before capturing.
 const HIDE_DELAY: Duration = Duration::from_millis(250);
@@ -38,6 +39,8 @@ fn wait_unless_cancelled(delay: Duration, cancel: &AtomicBool) -> bool {
 pub struct CaptureState {
     busy: AtomicBool,
     cancel: Arc<AtomicBool>,
+    /// The area of the last region capture, offered again by the next one while the app runs.
+    last_region: Mutex<Option<RegionPick>>,
 }
 
 /// Clears the busy flag when dropped, whatever path the command takes.
@@ -110,9 +113,41 @@ fn register(
     )?)
 }
 
+/// A region picked on the app's own overlays, which offer the last one again; `Ok(None)`: dismissed.
+async fn capture_region(
+    picking: RegionPicking,
+    window: &WebviewWindow,
+    state: &Arc<crate::state::AppState>,
+    capture: &CaptureState,
+) -> Result<Option<ImageSummary>, CmdError> {
+    if sc_capture::permission() == Permission::Denied {
+        return Err(capture_error(CaptureError::PermissionDenied));
+    }
+    let cancel = capture.cancel.clone();
+    let last = capture.last_region.lock().ok().and_then(|l| *l);
+    let picked = picking.pick(window, last, &cancel).await?;
+    if cancel.load(Ordering::SeqCst) {
+        return Err(capture_error(CaptureError::Cancelled));
+    }
+    let Some(picked) = picked else {
+        return Ok(None);
+    };
+    let state = state.clone();
+    let summary = blocking(move || {
+        let img = sc_capture::capture_rect(picked.units(), &cancel).map_err(capture_error)?;
+        register(&state, img, "Screenshot")
+    })
+    .await?;
+    if let Ok(mut l) = capture.last_region.lock() {
+        *l = Some(picked);
+    }
+    Ok(Some(summary))
+}
+
 /// Captures and registers the pixels as a derived document. `Ok(None)`: the user dismissed the picker.
 /// `delay` (seconds, timed capture): a countdown first, then the capture (the picker for a region or a window);
-/// Escape or `cancel_capture` stops it.
+/// Escape or `cancel_capture` stops it. A region is picked on the app's own overlays where they can be used
+/// ([`sc_capture::region_from_app`]); a timed one keeps the system's picker, which leaves an open menu open.
 #[tauri::command]
 pub async fn capture_screen(
     window: WebviewWindow,
@@ -148,23 +183,30 @@ pub async fn capture_screen(
             cancel.clone(),
         )
     });
-    let result = blocking(move || {
-        if let Some(countdown) = countdown {
-            let elapsed = wait_unless_cancelled(delay, &cancel);
-            drop(countdown);
-            if !elapsed {
-                return Err(capture_error(CaptureError::Cancelled));
+    let picking = (mode == CaptureMode::Region && delay.is_zero() && sc_capture::region_from_app())
+        .then(|| RegionPicking::begin(window.app_handle()))
+        .flatten();
+    let result = if let Some(picking) = picking {
+        capture_region(picking, &window, &state, &capture).await
+    } else {
+        blocking(move || {
+            if let Some(countdown) = countdown {
+                let elapsed = wait_unless_cancelled(delay, &cancel);
+                drop(countdown);
+                if !elapsed {
+                    return Err(capture_error(CaptureError::Cancelled));
+                }
             }
-        }
-        if hide_window || !delay.is_zero() {
-            std::thread::sleep(HIDE_DELAY);
-        }
-        match sc_capture::capture(mode, &cancel).map_err(capture_error)? {
-            Some(img) => register(&state, img, "Screenshot").map(Some),
-            None => Ok(None),
-        }
-    })
-    .await;
+            if hide_window || !delay.is_zero() {
+                std::thread::sleep(HIDE_DELAY);
+            }
+            match sc_capture::capture(mode, &cancel).map_err(capture_error)? {
+                Some(img) => register(&state, img, "Screenshot").map(Some),
+                None => Ok(None),
+            }
+        })
+        .await
+    };
     if hide_window {
         if was_shown || matches!(result, Ok(Some(_))) {
             let _ = window.show();

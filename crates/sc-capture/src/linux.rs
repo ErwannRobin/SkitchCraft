@@ -10,7 +10,7 @@
 
 use std::collections::HashSet;
 use std::ffi::OsString;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::AtomicBool;
@@ -19,7 +19,8 @@ use std::time::Duration;
 
 use image::RgbaImage;
 
-use crate::util::wait_child;
+use crate::record::Rect;
+use crate::util::{wait_child, whole_rect};
 use crate::{CaptureError, CaptureMode};
 
 const POLL: Duration = Duration::from_millis(50);
@@ -320,14 +321,93 @@ pub(crate) fn capture(
         Some(a) => a,
         None => {
             // grim region: slurp prints the dragged geometry, grim captures it.
-            let Some(geometry) = slurp(false, cancel)? else {
+            // The last one is offered too: a click on it captures the same area again, a drag picks another.
+            let last = lock(&LAST_REGION).clone();
+            let Some(geometry) = slurp(false, last.as_deref(), cancel)? else {
                 return Ok(None);
             };
+            *lock(&LAST_REGION) = Some(geometry.clone());
             vec!["-g".into(), geometry.into(), out.as_os_str().to_owned()]
         }
     };
     let (ok, stderr) = run(tool.exe(), &args, cancel)?;
     read_output(mode, ok, &out, tool.exe(), &stderr)
+}
+
+/// The last region captured with slurp and grim (slurp's `X,Y WxH`), for this run of the app.
+static LAST_REGION: Mutex<Option<String>> = Mutex::new(None);
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The tool that captures the whole desktop, which [`capture_rect`] crops. `None` on Wayland (an app does not know
+/// where things are on screen there) and when there is no tool.
+pub(crate) fn whole_desktop_tool() -> Option<Tool> {
+    (session() == Session::X11)
+        .then(|| pick(&order(), CaptureMode::Screen, &has))
+        .flatten()
+}
+
+/// X11: a compositing manager runs (it owns the `_NET_WM_CM_S<screen>` selection). Without one, transparent windows are
+/// black: the app's region overlays would hide the desktop.
+pub(crate) fn composited() -> bool {
+    use x11rb::protocol::xproto::ConnectionExt;
+    let owner = || -> Option<u32> {
+        let (conn, screen) = x11rb::connect(None).ok()?;
+        let name = format!("_NET_WM_CM_S{screen}");
+        let atom = conn.intern_atom(false, name.as_bytes()).ok()?;
+        let atom = atom.reply().ok()?.atom;
+        let owner = conn.get_selection_owner(atom).ok()?;
+        Some(owner.reply().ok()?.owner)
+    };
+    owner().is_some_and(|w| w != x11rb::NONE)
+}
+
+/// Arguments that capture the whole desktop (every screen) into `out`, without the pointer.
+fn desktop_args(tool: Tool, out: &Path) -> Option<Vec<OsString>> {
+    match tool {
+        Tool::Spectacle => Some(
+            ["-b", "-n", "-f", "-o"]
+                .iter()
+                .map(OsString::from)
+                .chain([out.as_os_str().to_owned()])
+                .collect(),
+        ),
+        Tool::Maim => Some(vec!["-u".into(), out.as_os_str().to_owned()]),
+        t => t.args(CaptureMode::Screen, out),
+    }
+}
+
+/// X11: a rectangle of the desktop (physical pixels), cut out of a capture of the whole desktop.
+pub(crate) fn capture_rect(rect: Rect, cancel: &AtomicBool) -> Result<RgbaImage, CaptureError> {
+    let tool = whole_desktop_tool()
+        .ok_or_else(|| CaptureError::Unavailable("no screenshot tool found".into()))?;
+    let dir = capture_dir()
+        .map_err(|e| CaptureError::Failed(format!("cannot create a temporary folder: {e}")))?;
+    let out = dir.path().join("capture.png");
+    let args = desktop_args(tool, &out)
+        .ok_or_else(|| CaptureError::Unavailable("no screenshot tool found".into()))?;
+    let (ok, stderr) = run(tool.exe(), &args, cancel)?;
+    read_output(CaptureMode::Screen, ok, &out, tool.exe(), &stderr)?
+        .and_then(|img| crop(&img, rect))
+        .ok_or_else(|| CaptureError::Failed("the area is not on screen".into()))
+}
+
+/// The part of `img` (the whole desktop) under `rect`; `None` when they do not meet.
+fn crop(img: &RgbaImage, rect: Rect) -> Option<RgbaImage> {
+    let (x, y, w, h) = whole_rect(rect);
+    let clamp = |v: i64, max: u32| v.clamp(0, i64::from(max)) as u32;
+    let (x0, x1) = (
+        clamp(x.into(), img.width()),
+        clamp(i64::from(x) + i64::from(w), img.width()),
+    );
+    let (y0, y1) = (
+        clamp(y.into(), img.height()),
+        clamp(i64::from(y) + i64::from(h), img.height()),
+    );
+    (x1 > x0 && y1 > y0)
+        .then(|| image::imageops::crop_imm(img, x0, y0, x1 - x0, y1 - y0).to_image())
 }
 
 fn spawn_error(exe: &str, e: std::io::Error) -> CaptureError {
@@ -359,15 +439,24 @@ fn run(exe: &str, args: &[OsString], cancel: &AtomicBool) -> Result<(bool, Strin
     Ok((ok, reader.join().unwrap_or_default()))
 }
 
-/// Lets the user drag a region (or, with `output`, click a screen); `None` when they pressed Esc.
-pub(crate) fn slurp(output: bool, cancel: &AtomicBool) -> Result<Option<String>, CaptureError> {
+/// Lets the user drag a region (or, with `output`, click a screen); `None` when they pressed Esc. `suggested`
+/// (`X,Y WxH`) is outlined, and a click on it picks it.
+pub(crate) fn slurp(
+    output: bool,
+    suggested: Option<&str>,
+    cancel: &AtomicBool,
+) -> Result<Option<String>, CaptureError> {
     let args: &[OsString] = if output { &["-o".into()] } else { &[] };
     let mut child = command("slurp", args)
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| spawn_error("slurp", e))?;
+    // slurp reads predefined rectangles, one per line, until its input closes (dropped here)
+    if let (Some(mut input), Some(s)) = (child.stdin.take(), suggested) {
+        let _ = writeln!(input, "{s}");
+    }
     let ok = wait_child(&mut child, cancel, POLL)?;
     let mut text = String::new();
     if let Some(mut out) = child.stdout.take() {
@@ -514,6 +603,32 @@ mod tests {
             assert!(EXES.contains(&t.exe()));
         }
         assert!(EXES.contains(&"slurp"));
+    }
+
+    #[test]
+    fn the_whole_desktop_is_captured_without_the_pointer() {
+        let out = Path::new("/tmp/c.png");
+        assert_eq!(s(desktop_args(Tool::Maim, out)), ["-u", "/tmp/c.png"]);
+        assert_eq!(
+            s(desktop_args(Tool::Spectacle, out)),
+            ["-b", "-n", "-f", "-o", "/tmp/c.png"]
+        );
+        assert_eq!(
+            s(desktop_args(Tool::GnomeScreenshot, out)),
+            ["-f", "/tmp/c.png"]
+        );
+    }
+
+    #[test]
+    fn crops_the_area_and_what_sticks_out_is_left() {
+        let img = RgbaImage::from_fn(20, 10, |x, y| image::Rgba([x as u8, y as u8, 0, 255]));
+        let r = |x, y, w, h| Rect { x, y, w, h };
+        let c = crop(&img, r(5.0, 3.0, 8.0, 4.0)).unwrap();
+        assert_eq!(c.dimensions(), (8, 4));
+        assert_eq!(c.get_pixel(0, 0).0, [5, 3, 0, 255]);
+        let c = crop(&img, r(-5.0, 8.0, 10.0, 10.0)).unwrap();
+        assert_eq!(c.dimensions(), (5, 2));
+        assert!(crop(&img, r(30.0, 0.0, 5.0, 5.0)).is_none());
     }
 
     #[test]

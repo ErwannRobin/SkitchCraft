@@ -850,7 +850,7 @@ fn plan(
             }
             Area::Pick(mode) => {
                 let output = mode == CaptureMode::Screen;
-                let Some(geometry) = crate::linux::slurp(output, cancel)? else {
+                let Some(geometry) = crate::linux::slurp(output, None, cancel)? else {
                     return Ok(None);
                 };
                 Ok(Some(Plan {

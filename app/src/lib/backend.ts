@@ -1,7 +1,7 @@
 import type { TextLine, CodeHit, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect, RegionShape,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
-  ExportOptions, ExportFormatId, ImageLayerData, LayerEditResult, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, AudioInput, PointerAt, PointerMode, CapturePermission, SizableWindow, SizedCapture, PickedRect, PickWindow, RecordSetup, CaptureShortcuts, ShortcutState, TraySettings,
+  ExportOptions, ExportFormatId, ImageLayerData, LayerEditResult, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, AudioInput, PointerAt, PointerMode, CapturePermission, SizableWindow, SizedCapture, PickedRect, PickWindow, RegionOffer, RecordSetup, CaptureShortcuts, ShortcutState, TraySettings,
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
   MediaInfo, MediaProbe, MediaTransform, UpdateInfo, UpdateProgress,
 } from './types';
@@ -10,6 +10,7 @@ import { mockEditDims, type EditFailure } from '../edit/editDims';
 import { pendingNativeEmoji, resetNativeEmoji } from './nativeEmoji';
 import { insetQuad } from '../edit/geometry';
 import { isMacPlatform } from './shortcuts';
+import { moveInside } from '../record/region';
 import { t } from '../i18n';
 import { annotationsOnly, applyEdit, canvas, findContent, flatten, encode, regionCanvas, sizeOf, skitchcraftDocument, toBlob, type Picture } from './web/canvas';
 import { NO_METADATA, parseExif } from './web/exif';
@@ -280,6 +281,16 @@ export interface Backend {
   onStudioPointer(cb: (at: PointerAt) => void): Promise<() => void>;
   /** In a region overlay: the windows to pick from, front to back (null: a region is dragged instead). */
   recordWindows(): Promise<PickWindow[] | null>;
+  /** In a region overlay: what the area is for, and the last captured one. */
+  regionOffer(): Promise<RegionOffer>;
+  /** A region overlay's answer: the last captured area, again. */
+  captureRegionAgain(): Promise<void>;
+  /** In a region overlay: the last captured area was dragged by this much (CSS pixels); resolves with where it is now. */
+  regionMoved(dx: number, dy: number): Promise<RegionOffer>;
+  /** In a region overlay, Esc: takes the offered area away, or dismisses the picker when there is none. */
+  regionEscape(): Promise<void>;
+  /** The offered area was taken away (all region overlays). */
+  onRegionOffer(cb: () => void): Promise<() => void>;
   stopRecording(): Promise<void>;
   /** Pauses (true) or resumes (false) the recording; the state follows through `onRecordState`. */
   pauseRecording(paused: boolean): Promise<void>;
@@ -693,6 +704,11 @@ class TauriBackend implements Backend {
   async studioPointer(pointer: PointerMode) { await this.inv!('studio_pointer', { pointer }); }
   onStudioPointer(cb: (at: PointerAt) => void) { return this.listenHere<PointerAt>('studio-pointer', cb); }
   recordWindows() { return this.inv!<PickWindow[] | null>('record_windows', {}); }
+  regionOffer() { return this.inv!<RegionOffer>('region_offer', {}); }
+  async captureRegionAgain() { await this.inv!('capture_region_again', {}); }
+  regionMoved(dx: number, dy: number) { return this.inv!<RegionOffer>('region_moved', { dx, dy }); }
+  async regionEscape() { await this.inv!('region_escape', {}); }
+  onRegionOffer(cb: () => void) { return this.listenAll<null>('region-offer', () => cb()); }
   async stopRecording() { await this.inv!('stop_recording', {}); }
   async pauseRecording(paused: boolean) { await this.inv!('pause_recording', { paused }); }
   recordStatus() { return this.inv!<RecordState | null>('record_status', {}); }
@@ -1808,6 +1824,24 @@ class MockBackend implements Backend {
     if (new URLSearchParams(location.search).get('pickWindow') !== '1') return null;
     return [{ rect: { x: 120, y: 80, w: 640, h: 420 }, title: 'Safari — Start' }, { rect: { x: 520, y: 300, w: 700, h: 380 }, title: 'Terminal' }];
   }
+  /** Mock: `?window=rec-region-0&capture=1` previews the area of a screenshot, `&last=x,y,w,h` with the last one offered. */
+  private mockRegion: PickedRect | null | undefined;
+  async regionOffer(): Promise<RegionOffer> {
+    const q = new URLSearchParams(location.search);
+    if (this.mockRegion === undefined) {
+      const [x, y, w, h] = (q.get('last') ?? '').split(',').map(Number);
+      this.mockRegion = h > 0 ? { x, y, w, h } : null;
+    }
+    return { capture: q.get('capture') === '1', again: !!this.mockRegion, last: this.mockRegion };
+  }
+  async regionMoved(dx: number, dy: number) {
+    const r = this.mockRegion;
+    if (r) this.mockRegion = moveInside(r, dx, dy, window.innerWidth, window.innerHeight);
+    return this.regionOffer();
+  }
+  async regionEscape() { this.mockRegion = null; this.emit('region-offer', null); }
+  onRegionOffer(cb: () => void) { return this.on<null>('region-offer', () => cb()); }
+  async captureRegionAgain() {}
   /** A real recording: the screen, window or tab picked in the browser's dialog, with the sounds asked for. */
   private async recordInBrowser(mode: CaptureMode, options?: RecordOptions): Promise<string | null> {
     if (!hasDisplayMedia() || typeof MediaRecorder === 'undefined') throw unavailable('This browser cannot record the screen');

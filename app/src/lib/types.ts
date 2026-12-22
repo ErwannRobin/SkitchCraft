@@ -146,7 +146,7 @@ export interface CaptureCapabilities {
   platform: 'macos' | 'windows' | 'linux' | 'other';
   /** Empty = capture unavailable on this machine. */
   modes: CaptureMode[];
-  /** True when window/region use the operating system's own picker (macOS screencapture, Windows Snipping, the Linux desktop's screenshot tool). */
+  /** True when window and timed region captures use the operating system's own picker (macOS screencapture, Windows Snipping, the Linux desktop's screenshot tool). */
   systemPicker: boolean;
   notes: string[];
   /** Modes that can be recorded as a video ([] = screen recording unavailable). */
@@ -182,6 +182,9 @@ export interface StudioInfo { area: { x: number; y: number; w: number; h: number
 export type PointerAt = { x: number; y: number } | null;
 /** A window a region overlay offers when a window is recorded: its rectangle in that overlay's CSS pixels. */
 export interface PickWindow { rect: { x: number; y: number; w: number; h: number }; title: string }
+/** What a region overlay picks an area for: a screenshot (`capture`) or a recording. `again`: the last captured area can be
+ *  captured again; `last`: where it is on this overlay, in its CSS pixels (null: on another screen). */
+export interface RegionOffer { capture: boolean; again: boolean; last: PickedRect | null }
 /** What is missing for screen recording, and how to install it (`missing` empty: nothing to install). */
 export interface RecordSetup {
   missing: string[]; command: string | null; canInstall: boolean; downloadUrl: string | null;
