@@ -2,6 +2,7 @@
 // tabs, the "On this page" menu, the command palette and the sign-up forms. No dependencies, no build step.
 import { LANG, t } from './i18n.js';
 import './nav.js';
+import { withOrigin } from './origin.js';
 import { mountSprite, tabArt } from './icons.js';
 import { statusbar, topbar } from './window.js';
 import { createDemo } from './demo.js';
@@ -296,9 +297,9 @@ createHide({ root: $('#hidedemo') });
     [t('Try the redact tools'), t('Annotate'), () => goTo('#annotate')],
     [t('Fix a typo in a PDF'), t('Annotate'), () => goTo('#pdf')],
     [t('Drag a picture into a chat'), t('Share'), () => goTo('#share')],
-    [t('See what changed since Skitch'), t('Changes'), () => { location.href = `${LANG === 'en' ? '' : `/${LANG}`}/compare`; }],
+    [t('See what changed since Skitch'), t('Changes'), () => { location.href = withOrigin(`${LANG === 'en' ? '' : `/${LANG}`}/compare`); }],
     [t('Look at the interface'), t('Interface'), () => goTo('#tour')],
-    [t('Compare with other apps'), t('Compare'), () => { location.href = `${LANG === 'en' ? '' : `/${LANG}`}/compare`; }],
+    [t('Compare with other apps'), t('Compare'), () => { location.href = withOrigin(`${LANG === 'en' ? '' : `/${LANG}`}/compare`); }],
     [t('Change the language'), t('Language'), openLangPicker],
   ];
   let shown = COMMANDS, active = 0;
@@ -347,7 +348,7 @@ const keepLang = (code) => {
 $$('[data-lang-pick]').forEach((select) => {
   select.addEventListener('change', () => {
     keepLang(select.value);
-    location.href = `${select.value === 'en' ? '/' : `/${select.value}/`}${location.hash}`;
+    location.href = withOrigin(`${select.value === 'en' ? '/' : `/${select.value}/`}${location.hash}`);
   });
   // Back to this page from the cache: show its own language again, not the one picked before leaving.
   addEventListener('pageshow', () => { select.value = LANG; });

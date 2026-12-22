@@ -122,8 +122,8 @@ export function feedbackMeta(record) {
 
 /** A download's metadata (src/downloads.js): the whole record, which is short. */
 export function downloadMeta(record) {
-  const { createdAt, version, file, platform, kind, source, referrer, country } = record;
-  return { createdAt, version, file, platform, kind, source: source ?? "", referrer: referrer ?? "", country: country ?? null };
+  const { createdAt, version, file, platform, kind, source, origin, referrer, country } = record;
+  return { createdAt, version, file, platform, kind, source: source ?? "", origin: origin ?? "", referrer: referrer ?? "", country: country ?? null };
 }
 
 /** A counted click on an outbound link (src/clicks.js): the whole record, which is short. */

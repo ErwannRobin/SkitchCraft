@@ -14,6 +14,8 @@
 // second click the same day is not counted again, and no stored value links an address across days. The address
 // itself is not stored. `?src=<tag>` on a link (kept through the platform redirects) names where it was posted; when a
 // download counted without a tag is followed the same day by one from a tagged link, the record takes that tag.
+// `?from=<site>`, kept the same way, names the site that led the visitor to ours (public/origin.js adds it).
+import { cleanOrigin } from "../public/origin.js";
 import { downloadMeta, json, sanitizeTag } from "./shared.js";
 
 const MANIFEST = "latest.json";
@@ -201,6 +203,9 @@ export function referrerHost(request) {
 
 export const linkSource = (url) => sanitizeTag(url.searchParams.get("src") ?? url.searchParams.get("utm_source") ?? url.searchParams.get("ref") ?? "");
 
+/** The site that led the visitor to ours, as the page's links tell it (public/origin.js), or "". */
+const linkOrigin = (url) => cleanOrigin(url.searchParams.get("from"));
+
 export async function hashHex(text, bytes) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
   return [...digest.slice(0, bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -219,12 +224,13 @@ export async function countDownload(request, env, path, now = new Date()) {
     const id = address ? await hashHex(`skitchcraft-download:${day}:${address}:${path}`, 12) : crypto.randomUUID();
     const key = `download:${day}:${id}`;
     const source = linkSource(new URL(request.url));
+    const origin = linkOrigin(new URL(request.url));
     const seen = address ? await store.get(key) : null;
     if (seen !== null) {
-      // Already counted today: not counted again, but a tagged link fills in the source an untagged first click lacked.
+      // Already counted today: not counted again, but a tagged link fills in the source or the origin the first click lacked.
       const counted = JSON.parse(seen);
-      if (!source || counted.source) return;
-      const tagged = { ...counted, source, referrer: counted.referrer || referrerHost(request) };
+      if ((!source || counted.source) && (!origin || counted.origin)) return;
+      const tagged = { ...counted, source: counted.source || source, origin: counted.origin || origin, referrer: counted.referrer || referrerHost(request) };
       await store.put(key, JSON.stringify(tagged), { metadata: downloadMeta(tagged) });
       return;
     }
@@ -237,6 +243,7 @@ export async function countDownload(request, env, path, now = new Date()) {
       // The in-app updater (tauri-plugin-updater) names itself; anything else is a person downloading.
       kind: /^tauri-plugin-updater\//.test(userAgent) ? "update" : "install",
       source,
+      origin,
       referrer: referrerHost(request),
       country: request.cf?.country ?? null,
     };
@@ -276,7 +283,9 @@ export async function handleDownload(request, env, ctx) {
     const key = manifest?.downloads?.[path];
     if (typeof key !== "string" || !FILE_PATH.test(key)) return notFound();
     const source = linkSource(url);
-    const location = `/download/${key}${source ? `?src=${source}` : ""}`;
+    const origin = linkOrigin(url);
+    const query = new URLSearchParams({ ...(source && { src: source }), ...(origin && { from: origin }) }).toString();
+    const location = `/download/${key}${query && `?${query}`}`;
     return new Response(null, { status: 302, headers: { Location: location, "Cache-Control": "no-store" } });
   }
 

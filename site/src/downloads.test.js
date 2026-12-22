@@ -140,6 +140,7 @@ test("a download is counted once per address, file and day, without the address"
     platform: "macos",
     kind: "install",
     source: "newsletter",
+    origin: "",
     referrer: "skitchcraft.example",
     country: null,
   });
@@ -175,6 +176,20 @@ test("the in-app updater's downloads are updates; signatures and the manifest ar
 test("a platform link keeps its source tag through the redirect", async () => {
   const res = await get("/download/macos?src=Twitter%20post!");
   assert.equal(res.headers.get("Location"), "/download/0.1.0/SkitchCraft_0.1.0_universal.dmg?src=Twitterpost");
+  const both = await get("/download/macos?src=hero&from=www.Google.com");
+  assert.equal(both.headers.get("Location"), "/download/0.1.0/SkitchCraft_0.1.0_universal.dmg?src=hero&from=google.com");
+});
+
+test("the origin of the visitor is counted, and fills in a download counted without it the same day", async () => {
+  const { store, env: target } = counted();
+  const dmg = "/download/0.1.0/SkitchCraft_0.1.0_universal.dmg";
+  await fetchAs(target, `${dmg}?src=hero`);
+  await fetchAs(target, `${dmg}?src=footer&from=chatgpt.com`);
+  await fetchAs(target, `${dmg}?from=google.com`); // the first origin stays
+  assert.equal(store.size, 1);
+  const [{ metadata }] = [...store.values()];
+  assert.equal(metadata.source, "hero");
+  assert.equal(metadata.origin, "chatgpt.com");
 });
 
 test("an IPv6 address is counted by its /64 network", async () => {
