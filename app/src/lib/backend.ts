@@ -1,7 +1,7 @@
 import type { TextLine, CodeHit, PdfPageSpec, PdfSaveNotes, OpenedDocument, AnimationInfo,
   EngineStats, ExportReport, CopyReport, FolderListing, ImageSummary, Annotation, LevelInfo, Rect, RegionShape,
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
-  ExportOptions, ExportFormatId, ImageLayerData, LayerEditResult, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, AudioInput, PointerAt, PointerMode, CapturePermission, SizableWindow, SizedCapture, PickedRect, PickWindow, RegionOffer, RecordSetup, CaptureShortcuts, ShortcutState, TraySettings,
+  ExportOptions, ExportFormatId, ImageLayerData, LayerEditResult, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, AudioInput, PointerAt, PointerMode, CapturePermission, SizableWindow, ScrollCapture, ScrollInfo, SizedCapture, PickedRect, PickWindow, RegionOffer, RecordSetup, CaptureShortcuts, ShortcutState, TraySettings,
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
   MediaInfo, MediaProbe, MediaTransform, UpdateInfo, UpdateProgress,
 } from './types';
@@ -248,6 +248,15 @@ export interface Backend {
   sizableWindows(): Promise<SizableWindow[]>;
   /** Resizes the window so its capture is `width` x `height` pixels, captures it (as a new document) and, with `restore`, gives it its size back. */
   captureWindowAtSize(id: number, width: number, height: number, restore: boolean, hideWindow: boolean): Promise<SizedCapture>;
+  /** Scrolling capture (macOS): the user drags the area that scrolls, then the app scrolls it to its end (or
+   *  the user does by hand, until Done in the panel beside it); the tall picture opens as a new document. null when the picker was dismissed or the capture cancelled. */
+  captureScrolling(hideWindow: boolean): Promise<ScrollCapture | null>;
+  /** In the scrolling capture's panel: the picture so far (null before the first grab). */
+  scrollCaptureInfo(): Promise<ScrollInfo | null>;
+  /** In the scrolling capture's panel: each new state of the picture. */
+  onScrollProgress(cb: (info: ScrollInfo) => void): Promise<() => void>;
+  /** The scrolling capture's Done: the capture ends and the picture opens (Cancel is `cancelCapture`). */
+  scrollCaptureDone(): Promise<void>;
   /** How many screens (monitors) are connected now. */
   screenCount(): Promise<number>;
   /** macOS: asks for Accessibility access (needed to resize other apps' windows) and opens its settings page. */
@@ -694,6 +703,10 @@ class TauriBackend implements Backend {
   captureAppWindow() { return this.inv!<ImageSummary | null>('capture_app_window', {}); }
   sizableWindows() { return this.inv!<SizableWindow[]>('sizable_windows', {}); }
   captureWindowAtSize(id: number, width: number, height: number, restore: boolean, hideWindow: boolean) { return this.inv!<SizedCapture>('capture_window_at_size', { id, width, height, restore, hideWindow }); }
+  captureScrolling(hideWindow: boolean) { return this.inv!<ScrollCapture | null>('capture_scrolling', { hideWindow }); }
+  scrollCaptureInfo() { return this.inv!<ScrollInfo | null>('scroll_capture_info', {}); }
+  onScrollProgress(cb: (info: ScrollInfo) => void) { return this.listenHere<ScrollInfo>('scroll-progress', cb); }
+  async scrollCaptureDone() { await this.inv!('scroll_capture_done', {}); }
   async screenCount() { const { availableMonitors } = await import('@tauri-apps/api/window'); return (await availableMonitors()).length; }
   async requestResizeAccess() { await this.inv!('request_resize_access', {}); }
   async cancelCapture() { await this.inv!('cancel_capture', {}); }
@@ -1740,10 +1753,10 @@ class MockBackend implements Backend {
       // the browser's own dialog picks a screen, a window or a tab
       const screen = hasDisplayMedia(), video = screen && typeof MediaRecorder !== 'undefined';
       return { platform: 'other', modes: screen ? ['screen', 'window'] : [], systemPicker: true, notes: [], videoModes: video ? ['screen', 'window'] : [],
-        videoSystemPicker: true, videoAudio: video && !!navigator.mediaDevices?.getUserMedia, videoSystemAudio: video, videoHidePointer: false, sizedWindow: false };
+        videoSystemPicker: true, videoAudio: video && !!navigator.mediaDevices?.getUserMedia, videoSystemAudio: video, videoHidePointer: false, sizedWindow: false, scrollCapture: false };
     }
     const none = this.store.get('noCapturer', false);
-    return { platform: none ? 'linux' : 'other', modes: none ? [] : ['region', 'window', 'screen'], systemPicker: false, appPicker: !none, notes: ['Browser mock: captures are synthetic'], videoModes: this.store.get('noRecorder', false) ? [] : ['region', 'screen'], videoSystemPicker: false, videoAudio: true, videoSystemAudio: true, videoHidePointer: true, sizedWindow: true };
+    return { platform: none ? 'linux' : 'other', modes: none ? [] : ['region', 'window', 'screen'], systemPicker: false, appPicker: !none, notes: ['Browser mock: captures are synthetic'], videoModes: this.store.get('noRecorder', false) ? [] : ['region', 'screen'], videoSystemPicker: false, videoAudio: true, videoSystemAudio: true, videoHidePointer: true, sizedWindow: true, scrollCapture: true };
   }
   async capturePermission(): Promise<CapturePermission> { return this.store.get<CapturePermission>('permission', 'granted'); }
   async screenCount() { return this.store.get('screens', 1); }
@@ -1783,6 +1796,21 @@ class MockBackend implements Backend {
     const [w, h] = exact ? [width, height] : [width - (width % 9), height - (height % 18)];
     return { summary: this.newDoc(`Screenshot ${this.stamp()}`, w, h), exact };
   }
+  /** Mock: a page three screens tall. */
+  async captureScrolling(): Promise<ScrollCapture | null> {
+    if ((await this.capturePermission()) === 'denied') throw { code: 'permission_denied', message: 'screen recording permission is not granted' };
+    return { summary: this.newDoc(`Scrolling capture ${this.stamp()}`, 1200, 2400), complete: true };
+  }
+  /** Mock: `?window=rec-scroll` previews the panel with a striped picture (`&lost=1`: lost track; `&mode=manual|denied`). */
+  async scrollCaptureInfo(): Promise<ScrollInfo | null> {
+    const q = new URLSearchParams(location.search);
+    if (q.get('window') !== 'rec-scroll') return null;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="360"><rect width="120" height="360" fill="#fff"/>${
+      Array.from({ length: 22 }, (_, i) => `<rect x="10" y="${12 + i * 16}" width="${50 + ((i * 37) % 55)}" height="6" fill="#bbb"/>`).join('')}</svg>`;
+    return { width: 1200, height: 3600, preview: `data:image/svg+xml,${encodeURIComponent(svg)}`, mode: (q.get('mode') as ScrollInfo['mode'] | null) ?? 'auto', lost: q.get('lost') === '1' };
+  }
+  onScrollProgress(cb: (info: ScrollInfo) => void) { return this.on<ScrollInfo>('scroll-progress', cb); }
+  async scrollCaptureDone() {}
   async requestResizeAccess() { this.store.set('resizeDenied', false); }
   async cancelCapture() {
     const c = this.capturing; if (!c) return;
@@ -1844,7 +1872,8 @@ class MockBackend implements Backend {
       this.mockRegion = h > 0 ? { x, y, w, h } : null;
     }
     const capture = q.get('capture') === '1', window = this.mockPicksWindow(), last = window ? null : this.mockRegion;
-    return { capture, window, switch: capture, again: !!last, last };
+    const scroll = q.get('pickScroll') === '1';
+    return { capture, scroll, window, switch: capture && !scroll, again: !!last, last };
   }
   async regionMoved(dx: number, dy: number) {
     const r = this.mockRegion;

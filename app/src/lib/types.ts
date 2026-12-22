@@ -163,11 +163,19 @@ export interface CaptureCapabilities {
   videoHidePointer?: boolean;
   /** True when another app's window can be resized and captured at an exact size (advanced mode). */
   sizedWindow?: boolean;
+  /** True when an area can be captured as one tall picture while it scrolls (macOS, advanced mode). */
+  scrollCapture?: boolean;
 }
 /** A window that "Capture sized window" offers: the system's id for it and its name ("App — Title"). */
 export interface SizableWindow { id: number; title: string }
 /** A capture at an asked size. `exact` is false when the app kept its window at another size. */
 export interface SizedCapture { summary: ImageSummary; exact: boolean }
+/** A scrolling capture. `complete` is false when the picture reached its tallest size before the end. */
+export interface ScrollCapture { summary: ImageSummary; complete: boolean }
+/** The picture so far of a running scrolling capture, as its panel shows it. `preview` is a small PNG data URL; `mode`:
+ *  who scrolls, the app, the user, or the user because Accessibility access is missing (macOS); `lost`:
+ *  the last grabs did not line up (scroll back to where the picture ends, more slowly). */
+export interface ScrollInfo { width: number; height: number; preview: string; mode: 'auto' | 'manual' | 'denied'; lost: boolean }
 /** What a screen recording adds (recording studio): the microphone, and the camera in a bubble on screen. */
 /** How a screen recording shows the mouse pointer: left out, as the system draws it, or big (drawn by the app). */
 export type PointerMode = 'hidden' | 'normal' | 'big';
@@ -184,10 +192,10 @@ export interface StudioInfo { area: { x: number; y: number; w: number; h: number
 export type PointerAt = { x: number; y: number } | null;
 /** A window a region overlay offers when a window is recorded: its rectangle in that overlay's CSS pixels. */
 export interface PickWindow { id: number; rect: { x: number; y: number; w: number; h: number }; title: string }
-/** What an overlay picks for: a screenshot (`capture`) or a recording. `window`: a window is clicked, not a region dragged;
+/** What an overlay picks for: a screenshot (`capture`; `scroll`: a scrolling one) or a recording. `window`: a window is clicked, not a region dragged;
  *  `switch`: Space goes from one to the other. `again`: the last captured area can be
  *  captured again; `last`: where it is on this overlay, in its CSS pixels (null: on another screen). */
-export interface RegionOffer { capture: boolean; window: boolean; switch: boolean; again: boolean; last: PickedRect | null }
+export interface RegionOffer { capture: boolean; scroll: boolean; window: boolean; switch: boolean; again: boolean; last: PickedRect | null }
 /** What is missing for screen recording, and how to install it (`missing` empty: nothing to install). */
 export interface RecordSetup {
   missing: string[]; command: string | null; canInstall: boolean; downloadUrl: string | null;

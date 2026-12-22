@@ -1,7 +1,7 @@
 // One transparent full-screen window per monitor (label `rec-region-<n>`) where the area of a screen recording or of a
 // screenshot is dragged, or where a window is clicked (the window under the pointer is outlined). A screenshot also
 // offers the last area: a click on it or Enter captures it again, a drag moves it, Esc takes it away; and Space goes
-// from an area to a window and back. During a drag, Shift gives the area a common shape and Space held moves it.
+// from an area to a window and back (not for a scrolling capture). During a drag, Shift gives the area a common shape and Space held moves it.
 // Esc or a right click cancels; releasing the mouse after a drag picks the area.
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
@@ -70,7 +70,7 @@ export function RegionPicker({ backend }: { backend: Backend }) {
     let asked = 0;
     const load = () => {
       const n = ++asked;
-      void backend.regionOffer().catch(() => ({ capture: false, window: false, switch: false, again: false, last: null })).then((o) => {
+      void backend.regionOffer().catch(() => ({ capture: false, scroll: false, window: false, switch: false, again: false, last: null })).then((o) => {
         if (n !== asked) return;
         setOffer(o);
         if (o.window) { setStart(null); setEnd(null); }
@@ -213,7 +213,8 @@ export function RegionPicker({ backend }: { backend: Backend }) {
         </div>
       ) : offer && (
         <div className="rec-region-hint keys">
-          {offer.capture ? t('Drag to choose the area to capture. Esc cancels.') : t('Drag to choose the area to record. Esc cancels.')}
+          {offer.scroll ? t('Drag over the part that scrolls, without its scroll bar. Esc cancels.')
+            : offer.capture ? t('Drag to choose the area to capture. Esc cancels.') : t('Drag to choose the area to record. Esc cancels.')}
           <span>{t('Hold Shift while dragging for a common shape, such as 16:9.')}</span>
           {offer.switch && <span>{t('Press Space to choose a window.')}</span>}
         </div>
