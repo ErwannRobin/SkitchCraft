@@ -34,6 +34,7 @@ mod pdf_text;
 mod protocol;
 mod publish;
 mod record;
+mod scroll;
 mod selftest;
 mod session;
 mod share;
@@ -170,6 +171,7 @@ pub fn run() {
             shortcuts::setup(app)?;
             capture::setup(app)?;
             record::setup(app)?;
+            scroll::setup(app)?;
             files::setup(app)?;
             windows::setup(app)?;
             // last: the menu icon lists the capture modes and shortcuts, then the first window shows
@@ -273,6 +275,9 @@ pub fn run() {
             capture::capture_app_window,
             capture::sizable_windows,
             capture::capture_window_at_size,
+            capture::capture_scrolling,
+            scroll::scroll_capture_done,
+            scroll::scroll_capture_info,
             capture::request_resize_access,
             capture::cancel_capture,
             capture::paste_image,

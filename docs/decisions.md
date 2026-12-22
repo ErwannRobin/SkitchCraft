@@ -282,3 +282,14 @@ Decided by the owner on 18 and 19 December 2026:
 - **Status.** The owner keeps the status page elsewhere; the service gives it `GET /api/health` and `GET /api/status`.
 - **Release order.** The service's contract first, a beta build with free sharing only, a week of watching, the
   public release, then Pro switched on from the service (no app release) after a real payment and refund.
+
+## D24 — Scrolling capture: the app scrolls the area and stitches the grabs (macOS first, advanced mode)
+
+Scrolling capture, out of scope for the first release (PRD §4.3, D13), now exists on macOS in advanced mode (`sc_capture::scroll`).
+
+- The user drags the area that scrolls on the app's region overlays (the same ones as Capture ▸ Region). A frame then marks the area (just outside it, so the grabs never show it; clicks and the wheel go through), and a panel beside it shows the picture as it grows, with Done and Cancel (Esc cancels too).
+- **The app scrolls by itself:** it puts the pointer over the area, turns the wheel (CoreGraphics events) by half of the moving height, waits until the content is still, matches, and goes on until nothing moves any more. Then the picture opens and the pointer gets its place back. A step that does not line up is undone and tried again with half the distance.
+- **The user can always take over:** moving the mouse stops the scrolling, and the user goes on by hand until Done. The same happens when the content does not follow the wheel, and from the start without Accessibility access (needed to send wheel events, as for "Capture sized window"); the panel then offers to open System Settings.
+- The grabs come from a ScreenCaptureKit stream (up to 60 frames a second, macOS 12.3+). `screencapture -R` was too slow: a hand scroll moved more than the area between two grabs. A grab that does not line up adds nothing, and the next ones are matched against the last grab that did. The picture stops growing at 30 000 pixels.
+- Stitching is plain pixel matching, without the operating system's help. Rows that stay the same at the top and the bottom, and columns that stay the same, are left out. The rest is cut in 8 vertical strips, each row of each strip gets a hash, and the shift that lines up the most hashes gives how far the content moved; so an animation in one strip does not spoil the others. Two grabs are joined in the middle of the rows they share, so a see-through header or a floating button is in the picture once.
+- **Cost:** what floats in the middle of the area is repeated at every step, and a page where most of the content moves by itself cannot be matched. Windows and Linux (X11) can follow with their own grabs and wheel events (`scroll::Surface`); the panel, the driving and the stitching are not tied to macOS.
