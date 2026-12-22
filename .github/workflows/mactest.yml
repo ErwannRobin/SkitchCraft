@@ -1,0 +1,31 @@
+name: mactest
+on: { push: { branches: ["claude/blissful-albattani-qeqd9y"] } }
+permissions: { contents: read }
+jobs:
+  scroll:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: sw_vers; csrutil status; system_profiler SPDisplaysDataType | grep -i resol || true
+      - run: cargo test -p sc-capture --locked scroll
+      - run: cargo build -p sc-capture --example scroll_area --locked && swiftc -o /tmp/app mactest/app.swift
+      - name: run
+        run: |
+          EX=$(ls -t target/debug/examples/scroll_area | head -1)
+          for k in plain sticky anim; do
+            python3 mactest/page.py $k > /tmp/$k.html
+            /tmp/app /tmp/$k.html & P=$!; sleep 4
+            echo "== webkit $k"; $EX 100 100 640 600 /tmp/webkit-$k.png || true
+            kill $P; sleep 1
+          done
+          screencapture -x /tmp/webkit-screen.png || true
+          for k in plain sticky anim; do
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --no-first-run --no-default-browser-check --user-data-dir=/tmp/c$k --window-position=60,60 --window-size=660,760 --app=file:///tmp/$k.html >/dev/null 2>&1 & P=$!; sleep 9
+            screencapture -x /tmp/webkit-chrome-$k-screen.png || true
+            echo "== chrome $k"; $EX 60 120 640 600 /tmp/webkit-chrome-$k.png || true
+            kill $P; sleep 1
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: shots, path: /tmp/webkit-*.png }
