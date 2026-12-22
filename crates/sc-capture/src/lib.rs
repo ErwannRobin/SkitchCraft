@@ -19,6 +19,7 @@ use std::sync::atomic::AtomicBool;
 mod clipboard;
 #[cfg(target_os = "macos")]
 mod cursor_mac;
+pub mod follow;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
@@ -93,6 +94,8 @@ pub struct Capabilities {
     pub video_system_audio: bool,
     /// True when a recording can leave the pointer out (hidden, or drawn big by the app instead).
     pub video_hide_pointer: bool,
+    /// True when the recording of a window follows it, without the windows over it ([`record::follows_windows`]).
+    pub video_window_follow: bool,
     /// True when another app's window can be resized and captured at an exact size ([`sized`]).
     pub sized_window: bool,
     /// True when an area can be captured as one tall picture while the user scrolls it ([`scroll`]).
@@ -130,6 +133,8 @@ pub fn capabilities() -> Capabilities {
     c.video_audio = !c.video_modes.is_empty() && record::audio_available();
     c.video_system_audio = !c.video_modes.is_empty() && record::system_audio_available();
     c.video_hide_pointer = !c.video_modes.is_empty() && record::can_hide_pointer();
+    c.video_window_follow =
+        c.video_modes.contains(&CaptureMode::Window) && record::follows_windows();
     c.sized_window = !c.modes.is_empty() && sized::available();
     c.scroll_capture = !c.modes.is_empty() && scroll::available();
     c
@@ -174,6 +179,7 @@ fn image_capabilities() -> Capabilities {
             video_audio: false,
             video_system_audio: false,
             video_hide_pointer: false,
+            video_window_follow: false,
             sized_window: false,
             scroll_capture: false,
         }
@@ -195,6 +201,7 @@ fn image_capabilities() -> Capabilities {
             video_audio: false,
             video_system_audio: false,
             video_hide_pointer: false,
+            video_window_follow: false,
             sized_window: false,
             scroll_capture: false,
         }
@@ -233,6 +240,7 @@ fn image_capabilities() -> Capabilities {
             video_audio: false,
             video_system_audio: false,
             video_hide_pointer: false,
+            video_window_follow: false,
             sized_window: false,
             scroll_capture: false,
         }
@@ -250,6 +258,7 @@ fn image_capabilities() -> Capabilities {
             video_audio: false,
             video_system_audio: false,
             video_hide_pointer: false,
+            video_window_follow: false,
             sized_window: false,
             scroll_capture: false,
         }
