@@ -41,6 +41,7 @@ import { accountState, deleteAccount, translator, devicesOf, signOutDevice } fro
 import { countryOf, handleCheckout, handlePortal } from "./billing.js";
 import { escapeHtml, htmlResponse, localPath, pageLanguage, shell, sizeText } from "./share-public.js";
 import { RTL } from "../public/locales/index.js";
+import { priceText } from "../public/plans.js";
 import { SCRIPT_TEXTS } from "../public/library-texts.js";
 import { libraryMail } from "./sign-in-mail.js";
 import { observed } from "./health.js";
@@ -540,7 +541,7 @@ ${big.length ? `<ul class="biglist">${big.map((b) => {
   } else {
     const benefits = [t("{storage} of storage", { storage: sizeText(s.free_limit, lang) }), ...(account.watermark ? [t("The SkitchCraft strip under each picture")] : []), ...(account.retention_days ? [t("A picture not viewed for {days} days is deleted.", { days: numText(account.retention_days, lang) })] : [])];
     const buy = account.purchases && account.signed_in
-      ? `<div class="btnrow">${actionForm("checkout-year", "", t("Pro yearly · {price}", { price: prices.year ?? "" }), "primary")}${actionForm("checkout-month", "", t("Pro monthly · {price}", { price: prices.month ?? "" }), "secondary")}</div>`
+      ? `<div class="btnrow">${actionForm("checkout-year", "", t("Pro yearly · {price}", { price: priceText(prices.year ?? "", lang) }), "primary")}${actionForm("checkout-month", "", t("Pro monthly · {price}", { price: priceText(prices.month ?? "", lang) }), "secondary")}</div>`
       : account.purchases ? `<p class="muted cap">${escapeHtml(t("Pro needs an account: sign in from the app with your e-mail address first."))}</p>` : "";
     planBody = `<ul class="benefits">${benefits.map((b) => `<li>${icon("check")}<span>${escapeHtml(b)}</span></li>`).join("")}</ul>
 ${buy}

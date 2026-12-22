@@ -35,7 +35,7 @@ export function libraryMail({ t, lang = "en", link, minutes }) {
       heading: t("No SkitchCraft account uses this address"),
       parts: [
         part.p(first, { muted: true }),
-        part.p(t("To make an account, open Shared links in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail."), { muted: true }),
+        part.p(t("To make an account, open the Cloud library in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail."), { muted: true }),
       ],
     });
   }

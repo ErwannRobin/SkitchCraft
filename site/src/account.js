@@ -33,7 +33,7 @@ import { clientLabel, clientOf } from "./client.js";
 import { desiredRecipe, isPaid, reconcileRenditions, storageLimit, storageUsed } from "./share-plans.js";
 import { billingConfigured, cancelSubscriptionNow, countryOf, handleCheckout, handlePortal, planOfPrice, proPrices } from "./billing.js";
 import { notices, planCatalog, planOf, upgradesFrom } from "./cloud-config.js";
-import { escapeHtml, htmlResponse, localPath, pageLanguage, shell } from "./share-public.js";
+import { escapeHtml, htmlResponse, localPath, pageLanguage, shell, sizeText } from "./share-public.js";
 import { LANGUAGES } from "../public/locales/index.js";
 import { translator } from "./translate.js";
 import { signInMail } from "./sign-in-mail.js";
@@ -82,7 +82,8 @@ const iso = (t) => (t ? new Date(t).toISOString() : null);
 /** A moment for a person, in their language; the service does not know their time zone, so it says UTC. */
 export function timeText(t, lang = "en") {
   try {
-    return new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC", timeZoneName: "short" }).format(new Date(t));
+    // Part by part: dateStyle and timeStyle refuse timeZoneName, and the zone must be said.
+    return new Intl.DateTimeFormat(lang, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC", timeZoneName: "short" }).format(new Date(t));
   } catch {
     return new Date(t).toISOString();
   }
@@ -638,12 +639,6 @@ ${libraryLink}
 ${backToApp(t)}
 ${libraryLink}
 </section>`;
-}
-
-/** A size in binary units, as the library writes it. */
-function sizeText(n, lang) {
-  const gb = n >= 1024 ** 3;
-  return `${new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(n / 1024 ** (gb ? 3 : 2))} ${gb ? "GB" : "MB"}`;
 }
 
 /** /account/confirm (GET: the code and a button; POST: confirms), /account/done and /account/cancelled (Stripe). */

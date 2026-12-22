@@ -127,7 +127,7 @@ export const DEFAULT_COLUMNS: SortKey[] = ['title', 'shared', 'views', 'size', '
 export const NUMERIC_COLUMNS: ReadonlySet<SortKey> = new Set(['views', 'size', 'dims']);
 /** Column widths (CSS grid tracks), from the mock-up. */
 export const COLUMN_WIDTH: Record<SortKey, string> = {
-  title: 'minmax(200px, 2.6fr)', shared: 'minmax(104px, 1fr)', viewed: 'minmax(104px, 1fr)', views: 'minmax(64px, .6fr)',
+  title: 'minmax(200px, 2.6fr)', shared: 'minmax(116px, 1fr)', viewed: 'minmax(116px, 1fr)', views: 'minmax(64px, .6fr)',
   size: 'minmax(84px, .7fr)', dims: 'minmax(96px, .8fr)', expires: 'minmax(112px, 1fr)', strip: 'minmax(64px, .5fr)',
   editable: 'minmax(96px, .7fr)', tags: 'minmax(110px, 1.2fr)',
 };

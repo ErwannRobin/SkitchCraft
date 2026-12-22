@@ -182,7 +182,7 @@ button.srow, a.srow { cursor: pointer; }
 .srow.cur > svg { color: var(--sc-accent-text); }
 .srow.drop, .pbtn.drop, .isfolder.drop { outline: 2px solid var(--sc-accent); outline-offset: -2px; background: color-mix(in srgb, var(--sc-accent) 10%, transparent); }
 .sname, .ttl, .tnames, .ptitle, .pcur, .pbtn, .mlabel, .bcount, .undobar > span, .lib-title { unicode-bidi: plaintext; }
-[dir="rtl"] :is(.sname, .ttl, .ptitle, .mlabel) { text-align: right; }
+[dir="rtl"] :is(.sname, .ttl, .ptitle, .mlabel, .lib-title, .biglist .tt b) { text-align: right; }
 .sname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scount { font: var(--sc-type-caption); font-size: 13px; color: var(--sc-text-2); font-variant-numeric: tabular-nums; }
 .disc { width: 14px; flex: none; display: inline-grid; place-items: center; color: var(--sc-text-2); cursor: pointer; }

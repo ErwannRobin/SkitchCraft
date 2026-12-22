@@ -7,7 +7,8 @@ import { runShareJobs } from "./share-jobs.js";
 import { setPlan, solidPng, stripHeight, stripLabel } from "./share-plans.js";
 import { STRIPE_API_VERSION, stripeForm, verifyStripeSignature } from "./billing.js";
 import { inspectImage } from "./share-image.js";
-import { newSignInCode } from "./account.js";
+import { newSignInCode, timeText } from "./account.js";
+import { LANGUAGES } from "../public/locales/index.js";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
 
@@ -787,4 +788,14 @@ test("migration 0006 is additive: the previous Worker's sign-in insert still wor
   assert.deepEqual({ ...db.prepare("SELECT code_hash, code_attempts FROM sign_ins").get() }, { code_hash: null, code_attempts: 0 });
   db.prepare("INSERT INTO owners (id, namespace, created_at) VALUES ('o', 'u-x', 1)").run();
   assert.equal(db.prepare("SELECT deleted_at FROM owners").get().deleted_at, null);
+});
+
+test("the time of a sign-in request is written in the reader's language, with its zone", () => {
+  const at = Date.UTC(2026, 11, 22, 14, 5);
+  for (const { code: lang } of LANGUAGES) {
+    const said = timeText(at, lang);
+    assert.ok(!said.includes("T14:05"), `${lang}: ${said}`);
+    assert.match(said, /UTC/, lang);
+  }
+  assert.match(timeText(at, "de"), /22\. Dez\. 2026/);
 });

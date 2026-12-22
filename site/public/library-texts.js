@@ -64,7 +64,7 @@ export const PAGE_TEXTS = [
   key('E-mail preferences saved.'), key('The device is signed out.'), key('Secure sign-in'),
   key('Someone asked to sign in to the SkitchCraft library with this address, but no SkitchCraft account uses it.'),
   key('No SkitchCraft account uses this address'),
-  key('To make an account, open Shared links in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.'),
+  key('To make an account, open the Cloud library in the SkitchCraft app and sign in there. If you did not ask, ignore this e-mail.'),
   key('Click the button below to see your library in this browser.'),
   key('You requested to open your SkitchCraft library.'), key('Open my library'),
 ];
