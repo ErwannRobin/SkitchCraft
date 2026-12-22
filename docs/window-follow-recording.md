@@ -8,8 +8,8 @@ out of the video.
 | Phase | What | Status |
 | --- | --- | --- |
 | 1 | Shared plumbing; macOS, with the studio extras (camera bubble, drawing, blur) in the video | done, **not run on a Mac yet** |
-| 2 | Windows and Linux X11, without the extras | done, X11 tested with the app in a virtual display, **not run on Windows yet** |
-| 3 | Extras composited afterwards on Windows and Linux | to do |
+| 2 | Windows and Linux X11 | done, X11 tested with the app in a virtual display, **not run on Windows yet** |
+| 3 | Extras drawn on the video afterwards on Windows and Linux X11 | done, X11 tested with the app in a virtual display (with a made-up camera), **not run on Windows yet** |
 
 There is no switch: window mode follows the window where the platform can, and records the window's rectangle elsewhere
 (as before). **Record a sized window** still records a rectangle.
@@ -25,8 +25,8 @@ There is no switch: window mode follows the window where the platform can, and r
 | Linux X11 | an ffmpeg whose `x11grab` has `-window_id`, and a compositing window manager (X11 keeps no picture of covered parts without one) | rectangle, note in Settings |
 | Linux Wayland | – | window recording is not offered |
 
-`window_extras_live()` says whether the extras can be in the video (macOS). Elsewhere the bar hides the camera, drawing,
-blur and big pointer, and shows a hint (`StudioInfo.extras`).
+`window_extras_live()` says whether the recorder sees the extras (macOS). Elsewhere they are drawn on the video at the
+end (`StudioInfo.composited`, see below).
 
 ## Following
 
@@ -61,25 +61,34 @@ title bar. A window that becomes smaller, is minimised or closed ends ffmpeg wit
 a new segment, scaled and padded to the size of the first one, once the window is back and keeps its size. The time in
 between is not in the video, and the bar shows the recording as paused.
 
-## Phase 3 (to do): extras composited afterwards
+## Extras drawn afterwards (Windows, Linux X11)
 
-The recorder captures only the window, so the extras are recorded beside it and drawn onto the video when the segment
-ends, with `sc_engine::rewrite_video` and `blend_over`.
+The recorder sees only the window, so the studio's windows tell the app what they show while they show it
+(`Extras`, `app/src-tauri/src/record_extras.rs`), and it is drawn on the video when the recording stops. A recording
+without any extra is not encoded again.
 
-- **Drawings:** the overlay sends a PNG of its layer (window-relative) after each change, at most 10 a second, with its
-  time in the segment. A frame at time *t* gets the last one at or before *t*.
-- **Camera bubble:** the camera page records its stream with `MediaRecorder` and logs the bubble's rectangle with times.
-  The frames are masked to a circle and blended at the logged place.
-- **Redaction blur:** the boxes are logged with times, and blurred in the frame.
-- **Clock:** every extra carries host-monotonic time; the segment starts at the recorder's first frame.
-- **Risks:** WebKitGTK's `MediaRecorder` may be missing (then an ffmpeg `v4l2` input, which may compete with the webview
-  for the camera). Encoding again takes a few seconds for each minute of video, so the bar shows its progress.
+- **Drawings:** `rec-draw` sends its annotations (not a picture), with the one being drawn and the text being typed, at
+  most 20 times a second (`studio_drawings`). `sc_annotate::render` draws them, at the video's scale
+  (`Annotation::placed`). A clear fades out as on screen.
+- **Redaction:** a solid box on screen, blurred (pixelated) in the video. It also covers 250 ms before and 150 ms after
+  it was on screen, so that nothing shows if the clocks differ a little.
+- **Camera bubble:** `rec-camera` sends JPEG pictures while recording, at most 30 a second and as big as they show
+  (`studio_camera_picture`; no `MediaRecorder`, which WebKitGTK may lack). The app adds the bubble's place in the
+  window. They are kept in one file in the recording's private folder.
+- **Big pointer:** its place is logged as it is sent to the overlay.
+- **Order:** the camera when it fills the window, blur, drawings, pointer, the camera bubble.
+- **Clock:** the system clock. ffmpeg logs each frame of the window (`LOG_FRAMES`). A segment started at the time of the
+  log's last write, less the time from the first to the last frame (`Recording::note_start`).
+- **Encoding again:** every segment, at a steady 30 frames a second (`sc_engine::rewrite_video_at`), before they are
+  joined. The bar shows the progress; the studio's windows are closed by then.
+- **When it fails**, the video is saved without the extras, and a notice says so (the hidden areas show in it).
 
 ## Tests
 
 - Unit: the argument builders, the planning, the filter's window list and geometry (`sc-capture`); the move math and the
-  waits (`app/src-tauri/src/record.rs`); the Settings note (`windowFollow.test.ts`).
+  waits (`app/src-tauri/src/record.rs`); what is drawn at which time (`record_extras.rs`, `composite.test.ts`); the
+  Settings note (`windowFollow.test.ts`).
 - `follows_an_x11_window` (ignored: needs an X11 display with a compositor).
 - By hand, on each platform: move, resize, other screen (also of another scale), minimise, close, cover with another
-  window, pause and resume, microphone and computer sound, each pointer. On macOS also: menus and sheets, the camera
-  bubble dragged while following, drawings and blur.
+  window, pause and resume, microphone and computer sound, each pointer, the camera bubble dragged while following,
+  drawings and blur. On macOS also: menus and sheets.
