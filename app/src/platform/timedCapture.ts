@@ -1,4 +1,4 @@
-// "Timed capture": a countdown, then the capture, so a menu, a tooltip or a hover state can be opened first.
+// "Timed capture": the area is picked, then a countdown runs before the picture, so a menu, a tooltip or a hover state can be opened first.
 import type { CaptureMode } from '../lib/types';
 import { loadJson, saveJson } from '../ui/storage';
 

@@ -76,7 +76,7 @@ pub struct Capabilities {
     pub platform: &'static str,
     /// Supported modes (empty = capture unavailable).
     pub modes: Vec<CaptureMode>,
-    /// True when [`capture`] asks with the operating system's own picker UI (timed captures, or by choice).
+    /// True when [`capture`] asks with the operating system's own picker UI (by choice, or where [`picks_in_app`] is false).
     pub system_picker: bool,
     /// True when the app can pick what to capture on its own overlays ([`picks_in_app`]).
     pub app_picker: bool,
@@ -167,7 +167,6 @@ fn image_capabilities() -> Capabilities {
             system_picker: true,
             app_picker: false,
             notes: vec![
-                "Timed captures of a window or a region use the macOS picker.".into(),
                 "Screen Recording permission is required to see other apps' windows.".into(),
             ],
             video_modes: Vec::new(),
@@ -187,9 +186,9 @@ fn image_capabilities() -> Capabilities {
             system_picker: true,
             app_picker: false,
             notes: vec![
-                "Timed captures of a window or a region open the Windows snipping overlay, which offers its own modes."
+                "The system's own tool for a window or a region is the Windows snipping overlay, which offers its own modes."
                     .into(),
-                "Those captures pass through the clipboard and replace its content.".into(),
+                "Its captures pass through the clipboard and replace its content.".into(),
             ],
             video_modes: Vec::new(),
             video_system_picker: false,

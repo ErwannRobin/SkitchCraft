@@ -301,6 +301,24 @@ fn monitor_of<'a>(monitors: &'a [tauri::Monitor], r: &Rect) -> Option<&'a tauri:
         .map(|(_, m)| m)
 }
 
+/// The part of `r` that `screen` shows.
+fn cut_to(r: Rect, screen: Rect) -> Rect {
+    let (x, y) = (r.x.max(screen.x), r.y.max(screen.y));
+    Rect {
+        x,
+        y,
+        w: ((r.x + r.w).min(screen.x + screen.w) - x).max(0.0),
+        h: ((r.y + r.h).min(screen.y + screen.h) - y).max(0.0),
+    }
+}
+
+/// The part of `r` (desktop units) on the screen that shows most of it; `None` when no screen does.
+pub(crate) fn on_one_screen(app: &AppHandle, r: Rect) -> Option<Rect> {
+    let monitors = app.available_monitors().ok()?;
+    let screen = monitor_rect(monitor_of(&monitors, &r)?).units();
+    Some(cut_to(r, screen))
+}
+
 /// A rectangle in desktop units ([`PhysRect::units`]) on a screen of `scale`.
 fn from_units(r: Rect, scale: f64) -> PhysRect {
     let s = if cfg!(target_os = "macos") {
@@ -919,6 +937,7 @@ fn studio_window(
     script: Option<&str>,
 ) -> Result<WebviewWindow, CmdError> {
     close(app, label);
+    let size = rect.logical();
     let w = WebviewWindowBuilder::new(app, label, WebviewUrl::default())
         .title(title)
         .decorations(false)
@@ -933,6 +952,8 @@ fn studio_window(
         .accept_first_mouse(true)
         .content_protected(hidden_from_video)
         .initialization_script(format!("{}{HELPER_SCRIPT}", script.unwrap_or_default()))
+        // GTK gives a window that is not resizable the size it was built with, whatever `place` asks for after
+        .inner_size(size.w, size.h)
         .visible(false)
         .build()
         .map_err(window_error)?;
@@ -963,16 +984,24 @@ impl Drop for Countdown {
     }
 }
 
-/// Shows the countdown (until `until`, in ms since the Unix epoch) at the top centre of the screen under the mouse.
+/// Shows the countdown of `delay` at the top centre of the screen of `area` (desktop units), else of the one under the
+/// mouse.
 /// Content-protected, so macOS and Windows leave it out of the shot; the window is closed before the capture anyway
 /// (Linux has no content protection). Without a window the wait still happens, Escape still cancels.
 pub(crate) fn open_countdown(
-    app: &AppHandle,
     window: &WebviewWindow,
-    until: u128,
+    area: Option<Rect>,
+    delay: Duration,
     cancel: Arc<AtomicBool>,
 ) -> Countdown {
-    if let Some(monitor) = monitor_here(app, window) {
+    let app = window.app_handle();
+    let until = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        + delay;
+    let monitors = app.available_monitors().unwrap_or_default();
+    let picked = area.and_then(|r| monitor_of(&monitors, &r).cloned());
+    if let Some(monitor) = picked.or_else(|| monitor_here(app, window)) {
         let screen = monitor_rect(&monitor);
         let side = COUNTDOWN_SIDE * screen.scale;
         let rect = PhysRect {
@@ -982,7 +1011,7 @@ pub(crate) fn open_countdown(
             h: side,
             scale: screen.scale,
         };
-        let script = format!("window.__scCountdownUntil = {until};");
+        let script = format!("window.__scCountdownUntil = {};", until.as_millis());
         if let Err(e) = studio_window(
             app,
             COUNTDOWN_LABEL,
@@ -995,9 +1024,11 @@ pub(crate) fn open_countdown(
             log::warn!("timed capture: no countdown shown: {}", e.message);
         }
     }
+    // not the pickers' Escape: that one would first take away the last area they offered
+    let escape = on_key(app, "Escape", move |_| cancel.store(true, Ordering::SeqCst));
     Countdown {
         app: app.clone(),
-        escape: Some(PickerKeys::register(app, COUNTDOWN_LABEL, cancel)),
+        escape: escape.then(|| PickerKeys(vec!["Escape"])),
     }
 }
 
@@ -2432,6 +2463,18 @@ pub fn cancel_recording(state: tauri::State<'_, RecordState>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_window_is_cut_to_its_screen() {
+        let r = |x, y, w, h| Rect { x, y, w, h };
+        let screen = r(100.0, 0.0, 800.0, 600.0);
+        let inside = r(200.0, 50.0, 300.0, 200.0);
+        assert_eq!(cut_to(inside, screen), inside);
+        assert_eq!(
+            cut_to(r(50.0, 500.0, 100.0, 200.0), screen),
+            r(100.0, 500.0, 50.0, 100.0)
+        );
+    }
+
     #[test]
     fn a_moved_region_keeps_its_size_and_its_screen() {
         let r = |x, y, w, h| Rect { x, y, w, h };

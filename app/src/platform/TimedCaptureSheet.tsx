@@ -1,4 +1,4 @@
-// "Timed capture…": the mode and the delay, then a countdown before the capture (menus, tooltips, hover states).
+// "Timed capture…": the mode and the delay, then the pick and a countdown before the picture (menus, tooltips, hover states).
 import { useRef, useState, type FormEvent } from 'react';
 import type { CaptureMode } from '../lib/types';
 import { useModal } from '../ui/useModal';
@@ -9,8 +9,8 @@ import { t } from '../i18n';
 
 const MODE_LABEL: Record<CaptureMode, string> = { region: 'Region', window: 'Window', screen: 'Screen' };
 
-/** `modes`: the capture modes offered here, in menu order. */
-export function TimedCaptureSheet({ modes, onCapture, onCancel }: { modes: CaptureMode[]; onCapture(c: TimedChoice): void; onCancel(): void }) {
+/** `modes`: the capture modes offered here, in menu order. `picksFirst`: those picked before the countdown, not after. */
+export function TimedCaptureSheet({ modes, picksFirst, onCapture, onCancel }: { modes: CaptureMode[]; picksFirst: CaptureMode[]; onCapture(c: TimedChoice): void; onCancel(): void }) {
   const title = t('Timed capture');
   const root = useRef<HTMLDivElement>(null);
   useModal(root, onCancel);
@@ -36,7 +36,7 @@ export function TimedCaptureSheet({ modes, onCapture, onCancel }: { modes: Captu
               <button key={d} type="button" aria-pressed={choice.delay === d} onClick={() => setChoice({ ...choice, delay: d })}>{t('{n} s', { n: d })}</button>
             ))}
           </div>
-          <p className="set-note">{t('Open the menu or hover the item during the countdown.')}</p>
+          <p className="set-note">{picksFirst.includes(choice.mode) && <>{t('First choose what to capture, then the countdown starts.')} </>}{t('Open the menu or hover the item during the countdown.')}</p>
           <div className="edit-sheet-row end">
             <button type="button" onClick={onCancel}>{t('Cancel')}</button>
             <button type="submit" className="edit-apply">{t('Capture')}</button>
