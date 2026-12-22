@@ -60,7 +60,7 @@ API in `crates/sc-capture/src/lib.rs` (signatures are fixed): `capabilities()`, 
 **macOS**
 - Capture with `/usr/sbin/screencapture -x` into a private temp file (0600, deleted after reading):
   - `screen`: `-D <n>`, where n is the 1-based index of the display under the mouse pointer in `CGGetActiveDisplayList` order. Fall back to the main display.
-  - `window`: `-i -W -o` (interactive window picker, no shadow).
+  - `window`: `-i -W -o` (interactive window picker, no shadow), for a timed capture; otherwise the app's own overlays, then `-l <id> -o` (decision D13, update).
   - `region`: `-i -s` (interactive selection), for a timed capture; otherwise the app's own overlays, then `-R x,y,w,h` (decision D13, update).
   - Exit with no output file = the user cancelled → `Ok(None)`. Poll `cancel` every 50 ms; when it is raised, kill the child and return `Cancelled`.
 - Permission: `CGPreflightScreenCaptureAccess()` → `Granted` / `Denied`; `request_permission` calls `CGRequestScreenCaptureAccess()` (the OS prompts once per app), then re-checks. `capture` returns `PermissionDenied` without running the tool when preflight is false. Link CoreGraphics through `objc2-core-graphics` or a small `extern "C"` block.
@@ -69,7 +69,7 @@ API in `crates/sc-capture/src/lib.rs` (signatures are fixed): `capabilities()`, 
 
 **Windows**
 - `screen`: GDI `BitBlt` (`SRCCOPY | CAPTUREBLT`) of the monitor under the cursor (`MonitorFromPoint` + `GetMonitorInfoW`), BGRA → RGBA with alpha forced to 255. The app is per-monitor DPI aware, so the result is in physical pixels.
-- `window` and timed `region` (a plain `region` uses the app's own overlays, then GDI: decision D13, update): launch the system Snipping overlay (`ShellExecuteW(... "ms-screenclip:" ...)`), then wait for the clipboard sequence number (`GetClipboardSequenceNumber`) to change and read the image. Poll every 100 ms, honour `cancel`, and time out after 120 s (→ `Ok(None)`). The overlay offers its own modes; say so in `notes`.
+- timed `window` and `region` (the others use the app's own overlays, then GDI: decision D13, update): launch the system Snipping overlay (`ShellExecuteW(... "ms-screenclip:" ...)`), then wait for the clipboard sequence number (`GetClipboardSequenceNumber`) to change and read the image. Poll every 100 ms, honour `cancel`, and time out after 120 s (→ `Ok(None)`). The overlay offers its own modes; say so in `notes`.
 - Permission: `NotNeeded`. `capabilities`: all three modes, `system_picker: true`.
 
 **Elsewhere:** `capabilities().modes` is empty; `capture` returns `Unavailable`.
@@ -138,7 +138,7 @@ Arguments are camelCase in JS. Errors are `CmdError { code, message }`; `permiss
 | `capture_permission()` | `"granted"\|"denied"\|"notNeeded"` | never prompts |
 | `request_capture_permission()` | same | macOS prompt, once per app |
 | `open_capture_settings()` | `()` | |
-| `capture_screen(mode, hideWindow)` | `ImageSummary \| null` | One at a time (`busy`). When `hideWindow`: hide the calling window, wait 250 ms, capture, then show and focus it again, **even on error**. The pixels become a derived document named `Screenshot YYYY-MM-DD at HH.MM.SS` (local time). `null` = the user dismissed the picker. Errors: `permission_denied`, `unavailable`, `cancelled`, `io`. |
+| `capture_screen(mode, hideWindow, delay?, systemPicker?)` | `ImageSummary \| null` | One at a time (`busy`). When `hideWindow`: hide the calling window, wait 250 ms, capture, then show and focus it again, **even on error**. The pixels become a derived document named `Screenshot YYYY-MM-DD at HH.MM.SS` (local time). `null` = the user dismissed the picker. Errors: `permission_denied`, `unavailable`, `cancelled`, `io`. |
 | `cancel_capture()` | `()` | |
 | `paste_image()` | `ImageSummary \| null` | Derived document `Pasted image YYYY-MM-DD at HH.MM.SS`; `null` = no image on the clipboard |
 | `capture_shortcuts()` | `ShortcutState` | |

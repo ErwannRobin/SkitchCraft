@@ -103,8 +103,9 @@ the built-in `mpeg4`.
 - `app/src/record/`: the bar, the region picker and the screen picker views, `useRecording` (state shared by the bar
   and `platform/RecordStatus.tsx`) (`main.tsx` picks the view from the window label);
   `platform/usePlatform.ts` `record()`; `platform/RecordStatus.tsx`.
-- Region screenshots use the same region overlays (`RegionPicking` in `record.rs`, `region_offer`,
-  `region_moved`, `region_escape`, `capture_region_again`): neither starts while the other is on.
+- Screenshots use the same overlays (`Picking` in `record.rs`, `region_offer`, `region_moved`, `region_escape`,
+  `region_switch`, `region_dragging`, `capture_region_again`; decision D13): neither starts while the other is on. On
+  macOS, where the overlays are not focused, Space and Enter are global shortcuts while picking, like Esc.
 
 ## Not verified on real hardware yet
 

@@ -45,7 +45,7 @@ follow it by hand), and tick the box in the pull request that completes it. One 
 | 11 | Tighten the CSP `style-src` | Low | Removes one injection path in the webview | 1 to 3 | 3 |
 | 12 | Split the two `record.rs` files | Low | Same as task 8 for the recording code | 3 | 3 |
 | 13 | Mac App Store submission | High if a store release is planned, else low | A second distribution channel | 1 to 3, plus review time | 4 |
-| 14 | Own capture overlay on Windows | Low | Mode choice, loupe and crosshair as on macOS | 5 to 8 | 4 |
+| 14 | Own capture overlay on Windows (done, issue 313) | Low | Mode choice, loupe and crosshair as on macOS | 5 to 8 | 4 |
 | 15 | Tiled decode above the size cap | Low | Opens images that are refused today | 8 to 15 | 4 |
 
 ## Order and dependencies
@@ -536,7 +536,10 @@ docs/app-store.md, the TestFlight upload and the submission. Record each result 
 box when the app is accepted, or when a rejection is recorded with its reason and a follow-up task in this file.
 ```
 
-### - [ ] 14. Own capture overlay on Windows
+### - [x] 14. Own capture overlay on Windows
+
+**Done with issue 313** (decision D13): the recording's pickers, over a live screen instead of a frozen one, without a
+loupe. The system overlay stays as a fallback setting. Not yet checked on a real Windows PC.
 
 **Urgency: low. Benefit: medium for Windows users. Effort: 5 to 8 days.**
 
