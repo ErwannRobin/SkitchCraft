@@ -320,3 +320,105 @@ pub enum Annotation {
         outline: Color,
     },
 }
+
+impl Annotation {
+    /// This annotation `k` times as big (strokes too), its origin at `(dx, dy)`: drawn on a picture of another scale.
+    pub fn placed(&self, k: f64, (dx, dy): (f64, f64)) -> Annotation {
+        let at = |p: &mut Point| {
+            p.x = p.x * k + dx;
+            p.y = p.y * k + dy;
+        };
+        let within = |r: &mut Rect| {
+            r.x = r.x * k + dx;
+            r.y = r.y * k + dy;
+            r.width *= k;
+            r.height *= k;
+        };
+        let mut a = self.clone();
+        match &mut a {
+            Annotation::Arrow {
+                start,
+                end,
+                via,
+                stroke,
+                ..
+            } => {
+                at(start);
+                at(end);
+                if let Some(via) = via {
+                    at(via);
+                }
+                stroke.width *= k;
+            }
+            Annotation::Rect {
+                bounds,
+                stroke,
+                corner_radius,
+                ..
+            } => {
+                within(bounds);
+                *corner_radius *= k;
+                if let Some(s) = stroke {
+                    s.width *= k;
+                }
+            }
+            Annotation::Ellipse { bounds, stroke, .. } => {
+                within(bounds);
+                if let Some(s) = stroke {
+                    s.width *= k;
+                }
+            }
+            Annotation::Text { position, size, .. } => {
+                at(position);
+                *size *= k;
+            }
+            Annotation::Marker {
+                position, radius, ..
+            }
+            | Annotation::Stamp {
+                position, radius, ..
+            } => {
+                at(position);
+                *radius *= k;
+            }
+            Annotation::Emoji { center, size, .. } => {
+                at(center);
+                *size *= k;
+            }
+            Annotation::Highlight { bounds, .. }
+            | Annotation::Redaction { bounds, .. }
+            | Annotation::Image { bounds, .. } => within(bounds),
+            Annotation::Pen { points, stroke, .. } => {
+                points.iter_mut().for_each(at);
+                stroke.width *= k;
+            }
+        }
+        a
+    }
+}
+
+#[cfg(test)]
+mod placed_tests {
+    use super::*;
+
+    #[test]
+    fn an_annotation_is_placed_on_a_bigger_picture() {
+        let of = |json: &str| serde_json::from_str::<Annotation>(json).unwrap();
+        let pen = |x, y, w| {
+            of(&format!(
+                r#"{{"kind":"pen","id":"a","points":[{{"x":{x},"y":{y}}}],
+                    "stroke":{{"color":{{"r":1,"g":2,"b":3,"a":255}},"width":{w}}}}}"#
+            ))
+        };
+        assert_eq!(pen(10, 20, 4).placed(2.0, (5.0, -1.0)), pen(25, 39, 8));
+        let cover = |x, y, w, h| {
+            of(&format!(
+                r#"{{"kind":"redaction","id":"r","method":"solid","bounds":{{"x":{x},"y":{y},"width":{w},"height":{h}}}}}"#
+            ))
+        };
+        assert_eq!(
+            cover(2, 4, 10, 20).placed(0.5, (0.0, 3.0)),
+            cover(1, 5, 5, 10)
+        );
+    }
+}

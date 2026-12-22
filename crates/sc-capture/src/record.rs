@@ -22,7 +22,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::AtomicBool;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
@@ -166,6 +166,10 @@ pub struct Recording {
     tap: Option<tap::Tap>,
     /// Finished segments, in order.
     parts: Vec<PathBuf>,
+    /// When each of them started ([`Recording::rewrite`]; `None`: not known).
+    starts: Vec<Option<SystemTime>>,
+    /// The first picture of the running segment came at this time.
+    started: Option<SystemTime>,
     /// The segment being recorded.
     out: PathBuf,
     err: PathBuf,
@@ -341,6 +345,8 @@ pub fn start(
         #[cfg(any(target_os = "macos", windows))]
         tap: None,
         parts: Vec::new(),
+        starts: Vec::new(),
+        started: None,
         out,
         err: dir.path().join("recorder.log"),
         dir,
@@ -407,6 +413,7 @@ impl Recording {
     /// Starts a recorder writing the next segment (`self.out`), and checks that it really started.
     fn spawn(&mut self) -> Result<(), CaptureError> {
         self.out = segment_path(self.dir.path(), self.parts.len());
+        self.started = None;
         if let Some(last) = self.plan.args.last_mut() {
             *last = self.out.as_os_str().to_owned();
         }
@@ -481,6 +488,10 @@ impl Recording {
                 self.drop_tap();
                 return Err(self.failure("stopped as soon as it started"));
             }
+            // Windows does not tell the time of the last write while the file is open
+            if !cfg!(windows) {
+                self.note_start();
+            }
             std::thread::sleep(POLL);
         }
         Ok(())
@@ -542,15 +553,66 @@ impl Recording {
         }
     }
 
-    /// Windows: the grabber of a window logs its frames ([`FRAMES_LOG`]).
+    /// The grabber of a window logs its frames ([`FRAMES_LOG`]), not on macOS.
     fn logs_frames(&self) -> bool {
-        cfg!(windows) && self.followed().is_some()
+        cfg!(not(target_os = "macos")) && self.followed().is_some()
+    }
+
+    /// Works out when the running segment started, from the log of its frames: the last one was logged as it came. The
+    /// earliest answer is the best one (a busy computer logs late).
+    fn note_start(&mut self) {
+        if !self.logs_frames() {
+            return;
+        }
+        let path = self.dir.path().join(FRAMES_LOG);
+        // the log first: a frame that comes in between makes the start late, never early
+        let length = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|log| logged_time(&log));
+        let last = std::fs::metadata(&path).and_then(|m| m.modified());
+        let start = length
+            .zip(last.ok())
+            .and_then(|(length, last)| last.checked_sub(length));
+        self.started = match (self.started, start) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+    }
+
+    /// The private folder of the segments, removed with the recording.
+    pub fn folder(&self) -> &Path {
+        self.dir.path()
+    }
+
+    /// Replaces every finished segment by what `f(n, segment, its start, new file)` writes. Call it while paused. All of
+    /// them or none: at the first error the segments stay as they were.
+    pub fn rewrite(
+        &mut self,
+        mut f: impl FnMut(usize, &Path, SystemTime, &Path) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let mut new = Vec::new();
+        for (n, (part, start)) in self.parts.iter().zip(&self.starts).enumerate() {
+            let start = start.ok_or("the start of a part is not known")?;
+            let out = self
+                .dir
+                .path()
+                .join(format!("part-{n}-drawn.{}", extension()));
+            f(n, part, start, &out)?;
+            new.push(out);
+        }
+        self.parts = new;
+        Ok(())
+    }
+
+    /// How many segments are finished.
+    pub fn segments(&self) -> usize {
+        self.parts.len()
     }
 
     /// Windows: a window that did not change at the end gave no frame: its last picture stays on until `stopped`, so
     /// that the segment lasts as long as its sound.
     #[cfg(windows)]
-    fn keep_still_end(&mut self, stopped: std::time::SystemTime) {
+    fn keep_still_end(&mut self, stopped: SystemTime) {
         if !self.logs_frames() {
             return;
         }
@@ -676,7 +738,7 @@ impl Recording {
         }
         let running = !self.has_exited();
         #[cfg(windows)]
-        let stopped = std::time::SystemTime::now();
+        let stopped = SystemTime::now();
         if running {
             self.ask_to_stop();
         }
@@ -699,6 +761,7 @@ impl Recording {
             }
         }
         self.child = None;
+        self.note_start();
         #[cfg(windows)]
         self.keep_still_end(stopped);
         #[cfg(any(target_os = "macos", windows))]
@@ -741,6 +804,7 @@ impl Recording {
         #[cfg(not(any(target_os = "macos", windows)))]
         let part = self.out.clone();
         self.parts.push(part);
+        self.starts.push(self.started.take());
         Ok(())
     }
 
@@ -1093,8 +1157,26 @@ enum Grab {
     },
 }
 
-/// The log of the frames `gfxcapture` gave, in the segments' folder: it is last written when the last frame comes.
+/// The log of the frames the grabber of a window gave, in the segments' folder: it is last written when the last frame
+/// comes.
 const FRAMES_LOG: &str = "frames.log";
+
+/// The filters that log each frame as it comes ([`FRAMES_LOG`]; only frames that carry metadata are printed).
+const LOG_FRAMES: &str =
+    "metadata=mode=add:key=sc:value=1,metadata=mode=print:file=frames.log:direct=1";
+
+/// The time from the first to the last frame of a [`FRAMES_LOG`] (`frame:3    pts:100     pts_time:0.1`).
+fn logged_time(log: &str) -> Option<Duration> {
+    // the last line may be half written: only whole ones
+    let whole = &log[..log.rfind('\n')?];
+    let mut times = whole.lines().filter_map(|l| {
+        let t = l.split("pts_time:").nth(1)?.split_whitespace().next()?;
+        t.parse::<f64>().ok()
+    });
+    let first = times.next()?;
+    let last = times.next_back().unwrap_or(first);
+    Duration::try_from_secs_f64(last - first).ok()
+}
 
 /// The filter graph that grabs the window `hwnd` as a `w` x `h` picture, its title bar and borders included (a resized
 /// window is fitted). `gfxcapture` only gives a frame when the window changes: each one is logged as it comes
@@ -1104,7 +1186,7 @@ fn gfx_graph(hwnd: u64, pointer: bool, w: i64, h: i64) -> String {
     format!(
         "gfxcapture=hwnd={hwnd}:capture_cursor={cursor}:capture_border=1:display_border=0:max_framerate={FPS}\
          :width={w}:height={h}:resize_mode=scale_aspect,hwdownload,format=bgra,\
-         metadata=mode=add:key=sc:value=1,metadata=mode=print:file={FRAMES_LOG}:direct=1,\
+         {LOG_FRAMES},\
          fps={FPS},format=yuv420p[v]"
     )
 }
@@ -1351,7 +1433,10 @@ fn ffmpeg_args(
         a.extend(["-map".into(), sound]);
     }
     if let Grab::X11Window { size, .. } = grab {
-        a.extend(["-vf".into(), fit_window(*size, (w, h))]);
+        a.extend([
+            "-vf".into(),
+            format!("{LOG_FRAMES},{}", fit_window(*size, (w, h))),
+        ]);
     }
     if !sounds.is_empty() {
         a.extend(["-c:a", "aac", "-b:a", "160k"].map(String::from));
@@ -2154,11 +2239,13 @@ mod tests {
         assert_eq!(after(&a, "-window_id"), "0x2200007");
         assert_eq!(after(&a, "-i"), ":1");
         assert_eq!(after(&a, "-draw_mouse"), "0");
-        assert_eq!(after(&a, "-vf"), "crop=300:200:0:0");
+        assert_eq!(after(&a, "-vf"), format!("{LOG_FRAMES},crop=300:200:0:0"));
         assert!(!a.contains(&"-video_size".to_string()));
         // resized since: the video keeps its size
         let a = args((500.0, 100.0), &[Sound::Pulse("default".into())]);
-        assert!(after(&a, "-vf").starts_with("scale=300:200:force_original_aspect_ratio=decrease"));
+        assert!(
+            after(&a, "-vf").contains(",scale=300:200:force_original_aspect_ratio=decrease,pad=")
+        );
         assert_eq!(after(&a, "-map"), "0:v:0");
         assert!(a.contains(&"1:a:0".to_string()));
     }
@@ -2198,6 +2285,21 @@ mod tests {
         let two = [Sound::Dshow("A".into()), Sound::Dshow("B".into())];
         let a = args(true, &two);
         assert!(after(&a, "-filter_complex").contains("[v];[0:a][1:a]amix=inputs=2"));
+    }
+
+    #[test]
+    fn the_log_of_frames_tells_how_long_they_took() {
+        assert!(LOG_FRAMES.contains(FRAMES_LOG));
+        let log =
+            "frame:0    pts:7200    pts_time:4\nsc=1\nframe:1    pts:9000    pts_time:5.5\nsc=1\n";
+        assert_eq!(logged_time(log), Some(Duration::from_millis(1500)));
+        // a line being written does not count
+        let half = format!("{log}frame:2    pts:9000    pts_time:6");
+        assert_eq!(logged_time(&half), Some(Duration::from_millis(1500)));
+        let one = "frame:0    pts:7200    pts_time:4\n";
+        assert_eq!(logged_time(one), Some(Duration::ZERO));
+        assert_eq!(logged_time(""), None);
+        assert_eq!(logged_time("sc=1\n"), None);
     }
 
     #[test]
@@ -2314,6 +2416,10 @@ mod tests {
         let _ = cover.wait();
 
         assert_eq!(rec.parts.len(), 2);
+        // each part knows when it started: they do not overlap, and are about as long as the time between
+        let at: Vec<SystemTime> = rec.starts.iter().map(|s| s.unwrap()).collect();
+        let apart = at[1].duration_since(at[0]).unwrap();
+        assert!((2.0..8.0).contains(&apart.as_secs_f64()), "{apart:?}");
         let ffmpeg = find_ffmpeg().unwrap();
         let (_, _, w, h) = even_rect(rect);
         for part in &rec.parts {
@@ -2771,6 +2877,8 @@ Source #2\n\tName: alsa_input.usb-mic\n\tMonitor of Sink: n/a\n";
             audio: Audio::default(),
             pointer: true,
             parts: Vec::new(),
+            starts: Vec::new(),
+            started: None,
             out: out.clone(),
             err: tmp.path().join("none.log"),
             dir: tmp,

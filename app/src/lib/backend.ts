@@ -33,6 +33,9 @@ const MOCK_NOTES = `- ✨ Blur faces in one click
   Large PDFs show their first page at once; the others load while you read.
 - 🐛 Fixed: arrows were hard to see on dark pictures`;
 
+/** How the camera bubble shows a picture: how long ago it was taken (ms), over the whole window or not, its border (CSS px). */
+export interface CameraLook { age: number; full: boolean; ring: number; color: { r: number; g: number; b: number } }
+
 export interface Backend {
   readonly isMock: boolean;
   openImage(path: string): Promise<ImageSummary>;
@@ -274,6 +277,10 @@ export interface Backend {
   /** Blurs what is under the drawing overlay in these boxes (overlay CSS px), replacing the earlier ones; false where the
    *  platform cannot blur (the overlay then draws solid boxes). */
   studioBlur(boxes: { x: number; y: number; w: number; h: number }[]): Promise<boolean>;
+  /** The drawings on the overlay now (overlay CSS px), or that begin to fade out: for a video they are drawn on at the end (`StudioInfo.composited`). */
+  studioDrawings(annotations: Annotation[], fading: boolean): Promise<void>;
+  /** A picture of the camera (JPEG) as the bubble shows it, for such a video too. */
+  studioCameraPicture(jpeg: Uint8Array, look: CameraLook): Promise<void>;
   /** The camera bubble filled the recorded area (it goes under the drawings) or came back to a bubble. */
   studioCameraFull(full: boolean): Promise<void>;
   /** Records the microphone or not, from now on (the bar's switch). */
@@ -717,6 +724,12 @@ class TauriBackend implements Backend {
   async studioCamera(show: boolean) { await this.inv!('studio_camera', { show }); }
   async studioDraw(on: boolean) { await this.inv!('studio_draw', { on }); }
   studioBlur(boxes: { x: number; y: number; w: number; h: number }[]) { return this.inv!<boolean>('studio_blur', { boxes }); }
+  async studioDrawings(annotations: Annotation[], fading: boolean) { await this.inv!('studio_drawings', { annotations, fading }); }
+  async studioCameraPicture(jpeg: Uint8Array, l: CameraLook) {
+    await this.inv!('studio_camera_picture', jpeg, { headers: {
+      'x-age': String(Math.round(l.age)), 'x-full': l.full ? '1' : '0', 'x-ring': String(l.ring), 'x-color': `${l.color.r},${l.color.g},${l.color.b}`,
+    } });
+  }
   async studioCameraFull(full: boolean) { await this.inv!('studio_camera_full', { full }); }
   async studioAudio(on: boolean) { await this.inv!('studio_audio', { on }); }
   studioAudioInputs() { return this.inv!<AudioInput[]>('studio_audio_inputs', {}); }
@@ -1833,11 +1846,12 @@ class MockBackend implements Backend {
   }
   /** Mock studio: a fixed 1440 x 900 desktop; without a running recording it still answers, so `?window=rec-camera` previews in a browser. */
   private studio: StudioInfo = { area: { x: 0, y: 0, w: 1440, h: 900 }, scale: 2, audio: false, canAudio: true, systemAudio: false, canSystemAudio: true, camera: false, pointer: 'normal', canHidePointer: true };
-  /** Mock: `?window=rec-bar&extras=0` previews the bar of a recording that sees one window alone. */
-  async studioInfo() { return { ...this.studio, extras: new URLSearchParams(location.search).get('extras') !== '0' }; }
+  async studioInfo() { return this.studio; }
   async studioCamera(show: boolean) { this.studio = { ...this.studio, camera: show }; }
   async studioDraw() {}
   async studioBlur() { return false; }
+  async studioDrawings() {}
+  async studioCameraPicture() {}
   async studioCameraFull() {}
   async studioAudio(on: boolean) { this.studio = { ...this.studio, audio: on }; }
   async studioAudioInputs(): Promise<AudioInput[]> {

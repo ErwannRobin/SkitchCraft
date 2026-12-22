@@ -459,6 +459,27 @@ pub fn rewrite_video(
     }
 }
 
+/// Like [`rewrite_video`] through ffmpeg, the frames taken (and written) at a steady `fps`: frame `n` is the picture at
+/// `n / fps` seconds, whatever the rate of `src`.
+pub fn rewrite_video_at(
+    src: &Path,
+    dst: &Path,
+    fps: f64,
+    f: &mut FrameFn,
+    progress: &mut dyn FnMut(f32) -> bool,
+) -> Result<(), EngineError> {
+    std::fs::metadata(src)?;
+    let tmp = tmp_path(dst);
+    let _ = std::fs::remove_file(&tmp);
+    match rewrite_ffmpeg(src, dst, &tmp, Some(fps), f, progress) {
+        Ok(()) => sc_savefile::replace(&tmp, dst).map_err(Into::into),
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            Err(e)
+        }
+    }
+}
+
 fn rewrite_inner(
     src: &Path,
     dst: &Path,
@@ -480,7 +501,7 @@ fn rewrite_inner(
         }
     }
     let _ = force_ffmpeg;
-    rewrite_ffmpeg(src, dst, tmp, f, progress)
+    rewrite_ffmpeg(src, dst, tmp, None, f, progress)
 }
 
 fn tmp_path(dst: &Path) -> PathBuf {
@@ -705,8 +726,12 @@ fn spawn_writer(
         c.args(["-c:v", "libx264", "-crf", "18", "-preset", "veryfast"]);
     } else {
         let mbps = (f64::from(w) * f64::from(h) / (1920.0 * 1080.0) * 12.0).max(2.0);
-        c.args(["-c:v", "h264_videotoolbox", "-b:v"])
-            .arg(format!("{mbps:.1}M"));
+        // the encoders the screen recorder falls back to, too
+        let other = ["h264_videotoolbox", "libopenh264"]
+            .into_iter()
+            .find(|e| has_encoder(bin, e))
+            .unwrap_or("mpeg4");
+        c.args(["-c:v", other, "-b:v"]).arg(format!("{mbps:.1}M"));
     }
     c.args([
         "-pix_fmt",
@@ -727,11 +752,17 @@ pub(crate) fn rewrite_ffmpeg(
     src: &Path,
     dst: &Path,
     tmp: &Path,
+    rate: Option<f64>,
     f: &mut FrameFn,
     progress: &mut dyn FnMut(f32) -> bool,
 ) -> Result<(), EngineError> {
     let bin = find_ffmpeg().ok_or_else(need_ffmpeg)?;
-    let info = probe_ffmpeg(&bin, src);
+    let mut info = probe_ffmpeg(&bin, src);
+    let mut steady = Vec::new();
+    if let Some(fps) = rate {
+        info.fps = fps;
+        steady = vec!["-r".to_string(), format!("{fps}")];
+    }
     // the upright size (rotation metadata applied), as ffmpeg's decoder delivers it
     let (w, h) = poster_ffmpeg(src)?.dimensions();
     let frame_bytes = w as usize * h as usize * 4;
@@ -740,6 +771,7 @@ pub(crate) fn rewrite_ffmpeg(
     let mut reader = ffmpeg_base(&bin)
         .arg("-i")
         .arg(src)
+        .args(steady)
         .args(["-an", "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -934,7 +966,7 @@ mod tests {
             rewrite_video(s, d, f, p)
         }));
         v.push(("ffmpeg", poster_ffmpeg, |s, d, t, f, p| {
-            let r = rewrite_ffmpeg(s, d, t, f, p);
+            let r = rewrite_ffmpeg(s, d, t, None, f, p);
             if r.is_ok() {
                 sc_savefile::replace(t, d)?;
             } else {
@@ -1479,5 +1511,33 @@ mod tests {
             t.elapsed().as_secs_f64(),
             f64::from(n) / t.elapsed().as_secs_f64()
         );
+    }
+
+    #[test]
+    fn a_steady_rate_gives_one_frame_per_step() {
+        let Some(ff) = ffmpeg_bin() else {
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let (src, out) = (dir.path().join("a.mp4"), dir.path().join("b.mp4"));
+        // 2 seconds at 10 pictures a second
+        let made = Command::new(ff)
+            .args(["-v", "error", "-f", "lavfi", "-i"])
+            .arg("testsrc=size=64x48:rate=10:duration=2")
+            .args(["-pix_fmt", "yuv420p"])
+            .arg(&src)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let mut n = 0;
+        let mut count = |i: usize, img: RgbaImage| {
+            assert_eq!(i, n);
+            n += 1;
+            Ok(img)
+        };
+        rewrite_video_at(&src, &out, 30.0, &mut count, &mut |_| true).unwrap();
+        assert!((58..=62).contains(&n), "{n} frames");
+        let info = probe_ffmpeg(&find_ffmpeg().unwrap(), &out);
+        assert!((info.duration - 2.0).abs() < 0.1 && info.fps == 30.0);
     }
 }
