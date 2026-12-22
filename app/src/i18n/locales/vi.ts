@@ -978,6 +978,7 @@ const strings: Record<string, string> = {
   "Region": "Vùng",
   "Delay": "Độ trễ",
   "{n} s": "{n} giây",
+  "First choose what to capture, then the countdown starts.": "Trước tiên hãy chọn nội dung cần chụp, sau đó đếm ngược sẽ bắt đầu.",
   "Open the menu or hover the item during the countdown.": "Mở menu hoặc di chuột lên mục trong lúc đếm ngược.",
   "Capture in {n} s. Click or press Escape to cancel.": "Chụp sau {n} giây. Nhấp hoặc nhấn Esc để hủy.",
   "Sign out of SkitchCraft Cloud?": "Đăng xuất khỏi SkitchCraft Cloud?",

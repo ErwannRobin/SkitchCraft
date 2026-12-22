@@ -978,6 +978,7 @@ const strings: Record<string, string> = {
   "Region": "区域",
   "Delay": "延迟",
   "{n} s": "{n} 秒",
+  "First choose what to capture, then the countdown starts.": "先选择要截取的内容，然后开始倒计时。",
   "Open the menu or hover the item during the countdown.": "在倒计时期间打开菜单或将指针悬停在项目上。",
   "Capture in {n} s. Click or press Escape to cancel.": "{n} 秒后截图。点击或按 Esc 取消。",
   "Sign out of SkitchCraft Cloud?": "要退出 SkitchCraft Cloud 吗？",
