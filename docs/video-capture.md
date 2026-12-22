@@ -4,7 +4,8 @@ The start screen's **Image / Video** switch turns the Region / Window / Screen b
 menu in the top bar and the command palette also offer **Record region…** and **Record screen**. When the recording
 stops, the video is saved and opens in the annotation workspace (see `annotate-video.md`).
 
-Scope: **screen** and **region**, no window recording. The microphone, the computer's own sound, a camera bubble and
+Scope: **screen**, **region** and **window** (the video follows the window where the platform can, see
+`window-follow-recording.md`). The microphone, the computer's own sound, a camera bubble and
 live drawing are optional and described in `recording-studio.md`; without them a recording has no sound.
 
 ## Full-screen apps and record shortcuts
@@ -50,6 +51,9 @@ A recording can show an app in full screen, or a screen with a full-screen app o
    | Windows | `ffmpeg -f gdigrab` (ffmpeg on `PATH`) | `.mp4` |
    | Linux X11 | `ffmpeg -f x11grab` | `.mp4` |
    | Linux Wayland (wlroots) | `wf-recorder -g <slurp geometry>` | `.mp4` |
+
+   A followed window has its own recorders: ScreenCaptureKit on macOS 15, ffmpeg `gfxcapture` (8.1) on Windows, `x11grab
+   -window_id` on X11 (`window-follow-recording.md`).
 
    macOS records the **whole screen** under a picked region (`-R` with that screen's bounds): `screencapture -R` with a
    smaller rectangle dims the rest of the desktop while it records, the studio's bar too. The video is cut down to the

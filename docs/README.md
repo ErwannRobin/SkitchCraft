@@ -42,6 +42,7 @@ All of SkitchCraft's documentation, in one list. Start with the [README](../READ
 | [ui/cloud.md](ui/cloud.md) | SkitchCraft Cloud surfaces: design tokens, components and states |
 | [video-capture.md](video-capture.md) | Screen recording |
 | [recording-studio.md](recording-studio.md) | Microphone, computer sound, camera bubble and live drawing in recordings |
+| [window-follow-recording.md](window-follow-recording.md) | Window recordings that follow the window (per platform, what is left to do) |
 | [annotate-video.md](annotate-video.md) | Annotating videos |
 | [layers-selection.md](layers-selection.md) | Image layers, pixel selection, growing canvas, export sheet |
 
