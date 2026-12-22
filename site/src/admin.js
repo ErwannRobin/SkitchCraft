@@ -14,7 +14,7 @@
 //   GET /admin/api/feedback/item    ?key=feedback:…  one message, whole
 //   GET /admin/api/screenshot       ?key=feedback-shot:…  its screenshot
 //   GET /admin/api/downloads        every counted download (src/downloads.js): { records: [{ createdAt, version, file,
-//                                   platform, kind, source, referrer, country }], pending }
+//                                   platform, kind, source, origin, referrer, country }], pending }
 //   GET /admin/api/clicks           every counted click on the "Star on GitHub" link (src/clicks.js): { records:
 //                                   [{ createdAt, target, source, referrer, country }], pending }
 //   GET /admin/api/releases         what the R2 bucket holds (src/downloads.js readCatalog): { latest: { version,
@@ -439,6 +439,7 @@ export async function handleAdmin(request, env) {
       case "/admin/app.js":
       case "/admin/cloud.js":
       case "/admin/home.js":
+      case "/admin/origins.js":
         return await asset(request, env);
       default:
         return json({ error: "not_found" }, 404);
@@ -586,6 +587,7 @@ const PAGE_HTML = `<!doctype html>
       <figure class="card"><figcaption>Downloads per day</figcaption><div class="chart" id="dl-daily"></div></figure>
     </div>
     <h2>Where they come from</h2>
+    <p class="muted">Origin: the site or app that led the visitor to ours. Source: the button or tagged link they clicked. An origin is often unknown: many apps and browsers do not tell it.</p>
     <div class="breakdowns" id="dl-breakdowns"></div>
     <h2>Latest downloads</h2>
     <div class="card table-wrap"><table id="dl-table"></table></div>

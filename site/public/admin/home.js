@@ -83,7 +83,7 @@ function sparkline(series) {
   return root;
 }
 
-export function createHome({ $, el, count, stamp, dayFormat, breakdown, downloadSource, downloadSystem, kindNames, targets }) {
+export function createHome({ $, el, count, stamp, dayFormat, breakdown, downloadOrigin, downloadSource, downloadSystem, kindNames, targets }) {
   const fmt = (n) => count.format(n);
 
   const kpi = (href, label, value, lines, series) =>
@@ -213,6 +213,7 @@ export function createHome({ $, el, count, stamp, dayFormat, breakdown, download
     const empty = "No installs in this range.";
     box.replaceChildren(
       breakdown(`Installs by system · ${periodName(days)}`, recent, downloadSystem, empty),
+      breakdown(`Installs by origin · ${periodName(days)}`, recent, downloadOrigin, empty),
       breakdown(`Installs by source · ${periodName(days)}`, recent, downloadSource, empty),
     );
   }

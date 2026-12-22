@@ -1,5 +1,7 @@
 // The header's page links, on every page (imported by app.js and legal.js): the menu button of narrow screens, and the
-// mark on the link of the page being read.
+// mark on the link of the page being read. It also loads origin.js, which hands the visitor's origin to the downloads.
+import './origin.js';
+
 const top = document.querySelector('header.top');
 const button = top?.querySelector('[data-menu]');
 const nav = top?.querySelector('.top-nav');

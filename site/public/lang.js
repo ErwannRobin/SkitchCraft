@@ -16,5 +16,12 @@
       if (CODES.includes(base)) { want = base; break; }
     }
   }
-  if (want !== 'en') location.replace(`/${want}/${page}${location.search}${location.hash}`);
+  if (want === 'en') return;
+  // The next page would see this one as its referrer: the site that led here goes along as ?from= (origin.js).
+  let search = location.search;
+  try {
+    const from = new URL(document.referrer).hostname;
+    if (from && from !== location.hostname && !/[?&](from|utm_source|ref)=/.test(search)) search += `${search ? '&' : '?'}from=${encodeURIComponent(from)}`;
+  } catch { /* no referrer */ }
+  location.replace(`/${want}/${page}${search}${location.hash}`);
 })();

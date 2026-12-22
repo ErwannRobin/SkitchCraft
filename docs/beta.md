@@ -225,8 +225,8 @@ The download links (always the newest version). The site's download buttons use 
   <https://skitchcraft.com/download/linux-arm64-flatpak>
 
 To know where downloads come from, add a tag to the link: `https://skitchcraft.com/download/macos?src=newsletter`
-(letters, digits, `_` and `-`, at most 32). The admin page's Downloads tab counts the downloads per source, platform,
-version and country (see [`site/README.md`](../site/README.md#admin-page)).
+(letters, digits, `_` and `-`, at most 32). The admin page's Downloads tab counts the downloads per origin (Google,
+ChatGPT, another site: read from the browser, no tag needed), source, platform, version and country (see [`site/README.md`](../site/README.md#admin-page)).
 
 The beta is public: the home page links to these, and `/linux` is in the sitemap. Post them anywhere.
 

@@ -2,6 +2,7 @@
 // the language list. The same choices are kept (sc-theme, sc-lang); see app.js for the home page's own copy.
 import { LANG, t } from './i18n.js';
 import './nav.js';
+import { withOrigin } from './origin.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -43,7 +44,7 @@ select?.addEventListener('change', () => {
   const { classList } = document.body;
   const name = ['feedback', 'linux', 'cloud', 'pricing', 'terms', 'assets', 'compare', 'changelog', 'faq'].find((n) => classList.contains(`${n}-page`)) ?? 'privacy';
   const page = classList.contains('lost-page') ? '' : `${name === 'pricing' ? 'cloud/pricing' : name}${location.search}${location.hash}`;
-  location.href = `${select.value === 'en' ? '' : `/${select.value}`}/${page}`;
+  location.href = withOrigin(`${select.value === 'en' ? '' : `/${select.value}`}/${page}`);
 });
 // Back to this page from the cache: show its own language again, not the one picked before leaving.
 addEventListener('pageshow', () => { if (select) select.value = LANG; });

@@ -3,6 +3,7 @@
 // Data comes from /admin/api/*; everything is drawn here, with no library. User text only ever goes in textContent.
 import { createCloud } from "./cloud.js";
 import { createHome, periodName } from "./home.js";
+import { downloadOrigin } from "./origins.js";
 
 const NS = "http://www.w3.org/2000/svg";
 const DAY = 86_400_000;
@@ -257,7 +258,7 @@ function storedPeriod() {
   return 30;
 }
 
-const state = { tab: "home", failed: new Set(), waitlist: null, feedback: null, downloads: null, clicks: null, releases: null, days: storedPeriod(), fbKind: "", fbDone: "open", picked: null, tableAll: false, wlPlatform: "", wlSent: "", dlKind: "install", dlPlatform: "", dlCountry: "", dlSource: "" };
+const state = { tab: "home", failed: new Set(), waitlist: null, feedback: null, downloads: null, clicks: null, releases: null, days: storedPeriod(), fbKind: "", fbDone: "open", picked: null, tableAll: false, wlPlatform: "", wlSent: "", dlKind: "install", dlPlatform: "", dlCountry: "", dlOrigin: "", dlSource: "" };
 
 async function getJson(path) {
   const response = await fetch(path, { credentials: "same-origin", cache: "no-store" });
@@ -852,6 +853,9 @@ function deleteControls(key, before) {
 
 // ---- downloads ----
 
+/** The site or assistant that led the visitor to ours: "Google", "ChatGPT"… */
+const originOf = (r) => downloadOrigin(r, location.hostname);
+
 /** Where a download came from: the link's ?src= tag, else the referring site, else "Direct". */
 const downloadSource = (r) => (r.source ? `Link: ${r.source}` : r.referrer || "Direct or unknown");
 
@@ -861,7 +865,7 @@ const downloadSystem = (r) => (r.platform?.startsWith("linux") ? "Linux" : DOWNL
 /** The country code of a download; "unknown" when Cloudflare gave none (an empty value would mean "all" in the menu). */
 const downloadCountry = (r) => r.country || "unknown";
 
-/** The Platform, Country and Source menus of the Downloads tab; each lists the values of every download, most frequent first. */
+/** The Platform, Country, Origin and Source menus of the Downloads tab; each lists the values of every download, most frequent first. */
 function downloadFilters() {
   const menu = (name, id, key, valueOf, labelOf) => {
     const counts = new Map();
@@ -880,6 +884,7 @@ function downloadFilters() {
   $("dl-filters").replaceChildren(
     menu("Platform", "dl-filter-platform", "dlPlatform", (r) => r.platform ?? "", (p) => DOWNLOAD_PLATFORMS[p] ?? (p || "Unknown")),
     menu("Country", "dl-filter-country", "dlCountry", downloadCountry, (c) => (c === "unknown" ? "Unknown" : named(regionNames, c))),
+    menu("Origin", "dl-filter-origin", "dlOrigin", originOf, (o) => o),
     menu("Source", "dl-filter-source", "dlSource", downloadSource, (s) => s),
   );
 }
@@ -909,6 +914,7 @@ function renderDownloads() {
     (r) =>
       (!state.dlPlatform || (r.platform ?? "") === state.dlPlatform) &&
       (!state.dlCountry || downloadCountry(r) === state.dlCountry) &&
+      (!state.dlOrigin || originOf(r) === state.dlOrigin) &&
       (!state.dlSource || downloadSource(r) === state.dlSource),
   );
   const records = all.filter((r) => r.kind === state.dlKind);
@@ -942,13 +948,14 @@ function renderDownloads() {
   const rangeName = periodName(state.days);
   const empty = "No downloads in this range.";
   $("dl-breakdowns").replaceChildren(
+    breakdown(`Origin · ${rangeName}`, inRange, originOf, empty, null, (row, r) => filterButton(row, "dlOrigin", originOf(r))),
     breakdown(`Source · ${rangeName}`, inRange, downloadSource, empty, null, (row, r) => filterButton(row, "dlSource", downloadSource(r))),
     breakdown(`Platform · ${rangeName}`, inRange, downloadSystem, empty, (r) => DOWNLOAD_PLATFORMS[r.platform] ?? r.platform ?? "Unknown"),
     breakdown(`Version · ${rangeName}`, inRange, (r) => r.version || "Unknown", empty),
     breakdown(`Country · ${rangeName}`, inRange, (r) => named(regionNames, r.country), empty, null, (row, r) => filterButton(row, "dlCountry", downloadCountry(r))),
   );
 
-  const head = el("tr", {}, ...["Time", "File", "Platform", "Source", "Country"].map((name) => el("th", { textContent: name, attrs: { scope: "col" } })));
+  const head = el("tr", {}, ...["Time", "File", "Platform", "Origin", "Source", "Country"].map((name) => el("th", { textContent: name, attrs: { scope: "col" } })));
   const body = el("tbody");
   for (const r of records.slice(0, TABLE_PAGE)) {
     body.append(
@@ -958,6 +965,7 @@ function renderDownloads() {
         el("td", { className: "num", textContent: r.time === null ? "" : stamp.format(r.time) }),
         el("td", { textContent: r.file ?? "" }),
         el("td", { textContent: DOWNLOAD_PLATFORMS[r.platform] ?? r.platform ?? "" }),
+        el("td", {}, filterButton(el("button", { textContent: originOf(r) }), "dlOrigin", originOf(r))),
         el("td", {}, filterButton(el("button", { textContent: downloadSource(r) }), "dlSource", downloadSource(r))),
         el("td", {}, r.country && filterButton(el("button", { textContent: r.country, title: named(regionNames, r.country) }), "dlCountry", r.country)),
       ),
@@ -966,7 +974,7 @@ function renderDownloads() {
   const table = $("dl-table");
   table.replaceChildren(el("thead", {}, head), body);
   table.parentElement.querySelector(".more")?.remove();
-  const filtered = state.dlPlatform || state.dlCountry || state.dlSource;
+  const filtered = state.dlPlatform || state.dlCountry || state.dlOrigin || state.dlSource;
   if (records.length === 0) table.parentElement.append(el("div", { className: "more", textContent: filtered ? "No downloads match the filters." : "No downloads yet." }));
 }
 
@@ -1088,7 +1096,7 @@ function init() {
     if (!ok) state.failed.add("cloud");
     if (state.tab === "home") render();
   } });
-  home = createHome({ $, el, count, stamp, dayFormat, breakdown, downloadSource, downloadSystem, kindNames: KIND_NAMES, targets: Object.keys(DOWNLOAD_PLATFORMS).length });
+  home = createHome({ $, el, count, stamp, dayFormat, breakdown, downloadOrigin: originOf, downloadSource, downloadSystem, kindNames: KIND_NAMES, targets: Object.keys(DOWNLOAD_PLATFORMS).length });
   TAB_BUTTONS.forEach((name, i) => {
     const button = $(`tab-${name}`);
     button.addEventListener("click", () => {

@@ -309,7 +309,7 @@ so it costs no extra request). The other tabs show the waitlist (totals, sign-up
 whole list with a CSV download) and the feedback kept in KV (praise, "other", and any bug report, crash or idea that
 GitHub could not take; counts per kind, messages per week, each message
 with its diagnostics and screenshot), the downloads (installs and in-app updates per day, by source, platform,
-version and country, and the latest ones; filtered by platform, country and source, from the menus or with a click on a country or a source), and the releases (which versions the R2 bucket holds for which target, what
+version and country, and the latest ones; filtered by platform, country, origin and source, from the menus or with a click on a country, an origin or a source), and the releases (which versions the R2 bucket holds for which target, what
 each `/download/<target>` link serves now, which targets have a signed update bundle, and every file of each version, its release notes and the served `latest.json`, each a link that opens it without counting a download), and Cloud (shared pictures,
 below). English only: it is for the team, not for visitors.
 
@@ -403,15 +403,18 @@ the Worker), `contract.test.js` (replays the recorded requests of every app vers
 `/download/<version>/<file>`: see [`docs/beta.md`](../docs/beta.md).
 
 Download counts (`src/downloads.js`): each `GET` of an installer or update bundle (not a `HEAD`, a `.sig` or
-`latest.json`) stores a record under `download:<day>:<hash>`, with the version, file, platform, kind, source, referring
-site and country, as JSON and as metadata.
+`latest.json`) stores a record under `download:<day>:<hash>`, with the version, file, platform, kind, source, origin,
+referring site and country, as JSON and as metadata.
 
 - The hash mixes the day, the visitor's address (its /64 network for IPv6) and the file: a second download of the same
   file from the same address the same day finds the key and is not counted again. The address is not stored, and
   nothing links an address across days.
 - `kind` is `update` when the in-app updater downloads (its `User-Agent` is `tauri-plugin-updater/…`), else `install`.
 - `source` is the link's `?src=` tag (or `utm_source`, or `ref`), cleaned like the waitlist's; the platform links pass it
-  on to the file they redirect to. `referrer` is the host of the `Referer` header, without `www.`.
+  on to the file they redirect to. `origin` is the site that led the visitor to ours (`google.com`, `chatgpt.com`…):
+  `public/origin.js` reads `utm_source`, `ref` or the browser's referrer on the page they land on and hands it to the
+  links they click as `?from=`, storing nothing; `lang.js` does the same when it redirects to a language.
+  `public/admin/origins.js` names the known ones. `referrer` is the host of the `Referer` header, without `www.`.
 - Counting runs after the response (`waitUntil`) and never fails the download. It costs one KV read and, for a new
   download, one write.
 
