@@ -5,6 +5,8 @@
 //!   the shot; the editor shows after the capture as usual.
 //! - Background mode: when the last window closes, the app keeps running (icon, global shortcuts). On macOS it then
 //!   leaves the Dock: only the menu bar icon is left. A capture with no window open opens a hidden one for it.
+//!   It is on by default on macOS, where closing the last window (⌘W) is not expected to quit an app (issue #325),
+//!   and off by default elsewhere; a stored choice always wins.
 //! - macOS: the Dock icon can be hidden (issue #263); with the menu bar icon, that gives four choices: both, menu bar
 //!   only, Dock only, none. With none, the global shortcuts and opening the app again bring a window. A hidden Dock
 //!   icon still shows while a window is open: macOS gives no menu bar (About, Edit…) to an app out of the Dock.
@@ -28,14 +30,17 @@ use crate::shortcuts::ShortcutKey;
 const TRAY_PREF: &str = "app.trayIcon";
 /// Pref (macOS): show the Dock icon (absent: shown).
 const DOCK_PREF: &str = "app.dockIcon";
-/// Pref: keep running when the last window closes (absent: off).
+/// Pref: keep running when the last window closes (absent: never chosen, see [`BACKGROUND_DEFAULT`]).
 const BACKGROUND_PREF: &str = "app.runInBackground";
 /// Command-line flag of a launch at login: in background mode, no window opens.
 pub const BACKGROUND_ARG: &str = "--background";
 const TRAY_ID: &str = "skitchcraft";
 
+/// Background mode of someone who never chose: on for macOS, where an app outlives its last window (issue #325).
+const BACKGROUND_DEFAULT: bool = cfg!(target_os = "macos");
+
 /// Background mode, cached for the exit and window events.
-static BACKGROUND: AtomicBool = AtomicBool::new(false);
+static BACKGROUND: AtomicBool = AtomicBool::new(BACKGROUND_DEFAULT);
 
 /// What the icon's menu (or a capture shortcut with no window open) asks a workspace window to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,6 +75,21 @@ fn pref_bool(app: &AppHandle, key: &str, default: bool) -> bool {
     crate::session::pref_value(app, key)
         .and_then(|v| v.as_bool())
         .unwrap_or(default)
+}
+
+/// Background mode from the stored pref: the user's choice when there is one, else the platform's default.
+fn background_mode(stored: Option<bool>, default: bool) -> bool {
+    stored.unwrap_or(default)
+}
+
+/// The background mode to store when the settings are saved with `wanted`, if any. Saving another setting of the sheet
+/// sends the mode shown: it is not a choice, and leaves the pref absent so that the platform's default still applies.
+fn background_choice(stored: Option<bool>, current: bool, wanted: bool) -> Option<bool> {
+    (stored.is_some() || wanted != current).then_some(wanted)
+}
+
+fn stored_background(app: &AppHandle) -> Option<bool> {
+    crate::session::pref_value(app, BACKGROUND_PREF).and_then(|v| v.as_bool())
 }
 
 /// The app keeps running when its last window closes.
@@ -473,7 +493,10 @@ fn launched_in_background() -> bool {
 /// launched at login in background mode (then the window stays hidden until it is asked for).
 pub fn setup(app: &mut tauri::App) -> tauri::Result<()> {
     let handle = app.handle().clone();
-    BACKGROUND.store(pref_bool(&handle, BACKGROUND_PREF, false), Ordering::SeqCst);
+    BACKGROUND.store(
+        background_mode(stored_background(&handle), BACKGROUND_DEFAULT),
+        Ordering::SeqCst,
+    );
     set_tray(&handle, pref_bool(&handle, TRAY_PREF, true));
     // the first window is created hidden (tauri.*.conf.json): it is shown here
     if !(background() && launched_in_background())
@@ -502,7 +525,11 @@ pub fn tray_settings(app: AppHandle) -> TraySettings {
 #[tauri::command]
 pub fn set_tray_settings(app: AppHandle, settings: TraySettings) -> Result<TraySettings, CmdError> {
     crate::session::set_pref_value(&app, TRAY_PREF, json!(settings.tray));
-    crate::session::set_pref_value(&app, BACKGROUND_PREF, json!(settings.background));
+    if let Some(choice) =
+        background_choice(stored_background(&app), background(), settings.background)
+    {
+        crate::session::set_pref_value(&app, BACKGROUND_PREF, json!(choice));
+    }
     crate::session::set_pref_value(&app, DOCK_PREF, json!(settings.dock));
     BACKGROUND.store(settings.background, Ordering::SeqCst);
     set_tray(&app, settings.tray);
@@ -554,6 +581,38 @@ mod tests {
             serde_json::to_value(&s).unwrap()["loginSupported"],
             json!(false)
         );
+    }
+
+    #[test]
+    fn background_mode_keeps_a_stored_choice() {
+        // never chosen: the platform's default (on for macOS, off elsewhere)
+        assert!(background_mode(None, true));
+        assert!(!background_mode(None, false));
+        assert_eq!(BACKGROUND_DEFAULT, cfg!(target_os = "macos"));
+        // chosen: kept, whatever the default
+        for default in [true, false] {
+            assert!(background_mode(Some(true), default));
+            assert!(!background_mode(Some(false), default));
+        }
+    }
+
+    #[test]
+    fn background_mode_is_stored_only_when_chosen() {
+        // another setting saved with the mode shown: nothing stored, the default still applies
+        assert_eq!(background_choice(None, true, true), None);
+        assert_eq!(background_choice(None, false, false), None);
+        // the checkbox changed: stored, in both directions
+        assert_eq!(background_choice(None, true, false), Some(false));
+        assert_eq!(background_choice(None, false, true), Some(true));
+        // once stored, it follows the settings
+        for current in [true, false] {
+            for wanted in [true, false] {
+                assert_eq!(
+                    background_choice(Some(current), current, wanted),
+                    Some(wanted)
+                );
+            }
+        }
     }
 
     #[test]
