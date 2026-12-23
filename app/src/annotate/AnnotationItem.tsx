@@ -191,6 +191,8 @@ export const AnnotationItem = memo(function AnnotationItem({ a, scale, filters, 
           transform={rot ? `rotate(${rot} ${c.x} ${c.y})` : undefined} style={{ imageRendering: 'auto' }} />
       );
     }
+    // the spotlights share one dim layer, drawn by the annotation layer (SpotlightLayer)
+    case 'spotlight': return null;
     case 'redaction': {
       const b = a.bounds;
       if (a.method === 'solid') {

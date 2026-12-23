@@ -18,7 +18,7 @@ export const PAGE_TEXTS = [
   // The alternative text, from the annotations (only what the picture shows).
   key('Picture with annotations: {list}'), key('note “{text}”'), key('arrow'), key('rectangle'), key('ellipse'),
   key('numbered marker'), key('stamp'), key('emoji'), key('highlight'), key('hidden area'), key('drawing'),
-  key('inserted picture'), key('annotation'),
+  key('inserted picture'), key('spotlight'), key('annotation'),
   // The report form (/s/<id>/report), which works without script.
   key('Report this picture'), key('What is wrong with it?'), key('It shows private information about me'),
   key('It is illegal or abusive'), key('It infringes my rights (copyright, trademark)'), key('Something else'),

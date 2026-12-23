@@ -1,6 +1,6 @@
 // Tool glyphs drawn for this project (24x24 grid). One source for the left tool strip (React) and the
 // floating tool badge on the canvas cursor (an SVG data URL), so both always look the same.
-import type { PenVariant, RedactVariant, ShapeVariant, ToolId } from '../annotate/toolState';
+import type { PenVariant, RedactVariant, ShapeVariant, SpotlightVariant, ToolId } from '../annotate/toolState';
 import type { StampSymbol } from '../lib/types';
 
 /** One shape of a glyph: filled (default) or stroked with `stroke` width. */
@@ -59,6 +59,14 @@ export const REDACT_GLYPH: Record<RedactVariant, Glyph> = {
   eraseRound: [{ d: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0', opacity: 0.3 }, { d: 'M5.8 12a6.2 6.2 0 1 0 12.4 0a6.2 6.2 0 1 0 -12.4 0', opacity: 0.45 }, { d: 'M8.6 12a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0 -6.8 0', opacity: 0.9 }],
 };
 
+// Spotlight: a dimmed picture with a clear hole in it (the hole is wound the other way, so it stays empty), outlined.
+const DIMMED = rrect(2.6, 4.2, 18.8, 15.6, 2.6);
+const HOLE: Record<SpotlightVariant, string> = { rect: 'M7.6 8.6v6.8h8.8v-6.8z', ellipse: circle(12, 12, 4.3) };
+export const SPOTLIGHT_GLYPH: Record<SpotlightVariant, Glyph> = {
+  rect: [{ d: DIMMED + HOLE.rect, opacity: 0.5 }, { d: HOLE.rect, stroke: 1.8 }],
+  ellipse: [{ d: DIMMED + HOLE.ellipse, opacity: 0.5 }, { d: HOLE.ellipse, stroke: 1.8 }],
+};
+
 // fill options look like a paint bucket (empty / pouring), not like one more shape
 const BUCKET = 'M3.6 11.2l7-7c.4-.4 1-.4 1.4 0l6.4 6.4c.4.4.4 1 0 1.4l-7 7c-.4.4-1 .4-1.4 0l-6.4-6.4c-.4-.4-.4-1 0-1.4z';
 const HANDLE = 'M7.2 7.6C5.6 5 6.6 2.6 8.8 2.9c1.6.2 3.2 1.8 4.4 3.6';
@@ -68,11 +76,12 @@ export const FILL_GLYPH: Record<'outline' | 'filled', Glyph> = {
   filled: [{ d: BUCKET }, { d: HANDLE, stroke: 1.8 }, { d: DROP }],
 };
 
-export function toolGlyph(tool: ToolId, shape: ShapeVariant, pen: PenVariant, redact: RedactVariant): Glyph {
+export function toolGlyph(tool: ToolId, shape: ShapeVariant, pen: PenVariant, redact: RedactVariant, spotlight: SpotlightVariant = 'rect'): Glyph {
   switch (tool) {
     case 'shape': return SHAPE_GLYPH[shape];
     case 'pen': return PEN_GLYPH[pen];
     case 'redact': return REDACT_GLYPH[redact];
+    case 'spotlight': return SPOTLIGHT_GLYPH[spotlight];
     case 'stamp': return GLYPH.marker;
     default: return GLYPH[tool];
   }

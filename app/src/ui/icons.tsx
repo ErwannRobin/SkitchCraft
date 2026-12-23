@@ -1,8 +1,8 @@
 // Original inline SVG icons drawn for this project (24x24, currentColor).
 import type { ReactNode } from 'react';
-import type { PenVariant, RedactVariant, ShapeVariant, ToolId } from '../annotate/toolState';
+import type { PenVariant, RedactVariant, ShapeVariant, SpotlightVariant, ToolId } from '../annotate/toolState';
 import type { ImageCommand } from '../edit/useImageEdits';
-import { PEN_GLYPH, REDACT_GLYPH, SHAPE_GLYPH, toolGlyph, type Glyph } from './toolGlyphs';
+import { PEN_GLYPH, REDACT_GLYPH, SHAPE_GLYPH, SPOTLIGHT_GLYPH, toolGlyph, type Glyph } from './toolGlyphs';
 
 export function Svg({ children, size = 24, fill = 'none' }: { children: ReactNode; size?: number; fill?: string }) {
   return (
@@ -25,8 +25,9 @@ export function GlyphIcon({ g, size = 24 }: { g: Glyph; size?: number }) {
 export const ShapeIcon = ({ v }: { v: ShapeVariant }) => <GlyphIcon g={SHAPE_GLYPH[v]} />;
 export const PenIcon = ({ v }: { v: PenVariant }) => <GlyphIcon g={PEN_GLYPH[v]} />;
 export const RedactIcon = ({ v }: { v: RedactVariant }) => <GlyphIcon g={REDACT_GLYPH[v]} />;
-export function ToolIcon({ tool, shape, pen, redact }: { tool: ToolId; shape: ShapeVariant; pen: PenVariant; redact: RedactVariant }) {
-  return <GlyphIcon g={toolGlyph(tool, shape, pen, redact)} />;
+export const SpotlightIcon = ({ v }: { v: SpotlightVariant }) => <GlyphIcon g={SPOTLIGHT_GLYPH[v]} />;
+export function ToolIcon({ tool, shape, pen, redact, spotlight }: { tool: ToolId; shape: ShapeVariant; pen: PenVariant; redact: RedactVariant; spotlight?: SpotlightVariant }) {
+  return <GlyphIcon g={toolGlyph(tool, shape, pen, redact, spotlight)} />;
 }
 
 export const DocIcon = () => <Svg size={16}><path d="M7 3h7l4 4v14H7z" /><path d="M14 3v4h4" /></Svg>;

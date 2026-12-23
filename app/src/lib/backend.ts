@@ -13,6 +13,7 @@ import { isMacPlatform } from './shortcuts';
 import { moveInside } from '../record/region';
 import { t } from '../i18n';
 import { annotationsOnly, applyEdit, canvas, findContent, flatten, encode, regionCanvas, sizeOf, skitchcraftDocument, toBlob, type Picture } from './web/canvas';
+import { DOCUMENT_VERSION } from './documentVersion';
 import { NO_METADATA, parseExif } from './web/exif';
 import { SAVED_FOLDER, mimeOf, pickOpenHandles, pickSavePath as pickWebSavePath, rememberHandle, writeFile, writtenFile } from './web/files';
 import { readZip } from './web/zip';
@@ -1417,7 +1418,7 @@ class MockBackend implements Backend {
     if (!json) throw notOurs;
     const v = JSON.parse(new TextDecoder().decode(json)) as { format?: string; version?: number; source?: { entry?: string; name?: string }; annotations?: Annotation[]; crop?: Rect | null };
     if (v.format !== 'skitchcraft') throw notOurs;
-    if ((v.version ?? 1) > 1) throw { code: 'invalid', message: 'this document was saved by a newer SkitchCraft; update to open it' };
+    if ((v.version ?? 1) > DOCUMENT_VERSION) throw { code: 'invalid', message: 'this document was saved by a newer SkitchCraft; update to open it' };
     const entry = v.source?.entry ?? '';
     const ext = /^skitchcraft\/source\.([a-z0-9]{1,8})$/i.exec(entry)?.[1];
     const bytes = ext ? await zip.read(entry) : null;

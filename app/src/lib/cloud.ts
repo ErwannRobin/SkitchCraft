@@ -681,7 +681,7 @@ export const isLive = (p: Pick<Publication, 'status'>) => p.status === 'active';
  */
 export const SIDECAR_SCHEMA_VERSION = 1;
 /** The kinds this app writes. A reader shows any other kind as `generic` (docs/cloud-compatibility.md, section 4). */
-export const SIDECAR_KINDS: readonly string[] = ['arrow', 'rect', 'ellipse', 'text', 'marker', 'stamp', 'emoji', 'highlight', 'redaction', 'pen', 'highlighter', 'image'];
+export const SIDECAR_KINDS: readonly string[] = ['arrow', 'rect', 'ellipse', 'text', 'marker', 'stamp', 'emoji', 'highlight', 'redaction', 'pen', 'highlighter', 'image', 'spotlight'];
 
 export interface SidecarAnnotation {
   kind: string; x?: number; y?: number; width?: number; height?: number; rotation?: number;
@@ -820,6 +820,10 @@ export function buildSidecar(annotations: Annotation[], crop: Rect | null, width
         break;
       case 'image':
         out.push({ kind: 'image', ...box(a.bounds), rotation: a.rotation, opacity: a.opacity });
+        break;
+      // the area left bright; `opacity` is the strength of the dim layer around it
+      case 'spotlight':
+        out.push({ kind: 'spotlight', ...box(a.bounds), shape: a.shape, opacity: a.dim, rotation: a.rotation });
         break;
     }
   }

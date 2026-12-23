@@ -861,12 +861,14 @@ pub async fn cloud_preview(
 
 /// Editable copies built with their picture and not sent yet, by upload id: kept for a retry until sent, cancelled
 /// or pushed out by newer ones. A copy that could not be built keeps its error, given by `cloud_upload_document`.
-static PENDING_COPIES: std::sync::Mutex<Vec<(String, Result<bytes::Bytes, CmdError>)>> =
+static PENDING_COPIES: std::sync::Mutex<Vec<(String, Result<PendingCopy, CmdError>)>> =
     std::sync::Mutex::new(Vec::new());
+/// An editable copy: the bytes of its `.skitchcraft` file and that file's version.
+type PendingCopy = (bytes::Bytes, u32);
 /// Copies kept at most (each up to `max_document_bytes`).
 const PENDING_MAX: usize = 3;
 
-fn keep_copy(upload: &str, copy: Result<bytes::Bytes, CmdError>) {
+fn keep_copy(upload: &str, copy: Result<PendingCopy, CmdError>) {
     if let Ok(mut pending) = PENDING_COPIES.lock() {
         pending.retain(|(id, _)| id != upload);
         pending.push((upload.to_owned(), copy));
@@ -875,7 +877,7 @@ fn keep_copy(upload: &str, copy: Result<bytes::Bytes, CmdError>) {
     }
 }
 
-fn pending_copy(upload: &str) -> Option<Result<bytes::Bytes, CmdError>> {
+fn pending_copy(upload: &str) -> Option<Result<PendingCopy, CmdError>> {
     let pending = PENDING_COPIES.lock().ok()?;
     pending
         .iter()
@@ -932,8 +934,8 @@ pub async fn cloud_publish(
         check_limits_with(&encoded, limits)?;
         let copy = document.map(|objects| {
             crate::commands::cloud_document_bytes(&state, doc_id, &objects, crop.as_ref())
-                .and_then(|bytes| check_document_with(bytes.len(), limits).map(|()| bytes))
-                .map(bytes::Bytes::from)
+                .and_then(|copy| check_document_with(copy.0.len(), limits).map(|()| copy))
+                .map(|(bytes, version)| (bytes::Bytes::from(bytes), version))
         });
         Ok((encoded, copy))
     })
@@ -1009,16 +1011,14 @@ fn document_request(
     origin: &str,
     key: &str,
     id: &str,
+    version: u32,
     body: reqwest::Body,
 ) -> reqwest::RequestBuilder {
     client
         .put(format!("{origin}/api/share/exports/{id}/document"))
         .bearer_auth(key)
         .header(reqwest::header::CONTENT_TYPE, "application/x-skitchcraft")
-        .header(
-            "X-SkitchCraft-Document-Version",
-            crate::commands::DOC_VERSION.to_string(),
-        )
+        .header("X-SkitchCraft-Document-Version", version.to_string())
         .body(body)
 }
 
@@ -1035,7 +1035,8 @@ pub async fn cloud_upload_document(
     if id.is_empty() || id.len() > 32 || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
         return Err(CmdError::invalid("bad id"));
     }
-    let data = pending_copy(&upload).ok_or_else(|| CmdError::new("not_found", "no_copy"))??;
+    let (data, version) =
+        pending_copy(&upload).ok_or_else(|| CmdError::new("not_found", "no_copy"))??;
     let cancel = crate::cloud_upload::CancelGuard::register(&upload);
     let key = {
         let app = app.clone();
@@ -1053,7 +1054,7 @@ pub async fn cloud_upload_document(
         data,
         cancel: &cancel,
     }
-    .send(|body| document_request(&client, &origin, &key, &id, body))
+    .send(|body| document_request(&client, &origin, &key, &id, version, body))
     .await;
     let answer = match result {
         Err(e) if e.code == "cancelled" => {
@@ -1640,6 +1641,7 @@ mod tests {
             "https://skitchcraft.example",
             "k",
             "Ab3dEf7hJk",
+            2,
             reqwest::Body::from(b"PK\x03\x04doc".to_vec()),
         )
         .build()
@@ -1652,10 +1654,7 @@ mod tests {
         let header = |name: &str| request.headers()[name].to_str().unwrap().to_owned();
         assert_eq!(header("content-type"), "application/x-skitchcraft");
         assert_eq!(header("authorization"), "Bearer k");
-        assert_eq!(
-            header("x-skitchcraft-document-version"),
-            crate::commands::DOC_VERSION.to_string()
-        );
+        assert_eq!(header("x-skitchcraft-document-version"), "2");
         assert_eq!(
             request.body().unwrap().as_bytes(),
             Some(&b"PK\x03\x04doc"[..])
@@ -1664,15 +1663,15 @@ mod tests {
 
     #[test]
     fn copies_wait_for_their_upload_and_only_a_few_are_kept() {
-        keep_copy("t-a", Ok(bytes::Bytes::from_static(b"a")));
+        keep_copy("t-a", Ok((bytes::Bytes::from_static(b"a"), 1)));
         keep_copy("t-b", Err(CmdError::new("too_large", "document_too_large")));
-        assert_eq!(pending_copy("t-a").unwrap().unwrap(), &b"a"[..]);
+        assert_eq!(pending_copy("t-a").unwrap().unwrap().0, &b"a"[..]);
         assert_eq!(
             pending_copy("t-b").unwrap().unwrap_err().message,
             "document_too_large"
         );
         for i in 0..PENDING_MAX {
-            keep_copy(&format!("t-x{i}"), Ok(bytes::Bytes::new()));
+            keep_copy(&format!("t-x{i}"), Ok((bytes::Bytes::new(), 1)));
         }
         assert!(
             pending_copy("t-a").is_none(),

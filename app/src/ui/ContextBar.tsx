@@ -1,14 +1,16 @@
 // Options bar above the image (Skitch-style): crop settings while the crop tool is picked, else the settings of the
-// selected elements (colour, fill or background, width, border, a stamp's text, a step's number, an obscured area's shape).
+// selected elements (colour, fill or background, width, border, a stamp's text, a step's number, an obscured area's shape,
+// a spotlight's shape and the strength of the dim layer).
 // The step marker tool shows the number the next click places.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type PointerEvent as RPointerEvent } from 'react';
 import { t } from '../i18n';
-import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, STAMPS, type AnnotatorApi, type PlaceItem, type StampId } from '../annotate/toolState';
+import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, SPOTLIGHT_DIM, STAMPS, type AnnotatorApi, type PlaceItem, type SpotlightVariant, type StampId } from '../annotate/toolState';
+import { dimLayer } from '../annotate/spotlight';
 import type { Annotation, Color, Rect } from '../lib/types';
 import { EyeOffIcon, GlyphIcon, ImageCommandIcon, Svg, TrashIcon } from './icons';
 import { isLinkNote } from '../viewer/pdfLinks';
 import { isIdentity, type CorrectionKind, type Corrections } from '../edit/corrections';
-import { FILL_GLYPH, REDACT_GLYPH, SHAPE_GLYPH, STAMP_GLYPH } from './toolGlyphs';
+import { FILL_GLYPH, REDACT_GLYPH, SHAPE_GLYPH, SPOTLIGHT_GLYPH, STAMP_GLYPH } from './toolGlyphs';
 import { BOX_SHAPES, boxShapeOf, type BoxShape } from '../annotate/restyle';
 import { ColorPicker, PipetteIcon } from './ColorPicker';
 import { formatHex } from './color';
@@ -23,10 +25,10 @@ import { MAX_STEP, MIN_STEP } from '../annotate/steps';
 const rgb = (c: Color) => `rgb(${c.r}, ${c.g}, ${c.b})`;
 const same = (a: Color | undefined | null, b: Color | undefined | null) => !!a && !!b && a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
 const KIND_LABEL: Record<Annotation['kind'], string> = {
-  arrow: 'Arrow', rect: 'Rectangle', ellipse: 'Ellipse', text: 'Text', marker: 'Step', stamp: 'Stamp', emoji: 'Emoji', highlight: 'Highlight', pen: 'Drawing', redaction: 'Obscured area', image: 'Image',
+  arrow: 'Arrow', rect: 'Rectangle', ellipse: 'Ellipse', text: 'Text', marker: 'Step', stamp: 'Stamp', emoji: 'Emoji', highlight: 'Highlight', pen: 'Drawing', redaction: 'Obscured area', image: 'Image', spotlight: 'Spotlight',
 };
-const NO_COLOUR = new Set<Annotation['kind']>(['emoji', 'redaction', 'stamp', 'image']);
-const NO_BORDER = new Set<Annotation['kind']>(['highlight', 'redaction', 'image']);
+const NO_COLOUR = new Set<Annotation['kind']>(['emoji', 'redaction', 'stamp', 'image', 'spotlight']);
+const NO_BORDER = new Set<Annotation['kind']>(['highlight', 'redaction', 'image', 'spotlight']);
 const TEXT_BACKGROUNDS: { name: string; color: Color | null }[] = [
   { name: 'None', color: null }, { name: 'White', color: { r: 255, g: 255, b: 255, a: 255 } }, { name: 'Black', color: { r: 28, g: 28, b: 30, a: 255 } },
   { name: 'Yellow', color: { r: 255, g: 204, b: 0, a: 255 } },
@@ -360,6 +362,31 @@ function ImageOpacity({ annot, image }: { annot: AnnotatorApi; image: Extract<An
   );
 }
 
+/**
+ * A spotlight's shape (`shape`: of the selected spotlights, or the tool's) and the strength of the dim layer. The picture
+ * has one dim layer whatever the number of spotlights, so the strength shown is the layer's and a change goes to every
+ * spotlight; without a spotlight yet, it is the strength the next one gets.
+ */
+function SpotlightChoices({ annot, shape }: { annot: AnnotatorApi; shape: SpotlightVariant | null }) {
+  const pct = Math.round((dimLayer(annot.annotations)?.dim ?? annot.style.spotlightDim) * 100);
+  return (
+    <>
+      <div className="ctx-group" role="radiogroup" aria-label={t('Shape')}>
+        {(['rect', 'ellipse'] as const).map((sh) => (
+          <button key={sh} type="button" role="radio" aria-checked={shape === sh} className="ctx-icon" title={t(sh === 'rect' ? 'Rectangle' : 'Ellipse')} aria-label={t(sh === 'rect' ? 'Rectangle' : 'Ellipse')}
+            onClick={() => annot.setStyle({ spotlight: sh })}><GlyphIcon g={SPOTLIGHT_GLYPH[sh]} size={18} /></button>
+        ))}
+      </div>
+      <label className="ctx-group" title={t('Dimming')}>
+        <span className="ctx-cap">{t('Dimming')}</span>
+        <input type="range" className="ctx-range" min={SPOTLIGHT_DIM.min * 100} max={SPOTLIGHT_DIM.max * 100} step={5} value={pct} aria-label={t('Dimming')} aria-valuetext={`${pct} %`}
+          onChange={(e) => annot.setStyle({ spotlightDim: Number(e.target.value) / 100 })} />
+        <span className="ctx-cap" aria-hidden="true">{pct} %</span>
+      </label>
+    </>
+  );
+}
+
 /** The options of the selected elements. `simple` (simple mode): only what the left tool strip lacks (no colour, size,
  * border or delete); nothing when the selection has no such option. */
 function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items: Annotation[]; simple?: boolean }) {
@@ -374,10 +401,11 @@ function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items:
   const marker = items.length === 1 && items[0].kind === 'marker' ? items[0] : null;
   const image = items.find((a): a is Extract<Annotation, { kind: 'image' }> => a.kind === 'image');
   const redaction = items.find((a): a is Extract<Annotation, { kind: 'redaction' }> => a.kind === 'redaction' && a.method !== 'solid');
+  const spotlights = items.filter((a): a is Extract<Annotation, { kind: 'spotlight' }> => a.kind === 'spotlight');
   const boxes = items.filter((a) => boxShapeOf(a) !== null);
   const boxShape = boxes.length && boxes.every((a) => boxShapeOf(a) === boxShapeOf(boxes[0])) ? boxShapeOf(boxes[0]) : null;
   const stamps = items.some((a) => a.kind === 'stamp');
-  if (simple && !(stamp || marker || image || redaction || text || boxes.length || stamps)) return null;
+  if (simple && !(stamp || marker || image || redaction || text || boxes.length || stamps || spotlights.length)) return null;
   return (
     <div className="ctxbar" role="toolbar" aria-label={`${title} options`}>
       {stamp && <StampLabel annot={annot} stamp={stamp} />}
@@ -412,6 +440,7 @@ function ItemBar({ annot, items, simple = false }: { annot: AnnotatorApi; items:
           </>
         );
       })()}
+      {spotlights.length > 0 && <SpotlightChoices annot={annot} shape={spotlights.every((a) => a.shape === spotlights[0].shape) ? spotlights[0].shape : null} />}
       {!simple && <button type="button" className="ctx-icon danger" title={keyTip(t('Delete'), '⌫')} aria-label={t('Delete')} onClick={() => annot.deleteSelected()}><TrashIcon /></button>}
     </div>
   );
@@ -494,7 +523,7 @@ function Dock({ children }: { children: ReactNode }) {
 /** The settings new elements get from the current tool (shown in the pinned band when nothing is selected). */
 function StyleBar({ annot }: { annot: AnnotatorApi }) {
   const st = annot.style, tool = annot.tool;
-  const colour = tool !== 'redact' && tool !== 'crop';
+  const colour = tool !== 'redact' && tool !== 'crop' && tool !== 'spotlight';
   const sizeCtx = sizeContext(tool, tool === 'pen' ? st.pen : st.shape);
   const size = annot.selectionStyle?.size ?? st.size; // the text being typed may have its own
   return (
@@ -502,6 +531,7 @@ function StyleBar({ annot }: { annot: AnnotatorApi }) {
       {tool === 'marker' && <StepNumber label="Next step" value={annot.nextStep} onSet={annot.setNextStep} />}
       {colour && <Swatches label={t('Colour')} choices={PALETTE} value={st.color} onPick={(c) => c && annot.setStyle({ color: c })} />}
       {tool === 'shape' && <ShapeToolChoices annot={annot} />}
+      {tool === 'spotlight' && <SpotlightChoices annot={annot} shape={st.spotlight} />}
       {sizeCtx && <SizeChips ctx={sizeCtx} value={size} onPick={(size) => annot.setStyle({ size })} />}
       {colour && <Swatches label={t('Border')} choices={OUTLINE_CHOICES.slice(0, 3)} value={st.outline} onPick={(c) => c && annot.setStyle({ outline: c })} />}
       {tool === 'text' && <Swatches label={t('Background')} caption={t('Background:')} choices={TEXT_BACKGROUNDS} value={annot.textBackground} onPick={(c) => annot.setTextBackground(c)} />}
@@ -588,6 +618,7 @@ export function ContextBar({ annot, rotation, pinned = false, inBand = false, mo
     : annot.tool === 'marker' ? <div className="ctxbar" role="toolbar" aria-label={t('Options')}><StepNumber label="Next step" value={annot.nextStep} onSet={annot.setNextStep} /></div>
     : annot.tool === 'text' ? <TextBackgroundBar annot={annot} value={annot.textBackground} />
     : annot.tool === 'shape' ? <div className="ctxbar" role="toolbar" aria-label={t('Options')}><ShapeToolChoices annot={annot} /></div>
+    : annot.tool === 'spotlight' ? <div className="ctxbar" role="toolbar" aria-label={t('Options')}><SpotlightChoices annot={annot} shape={annot.style.spotlight} /></div>
     : null;
   // the crop options do not fit one line next to the switch in a narrow window: they wrap, the band grows
   return content ? <div className={`ctx-band${crop ? ' wrap' : ''}`}>{content}</div> : null;

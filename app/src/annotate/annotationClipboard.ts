@@ -6,7 +6,7 @@ import { annotationBounds, newId, translateAnnotation } from './geometry';
 import { measureText } from './measure';
 
 const PREFIX = 'application/x-skitchcraft-annotations;v=1\n';
-const KINDS = new Set<Annotation['kind']>(['arrow', 'rect', 'ellipse', 'text', 'marker', 'stamp', 'emoji', 'highlight', 'pen', 'redaction', 'image']);
+const KINDS = new Set<Annotation['kind']>(['arrow', 'rect', 'ellipse', 'text', 'marker', 'stamp', 'emoji', 'highlight', 'pen', 'redaction', 'image', 'spotlight']);
 
 /** The clipboard text for `list` (PDF link notes are left out; an edited line of PDF text becomes plain text). */
 export function encodeAnnotations(list: Annotation[]): string {

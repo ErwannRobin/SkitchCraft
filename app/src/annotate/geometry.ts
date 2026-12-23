@@ -276,7 +276,7 @@ export const rotationOf = (a: Annotation): number => (isRotatable(a) ? a.rotatio
 /** Rotation pivot from model data only (null for kinds that cannot rotate). */
 export function pivotOf(a: Annotation): Point | null {
   switch (a.kind) {
-    case 'rect': case 'ellipse': case 'highlight': case 'image': return rectCentre(a.bounds);
+    case 'rect': case 'ellipse': case 'highlight': case 'image': case 'spotlight': return rectCentre(a.bounds);
     case 'text': case 'marker': case 'stamp': return a.position;
     case 'emoji': return a.center;
     default: return null;
@@ -290,7 +290,7 @@ export function bodyBox(a: Annotation, measure: Measure = approxMeasure): Rect {
       if (a.head === false) return padRect(boundsOfPoints(arrowCurve(a.start, a.end, a.via)), a.stroke.width / 2);
       return boundsOfPoints(arrowOutline(a.start, a.end, a.via, a.stroke.width) ?? (a.via ? [a.start, a.via, a.end] : [a.start, a.end]));
     case 'rect': case 'ellipse': return padRect(a.bounds, (a.stroke?.width ?? 0) / 2);
-    case 'highlight': case 'redaction': case 'image': return a.bounds;
+    case 'highlight': case 'redaction': case 'image': case 'spotlight': return a.bounds;
     case 'text': {
       const l = textLayout(a.position, a.content, a.size, false, () => 0);
       const line = a.line;
@@ -315,7 +315,7 @@ export function bodyBox(a: Annotation, measure: Measure = approxMeasure): Rect {
 
 /** The box handles and selection frames use: the exact `bounds` for box kinds, else the body bounds. Unrotated. */
 export function frameBox(a: Annotation, measure: Measure = approxMeasure): Rect {
-  return a.kind === 'rect' || a.kind === 'ellipse' || a.kind === 'highlight' || a.kind === 'redaction' || a.kind === 'image' ? a.bounds : bodyBox(a, measure);
+  return hasRectBounds(a) ? a.bounds : bodyBox(a, measure);
 }
 
 /** The four corners of the (rotated) body box, in document px. */
@@ -366,6 +366,12 @@ function hitUnrotated(a: Annotation, p: Point, tol: number, measure: Measure): b
       return Math.abs(d - 1) * Math.min(rx, ry) <= (a.stroke?.width ?? 0) / 2 + tol;
     }
     case 'highlight': case 'redaction': case 'image': return inRect(p, a.bounds, tol);
+    // a spotlight is picked by the edge of its bright area: what is inside it stays free to draw on and to pick
+    case 'spotlight': {
+      const rx = a.bounds.width / 2, ry = a.bounds.height / 2;
+      if (a.shape !== 'ellipse' || rx < 1e-6 || ry < 1e-6) return distToRectOutline(p, a.bounds) <= tol;
+      return Math.abs(Math.hypot((p.x - a.bounds.x - rx) / rx, (p.y - a.bounds.y - ry) / ry) - 1) * Math.min(rx, ry) <= tol;
+    }
     case 'text': case 'marker': case 'emoji': return inRect(p, bodyBox(a, measure), tol);
     case 'stamp': {
       if (Math.hypot(p.x - a.position.x, p.y - a.position.y) <= a.radius + tol) return true;
@@ -413,7 +419,7 @@ export function translateAnnotation(a: Annotation, dx: number, dy: number): Anno
   const mr = (r: Rect): Rect => ({ ...r, x: r.x + dx, y: r.y + dy });
   switch (a.kind) {
     case 'arrow': return { ...a, start: mv(a.start), end: mv(a.end), via: a.via ? mv(a.via) : a.via };
-    case 'rect': case 'ellipse': case 'highlight': case 'redaction': case 'image': return { ...a, bounds: mr(a.bounds) };
+    case 'rect': case 'ellipse': case 'highlight': case 'redaction': case 'image': case 'spotlight': return { ...a, bounds: mr(a.bounds) };
     case 'text': case 'marker': case 'stamp': return { ...a, position: mv(a.position) };
     case 'emoji': return { ...a, center: mv(a.center) };
     case 'pen': return { ...a, points: a.points.map(mv) };

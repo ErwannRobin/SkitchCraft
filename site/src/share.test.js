@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import worker from "./worker.js";
 import { DEVICE_KEY, OTHER_KEY, makeJpeg, makePng, makeShareEnv, makeWebp, publishRequest } from "./share.fakes.js";
 import { inspectImage } from "./share-image.js";
-import { cleanSidecar, readSidecar, SIDECAR_SCHEMA_VERSION } from "./share.js";
+import { cleanSidecar, readSidecar, SIDECAR_KINDS, SIDECAR_SCHEMA_VERSION } from "./share.js";
 import { runShareJobs } from "./share-jobs.js";
 import { isAllowedUsername, isNamespace, networkOf, newNamespace, newPublicId, newSlug, slugBase } from "./share-ids.js";
 import { parseSharePath } from "./share-public.js";
@@ -358,6 +358,15 @@ test("the sidecar keeps known fields only, and nothing of a redaction but its pl
   assert.deepEqual(sidecar.annotations[1], { order: 1, kind: "redaction", method: "solid", x: 5, y: 6, width: 7, height: 8 });
   assert.equal(sidecar.annotations[2].text, "fix this margin");
   assert.throws(() => cleanSidecar({ schema_version: 1, annotations: [{}] }, { width: 1, height: 1 }));
+});
+
+test("the sidecar keeps a spotlight: its place, its shape and its dimming", () => {
+  const sidecar = cleanSidecar({
+    schema_version: 1,
+    annotations: [{ kind: "spotlight", x: 4, y: 5, width: 20, height: 10, shape: "ellipse", opacity: 0.55, rotation: 30, color: "#fff" }],
+  }, { width: 100, height: 50 });
+  assert.ok(SIDECAR_KINDS.has("spotlight"));
+  assert.deepEqual(sidecar.annotations[0], { order: 0, kind: "spotlight", color: "#fff", shape: "ellipse", x: 4, y: 5, width: 20, height: 10, rotation: 30, opacity: 0.55 });
 });
 
 test("the sidecar is stored with the picture", async () => {

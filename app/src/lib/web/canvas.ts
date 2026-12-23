@@ -5,6 +5,7 @@ import { adjustPixels } from '../../edit/layerEdits';
 import { mockEditDims, type EditFailure } from '../../edit/editDims';
 import { contentBounds, encodeBmp, encodeTiff, fixRedEyes, makeTransparent, removeFlatBackground, warpPerspective, type Raster } from './pixels';
 import { writeZip, type ZipEntry } from './zip';
+import { documentVersion } from '../documentVersion';
 
 export type Picture = HTMLImageElement | HTMLCanvasElement;
 
@@ -266,6 +267,6 @@ export async function skitchcraftDocument(flat: HTMLCanvasElement, layers: { bac
   source: { name: string; bytes: Uint8Array }, annotations: Annotation[], crop: Rect | null, version: string): Promise<Blob> {
   const ext = /\.([a-z0-9]{1,8})$/i.exec(source.name)?.[1]?.toLowerCase() ?? 'png';
   const entry = `skitchcraft/source.${ext}`;
-  const json = JSON.stringify({ format: 'skitchcraft', version: 1, app: `SkitchCraft ${version}`, source: { entry, name: source.name }, annotations, crop }, null, 2);
+  const json = JSON.stringify({ format: 'skitchcraft', version: documentVersion(annotations), app: `SkitchCraft ${version}`, source: { entry, name: source.name }, annotations, crop }, null, 2);
   return openRaster(flat, layers, [{ name: 'skitchcraft/document.json', data: new TextEncoder().encode(json) }, { name: entry, data: source.bytes }]);
 }

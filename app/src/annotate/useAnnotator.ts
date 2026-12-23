@@ -26,6 +26,7 @@ import { sizeContext, sizeSubject } from '../ui/sizeGlyphs';
 import { movingBox, snapMove, snapResize, snapScale, snapTargets, SNAP_TOLERANCE_PX, type SnapGuide, type SnapTarget } from './snap';
 import { sameColor } from '../ui/color';
 import { convertBoxShape, resizeAnnotation, restyleAnnotation, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
+import { dimForNew, restyleSpotlights, withLayerMates } from './spotlight';
 import {
   applyHandleDrag, hitSelectionHandle, marqueeIds, scaleAnchor, scaleFactor, selectionCentre, selectionFrame, selectionHandles, snapBoxRatio, snapLineAngle, type HandleDrag, type HandleKind,
 } from './selection';
@@ -38,6 +39,7 @@ const sameBg = (a: Color | null | undefined, b: Color | null | undefined) => (!a
 export const TOOLS: { id: ToolId; label: string; key: string }[] = [
   { id: 'select', label: 'Select', key: 'V' }, { id: 'arrow', label: 'Arrow', key: 'A' }, { id: 'text', label: 'Text', key: 'T' },
   { id: 'shape', label: 'Shape', key: 'R' }, { id: 'pen', label: 'Pen', key: 'P' }, { id: 'redact', label: 'Redact', key: 'B' },
+  { id: 'spotlight', label: 'Spotlight', key: 'L' },
   { id: 'crop', label: 'Crop', key: 'C' }, { id: 'marker', label: 'Step marker', key: 'N' },
 ];
 
@@ -112,7 +114,7 @@ const isField = (t: EventTarget | null) =>
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 /** Drawing tools whose press on an existing element moves it instead of drawing (text edits, crop and step markers keep their own clicks). */
-const GRAB_TOOLS = new Set<ToolId>(['arrow', 'shape', 'pen', 'redact', 'marker', 'stamp']);
+const GRAB_TOOLS = new Set<ToolId>(['arrow', 'shape', 'pen', 'redact', 'spotlight', 'marker', 'stamp']);
 /** Reach of the crop box's handles, in screen px (presses and the hover pointer use the same). */
 const CROP_HANDLE_PX = 8;
 
@@ -177,6 +179,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const viewScale = useRef(1);
   const nudgeAt = useRef<{ t: number; list: Annotation[] } | null>(null);
   const sizeStepAt = useRef<{ t: number; list: Annotation[] } | null>(null);
+  const dimStepAt = useRef<{ t: number; list: Annotation[] } | null>(null);
 
   /** Applies a history change at once (refs stay current within one event) and schedules the render. */
   /** Asked before a change that would drop the steps after this one (the user went back in the history). */
@@ -243,6 +246,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
       const d = docR.current, a2 = d ? fitEndInDoc(a, a, d, false) : a, e = snapBoxRatio(a2, b);
       return d ? fitEndInDoc(a2, e, d, true) : e;
     }
+    if (toolR.current === 'spotlight') return snapBoxRatio(a, b);
     if (toolR.current !== 'shape') return b;
     return styleR.current.shape === 'line' ? snapLineAngle(a, b) : snapBoxRatio(a, b);
   };
@@ -268,6 +272,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
         if (docR.current?.format === 'live') return { kind: 'redaction', id, bounds, method: 'solid' };
         return { kind: 'redaction', id, bounds, method: s.redact.startsWith('erase') ? 'erase' : 'pixelate', shape: s.redact === 'round' || s.redact === 'eraseRound' ? 'ellipse' : 'rect' };
       }
+      // one dim layer for the picture: a new spotlight takes the strength of the ones already there
+      case 'spotlight': return { kind: 'spotlight', id, bounds: normRect(a, b), shape: s.spotlight, dim: dimForNew(hR.current.list, s.spotlightDim) };
       default: return null;
     }
   };
@@ -799,7 +805,8 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [push, setSel]);
   const arrange = useCallback((where: ArrangeWhere) => {
-    const ids = new Set(selR.current);
+    // the spotlights are one layer: they move in the stack together
+    const ids = withLayerMates(hR.current.list, new Set(selR.current));
     if (!ids.size) return;
     const next = arrangeList(hR.current.list, ids, where);
     if (next.some((a, i) => a !== hR.current.list[i])) push(() => next);
@@ -875,6 +882,18 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const ids = new Set(selR.current);
     // a box shape (not the line) also switches the selected boxes to it
     const shape = patch.shape && patch.shape !== 'line' ? patch.shape : undefined;
+    // the strength of the dim layer goes to every spotlight (selected or not), a spotlight shape to the selected ones
+    if (patch.spotlight !== undefined || patch.spotlightDim !== undefined) {
+      const s = hR.current, now = performance.now();
+      const next = restyleSpotlights(s.list, ids, { shape: patch.spotlight, dim: patch.spotlightDim });
+      if (next !== s.list) {
+        // a slider drag sends many values: those close together are one undo step (like nudges)
+        const last = dimStepAt.current;
+        const merge = patch.spotlight === undefined && last && now - last.t < NUDGE_MERGE_MS && last.list === s.list && s.past.length > 0;
+        commit(() => (merge ? { ...s, list: next } : historyPush(s, next)));
+        dimStepAt.current = { t: now, list: next };
+      }
+    }
     if (!ids.size || (patch.color === undefined && patch.outline === undefined && w === undefined && patch.shapeFill === undefined && !shape)) return;
     const list = hR.current.list, lineW = wOf(styleR.current);
     const next = list.map((a) => {
@@ -884,7 +903,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     });
     if (JSON.stringify(next) !== JSON.stringify(list)) push(() => next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [push]);
+  }, [push, commit]);
 
   const stepSize = useCallback((delta: number) => {
     const cur = styleR.current, size = stepSizeId(cur.size, delta);
@@ -949,7 +968,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     setDraft(null); setEditor(null); setCropDraft(null); setMarquee(null); setMarqueeShape('rect'); setTransforming(false);
     selR.current = []; setSelectedIds([]); pixelR.current = null; setPixelState(null); pixelShapeR.current = 'rect'; setPixelShapeState('rect');
     lastMoveR.current = null; hiddenR.current = false; setHiddenState(false);
-    drag.current = null; gesture.current = null; pen.current = []; pending.current = null; nudgeAt.current = null; sizeStepAt.current = null;
+    drag.current = null; gesture.current = null; pen.current = []; pending.current = null; nudgeAt.current = null; sizeStepAt.current = null; dimStepAt.current = null;
   };
 
   /** Undo/redo; a crop draft belongs to one image, so it goes when the step shows another. */
@@ -1009,7 +1028,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     annotating: tool !== 'select',
     selecting: tool === 'select',
     // the stamp tool's crosshair has no glyph: the item itself shows above it (ui/StampPreview.tsx)
-    cursor: tool === 'select' ? undefined : tool === 'marker' ? markerCursor(nextStepNumber(h.list, stepStart), `rgb(${style.color.r}, ${style.color.g}, ${style.color.b})`) : toolCursor(tool === 'stamp' ? [] : toolGlyph(tool, style.shape, style.pen, style.redact),
+    cursor: tool === 'select' ? undefined : tool === 'marker' ? markerCursor(nextStepNumber(h.list, stepStart), `rgb(${style.color.r}, ${style.color.g}, ${style.color.b})`) : toolCursor(tool === 'stamp' ? [] : toolGlyph(tool, style.shape, style.pen, style.redact, style.spotlight),
       `rgb(${style.color.r}, ${style.color.g}, ${style.color.b})`, tool === 'text' ? 'beam' : 'cross'),
     hasSelection: selectedIds.length > 0,
     // Shift + wheel steps the size where the size control applies (the tool's, or a selected element's)

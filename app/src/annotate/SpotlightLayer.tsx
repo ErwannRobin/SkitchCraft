@@ -1,0 +1,28 @@
+import { memo } from 'react';
+import type { Rect } from '../lib/types';
+import { pivotOf, rotationOf } from './geometry';
+import type { DimLayer } from './spotlight';
+
+/**
+ * The dim layer of the spotlights (annotate/spotlight.ts): black at the layer's strength over `area` (the whole
+ * picture, margins of a grown canvas included), with a hole for every spotlight. One mask for all of them, so the
+ * holes join and nothing is darkened twice: the same picture as the exporter's `dim_layer` (crates/sc-annotate).
+ */
+export const SpotlightLayer = memo(function SpotlightLayer({ layer, area }: { layer: DimLayer; area: Rect }) {
+  const id = `spot-${layer.at}`;
+  return (
+    <g className="spotlight-dim">
+      <mask id={id} maskUnits="userSpaceOnUse" x={area.x} y={area.y} width={area.width} height={area.height}>
+        <rect x={area.x} y={area.y} width={area.width} height={area.height} fill="#fff" />
+        {layer.holes.map((h) => {
+          const b = h.bounds, rot = rotationOf(h), c = pivotOf(h)!;
+          const transform = rot ? `rotate(${rot} ${c.x} ${c.y})` : undefined;
+          return h.shape === 'ellipse'
+            ? <ellipse key={h.id} cx={b.x + b.width / 2} cy={b.y + b.height / 2} rx={b.width / 2} ry={b.height / 2} fill="#000" transform={transform} />
+            : <rect key={h.id} x={b.x} y={b.y} width={b.width} height={b.height} fill="#000" transform={transform} />;
+        })}
+      </mask>
+      <rect x={area.x} y={area.y} width={area.width} height={area.height} fill="#000" fillOpacity={layer.dim} mask={`url(#${id})`} />
+    </g>
+  );
+});

@@ -496,7 +496,22 @@ fn ora_layers(
 // animations, quality and metadata kept; or a PNG of an edited picture) and every annotation as editable data.
 
 const DOC_JSON: &str = "skitchcraft/document.json";
-pub(crate) const DOC_VERSION: u32 = 1;
+/// The newest `.skitchcraft` version this app reads. A document is written with the lowest version that can read
+/// it ([`document_version`]), so an older app still opens every document it understands.
+pub(crate) const DOC_VERSION: u32 = 2;
+
+/// The `.skitchcraft` version of a document holding `annotations`: 2 with a spotlight (an app that only reads
+/// version 1 does not know that kind and refuses the file with "saved by a newer SkitchCraft"), else 1.
+pub(crate) fn document_version(annotations: &[Annotation]) -> u32 {
+    if annotations
+        .iter()
+        .any(|a| matches!(a, Annotation::Spotlight { .. }))
+    {
+        2
+    } else {
+        1
+    }
+}
 const MAX_DOC_JSON: u64 = 256 << 20;
 const MAX_DOC_SOURCE: u64 = 4 << 30;
 
@@ -550,7 +565,7 @@ fn save_document_impl(
     let entry = format!("skitchcraft/source.{}", source_ext(&name));
     let json = serde_json::json!({
         "format": "skitchcraft",
-        "version": DOC_VERSION,
+        "version": document_version(&annotations),
         "app": format!("SkitchCraft {}", env!("CARGO_PKG_VERSION")),
         "source": { "entry": entry, "name": name },
         "annotations": objects,
@@ -565,13 +580,15 @@ fn save_document_impl(
 /// `.skitchcraft` file. Nothing hidden by a redaction may leave the computer: every annotation up to the last redaction
 /// (the redactions and whatever lies under them) is burned into the picture, and that picture is checked on the
 /// pixels of the file itself; the annotations above stay editable. The picture is stored as PNG (never the original
-/// file, which could carry metadata).
+/// file, which could carry metadata). The spotlights share one dim layer (`sc_annotate`): when a spotlight is among
+/// what is burned in, the layer is burned in with the hole of every spotlight, and no spotlight stays an object
+/// (the copy would otherwise be darkened twice). Also answers the file's `.skitchcraft` version.
 pub(crate) fn cloud_document_bytes(
     state: &AppState,
     doc_id: u64,
     objects: &serde_json::Value,
     crop: Option<&Rect>,
-) -> Result<Vec<u8>, CmdError> {
+) -> Result<(Vec<u8>, u32), CmdError> {
     let list = objects
         .as_array()
         .ok_or_else(|| CmdError::invalid("the annotations are not a list"))?;
@@ -584,13 +601,28 @@ pub(crate) fn cloud_document_bytes(
         .iter()
         .rposition(|a| matches!(a, Annotation::Redaction { .. }))
         .map_or(0, |i| i + 1);
+    let is_spotlight = |a: &Annotation| matches!(a, Annotation::Spotlight { .. });
+    let burn_spotlights = annotations[..cut].iter().any(is_spotlight);
+    // what stays editable: everything above the last redaction, without the spotlights when their layer is burned in
+    let kept: Vec<usize> = (cut..annotations.len())
+        .filter(|&i| !(burn_spotlights && is_spotlight(&annotations[i])))
+        .collect();
     let mut base = state.store.full_image(doc_id)?;
     if cut > 0 {
+        let burned: Vec<Annotation> = annotations[..cut]
+            .iter()
+            .chain(
+                annotations[cut..]
+                    .iter()
+                    .filter(|a| burn_spotlights && is_spotlight(a)),
+            )
+            .cloned()
+            .collect();
         let report = sc_annotate::render(
             base.width,
             base.height,
             &mut base.pixels,
-            &annotations[..cut],
+            &burned,
             state.fonts(),
         )
         .map_err(|e| CmdError::invalid(e.to_string()))?;
@@ -611,14 +643,16 @@ pub(crate) fn cloud_document_bytes(
         },
         &base,
     )?;
-    let (doc, _, _) = ora_layers(state, base, &annotations[cut..], crop)?;
+    let editable: Vec<Annotation> = kept.iter().map(|&i| annotations[i].clone()).collect();
+    let version = document_version(&editable);
+    let (doc, _, _) = ora_layers(state, base, &editable, crop)?;
     let entry = "skitchcraft/source.png".to_owned();
     let json = serde_json::json!({
         "format": "skitchcraft",
-        "version": DOC_VERSION,
+        "version": version,
         "app": format!("SkitchCraft {}", env!("CARGO_PKG_VERSION")),
         "source": { "entry": entry, "name": "image.png" },
-        "annotations": serde_json::Value::Array(list[cut..].to_vec()),
+        "annotations": serde_json::Value::Array(kept.iter().map(|&i| list[i].clone()).collect()),
         "crop": crop,
     });
     let json = serde_json::to_vec_pretty(&json).map_err(|e| CmdError::invalid(e.to_string()))?;
@@ -632,7 +666,7 @@ pub(crate) fn cloud_document_bytes(
             .map_err(ora_error)
             .and_then(|()| Ok(std::fs::read(&out)?));
     let _ = std::fs::remove_file(&out);
-    written
+    written.map(|bytes| (bytes, version))
 }
 
 pub(crate) fn open_document_impl(path: &Path) -> Result<OpenedDocument, CmdError> {
@@ -1309,9 +1343,10 @@ mod tests {
             {"kind": "rect", "id": "above", "bounds": {"x": 1, "y": 7, "width": 3, "height": 2},
              "stroke": null, "fill": {"r": 0, "g": 0, "b": 255, "a": 255}, "cornerRadius": 0, "extraField": "kept"}
         ]);
-        let bytes =
+        let (bytes, version) =
             cloud_document_bytes(&state, opened.id, &objects, Some(&rc(0.0, 0.0, 18.0, 10.0)))
                 .unwrap();
+        assert_eq!(version, 1);
         let out = dir.path().join("Cloud.skitchcraft");
         std::fs::write(&out, &bytes).unwrap();
         let back = open_document_impl(&out).unwrap();
@@ -1340,7 +1375,8 @@ mod tests {
             "what lies above stays an object"
         );
         // no annotation: the picture as it is, nothing burned in
-        let plain = cloud_document_bytes(&state, opened.id, &serde_json::json!([]), None).unwrap();
+        let (plain, _) =
+            cloud_document_bytes(&state, opened.id, &serde_json::json!([]), None).unwrap();
         std::fs::write(&out, &plain).unwrap();
         let back = open_document_impl(&out).unwrap();
         assert_eq!(
@@ -1411,6 +1447,111 @@ mod tests {
         )
         .unwrap();
         assert!(open_document_impl(&plain).is_err());
+    }
+
+    /// The `version` written in the `.skitchcraft` file at `path`.
+    fn saved_version(path: &Path) -> u64 {
+        let json = sc_ora::read_extra(path, DOC_JSON, MAX_DOC_JSON)
+            .unwrap()
+            .unwrap();
+        serde_json::from_slice::<serde_json::Value>(&json).unwrap()["version"]
+            .as_u64()
+            .unwrap()
+    }
+
+    fn spotlight_json(id: &str, x: u32, y: u32) -> serde_json::Value {
+        serde_json::json!({"kind": "spotlight", "id": id, "bounds": {"x": x, "y": y, "width": 6, "height": 6},
+            "shape": "rect", "dim": 0.5})
+    }
+
+    #[test]
+    fn documents_with_a_spotlight_are_version_2_and_the_others_stay_version_1() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("shot.png");
+        image::RgbaImage::from_pixel(40, 20, image::Rgba([200, 200, 200, 255]))
+            .save(&src)
+            .unwrap();
+        let state = AppState::new(64 << 20);
+        let opened = state.store.open(&src).unwrap().0;
+        let out = dir.path().join("Spot.skitchcraft");
+        let objects = serde_json::json!([spotlight_json("s", 4, 4)]);
+        save_document_impl(&state, opened.id, Some(&src), &objects, None, &out).unwrap();
+        assert_eq!(saved_version(&out), 2);
+        let back = open_document_impl(&out).unwrap();
+        assert_eq!(back.annotations, objects, "the spotlight stays an object");
+        // without a spotlight the file is one an older app still opens
+        let plain = serde_json::json!([
+            {"kind": "rect", "id": "r", "bounds": {"x": 2, "y": 2, "width": 6, "height": 4},
+             "stroke": null, "fill": {"r": 255, "g": 0, "b": 0, "a": 255}, "cornerRadius": 0}
+        ]);
+        save_document_impl(&state, opened.id, Some(&src), &plain, None, &out).unwrap();
+        assert_eq!(saved_version(&out), 1);
+        // a version this app does not know is refused with a clear message (what an older app answers to version 2)
+        let doc = sc_ora::read(&out, &sc_ora::Limits::default())
+            .unwrap()
+            .document;
+        let json = serde_json::json!({"format": "skitchcraft", "version": DOC_VERSION + 1, "annotations": []});
+        let newer = dir.path().join("Newer.skitchcraft");
+        sc_ora::write_with_extras(
+            &doc,
+            &newer,
+            &[(DOC_JSON.to_owned(), serde_json::to_vec(&json).unwrap())],
+        )
+        .unwrap();
+        let refused = open_document_impl(&newer).unwrap_err();
+        assert!(refused.message.contains("newer SkitchCraft"), "{refused:?}");
+    }
+
+    #[test]
+    fn cloud_documents_burn_in_the_dim_layer_with_every_spotlight() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("shot.png");
+        let grey = image::Rgba([200, 200, 200, 255]);
+        image::RgbaImage::from_pixel(40, 20, grey)
+            .save(&src)
+            .unwrap();
+        let state = AppState::new(64 << 20);
+        let opened = state.store.open(&src).unwrap().0;
+        let redaction = serde_json::json!({"kind": "redaction", "id": "x",
+            "bounds": {"x": 30, "y": 12, "width": 6, "height": 4}, "method": "solid"});
+        let above = serde_json::json!({"kind": "rect", "id": "above", "bounds": {"x": 14, "y": 14, "width": 3, "height": 3},
+            "stroke": null, "fill": {"r": 0, "g": 0, "b": 255, "a": 255}, "cornerRadius": 0});
+        let out = dir.path().join("Cloud.skitchcraft");
+        let picture = |bytes: &[u8]| {
+            std::fs::write(&out, bytes).unwrap();
+            let back = open_document_impl(&out).unwrap();
+            let picture = image::open(&back.source_path).unwrap().to_rgba8();
+            (back.annotations, picture)
+        };
+        // a spotlight under the redaction is burned in: the layer goes with it, with the hole of the other spotlight
+        let objects = serde_json::json!([
+            spotlight_json("a", 2, 2),
+            redaction,
+            above,
+            spotlight_json("b", 20, 2)
+        ]);
+        let (bytes, version) = cloud_document_bytes(&state, opened.id, &objects, None).unwrap();
+        let (annotations, burned) = picture(&bytes);
+        assert_eq!(
+            annotations,
+            serde_json::json!([above]),
+            "no spotlight stays"
+        );
+        assert_eq!(version, 1);
+        assert_eq!(*burned.get_pixel(4, 4), grey, "the first spotlight's area");
+        assert_eq!(*burned.get_pixel(22, 4), grey, "the second one's area");
+        assert_eq!(
+            burned.get_pixel(12, 10).0,
+            [100, 100, 100, 255],
+            "darkened once"
+        );
+        // spotlights above the redaction stay objects: the picture is not darkened, the file is version 2
+        let objects = serde_json::json!([redaction, spotlight_json("a", 2, 2), above]);
+        let (bytes, version) = cloud_document_bytes(&state, opened.id, &objects, None).unwrap();
+        let (annotations, plain) = picture(&bytes);
+        assert_eq!(annotations, serde_json::json!([objects[1].clone(), above]));
+        assert_eq!(version, 2);
+        assert_eq!(*plain.get_pixel(12, 10), grey);
     }
 
     #[test]

@@ -5,11 +5,13 @@ import type { Annotation, Color, ImageSummary, Point, Rect, RegionShape, StampSy
 
 /** `marker` is armed from the right panel ("Step marker"); it has no palette button. */
 /** `stamp`: places the emoji or stamp armed from the right panel (`armStamp`) at each click. */
-export type ToolId = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'redact' | 'crop' | 'marker' | 'stamp';
+export type ToolId = 'select' | 'arrow' | 'text' | 'shape' | 'pen' | 'redact' | 'spotlight' | 'crop' | 'marker' | 'stamp';
 export type ShapeVariant = 'roundRect' | 'rect' | 'ellipse' | 'highlightBox' | 'line';
 export type PenVariant = 'pen' | 'highlighter';
 /** Obscure tool: pixelate or remove (blend of the surrounding colours), each as a rectangle or an ellipse. */
 export type RedactVariant = 'pixelate' | 'round' | 'erase' | 'eraseRound';
+/** Spotlight tool: the area that stays bright is a rectangle or an ellipse. */
+export type SpotlightVariant = 'rect' | 'ellipse';
 export type SizeId = 's' | 'm' | 'l' | 'xl' | 'xxl';
 
 export interface ToolStyle {
@@ -22,7 +24,13 @@ export interface ToolStyle {
   shapeFill: boolean;
   pen: PenVariant;
   redact: RedactVariant;
+  spotlight: SpotlightVariant;
+  /** Dim strength of the spotlights, 0..1 (the opacity of the black layer around them). */
+  spotlightDim: number;
 }
+
+/** Dim strength of a new spotlight, and the range the slider offers. */
+export const SPOTLIGHT_DIM = { default: 0.55, min: 0.1, max: 0.9 } as const;
 
 /** Crop tool aspect ratio (P0: "free crop and common aspect ratios"). `portrait` swaps width and height. */
 export type CropRatioId = 'free' | 'original' | '1:1' | '4:3' | '3:2' | '16:9';
@@ -76,16 +84,18 @@ export const DEFAULT_STYLE: ToolStyle = {
   shapeFill: false,
   pen: 'pen',
   redact: 'pixelate',
+  spotlight: 'rect',
+  spotlightDim: SPOTLIGHT_DIM.default,
 };
 
 /** Single-key tool shortcuts (no modifier). `marker` = N. */
 export const TOOL_KEYS: Record<ToolId, string> = {
-  select: 'v', arrow: 'a', text: 't', shape: 'r', pen: 'p', redact: 'b', crop: 'c', marker: 'n', stamp: '',
+  select: 'v', arrow: 'a', text: 't', shape: 'r', pen: 'p', redact: 'b', spotlight: 'l', crop: 'c', marker: 'n', stamp: '',
 };
 /** Tools shown in the left palette, in order. */
-export const PALETTE_TOOLS: ToolId[] = ['select', 'arrow', 'text', 'shape', 'pen', 'redact', 'crop'];
+export const PALETTE_TOOLS: ToolId[] = ['select', 'arrow', 'text', 'shape', 'pen', 'redact', 'spotlight', 'crop'];
 /** Tools whose palette button opens a variant popover (crop: aspect ratio list). */
-export const TOOLS_WITH_VARIANTS: ToolId[] = ['shape', 'pen', 'redact', 'crop'];
+export const TOOLS_WITH_VARIANTS: ToolId[] = ['shape', 'pen', 'redact', 'spotlight', 'crop'];
 
 /** Something the right panel places on the canvas. */
 export type PlaceItem =

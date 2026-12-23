@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import { keepTyping } from './Popover';
 import type { PenVariant, ShapeVariant, SizeId, ToolId } from '../annotate/toolState';
 import type { Annotation } from '../lib/types';
-import { GLYPH, PEN_GLYPH, REDACT_GLYPH, SHAPE_GLYPH, type Glyph } from './toolGlyphs';
+import { GLYPH, PEN_GLYPH, REDACT_GLYPH, SHAPE_GLYPH, SPOTLIGHT_GLYPH, type Glyph } from './toolGlyphs';
 
 export const SIZE_IDS: SizeId[] = ['s', 'm', 'l', 'xl', 'xxl'];
 /** Full names (tooltips, menu items); the short chip letters stay in the context bar. */
@@ -39,7 +39,7 @@ export function sizeSubject(a: Annotation): SizeSubject {
  * or anything else for the pen), or for the selection when there is one. null = this has no size, so the control is hidden.
  */
 export function sizeContext(tool: ToolId, variant?: ShapeVariant | 'pen' | 'highlighter' | string, selectionKind?: SizeSubject | null): SizeContext | null {
-  if (tool === 'crop' || tool === 'redact') return null;
+  if (tool === 'crop' || tool === 'redact' || tool === 'spotlight') return null;
   if (selectionKind) return bySubject(selectionKind);
   switch (tool) {
     case 'select': return null;
@@ -62,7 +62,7 @@ function bySubject(k: SizeSubject): SizeContext | null {
     case 'text': return CTX.text;
     case 'marker': case 'stamp': return CTX.marker;
     case 'emoji': return CTX.emoji;
-    default: return null; // highlight box, obscured area, image: no size
+    default: return null; // highlight box, obscured area, image, spotlight: no size
   }
 }
 
@@ -78,8 +78,8 @@ export const EMOJI_GLYPH: Glyph = [
 
 /** The glyph the size control shows: the selected element's own look when there is one, else the active tool (and its variant). */
 export function sizeToolGlyph(tool: ToolId, shape: ShapeVariant, pen: PenVariant, selected?: Annotation | null): Glyph {
-  // crop and obscure never follow a selection (they have no size, see `sizeContext`)
-  const sel = tool === 'crop' || tool === 'redact' ? null : selected;
+  // crop, obscure and spotlight never follow a selection (they have no size, see `sizeContext`)
+  const sel = tool === 'crop' || tool === 'redact' || tool === 'spotlight' ? null : selected;
   if (sel) {
     switch (sizeSubject(sel)) {
       case 'arrow': return GLYPH.arrow;
@@ -93,6 +93,7 @@ export function sizeToolGlyph(tool: ToolId, shape: ShapeVariant, pen: PenVariant
       case 'emoji': return EMOJI_GLYPH;
       case 'highlight': return SHAPE_GLYPH.highlightBox;
       case 'redaction': return REDACT_GLYPH.pixelate;
+      case 'spotlight': return SPOTLIGHT_GLYPH[sel.kind === 'spotlight' ? sel.shape : 'rect'];
       case 'image': return GLYPH.select;
     }
   }
@@ -100,6 +101,7 @@ export function sizeToolGlyph(tool: ToolId, shape: ShapeVariant, pen: PenVariant
     case 'shape': return SHAPE_GLYPH[shape];
     case 'pen': return PEN_GLYPH[pen];
     case 'redact': return REDACT_GLYPH.pixelate;
+    case 'spotlight': return SPOTLIGHT_GLYPH.rect;
     case 'stamp': return GLYPH.marker;
     default: return GLYPH[tool];
   }

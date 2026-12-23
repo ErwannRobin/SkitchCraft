@@ -241,7 +241,7 @@ export function keepVisible(o, width, height) {
 
 // The kinds the app draws today (docs/cloud-compatibility.md, section 4). Any other kind is stored as it came, and a
 // reader shows it as a generic annotation (readSidecar): a newer app's kind is never dropped and never breaks a reader.
-export const SIDECAR_KINDS = new Set(["arrow", "rect", "ellipse", "text", "marker", "stamp", "emoji", "highlight", "redaction", "pen", "highlighter", "image"]);
+export const SIDECAR_KINDS = new Set(["arrow", "rect", "ellipse", "text", "marker", "stamp", "emoji", "highlight", "redaction", "pen", "highlighter", "image", "spotlight"]);
 
 // Steps from one schema version to the next, for readers: SIDECAR_UPGRADES[n] turns a version n sidecar into a version
 // n + 1 one. Empty while only version 1 exists; a version 2 adds its step here, and version 1 files stay readable.

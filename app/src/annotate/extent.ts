@@ -9,13 +9,13 @@ const finite = (r: Rect) => Number.isFinite(r.x) && Number.isFinite(r.y) && Numb
 /**
  * The area the document covers: `crop` when set, else the picture `{0, 0, docW, docH}` joined with the bounds of every
  * annotation, snapped outward to whole px. PDF link notes are not drawn and never count; redactions (masking tools) only
- * cover the picture and never grow it either. `x` and `y` may be negative.
+ * cover the picture and never grow it either, nor do spotlights (the bright area of a dim layer over the picture). `x` and `y` may be negative.
  */
 export function canvasExtent(docW: number, docH: number, annotations: Annotation[], crop: Rect | null, measure?: Measure): Rect {
   if (crop) return crop;
   let x0 = 0, y0 = 0, x1 = docW, y1 = docH;
   for (const a of annotations) {
-    if (isLinkNote(a) || a.kind === 'redaction') continue;
+    if (isLinkNote(a) || a.kind === 'redaction' || a.kind === 'spotlight') continue;
     const b = annotationBounds(a, measure);
     if (!finite(b)) continue;
     x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y);

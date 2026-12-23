@@ -85,7 +85,7 @@ export function mapAnnotation(a: Annotation, map: PointMap): Annotation {
       const out = { ...a, bounds: m.bounds, stroke: a.stroke && { ...a.stroke, width: a.stroke.width * m.k } };
       return withRotation(a.kind === 'rect' ? { ...out, cornerRadius: a.cornerRadius * m.k } : out, m.rotation);
     }
-    case 'highlight': {
+    case 'highlight': case 'spotlight': {
       const m = mapBox(a.bounds, rotationOf(a), map);
       return withRotation({ ...a, bounds: m.bounds }, m.rotation);
     }
@@ -192,7 +192,7 @@ export function rotateAnnotation(a: Annotation, d: number, about: Point): Annota
     case 'arrow': return { ...a, start: rp(a.start), end: rp(a.end), via: a.via ? rp(a.via) : a.via };
     case 'pen': return { ...a, points: a.points.map(rp) };
     case 'redaction': return a; // must stay on the pixels it hides
-    case 'rect': case 'ellipse': case 'highlight': case 'image': return withRotation({ ...a, bounds: recentre(a.bounds) }, normDeg(rotationOf(a) + d));
+    case 'rect': case 'ellipse': case 'highlight': case 'image': case 'spotlight': return withRotation({ ...a, bounds: recentre(a.bounds) }, normDeg(rotationOf(a) + d));
     case 'text': case 'marker': case 'stamp': return withRotation({ ...a, position: rp(a.position) }, normDeg(rotationOf(a) + d));
     case 'emoji': return withRotation({ ...a, center: rp(a.center) }, normDeg(rotationOf(a) + d));
   }
@@ -206,7 +206,7 @@ export function scaleAnnotation(a: Annotation, k: number, about: Point): Annotat
     case 'arrow': return { ...a, start: sp(a.start), end: sp(a.end), via: a.via ? sp(a.via) : a.via };
     case 'pen': return { ...a, points: a.points.map(sp) };
     case 'rect': return { ...a, bounds: sb(a.bounds), cornerRadius: a.cornerRadius * k };
-    case 'ellipse': case 'highlight': case 'image': return { ...a, bounds: sb(a.bounds) };
+    case 'ellipse': case 'highlight': case 'image': case 'spotlight': return { ...a, bounds: sb(a.bounds) };
     case 'redaction': return a;
     case 'text': return { ...a, position: sp(a.position), size: a.size * k };
     case 'marker': case 'stamp': return { ...a, position: sp(a.position), radius: a.radius * k };
