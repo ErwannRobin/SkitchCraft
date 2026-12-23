@@ -977,28 +977,32 @@ const COUNTDOWN_SIDE: f64 = 128.0;
 /// them all away, so none is in the shot and the picker that follows gets Escape back.
 pub(crate) struct Countdown {
     app: AppHandle,
-    /// Where the outline is; `None`: nothing was picked yet, or the outline could not be shown.
-    outlined: Option<Rect>,
+    /// Where the countdown and the outline are; `None`: nothing was picked yet.
+    area: Option<Rect>,
     escape: Option<PickerKeys>,
 }
 
 impl Countdown {
-    /// Moves the outline to `area` (desktop units), where the picked window is now. Not on the main thread.
+    /// Moves the countdown and the outline to `area` (desktop units), where the picked window is now. Not on the main thread.
     pub(crate) fn follow(&mut self, area: Rect) {
-        if self.outlined.is_none_or(|old| old == area) {
+        if self.area.is_none_or(|old| old == area) {
             return;
         }
         let monitors = self.app.available_monitors().unwrap_or_default();
-        if let Some(monitor) = monitor_of(&monitors, &area)
-            && let Some(w) = self.app.get_webview_window(COUNTDOWN_FRAME_LABEL)
-        {
+        let Some(monitor) = monitor_of(&monitors, &area) else {
+            return;
+        };
+        if let Some(w) = self.app.get_webview_window(COUNTDOWN_FRAME_LABEL) {
             // GTK shrinks only a resizable window. Not when it opens: tao takes it back once the window shows. The
             // user cannot resize it, clicks go through it
             #[cfg(target_os = "linux")]
             let _ = w.set_resizable(true);
             place(&w, outline_rect(area, monitor), true);
-            self.outlined = Some(area);
         }
+        if let Some(w) = self.app.get_webview_window(COUNTDOWN_LABEL) {
+            place(&w, countdown_rect(Some(area), monitor), false);
+        }
+        self.area = Some(area);
     }
 }
 
@@ -1030,6 +1034,49 @@ fn outline_rect(area: Rect, monitor: &tauri::Monitor) -> PhysRect {
     from_units(cut_to(framed(area), screen), monitor.scale_factor())
 }
 
+/// Where the countdown's window goes (desktop units): centred on `area`, kept on `screen`; without an area, at the
+/// top centre of the screen.
+fn countdown_square(area: Option<Rect>, screen: Rect) -> Rect {
+    let side = COUNTDOWN_SIDE;
+    let (x, y) = match area.map(|a| cut_to(a, screen)) {
+        Some(a) => (a.x + (a.w - side) / 2.0, a.y + (a.h - side) / 2.0),
+        None => (screen.x + (screen.w - side) / 2.0, screen.y + side),
+    };
+    Rect {
+        x: x.min(screen.x + screen.w - side).max(screen.x),
+        y: y.min(screen.y + screen.h - side).max(screen.y),
+        w: side,
+        h: side,
+    }
+}
+
+/// [`countdown_square`] on `monitor`. Desktop units are physical pixels except on macOS, so the side is scaled there.
+fn countdown_rect(area: Option<Rect>, monitor: &tauri::Monitor) -> PhysRect {
+    let screen = monitor_rect(monitor).units();
+    let scale = monitor.scale_factor();
+    let unit = if cfg!(target_os = "macos") {
+        1.0
+    } else {
+        scale
+    };
+    let in_points = |r: Rect| Rect {
+        x: r.x / unit,
+        y: r.y / unit,
+        w: r.w / unit,
+        h: r.h / unit,
+    };
+    let r = countdown_square(area.map(in_points), in_points(screen));
+    from_units(
+        Rect {
+            x: r.x * unit,
+            y: r.y * unit,
+            w: r.w * unit,
+            h: r.h * unit,
+        },
+        scale,
+    )
+}
+
 /// Outlines `area` for a timed capture.
 fn open_outline(app: &AppHandle, area: Rect, monitor: &tauri::Monitor) -> Result<(), CmdError> {
     let w = studio_window(
@@ -1045,8 +1092,8 @@ fn open_outline(app: &AppHandle, area: Rect, monitor: &tauri::Monitor) -> Result
     Ok(())
 }
 
-/// Shows the countdown of `delay` at the top centre of the screen of `area` (desktop units), else of the one under the
-/// mouse, and outlines `area`.
+/// Shows the countdown of `delay` in the middle of `area` (desktop units) and outlines it; without an area, at the top
+/// centre of the screen under the mouse.
 /// Content-protected, so macOS and Windows leave it out of the shot; the windows are closed before the capture anyway
 /// (Linux has no content protection). Without a window the wait still happens, Escape still cancels.
 pub(crate) fn open_countdown(
@@ -1062,24 +1109,14 @@ pub(crate) fn open_countdown(
         + delay;
     let monitors = app.available_monitors().unwrap_or_default();
     let picked = area.and_then(|r| monitor_of(&monitors, &r).cloned());
-    let mut outlined = None;
     // before the countdown, which then shows above it
-    if let (Some(r), Some(monitor)) = (area, &picked) {
-        match open_outline(app, r, monitor) {
-            Ok(()) => outlined = Some(r),
-            Err(e) => log::warn!("timed capture: no outline shown: {}", e.message),
-        }
+    if let (Some(r), Some(monitor)) = (area, &picked)
+        && let Err(e) = open_outline(app, r, monitor)
+    {
+        log::warn!("timed capture: no outline shown: {}", e.message);
     }
     if let Some(monitor) = picked.or_else(|| monitor_here(app, window)) {
-        let screen = monitor_rect(&monitor);
-        let side = COUNTDOWN_SIDE * screen.scale;
-        let rect = PhysRect {
-            x: screen.x + (screen.w - side) / 2.0,
-            y: screen.y + side,
-            w: side,
-            h: side,
-            scale: screen.scale,
-        };
+        let rect = countdown_rect(area, &monitor);
         let script = format!("window.__scCountdownUntil = {};", until.as_millis());
         if let Err(e) = studio_window(
             app,
@@ -1097,7 +1134,7 @@ pub(crate) fn open_countdown(
     let escape = on_key(app, "Escape", move |_| cancel.store(true, Ordering::SeqCst));
     Countdown {
         app: app.clone(),
-        outlined,
+        area,
         escape: escape.then(|| PickerKeys(vec!["Escape"])),
     }
 }
@@ -2616,6 +2653,22 @@ pub fn cancel_recording(state: tauri::State<'_, RecordState>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn countdown_is_centred_on_the_area_and_stays_on_screen() {
+        let r = |x, y, w, h| super::Rect { x, y, w, h };
+        let screen = r(1000.0, 0.0, 800.0, 600.0);
+        let at = |a| super::countdown_square(a, screen);
+        assert_eq!(
+            at(Some(r(1100.0, 100.0, 400.0, 200.0))),
+            r(1236.0, 136.0, 128.0, 128.0)
+        );
+        assert_eq!(
+            at(Some(r(1000.0, 580.0, 20.0, 20.0))),
+            r(1000.0, 472.0, 128.0, 128.0)
+        );
+        assert_eq!(at(None), r(1336.0, 128.0, 128.0, 128.0));
+    }
+
     #[test]
     fn an_outline_is_around_the_area_and_on_its_screen() {
         let r = |x: f64, y: f64, w: f64, h: f64| Rect { x, y, w, h };
