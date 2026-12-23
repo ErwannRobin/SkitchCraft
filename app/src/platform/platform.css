@@ -88,4 +88,4 @@
 .sized-orientation.landscape { width: 13px; height: 9px; }
 .sized-orientation.portrait { width: 9px; height: 13px; vertical-align: -3px; }
 .edit-sheet.timed-capture { width: 360px; }
-.capture-countdown { position: fixed; inset: 8px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .72); color: #fff; font: 600 56px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; }
+.capture-countdown { position: fixed; inset: 8px; display: grid; place-items: center; border: 4px solid #ff2e6e; border-radius: 50%; background: rgba(0, 0, 0, .72); color: #fff; font: 600 56px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; }
