@@ -3,7 +3,7 @@ import type { TextLine, CodeHit, PdfPageSpec, PdfSaveNotes, OpenedDocument, Anim
   DocumentQuad, EditCapabilities, EditOp, EditProgress, EditResult,
   ExportOptions, ExportFormatId, ImageLayerData, LayerEditResult, Padding, CaptureCapabilities, CaptureMode, RecordOptions, RecordState, StudioInfo, AudioInput, PointerAt, PointerMode, CapturePermission, SizableWindow, ScrollCapture, ScrollInfo, SizedCapture, PickedRect, PickWindow, RegionOffer, RecordSetup, CaptureShortcuts, ShortcutState, TraySettings,
   RecentFile, RecoveryItem, RecoverySession, RecoveredItem, FileStat, FsChange, FolderSort, FolderEntry, ImageMetadata,
-  MediaInfo, MediaProbe, MediaTransform, UpdateInfo, UpdateProgress,
+  MediaInfo, MediaProbe, MediaTransform, UpdateInfo, UpdateProgress, Distribution,
 } from './types';
 import { sharedLinkFromWire, type SharedLink } from '../cloud/sharedChipModel';
 import { mockEditDims, type EditFailure } from '../edit/editDims';
@@ -397,6 +397,12 @@ export interface Backend {
   siteCheck(): Promise<string>;
   /** Whether this build can update itself (release build with the updater key). */
   updateSupported(): Promise<boolean>;
+  /** How this build is distributed (app/src-tauri/src/store_review.rs): it decides between an App Store rating and a
+   * star on GitHub (support/rating.ts). */
+  distribution(): Promise<Distribution>;
+  /** Mac App Store build only: asks for a review. `fromMenu` (the person asked): the review page of the App Store
+   * when the app's id is known, else StoreKit's prompt, which Apple shows or not. Resolves to what was done. */
+  requestStoreReview(fromMenu: boolean): Promise<'page' | 'prompt'>;
   /** Asks the update server for a newer version; null when this is the latest one. */
   updateCheck(): Promise<UpdateInfo | null>;
   /** Downloads and installs the version found by updateCheck, then restarts the app. */
@@ -793,6 +799,8 @@ class TauriBackend implements Backend {
     return this.inv!<string>('feedback_image', { docId, annotations, crop, pad });
   }
   updateSupported() { return this.inv!<boolean>('update_supported', {}); }
+  distribution() { return this.inv!<Distribution>('distribution_channel', {}); }
+  requestStoreReview(fromMenu: boolean) { return this.inv!<'page' | 'prompt'>('request_store_review', { fromMenu }); }
   updateCheck() { return this.inv!<UpdateInfo | null>('update_check', {}); }
   async updateInstall() { await this.inv!('update_install', {}); }
   onUpdateProgress(cb: (p: UpdateProgress) => void) { return this.listenAll<UpdateProgress>('update-progress', cb); }
@@ -2116,6 +2124,10 @@ class MockBackend implements Backend {
   }
   /** `?update=1` in the mock: an update is available, with notes in the format of scripts/release/notes.sh. */
   async updateSupported() { return new URLSearchParams(location.search).has('update'); }
+  /** The browser: no rating is asked for by itself; Help ▸ Star on GitHub… opens the page.
+   * Mock: set `localStorage['sc.mock.distribution'] = '"direct"'` to see the request to rate the app. */
+  async distribution(): Promise<Distribution> { return webHost() ? 'web' : this.store.get<Distribution>('distribution', 'web'); }
+  async requestStoreReview(): Promise<'page' | 'prompt'> { throw unavailable('App Store reviews need the Mac App Store build'); }
   async updateCheck(): Promise<UpdateInfo | null> {
     await sleep(300);
     return new URLSearchParams(location.search).has('update') ? { version: '9.9.9', currentVersion: '0.1.0', notes: MOCK_NOTES } : null;

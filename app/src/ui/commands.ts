@@ -83,6 +83,9 @@ export interface CommandHost {
   /** Release notes of every published version; the beta survey that fits this point of use (src/support). */
   releaseNotes?(): void;
   openSurvey?(): void;
+  /** Rate the app: the App Store review (`rateInStore`, the Mac App Store build) or the GitHub page to star (src/support). */
+  rateApp?(): void;
+  rateInStore?: boolean;
   copyDiagnostics?(): void;
   showLog?(): void;
   /** Window: fill the screen or go back; real full screen; centre. */
@@ -281,6 +284,7 @@ export function buildCommands(h: CommandHost): Command[] {
     ...(h.sendFeedback ? [c('help.feedback', 'Send feedback…', 'Help', h.sendFeedback, { keywords: ['bug', 'report', 'idea', 'suggestion', 'problem', 'contact', 'beta'] })] : []),
     ...(h.releaseNotes ? [c('help.releaseNotes', 'Release notes', 'Help', h.releaseNotes, { keywords: ['changelog', 'what’s new', 'whats new', 'changes', 'version', 'history'] })] : []),
     ...(h.openSurvey ? [c('help.survey', 'Take the beta survey…', 'Help', h.openSurvey, { keywords: ['survey', 'feedback', 'questionnaire', 'opinion', 'beta', 'tally'] })] : []),
+    ...(h.rateApp ? [c('help.rate', h.rateInStore ? 'Rate SkitchCraft…' : 'Star on GitHub…', 'Help', h.rateApp, { keywords: ['rate', 'rating', 'review', 'star', 'github', 'app store', 'like', 'support'] })] : []),
     ...(h.checkUpdates ? [c('app.checkUpdates', 'Check for updates…', 'Help', h.checkUpdates, { keywords: ['update', 'upgrade', 'new version', 'download'] })] : []),
     ...(h.copyDiagnostics ? [c('help.copyDiagnostics', 'Copy diagnostics', 'Help', h.copyDiagnostics, { keywords: ['bug', 'report', 'log', 'version', 'system', 'debug'] })] : []),
     ...(h.showLog ? [c('help.showLog', 'Show log file', 'Help', h.showLog, { keywords: ['log', 'debug', 'bug', 'report'] })] : []),

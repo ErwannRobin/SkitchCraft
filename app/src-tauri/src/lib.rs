@@ -40,6 +40,7 @@ mod session;
 mod share;
 mod shortcuts;
 mod state;
+mod store_review;
 mod support;
 mod tls;
 mod tray;
@@ -360,6 +361,8 @@ pub fn run() {
             support::update_supported,
             support::update_check,
             support::update_install,
+            store_review::distribution_channel,
+            store_review::request_store_review,
         ])
         .build(tauri::generate_context!())
         .expect("error while building SkitchCraft")

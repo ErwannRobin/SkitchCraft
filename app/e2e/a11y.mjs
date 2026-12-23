@@ -23,7 +23,8 @@ const RESULT_STATES = ['uploading', 'copy', 'done', 'partial', 'deleting', 'erro
 /** Known problems: an axe rule and a pattern of the failing element's selector. Fix them, then delete the entry. */
 const KNOWN = [];
 
-/** Screens to check. `ready` is a selector that shows the screen is drawn; `act` opens it. */
+/** Screens to check. `ready` is a selector that shows the screen is drawn; `act` opens it; `init` runs in the page
+ * before it loads (to set what the mock answers). */
 const SCENES = [
   { name: 'empty window, light', url: '', ready: '.empty-brand' },
   { name: 'empty window, dark', url: '', ready: '.empty-brand', context: { colorScheme: 'dark' } },
@@ -51,6 +52,18 @@ const SCENES = [
   ...['general', 'notifications'].map((tab) => ({
     name: `settings, ${tab}, dark`, url: '', ready: '.empty-brand', context: { colorScheme: 'dark' },
     act: async (p) => { await p.keyboard.press('Control+,'); await p.click(`#set-tab-${tab}`); },
+  })),
+  // The request to rate the app (support/useRating.tsx): the mock says it is a direct download used for ten days,
+  // with every beta survey declined; copying the picture then brings the card.
+  ...[['light', {}], ['dark', { colorScheme: 'dark' }], ['Arabic', { locale: 'ar' }]].map(([how, context]) => ({
+    name: `rate card, ${how}`, url: IMAGE, ready: '.gl-canvas', context,
+    init: () => {
+      const firstUse = Date.now() - 10 * 24 * 60 * 60 * 1000;
+      localStorage.setItem('sc.mock.distribution', '"direct"');
+      localStorage.setItem('sc.mock.pref.rating', JSON.stringify({ firstUse, successes: 5 }));
+      localStorage.setItem('sc.mock.pref.surveys', JSON.stringify({ firstUse, never: true }));
+    },
+    act: async (p) => { await p.keyboard.press('Control+c'); await p.waitForSelector('#rate-title', { timeout: 15_000 }); },
   })),
   // The first-share sheet (cloud), drawn by its harness: the share flow needs the desktop backend.
   ...['ready', 'loading', 'error', 'offline', 'pro'].flatMap((state) => ['light', 'dark'].map((theme) => ({
@@ -160,6 +173,7 @@ let failures = 0;
 try {
   for (const scene of SCENES) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce', ...scene.context });
+    if (scene.init) await context.addInitScript(scene.init);
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));

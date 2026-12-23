@@ -40,6 +40,8 @@ const earlierRun = usedBefore();
 export function useSurveys({ backend, version, busy }: { backend: Backend; version: string; busy: () => boolean }) {
   const [offer, setOffer] = useState<Survey | null>(null);
   const busyRef = useRef(busy); busyRef.current = busy;
+  /** A survey was offered in this window since it opened: the rating waits for another session (support/rating.ts). */
+  const offered = useRef(false);
 
   /** Reads the state (another window may have changed it), applies `change` and stores the result. */
   const update = useCallback(async (change: (s: SurveyState) => SurveyState): Promise<SurveyState> => {
@@ -69,7 +71,7 @@ export function useSurveys({ backend, version, busy }: { backend: Backend; versi
         });
       } catch { /* the preference store is unavailable: no offer */ }
       if (!live) return;
-      if (due) setOffer(due);
+      if (due) { offered.current = true; setOffer(due); }
       schedule(OFFER_CHECK_MS);
     }
     // records the first use now, so the first day counts from the first start
@@ -94,7 +96,7 @@ export function useSurveys({ backend, version, busy }: { backend: Backend; versi
     <SurveyOffer survey={offer} onOpen={() => open(offer)} onLater={() => setOffer(null)}
       onNever={() => { setOffer(null); void update(never).catch(() => {}); }} />
   );
-  return { render, openSurvey: openFromMenu };
+  return { render, openSurvey: openFromMenu, offered: useCallback(() => offered.current, []) };
 }
 
 function SurveyOffer({ survey, onOpen, onLater, onNever }: { survey: Survey; onOpen(): void; onLater(): void; onNever(): void }) {

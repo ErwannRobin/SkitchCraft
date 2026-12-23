@@ -694,8 +694,8 @@ pub(crate) fn network_error(e: reqwest::Error) -> CmdError {
 
 /// How this build is distributed, for the service's counts (issue #287, 5.3 A): `appstore` (the Mac App Store build,
 /// built without `web-purchase`, docs/app-store.md), `flatpak`, `appimage`, else `direct`.
-fn channel() -> &'static str {
-    if cfg!(target_os = "macos") && !cfg!(feature = "web-purchase") {
+pub(crate) fn channel() -> &'static str {
+    if crate::store_review::APP_STORE_BUILD {
         "appstore"
     } else if crate::support::in_flatpak() {
         "flatpak"

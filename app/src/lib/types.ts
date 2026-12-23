@@ -342,5 +342,8 @@ export interface MediaTransform { rotate: number; flip: boolean }
 
 /** A newer version found by the update check. */
 export interface UpdateInfo { version: string; currentVersion: string; notes: string | null }
+/** How this copy of the app is distributed: the Mac App Store build, a direct download, a Flatpak, an AppImage, or
+ * the page in a browser (the online demo and the development mock). */
+export type Distribution = 'appstore' | 'direct' | 'flatpak' | 'appimage' | 'web';
 /** Download progress of an update, in bytes (`total` is null when the server does not say). */
 export interface UpdateProgress { downloaded: number; total: number | null }

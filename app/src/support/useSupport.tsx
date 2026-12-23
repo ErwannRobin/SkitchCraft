@@ -10,6 +10,7 @@ import type { ToastAction } from '../ui/Toasts';
 import { FeedbackSheet, ScreenshotBar, newDraft, type FeedbackDraftState } from './FeedbackSheet';
 import { failureTitle, NOTES_FAILED, ReleaseNotesSheet } from './ReleaseNotesSheet';
 import { UPDATE_FAILED, UpdateSheet } from './UpdateSheet';
+import { useRating } from './useRating';
 import { useSurveys } from './useSurveys';
 import { appendOnce, errorReportMessage, withBuild, type FeedbackKind } from './feedback';
 
@@ -93,6 +94,9 @@ export interface SupportHost {
   covered?: boolean;
   /** A dialog, menu or capture is on screen: a survey offer waits. */
   busy?: boolean;
+  /** An edit is in progress (text being typed, a crop, an image edit, a save or a copy that runs): with `busy`, no
+   * request to rate the app shows. */
+  editing?: boolean;
 }
 
 export function useSupport({ backend, version, notify }: { backend: Backend; version: string; notify: Notify }) {
@@ -110,8 +114,16 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
   /** One of these sheets is open: a survey offer waits. */
   const sheetsRef = useRef(false);
   sheetsRef.current = feedbackView !== 'closed' || update != null || notesOpen;
-  const surveys = useSurveys({ backend, version, busy: () => sheetsRef.current || !!hostRef.current?.busy });
   const notifyRef = useRef(notify); notifyRef.current = notify;
+  /** The card that asks for a star is on screen: a survey offer waits. */
+  const ratingOpen = useRef(false);
+  const surveys = useSurveys({ backend, version, busy: () => sheetsRef.current || !!hostRef.current?.busy || ratingOpen.current });
+  const rating = useRating({
+    backend, surveyOffered: surveys.offered,
+    busy: () => sheetsRef.current || !!hostRef.current?.busy || !!hostRef.current?.editing,
+    onError: (e) => notifyRef.current('error', t('The App Store could not be opened'), describeError(e)),
+  });
+  ratingOpen.current = rating.open;
 
   // interface errors go to the log, so a bug report's diagnostics show them
   useEffect(() => {
@@ -265,11 +277,14 @@ export function useSupport({ backend, version, notify }: { backend: Backend; ver
     {notesOpen && <ReleaseNotesSheet version={version} siteCheck={() => backend.siteCheck()}
       onFailed={(m) => notifyFailure(NOTES_FAILED, m)} onReport={(m) => reportFailure(NOTES_FAILED, m)} onClose={() => setNotesOpen(false)} />}
     {surveys.render()}
+    {rating.render()}
   </>); };
   /** A report is in progress, from its start until it is sent or cancelled (the bug button shows it). */
   const reporting = draft != null;
   return {
     render, reportBug, sendFeedback, reportError, reporting, checkUpdates,
     copyDiagnostics, showLog, showReleaseNotes, openSurvey: surveys.openSurvey,
+    /** Help ▸ Rate SkitchCraft… / Star on GitHub…; and what the window reports after a successful export, copy or share. */
+    rate: rating.rate, rateInStore: rating.store, succeeded: rating.success,
   };
 }

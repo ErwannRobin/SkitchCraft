@@ -70,7 +70,7 @@ export function windowsMenus(recordScreenAsks: boolean): MenuDef[] {
     ] },
     { title: 'Help', items: [
       item('help.shortcuts', 'Keyboard Shortcuts', '⌘/'), item('help.releaseNotes', 'Release Notes'), sep,
-      item('help.feedback', 'Send Feedback…'), item('help.survey', 'Take the Beta Survey…'), item('app.checkUpdates', 'Check for Updates…'), sep,
+      item('help.feedback', 'Send Feedback…'), item('help.survey', 'Take the Beta Survey…'), item('help.rate', 'Star on GitHub…'), item('app.checkUpdates', 'Check for Updates…'), sep,
       item('app.about', 'About SkitchCraft'), item('app.aboutCloud', 'About SkitchCraft Cloud'),
     ] },
   ];
