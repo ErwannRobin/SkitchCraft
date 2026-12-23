@@ -704,6 +704,7 @@ export default {
   "hidden area": "منطقة مخفية",
   "drawing": "رسم",
   "inserted picture": "صورة مُدرجة",
+  "spotlight": "بقعة ضوء",
   "annotation": "تعليق",
   "What is wrong with it?": "ما المشكلة فيها؟",
   "It shows private information about me": "تعرض معلومات خاصة عني",

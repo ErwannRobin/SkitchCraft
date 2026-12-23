@@ -704,6 +704,7 @@ export default {
   "hidden area": "พื้นที่ที่ซ่อนไว้",
   "drawing": "ภาพวาด",
   "inserted picture": "ภาพที่แทรก",
+  "spotlight": "สปอตไลต์",
   "annotation": "คำอธิบายประกอบ",
   "What is wrong with it?": "ภาพนี้มีปัญหาอะไร",
   "It shows private information about me": "ภาพนี้แสดงข้อมูลส่วนตัวของฉัน",

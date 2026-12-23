@@ -215,6 +215,8 @@ const strings: Record<string, string> = {
   "Highlight": "강조",
   "Drawing": "그림",
   "Obscured area": "가린 영역",
+  "Spotlight": "스포트라이트",
+  "Dimming": "어둡기",
   "Select": "선택",
   "Redact": "가리기",
   "Step marker": "단계 번호",

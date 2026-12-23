@@ -704,6 +704,7 @@ export default {
   "hidden area": "가린 영역",
   "drawing": "그리기",
   "inserted picture": "삽입한 사진",
+  "spotlight": "스포트라이트",
   "annotation": "주석",
   "What is wrong with it?": "어떤 문제가 있나요?",
   "It shows private information about me": "나에 관한 개인 정보가 보입니다",

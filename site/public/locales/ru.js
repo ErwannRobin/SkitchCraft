@@ -704,6 +704,7 @@ export default {
   "hidden area": "скрытая область",
   "drawing": "рисунок",
   "inserted picture": "вставленная картинка",
+  "spotlight": "прожектор",
   "annotation": "пометка",
   "What is wrong with it?": "Что с ней не так?",
   "It shows private information about me": "На ней мои личные данные",

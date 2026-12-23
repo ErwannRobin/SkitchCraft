@@ -704,6 +704,7 @@ export default {
   "hidden area": "vùng bị che",
   "drawing": "nét vẽ",
   "inserted picture": "hình ảnh chèn vào",
+  "spotlight": "tiêu điểm",
   "annotation": "chú thích",
   "What is wrong with it?": "Hình ảnh này có vấn đề gì?",
   "It shows private information about me": "Hình ảnh hiển thị thông tin riêng tư về tôi",

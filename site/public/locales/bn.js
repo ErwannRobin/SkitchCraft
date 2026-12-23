@@ -704,6 +704,7 @@ export default {
   "hidden area": "লুকানো অংশ",
   "drawing": "আঁকা",
   "inserted picture": "যোগ করা ছবি",
+  "spotlight": "স্পটলাইট",
   "annotation": "টীকা",
   "What is wrong with it?": "এতে সমস্যা কী?",
   "It shows private information about me": "এতে আমার সম্পর্কে ব্যক্তিগত তথ্য দেখা যাচ্ছে",

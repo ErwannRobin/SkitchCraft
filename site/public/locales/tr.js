@@ -704,6 +704,7 @@ export default {
   "hidden area": "gizlenmiş alan",
   "drawing": "çizim",
   "inserted picture": "eklenmiş resim",
+  "spotlight": "spot ışığı",
   "annotation": "işaretleme",
   "What is wrong with it?": "Sorun ne?",
   "It shows private information about me": "Benimle ilgili özel bilgiler gösteriyor",

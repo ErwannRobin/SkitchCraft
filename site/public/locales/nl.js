@@ -704,6 +704,7 @@ export default {
   "hidden area": "verborgen gebied",
   "drawing": "tekening",
   "inserted picture": "ingevoegde afbeelding",
+  "spotlight": "spotlight",
   "annotation": "aantekening",
   "What is wrong with it?": "Wat is er mis mee?",
   "It shows private information about me": "Er staat privé-informatie over mij op",

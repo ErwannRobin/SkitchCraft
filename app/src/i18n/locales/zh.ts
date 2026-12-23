@@ -215,6 +215,8 @@ const strings: Record<string, string> = {
   "Highlight": "高亮",
   "Drawing": "绘图",
   "Obscured area": "遮挡区域",
+  "Spotlight": "聚光灯",
+  "Dimming": "变暗程度",
   "Select": "选择",
   "Redact": "遮挡",
   "Step marker": "步骤编号",

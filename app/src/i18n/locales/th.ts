@@ -215,6 +215,8 @@ const strings: Record<string, string> = {
   "Highlight": "ไฮไลต์",
   "Drawing": "ภาพวาด",
   "Obscured area": "พื้นที่ปิดบัง",
+  "Spotlight": "สปอตไลต์",
+  "Dimming": "ความมืด",
   "Select": "เลือก",
   "Redact": "ปิดบัง",
   "Step marker": "หมายเลขขั้นตอน",

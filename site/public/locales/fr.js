@@ -704,6 +704,7 @@ export default {
   "hidden area": "zone masquée",
   "drawing": "dessin",
   "inserted picture": "image insérée",
+  "spotlight": "projecteur",
   "annotation": "annotation",
   "What is wrong with it?": "Quel est le problème ?",
   "It shows private information about me": "Elle montre des informations privées me concernant",
