@@ -4,7 +4,8 @@
 //! Model v3 (rotation, outline colour, curved arrows, emoji); geometry rules in the
 //! section "Geometry rules (v3)". Pixels are RGBA8 with straight alpha. Redactions are
 //! applied first (array order), written pixel-exact (no anti-aliasing) and verified;
-//! every other annotation is then drawn in array order.
+//! every other annotation is then drawn in array order. The spotlights of a picture share one
+//! dim layer, drawn where the first of them is in the array ([`Annotation::Spotlight`]).
 
 mod arrow;
 mod emoji;
@@ -15,7 +16,8 @@ mod text;
 pub use arrow::{arrow_centreline, arrow_outline};
 pub use emoji::{emoji_ids, set_native_emoji};
 pub use model::{
-    Annotation, Color, Point, Rect, RedactionMethod, RedactionShape, StampSymbol, Stroke,
+    Annotation, Color, DEFAULT_SPOTLIGHT_DIM, Point, Rect, RedactionMethod, RedactionShape,
+    SpotlightShape, StampSymbol, Stroke,
 };
 pub use raster::{MAX_ANNOTATIONS, RenderReport, render};
 pub use text::FontSet;

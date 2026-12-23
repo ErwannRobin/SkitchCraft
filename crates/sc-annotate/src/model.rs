@@ -91,6 +91,24 @@ pub enum RedactionShape {
     Ellipse,
 }
 
+/// Outline of a spotlight: the area that stays bright.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SpotlightShape {
+    /// The whole rectangle.
+    #[default]
+    Rect,
+    /// The ellipse inscribed in the rectangle.
+    Ellipse,
+}
+
+/// Dim strength of a spotlight whose JSON has none.
+pub const DEFAULT_SPOTLIGHT_DIM: f64 = 0.55;
+
+fn default_dim() -> f64 {
+    DEFAULT_SPOTLIGHT_DIM
+}
+
 /// Symbol drawn inside a stamp.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -284,6 +302,26 @@ pub enum Annotation {
         /// Outline (pixelate only).
         #[serde(default)]
         shape: RedactionShape,
+    },
+    /// Spotlight: everything outside `bounds` (or the ellipse inscribed in it) is darkened.
+    ///
+    /// All the spotlights of a picture share one dim layer with one hole each, so two spotlights never darken each
+    /// other's area and nothing is darkened twice. The layer sits where the first spotlight is in the array (it
+    /// darkens the picture and the annotations before it, those after it stay bright) and takes its `dim`.
+    Spotlight {
+        /// Identifier.
+        id: String,
+        /// Bounds of the bright area.
+        bounds: Rect,
+        /// Outline of the bright area.
+        #[serde(default)]
+        shape: SpotlightShape,
+        /// Dim strength 0..=1: the opacity of the black layer over the rest of the picture.
+        #[serde(default = "default_dim")]
+        dim: f64,
+        /// Rotation about the centre of `bounds`, degrees clockwise.
+        #[serde(default)]
+        rotation: f64,
     },
     /// Picture (pasted or lifted pixels) stretched to `bounds`; `src` is a
     /// `data:image/png;base64,` URL.
