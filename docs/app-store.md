@@ -94,6 +94,12 @@ builds; `RUN=0` only builds. To see what the sandbox blocks:
   file and a folder, quit, relaunch, reopen both from File ▸ Open Recent. Recents recorded before this change have no
   bookmark: open them once from the Open panel. The list of cloud folders (iCloud Drive, Dropbox...) is still empty:
   the app's home folder is its container.
+- **Save folder** (Settings ▸ General, issue #326) — **fixed in code, to test on a sandboxed build.** The folder is
+  picked in a folder panel, which gives access until the app quits. `set_save_folder` stores a security-scoped bookmark
+  of it in the preference `save.folderBookmark` (not in the `bookmarks` table: its rows leave with their recent file);
+  `bookmarks::restore` resolves it at launch, follows a folder that was moved, and drops a bookmark that no longer
+  resolves. Without access, Save says it cannot write in the folder and opens the save dialog. To check: choose a
+  folder on the Desktop, quit, relaunch, take a screenshot, press ⌘S: the file is in the folder, no dialog.
 - **Single files outside an opened folder** (e.g. a picture opened from Downloads) — **fixed in code.** The sandbox
   lets the app read or write only the file picked, not its folder: listing the folder and writing a temporary file
   next to the saved one failed with "Operation not permitted". Now the filmstrip shows the picked file alone, and

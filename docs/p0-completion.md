@@ -285,13 +285,19 @@ Preferences live in the DB through `prefGet` / `prefSet` (keys above). UI-only c
 - **Save (⌘S):**
   - If this item has a save target from an earlier Save / Save As in this window: `fileStat(target)`. If size or mtime differ from what we last wrote, confirm "“name” was changed by another application. Replace it?" (Replace / Save As… / Cancel). Then export there with the same options.
   - Else, a picture opened from a PNG, JPEG, WebP, TIFF or BMP file: write over that file, no sheet, no dialog.
-  - Else, any other picture (capture, paste, new picture, HEIC…): straight to `pickSavePath` (no export sheet), in the
-    format the sheet would pre-select. New pictures are named `SkitchCraft-<date> at <time>`.
+  - Else, any other picture (capture, paste, new picture, HEIC…), when Settings ▸ General has a **Save folder** (issue
+    #326, pref `save.folder`): written in that folder with no sheet and no dialog, in the format the sheet would
+    pre-select and under the name the dialog would propose. An existing file is never replaced: the name becomes
+    `stem (2).ext`, `stem (3).ext`… (`save_folder_target`). A folder that is gone or cannot be written to: a
+    notification says so and the save goes on as without a folder.
+  - Else: straight to `pickSavePath` (no export sheet), in the format the sheet would pre-select. New pictures are
+    named `SkitchCraft-<date> at <time>`.
   - Else (PDF page, animation): Save As.
 - **Save As… (⇧⌘S):**
   1. The Save As sheet: format, quality (jpeg, lossy webp), WebP lossless, output size (crop applied).
   2. A note when annotations exist: "Annotations are flattened into the exported image" (PRD §9.4).
   3. Then `pickSavePath(stem-annotated.<ext>, format)`.
+     The dialog opens in the Save folder when one is set and still exists, else beside the picture's file.
   - If the chosen path equals the item's **source file**, confirm "Replace the original image? The original pixels cannot be recovered." (PRD §9.5). The OS dialog's own replace prompt does not count as this confirmation.
 - **Export… (⇧⌘E, the Share button, a click on the drag tab):** the Export sheet. Share tiles come first, the format is a
   menu in the title bar, and Save… does the same as Save As.
