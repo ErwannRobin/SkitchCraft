@@ -216,7 +216,7 @@ test("the report form works without script, and is limited per address", async (
   const html = await form.text();
   assert.ok(html.includes(`<form class="sp-report" method="post" action="/s/${p.id}/report">`));
   for (const reason of ["privacy", "illegal", "copyright", "other"]) assert.ok(html.includes(`value="${reason}"`), reason);
-  assert.ok(!html.includes("<script"), "no script needed");
+  assert.ok(!html.replace('<script src="/share-header.js"></script>', "").includes("<script"), "no script needed beyond the header's");
   const post = (body) => call(env, new Request(`${ORIGIN}/s/${p.id}/report`, {
     method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "CF-Connecting-IP": "198.51.100.9", "Accept-Language": "en" }, body,
   }));
@@ -282,4 +282,15 @@ test("the owner bar's route: only the owner's signed-in browser learns anything"
   assert.deepEqual(await gone.json(), { owner: true, deleted: true });
   assert.equal((await get(env, `/s/${p.id}`)).status, 410);
   assert.deepEqual(await (await ownerApi(env, p.id, { cookie })).json(), { owner: false });
+});
+
+test("the header: the Cloud brand, the home page's sections, and ?lang= over Accept-Language", async () => {
+  const env = makeShareEnv();
+  const p = await publish(env);
+  const res = await get(env, `${path(p.url)}?lang=fr`);
+  const page = await res.text();
+  assert.match(page, /<html lang="fr"/);
+  assert.match(page, /SkitchCraft <span class="sp-cloud">Cloud<\/span>/);
+  assert.match(page, /href="\/fr\/compare"/);
+  assert.match(page, /<script src="\/share-header\.js"><\/script>/);
 });

@@ -6,7 +6,7 @@ const key = (s) => s;
 
 /** Written by the Worker. */
 export const PAGE_TEXTS = [
-  key('Skip to content'), key('Shared picture'), key('Shared with SkitchCraft'), key('Annotated with SkitchCraft'),
+  key('Skip to content'), key('Sections'), key('Features'), key('Compare'), key('Changelog'), key('FAQ'), key('Menu'), key('Language'), key('Dark mode'), key('Shared picture'), key('Shared with SkitchCraft'), key('Annotated with SkitchCraft'),
   key('Shared {ago}'), key('Opens the picture full screen'),
   key('Copy link'), key('Download'), key('More ways to use it'), key('Copy image link'), key('Copy Markdown'),
   key('Copy HTML'), key('Copy command line'), key('Image link'), key('Markdown'), key('HTML'), key('Command line'),
