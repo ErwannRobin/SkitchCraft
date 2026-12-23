@@ -79,6 +79,12 @@ export interface Backend {
   pickSavePath(defaultName: string, format?: ExportFormatId): Promise<string | null>;
   /** Save dialog for a copy of a media file, filtered on its own extension. */
   pickMediaSavePath(defaultName: string, ext: string): Promise<string | null>;
+  /** Desktop only. Sets (null: clears) the folder Save writes new pictures to, the pref `save.folder`
+   * (session/saveFolder.ts). In the Mac App Store sandbox the folder stays writable after a restart. */
+  setSaveFolder?(path: string | null): Promise<void>;
+  /** Desktop only. A path for `name` in the save folder `folder` that no file has yet (`name`, else `stem (2).ext`…).
+   * Rejects with the code `not_found` when the folder is gone, `permission_denied` when it cannot be written to. */
+  saveFolderTarget?(folder: string, name: string): Promise<string>;
   /** Animated image / video / AVIF: opens in the media viewer (null: the image engine opens it). */
   probeMedia(path: string): Promise<MediaProbe | null>;
   openMedia(path: string): Promise<MediaInfo>;
@@ -662,6 +668,8 @@ class TauriBackend implements Backend {
   async pickMediaSavePath(defaultName: string, ext: string) {
     return this.dialog!.save({ defaultPath: defaultName, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
   }
+  async setSaveFolder(path: string | null) { await this.inv!('set_save_folder', { path }); }
+  saveFolderTarget(folder: string, name: string) { return this.inv!<string>('save_folder_target', { folder, name }); }
   async probeMedia(path: string) {
     const ext = path.split('.').pop()?.toLowerCase() ?? '';
     if (!MEDIA_EXTENSIONS.has(ext)) return null;

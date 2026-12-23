@@ -519,6 +519,17 @@ pub fn pref_set(
     session.require()?.db.pref_set(&key, &value).map_err(db_err)
 }
 
+/// Sets (`None`: clears) the folder Save writes new pictures to (Settings ▸ Save folder). In the Mac App Store sandbox
+/// a bookmark of the folder is stored with it, so that it is still writable after a restart.
+#[tauri::command]
+pub fn set_save_folder(
+    session: State<'_, SessionState>,
+    path: Option<String>,
+) -> Result<(), CmdError> {
+    let path = path.filter(|p| !p.trim().is_empty());
+    crate::bookmarks::set_save_folder(&session.require()?.db, path.as_deref()).map_err(db_err)
+}
+
 // ---- shared links (issue #287 §3.3: the shared chip) ----
 
 /// The link the document `docKey` was shared as, if any (`None` too when the database is unavailable).

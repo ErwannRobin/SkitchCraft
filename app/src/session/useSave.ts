@@ -10,6 +10,7 @@ import { beside } from '../ui/commands';
 import type { Dialogs } from './Dialogs';
 import type { ExportChoice, ExportExtra } from './exportChoice';
 import { parseSendId, type SendTarget } from './sendTargets';
+import { folderSaveTarget, saveDialogFolder, unusableFolderMessage } from './saveFolder';
 import {
   buildExportOptions, directSaveFormat, normalizeExportPrefs, outputSize, overwriteDecision, recommendedDestination, reconcilePath, replaceMessage, samePath, suggestName, type SaveTarget,
 } from './save';
@@ -94,11 +95,12 @@ export function useSave(d: Deps) {
     } catch (e) { fail(e); return false; } finally { setBusy(false); }
   }, []);
 
-  /** The native save dialog (in `dir`, else beside the item's file), then the write; asks before replacing the item's own file. */
+  /** The native save dialog (in `dir`, else the save folder of the settings, else beside the item's file), then the write; asks before replacing the item's own file. */
   const pickAndWrite = useCallback(async (item: SaveItem, picked: ExportOptions, dir: string | null): Promise<boolean> => {
     const { backend, dialogs, mac } = deps.current;
     const name = suggestName(item.fileName, picked.format);
-    const out = await backend.pickSavePath(dir ? joinPath(dir, name) : beside(item.sourcePath, name), picked.format);
+    const into = dir ?? await saveDialogFolder(backend);
+    const out = await backend.pickSavePath(into ? joinPath(into, name) : beside(item.sourcePath, name), picked.format);
     if (!out) return false;
     const { path, options } = reconcilePath(out, picked);
     if (item.sourcePath && samePath(path, item.sourcePath, caseInsensitive || mac)) {
@@ -195,14 +197,15 @@ export function useSave(d: Deps) {
     return saveAsItem(item, 'export');
   }, [saveAsItem]);
 
-  /** Save: straight to this item's earlier target (asking when another app changed it), else its own file, else the native save dialog. */
+  /** Save: straight to this item's earlier target (asking when another app changed it), else its own file, else a new file in the save folder of the settings, else the native save dialog. */
   const save = useCallback(async (o: SaveOpts = {}): Promise<boolean> => {
     if (!o.force && deps.current.isBusy()) return false;
     const item = deps.current.current(); if (!item) return false;
     const t = targets.current.get(item.key);
     if (!t) {
       // First Save of a file opened from disk: write under its own name and format, no sheet, no dialog.
-      // Any other picture (capture, paste, new picture, HEIC…): straight to the native save dialog, no sheet.
+      // Any other picture (capture, paste, new picture, HEIC…): a new file in the save folder when the settings have
+      // one (no dialog, never over an existing file), else straight to the native save dialog, no sheet.
       const dest = deps.current.destination?.(item.key) ?? { kind: 'picture' as const };
       if (dest.kind !== 'picture') return saveAsItem(item);
       const direct = item.sourcePath ? directSaveFormat(item.sourcePath, dest) : null;
@@ -218,7 +221,11 @@ export function useSave(d: Deps) {
         const simple = deps.current.advanced ? !deps.current.advanced() : false;
         const rec = recommendedDestination({ kind: dest.kind, sourceFormat: item.sourceFormat, hasAlpha: item.displayDoc.hasAlpha || !!item.snapshot.pad });
         const pick = simple && rec.kind === 'picture' ? rec.format : prefs.format;
-        return await pickAndWrite(item, buildExportOptions({ ...prefs, format: pick }), null);
+        const options = buildExportOptions({ ...prefs, format: pick });
+        const target = await folderSaveTarget(backend, suggestName(item.fileName, pick));
+        if (target.kind === 'path') return await write(item, target.path, options);
+        if (target.kind === 'unusable') { const m = unusableFolderMessage(target); deps.current.notify('error', m.title, m.detail); }
+        return await pickAndWrite(item, options, null);
       } catch (e) { deps.current.fail(e); return false; }
     }
     try {
