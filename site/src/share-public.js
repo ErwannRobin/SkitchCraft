@@ -234,9 +234,11 @@ async function serveVariant(request, env, ctx, row, name, canonicalPage) {
   return new Response(request.method === "HEAD" ? null : out.bytes, { status: 200, headers });
 }
 
-/** The page's language: the first of Accept-Language that the site speaks. */
+/** The page's language: ?lang= (picked in the header), else the first of Accept-Language that the site speaks. */
 export function pageLanguage(request) {
   const codes = new Set(LANGUAGES.map((l) => l.code));
+  const picked = new URL(request.url).searchParams.get("lang");
+  if (codes.has(picked)) return picked;
   for (const part of (request.headers.get("Accept-Language") ?? "").split(",")) {
     const tag = part.split(";")[0].trim().toLowerCase();
     const code = tag.split("-")[0];
@@ -301,6 +303,24 @@ function pageData(t, data = {}) {
 
 export const localPath = (lang, path) => (lang === "en" ? path : `/${lang}${path}`);
 
+// The home page's links, then its header controls (public/share-header.js).
+const SECTIONS = [["/#capture", "Features"], ["/compare", "Compare"], ["/changelog", "Changelog"], ["/faq", "FAQ"]];
+const SVG = (cls, path) => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
+
+function headerBlock(t, lang) {
+  const home = localPath(lang, "/");
+  const e = (s) => escapeHtml(t(s));
+  return `<header class="sp-top">
+<a class="sp-brand" href="${home}"><img src="/img/icon.png" alt="" width="32" height="32"><bdi dir="ltr">SkitchCraft <span class="sp-cloud">Cloud</span></bdi></a>
+<nav class="sp-nav" id="sp-nav" aria-label="${e("Sections")}">${SECTIONS.map(([path, label]) => `<a href="${localPath(lang, path)}">${e(label)}</a>`).join("")}</nav>
+<label class="sp-lang" data-code="${lang}">${SVG("sp-globe", '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>')}
+<select aria-label="${e("Language")}" autocomplete="off" data-lang-pick>${LANGUAGES.map((l) => `<option value="${l.code}" lang="${l.code}"${l.code === lang ? " selected" : ""}>${l.name}</option>`).join("")}</select></label>
+<button class="sp-theme" type="button" role="switch" aria-checked="false" aria-label="${e("Dark mode")}" data-theme-toggle>${SVG("sp-sun", '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>')}${SVG("sp-moon", '<path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z"/>')}</button>
+<a class="sp-get" href="${home}#download">${e("Download")}</a>
+<button class="sp-burger" type="button" aria-label="${e("Menu")}" aria-expanded="false" aria-controls="sp-nav" data-menu>${SVG("sp-bars", '<path d="M4 7h16M4 12h16M4 17h16"/>')}</button>
+</header>`;
+}
+
 /** The page of a share address: the cloud tokens, a header, the body, a footer with the report link, the script. */
 function sharePageShell(lang, t, { head, body, data = {}, report = null, script = true }) {
   return `<!doctype html>
@@ -313,11 +333,12 @@ function sharePageShell(lang, t, { head, body, data = {}, report = null, script 
 <link rel="icon" href="/img/icon.png">
 <link rel="stylesheet" href="/cloud-tokens.css">
 <link rel="stylesheet" href="/share-page.css">
+<script src="/share-header.js"></script>
 ${head}
 </head>
 <body class="sp">
 <a class="sp-skip" href="#sp-main">${escapeHtml(t("Skip to content"))}</a>
-<header class="sp-top"><a class="sp-brand" href="${localPath(lang, "/")}"><img src="/img/icon.png" alt="" width="28" height="28">SkitchCraft</a></header>
+${headerBlock(t, lang)}
 ${body}
 <footer class="sp-foot"><div class="sp-wrap">
 ${report ? `<span>${escapeHtml(t("Anyone with the link can see this picture."))}</span>` : ""}<span class="sp-grow"></span>
