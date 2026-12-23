@@ -6,6 +6,7 @@ import { useModal } from '../ui/useModal';
 import type { ExportFormatId } from '../lib/types';
 import { FORMATS, ORA_MERGE_NOTE } from './save';
 import type { SendGroup, SendTarget } from './sendTargets';
+import { shareUsage, usedFirst } from './shareUsage';
 import { MARK_VIEWBOX } from './socialMarks';
 import { shareModePref } from '../lib/cloud';
 import { LossNotes, Note, PictureOptions, SheetActions, extraName, formatName, useExportChoice, type ExportChoiceState, type ExportSheetProps } from './exportChoice';
@@ -21,9 +22,9 @@ export function LinkGlyph({ size = 18 }: { size?: number }) {
   return <Svg size={size}><path d="M10 14a4 4 0 005.66 0l3-3a4 4 0 00-5.66-5.66l-1 1" /><path d="M14 10a4 4 0 00-5.66 0l-3 3a4 4 0 005.66 5.66l1-1" /></Svg>;
 }
 
-function Tile({ target, off, onSend }: { target: SendTarget; off?: string; onSend(): void }) {
-  const reason = target.reason ?? off;
-  const badge = target.icon
+/** The picture of a destination (a tile, a quick button of the top bar): its own icon, else a glyph, a brand mark or a monogram. */
+export function SendBadge({ target }: { target: SendTarget }) {
+  return target.icon
     ? <img className="send-icon" src={target.icon} alt="" draggable={false} />
     : target.id === 'copy'
       ? <span className="send-icon send-mono copy" aria-hidden="true"><Svg size={18}><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 012-2h9" /></Svg></span>
@@ -32,9 +33,13 @@ function Tile({ target, off, onSend }: { target: SendTarget; off?: string; onSen
       : target.mark
         ? <span className="send-icon send-mono" style={{ background: target.tint }} aria-hidden="true"><svg width="18" height="18" viewBox={MARK_VIEWBOX} fill="#fff"><path d={target.mark} /></svg></span>
         : <span className="send-icon send-mono" style={{ background: target.tint }} aria-hidden="true">{target.monogram}</span>;
+}
+
+function Tile({ target, off, onSend }: { target: SendTarget; off?: string; onSend(): void }) {
+  const reason = target.reason ?? off;
   return (
     <button type="button" className="send-tile" disabled={!!reason} title={reason ?? target.hint ?? target.label} aria-label={reason ? `${target.label} (${reason})` : undefined} onClick={onSend}>
-      {badge}
+      <SendBadge target={target} />
       <span className="send-label">{target.label}</span>
     </button>
   );
@@ -70,11 +75,13 @@ export function ExportSheet(p: ExportSheetProps) {
     else if (p.send) p.send.then((v) => { if (live) setTargets(Array.isArray(v) ? v : []); }, () => {});
     return () => { live = false; };
   }, [p.send]);
+  // The destinations used most come first in their group (issue #327), in the order they had when the sheet opened.
+  const [used] = useState(shareUsage);
   const sections = useMemo(() => {
     const by: Record<'system' | 'social' | 'cloud', SendTarget[]> = { system: [], social: [], cloud: [] };
-    for (const x of targets) by[sectionOf(x.group)].push(x);
+    for (const x of usedFirst(targets, used)) by[sectionOf(x.group)].push(x);
     return (Object.keys(by) as (keyof typeof by)[]).filter((k) => by[k].length > 0).map((k) => ({ key: k, items: by[k] }));
-  }, [targets]);
+  }, [targets, used]);
   /** Only a picture can be copied, posted or put in a cloud folder: with a document destination chosen those tiles wait. */
   const offFor = (g: SendGroup): string | undefined => (c.extra && g !== 'system' ? t('Choose a picture format to use this') : undefined);
 

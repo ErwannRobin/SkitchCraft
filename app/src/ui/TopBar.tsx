@@ -1,6 +1,6 @@
 import type { CaptureMode, CaptureShortcuts } from '../lib/types';
 import { t } from '../i18n';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
 import type { ImageCommand } from '../edit/useImageEdits';
 import { displayShortcut } from '../lib/shortcuts';
 import { acceleratorToCommandShortcut } from '../platform/accelerator';
@@ -12,7 +12,9 @@ import { InfoIcon } from '../inspector/icons';
 import { useAdvanced } from './advancedMode';
 import { keyTip, useKeysShown, useLabelsShown } from './shortcutHints';
 import { AdvancedSwitch } from './StageCorners';
-import { LinkGlyph } from '../session/ExportSheet';
+import { LinkGlyph, SendBadge } from '../session/ExportSheet';
+import type { SendTarget } from '../session/sendTargets';
+import { quickShareFree, quickShareRoom } from '../session/shareUsage';
 
 interface Props {
   docName: string | null; docPath: string | null;
@@ -34,6 +36,11 @@ interface Props {
   inspectorOpen?: boolean; onToggleInspector?(): void;
   /** Share: the Export sheet. */
   onExport(): void; onClose(): void;
+  /**
+   * The share destinations used most, most used first (absent or empty: none was used yet): one-click buttons next
+   * to Share. One with a `reason` cannot take the picture shown: it stays in its place, disabled.
+   */
+  quickShare?: SendTarget[]; onQuickShare?(id: string): void;
   // P0 completion (docs/p0-completion.md "Workspace chrome"); optional until wired
   /** Capture modes available here ([] or absent = no capture button). */
   captureModes?: CaptureMode[]; onCapture?(mode: CaptureMode): void;
@@ -194,16 +201,86 @@ function BugIcon() {
   );
 }
 
+/** Width the document's name keeps before a quick share button is dropped (px). */
+const DOC_NAME_ROOM = 140;
+
+/**
+ * How many of `count` quick share buttons fit in the bar. They are the first thing to go in a narrow window, one by
+ * one: the capture and share buttons, the buttons on the right and a readable document name all keep their room.
+ * Nothing measured here depends on the quick buttons themselves, so showing or dropping one cannot change the answer.
+ */
+function useQuickRoom(bar: RefObject<HTMLElement | null>, count: number): number {
+  const [room, setRoom] = useState(count);
+  const measure = useCallback(() => {
+    const el = bar.current;
+    if (!el || !count) return;
+    const px = (v: string) => parseFloat(v) || 0;
+    const width = (e: Element) => e.getBoundingClientRect().width;
+    /** What a zone holds: its children side by side, without the ones `skip` names. */
+    const held = (zone: Element | null, skip: string, one: (e: Element) => number = width): number => {
+      if (!zone) return 0;
+      const kids = Array.from(zone.children).filter((k) => !k.matches(skip));
+      return kids.reduce((sum, k) => sum + one(k), 0) + Math.max(0, kids.length - 1) * px(getComputedStyle(zone).columnGap);
+    };
+    const style = getComputedStyle(el);
+    /** The name as wide as it wants to be (its text is cut with an ellipsis when short of room), up to the room it keeps. */
+    const nameRoom = (e: Element): number => {
+      if (!e.matches('.doc-name')) return width(e);
+      const title = e.querySelector('.doc-title');
+      return Math.min(DOC_NAME_ROOM, title ? width(e) - width(title) + title.scrollWidth : width(e));
+    };
+    const free = quickShareFree({
+      bar: el.clientWidth - px(style.paddingLeft) - px(style.paddingRight), gap: px(style.columnGap),
+      left: held(el.querySelector('.top-left'), '[role=menu]', nameRoom),
+      center: held(el.querySelector('.top-center'), '.quick-share'),
+      right: held(el.querySelector('.top-right'), '[role=menu]'),
+    });
+    setRoom(quickShareRoom(free, count));
+  }, [bar, count]);
+  // every render: the name, the language or the buttons on the right may have changed
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const el = bar.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    for (const zone of el.querySelectorAll('.top-left, .top-right')) ro.observe(zone);
+    return () => ro.disconnect();
+  }, [bar, measure]);
+  return Math.min(room, count);
+}
+
+/** One-click buttons for the share destinations used most (issue #327), next to Share. */
+function QuickShare({ targets, off, onSend }: { targets: SendTarget[]; off: boolean; onSend(id: string): void }) {
+  return (
+    <div className="split quick-share" role="group" aria-label={t('Most used share destinations')}>
+      {targets.map((x) => {
+        const name = x.id === 'copy' ? t('Copy') : t('Share to {name}', { name: x.label });
+        // a social site says what the click does (it copies, then opens the site); the others name the destination
+        const tip = x.reason ? `${name} (${x.reason})` : x.group === 'social' && x.hint ? x.hint : name;
+        return (
+          <button key={x.id} type="button" disabled={off || !!x.reason} aria-label={x.reason ? tip : name} title={tip} onClick={() => onSend(x.id)}>
+            <SendBadge target={x} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function TopBar(p: Props) {
   const name = usePopover();
   const [advanced] = useAdvanced();
   useKeysShown();
   const has = p.docName != null;
   const captureModes = p.captureModes ?? [];
+  const bar = useRef<HTMLElement>(null);
+  const quickAll = p.onQuickShare ? p.quickShare ?? [] : [];
+  const quick = quickAll.slice(0, useQuickRoom(bar, quickAll.length));
 
   return (
     <>
-      <header className={`topbar${p.trafficInset ? ' traffic-inset' : ''}`} role="toolbar" aria-label={t('Main toolbar')} data-tauri-drag-region
+      <header ref={bar} className={`topbar${p.trafficInset ? ' traffic-inset' : ''}`} role="toolbar" aria-label={t('Main toolbar')} data-tauri-drag-region
         onDoubleClick={(e) => { if (!(e.target as Element).closest('button, input, select, a, [role=menu], .doc-name, .badge')) p.onFillScreen?.(); }}>
         <div className="top-left" ref={name.root} data-tauri-drag-region>
           {/* nothing to name when no image is open */}
@@ -232,6 +309,7 @@ export function TopBar(p: Props) {
             {p.onShareLink && <button type="button" className="split-main" data-share-link onClick={p.onShareLink} disabled={!has || p.busy || p.covered} aria-label={t('Share link')}
               title={keyTip(t('Publish on skitchcraft.com and copy the link'), displayShortcut('⇧⌘U', p.mac))}><LinkGlyph size={16} /></button>}
           </div>
+          {quick.length > 0 && <QuickShare targets={quick} off={!has || p.busy || !!p.covered} onSend={(id) => p.onQuickShare?.(id)} />}
         </div>
 
         <div className="top-right" data-tauri-drag-region>

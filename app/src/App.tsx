@@ -35,11 +35,12 @@ import { indexByPath } from './session/fsChange';
 import { PDF_LOSS_TEXT, pagesLabel, pdfExportLosses } from './session/pdfExport';
 import { buildRecoveryItems, planRestore, type OriginInfo, type RecoveryEntry } from './session/recoveryItems';
 import { extFor, normalizeExportPrefs, stemOf } from './session/save';
-import type { DragFile, ShareService } from './lib/backend';
+import type { CloudFolder as SyncedFolder, DragFile, ShareService } from './lib/backend';
 import { useFileWatch } from './session/useFileWatch';
 import { useRecoveryAutosave, useRecoveryList } from './session/useRecovery';
 import { useSave } from './session/useSave';
 import { buildSendTargets, parseSendId } from './session/sendTargets';
+import { quickShareTargets, useShareUsage } from './session/shareUsage';
 import { AccountSheet } from './cloud/account/AccountSheet';
 import { clearAccountCopy, readAccountCopy } from './cloud/account/accountModel';
 import { CloudLibrary } from './cloud/library/CloudLibrary';
@@ -2565,9 +2566,12 @@ export default function App({ backend }: { backend: Backend }) {
   }, [prepareDragOut, backend, push, fail]);
   /** Share tiles of the Export sheet: copy, system services (macOS), social sites (copy + open the site), cloud folders (handled by useSave). */
   const shareServices = useRef<Promise<ShareService[]> | null>(null);
+  /** The system services and cloud folders found here, as last listed (null: not listed yet): the quick share buttons need them. */
+  const [sendSources, setSendSources] = useState<{ services: ShareService[]; clouds: SyncedFolder[] } | null>(null);
   const sendTargetsRef = useRef(async () => {
     shareServices.current ??= (backend.shareServices?.() ?? Promise.resolve([])).catch(() => []);
     const [services, clouds] = await Promise.all([shareServices.current, (backend.cloudFolders?.() ?? Promise.resolve([])).catch(() => [])]);
+    setSendSources({ services, clouds });
     const d = annot.current.displayDoc;
     const canCopy = mediaRef.current || (d && animated.current.has(d.path)) ? t('Copy is not available for animations and videos') : true;
     const link = !cloud ? undefined : canCopy === true ? true : t('Share link is not available for animations and videos');
@@ -2593,6 +2597,17 @@ export default function App({ backend }: { backend: Backend }) {
     if (!f) return false;
     try { await backend.shareFile(target.title, f.path); return true; } catch (e) { fail(e); return false; }
   };
+  // Quick share (issue #327): the destinations used most, as one-click buttons next to Share. Nothing until one was used.
+  const shareUsage = useShareUsage();
+  const sharedBefore = Object.keys(shareUsage).length > 0;
+  // the Export sheet lists the services and folders each time it opens; a window that has not opened it yet lists them once
+  useEffect(() => { if (sharedBefore && !sendSources) void sendTargetsRef.current().catch(() => {}); }, [sharedBefore, sendSources]);
+  /** An animation or a video goes to a system service as the file it is; it cannot be copied, posted or written as a picture. */
+  const motionShown = !!media || (!!displayDoc && animated.current.has(displayDoc.path));
+  const quickShare = !sharedBefore || !sendSources ? [] : quickShareTargets(shareUsage, buildSendTargets({
+    canCopy: motionShown ? t('Copy is not available for animations and videos') : true, services: sendSources.services, clouds: sendSources.clouds,
+  })).map((x) => (motionShown && x.group !== 'system' && !x.reason ? { ...x, reason: t('Not available for animations and videos') } : x));
+  const quickShareRun = useCallback((id: string) => { void saveFlow.quickSend(id); }, [saveFlow.quickSend]);
   /** Opens a state of the history in a new window, as an editable document. */
   const forkState = useCallback(async (state: HistoryState) => {
     const nav = docRef.current, shown = annot.current.displayDoc; if (!nav || !shown) return;
@@ -3028,7 +3043,7 @@ export default function App({ backend }: { backend: Backend }) {
       <TopBar docName={pdfPage ? t('{name} — page {n} of {count}', { name: baseName(pdfPage.pdf), n: pdfPage.index + 1, count: pdfDocs.current.get(pdfPage.pdf)?.pages.length ?? pdfPage.index + 1 }) : docFile ? baseName(docFile) : savedTo ? baseName(savedTo) : doc?.fileName ?? media?.fileName ?? null} docPath={pdfPage?.pdf ?? docFile ?? savedTo ?? doc?.path ?? media?.path ?? null} onSaveDocument={media ? undefined : () => { void saveDocument(true); }} onFillScreen={winChrome ? undefined : fillScreen} onNotifications={host.showNotifications} notificationsOpen={stickers && panelTab === 'notifications'} unread={notif.unread} onHistory={host.showHistory} historyOpen={stickers && panelTab === 'history'} onReveal={webDemo ? undefined : () => { const p = pdfPage?.pdf ?? docFile ?? savedTo ?? doc?.path ?? media?.path; if (p) backend.revealInFolder(p).catch(fail); }} mock={backend.isMock && !webDemo} busy={busy || edits.busy}
         trafficInset={trafficInset} mac={mac}
         stickersOpen={stickers && panelTab === 'stickers'} onToggleStickers={toggleStickers} inspectorOpen={stickers && panelTab === 'info'} onToggleInspector={toggleInspector}
-        onExport={host.exportImage} onClose={host.closeImage} covered={covered}
+        onExport={host.exportImage} onClose={host.closeImage} covered={covered} quickShare={quickShare} onQuickShare={quickShareRun}
         captureModes={platform.captureModes} captureShortcuts={platform.captureShortcuts} capturing={platform.capturing} onCapture={platform.capture} videoModes={platform.videoModes} onRecord={platform.record} recordScreenAsks={platform.recordScreenAsks}
         onCaptureTimed={platform.captureTimed}
         onCaptureSized={platform.sizedWindow ? platform.captureSized : undefined} onCaptureScrolling={platform.captureScrolling}
