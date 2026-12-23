@@ -1335,5 +1335,13 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "画像とリンクはアカウントに残ります。もう一度サインインするまで、このデバイスには表示されません。",
   "{n} pictures from this device are now in your account.": "このデバイスの画像 {n} 枚がアカウントに入りました。",
   "{n} pictures from this device joined the {total} already in your account.": "このデバイスの画像 {n} 枚が、アカウントにあった {total} 枚に加わりました。",
+  "Save folder": "保存先フォルダ",
+  "No folder: Save asks where to save": "フォルダなし：保存時に保存先を確認します",
+  "Choose a folder…": "フォルダを選択…",
+  "Could not change the save folder: {reason}": "保存先フォルダを変更できませんでした：{reason}",
+  "{keys} saves a new picture, such as a screenshot, in this folder without asking, under a name that is not taken. Save As opens in this folder. A picture opened from a file is saved to its own file.": "{keys} を押すと、スクリーンショットなどの新しい画像が、確認なしでこのフォルダに、まだ使われていない名前で保存されます。「別名で保存」はこのフォルダで開きます。ファイルから開いた画像は、そのファイルに保存されます。",
+  "The save folder was not found": "保存先フォルダが見つかりません",
+  "SkitchCraft cannot write in the save folder": "SkitchCraft は保存先フォルダに書き込めません",
+  "Choose where to save this picture. You can change the save folder in Settings.": "この画像の保存先を選択してください。保存先フォルダは「設定」で変更できます。",
 };
 export default strings;

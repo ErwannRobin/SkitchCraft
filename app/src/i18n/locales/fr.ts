@@ -1335,5 +1335,13 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "Vos images et vos liens restent dans votre compte. Cet appareil cesse de les afficher jusqu’à votre prochaine connexion.",
   "{n} pictures from this device are now in your account.": "{n} images de cet appareil sont maintenant dans votre compte.",
   "{n} pictures from this device joined the {total} already in your account.": "{n} images de cet appareil ont rejoint les {total} déjà dans votre compte.",
+  "Save folder": "Dossier d’enregistrement",
+  "No folder: Save asks where to save": "Aucun dossier : Enregistrer demande où enregistrer",
+  "Choose a folder…": "Choisir un dossier…",
+  "Could not change the save folder: {reason}": "Impossible de modifier le dossier d’enregistrement : {reason}",
+  "{keys} saves a new picture, such as a screenshot, in this folder without asking, under a name that is not taken. Save As opens in this folder. A picture opened from a file is saved to its own file.": "{keys} enregistre une nouvelle image, par exemple une capture d’écran, dans ce dossier sans rien demander, sous un nom encore libre. Enregistrer sous s’ouvre dans ce dossier. Une image ouverte depuis un fichier est enregistrée dans son propre fichier.",
+  "The save folder was not found": "Le dossier d’enregistrement est introuvable",
+  "SkitchCraft cannot write in the save folder": "SkitchCraft ne peut pas écrire dans le dossier d’enregistrement",
+  "Choose where to save this picture. You can change the save folder in Settings.": "Choisissez où enregistrer cette image. Vous pouvez changer le dossier d’enregistrement dans les Réglages.",
 };
 export default strings;

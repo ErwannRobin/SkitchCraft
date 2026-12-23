@@ -1335,5 +1335,13 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "그림과 링크는 계정에 그대로 있습니다. 다시 로그인할 때까지 이 기기에는 표시되지 않습니다.",
   "{n} pictures from this device are now in your account.": "이 기기의 그림 {n}개가 이제 계정에 있습니다.",
   "{n} pictures from this device joined the {total} already in your account.": "이 기기의 그림 {n}개가 계정에 있던 {total}개에 더해졌습니다.",
+  "Save folder": "저장 폴더",
+  "No folder: Save asks where to save": "폴더 없음: 저장할 때 위치를 묻습니다",
+  "Choose a folder…": "폴더 선택…",
+  "Could not change the save folder: {reason}": "저장 폴더를 변경할 수 없습니다: {reason}",
+  "{keys} saves a new picture, such as a screenshot, in this folder without asking, under a name that is not taken. Save As opens in this folder. A picture opened from a file is saved to its own file.": "{keys}를 누르면 스크린샷 같은 새 그림이 묻지 않고 이 폴더에, 아직 사용되지 않은 이름으로 저장됩니다. 다른 이름으로 저장은 이 폴더에서 열립니다. 파일에서 연 그림은 해당 파일에 저장됩니다.",
+  "The save folder was not found": "저장 폴더를 찾을 수 없습니다",
+  "SkitchCraft cannot write in the save folder": "SkitchCraft가 저장 폴더에 쓸 수 없습니다",
+  "Choose where to save this picture. You can change the save folder in Settings.": "이 그림을 저장할 위치를 선택하세요. 저장 폴더는 설정에서 변경할 수 있습니다.",
 };
 export default strings;

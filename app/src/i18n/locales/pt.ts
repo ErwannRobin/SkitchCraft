@@ -1335,5 +1335,13 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "Suas imagens e links continuam na sua conta. Este dispositivo deixa de mostrá-los até você entrar de novo.",
   "{n} pictures from this device are now in your account.": "{n} imagens deste dispositivo agora estão na sua conta.",
   "{n} pictures from this device joined the {total} already in your account.": "{n} imagens deste dispositivo se juntaram às {total} que já estavam na sua conta.",
+  "Save folder": "Pasta de salvamento",
+  "No folder: Save asks where to save": "Nenhuma pasta: Salvar pergunta onde salvar",
+  "Choose a folder…": "Escolher uma pasta…",
+  "Could not change the save folder: {reason}": "Não foi possível alterar a pasta de salvamento: {reason}",
+  "{keys} saves a new picture, such as a screenshot, in this folder without asking, under a name that is not taken. Save As opens in this folder. A picture opened from a file is saved to its own file.": "{keys} salva uma imagem nova, como uma captura de tela, nesta pasta sem perguntar, com um nome que ainda não existe. Salvar como abre nesta pasta. Uma imagem aberta de um arquivo é salva no próprio arquivo.",
+  "The save folder was not found": "A pasta de salvamento não foi encontrada",
+  "SkitchCraft cannot write in the save folder": "O SkitchCraft não consegue gravar na pasta de salvamento",
+  "Choose where to save this picture. You can change the save folder in Settings.": "Escolha onde salvar esta imagem. Você pode alterar a pasta de salvamento nos Ajustes.",
 };
 export default strings;

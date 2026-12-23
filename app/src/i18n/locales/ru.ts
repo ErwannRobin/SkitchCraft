@@ -1335,5 +1335,13 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "Ваши изображения и ссылки остаются в аккаунте. Это устройство не будет их показывать, пока вы снова не войдёте.",
   "{n} pictures from this device are now in your account.": "Изображений с этого устройства теперь в вашем аккаунте: {n}.",
   "{n} pictures from this device joined the {total} already in your account.": "Изображений с этого устройства добавлено в ваш аккаунт: {n}. Там уже было: {total}.",
+  "Save folder": "Папка для сохранения",
+  "No folder: Save asks where to save": "Папка не выбрана: «Сохранить» спрашивает, куда сохранять",
+  "Choose a folder…": "Выбрать папку…",
+  "Could not change the save folder: {reason}": "Не удалось изменить папку для сохранения: {reason}",
+  "{keys} saves a new picture, such as a screenshot, in this folder without asking, under a name that is not taken. Save As opens in this folder. A picture opened from a file is saved to its own file.": "{keys} сохраняет новое изображение, например снимок экрана, в эту папку без вопросов, под именем, которое ещё не занято. «Сохранить как» открывается в этой папке. Изображение, открытое из файла, сохраняется в свой файл.",
+  "The save folder was not found": "Папка для сохранения не найдена",
+  "SkitchCraft cannot write in the save folder": "SkitchCraft не может записывать в папку для сохранения",
+  "Choose where to save this picture. You can change the save folder in Settings.": "Выберите, куда сохранить это изображение. Папку для сохранения можно изменить в Настройках.",
 };
 export default strings;

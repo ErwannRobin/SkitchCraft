@@ -1335,5 +1335,13 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "Gambar dan tautan Anda tetap ada di akun Anda. Perangkat ini berhenti menampilkannya sampai Anda masuk lagi.",
   "{n} pictures from this device are now in your account.": "{n} gambar dari perangkat ini kini ada di akun Anda.",
   "{n} pictures from this device joined the {total} already in your account.": "{n} gambar dari perangkat ini bergabung dengan {total} gambar yang sudah ada di akun Anda.",
+  "Save folder": "Folder penyimpanan",
+  "No folder: Save asks where to save": "Tidak ada folder: Simpan menanyakan lokasi penyimpanan",
+  "Choose a folder…": "Pilih folder…",
+  "Could not change the save folder: {reason}": "Tidak dapat mengubah folder penyimpanan: {reason}",
+  "{keys} saves a new picture, such as a screenshot, in this folder without asking, under a name that is not taken. Save As opens in this folder. A picture opened from a file is saved to its own file.": "{keys} menyimpan gambar baru, misalnya tangkapan layar, di folder ini tanpa bertanya, dengan nama yang belum dipakai. Simpan Sebagai terbuka di folder ini. Gambar yang dibuka dari file disimpan ke filenya sendiri.",
+  "The save folder was not found": "Folder penyimpanan tidak ditemukan",
+  "SkitchCraft cannot write in the save folder": "SkitchCraft tidak dapat menulis di folder penyimpanan",
+  "Choose where to save this picture. You can change the save folder in Settings.": "Pilih tempat menyimpan gambar ini. Anda dapat mengubah folder penyimpanan di Pengaturan.",
 };
 export default strings;

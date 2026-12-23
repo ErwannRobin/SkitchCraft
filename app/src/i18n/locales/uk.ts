@@ -1335,5 +1335,13 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "Ваші зображення й посилання залишаються в обліковому записі. Цей пристрій не показуватиме їх, доки ви не ввійдете знову.",
   "{n} pictures from this device are now in your account.": "Зображень із цього пристрою тепер у вашому обліковому записі: {n}.",
   "{n} pictures from this device joined the {total} already in your account.": "Зображень із цього пристрою додано до вашого облікового запису: {n}. Там уже було: {total}.",
+  "Save folder": "Тека для збереження",
+  "No folder: Save asks where to save": "Теку не вибрано: «Зберегти» запитує, куди зберігати",
+  "Choose a folder…": "Вибрати теку…",
+  "Could not change the save folder: {reason}": "Не вдалося змінити теку для збереження: {reason}",
+  "{keys} saves a new picture, such as a screenshot, in this folder without asking, under a name that is not taken. Save As opens in this folder. A picture opened from a file is saved to its own file.": "{keys} зберігає нове зображення, наприклад знімок екрана, у цю теку без запитань, під іменем, яке ще не зайняте. «Зберегти як» відкривається в цій теці. Зображення, відкрите з файлу, зберігається у свій файл.",
+  "The save folder was not found": "Теку для збереження не знайдено",
+  "SkitchCraft cannot write in the save folder": "SkitchCraft не може записувати в теку для збереження",
+  "Choose where to save this picture. You can change the save folder in Settings.": "Виберіть, куди зберегти це зображення. Теку для збереження можна змінити в Параметрах.",
 };
 export default strings;

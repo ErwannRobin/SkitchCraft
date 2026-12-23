@@ -1335,5 +1335,13 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "รูปภาพและลิงก์ของคุณยังอยู่ในบัญชี อุปกรณ์นี้จะหยุดแสดงจนกว่าคุณจะลงชื่อเข้าใช้อีกครั้ง",
   "{n} pictures from this device are now in your account.": "รูปภาพ {n} รูปจากอุปกรณ์นี้อยู่ในบัญชีของคุณแล้ว",
   "{n} pictures from this device joined the {total} already in your account.": "รูปภาพ {n} รูปจากอุปกรณ์นี้รวมกับ {total} รูปที่มีอยู่ในบัญชีของคุณแล้ว",
+  "Save folder": "โฟลเดอร์สำหรับบันทึก",
+  "No folder: Save asks where to save": "ไม่มีโฟลเดอร์: บันทึกจะถามตำแหน่งที่จะบันทึก",
+  "Choose a folder…": "เลือกโฟลเดอร์…",
+  "Could not change the save folder: {reason}": "ไม่สามารถเปลี่ยนโฟลเดอร์สำหรับบันทึกได้: {reason}",
+  "{keys} saves a new picture, such as a screenshot, in this folder without asking, under a name that is not taken. Save As opens in this folder. A picture opened from a file is saved to its own file.": "{keys} จะบันทึกรูปภาพใหม่ เช่น ภาพหน้าจอ ลงในโฟลเดอร์นี้โดยไม่ถาม โดยใช้ชื่อที่ยังไม่ถูกใช้ บันทึกเป็นจะเปิดที่โฟลเดอร์นี้ รูปภาพที่เปิดจากไฟล์จะถูกบันทึกลงในไฟล์ของตัวเอง",
+  "The save folder was not found": "ไม่พบโฟลเดอร์สำหรับบันทึก",
+  "SkitchCraft cannot write in the save folder": "SkitchCraft ไม่สามารถเขียนลงในโฟลเดอร์สำหรับบันทึกได้",
+  "Choose where to save this picture. You can change the save folder in Settings.": "เลือกตำแหน่งที่จะบันทึกรูปภาพนี้ คุณเปลี่ยนโฟลเดอร์สำหรับบันทึกได้ในการตั้งค่า",
 };
 export default strings;

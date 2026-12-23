@@ -1335,5 +1335,13 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "Je afbeeldingen en links blijven in je account. Dit apparaat toont ze niet meer tot je je weer aanmeldt.",
   "{n} pictures from this device are now in your account.": "{n} afbeeldingen van dit apparaat staan nu in je account.",
   "{n} pictures from this device joined the {total} already in your account.": "{n} afbeeldingen van dit apparaat zijn toegevoegd aan de {total} die al in je account stonden.",
+  "Save folder": "Bewaarmap",
+  "No folder: Save asks where to save": "Geen map: Bewaar vraagt waar te bewaren",
+  "Choose a folder…": "Kies een map…",
+  "Could not change the save folder: {reason}": "De bewaarmap kon niet worden gewijzigd: {reason}",
+  "{keys} saves a new picture, such as a screenshot, in this folder without asking, under a name that is not taken. Save As opens in this folder. A picture opened from a file is saved to its own file.": "{keys} bewaart een nieuwe afbeelding, zoals een schermafbeelding, zonder te vragen in deze map, onder een naam die nog vrij is. Bewaar als opent in deze map. Een afbeelding die uit een bestand is geopend, wordt in haar eigen bestand bewaard.",
+  "The save folder was not found": "De bewaarmap is niet gevonden",
+  "SkitchCraft cannot write in the save folder": "SkitchCraft kan niet in de bewaarmap schrijven",
+  "Choose where to save this picture. You can change the save folder in Settings.": "Kies waar je deze afbeelding wilt bewaren. Je kunt de bewaarmap wijzigen in Instellingen.",
 };
 export default strings;
