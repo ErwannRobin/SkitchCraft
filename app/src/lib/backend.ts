@@ -240,7 +240,7 @@ export interface Backend {
   /** Opens System Settings ▸ Privacy & Security ▸ Screen Recording (macOS). */
   openCaptureSettings(): Promise<void>;
   /** Captures and opens the pixels as a derived document; null when the user dismissed the picker. */
-  /** `delay` (seconds): a timed capture, with a countdown first. `systemPicker`: pick with the system's tool, not on the app's overlays. */
+  /** `delay` (seconds): a timed capture, with a countdown before the picture (after the pick on the app's overlays). `systemPicker`: pick with the system's tool, not on the app's overlays. */
   captureScreen(mode: CaptureMode, hideWindow: boolean, delay?: number, systemPicker?: boolean): Promise<ImageSummary | null>;
   /** This window as it is on screen (for a bug report), as a new document. */
   captureAppWindow(): Promise<ImageSummary | null>;

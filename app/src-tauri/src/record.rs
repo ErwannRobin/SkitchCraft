@@ -301,6 +301,24 @@ fn monitor_of<'a>(monitors: &'a [tauri::Monitor], r: &Rect) -> Option<&'a tauri:
         .map(|(_, m)| m)
 }
 
+/// The part of `r` that `screen` shows.
+fn cut_to(r: Rect, screen: Rect) -> Rect {
+    let (x, y) = (r.x.max(screen.x), r.y.max(screen.y));
+    Rect {
+        x,
+        y,
+        w: ((r.x + r.w).min(screen.x + screen.w) - x).max(0.0),
+        h: ((r.y + r.h).min(screen.y + screen.h) - y).max(0.0),
+    }
+}
+
+/// The part of `r` (desktop units) on the screen that shows most of it; `None` when no screen does.
+pub(crate) fn on_one_screen(app: &AppHandle, r: Rect) -> Option<Rect> {
+    let monitors = app.available_monitors().ok()?;
+    let screen = monitor_rect(monitor_of(&monitors, &r)?).units();
+    Some(cut_to(r, screen))
+}
+
 /// A rectangle in desktop units ([`PhysRect::units`]) on a screen of `scale`.
 fn from_units(r: Rect, scale: f64) -> PhysRect {
     let s = if cfg!(target_os = "macos") {
@@ -919,6 +937,7 @@ fn studio_window(
     script: Option<&str>,
 ) -> Result<WebviewWindow, CmdError> {
     close(app, label);
+    let size = rect.logical();
     let w = WebviewWindowBuilder::new(app, label, WebviewUrl::default())
         .title(title)
         .decorations(false)
@@ -933,6 +952,8 @@ fn studio_window(
         .accept_first_mouse(true)
         .content_protected(hidden_from_video)
         .initialization_script(format!("{}{HELPER_SCRIPT}", script.unwrap_or_default()))
+        // GTK gives a window that is not resizable the size it was built with, whatever `place` asks for after
+        .inner_size(size.w, size.h)
         .visible(false)
         .build()
         .map_err(window_error)?;
@@ -944,14 +965,38 @@ fn studio_window(
 
 /// The countdown window of a timed capture.
 const COUNTDOWN_LABEL: &str = "rec-countdown";
+/// The outline of what a timed capture will take, while the countdown runs; clicks go through it.
+const COUNTDOWN_FRAME_LABEL: &str = "rec-countdown-frame";
 /// Side of the countdown window, in points.
 const COUNTDOWN_SIDE: f64 = 128.0;
 
-/// A timed capture's countdown window and its Escape (which cancels); dropping it takes both away, so neither is in
-/// the shot and the picker that follows gets Escape back.
+/// A timed capture's countdown window, the outline of the picked area and the Escape that cancels; dropping it takes
+/// them all away, so none is in the shot and the picker that follows gets Escape back.
 pub(crate) struct Countdown {
     app: AppHandle,
+    /// Where the outline is; `None`: nothing was picked yet, or the outline could not be shown.
+    outlined: Option<Rect>,
     escape: Option<PickerKeys>,
+}
+
+impl Countdown {
+    /// Moves the outline to `area` (desktop units), where the picked window is now. Not on the main thread.
+    pub(crate) fn follow(&mut self, area: Rect) {
+        if self.outlined.is_none_or(|old| old == area) {
+            return;
+        }
+        let monitors = self.app.available_monitors().unwrap_or_default();
+        if let Some(monitor) = monitor_of(&monitors, &area)
+            && let Some(w) = self.app.get_webview_window(COUNTDOWN_FRAME_LABEL)
+        {
+            // GTK shrinks only a resizable window. Not when it opens: tao takes it back once the window shows. The
+            // user cannot resize it, clicks go through it
+            #[cfg(target_os = "linux")]
+            let _ = w.set_resizable(true);
+            place(&w, outline_rect(area, monitor), true);
+            self.outlined = Some(area);
+        }
+    }
 }
 
 impl Drop for Countdown {
@@ -960,19 +1005,69 @@ impl Drop for Countdown {
             escape.release(&self.app);
         }
         close(&self.app, COUNTDOWN_LABEL);
+        close(&self.app, COUNTDOWN_FRAME_LABEL);
     }
 }
 
-/// Shows the countdown (until `until`, in ms since the Unix epoch) at the top centre of the screen under the mouse.
-/// Content-protected, so macOS and Windows leave it out of the shot; the window is closed before the capture anyway
+/// `area` (desktop units) with room around it for its outline.
+fn framed(area: Rect) -> Rect {
+    let g = SCROLL_FRAME_MARGIN;
+    Rect {
+        x: area.x - g,
+        y: area.y - g,
+        w: area.w + 2.0 * g,
+        h: area.h + 2.0 * g,
+    }
+}
+
+/// The window of the outline around `area`, cut to its screen: at a screen's edge the line is drawn inside the area
+/// instead of out of sight or on the next screen (it is gone before the picture).
+fn outline_rect(area: Rect, monitor: &tauri::Monitor) -> PhysRect {
+    let screen = monitor_rect(monitor).units();
+    from_units(cut_to(framed(area), screen), monitor.scale_factor())
+}
+
+/// Outlines `area` for a timed capture.
+fn open_outline(app: &AppHandle, area: Rect, monitor: &tauri::Monitor) -> Result<(), CmdError> {
+    let w = studio_window(
+        app,
+        COUNTDOWN_FRAME_LABEL,
+        "Timed capture frame",
+        outline_rect(area, monitor),
+        false,
+        true,
+        None,
+    )?;
+    let _ = w.set_ignore_cursor_events(true);
+    Ok(())
+}
+
+/// Shows the countdown of `delay` at the top centre of the screen of `area` (desktop units), else of the one under the
+/// mouse, and outlines `area`.
+/// Content-protected, so macOS and Windows leave it out of the shot; the windows are closed before the capture anyway
 /// (Linux has no content protection). Without a window the wait still happens, Escape still cancels.
 pub(crate) fn open_countdown(
-    app: &AppHandle,
     window: &WebviewWindow,
-    until: u128,
+    area: Option<Rect>,
+    delay: Duration,
     cancel: Arc<AtomicBool>,
 ) -> Countdown {
-    if let Some(monitor) = monitor_here(app, window) {
+    let app = window.app_handle();
+    let until = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        + delay;
+    let monitors = app.available_monitors().unwrap_or_default();
+    let picked = area.and_then(|r| monitor_of(&monitors, &r).cloned());
+    let mut outlined = None;
+    // before the countdown, which then shows above it
+    if let (Some(r), Some(monitor)) = (area, &picked) {
+        match open_outline(app, r, monitor) {
+            Ok(()) => outlined = Some(r),
+            Err(e) => log::warn!("timed capture: no outline shown: {}", e.message),
+        }
+    }
+    if let Some(monitor) = picked.or_else(|| monitor_here(app, window)) {
         let screen = monitor_rect(&monitor);
         let side = COUNTDOWN_SIDE * screen.scale;
         let rect = PhysRect {
@@ -982,7 +1077,7 @@ pub(crate) fn open_countdown(
             h: side,
             scale: screen.scale,
         };
-        let script = format!("window.__scCountdownUntil = {until};");
+        let script = format!("window.__scCountdownUntil = {};", until.as_millis());
         if let Err(e) = studio_window(
             app,
             COUNTDOWN_LABEL,
@@ -995,9 +1090,12 @@ pub(crate) fn open_countdown(
             log::warn!("timed capture: no countdown shown: {}", e.message);
         }
     }
+    // not the pickers' Escape: that one would first take away the last area they offered
+    let escape = on_key(app, "Escape", move |_| cancel.store(true, Ordering::SeqCst));
     Countdown {
         app: app.clone(),
-        escape: Some(PickerKeys::register(app, COUNTDOWN_LABEL, cancel)),
+        outlined,
+        escape: escape.then(|| PickerKeys(vec!["Escape"])),
     }
 }
 
@@ -1641,7 +1739,7 @@ pub const SCROLL_PANEL_LABEL: &str = "rec-scroll";
 pub const SCROLL_FRAME_LABEL: &str = "rec-scroll-frame";
 /// Size of the scrolling capture's panel (points; the height is kept inside the screen).
 const SCROLL_PANEL: (f64, f64) = (216.0, 440.0);
-/// The frame is drawn this far outside the area (points), so the grabs never show it.
+/// The frame (a timed capture's outline too) is drawn this far outside the area (points), so the grabs never show it.
 const SCROLL_FRAME_MARGIN: f64 = 4.0;
 /// Room between the frame and the panel (points).
 const SCROLL_PANEL_GAP: f64 = 12.0;
@@ -1657,13 +1755,7 @@ pub(crate) fn open_scroll_windows(app: &AppHandle, area: Rect) -> Result<(), Cmd
         .ok_or_else(|| CmdError::new("unavailable", "no screen found"))?;
     let scale = monitor.scale_factor();
     let work = work_rect(&monitor).units();
-    let g = SCROLL_FRAME_MARGIN;
-    let frame = Rect {
-        x: area.x - g,
-        y: area.y - g,
-        w: area.w + 2.0 * g,
-        h: area.h + 2.0 * g,
-    };
+    let frame = framed(area);
     let f = studio_window(
         app,
         SCROLL_FRAME_LABEL,
@@ -2432,6 +2524,34 @@ pub fn cancel_recording(state: tauri::State<'_, RecordState>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_outline_is_around_the_area_and_on_its_screen() {
+        let r = |x: f64, y: f64, w: f64, h: f64| Rect { x, y, w, h };
+        let screen = r(1000.0, 0.0, 800.0, 600.0);
+        assert_eq!(
+            cut_to(framed(r(1100.0, 100.0, 200.0, 50.0)), screen),
+            r(1096.0, 96.0, 208.0, 58.0)
+        );
+        // not on the screen next to it
+        assert_eq!(
+            cut_to(framed(r(1000.0, 100.0, 200.0, 50.0)), screen),
+            r(1000.0, 96.0, 204.0, 58.0)
+        );
+        assert_eq!(cut_to(framed(screen), screen), screen);
+    }
+
+    #[test]
+    fn a_window_is_cut_to_its_screen() {
+        let r = |x, y, w, h| Rect { x, y, w, h };
+        let screen = r(100.0, 0.0, 800.0, 600.0);
+        let inside = r(200.0, 50.0, 300.0, 200.0);
+        assert_eq!(cut_to(inside, screen), inside);
+        assert_eq!(
+            cut_to(r(50.0, 500.0, 100.0, 200.0), screen),
+            r(100.0, 500.0, 50.0, 100.0)
+        );
+    }
+
     #[test]
     fn a_moved_region_keeps_its_size_and_its_screen() {
         let r = |x, y, w, h| Rect { x, y, w, h };

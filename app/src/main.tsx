@@ -32,7 +32,7 @@ Promise.all([createBackend(), windowLabel(), loadLang().catch(() => {})]).then((
   applyLang();
   let view: ReactNode = <App backend={backend} />;
   const screen = screenIndex(label);
-  if (label === 'rec-bar' || label === 'rec-countdown' || label === 'rec-draw' || label === 'rec-camera' || label === 'rec-ui' || label === 'rec-scroll' || label === 'rec-scroll-frame' || label.startsWith('rec-region-') || screen !== null) {
+  if (label === 'rec-bar' || label === 'rec-countdown' || label === 'rec-draw' || label === 'rec-camera' || label === 'rec-ui' || label === 'rec-scroll' || label === 'rec-scroll-frame' || label === 'rec-countdown-frame' || label.startsWith('rec-region-') || screen !== null) {
     document.documentElement.classList.add('rec-window');
     view = label === 'rec-bar' ? <RecordBar backend={backend} />
       : label === 'rec-draw' ? <LiveDraw backend={backend} />
@@ -40,7 +40,7 @@ Promise.all([createBackend(), windowLabel(), loadLang().catch(() => {})]).then((
       : label === 'rec-ui' ? <LiveChrome backend={backend} />
       : label === 'rec-countdown' ? <CaptureCountdown backend={backend} />
       : label === 'rec-scroll' ? <ScrollPanel backend={backend} />
-      : label === 'rec-scroll-frame' ? <ScrollFrame />
+      : label === 'rec-scroll-frame' || label === 'rec-countdown-frame' ? <ScrollFrame />
       : screen !== null ? <ScreenPicker backend={backend} index={screen} />
       : <RegionPicker backend={backend} />;
   }

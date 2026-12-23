@@ -126,8 +126,10 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
    *  be cancelled). */
   const [sizedOpen, setSizedOpen] = useState<'capture' | 'record' | null>(null);
   const [sizedRunning, setSizedRunning] = useState(false);
-  /** The "Timed capture" sheet is open. */
-  const [timedOpen, setTimedOpen] = useState(false);
+  /** The "Timed capture" sheet is open; `system`: the system's tool picks, after the countdown. */
+  const [timedOpen, setTimedOpen] = useState<{ system: boolean } | null>(null);
+  /** The running capture is picked with the system's tool. */
+  const [systemTool, setSystemTool] = useState(false);
   /** The delay of a timed capture held up by the permission or install help sheet: kept for its retry. */
   const retryDelay = useRef(0);
   const [recording, setRecording] = useState<CaptureMode | null>(null);
@@ -139,7 +141,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const modalRef = useRef(false);
   const mac = useMemo(isMacPlatform, []);
-  const modalOpen = settingsOpen || permission != null || setup != null || captureSetup != null || sizedOpen != null || timedOpen;
+  const modalOpen = settingsOpen || permission != null || setup != null || captureSetup != null || sizedOpen != null || timedOpen != null;
   modalRef.current = modalOpen;
 
   const notify = useCallback<Notify>((...a) => hostRef.current.notify(...a), []);
@@ -197,9 +199,10 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     void (async () => {
       try {
         if ((await backend.capturePermission()) === 'denied') { showPermission(mode); return; }
+        const system = (await backend.prefGet<boolean>(SYSTEM_PICKER_PREF)) ?? false;
+        setSystemTool(system || !caps?.appPicker);
         setCapturing(mode);
         const hide = hideWindow || ((await backend.prefGet<boolean>('capture.hideWindow')) ?? true);
-        const system = (await backend.prefGet<boolean>(SYSTEM_PICKER_PREF)) ?? false;
         const summary = await backend.captureScreen(mode, hide, delay || undefined, system);
         if (!summary) return;
         const copied = await copyCapture(summary);
@@ -243,7 +246,11 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   }, [backend, showPermission]);
 
   /** "Timed capture": the sheet first. */
-  const captureTimed = useCallback(() => { if (!capturingRef.current) setTimedOpen(true); }, []);
+  const captureTimed = useCallback(() => {
+    if (capturingRef.current) return;
+    void backend.prefGet<boolean>(SYSTEM_PICKER_PREF).catch(() => null)
+      .then((system) => setTimedOpen({ system: !capsRef.current?.appPicker || (system ?? false) }));
+  }, [backend]);
 
   /** "Record sized window": the sheet first (after the recording tools and the Screen Recording checks). */
   const recordSized = useCallback(() => {
@@ -502,12 +509,13 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
     return modes.length === 0 && capabilities?.platform === 'linux' ? LINUX_MODES : modes;
   }, [capabilities]);
   const ui = createElement(PlatformUI, {
-    backend, capabilities, mac, capturing, onCancelCapture: sizedRunning ? undefined : cancelCapture,
+    backend, capabilities, mac, capturing, systemTool, onCancelCapture: sizedRunning ? undefined : cancelCapture,
     sizedOpen, onSizedCapture: (r: SizedRequest) => {
       if (sizedOpen === 'record') { setSizedOpen(null); recordRef.current('window', r); } else runSized(r);
     }, onSizedClose: () => setSizedOpen(null),
-    timedOpen: timedOpen ? captureModes : null, onTimedClose: () => setTimedOpen(false),
-    onTimedCapture: (c: TimedChoice) => { setTimedOpen(false); captureRef.current(c.mode, false, c.delay); },
+    timedOpen: timedOpen && { modes: captureModes, picksFirst: timedOpen.system ? [] : screens > 1 ? captureModes : captureModes.filter((m) => m !== 'screen') },
+    onTimedClose: () => setTimedOpen(null),
+    onTimedCapture: (c: TimedChoice) => { setTimedOpen(null); captureRef.current(c.mode, false, c.delay); },
     setup: setup != null, onSetupCheckAgain: recheckRecording, onSetupClose: () => setSetup(null),
     onSetupStart: () => { const m = setup; setSetup(null); if (m) recordRef.current(m); },
     captureSetup: captureSetup != null, onCaptureSetupCheckAgain: recheckCapture, onCaptureSetupClose: () => setCaptureSetup(null),

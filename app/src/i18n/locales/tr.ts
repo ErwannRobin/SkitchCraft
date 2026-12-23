@@ -978,6 +978,7 @@ const strings: Record<string, string> = {
   "Region": "Alan",
   "Delay": "Gecikme",
   "{n} s": "{n} sn",
+  "First choose what to capture, then the countdown starts.": "Önce neyin yakalanacağını seçin, ardından geri sayım başlar.",
   "Open the menu or hover the item during the countdown.": "Geri sayım sırasında menüyü açın veya öğenin üzerine gelin.",
   "Capture in {n} s. Click or press Escape to cancel.": "{n} sn içinde yakalanacak. İptal etmek için tıklayın veya Esc tuşuna basın.",
   "Sign out of SkitchCraft Cloud?": "SkitchCraft Cloud oturumu kapatılsın mı?",

@@ -978,6 +978,7 @@ const strings: Record<string, string> = {
   "Region": "Zone",
   "Delay": "Délai",
   "{n} s": "{n} s",
+  "First choose what to capture, then the countdown starts.": "Choisissez d’abord quoi capturer, puis le compte à rebours démarre.",
   "Open the menu or hover the item during the countdown.": "Ouvrez le menu ou survolez l’élément pendant le compte à rebours.",
   "Capture in {n} s. Click or press Escape to cancel.": "Capture dans {n} s. Cliquez ou appuyez sur Échap pour annuler.",
   "Sign out of SkitchCraft Cloud?": "Se déconnecter de SkitchCraft Cloud ?",

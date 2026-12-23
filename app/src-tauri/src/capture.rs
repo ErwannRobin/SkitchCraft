@@ -12,7 +12,7 @@ use tauri::{AppHandle, Manager, WebviewWindow};
 
 use crate::commands::{ImageLayerData, Shared, blocking, png_layer};
 use crate::error::CmdError;
-use crate::record::{Picked, Picking, RegionPick};
+use crate::record::{Countdown, Picked, Picking, RegionPick};
 
 /// Time for the hidden window to leave the screen before capturing.
 const HIDE_DELAY: Duration = Duration::from_millis(250);
@@ -22,16 +22,38 @@ const MAX_DELAY_SECS: u32 = 60;
 /// How often a timed capture's wait checks for a cancel.
 const DELAY_POLL: Duration = Duration::from_millis(50);
 
-/// Waits `delay` unless the capture is cancelled first; true when the time ran out.
-fn wait_unless_cancelled(delay: Duration, cancel: &AtomicBool) -> bool {
+/// Waits `delay` unless the capture is cancelled first, calling `tick` meanwhile; true when the time ran out.
+fn wait_unless_cancelled(delay: Duration, cancel: &AtomicBool, mut tick: impl FnMut()) -> bool {
     let end = Instant::now() + delay;
     while Instant::now() < end {
         if cancel.load(Ordering::SeqCst) {
             return false;
         }
+        tick();
         std::thread::sleep(DELAY_POLL.min(end.saturating_duration_since(Instant::now())));
     }
     true
+}
+
+/// Waits for the end of a timed capture's countdown and takes it off the screen; an error when it was cancelled.
+/// `area`: where the picked area is now, for its outline (`None`: it stays where it is).
+fn run_countdown(
+    mut countdown: Countdown,
+    delay: Duration,
+    cancel: &AtomicBool,
+    area: impl Fn() -> Option<sc_capture::record::Rect>,
+) -> Result<(), CmdError> {
+    let elapsed = wait_unless_cancelled(delay, cancel, || {
+        if let Some(area) = area() {
+            countdown.follow(area);
+        }
+    });
+    drop(countdown);
+    if !elapsed {
+        return Err(capture_error(CaptureError::Cancelled));
+    }
+    std::thread::sleep(HIDE_DELAY);
+    Ok(())
 }
 
 /// One capture at a time; `cancel` is shared with the capture thread.
@@ -114,9 +136,11 @@ fn register(
 }
 
 /// What `mode` asks for, picked on the app's own overlays; `Ok(None)`: dismissed. A region offers the last one again.
+/// `delay` (zero: none): a countdown between the pick and the picture, to open a menu or show a tooltip there.
 async fn capture_picked(
     picking: Picking,
     mode: CaptureMode,
+    delay: Duration,
     window: &WebviewWindow,
     state: &Arc<crate::state::AppState>,
     capture: &CaptureState,
@@ -133,11 +157,30 @@ async fn capture_picked(
     let Some(picked) = picked else {
         return Ok(None);
     };
+    let countdown = (!delay.is_zero()).then(|| {
+        let area = match picked {
+            Picked::Region(r) => r.units(),
+            Picked::Screen(rect) | Picked::Window { rect, .. } => rect,
+        };
+        crate::record::open_countdown(window, Some(area), delay, cancel.clone())
+    });
     let state = state.clone();
+    let app = window.app_handle().clone();
     let summary = blocking(move || {
+        let timed = countdown.is_some();
+        if let Some(countdown) = countdown {
+            run_countdown(countdown, delay, &cancel, || match picked {
+                Picked::Window { id, rect } => Some(window_rect_now(&app, id, rect)),
+                _ => None,
+            })?;
+        }
         let img = match picked {
             Picked::Region(r) => sc_capture::capture_rect(r.units(), &cancel),
             Picked::Screen(r) => sc_capture::capture_rect(r, &cancel),
+            // that part of the screen, not the window alone: its menus and tooltips are windows of their own
+            Picked::Window { id, rect } if timed => {
+                sc_capture::capture_rect(window_rect_now(&app, id, rect), &cancel)
+            }
             Picked::Window { id, rect } => sc_capture::capture_window(id, rect, &cancel),
         }
         .map_err(capture_error)?;
@@ -152,11 +195,24 @@ async fn capture_picked(
     Ok(Some(summary))
 }
 
-/// Whether `mode` is picked on the app's own overlays. Not when the user prefers the system's tool (`system`), nor for a
-/// `timed` capture: our overlay would close the menu that the timer is there for. A single screen needs no pick.
-fn picks_in_app(mode: CaptureMode, timed: bool, system: bool, screens: usize) -> bool {
-    !timed
-        && !system
+/// Where the picked window `id` is during or after a countdown (it can move meanwhile), cut to its screen; where it was picked
+/// (`picked`) when it is not listed any more. Not on the main thread.
+fn window_rect_now(
+    app: &tauri::AppHandle,
+    id: u64,
+    picked: sc_capture::record::Rect,
+) -> sc_capture::record::Rect {
+    sc_capture::window_list::list_with_own()
+        .into_iter()
+        .find(|w| w.id == id)
+        .and_then(|w| crate::record::on_one_screen(app, w.rect))
+        .unwrap_or(picked)
+}
+
+/// Whether `mode` is picked on the app's own overlays. Not when the user prefers the system's tool (`system`). A single
+/// screen needs no pick.
+fn picks_in_app(mode: CaptureMode, system: bool, screens: usize) -> bool {
+    !system
         && match mode {
             CaptureMode::Region => true,
             CaptureMode::Window => sc_capture::window_list::available(),
@@ -166,9 +222,10 @@ fn picks_in_app(mode: CaptureMode, timed: bool, system: bool, screens: usize) ->
 }
 
 /// Captures and registers the pixels as a derived document. `Ok(None)`: the user dismissed the picker.
-/// `delay` (seconds, timed capture): a countdown first, then the capture (the picker for a region or a window);
-/// Escape or `cancel_capture` stops it. A region, a window or one of several screens is picked on the app's own
-/// overlays where they can be used ([`picks_in_app`]), unless `system_picker` asks for the system's tool.
+/// A region, a window or one of several screens is picked on the app's own overlays where they can be used
+/// ([`picks_in_app`]), unless `system_picker` asks for the system's tool.
+/// `delay` (seconds, timed capture): a countdown before the picture, after the pick on the app's overlays; the system's
+/// tool picks and captures at once, so it comes after the countdown. Escape or `cancel_capture` stops it.
 #[tauri::command]
 pub async fn capture_screen(
     window: WebviewWindow,
@@ -193,40 +250,20 @@ pub async fn capture_screen(
         let _ = window.hide();
     }
     let delay = Duration::from_secs(delay.unwrap_or(0).min(MAX_DELAY_SECS).into());
-    let countdown = (!delay.is_zero()).then(|| {
-        let until = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            + delay;
-        crate::record::open_countdown(
-            window.app_handle(),
-            &window,
-            until.as_millis(),
-            cancel.clone(),
-        )
-    });
     let screens = window.available_monitors().map_or(1, |m| m.len());
     let hidden = hide_window.then(|| window.label());
-    let picking = picks_in_app(
-        mode,
-        !delay.is_zero(),
-        system_picker.unwrap_or(false),
-        screens,
-    )
-    .then(|| Picking::begin(window.app_handle(), hidden))
-    .flatten();
+    let picking = picks_in_app(mode, system_picker.unwrap_or(false), screens)
+        .then(|| Picking::begin(window.app_handle(), hidden))
+        .flatten();
     let result = if let Some(picking) = picking {
-        capture_picked(picking, mode, &window, &state, &capture).await
+        capture_picked(picking, mode, delay, &window, &state, &capture).await
     } else {
+        let countdown = (!delay.is_zero())
+            .then(|| crate::record::open_countdown(&window, None, delay, cancel.clone()));
         blocking(move || {
             if let Some(countdown) = countdown {
-                let elapsed = wait_unless_cancelled(delay, &cancel);
-                drop(countdown);
-                if !elapsed {
-                    return Err(capture_error(CaptureError::Cancelled));
-                }
-            }
-            if hide_window || !delay.is_zero() {
+                run_countdown(countdown, delay, &cancel, || None)?;
+            } else if hide_window {
                 std::thread::sleep(HIDE_DELAY);
             }
             match sc_capture::capture(mode, &cancel).map_err(capture_error)? {
@@ -728,14 +765,13 @@ pub async fn clipboard_files() -> Result<Vec<String>, CmdError> {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn timed_captures_and_the_setting_keep_the_systems_picker() {
+    fn the_setting_keeps_the_systems_picker() {
         use sc_capture::CaptureMode::{Region, Screen, Window};
         for mode in [Region, Window, Screen] {
-            assert!(!super::picks_in_app(mode, true, false, 2));
-            assert!(!super::picks_in_app(mode, false, true, 2));
+            assert!(!super::picks_in_app(mode, true, 2));
         }
         // the only screen needs no pick
-        assert!(!super::picks_in_app(Screen, false, false, 1));
+        assert!(!super::picks_in_app(Screen, false, 1));
     }
 
     #[test]

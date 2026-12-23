@@ -146,7 +146,7 @@ export interface CaptureCapabilities {
   platform: 'macos' | 'windows' | 'linux' | 'other';
   /** Empty = capture unavailable on this machine. */
   modes: CaptureMode[];
-  /** True when timed captures use the operating system's own picker (macOS screencapture, Windows Snipping, the Linux desktop's screenshot tool). */
+  /** True when captures can use the operating system's own picker (macOS screencapture, Windows Snipping, the Linux desktop's screenshot tool). */
   systemPicker: boolean;
   /** True when the app picks what to capture on its own overlays, unless the `capture.systemPicker` pref asks for the system's tool. */
   appPicker?: boolean;
