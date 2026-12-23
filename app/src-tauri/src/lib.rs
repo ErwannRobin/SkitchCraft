@@ -31,6 +31,7 @@ mod library;
 mod menu;
 mod open_panel;
 mod pdf_text;
+mod pin;
 mod protocol;
 mod publish;
 mod record;
@@ -131,9 +132,18 @@ pub fn run() {
         .manage(window_size::WindowSize::default())
         .manage(deep_link::DeepLinkState::default())
         .manage(support::PendingUpdate::default())
+        .manage(pin::Pins::default())
         .on_window_event(windows::on_window_event)
-        .register_asynchronous_uri_scheme_protocol("sc", move |_ctx, request, responder| {
+        .register_asynchronous_uri_scheme_protocol("sc", move |ctx, request, responder| {
             let path = request.uri().path().to_owned();
+            // a pinned picture, for its own window
+            if pin::is_pin_path(&path) {
+                let (app, asker) = (ctx.app_handle().clone(), ctx.webview_label().to_owned());
+                tauri::async_runtime::spawn_blocking(move || {
+                    responder.respond(into_response(pin::reply(&app, &path, &asker)))
+                });
+                return;
+            }
             let st = proto_state.clone();
             let job = move || responder.respond(into_response(protocol::route(&st, &path)));
             if protocol::is_thumb_path(request.uri().path()) {
@@ -186,6 +196,10 @@ pub fn run() {
             commands::close_image,
             commands::register_native_emoji,
             commands::prepare_drag,
+            pin::pin_to_screen,
+            pin::pin_info,
+            pin::pin_copy,
+            pin::pin_save,
             commands::feedback_image,
             publish::cloud_publish,
             publish::cloud_preview,

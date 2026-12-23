@@ -109,6 +109,8 @@ const mac = isMacPlatform();
 const webDemo = !isTauri() && params.has('showcase');
 /** ⌘W and ⇧⌘W belong to the native menu in the macOS app; in a browser the page takes them (where the browser lets it). */
 const nativeMenu = mac && isTauri();
+/** Pin to screen needs a window of its own: the desktop app only (the browser and the online demo have none). */
+const canPin = isTauri();
 /** Windows and Linux: the window has no system frame; the app draws its title bar with the menus (TitleBar). */
 const windows = isWindowsPlatform();
 const linux = isLinuxPlatform();
@@ -1992,6 +1994,7 @@ export default function App({ backend }: { backend: Backend }) {
       case 'export': hostRef.current?.exportImage(); break;
       case 'saveDocument': hostRef.current?.saveDocument(); break;
       case 'shareLink': void shareLinkRef.current(); break;
+      case 'pin': hostRef.current?.pinToScreen?.(); break;
       case 'paste': p.paste(); break;
       case 'pasteReplace': (p.pasteReplace ?? p.paste)(); break;
       case 'settings': p.openSettings(); break;
@@ -2039,6 +2042,8 @@ export default function App({ backend }: { backend: Backend }) {
         if (e.altKey && (nativeMenu || !act)) return;
         // in a browser, ⌘W with nothing open is the browser's own (close the tab, or the installed app's window)
         if (act === 'closeImage' && !isTauri() && !docRef.current && !mediaRef.current && !compareRef.current) return;
+        // ⇧⌘P pins only in the desktop app; in a browser the chord stays the browser's
+        if (act === 'pin' && !canPin) return;
         if (act) { e.preventDefault(); if (keyAllowed(SESSION_KEY_CATEGORY[act], gate) && !(coveredRef.current && (act === 'save' || act === 'saveAs' || act === 'export'))) runSessionAction(act); return; }
         if (!e.shiftKey && k === 'j') { e.preventDefault(); toggleGrid(); return; }
         if (!e.shiftKey && k === 'i') { e.preventDefault(); toggleInspector(); return; }
@@ -2559,6 +2564,18 @@ export default function App({ backend }: { backend: Backend }) {
       else await backend.shareFile(service, f.path);
     } catch (e) { fail(e); }
   }, [prepareDragOut, backend, push, fail]);
+  /** Pin to screen: the annotated picture, as it is now, in a small window that stays above the other windows. */
+  const pinToScreen = useCallback(async () => {
+    if (!canPin || !backend.pinToScreen) return;
+    if (mediaRef.current) { push('share', t('Not available for animations and videos')); return; }
+    if (coveredRef.current || busyRef.current || annot.current.isEditing) return;
+    const snap = exportSnap(annot.current.displayDoc), d = docRef.current;
+    if (!snap || !d) return;
+    try {
+      setBusy(true); busyRef.current = true;
+      await backend.pinToScreen(snap.docId, snap.annotations, d.fileName, t('Pinned picture: {name}', { name: d.fileName }), snap.crop, snap.pad ?? null);
+    } catch (e) { fail(e); } finally { setBusy(false); busyRef.current = false; }
+  }, [backend, exportSnap, push, fail]);
   /** Share tiles of the Export sheet: copy, system services (macOS), social sites (copy + open the site), cloud folders (handled by useSave). */
   const shareServices = useRef<Promise<ShareService[]> | null>(null);
   const sendTargetsRef = useRef(async () => {
@@ -2916,6 +2933,7 @@ export default function App({ backend }: { backend: Backend }) {
       { label: 'Export…', shortcut: displayShortcut('⇧⌘E', mac), run: () => hostRef.current?.exportImage() },
       ...(cloud ? [{ label: 'Share link', shortcut: displayShortcut('⇧⌘U', mac), run: () => { void shareLinkRef.current(); },
         disabled: a.displayDoc && animated.current.has(a.displayDoc.path) ? 'Share link is not available for animations and videos' : null } as const] : []),
+      ...(canPin ? [{ label: 'Pin to screen', shortcut: displayShortcut('⇧⌘P', mac), run: () => hostRef.current?.pinToScreen?.() } as const] : []),
       { separator: true },
       { label: 'Zoom to fit', shortcut: displayShortcut('⌘0', mac), run: () => canvas.current?.fit() },
       { label: 'Read QR codes and barcodes', run: () => readCodesRef.current() },
@@ -2962,6 +2980,7 @@ export default function App({ backend }: { backend: Backend }) {
     showNotifications: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'notifications' ? null : 'notifications'); },
     showHistory: () => { const p = panelRef.current; showPanel(p.open && p.tab === 'history' ? null : 'history'); },
     share: (service: string) => { void share(service); },
+    ...(canPin && backend.pinToScreen ? { pinToScreen: () => { void pinToScreen(); } } : {}),
     ...(cloud ? {
       shareLink: () => { void shareLinkRef.current(); }, sharedLinks: () => openLibrary(),
       shareLinkPicture: () => { void shareLinkRef.current('picture'); }, shareLinkFull: () => { void shareLinkRef.current('full'); },
