@@ -115,10 +115,11 @@ type Annotation =
   | { kind: 'emoji';     id; center: Point; size: number; glyph: string; rotation?: number; outline?: Color }
   | { kind: 'highlight'; id; bounds: Rect; color: Color; rotation?: number }       // color.a = opacity
   | { kind: 'redaction'; id; bounds: Rect; method: 'solid' | 'pixelate' }
+  | { kind: 'spotlight'; id; bounds: Rect; shape: 'rect' | 'ellipse'; dim: number; rotation?: number }   // dim = 0..1
   | { kind: 'pen';       id; points: Point[]; stroke: Stroke; highlighter: boolean; outline?: Color };
 ```
 
-Rust defaults (`#[serde(default)]`): `cornerRadius` 0, `highlighter` false, `rotation` 0, `via` none, `outline` opaque white. Serialization may omit defaults.
+Rust defaults (`#[serde(default)]`): `cornerRadius` 0, spotlight `shape` rect and `dim` 0.55, `highlighter` false, `rotation` 0, `via` none, `outline` opaque white. Serialization may omit defaults.
 
 ### Geometry rules (v3)
 
@@ -126,11 +127,13 @@ Both renderers follow these rules, so the screen matches the export. All lengths
 
 **Render order.** First the redactions, applied to the base image only: every `pixelate` (array order), then every `solid` (array order), then the solids are verified. Then every other annotation, in array order. Solid always wins over pixelate. A redaction therefore never alters an annotation, whatever its position in the array; on screen, redaction previews are drawn below all other annotations.
 
-**Rotation** (rect, ellipse, highlight, text, marker, stamp, emoji). `rotation` is in degrees, clockwise on screen (y points down), the same convention as SVG `rotate(θ px py)` and tiny-skia `Transform::from_rotate_at(θ, px, py)`. Pivots, from model data only:
+**Spotlight.** All the spotlights of a picture share **one** dim layer: black at opacity `dim`, over the whole canvas, with one hole per spotlight (its `bounds` as a rectangle or an ellipse, rotated around their centre). The holes are cut from a single mask, so two spotlights never darken the picture twice. The layer is drawn at the list position of the first spotlight and takes that spotlight's `dim` (clamped to 0..1; the app keeps every spotlight at the same value): the picture and the annotations before it are darkened, the annotations after it stay bright. A spotlight has no stroke, no halo and no shadow, does not grow the canvas, and is picked by the edge of its area, so what lies inside stays reachable. Non-finite bounds, rotation or `dim` skip that spotlight with a warning; an empty area makes no hole. On screen: `SpotlightLayer.tsx` (SVG mask); in Rust: `dim_layer` in `raster.rs`.
+
+**Rotation** (rect, ellipse, highlight, spotlight, text, marker, stamp, emoji). `rotation` is in degrees, clockwise on screen (y points down), the same convention as SVG `rotate(θ px py)` and tiny-skia `Transform::from_rotate_at(θ, px, py)`. Pivots, from model data only:
 
 | Kind | Pivot |
 |---|---|
-| rect, ellipse, highlight | centre of `bounds` |
+| rect, ellipse, highlight, spotlight | centre of `bounds` |
 | text | `position` (top-left of the first line box) |
 | marker, stamp | `position` (disc centre; a stamp label rotates with its disc) |
 | emoji | `center` |

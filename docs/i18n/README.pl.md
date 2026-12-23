@@ -75,6 +75,7 @@ Najczęściej nie potrzebujesz edytora zdjęć. Potrzebujesz **coś komuś pokaz
 - **Tekst** z automatyczną poświatą, dzięki której pozostaje czytelny na zatłoczonych obrazach.
 - **Kształty**: prostokąty (zaokrąglone lub nie) i elipsy, z samym obrysem lub wypełnione.
 - **Pióro i zakreślacz**, **numery kroków** (1, 2, 3…) do instrukcji.
+- **Reflektor**: przyciemnia wszystko poza jednym lub kilkoma obszarami (prostokąt lub elipsa), z regulowaną siłą.
 - **Pieczątki**: Zatwierdzone, Odrzucone, Uwaga, Info, Notatka, Uwielbiam, Poufne, Wstrzymane, z edytowalnymi etykietami.
 - **Naklejki z emoji** z panelu z wyszukiwarką.
 - Przesuwaj, zmieniaj rozmiar, obracaj, przekolorowuj, duplikuj i porządkuj dowolny obiekt; styl podąża za Twoim zaznaczeniem.
@@ -178,7 +179,7 @@ make setup && make bundle   # installers for this system land in target/release/
 | Zapisz edytowalny dokument | ⌥⌘S | Ctrl+Alt+S |
 | Widok siatki / Inspektor | ⌘J / ⌘I | Ctrl+J / Ctrl+I |
 | Znajdź w PDF-ie | ⌘F | Ctrl+F |
-| Narzędzia: zaznacz, strzałka, tekst, kształt, pióro, ukryj, kadruj, krok | V A T R P B C N | V A T R P B C N |
+| Narzędzia: zaznacz, strzałka, tekst, kształt, pióro, ukryj, reflektor, kadruj, krok | V A T R P B L C N | V A T R P B L C N |
 | Wszystkie skróty | ⌘/ | Ctrl+/ |
 
 <details>

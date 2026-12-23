@@ -75,6 +75,7 @@ Meestal heb je geen fotobewerker nodig. Je moet iemand **iets laten zien**: een 
 - **Tekst** met automatische gloed, zodat hij leesbaar blijft op drukke afbeeldingen.
 - **Vormen**: rechthoeken (afgerond of niet) en ellipsen, met rand of gevuld.
 - **Pen en markeerstift**, **stapnummers** (1, 2, 3…) voor handleidingen.
+- **Spotlight**: dimt alles behalve een of meer gebieden (rechthoek of ellips), met instelbare sterkte.
 - **Stempels**: Goedgekeurd, Afgewezen, Waarschuwing, Info, Opmerking, Liefde, Vertrouwelijk, In de wacht, met aanpasbare labels.
 - **Emoji-stickers** uit een doorzoekbaar paneel.
 - Verplaats, schaal, draai, kleur, dupliceer en rangschik elk object; de stijl volgt je selectie.
@@ -178,7 +179,7 @@ make setup && make bundle   # installers for this system land in target/release/
 | Bewerkbaar document bewaren | ⌥⌘S | Ctrl+Alt+S |
 | Rasterweergave / Infovenster | ⌘J / ⌘I | Ctrl+J / Ctrl+I |
 | Zoeken in een pdf | ⌘F | Ctrl+F |
-| Gereedschappen: selecteren, pijl, tekst, vorm, pen, verbergen, bijsnijden, stap | V A T R P B C N | V A T R P B C N |
+| Gereedschappen: selecteren, pijl, tekst, vorm, pen, verbergen, spotlight, bijsnijden, stap | V A T R P B L C N | V A T R P B L C N |
 | Alle sneltoetsen | ⌘/ | Ctrl+/ |
 
 <details>
