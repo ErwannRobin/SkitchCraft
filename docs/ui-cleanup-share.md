@@ -14,6 +14,9 @@ User requests (2026-11-22):
 
 > Changed by issue #306: the sheet below is now two sheets, Save As (formats) and Export (share tiles). See
 > "Save semantics" in [p0-completion.md](p0-completion.md).
+>
+> Added by issue #327: the destinations used most are one-click buttons next to Share and come first in the Export
+> sheet (`app/src/session/shareUsage.ts`). See the same section.
 
 ## Ownership
 
