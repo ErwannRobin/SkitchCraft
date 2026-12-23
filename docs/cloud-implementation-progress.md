@@ -72,7 +72,8 @@ Branch: `claude/wonderful-curie-d20feq`. Decision record: `docs/decisions.md` D2
 5. View = served GET (200/304) of page or raw; expiry +365 days; job guard (>10% and >50 due at once → stop).
 6. Rate limits counted in D1 `events` (salted IP hash, 30 days). Limits overridable with `SHARE_LIMITS`.
 7. `noindex` header + meta on pages and raw files; robots.txt does not block them.
-8. reqwest with `rustls-no-provider` + ring, like the updater: no new crate in the lock.
+8. reqwest with `rustls-no-provider`, like the updater. The provider is aws-lc-rs, with the post-quantum key exchange
+   X25519MLKEM768 offered first, installed once at the start of `run()` (`tls.rs`, issue #266); it was ring before.
 9. Linux key: private `0600` file in the app data folder (no Secret Service dependency).
 10. D1 databases are created by hand and their `database_id` is in `wrangler.jsonc`: `wrangler preview` refuses a D1
     binding without one.
