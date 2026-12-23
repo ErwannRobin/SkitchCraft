@@ -1,3 +1,5 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Annotation, Color } from '../lib/types';
 import { buildSidecar } from '../lib/cloud';
@@ -11,7 +13,8 @@ import { describeStep } from './historyLog';
 import { measureText } from './measure';
 import { restyleAnnotation, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
 import { selectionHandles } from './selection';
-import { clampDim, dimForNew, dimLayer, isSpotlight, restyleSpotlights, withLayerMates, type Spotlight } from './spotlight';
+import { SpotlightLayer } from './SpotlightLayer';
+import { clampDim, dimForNew, dimLayer, dimSlider, isDrawable, isSpotlight, joinDimLayer, pageTextUnderDim, restyleSpotlights, withLayerMates, type Spotlight } from './spotlight';
 import { DEFAULT_STYLE, PALETTE_TOOLS, SPOTLIGHT_DIM, TOOL_KEYS, TOOLS_WITH_VARIANTS } from './toolState';
 import { mapAnnotation, rotateAnnotation, scaleAnnotation } from './transform';
 
@@ -69,6 +72,107 @@ describe('dimLayer', () => {
     expect(dimForNew([], 0.4)).toBe(0.4);
     expect(dimForNew([box('r', 0, 0)], 0.4)).toBe(0.4);
     expect(dimForNew([spot('a', 0, 0, { dim: 0.8 })], 0.4)).toBe(0.8);
+  });
+});
+
+// the same cases as crates/sc-annotate/tests/spotlight.rs (`a_spotlight_that_cannot_be_drawn_is_neither_the_place_nor_the_strength`)
+describe('a spotlight that cannot be drawn', () => {
+  const bad = spot('bad', 0, 0, { bounds: { x: 0, y: 0, width: -5, height: 20 }, dim: 0.2 });
+  it('is one with bounds, a rotation or a strength that are not numbers, or a negative size', () => {
+    expect(isDrawable(spot('a', 0, 0))).toBe(true);
+    expect(isDrawable(spot('a', 0, 0, { bounds: { x: 0, y: 0, width: 0, height: 0 } }))).toBe(true); // empty: no hole, still the layer
+    expect(isDrawable(bad)).toBe(false);
+    expect(isDrawable(spot('a', 0, 0, { bounds: { x: 0, y: 0, width: 5, height: -1 } }))).toBe(false);
+    expect(isDrawable(spot('a', Number.NaN, 0))).toBe(false);
+    expect(isDrawable(spot('a', 0, 0, { bounds: { x: 0, y: 0, width: Number.POSITIVE_INFINITY, height: 5 } }))).toBe(false);
+    expect(isDrawable(spot('a', 0, 0, { dim: Number.NaN }))).toBe(false);
+    expect(isDrawable(spot('a', 0, 0, { rotation: Number.NaN }))).toBe(false);
+    // a file without a strength or a rotation has the defaults, as the exporter reads it
+    expect(isDrawable(JSON.parse('{"kind":"spotlight","id":"a","bounds":{"x":0,"y":0,"width":4,"height":4}}') as Spotlight)).toBe(true);
+    expect(isDrawable(JSON.parse('{"kind":"spotlight","id":"a"}') as Spotlight)).toBe(false);
+  });
+  it('is neither the place nor the strength of the layer, and no hole', () => {
+    const layer = dimLayer([bad, box('r', 0, 0), spot('b', 10, 10, { dim: 0.8 })])!;
+    expect(layer.at).toBe('b'); // over the rectangle, as exported
+    expect(layer.dim).toBe(0.8);
+    expect(layer.holes.map((h) => h.id)).toEqual(['b']);
+    expect(dimLayer([bad])).toBeNull();
+    expect(dimLayer([], bad)).toBeNull();
+    expect(dimForNew([bad], 0.4)).toBe(0.4);
+  });
+});
+
+describe('joinDimLayer (pasted and duplicated spotlights)', () => {
+  it('gives them the strength of the layer already there', () => {
+    const list = [spot('a', 0, 0, { dim: 0.7 })];
+    const added = [box('r', 0, 0), spot('p', 50, 0, { dim: 0.3, shape: 'ellipse' })];
+    const out = joinDimLayer(list, added);
+    expect(out).toMatchObject([{ id: 'r' }, { id: 'p', dim: 0.7, shape: 'ellipse' }]);
+    expect(out[0]).toBe(added[0]);
+    expect(added[1]).toMatchObject({ dim: 0.3 }); // not mutated
+    // deleting the original no longer changes the strength of the picture
+    expect(dimLayer(out)!.dim).toBe(0.7);
+  });
+  it('gives them one strength when the picture has no spotlight yet: the first one pasted', () => {
+    const out = joinDimLayer([box('r', 0, 0)], [spot('p', 0, 0, { dim: 0.3 }), spot('q', 50, 0, { dim: 0.8 })]);
+    expect(out).toMatchObject([{ id: 'p', dim: 0.3 }, { id: 'q', dim: 0.3 }]);
+  });
+  it('returns the same array when nothing changes', () => {
+    const same = [spot('p', 0, 0, { dim: 0.7 })], none = [box('r', 0, 0)];
+    expect(joinDimLayer([spot('a', 0, 0, { dim: 0.7 })], same)).toBe(same);
+    expect(joinDimLayer([spot('a', 0, 0, { dim: 0.7 })], none)).toBe(none);
+    expect(joinDimLayer([], none)).toBe(none);
+  });
+});
+
+describe('pageTextUnderDim (edited lines of a PDF page)', () => {
+  const line = (id: string): Annotation => ({
+    kind: 'text', id, position: { x: 0, y: 0 }, content: 'new', color: RED, size: 10, background: null,
+    line: { box: { x: 0, y: 0, width: 30, height: 12 }, baseline: 8, text: 'old', family: 'serif', bold: false, italic: false, paper: { r: 255, g: 255, b: 255, a: 255 } },
+  });
+  const label: Annotation = { kind: 'text', id: 't', position: { x: 0, y: 0 }, content: 'label', color: RED, size: 10, background: null };
+  it('puts a line edited after the spotlight under the dim layer: it is the page, not something drawn on it', () => {
+    const list = [box('r', 0, 0), spot('a', 0, 0), box('q', 0, 0), line('l1'), label, line('l2')];
+    const at = dimLayer(list)!.at;
+    expect(pageTextUnderDim(paintOrder(list), at).map((a) => a.id)).toEqual(['r', 'l1', 'l2', 'a', 'q', 't']);
+  });
+  it('leaves everything else where it is', () => {
+    const before = paintOrder([line('l1'), box('r', 0, 0), spot('a', 0, 0), label]);
+    expect(pageTextUnderDim(before, 'a')).toBe(before); // the line is under the layer already; a label stays over it
+    const none = paintOrder([box('r', 0, 0), line('l1')]);
+    expect(pageTextUnderDim(none, undefined)).toBe(none);
+    // the layer of a spotlight being drawn is over the whole list
+    expect(pageTextUnderDim(none, 'draft')).toBe(none);
+  });
+});
+
+describe('the strength slider', () => {
+  it('goes from 10 to 90 % in steps of 5', () => {
+    expect(dimSlider(55)).toEqual({ min: 10, max: 90, step: 5 });
+    expect(dimSlider(10)).toEqual({ min: 10, max: 90, step: 5 });
+    expect(dimSlider(90)).toEqual({ min: 10, max: 90, step: 5 });
+  });
+  it('shows the real value of a file outside that range or off those steps', () => {
+    expect(dimSlider(97)).toEqual({ min: 10, max: 97, step: 1 });
+    expect(dimSlider(100)).toEqual({ min: 10, max: 100, step: 5 });
+    expect(dimSlider(3)).toEqual({ min: 3, max: 90, step: 1 });
+    expect(dimSlider(0)).toEqual({ min: 0, max: 90, step: 5 });
+    expect(dimSlider(42)).toEqual({ min: 10, max: 90, step: 1 });
+    // every value the layer can have (0..1, as the exporter clamps it) is one the slider can show
+    for (let pct = 0; pct <= 100; pct++) {
+      const { min, max, step } = dimSlider(pct);
+      expect(pct >= min && pct <= max && (pct - min) % step === 0).toBe(true);
+    }
+  });
+});
+
+describe('the mask of the layer', () => {
+  it('has an id that `url(#…)` can always name, whatever the id of the spotlight', () => {
+    const layer = dimLayer([spot('a) b"<', 0, 0)])!;
+    const svg = renderToStaticMarkup(createElement('svg', null, createElement(SpotlightLayer, { layer, area: { x: 0, y: 0, width: 100, height: 50 } })));
+    const id = /<mask id="([^"]*)"/.exec(svg)?.[1];
+    expect(id).toMatch(/^spot-[A-Za-z0-9_-]+$/);
+    expect(svg).toContain(`mask="url(#${id})"`);
   });
 });
 

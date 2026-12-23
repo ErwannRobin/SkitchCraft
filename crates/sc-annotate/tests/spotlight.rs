@@ -1,7 +1,8 @@
 //! Spotlight: one dim layer for the whole picture, with a hole for every spotlight.
 
 use sc_annotate::{
-    Annotation, Color, DEFAULT_SPOTLIGHT_DIM, FontSet, Rect, RenderReport, SpotlightShape, render,
+    Annotation, Color, DEFAULT_SPOTLIGHT_DIM, FontSet, Rect, RedactionMethod, RedactionShape,
+    RenderReport, SpotlightShape, dim_layer_at, render,
 };
 
 const GREY: u8 = 200;
@@ -293,6 +294,158 @@ fn invalid_spotlights_are_skipped_with_a_warning() {
     assert_eq!(px(&b, w, 15, 10), BRIGHT);
     assert_eq!(px(&b, w, 2, 2), HALF, "the invalid ones cut no hole");
     assert_eq!(px(&b, w, 30, 10), HALF);
+}
+
+// The same case as app/src/annotate/spotlight.test.ts ("a spotlight that cannot be drawn"): both sides must agree on
+// where the layer is and how strong.
+#[test]
+fn a_spotlight_that_cannot_be_drawn_is_neither_the_place_nor_the_strength() {
+    let (w, h) = (40u32, 20u32);
+    let list = [
+        spot("bad", r(0.0, 0.0, -5.0, 20.0), SpotlightShape::Rect, 0.2),
+        red_box("r", r(0.0, 0.0, 10.0, 10.0)),
+        spot("b", r(20.0, 5.0, 10.0, 10.0), SpotlightShape::Rect, 0.8),
+    ];
+    assert_eq!(dim_layer_at(&list), Some(2));
+    let mut b = canvas(w, h);
+    let report = run(w, h, &mut b, &list);
+    assert_eq!(report.drawn, 2);
+    assert_eq!(report.warnings.len(), 1, "{:?}", report.warnings);
+    // the layer is over the rectangle, at 80 %
+    assert_eq!(px(&b, w, 5, 5), [51, 0, 0, 255]);
+    assert_eq!(px(&b, w, 15, 15), [40, 40, 40, 255]);
+    assert_eq!(px(&b, w, 25, 10), BRIGHT);
+
+    assert_eq!(dim_layer_at(&list[..2]), None);
+    assert_eq!(dim_layer_at(&[]), None);
+    let nan = |dim, rotation| Annotation::Spotlight {
+        id: "n".into(),
+        bounds: r(0.0, 0.0, 5.0, 5.0),
+        shape: SpotlightShape::Rect,
+        dim,
+        rotation,
+    };
+    let ok = spot("ok", r(0.0, 0.0, 5.0, 5.0), SpotlightShape::Rect, 0.5);
+    for bad in [
+        nan(f64::NAN, 0.0),
+        nan(0.5, f64::NAN),
+        spot("n", r(f64::NAN, 0.0, 5.0, 5.0), SpotlightShape::Rect, 0.5),
+        spot(
+            "n",
+            r(0.0, 0.0, f64::INFINITY, 5.0),
+            SpotlightShape::Rect,
+            0.5,
+        ),
+        spot("n", r(0.0, 0.0, 5.0, -1.0), SpotlightShape::Rect, 0.5),
+    ] {
+        assert_eq!(dim_layer_at(&[bad, ok.clone()]), Some(1));
+    }
+    // an empty area can be drawn (it leaves nothing bright): it is the layer
+    let empty = spot("e", r(0.0, 0.0, 0.0, 0.0), SpotlightShape::Rect, 0.5);
+    assert_eq!(dim_layer_at(&[empty, ok]), Some(0));
+}
+
+fn redaction(method: RedactionMethod, shape: RedactionShape) -> Annotation {
+    Annotation::Redaction {
+        id: "x".into(),
+        bounds: r(8.0, 8.0, 16.0, 8.0),
+        method,
+        shape,
+    }
+}
+/// A picture with something to hide: a different colour for every pixel.
+fn busy(w: u32, h: u32) -> Vec<u8> {
+    (0..h)
+        .flat_map(|y| {
+            (0..w).flat_map(move |x| [(x * 6) as u8, (y * 9) as u8, ((x + y) * 3) as u8, 255])
+        })
+        .collect()
+}
+
+#[test]
+fn the_dim_goes_over_redacted_pixels_and_redactions_stay_verified() {
+    let (w, h) = (40u32, 24u32);
+    let spotlight = spot("s", r(30.0, 2.0, 8.0, 8.0), SpotlightShape::Rect, 0.5);
+    for (method, shape) in [
+        (RedactionMethod::Pixelate, RedactionShape::Rect),
+        (RedactionMethod::Pixelate, RedactionShape::Ellipse),
+        (RedactionMethod::Solid, RedactionShape::Rect),
+    ] {
+        // the redaction alone, then with a spotlight (before or after it in the list: redactions are always under)
+        let mut hidden = busy(w, h);
+        let alone = run(w, h, &mut hidden, &[redaction(method, shape)]);
+        assert!(alone.redactions_verified);
+        for list in [
+            vec![redaction(method, shape), spotlight.clone()],
+            vec![spotlight.clone(), redaction(method, shape)],
+        ] {
+            let mut b = busy(w, h);
+            let report = run(w, h, &mut b, &list);
+            assert!(report.redactions_verified, "{method:?}");
+            assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+            for y in 0..h {
+                for x in 0..w {
+                    let p = px(&hidden, w, x, y);
+                    let inside = (30..38).contains(&x) && (2..10).contains(&y);
+                    let half = |v: u8| (f32::from(v) * 0.5).round() as u8;
+                    let want = if inside {
+                        p
+                    } else {
+                        [half(p[0]), half(p[1]), half(p[2]), 255]
+                    };
+                    assert_eq!(px(&b, w, x, y), want, "{method:?} at {x},{y}");
+                }
+            }
+            if method == RedactionMethod::Solid {
+                assert_eq!(px(&b, w, 12, 12), [0, 0, 0, 255]);
+            } else {
+                // what is under the redaction is the pixelated picture, not the original one
+                assert_ne!(px(&hidden, w, 12, 12), px(&busy(w, h), w, 12, 12));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_spotlight_past_the_edges_or_empty_never_panics() {
+    let (w, h) = (20u32, 20u32);
+    let render_one = |bounds: Rect, shape: SpotlightShape| {
+        let mut b = canvas(w, h);
+        let report = run(w, h, &mut b, &[spot("s", bounds, shape, 0.5)]);
+        assert_eq!(report.drawn, 1);
+        assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+        b
+    };
+    // partly outside: only the part on the picture stays bright
+    let b = render_one(r(-10.0, -10.0, 20.0, 20.0), SpotlightShape::Rect);
+    assert_eq!(px(&b, w, 4, 4), BRIGHT);
+    assert_eq!(px(&b, w, 8, 8), BRIGHT);
+    assert_eq!(px(&b, w, 15, 15), HALF);
+    assert_eq!(px(&b, w, 4, 15), HALF);
+    let b = render_one(r(-10.0, -10.0, 20.0, 20.0), SpotlightShape::Ellipse);
+    assert_eq!(px(&b, w, 2, 2), BRIGHT);
+    assert_eq!(px(&b, w, 8, 8), HALF, "past the ellipse, inside its box");
+    assert_eq!(px(&b, w, 15, 15), HALF);
+    for shape in [SpotlightShape::Rect, SpotlightShape::Ellipse] {
+        // fully outside, very far outside, and with no size: everything is darkened
+        for bounds in [
+            r(30.0, 30.0, 10.0, 10.0),
+            r(-50.0, 5.0, 10.0, 10.0),
+            r(1e12, -1e12, 1e12, 1e12),
+            r(5.0, 5.0, 0.0, 0.0),
+            r(5.0, 5.0, 0.0, 10.0),
+            r(5.0, 5.0, 10.0, 0.0),
+        ] {
+            let b = render_one(bounds, shape);
+            assert!(
+                b.as_chunks::<4>().0.iter().all(|p| *p == HALF),
+                "{bounds:?} {shape:?}"
+            );
+        }
+    }
+    // larger than the picture: nothing is darkened
+    let b = render_one(r(-5.0, -5.0, 100.0, 100.0), SpotlightShape::Rect);
+    assert!(b.as_chunks::<4>().0.iter().all(|p| *p == BRIGHT));
 }
 
 #[test]
