@@ -286,6 +286,7 @@ const strings: Record<string, string> = {
   "Dismiss notification": "Chiudi notifica",
   "{n} notifications": "{n} notifiche",
   "Clear all": "Cancella tutto",
+  "All notifications": "Tutte le notifiche",
   "Rotation": "Rotazione",
   "Options": "Opzioni",
   "Crop options": "Opzioni di ritaglio",
