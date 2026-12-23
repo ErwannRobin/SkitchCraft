@@ -4,8 +4,8 @@
 // The step marker tool shows the number the next click places.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type PointerEvent as RPointerEvent } from 'react';
 import { t } from '../i18n';
-import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, SPOTLIGHT_DIM, STAMPS, type AnnotatorApi, type PlaceItem, type SpotlightVariant, type StampId } from '../annotate/toolState';
-import { dimLayer } from '../annotate/spotlight';
+import { CROP_RATIOS, OUTLINE_CHOICES, PALETTE, STAMPS, type AnnotatorApi, type PlaceItem, type SpotlightVariant, type StampId } from '../annotate/toolState';
+import { dimLayer, dimSlider } from '../annotate/spotlight';
 import type { Annotation, Color, Rect } from '../lib/types';
 import { EyeOffIcon, GlyphIcon, ImageCommandIcon, Svg, TrashIcon } from './icons';
 import { isLinkNote } from '../viewer/pdfLinks';
@@ -369,6 +369,7 @@ function ImageOpacity({ annot, image }: { annot: AnnotatorApi; image: Extract<An
  */
 function SpotlightChoices({ annot, shape }: { annot: AnnotatorApi; shape: SpotlightVariant | null }) {
   const pct = Math.round((dimLayer(annot.annotations)?.dim ?? annot.style.spotlightDim) * 100);
+  const range = dimSlider(pct); // the real value, also when a file has one outside 10–90 % or off the 5 % steps
   return (
     <>
       <div className="ctx-group" role="radiogroup" aria-label={t('Shape')}>
@@ -379,7 +380,7 @@ function SpotlightChoices({ annot, shape }: { annot: AnnotatorApi; shape: Spotli
       </div>
       <label className="ctx-group" title={t('Dimming')}>
         <span className="ctx-cap">{t('Dimming')}</span>
-        <input type="range" className="ctx-range" min={SPOTLIGHT_DIM.min * 100} max={SPOTLIGHT_DIM.max * 100} step={5} value={pct} aria-label={t('Dimming')} aria-valuetext={`${pct} %`}
+        <input type="range" className="ctx-range" min={range.min} max={range.max} step={range.step} value={pct} aria-label={t('Dimming')} aria-valuetext={`${pct} %`}
           onChange={(e) => annot.setStyle({ spotlightDim: Number(e.target.value) / 100 })} />
         <span className="ctx-cap" aria-hidden="true">{pct} %</span>
       </label>

@@ -19,7 +19,7 @@ pub use model::{
     Annotation, Color, DEFAULT_SPOTLIGHT_DIM, Point, Rect, RedactionMethod, RedactionShape,
     SpotlightShape, StampSymbol, Stroke,
 };
-pub use raster::{MAX_ANNOTATIONS, RenderReport, render};
+pub use raster::{MAX_ANNOTATIONS, RenderReport, dim_layer_at, render};
 pub use text::FontSet;
 
 /// Errors returned by this crate.

@@ -485,7 +485,8 @@ fn poly(points: &[(f32, f32)], close: bool) -> Option<sk::Path> {
 /// Pass 0 draws the image layers (array order), which are part of the picture; pass 1 applies every pixelate and then
 /// every solid redaction (array order each) and then verifies every solid one; pass 2 draws all other annotations in
 /// array order, so a redaction never alters an annotation. The spotlights share one dim layer, drawn in pass 2 where
-/// the first of them is in the array: it darkens what was drawn before it, once, with a hole for every spotlight. With
+/// the first of them is in the array ([`dim_layer_at`]: one that cannot be drawn does not count): it darkens what was
+/// drawn before it, once, with a hole for every spotlight. With
 /// an empty [`FontSet`], text and marker numbers are skipped with a warning. Invalid
 /// geometry (NaN, negative sizes, ...) is skipped with a warning, never a panic.
 /// Note: converting through premultiplied alpha may change RGB of pixels whose
@@ -591,6 +592,17 @@ pub fn render(
         dst.copy_from_slice(&[c.red(), c.green(), c.blue(), c.alpha()]);
     }
     Ok(report)
+}
+
+/// Index of the spotlight the dim layer of `annotations` is drawn at and takes its strength from: the first one that
+/// can be drawn. A spotlight with bounds, a rotation or a strength that are not finite, or with a negative size, is
+/// skipped by [`render`] and counts for nothing here either. `None`: the picture has no dim layer.
+///
+/// The app follows the same rule on screen (`app/src/annotate/spotlight.ts`, `dimLayer`).
+pub fn dim_layer_at(annotations: &[Annotation]) -> Option<usize> {
+    annotations
+        .iter()
+        .position(|a| matches!(a, Annotation::Spotlight { .. }) && spotlight_hole(a).is_ok())
 }
 
 /// The bright area of a spotlight: its outline and rotation, `None` when the area is empty (nothing stays bright).

@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useId } from 'react';
 import type { Rect } from '../lib/types';
 import { pivotOf, rotationOf } from './geometry';
 import type { DimLayer } from './spotlight';
@@ -9,7 +9,8 @@ import type { DimLayer } from './spotlight';
  * holes join and nothing is darkened twice: the same picture as the exporter's `dim_layer` (crates/sc-annotate).
  */
 export const SpotlightLayer = memo(function SpotlightLayer({ layer, area }: { layer: DimLayer; area: Rect }) {
-  const id = `spot-${layer.at}`;
+  // not the annotation's id: one written by hand may hold what `url(#…)` cannot (a space, a parenthesis)
+  const id = `spot-${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
   return (
     <g className="spotlight-dim">
       <mask id={id} maskUnits="userSpaceOnUse" x={area.x} y={area.y} width={area.width} height={area.height}>

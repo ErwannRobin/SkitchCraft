@@ -26,7 +26,7 @@ import { sizeContext, sizeSubject } from '../ui/sizeGlyphs';
 import { movingBox, snapMove, snapResize, snapScale, snapTargets, SNAP_TOLERANCE_PX, type SnapGuide, type SnapTarget } from './snap';
 import { sameColor } from '../ui/color';
 import { convertBoxShape, resizeAnnotation, restyleAnnotation, stepAnnotationSize, styleOfAnnotation, toolStyleFromAnnotation } from './restyle';
-import { dimForNew, restyleSpotlights, withLayerMates } from './spotlight';
+import { dimForNew, joinDimLayer, restyleSpotlights, withLayerMates } from './spotlight';
 import {
   applyHandleDrag, hitSelectionHandle, marqueeIds, scaleAnchor, scaleFactor, selectionCentre, selectionFrame, selectionHandles, snapBoxRatio, snapLineAngle, type HandleDrag, type HandleKind,
 } from './selection';
@@ -800,7 +800,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
     const ids = new Set(selR.current), off = 2 * baseWidth();
     const copies = keepRedactionsInside(hR.current.list.filter((a) => ids.has(a.id)).map((a) => ({ ...translateAnnotation(a, off, off), id: newId() })), docR.current, 'move');
     if (!copies.length) return;
-    push((l) => [...l, ...copies]);
+    push((l) => [...l, ...joinDimLayer(l, copies)]); // one dim layer, one strength
     setSel(copies.map((c) => c.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [push, setSel]);
@@ -869,7 +869,7 @@ export function useAnnotator(navDoc: ImageSummary | null) {
   const insertAnnotations = useCallback((list: Annotation[], select = true) => {
     if (!list.length) return;
     setAnnotationsHidden(false);
-    push((l) => [...l, ...list]);
+    push((l) => [...l, ...joinDimLayer(l, list)]); // a pasted spotlight takes the strength of the picture's dim layer
     if (select) { setTool('select'); setSel(list.map((a) => a.id)); } // setTool closes a crop draft and drops a pixel selection
   }, [push, setSel, setTool, setAnnotationsHidden]);
 

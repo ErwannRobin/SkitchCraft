@@ -89,6 +89,21 @@ impl PdfLineEdit {
     }
 }
 
+/// The objects of a page that is saved as a picture: `annotations` and the edited lines (`edits`) as plain objects.
+/// The lines are the page's own content: they go under the spotlights' dim layer (just before the spotlight it is drawn
+/// at), as on a page that keeps its text, where they are written under everything drawn on it, and as on screen.
+/// Without a dim layer they come last, as before.
+pub fn with_baked_edits(annotations: &[Annotation], edits: &[PdfLineEdit]) -> Vec<Annotation> {
+    let at = sc_annotate::dim_layer_at(annotations).unwrap_or(annotations.len());
+    let baked = edits.iter().enumerate().flat_map(|(n, e)| e.baked(n));
+    annotations[..at]
+        .iter()
+        .cloned()
+        .chain(baked)
+        .chain(annotations[at..].iter().cloned())
+        .collect()
+}
+
 /// What a save could not do exactly for edited lines (shown to the user as a note; the save itself went through).
 #[derive(Debug, Default, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -150,5 +165,83 @@ mod tests {
             1,
             "a deleted line leaves only its paper"
         );
+    }
+
+    fn spotlight(id: &str, x: f64, width: f64) -> Annotation {
+        serde_json::from_value(serde_json::json!({"kind": "spotlight", "id": id,
+            "bounds": {"x": x, "y": 0, "width": width, "height": 10}, "dim": 0.5}))
+        .unwrap()
+    }
+    fn label(id: &str) -> Annotation {
+        serde_json::from_value(serde_json::json!({"kind": "rect", "id": id,
+            "bounds": {"x": 30, "y": 0, "width": 4, "height": 4}, "stroke": null,
+            "fill": {"r": 255, "g": 0, "b": 0, "a": 255}, "cornerRadius": 0}))
+        .unwrap()
+    }
+    fn ids(list: &[Annotation]) -> Vec<String> {
+        list.iter()
+            .map(|a| {
+                serde_json::to_value(a).unwrap()["id"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn baked_lines_go_under_the_dim_layer_of_the_spotlights() {
+        let e: PdfLineEdit = serde_json::from_str(JSON).unwrap();
+        let edits = [e.clone(), e];
+        // the layer is drawn at the first spotlight that can be drawn: the lines come just before it
+        let list = [
+            label("r"),
+            spotlight("bad", 0.0, -5.0),
+            label("q"),
+            spotlight("a", 0.0, 10.0),
+            label("top"),
+            spotlight("b", 50.0, 10.0),
+        ];
+        assert_eq!(
+            ids(&with_baked_edits(&list, &edits)),
+            [
+                "r",
+                "bad",
+                "q",
+                "pdf-line-0-paper",
+                "pdf-line-0-text",
+                "pdf-line-1-paper",
+                "pdf-line-1-text",
+                "a",
+                "top",
+                "b"
+            ]
+        );
+        // no dim layer: over everything, as before
+        let plain = [label("r"), spotlight("bad", 0.0, -5.0)];
+        assert_eq!(
+            ids(&with_baked_edits(&plain, &edits[..1])),
+            ["r", "bad", "pdf-line-0-paper", "pdf-line-0-text"]
+        );
+        assert_eq!(ids(&with_baked_edits(&[], &edits[..1])).len(), 2);
+        assert!(with_baked_edits(&plain, &[]).len() == 2);
+    }
+
+    #[test]
+    fn an_edited_line_of_a_page_saved_as_a_picture_is_dimmed_like_the_page() {
+        // the paper of the line (250) lies outside the spotlight: darkened like the page around it, not left bright
+        let mut e: PdfLineEdit = serde_json::from_str(JSON).unwrap();
+        e.text.clear();
+        let (w, h) = (120u32, 50u32);
+        let mut pixels = [200u8, 200, 200, 255].repeat((w * h) as usize);
+        let list = with_baked_edits(&[spotlight("a", 0.0, 8.0)], &[e]);
+        sc_annotate::render(w, h, &mut pixels, &list, &sc_annotate::FontSet::empty()).unwrap();
+        let px = |x: u32, y: u32| {
+            let i = ((y * w + x) * 4) as usize;
+            [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]]
+        };
+        assert_eq!(px(4, 4), [200, 200, 200, 255], "inside the spotlight");
+        assert_eq!(px(60, 45), [100, 100, 100, 255], "the page");
+        assert_eq!(px(60, 30), [125, 125, 125, 255], "the edited line");
     }
 }
