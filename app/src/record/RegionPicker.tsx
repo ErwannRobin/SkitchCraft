@@ -1,7 +1,8 @@
 // One transparent full-screen window per monitor (label `rec-region-<n>`) where the area of a screen recording or of a
 // screenshot is dragged, or where a window is clicked (the window under the pointer is outlined). A screenshot also
 // offers the last area: a click on it or Enter captures it again, a drag moves it, Esc takes it away; and Space goes
-// from an area to a window and back (not for a scrolling capture). During a drag, Shift gives the area a common shape and Space held moves it.
+// from an area to a window and back (not for a scrolling capture, nor for a window that is
+// then made an exact size). During a drag, Shift gives the area a common shape and Space held moves it.
 // Esc or a right click cancels; releasing the mouse after a drag picks the area.
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
@@ -58,6 +59,10 @@ export function hintPlace(r: PickedRect, w: number, h: number): Pt {
   return { x, y: Math.max(16, r.y + r.h / 2 - HINT_ROOM / 2) };
 }
 
+function sizedHint(capture: boolean, [w, h]: [number, number]): string {
+  return capture ? t('Click a window to capture it at {w} × {h}. Esc cancels.', { w, h }) : t('Click a window to record it at {w} × {h}. Esc cancels.', { w, h });
+}
+
 export function RegionPicker({ backend }: { backend: Backend }) {
   // a window is clicked: the windows to pick from (null: a region is dragged, or the list is on its way)
   const [windows, setWindows] = useState<PickWindow[] | null>(null);
@@ -70,7 +75,7 @@ export function RegionPicker({ backend }: { backend: Backend }) {
     let asked = 0;
     const load = () => {
       const n = ++asked;
-      void backend.regionOffer().catch(() => ({ capture: false, scroll: false, window: false, switch: false, again: false, last: null })).then((o) => {
+      void backend.regionOffer().catch(() => ({ capture: false, scroll: false, window: false, switch: false, sized: null, again: false, last: null })).then((o) => {
         if (n !== asked) return;
         setOffer(o);
         if (o.window) { setStart(null); setEnd(null); }
@@ -155,12 +160,13 @@ export function RegionPicker({ backend }: { backend: Backend }) {
         {hover && (
           <div className="rec-region-box" style={{ left: hover.rect.x, top: hover.rect.y, width: hover.rect.w, height: hover.rect.h }}>
             <Corners />
-            {hover.title && <span className="rec-window-title">{hover.title}</span>}
+            {(hover.title || offer.sized) && <span className="rec-window-title">{[hover.title, offer.sized?.join(' × ')].filter(Boolean).join(' · ')}</span>}
           </div>
         )}
         {(!hover || offer.switch) && (
           <div className={`rec-region-hint keys${hover ? ' low' : ''}`}>
-            {offer.capture ? t('Click a window to capture it. Esc cancels.') : t('Click a window to record it. Esc cancels.')}
+            {offer.sized ? sizedHint(offer.capture, offer.sized)
+              : offer.capture ? t('Click a window to capture it. Esc cancels.') : t('Click a window to record it. Esc cancels.')}
             {offer.switch && <span>{t('Press Space to choose an area.')}</span>}
           </div>
         )}

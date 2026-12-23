@@ -166,7 +166,7 @@ export interface CaptureCapabilities {
   /** True when an area can be captured as one tall picture while it scrolls (macOS, advanced mode). */
   scrollCapture?: boolean;
 }
-/** A window that "Capture sized window" offers: the system's id for it and its name ("App — Title"). */
+/** A window that "Capture sized window" lists: the system's id for it and its name ("App — Title"). */
 export interface SizableWindow { id: number; title: string }
 /** A capture at an asked size. `exact` is false when the app kept its window at another size. */
 export interface SizedCapture { summary: ImageSummary; exact: boolean }
@@ -193,9 +193,10 @@ export type PointerAt = { x: number; y: number } | null;
 /** A window a region overlay offers when a window is recorded: its rectangle in that overlay's CSS pixels. */
 export interface PickWindow { id: number; rect: { x: number; y: number; w: number; h: number }; title: string }
 /** What an overlay picks for: a screenshot (`capture`; `scroll`: a scrolling one) or a recording. `window`: a window is clicked, not a region dragged;
- *  `switch`: Space goes from one to the other. `again`: the last captured area can be
+ *  `switch`: Space goes from one to the other. `sized`: the clicked window is made this
+ *  size first (width and height in pixels). `again`: the last captured area can be
  *  captured again; `last`: where it is on this overlay, in its CSS pixels (null: on another screen). */
-export interface RegionOffer { capture: boolean; scroll: boolean; window: boolean; switch: boolean; again: boolean; last: PickedRect | null }
+export interface RegionOffer { capture: boolean; scroll: boolean; window: boolean; switch: boolean; sized: [number, number] | null; again: boolean; last: PickedRect | null }
 /** What is missing for screen recording, and how to install it (`missing` empty: nothing to install). */
 export interface RecordSetup {
   missing: string[]; command: string | null; canInstall: boolean; downloadUrl: string | null;

@@ -1,7 +1,7 @@
 // Platform integration: capture, clipboard paste, settings, menus, windows, recents (docs/p0-completion.md "usePlatform").
 // Owner: platform UI agent. App.tsx (session UI agent) consumes this interface; keep it stable (optional members only).
 import { createElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { errorMessage, type Backend } from '../lib/backend';
+import { errorMessage, type Backend, type SizedRecord } from '../lib/backend';
 import { t } from '../i18n';
 import { displayShortcut, isMacPlatform } from '../lib/shortcuts';
 import type { CaptureCapabilities, CaptureMode, CaptureShortcuts, ImageSummary, RecentFile } from '../lib/types';
@@ -12,7 +12,6 @@ import { PlatformUI } from './PlatformUI';
 import { COPY_CAPTURE_PREF, SYSTEM_PICKER_PREF } from './SettingsSheet';
 import { migrateLegacyRecents } from './recents';
 import { loadRecordOptions } from '../record/studio';
-import type { SizedRequest } from './SizedCaptureSheet';
 import type { TimedChoice } from './timedCapture';
 
 export type Notify = (type: NotifyType, title: string, detail?: string, action?: { label: string; run(): void }) => void;
@@ -268,7 +267,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
       { label: 'Open System Settings', run: () => { void backend.requestResizeAccess().catch((e) => fail('Could not open System Settings', e)); } });
   }, [backend, fail, notify]);
 
-  const runSized = useCallback((r: SizedRequest) => {
+  const runSized = useCallback((r: SizedRecord) => {
     setSizedOpen(null);
     if (capturingRef.current) return;
     capturingRef.current = 'window';
@@ -277,6 +276,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
         setCapturing('window'); setSizedRunning(true);
         const hide = (await backend.prefGet<boolean>('capture.hideWindow')) ?? true;
         const res = await backend.captureWindowAtSize(r.id, r.width, r.height, r.restore, hide);
+        if (!res) return;
         const copied = await copyCapture(res.summary);
         if (!await hostRef.current.showDocument(res.summary, 'capture')) return;
         if (res.exact) {
@@ -327,8 +327,8 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   const captureScrollingRef = useRef(captureScrolling); captureScrollingRef.current = captureScrolling;
 
   /** Screen recording: runs until stopped (the recording bar, the status below, or a capture shortcut), then opens the video.
-   *  `sized`: "Record sized window", that window made that size first. */
-  const record = useCallback((mode: CaptureMode, sized?: SizedRequest) => {
+   *  `sized`: "Record sized window", that window is made that size first. */
+  const record = useCallback((mode: CaptureMode, sized?: SizedRecord) => {
     if (capturingRef.current) return;
     // tools missing (no recorder found): help install them first
     if (capsRef.current && capsRef.current.videoModes.length === 0) { setSetup(mode); return; }
@@ -510,7 +510,7 @@ export function usePlatform(backend: Backend, host: PlatformHost): Platform {
   }, [capabilities]);
   const ui = createElement(PlatformUI, {
     backend, capabilities, mac, capturing, systemTool, onCancelCapture: sizedRunning ? undefined : cancelCapture,
-    sizedOpen, onSizedCapture: (r: SizedRequest) => {
+    sizedOpen, onSizedCapture: (r: SizedRecord) => {
       if (sizedOpen === 'record') { setSizedOpen(null); recordRef.current('window', r); } else runSized(r);
     }, onSizedClose: () => setSizedOpen(null),
     timedOpen: timedOpen && { modes: captureModes, picksFirst: timedOpen.system ? [] : screens > 1 ? captureModes : captureModes.filter((m) => m !== 'screen') },

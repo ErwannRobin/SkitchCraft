@@ -106,6 +106,9 @@ the built-in `mpeg4`.
 - Screenshots use the same overlays (`Picking` in `record.rs`, `region_offer`, `region_moved`, `region_escape`,
   `region_switch`, `region_dragging`, `capture_region_again`; decision D13): neither starts while the other is on. On
   macOS, where the overlays are not focused, Space and Enter are global shortcuts while picking, like Esc.
+- "Capture sized window" and "Record sized window" pick their window there too (`pick_sized_window`; `region_offer`'s
+  `sized` is the asked size), or take one chosen by name in the sheet (`sizable_windows`, for a window that others cover), then
+  resize it (`sc_capture::sized`).
 
 ## Not verified on real hardware yet
 

@@ -19,8 +19,8 @@ import { readZip } from './web/zip';
 import { batchResultsFromWire, folderFromWire, foldersFromWire, listPageFromWire, publicationFromWire, publicationsFromWire, tagFromWire, tagsFromWire, type CloudBackend, type FactsChange, type ListPageQuery, type Published, type UploadProgress, uploadProgressFromWire, type Sidecar, type WireAccount, type WireConfig, type WireSignIn } from './cloud';
 
 /** A system sharing service for a picture: its title (what `shareFile` takes) and its icon as a PNG data URL. */
-/** "Record sized window": the window `id` made `width` x `height` pixels of video (`record_screen`'s `sized`). */
-export interface SizedRecord { id: number; width: number; height: number; restore: boolean }
+/** A sized capture or recording: the window `id` of `sizableWindows` (null: the window the user clicks), made `width` x `height` pixels of video (`record_screen`'s `sized`). */
+export interface SizedRecord { id: number | null; width: number; height: number; restore: boolean }
 
 export interface ShareService { title: string; icon: string | null }
 /** A cloud provider's local folder: saving there uploads the file. */
@@ -244,10 +244,10 @@ export interface Backend {
   captureScreen(mode: CaptureMode, hideWindow: boolean, delay?: number, systemPicker?: boolean): Promise<ImageSummary | null>;
   /** This window as it is on screen (for a bug report), as a new document. */
   captureAppWindow(): Promise<ImageSummary | null>;
-  /** Other apps' windows that "Capture sized window" can resize, front to back. */
+  /** The windows that a sized capture or recording can resize, front to back, those covered by others too. */
   sizableWindows(): Promise<SizableWindow[]>;
-  /** Resizes the window so its capture is `width` x `height` pixels, captures it (as a new document) and, with `restore`, gives it its size back. */
-  captureWindowAtSize(id: number, width: number, height: number, restore: boolean, hideWindow: boolean): Promise<SizedCapture>;
+  /** "Capture sized window": the window `id`, or without one the window the user clicks on the picker (resolves with null when dismissed). Resizes that window so its capture is `width` x `height` pixels, captures it (as a new document) and, with `restore`, gives it its size back. */
+  captureWindowAtSize(id: number | null, width: number, height: number, restore: boolean, hideWindow: boolean): Promise<SizedCapture | null>;
   /** Scrolling capture (macOS): the user drags the area that scrolls, then the app scrolls it to its end (or
    *  the user does by hand, until Done in the panel beside it); the tall picture opens as a new document. null when the picker was dismissed or the capture cancelled. */
   captureScrolling(hideWindow: boolean): Promise<ScrollCapture | null>;
@@ -702,7 +702,7 @@ class TauriBackend implements Backend {
   captureScreen(mode: CaptureMode, hideWindow: boolean, delay?: number, systemPicker?: boolean) { return this.inv!<ImageSummary | null>('capture_screen', { mode, hideWindow, delay, systemPicker }); }
   captureAppWindow() { return this.inv!<ImageSummary | null>('capture_app_window', {}); }
   sizableWindows() { return this.inv!<SizableWindow[]>('sizable_windows', {}); }
-  captureWindowAtSize(id: number, width: number, height: number, restore: boolean, hideWindow: boolean) { return this.inv!<SizedCapture>('capture_window_at_size', { id, width, height, restore, hideWindow }); }
+  captureWindowAtSize(id: number | null, width: number, height: number, restore: boolean, hideWindow: boolean) { return this.inv!<SizedCapture | null>('capture_window_at_size', { id, width, height, restore, hideWindow }); }
   captureScrolling(hideWindow: boolean) { return this.inv!<ScrollCapture | null>('capture_scrolling', { hideWindow }); }
   scrollCaptureInfo() { return this.inv!<ScrollInfo | null>('scroll_capture_info', {}); }
   onScrollProgress(cb: (info: ScrollInfo) => void) { return this.listenHere<ScrollInfo>('scroll-progress', cb); }
@@ -1788,8 +1788,8 @@ class MockBackend implements Backend {
   async sizableWindows(): Promise<SizableWindow[]> {
     return [{ id: 101, title: 'Browser — Start page' }, { id: 102, title: 'Notes' }, { id: 103, title: 'Terminal — bash' }];
   }
-  /** Mock: the terminal keeps its own size (whole characters), like a real one. */
-  async captureWindowAtSize(id: number, width: number, height: number): Promise<SizedCapture> {
+  /** Mock: no picker; the terminal keeps its own size (whole characters), like a real one. */
+  async captureWindowAtSize(id: number | null, width: number, height: number): Promise<SizedCapture | null> {
     if ((await this.capturePermission()) === 'denied') throw { code: 'permission_denied', message: 'screen recording permission is not granted' };
     if (this.store.get('resizeDenied', false)) throw { code: 'resize_denied', message: "this app may not resize other apps' windows" };
     const exact = id !== 103;
@@ -1856,7 +1856,7 @@ class MockBackend implements Backend {
     document.addEventListener('mouseleave', out);
     return Promise.resolve(() => { window.removeEventListener('mousemove', move); document.removeEventListener('mouseleave', out); });
   }
-  /** Mock: `?window=rec-region-0&pickWindow=1` previews the window picker with two fake windows. */
+  /** Mock: `?window=rec-region-0&pickWindow=1` previews the window picker with two fake windows, `&size=1280,800` for a window made that size. */
   async recordWindows(): Promise<PickWindow[] | null> {
     if (!this.mockPicksWindow()) return null;
     return [{ id: 1, rect: { x: 120, y: 80, w: 640, h: 420 }, title: 'Safari — Start' }, { id: 2, rect: { x: 520, y: 300, w: 700, h: 380 }, title: 'Terminal' }];
@@ -1873,7 +1873,9 @@ class MockBackend implements Backend {
     }
     const capture = q.get('capture') === '1', window = this.mockPicksWindow(), last = window ? null : this.mockRegion;
     const scroll = q.get('pickScroll') === '1';
-    return { capture, scroll, window, switch: capture && !scroll, again: !!last, last };
+    const [sw, sh] = (q.get('size') ?? '').split(',').map(Number);
+    const sized: [number, number] | null = sh > 0 ? [sw, sh] : null;
+    return { capture, scroll, window, switch: capture && !scroll && !sized, sized, again: !!last, last };
   }
   async regionMoved(dx: number, dy: number) {
     const r = this.mockRegion;
