@@ -140,7 +140,9 @@ export type CaptureMode = 'screen' | 'window' | 'region';
 /** What a screen recording does now. */
 export type RecordPhase = 'recording' | 'pausing' | 'paused' | 'resuming' | 'stopping';
 /** A screen recording's state (`record-state` event): time recorded so far without the pauses, when it was sent. */
-export interface RecordState { phase: RecordPhase; recordedMs: number; canPause: boolean }
+export interface RecordState { phase: RecordPhase; recordedMs: number; canPause: boolean; /** It ends because the recorded window was closed. */ windowClosed?: boolean;
+  /** How much of the video has the camera and the drawings on it (percent), while they are drawn at the end. */ drawn?: number | null;
+  /** They could not be drawn: the video is without them. */ extrasLost?: boolean }
 export type CapturePermission = 'granted' | 'denied' | 'notNeeded';
 export interface CaptureCapabilities {
   platform: 'macos' | 'windows' | 'linux' | 'other';
@@ -161,6 +163,8 @@ export interface CaptureCapabilities {
   videoSystemAudio?: boolean;
   /** True when a recording can leave the mouse pointer out (hidden, or drawn big). */
   videoHidePointer?: boolean;
+  /** True when the recording of a window follows it and leaves out the windows over it (false: its rectangle is recorded). */
+  videoWindowFollow?: boolean;
   /** True when another app's window can be resized and captured at an exact size (advanced mode). */
   sizedWindow?: boolean;
   /** True when an area can be captured as one tall picture while it scrolls (macOS, advanced mode). */
@@ -187,7 +191,8 @@ export interface AudioInput { id: string; name: string }
 export interface StudioInfo { area: { x: number; y: number; w: number; h: number }; scale: number; audio: boolean; /** The microphone can be recorded here (the bar offers its switch). */ canAudio?: boolean;
   /** Which microphone is recorded (an `AudioInput` id), null: the default input. */ micDevice?: string | null;
   /** The computer's own sound is recorded, and can be here. */ systemAudio?: boolean; canSystemAudio?: boolean; camera: boolean;
-  /** How the video shows the pointer (`big`: drawn by the drawing overlay), and whether it can be left out here. */ pointer?: PointerMode; canHidePointer?: boolean }
+  /** How the video shows the pointer (`big`: drawn by the drawing overlay), and whether it can be left out here. */ pointer?: PointerMode; canHidePointer?: boolean;
+  /** The recorder follows a window and sees it alone: the camera and the drawings are drawn on the video at the end. */ composited?: boolean }
 /** Where the drawing overlay draws the big pointer, in its CSS pixels (null: outside the recorded area). */
 export type PointerAt = { x: number; y: number } | null;
 /** A window a region overlay offers when a window is recorded: its rectangle in that overlay's CSS pixels. */

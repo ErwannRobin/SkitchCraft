@@ -12,6 +12,7 @@ import { sizeContext, sizeSubject } from '../ui/sizeGlyphs';
 import {
   EV, listenStudio, liveToolForKey, sendTo, type DrawCmd, type StudioChrome, type StudioDraw, type StudioDrawCmd, type StudioKey, type StudioSelection, type StudioStyle,
 } from './studio';
+import { DRAWINGS_EVERY_MS, shownDrawings } from './composite';
 import { Corners } from './Corners';
 import './record.css';
 
@@ -83,6 +84,23 @@ export function LiveDraw({ backend }: { backend: Backend }) {
     return JSON.stringify(list.flatMap((a) => (a.kind === 'redaction' ? [{ x: a.bounds.x, y: a.bounds.y, w: a.bounds.width, h: a.bounds.height }] : [])));
   }, [nativeBlur, fading, ann.annotations, ann.draft]);
   useEffect(() => { if (nativeBlur) void backend.studioBlur(JSON.parse(blurKey)).catch(() => {}); }, [backend, nativeBlur, blurKey]);
+
+  // a video that these drawings are drawn on at the end: the app is told what shows, now and then while it changes
+  const [composited, setComposited] = useState(false);
+  useEffect(() => { void backend.studioInfo().then((i) => setComposited(!!i?.composited)).catch(() => {}); }, [backend]);
+  /** What the open text box holds (null: what it opened with). */
+  const [typed, setTyped] = useState<string | null>(null);
+  useEffect(() => setTyped(null), [ann.editor?.key]);
+  const shown = useMemo(() => shownDrawings(ann.annotations, ann.draft, ann.editor, typed), [ann.annotations, ann.draft, ann.editor, typed]);
+  const nowR = useRef({ shown, fading }); nowR.current = { shown, fading };
+  const tellTimer = useRef(0), toldAt = useRef(0);
+  useEffect(() => {
+    if (!composited) return;
+    const tell = () => { tellTimer.current = 0; toldAt.current = Date.now(); void backend.studioDrawings(nowR.current.shown, nowR.current.fading).catch(() => {}); };
+    // a timer that is already running sends the newest drawings
+    if (!tellTimer.current) tellTimer.current = window.setTimeout(tell, Math.max(0, toldAt.current + DRAWINGS_EVERY_MS - Date.now()));
+  }, [backend, composited, shown, fading]);
+  useEffect(() => () => window.clearTimeout(tellTimer.current), []);
 
   useEffect(() => {
     const onResize = () => setSize({ width: window.innerWidth, height: window.innerHeight });
@@ -205,6 +223,7 @@ export function LiveDraw({ backend }: { backend: Backend }) {
     <div className="live-draw" data-on={on} data-blur={nativeBlur} style={{ cursor: on ? hoverCursor ?? bind.cursor ?? 'default' : 'default' }}
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onLostPointerCapture={onCancel}
       onDoubleClick={(e) => { if (on && !(e.target as HTMLElement).closest('.text-input')) bind.onToolDoubleClick(at(e), tctx(e)); }}
+      onInput={(e) => { if (e.target instanceof HTMLTextAreaElement) setTyped(e.target.value); }}
       onContextMenu={(e) => e.preventDefault()}>
       <div className="live-draw-layer" style={{ opacity: fading ? 0 : 1, transition: fading ? `opacity ${CLEAR_FADE_MS}ms linear` : 'none' }}>
         <AnnotationLayer annotator={ann} ctx={ctx} view={{ scale: 1, cx: size.width / 2, cy: size.height / 2 }} vp={size} chrome={false} />

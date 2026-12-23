@@ -33,6 +33,9 @@ const MOCK_NOTES = `- ✨ Blur faces in one click
   Large PDFs show their first page at once; the others load while you read.
 - 🐛 Fixed: arrows were hard to see on dark pictures`;
 
+/** How the camera bubble shows a picture: how long ago it was taken (ms), over the whole window or not, its border (CSS px). */
+export interface CameraLook { age: number; full: boolean; ring: number; color: { r: number; g: number; b: number } }
+
 export interface Backend {
   readonly isMock: boolean;
   openImage(path: string): Promise<ImageSummary>;
@@ -276,6 +279,10 @@ export interface Backend {
   /** Blurs what is under the drawing overlay in these boxes (overlay CSS px), replacing the earlier ones; false where the
    *  platform cannot blur (the overlay then draws solid boxes). */
   studioBlur(boxes: { x: number; y: number; w: number; h: number }[]): Promise<boolean>;
+  /** The drawings on the overlay now (overlay CSS px), or that begin to fade out: for a video they are drawn on at the end (`StudioInfo.composited`). */
+  studioDrawings(annotations: Annotation[], fading: boolean): Promise<void>;
+  /** A picture of the camera (JPEG) as the bubble shows it, for such a video too. */
+  studioCameraPicture(jpeg: Uint8Array, look: CameraLook): Promise<void>;
   /** The camera bubble filled the recorded area (it goes under the drawings) or came back to a bubble. */
   studioCameraFull(full: boolean): Promise<void>;
   /** Records the microphone or not, from now on (the bar's switch). */
@@ -290,6 +297,8 @@ export interface Backend {
   studioPointer(pointer: PointerMode): Promise<void>;
   /** In the drawing overlay with a big pointer: where to draw it (sent while the mouse moves). */
   onStudioPointer(cb: (at: PointerAt) => void): Promise<() => void>;
+  /** The recorded window moved: the recorded area is there now (as `StudioInfo.area`). */
+  onStudioArea(cb: (area: StudioInfo['area']) => void): Promise<() => void>;
   /** In a region overlay: the windows to pick from, front to back (null: a region is dragged instead). */
   recordWindows(): Promise<PickWindow[] | null>;
   /** In a region overlay: what the area is for, and the last captured one. */
@@ -719,6 +728,12 @@ class TauriBackend implements Backend {
   async studioCamera(show: boolean) { await this.inv!('studio_camera', { show }); }
   async studioDraw(on: boolean) { await this.inv!('studio_draw', { on }); }
   studioBlur(boxes: { x: number; y: number; w: number; h: number }[]) { return this.inv!<boolean>('studio_blur', { boxes }); }
+  async studioDrawings(annotations: Annotation[], fading: boolean) { await this.inv!('studio_drawings', { annotations, fading }); }
+  async studioCameraPicture(jpeg: Uint8Array, l: CameraLook) {
+    await this.inv!('studio_camera_picture', jpeg, { headers: {
+      'x-age': String(Math.round(l.age)), 'x-full': l.full ? '1' : '0', 'x-ring': String(l.ring), 'x-color': `${l.color.r},${l.color.g},${l.color.b}`,
+    } });
+  }
   async studioCameraFull(full: boolean) { await this.inv!('studio_camera_full', { full }); }
   async studioAudio(on: boolean) { await this.inv!('studio_audio', { on }); }
   studioAudioInputs() { return this.inv!<AudioInput[]>('studio_audio_inputs', {}); }
@@ -726,6 +741,7 @@ class TauriBackend implements Backend {
   async studioSystemAudio(on: boolean) { await this.inv!('studio_system_audio', { on }); }
   async studioPointer(pointer: PointerMode) { await this.inv!('studio_pointer', { pointer }); }
   onStudioPointer(cb: (at: PointerAt) => void) { return this.listenHere<PointerAt>('studio-pointer', cb); }
+  onStudioArea(cb: (area: StudioInfo['area']) => void) { return this.listenAll<StudioInfo['area']>('studio-area', cb); }
   recordWindows() { return this.inv!<PickWindow[] | null>('record_windows', {}); }
   regionOffer() { return this.inv!<RegionOffer>('region_offer', {}); }
   async captureRegionAgain() { await this.inv!('capture_region_again', {}); }
@@ -1838,6 +1854,8 @@ class MockBackend implements Backend {
   async studioCamera(show: boolean) { this.studio = { ...this.studio, camera: show }; }
   async studioDraw() {}
   async studioBlur() { return false; }
+  async studioDrawings() {}
+  async studioCameraPicture() {}
   async studioCameraFull() {}
   async studioAudio(on: boolean) { this.studio = { ...this.studio, audio: on }; }
   async studioAudioInputs(): Promise<AudioInput[]> {
@@ -1851,6 +1869,7 @@ class MockBackend implements Backend {
   async studioAudioInput(id: string | null) { this.studio = { ...this.studio, micDevice: id }; }
   async studioSystemAudio(on: boolean) { this.studio = { ...this.studio, systemAudio: on }; }
   async studioPointer(pointer: PointerMode) { this.studio = { ...this.studio, pointer }; }
+  onStudioArea() { return Promise.resolve(() => {}); }
   /** Mock: `?window=rec-draw&bigPointer=1` previews the big pointer, following the mouse over the page. */
   onStudioPointer(cb: (at: PointerAt) => void) {
     if (new URLSearchParams(location.search).get('bigPointer') !== '1') return Promise.resolve(() => {});

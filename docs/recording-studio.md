@@ -19,7 +19,9 @@ screen). The camera bubble and the recorder ask the system for camera / micropho
 **Record a window**: offered where the windows can be listed (`sc_capture::window_list`: macOS through
 `CGWindowListCopyWindowInfo`, Windows `EnumWindows`, Linux X11 `xprop` + `xwininfo`; not Wayland). The region overlays
 then show the window under the pointer (`record_windows` gives the windows in the overlay's CSS pixels, the app's own
-left out); a click records that window's rectangle (it does not follow the window if it moves).
+left out); a click records that window, and the video follows it where the platform can
+(`window-follow-recording.md`; elsewhere the window's rectangle is recorded). On Windows and Linux X11 the
+extras of a recording that follows a window are drawn on the video when it stops.
 
 `Backend.recordScreen(mode, hideWindow, options: RecordOptions)` with
 `interface RecordOptions { audio: boolean; systemAudio: boolean; camera: boolean }`; Tauri command `record_screen`

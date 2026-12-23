@@ -5,6 +5,10 @@
 //! - Linux X11: `ffmpeg -f x11grab`, an `.mp4`.
 //! - Linux Wayland (wlroots: Sway, Hyprland…): `wf-recorder`, the area picked with `slurp`, an `.mp4`.
 //!
+//! A window ([`Area::Window`]) is recorded alone, wherever it goes, where [`follows_windows`]: macOS 15+ with
+//! ScreenCaptureKit, Windows with ffmpeg 8.1+ (`gfxcapture`), Linux X11 with `x11grab -window_id` under a compositing
+//! manager. Elsewhere the rectangle it had is recorded.
+//!
 //! The caller says what to record: an [`Area::Rect`] it picked itself (its own region overlay, or the monitor under
 //! the pointer), or [`Area::Pick`] where the system picker (`slurp`) is used. [`rect_from_app`] tells which one the
 //! platform wants. The microphone is recorded when asked ([`Audio::mic`]): macOS `screencapture -g` (`-G <id>`), ffmpeg
@@ -18,14 +22,19 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::AtomicBool;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
+use crate::follow::WindowNow;
 use crate::{CaptureError, CaptureMode};
 
 /// Title of the studio's control bar: a recorder that sees it leaves it out of the video.
 pub const BAR_TITLE: &str = "Recording";
+/// Titles of the studio's windows that belong in the video (above the normal windows): the live drawings and the
+/// camera. A recorder that follows a window takes them along with it ([`window_extras_live`]).
+pub const DRAW_TITLE: &str = "Drawing";
+pub const CAMERA_TITLE: &str = "Camera";
 
 /// Frames per second of the recordings made with ffmpeg.
 const FPS: u32 = 30;
@@ -73,6 +82,9 @@ pub struct Rect {
 pub enum Area {
     /// This rectangle (see [`Rect`] for its units).
     Rect(Rect),
+    /// This window ([`crate::window_list::WindowInfo::id`]) alone, wherever it goes, where [`follows_windows`]; else
+    /// its rectangle when it was picked. The video keeps the size of that rectangle.
+    Window { id: u64, rect: Rect },
     /// Let the system picker choose: a region (`Region`) or a whole screen (`Screen`). Only when
     /// [`rect_from_app`] is false.
     Pick(CaptureMode),
@@ -141,6 +153,9 @@ pub struct Recording {
     area: Area,
     /// The part of the recorded screen to keep (`None`: all of it).
     crop: Option<Crop>,
+    /// The pixels of the first ScreenCaptureKit segment, kept by the next ones when they follow a window.
+    #[cfg(target_os = "macos")]
+    native_size: Option<(usize, usize)>,
     /// The sound recorded (by the next segment when paused).
     audio: Audio,
     /// The video shows the pointer.
@@ -151,6 +166,10 @@ pub struct Recording {
     tap: Option<tap::Tap>,
     /// Finished segments, in order.
     parts: Vec<PathBuf>,
+    /// When each of them started ([`Recording::rewrite`]; `None`: not known).
+    starts: Vec<Option<SystemTime>>,
+    /// The first picture of the running segment came at this time.
+    started: Option<SystemTime>,
     /// The segment being recorded.
     out: PathBuf,
     err: PathBuf,
@@ -190,10 +209,40 @@ pub fn rect_from_app() -> bool {
     }
 }
 
+/// True when a recording of a window ([`Area::Window`]) follows it and leaves out the windows over it: macOS 15+,
+/// Windows with an ffmpeg that has `gfxcapture` (8.1+), Linux X11 under a compositing manager (without one, X11 keeps
+/// no picture of a window's hidden parts). The ffmpeg lookups are cached.
+pub fn follows_windows() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        crate::screen_mac::available()
+    }
+    #[cfg(windows)]
+    {
+        find_ffmpeg().is_some_and(|f| grabs_windows(&f))
+    }
+    #[cfg(target_os = "linux")]
+    {
+        rect_from_app()
+            && crate::linux::composited()
+            && find_ffmpeg().is_some_and(|f| grabs_windows(&f))
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+    {
+        false
+    }
+}
+
+/// True when the studio's windows over a followed window (drawings, camera) are in its video: macOS, where the system
+/// composites them. Elsewhere the recorder sees the window alone.
+pub fn window_extras_live() -> bool {
+    cfg!(target_os = "macos")
+}
+
 /// Modes that can be recorded on this machine (empty: no recorder found), with a note for Settings.
 pub(crate) fn modes() -> (Vec<CaptureMode>, Option<String>) {
     let (mut modes, note) = base_modes();
-    // a window is recorded as its rectangle, picked on the app's own overlays
+    // a window is picked on the app's own overlays
     if !modes.is_empty() && rect_from_app() && crate::window_list::available() {
         modes.push(CaptureMode::Window);
     }
@@ -275,6 +324,10 @@ pub fn start(
         .tempdir()
         .map_err(|e| CaptureError::Failed(format!("cannot create a temporary folder: {e}")))?;
     let out = segment_path(dir.path(), 0);
+    let area = match area {
+        Area::Window { rect, .. } if !follows_windows() => Area::Rect(rect),
+        a => a,
+    };
     let (area, crop) = whole_screen(area);
     let pointer = pointer || !can_hide_pointer();
     let Some(plan) = plan(area, &audio, pointer, &out, cancel)? else {
@@ -285,11 +338,15 @@ pub fn start(
         plan,
         area,
         crop,
+        #[cfg(target_os = "macos")]
+        native_size: None,
         audio,
         pointer,
         #[cfg(any(target_os = "macos", windows))]
         tap: None,
         parts: Vec::new(),
+        starts: Vec::new(),
+        started: None,
         out,
         err: dir.path().join("recorder.log"),
         dir,
@@ -356,8 +413,17 @@ impl Recording {
     /// Starts a recorder writing the next segment (`self.out`), and checks that it really started.
     fn spawn(&mut self) -> Result<(), CaptureError> {
         self.out = segment_path(self.dir.path(), self.parts.len());
+        self.started = None;
         if let Some(last) = self.plan.args.last_mut() {
             *last = self.out.as_os_str().to_owned();
+        }
+        // X11: the grabber takes the size the window has now
+        #[cfg(target_os = "linux")]
+        if let Area::Window { .. } = self.area {
+            let never = AtomicBool::new(false);
+            if let Some(plan) = plan(self.area, &self.audio, self.pointer, &self.out, &never)? {
+                self.plan = plan;
+            }
         }
         // the computer's sound starts first, so that it covers the whole video
         #[cfg(any(target_os = "macos", windows))]
@@ -376,11 +442,17 @@ impl Recording {
         }
         #[cfg(target_os = "macos")]
         if let Some((r, mic, device, pointer)) = self.plan.native.clone() {
-            let screen = crate::screen_mac::start(r, mic, device.as_deref(), pointer, &self.out)
-                .map_err(|e| {
-                    self.drop_tap();
-                    CaptureError::Failed(format!("{}: {e}", self.plan.name))
-                })?;
+            let window = match self.area {
+                Area::Window { id, .. } => Some((id, self.native_size)),
+                _ => None,
+            };
+            let screen =
+                crate::screen_mac::start(r, window, mic, device.as_deref(), pointer, &self.out)
+                    .map_err(|e| {
+                        self.drop_tap();
+                        CaptureError::Failed(format!("{}: {e}", self.plan.name))
+                    })?;
+            self.native_size = Some(screen.size());
             self.child = Some(Runner::Native(screen));
             return Ok(());
         }
@@ -394,6 +466,11 @@ impl Recording {
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::from(log));
+        if self.logs_frames() {
+            // the filter graph names the log without a folder (no escaping of a Windows path)
+            let _ = std::fs::remove_file(self.dir.path().join(FRAMES_LOG));
+            cmd.current_dir(self.dir.path());
+        }
         no_console(&mut cmd);
         let child = cmd.spawn().map_err(|e| {
             self.drop_tap();
@@ -411,6 +488,10 @@ impl Recording {
                 self.drop_tap();
                 return Err(self.failure("stopped as soon as it started"));
             }
+            // Windows does not tell the time of the last write while the file is open
+            if !cfg!(windows) {
+                self.note_start();
+            }
             std::thread::sleep(POLL);
         }
         Ok(())
@@ -427,6 +508,141 @@ impl Recording {
     /// True once the running recorder ended (on its own, it failed). False while paused.
     pub fn has_exited(&mut self) -> bool {
         self.child.as_mut().is_some_and(Runner::has_exited)
+    }
+
+    /// The window this recording follows (`None`: it records a fixed area).
+    pub fn followed(&self) -> Option<u64> {
+        match self.area {
+            Area::Window { id, .. } => Some(id),
+            _ => None,
+        }
+    }
+
+    /// Follows the window ([`Recording::followed`]) to where it is `now`: call it often while recording. macOS moves
+    /// the recorded part along (a hidden window leaves the video on its last picture); the other recorders do it alone.
+    pub fn track(&mut self, now: &WindowNow) {
+        #[cfg(target_os = "macos")]
+        if let Some(Runner::Native(screen)) = &mut self.child
+            && let Err(e) = screen.follow(now)
+        {
+            eprintln!("recording: cannot follow the window: {e}");
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = now;
+    }
+
+    /// True when the running segment cannot go on with the followed window as it is `now`, so that the caller pauses
+    /// until the window is back and keeps one size: X11, where a segment has a fixed size and a hidden window no
+    /// picture. The next segment takes the new size, fitted into the video's.
+    pub fn outgrown(&self, now: &WindowNow) -> bool {
+        let Some(size) = self.plan.window else {
+            return false;
+        };
+        match now {
+            WindowNow::Shown(r) => (r.w, r.h) != size,
+            WindowNow::Hidden => true,
+            WindowNow::Gone => false,
+        }
+    }
+
+    /// Forgets a recorder that stopped as soon as it started ([`Recording::resume`] failed), to try again or to save
+    /// the segments before it.
+    pub fn drop_failed(&mut self) {
+        if self.has_exited() {
+            self.child = None;
+        }
+    }
+
+    /// The grabber of a window logs its frames ([`FRAMES_LOG`]), not on macOS.
+    fn logs_frames(&self) -> bool {
+        cfg!(not(target_os = "macos")) && self.followed().is_some()
+    }
+
+    /// Works out when the running segment started, from the log of its frames: the last one was logged as it came. The
+    /// earliest answer is the best one (a busy computer logs late).
+    fn note_start(&mut self) {
+        if !self.logs_frames() {
+            return;
+        }
+        let path = self.dir.path().join(FRAMES_LOG);
+        // the log first: a frame that comes in between makes the start late, never early
+        let length = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|log| logged_time(&log));
+        let last = std::fs::metadata(&path).and_then(|m| m.modified());
+        let start = length
+            .zip(last.ok())
+            .and_then(|(length, last)| last.checked_sub(length));
+        self.started = match (self.started, start) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+    }
+
+    /// The private folder of the segments, removed with the recording.
+    pub fn folder(&self) -> &Path {
+        self.dir.path()
+    }
+
+    /// Replaces every finished segment by what `f(n, segment, its start, new file)` writes. Call it while paused. All of
+    /// them or none: at the first error the segments stay as they were.
+    pub fn rewrite(
+        &mut self,
+        mut f: impl FnMut(usize, &Path, SystemTime, &Path) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let mut new = Vec::new();
+        for (n, (part, start)) in self.parts.iter().zip(&self.starts).enumerate() {
+            let start = start.ok_or("the start of a part is not known")?;
+            let out = self
+                .dir
+                .path()
+                .join(format!("part-{n}-drawn.{}", extension()));
+            f(n, part, start, &out)?;
+            new.push(out);
+        }
+        self.parts = new;
+        Ok(())
+    }
+
+    /// How many segments are finished.
+    pub fn segments(&self) -> usize {
+        self.parts.len()
+    }
+
+    /// Windows: a window that did not change at the end gave no frame: its last picture stays on until `stopped`, so
+    /// that the segment lasts as long as its sound.
+    #[cfg(windows)]
+    fn keep_still_end(&mut self, stopped: SystemTime) {
+        if !self.logs_frames() {
+            return;
+        }
+        let last = std::fs::metadata(self.dir.path().join(FRAMES_LOG)).and_then(|m| m.modified());
+        let Some(still) = last.ok().and_then(|t| stopped.duration_since(t).ok()) else {
+            return;
+        };
+        if still < Duration::from_millis(200) {
+            return;
+        }
+        let longer = self
+            .dir
+            .path()
+            .join(format!("still-{}.{}", self.parts.len(), extension()));
+        let mut cmd = Command::new(&self.plan.exe);
+        cmd.args(still_args(
+            &self.out,
+            still,
+            h264_encoder(&self.plan.exe),
+            &longer,
+        ))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+        no_console(&mut cmd);
+        if cmd.status().is_ok_and(|s| s.success()) {
+            self.out = longer;
+        } else {
+            eprintln!("recording: cannot keep the window's last picture on");
+        }
     }
 
     /// True while paused (no recorder runs).
@@ -458,7 +674,7 @@ impl Recording {
             return Ok(());
         }
         match self.area {
-            Area::Rect(_) => {
+            Area::Rect(_) | Area::Window { .. } => {
                 let never = AtomicBool::new(false);
                 let Some(plan) = plan(self.area, &audio, self.pointer, &self.out, &never)? else {
                     return Err(CaptureError::Failed("no recorder".into()));
@@ -488,7 +704,7 @@ impl Recording {
         if pointer == self.pointer {
             return Ok(());
         }
-        if let Area::Rect(_) = self.area {
+        if let Area::Rect(_) | Area::Window { .. } = self.area {
             let never = AtomicBool::new(false);
             let Some(plan) = plan(self.area, &self.audio, pointer, &self.out, &never)? else {
                 return Err(CaptureError::Failed("no recorder".into()));
@@ -521,6 +737,8 @@ impl Recording {
             return self.keep_segment(sound);
         }
         let running = !self.has_exited();
+        #[cfg(windows)]
+        let stopped = SystemTime::now();
         if running {
             self.ask_to_stop();
         }
@@ -543,6 +761,9 @@ impl Recording {
             }
         }
         self.child = None;
+        self.note_start();
+        #[cfg(windows)]
+        self.keep_still_end(stopped);
         #[cfg(any(target_os = "macos", windows))]
         return self.keep_segment(sound);
         #[cfg(not(any(target_os = "macos", windows)))]
@@ -583,6 +804,7 @@ impl Recording {
         #[cfg(not(any(target_os = "macos", windows)))]
         let part = self.out.clone();
         self.parts.push(part);
+        self.starts.push(self.started.take());
         Ok(())
     }
 
@@ -711,6 +933,8 @@ struct Plan {
     /// microphone or not (that one, else the default input), with the pointer or not.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     native: Option<(Rect, bool, Option<String>, bool)>,
+    /// Linux X11: the size of the window this recorder grabs, which it cannot change ([`Recording::outgrown`]).
+    window: Option<(f64, f64)>,
 }
 
 /// macOS: a picked region is recorded as the whole screen under it (the region's centre), and cut down afterwards
@@ -768,18 +992,23 @@ fn plan(
 ) -> Result<Option<Plan>, CaptureError> {
     #[cfg(target_os = "macos")]
     {
-        let Area::Rect(r) = area else {
-            return Err(CaptureError::Unavailable("pick the area first".into()));
+        let (r, window) = match area {
+            Area::Rect(r) => (r, false),
+            Area::Window { rect, .. } => (rect, true),
+            Area::Pick(_) => {
+                return Err(CaptureError::Unavailable("pick the area first".into()));
+            }
         };
         // in the App Sandbox the screencapture child process is sandboxed too and does not record: ScreenCaptureKit
         // runs in this process instead (docs/app-store.md)
-        if !pointer || (crate::macos::sandboxed() && crate::screen_mac::available()) {
+        if window || !pointer || (crate::macos::sandboxed() && crate::screen_mac::available()) {
             return Ok(Some(Plan {
                 exe: PathBuf::new(),
                 name: "ScreenCaptureKit".into(),
                 args: vec![out.as_os_str().to_owned()],
                 stop: Stop::Interrupt,
                 native: Some((r, audio.mic, audio.mic_device.clone(), pointer)),
+                window: None,
             }));
         }
         Ok(Some(Plan {
@@ -788,12 +1017,17 @@ fn plan(
             args: screencapture_args(r, audio.mic, audio.mic_device.as_deref(), out),
             stop: Stop::Interrupt,
             native: None,
+            window: None,
         }))
     }
     #[cfg(windows)]
     {
-        let Area::Rect(r) = area else {
-            return Err(CaptureError::Unavailable("pick the area first".into()));
+        let (r, grab) = match area {
+            Area::Rect(r) => (r, Grab::Gdi),
+            Area::Window { id, rect } => (rect, Grab::Gfx(id)),
+            Area::Pick(_) => {
+                return Err(CaptureError::Unavailable("pick the area first".into()));
+            }
         };
         let exe = find_ffmpeg().ok_or_else(|| {
             CaptureError::Unavailable("screen recording needs ffmpeg on PATH".into())
@@ -813,15 +1047,16 @@ fn plan(
         Ok(Some(Plan {
             exe,
             name: "ffmpeg".into(),
-            args: ffmpeg_args(&Grab::Gdi, r, enc, &sounds, pointer, out),
+            args: ffmpeg_args(&grab, r, enc, &sounds, pointer, out),
             stop: Stop::Quit,
             native: None,
+            window: None,
         }))
     }
     #[cfg(target_os = "linux")]
     {
         match area {
-            Area::Rect(r) => {
+            Area::Rect(r) | Area::Window { rect: r, .. } => {
                 let exe = find_ffmpeg().ok_or_else(|| {
                     CaptureError::Unavailable("screen recording needs ffmpeg".into())
                 })?;
@@ -840,12 +1075,24 @@ fn plan(
                 if audio.system {
                     sounds.push(Sound::Pulse(PULSE_SYSTEM.into()));
                 }
+                let (grab, window) = match area {
+                    Area::Window { id, rect } => {
+                        // a window that is hidden now is grabbed once it is back
+                        let size = match crate::follow::now(id) {
+                            WindowNow::Shown(now) => (now.w, now.h),
+                            _ => (rect.w, rect.h),
+                        };
+                        (Grab::X11Window { display, id, size }, Some(size))
+                    }
+                    _ => (Grab::X11(display), None),
+                };
                 Ok(Some(Plan {
                     exe,
                     name: "ffmpeg".into(),
-                    args: ffmpeg_args(&Grab::X11(display), r, enc, &sounds, pointer, out),
+                    args: ffmpeg_args(&grab, r, enc, &sounds, pointer, out),
                     stop: Stop::Quit,
                     native: None,
+                    window,
                 }))
             }
             Area::Pick(mode) => {
@@ -859,6 +1106,7 @@ fn plan(
                     args: wf_recorder_args(&geometry, audio, out),
                     stop: Stop::Interrupt,
                     native: None,
+                    window: None,
                 }))
             }
         }
@@ -899,6 +1147,107 @@ enum Grab {
     Gdi,
     /// An X11 display, such as `:0`.
     X11(String),
+    /// Windows: the window with this `HWND`, through Windows.Graphics.Capture (the `gfxcapture` filter).
+    Gfx(u64),
+    /// The X11 window `id` of `display`, `size` pixels big now.
+    X11Window {
+        display: String,
+        id: u64,
+        size: (f64, f64),
+    },
+}
+
+/// The log of the frames the grabber of a window gave, in the segments' folder: it is last written when the last frame
+/// comes.
+const FRAMES_LOG: &str = "frames.log";
+
+/// The filters that log each frame as it comes ([`FRAMES_LOG`]; only frames that carry metadata are printed).
+const LOG_FRAMES: &str =
+    "metadata=mode=add:key=sc:value=1,metadata=mode=print:file=frames.log:direct=1";
+
+/// The time from the first to the last frame of a [`FRAMES_LOG`] (`frame:3    pts:100     pts_time:0.1`).
+fn logged_time(log: &str) -> Option<Duration> {
+    // the last line may be half written: only whole ones
+    let whole = &log[..log.rfind('\n')?];
+    let mut times = whole.lines().filter_map(|l| {
+        let t = l.split("pts_time:").nth(1)?.split_whitespace().next()?;
+        t.parse::<f64>().ok()
+    });
+    let first = times.next()?;
+    let last = times.next_back().unwrap_or(first);
+    Duration::try_from_secs_f64(last - first).ok()
+}
+
+/// The filter graph that grabs the window `hwnd` as a `w` x `h` picture, its title bar and borders included (a resized
+/// window is fitted). `gfxcapture` only gives a frame when the window changes: each one is logged as it comes
+/// ([`FRAMES_LOG`]; only frames that carry metadata are printed), then repeated to a steady rate.
+fn gfx_graph(hwnd: u64, pointer: bool, w: i64, h: i64) -> String {
+    let cursor = u8::from(pointer);
+    format!(
+        "gfxcapture=hwnd={hwnd}:capture_cursor={cursor}:capture_border=1:display_border=0:max_framerate={FPS}\
+         :width={w}:height={h}:resize_mode=scale_aspect,hwdownload,format=bgra,\
+         {LOG_FRAMES},\
+         fps={FPS},format=yuv420p[v]"
+    )
+}
+
+/// ffmpeg arguments that keep the last picture of `video` on for `still` more, the sound copied as is.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn still_args(video: &Path, still: Duration, enc: Encoder, out: &Path) -> Vec<OsString> {
+    let mut a: Vec<OsString> = ["-hide_banner", "-loglevel", "error", "-y", "-i"]
+        .map(OsString::from)
+        .to_vec();
+    a.push(video.as_os_str().to_owned());
+    a.push("-vf".into());
+    a.push(
+        format!(
+            "tpad=stop_mode=clone:stop_duration={:.3}",
+            still.as_secs_f64()
+        )
+        .into(),
+    );
+    a.extend(enc.args().iter().map(OsString::from));
+    a.extend(
+        [
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "copy",
+            "-movflags",
+            "+faststart",
+        ]
+        .map(OsString::from),
+    );
+    a.push(out.as_os_str().to_owned());
+    a
+}
+
+/// True when this ffmpeg can grab one window: the `gfxcapture` filter on Windows, `x11grab -window_id` on X11 (looked
+/// up once per run).
+#[cfg(any(windows, target_os = "linux"))]
+fn grabs_windows(ffmpeg: &Path) -> bool {
+    static GRABS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *GRABS.get_or_init(|| {
+        let mut cmd = Command::new(ffmpeg);
+        cmd.arg("-hide_banner");
+        if cfg!(windows) {
+            cmd.arg("-filters");
+        } else {
+            cmd.args(["-h", "demuxer=x11grab"]);
+        }
+        cmd.stdin(Stdio::null()).stderr(Stdio::null());
+        no_console(&mut cmd);
+        cmd.output()
+            .is_ok_and(|o| lists_window_grab(&String::from_utf8_lossy(&o.stdout)))
+    })
+}
+
+/// The `gfxcapture` filter in `ffmpeg -filters`, or the `-window_id` option in `ffmpeg -h demuxer=x11grab`.
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+fn lists_window_grab(listing: &str) -> bool {
+    listing
+        .split_whitespace()
+        .any(|w| w == "gfxcapture" || w == "-window_id")
 }
 
 /// A sound input of ffmpeg.
@@ -986,7 +1335,12 @@ fn ffmpeg_args(
         "error".into(),
         "-y".into(),
     ];
-    if !sounds.is_empty() {
+    // a filter graph that is the picture's source is no input
+    let graph = match grab {
+        Grab::Gfx(hwnd) => Some(gfx_graph(*hwnd, pointer, w, h)),
+        _ => None,
+    };
+    if !sounds.is_empty() && graph.is_none() {
         // the grabber and the audio devices fill their queues at their own pace
         a.extend(["-thread_queue_size", "512"].map(String::from));
     }
@@ -1019,6 +1373,19 @@ fn ffmpeg_args(
             "-i".into(),
             format!("{display}+{x},{y}"),
         ]),
+        Grab::X11Window { display, id, .. } => a.extend([
+            "-f".into(),
+            "x11grab".into(),
+            "-framerate".into(),
+            FPS.to_string(),
+            "-draw_mouse".into(),
+            mouse.into(),
+            "-window_id".into(),
+            format!("0x{id:x}"),
+            "-i".into(),
+            display.clone(),
+        ]),
+        Grab::Gfx(_) => {}
     }
     for sound in sounds {
         a.extend(["-thread_queue_size", "512"].map(String::from));
@@ -1034,22 +1401,42 @@ fn ffmpeg_args(
             ]),
         }
     }
-    match sounds.len() {
-        0 => {}
-        // video from input 0, audio from input 1
-        1 => a.extend(["-map", "0:v:0", "-map", "1:a:0"].map(String::from)),
+    // the first sound's input number, and where the picture comes from
+    let (first, video) = if graph.is_some() {
+        (0, "[v]")
+    } else {
+        (1, "0:v:0")
+    };
+    let (mix, sound) = match sounds.len() {
+        0 => (None, None),
+        1 => (None, Some(format!("{first}:a:0"))),
         // several sounds (microphone and computer) are mixed into one track, at full volume each
         n => {
-            let inputs: String = (1..=n).map(|i| format!("[{i}:a]")).collect();
-            a.extend([
-                "-filter_complex".into(),
-                format!("{inputs}amix=inputs={n}:duration=longest:normalize=0[a]"),
-                "-map".into(),
-                "0:v:0".into(),
-                "-map".into(),
-                "[a]".into(),
-            ]);
+            let inputs: String = (first..first + n).map(|i| format!("[{i}:a]")).collect();
+            (
+                Some(format!(
+                    "{inputs}amix=inputs={n}:duration=longest:normalize=0[a]"
+                )),
+                Some("[a]".to_string()),
+            )
         }
+    };
+    let graphs: Vec<String> = graph.into_iter().chain(mix).collect();
+    let mapped = !graphs.is_empty() || sound.is_some();
+    if !graphs.is_empty() {
+        a.extend(["-filter_complex".into(), graphs.join(";")]);
+    }
+    if mapped {
+        a.extend(["-map".into(), video.into()]);
+    }
+    if let Some(sound) = sound {
+        a.extend(["-map".into(), sound]);
+    }
+    if let Grab::X11Window { size, .. } = grab {
+        a.extend([
+            "-vf".into(),
+            format!("{LOG_FRAMES},{}", fit_window(*size, (w, h))),
+        ]);
     }
     if !sounds.is_empty() {
         a.extend(["-c:a", "aac", "-b:a", "160k"].map(String::from));
@@ -1059,6 +1446,20 @@ fn ffmpeg_args(
     let mut a: Vec<OsString> = a.into_iter().map(OsString::from).collect();
     a.push(out.as_os_str().to_owned());
     a
+}
+
+/// The filter that makes a picture of an X11 window of `size` one of `out` pixels (even): cut by the odd pixel, or, once
+/// the window was resized, fitted with black bars.
+fn fit_window(size: (f64, f64), out: (i64, i64)) -> String {
+    let (w, h) = out;
+    let odd = |a: f64, b: i64| (0..=1).contains(&(a.round() as i64 - b));
+    if odd(size.0, w) && odd(size.1, h) {
+        format!("crop={w}:{h}:0:0")
+    } else {
+        format!(
+            "scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1"
+        )
+    }
 }
 
 /// wf-recorder takes one sound source: the computer's sound (the monitor of the default output) when asked, else
@@ -1812,6 +2213,234 @@ mod tests {
         assert!(!x11.contains(&"-c:a".to_string()));
     }
 
+    fn after<'a>(a: &'a [String], option: &str) -> &'a str {
+        &a[a.iter().position(|x| x == option).unwrap() + 1]
+    }
+
+    #[test]
+    fn ffmpeg_grabs_one_x11_window() {
+        let args = |size, sounds: &[Sound]| {
+            let grab = Grab::X11Window {
+                display: ":1".into(),
+                id: 0x2200007,
+                size,
+            };
+            s(ffmpeg_args(
+                &grab,
+                R,
+                Encoder::X264,
+                sounds,
+                false,
+                Path::new("r.mp4"),
+            ))
+        };
+        // R is 301 x 200: the video loses the odd pixel
+        let a = args((301.0, 200.0), &[]);
+        assert_eq!(after(&a, "-window_id"), "0x2200007");
+        assert_eq!(after(&a, "-i"), ":1");
+        assert_eq!(after(&a, "-draw_mouse"), "0");
+        assert_eq!(after(&a, "-vf"), format!("{LOG_FRAMES},crop=300:200:0:0"));
+        assert!(!a.contains(&"-video_size".to_string()));
+        // resized since: the video keeps its size
+        let a = args((500.0, 100.0), &[Sound::Pulse("default".into())]);
+        assert!(
+            after(&a, "-vf").contains(",scale=300:200:force_original_aspect_ratio=decrease,pad=")
+        );
+        assert_eq!(after(&a, "-map"), "0:v:0");
+        assert!(a.contains(&"1:a:0".to_string()));
+    }
+
+    #[test]
+    fn ffmpeg_grabs_one_windows_window() {
+        let args = |pointer, sounds: &[Sound]| {
+            s(ffmpeg_args(
+                &Grab::Gfx(66),
+                R,
+                Encoder::X264,
+                sounds,
+                pointer,
+                Path::new("r.mp4"),
+            ))
+        };
+        let a = args(true, &[]);
+        let graph = after(&a, "-filter_complex");
+        assert!(graph.starts_with(
+            "gfxcapture=hwnd=66:capture_cursor=1:capture_border=1:display_border=0:max_framerate=30:width=300:height=200:\
+             resize_mode=scale_aspect,hwdownload,format=bgra,"
+        ));
+        assert!(graph.ends_with(",fps=30,format=yuv420p[v]"));
+        assert_eq!(after(&a, "-map"), "[v]");
+        assert!(!a.contains(&"-i".to_string()));
+        // the microphone is the first input: the picture is none
+        let a = args(false, &[Sound::Dshow("Mic".into())]);
+        assert!(after(&a, "-filter_complex").contains("capture_cursor=0"));
+        assert_eq!(after(&a, "-i"), "audio=Mic");
+        assert!(a.contains(&"0:a:0".to_string()) && !a.contains(&"1:a:0".to_string()));
+        assert_eq!(
+            a.iter().filter(|x| *x == "-thread_queue_size").count(),
+            1,
+            "{a:?}"
+        );
+        // two sounds are mixed in the same graph
+        let two = [Sound::Dshow("A".into()), Sound::Dshow("B".into())];
+        let a = args(true, &two);
+        assert!(after(&a, "-filter_complex").contains("[v];[0:a][1:a]amix=inputs=2"));
+    }
+
+    #[test]
+    fn the_log_of_frames_tells_how_long_they_took() {
+        assert!(LOG_FRAMES.contains(FRAMES_LOG));
+        let log =
+            "frame:0    pts:7200    pts_time:4\nsc=1\nframe:1    pts:9000    pts_time:5.5\nsc=1\n";
+        assert_eq!(logged_time(log), Some(Duration::from_millis(1500)));
+        // a line being written does not count
+        let half = format!("{log}frame:2    pts:9000    pts_time:6");
+        assert_eq!(logged_time(&half), Some(Duration::from_millis(1500)));
+        let one = "frame:0    pts:7200    pts_time:4\n";
+        assert_eq!(logged_time(one), Some(Duration::ZERO));
+        assert_eq!(logged_time(""), None);
+        assert_eq!(logged_time("sc=1\n"), None);
+    }
+
+    #[test]
+    fn window_grabbers_are_found_in_the_listings() {
+        assert!(lists_window_grab(
+            " ... gfxcapture        |->V       Capture graphics/screen content as a video source\n"
+        ));
+        assert!(lists_window_grab(
+            "  -window_id         <int>        .D......... Window to capture."
+        ));
+        assert!(!lists_window_grab(
+            " ... ddagrab           |->V       Grab Windows Desktop images using Desktop Duplication API\n"
+        ));
+    }
+
+    #[test]
+    fn a_window_on_no_screen_needs_no_cut() {
+        let w = Area::Window { id: 7, rect: R };
+        assert_eq!(whole_screen(w), (w, None));
+    }
+
+    /// The still end of a window's video, made with ffmpeg when it is installed (skipped otherwise).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_last_picture_stays_on() {
+        let Some(ffmpeg) = find_ffmpeg() else { return };
+        let enc = h264_encoder(&ffmpeg);
+        let dir = tempfile::tempdir().unwrap();
+        let (short, long) = (dir.path().join("a.mp4"), dir.path().join("b.mp4"));
+        let source = "color=red:s=64x48:r=30:d=0.5";
+        let made = Command::new(&ffmpeg)
+            .args(["-v", "error", "-f", "lavfi", "-i", source])
+            .args(enc.args())
+            .args(["-pix_fmt", "yuv420p"])
+            .arg(&short)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let still = Duration::from_millis(1500);
+        let done = Command::new(&ffmpeg)
+            .args(still_args(&short, still, enc, &long))
+            .status()
+            .unwrap();
+        assert!(done.success());
+        let log = Command::new(&ffmpeg).arg("-i").arg(&long).output().unwrap();
+        let secs = parse_duration(&String::from_utf8_lossy(&log.stderr)).unwrap();
+        assert!((secs - 2.0).abs() < 0.1, "{secs}");
+    }
+
+    /// Follows an `xterm` that moves, is covered, resized, minimized and closed. Needs a composited X11 session with
+    /// `xterm` and `xdotool`: `cargo test -p sc-capture follows_an_x11_window -- --ignored`.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore]
+    fn follows_an_x11_window() {
+        use crate::follow::now;
+        let term = |name: &str, color: &str, at: &str| {
+            let child = Command::new("xterm")
+                .args(["-name", name, "-bg", color, "-geometry", at])
+                .args(["-e", "sleep", "60"])
+                .spawn()
+                .unwrap();
+            std::thread::sleep(Duration::from_millis(1000));
+            child
+        };
+        let xdo = |args: &[&str]| {
+            let o = Command::new("xdotool").args(args).output().unwrap();
+            std::thread::sleep(Duration::from_millis(400));
+            String::from_utf8_lossy(&o.stdout).trim().to_string()
+        };
+        assert!(follows_windows());
+        let mut target = term("followed", "red", "40x15+100+100");
+        let id = xdo(&["search", "--classname", "^followed$"]);
+        let win: u64 = id.lines().last().unwrap().parse().unwrap();
+        let id = win.to_string();
+        let WindowNow::Shown(rect) = now(win) else {
+            panic!("not shown")
+        };
+        assert!(
+            crate::window_list::list()
+                .iter()
+                .any(|w| w.id == win && w.rect == rect),
+            "the list and the follower disagree"
+        );
+        let never = AtomicBool::new(false);
+        let area = Area::Window { id: win, rect };
+        let mut rec = start(area, Audio::default(), false, false, &never)
+            .unwrap()
+            .unwrap();
+        assert_eq!(rec.followed(), Some(win));
+        xdo(&["windowmove", &id, "500", "300"]);
+        let mut cover = term("cover", "blue", "80x30+400+200");
+        assert!(!rec.outgrown(&now(win)) && !rec.has_exited());
+        // half outside the screen
+        xdo(&["windowmove", "--", &id, "-60", "-30"]);
+        assert!(!rec.has_exited());
+        // resized: a new segment, at the video's size
+        xdo(&["windowsize", &id, "400", "120"]);
+        assert!(rec.outgrown(&now(win)));
+        rec.pause().unwrap();
+        rec.resume().unwrap();
+        assert!(!rec.outgrown(&now(win)));
+        std::thread::sleep(Duration::from_millis(500));
+        // minimized, then closed
+        xdo(&["windowminimize", &id]);
+        assert_eq!(now(win), WindowNow::Hidden);
+        assert!(rec.outgrown(&now(win)));
+        rec.pause().unwrap();
+        let _ = target.kill();
+        let _ = target.wait();
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(now(win), WindowNow::Gone);
+        let _ = cover.kill();
+        let _ = cover.wait();
+
+        assert_eq!(rec.parts.len(), 2);
+        // each part knows when it started: they do not overlap, and are about as long as the time between
+        let at: Vec<SystemTime> = rec.starts.iter().map(|s| s.unwrap()).collect();
+        let apart = at[1].duration_since(at[0]).unwrap();
+        assert!((2.0..8.0).contains(&apart.as_secs_f64()), "{apart:?}");
+        let ffmpeg = find_ffmpeg().unwrap();
+        let (_, _, w, h) = even_rect(rect);
+        for part in &rec.parts {
+            // every frame, as a few pixels
+            let o = Command::new(&ffmpeg)
+                .args(["-v", "error", "-i"])
+                .arg(part)
+                .args(["-vf", "scale=8:8:flags=neighbor", "-f", "rawvideo"])
+                .args(["-pix_fmt", "rgb24", "-"])
+                .output()
+                .unwrap();
+            assert!(o.stdout.len() > 5 * 8 * 8 * 3);
+            for p in o.stdout.as_chunks::<3>().0 {
+                assert!(p[2] < 100, "the window over it is in the video: {p:?}");
+            }
+            let log = Command::new(&ffmpeg).arg("-i").arg(part).output().unwrap();
+            let log = String::from_utf8_lossy(&log.stderr).into_owned();
+            assert!(log.contains(&format!("{w}x{h}")), "{log}");
+        }
+    }
+
     #[test]
     fn ffmpeg_leaves_the_pointer_out() {
         for grab in [Grab::X11(":1".into()), Grab::Gdi] {
@@ -2241,12 +2870,15 @@ Source #2\n\tName: alsa_input.usb-mic\n\tMonitor of Sink: n/a\n";
                 args: Vec::new(),
                 stop: Stop::Quit,
                 native: None,
+                window: None,
             },
             area: Area::Rect(r),
             crop: None,
             audio: Audio::default(),
             pointer: true,
             parts: Vec::new(),
+            starts: Vec::new(),
+            started: None,
             out: out.clone(),
             err: tmp.path().join("none.log"),
             dir: tmp,

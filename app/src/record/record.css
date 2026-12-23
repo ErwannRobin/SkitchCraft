@@ -84,6 +84,7 @@ html.rec-window.rec-dim { background: rgba(0, 0, 0, .28) !important; }
 .rec-emoji-cell[aria-pressed="true"] { background: var(--accent); }
 .rec-bar .rec-swatch { width: 18px; height: 18px; margin: 0 2px; padding: 0; flex: none; border: 1px solid rgba(0, 0, 0, .25); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
 .rec-bar .rec-swatch[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* why the camera and the drawing tools are missing */
 .rec-sep { width: 1px; height: 18px; margin: 0 5px; background: var(--pop-border); flex: none; }
 /* the pointer setting: a segmented control, unlike the round sound / camera switches */
 .rec-pointer { display: inline-flex; align-items: center; gap: 0; height: 26px; padding: 0 2px; border-radius: 7px; background: var(--sunken, rgba(127, 127, 127, .14)); flex: none; }

@@ -11,7 +11,10 @@
 //!    (macOS: on every Space, `join_all_spaces`), so an app in full screen can be recorded;
 //! 3. the studio (docs/recording-studio.md): `rec-draw` over the recorded area (live drawing) and, with the camera
 //!    option, the `rec-camera` bubble. Both are real windows that are not content-protected, so the recording
-//!    shows them; `studio_info`, `studio_camera` and `studio_draw` serve them and the bar;
+//!    shows them; `studio_info`, `studio_camera` and `studio_draw` serve them and the bar. A picked window is
+//!    followed where the recorder can ([`Follow`]), and the studio moves along with it. Where the recorder sees the
+//!    window alone (Windows, Linux X11: `StudioInfo::composited`), the studio's windows tell what they show and when
+//!    ([`Extras`]), and it is drawn on the video at the end;
 //! 4. `stop_recording` (the bar, the main window's status, or any global capture shortcut) saves the video into
 //!    `<Videos>/SkitchCraft/`; `cancel_recording` discards it.
 
@@ -19,9 +22,10 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use sc_capture::CaptureMode;
+use sc_capture::follow::{self, WindowNow};
 use sc_capture::record::{Area, Audio, Rect};
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -32,6 +36,8 @@ use tauri::{
 use crate::capture::capture_error;
 use crate::commands::blocking;
 use crate::error::CmdError;
+use crate::record_extras::{CameraLook, Extras};
+use crate::state::AppState;
 
 /// Label prefix of the region picker overlays, one per monitor (`rec-region-0`, `rec-region-1`…).
 pub const REGION_PREFIX: &str = "rec-region-";
@@ -55,6 +61,11 @@ const BUBBLE_MARGIN: f64 = 24.0;
 /// Time for the hidden window to leave the screen before recording.
 const HIDE_DELAY: Duration = Duration::from_millis(250);
 const POLL: Duration = Duration::from_millis(50);
+/// A followed window that was resized keeps its size this long before the recording goes on, where a segment has one
+/// size (X11).
+const STEADY: Duration = Duration::from_millis(300);
+/// How many times a recorder may fail to start on a followed window that is changing.
+const RESUME_TRIES: u32 = 5;
 /// How often the big pointer follows the mouse.
 const POINTER_POLL: Duration = Duration::from_millis(8);
 /// The pickers take the keyboard focus (Esc, hover in the webview). Not on macOS: focusing a window activates the
@@ -184,6 +195,9 @@ pub struct StudioInfo {
     pointer: Pointer,
     /// The pointer can be left out here (the bar offers its button).
     can_hide_pointer: bool,
+    /// The recorder follows a window and sees it alone: the camera and the drawings are drawn on the video at the end,
+    /// and their windows tell what they show (`studio_drawings`, `studio_camera_picture`).
+    composited: bool,
 }
 
 /// [`StudioInfo`] and the recorded area in the units of the windows API.
@@ -193,6 +207,11 @@ struct Studio {
     area: PhysRect,
     /// The camera fills the recorded area (it then goes under the drawings).
     camera_full: bool,
+    /// What the studio shows, to draw it on the video at the end ([`StudioInfo::composited`]).
+    extras: Option<Arc<Extras>>,
+    /// When the area last moved, and the camera bubble's place in it before that: its window comes a little later.
+    moved: Option<Instant>,
+    bubble: Option<Rect>,
 }
 
 /// What a recording takes besides the screen (`record_screen`'s `options`).
@@ -383,6 +402,12 @@ pub enum Phase {
 struct Clock {
     phase: Phase,
     recorded: Duration,
+    /// The recording ends because the followed window was closed.
+    window_closed: bool,
+    /// How much of the video has the studio's extras drawn on it (percent, `None` when that is not being done).
+    drawn: Option<u8>,
+    /// They could not be drawn: the video is without them.
+    extras_lost: bool,
     /// When the running segment started (`None` unless recording).
     since: Option<Instant>,
     can_pause: bool,
@@ -395,6 +420,9 @@ impl Clock {
             phase: self.phase,
             recorded_ms: ms.as_millis() as u64,
             can_pause: self.can_pause,
+            window_closed: self.window_closed,
+            drawn: self.drawn,
+            extras_lost: self.extras_lost,
         }
     }
 
@@ -418,13 +446,21 @@ pub struct RecordStatus {
     /// Time recorded so far (pauses excluded), when the status was taken.
     recorded_ms: u64,
     can_pause: bool,
+    window_closed: bool,
+    drawn: Option<u8>,
+    extras_lost: bool,
 }
 
 /// Sets the phase and tells every window (`record-state`).
 fn set_phase(app: &AppHandle, clock: &Mutex<Option<Clock>>, phase: Phase) {
+    tell_clock(app, clock, |c| c.set(phase));
+}
+
+/// Changes the recording's state and tells every window (`record-state`).
+fn tell_clock(app: &AppHandle, clock: &Mutex<Option<Clock>>, change: impl FnOnce(&mut Clock)) {
     let status = clock.lock().ok().and_then(|mut c| {
         let c = c.as_mut()?;
-        c.set(phase);
+        change(c);
         Some(c.status())
     });
     if let Some(status) = status {
@@ -948,7 +984,8 @@ fn studio_window(
         .shadow(false)
         .always_on_top(true)
         .skip_taskbar(true)
-        .resizable(false)
+        // GTK gives a window that is not resizable a size of its own; without borders, nobody can resize it anyway
+        .resizable(cfg!(target_os = "linux"))
         .focused(false)
         .focusable(focusable)
         // the first press after clicking the bar is not swallowed
@@ -1163,7 +1200,7 @@ fn open_camera(app: &AppHandle, area: PhysRect) -> Result<(), CmdError> {
     studio_window(
         app,
         CAMERA_LABEL,
-        "Camera",
+        sc_capture::record::CAMERA_TITLE,
         bubble_rect(area),
         false,
         false,
@@ -1179,6 +1216,7 @@ fn open_studio(
     state: &RecordState,
     area: PhysRect,
     options: RecordOptions,
+    extras: Option<Arc<Extras>>,
 ) -> Result<(), CmdError> {
     let caps = sc_capture::capabilities();
     let info = StudioInfo {
@@ -1196,15 +1234,30 @@ fn open_studio(
             Pointer::Normal
         },
         can_hide_pointer: caps.video_hide_pointer,
+        composited: extras.is_some(),
     };
+    if let Some(e) = &extras {
+        e.window(area.w, area.h, area.scale);
+    }
     if let Ok(mut s) = state.studio.lock() {
         *s = Some(Studio {
             info: info.clone(),
             area,
             camera_full: false,
+            extras,
+            moved: None,
+            bubble: None,
         });
     }
-    let draw = studio_window(app, DRAW_LABEL, "Drawing", area, false, false, None)?;
+    let draw = studio_window(
+        app,
+        DRAW_LABEL,
+        sc_capture::record::DRAW_TITLE,
+        area,
+        false,
+        false,
+        None,
+    )?;
     let _ = draw.set_ignore_cursor_events(true);
     // the selection's handles and the drawing mode's frame: on screen, not in the video, never in the way of a click
     let ui = studio_window(app, UI_LABEL, "Selection", area, false, true, None)?;
@@ -1224,6 +1277,143 @@ fn open_studio(
     order_studio(app, false);
     crate::shortcuts::set_studio_shortcut(app, true);
     Ok(())
+}
+
+/// The studio of a recording that follows a window.
+struct Follow {
+    id: u64,
+    /// Where the window was last seen.
+    last: Rect,
+    /// Its size changed then.
+    resized: Instant,
+    hidden: bool,
+}
+
+/// `start + size` kept inside `from .. from + room` (at `from` when it does not fit).
+fn inside(start: f64, size: f64, from: f64, room: f64) -> f64 {
+    start.min(from + room - size).max(from)
+}
+
+/// The camera bubble at `bubble` after its window went from `old` to `new`: it moves along, and stays inside.
+fn bubble_along(bubble: Rect, old: Rect, new: Rect) -> Rect {
+    Rect {
+        x: inside(bubble.x + new.x - old.x, bubble.w, new.x, new.w),
+        y: inside(bubble.y + new.y - old.y, bubble.h, new.y, new.h),
+        ..bubble
+    }
+}
+
+impl Follow {
+    fn new(id: u64, rect: Rect) -> Self {
+        Self {
+            id,
+            last: rect,
+            resized: Instant::now(),
+            hidden: false,
+        }
+    }
+
+    /// Where the window is now; the studio goes there.
+    fn look(&mut self, app: &AppHandle) -> WindowNow {
+        let now = follow::now(self.id);
+        match now {
+            WindowNow::Shown(r) => {
+                if self.hidden {
+                    self.hidden = false;
+                    show_studio(app, true);
+                }
+                if r != self.last {
+                    if (r.w, r.h) != (self.last.w, self.last.h) {
+                        self.resized = Instant::now();
+                    }
+                    move_studio(app, self.last, r);
+                    self.last = r;
+                }
+            }
+            WindowNow::Hidden if !self.hidden => {
+                self.hidden = true;
+                show_studio(app, false);
+            }
+            WindowNow::Hidden | WindowNow::Gone => {}
+        }
+        now
+    }
+
+    /// The window is not being resized.
+    fn steady(&self) -> bool {
+        self.resized.elapsed() >= STEADY
+    }
+}
+
+/// Hides the studio's windows (not the bar) with the followed window, or shows them again.
+fn show_studio(app: &AppHandle, on: bool) {
+    for w in [DRAW_LABEL, CAMERA_LABEL, UI_LABEL]
+        .iter()
+        .filter_map(|l| app.get_webview_window(l))
+    {
+        let _ = if on { w.show() } else { w.hide() };
+    }
+    if on && let Some(state) = app.try_state::<RecordState>() {
+        order_studio(app, camera_full(&state));
+    }
+}
+
+/// The followed window went from `old` to `new` (desktop units): the drawings keep their place in it, the camera bubble
+/// too, and the bar goes to its screen when that is another one. The pages are told (`studio-area`).
+fn move_studio(app: &AppHandle, old: Rect, new: Rect) {
+    let monitors = app.available_monitors().unwrap_or_default();
+    let Some(monitor) = monitor_of(&monitors, &new) else {
+        return;
+    };
+    let scale = monitor.scale_factor();
+    let area = from_units(new, scale);
+    let state = app.state::<RecordState>();
+    let full = camera_full(&state);
+    let size = (old.w, old.h) != (new.w, new.h);
+    for label in [DRAW_LABEL, UI_LABEL] {
+        if let Some(w) = app.get_webview_window(label) {
+            place(&w, area, size);
+        }
+    }
+    if let Some(w) = app.get_webview_window(CAMERA_LABEL) {
+        if full {
+            place(&w, area, size);
+        } else if let (Ok(p), Ok(s), Ok(own)) =
+            (w.outer_position(), w.inner_size(), w.scale_factor())
+        {
+            let bubble = PhysRect {
+                x: f64::from(p.x),
+                y: f64::from(p.y),
+                w: f64::from(s.width),
+                h: f64::from(s.height),
+                scale: own,
+            };
+            let to = bubble_along(bubble.units(), old, new);
+            place(&w, from_units(to, scale), false);
+        }
+    }
+    let other_screen =
+        monitor_of(&monitors, &old).is_some_and(|m| m.position() != monitor.position());
+    if other_screen
+        && let Some(bar) = app.get_webview_window(BAR_LABEL)
+        && let (Ok(s), Ok(own)) = (bar.inner_size(), bar.scale_factor())
+    {
+        let own = own.max(0.1);
+        let size = (f64::from(s.width) / own, f64::from(s.height) / own);
+        place(&bar, bar_rect(&monitor_rect(monitor), area, size), false);
+    }
+    if let Ok(mut s) = state.studio.lock()
+        && let Some(st) = s.as_mut()
+    {
+        st.area = area;
+        st.info.area = area.logical();
+        st.info.scale = scale;
+        st.moved = Some(Instant::now());
+        if let Some(e) = &st.extras {
+            e.window(area.w, area.h, scale);
+        }
+    }
+    let _ = app.emit("studio-area", area.logical());
 }
 
 /// The studio shortcut ([`crate::shortcuts::STUDIO_DRAW_SHORTCUT`]) was pressed: the bar, which owns the drawing
@@ -1258,14 +1448,26 @@ fn follow_pointer(app: AppHandle, draw: &WebviewWindow, mode: Arc<Mutex<Pointer>
         let mut last: Option<Option<PointerAt>> = None;
         while app.get_webview_window(DRAW_LABEL).is_some() {
             let big = mode.lock().is_ok_and(|m| *m == Pointer::Big);
+            // over a followed window the overlay goes where the window goes
+            let followed = app.state::<RecordState>().studio.lock().ok().and_then(|s| {
+                let s = s.as_ref()?;
+                Some((s.extras.clone()?, s.area))
+            });
             let at = if big {
-                app.cursor_position()
-                    .ok()
-                    .and_then(|p| pointer_in(p.x / ps, p.y / ps, (ox, oy), (w, h)))
+                app.cursor_position().ok().and_then(|p| match &followed {
+                    Some((_, a)) => {
+                        let s = a.scale.max(0.1);
+                        pointer_in(p.x / s, p.y / s, (a.x / s, a.y / s), (a.w / s, a.h / s))
+                    }
+                    None => pointer_in(p.x / ps, p.y / ps, (ox, oy), (w, h)),
+                })
             } else {
                 None
             };
             if last != Some(at) {
+                if let Some((extras, _)) = &followed {
+                    extras.pointer(at.map(|p| (p.x, p.y)));
+                }
                 let _ = app.emit_to(DRAW_LABEL, "studio-pointer", at);
                 last = Some(at);
             }
@@ -1620,7 +1822,7 @@ async fn run(
         }
         (screen.to_area(), Some(screen))
     } else {
-        // a window is picked on the region overlays (a click on it), then recorded as its rectangle
+        // a window is picked on the region overlays (a click on it), then followed, or recorded as its rectangle
         state
             .window_pick
             .store(mode == CaptureMode::Window, Ordering::SeqCst);
@@ -1638,22 +1840,29 @@ async fn run(
             &cancel,
         )
         .await?;
-        let Some((m, r)) = picked
+        let Some((m, r, id)) = picked
             .filter(OverlayPick::is_real)
-            .and_then(|p| Some((monitors.get(p.screen)?, p.rect)))
+            .and_then(|p| Some((monitors.get(p.screen)?, p.rect, p.window)))
         else {
             return Ok(None);
         };
         screen = monitor_rect(m);
         pause(HIDE_DELAY).await;
-        (r.to_area(), Some(r))
+        let area = match id {
+            Some(id) => Area::Window {
+                id,
+                rect: r.units(),
+            },
+            None => r.to_area(),
+        };
+        (area, Some(r))
     };
     // 2. the recorder
     // ready but paused: the user starts it from the bar when ready
     let c = cancel.clone();
+    let mut options = options;
     let pointer = recorder_shows_pointer(options.pointer);
     // a microphone picked for an earlier recording may be gone: the default input then
-    let mut options = options;
     if let Some(id) = options.mic_device.take() {
         options.mic_device = blocking(move || {
             let listed = sc_capture::record::audio_inputs()
@@ -1693,16 +1902,22 @@ async fn run(
         *c = Some(Clock {
             phase: Phase::Paused,
             recorded: Duration::ZERO,
+            window_closed: false,
+            drawn: None,
+            extras_lost: false,
             since: None,
             can_pause: sc_capture::record::can_pause(),
         });
     }
     state.active.store(true, Ordering::SeqCst);
+    // a recorder that sees the followed window alone: the camera and the drawings are drawn on its video at the end
+    let extras = (rec.followed().is_some() && !sc_capture::record::window_extras_live())
+        .then(|| Arc::new(Extras::new(rec.folder())));
     if let Err(e) = open_bar(app, &screen, rect) {
         log::warn!("recording bar: {}", e.message);
     }
     // the system picker (Wayland) does not tell the area: the studio covers the screen
-    if let Err(e) = open_studio(app, state, rect.unwrap_or(screen), options) {
+    if let Err(e) = open_studio(app, state, rect.unwrap_or(screen), options, extras.clone()) {
         log::warn!("recording studio: {}", e.message);
     }
     // 3. until stopped; a pause ends the recorder's segment, resuming starts a new one
@@ -1719,6 +1934,12 @@ async fn run(
     );
     blocking(move || {
         let mut big_now = false;
+        let mut followed = rec
+            .followed()
+            .zip(rect)
+            .map(|(id, r)| Follow::new(id, r.units()));
+        // starts that failed in a row, and recorders that ended for no reason seen on the window
+        let (mut failed, mut exits) = (0, 0);
         loop {
             if cancel.load(Ordering::SeqCst) {
                 return Ok(None);
@@ -1726,6 +1947,24 @@ async fn run(
             if stop.load(Ordering::SeqCst) {
                 break;
             }
+            // the followed window: the studio and the recorder go along
+            let now = followed.as_mut().map(|f| f.look(&app));
+            if now == Some(WindowNow::Gone) {
+                if let Err(e) = rec.pause() {
+                    log::warn!("the end of the closed window's recording: {e}");
+                }
+                close_with_window(&clock);
+                break;
+            }
+            if let Some(now) = &now {
+                rec.track(now);
+            }
+            let waits = match (&now, &followed) {
+                (Some(now), Some(f)) => {
+                    window_waits(rec.is_paused(), now, rec.outgrown(now), f.steady())
+                }
+                _ => false,
+            };
             // the sound switches: from the next segment; a running segment ends and the next one starts at once
             let mic_on = mic.load(Ordering::SeqCst);
             let wanted = Audio {
@@ -1747,7 +1986,9 @@ async fn run(
                 }
             }
             let show_pointer = recorder_shows_pointer(mode);
-            if wanted != rec.audio() || show_pointer != rec.pointer() {
+            let changed = wanted != rec.audio() || show_pointer != rec.pointer();
+            // a segment that must end for the window ends first (below)
+            if changed && (rec.is_paused() || !waits) {
                 let running = !rec.is_paused();
                 if running {
                     rec.pause().map_err(capture_error)?;
@@ -1769,10 +2010,14 @@ async fn run(
                 }
                 if running && let Err(e) = rec.resume() {
                     log::warn!("recording could not resume: {e}");
-                    break;
+                    if followed.is_none() {
+                        break;
+                    }
+                    // the window changed just then: tried again below
+                    rec.drop_failed();
                 }
             }
-            let paused = pause.load(Ordering::SeqCst);
+            let paused = waits || pause.load(Ordering::SeqCst);
             if paused && !rec.is_paused() {
                 set_phase(&app, &clock, Phase::Pausing);
                 rec.pause().map_err(capture_error)?;
@@ -1780,13 +2025,36 @@ async fn run(
             } else if !paused && rec.is_paused() {
                 set_phase(&app, &clock, Phase::Resuming);
                 if let Err(e) = rec.resume() {
-                    // keep what was recorded so far
                     log::warn!("recording could not resume: {e}");
+                    // the followed window changed just then: once more when it is steady
+                    if followed.is_some() {
+                        rec.drop_failed();
+                        failed += 1;
+                        if failed < RESUME_TRIES {
+                            std::thread::sleep(STEADY);
+                            continue;
+                        }
+                    }
+                    // keep what was recorded so far
                     break;
                 }
+                failed = 0;
                 set_phase(&app, &clock, Phase::Recording);
             }
             if rec.has_exited() {
+                // the followed window was closed, hidden or made smaller under the recorder: its segment is good, and
+                // the next turn sees what became of the window
+                if let Some(f) = &followed {
+                    let now = follow::now(f.id);
+                    let its_fault = now == WindowNow::Gone || rec.outgrown(&now);
+                    exits += u32::from(!its_fault);
+                    if exits < RESUME_TRIES {
+                        if let Err(e) = rec.pause() {
+                            log::warn!("a part of the window's recording is lost: {e}");
+                        }
+                        continue;
+                    }
+                }
                 return Err(capture_error(rec.failure("stopped recording")));
             }
             std::thread::sleep(POLL);
@@ -1796,6 +2064,15 @@ async fn run(
             return Ok(None);
         }
         set_phase(&app, &clock, Phase::Stopping);
+        if let Some(extras) = extras.filter(|e| e.any()) {
+            // the rest takes a while: the screen is free again
+            close_studio(&app);
+            rec.pause().map_err(capture_error)?;
+            if let Err(e) = draw_extras(&app, &clock, &mut rec, &extras) {
+                log::warn!("the camera and the drawings are not in the video: {e}");
+                tell_clock(&app, &clock, |c| c.extras_lost = true);
+            }
+        }
         rec.finish(
             &dest,
             |parts, d| sc_engine::concat_videos(parts, d).map_err(|e| e.to_string()),
@@ -1806,6 +2083,60 @@ async fn run(
     })
     .await
     .map(|done| done.map(|()| saved.to_string_lossy().into_owned()))
+}
+
+/// Pictures a second of a video that the extras are drawn on (the recorder's).
+const DRAWN_FPS: f64 = 30.0;
+
+/// Draws what the studio showed over the followed window on the recording's finished parts, and tells how far it is.
+fn draw_extras(
+    app: &AppHandle,
+    clock: &Mutex<Option<Clock>>,
+    rec: &mut sc_capture::record::Recording,
+    extras: &Extras,
+) -> Result<(), String> {
+    let state = app.state::<Arc<AppState>>();
+    let mut painter = extras.painter(state.fonts());
+    let parts = rec.segments().max(1) as f32;
+    let mut told = None;
+    rec.rewrite(|n, part, start, out| {
+        let mut paint = |i: usize, mut img: sc_engine::RgbaImage| {
+            let at = start + Duration::from_secs_f64(i as f64 / DRAWN_FPS);
+            painter
+                .paint(&mut img, at)
+                .map_err(sc_engine::EngineError::Encode)?;
+            Ok(img)
+        };
+        let mut progress = |done: f32| {
+            let percent = ((n as f32 + done) / parts * 100.0) as u8;
+            if told != Some(percent) {
+                told = Some(percent);
+                tell_clock(app, clock, |c| c.drawn = Some(percent.min(100)));
+            }
+            true
+        };
+        sc_engine::rewrite_video_at(part, out, DRAWN_FPS, &mut paint, &mut progress)
+            .map_err(|e| e.to_string())
+    })
+}
+
+/// Whether the recording must wait for the window it follows, `now`. Running: when the recorder cannot go on with it
+/// (`outgrown`). Paused: until the window shows (nothing to start with otherwise) and keeps its size (`steady`).
+fn window_waits(paused: bool, now: &WindowNow, outgrown: bool, steady: bool) -> bool {
+    if paused {
+        *now == WindowNow::Hidden || !steady
+    } else {
+        outgrown
+    }
+}
+
+/// Marks the recording as ended by the followed window, which was closed: the main window says so.
+fn close_with_window(clock: &Mutex<Option<Clock>>) {
+    if let Ok(mut c) = clock.lock()
+        && let Some(c) = c.as_mut()
+    {
+        c.window_closed = true;
+    }
 }
 
 /// True when the recorder must draw the pointer for `mode`: Normal; Big too where the system draws it big (macOS);
@@ -2446,6 +2777,10 @@ pub async fn studio_camera(
         st.info.camera = show;
         if !show {
             st.camera_full = false;
+            st.bubble = None;
+            if let Some(e) = &st.extras {
+                e.no_camera();
+            }
         }
     }
     order_studio(&app, show && camera_full(&state));
@@ -2470,6 +2805,105 @@ pub fn studio_draw(app: AppHandle, state: tauri::State<'_, RecordState>, on: boo
         let _ = w.set_focusable(false);
         give_keyboard_back(&app, &w);
     }
+}
+
+/// What a studio window shows is drawn on the video at the end: the log it goes to.
+fn extras_of(state: &RecordState) -> Option<Arc<Extras>> {
+    state.studio.lock().ok()?.as_ref()?.extras.clone()
+}
+
+/// The drawings on the overlay now (CSS pixels), or (`fading`) that begin to fade out, for a video they are drawn on at
+/// the end ([`StudioInfo::composited`]).
+#[tauri::command]
+pub fn studio_drawings(
+    state: tauri::State<'_, RecordState>,
+    annotations: Vec<sc_annotate::Annotation>,
+    fading: bool,
+) {
+    if let Some(e) = extras_of(&state) {
+        e.drawings(annotations, fading);
+    }
+}
+
+/// The camera bubble's place in the window at `area`, both in physical pixels, without the room around the disc.
+fn disc_in(area: PhysRect, bubble: PhysRect) -> Rect {
+    let slack = BUBBLE_SLACK * bubble.scale;
+    Rect {
+        x: bubble.x + slack - area.x,
+        y: bubble.y + slack - area.y,
+        w: bubble.w - 2.0 * slack,
+        h: bubble.h - 2.0 * slack,
+    }
+}
+
+/// A picture of the camera as the bubble shows it (a JPEG as the request body), for a video it is drawn on at the end
+/// ([`StudioInfo::composited`]). Headers: `x-age` = milliseconds since it was taken, `x-full` = 1 when it fills the
+/// window, `x-ring` = the border's width (CSS pixels), `x-color` = its colour (`r,g,b`).
+#[tauri::command]
+pub async fn studio_camera_picture(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<(), CmdError> {
+    let number = |k: &str| {
+        let v = request.headers().get(k)?.to_str().ok()?;
+        v.parse::<f64>().ok().filter(|v| v.is_finite())
+    };
+    let tauri::ipc::InvokeBody::Raw(jpeg) = request.body() else {
+        return Err(CmdError::invalid("the picture must be sent as raw bytes"));
+    };
+    let age = Duration::from_secs_f64(number("x-age").unwrap_or(0.0).clamp(0.0, 5000.0) / 1000.0);
+    let at = SystemTime::now() - age;
+    let full = number("x-full") == Some(1.0);
+    let mut color = [255u8; 3];
+    let text = request
+        .headers()
+        .get("x-color")
+        .and_then(|v| v.to_str().ok());
+    for (c, v) in color.iter_mut().zip(text.unwrap_or_default().split(',')) {
+        *c = v.parse().unwrap_or(255);
+    }
+    let Some(w) = app.get_webview_window(CAMERA_LABEL) else {
+        return Ok(());
+    };
+    let (Ok(p), Ok(s), Ok(scale)) = (w.outer_position(), w.inner_size(), w.scale_factor()) else {
+        return Ok(());
+    };
+    let window = PhysRect {
+        x: f64::from(p.x),
+        y: f64::from(p.y),
+        w: f64::from(s.width),
+        h: f64::from(s.height),
+        scale,
+    };
+    let state = app.state::<RecordState>();
+    let found = state.studio.lock().ok().and_then(|mut s| {
+        let st = s.as_mut()?;
+        // a picture that was on its way when the camera was turned off
+        if !st.info.camera {
+            return None;
+        }
+        let extras = st.extras.clone()?;
+        // the followed window is moving: the bubble keeps its place in it, its own window is just late
+        let moving = st.moved.is_some_and(|t| t.elapsed() < STEADY);
+        let disc = match st.bubble {
+            Some(known) if moving => known,
+            _ => disc_in(st.area, window),
+        };
+        if !full {
+            st.bubble = Some(disc);
+        }
+        Some((extras, disc))
+    });
+    if let Some((extras, disc)) = found {
+        let look = CameraLook {
+            disc,
+            full,
+            ring: number("x-ring").unwrap_or(0.0).clamp(0.0, 100.0) * scale,
+            color,
+        };
+        extras.camera(at, look, jpeg)?;
+    }
+    Ok(())
 }
 
 /// A box of the live drawing to blur: logical points of the overlay window (= its page's CSS pixels).
@@ -2910,6 +3344,7 @@ mod tests {
             camera: false,
             pointer: Pointer::Big,
             can_hide_pointer: true,
+            composited: false,
         };
         assert_eq!(
             serde_json::to_value(&info).unwrap(),
@@ -2917,7 +3352,8 @@ mod tests {
                 "area": {"x": 100.0, "y": 50.0, "w": 400.0, "h": 300.0},
                 "scale": 2.0, "audio": true, "canAudio": true, "micDevice": "BuiltInMicrophoneDevice",
                 "systemAudio": false,
-                "canSystemAudio": true, "camera": false, "pointer": "big", "canHidePointer": true
+                "canSystemAudio": true, "camera": false, "pointer": "big", "canHidePointer": true,
+                "composited": false
             })
         );
     }
@@ -2993,6 +3429,57 @@ mod tests {
     }
 
     #[test]
+    fn a_recording_waits_for_its_window() {
+        let shown = WindowNow::Shown(Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 9.0,
+            h: 9.0,
+        });
+        // running: only when the recorder cannot go on
+        assert!(!window_waits(false, &shown, false, false));
+        assert!(!window_waits(false, &WindowNow::Hidden, false, true));
+        assert!(window_waits(false, &WindowNow::Hidden, true, true));
+        assert!(window_waits(false, &shown, true, true));
+        // paused: until it shows and keeps its size, whatever the last segment's size
+        assert!(!window_waits(true, &shown, true, true));
+        assert!(window_waits(true, &shown, false, false));
+        assert!(window_waits(true, &WindowNow::Hidden, false, true));
+    }
+
+    #[test]
+    fn the_bubble_goes_along_with_the_window_and_stays_inside() {
+        let r = |x, y, w, h| Rect { x, y, w, h };
+        let old = r(100.0, 100.0, 800.0, 600.0);
+        let bubble = r(108.0, 480.0, 212.0, 212.0);
+        // moved
+        assert_eq!(
+            bubble_along(bubble, old, r(-300.0, 150.0, 800.0, 600.0)),
+            r(-292.0, 530.0, 212.0, 212.0)
+        );
+        // made lower: the bubble moves up
+        assert_eq!(
+            bubble_along(bubble, old, r(100.0, 100.0, 800.0, 400.0)),
+            r(108.0, 288.0, 212.0, 212.0)
+        );
+        // smaller than the bubble: at its corner
+        assert_eq!(
+            bubble_along(bubble, old, r(50.0, 60.0, 100.0, 100.0)),
+            r(50.0, 60.0, 212.0, 212.0)
+        );
+    }
+
+    #[test]
+    fn the_disc_is_the_bubble_without_its_room() {
+        let r = |x, y, w, h, scale| PhysRect { x, y, w, h, scale };
+        let disc = disc_in(
+            r(100.0, 50.0, 800.0, 600.0, 2.0),
+            r(120.0, 60.0, 424.0, 424.0, 2.0),
+        );
+        assert_eq!((disc.x, disc.y, disc.w, disc.h), (52.0, 42.0, 360.0, 360.0));
+    }
+
+    #[test]
     fn picker_labels() {
         assert_eq!(overlay_index("rec-screen-0", SCREEN_PREFIX), Some(0));
         assert_eq!(overlay_index("rec-region-12", REGION_PREFIX), Some(12));
@@ -3064,6 +3551,9 @@ mod tests {
         let mut c = Clock {
             phase: Phase::Recording,
             recorded: Duration::from_secs(5),
+            window_closed: false,
+            drawn: None,
+            extras_lost: false,
             since: None,
             can_pause: true,
         };

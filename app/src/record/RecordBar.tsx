@@ -147,7 +147,8 @@ export function RecordBar({ backend }: { backend: Backend }) {
       for (const l of ['rec-draw', 'rec-camera'] as const) void sendTo(l, EV.style, stylePayload(live.current));
       for (const l of ['rec-draw', 'rec-ui'] as const) void sendTo(l, EV.draw, { on: live.current.drawOn });
     })();
-    return () => { alive = false; offs.forEach((f) => f()); };
+    const offArea = backend.onStudioArea((a) => { area.current = a; });
+    return () => { alive = false; offs.forEach((f) => f()); void offArea.then((f) => f()); };
   }, [backend]);
 
   const pushStyle = useCallback((nextTool: LiveTool, nextStyle: ToolStyle, nextEmoji = live.current.emoji) => {
@@ -321,7 +322,7 @@ export function RecordBar({ backend }: { backend: Backend }) {
       <div ref={root} className="rec-bar rec-bar-stopping" role="status" aria-live="polite" data-tauri-drag-region>
         <div className="rec-row" data-tauri-drag-region>
           <span className="rec-spinner" aria-hidden="true" />
-          <span className="rec-time" data-tauri-drag-region>{t('Stopping recording…')}</span>
+          <span className="rec-time" data-tauri-drag-region>{r.drawn === null ? t('Stopping recording…') : t('Adding the camera and the drawings: {n}%', { n: r.drawn })}</span>
         </div>
       </div>
     );
@@ -347,6 +348,18 @@ export function RecordBar({ backend }: { backend: Backend }) {
   // the labels take the same room (stacked, one shown), so the button keeps its width
   const recLabel = r.seconds > 0 ? t('Resume') : t('Record');
   const playTitle = paused ? keyTip(recLabel, t('Space')) : keyTip(t('Pause'), t('Space'));
+
+  // how the video shows the mouse pointer: one of the modes, a segmented control (not a switch like the sound and camera)
+  const pointerChoice = (modes: readonly PointerMode[]) => (
+    <div className="rec-pointer" role="radiogroup" aria-label={t('Pointer in the video')} title={t('Pointer in the video')}>
+      {modes.map((m) => (
+        <button key={m} type="button" role="radio" aria-checked={pointer === m} title={`${t('Pointer in the video')}: ${t(POINTER_LABELS[m])}`}
+          aria-label={t(POINTER_LABELS[m])} onClick={() => setPointer(m)}>
+          {m === 'hidden' ? <PointerHiddenIcon size={15} /> : <PointerIcon size={m === 'big' ? 20 : 13} />}
+        </button>
+      ))}
+    </div>
+  );
 
   const popGroup = pop && TOOL_GROUPS.find((g) => g.id === pop.group);
   const popTop = popUp ? 0 : null;
@@ -414,15 +427,7 @@ export function RecordBar({ backend }: { backend: Backend }) {
         {canPointer && (
           <>
             <span className="rec-sep" aria-hidden="true" />
-            {/* how the video shows the mouse pointer: one of three, a segmented control (not a switch like the sound and camera) */}
-            <div className="rec-pointer" role="radiogroup" aria-label={t('Pointer in the video')} title={t('Pointer in the video')}>
-              {POINTER_MODES.map((m) => (
-                <button key={m} type="button" role="radio" aria-checked={pointer === m} title={`${t('Pointer in the video')}: ${t(POINTER_LABELS[m])}`}
-                  aria-label={t(POINTER_LABELS[m])} onClick={() => setPointer(m)}>
-                  {m === 'hidden' ? <PointerHiddenIcon size={15} /> : <PointerIcon size={m === 'big' ? 20 : 13} />}
-                </button>
-              ))}
-            </div>
+            {pointerChoice(POINTER_MODES)}
           </>
         )}
       </div>
