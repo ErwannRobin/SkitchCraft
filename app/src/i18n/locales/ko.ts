@@ -1334,5 +1334,14 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "그림과 링크는 계정에 그대로 있습니다. 다시 로그인할 때까지 이 기기에는 표시되지 않습니다.",
   "{n} pictures from this device are now in your account.": "이 기기의 그림 {n}개가 이제 계정에 있습니다.",
   "{n} pictures from this device joined the {total} already in your account.": "이 기기의 그림 {n}개가 계정에 있던 {total}개에 더해졌습니다.",
+  "Pin to screen": "화면에 고정",
+  "Pin to Screen": "화면에 고정",
+  "Pinned picture": "고정된 사진",
+  "Pinned picture: {name}": "고정된 사진: {name}",
+  "Size {n}%": "크기 {n}%",
+  "Opacity {n}%": "불투명도 {n}%",
+  "Larger": "크게",
+  "Smaller": "작게",
+  "Move (⇧: 50 px)": "이동 (⇧: 50px)",
 };
 export default strings;

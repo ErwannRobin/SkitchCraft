@@ -1334,5 +1334,14 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "Görselleriniz ve bağlantılarınız hesabınızda kalır. Yeniden oturum açana kadar bu cihaz onları göstermez.",
   "{n} pictures from this device are now in your account.": "Bu cihazdaki {n} görsel artık hesabınızda.",
   "{n} pictures from this device joined the {total} already in your account.": "Bu cihazdaki {n} görsel, hesabınızdaki {total} görsele eklendi.",
+  "Pin to screen": "Ekrana sabitle",
+  "Pin to Screen": "Ekrana Sabitle",
+  "Pinned picture": "Sabitlenmiş resim",
+  "Pinned picture: {name}": "Sabitlenmiş resim: {name}",
+  "Size {n}%": "Boyut %{n}",
+  "Opacity {n}%": "Opaklık %{n}",
+  "Larger": "Büyüt",
+  "Smaller": "Küçült",
+  "Move (⇧: 50 px)": "Taşı (⇧: 50 px)",
 };
 export default strings;

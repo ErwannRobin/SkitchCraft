@@ -1334,5 +1334,14 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "आपकी तस्वीरें और लिंक आपके खाते में रहते हैं। दोबारा साइन इन करने तक यह डिवाइस उन्हें नहीं दिखाएगा।",
   "{n} pictures from this device are now in your account.": "इस डिवाइस की {n} तस्वीरें अब आपके खाते में हैं।",
   "{n} pictures from this device joined the {total} already in your account.": "इस डिवाइस की {n} तस्वीरें आपके खाते की पहले से मौजूद {total} तस्वीरों में जुड़ गईं।",
+  "Pin to screen": "स्क्रीन पर पिन करें",
+  "Pin to Screen": "स्क्रीन पर पिन करें",
+  "Pinned picture": "पिन की गई तस्वीर",
+  "Pinned picture: {name}": "पिन की गई तस्वीर: {name}",
+  "Size {n}%": "आकार {n}%",
+  "Opacity {n}%": "अपारदर्शिता {n}%",
+  "Larger": "बड़ा करें",
+  "Smaller": "छोटा करें",
+  "Move (⇧: 50 px)": "खिसकाएँ (⇧: 50 px)",
 };
 export default strings;

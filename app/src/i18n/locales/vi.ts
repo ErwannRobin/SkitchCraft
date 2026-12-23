@@ -1334,5 +1334,14 @@ const strings: Record<string, string> = {
   "Your pictures and links stay in your account. This device stops showing them until you sign in again.": "Ảnh và liên kết của bạn vẫn ở trong tài khoản. Thiết bị này sẽ ngừng hiển thị chúng cho đến khi bạn đăng nhập lại.",
   "{n} pictures from this device are now in your account.": "{n} ảnh từ thiết bị này hiện có trong tài khoản của bạn.",
   "{n} pictures from this device joined the {total} already in your account.": "{n} ảnh từ thiết bị này đã được thêm vào {total} ảnh có sẵn trong tài khoản của bạn.",
+  "Pin to screen": "Ghim lên màn hình",
+  "Pin to Screen": "Ghim lên màn hình",
+  "Pinned picture": "Hình ảnh đã ghim",
+  "Pinned picture: {name}": "Hình ảnh đã ghim: {name}",
+  "Size {n}%": "Kích thước {n}%",
+  "Opacity {n}%": "Độ mờ đục {n}%",
+  "Larger": "Lớn hơn",
+  "Smaller": "Nhỏ hơn",
+  "Move (⇧: 50 px)": "Di chuyển (⇧: 50 px)",
 };
 export default strings;
